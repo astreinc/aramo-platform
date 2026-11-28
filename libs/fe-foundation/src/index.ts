@@ -161,4 +161,5 @@ export {
   type ReturnContext,
   type ReturnValidationOptions,
 } from './navigation/return-context';
-
+// WEB-STALE-1 — reload once when a deploy replaced the build a tab was opened with.
+export { installStaleBuildReload, isStaleBuildError, reloadOncePerWindow, STALE_BUILD_RELOAD_KEY, STALE_BUILD_RELOAD_WINDOW_MS, type StaleBuildEnv } from './platform/stale-build-reload';

@@ -138,6 +138,12 @@ server {
   #            `/org/*`, baked at /srv/home). Legacy ATS bookmarks (pre-T1 paths
   #            such as /talent/...) reach home-web's index.html, whose catch-all
   #            route forwards them to /ats<path> client-side.
+  # WEB-STALE-1 — built assets are served as files only: a missing one (a tab opened before a
+  # deploy asking for the previous build's chunk) is a 404, never the SPA index.html, so the app
+  # can tell a deploy happened and reload once. No add_header here: the server-level headers apply.
+  location ^~ /ats/assets/ {
+    alias /srv/ats/assets/;
+  }
   location /ats/ {
     alias /srv/ats/;
     try_files $uri $uri/ /ats/index.html;
@@ -147,6 +153,12 @@ server {
     return 301 /ats/;
   }
 
+  # WEB-STALE-1 — built assets are served as files only: a missing one (a tab opened before a
+  # deploy asking for the previous build's chunk) is a 404, never the SPA index.html, so the app
+  # can tell a deploy happened and reload once. No add_header here: the server-level headers apply.
+  location ^~ /assets/ {
+    root /srv/home;
+  }
   location / {
     root /srv/home;
     try_files $uri /index.html;
@@ -264,6 +276,12 @@ server {
   # /v1 proxy_pass here), so a stray /v1/* request falls through to the SPA fallback
   # (index.html), never to tenant data.
 
+  # WEB-STALE-1 — built assets are served as files only: a missing one (a tab opened before a
+  # deploy asking for the previous build's chunk) is a 404, never the SPA index.html, so the app
+  # can tell a deploy happened and reload once. No add_header here: the server-level headers apply.
+  location ^~ /assets/ {
+    root /srv/admin;
+  }
   location / {
     root /srv/admin;
     try_files $uri /index.html;
@@ -306,6 +324,12 @@ server {
     proxy_pass http://auth-service:3001;
   }
 
+  # WEB-STALE-1 — built assets are served as files only: a missing one (a tab opened before a
+  # deploy asking for the previous build's chunk) is a 404, never the SPA index.html, so the app
+  # can tell a deploy happened and reload once. No add_header here: the server-level headers apply.
+  location ^~ /assets/ {
+    root /srv/portal;
+  }
   location / {
     root /srv/portal;
     try_files $uri /index.html;
@@ -629,6 +653,12 @@ server {
     add_header Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()" always;
   }
 
+  # WEB-STALE-1 — built assets are served as files only: a missing one (a tab opened before a
+  # deploy asking for the previous build's chunk) is a 404, never the SPA index.html, so the app
+  # can tell a deploy happened and reload once. No add_header here: the server-level headers apply.
+  location ^~ /assets/ {
+    root /srv/sign;
+  }
   location / {
     root /srv/sign;
     try_files $uri /index.html;

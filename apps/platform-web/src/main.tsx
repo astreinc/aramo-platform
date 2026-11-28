@@ -1,7 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
-import { configureAuthConsumer } from '@aramo/fe-foundation';
+import { configureAuthConsumer, installStaleBuildReload } from '@aramo/fe-foundation';
 
 import { App } from './App';
 // Base reset. The design tokens + fonts + structural component CSS all arrive via
@@ -15,6 +15,9 @@ import './theme.css';
 // authenticates as the auth-service `platform` consumer, so every fe-foundation
 // auth path resolves to /auth/platform/* (login, session, logout, refresh). This
 // MUST run before the first session fetch (before <App/> mounts useSession).
+// WEB-STALE-1 — reload once when a deploy replaced the build this tab was opened with.
+installStaleBuildReload();
+
 configureAuthConsumer('platform');
 
 const container = document.getElementById('root');

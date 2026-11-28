@@ -5050,6 +5050,8 @@
     "libs/fe-foundation/src/platform/app-switcher-items.spec.tsx",
     "libs/fe-foundation/src/platform/app-switcher-items.tsx",
     "libs/fe-foundation/src/platform/products.ts",
+    "libs/fe-foundation/src/platform/stale-build-reload.spec.ts",
+    "libs/fe-foundation/src/platform/stale-build-reload.ts",
     "libs/fe-foundation/src/shell/Shell.tsx",
     "libs/fe-foundation/src/test-setup.ts",
     "libs/fe-foundation/src/ui/AppShell.spec.tsx",

@@ -338,6 +338,24 @@ function checkRepo(inputs: Inputs = readRepoInputs()): Issue[] {
     issues.push({ where: TEMPLATE, reason: '(k2) the retired esign host must not appear in the front door (no server block, no redirect)' });
   }
 
+  // (s) WEB-STALE-1 — every SPA serves its built assets as files only: a missing asset (a tab
+  // opened before a deploy) is a 404, never the index.html fallback, so the app can reload once.
+  const assetRules: Array<[string, string, string, string]> = [
+    ['tenant', tenant.body, '/assets/', 'root /srv/home;'],
+    ['tenant', tenant.body, '/ats/assets/', 'alias /srv/ats/assets/;'],
+    ['admin', admin.body, '/assets/', 'root /srv/admin;'],
+    ['portal', portal.body, '/assets/', 'root /srv/portal;'],
+    ['sign', sign.body, '/assets/', 'root /srv/sign;'],
+  ];
+  for (const [tag, body, path, source] of assetRules) {
+    const loc = exactLocationBody(body, `^~ ${path}`);
+    if (loc === null) issues.push({ where: TEMPLATE, reason: `(s) ${tag} block missing \`location ^~ ${path}\` (assets as files only, 404 when missing)` });
+    else {
+      if (!loc.includes(source)) issues.push({ where: TEMPLATE, reason: `(s) ${tag} ${path} must serve from \`${source}\`` });
+      if (/try_files|index\.html/.test(loc)) issues.push({ where: TEMPLATE, reason: `(s) ${tag} ${path} must not fall back to index.html (a missing asset is a 404)` });
+    }
+  }
+
   // (o) Aramo Sign Mobile (M-A1) — native authentication reaches auth-service on the
   // Sign host through its own exact prefix, with a body cap.
   const nativeAuth = exactLocationBody(sign.body, '/auth/native/');
@@ -704,6 +722,9 @@ function mutations(): Mutation[] {
   out.push(T('undefined sign_workspace zone', '(p) limit_req zone=sign_workspace', (t) => swap(t, 'zone=sign_workspace:10m', 'zone=sign_workspace_gone:10m', 'zone def')));
   out.push(T('undefined sign_native_auth zone', '(p) limit_req zone=sign_native_auth', (t) => swap(t, 'zone=sign_native_auth:10m', 'zone=other_native:10m', 'zone def')));
   out.push(T('no 429', '(p) limit_req_status 429', (t) => swap(t, 'limit_req_status 429;', 'limit_req_status 503;', 'status')));
+  // (s) — the admin asset rule missing, and the sign one falling back to index.html.
+  out.push(T('no admin /assets/ rule', '(s) admin block missing', (t) => swap(t, 'location ^~ /assets/ {\n    root /srv/admin;', 'location ^~ /asset-gone/ {\n    root /srv/admin;', 'admin assets')));
+  out.push(T('sign /assets/ falls back', '(s) sign /assets/ must not fall back', (t) => swap(t, 'location ^~ /assets/ {\n    root /srv/sign;\n  }', 'location ^~ /assets/ {\n    root /srv/sign;\n    try_files $uri /index.html;\n  }', 'sign assets')));
   // (q) — one negative per well-known rule, on each file.
   for (const file of ['apple-app-site-association', 'assetlinks.json']) {
     const spec = `= /.well-known/${file}`;

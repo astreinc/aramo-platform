@@ -1,9 +1,14 @@
+import { installStaleBuildReload } from '@aramo/fe-foundation';
+
 import { zoneFor } from './zones.js';
 
 // Sign Unified Product S-2 — the one Aramo Sign application (sign.aramo.ai).
 // The zone is decided from the URL before ANY other code loads: guest signing
 // pages load only the signer bundle (no session, no @aramo/fe-foundation, no
 // workspace code); every other path loads the signed-in workspace.
+// WEB-STALE-1 — reload once when a deploy replaced the build this tab was opened with.
+installStaleBuildReload();
+
 const container = document.getElementById('root');
 if (!container) {
   throw new Error('Root container #root not found in index.html');

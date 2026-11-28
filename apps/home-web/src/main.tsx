@@ -1,7 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
-import { configureAppBasePath, configureAuthConsumer } from '@aramo/fe-foundation';
+import { configureAppBasePath, configureAuthConsumer, installStaleBuildReload } from '@aramo/fe-foundation';
 
 import { App } from './App';
 // Base reset, then the Confident Blue token layer (imported AFTER the
@@ -17,6 +17,9 @@ import './home.css';
 // the organization scope subset). Every fe-foundation auth path resolves to
 // /auth/org/* (login, session, logout, refresh). MUST run before the first
 // session fetch (before <App/> mounts useSession).
+// WEB-STALE-1 — reload once when a deploy replaced the build this tab was opened with.
+installStaleBuildReload();
+
 configureAuthConsumer('org');
 // D-ORG-2 (topology T1) — this SPA owns the host root: App Home at `/`,
 // Organization Administration at `/org/*`. No base path.
