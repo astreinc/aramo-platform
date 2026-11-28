@@ -5357,6 +5357,12 @@
       },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/platform-admin/src/tests/subdomain-1-signup-console.spec.ts",
+        "project": "platform-admin",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/platform-admin/src/tests/support/configurable-authz-resolver.ts",
         "project": "platform-admin",
         "status": "excluded"
@@ -6293,6 +6299,12 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/platform-admin/src/tests/sign-signup.integration.spec.ts",
+        "project": "platform-admin",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/platform-admin/src/tests/subdomain-1-signup-console.spec.ts",
         "project": "platform-admin",
         "status": "excluded"
       },
@@ -12488,6 +12500,12 @@
       {
         "excludedBy": "src/**/*.spec.tsx",
         "from": "apps/sign-web/src/workspace/pages/MyProfile.spec.tsx",
+        "project": "aramo-sign-web",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/**/*.spec.tsx",
+        "from": "apps/sign-web/src/workspace/pages/OrgAddressCard.spec.tsx",
         "project": "aramo-sign-web",
         "status": "excluded"
       },

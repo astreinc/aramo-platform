@@ -10782,6 +10782,11 @@
       "to": "libs/document-templates-web/src/studio/studio.css"
     },
     {
+      "from": "apps/platform-web/src/tenants/TenantSubdomainAction.tsx",
+      "status": "production",
+      "to": "doc/runbooks/RELEASE-app-home-org.md"
+    },
+    {
       "from": "apps/platform-web/src/tenants/tenant-roles.ts",
       "status": "production",
       "to": "scripts/verify-vocabulary.sh"
