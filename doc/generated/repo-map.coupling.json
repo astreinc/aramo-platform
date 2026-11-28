@@ -10818,6 +10818,11 @@
       "to": "libs/template-content/src/index.ts"
     },
     {
+      "from": "apps/platform-web/vite.config.ts",
+      "status": "unscoped",
+      "to": "libs/tenant-address/src/index.ts"
+    },
+    {
       "from": "apps/portal-web/project.json",
       "status": "unscoped",
       "to": "apps/portal-web/vite.config.ts"
@@ -11052,6 +11057,11 @@
       "from": "apps/sign-web/vite.config.ts",
       "status": "unscoped",
       "to": "libs/template-content/src/index.ts"
+    },
+    {
+      "from": "apps/sign-web/vite.config.ts",
+      "status": "unscoped",
+      "to": "libs/tenant-address/src/index.ts"
     },
     {
       "from": "apps/talent-intelligence-service/project.json",
@@ -11877,6 +11887,11 @@
       "from": "ci/config/api-surface-manifest.json",
       "status": "unscoped",
       "to": "libs/identity/src/lib/tenant-profile/tenant-profile.controller.ts"
+    },
+    {
+      "from": "ci/config/api-surface-manifest.json",
+      "status": "unscoped",
+      "to": "libs/identity/src/lib/tenant-subdomain/tenant-subdomain.controller.ts"
     },
     {
       "from": "ci/config/api-surface-manifest.json",
@@ -33130,6 +33145,11 @@
       "to": "apps/api/src/tests/app-module-di.spec.ts"
     },
     {
+      "from": "libs/identity/src/lib/tenant-subdomain/tenant-subdomain.controller.ts",
+      "status": "production",
+      "to": "ci/scripts/verify-frontdoor-conf.ts"
+    },
+    {
       "from": "libs/identity/src/lib/util/identity-audit-cursor.ts",
       "status": "production",
       "to": "libs/consent/src/lib/util/history-cursor.ts"
@@ -33143,6 +33163,11 @@
       "from": "libs/identity/src/lib/util/tenant-lifecycle.ts",
       "status": "production",
       "to": "libs/identity/prisma/seed.ts"
+    },
+    {
+      "from": "libs/identity/src/lib/util/tenant-slug.ts",
+      "status": "production",
+      "to": "scripts/verify-vocabulary.sh"
     },
     {
       "excludedBy": "src/tests/**/*",
@@ -36131,6 +36156,21 @@
       "to": "libs/template-content/tsconfig.lib.json"
     },
     {
+      "from": "libs/tenant-address/project.json",
+      "status": "unscoped",
+      "to": "libs/tenant-address/src/index.ts"
+    },
+    {
+      "from": "libs/tenant-address/project.json",
+      "status": "unscoped",
+      "to": "libs/tenant-address/tsconfig.lib.json"
+    },
+    {
+      "from": "libs/tenant-address/src/lib/subdomain.ts",
+      "status": "production",
+      "to": "scripts/verify-vocabulary.sh"
+    },
+    {
       "from": "libs/tenant-reset/prisma/schema.prisma",
       "status": "unscoped",
       "to": "doc/05-conventions.md"
@@ -36350,6 +36390,11 @@
     },
     { "from": "openapi/common.yaml", "status": "unscoped", "to": "openapi/ats.yaml" },
     { "from": "openapi/common.yaml", "status": "unscoped", "to": "openapi/auth.yaml" },
+    {
+      "from": "openapi/platform.yaml",
+      "status": "unscoped",
+      "to": "doc/runbooks/RELEASE-app-home-org.md"
+    },
     { "from": "openapi/platform.yaml", "status": "unscoped", "to": "doc/sign/text-tags.md" },
     { "from": "openapi/platform.yaml", "status": "unscoped", "to": "openapi/common.yaml" },
     {
@@ -39291,6 +39336,11 @@
       "status": "unscoped",
       "to": "libs/template-content/src/index.ts"
     },
+    {
+      "from": "tsconfig.base.json",
+      "status": "unscoped",
+      "to": "libs/tenant-address/src/index.ts"
+    },
     { "from": "tsconfig.base.json", "status": "unscoped", "to": "libs/tenant-reset/src/index.ts" },
     { "from": "tsconfig.base.json", "status": "unscoped", "to": "libs/visibility/src/index.ts" },
     { "from": "vitest.shared.ts", "status": "unscoped", "to": "apps/api/src/app.module.ts" },
@@ -39515,6 +39565,7 @@
       "status": "unscoped",
       "to": "libs/template-content/src/index.ts"
     },
+    { "from": "vitest.shared.ts", "status": "unscoped", "to": "libs/tenant-address/src/index.ts" },
     { "from": "vitest.shared.ts", "status": "unscoped", "to": "libs/tenant-reset/src/index.ts" },
     { "from": "vitest.shared.ts", "status": "unscoped", "to": "libs/visibility/src/index.ts" },
     { "from": "vitest.shared.ts", "status": "unscoped", "to": "pact/provider/src/verify-api.ts" },

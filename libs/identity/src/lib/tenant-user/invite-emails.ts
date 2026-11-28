@@ -60,6 +60,28 @@ export function loadInviteLinkConfig(): {
   return { acceptBaseUrl, signInUrl };
 }
 
+// SUBDOMAIN-1 (LOCKED) S-7 — an organization that has an Aramo address gets its
+// invitation links on its OWN host: the configured base is a tenant host
+// (`<label>.<APP_ROOT_DOMAIN>`, today Astre's), so its label is swapped for the
+// organization's. Without a subdomain, or for any other base (localhost, another
+// domain, the apex), the configured URL is returned unchanged.
+export function onTenantHost(url: string, slug: string | null, rootDomain: string = process.env['APP_ROOT_DOMAIN'] ?? 'aramo.ai'): string {
+  if (slug === null || slug.length === 0) return url;
+  let u: URL;
+  try {
+    u = new URL(url);
+  } catch {
+    return url;
+  }
+  const root = rootDomain.trim().toLowerCase();
+  const host = u.hostname.toLowerCase();
+  if (!host.endsWith(`.${root}`)) return url;
+  const label = host.slice(0, -(root.length + 1));
+  if (label.length === 0 || label.includes('.')) return url;
+  u.hostname = `${slug}.${root}`;
+  return u.toString();
+}
+
 export function buildAcceptUrl(base: string, rawToken: string): string {
   const sep = base.includes('?') ? '&' : '?';
   return `${base}${sep}token=${encodeURIComponent(rawToken)}`;

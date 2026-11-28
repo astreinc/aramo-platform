@@ -135,6 +135,10 @@ export const EVENT_TYPES = [
   // is public but irrelevant to the audit trail).
   'identity.domain.verification.requested',
   'identity.domain.verified',
+  // SUBDOMAIN-1 (LOCKED) S-2 — an organization's Aramo address set (set-once, by the
+  // owner or a platform operator). Tenant-scoped; subject_id = the tenant id;
+  // payload { subdomain, source: 'owner' | 'platform' | 'signup' }.
+  'identity.tenant.subdomain.set',
   // Platform-Console Increment-2 PR-1 — tenant lifecycle state machine. All
   // tenant-scoped (carry the tenant_id). `activated` is emitted by the inline
   // activation hook with actor_type='system'; the operator transitions
@@ -333,6 +337,10 @@ export const TENANT_SCOPED_EVENT_TYPES: ReadonlySet<EventType> = new Set([
   // Domain-Enforcement P2b — both verification events carry the writing tenant's id.
   'identity.domain.verification.requested',
   'identity.domain.verified',
+  // SUBDOMAIN-1 (LOCKED) S-2 — an organization's Aramo address set (set-once, by the
+  // owner or a platform operator). Tenant-scoped; subject_id = the tenant id;
+  // payload { subdomain, source: 'owner' | 'platform' | 'signup' }.
+  'identity.tenant.subdomain.set',
   // Platform-Console Increment-2 PR-1 — all tenant-lifecycle events carry the
   // subject tenant's id (tenant-scoped).
   'tenant.provisioned',

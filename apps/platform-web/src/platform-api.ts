@@ -109,6 +109,14 @@ export interface TenantDomainException {
   revoked_at: string | null;
 }
 
+// SUBDOMAIN-1 (LOCKED) S-5 — POST /platform/tenants/:id/subdomain.
+export interface TenantSubdomainResult {
+  subdomain: string | null;
+  host: string | null;
+  suggestion: string | null;
+  can_set: boolean;
+}
+
 export interface TenantDomain {
   tenant_id: string;
   domain_claim: TenantDomainClaim | null;
@@ -483,6 +491,11 @@ export const platformApi = {
 
   // PLATFORM-UX-1 F-5 — the tenant's domain claim and its four operator actions
   // (platform:tenant:lifecycle:manage, reads included).
+  // SUBDOMAIN-1 (LOCKED) S-5 — set a slug-less BUSINESS tenant's Aramo address, once.
+  setTenantSubdomain(id: string, subdomain: string): Promise<TenantSubdomainResult> {
+    return apiClient.post(`/platform/tenants/${encodeURIComponent(id)}/subdomain`, { subdomain });
+  },
+
   getTenantDomain(id: string): Promise<TenantDomain> {
     return apiClient.get(`/platform/tenants/${encodeURIComponent(id)}/domain`);
   },

@@ -7,7 +7,8 @@ import { IdentityAuditService } from './audit/identity-audit.service.js';
 import { DomainClaimService, domainUnavailableError } from './domain-claim/domain-claim.service.js';
 import type { EventType } from './audit/identity-audit.repository.js';
 import type { TenantDto } from './dto/tenant.dto.js';
-import { TenantRepository, type PlatformTenantListRow } from './tenant.repository.js';
+import { TenantRepository, isSlugUniqueViolation, type PlatformTenantListRow } from './tenant.repository.js';
+import { subdomainAvailability, subdomainError } from './tenant-subdomain/tenant-subdomain.service.js';
 import { deriveAllowedDomainOrThrow, extractEmailDomain } from './util/email-domain.js';
 import { DEFAULT_TENANT_KIND, isTenantKind, type TenantKind } from './util/tenant-kind.js';
 import { deriveSlugOrThrow } from './util/tenant-slug.js';
@@ -300,6 +301,12 @@ export class TenantService {
       args.slug === undefined
         ? undefined
         : deriveSlugOrThrow(args.slug, 'provision');
+    // SUBDOMAIN-1 (LOCKED) S-2 — the address must also be free: not held by any
+    // tenant, and not the registrable name of a domain another organization holds.
+    if (slug !== undefined) {
+      const free = await subdomainAvailability({ tenants: this.tenantRepo, claims: this.domainClaims }, slug, null, now);
+      if (!free.available && free.reason !== null) throw subdomainError(free.reason, 'provision');
+    }
 
     const tenant_id = uuidv7();
     const profile =
@@ -319,14 +326,19 @@ export class TenantService {
     // P3 §3 — a BUSINESS tenant with a domain is born holding a PROVISIONAL
     // claim: the insert and the claim commit (or roll back) together. PERSONAL
     // tenants (no domain) are unchanged.
-    const tenant =
-      claimDomain === null
-        ? await this.tenantRepo.createTenant(createArgs)
-        : await this.tenantRepo.withTransaction(async (tx) => {
-            const created = await this.tenantRepo.createTenant(createArgs, tx);
-            await this.domainClaims.claimForNewTenant(tx, { tenant_id: created.id, domain: claimDomain, now });
-            return created;
-          });
+    // SUBDOMAIN-1 S-2 — a racing writer that took the address in between hits the
+    // unique index: the same typed 409, never a 500.
+    const tenant = await (claimDomain === null
+      ? this.tenantRepo.createTenant(createArgs)
+      : this.tenantRepo.withTransaction(async (tx) => {
+          const created = await this.tenantRepo.createTenant(createArgs, tx);
+          await this.domainClaims.claimForNewTenant(tx, { tenant_id: created.id, domain: claimDomain, now });
+          return created;
+        })
+    ).catch((err: unknown) => {
+      if (isSlugUniqueViolation(err)) throw subdomainError('subdomain_taken', 'provision');
+      throw err;
+    });
     await this.audit.writeEvent({
       event_type: 'identity.tenant.created',
       actor_type: args.actor_type ?? 'user',

@@ -12,6 +12,7 @@ import { BillingPanel } from './Billing';
 // Feature-Parity §1.10 — Settings → Branding (dark until `sign.branding` is offered).
 import { BrandingSection } from './Branding';
 import { DomainCard } from './DomainCard';
+import { OrgAddressCard } from './OrgAddressCard';
 import { CloseAccountSection } from './AccountClose';
 import { PersonalPlanPanel } from './PersonalPlan';
 import { PrivacyRequestsSection } from './PrivacyRequests';
@@ -381,7 +382,16 @@ function UsersRolesSection() {
           </div>
         </div>
         <div className="sg-card__body">
-          {ctx.org_admin === true && target !== null ? (
+          {/* SUBDOMAIN-1 (LOCKED) S-6 — no Aramo address yet: the owner chooses it here. */}
+          {ctx.org_admin === true && ctx.organization_address_needed === true ? (
+            ctx.organization_owner === true ? (
+              <OrgAddressCard />
+            ) : (
+              <p className="sg-help" data-testid="settings-ask-owner-address">
+                Your organization doesn’t have an Aramo address yet. Ask your organization owner to choose it here, in Settings → Users &amp; roles.
+              </p>
+            )
+          ) : ctx.org_admin === true && target !== null ? (
             <a className="sg-btn sg-btn--primary sg-btn--sm" href={orgLink(target)} data-testid="settings-manage-in-org">
               Manage in Organization → Users &amp; product access
             </a>

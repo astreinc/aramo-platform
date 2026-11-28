@@ -36,6 +36,7 @@ export default defineConfig({
       // TEMPLATE-CONTENT-2 C-0 — the one set of content rules (scope:shared), imported by
       // @aramo/document-templates-web.
       '@aramo/template-content': resolve(root, '../../libs/template-content/src/index.ts'),
+      '@aramo/tenant-address': resolve(root, '../../libs/tenant-address/src/index.ts'),
       // FIELD-PARITY-1 P1-5 — the one web placement editor (scope:shared), imported by
       // @aramo/document-templates-web (the console form Studio) and sign-web Prepare.
       '@aramo/field-placement-web': resolve(root, '../../libs/field-placement-web/src/index.ts'),

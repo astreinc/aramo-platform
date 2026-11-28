@@ -32,6 +32,7 @@ import {
 // Domain-Enforcement P2b — DNS-TXT domain-verification surface + resolver port.
 import { DnsResolverModule } from './dns/dns-resolver.module.js';
 import { DomainVerificationController } from './domain-verification/domain-verification.controller.js';
+import { TenantSubdomainController } from './tenant-subdomain/tenant-subdomain.controller.js';
 import { DomainVerificationService } from './domain-verification/domain-verification.service.js';
 // Domain-Enforcement P3 §5 — delegated domain verification (tenant routes live on
 // DomainVerificationController; the session-less delegate routes on their own
@@ -130,6 +131,8 @@ export interface IdentityModuleOptions {
     // Domain-Enforcement P2b — the tenant-admin domain-verification surface
     // (GET/POST /v1/tenant/domain-verification + /check, tenant:admin:domain).
     DomainVerificationController,
+    // SUBDOMAIN-1 (LOCKED) S-3 — GET/POST /v1/tenant/subdomain (+ /check).
+    TenantSubdomainController,
     // Domain-Enforcement P3 §5 — POST /v1/domain-verification/delegate (+ /check):
     // session-less, token-in-body, rate-limited. No guards by design.
     DomainVerificationDelegateController,

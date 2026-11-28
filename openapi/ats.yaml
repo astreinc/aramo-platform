@@ -10183,6 +10183,123 @@ paths:
   # Domain-Enforcement P2b (LOCKED) + P3 (LOCKED §4/§5) — tenant domain verification.
   # Served by apps/api; on the Aramo Sign host these two prefixes are the named nginx
   # exception (P3 §4) so Sign-only organizations reach them.
+  /v1/tenant/subdomain:
+    get:
+      operationId: getTenantSubdomain
+      summary: The organization's Aramo address, a suggestion while it has none, and whether the caller may set it.
+      description: |
+        SUBDOMAIN-1 (LOCKED) S-3. `tenant:admin:profile`. The suggestion is the registrable
+        name of the organization's email domain (`manjal.co.in` → `manjal`) when it is
+        available; never the organization name. Also reached on the Sign host (narrow
+        nginx exception) for organizations that have no tenant host yet.
+      responses:
+        '200':
+          description: The address state.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [subdomain, host, suggestion, can_set, owner]
+                properties:
+                  subdomain:
+                    type: [string, 'null']
+                  host:
+                    type: [string, 'null']
+                    description: '`<subdomain>.aramo.ai`, or null.'
+                  suggestion:
+                    type: [string, 'null']
+                  can_set:
+                    type: boolean
+                    description: A BUSINESS organization without an address.
+                  owner:
+                    type: boolean
+                    description: The caller holds tenant_owner (read live).
+        '401':
+          $ref: 'common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: 'common.yaml#/components/responses/Forbidden'
+      security:
+        - BearerAuth: []
+    post:
+      operationId: setTenantSubdomain
+      summary: Choose the organization's Aramo address (once; owner only).
+      description: |
+        SUBDOMAIN-1 (LOCKED) S-3. Set-once; renames are not supported. Only the
+        organization owner (tenant_owner, read live). Audited as
+        identity.tenant.subdomain.set. After it is set, Organization (users and product
+        access) is served at `https://<subdomain>.aramo.ai`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [subdomain]
+              properties:
+                subdomain:
+                  type: string
+                  maxLength: 100
+      responses:
+        '200':
+          description: The address was set.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TenantSubdomainStatus'
+        '400':
+          description: '`VALIDATION_ERROR` — the format rule (details.reason invalid_slug | reserved_slug; details.subdomain_reason).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '401':
+          $ref: 'common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: 'common.yaml#/components/responses/Forbidden'
+        '409':
+          description: '`TENANT_SUBDOMAIN_UNAVAILABLE` — details.reason subdomain_taken | subdomain_held_by_domain | subdomain_already_set | subdomain_not_applicable.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+      security:
+        - BearerAuth: []
+  /v1/tenant/subdomain/check:
+    post:
+      operationId: checkTenantSubdomain
+      summary: Is this Aramo address available to the organization?
+      description: SUBDOMAIN-1 (LOCKED) S-3. `tenant:admin:profile`. No state change.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [subdomain]
+              properties:
+                subdomain:
+                  type: string
+                  maxLength: 100
+      responses:
+        '200':
+          description: The availability.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubdomainAvailability'
+        '400':
+          description: '`VALIDATION_ERROR` — no subdomain in the body.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '401':
+          $ref: 'common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: 'common.yaml#/components/responses/Forbidden'
+      security:
+        - BearerAuth: []
   /v1/tenant/domain-verification:
     get:
       operationId: getTenantDomainVerification
@@ -10716,6 +10833,32 @@ components:
 
   schemas:
     # Domain-Enforcement P2b + P3 — domain verification views.
+    SubdomainAvailability:
+      type: object
+      additionalProperties: false
+      description: SUBDOMAIN-1 (LOCKED) — the availability of an Aramo address (normalized).
+      required: [subdomain, available, reason]
+      properties:
+        subdomain:
+          type: string
+        available:
+          type: boolean
+        reason:
+          type: [string, 'null']
+          enum: [too_short, too_long, invalid_characters, punycode, reserved, subdomain_taken, subdomain_held_by_domain, subdomain_already_set, subdomain_not_applicable, null]
+    TenantSubdomainStatus:
+      type: object
+      additionalProperties: false
+      required: [subdomain, host, suggestion, can_set]
+      properties:
+        subdomain:
+          type: [string, 'null']
+        host:
+          type: [string, 'null']
+        suggestion:
+          type: [string, 'null']
+        can_set:
+          type: boolean
     DomainVerificationView:
       type: object
       additionalProperties: false

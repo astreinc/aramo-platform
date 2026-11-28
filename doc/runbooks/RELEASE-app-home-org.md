@@ -15,6 +15,13 @@ Terraform (the Cognito pool is not in IaC — see `doc/runbooks/RELEASE-platform
         this URL was never registered — a standing follow-up; the same URL now serves both SPAs' signed-out landings)
       Leave the existing `…/auth/recruiter/callback` and every other registered URL in place. `/auth/esign/callback`
       on the tenant host is NOT part of this release (Sign stays dark, §3.H).
+- [ ] **SUBDOMAIN-1 (LOCKED) — every NEW organization address.** An organization's Aramo address is now chosen at
+      Business signup, by the owner in Sign → Settings → Users & roles, or by an operator (console "Set subdomain");
+      each write is audited as `identity.tenant.subdomain.set` (payload `{ subdomain, source }`). Each new
+      `<subdomain>.aramo.ai` still needs the two URLs above added to the Cognito app client (read the client, append,
+      write it back with every other setting kept — an update that omits fields resets them). Run from the Mac with the
+      PO's OK, per address. Until then, Org Home sign-in on that host fails. Automating this (scoped IAM,
+      read-modify-write) and the per-client callback limit await an Architect ruling (SUBDOMAIN-1 G-1).
 - [ ] **Post-login landing (Gate-6 V4 ruling).** The code defaults are `recruiter → /ats/`, `org → /` and the legacy
       global `AUTH_POST_LOGIN_PATH` no longer overrides a consumer with a built-in landing (it was also never passed to
       the auth-service container by compose). Delete the stale `AUTH_POST_LOGIN_PATH=/` line from the box `.env` for

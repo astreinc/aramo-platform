@@ -378,6 +378,8 @@ export const ERROR_CODE_TO_HTTP_STATUS: Readonly<Record<ErrorCode, number>> = {
   ESIGN_IDENTITY_VERIFICATION_UNAVAILABLE: 503,
   // CONTACTS-1 §5 SD-6 — no new link to a soft-deleted contact.
   CONTACT_DELETED: 422,
+  // SUBDOMAIN-1 S-2 — the address is taken, held through a domain, already set, or not applicable.
+  TENANT_SUBDOMAIN_UNAVAILABLE: 409,
 };
 
 // Base error class. Thrown anywhere in the app where a structured response

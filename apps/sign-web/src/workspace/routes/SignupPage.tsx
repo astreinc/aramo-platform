@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { Button } from '@aramo/fe-foundation';
+import { SUBDOMAIN_COPY, SUBDOMAIN_FIELD_COPY, checkSubdomain, type SubdomainReason } from '@aramo/tenant-address';
 
 import { markSmsSignupOffer } from '../sms-signup-offer';
 
@@ -568,13 +569,24 @@ interface Preview {
   organization_name: string;
   display_name?: string | null;
   status: string;
+  // SUBDOMAIN-1 S-4 — the work-email domain's name when it is available (absent on an older backend).
+  suggested_subdomain?: string | null;
 }
+
+// SUBDOMAIN-1 S-4 — the live availability check's answer.
+interface SubdomainAvailability {
+  subdomain: string;
+  available: boolean;
+  reason: SubdomainReason | null;
+}
+const SUBDOMAIN_CHECK_DELAY_MS = 350;
 
 type FieldKey = keyof FieldErrors;
 type WizardStep = BusinessStep | 'review';
 
 const FIELD_INPUT_ID: Record<FieldKey, string> = {
   organization_name: 'sv-org',
+  subdomain: 'sv-subdomain',
   legal_name: 'sv-legal',
   address_line1: 'sv-line1',
   address_line2: 'sv-line2',
@@ -635,6 +647,9 @@ export function SignupVerifyPage() {
   const [step, setStep] = useState<WizardStep>('organization');
   const [org, setOrg] = useState('');
   const [nameTaken, setNameTaken] = useState(false);
+  // SUBDOMAIN-1 S-4 — "Your Aramo address": prefilled with the suggestion, live-checked.
+  const [subdomain, setSubdomain] = useState('');
+  const [subAvail, setSubAvail] = useState<SubdomainAvailability | 'checking' | null>(null);
   const [values, setValues] = useState<OrgDetailsValues>(EMPTY);
   const [attested, setAttested] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
@@ -656,6 +671,7 @@ export function SignupVerifyPage() {
         setPreview(p);
         if (p.status !== 'READY') return setTerminal('already');
         setOrg(p.organization_name);
+        setSubdomain(p.suggested_subdomain ?? '');
         // Defaults: billing contact = the confirmed email; signer = the step-1 name.
         setValues((v) => ({
           ...v,
@@ -665,6 +681,26 @@ export function SignupVerifyPage() {
       })
       .catch(() => setTerminal('invalid'));
   }, [token]);
+
+  // SUBDOMAIN-1 S-4 — the shared format rule at once, the server's availability after a pause.
+  useEffect(() => {
+    const format = checkSubdomain(subdomain);
+    if (token === null || preview === null || subdomain.trim() === '' || !format.ok) {
+      setSubAvail(null);
+      return;
+    }
+    let live = true;
+    setSubAvail('checking');
+    const t = setTimeout(() => {
+      post<SubdomainAvailability>('subdomain/check', { token, subdomain: format.subdomain })
+        .then((a) => live && setSubAvail(a))
+        .catch(() => live && setSubAvail(null));
+    }, SUBDOMAIN_CHECK_DELAY_MS);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+  }, [token, preview, subdomain]);
 
   const dropError = (k: FieldKey) =>
     setFieldErrors((prev) => {
@@ -712,6 +748,11 @@ export function SignupVerifyPage() {
     const n = org.trim();
     if (n.length < 2 || n.length > 100)
       errs.organization_name = 'Enter an organization name (2–100 characters).';
+    const sub = checkSubdomain(subdomain);
+    if (subdomain.trim() === '') errs.subdomain = 'Choose your Aramo address.';
+    else if (!sub.ok) errs.subdomain = SUBDOMAIN_COPY[sub.reason];
+    else if (subAvail !== null && subAvail !== 'checking' && !subAvail.available)
+      errs.subdomain = SUBDOMAIN_COPY[subAvail.reason ?? 'subdomain_taken'];
     return errs;
   };
 
@@ -783,6 +824,7 @@ export function SignupVerifyPage() {
       token,
       ...(rename ? { organization_name: org.trim() } : {}),
       organization: toOrganizationPayload(values),
+      subdomain: checkSubdomain(subdomain).subdomain,
     })
       .then((r) => {
         if (r.status === 'PROVISIONED') {
@@ -971,6 +1013,36 @@ export function SignupVerifyPage() {
             }}
             {...aria('organization_name', true)}
           />
+        </SuField>
+        <SuField
+          id="sv-subdomain"
+          label={SUBDOMAIN_FIELD_COPY.label}
+          help={
+            fe.subdomain === undefined && subAvail !== null
+              ? subAvail === 'checking'
+                ? SUBDOMAIN_FIELD_COPY.checking
+                : subAvail.available
+                  ? `${SUBDOMAIN_FIELD_COPY.available} ${subAvail.subdomain}.aramo.ai`
+                  : SUBDOMAIN_COPY[subAvail.reason ?? 'subdomain_taken']
+              : SUBDOMAIN_FIELD_COPY.help
+          }
+          error={fe.subdomain}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <SuInput
+              id="sv-subdomain"
+              maxLength={40}
+              autoComplete="off"
+              spellCheck={false}
+              value={subdomain}
+              onChange={(e) => {
+                setSubdomain(e.target.value.toLowerCase());
+                dropError('subdomain');
+              }}
+              {...aria('subdomain', true)}
+            />
+            <span aria-hidden="true">.aramo.ai</span>
+          </div>
         </SuField>
       </div>
     </>
@@ -1163,7 +1235,7 @@ export function SignupVerifyPage() {
     {
       key: 'organization',
       label: 'Organization',
-      value: lines(v.legal_name, org.trim(), 'United States'),
+      value: lines(v.legal_name, org.trim(), `${checkSubdomain(subdomain).subdomain}.aramo.ai`, 'United States'),
     },
     {
       key: 'address',

@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { AramoError } from '@aramo/common';
+import { registrableLabel } from '@aramo/tenant-address';
 import { v7 as uuidv7 } from 'uuid';
 
 import type { PrismaClient } from '../../../prisma/generated/client/client.js';
@@ -128,6 +129,19 @@ export class DomainClaimService {
       where: { domain: d, claim: { in: HELD }, exception: false },
     });
     return holder !== null && !isExpiredProvisional(holder, now);
+  }
+
+  /**
+   * SUBDOMAIN-1 (LOCKED) S-2 — the tenants that hold (PROVISIONAL, unexpired, or
+   * AUTHORITATIVE; not an exception) a domain whose registrable name is `label`
+   * (`manjal.co.in` → `manjal`). The address `label` is reserved for them.
+   */
+  async tenantsHoldingLabel(label: string, now: Date = new Date()): Promise<string[]> {
+    const rows = await this.prisma.tenantDomainClaim.findMany({
+      where: { domain: { contains: label }, claim: { in: HELD }, exception: false },
+      select: { tenant_id: true, domain: true, claim: true, expires_at: true },
+    });
+    return rows.filter((r) => !isExpiredProvisional(r, now) && registrableLabel(r.domain) === label).map((r) => r.tenant_id);
   }
 
   /** The operator view: the claim plus the tenant's exception history (newest first). */

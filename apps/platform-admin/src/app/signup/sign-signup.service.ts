@@ -12,7 +12,10 @@ import {
   SignupRequestRepository,
   TenantRepository,
   TenantService,
+  TenantSubdomainService,
+  checkTenantSubdomain,
   domainUnavailableError,
+  subdomainError,
   extractEmailDomain,
   isPersonalOrDisposableDomain,
   normalizeEmail,
@@ -20,6 +23,7 @@ import {
   BILLING_REGION_US,
   validateOrganizationDetails,
   type OrganizationDetails,
+  type SubdomainAvailability,
 } from '@aramo/identity';
 import { MAILER_PORT, type MailerPort } from '@aramo/mailer';
 import {
@@ -172,6 +176,8 @@ export class SignSignupService {
     // India Billing Regions + Razorpay (directive v1.0 §2, §4.9) — the billing region store
     // (SubscriptionModule, via PlatformModule). Unbound: US only.
     @Optional() private readonly billingRegions?: BillingRegionService,
+    // SUBDOMAIN-1 (LOCKED) S-4 — the organization's Aramo address (suggestion + live check).
+    @Optional() private readonly subdomains?: TenantSubdomainService,
   ) {
     this.legal = legal ?? LEGAL_DOCUMENTS;
   }
@@ -270,9 +276,27 @@ export class SignSignupService {
   }
 
   /** What the verify page shows before the owner confirms (no state change). */
-  async preview(token: unknown, requestId: string, now: Date = new Date()): Promise<{ email: string; organization_name: string; display_name: string | null; status: string }> {
+  async preview(
+    token: unknown,
+    requestId: string,
+    now: Date = new Date(),
+  ): Promise<{ email: string; organization_name: string; display_name: string | null; status: string; suggested_subdomain: string | null }> {
     const row = await this.lookup(token, requestId, now);
-    return { email: row.email, organization_name: row.organization_name, display_name: row.display_name, status: row.status === 'PROVISIONED' ? 'PROVISIONED' : 'READY' };
+    const provisioned = row.status === 'PROVISIONED';
+    // SUBDOMAIN-1 S-4 — the work-email domain's name when it is available (never the organization name).
+    const suggested_subdomain = provisioned || this.subdomains === undefined ? null : await this.subdomains.suggestionFor(row.email, null, now);
+    return { email: row.email, organization_name: row.organization_name, display_name: row.display_name, status: provisioned ? 'PROVISIONED' : 'READY', suggested_subdomain };
+  }
+
+  /** SUBDOMAIN-1 S-4 — the live availability check on the verify page (live, unprovisioned link only). */
+  async checkSubdomain(token: unknown, subdomain: unknown, requestId: string, now: Date = new Date()): Promise<SubdomainAvailability> {
+    await this.assertLiveLink(token, requestId, now);
+    if (typeof subdomain !== 'string' || subdomain.length > 100) throw subdomainError('invalid_characters', requestId);
+    if (this.subdomains === undefined) {
+      const format = checkTenantSubdomain(subdomain);
+      return { subdomain: format.subdomain, available: format.ok, reason: format.ok ? null : format.reason };
+    }
+    return this.subdomains.availability(subdomain, null, now);
   }
 
   /** A1 §2.3 — the verify page may only use address search with a live, unprovisioned link. */
@@ -281,7 +305,7 @@ export class SignSignupService {
     if (row.status === 'PROVISIONED') throw invalidLink(requestId);
   }
 
-  async complete(input: { token?: unknown; organization_name?: unknown; organization?: unknown; ip: string; request_id: string; now?: Date }): Promise<CompleteResult> {
+  async complete(input: { token?: unknown; organization_name?: unknown; organization?: unknown; subdomain?: unknown; ip: string; request_id: string; now?: Date }): Promise<CompleteResult> {
     const now = input.now ?? new Date();
     if (!this.budget.allow(`ip:${input.ip}`, now.getTime())) throw invalidLink(input.request_id);
     const row = await this.lookup(input.token, input.request_id, now);
@@ -308,6 +332,20 @@ export class SignSignupService {
       throw new AramoError('VALIDATION_ERROR', 'Enter an organization name', 400, { requestId: input.request_id });
     }
     const organization_name = rename ?? row.organization_name;
+    // SUBDOMAIN-1 (LOCKED) S-4 — the organization's Aramo address. The chosen one is
+    // format-checked here (before anything is claimed); availability is checked again
+    // by provisioning (TenantService.provisionTenant), where a taken address is a 409.
+    // Absent (an older client): the work-email domain's name when it is available,
+    // else none (the owner chooses later in Settings). Never the organization name.
+    let subdomain: string | undefined;
+    if (input.subdomain !== undefined && input.subdomain !== null) {
+      const format = typeof input.subdomain === 'string' && input.subdomain.length <= 100 ? checkTenantSubdomain(input.subdomain) : null;
+      if (format === null) throw subdomainError('invalid_characters', input.request_id);
+      if (!format.ok) throw subdomainError(format.reason, input.request_id);
+      subdomain = format.subdomain;
+    } else if (this.subdomains !== undefined) {
+      subdomain = (await this.subdomains.suggestionFor(row.email, null, now)) ?? undefined;
+    }
     if (!(await this.requests.claim(row.id, now))) {
       return { status: 'PROVISIONING', email: row.email, organization_name, sign_in_url: signInUrl, sign_in };
     }
@@ -331,6 +369,7 @@ export class SignSignupService {
         signup_request_id: row.id,
         ip: input.ip,
         at: now,
+        ...(subdomain === undefined ? {} : { subdomain }),
       });
       await this.requests.markProvisioned(row.id, res.tenant_id, res.owner_user_id, new Date());
       await this.recordSignupTerms(row, res.tenant_id, res.owner_user_id);
@@ -364,6 +403,7 @@ export class SignSignupService {
           details: { reason: 'organization_domain_taken' },
         });
       }
+      if (code === 'TENANT_SUBDOMAIN_UNAVAILABLE') throw err; // S-4 — back to the address field (409); the link can be retried.
       if (code === 'EMAIL_UNAVAILABLE') {
         throw new AramoError('EMAIL_UNAVAILABLE', 'This email address already belongs to an Aramo account. Sign in instead.', 409, { requestId: input.request_id });
       }
@@ -393,6 +433,7 @@ export class SignSignupService {
     signup_request_id: string;
     ip: string;
     at: Date;
+    subdomain?: string;
   }): Promise<{ tenant_id: string; owner_user_id: string }> {
     // Pre-checks before any write (same refusals as the platform saga).
     if ((await this.tenantSvc.findByNameCaseInsensitive(args.name)) !== null) {
@@ -418,6 +459,8 @@ export class SignSignupService {
       actor_type: 'system',
       // A1 §2.2 — the organization profile, in the same insert as the tenant.
       profile: profileFields(args.organization),
+      // SUBDOMAIN-1 S-4 — the organization's Aramo address (validated + checked there).
+      ...(args.subdomain === undefined ? {} : { slug: args.subdomain }),
     });
     const disable = async (reason: string) => {
       await this.tenantSvc

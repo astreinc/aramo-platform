@@ -1111,6 +1111,10 @@ export const ERROR_CODES = [
   // link (hiring manager, billing contact, task owner, saved list, reports-to,
   // primary, activity). HTTP 422. details = { contact_id, field }.
   'CONTACT_DELETED',
+  // SUBDOMAIN-1 (LOCKED) S-2 — an organization's Aramo address is not available. HTTP 409.
+  // details.reason = subdomain_taken | subdomain_held_by_domain | subdomain_already_set |
+  // subdomain_not_applicable.
+  'TENANT_SUBDOMAIN_UNAVAILABLE',
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];

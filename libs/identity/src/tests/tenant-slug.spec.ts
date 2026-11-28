@@ -21,9 +21,28 @@ describe('tenant-slug — deriveSlugOrThrow (single-source provision gate)', () 
   it('returns the normalized DNS-safe label', () => {
     expect(deriveSlugOrThrow('Astre', 'rq')).toBe('astre');
     expect(deriveSlugOrThrow('acme-corp', 'rq')).toBe('acme-corp');
-    expect(deriveSlugOrThrow('a1', 'rq')).toBe('a1');
-    // single-char labels are allowed
-    expect(deriveSlugOrThrow('x', 'rq')).toBe('x');
+    expect(deriveSlugOrThrow('ab1', 'rq')).toBe('ab1');
+  });
+
+  // SUBDOMAIN-1 S-1 — the shared rule: 3–40 characters, no `xn--` labels, and the
+  // fuller platform-host reserved list (sign, esign, staging-api, …).
+  it('refuses short, long and punycode labels with invalid_slug and the shared reason', () => {
+    for (const [bad, why] of [['x', 'too_short'], ['ab', 'too_short'], ['a'.repeat(41), 'too_long'], ['xn--80ak6aa92e', 'punycode']] as const) {
+      expect(() => deriveSlugOrThrow(bad, 'rq')).toThrowError(
+        expect.objectContaining({
+          context: expect.objectContaining({ details: { reason: 'invalid_slug', subdomain_reason: why } }),
+        }),
+      );
+    }
+    expect(deriveSlugOrThrow('a'.repeat(40), 'rq')).toBe('a'.repeat(40));
+  });
+
+  it('refuses every platform host the front door serves', () => {
+    for (const host of ['sign', 'esign', 'staging-api', 'ats', 'org', 'login']) {
+      expect(() => deriveSlugOrThrow(host, 'rq')).toThrowError(
+        expect.objectContaining({ context: expect.objectContaining({ details: expect.objectContaining({ reason: 'reserved_slug' }) }) }),
+      );
+    }
   });
 
   // Platform-Console Increment-2 PR-1 (workstream F) — reserved slugs.
@@ -78,7 +97,7 @@ describe('tenant-slug — deriveSlugOrThrow (single-source provision gate)', () 
     }
   });
 
-  it('throws invalid_slug for a label longer than 63 chars (DNS ceiling)', () => {
+  it('throws invalid_slug for a label longer than the 40-character limit (SUBDOMAIN-1 S-1)', () => {
     expect(() => deriveSlugOrThrow('a'.repeat(64), 'rq')).toThrowError(
       expect.objectContaining({
         context: expect.objectContaining({
@@ -86,8 +105,9 @@ describe('tenant-slug — deriveSlugOrThrow (single-source provision gate)', () 
         }),
       }),
     );
-    // exactly 63 is fine
-    expect(deriveSlugOrThrow('a'.repeat(63), 'rq')).toBe('a'.repeat(63));
+    expect(() => deriveSlugOrThrow('a'.repeat(63), 'rq')).toThrowError(
+      expect.objectContaining({ context: expect.objectContaining({ details: expect.objectContaining({ reason: 'invalid_slug' }) }) }),
+    );
   });
 });
 

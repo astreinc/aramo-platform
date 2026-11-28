@@ -264,6 +264,8 @@ function checkRepo(inputs: Inputs = readRepoInputs()): Issue[] {
     ['/v1/signup/sign/', 'platform-admin:3002'],
     ['/v1/tenant/domain-verification', 'api:3000'],
     ['/v1/domain-verification/delegate', 'api:3000'],
+    // SUBDOMAIN-1 (LOCKED) S-3 — the owner chooses the organization's Aramo address.
+    ['/v1/tenant/subdomain', 'api:3000'],
   ]);
   const signV1 = [...sign.body.matchAll(/location\s+[=~^]*\s*(\/v1[^\s{]*)/g)].map((m) => m[1] ?? '');
   const expected = [...SIGN_V1.keys()];

@@ -124,6 +124,10 @@ export interface SenderContextView {
   org_admin: boolean;
   // ORG-UX-1 §6 — Organization → Users & product access, or null (no host label / personal).
   organization_roles_url: string | null;
+  // SUBDOMAIN-1 (LOCKED) S-6 — the caller holds tenant_owner in this BUSINESS tenant
+  // (read live), and the organization has no Aramo address yet.
+  organization_owner: boolean;
+  organization_address_needed: boolean;
   // The tenant host's App Home (account preferences live there), or null.
   app_home_url: string | null;
   // Aramo-Sign-Mobile-Amendment-M-A8 §2.1 — true only for the tenant_owner of a PERSONAL
@@ -350,6 +354,10 @@ export class SenderContextService {
       organization_url: business && tenantBase !== null ? `${tenantBase}/org/profile` : null,
       org_admin,
       organization_roles_url: business && tenantBase !== null ? `${tenantBase}/org/roles` : null,
+      // SUBDOMAIN-1 (LOCKED) S-6 — the owner chooses the organization's Aramo address in
+      // Settings while it has none (the links above stay null until then).
+      organization_owner: business && roleKeys.includes('tenant_owner'),
+      organization_address_needed: business && (slug === null || slug.length === 0),
       app_home_url: tenantBase !== null ? `${tenantBase}/` : null,
       personal_account_owner,
       ...templates,

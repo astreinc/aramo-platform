@@ -14,6 +14,7 @@
       "@aramo/consent": ["../../dist/libs/consent/src/index.d.ts"],
       "@aramo/entitlement": ["../../dist/libs/entitlement/src/index.d.ts"],
       "@aramo/identity": ["../../dist/libs/identity/src/index.d.ts"],
+      "@aramo/tenant-address": ["../../dist/libs/tenant-address/src/index.d.ts"],
       "@aramo/talent-record": ["../../dist/libs/talent-record/src/index.d.ts"]
     }
   },

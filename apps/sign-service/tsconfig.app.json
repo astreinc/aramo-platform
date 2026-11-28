@@ -14,6 +14,7 @@
       "@aramo/authorization": ["../../dist/libs/authorization/src/index.d.ts"],
       "@aramo/entitlement": ["../../dist/libs/entitlement/src/index.d.ts"],
       "@aramo/identity": ["../../dist/libs/identity/src/index.d.ts"],
+      "@aramo/tenant-address": ["../../dist/libs/tenant-address/src/index.d.ts"],
       "@aramo/auth-storage": ["../../dist/libs/auth-storage/src/index.d.ts"],
       "@aramo/portal-identity": ["../../dist/libs/portal-identity/src/index.d.ts"],
       "@aramo/sign": ["../../dist/libs/sign/src/index.d.ts"],

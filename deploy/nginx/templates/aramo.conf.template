@@ -556,6 +556,14 @@ server {
     client_max_body_size 16k;
     proxy_pass http://api:3000;
   }
+  # SUBDOMAIN-1 (LOCKED) S-3 — the same named exception for the organization's Aramo
+  # address: a Sign-only organization has no tenant host until it chooses one, so the
+  # owner chooses it from Sign Settings. EXACTLY this prefix (GET, POST, /check;
+  # Aramo SSO `sign` session; tenant:admin:profile, set = owner only).
+  location /v1/tenant/subdomain {
+    client_max_body_size 16k;
+    proxy_pass http://api:3000;
+  }
   location /auth/ {
     error_log /var/log/nginx/error.log crit;  # callbacks carry ?code= / ?token= (M-A7 §1)
     limit_req zone=sign_auth burst=40 nodelay;

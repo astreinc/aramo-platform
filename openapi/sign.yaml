@@ -10712,6 +10712,14 @@ components:
         organization_roles_url:
           type: [string, 'null']
           description: ORG-UX-1 §6 — Organization → Users & product access (the single role-assignment surface), or null.
+        organization_owner:
+          type: boolean
+          description: SUBDOMAIN-1 (LOCKED) S-6 — the caller holds tenant_owner in this BUSINESS tenant (read live from the membership).
+        organization_address_needed:
+          type: boolean
+          description: >-
+            SUBDOMAIN-1 (LOCKED) S-6 — a BUSINESS organization without an Aramo address (`<name>.aramo.ai`).
+            The owner chooses it in Settings → Users & roles; until then the organization links are null.
         personal_account_owner:
           type: boolean
           description: >-

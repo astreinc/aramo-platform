@@ -340,6 +340,12 @@ paths:
                   status:
                     type: string
                     enum: [READY, PROVISIONED]
+                  suggested_subdomain:
+                    type: [string, 'null']
+                    description: >-
+                      SUBDOMAIN-1 (LOCKED) S-4 — the suggested Aramo address: the registrable name of
+                      the confirmed email's domain (`shop@manjal.co.in` → `manjal`) when it is
+                      available, else null. Never derived from the organization name.
         '404':
           $ref: '#/components/responses/SignupNotFound'
   /v1/signup/sign/address/suggest:
@@ -416,6 +422,54 @@ paths:
                             format: uri
         '404':
           $ref: '#/components/responses/SignupNotFound'
+  /v1/signup/sign/subdomain/check:
+    post:
+      operationId: checkSignSignupSubdomain
+      tags: [Sign Self-Service Signup]
+      summary: Is this Aramo address available for the new organization?
+      description: |
+        SUBDOMAIN-1 (LOCKED) S-4 — the live check behind "Your Aramo address". Requires
+        a live, unprovisioned signup link (404 otherwise, and while signup is off). No
+        state change; `complete` checks again.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, subdomain]
+              properties:
+                token:
+                  type: string
+                subdomain:
+                  type: string
+                  maxLength: 100
+      responses:
+        '200':
+          description: The availability (normalized address).
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [subdomain, available, reason]
+                properties:
+                  subdomain:
+                    type: string
+                  available:
+                    type: boolean
+                  reason:
+                    type: [string, 'null']
+                    enum: [too_short, too_long, invalid_characters, punycode, reserved, subdomain_taken, subdomain_held_by_domain, subdomain_already_set, subdomain_not_applicable, null]
+        '400':
+          description: '`VALIDATION_ERROR` — no subdomain in the body.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/SignupNotFound'
   /v1/signup/sign/complete:
     post:
       operationId: completeSignSignup
@@ -449,6 +503,13 @@ paths:
                   maxLength: 100
                 organization:
                   $ref: '#/components/schemas/SignSignupOrganization'
+                subdomain:
+                  type: string
+                  maxLength: 100
+                  description: >-
+                    SUBDOMAIN-1 (LOCKED) S-4 — the organization's Aramo address (`<subdomain>.aramo.ai`).
+                    The web page always sends it. Absent: the confirmed email domain's name when it is
+                    available, else none (the owner chooses later in Settings). Never the organization name.
       responses:
         '200':
           description: Provisioned (or provisioning in a concurrent request).
@@ -492,7 +553,9 @@ paths:
           description: |
             `VALIDATION_ERROR` — an empty organization_name; details.reason
             `organization_details_invalid` (details.field), `organization_country_not_supported`
-            (outside the 50 states + DC) or `authority_attestation_required`.
+            (outside the 50 states + DC) or `authority_attestation_required`; SUBDOMAIN-1 —
+            details.reason `invalid_slug` / `reserved_slug` (details.field subdomain,
+            details.subdomain_reason).
           content:
             application/json:
               schema:
@@ -500,7 +563,7 @@ paths:
         '404':
           $ref: '#/components/responses/SignupNotFound'
         '409':
-          description: '`TENANT_ALREADY_EXISTS` (details.reason organization_name_taken), `EMAIL_UNAVAILABLE`, or `TENANT_DOMAIN_UNAVAILABLE` (details.reason organization_domain_taken — another organization already holds this email domain; Domain-Enforcement P3).'
+          description: '`TENANT_ALREADY_EXISTS` (details.reason organization_name_taken), `EMAIL_UNAVAILABLE`, or `TENANT_DOMAIN_UNAVAILABLE` (details.reason organization_domain_taken — another organization already holds this email domain; Domain-Enforcement P3), or `TENANT_SUBDOMAIN_UNAVAILABLE` (SUBDOMAIN-1; details.reason subdomain_taken | subdomain_held_by_domain; details.field subdomain).'
           content:
             application/json:
               schema:
@@ -1125,6 +1188,72 @@ paths:
           $ref: '#/components/responses/PlatformForbidden'
         '404':
           $ref: '#/components/responses/PlatformTenantNotFound'
+
+  /platform/tenants/{tenant_id}/subdomain:
+    post:
+      operationId: setPlatformTenantSubdomain
+      tags: [Platform Tenants]
+      summary: Set a slug-less BUSINESS tenant's Aramo address (once; audited).
+      description: |
+        SUBDOMAIN-1 (LOCKED) S-5 — the console's "Set subdomain". Set-once (renames are
+        not supported). The shared address rule and the server availability check
+        apply. Audited as identity.tenant.subdomain.set (source platform). Each new
+        tenant host still needs its Cognito callback and sign-out URLs (operator step,
+        doc/runbooks/RELEASE-app-home-org.md) until the Architect rules on automating it.
+
+        Requires scope `platform:tenant:lifecycle:manage`.
+      security:
+        - BearerAuth: []
+        - CookieAccessAuth: []
+      parameters:
+        - $ref: '#/components/parameters/TenantIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [subdomain]
+              properties:
+                subdomain:
+                  type: string
+                  maxLength: 100
+      responses:
+        '200':
+          description: The address was set.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [subdomain, host, suggestion, can_set]
+                properties:
+                  subdomain:
+                    type: [string, 'null']
+                  host:
+                    type: [string, 'null']
+                  suggestion:
+                    type: [string, 'null']
+                  can_set:
+                    type: boolean
+        '400':
+          description: '`VALIDATION_ERROR` — the format rule (details.reason invalid_slug | reserved_slug; details.subdomain_reason).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '401':
+          $ref: 'common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/PlatformForbidden'
+        '404':
+          $ref: '#/components/responses/PlatformTenantNotFound'
+        '409':
+          description: '`TENANT_SUBDOMAIN_UNAVAILABLE` — details.reason subdomain_taken | subdomain_held_by_domain | subdomain_already_set | subdomain_not_applicable.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
 
   /platform/tenants/{tenant_id}/domain/release:
     post:

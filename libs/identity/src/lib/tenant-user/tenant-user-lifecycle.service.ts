@@ -22,6 +22,7 @@ import {
 import {
   buildAcceptUrl,
   loadInviteLinkConfig,
+  onTenantHost,
   renderAcceptanceEmail,
   renderInviteEmail,
 } from './invite-emails.js';
@@ -264,7 +265,8 @@ export class TenantUserLifecycleService {
     try {
       const tenantLabel = await this.identitySvc.getTenantLabel(args.tenant_id);
       const { acceptBaseUrl } = loadInviteLinkConfig();
-      const acceptUrl = buildAcceptUrl(acceptBaseUrl, created.raw_token);
+      // SUBDOMAIN-1 S-7 — on the organization's own host when it has an address.
+      const acceptUrl = buildAcceptUrl(onTenantHost(acceptBaseUrl, await this.identitySvc.getTenantSlug(args.tenant_id)), created.raw_token);
       const inviteEmail = renderInviteEmail({ tenantLabel, acceptUrl });
       await this.mailer.send({
         to: email,
@@ -1067,7 +1069,7 @@ export class TenantUserLifecycleService {
       if (recipient === undefined || recipient.length === 0) return;
       const tenantLabel = await this.identitySvc.getTenantLabel(args.tenant_id);
       const { acceptBaseUrl } = loadInviteLinkConfig();
-      const acceptUrl = buildAcceptUrl(acceptBaseUrl, args.raw_token);
+      const acceptUrl = buildAcceptUrl(onTenantHost(acceptBaseUrl, await this.identitySvc.getTenantSlug(args.tenant_id)), args.raw_token);
       const email = renderInviteEmail({ tenantLabel, acceptUrl });
       await this.mailer.send({
         to: recipient,
@@ -1093,7 +1095,7 @@ export class TenantUserLifecycleService {
       if (recipient === undefined || recipient.length === 0) return;
       const tenantLabel = await this.identitySvc.getTenantLabel(args.tenant_id);
       const { signInUrl } = loadInviteLinkConfig();
-      const email = renderAcceptanceEmail({ tenantLabel, signInUrl });
+      const email = renderAcceptanceEmail({ tenantLabel, signInUrl: onTenantHost(signInUrl, await this.identitySvc.getTenantSlug(args.tenant_id)) });
       await this.mailer.send({
         to: recipient,
         subject: email.subject,

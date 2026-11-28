@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Button, Checkbox, Input, hasScope, useToast, type Session } from '@aramo/fe-foundation';
+import { SUBDOMAIN_COPY, checkSubdomain, suggestSubdomainFromEmail } from '@aramo/tenant-address';
 
 import { PLATFORM_PERMISSIONS as P, Stepper } from '../components';
 import { platformApi, PERSONAL_TENANT_CAPABILITIES, type TenantKind } from '../platform-api';
@@ -9,9 +10,7 @@ import { PlatformAccessDenied } from '../shell/PlatformAccessDenied';
 import { capabilityLabel } from './tenant-labels';
 import {
   EMAIL_PATTERN,
-  SLUG_PATTERN,
   provisionErrorCopy,
-  slugify,
   type ErrorCopy,
   type ProvisionField,
 } from './tenant-errors';
@@ -55,7 +54,11 @@ export function validateStep1(d: ProvisionDraft): Partial<Record<ProvisionField,
   const errs: Partial<Record<ProvisionField, string>> = {};
   if (d.name.trim().length < 2) errs.name = 'Enter at least 2 characters.';
   if (!EMAIL_PATTERN.test(d.email.trim())) errs.email = 'Enter a valid email address.';
-  if (d.slug !== '' && !SLUG_PATTERN.test(d.slug)) errs.slug = 'Use lowercase letters, numbers and hyphens.';
+  // SUBDOMAIN-1 S-5 — the shared address rule (@aramo/tenant-address), in its words.
+  if (d.slug !== '') {
+    const check = checkSubdomain(d.slug);
+    if (!check.ok) errs.slug = SUBDOMAIN_COPY[check.reason];
+  }
   return errs;
 }
 
@@ -65,9 +68,19 @@ export function effectiveCapabilities(d: ProvisionDraft): string[] {
   return CAPABILITY_CARDS.map((c) => c.key).filter((k) => k !== 'sourcing' && (k === 'core' || d.caps.includes(k)));
 }
 
-/** The slug that will be sent: the typed one, else the one generated from the name. */
+/** SUBDOMAIN-1 S-5 — the suggested address: the owner email domain's name (never the organization name). */
+export function suggestedSlug(d: ProvisionDraft): string | null {
+  if (d.kind !== 'BUSINESS') return null;
+  return suggestSubdomainFromEmail(d.email.trim());
+}
+
+/**
+ * The slug that will be sent: the typed one, else the suggestion from the owner's
+ * email domain, else '' (no slug is sent). Never derived from the organization name
+ * (SUBDOMAIN-1 PO ruling).
+ */
 export function effectiveSlug(d: ProvisionDraft): string {
-  return d.slug !== '' ? d.slug : slugify(d.name.trim());
+  return d.slug !== '' ? d.slug : (suggestedSlug(d) ?? '');
 }
 
 export function ProvisionTenantView({ session }: { readonly session?: Session } = {}) {
@@ -117,7 +130,9 @@ function ProvisionTenant() {
   };
   const personal = draft.kind === 'PERSONAL';
   const nameV = draft.name.trim() || '—';
-  const host = `${effectiveSlug(draft) || 'your-slug'}.aramo.ai`;
+  const suggestion = suggestedSlug(draft);
+  const chosenSlug = effectiveSlug(draft);
+  const host = chosenSlug === '' ? 'No subdomain (the owner chooses one later)' : `${chosenSlug}.aramo.ai`;
   const caps = effectiveCapabilities(draft);
 
   const next1 = (): void => {
@@ -234,7 +249,7 @@ function ProvisionTenant() {
                       unstyled
                       className="pt-slug__input"
                       value={draft.slug}
-                      placeholder="generated from the name"
+                      placeholder={suggestion ?? 'e.g. acme'}
                       aria-invalid={errs.slug ? true : undefined}
                       aria-describedby="pt-slug-host"
                       onChange={(e) => edit({ slug: e.target.value.toLowerCase() })}
@@ -245,6 +260,9 @@ function ProvisionTenant() {
                   </span>
                   <span className="pt-field-help" id="pt-slug-host">
                     Sign-in address: <span className="pt-host">{host}</span>
+                    {draft.slug === '' && suggestion !== null ? (
+                      <> · Suggested from the owner’s email: <span className="pt-host">{suggestion}</span></>
+                    ) : null}
                   </span>
                   {errs.slug ? <span className="pt-field-err">{errs.slug}</span> : null}
                 </label>

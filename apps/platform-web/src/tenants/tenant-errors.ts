@@ -1,4 +1,5 @@
 import { ApiError } from '@aramo/fe-foundation';
+import { SUBDOMAIN_COPY, SUBDOMAIN_REASONS, type SubdomainReason } from '@aramo/tenant-address';
 
 import { tenantStatusPill } from '../components';
 
@@ -27,10 +28,32 @@ function reasonOf(e: ApiError): string | undefined {
   return typeof r === 'string' ? r : undefined;
 }
 
+const isSubdomainReason = (r: unknown): r is SubdomainReason =>
+  typeof r === 'string' && (SUBDOMAIN_REASONS as readonly string[]).includes(r);
+
+/**
+ * SUBDOMAIN-1 (LOCKED) S-5 — the shared words for an address refusal: a 409
+ * TENANT_SUBDOMAIN_UNAVAILABLE (details.reason) or a 400 with details.subdomain_reason.
+ * null when the error is not about the address.
+ */
+export function subdomainErrorMessage(err: unknown): string | null {
+  if (!(err instanceof ApiError)) return null;
+  const sub = err.details?.['subdomain_reason'];
+  if (isSubdomainReason(sub)) return SUBDOMAIN_COPY[sub];
+  if (err.code === 'TENANT_SUBDOMAIN_UNAVAILABLE') {
+    const r = reasonOf(err);
+    return isSubdomainReason(r) ? SUBDOMAIN_COPY[r] : SUBDOMAIN_COPY.subdomain_taken;
+  }
+  return null;
+}
+
 /** POST /platform/tenants failure → the copy and where it shows (handoff §6.2). */
 export function provisionErrorCopy(err: unknown): ProvisionErrorCopy {
   if (!(err instanceof ApiError)) return { kind: 'form', step: 3, message: GENERIC, code: 'NETWORK_ERROR' };
   const code = err.code ?? `HTTP_${err.status}`;
+  // SUBDOMAIN-1 S-5 — an address refusal goes to the slug field in the shared words.
+  const subdomain = subdomainErrorMessage(err);
+  if (subdomain !== null) return { kind: 'field', field: 'slug', message: subdomain };
   if (code === 'TENANT_ALREADY_EXISTS') {
     return {
       kind: 'form',
@@ -126,19 +149,8 @@ export function domainErrorCopy(err: unknown): ErrorCopy {
 }
 
 // ── Slug (handoff §6.2 step 1) ──
-
-/** The design's slug rule: 1–40 chars, lowercase alphanumerics and inner hyphens. */
-export const SLUG_PATTERN = /^[a-z0-9]([a-z0-9-]{0,38}[a-z0-9])?$/;
-
-/** The name → slug the design generates when the slug is left empty. */
-export function slugify(name: string): string {
-  return name
-    .toLowerCase()
-    .replace(/&/g, 'and')
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-|-$/g, '')
-    .slice(0, 40)
-    .replace(/-+$/, '');
-}
+// SUBDOMAIN-1 (LOCKED) S-1 — the format rule lives in @aramo/tenant-address (one rule
+// for the server, the console, Sign web and signup). The slug is never derived from
+// the organization name; the suggestion comes from the owner's email domain.
 
 export const EMAIL_PATTERN = /^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i;

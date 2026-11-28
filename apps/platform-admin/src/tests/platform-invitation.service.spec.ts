@@ -528,7 +528,8 @@ describe('PlatformInvitationService — provisionTenantAndInviteOwner (proof 2 +
     // Domain-Enforcement P3 adds the domain-claim dependency (5 → 6); still no documents dependency.
     // CCP-A9 adds the commercial operator repository (6 → 7).
     // Sign Business per-seat pricing adds the optional seat-limit port (7 → 8); still no documents dependency.
-    expect(PlatformInvitationService.length).toBe(8);
+    // SUBDOMAIN-1 S-5 adds the optional address service (8 → 9).
+    expect(PlatformInvitationService.length).toBe(9);
     expect(mocks.tenantSvc.deactivateTenant).not.toHaveBeenCalled();
     expect(mocks.policyProvisioning.publishDefaultLifecyclePackage).toHaveBeenCalledWith('tenant-z');
     expect(mocks.tenantSvc.recordOwnerInviteSent).toHaveBeenCalledTimes(1);
