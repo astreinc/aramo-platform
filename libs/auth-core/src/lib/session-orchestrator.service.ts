@@ -72,6 +72,11 @@ export interface CallbackInput {
   // binds against. undefined/null = unvalidated host.
   hostClass?: HostBindingClass | null;
   contextId?: string | null;
+  // AUTH-SIGNIN-1 Amendment A1 (LOCKED) — the callback runs on the central relay
+  // host: resolve the principal but DO NOT mint (the organization host mints at
+  // hand-back). Only a state sealed with a `handback` block is accepted in this mode,
+  // and a `handback` state is refused anywhere else.
+  relay?: boolean;
 }
 
 export type CallbackResult =
@@ -102,6 +107,15 @@ export type CallbackResult =
   // signed-in principal sealed at login. No session is minted at this callback.
   | { kind: 'linked'; idp: string; returnTo: string | null }
   | { kind: 'link_refused'; reason: string; returnTo: string | null }
+  // AUTH-SIGNIN-1 Amendment A1 — relay mode: the principal is resolved for the sealed
+  // organization host; nothing is minted here (no session on the relay host).
+  | {
+      kind: 'resolved_for_handback';
+      principalId: string;
+      contextId: string;
+      returnTo: string | null;
+      handback: { target_host: string; nonce_hash: string };
+    }
   | {
       kind: 'validation_error';
       reason: string;
@@ -207,6 +221,12 @@ export class SessionOrchestratorService {
     }
     if (input.code === undefined || input.code.length === 0) {
       return { kind: 'validation_error', reason: 'cognito_code_missing' };
+    }
+    // AUTH-SIGNIN-1 Amendment A1 — a relay state is only valid on the relay host,
+    // and the relay host accepts only a relay state.
+    const handback = payload.handback ?? null;
+    if ((input.relay === true) !== (handback !== null)) {
+      return { kind: 'validation_error', reason: 'relay_state_mismatch' };
     }
 
     // IC-2 PR-4 (F-5/F-8) — host-context agreement between login and callback.
@@ -331,50 +351,23 @@ export class SessionOrchestratorService {
     // site_id rides in claims when a site-scoped membership stamped one.
     const principalId = resolution.principal_id;
     const contextId = resolution.context_id;
-    // HF-AUTH-1 — the compact token carries the authorization revision, not scopes.
-    const authzVersion = resolution.authz_version;
-    const siteId = resolution.claims?.['site_id'] ?? null;
 
-    const refreshTokenPlaintext = randomBytes(REFRESH_TOKEN_BYTES).toString('base64url');
-    const refreshTokenHash = sha256Base64Url(refreshTokenPlaintext);
-    const expires_at = new Date(Date.now() + REFRESH_TOKEN_TTL_SECONDS * 1000);
-
-    let stored;
-    try {
-      stored = await this.refreshTokens.create({
-        user_id: principalId,
-        tenant_id: contextId,
-        consumer_type: input.consumer,
-        token_hash: refreshTokenHash,
-        expires_at,
-      });
-    } catch (err) {
-      this.logger.warn(`refresh token persist failed: ${(err as Error).message}`);
-      return { kind: 'internal_error', reason: 'refresh_token_persist_failed' };
+    // AUTH-SIGNIN-1 Amendment A1 — relay: stop here. The organization host mints at
+    // hand-back (re-proving eligibility); nothing is minted on the relay host.
+    if (handback !== null) {
+      return { kind: 'resolved_for_handback', principalId, contextId, returnTo: payload.return_to ?? null, handback };
     }
 
-    let accessJwt: string;
-    try {
-      accessJwt = await this.jwtIssuer.sign({
-        sub: principalId,
-        consumer_type: input.consumer,
-        tenant_id: contextId,
-        authz_version: authzVersion,
-        ...(siteId !== null ? { site_id: siteId } : {}),
-      });
-    } catch (err) {
-      this.logger.warn(`jwt sign failed: ${(err as Error).message}`);
-      return { kind: 'internal_error', reason: 'jwt_sign_failed' };
-    }
-
-    // session.issued — emitted by AUTH (auth issued the session) via AuditSink.
-    await this.auditSink.record({
-      event_type: 'identity.session.issued',
-      actor_id: principalId,
-      context_id: contextId,
-      subject_id: principalId,
-      payload: { refresh_token_id: stored.id },
+    const minted = await this.mintSession({
+      consumer: input.consumer,
+      principalId,
+      contextId,
+      // HF-AUTH-1 — the compact token carries the authorization revision, not scopes.
+      authzVersion: resolution.authz_version,
+      siteId: resolution.claims?.['site_id'] ?? null,
     });
+    if (minted.kind !== 'minted') return minted;
+    const { accessJwt, refreshTokenPlaintext } = minted;
 
     // Apple Go-Live A1 L-4 proof (a) — this sign-in proved principal U through a
     // provider already linked to it: attach the pending identity sealed at login.
@@ -392,6 +385,89 @@ export class SessionOrchestratorService {
       returnTo: payload.return_to ?? null,
       ...(link !== undefined ? { link } : {}),
     };
+  }
+
+  /**
+   * Mint a browser session (refresh token + access JWT + identity.session.issued).
+   * Used by the callback and, for the central relay (AUTH-SIGNIN-1 Amendment A1), by
+   * the organization host's hand-back.
+   */
+  async mintSession(input: {
+    consumer: CallbackInput['consumer'];
+    principalId: string;
+    contextId: string;
+    authzVersion: number;
+    siteId: string | null;
+  }): Promise<{ kind: 'minted'; accessJwt: string; refreshTokenPlaintext: string } | { kind: 'internal_error'; reason: string }> {
+    const refreshTokenPlaintext = randomBytes(REFRESH_TOKEN_BYTES).toString('base64url');
+    const refreshTokenHash = sha256Base64Url(refreshTokenPlaintext);
+    const expires_at = new Date(Date.now() + REFRESH_TOKEN_TTL_SECONDS * 1000);
+
+    let stored;
+    try {
+      stored = await this.refreshTokens.create({
+        user_id: input.principalId,
+        tenant_id: input.contextId,
+        consumer_type: input.consumer,
+        token_hash: refreshTokenHash,
+        expires_at,
+      });
+    } catch (err) {
+      this.logger.warn(`refresh token persist failed: ${(err as Error).message}`);
+      return { kind: 'internal_error', reason: 'refresh_token_persist_failed' };
+    }
+
+    let accessJwt: string;
+    try {
+      accessJwt = await this.jwtIssuer.sign({
+        sub: input.principalId,
+        consumer_type: input.consumer,
+        tenant_id: input.contextId,
+        authz_version: input.authzVersion,
+        ...(input.siteId !== null ? { site_id: input.siteId } : {}),
+      });
+    } catch (err) {
+      this.logger.warn(`jwt sign failed: ${(err as Error).message}`);
+      return { kind: 'internal_error', reason: 'jwt_sign_failed' };
+    }
+
+    // session.issued — emitted by AUTH (auth issued the session) via AuditSink.
+    await this.auditSink.record({
+      event_type: 'identity.session.issued',
+      actor_id: input.principalId,
+      context_id: input.contextId,
+      subject_id: input.principalId,
+      payload: { refresh_token_id: stored.id },
+    });
+    return { kind: 'minted', accessJwt, refreshTokenPlaintext };
+  }
+
+  /**
+   * AUTH-SIGNIN-1 Amendment A1 — the organization host's hand-back: re-prove the
+   * principal's eligibility in the tenant (the refresh path's resolveScopes: user and
+   * membership active, tenant not suspended/closed) and read the CURRENT authz
+   * version and site claim, then mint on this host.
+   */
+  async mintForHandback(input: {
+    consumer: CallbackInput['consumer'];
+    principalId: string;
+    contextId: string;
+  }): Promise<{ kind: 'minted'; accessJwt: string; refreshTokenPlaintext: string } | { kind: 'auth_error' | 'internal_error'; reason: string }> {
+    let resolved;
+    try {
+      resolved = await this.principals.resolveScopes({ principal_id: input.principalId, context_id: input.contextId, consumer: input.consumer });
+    } catch (err) {
+      this.logger.warn(`handback eligibility failed: ${(err as Error).message}`);
+      return { kind: 'internal_error', reason: 'handback_resolve_failed' };
+    }
+    if (resolved.kind === 'denied') return { kind: 'auth_error', reason: resolved.reason };
+    return this.mintSession({
+      consumer: input.consumer,
+      principalId: input.principalId,
+      contextId: input.contextId,
+      authzVersion: resolved.authz_version,
+      siteId: resolved.claims?.['site_id'] ?? null,
+    });
   }
 
   private async exchangeCognitoCode(

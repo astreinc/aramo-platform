@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 
 import {
   Controller,
@@ -26,10 +26,20 @@ import {
   type ConsumerType,
   type EffectiveAuthorizationResolver,
 } from '@aramo/auth';
-import { RefreshTokenService } from '@aramo/auth-storage';
+import { HandbackCodeService, RefreshTokenService, sha256Hex } from '@aramo/auth-storage';
 import type { Request, Response } from 'express';
 
 import { isLinkHandle } from './account-link.service.js';
+import {
+  CENTRAL_SIGNIN_CONSUMERS,
+  RELAY_SIGNOUT_COOKIE,
+  RELAY_TICKET_MAX_AGE_SEC,
+  centralSigninHost,
+  hostOfBase,
+  hostnameOf,
+  relayBase,
+  relayNonceCookie,
+} from './central-signin.js';
 import { AUDIT_SINK, type AuditSink } from './audit-sink.port.js';
 import { CookieVerifierService } from './cookie-verifier.service.js';
 import { HostBaseResolver } from './host-base-resolver.service.js';
@@ -153,6 +163,52 @@ function clearPkceCookie(res: Response, consumer: ConsumerType): void {
   }
 }
 
+// The Cognito hosted-UI authorize URL (shared by the per-host login and the relay
+// start, AUTH-SIGNIN-1 Amendment A1).
+// Subdomain-Identity Directive B — Home Realm Discovery: a tenant that pinned an IdP
+// gets the verbatim Cognito identity_provider hint so the Hosted UI skips the chooser
+// (VERBATIM from the column; null on any non-happy path leaves the chooser). Purely
+// an additive front-door hint; it does NOT touch the callback/exchange/reconcile spine.
+// Apple Go-Live R-1 — the pinned Aramo value is mapped to the Cognito provider name.
+function authorizeUrl(input: {
+  domain: string;
+  clientId: string;
+  redirectUri: string;
+  state: string;
+  challenge: string;
+  identityProvider: string | null;
+  idp: string | undefined;
+  ignorePin: boolean;
+  selectAccount: boolean;
+}): string {
+  const url = new URL(`https://${input.domain}/oauth2/authorize`);
+  url.searchParams.set('client_id', input.clientId);
+  url.searchParams.set('response_type', 'code');
+  url.searchParams.set('redirect_uri', input.redirectUri);
+  url.searchParams.set('scope', 'openid email profile');
+  url.searchParams.set('state', input.state);
+  url.searchParams.set('code_challenge', input.challenge);
+  url.searchParams.set('code_challenge_method', 'S256');
+  if (input.identityProvider !== null && !input.ignorePin) {
+    url.searchParams.set('identity_provider', mapPinnedIdpHint(input.identityProvider));
+  } else {
+    const chosen = mapIdpHint(input.idp);
+    if (chosen !== null) url.searchParams.set('identity_provider', chosen);
+  }
+  if (input.selectAccount) url.searchParams.set('prompt', 'select_account');
+  return url.toString();
+}
+
+// AUTH-SIGNIN-1 Amendment A1 — a short-lived host-only cookie under /auth (the relay
+// nonce on an organization host, the sign-out return on the relay host).
+function setShortAuthCookie(res: Response, name: string, value: string): void {
+  res.cookie(name, value, { httpOnly: true, secure: shouldSetSecure(), sameSite: 'lax', path: '/auth', maxAge: PKCE_MAX_AGE_MS });
+}
+
+function clearShortAuthCookie(res: Response, name: string): void {
+  res.cookie(name, '', { httpOnly: true, secure: shouldSetSecure(), sameSite: 'lax', path: '/auth', maxAge: 0 });
+}
+
 // Read a consumer's cookie, falling back to the legacy unsuffixed name.
 function readCookie(req: RequestWithCookies, name: string, legacy: string): string | undefined {
   const own = req.cookies?.[name];
@@ -244,6 +300,8 @@ export class AuthController {
     // (fixed scopes) and stale/fail-closed semantics are identical.
     @Inject(EFFECTIVE_AUTHORIZATION_RESOLVER)
     private readonly authzResolver: EffectiveAuthorizationResolver,
+    // AUTH-SIGNIN-1 Amendment A1 — the single-use central sign-in hand-back.
+    private readonly handbacks: HandbackCodeService,
   ) {}
 
   // §8.1 — GET /auth/{consumer}/login → 302 + pkce_state cookie
@@ -384,6 +442,38 @@ export class AuthController {
     // falls back to the env chain (never the raw host — the §2 invariant).
     const { derivedBase, identityProvider, hostClass, contextId } =
       await this.hostBase.resolve(req.get('host'));
+    // AUTH-SIGNIN-1 Amendment A1 (LOCKED) — with the relay on, a tenant-host consumer
+    // (org, recruiter) starts here (the sign-in still STARTS on the organization's
+    // own host) and hops to the relay, which is the only Cognito return address. The
+    // provider-linking flows stay per-host (A1 ruling 4).
+    const central = centralSigninHost();
+    const targetHost = hostOfBase(derivedBase);
+    if (
+      central !== null &&
+      CENTRAL_SIGNIN_CONSUMERS.includes(c) &&
+      hostClass === 'TENANT' &&
+      typeof contextId === 'string' &&
+      targetHost !== null &&
+      targetHost !== central &&
+      opts.linkHandle === null &&
+      opts.linkUserId === null
+    ) {
+      // The browser-binding nonce: host-only on the organization host; only its hash travels.
+      const nonce = randomBytes(32).toString('base64url');
+      setShortAuthCookie(res, relayNonceCookie(c), nonce);
+      const ticket = this.pkce.seal('relay_start', {
+        target_host: targetHost,
+        context_id: contextId,
+        consumer: c,
+        nonce_hash: sha256Hex(nonce),
+        return_to: sanitizeReturnTo(returnTo, c),
+        idp: mapIdpHint(idp) === null ? null : (idp ?? '').trim().toLowerCase(),
+        select_account: selectAccount,
+        intent: opts.intent,
+      });
+      res.redirect(302, `${relayBase(central)}/auth/${c}/start?t=${encodeURIComponent(ticket)}`);
+      return;
+    }
     // Amendment v1.2 (Workstream D): derive the callback URL from the login-path
     // consumer `c` (the same value sealed into the PKCE state cookie below), so
     // the login-time and callback-time consumers cannot diverge by construction.
@@ -420,34 +510,153 @@ export class AuthController {
       ...(opts.linkUserId !== null ? { link_user_id: opts.linkUserId, link_return: opts.linkReturn } : {}),
     });
     setPkceCookie(res, c, cipher);
-    const url = new URL(`https://${domain}/oauth2/authorize`);
-    url.searchParams.set('client_id', clientId);
-    url.searchParams.set('response_type', 'code');
-    url.searchParams.set('redirect_uri', redirectUri);
-    url.searchParams.set('scope', 'openid email profile');
-    url.searchParams.set('state', pair.state);
-    url.searchParams.set('code_challenge', pair.challenge);
-    url.searchParams.set('code_challenge_method', 'S256');
-    // Subdomain-Identity Directive B — Home Realm Discovery. If the requesting
-    // host resolves to a tenant that has pinned an IdP, append the verbatim
-    // Cognito identity_provider hint so the Hosted UI skips the chooser. The
-    // value comes from the SAME hostBase.resolve lookup above (§3a sharing) —
-    // VERBATIM from the column, never hardcoded; null on any non-happy path
-    // (no tenant host, unknown/inactive slug, null IdP, lookup error) leaves the
-    // chooser showing. Purely additive front-door hint; does NOT touch the
-    // callback/token-exchange/reconcile spine.
-    // Apple Go-Live R-1 — the pinned Aramo value is mapped to the Cognito
-    // provider name (apple → SignInWithApple, google → Google).
-    if (identityProvider !== null && opts.ignorePin !== true) {
-      url.searchParams.set('identity_provider', mapPinnedIdpHint(identityProvider));
-    } else {
-      const chosen = mapIdpHint(idp);
-      if (chosen !== null) url.searchParams.set('identity_provider', chosen);
+    res.redirect(
+      302,
+      authorizeUrl({ domain, clientId, redirectUri, state: pair.state, challenge: pair.challenge, identityProvider, idp, ignorePin: opts.ignorePin === true, selectAccount }),
+    );
+  }
+
+  // AUTH-SIGNIN-1 Amendment A1 (LOCKED) §4 step 2 — GET /auth/{consumer}/start on the
+  // RELAY host only. Opens the organization host's ticket (sealed, purpose-bound,
+  // ≤ 600 s), RE-VALIDATES that host as an active organization (the ticket alone is
+  // not trusted), sets the relay's own PKCE cookie (the verifier never travels in a
+  // URL) with the hand-back block, and starts Cognito with the relay as the return.
+  @Get('start')
+  async relayStart(
+    @Param('consumer') consumer: string,
+    @Req() req: RequestWithCookies,
+    @Res() res: Response,
+    @Query('t') ticket?: string,
+  ): Promise<void> {
+    const requestId = req.requestId ?? 'unknown';
+    const c = parseConsumer(consumer, requestId);
+    const central = this.requireRelayHost(req, requestId);
+    const t = this.pkce.open('relay_start', ticket, RELAY_TICKET_MAX_AGE_SEC);
+    const domain = process.env['AUTH_COGNITO_DOMAIN'];
+    const clientId = process.env['AUTH_COGNITO_CLIENT_ID'];
+    if (domain === undefined || clientId === undefined) {
+      throw new AramoError('INTERNAL_ERROR', 'Cognito configuration missing', 500, { requestId, details: { reason: 'cognito_env_missing' } });
     }
-    if (selectAccount) {
-      url.searchParams.set('prompt', 'select_account');
+    const target = t === null || t['consumer'] !== c ? null : await this.revalidateTarget(t['target_host'], t['context_id']);
+    if (t === null || target === null || typeof t['nonce_hash'] !== 'string') {
+      // Nothing to trust: back to a configured sign-in page, never to a host from the request.
+      return this.redirectCallbackErrorOrJson(
+        res,
+        target?.base ?? null,
+        c,
+        new AramoError('VALIDATION_ERROR', 'Sign-in link expired', 400, { requestId, details: { reason: 'relay_ticket_invalid' } }),
+      );
     }
-    res.redirect(302, url.toString());
+    const pair = this.pkce.generate();
+    const intent = t['intent'] === 'signup' ? 'signup' : null;
+    const cipher = this.pkce.encryptState({
+      verifier: pair.verifier,
+      state: pair.state,
+      consumer: c,
+      issued_at: Math.floor(Date.now() / 1000),
+      host_class: 'TENANT',
+      context_id: target.contextId,
+      return_to: sanitizeReturnTo(typeof t['return_to'] === 'string' ? t['return_to'] : undefined, c),
+      ...(intent !== null ? { intent } : {}),
+      handback: { target_host: target.host, nonce_hash: t['nonce_hash'] },
+    });
+    setPkceCookie(res, c, cipher);
+    res.redirect(
+      302,
+      authorizeUrl({
+        domain,
+        clientId,
+        redirectUri: `${relayBase(central)}/auth/${c}/callback`,
+        state: pair.state,
+        challenge: pair.challenge,
+        // The organization's pinned provider comes from the re-validated host, as on the host itself.
+        identityProvider: target.identityProvider,
+        idp: typeof t['idp'] === 'string' ? t['idp'] : undefined,
+        ignorePin: false,
+        selectAccount: t['select_account'] === true,
+      }),
+    );
+  }
+
+  // AUTH-SIGNIN-1 Amendment A1 (LOCKED) §4 step 4 — GET /auth/{consumer}/handoff on the
+  // ORGANIZATION host. Redeems the single-use code (bound to this host, its tenant,
+  // the consumer and this browser's nonce; ≤ 60 s), re-proves eligibility, and only
+  // then mints the session HERE (host-only cookies, as the per-host callback does).
+  @Get('handoff')
+  async handoff(
+    @Param('consumer') consumer: string,
+    @Req() req: RequestWithCookies,
+    @Res() res: Response,
+    @Query('code') code?: string,
+  ): Promise<void> {
+    const requestId = req.requestId ?? 'unknown';
+    const c = parseConsumer(consumer, requestId);
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    const { derivedBase, hostClass, contextId } = await this.hostBase.resolve(req.get('host'));
+    const host = hostOfBase(derivedBase);
+    const nonce = req.cookies?.[relayNonceCookie(c)];
+    clearShortAuthCookie(res, relayNonceCookie(c));
+    const invalid = () =>
+      this.redirectCallbackErrorOrJson(
+        res,
+        derivedBase,
+        c,
+        new AramoError('VALIDATION_ERROR', 'Sign-in hand-back failed', 400, { requestId, details: { reason: 'handback_invalid' } }),
+      );
+    if (
+      !CENTRAL_SIGNIN_CONSUMERS.includes(c) ||
+      hostClass !== 'TENANT' ||
+      typeof contextId !== 'string' ||
+      host === null ||
+      typeof code !== 'string' ||
+      typeof nonce !== 'string'
+    ) {
+      return invalid();
+    }
+    const redeemed = await this.handbacks.redeem({ code, nonce, target_host: host, context_id: contextId, consumer_type: c });
+    if (redeemed === null) return invalid();
+    const minted = await this.sessionOrch.mintForHandback({ consumer: c, principalId: redeemed.principal_id, contextId: redeemed.context_id });
+    if (minted.kind !== 'minted') {
+      const code403 =
+        minted.reason === 'tenant_suspended' ? 'TENANT_SUSPENDED' : minted.reason === 'tenant_closed' ? 'TENANT_CLOSED' : minted.kind === 'auth_error' ? 'TENANT_ACCESS_DENIED' : 'INTERNAL_ERROR';
+      return this.redirectCallbackErrorOrJson(
+        res,
+        derivedBase,
+        c,
+        new AramoError(code403, 'Sign-in hand-back refused', code403 === 'INTERNAL_ERROR' ? 500 : 403, { requestId, details: { reason: minted.reason } }),
+      );
+    }
+    setAccessCookie(res, c, minted.accessJwt);
+    setRefreshCookie(res, c, minted.refreshTokenPlaintext);
+    const postLogin = derivePostLoginRedirect(derivedBase, c, redeemed.return_to);
+    if (postLogin === null) {
+      throw new AramoError('INTERNAL_ERROR', 'Post-login redirect not configured', 500, { requestId, details: { reason: 'post_login_redirect_missing' } });
+    }
+    res.redirect(302, postLogin);
+  }
+
+  // AUTH-SIGNIN-1 Amendment A1 — the relay routes answer only on the relay host (404 elsewhere).
+  private requireRelayHost(req: RequestWithCookies, requestId: string): string {
+    const central = centralSigninHost();
+    if (central === null || hostnameOf(req.get('host')) !== central) {
+      throw new AramoError('NOT_FOUND', 'Not found', 404, { requestId });
+    }
+    return central;
+  }
+
+  // AUTH-SIGNIN-1 Amendment A1 A1-3.3/A1-3.5 — a host named in a ticket or a state is
+  // trusted only after it re-resolves to an ACTIVE organization (the same apex-anchored
+  // directory lookup as any tenant host) and, when given, to the SAME tenant.
+  private async revalidateTarget(
+    host: unknown,
+    expectedContextId?: unknown,
+  ): Promise<{ host: string; base: string; contextId: string; identityProvider: string | null } | null> {
+    if (typeof host !== 'string' || host.length === 0 || host.length > 253) return null;
+    const r = await this.hostBase.resolve(host);
+    const resolvedHost = hostOfBase(r.derivedBase);
+    if (r.hostClass !== 'TENANT' || typeof r.contextId !== 'string' || r.derivedBase === null || resolvedHost !== host.toLowerCase()) return null;
+    if (expectedContextId !== undefined && expectedContextId !== r.contextId) return null;
+    return { host: resolvedHost, base: r.derivedBase, contextId: r.contextId, identityProvider: r.identityProvider };
   }
 
   // AUTH-SIGNIN-1 §3.1.2 — GET /auth/{consumer}/login-options. Unauthenticated,
@@ -487,9 +696,34 @@ export class AuthController {
     // thread it into the exchange leg — same browser host as login (via the front door),
     // so the exchange redirect_uri == authorize redirect_uri by construction.
     // The derivedBase is also used for the post-login redirect (§3d.2) below.
-    const { derivedBase, hostClass, contextId } = await this.hostBase.resolve(
-      req.get('host'),
-    );
+    // AUTH-SIGNIN-1 Amendment A1 (LOCKED) §4 step 3 — on the RELAY host the exchange
+    // uses the relay's return address, the agreement check compares the sealed
+    // organization context with that organization's host RE-RESOLVED now (not the
+    // relay host), and every outcome is redirected to that organization host, never to
+    // the relay. Off the relay host nothing changes.
+    const central = centralSigninHost();
+    const onRelay = central !== null && hostnameOf(req.get('host')) === central;
+    let derivedBase: string | null;
+    let hostClass;
+    let contextId;
+    let exchangeBase: string | null;
+    let relayTarget: { host: string; base: string; contextId: string } | null = null;
+    if (onRelay) {
+      let sealed: { target_host?: unknown } | null = null;
+      try {
+        sealed = pkceCookie === undefined ? null : (this.pkce.decryptState(pkceCookie).handback ?? null);
+      } catch {
+        sealed = null;
+      }
+      relayTarget = sealed === null ? null : await this.revalidateTarget(sealed.target_host);
+      derivedBase = relayTarget?.base ?? null;
+      hostClass = relayTarget === null ? null : ('TENANT' as const);
+      contextId = relayTarget?.contextId ?? null;
+      exchangeBase = relayBase(central);
+    } else {
+      ({ derivedBase, hostClass, contextId } = await this.hostBase.resolve(req.get('host')));
+      exchangeBase = derivedBase;
+    }
     const result: CallbackResult = await this.sessionOrch.handleCallback({
       consumer: c,
       code,
@@ -497,15 +731,40 @@ export class AuthController {
       cognitoError,
       cognitoErrorDescription,
       pkceStateCipher: pkceCookie,
-      derivedBase,
+      derivedBase: exchangeBase,
       // IC-2 PR-4: the callback host's class/context, compared with the sealed
       // login context inside the orchestrator (F-5).
       hostClass,
       contextId,
+      relay: onRelay,
     });
 
     // Always clear pkce_state on /callback completion (success or error).
     clearPkceCookie(res, c);
+
+    // AUTH-SIGNIN-1 Amendment A1 — resolved on the relay: issue the single-use hand-back
+    // and send the browser to the organization host, which mints the session.
+    if (result.kind === 'resolved_for_handback') {
+      if (relayTarget === null || relayTarget.host !== result.handback.target_host || relayTarget.contextId !== result.contextId) {
+        return this.redirectCallbackErrorOrJson(
+          res,
+          derivedBase,
+          c,
+          new AramoError('TENANT_ACCESS_DENIED', 'Tenant access denied for this host', 403, { requestId, details: { reason: 'host_tenant_mismatch' } }),
+        );
+      }
+      const handbackCode = await this.handbacks.issue({
+        nonce_hash: result.handback.nonce_hash,
+        target_host: relayTarget.host,
+        context_id: result.contextId,
+        consumer_type: c,
+        principal_id: result.principalId,
+        return_to: result.returnTo,
+      });
+      res.setHeader('Referrer-Policy', 'no-referrer');
+      res.redirect(302, `${relayTarget.base}/auth/${c}/handoff?code=${encodeURIComponent(handbackCode)}`);
+      return;
+    }
 
     if (result.kind === 'success') {
       setAccessCookie(res, c, result.accessJwt);
@@ -937,7 +1196,7 @@ export class AuthController {
     @Res() res: Response,
   ): Promise<void> {
     const requestId = req.requestId ?? 'unknown';
-    parseConsumer(consumer, requestId);
+    const c = parseConsumer(consumer, requestId);
     const domain = process.env['AUTH_COGNITO_DOMAIN'];
     const clientId = process.env['AUTH_COGNITO_CLIENT_ID'];
     if (domain === undefined || clientId === undefined) {
@@ -947,6 +1206,21 @@ export class AuthController {
         500,
         { requestId, details: { reason: 'cognito_env_missing' } },
       );
+    }
+    // AUTH-SIGNIN-1 Amendment A1 (LOCKED) A1-3.6 — with the relay on, an organization
+    // host revokes and clears its sessions HERE (unchanged), then hops to the relay,
+    // whose FIXED, registered return address ends the Cognito session; the relay then
+    // returns the browser to this (re-validated) host's /signed-out.
+    const centralHost = centralSigninHost();
+    if (centralHost !== null && CENTRAL_SIGNIN_CONSUMERS.includes(c)) {
+      const here = await this.hostBase.resolve(req.get('host'));
+      const hereHost = hostOfBase(here.derivedBase);
+      if (here.hostClass === 'TENANT' && hereHost !== null && hereHost !== centralHost) {
+        await this.revokeAllConsumerSessions(req, res);
+        const ticket = this.pkce.seal('relay_signout', { target_host: hereHost });
+        res.redirect(302, `${relayBase(centralHost)}/auth/${c}/logout-start?t=${encodeURIComponent(ticket)}`);
+        return;
+      }
     }
     // The sign-out return URL. PR-3.1 §3d.3: a VALIDATED host derives
     // ${derivedBase}${AUTH_SIGNOUT_PATH ?? '/'}; an unvalidated host falls back
@@ -974,6 +1248,56 @@ export class AuthController {
     url.searchParams.set('client_id', clientId);
     url.searchParams.set('logout_uri', signOutRedirect);
     res.redirect(302, url.toString());
+  }
+
+  // AUTH-SIGNIN-1 Amendment A1 A1-3.6 — GET /auth/{consumer}/logout-start on the RELAY
+  // host: re-validate the organization host from the sealed ticket, remember it in the
+  // relay's own short-lived cookie, and end the Cognito session with the FIXED
+  // registered return `https://<relay>/auth/{consumer}/signed-out` (never input).
+  @Get('logout-start')
+  async relayLogoutStart(
+    @Param('consumer') consumer: string,
+    @Req() req: RequestWithCookies,
+    @Res() res: Response,
+    @Query('t') ticket?: string,
+  ): Promise<void> {
+    const requestId = req.requestId ?? 'unknown';
+    const c = parseConsumer(consumer, requestId);
+    const central = this.requireRelayHost(req, requestId);
+    const domain = process.env['AUTH_COGNITO_DOMAIN'];
+    const clientId = process.env['AUTH_COGNITO_CLIENT_ID'];
+    if (domain === undefined || clientId === undefined) {
+      throw new AramoError('INTERNAL_ERROR', 'Cognito configuration missing', 500, { requestId, details: { reason: 'cognito_env_missing' } });
+    }
+    const t = this.pkce.open('relay_signout', ticket, RELAY_TICKET_MAX_AGE_SEC);
+    const target = t === null ? null : await this.revalidateTarget(t['target_host']);
+    if (target !== null) setShortAuthCookie(res, RELAY_SIGNOUT_COOKIE, this.pkce.seal('relay_signout_return', { target_host: target.host }));
+    const url = new URL(`https://${domain}/logout`);
+    url.searchParams.set('client_id', clientId);
+    url.searchParams.set('logout_uri', `${relayBase(central)}/auth/${c}/signed-out`);
+    res.redirect(302, url.toString());
+  }
+
+  // AUTH-SIGNIN-1 Amendment A1 A1-3.6 — GET /auth/{consumer}/signed-out on the RELAY
+  // host (Cognito's registered return): back to the re-validated organization host's
+  // /signed-out; without a valid return cookie, to the configured sign-out page.
+  @Get('signed-out')
+  async relaySignedOut(
+    @Param('consumer') consumer: string,
+    @Req() req: RequestWithCookies,
+    @Res() res: Response,
+  ): Promise<void> {
+    const requestId = req.requestId ?? 'unknown';
+    parseConsumer(consumer, requestId);
+    this.requireRelayHost(req, requestId);
+    const t = this.pkce.open('relay_signout_return', req.cookies?.[RELAY_SIGNOUT_COOKIE], RELAY_TICKET_MAX_AGE_SEC);
+    clearShortAuthCookie(res, RELAY_SIGNOUT_COOKIE);
+    const target = t === null ? null : await this.revalidateTarget(t['target_host']);
+    const back = deriveSignoutRedirect(target?.base ?? null);
+    if (back === null) {
+      throw new AramoError('INTERNAL_ERROR', 'Post-logout redirect not configured', 500, { requestId, details: { reason: 'signout_redirect_missing' } });
+    }
+    res.redirect(302, back);
   }
 
   // Revoke + clear every consumer session cookie present on the request (plus the

@@ -4,6 +4,7 @@ import { CommonModule } from '@aramo/common';
 import { HostAuthProfileRepository } from './host-auth-profile.repository.js';
 import { HostAuthProfileStore } from './host-auth-profile.store.js';
 import { NativeDeviceSessionRepository } from './native-device-session.repository.js';
+import { HandbackCodeService } from './handback-code.service.js';
 import { NativeDeviceSessionService } from './native-device-session.service.js';
 import { PrismaService } from './prisma/prisma.service.js';
 import { RefreshTokenRepository } from './refresh-token.repository.js';
@@ -28,7 +29,9 @@ import { RefreshTokenService } from './refresh-token.service.js';
     // AUTH-SIGNIN-1 Amendment M-A1 — native device sessions + redeemed-code ledger.
     NativeDeviceSessionRepository,
     NativeDeviceSessionService,
+    // AUTH-SIGNIN-1 Amendment A1 — the single-use central sign-in hand-back.
+    HandbackCodeService,
   ],
-  exports: [RefreshTokenService, HostAuthProfileStore, NativeDeviceSessionService],
+  exports: [RefreshTokenService, HostAuthProfileStore, NativeDeviceSessionService, HandbackCodeService],
 })
 export class AuthStorageModule {}

@@ -24,3 +24,6 @@ export type {
   HostAuthProfileSeedRow,
   HostAuthProfileSeedClient,
 } from './lib/host-auth-profile.seed.js';
+// AUTH-SIGNIN-1 Amendment A1 — the single-use central sign-in hand-back.
+export { HandbackCodeService, HANDBACK_TTL_MS, sha256Hex } from './lib/handback-code.service.js';
+export type { HandbackIssue, HandbackRedeemed } from './lib/handback-code.service.js';

@@ -139,6 +139,7 @@ function serverBlocks(template: string): Array<{ tag: string; body: string }> {
     else if (body.includes('${NGINX_ADMIN_SERVER_NAME}')) tag = 'admin';
     else if (body.includes('${NGINX_PORTAL_SERVER_NAME}')) tag = 'portal';
     else if (body.includes('${NGINX_SIGN_SERVER_NAME}')) tag = 'sign';
+    else if (body.includes('${NGINX_AUTH_SERVER_NAME}')) tag = 'relay';
     else if (/listen\s+80\b/.test(body)) tag = 'port80';
     out.push({ tag, body });
     i = j + 1;
@@ -218,12 +219,32 @@ function checkRepo(inputs: Inputs = readRepoInputs()): Issue[] {
   const sign = blocks.find((b) => b.tag === 'sign');
   // Every proxied 443 block carries the four forwarding headers and the /auth/
   // buffer tuning.
-  const ssl = blocks.filter((b) => ['tenant', 'admin', 'portal', 'sign'].includes(b.tag));
-  const sslAuth = blocks.filter((b) => ['tenant', 'admin', 'portal', 'sign'].includes(b.tag));
+  const ssl = blocks.filter((b) => ['tenant', 'admin', 'portal', 'sign', 'relay'].includes(b.tag));
+  const sslAuth = blocks.filter((b) => ['tenant', 'admin', 'portal', 'sign', 'relay'].includes(b.tag));
+  const relay = blocks.find((b) => b.tag === 'relay');
 
   if (!tenant || !admin || !portal || !sign) {
     issues.push({ where: TEMPLATE, reason: 'missing one of tenant/admin/portal/sign server blocks' });
     return issues;
+  }
+
+  // (v) AUTH-SIGNIN-1 Amendment A1 (LOCKED) — the central sign-in relay host exists and
+  // serves ONLY /auth/ (to auth-service, rate-limited) plus a 404 for everything else:
+  // no /v1, no SPA root, no tenant data. It holds no session.
+  if (!relay) {
+    issues.push({ where: TEMPLATE, reason: '(v) the central sign-in relay block (server_name ${NGINX_AUTH_SERVER_NAME}) is missing' });
+  } else {
+    const relayLocations = [...relay.body.matchAll(/location\s+([=~^]*\s*[^\s{]+)\s*\{/g)].map((m) => (m[1] ?? '').replace(/\s+/g, ' ').trim()).sort();
+    if (relayLocations.join('|') !== ['/', '/auth/'].join('|')) {
+      issues.push({ where: TEMPLATE, reason: `(v) the relay block must have exactly the locations /auth/ and / (found: ${relayLocations.join(', ') || 'none'})` });
+    }
+    const relayAuth = exactLocationBody(relay.body, '/auth/') ?? '';
+    if (!relayAuth.includes('proxy_pass http://auth-service:3001;')) issues.push({ where: TEMPLATE, reason: '(v) the relay /auth/ must proxy_pass to auth-service:3001' });
+    if (!/limit_req\s+zone=sign_auth\s+burst=\d+\s+nodelay;/.test(relayAuth)) issues.push({ where: TEMPLATE, reason: '(v) the relay /auth/ must be rate-limited (zone=sign_auth)' });
+    if (!/return\s+404;/.test(exactLocationBody(relay.body, '/') ?? '')) issues.push({ where: TEMPLATE, reason: '(v) the relay root must return 404' });
+    if (/proxy_pass\s+http:\/\/(api|sign-service|platform-admin)/.test(relay.body) || /\broot\s+\/srv\//.test(relay.body)) {
+      issues.push({ where: TEMPLATE, reason: '(v) the relay block must not proxy an app API or serve an SPA' });
+    }
   }
 
   // (k) Sign Unified Product S-2 (Aramo-Sign-Unified-Product-Permission-Contract-
@@ -566,6 +587,7 @@ function checkRepo(inputs: Inputs = readRepoInputs()): Issue[] {
     ['NGINX_ADMIN_SERVER_NAME', 'admin.localhost'],
     ['NGINX_PORTAL_SERVER_NAME', 'portal.localhost'],
     ['NGINX_SIGN_SERVER_NAME', 'sign.localhost'],
+    ['NGINX_AUTH_SERVER_NAME', 'auth.localhost'],
     ['NGINX_CERT_DIR', '/etc/letsencrypt/live/aramo.ai'],
   ];
   for (const [varName, def] of nginxDefaults) {
@@ -746,6 +768,10 @@ function mutations(): Mutation[] {
   out.push({ name: 'render step not installed', tag: '(r) the runtime image must COPY', apply: (i) => ({ ...i, dockerfile: swap(i.dockerfile, `COPY ${RENDER_SCRIPT} ${ENTRYPOINT_STEP}`, '# copy removed', 'dockerfile copy') }) });
   out.push({ name: 'render step not executable', tag: '(r) /docker-entrypoint.d/40-aramo-app-links.sh must be executable', apply: (i) => ({ ...i, dockerfile: swap(i.dockerfile, `chmod 0755 ${ENTRYPOINT_STEP}`, `chmod 0644 ${ENTRYPOINT_STEP}`, 'chmod') }) });
   out.push({ name: 'envsubst filter widened', tag: '(r) NGINX_ENVSUBST_FILTER', apply: (i) => ({ ...i, dockerfile: swap(i.dockerfile, 'ENV NGINX_ENVSUBST_FILTER=^NGINX_', 'ENV NGINX_ENVSUBST_FILTER=^(NGINX|SIGN)_', 'filter') }) });
+  // (v) — the central sign-in relay block missing, serving /v1, or unlimited.
+  out.push(T('no relay block', '(v) the central sign-in relay block', (t) => swap(t, 'server_name ${NGINX_AUTH_SERVER_NAME};', 'server_name relay-gone.localhost;', 'relay')));
+  out.push(T('relay proxies /v1', '(v) the relay block must have exactly the locations', (t) => swap(t, '  location / {\n    return 404;\n  }\n}\n\n# ── Port-80', '  location /v1/ {\n    proxy_pass http://api:3000;\n  }\n  location / {\n    return 404;\n  }\n}\n\n# ── Port-80', 'relay v1')));
+  out.push(T('relay /auth/ unlimited', '(v) the relay /auth/ must be rate-limited', (t) => swap(t, "limit_req zone=sign_auth burst=40 nodelay;\n    proxy_pass http://auth-service:3001;\n    proxy_buffer_size       32k;\n    proxy_buffers           8 32k;\n    proxy_busy_buffers_size 64k;\n  }\n  location / {\n    return 404;", "#nolimit\n    proxy_pass http://auth-service:3001;\n    proxy_buffer_size       32k;\n    proxy_buffers           8 32k;\n    proxy_busy_buffers_size 64k;\n  }\n  location / {\n    return 404;", 'relay limit')));
   // (t) — the sender API compressed again.
   out.push(T('sender API gzipped', '(t) /v1/sign/sender/ must set gzip off', (t) => swapInLocation(t, '/v1/sign/sender/', 'gzip off;', '#gzip_on_again', 'sender gzip')));
   // (k) / (n) / (u) — the vendor webhook locations (Remaining-Work Directive §3 B1, B5).

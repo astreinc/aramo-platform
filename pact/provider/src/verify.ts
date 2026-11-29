@@ -153,6 +153,12 @@ const AUTH_STORAGE_NATIVE_DEVICE_SESSIONS_MIGRATION = resolve(
   ROOT,
   'libs/auth-storage/prisma/migrations/20261025120000_native_device_sessions/migration.sql',
 );
+// AUTH-SIGNIN-1 Amendment A1 — the central sign-in hand-back ledger (additive: one new
+// auth_storage table). The booted auth-service's handoff route reads it.
+const AUTH_STORAGE_HANDBACK_MIGRATION = resolve(
+  ROOT,
+  'libs/auth-storage/prisma/migrations/20261129120000_auth_handback_code/migration.sql',
+);
 const PACT_FILE = resolve(
   ROOT,
   'pact/pacts/auth-service-consumer-aramo-auth-service.json',
@@ -206,6 +212,7 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
         ...splitDdl(readFileSync(AUTH_STORAGE_MIGRATION, 'utf8')),
         ...splitDdl(readFileSync(AUTH_STORAGE_HOST_PROFILE_MIGRATION, 'utf8')),
         ...splitDdl(readFileSync(AUTH_STORAGE_NATIVE_DEVICE_SESSIONS_MIGRATION, 'utf8')),
+        ...splitDdl(readFileSync(AUTH_STORAGE_HANDBACK_MIGRATION, 'utf8')),
       ]) {
         const t = stmt.trim();
         if (t.length === 0) continue;
