@@ -88,6 +88,104 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/{consumer}/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Central sign-in relay — start the provider sign-in for an organization host
+         * @description AUTH-SIGNIN-1 Amendment A1 (LOCKED) §4 step 2. Served ONLY on the relay host
+         *     (AUTH_CENTRAL_HOST, e.g. auth.aramo.ai) while AUTH_CENTRAL_SIGNIN=on; 404 elsewhere.
+         *     `t` is the sealed, purpose-bound ticket (≤ 600 s) issued by an organization host's
+         *     /auth/{consumer}/login. The relay re-validates that host as an active organization,
+         *     sets its own short-lived PKCE cookie (the verifier never travels in a URL) and 302s
+         *     to Cognito with the relay's fixed return address. An unusable ticket 302s to a
+         *     configured sign-in page.
+         */
+        get: operations["startRelaySignIn"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/{consumer}/handoff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Central sign-in relay — the organization host redeems the single-use hand-back
+         * @description AUTH-SIGNIN-1 Amendment A1 (LOCKED) §4 step 4. On the organization host. `code` is
+         *     the single-use hand-back (≤ 60 s) issued by the relay's callback; it is bound to
+         *     this host, its tenant, the consumer and this browser's nonce cookie. On success the
+         *     principal's eligibility is re-proved, the session is minted HERE (host-only cookies,
+         *     `identity.session.issued`) and the browser lands on the sealed deep link. Any
+         *     failure 302s to `/login?error=…` on this host (reason `handback_invalid`).
+         *     Referrer-Policy: no-referrer.
+         */
+        get: operations["completeRelayHandback"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/{consumer}/logout-start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Central sign-in relay — end the Cognito session for an organization host
+         * @description AUTH-SIGNIN-1 Amendment A1 (LOCKED) A1-3.6. Relay host only. The organization host's
+         *     GET /auth/{consumer}/logout revokes and clears its sessions, then sends the browser
+         *     here with a sealed ticket `t`. The relay re-validates the host, remembers it in its
+         *     own short-lived cookie and 302s to Cognito /logout with the FIXED registered return
+         *     `https://<relay>/auth/{consumer}/signed-out` (never input).
+         */
+        get: operations["startRelaySignOut"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/{consumer}/signed-out": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Central sign-in relay — back to the organization host after sign-out
+         * @description AUTH-SIGNIN-1 Amendment A1 (LOCKED) A1-3.6. Relay host only (Cognito's registered
+         *     sign-out return). 302 to the re-validated organization host's /signed-out, or to the
+         *     configured sign-out page when the relay's return cookie is missing or expired.
+         */
+        get: operations["completeRelaySignOut"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/{consumer}/link": {
         parameters: {
             query?: never;
@@ -923,6 +1021,164 @@ export interface operations {
              *     failure, DB write failure.
              */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    startRelaySignIn: {
+        parameters: {
+            query?: {
+                t?: string;
+            };
+            header?: never;
+            path: {
+                consumer: "org" | "recruiter";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Redirect (see the description). */
+            302: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `VALIDATION_ERROR` — an unusable consumer. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `NOT_FOUND` — the relay route on a host that is not the configured relay host, or the relay switched off. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    completeRelayHandback: {
+        parameters: {
+            query?: {
+                code?: string;
+            };
+            header?: never;
+            path: {
+                consumer: "org" | "recruiter";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Redirect (see the description). */
+            302: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `VALIDATION_ERROR` — an unusable consumer. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `NOT_FOUND` — the relay route on a host that is not the configured relay host, or the relay switched off. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    startRelaySignOut: {
+        parameters: {
+            query?: {
+                t?: string;
+            };
+            header?: never;
+            path: {
+                consumer: "org" | "recruiter";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Redirect (see the description). */
+            302: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `VALIDATION_ERROR` — an unusable consumer. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `NOT_FOUND` — the relay route on a host that is not the configured relay host, or the relay switched off. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    completeRelaySignOut: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                consumer: "org" | "recruiter";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Redirect (see the description). */
+            302: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `VALIDATION_ERROR` — an unusable consumer. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `NOT_FOUND` — the relay route on a host that is not the configured relay host, or the relay switched off. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

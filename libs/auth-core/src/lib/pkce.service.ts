@@ -40,6 +40,11 @@ export interface PkceStatePayload {
   // attached to (no session is resolved at the callback), and where to return.
   link_user_id?: string | null;
   link_return?: string | null;
+  // AUTH-SIGNIN-1 Amendment A1 (LOCKED) — present only on the central relay's own
+  // PKCE cookie: the organization host the sign-in started on (re-validated) and
+  // the SHA-256 of that host's browser-binding nonce. The callback then resolves the
+  // principal but does NOT mint; it issues a single-use hand-back to that host.
+  handback?: { target_host: string; nonce_hash: string } | null;
 }
 
 const VERIFIER_BYTES = 64; // 64 random bytes → ~86-char base64url verifier (within 43-128 range)
@@ -93,6 +98,46 @@ export class PkceService {
       throw new Error('pkce_state_decrypt_failed');
     }
     return JSON.parse(plain.toString('utf8')) as PkceStatePayload;
+  }
+
+  // AUTH-SIGNIN-1 Amendment A1 (LOCKED) — the central relay's tickets (the hop from
+  // an organization host to the relay, and the sign-out return). The same AES-256-GCM
+  // sealing as the state cookie; every ticket carries a `purpose` that open() checks,
+  // so a ticket for one step can never be replayed as another (or as a PKCE state).
+  seal(purpose: string, body: Record<string, unknown>): string {
+    return this.encryptRaw(JSON.stringify({ ...body, purpose, iat: Math.floor(Date.now() / 1000) }));
+  }
+
+  /** The ticket body, or null (bad seal, wrong purpose, older than `maxAgeSec`, or from the future). */
+  open(purpose: string, cipherText: string | undefined, maxAgeSec: number): Record<string, unknown> | null {
+    if (cipherText === undefined || cipherText.length === 0 || cipherText.length > 4096) return null;
+    let body: Record<string, unknown>;
+    try {
+      body = JSON.parse(this.decryptRaw(cipherText)) as Record<string, unknown>;
+    } catch {
+      return null;
+    }
+    const iat = body['iat'];
+    const now = Math.floor(Date.now() / 1000);
+    if (body['purpose'] !== purpose || typeof iat !== 'number' || iat > now + 5 || now - iat > maxAgeSec) return null;
+    return body;
+  }
+
+  private encryptRaw(json: string): string {
+    const key = this.loadKey();
+    const iv = randomBytes(IV_BYTES);
+    const cipher = createCipheriv('aes-256-gcm', key, iv);
+    const ct = Buffer.concat([cipher.update(json, 'utf8'), cipher.final()]);
+    return base64url(Buffer.concat([iv, ct, cipher.getAuthTag()]));
+  }
+
+  private decryptRaw(cipherText: string): string {
+    const key = this.loadKey();
+    const raw = fromBase64url(cipherText);
+    if (raw.length < IV_BYTES + TAG_BYTES) throw new Error('seal_open_failed');
+    const decipher = createDecipheriv('aes-256-gcm', key, raw.subarray(0, IV_BYTES));
+    decipher.setAuthTag(raw.subarray(raw.length - TAG_BYTES));
+    return Buffer.concat([decipher.update(raw.subarray(IV_BYTES, raw.length - TAG_BYTES)), decipher.final()]).toString('utf8');
   }
 
   private loadKey(): Buffer {

@@ -673,6 +673,44 @@ server {
   }
 }
 
+# ── Central sign-in relay (AUTH-SIGNIN-1 Amendment A1, LOCKED 2026-11-29) ────────
+# ONE fixed host (auth.aramo.ai) is the only Cognito return address for the tenant
+# hosts' org / recruiter sign-in: it starts the provider sign-in, receives Cognito's
+# return, and hands the browser back to the organization's own host with a single-use
+# code. It holds NO session (auth-service sets only its short-lived PKCE / sign-out
+# cookies here) and serves nothing else: no SPA, no /v1, no tenant data. The exact
+# server_name wins over the *.aramo.ai tenant wildcard; the wildcard cert covers it.
+server {
+  listen 443 ssl;
+  server_name ${NGINX_AUTH_SERVER_NAME};
+
+  ssl_certificate     ${NGINX_CERT_DIR}/fullchain.pem;
+  ssl_certificate_key ${NGINX_CERT_DIR}/privkey.pem;
+  ssl_protocols       TLSv1.2 TLSv1.3;
+
+  proxy_set_header Host              $host;
+  proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+  proxy_set_header X-Forwarded-Host  $host;
+  proxy_set_header X-Forwarded-Proto $scheme;
+
+  add_header Strict-Transport-Security "max-age=31536000" always;
+  add_header X-Content-Type-Options "nosniff" always;
+  add_header X-Frame-Options "DENY" always;
+  add_header Referrer-Policy "no-referrer" always;
+
+  location /auth/ {
+    error_log /var/log/nginx/error.log crit;  # callbacks carry ?code= / ?t= (M-A7 §1)
+    limit_req zone=sign_auth burst=40 nodelay;
+    proxy_pass http://auth-service:3001;
+    proxy_buffer_size       32k;
+    proxy_buffers           8 32k;
+    proxy_busy_buffers_size 64k;
+  }
+  location / {
+    return 404;
+  }
+}
+
 # ── Port-80: healthcheck target then blanket HTTPS redirect ─────────────────────
 # No ACME HTTP-01 provisions (DNS-01 only). /healthz answers before the redirect
 # so the container healthcheck (busybox wget) gets a 200 without following a 301.

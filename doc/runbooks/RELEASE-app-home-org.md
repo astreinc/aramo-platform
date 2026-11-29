@@ -15,6 +15,16 @@ Terraform (the Cognito pool is not in IaC — see `doc/runbooks/RELEASE-platform
         this URL was never registered — a standing follow-up; the same URL now serves both SPAs' signed-out landings)
       Leave the existing `…/auth/recruiter/callback` and every other registered URL in place. `/auth/esign/callback`
       on the tenant host is NOT part of this release (Sign stays dark, §3.H).
+- [ ] **AUTH-SIGNIN-1 Amendment A1 (LOCKED 2026-11-29) — the central sign-in relay replaces the per-address
+      step below.** One time, with the PO's OK:
+      1. Register on the `aramo` app client (read the client, append, write it back with every other setting
+         kept): callbacks `https://auth.aramo.ai/auth/org/callback` and `https://auth.aramo.ai/auth/recruiter/callback`;
+         sign-out `https://auth.aramo.ai/auth/org/signed-out` and `https://auth.aramo.ai/auth/recruiter/signed-out`.
+      2. Box `.env` (snapshot first): `NGINX_AUTH_SERVER_NAME=auth.aramo.ai`, `AUTH_CENTRAL_HOST=auth.aramo.ai`, and
+         after the nginx and auth-service deploy, `AUTH_CENTRAL_SIGNIN=on`. Recreate auth-service.
+      3. Canary on Manjal, then Astre: sign in, Users & product access, sign out.
+      With the relay on, a new organization address needs NO Cognito change. Existing per-address entries
+      (Astre, Manjal) stay; with the relay off they are what sign-in uses.
 - [ ] **SUBDOMAIN-1 (LOCKED) — every NEW organization address.** An organization's Aramo address is now chosen at
       Business signup, by the owner in Sign → Settings → Users & roles, or by an operator (console "Set subdomain");
       each write is audited as `identity.tenant.subdomain.set` (payload `{ subdomain, source }`). Each new

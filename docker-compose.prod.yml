@@ -95,6 +95,8 @@ services:
       - NGINX_PORTAL_SERVER_NAME=${NGINX_PORTAL_SERVER_NAME:-portal.localhost}
       # DOC-4 (R-4-10) — external-signer SPA host (DEPLOY=NO until provisioned).
       - NGINX_SIGN_SERVER_NAME=${NGINX_SIGN_SERVER_NAME:-sign.localhost}
+      # AUTH-SIGNIN-1 Amendment A1 — the central sign-in relay host (auth.aramo.ai in prod).
+      - NGINX_AUTH_SERVER_NAME=${NGINX_AUTH_SERVER_NAME:-auth.localhost}
       - NGINX_CERT_DIR=${NGINX_CERT_DIR:-/etc/letsencrypt/live/aramo.ai}
       # Aramo Sign Mobile (directive §14 P-1/P-3/P-6, M-A2 §3.2) — the app-association
       # files are rendered from these at container start (40-aramo-app-links.sh).
@@ -427,6 +429,9 @@ services:
       # unset), the explicit dev exception for unbound hosts under enforce, and
       # the DARK product-console host class allow-list (F-3). All optional.
       - AUTH_HOST_TENANT_BINDING
+      # AUTH-SIGNIN-1 Amendment A1 — the central sign-in relay (off unless exactly 'on').
+      - AUTH_CENTRAL_SIGNIN
+      - AUTH_CENTRAL_HOST
       - AUTH_ALLOW_UNBOUND_HOST
       - AUTH_PRODUCT_HOSTS
       # AUTH-SIGNIN-1 Amendment M-A1 — native authentication consumer (Aramo Sign

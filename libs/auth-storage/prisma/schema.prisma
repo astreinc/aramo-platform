@@ -122,3 +122,25 @@ model NativeRedeemedCode {
   @@index([expires_at])
   @@schema("auth_storage")
 }
+
+// AUTH-SIGNIN-1 Amendment A1 (LOCKED) A1-3.4 — the single-use sign-in hand-back from
+// the central relay (auth.aramo.ai) to an organization's own host. The relay resolves
+// the principal and stores this row; the organization host redeems it once (≤ 60 s),
+// bound to its host, tenant, consumer and the browser-binding nonce, and only THEN
+// mints the session there (re-proving eligibility and the current authz version).
+// Only hashes of the code and the nonce are stored.
+model AuthHandbackCode {
+  code_hash     String    @id
+  nonce_hash    String
+  target_host   String
+  context_id    String    @db.Uuid
+  consumer_type String
+  principal_id  String    @db.Uuid
+  return_to     String?
+  created_at    DateTime  @default(now()) @db.Timestamptz
+  expires_at    DateTime  @db.Timestamptz
+  consumed_at   DateTime? @db.Timestamptz
+
+  @@index([expires_at])
+  @@schema("auth_storage")
+}

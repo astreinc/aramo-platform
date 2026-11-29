@@ -279,7 +279,9 @@
       "DEFAULT_PLATFORM_HOST",
       "DEFAULT_PORTAL_HOST",
       "DEFAULT_PRODUCT_HOST",
+      "HANDBACK_TTL_MS",
       "HOST_CLASSES",
+      "HandbackCodeService",
       "HostAuthProfileStore",
       "NATIVE_PLATFORMS",
       "NativeDeviceSessionService",
@@ -287,7 +289,8 @@
       "RotationRaceError",
       "SEED_POOL_ID",
       "buildHostAuthProfileSeedRows",
-      "seedHostAuthProfiles"
+      "seedHostAuthProfiles",
+      "sha256Hex"
     ],
     "@aramo/authorization": [
       "AuthorizationModule",
@@ -4932,6 +4935,12 @@
       },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/auth-service/src/tests/central-signin-relay.spec.ts",
+        "project": "auth-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/auth-service/src/tests/host-auth-profile.behaviour-parity.spec.ts",
         "project": "auth-service",
         "status": "excluded"
@@ -5790,6 +5799,12 @@
       },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/auth-service/src/tests/central-signin-relay.spec.ts",
+        "project": "auth-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/auth-service/src/tests/cookie-verifier.service.spec.ts",
         "project": "auth-service",
         "status": "excluded"
@@ -5934,6 +5949,12 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/auth-service/src/tests/auth.site-axis.integration.spec.ts",
+        "project": "auth-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/auth-service/src/tests/central-signin-relay.spec.ts",
         "project": "auth-service",
         "status": "excluded"
       },
