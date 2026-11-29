@@ -2,7 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { RefreshTokenService } from '@aramo/auth-storage';
-import { PLATFORM_TENANT_SENTINEL_ID } from '@aramo/auth';
+import { PLATFORM_TENANT_SENTINEL_ID, SIGNUP_PROOF_IDPS } from '@aramo/auth';
 
 import { AccountLinkService, type PendingLinkOffer } from './account-link.service.js';
 import { AUDIT_SINK, type AuditSink } from './audit-sink.port.js';
@@ -94,6 +94,9 @@ export type CallbackResult =
       email: string;
       given_name: string | null;
       family_name: string | null;
+      // SIGNUP-PROVIDER-FIRST-1 PF-1 — the provider, and the signed proof (Google / Apple only; else null).
+      idp?: string | null;
+      proof?: string | null;
     }
   // Apple Go-Live A1 L-4 path 1 — the provider was (or was not) attached to the
   // signed-in principal sealed at login. No session is minted at this callback.
@@ -311,7 +314,14 @@ export class SessionOrchestratorService {
       // Apple Go-Live R-5 — a signup-intent sign-in with no account hands the
       // verified email + shared name to the signup page: no session, no pending link.
       if (payload.intent === 'signup' && resolution.reason === 'user_not_provisioned') {
-        return { kind: 'signup_handoff', email: cognito.email, given_name: cognito.given_name ?? null, family_name: cognito.family_name ?? null };
+        // SIGNUP-PROVIDER-FIRST-1 PF-1 — Google / Apple (whose verified email the verifier already
+        // required) also get a signed proof, so signup can skip the email code.
+        const idp = cognito.idp ?? null;
+        const proof =
+          idp !== null && SIGNUP_PROOF_IDPS.includes(idp)
+            ? await this.jwtIssuer.signSignupProof({ email: cognito.email, idp, sub: cognito.sub }).catch(() => null)
+            : null;
+        return { kind: 'signup_handoff', email: cognito.email, given_name: cognito.given_name ?? null, family_name: cognito.family_name ?? null, idp, proof };
       }
       // Apple Go-Live A1 L-2 — offer a pending link (never a session or a link).
       const offer = this.links === undefined ? null : await this.links.offerPendingLink(resolution.reason, cognito);

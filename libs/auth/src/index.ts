@@ -33,3 +33,14 @@ export {
   type EffectiveAuthorizationResolution,
   type EffectiveAuthorizationResolver,
 } from './lib/effective-authorization-resolver.port.js';
+// SIGNUP-PROVIDER-FIRST-1 (LOCKED) PF-1 / PF-2 — the Personal signup proof (issued by
+// auth-service, verified by platform-admin at signup start).
+export {
+  SIGNUP_PROOF_ISSUER,
+  SIGNUP_PROOF_AUDIENCE,
+  SIGNUP_PROOF_TYP,
+  SIGNUP_PROOF_TTL_SECONDS,
+  SIGNUP_PROOF_IDPS,
+  verifySignupProof,
+  type SignupProof,
+} from './lib/signup-proof.js';

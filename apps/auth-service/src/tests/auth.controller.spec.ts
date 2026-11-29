@@ -1232,13 +1232,14 @@ describe('AuthController.callback — Apple Go-Live linking outcomes', () => {
     expect(url.hash).toBe('');
   });
 
-  it('R-5 signup hand-off → /signup/personal#apple=<base64url JSON>, no cookie of any session', async () => {
-    const res = await run({ kind: 'signup_handoff', email: 'x7k2@privaterelay.appleid.com', given_name: 'Ada', family_name: null });
+  it('R-5 / PF-1 signup hand-off → /signup/personal#signup=<base64url JSON with idp + proof>, no cookie of any session', async () => {
+    const res = await run({ kind: 'signup_handoff', email: 'x7k2@privaterelay.appleid.com', given_name: 'Ada', family_name: null, idp: 'apple', proof: 'proof-jwt' });
     const url = location(res);
     expect(url.origin + url.pathname).toBe(`${BASE}/signup/personal`);
     expect(url.search).toBe('');
-    const payload = JSON.parse(Buffer.from(url.hash.replace('#apple=', ''), 'base64url').toString('utf8'));
-    expect(payload).toEqual({ email: 'x7k2@privaterelay.appleid.com', given_name: 'Ada', family_name: null });
+    expect(url.hash.startsWith('#signup=')).toBe(true);
+    const payload = JSON.parse(Buffer.from(url.hash.replace('#signup=', ''), 'base64url').toString('utf8'));
+    expect(payload).toEqual({ email: 'x7k2@privaterelay.appleid.com', given_name: 'Ada', family_name: null, idp: 'apple', proof: 'proof-jwt' });
     expect(sessionCookieSet(res)).toBe(false);
   });
 

@@ -281,6 +281,48 @@ describe('/signup/personal', () => {
     expect(screen.getByTestId('personal-done-copy')).toHaveTextContent(`Continue with the Apple ID you used, for ${relay}.`);
   });
 
+  // SIGNUP-PROVIDER-FIRST-1 (LOCKED) PF-3.
+  it('the form also starts with Continue with Google (idp=google, signup intent)', async () => {
+    at(api({}));
+    expect(await screen.findByTestId('personal-continue-google')).toHaveAttribute('href', '/auth/sign/login?idp=google&intent=signup');
+  });
+
+  it('a Google hand-off with a proof: no email code, terms, then straight to Google sign-in', async () => {
+    window.history.replaceState(null, '', `/signup/personal#signup=${b64url({ email: 'pat@gmail.com', given_name: 'Pat', family_name: 'Lee', idp: 'google', proof: 'p.r.f' })}`);
+    const assign = vi.fn();
+    vi.stubGlobal('location', { ...window.location, hash: window.location.hash, pathname: window.location.pathname, search: window.location.search, assign });
+    const fetch = api({
+      start: json({ signup_id: 'su-1', next: 'terms' }, 202),
+      complete: json({ status: 'PROVISIONED', sign_in: { google: GOOGLE, apple: APPLE } }),
+    });
+    at(fetch);
+    const email = await screen.findByLabelText('Personal email');
+    expect(email).toHaveValue('pat@gmail.com');
+    expect(email).toHaveAttribute('readonly');
+    expect(screen.getByTestId('personal-apple-prefilled')).toHaveTextContent('Google already confirmed this email, so there’s no code to enter.');
+    fireEvent.change(screen.getByLabelText('Mobile number'), { target: { value: '(415) 555-0134' } });
+    fireEvent.change(screen.getByLabelText('Country of residence'), { target: { value: 'US' } });
+    fireEvent.click(screen.getByTestId('personal-submit'));
+    fireEvent.click(await screen.findByTestId('personal-accept'));
+    expect(screen.queryByTestId('personal-email-code')).toBeNull();
+    expect(bodyOf(fetch, 'start')).toMatchObject({ email: 'pat@gmail.com', identity_proof: 'p.r.f' });
+    expect(fetch.mock.calls.some(([u]) => String(u).endsWith('/verify-email'))).toBe(false);
+    fireEvent.click(screen.getByTestId('personal-complete'));
+    await screen.findByTestId('personal-done');
+    await waitFor(() => expect(assign).toHaveBeenCalledWith(GOOGLE));
+    expect(screen.getByTestId('personal-signin-google')).toHaveAttribute('href', GOOGLE);
+  });
+
+  it('a hand-off without next (e.g. the address already has an account) still shows the code step', async () => {
+    window.history.replaceState(null, '', `/signup/personal#signup=${b64url({ email: 'pat@gmail.com', idp: 'google', proof: 'p.r.f' })}`);
+    at(api({ start: json({ signup_id: 'decoy' }, 202) }));
+    fireEvent.change(await screen.findByLabelText('Full name'), { target: { value: 'Pat Lee' } });
+    fireEvent.change(screen.getByLabelText('Mobile number'), { target: { value: '(415) 555-0134' } });
+    fireEvent.change(screen.getByLabelText('Country of residence'), { target: { value: 'US' } });
+    fireEvent.click(screen.getByTestId('personal-submit'));
+    expect(await screen.findByTestId('personal-email-code')).toBeInTheDocument();
+  });
+
   it('the email-path done step offers Google and Apple', async () => {
     await toEmailCode(api({ start: json({ signup_id: 'su-1' }, 202), 'verify-email': json({ next: 'terms' }), complete: json({ status: 'PROVISIONED', sign_in: { google: GOOGLE, apple: APPLE } }) }));
     enterCode();
@@ -447,8 +489,17 @@ describe('personal signup helpers', () => {
       email: 'pat@icloud.com',
       givenName: 'Pat',
       familyName: null,
+      idp: 'apple',
     });
-    expect(parseAppleFragment(`#apple=${b64url({ email: 'not-an-email' })}`)).toEqual({ email: null, givenName: null, familyName: null });
+    expect(parseAppleFragment(`#apple=${b64url({ email: 'not-an-email' })}`)).toEqual({ email: null, givenName: null, familyName: null, idp: 'apple' });
+    // SIGNUP-PROVIDER-FIRST-1 PF-1 — the new key carries the provider and its signed proof.
+    expect(parseAppleFragment(`#signup=${b64url({ email: 'pat@gmail.com', given_name: 'Pat', family_name: 'Lee', idp: 'google', proof: 'p.r.f' })}`)).toEqual({
+      email: 'pat@gmail.com',
+      givenName: 'Pat',
+      familyName: 'Lee',
+      idp: 'google',
+      proof: 'p.r.f',
+    });
     expect(parseAppleFragment('#apple=%%%')).toBeNull();
     expect(parseAppleFragment('#apple=bm90IGpzb24')).toBeNull();
     expect(parseAppleFragment('')).toBeNull();

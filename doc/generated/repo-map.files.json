@@ -3295,6 +3295,7 @@
     "apps/sign-web/src/workspace/pages/DevicesSection.tsx",
     "apps/sign-web/src/workspace/pages/DomainCard.spec.tsx",
     "apps/sign-web/src/workspace/pages/DomainCard.tsx",
+    "apps/sign-web/src/workspace/pages/DraftLazy.spec.tsx",
     "apps/sign-web/src/workspace/pages/EnvelopeDetail.reminder.spec.tsx",
     "apps/sign-web/src/workspace/pages/EnvelopeDetail.spec.tsx",
     "apps/sign-web/src/workspace/pages/EnvelopeDetail.tsx",
