@@ -5,6 +5,7 @@ import {
   Get,
   HttpCode,
   HttpStatus,
+  Optional,
   Param,
   ParseUUIDPipe,
   Post,
@@ -24,7 +25,9 @@ import {
   IdentityRepository,
   TenantRepository,
   TenantService,
+  TenantSubdomainService,
   type AuditEventRow,
+  type SubdomainStatus,
   type PlatformDashboardData,
 } from '@aramo/identity';
 
@@ -83,6 +86,8 @@ export class PlatformController {
     // IdentityCoreModule exports; no identity-lib change.
     private readonly identityRepo: IdentityRepository,
     private readonly tenantRepo: TenantRepository,
+    // SUBDOMAIN-1 (LOCKED) S-5 — the operator's "Set subdomain" (IdentityCoreModule export).
+    @Optional() private readonly subdomains?: TenantSubdomainService,
   ) {}
 
   // PLATFORM-UX-1 B-1a (directive R-6) — the signed-in operator's own identity
@@ -463,6 +468,30 @@ export class PlatformController {
     await this.assertTenantExists(tenant_id, requestId);
     await this.domainClaims.revokeException(tenant_id, authCtx.sub);
     return this.domainView(tenant_id);
+  }
+
+  // SUBDOMAIN-1 (LOCKED) S-5 — set a slug-less BUSINESS organization's Aramo address,
+  // once (renames are out of scope). Same scope as the other operator acts on a
+  // tenant's identity (platform:tenant:lifecycle:manage); the shared rule and the
+  // server availability check apply; audited as identity.tenant.subdomain.set with
+  // source 'platform'. Refusals: 400 format, 409 TENANT_SUBDOMAIN_UNAVAILABLE.
+  @Post('tenants/:tenant_id/subdomain')
+  @HttpCode(HttpStatus.OK)
+  @RequireScopes('platform:tenant:lifecycle:manage')
+  async setTenantSubdomain(
+    @Param('tenant_id', new ParseUUIDPipe()) tenant_id: string,
+    @Body() body: { subdomain?: unknown },
+    @AuthContext() authCtx: AuthContextType,
+    @RequestId() requestId: string,
+  ): Promise<SubdomainStatus> {
+    this.assertConsumerIsPlatform(authCtx, requestId);
+    await this.assertTenantExists(tenant_id, requestId);
+    const raw = body?.subdomain;
+    if (typeof raw !== 'string' || raw.length > 100) {
+      throw new AramoError('VALIDATION_ERROR', 'Enter a subdomain', 400, { requestId, details: { reason: 'invalid_slug', field: 'subdomain' } });
+    }
+    if (this.subdomains === undefined) throw new AramoError('INTERNAL_ERROR', 'Subdomain service unavailable', 500, { requestId });
+    return this.subdomains.setOnce({ tenant_id, subdomain: raw, actor_id: authCtx.sub, actor_type: 'user', source: 'platform', request_id: requestId });
   }
 
   private async assertTenantExists(tenant_id: string, requestId: string): Promise<void> {

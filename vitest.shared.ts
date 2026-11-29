@@ -98,6 +98,8 @@ export default defineConfig({
       // type:client-shared). Mirrors tsconfig.base.json.
       '@aramo/sign-fields': resolve(root, 'libs/sign-fields/src/index.ts'),
       '@aramo/template-content': resolve(root, 'libs/template-content/src/index.ts'),
+      // SUBDOMAIN-1 S-1 — the one address rule (scope:shared, type:client-shared). Mirrors tsconfig.base.json.
+      '@aramo/tenant-address': resolve(root, 'libs/tenant-address/src/index.ts'),
       // FIELD-PARITY-1 P1-5 — the one web placement editor (scope:shared). Mirrors tsconfig.base.json.
       '@aramo/field-placement-web': resolve(root, 'libs/field-placement-web/src/index.ts'),
       // ATI-SEP-1 T0 (ADR-0036) — the Talent Intelligence libs (own database, scope:intelligence)

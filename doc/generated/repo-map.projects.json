@@ -1,5 +1,5 @@
 {
-  "aliasTotals": { "apps": 0, "libs": 0, "total": 92 },
+  "aliasTotals": { "apps": 0, "libs": 0, "total": 93 },
   "aliases": {
     "@aramo/activity": "./libs/activity/src/index.ts",
     "@aramo/ai-draft": "./libs/ai-draft/src/index.ts",
@@ -91,6 +91,7 @@
     "@aramo/task": "./libs/task/src/index.ts",
     "@aramo/technical-screening": "./libs/technical-screening/src/index.ts",
     "@aramo/template-content": "./libs/template-content/src/index.ts",
+    "@aramo/tenant-address": "./libs/tenant-address/src/index.ts",
     "@aramo/tenant-reset": "./libs/tenant-reset/src/index.ts",
     "@aramo/visibility": "./libs/visibility/src/index.ts"
   },
@@ -1095,6 +1096,8 @@
       "RouteGuard",
       "SESSION_PATH",
       "SIGN_SETTINGS_PATH_PREFIX",
+      "STALE_BUILD_RELOAD_KEY",
+      "STALE_BUILD_RELOAD_WINDOW_MS",
       "Select",
       "Shell",
       "SignInPage",
@@ -1124,7 +1127,9 @@
       "getAppBasePath",
       "getAuthConsumer",
       "hasScope",
+      "installStaleBuildReload",
       "isFederatedIdp",
+      "isStaleBuildError",
       "linkProviderUrl",
       "linkRefusalMessage",
       "loginUrl",
@@ -1141,6 +1146,7 @@
       "readRememberedReturnContext",
       "redirectToAccessDenied",
       "redirectToLogin",
+      "reloadOncePerWindow",
       "rememberReturnContext",
       "removeSignInMethod",
       "safeReturnTo",
@@ -1443,6 +1449,7 @@
       "TenantEntitlementReader",
       "TenantRepository",
       "TenantService",
+      "TenantSubdomainService",
       "TenantUserLifecycleService",
       "TestModeRobotCheck",
       "TurnstileRobotCheckAdapter",
@@ -1541,6 +1548,7 @@
       "signEntryUrl",
       "smsVerificationAdapterFromEnv",
       "stepUpOutstanding",
+      "subdomainError",
       "unknownGeoEvidence",
       "usProfileIneligibility",
       "validateOrganizationDetails",
@@ -4101,6 +4109,19 @@
       "placeholderKeysIn",
       "placeholderTokenRe"
     ],
+    "@aramo/tenant-address": [
+      "RESERVED_SUBDOMAINS",
+      "SUBDOMAIN_COPY",
+      "SUBDOMAIN_FIELD_COPY",
+      "SUBDOMAIN_MAX_LENGTH",
+      "SUBDOMAIN_MIN_LENGTH",
+      "SUBDOMAIN_REASONS",
+      "checkSubdomain",
+      "normalizeSubdomain",
+      "registrableLabel",
+      "subdomainHost",
+      "suggestSubdomainFromEmail"
+    ],
     "@aramo/tenant-reset": [
       "ACTIVITY_SCOPE_PREDICATE",
       "ArchiveLocationRequiredError",
@@ -5336,6 +5357,12 @@
       },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/platform-admin/src/tests/subdomain-1-signup-console.spec.ts",
+        "project": "platform-admin",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/platform-admin/src/tests/support/configurable-authz-resolver.ts",
         "project": "platform-admin",
         "status": "excluded"
@@ -6272,6 +6299,12 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/platform-admin/src/tests/sign-signup.integration.spec.ts",
+        "project": "platform-admin",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/platform-admin/src/tests/subdomain-1-signup-console.spec.ts",
         "project": "platform-admin",
         "status": "excluded"
       },
@@ -12472,6 +12505,12 @@
       },
       {
         "excludedBy": "src/**/*.spec.tsx",
+        "from": "apps/sign-web/src/workspace/pages/OrgAddressCard.spec.tsx",
+        "project": "aramo-sign-web",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/**/*.spec.tsx",
         "from": "apps/sign-web/src/workspace/pages/PersonalAllowance.spec.tsx",
         "project": "aramo-sign-web",
         "status": "excluded"
@@ -16946,6 +16985,11 @@
       { "project": "document-templates-web", "status": "production" },
       { "project": "documents", "status": "production" }
     ],
+    "@aramo/tenant-address": [
+      { "project": "aramo-platform-web", "status": "production" },
+      { "project": "aramo-sign-web", "status": "production" },
+      { "project": "identity", "status": "production" }
+    ],
     "@aramo/tenant-reset": [
       {
         "excludedBy": "src/tests/**/*",
@@ -17758,6 +17802,13 @@
       "name": "template-content",
       "root": "libs/template-content",
       "sourceRoot": "libs/template-content/src",
+      "tags": ["scope:shared", "type:client-shared"],
+      "targets": ["build", "lint", "test"]
+    },
+    {
+      "name": "tenant-address",
+      "root": "libs/tenant-address",
+      "sourceRoot": "libs/tenant-address/src",
       "tags": ["scope:shared", "type:client-shared"],
       "targets": ["build", "lint", "test"]
     },

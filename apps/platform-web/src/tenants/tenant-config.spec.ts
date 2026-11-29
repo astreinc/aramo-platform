@@ -13,14 +13,13 @@ import {
   reasonLabel,
 } from './lifecycle-reasons';
 import {
-  SLUG_PATTERN,
   alreadyInStatusCopy,
   domainErrorCopy,
   inviteErrorCopy,
   lifecycleErrorCopy,
   ownerInviteErrorCopy,
   provisionErrorCopy,
-  slugify,
+  subdomainErrorMessage,
 } from './tenant-errors';
 import {
   TENANT_EVENT_LABEL,
@@ -144,19 +143,24 @@ describe('error → copy', () => {
   });
 });
 
-describe('slug rule (handoff §6.2)', () => {
-  it('generates the slug from the name', () => {
-    expect(slugify('Halvorsen Clinics')).toBe('halvorsen-clinics');
-    expect(slugify('Fenwick & Rowe')).toBe('fenwick-and-rowe');
-    expect(slugify('  --Café 42!! ')).toBe('caf-42');
-    expect(slugify('a'.repeat(39) + ' b')).toBe('a'.repeat(39));
-  });
-  it('accepts 1–40 chars, lowercase alphanumerics and inner hyphens', () => {
-    expect(SLUG_PATTERN.test('a')).toBe(true);
-    expect(SLUG_PATTERN.test('north-wind')).toBe(true);
-    expect(SLUG_PATTERN.test('-north')).toBe(false);
-    expect(SLUG_PATTERN.test('North')).toBe(false);
-    expect(SLUG_PATTERN.test('a'.repeat(41))).toBe(false);
+describe('SUBDOMAIN-1 S-5 — address refusals in the shared words', () => {
+  const api = (status: number, code: string, details?: Record<string, unknown>) => new ApiError(status, 'server says', code, details);
+  it('maps a 409 TENANT_SUBDOMAIN_UNAVAILABLE (details.reason) and a 400 details.subdomain_reason to the slug field', () => {
+    expect(provisionErrorCopy(api(409, 'TENANT_SUBDOMAIN_UNAVAILABLE', { reason: 'subdomain_taken' }))).toEqual({
+      kind: 'field',
+      field: 'slug',
+      message: 'This address is already taken. Choose another.',
+    });
+    expect(provisionErrorCopy(api(400, 'VALIDATION_ERROR', { reason: 'reserved_slug', subdomain_reason: 'reserved' }))).toEqual({
+      kind: 'field',
+      field: 'slug',
+      message: 'This address is reserved by Aramo. Choose another.',
+    });
+    expect(subdomainErrorMessage(api(409, 'TENANT_SUBDOMAIN_UNAVAILABLE', { reason: 'subdomain_held_by_domain' }))).toBe(
+      'This address belongs to another organization’s domain. Choose another.',
+    );
+    expect(subdomainErrorMessage(api(409, 'TENANT_ALREADY_EXISTS', {}))).toBeNull();
+    expect(subdomainErrorMessage(new Error('x'))).toBeNull();
   });
 });
 

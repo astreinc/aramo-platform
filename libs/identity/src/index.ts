@@ -15,6 +15,9 @@ export type {
   CrossTenantRejectionReason,
 } from './lib/identity.service.js';
 export { TenantService } from './lib/tenant.service.js';
+// SUBDOMAIN-1 (LOCKED) S-2 — an organization's Aramo address (owner, console, signup).
+export { TenantSubdomainService, subdomainError } from './lib/tenant-subdomain/tenant-subdomain.service.js';
+export type { SubdomainAvailability, SubdomainStatus, SubdomainSource } from './lib/tenant-subdomain/tenant-subdomain.service.js';
 // IC-2 PR-6 — live product-entitlement read (mint/refresh gate + resolver) and
 // the pure consumer→capability / scope-namespace policy.
 export { TenantEntitlementReader } from './lib/tenant-entitlement-reader.service.js';
@@ -209,6 +212,8 @@ export {
   normalizeSlug,
   deriveSlugOrThrow,
   extractTenantSlugFromHost,
+  // SUBDOMAIN-1 S-1 — the shared format rule plus the server-only reserved name.
+  checkTenantSubdomain,
 } from './lib/util/tenant-slug.js';
 // Settings S3a — tenant-user lifecycle public surface. Exports the
 // validator + saga service for testing; the Cognito port token + interface

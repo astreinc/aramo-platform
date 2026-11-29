@@ -52,9 +52,18 @@ export class SignSignupController {
 
   @Post('complete')
   @HttpCode(HttpStatus.OK)
-  complete(@Req() req: Request, @RequestId() requestId: string, @Body() body: { token?: unknown; organization_name?: unknown; organization?: unknown }) {
+  complete(@Req() req: Request, @RequestId() requestId: string, @Body() body: { token?: unknown; organization_name?: unknown; organization?: unknown; subdomain?: unknown }) {
     this.gate(requestId);
     return this.signup.complete({ ...(body ?? {}), ip: req.ip ?? 'unknown', request_id: requestId });
+  }
+
+  // SUBDOMAIN-1 (LOCKED) S-4 — the live availability check for "Your Aramo address".
+  // Only with a live, unprovisioned signup link (404 otherwise, like every route).
+  @Post('subdomain/check')
+  @HttpCode(HttpStatus.OK)
+  checkSubdomain(@RequestId() requestId: string, @Body() body: { token?: unknown; subdomain?: unknown }) {
+    this.gate(requestId);
+    return this.signup.checkSubdomain(body?.token, body?.subdomain, requestId);
   }
 
   // Sign Signup Amendment A1 (LOCKED) §2.3 — address search for the

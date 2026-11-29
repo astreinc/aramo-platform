@@ -29,6 +29,7 @@ import { LIFECYCLE_ACTIONS, allowedActions, type LifecycleActionKey } from './li
 import { TenantDomainPanel } from './TenantDomainPanel';
 import { TenantPeoplePanel } from './TenantPeoplePanel';
 import { TenantSignPanel } from './TenantSignPanel';
+import { TenantSubdomainAction, canSetSubdomain } from './TenantSubdomainAction';
 import { ownerInviteErrorCopy } from './tenant-errors';
 import { capabilityLabel, kindLabel, providerLabel, timelineFrom } from './tenant-labels';
 
@@ -239,6 +240,17 @@ export function TenantDetailView({ session }: { readonly session: Session }) {
           </div>
           <div className="pt-dhead__meta">
             {host !== null ? <span className="pt-mono">{host}</span> : <span>No sign-in address</span>}
+            {/* SUBDOMAIN-1 (LOCKED) S-5 — set a slug-less BUSINESS tenant's address, once. */}
+            {canSetSubdomain(t, canLifecycle) ? (
+              <TenantSubdomainAction
+                tenantId={t.id}
+                tenantName={t.name}
+                onDone={() => {
+                  void loadTenant();
+                  void loadAudit();
+                }}
+              />
+            ) : null}
             <span className="pt-idrow">
               <span className="pt-mono">{t.id}</span>
               <Button unstyled className="pt-copy" aria-label="Copy tenant ID" onClick={() => void copyId()}>

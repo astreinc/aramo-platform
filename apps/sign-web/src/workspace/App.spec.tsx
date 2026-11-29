@@ -147,6 +147,24 @@ describe('Sign workspace App', () => {
     expect(await screen.findByTestId('settings-ask-org-admin')).toHaveTextContent('Ask your organization admin to change roles.');
   });
 
+  // SUBDOMAIN-1 (LOCKED) S-6 — no Aramo address yet: the owner chooses it here; an admin who is not the owner is told to ask the owner.
+  it('Users & roles: without an Aramo address the owner sees "Choose your Aramo address"; another admin is told to ask the owner', async () => {
+    const base = ctx({ permissions: { read: true, create: true, send: true, members: true }, org_admin: true, organization_roles_url: null, organization_address_needed: true });
+    const ownerCtx = { ...base, organization_owner: true };
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).includes('/v1/tenant/subdomain')) return json({ subdomain: null, host: null, suggestion: 'northwind', can_set: true, owner: true });
+      return stubFetch(ownerCtx)(input, init);
+    }));
+    const first = renderAt('/sign/settings/members');
+    expect(await screen.findByTestId('org-address-form')).toBeInTheDocument();
+    expect(await screen.findByDisplayValue('northwind')).toBeInTheDocument();
+    expect(screen.queryByTestId('settings-manage-in-org')).not.toBeInTheDocument();
+    first.unmount();
+    vi.stubGlobal('fetch', stubFetch({ ...base, organization_owner: false }));
+    renderAt('/sign/settings/members');
+    expect(await screen.findByTestId('settings-ask-owner-address')).toHaveTextContent('Ask your organization owner');
+  });
+
   // Sign Unified Product S-3 — ATS envelopes are listed with their origin.
   it('an envelope sent by the ATS is marked "From Aramo ATS" in the list', async () => {
     const base = stubFetch(ctx());

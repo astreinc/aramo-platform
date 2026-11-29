@@ -40,6 +40,7 @@ import { TeamRepository } from './team.repository.js';
 import { TeamService } from './team.service.js';
 import { TenantRepository } from './tenant.repository.js';
 import { TenantService } from './tenant.service.js';
+import { TenantSubdomainService } from './tenant-subdomain/tenant-subdomain.service.js';
 import { TenantProfileController } from './tenant-profile/tenant-profile.controller.js';
 import { TenantProfileService } from './tenant-profile/tenant-profile.service.js';
 import { RoleCatalogController } from './role-catalog/role-catalog.controller.js';
@@ -138,6 +139,8 @@ import { ProductAvailabilityService } from './authorization/product-availability
     SiteRepository,
     IdentityService,
     TenantService,
+    // SUBDOMAIN-1 (LOCKED) S-2 — the address rule (owner, console, signup).
+    TenantSubdomainService,
     RoleService,
     // HF-AUTH-1 — monotonic authorization-revision authority (bumped by every
     // effective-authz mutation; read by the compact-token resolver for the
@@ -182,6 +185,8 @@ import { ProductAvailabilityService } from './authorization/product-availability
     DomainClaimService,
     IdentityService,
     TenantService,
+    // SUBDOMAIN-1 (LOCKED) S-2 — the address rule (owner, console, signup).
+    TenantSubdomainService,
     RoleService,
     AuthorizationVersionService,
     IdentityAuditService,

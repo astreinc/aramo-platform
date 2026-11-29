@@ -92,7 +92,8 @@ export interface OrganizationPayload {
   authority_attested: true;
 }
 
-export type FieldErrors = Partial<Record<keyof OrgDetailsValues | 'authority_attested' | 'organization_name', string>>;
+// SUBDOMAIN-1 (LOCKED) S-4 — 'subdomain' is the organization's Aramo address (Organization step).
+export type FieldErrors = Partial<Record<keyof OrgDetailsValues | 'authority_attested' | 'organization_name' | 'subdomain', string>>;
 
 const ZIP_RE = /^\d{5}(-\d{4})?$/;
 const EIN_RE = /^\d{2}-?\d{7}$/;
@@ -159,6 +160,7 @@ export type BusinessStep = 'organization' | 'address' | 'billing' | 'you';
 
 export const FIELD_STEP: Record<keyof FieldErrors, BusinessStep> = {
   organization_name: 'organization',
+  subdomain: 'organization',
   legal_name: 'organization',
   address_line1: 'address',
   address_line2: 'address',

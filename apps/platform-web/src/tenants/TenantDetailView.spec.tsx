@@ -266,3 +266,67 @@ describe('TenantDetailView', () => {
     expect(await screen.findByText('Tenant not found')).toBeInTheDocument();
   });
 });
+
+// SUBDOMAIN-1 (LOCKED) S-5 — "Set subdomain" for a slug-less BUSINESS tenant.
+describe('TenantDetailView — Set subdomain', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('is offered only without an address, for BUSINESS, with lifecycle:manage', async () => {
+    mockApi(TENANT({ slug: null }));
+    renderDetail();
+    expect(await screen.findByTestId('set-subdomain')).toBeInTheDocument();
+    vi.restoreAllMocks();
+  });
+
+  it('is not offered with an address, for PERSONAL, or read-only', async () => {
+    for (const [t, scopes] of [
+      [TENANT(), ALL_TENANT_SCOPES],
+      [TENANT({ slug: null, kind: 'PERSONAL' }), ALL_TENANT_SCOPES],
+      [TENANT({ slug: null }), READ_ONLY_TENANT],
+    ] as const) {
+      mockApi(t);
+      const view = renderDetail('/tenants/tn_01J8Q2NWX4', scopes);
+      expect(await screen.findByRole('heading', { name: 'Northwind Logistics' })).toBeInTheDocument();
+      expect(screen.queryByTestId('set-subdomain')).not.toBeInTheDocument();
+      view.unmount();
+      vi.restoreAllMocks();
+    }
+  });
+
+  it('prefills from the claimed domain, posts the address, refreshes and toasts', async () => {
+    mockApi(TENANT({ slug: null }));
+    vi.spyOn(platformApi, 'getTenantDomain').mockResolvedValue({
+      tenant_id: 'tn_01J8Q2NWX4',
+      domain_claim: { domain: 'northwind.co.uk' } as never,
+      exceptions: [],
+    });
+    const set = vi.spyOn(platformApi, 'setTenantSubdomain').mockResolvedValue({ subdomain: 'northwind', host: 'northwind.aramo.ai', suggestion: null, can_set: false });
+    renderDetail();
+    fireEvent.click(await screen.findByTestId('set-subdomain'));
+    const dialog = await screen.findByRole('dialog');
+    await waitFor(() => expect(within(dialog).getByRole('textbox')).toHaveValue('northwind'));
+    expect(within(dialog).getByText(/can’t be changed later/)).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Set subdomain' }));
+    await waitFor(() => expect(set).toHaveBeenCalledWith('tn_01J8Q2NWX4', 'northwind'));
+    expect(await screen.findByText('Northwind Logistics now uses northwind.aramo.ai.')).toBeInTheDocument();
+    await waitFor(() => expect(getTenant.mock.calls.length).toBeGreaterThanOrEqual(2));
+  });
+
+  it('checks the format before posting and shows a server refusal in the shared words', async () => {
+    mockApi(TENANT({ slug: null }));
+    const set = vi
+      .spyOn(platformApi, 'setTenantSubdomain')
+      .mockRejectedValue(new ApiError(409, 'taken', 'TENANT_SUBDOMAIN_UNAVAILABLE', { reason: 'subdomain_taken' }));
+    renderDetail();
+    fireEvent.click(await screen.findByTestId('set-subdomain'));
+    const dialog = await screen.findByRole('dialog');
+    const box = within(dialog).getByRole('textbox');
+    fireEvent.change(box, { target: { value: 'ab' } });
+    expect(within(dialog).getByText('Use at least 3 characters.')).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Set subdomain' })).toBeDisabled();
+    fireEvent.change(box, { target: { value: 'acme' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Set subdomain' }));
+    expect(await within(dialog).findByText('This address is already taken. Choose another.')).toBeInTheDocument();
+    expect(set).toHaveBeenCalledWith('tn_01J8Q2NWX4', 'acme');
+  });
+});

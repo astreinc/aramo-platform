@@ -78,6 +78,8 @@ const change = (label: string, value: string) => fireEvent.change(screen.getByLa
 async function fillOrganization() {
   await screen.findByTestId('signup-step-organization');
   change('Legal name', 'Astre Consulting Services Inc');
+  // SUBDOMAIN-1 S-4 — "Your Aramo address" is required (the preview here suggests none).
+  if ((screen.getByLabelText('Your Aramo address') as HTMLInputElement).value === '') change('Your Aramo address', 'astre');
   next();
 }
 async function fillAddress() {
@@ -322,7 +324,48 @@ describe('/signup/verify — activation steps', () => {
         signer_title: 'CEO',
         authority_attested: true,
       },
+      subdomain: 'astre',
     });
+  });
+
+  // SUBDOMAIN-1 (LOCKED) S-4 — "Your Aramo address".
+  it('the address is prefilled from the preview suggestion, live-checked, required, and a taken one returns to the field', async () => {
+    let checks = 0;
+    const fetch = verifyWith(
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url.endsWith('/preview')) return json({ ...PREVIEW, suggested_subdomain: 'astreinc' });
+        if (url.endsWith('/subdomain/check')) {
+          checks += 1;
+          const body = JSON.parse(String(init?.body)) as { subdomain: string };
+          return json({ subdomain: body.subdomain, available: body.subdomain !== 'taken-one', reason: body.subdomain === 'taken-one' ? 'subdomain_taken' : null });
+        }
+        if (url.endsWith('/complete')) {
+          return json({ error: { code: 'TENANT_SUBDOMAIN_UNAVAILABLE', message: 'This address is already taken. Choose another.', details: { reason: 'subdomain_taken', field: 'subdomain' } } }, 409);
+        }
+        return json({}, 401);
+      }),
+    );
+    await screen.findByTestId('signup-step-organization');
+    expect(screen.getByLabelText('Your Aramo address')).toHaveValue('astreinc');
+    expect(await screen.findByText('This address is available. astreinc.aramo.ai')).toBeInTheDocument();
+    // The shared rule at once (no server call), then a taken one from the live check.
+    change('Your Aramo address', 'ab');
+    next();
+    expect(await screen.findByText('Use at least 3 characters.')).toBeInTheDocument();
+    change('Your Aramo address', 'taken-one');
+    await waitFor(() => expect(checks).toBeGreaterThanOrEqual(2));
+    next();
+    expect(await screen.findByText('This address is already taken. Choose another.')).toBeInTheDocument();
+    expect(screen.getByTestId('signup-step-organization')).toBeInTheDocument();
+    // A race the live check could not see: the server's 409 at activation returns to the field.
+    change('Your Aramo address', 'astre');
+    await toReview();
+    expect(screen.getByTestId('signup-review')).toHaveTextContent('astre.aramo.ai');
+    activate();
+    expect(await screen.findByText('This address is already taken. Choose another.')).toBeInTheDocument();
+    expect(screen.getByTestId('signup-step-organization')).toBeInTheDocument();
+    expect(completeBody(fetch)['subdomain']).toBe('astre');
   });
 
   it('A1: the Organization step states US-only before any data entry; defaults come from the preview', async () => {
@@ -362,6 +405,7 @@ describe('/signup/verify — activation steps', () => {
     next();
     expect(await screen.findByText('Enter the legal name (2–200 characters).')).toBeInTheDocument();
     expect(screen.getByText('Enter an organization name (2–100 characters).')).toBeInTheDocument();
+    expect(screen.getByText('Choose your Aramo address.')).toBeInTheDocument();
     const legal = screen.getByLabelText('Legal name');
     expect(legal).toHaveAttribute('aria-invalid', 'true');
     expect(legal.getAttribute('aria-describedby')).toContain('sv-legal-error');
@@ -369,6 +413,7 @@ describe('/signup/verify — activation steps', () => {
     change('Legal name', 'Astre Consulting Services Inc');
     expect(screen.queryByText('Enter the legal name (2–200 characters).')).toBeNull();
     change('Organization name', 'Astre');
+    change('Your Aramo address', 'astre');
     next();
     await screen.findByTestId('signup-step-address');
     next();

@@ -13,6 +13,7 @@
       "@aramo/auth": ["../../dist/libs/auth/src/index.d.ts"],
       "@aramo/authorization": ["../../dist/libs/authorization/src/index.d.ts"],
       "@aramo/identity": ["../../dist/libs/identity/src/index.d.ts"],
+      "@aramo/tenant-address": ["../../dist/libs/tenant-address/src/index.d.ts"],
       "@aramo/entitlement": ["../../dist/libs/entitlement/src/index.d.ts"],
       "@aramo/mailer": ["../../dist/libs/mailer/src/index.d.ts"],
       "@aramo/subscription": ["../../dist/libs/subscription/src/index.d.ts"],

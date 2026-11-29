@@ -391,6 +391,8 @@ describe('ErrorCode catalog parity (TS tuple ↔ openapi/common.yaml)', () => {
       'ESIGN_IDENTITY_VERIFICATION_UNAVAILABLE',
       // CONTACTS-1 — soft-deleted contact refused as a new link target.
       'CONTACT_DELETED',
+      // SUBDOMAIN-1 — an organization's Aramo address not available (409).
+      'TENANT_SUBDOMAIN_UNAVAILABLE',
     ]);
   });
 });

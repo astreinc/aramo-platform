@@ -4962,6 +4962,10 @@ export interface components {
             org_admin?: boolean;
             /** @description ORG-UX-1 §6 — Organization → Users & product access (the single role-assignment surface), or null. */
             organization_roles_url?: string | null;
+            /** @description SUBDOMAIN-1 (LOCKED) S-6 — the caller holds tenant_owner in this BUSINESS tenant (read live from the membership). */
+            organization_owner?: boolean;
+            /** @description SUBDOMAIN-1 (LOCKED) S-6 — a BUSINESS organization without an Aramo address (`<name>.aramo.ai`). The owner chooses it in Settings → Users & roles; until then the organization links are null. */
+            organization_address_needed?: boolean;
             /** @description Aramo-Sign-Mobile-Amendment-M-A8 §2.1 — true only for the tenant_owner of a PERSONAL tenant, who may delete their own account. Every other subject is a Business user: the organization manages the account; privacy requests stay available. */
             personal_account_owner?: boolean;
             /**

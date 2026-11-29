@@ -55,17 +55,22 @@ describe('provision rules', () => {
     expect(validateStep1(draft({ name: 'A', email: 'nope', slug: 'Bad Slug' }))).toEqual({
       name: 'Enter at least 2 characters.',
       email: 'Enter a valid email address.',
-      slug: 'Use lowercase letters, numbers and hyphens.',
+      slug: 'Use lowercase letters, numbers and hyphens, starting and ending with a letter or number.',
     });
+    // SUBDOMAIN-1 S-5 — the shared rule: 3–40 characters, reserved platform hosts.
+    expect(validateStep1(draft({ slug: 'ab' })).slug).toBe('Use at least 3 characters.');
+    expect(validateStep1(draft({ slug: 'sign' })).slug).toBe('This address is reserved by Aramo. Choose another.');
     expect(validateStep1(draft())).toEqual({});
   });
   it('fixes Personal to Core + Sign and never sends sourcing', () => {
     expect(effectiveCapabilities(draft({ kind: 'PERSONAL', caps: ['core', 'ats'] }))).toEqual(['core', 'sign']);
     expect(effectiveCapabilities(draft({ caps: ['ats', 'sourcing', 'sign'] }))).toEqual(['core', 'ats', 'sign']);
   });
-  it('generates the slug from the name when empty', () => {
-    expect(effectiveSlug(draft({ name: 'Fenwick & Rowe' }))).toBe('fenwick-and-rowe');
-    expect(effectiveSlug(draft({ slug: 'fr' }))).toBe('fr');
+  it('never derives the slug from the name: typed, else the owner email domain’s name, else none (SUBDOMAIN-1)', () => {
+    expect(effectiveSlug(draft({ name: 'Fenwick & Rowe', email: 'owner@fenwickrowe.co.uk' }))).toBe('fenwickrowe');
+    expect(effectiveSlug(draft({ slug: 'frw', email: 'owner@fenwickrowe.co.uk' }))).toBe('frw');
+    expect(effectiveSlug(draft({ name: 'Fenwick & Rowe', email: 'nope' }))).toBe('');
+    expect(effectiveSlug(draft({ kind: 'PERSONAL', email: 'jane@gmail.com' }))).toBe('');
   });
 });
 
@@ -89,9 +94,12 @@ describe('ProvisionTenantView', () => {
     expect(screen.getByText('Enter at least 2 characters.')).toBeInTheDocument();
     expect(screen.getByText('Enter a valid email address.')).toBeInTheDocument();
     fillStep1();
-    expect(screen.getByText('halvorsen-clinics.aramo.ai')).toBeInTheDocument();
+    // SUBDOMAIN-1 S-5 — suggested from the owner's email domain, never the name.
+    expect(screen.getByText('halvorsen.aramo.ai')).toBeInTheDocument();
+    expect(screen.getByText(/Suggested from the owner’s email/)).toBeInTheDocument();
+    expect(screen.queryByText('halvorsen-clinics.aramo.ai')).not.toBeInTheDocument();
     type(/Slug/, 'Bad slug!');
-    expect(screen.getByText('Use lowercase letters, numbers and hyphens.')).toBeInTheDocument();
+    expect(screen.getByText('Use lowercase letters, numbers and hyphens, starting and ending with a letter or number.')).toBeInTheDocument();
     type(/Slug/, 'halvorsen');
     expect(screen.getByText('halvorsen.aramo.ai')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
@@ -158,17 +166,18 @@ describe('ProvisionTenantView', () => {
     expect(screen.getByRole('listitem', { current: 'step' })).toHaveTextContent(step);
   });
 
-  it('shows a reserved slug inline under the field', async () => {
+  // The client checks the shared rule first; this is a name only the server reserves.
+  it('shows a server-reserved slug inline under the field', async () => {
     vi.spyOn(platformApi, 'provisionTenant').mockRejectedValue(
-      new ApiError(400, 'reserved', 'VALIDATION_ERROR', { reason: 'reserved_slug' }),
+      new ApiError(400, 'reserved', 'VALIDATION_ERROR', { reason: 'reserved_slug', subdomain_reason: 'reserved' }),
     );
     renderProvision();
     fillStep1();
-    type(/Slug/, 'admin');
+    type(/Slug/, 'server-only-name');
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
     fireEvent.click(screen.getByRole('button', { name: 'Review' }));
     fireEvent.click(screen.getByRole('button', { name: 'Provision tenant' }));
-    expect(await screen.findByText('This address is reserved. Choose a different slug.')).toBeInTheDocument();
+    expect(await screen.findByText('This address is reserved by Aramo. Choose another.')).toBeInTheDocument();
     expect(screen.getByRole('listitem', { current: 'step' })).toHaveTextContent('Organization & owner');
   });
 });

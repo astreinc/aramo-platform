@@ -66,6 +66,7 @@ interface Mocks {
     // Cognito-first createUserFromInvitation on the tenant invite path).
     createInvitedUserNoSub: ReturnType<typeof vi.fn>;
     getTenantLabel: ReturnType<typeof vi.fn>;
+    getTenantSlug: ReturnType<typeof vi.fn>;
     // Domain-Enforcement P1 — the invite domain-lock reads the tenant's
     // allowed_domain through this. Defaults to null (allow-through), so the
     // pre-P1 invite tests are unaffected.
@@ -102,6 +103,7 @@ function makeMocks(): Mocks {
     resolveRoleIdsByKeys: vi.fn(),
     createInvitedUserNoSub: vi.fn(),
     getTenantLabel: vi.fn().mockResolvedValue('Astre'),
+    getTenantSlug: vi.fn().mockResolvedValue(null),
     getTenantAllowedDomain: vi.fn().mockResolvedValue(null),
     findUserById: vi.fn(),
     disableMembership: vi.fn(),

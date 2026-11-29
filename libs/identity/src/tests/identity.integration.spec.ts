@@ -2456,6 +2456,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         'identity.team.membership.added',
         'identity.team.membership.removed',
         'identity.tenant.created',
+        // SUBDOMAIN-1 S-2 — an organization's Aramo address set.
+        'identity.tenant.subdomain.set',
         'identity.tenant_profile.updated',
         'identity.tenant_setting.updated',
         'identity.tenant_user.disabled',

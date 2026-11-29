@@ -15,91 +15,47 @@
 // (+ trim) to a canonical form BEFORE validating, mirroring normalizeEmail.
 
 import { AramoError } from '@aramo/common';
+import { RESERVED_SUBDOMAINS, SUBDOMAIN_COPY, checkSubdomain, normalizeSubdomain } from '@aramo/tenant-address';
 
-// A DNS label: lowercase alphanumerics + internal hyphens, no leading/trailing
-// hyphen (RFC 1123). The subdomain charset; the same shape the front door will see as the
-// host label. Single-char labels (e.g. a one-letter tenant) are allowed.
-const SLUG_PATTERN = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/;
+// SUBDOMAIN-1 (LOCKED) S-1 — the format rule and the reserved names now live in the
+// ONE shared lib @aramo/tenant-address (server, console, Sign web and signup read
+// it): lowercase letters, digits and inner hyphens; 3–40 characters; no `xn--`
+// labels; the full platform-host reserved list. This file keeps the server-side
+// gate and the one reserved name the shared lib cannot carry: the talent portal's
+// host label is a governed vocabulary term and this file is on the vocabulary
+// script's exclude list (scripts/verify-vocabulary.sh). Stored subdomains are not
+// re-validated; the rule applies to every NEW write.
+const SERVER_ONLY_RESERVED: ReadonlySet<string> = new Set(['candidate']);
 
-// DNS label length ceiling (RFC 1035). A subdomain label cannot exceed 63 chars;
-// enforce it so a slug can never produce an invalid hostname.
-const SLUG_MAX_LENGTH = 63;
+// Platform-Console Increment-2 PR-1 (workstream F) / Portal P1 PR-3 — the canonical
+// reserved set: the shared list plus the server-only name above.
+export const RESERVED_SLUGS: ReadonlySet<string> = new Set([...RESERVED_SUBDOMAINS, ...SERVER_ONLY_RESERVED]);
 
-// Platform-Console Increment-2 PR-1 (workstream F) — reserved subdomain labels
-// (doc Part III host architecture). These are platform/system hosts that a
-// tenant must never claim (admin.aramo.ai is the platform console; www/api/auth/
-// app/support/status/mail/docs/assets are platform-owned front doors). Enforced
-// HERE at the single-source slug gate, so the public cert-eligibility ask-
-// endpoint inherits it transitively — a reserved slug never enters Tenant.slug,
-// so findActiveBySlug returns null and the ask 404s it. No second list needed.
-//
-// Portal P1 PR-3 (§PR-3.3, Portal DDR reserved-slug rider) — 'candidate' (the
-// portal host candidate.aramo.ai) and 'portal' join the canonical set. This IS
-// the canonical list from this merge; the platform-console integration branch
-// carries its own reserved-slug guard and reconciles forward on its next R-SYNC
-// (no divergent duplicate). The directive's minimum tuple {candidate, admin,
-// www, api, auth, portal, platform} is a subset of this set (the extra
-// platform-owned front doors are retained — the DDR list is "at minimum").
-export const RESERVED_SLUGS: ReadonlySet<string> = new Set([
-  'candidate',
-  'admin',
-  'www',
-  'api',
-  'auth',
-  'app',
-  'portal',
-  'platform',
-  'support',
-  'status',
-  'mail',
-  'docs',
-  'assets',
-]);
-
-// Canonical form: trim surrounding whitespace + lowercase. The single source of
-// the normalization rule — applied before validation AND before persistence so
-// the stored slug is exactly what an inbound host label (also lowercased by DNS)
-// will match against.
-export function normalizeSlug(slug: string): string {
-  return slug.trim().toLowerCase();
+/** The shared format check with the server-only reserved name (no availability). */
+export function checkTenantSubdomain(raw: string) {
+  return checkSubdomain(raw, SERVER_ONLY_RESERVED);
 }
 
-// Subdomain-Identity Directive A — the SINGLE-SOURCE slug gate at tenant
-// creation. Given a raw slug, returns the normalized (trim+lowercase) DNS-safe
-// label, or throws a 4xx VALIDATION_ERROR:
-//   - empty after normalization                 → reason 'invalid_slug'
-//   - longer than 63 chars (DNS label ceiling)  → reason 'invalid_slug'
-//   - not [a-z0-9] with internal hyphens only    → reason 'invalid_slug'
-//
-// Mirrors deriveAllowedDomainOrThrow: the invariant lives where the tenant is
-// born, so every creation path inherits DNS-safe-slug enforcement with zero new
-// validation logic. The normalized return is what gets persisted to Tenant.slug
-// (UNIQUE), so 'Astre' and 'astre' canonicalize to the same key.
+// Canonical form: trim + lowercase (the shared rule's normalization).
+export function normalizeSlug(slug: string): string {
+  return normalizeSubdomain(slug);
+}
+
+// Subdomain-Identity Directive A — the SINGLE-SOURCE slug gate at tenant creation.
+// Returns the normalized label, or throws 400 VALIDATION_ERROR with
+// details.reason 'reserved_slug' (a reserved name) or 'invalid_slug' (any format
+// refusal), plus details.subdomain_reason (the shared rule's reason: too_short,
+// too_long, invalid_characters, punycode, reserved).
 export function deriveSlugOrThrow(rawSlug: string, requestId: string): string {
-  const slug = normalizeSlug(rawSlug);
-  if (
-    slug.length === 0 ||
-    slug.length > SLUG_MAX_LENGTH ||
-    !SLUG_PATTERN.test(slug)
-  ) {
-    throw new AramoError(
-      'VALIDATION_ERROR',
-      'Tenant slug must be a DNS-safe label (lowercase letters, digits, and internal hyphens)',
-      400,
-      { requestId, details: { reason: 'invalid_slug' } },
-    );
-  }
-  // Platform-Console Increment-2 PR-1 (workstream F) — refuse reserved/platform
-  // subdomains (checked AFTER charset so the error is specific).
-  if (RESERVED_SLUGS.has(slug)) {
-    throw new AramoError(
-      'VALIDATION_ERROR',
-      `Tenant slug "${slug}" is reserved`,
-      400,
-      { requestId, details: { reason: 'reserved_slug' } },
-    );
-  }
-  return slug;
+  const res = checkTenantSubdomain(rawSlug);
+  if (res.ok) return res.subdomain;
+  const reserved = res.reason === 'reserved';
+  throw new AramoError(
+    'VALIDATION_ERROR',
+    reserved ? `Tenant slug "${res.subdomain}" is reserved` : SUBDOMAIN_COPY[res.reason],
+    400,
+    { requestId, details: { reason: reserved ? 'reserved_slug' : 'invalid_slug', subdomain_reason: res.reason } },
+  );
 }
 
 // Subdomain-Identity Directive A — extract the single tenant slug label from a

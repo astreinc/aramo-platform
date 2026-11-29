@@ -173,6 +173,30 @@ export class TenantRepository {
   // PX-1 — the tenant's subdomain label (`<slug>.aramo.ai`), or null. Lets a
   // product host (esign.aramo.ai) link back to the tenant host's Organization
   // administration without widening TenantDto.
+  // SUBDOMAIN-1 (LOCKED) S-2 — what the address rules need about one tenant.
+  async findSubdomainState(id: string): Promise<{ slug: string | null; kind: string; allowed_domain: string | null } | null> {
+    return this.prisma.tenant.findUnique({ where: { id }, select: { slug: true, kind: true, allowed_domain: true } });
+  }
+
+  // SUBDOMAIN-1 S-2 — any row holds the label (a CLOSED tenant keeps its address:
+  // the unique index still covers it).
+  async isSlugInUse(slug: string): Promise<boolean> {
+    return (await this.prisma.tenant.count({ where: { slug } })) > 0;
+  }
+
+  // SUBDOMAIN-1 S-2 — set-once: writes only while the address is still empty, in
+  // one statement (two owners racing cannot both win). A unique violation on the
+  // slug index (another tenant took it in between) is 'taken'.
+  async setSlugIfUnset(id: string, slug: string): Promise<'set' | 'already_set' | 'taken'> {
+    try {
+      const res = await this.prisma.tenant.updateMany({ where: { id, slug: null }, data: { slug } });
+      return res.count === 1 ? 'set' : 'already_set';
+    } catch (err) {
+      if (isSlugUniqueViolation(err)) return 'taken';
+      throw err;
+    }
+  }
+
   async findSlugById(id: string): Promise<string | null> {
     const row = await this.prisma.tenant.findUnique({ where: { id }, select: { slug: true } });
     return row?.slug ?? null;
@@ -537,4 +561,17 @@ function toTenantDto(row: TenantRow): TenantDto {
     status: row.status,
     kind: row.kind,
   };
+}
+
+/** SUBDOMAIN-1 S-2 — a unique violation on Tenant_slug_key (P2002 naming the slug). */
+export function isSlugUniqueViolation(err: unknown): boolean {
+  if (typeof err !== 'object' || err === null) return false;
+  if ((err as { code?: unknown }).code !== 'P2002') return false;
+  let meta = '';
+  try {
+    meta = JSON.stringify((err as { meta?: unknown }).meta ?? {});
+  } catch {
+    meta = '';
+  }
+  return /slug/.test(meta);
 }

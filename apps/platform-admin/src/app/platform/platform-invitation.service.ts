@@ -17,6 +17,8 @@ import {
   isTenantKind,
   PERSONAL_TENANT_CAPABILITIES,
   deriveSlugOrThrow,
+  TenantSubdomainService,
+  subdomainError,
   domainUnavailableError,
   extractEmailDomain,
   normalizeEmail,
@@ -129,6 +131,8 @@ export class PlatformInvitationService {
     // Sign Business per-seat pricing (directive v1.0 §3.2.4) — the seat limit of a console invite into a
     // tenant (PlatformModule binds it; unbound = no limit).
     @Optional() @Inject(SEAT_LIMIT_PORT) private readonly seatLimit?: SeatLimitPort,
+    // SUBDOMAIN-1 (LOCKED) S-5 — the address availability pre-check (IdentityCoreModule export).
+    @Optional() private readonly subdomains?: TenantSubdomainService,
   ) {}
 
   /** Sign per-seat pricing — the seat guard of a tenant-pool write that gives Sign send access to someone without it. */
@@ -264,6 +268,12 @@ export class PlatformInvitationService {
     // derived from the name.
     if (args.slug !== undefined) {
       deriveSlugOrThrow(args.slug, args.request_id);
+      // SUBDOMAIN-1 S-2/S-5 — and free (not taken, not another organization's domain
+      // name) BEFORE the Cognito side effect; provisionTenant re-checks authoritatively.
+      if (this.subdomains !== undefined) {
+        const { available, reason: refusal } = await this.subdomains.availability(args.slug, null);
+        if (!available && refusal !== null) throw subdomainError(refusal, args.request_id);
+      }
     }
 
     // 0a-ter. IC-1 PR-1 (Amendment A1 §4) — one User, one tenant. The tenant

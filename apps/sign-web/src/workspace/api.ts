@@ -103,6 +103,10 @@ export interface SenderContext {
   org_admin?: boolean;
   // ORG-UX-1 §6 — Organization → Users & product access (the single role surface).
   organization_roles_url?: string | null;
+  // SUBDOMAIN-1 (LOCKED) S-6 — the caller is the organization owner; the organization has
+  // no Aramo address yet (the owner chooses it in Settings). Absent on an older backend.
+  organization_owner?: boolean;
+  organization_address_needed?: boolean;
   // Aramo-Sign-Mobile-Amendment-M-A8 §2.1 — true only for the tenant_owner of a PERSONAL
   // tenant (may delete their own account); absent on an older backend.
   personal_account_owner?: boolean;

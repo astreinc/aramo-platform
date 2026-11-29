@@ -194,6 +194,12 @@ export class IdentityRepository {
     return row?.allowed_domain ?? null;
   }
 
+  // SUBDOMAIN-1 (LOCKED) S-7 — the tenant's Aramo address (invitation links use its host).
+  async findTenantSlugById(tenant_id: string): Promise<string | null> {
+    const row = await this.prisma.tenant.findUnique({ where: { id: tenant_id }, select: { slug: true } });
+    return row?.slug ?? null;
+  }
+
   async findMembership(args: {
     user_id: string;
     tenant_id: string;

@@ -1103,6 +1103,11 @@ export class IdentityService {
     return this.identityRepo.findTenantAccessStateById(tenant_id);
   }
 
+  // SUBDOMAIN-1 (LOCKED) S-7 — the tenant's Aramo address, or null.
+  async getTenantSlug(tenant_id: string): Promise<string | null> {
+    return this.identityRepo.findTenantSlugById(tenant_id);
+  }
+
   async getTenantLabel(tenant_id: string): Promise<string> {
     const t = await this.identityRepo.findTenantNameById(tenant_id);
     return t?.display_name ?? t?.name ?? 'your workspace';

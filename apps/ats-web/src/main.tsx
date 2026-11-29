@@ -1,7 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
-import { configureAppBasePath } from '@aramo/fe-foundation';
+import { configureAppBasePath, installStaleBuildReload } from '@aramo/fe-foundation';
 
 import { App } from './App';
 import './index.css';
@@ -14,6 +14,9 @@ import './ui/ui.css';
 // section primitives + honest seams). Imported after ui.css so it composes on
 // the same token layer.
 import './settings/settings.css';
+
+// WEB-STALE-1 — reload once when a deploy replaced the build this tab was opened with.
+installStaleBuildReload();
 
 const container = document.getElementById('root');
 if (!container) {
