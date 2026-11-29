@@ -287,7 +287,8 @@ export function CloudImportButton({
   api = cloudApi,
   go = navigateTo,
 }: {
-  envelopeId: string;
+  /** The envelope, or (DRAFT-LAZY-1) a getter that creates it on the first import. */
+  envelopeId: string | (() => Promise<string>);
   /** The imported document (its attached-files count included, PDF-ATTACH-1) and the cloud file name. */
   onImported: (uploaded: UploadedDocument, name: string) => void | Promise<void>;
   api?: CloudApi;
@@ -315,7 +316,7 @@ export function CloudImportButton({
     setBusy(`Adding ${f.name}…`);
     setError(null);
     try {
-      const uploaded = await api.importFile(envelopeId, provider, f.id);
+      const uploaded = await api.importFile(typeof envelopeId === 'string' ? envelopeId : await envelopeId(), provider, f.id);
       setOpen(false);
       setProvider(null);
       await onImported(uploaded, f.name);

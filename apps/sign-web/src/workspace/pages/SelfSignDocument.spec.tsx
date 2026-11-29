@@ -84,14 +84,15 @@ describe('Sign a document (A2)', () => {
     assign.mockReset();
   });
 
-  it('the side menu offers Sign a document, which creates a SELF draft', async () => {
+  // DRAFT-LAZY-1 — opening "Sign a document" creates nothing; the first document creates the SELF draft
+  // (DraftLazy.spec.tsx covers the upload).
+  it('the side menu offers Sign a document; opening it creates no draft', async () => {
     const calls: Call[] = [];
     stub(calls);
     show('/sign/envelopes/sign-document');
-    await waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.url.endsWith('/v1/sign/sender/envelopes'))).toBe(true));
-    const create = calls.find((c) => c.method === 'POST' && c.url.endsWith('/v1/sign/sender/envelopes'))!;
-    expect(create.body).toEqual({ mode: 'self' });
+    expect(await screen.findByTestId('new-envelope-page')).toHaveTextContent('Sign a document');
     expect(await screen.findByTestId('sign-a-document')).toBeInTheDocument();
+    expect(calls.some((c) => c.method === 'POST' && c.url.endsWith('/v1/sign/sender/envelopes'))).toBe(false);
   });
 
   it('a SELF envelope has no Recipients step: Document → Place fields → Sign', async () => {
