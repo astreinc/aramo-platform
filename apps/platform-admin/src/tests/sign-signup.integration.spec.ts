@@ -234,7 +234,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('platform-admin �
   // ROLES-1 PR-2 (§6; Conforming Amendment 5) — the signup owner receives tenant_owner + tenant_admin.
   it('complete provisions a BUSINESS tenant with exactly [core, sign] and a tenant_owner + tenant_admin owner — no Cognito user, no temporary password (federated owner)', async () => {
     const c = await started();
-    expect((await http().post('/v1/signup/sign/preview').send({ token: c.token })).body).toEqual({ email: c.email, organization_name: c.organization_name, display_name: c.display_name, status: 'READY' });
+    expect((await http().post('/v1/signup/sign/preview').send({ token: c.token })).body).toEqual({ email: c.email, organization_name: c.organization_name, display_name: c.display_name, status: 'READY', suggested_subdomain: c.email.split('@')[1]!.split('.')[0] });
     const cognitoCallsBefore = cognitoMock.adminCreateUser.mock.calls.length;
     const res = await http().post('/v1/signup/sign/complete').send({ token: c.token, organization: ORG });
     expect(res.status).toBe(200);
@@ -257,6 +257,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('platform-admin �
 
     const tenant = await db.tenant.findFirstOrThrow({ where: { name: c.organization_name } });
     expect(tenant.kind).toBe('BUSINESS');
+    // SUBDOMAIN-1 S-4 (D-2) — no address sent: the email domain's name, when available.
+    expect(tenant.slug).toBe(c.email.split('@')[1]!.split('.')[0]);
     const caps = await db.$queryRawUnsafe<{ capability: string }[]>(`SELECT capability::text FROM entitlement."TenantEntitlement" WHERE tenant_id = '${tenant.id}' ORDER BY 1`);
     expect(caps.map((r) => r.capability)).toEqual(['core', 'sign']);
     const user = await db.user.findFirstOrThrow({ where: { email: c.email } });
