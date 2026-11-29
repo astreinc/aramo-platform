@@ -38213,6 +38213,11 @@
     {
       "from": "pact/provider/src/verify.ts",
       "status": "unscoped",
+      "to": "libs/auth-storage/prisma/migrations/20261129120000_auth_handback_code/migration.sql"
+    },
+    {
+      "from": "pact/provider/src/verify.ts",
+      "status": "unscoped",
       "to": "libs/identity/prisma/migrations/20260512000000_init_identity_model/migration.sql"
     },
     {

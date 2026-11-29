@@ -4935,6 +4935,12 @@
       },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/auth-service/src/tests/central-signin-relay.spec.ts",
+        "project": "auth-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/auth-service/src/tests/host-auth-profile.behaviour-parity.spec.ts",
         "project": "auth-service",
         "status": "excluded"
@@ -5793,6 +5799,12 @@
       },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/auth-service/src/tests/central-signin-relay.spec.ts",
+        "project": "auth-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/auth-service/src/tests/cookie-verifier.service.spec.ts",
         "project": "auth-service",
         "status": "excluded"
@@ -5937,6 +5949,12 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/auth-service/src/tests/auth.site-axis.integration.spec.ts",
+        "project": "auth-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/auth-service/src/tests/central-signin-relay.spec.ts",
         "project": "auth-service",
         "status": "excluded"
       },
