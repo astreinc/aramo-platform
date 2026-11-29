@@ -175,6 +175,11 @@
       "LEGACY_REFRESH_COOKIE",
       "NATIVE_CLIENT_KINDS",
       "PLATFORM_TENANT_SENTINEL_ID",
+      "SIGNUP_PROOF_AUDIENCE",
+      "SIGNUP_PROOF_IDPS",
+      "SIGNUP_PROOF_ISSUER",
+      "SIGNUP_PROOF_TTL_SECONDS",
+      "SIGNUP_PROOF_TYP",
       "accessCookieName",
       "allAccessCookieNames",
       "allRefreshCookieNames",
@@ -183,7 +188,8 @@
       "pkceCookieName",
       "rawAccessToken",
       "refreshCookieName",
-      "selectAccessCookie"
+      "selectAccessCookie",
+      "verifySignupProof"
     ],
     "@aramo/auth-core": [
       "ACCESS_TOKEN_TTL_SECONDS",
@@ -5310,6 +5316,12 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/platform-admin/src/tests/m-a7-privacy-requests-operator.spec.ts",
+        "project": "platform-admin",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/platform-admin/src/tests/personal-signup-native.spec.ts",
         "project": "platform-admin",
         "status": "excluded"
       },
@@ -12458,6 +12470,12 @@
       {
         "excludedBy": "src/**/*.spec.tsx",
         "from": "apps/sign-web/src/workspace/pages/DomainCard.spec.tsx",
+        "project": "aramo-sign-web",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/**/*.spec.tsx",
+        "from": "apps/sign-web/src/workspace/pages/DraftLazy.spec.tsx",
         "project": "aramo-sign-web",
         "status": "excluded"
       },

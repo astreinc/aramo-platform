@@ -44,7 +44,7 @@ export class PersonalSignupController {
 
   @Post('start')
   @HttpCode(HttpStatus.ACCEPTED)
-  start(@Req() req: Request, @RequestId() requestId: string, @Body() body: Record<string, unknown>): Promise<{ signup_id: string }> {
+  start(@Req() req: Request, @RequestId() requestId: string, @Body() body: Record<string, unknown>): Promise<{ signup_id: string; next?: string }> {
     this.gate(requestId);
     return this.signup.start({ ...(body ?? {}), ip: req.ip ?? 'unknown', request_id: requestId });
   }

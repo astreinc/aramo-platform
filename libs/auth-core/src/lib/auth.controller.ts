@@ -194,9 +194,23 @@ export const LOGIN_OPTION_PROVIDERS = ['microsoft', 'google', 'apple'] as const;
 
 // Apple Go-Live R-5 — base64url(JSON {email, given_name, family_name}) for the
 // signup page's URL fragment (a fragment never reaches a server or a log).
-export function encodeSignupHandoff(input: { email: string; given_name: string | null; family_name: string | null }): string {
+// SIGNUP-PROVIDER-FIRST-1 PF-1 — plus the provider and its signed proof when present
+// (the page sends the proof to signup `start`; the fragment key is now `signup=`).
+export function encodeSignupHandoff(input: {
+  email: string;
+  given_name: string | null;
+  family_name: string | null;
+  idp?: string | null;
+  proof?: string | null;
+}): string {
   return Buffer.from(
-    JSON.stringify({ email: input.email, given_name: input.given_name, family_name: input.family_name }),
+    JSON.stringify({
+      email: input.email,
+      given_name: input.given_name,
+      family_name: input.family_name,
+      ...(input.idp !== undefined && input.idp !== null ? { idp: input.idp } : {}),
+      ...(input.proof !== undefined && input.proof !== null ? { proof: input.proof } : {}),
+    }),
     'utf8',
   ).toString('base64url');
 }
@@ -549,7 +563,7 @@ export class AuthController {
         });
       }
       const url = new URL('/signup/personal', base);
-      url.hash = `apple=${encodeSignupHandoff(result)}`;
+      url.hash = `signup=${encodeSignupHandoff(result)}`;
       res.redirect(302, url.toString());
       return;
     }

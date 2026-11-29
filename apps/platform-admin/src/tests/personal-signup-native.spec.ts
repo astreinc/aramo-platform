@@ -1,9 +1,11 @@
-import { createHash } from 'node:crypto';
+import { createHash, generateKeyPairSync } from 'node:crypto';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 
+import { SIGNUP_PROOF_AUDIENCE, SIGNUP_PROOF_ISSUER, SIGNUP_PROOF_TYP } from '@aramo/auth';
 import { AramoError } from '@aramo/common';
+import { SignJWT, importPKCS8 } from 'jose';
 import { nativeSignupRequestHash, type NativeIntegrityCheck, type NativeIntegrityResult, type PersonalSignupRow, type RobotCheckPort } from '@aramo/identity';
 import { LEGAL_DOCUMENTS, type LegalDocumentVersion } from '@aramo/subscription';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -107,6 +109,7 @@ function harness(opts: { registry?: readonly LegalDocumentVersion[]; texts?: Leg
       return row({ id: '01900000-0000-7000-8000-0000000a1101', status: String(input['status']), decision: String(input['decision']) });
     }),
     setEmailOtp: vi.fn(async () => undefined),
+    markEmailVerified: vi.fn(async () => true),
     emailSendsSince: vi.fn(async (_canonical: string, _since: Date) => 1),
     findById: vi.fn(async () => signup),
     claimForProvisioning: vi.fn(async () => true),
@@ -625,5 +628,61 @@ describe('complete — client ios, unpinned enrollment, sign_in {google, apple} 
     const ready = h.mailer.send.mock.calls.map((c) => (c as unknown as [{ subject: string; text: string }])[0]).find((m) => /ready/.test(m.subject))!;
     expect(ready.text).toContain('Continue with Apple: https://sign.example.test/auth/sign/login?idp=apple&return_to=%2F');
     expect(ready.text).toContain('Continue with Google: https://sign.example.test/auth/sign/login?idp=google&return_to=%2F');
+  });
+});
+
+// SIGNUP-PROVIDER-FIRST-1 (LOCKED) PF-2 — a proof that Google / Apple verified this exact address
+// replaces the email code at `start` (web only); every other check and the decoys are unchanged.
+describe('PF-2 — start redeems a provider signup proof', () => {
+  const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const PUB = publicKey.export({ type: 'spki', format: 'pem' }).toString();
+  const PRIV = privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
+  const WEB = { client: 'web', name: 'Pat Person', email: 'pat.person@gmail.com', phone: '+12025550101', residence: 'US', robot_token: 'turnstile', hp: '' };
+  async function proof(over: { email?: string; aud?: string; exp?: number } = {}) {
+    const now = Math.floor(Date.now() / 1000);
+    return new SignJWT({ email: over.email ?? 'pat.person@gmail.com', idp: 'google' })
+      .setProtectedHeader({ alg: 'RS256', typ: SIGNUP_PROOF_TYP })
+      .setIssuer(SIGNUP_PROOF_ISSUER)
+      .setAudience(over.aud ?? SIGNUP_PROOF_AUDIENCE)
+      .setSubject('google-sub')
+      .setIssuedAt(now)
+      .setExpirationTime(over.exp ?? now + 900)
+      .sign(await importPKCS8(PRIV, 'RS256'));
+  }
+  beforeEach(() => vi.stubEnv('AUTH_PUBLIC_KEY', PUB));
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('a valid proof for this address: the email is verified, no code is sent, next comes back', async () => {
+    const h = harness();
+    const res = await h.svc.start({ ...WEB, identity_proof: await proof(), ip: '203.0.113.7', request_id: 'r', now: NOW });
+    // `next` follows the start's risk decision exactly as verify-email does (this harness rates it review).
+    expect(res).toEqual({ signup_id: '01900000-0000-7000-8000-0000000a1101', next: h.created[0]!['decision'] === 'review' ? 'review' : 'terms' });
+    expect(h.requests.markEmailVerified).toHaveBeenCalledWith('01900000-0000-7000-8000-0000000a1101', NOW);
+    expect(h.requests.setEmailOtp).not.toHaveBeenCalled();
+    expect(h.robot.verify).toHaveBeenCalled();
+  });
+
+  it('without a proof the email code is sent as before', async () => {
+    const h = harness();
+    expect(await h.svc.start({ ...WEB, ip: '203.0.113.7', request_id: 'r', now: NOW })).toEqual({ signup_id: '01900000-0000-7000-8000-0000000a1101' });
+    expect(h.requests.setEmailOtp).toHaveBeenCalled();
+    expect(h.requests.markEmailVerified).not.toHaveBeenCalled();
+  });
+
+  it('refuses an expired / wrong-audience proof, another address, and a native client', async () => {
+    const now = Math.floor(Date.now() / 1000);
+    for (const p of [await proof({ exp: now - 5 }), await proof({ aud: 'aramo-api' }), 'garbage']) {
+      expect((await refusalOf(harness().svc.start({ ...WEB, identity_proof: p, ip: '203.0.113.7', request_id: 'r', now: NOW }))).reason).toBe('identity_proof_invalid');
+    }
+    expect((await refusalOf(harness().svc.start({ ...WEB, identity_proof: await proof({ email: 'someone.else@gmail.com' }), ip: '203.0.113.7', request_id: 'r', now: NOW }))).reason).toBe('identity_proof_mismatch');
+    expect((await refusalOf(harness().svc.start({ ...ANDROID, identity_proof: await proof(), ip: '203.0.113.7', request_id: 'r', now: NOW }))).reason).toBe('identity_proof_invalid');
+  });
+
+  it('an address that already has an account still gets the decoy (no next, nothing verified)', async () => {
+    const h = harness();
+    h.identity.findUserByEmail.mockResolvedValue({ id: 'u-existing' } as never);
+    const res = await h.svc.start({ ...WEB, identity_proof: await proof(), ip: '203.0.113.7', request_id: 'r', now: NOW });
+    expect(res).not.toHaveProperty('next');
+    expect(h.requests.markEmailVerified).not.toHaveBeenCalled();
   });
 });

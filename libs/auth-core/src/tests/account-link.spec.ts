@@ -182,7 +182,7 @@ describe('SessionOrchestratorService — Apple Go-Live linking branches', () => 
     };
     const principals = { resolveSession: vi.fn(async () => opts.resolution), resolveScopes: vi.fn() };
     const refreshTokens = { create: vi.fn(async () => ({ id: 'rt' })) };
-    const jwtIssuer = { sign: vi.fn(async () => 'jwt') };
+    const jwtIssuer = { sign: vi.fn(async () => 'jwt'), signSignupProof: vi.fn(async () => 'proof-jwt') };
     const auditSink = { record: vi.fn(async () => undefined) };
     const dir = fakeDirectory();
     const send = vi.fn(async () => ({ message_id: 'm' }));
@@ -203,10 +203,20 @@ describe('SessionOrchestratorService — Apple Go-Live linking branches', () => 
 
   it('R-5: signup intent + user_not_provisioned → signup_handoff; no session, no pending link', async () => {
     const h = build({ sealed: { intent: 'signup' }, resolution: { kind: 'denied', reason: 'user_not_provisioned' } });
-    expect(await h.run()).toEqual({ kind: 'signup_handoff', email: 'x7k2@privaterelay.appleid.com', given_name: 'Ada', family_name: null });
+    // SIGNUP-PROVIDER-FIRST-1 PF-1 — plus the provider and its signed proof (never an access token).
+    expect(await h.run()).toEqual({ kind: 'signup_handoff', email: 'x7k2@privaterelay.appleid.com', given_name: 'Ada', family_name: null, idp: 'apple', proof: 'proof-jwt' });
+    expect(h.jwtIssuer.signSignupProof).toHaveBeenCalledWith({ email: 'x7k2@privaterelay.appleid.com', idp: 'apple', sub: 'apple-sub' });
     expect(h.refreshTokens.create).not.toHaveBeenCalled();
     expect(h.jwtIssuer.sign).not.toHaveBeenCalled();
     expect(h.dir.createPendingLink).not.toHaveBeenCalled();
+  });
+
+  it('PF-1: Google also gets a proof; Microsoft (not a Personal signup provider) gets none', async () => {
+    const g = build({ sealed: { intent: 'signup' }, resolution: { kind: 'denied', reason: 'user_not_provisioned' }, idp: 'google' });
+    expect(await g.run()).toMatchObject({ kind: 'signup_handoff', idp: 'google', proof: 'proof-jwt' });
+    const m = build({ sealed: { intent: 'signup' }, resolution: { kind: 'denied', reason: 'user_not_provisioned' }, idp: 'microsoft' });
+    expect(await m.run()).toMatchObject({ kind: 'signup_handoff', idp: 'microsoft', proof: null });
+    expect(m.jwtIssuer.signSignupProof).not.toHaveBeenCalled();
   });
 
   it('L-2: user_not_provisioned without intent → auth_error with a pending link; never a session', async () => {

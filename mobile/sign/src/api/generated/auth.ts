@@ -775,10 +775,15 @@ export interface operations {
                 /**
                  * @description Apple Go-Live R-5 (web). `signup`: when the callback finds no account
                  *     (`user_not_provisioned`), it redirects (302) to
-                 *     `/signup/personal#apple=<base64url(JSON {email, given_name, family_name})>`
+                 *     `/signup/personal#signup=<base64url(JSON {email, given_name, family_name, idp, proof?})>`
                  *     on the same host instead of /login. The data rides only in the URL
                  *     fragment. No session and no pending link are created. Any other value
-                 *     is ignored.
+                 *     is ignored. SIGNUP-PROVIDER-FIRST-1 (LOCKED) PF-1 — for `idp` google or
+                 *     apple, `proof` is a short-lived (15 min) RS256 JWT signed with the Aramo
+                 *     key, audience `aramo:personal-signup-proof`, typ `signup-proof+jwt`
+                 *     (never valid as an access token), carrying {email, idp, sub}; Personal
+                 *     signup `start` accepts it as `identity_proof` in place of the email code.
+                 *     (The fragment key was `apple` before PF-1; the page still reads it.)
                  */
                 intent?: "signup";
                 /**

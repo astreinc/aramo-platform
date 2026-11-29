@@ -2,6 +2,7 @@ import { createHash, createPrivateKey, createPublicKey, type KeyObject } from 'n
 
 import { Injectable } from '@nestjs/common';
 import { SignJWT, importPKCS8, type CryptoKey } from 'jose';
+import { SIGNUP_PROOF_AUDIENCE, SIGNUP_PROOF_TTL_SECONDS, SIGNUP_PROOF_TYP } from '@aramo/auth';
 
 // Per directive §3 Topic 2 (JWT contract). Byte-exact issuer literal —
 // kept in lockstep with libs/auth's ISSUER constant by an issuer-drift
@@ -15,6 +16,13 @@ import { SignJWT, importPKCS8, type CryptoKey } from 'jose';
 export const ISSUER = 'Aramo Core Auth';
 export const ALG = 'RS256';
 export const ACCESS_TOKEN_TTL_SECONDS = 900;
+
+// SIGNUP-PROVIDER-FIRST-1 (LOCKED) PF-1 — the Personal signup proof: Google or Apple
+// verified this email for a person with no Aramo account. Same RS256 key, a DISTINCT
+// audience and typ, so it can never pass as an access token (the guard pins the
+// AUTH_AUDIENCE audience), and it is short-lived. platform-admin verifies it with
+// AUTH_PUBLIC_KEY at Personal signup `start`.
+// The constants (and the verifier) live in @aramo/auth: one place for both sides.
 
 export interface JwtIssuancePayload {
   sub: string;
@@ -74,6 +82,20 @@ export class JwtIssuerService {
       .setSubject(payload.sub)
       .setIssuedAt(now)
       .setExpirationTime(now + ACCESS_TOKEN_TTL_SECONDS)
+      .sign(signingKey);
+  }
+
+  /** PF-1 — the signed proof that `idp` verified `email` (subject = the Cognito subject). */
+  async signSignupProof(input: { email: string; idp: string; sub: string }): Promise<string> {
+    const { signingKey, kid } = await this.resolveKey();
+    const now = Math.floor(Date.now() / 1000);
+    return new SignJWT({ email: input.email, idp: input.idp })
+      .setProtectedHeader({ alg: ALG, kid, typ: SIGNUP_PROOF_TYP })
+      .setIssuer(ISSUER)
+      .setAudience(SIGNUP_PROOF_AUDIENCE)
+      .setSubject(input.sub)
+      .setIssuedAt(now)
+      .setExpirationTime(now + SIGNUP_PROOF_TTL_SECONDS)
       .sign(signingKey);
   }
 

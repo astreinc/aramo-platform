@@ -407,11 +407,13 @@ export interface operations {
                     hp?: string;
                     /** @description Milliseconds the form was open before submitting (an integer from client android or ios). */
                     elapsed_ms?: number;
+                    /** @description SIGNUP-PROVIDER-FIRST-1 (LOCKED) PF-2 — web only. The signed proof from a Google or Apple signup sign-in (auth.yaml `intent=signup`). It must verify and name this exact address; then no email code is sent and the response carries `next`. Every other check still runs. */
+                    identity_proof?: string;
                 };
             };
         };
         responses: {
-            /** @description Accepted (a code was emailed, or the address already has an account). */
+            /** @description Accepted (a code was emailed, or the address already has an account; with a valid identity_proof for a new account, the email is already verified). */
             202: {
                 headers: {
                     [name: string]: unknown;
@@ -420,6 +422,11 @@ export interface operations {
                     "application/json": {
                         /** Format: uuid */
                         signup_id: string;
+                        /**
+                         * @description PF-2 — present only when a valid identity_proof verified the email (skip the email-code step); the same values as verify-email.
+                         * @enum {string}
+                         */
+                        next?: "phone" | "terms" | "review";
                     };
                 };
             };
@@ -427,7 +434,8 @@ export interface operations {
              * @description `VALIDATION_ERROR` — malformed input, or details.reason one of
              *     `business_email_use_business_signup`, `personal_email_not_allowed`,
              *     `personal_location_not_supported`, `invite_required`, `invite_invalid`,
-             *     `personal_pilot_full`, `personal_signup_refused`.
+             *     `personal_pilot_full`, `personal_signup_refused`, `identity_proof_invalid`,
+             *     `identity_proof_mismatch` (SIGNUP-PROVIDER-FIRST-1).
              */
             400: {
                 headers: {

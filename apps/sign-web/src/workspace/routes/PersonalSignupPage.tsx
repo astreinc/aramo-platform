@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { AppleLogo, loginUrl } from '@aramo/fe-foundation';
+import { AppleLogo, GoogleLogo, loginUrl } from '@aramo/fe-foundation';
 
 import { legalPath, MAXMIND_ATTRIBUTION, MAXMIND_URL, THIRD_PARTY_NOTICES_PATH } from '../legal/catalog';
 import { markSmsSignupOffer } from '../sms-signup-offer';
@@ -91,29 +91,37 @@ interface SignInLinks {
   apple: string | null;
 }
 
-/** What Apple shared, from the R-5 hand-off fragment. */
+/** What the provider shared, from the R-5 hand-off fragment (SIGNUP-PROVIDER-FIRST-1: Google or Apple). */
 export interface ApplePrefill {
   email: string | null;
   givenName: string | null;
   familyName: string | null;
+  // SIGNUP-PROVIDER-FIRST-1 PF-1 — the provider and its signed proof (absent on the old `#apple=` key).
+  idp?: 'google' | 'apple';
+  proof?: string;
 }
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-/** `#apple=<base64url JSON>` → the prefill, or null when absent or malformed. */
+/** `#signup=` (or the older `#apple=`) `<base64url JSON>` → the prefill, or null when absent or malformed. */
 export function parseAppleFragment(hash: string): ApplePrefill | null {
-  const raw = new URLSearchParams(hash.startsWith('#') ? hash.slice(1) : hash).get('apple');
-  if (raw === null || raw.length === 0 || raw.length > 4000 || !/^[A-Za-z0-9_-]+=*$/.test(raw)) return null;
+  const params = new URLSearchParams(hash.startsWith('#') ? hash.slice(1) : hash);
+  const raw = params.get('signup') ?? params.get('apple');
+  if (raw === null || raw.length === 0 || raw.length > 8000 || !/^[A-Za-z0-9_-]+=*$/.test(raw)) return null;
   try {
     const b64 = raw.replace(/=+$/, '').replace(/-/g, '+').replace(/_/g, '/');
     const bin = atob(b64 + '='.repeat((4 - (b64.length % 4)) % 4));
     const body = JSON.parse(new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)))) as Record<string, unknown>;
     const str = (v: unknown, max: number) => (typeof v === 'string' && v.trim() !== '' ? v.trim().slice(0, max) : null);
     const email = str(body['email'], 254);
+    const idp = body['idp'] === 'google' || body['idp'] === 'apple' ? body['idp'] : params.get('signup') === null ? 'apple' : undefined;
+    const proof = typeof body['proof'] === 'string' && body['proof'].length > 0 && body['proof'].length < 4096 ? body['proof'] : undefined;
     return {
       email: email !== null && EMAIL_RE.test(email) ? email : null,
       givenName: str(body['given_name'], 100),
       familyName: str(body['family_name'], 100),
+      ...(idp !== undefined ? { idp } : {}),
+      ...(proof !== undefined ? { proof } : {}),
     };
   } catch {
     return null;
@@ -123,13 +131,16 @@ export function parseAppleFragment(hash: string): ApplePrefill | null {
 /** Read the hand-off once and clear it from the address bar (and history). */
 function takeAppleFragment(): ApplePrefill | null {
   const { hash, pathname, search } = window.location;
-  if (!/(^|[#&])apple=/.test(hash)) return null;
+  if (!/(^|[#&])(apple|signup)=/.test(hash)) return null;
   const prefill = parseAppleFragment(hash);
   window.history.replaceState(window.history.state, '', `${pathname}${search}`);
   return prefill;
 }
 
 const APPLE_SIGNUP_URL = loginUrl({ idp: 'apple', intent: 'signup', consumer: 'sign', returnTo: null });
+// SIGNUP-PROVIDER-FIRST-1 PF-3 — Google proves the address, so the email code is skipped.
+const GOOGLE_SIGNUP_URL = loginUrl({ idp: 'google', intent: 'signup', consumer: 'sign', returnTo: null });
+const PROVIDER_NAME = { google: 'Google', apple: 'Apple' } as const;
 
 function groups(withPhone: boolean): readonly StepGroupDef[] {
   return [
@@ -183,7 +194,24 @@ export function PersonalSignupPage({ siteKey = turnstileSiteKey() }: { siteKey?:
   const [phone, setPhone] = useState<string | null>(null);
   const [withPhone, setWithPhone] = useState(false);
   const [apple] = useState(takeAppleFragment);
-  const viaApple = apple !== null && apple.email !== null;
+  // SIGNUP-PROVIDER-FIRST-1 PF-3 — the provider the signup started with (Google or Apple).
+  const viaProvider = apple !== null && apple.email !== null ? (apple.idp ?? 'apple') : null;
+  const viaApple = viaProvider === 'apple';
+
+  // PF-3 — the account exists: a provider-started signup goes straight to that provider's
+  // sign-in (no forced prompt); the buttons stay as the fallback.
+  const autoSignIn = step.k === 'done' && viaProvider !== null ? step.signIn[viaProvider] : null;
+  useEffect(() => {
+    if (autoSignIn !== null) window.location.assign(autoSignIn);
+  }, [autoSignIn]);
+
+  // After email verification (by code or by the provider's proof): the phone step or the terms.
+  const afterEmail = (id: string, next: NextStep) => {
+    if (next === 'phone') {
+      setWithPhone(true);
+      setStep({ k: 'phone', id });
+    } else setStep({ k: 'terms', id, hint: next === 'review' ? 'review' : null });
+  };
 
   useEffect(() => {
     fetchPersonalTerms()
@@ -233,10 +261,12 @@ export function PersonalSignupPage({ siteKey = turnstileSiteKey() }: { siteKey?:
           <PersonalForm
             siteKey={siteKey}
             apple={apple}
-            onStarted={(id, addr, e164) => {
+            onStarted={(id, addr, e164, next) => {
               setEmail(addr);
               setPhone(e164);
-              setStep({ k: 'email', id });
+              // PF-2 — the provider already verified the address: no code step.
+              if (next !== undefined) afterEmail(id, next);
+              else setStep({ k: 'email', id });
             }}
             onNotOpen={() => setOpen(false)}
             onRefused={(addr) => {
@@ -270,13 +300,7 @@ export function PersonalSignupPage({ siteKey = turnstileSiteKey() }: { siteKey?:
             resend={() =>
               personalPost<unknown>('resend-email', { signup_id: step.id }).then(() => true)
             }
-            onNext={(next) => {
-              if (next === 'phone') {
-                setWithPhone(true);
-                setStep({ k: 'phone', id: step.id });
-              } else
-                setStep({ k: 'terms', id: step.id, hint: next === 'review' ? 'review' : null });
-            }}
+            onNext={(next) => afterEmail(step.id, next)}
             onRestart={restart}
           />
         </Shell>
@@ -353,7 +377,11 @@ export function PersonalSignupPage({ siteKey = turnstileSiteKey() }: { siteKey?:
           </span>
           <StepHead
             title="Your personal account is ready"
-            sub={`Sign in with ${viaApple ? 'Apple' : 'Google or Apple'} to start using it.`}
+            sub={
+              viaProvider !== null && autoSignIn !== null
+                ? `Signing you in with ${PROVIDER_NAME[viaProvider]}…`
+                : `Sign in with ${viaApple ? 'Apple' : 'Google or Apple'} to start using it.`
+            }
           />
           {step.held !== null ? (
             <div className="su-banner" role="status" data-testid="personal-held">
@@ -441,7 +469,7 @@ function PersonalForm({
 }: {
   siteKey: string | null;
   apple: ApplePrefill | null;
-  onStarted: (id: string, email: string, phone: string | null) => void;
+  onStarted: (id: string, email: string, phone: string | null, next?: NextStep) => void;
   onNotOpen: () => void;
   onRefused: (email: string) => void;
 }) {
@@ -496,7 +524,7 @@ function PersonalForm({
     }
     setBusy(true);
     setFailure(null);
-    personalPost<{ signup_id: string }>('start', {
+    personalPost<{ signup_id: string; next?: NextStep }>('start', {
       name: name.trim(),
       email: email.trim(),
       phone: e164,
@@ -505,8 +533,10 @@ function PersonalForm({
       ...(invite.trim() !== '' ? { invite_code: invite.trim() } : {}),
       hp,
       elapsed_ms: Date.now() - startedAt.current,
+      // PF-2 — the provider's signed proof replaces the email code.
+      ...(apple?.proof !== undefined ? { identity_proof: apple.proof } : {}),
     })
-      .then((r) => onStarted(r.signup_id, email.trim(), e164))
+      .then((r) => onStarted(r.signup_id, email.trim(), e164, r.next))
       .catch((err: PersonalSignupError) => {
         const f = startFailure(err);
         if (f.kind === 'not_open') {
@@ -544,6 +574,11 @@ function PersonalForm({
       />
       {lockedEmail === null ? (
         <div className="su-providers" data-testid="personal-apple-start">
+          {/* SIGNUP-PROVIDER-FIRST-1 PF-3 — Google proves the address, so there is no email code. */}
+          <a className="su-provider" href={GOOGLE_SIGNUP_URL} data-testid="personal-continue-google">
+            <GoogleLogo />
+            <span>Continue with Google</span>
+          </a>
           <a className="su-provider su-provider--apple" href={APPLE_SIGNUP_URL} data-testid="personal-continue-apple">
             <AppleLogo />
             <span>Continue with Apple</span>
@@ -554,8 +589,11 @@ function PersonalForm({
         </div>
       ) : (
         <div className="su-info" data-testid="personal-apple-prefilled">
-          <b>From your Apple ID</b> · We filled in what Apple shared. We’ll still send a code to this
-          email to confirm it.
+          <b>From your {apple?.idp === 'google' ? 'Google account' : 'Apple ID'}</b> · We filled in what{' '}
+          {apple?.idp === 'google' ? 'Google' : 'Apple'} shared.{' '}
+          {apple?.proof !== undefined
+            ? `${apple.idp === 'google' ? 'Google' : 'Apple'} already confirmed this email, so there’s no code to enter.`
+            : 'We’ll still send a code to this email to confirm it.'}
         </div>
       )}
       <div className="su-fields">
@@ -579,7 +617,9 @@ function PersonalForm({
             lockedEmail !== null
               ? /@privaterelay\.appleid\.com$/i.test(lockedEmail)
                 ? 'This is the Hide My Email address Apple made for you. Email to it reaches your Apple ID inbox.'
-                : 'The email your Apple ID shared. You’ll sign in with Apple for this address.'
+                : apple?.idp === 'google'
+                  ? 'The email your Google account confirmed. You’ll sign in with Google for this address.'
+                  : 'The email your Apple ID shared. You’ll sign in with Apple for this address.'
               : 'Gmail, Outlook.com, Yahoo and similar. You’ll sign in with Google or Apple for this address.'
           }
           error={errors.email}

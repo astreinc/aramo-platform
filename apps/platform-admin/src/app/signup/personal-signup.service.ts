@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import { verifySignupProof } from '@aramo/auth';
 import { AramoError } from '@aramo/common';
 import { EntitlementRepository, isCapability } from '@aramo/entitlement';
 import {
@@ -338,10 +339,12 @@ export class PersonalSignupService {
     invite_code?: unknown;
     hp?: unknown;
     elapsed_ms?: unknown;
+    // SIGNUP-PROVIDER-FIRST-1 PF-2 — the signed proof from a Google / Apple signup sign-in (web only).
+    identity_proof?: unknown;
     ip: string;
     request_id: string;
     now?: Date;
-  }): Promise<{ signup_id: string }> {
+  }): Promise<{ signup_id: string; next?: PersonalNextStep }> {
     const now = input.now ?? new Date();
     const rid = input.request_id;
     // M-A11 §2.1 — a native start is bound to its integrity token by the hash of the
@@ -370,6 +373,28 @@ export class PersonalSignupService {
       throw new AramoError('VALIDATION_ERROR', 'Enter your name and your personal email address', 400, { requestId: rid });
     }
     const email = normalizeEmail(typed);
+
+    // SIGNUP-PROVIDER-FIRST-1 (LOCKED) PF-2 — a proof that Google / Apple verified this exact
+    // address replaces the email code. Web only (the native request hash does not cover it).
+    // It must verify (signature, issuer, audience, typ, expiry) and name THIS address; every
+    // check below still runs, and the decoy branches are unchanged (no `next`).
+    let proven = false;
+    if (input.identity_proof !== undefined && input.identity_proof !== null) {
+      if (client !== 'web' || typeof input.identity_proof !== 'string') {
+        throw new AramoError('VALIDATION_ERROR', 'This sign-up link has expired. Start again.', 400, { requestId: rid, details: { reason: 'identity_proof_invalid' } });
+      }
+      const proof = await verifySignupProof(input.identity_proof);
+      if (proof === null) {
+        throw new AramoError('VALIDATION_ERROR', 'This sign-up link has expired. Start again.', 400, { requestId: rid, details: { reason: 'identity_proof_invalid' } });
+      }
+      if (normalizeEmail(proof.email) !== email) {
+        throw new AramoError('VALIDATION_ERROR', 'Use the email address your Google or Apple account confirmed.', 400, {
+          requestId: rid,
+          details: { reason: 'identity_proof_mismatch', field: 'email' },
+        });
+      }
+      proven = true;
+    }
 
     // §2 — one classification: Personal accepts only `personal`.
     const cls = classifyEmailDomain(extractEmailDomain(email));
@@ -526,6 +551,10 @@ export class PersonalSignupService {
       throw err;
     }
     if (rating.decision === 'refuse') throw neutralRefusal(rid);
+    // PF-2 — the provider already verified the address: no code, straight to the next step.
+    if (proven && (await this.requests.markEmailVerified(row.id, now))) {
+      return { signup_id: row.id, next: nextFor(row.decision, this.sms.configured) };
+    }
     await this.sendEmailCode(row, now);
     return { signup_id: row.id };
   }

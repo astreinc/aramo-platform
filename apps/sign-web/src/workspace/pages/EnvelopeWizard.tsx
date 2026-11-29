@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react';
-import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Input } from '@aramo/fe-foundation';
 import {
   EMAIL_CODE_OPTION,
@@ -88,26 +88,59 @@ export function sendToFrom(search: string): { name: string; email: string } | nu
   return { name, email };
 }
 
+// DRAFT-LAZY-1 (LOCKED) — "New envelope" / "Sign a document" no longer create a draft on
+// open. The page shows the Documents step; the envelope is created when the first document
+// is added (as the app does: the draft lives on the phone until it syncs), and the page then
+// continues as the normal wizard for that envelope. Cancel before that leaves nothing behind.
 export function NewEnvelope({ mode = 'standard' }: { mode?: 'standard' | 'self' } = {}) {
   const { base, ctx } = useWorkspace();
   const nav = useNavigate();
-  const [error, setError] = useState('');
-  const started = useRef(false);
-  useEffect(() => {
-    if (started.current || !ctx.can_send) return;
-    started.current = true;
-    const to = mode === 'standard' ? sendToFrom(window.location.search) : null;
-    senderApi
-      .create(undefined, mode)
-      .then(async (e) => {
-        // Send to — the contact is the first signer (the draft still opens at Documents).
-        if (to !== null) await senderApi.recipients(e.id, [{ name: to.name, email: to.email, recipient_kind: 'SIGNER' }]);
-        nav(`${base}/envelopes/${e.id}/edit?step=1`, { replace: true });
-      })
-      .catch((e: unknown) => setError(errorMessage(e)));
-  }, [base, nav, ctx.can_send, mode]);
+  const { search } = useLocation();
+  const creating = useRef<Promise<string> | null>(null);
   if (!ctx.can_send) return <Navigate to={`${base}/envelopes`} replace />;
-  return <div className="sg-page">{error !== '' ? <ErrorBox>{error}</ErrorBox> : <Loading label={mode === 'self' ? 'Starting…' : 'Creating envelope…'} />}</div>;
+  const self = mode === 'self';
+  // Created once, however many files are added at the same time.
+  const ensureId = (): Promise<string> => {
+    if (creating.current === null) {
+      const to = mode === 'standard' ? sendToFrom(search) : null;
+      const started = senderApi.create(undefined, mode).then(async (e) => {
+        // Send to — the contact is the first signer.
+        if (to !== null) await senderApi.recipients(e.id, [{ name: to.name, email: to.email, recipient_kind: 'SIGNER' }]);
+        return e.id;
+      });
+      // A failed create may be tried again with the next file.
+      started.catch(() => {
+        creating.current = null;
+      });
+      creating.current = started;
+    }
+    return creating.current;
+  };
+  const placeholder = { id: '', mode, subject: self ? 'Sign a document' : 'New envelope', status: 'DRAFT', documents: [] } as unknown as EnvelopeDetail;
+  const steps = self ? ['Document', 'Place fields', 'Sign'] : ['Documents', 'Recipients', 'Prepare fields', 'Review & send'];
+  return (
+    <div className="sg-page sg-page--wide" data-testid="new-envelope-page">
+      <Link className="sg-back" to={`${base}/envelopes`}>
+        <Icon name="back" size={14} /> Envelopes
+      </Link>
+      <h1 className="sg-h1">{placeholder.subject}</h1>
+      <nav className="sg-steps" aria-label="Create envelope steps">
+        {steps.map((label, i) => (
+          <span key={label} className={i === 0 ? 'sg-step sg-step--on' : 'sg-step'} aria-current={i === 0 ? 'step' : undefined}>
+            <span className="sg-step__n">{i + 1}</span>
+            {label}
+          </span>
+        ))}
+      </nav>
+      <DocumentsStep
+        env={placeholder}
+        ensureId={ensureId}
+        next=""
+        // The first document is in: continue as the wizard for the new envelope.
+        onChange={(d) => nav(`${base}/envelopes/${d.id}/edit?step=1`, { replace: true })}
+      />
+    </div>
+  );
 }
 
 export function EnvelopeWizard({ prepare = false }: { prepare?: boolean }) {
@@ -182,7 +215,22 @@ export function EnvelopeWizard({ prepare = false }: { prepare?: boolean }) {
 
 // ── Step 1 · Documents ───────────────────────────────────────────────────────
 
-function DocumentsStep({ env, onChange, next }: { env: EnvelopeDetail; onChange: (d: EnvelopeDetail) => void; next: string }) {
+// DRAFT-LAZY-1 — on the new-envelope page there is no envelope yet (env.id === ''): the first
+// document added (device upload or cloud import) creates it through `ensureId`. Leaving the
+// page before that (Cancel, Back, closing the tab) leaves nothing behind.
+function DocumentsStep({
+  env,
+  onChange,
+  next,
+  ensureId,
+}: {
+  env: EnvelopeDetail;
+  onChange: (d: EnvelopeDetail) => void;
+  next: string;
+  ensureId?: () => Promise<string>;
+}) {
+  const pending = env.id === '';
+  const envId = async (): Promise<string> => (pending && ensureId !== undefined ? ensureId() : env.id);
   const { base, ctx } = useWorkspace();
   // Web Self-Signing A2 §6 — templates are not offered for a document the sender signs alone.
   // C3 (audit row 14) — the one templates-access rule (@aramo/sign-client).
@@ -205,6 +253,7 @@ function DocumentsStep({ env, onChange, next }: { env: EnvelopeDetail; onChange:
     setError('');
     setNotices([]);
     const removed: string[] = [];
+    let uploadedTo = pending ? '' : env.id;
     for (const f of Array.from(files)) {
       const check = checkPickedFile({ name: f.name, mimeType: f.type, size: f.size, head: await headOf(f), wordAllowed: wordAllowed });
       if (!check.ok) {
@@ -214,7 +263,9 @@ function DocumentsStep({ env, onChange, next }: { env: EnvelopeDetail; onChange:
       setBusy(check.word === true ? `Converting ${f.name} to PDF…` : `Uploading ${f.name}…`);
       try {
         const content_base64 = await fileToBase64(f);
-        const up = await senderApi.upload(env.id, { filename: f.name, title: titleFromFilename(f.name), content_base64 });
+        const id = await envId();
+        uploadedTo = id;
+        const up = await senderApi.upload(id, { filename: f.name, title: titleFromFilename(f.name), content_base64 });
         const notice = attachmentsRemovedNotice(up.attachments_removed);
         if (notice !== null) removed.push(`${f.name}: ${notice}`);
       } catch (e) {
@@ -223,7 +274,8 @@ function DocumentsStep({ env, onChange, next }: { env: EnvelopeDetail; onChange:
     }
     setBusy('');
     setNotices(removed);
-    await afterUpload();
+    // Nothing created yet (every file refused before upload): nothing to read back.
+    if (uploadedTo !== '') await afterUpload(uploadedTo);
   };
 
   // S6 + PDF-ATTACH-1 — a cloud import goes through the same upload, so it shows the same notice when
@@ -231,15 +283,15 @@ function DocumentsStep({ env, onChange, next }: { env: EnvelopeDetail; onChange:
   const afterCloudImport = async (uploaded: UploadedDocument, name: string) => {
     const notice = attachmentsRemovedNotice(uploaded.attachments_removed);
     setNotices(notice === null ? [] : [`${name}: ${notice}`]);
-    await afterUpload();
+    await afterUpload(await envId());
   };
 
   // After an upload (from the device or from cloud storage): read the envelope again.
-  const afterUpload = async () => {
-    let d = await senderApi.detail(env.id);
+  const afterUpload = async (id: string) => {
+    let d = await senderApi.detail(id);
     // Prototype: an untitled envelope takes its first document's title.
     const first = d.documents[0];
-    if (d.subject === 'Untitled envelope' && first !== undefined) d = await senderApi.rename(env.id, first.title);
+    if (d.subject === 'Untitled envelope' && first !== undefined) d = await senderApi.rename(id, first.title);
     onChange(d);
   };
 
@@ -302,7 +354,7 @@ function DocumentsStep({ env, onChange, next }: { env: EnvelopeDetail; onChange:
                   Use a template
                 </Btn>
               ) : null}
-              <CloudImportButton envelopeId={env.id} onImported={afterCloudImport} />
+              <CloudImportButton envelopeId={pending && ensureId !== undefined ? ensureId : env.id} onImported={afterCloudImport} />
             </div>
           ) : null}
           {busy !== '' ? (
@@ -382,7 +434,7 @@ function DocumentsStep({ env, onChange, next }: { env: EnvelopeDetail; onChange:
       </div>
       <div className="sg-wizfoot">
         <Btn onClick={() => nav(`${base}/envelopes`)}>Cancel</Btn>
-        <Btn variant="primary" onClick={() => nav(next)} disabled={busy !== ''}>
+        <Btn variant="primary" onClick={() => nav(next)} disabled={busy !== '' || pending}>
           Continue <Icon name="next" size={14} />
         </Btn>
       </div>
