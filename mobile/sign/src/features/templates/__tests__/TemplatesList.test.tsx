@@ -9,6 +9,31 @@ import type { AppServices } from '../../../app/services';
 import { ServicesProvider } from '../../../app/ServicesContext';
 import { TemplatesList } from '../TemplatesList';
 import { FEATURE_UNAVAILABLE } from '../templatesModel';
+import { FIXED_FORM_PREVIEW_NOTE } from '@aramo/sign-client';
+
+// FIXED-PREVIEW-1 A1-3 — the native PDF viewer is not run here: the stand-in loads the
+// preview exactly as DocumentPreview does and shows what it received.
+jest.mock('../../../screens/send/DocumentPreview', () => {
+  const { useEffect, useState } = jest.requireActual('react');
+  const { Text, View } = jest.requireActual('react-native');
+  return {
+    DocumentPreview: ({ doc, load }: { doc: { key: string; title: string } | null; load: (k: string) => Promise<{ base64: string; note?: string | null }> }) => {
+      const [got, setGot] = useState(null as { base64: string; note?: string | null } | null);
+      useEffect(() => {
+        if (doc !== null) void load(doc.key).then(setGot);
+        // Load once per document opened (as DocumentPreview does).
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+      }, [doc?.key]);
+      return doc === null ? null : (
+        <View testID="document-preview">
+          <Text>{doc.title}</Text>
+          {got !== null ? <Text testID="preview-pdf">{got.base64}</Text> : null}
+          {got?.note ? <Text testID="preview-note">{got.note}</Text> : null}
+        </View>
+      );
+    },
+  };
+});
 
 const mockNavigate = jest.fn();
 jest.mock('@react-navigation/native', () => ({
@@ -66,12 +91,20 @@ afterEach(() => qc?.clear());
 function renderList(
   context: unknown,
   call: jest.Mock,
-  opts: { items?: unknown[]; fromTemplate?: (body: Record<string, unknown>) => unknown } = {},
+  opts: {
+    items?: unknown[];
+    fromTemplate?: (body: Record<string, unknown>) => unknown;
+    preview?: (init: { path: { id: string }; body: Record<string, unknown> }) => unknown;
+  } = {},
 ) {
   qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { gcTime: Infinity } } });
   call.mockImplementation(async (path: string, _method: string, init: { body?: unknown }) => {
     if (path === '/v1/sign/sender/context') return context;
     if (path === '/v1/sign/sender/templates') return { items: opts.items ?? [TEMPLATE], unavailable: [] };
+    if (path === '/v1/sign/sender/templates/{id}/preview') {
+      if (opts.preview) return opts.preview(init as never);
+      throw new Error('unexpected preview');
+    }
     if (path === '/v1/sign/sender/envelopes/from-template') {
       if (opts.fromTemplate) return opts.fromTemplate(init.body as Record<string, unknown>);
       expect(init.body).toMatchObject({ template_id: TEMPLATE.template_id, values: { 'talent.full_name': 'Dana Lee' } });
@@ -111,6 +144,43 @@ describe('Templates screen', () => {
       fireEvent.press(screen.getByText('Use template'));
     });
     await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('SendFlow', { envelopeId: 'env-1', step: 'recipients' }), WAIT);
+  });
+
+  // FIXED-PREVIEW-1 A1-3 — Preview on a row: the server's PDF (include_pdf), nothing created.
+  it('Preview on a row shows the template PDF the server renders; an Aramo form carries its note', async () => {
+    const call = jest.fn();
+    const asked: { path: { id: string }; body: Record<string, unknown> }[] = [];
+    renderList({ features: { templates: true }, permissions: { templates: true } }, call, {
+      preview: (init) => (asked.push(init), { template_id: TEMPLATE.template_id, template_kind: 'FIXED_FORM', pdf_base64: 'JVBERi0xLjc=' }),
+    });
+    await screen.findByText('Right to represent', undefined, WAIT);
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('template-preview-0'));
+    });
+    expect(await screen.findByTestId('preview-pdf', undefined, WAIT)).toHaveTextContent('JVBERi0xLjc=');
+    expect(screen.getByTestId('preview-note')).toHaveTextContent(FIXED_FORM_PREVIEW_NOTE);
+    expect(asked).toEqual([{ path: { id: TEMPLATE.template_id }, body: { values: {}, include_pdf: true } }]);
+    expect(call.mock.calls.some((c) => c[0] === '/v1/sign/sender/envelopes/from-template')).toBe(false);
+    expect(mockNavigate).not.toHaveBeenCalled();
+  });
+
+  it('Preview in the Use form sends the values typed so far; an editable template has no note', async () => {
+    const call = jest.fn();
+    const asked: Record<string, unknown>[] = [];
+    renderList({ features: { templates: true }, permissions: { templates: true } }, call, {
+      preview: (init) => (asked.push(init.body), { template_id: TEMPLATE.template_id, pdf_base64: 'JVBERi0xLjQ=' }),
+    });
+    await screen.findByText('Right to represent', undefined, WAIT);
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('template-0'));
+    });
+    fireEvent.changeText(screen.getByLabelText('Talent name'), 'Dana Lee');
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('template-use-preview'));
+    });
+    expect(await screen.findByTestId('preview-pdf', undefined, WAIT)).toHaveTextContent('JVBERi0xLjQ=');
+    expect(screen.queryByTestId('preview-note')).toBeNull();
+    expect(asked).toEqual([{ values: { 'talent.full_name': 'Dana Lee' }, include_pdf: true }]);
   });
 
   // TEMPLATE-SYNC-1 S-11 — the badge from the server flag; no compare or update on the phone.

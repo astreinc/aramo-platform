@@ -59,6 +59,27 @@ export async function captureTenantLetterhead(
   return loadLetterhead(deps, tenant_id, { asset_id: asset.id, sha256: captured.sha256, mime: captured.mime }, requestId);
 }
 
+// FIXED-PREVIEW-1 A1-1 — an Aramo default's preview letterhead: the tenant's CURRENT profile
+// logo, fetched and checked exactly like capture but never stored (no asset, no object). A
+// logo that cannot be read degrades to no letterhead, as in captureTenantLetterhead.
+export async function previewTenantLetterhead(
+  deps: Pick<LetterheadDeps, 'tenantLogo' | 'logger'>,
+  tenant_id: string,
+  requestId: string,
+): Promise<LetterheadModel | undefined> {
+  const port = deps.tenantLogo;
+  if (port?.fetchForPreview === undefined) return undefined;
+  if (!(await port.info(tenant_id)).available) return undefined;
+  try {
+    const logo = await port.fetchForPreview({ tenant_id, requestId });
+    return { image_bytes: new Uint8Array(logo.bytes), image_format: logo.mime === 'image/png' ? 'PNG' : 'JPG', image_sha256: logo.sha256, name: null };
+  } catch (e) {
+    if (!(e instanceof AramoError)) throw e;
+    deps.logger.warn(`tenant logo not read for a preview (request ${requestId}): ${String((e.context.details as { reason?: unknown } | undefined)?.reason ?? e.code)}`);
+    return undefined;
+  }
+}
+
 // A1 §2.4 — a TENANT version's FROZEN logo: bytes read from the TemplateAsset's storage
 // and sha-verified against both the asset row and the content's reference.
 export async function loadLetterhead(

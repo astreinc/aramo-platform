@@ -42,6 +42,15 @@ describe('RtrTemplateTenantLogoService (A1 §2.4)', () => {
     expect((fetcher.mock.calls[0] as unknown[] | undefined)?.[1]).toMatchObject({ redirect: 'error' });
   });
 
+  // FIXED-PREVIEW-1 A1-1 — the preview fetch: the same checks as capture, NOTHING stored.
+  it('fetchForPreview returns the checked bytes and stores nothing; it refuses exactly as capture', async () => {
+    const { svc, storage } = service({});
+    const out = await svc.fetchForPreview({ tenant_id: 't-1', requestId: 'r' });
+    expect(out).toEqual({ bytes: PNG, sha256: createHash('sha256').update(PNG).digest('hex'), mime: 'image/png' });
+    expect(storage.putArtifact).not.toHaveBeenCalled();
+    expect(await reason(service({ logo_url: 'http://cdn.example.com/logo.png' }).svc.fetchForPreview({ tenant_id: 't', requestId: 'r' }))).toEqual({ status: 422, reason: 'logo_url_not_https' });
+  });
+
   it('no logo on the Tenant profile → 409 no_tenant_logo (no fetch)', async () => {
     const { svc, fetcher } = service({ logo_url: null });
     expect(await reason(svc.capture({ tenant_id: 't', requestId: 'r' }))).toEqual({ status: 409, reason: 'no_tenant_logo' });

@@ -482,3 +482,6 @@ export {
   type UserSmsCodeSent,
   type SenderSmsCertification,
 } from './lib/sms-consent.js';
+
+// FIXED-PREVIEW-1 — the fixed-form preview wording (web + app).
+export { FIXED_FORM_PREVIEW_NOTE, isFixedFormPreview } from './lib/template-preview.js';

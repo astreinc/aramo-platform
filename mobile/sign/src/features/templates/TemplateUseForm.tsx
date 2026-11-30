@@ -12,6 +12,7 @@ export function TemplateUseForm({
   onCancel,
   onRolesChanged,
   cancelTitle,
+  onPreview,
 }: {
   readonly template: SenderTemplate;
   /** `binding` is set only for a template with roles. */
@@ -23,6 +24,8 @@ export function TemplateUseForm({
   readonly onCancel: () => void;
   readonly onRolesChanged: () => void;
   readonly cancelTitle?: string;
+  /** FIXED-PREVIEW-1 A1-3 — preview with the values typed so far. */
+  readonly onPreview?: (values: Record<string, string>) => void;
 }) {
   if (usesRoleBinding(template) && template.signing) {
     return (
@@ -33,6 +36,7 @@ export function TemplateUseForm({
         onCancel={onCancel}
         onRolesChanged={onRolesChanged}
         {...(cancelTitle ? { cancelTitle } : {})}
+        {...(onPreview ? { onPreview } : {})}
       />
     );
   }
@@ -42,6 +46,7 @@ export function TemplateUseForm({
       onCreate={(values, key) => onCreate(values, key)}
       onCancel={onCancel}
       {...(cancelTitle ? { cancelTitle } : {})}
+      {...(onPreview ? { onPreview } : {})}
     />
   );
 }

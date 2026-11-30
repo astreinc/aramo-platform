@@ -43,7 +43,7 @@ export class EsignSenderTemplatesController {
   @Post('templates/:id/preview')
   @HttpCode(HttpStatus.OK)
   @EsignSenderBoundary(DOCUMENT_TEMPLATE_READ_SCOPE)
-  preview(@AuthContext() auth: AuthContextType, @RequestId() requestId: string, @Param('id') id: string, @Body() body: { values?: unknown }) {
+  preview(@AuthContext() auth: AuthContextType, @RequestId() requestId: string, @Param('id') id: string, @Body() body: { values?: unknown; include_pdf?: unknown }) {
     return this.run(requestId, () => this.templates.preview(auth, id, body ?? {}, requestId));
   }
 

@@ -115,6 +115,8 @@ export interface SignTemplateListResponse {
 export interface SignTemplatePreviewRequest {
   // Sender-entered values (SENDER variables only); missing ones preview with samples.
   readonly values?: Readonly<Record<string, string>>;
+  // FIXED-PREVIEW-1 A1-1 — an editable template also returns pdf_base64 (the app's preview).
+  readonly include_pdf?: boolean;
 }
 
 export interface SignTemplatePreviewResponse {

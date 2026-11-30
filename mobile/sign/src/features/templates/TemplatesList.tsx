@@ -21,11 +21,13 @@ import { OfflineBanner } from '../../components/Banner';
 import { Button } from '../../components/Button';
 import { Sheet } from '../../components/Sheet';
 import type { RootStackParamList } from '../../navigation/types';
+import { DocumentPreview } from '../../screens/send/DocumentPreview';
 import { useTheme } from '../../theme';
 import { signKeys, useOnline, useRecheckOnline, useSenderContext } from '../inbox/queries';
 import { EmptyState, Segments } from '../inbox/ui';
 import {
   createFromTemplate,
+  previewTemplatePdf,
   setTemplateFavorite,
   type RoleBindingRequest,
   type SenderTemplate,
@@ -57,6 +59,19 @@ export function TemplatesList() {
   // TEMPLATE-PRODUCT-1 §8.5 — the backend's "Use as it is" signal (cached context query).
   const context = useSenderContext();
   const [template, setTemplate] = useState<SenderTemplate | null>(null);
+  // FIXED-PREVIEW-1 A1-3 — the template being previewed (with the values typed so far).
+  // Opened from the Use form it is shown INSIDE that sheet (iOS presents one modal from another
+  // only when nested); from a row it is shown on its own.
+  const [previewing, setPreviewing] = useState<{ key: string; title: string; templateId: string; values: Record<string, string>; inSheet: boolean } | null>(null);
+  const openPreview = (tpl: SenderTemplate, values: Record<string, string>, inSheet: boolean) =>
+    setPreviewing({ key: `${tpl.id}:${JSON.stringify(values)}`, title: tpl.name, templateId: tpl.id, values, inSheet });
+  const preview = (inSheet: boolean) => (
+    <DocumentPreview
+      doc={previewing !== null && previewing.inSheet === inSheet ? { key: previewing.key, title: previewing.title } : null}
+      load={() => (previewing === null ? Promise.reject(new Error('closed')) : previewTemplatePdf(workspace, previewing.templateId, previewing.values))}
+      onClose={() => setPreviewing(null)}
+    />
+  );
   // M-A12 W1-F — search, My / Shared, favorites.
   const [query, setQuery] = useState('');
   const [tab, setTab] = useState<TemplateTab>('mine');
@@ -155,6 +170,7 @@ export function TemplatesList() {
               onUse={setTemplate}
               disabled={!online}
               onToggleFavorite={(tpl) => void toggleFavorite(tpl)}
+              onPreview={(tpl) => openPreview(tpl, {}, false)}
             />
           ) : (
             <EmptyState title="No matches" body="Try a different search." />
@@ -174,9 +190,12 @@ export function TemplatesList() {
             onCreate={create}
             onCancel={() => setTemplate(null)}
             onRolesChanged={refetch}
+            onPreview={(values) => (online ? openPreview(template, values, true) : undefined)}
           />
         ) : null}
+        {preview(true)}
       </Sheet>
+      {preview(false)}
     </ScrollView>
   );
 }

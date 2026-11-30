@@ -1,6 +1,6 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Route, Routes, useNavigate, useParams } from 'react-router-dom';
-import { ENVELOPE_MESSAGE_MAX, ENVELOPE_SUBJECT_MAX, templateAccess, type TemplateAccess } from '@aramo/sign-client';
+import { ENVELOPE_MESSAGE_MAX, ENVELOPE_SUBJECT_MAX, FIXED_FORM_PREVIEW_NOTE, templateAccess, type TemplateAccess } from '@aramo/sign-client';
 import { contentPreviewIframeDoc } from '@aramo/template-content';
 import { TEMPLATE_SYNC_COPY } from '@aramo/document-templates-web/sync';
 
@@ -198,9 +198,6 @@ function TemplateList() {
     </div>
   );
 }
-
-// FIXED-PREVIEW-1 FP-3 — the words under an Aramo fixed form's pages.
-export const FIXED_FORM_PREVIEW_NOTE = "This is an Aramo form. Its wording can't be changed. Signature fields are placed in the next step.";
 
 // The template rendered with the organization's branding and the sender's values so far.
 // html content is the server's allowlisted html, shown in a fully sandboxed frame; an Aramo

@@ -3719,6 +3719,9 @@ components:
         values:
           type: object
           additionalProperties: { type: string }
+        include_pdf:
+          type: boolean
+          description: FIXED-PREVIEW-1 A1-1 — an editable template also returns pdf_base64 (rendered as "Use" would, sample values for blanks; nothing written). A fixed form always returns it.
     SignTemplatePreviewResponse:
       type: object
       additionalProperties: false

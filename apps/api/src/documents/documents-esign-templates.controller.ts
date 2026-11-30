@@ -59,6 +59,14 @@ function values(raw: unknown, requestId: string): Record<string, string> {
 
 interface PreviewBody {
   values?: unknown;
+  include_pdf?: unknown;
+}
+
+// FIXED-PREVIEW-1 A1-1 — optional, a boolean when given.
+function includePdf(raw: unknown, requestId: string): boolean {
+  if (raw === undefined || raw === null) return false;
+  if (typeof raw !== 'boolean') throw bad('include_pdf must be true or false', requestId, { field: 'include_pdf' });
+  return raw;
 }
 
 interface RenderBody {
@@ -93,7 +101,7 @@ export class DocumentsEsignTemplatesController {
   ) {
     const tenant_id = requireTenant(tenantId, requestId);
     assertBodyDigest(body, digest, requestId);
-    return this.library.preview({ tenant_id, template_id: id, values: values(body?.values, requestId), requestId });
+    return this.library.preview({ tenant_id, template_id: id, values: values(body?.values, requestId), include_pdf: includePdf(body?.include_pdf, requestId), requestId });
   }
 
   @Post(':id/render')

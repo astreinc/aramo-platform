@@ -26,11 +26,14 @@ export function TemplateValuesForm({
   onCreate,
   onCancel,
   cancelTitle = 'Cancel',
+  onPreview,
 }: {
   readonly template: SenderTemplate;
   readonly onCreate: (values: Record<string, string>, idempotencyKey: string) => Promise<void>;
   readonly onCancel: () => void;
   readonly cancelTitle?: string;
+  /** FIXED-PREVIEW-1 A1-3 — preview with the values typed so far. */
+  readonly onPreview?: (values: Record<string, string>) => void;
 }) {
   const [values, setValues] = useState<Record<string, string>>({});
   // One key per pick, reused when the sender retries (the render is idempotent on it).
@@ -47,6 +50,7 @@ export function TemplateValuesForm({
         />
       ))}
       <ErrorText>{create.isError ? templateUseError(create.error) : null}</ErrorText>
+      {onPreview ? <Button title="Preview" variant="secondary" onPress={() => onPreview(values)} testID="template-use-preview" /> : null}
       <Button title="Use template" busy={create.isPending} onPress={() => create.mutate()} />
       <Button title={cancelTitle} variant="text" onPress={onCancel} />
     </>

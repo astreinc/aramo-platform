@@ -17,7 +17,8 @@ export function DocumentPreview({
 }: {
   /** The document to show, or null when closed. */
   readonly doc: { readonly key: string; readonly title: string } | null;
-  readonly load: (key: string) => Promise<{ base64: string }>;
+  /** `note` (FIXED-PREVIEW-1 A1-3) is shown under the pages, e.g. an Aramo form's read-only note. */
+  readonly load: (key: string) => Promise<{ base64: string; note?: string | null }>;
   readonly onClose: () => void;
 }) {
   const t = useTheme();
@@ -26,8 +27,9 @@ export function DocumentPreview({
   const key = doc?.key ?? null;
   // The loaded result is kept with its document key, so a different document reads as
   // loading without resetting state inside the effect.
-  const [loaded, setLoaded] = useState<{ key: string; base64: string | null; failed: boolean } | null>(null);
+  const [loaded, setLoaded] = useState<{ key: string; base64: string | null; failed: boolean; note?: string | null } | null>(null);
   const base64 = loaded !== null && loaded.key === key ? loaded.base64 : null;
+  const note = loaded !== null && loaded.key === key ? (loaded.note ?? null) : null;
   const failed = loaded !== null && loaded.key === key && loaded.failed;
   const setFailed = () => {
     if (key !== null) setLoaded({ key, base64: null, failed: true });
@@ -38,7 +40,7 @@ export function DocumentPreview({
     let live = true;
     load(key).then(
       (a) => {
-        if (live) setLoaded({ key, base64: a.base64, failed: false });
+        if (live) setLoaded({ key, base64: a.base64, failed: false, note: a.note ?? null });
       },
       () => {
         if (live) setLoaded({ key, base64: null, failed: true });
@@ -67,6 +69,11 @@ export function DocumentPreview({
         ) : (
           <ScrollView contentContainerStyle={{ padding: 12, paddingBottom: 24 + insets.bottom }}>
             <PdfPages source={{ kind: 'base64', base64 }} width={Math.max(200, width - 24)} title={doc?.title ?? 'Document'} onError={setFailed} />
+            {note !== null ? (
+              <Text testID="document-preview-note" style={[styles.pageNote, { color: t.color.textSecondary, fontFamily: t.font.family }]}>
+                {note}
+              </Text>
+            ) : null}
           </ScrollView>
         )}
       </View>
@@ -79,4 +86,5 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 8, gap: 8 },
   title: { flex: 1, fontSize: 17, fontWeight: '600' },
   note: { margin: 24, textAlign: 'center' },
+  pageNote: { marginTop: 12, fontSize: 14, lineHeight: 20 },
 });

@@ -28,7 +28,7 @@ import { allowsInlineFields, isHtmlContentVersion } from '@aramo/template-conten
 
 import { isHtmlContent, parseSigningConfig, signerRoles, type RtrTemplateContent } from '../rtr/rtr-html-content.js';
 import { type RtrTemplateBindingService } from '../rtr/rtr-template-binding.service.js';
-import { captureTenantLetterhead, loadLetterhead } from '../rtr/rtr-template-letterhead.js';
+import { captureTenantLetterhead, loadLetterhead, previewTenantLetterhead } from '../rtr/rtr-template-letterhead.js';
 import { type ResolvedRtrTemplate, type RtrTemplateResolverService } from '../rtr/rtr-template-resolver.service.js';
 
 import { type SignFixedFormsService } from './sign-fixed-forms.service.js';
@@ -145,6 +145,8 @@ export class SignTemplateLibraryService {
     tenant_id: string;
     template_id: string;
     values: Readonly<Record<string, string>>;
+    // FIXED-PREVIEW-1 A1-1 — also render the PDF (the app's preview); a fixed form always does.
+    include_pdf?: boolean;
     requestId: string;
   }): Promise<SignTemplatePreviewResponse> {
     await this.assertTenant(input.tenant_id, input.requestId);
@@ -181,9 +183,47 @@ export class SignTemplateLibraryService {
       },
       variables,
       signing: signingOf(resolved.content),
-      // FIXED-PREVIEW-1 FP-1 — a PDF only for an Aramo fixed form.
-      pdf_base64: null,
+      // FIXED-PREVIEW-1 FP-1 / A1-1 — an editable template's PDF only when asked for.
+      pdf_base64: input.include_pdf === true ? await this.previewPdf(input.tenant_id, resolved, type.name, preview.sample_values ?? [], input.requestId) : null,
     };
+  }
+
+  /**
+   * FIXED-PREVIEW-1 A1-1 — an editable template's preview PDF, made by the SAME binding and
+   * renderer as "Use" from the same values the html preview shows (organization profile, the
+   * sender's, then the catalog samples for what is still blank). Letterhead read-only. Writes
+   * nothing: no Document, revision, asset or stored object.
+   */
+  private async previewPdf(
+    tenant_id: string,
+    resolved: ResolvedRtrTemplate,
+    typeName: string,
+    sampleValues: ReadonlyArray<{ readonly key: string; readonly label: string; readonly value: string }>,
+    requestId: string,
+  ): Promise<string> {
+    const values = new Map<string, string>();
+    for (const s of sampleValues) values.set(s.key, s.value.trim().length > 0 ? s.value : s.label);
+    const letterhead: LetterheadModel | undefined =
+      resolved.owner_scope === 'PLATFORM'
+        ? await previewTenantLetterhead({ logger: this.logger, ...(this.d.tenantLogo !== undefined ? { tenantLogo: this.d.tenantLogo } : {}) }, tenant_id, requestId)
+        : isHtmlContent(resolved.content) && resolved.content.logo
+          ? await loadLetterhead({ templates: this.d.templates, storage: this.d.storage }, tenant_id, resolved.content.logo, requestId, typeName)
+          : undefined;
+    const inline_fields = isHtmlContent(resolved.content) && allowsInlineFields(resolved.content.render_schema_version)
+      ? (await this.d.templates.listFieldDefinitionsOwnerAware(tenant_id, resolved.template_version_id)).map(inlineRowOf)
+      : [];
+    const model = await this.d.binding.bindProvided({
+      content: resolved.content,
+      template_version_id: resolved.template_version_id,
+      tenant_id,
+      values,
+      requestId,
+      ...(letterhead !== undefined ? { letterhead } : {}),
+      ...(inline_fields.length > 0 ? { inline_fields } : {}),
+    });
+    const renderModel = { ...model };
+    delete renderModel.bound_html;
+    return Buffer.from(await this.d.render.renderPreview(renderModel)).toString('base64');
   }
 
   async render(input: {

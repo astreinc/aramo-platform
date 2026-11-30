@@ -9697,6 +9697,8 @@ export interface operations {
                     values?: {
                         [key: string]: string;
                     };
+                    /** @description FIXED-PREVIEW-1 A1-2 — also return pdf_base64 for an editable template (the app's preview; nothing written). An Aramo fixed form always returns it. */
+                    include_pdf?: boolean;
                 };
             };
         };
