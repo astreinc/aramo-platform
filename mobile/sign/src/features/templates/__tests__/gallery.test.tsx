@@ -11,6 +11,9 @@ import { ServicesProvider } from '../../../app/ServicesContext';
 import { ALREADY_ADOPTED, ASK_ADMIN, EDIT_ON_DESKTOP, canUseAsIs, unadoptedGallery, asIsRefusalMessage } from '../gallery';
 import { TemplatesList } from '../TemplatesList';
 
+// The Templates screen now holds the template preview (FIXED-PREVIEW-1 A1-3): no native PDF here.
+jest.mock('react-native-pdf', () => 'Pdf');
+
 jest.mock('@react-navigation/native', () => ({
   ...jest.requireActual('@react-navigation/native'),
   useNavigation: () => ({ navigate: jest.fn() }),

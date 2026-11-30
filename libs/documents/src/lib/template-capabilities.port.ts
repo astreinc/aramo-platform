@@ -165,6 +165,9 @@ export interface TemplateTenantLogoPort {
   // logo; 422 VALIDATION_ERROR reason=logo_* on an unusable logo (scheme/size/type/fetch).
   capture(input: { tenant_id: string; requestId: string }): Promise<CapturedTenantLogo>;
   read(input: { storage_locator: string; requestId: string }): Promise<Buffer>;
+  // FIXED-PREVIEW-1 A1-1 — the same fetch and checks as capture, but NOTHING is stored (a
+  // preview letterhead). Same refusals as capture.
+  fetchForPreview?(input: { tenant_id: string; requestId: string }): Promise<{ bytes: Buffer; sha256: string; mime: 'image/png' | 'image/jpeg' }>;
 }
 
 // DOC-TEMPLATE-LIB-1 T-4 (§8.2, ADR-0034 D8) — the tenant branding seam for the Org Home

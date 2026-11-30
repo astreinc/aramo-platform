@@ -44,6 +44,14 @@ export class RenderService {
     @Inject(DOCUMENT_STORAGE_PORT) private readonly storage: DocumentStoragePort,
   ) {}
 
+  /**
+   * FIXED-PREVIEW-1 A1-1 — the same renderer as generateRevision, for a preview: the PDF bytes
+   * only. Nothing is stored and no revision or artifact is written.
+   */
+  async renderPreview(model: RenderModel): Promise<Uint8Array> {
+    return (await this.renderer.renderGenerated(model)).bytes;
+  }
+
   async generateRevision(input: GenerateRevisionInput): Promise<GenerateRevisionResult> {
     // Tenant-scoped existence check (cross-tenant => NOT FOUND).
     const doc = await this.prisma.document.findFirst({

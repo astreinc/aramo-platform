@@ -31,8 +31,9 @@ import { FixedFormService, fixedFormContentOf, fixedFormSigningOf } from './fixe
 //             (TenantTemplateVisibility, default shown). template_kind FIXED_FORM, owner
 //             PLATFORM, resolution AVAILABLE (a fixed form is never "the default" of a type).
 //   preview — the form's roles and the variables of its prefilled text fields (organization
-//             profile values, the rest sender-filled). The PDF itself is shown in the Sign
-//             editor once the envelope exists (html null, no blocks).
+//             profile values, the rest sender-filled), and the official PDF itself with the
+//             values known so far printed on it (FIXED-PREVIEW-1 FP-1: html null, no blocks,
+//             pdf_base64). A missing value is left blank, never refused; nothing is written.
 //   render  — "Use": the stored official PDF (sha256-verified), the prefilled values printed
 //             on it, frozen as the Document + DocumentRevision pinned to the EXACT version (T-5
 //             rule), idempotent on the key like every template render. The placed fields go
@@ -92,8 +93,12 @@ export class SignFixedFormsService {
   async preview(input: { tenant_id: string; template_id: string; values: Readonly<Record<string, string>>; requestId: string }): Promise<SignTemplatePreviewResponse> {
     const f = await this.usable(input.tenant_id, input.template_id, input.requestId);
     const variables = await this.variables(input.tenant_id, f);
-    this.senderValues(variables, input.values, input.requestId);
+    const sender = this.senderValues(variables, input.values, input.requestId);
     const org = await this.d.organizationValues(input.tenant_id);
+    // FIXED-PREVIEW-1 FP-1 — the official PDF with what is known so far (blank otherwise).
+    const { content } = fixedFormContentOf(f.version.field_schema, f.template.name);
+    const pdf_base64 =
+      content.pdf === null ? null : Buffer.from((await this.stamped(f, content.pdf, this.knownValues(variables, sender), input.requestId)).frozen).toString('base64');
     return {
       template_id: f.template.id,
       version_id: f.version.id,
@@ -105,6 +110,7 @@ export class SignFixedFormsService {
       variables,
       signing: this.signing(f),
       template_kind: 'FIXED_FORM',
+      pdf_base64,
     };
   }
 
@@ -141,9 +147,7 @@ export class SignFixedFormsService {
     if (content.pdf === null) throw new AramoError('TEMPLATE_NOT_FOUND', `template ${input.template_id} is not available to this organization`, 404, { requestId, details: { reason: 'pdf_missing' } });
     const variables = await this.variables(input.tenant_id, f);
     const sender = this.senderValues(variables, input.values, requestId);
-    const values = new Map<string, string>();
-    for (const v of variables) if (v.source === 'ORGANIZATION' && v.value !== null) values.set(v.key, v.value);
-    for (const [k, v] of sender) values.set(k, v);
+    const values = this.knownValues(variables, sender);
     const missing = variables.filter((v) => !values.has(v.key)).map((v) => v.key);
     if (missing.length > 0) {
       throw new AramoError('RTR_TEMPLATE_BINDING_MISSING', 'Fill in every template field before creating the envelope', 422, {
@@ -151,19 +155,7 @@ export class SignFixedFormsService {
         details: { binding_key: missing[0], missing_keys: missing },
       });
     }
-    const fields = await this.d.forms.listFields(f.version.id);
-    const source = await this.d.service.readPdf(content.pdf, requestId);
-    const prefilled = fields.filter(
-      (x): x is typeof x & { binding_key: string; page_number: number; x: number; y: number; width: number; height: number } =>
-        x.binding_key !== null && x.page_number !== null && x.x !== null && x.y !== null && x.width !== null && x.height !== null && (values.get(x.binding_key) ?? '').length > 0,
-    );
-    const stamps = prefilled.map((x) => ({ page_number: x.page_number, x: x.x, y: x.y, width: x.width, height: x.height, text: values.get(x.binding_key) ?? '' }));
-    let frozen: Uint8Array;
-    try {
-      frozen = await stampFixedFormValues(new Uint8Array(source), stamps);
-    } catch (e) {
-      throw new AramoError('DOCUMENT_RENDER_FAILED', `the form could not be prepared: ${e instanceof Error ? e.message : String(e)}`, 500, { requestId });
-    }
+    const { frozen, prefilled_keys } = await this.stamped(f, content.pdf, values, requestId);
     const signing = this.signing(f);
     const signerCount = signing?.roles.filter((r) => r.kind === 'SIGNER').length ?? 1;
 
@@ -203,7 +195,7 @@ export class SignFixedFormsService {
           template_id: f.template.id,
           source_asset_id: content.pdf.asset_id,
           source_sha256: content.pdf.sha256,
-          prefilled_keys: [...new Set(prefilled.map((x) => x.binding_key))],
+          prefilled_keys,
         },
       },
       actor_id: input.created_by,
@@ -214,6 +206,38 @@ export class SignFixedFormsService {
   }
 
   // ── helpers ────────────────────────────────────────────────────────────────
+
+  /** Organization profile values on record, then the sender's (the sender's win). */
+  private knownValues(variables: readonly SignTemplateVariable[], sender: ReadonlyMap<string, string>): Map<string, string> {
+    const values = new Map<string, string>();
+    for (const v of variables) if (v.source === 'ORGANIZATION' && v.value !== null) values.set(v.key, v.value);
+    for (const [k, v] of sender) values.set(k, v);
+    return values;
+  }
+
+  /**
+   * The official PDF (sha256-verified read) with the known values printed in their prefilled
+   * text fields — one path for render and preview (FIXED-PREVIEW-1 FP-1). Writes nothing.
+   */
+  private async stamped(
+    f: PublishedFixedForm,
+    pdf: NonNullable<ReturnType<typeof fixedFormContentOf>['content']['pdf']>,
+    values: ReadonlyMap<string, string>,
+    requestId: string,
+  ): Promise<{ frozen: Uint8Array; prefilled_keys: string[] }> {
+    const fields = await this.d.forms.listFields(f.version.id);
+    const source = await this.d.service.readPdf(pdf, requestId);
+    const prefilled = fields.filter(
+      (x): x is typeof x & { binding_key: string; page_number: number; x: number; y: number; width: number; height: number } =>
+        x.binding_key !== null && x.page_number !== null && x.x !== null && x.y !== null && x.width !== null && x.height !== null && (values.get(x.binding_key) ?? '').length > 0,
+    );
+    const stamps = prefilled.map((x) => ({ page_number: x.page_number, x: x.x, y: x.y, width: x.width, height: x.height, text: values.get(x.binding_key) ?? '' }));
+    try {
+      return { frozen: await stampFixedFormValues(new Uint8Array(source), stamps), prefilled_keys: [...new Set(prefilled.map((x) => x.binding_key))] };
+    } catch (e) {
+      throw new AramoError('DOCUMENT_RENDER_FAILED', `the form could not be prepared: ${e instanceof Error ? e.message : String(e)}`, 500, { requestId });
+    }
+  }
 
   private async usable(tenant_id: string, template_id: string, requestId: string): Promise<PublishedFixedForm> {
     const f = (await this.visible(tenant_id, template_id))[0];

@@ -9,6 +9,9 @@ import { ToastProvider } from '../../../components/Toast';
 import { TemplatesList } from '../TemplatesList';
 import { PERSONAL_TEMPLATES_PROMPT } from '../templatesModel';
 
+// The Templates screen now holds the template preview (FIXED-PREVIEW-1 A1-3): no native PDF here.
+jest.mock('react-native-pdf', () => 'Pdf');
+
 const mockNavigate = jest.fn();
 jest.mock('@react-navigation/native', () => ({
   ...jest.requireActual('@react-navigation/native'),

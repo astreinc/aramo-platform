@@ -99,11 +99,14 @@ async function reason(p: Promise<unknown>): Promise<string> {
 }
 
 describe('FIELD-PARITY-1 P2-5 / P2-6 — prepareFixedFormPdf', () => {
-  it('flags off: the upload is the §7.1 gate alone (same bytes; the same refusal for active content)', async () => {
+  // FORM-FLATTEN-1 FF-3 (LOCKED) — flags off: the §7.1 gate decides exactly as before (the same
+  // refusal for active content); an ACCEPTED fillable form is then stored flattened (no field
+  // import), its acceptance taken over the bytes stored.
+  it('flags off: the §7.1 gate decides as before; an accepted form is stored flattened, nothing imported', async () => {
     const plain = await formPdf();
     const out = await prepareFixedFormPdf(plain, NONE, new Set(), 'r');
-    expect(out.bytes).toBe(plain);
-    expect(out.accepted).toEqual(await acceptFixedFormPdf(plain, 'r'));
+    expect((await PDFDocument.load(out.bytes)).catalog.get(N('AcroForm'))).toBeUndefined();
+    expect(out.accepted).toEqual(await acceptFixedFormPdf(out.bytes, 'r'));
     expect(out.fields).toEqual([]);
     expect(await reason(prepareFixedFormPdf(await formPdf({ active: true }), NONE, new Set(), 'r'))).toBe('pdf_unsafe');
   });

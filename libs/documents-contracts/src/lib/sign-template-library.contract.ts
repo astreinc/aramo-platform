@@ -115,6 +115,8 @@ export interface SignTemplateListResponse {
 export interface SignTemplatePreviewRequest {
   // Sender-entered values (SENDER variables only); missing ones preview with samples.
   readonly values?: Readonly<Record<string, string>>;
+  // FIXED-PREVIEW-1 A1-1 — an editable template also returns pdf_base64 (the app's preview).
+  readonly include_pdf?: boolean;
 }
 
 export interface SignTemplatePreviewResponse {
@@ -129,6 +131,9 @@ export interface SignTemplatePreviewResponse {
   // M-A6 §3.2 — the version's roles (null without `signing`).
   readonly signing: SignTemplateSigning | null;
   readonly template_kind?: SignTemplateKind;
+  // FIXED-PREVIEW-1 FP-1 — an Aramo fixed form's official PDF with the values known so far
+  // printed on it (base64); null/absent for an editable template (html / blocks instead).
+  readonly pdf_base64?: string | null;
 }
 
 export interface SignTemplateRenderRequest {

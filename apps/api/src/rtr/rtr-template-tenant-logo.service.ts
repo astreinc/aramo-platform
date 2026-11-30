@@ -55,6 +55,15 @@ export class RtrTemplateTenantLogoService implements TemplateTenantLogoPort {
   }
 
   async capture(input: { tenant_id: string; requestId: string }): Promise<CapturedTenantLogo> {
+    const { bytes, sha256, mime: sniffed } = await this.fetchForPreview(input);
+    const ext = sniffed === 'image/png' ? 'png' : 'jpg';
+    const storage_locator = `documents/${input.tenant_id}/template-assets/logo/${sha256}.${ext}`;
+    await this.storage.putArtifact({ storage_key: storage_locator, body: bytes, content_type: sniffed, requestId: input.requestId });
+    return { sha256, mime: sniffed, storage_provider: 'aramo-s3', storage_locator, byte_size: bytes.byteLength };
+  }
+
+  // FIXED-PREVIEW-1 A1-1 — the fetch + checks of capture with nothing stored (preview).
+  async fetchForPreview(input: { tenant_id: string; requestId: string }): Promise<{ bytes: Buffer; sha256: string; mime: 'image/png' | 'image/jpeg' }> {
     const { requestId } = input;
     const b = await this.tenants.findBrandingById(input.tenant_id);
     const raw = (b?.logo_url ?? '').trim();
@@ -97,10 +106,7 @@ export class RtrTemplateTenantLogoService implements TemplateTenantLogoPort {
       throw logoError(422, 'logo_type_invalid', requestId, 'The Tenant profile logo bytes are not a PNG or JPEG image');
     }
     const sha256 = createHash('sha256').update(bytes).digest('hex');
-    const ext = sniffed === 'image/png' ? 'png' : 'jpg';
-    const storage_locator = `documents/${input.tenant_id}/template-assets/logo/${sha256}.${ext}`;
-    await this.storage.putArtifact({ storage_key: storage_locator, body: bytes, content_type: sniffed, requestId });
-    return { sha256, mime: sniffed, storage_provider: 'aramo-s3', storage_locator, byte_size: bytes.byteLength };
+    return { bytes, sha256, mime: sniffed };
   }
 
   async read(input: { storage_locator: string; requestId: string }): Promise<Buffer> {

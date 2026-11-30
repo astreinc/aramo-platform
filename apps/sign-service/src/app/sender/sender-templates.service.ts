@@ -190,10 +190,18 @@ export class SenderTemplatesService {
     await this.userData.addFavorite(auth.tenant_id, auth.sub, template_id);
   }
 
-  async preview(auth: AuthContextType, template_id: string, body: { values?: unknown }, requestId: string) {
+  async preview(auth: AuthContextType, template_id: string, body: { values?: unknown; include_pdf?: unknown }, requestId: string) {
     await this.assertMayUse(auth, requestId);
     if (!UUID_RE.test(template_id)) throw bad(requestId, 'template id must be a uuid', { field: 'id' });
-    return this.documents.preview({ tenant_id: auth.tenant_id, template_id, body: { values: textValues(body?.values, requestId) }, requestId });
+    // FIXED-PREVIEW-1 A1-2 — the app asks for the PDF (a boolean when given; sent only when true).
+    const include_pdf = body?.include_pdf;
+    if (include_pdf !== undefined && include_pdf !== null && typeof include_pdf !== 'boolean') throw bad(requestId, 'include_pdf must be true or false', { field: 'include_pdf' });
+    return this.documents.preview({
+      tenant_id: auth.tenant_id,
+      template_id,
+      body: { values: textValues(body?.values, requestId), ...(include_pdf === true ? { include_pdf: true } : {}) },
+      requestId,
+    });
   }
 
   async createEnvelope(auth: AuthContextType, body: FromTemplateBody, requestId: string) {

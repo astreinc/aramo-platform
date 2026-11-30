@@ -81,6 +81,8 @@ export { ExecutionService } from './lib/execution.service.js';
 export {
   findReissueInventory,
   ExecutedDocumentReissueRefusedError,
+  REISSUE_CAUSES,
+  type ReissueCause,
   REISSUE_MARK_FIELD_TYPES,
   type AffectedExecutedDocument,
   type ReissueInventory,
@@ -88,6 +90,8 @@ export {
   type ReissuedDocument,
   type ReissueRefusalReason,
 } from './lib/executed-document-reissue.js';
+// FORM-FLATTEN-1 FF-4 — the read-only rows of the form-covered re-issue list.
+export { findFormCoveredRows, type FormCoveredRow } from './lib/form-covered-inventory.js';
 // Feature-Parity Directive v1.0 §1.15 — the PAdES document seal (dark unless a provider is bound).
 export {
   DOCUMENT_SEAL_SIGNING_PROVIDER,

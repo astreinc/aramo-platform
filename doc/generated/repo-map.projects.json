@@ -981,6 +981,8 @@
       "extractPageGraphics",
       "extractTextLayer",
       "findPdfAttachment",
+      "flattenPdfForm",
+      "formWidgetCount",
       "importPdfForm",
       "inlineFieldMaxWidth",
       "isFieldRun",
@@ -2579,6 +2581,7 @@
       "RECIPIENT_INBOX_SESSION_EVENT",
       "RECIPIENT_KINDS",
       "RECIPIENT_SESSION_TTL_MS",
+      "REISSUE_CAUSES",
       "REISSUE_MARK_FIELD_TYPES",
       "RETENTION_DAYS_MAX",
       "RETENTION_DAYS_MIN",
@@ -2687,6 +2690,7 @@
       "evaluateSignerFieldRules",
       "fieldSettingColumns",
       "findDisclosure",
+      "findFormCoveredRows",
       "findReissueInventory",
       "formatPaymentAmount",
       "formatSignDate",
@@ -2814,6 +2818,7 @@
       "FIELD_TYPE_KEYS",
       "FIELD_VALIDATIONS",
       "FIELD_VALUE_REFUSAL_REASONS",
+      "FIXED_FORM_PREVIEW_NOTE",
       "FOLDERS_PER_USER_MAX",
       "FOLDER_COPY",
       "FOLDER_NAME_MAX",
@@ -2963,6 +2968,7 @@
       "isFieldTypeKey",
       "isFieldTypeOn",
       "isFieldValueRefusalReason",
+      "isFixedFormPreview",
       "isIsoDate",
       "isLinkSigner",
       "isPartyDeletable",
@@ -7053,6 +7059,12 @@
       },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/api/src/tests/fixed-preview-1-a1-preview-pdf.unit.spec.ts",
+        "project": "api",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/api/src/tests/general-talent-contact-template.service.spec.ts",
         "project": "api",
         "status": "excluded"
@@ -11085,6 +11097,12 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/api/src/tests/field-parity-p2-import.unit.spec.ts",
+        "project": "api",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/api/src/tests/fixed-preview-1-a1-preview-pdf.unit.spec.ts",
         "project": "api",
         "status": "excluded"
       },
@@ -15829,6 +15847,11 @@
         "status": "unscoped"
       },
       {
+        "from": "mobile/sign/src/features/templates/__tests__/TemplatesList.test.tsx",
+        "project": "sign-mobile",
+        "status": "unscoped"
+      },
+      {
         "from": "mobile/sign/src/features/templates/templatesModel.ts",
         "project": "sign-mobile",
         "status": "unscoped"
@@ -17006,6 +17029,12 @@
     ],
     "@aramo/technical-screening": [{ "project": "api", "status": "production" }],
     "@aramo/template-content": [
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/api/src/tests/fixed-preview-1-a1-preview-pdf.unit.spec.ts",
+        "project": "api",
+        "status": "excluded"
+      },
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/api/src/tests/rtr-html-content.unit.spec.ts",

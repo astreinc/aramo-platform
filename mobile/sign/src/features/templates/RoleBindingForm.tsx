@@ -54,6 +54,7 @@ export function RoleBindingForm({
   onCancel,
   onRolesChanged,
   cancelTitle = 'Cancel',
+  onPreview,
 }: {
   readonly template: SenderTemplate;
   readonly signing: TemplateSigning;
@@ -66,6 +67,8 @@ export function RoleBindingForm({
   /** The server says the template's roles changed: reload the template list. */
   readonly onRolesChanged: () => void;
   readonly cancelTitle?: string;
+  /** FIXED-PREVIEW-1 A1-3 — preview with the values typed so far. */
+  readonly onPreview?: (values: Record<string, string>) => void;
 }) {
   const t = useTheme();
   const context = useSenderContext();
@@ -206,6 +209,7 @@ export function RoleBindingForm({
         ? issues.map((issue, i) => <ErrorText key={`${issue.kind}-${i}`}>{issueText(issue)}</ErrorText>)
         : null}
       <ErrorText>{create.isError ? roleRefusal(create.error).message : null}</ErrorText>
+      {onPreview ? <Button title="Preview" variant="secondary" onPress={() => onPreview(values)} testID="template-use-preview" /> : null}
       <Button title="Use template" busy={create.isPending} onPress={submit} testID="role-use" />
       <Button title={cancelTitle} variant="text" onPress={onCancel} />
       <ContactsSheet

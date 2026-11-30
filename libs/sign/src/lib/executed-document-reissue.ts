@@ -79,6 +79,12 @@ export async function findReissueInventory(
   };
 }
 
+// FORM-FLATTEN-1 Amendment A1 (LOCKED) RA-1 — why a signed copy is reissued. typed_signature
+// is M-A13 R-1b (the default, unchanged); form_covered is a copy drawn under the source's live
+// PDF form fields (FORM-FLATTEN-1).
+export const REISSUE_CAUSES = ['typed_signature', 'form_covered'] as const;
+export type ReissueCause = (typeof REISSUE_CAUSES)[number];
+
 export type ReissueRefusalReason =
   | 'envelope_not_completed'
   | 'not_executed'

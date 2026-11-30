@@ -7,7 +7,7 @@
 // invented: a template without signing roles brings its documents and the at-most-one
 // signer the backend adds; a template WITH roles (M-A6 §3.2) is bound role by role
 // (`recipients` / `cc`, M-A6 §3.5) exactly as the backend lists them.
-import { templateAccess } from '@aramo/sign-client';
+import { FIXED_FORM_PREVIEW_NOTE, isFixedFormPreview, templateAccess } from '@aramo/sign-client';
 import { isApiError } from '../../api/errors';
 import { etagFor, type WorkspaceClient } from '../../api/workspaceClient';
 import { parseEnvelope, type RoutingMode } from './draftModel';
@@ -186,6 +186,27 @@ export async function loadTemplateLibrary(workspace: WorkspaceClient): Promise<T
     }
     throw e;
   }
+}
+
+/**
+ * FIXED-PREVIEW-1 A1-3 — a template's preview as a PDF (POST …/templates/{id}/preview with
+ * include_pdf): the server renders it exactly as "Use" would, with the values typed so far
+ * (samples for the rest), and writes nothing. An Aramo fixed form carries its read-only note.
+ */
+export async function previewTemplatePdf(
+  workspace: WorkspaceClient,
+  templateId: string,
+  values: Readonly<Record<string, string>> = {},
+): Promise<{ base64: string; note: string | null }> {
+  const out = rec(
+    await workspace.call('/v1/sign/sender/templates/{id}/preview', 'post', {
+      path: { id: templateId },
+      body: { values: { ...values }, include_pdf: true },
+    }),
+  );
+  const base64 = out['pdf_base64'];
+  if (typeof base64 !== 'string' || base64.length === 0) throw new Error('The preview has no document');
+  return { base64, note: isFixedFormPreview(out) ? FIXED_FORM_PREVIEW_NOTE : null };
 }
 
 /** Templates the organization can start from, or null when the feature is not available. */

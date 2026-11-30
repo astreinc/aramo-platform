@@ -185,6 +185,18 @@ describe('plan capability sign.templates — AVAILABLE (test registry)', () => {
     expect(h.documents.render).not.toHaveBeenCalled();
   });
 
+  // FIXED-PREVIEW-1 A1-2 — the app asks for the PDF; sent on only when true, refused when not a boolean.
+  it('forwards include_pdf only when true and refuses a non-boolean before any Documents call', async () => {
+    const h = harness({ registry: AVAILABLE });
+    await h.svc.preview(auth(SENDER_SCOPES), TEMPLATE, { values: {}, include_pdf: true }, 'r');
+    expect(h.documents.preview).toHaveBeenLastCalledWith(expect.objectContaining({ body: { values: {}, include_pdf: true } }));
+    await h.svc.preview(auth(SENDER_SCOPES), TEMPLATE, { values: {}, include_pdf: false }, 'r');
+    expect(h.documents.preview).toHaveBeenLastCalledWith(expect.objectContaining({ body: { values: {} } }));
+    const calls = h.documents.preview.mock.calls.length;
+    await expect(h.svc.preview(auth(SENDER_SCOPES), TEMPLATE, { include_pdf: 'yes' }, 'r')).rejects.toMatchObject({ statusCode: 400, context: { details: { field: 'include_pdf' } } });
+    expect(h.documents.preview.mock.calls.length).toBe(calls);
+  });
+
   it('refuses an envelope without sign:envelope:create (template read alone is not enough)', async () => {
     const h = harness({ registry: AVAILABLE });
     await expect(h.svc.createEnvelope(auth(['sign:envelope:read', 'document_template:read']), { template_id: TEMPLATE }, 'r')).rejects.toMatchObject({
