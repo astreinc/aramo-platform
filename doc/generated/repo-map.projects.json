@@ -2950,6 +2950,7 @@
       "fieldValueDisplay",
       "fieldValueRefusal",
       "fieldValueRefusalText",
+      "folderMovedMessage",
       "folderNameRefusal",
       "formatChosenDate",
       "formatNumberValue",
@@ -15684,6 +15685,11 @@
       },
       {
         "from": "mobile/sign/src/features/folders/__tests__/folders.test.tsx",
+        "project": "sign-mobile",
+        "status": "unscoped"
+      },
+      {
+        "from": "mobile/sign/src/features/folders/__tests__/manageFoldersSheet.test.tsx",
         "project": "sign-mobile",
         "status": "unscoped"
       },

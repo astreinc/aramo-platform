@@ -402,6 +402,7 @@ export {
   FOLDERS_PER_USER_MAX,
   DELETED_FOLDER,
   FOLDER_COPY,
+  folderMovedMessage,
   normalizeFolderName,
   folderNameRefusal,
   canCreateFolder,

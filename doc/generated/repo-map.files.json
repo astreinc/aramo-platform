@@ -7727,6 +7727,7 @@
     "mobile/sign/src/features/folders/FolderChips.tsx",
     "mobile/sign/src/features/folders/FolderSheets.tsx",
     "mobile/sign/src/features/folders/__tests__/folders.test.tsx",
+    "mobile/sign/src/features/folders/__tests__/manageFoldersSheet.test.tsx",
     "mobile/sign/src/features/folders/foldersApi.ts",
     "mobile/sign/src/features/folders/foldersModel.ts",
     "mobile/sign/src/features/home/HomeBody.tsx",

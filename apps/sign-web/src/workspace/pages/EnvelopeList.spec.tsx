@@ -125,9 +125,13 @@ describe('Envelope list — Deleted folder', () => {
     expect(screen.queryByTestId('restore-d')).toBeNull();
     expect(screen.queryByTestId('delete-c')).toBeNull();
     expect(screen.getByText('Purged')).toBeInTheDocument();
+    // WEB-DELETED-1 A1-1 (UAT DEL-03, web = app) — Restore acts at once, no prompt.
     fireEvent.click(screen.getByTestId('restore-c'));
-    fireEvent.click(await screen.findByTestId('confirm-envelope-action'));
     await waitFor(() => expect(restore).toHaveBeenCalledWith('c'));
+    expect(screen.queryByTestId('confirm-envelope-action')).toBeNull();
+    await waitFor(() => expect(toast).toHaveBeenCalledWith('Envelope restored'));
+    // A1-2 — the footer counts what Deleted shows, not the whole list.
+    expect(screen.getByText('2 envelopes')).toBeInTheDocument();
   });
 
   // WEB-DELETED-1 WD-1 (UAT DEL-02 / DEL-06) — two groups, as in the app.

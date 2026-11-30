@@ -109,6 +109,22 @@ export function EnvelopeList({ folder, title, headActions }: { folder?: string; 
     }
   }, [pending, toast, refreshCounts]);
 
+  // WEB-DELETED-1 A1-1 (UAT DEL-03, web = app) — Restore acts at once (no prompt): it is undone by
+  // deleting again. Delete keeps its prompt.
+  const restoreNow = async (row: EnvelopeRow) => {
+    setBusy(true);
+    try {
+      await senderApi.restoreEnvelope(row.id);
+      toast(ENVELOPE_DELETE_COPY.restored);
+      setReload((n) => n + 1);
+      refreshCounts();
+    } catch (e) {
+      toast(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   // W2 — Sign from an envelope that is waiting for the sender. The server re-checks
   // everything (assignment, verified email, turn) when the session is issued.
   const signFromList = useCallback(
@@ -299,7 +315,7 @@ export function EnvelopeList({ folder, title, headActions }: { folder?: string; 
                         </Btn>
                       ) : null}
                       {deleted && actions.restore ? (
-                        <LinkBtn onClick={() => setPending({ row: e, action: 'restore' })} data-testid={`restore-${e.id}`}>
+                        <LinkBtn disabled={busy} onClick={() => void restoreNow(e)} data-testid={`restore-${e.id}`}>
                           Restore
                         </LinkBtn>
                       ) : null}
@@ -340,7 +356,9 @@ export function EnvelopeList({ folder, title, headActions }: { folder?: string; 
           </div>
           <div className="sg-table__foot">
             <span>
-              {rows.length} of {count(TABS.find((t) => t.key === tab)?.statuses ?? null)} envelopes
+              {/* WEB-DELETED-1 A1-2 — Deleted and user folders count what they show (the status counts
+                  are the user's whole list, not the folder's). */}
+              {deleted || userFolder !== undefined ? `${rows.length} envelope${rows.length === 1 ? '' : 's'}` : `${rows.length} of ${count(TABS.find((t) => t.key === tab)?.statuses ?? null)} envelopes`}
             </span>
             <span>Page 1 of 1</span>
           </div>
