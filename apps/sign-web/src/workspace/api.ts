@@ -616,6 +616,8 @@ export interface TemplatePreview {
   html: string | null;
   letterhead: { organization_name: string | null; logo_available: boolean };
   variables: TemplateVariable[];
+  // FIXED-PREVIEW-1 FP-1 — an Aramo fixed form's official PDF (values known so far printed).
+  pdf_base64?: string | null;
 }
 
 export interface FromTemplateResult {

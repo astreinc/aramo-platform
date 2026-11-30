@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { templateAccess, type TemplateAccess } from '@aramo/sign-client';
 import { contentPreviewIframeDoc } from '@aramo/template-content';
 import { Link, Route, Routes, useNavigate, useParams } from 'react-router-dom';
@@ -18,6 +18,7 @@ import {
 import { errorMessage, senderApi, type SenderTemplate } from '../api';
 import { SIGN_STUDIO_API, signTemplateGalleryApi, type SignGalleryItem, type SignStudioList } from '../template-studio-api';
 import { Btn, Empty, ErrorBox, Loading, fmtDate } from '../ui';
+import { PreviewPanel } from './Templates';
 import { useWorkspace } from '../workspace';
 
 // Aramo-TEMPLATE-PRODUCT-1 Implementation Directive v1.0 (LOCKED) §8.1–8.2 (R6) and §8.5 (R6-M) —
@@ -235,20 +236,27 @@ function PersonalTemplateList() {
             <Empty title="No templates yet">Adopt an Aramo template below to make it yours.</Empty>
           ) : null}
           {forms.map((f) => (
-            <div key={f.template_id} className="sg-row" data-testid={`my-form-${f.template_id}`}>
-              <span className="sg-docicon" aria-hidden="true" />
-              <div className="sg-row__main">
-                <div className="sg-row__t">{f.name}</div>
-                <div className="sg-row__s">
-                  Aramo form · read-only · v{f.version_number} · Updated {fmtDate(f.updated_at)}
+            <Fragment key={f.template_id}>
+              <div className="sg-row" data-testid={`my-form-${f.template_id}`}>
+                <span className="sg-docicon" aria-hidden="true" />
+                <div className="sg-row__main">
+                  <div className="sg-row__t">{f.name}</div>
+                  <div className="sg-row__s">
+                    Aramo form · read-only · v{f.version_number} · Updated {fmtDate(f.updated_at)}
+                  </div>
                 </div>
+                {/* FIXED-PREVIEW-1 FP-4 — an Aramo form previews like every other template. */}
+                <Btn size="sm" onClick={() => setPreviewing(previewing === f.template_id ? null : f.template_id)} aria-expanded={previewing === f.template_id} data-testid={`preview-form-${f.template_id}`}>
+                  {previewing === f.template_id ? 'Hide preview' : 'Preview'}
+                </Btn>
+                {ctx.can_send ? (
+                  <Link className="sg-btn sg-btn--sm sg-btn--primary" to={`${base}/templates/${f.template_id}/use`} data-testid={`use-template-${f.template_id}`}>
+                    Use template
+                  </Link>
+                ) : null}
               </div>
-              {ctx.can_send ? (
-                <Link className="sg-btn sg-btn--sm sg-btn--primary" to={`${base}/templates/${f.template_id}/use`} data-testid={`use-template-${f.template_id}`}>
-                  Use template
-                </Link>
-              ) : null}
-            </div>
+              {previewing === f.template_id ? <PreviewPanel template={f} values={{}} /> : null}
+            </Fragment>
           ))}
           {mine.map((t) => (
             <div key={t.id} className="sg-row" data-testid={`my-template-${t.id}`}>

@@ -453,7 +453,7 @@ describe('TEMPLATE-PRODUCT-1 TP-6 §7.4 — Sign', () => {
       storage: storage as never,
       organizationValues: async () => new Map([['organization.name', 'Nimbus Leasing']]),
     });
-    return { svc, forms, documents, storage, stored, revisions, sha };
+    return { svc, forms, documents, storage, stored, revisions, sha, source };
   }
 
   it('lists a visible form tagged sign as FIXED_FORM with its roles; a hidden form is never listed', async () => {
@@ -483,6 +483,35 @@ describe('TEMPLATE-PRODUCT-1 TP-6 §7.4 — Sign', () => {
     expect(out).toMatchObject({ document_id: 'doc-1', template_version_id: VERSION, template_kind: 'FIXED_FORM', signature_fields: [] });
     expect(out.field_definitions.map((f) => f.field_key)).toEqual(['sig']);
     expect(out.signing?.roles.map((r) => r.role_key)).toEqual(['employee']);
+  });
+
+  // FIXED-PREVIEW-1 FP-1 — the preview carries the official PDF with what is known so far.
+  it('preview carries the official PDF with the known values printed, and writes nothing', async () => {
+    const { svc, revisions, stored, documents, source } = await sign();
+    const out = await svc.preview({ tenant_id: TENANT, template_id: TEMPLATE, values: {}, requestId: 'r' });
+    expect(out).toMatchObject({ template_id: TEMPLATE, template_kind: 'FIXED_FORM', html: null, blocks: [] });
+    const pdf = Buffer.from(out.pdf_base64 ?? '', 'base64');
+    expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
+    expect(pdf.byteLength).toBeGreaterThan(source.byteLength); // the org name is printed
+    expect((await PDFDocument.load(pdf)).getPageCount()).toBe(1);
+    expect(revisions).toHaveLength(0);
+    expect(stored.size).toBe(0);
+    expect(documents.createDocument).not.toHaveBeenCalled();
+  });
+
+  it('preview never refuses a missing value — the field is left blank (render keeps its own check)', async () => {
+    const fields = [
+      { field_key: 'sig', field_type: 'SIGNATURE', binding_key: null, signer_role: 'employee', required: true, page_number: 0, x: 72, y: 72, width: 160, height: 32, ordinal: 0 },
+      { field_key: 'start', field_type: 'TEXT', binding_key: 'offer.start_date', signer_role: null, required: true, page_number: 0, x: 72, y: 600, width: 200, height: 18, ordinal: 1 },
+    ];
+    const { svc, source } = await sign({ fields });
+    const out = await svc.preview({ tenant_id: TENANT, template_id: TEMPLATE, values: {}, requestId: 'r' });
+    expect(Buffer.from(out.pdf_base64 ?? '', 'base64')).toEqual(Buffer.from(source)); // nothing to print → the stored bytes
+    const typed = await svc.preview({ tenant_id: TENANT, template_id: TEMPLATE, values: { 'offer.start_date': '2027-01-04' }, requestId: 'r' });
+    expect(Buffer.from(typed.pdf_base64 ?? '', 'base64').byteLength).toBeGreaterThan(source.byteLength);
+    await expect(svc.render({ tenant_id: TENANT, template_id: TEMPLATE, values: {}, created_by: ACTOR, client_id: null, idempotency_key: 'k-12345678', requestId: 'r' })).rejects.toMatchObject({
+      code: 'RTR_TEMPLATE_BINDING_MISSING',
+    });
   });
 
   // FIELD-PARITY-1 P1-4 — the settings travel to Sign with each signer field.

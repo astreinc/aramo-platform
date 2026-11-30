@@ -181,6 +181,8 @@ export class SignTemplateLibraryService {
       },
       variables,
       signing: signingOf(resolved.content),
+      // FIXED-PREVIEW-1 FP-1 — a PDF only for an Aramo fixed form.
+      pdf_base64: null,
     };
   }
 

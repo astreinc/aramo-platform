@@ -4,6 +4,7 @@ import { ENVELOPE_MESSAGE_MAX, ENVELOPE_SUBJECT_MAX, templateAccess, type Templa
 import { contentPreviewIframeDoc } from '@aramo/template-content';
 import { TEMPLATE_SYNC_COPY } from '@aramo/document-templates-web/sync';
 
+import { PdfDocument } from '../../guest/pdf-view';
 import { errorMessage, senderApi, type RoutingMode, type SenderTemplate, type TemplatePreview, type TemplateRole } from '../api';
 import { Area, Btn, Empty, ErrorBox, Field, Loading, Sel, TextIn, fmtDate } from '../ui';
 import { useWorkspace } from '../workspace';
@@ -198,9 +199,13 @@ function TemplateList() {
   );
 }
 
+// FIXED-PREVIEW-1 FP-3 — the words under an Aramo fixed form's pages.
+export const FIXED_FORM_PREVIEW_NOTE = "This is an Aramo form. Its wording can't be changed. Signature fields are placed in the next step.";
+
 // The template rendered with the organization's branding and the sender's values so far.
-// html content is the server's allowlisted html, shown in a fully sandboxed frame.
-function PreviewPanel({ template, values }: { template: SenderTemplate; values: Record<string, string> }) {
+// html content is the server's allowlisted html, shown in a fully sandboxed frame; an Aramo
+// fixed form is its official PDF, shown read-only (FIXED-PREVIEW-1 FP-3).
+export function PreviewPanel({ template, values }: { template: SenderTemplate; values: Record<string, string> }) {
   const [preview, setPreview] = useState<TemplatePreview | null>(null);
   const [error, setError] = useState('');
   const key = JSON.stringify(values);
@@ -222,7 +227,23 @@ function PreviewPanel({ template, values }: { template: SenderTemplate; values: 
       <h2 style={{ margin: '6px 0' }}>
         {preview.title}
       </h2>
-      {preview.html !== null ? (
+      {typeof preview.pdf_base64 === 'string' && preview.pdf_base64 !== '' ? (
+        <div data-testid="template-preview-pdf">
+          <PdfDocument
+            base64={preview.pdf_base64}
+            fields={[]}
+            display={() => null}
+            activeField={null}
+            label={() => ''}
+            actionLabel={() => ''}
+            onField={() => undefined}
+            onError={() => setError('The form could not be shown. Try again.')}
+          />
+          <div className="sg-row__s sg-faint" style={{ marginTop: 8 }}>
+            {FIXED_FORM_PREVIEW_NOTE}
+          </div>
+        </div>
+      ) : preview.html !== null ? (
         <iframe title={`Preview of ${template.name}`} sandbox="" srcDoc={contentPreviewIframeDoc(preview.html)} style={{ width: '100%', minHeight: 320, border: '1px solid var(--line)' }} />
       ) : (
         preview.blocks.map((b, i) =>

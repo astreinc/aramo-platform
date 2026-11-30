@@ -3759,6 +3759,9 @@ components:
           oneOf:
             - $ref: '#/components/schemas/SignTemplateSigning'
             - type: 'null'
+        pdf_base64:
+          type: [string, 'null']
+          description: FIXED-PREVIEW-1 FP-1 — an Aramo fixed form's official PDF (base64) with the values known so far printed on it; null or absent for an editable template.
     SignTemplateRenderRequest:
       type: object
       additionalProperties: false

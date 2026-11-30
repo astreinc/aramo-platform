@@ -15,6 +15,11 @@ import { ASK_ADMIN, personalStudioCopy, personalStudioDataSource } from './Perso
 // Personal copy ("Use this version").
 
 // TP-6 moved the PDF helpers to @aramo/document-templates-web/pdf (the old '../pdf' is gone).
+// FIXED-PREVIEW-1 — pdf.js does not run in jsdom; the viewer reports what it was given.
+vi.mock('../../guest/pdf-view', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  PdfDocument: ({ base64 }: { base64: string }) => <div data-testid="pdf-document">{base64}</div>,
+}));
 vi.mock('@aramo/document-templates-web/pdf', async (importOriginal) => ({ ...(await importOriginal<object>()), loadPdf: vi.fn() }));
 
 const SESSION = { sub: 'u1', consumer_type: 'sign', tenant_id: 't1', scopes: ['sign:envelope:read', 'sign:envelope:create', 'sign:envelope:send', 'document_template:read'], iat: 0, exp: 9_999_999_999 };
@@ -182,6 +187,30 @@ describe('TEMPLATE-PRODUCT-1 §8 — Personal templates in Aramo Sign', () => {
     // The editable template from the same list is shown once (from the Studio list), never as a form.
     expect(screen.queryByTestId(`my-form-${MINE_ID}`)).toBeNull();
     expect(screen.getByTestId(`my-template-${MINE_ID}`)).toBeInTheDocument();
+  });
+
+  it('FIXED-PREVIEW-1 FP-3/FP-4 — an Aramo form row has Preview, which shows the form\'s own pages read-only', async () => {
+    const FORM_ID = 'cccccccc-0000-7000-8000-000000000001';
+    const m = stub(BASE_CTX, (url, init) =>
+      url.endsWith('/v1/sign/sender/templates')
+        ? json({
+            items: [
+              { template_id: FORM_ID, name: 'Incorporation checklist', description: null, document_type: { id: 'd3', key: 'INC', name: 'Incorporation' }, owner_scope: 'PLATFORM', resolution: 'AVAILABLE', version_id: 'fv1', version_number: 1, updated_at: '2026-11-01T00:00:00Z', variables: [], template_kind: 'FIXED_FORM' },
+            ],
+            unavailable: [],
+          })
+        : url.endsWith(`/v1/sign/sender/templates/${FORM_ID}/preview`) && init?.method === 'POST'
+          ? json({ template_id: FORM_ID, version_id: 'fv1', version_number: 1, title: 'Incorporation checklist', blocks: [], html: null, letterhead: { organization_name: null, logo_available: false }, variables: [], signing: null, template_kind: 'FIXED_FORM', pdf_base64: 'JVBERi0xLjc=' })
+          : undefined,
+    );
+    renderAt('/personal/templates');
+    const btn = await screen.findByTestId(`preview-form-${FORM_ID}`);
+    expect(btn).toHaveTextContent('Preview');
+    fireEvent.click(btn);
+    expect(await screen.findByTestId('pdf-document')).toHaveTextContent('JVBERi0xLjc=');
+    expect(screen.getByTestId('template-preview-pdf')).toHaveTextContent("This is an Aramo form. Its wording can't be changed.");
+    expect(calledWith(m, `/v1/sign/sender/templates/${FORM_ID}/preview`)).toBe(true);
+    expect(screen.getByTestId(`preview-form-${FORM_ID}`)).toHaveTextContent('Hide preview');
   });
 
   it('§8.5 — Use as it is is one POST adopt-and-use, then the lists reload', async () => {
