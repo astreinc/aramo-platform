@@ -341,7 +341,7 @@ export function AgreementsList() {
                         <span className="sg-tag sg-tag--grey" style={{ marginLeft: 8 }} data-testid={`received-tag-${row.key}`}>
                           Received
                         </span>
-                      ) : sourceLabel(row.item.source_application) !== null ? (
+                      ) : row.kind === 'sent' && sourceLabel(row.item.source_application) !== null ? (
                         <span className="sg-tag sg-tag--blue" style={{ marginLeft: 8 }}>
                           {sourceLabel(row.item.source_application)}
                         </span>
