@@ -64,7 +64,7 @@ function NameDialog({ open, title, initial, others, onClose, onSave }: { open: b
           Folder name
         </label>
         <TextIn id="folder-name" maxLength={FOLDER_NAME_MAX} value={name} onChange={(e) => setName(e.target.value)} data-testid="folder-name" />
-        <p className="sg-help">Up to {FOLDER_NAME_MAX} characters.</p>
+        <p className="sg-help">{FOLDER_COPY.name_help}</p>
       </form>
       {error !== '' ? <ErrorBox>{error}</ErrorBox> : null}
     </Dialog>
@@ -182,7 +182,7 @@ export function FoldersPage() {
         }}
         onSave={async (name) => {
           await createFolder(name);
-          toast('Folder made');
+          toast(FOLDER_COPY.made);
         }}
       />
       <NameDialog
@@ -195,10 +195,10 @@ export function FoldersPage() {
           if (renaming === null) return;
           await foldersApi.rename(renaming.id, name);
           foldersChanged();
-          toast('Folder renamed');
+          toast(FOLDER_COPY.renamed);
         }}
       />
-      <DeleteFolderDialog folder={deleting} onClose={() => setDeleting(null)} onDeleted={() => toast('Folder deleted')} />
+      <DeleteFolderDialog folder={deleting} onClose={() => setDeleting(null)} onDeleted={() => toast(FOLDER_COPY.deleted)} />
     </div>
   );
 }
@@ -247,14 +247,14 @@ export function FolderPage() {
         onSave={async (name) => {
           await foldersApi.rename(folder.id, name);
           foldersChanged();
-          toast('Folder renamed');
+          toast(FOLDER_COPY.renamed);
         }}
       />
       <DeleteFolderDialog
         folder={deleting}
         onClose={() => setDeleting(null)}
         onDeleted={() => {
-          toast('Folder deleted');
+          toast(FOLDER_COPY.deleted);
           navigate(`${base}/folders`);
         }}
       />

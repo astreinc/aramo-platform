@@ -111,11 +111,16 @@ describe('mergeAgreements + filters', () => {
     expect(r.some((x) => x.kind === 'received')).toBe(true);
   });
 
-  it('search matches the subject only, case-insensitively', () => {
+  // WEB-AGREEMENTS-1 WA-1 — one search on web and app: the subject, and a sent envelope's
+  // recipients (name or email); a received row never matches on other recipients (§4.6).
+  it('search matches the subject, and a sent envelope\'s recipients, case-insensitively', () => {
     expect(filterAgreements(rows, 'done', 'received DONE').map((x) => x.subject)).toEqual([
       'Received done',
     ]);
-    expect(filterAgreements(rows, 'done', 'alex')).toEqual([]);
+    const byRecipient = filterAgreements(rows, 'done', 'alex');
+    expect(byRecipient.length).toBeGreaterThan(0);
+    expect(byRecipient.every((x) => x.kind === 'sent')).toBe(true);
+    expect(filterAgreements(rows, 'done', 'no-such-name')).toEqual([]);
   });
 
   it('sorts by latest activity, newest first', () => {

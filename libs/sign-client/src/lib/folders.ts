@@ -48,7 +48,19 @@ export const FOLDER_COPY = {
   folder_limit_reached: `You can have up to ${FOLDERS_PER_USER_MAX} folders.`,
   folder_not_found: 'This folder isn’t available any more.',
   delete_note: 'The envelopes in it are not deleted.',
+  // WEB-DELETED-1 A1-3 / A1-4 (UAT FP7-08, FP7-10) — the results and the name help, one wording
+  // on web and in the app.
+  made: 'Folder made',
+  renamed: 'Folder renamed',
+  deleted: 'Folder deleted',
+  removed: 'Removed from the folder',
+  name_help: `Up to ${FOLDER_NAME_MAX} characters.`,
 } as const;
+
+/** "Moved to {folder}" — the move result (web and app). */
+export function folderMovedMessage(folderName: string): string {
+  return `Moved to ${folderName}`;
+}
 
 export type FolderCopyKey = keyof typeof FOLDER_COPY;
 

@@ -5,7 +5,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Alert, Pressable, Text, TextInput, View } from 'react-native';
-import { FOLDER_COPY, FOLDER_NAME_MAX, canCreateFolder, folderNameRefusal } from '@aramo/sign-client';
+import { FOLDER_COPY, FOLDER_NAME_MAX, canCreateFolder, folderMovedMessage, folderNameRefusal } from '@aramo/sign-client';
 
 import { Button } from '../../components/Button';
 import { Sheet } from '../../components/Sheet';
@@ -27,7 +27,9 @@ function useRefreshAfterChange(): () => void {
 
 function NameInput({ value, onChange, testID, label }: { readonly value: string; readonly onChange: (v: string) => void; readonly testID: string; readonly label: string }) {
   const t = useTheme();
+  // WEB-DELETED-1 A1-4 (UAT FP7-08, app = web) — the length help under the field.
   return (
+    <View style={{ gap: 4 }}>
     <TextInput
       testID={testID}
       value={value}
@@ -46,6 +48,10 @@ function NameInput({ value, onChange, testID, label }: { readonly value: string;
         backgroundColor: t.color.surface,
       }}
     />
+    <Text testID={`${testID}-help`} style={{ color: t.color.textSecondary, fontSize: 13, fontFamily: t.font.family }}>
+      {FOLDER_COPY.name_help}
+    </Text>
+    </View>
   );
 }
 
@@ -103,7 +109,7 @@ export function MoveToFolderSheet({ target, onClose }: { readonly target: Folder
     setBusy(false);
     if (!r.ok) return setError(r.message);
     refresh();
-    toast.show(`Moved to ${folder.name}`);
+    toast.show(folderMovedMessage(folder.name));
     close();
   }
   async function takeOut(): Promise<void> {
@@ -114,7 +120,7 @@ export function MoveToFolderSheet({ target, onClose }: { readonly target: Folder
     setBusy(false);
     if (!r.ok) return setError(r.message);
     refresh();
-    toast.show('Removed from the folder');
+    toast.show(FOLDER_COPY.removed);
     close();
   }
   async function makeAndMove(): Promise<void> {
@@ -171,12 +177,20 @@ export function ManageFoldersSheet({ visible, onClose }: { readonly visible: boo
   const [editing, setEditing] = useState<{ id: string; name: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // WEB-DELETED-1 A1-3 (UAT FP7-10) — the result is shown IN the open sheet too: the app's toast
+  // renders behind the sheet (a Modal), so it was never seen while the sheet stayed open.
+  const [status, setStatus] = useState<string | null>(null);
   const items = folders.data?.items ?? [];
+  const done = (message: string) => {
+    setStatus(message);
+    toast.show(message);
+  };
 
   const close = () => {
     setName('');
     setEditing(null);
     setError(null);
+    setStatus(null);
     onClose();
   };
   async function make(): Promise<void> {
@@ -189,7 +203,7 @@ export function ManageFoldersSheet({ visible, onClose }: { readonly visible: boo
     if (!r.ok) return setError(r.message);
     setName('');
     refresh();
-    toast.show('Folder made');
+    done(FOLDER_COPY.made);
   }
   async function saveRename(): Promise<void> {
     if (editing === null) return;
@@ -202,7 +216,7 @@ export function ManageFoldersSheet({ visible, onClose }: { readonly visible: boo
     if (!r.ok) return setError(r.message);
     setEditing(null);
     refresh();
-    toast.show('Folder renamed');
+    done(FOLDER_COPY.renamed);
   }
   function confirmDelete(folder: SignFolder): void {
     Alert.alert('Delete this folder?', FOLDER_COPY.delete_note, [
@@ -215,7 +229,7 @@ export function ManageFoldersSheet({ visible, onClose }: { readonly visible: boo
             const r = await deleteFolder(workspace, folder.id);
             if (!r.ok) return setError(r.message);
             refresh();
-            toast.show('Folder deleted');
+            done(FOLDER_COPY.deleted);
           })(),
       },
     ]);
@@ -257,6 +271,11 @@ export function ManageFoldersSheet({ visible, onClose }: { readonly visible: boo
         <Text style={{ color: t.color.textSecondary }}>{FOLDER_COPY.folder_limit_reached}</Text>
       ) : null}
       <ErrorText message={error} />
+      {status !== null && error === null ? (
+        <Text testID="manage-folders-status" accessibilityRole="text" accessibilityLiveRegion="polite" style={{ color: t.color.textSecondary, fontSize: 15, fontFamily: t.font.family }}>
+          {status}
+        </Text>
+      ) : null}
       <Button title="Done" variant="text" onPress={close} />
     </Sheet>
   );

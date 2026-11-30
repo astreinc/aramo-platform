@@ -1,20 +1,19 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Dialog } from '@aramo/fe-foundation';
-import { ENVELOPE_DELETE_COPY, SIGNABLE_ENVELOPE_STATUSES, listSignRoute, senderActionsOf } from '@aramo/sign-client';
+import { DELETED_GROUPS_COPY, ENVELOPE_DELETE_COPY, SIGNABLE_ENVELOPE_STATUSES, deleteBlockMessage, deleteBlockReason, listSignRoute, senderActionsOf } from '@aramo/sign-client';
 
 import { errorMessage, inboxApi, isInboxItemNotFound, senderApi, sourceLabel, type EnvelopeList as EnvelopeListData, type EnvelopeRow, type EnvelopeStatus } from '../api';
 import { Btn, Check, ErrorBox, Icon, LinkBtn, Loading, PurgeTag, Sel, StatusPill, TextIn, fmtDate, rel } from '../ui';
 import { useWorkspace } from '../workspace';
 import { MoveToFolderDialog, type FolderTarget } from '../folder-picker';
 
-import { DELETE_WHEN_FINISHED } from './EnvelopeDetail';
+import { ReceivedDeleted } from './ReceivedDeleted';
 
 // Retention and Purge (DocuSign parity) — Delete moves a finished envelope to this
 // organization's Deleted folder only (other parties keep theirs); Restore brings it back until
 // a purge has run. Client Rule Consolidation C3 — every row action (Sign, Delete, Restore,
 // Delete draft, open in the editor) shows only when the server's row `actions` allows it.
-const OPEN: ReadonlySet<string> = new Set(SIGNABLE_ENVELOPE_STATUSES);
 // A draft (never sent) is deleted outright with its documents, as on mobile; there is no
 // Deleted folder copy to restore.
 type PendingAction = 'delete' | 'restore' | 'delete-draft';
@@ -108,6 +107,22 @@ export function EnvelopeList({ folder, title, headActions }: { folder?: string; 
     }
   }, [pending, toast, refreshCounts]);
 
+  // WEB-DELETED-1 A1-1 (UAT DEL-03, web = app) — Restore acts at once (no prompt): it is undone by
+  // deleting again. Delete keeps its prompt.
+  const restoreNow = async (row: EnvelopeRow) => {
+    setBusy(true);
+    try {
+      await senderApi.restoreEnvelope(row.id);
+      toast(ENVELOPE_DELETE_COPY.restored);
+      setReload((n) => n + 1);
+      refreshCounts();
+    } catch (e) {
+      toast(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   // W2 — Sign from an envelope that is waiting for the sender. The server re-checks
   // everything (assignment, verified email, turn) when the session is issued.
   const signFromList = useCallback(
@@ -168,9 +183,15 @@ export function EnvelopeList({ folder, title, headActions }: { folder?: string; 
         ) : null}
       </div>
       {deleted ? (
-        <p className="sg-muted" style={{ marginTop: 0 }} data-testid="deleted-help">
-          {ENVELOPE_DELETE_COPY.deleted_help}
-        </p>
+        <>
+          {/* WEB-DELETED-1 WD-1 — two groups, as in the app: Sent by me, then Received. */}
+          <h2 style={{ fontSize: 15, fontWeight: 600, margin: '0 0 6px' }} data-testid="deleted-sent-heading">
+            {DELETED_GROUPS_COPY.sent_heading}
+          </h2>
+          <p className="sg-muted" style={{ marginTop: 0 }} data-testid="deleted-help">
+            {ENVELOPE_DELETE_COPY.deleted_help}
+          </p>
+        </>
       ) : null}
       {userFolder !== undefined ? (
         <h2 style={{ fontSize: 15, fontWeight: 600, margin: '0 0 10px' }}>
@@ -292,7 +313,7 @@ export function EnvelopeList({ folder, title, headActions }: { folder?: string; 
                         </Btn>
                       ) : null}
                       {deleted && actions.restore ? (
-                        <LinkBtn onClick={() => setPending({ row: e, action: 'restore' })} data-testid={`restore-${e.id}`}>
+                        <LinkBtn disabled={busy} onClick={() => void restoreNow(e)} data-testid={`restore-${e.id}`}>
                           Restore
                         </LinkBtn>
                       ) : null}
@@ -312,9 +333,9 @@ export function EnvelopeList({ folder, title, headActions }: { folder?: string; 
                           <Icon name="trash" />
                         </LinkBtn>
                       ) : null}
-                      {!deleted && OPEN.has(e.status) && actions.void ? (
-                        // UAT DEL-09 — shown disabled with the reason, instead of hidden.
-                        <LinkBtn disabled aria-label={`Delete ${e.subject}: ${DELETE_WHEN_FINISHED}`} title={DELETE_WHEN_FINISHED} data-testid={`delete-disabled-${e.id}`} style={{ opacity: 0.4, cursor: 'not-allowed' }}>
+                      {!deleted && deleteBlockReason(e, actions) !== null ? (
+                        // UAT DEL-09 / DEL-05 (WEB-DELETED-1 A2) — shown disabled with the reason, instead of hidden.
+                        <LinkBtn disabled aria-label={`Delete ${e.subject}: ${deleteBlockMessage(deleteBlockReason(e, actions)!, e.source_application)}`} title={deleteBlockMessage(deleteBlockReason(e, actions)!, e.source_application)} data-testid={`delete-disabled-${e.id}`} style={{ opacity: 0.4, cursor: 'not-allowed' }}>
                           <Icon name="trash" />
                         </LinkBtn>
                       ) : null}
@@ -333,12 +354,15 @@ export function EnvelopeList({ folder, title, headActions }: { folder?: string; 
           </div>
           <div className="sg-table__foot">
             <span>
-              {rows.length} of {count(TABS.find((t) => t.key === tab)?.statuses ?? null)} envelopes
+              {/* WEB-DELETED-1 A1-2 — Deleted and user folders count what they show (the status counts
+                  are the user's whole list, not the folder's). */}
+              {deleted || userFolder !== undefined ? `${rows.length} envelope${rows.length === 1 ? '' : 's'}` : `${rows.length} of ${count(TABS.find((t) => t.key === tab)?.statuses ?? null)} envelopes`}
             </span>
             <span>Page 1 of 1</span>
           </div>
         </section>
       ) : null}
+      {deleted ? <ReceivedDeleted toast={toast} /> : null}
       <MoveToFolderDialog target={moving} onClose={() => setMoving(null)} onDone={() => setReload((n) => n + 1)} toast={toast} />
       <Dialog
         open={pending !== null}

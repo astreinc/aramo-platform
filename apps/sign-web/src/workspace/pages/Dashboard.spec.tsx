@@ -62,13 +62,17 @@ describe('Dashboard summary cards', () => {
     const link = (name: RegExp) => screen.findByRole('link', { name }, { timeout: 5000 });
     expect(await link(/^Awaiting signatures: 6/)).toHaveAttribute('href', '/personal/envelopes?tab=waiting');
     expect(await link(/^Requires your action: 4/)).toHaveAttribute('href', '/personal/envelopes?tab=drafts');
-    expect(await link(/^Completed this month: 1/)).toHaveAttribute('href', '/personal/envelopes?tab=completed');
-    expect(await link(/^Declined or expired: 1/)).toHaveAttribute('href', '/personal/envelopes?tab=follow_up');
+    // WEB-AGREEMENTS-1 WA-3 — Completed is every finished envelope (the shared rule's 'done').
+    expect(await link(/^Completed this month: 1/)).toHaveAttribute('href', '/personal/envelopes?tab=done');
+    expect(await link(/^Declined or expired: 1/)).toHaveAttribute('href', '/personal/envelopes?tab=done');
   });
 
   it('opens the declined-or-expired list from its card', async () => {
     const fetchMock = mount();
     fireEvent.click(await screen.findByRole('link', { name: /^Declined or expired: 1/ }, { timeout: 5000 }));
-    await waitFor(() => expect(fetchMock.mock.calls.some(([u]) => String(u).includes('tab=follow_up'))).toBe(true));
+    // The Agreements list loads the sent list and the inbox (merged on the page).
+    await waitFor(() => expect(fetchMock.mock.calls.some(([u]) => String(u).includes('/v1/sign/inbox'))).toBe(true));
+    // The whole sent list (tab "all" is the default, so no tab parameter), filtered on the page.
+    expect(fetchMock.mock.calls.some(([u]) => String(u).endsWith('/v1/sign/sender/envelopes'))).toBe(true);
   });
 });

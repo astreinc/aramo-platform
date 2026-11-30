@@ -402,6 +402,7 @@ export {
   FOLDERS_PER_USER_MAX,
   DELETED_FOLDER,
   FOLDER_COPY,
+  folderMovedMessage,
   normalizeFolderName,
   folderNameRefusal,
   canCreateFolder,
@@ -485,3 +486,54 @@ export {
 
 // FIXED-PREVIEW-1 — the fixed-form preview wording (web + app).
 export { FIXED_FORM_PREVIEW_NOTE, isFixedFormPreview } from './lib/template-preview.js';
+
+// WEB-DELETED-1 WD-3 — the Deleted page's two groups (web + app).
+export { DELETED_GROUPS_COPY, type DeletedGroupsCopyKey } from './lib/deleted-groups.js';
+
+// WEB-AGREEMENTS-1 WA-1 — the ONE Agreements list rule (web + app).
+export {
+  CHIP_FILTERS,
+  DEFAULT_RANGE,
+  EMPTY_STATE,
+  FILTERS,
+  FILTER_HEADING,
+  FILTER_LABEL,
+  RANGES,
+  RANGE_LABEL,
+  SORTS,
+  SORT_LABEL,
+  asListFilter,
+  asListRange,
+  awaitingYou,
+  countFor,
+  filterAgreements,
+  filterFromLegacyTab,
+  inRange,
+  inboxItemToSign,
+  isUpcomingItem,
+  listHeading,
+  matchesFilter,
+  matchesSearch,
+  mergeAgreements,
+  needsMe,
+  needsSignatureSummary,
+  pillFor,
+  secondaryLine,
+  selfSignNow,
+  sortAgreements,
+  statusIcon,
+  tileTone,
+  upcoming,
+  type AgreementInboxInput,
+  type AgreementLocalDraftInput,
+  type AgreementReceivedInput,
+  type AgreementRow,
+  type AgreementSentInput,
+  type ListFilter,
+  type ListRange,
+  type ListSort,
+  type StatusIcon,
+} from './lib/agreements.js';
+
+// WEB-DELETED-1 A2 — why Delete is not offered (web + app).
+export { SIGN_SOURCE_APPLICATION, deleteBlockMessage, deleteBlockReason, type DeleteBlockReason } from './lib/envelope-delete.js';

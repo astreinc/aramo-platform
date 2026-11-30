@@ -3,6 +3,7 @@ import {
   E164_PATTERN,
   ENVELOPE_SUBJECT_MAX,
   SEAT_LIMIT_REASON,
+  isUpcomingItem,
   isValidAccessCode,
   placeableFieldTypes,
   refusalMessage,
@@ -163,7 +164,8 @@ export interface EnvelopeRow {
   completed_at: string | null;
   last_activity_at: string | null;
   document_count: number;
-  recipients: { id: string; name: string; email: string; status: RecipientStatus }[];
+  // WEB-AGREEMENTS-1 — recipient_kind (the server sends it): copy recipients are not counted as signers.
+  recipients: { id: string; name: string; email: string; status: RecipientStatus; recipient_kind?: string }[];
   // Sign Unified Product S-3 — 'aramo-sign' or the application that sent it (e.g. 'aramo-ats').
   source_application?: string;
   // Retention and Purge — absent from an older server (read as no purge).
@@ -1294,8 +1296,9 @@ export function isInboxItemNotFound(e: unknown): boolean {
   return e instanceof ApiError && e.status === 404 && e.details?.['reason'] === 'inbox_item_not_found';
 }
 // W2 (A3.2) — the user signs later in the order: shown under "Upcoming", never under To sign.
+// WEB-AGREEMENTS-1 WA-1 — the ONE shared rule (the web's own copy differed from the app's).
 export function isUpcoming(i: InboxItem): boolean {
-  return i.my_status === 'upcoming';
+  return isUpcomingItem(i);
 }
 
 // The capability token from a pasted signing link (…/s/<token>) or a bare token.

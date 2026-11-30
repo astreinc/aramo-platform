@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Dialog } from '@aramo/fe-foundation';
-import { FOLDER_COPY, FOLDER_NAME_MAX, canCreateFolder, folderNameRefusal } from '@aramo/sign-client';
+import { FOLDER_COPY, FOLDER_NAME_MAX, canCreateFolder, folderMovedMessage, folderNameRefusal } from '@aramo/sign-client';
 
 import { errorMessage } from './api';
 import { foldersApi, foldersChanged, onFoldersChanged, type SignFolder, type SignFolderList } from './folders-api';
@@ -67,10 +67,10 @@ function MoveToFolder({ target, onClose, onDone, toast }: { target: FolderTarget
     }
   };
   const move = (f: SignFolder) => {
-    void run(() => (target.kind === 'sender' ? foldersApi.moveEnvelope(target.id, f.id) : foldersApi.moveInboxItem(target.id, f.id)), `Moved to ${f.name}`);
+    void run(() => (target.kind === 'sender' ? foldersApi.moveEnvelope(target.id, f.id) : foldersApi.moveInboxItem(target.id, f.id)), folderMovedMessage(f.name));
   };
   const takeOut = () => {
-    void run(() => (target.kind === 'sender' ? foldersApi.removeEnvelope(target.id) : foldersApi.removeInboxItem(target.id)), 'Removed from the folder');
+    void run(() => (target.kind === 'sender' ? foldersApi.removeEnvelope(target.id) : foldersApi.removeInboxItem(target.id)), FOLDER_COPY.removed);
   };
   const makeAndMove = async (e: FormEvent) => {
     e.preventDefault();
@@ -128,6 +128,10 @@ function MoveToFolder({ target, onClose, onDone, toast }: { target: FolderTarget
             Make and move
           </Btn>
         </form>
+      ) : null}
+      {/* WEB-DELETED-1 A1-4 — the same length help wherever a folder is named (web = app). */}
+      {folders !== null && canCreateFolder(items.length) ? (
+        <p className="sg-help" data-testid="folder-new-name-help">{FOLDER_COPY.name_help}</p>
       ) : folders !== null ? (
         <p className="sg-help">{FOLDER_COPY.folder_limit_reached}</p>
       ) : null}

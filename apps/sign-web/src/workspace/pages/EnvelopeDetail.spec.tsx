@@ -367,6 +367,15 @@ describe('EnvelopeDetail — delete an open envelope', () => {
     expect(screen.getByTestId('delete-when-finished')).toHaveTextContent('Finish or void this envelope before deleting it.');
   });
 
+  // WEB-DELETED-1 A2 (UAT DEL-05) — an envelope another application sent is managed there.
+  it('an expired envelope sent from Aramo ATS shows Delete disabled with the reason', async () => {
+    detail.mockResolvedValue(env({ status: 'EXPIRED', source_application: 'aramo-ats', actions: { ...NO_SENDER_ACTIONS } }));
+    show();
+    expect(await screen.findByTestId('delete-envelope-disabled')).toBeDisabled();
+    expect(screen.queryByTestId('delete-envelope')).toBeNull();
+    expect(screen.getByTestId('delete-when-finished')).toHaveTextContent('Sent from Aramo ATS. Delete it in Aramo ATS.');
+  });
+
   it('a completed envelope keeps the working Delete and no note', async () => {
     detail.mockResolvedValue(env({ status: 'COMPLETED', completed_at: '2026-10-21T00:00:00Z', recipients: [rcp(1, { status: 'SIGNED', signed_at: '2026-10-21T00:00:00Z' })] }));
     show();

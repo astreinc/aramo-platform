@@ -5,6 +5,7 @@ import {
   FOLDER_NAME_MAX,
   FOLDERS_PER_USER_MAX,
   canCreateFolder,
+  folderMovedMessage,
   folderNameRefusal,
   isUserFolderId,
   normalizeFolderName,
@@ -38,5 +39,15 @@ describe('folders', () => {
     for (const k of ['folder_name_empty', 'folder_name_too_long', 'folder_name_taken', 'folder_limit_reached'] as const) {
       expect(FOLDER_COPY[k].length).toBeGreaterThan(0);
     }
+  });
+
+  // WEB-DELETED-1 A1-3 / A1-4 — the results and the name help, one wording on web and in the app.
+  it('has the folder results and the name help', () => {
+    expect(FOLDER_COPY.made).toBe('Folder made');
+    expect(FOLDER_COPY.renamed).toBe('Folder renamed');
+    expect(FOLDER_COPY.deleted).toBe('Folder deleted');
+    expect(FOLDER_COPY.removed).toBe('Removed from the folder');
+    expect(FOLDER_COPY.name_help).toBe(`Up to ${FOLDER_NAME_MAX} characters.`);
+    expect(folderMovedMessage('Leases')).toBe('Moved to Leases');
   });
 });

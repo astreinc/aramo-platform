@@ -18,6 +18,8 @@ const detail = vi.fn();
 const selfSign = vi.fn();
 const navigate = vi.fn();
 const inboxSign = vi.fn();
+const inboxDeleted = vi.fn(async () => ({ waiting: [], completed: [], other: [] }));
+const returnToInbox = vi.fn();
 vi.mock('react-router-dom', async (orig) => {
   const mod = await orig<typeof import('react-router-dom')>();
   return { ...mod, useNavigate: () => navigate };
@@ -35,7 +37,12 @@ vi.mock('../api', async (orig) => {
       detail: (...a: unknown[]) => detail(...a),
       selfSignSession: (...a: unknown[]) => selfSign(...a),
     },
-    inboxApi: { ...mod.inboxApi, sign: (...a: unknown[]) => inboxSign(...a) },
+    inboxApi: {
+      ...mod.inboxApi,
+      sign: (...a: unknown[]) => inboxSign(...a),
+      deleted: (...a: unknown[]) => inboxDeleted(...(a as [])),
+      returnToInbox: (...a: unknown[]) => returnToInbox(...a),
+    },
   };
 });
 const toast = vi.fn();
@@ -118,9 +125,44 @@ describe('Envelope list — Deleted folder', () => {
     expect(screen.queryByTestId('restore-d')).toBeNull();
     expect(screen.queryByTestId('delete-c')).toBeNull();
     expect(screen.getByText('Purged')).toBeInTheDocument();
+    // WEB-DELETED-1 A1-1 (UAT DEL-03, web = app) — Restore acts at once, no prompt.
     fireEvent.click(screen.getByTestId('restore-c'));
-    fireEvent.click(await screen.findByTestId('confirm-envelope-action'));
     await waitFor(() => expect(restore).toHaveBeenCalledWith('c'));
+    expect(screen.queryByTestId('confirm-envelope-action')).toBeNull();
+    await waitFor(() => expect(toast).toHaveBeenCalledWith('Envelope restored'));
+    // A1-2 — the footer counts what Deleted shows, not the whole list.
+    expect(screen.getByText('2 envelopes')).toBeInTheDocument();
+  });
+
+  // WEB-DELETED-1 WD-1 (UAT DEL-02 / DEL-06) — two groups, as in the app.
+  it('Deleted shows "Sent by me" (the sent list) and "Received" (removed inbox items with Restore)', async () => {
+    list.mockResolvedValue({ items: [row('c', { actions: acts('restore') })], counts: { COMPLETED: 1 } });
+    const recv = { id: 'r1', source: 'bound', subject: 'Offer from Acme', from: 'Acme', envelope_status: 'COMPLETED', my_status: 'SIGNED', sent_at: null, expires_at: null, completed_at: null, signed_at: null, can_sign: false, can_download: true, actions: { sign: false, download: true, delete: false, restore: true, report: false } };
+    const gone = { ...recv, id: 'r2', subject: 'No restore', actions: { ...recv.actions, restore: false } };
+    inboxDeleted.mockResolvedValueOnce({ waiting: [], completed: [recv], other: [gone] }).mockResolvedValue({ waiting: [], completed: [], other: [gone] });
+    returnToInbox.mockResolvedValue({ restored: true });
+    show('deleted');
+    expect(await screen.findByTestId('deleted-sent-heading')).toHaveTextContent('Sent by me');
+    expect(await screen.findByTestId('restore-c')).toBeInTheDocument();
+    const received = await screen.findByTestId('deleted-received');
+    expect(received).toHaveTextContent('Received');
+    expect(received).toHaveTextContent('Envelopes you deleted from your inbox. Restore brings one back.');
+    expect(await screen.findByTestId('deleted-received-row-r1')).toHaveTextContent('Offer from Acme');
+    // Restore only where the server allows it.
+    expect(screen.queryByTestId('deleted-received-restore-r2')).toBeNull();
+    fireEvent.click(screen.getByTestId('deleted-received-restore-r1'));
+    await waitFor(() => expect(returnToInbox).toHaveBeenCalledWith('r1'));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith('Restored to your inbox'));
+    // The list reloads: the restored item has left Deleted.
+    await waitFor(() => expect(screen.queryByTestId('deleted-received-row-r1')).toBeNull());
+  });
+
+  it('the envelope list (not Deleted) shows no Received group', async () => {
+    list.mockResolvedValue({ items: [row('e')], counts: { COMPLETED: 1 } });
+    show();
+    expect(await screen.findByTestId('envelope-row-e')).toBeInTheDocument();
+    expect(screen.queryByTestId('deleted-received')).toBeNull();
+    expect(inboxDeleted).not.toHaveBeenCalled();
   });
 
   it('C3 — a row without server actions (older server) offers no action at all', async () => {
