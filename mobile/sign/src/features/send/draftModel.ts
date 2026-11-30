@@ -12,6 +12,7 @@ import {
   type FieldCondition,
   type AutoRemindersView,
   SIGN_SUBJECT_PREFIX,
+  defaultEnvelopeSubject,
 } from '@aramo/sign-client';
 
 import type { EditorField } from '../editor/editorReducer';
@@ -209,9 +210,8 @@ export function emptyPayload(): SendDraftPayload {
  */
 export const SUBJECT_PREFIX = SIGN_SUBJECT_PREFIX; // the one rule's (@aramo/sign-client), as web and the emails
 export function defaultSubject(p: Pick<SendDraftPayload, 'documents' | 'recipients'> & { readonly selfSign?: boolean }): string {
-  const doc = p.documents[0]?.title ?? '';
-  if (doc === '') return '';
-  return (p.selfSign === true ? doc : `${SUBJECT_PREFIX}${doc}`).slice(0, SUBJECT_MAX);
+  // WEB-SUBJECT-1 WS-3 — the ONE rule (@aramo/sign-client), as the web.
+  return defaultEnvelopeSubject(p.documents[0]?.title, p.selfSign === true).slice(0, SUBJECT_MAX);
 }
 
 export function effectiveSubject(p: SendDraftPayload): string {
