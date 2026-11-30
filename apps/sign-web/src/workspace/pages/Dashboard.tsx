@@ -60,8 +60,8 @@ export function Dashboard() {
             {/* M-A13 #13 — each card opens the matching envelope list. */}
             <Stat to={`${base}/envelopes?tab=waiting`} label="Awaiting signatures" n={summary.awaiting_signatures} sub="envelopes in progress" color="var(--ink)" />
             <Stat to={`${base}/envelopes?tab=drafts`} label="Requires your action" n={summary.counts.draft} sub="drafts to finish" color="var(--accent)" />
-            <Stat to={`${base}/envelopes?tab=completed`} label="Completed this month" n={summary.completed_this_month} sub="fully executed" color="var(--ok)" />
-            <Stat to={`${base}/envelopes?tab=follow_up`} label="Declined or expired" n={summary.declined_or_expired} sub="need a follow-up" color="var(--bad)" />
+            <Stat to={`${base}/envelopes?tab=done`} label="Completed this month" n={summary.completed_this_month} sub="fully executed" color="var(--ok)" />
+            <Stat to={`${base}/envelopes?tab=done`} label="Declined or expired" n={summary.declined_or_expired} sub="need a follow-up" color="var(--bad)" />
           </div>
           <div className="sg-grid sg-grid--main" style={{ marginTop: 14 }}>
             <section className="sg-card">

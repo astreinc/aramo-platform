@@ -4,6 +4,7 @@ import { AUTH_PRODUCTS, RouteGuard, SignedOut, ToastProvider, logout, useSession
 
 import { Dashboard } from './pages/Dashboard';
 import { EnvelopeActivity, EnvelopeDetail } from './pages/EnvelopeDetail';
+import { AgreementsList } from './pages/AgreementsList';
 import { EnvelopeList } from './pages/EnvelopeList';
 import { EnvelopeSent, EnvelopeWizard, NewEnvelope } from './pages/EnvelopeWizard';
 import { BillingPanel } from './pages/Billing';
@@ -192,7 +193,8 @@ function Gate({ expected, actual, scopes }: { expected: Workspace; actual: Works
       <PendingInboxClaim />
       <Routes>
         <Route index element={<Dashboard />} />
-        <Route path="envelopes" element={<EnvelopeList />} />
+        {/* WEB-AGREEMENTS-1 WA-3 — the main list follows the app's Agreements model (sent + received). */}
+        <Route path="envelopes" element={<AgreementsList />} />
         <Route path="envelopes/new" element={<NewEnvelope />} />
         <Route path="envelopes/sign-document" element={<NewEnvelope mode="self" />} />
         {/* Retention and Purge (DocuSign parity) — the organization's Deleted folder. */}
