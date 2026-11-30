@@ -2915,6 +2915,7 @@
       "TERMINAL_ENVELOPE_STATUSES",
       "TEXT_TAG_HELP",
       "TOO_LARGE_REFUSAL",
+      "UNTITLED_ENVELOPE",
       "UPLOAD_OPTION_COPY",
       "VALIDATIONS_BY_TYPE",
       "VOID_REASON_COPY",
@@ -2946,6 +2947,7 @@
       "currentTurnOf",
       "danglingWitness",
       "dateBoundsOf",
+      "defaultEnvelopeSubject",
       "deleteBlockMessage",
       "deleteBlockReason",
       "dropdownChoicesOf",
@@ -2971,6 +2973,7 @@
       "filterFromLegacyTab",
       "folderMovedMessage",
       "folderNameRefusal",
+      "followDocumentsSubject",
       "formatChosenDate",
       "formatNumberValue",
       "formatSignDate",
@@ -2982,6 +2985,7 @@
       "inboxItemToSign",
       "incompleteReasonMessage",
       "isArrangedPlan",
+      "isAutoSubject",
       "isCloudProvider",
       "isCopyRecipient",
       "isDailyAllowance",
@@ -12672,6 +12676,12 @@
       {
         "excludedBy": "src/**/*.spec.tsx",
         "from": "apps/sign-web/src/workspace/pages/SmsConsent.spec.tsx",
+        "project": "aramo-sign-web",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/**/*.spec.tsx",
+        "from": "apps/sign-web/src/workspace/pages/SubjectFollows.spec.tsx",
         "project": "aramo-sign-web",
         "status": "excluded"
       },

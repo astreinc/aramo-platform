@@ -22,6 +22,7 @@ import {
   titleFromFilename,
   wordUploadEnabled,
   SIGN_SUBJECT_PREFIX,
+  followDocumentsSubject,
   AUTO_REMINDER_COPY,
 } from '@aramo/sign-client';
 
@@ -286,19 +287,23 @@ function DocumentsStep({
     await afterUpload(await envId());
   };
 
+  // WEB-SUBJECT-1 (UAT) — the ONE rule (web ≡ app): while the sender has not written their own
+  // subject, it follows the first document (an upload, a removal or a reorder), and goes back to
+  // the placeholder when no document is left. A subject the sender wrote is kept.
+  const followDocuments = async (d: EnvelopeDetail): Promise<EnvelopeDetail> => {
+    const next = followDocumentsSubject(env.subject, env.documents.map((x) => x.title), d.documents[0]?.title);
+    return next !== null && next !== d.subject ? senderApi.rename(d.id, next) : d;
+  };
+
   // After an upload (from the device or from cloud storage): read the envelope again.
   const afterUpload = async (id: string) => {
-    let d = await senderApi.detail(id);
-    // Prototype: an untitled envelope takes its first document's title.
-    const first = d.documents[0];
-    if (d.subject === 'Untitled envelope' && first !== undefined) d = await senderApi.rename(id, first.title);
-    onChange(d);
+    onChange(await followDocuments(await senderApi.detail(id)));
   };
 
   const act = async (fn: () => Promise<EnvelopeDetail>) => {
     setError('');
     try {
-      onChange(await fn());
+      onChange(await followDocuments(await fn()));
     } catch (e) {
       setError(errorMessage(e));
     }

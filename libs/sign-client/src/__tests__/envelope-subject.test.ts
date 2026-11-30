@@ -1,5 +1,5 @@
 // Runs under vitest and mobile Jest (globals only).
-import { SIGN_SUBJECT_PREFIX, signatureRequestSubject, subjectDocumentTitle } from '../index.js';
+import { SIGN_SUBJECT_PREFIX, signatureRequestSubject, subjectDocumentTitle, UNTITLED_ENVELOPE, defaultEnvelopeSubject, followDocumentsSubject, isAutoSubject } from '../index.js';
 
 // Field test 2026-11-24 — the email added "Please sign: " to a subject that already had it.
 describe('envelope email subject', () => {
@@ -18,5 +18,33 @@ describe('envelope email subject', () => {
     expect(subjectDocumentTitle('  PLEASE  SIGN :  Lease ')).toBe('Lease');
     expect(subjectDocumentTitle('Lease')).toBe('Lease');
     expect(subjectDocumentTitle('Please sign:')).toBe('Please sign:');
+  });
+});
+
+// WEB-SUBJECT-1 WS-1 — the subject follows the first document until the sender edits it (web ≡ app).
+describe('subject follows the first document', () => {
+  it('the default: "Please sign: {first}" (self-sign keeps the name)', () => {
+    expect(defaultEnvelopeSubject('Lease')).toBe('Please sign: Lease');
+    expect(defaultEnvelopeSubject('Lease', true)).toBe('Lease');
+    expect(defaultEnvelopeSubject(undefined)).toBe('');
+  });
+
+  it('an automatic subject: the placeholder, a known title, bare or prefixed', () => {
+    expect(isAutoSubject(UNTITLED_ENVELOPE, [])).toBe(true);
+    expect(isAutoSubject('Normal pdf', ['Normal pdf'])).toBe(true);
+    expect(isAutoSubject('Please sign: Normal pdf', ['Normal pdf'])).toBe(true);
+    expect(isAutoSubject('Q4 lease for Acme', ['Normal pdf'])).toBe(false);
+  });
+
+  it('UAT — replacing the only document: delete → placeholder, upload → the new name', () => {
+    expect(followDocumentsSubject('Normal pdf', ['Normal pdf'], undefined)).toBe(UNTITLED_ENVELOPE);
+    expect(followDocumentsSubject(UNTITLED_ENVELOPE, [], 'text tags')).toBe('text tags');
+    // In one step (a reorder or a replace that keeps a document), straight to the new first.
+    expect(followDocumentsSubject('Please sign: Normal pdf', ['Normal pdf', 'text tags'], 'text tags')).toBe('text tags');
+  });
+
+  it('a subject the sender wrote is kept; an unchanged first document changes nothing', () => {
+    expect(followDocumentsSubject('Q4 lease for Acme', ['Normal pdf'], 'text tags')).toBeNull();
+    expect(followDocumentsSubject('Normal pdf', ['Normal pdf'], 'Normal pdf')).toBeNull();
   });
 });

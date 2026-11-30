@@ -4,7 +4,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { Dimensions, Pressable, Text, View } from 'react-native';
 
-import { FieldEditor, SELF_EXTRA_MAX_SHARE, type SelfSignChrome } from '../FieldEditor';
+import { FieldEditor, SELF_CANVAS_MIN, SELF_CANVAS_MIN_EDITING, SELF_EXTRA_MAX_SHARE, SELF_EXTRA_MIN, selfExtraMaxHeight, type SelfSignChrome } from '../FieldEditor';
 import { SELF_SIGN_TOOLS, selfSignTools } from '../fieldTypes';
 
 jest.mock('../PdfPageView', () => ({
@@ -110,13 +110,33 @@ describe('FieldEditor selfSign', () => {
     fireEvent.press(screen.getByTestId('self-place-center'));
     const area = await screen.findByTestId('self-selection');
     const flat = [area.props.style].flat(Infinity).reduce((a: Record<string, unknown>, x: unknown) => ({ ...a, ...(x as object) }), {});
-    expect(flat.maxHeight).toBe(Math.round(Dimensions.get('window').height * SELF_EXTRA_MAX_SHARE));
+    // APP-SELFSIGN-PANEL-2 — before the layout is measured, a conservative quarter of the window.
+    expect(flat.maxHeight).toBe(Math.round(Dimensions.get('window').height * 0.25));
     expect(SELF_EXTRA_MAX_SHARE).toBeLessThanOrEqual(0.5);
     // The rest of the panel stays: the tools and Finish.
     expect(screen.getByTestId('self-tools')).toBeTruthy();
     expect(screen.getByTestId('self-finish')).toBeTruthy();
     fireEvent.press(screen.getByTestId('value-save'));
     expect(onSave).toHaveBeenCalledTimes(1);
+  });
+
+  // APP-SELFSIGN-PANEL-2 A1 — Save closes the value editor: the screen sends a deselect request.
+  it('a deselect request closes the value editor (once per id); the tools and Finish stay', async () => {
+    const editor = () => <Text testID="value-editor">Pick a date</Text>;
+    const r = renderSelf({}, { renderSelectionExtra: editor });
+    await act(async () => {});
+    fireEvent.press(screen.getByLabelText('Date field'));
+    fireEvent.press(screen.getByTestId('self-place-center'));
+    expect(await screen.findByTestId('self-selection')).toBeTruthy();
+    r.view.rerender(
+      <View style={{ flex: 1 }}>
+        <FieldEditor {...r.props} selfSign={{ ...r.props.selfSign!, deselectRequest: 1 }} />
+      </View>,
+    );
+    await act(async () => {});
+    expect(screen.queryByTestId('self-selection')).toBeNull();
+    expect(screen.getByTestId('self-tools')).toBeTruthy();
+    expect(screen.getByTestId('self-finish')).toBeTruthy();
   });
 
   it('an arm request arms the tool once per id', async () => {
@@ -157,5 +177,25 @@ describe('FieldEditor selfSign', () => {
     await act(async () => {});
     fireEvent(screen.getByTestId('field-f1'), 'accessibilityTap');
     expect(onFieldTap).toHaveBeenCalledWith(expect.objectContaining({ key: 'f1' }));
+  });
+});
+
+// APP-SELFSIGN-PANEL-2 P2-2 — the value editor gets the room the layout really leaves.
+describe('selfExtraMaxHeight', () => {
+  const W = 820;
+  it('the reported small phone with the suggestions banner: fits instead of 40% of the window', () => {
+    // Editor 640 high, banner + toolbar 180, panel's fixed parts (tools, Finish row, insets) 200.
+    const h = selfExtraMaxHeight({ editorHeight: 640, topHeight: 180, panelFixedHeight: 200, canvasMinShare: SELF_CANVAS_MIN_EDITING, windowHeight: W });
+    expect(h).toBe(Math.round(640 - 180 - 640 * 0.25 + 26 - 200));
+    expect(h).toBeLessThan(Math.round(W * SELF_EXTRA_MAX_SHARE));
+    // Editor + everything else never exceeds the editor height.
+    expect(180 + 640 * 0.25 - 26 + 200 + h).toBeLessThanOrEqual(640);
+  });
+  it('a large phone: capped at the old 40% window share', () => {
+    expect(selfExtraMaxHeight({ editorHeight: 1400, topHeight: 60, panelFixedHeight: 180, canvasMinShare: SELF_CANVAS_MIN_EDITING, windowHeight: 1500 })).toBe(600);
+  });
+  it('never below a usable floor; before measuring, a quarter of the window', () => {
+    expect(selfExtraMaxHeight({ editorHeight: 300, topHeight: 200, panelFixedHeight: 200, canvasMinShare: SELF_CANVAS_MIN, windowHeight: W })).toBe(SELF_EXTRA_MIN);
+    expect(selfExtraMaxHeight({ editorHeight: 0, topHeight: 0, panelFixedHeight: 0, canvasMinShare: SELF_CANVAS_MIN, windowHeight: W })).toBe(Math.round(W * 0.25));
   });
 });
