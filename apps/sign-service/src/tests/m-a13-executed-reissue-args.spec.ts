@@ -18,6 +18,15 @@ describe('M-A13 R-1b — executed-document reissue command arguments', () => {
     expect(parseReissueArgs(['reissue', '--tenant', T, '--envelope', E, '--reason', 'x', '--apply'])).toMatchObject({ apply: true });
   });
 
+  // FORM-FLATTEN-1 Amendment A1 RA-2 — the cause: typed_signature by default (unchanged), or
+  // form_covered; anything else is refused; inventory takes no cause.
+  it('reissue takes --cause (default typed_signature); an unknown cause is refused', () => {
+    expect(parseReissueArgs(['reissue', '--tenant', T, '--envelope', E, '--reason', 'x'])).toMatchObject({ cause: 'typed_signature' });
+    expect(parseReissueArgs(['reissue', '--tenant', T, '--envelope', E, '--reason', 'x', '--cause', 'form_covered'])).toMatchObject({ cause: 'form_covered', apply: false });
+    expect(() => parseReissueArgs(['reissue', '--tenant', T, '--envelope', E, '--reason', 'x', '--cause', 'other'])).toThrow(/--cause must be one of/);
+    expect(() => parseReissueArgs(['inventory', '--cause', 'form_covered'])).toThrow(/--cause is not accepted/);
+  });
+
   it('reissue needs a tenant, an envelope and a reason; ids must be UUIDs', () => {
     expect(() => parseReissueArgs(['reissue', '--envelope', E, '--reason', 'x'])).toThrow(/--tenant/);
     expect(() => parseReissueArgs(['reissue', '--tenant', T, '--reason', 'x'])).toThrow(/--envelope/);

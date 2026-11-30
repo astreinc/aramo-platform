@@ -64,7 +64,7 @@ async function reissue(prisma: PrismaService, cmd: Extract<ReissueCommand, { mod
   console.log(`${TAG} ${cmd.apply ? 'APPLY' : 'DRY RUN (nothing is written; add --apply to reissue)'}`);
   for (const envelope_id of cmd.envelope_ids) {
     try {
-      const out = await execution.reissueCorrected(cmd.tenant_id, envelope_id, { reason: cmd.reason, apply: cmd.apply });
+      const out = await execution.reissueCorrected(cmd.tenant_id, envelope_id, { reason: cmd.reason, apply: cmd.apply, cause: cmd.cause });
       for (const d of out.documents) {
         console.log(`${TAG} ${out.status.toUpperCase()} envelope=${envelope_id} document=${d.envelope_document_id} original=${d.original_sha256} corrected=${d.sha256}${d.artifact_id !== null ? ` reissue=${d.artifact_id}` : ''}`);
       }

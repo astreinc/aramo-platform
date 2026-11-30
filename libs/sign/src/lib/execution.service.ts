@@ -3,6 +3,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import {
   DOCUMENT_RENDERING_PORT,
+  formWidgetCount,
   type DocumentRenderingPort,
   type LetterheadModel,
   type PreparedField,
@@ -47,6 +48,7 @@ import { DocumentSealService, type DocumentSealSummary } from './document-seal/d
 import {
   ExecutedDocumentReissueRefusedError,
   REISSUE_MARK_FIELD_TYPES,
+  type ReissueCause,
   type ReissueOutcome,
   type ReissuedDocument,
 } from './executed-document-reissue.js';
@@ -749,11 +751,50 @@ export class ExecutionService implements ExecutionProducerPort {
   //     ExecutionCertificateReissue and recorded as EXECUTION_CERTIFICATE_REISSUED.
   // `apply: false` (the default for the ops command) renders and reports the hashes and
   // writes nothing. One reissue per envelope: a second run reports already_reissued.
+  // M-A13 R-1b — documents with a TYPED SIGNATURE / INITIALS value stored as an image data URL.
+  private async typedImageDocs(tenant_id: string, originals: ReadonlyArray<{ envelope_document_id: string }>): Promise<Set<string>> {
+    const affected = await this.prisma.signatureField.findMany({
+      where: {
+        tenant_id,
+        envelope_document_id: { in: originals.map((o) => o.envelope_document_id) },
+        signature_method: 'TYPED',
+        field_type: { in: [...REISSUE_MARK_FIELD_TYPES] },
+        value: { startsWith: 'data:image' },
+      },
+      select: { envelope_document_id: true },
+    });
+    return new Set(affected.map((f) => f.envelope_document_id));
+  }
+
+  // FORM-FLATTEN-1 A1 RA-1 — documents whose stored source still carries a live PDF form (its
+  // signed copy was drawn under the form's widgets). Read-only.
+  private async formCoveredDocs(
+    tenant_id: string,
+    full: EnvelopeFull,
+    originals: ReadonlyArray<{ envelope_document_id: string }>,
+  ): Promise<Set<string>> {
+    const executed = new Set(originals.map((o) => o.envelope_document_id));
+    const out = new Set<string>();
+    for (const doc of full.documents) {
+      if (!executed.has(doc.id)) continue;
+      const source = await this.source.getSourcePdf({
+        tenant_id,
+        source_mode: doc.source_mode === 'OWNED' ? 'OWNED' : 'CORE_REF',
+        document_ref: doc.document_ref,
+        document_revision_ref: doc.document_revision_ref,
+        source_object_key: doc.source_object_key,
+      });
+      if ((await formWidgetCount(source)).widgets > 0) out.add(doc.id);
+    }
+    return out;
+  }
+
   async reissueCorrected(
     tenant_id: string,
     envelope_id: string,
-    input: { reason: string; apply: boolean },
+    input: { reason: string; apply: boolean; cause?: ReissueCause },
   ): Promise<ReissueOutcome> {
+    const cause: ReissueCause = input.cause ?? 'typed_signature';
     const reason = input.reason.trim();
     if (reason.length === 0) throw new ExecutedDocumentReissueRefusedError(envelope_id, 'reason_required');
     const full = await this.repo.getEnvelopeFull(tenant_id, envelope_id);
@@ -772,17 +813,7 @@ export class ExecutionService implements ExecutionProducerPort {
     const prior = await this.prisma.executionCertificateReissue.findUnique({ where: { envelope_id }, select: { id: true } });
     if (prior !== null) return { envelope_id, status: 'already_reissued', documents: [], certificate: null };
 
-    const affected = await this.prisma.signatureField.findMany({
-      where: {
-        tenant_id,
-        envelope_document_id: { in: originals.map((o) => o.envelope_document_id) },
-        signature_method: 'TYPED',
-        field_type: { in: [...REISSUE_MARK_FIELD_TYPES] },
-        value: { startsWith: 'data:image' },
-      },
-      select: { envelope_document_id: true },
-    });
-    const affectedDocs = new Set(affected.map((f) => f.envelope_document_id));
+    const affectedDocs = cause === 'form_covered' ? await this.formCoveredDocs(tenant_id, full, originals) : await this.typedImageDocs(tenant_id, originals);
     if (affectedDocs.size === 0) return { envelope_id, status: 'not_affected', documents: [], certificate: null };
 
     const { signatureIds, stampFor } = await this.signatureStamps(tenant_id, envelope_id);
@@ -824,6 +855,10 @@ export class ExecutionService implements ExecutionProducerPort {
     const correction: RenderBlock[] = [
       { type: 'HEADING', text: 'Correction' },
       { type: 'TEXT', text: `This certificate was reissued at ${reissuedAt.toISOString()}. Reason: ${reason}` },
+      // FORM-FLATTEN-1 A1 RA-1 — the cause of a form-covered reissue is named.
+      ...(cause === 'form_covered'
+        ? [{ type: 'TEXT', text: 'Cause: the original copy kept the source PDF\'s fillable form fields, which covered the signatures and values in PDF viewers. The corrected copy draws those fields into the page first.' } satisfies RenderBlock]
+        : []),
       { type: 'TEXT', text: `It replaces certificate ${originalCert.certificate_sha256}, which is kept unchanged.` },
       ...corrected.map((c): RenderBlock => ({
         type: 'TEXT',

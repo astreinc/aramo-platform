@@ -81,6 +81,8 @@ export { ExecutionService } from './lib/execution.service.js';
 export {
   findReissueInventory,
   ExecutedDocumentReissueRefusedError,
+  REISSUE_CAUSES,
+  type ReissueCause,
   REISSUE_MARK_FIELD_TYPES,
   type AffectedExecutedDocument,
   type ReissueInventory,
