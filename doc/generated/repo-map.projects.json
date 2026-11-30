@@ -7057,6 +7057,12 @@
       },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/api/src/tests/fixed-preview-1-a1-preview-pdf.unit.spec.ts",
+        "project": "api",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/api/src/tests/general-talent-contact-template.service.spec.ts",
         "project": "api",
         "status": "excluded"
@@ -11089,6 +11095,12 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/api/src/tests/field-parity-p2-import.unit.spec.ts",
+        "project": "api",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/api/src/tests/fixed-preview-1-a1-preview-pdf.unit.spec.ts",
         "project": "api",
         "status": "excluded"
       },
@@ -17015,6 +17027,12 @@
     ],
     "@aramo/technical-screening": [{ "project": "api", "status": "production" }],
     "@aramo/template-content": [
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/api/src/tests/fixed-preview-1-a1-preview-pdf.unit.spec.ts",
+        "project": "api",
+        "status": "excluded"
+      },
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/api/src/tests/rtr-html-content.unit.spec.ts",

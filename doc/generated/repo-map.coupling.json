@@ -36418,6 +36418,11 @@
     {
       "from": "package.json",
       "status": "unscoped",
+      "to": "apps/sign-service/src/ops/form-covered-inventory.ts"
+    },
+    {
+      "from": "package.json",
+      "status": "unscoped",
       "to": "apps/sign-service/src/ops/validate-artifact-custody.ts"
     },
     { "from": "package.json", "status": "unscoped", "to": "ci/scripts/check-api-spec-location.ts" },
