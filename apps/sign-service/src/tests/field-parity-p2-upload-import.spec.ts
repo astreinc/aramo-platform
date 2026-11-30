@@ -99,6 +99,17 @@ describe('FIELD-PARITY-1 P2-5 / P2-6 — Sign upload flags', () => {
     expect(h.repo.addDraftDocument.mock.calls[0]?.[0]).not.toHaveProperty('fields');
   });
 
+  // FORM-FLATTEN-1 FF-3 — after the gate accepts, a fillable PDF's live form is drawn into its
+  // pages, so no widget can later cover the signed copy's values (envelope 11bb8166).
+  it('flags off: a clean fillable PDF is stored flattened (no /AcroForm, no widgets)', async () => {
+    const h = harness();
+    await h.svc.upload(AUTH, 'e1', { filename: 'a.pdf', content_base64: b64(await formPdf()) }, 'r');
+    const stored = await PDFDocument.load(h.stored[0]!);
+    expect(stored.catalog.lookup(N('AcroForm'))).toBeUndefined();
+    expect(stored.getPage(0).node.lookup(N('Annots'))).toBeUndefined();
+    expect(h.repo.addDraftDocument.mock.calls[0]?.[0]).not.toHaveProperty('fields');
+  });
+
   it('flags off: a fillable PDF with JavaScript is refused exactly as before', async () => {
     const h = harness();
     await expect(h.svc.upload(AUTH, 'e1', { filename: 'a.pdf', content_base64: b64(await formPdf({ active: true })) }, 'r')).rejects.toMatchObject({

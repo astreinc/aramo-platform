@@ -8,6 +8,7 @@ import {
   UnsafePdfError,
   type PdfProblem,
   extractTextLayer,
+  flattenPdfForm,
   importPdfForm,
   readPageFrames,
   removeAndCoverTextTags,
@@ -153,9 +154,22 @@ export interface PreparedFixedFormPdf {
  *                    text_tag_text_not_removed); the changed PDF passes the gate again.
  * With both false this is acceptFixedFormPdf on the upload, unchanged.
  */
+/**
+ * FORM-FLATTEN-1 FF-3 — after the gate ACCEPTED the upload (its decision is unchanged): a
+ * fillable PDF's live form is drawn into its pages, and the flattened bytes pass the gate again
+ * so the stored hash, size and pages are those of the bytes stored. A digitally signed form is
+ * kept as it is. A PDF without a form: the same acceptance back.
+ */
+async function flattenAccepted(accepted: AcceptedFixedFormPdf, requestId: string): Promise<AcceptedFixedFormPdf> {
+  const flat = await flattenPdfForm(accepted.bytes, { keepSigned: true });
+  if (!flat.changed) return accepted;
+  const again = await acceptFixedFormPdf(flat.bytes, requestId);
+  return { ...again, attachments_removed: accepted.attachments_removed };
+}
+
 export async function prepareFixedFormPdf(bytes: Uint8Array, opts: FixedFormImportOptions, groupKeysTaken: Set<string>, requestId: string): Promise<PreparedFixedFormPdf> {
   if (!opts.import_fields && !opts.apply_text_tags) {
-    const accepted = await acceptFixedFormPdf(bytes, requestId);
+    const accepted = await flattenAccepted(await acceptFixedFormPdf(bytes, requestId), requestId);
     return { bytes: accepted.bytes, accepted, fields: [], warnings: [], stripped: [], attachments_removed: accepted.attachments_removed };
   }
   // The size limit first: nothing larger than a fixed form is parsed.
@@ -178,7 +192,9 @@ export async function prepareFixedFormPdf(bytes: Uint8Array, opts: FixedFormImpo
       throw e;
     }
   }
+  // FORM-FLATTEN-1 FF-3 — without the import the form is flattened here (the import already did).
   let accepted = await acceptFixedFormPdf(work, requestId);
+  if (!opts.import_fields) accepted = await flattenAccepted(accepted, requestId);
   // PDF-ATTACH-1 — continue from the accepted bytes (attached files removed).
   work = accepted.bytes;
   const attachments_removed = accepted.attachments_removed;

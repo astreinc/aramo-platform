@@ -21,6 +21,7 @@ import {
 } from './document-rendering.port.js';
 import { InlineFieldTooWideError, RenderFailedError } from './errors.js';
 import { SIGNATURE_SCRIPT_FONT_BASE64 } from './fonts/signature-script.font.js';
+import { flattenPdfForm } from './pdf-form-flatten.js';
 
 // DOC-2 boundary 5 — the pdf-lib implementation of DocumentRenderingPort. pdf-lib
 // is the initial engine and is confined to THIS file. Determinism is DESIGNED:
@@ -880,9 +881,13 @@ export class PdfLibDocumentRenderingAdapter implements DocumentRenderingPort {
   ): Promise<RenderedOutput> {
     const source_artifact_sha256 = sha256Hex(sourcePdf);
     try {
+      // FORM-FLATTEN-1 FF-2 — a fillable source's live form is drawn into its pages FIRST, so a
+      // viewer never paints an empty field over the signatures and values drawn below. A
+      // source without a form is used exactly as given (byte-identical output as before).
+      const { bytes: base } = await flattenPdfForm(sourcePdf);
       // NEVER ignoreEncryption — an encrypted source throws here (defence in
       // depth atop the safe-upload pipeline).
-      const doc = await PDFDocument.load(sourcePdf);
+      const doc = await PDFDocument.load(base);
       this.pinMetadata(doc);
       const font = await doc.embedFont(StandardFonts.Helvetica);
       // PX-2 — the handwriting font is embedded only when a placement asks for it,

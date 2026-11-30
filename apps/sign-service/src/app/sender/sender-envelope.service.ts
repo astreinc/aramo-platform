@@ -67,7 +67,7 @@ import {
   AUTO_REMINDER_CADENCE,
   canSetAutoReminders,
 } from '@aramo/sign-client';
-import { SafePdfPipeline, UnsafePdfError } from '@aramo/documents-rendering';
+import { SafePdfPipeline, UnsafePdfError, flattenPdfForm } from '@aramo/documents-rendering';
 import { checkboxGroupIssues, fieldConditionIssues, fieldTypesFor, fieldValueRefusal, isFieldKey, parseFieldSettings, senderFilledFieldsEnabled, FIELD_KEY_MAX, type FieldCondition, type FieldImportWarning } from '@aramo/sign-fields';
 import { PDFDocument } from 'pdf-lib';
 
@@ -1126,7 +1126,9 @@ export class SenderEnvelopeService {
     let accepted: Uint8Array;
     let imported: { rows: BoundImportedField[]; warnings: FieldImportWarning[]; stripped: string[] } | null = null;
     if (!importing) {
-      accepted = await gate(bytes);
+      // FORM-FLATTEN-1 FF-3 — after the gate accepts: a fillable PDF's live form is drawn into
+      // its pages (a digitally signed form is kept as it is). The import path already flattens.
+      accepted = (await flattenPdfForm(await gate(bytes), { keepSigned: true })).bytes;
     } else {
       const env = await this.repo.getEnvelopeDetail(auth.tenant_id, envelope_id);
       const existing = env.documents.flatMap((d) => d.fields);

@@ -74,3 +74,6 @@ export {
   type PageGraphicRect,
   type PageGraphics,
 } from './lib/text-layer.js';
+
+// FORM-FLATTEN-1 FF-1 — a fillable PDF's live form drawn into its pages (uploads + executed render).
+export { flattenPdfForm, formWidgetCount, type FlattenedPdfForm } from './lib/pdf-form-flatten.js';

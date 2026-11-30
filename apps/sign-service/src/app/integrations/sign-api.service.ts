@@ -17,7 +17,7 @@ import {
 import { ESIGN_SCOPE } from '@aramo/identity';
 import { EMAIL_PATTERN, VOID_REASON_MAX, voidReasonProblem } from '@aramo/sign-client';
 import { AllowanceService, ESIGN_ENVELOPE_ALLOWANCE, SIGN_PRODUCT_KEY } from '@aramo/subscription';
-import { SafePdfPipeline, UnsafePdfError } from '@aramo/documents-rendering';
+import { SafePdfPipeline, UnsafePdfError, flattenPdfForm } from '@aramo/documents-rendering';
 import type { ProviderFieldInput } from '@aramo/documents-contracts';
 import { PDFDocument } from 'pdf-lib';
 
@@ -296,6 +296,9 @@ export class SignApiService {
           if (e instanceof UnsafePdfError) throw bad(requestId, `document ${i + 1} can't be used: ${e.message}`, { index: i, reason: 'unsafe_pdf', pdf_problem: e.problem });
           throw e;
         }
+        // FORM-FLATTEN-1 FF-3 — after the gate accepts: a fillable PDF's live form is drawn
+        // into its pages (a digitally signed form is kept as it is).
+        accepted = (await flattenPdfForm(accepted, { keepSigned: true })).bytes;
         const pdf = await PDFDocument.load(accepted);
         const filename = typeof o['filename'] === 'string' && o['filename'] !== '' ? o['filename'].slice(0, 200) : 'document.pdf';
         docs.push({ kind: 'upload', bytes: accepted, title, filename, ordinal, pages: pdf.getPages().map((p) => ({ width: p.getWidth(), height: p.getHeight() })) });

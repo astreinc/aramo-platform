@@ -40040,6 +40040,7 @@
       ]
     },
     { "name": "sign:executed-reissue", "references": [] },
+    { "name": "sign:form-covered-inventory", "references": [] },
     { "name": "sign:validate-artifact-custody", "references": [] },
     {
       "name": "test",
@@ -40166,6 +40167,7 @@
     "prisma:validate-auth-storage",
     "prisma:validate-identity",
     "sign:executed-reissue",
+    "sign:form-covered-inventory",
     "sign:validate-artifact-custody",
     "tests:integration",
     "usage:rollup"

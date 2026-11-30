@@ -981,6 +981,8 @@
       "extractPageGraphics",
       "extractTextLayer",
       "findPdfAttachment",
+      "flattenPdfForm",
+      "formWidgetCount",
       "importPdfForm",
       "inlineFieldMaxWidth",
       "isFieldRun",
@@ -2814,6 +2816,7 @@
       "FIELD_TYPE_KEYS",
       "FIELD_VALIDATIONS",
       "FIELD_VALUE_REFUSAL_REASONS",
+      "FIXED_FORM_PREVIEW_NOTE",
       "FOLDERS_PER_USER_MAX",
       "FOLDER_COPY",
       "FOLDER_NAME_MAX",
@@ -2963,6 +2966,7 @@
       "isFieldTypeKey",
       "isFieldTypeOn",
       "isFieldValueRefusalReason",
+      "isFixedFormPreview",
       "isIsoDate",
       "isLinkSigner",
       "isPartyDeletable",
@@ -15825,6 +15829,11 @@
       },
       {
         "from": "mobile/sign/src/features/signing/signingMachine.ts",
+        "project": "sign-mobile",
+        "status": "unscoped"
+      },
+      {
+        "from": "mobile/sign/src/features/templates/__tests__/TemplatesList.test.tsx",
         "project": "sign-mobile",
         "status": "unscoped"
       },
