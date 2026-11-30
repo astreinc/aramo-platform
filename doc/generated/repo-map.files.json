@@ -6629,6 +6629,7 @@
     "libs/sign/src/lib/executed-artifact-ledger.ts",
     "libs/sign/src/lib/executed-document-reissue.ts",
     "libs/sign/src/lib/execution.service.ts",
+    "libs/sign/src/lib/form-covered-inventory.ts",
     "libs/sign/src/lib/guest-saved-marks.repository.ts",
     "libs/sign/src/lib/hash-chain.ts",
     "libs/sign/src/lib/identity-verification/identity-gate.ts",
