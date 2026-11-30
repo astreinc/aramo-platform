@@ -10,6 +10,8 @@ import {
   VOID_REASON_MAX,
   autoReminderStatusLine,
   canSetAutoReminders,
+  deleteBlockMessage,
+  deleteBlockReason,
   nextReminderAt,
   purgeBannerLine,
   purgeConfirmed,
@@ -110,6 +112,8 @@ export function EnvelopeDetail() {
   const purge = env.purge ?? null;
   const purged = purge?.state === 'EXECUTED';
   const canDelete = actions.delete;
+  // WEB-DELETED-1 A2 (UAT DEL-05 / DEL-09) — why Delete is not offered (the shared rule).
+  const deleteBlock = deleteBlockReason(env, actions);
   const live = OPEN.has(env.status);
   // UAT SND-14 (SND-2) — @aramo/sign-client's rule (the app's): a signer can be reminded now only
   // when the server's can_remind is true AND reminder_available_at has passed. can_remind stays
@@ -311,18 +315,18 @@ export function EnvelopeDetail() {
               <Icon name="trash" size={14} /> Delete
             </Btn>
           ) : null}
-          {/* UAT DEL-09 — an open envelope can't be deleted (Retention R-10: finished envelopes
-              only). Say why instead of hiding the action. */}
-          {!canDelete && live && actions.void ? (
-            <Btn disabled title={DELETE_WHEN_FINISHED} aria-describedby="delete-when-finished" data-testid="delete-envelope-disabled">
+          {/* UAT DEL-09 / DEL-05 — an open envelope, or one another application manages, can't be
+              deleted here. Say why instead of hiding the action. */}
+          {deleteBlock !== null ? (
+            <Btn disabled title={deleteBlockMessage(deleteBlock, env.source_application)} aria-describedby="delete-when-finished" data-testid="delete-envelope-disabled">
               <Icon name="trash" size={14} /> Delete
             </Btn>
           ) : null}
         </div>
       </div>
-      {!canDelete && live && actions.void ? (
+      {deleteBlock !== null ? (
         <p id="delete-when-finished" className="sg-help" style={{ marginTop: 0, textAlign: 'right' }} data-testid="delete-when-finished">
-          {DELETE_WHEN_FINISHED}
+          {deleteBlockMessage(deleteBlock, env.source_application)}
         </p>
       ) : null}
       {purge !== null && purge.state !== 'DEQUEUED' ? (

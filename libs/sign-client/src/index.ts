@@ -534,3 +534,6 @@ export {
   type ListSort,
   type StatusIcon,
 } from './lib/agreements.js';
+
+// WEB-DELETED-1 A2 — why Delete is not offered (web + app).
+export { SIGN_SOURCE_APPLICATION, deleteBlockMessage, deleteBlockReason, type DeleteBlockReason } from './lib/envelope-delete.js';

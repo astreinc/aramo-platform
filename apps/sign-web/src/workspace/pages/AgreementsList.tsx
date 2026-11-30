@@ -9,10 +9,11 @@ import {
   FILTER_LABEL,
   RANGES,
   RANGE_LABEL,
-  SIGNABLE_ENVELOPE_STATUSES,
   SORTS,
   SORT_LABEL,
   asListRange,
+  deleteBlockMessage,
+  deleteBlockReason,
   filterAgreements,
   filterFromLegacyTab,
   inboxActionsOf,
@@ -33,8 +34,6 @@ import { Btn, ErrorBox, Icon, LinkBtn, Loading, PurgeTag, Sel, StatusPill, TextI
 import { useWorkspace } from '../workspace';
 import { MoveToFolderDialog, type FolderTarget } from '../folder-picker';
 
-import { DELETE_WHEN_FINISHED } from './EnvelopeDetail';
-
 // WEB-AGREEMENTS-1 (Aramo-Sign-Web-Agreements-1-Directive-v1_0-LOCKED) WA-3 — the web Envelopes
 // list follows the app's Agreements model, by the ONE shared rule (@aramo/sign-client
 // agreements.ts): the envelopes the user sent AND the documents they received, in one list with
@@ -49,7 +48,6 @@ import { DELETE_WHEN_FINISHED } from './EnvelopeDetail';
 type Row = AgreementRow<EnvelopeRow, InboxItem>;
 type Inbox = { waiting: InboxItem[]; completed: InboxItem[]; other: InboxItem[] };
 
-const OPEN: ReadonlySet<string> = new Set(SIGNABLE_ENVELOPE_STATUSES);
 const TABS: readonly ListFilter[] = [...CHIP_FILTERS, 'voided'];
 
 export function AgreementsList() {
@@ -204,9 +202,9 @@ export function AgreementsList() {
               <Icon name="trash" />
             </LinkBtn>
           ) : null}
-          {OPEN.has(e.status) && a.void ? (
-            // UAT DEL-09 — shown disabled with the reason, instead of hidden.
-            <LinkBtn disabled aria-label={`Delete ${e.subject}: ${DELETE_WHEN_FINISHED}`} title={DELETE_WHEN_FINISHED} data-testid={`delete-disabled-${e.id}`} style={{ opacity: 0.4, cursor: 'not-allowed' }}>
+          {deleteBlockReason(e, a) !== null ? (
+            // UAT DEL-09 / DEL-05 (WEB-DELETED-1 A2) — shown disabled with the reason, instead of hidden.
+            <LinkBtn disabled aria-label={`Delete ${e.subject}: ${deleteBlockMessage(deleteBlockReason(e, a)!, e.source_application)}`} title={deleteBlockMessage(deleteBlockReason(e, a)!, e.source_application)} data-testid={`delete-disabled-${e.id}`} style={{ opacity: 0.4, cursor: 'not-allowed' }}>
               <Icon name="trash" />
             </LinkBtn>
           ) : null}

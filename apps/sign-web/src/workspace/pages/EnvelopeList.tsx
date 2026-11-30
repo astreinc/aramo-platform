@@ -1,21 +1,19 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Dialog } from '@aramo/fe-foundation';
-import { DELETED_GROUPS_COPY, ENVELOPE_DELETE_COPY, SIGNABLE_ENVELOPE_STATUSES, listSignRoute, senderActionsOf } from '@aramo/sign-client';
+import { DELETED_GROUPS_COPY, ENVELOPE_DELETE_COPY, SIGNABLE_ENVELOPE_STATUSES, deleteBlockMessage, deleteBlockReason, listSignRoute, senderActionsOf } from '@aramo/sign-client';
 
 import { errorMessage, inboxApi, isInboxItemNotFound, senderApi, sourceLabel, type EnvelopeList as EnvelopeListData, type EnvelopeRow, type EnvelopeStatus } from '../api';
 import { Btn, Check, ErrorBox, Icon, LinkBtn, Loading, PurgeTag, Sel, StatusPill, TextIn, fmtDate, rel } from '../ui';
 import { useWorkspace } from '../workspace';
 import { MoveToFolderDialog, type FolderTarget } from '../folder-picker';
 
-import { DELETE_WHEN_FINISHED } from './EnvelopeDetail';
 import { ReceivedDeleted } from './ReceivedDeleted';
 
 // Retention and Purge (DocuSign parity) — Delete moves a finished envelope to this
 // organization's Deleted folder only (other parties keep theirs); Restore brings it back until
 // a purge has run. Client Rule Consolidation C3 — every row action (Sign, Delete, Restore,
 // Delete draft, open in the editor) shows only when the server's row `actions` allows it.
-const OPEN: ReadonlySet<string> = new Set(SIGNABLE_ENVELOPE_STATUSES);
 // A draft (never sent) is deleted outright with its documents, as on mobile; there is no
 // Deleted folder copy to restore.
 type PendingAction = 'delete' | 'restore' | 'delete-draft';
@@ -335,9 +333,9 @@ export function EnvelopeList({ folder, title, headActions }: { folder?: string; 
                           <Icon name="trash" />
                         </LinkBtn>
                       ) : null}
-                      {!deleted && OPEN.has(e.status) && actions.void ? (
-                        // UAT DEL-09 — shown disabled with the reason, instead of hidden.
-                        <LinkBtn disabled aria-label={`Delete ${e.subject}: ${DELETE_WHEN_FINISHED}`} title={DELETE_WHEN_FINISHED} data-testid={`delete-disabled-${e.id}`} style={{ opacity: 0.4, cursor: 'not-allowed' }}>
+                      {!deleted && deleteBlockReason(e, actions) !== null ? (
+                        // UAT DEL-09 / DEL-05 (WEB-DELETED-1 A2) — shown disabled with the reason, instead of hidden.
+                        <LinkBtn disabled aria-label={`Delete ${e.subject}: ${deleteBlockMessage(deleteBlockReason(e, actions)!, e.source_application)}`} title={deleteBlockMessage(deleteBlockReason(e, actions)!, e.source_application)} data-testid={`delete-disabled-${e.id}`} style={{ opacity: 0.4, cursor: 'not-allowed' }}>
                           <Icon name="trash" />
                         </LinkBtn>
                       ) : null}

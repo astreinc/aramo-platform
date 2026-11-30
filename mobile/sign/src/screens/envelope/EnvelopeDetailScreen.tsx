@@ -9,7 +9,7 @@
 // HostedSigning screen), when FEATURES.hostedSigning and the server's
 // features.in_person_signing allow it.
 import { useFocusEffect } from '@react-navigation/native';
-import { AUTO_REMINDER_COPY, ENVELOPE_DELETE_COPY, PURGE_COPY, autoReminderStatusLine, canSetAutoReminders, senderActionsOf, type PurgeLevel } from '@aramo/sign-client';
+import { AUTO_REMINDER_COPY, ENVELOPE_DELETE_COPY, PURGE_COPY, autoReminderStatusLine, canSetAutoReminders, deleteBlockMessage, deleteBlockReason, senderActionsOf, type PurgeLevel } from '@aramo/sign-client';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -211,6 +211,8 @@ export function EnvelopeDetailScreen({ route, navigation }: Props) {
   // C3 — the server's `actions` decide every button below (envelopeActions.actionsFor).
   const actions = actionsFor(detail);
   const serverActions = senderActionsOf(detail);
+  // WEB-DELETED-1 A2 (UAT DEL-05 / DEL-09, app = web) — why Delete is not offered (the shared rule).
+  const deleteBlock = deleteBlockReason(detail, serverActions);
   const shareTarget = sentShareTarget(detail.id, detail.subject, detail.status);
   const progress = progressOf(detail);
   const remindable = remindableSigners(detail);
@@ -645,6 +647,11 @@ export function EnvelopeDetailScreen({ route, navigation }: Props) {
             disabled={!online}
             onPress={() => void doTrashOrRestore('restore')}
           />
+        ) : null}
+        {deleteBlock !== null ? (
+          <Text testID="action-delete-blocked" style={{ color: t.color.textSecondary, fontSize: 14, textAlign: 'center', fontFamily: t.font.family }}>
+            {deleteBlockMessage(deleteBlock, detail.source_application)}
+          </Text>
         ) : null}
         {actions.moveToDeleted ? (
           <Button

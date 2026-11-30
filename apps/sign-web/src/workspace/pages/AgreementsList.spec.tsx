@@ -148,6 +148,17 @@ describe('Envelopes = Agreements (WEB-AGREEMENTS-1)', () => {
     await waitFor(() => expect(toast).toHaveBeenCalledWith('Moved to Deleted'));
   });
 
+  // WEB-DELETED-1 A2 (UAT DEL-05) — another application's envelope: Delete disabled with the reason.
+  it('an expired envelope sent from Aramo ATS shows a disabled Delete with the reason', async () => {
+    list.mockResolvedValue({ items: [sent('a1', 'EXPIRED', { source_application: 'aramo-ats', actions: acts() })], counts: {} });
+    inboxList.mockResolvedValue({ waiting: [], completed: [], other: [] });
+    show('/sign/envelopes?tab=done');
+    const btn = await screen.findByTestId('delete-disabled-a1');
+    expect(btn).toBeDisabled();
+    expect(btn).toHaveAttribute('title', 'Sent from Aramo ATS. Delete it in Aramo ATS.');
+    expect(screen.queryByTestId('delete-a1')).toBeNull();
+  });
+
   it('an empty filter says so with the shared empty state', async () => {
     list.mockResolvedValue({ items: [], counts: {} });
     inboxList.mockResolvedValue({ waiting: [], completed: [], other: [] });
