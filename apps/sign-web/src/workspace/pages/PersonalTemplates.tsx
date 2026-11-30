@@ -18,8 +18,9 @@ import {
 import { errorMessage, senderApi, type SenderTemplate } from '../api';
 import { SIGN_STUDIO_API, signTemplateGalleryApi, type SignGalleryItem, type SignStudioList } from '../template-studio-api';
 import { Btn, Empty, ErrorBox, Loading, fmtDate } from '../ui';
-import { PreviewPanel } from './Templates';
 import { useWorkspace } from '../workspace';
+
+import { PreviewPanel } from './Templates';
 
 // Aramo-TEMPLATE-PRODUCT-1 Implementation Directive v1.0 (LOCKED) §8.1–8.2 (R6) and §8.5 (R6-M) —
 // Templates for a PERSONAL account inside Aramo Sign (a Business account keeps the existing list
