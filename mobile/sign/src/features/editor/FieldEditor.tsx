@@ -156,6 +156,8 @@ export interface SelfSignChrome {
   readonly armRequest?: { readonly type: AuthoringFieldType; readonly id: number } | null;
   /** A placed field was tapped (e.g. an unadopted signature opens the adopt sheet). */
   readonly onFieldTap?: (field: EditorField) => void;
+  /** APP-SELFSIGN-PANEL-2 A1 — close the selected field's value editor (once per id): after Save. */
+  readonly deselectRequest?: number | null;
 }
 
 const SELF_INK = '#0D1B4C';
@@ -409,6 +411,15 @@ export function FieldEditor({
     // Once per request id.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [armId]);
+
+  // APP-SELFSIGN-PANEL-2 A1 — Save in the value editor closes it (once per request id), so the
+  // tool row and Finish come back without a tap on the page (which would place a field).
+  const deselectId = selfSign?.deselectRequest ?? null;
+  useEffect(() => {
+    if (deselectId !== null) dispatch({ type: 'select', key: null });
+    // Once per request id.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [deselectId]);
 
   // M-A19 — every tool in one horizontally scrolling row (the Sign Document row), then the
   // FIELD-PARITY-1 P3 tools (Send flow only).
@@ -854,11 +865,23 @@ function SelfSignLayout({
   const resizedBy = Math.max(0, heights.full - heights.current);
   const findBottom = Math.max(0, keyboard - resizedBy - sheetHeight);
   const sheetLift = find.open ? 0 : Math.max(0, keyboard - resizedBy - bottomInset);
-  // APP-SELFSIGN-PANEL-1 (UAT date picker) — the selected field's value editor scrolls inside a
-  // capped area, so a tall editor (the DATE month grid and its Save) never pushes the panel past
-  // the screen or under the navigation bar; the tools, page controls and Finish stay visible.
+  // APP-SELFSIGN-PANEL-1 / -2 (UAT date picker) — the selected field's value editor scrolls inside
+  // the room actually left (measured: the editor, the banner/toolbar above, the canvas minimum
+  // and the panel's fixed parts), so a tall editor (the DATE month grid and its Save) never pushes
+  // the panel past the screen or under the navigation bar; the tools, page controls and Finish
+  // stay visible. While a value editor is open the canvas may shrink to 25% (P2-1).
   const { height: windowHeight } = useWindowDimensions();
-  const extraMax = Math.round(windowHeight * SELF_EXTRA_MAX_SHARE);
+  const editing = extra !== null && extra !== undefined && extra !== false;
+  const [topHeight, setTopHeight] = useState(0);
+  const [panelHeight, setPanelHeight] = useState(0);
+  const [extraHeight, setExtraHeight] = useState(0);
+  const extraMax = selfExtraMaxHeight({
+    editorHeight: heights.current,
+    topHeight,
+    panelFixedHeight: Math.max(0, panelHeight - (editing ? extraHeight : 0)),
+    canvasMinShare: editing ? SELF_CANVAS_MIN_EDITING : SELF_CANVAS_MIN,
+    windowHeight,
+  });
   return (
     <View
       style={styles.fill}
@@ -868,6 +891,7 @@ function SelfSignLayout({
         setHeights((x) => ({ full: Math.max(x.full, h), current: h }));
       }}
     >
+      <View onLayout={(e) => setTopHeight(e.nativeEvent.layout.height)}>
       {chrome.banner ?? (
         <View style={styles.selfToolbar}>
           {findEnabled ? (
@@ -884,7 +908,8 @@ function SelfSignLayout({
           ) : null}
         </View>
       )}
-      <View style={[styles.fill, styles.canvasMin]}>
+      </View>
+      <View style={[styles.fill, editing ? styles.canvasMinEditing : styles.canvasMin]}>
         {canvas}
         {page && !find.open ? (
           <Text
@@ -900,7 +925,10 @@ function SelfSignLayout({
       </View>
       <View
         testID="editor-panel"
-        onLayout={(e) => setSheetHeight(e.nativeEvent.layout.height - SELF_SHEET_OVERLAP - sheetLift)}
+        onLayout={(e) => {
+          setSheetHeight(e.nativeEvent.layout.height - SELF_SHEET_OVERLAP - sheetLift);
+          setPanelHeight(e.nativeEvent.layout.height);
+        }}
         style={[styles.selfSheet, { paddingBottom: 12 + bottomInset + sheetLift }]}
       >
         <View style={styles.selfHandle} />
@@ -908,6 +936,7 @@ function SelfSignLayout({
           <ScrollView
             testID="self-selection"
             style={[styles.noShrink, { maxHeight: extraMax }]}
+            onLayout={(e) => setExtraHeight(e.nativeEvent.layout.height)}
             contentContainerStyle={styles.selfExtra}
             keyboardShouldPersistTaps="handled"
             nestedScrollEnabled
@@ -1351,6 +1380,30 @@ function CheckboxSettings({
 
 /** APP-SELFSIGN-PANEL-1 — the share of the window the self-sign value editor may take. */
 export const SELF_EXTRA_MAX_SHARE = 0.4;
+/** APP-SELFSIGN-PANEL-2 — the canvas minimum (share of the editor) normally and while a value editor is open. */
+export const SELF_CANVAS_MIN = 0.5;
+export const SELF_CANVAS_MIN_EDITING = 0.25;
+/** The value editor's floor (a usable editor even on the smallest screen). */
+export const SELF_EXTRA_MIN = 120;
+
+/**
+ * APP-SELFSIGN-PANEL-2 P2-2 — the value editor's maximum height: the room the measured layout
+ * leaves it (the editor height, minus the banner/toolbar above, the canvas minimum and the
+ * panel's fixed parts, plus the panel's overlap onto the canvas), never below a usable floor and
+ * never more than the old window share. Before the first measure, a conservative quarter of the
+ * window. Pure.
+ */
+export function selfExtraMaxHeight(m: {
+  readonly editorHeight: number;
+  readonly topHeight: number;
+  readonly panelFixedHeight: number;
+  readonly canvasMinShare: number;
+  readonly windowHeight: number;
+}): number {
+  if (m.editorHeight <= 0) return Math.round(m.windowHeight * 0.25);
+  const room = m.editorHeight - m.topHeight - m.editorHeight * m.canvasMinShare + SELF_SHEET_OVERLAP - m.panelFixedHeight;
+  return Math.max(SELF_EXTRA_MIN, Math.min(Math.round(room), Math.round(m.windowHeight * SELF_EXTRA_MAX_SHARE)));
+}
 
 const styles = StyleSheet.create({
   input: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, minHeight: 44, fontSize: 16 },
@@ -1382,6 +1435,7 @@ const styles = StyleSheet.create({
   zoomText: { minWidth: 48, textAlign: 'center', fontSize: 15 },
   canvas: { paddingVertical: 16 },
   canvasMin: { minHeight: '50%' },
+  canvasMinEditing: { minHeight: '25%' },
   canvasMinCompact: { minHeight: '35%' },
   noShrink: { flexGrow: 0, flexShrink: 0 },
   hscroll: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: 16 },

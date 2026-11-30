@@ -239,6 +239,8 @@ export function SelfSignScreen() {
   // Remounts the editor when fields change from outside it (suggestions undone).
   const [editorKey, setEditorKey] = useState(0);
   const [armRequest, setArmRequest] = useState<{ type: AuthoringFieldType; id: number } | null>(null);
+  // APP-SELFSIGN-PANEL-2 A1 — Save closes the value editor (the editor deselects once per id).
+  const [deselectRequest, setDeselectRequest] = useState<number | null>(null);
   /** The editor reads its fields once: remount it when they change from outside. */
   function remountEditor(): void {
     setArmRequest(null);
@@ -547,7 +549,10 @@ export function SelfSignScreen() {
           field={asSigningField(f)}
           initial={edits[f.key] ?? ''}
           dateFormat={selfCtx.dateFormat}
-          onSave={(v) => setEdits((e) => ({ ...e, [f.key]: v }))}
+          onSave={(v) => {
+            setEdits((e) => ({ ...e, [f.key]: v }));
+            setDeselectRequest((n) => (n ?? 0) + 1);
+          }}
         />
       );
     }
@@ -866,6 +871,7 @@ export function SelfSignScreen() {
             finishDisabled: !online,
             armRequest,
             onFieldTap,
+            deselectRequest,
           }}
         />
         <AdoptSignatureSheet
