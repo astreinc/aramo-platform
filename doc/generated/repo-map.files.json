@@ -3351,6 +3351,7 @@
     "apps/sign-web/src/workspace/pages/SignPreferences.tsx",
     "apps/sign-web/src/workspace/pages/SmsCertification.tsx",
     "apps/sign-web/src/workspace/pages/SmsConsent.spec.tsx",
+    "apps/sign-web/src/workspace/pages/SubjectFollows.spec.tsx",
     "apps/sign-web/src/workspace/pages/Templates.tsx",
     "apps/sign-web/src/workspace/pages/TermChoice.tsx",
     "apps/sign-web/src/workspace/pages/TextMessages.tsx",
