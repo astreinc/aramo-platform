@@ -2689,6 +2689,7 @@
       "evaluateSignerFieldRules",
       "fieldSettingColumns",
       "findDisclosure",
+      "findFormCoveredRows",
       "findReissueInventory",
       "formatPaymentAmount",
       "formatSignDate",
