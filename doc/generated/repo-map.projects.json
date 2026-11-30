@@ -2789,6 +2789,7 @@
       "DELEGATE_NAME_MAX",
       "DELEGATE_REASON_MAX",
       "DELETED_FOLDER",
+      "DELETED_GROUPS_COPY",
       "DROPDOWN_CHOICES_MAX",
       "E164_PATTERN",
       "EMAIL_CODE_OPTION",
@@ -15723,6 +15724,11 @@
       },
       {
         "from": "mobile/sign/src/features/inbox/allowance.ts",
+        "project": "sign-mobile",
+        "status": "unscoped"
+      },
+      {
+        "from": "mobile/sign/src/features/inbox/deletedInbox.ts",
         "project": "sign-mobile",
         "status": "unscoped"
       },

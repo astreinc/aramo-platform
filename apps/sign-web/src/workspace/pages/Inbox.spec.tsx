@@ -221,3 +221,28 @@ describe('Waiting for me — W2 inbox discovery', () => {
     expect(toast).toHaveBeenCalledWith('Restored to your inbox');
   });
 });
+
+// WEB-DELETED-1 WD-2 — inside the workspace, Waiting for me links to the Deleted page (its Received
+// group); standalone (no workspace, no Deleted page) keeps "Show deleted".
+describe('Waiting for me → Deleted (WEB-DELETED-1)', () => {
+  it('with a Deleted page: a "Deleted" link, no inline deleted list', async () => {
+    list.mockResolvedValue(lists());
+    render(
+      <MemoryRouter>
+        <InboxPage embedded deletedHref="/personal/envelopes/deleted" />
+      </MemoryRouter>,
+    );
+    const link = await screen.findByTestId('inbox-deleted-link');
+    expect(link).toHaveTextContent('Deleted');
+    expect(link).toHaveAttribute('href', '/personal/envelopes/deleted');
+    expect(screen.queryByTestId('inbox-show-deleted')).toBeNull();
+    expect(deletedList).not.toHaveBeenCalled();
+  });
+
+  it('standalone: "Show deleted" stays', async () => {
+    list.mockResolvedValue(lists());
+    show();
+    expect(await screen.findByTestId('inbox-show-deleted')).toBeInTheDocument();
+    expect(screen.queryByTestId('inbox-deleted-link')).toBeNull();
+  });
+});

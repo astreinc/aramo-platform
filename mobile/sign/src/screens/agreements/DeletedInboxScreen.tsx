@@ -7,7 +7,7 @@
 //     inbox, with Restore (web: Waiting for me → "Show deleted"). The sender is unaffected.
 // Each group loads, fails and refreshes on its own. A user who may not read sent envelopes (403)
 // sees the Received group only, as before.
-import { ENVELOPE_DELETE_COPY, senderActionsOf } from '@aramo/sign-client';
+import { DELETED_GROUPS_COPY, ENVELOPE_DELETE_COPY, senderActionsOf } from '@aramo/sign-client';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
 import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -151,7 +151,7 @@ export function DeletedInboxView({
       {showSent && sent ? (
         <View testID="deleted-sent" style={{ gap: 8 }}>
           <Text accessibilityRole="header" style={heading}>
-            Sent by me
+            {DELETED_GROUPS_COPY.sent_heading}
           </Text>
           <Text style={body}>{ENVELOPE_DELETE_COPY.deleted_help}</Text>
           {sent.loading ? (
@@ -187,12 +187,12 @@ export function DeletedInboxView({
             </Card>
           )}
           <Text accessibilityRole="header" style={[heading, { marginTop: 12 }]}>
-            Received
+            {DELETED_GROUPS_COPY.received_heading}
           </Text>
         </View>
       ) : null}
 
-      <Text style={body}>Envelopes you deleted from your inbox. Restore brings one back. The sender’s envelope isn’t affected.</Text>
+      <Text style={body}>{DELETED_GROUPS_COPY.received_help}</Text>
       {loading ? (
         <ActivityIndicator color={t.color.accent} />
       ) : failed ? (

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { logout, useToast } from '@aramo/fe-foundation';
-import { inboxActionsOf } from '@aramo/sign-client';
+import { DELETED_GROUPS_COPY, inboxActionsOf } from '@aramo/sign-client';
 
 import { INBOX_ITEM_CHANGED, errorMessage, inboxApi, isInboxItemNotFound, isUpcoming, tokenFromSigningLink, type InboxItem } from '../api';
 import { Btn, Icon, TextIn } from '../ui';
@@ -27,7 +27,9 @@ function when(iso: string | null): string {
 // sign-out). Standalone (/inbox) is for a signed-in recipient without a Sign workspace.
 // SIGN-FREE-PARITY-1 S7 — `folder`: only what the user put in that folder of theirs (the
 // folder page shows it under its sent envelopes: no heading, no add-link, no Deleted list).
-export function InboxPage({ embedded = false, folder }: { embedded?: boolean; folder?: string } = {}) {
+// WEB-DELETED-1 WD-2 — `deletedHref` (inside the workspace): removed items are listed on the Deleted
+// page's "Received" group, so this page only links there; standalone keeps "Show deleted".
+export function InboxPage({ embedded = false, folder, deletedHref }: { embedded?: boolean; folder?: string; deletedHref?: string } = {}) {
   const { show: toast } = useToast();
   const [data, setData] = useState<{ waiting: InboxItem[]; completed: InboxItem[]; other: InboxItem[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -220,8 +222,13 @@ export function InboxPage({ embedded = false, folder }: { embedded?: boolean; fo
           {data.waiting.some(isUpcoming) ? section('Upcoming', data.waiting.filter(isUpcoming), '', 'inbox-upcoming') : null}
           {section('Completed', data.completed, 'No completed documents yet.', 'inbox-completed')}
           {data.other.length > 0 ? section('Other', data.other, '', 'inbox-other') : null}
-          {/* M-A17 — the user's own Deleted list, with Restore. */}
-          {deleted === null ? (
+          {/* M-A17 — the user's own Deleted list, with Restore (WEB-DELETED-1: in the workspace, a link
+              to the Deleted page's Received group). */}
+          {deletedHref !== undefined ? (
+            <Link to={deletedHref} className="sg-btn sg-btn--ghost sg-btn--sm" data-testid="inbox-deleted-link">
+              {DELETED_GROUPS_COPY.link}
+            </Link>
+          ) : deleted === null ? (
             <Btn variant="ghost" size="sm" onClick={loadDeleted} data-testid="inbox-show-deleted">
               Show deleted
             </Btn>

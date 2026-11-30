@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Dialog } from '@aramo/fe-foundation';
-import { ENVELOPE_DELETE_COPY, SIGNABLE_ENVELOPE_STATUSES, listSignRoute, senderActionsOf } from '@aramo/sign-client';
+import { DELETED_GROUPS_COPY, ENVELOPE_DELETE_COPY, SIGNABLE_ENVELOPE_STATUSES, listSignRoute, senderActionsOf } from '@aramo/sign-client';
 
 import { errorMessage, inboxApi, isInboxItemNotFound, senderApi, sourceLabel, type EnvelopeList as EnvelopeListData, type EnvelopeRow, type EnvelopeStatus } from '../api';
 import { Btn, Check, ErrorBox, Icon, LinkBtn, Loading, PurgeTag, Sel, StatusPill, TextIn, fmtDate, rel } from '../ui';
@@ -9,6 +9,7 @@ import { useWorkspace } from '../workspace';
 import { MoveToFolderDialog, type FolderTarget } from '../folder-picker';
 
 import { DELETE_WHEN_FINISHED } from './EnvelopeDetail';
+import { ReceivedDeleted } from './ReceivedDeleted';
 
 // Retention and Purge (DocuSign parity) — Delete moves a finished envelope to this
 // organization's Deleted folder only (other parties keep theirs); Restore brings it back until
@@ -168,9 +169,15 @@ export function EnvelopeList({ folder, title, headActions }: { folder?: string; 
         ) : null}
       </div>
       {deleted ? (
-        <p className="sg-muted" style={{ marginTop: 0 }} data-testid="deleted-help">
-          {ENVELOPE_DELETE_COPY.deleted_help}
-        </p>
+        <>
+          {/* WEB-DELETED-1 WD-1 — two groups, as in the app: Sent by me, then Received. */}
+          <h2 style={{ fontSize: 15, fontWeight: 600, margin: '0 0 6px' }} data-testid="deleted-sent-heading">
+            {DELETED_GROUPS_COPY.sent_heading}
+          </h2>
+          <p className="sg-muted" style={{ marginTop: 0 }} data-testid="deleted-help">
+            {ENVELOPE_DELETE_COPY.deleted_help}
+          </p>
+        </>
       ) : null}
       {userFolder !== undefined ? (
         <h2 style={{ fontSize: 15, fontWeight: 600, margin: '0 0 10px' }}>
@@ -339,6 +346,7 @@ export function EnvelopeList({ folder, title, headActions }: { folder?: string; 
           </div>
         </section>
       ) : null}
+      {deleted ? <ReceivedDeleted toast={toast} /> : null}
       <MoveToFolderDialog target={moving} onClose={() => setMoving(null)} onDone={() => setReload((n) => n + 1)} toast={toast} />
       <Dialog
         open={pending !== null}

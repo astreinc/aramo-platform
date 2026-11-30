@@ -3,16 +3,20 @@
 //   GET  /v1/sign/inbox?folder=deleted          → { waiting, completed, other }
 //   POST /v1/sign/inbox/:id/return-to-inbox     → { restored: true }
 // Per user only: the sender and other recipients never see a change.
+import { DELETED_GROUPS_COPY } from '@aramo/sign-client';
+
 import { isApiError } from '../../api/errors';
 import type { WorkspaceClient } from '../../api/workspaceClient';
 
 import type { InboxItem } from './types';
 
+// WEB-DELETED-1 WD-3 — the Received group's wording is the shared copy (web ≡ app); only the
+// pull-to-refresh load failure is the app's own.
 export const DELETED_COPY = {
-  empty: 'Nothing deleted.',
-  restored: 'Restored to your inbox',
-  gone: 'This envelope is no longer in your Deleted list.',
-  failed: 'Couldn’t restore it. Try again.',
+  empty: DELETED_GROUPS_COPY.empty,
+  restored: DELETED_GROUPS_COPY.restored,
+  gone: DELETED_GROUPS_COPY.gone,
+  failed: DELETED_GROUPS_COPY.failed,
   loadFailed: 'Couldn’t load your deleted envelopes. Pull down to try again.',
 } as const;
 

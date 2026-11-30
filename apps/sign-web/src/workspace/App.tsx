@@ -27,7 +27,7 @@ import { ConsoleShell } from './shell';
 import { Btn, Loading } from './ui';
 import { LegalAcceptanceGate } from './legal/LegalAcceptance';
 import { LegalChangeNotice } from './legal/LegalChangeNotice';
-import { WorkspaceProvider, useSenderContext, type Workspace } from './workspace';
+import { WorkspaceProvider, useSenderContext, useWorkspace, type Workspace } from './workspace';
 import type { SenderContext } from './api';
 
 // Aramo Sign Personal (Free) — the published legal texts load as their own chunk
@@ -210,7 +210,7 @@ function Gate({ expected, actual, scopes }: { expected: Workspace; actual: Works
         <Route path="settings" element={<Navigate to="personal" replace />} />
         <Route path="settings/:section" element={<SettingsPage scopes={scopes} />} />
         {/* S-7 — documents sent TO this user, inside the workspace shell. */}
-        <Route path="inbox" element={<InboxPage embedded />} />
+        <Route path="inbox" element={<EmbeddedInbox />} />
         {/* TEMPLATE-PRODUCT-1 §8.1 — Templates for both workspaces (Personal: own Studio). */}
         <Route path="templates/*" element={<TemplatesPage />} />
         {expected === 'sign' ? (
@@ -245,4 +245,11 @@ function FullState({ title, children, testId }: { title: string; children?: Reac
       </div>
     </div>
   );
+}
+
+// WEB-DELETED-1 WD-2 — inside the workspace, Waiting for me links to the Deleted page (its
+// "Received" group) instead of listing removed items itself, as the app's Agreements screen does.
+function EmbeddedInbox() {
+  const { base } = useWorkspace();
+  return <InboxPage embedded deletedHref={`${base}/envelopes/deleted`} />;
 }
