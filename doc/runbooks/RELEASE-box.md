@@ -1,6 +1,6 @@
-# Aramo — Box Deploy Runbook v2.6
+# Aramo — Box Deploy Runbook v2.7
 
-**Status:** Canonical operational runbook — v2.6
+**Status:** Canonical operational runbook — v2.7 (v2.7: STEP 7 front-door check, FRONTDOOR-RESOLVE-1)
 **Scope:** Planned-window deploys to the single prod box (`/opt/aramo`), build-on-box model
 **Operating model:** `origin/main` = continuously integrated; production = deliberately released on
 planned windows. The box is NOT expected to track every head — deploy a *known* commit in a managed
@@ -323,6 +323,20 @@ docker ps --format 'table {{.Names}}\t{{.Status}}' | grep -E '<SERVICES pattern>
 `Up X seconds`, **STOP**, capture `docker logs --tail 40 <container>`, and consider ROLLBACK (below).
 (`aramo-prod-talent-intake-worker` reports `unhealthy` by design — it inherits the api image's TCP
 healthcheck but serves no port; for it the gate is `Up` without restarts.)
+
+**Front door reaches the recreated services (FRONTDOOR-RESOLVE-1).** nginx re-resolves api,
+auth-service, platform-admin and sign-service through Docker DNS every 10 s, so a recreated
+container is picked up without a reload. Prove it on every release, from outside the box:
+```
+curl -s -o /dev/null -w '%{http_code}\n' 'https://sign.aramo.ai/auth/sign/login?idp=google'   # expect 302
+curl -s -o /dev/null -w '%{http_code}\n' https://astre.aramo.ai/auth/org/login                # expect 302
+curl -s -o /dev/null -w '%{http_code}\n' https://manjal.aramo.ai/auth/org/login               # expect 302
+curl -s -o /dev/null -w '%{http_code}\n' https://sign.aramo.ai/v1/sign/inbox                  # expect 401
+```
+A 502 is a STOP: wait 10 s and retry once. If it persists, `docker exec aramo-prod-nginx nginx -t` and
+then `docker exec aramo-prod-nginx nginx -s reload` (fallback), and check `docker logs aramo-prod-nginx
+--since 5m | grep upstream`. On an nginx image older than FRONTDOOR-RESOLVE-1 the reload is MANDATORY
+after recreating any of those four services without nginx (the 2026-11-02 and 2026-12-01 502 incidents).
 
 Per-service logins in use (read-only; one row per login, no secrets printed):
 ```

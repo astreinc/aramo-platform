@@ -50,7 +50,9 @@ RUN npx nx build aramo-sign-web --skip-nx-cache
 # rides the new CI matrix entry at zero extra jobs. Everything here is discarded —
 # the runtime stage below carries nothing from this stage except the validated
 # nginx.conf (the COPY that also forces this gate to run).
-FROM nginx:stable-alpine AS conf-validate
+# FRONTDOOR-RESOLVE-1 (R-2) — exact version, never the floating stable tag: the template
+# relies on `server … resolve;` in upstream groups (open-source nginx >= 1.27.3).
+FROM nginx:1.30.8-alpine AS conf-validate
 RUN apk add --no-cache openssl
 COPY deploy/nginx/nginx.conf /etc/nginx/nginx.conf
 COPY deploy/nginx/templates/aramo.conf.template /tmp/aramo.conf.template
@@ -67,21 +69,15 @@ RUN set -eux; \
       -keyout "$NGINX_CERT_DIR/privkey.pem" -out "$NGINX_CERT_DIR/fullchain.pem"; \
     envsubst '${NGINX_TENANT_SERVER_NAME} ${NGINX_ADMIN_SERVER_NAME} ${NGINX_PORTAL_SERVER_NAME} ${NGINX_SIGN_SERVER_NAME} ${NGINX_AUTH_SERVER_NAME} ${NGINX_CERT_DIR}' \
       < /tmp/aramo.conf.template > /tmp/aramo.materialized.conf; \
-    # nginx (unlike the retired front door) resolves literal-hostname upstreams at config-test time;
-    # this build stage has no compose DNS and BuildKit mounts /etc/hosts read-only.
-    # Validate a COPY with the known upstream service names rewritten to loopback:
-    # the full config SYNTAX/structure (server_names, locations, headers, ssl,
-    # client_max_body_size) is checked, and the upstreams become resolvable. The
-    # SHIPPED template + runtime keep the literal `proxy_pass http://<svc>:<port>`
-    # VERBATIM (§2.2) — this rewrite touches only the build-time syntax test. A
-    # typo'd/unknown upstream name is NOT rewritten and still fails to resolve, so
-    # name errors are still caught.
-    sed -E 's#(proxy_pass http://)(api|auth-service|platform-admin|sign-service)(:)#\1127.0.0.1\3#g' \
-      /tmp/aramo.materialized.conf > /etc/nginx/conf.d/aramo.conf; \
+    # FRONTDOOR-RESOLVE-1 — every upstream is a `server <svc>:<port> resolve;` group, which
+    # nginx resolves at RUNTIME through Docker DNS (not at config-test time), so the
+    # materialized config is tested VERBATIM — no loopback rewrite. Upstream names are
+    # pinned by ci/scripts/verify-frontdoor-conf.ts (frontdoor:conf-check).
+    cp /tmp/aramo.materialized.conf /etc/nginx/conf.d/aramo.conf; \
     nginx -t
 
 # ---------- Stage 3: runtime nginx (SPAs + config baked in) ----------------------
-FROM nginx:stable-alpine AS runtime
+FROM nginx:1.30.8-alpine AS runtime
 # GLH-2-A (GLH-2 Release Integrity, R3) — stamp the exact source revision into the
 # artifact (OCI revision label). nginx runs no Node service, so there is no runtime
 # ARAMO_RELEASE_REVISION / /version surface here — the label is the provenance.
