@@ -12381,6 +12381,11 @@
     {
       "from": "deploy/nginx/Dockerfile",
       "status": "unscoped",
+      "to": "ci/scripts/verify-frontdoor-conf.ts"
+    },
+    {
+      "from": "deploy/nginx/Dockerfile",
+      "status": "unscoped",
       "to": "deploy/nginx/app-links/render-app-links.sh"
     },
     { "from": "deploy/nginx/Dockerfile", "status": "unscoped", "to": "deploy/nginx/nginx.conf" },
@@ -40084,7 +40089,6 @@
         { "kind": "prose", "path": "deploy/monitoring/aramo-health-probe.sh" },
         { "kind": "prose", "path": "deploy/monitoring/aramo-health-probe.test.sh" },
         { "kind": "prose", "path": "deploy/monitoring/install.sh" },
-        { "kind": "prose", "path": "deploy/nginx/Dockerfile" },
         { "kind": "prose", "path": "deploy/seed-prod.sh" },
         { "kind": "prose", "path": "deploy/seed-prod.test.sh" },
         { "kind": "prose", "path": "deploy/singlebox-compose.test.sh" },
