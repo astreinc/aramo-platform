@@ -2270,7 +2270,7 @@ export interface paths {
         put?: never;
         /**
          * A short-lived signed-copy link once complete and signed by this recipient.
-         * @description Session (esign consumer) only; no Sign scope required; every read is keyed by the signed-in user.
+         * @description Session (esign consumer) only; no Sign scope required; every read is keyed by the signed-in user. INBOX-COPY-1 - {id} may also be a discovered item's opaque handle (source discovered), redeemed as POST /v1/sign/inbox/{id}/sign redeems it: the discovery rule is re-run against the user's current verified email, then the same download rule applies. A tampered, expired or other user's handle, or a discovery that no longer holds, answers 404 details.reason inbox_item_not_found.
          */
         post: operations["signedCopyFromInbox"];
         delete?: never;
@@ -5626,7 +5626,7 @@ export interface components {
         RecipientInboxItemActions: {
             /** @description POST /v1/sign/inbox/{id}/sign - signable, the user's turn, a live emailed link, not expired. */
             sign: boolean;
-            /** @description POST /v1/sign/inbox/{id}/signed-copy - a completed envelope the user signed, a bound item, not purged. */
+            /** @description POST /v1/sign/inbox/{id}/signed-copy - a completed envelope the user signed, not purged (bound or discovered). */
             download: boolean;
             /** @description POST /v1/sign/inbox/{id}/remove-from-inbox - the item is not in the Deleted folder. */
             delete: boolean;
@@ -10748,8 +10748,8 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The signature envelope id (UUID). */
-                id: components["parameters"]["EnvelopeId"];
+                /** @description The inbox item id from GET /v1/sign/inbox - a binding id (UUID) for a bound item, or an opaque handle (base64url, valid 30 minutes, for the signed-in user only) for a discovered item. */
+                id: components["parameters"]["InboxItemId"];
             };
             cookie?: never;
         };

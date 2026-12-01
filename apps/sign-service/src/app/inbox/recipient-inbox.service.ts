@@ -150,8 +150,7 @@ export class RecipientInboxService {
     const actions = inboxActions(entry, folder, now);
     const purge = purgeViewOf(r.envelope);
     const upcoming = inboxSignable(entry, now) && r.turn === 'later';
-    // Discovered items list the signed copy through the emailed link only (no handle route
-    // for it): can_download stays false for them.
+    // INBOX-COPY-1 — bound and discovered items alike (the route redeems the handle).
     const can_download = actions.download;
     return {
       id,
@@ -266,11 +265,18 @@ export class RecipientInboxService {
     return { signing_url: `${base}/s/${issued.raw_token}`, expires_at: issued.expires_at.toISOString() };
   }
 
+  // INBOX-COPY-1 (LOCKED 451284a8) — a binding id, or a discovered item's handle redeemed as
+  // :id/sign redeems it (C3): the handle only names the recipient row, the discovery rule is
+  // re-run against the user's current state, then the same download rule and the same /d/ link.
+  // A tampered, expired or other user's handle, or a discovery that no longer holds, is 404.
   async signedCopy(auth: AuthContextType, id: string, requestId: string) {
-    const r = isUuid(id) ? await this.repo.getForUser(auth.sub, id) : null;
-    if (r === null) throw notFound(requestId);
-    // C1 — the download rule (inbox-actions.ts); a uuid id is a bound item.
-    const refused = inboxDownloadDecision({ source: 'bound', envelope_status: r.envelope.status, signer_status: r.signer.status, purge_state: r.envelope.purge_state ?? null });
+    const r = isUuid(id) ? await this.repo.getForUser(auth.sub, id) : await this.discoveredRow(auth, id);
+    if (r === null) {
+      this.log.log(`recipient signed copy refused user=${auth.sub} source=${isUuid(id) ? 'bound' : 'discovered'} reason=inbox_item_not_found request=${requestId}`);
+      throw notFound(requestId);
+    }
+    // C1 — the download rule (inbox-actions.ts).
+    const refused = inboxDownloadDecision({ envelope_status: r.envelope.status, signer_status: r.signer.status, purge_state: r.envelope.purge_state ?? null });
     if (refused !== null && refused !== 'noop') throw refusalError(refused, requestId);
     const raw = await this.repo.issueRecipientCopyAccess(r.envelope_tenant_id, r.envelope_id, r.signer_id);
     return { download_url: `${this.base(requestId)}/d/${raw}` };
@@ -299,14 +305,21 @@ export class RecipientInboxService {
       if (r === null) throw notFound(requestId);
       return r;
     }
-    const key = inboxHandleKey();
-    const claims = key === null ? null : openInboxHandle(key, id, auth.sub);
-    if (claims === null) throw notFound(requestId);
-    const proof = await this.repo.verifiedEmailProof(auth.sub);
-    if (proof === null) throw notFound(requestId);
-    const row = (await this.repo.listDiscoveredForUser(auth.sub, proof)).find((d) => d.signer_id === claims.signer_id);
-    if (row === undefined) throw notFound(requestId);
+    const row = await this.discoveredRow(auth, id);
+    if (row === null) throw notFound(requestId);
     return row;
+  }
+
+  // W2 §A3.4 (Lead C3) — a discovered item's handle resolved to this user's recipient row: the
+  // handle opens (key, user-bound, unexpired), and the discovery rule (A3.1) still holds against
+  // the user's current proven email. Anything else is null (the caller answers 404).
+  private async discoveredRow(auth: AuthContextType, handle: string): Promise<RecipientInboxEntry | null> {
+    const key = inboxHandleKey();
+    const claims = key === null ? null : openInboxHandle(key, handle, auth.sub);
+    if (claims === null) return null;
+    const proof = await this.repo.verifiedEmailProof(auth.sub);
+    if (proof === null) return null;
+    return (await this.repo.listDiscoveredForUser(auth.sub, proof)).find((d) => d.signer_id === claims.signer_id) ?? null;
   }
 
   // M-A17 §2 — "Delete from my inbox": any received item, any state, to this user's Deleted

@@ -17,7 +17,6 @@ import { Button } from '../../components/Button';
 import { useToast } from '../../components/Toast';
 import {
   findInboxItem,
-  hasBindingActions,
   isInboxItemGone,
   signedCopyToken,
   startInboxSigning,
@@ -140,10 +139,9 @@ export function SigningScreen({ route, navigation }: Props) {
       signedIn
       // SIG-11 (+A1) — the server's profile_prefill (an INBOX session) offers the signer's own
       // profile values; the client keeps no copy of the rule.
-      // The signed copy by item id needs a binding (W2: not for a discovered item).
-      onViewCertificate={
-        item && !hasBindingActions(item) ? undefined : () => void viewCertificate()
-      }
+      // INBOX-COPY-1 (LOCKED 451284a8) — the server decides: the signed-copy route takes a
+      // binding id or a discovered item's handle (no client copy of the rule).
+      onViewCertificate={() => void viewCertificate()}
       onDone={done}
       onHeaderFinish={setHeaderFinish}
     />

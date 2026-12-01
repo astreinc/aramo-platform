@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto';
 
 import type { AuthContextType } from '@aramo/auth';
 import { INBOX_HANDLE_KEY_ENV, INBOX_HANDLE_TTL_MS, InboxSigningRefusedError, type InboxSigningRefusal, mintInboxHandle, openInboxHandle } from '@aramo/sign';
+import { Logger } from '@nestjs/common';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { RecipientInboxService } from '../app/inbox/recipient-inbox.service.js';
@@ -70,6 +71,8 @@ function inbox(opts: { bound?: Entry[]; discovered?: Entry[]; proof?: typeof PRO
       return { raw_token: 'rawsession', session_id: 'sess-inbox', expires_at: new Date('2026-11-03T10:30:00.000Z') };
     }),
     issueRevalidatedRecipientSession: vi.fn(async () => ({ raw_token: 'rawbound', session_id: 'sess-b', expires_at: new Date('2026-11-03T10:30:00.000Z') })),
+    getForUser: vi.fn(async (_u: string, id: string) => (opts.bound ?? []).find((b) => b['id'] === id) ?? null),
+    issueRecipientCopyAccess: vi.fn(async () => 'rawcopy'),
   };
   const identity = { findTenantNameById: vi.fn(async () => ({ name: 'northwind', display_name: 'Northwind Staffing' })) };
   const purges = opts.deleted === undefined ? undefined : { deletedEnvelopeIds: vi.fn(async () => opts.deleted ?? []) };
@@ -118,11 +121,12 @@ describe('W2 §A3.2 — can_sign = turn + witness readiness + signable + unexpir
     expect(out.waiting).toHaveLength(0);
   });
 
-  it('row 7: a bound COMPLETED item I signed is downloadable (Completed); a discovered one lists under other (no handle download route)', async () => {
+  it('row 7 (INBOX-COPY-1): a COMPLETED item I signed is downloadable and filed under Completed — bound and discovered alike', async () => {
     const done = { envelope: { status: 'COMPLETED', completed_at: new Date() }, signer: { status: 'SIGNED', signed_at: new Date() } };
     const out = await inbox({ bound: [entry(done)], discovered: [found({ ...done, signer_id: FOUND_SIGNER })] }).svc.list(auth());
-    expect(out.completed.map((i) => i.source)).toEqual(['bound']);
-    expect(out.other.map((i) => i.source)).toEqual(['discovered']);
+    expect(out.completed.map((i) => i.source)).toEqual(['bound', 'discovered']);
+    expect(out.completed.map((i) => (i as { actions: { download: boolean } }).actions.download)).toEqual([true, true]);
+    expect(out.other).toHaveLength(0);
   });
 });
 
@@ -272,10 +276,10 @@ describe('W2 §A3.3 — POST /v1/sign/inbox/{handle}/sign', () => {
     },
   );
 
-  it('a handle on the binding-only routes reads as not found (never reaches the database)', async () => {
+  // INBOX-COPY-1 — signed-copy now redeems a handle (proven in its own describe below).
+  it('a handle on the binding-only remove route reads as not found (never reaches the database)', async () => {
     const repo = { getForUser: vi.fn(), revoke: vi.fn() };
     const svc = new RecipientInboxService(repo as never, {} as never);
-    await expect(svc.signedCopy(auth(), handle(), 'r')).rejects.toMatchObject(notFound);
     await expect(svc.remove(auth(), handle(), 'r')).rejects.toMatchObject(notFound);
     expect(repo.getForUser).not.toHaveBeenCalled();
     expect(repo.revoke).not.toHaveBeenCalled();
@@ -402,5 +406,90 @@ describe('W2 (orchestrator addition) — sender list my_inbox_item_id', () => {
     const items = (await svc.list(senderAuth, {}, 'r')).items as Array<Record<string, unknown>>;
     expect(at(items, 'proven')['my_inbox_item_id']).toBeNull();
     expect(at(items, 'bound')['my_inbox_item_id']).toBe(BINDING);
+  });
+});
+
+// INBOX-COPY-1 (LOCKED 451284a8) — a discovered item's signed copy: the handle is redeemed as
+// :id/sign redeems it (C3), the discovery rule re-runs, then the same download rule and the same
+// /d/ link as a bound item. Refusals keep C3 parity; only reason codes are logged.
+describe('INBOX-COPY-1 — POST inbox/:handle/signed-copy', () => {
+  const done = { envelope: { status: 'COMPLETED', completed_at: new Date() }, signer: { status: 'SIGNED', signed_at: new Date() } };
+  const h = (user_id = USER, now = new Date()) => mintInboxHandle(KEY, { signer_id: FOUND_SIGNER, user_id }, now);
+  const notFound = { statusCode: 404, context: { details: { reason: 'inbox_item_not_found' } } };
+
+  it('a discovered completed item I signed → the same /d/ link as a bound item, for that recipient row', async () => {
+    const { svc, repo } = inbox({ discovered: [found(done)] });
+    await expect(svc.signedCopy(auth(), h(), 'r')).resolves.toEqual({ download_url: 'https://sign.example.test/d/rawcopy' });
+    expect(repo.listDiscoveredForUser).toHaveBeenCalledWith(USER, PROOF);
+    expect(repo.issueRecipientCopyAccess).toHaveBeenCalledWith(SENDER_TENANT, ENVELOPE, FOUND_SIGNER);
+  });
+
+  it('the handle a list issues is the one the route redeems', async () => {
+    const { svc } = inbox({ discovered: [found(done)] });
+    const id = (await svc.list(auth())).completed[0]!.id;
+    await expect(svc.signedCopy(auth(), id, 'r')).resolves.toMatchObject({ download_url: expect.stringContaining('/d/') });
+  });
+
+  it.each([
+    ['a forged handle (another key)', () => mintInboxHandle(randomBytes(32), { signer_id: FOUND_SIGNER, user_id: USER })],
+    ['garbage', () => 'not-a-real-handle'],
+    ['an expired handle', () => h(USER, new Date(Date.now() - INBOX_HANDLE_TTL_MS - 1000))],
+  ])('%s → 404 inbox_item_not_found, no link issued', async (_n, make) => {
+    const { svc, repo } = inbox({ discovered: [found(done)] });
+    await expect(svc.signedCopy(auth(), make(), 'r')).rejects.toMatchObject(notFound);
+    expect(repo.issueRecipientCopyAccess).not.toHaveBeenCalled();
+  });
+
+  it("another user's handle → 404, no link issued", async () => {
+    const { svc, repo } = inbox({ discovered: [found(done)] });
+    await expect(svc.signedCopy(auth(OTHER_USER), h(USER), 'r')).rejects.toMatchObject(notFound);
+    expect(repo.issueRecipientCopyAccess).not.toHaveBeenCalled();
+  });
+
+  it('discovery no longer holds (email changed or unverified; the row is no longer discovered) → 404', async () => {
+    const noProof = inbox({ proof: null, discovered: [found(done)] });
+    await expect(noProof.svc.signedCopy(auth(), h(), 'r')).rejects.toMatchObject(notFound);
+    const gone = inbox({ discovered: [] });
+    await expect(gone.svc.signedCopy(auth(), h(), 'r')).rejects.toMatchObject(notFound);
+    expect(noProof.repo.issueRecipientCopyAccess).not.toHaveBeenCalled();
+    expect(gone.repo.issueRecipientCopyAccess).not.toHaveBeenCalled();
+  });
+
+  it('key absent at redemption → 404 (fail closed)', async () => {
+    const id = h();
+    delete process.env[INBOX_HANDLE_KEY_ENV];
+    const { svc, repo } = inbox({ discovered: [found(done)] });
+    await expect(svc.signedCopy(auth(), id, 'r')).rejects.toMatchObject(notFound);
+    expect(repo.listDiscoveredForUser).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['not completed', { envelope: { status: 'IN_PROGRESS' }, signer: { status: 'SIGNED', signed_at: new Date() } }],
+    ['the recipient did not sign', { envelope: { status: 'COMPLETED', completed_at: new Date() }, signer: { status: 'DECLINED' } }],
+    ['purged', { envelope: { status: 'COMPLETED', completed_at: new Date(), purge_state: 'EXECUTED' }, signer: { status: 'SIGNED', signed_at: new Date() } }],
+  ])('%s → today\'s 409, no link issued', async (_n, over) => {
+    const { svc, repo } = inbox({ discovered: [found(over)] });
+    await expect(svc.signedCopy(auth(), h(), 'r')).rejects.toMatchObject({ statusCode: 409, code: 'ENVELOPE_ILLEGAL_TRANSITION' });
+    expect(repo.issueRecipientCopyAccess).not.toHaveBeenCalled();
+  });
+
+  it('a bound item is unchanged (binding id → its own link)', async () => {
+    const { svc, repo } = inbox({ bound: [entry(done)] });
+    await expect(svc.signedCopy(auth(), BINDING, 'r')).resolves.toEqual({ download_url: 'https://sign.example.test/d/rawcopy' });
+    expect(repo.getForUser).toHaveBeenCalledWith(USER, BINDING);
+    expect(repo.listDiscoveredForUser).not.toHaveBeenCalled();
+  });
+
+  it('refusals log reason codes only — never the handle', async () => {
+    const spy = vi.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
+    try {
+      const id = h(USER);
+      await expect(inbox({ discovered: [found(done)] }).svc.signedCopy(auth(OTHER_USER), id, 'r')).rejects.toMatchObject(notFound);
+      const lines = spy.mock.calls.map((c) => String(c[0]));
+      expect(lines.some((l) => l.includes('reason=inbox_item_not_found'))).toBe(true);
+      for (const l of lines) expect(l).not.toContain(id);
+    } finally {
+      spy.mockRestore();
+    }
   });
 });
