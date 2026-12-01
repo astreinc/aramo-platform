@@ -105,9 +105,9 @@ export async function signedCopyToken(
 }
 
 /**
- * W2 — whether the item supports the binding-only actions (remove, report, signed copy
- * by item id). A discovered item has no binding: only POST /v1/sign/inbox/{id}/sign
- * accepts its handle.
+ * W2 — whether the item supports the binding-only actions (remove, report). A discovered
+ * item has no binding. Its handle is accepted by sign, signed copy (INBOX-COPY-1), delete
+ * from inbox and move to folder.
  */
 export function hasBindingActions(item: Pick<InboxItem, 'source'>): boolean {
   return item.source !== 'discovered';

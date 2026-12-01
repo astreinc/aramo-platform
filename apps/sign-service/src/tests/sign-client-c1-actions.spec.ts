@@ -560,11 +560,11 @@ describe('C1 — recipient inbox item actions', () => {
     expect(inboxActions(entry({ envelope_expires_at: new Date('2000-01-01T00:00:00Z') }), folder).sign).toBe(false);
   });
 
-  it('download: a completed envelope the user signed, bound, not purged', () => {
+  it('download: a completed envelope the user signed, not purged — bound or discovered (INBOX-COPY-1)', () => {
     const done = { envelope_status: 'COMPLETED', signer_status: 'SIGNED' };
     expect(inboxActions(entry(done), folder).download).toBe(true);
     expect(inboxActions(entry({ ...done, purge_state: 'EXECUTED' }), folder).download).toBe(false);
-    expect(inboxActions(entry({ ...done, source: 'discovered' }), folder).download).toBe(false);
+    expect(inboxActions(entry({ ...done, source: 'discovered' }), folder).download).toBe(true);
     expect(inboxActions(entry({ envelope_status: 'COMPLETED', signer_status: 'DECLINED' }), folder).download).toBe(false);
   });
 

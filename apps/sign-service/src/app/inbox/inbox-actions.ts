@@ -65,12 +65,12 @@ export function inboxSignDecision(e: InboxActionEntry, now: Date = new Date()): 
 }
 
 /**
- * download — POST inbox/:id/signed-copy (a bound item only: a discovered item's signed copy
- * comes through the emailed link). A completed envelope the user signed, not purged. The route
+ * download — POST inbox/:id/signed-copy. A completed envelope the user signed, not purged — a
+ * bound item or a discovered one alike (INBOX-COPY-1, LOCKED 451284a8: the route redeems a
+ * discovered item's handle and re-runs the discovery rule first, as :id/sign does). The route
  * enforces this function (RecipientInboxService.signedCopy).
  */
-export function inboxDownloadDecision(e: Pick<InboxActionEntry, 'source' | 'envelope_status' | 'signer_status' | 'purge_state'>): InboxCheckResult {
-  if (e.source !== 'bound') return { code: 'NOT_FOUND', message: 'Not in your inbox', status: 404, details: { reason: 'inbox_item_not_found' } };
+export function inboxDownloadDecision(e: Pick<InboxActionEntry, 'envelope_status' | 'signer_status' | 'purge_state'>): InboxCheckResult {
   if (!(e.envelope_status === 'COMPLETED' && e.signer_status === 'SIGNED' && !isPurgeExecuted(e.purge_state))) {
     return { code: 'ENVELOPE_ILLEGAL_TRANSITION', message: 'A signed copy is available once everyone has signed', status: 409 };
   }
