@@ -174,7 +174,8 @@ export class RtrTemplateBindingService {
       const t = (v ?? '').trim();
       if (t.length > 0) out.set(key, t);
     };
-    put('organization.name', organizationName(b));
+    // TEMPLATES-PARITY-1 item 5 (L-2) — a PERSONAL tenant's name is the account holder's.
+    put('organization.name', await organizationNameOf(this.identity, tenant_id, b));
     put('organization.address_line1', b?.address_line1);
     put('organization.address_line2', b?.address_line2);
     put('organization.city', b?.city);
@@ -216,7 +217,7 @@ export class RtrTemplateBindingService {
   // A1 §2.4 / DOC-TEMPLATE-LIB-1 §4.3 — the organisation name beside the letterhead logo:
   // the tenant's branding label (display_name), else its legal name, else the workspace name.
   private async namedLetterhead(tenant_id: string, letterhead: LetterheadModel): Promise<LetterheadModel> {
-    const name = organizationName(await this.tenants.findBrandingById(tenant_id));
+    const name = await organizationNameOf(this.identity, tenant_id, await this.tenants.findBrandingById(tenant_id));
     return { ...letterhead, name };
   }
 
@@ -421,7 +422,7 @@ export class RtrTemplateBindingService {
         }
         // DOC-TEMPLATE-LIB-1 T-3 (§4.3) — organization (tenant profile) variables.
         case 'organization.name': {
-          const name = organizationName(await getBranding());
+          const name = await organizationNameOf(this.identity, input.tenant_id, await getBranding());
           if (name === null) throw this.missing(key, input.requestId);
           values.set(key, name);
           break;
@@ -477,6 +478,30 @@ export class RtrTemplateBindingService {
       { requestId, details: { binding_key: key } },
     );
   }
+}
+
+// TEMPLATES-PARITY-1 (LOCKED 37fbdc95) item 5, ruling L-2 — the name api binds, stamps or
+// prints as organization.name. A BUSINESS tenant: organizationName below. A PERSONAL tenant:
+// the account holder's plain name (the tenant owner's display name; else the stored handle
+// without its " (Personal <id8>)" uniqueness fragment) — never the stored handle itself.
+export type OrganizationNameSources = Pick<IdentityRepository, 'findTenantOwner' | 'findUserById'>;
+
+export async function organizationNameOf(
+  identity: OrganizationNameSources | undefined,
+  tenant_id: string,
+  b: { name: string; kind?: string; display_name: string | null; legal_name: string | null } | null,
+): Promise<string | null> {
+  if (b === null || b.kind !== 'PERSONAL') return organizationName(b);
+  const owner = identity !== undefined ? await identity.findTenantOwner(tenant_id) : null;
+  const holder = owner !== null && identity !== undefined ? ((await identity.findUserById(owner.user_id))?.display_name ?? '').trim() : '';
+  if (holder.length > 0) return holder;
+  const plain = personalHandleName(b.name);
+  return plain.length > 0 ? plain : null;
+}
+
+/** A Personal tenant's stored handle ("Jane Doe (Personal 88df9551)") without its id fragment. */
+export function personalHandleName(handle: string): string {
+  return handle.replace(/\s*\(Personal [0-9a-f]{8}\)\s*$/i, '').trim();
 }
 
 // The tenant's organisation name: branding label (display_name), else legal name, else the

@@ -68,9 +68,13 @@ describe('Templates (M-A12 W1-F)', () => {
     expect(mockNavigate).toHaveBeenCalledWith('Plans', { from: 'templates' });
   });
 
-  it('search and My / Shared tabs from the server ownership', async () => {
+  it('search and My templates / Aramo templates tabs from the server ownership', async () => {
     renderList(ORG, [tpl('a', 'Offer letter', 'mine'), tpl('b', 'NDA', 'shared'), tpl('c', 'Offer extension', 'shared')]);
     expect(await screen.findByText('Offer letter', undefined, WAIT)).toBeTruthy();
+    // TEMPLATES-PARITY-1 item 1 (L-1) — the web's section words.
+    expect(screen.getByText('My templates')).toBeTruthy();
+    expect(screen.getByText('Aramo templates')).toBeTruthy();
+    expect(screen.queryByText('Shared')).toBeNull();
     expect(screen.queryByText('NDA')).toBeNull();
     fireEvent.press(screen.getByTestId('templates-tab-shared'));
     expect(screen.getByText('NDA')).toBeTruthy();

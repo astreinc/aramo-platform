@@ -493,7 +493,14 @@ export {
 } from './lib/sms-consent.js';
 
 // FIXED-PREVIEW-1 — the fixed-form preview wording (web + app).
-export { FIXED_FORM_PREVIEW_NOTE, isFixedFormPreview } from './lib/template-preview.js';
+export {
+  FIXED_FORM_PREVIEW_NOTE,
+  isFixedFormPreview,
+  // TEMPLATES-PARITY-1 item 1 (L-1) — the one template grouping rule (server, web and app).
+  TEMPLATE_SECTION_LABELS,
+  templateSection,
+  type TemplateSection,
+} from './lib/template-preview.js';
 
 // WEB-DELETED-1 WD-3 — the Deleted page's two groups (web + app).
 export { DELETED_GROUPS_COPY, type DeletedGroupsCopyKey } from './lib/deleted-groups.js';

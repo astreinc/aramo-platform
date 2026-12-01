@@ -7,7 +7,7 @@ import {
   TEMPLATE_TENANT_LOGO,
   type TemplateAuditPort,
 } from '@aramo/documents';
-import { IdentityAuditRepository, IdentityCoreModule, TenantRepository } from '@aramo/identity';
+import { IdentityAuditRepository, IdentityCoreModule, IdentityRepository, TenantRepository } from '@aramo/identity';
 import { ObjectStorageModule, ObjectStorageService } from '@aramo/object-storage';
 
 import { AramoS3DocumentStorageAdapter } from '../documents/aramo-s3-document-storage.adapter.js';
@@ -178,8 +178,8 @@ export function templateAuditFromIdentity(repo: IdentityAuditRepository): Templa
     // DOC-TEMPLATE-LIB-1 T-4 — tenant branding for the Org Home Aramo-default preview.
     {
       provide: TEMPLATE_TENANT_BRANDING,
-      useFactory: (tenants: TenantRepository) => new RtrTemplateTenantBrandingService(tenants),
-      inject: [TenantRepository],
+      useFactory: (tenants: TenantRepository, identity: IdentityRepository) => new RtrTemplateTenantBrandingService(tenants, identity),
+      inject: [TenantRepository, IdentityRepository],
     },
   ],
   exports: [TEMPLATE_CAPABILITIES, TEMPLATE_AUDIT, TEMPLATE_TENANT_LOGO, TEMPLATE_TENANT_BRANDING],

@@ -318,7 +318,7 @@ function Page({ doc, index, size, cssWidth, children }: { doc: Pdf; index: numbe
     return () => task?.cancel();
   }, [doc, index, size.width, cssWidth]);
   return (
-    <div className="sg-page" style={{ width: cssWidth, height: (cssWidth / size.width) * size.height }} aria-label={`Page ${index + 1}`}>
+    <div className="sg-pdfpage" style={{ width: cssWidth, height: (cssWidth / size.width) * size.height }} aria-label={`Page ${index + 1}`}>
       <canvas ref={canvas} aria-hidden="true" />
       {children}
     </div>

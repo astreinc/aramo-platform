@@ -420,10 +420,12 @@ describe('M-A12 W1-E — profile, settings, app issues', () => {
 });
 
 describe('M-A12 W1-F — template favorites and ownership', () => {
-  function templates() {
+  function templates(kind: 'BUSINESS' | 'PERSONAL' = 'BUSINESS') {
     const items = [
       { template_id: '11111111-1111-4111-8111-111111111111', owner_scope: 'TENANT' },
       { template_id: '22222222-2222-4222-8222-222222222222', owner_scope: 'PLATFORM' },
+      // TEMPLATES-PARITY-1 item 1 (L-1) — an Aramo fixed form.
+      { template_id: '55555555-5555-4555-8555-555555555555', owner_scope: 'PLATFORM', template_kind: 'FIXED_FORM' },
     ];
     const documents = { list: vi.fn(async () => ({ items, unavailable: [] })) };
     const gate = { assertAvailable: vi.fn() };
@@ -434,7 +436,8 @@ describe('M-A12 W1-F — template favorites and ownership', () => {
       removeFavorite: vi.fn(async () => undefined),
     };
     const auth = { ...AUTH, scopes: [...AUTH.scopes, 'document_template:read'] } as AuthContextType;
-    const svc = new SenderTemplatesService(documents as never, gate as never, {} as never, {} as never, {} as never, entitlements as never, userData as never);
+    const context = { tenantKind: vi.fn(async () => kind) };
+    const svc = new SenderTemplatesService(documents as never, gate as never, context as never, {} as never, {} as never, entitlements as never, userData as never);
     return { svc, userData, auth };
   }
 
@@ -444,7 +447,16 @@ describe('M-A12 W1-F — template favorites and ownership', () => {
     expect(out.items.map((t) => [t.favorite, t.ownership])).toEqual([
       [false, 'mine'],
       [true, 'shared'],
+      [false, 'shared'],
     ]);
+  });
+
+  // TEMPLATES-PARITY-1 (LOCKED 37fbdc95) item 1, L-1 — for a PERSONAL account an Aramo fixed
+  // form is "My templates" (the shared templateSection rule); an Aramo default stays shared.
+  it('a PERSONAL account gets its Aramo fixed forms as ownership mine', async () => {
+    const { svc, auth } = templates('PERSONAL');
+    const out = await svc.list(auth, 'r');
+    expect(out.items.map((t) => t.ownership)).toEqual(['mine', 'shared', 'mine']);
   });
 
   it('favorite: only a template in the caller list (404 otherwise); unfavorite is idempotent', async () => {

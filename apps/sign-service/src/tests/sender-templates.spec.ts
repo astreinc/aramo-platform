@@ -83,9 +83,13 @@ function harness(opts: { registry?: Record<string, 'AVAILABLE' | 'NOT_AVAILABLE'
     render: vi.fn(async () => (opts.roles === true ? RENDERED_ROLES : RENDERED)),
   };
   const gate = new SignFeatureGate(opts.registry);
-  const context = { assertCanAuthor: vi.fn(async () => {
-    if ((opts.kind ?? 'BUSINESS') !== 'BUSINESS') throw Object.assign(new Error('personal'), { code: 'INSUFFICIENT_PERMISSIONS' });
-  }) };
+  const context = {
+    assertCanAuthor: vi.fn(async () => {
+      if ((opts.kind ?? 'BUSINESS') !== 'BUSINESS') throw Object.assign(new Error('personal'), { code: 'INSUFFICIENT_PERMISSIONS' });
+    }),
+    tenantKind: vi.fn(async () => opts.kind ?? 'BUSINESS'),
+    personalLabelOf: vi.fn(async () => 'Deepika — Personal'),
+  };
   const repo = {
     createDraft: vi.fn(async () => ({ id: 'env-1', status: 'DRAFT', subject: 'Right to Represent' })),
     addDraftCoreRefDocument: vi.fn(async () => ({ id: 'edoc-1', title: 'Right to Represent', ordinal: 0 })),
@@ -195,6 +199,20 @@ describe('plan capability sign.templates — AVAILABLE (test registry)', () => {
     const calls = h.documents.preview.mock.calls.length;
     await expect(h.svc.preview(auth(SENDER_SCOPES), TEMPLATE, { include_pdf: 'yes' }, 'r')).rejects.toMatchObject({ statusCode: 400, context: { details: { field: 'include_pdf' } } });
     expect(h.documents.preview.mock.calls.length).toBe(calls);
+  });
+
+  // TEMPLATES-PARITY-1 (LOCKED 37fbdc95) item 5, L-2 — no internal account label in previews.
+  it('a PERSONAL preview header is the Personal workspace label, never the stored handle', async () => {
+    const LETTERHEAD = { organization_name: 'Deepika (Personal 88df9551)', logo_available: false };
+    const personal = harness({ registry: AVAILABLE, kind: 'PERSONAL' });
+    vi.mocked(personal.documents.preview).mockResolvedValue({ title: 'T', letterhead: LETTERHEAD } as never);
+    const out = (await personal.svc.preview(auth(SENDER_SCOPES), TEMPLATE, {}, 'r')) as { letterhead: { organization_name: string | null; logo_available: boolean } };
+    expect(out.letterhead).toEqual({ organization_name: 'Deepika — Personal', logo_available: false });
+    expect(personal.context.personalLabelOf).toHaveBeenCalledWith(auth(SENDER_SCOPES).sub);
+    const business = harness({ registry: AVAILABLE });
+    vi.mocked(business.documents.preview).mockResolvedValue({ title: 'T', letterhead: { organization_name: 'Acme', logo_available: true } } as never);
+    expect(((await business.svc.preview(auth(SENDER_SCOPES), TEMPLATE, {}, 'r')) as { letterhead: unknown }).letterhead).toEqual({ organization_name: 'Acme', logo_available: true });
+    expect(business.context.personalLabelOf).not.toHaveBeenCalled();
   });
 
   it('refuses an envelope without sign:envelope:create (template read alone is not enough)', async () => {
