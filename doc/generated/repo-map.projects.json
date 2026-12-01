@@ -1964,7 +1964,8 @@
       "SesMailerAdapter",
       "SesMailerClientFactory",
       "StubMailerAdapter",
-      "loadMailerConfig"
+      "loadMailerConfig",
+      "withNoTrackLinks"
     ],
     "@aramo/matching": [
       "CONFIDENCE_LEVELS",
@@ -2814,6 +2815,7 @@
       "FIELD_FONT_SIZE_MAX",
       "FIELD_FONT_SIZE_MIN",
       "FIELD_IMPORT_WARNING_COPY",
+      "FIELD_LABEL_FONT_MIN",
       "FIELD_PLACEHOLDER_MAX",
       "FIELD_SETTING_REFUSAL_REASONS",
       "FIELD_SIZE_SCALE",
@@ -2913,6 +2915,8 @@
       "SessionIssueRefusedError",
       "TEMPLATES_CAPACITY_KEY",
       "TERMINAL_ENVELOPE_STATUSES",
+      "TEXT_BOX_MAX_SIZE",
+      "TEXT_BOX_MIN_SIZE",
       "TEXT_TAG_HELP",
       "TOO_LARGE_REFUSAL",
       "UNTITLED_ENVELOPE",
@@ -2964,7 +2968,9 @@
       "fieldImportWarningText",
       "fieldInputHint",
       "fieldInputLimit",
+      "fieldLabelFontSize",
       "fieldSettingsOf",
+      "fieldTextWraps",
       "fieldTypesFor",
       "fieldValueDisplay",
       "fieldValueRefusal",
@@ -3094,6 +3100,7 @@
       "signerInputKind",
       "signerMayStillSign",
       "signerSmsCodeText",
+      "signerTextFit",
       "signerUnitMessage",
       "signerValueProblem",
       "signingRecipients",
@@ -3105,6 +3112,7 @@
       "subjectDocumentTitle",
       "suggestionReasonText",
       "templateAccess",
+      "templateSection",
       "tileTone",
       "titleFromFilename",
       "upcoming",
@@ -3160,6 +3168,12 @@
       "FIELD_IMPORT_WARNING_CODES",
       "FIELD_IMPORT_WARNING_COPY",
       "FIELD_KEY_MAX",
+      "FIELD_LABEL_EM_WIDTH",
+      "FIELD_LABEL_FONT_MAX",
+      "FIELD_LABEL_FONT_MIN",
+      "FIELD_LABEL_INSET_X",
+      "FIELD_LABEL_INSET_Y",
+      "FIELD_LABEL_LINE_HEIGHT",
       "FIELD_LABEL_MAX",
       "FIELD_PLACEHOLDER_MAX",
       "FIELD_SETTING_REFUSAL_REASONS",
@@ -3168,6 +3182,8 @@
       "FIELD_TYPE_KEYS",
       "FIELD_VALIDATIONS",
       "FIELD_VALUE_REFUSAL_REASONS",
+      "HELVETICA_ASCENT",
+      "HELVETICA_DESCENT",
       "IMPORT_MIN_FIELD_SIZE",
       "ISO_DATE_PATTERN",
       "MULTILINE_TEXT_MAX",
@@ -3183,11 +3199,16 @@
       "PROFILE_TEXT_FIELD_TYPES",
       "RADIO_GROUP_RULE",
       "RETIRED_FIELD_TYPES",
+      "SCREEN_TEXT_EM_WIDTH",
       "SIGNER_NAME_MODES",
       "SUGGESTED_SIZE",
       "SUGGESTION_LIMIT",
       "TEMPLATE_FIELD_SETTINGS",
       "TEMPLATE_TYPE_MAPPING",
+      "TEXT_BOX_LINE_HEIGHT",
+      "TEXT_BOX_MAX_SIZE",
+      "TEXT_BOX_MIN_SIZE",
+      "TEXT_BOX_PADDING",
       "TEXT_TAG_COVER_PAD",
       "TEXT_TAG_HELP",
       "TEXT_TAG_PATTERN",
@@ -3202,11 +3223,14 @@
       "detectFields",
       "duplicateFieldKeys",
       "editableFieldSettings",
+      "estimatedTextWidth",
       "fieldConditionIssues",
       "fieldConditionOf",
       "fieldImportSummary",
       "fieldImportWarningText",
+      "fieldLabelFontSize",
       "fieldSettingsOf",
+      "fieldTextWraps",
       "fieldTypesFor",
       "fieldValueDisplay",
       "fieldValueRefusal",
@@ -3228,6 +3252,7 @@
       "isIsoDate",
       "isPaymentsGatedOn",
       "isSuggestedFieldType",
+      "layoutTextInBox",
       "matchTagRole",
       "orphanedConditionIndexes",
       "parseFieldCondition",
@@ -3242,6 +3267,7 @@
       "senderFilledFieldsEnabled",
       "setFieldSettings",
       "shownFields",
+      "signerTextFit",
       "startingCondition",
       "suggestSignatureBlock",
       "suggestionReasonText",
@@ -3252,7 +3278,8 @@
       "templateNameModeOf",
       "templateSettingsOf",
       "textTagTypeOf",
-      "usableTriggerIndexes"
+      "usableTriggerIndexes",
+      "wrapTextToWidth"
     ],
     "@aramo/sign-service": ["AppModule"],
     "@aramo/signature-routing": [
@@ -14051,6 +14078,12 @@
       },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/sign-branding.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/sign-privacy-requests.integration.spec.ts",
         "project": "sign-service",
         "status": "excluded"
@@ -15685,6 +15718,11 @@
         "status": "unscoped"
       },
       {
+        "from": "mobile/sign/src/features/editor/FieldBox.tsx",
+        "project": "sign-mobile",
+        "status": "unscoped"
+      },
+      {
         "from": "mobile/sign/src/features/editor/FieldEditor.tsx",
         "project": "sign-mobile",
         "status": "unscoped"
@@ -15696,6 +15734,11 @@
       },
       {
         "from": "mobile/sign/src/features/editor/__tests__/editorReducer.test.ts",
+        "project": "sign-mobile",
+        "status": "unscoped"
+      },
+      {
+        "from": "mobile/sign/src/features/editor/__tests__/fieldBoxLabel.test.tsx",
         "project": "sign-mobile",
         "status": "unscoped"
       },
@@ -15880,7 +15923,17 @@
         "status": "unscoped"
       },
       {
+        "from": "mobile/sign/src/features/signing/SignerText.tsx",
+        "project": "sign-mobile",
+        "status": "unscoped"
+      },
+      {
         "from": "mobile/sign/src/features/signing/SigningFlow.tsx",
+        "project": "sign-mobile",
+        "status": "unscoped"
+      },
+      {
+        "from": "mobile/sign/src/features/signing/__tests__/SignerText.test.tsx",
         "project": "sign-mobile",
         "status": "unscoped"
       },
@@ -15906,6 +15959,11 @@
       },
       {
         "from": "mobile/sign/src/features/signing/signingMachine.ts",
+        "project": "sign-mobile",
+        "status": "unscoped"
+      },
+      {
+        "from": "mobile/sign/src/features/templates/TemplatesList.tsx",
         "project": "sign-mobile",
         "status": "unscoped"
       },
@@ -16009,6 +16067,7 @@
       },
       { "project": "document-templates-web", "status": "production" },
       { "project": "documents", "status": "production" },
+      { "project": "documents-rendering", "status": "production" },
       {
         "excludedBy": "src/**/*.spec.ts",
         "from": "libs/field-placement-web/src/lib/model.spec.ts",

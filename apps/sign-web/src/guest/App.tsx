@@ -1640,8 +1640,12 @@ function SignerApp({ token }: { readonly token: string }): JSX.Element {
 
   // What a filled field shows on the page: the drawn image, the typed / entered
   // text, or a completed mark (restored from an earlier visit).
+  // TEMPLATES-PARITY-1 (LOCKED 37fbdc95) item 7b — fields other recipients completed (they have
+  // SIGNED): drawn read-only with their stored value, never part of this signer's fields.
+  const completedOthers: SignField[] = (view?.completed_by_others ?? []).map((c) => ({ ...c, required: false, filled: true }));
+  const completedValue = new Map(completedOthers.map((c) => [c.field_id, c.value ?? '']));
   const displayOf = (f: SignField): FieldDisplay | null => {
-    const v = filled[f.field_id];
+    const v = completedValue.get(f.field_id) ?? filled[f.field_id];
     if (v === undefined) return null;
     if (isRadio(f)) return isChecked(v) ? { kind: 'mark', value: RADIO_MARK } : null;
     if (isBox(f)) return isChecked(v) ? { kind: 'mark', value: FILLED_MARK } : null;
@@ -1979,6 +1983,7 @@ function SignerApp({ token }: { readonly token: string }): JSX.Element {
                 base64={docB64[doc.document_id] ?? ''}
                 loadTextLayer={() => signApi.textLayer(token, doc.document_id)}
                 fields={shownList.filter((f) => f.document_id === doc.document_id)}
+                completed={completedOthers.filter((f) => f.document_id === doc.document_id)}
                 display={displayOf}
                 activeField={activeField}
                 label={fieldLabel}

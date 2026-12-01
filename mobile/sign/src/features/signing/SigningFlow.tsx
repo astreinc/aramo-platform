@@ -914,7 +914,42 @@ export function SigningFlow(props: SigningFlowProps) {
     // UAT SIG-03 — touch areas never overlap a neighbouring field's.
     const boxes = new Map(onPage.map((f) => [f.field_id, boxOnPage(f, layout, defaultBox(f.field_type))] as const));
     const allBoxes = [...boxes.values()];
-    return [highlight, ...onPage
+    // TEMPLATES-PARITY-1 (LOCKED 37fbdc95) item 7b — the fields other recipients completed (they
+    // have SIGNED), drawn read-only in the locked style; never this signer's fields, never a target.
+    const others = (view?.completedByOthers ?? [])
+      .filter((f) => f.document_id === documentId && f.page_number === index)
+      .map((f) => {
+        const box = boxOnPage(f, layout, defaultBox(f.field_type));
+        const shown = displayOf(f, { value: f.value ?? '' }, state.dateFormat ?? null);
+        return (
+          <View
+            key={`other-${f.field_id}`}
+            testID={`completed-${f.field_id}`}
+            accessible
+            accessibilityLabel={`${f.label ?? f.field_type}${shown?.kind === 'text' ? `: ${shown.text}` : ''}, completed by another signer`}
+            style={[
+              styles.field,
+              { left: box.left, top: box.top, width: box.width, height: box.height },
+              { borderWidth: 1, borderColor: t.color.separator, backgroundColor: 'rgba(255,255,255,0.6)' },
+            ]}
+          >
+            {shown?.kind === 'image' ? (
+              <Image source={{ uri: shown.text }} style={styles.fieldImage} resizeMode="contain" accessibilityIgnoresInvertColors />
+            ) : shown?.kind === 'text' ? (
+              <SignerText
+                text={shown.text}
+                fit={signerTextFit({ value: shown.text, fieldType: f.field_type, box: { width: box.width / layout.scale, height: box.height / layout.scale }, pxPerPoint: layout.scale, fixedSize: f.font_size })}
+                boxHeight={box.height}
+              />
+            ) : shown ? (
+              <Text numberOfLines={1} adjustsFontSizeToFit style={{ color: '#0B1F6B', fontSize: Math.max(9, Math.min(16, box.height * 0.6)), ...(shown.kind === 'script' ? { fontFamily: SCRIPT_FONT } : null) }}>
+                {shown.text}
+              </Text>
+            ) : null}
+          </View>
+        );
+      });
+    return [highlight, ...others, ...onPage
       .flatMap((f) => {
         const box = boxes.get(f.field_id) ?? boxOnPage(f, layout, defaultBox(f.field_type));
         const v = state.values[f.field_id];

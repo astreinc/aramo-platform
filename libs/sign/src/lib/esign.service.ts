@@ -200,9 +200,33 @@ export interface SignerDocumentMeta {
   ordinal: number;
 }
 
+// TEMPLATES-PARITY-1 (LOCKED 37fbdc95) item 7b, ruling L-5 — a field another recipient has
+// completed: returned only once that recipient's status is SIGNED (never in flight, never a
+// DECLINED recipient's), after that recipient's own visibility rules, with its stored value.
+// Shown read-only on the signer page; never part of `fields` (progress, required counts and
+// Next are the caller's own) and never stamped onto the source PDF (an overlay only).
+export interface CompletedByOthersFieldView {
+  field_id: string;
+  document_id: string;
+  field_type: string;
+  page_number: number;
+  x: number;
+  y: number;
+  width: number | null;
+  height: number | null;
+  // The stored value: text, a date, 'true' / 'false' for a check box or radio, or a
+  // signature image data URL.
+  value: string;
+  label: string | null;
+  font_size: number | null;
+  options: FieldOptions | null;
+}
+
 export interface SignerDocumentView {
   documents: SignerDocumentMeta[];
   fields: SignerFieldView[];
+  // TEMPLATES-PARITY-1 item 7b — earlier recipients' completed values (read-only; see above).
+  completed_by_others: CompletedByOthersFieldView[];
   // Sign Mobile M-A3 §3 — the sender's plain-text message (sender-supplied; not
   // part of the signed document content). Null when none was given.
   message: string | null;
@@ -854,7 +878,7 @@ export class EsignService {
       (me.delegated_at ?? null) === null &&
       (me.status === 'PENDING' || me.status === 'VIEWED');
     const date_format = full.signer_date_format ?? null;
-    return { documents, fields, message: full.message ?? null, can_delegate, date_format };
+    return { documents, fields, completed_by_others: completedByOthers(full, ctx.signer_id), message: full.message ?? null, can_delegate, date_format };
   }
 
   // Sign 1.14 — the signer's own PAYMENT field, for starting a payment. The same guards
@@ -1604,6 +1628,64 @@ function normalizeAttestedName(raw: unknown): string | null {
   if (typeof raw !== 'string') return null;
   const name = raw.trim().replace(/\s+/g, ' ');
   return name.length > 0 && name.length <= 200 ? name : null;
+}
+
+// TEMPLATES-PARITY-1 (LOCKED 37fbdc95) item 7b, L-5 — the completed fields of every OTHER
+// recipient whose status is SIGNED (a DECLINED, pending or viewing recipient's values are never
+// returned; a removed recipient has no row). Each recipient's own conditional-visibility rules
+// apply (the one rule, shownFields over that recipient's fields and values); a PAYMENT field and
+// a field without a stored value are left out.
+type CompletedSource = {
+  signers: ReadonlyArray<{ id: string; status: string }>;
+  documents: ReadonlyArray<{
+    id: string;
+    fields: ReadonlyArray<{
+      id: string;
+      signer_id: string | null;
+      field_type: string;
+      page_number: number;
+      x: number;
+      y: number;
+      width: number | null;
+      height: number | null;
+      value: string | null;
+      filled_at: Date | null;
+      label?: string | null;
+      font_size?: number | null;
+      options?: unknown;
+      field_key?: string | null;
+      condition?: unknown;
+      payment_amount_minor?: number | null;
+    }>;
+  }>;
+};
+
+export function completedByOthers(full: CompletedSource, signer_id: string): CompletedByOthersFieldView[] {
+  const out: CompletedByOthersFieldView[] = [];
+  for (const other of full.signers) {
+    if (other.id === signer_id || other.status !== 'SIGNED') continue;
+    const theirs = full.documents.flatMap((d) => d.fields.filter((f) => f.signer_id === other.id).map((f) => ({ ...f, document_id: d.id })));
+    const shown = shownFields(theirs, currentValue);
+    for (const f of theirs) {
+      const value = currentValue(f);
+      if (!shown.has(f) || value === null || value === '' || isPaymentField(f)) continue;
+      out.push({
+        field_id: f.id,
+        document_id: f.document_id,
+        field_type: f.field_type,
+        page_number: f.page_number,
+        x: f.x,
+        y: f.y,
+        width: f.width,
+        height: f.height,
+        value,
+        label: f.label ?? null,
+        font_size: f.font_size ?? null,
+        options: (f.options ?? null) as FieldOptions | null,
+      });
+    }
+  }
+  return out.sort((a, b) => a.page_number - b.page_number || a.y - b.y || a.x - b.x);
 }
 
 // FIELD-PARITY-2 B-4 / B-5 — a stored field's value as a condition reads it (empty = none).

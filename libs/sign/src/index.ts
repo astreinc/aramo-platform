@@ -46,6 +46,7 @@ export {
   type SignerFieldView,
   type SignerDocumentMeta,
   type SignerDocumentView,
+  type CompletedByOthersFieldView,
   type SignerSourceDescriptor,
   type SignerPaymentField,
   ENVELOPE_TTL_DAYS_DEFAULT,

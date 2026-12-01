@@ -1058,6 +1058,8 @@ describe('sign-mobile → FIELD-PARITY-2 conditional fields on the signing view'
               condition: { trigger_key: like('co'), when: like('checked') },
             },
           ],
+          // TEMPLATES-PARITY-1 item 7b — no other recipient has signed: nothing completed by others.
+          completed_by_others: [],
         });
       })
       .executeTest(async (mock) => {
@@ -1121,6 +1123,8 @@ describe('sign-mobile → SIG-11 profile_prefill on the signing view', () => {
         b.jsonBody({
           documents: eachLike({ document_id: uuid(childOf(PREFILL_ENVELOPE_ID, 2)), title: like('offer.pdf'), ordinal: integer(1) }),
           fields: eachLike({ field_id: uuid(childOf(PREFILL_ENVELOPE_ID, 4)), field_type: like('SIGNATURE') }),
+          // TEMPLATES-PARITY-1 item 7b — no other recipient has signed: nothing completed by others.
+          completed_by_others: [],
           profile_prefill: {
             FIRST_NAME: like('Sam'),
             LAST_NAME: like('Sender'),

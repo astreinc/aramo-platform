@@ -5204,7 +5204,7 @@ export interface components {
                 /** @description Aramo Sign Mobile M-A12 W1-F — the signed-in user marked this template a favorite. */
                 favorite?: boolean;
                 /**
-                 * @description Aramo Sign Mobile M-A12 W1-F — from owner_scope - TENANT (the organization's or account's own template) is mine, PLATFORM (an Aramo default shared with every account) is shared.
+                 * @description Aramo Sign Mobile M-A12 W1-F; TEMPLATES-PARITY-1 item 1 — the one grouping rule (templateSection). TENANT (the organization's or account's own template) is mine; for a PERSONAL account an Aramo fixed form (template_kind FIXED_FORM) is mine too; every other Aramo template (PLATFORM) is shared (shown as Aramo templates).
                  * @enum {string}
                  */
                 ownership?: "mine" | "shared";
@@ -6991,7 +6991,7 @@ export interface operations {
                             required?: boolean;
                             /** @description True once this signer has filled the field (lets the signer page restore progress). */
                             filled?: boolean;
-                            /** @description The signer's own entered value for their field (typed text, date, or drawn-signature data URL); null otherwise. M-A6 §2.4 — for a server-filled name (server_filled true) it is the name the server fills. Other signers' values are never returned. */
+                            /** @description The signer's own entered value for their field (typed text, date, or drawn-signature data URL); null otherwise. M-A6 §2.4 — for a server-filled name (server_filled true) it is the name the server fills. Another recipient's values are never returned here; TEMPLATES-PARITY-1 item 7b — the values of recipients who have signed come only in completed_by_others. */
                             value?: string | null;
                             /** @description M-A6 §2.3 — the check box caption. FIELD-PARITY-1 P3 S-1 — any type's name (a RADIO's option text). */
                             label?: string | null;
@@ -7037,6 +7037,27 @@ export interface operations {
                             field_key?: string | null;
                             /** @description FIELD-PARITY-2 B-2 / B-5 — "show only when" (null = always shown). The trigger is always one of this signer's own fields (ruling C-2). Apply the one visibility rule (@aramo/sign-client shownFields) to these fields and their values: a hidden field is not shown, not required and not counted. Filling a hidden field is refused (400 details.reason field_hidden); when an answer hides fields, the server clears their values at once. */
                             condition?: components["schemas"]["FieldCondition"] | null;
+                        }[];
+                        /** @description TEMPLATES-PARITY-1 item 7b (ruling L-5) — the fields other recipients have completed, returned only once that recipient's status is SIGNED (never a value still being entered, never a DECLINED recipient's), after that recipient's own conditional-visibility rules, with the stored value. A separate list: never part of fields, so progress, required counts and Next are unchanged. Shown read-only on the signing page (the locked style) and never stamped onto the source PDF. Empty when no other recipient has signed. */
+                        completed_by_others?: {
+                            /** Format: uuid */
+                            field_id: string;
+                            /** Format: uuid */
+                            document_id: string;
+                            field_type: string;
+                            page_number: number;
+                            x: number;
+                            y: number;
+                            width: number | null;
+                            height: number | null;
+                            /** @description The stored value - typed text, a date, 'true' or 'false' for a check box or radio option, or a signature image data URL. */
+                            value: string;
+                            /** @description The field's name (a RADIO's option text; a check box's caption). */
+                            label: string | null;
+                            /** @description FIELD-PARITY-1 P3 S-7 — the field's fixed size in points; null = auto (fit the box). */
+                            font_size: number | null;
+                            /** @description The per-type options (how a DROPDOWN choice or a NUMBER prints). */
+                            options: components["schemas"]["FieldOptions"] | null;
                         }[];
                         /** @description Sign Mobile M-A3 §3 — the sender's plain-text message (sender-supplied; not part of the signed document). Render as text, never markup. */
                         message?: string | null;

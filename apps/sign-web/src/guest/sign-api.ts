@@ -74,9 +74,28 @@ export interface SignDocumentMeta {
   ordinal: number;
 }
 
+// TEMPLATES-PARITY-1 (LOCKED 37fbdc95) item 7b — a field another recipient completed (that
+// recipient has SIGNED): shown read-only on the page, never one of this signer's fields.
+export interface CompletedByOthersField {
+  field_id: string;
+  document_id: string;
+  field_type: SignFieldType | string;
+  page_number: number;
+  x: number;
+  y: number;
+  width: number | null;
+  height: number | null;
+  value: string;
+  label: string | null;
+  font_size: number | null;
+  options: FieldOptions | null;
+}
+
 export interface SignerDocumentView {
   documents: SignDocumentMeta[];
   fields: SignField[];
+  // TEMPLATES-PARITY-1 item 7b — earlier recipients' completed values (absent: an older server).
+  completed_by_others?: CompletedByOthersField[];
   // Consolidated Directive B3 — the sender allowed delegation and this signer may hand it off.
   can_delegate?: boolean;
   // M-A12 W1-E.2 — the sender's date format for SIGN_DATE (null: an envelope sent before

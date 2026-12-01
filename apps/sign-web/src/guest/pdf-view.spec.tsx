@@ -180,3 +180,34 @@ describe('typed values on the page (TEMPLATES-PARITY-1 7a)', () => {
     expect(name).toHaveStyle({ fontSize: px });
   });
 });
+
+// TEMPLATES-PARITY-1 (LOCKED 37fbdc95) item 7b — fields other recipients completed: read-only in
+// the locked style with their values, never a target.
+describe('completed by other signers (TEMPLATES-PARITY-1 7b)', () => {
+  it('draws them locked with their value; a click does nothing', async () => {
+    const onField = vi.fn();
+    const other = { field_id: 'o1', document_id: 'd1', field_type: 'TEXT', page_number: 0, x: 86, y: 400, width: 200, height: 22, required: false, filled: true, value: 'Acme Corp' } as SignField;
+    render(
+      <PdfDocument
+        base64=""
+        fields={[sig]}
+        completed={[other]}
+        display={(f) => (f.field_id === 'o1' ? { kind: 'text', value: 'Acme Corp' } : null)}
+        activeField={null}
+        label={(f) => (f.field_id === 'o1' ? 'Company' : f.field_type)}
+        actionLabel={() => 'Sign'}
+        onField={onField}
+        onError={() => undefined}
+      />,
+    );
+    const done = await screen.findByTestId('sg-onpage-completed');
+    expect(done).toHaveClass('sg-onpage--locked');
+    expect(done).toHaveAttribute('role', 'note');
+    expect(done).toHaveAttribute('aria-label', 'Company: Acme Corp, completed by another signer');
+    expect(done).toHaveTextContent('Acme Corp');
+    fireEvent.click(done);
+    expect(onField).not.toHaveBeenCalled();
+    // This signer's own fields are unchanged (one field, still a target).
+    expect(screen.getAllByTestId('sg-onpage-field')).toHaveLength(1);
+  });
+});

@@ -40,6 +40,7 @@ const { like, uuid, eachLike } = MatchersV3;
 //   11. POST /v1/sign/signing/document              200 — each field's field_key + condition (FIELD-PARITY-2 B-6)
 //   12. POST /v1/sign/signing/fields/{id}/fill      200 — value null clears a stored value (FIELD-PARITY-2 B-6 follow-up)
 //   13. POST /v1/sign/signing/document              200 — profile_prefill on a signed-in session (field-test batch 1 SIG-11 + A1)
+// TEMPLATES-PARITY-1 item 7b — 10, 11 and 13 also carry completed_by_others (empty: one signer).
 
 const provider = new PactV4({
   consumer: 'sign-web',
@@ -366,6 +367,8 @@ describe('sign-web → POST /v1/sign/signing/document (M-A6 field configuration)
               server_filled: false,
             },
           ],
+          // TEMPLATES-PARITY-1 item 7b — no other recipient has signed: nothing completed by others.
+          completed_by_others: [],
         });
       })
       .executeTest(async (mock) => {
@@ -417,6 +420,8 @@ describe('sign-web → POST /v1/sign/signing/document (FIELD-PARITY-2 conditiona
               condition: { trigger_key: like('co'), when: like('checked') },
             },
           ],
+          // TEMPLATES-PARITY-1 item 7b — no other recipient has signed: nothing completed by others.
+          completed_by_others: [],
         });
       })
       .executeTest(async (mock) => {
@@ -450,6 +455,8 @@ describe('sign-web → POST /v1/sign/signing/document (SIG-11 profile_prefill)',
         b.jsonBody({
           documents: eachLike({ document_id: uuid(`${PREFILL_ENVELOPE_ID.slice(0, -1)}2`), title: like('offer.pdf'), ordinal: like(1) }),
           fields: eachLike({ field_id: uuid(`${PREFILL_ENVELOPE_ID.slice(0, -1)}4`), field_type: like('SIGNATURE') }),
+          // TEMPLATES-PARITY-1 item 7b — no other recipient has signed: nothing completed by others.
+          completed_by_others: [],
           profile_prefill: {
             FIRST_NAME: like('Sam'),
             LAST_NAME: like('Sender'),

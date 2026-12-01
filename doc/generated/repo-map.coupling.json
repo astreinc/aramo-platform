@@ -34768,6 +34768,11 @@
       "to": "doc/sign/text-tags.md"
     },
     {
+      "from": "libs/sign-fields/src/lib/text-layout.ts",
+      "status": "production",
+      "to": "libs/documents-rendering/src/lib/pdf-lib-document-rendering.adapter.ts"
+    },
+    {
       "from": "libs/sign/prisma/migrations/20261122200000_field_parity_1_p3_field_types_settings/migration.sql",
       "status": "unscoped",
       "to": "apps/api/src/tests/field-catalog-parity.spec.ts"

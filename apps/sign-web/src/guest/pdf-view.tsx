@@ -34,6 +34,7 @@ export function PdfDocument({
   onField,
   onError,
   loadTextLayer,
+  completed,
 }: {
   readonly base64: string;
   readonly fields: readonly SignField[];
@@ -46,12 +47,19 @@ export function PdfDocument({
   readonly onField: (f: SignField) => void;
   readonly onError: () => void;
   /**
+   * TEMPLATES-PARITY-1 (LOCKED 37fbdc95) item 7b — fields other recipients have completed (they
+   * have SIGNED): drawn read-only in the locked style with their value (`display`), never a
+   * target and never one of this signer's fields. An overlay only: nothing is stamped.
+   */
+  readonly completed?: readonly SignField[];
+  /**
    * UAT SIG-16 retest (web ≡ app) — this document's words with boxes for Find, from the
    * server's text layer for this signing session (the app's route). Absent: no Find.
    */
   readonly loadTextLayer?: () => Promise<TextLayer>;
 }): JSX.Element {
   const [pdf, setPdf] = useState<{ doc: Pdf; pages: PageSize[] } | null>(null);
+  const otherIds = new Set((completed ?? []).map((f) => f.field_id));
   const wrap = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(760);
 
@@ -229,9 +237,10 @@ export function PdfDocument({
                     )),
                   )
               : null}
-            {fields
+            {[...fields, ...(completed ?? [])]
               .filter((f) => f.page_number === i)
               .map((f) => {
+                const other = otherIds.has(f.field_id);
                 const shown = display(f);
                 const box = fieldBox(f, page);
                 // UAT SIG-03 — a check box is drawn as the box itself: no "Check" badge, which
@@ -240,7 +249,7 @@ export function PdfDocument({
                 // FIELD-PARITY-1 P3 T-5 — a radio option is drawn the same way, as a circle.
                 const radio = f.field_type === 'RADIO';
                 const box_ = f.field_type === 'CHECKBOX' || radio;
-                const fixed = locked?.(f) === true;
+                const fixed = other || locked?.(f) === true;
                 const cls = `sg-onpage${box_ ? ' sg-onpage--box' : ''}${radio ? ' sg-onpage--radio' : ''}${fixed ? ' sg-onpage--locked' : ''}${shown !== null ? ' sg-onpage--done' : ''}${shown !== null && f.field_type === 'SIGNATURE' ? ' sg-onpage--stamp' : ''}${f.required ? '' : ' sg-onpage--optional'}${activeField === f.field_id ? ' sg-onpage--active' : ''}`;
                 return (
                   <div
@@ -258,7 +267,9 @@ export function PdfDocument({
                           : undefined
                     }
                     aria-label={
-                      fixed
+                      other
+                        ? `${label(f)}${shown?.kind === 'text' ? `: ${shown.value}` : ''}, completed by another signer`
+                        : fixed
                         ? `${label(f)}${shown?.kind === 'text' ? `: ${shown.value}` : ''}, filled in by the sender`
                         : shown !== null
                           ? `${label(f)}, filled. Select to change`
@@ -273,13 +284,13 @@ export function PdfDocument({
                         onField(f);
                       }
                     }}
-                    data-testid="sg-onpage-field"
+                    data-testid={other ? 'sg-onpage-completed' : 'sg-onpage-field'}
                   >
                     {shown === null ? (
                       // The one wording for a field the signer may skip (@aramo/sign-client), as in the app.
                       box_ || fixed ? null : <span className="sg-onpage__cta">{withOptionalMark(actionLabel(f), f.required)}</span>
                     ) : shown.kind === 'image' ? (
-                      <img src={shown.value} alt="Your signature" className="sg-onpage__img" />
+                      <img src={shown.value} alt={other ? 'Signature of another signer' : 'Your signature'} className="sg-onpage__img" />
                     ) : shown.kind === 'text' && f.field_type !== 'SIGNATURE' && f.field_type !== 'INITIALS' ? (
                       // TEMPLATES-PARITY-1 (LOCKED 37fbdc95) item 7a — a typed value follows the PDF
                       // rule (@aramo/sign-client signerTextFit): at most 11pt scaled to the page,

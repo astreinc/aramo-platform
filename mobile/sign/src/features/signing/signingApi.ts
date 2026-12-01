@@ -56,6 +56,12 @@ export interface SignerView {
    * now) session; null for an emailed link, a hosted session or a guest (the server decides).
    */
   readonly profilePrefill: ProfilePrefill | null;
+  /**
+   * TEMPLATES-PARITY-1 (LOCKED 37fbdc95) item 7b — the fields other recipients completed (the
+   * server returns them only once that recipient has SIGNED). Drawn read-only; never part of
+   * `fields` (progress, required counts and Next stay this signer's own).
+   */
+  readonly completedByOthers: SigningField[];
 }
 
 export type SigningFailure =
@@ -346,6 +352,8 @@ export async function acceptAndLoad(
     // C0-2 — kept (it was dropped before): the SIGN_DATE preview uses the envelope's format.
     dateFormat: typeof v.date_format === 'string' ? v.date_format : null,
     profilePrefill: v.profile_prefill ?? null,
+    // TEMPLATES-PARITY-1 item 7b — read-only overlay fields (required false: never counted).
+    completedByOthers: (v.completed_by_others ?? []).map((c) => ({ ...c, required: false, filled: true }) as SigningField),
   };
 }
 
