@@ -4,6 +4,7 @@ import { AramoError, type AramoLogger } from '@aramo/common';
 
 import type { MailerPort, SendEmailInput, SendEmailResult } from './mailer.port.js';
 import { SesMailerClientFactory } from './ses-mailer-client.factory.js';
+import { withNoTrackLinks } from './no-track-links.js';
 
 // Email-S1 §1.2 — SesMailerAdapter: the REAL transactional-email adapter.
 //
@@ -50,7 +51,8 @@ export class SesMailerAdapter implements MailerPort {
           Simple: {
             Subject: { Data: args.subject, Charset: 'UTF-8' },
             Body: {
-              Html: { Data: args.html, Charset: 'UTF-8' },
+              // EMAIL-NO-TRACK-1 — every link opts out of SES click tracking (credential links).
+              Html: { Data: withNoTrackLinks(args.html), Charset: 'UTF-8' },
               ...(args.text !== undefined
                 ? { Text: { Data: args.text, Charset: 'UTF-8' } }
                 : {}),

@@ -16,6 +16,7 @@ export type {
 export { SesMailerAdapter } from './lib/ses-mailer.adapter.js';
 export { StubMailerAdapter } from './lib/stub-mailer.adapter.js';
 export { OutboxMailerAdapter } from './lib/outbox-mailer.adapter.js';
+export { withNoTrackLinks } from './lib/no-track-links.js';
 export { SesMailerClientFactory } from './lib/ses-mailer-client.factory.js';
 export {
   loadMailerConfig,

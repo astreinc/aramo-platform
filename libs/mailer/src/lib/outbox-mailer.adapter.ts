@@ -4,6 +4,7 @@ import { join } from 'node:path';
 
 import { Injectable } from '@nestjs/common';
 
+import { withNoTrackLinks } from './no-track-links.js';
 import { SesMailerAdapter } from './ses-mailer.adapter.js';
 import { loadMailerConfig } from './mailer.config.js';
 import type { MailerPort, SendEmailInput, SendEmailResult } from './mailer.port.js';
@@ -40,7 +41,7 @@ export class OutboxMailerAdapter implements MailerPort {
     const message_id = `outbox-${randomUUID()}`;
     const sent_at = new Date().toISOString();
     const file = join(outboxDir, `${sent_at.replace(/[:.]/g, '-')}-${message_id}.json`);
-    await writeFile(file, JSON.stringify({ message_id, sent_at, to: args.to, subject: args.subject, html: args.html, text: args.text ?? null }, null, 2), 'utf8');
+    await writeFile(file, JSON.stringify({ message_id, sent_at, to: args.to, subject: args.subject, html: withNoTrackLinks(args.html), text: args.text ?? null }, null, 2), 'utf8');
     return { message_id };
   }
 }
