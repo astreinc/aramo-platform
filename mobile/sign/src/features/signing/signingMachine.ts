@@ -111,6 +111,8 @@ export interface SigningField {
   readonly sender_filled?: boolean;
   readonly validation?: string | null;
   readonly options?: FieldOptions | null;
+  /** FIELD-PARITY-1 P3 — the field's own font size (points); TEMPLATES-PARITY-1 7a sizes the value by it. */
+  readonly font_size?: number | null;
   /** FIELD-PARITY-2 B-1 — the field's key (a condition names its trigger by it). */
   readonly field_key?: string | null;
   /** FIELD-PARITY-2 B-2 / B-5 — "show only when" (null = always shown; absent: an older server). */

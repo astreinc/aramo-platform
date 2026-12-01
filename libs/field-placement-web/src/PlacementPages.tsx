@@ -1,4 +1,5 @@
 import { useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { fieldLabelFontSize } from '@aramo/sign-fields';
 
 import { toTopLeft, type Box, type PdfPageInfo } from './lib/geometry';
 import { type PlacedField, type PlacementAssignee, type PlacementDocument } from './lib/model';
@@ -275,7 +276,14 @@ export function PlacementPages({
                           {face.who}
                         </span>
                       ) : null}
-                      <span className="fpe-field__label">{face.text}</span>
+                      {/* TEMPLATES-PARITY-1 (LOCKED 37fbdc95) item 6 — the label shrinks to fit its box
+                          (min 7, then an ellipsis): one rule with the app (@aramo/sign-fields). */}
+                      <span
+                        className="fpe-field__label"
+                        style={{ fontSize: fieldLabelFontSize((box.height / size.width) * pageWidth, (box.width / size.width) * pageWidth, face.text) }}
+                      >
+                        {face.text}
+                      </span>
                       {interactive && sel && f.locked !== true ? (
                         <span
                           className="fpe-field__grip"

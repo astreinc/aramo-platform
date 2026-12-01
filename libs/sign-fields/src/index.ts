@@ -231,3 +231,33 @@ export {
   attachmentsRemovedNotice,
   pdfProblemText,
 } from './lib/field-import-copy.js';
+// TEMPLATES-PARITY-1 (LOCKED 37fbdc95) item 7a, L-4 — the one text-in-a-box layout (the PDF
+// stamper in documents-rendering, and both signer views on screen).
+export {
+  TEXT_BOX_MAX_SIZE,
+  TEXT_BOX_MIN_SIZE,
+  TEXT_BOX_PADDING,
+  TEXT_BOX_LINE_HEIGHT,
+  HELVETICA_ASCENT,
+  HELVETICA_DESCENT,
+  SCREEN_TEXT_EM_WIDTH,
+  wrapTextToWidth,
+  layoutTextInBox,
+  estimatedTextWidth,
+  fieldTextWraps,
+  signerTextFit,
+  type TextBox,
+  type TextBoxLine,
+  type TextBoxLayout,
+  type ScreenTextFit,
+} from './lib/text-layout.js';
+// TEMPLATES-PARITY-1 item 6 — a field label's size inside its box (both field editors).
+export {
+  FIELD_LABEL_FONT_MAX,
+  FIELD_LABEL_FONT_MIN,
+  FIELD_LABEL_LINE_HEIGHT,
+  FIELD_LABEL_EM_WIDTH,
+  FIELD_LABEL_INSET_X,
+  FIELD_LABEL_INSET_Y,
+  fieldLabelFontSize,
+} from './lib/field-label-size.js';

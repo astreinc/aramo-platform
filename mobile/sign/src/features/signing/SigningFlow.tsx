@@ -127,7 +127,8 @@ import { ReportSheet, type ReportSendResult } from '../../screens/envelope/Repor
 import { CheckboxField } from './CheckboxField';
 import type { ReportReasonKey } from '../inbox/inboxReport';
 import { useReducedMotion } from './useReducedMotion';
-import { PROFILE_OFFER_COPY, fieldValueRefusalText, signerFieldTooltip, signerInputKind } from '@aramo/sign-client';
+import { PROFILE_OFFER_COPY, fieldValueRefusalText, signerFieldTooltip, signerInputKind, signerTextFit } from '@aramo/sign-client';
+import { SignerText } from './SignerText';
 import { ZoomablePages } from './ZoomablePages';
 
 type Phase =
@@ -991,6 +992,16 @@ export function SigningFlow(props: SigningFlowProps) {
                 style={styles.fieldImage}
                 resizeMode="contain"
                 accessibilityIgnoresInvertColors
+              />
+            ) : shown?.kind === 'text' ? (
+              // TEMPLATES-PARITY-1 (LOCKED 37fbdc95) item 7a — a typed value follows the PDF rule
+              // (@aramo/sign-client signerTextFit, one rule with the web): at most 11pt scaled to the
+              // page, a multi-line field wraps inside its box, single-line text keeps one line.
+              <SignerText
+                testID={`value-of-${f.field_id}`}
+                text={shown.text}
+                fit={signerTextFit({ value: shown.text, fieldType: f.field_type, box: { width: box.width / layout.scale, height: box.height / layout.scale }, pxPerPoint: layout.scale, fixedSize: f.font_size })}
+                boxHeight={box.height}
               />
             ) : shown ? (
               <Text

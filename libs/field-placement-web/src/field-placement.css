@@ -191,7 +191,9 @@
 .fpe-field.is-editable { cursor: move; }
 .fpe-field.is-locked { border-style: dashed; }
 .fpe-field.is-selected { outline: 2px solid var(--fpe-brand); outline-offset: 1px; }
-.fpe-field__label { position: absolute; left: 3px; top: 1px; right: 2px; overflow: hidden; white-space: nowrap; pointer-events: none; }
+/* TEMPLATES-PARITY-1 item 6 — the size comes from fieldLabelFontSize (inline); below the minimum
+   the label ends with an ellipsis instead of being cut. */
+.fpe-field__label { position: absolute; left: 3px; top: 1px; right: 2px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; pointer-events: none; }
 .fpe-field__who {
   position: absolute;
   top: -14px;

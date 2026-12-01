@@ -254,6 +254,16 @@ export {
   type SuggestedFieldType,
   type PendingSuggestionLike,
   type PlacedBoxLike,
+  // TEMPLATES-PARITY-1 item 6 — a field label's size inside its box (both field editors);
+  // item 7a (L-4) — the PDF text-in-a-box rule the signer views follow on screen.
+  FIELD_LABEL_FONT_MAX,
+  FIELD_LABEL_FONT_MIN,
+  fieldLabelFontSize,
+  TEXT_BOX_MAX_SIZE,
+  TEXT_BOX_MIN_SIZE,
+  fieldTextWraps,
+  signerTextFit,
+  type ScreenTextFit,
 } from '@aramo/sign-fields';
 export {
   ROLE_LABELS,

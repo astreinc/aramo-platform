@@ -1,9 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
-import { withOptionalMark } from '@aramo/sign-client';
+import { signerTextFit, withOptionalMark, type ScreenTextFit } from '@aramo/sign-client';
 
 import { Btn, TextIn } from './controls.js';
-import { fieldBox, type PageSize } from './field-geometry.js';
+import { fieldBox, fieldSizePoints, type PageSize } from './field-geometry.js';
 import { FIND_COPY, findMatches, findStatus, hasText, MIN_QUERY, stepMatch, type FindMatch, type TextLayer } from './find.js';
 import type { SignField } from './sign-api';
 
@@ -280,6 +280,11 @@ export function PdfDocument({
                       box_ || fixed ? null : <span className="sg-onpage__cta">{withOptionalMark(actionLabel(f), f.required)}</span>
                     ) : shown.kind === 'image' ? (
                       <img src={shown.value} alt="Your signature" className="sg-onpage__img" />
+                    ) : shown.kind === 'text' && f.field_type !== 'SIGNATURE' && f.field_type !== 'INITIALS' ? (
+                      // TEMPLATES-PARITY-1 (LOCKED 37fbdc95) item 7a — a typed value follows the PDF
+                      // rule (@aramo/sign-client signerTextFit): at most 11pt scaled to the page,
+                      // multi-line wraps, single-line keeps one line (never sized from the box height).
+                      <FieldText text={shown.value} fit={signerTextFit({ value: shown.value, fieldType: f.field_type, box: fieldSizePoints(f), pxPerPoint: Math.max(280, width) / page.width, fixedSize: f.font_size })} />
                     ) : (
                       <FitText className={f.field_type === 'SIGNATURE' || f.field_type === 'INITIALS' ? 'sg-onpage__sig' : 'sg-onpage__val'} text={shown.value} />
                     )}
@@ -322,6 +327,15 @@ function Page({ doc, index, size, cssWidth, children }: { doc: Pdf; index: numbe
       <canvas ref={canvas} aria-hidden="true" />
       {children}
     </div>
+  );
+}
+
+// TEMPLATES-PARITY-1 item 7a — a typed value at the PDF rule's size; a multi-line value wraps.
+function FieldText({ text, fit }: { readonly text: string; readonly fit: ScreenTextFit }): JSX.Element {
+  return (
+    <span className={`sg-onpage__val ${fit.wraps ? 'sg-onpage__val--wrap' : 'sg-onpage__val--line'}`} style={{ fontSize: `${Math.round(fit.fontSize * 100) / 100}px` }} data-testid="sg-onpage-text">
+      {text}
+    </span>
   );
 }
 

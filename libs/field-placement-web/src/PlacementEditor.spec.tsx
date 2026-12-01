@@ -116,6 +116,14 @@ describe('PlacementEditor — arm mode (sign-web)', () => {
     expect(last()).toHaveLength(0);
   });
 
+  // TEMPLATES-PARITY-1 (LOCKED 37fbdc95) item 6 — a field's label fits its box (one rule with the app).
+  it('the field label is sized from its on-screen box (min 7) with an ellipsis', () => {
+    setup({ pageWidth: 612, fields: [field('big', { height: 40 }), field('short', { type: 'MULTILINE_TEXT', height: 10, width: 40 })] });
+    const label = (id: string) => screen.getByTestId(`fpe-field-${id}`).querySelector('.fpe-field__label') as HTMLElement;
+    expect(label('big').style.fontSize).toBe('11px');
+    expect(label('short').style.fontSize).toBe('7px');
+  });
+
   it('zoom changes the page width; a reset (new key) is not an edit', () => {
     const { rerender, props, onChange } = setup({ pageWidth: 600 });
     expect(screen.getByTestId('fpe-page-0')).toHaveStyle({ width: '600px' });
