@@ -32,3 +32,26 @@ describe('TemplateRows — Preview', () => {
     expect(onPreview).not.toHaveBeenCalled();
   });
 });
+
+// TEMPLATES-PARITY-1 (LOCKED 37fbdc95) item 2 — the name takes the full width; the star,
+// Preview and Use go on a second line only where those controls are shown.
+describe('TemplateRows — layout', () => {
+  it('puts the star, Preview and Use on a second line under the full-width name', () => {
+    render(<TemplateRows rows={[ROW]} onUse={jest.fn()} onPreview={jest.fn()} onToggleFavorite={jest.fn()} />);
+    const head = screen.getByTestId('template-head-0');
+    const controls = screen.getByTestId('template-controls-0');
+    expect(screen.getByTestId('template-0')).toHaveStyle({ flexDirection: 'column' });
+    expect(head).toHaveTextContent(/Incorporation checklist/);
+    expect(controls).toContainElement(screen.getByTestId('template-star-0'));
+    expect(controls).toContainElement(screen.getByTestId('template-preview-0'));
+    expect(controls).toHaveTextContent(/Use/);
+    expect(head).not.toContainElement(screen.getByTestId('template-preview-0'));
+  });
+
+  it('keeps one line where no star or Preview is shown (Add documents, Sign a document)', () => {
+    render(<TemplateRows rows={[ROW]} onUse={jest.fn()} />);
+    expect(screen.queryByTestId('template-head-0')).toBeNull();
+    expect(screen.queryByTestId('template-controls-0')).toBeNull();
+    expect(screen.getByTestId('template-0')).toHaveStyle({ flexDirection: 'row' });
+  });
+});
