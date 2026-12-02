@@ -15,6 +15,7 @@ import {
   type PurgeLevel,
   type SenderActions,
   type AutoRemindersView,
+  type CorrectionOperation,
 } from '@aramo/sign-client';
 
 // Client Rule Consolidation C3 — the limits, patterns, status sets and refusal copy live once
@@ -45,7 +46,9 @@ export {
 const BASE = '/v1/sign/sender';
 
 export type EnvelopeStatus = 'DRAFT' | 'SENT' | 'IN_PROGRESS' | 'COMPLETED' | 'DECLINED' | 'VOIDED' | 'EXPIRED';
-export type RecipientStatus = 'PENDING' | 'VIEWED' | 'SIGNED' | 'DECLINED';
+// SIGN-CORRECT-1 — REMOVED: a recipient the sender removed after send (the detail lists them in
+// `corrections`, not among recipients; read defensively with isRemovedRecipient).
+export type RecipientStatus = 'PENDING' | 'VIEWED' | 'SIGNED' | 'DECLINED' | 'REMOVED';
 // Sign 1.14 — PAYMENT: paid by the signer on Stripe's hosted page (only while features.payments).
 // M-A12 W1-C.4 — + the profile text fields FIRST_NAME, LAST_NAME, EMAIL, COMPANY, TITLE.
 // FIELD-PARITY-1 P1-2 — every type an envelope stores: the catalog's `sign_store` projection.
@@ -215,6 +218,12 @@ export type IdentityVerificationMethod = 'ID_VERIFICATION' | 'KBA';
 // Feature-Parity §1.7 / §1.8 — the signing link also goes to the phone (email is always sent).
 export type DeliveryChannel = 'SMS' | 'WHATSAPP';
 export type CopyDelivery = 'ON_SEND' | 'ON_COMPLETION' | 'BOTH';
+// M-A5 §2 — when a copy recipient gets the copy (the draft Recipients step and the correction).
+export const COPY_TIMING_LABEL: Record<CopyDelivery, string> = {
+  ON_SEND: 'When sent',
+  ON_COMPLETION: 'When completed',
+  BOTH: 'When sent and when completed',
+};
 // M-A5 §1.4 — at most this many copy recipients per envelope (besides MAX_SIGNERS signers).
 export interface Recipient {
   id: string;
@@ -251,6 +260,20 @@ export interface Recipient {
   email_otp_required?: boolean;
   // §1.17 — the original recipient of a delegated slot.
   delegated_from?: { name: string | null; email: string | null; delegated_at: string } | null;
+  // SIGN-CORRECT-1 — the server says this recipient has not acted, so a correction may change or
+  // remove them (detail only).
+  can_correct?: boolean;
+}
+
+// SIGN-CORRECT-1 — one recipient correction after send (the detail's `corrections`, oldest first).
+export interface RecipientCorrection {
+  signer_id: string;
+  operation: 'CHANGED' | 'REMOVED' | 'ADDED';
+  from_name: string | null;
+  from_email: string | null;
+  to_name: string | null;
+  to_email: string | null;
+  corrected_at: string;
 }
 
 // Feature-Parity §1.7–§1.9 — one recipient's text-message choices (GET …/messaging).
@@ -449,6 +472,16 @@ export interface EnvelopeDetail {
   // FIELD-PARITY-1 P3 S-5 (ruling R-3) — sender-filled fields switched on (the server flag;
   // absent / false: Prepare does not offer them).
   sender_filled_fields_enabled?: boolean;
+  // Sign Mobile M-A3 §6 — raised by every change; the ETag is "{id}.{revision}" (SIGN-CORRECT-1
+  // sends it back as If-Match).
+  revision?: number;
+  // SIGN-CORRECT-1 — every recipient correction after send, oldest first (absent from an older server).
+  corrections?: RecipientCorrection[];
+}
+
+/** The envelope's ETag ("{id}.{revision}"), sent back as If-Match; null when the server sent no revision. */
+export function envelopeEtag(d: Pick<EnvelopeDetail, 'id' | 'revision'>): string | null {
+  return typeof d.revision === 'number' ? `"${d.id}.${d.revision}"` : null;
 }
 
 export interface LedgerEvent {
@@ -1062,6 +1095,10 @@ export const senderApi = {
       signer_id !== undefined ? { signer_id } : {},
     ),
   void: (id: string, reason: string) => apiClient.post<EnvelopeDetail>(`${BASE}/envelopes/${enc(id)}/void`, { reason }),
+  // SIGN-CORRECT-1 (+ A1) — correct the recipients of a sent envelope in one change, guarded by
+  // the revision last read (If-Match; 412 revision_mismatch when it changed since).
+  correct: (id: string, etag: string | null, operations: readonly CorrectionOperation[]) =>
+    apiClient.post<EnvelopeDetail>(`${BASE}/envelopes/${enc(id)}/correct`, { operations }, etag !== null ? { headers: { 'If-Match': etag } } : undefined),
   executed: (id: string) => apiClient.get<ExecutedBundle>(`${BASE}/envelopes/${enc(id)}/executed`),
   // Retention and Purge (DocuSign parity). Delete hides the envelope for this organization only
   // (the Deleted folder); Restore brings it back until a purge has run.

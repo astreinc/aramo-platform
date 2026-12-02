@@ -23,6 +23,8 @@ const SENDER_ACTIONS = {
   host_in_person: boolean(false),
   purge: boolean(false),
   dequeue_purge: boolean(false),
+  // SIGN-CORRECT-1 — the 14th key: correct the recipients of a sent envelope.
+  correct: boolean(false),
 };
 
 // PX-1 (PX-V1 §12) — the authenticated SENDER-console transport contract.
@@ -95,6 +97,10 @@ const SENDER_ACTIONS = {
 //  23. POST  /v1/sign/inbox/{handle}/sign (stale handle)    404 inbox_item_not_found
 //  24. GET   /v1/sign/sender/envelopes                      200 items carry awaiting_you
 //  25. GET   /v1/sign/sender/envelopes                      200 awaiting_you + my_inbox_item_id (handle)
+// SIGN-CORRECT-1 (LOCKED 6cb97ccd) §5 — senderApi.correct of apps/sign-web/src/workspace/api.ts:
+//  26. POST  /v1/sign/sender/envelopes/{id}/correct (If-Match) 200 — a not-yet-signed recipient's
+//      name and email changed; the envelope as corrected, with the correction listed (the seeded
+//      sender organization's OPERATOR plan counts as paid, P-3).
 
 const provider = new PactV4({
   consumer: 'sign-workspace',
@@ -136,6 +142,8 @@ const STALE_ENVELOPE_ID = 'e5000000-0000-7000-8000-000000000121';
 // M-A6 §2 — Name and Checkbox authoring: one draft (document + recipient) each.
 const CHECKBOX_ENVELOPE_ID = 'e5000000-0000-7000-8000-000000000131';
 const NAME_ENVELOPE_ID = 'e5000000-0000-7000-8000-000000000141';
+// SIGN-CORRECT-1 — a sent envelope of its own (document + recipient + SIGNATURE field).
+const CORRECT_ENVELOPE_ID = 'e5000000-0000-7000-8000-0000000001c1';
 const childOf = (envelopeId: string, n: number): string => `${envelopeId.slice(0, -1)}${String(n)}`;
 
 const ISO = '^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$';
@@ -695,6 +703,54 @@ describe('esign-web → POST /v1/sign/sender/envelopes/{id}/void', () => {
         expect(res.status).toBe(200);
         const body = (await res.json()) as { status: string };
         expect(body.status).toBe('VOIDED');
+      });
+  });
+});
+
+describe('sign-workspace → POST /v1/sign/sender/envelopes/{id}/correct (SIGN-CORRECT-1)', () => {
+  it('changes the name and email of a recipient who has not signed, with If-Match', async () => {
+    const etag = `"${CORRECT_ENVELOPE_ID}.5"`;
+    const signerId = childOf(CORRECT_ENVELOPE_ID, 3);
+    const body = { operations: [{ op: 'change', signer_id: signerId, name: 'Jane Roe', email: 'jane.roe@example.com' }] };
+    await provider
+      .addInteraction()
+      .given('a sent sender envelope exists', { envelope_id: CORRECT_ENVELOPE_ID })
+      .uponReceiving('a recipient correction from the Aramo Sign console')
+      .withRequest('POST', `${BASE}/envelopes/${CORRECT_ENVELOPE_ID}/correct`, (b) => {
+        b.headers({ ...JSON_HEADERS, 'If-Match': etag }).jsonBody(body);
+      })
+      .willRespondWith(200, (b) => {
+        b.headers({ ETag: regex(`^"${CORRECT_ENVELOPE_ID}\\.\\d+"$`, `"${CORRECT_ENVELOPE_ID}.6"`) });
+        b.jsonBody({
+          id: CORRECT_ENVELOPE_ID,
+          status: 'SENT',
+          revision: integer(6),
+          actions: SENDER_ACTIONS,
+          recipients: eachLike({
+            id: uuid(signerId),
+            name: like('Jane Roe'),
+            email: like('jane.roe@example.com'),
+            status: regex('^(PENDING|VIEWED|SIGNED|DECLINED)$', 'PENDING'),
+            can_correct: boolean(true),
+          }),
+          corrections: eachLike({
+            signer_id: uuid(signerId),
+            operation: regex('^(CHANGED|REMOVED|ADDED)$', 'CHANGED'),
+            to_name: like('Jane Roe'),
+            to_email: like('jane.roe@example.com'),
+            corrected_at: regex('^\\d{4}-\\d{2}-\\d{2}T.*Z$', '2026-12-02T10:00:00.000Z'),
+          }),
+        });
+      })
+      .executeTest(async (mock) => {
+        const res = await fetch(`${mock.url}${BASE}/envelopes/${CORRECT_ENVELOPE_ID}/correct`, {
+          method: 'POST',
+          headers: { ...JSON_HEADERS, 'If-Match': etag },
+          body: JSON.stringify(body),
+        });
+        expect(res.status).toBe(200);
+        const out = (await res.json()) as { corrections: Array<{ operation: string }> };
+        expect(out.corrections[0]?.operation).toBe('CHANGED');
       });
   });
 });

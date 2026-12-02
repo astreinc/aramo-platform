@@ -37,7 +37,7 @@ export const P3_PENDING_WEB_TYPES: ReadonlySet<string> = new Set<string>();
 export const V1_TYPES: ReadonlySet<FieldType> = new Set<FieldType>(placeableFieldTypes({ payments_available: false }).filter((t) => !P3_PENDING_WEB_TYPES.has(t)));
 
 // The Prepare palette order (unchanged from before P1-5), then ACKNOWLEDGEMENT and the Phase 3 types.
-const ORDER: readonly FieldType[] = [
+export const PREPARE_ORDER: readonly FieldType[] = [
   'SIGNATURE',
   'INITIALS',
   'SIGN_DATE',
@@ -238,7 +238,7 @@ export function PrepareEditor({ env, onChange, back, next }: { env: EnvelopeDeta
           // Sign 1.14 / P1-6 — Prepare cannot author a payment's amount yet: PAYMENT stays off the
           // palette (an API-placed one is shown locked).
           paymentsAvailable={false}
-          palette={{ order: ORDER }}
+          palette={{ order: PREPARE_ORDER }}
           fields={initial}
           resetKey={loadKey}
           onChange={(f) => {
