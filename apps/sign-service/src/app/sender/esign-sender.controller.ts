@@ -384,6 +384,22 @@ export class EsignSenderController {
     return this.withEtag(res, requestId, () => this.envelopes.void(auth, id, body, requestId, ifMatch));
   }
 
+  // SIGN-CORRECT-1 (LOCKED 6cb97ccd) + A1 — correct the recipients of a sent envelope before they
+  // act (change / remove / add with fields). If-Match guards the revision.
+  @Post('envelopes/:id/correct')
+  @HttpCode(HttpStatus.OK)
+  @EsignSenderBoundary(ESIGN_SEND_SCOPE)
+  correct(
+    @AuthContext() auth: AuthContextType,
+    @RequestId() requestId: string,
+    @Param('id') id: string,
+    @Body() body: { operations?: unknown },
+    @Res({ passthrough: true }) res: Response,
+    @Headers('if-match') ifMatch?: string,
+  ) {
+    return this.withEtag(res, requestId, () => this.envelopes.correct(auth, id, body, requestId, ifMatch));
+  }
+
   @Get('envelopes/:id/executed')
   @EsignSenderBoundary(ESIGN_READ_SCOPE)
   executed(@AuthContext() auth: AuthContextType, @RequestId() requestId: string, @Param('id') id: string) {

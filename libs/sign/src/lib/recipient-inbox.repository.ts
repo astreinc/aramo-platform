@@ -203,7 +203,11 @@ export class RecipientInboxRepository {
           AND s.recipient_kind IN ('SIGNER', 'WITNESS')
           AND e.deleted_at IS NULL
           AND e.sent_at IS NOT NULL
-          AND e.sent_at >= $2::timestamptz
+          -- SIGN-CORRECT-1 L-5 — a corrected or added recipient counts from the correction.
+          AND GREATEST(e.sent_at, COALESCE((SELECT max(c.corrected_at) FROM "sign"."SignRecipientCorrection" c
+                                            WHERE c.signer_id = s.id AND c.operation IN ('CHANGED', 'ADDED')), e.sent_at)) >= $2::timestamptz
+          -- SIGN-CORRECT-1 — a removed recipient is no longer on the envelope.
+          AND s.status <> 'REMOVED'
           AND (e.status IN ('SENT', 'IN_PROGRESS') OR (e.status <> 'DRAFT' AND s.status = 'SIGNED'))
           AND NOT EXISTS (SELECT 1 FROM "sign"."SignRecipientBinding" b WHERE b.signer_id = s.id AND b.user_id = $3::uuid)
         ORDER BY e.sent_at DESC, s.id
@@ -407,7 +411,11 @@ export class RecipientInboxRepository {
       const env = await this.lockSignableEnvelope(tx, tenant_id, envelope_id, now);
       const proof = await readVerifiedEmailProof(tx, user_id);
       if (proof === null) throw new InboxSigningRefusedError('association_inactive');
-      if (env.sent_at === null || env.sent_at.getTime() < proof.proven_at.getTime()) throw new InboxSigningRefusedError('association_inactive');
+      // SIGN-CORRECT-1 L-5 — the same "sent at" as discovery: a corrected or added recipient counts
+      // from their correction.
+      const corrected = await tx.signRecipientCorrection.findFirst({ where: { signer_id, operation: { in: ['CHANGED', 'ADDED'] } }, orderBy: { corrected_at: 'desc' }, select: { corrected_at: true } });
+      const effectiveSentAt = env.sent_at === null ? null : new Date(Math.max(env.sent_at.getTime(), corrected?.corrected_at.getTime() ?? 0));
+      if (effectiveSentAt === null || effectiveSentAt.getTime() < proof.proven_at.getTime()) throw new InboxSigningRefusedError('association_inactive');
       const bound = await tx.signRecipientBinding.findFirst({ where: { signer_id, user_id }, select: { id: true } });
       if (bound !== null) throw new InboxSigningRefusedError('association_inactive');
       const signer = await tx.signer.findFirst({ where: { id: signer_id, envelope_id, tenant_id } });

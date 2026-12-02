@@ -1964,7 +1964,8 @@
       "SesMailerAdapter",
       "SesMailerClientFactory",
       "StubMailerAdapter",
-      "loadMailerConfig"
+      "loadMailerConfig",
+      "withNoTrackLinks"
     ],
     "@aramo/matching": [
       "CONFIDENCE_LEVELS",
@@ -2458,6 +2459,7 @@
       "COPY_DELIVERIES",
       "COPY_DELIVERY_ISSUED_EVENT",
       "CURRENT_DISCLOSURE_VERSION",
+      "CorrectionRefusedError",
       "DEFAULT_ABUSE_REPORT_CONFIG",
       "DEFAULT_SIGN_BASE_URL",
       "DEFAULT_SIGN_DATE_FORMAT",
@@ -2577,9 +2579,12 @@
       "QesProviderError",
       "QesProviderNotConfiguredError",
       "QesWorkflowService",
+      "RECIPIENT_ADDED_EVENT",
       "RECIPIENT_COPY_TTL_MS",
+      "RECIPIENT_CORRECTED_EVENT",
       "RECIPIENT_INBOX_SESSION_EVENT",
       "RECIPIENT_KINDS",
+      "RECIPIENT_REMOVED_EVENT",
       "RECIPIENT_SESSION_TTL_MS",
       "REISSUE_CAUSES",
       "REISSUE_MARK_FIELD_TYPES",
@@ -2785,6 +2790,7 @@
       "CONDITION_DEPTH_MAX",
       "CONDITION_TRIGGER_TYPES",
       "COPY_DELIVERIES",
+      "CORRECTION_REFUSAL_COPY",
       "DEFAULT_MONEY_DECIMALS",
       "DEFAULT_RANGE",
       "DEFAULT_SIGN_DATE_FORMAT",
@@ -2835,6 +2841,7 @@
       "IdempotencyRequestInProgressError",
       "InboxSigningRefusedError",
       "MAX_COPY_RECIPIENTS",
+      "MAX_CORRECTION_OPERATIONS",
       "MAX_PDF_BYTES",
       "MAX_SIGNERS",
       "MAX_WORD_BYTES",
@@ -2871,6 +2878,7 @@
       "RECIPIENT_COPY",
       "RECIPIENT_KINDS",
       "REFUSAL_COPY",
+      "REMOVED_SIGNER_STATUS",
       "ROLE_LABELS",
       "ReminderLimitError",
       "SEAT_LIMIT_REASON",
@@ -2943,6 +2951,7 @@
       "conditionMetBy",
       "convertibleWordName",
       "copyRecipients",
+      "correctionStateRefusal",
       "countFor",
       "currentTurnOf",
       "danglingWitness",
@@ -3007,6 +3016,7 @@
       "isPurgeExecuted",
       "isPurgeQueued",
       "isReminderStale",
+      "isRemovedRecipient",
       "isSenderFieldType",
       "isSenderValueField",
       "isServerFilledName",
@@ -3053,6 +3063,7 @@
       "pendingSuggestions",
       "pillFor",
       "placeableFieldTypes",
+      "planCorrection",
       "planFacts",
       "predecessorsOf",
       "profileOfferFor",
@@ -3064,6 +3075,7 @@
       "purgeLevelLabel",
       "radioChoiceClearable",
       "recipientKindOf",
+      "recipientMayBeCorrected",
       "refusalMessage",
       "remindableNow",
       "remindableSigners",
@@ -14051,6 +14063,12 @@
       },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/sign-branding.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/sign-privacy-requests.integration.spec.ts",
         "project": "sign-service",
         "status": "excluded"
@@ -15418,6 +15436,12 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/sign-branding.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/sign-client-c1-actions.spec.ts",
         "project": "sign-service",
         "status": "excluded"
       },

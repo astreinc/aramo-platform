@@ -4,7 +4,7 @@ import { INBOX_ACTION_KEYS, NO_INBOX_ACTIONS, NO_SENDER_ACTIONS, SENDER_ACTION_K
 
 describe('server-sent actions (C1 keys, read defensively)', () => {
   it('the sender keys match the C1 contract', () => {
-    expect([...SENDER_ACTION_KEYS]).toEqual(['edit', 'send', 'delete_draft', 'void', 'remind', 'delete', 'restore', 'download', 'certificate', 'sign', 'host_in_person', 'purge', 'dequeue_purge']);
+    expect([...SENDER_ACTION_KEYS]).toEqual(['edit', 'send', 'delete_draft', 'void', 'remind', 'delete', 'restore', 'download', 'certificate', 'sign', 'host_in_person', 'purge', 'dequeue_purge', 'correct']);
   });
   it('the inbox keys match the C1 contract', () => {
     expect([...INBOX_ACTION_KEYS]).toEqual(['sign', 'download', 'delete', 'restore', 'report']);

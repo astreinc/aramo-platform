@@ -2537,6 +2537,59 @@ paths:
           $ref: '#/components/responses/RevisionMismatch'
         '428':
           $ref: '#/components/responses/PreconditionRequired'
+  /v1/sign/sender/envelopes/{id}/correct:
+    post:
+      operationId: correctSenderEnvelope
+      summary: Correct the recipients of a sent envelope before they act.
+      description: >
+        SIGN-CORRECT-1 (LOCKED 6cb97ccd) + A1 (LOCKED 6bd04541). Requires sign:envelope:send and actions.correct (a SENT
+        or IN_PROGRESS envelope the caller may change, not a self-signed one, created in Aramo Sign, with
+        sign.correct_envelope in the plan - 403 plan_not_eligible otherwise). All operations apply in ONE transaction
+        under the envelope row lock; nobody can sign half-way through. change - a recipient who has not acted (PENDING or
+        VIEWED): new name and/or email; an email change is a new person (their own values, sessions, inbox items and
+        copy links go; they are invited when they may act). remove - a recipient who has not acted (a removed principal
+        takes its witness); the row is kept as REMOVED and listed in corrections. add - after every existing recipient; a
+        signing recipient needs at least one SIGNATURE field placed with the draft field rules (A1), a copy recipient has
+        none. At least one person who has not signed must remain (409 nothing_left_to_sign). The removed or replaced
+        people are emailed that they no longer need to act. Refusals carry details.reason (and signer_id / index).
+        If-Match is required for native tokens (428) and enforced whenever sent (412).
+      tags: [sender]
+      security:
+        - senderSession: []
+        - senderBearer: []
+      parameters:
+        - $ref: '#/components/parameters/EnvelopeId'
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SenderEnvelopeCorrection'
+      responses:
+        '200':
+          description: OK - the envelope after the correction.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SenderEnvelopeDetail'
+          headers:
+            ETag:
+              $ref: '#/components/headers/EnvelopeETag'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/SenderUnauthorized'
+        '403':
+          $ref: '#/components/responses/SenderForbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '412':
+          $ref: '#/components/responses/RevisionMismatch'
+        '428':
+          $ref: '#/components/responses/PreconditionRequired'
   /v1/sign/sender/envelopes/{id}/executed:
     get:
       operationId: getSenderExecutedDocuments
@@ -11561,6 +11614,7 @@ components:
     SenderRecipientStatus:
       type: string
       enum: [PENDING, VIEWED, SIGNED, DECLINED]
+      description: SIGN-CORRECT-1 - a recipient removed after send is never listed among recipients (see corrections).
     SenderRecipientKind:
       type: string
       enum: [SIGNER, IN_PERSON_SIGNER, RECEIVES_COPY, WITNESS]
@@ -11699,6 +11753,9 @@ components:
         access_code_locked:
           type: boolean
           description: Feature-Parity §1.9 — the recipient is locked out after too many wrong access codes.
+        can_correct:
+          type: boolean
+          description: SIGN-CORRECT-1 — this recipient has not acted yet (PENDING or VIEWED), so a correction may change or remove them. Present on the envelope detail only.
         delegated_from:
           type: [object, 'null']
           description: Feature-Parity §1.17 — the original recipient when this signature was delegated (the row now names the delegate).
@@ -11902,7 +11959,7 @@ components:
         scopes. Each key is computed by the same rule that the action's route enforces. Always present on every list row
         and detail. Time-based limits (the reminder cooldown and daily limit) are reported per recipient as
         reminder_available_at, and content checks (e.g. not ready to send) by the action itself.
-      required: [edit, send, delete_draft, void, remind, delete, restore, download, certificate, sign, host_in_person, purge, dequeue_purge]
+      required: [edit, send, delete_draft, void, remind, delete, restore, download, certificate, sign, host_in_person, purge, dequeue_purge, correct]
       properties:
         edit:
           type: boolean
@@ -11943,6 +12000,9 @@ components:
         dequeue_purge:
           type: boolean
           description: POST .../purge/dequeue - retention and purge enabled, sign:envelope:manage:all, a purge is queued.
+        correct:
+          type: boolean
+          description: POST .../correct - a SENT or IN_PROGRESS envelope created in Aramo Sign that the caller may change, not self-signed, sign.correct_envelope in the plan (SIGN-CORRECT-1).
     SenderDraftCreated:
       type: object
       required: [id, status, subject]
@@ -12244,6 +12304,85 @@ components:
           description: >-
             FIELD-PARITY-1 P3 S-5 (ruling R-3) — whether sender-filled fields are switched on
             (SIGN_SENDER_FILLED_FIELDS_ENABLED). False: the editors do not offer them.
+        corrections:
+          type: array
+          description: >-
+            SIGN-CORRECT-1 — every recipient correction after send, oldest first (empty when none). A removed recipient is
+            listed here and no longer in recipients.
+          items:
+            $ref: '#/components/schemas/SenderRecipientCorrection'
+    SenderRecipientCorrection:
+      type: object
+      required: [signer_id, operation, from_name, from_email, to_name, to_email, corrected_at]
+      properties:
+        signer_id:
+          type: string
+          format: uuid
+        operation:
+          type: string
+          enum: [CHANGED, REMOVED, ADDED]
+        from_name:
+          type: [string, 'null']
+        from_email:
+          type: [string, 'null']
+        to_name:
+          type: [string, 'null']
+        to_email:
+          type: [string, 'null']
+        corrected_at:
+          type: string
+          format: date-time
+    SenderEnvelopeCorrection:
+      type: object
+      required: [operations]
+      properties:
+        operations:
+          type: array
+          minItems: 1
+          maxItems: 20
+          items:
+            $ref: '#/components/schemas/SenderCorrectionOperation'
+    SenderCorrectionOperation:
+      type: object
+      required: [op]
+      description: >-
+        SIGN-CORRECT-1 - one of change { signer_id, name?, email? }, remove { signer_id }, add { recipient }.
+      properties:
+        op:
+          type: string
+          enum: [change, remove, add]
+        signer_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          maxLength: 200
+        email:
+          type: [string, 'null']
+          maxLength: 254
+        recipient:
+          type: object
+          required: [name]
+          properties:
+            name:
+              type: string
+              maxLength: 200
+            email:
+              type: [string, 'null']
+              maxLength: 254
+            recipient_kind:
+              $ref: '#/components/schemas/SenderRecipientKind'
+            witness_for_signer_id:
+              type: [string, 'null']
+              format: uuid
+            copy_delivery:
+              $ref: '#/components/schemas/SenderCopyDelivery'
+            fields:
+              type: array
+              description: SIGN-CORRECT-1 A1 - a signing recipient's fields (the draft field shape without signer_id); at least one SIGNATURE. None for a copy recipient.
+              items:
+                type: object
+                additionalProperties: true
     SenderEnvelopeField:
       type: object
       description: >-

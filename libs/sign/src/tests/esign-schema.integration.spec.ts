@@ -311,4 +311,39 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('DOC-3 esign schem
       db.query(`INSERT INTO "sign"."SignUserSmsCode" (id, user_id, phone_hash, code_hash, status, expires_at) VALUES ($1,$2,'h','c','NONSENSE', now())`, [randomUUID(), randomUUID()]),
     ).rejects.toThrow(/status_check|violates check/i);
   });
+
+  // SIGN-CORRECT-1 (migration 20261201100000_sign_correct_1).
+  it('Signer accepts REMOVED; SignRecipientCorrection is append-only except the purge redaction', async () => {
+    const env = await newEnvelope('SENT');
+    const signer = randomUUID();
+    await db.query(`INSERT INTO "sign"."Signer" (id, tenant_id, envelope_id, email, name, signing_order, status) VALUES ($1,$2,$3,'a@x.test','A',1,'PENDING')`, [signer, TENANT, env]);
+    await db.query(`UPDATE "sign"."Signer" SET status='REMOVED' WHERE id=$1`, [signer]);
+    await expect(db.query(`UPDATE "sign"."Signer" SET status='GONE' WHERE id=$1`, [signer])).rejects.toThrow(/status_check|violates check/i);
+
+    const id = randomUUID();
+    await db.query(
+      `INSERT INTO "sign"."SignRecipientCorrection" (id, tenant_id, envelope_id, signer_id, operation, from_name, from_email, corrected_by) VALUES ($1,$2,$3,$4,'REMOVED','A','a@x.test',$5)`,
+      [id, TENANT, env, signer, ACTOR],
+    );
+    // The shape follows the operation.
+    await expect(
+      db.query(`INSERT INTO "sign"."SignRecipientCorrection" (id, tenant_id, envelope_id, signer_id, operation, to_name, corrected_by) VALUES ($1,$2,$3,$4,'REMOVED','B',$5)`, [randomUUID(), TENANT, env, signer, ACTOR]),
+    ).rejects.toThrow(/shape_check|violates check/i);
+    // No ordinary edit, no delete.
+    await expect(db.query(`UPDATE "sign"."SignRecipientCorrection" SET from_name='Other' WHERE id=$1`, [id])).rejects.toThrow(/append-only/i);
+    await expect(db.query(`UPDATE "sign"."SignRecipientCorrection" SET operation='CHANGED' WHERE id=$1`, [id])).rejects.toThrow(/append-only|check/i);
+    await expect(db.query(`DELETE FROM "sign"."SignRecipientCorrection" WHERE id=$1`, [id])).rejects.toThrow(/append-only/i);
+    // The retention redaction is admitted (every name / email to [redacted] at once).
+    await db.query(`UPDATE "sign"."SignRecipientCorrection" SET from_name='[redacted]', from_email='[redacted]' WHERE id=$1`, [id]);
+    const row = await db.query(`SELECT from_name, from_email FROM "sign"."SignRecipientCorrection" WHERE id=$1`, [id]);
+    expect(row.rows[0]).toEqual({ from_name: '[redacted]', from_email: '[redacted]' });
+  });
+
+  it('ExecutedAccessGrant has revoked_at; NotificationDelivery accepts RECIPIENT_REMOVED', async () => {
+    const cols = await db.query(`SELECT column_name FROM information_schema.columns WHERE table_schema='sign' AND table_name='ExecutedAccessGrant'`);
+    expect(cols.rows.map((x) => x.column_name)).toContain('revoked_at');
+    const env = await newEnvelope('SENT');
+    await db.query(`INSERT INTO "sign"."NotificationDelivery" (id, tenant_id, envelope_id, notification_kind, status) VALUES ($1,$2,$3,'RECIPIENT_REMOVED','SENT')`, [randomUUID(), TENANT, env]);
+  });
 });
+

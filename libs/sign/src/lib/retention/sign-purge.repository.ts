@@ -308,6 +308,8 @@ export class SignPurgeRepository {
           AND e.status IN ('COMPLETED', 'DECLINED', 'VOIDED')
           AND e.deleted_at IS NULL
           AND (EXISTS (SELECT 1 FROM "sign"."Signer" s WHERE s.envelope_id = e.id AND (lower(s.email) = lower($2) OR lower(s.delegated_from_email) = lower($2)))
+               -- SIGN-CORRECT-1 — an address the sender corrected away from (or to) is still this person's envelope.
+               OR EXISTS (SELECT 1 FROM "sign"."SignRecipientCorrection" c WHERE c.envelope_id = e.id AND (lower(c.from_email) = lower($2) OR lower(c.to_email) = lower($2)))
                OR EXISTS (SELECT 1 FROM identity."User" u WHERE u.id = e.created_by AND lower(u.email) = lower($2)))`,
       tenant_id,
       email,
@@ -383,6 +385,19 @@ export class SignPurgeRepository {
         await tx.signer.updateMany({ where: { tenant_id, envelope_id }, data: { name: REDACTED_TEXT, email: REDACTED_TEXT, decline_reason: null, access_code_hash: null } /* email stays non-null: Signer_email_required_check */ });
         // Feature-Parity §1.17 — the original recipient of a delegated slot (Signer_delegation_check keeps them non-null).
         await tx.signer.updateMany({ where: { tenant_id, envelope_id, delegated_at: { not: null } }, data: { delegated_from_name: REDACTED_TEXT, delegated_from_email: REDACTED_TEXT } });
+        // SIGN-CORRECT-1 — the recipient corrections (the append-only trigger admits exactly this redaction).
+        // All four in one statement: the trigger checks the whole row.
+        await tx.$executeRawUnsafe(
+          `UPDATE "sign"."SignRecipientCorrection"
+              SET from_name  = CASE WHEN from_name  IS NULL THEN NULL ELSE $3 END,
+                  from_email = CASE WHEN from_email IS NULL THEN NULL ELSE $3 END,
+                  to_name    = CASE WHEN to_name    IS NULL THEN NULL ELSE $3 END,
+                  to_email   = CASE WHEN to_email   IS NULL THEN NULL ELSE $3 END
+            WHERE tenant_id = $1::uuid AND envelope_id = $2::uuid`,
+          tenant_id,
+          envelope_id,
+          REDACTED_TEXT,
+        );
         if (signerIds.length > 0) {
           await tx.signerDisclosureAcceptance.updateMany({ where: { tenant_id, signer_id: { in: signerIds } }, data: { ip_address: null, user_agent: null, attested_name: null } });
         }

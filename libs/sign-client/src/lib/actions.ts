@@ -18,6 +18,8 @@ export const SENDER_ACTION_KEYS = [
   'host_in_person',
   'purge',
   'dequeue_purge',
+  // SIGN-CORRECT-1 — correct the recipients of a sent envelope.
+  'correct',
 ] as const;
 export type SenderActionKey = (typeof SENDER_ACTION_KEYS)[number];
 export type SenderActions = Readonly<Record<SenderActionKey, boolean>>;

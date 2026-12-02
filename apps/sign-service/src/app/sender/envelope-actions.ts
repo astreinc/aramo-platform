@@ -1,9 +1,11 @@
 import { AramoError, type ErrorCode } from '@aramo/common';
 import { ESIGN_SCOPE } from '@aramo/identity';
 import {
+  CORRECTION_REFUSAL_COPY,
   PARTY_DELETABLE_STATUSES,
   SENDER_ACTION_KEYS,
   TERMINAL_ENVELOPE_STATUSES,
+  correctionStateRefusal,
   hostedSessionRefusal,
   isDraftEditable,
   isPartyDeletable,
@@ -86,6 +88,8 @@ export interface SenderActionFacts {
   can_self_sign_now: boolean;
   /** The caller has an inbox item to sign this envelope through (awaiting_you with an item id). */
   inbox_item: boolean;
+  /** SIGN-CORRECT-1 P-3 — sign.correct_envelope launched and in the tenant's plan (SignCorrectPlanGate). */
+  correct_entitled: boolean;
 }
 
 export interface Refusal {
@@ -314,6 +318,28 @@ export const SENDER_ACTION_RULES: Record<SenderActionKey, readonly ActionCheck[]
       id: 'hostable_recipient',
       enforced_by: 'locked',
       test: (_a, e) => (e.recipients.some((r) => hostableRecipient(e, r)) ? null : { code: 'ENVELOPE_ILLEGAL_TRANSITION', message: 'No in-person signer can sign now', status: 409 }),
+    },
+  ],
+  // SIGN-CORRECT-1 (LOCKED 6cb97ccd) — POST envelopes/:id/correct (sign:envelope:send). The plan
+  // (paid plans and Personal Standard), an open non-self envelope (@aramo/sign-client
+  // correctionStateRefusal); who may be changed is re-checked on the rows under the lock.
+  correct: [
+    scopeCheck(ESIGN_SEND_SCOPE),
+    authorCheck,
+    changeCheck,
+    {
+      id: 'plan:correct_envelope',
+      enforced_by: 'service',
+      test: (_a, _e, f) =>
+        f.correct_entitled ? null : { code: 'ESIGN_FEATURE_NOT_AVAILABLE', message: 'Correcting a sent envelope is not included in your plan', status: 403, details: { reason: 'plan_not_eligible', feature_key: 'sign.correct_envelope' } },
+    },
+    {
+      id: 'state:open_not_self',
+      enforced_by: 'locked',
+      test: (_a, e) => {
+        const r = correctionStateRefusal({ status: e.status, envelope_mode: e.envelope_mode ?? null });
+        return r === null ? null : { code: 'ENVELOPE_ILLEGAL_TRANSITION', message: CORRECTION_REFUSAL_COPY[r], status: 409, details: { reason: r } };
+      },
     },
   ],
   // POST envelopes/:id/purge (sign:envelope:manage:all). A queued purge may be raised to a

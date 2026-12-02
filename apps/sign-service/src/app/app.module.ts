@@ -191,6 +191,7 @@ import { SignMessagingService } from './messaging/sign-messaging.service.js';
 import { RecipientOtpService } from './messaging/recipient-otp.service.js';
 import { SenderMessagingService } from './messaging/sender-messaging.service.js';
 import { SignWhatsappPlanGate } from './messaging/whatsapp-plan.gate.js';
+import { SignCorrectPlanGate } from './sender/correct-plan.gate.js';
 import { SignSmsPlanGate } from './messaging/sms-plan.gate.js';
 import { SmsConsentFacts } from './messaging/sms-consent-rules.js';
 import { SignSmsPolicy } from './messaging/sms-policy.service.js';
@@ -395,6 +396,7 @@ import { StripeConnectPaymentProvider } from './payments/stripe-connect-payment.
     { provide: SIGN_PLAN_FEATURE_READER, useClass: SubscriptionPlanFeatureReader },
     // SIGN-FREE-PARITY-1 S5 — WhatsApp is a per-plan feature.
     SignWhatsappPlanGate,
+    SignCorrectPlanGate,
     // SMS-CONSENT-1 — signer SMS per plan (R-4), the one SMS rule, the organization certification
     // (v1/sign/sender/sms-certification) and the user's own consent (v1/sign/me/sms-consent). DARK.
     SignSmsPlanGate,
