@@ -97,6 +97,8 @@ describe('applyCorrection — change', () => {
     expect(db.corrections[0]).toMatchObject({ operation: 'CHANGED', from_name: 'Na', from_email: 'a@x.test', to_name: 'Jane', to_email: 'jane@x.test', corrected_by: 'sender' });
     const ev = db.events[0]!;
     expect(ev['event_type']).toBe(RECIPIENT_CORRECTED_EVENT);
+    // SignatureEvent_actor_type_check allows SIGNER | SYSTEM | SERVICE; a sender action is SERVICE.
+    expect(ev['actor_type']).toBe('SERVICE');
     expect(JSON.stringify(ev['payload'])).not.toContain('@x.test');
     expect(ev['payload']).toMatchObject({ email_changed: true, name_changed: true, revoked_session_ids: ['s1'] });
   });

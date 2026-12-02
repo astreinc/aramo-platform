@@ -140,7 +140,7 @@ export async function applyCorrection(
       data: { id: randomUUID(), tenant_id, envelope_id, signer_id: row.id, operation: 'CHANGED', from_name: row.name, from_email: row.email, to_name: c.name, to_email: c.email, corrected_by: actor_ref, corrected_at: now },
     });
     await deps.appendEvent(tx, {
-      tenant_id, envelope_id, signer_id: row.id, event_type: RECIPIENT_CORRECTED_EVENT, actor_type: 'SENDER', actor_ref,
+      tenant_id, envelope_id, signer_id: row.id, event_type: RECIPIENT_CORRECTED_EVENT, actor_type: 'SERVICE', actor_ref,
       payload: {
         name_changed: c.name !== row.name,
         email_changed: emailChanged,
@@ -162,7 +162,7 @@ export async function applyCorrection(
       data: { id: randomUUID(), tenant_id, envelope_id, signer_id: row.id, operation: 'REMOVED', from_name: row.name, from_email: row.email, corrected_by: actor_ref, corrected_at: now },
     });
     await deps.appendEvent(tx, {
-      tenant_id, envelope_id, signer_id: row.id, event_type: RECIPIENT_REMOVED_EVENT, actor_type: 'SENDER', actor_ref,
+      tenant_id, envelope_id, signer_id: row.id, event_type: RECIPIENT_REMOVED_EVENT, actor_type: 'SERVICE', actor_ref,
       payload: { ...(row.email !== null ? { email_sha256: sha(row.email) } : {}), ...(revoked.length > 0 ? { revoked_session_ids: revoked } : {}) },
     });
     result.removed += 1;
@@ -198,7 +198,7 @@ export async function applyCorrection(
       data: { id: randomUUID(), tenant_id, envelope_id, signer_id: id, operation: 'ADDED', to_name: a.name, to_email: a.email, corrected_by: actor_ref, corrected_at: now },
     });
     await deps.appendEvent(tx, {
-      tenant_id, envelope_id, signer_id: id, event_type: RECIPIENT_ADDED_EVENT, actor_type: 'SENDER', actor_ref,
+      tenant_id, envelope_id, signer_id: id, event_type: RECIPIENT_ADDED_EVENT, actor_type: 'SERVICE', actor_ref,
       payload: { recipient_kind: a.recipient_kind, ...(a.email !== null ? { email_sha256: sha(a.email) } : {}), fields: counts },
     });
     result.added += 1;
