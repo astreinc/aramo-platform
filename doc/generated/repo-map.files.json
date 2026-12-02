@@ -7908,6 +7908,7 @@
     "mobile/sign/src/features/signing/__tests__/signingMachine.test.ts",
     "mobile/sign/src/features/signing/__tests__/signingP3.test.ts",
     "mobile/sign/src/features/signing/__tests__/signingReport.test.ts",
+    "mobile/sign/src/features/signing/__tests__/signingReuseValues.test.tsx",
     "mobile/sign/src/features/signing/adopt.ts",
     "mobile/sign/src/features/signing/dateGrid.ts",
     "mobile/sign/src/features/signing/fieldHitSlop.ts",

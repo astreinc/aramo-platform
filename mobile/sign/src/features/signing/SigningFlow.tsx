@@ -72,6 +72,7 @@ import {
   DELEGATE_COPY,
   SIGNING_REPORT_COPY,
   reportFromSigning,
+  requestReuseValues,
   DELEGATE_REASON_MAX,
   delegateRefusalCopy,
   delegateSigning,
@@ -119,6 +120,7 @@ import {
   tapField,
   takeProfileOffer,
   takeProfileOffers,
+  takeReuseValues,
   type SigningField,
   type SigningState,
 } from './signingMachine';
@@ -127,7 +129,7 @@ import { ReportSheet, type ReportSendResult } from '../../screens/envelope/Repor
 import { CheckboxField } from './CheckboxField';
 import type { ReportReasonKey } from '../inbox/inboxReport';
 import { useReducedMotion } from './useReducedMotion';
-import { PROFILE_OFFER_COPY, fieldValueRefusalText, signerFieldTooltip, signerInputKind, signerTextFit } from '@aramo/sign-client';
+import { PROFILE_OFFER_COPY, REUSE_OFFER_COPY, fieldValueRefusalText, isFromLastCopy, reuseBannerShown, signerFieldTooltip, signerInputKind, signerTextFit } from '@aramo/sign-client';
 import { SignerText } from './SignerText';
 import { ZoomablePages } from './ZoomablePages';
 
@@ -224,6 +226,10 @@ export function SigningFlow(props: SigningFlowProps) {
   const [attested, setAttested] = useState('');
   const [disclosureOpen, setDisclosureOpen] = useState(false);
   const [view, setView] = useState<SignerView | null>(null);
+  // SIGN-REUSE-VALUES-1 — whether the signer chose on the offer (Use or Start blank: the banner is
+  // gone for this envelope's screen) and the values filled from it (marked until changed).
+  const [reuseChosen, setReuseChosen] = useState(false);
+  const [reused, setReused] = useState<Readonly<Record<string, string>>>({});
   const [sources, setSources] = useState<Record<string, string | null>>({});
   const [state, dispatch] = useReducer(reducer, EMPTY);
   // The latest state for event handlers; written only by commit(), never during render.
@@ -440,6 +446,29 @@ export function SigningFlow(props: SigningFlowProps) {
     if (count === 0) return;
     commit(next);
     toast.show(PROFILE_OFFER_COPY.filled(count));
+  }
+
+  // SIGN-REUSE-VALUES-1 (P-1) — "Use": the server records the choice (keys only) and returns the
+  // values; they fill the empty fields here and are saved as you go (each through the per-field
+  // fill). "Start blank" only dismisses: nothing is sent.
+  async function onUseLastCopy(): Promise<void> {
+    const offer = view?.reuseOffer ?? null;
+    if (!session || offer === null) return;
+    setReuseChosen(true);
+    let values: Awaited<ReturnType<typeof requestReuseValues>>;
+    try {
+      values = await requestReuseValues(session, offer.source_envelope_id);
+    } catch (e) {
+      if (classifySigningError(e) === 'ended') return fail(e);
+      toast.show(REUSE_OFFER_COPY.unavailable);
+      return;
+    }
+    const { state: next, filled } = takeReuseValues(stateRef.current, values);
+    const count = Object.keys(filled).length;
+    if (count === 0) return;
+    setReused((m) => ({ ...m, ...filled }));
+    commit(next);
+    toast.show(REUSE_OFFER_COPY.filled(count));
   }
 
   // SIG-11 A1-3 — one field's hint: fills only that field.
@@ -869,6 +898,11 @@ export function SigningFlow(props: SigningFlowProps) {
   const req = requiredFields(state).length;
   // SIG-11 A1-3 — the banner shows only while an offer matches an empty, shown, editable field.
   const offers = profileOffersOf(state);
+  // SIGN-REUSE-VALUES-1 — the banner shows while the offer has a value for an empty field and the
+  // signer has not chosen (the shared rule).
+  const reuseOffer = view?.reuseOffer ?? null;
+  const reuseShown = reuseBannerShown(reuseOffer, reuseChosen, (id) => state.values[id] === undefined);
+  const fromLastCopy = (id: string): boolean => isFromLastCopy(reused, id, state.values[id]?.value);
   const done = requiredDone(state);
   const action = primaryAction(state);
   const docs = [...(view?.documents ?? [])].sort((a, b) => a.ordinal - b.ordinal);
@@ -974,7 +1008,7 @@ export function SigningFlow(props: SigningFlowProps) {
               hitSlop={slop}
               shape={isRadio(f) ? 'circle' : 'box'}
               locked={locked}
-              accessibilityLabel={fieldAnnouncement(state, f, signerName)}
+              accessibilityLabel={`${fieldAnnouncement(state, f, signerName)}${fromLastCopy(f.field_id) ? `. ${REUSE_OFFER_COPY.marked}` : ''}`}
               {...(tooltip !== null ? { accessibilityHint: tooltip } : {})}
               onPress={() => onTap(f)}
               setRef={(r) => {
@@ -993,7 +1027,7 @@ export function SigningFlow(props: SigningFlowProps) {
             onPress={() => onTap(f)}
             disabled={locked}
             accessibilityRole="button"
-            accessibilityLabel={fieldAnnouncement(state, f, signerName)}
+            accessibilityLabel={`${fieldAnnouncement(state, f, signerName)}${fromLastCopy(f.field_id) ? `. ${REUSE_OFFER_COPY.marked}` : ''}`}
             accessibilityState={locked ? { disabled: true } : undefined}
             accessibilityHint={
               locked
@@ -1019,6 +1053,8 @@ export function SigningFlow(props: SigningFlowProps) {
                     backgroundColor: 'rgba(2,42,192,0.09)',
                   },
               current ? styles.current : null,
+              // SIGN-REUSE-VALUES-1 — filled from the last copy: marked until the signer changes it.
+              fromLastCopy(f.field_id) ? { borderStyle: 'dotted', borderColor: t.color.accent } : null,
             ]}
           >
             {shown?.kind === 'image' ? (
@@ -1099,6 +1135,38 @@ export function SigningFlow(props: SigningFlowProps) {
           <Text style={{ color: t.color.text, fontSize: 22, fontWeight: '600' }}>…</Text>
         </Pressable>
       </View>
+      {reuseShown && reuseOffer !== null ? (
+        <View
+          testID="reuse-offer-banner"
+          accessibilityRole="summary"
+          style={[styles.offer, { backgroundColor: t.color.surface, borderBottomColor: t.color.separator, minHeight: t.size.minTouch, flexDirection: 'row', alignItems: 'center', gap: 8 }]}
+        >
+          <Text style={{ flex: 1, color: t.color.text, fontSize: 15, fontFamily: t.font.family }}>
+            {REUSE_OFFER_COPY.banner(reuseOffer.template_name, reuseOffer.source_completed_at)}
+          </Text>
+          <Pressable
+            testID="reuse-offer-use"
+            onPress={() => void onUseLastCopy()}
+            disabled={busy}
+            accessibilityRole="button"
+            accessibilityLabel={REUSE_OFFER_COPY.use}
+            hitSlop={6}
+            style={{ minHeight: t.size.minTouch, justifyContent: 'center', paddingHorizontal: 6 }}
+          >
+            <Text style={{ color: t.color.accent, fontSize: 15, fontWeight: '600', fontFamily: t.font.family }}>{REUSE_OFFER_COPY.use}</Text>
+          </Pressable>
+          <Pressable
+            testID="reuse-offer-blank"
+            onPress={() => setReuseChosen(true)}
+            accessibilityRole="button"
+            accessibilityLabel={REUSE_OFFER_COPY.start_blank}
+            hitSlop={6}
+            style={{ minHeight: t.size.minTouch, justifyContent: 'center', paddingHorizontal: 6 }}
+          >
+            <Text style={{ color: t.color.textSecondary, fontSize: 15, fontFamily: t.font.family }}>{REUSE_OFFER_COPY.start_blank}</Text>
+          </Pressable>
+        </View>
+      ) : null}
       {offers.length > 0 ? (
         <Pressable
           testID="profile-offer-banner"
@@ -1326,6 +1394,11 @@ export function SigningFlow(props: SigningFlowProps) {
           const offer = profileOfferOf(state, textFor.fieldId);
           return (
             <>
+            {fromLastCopy(textFor.fieldId) ? (
+              <Text testID="reused-mark" style={{ color: t.color.accent, fontSize: 13, fontStyle: 'italic', fontFamily: t.font.family }}>
+                {REUSE_OFFER_COPY.marked}
+              </Text>
+            ) : null}
             {offer !== null ? (
               <Button
                 testID="profile-offer-hint"

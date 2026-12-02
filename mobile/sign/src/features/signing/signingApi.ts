@@ -15,6 +15,8 @@ import {
   signerCodeVerifyRefusal,
   type DelegateInput,
   type ProfilePrefill,
+  type ReusableValue,
+  type ReuseOffer,
   type SignerCodeMethod,
 } from '@aramo/sign-client';
 
@@ -62,6 +64,11 @@ export interface SignerView {
    * `fields` (progress, required counts and Next stay this signer's own).
    */
   readonly completedByOthers: SigningField[];
+  /**
+   * SIGN-REUSE-VALUES-1 (LOCKED 683e3565) — the offer to fill in from the signer's last copy of
+   * the same form (the server decides: signed-in sessions only). Null: no banner.
+   */
+  readonly reuseOffer: ReuseOffer | null;
 }
 
 export type SigningFailure =
@@ -354,7 +361,22 @@ export async function acceptAndLoad(
     profilePrefill: v.profile_prefill ?? null,
     // TEMPLATES-PARITY-1 item 7b — read-only overlay fields (required false: never counted).
     completedByOthers: (v.completed_by_others ?? []).map((c) => ({ ...c, required: false, filled: true }) as SigningField),
+    // SIGN-REUSE-VALUES-1 — absent from an older server: no offer.
+    reuseOffer: v.reuse_offer ?? null,
   };
+}
+
+/**
+ * SIGN-REUSE-VALUES-1 — "Use": the server re-checks the offer under this session, records the
+ * choice (keys only) and returns the values. Nothing is stored in a field here: the values are
+ * set on the device and saved as you go, each through the per-field fill.
+ */
+export async function requestReuseValues(
+  session: GuestSigningSession,
+  sourceEnvelopeId: string,
+): Promise<readonly ReusableValue[]> {
+  const r = await session.post('/v1/sign/signing/reuse-values', { source_envelope_id: sourceEnvelopeId });
+  return (r?.values ?? []) as ReusableValue[];
 }
 
 export async function loadSource(
