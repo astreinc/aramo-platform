@@ -330,7 +330,10 @@ describe('Sign Document: Sign screen (a08–a10, b01, b02)', () => {
     await act(async () => {
       fireEvent.press(screen.getByTestId('text-field-save'));
     });
-    await waitFor(() => expect(screen.getAllByTestId(/^field-fill-/).some((n) => /Option 2/.test(JSON.stringify(n.props.children ?? '')))).toBe(true), WAIT);
+    await waitFor(() => expect(screen.getAllByTestId(/^field-fill-/).some((n) => /Option 2/.test(JSON.stringify(n.props.children ?? '')))).toBe(true), WAIT);    // UAT 2026-12-02 (vc27) — Save also closes the value editor; the tool row and Finish remain.
+    await waitFor(() => expect(screen.queryByTestId('self-selection')).toBeNull(), WAIT);
+    expect(screen.queryByTestId('text-field-save')).toBeNull();
+    expect(screen.getByTestId('self-tools')).toBeTruthy();
   });
 
   it('M-A13 #3: adopting from the Signature tool places the mark at the centre, selected', async () => {

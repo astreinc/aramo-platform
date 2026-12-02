@@ -935,7 +935,11 @@ function SelfSignLayout({
         {extra ? (
           <ScrollView
             testID="self-selection"
-            style={[styles.noShrink, { maxHeight: extraMax }]}
+            // UAT 2026-12-02 (vc27, small phone + suggestions banner) — the value editor is the ONE
+            // part of the sheet that gives way: capped by the measured room (extraMax) AND allowed to
+            // shrink by the layout itself, so a measurement that comes out too large can never push
+            // the tool row, Finish or the navigation bar inset off the screen.
+            style={[styles.selfExtraArea, { maxHeight: extraMax }]}
             onLayout={(e) => setExtraHeight(e.nativeEvent.layout.height)}
             contentContainerStyle={styles.selfExtra}
             keyboardShouldPersistTaps="handled"
@@ -944,7 +948,9 @@ function SelfSignLayout({
             {extra}
           </ScrollView>
         ) : null}
-        <ToolRow tools={tools} tool={tool} testID="self-tools" testPrefix="self-tool" onPick={onPickTool} />
+        <View testID="self-tools-row" style={styles.noShrink}>
+          <ToolRow tools={tools} tool={tool} testID="self-tools" testPrefix="self-tool" onPick={onPickTool} />
+        </View>
         {armed ? (
           <View style={styles.selfHintRow}>
             <Text testID="self-hint" accessibilityLiveRegion="polite" style={[styles.selfHint, font]}>
@@ -961,7 +967,7 @@ function SelfSignLayout({
             </Pressable>
           </View>
         ) : null}
-        <View style={styles.selfActions}>
+        <View testID="self-actions" style={styles.selfActions}>
           <Pressable
             testID="self-page-prev"
             onPress={onPrev}
@@ -1491,6 +1497,8 @@ const styles = StyleSheet.create({
   selfFindBtn: { width: 40, height: 40, borderRadius: 6, alignItems: 'center', justifyContent: 'center' },
   selfPageLabel: { position: 'absolute', left: 0, right: 0, textAlign: 'center', fontSize: 11, color: '#8A949C' },
   selfSheet: {
+    // The sheet may shrink (only its value editor does); the canvas keeps its minimum.
+    flexShrink: 1,
     marginTop: -SELF_SHEET_OVERLAP,
     backgroundColor: '#FFFFFF',
     borderTopLeftRadius: 26,
@@ -1505,15 +1513,16 @@ const styles = StyleSheet.create({
   },
   selfHandle: { width: 40, height: 4, borderRadius: 2, backgroundColor: '#9A9EA8', alignSelf: 'center', marginBottom: 14 },
   selfExtra: { paddingHorizontal: 16, paddingBottom: 10, gap: 8 },
+  selfExtraArea: { flexGrow: 0, flexShrink: 1, minHeight: 0 },
   selfTools: { paddingHorizontal: 6, paddingBottom: 6 },
   selfTool: { width: 74, alignItems: 'center', gap: 8 },
   selfToolCircle: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   selfToolRing: { borderWidth: 3, borderColor: 'rgba(13,27,76,0.18)' },
   selfToolLabel: { fontSize: 14.5, color: SELF_INK },
-  selfHintRow: { alignItems: 'center', paddingHorizontal: 16, paddingTop: 2, gap: 4 },
+  selfHintRow: { alignItems: 'center', paddingHorizontal: 16, paddingTop: 2, gap: 4, flexShrink: 0 },
   selfHint: { fontSize: 13, color: SELF_SECONDARY, textAlign: 'center' },
   selfCenter: { fontSize: 13, fontWeight: '600' },
-  selfActions: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingTop: 14, paddingHorizontal: 16 },
+  selfActions: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingTop: 14, paddingHorizontal: 16, flexShrink: 0 },
   selfPageBtn: {
     width: 50,
     height: 50,

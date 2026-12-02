@@ -120,6 +120,24 @@ describe('FieldEditor selfSign', () => {
     expect(onSave).toHaveBeenCalledTimes(1);
   });
 
+  // UAT 2026-12-02 (vc27, small phone + suggestions banner) — the value editor is the one part
+  // of the sheet that gives way: it may shrink (and stays capped); the tool row and the Finish row
+  // never shrink, so Save (inside the scrolling editor), the tools and Finish stay on screen.
+  it('the value editor shrinks first; the tools and Finish never shrink', async () => {
+    const tall = () => <View style={{ height: 2000 }} testID="tall-editor" />;
+    renderSelf({}, { renderSelectionExtra: tall });
+    await act(async () => {});
+    fireEvent.press(screen.getByLabelText('Date field'));
+    fireEvent.press(screen.getByTestId('self-place-center'));
+    const area = await screen.findByTestId('self-selection');
+    const flat = (st: unknown) => [st].flat(Infinity).reduce((a: Record<string, unknown>, x: unknown) => ({ ...a, ...(x as object) }), {});
+    expect(flat(area.props.style)).toMatchObject({ flexShrink: 1, flexGrow: 0 });
+    expect(flat(screen.getByTestId('editor-panel').props.style)).toMatchObject({ flexShrink: 1 });
+    expect(flat(screen.getByTestId('self-tools-row').props.style)).toMatchObject({ flexShrink: 0 });
+    expect(flat(screen.getByTestId('self-actions').props.style)).toMatchObject({ flexShrink: 0 });
+    expect(screen.getByTestId('self-actions')).toContainElement(screen.getByTestId('self-finish'));
+  });
+
   // APP-SELFSIGN-PANEL-2 A1 — Save closes the value editor: the screen sends a deselect request.
   it('a deselect request closes the value editor (once per id); the tools and Finish stay', async () => {
     const editor = () => <Text testID="value-editor">Pick a date</Text>;
