@@ -12381,6 +12381,11 @@
     {
       "from": "deploy/nginx/Dockerfile",
       "status": "unscoped",
+      "to": "ci/scripts/verify-frontdoor-conf.ts"
+    },
+    {
+      "from": "deploy/nginx/Dockerfile",
+      "status": "unscoped",
       "to": "deploy/nginx/app-links/render-app-links.sh"
     },
     { "from": "deploy/nginx/Dockerfile", "status": "unscoped", "to": "deploy/nginx/nginx.conf" },
@@ -34768,6 +34773,11 @@
       "to": "doc/sign/text-tags.md"
     },
     {
+      "from": "libs/sign-fields/src/lib/text-layout.ts",
+      "status": "production",
+      "to": "libs/documents-rendering/src/lib/pdf-lib-document-rendering.adapter.ts"
+    },
+    {
       "from": "libs/sign/prisma/migrations/20261122200000_field_parity_1_p3_field_types_settings/migration.sql",
       "status": "unscoped",
       "to": "apps/api/src/tests/field-catalog-parity.spec.ts"
@@ -40084,7 +40094,6 @@
         { "kind": "prose", "path": "deploy/monitoring/aramo-health-probe.sh" },
         { "kind": "prose", "path": "deploy/monitoring/aramo-health-probe.test.sh" },
         { "kind": "prose", "path": "deploy/monitoring/install.sh" },
-        { "kind": "prose", "path": "deploy/nginx/Dockerfile" },
         { "kind": "prose", "path": "deploy/seed-prod.sh" },
         { "kind": "prose", "path": "deploy/seed-prod.test.sh" },
         { "kind": "prose", "path": "deploy/singlebox-compose.test.sh" },

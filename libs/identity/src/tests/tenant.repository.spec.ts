@@ -69,6 +69,7 @@ describe('TenantRepository.findBrandingById', () => {
   it('selects names + logo + the address columns by id', async () => {
     const row = {
       name: 'acme-ws',
+      kind: 'BUSINESS',
       display_name: 'Acme',
       legal_name: 'Acme LLC',
       logo_url: null,
@@ -87,6 +88,7 @@ describe('TenantRepository.findBrandingById', () => {
       where: { id: TENANT_A },
       select: {
         name: true,
+        kind: true,
         display_name: true,
         legal_name: true,
         logo_url: true,

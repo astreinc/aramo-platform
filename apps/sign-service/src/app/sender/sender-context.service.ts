@@ -239,6 +239,15 @@ export class SenderContextService {
   }
 
   /**
+   * TEMPLATES-PARITY-1 (LOCKED 37fbdc95) item 5, L-2 — the Personal workspace label of the
+   * signed-in account holder ("<name> — Personal"), the display name a preview header shows
+   * for a PERSONAL tenant (never the stored handle).
+   */
+  async personalLabelOf(user_id: string): Promise<string> {
+    return personalWorkspaceLabel((await this.identity.findUserById(user_id))?.display_name);
+  }
+
+  /**
    * Client Rule Consolidation C1 — whether the tenant may author and change envelopes (BUSINESS,
    * or PERSONAL while Personal sending is open): the `author` check of the envelope actions.
    */

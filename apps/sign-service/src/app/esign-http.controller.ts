@@ -39,6 +39,7 @@ import { identityVerificationHttpError } from './identity-verification/identity-
 import { DocumentTextLayerService } from './text-layer/document-text-layer.service.js';
 import { GuestSavedMarksService, savedMarkNotAllowed } from './signing/guest-saved-marks.service.js';
 import { SignerProfilePrefillService } from './signing/signer-profile-prefill.service.js';
+import { SignerReuseValuesService, reuseOfferUnavailable } from './signing/signer-reuse-values.service.js';
 
 // DOC-3 — the E-Sign HTTP API. The /envelopes surface is the provider seam that
 // apps/api's SignatureProviderPort adapter calls (trusted service-to-service:
@@ -269,6 +270,8 @@ export class EsignSignerController {
     @Optional() private readonly savedMarks?: GuestSavedMarksService,
     // Field-test batch 1 SIG-11 (+A1) — the signer's own profile values (unbound ⇒ never offered).
     @Optional() private readonly profilePrefill?: SignerProfilePrefillService,
+    // SIGN-REUSE-VALUES-1 — the signer's own earlier values on the same template (unbound ⇒ never offered).
+    @Optional() private readonly reuseValues?: SignerReuseValuesService,
   ) {}
 
   // Resolve the session and, when the sender set SMS_OTP on this recipient, require a
@@ -414,8 +417,36 @@ export class EsignSignerController {
       const inbox_save_available = (await this.savedMarks?.inboxSaveAvailable(ctx)) ?? false;
       // SIG-11 (+A1) — a signed-in (SELF / INBOX) session only; otherwise null (D-2).
       const profile_prefill = (await this.profilePrefill?.prefillFor(ctx)) ?? null;
+      // SIGN-REUSE-VALUES-1 (L-2) — the same signed-in rule; null when nothing qualifies.
+      const reuse_offer = (await this.reuseValues?.offerFor(ctx)) ?? null;
       // B3 — the delegate action is offered only while sign.delegate_signing is available.
-      return { ...view, can_delegate: view.can_delegate === true && (this.features ?? new SignFeatureGate()).isAvailable(SIGN_DELEGATE_SIGNING_FEATURE), saved_marks, inbox_save_available, profile_prefill };
+      return { ...view, can_delegate: view.can_delegate === true && (this.features ?? new SignFeatureGate()).isAvailable(SIGN_DELEGATE_SIGNING_FEATURE), saved_marks, inbox_save_available, profile_prefill, reuse_offer };
+    } catch (e) {
+      throw toHttp(e, requestId);
+    }
+  }
+
+  // SIGN-REUSE-VALUES-1 (LOCKED 683e3565) P-1 / L-3 — the signer chose "Use" on the offer to fill
+  // in from their last copy. After the view's gates, the offer is computed again under this
+  // session (it must name the same source envelope: 404 reuse_offer_unavailable otherwise), the
+  // choice is recorded (SIGNER_VALUES_REUSED: keys only) and the values are returned; the client
+  // fills each through POST fields/{id}/fill. Nothing is stored here.
+  @Post('reuse-values')
+  @HttpCode(HttpStatus.OK)
+  async reuseValuesUse(
+    @Body() body: { token: string; source_envelope_id: string },
+    @Req() req: Request,
+    @RequestId() requestId: string,
+    @Headers('user-agent') userAgent?: string,
+  ) {
+    validate(typeof body?.token === 'string' && body.token.length > 0, 'token is required', requestId);
+    validate(typeof body?.source_envelope_id === 'string' && body.source_envelope_id.length > 0, 'source_envelope_id is required', requestId);
+    try {
+      const ctx = await this.verifiedSession(body.token, requestId);
+      await this.service.assertSignerViewGates(ctx);
+      if (this.reuseValues === undefined) throw reuseOfferUnavailable(requestId);
+      const offer = await this.reuseValues.use(ctx, body.source_envelope_id, requestId, { ip_address: req.ip, user_agent: userAgent });
+      return { source_envelope_id: offer.source_envelope_id, values: offer.values };
     } catch (e) {
       throw toHttp(e, requestId);
     }

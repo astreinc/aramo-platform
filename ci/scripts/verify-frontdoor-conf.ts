@@ -206,6 +206,36 @@ function readRepoInputs(): Inputs {
 function checkRepo(inputs: Inputs = readRepoInputs()): Issue[] {
   const issues: Issue[] = [];
   const { constantsSrc, template, compose, nginxConf } = inputs;
+  // (w) FRONTDOOR-RESOLVE-1 (LOCKED 7e086818) — nginx re-resolves every backend through
+  // Docker DNS, so a recreated container's new IP is picked up without a reload: exactly
+  // the four upstream groups, each `zone` + `server <svc>:<port> resolve;`, the Docker DNS
+  // resolver at http level, every proxy_pass targeting a group (no literal host:port, no
+  // URI part), and the exact nginx image pin (`resolve` needs open-source nginx >= 1.27.3).
+  {
+    const GROUPS: Array<[string, string]> = [
+      ['aramo_api', 'api:3000'],
+      ['aramo_auth', 'auth-service:3001'],
+      ['aramo_platform_admin', 'platform-admin:3002'],
+      ['aramo_sign', 'sign-service:3003'],
+    ];
+    const declared = [...template.matchAll(/^upstream\s+([A-Za-z0-9_]+)\s*\{([^}]*)\}/gm)];
+    const names = declared.map((m) => m[1]).sort();
+    if (names.join('|') !== GROUPS.map(([g]) => g).sort().join('|')) {
+      issues.push({ where: TEMPLATE, reason: `(w) the upstream groups must be exactly ${GROUPS.map(([g]) => g).join(', ')} (found: ${names.join(', ') || 'none'})` });
+    }
+    for (const [group, server] of GROUPS) {
+      const body = declared.find((m) => m[1] === group)?.[2] ?? '';
+      if (!new RegExp(`\\bzone\\s+${group}\\s+\\d+k;`).test(body)) issues.push({ where: TEMPLATE, reason: `(w) upstream ${group} must declare its shared-memory zone` });
+      if (!body.includes(`server ${server} resolve;`)) issues.push({ where: TEMPLATE, reason: `(w) upstream ${group} must be exactly \`server ${server} resolve;\`` });
+    }
+    if (!/^resolver\s+127\.0\.0\.11\s+valid=10s\s+ipv6=off;/m.test(template)) issues.push({ where: TEMPLATE, reason: '(w) the Docker DNS resolver (resolver 127.0.0.11 valid=10s ipv6=off;) must be declared at http level' });
+    for (const m of template.matchAll(/^\s*proxy_pass\s+([^;\n]+);/gm)) {
+      const target = (m[1] ?? '').trim();
+      if (!GROUPS.some(([g]) => target === `http://${g}`)) issues.push({ where: TEMPLATE, reason: `(w) every proxy_pass must target an upstream group with no URI part (found: proxy_pass ${target})` });
+    }
+    const froms = [...inputs.dockerfile.matchAll(/^FROM\s+nginx:(\S+)/gm)].map((m) => m[1]);
+    if (froms.length === 0 || froms.some((t) => t !== '1.30.8-alpine')) issues.push({ where: DOCKERFILE, reason: `(w) every nginx stage must be pinned to nginx:1.30.8-alpine (found: ${froms.join(', ') || 'none'})` });
+  }
   // (m) ES-module assets (.mjs, e.g. the pdf.js worker) must be served as JavaScript:
   // the host sends `nosniff`, so an octet-stream .mjs is refused by the browser.
   if (!/types\s*\{[^}]*application\/javascript\s+[^;]*\bmjs\b[^;]*;/.test(nginxConf)) {
@@ -239,10 +269,10 @@ function checkRepo(inputs: Inputs = readRepoInputs()): Issue[] {
       issues.push({ where: TEMPLATE, reason: `(v) the relay block must have exactly the locations /auth/ and / (found: ${relayLocations.join(', ') || 'none'})` });
     }
     const relayAuth = exactLocationBody(relay.body, '/auth/') ?? '';
-    if (!relayAuth.includes('proxy_pass http://auth-service:3001;')) issues.push({ where: TEMPLATE, reason: '(v) the relay /auth/ must proxy_pass to auth-service:3001' });
+    if (!relayAuth.includes('proxy_pass http://aramo_auth;')) issues.push({ where: TEMPLATE, reason: '(v) the relay /auth/ must proxy_pass to aramo_auth' });
     if (!/limit_req\s+zone=sign_auth\s+burst=\d+\s+nodelay;/.test(relayAuth)) issues.push({ where: TEMPLATE, reason: '(v) the relay /auth/ must be rate-limited (zone=sign_auth)' });
     if (!/return\s+404;/.test(exactLocationBody(relay.body, '/') ?? '')) issues.push({ where: TEMPLATE, reason: '(v) the relay root must return 404' });
-    if (/proxy_pass\s+http:\/\/(api|sign-service|platform-admin)/.test(relay.body) || /\broot\s+\/srv\//.test(relay.body)) {
+    if (/proxy_pass\s+http:\/\/(aramo_api|aramo_sign|aramo_platform_admin)\b/.test(relay.body) || /\broot\s+\/srv\//.test(relay.body)) {
       issues.push({ where: TEMPLATE, reason: '(v) the relay block must not proxy an app API or serve an SPA' });
     }
   }
@@ -257,36 +287,36 @@ function checkRepo(inputs: Inputs = readRepoInputs()): Issue[] {
   // are rate-limited; the SPA is /srv/sign; security headers are set host-wide and
   // the guest pages carry their own stricter, uncached policy.
   const SIGN_V1 = new Map<string, string>([
-    ['/v1/sign/signing/', 'sign-service:3003'],
-    ['/v1/sign/sender/', 'sign-service:3003'],
-    ['/v1/sign/billing/', 'sign-service:3003'],
+    ['/v1/sign/signing/', 'aramo_sign'],
+    ['/v1/sign/sender/', 'aramo_sign'],
+    ['/v1/sign/billing/', 'aramo_sign'],
     // Aramo Sign 1.14 — the Stripe Connect webhook (session-less; signature-verified).
-    ['/v1/sign/payments/webhook/', 'sign-service:3003'],
+    ['/v1/sign/payments/webhook/', 'aramo_sign'],
     // Remaining-Work Directive §3 B1 — the Meta WhatsApp webhook and the Stripe Identity webhook;
     // §3 B5 — inbound SMS STOP through Amazon SNS (all session-less; signature-verified).
-    ['/v1/sign/messaging/whatsapp/webhook', 'sign-service:3003'],
-    ['/v1/sign/messaging/sms/inbound/', 'sign-service:3003'],
-    ['/v1/sign/identity-verification/webhook/', 'sign-service:3003'],
-    ['/v1/sign/inbox', 'sign-service:3003'],
+    ['/v1/sign/messaging/whatsapp/webhook', 'aramo_sign'],
+    ['/v1/sign/messaging/sms/inbound/', 'aramo_sign'],
+    ['/v1/sign/identity-verification/webhook/', 'aramo_sign'],
+    ['/v1/sign/inbox', 'aramo_sign'],
     // Personal Free v1.1 §6.4 — "Report this email".
-    ['/v1/sign/report', 'sign-service:3003'],
+    ['/v1/sign/report', 'aramo_sign'],
     // Aramo-Sign-Mobile-Amendment-M-A7 §3.3 — public privacy requests (start / verify / status).
-    ['/v1/sign/privacy-requests/', 'sign-service:3003'],
+    ['/v1/sign/privacy-requests/', 'aramo_sign'],
     // Personal Free — legal re-acceptance in the workspace (status / accept).
-    ['/v1/sign/legal/', 'sign-service:3003'],
+    ['/v1/sign/legal/', 'aramo_sign'],
     // Personal Free — the workspace account surface (status / close).
-    ['/v1/sign/account/', 'sign-service:3003'],
+    ['/v1/sign/account/', 'aramo_sign'],
     // Aramo Sign Mobile (M-A3) — the per-user surface (feed, devices, preferences,
     // saved signature).
-    ['/v1/sign/me/', 'sign-service:3003'],
+    ['/v1/sign/me/', 'aramo_sign'],
     // SIGN-FREE-PARITY-1 S7 — the user's own folders; S2 — the Personal sender's phone step-up.
-    ['/v1/sign/folders', 'sign-service:3003'],
-    ['/v1/sign/personal/step-up/', 'sign-service:3003'],
-    ['/v1/signup/sign/', 'platform-admin:3002'],
-    ['/v1/tenant/domain-verification', 'api:3000'],
-    ['/v1/domain-verification/delegate', 'api:3000'],
+    ['/v1/sign/folders', 'aramo_sign'],
+    ['/v1/sign/personal/step-up/', 'aramo_sign'],
+    ['/v1/signup/sign/', 'aramo_platform_admin'],
+    ['/v1/tenant/domain-verification', 'aramo_api'],
+    ['/v1/domain-verification/delegate', 'aramo_api'],
     // SUBDOMAIN-1 (LOCKED) S-3 — the owner chooses the organization's Aramo address.
-    ['/v1/tenant/subdomain', 'api:3000'],
+    ['/v1/tenant/subdomain', 'aramo_api'],
   ]);
   const signV1 = [...sign.body.matchAll(/location\s+[=~^]*\s*(\/v1[^\s{]*)/g)].map((m) => m[1] ?? '');
   const expected = [...SIGN_V1.keys()];
@@ -385,7 +415,7 @@ function checkRepo(inputs: Inputs = readRepoInputs()): Issue[] {
   if (nativeAuth === null) {
     issues.push({ where: TEMPLATE, reason: '(o) sign block missing `location /auth/native/` (native authentication, M-A1)' });
   } else {
-    if (!nativeAuth.includes('proxy_pass http://auth-service:3001;')) issues.push({ where: TEMPLATE, reason: '(o) /auth/native/ must proxy_pass to auth-service:3001' });
+    if (!nativeAuth.includes('proxy_pass http://aramo_auth;')) issues.push({ where: TEMPLATE, reason: '(o) /auth/native/ must proxy_pass to aramo_auth' });
     if (!/client_max_body_size\s+\d+[mk];/.test(nativeAuth)) issues.push({ where: TEMPLATE, reason: '(o) /auth/native/ must set client_max_body_size' });
   }
 
@@ -469,8 +499,8 @@ function checkRepo(inputs: Inputs = readRepoInputs()): Issue[] {
       if (!/client_max_body_size\s+3m\b/.test(locBody)) {
         issues.push({ where: TEMPLATE, reason: '(a) webhook location missing client_max_body_size 3m' });
       }
-      if (!/proxy_pass\s+http:\/\/api:3000/.test(locBody)) {
-        issues.push({ where: TEMPLATE, reason: '(a) webhook location does not proxy_pass to api:3000' });
+      if (!/proxy_pass\s+http:\/\/aramo_api;/.test(locBody)) {
+        issues.push({ where: TEMPLATE, reason: '(a) webhook location does not proxy_pass to aramo_api' });
       }
     }
   }
@@ -729,6 +759,14 @@ const T = (name: string, tag: string, f: (t: string) => string): Mutation => ({ 
 
 function mutations(): Mutation[] {
   const out: Mutation[] = [];
+  // (w) — FRONTDOOR-RESOLVE-1: a literal host:port, a missing resolve / zone / resolver,
+  // a URI part, and a floating image tag must each fail.
+  out.push(T('literal sign upstream', '(w) every proxy_pass must target', (t) => swapInLocation(t, '/v1/sign/inbox', 'proxy_pass http://aramo_sign;', 'proxy_pass http://sign-service:3003;', 'literal upstream')));
+  out.push(T('upstream without resolve', '(w) upstream aramo_auth must be exactly', (t) => swap(t, 'server auth-service:3001 resolve;', 'server auth-service:3001;', 'no resolve')));
+  out.push(T('upstream without zone', '(w) upstream aramo_sign must declare', (t) => swap(t, 'zone aramo_sign 64k;', '', 'no zone')));
+  out.push(T('no resolver', '(w) the Docker DNS resolver', (t) => swap(t, 'resolver 127.0.0.11 valid=10s ipv6=off;', '#resolver removed', 'no resolver')));
+  out.push(T('proxy_pass with a URI part', '(w) every proxy_pass must target', (t) => swapInLocation(t, '/v1/sign/inbox', 'proxy_pass http://aramo_sign;', 'proxy_pass http://aramo_sign/;', 'uri part')));
+  out.push({ name: 'floating nginx tag', tag: '(w) every nginx stage must be pinned', apply: (i) => ({ ...i, dockerfile: i.dockerfile.replace('FROM nginx:1.30.8-alpine AS runtime', 'FROM nginx:stable-alpine AS runtime') }) });
   // (n) — one negative per rate-limited location: drop its limit_req line.
   for (const [path, zone] of SIGN_LIMITS) {
     out.push(T(`unlimited ${path}`, `(n) ${path}`, (t) => swapInLocation(t, path, `limit_req zone=${zone}`, '#limit_req_removed', path)));
@@ -737,10 +775,10 @@ function mutations(): Mutation[] {
   out.push(T('native auth in the browser zone', '(n) /auth/native/', (t) => swapInLocation(t, '/auth/native/', 'zone=sign_native_auth', 'zone=sign_auth', 'native zone')));
   // (k) — the /v1/sign/me/ location is missing / mis-proxied.
   out.push(T('no /v1/sign/me/', '(k) sign block must expose exactly', (t) => swap(t, 'location /v1/sign/me/ {', 'location /v1/sign/me-gone/ {', 'me')));
-  out.push(T('/v1/sign/me/ to api', '(k) /v1/sign/me/ must proxy_pass', (t) => swapInLocation(t, '/v1/sign/me/', 'http://sign-service:3003', 'http://api:3000', 'me upstream')));
+  out.push(T('/v1/sign/me/ to api', '(k) /v1/sign/me/ must proxy_pass', (t) => swapInLocation(t, '/v1/sign/me/', 'http://aramo_sign', 'http://aramo_api', 'me upstream')));
   // (o) — native auth missing / mis-proxied / uncapped.
   out.push(T('no /auth/native/', '(o) sign block missing', (t) => swap(t, 'location /auth/native/ {', 'location /auth/nativ/ {', 'native')));
-  out.push(T('/auth/native/ to api', '(o) /auth/native/ must proxy_pass', (t) => swapInLocation(t, '/auth/native/', 'http://auth-service:3001', 'http://api:3000', 'native upstream')));
+  out.push(T('/auth/native/ to api', '(o) /auth/native/ must proxy_pass', (t) => swapInLocation(t, '/auth/native/', 'http://aramo_auth', 'http://aramo_api', 'native upstream')));
   out.push(T('/auth/native/ uncapped', '(o) /auth/native/ must set client_max_body_size', (t) => swapInLocation(t, '/auth/native/', 'client_max_body_size', '#cmbs', 'native cap')));
   // (p) — a referenced zone with no definition; the 429 status dropped.
   out.push(T('undefined sign_workspace zone', '(p) limit_req zone=sign_workspace', (t) => swap(t, 'zone=sign_workspace:10m', 'zone=sign_workspace_gone:10m', 'zone def')));
@@ -757,7 +795,7 @@ function mutations(): Mutation[] {
     out.push(T(`${file} no json type`, tag, (t) => swapInLocation(t, spec, 'default_type application/json;', 'default_type text/plain;', file)));
     out.push(T(`${file} SPA fallback`, tag, (t) => swapInLocation(t, spec, `try_files /${file} =404;`, 'try_files $uri /index.html;', file)));
     out.push(T(`${file} redirect`, tag, (t) => swapInLocation(t, spec, 'default_type application/json;', 'default_type application/json;\n    return 301 https://$host/;', file)));
-    out.push(T(`${file} proxied`, tag, (t) => swapInLocation(t, spec, 'default_type application/json;', 'default_type application/json;\n    proxy_pass http://sign-service:3003;', file)));
+    out.push(T(`${file} proxied`, tag, (t) => swapInLocation(t, spec, 'default_type application/json;', 'default_type application/json;\n    proxy_pass http://aramo_sign;', file)));
     out.push(T(`${file} wrong root`, tag, (t) => swapInLocation(t, spec, `root ${APP_LINKS_DIR};`, 'root /srv/sign;', file)));
     out.push(T(`${file} types block`, tag, (t) => swapInLocation(t, spec, 'default_type application/json;', 'types { }\n    default_type application/json;', file)));
     out.push(T(`${file} no cache policy`, tag, (t) => swapInLocation(t, spec, 'add_header Cache-Control', 'add_header X-Cache-Gone', file)));
@@ -770,16 +808,16 @@ function mutations(): Mutation[] {
   out.push({ name: 'envsubst filter widened', tag: '(r) NGINX_ENVSUBST_FILTER', apply: (i) => ({ ...i, dockerfile: swap(i.dockerfile, 'ENV NGINX_ENVSUBST_FILTER=^NGINX_', 'ENV NGINX_ENVSUBST_FILTER=^(NGINX|SIGN)_', 'filter') }) });
   // (v) — the central sign-in relay block missing, serving /v1, or unlimited.
   out.push(T('no relay block', '(v) the central sign-in relay block', (t) => swap(t, 'server_name ${NGINX_AUTH_SERVER_NAME};', 'server_name relay-gone.localhost;', 'relay')));
-  out.push(T('relay proxies /v1', '(v) the relay block must have exactly the locations', (t) => swap(t, '  location / {\n    return 404;\n  }\n}\n\n# ── Port-80', '  location /v1/ {\n    proxy_pass http://api:3000;\n  }\n  location / {\n    return 404;\n  }\n}\n\n# ── Port-80', 'relay v1')));
-  out.push(T('relay /auth/ unlimited', '(v) the relay /auth/ must be rate-limited', (t) => swap(t, "limit_req zone=sign_auth burst=40 nodelay;\n    proxy_pass http://auth-service:3001;\n    proxy_buffer_size       32k;\n    proxy_buffers           8 32k;\n    proxy_busy_buffers_size 64k;\n  }\n  location / {\n    return 404;", "#nolimit\n    proxy_pass http://auth-service:3001;\n    proxy_buffer_size       32k;\n    proxy_buffers           8 32k;\n    proxy_busy_buffers_size 64k;\n  }\n  location / {\n    return 404;", 'relay limit')));
+  out.push(T('relay proxies /v1', '(v) the relay block must have exactly the locations', (t) => swap(t, '  location / {\n    return 404;\n  }\n}\n\n# ── Port-80', '  location /v1/ {\n    proxy_pass http://aramo_api;\n  }\n  location / {\n    return 404;\n  }\n}\n\n# ── Port-80', 'relay v1')));
+  out.push(T('relay /auth/ unlimited', '(v) the relay /auth/ must be rate-limited', (t) => swap(t, "limit_req zone=sign_auth burst=40 nodelay;\n    proxy_pass http://aramo_auth;\n    proxy_buffer_size       32k;\n    proxy_buffers           8 32k;\n    proxy_busy_buffers_size 64k;\n  }\n  location / {\n    return 404;", "#nolimit\n    proxy_pass http://aramo_auth;\n    proxy_buffer_size       32k;\n    proxy_buffers           8 32k;\n    proxy_busy_buffers_size 64k;\n  }\n  location / {\n    return 404;", 'relay limit')));
   // (t) — the sender API compressed again.
   out.push(T('sender API gzipped', '(t) /v1/sign/sender/ must set gzip off', (t) => swapInLocation(t, '/v1/sign/sender/', 'gzip off;', '#gzip_on_again', 'sender gzip')));
   // (k) / (n) / (u) — the vendor webhook locations (Remaining-Work Directive §3 B1, B5).
   out.push(T('no WhatsApp webhook', '(k) sign block must expose exactly', (t) => swap(t, 'location /v1/sign/messaging/whatsapp/webhook {', 'location /v1/sign/messaging/whatsapp/webhook-gone {', 'whatsapp')));
   out.push(T('no Stripe Identity webhook', '(k) sign block must expose exactly', (t) => swap(t, 'location /v1/sign/identity-verification/webhook/ {', 'location /v1/sign/identity-verification/hook/ {', 'identity')));
-  out.push(T('inbound SMS to api', '(k) /v1/sign/messaging/sms/inbound/ must proxy_pass', (t) => swapInLocation(t, '/v1/sign/messaging/sms/inbound/', 'http://sign-service:3003', 'http://api:3000', 'sms inbound upstream')));
+  out.push(T('inbound SMS to api', '(k) /v1/sign/messaging/sms/inbound/ must proxy_pass', (t) => swapInLocation(t, '/v1/sign/messaging/sms/inbound/', 'http://aramo_sign', 'http://aramo_api', 'sms inbound upstream')));
   out.push(T('WhatsApp webhook unlimited', '(n) /v1/sign/messaging/whatsapp/webhook must be rate-limited', (t) => swapInLocation(t, '/v1/sign/messaging/whatsapp/webhook', 'limit_req zone=sign_workspace burst=20 nodelay;', '# no limit', 'whatsapp limit')));
-  out.push(T('identity webhook body rewritten', '(u) /v1/sign/identity-verification/webhook/ must proxy the raw body', (t) => swapInLocation(t, '/v1/sign/identity-verification/webhook/', 'proxy_pass http://sign-service:3003;', 'proxy_set_body "{}";\n    proxy_pass http://sign-service:3003;', 'identity body')));
+  out.push(T('identity webhook body rewritten', '(u) /v1/sign/identity-verification/webhook/ must proxy the raw body', (t) => swapInLocation(t, '/v1/sign/identity-verification/webhook/', 'proxy_pass http://aramo_sign;', 'proxy_set_body "{}";\n    proxy_pass http://aramo_sign;', 'identity body')));
   out.push(T('template references SIGN_*', '(r) the conf template must not reference', (t) => swap(t, 'default_type application/json;', 'default_type application/json; # ${SIGN_IOS_APP_ID}', 'template var')));
   for (const v of APP_LINK_ENV) {
     out.push({ name: `compose drops ${v}`, tag: `(r) nginx environment must pass \`${v}=`, apply: (i) => ({ ...i, compose: swap(i.compose, `- ${v}=\${${v}:-}`, `- ${v}_GONE=\${${v}:-}`, v) }) });

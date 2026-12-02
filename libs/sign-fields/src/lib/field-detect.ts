@@ -343,7 +343,8 @@ function heightAbove(def: number, min: number, lines: Word[][], x0: number, x1: 
   for (const line of lines) {
     if (line === ownLine) continue;
     for (const w of line) {
-      if (w.underline || !overlapsX(w, x0, x1)) continue;
+      // UAT 2026-12-02 — an underline above is another field's line: a box never crosses it either.
+      if (!overlapsX(w, x0, x1)) continue;
       const wb = w.y + w.h;
       if (wb <= bottom - 1 && wb > ceiling) ceiling = wb;
     }
@@ -495,6 +496,39 @@ interface Proposal extends Box {
 
 /** A word key normalised for label matching ("E-mail:" → "e-mail"). */
 const labelKey = (w: Word | undefined): string => (w === undefined || w.underline || w.glyph ? '' : w.key.replace(/[^a-z0-9-]/g, ''));
+
+// UAT 2026-12-02 (Standard Right to Represent) — a label word may carry a short qualifier that
+// ends in a colon: "Signature of the Talent:", "Name of the Employee:", "Date for the Client:".
+// The whole phrase is the label and its value is after the colon (never "Name of the company"
+// prose: the phrase must end in a colon within LABEL_QUALIFIER_MAX words).
+const LABEL_QUALIFIER_LEADS: ReadonlySet<string> = new Set(['of', 'for']);
+const LABEL_QUALIFIER_MAX = 4;
+
+/** The number of words after a label's own words that belong to it ("of the Talent:"), or 0. */
+function qualifierSpan(line: Word[], end: number): number {
+  if (!LABEL_QUALIFIER_LEADS.has(labelKey(line[end]))) return 0;
+  for (let k = 0; k < LABEL_QUALIFIER_MAX; k += 1) {
+    const w = line[end + k];
+    if (w === undefined || w.underline || w.glyph || labelKey(w) === '') return 0;
+    if (w.colon) return k + 1;
+  }
+  return 0;
+}
+
+/** A label rule at `i` and the number of words its label covers (its own words plus a qualifier). */
+function labelAt(line: Word[], i: number): { rule: LabelRule; span: number } | null {
+  if (labelKey(line[i]) === 'signed' && labelKey(line[i - 1]) === 'date') return null;
+  for (const r of LABEL_RULES) {
+    if (!r.words.every((k, j) => labelKey(line[i + j]) === k)) continue;
+    const own = r.words.length;
+    const last = line[i + own - 1] as Word;
+    const extra = last.colon ? 0 : qualifierSpan(line, i + own);
+    if (extra > 0) return { rule: r, span: own + extra };
+    const rule = labelRuleAt(line, i);
+    return rule === null ? null : { rule, span: rule.words.length };
+  }
+  return null;
+}
 
 function labelRuleAt(line: Word[], i: number): LabelRule | null {
   // "Date signed": "signed" right after "date" is part of that label, never its own.
@@ -674,9 +708,9 @@ function proposalsOfPage(page: DetectTextPage, graphics: DetectGraphicsPage | un
   for (const [li, line] of lines.entries()) {
     const textWords = line.filter((w) => !w.underline && !w.glyph).length;
     for (let i = 0; i < line.length; i += 1) {
-      const rule = labelRuleAt(line, i);
-      if (rule === null) continue;
-      const span = rule.words.length;
+      const found = labelAt(line, i);
+      if (found === null) continue;
+      const { rule, span } = found;
       const first = line[i] as Word;
       const last = line[i + span - 1] as Word;
       const labelBox: Box = { x: first.x, y: Math.min(first.y, last.y), w: last.x + last.w - first.x, h: Math.max(first.h, last.h) };

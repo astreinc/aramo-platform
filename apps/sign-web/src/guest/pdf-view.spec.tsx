@@ -151,3 +151,63 @@ describe('Find in the document (UAT SIG-16, retest web ≡ app)', () => {
     expect(screen.queryByTestId('sg-find-open')).toBeNull();
   });
 });
+
+// TEMPLATES-PARITY-1 (LOCKED 37fbdc95) item 7a — a typed value follows the PDF rule: at most
+// 11pt scaled to the page (jsdom has no layout: the page takes its 280px minimum for a 612pt
+// page), multi-line wraps, single-line keeps one line; never sized from the box height.
+describe('typed values on the page (TEMPLATES-PARITY-1 7a)', () => {
+  const field = (id: string, field_type: string): SignField =>
+    ({ field_id: id, document_id: 'd1', field_type, page_number: 0, x: 86, y: 200, width: 230, height: 200, required: false, filled: true, value: null }) as SignField;
+  const px = `${Math.round(((11 * 280) / 612) * 100) / 100}px`;
+
+  it('a tall multi-line box wraps at the capped size; a tall text box stays on one line at the same cap', async () => {
+    render(
+      <PdfDocument
+        base64=""
+        fields={[field('notes', 'MULTILINE_TEXT'), field('name', 'TEXT')]}
+        display={(f) => ({ kind: 'text', value: f.field_id === 'notes' ? 'Discussion notes for the meeting' : 'Jane' })}
+        activeField={null}
+        label={(f) => f.field_type}
+        actionLabel={() => 'Fill'}
+        onField={() => undefined}
+        onError={() => undefined}
+      />,
+    );
+    const [notes, name] = await screen.findAllByTestId('sg-onpage-text');
+    expect(notes).toHaveClass('sg-onpage__val--wrap');
+    expect(notes).toHaveStyle({ fontSize: px });
+    expect(name).toHaveClass('sg-onpage__val--line');
+    expect(name).toHaveStyle({ fontSize: px });
+  });
+});
+
+// TEMPLATES-PARITY-1 (LOCKED 37fbdc95) item 7b — fields other recipients completed: read-only in
+// the locked style with their values, never a target.
+describe('completed by other signers (TEMPLATES-PARITY-1 7b)', () => {
+  it('draws them locked with their value; a click does nothing', async () => {
+    const onField = vi.fn();
+    const other = { field_id: 'o1', document_id: 'd1', field_type: 'TEXT', page_number: 0, x: 86, y: 400, width: 200, height: 22, required: false, filled: true, value: 'Acme Corp' } as SignField;
+    render(
+      <PdfDocument
+        base64=""
+        fields={[sig]}
+        completed={[other]}
+        display={(f) => (f.field_id === 'o1' ? { kind: 'text', value: 'Acme Corp' } : null)}
+        activeField={null}
+        label={(f) => (f.field_id === 'o1' ? 'Company' : f.field_type)}
+        actionLabel={() => 'Sign'}
+        onField={onField}
+        onError={() => undefined}
+      />,
+    );
+    const done = await screen.findByTestId('sg-onpage-completed');
+    expect(done).toHaveClass('sg-onpage--locked');
+    expect(done).toHaveAttribute('role', 'note');
+    expect(done).toHaveAttribute('aria-label', 'Company: Acme Corp, completed by another signer');
+    expect(done).toHaveTextContent('Acme Corp');
+    fireEvent.click(done);
+    expect(onField).not.toHaveBeenCalled();
+    // This signer's own fields are unchanged (one field, still a target).
+    expect(screen.getAllByTestId('sg-onpage-field')).toHaveLength(1);
+  });
+});

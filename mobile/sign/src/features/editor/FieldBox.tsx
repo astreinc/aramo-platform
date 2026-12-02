@@ -4,6 +4,7 @@
 // after 4px and stays inside the page; the handle resizes down to 14×12 points.
 // Screen readers get the field label and the selection panel's move/resize controls
 // (handoff §7) instead of gestures.
+import { fieldLabelFontSize } from '@aramo/sign-client';
 import { useEffect, useState } from 'react';
 import { Image, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
@@ -151,7 +152,14 @@ export function FieldBox({
             {fill.text}
           </Text>
         ) : field.type === 'CHECKBOX' ? null : (
-          <Text numberOfLines={1} style={[styles.selfLabel, { fontFamily: t.font.family }]} maxFontSizeMultiplier={1.4}>
+          // TEMPLATES-PARITY-1 item 6 — the label fits its box (@aramo/sign-client fieldLabelFontSize).
+          <Text
+            testID={`label-of-${field.key}`}
+            numberOfLines={1}
+            ellipsizeMode="tail"
+            style={[styles.selfLabel, { fontFamily: t.font.family, fontSize: fieldLabelFontSize(box.height, box.width, spec.label) }]}
+            maxFontSizeMultiplier={1}
+          >
             {spec.label}
           </Text>
         )}
@@ -230,10 +238,18 @@ export function FieldBox({
           {fill.text}
         </Text>
       ) : (
+        // TEMPLATES-PARITY-1 (LOCKED 37fbdc95) item 6 — the label shrinks to fit its box (min 7,
+        // then truncated): one rule with the web editor (@aramo/sign-client fieldLabelFontSize).
+        // The box is fixed geometry, so the accessibility multiplier no longer enlarges it.
         <Text
+          testID={`label-of-${field.key}`}
           numberOfLines={1}
-          style={[styles.label, { color, fontFamily: t.font.family }]}
-          maxFontSizeMultiplier={1.4}
+          ellipsizeMode="tail"
+          style={[
+            styles.label,
+            { color, fontFamily: t.font.family, fontSize: fieldLabelFontSize(box.height, box.width, `${spec.label}${field.required ? ' *' : ''}`) },
+          ]}
+          maxFontSizeMultiplier={1}
         >
           {spec.label}
           {field.required ? ' *' : ''}

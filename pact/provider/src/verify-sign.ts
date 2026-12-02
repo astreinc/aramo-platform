@@ -1391,6 +1391,10 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
           // optional check box (key co) and a text field shown only when it is checked. Ids
           // derive from the envelope_id param and the session token is the token param, so the
           // sign-web and sign-mobile interactions each seed their own fixture.
+          // SIGN-REUSE-VALUES-1 (LOCKED 683e3565) — no provider state change: every signer-document
+          // state here is a non-template envelope, so the view returns reuse_offer: null; and this
+          // state (an emailed-link session, origin NULL) also serves POST /v1/sign/signing/reuse-values,
+          // refused 404 reuse_offer_unavailable (never an offer without a signed-in session).
           'a signer session has accepted disclosure with a conditional field': async (params?: unknown) => {
             const envelopeId = envelopeParam(params);
             const token = (params as { token?: unknown } | undefined)?.token;

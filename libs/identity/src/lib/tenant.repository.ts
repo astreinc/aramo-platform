@@ -300,8 +300,11 @@ export class TenantRepository {
   // the tenant is unknown. Read-only; callers choose the name precedence.
   // DOC-TEMPLATE-LIB-1 T-3 (§4.3) — extended with the tenant-profile ADDRESS columns, the
   // source of the organization.address_* template variables.
+  // TEMPLATES-PARITY-1 (LOCKED 37fbdc95) item 5, L-2 — and the tenant `kind`: for a PERSONAL
+  // tenant the name printed as organization.name is the account holder's, never the handle.
   async findBrandingById(id: string): Promise<{
     name: string;
+    kind: string;
     display_name: string | null;
     legal_name: string | null;
     logo_url: string | null;
@@ -316,6 +319,7 @@ export class TenantRepository {
       where: { id },
       select: {
         name: true,
+        kind: true,
         display_name: true,
         legal_name: true,
         logo_url: true,

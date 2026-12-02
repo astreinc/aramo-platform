@@ -29,6 +29,7 @@ import { SENDER_DIRECTORY_PORT, type SenderDirectoryPort } from './ports/sender-
 import { isWitness, signingRecipients } from './domain/recipients.js';
 import { CHECK_FIELD_TYPES, shownFields } from './domain/field-rules.js';
 import { ACCESS_CODE_VERIFIED_EVENT } from './domain/access-code.js';
+import { SIGNER_VALUES_REUSED_EVENT, reusedValuesCertificateLine } from './domain/reuse-values.js';
 import { RECIPIENT_OTP_VERIFIED_EVENT } from './messaging/messaging-rules.js';
 import { formatPaymentAmount } from './payments/sign-payment.repository.js';
 import {
@@ -677,6 +678,17 @@ export class ExecutionService implements ExecutionProducerPort {
     // code), read from the ledger. Absent for every envelope without one.
     const verifications = await this.recipientVerifications(tenant_id, envelope_id);
     const identityChecks = await this.identityChecks(tenant_id, envelope_id);
+    // SIGN-REUSE-VALUES-1 (LOCKED 683e3565) L-3 — the signer chose to fill in from their last copy
+    // (the ledger; the latest choice per signer). Absent for every envelope without one.
+    const reused = new Map<string, string>();
+    for (const e of await this.prisma.signatureEvent.findMany({
+      where: { tenant_id, envelope_id, event_type: SIGNER_VALUES_REUSED_EVENT },
+      orderBy: [{ occurred_at: 'asc' }, { id: 'asc' }],
+      select: { signer_id: true, payload: true },
+    })) {
+      const line = reusedValuesCertificateLine(e.payload);
+      if (e.signer_id !== null && line !== null) reused.set(e.signer_id, line);
+    }
     // Sign 1.14 — each signer's payment (status and Stripe reference) on the certificate.
     const payments = await this.prisma.signPayment.findMany({ where: { tenant_id, envelope_id }, orderBy: { created_at: 'asc' } });
     const allFields = envelopeFields(full);
@@ -741,6 +753,8 @@ export class ExecutionService implements ExecutionProducerPort {
         ...(verifications.get(s.id) ?? []).map((text): RenderBlock => ({ type: 'TEXT', text })),
         // Feature-Parity §1.9 — the recipient's identity verification (outcome only, R-5).
         ...(identityChecks.has(s.id) ? [{ type: 'TEXT', text: identityChecks.get(s.id) ?? '' } as RenderBlock] : []),
+        // SIGN-REUSE-VALUES-1 L-3 — pre-filled from the signer's last copy, at their choice.
+        ...(reused.has(s.id) ? [{ type: 'TEXT', text: reused.get(s.id) ?? '' } as RenderBlock] : []),
         // M-A6 §2.5 — the signer's check boxes, by label, with their states.
         ...checkboxLines(boxes, s.id).map((text): RenderBlock => ({ type: 'TEXT', text })),
         // FIELD-PARITY-1 P3 — the new types' values and radio choices; the sender's marked.

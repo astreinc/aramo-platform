@@ -86,7 +86,8 @@ function show() {
 }
 
 async function replaceDocument() {
-  fireEvent.click(await screen.findByRole('button', { name: 'Remove Normal pdf' }));
+  // The whole App boots (lazy routes): give the first query the same 5 s other App-level specs use.
+  fireEvent.click(await screen.findByRole('button', { name: 'Remove Normal pdf' }, { timeout: 5000 }));
   await waitFor(() => expect(screen.queryByRole('button', { name: 'Remove Normal pdf' })).toBeNull());
   fireEvent.change(screen.getByTestId('document-file-input'), { target: { files: [pdf('text tags.pdf')] } });
 }
