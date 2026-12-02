@@ -47,7 +47,8 @@ describe('EsignSignerController F3 — source + document routes', () => {
     // B3 — can_delegate is false unless the engine says so and delegate signing is available.
     // M-A15 / M-A16 — without the saved-marks service: no saved marks, no inbox save.
     // SIG-11 — without the profile pre-fill service: no profile values.
-    expect(res).toEqual({ ...view, can_delegate: false, saved_marks: null, inbox_save_available: false, profile_prefill: null });
+    // SIGN-REUSE-VALUES-1 — without the reuse service: no offer.
+    expect(res).toEqual({ ...view, can_delegate: false, saved_marks: null, inbox_save_available: false, profile_prefill: null, reuse_offer: null });
     expect(port.getSourcePdf).not.toHaveBeenCalled();
     expect(JSON.stringify(res)).not.toContain(TENANT);
   });

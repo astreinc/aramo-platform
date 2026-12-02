@@ -58,6 +58,25 @@ export {
   type PrefillFieldLike,
   type PrefillMatch,
 } from './lib/profile-prefill.js';
+// SIGN-REUSE-VALUES-1 (LOCKED 683e3565) — a signer's own earlier values on the same template
+// (the server computes the offer; sign-web and the app render it).
+export {
+  REUSABLE_FIELD_TYPES,
+  REUSE_OFFER_COPY,
+  REUSE_VALUES_ROUTE,
+  isReuseTarget,
+  reuseValueAccepted,
+  reusableValues,
+  reuseOfferDate,
+  pendingReuseValues,
+  reuseBannerShown,
+  isFromLastCopy,
+  type ReusableFieldType,
+  type ReuseSourceField,
+  type ReuseTargetField,
+  type ReusableValue,
+  type ReuseOffer,
+} from './lib/reuse-values.js';
 // FIELD-PARITY-2 B-4 — the one visibility rule (server, sign-web and the app).
 export {
   fieldConditionOf,
@@ -254,6 +273,16 @@ export {
   type SuggestedFieldType,
   type PendingSuggestionLike,
   type PlacedBoxLike,
+  // TEMPLATES-PARITY-1 item 6 — a field label's size inside its box (both field editors);
+  // item 7a (L-4) — the PDF text-in-a-box rule the signer views follow on screen.
+  FIELD_LABEL_FONT_MAX,
+  FIELD_LABEL_FONT_MIN,
+  fieldLabelFontSize,
+  TEXT_BOX_MAX_SIZE,
+  TEXT_BOX_MIN_SIZE,
+  fieldTextWraps,
+  signerTextFit,
+  type ScreenTextFit,
 } from '@aramo/sign-fields';
 export {
   ROLE_LABELS,
@@ -493,7 +522,14 @@ export {
 } from './lib/sms-consent.js';
 
 // FIXED-PREVIEW-1 — the fixed-form preview wording (web + app).
-export { FIXED_FORM_PREVIEW_NOTE, isFixedFormPreview } from './lib/template-preview.js';
+export {
+  FIXED_FORM_PREVIEW_NOTE,
+  isFixedFormPreview,
+  // TEMPLATES-PARITY-1 item 1 (L-1) — the one template grouping rule (server, web and app).
+  TEMPLATE_SECTION_LABELS,
+  templateSection,
+  type TemplateSection,
+} from './lib/template-preview.js';
 
 // WEB-DELETED-1 WD-3 — the Deleted page's two groups (web + app).
 export { DELETED_GROUPS_COPY, type DeletedGroupsCopyKey } from './lib/deleted-groups.js';

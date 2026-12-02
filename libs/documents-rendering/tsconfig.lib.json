@@ -9,7 +9,8 @@
     "tsBuildInfoFile": "../../dist/libs/documents-rendering/.tsbuildinfo",
     "types": ["node"],
     "paths": {
-      "@aramo/common": ["../../dist/libs/common/src/index.d.ts"]
+      "@aramo/common": ["../../dist/libs/common/src/index.d.ts"],
+      "@aramo/sign-fields": ["../../dist/libs/sign-fields/src/index.d.ts"]
     }
   },
   "include": ["src/**/*.ts"],

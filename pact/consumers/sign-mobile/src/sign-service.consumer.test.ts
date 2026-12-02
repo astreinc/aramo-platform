@@ -1058,6 +1058,10 @@ describe('sign-mobile → FIELD-PARITY-2 conditional fields on the signing view'
               condition: { trigger_key: like('co'), when: like('checked') },
             },
           ],
+          // TEMPLATES-PARITY-1 item 7b — no other recipient has signed: nothing completed by others.
+          completed_by_others: [],
+          // SIGN-REUSE-VALUES-1 — no earlier copy of this form to offer.
+          reuse_offer: null,
         });
       })
       .executeTest(async (mock) => {
@@ -1121,6 +1125,10 @@ describe('sign-mobile → SIG-11 profile_prefill on the signing view', () => {
         b.jsonBody({
           documents: eachLike({ document_id: uuid(childOf(PREFILL_ENVELOPE_ID, 2)), title: like('offer.pdf'), ordinal: integer(1) }),
           fields: eachLike({ field_id: uuid(childOf(PREFILL_ENVELOPE_ID, 4)), field_type: like('SIGNATURE') }),
+          // TEMPLATES-PARITY-1 item 7b — no other recipient has signed: nothing completed by others.
+          completed_by_others: [],
+          // SIGN-REUSE-VALUES-1 — no earlier copy of this form to offer.
+          reuse_offer: null,
           profile_prefill: {
             FIRST_NAME: like('Sam'),
             LAST_NAME: like('Sender'),
@@ -1140,6 +1148,37 @@ describe('sign-mobile → SIG-11 profile_prefill on the signing view', () => {
         const body = (await res.json()) as { profile_prefill: Record<string, string> | null };
         expect(body.profile_prefill?.['COMPANY']).toBe('Pact Sign Co');
         expect(body.profile_prefill?.['EMAIL']).toBe('sam.sender@example.com');
+      });
+  });
+});
+
+// SIGN-REUSE-VALUES-1 (LOCKED 683e3565) — "Use" on the offer to fill in from the last copy
+// (signingApi.ts requestReuseValues). Only a signed-in session ever gets an offer; an emailed-link
+// session asking for one is refused with a stable reason and nothing is recorded.
+const REUSE_ENVELOPE_ID = 'e6c40000-0000-7000-8000-0000000000c1';
+const REUSE_TOKEN = 'sign-mobile-pact-token-reuse-values';
+const REUSE_SOURCE_ID = 'e6c50000-0000-7000-8000-0000000000c1';
+describe('sign-mobile → POST /v1/sign/signing/reuse-values (SIGN-REUSE-VALUES-1)', () => {
+  it('refuses an emailed-link session (404 reuse_offer_unavailable)', async () => {
+    await provider
+      .addInteraction()
+      .given('a signer session has accepted disclosure with a conditional field', { envelope_id: REUSE_ENVELOPE_ID, token: REUSE_TOKEN })
+      .uponReceiving('a native reuse-values request from an emailed-link signing session')
+      .withRequest('POST', '/v1/sign/signing/reuse-values', (b) => {
+        b.headers({ 'Content-Type': 'application/json' }).jsonBody({ token: REUSE_TOKEN, source_envelope_id: REUSE_SOURCE_ID });
+      })
+      .willRespondWith(404, (b) => {
+        b.jsonBody({ error: { code: like('NOT_FOUND'), message: like('not available'), details: { reason: 'reuse_offer_unavailable' } } });
+      })
+      .executeTest(async (mock) => {
+        const res = await fetch(`${mock.url}/v1/sign/signing/reuse-values`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ token: REUSE_TOKEN, source_envelope_id: REUSE_SOURCE_ID }),
+        });
+        expect(res.status).toBe(404);
+        const body = (await res.json()) as { error: { details: { reason: string } } };
+        expect(body.error.details.reason).toBe('reuse_offer_unavailable');
       });
   });
 });

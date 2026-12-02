@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { templateAccess, type TemplateAccess } from '@aramo/sign-client';
+import { TEMPLATE_SECTION_LABELS, templateAccess, templateSection, type TemplateAccess } from '@aramo/sign-client';
 import { contentPreviewIframeDoc } from '@aramo/template-content';
 import { Link, Route, Routes, useNavigate, useParams } from 'react-router-dom';
 import {
@@ -32,7 +32,7 @@ import { PreviewPanel } from './Templates';
 //     shared Studio on the new draft) and "Use as it is" (one call: adopt + approve unchanged).
 //   - The shared Template Studio (libs/document-templates-web, organization context) on a Sign
 //     data source: edit / preview / "Use this version" (the Personal word for Approve).
-//     Letterhead = the person's name (the server answers it).
+//     (TEMPLATES-PARITY-1 item 4 — no letterhead wording: a Personal render carries none.)
 // Free plan (Catalog v2 P-6): an upgrade prompt, no templates. Every authority is server-side:
 // these screens only reflect the sender context (template_plan / template_studio /
 // template_use_as_is) and show the server's refusals.
@@ -180,7 +180,9 @@ function PersonalTemplateList() {
       .then(([l, g, usable]) => {
         setList(l);
         setGallery(g.items);
-        setForms(usable.items.filter((t) => t.template_kind === 'FIXED_FORM'));
+        // TEMPLATES-PARITY-1 item 1 (L-1) — the one grouping rule (@aramo/sign-client, the
+        // server's `ownership` on the app): a Personal account's Aramo fixed forms are its own.
+        setForms(usable.items.filter((t) => t.template_kind === 'FIXED_FORM' && templateSection(t, 'PERSONAL') === 'mine'));
       })
       .catch((e: unknown) => setError(errorMessage(e)));
   }, []);
@@ -220,8 +222,10 @@ function PersonalTemplateList() {
 
   return (
     <Page>
-      <p className="sg-muted" style={{ marginTop: 0 }}>
-        Adopt an Aramo template, edit it if you need to, and choose “Use this version”. Your letterhead is your name.
+      {/* TEMPLATES-PARITY-1 item 4 (L-3) — no letterhead line: a letterhead is drawn only with a
+          logo (documents-rendering), a Personal account has none and fixed forms never get one. */}
+      <p className="sg-muted" style={{ marginTop: 0 }} data-testid="personal-templates-intro">
+        Adopt an Aramo template, edit it if you need to, and choose “Use this version”.
       </p>
       {error !== '' ? <ErrorBox>{error}</ErrorBox> : null}
       {newer > 0 ? (
@@ -232,7 +236,7 @@ function PersonalTemplateList() {
       {list === null && error === '' ? <Loading /> : null}
       {list !== null ? (
         <section className="sg-card" data-testid="my-templates">
-          <div className="sg-card__head">My templates</div>
+          <div className="sg-card__head">{TEMPLATE_SECTION_LABELS.mine}</div>
           {mine.length === 0 && forms.length === 0 ? (
             <Empty title="No templates yet">Adopt an Aramo template below to make it yours.</Empty>
           ) : null}
@@ -288,7 +292,7 @@ function PersonalTemplateList() {
       ) : null}
       {gallery !== null ? (
         <section className="sg-card" style={{ marginTop: 16 }} data-testid="aramo-templates">
-          <div className="sg-card__head">Aramo templates</div>
+          <div className="sg-card__head">{TEMPLATE_SECTION_LABELS.shared}</div>
           {gallery.length === 0 ? <Empty title="No Aramo templates yet">Aramo templates for Aramo Sign appear here when they are published.</Empty> : null}
           {gallery.map((g) => (
             <div key={g.template_id} data-testid={`gallery-${g.template_id}`}>

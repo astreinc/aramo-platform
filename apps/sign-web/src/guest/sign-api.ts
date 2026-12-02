@@ -4,7 +4,7 @@
 // Unified UX (signer handoff §6–§7): typed errors so each token state gets its
 // own screen, plus the existing document / source / decline endpoints.
 
-import { SIGNER_CODE_ROUTE, localTimeZone, type AnyFieldType, type FieldOptions, type ProfilePrefill, type SignerCodeMethod } from '@aramo/sign-client';
+import { SIGNER_CODE_ROUTE, localTimeZone, type AnyFieldType, type FieldOptions, type ProfilePrefill, type ReusableValue, type ReuseOffer, type SignerCodeMethod } from '@aramo/sign-client';
 
 import type { TextLayer } from './find.js';
 
@@ -74,9 +74,28 @@ export interface SignDocumentMeta {
   ordinal: number;
 }
 
+// TEMPLATES-PARITY-1 (LOCKED 37fbdc95) item 7b — a field another recipient completed (that
+// recipient has SIGNED): shown read-only on the page, never one of this signer's fields.
+export interface CompletedByOthersField {
+  field_id: string;
+  document_id: string;
+  field_type: SignFieldType | string;
+  page_number: number;
+  x: number;
+  y: number;
+  width: number | null;
+  height: number | null;
+  value: string;
+  label: string | null;
+  font_size: number | null;
+  options: FieldOptions | null;
+}
+
 export interface SignerDocumentView {
   documents: SignDocumentMeta[];
   fields: SignField[];
+  // TEMPLATES-PARITY-1 item 7b — earlier recipients' completed values (absent: an older server).
+  completed_by_others?: CompletedByOthersField[];
   // Consolidated Directive B3 — the sender allowed delegation and this signer may hand it off.
   can_delegate?: boolean;
   // M-A12 W1-E.2 — the sender's date format for SIGN_DATE (null: an envelope sent before
@@ -91,6 +110,9 @@ export interface SignerDocumentView {
   // signed-in (inbox / Sign now) session only (null: an emailed link, a hosted session or a
   // guest; absent: an older server). EMAIL is pre-filled on open; the rest are offers only.
   profile_prefill?: ProfilePrefill | null;
+  // SIGN-REUSE-VALUES-1 — the offer to fill in from the signer's last copy of the same form,
+  // decided by the server (signed-in sessions only; null: none; absent: an older server).
+  reuse_offer?: ReuseOffer | null;
 }
 
 // M-A15 §4.1 — a saved mark offered on this signing page.
@@ -255,6 +277,11 @@ export const signApi = {
     mark: { kind: 'TYPED'; typed_name: string; font_key: string; image_data_url: string } | { kind: 'DRAWN'; image_data_url: string },
   ): Promise<GuestSavedMark> {
     return post<GuestSavedMark>('saved-mark', { token, slot, ...mark });
+  },
+  // SIGN-REUSE-VALUES-1 — "Use" on the offer: the server records the choice (keys only) and
+  // returns the values; the page then fills each through fillField.
+  reuseValues(token: string, source_envelope_id: string): Promise<{ source_envelope_id: string; values: ReusableValue[] }> {
+    return post<{ source_envelope_id: string; values: ReusableValue[] }>('reuse-values', { token, source_envelope_id });
   },
   // UAT SIG-16 retest — the document's words with boxes for Find (the app's route, M-A12 W1-C.2).
   textLayer(token: string, document_id: string): Promise<TextLayer> {

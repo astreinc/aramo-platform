@@ -1261,3 +1261,34 @@ a.sg-row:hover {
 .sg-legal-notice a {
   color: var(--accent);
 }
+/* TEMPLATES-PARITY-1 item 3 — a template's PDF preview inside its row. The workspace reuses the
+   guest PdfDocument without the guest stylesheet, so the preview carries its own page and canvas
+   rules: the canvas is capped to the container (never its device-pixel size) and the field
+   overlay is positioned over its page. */
+.sg-tplpreview {
+  max-width: 100%;
+  overflow: hidden;
+}
+.sg-tplpreview .sg-pages {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 16px;
+  overflow: visible;
+}
+.sg-tplpreview .sg-pdfpage {
+  position: relative;
+  flex: none;
+  max-width: 100%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(20, 24, 31, 0.15), 0 8px 24px rgba(20, 24, 31, 0.08);
+}
+.sg-tplpreview .sg-pdfpage canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.sg-tplpreview .sg-onpage {
+  position: absolute;
+}

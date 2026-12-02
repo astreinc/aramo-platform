@@ -3,6 +3,18 @@ import { createHash } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import fontkit from '@pdf-lib/fontkit';
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from 'pdf-lib';
+// TEMPLATES-PARITY-1 (LOCKED 37fbdc95) item 7a, ruling L-4 — the text-in-a-box layout rule and
+// its constants live once in @aramo/sign-fields (the signer views follow the same rule);
+// re-exported here so this library's callers are unchanged.
+import {
+  TEXT_BOX_MAX_SIZE,
+  TEXT_BOX_MIN_SIZE,
+  layoutTextInBox,
+  wrapTextToWidth,
+  type TextBox,
+  type TextBoxLayout,
+  type TextBoxLine,
+} from '@aramo/sign-fields';
 
 import {
   isFieldRun,
@@ -49,48 +61,6 @@ const BODY_SIZE = 11;
 const LINE_HEIGHT_FACTOR = 1.4;
 const BLOCK_GAP = 6;
 
-// Greedy word-wrap of `text` to `maxWidth` using the supplied width measure (the
-// embedded font's widthOfTextAtSize). Explicit newlines start a new line (an empty
-// source line is kept as a blank line); runs of spaces collapse to one; a single
-// word wider than the line is broken by character so nothing overflows the margin.
-// Pure + deterministic (same input → same lines), so render hash-stability holds.
-export function wrapTextToWidth(text: string, measure: (s: string) => number, maxWidth: number): string[] {
-  const out: string[] = [];
-  for (const rawLine of text.replace(/\r\n?/g, '\n').split('\n')) {
-    const words = rawLine.split(/[ \t]+/).filter((w) => w.length > 0);
-    if (words.length === 0) {
-      out.push('');
-      continue;
-    }
-    let current = '';
-    for (const word of words) {
-      const trial = current.length === 0 ? word : `${current} ${word}`;
-      if (measure(trial) <= maxWidth) {
-        current = trial;
-        continue;
-      }
-      if (current.length > 0) out.push(current);
-      if (measure(word) <= maxWidth) {
-        current = word;
-        continue;
-      }
-      // Hard-break an over-long word.
-      let chunk = '';
-      for (const ch of word) {
-        if (chunk.length > 0 && measure(chunk + ch) > maxWidth) {
-          out.push(chunk);
-          chunk = ch;
-        } else {
-          chunk += ch;
-        }
-      }
-      current = chunk;
-    }
-    out.push(current);
-  }
-  return out;
-}
-
 // ── Text in a box (FIELD-PARITY-1 P0-2) ────────────────────────────────────────
 // The ONE text stamper for values drawn into a field box on a final PDF: the signer's
 // typed text, profile values and the fixed-form prefill. In order:
@@ -101,32 +71,7 @@ export function wrapTextToWidth(text: string, measure: (s: string) => number, ma
 //      result says `truncated: true` (the caller records it in the audit trail).
 // The text block is centred vertically in the box with 2pt side padding, so every
 // glyph (ascender to descender) stays inside the box. Pure + deterministic.
-export interface TextBox {
-  x: number;
-  y: number; // bottom edge (PDF points, bottom-left origin)
-  width: number;
-  height: number;
-}
-
-export interface TextBoxLine {
-  text: string;
-  x: number;
-  y: number; // baseline
-}
-
-export interface TextBoxLayout {
-  size: number;
-  lines: TextBoxLine[];
-  truncated: boolean;
-}
-
-export const TEXT_BOX_MAX_SIZE = 11;
-export const TEXT_BOX_MIN_SIZE = 7;
-const TEXT_BOX_PADDING = 2;
-const TEXT_BOX_LINE_HEIGHT = 1.15; // × font size
-// Helvetica (AFM) ascender / descender, as a fraction of the font size.
-const HELVETICA_ASCENT = 0.718;
-const HELVETICA_DESCENT = 0.207;
+export { TEXT_BOX_MAX_SIZE, TEXT_BOX_MIN_SIZE, layoutTextInBox, wrapTextToWidth, type TextBox, type TextBoxLayout, type TextBoxLine };
 
 // pdf-lib's own drawText handling (cleanText / lineSplit) removes or splits on these,
 // so they never reach the encoder.
@@ -150,42 +95,6 @@ export function sanitizeWinAnsi(text: string, font: PDFFont): string {
     out += ch === '\n' || charset.has(ch.codePointAt(0) ?? -1) ? ch : '?';
   }
   return out;
-}
-
-// The pure layout of `text` (already sanitised) in `box`. `measure(s, size)` is the
-// font's widthOfTextAtSize.
-// FIELD-PARITY-1 P3 S-7 — `fixedSize` (points): wrap at that size and clip, never shrink.
-export function layoutTextInBox(text: string, measure: (s: string, size: number) => number, box: TextBox, fixedSize?: number): TextBoxLayout {
-  const value = text.replace(/^\s+|\s+$/g, '');
-  if (value.length === 0) return { size: fixedSize ?? TEXT_BOX_MAX_SIZE, lines: [], truncated: false };
-  const maxWidth = Math.max(1, box.width - 2 * TEXT_BOX_PADDING);
-  const largest = fixedSize ?? TEXT_BOX_MAX_SIZE;
-  const smallest = fixedSize ?? TEXT_BOX_MIN_SIZE;
-  let size = largest;
-  let wrapped: string[] = [];
-  let capacity = 0;
-  for (size = largest; size >= smallest; size -= 1) {
-    const s = size;
-    wrapped = wrapTextToWidth(value, (t) => measure(t, s), maxWidth);
-    capacity = Math.floor(box.height / (size * TEXT_BOX_LINE_HEIGHT));
-    if (capacity >= 1 && wrapped.length <= capacity) break;
-  }
-  if (size < smallest) size = smallest; // loop ran out: clip at the smallest size (7pt, or the fixed size)
-  const keep = Math.max(1, capacity);
-  const truncated = wrapped.length > keep;
-  const lines = truncated ? wrapped.slice(0, keep) : wrapped;
-  const lineHeight = size * TEXT_BOX_LINE_HEIGHT;
-  const top = box.y + box.height - (box.height - lines.length * lineHeight) / 2;
-  const glyph = (HELVETICA_ASCENT + HELVETICA_DESCENT) * size;
-  return {
-    size,
-    truncated,
-    lines: lines.map((t, i) => ({
-      text: t,
-      x: box.x + TEXT_BOX_PADDING,
-      y: top - (i + 1) * lineHeight + (lineHeight - glyph) / 2 + HELVETICA_DESCENT * size,
-    })),
-  };
 }
 
 // Draw `value` inside `box` on `page` (sanitise → wrap → shrink → clip).

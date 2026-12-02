@@ -28,3 +28,17 @@ describe('Sign tokens reach elements outside the shell', () => {
     expect(rule).toMatch(/color:\s*#fff/);
   });
 });
+
+// TEMPLATES-PARITY-1 (LOCKED 37fbdc95) item 3 — the template preview keeps its PDF inside the row.
+describe('template preview PDF', () => {
+  const guest = readFileSync(resolve(__dirname, '../guest/index.css'), 'utf8');
+  it('caps the canvas to its container inside the scoped preview wrapper', () => {
+    expect(css).toMatch(/\.sg-tplpreview \.sg-pdfpage canvas \{[^}]*width: 100%/);
+    expect(css).toMatch(/\.sg-tplpreview \.sg-pdfpage \{[^}]*position: relative/);
+    expect(css).toMatch(/\.sg-tplpreview \.sg-onpage \{[^}]*position: absolute/);
+  });
+  it('the PDF page class never collides with the workspace page layout class', () => {
+    expect(guest).not.toMatch(/\.sg-page[\s{]/);
+    expect(guest).toMatch(/\.sg-pdfpage canvas \{[^}]*width: 100%/);
+  });
+});

@@ -46,6 +46,7 @@ export {
   type SignerFieldView,
   type SignerDocumentMeta,
   type SignerDocumentView,
+  type CompletedByOthersFieldView,
   type SignerSourceDescriptor,
   type SignerPaymentField,
   ENVELOPE_TTL_DAYS_DEFAULT,
@@ -402,6 +403,20 @@ export {
   type SignIdempotencyScope,
   type SignIdempotencyBegin,
 } from './lib/sign-idempotency.repository.js';
+// SIGN-REUSE-VALUES-1 (LOCKED 683e3565) — a signer's own earlier values on the same template.
+export {
+  SignerReuseValuesRepository,
+  REUSE_SOURCE_RECIPIENT_KINDS,
+  reuseSignerMatch,
+  reuseSourceWhere,
+  type ReuseSourceRead,
+} from './lib/signer-reuse-values.repository.js';
+export {
+  SIGNER_VALUES_REUSED_EVENT,
+  signerValuesReusedPayload,
+  reusedValuesCertificateLine,
+  type SignerValuesReusedPayload,
+} from './lib/domain/reuse-values.js';
 // M-A15 — saved signature on the web signing page (whose marks a session may use).
 export {
   GuestSavedMarksRepository,

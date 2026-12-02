@@ -26,12 +26,16 @@ export interface PageSize {
   height: number;
 }
 
-// PDF bottom-left box → CSS percentages of the page (top-left origin).
-export function fieldBox(f: Pick<SignField, 'field_type' | 'x' | 'y' | 'width' | 'height'>, page: PageSize): { left: string; top: string; width: string; height: string } {
+/** The field's box size in PDF points (its own size, else the type's default box). */
+export function fieldSizePoints(f: Pick<SignField, 'field_type' | 'width' | 'height'>): { width: number; height: number } {
   // FIELD-PARITY-1 P3 — a type without its own entry takes the catalog's default box.
   const [dw, dh] = DEFAULT_SIZE[f.field_type] ?? (isFieldTypeKey(f.field_type) ? [FIELD_CATALOG[f.field_type].width, FIELD_CATALOG[f.field_type].height] : [160, 24]);
-  const w = f.width ?? dw;
-  const h = f.height ?? dh;
+  return { width: f.width ?? dw, height: f.height ?? dh };
+}
+
+// PDF bottom-left box → CSS percentages of the page (top-left origin).
+export function fieldBox(f: Pick<SignField, 'field_type' | 'x' | 'y' | 'width' | 'height'>, page: PageSize): { left: string; top: string; width: string; height: string } {
+  const { width: w, height: h } = fieldSizePoints(f);
   const top = page.height - f.y - h;
   const pct = (v: number, of: number) => `${Math.max(0, Math.min(100, (v / of) * 100))}%`;
   return { left: pct(f.x, page.width), top: pct(top, page.height), width: pct(w, page.width), height: pct(h, page.height) };

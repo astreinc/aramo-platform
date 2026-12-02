@@ -163,6 +163,12 @@ describe('TEMPLATE-PRODUCT-1 §8 — Personal templates in Aramo Sign', () => {
     expect(screen.getByTestId(`use-as-is-${DEFAULT_ID}`)).toHaveTextContent('Use as it is');
     // A Personal account never sees the Org Home link.
     expect(screen.queryByTestId('manage-templates-link')).toBeNull();
+    // TEMPLATES-PARITY-1 item 4 (L-3) — no letterhead wording (a Personal render has none).
+    expect(screen.getByTestId('personal-templates-intro')).toHaveTextContent('Adopt an Aramo template, edit it if you need to, and choose “Use this version”.');
+    expect(screen.queryByText(/letterhead/i)).toBeNull();
+    // Item 1 — the two sections use the shared words.
+    expect(screen.getByTestId('my-templates')).toHaveTextContent('My templates');
+    expect(screen.getByTestId('aramo-templates')).toHaveTextContent('Aramo templates');
   });
 
   it('§8.2 / §7.4 — My templates also lists the visible Aramo fixed forms tagged Sign: read-only, used as they are (never adopted or opened in the Studio)', async () => {
@@ -209,6 +215,8 @@ describe('TEMPLATE-PRODUCT-1 §8 — Personal templates in Aramo Sign', () => {
     fireEvent.click(btn);
     expect(await screen.findByTestId('pdf-document')).toHaveTextContent('JVBERi0xLjc=');
     expect(screen.getByTestId('template-preview-pdf')).toHaveTextContent("This is an Aramo form. Its wording can't be changed.");
+    // TEMPLATES-PARITY-1 item 3 — the PDF renders inside the scoped preview wrapper.
+    expect(screen.getByTestId('template-preview-pdf')).toHaveClass('sg-tplpreview');
     expect(calledWith(m, `/v1/sign/sender/templates/${FORM_ID}/preview`)).toBe(true);
     expect(screen.getByTestId(`preview-form-${FORM_ID}`)).toHaveTextContent('Hide preview');
   });

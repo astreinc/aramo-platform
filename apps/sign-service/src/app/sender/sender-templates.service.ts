@@ -4,9 +4,9 @@ import { Inject, Injectable, Optional } from '@nestjs/common';
 import { AramoError } from '@aramo/common';
 import type { AuthContextType } from '@aramo/auth';
 import { EsignSenderRepository, SignUserProfileRepository, type TemplateFieldInput, type TemplateRecipientInput } from '@aramo/sign';
-import { type SignTemplateFieldDefinition, type SignTemplateRenderResponse, type SignTemplateSigning } from '@aramo/documents-contracts';
+import { type SignTemplateFieldDefinition, type SignTemplatePreviewResponse, type SignTemplateRenderResponse, type SignTemplateSigning } from '@aramo/documents-contracts';
 import { SignTemplateEntitlementService } from '@aramo/subscription';
-import { EMAIL_PATTERN, ENVELOPE_SUBJECT_MAX } from '@aramo/sign-client';
+import { EMAIL_PATTERN, ENVELOPE_SUBJECT_MAX, templateSection } from '@aramo/sign-client';
 import {
   RETIRED_FIELD_TYPES,
   TEMPLATE_TYPE_MAPPING,
@@ -163,15 +163,18 @@ export class SenderTemplatesService {
   }
 
   // Aramo Sign Mobile M-A12 W1-F — each item also carries `favorite` (this user's) and
-  // `ownership`, read from the list's own owner_scope: TENANT (the organization's or account's
-  // own template) = "mine", PLATFORM (an Aramo default shared with every account) = "shared".
+  // `ownership`. TEMPLATES-PARITY-1 (LOCKED 37fbdc95) item 1, L-1 — `ownership` is the ONE
+  // grouping rule (@aramo/sign-client templateSection): the account's own template (TENANT) =
+  // "mine"; for a PERSONAL account an Aramo fixed form is "mine" too (as on web); every other
+  // Aramo template = "shared". A Business account keeps owner_scope alone.
   async list(auth: AuthContextType, requestId: string) {
     await this.assertMayUse(auth, requestId);
     const out = await this.documents.list({ tenant_id: auth.tenant_id, requestId });
     const favorites = (await this.userData?.favoriteTemplateIds(auth.tenant_id, auth.sub).catch(() => null)) ?? new Set<string>();
+    const accountKind = await this.context.tenantKind(auth.tenant_id, requestId);
     return {
       ...out,
-      items: out.items.map((t) => ({ ...t, favorite: favorites.has(t.template_id), ownership: t.owner_scope === 'TENANT' ? ('mine' as const) : ('shared' as const) })),
+      items: out.items.map((t) => ({ ...t, favorite: favorites.has(t.template_id), ownership: templateSection(t, accountKind) })),
     };
   }
 
@@ -196,12 +199,17 @@ export class SenderTemplatesService {
     // FIXED-PREVIEW-1 A1-2 — the app asks for the PDF (a boolean when given; sent only when true).
     const include_pdf = body?.include_pdf;
     if (include_pdf !== undefined && include_pdf !== null && typeof include_pdf !== 'boolean') throw bad(requestId, 'include_pdf must be true or false', { field: 'include_pdf' });
-    return this.documents.preview({
+    const preview = await this.documents.preview({
       tenant_id: auth.tenant_id,
       template_id,
       body: { values: textValues(body?.values, requestId), ...(include_pdf === true ? { include_pdf: true } : {}) },
       requestId,
     });
+    // TEMPLATES-PARITY-1 (LOCKED 37fbdc95) item 5, L-2 — a PERSONAL account's preview header is
+    // the Personal workspace label (as the gallery preview), never the stored tenant handle.
+    const letterhead = preview?.letterhead as SignTemplatePreviewResponse['letterhead'] | undefined;
+    if (letterhead === undefined || (await this.context.tenantKind(auth.tenant_id, requestId)) !== 'PERSONAL') return preview;
+    return { ...preview, letterhead: { ...letterhead, organization_name: await this.context.personalLabelOf(auth.sub) } };
   }
 
   async createEnvelope(auth: AuthContextType, body: FromTemplateBody, requestId: string) {

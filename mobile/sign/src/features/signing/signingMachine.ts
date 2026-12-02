@@ -111,6 +111,8 @@ export interface SigningField {
   readonly sender_filled?: boolean;
   readonly validation?: string | null;
   readonly options?: FieldOptions | null;
+  /** FIELD-PARITY-1 P3 — the field's own font size (points); TEMPLATES-PARITY-1 7a sizes the value by it. */
+  readonly font_size?: number | null;
   /** FIELD-PARITY-2 B-1 — the field's key (a condition names its trigger by it). */
   readonly field_key?: string | null;
   /** FIELD-PARITY-2 B-2 / B-5 — "show only when" (null = always shown; absent: an older server). */
@@ -576,6 +578,31 @@ export function takeProfileOffers(s: SigningState): { readonly state: SigningSta
   for (const o of offers) values[o.field.field_id] = { value: o.value };
   const next = withoutHiddenValues({ ...s, values });
   return { state: { ...next, currentId: nextEmptyRequired(next, null)?.field_id ?? null }, count: offers.length };
+}
+
+/**
+ * SIGN-REUSE-VALUES-1 (LOCKED 683e3565) — the signer chose "Use" on the offer to fill in from
+ * their last copy: each value the server returned fills its field when that field is this
+ * signer's, shown and still empty here (never an answer the signer already gave). The values are
+ * ordinary answers from here on (editable, saved as you go: triggers are sent first). `filled`
+ * names the field ids and values set, for the "from your last copy" mark.
+ */
+export function takeReuseValues(
+  s: SigningState,
+  values: readonly { readonly field_id: string; readonly value: string }[],
+): { readonly state: SigningState; readonly filled: Readonly<Record<string, string>> } {
+  const next: Record<string, FieldValue> = { ...s.values };
+  const filled: Record<string, string> = {};
+  for (const v of values) {
+    const f = s.fields.find((x) => x.field_id === v.field_id);
+    if (f === undefined || next[v.field_id] !== undefined || isLocked(f) || isServerFilled(f)) continue;
+    next[v.field_id] = { value: v.value };
+    filled[v.field_id] = v.value;
+  }
+  if (Object.keys(filled).length === 0) return { state: s, filled };
+  const shown = withoutHiddenValues({ ...s, values: next });
+  for (const id of Object.keys(filled)) if (shown.values[id] === undefined) delete filled[id];
+  return { state: { ...shown, currentId: nextEmptyRequired(shown, null)?.field_id ?? null }, filled };
 }
 
 /** SIG-11 A1-3 — the signer tapped one field's hint: only that field is filled. */

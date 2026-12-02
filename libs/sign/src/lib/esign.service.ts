@@ -82,6 +82,7 @@ import { ARTIFACT_LEDGER_EVENT_TYPES, resolveArtifactHashes, type ResolvedArtifa
 import { TrustedTimestampService, type TrustedTimestampView } from './trusted-timestamp/trusted-timestamp.service.js';
 import { assertIdentityVerificationCleared } from './identity-verification/identity-gate.js';
 import { formatSignDate, resolveSignerTimeZone } from './domain/sign-date.js';
+import { SIGNER_VALUES_REUSED_EVENT, type SignerValuesReusedPayload } from './domain/reuse-values.js';
 
 // Client Rule Consolidation C0-2 — the field type the server stamps at signing.
 const SIGN_DATE_FIELD = 'SIGN_DATE';
@@ -200,9 +201,33 @@ export interface SignerDocumentMeta {
   ordinal: number;
 }
 
+// TEMPLATES-PARITY-1 (LOCKED 37fbdc95) item 7b, ruling L-5 — a field another recipient has
+// completed: returned only once that recipient's status is SIGNED (never in flight, never a
+// DECLINED recipient's), after that recipient's own visibility rules, with its stored value.
+// Shown read-only on the signer page; never part of `fields` (progress, required counts and
+// Next are the caller's own) and never stamped onto the source PDF (an overlay only).
+export interface CompletedByOthersFieldView {
+  field_id: string;
+  document_id: string;
+  field_type: string;
+  page_number: number;
+  x: number;
+  y: number;
+  width: number | null;
+  height: number | null;
+  // The stored value: text, a date, 'true' / 'false' for a check box or radio, or a
+  // signature image data URL.
+  value: string;
+  label: string | null;
+  font_size: number | null;
+  options: FieldOptions | null;
+}
+
 export interface SignerDocumentView {
   documents: SignerDocumentMeta[];
   fields: SignerFieldView[];
+  // TEMPLATES-PARITY-1 item 7b — earlier recipients' completed values (read-only; see above).
+  completed_by_others: CompletedByOthersFieldView[];
   // Sign Mobile M-A3 §3 — the sender's plain-text message (sender-supplied; not
   // part of the signed document content). Null when none was given.
   message: string | null;
@@ -791,6 +816,37 @@ export class EsignService {
     await assertIdentityVerificationCleared(this.prisma, ctx);
   }
 
+  // SIGN-REUSE-VALUES-1 (LOCKED 683e3565) L-3 — the signer chose "Use" on the offer to fill in
+  // from their last copy: one SIGNER_VALUES_REUSED event (source envelope, field count, field
+  // keys; never a value), under the envelope row lock with a live session and the same gates as
+  // a fill. The fills themselves go through fillField, one by one, as any answer.
+  async recordSignerValuesReused(ctx: SessionContext, payload: SignerValuesReusedPayload, meta: { ip_address?: string; user_agent?: string } = {}): Promise<void> {
+    await this.prisma.$transaction(async (tx) => {
+      await this.repo.lockSignableEnvelope(tx, ctx.tenant_id, ctx.envelope_id);
+      await this.assertLiveSession(tx, ctx);
+      await this.assertEligible(tx, ctx);
+      await this.assertAccessCodeCleared(tx, ctx);
+      if (!(await this.hasAcceptedDisclosure(ctx.tenant_id, ctx.signer_id, tx))) throw new DisclosureNotAcceptedError(ctx.signer_id);
+      await assertIdentityVerificationCleared(tx, ctx);
+      await this.repo.appendEvent(tx, {
+        tenant_id: ctx.tenant_id,
+        envelope_id: ctx.envelope_id,
+        signer_id: ctx.signer_id,
+        event_type: SIGNER_VALUES_REUSED_EVENT,
+        actor_type: 'SIGNER',
+        actor_ref: ctx.signer_id,
+        payload: {
+          source_envelope_id: payload.source_envelope_id,
+          source_completed_at: payload.source_completed_at,
+          field_count: payload.field_count,
+          field_keys: [...payload.field_keys],
+        },
+        ip_address: meta.ip_address,
+        user_agent: meta.user_agent,
+      });
+    });
+  }
+
   // ── PX-V1 F3 — signer document view: positioned fields + document metadata for
   // the Sign Web viewer. Disclosure-gated (same guard as fillField). Returns only
   // the signer's own (or unbound) fields; NO tenant_id, NO source bytes. ──
@@ -854,7 +910,7 @@ export class EsignService {
       (me.delegated_at ?? null) === null &&
       (me.status === 'PENDING' || me.status === 'VIEWED');
     const date_format = full.signer_date_format ?? null;
-    return { documents, fields, message: full.message ?? null, can_delegate, date_format };
+    return { documents, fields, completed_by_others: completedByOthers(full, ctx.signer_id), message: full.message ?? null, can_delegate, date_format };
   }
 
   // Sign 1.14 — the signer's own PAYMENT field, for starting a payment. The same guards
@@ -1604,6 +1660,64 @@ function normalizeAttestedName(raw: unknown): string | null {
   if (typeof raw !== 'string') return null;
   const name = raw.trim().replace(/\s+/g, ' ');
   return name.length > 0 && name.length <= 200 ? name : null;
+}
+
+// TEMPLATES-PARITY-1 (LOCKED 37fbdc95) item 7b, L-5 — the completed fields of every OTHER
+// recipient whose status is SIGNED (a DECLINED, pending or viewing recipient's values are never
+// returned; a removed recipient has no row). Each recipient's own conditional-visibility rules
+// apply (the one rule, shownFields over that recipient's fields and values); a PAYMENT field and
+// a field without a stored value are left out.
+type CompletedSource = {
+  signers: ReadonlyArray<{ id: string; status: string }>;
+  documents: ReadonlyArray<{
+    id: string;
+    fields: ReadonlyArray<{
+      id: string;
+      signer_id: string | null;
+      field_type: string;
+      page_number: number;
+      x: number;
+      y: number;
+      width: number | null;
+      height: number | null;
+      value: string | null;
+      filled_at: Date | null;
+      label?: string | null;
+      font_size?: number | null;
+      options?: unknown;
+      field_key?: string | null;
+      condition?: unknown;
+      payment_amount_minor?: number | null;
+    }>;
+  }>;
+};
+
+export function completedByOthers(full: CompletedSource, signer_id: string): CompletedByOthersFieldView[] {
+  const out: CompletedByOthersFieldView[] = [];
+  for (const other of full.signers) {
+    if (other.id === signer_id || other.status !== 'SIGNED') continue;
+    const theirs = full.documents.flatMap((d) => d.fields.filter((f) => f.signer_id === other.id).map((f) => ({ ...f, document_id: d.id })));
+    const shown = shownFields(theirs, currentValue);
+    for (const f of theirs) {
+      const value = currentValue(f);
+      if (!shown.has(f) || value === null || value === '' || isPaymentField(f)) continue;
+      out.push({
+        field_id: f.id,
+        document_id: f.document_id,
+        field_type: f.field_type,
+        page_number: f.page_number,
+        x: f.x,
+        y: f.y,
+        width: f.width,
+        height: f.height,
+        value,
+        label: f.label ?? null,
+        font_size: f.font_size ?? null,
+        options: (f.options ?? null) as FieldOptions | null,
+      });
+    }
+  }
+  return out.sort((a, b) => a.page_number - b.page_number || a.y - b.y || a.x - b.x);
 }
 
 // FIELD-PARITY-2 B-4 / B-5 — a stored field's value as a condition reads it (empty = none).

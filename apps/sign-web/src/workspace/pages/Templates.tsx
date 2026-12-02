@@ -225,7 +225,10 @@ export function PreviewPanel({ template, values }: { template: SenderTemplate; v
         {preview.title}
       </h2>
       {typeof preview.pdf_base64 === 'string' && preview.pdf_base64 !== '' ? (
-        <div data-testid="template-preview-pdf">
+        // TEMPLATES-PARITY-1 (LOCKED 37fbdc95) item 3 — the guest PdfDocument inside a scoped
+        // wrapper with its own page / canvas rules (styles.css .sg-tplpreview): the canvas keeps
+        // to the row's width instead of its device-pixel size.
+        <div className="sg-tplpreview" data-testid="template-preview-pdf">
           <PdfDocument
             base64={preview.pdf_base64}
             fields={[]}

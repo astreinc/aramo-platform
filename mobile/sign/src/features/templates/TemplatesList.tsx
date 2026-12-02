@@ -7,9 +7,11 @@
 // opens on Review when the server bound everything, else on Recipients (landingStep).
 // TEMPLATE-PRODUCT-1 §8.5 (R6-M) — below the list, the Aramo templates not yet adopted, each
 // with "Use as it is" (TemplateGallerySection); any other change is made on desktop.
-// M-A12 W1-F: search, My templates / Shared tabs (only from the server's `ownership`), a
+// M-A12 W1-F: search, My templates / Aramo templates tabs (only from the server's `ownership`;
+// TEMPLATES-PARITY-1 item 1 — the web's words; the server applies the one grouping rule), a
 // per-user star (PUT/DELETE …/favorite; favorites list first), Personal copy without
 // "organization", and for Personal Free the Standard prompt with View plans.
+import { TEMPLATE_SECTION_LABELS } from '@aramo/sign-client';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useQueryClient } from '@tanstack/react-query';
@@ -156,8 +158,9 @@ export function TemplatesList() {
           {hasOwnership(view.rows) ? (
             <Segments
               items={[
-                { key: 'mine', label: 'My templates' },
-                { key: 'shared', label: 'Shared' },
+                // TEMPLATES-PARITY-1 item 1 (L-1) — the web's words (one rule, @aramo/sign-client).
+                { key: 'mine', label: TEMPLATE_SECTION_LABELS.mine },
+                { key: 'shared', label: TEMPLATE_SECTION_LABELS.shared },
               ]}
               value={tab}
               onChange={setTab}

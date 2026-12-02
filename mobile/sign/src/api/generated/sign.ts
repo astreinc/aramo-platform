@@ -523,6 +523,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/sign/signing/reuse-values": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Use the offer to fill in from the signer's last copy (records the choice, returns the values).
+         * @description SIGN-REUSE-VALUES-1. Token-authorized; after the same gates as the signer document view. The offer is computed again under this session and must name the same source envelope; otherwise 404 NOT_FOUND details.reason reuse_offer_unavailable (also for an emailed link, a hosted session or a guest, which never get an offer). Appends SIGNER_VALUES_REUSED to the ledger (the source envelope id, the field count and the field keys; never a value) and returns the values. Nothing is stored in a field here: the page fills each value through POST /v1/sign/signing/fields/{fieldId}/fill, as any answer. The certificate adds one line under the signer.
+         */
+        post: operations["useSignerReuseOffer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/sign/signing/delegate": {
         parameters: {
             query?: never;
@@ -5204,7 +5224,7 @@ export interface components {
                 /** @description Aramo Sign Mobile M-A12 W1-F — the signed-in user marked this template a favorite. */
                 favorite?: boolean;
                 /**
-                 * @description Aramo Sign Mobile M-A12 W1-F — from owner_scope - TENANT (the organization's or account's own template) is mine, PLATFORM (an Aramo default shared with every account) is shared.
+                 * @description Aramo Sign Mobile M-A12 W1-F; TEMPLATES-PARITY-1 item 1 — the one grouping rule (templateSection). TENANT (the organization's or account's own template) is mine; for a PERSONAL account an Aramo fixed form (template_kind FIXED_FORM) is mine too; every other Aramo template (PLATFORM) is shared (shown as Aramo templates).
                  * @enum {string}
                  */
                 ownership?: "mine" | "shared";
@@ -6051,6 +6071,26 @@ export interface components {
             when: "checked" | "unchecked" | "chosen" | "one_of";
             /** @description one_of only — the dropdown choice values that show the field. */
             values?: string[];
+        };
+        /** @description SIGN-REUSE-VALUES-1 — the signer's own values from their last copy of the same form, for this signer's own fields only (triggers first, so each fill finds its trigger answered). */
+        SignerReuseOffer: {
+            /** Format: uuid */
+            source_envelope_id: string;
+            /** Format: date-time */
+            source_completed_at: string;
+            /** @description The form's name as the signer sees it (this envelope's first document title), or null. */
+            template_name: string | null;
+            values: components["schemas"]["SignerReuseValue"][];
+        };
+        SignerReuseValue: {
+            /**
+             * Format: uuid
+             * @description This signer's field on THIS envelope that the value fills.
+             */
+            field_id: string;
+            field_key: string;
+            /** @description The stored value in its canonical form ('true' for a check box or radio option, YYYY-MM-DD, a choice's value, text). */
+            value: string;
         };
         /** @description M-A15 §4.1 — a saved signature or initials offered on the signing page. */
         GuestSavedMark: {
@@ -6991,7 +7031,7 @@ export interface operations {
                             required?: boolean;
                             /** @description True once this signer has filled the field (lets the signer page restore progress). */
                             filled?: boolean;
-                            /** @description The signer's own entered value for their field (typed text, date, or drawn-signature data URL); null otherwise. M-A6 §2.4 — for a server-filled name (server_filled true) it is the name the server fills. Other signers' values are never returned. */
+                            /** @description The signer's own entered value for their field (typed text, date, or drawn-signature data URL); null otherwise. M-A6 §2.4 — for a server-filled name (server_filled true) it is the name the server fills. Another recipient's values are never returned here; TEMPLATES-PARITY-1 item 7b — the values of recipients who have signed come only in completed_by_others. */
                             value?: string | null;
                             /** @description M-A6 §2.3 — the check box caption. FIELD-PARITY-1 P3 S-1 — any type's name (a RADIO's option text). */
                             label?: string | null;
@@ -7038,6 +7078,27 @@ export interface operations {
                             /** @description FIELD-PARITY-2 B-2 / B-5 — "show only when" (null = always shown). The trigger is always one of this signer's own fields (ruling C-2). Apply the one visibility rule (@aramo/sign-client shownFields) to these fields and their values: a hidden field is not shown, not required and not counted. Filling a hidden field is refused (400 details.reason field_hidden); when an answer hides fields, the server clears their values at once. */
                             condition?: components["schemas"]["FieldCondition"] | null;
                         }[];
+                        /** @description TEMPLATES-PARITY-1 item 7b (ruling L-5) — the fields other recipients have completed, returned only once that recipient's status is SIGNED (never a value still being entered, never a DECLINED recipient's), after that recipient's own conditional-visibility rules, with the stored value. A separate list: never part of fields, so progress, required counts and Next are unchanged. Shown read-only on the signing page (the locked style) and never stamped onto the source PDF. Empty when no other recipient has signed. */
+                        completed_by_others?: {
+                            /** Format: uuid */
+                            field_id: string;
+                            /** Format: uuid */
+                            document_id: string;
+                            field_type: string;
+                            page_number: number;
+                            x: number;
+                            y: number;
+                            width: number | null;
+                            height: number | null;
+                            /** @description The stored value - typed text, a date, 'true' or 'false' for a check box or radio option, or a signature image data URL. */
+                            value: string;
+                            /** @description The field's name (a RADIO's option text; a check box's caption). */
+                            label: string | null;
+                            /** @description FIELD-PARITY-1 P3 S-7 — the field's fixed size in points; null = auto (fit the box). */
+                            font_size: number | null;
+                            /** @description The per-type options (how a DROPDOWN choice or a NUMBER prints). */
+                            options: components["schemas"]["FieldOptions"] | null;
+                        }[];
                         /** @description Sign Mobile M-A3 §3 — the sender's plain-text message (sender-supplied; not part of the signed document). Render as text, never markup. */
                         message?: string | null;
                         /** @description Consolidated Directive v1.0 B3 (Feature-Parity §1.17) — true when sign.delegate_signing is available, the sender allowed delegation and this recipient may still hand the envelope to someone else (a signer with an email who has not delegated or signed). The signer page offers the hand-off only then; POST /v1/sign/signing/delegate re-checks every rule. */
@@ -7064,6 +7125,8 @@ export interface operations {
                             COMPANY?: string;
                             TITLE?: string;
                         } | null;
+                        /** @description SIGN-REUSE-VALUES-1 — the offer to fill in from the signer's last copy of the same form. Only for a signed-in (inbox or Sign now) session; the source is ONE envelope: this account's most recent COMPLETED envelope made from the same template (any version) in the same organization, where the account was the recipient who signed, not purged, other than this one. Fields match by field_key and field type (one rule, @aramo/sign-client reusableValues); values are offered only for this signer's own empty, signer-editable fields of the allowed types, each passing the field's current value rules. Never filled automatically: the page shows "Use" / "Start blank". Null for an emailed link, a hosted session or a guest, when nothing qualifies, and on any lookup failure. Absent from an older server. */
+                        reuse_offer?: components["schemas"]["SignerReuseOffer"] | null;
                     };
                 };
             };
@@ -7656,6 +7719,54 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             /** @description Not a signed-in signing session (saved_mark_not_allowed), or a signer-view gate refused. */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    useSignerReuseOffer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    token: string;
+                    /** Format: uuid */
+                    source_envelope_id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The choice is recorded; the values to fill. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        source_envelope_id: string;
+                        values: components["schemas"]["SignerReuseValue"][];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            /** @description No offer stands for this session and source envelope (reuse_offer_unavailable). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Disclosure not yet accepted, or the envelope is no longer open for signing. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
