@@ -560,7 +560,9 @@ describe('ats-web → guarantee-terms create + revise', () => {
   });
 
   it('returns 201 with the successor version on a forward revision', async () => {
-    const REVISE_REQ = { ...CREATE_REQ, effective_from: '2026-12-01' };
+    // A revision must be today or later (no backdating): a far-future date keeps this contract
+    // deterministic (it was 2026-12-01, which became the past on 2026-12-02 and broke every PR).
+    const REVISE_REQ = { ...CREATE_REQ, effective_from: '2099-01-01' };
     await provider
       .addInteraction()
       .given('an ats-web writer and a requisition with an open current guarantee-terms version exists')
@@ -572,7 +574,7 @@ describe('ats-web → guarantee-terms create + revise', () => {
       .willRespondWith(201, (b) => {
         // The successor version is a NEW server-generated row whose supersedes_version_id
         // references the first-closed predecessor (a uuid, not null).
-        b.jsonBody(termVersionView({ effective_from: like('2026-12-01'), supersedes_version_id: uuid('00000000-0000-7000-8000-7e1200000011') }));
+        b.jsonBody(termVersionView({ effective_from: like('2099-01-01'), supersedes_version_id: uuid('00000000-0000-7000-8000-7e1200000011') }));
       })
       .executeTest(async (mock) => {
         const res = await fetch(`${mock.url}${TERMS_BASE}/${REQ_ID}/revise`, {
