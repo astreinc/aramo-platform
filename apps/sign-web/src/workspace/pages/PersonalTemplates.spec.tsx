@@ -382,3 +382,32 @@ describe('TEMPLATE-PRODUCT-1 §8.2–8.3 — the Personal Studio data source and
     expect(src.capabilities).toMatchObject({ canEdit: false, canApprove: false });
   });
 });
+
+// TEMPLATES-PARITY-1 item 4 (L-3), follow-up — the Use template page promises no organization
+// branding to a Personal account (a Personal render carries no letterhead).
+describe('Use template — branding wording', () => {
+  beforeEach(() => configureAuthConsumer('sign'));
+  afterEach(() => vi.unstubAllGlobals());
+
+  const USE_ID = 'cccccccc-0000-7000-8000-000000000001';
+  const TEMPLATES = {
+    items: [
+      {
+        template_id: USE_ID, name: 'Corporate Meeting Minutes', description: null,
+        document_type: { id: 'dt', key: 'MEETING_MINUTES', name: 'Meeting Minutes' },
+        owner_scope: 'PLATFORM', resolution: 'PLATFORM_DEFAULT', version_id: 'v1', version_number: 1, updated_at: '2026-11-24T00:00:00Z',
+        variables: [], roles: [],
+      },
+    ],
+    unavailable: [],
+  };
+  const withTemplates: Handler = (url) => (url.endsWith('/v1/sign/sender/templates') ? json(TEMPLATES) : undefined);
+
+  it('a Personal account is not told about organization branding', async () => {
+    stub(BASE_CTX, withTemplates);
+    renderAt(`/personal/templates/${USE_ID}/use`);
+    expect(await screen.findByText(/created from this exact version/)).toBeInTheDocument();
+    expect(screen.queryByText(/branding/i)).toBeNull();
+    expect(screen.queryByText(/your organization/i)).toBeNull();
+  });
+});
