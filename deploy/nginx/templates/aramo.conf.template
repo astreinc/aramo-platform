@@ -14,7 +14,7 @@
 #   NGINX_CERT_DIR            (default /etc/letsencrypt/live/aramo.ai; local: a
 #                             mounted mkcert dir). One shared WILDCARD cert
 #                             (*.aramo.ai, no apex SAN — PR-0b R4) serves all three
-#                             443 blocks. Upstreams are the compose service names,
+#                             443 blocks. Upstreams are the compose service names (re-resolved upstream groups, FRONTDOOR-RESOLVE-1),
 #                             hardcoded exactly as the retired front door hardcoded them.
 #
 # TLS termination stays at the front door; nginx→backend is plain HTTP on the
@@ -44,6 +44,34 @@ map $http_referer $aramo_log_referer {
 log_format aramo_redacted '$remote_addr [$time_local] "$request_method $aramo_log_uri $server_protocol" '
                           '$status $body_bytes_sent "$aramo_log_referer" "$http_user_agent" $request_time';
 access_log /var/log/nginx/access.log aramo_redacted;
+
+# ── Upstreams re-resolved through Docker DNS (FRONTDOOR-RESOLVE-1, LOCKED 7e086818) ──
+# A recreated container gets a new IP on the compose network. Literal
+# `proxy_pass http://<svc>:<port>` was resolved ONCE at config load, so nginx kept the
+# old IP (502, or a request reaching whichever container took that IP) until a manual
+# reload — the 2026-11-02 and 2026-12-01 incidents. Each service is now an upstream
+# group whose server is re-resolved by nginx (open-source >= 1.27.3; the image pins
+# 1.30.8) against Docker's embedded DNS every 10 s; the last good address is kept if a
+# lookup fails. Every proxy_pass below targets one of these four groups and carries
+# NO URI part, so request paths reach the backends unchanged.
+resolver 127.0.0.11 valid=10s ipv6=off;
+resolver_timeout 5s;
+upstream aramo_api {
+  zone aramo_api 64k;
+  server api:3000 resolve;
+}
+upstream aramo_auth {
+  zone aramo_auth 64k;
+  server auth-service:3001 resolve;
+}
+upstream aramo_platform_admin {
+  zone aramo_platform_admin 64k;
+  server platform-admin:3002 resolve;
+}
+upstream aramo_sign {
+  zone aramo_sign 64k;
+  server sign-service:3003 resolve;
+}
 
 # ── Tenant / wildcard host (tenant / wildcard host) ──────────────
 server {
@@ -76,7 +104,7 @@ server {
   # body cap carries the base64 resume payload (nginx default is 1m).
   location = /v1/webhooks/indeed/apply {
     client_max_body_size 3m;
-    proxy_pass http://api:3000;
+    proxy_pass http://aramo_api;
   }
 
   # Durable Async Talent Intake — the SSE notification stream. Regex location so
@@ -88,7 +116,7 @@ server {
   # NOT a workaround to hold a synchronous extraction request open (extraction is
   # fully async; no request is ever bound to LLM latency).
   location ~ ^/v1/talent-intake-drafts/[^/]+/events$ {
-    proxy_pass http://api:3000;
+    proxy_pass http://aramo_api;
     proxy_http_version 1.1;
     proxy_set_header Connection '';
     proxy_buffering off;
@@ -103,19 +131,19 @@ server {
   # of the log (M-A7 §1). Same upstream as /v1/.
   location = /v1/integrations/microsoft/callback {
     error_log /var/log/nginx/error.log crit;
-    proxy_pass http://api:3000;
+    proxy_pass http://aramo_api;
   }
   # TEMPLATE-CONTENT-2 C-7 — tenant (Org Home) template version writes, up to 256 KiB of content.
   location ~ ^/v1/document-templates/([^/]+/versions|versions/[^/]+)/?$ {
     client_max_body_size 2m;
-    proxy_pass http://api:3000;
+    proxy_pass http://aramo_api;
   }
   location /v1/ {
-    proxy_pass http://api:3000;
+    proxy_pass http://aramo_api;
   }
   location /auth/ {
     error_log /var/log/nginx/error.log crit;  # callbacks carry ?code= / ?token= (M-A7 §1)
-    proxy_pass http://auth-service:3001;
+    proxy_pass http://aramo_auth;
     # HF1-A: the auth callback response sets a large Set-Cookie session JWT.
     # nginx's default proxy response-header buffers (4k/8k) overflow -> nginx
     # returns 502 "upstream sent too big header" before the browser gets the
@@ -127,7 +155,7 @@ server {
   }
   # JWKS — exact match (NOT /.well-known/*), per the retired front door.
   location = /.well-known/jwks.json {
-    proxy_pass http://auth-service:3001;
+    proxy_pass http://aramo_auth;
   }
 
   # D-ORG-2 (T1 topology): the tenant host is the product-neutral App Home.
@@ -181,7 +209,7 @@ server {
 
   location /auth/ {
     error_log /var/log/nginx/error.log crit;  # callbacks carry ?code= / ?token= (M-A7 §1)
-    proxy_pass http://auth-service:3001;
+    proxy_pass http://aramo_auth;
     # HF1-A: the auth callback response sets a large Set-Cookie session JWT.
     # nginx's default proxy response-header buffers (4k/8k) overflow -> nginx
     # returns 502 "upstream sent too big header" before the browser gets the
@@ -201,13 +229,13 @@ server {
   # longest-prefix match sends /platform/skills*, /platform/skill-review-queue*, and
   # /platform/skill-proposals* here; every other /platform/* falls to platform-admin.
   location /platform/skills {
-    proxy_pass http://api:3000;
+    proxy_pass http://aramo_api;
   }
   location /platform/skill-review-queue {
-    proxy_pass http://api:3000;
+    proxy_pass http://aramo_api;
   }
   location /platform/skill-proposals {
-    proxy_pass http://api:3000;
+    proxy_pass http://aramo_api;
   }
   # DOC-TEMPLATE-LIB-1 T-2 (§6.1) — the platform-tier Aramo default document templates
   # and the template variable catalog are owned by apps/api (they share the Documents
@@ -220,37 +248,37 @@ server {
   # route (apps/api FIXED_FORM_PDF_UPLOAD_ROUTE carries the same 15 MB parser limit).
   location ~ ^/platform/document-templates/versions/[^/]+/fixed-form/pdf$ {
     client_max_body_size 15m;
-    proxy_pass http://api:3000;
+    proxy_pass http://aramo_api;
   }
   # TEMPLATE-IMPORT-1 W-1 — a Word (.docx) file imported as a template draft, JSON
   # { filename, content_base64 } (up to 10 MB, ~13.4 MB as base64); apps/api WORD_IMPORT_ROUTE
   # carries the same 15 MB parser limit. Regex location, so it wins over the prefix below.
   location ~ ^/platform/document-templates/[^/]+/versions/import$ {
     client_max_body_size 15m;
-    proxy_pass http://api:3000;
+    proxy_pass http://aramo_api;
   }
   # TEMPLATE-CONTENT-2 C-7 — template version content may be up to 256 KiB (rtr-html-v2);
   # apps/api parses these two write routes with a 1 MB limit (template-content-upload.constants).
   location ~ ^/platform/document-templates/([^/]+/versions|versions/[^/]+)/?$ {
     client_max_body_size 2m;
-    proxy_pass http://api:3000;
+    proxy_pass http://aramo_api;
   }
   location /platform/document-templates {
-    proxy_pass http://api:3000;
+    proxy_pass http://aramo_api;
   }
   location /platform/template-variables {
-    proxy_pass http://api:3000;
+    proxy_pass http://aramo_api;
   }
   # TEMPLATE-PRODUCT-1 §4.3 — Platform Admin document types (/platform/document-types*) are
   # served by apps/api with the template routes. Same edge-owned provider map.
   location /platform/document-types {
-    proxy_pass http://api:3000;
+    proxy_pass http://aramo_api;
   }
   # ATI-SEP-1 A2 A-c (P1) — the platform-owned MatchingPolicy (/platform/matching-policy*)
   # is served by apps/api (its store + the matching engine's port live there). Same
   # edge-owned provider map: exactly this governed prefix goes to api:3000.
   location /platform/matching-policy {
-    proxy_pass http://api:3000;
+    proxy_pass http://aramo_api;
   }
   # CCP Billing Products Directive v1.0 (LOCKED) BP-7 — the Apple review screenshot is uploaded as JSON
   # { content_base64 } (an image of up to 8 MB, ~10.7 MB as base64). Regex location so it wins over the
@@ -258,13 +286,13 @@ server {
   # BILLING_ASSET_UPLOAD_ROUTE carries the same 12 MB parser limit).
   location ~ ^/platform/commercial/catalog/plans/[^/]+/billing-assets/apple-review-screenshot$ {
     client_max_body_size 12m;
-    proxy_pass http://platform-admin:3002;
+    proxy_pass http://aramo_platform_admin;
   }
   location /platform/ {
-    proxy_pass http://platform-admin:3002;
+    proxy_pass http://aramo_platform_admin;
   }
   location = /.well-known/jwks.json {
-    proxy_pass http://auth-service:3001;
+    proxy_pass http://aramo_auth;
   }
 
   # NO `/v1` location of any kind — DELIBERATE (R14 negative control). The platform
@@ -306,11 +334,11 @@ server {
   # proxy, so no other tenant-api surface is reachable from this host. A stray
   # /v1/<other> falls through to the SPA fallback, never to tenant data.
   location /v1/portal/ {
-    proxy_pass http://api:3000;
+    proxy_pass http://aramo_api;
   }
   location /auth/ {
     error_log /var/log/nginx/error.log crit;  # callbacks carry ?code= / ?token= (M-A7 §1)
-    proxy_pass http://auth-service:3001;
+    proxy_pass http://aramo_auth;
     # HF1-A: the auth callback response sets a large Set-Cookie session JWT.
     # nginx's default proxy response-header buffers (4k/8k) overflow -> nginx
     # returns 502 "upstream sent too big header" before the browser gets the
@@ -321,7 +349,7 @@ server {
     proxy_busy_buffers_size 64k;
   }
   location = /.well-known/jwks.json {
-    proxy_pass http://auth-service:3001;
+    proxy_pass http://aramo_auth;
   }
 
   # WEB-STALE-1 — built assets are served as files only: a missing one (a tab opened before a
@@ -415,7 +443,7 @@ server {
   location /v1/sign/signing/ {
     limit_req zone=sign_guest burst=60 nodelay;
     client_max_body_size 2m;
-    proxy_pass http://sign-service:3003;
+    proxy_pass http://aramo_sign;
   }
   # Workspace — the authenticated sender zone.
   # gzip off: compressing a response makes nginx rewrite its strong ETag
@@ -427,7 +455,7 @@ server {
     limit_req zone=sign_workspace burst=100 nodelay;
     client_max_body_size 40m;
     gzip off;
-    proxy_pass http://sign-service:3003;
+    proxy_pass http://aramo_sign;
   }
   # Workspace — self-service billing (plans, account, checkout, portal) and the
   # billing-provider webhook. The webhook carries no session: sign-service
@@ -435,7 +463,7 @@ server {
   location /v1/sign/billing/ {
     limit_req zone=sign_workspace burst=20 nodelay;
     client_max_body_size 1m;
-    proxy_pass http://sign-service:3003;
+    proxy_pass http://aramo_sign;
   }
   # Aramo Sign 1.14 — the Stripe Connect webhook (payments collected for organizations).
   # Session-less: sign-service verifies the Connect endpoint signature over the raw body
@@ -443,7 +471,7 @@ server {
   location /v1/sign/payments/webhook/ {
     limit_req zone=sign_workspace burst=20 nodelay;
     client_max_body_size 1m;
-    proxy_pass http://sign-service:3003;
+    proxy_pass http://aramo_sign;
   }
   # Aramo Sign 1.8 — the Meta WhatsApp Cloud API webhook (GET subscription check, POST
   # inbound STOP / START and delivery statuses). Session-less: sign-service verifies
@@ -452,7 +480,7 @@ server {
   location /v1/sign/messaging/whatsapp/webhook {
     limit_req zone=sign_workspace burst=20 nodelay;
     client_max_body_size 1m;
-    proxy_pass http://sign-service:3003;
+    proxy_pass http://aramo_sign;
   }
   # Aramo Sign 1.7 — inbound SMS replies (STOP / START) from the SMS provider (AWS End User
   # Messaging two-way SMS → Amazon SNS HTTPS subscription). Session-less: sign-service
@@ -461,7 +489,7 @@ server {
   location /v1/sign/messaging/sms/inbound/ {
     limit_req zone=sign_workspace burst=20 nodelay;
     client_max_body_size 256k;
-    proxy_pass http://sign-service:3003;
+    proxy_pass http://aramo_sign;
   }
   # Aramo Sign 1.10 — the Stripe Identity webhook (verification session outcomes).
   # Session-less: sign-service verifies the Stripe-Signature over the raw body (so no
@@ -469,7 +497,7 @@ server {
   location /v1/sign/identity-verification/webhook/ {
     limit_req zone=sign_workspace burst=20 nodelay;
     client_max_body_size 1m;
-    proxy_pass http://sign-service:3003;
+    proxy_pass http://aramo_sign;
   }
   # Workspace — the recipient inbox ("Waiting for me", S-7): GET /v1/sign/inbox
   # plus /claim and /:id/sign. Authenticated (Aramo SSO); the prefix has no
@@ -477,21 +505,21 @@ server {
   location /v1/sign/inbox {
     limit_req zone=sign_workspace burst=40 nodelay;
     client_max_body_size 16k;
-    proxy_pass http://sign-service:3003;
+    proxy_pass http://aramo_sign;
   }
   # Workspace — Personal legal re-acceptance (GET status, POST accept).
   # Authenticated (Aramo SSO `sign` session); small JSON bodies only.
   location /v1/sign/legal/ {
     limit_req zone=sign_workspace burst=20 nodelay;
     client_max_body_size 8k;
-    proxy_pass http://sign-service:3003;
+    proxy_pass http://aramo_sign;
   }
   # Workspace — the account surface: GET status, POST close (Personal "Close
   # account"). Authenticated (Aramo SSO `sign` session); small JSON bodies only.
   location /v1/sign/account/ {
     limit_req zone=sign_workspace burst=20 nodelay;
     client_max_body_size 8k;
-    proxy_pass http://sign-service:3003;
+    proxy_pass http://aramo_sign;
   }
   # Workspace — the per-user surface (Aramo Sign Mobile, M-A3): notification feed,
   # devices, notification preferences, saved signature and initials. Authenticated
@@ -500,7 +528,7 @@ server {
   location /v1/sign/me/ {
     limit_req zone=sign_workspace burst=40 nodelay;
     client_max_body_size 2m;
-    proxy_pass http://sign-service:3003;
+    proxy_pass http://aramo_sign;
   }
   # Workspace — the user's own folders for envelopes (SIGN-FREE-PARITY-1 S7): list, make,
   # rename, delete, move an envelope or an inbox item. Authenticated; small JSON bodies.
@@ -508,21 +536,21 @@ server {
   location /v1/sign/folders {
     limit_req zone=sign_workspace burst=40 nodelay;
     client_max_body_size 16k;
-    proxy_pass http://sign-service:3003;
+    proxy_pass http://aramo_sign;
   }
   # Workspace — the Personal sender's phone step-up (SIGN-FREE-PARITY-1 S2): status, send
   # a code, verify it. Authenticated; dark unless SIGN_SENDER_PHONE_STEP_UP=1.
   location /v1/sign/personal/step-up/ {
     limit_req zone=sign_workspace burst=10 nodelay;
     client_max_body_size 8k;
-    proxy_pass http://sign-service:3003;
+    proxy_pass http://aramo_sign;
   }
   # Public — "Report this email" (Personal Free v1.1 §6.4). Session-less: the
   # recipient's own signing token is the only authority.
   location /v1/sign/report {
     limit_req zone=sign_report burst=5 nodelay;
     client_max_body_size 8k;
-    proxy_pass http://sign-service:3003;
+    proxy_pass http://aramo_sign;
   }
   # Public — privacy requests from https://sign.aramo.ai/delete-account
   # (Aramo-Sign-Mobile-Amendment-M-A7 §3.3): start / verify / status, no session.
@@ -530,14 +558,14 @@ server {
   location /v1/sign/privacy-requests/ {
     limit_req zone=sign_report burst=5 nodelay;
     client_max_body_size 8k;
-    proxy_pass http://sign-service:3003;
+    proxy_pass http://aramo_sign;
   }
   # Public entry — self-service signup (platform-admin owns the provisioning
   # saga). Session-less; dark unless SIGN_PUBLIC_SIGNUP_ENABLED=1.
   location /v1/signup/sign/ {
     limit_req zone=sign_signup burst=10 nodelay;
     client_max_body_size 16k;
-    proxy_pass http://platform-admin:3002;
+    proxy_pass http://aramo_platform_admin;
   }
   # Domain-Enforcement P3 (LOCKED) §4 — the NAMED EXCEPTION to "only the Sign
   # surfaces are proxied": Sign-only organizations have no tenant host, so the
@@ -549,12 +577,12 @@ server {
   #   /v1/domain-verification/delegate    POST, /check (token in the body only)
   location /v1/tenant/domain-verification {
     client_max_body_size 16k;
-    proxy_pass http://api:3000;
+    proxy_pass http://aramo_api;
   }
   location /v1/domain-verification/delegate {
     limit_req zone=domain_delegate burst=10 nodelay;
     client_max_body_size 16k;
-    proxy_pass http://api:3000;
+    proxy_pass http://aramo_api;
   }
   # SUBDOMAIN-1 (LOCKED) S-3 — the same named exception for the organization's Aramo
   # address: a Sign-only organization has no tenant host until it chooses one, so the
@@ -562,12 +590,12 @@ server {
   # Aramo SSO `sign` session; tenant:admin:profile, set = owner only).
   location /v1/tenant/subdomain {
     client_max_body_size 16k;
-    proxy_pass http://api:3000;
+    proxy_pass http://aramo_api;
   }
   location /auth/ {
     error_log /var/log/nginx/error.log crit;  # callbacks carry ?code= / ?token= (M-A7 §1)
     limit_req zone=sign_auth burst=40 nodelay;
-    proxy_pass http://auth-service:3001;
+    proxy_pass http://aramo_auth;
     # HF1-A — the auth callback sets several cookies; widen the header buffers.
     proxy_buffer_size       32k;
     proxy_buffers           8 32k;
@@ -582,7 +610,7 @@ server {
     error_log /var/log/nginx/error.log crit;  # callbacks carry ?code= / ?token= (M-A7 §1)
     limit_req zone=sign_native_auth burst=20 nodelay;
     client_max_body_size 16k;
-    proxy_pass http://auth-service:3001;
+    proxy_pass http://aramo_auth;
     proxy_buffer_size       32k;
     proxy_buffers           8 32k;
     proxy_busy_buffers_size 64k;
@@ -701,7 +729,7 @@ server {
   location /auth/ {
     error_log /var/log/nginx/error.log crit;  # callbacks carry ?code= / ?t= (M-A7 §1)
     limit_req zone=sign_auth burst=40 nodelay;
-    proxy_pass http://auth-service:3001;
+    proxy_pass http://aramo_auth;
     proxy_buffer_size       32k;
     proxy_buffers           8 32k;
     proxy_busy_buffers_size 64k;

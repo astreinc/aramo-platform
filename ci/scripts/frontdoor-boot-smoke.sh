@@ -107,6 +107,13 @@ if docker exec "$CONTAINER" grep -q '${NGINX_[A-Z]' /etc/nginx/conf.d/aramo.conf
   fail 'conf.d/aramo.conf still contains an unrendered ${NGINX_<VAR>} literal (E19)'
 fi
 echo "  ✓ conf.d/aramo.conf rendered, non-empty, no unrendered \${NGINX_<VAR>} literal"
+# FRONTDOOR-RESOLVE-1 — the rendered config re-resolves its four upstream groups through
+# Docker DNS; nginx booted above with no reachable 127.0.0.11 on this plain `docker run`
+# (the --add-host entries are /etc/hosts only), which proves a `resolve` server may start
+# unresolved instead of failing the boot.
+[ "$(docker exec "$CONTAINER" grep -c ' resolve;' /etc/nginx/conf.d/aramo.conf 2>/dev/null)" = "4" ] \
+  || fail "conf.d/aramo.conf must carry exactly 4 re-resolving upstream servers (FRONTDOOR-RESOLVE-1)"
+echo "  ✓ 4 upstream groups re-resolve through Docker DNS; nginx boots with them unresolved"
 
 # --- One curl -k HTTPS handshake against the tenant server block --------------
 https_code="$(curl -sk -o /dev/null -w '%{http_code}' "https://127.0.0.1:${HTTPS_PORT}/" 2>/dev/null || true)"

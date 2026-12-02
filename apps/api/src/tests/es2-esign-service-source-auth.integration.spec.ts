@@ -189,8 +189,10 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('ES-2 sign-service
     });
 
     it.each([
-      ['stale', (url: string) => signed(url, { nowSec: Math.floor(Date.now() / 1000) - 301 })],
-      ['future', (url: string) => signed(url, { nowSec: Math.floor(Date.now() / 1000) + 301 })],
+      // Well outside the 300 s window: 301 s left only 1 s of margin, and a slow CI request made
+      // the 'future' one fall back inside the window (200 instead of 401).
+      ['stale', (url: string) => signed(url, { nowSec: Math.floor(Date.now() / 1000) - 900 })],
+      ['future', (url: string) => signed(url, { nowSec: Math.floor(Date.now() / 1000) + 900 })],
       ['wrong secret', (url: string) => signed(url, { secret: 'not-the-secret' })],
       ['wrong method', (url: string) => signed(url, { method: 'POST' })],
       ['wrong path (another revision)', () => signed(sourceUrl(OTHER_REV_ID, TENANT))],
