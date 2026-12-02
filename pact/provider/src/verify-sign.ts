@@ -86,6 +86,12 @@ const SIGN_WEB_PACT_FILE = resolve(ROOT, 'pact/pacts/sign-web-sign-service.json'
 // `sms_certification` ({ required: false, certified: false } while the SMS launch keys are
 // NOT_AVAILABLE, as in every recorded interaction; the table is not read then): an added member
 // only, so no interaction changes and nothing is seeded. The new routes have no recorded interaction.
+// SIGN-CORRECT-1 — migration 20261201100000_sign_correct_1 (applied with every Sign migration above)
+// adds SignRecipientCorrection, Signer status REMOVED, ExecutedAccessGrant.revoked_at and the
+// RECIPIENT_REMOVED notification kind. The sender detail gains `corrections` ([] in every recorded
+// interaction) and each recipient `can_correct`; every `actions` object gains `correct`: added members
+// only, so no interaction changes and nothing is seeded. POST .../correct is recorded by sign-workspace and
+// sign-mobile (a name/email change, 200) on 'a sent sender envelope exists'; the seeded OPERATOR plan counts as paid.
 const ESIGN_WEB_PACT_FILE = resolve(ROOT, 'pact/pacts/sign-workspace-sign-service.json');
 // Aramo Sign Mobile — the native app → sign-service pact (directive §4 B-12). Its
 // consumer `sign-mobile` also has a separate pact with aramo-auth-service (verify.ts).

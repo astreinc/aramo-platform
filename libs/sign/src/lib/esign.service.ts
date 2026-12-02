@@ -1199,6 +1199,8 @@ export class EsignService {
     const grant = await this.prisma.executedAccessGrant.findUnique({ where: { token_hash: hashSigningToken(rawToken) } });
     // M-A5 §2.2 — a COPY_VIEW grant never opens the executed copy.
     if (grant === null || grant.access_kind !== 'EXECUTED') throw new SigningSessionInvalidError('unknown token');
+    // SIGN-CORRECT-1 — a corrected or removed recipient's link is withdrawn.
+    if (grant.revoked_at !== null) throw new SigningSessionInvalidError('link withdrawn');
     if (grant.expires_at.getTime() < Date.now()) throw new SigningSessionExpiredError(grant.id);
     const env = await this.repo.getEnvelope(grant.tenant_id, grant.envelope_id);
     if (env.status !== 'COMPLETED') throw new SigningSessionInvalidError('envelope not completed');
@@ -1216,6 +1218,8 @@ export class EsignService {
   async resolveCopyAccess(rawToken: string): Promise<{ tenant_id: string; envelope_id: string; signer_id: string }> {
     const grant = await this.prisma.executedAccessGrant.findUnique({ where: { token_hash: hashSigningToken(rawToken) } });
     if (grant === null || grant.access_kind !== 'COPY_VIEW') throw new SigningSessionInvalidError('unknown token');
+    // SIGN-CORRECT-1 — a corrected or removed recipient's link is withdrawn.
+    if (grant.revoked_at !== null) throw new SigningSessionInvalidError('link withdrawn');
     if (grant.expires_at.getTime() < Date.now()) throw new SigningSessionExpiredError(grant.id);
     const env = await this.repo.getEnvelope(grant.tenant_id, grant.envelope_id);
     if (env.deleted_at !== null || !['SENT', 'IN_PROGRESS', 'COMPLETED'].includes(env.status)) throw new SigningSessionInvalidError('envelope not available');

@@ -1,4 +1,5 @@
 import { AramoError } from '@aramo/common';
+import { withNoTrackLinks } from '@aramo/mailer';
 import { FEATURE_AVAILABILITY } from '@aramo/subscription';
 import { SigningSessionInvalidError, type SigningNotification } from '@aramo/sign';
 import { describe, expect, it, vi } from 'vitest';
@@ -283,6 +284,13 @@ describe('notification email branding', () => {
     expect(html).toContain('— Aramo Sign</p>');
     expect(html).not.toContain('<img');
     expect(text.endsWith('— Aramo Sign')).toBe(true);
+  });
+
+  // EMAIL-NO-TRACK-1 (LOCKED f2d0a38a) — the signing invite's "Review & sign" link reaches SES
+  // marked no-track (applied at the one send site, @aramo/mailer).
+  it('the invite link is sent with the SES click-tracking opt-out', () => {
+    const { html } = renderEmail(n, renderSigningNotification(n), null);
+    expect(withNoTrackLinks(html)).toContain('<a ses:no-track href="https://sign.aramo.ai/s/abcdefghijklmnopqrstuvwxyz">Review &amp; sign</a>');
   });
 
   it('with branding: the logo, the coloured button with readable text, and "<name> via Aramo Sign"', () => {

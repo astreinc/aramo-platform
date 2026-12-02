@@ -358,9 +358,26 @@ export {
   allSigningRecipientsSigned,
   currentTurnOf,
   mayActNow,
+  REMOVED_SIGNER_STATUS,
+  isRemovedRecipient,
   type KindRow,
   type TurnRow,
 } from './lib/turn-rules.js';
+// SIGN-CORRECT-1 (LOCKED 6cb97ccd) — correct a sent envelope's recipients.
+export {
+  MAX_CORRECTION_OPERATIONS,
+  CORRECTION_REFUSAL_COPY,
+  planCorrection,
+  recipientMayBeCorrected,
+  correctionStateRefusal,
+  type CorrectionRow,
+  type CorrectionEnvelope,
+  type CorrectionOperation,
+  type CorrectionPlan,
+  type CorrectionRefusal,
+  type CorrectionRefusalReason,
+  type NewRecipientInput,
+} from './lib/correction.js';
 export {
   isDraftEditable,
   PURGE_ELIGIBLE_STATUSES,

@@ -736,3 +736,5 @@ export {
   type EstampPollResult,
   type StoredEstampCertificate,
 } from './lib/regulated/estamp-workflow.service.js';
+// SIGN-CORRECT-1 (LOCKED 6cb97ccd) — correct a sent envelope's recipients.
+export { CorrectionRefusedError, RECIPIENT_CORRECTED_EVENT, RECIPIENT_REMOVED_EVENT, RECIPIENT_ADDED_EVENT, type CorrectionFieldInput, type CorrectionInputOperation, type CorrectionResult } from './lib/envelope-correction.js';

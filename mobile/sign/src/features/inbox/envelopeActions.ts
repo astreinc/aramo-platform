@@ -9,7 +9,9 @@
 //   Delete / Restore   — actions.delete / actions.restore (APP-DELETED-1: the Deleted folder)
 //   Purge / Cancel     — actions.purge / actions.dequeue_purge (APP-DELETED-1 A2)
 //   Host in person     — each recipient's server `hostable`
+//   Correct recipients — actions.correct (SIGN-CORRECT-1)
 import {
+  isRemovedRecipient,
   nextReminderAt as sharedNextReminderAt,
   refusalMessage as sharedRefusal,
   remindableNow,
@@ -37,6 +39,8 @@ export interface ActionSet {
   /** APP-DELETED-1 A2 — queue a purge / cancel a queued one. */
   readonly purge: boolean;
   readonly cancelPurge: boolean;
+  /** SIGN-CORRECT-1 — correct the recipients of a sent envelope. */
+  readonly correct: boolean;
 }
 
 /** The detail screen's actions: the server's decision, nothing derived on the device. */
@@ -52,6 +56,7 @@ export function actionsFor(detail: SenderEnvelopeDetail): ActionSet {
     restore: a.restore,
     purge: a.purge,
     cancelPurge: a.dequeue_purge,
+    correct: a.correct,
   };
 }
 
@@ -239,14 +244,24 @@ export function progressOf(detail: SenderEnvelopeDetail): {
   };
 }
 
-/** The signing recipients (SIGNER + IN_PERSON_SIGNER); copy recipients never sign. */
+/**
+ * The signing recipients (SIGNER + IN_PERSON_SIGNER); copy recipients never sign. SIGN-CORRECT-1 —
+ * a recipient removed after send is not on the envelope (the server lists it in `corrections`).
+ */
 export function signingOf(detail: SenderEnvelopeDetail): DetailRecipient[] {
-  return detail.recipients.filter((r) => r.recipient_kind !== 'RECEIVES_COPY');
+  return detail.recipients.filter((r) => r.recipient_kind !== 'RECEIVES_COPY' && !isRemovedRecipient(r));
 }
 
 /** The copy recipients (M-A5 §2), shown apart under "Receives a copy". */
 export function copiesOf(detail: SenderEnvelopeDetail): DetailRecipient[] {
-  return detail.recipients.filter((r) => r.recipient_kind === 'RECEIVES_COPY');
+  return detail.recipients.filter((r) => r.recipient_kind === 'RECEIVES_COPY' && !isRemovedRecipient(r));
+}
+
+/** SIGN-CORRECT-1 — the recipients removed after send (from `corrections`), oldest first. */
+export function removedRecipients(detail: SenderEnvelopeDetail): { signer_id: string; name: string; email: string | null; removed_at: string }[] {
+  return (detail.corrections ?? [])
+    .filter((c) => c.operation === 'REMOVED')
+    .map((c) => ({ signer_id: c.signer_id, name: c.from_name ?? 'Recipient', email: c.from_email, removed_at: c.corrected_at }));
 }
 
 /** Signing recipients in their order; for SEQUENTIAL routing, who signs now. */

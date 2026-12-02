@@ -2,6 +2,7 @@ import 'reflect-metadata';
 import type { AuthContextType } from '@aramo/auth';
 import { AramoError } from '@aramo/common';
 import { ESIGN_ROLE_PERMISSIONS } from '@aramo/identity';
+import { CorrectionRefusedError } from '@aramo/sign';
 import { describe, expect, it, vi } from 'vitest';
 
 import { RecipientInboxService } from '../app/inbox/recipient-inbox.service.js';
@@ -151,6 +152,8 @@ function facts(f: Fixture, a: AuthContextType): SenderActionFacts {
     deleted: f.deleted,
     can_self_sign_now: canSelfSignNow(a, row(f)),
     inbox_item: false,
+    // SIGN-CORRECT-1 — the plan includes correcting (the gate is tested on its own).
+    correct_entitled: true,
   };
 }
 
@@ -163,6 +166,8 @@ function harness(f: Fixture) {
   const env = row(f);
   const repo = {
     getEnvelopeDetail: vi.fn(async () => env),
+    // SIGN-CORRECT-1 — the locked correction (the shared rule runs inside, under the lock).
+    correctRecipients: vi.fn(async () => ({ removed_notices: [], copies: [], changed: 1, removed: 0, added: 0 })),
     listEnvelopes: vi.fn(async () => [env]),
     lastEventAt: vi.fn(async () => new Map()),
     countByStatus: vi.fn(async () => ({})),
@@ -222,6 +227,9 @@ function harness(f: Fixture) {
     undefined,
     undefined,
     purgeEngine as never,
+    undefined,
+    // SIGN-CORRECT-1 — the plan includes correcting.
+    { entitled: async () => true } as never,
   );
   const retention = new SignRetentionController(purges as never, purgeEngine as never, svc);
   return { svc, retention, repo, provider, purges, engine };
@@ -241,6 +249,7 @@ const ROUTES: Record<Exclude<SenderActionKey, 'sign'>, (h: ReturnType<typeof har
   host_in_person: (h, a) => h.svc.hostedSession(a, ENV_ID, { signer_id: 's1' }, RID),
   purge: (h, a) => h.retention.queuePurge(a, RID, ENV_ID, { level: 'DOCUMENTS' }),
   dequeue_purge: (h, a) => h.retention.dequeuePurge(a, RID, ENV_ID),
+  correct: (h, a) => h.svc.correct(a, ENV_ID, { operations: [{ op: 'change', signer_id: 's1', name: 'Renamed' }] }, RID),
 };
 
 // The first refusal the ROUTE itself raises for this action: boundary checks are the
@@ -303,19 +312,27 @@ describe('C1 predicates — the actions matrix', () => {
 
   it('every action key is defined by exactly one rule list', () => {
     expect(Object.keys(SENDER_ACTION_RULES).sort()).toEqual([...SENDER_ACTION_KEYS].sort());
-    expect(SENDER_ACTION_KEYS).toHaveLength(13);
+    expect(SENDER_ACTION_KEYS).toHaveLength(14);
   });
 
   // C3 DV-void-draft — a DRAFT is deleted, never voided (route and predicate together).
   it('owner of a DRAFT: edit, send and delete the draft; never void; nothing that needs a sent or finished envelope', () => {
     expect(act('owner_sender', { status: 'DRAFT' })).toEqual({
       edit: true, send: true, delete_draft: true, void: false, remind: false, delete: false, restore: false,
-      download: false, certificate: false, sign: false, host_in_person: false, purge: false, dequeue_purge: false,
+      download: false, certificate: false, sign: false, host_in_person: false, purge: false, dequeue_purge: false, correct: false,
     });
   });
 
-  it('owner of a SENT envelope: void and remind only', () => {
-    expect(act('owner_sender', { status: 'SENT' })).toMatchObject({ edit: false, send: false, delete_draft: false, void: true, remind: true, download: false });
+  it('owner of a SENT envelope: void, remind and correct', () => {
+    expect(act('owner_sender', { status: 'SENT' })).toMatchObject({ edit: false, send: false, delete_draft: false, void: true, remind: true, download: false, correct: true });
+  });
+
+  // SIGN-CORRECT-1 — open, non-self, from Aramo Sign, in the plan.
+  it('correct: only an open, non-self Aramo Sign envelope, and only when the plan includes it', () => {
+    expect(act('owner_sender', { status: 'IN_PROGRESS' }).correct).toBe(true);
+    for (const status of ['DRAFT', 'COMPLETED', 'VOIDED', 'DECLINED', 'EXPIRED'] as const) expect(act('owner_sender', { status }).correct).toBe(false);
+    expect(act('owner_sender', { status: 'SENT', envelope_mode: 'SELF' }).correct).toBe(false);
+    expect(act('owner_sender', { status: 'SENT', source_application: 'aramo-ats' }).correct).toBe(false);
   });
 
   it('owner of a COMPLETED envelope: download, certificate and delete; purge needs sign:envelope:manage:all', () => {
@@ -610,3 +627,52 @@ describe('C1 — recipient inbox item actions', () => {
     }
   });
 });
+
+// SIGN-CORRECT-1 (LOCKED 6cb97ccd) + A1 — the correct route around the locked transaction.
+describe('SIGN-CORRECT-1 — POST envelopes/:id/correct', () => {
+  const owner = ACTORS.owner_sender;
+  const ops = { operations: [{ op: 'change', signer_id: 's1', name: 'Renamed' }] };
+
+  it('refused when the plan does not include it (403 plan_not_eligible), before any write', async () => {
+    const h = harness(BASE);
+    (h.svc as unknown as { correctPlan: unknown }).correctPlan = { entitled: async () => false };
+    await expect(h.svc.correct(owner, ENV_ID, ops, RID)).rejects.toMatchObject({ code: 'ESIGN_FEATURE_NOT_AVAILABLE', statusCode: 403, context: { details: { reason: 'plan_not_eligible', feature_key: 'sign.correct_envelope' } } });
+    expect(h.repo.correctRecipients).not.toHaveBeenCalled();
+  });
+
+  it('the body shape is checked before the lock', async () => {
+    const h = harness(BASE);
+    await expect(h.svc.correct(owner, ENV_ID, {}, RID)).rejects.toMatchObject({ statusCode: 400 });
+    await expect(h.svc.correct(owner, ENV_ID, { operations: [{ op: 'rename' }] }, RID)).rejects.toMatchObject({ statusCode: 400 });
+    await expect(h.svc.correct(owner, ENV_ID, { operations: [{ op: 'add', recipient: { name: 'A', email: 'a@x.test', fields: [{ field_type: 'PAYMENT', envelope_document_id: 'd', page_number: 0, x: 1, y: 1, width: 10, height: 10 }] } }] }, RID)).rejects.toMatchObject({ statusCode: 400 });
+    expect(h.repo.correctRecipients).not.toHaveBeenCalled();
+  });
+
+  it('an added signer\'s fields are parsed with the draft rules and handed over without a recipient id', async () => {
+    const h = harness(BASE);
+    await h.svc.correct(owner, ENV_ID, { operations: [{ op: 'add', recipient: { name: 'Cee', email: 'c@x.test', fields: [{ field_type: 'SIGNATURE', envelope_document_id: 'd1', page_number: 0, x: 10, y: 20, width: 120, height: 30 }] } }] }, RID);
+    const call = h.repo.correctRecipients.mock.calls[0]![0] as { operations: Array<{ op: string; recipient: { fields: Array<Record<string, unknown>> } }> };
+    expect(call.operations[0]!.recipient.fields[0]).toMatchObject({ envelope_document_id: 'd1', field_type: 'SIGNATURE', page_number: 0, x: 10, y: 20, width: 120, height: 30, required: true });
+    expect(call.operations[0]!.recipient.fields[0]).not.toHaveProperty('signer_id');
+  });
+
+  it('a refusal under the lock maps to its HTTP answer with the shared words', async () => {
+    const h = harness(BASE);
+    h.repo.correctRecipients.mockRejectedValueOnce(new CorrectionRefusedError({ reason: 'recipient_has_acted', signer_id: 's1', index: 0 }));
+    await expect(h.svc.correct(owner, ENV_ID, ops, RID)).rejects.toMatchObject({ code: 'ENVELOPE_ILLEGAL_TRANSITION', statusCode: 409, context: { details: { reason: 'recipient_has_acted', signer_id: 's1', index: 0 } } });
+    h.repo.correctRecipients.mockRejectedValueOnce(new CorrectionRefusedError({ reason: 'duplicate_email' }));
+    await expect(h.svc.correct(owner, ENV_ID, ops, RID)).rejects.toMatchObject({ code: 'VALIDATION_ERROR', statusCode: 400 });
+  });
+
+  it('after commit: the removed or replaced people are told, and new copy links are emailed', async () => {
+    const h = harness(BASE);
+    const notifications = { recipientsRemoved: vi.fn(async () => undefined), copiesIssued: vi.fn(async () => undefined) };
+    (h.svc as unknown as { notifications: unknown }).notifications = notifications;
+    const removed = [{ signer_id: 's1', name: 'Old', email: 'old@x.test' }];
+    h.repo.correctRecipients.mockResolvedValueOnce({ removed_notices: removed, copies: [{ signer_id: 'c1', raw_token: 'raw' }], changed: 1, removed: 0, added: 0 });
+    await h.svc.correct(owner, ENV_ID, ops, RID);
+    expect(notifications.recipientsRemoved).toHaveBeenCalledWith(expect.any(String), ENV_ID, removed);
+    expect(notifications.copiesIssued).toHaveBeenCalledWith(expect.any(String), ENV_ID, [{ signer_id: 'c1', raw_token: 'raw' }]);
+  });
+});
+

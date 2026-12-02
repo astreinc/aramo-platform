@@ -24,6 +24,8 @@ export const SIGN_CUSTOM_ROLES_FEATURE = 'sign.custom_roles';
 // Aramo-Sign-Feature-Parity-Program-Directive-v1_0-LOCKED §1.17 / §1.9 — dark until the PO flips them.
 export const SIGN_WITNESS_SIGNING_FEATURE = 'sign.witness_signing';
 export const SIGN_DELEGATE_SIGNING_FEATURE = 'sign.delegate_signing';
+// SIGN-CORRECT-1 (LOCKED 6cb97ccd) — correct a sent envelope's recipients (paid plans, P-3).
+export const SIGN_CORRECT_ENVELOPE_FEATURE = 'sign.correct_envelope';
 export const SIGN_ACCESS_CODE_FEATURE = 'sign.access_code';
 // Feature-Parity §1.7 / §1.8 / §1.9 (Amendment A1) — dark until the PO authorizes each flip.
 export const SIGN_SMS_DELIVERY_FEATURE = 'sign.sms_delivery';

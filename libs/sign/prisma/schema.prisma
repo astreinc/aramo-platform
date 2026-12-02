@@ -95,6 +95,8 @@ model SignatureEnvelope {
   sessions  SigningSession[]
   events    SignatureEvent[]
   executed_access ExecutedAccessGrant[]
+  // SIGN-CORRECT-1 — the append-only record of recipient corrections after send.
+  recipient_corrections SignRecipientCorrection[]
   recipient_bindings SignRecipientBinding[]
   abuse_reports      AbuseReport[]
   party_deletions    SignEnvelopePartyDeletion[]
@@ -158,7 +160,7 @@ model Signer {
   name          String
   signing_order Int
   signer_role   String?
-  status        String // CHECK: PENDING|VIEWED|SIGNED|DECLINED
+  status        String // CHECK: PENDING|VIEWED|SIGNED|DECLINED|REMOVED (SIGN-CORRECT-1: removed after send, kept for history)
   // M-A5 §1 — SIGNER (default) | IN_PERSON_SIGNER | RECEIVES_COPY | WITNESS (§1.17). CHECK. Distinct from
   // signer_role (the template role label). RECEIVES_COPY never signs.
   recipient_kind String   @default("SIGNER")
@@ -555,11 +557,37 @@ model ExecutedAccessGrant {
   access_count     Int       @default(0)
   // M-A5 §2.2 — EXECUTED (the signed copy) | COPY_VIEW (the source documents, ON_SEND copy). CHECK.
   access_kind      String    @default("EXECUTED")
+  // SIGN-CORRECT-1 — a copy link withdrawn when its copy recipient is corrected or removed.
+  revoked_at       DateTime? @db.Timestamptz
 
   envelope SignatureEnvelope @relation(fields: [envelope_id], references: [id], onDelete: Cascade)
 
   @@index([tenant_id])
   @@index([envelope_id])
+  @@schema("sign")
+}
+
+// SIGN-CORRECT-1 (LOCKED 6cb97ccd) — one row per recipient correction after send (operation
+// CHANGED | REMOVED | ADDED; CHECK). Append-only (trigger): only the retention redaction may
+// set the names and emails to [redacted]. signer_id carries no FK (like SignatureEvent).
+model SignRecipientCorrection {
+  id           String   @id @db.Uuid
+  tenant_id    String   @db.Uuid
+  envelope_id  String   @db.Uuid
+  signer_id    String   @db.Uuid
+  operation    String
+  from_name    String?
+  from_email   String?
+  to_name      String?
+  to_email     String?
+  corrected_by String   @db.Uuid
+  corrected_at DateTime @default(now()) @db.Timestamptz
+
+  envelope SignatureEnvelope @relation(fields: [envelope_id], references: [id], onDelete: Restrict, map: "SignRecipientCorrection_envelope_fkey")
+
+  @@index([envelope_id, corrected_at], map: "SignRecipientCorrection_envelope_idx")
+  @@index([signer_id], map: "SignRecipientCorrection_signer_idx")
+  @@index([tenant_id], map: "SignRecipientCorrection_tenant_idx")
   @@schema("sign")
 }
 

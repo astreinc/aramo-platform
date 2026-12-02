@@ -54,6 +54,7 @@ import {
   remindableSigners,
   remindLabel,
   reminderRefusalCopy,
+  removedRecipients,
   deleteDraftEnvelope,
   setAutoReminders,
   voidEnvelope,
@@ -111,6 +112,10 @@ const EVENT_LABEL: Record<string, string> = {
   HOSTED_SESSION_STARTED: 'In-person signing started',
   SELF_SIGN_SESSION_ISSUED: 'Signing started in the app',
   COPY_DELIVERY_ISSUED: 'Copy sent',
+  // SIGN-CORRECT-1 — recipient corrections after send.
+  RECIPIENT_CORRECTED: 'Recipient changed',
+  RECIPIENT_ADDED: 'Recipient added',
+  RECIPIENT_REMOVED: 'Recipient removed',
 };
 
 export function eventLabel(e: LedgerEvent): string {
@@ -219,6 +224,8 @@ export function EnvelopeDetailScreen({ route, navigation }: Props) {
   const coolingUntil = remindable.length === 0 ? nextReminderAt(detail) : null;
   const signers = orderedRecipients(detail);
   const copies = copiesOf(detail);
+  // SIGN-CORRECT-1 — people removed after send stay visible, marked as removed.
+  const removed = removedRecipients(detail);
   const hostable = hostableSigners(detail, FEATURES.hostedSigning);
   const isOpen = OPEN_STATUSES.has(detail.status);
   const offlineReason = online ? null : OFFLINE_ACTION_REASON;
@@ -739,6 +746,40 @@ export function EnvelopeDetailScreen({ route, navigation }: Props) {
           </View>
         ) : null}
 
+        {tab === 'recipients' && removed.length > 0 ? (
+          <View style={{ gap: 8 }} testID="removed-group">
+            <Text accessibilityRole="header" style={{ color: t.color.textSecondary, fontSize: 13, fontWeight: '600' }}>
+              Removed
+            </Text>
+            <Card>
+              {removed.map((r, i) => (
+                <View
+                  key={r.signer_id}
+                  testID={`removed-${r.signer_id}`}
+                  style={[
+                    styles.recipient,
+                    {
+                      borderBottomColor: t.color.separator,
+                      borderBottomWidth: i === removed.length - 1 ? 0 : t.size.separatorWidth,
+                    },
+                  ]}
+                  accessible
+                  accessibilityLabel={`${r.name}${r.email ? `, ${r.email}` : ''}, removed ${shortDate(r.removed_at)}`}
+                >
+                  <View style={[styles.avatar, { backgroundColor: t.color.textTertiary }]}>
+                    <Text style={{ color: '#FFFFFF', fontWeight: '600', fontSize: 13 }}>{initialsOf(r.name)}</Text>
+                  </View>
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <Text style={{ color: t.color.textSecondary, fontSize: 16, fontWeight: '500', textDecorationLine: 'line-through' }}>{r.name}</Text>
+                    {r.email ? <Text style={{ color: t.color.textSecondary, fontSize: 13 }}>{r.email}</Text> : null}
+                    <Text style={{ color: t.color.textSecondary, fontSize: 13 }}>{`Removed ${shortDate(r.removed_at)}`}</Text>
+                  </View>
+                </View>
+              ))}
+            </Card>
+          </View>
+        ) : null}
+
         {tab === 'documents' ? (
           <Card>
             {detail.documents.length === 0 ? (
@@ -800,7 +841,7 @@ export function EnvelopeDetailScreen({ route, navigation }: Props) {
           </Card>
         ) : null}
 
-        {actions.remind || actions.void ? (
+        {actions.remind || actions.void || actions.correct ? (
           <View style={{ gap: 10 }} testID="sender-actions">
             {actions.remind ? (
               <Button
@@ -852,6 +893,17 @@ export function EnvelopeDetailScreen({ route, navigation }: Props) {
                   />
                 ) : null}
               </View>
+            ) : null}
+            {/* SIGN-CORRECT-1 — the server's actions.correct decides. */}
+            {actions.correct ? (
+              <Button
+                testID="action-correct"
+                variant="secondary"
+                title="Correct recipients"
+                disabled={!online}
+                accessibilityHint={offlineReason ?? undefined}
+                onPress={() => navigation.navigate('CorrectRecipients', { envelopeId })}
+              />
             ) : null}
             {actions.void ? (
               <Button

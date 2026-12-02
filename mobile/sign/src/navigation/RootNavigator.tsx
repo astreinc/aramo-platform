@@ -13,6 +13,7 @@ import { SignupScreen } from '../features/signup/SignupScreen';
 import { setPendingTarget } from '../links/pendingTarget';
 import { AccountScreen } from '../screens/account/AccountScreen';
 import { DocumentViewerScreen } from '../screens/documents/DocumentViewerScreen';
+import { CorrectRecipientsScreen } from '../screens/envelope/CorrectRecipientsScreen';
 import { EnvelopeDetailScreen } from '../screens/envelope/EnvelopeDetailScreen';
 import { HostedSigningScreen } from '../screens/hosted/HostedSigningScreen';
 import { ReceivedEnvelopeScreen } from '../screens/envelope/ReceivedEnvelopeScreen';
@@ -194,6 +195,12 @@ export function RootNavigator() {
               name="EnvelopeDetail"
               component={EnvelopeDetailScreen}
               options={{ title: '', headerBackTitle: 'Agreements' }}
+            />
+            {/* SIGN-CORRECT-1 — correct a sent envelope's recipients. */}
+            <Stack.Screen
+              name="CorrectRecipients"
+              component={CorrectRecipientsScreen}
+              options={{ presentation: 'fullScreenModal', title: 'Correct recipients' }}
             />
             <Stack.Screen
               name="ReceivedEnvelope"

@@ -19,7 +19,9 @@ export type SigningNotificationKind =
   // Feature-Parity §1.9 — the sender's notice that a recipient failed identity verification.
   | 'IDENTITY_VERIFICATION_FAILED'
   // SIGN-FREE-PARITY-1 S3 — the one-time code a signer enters before signing (email code).
-  | 'SIGNER_EMAIL_CODE';
+  | 'SIGNER_EMAIL_CODE'
+  // SIGN-CORRECT-1 — the person the sender removed or replaced no longer needs to sign.
+  | 'RECIPIENT_REMOVED';
 
 // Who the notification is for: a signer (recipient) or the envelope's sender.
 export type SigningNotificationAudience = 'SIGNER' | 'SENDER';

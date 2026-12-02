@@ -51,6 +51,9 @@ export const FEATURE_AVAILABILITY: Readonly<Record<string, FeatureAvailability>>
   // delegate_signing AVAILABLE: PO authorization (R-8) 2026-11-17 (UAT SIG-07) — Business
   // tenants only (the sender context and the update route keep the Business check).
   'sign.delegate_signing': 'AVAILABLE',
+  // correct_envelope AVAILABLE: SIGN-CORRECT-1 (LOCKED 6cb97ccd) — PO P-3 + Lead approval 2026-12-01;
+  // the plan side (paid plans and Personal Standard, never Free) is SignCorrectPlanGate.
+  'sign.correct_envelope': 'AVAILABLE',
   // access_code AVAILABLE: PO authorization (R-8) 2026-11-01 (signer path; no sender UI yet).
   'sign.access_code': 'AVAILABLE',
   // Aramo-Sign-Feature-Parity-Program-Directive-v1_0-LOCKED §1.7 / §1.8 / §1.9 (Amendment A1)

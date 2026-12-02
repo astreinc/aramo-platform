@@ -1964,7 +1964,8 @@
       "SesMailerAdapter",
       "SesMailerClientFactory",
       "StubMailerAdapter",
-      "loadMailerConfig"
+      "loadMailerConfig",
+      "withNoTrackLinks"
     ],
     "@aramo/matching": [
       "CONFIDENCE_LEVELS",
@@ -2458,6 +2459,7 @@
       "COPY_DELIVERIES",
       "COPY_DELIVERY_ISSUED_EVENT",
       "CURRENT_DISCLOSURE_VERSION",
+      "CorrectionRefusedError",
       "DEFAULT_ABUSE_REPORT_CONFIG",
       "DEFAULT_SIGN_BASE_URL",
       "DEFAULT_SIGN_DATE_FORMAT",
@@ -2577,9 +2579,12 @@
       "QesProviderError",
       "QesProviderNotConfiguredError",
       "QesWorkflowService",
+      "RECIPIENT_ADDED_EVENT",
       "RECIPIENT_COPY_TTL_MS",
+      "RECIPIENT_CORRECTED_EVENT",
       "RECIPIENT_INBOX_SESSION_EVENT",
       "RECIPIENT_KINDS",
+      "RECIPIENT_REMOVED_EVENT",
       "RECIPIENT_SESSION_TTL_MS",
       "REISSUE_CAUSES",
       "REISSUE_MARK_FIELD_TYPES",
@@ -2792,6 +2797,7 @@
       "CONDITION_DEPTH_MAX",
       "CONDITION_TRIGGER_TYPES",
       "COPY_DELIVERIES",
+      "CORRECTION_REFUSAL_COPY",
       "DEFAULT_MONEY_DECIMALS",
       "DEFAULT_RANGE",
       "DEFAULT_SIGN_DATE_FORMAT",
@@ -2843,6 +2849,7 @@
       "IdempotencyRequestInProgressError",
       "InboxSigningRefusedError",
       "MAX_COPY_RECIPIENTS",
+      "MAX_CORRECTION_OPERATIONS",
       "MAX_PDF_BYTES",
       "MAX_SIGNERS",
       "MAX_WORD_BYTES",
@@ -2879,6 +2886,7 @@
       "RECIPIENT_COPY",
       "RECIPIENT_KINDS",
       "REFUSAL_COPY",
+      "REMOVED_SIGNER_STATUS",
       "REUSABLE_FIELD_TYPES",
       "REUSE_OFFER_COPY",
       "REUSE_VALUES_ROUTE",
@@ -2956,6 +2964,7 @@
       "conditionMetBy",
       "convertibleWordName",
       "copyRecipients",
+      "correctionStateRefusal",
       "countFor",
       "currentTurnOf",
       "danglingWitness",
@@ -3023,6 +3032,7 @@
       "isPurgeExecuted",
       "isPurgeQueued",
       "isReminderStale",
+      "isRemovedRecipient",
       "isReuseTarget",
       "isSenderFieldType",
       "isSenderValueField",
@@ -3071,6 +3081,7 @@
       "pendingSuggestions",
       "pillFor",
       "placeableFieldTypes",
+      "planCorrection",
       "planFacts",
       "predecessorsOf",
       "profileOfferFor",
@@ -3082,6 +3093,7 @@
       "purgeLevelLabel",
       "radioChoiceClearable",
       "recipientKindOf",
+      "recipientMayBeCorrected",
       "refusalMessage",
       "remindableNow",
       "remindableSigners",
@@ -12586,6 +12598,12 @@
       },
       {
         "excludedBy": "src/**/*.spec.tsx",
+        "from": "apps/sign-web/src/workspace/pages/CorrectRecipients.spec.tsx",
+        "project": "aramo-sign-web",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/**/*.spec.tsx",
         "from": "apps/sign-web/src/workspace/pages/Dashboard.spec.tsx",
         "project": "aramo-sign-web",
         "status": "excluded"
@@ -12857,6 +12875,18 @@
       }
     ],
     "@aramo/field-placement-web": [
+      {
+        "excludedBy": "src/**/*.spec.tsx",
+        "from": "apps/sign-web/src/workspace/pages/CorrectRecipients.spec.tsx",
+        "project": "aramo-sign-web",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/**/*.spec.tsx",
+        "from": "apps/sign-web/src/workspace/pages/CorrectionFieldEditor.spec.tsx",
+        "project": "aramo-sign-web",
+        "status": "excluded"
+      },
       { "project": "aramo-sign-web", "status": "production" },
       {
         "excludedBy": "src/**/*.spec.ts",
@@ -14095,6 +14125,12 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/personal-free.integration.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/sign-branding.spec.ts",
         "project": "sign-service",
         "status": "excluded"
       },
@@ -15472,6 +15508,12 @@
       },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/sign-client-c1-actions.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/sign-client-c3-locked-rules.spec.ts",
         "project": "sign-service",
         "status": "excluded"
@@ -15691,6 +15733,12 @@
       },
       {
         "excludedBy": "src/**/*.spec.tsx",
+        "from": "apps/sign-web/src/workspace/pages/CorrectRecipients.spec.tsx",
+        "project": "aramo-sign-web",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/**/*.spec.tsx",
         "from": "apps/sign-web/src/workspace/pages/EnvelopeDetail.reminder.spec.tsx",
         "project": "aramo-sign-web",
         "status": "excluded"
@@ -15742,6 +15790,26 @@
       },
       {
         "from": "mobile/sign/src/features/contacts/contactsApi.ts",
+        "project": "sign-mobile",
+        "status": "unscoped"
+      },
+      {
+        "from": "mobile/sign/src/features/correct/CorrectionFlow.tsx",
+        "project": "sign-mobile",
+        "status": "unscoped"
+      },
+      {
+        "from": "mobile/sign/src/features/correct/__tests__/CorrectionFlow.test.tsx",
+        "project": "sign-mobile",
+        "status": "unscoped"
+      },
+      {
+        "from": "mobile/sign/src/features/correct/correctApi.ts",
+        "project": "sign-mobile",
+        "status": "unscoped"
+      },
+      {
+        "from": "mobile/sign/src/features/correct/correctionModel.ts",
         "project": "sign-mobile",
         "status": "unscoped"
       },
@@ -16012,6 +16080,11 @@
       },
       {
         "from": "mobile/sign/src/screens/agreements/DeletedInboxScreen.tsx",
+        "project": "sign-mobile",
+        "status": "unscoped"
+      },
+      {
+        "from": "mobile/sign/src/screens/envelope/CorrectRecipientsScreen.tsx",
         "project": "sign-mobile",
         "status": "unscoped"
       },

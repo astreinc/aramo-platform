@@ -81,6 +81,24 @@ export class EnvelopeNotificationService {
     await this.toSender(env, { kind: 'SIGNATURE_COMPLETED' });
   }
 
+  // ── SIGN-CORRECT-1 — after a correction, each person the sender removed or replaced (at the
+  // address they were invited at) hears they no longer need to act. Recorded in
+  // NotificationDelivery (RECIPIENT_REMOVED); addresses are never logged. ──
+  async recipientsRemoved(tenant_id: string, envelope_id: string, people: readonly { signer_id: string; name: string; email: string }[]): Promise<void> {
+    if (people.length === 0) return;
+    const env = await this.repo.getEnvelopeFull(tenant_id, envelope_id);
+    for (const p of people) {
+      const row = env.signers.find((s) => s.id === p.signer_id);
+      await this.deliver(tenant_id, envelope_id, p.signer_id, {
+        kind: 'RECIPIENT_REMOVED',
+        to_email: p.email,
+        to_name: p.name,
+        envelope_subject: env.subject,
+        ...(row !== undefined && isCopyRecipient({ recipient_kind: row.recipient_kind }) ? { recipient_role: 'COPY' as const } : {}),
+      });
+    }
+  }
+
   // ── M-A5 §2.2 — at send, an ON_SEND / BOTH copy recipient gets a RECIPIENT_COPY
   // email with a link to the SOURCE documents (minted with the send). Recorded in
   // NotificationDelivery; the ledger event COPY_DELIVERY_ISSUED was appended in the

@@ -145,6 +145,15 @@ function renderBase(n: SigningNotification): Rendered {
           copy ? "You don't need to do anything." : "Your signing link no longer works. You don't need to do anything.",
         ],
       };
+    // SIGN-CORRECT-1 — the sender corrected the recipients: this person is no longer on it.
+    case 'RECIPIENT_REMOVED':
+      return {
+        subject: `No longer needed: ${doc}`,
+        lines: [
+          copy ? `The sender changed who receives "${doc}", and you're no longer on it.` : `The sender changed who signs "${doc}", and you no longer need to sign it.`,
+          copy ? "You don't need to do anything." : "Your signing link no longer works. You don't need to do anything.",
+        ],
+      };
     case 'SIGNER_SIGNED': {
       const url = safeUrl(n.console_url);
       const who = n.signer_name ?? 'A signer';

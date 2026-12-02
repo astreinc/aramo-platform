@@ -83,6 +83,8 @@ export const RSTATUS: Record<RecipientStatus, [string, string, string]> = {
   VIEWED: ['Viewed', 'var(--accent-soft)', 'var(--accent)'],
   SIGNED: ['Signed', 'var(--okbg)', 'var(--ok)'],
   DECLINED: ['Declined', 'var(--badbg)', 'var(--bad)'],
+  // SIGN-CORRECT-1 — removed by the sender after send.
+  REMOVED: ['Removed', 'var(--bg)', 'var(--faint)'],
 };
 
 export function StatusPill({ status }: { status: EnvelopeStatus }) {

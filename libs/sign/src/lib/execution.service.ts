@@ -696,6 +696,22 @@ export class ExecutionService implements ExecutionProducerPort {
     // value lines and listed once instead, as not shown. Without conditions nothing changes.
     const hidden = hiddenFieldIds(allFields);
     const boxes = shownOnly(allFields, hidden);
+    // SIGN-CORRECT-1 (LOCKED 6cb97ccd) — the sender's recipient corrections after send, kept on the
+    // certificate: a corrected slot names who it was before, a removed recipient is listed once.
+    const corrections = await this.prisma.signRecipientCorrection.findMany({ where: { tenant_id, envelope_id }, orderBy: [{ corrected_at: 'asc' }, { id: 'asc' }] });
+    const correctionLines = (signer_id: string): RenderBlock[] =>
+      corrections
+        .filter((c) => c.signer_id === signer_id && c.operation !== 'REMOVED')
+        .map((c): RenderBlock => ({
+          type: 'TEXT',
+          text:
+            c.operation === 'ADDED'
+              ? `Added by the sender at ${c.corrected_at.toISOString()}.`
+              : `Corrected by the sender at ${c.corrected_at.toISOString()} — was ${c.from_name ?? 'another recipient'} <${maskEmail(c.from_email)}>.`,
+        }));
+    const removedBlocks: RenderBlock[] = corrections
+      .filter((c) => c.operation === 'REMOVED')
+      .map((c): RenderBlock => ({ type: 'TEXT', text: `${c.from_name ?? 'A recipient'} <${maskEmail(c.from_email)}> — removed by the sender at ${c.corrected_at.toISOString()}.` }));
     return (chainHash: string): RenderBlock[] => [
       { type: 'HEADING', text: `Envelope ${envelope_id}` },
       { type: 'TEXT', text: `Subject: ${full.subject}` },
@@ -746,7 +762,9 @@ export class ExecutionService implements ExecutionProducerPort {
         ...fieldValueLines(boxes, s.id, full.signer_date_format ?? null).map((text): RenderBlock => ({ type: 'TEXT', text })),
         ...hiddenFieldLines(allFields, s.id, hidden).map((text): RenderBlock => ({ type: 'TEXT', text })),
         ...paymentLines(payments, s.id).map((text): RenderBlock => ({ type: 'TEXT', text })),
+        ...correctionLines(s.id),
       ]),
+      ...(removedBlocks.length > 0 ? [{ type: 'HEADING', text: 'Removed before signing' } as RenderBlock, ...removedBlocks] : []),
       { type: 'HEADING', text: 'Evidence' },
       { type: 'TEXT', text: `Event-chain hash: ${chainHash}` },
       ...(timestamps !== null ? trustedTimestampBlocks(results, timestamps) : []),

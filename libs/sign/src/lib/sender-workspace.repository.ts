@@ -10,6 +10,7 @@ import { EnvelopeRevisionMismatchError } from './domain/envelope-contract-errors
 import { EXECUTION_CERTIFICATE_RECORDED } from './domain/executed-artifact-integrity.js';
 import { SIGN_REMINDER_LIMITS, reminderHistory, type ReminderHistoryEntry } from './reminder-limits.js';
 import { isCopyRecipient, isSigningRecipient, recipientKindOf, signingRecipients } from './domain/recipients.js';
+import { applyCorrection, type CorrectionInputOperation, type CorrectionResult } from './envelope-correction.js';
 
 // PX-V1 PX-1 — the authenticated SENDER workspace reads + DRAFT authoring writes.
 //
@@ -317,6 +318,8 @@ export class EsignSenderRepository {
           },
         },
         signers: { orderBy: { signing_order: 'asc' } },
+        // SIGN-CORRECT-1 — the recipient corrections after send, oldest first.
+        recipient_corrections: { orderBy: [{ corrected_at: 'asc' }, { id: 'asc' }] },
       },
     });
     if (env === null) throw new EnvelopeNotFoundError(envelope_id);
@@ -890,6 +893,16 @@ export class EsignSenderRepository {
   // it is stored as the field's value (filled_at = now), and the write is recorded in the
   // hash-chained ledger as SENDER_FIELD_VALUES_SET, attributed to the sender (actor_ref), with
   // each value's SHA-256 (never the value itself).
+  // SIGN-CORRECT-1 (LOCKED 6cb97ccd) + A1 — one transaction under the envelope row lock (and the
+  // If-Match revision when given): the envelope must still be open for signing (the shared rule
+  // re-checks everything else on the rows read under the lock).
+  async correctRecipients(input: { tenant_id: string; envelope_id: string; actor_ref: string; operations: readonly CorrectionInputOperation[]; expected_revision?: number }): Promise<CorrectionResult> {
+    return this.prisma.$transaction(async (tx) => {
+      await this.repo.lockEnvelopeRevision(tx, input.tenant_id, input.envelope_id, input.expected_revision);
+      return applyCorrection(tx, { appendEvent: (t, e) => this.repo.appendEvent(t, e as never) }, input);
+    });
+  }
+
   async replaceDraftFields(input: { tenant_id: string; envelope_id: string; fields: readonly SenderFieldInput[]; expected_revision?: number; actor_ref?: string }): Promise<number> {
     return this.prisma.$transaction(async (tx) => {
       await this.assertDraft(tx, input.tenant_id, input.envelope_id, input.expected_revision);

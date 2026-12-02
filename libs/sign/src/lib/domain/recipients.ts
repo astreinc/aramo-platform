@@ -37,7 +37,8 @@ export const WITNESS_ATTESTED_EVENT = 'WITNESS_ATTESTED';
 export const SIGNER_DELEGATED_EVENT = 'SIGNER_DELEGATED';
 
 // A Prisma `where` fragment selecting the signing recipients of an envelope.
-export const SIGNING_RECIPIENT_WHERE = { recipient_kind: { in: [...SIGNING_RECIPIENT_KINDS] } };
+// SIGN-CORRECT-1 — a REMOVED recipient is never a signing recipient.
+export const SIGNING_RECIPIENT_WHERE = { recipient_kind: { in: [...SIGNING_RECIPIENT_KINDS] }, NOT: { status: 'REMOVED' } };
 
 // C3 (D-1) — the pure turn rules live in @aramo/sign-client (one copy for the server's
 // in-lock checks and the C1 actions); the database variants below stay here.
@@ -63,7 +64,7 @@ export async function currentTurnSignerId(
   envelope_id: string,
 ): Promise<string | null> {
   const next = await client.signer.findFirst({
-    where: { tenant_id, envelope_id, status: { not: 'SIGNED' }, ...SIGNING_RECIPIENT_WHERE },
+    where: { tenant_id, envelope_id, status: { notIn: ['SIGNED', 'REMOVED'] }, recipient_kind: SIGNING_RECIPIENT_WHERE.recipient_kind },
     orderBy: { signing_order: 'asc' },
     select: { id: true },
   });

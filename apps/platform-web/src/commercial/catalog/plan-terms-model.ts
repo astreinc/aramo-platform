@@ -11,6 +11,7 @@ const ALLOWANCE_LABEL: Readonly<Record<string, string>> = {
 export const FEATURE_LABEL: Readonly<Record<string, string>> = {
   'sign.reports': 'Reports',
   'sign.delegate_signing': 'Delegate signing',
+  'sign.correct_envelope': 'Correct sent envelopes',
   'sign.access_code': 'Access code',
   'sign.branding': 'Branding',
   'sign.custom_roles': 'Custom roles',

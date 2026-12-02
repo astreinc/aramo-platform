@@ -27,6 +27,7 @@ import {
 } from '@aramo/sign-client';
 
 import {
+  COPY_TIMING_LABEL,
   E164_RE,
   ENVELOPE_MESSAGE_MAX,
   ENVELOPE_SUBJECT_MAX,
@@ -496,11 +497,6 @@ const lowerFirst = (t: string) => t.charAt(0).toLowerCase() + t.slice(1);
 
 // M-A5 §6.2 — the web Role select. In person is offered only once web hosting exists
 // (not in this release); an in-person signer added from the app is kept as it is.
-const COPY_TIMING_LABEL: Record<CopyDelivery, string> = {
-  ON_SEND: 'When sent',
-  ON_COMPLETION: 'When completed',
-  BOTH: 'When sent and when completed',
-};
 
 // C3 (audit row 30) — the one set of role labels (@aramo/sign-client).
 function roleLabel(kind: RecipientKind | undefined): string {

@@ -401,8 +401,10 @@ function UseTemplate() {
       </Link>
       <h1 className="sg-h1">Use “{template.name}”</h1>
       <p className="sg-muted">
-        {template.document_type.name} · {template.owner_scope === 'PLATFORM' ? 'Aramo default' : 'Your organization'} · v{template.version_number}. The document is
-        created from this exact version with your organization’s branding; you add signers and fields next.
+        {template.document_type.name} · {template.owner_scope === 'PLATFORM' ? 'Aramo default' : ctx.workspace === 'personal' ? 'Your template' : 'Your organization'} · v
+        {template.version_number}. The document is
+        created from this exact version{ctx.workspace === 'personal' ? '' : ' with your organization’s branding'}; you add signers and fields
+        next.
       </p>
       <div className="sg-grid sg-grid--main">
         <section className="sg-card">
@@ -487,8 +489,8 @@ function UseTemplate() {
           </section>
         ) : null}
         <section className="sg-card">
-          <div className="sg-card__head">From your organization</div>
-          {orgVars.length === 0 ? <div className="sg-empty">Nothing from your organization profile is used.</div> : null}
+          <div className="sg-card__head">{ctx.workspace === 'personal' ? 'From your account' : 'From your organization'}</div>
+          {orgVars.length === 0 ? <div className="sg-empty">Nothing from your {ctx.workspace === 'personal' ? 'account' : 'organization profile'} is used.</div> : null}
           {orgVars.map((v) => (
             <div key={v.key} className="sg-row">
               <div className="sg-row__main">

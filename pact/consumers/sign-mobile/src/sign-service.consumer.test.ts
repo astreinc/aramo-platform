@@ -22,6 +22,8 @@ const SENDER_ACTIONS = {
   host_in_person: boolean(false),
   purge: boolean(false),
   dequeue_purge: boolean(false),
+  // SIGN-CORRECT-1 — correct the recipients of a sent envelope.
+  correct: boolean(false),
 };
 const INBOX_ACTIONS = { sign: boolean(true), download: boolean(false), delete: boolean(true), restore: boolean(false), report: boolean(true) };
 
@@ -57,6 +59,9 @@ const INBOX_ACTIONS = { sign: boolean(true), download: boolean(false), delete: b
 //  12. GET    /v1/sign/inbox                            200 { waiting, completed, other }
 //  13. DELETE /v1/sign/sender/envelopes/{id} (If-Match) 204
 //  14. PUT    /v1/sign/sender/envelopes/{id}/fields (If-Match) 200 — M-A6 Name + Checkbox configuration
+// SIGN-CORRECT-1 (LOCKED 6cb97ccd) §5:
+//  POST   /v1/sign/sender/envelopes/{id}/correct (If-Match) 200 — a not-yet-signed recipient's email
+//         changed; the envelope as corrected, with the correction listed (see the describe at the end).
 // W2 Inbox Discovery (LOCKED Gate-5 plan A3.1-A3.5, A4 Pact row):
 //  15. GET    /v1/sign/inbox                            200 a discovered item (opaque handle id)
 //  16. GET    /v1/sign/inbox                            200 an upcoming item (my_status upcoming)
@@ -105,6 +110,10 @@ const AWAITING_AUTH = { Authorization: 'Bearer pact-native-sign-access-token-awa
 // replace (envelope, document, recipient and ledger event: revision 4).
 const FIELDS_ENVELOPE_ID = 'e6000000-0000-7000-8000-000000000101';
 const FIELDS_REVISION = 4;
+// SIGN-CORRECT-1 — a SENT envelope ('a sent sender envelope exists': envelope, document, recipient
+// Jane Doe PENDING at child 3, signature field and ledger event — revision 5).
+const CORRECT_ENVELOPE_ID = 'e6000000-0000-7000-8000-0000000001c1';
+const CORRECT_REVISION = 5;
 const childOf = (envelopeId: string, n: number): string => `${envelopeId.slice(0, -1)}${String(n)}`;
 // A seeded DRAFT (envelope row + one ledger event, separate transactions) is at
 // revision 2 (M-A3 §6: one raise per writing transaction).
@@ -1179,6 +1188,52 @@ describe('sign-mobile → POST /v1/sign/signing/reuse-values (SIGN-REUSE-VALUES-
         expect(res.status).toBe(404);
         const body = (await res.json()) as { error: { details: { reason: string } } };
         expect(body.error.details.reason).toBe('reuse_offer_unavailable');
+      });
+  });
+});
+
+describe('sign-mobile → POST /v1/sign/sender/envelopes/{id}/correct (SIGN-CORRECT-1)', () => {
+  it('changes the email of a recipient who has not signed, with If-Match', async () => {
+    const ifMatch = `"${CORRECT_ENVELOPE_ID}.${CORRECT_REVISION}"`;
+    const signerId = childOf(CORRECT_ENVELOPE_ID, 3);
+    const body = { operations: [{ op: 'change', signer_id: signerId, email: 'jane.doe@example.com' }] };
+    await provider
+      .addInteraction()
+      .given('a sent sender envelope exists', { envelope_id: CORRECT_ENVELOPE_ID })
+      .uponReceiving('a native recipient correction with If-Match')
+      .withRequest('POST', `/v1/sign/sender/envelopes/${CORRECT_ENVELOPE_ID}/correct`, (b) => {
+        b.headers({ ...JSON_AUTH, 'If-Match': ifMatch }).jsonBody(body);
+      })
+      .willRespondWith(200, (b) => {
+        b.headers({ ETag: etagOf(CORRECT_ENVELOPE_ID, CORRECT_REVISION + 1) }).jsonBody({
+          id: CORRECT_ENVELOPE_ID,
+          status: 'SENT',
+          revision: integer(CORRECT_REVISION + 1),
+          actions: SENDER_ACTIONS,
+          recipients: eachLike({
+            id: uuid(signerId),
+            name: like('Jane Doe'),
+            email: like('jane.doe@example.com'),
+            status: regex('^(PENDING|VIEWED|SIGNED|DECLINED)$', 'PENDING'),
+            can_correct: boolean(true),
+          }),
+          corrections: eachLike({
+            signer_id: uuid(signerId),
+            operation: regex('^(CHANGED|REMOVED|ADDED)$', 'CHANGED'),
+            from_email: like('jane@example.com'),
+            to_email: like('jane.doe@example.com'),
+            corrected_at: iso('2026-12-02T10:00:00.000Z'),
+          }),
+        });
+      })
+      .executeTest(async (mock) => {
+        const res = await fetch(`${mock.url}/v1/sign/sender/envelopes/${CORRECT_ENVELOPE_ID}/correct`, {
+          method: 'POST',
+          headers: { ...JSON_AUTH, 'If-Match': ifMatch },
+          body: JSON.stringify(body),
+        });
+        expect(res.status).toBe(200);
+        expect(res.headers.get('etag')).toMatch(new RegExp(`^"${CORRECT_ENVELOPE_ID}\\.\\d+"$`));
       });
   });
 });

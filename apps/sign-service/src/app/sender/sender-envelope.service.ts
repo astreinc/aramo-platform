@@ -54,8 +54,20 @@ import {
   mintInboxHandle,
   SignUserProfileRepository,
   type SendRiskVerdict,
+  CorrectionRefusedError,
+  ENVELOPE_NOTIFICATION_SERVICE,
+  EnvelopeNotificationService,
+  fieldSettingColumns,
+  type CorrectionFieldInput,
+  type CorrectionInputOperation,
+  type CorrectionResult,
 } from '@aramo/sign';
 import {
+  CORRECTION_REFUSAL_COPY,
+  MAX_CORRECTION_OPERATIONS,
+  isRemovedRecipient,
+  recipientMayBeCorrected,
+  type CorrectionRefusal,
   selfSignTarget,
   sessionIssueRefusal,
   EMAIL_MAX,
@@ -90,6 +102,7 @@ import { folderIdOf, folderNotFound, parseFolderParam, SignFoldersService } from
 import { SignPaymentsGate, paymentsNotAvailable } from '../payments/sign-payments.gate.js';
 import { WORD_CONVERSION_PORT, WordConversionError, disabledWordConversion, isWordFilename, type WordConversionPort } from '../word-conversion/word-conversion.port.js';
 
+import { SignCorrectPlanGate } from './correct-plan.gate.js';
 import { ESIGN_SEND_SCOPE, SenderContextService } from './sender-context.service.js';
 import { SIGNING_LINK_VALID_DAYS, expectedRevision, sanitizeMessage } from './envelope-contracts.js';
 import { bindImportedFields, fieldRowOf, importUploadFields, uploadImportOptions, type BoundImportedField } from './upload-field-import.js';
@@ -267,6 +280,10 @@ export class SenderEnvelopeService {
     @Optional() private readonly purgeEngine?: SignPurgeService,
     // SIGN-FREE-PARITY-1 S7 — the caller's own folders (absent ⇒ no folders: every row's folder_id is null).
     @Optional() private readonly folders?: SignFoldersService,
+    // SIGN-CORRECT-1 P-3 — sign.correct_envelope (launch + plan).
+    @Optional() private readonly correctPlan?: SignCorrectPlanGate,
+    // SIGN-CORRECT-1 — the emails after a correction (removed / replaced person, copy links).
+    @Optional() @Inject(ENVELOPE_NOTIFICATION_SERVICE) private readonly notifications?: EnvelopeNotificationService,
   ) {}
 
   /** Feature-Parity (Amendment A1) — the ownership check, for the QES / e-stamp sender routes. */
@@ -351,6 +368,8 @@ export class SenderEnvelopeService {
       ),
       purge_enabled: this.purgeEngine?.enabled === true,
       in_person_available: (this.features ?? new SignFeatureGate()).isAvailable(SIGN_IN_PERSON_SIGNING_FEATURE),
+      // SIGN-CORRECT-1 P-3 — launched and in the tenant's plan (fails closed).
+      correct_entitled: this.correctPlan === undefined ? false : await this.correctPlan.entitled(auth.tenant_id),
     };
   }
 
@@ -464,7 +483,8 @@ export class SenderEnvelopeService {
         last_activity_at: iso(last.get(e.id) ?? e.updated_at),
         document_count: e.documents.length,
         source_application: e.source_application,
-        recipients: e.signers.map((s) => ({ id: s.id, name: s.name, email: s.email, status: s.status, recipient_kind: recipientKindOf(s) })),
+        // SIGN-CORRECT-1 — a recipient removed after send is no longer listed.
+        recipients: e.signers.filter((s) => !isRemovedRecipient(s)).map((s) => ({ id: s.id, name: s.name, email: s.email, status: s.status, recipient_kind: recipientKindOf(s) })),
         awaiting_you: mine.has(e.id),
         // W2 (orchestrator addition) — the signed-in user's OWN actionable inbox item for this
         // envelope: the binding id, or a fresh handle issued to this same user (redeemable only
@@ -626,9 +646,12 @@ export class SenderEnvelopeService {
         page_count: pagesOf.get(d.id)?.length ?? null,
         pages: pagesOf.get(d.id) ?? null,
       })),
-      recipients: env.signers.map((s) => ({
+      // SIGN-CORRECT-1 — a recipient removed after send is shown in `corrections`, not here.
+      recipients: env.signers.filter((s) => !isRemovedRecipient(s)).map((s) => ({
         id: s.id,
         name: s.name,
+        // SIGN-CORRECT-1 — the shared rule: this recipient may still be changed or removed.
+        can_correct: recipientMayBeCorrected(s),
         email: s.email,
         status: s.status,
         signing_order: s.signing_order,
@@ -706,6 +729,17 @@ export class SenderEnvelopeService {
       // FIELD-PARITY-1 P3 S-5 (ruling R-3) — whether sender-filled fields are switched on
       // (SIGN_SENDER_FILLED_FIELDS_ENABLED); false: the editors do not offer them.
       sender_filled_fields_enabled: senderFilledFieldsEnabled(process.env),
+      // SIGN-CORRECT-1 — every recipient correction after send, oldest first (the sender's own
+      // envelope: names and emails as entered).
+      corrections: (env.recipient_corrections ?? []).map((c) => ({
+        signer_id: c.signer_id,
+        operation: c.operation,
+        from_name: c.from_name,
+        from_email: c.from_email,
+        to_name: c.to_name,
+        to_email: c.to_email,
+        corrected_at: c.corrected_at.toISOString(),
+      })),
     };
     return { view, env };
   }
@@ -737,12 +771,21 @@ export class SenderEnvelopeService {
     const signerNames = new Map(env.signers.map((s) => [s.id, s.name]));
     const events = await this.repo.listEnvelopeEvents(auth.tenant_id, envelope_id);
     const users = await this.userNames(events.filter((e) => e.actor_type === 'SERVICE').map((e) => e.actor_ref));
+    // SIGN-CORRECT-1 — an event is labelled with the name the recipient had when it happened.
+    const corrections = env.recipient_corrections ?? [];
+    const nameAt = (signer_id: string, at: Date): string | undefined => {
+      const next = corrections.find((c) => c.signer_id === signer_id && c.operation === 'CHANGED' && c.corrected_at.getTime() > at.getTime());
+      return next?.from_name ?? signerNames.get(signer_id);
+    };
     return {
       items: events.map((e) => ({
         id: e.id,
         event_type: e.event_type,
         occurred_at: e.occurred_at.toISOString(),
-        actor: actorName(e.actor_type, e.actor_ref, signerNames, users),
+        actor:
+          e.actor_type === 'SIGNER' && e.actor_ref !== null
+            ? actorName(e.actor_type, e.actor_ref, new Map([[e.actor_ref, nameAt(e.actor_ref, e.occurred_at) ?? '']]), users)
+            : actorName(e.actor_type, e.actor_ref, signerNames, users),
         actor_type: e.actor_type,
         detail: eventDetail(e.payload),
         event_hash: e.event_hash,
@@ -1502,63 +1545,7 @@ export class SenderEnvelopeService {
       if (this.payments === undefined) throw paymentsNotAvailable(requestId, 'payments_not_configured');
       await this.payments.assertAvailable(auth.tenant_id, requestId);
     }
-    const fields = body.fields.map((f: unknown, i: number): SenderFieldInput => {
-      const o = (f ?? {}) as Record<string, unknown>;
-      const num = (k: string): number => {
-        const v = o[k];
-        if (typeof v !== 'number' || !Number.isFinite(v)) throw bad(requestId, `field ${i + 1}: ${k} must be a number`, { index: i, field: k });
-        return v;
-      };
-      const field_type = o['field_type'];
-      if (
-        typeof field_type === 'string' &&
-        LEGACY_ENGINE_ONLY_TYPES.has(field_type) &&
-        typeof o['id'] === 'string' &&
-        o['id'].length > 0 &&
-        (o['signer_id'] === null || o['signer_id'] === undefined || o['width'] === null || o['width'] === undefined || o['height'] === null || o['height'] === undefined)
-      ) {
-        return passthroughField(o, field_type, i, requestId);
-      }
-      if (typeof field_type !== 'string' || (!FIELD_TYPE_SET.has(field_type) && field_type !== PAYMENT_FIELD_TYPE)) {
-        // M-A6 §2 (coordinator ruling) — an engine-only type passes through only
-        // unchanged: it names an existing field (id) and the repository keeps it
-        // when it is identical to the stored row (refused otherwise).
-        if (typeof field_type === 'string' && ENGINE_FIELD_TYPES.has(field_type) && typeof o['id'] === 'string' && o['id'].length > 0) {
-          return passthroughField(o, field_type, i, requestId);
-        }
-        throw bad(requestId, `field ${i + 1}: field type not available in this version`, { index: i, reason: 'v1_field_type', allowed: FIELD_TYPES });
-      }
-      if (typeof o['envelope_document_id'] !== 'string' || typeof o['signer_id'] !== 'string') throw bad(requestId, `field ${i + 1}: document and recipient are required`, { index: i });
-      // M-A5 §1.5 — a copy recipient has no fields.
-      if (copyIds.has(o['signer_id'] as string)) throw bad(requestId, `field ${i + 1}: a recipient who receives a copy has no fields`, { index: i, field: 'signer_id', reason: 'copy_recipient_has_fields' });
-      const page_number = num('page_number');
-      if (!Number.isInteger(page_number) || page_number < 0) throw bad(requestId, `field ${i + 1}: page_number must be 0 or more`, { index: i });
-      const x = num('x');
-      const y = num('y');
-      const width = num('width');
-      const height = num('height');
-      if (x < 0 || y < 0 || width <= 0 || height <= 0) throw bad(requestId, `field ${i + 1}: position and size must be positive`, { index: i });
-      const config = { ...fieldConfig(o, field_type, i, requestId), ...paymentConfig(o, field_type, i, requestId) };
-      // FIELD-PARITY-2 B-1 — the editor's id as the field's stable key (absent / NULL: none).
-      let field_key: string | null = null;
-      if (o['field_key'] !== undefined && o['field_key'] !== null) {
-        if (!isFieldKey(o['field_key'])) throw bad(requestId, `field ${i + 1}: field_key is 1 to ${FIELD_KEY_MAX} characters`, { index: i, field: 'field_key', reason: 'field_key_invalid' });
-        field_key = o['field_key'];
-      }
-      return {
-        ...config,
-        field_key,
-        envelope_document_id: o['envelope_document_id'] as string,
-        signer_id: o['signer_id'] as string,
-        field_type,
-        page_number,
-        x: Math.round(x * 100) / 100,
-        y: Math.round(y * 100) / 100,
-        width: Math.round(width * 100) / 100,
-        height: Math.round(height * 100) / 100,
-        required: o['required'] !== false,
-      };
-    });
+    const fields = body.fields.map((f: unknown, i: number): SenderFieldInput => senderFieldFromBody(f, i, requestId, copyIds));
     checkboxGroups(fields, requestId);
     onePaymentPerSigner(fields, requestId);
     // FIELD-PARITY-2 B-10 (ruling C-7) — no conditions in self-sign: the sender is the signer and
@@ -1759,6 +1746,30 @@ export class SenderEnvelopeService {
     return this.detail(auth, envelope_id, requestId);
   }
 
+  // ── SIGN-CORRECT-1 (LOCKED 6cb97ccd) + A1 (LOCKED 6bd04541) — correct a sent envelope's
+  // recipients before they act. One locked transaction (EsignSenderRepository.correctRecipients,
+  // the shared rule planCorrection); If-Match guards the revision. The removed or replaced people
+  // and new ON_SEND copy recipients are emailed after commit. ──
+  async correct(auth: AuthContextType, envelope_id: string, body: { operations?: unknown }, requestId: string, ifMatch?: string) {
+    await this.context.assertCanAuthor(auth, requestId);
+    const expected = expectedRevision(auth, ifMatch, envelope_id, requestId);
+    await this.assertMayChange(auth, envelope_id, requestId);
+    if (this.correctPlan === undefined || !(await this.correctPlan.entitled(auth.tenant_id))) {
+      throw new AramoError('ESIGN_FEATURE_NOT_AVAILABLE', 'Correcting a sent envelope is not included in your plan', 403, { requestId, details: { reason: 'plan_not_eligible', feature_key: 'sign.correct_envelope' } });
+    }
+    const operations = parseCorrectionOperations(body, requestId);
+    let result: CorrectionResult;
+    try {
+      result = await this.repo.correctRecipients({ tenant_id: auth.tenant_id, envelope_id, actor_ref: auth.sub, operations, ...(expected !== undefined ? { expected_revision: expected } : {}) });
+    } catch (e) {
+      if (e instanceof CorrectionRefusedError) throw correctionHttp(e.refusal, requestId);
+      throw e;
+    }
+    await this.notifications?.recipientsRemoved(auth.tenant_id, envelope_id, result.removed_notices);
+    await this.notifications?.copiesIssued(auth.tenant_id, envelope_id, result.copies);
+    return this.detail(auth, envelope_id, requestId);
+  }
+
   // ── M-A5 §3 — hosted (in-person) signing ───────────────────────────────────
   // The authenticated host (sign:envelope:send, may change the envelope) starts a
   // 30-minute HOSTED session for an IN_PERSON_SIGNER whose turn it is. The token is
@@ -1877,6 +1888,66 @@ function eventDetail(payload: unknown): Record<string, string> | null {
 // M-A3 §8 — a Word document (OOXML zip or legacy OLE compound file) is refused with
 // a stable reason before the PDF pipeline.
 // Sign Mobile D-W6-2 — each page's size in points. pdf-lib's getWidth/getHeight
+// SIGN-CORRECT-1 A1 — one parse for a sender-placed field (the draft PUT fields and a correction's
+// added-recipient fields use the same rules).
+function senderFieldFromBody(f: unknown, i: number, requestId: string, copyIds: ReadonlySet<string>): SenderFieldInput {
+  const o = (f ?? {}) as Record<string, unknown>;
+  const num = (k: string): number => {
+    const v = o[k];
+    if (typeof v !== 'number' || !Number.isFinite(v)) throw bad(requestId, `field ${i + 1}: ${k} must be a number`, { index: i, field: k });
+    return v;
+  };
+  const field_type = o['field_type'];
+  if (
+    typeof field_type === 'string' &&
+    LEGACY_ENGINE_ONLY_TYPES.has(field_type) &&
+    typeof o['id'] === 'string' &&
+    o['id'].length > 0 &&
+    (o['signer_id'] === null || o['signer_id'] === undefined || o['width'] === null || o['width'] === undefined || o['height'] === null || o['height'] === undefined)
+  ) {
+    return passthroughField(o, field_type, i, requestId);
+  }
+  if (typeof field_type !== 'string' || (!FIELD_TYPE_SET.has(field_type) && field_type !== PAYMENT_FIELD_TYPE)) {
+    // M-A6 §2 (coordinator ruling) — an engine-only type passes through only
+    // unchanged: it names an existing field (id) and the repository keeps it
+    // when it is identical to the stored row (refused otherwise).
+    if (typeof field_type === 'string' && ENGINE_FIELD_TYPES.has(field_type) && typeof o['id'] === 'string' && o['id'].length > 0) {
+      return passthroughField(o, field_type, i, requestId);
+    }
+    throw bad(requestId, `field ${i + 1}: field type not available in this version`, { index: i, reason: 'v1_field_type', allowed: FIELD_TYPES });
+  }
+  if (typeof o['envelope_document_id'] !== 'string' || typeof o['signer_id'] !== 'string') throw bad(requestId, `field ${i + 1}: document and recipient are required`, { index: i });
+  // M-A5 §1.5 — a copy recipient has no fields.
+  if (copyIds.has(o['signer_id'] as string)) throw bad(requestId, `field ${i + 1}: a recipient who receives a copy has no fields`, { index: i, field: 'signer_id', reason: 'copy_recipient_has_fields' });
+  const page_number = num('page_number');
+  if (!Number.isInteger(page_number) || page_number < 0) throw bad(requestId, `field ${i + 1}: page_number must be 0 or more`, { index: i });
+  const x = num('x');
+  const y = num('y');
+  const width = num('width');
+  const height = num('height');
+  if (x < 0 || y < 0 || width <= 0 || height <= 0) throw bad(requestId, `field ${i + 1}: position and size must be positive`, { index: i });
+  const config = { ...fieldConfig(o, field_type, i, requestId), ...paymentConfig(o, field_type, i, requestId) };
+  // FIELD-PARITY-2 B-1 — the editor's id as the field's stable key (absent / NULL: none).
+  let field_key: string | null = null;
+  if (o['field_key'] !== undefined && o['field_key'] !== null) {
+    if (!isFieldKey(o['field_key'])) throw bad(requestId, `field ${i + 1}: field_key is 1 to ${FIELD_KEY_MAX} characters`, { index: i, field: 'field_key', reason: 'field_key_invalid' });
+    field_key = o['field_key'];
+  }
+  return {
+    ...config,
+    field_key,
+    envelope_document_id: o['envelope_document_id'] as string,
+    signer_id: o['signer_id'] as string,
+    field_type,
+    page_number,
+    x: Math.round(x * 100) / 100,
+    y: Math.round(y * 100) / 100,
+    width: Math.round(width * 100) / 100,
+    height: Math.round(height * 100) / 100,
+    required: o['required'] !== false,
+  };
+}
+
 // M-A6 §2 — the Name and Checkbox configuration of one authored field; FIELD-PARITY-1 P3 §6.2
 // — every setting, through the ONE settings rule the template APIs use (@aramo/sign-fields
 // parseFieldSettings). SIGNER_NAME takes name_mode (default SIGNER_PROFILE); a setting the type
@@ -2105,4 +2176,82 @@ function actionEnvelopeOf(e: {
     purge_state: e.purge_state ?? null,
     recipients: e.signers,
   };
+}
+
+// SIGN-CORRECT-1 — the request body: { operations: [ {op:'change', signer_id, name?, email?} |
+// {op:'remove', signer_id} | {op:'add', recipient:{ name, email?, recipient_kind?, witness_for_signer_id?,
+// copy_delivery?, fields? }} ] }. Shapes only; the rules are the shared planCorrection (under the lock).
+function parseCorrectionOperations(body: { operations?: unknown }, requestId: string): CorrectionInputOperation[] {
+  const raw = body?.operations;
+  if (!Array.isArray(raw)) throw bad(requestId, 'operations must be an array', { field: 'operations' });
+  if (raw.length > MAX_CORRECTION_OPERATIONS) throw bad(requestId, `at most ${MAX_CORRECTION_OPERATIONS} changes at a time`, { reason: 'too_many_operations' });
+  const str = (v: unknown, i: number, k: string): string => {
+    if (typeof v !== 'string') throw bad(requestId, `change ${i + 1}: ${k} must be a string`, { index: i, field: k });
+    return v;
+  };
+  const optStr = (v: unknown, i: number, k: string): string | null | undefined => (v === undefined ? undefined : v === null ? null : str(v, i, k));
+  return raw.map((x: unknown, i: number): CorrectionInputOperation => {
+    const o = (x ?? {}) as Record<string, unknown>;
+    if (o['op'] === 'change') {
+      const name = optStr(o['name'], i, 'name');
+      const email = optStr(o['email'], i, 'email');
+      return { op: 'change', signer_id: str(o['signer_id'], i, 'signer_id'), ...(name !== undefined && name !== null ? { name } : {}), ...(email !== undefined ? { email } : {}) };
+    }
+    if (o['op'] === 'remove') return { op: 'remove', signer_id: str(o['signer_id'], i, 'signer_id') };
+    if (o['op'] === 'add') {
+      const r = (o['recipient'] ?? {}) as Record<string, unknown>;
+      const kind = optStr(r['recipient_kind'], i, 'recipient_kind') ?? 'SIGNER';
+      if (!(RECIPIENT_KINDS as readonly string[]).includes(kind)) throw bad(requestId, `change ${i + 1}: unknown recipient kind`, { index: i, field: 'recipient_kind' });
+      const rawFields = r['fields'] ?? [];
+      if (!Array.isArray(rawFields)) throw bad(requestId, `change ${i + 1}: fields must be an array`, { index: i, field: 'fields' });
+      if (rawFields.length > MAX_FIELDS) throw bad(requestId, `change ${i + 1}: at most ${MAX_FIELDS} fields`, { index: i });
+      const fields: CorrectionFieldInput[] = rawFields.map((f: unknown, j: number) => {
+        // A1 — the draft field rules; the recipient is the new person (set by the server). No
+        // payment field and no sender-typed value in a correction.
+        const parsed = senderFieldFromBody({ ...((f ?? {}) as Record<string, unknown>), signer_id: '__new__' }, j, requestId, new Set());
+        if (parsed.passthrough_id !== undefined || parsed.field_type === PAYMENT_FIELD_TYPE || parsed.sender_filled === true) {
+          throw bad(requestId, `change ${i + 1}: field ${j + 1} cannot be placed in a correction`, { index: i, field: 'fields', reason: 'field_not_allowed_in_correction' });
+        }
+        const { envelope_document_id, field_type, page_number, x, y, width, height, required, signer_id: _ignored, ...columns } = parsed;
+        return { envelope_document_id, field_type, page_number, x, y, width: width ?? 0, height: height ?? 0, required, columns: correctionFieldColumns(columns) };
+      });
+      const name = str(r['name'], i, 'name');
+      const email = optStr(r['email'], i, 'email');
+      const witness = optStr(r['witness_for_signer_id'], i, 'witness_for_signer_id');
+      const copy = optStr(r['copy_delivery'], i, 'copy_delivery');
+      return {
+        op: 'add',
+        recipient: {
+          name,
+          ...(email !== undefined ? { email } : {}),
+          recipient_kind: kind as RecipientKind,
+          ...(witness !== undefined ? { witness_for_signer_id: witness } : {}),
+          ...(copy !== undefined ? { copy_delivery: copy } : {}),
+          fields,
+        },
+      };
+    }
+    throw bad(requestId, `change ${i + 1}: op must be change, remove or add`, { index: i, field: 'op' });
+  });
+}
+
+// The draft field columns of a parsed field (the same columns replaceDraftFields writes).
+function correctionFieldColumns(c: Partial<SenderFieldInput>): Record<string, unknown> {
+  return {
+    label: c.label ?? null,
+    group_key: c.group_key ?? null,
+    group_rule: c.group_rule ?? null,
+    min_selected: c.min_selected ?? null,
+    name_mode: c.name_mode ?? null,
+    field_key: c.field_key ?? null,
+    ...fieldSettingColumns(c as SenderFieldInput),
+  };
+}
+
+function correctionHttp(r: CorrectionRefusal, requestId: string): AramoError {
+  const details = { reason: r.reason, ...(r.signer_id !== undefined ? { signer_id: r.signer_id } : {}), ...(r.index !== undefined ? { index: r.index } : {}) };
+  const invalid: readonly string[] = ['recipient_invalid', 'duplicate_email', 'too_many_operations', 'too_many_recipients', 'witness_invalid', 'added_signer_needs_signature', 'copy_recipient_has_fields', 'no_changes'];
+  if (invalid.includes(r.reason)) return new AramoError('VALIDATION_ERROR', CORRECTION_REFUSAL_COPY[r.reason], 400, { requestId, details });
+  if (r.reason === 'recipient_not_found') return new AramoError('NOT_FOUND', CORRECTION_REFUSAL_COPY[r.reason], 404, { requestId, details });
+  return new AramoError('ENVELOPE_ILLEGAL_TRANSITION', CORRECTION_REFUSAL_COPY[r.reason], 409, { requestId, details });
 }

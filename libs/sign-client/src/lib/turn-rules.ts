@@ -6,6 +6,16 @@ import type { RecipientKind } from './recipients.js';
 
 export interface KindRow {
   recipient_kind?: string | null;
+  // SIGN-CORRECT-1 — rows read with their status: a REMOVED recipient is in no rule below.
+  status?: string;
+}
+
+// SIGN-CORRECT-1 (LOCKED 6cb97ccd) — a recipient the sender removed after send keeps its row
+// (history, ledger, certificate) but is neither a signing nor a copy recipient: it never takes
+// a turn, never blocks completion, is never invited, reminded or sent a copy.
+export const REMOVED_SIGNER_STATUS = 'REMOVED';
+export function isRemovedRecipient(r: KindRow): boolean {
+  return r.status === REMOVED_SIGNER_STATUS;
 }
 export interface TurnRow extends KindRow {
   id: string;
@@ -34,11 +44,11 @@ export function witnessReady(rows: readonly { id: string; status: string }[], r:
 }
 
 export function isSigningRecipient(r: KindRow): boolean {
-  return recipientKindOf(r) !== 'RECEIVES_COPY';
+  return recipientKindOf(r) !== 'RECEIVES_COPY' && !isRemovedRecipient(r);
 }
 
 export function isCopyRecipient(r: KindRow): boolean {
-  return recipientKindOf(r) === 'RECEIVES_COPY';
+  return recipientKindOf(r) === 'RECEIVES_COPY' && !isRemovedRecipient(r);
 }
 
 // Only a SIGNER (and, §1.17, a WITNESS) is emailed a signing link (invitation and reminder).

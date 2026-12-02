@@ -5,6 +5,7 @@ import {
   AUTO_REMINDER_COPY,
   SIGNABLE_ENVELOPE_STATUSES,
   VOID_REASON_COPY,
+  ENVELOPE_CHANGED,
   ENVELOPE_DELETE_COPY,
   PURGE_COPY,
   VOID_REASON_MAX,
@@ -12,6 +13,7 @@ import {
   canSetAutoReminders,
   deleteBlockMessage,
   deleteBlockReason,
+  isRemovedRecipient,
   nextReminderAt,
   purgeBannerLine,
   purgeConfirmed,
@@ -26,6 +28,7 @@ import { useWorkspace } from '../workspace';
 import { MoveToFolderDialog, type FolderTarget } from '../folder-picker';
 
 import { CloudExportButton } from './CloudStorage';
+import { CorrectRecipients } from './CorrectRecipients';
 
 // Envelope detail (read-only). Client Rule Consolidation C3 — every action button shows only
 // when the server's `actions` allows it (Send reminder, Void, Download documents and
@@ -64,6 +67,8 @@ export function EnvelopeDetail() {
   const [now, setNow] = useState(() => Date.now());
   // SIGN-FREE-PARITY-1 S7 — "Move to folder" (the user's own folders).
   const [moving, setMoving] = useState<FolderTarget | null>(null);
+  // SIGN-CORRECT-1 — the recipient editor in correction mode replaces the page body while open.
+  const [correcting, setCorrecting] = useState(false);
 
   const load = useCallback(() => {
     senderApi
@@ -107,7 +112,11 @@ export function EnvelopeDetail() {
   const actions = senderActionsOf(env);
   if (env.status === 'DRAFT' && actions.edit) return <Navigate to={`${base}/envelopes/${env.id}/edit?step=1`} replace />;
 
-  const signed = env.recipients.filter((r) => r.status === 'SIGNED').length;
+  // SIGN-CORRECT-1 — a removed recipient is listed under "Removed", never as someone who signs.
+  const recipients = env.recipients.filter((r) => !isRemovedRecipient(r));
+  const corrections = env.corrections ?? [];
+  const removed = corrections.filter((c) => c.operation === 'REMOVED');
+  const signed = recipients.filter((r) => r.status === 'SIGNED').length;
   // Retention and Purge — the backend enforces who may delete, purge or cancel a purge.
   const purge = env.purge ?? null;
   const purged = purge?.state === 'EXECUTED';
@@ -297,6 +306,12 @@ export function EnvelopeDetail() {
               You can send another reminder at {nextSendTime(nextReminder)}.
             </span>
           ) : null}
+          {/* SIGN-CORRECT-1 — shown only when the server's actions.correct allows it. */}
+          {actions.correct && !correcting ? (
+            <Btn onClick={() => setCorrecting(true)} disabled={busy} data-testid="correct-recipients-open">
+              Correct recipients
+            </Btn>
+          ) : null}
           {actions.void ? (
             <Btn variant="danger" onClick={() => setVoidOpen(true)} disabled={busy} data-testid="void-envelope">
               Void envelope
@@ -359,13 +374,30 @@ export function EnvelopeDetail() {
           ) : null}
         </p>
       ) : null}
+      {correcting ? (
+        <CorrectRecipients
+          env={env}
+          onCancel={() => setCorrecting(false)}
+          onCorrected={(d) => {
+            setEnv(d);
+            setCorrecting(false);
+            toast('Recipients corrected');
+            load();
+          }}
+          onStale={() => {
+            setCorrecting(false);
+            toast(ENVELOPE_CHANGED);
+            load();
+          }}
+        />
+      ) : (
       <div className="sg-grid sg-grid--main">
         <div className="sg-grid">
           <section className="sg-card">
             <div className="sg-card__head">
               Recipients
               <span className="sg-card__end sg-muted">
-                {signed} of {env.recipients.length} signed
+                {signed} of {recipients.length} signed
               </span>
             </div>
             {live && next !== undefined ? (
@@ -373,7 +405,7 @@ export function EnvelopeDetail() {
                 Signing in order · waiting for <strong>{next.name}</strong>
               </div>
             ) : null}
-            {env.recipients.map((r, i) => (
+            {recipients.map((r, i) => (
               <div key={r.id} className="sg-row">
                 <Avatar name={r.name} color={COLORS[i % COLORS.length]} />
                 <div className="sg-row__main">
@@ -381,7 +413,7 @@ export function EnvelopeDetail() {
                     <strong>{r.name}</strong> <span className="sg-muted">· {r.email ?? 'No email'}</span>
                   </div>
                   <div className="sg-row__s">
-                    {ordered ? `Signs ${i + 1} of ${env.recipients.length} · ` : ''}
+                    {ordered ? `Signs ${i + 1} of ${recipients.length} · ` : ''}
                     {ordered && live && r.status !== 'SIGNED' && r.id !== env.next_signer_id ? 'Waiting for earlier signers · ' : ''}Needs to sign · Secure link
                     {r.signed_at !== null ? ` · signed ${fmtDate(r.signed_at, true)}` : ''}
                     {r.declined_at !== null ? ` · declined ${fmtDate(r.declined_at, true)}` : ''}
@@ -399,6 +431,18 @@ export function EnvelopeDetail() {
                   </LinkBtn>
                 ) : null}
                 <RecipientPill status={r.status} />
+              </div>
+            ))}
+            {removed.map((c) => (
+              <div key={`removed-${c.signer_id}`} className="sg-row" data-testid={`removed-${c.signer_id}`}>
+                <Avatar name={c.from_name ?? '?'} />
+                <div className="sg-row__main">
+                  <div>
+                    <strong style={{ textDecoration: 'line-through' }}>{c.from_name ?? 'Recipient'}</strong> <span className="sg-muted">· {c.from_email ?? 'No email'}</span>
+                  </div>
+                  <div className="sg-row__s">Removed by the sender · {fmtDate(c.corrected_at, true)}</div>
+                </div>
+                <RecipientPill status="REMOVED" />
               </div>
             ))}
           </section>
@@ -433,10 +477,10 @@ export function EnvelopeDetail() {
               </div>
               <div className="sg-card__body">
                 <div className="sg-muted" style={{ marginBottom: 10 }}>
-                  Completed {fmtDate(env.completed_at, true)} · {env.documents.length} document{env.documents.length === 1 ? '' : 's'} · {env.recipients.length} signer
-                  {env.recipients.length === 1 ? '' : 's'}
+                  Completed {fmtDate(env.completed_at, true)} · {env.documents.length} document{env.documents.length === 1 ? '' : 's'} · {recipients.length} signer
+                  {recipients.length === 1 ? '' : 's'}
                 </div>
-                {env.recipients.map((r) => (
+                {recipients.map((r) => (
                   <div key={r.id} className="sg-settings-row" style={{ alignItems: 'flex-start' }}>
                     <div style={{ flex: 1 }}>
                       <strong>{r.name}</strong> <span className="sg-muted">{r.email === null ? 'No email' : maskEmail(r.email)}</span>
@@ -486,6 +530,21 @@ export function EnvelopeDetail() {
               </div>
             </div>
           </section>
+          {corrections.length > 0 ? (
+            <section className="sg-card" data-testid="corrections-history">
+              <div className="sg-card__head">Recipient changes</div>
+              {corrections.map((c, i) => (
+                <div key={`${c.signer_id}-${i}`} className="sg-row" style={{ alignItems: 'flex-start' }} data-testid="correction-row">
+                  <div className="sg-row__main">
+                    <div style={{ fontWeight: 600 }}>
+                      {c.operation === 'CHANGED' ? `${c.from_name ?? 'Recipient'} → ${c.to_name ?? 'Recipient'}` : c.operation === 'ADDED' ? `Added ${c.to_name ?? 'a recipient'}` : `Removed ${c.from_name ?? 'a recipient'}`}
+                    </div>
+                    <div className="sg-row__s">{fmtDate(c.corrected_at, true)}</div>
+                  </div>
+                </div>
+              ))}
+            </section>
+          ) : null}
           <section className="sg-card">
             <div className="sg-card__head">
               Activity
@@ -510,6 +569,7 @@ export function EnvelopeDetail() {
           </section>
         </div>
       </div>
+      )}
       <MoveToFolderDialog target={moving} onClose={() => setMoving(null)} onDone={load} toast={toast} />
       <Dialog
         open={voidOpen}
