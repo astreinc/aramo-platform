@@ -12598,6 +12598,12 @@
       },
       {
         "excludedBy": "src/**/*.spec.tsx",
+        "from": "apps/sign-web/src/workspace/pages/CorrectRecipients.spec.tsx",
+        "project": "aramo-sign-web",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/**/*.spec.tsx",
         "from": "apps/sign-web/src/workspace/pages/Dashboard.spec.tsx",
         "project": "aramo-sign-web",
         "status": "excluded"
@@ -12869,6 +12875,18 @@
       }
     ],
     "@aramo/field-placement-web": [
+      {
+        "excludedBy": "src/**/*.spec.tsx",
+        "from": "apps/sign-web/src/workspace/pages/CorrectRecipients.spec.tsx",
+        "project": "aramo-sign-web",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/**/*.spec.tsx",
+        "from": "apps/sign-web/src/workspace/pages/CorrectionFieldEditor.spec.tsx",
+        "project": "aramo-sign-web",
+        "status": "excluded"
+      },
       { "project": "aramo-sign-web", "status": "production" },
       {
         "excludedBy": "src/**/*.spec.ts",
@@ -15715,6 +15733,12 @@
       },
       {
         "excludedBy": "src/**/*.spec.tsx",
+        "from": "apps/sign-web/src/workspace/pages/CorrectRecipients.spec.tsx",
+        "project": "aramo-sign-web",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/**/*.spec.tsx",
         "from": "apps/sign-web/src/workspace/pages/EnvelopeDetail.reminder.spec.tsx",
         "project": "aramo-sign-web",
         "status": "excluded"
@@ -15766,6 +15790,26 @@
       },
       {
         "from": "mobile/sign/src/features/contacts/contactsApi.ts",
+        "project": "sign-mobile",
+        "status": "unscoped"
+      },
+      {
+        "from": "mobile/sign/src/features/correct/CorrectionFlow.tsx",
+        "project": "sign-mobile",
+        "status": "unscoped"
+      },
+      {
+        "from": "mobile/sign/src/features/correct/__tests__/CorrectionFlow.test.tsx",
+        "project": "sign-mobile",
+        "status": "unscoped"
+      },
+      {
+        "from": "mobile/sign/src/features/correct/correctApi.ts",
+        "project": "sign-mobile",
+        "status": "unscoped"
+      },
+      {
+        "from": "mobile/sign/src/features/correct/correctionModel.ts",
         "project": "sign-mobile",
         "status": "unscoped"
       },
@@ -16036,6 +16080,11 @@
       },
       {
         "from": "mobile/sign/src/screens/agreements/DeletedInboxScreen.tsx",
+        "project": "sign-mobile",
+        "status": "unscoped"
+      },
+      {
+        "from": "mobile/sign/src/screens/envelope/CorrectRecipientsScreen.tsx",
         "project": "sign-mobile",
         "status": "unscoped"
       },
