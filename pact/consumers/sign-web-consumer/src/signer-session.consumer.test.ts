@@ -41,6 +41,8 @@ const { like, uuid, eachLike } = MatchersV3;
 //   12. POST /v1/sign/signing/fields/{id}/fill      200 — value null clears a stored value (FIELD-PARITY-2 B-6 follow-up)
 //   13. POST /v1/sign/signing/document              200 — profile_prefill on a signed-in session (field-test batch 1 SIG-11 + A1)
 // TEMPLATES-PARITY-1 item 7b — 10, 11 and 13 also carry completed_by_others (empty: one signer).
+// SIGN-REUSE-VALUES-1 — 10, 11 and 13 also carry reuse_offer: null (no envelope from a template), and:
+//   14. POST /v1/sign/signing/reuse-values          404 reuse_offer_unavailable (an emailed link: never an offer)
 
 const provider = new PactV4({
   consumer: 'sign-web',
@@ -88,6 +90,11 @@ const TOKEN_CLEAR = 'sign-web-pact-token-clear';
 // provider derives the document id: last digit 2).
 const PREFILL_ENVELOPE_ID = '7a0000f4-0000-7000-8000-000000000001';
 const TOKEN_PREFILL = 'sign-web-pact-token-profile-prefill';
+// SIGN-REUSE-VALUES-1 — an emailed-link session asks to use an offer it never had (the
+// conditional-field state, seeded under its own envelope id and token).
+const REUSE_ENVELOPE_ID = '7a0000f5-0000-7000-8000-000000000001';
+const TOKEN_REUSE = 'sign-web-pact-token-reuse-values';
+const REUSE_SOURCE_ID = '7a0000f6-0000-7000-8000-000000000001';
 
 describe('sign-web → POST /v1/sign/signing/exchange', () => {
   it('exchanges a capability token for a signer session', async () => {
@@ -369,6 +376,8 @@ describe('sign-web → POST /v1/sign/signing/document (M-A6 field configuration)
           ],
           // TEMPLATES-PARITY-1 item 7b — no other recipient has signed: nothing completed by others.
           completed_by_others: [],
+          // SIGN-REUSE-VALUES-1 — no earlier copy of this form to offer.
+          reuse_offer: null,
         });
       })
       .executeTest(async (mock) => {
@@ -422,6 +431,8 @@ describe('sign-web → POST /v1/sign/signing/document (FIELD-PARITY-2 conditiona
           ],
           // TEMPLATES-PARITY-1 item 7b — no other recipient has signed: nothing completed by others.
           completed_by_others: [],
+          // SIGN-REUSE-VALUES-1 — no earlier copy of this form to offer.
+          reuse_offer: null,
         });
       })
       .executeTest(async (mock) => {
@@ -457,6 +468,8 @@ describe('sign-web → POST /v1/sign/signing/document (SIG-11 profile_prefill)',
           fields: eachLike({ field_id: uuid(`${PREFILL_ENVELOPE_ID.slice(0, -1)}4`), field_type: like('SIGNATURE') }),
           // TEMPLATES-PARITY-1 item 7b — no other recipient has signed: nothing completed by others.
           completed_by_others: [],
+          // SIGN-REUSE-VALUES-1 — no earlier copy of this form to offer.
+          reuse_offer: null,
           profile_prefill: {
             FIRST_NAME: like('Sam'),
             LAST_NAME: like('Sender'),
@@ -537,6 +550,34 @@ describe('sign-web → POST /v1/sign/signing/saved-mark (M-A15)', () => {
         expect(res.status).toBe(403);
         const body = (await res.json()) as { error: { details: { reason: string } } };
         expect(body.error.details.reason).toBe('saved_mark_not_allowed');
+      });
+  });
+});
+
+// SIGN-REUSE-VALUES-1 (LOCKED 683e3565) — "Use" on the offer to fill in from the last copy. Only a
+// signed-in session ever gets an offer; an emailed-link session asking for one is refused with a
+// stable reason and nothing is recorded (sign-api.ts reuseValues).
+describe('sign-web → POST /v1/sign/signing/reuse-values (SIGN-REUSE-VALUES-1)', () => {
+  it('refuses an emailed-link session (404 reuse_offer_unavailable)', async () => {
+    await provider
+      .addInteraction()
+      .given('a signer session has accepted disclosure with a conditional field', { envelope_id: REUSE_ENVELOPE_ID, token: TOKEN_REUSE })
+      .uponReceiving('a reuse-values request from an emailed-link signing session')
+      .withRequest('POST', '/v1/sign/signing/reuse-values', (b) => {
+        b.headers({ 'Content-Type': 'application/json' }).jsonBody({ token: TOKEN_REUSE, source_envelope_id: REUSE_SOURCE_ID });
+      })
+      .willRespondWith(404, (b) => {
+        b.jsonBody({ error: { code: like('NOT_FOUND'), message: like('not available'), details: { reason: 'reuse_offer_unavailable' } } });
+      })
+      .executeTest(async (mock) => {
+        const res = await fetch(`${mock.url}/v1/sign/signing/reuse-values`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ token: TOKEN_REUSE, source_envelope_id: REUSE_SOURCE_ID }),
+        });
+        expect(res.status).toBe(404);
+        const body = (await res.json()) as { error: { details: { reason: string } } };
+        expect(body.error.details.reason).toBe('reuse_offer_unavailable');
       });
   });
 });

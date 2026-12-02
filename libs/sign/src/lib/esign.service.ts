@@ -82,6 +82,7 @@ import { ARTIFACT_LEDGER_EVENT_TYPES, resolveArtifactHashes, type ResolvedArtifa
 import { TrustedTimestampService, type TrustedTimestampView } from './trusted-timestamp/trusted-timestamp.service.js';
 import { assertIdentityVerificationCleared } from './identity-verification/identity-gate.js';
 import { formatSignDate, resolveSignerTimeZone } from './domain/sign-date.js';
+import { SIGNER_VALUES_REUSED_EVENT, type SignerValuesReusedPayload } from './domain/reuse-values.js';
 
 // Client Rule Consolidation C0-2 — the field type the server stamps at signing.
 const SIGN_DATE_FIELD = 'SIGN_DATE';
@@ -813,6 +814,37 @@ export class EsignService {
     await this.assertAccessCodeCleared(this.prisma, ctx);
     if (!(await this.hasAcceptedDisclosure(ctx.tenant_id, ctx.signer_id))) throw new DisclosureNotAcceptedError(ctx.signer_id);
     await assertIdentityVerificationCleared(this.prisma, ctx);
+  }
+
+  // SIGN-REUSE-VALUES-1 (LOCKED 683e3565) L-3 — the signer chose "Use" on the offer to fill in
+  // from their last copy: one SIGNER_VALUES_REUSED event (source envelope, field count, field
+  // keys; never a value), under the envelope row lock with a live session and the same gates as
+  // a fill. The fills themselves go through fillField, one by one, as any answer.
+  async recordSignerValuesReused(ctx: SessionContext, payload: SignerValuesReusedPayload, meta: { ip_address?: string; user_agent?: string } = {}): Promise<void> {
+    await this.prisma.$transaction(async (tx) => {
+      await this.repo.lockSignableEnvelope(tx, ctx.tenant_id, ctx.envelope_id);
+      await this.assertLiveSession(tx, ctx);
+      await this.assertEligible(tx, ctx);
+      await this.assertAccessCodeCleared(tx, ctx);
+      if (!(await this.hasAcceptedDisclosure(ctx.tenant_id, ctx.signer_id, tx))) throw new DisclosureNotAcceptedError(ctx.signer_id);
+      await assertIdentityVerificationCleared(tx, ctx);
+      await this.repo.appendEvent(tx, {
+        tenant_id: ctx.tenant_id,
+        envelope_id: ctx.envelope_id,
+        signer_id: ctx.signer_id,
+        event_type: SIGNER_VALUES_REUSED_EVENT,
+        actor_type: 'SIGNER',
+        actor_ref: ctx.signer_id,
+        payload: {
+          source_envelope_id: payload.source_envelope_id,
+          source_completed_at: payload.source_completed_at,
+          field_count: payload.field_count,
+          field_keys: [...payload.field_keys],
+        },
+        ip_address: meta.ip_address,
+        user_agent: meta.user_agent,
+      });
+    });
   }
 
   // ── PX-V1 F3 — signer document view: positioned fields + document metadata for

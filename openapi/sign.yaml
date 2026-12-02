@@ -614,6 +614,20 @@ paths:
                       EMAIL: { type: string }
                       COMPANY: { type: string }
                       TITLE: { type: string }
+                  reuse_offer:
+                    description: >-
+                      SIGN-REUSE-VALUES-1 — the offer to fill in from the signer's last copy of the same form. Only for a
+                      signed-in (inbox or Sign now) session; the source is ONE envelope: this account's most recent
+                      COMPLETED envelope made from the same template (any version) in the same organization, where the
+                      account was the recipient who signed, not purged, other than this one. Fields match by field_key
+                      and field type (one rule, @aramo/sign-client reusableValues); values are offered only for this
+                      signer's own empty, signer-editable fields of the allowed types, each passing the field's current
+                      value rules. Never filled automatically: the page shows "Use" / "Start blank". Null for an emailed
+                      link, a hosted session or a guest, when nothing qualifies, and on any lookup failure. Absent from an
+                      older server.
+                    oneOf:
+                      - $ref: '#/components/schemas/SignerReuseOffer'
+                      - type: 'null'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '409':
@@ -1289,6 +1303,50 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           description: Not a signed-in signing session (saved_mark_not_allowed), or a signer-view gate refused.
+  /v1/sign/signing/reuse-values:
+    post:
+      operationId: useSignerReuseOffer
+      security: []
+      summary: Use the offer to fill in from the signer's last copy (records the choice, returns the values).
+      description: >-
+        SIGN-REUSE-VALUES-1. Token-authorized; after the same gates as the signer document view. The offer is computed
+        again under this session and must name the same source envelope; otherwise 404 NOT_FOUND details.reason
+        reuse_offer_unavailable (also for an emailed link, a hosted session or a guest, which never get an offer).
+        Appends SIGNER_VALUES_REUSED to the ledger (the source envelope id, the field count and the field keys; never
+        a value) and returns the values. Nothing is stored in a field here: the page fills each value through
+        POST /v1/sign/signing/fields/{fieldId}/fill, as any answer. The certificate adds one line under the signer.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, source_envelope_id]
+              properties:
+                token: { type: string }
+                source_envelope_id: { type: string, format: uuid }
+      responses:
+        '200':
+          description: The choice is recorded; the values to fill.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [source_envelope_id, values]
+                properties:
+                  source_envelope_id: { type: string, format: uuid }
+                  values:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SignerReuseValue'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: No offer stands for this session and source envelope (reuse_offer_unavailable).
+        '409':
+          description: Disclosure not yet accepted, or the envelope is no longer open for signing.
   /v1/sign/signing/delegate:
     post:
       operationId: delegateSigning
@@ -12724,6 +12782,35 @@ components:
             minLength: 1
             maxLength: 100
           description: one_of only — the dropdown choice values that show the field.
+    SignerReuseOffer:
+      type: object
+      description: >-
+        SIGN-REUSE-VALUES-1 — the signer's own values from their last copy of the same form, for this signer's own
+        fields only (triggers first, so each fill finds its trigger answered).
+      required: [source_envelope_id, source_completed_at, template_name, values]
+      properties:
+        source_envelope_id: { type: string, format: uuid }
+        source_completed_at: { type: string, format: date-time }
+        template_name:
+          type: [string, 'null']
+          description: The form's name as the signer sees it (this envelope's first document title), or null.
+        values:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/SignerReuseValue'
+    SignerReuseValue:
+      type: object
+      required: [field_id, field_key, value]
+      properties:
+        field_id:
+          type: string
+          format: uuid
+          description: This signer's field on THIS envelope that the value fills.
+        field_key: { type: string }
+        value:
+          type: string
+          description: The stored value in its canonical form ('true' for a check box or radio option, YYYY-MM-DD, a choice's value, text).
     GuestSavedMark:
       type: object
       description: M-A15 §4.1 — a saved signature or initials offered on the signing page.

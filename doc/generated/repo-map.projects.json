@@ -11284,6 +11284,12 @@
       },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "libs/sign/src/tests/sign-reuse-values-1.spec.ts",
+        "project": "sign",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "libs/sign/src/tests/trusted-timestamp.integration.spec.ts",
         "project": "sign",
         "status": "excluded"
@@ -15623,6 +15629,12 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/signer-profile-prefill.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/signer-reuse-values.spec.ts",
         "project": "sign-service",
         "status": "excluded"
       },

@@ -523,6 +523,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/sign/signing/reuse-values": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Use the offer to fill in from the signer's last copy (records the choice, returns the values).
+         * @description SIGN-REUSE-VALUES-1. Token-authorized; after the same gates as the signer document view. The offer is computed again under this session and must name the same source envelope; otherwise 404 NOT_FOUND details.reason reuse_offer_unavailable (also for an emailed link, a hosted session or a guest, which never get an offer). Appends SIGNER_VALUES_REUSED to the ledger (the source envelope id, the field count and the field keys; never a value) and returns the values. Nothing is stored in a field here: the page fills each value through POST /v1/sign/signing/fields/{fieldId}/fill, as any answer. The certificate adds one line under the signer.
+         */
+        post: operations["useSignerReuseOffer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/sign/signing/delegate": {
         parameters: {
             query?: never;
@@ -6052,6 +6072,26 @@ export interface components {
             /** @description one_of only — the dropdown choice values that show the field. */
             values?: string[];
         };
+        /** @description SIGN-REUSE-VALUES-1 — the signer's own values from their last copy of the same form, for this signer's own fields only (triggers first, so each fill finds its trigger answered). */
+        SignerReuseOffer: {
+            /** Format: uuid */
+            source_envelope_id: string;
+            /** Format: date-time */
+            source_completed_at: string;
+            /** @description The form's name as the signer sees it (this envelope's first document title), or null. */
+            template_name: string | null;
+            values: components["schemas"]["SignerReuseValue"][];
+        };
+        SignerReuseValue: {
+            /**
+             * Format: uuid
+             * @description This signer's field on THIS envelope that the value fills.
+             */
+            field_id: string;
+            field_key: string;
+            /** @description The stored value in its canonical form ('true' for a check box or radio option, YYYY-MM-DD, a choice's value, text). */
+            value: string;
+        };
         /** @description M-A15 §4.1 — a saved signature or initials offered on the signing page. */
         GuestSavedMark: {
             /** @enum {string} */
@@ -7085,6 +7125,8 @@ export interface operations {
                             COMPANY?: string;
                             TITLE?: string;
                         } | null;
+                        /** @description SIGN-REUSE-VALUES-1 — the offer to fill in from the signer's last copy of the same form. Only for a signed-in (inbox or Sign now) session; the source is ONE envelope: this account's most recent COMPLETED envelope made from the same template (any version) in the same organization, where the account was the recipient who signed, not purged, other than this one. Fields match by field_key and field type (one rule, @aramo/sign-client reusableValues); values are offered only for this signer's own empty, signer-editable fields of the allowed types, each passing the field's current value rules. Never filled automatically: the page shows "Use" / "Start blank". Null for an emailed link, a hosted session or a guest, when nothing qualifies, and on any lookup failure. Absent from an older server. */
+                        reuse_offer?: components["schemas"]["SignerReuseOffer"] | null;
                     };
                 };
             };
@@ -7677,6 +7719,54 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             /** @description Not a signed-in signing session (saved_mark_not_allowed), or a signer-view gate refused. */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    useSignerReuseOffer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    token: string;
+                    /** Format: uuid */
+                    source_envelope_id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The choice is recorded; the values to fill. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        source_envelope_id: string;
+                        values: components["schemas"]["SignerReuseValue"][];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            /** @description No offer stands for this session and source envelope (reuse_offer_unavailable). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Disclosure not yet accepted, or the envelope is no longer open for signing. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
