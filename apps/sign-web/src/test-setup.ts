@@ -1,6 +1,11 @@
 import '@testing-library/jest-dom/vitest';
-import { cleanup } from '@testing-library/react';
+import { cleanup, configure } from '@testing-library/react';
 import { afterEach, vi } from 'vitest';
+
+// Whole-App specs boot the router and lazy routes; under merge-queue CI load the first screen can
+// take longer than Testing Library's 1 s default for findBy*/waitFor (SubjectFollows.spec,
+// SmsConsent.spec flaked on it). 5 s for every async query; a real failure still fails.
+configure({ asyncUtilTimeout: 5000 });
 
 // R4 — jsdom doesn't ship ResizeObserver, which Radix's react-use-size
 // reaches for as soon as a Popover/Combobox content mounts (e.g. the
