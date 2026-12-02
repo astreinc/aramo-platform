@@ -15666,6 +15666,12 @@
         "status": "excluded"
       },
       {
+        "excludedBy": "src/**/*.spec.tsx",
+        "from": "apps/sign-web/src/guest/reuse-values.spec.tsx",
+        "project": "aramo-sign-web",
+        "status": "excluded"
+      },
+      {
         "excludedBy": "src/**/*.spec.ts",
         "from": "apps/sign-web/src/workspace/api-seats.spec.ts",
         "project": "aramo-sign-web",

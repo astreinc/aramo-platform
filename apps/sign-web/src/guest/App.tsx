@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import {
   DELEGATE_REASON_MAX,
   PROFILE_OFFER_COPY,
+  REUSE_OFFER_COPY,
   SIGN_DATE_PREVIEW_NOTE,
   dateBoundsOf,
   dropdownChoicesOf,
@@ -14,6 +15,7 @@ import {
   isIsoDate,
   isValidDeclineReason,
   isValidDelegate,
+  isFromLastCopy,
   normalizeSignerInput,
   numberPrefixOf,
   optionalMark,
@@ -21,6 +23,7 @@ import {
   profileOfferFor,
   profileOffers,
   radioChoiceClearable,
+  reuseBannerShown,
   senderHeldPrefills,
   signDatePreview,
   signerFieldCaption,
@@ -35,6 +38,7 @@ import {
   signerCodeSendRefusal,
   signerCodeVerifyRefusal,
   type ProfilePrefill,
+  type ReuseOffer,
   type SignerCodeMethod,
 } from '@aramo/sign-client';
 
@@ -1122,6 +1126,12 @@ function SignerApp({ token }: { readonly token: string }): JSX.Element {
   // guest). Offers only: never sent until the signer takes one.
   const [prefill, setPrefill] = useState<ProfilePrefill | null>(null);
   const [profileNotice, setProfileNotice] = useState<string | null>(null);
+  // SIGN-REUSE-VALUES-1 — the server's offer to fill in from the signer's last copy (null: none),
+  // whether the signer chose (Use or Start blank: the banner is gone for this envelope's page),
+  // and the values filled from it (marked until the signer changes them).
+  const [reuseOffer, setReuseOffer] = useState<ReuseOffer | null>(null);
+  const [reuseChosen, setReuseChosen] = useState(false);
+  const [reused, setReused] = useState<Record<string, string>>({});
   const [docUrls, setDocUrls] = useState<Record<string, string>>({});
   // PX-2 — the source bytes (base64) per document, rendered page by page with the
   // signer's fields in place; the browser PDF viewer is only the fallback.
@@ -1228,6 +1238,7 @@ function SignerApp({ token }: { readonly token: string }): JSX.Element {
     setView(v);
     setSavedMarks(v.saved_marks ?? null);
     setPrefill(v.profile_prefill ?? null);
+    setReuseOffer(v.reuse_offer ?? null);
     setDocUrls(urls);
     setDocB64(b64);
     // SIG-11 A1-2 — the sender-held value (the recipient email) is pre-filled on open: sent through
@@ -1339,6 +1350,9 @@ function SignerApp({ token }: { readonly token: string }): JSX.Element {
   // SIG-11 A1-3 — the offers: empty, shown, signer-editable profile fields (the shared rule). The
   // banner shows only while there is one.
   const offers = profileOffers(shownList, prefill, (f) => filled[f.field_id] !== undefined);
+  // SIGN-REUSE-VALUES-1 — the banner shows while the offer has a value for an empty field and the
+  // signer has not chosen (the shared rule).
+  const reuseShown = reuseBannerShown(reuseOffer, reuseChosen, (id) => filled[id] === undefined);
   const nextField = nextFieldToDo(fields, filled);
   const title = view?.documents.slice().sort((a, b) => a.ordinal - b.ordinal)[0]?.title;
 
@@ -1410,6 +1424,52 @@ function SignerApp({ token }: { readonly token: string }): JSX.Element {
     }
     if (n > 0) setProfileNotice(PROFILE_OFFER_COPY.filled(n));
   };
+  // SIGN-REUSE-VALUES-1 (P-1) — "Use": the server records the choice (keys only) and returns the
+  // values; each is filled through the per-field fill (triggers first, as the server orders them),
+  // only into a field still empty here. The values stay editable and are marked until changed.
+  const fillFromLastCopy = async () => {
+    if (reuseOffer === null) return;
+    setReuseChosen(true);
+    setProfileNotice(null);
+    setNotice(null);
+    let values: ReadonlyArray<{ field_id: string; value: string }>;
+    try {
+      values = (await signApi.reuseValues(token, reuseOffer.source_envelope_id)).values;
+    } catch (e) {
+      if (e instanceof SignApiError && e.reason === 'reuse_offer_unavailable') setNotice(REUSE_OFFER_COPY.unavailable);
+      else {
+        const s = screenForError(e);
+        if (s === 'error' || s === 'network') setNotice(SAVE_FAILED);
+        else setScreen(s);
+      }
+      return;
+    }
+    let n = 0;
+    const marked: Record<string, string> = {};
+    for (const v of values) {
+      const f = fields.find((x) => x.field_id === v.field_id);
+      if (f === undefined || filled[v.field_id] !== undefined) continue;
+      const r = await save(f, v.value);
+      if (!r.ok) {
+        if (r.message !== null) setNotice(r.message);
+        break;
+      }
+      marked[v.field_id] = v.value;
+      n += 1;
+    }
+    setReused((m) => ({ ...m, ...marked }));
+    if (n > 0) setProfileNotice(REUSE_OFFER_COPY.filled(n));
+  };
+  // "Start blank" — only dismisses the offer; nothing is sent.
+  const startBlank = () => setReuseChosen(true);
+  // A field filled from the last copy, still holding that value.
+  const reusedMark = (f: SignField): JSX.Element | null =>
+    isFromLastCopy(reused, f.field_id, filled[f.field_id]) ? (
+      <span className="sg-field__meta sg-reused" data-testid={`sg-reused-${f.field_id}`}>
+        {REUSE_OFFER_COPY.marked}
+      </span>
+    ) : null;
+
   // SIG-11 A1-3 — one field's hint fills only that field.
   const takeOffer = async (f: SignField, value: string) => {
     setProfileNotice(null);
@@ -1961,6 +2021,17 @@ function SignerApp({ token }: { readonly token: string }): JSX.Element {
       ) : (
         <main className="sg-work" data-testid="sg-workspace">
           <section className="sg-viewer" aria-label="Document">
+            {reuseShown && reuseOffer !== null ? (
+              <div className="sg-offer" role="region" aria-label="Fill in from your last copy" data-testid="sg-reuse-offer">
+                <span className="sg-small">{REUSE_OFFER_COPY.banner(reuseOffer.template_name, reuseOffer.source_completed_at)}</span>
+                <Btn variant="secondary" disabled={busy} onClick={() => void fillFromLastCopy()} data-testid="sg-reuse-use">
+                  {REUSE_OFFER_COPY.use}
+                </Btn>
+                <Btn variant="quiet" disabled={busy} onClick={startBlank} data-testid="sg-reuse-blank">
+                  {REUSE_OFFER_COPY.start_blank}
+                </Btn>
+              </div>
+            ) : null}
             {offers.length > 0 ? (
               <div className="sg-offer" data-testid="sg-profile-offer">
                 <Btn variant="secondary" disabled={busy} onClick={() => void fillFromProfile()} data-testid="sg-profile-fill">
@@ -2071,6 +2142,7 @@ function SignerApp({ token }: { readonly token: string }): JSX.Element {
                           {optionalMark(f.required)}
                         </span>
                         {helpLine}
+                        {reusedMark(f)}
                       </span>
                       <Btn
                         id={`sg-act-${f.field_id}`}
@@ -2098,6 +2170,7 @@ function SignerApp({ token }: { readonly token: string }): JSX.Element {
                         {f.field_type === 'SIGN_DATE' ? ` · ${SIGN_DATE_PREVIEW_NOTE}` : ''}
                       </span>
                       {helpLine}
+                      {reusedMark(f)}
                       {offer !== null ? (
                         <Btn variant="quiet" className="sg-offer__hint" disabled={busy} onClick={() => void takeOffer(f, offer)} data-testid={`sg-offer-${f.field_id}`}>
                           {PROFILE_OFFER_COPY.hint(offer)}

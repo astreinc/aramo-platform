@@ -4,7 +4,7 @@
 // Unified UX (signer handoff §6–§7): typed errors so each token state gets its
 // own screen, plus the existing document / source / decline endpoints.
 
-import { SIGNER_CODE_ROUTE, localTimeZone, type AnyFieldType, type FieldOptions, type ProfilePrefill, type SignerCodeMethod } from '@aramo/sign-client';
+import { SIGNER_CODE_ROUTE, localTimeZone, type AnyFieldType, type FieldOptions, type ProfilePrefill, type ReusableValue, type ReuseOffer, type SignerCodeMethod } from '@aramo/sign-client';
 
 import type { TextLayer } from './find.js';
 
@@ -110,6 +110,9 @@ export interface SignerDocumentView {
   // signed-in (inbox / Sign now) session only (null: an emailed link, a hosted session or a
   // guest; absent: an older server). EMAIL is pre-filled on open; the rest are offers only.
   profile_prefill?: ProfilePrefill | null;
+  // SIGN-REUSE-VALUES-1 — the offer to fill in from the signer's last copy of the same form,
+  // decided by the server (signed-in sessions only; null: none; absent: an older server).
+  reuse_offer?: ReuseOffer | null;
 }
 
 // M-A15 §4.1 — a saved mark offered on this signing page.
@@ -274,6 +277,11 @@ export const signApi = {
     mark: { kind: 'TYPED'; typed_name: string; font_key: string; image_data_url: string } | { kind: 'DRAWN'; image_data_url: string },
   ): Promise<GuestSavedMark> {
     return post<GuestSavedMark>('saved-mark', { token, slot, ...mark });
+  },
+  // SIGN-REUSE-VALUES-1 — "Use" on the offer: the server records the choice (keys only) and
+  // returns the values; the page then fills each through fillField.
+  reuseValues(token: string, source_envelope_id: string): Promise<{ source_envelope_id: string; values: ReusableValue[] }> {
+    return post<{ source_envelope_id: string; values: ReusableValue[] }>('reuse-values', { token, source_envelope_id });
   },
   // UAT SIG-16 retest — the document's words with boxes for Find (the app's route, M-A12 W1-C.2).
   textLayer(token: string, document_id: string): Promise<TextLayer> {
