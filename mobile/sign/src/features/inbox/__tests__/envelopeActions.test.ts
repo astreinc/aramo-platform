@@ -3,6 +3,9 @@
 import { errorFromBody } from '../../../api/errors';
 import {
   actionsFor,
+  copiesOf,
+  orderedRecipients,
+  removedRecipients,
   createReminder,
   remindableSigners,
   remindLabel,
@@ -33,6 +36,8 @@ describe('action visibility follows the server’s actions', () => {
     // APP-DELETED-1 A2 (UAT DEL-10) — purge.
     ['purge', 'purge'],
     ['dequeue_purge', 'cancelPurge'],
+    // SIGN-CORRECT-1 — correct the recipients of a sent envelope.
+    ['correct', 'correct'],
   ] as const)('actions.%s → %s', (key, field) => {
     for (const status of ENVELOPE_STATUSES) {
       expect(actionsFor(detail({ status, actions: { ...NO_SENDER_ACTIONS, [key]: true } }))[field]).toBe(true);
@@ -51,6 +56,7 @@ describe('action visibility follows the server’s actions', () => {
       restore: false,
       purge: false,
       cancelPurge: false,
+      correct: false,
     });
   });
 
@@ -248,3 +254,27 @@ describe('delete draft (D-W6-3)', () => {
   });
 });
 
+
+// SIGN-CORRECT-1 — a recipient removed after send is listed from `corrections`, never as a signer.
+describe('removed recipients', () => {
+  it('come from the REMOVED corrections; changed and added ones are not removed', () => {
+    const d = detail({
+      corrections: [
+        { signer_id: 's-1', operation: 'REMOVED', from_name: 'Ben Lee', from_email: 'ben@example.com', to_name: null, to_email: null, corrected_at: '2026-12-01T10:00:00.000Z' },
+        { signer_id: 's-2', operation: 'CHANGED', from_name: 'Dan', from_email: 'd@example.com', to_name: 'Dan Cho', to_email: 'dan@example.com', corrected_at: '2026-12-01T10:00:00.000Z' },
+        { signer_id: 's-3', operation: 'ADDED', from_name: null, from_email: null, to_name: 'Eve', to_email: 'eve@example.com', corrected_at: '2026-12-01T10:00:00.000Z' },
+      ],
+    });
+    expect(removedRecipients(d)).toEqual([{ signer_id: 's-1', name: 'Ben Lee', email: 'ben@example.com', removed_at: '2026-12-01T10:00:00.000Z' }]);
+    expect(removedRecipients(detail({ corrections: undefined }))).toEqual([]);
+  });
+
+  it('a recipient row with status REMOVED is never shown as a signer or a copy recipient', () => {
+    const base = detail();
+    const gone = { ...base.recipients[0]!, id: 'gone', status: 'REMOVED' } as unknown as (typeof base.recipients)[number];
+    const goneCopy = { ...gone, id: 'gone-copy', recipient_kind: 'RECEIVES_COPY' } as typeof gone;
+    const d = detail({ recipients: [...base.recipients, gone, goneCopy] });
+    expect(orderedRecipients(d).map((r) => r.id)).not.toContain('gone');
+    expect(copiesOf(d).map((r) => r.id)).not.toContain('gone-copy');
+  });
+});

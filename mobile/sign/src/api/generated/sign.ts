@@ -1019,6 +1019,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/sign/sender/envelopes/{id}/correct": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Correct the recipients of a sent envelope before they act.
+         * @description SIGN-CORRECT-1 (LOCKED 6cb97ccd) + A1 (LOCKED 6bd04541). Requires sign:envelope:send and actions.correct (a SENT or IN_PROGRESS envelope the caller may change, not a self-signed one, created in Aramo Sign, with sign.correct_envelope in the plan - 403 plan_not_eligible otherwise). All operations apply in ONE transaction under the envelope row lock; nobody can sign half-way through. change - a recipient who has not acted (PENDING or VIEWED): new name and/or email; an email change is a new person (their own values, sessions, inbox items and copy links go; they are invited when they may act). remove - a recipient who has not acted (a removed principal takes its witness); the row is kept as REMOVED and listed in corrections. add - after every existing recipient; a signing recipient needs at least one SIGNATURE field placed with the draft field rules (A1), a copy recipient has none. At least one person who has not signed must remain (409 nothing_left_to_sign). The removed or replaced people are emailed that they no longer need to act. Refusals carry details.reason (and signer_id / index). If-Match is required for native tokens (428) and enforced whenever sent (412).
+         */
+        post: operations["correctSenderEnvelope"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/sign/sender/envelopes/{id}/executed": {
         parameters: {
             query?: never;
@@ -5455,7 +5475,10 @@ export interface components {
         };
         /** @enum {string} */
         SenderEnvelopeStatus: "DRAFT" | "SENT" | "IN_PROGRESS" | "COMPLETED" | "DECLINED" | "VOIDED" | "EXPIRED";
-        /** @enum {string} */
+        /**
+         * @description SIGN-CORRECT-1 - a recipient removed after send is never listed among recipients (see corrections).
+         * @enum {string}
+         */
         SenderRecipientStatus: "PENDING" | "VIEWED" | "SIGNED" | "DECLINED";
         /**
          * @description Aramo-Sign-Unified-Product-Amendment-M-A5 §1 — SIGNER signs through an emailed link; IN_PERSON_SIGNER signs on the host's device (hosted session); RECEIVES_COPY never signs (no fields, no session, no turn, never reminded, never blocks completion). Feature-Parity §1.17 — WITNESS signs (attests) through an emailed link for one other signer, only after that signer has signed.
@@ -5535,6 +5558,8 @@ export interface components {
             access_code_set?: boolean;
             /** @description Feature-Parity §1.9 — the recipient is locked out after too many wrong access codes. */
             access_code_locked?: boolean;
+            /** @description SIGN-CORRECT-1 — this recipient has not acted yet (PENDING or VIEWED), so a correction may change or remove them. Present on the envelope detail only. */
+            can_correct?: boolean;
             /** @description Feature-Parity §1.17 — the original recipient when this signature was delegated (the row now names the delegate). */
             delegated_from?: {
                 name: string | null;
@@ -5683,6 +5708,8 @@ export interface components {
             purge: boolean;
             /** @description POST .../purge/dequeue - retention and purge enabled, sign:envelope:manage:all, a purge is queued. */
             dequeue_purge: boolean;
+            /** @description POST .../correct - a SENT or IN_PROGRESS envelope created in Aramo Sign that the caller may change, not self-signed, sign.correct_envelope in the plan (SIGN-CORRECT-1). */
+            correct: boolean;
         };
         SenderDraftCreated: {
             /** Format: uuid */
@@ -5861,6 +5888,44 @@ export interface components {
             fields: components["schemas"]["SenderEnvelopeField"][];
             /** @description FIELD-PARITY-1 P3 S-5 (ruling R-3) — whether sender-filled fields are switched on (SIGN_SENDER_FILLED_FIELDS_ENABLED). False: the editors do not offer them. */
             sender_filled_fields_enabled?: boolean;
+            /** @description SIGN-CORRECT-1 — every recipient correction after send, oldest first (empty when none). A removed recipient is listed here and no longer in recipients. */
+            corrections?: components["schemas"]["SenderRecipientCorrection"][];
+        };
+        SenderRecipientCorrection: {
+            /** Format: uuid */
+            signer_id: string;
+            /** @enum {string} */
+            operation: "CHANGED" | "REMOVED" | "ADDED";
+            from_name: string | null;
+            from_email: string | null;
+            to_name: string | null;
+            to_email: string | null;
+            /** Format: date-time */
+            corrected_at: string;
+        };
+        SenderEnvelopeCorrection: {
+            operations: components["schemas"]["SenderCorrectionOperation"][];
+        };
+        /** @description SIGN-CORRECT-1 - one of change { signer_id, name?, email? }, remove { signer_id }, add { recipient }. */
+        SenderCorrectionOperation: {
+            /** @enum {string} */
+            op: "change" | "remove" | "add";
+            /** Format: uuid */
+            signer_id?: string;
+            name?: string;
+            email?: string | null;
+            recipient?: {
+                name: string;
+                email?: string | null;
+                recipient_kind?: components["schemas"]["SenderRecipientKind"];
+                /** Format: uuid */
+                witness_for_signer_id?: string | null;
+                copy_delivery?: components["schemas"]["SenderCopyDelivery"];
+                /** @description SIGN-CORRECT-1 A1 - a signing recipient's fields (the draft field shape without signer_id); at least one SIGNATURE. None for a copy recipient. */
+                fields?: {
+                    [key: string]: unknown;
+                }[];
+            };
         };
         /** @description A stored field of the envelope, as the sender detail returns it. Any of the 18 stored field types in the enum (fields from the service-to-service, Sign API and template paths keep theirs). PDF-native geometry - page_number 0-based, points, origin bottom-left. M-A6 §2 configuration is null where it does not apply; FIELD-PARITY-1 P3 settings are null / false where not set. Other recipients' values are never returned (value is the sender's own value of a sender-filled field, null otherwise). */
         SenderEnvelopeField: {
@@ -8819,6 +8884,44 @@ export interface operations {
         };
         responses: {
             /** @description OK. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["EnvelopeETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SenderEnvelopeDetail"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["SenderUnauthorized"];
+            403: components["responses"]["SenderForbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["RevisionMismatch"];
+            428: components["responses"]["PreconditionRequired"];
+        };
+    };
+    correctSenderEnvelope: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The envelope's last-read ETag "{envelope_id}.{revision}". Required for native (mobile) tokens on draft writes, send and void (428 precondition_required); enforced whenever sent (412 revision_mismatch, details.current_revision). */
+                "If-Match"?: components["parameters"]["IfMatch"];
+            };
+            path: {
+                /** @description The signature envelope id (UUID). */
+                id: components["parameters"]["EnvelopeId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SenderEnvelopeCorrection"];
+            };
+        };
+        responses: {
+            /** @description OK - the envelope after the correction. */
             200: {
                 headers: {
                     ETag: components["headers"]["EnvelopeETag"];

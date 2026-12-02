@@ -75,7 +75,7 @@ import {
   zoomLabel,
   type AuthoringFieldType,
 } from './fieldTypes';
-import { scaleFor, screenToEditorPoint, type PageSize } from './geometry';
+import { scaleFor, screenToEditorPoint, wireToEditor, type Box, type PageSize } from './geometry';
 import { FindBar, HighlightOverlay, ICON_DOWN, ICON_UP, PageNavigator } from '../find/FindBar';
 import { FindSheet } from '../find/FindSheet';
 import { pageLabel } from '../find/findModel';
@@ -140,6 +140,21 @@ export interface FieldEditorProps {
    */
   readonly senderFilledEnabled?: boolean;
   readonly suggestDocs?: readonly SuggestDoc[];
+  /**
+   * SIGN-CORRECT-1 A1-2 — correction mode: the fields already on a sent envelope, drawn
+   * read-only (never selected, moved or removed; not in the editor's state). Only the fields of
+   * `recipients` (the added signers) can be placed.
+   */
+  readonly lockedFields?: readonly LockedField[];
+}
+
+/** SIGN-CORRECT-1 A1-2 — a stored field shown read-only; its box is in the WIRE frame. */
+export interface LockedField extends Box {
+  readonly key: string;
+  readonly docKey: string;
+  /** 0-based page index. */
+  readonly page: number;
+  readonly type: string;
 }
 
 export interface SuggestDoc {
@@ -193,6 +208,7 @@ export function FieldEditor({
   selfSign,
   suggestDocs,
   senderFilledEnabled = false,
+  lockedFields,
 }: FieldEditorProps) {
   const t = useTheme();
   const { width: windowWidth, height: windowHeight, fontScale } = useWindowDimensions();
@@ -549,6 +565,35 @@ export function FieldEditor({
                               ]}
                             />
                           ))}
+                    {(lockedFields ?? [])
+                      .filter((l) => l.docKey === d.key && l.page === pi)
+                      .map((l) => {
+                        const b = wireToEditor(l, size);
+                        const label = isAuthoringFieldType(l.type) ? FIELD_TYPE_SPECS[l.type].label : 'Field';
+                        return (
+                          <View
+                            key={`locked-${l.key}`}
+                            testID={`locked-field-${l.key}`}
+                            pointerEvents="none"
+                            accessible
+                            accessibilityLabel={`${label} field, already placed, can’t be changed`}
+                            style={[
+                              styles.locked,
+                              {
+                                left: b.x * scale,
+                                top: b.y * scale,
+                                width: b.width * scale,
+                                height: b.height * scale,
+                                borderColor: t.color.textTertiary,
+                              },
+                            ]}
+                          >
+                            <Text numberOfLines={1} style={[secondary, styles.lockedText]}>
+                              {label}
+                            </Text>
+                          </View>
+                        );
+                      })}
                     {fields.map((f) => (
                       <FieldBox
                         fill={fillFor ? fillFor(f) : null}
@@ -1464,6 +1509,9 @@ const styles = StyleSheet.create({
   hint: { fontSize: 14, lineHeight: 19 },
   // FIELD-PARITY-1 P2-4 — a suggested field: dashed, under the placed fields.
   ghost: { position: 'absolute', borderWidth: 1.5, borderStyle: 'dashed', borderRadius: 3, backgroundColor: 'rgba(36,71,216,0.06)' },
+  // SIGN-CORRECT-1 A1-2 — a field already on the envelope (read-only, correction mode).
+  locked: { position: 'absolute', borderWidth: 1, borderStyle: 'dashed', borderRadius: 3, backgroundColor: 'rgba(120,120,128,0.10)', justifyContent: 'center', paddingHorizontal: 2 },
+  lockedText: { fontSize: 10 },
   suggestions: { gap: 8, marginBottom: 8 },
   suggestActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   tools: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },

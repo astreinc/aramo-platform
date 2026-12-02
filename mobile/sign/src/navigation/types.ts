@@ -55,6 +55,8 @@ export type RootStackParamList = {
   /** M-A12 W1-E — the user's own Sign profile. */
   Profile: undefined;
   EnvelopeDetail: { envelopeId: string; initialTab?: EnvelopeDetailTab };
+  /** SIGN-CORRECT-1 — correct a sent envelope's recipients (shown when actions.correct allows). */
+  CorrectRecipients: { envelopeId: string };
   /**
    * Signing a claimed inbox envelope (consent -> fields -> signed). `envelopeId` is the
    * INBOX ITEM id (GET /v1/sign/inbox `id`): the inbox never exposes the sender's
