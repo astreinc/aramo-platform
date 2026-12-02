@@ -58,6 +58,25 @@ export {
   type PrefillFieldLike,
   type PrefillMatch,
 } from './lib/profile-prefill.js';
+// SIGN-REUSE-VALUES-1 (LOCKED 683e3565) — a signer's own earlier values on the same template
+// (the server computes the offer; sign-web and the app render it).
+export {
+  REUSABLE_FIELD_TYPES,
+  REUSE_OFFER_COPY,
+  REUSE_VALUES_ROUTE,
+  isReuseTarget,
+  reuseValueAccepted,
+  reusableValues,
+  reuseOfferDate,
+  pendingReuseValues,
+  reuseBannerShown,
+  isFromLastCopy,
+  type ReusableFieldType,
+  type ReuseSourceField,
+  type ReuseTargetField,
+  type ReusableValue,
+  type ReuseOffer,
+} from './lib/reuse-values.js';
 // FIELD-PARITY-2 B-4 — the one visibility rule (server, sign-web and the app).
 export {
   fieldConditionOf,
