@@ -54,6 +54,7 @@ import {
   mintInboxHandle,
   SignUserProfileRepository,
   type SendRiskVerdict,
+  autoReminderVerdictAllows,
   CorrectionRefusedError,
   ENVELOPE_NOTIFICATION_SERVICE,
   EnvelopeNotificationService,
@@ -624,6 +625,11 @@ export class SenderEnvelopeService {
         sent_count: env.auto_reminder_count,
         max_count: AUTO_REMINDER_CADENCE.max_count,
         next_at: open && env.auto_reminders_enabled ? iso(env.next_auto_reminder_at) : null,
+        // UAT FP4-07 — whether automatic reminders ever apply: a draft made in Aramo Sign (its
+        // send records the verdict), or a sent envelope whose send recorded an allowing verdict.
+        // Envelopes sent before the feature went live, or by another application, never get one.
+        applies:
+          env.status === 'DRAFT' ? env.source_application === SIGN_APPLICATION : autoReminderVerdictAllows(env.send_risk_verdict),
       },
       // Aramo Sign Mobile M-A12 W1-A — standard | self, and whether the caller may "Sign now"
       // (open a self-sign session) on this envelope.

@@ -269,3 +269,27 @@ describe('signer routes', () => {
     expect(toHttp(new SignerNotYetEligibleError('s'), 'r')).toBeInstanceOf(AramoError);
   });
 });
+
+// UAT FP4-07 — automatic reminders `applies`: an Aramo Sign draft, or a send that recorded an
+// allowing verdict; never an envelope sent before S4 (no verdict) or by another application.
+describe('sender detail — auto_reminders.applies (UAT FP4-07)', () => {
+  const sent = { status: 'SENT', sent_at: new Date('2026-11-17T15:30:00Z'), auto_reminders_enabled: true, auto_reminder_count: 0, next_auto_reminder_at: null };
+  it('an Aramo Sign draft: applies', async () => {
+    const { svc } = envelopeService('BUSINESS', ALL_ON, { auto_reminders_enabled: true, auto_reminder_count: 0, next_auto_reminder_at: null });
+    expect((await svc.detail(AUTH, 'e1', 'r')).auto_reminders).toMatchObject({ applies: true });
+  });
+  it('sent before automatic reminders went live (no verdict): does not apply', async () => {
+    const { svc } = envelopeService('BUSINESS', ALL_ON, { ...sent, send_risk_verdict: null });
+    expect((await svc.detail(AUTH, 'e1', 'r')).auto_reminders).toMatchObject({ applies: false, enabled: true, next_at: null });
+  });
+  it('sent with an allowing verdict: applies', async () => {
+    for (const v of ['ALLOWED', 'NOT_GATED']) {
+      const { svc } = envelopeService('BUSINESS', ALL_ON, { ...sent, send_risk_verdict: v });
+      expect((await svc.detail(AUTH, 'e1', 'r')).auto_reminders).toMatchObject({ applies: true });
+    }
+  });
+  it('a draft from another application: does not apply', async () => {
+    const { svc } = envelopeService('BUSINESS', ALL_ON, { source_application: 'aramo-ats', auto_reminders_enabled: true, auto_reminder_count: 0, next_auto_reminder_at: null });
+    expect((await svc.detail(AUTH, 'e1', 'r')).auto_reminders).toMatchObject({ applies: false });
+  });
+});

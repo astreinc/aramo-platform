@@ -5820,6 +5820,8 @@ export interface components {
              * @description When the next automatic reminder goes; null when none is planned (off, draft, closed, or all sent).
              */
             next_at: string | null;
+            /** @description UAT FP4-07 - false when automatic reminders never apply to this envelope (sent before they went live, or by another application); clients then show no reminder line and no switch. True for an Aramo Sign draft. */
+            applies?: boolean;
         };
         SenderEnvelopeDetail: {
             /** Format: uuid */
