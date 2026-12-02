@@ -24,6 +24,42 @@ const prose = (yTop: number): DetectWord[] => 'The parties agree to the terms se
 const page = (n: number, words: DetectWord[]) => ({ page: n, words });
 
 describe('detectFields — label patterns', () => {
+  // UAT 2026-12-02 (Standard Right to Represent) — "Signature of the Talent: ____" is a signature on
+  // its underline, "Name of the Talent: ____" a name, and the "Date: ____" beside them the signing date.
+  it('a label with an "of …:" qualifier takes the underline after the colon, with the label type', () => {
+    const line = (y: number, words: string[], under: number) => {
+      let x = 72;
+      const out: DetectWord[] = [];
+      for (const t of words) {
+        out.push(w(t, x, y, t.length * 5));
+        x += t.length * 5 + 4;
+      }
+      out.push(w('______________________________', x + 2, y, under));
+      return out;
+    };
+    const words = [
+      ...prose(100),
+      ...line(300, ['Name', 'of', 'the', 'Talent:'], 160),
+      ...line(318, ['Signature', 'of', 'the', 'Talent:'], 160),
+      ...line(336, ['Date:'], 120),
+    ];
+    const out = detectFields([page(1, words)], [frame()]).suggestions;
+    // Suggestions are in PDF points, bottom-left origin: a field stands on its underline's baseline.
+    const on = (yTop: number) => out.find((x) => Math.abs(x.y - (H - (yTop + 12))) <= 3);
+    expect(on(300)).toMatchObject({ type: 'SIGNER_NAME', reason: 'label:Name' });
+    expect(on(318)).toMatchObject({ type: 'SIGNATURE', reason: 'label:Signature' });
+    expect(on(336)).toMatchObject({ type: 'SIGN_DATE', reason: 'label:Date' });
+    // Tight form lines: the signature box is held down to its minimum by the underline above, so
+    // the name field on that line survives the overlap check.
+    expect(on(318)!.height).toBeLessThan(50);
+  });
+
+  it('"Name of the company" prose stays prose (no colon within the qualifier)', () => {
+    const words = 'Name of the company that employs the talent is listed below'.split(' ').map((t, i) => w(t, 72 + i * 40, 300, 34));
+    const out = detectFields([page(1, words)], [frame()]).suggestions;
+    expect(out.filter((x) => x.type === 'SIGNER_NAME')).toHaveLength(0);
+  });
+
   it('"Name: ____" puts SIGNER_NAME on the underline; "Title:" beside the label; reasons name the label', () => {
     const p = page(1, [...prose(100), w('Name:', 72, 300, 34), w('____________________', 110, 300, 180), w('Title:', 72, 340, 30)]);
     const { suggestions } = detectFields([p], [frame()]);
