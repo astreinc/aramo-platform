@@ -73,6 +73,7 @@ import { PurgeBanner, PurgeSheet } from '../../features/inbox/PurgeControls';
 import { cancelEnvelopePurge, moveSentToDeleted, purgeOf, queueEnvelopePurge, restoreSentEnvelope } from '../../features/inbox/sentDeleted';
 import { confirmMoveToDeleted } from '../../features/inbox/SwipeActions';
 import { OPEN_STATUSES, type DetailRecipient, type LedgerEvent } from '../../features/inbox/types';
+import { recipientCheckNotes } from '../../features/send/recipientRoles';
 import { EmptyState, ProgressBar, ReasonSheet, Segments } from '../../features/inbox/ui';
 import { MoveToFolderSheet } from '../../features/folders/FolderSheets';
 import type { FolderTarget } from '../../features/folders/foldersApi';
@@ -439,7 +440,7 @@ export function EnvelopeDetailScreen({ route, navigation }: Props) {
           },
         ]}
         accessible
-        accessibilityLabel={`${r.name}${you ? ', you' : ''}${inPerson ? ', in person' : ''}${r.email ? `, ${r.email}` : ''}, ${line.text}${isCurrent ? ', signing now' : ''}`}
+        accessibilityLabel={`${r.name}${you ? ', you' : ''}${inPerson ? ', in person' : ''}${r.email ? `, ${r.email}` : ''}${recipientCheckNotes(r).replaceAll(' · ', ', ')}, ${line.text}${isCurrent ? ', signing now' : ''}`}
       >
         <View style={[styles.avatar, { backgroundColor: recipientColor(i) }]}>
           <Text style={{ color: '#FFFFFF', fontWeight: '600', fontSize: 13 }}>
@@ -461,6 +462,11 @@ export function EnvelopeDetailScreen({ route, navigation }: Props) {
           ) : null}
           {r.email ? (
             <Text style={{ color: t.color.textSecondary, fontSize: 13 }}>{r.email}</Text>
+          ) : null}
+          {recipientCheckNotes(r) !== '' ? (
+            <Text style={{ color: t.color.textSecondary, fontSize: 13 }} testID={`checks-${r.id}`}>
+              {recipientCheckNotes(r).slice(3).replace(/^./, (c) => c.toUpperCase())}
+            </Text>
           ) : null}
           <Text style={{ color: toneColor(line.tone), fontSize: 13 }}>
             {line.text}

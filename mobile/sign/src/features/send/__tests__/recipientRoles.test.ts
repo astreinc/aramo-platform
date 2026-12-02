@@ -161,3 +161,26 @@ describe('recipient role rules (M-A5 §1.4, §2.1, §3.5, §4.1)', () => {
     expect(copyTimingLabel('BOTH')).toBe('Both');
   });
 });
+
+// FP3-05 — the access code and email code shown next to a recipient (Review step + envelope page).
+import { recipientCheckNotes } from '../recipientRoles';
+
+describe('recipientCheckNotes', () => {
+  it('a draft recipient with the email code on reads " · email code"', () => {
+    expect(recipientCheckNotes({ emailOtp: true })).toBe(' · email code');
+  });
+  it('both checks, in the web order', () => {
+    expect(recipientCheckNotes({ accessCodeSet: true, emailOtp: true })).toBe(' · access code · email code');
+  });
+  it('a pending access code change wins over the stored flag', () => {
+    expect(recipientCheckNotes({ accessCodeSet: true, accessCode: null })).toBe('');
+    expect(recipientCheckNotes({ accessCodeSet: false, accessCode: '4821' })).toBe(' · access code');
+  });
+  it("the server's recipient fields", () => {
+    expect(recipientCheckNotes({ access_code_set: true, email_otp_required: true })).toBe(' · access code · email code');
+    expect(recipientCheckNotes({ access_code_set: false, email_otp_required: null })).toBe('');
+  });
+  it('nothing set reads nothing', () => {
+    expect(recipientCheckNotes({})).toBe('');
+  });
+});

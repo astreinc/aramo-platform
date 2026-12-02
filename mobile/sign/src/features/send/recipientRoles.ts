@@ -257,3 +257,21 @@ export function recipientsToWire(list: readonly DraftRecipient[]): RecipientWire
 /** Sender-facing copy for the role rules (client checks and the server's reasons): C3 — the
  * one copy in @aramo/sign-client (the shared refusal map includes it). */
 export const ROLE_COPY = RECIPIENT_COPY;
+
+/**
+ * FP3-05 (SIGN-FREE-PARITY-1 S3 + the access code) — the sender-set checks on a recipient, as the
+ * web review row writes them: " · access code" and " · email code" ('' when none). One place for
+ * the app's Review step (a draft recipient) and the envelope page (the server's recipient).
+ */
+export function recipientCheckNotes(r: {
+  readonly accessCodeSet?: boolean;
+  readonly accessCode?: string | null;
+  readonly emailOtp?: boolean;
+  readonly access_code_set?: boolean | null;
+  readonly email_otp_required?: boolean | null;
+}): string {
+  // A pending change wins over the stored flag: a string sets the code, null removes it.
+  const accessCode = r.accessCode !== undefined ? r.accessCode !== null && r.accessCode !== '' : r.accessCodeSet === true || r.access_code_set === true;
+  const emailCode = r.emailOtp === true || r.email_otp_required === true;
+  return `${accessCode ? ' · access code' : ''}${emailCode ? ' · email code' : ''}`;
+}
