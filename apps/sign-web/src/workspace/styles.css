@@ -935,11 +935,13 @@ a.sg-row:hover {
   --fpe-danger: var(--bad);
   --fpe-radius: 8px;
   --fpe-panel-width: 260px;
+  /* UAT 2026-12-03 — the side panels pin under the app's sticky top bar (.sg-top, 56px). */
+  --fpe-sticky-top: 56px;
   display: flex;
   flex-direction: column;
   border: 1px solid var(--line);
   border-radius: 12px;
-  overflow: hidden;
+  overflow: clip;
 }
 .sg-prepare .fpe-h {
   font-size: 11px;

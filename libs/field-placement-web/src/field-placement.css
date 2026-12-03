@@ -46,7 +46,9 @@
   grid-template-rows: minmax(0, 1fr);
   flex: 1;
   min-height: 0;
-  overflow: hidden;
+  /* UAT 2026-12-03 — clip (not hidden): it does not make a scroll box, so the panels below can
+     stick to the window when the page itself scrolls. */
+  overflow: clip;
   background: var(--fpe-canvas);
 }
 .fpe-panel {
@@ -55,6 +57,14 @@
   padding: 14px;
   overflow: auto;
   min-height: 0;
+  /* UAT 2026-12-03 (field types and Field properties out of reach on page 2+) — both side panels
+     stay in view while the document scrolls: pinned under the host's sticky header
+     (--fpe-sticky-top), never taller than the window, scrolling on their own. When the editor
+     already fits the window (fitHeight) this changes nothing. */
+  position: sticky;
+  top: var(--fpe-sticky-top, 0px);
+  align-self: start;
+  max-height: calc(100vh - var(--fpe-sticky-top, 0px));
 }
 .fpe-panel--right { border-right: 0; border-left: 1px solid var(--fpe-line); }
 .fpe-section + .fpe-section, .fpe-panel > * + .fpe-section { margin-top: 14px; }
@@ -247,7 +257,7 @@
 @media (max-width: 1100px) {
   .fpe-root { height: auto !important; flex: none; }
   .fpe-body { grid-template-columns: 1fr; grid-template-rows: none; overflow: visible; }
-  .fpe-panel, .fpe-panel--right { border: 0; border-bottom: 1px solid var(--fpe-line); overflow: visible; }
+  .fpe-panel, .fpe-panel--right { border: 0; border-bottom: 1px solid var(--fpe-line); overflow: visible; position: static; max-height: none; }
   .fpe-center { overflow: visible; }
 }
 
