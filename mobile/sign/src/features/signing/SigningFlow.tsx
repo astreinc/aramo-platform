@@ -426,9 +426,9 @@ export function SigningFlow(props: SigningFlowProps) {
     if (effect.kind === 'adopt') setAdoptFor({ fieldId: effect.fieldId, target: effect.target });
     else if (effect.kind === 'text') {
       setTextFor({ fieldId: effect.fieldId, initial: effect.initial });
-    } else if (next.currentId && next.currentId !== f.field_id) {
-      focusField(next.currentId);
     }
+    // UAT TPL-05 — a fill never scrolls the page (as on the web page): the signer stays where
+    // they are; Start / Next field / a blocked Finish are what move the screen.
   }
 
   async function onAdopted(r: AdoptResult): Promise<void> {
@@ -443,7 +443,6 @@ export function SigningFlow(props: SigningFlowProps) {
         () => undefined,
       );
     }
-    focusField(next.currentId);
   }
 
   // SIG-11 A1-3 — "Fill from my profile": every offer fills its empty field in one tap; the
@@ -483,7 +482,6 @@ export function SigningFlow(props: SigningFlowProps) {
     const next = takeProfileOffer(stateRef.current, fieldId);
     commit(next);
     setTextFor(null);
-    if (next.currentId && next.currentId !== fieldId) focusField(next.currentId);
   }
 
   function onNext(): void {
@@ -1436,7 +1434,6 @@ export function SigningFlow(props: SigningFlowProps) {
                 const next = setText(stateRef.current, textFor.fieldId, value);
                 commit(next);
                 setTextFor(null);
-                if (next.currentId && next.currentId !== textFor.fieldId) focusField(next.currentId);
               }}
             />
             </>
