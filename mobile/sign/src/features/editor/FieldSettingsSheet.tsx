@@ -25,6 +25,7 @@ import {
   type FieldOptions,
   type FieldValidation,
   toggleOneOfValue,
+  boxFitHint,
 } from '@aramo/sign-client';
 
 import { Button } from '../../components/Button';
@@ -211,8 +212,15 @@ export function GeneralSettings({
   const issue = settingsIssue(field, senderFilledEnabled);
   const valueIssue = senderValueIssue(field);
   const labelHere = has('label') && field.type !== 'CHECKBOX' && field.type !== 'RADIO';
+  // TEXT-FIT-1 TF-6 — how much of a signer's text this box holds on the signed PDF.
+  const fitHint = boxFitHint({ field_type: field.type, width: field.width, height: field.height, font_size: field.fontSize ?? null });
   return (
     <View style={styles.body} testID="field-settings-general">
+      {fitHint !== null ? (
+        <Text testID="field-fit-hint" style={secondary}>
+          {fitHint}
+        </Text>
+      ) : null}
       {labelHere ? (
         <CommitInput testID="field-label" label="Label" value={field.label ?? ''} maxLength={MAX_LABEL} onCommit={(label) => dispatch({ type: 'setLabel', key: field.key, label })} />
       ) : null}

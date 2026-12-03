@@ -32,6 +32,8 @@ import {
   signerInputKind,
   signerClearRefusal,
   signerValueProblem,
+  acceptTextEdit,
+  textFitMeter,
   SIGNER_CODE_COPY,
   SIGNER_CODE_LOCKED,
   signerCodeMethodOf,
@@ -651,9 +653,11 @@ export function FieldDialog({
     'aria-required': field.required,
   } as const;
   const change = (next: string) => {
-    setV(next);
+    // TEXT-FIT-1 TF-4 — one more character into a full box is not accepted (the meter says why).
+    setV((prev) => acceptTextEdit(field, prev, next));
     if (error !== null) setError(null);
   };
+  const meter = kind === 'multiline' || kind === 'text' || kind === 'number' ? textFitMeter(field, v) : null;
   const apply = async () => {
     const value = normalizeSignerInput(field, v);
     const problem = signerValueProblem(field, value);
@@ -736,7 +740,11 @@ export function FieldDialog({
             Shown on the document as {preview}
           </p>
         ) : null}
-        {kind === 'multiline' && limit !== null ? (
+        {meter !== null ? (
+          <p className={`sg-fieldedit__count${meter.state === 'room' ? '' : ' sg-fieldedit__count--full'}`} aria-live="polite" data-testid="sg-fit">
+            {meter.text}
+          </p>
+        ) : kind === 'multiline' && limit !== null ? (
           <p className="sg-fieldedit__count" aria-live="polite" data-testid="sg-count">
             {v.length} / {limit}
           </p>
@@ -756,7 +764,7 @@ export function FieldDialog({
             Clear answer
           </Btn>
         ) : (
-          <Btn disabled={saving || v.trim().length === 0} onClick={() => void apply()}>
+          <Btn disabled={saving || v.trim().length === 0 || meter?.state === 'over'} onClick={() => void apply()}>
             Apply
           </Btn>
         )}

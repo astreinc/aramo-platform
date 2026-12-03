@@ -86,3 +86,10 @@ export function boxLineCapacity(box: TextFitBox, fixedSize?: number | null): num
   const size = fixedOf(fixedSize) ?? TEXT_BOX_MIN_SIZE;
   return Math.max(0, Math.floor(Math.max(0, box.height) / (size * TEXT_BOX_LINE_HEIGHT)));
 }
+
+/** TF-6 — the sender's hint for a text box of this size (both field editors), or null for other types. */
+export function boxFitHint(f: { readonly field_type: string; readonly width: number; readonly height: number; readonly font_size?: number | null }): string | null {
+  if (f.field_type !== 'MULTILINE_TEXT' && f.field_type !== 'TEXT') return null;
+  const n = Math.max(1, boxLineCapacity({ width: f.width, height: f.height }, f.font_size ?? null));
+  return `Fits about ${n} ${n === 1 ? 'line' : 'lines'}`;
+}

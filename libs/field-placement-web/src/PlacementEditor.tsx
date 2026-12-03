@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
-import { suggestionReasonText, type FieldSurface, type FieldTypeKey } from '@aramo/sign-fields';
+import { boxFitHint, suggestionReasonText, type FieldSurface, type FieldTypeKey } from '@aramo/sign-fields';
 
 import { PlacementPages, defaultFace, pageSlotsOf, type FieldFace, type PageRenderer, type PageSlot } from './PlacementPages';
 import { GRID_STEP, SNAP_DISTANCE_PX, intersects, rectFromPoints, type AlignEdge, type SnapOptions } from './lib/arrange';
@@ -1298,6 +1298,12 @@ export function PlacementEditor(props: PlacementEditorProps) {
                   ) : null}{' '}
                   · page {selected.page + 1} · {Math.round(selected.width)} × {Math.round(selected.height)} pt
                 </p>
+                {/* TEXT-FIT-1 TF-6 — how much a signer's text this box holds on the signed PDF. */}
+                {boxFitHint({ field_type: selected.type, width: selected.width, height: selected.height, font_size: selected.settings.fontSize }) !== null ? (
+                  <p className="fpe-note" data-testid={`${p}-fit-hint`}>
+                    {boxFitHint({ field_type: selected.type, width: selected.width, height: selected.height, font_size: selected.settings.fontSize })}
+                  </p>
+                ) : null}
                 {selected.locked === true ? (
                   <p className="fpe-note" data-testid={`${p}-field-locked`}>
                     This field type can’t be edited here. It is kept as it is; you can delete it.

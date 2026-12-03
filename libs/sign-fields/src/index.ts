@@ -261,6 +261,7 @@ export {
   fieldHasTextFit,
   fieldTextFit,
   boxLineCapacity,
+  boxFitHint,
   type TextFit,
   type TextFitBox,
   type TextFitField,

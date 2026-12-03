@@ -161,3 +161,13 @@ describe('PlacementEditor — Phase 3 types and settings', () => {
     expect(screen.queryByTestId('fpe-validation')).toBeNull();
   });
 });
+
+describe('TEXT-FIT-1 TF-6 — the sender sees how much a text box holds', () => {
+  it('a selected multi-line or text box says "Fits about N lines"; other types say nothing', () => {
+    setup();
+    place('MULTILINE_TEXT');
+    expect(screen.getByTestId('fpe-fit-hint')).toHaveTextContent(/^Fits about \d+ lines?$/);
+    place('SIGNATURE');
+    expect(screen.queryByTestId('fpe-fit-hint')).toBeNull();
+  });
+});
