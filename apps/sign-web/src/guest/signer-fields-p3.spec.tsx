@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { textFitMeter } from '@aramo/sign-client';
+import { textFit } from '@aramo/sign-fields';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { App } from './App.js';
@@ -234,8 +234,7 @@ describe('TEXT-FIT-1 TF-4 — text must fit its box', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Notes' });
     const area = within(dialog).getByLabelText('Notes (optional)') as HTMLTextAreaElement;
     // The fullest value, found with the same shared rule the page uses.
-    let v = 'Start';
-    while (textFitMeter(notes as never, v)?.state !== 'full') v += 'e';
+    const v = `Start${'e'.repeat(textFit({ value: 'Start', box: { width: 200, height: 40 } }).remaining)}`;
     fireEvent.change(area, { target: { value: v } });
     expect(within(dialog).getByTestId('sg-fit')).toHaveTextContent('The box is full');
     fireEvent.change(area, { target: { value: `${v}e` } });

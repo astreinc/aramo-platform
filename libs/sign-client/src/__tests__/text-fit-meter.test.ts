@@ -1,7 +1,9 @@
 // TEXT-FIT-1 (LOCKED) TF-4 / TF-6 — the shared meter, edit rule and sender hint.
-import { TEXT_FIT_COPY, acceptTextEdit, boxFitHint, signerValueProblem, textFitMeter } from '../index.js';
+import { TEXT_FIT_COPY, acceptTextEdit, boxFitHint, signerValueProblem, textFit, textFitMeter } from '../index.js';
 
 const box = { field_type: 'MULTILINE_TEXT', width: 200, height: 40 };
+// The fullest value: the meter's own room estimate, filled in one step (no per-character loop).
+const fullValue = (): string => `Start${'e'.repeat(textFit({ value: 'Start', box }).remaining)}`;
 const lines = (n: number) => Array.from({ length: n }, (_, i) => `Point ${i + 1}`).join('\n');
 
 describe('TEXT-FIT-1 meter', () => {
@@ -12,8 +14,7 @@ describe('TEXT-FIT-1 meter', () => {
   });
 
   it('reaches "The box is full" exactly at the limit', () => {
-    let v = 'Start';
-    for (let i = 0; i < 2000 && textFitMeter(box, v)!.state === 'room'; i += 1) v += 'e';
+    const v = fullValue();
     expect(textFitMeter(box, v)).toEqual({ state: 'full', text: TEXT_FIT_COPY.full });
   });
 
@@ -25,8 +26,7 @@ describe('TEXT-FIT-1 meter', () => {
 
 describe('TEXT-FIT-1 edit rule (D-4)', () => {
   it('one more typed character into a full box is not accepted', () => {
-    let v = 'Start';
-    while (textFitMeter(box, v)!.state !== 'full') v += 'e';
+    const v = fullValue();
     expect(acceptTextEdit(box, v, `${v}e`)).toBe(v);
   });
 

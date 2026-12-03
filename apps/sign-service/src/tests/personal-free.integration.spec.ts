@@ -343,37 +343,50 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('sign-service — 
 
   // ── young-account checks ──────────────────────────────────────────────────────
 
-  it('young account: a first send to several recipients asks for phone assurance (step-up)', async () => {
+  // PERSONAL-NO-SMS-1 (LOCKED) — no SMS can reach these senders (the sender step-up switch is off):
+  // the phone-step findings are waived and kept as evidence (NS-1/NS-3), and a young account sends
+  // at most 3 envelopes a day to at most 3 signers each (NS-2).
+  const waivedEvents = async (tenant_id: string) =>
+    (
+      await db.query(
+        `SELECT event_payload FROM identity."IdentityAuditEvent" WHERE tenant_id = $1 AND event_type = 'identity.personal.risk.step_up_required' ORDER BY created_at`,
+        [tenant_id],
+      )
+    ).rows.map((r: { event_payload: Record<string, unknown> }) => r.event_payload);
+
+  it('young account without SMS: a first send to several recipients goes out; the finding is kept as evidence, not review', async () => {
     const p = await tenant('PERSONAL');
     await riskState(p.id);
     const id = await draft(p.a, { recipients: 2 });
-    await expect(send(p.a, id)).rejects.toMatchObject({ context: { details: { reason: 'phone_verification_required' } } });
-    const s = await risk.riskStateOf(p.id);
-    expect(s).toMatchObject({ state: 'clear', step_up_required: true, phone_verified_at: null });
-    // Phone assurance (only a real phone check sets it) satisfies the step-up.
-    await risk.markPhoneVerified(p.id, '+14155550100');
     await expect(send(p.a, id)).resolves.toMatchObject({ status: 'SENT' });
+    expect(await risk.riskStateOf(p.id)).toMatchObject({ state: 'clear', step_up_required: false, phone_verified_at: null });
+    expect(await waivedEvents(p.id)).toEqual([expect.objectContaining({ reason: 'young_account_first_send_several_recipients', sms_available: false, waived: 'no_sms' })]);
   });
 
-  it('young account: a link in the PDF asks for phone assurance', async () => {
+  it('young account without SMS: a link in the PDF goes out (evidence only)', async () => {
     const p = await tenant('PERSONAL');
     await riskState(p.id);
     const id = await draft(p.a, { text: 'Sign here then visit https://pay.example.test/now' });
-    await expect(send(p.a, id)).rejects.toMatchObject({ context: { details: { reason: 'phone_verification_required' } } });
-    expect((await risk.riskStateOf(p.id))?.step_up_required).toBe(true);
+    await expect(send(p.a, id)).resolves.toMatchObject({ status: 'SENT' });
+    expect((await risk.riskStateOf(p.id))?.step_up_required).toBe(false);
+    expect(await waivedEvents(p.id)).toEqual([expect.objectContaining({ reason: 'young_account_pdf_links', waived: 'no_sms' })]);
   });
 
-  it('young account, SMS unavailable: a step-up check routes the account to review instead (PO "Review replaces phone")', async () => {
-    sms.on = false;
+  it('young account without SMS: the 4th send in a day and a 4th signer are refused (young_account_limit); nothing is recorded against the account', async () => {
     const p = await tenant('PERSONAL');
     await riskState(p.id);
-    const id = await draft(p.a, { recipients: 2 });
-    await expect(send(p.a, id)).rejects.toMatchObject({ context: { details: { reason: 'personal_review_pending' } } });
-    expect(await risk.riskStateOf(p.id)).toMatchObject({ state: 'review', step_up_required: true, reason: 'step_up_phone_unavailable', phone_verified_at: null });
-    // An operator clearing that review lifts the phone step, never phone assurance; the send then goes.
-    const cleared = await risk.clearReview(p.id, randomUUID(), 'reviewed');
-    expect(cleared).toMatchObject({ state: 'clear', step_up_required: false, step_up_cleared_by: 'review', phone_verified_at: null });
-    await expect(send(p.a, id)).resolves.toMatchObject({ status: 'SENT' });
+    await expect(send(p.a, await draft(p.a, { recipients: 4 }))).rejects.toMatchObject({ statusCode: 422, context: { details: { reason: 'young_account_limit', limit: 'signers' } } });
+    for (let i = 0; i < 3; i += 1) await expect(send(p.a, await draft(p.a))).resolves.toMatchObject({ status: 'SENT' });
+    await expect(send(p.a, await draft(p.a))).rejects.toMatchObject({ statusCode: 429, context: { details: { reason: 'young_account_limit', limit: 'daily' } } });
+    expect(await risk.riskStateOf(p.id)).toMatchObject({ state: 'clear', step_up_required: false });
+  });
+
+  it('a phone-verified young account keeps the old rules (no limits, no waiver)', async () => {
+    const p = await tenant('PERSONAL');
+    await riskState(p.id);
+    await risk.markPhoneVerified(p.id, '+14155550100');
+    await expect(send(p.a, await draft(p.a, { recipients: 4 }))).resolves.toMatchObject({ status: 'SENT' });
+    expect(await waivedEvents(p.id)).toEqual([]);
   });
 
   it('young account: lure wording in the title queues the account for review', async () => {

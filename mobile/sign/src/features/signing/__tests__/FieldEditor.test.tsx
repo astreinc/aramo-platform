@@ -4,7 +4,7 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { AccessibilityInfo } from 'react-native';
 
-import { textFitMeter } from '@aramo/sign-client';
+import { textFit } from '@aramo/sign-client';
 
 import { FieldEditor } from '../FieldEditor';
 import type { SigningField } from '../signingMachine';
@@ -123,8 +123,7 @@ describe('FieldEditor', () => {
     it('one more character into a full box is not accepted', () => {
       show(notes());
       const input = screen.getByTestId('text-field-input');
-      let v = 'Start';
-      while (textFitMeter(notes(), v)?.state !== 'full') v += 'e';
+      const v = `Start${'e'.repeat(textFit({ value: 'Start', box: { width: 200, height: 40 } }).remaining)}`;
       fireEvent.changeText(input, v);
       expect(screen.getByTestId('field-editor-fit')).toHaveTextContent('The box is full');
       fireEvent.changeText(input, `${v}e`);

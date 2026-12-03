@@ -47,4 +47,4 @@ export function acceptTextEdit(f: TextFitMeterField, previous: string, next: str
 }
 
 /** TF-6 — the sender's hint lives in @aramo/sign-fields (the web field editor reads that lib). */
-export { boxFitHint } from '@aramo/sign-fields';
+export { boxFitHint, textFit } from '@aramo/sign-fields';

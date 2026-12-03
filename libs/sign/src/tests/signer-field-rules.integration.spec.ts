@@ -56,6 +56,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('M-A6 §2 Name and
 
   // One sent envelope: signer A (Alex Rivera) holds `fields`; signer B (Blake)
   // holds one filled TEXT field A must never see. Returns A's accepted session.
+  // TEXT-FIT-1 — a typed value must fit its box: check marks keep 14×14, text gets a real width.
+  const CHECK_TYPES = new Set(['CHECKBOX', 'RADIO', 'ACKNOWLEDGEMENT']);
   async function signerA(fields: FieldSpec[], svc: EsignService = service): Promise<{ ctx: SessionContext; ids: Map<string, string>; envelopeId: string; signerId: string }> {
     const env = await repo.createEnvelope({ tenant_id: TENANT, subject: 'Boxes', execution_mode: 'MULTI_SIGNATURE', created_by: ACTOR });
     const doc = await repo.addDocument({
@@ -67,7 +69,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('M-A6 §2 Name and
     const ids = new Map<string, string>();
     let y = 60;
     for (const f of fields) {
-      const row = await repo.addField({ tenant_id: TENANT, envelope_document_id: doc.id, signer_id: a.id, field_type: f.field_type, page_number: 0, x: 72, y: (y += 30), width: 14, height: 14, required: f.required ?? true });
+      const row = await repo.addField({ tenant_id: TENANT, envelope_document_id: doc.id, signer_id: a.id, field_type: f.field_type, page_number: 0, x: 72, y: (y += 30), width: CHECK_TYPES.has(f.field_type) ? 14 : 160, height: 14, required: f.required ?? true });
       await prisma.signatureField.update({
         where: { id: row.id },
         data: { label: f.label ?? null, group_key: f.group_key ?? null, group_rule: f.group_rule ?? null, min_selected: f.min_selected ?? null, name_mode: f.name_mode ?? null },
