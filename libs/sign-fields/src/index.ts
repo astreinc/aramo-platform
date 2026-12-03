@@ -253,6 +253,18 @@ export {
   type TextBoxLayout,
   type ScreenTextFit,
 } from './lib/text-layout.js';
+// TEXT-FIT-1 (LOCKED) TF-1 / TF-2 / TF-6 — typed text must fit its box as the PDF prints it.
+export { HELVETICA_WIDTHS, helveticaWidth, sanitizeForStamp } from './lib/helvetica-widths.js';
+export {
+  TEXT_FIT_FIELD_TYPES,
+  textFit,
+  fieldHasTextFit,
+  fieldTextFit,
+  boxLineCapacity,
+  type TextFit,
+  type TextFitBox,
+  type TextFitField,
+} from './lib/text-fit.js';
 // TEMPLATES-PARITY-1 item 6 — a field label's size inside its box (both field editors).
 export {
   FIELD_LABEL_FONT_MAX,

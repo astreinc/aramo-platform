@@ -1038,7 +1038,11 @@ paths:
         multiline_text_too_long, validation_email_failed, validation_phone_failed,
         validation_us_zip_failed, validation_max_length_failed, validation_number_range_failed or
         validation_date_range_failed; a sender-filled or read-only field is refused with
-        field_read_only. Completion refuses an unchosen required radio group with
+        field_read_only. TEXT-FIT-1 (LOCKED) TF-3 — a typed text (TEXT, MULTILINE_TEXT, NUMBER,
+        EMAIL, TITLE, COMPANY, FIRST_NAME, LAST_NAME, a typed SIGNER_NAME) that the signed PDF
+        could not show in full inside the field's box (Helvetica, 11pt down to 7pt, or the
+        field's fixed font_size) is refused with text_does_not_fit; completion refuses a held
+        value that no longer fits the same way, naming the field. Completion refuses an unchosen required radio group with
         radio_group_select_one.
         FIELD-PARITY-2 B-5 — a field whose condition is not met is refused with field_hidden, and
         every value change clears the fields it hides. B-6 follow-up — value null CLEARS a value
@@ -1120,7 +1124,10 @@ paths:
         checkbox_required_unchecked, checkbox_group_select_one or checkbox_group_min_selected
         (with details.group_key for a group); FIELD-PARITY-1 P3 — radio_group_select_one for a
         radio group (exactly one chosen when required, never more than one). A sender-filled
-        field is the sender's and never blocks completion. The server fills every SIGNER_PROFILE name field
+        field is the sender's and never blocks completion. TEXT-FIT-1 (LOCKED) TF-3 — a held typed value
+        that the signed PDF could not show in full inside its box is refused (400
+        VALIDATION_ERROR, details.reason text_does_not_fit, naming the field), so the signer
+        shortens it before signing. The server fills every SIGNER_PROFILE name field
         of the signer when they complete. Client Rule Consolidation C0-2 — the server also
         stamps every SIGN_DATE field of the signer when they complete: the signer's calendar
         date in time_zone (UTC when absent or not recognised), in the date_format stamped on

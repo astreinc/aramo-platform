@@ -5,6 +5,8 @@
 // (FIELD-PARITY-1 P0-2). Pure TypeScript: no pdf-lib, no DOM — the caller passes the
 // font's width measure.
 
+import { helveticaWidth, sanitizeForStamp } from './helvetica-widths.js';
+
 // Greedy word-wrap of `text` to `maxWidth` using the supplied width measure (the
 // embedded font's widthOfTextAtSize). Explicit newlines start a new line (an empty
 // source line is kept as a blank line); runs of spaces collapse to one; a single
@@ -156,13 +158,14 @@ export function signerTextFit(input: {
   const fixed = typeof input.fixedSize === 'number' && input.fixedSize > 0 ? input.fixedSize : undefined;
   const box = { x: 0, y: 0, width: Math.max(1, input.box.width), height: Math.max(1, input.box.height) };
   if (fieldTextWraps(input.fieldType)) {
-    const layout = layoutTextInBox(input.value, estimatedTextWidth, box, fixed);
+    // TEXT-FIT-1 TF-1 — the stamper's own font widths (no longer an estimate).
+    const layout = layoutTextInBox(sanitizeForStamp(input.value), helveticaWidth, box, fixed);
     return { fontSize: layout.size * scale, pointSize: layout.size, wraps: true, lines: Math.max(1, layout.lines.length) };
   }
   const one = input.value.replace(/\s+/g, ' ').trim();
   const smallest = fixed ?? TEXT_BOX_MIN_SIZE;
   const maxWidth = Math.max(1, box.width - 2 * TEXT_BOX_PADDING);
   let size = fixed ?? TEXT_BOX_MAX_SIZE;
-  while (size > smallest && (estimatedTextWidth(one, size) > maxWidth || size * TEXT_BOX_LINE_HEIGHT > box.height)) size -= 1;
+  while (size > smallest && (helveticaWidth(sanitizeForStamp(one), size) > maxWidth || size * TEXT_BOX_LINE_HEIGHT > box.height)) size -= 1;
   return { fontSize: size * scale, pointSize: size, wraps: false, lines: 1 };
 }
