@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import {
   DEFAULT_MONEY_CURRENCY,
   DEFAULT_MONEY_DECIMALS,
@@ -11,6 +12,8 @@ import {
   NUMBER_DECIMALS_MAX,
   VALIDATIONS_BY_TYPE,
   fieldValueRefusal,
+  CONDITION_ONE_OF_COPY,
+  toggleOneOfValue,
   type DropdownChoice,
   type FieldOptions,
   type FieldSetting,
@@ -474,6 +477,36 @@ function ConditionSettings({
   );
 }
 
+/** UAT 2026-12-03 — "one of" answers: every box stays a normal, clickable box (a disabled
+ * checked box reads as faded); unticking the last one is refused with the shared message. */
+function OneOfRule({ condition: c, trigger, idPrefix: p, onChange }: { readonly condition: NonNullable<PlacedField['settings']['condition']>; readonly trigger: PlacedField; readonly idPrefix: string; readonly onChange: (patch: SettingsPatch) => void }) {
+  const [keptOne, setKeptOne] = useState(false);
+  const values = new Set(c.values ?? []);
+  const choices = triggerChoices(trigger);
+  const toggle = (v: string, on: boolean): void => {
+    const r = toggleOneOfValue(choices.map((ch) => ch.value), c.values ?? [], v, on);
+    setKeptOne(r.kept_one);
+    if (!r.kept_one) onChange({ condition: { trigger_key: c.trigger_key, when: 'one_of', values: [...r.values] } });
+  };
+  return (
+    <fieldset className="fpe-fieldset" data-testid={`${p}-condition-rule`}>
+      <legend className="fpe-label">…when the signer picks one of</legend>
+      <p className="fpe-faint" data-testid={`${p}-condition-hint`}>{CONDITION_ONE_OF_COPY.hint}</p>
+      {choices.map((ch, i) => (
+        <label key={ch.value} className="fpe-choicecheck">
+          <input type="checkbox" checked={values.has(ch.value)} onChange={(e) => toggle(ch.value, e.target.checked)} data-testid={`${p}-condition-value-${i}`} />
+          {ch.label}
+        </label>
+      ))}
+      {keptOne ? (
+        <p className="fpe-note" role="status" data-testid={`${p}-condition-keep-one`}>
+          {CONDITION_ONE_OF_COPY.keep_one}
+        </p>
+      ) : null}
+    </fieldset>
+  );
+}
+
 /** The rule of a condition, as its trigger's type offers it. */
 function ConditionRule({ field, trigger, idPrefix: p, onChange }: { readonly field: PlacedField; readonly trigger: PlacedField; readonly idPrefix: string; readonly onChange: (patch: SettingsPatch) => void }) {
   const c = field.settings.condition!;
@@ -486,29 +519,7 @@ function ConditionRule({ field, trigger, idPrefix: p, onChange }: { readonly fie
         </p>
       );
     }
-    const values = new Set(c.values ?? []);
-    const choices = triggerChoices(trigger);
-    const toggle = (v: string, on: boolean): void => {
-      const next = choices.map((ch) => ch.value).filter((x) => (x === v ? on : values.has(x)));
-      if (next.length > 0) onChange({ condition: { trigger_key: c.trigger_key, when: 'one_of', values: next } });
-    };
-    return (
-      <fieldset className="fpe-fieldset" data-testid={`${p}-condition-rule`}>
-        <legend className="fpe-label">…when the signer picks one of</legend>
-        {choices.map((ch, i) => (
-          <label key={ch.value} className="fpe-choicecheck">
-            <input
-              type="checkbox"
-              checked={values.has(ch.value)}
-              disabled={values.has(ch.value) && values.size === 1}
-              onChange={(e) => toggle(ch.value, e.target.checked)}
-              data-testid={`${p}-condition-value-${i}`}
-            />
-            {ch.label}
-          </label>
-        ))}
-      </fieldset>
-    );
+    return <OneOfRule condition={c} trigger={trigger} idPrefix={p} onChange={onChange} />;
   }
   return (
     <label className="fpe-row">

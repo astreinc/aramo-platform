@@ -110,6 +110,8 @@ export {
   orphanedConditionIndexes,
   startingCondition,
   usableTriggerIndexes,
+  CONDITION_ONE_OF_COPY,
+  toggleOneOfValue,
   type FieldConditionRefusalReason,
   type ConditionalFieldLike,
   type FieldConditionIssue,

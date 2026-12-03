@@ -121,6 +121,13 @@ describe('FieldEditor — Show only when… (Send flow)', () => {
     fireEvent.press(screen.getByTestId('condition-value-1'));
     await waitFor(() => expect(byKey('co')?.condition).toEqual({ trigger_key: 'plan', when: 'one_of', values: ['basic', 'Pro'] }));
     expect(screen.queryByTestId('condition-issue')).toBeNull();
+    // UAT 2026-12-03 — unticking down to one works; unticking the last one is refused with the shared message.
+    fireEvent.press(screen.getByTestId('condition-value-0'));
+    await waitFor(() => expect(byKey('co')?.condition).toEqual({ trigger_key: 'plan', when: 'one_of', values: ['Pro'] }));
+    expect(screen.queryByTestId('condition-keep-one')).toBeNull();
+    fireEvent.press(screen.getByTestId('condition-value-1'));
+    expect(await screen.findByTestId('condition-keep-one')).toHaveTextContent(/Keep at least one answer ticked/);
+    expect(byKey('co')?.condition).toEqual({ trigger_key: 'plan', when: 'one_of', values: ['Pro'] });
     fireEvent.press(screen.getByTestId('condition-always'));
     await waitFor(() => expect(byKey('co')?.condition).toBeNull());
   });

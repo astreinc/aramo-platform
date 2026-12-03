@@ -12,6 +12,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, TextInput, View, Pressable } from 'react-native';
 import {
+  CONDITION_ONE_OF_COPY,
   DEFAULT_MONEY_CURRENCY,
   DROPDOWN_CHOICES_MAX,
   FIELD_FONT_SIZE_MAX,
@@ -23,6 +24,7 @@ import {
   type DropdownChoice,
   type FieldOptions,
   type FieldValidation,
+  toggleOneOfValue,
 } from '@aramo/sign-client';
 
 import { Button } from '../../components/Button';
@@ -420,6 +422,8 @@ export function ConditionSettings({
 function ConditionRule({ field, trigger, set }: { readonly field: EditorField; readonly trigger: EditorField; readonly set: (c: EditorField['condition']) => void }) {
   const t = useTheme();
   const secondary = { color: t.color.textSecondary, fontFamily: t.font.family, fontSize: 14 };
+  // UAT 2026-12-03 — unticking the last answer was silently ignored; now it says why (shared words).
+  const [keptOne, setKeptOne] = useState(false);
   const c = field.condition;
   if (!c) return null;
   if (c.when === 'chosen') {
@@ -433,18 +437,24 @@ function ConditionRule({ field, trigger, set }: { readonly field: EditorField; r
     const values = new Set(c.values ?? []);
     const choices = cleanChoices(trigger.options?.choices);
     const toggle = (v: string) => {
-      const on = !values.has(v);
-      const next = choices.map((ch) => ch.value).filter((x) => (x === v ? on : values.has(x)));
-      if (next.length > 0) set({ trigger_key: c.trigger_key, when: 'one_of', values: next });
+      const r = toggleOneOfValue(choices.map((ch) => ch.value), c.values ?? [], v, !values.has(v));
+      setKeptOne(r.kept_one);
+      if (!r.kept_one) set({ trigger_key: c.trigger_key, when: 'one_of', values: [...r.values] });
     };
     return (
       <>
         <Text style={secondary}>…when the signer picks one of</Text>
+        <Text testID="condition-hint" style={secondary}>{CONDITION_ONE_OF_COPY.hint}</Text>
         <View style={styles.row} testID="condition-rule">
           {choices.map((ch, i) => (
             <Chip key={ch.value} testID={`condition-value-${i}`} title={ch.label} selected={values.has(ch.value)} onPress={() => toggle(ch.value)} />
           ))}
         </View>
+        {keptOne ? (
+          <Text testID="condition-keep-one" accessibilityLiveRegion="polite" style={secondary}>
+            {CONDITION_ONE_OF_COPY.keep_one}
+          </Text>
+        ) : null}
       </>
     );
   }

@@ -69,7 +69,20 @@ describe('PlacementEditor — Show only when… (B-7)', () => {
     expect(byId('co').settings.condition).toEqual({ trigger_key: 'plan', when: 'one_of', values: ['basic', 'pro'] });
     expect(screen.getByTestId('fpe-condition-value-0')).not.toBeDisabled();
     fireEvent.click(screen.getByTestId('fpe-condition-value-0'));
-    expect(screen.getByTestId('fpe-condition-value-1')).toBeDisabled();
+    expect(byId('co').settings.condition).toEqual({ trigger_key: 'plan', when: 'one_of', values: ['pro'] });
+    // UAT 2026-12-03 — the last ticked box is never disabled (it read as faded); unticking it is
+    // refused with the shared message and the rule keeps it.
+    expect(screen.getByTestId('fpe-condition-value-1')).not.toBeDisabled();
+    expect(screen.getByTestId('fpe-condition-value-1')).toBeChecked();
+    expect(screen.queryByTestId('fpe-condition-keep-one')).toBeNull();
+    fireEvent.click(screen.getByTestId('fpe-condition-value-1'));
+    expect(byId('co').settings.condition).toEqual({ trigger_key: 'plan', when: 'one_of', values: ['pro'] });
+    expect(screen.getByTestId('fpe-condition-value-1')).toBeChecked();
+    expect(screen.getByTestId('fpe-condition-keep-one')).toHaveTextContent('Keep at least one answer ticked');
+    fireEvent.click(screen.getByTestId('fpe-condition-value-0'));
+    expect(byId('co').settings.condition).toEqual({ trigger_key: 'plan', when: 'one_of', values: ['basic', 'pro'] });
+    expect(screen.queryByTestId('fpe-condition-keep-one')).toBeNull();
+    fireEvent.click(screen.getByTestId('fpe-condition-value-1'));
     fireEvent.change(screen.getByTestId('fpe-condition-trigger'), { target: { value: '' } });
     expect(byId('co').settings.condition).toBeNull();
   });

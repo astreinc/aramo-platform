@@ -203,6 +203,8 @@ export {
   // B-7 — the editors' trigger list, starting rule and delete / retype clear (web and app).
   startingCondition,
   usableTriggerIndexes,
+  CONDITION_ONE_OF_COPY,
+  toggleOneOfValue,
   orphanedConditionIndexes,
   type FieldCondition,
   type FieldConditionWhen,
