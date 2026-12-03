@@ -3147,6 +3147,7 @@
       "suggestionReasonText",
       "templateAccess",
       "templateSection",
+      "textFit",
       "textFitMeter",
       "tileTone",
       "titleFromFilename",
@@ -15733,12 +15734,6 @@
         "status": "excluded"
       },
       {
-        "excludedBy": "src/**/*.spec.tsx",
-        "from": "apps/sign-web/src/guest/signer-fields-p3.spec.tsx",
-        "project": "aramo-sign-web",
-        "status": "excluded"
-      },
-      {
         "excludedBy": "src/**/*.spec.ts",
         "from": "apps/sign-web/src/workspace/api-seats.spec.ts",
         "project": "aramo-sign-web",
@@ -16205,6 +16200,12 @@
       },
       { "project": "api", "status": "production" },
       { "project": "aramo-platform-web", "status": "production" },
+      {
+        "excludedBy": "src/**/*.spec.tsx",
+        "from": "apps/sign-web/src/guest/signer-fields-p3.spec.tsx",
+        "project": "aramo-sign-web",
+        "status": "excluded"
+      },
       {
         "excludedBy": "src/**/*.spec.tsx",
         "from": "libs/document-templates-web/src/fixed-form/fixed-form.spec.tsx",
