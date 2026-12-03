@@ -18,6 +18,7 @@ import {
   copyRecipients,
   copyTimingLabel,
   isInPerson,
+  recipientCheckNotes,
   signingRecipients,
 } from '../../features/send/recipientRoles';
 import { reviewWarnings } from '../../features/send/reviewWarnings';
@@ -116,7 +117,7 @@ export function ReviewStep({
               .map((r, i) => {
                 const n = fieldCount(r.key);
                 const who = p.routingMode === 'SEQUENTIAL' ? `${i + 1}. ${r.name}` : r.name;
-                return `${who}${isInPerson(r) ? ' · in person' : ''} · ${n} ${n === 1 ? 'field' : 'fields'}`;
+                return `${who}${isInPerson(r) ? ' · in person' : ''}${recipientCheckNotes(r)} · ${n} ${n === 1 ? 'field' : 'fields'}`;
               })
               .join('\n') || 'None'
           }

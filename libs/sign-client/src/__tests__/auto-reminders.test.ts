@@ -45,6 +45,12 @@ describe('automatic reminder cadence', () => {
 });
 
 describe('canSetAutoReminders', () => {
+  it('UAT FP4-07 — never when the server says automatic reminders do not apply; an older server (no applies) keeps the status rule', () => {
+    expect(canSetAutoReminders({ status: 'SENT', auto_reminders: { applies: false } })).toBe(false);
+    expect(canSetAutoReminders({ status: 'SENT', auto_reminders: { applies: true } })).toBe(true);
+    expect(canSetAutoReminders({ status: 'SENT', auto_reminders: {} })).toBe(true);
+    expect(canSetAutoReminders({ status: 'SENT', auto_reminders: null })).toBe(true);
+  });
   it('draft and open envelopes, never a closed or self-signed one', () => {
     expect(canSetAutoReminders({ status: 'DRAFT' })).toBe(true);
     expect(canSetAutoReminders({ status: 'SENT', mode: 'standard' })).toBe(true);

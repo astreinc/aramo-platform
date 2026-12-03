@@ -56,9 +56,20 @@ export const AUTO_REMINDER_CADENCE = {
 /** Statuses in which the sender can turn automatic reminders on or off. */
 export const AUTO_REMINDER_SETTABLE_STATUSES: readonly string[] = ['DRAFT', 'SENT', 'IN_PROGRESS'];
 
-/** True when the sender can still change the setting. A self-signed envelope has no one to remind. */
-export function canSetAutoReminders(env: { readonly status: string; readonly mode?: string | null; readonly envelope_mode?: string | null }): boolean {
+/**
+ * True when the sender can still change the setting. A self-signed envelope has no one to remind.
+ * UAT FP4-07 — an envelope automatic reminders never apply to (sent before they went live, or by
+ * another application) shows no reminder line and no switch: the server says `applies: false`.
+ * An older server without `applies` keeps the previous behaviour.
+ */
+export function canSetAutoReminders(env: {
+  readonly status: string;
+  readonly mode?: string | null;
+  readonly envelope_mode?: string | null;
+  readonly auto_reminders?: { readonly applies?: boolean } | null;
+}): boolean {
   if ((env.mode ?? '').toLowerCase() === 'self' || env.envelope_mode === 'SELF') return false;
+  if (env.auto_reminders?.applies === false) return false;
   return AUTO_REMINDER_SETTABLE_STATUSES.includes(env.status);
 }
 
@@ -99,6 +110,8 @@ export interface AutoRemindersView {
   readonly max_count: number;
   /** ISO time of the next automatic reminder; null when none is planned. */
   readonly next_at: string | null;
+  /** UAT FP4-07 — false when automatic reminders never apply to this envelope (absent: older server). */
+  readonly applies?: boolean;
 }
 
 export const AUTO_REMINDER_COPY = {
