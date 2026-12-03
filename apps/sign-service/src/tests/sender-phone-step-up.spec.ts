@@ -108,20 +108,21 @@ describe('SIGN-FREE-PARITY-1 S2 — self-serve phone step-up', () => {
 });
 
 describe('SIGN-FREE-PARITY-1 S2 — the send gate', () => {
-  function gate(stepUp: SenderPhoneStepUpService | undefined, phone_e164: string | null = '+14155550167') {
+  function gate(stepUp: SenderPhoneStepUpService | undefined, phone_e164: string | null = '+14155550167', sentToday = 0) {
     process.env['SIGN_PERSONAL_SIGNUP_MODE'] = 'invite';
     const risk = {
       assertPersonalSendAllowed: vi.fn(async () => ({ ok: true })),
       riskStateOf: vi.fn(async () => ({ phone_verified_at: null, step_up_cleared_by: null, phone_e164 })),
       requireStepUp: vi.fn(async () => ({ state: 'clear', review_pending: false, step_up_required: true })),
       flagForReview: vi.fn(async () => ({})),
+      recordStepUpWaived: vi.fn(async () => undefined),
     };
     const free = { ensure: vi.fn(async () => ({ ok: true, opened: false })) };
     const allowance = { getStatus: vi.fn(async () => ({ subscribed: true, remaining: 5, daily: { remaining: 2 } })) };
     const geo = { lookup: vi.fn(async (_ip: string, now: Date = new Date()) => ({ country: 'US', network_kind: 'residential', looked_up_at: now.toISOString(), db_version: null })) };
-    const repo = { countByStatus: vi.fn(async () => ({})) };
+    const repo = { countByStatus: vi.fn(async () => ({})), countSentSince: vi.fn(async () => sentToday) };
     const g = new PersonalSendGate(free as never, allowance as never, risk as never, geo as never, repo as never, undefined, stepUp);
-    return { g, risk };
+    return { g, risk, repo };
   }
   const input = { subject: 'Lease', document_titles: ['lease'], sender_name: 'Pat Example', recipient_count: 2, pdfs: async () => [] };
 
@@ -129,10 +130,23 @@ describe('SIGN-FREE-PARITY-1 S2 — the send gate', () => {
     delete process.env['SIGN_SENDER_PHONE_STEP_UP'];
   });
 
-  it('switch off: the step-up call is exactly today’s (identity routes it to review without SMS)', async () => {
+  // PERSONAL-NO-SMS-1 (LOCKED) NS-1 / NS-3 — no SMS: no phone step and no review; the finding is
+  // kept as evidence and the send goes on.
+  it('switch off (no SMS): no phone step, no review; the finding is recorded as waived', async () => {
     const { g, risk } = gate(service().svc);
-    await expect(g.assertMaySend(tenant(), '198.51.100.1', input, 'r')).rejects.toMatchObject({ context: { details: { reason: 'phone_verification_required' } } });
-    expect(risk.requireStepUp).toHaveBeenCalledWith('t-1', 'young_account_first_send_several_recipients', expect.any(Date));
+    await expect(g.assertMaySend(tenant(), '198.51.100.1', input, 'r')).resolves.toBeUndefined();
+    expect(risk.requireStepUp).not.toHaveBeenCalled();
+    expect(risk.flagForReview).not.toHaveBeenCalled();
+    expect(risk.recordStepUpWaived).toHaveBeenCalledWith('t-1', 'young_account_first_send_several_recipients', expect.any(Date), { self_serve: false });
+  });
+
+  it('NS-2: a young account without SMS — the 4th send in a day and a 4th signer are refused (young_account_limit)', async () => {
+    const daily = gate(service().svc, '+14155550167', 3);
+    await expect(daily.g.assertMaySend(tenant(), '198.51.100.1', { ...input, recipient_count: 1 }, 'r')).rejects.toMatchObject({ statusCode: 429, context: { details: { reason: 'young_account_limit', limit: 'daily' } } });
+    const many = gate(service().svc);
+    await expect(many.g.assertMaySend(tenant(), '198.51.100.1', { ...input, recipient_count: 4, signer_count: 4 }, 'r')).rejects.toMatchObject({ statusCode: 422, context: { details: { reason: 'young_account_limit', limit: 'signers' } } });
+    // Copy recipients don't count.
+    await expect(gate(service().svc).g.assertMaySend(tenant(), '198.51.100.1', { ...input, recipient_count: 5, signer_count: 3 }, 'r')).resolves.toBeUndefined();
   });
 
   it('switch on with a provider for the number: the step stays with the sender (not review)', async () => {
@@ -142,10 +156,11 @@ describe('SIGN-FREE-PARITY-1 S2 — the send gate', () => {
     expect(risk.requireStepUp).toHaveBeenCalledWith('t-1', 'young_account_first_send_several_recipients', expect.any(Date), { self_serve: true }, { sms_available: true });
   });
 
-  it('switch on, no provider for the number (+91 without MSG91): today’s call, review fallback', async () => {
+  it('switch on, no provider for the number (+91 without MSG91): no phone step (NS-1), the send goes on', async () => {
     process.env['SIGN_SENDER_PHONE_STEP_UP'] = '1';
     const { g, risk } = gate(service().svc, '+919876543210');
-    await expect(g.assertMaySend(tenant(), '198.51.100.1', input, 'r')).rejects.toBeDefined();
-    expect(risk.requireStepUp).toHaveBeenCalledWith('t-1', 'young_account_first_send_several_recipients', expect.any(Date));
+    await expect(g.assertMaySend(tenant(), '198.51.100.1', input, 'r')).resolves.toBeUndefined();
+    expect(risk.requireStepUp).not.toHaveBeenCalled();
+    expect(risk.recordStepUpWaived).toHaveBeenCalled();
   });
 });

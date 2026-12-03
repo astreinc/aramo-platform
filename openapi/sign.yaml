@@ -2354,6 +2354,10 @@ paths:
         Requires at least one document, one recipient and a SIGNATURE field per recipient; issues signer capability sessions and emails each signer a secure link. Requires sign:envelope:send.
         Sign Mobile M-A3 §6 — If-Match is required for native tokens (428 precondition_required) and enforced whenever sent (412 revision_mismatch).
         Every step of the send is a compare-and-set on the revision. The invitation email carries the sender message (escaped plain text).
+        PERSONAL-NO-SMS-1 (LOCKED) — a young Personal account (under 30 days or 10 sends) that no SMS can
+        reach sends at most 3 envelopes a day and to at most 3 signing recipients each; over a limit the
+        send is refused with details.reason young_account_limit and details.limit daily (429) or signers
+        (422). Its phone step is not asked (the finding is kept as evidence).
       tags: [sender]
       security:
         - senderSession: []

@@ -210,6 +210,12 @@ export function reminderLimitMessage(reason: 'reminder_cooldown' | 'reminder_dai
 }
 
 /** The user copy for a server refusal. Never the server's own text. */
+/** PERSONAL-NO-SMS-1 NS-2 — the words for the young-account limits (sign-service sends the same). */
+export const YOUNG_ACCOUNT_LIMIT_COPY = {
+  daily: 'New accounts can send up to 3 documents a day. You can send more tomorrow.',
+  signers: 'New accounts can send to up to 3 signers at a time.',
+} as const;
+
 export function refusalMessage(e: RefusalInput, fmt: RefusalFormat = {}, fallback: string = FALLBACK_MESSAGE): string {
   const details = e.details ?? {};
   const reason = str(e.reason) ?? str(details['reason']);
@@ -225,6 +231,8 @@ export function refusalMessage(e: RefusalInput, fmt: RefusalFormat = {}, fallbac
   if (reason === 'reminder_cooldown' || reason === 'reminder_daily_limit') return reminderLimitMessage(reason, time(e.retryAt ?? details['retry_at']));
   if (isReminderStale(e)) return ENVELOPE_CHANGED;
   if (reason === SEAT_LIMIT_REASON) return seatLimitMessage(details['purchased']);
+  // PERSONAL-NO-SMS-1 (LOCKED) NS-2 — a young account without SMS: 3 a day, 3 signers each.
+  if (reason === 'young_account_limit') return details['limit'] === 'signers' ? YOUNG_ACCOUNT_LIMIT_COPY.signers : YOUNG_ACCOUNT_LIMIT_COPY.daily;
   if (reason === 'seats_below_usage') {
     const used = num(details['used']);
     return used !== null

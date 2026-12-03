@@ -293,7 +293,8 @@ describe('§6.3 / §6.6 send gate', () => {
     expect(initialRiskState('review', true)).toMatchObject({ state: 'review', step_up_required: false });
     expect(initialRiskState('step_up', true)).toMatchObject({ state: 'clear', step_up_required: true });
     expect(initialRiskState('step_up', false)).toEqual({ state: 'review', step_up_required: true, reason: 'signup_step_up_unverified' });
-    expect(initialRiskState('step_up', false, false)).toEqual({ state: 'review', step_up_required: true, reason: 'step_up_phone_unavailable' });
+    // PERSONAL-NO-SMS-1 (LOCKED) NS-5 — no SMS: the account opens clear (young-account limits apply at send).
+    expect(initialRiskState('step_up', false, false)).toEqual({ state: 'clear', step_up_required: false, reason: null });
     expect(initialRiskState('allow', false, false)).toEqual({ state: 'clear', step_up_required: false, reason: null });
   });
 

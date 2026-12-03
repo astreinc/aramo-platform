@@ -338,6 +338,7 @@ export {
   reminderLimitMessage,
   isReminderStale,
   refusalMessage,
+  YOUNG_ACCOUNT_LIMIT_COPY,
   type RefusalInput,
   type RefusalFormat,
 } from './lib/refusal-messages.js';

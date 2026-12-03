@@ -284,6 +284,11 @@ export class EsignSenderRepository {
     return out;
   }
 
+  /** PERSONAL-NO-SMS-1 NS-2 — envelopes this tenant sent at or after `since` (the young-account daily limit). */
+  async countSentSince(tenant_id: string, since: Date): Promise<number> {
+    return this.prisma.signatureEnvelope.count({ where: { tenant_id, sent_at: { gte: since } } });
+  }
+
   // Last ledger event per envelope (for "last activity" columns).
   async lastEventAt(tenant_id: string, envelope_ids: readonly string[]): Promise<Map<string, Date>> {
     if (envelope_ids.length === 0) return new Map();

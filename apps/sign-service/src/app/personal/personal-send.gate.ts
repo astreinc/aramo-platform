@@ -2,6 +2,7 @@ import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { AramoError } from '@aramo/common';
 import { GEO_IP_PORT, type GeoIpPort, PersonalRiskService, type TenantDto, geoEvidenceOf, personalSignupMode, safeGeoLookup } from '@aramo/identity';
 import { EsignSenderRepository } from '@aramo/sign';
+import { YOUNG_ACCOUNT_LIMIT_COPY } from '@aramo/sign-client';
 import {
   AllowanceService,
   ESIGN_ENVELOPE_ALLOWANCE,
@@ -44,6 +45,16 @@ import { SenderPhoneStepUpService } from './sender-phone-step-up.service.js';
 
 export const YOUNG_ACCOUNT_DAYS = 30;
 export const YOUNG_ACCOUNT_SENDS = 10;
+/** PERSONAL-NO-SMS-1 (LOCKED) NS-2 / P-1, P-2 — a young account without SMS: per day, per envelope. */
+export const YOUNG_NO_SMS_DAILY_ENVELOPES = 3;
+export const YOUNG_NO_SMS_SIGNERS = 3;
+
+/** NS-2 — the refusal over a young-account limit (nothing is recorded against the account). */
+export function youngAccountLimitError(kind: 'daily' | 'signers', requestId: string): AramoError {
+  return kind === 'daily'
+    ? new AramoError('INVALID_REQUEST', YOUNG_ACCOUNT_LIMIT_COPY.daily, 429, { requestId, details: { reason: 'young_account_limit', limit: 'daily' } })
+    : new AramoError('VALIDATION_ERROR', YOUNG_ACCOUNT_LIMIT_COPY.signers, 422, { requestId, details: { reason: 'young_account_limit', limit: 'signers' } });
+}
 
 export type PersonalGateReason =
   | 'personal_review_pending'
@@ -173,7 +184,14 @@ export interface YoungSendInput {
   document_titles: readonly string[];
   sender_name: string | null;
   recipient_count: number;
+  /** PERSONAL-NO-SMS-1 NS-2 — signing recipients only (copy recipients don't count). */
+  signer_count?: number;
   pdfs: () => Promise<readonly Uint8Array[]>;
+}
+
+/** §6.2 — young: under YOUNG_ACCOUNT_DAYS old, or fewer than YOUNG_ACCOUNT_SENDS sends. */
+export function isYoungAccount(ageMs: number, priorSends: number): boolean {
+  return !(ageMs >= YOUNG_ACCOUNT_DAYS * 86_400_000) || priorSends < YOUNG_ACCOUNT_SENDS;
 }
 
 export type YoungSendFinding = 'young_account_wording' | 'young_account_pdf_links' | 'young_account_first_send_several_recipients';
@@ -229,7 +247,7 @@ export class PersonalSendGate {
     const counts = await this.senderRepo.countByStatus(tenant.id);
     const priorSends = Object.entries(counts).reduce((n, [status, c]) => (status === 'DRAFT' ? n : n + c), 0);
     const ageMs = now.getTime() - new Date(tenant.created_at).getTime();
-    const young = !(ageMs >= YOUNG_ACCOUNT_DAYS * 86_400_000) || priorSends < YOUNG_ACCOUNT_SENDS;
+    const young = isYoungAccount(ageMs, priorSends);
     if (!young) return [];
     const findings: YoungSendFinding[] = [];
     if (hasScamWording([input.subject, ...input.document_titles], input.sender_name)) findings.push('young_account_wording');
@@ -243,6 +261,16 @@ export class PersonalSendGate {
     return findings;
   }
 
+  /** PERSONAL-NO-SMS-1 NS-2 — a young account without SMS: 3 envelopes a day, 3 signers each. */
+  private async assertYoungNoSmsLimits(tenant: Pick<TenantDto, 'id' | 'created_at'>, input: YoungSendInput, requestId: string, now: Date): Promise<void> {
+    const counts = await this.senderRepo.countByStatus(tenant.id);
+    const priorSends = Object.entries(counts).reduce((n, [status, c]) => (status === 'DRAFT' ? n : n + c), 0);
+    if (!isYoungAccount(now.getTime() - new Date(tenant.created_at).getTime(), priorSends)) return;
+    if ((input.signer_count ?? input.recipient_count) > YOUNG_NO_SMS_SIGNERS) throw youngAccountLimitError('signers', requestId);
+    const dayStart = new Date(now.getTime() - 86_400_000);
+    if ((await this.senderRepo.countSentSince(tenant.id, dayStart)) >= YOUNG_NO_SMS_DAILY_ENVELOPES) throw youngAccountLimitError('daily', requestId);
+  }
+
   /**
    * The full send-time gate for a PERSONAL sender. Allowance first: a send the
    * allowance would refuse is refused there (no checks recorded against it).
@@ -252,6 +280,10 @@ export class PersonalSendGate {
     await this.assertRiskGate(tenant.id, ip, requestId, now);
     const status = await this.allowance.getStatus(tenant.id, SIGN_PRODUCT_KEY, ESIGN_ENVELOPE_ALLOWANCE, now);
     if (!status.subscribed || status.remaining === 0 || status.daily?.remaining === 0) return; // guardSend refuses it
+    const state = await this.risk.riskStateOf(tenant.id);
+    // PERSONAL-NO-SMS-1 (LOCKED) NS-1 — no SMS can reach this sender (and no phone assurance).
+    const noSms = state?.phone_verified_at == null && this.phoneStepUp?.smsAvailable(state?.phone_e164 ?? null) !== true;
+    if (noSms) await this.assertYoungNoSmsLimits(tenant, input, requestId, now);
     const findings = await this.youngAccountFindings(tenant, input, now);
     if (findings.length === 0) return;
     const reason = findings.join(',');
@@ -262,8 +294,13 @@ export class PersonalSendGate {
     // Step-up already satisfied: a verified phone, or — while SMS was unavailable —
     // an operator's review lifted the phone step (step_up_cleared_by 'review'; the
     // phone stays unverified). A lifted step is not re-asked for the same checks.
-    const state = await this.risk.riskStateOf(tenant.id);
     if (state?.phone_verified_at != null || state?.step_up_cleared_by === 'review') return;
+    // NS-1 / NS-3 — no phone step the sender can never meet: the findings are kept as evidence
+    // and the send goes on (within the NS-2 limits checked above).
+    if (noSms) {
+      await this.risk.recordStepUpWaived(tenant.id, reason, now, { self_serve: false });
+      return;
+    }
     // Without SMS the step-up routes the account to review (identity decides).
     // SIGN-FREE-PARITY-1 S2: with the self-serve switch on and an SMS provider for the
     // sender's number, the step stays with the sender (phone_verification_required) and
