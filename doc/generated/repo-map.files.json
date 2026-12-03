@@ -6504,6 +6504,7 @@
     "libs/sign-client/src/__tests__/template-section.test.ts",
     "libs/sign-client/src/__tests__/text-fit-meter.test.ts",
     "libs/sign-client/src/__tests__/validation.test.ts",
+    "libs/sign-client/src/__tests__/young-account-limit.test.ts",
     "libs/sign-client/src/index.ts",
     "libs/sign-client/src/lib/actions.ts",
     "libs/sign-client/src/lib/agreements.ts",
