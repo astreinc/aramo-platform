@@ -129,7 +129,7 @@ import { ReportSheet, type ReportSendResult } from '../../screens/envelope/Repor
 import { CheckboxField } from './CheckboxField';
 import type { ReportReasonKey } from '../inbox/inboxReport';
 import { useReducedMotion } from './useReducedMotion';
-import { PROFILE_OFFER_COPY, REUSE_OFFER_COPY, fieldValueRefusalText, isFromLastCopy, reuseBannerShown, signerFieldTooltip, signerInputKind, signerTextFit } from '@aramo/sign-client';
+import { FINISH_LATER_COPY, PROFILE_OFFER_COPY, REUSE_OFFER_COPY, fieldValueRefusalText, isFromLastCopy, reuseBannerShown, signerFieldTooltip, signerInputKind, signerTextFit } from '@aramo/sign-client';
 import { SignerText } from './SignerText';
 import { ZoomablePages } from './ZoomablePages';
 
@@ -168,6 +168,13 @@ export interface SigningFlowProps {
   readonly canReport?: boolean;
   readonly onViewCertificate?: () => void;
   readonly onDone: () => void;
+  /**
+   * FINISH-LATER-1 (LOCKED) FL-1 / FL-5 — a recipient may leave and come back: shown before
+   * "Decline to sign" (consent step and the More sheet). It calls nothing on the server (every
+   * field is saved as it is filled); the screen closes with its own saved message. Not passed for
+   * the user's own Sign-now document (D-3) or an in-person session on the host's device.
+   */
+  readonly onFinishLater?: () => void;
   /** Lets the screen put Finish in the navigation bar (handoff §4.4). */
   readonly onHeaderFinish?: (
     h: { visible: boolean; enabled: boolean; onPress: () => void } | null,
@@ -860,6 +867,16 @@ export function SigningFlow(props: SigningFlowProps) {
             busy={busy}
             onPress={() => void accept(d)}
           />
+          {props.onFinishLater ? (
+            <Button
+              testID="consent-finish-later"
+              title={FINISH_LATER_COPY.action}
+              variant="text"
+              onPress={props.onFinishLater}
+              accessibilityLabel={FINISH_LATER_COPY.action}
+              style={{ alignSelf: 'center' }}
+            />
+          ) : null}
           <Button
             title="Decline to sign"
             variant="text"
@@ -1287,6 +1304,9 @@ export function SigningFlow(props: SigningFlowProps) {
           variant="secondary"
           onPress={openMore(() => setDetailsOpen(true))}
         />
+        {props.onFinishLater ? (
+          <Button testID="more-finish-later" title={FINISH_LATER_COPY.action} variant="secondary" onPress={openMore(props.onFinishLater)} />
+        ) : null}
         <Button
           testID="more-decline"
           title="Decline to sign"

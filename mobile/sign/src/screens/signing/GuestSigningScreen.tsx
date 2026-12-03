@@ -4,11 +4,13 @@
 // one-time inbox claim, which is a workspace call by contract (M-A2 §1). A revoked or
 // expired token ends the session and shows the recovery copy (C-21); it is never retried.
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { FINISH_LATER_COPY } from '@aramo/sign-client';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
 import { useSession } from '../../app/ServicesContext';
 import { Button } from '../../components/Button';
+import { useToast } from '../../components/Toast';
 import { useSenderContext } from '../../features/inbox/queries';
 import { ExecutedCopyView, type ExecutedPart } from '../../features/signing/ExecutedCopyView';
 import {
@@ -96,6 +98,7 @@ export function GuestSigningScreen({ route, navigation }: Props) {
   const signedIn = status === 'signedIn';
   const ctx = useSenderContext(signedIn);
   const setHeaderFinish = useHeaderFinish();
+  const toast = useToast();
   useAppSwitcherProtection(true);
   useEffect(() => {
     navigation.setOptions({
@@ -125,6 +128,13 @@ export function GuestSigningScreen({ route, navigation }: Props) {
       // UAT SIG-14 — a received document can be reported; never the user's own Sign-now document.
       canReport={!self}
       onDone={done}
+      // FINISH-LATER-1 FL-5 — an emailed link opened in the app; never the user's own Sign-now (D-3).
+      {...(self ? {} : {
+            onFinishLater: () => {
+              toast.show(FINISH_LATER_COPY.app_saved_link);
+              done();
+            },
+          })}
       onHeaderFinish={setHeaderFinish}
     />
   );

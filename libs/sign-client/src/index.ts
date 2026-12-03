@@ -77,6 +77,8 @@ export {
   type ReusableValue,
   type ReuseOffer,
 } from './lib/reuse-values.js';
+// FINISH-LATER-1 (LOCKED) FL-6 — the recipient's Finish later words (web and app).
+export { FINISH_LATER_COPY } from './lib/finish-later.js';
 // FIELD-PARITY-2 B-4 — the one visibility rule (server, sign-web and the app).
 export {
   fieldConditionOf,

@@ -40,6 +40,7 @@ import {
   type ProfilePrefill,
   type ReuseOffer,
   type SignerCodeMethod,
+  FINISH_LATER_COPY,
 } from '@aramo/sign-client';
 
 import { stashInboxClaim } from '../inbox-claim-handoff';
@@ -85,6 +86,8 @@ import {
 
 type Screen =
   | 'loading'
+  // FINISH-LATER-1 FL-4 — the recipient chose Finish later (nothing changed on the envelope).
+  | 'later'
   | 'landing'
   | 'disclosure'
   | 'workspace'
@@ -338,12 +341,15 @@ export function Header({
   title,
   progress,
   onDecline,
+  onFinishLater,
   reportToken,
   selfSigning = false,
 }: {
   readonly title?: string;
   readonly progress?: string;
   readonly onDecline?: () => void;
+  /** FINISH-LATER-1 FL-1 — shown before Decline to sign (never on self-signing, D-3). */
+  readonly onFinishLater?: () => void;
   /** M-A7 §5.2 — the signing token, for the Report action in Help. */
   readonly reportToken?: string;
   /** UAT SND-11 (A2-A3) — the caller's own "Sign a document": self-signing Help, no Report. */
@@ -370,6 +376,11 @@ export function Header({
       <Btn variant="quiet" aria-expanded={help} onClick={() => setHelp((h) => !h)}>
         Help
       </Btn>
+      {onFinishLater ? (
+        <Btn variant="quiet" onClick={onFinishLater} data-testid="sg-finish-later">
+          {FINISH_LATER_COPY.action}
+        </Btn>
+      ) : null}
       {onDecline ? (
         <Btn variant="quiet" onClick={onDecline}>
           Decline to sign
@@ -1817,6 +1828,14 @@ function SignerApp({ token }: { readonly token: string }): JSX.Element {
         </main>
       </>
     );
+  // FINISH-LATER-1 FL-4 — progress is on the server already (each field is saved as it is filled).
+  if (screen === 'later')
+    return (
+      <>
+        <Header {...headerProps} />
+        <EndState tone="muted" title={FINISH_LATER_COPY.saved_title} body={FINISH_LATER_COPY.saved_body} />
+      </>
+    );
   if (screen === 'declined')
     return (
       <>
@@ -1901,6 +1920,9 @@ function SignerApp({ token }: { readonly token: string }): JSX.Element {
               <Btn className="sg-btn--block" onClick={() => setScreen('disclosure')}>
                 Review document
               </Btn>
+              <Btn variant="quiet" className="sg-btn--block" onClick={() => setScreen('later')} data-testid="sg-landing-finish-later">
+                {FINISH_LATER_COPY.action}
+              </Btn>
               <Btn variant="quiet" className="sg-btn--block" onClick={() => setDeclineOpen(true)}>
                 Decline to sign
               </Btn>
@@ -1937,6 +1959,11 @@ function SignerApp({ token }: { readonly token: string }): JSX.Element {
             <Btn className="sg-btn--block" disabled={!consent || busy} onClick={() => void acceptAndContinue()}>
               Agree &amp; continue
             </Btn>
+            {selfSigning ? null : (
+              <Btn variant="quiet" className="sg-btn--block" onClick={() => setScreen('later')} data-testid="sg-disclosure-finish-later">
+                {FINISH_LATER_COPY.action}
+              </Btn>
+            )}
           </div>
         </main>
       </>
@@ -1951,7 +1978,13 @@ function SignerApp({ token }: { readonly token: string }): JSX.Element {
 
   return (
     <>
-      <Header title={title} progress={progress} onDecline={selfSigning ? undefined : () => setDeclineOpen(true)} {...headerProps} />
+      <Header
+        title={title}
+        progress={progress}
+        onDecline={selfSigning ? undefined : () => setDeclineOpen(true)}
+        onFinishLater={selfSigning ? undefined : () => setScreen('later')}
+        {...headerProps}
+      />
       {screen === 'review' ? (
         <main className="sg-center">
           <div className="sg-card sg-card--wide" data-testid="sg-review">

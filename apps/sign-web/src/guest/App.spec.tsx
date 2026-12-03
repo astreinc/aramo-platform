@@ -174,6 +174,41 @@ describe('signer app', () => {
     expect(calls.find((c) => c.path === 'decline')?.body).toMatchObject({ token: 'tok-123', reason: 'Wrong rate' });
   });
 
+  // FINISH-LATER-1 (LOCKED) — Finish later on the landing card, the consent step and the signing
+  // header; it changes nothing on the envelope (no complete, decline or delegate call).
+  const STATUS_CHANGING = ['complete', 'decline', 'delegate'];
+  it('Finish later from the landing card shows the saved screen and calls nothing that changes status', async () => {
+    const calls = transport();
+    render(<App />);
+    fireEvent.click(await screen.findByTestId('sg-landing-finish-later'));
+    expect(await screen.findByRole('heading', { name: 'Your progress is saved' })).toBeInTheDocument();
+    expect(screen.getByText(/open the signing link in your email again/)).toBeInTheDocument();
+    expect(calls.some((c) => STATUS_CHANGING.includes(c.path))).toBe(false);
+  });
+
+  it('Finish later is on the consent step', async () => {
+    const calls = transport();
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Review document' }));
+    fireEvent.click(screen.getByTestId('sg-disclosure-finish-later'));
+    expect(await screen.findByRole('heading', { name: 'Your progress is saved' })).toBeInTheDocument();
+    expect(calls.some((c) => c.path === 'disclosure' || STATUS_CHANGING.includes(c.path))).toBe(false);
+  });
+
+  it('Finish later in the signing header keeps what was filled (each field is already saved)', async () => {
+    const calls = transport();
+    await toWorkspace();
+    fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+    fireEvent.change(await screen.findByLabelText('Your initials'), { target: { value: 'RS' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Adopt & initial' }));
+    await screen.findAllByText('1 of 3 required fields filled');
+    const before = calls.length;
+    fireEvent.click(screen.getByTestId('sg-finish-later'));
+    expect(await screen.findByRole('heading', { name: 'Your progress is saved' })).toBeInTheDocument();
+    expect(calls.filter((c) => c.path.startsWith('fields/')).map((c) => c.path)).toEqual(['fields/f-init/fill']);
+    expect(calls.slice(before).some((c) => STATUS_CHANGING.includes(c.path))).toBe(false);
+  });
+
   it.each([
     ['SIGNING_SESSION_INVALID', 401, "This signing link isn't valid"],
     ['SIGNING_SESSION_EXPIRED', 401, 'This link is no longer active'],
@@ -557,6 +592,8 @@ describe('SND-11 — self-signing wording on the signing page', () => {
     expect(screen.queryByText(/asked to review and sign/)).toBeNull();
     expect(screen.queryByText(/no account needed/)).toBeNull();
     expect(screen.queryByRole('button', { name: 'Decline to sign' })).toBeNull();
+    // FINISH-LATER-1 D-3 — never on self-signing.
+    expect(screen.queryByRole('button', { name: 'Finish later' })).toBeNull();
     expect(screen.queryByTestId('sg-report')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Help' }));
     expect(screen.getByText(/You’re signing your own document|You're signing your own document/)).toBeInTheDocument();
@@ -572,6 +609,7 @@ describe('SND-11 — self-signing wording on the signing page', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Agree & continue' }));
     await screen.findByTestId('sg-workspace');
     expect(screen.queryByRole('button', { name: 'Decline to sign' })).toBeNull();
+    expect(screen.queryByTestId('sg-finish-later')).toBeNull();
     expect(screen.queryByTestId('sg-report')).toBeNull();
   });
 

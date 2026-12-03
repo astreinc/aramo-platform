@@ -8,6 +8,7 @@
 // "This item changed. Showing your latest inbox." and offers no retry of that id.
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useQueryClient } from '@tanstack/react-query';
+import { FINISH_LATER_COPY } from '@aramo/sign-client';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
@@ -84,6 +85,11 @@ export function SigningScreen({ route, navigation }: Props) {
     if (navigation.canGoBack()) navigation.goBack();
     else navigation.navigate('Main');
   };
+  // FINISH-LATER-1 FL-5 — nothing is sent: the item stays in Needs me with what was filled.
+  const finishLater = () => {
+    toast.show(FINISH_LATER_COPY.app_saved_inbox);
+    done();
+  };
 
   async function viewCertificate(): Promise<void> {
     try {
@@ -143,6 +149,7 @@ export function SigningScreen({ route, navigation }: Props) {
       // binding id or a discovered item's handle (no client copy of the rule).
       onViewCertificate={() => void viewCertificate()}
       onDone={done}
+      onFinishLater={finishLater}
       onHeaderFinish={setHeaderFinish}
     />
   );
