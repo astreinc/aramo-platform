@@ -2795,6 +2795,7 @@
       "CLOUD_STORAGE_COPY",
       "CLOUD_STORAGE_REFUSAL_COPY",
       "CONDITION_DEPTH_MAX",
+      "CONDITION_ONE_OF_COPY",
       "CONDITION_TRIGGER_TYPES",
       "COPY_DELIVERIES",
       "CORRECTION_REFUSAL_COPY",
@@ -2839,6 +2840,7 @@
       "FILTERS",
       "FILTER_HEADING",
       "FILTER_LABEL",
+      "FINISH_LATER_COPY",
       "FIXED_FORM_PREVIEW_NOTE",
       "FOLDERS_PER_USER_MAX",
       "FOLDER_COPY",
@@ -3143,6 +3145,7 @@
       "templateSection",
       "tileTone",
       "titleFromFilename",
+      "toggleOneOfValue",
       "upcoming",
       "usableTriggerIndexes",
       "voidReasonProblem",
@@ -3173,6 +3176,7 @@
     "@aramo/sign-fields": [
       "CHECKBOX_GROUP_RULES",
       "CONDITION_DEPTH_MAX",
+      "CONDITION_ONE_OF_COPY",
       "CONDITION_TRIGGER_TYPES",
       "CONDITION_VALUES_MAX",
       "CONDITION_VALUE_MAX",
@@ -3306,6 +3310,7 @@
       "templateNameModeOf",
       "templateSettingsOf",
       "textTagTypeOf",
+      "toggleOneOfValue",
       "usableTriggerIndexes",
       "wrapTextToWidth"
     ],
@@ -16120,6 +16125,16 @@
       },
       {
         "from": "mobile/sign/src/screens/send/__tests__/FieldsStep.test.tsx",
+        "project": "sign-mobile",
+        "status": "unscoped"
+      },
+      {
+        "from": "mobile/sign/src/screens/signing/GuestSigningScreen.tsx",
+        "project": "sign-mobile",
+        "status": "unscoped"
+      },
+      {
+        "from": "mobile/sign/src/screens/signing/SigningScreen.tsx",
         "project": "sign-mobile",
         "status": "unscoped"
       },
