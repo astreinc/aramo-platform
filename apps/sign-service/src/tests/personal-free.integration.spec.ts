@@ -376,7 +376,11 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('sign-service — 
     const p = await tenant('PERSONAL');
     await riskState(p.id);
     await expect(send(p.a, await draft(p.a, { recipients: 4 }))).rejects.toMatchObject({ statusCode: 422, context: { details: { reason: 'young_account_limit', limit: 'signers' } } });
-    for (let i = 0; i < 3; i += 1) await expect(send(p.a, await draft(p.a))).resolves.toMatchObject({ status: 'SENT' });
+    // This fixture's plan allows 2 sends a day (below the young limit of 3), so the three sends
+    // already today are written directly: the allowance meter is untouched and the gate decides.
+    for (let i = 0; i < 3; i += 1) {
+      await db.query(`INSERT INTO sign."SignatureEnvelope" (id, tenant_id, subject, status, execution_mode, created_by, sent_at, updated_at) VALUES ($1,$2,'earlier','SENT','SINGLE_SIGNATURE',$3, now(), now())`, [randomUUID(), p.id, p.owner]);
+    }
     await expect(send(p.a, await draft(p.a))).rejects.toMatchObject({ statusCode: 429, context: { details: { reason: 'young_account_limit', limit: 'daily' } } });
     expect(await risk.riskStateOf(p.id)).toMatchObject({ state: 'clear', step_up_required: false });
   });

@@ -424,11 +424,11 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('platform-admin �
     expect(item).toMatchObject({ state: 'review', geo: { country: 'GB', db_version: DB_VERSION }, signals: expect.arrayContaining([expect.objectContaining({ key: 'ip_country_outside' })]) });
   });
 
-  it('a missing GeoLite2 database no longer refuses: signup proceeds with ip_country_unknown (step-up; SMS off → review), evidence country null', async () => {
+  it('a missing GeoLite2 database no longer refuses: signup proceeds with ip_country_unknown (step-up; SMS off → terms, PERSONAL-NO-SMS-1 NS-5), evidence country null', async () => {
     geo.country = null;
     geo.db_version = null;
     const p = await startedAndVerified();
-    expect(p.next).toBe('review');
+    expect(p.next).toBe('terms');
     const row = await db.personalSignupRequest.findUnique({ where: { id: p.signup_id } });
     expect(row).toMatchObject({ decision: 'step_up', ip_country: null, risk_points: 30, risk_signals: [{ key: 'ip_country_unknown', points: 30 }] });
     expect(row!.geo_evidence).toEqual({ country: null, looked_up_at: expect.any(String), db_version: null });

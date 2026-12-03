@@ -274,14 +274,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign Personal (Fr
     const prov = await events(t, 'identity.personal.signup.provisioned');
     expect(prov).toHaveLength(1);
     expect(prov[0]!.event_payload).toMatchObject({ reason: null, geo: { country: 'IN', looked_up_at: GEO.looked_up_at, db_version: GEO.db_version } });
-    expect((await signups.reviewQueue()).find((i) => i.tenant_id === t)).toMatchObject({
-      owner_email: email,
-      state: 'clear',
-      decision: 'step_up',
-      signals: [],
-      step_up_cleared_by: null,
-      geo: { country: 'IN', looked_up_at: GEO.looked_up_at, db_version: GEO.db_version },
-    });
+    // NS-5 — a clear account is not in the operator's review queue.
+    expect((await signups.reviewQueue()).find((i) => i.tenant_id === t)).toBeUndefined();
     expect(await signups.activePersonalTenantCount()).toBeGreaterThanOrEqual(1);
   });
 
