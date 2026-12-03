@@ -223,6 +223,8 @@ export const SIGNER_FIELD_VALUE_COPY: Readonly<Record<string, string>> = {
   number_decimals_exceeded: 'Use fewer decimal places.',
   dropdown_value_invalid: 'Choose one of the options.',
   multiline_text_too_long: `Enter at most ${MULTILINE_TEXT_MAX} characters.`,
+  // TEXT-FIT-1 (LOCKED) TF-3 / TF-4.
+  text_does_not_fit: 'This is too long for its box. Shorten it to fit.',
   validation_email_failed: 'Enter a valid email address, like name@example.com.',
   validation_phone_failed: 'Enter a valid phone number, with 7 to 15 digits.',
   validation_us_zip_failed: 'Enter a US ZIP code, like 12345 or 12345-6789.',
