@@ -2936,6 +2936,7 @@
       "TERMINAL_ENVELOPE_STATUSES",
       "TEXT_BOX_MAX_SIZE",
       "TEXT_BOX_MIN_SIZE",
+      "TEXT_FIT_COPY",
       "TEXT_TAG_HELP",
       "TOO_LARGE_REFUSAL",
       "UNTITLED_ENVELOPE",
@@ -2945,6 +2946,7 @@
       "VOID_REASON_MAX",
       "WHEN_PAYMENTS_AVAILABLE",
       "WORD_COPY",
+      "acceptTextEdit",
       "allSigningRecipientsSigned",
       "allowanceTermsLine",
       "arrangedPlanLabel",
@@ -2957,6 +2959,7 @@
       "autoReminderOnEnable",
       "autoReminderStatusLine",
       "awaitingYou",
+      "boxFitHint",
       "canCreateFolder",
       "canSetAutoReminders",
       "checkPickedFile",
@@ -3143,6 +3146,7 @@
       "suggestionReasonText",
       "templateAccess",
       "templateSection",
+      "textFitMeter",
       "tileTone",
       "titleFromFilename",
       "toggleOneOfValue",
@@ -3216,6 +3220,7 @@
       "FIELD_VALUE_REFUSAL_REASONS",
       "HELVETICA_ASCENT",
       "HELVETICA_DESCENT",
+      "HELVETICA_WIDTHS",
       "IMPORT_MIN_FIELD_SIZE",
       "ISO_DATE_PATTERN",
       "MULTILINE_TEXT_MAX",
@@ -3241,6 +3246,7 @@
       "TEXT_BOX_MAX_SIZE",
       "TEXT_BOX_MIN_SIZE",
       "TEXT_BOX_PADDING",
+      "TEXT_FIT_FIELD_TYPES",
       "TEXT_TAG_COVER_PAD",
       "TEXT_TAG_HELP",
       "TEXT_TAG_PATTERN",
@@ -3250,6 +3256,8 @@
       "VALIDATIONS_BY_TYPE",
       "WHEN_PAYMENTS_AVAILABLE",
       "attachmentsRemovedNotice",
+      "boxFitHint",
+      "boxLineCapacity",
       "checkboxGroupIssues",
       "conditionMetBy",
       "detectFields",
@@ -3258,10 +3266,12 @@
       "estimatedTextWidth",
       "fieldConditionIssues",
       "fieldConditionOf",
+      "fieldHasTextFit",
       "fieldImportSummary",
       "fieldImportWarningText",
       "fieldLabelFontSize",
       "fieldSettingsOf",
+      "fieldTextFit",
       "fieldTextWraps",
       "fieldTypesFor",
       "fieldValueDisplay",
@@ -3271,6 +3281,7 @@
       "formatChosenDate",
       "formatNumberValue",
       "hasFieldValue",
+      "helveticaWidth",
       "hiddenFilledFields",
       "importDropdownOptions",
       "importFieldKey",
@@ -3295,6 +3306,7 @@
       "pendingSuggestions",
       "planPdfFormFields",
       "planTextTags",
+      "sanitizeForStamp",
       "senderEditorSettings",
       "senderFilledFieldsEnabled",
       "setFieldSettings",
@@ -3309,6 +3321,7 @@
       "tagTextNotRemovedWarnings",
       "templateNameModeOf",
       "templateSettingsOf",
+      "textFit",
       "textTagTypeOf",
       "toggleOneOfValue",
       "usableTriggerIndexes",
@@ -15719,6 +15732,12 @@
         "status": "excluded"
       },
       {
+        "excludedBy": "src/**/*.spec.tsx",
+        "from": "apps/sign-web/src/guest/signer-fields-p3.spec.tsx",
+        "project": "aramo-sign-web",
+        "status": "excluded"
+      },
+      {
         "excludedBy": "src/**/*.spec.ts",
         "from": "apps/sign-web/src/workspace/api-seats.spec.ts",
         "project": "aramo-sign-web",
@@ -16034,6 +16053,11 @@
         "status": "unscoped"
       },
       {
+        "from": "mobile/sign/src/features/signing/__tests__/FieldEditor.test.tsx",
+        "project": "sign-mobile",
+        "status": "unscoped"
+      },
+      {
         "from": "mobile/sign/src/features/signing/__tests__/SignerText.test.tsx",
         "project": "sign-mobile",
         "status": "unscoped"
@@ -16188,6 +16212,12 @@
       },
       { "project": "document-templates-web", "status": "production" },
       { "project": "documents", "status": "production" },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/documents-rendering/src/tests/text-fit-parity.spec.ts",
+        "project": "documents-rendering",
+        "status": "excluded"
+      },
       { "project": "documents-rendering", "status": "production" },
       {
         "excludedBy": "src/**/*.spec.ts",
