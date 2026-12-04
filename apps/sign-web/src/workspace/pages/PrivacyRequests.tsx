@@ -59,6 +59,9 @@ export const BUSINESS_PRIVACY_TYPES: readonly { key: PrivacyRequestType; label: 
   },
 ];
 
+/** ONE-EXIT-1 L-2: the line above the Personal deletion copy. */
+export const DELETE_ALSO_CLOSES = 'Deleting your account also closes it: sending stops and you’re signed out on all devices.';
+
 export function PrivacyRequestsSection({
   personal,
   loader = privacyApi.mine,
@@ -139,6 +142,10 @@ function PersonalDeleteAccount({
       <div className="sg-card__head">Delete account / privacy requests</div>
       <div className="sg-card__body sg-grid" style={{ gap: 12 }}>
         <div data-testid="privacy-personal-copy">
+          {/* ONE-EXIT-1 OE-4 / L-2 — Delete is the one way to leave; say that it closes the account too. */}
+          <p style={{ margin: '0 0 8px' }} data-testid="delete-also-closes">
+            {DELETE_ALSO_CLOSES}
+          </p>
           <p style={{ margin: '0 0 8px' }}>When you confirm deletion of your Aramo Sign personal account, Aramo processes the request automatically:</p>
           <ul style={{ margin: 0, paddingLeft: 20 }}>
             <li>your account is closed: sending stops and you can’t open or download your documents afterwards, so download what you want to keep first;</li>

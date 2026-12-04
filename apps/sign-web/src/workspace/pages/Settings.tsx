@@ -13,7 +13,6 @@ import { BillingPanel } from './Billing';
 import { BrandingSection } from './Branding';
 import { DomainCard } from './DomainCard';
 import { OrgAddressCard } from './OrgAddressCard';
-import { CloseAccountSection } from './AccountClose';
 import { PersonalPlanPanel } from './PersonalPlan';
 import { PrivacyRequestsSection } from './PrivacyRequests';
 // UAT SIG-05 — the default signature and initials (the app's Account section, on the web).
@@ -230,8 +229,7 @@ function PersonalSection() {
           for the Personal account owner (backend-decided; an older backend without the flag
           falls back to the workspace kind). Business users are organization-managed. */}
       <PrivacyRequestsSection personal={ctx.personal_account_owner ?? ctx.workspace === 'personal'} />
-      {/* Personal (Free) — the owner of an open Personal account may close it (backend-decided). */}
-      {ctx.workspace === 'personal' ? <CloseAccountSection /> : null}
+      {/* ONE-EXIT-1 OE-1 — Delete is the one way to leave (as in the app); no self-service Close. */}
     </>
   );
 }
