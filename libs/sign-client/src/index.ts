@@ -77,6 +77,10 @@ export {
   type ReusableValue,
   type ReuseOffer,
 } from './lib/reuse-values.js';
+// FINISH-LATER-1 (LOCKED) FL-6 — the recipient's Finish later words (web and app).
+export { FINISH_LATER_COPY } from './lib/finish-later.js';
+// TEXT-FIT-1 (LOCKED) TF-4 / TF-6 — the fit meter, edit rule and sender hint (web and app).
+export { TEXT_FIT_COPY, textFitMeter, acceptTextEdit, boxFitHint, textFit, type TextFitMeter, type TextFitMeterField, type TextFitMeterState } from './lib/text-fit-meter.js';
 // FIELD-PARITY-2 B-4 — the one visibility rule (server, sign-web and the app).
 export {
   fieldConditionOf,
@@ -203,6 +207,8 @@ export {
   // B-7 — the editors' trigger list, starting rule and delete / retype clear (web and app).
   startingCondition,
   usableTriggerIndexes,
+  CONDITION_ONE_OF_COPY,
+  toggleOneOfValue,
   orphanedConditionIndexes,
   type FieldCondition,
   type FieldConditionWhen,
@@ -332,6 +338,7 @@ export {
   reminderLimitMessage,
   isReminderStale,
   refusalMessage,
+  YOUNG_ACCOUNT_LIMIT_COPY,
   type RefusalInput,
   type RefusalFormat,
 } from './lib/refusal-messages.js';

@@ -222,8 +222,9 @@ export function CorrectionFlow({ detail, online, loadAsset, onSubmit, onCorrecte
   if (step === 'fields') {
     return (
       <View style={styles.fill} testID="correct-fields-step">
+        {/* UAT correction (2026-12-03) — kept short so the editor's field tools stay on screen. */}
         <View style={[styles.bar, { borderBottomColor: t.color.separator }]}>
-          <Text style={secondary}>{CORRECTION_FLOW_COPY.fieldsIntro}</Text>
+          <Text style={secondary} numberOfLines={2}>{CORRECTION_FLOW_COPY.fieldsIntro}</Text>
           {newSigners.map((a) => {
             const f = fieldsFor(draft, a.key);
             return (
@@ -349,7 +350,7 @@ const styles = StyleSheet.create({
   row: { gap: 8 },
   name: { fontSize: 16, fontWeight: '500' },
   struck: { textDecorationLine: 'line-through' },
-  bar: { padding: 12, gap: 6, borderBottomWidth: StyleSheet.hairlineWidth },
+  bar: { paddingHorizontal: 12, paddingVertical: 8, gap: 4, borderBottomWidth: StyleSheet.hairlineWidth },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   kinds: { flexDirection: 'row', gap: 8 },
   kind: { borderWidth: 1, borderRadius: 8, paddingHorizontal: 12, justifyContent: 'center' },

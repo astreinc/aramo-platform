@@ -102,7 +102,7 @@ describe('CorrectionFlow — recipients', () => {
   it('a recipient who has acted is read-only; one who has not can be edited', () => {
     open(corrected);
     expect(screen.getByTestId(`correct-readonly-${ANN}`)).toBeTruthy();
-    expect(screen.getByText('Signed · can’t be changed')).toBeTruthy();
+    expect(screen.getByText('Signed · This person has already signed or declined, so they can’t be changed.')).toBeTruthy();
     expect(screen.queryByTestId(`correct-name-${ANN}`)).toBeNull();
     expect(screen.queryByTestId(`correct-remove-${ANN}`)).toBeNull();
     expect(screen.getByTestId(`correct-name-${BEN}`)).toBeTruthy();

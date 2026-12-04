@@ -293,6 +293,28 @@ function savedChoiceValue(c: EditorChoiceLike): string {
  * option, the first choice for a dropdown. Null when the field can't be a trigger (no key, a type
  * the rule does not read, a dropdown without choices).
  */
+// UAT (2026-12-03, "dropdown condition tick marks") — ticking the answers of a "one of" rule.
+// A rule keeps at least one answer. Unticking the last one is refused with a message, never by
+// disabling the box (a disabled checked box reads as faded / unticked in the browser). Web and the
+// app use this one rule and its words.
+export const CONDITION_ONE_OF_COPY = {
+  hint: 'Tick every answer that shows this field.',
+  keep_one: 'Keep at least one answer ticked. To show this field all the time, choose “Always” above.',
+} as const;
+
+/** The answers after ticking (`on`) or unticking `value`, in the dropdown's order; `kept_one` when the last one was refused. */
+export function toggleOneOfValue(
+  choices: readonly string[],
+  current: readonly string[],
+  value: string,
+  on: boolean,
+): { readonly values: readonly string[]; readonly kept_one: boolean } {
+  const held = new Set(current);
+  const next = choices.filter((x) => (x === value ? on : held.has(x)));
+  if (next.length === 0) return { values: choices.filter((x) => held.has(x)), kept_one: true };
+  return { values: next, kept_one: false };
+}
+
 export function startingCondition(trigger: {
   readonly field_key?: string | null;
   readonly field_type: string;

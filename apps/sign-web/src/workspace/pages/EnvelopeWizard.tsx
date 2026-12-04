@@ -22,7 +22,9 @@ import {
   titleFromFilename,
   wordUploadEnabled,
   SIGN_SUBJECT_PREFIX,
+  defaultEnvelopeSubject,
   followDocumentsSubject,
+  isAutoSubject,
   AUTO_REMINDER_COPY,
 } from '@aramo/sign-client';
 
@@ -1108,11 +1110,13 @@ function ReviewStep({ env, back, onSent }: { env: EnvelopeDetail; back: string; 
       : null;
   const nav = useNavigate();
   // PO 2026-11-18 — the default subject is "Please sign: {first document}" (the app's too): an
-  // untouched subject (still the server's placeholder or the first document's name) takes it.
+  // untouched subject takes it. UAT 2026-12-03 — "untouched" is the ONE shared rule
+  // (isAutoSubject, the app's): this page had its own narrower check, so a subject that still
+  // followed a document (e.g. an earlier first document) showed bare, without "Please sign:".
   const [subject, setSubject] = useState(() => {
     const first = env.documents[0]?.title;
     if (first === undefined) return env.subject;
-    return env.subject === 'Untitled envelope' || env.subject === first ? `${SUBJECT_PREFIX}${first}`.slice(0, ENVELOPE_SUBJECT_MAX) : env.subject;
+    return isAutoSubject(env.subject, env.documents.map((d) => d.title)) ? defaultEnvelopeSubject(first) : env.subject;
   });
   // UAT SND-20 — the sender message (M-A3 §3), at most ENVELOPE_MESSAGE_MAX characters,
   // saved on blur and again before Send if it changed.

@@ -21,6 +21,7 @@
 
 import { FIELD_CATALOG, isFieldTypeKey } from './catalog.js';
 import { MULTILINE_TEXT_MAX, isIsoDate, type FieldOptions } from './field-settings.js';
+import { fieldTextFit } from './text-fit.js';
 
 export const FIELD_VALUE_REFUSAL_REASONS = [
   'checkbox_value_invalid',
@@ -35,6 +36,8 @@ export const FIELD_VALUE_REFUSAL_REASONS = [
   'validation_max_length_failed',
   'validation_number_range_failed',
   'validation_date_range_failed',
+  // TEXT-FIT-1 (LOCKED) TF-3 — the typed text is longer than its box holds on the PDF.
+  'text_does_not_fit',
 ] as const;
 export type FieldValueRefusalReason = (typeof FIELD_VALUE_REFUSAL_REASONS)[number];
 
@@ -43,6 +46,10 @@ export interface FieldValueRuleField {
   readonly field_type: string;
   readonly validation?: string | null;
   readonly options?: FieldOptions | Readonly<Record<string, unknown>> | null;
+  /** TEXT-FIT-1 TF-2 — the box (PDF points) and fixed font size; without a box there is no fit rule. */
+  readonly width?: number | null;
+  readonly height?: number | null;
+  readonly font_size?: number | null;
 }
 
 const NUMBER_RE = /^-?\d+(\.\d+)?$/;
@@ -64,6 +71,15 @@ function isBooleanType(t: string): boolean {
  * signer fill, on every sender-filled value, and by the signer UIs before they send.
  */
 export function fieldValueRefusal(f: FieldValueRuleField, value: string): FieldValueRefusalReason | null {
+  const format = formatRefusal(f, value);
+  if (format !== null) return format;
+  // TEXT-FIT-1 TF-3 — a typed value must fit its box as the PDF prints it (never cut silently).
+  if (value.trim().length === 0) return null;
+  const fit = fieldTextFit(f, fieldValueDisplay(f, value));
+  return fit !== null && !fit.fits ? 'text_does_not_fit' : null;
+}
+
+function formatRefusal(f: FieldValueRuleField, value: string): FieldValueRefusalReason | null {
   const t = f.field_type;
   if (isBooleanType(t)) return value === 'true' || value === 'false' ? null : 'checkbox_value_invalid';
   const o = optionsOf(f);

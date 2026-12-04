@@ -24,6 +24,7 @@ function gate(over: { verdict?: unknown; phoneVerified?: boolean; status?: unkno
     riskStateOf: vi.fn(async () => ({ phone_verified_at: over.phoneVerified === true ? new Date() : null, step_up_cleared_by: over.stepUpClearedBy ?? null })),
     requireStepUp: vi.fn(async () => over.stepUpView ?? { state: 'clear', review_pending: false, step_up_required: true }),
     flagForReview: vi.fn(async () => ({})),
+    recordStepUpWaived: vi.fn(async () => undefined),
   };
   const free = { ensure: vi.fn(async () => ({ ok: true, opened: false, subscription_id: 's', source: 'FREE' })) };
   const allowance = { getStatus: vi.fn(async () => over.status ?? { subscribed: true, remaining: 5, daily: { remaining: 2 } }) };
@@ -35,7 +36,7 @@ function gate(over: { verdict?: unknown; phoneVerified?: boolean; status?: unkno
       return { country: ip === '198.51.100.1' ? 'US' : ip === '203.0.113.9' ? 'GB' : null, network_kind: 'residential', looked_up_at: now.toISOString(), db_version: 'GeoLite2-Country 2026-10-20T00:00:00.000Z' };
     }),
   };
-  const repo = { countByStatus: vi.fn(async () => over.counts ?? {}) };
+  const repo = { countByStatus: vi.fn(async () => over.counts ?? {}), countSentSince: vi.fn(async () => 0) };
   const g = new PersonalSendGate(free as never, allowance as never, risk as never, geo as never, repo as never);
   return { g, risk, free, allowance, geo };
 }
@@ -112,19 +113,19 @@ describe('Personal Free — sending gate', () => {
     expect(boom.risk.assertPersonalSendAllowed).toHaveBeenCalledWith('t-1', expect.objectContaining({ ip_country: null }));
   });
 
-  it('young account: wording → review; first multi-recipient send → step-up unless phone assured', async () => {
+  it('young account: wording → review; first multi-recipient send without SMS → waived, not review (PERSONAL-NO-SMS-1)', async () => {
     const a = gate();
     await expect(a.g.assertMaySend(tenant(), '198.51.100.1', input({ subject: 'Urgent action required' }), 'r')).rejects.toMatchObject({ context: { details: { reason: 'personal_review_pending' } } });
     expect(a.risk.flagForReview).toHaveBeenCalledWith('t-1', 'young_account_wording', expect.any(Date));
+    // NS-1 / NS-3 — no SMS (no step-up service here): no phone step, no review; kept as evidence.
     const b = gate();
-    await expect(b.g.assertMaySend(tenant(), '198.51.100.1', input({ recipient_count: 2 }), 'r')).rejects.toMatchObject({ context: { details: { reason: 'phone_verification_required' } } });
-    expect(b.risk.requireStepUp).toHaveBeenCalledWith('t-1', 'young_account_first_send_several_recipients', expect.any(Date));
+    await expect(b.g.assertMaySend(tenant(), '198.51.100.1', input({ recipient_count: 2 }), 'r')).resolves.toBeUndefined();
+    expect(b.risk.requireStepUp).not.toHaveBeenCalled();
+    expect(b.risk.flagForReview).not.toHaveBeenCalled();
+    expect(b.risk.recordStepUpWaived).toHaveBeenCalledWith('t-1', 'young_account_first_send_several_recipients', expect.any(Date), { self_serve: false });
     const c = gate({ phoneVerified: true });
     await expect(c.g.assertMaySend(tenant(), '198.51.100.1', input({ recipient_count: 2 }), 'r')).resolves.toBeUndefined();
     expect(c.risk.requireStepUp).not.toHaveBeenCalled();
-    // SMS unavailable: identity routes the step-up to review → the refusal says review.
-    const d = gate({ stepUpView: { state: 'review', review_pending: false, step_up_required: true } });
-    await expect(d.g.assertMaySend(tenant(), '198.51.100.1', input({ recipient_count: 2 }), 'r')).rejects.toMatchObject({ context: { details: { reason: 'personal_review_pending' } } });
     // A phone step already lifted by review is not asked again (wording still goes to review).
     const e = gate({ stepUpClearedBy: 'review' });
     await expect(e.g.assertMaySend(tenant(), '198.51.100.1', input({ recipient_count: 2 }), 'r')).resolves.toBeUndefined();

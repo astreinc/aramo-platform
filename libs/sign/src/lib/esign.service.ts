@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { AUTO_REMINDER_DAY_MS, AUTO_REMINDER_SETTABLE_STATUSES, DELEGATE_NAME_MAX, DELEGATE_REASON_MAX, hostedSessionRefusal, isValidEmail, remindableSigners, selfSignTarget, sessionIssueRefusal, signingRecipients as sharedSigningRecipients, signerClearRefusal, signerMayStillSign } from '@aramo/sign-client';
-import { fieldValueRefusal, parseFieldCondition, type FieldCondition, type FieldOptions } from '@aramo/sign-fields';
+import { fieldTextFit, fieldValueDisplay, fieldValueRefusal, parseFieldCondition, type FieldCondition, type FieldOptions } from '@aramo/sign-fields';
 
 import { PrismaService } from './prisma/prisma.service.js';
 import { EsignRepository, type LockingTx } from './esign.repository.js';
@@ -757,7 +757,11 @@ export class EsignService {
       if (profileRefusal !== null) throw new SignatureFieldValueRefusedError(fieldId, profileRefusal);
       // FIELD-PARITY-1 P3 §6 — the new types' formats (DATE, NUMBER, DROPDOWN, MULTILINE_TEXT)
       // and the validation presets (the one rule, @aramo/sign-fields fieldValueRefusal).
-      const valueRefusal = fieldValueRefusal({ field_type: field.field_type, validation: field.validation ?? null, options: (field.options ?? null) as FieldOptions | null }, value);
+      // TEXT-FIT-1 (LOCKED) TF-3 — with the field's box, a typed text that the PDF would cut is refused.
+      const valueRefusal = fieldValueRefusal(
+        { field_type: field.field_type, validation: field.validation ?? null, options: (field.options ?? null) as FieldOptions | null, width: field.width, height: field.height, font_size: field.font_size },
+        value,
+      );
       if (valueRefusal !== null) throw new SignatureFieldValueRefusedError(fieldId, valueRefusal);
       // Client Rule Consolidation C0-2 — SIGN_DATE is the server's to stamp: the client's
       // value is ignored (its tap only marks the field as filled for the signer), and
@@ -998,6 +1002,13 @@ export class EsignService {
       }
       const violation = evaluateSignerFieldRules(mine);
       if (violation !== null) throw new SignatureFieldIncompleteError(ctx.signer_id, violation.reason, violation.group_key);
+      // TEXT-FIT-1 (LOCKED) TF-3 — a typed value saved before the fit rule that the PDF would cut
+      // sends the signer back to that field (nothing is cut on a signed document).
+      for (const f of mine) {
+        if (f.value === null || !isShown(f.id) || isServerFilledName(f) || f.sender_filled === true || f.read_only === true) continue;
+        const fit = fieldTextFit(f, fieldValueDisplay({ field_type: f.field_type, options: (f.options ?? null) as FieldOptions | null }, f.value));
+        if (fit !== null && !fit.fits) throw new SignatureFieldValueRefusedError(f.id, 'text_does_not_fit');
+      }
       // Feature-Parity §1.16 (Amendment A1) — a signer who must sign with QES completes
       // only after the QTSP signature is recorded (SIGNED).
       await assertQesSatisfied(tx, ctx.tenant_id, ctx.signer_id);

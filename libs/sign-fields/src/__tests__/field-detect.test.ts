@@ -54,6 +54,36 @@ describe('detectFields — label patterns', () => {
     expect(on(318)!.height).toBeLessThan(50);
   });
 
+  // UAT TPL (2026-12-03, the same template sent for real) — the rendered lines are tighter than
+  // 18pt: at its minimum height the signature box reaches into the name line above, and the
+  // overlap check dropped it. Two labelled fields on different lines are never duplicates.
+  it.each([16, 14, 12])('tight form lines (%ipt apart) keep name, signature and date', (gap) => {
+    const line = (y: number, words: string[], under: number) => {
+      let x = 72;
+      const out: DetectWord[] = [];
+      for (const t of words) {
+        out.push(w(t, x, y, t.length * 5, 11));
+        x += t.length * 5 + 4;
+      }
+      out.push(w('______________________________', x + 2, y, under, 11));
+      return out;
+    };
+    const words = [
+      ...prose(100),
+      ...line(300, ['Name', 'of', 'the', 'Talent:'], 160),
+      ...line(300 + gap, ['Signature', 'of', 'the', 'Talent:'], 160),
+      ...line(300 + 2 * gap, ['Date:'], 120),
+    ];
+    const out = detectFields([page(1, words)], [frame()]).suggestions;
+    expect(out.map((x) => x.type)).toEqual(['SIGNER_NAME', 'SIGNATURE', 'SIGN_DATE']);
+  });
+
+  it('two suggestions for the same spot on one line still dedupe to one', () => {
+    const words = [...prose(100), w('Signature:', 72, 300, 50), w('______________________________', 126, 300, 160)];
+    const out = detectFields([page(1, words)], [frame()]).suggestions;
+    expect(out.filter((x) => x.type === 'SIGNATURE')).toHaveLength(1);
+  });
+
   it('"Name of the company" prose stays prose (no colon within the qualifier)', () => {
     const words = 'Name of the company that employs the talent is listed below'.split(' ').map((t, i) => w(t, 72 + i * 40, 300, 34));
     const out = detectFields([page(1, words)], [frame()]).suggestions;

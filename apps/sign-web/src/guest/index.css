@@ -120,6 +120,8 @@ p { line-height: 1.5; margin: 0 0 12px; }
 .sg-fieldedit__row { display: flex; align-items: center; gap: 8px; }
 .sg-fieldedit__prefix { font-weight: 600; min-width: 1ch; }
 .sg-fieldedit__count { font-size: 12px; color: var(--sg-todo-ink); align-self: flex-end; margin: 0; }
+/* TEXT-FIT-1 TF-4 — "The box is full" / "Too long for this box": the warning colour, bold. */
+.sg-fieldedit__count--full { color: var(--sg-danger); font-weight: 600; }
 .sg-input[aria-invalid='true'] { border-color: var(--sg-danger); }
 .sg-preview { min-height: 72px; border: 1px solid var(--sg-line); border-radius: 10px; display: flex; align-items: center; padding: 0 16px; font-family: 'Aramo Signature', 'Segoe Script', 'Brush Script MT', cursive; font-size: 30px; margin-bottom: 12px; }
 .sg-pad { width: 100%; height: 160px; border: 1px dashed var(--sg-line); border-radius: 10px; touch-action: none; background: #fff; display: block; margin-bottom: 8px; }

@@ -4,6 +4,8 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { AccessibilityInfo } from 'react-native';
 
+import { textFit } from '@aramo/sign-client';
+
 import { FieldEditor } from '../FieldEditor';
 import type { SigningField } from '../signingMachine';
 
@@ -86,7 +88,8 @@ describe('FieldEditor', () => {
   });
 
   it('MULTILINE_TEXT: multi-line input with the max_length counter', () => {
-    const onSave = show(field('MULTILINE_TEXT', { label: 'Notes', required: false, validation: 'max_length', options: { max_length: 40 } }));
+    // A legacy field with no box keeps the "N / max" counter (TEXT-FIT-1 has no box to measure).
+    const onSave = show(field('MULTILINE_TEXT', { label: 'Notes', required: false, validation: 'max_length', options: { max_length: 40 }, width: null, height: null }));
     const input = screen.getByTestId('text-field-input');
     expect(input.props.multiline).toBe(true);
     expect(input.props.maxLength).toBe(40);
@@ -96,6 +99,36 @@ describe('FieldEditor', () => {
     expect(screen.getByTestId('field-editor-count')).toHaveTextContent('17 / 40');
     fireEvent.press(screen.getByTestId('text-field-save'));
     expect(onSave).toHaveBeenCalledWith('Line one\nLine two');
+  });
+
+  describe('TEXT-FIT-1 TF-4 — text must fit its box', () => {
+    const notes = () => field('MULTILINE_TEXT', { label: 'Notes', required: false, width: 200, height: 40 });
+    const lines = (n: number) => Array.from({ length: n }, (_, i) => `Point ${i + 1}`).join('\n');
+
+    it('the space meter replaces the counter', () => {
+      show(notes());
+      fireEvent.changeText(screen.getByTestId('text-field-input'), 'Hello');
+      expect(screen.getByTestId('field-editor-fit')).toHaveTextContent(/^Room for about \d+ more characters$/);
+    });
+
+    it('a pasted text too long for the box is kept, marked, and Save does nothing', () => {
+      const onSave = show(notes());
+      fireEvent.changeText(screen.getByTestId('text-field-input'), lines(30));
+      expect(screen.getByTestId('text-field-input').props.value).toBe(lines(30));
+      expect(screen.getByTestId('field-editor-fit')).toHaveTextContent('Too long for this box. Shorten it to save.');
+      fireEvent.press(screen.getByTestId('text-field-save'));
+      expect(onSave).not.toHaveBeenCalled();
+    });
+
+    it('one more character into a full box is not accepted', () => {
+      show(notes());
+      const input = screen.getByTestId('text-field-input');
+      const v = `Start${'e'.repeat(textFit({ value: 'Start', box: { width: 200, height: 40 } }).remaining)}`;
+      fireEvent.changeText(input, v);
+      expect(screen.getByTestId('field-editor-fit')).toHaveTextContent('The box is full');
+      fireEvent.changeText(input, `${v}e`);
+      expect(screen.getByTestId('text-field-input').props.value).toBe(v);
+    });
   });
 
   it('TEXT presets pick the keyboard and are checked before saving; the tooltip is the help text', () => {

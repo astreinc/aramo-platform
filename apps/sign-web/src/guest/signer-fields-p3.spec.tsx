@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { textFit } from '@aramo/sign-fields';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { App } from './App.js';
@@ -190,11 +191,55 @@ describe('T-7 MULTILINE_TEXT', () => {
     const area = within(dialog).getByLabelText('Notes (optional)');
     expect(area.tagName).toBe('TEXTAREA');
     expect(area).toHaveAttribute('maxlength', '50');
-    expect(within(dialog).getByTestId('sg-count')).toHaveTextContent('0 / 50');
-    fireEvent.change(area, { target: { value: 'Line one\nLine two' } });
-    expect(within(dialog).getByTestId('sg-count')).toHaveTextContent('17 / 50');
+    // TEXT-FIT-1 TF-4 — a field with a box shows its space meter instead of "N / max".
+    expect(within(dialog).getByTestId('sg-fit')).toHaveTextContent(/^Room for about \d+ more characters$/);
+    fireEvent.change(area, { target: { value: 'Line one' } });
+    expect(within(dialog).getByTestId('sg-fit')).toHaveTextContent(/^Room for about/);
     fireEvent.click(within(dialog).getByRole('button', { name: 'Apply' }));
-    await waitFor(() => expect(fills(calls)).toEqual([{ id: 'f-ml', value: 'Line one\nLine two' }]));
+    await waitFor(() => expect(fills(calls)).toEqual([{ id: 'f-ml', value: 'Line one' }]));
+  });
+
+  it('a legacy field with no box keeps the "N / max" counter', async () => {
+    const ml: Field = { ...base, width: null, height: null, field_id: 'f-ml', field_type: 'MULTILINE_TEXT', required: false, label: 'Notes', validation: 'max_length', options: { max_length: 50 } };
+    transport([ml]);
+    await toWorkspace();
+    fireEvent.click(fieldsPanel().getByRole('button', { name: 'Enter text: Notes, page 1' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Notes' });
+    fireEvent.change(within(dialog).getByLabelText('Notes (optional)'), { target: { value: 'Line one\nLine two' } });
+    expect(within(dialog).getByTestId('sg-count')).toHaveTextContent('17 / 50');
+  });
+});
+
+describe('TEXT-FIT-1 TF-4 — text must fit its box', () => {
+  const notes: Field = { ...base, width: 200, height: 40, field_id: 'f-n', field_type: 'MULTILINE_TEXT', required: false, label: 'Notes' };
+  const lines = (n: number) => Array.from({ length: n }, (_, i) => `Point ${i + 1}`).join('\n');
+
+  it('a pasted text too long for the box is kept, marked, and Apply is off; nothing is sent', async () => {
+    const calls = transport([notes]);
+    await toWorkspace();
+    fireEvent.click(fieldsPanel().getByRole('button', { name: 'Enter text: Notes, page 1' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Notes' });
+    const area = within(dialog).getByLabelText('Notes (optional)');
+    fireEvent.change(area, { target: { value: lines(30) } });
+    expect(area).toHaveValue(lines(30));
+    expect(within(dialog).getByTestId('sg-fit')).toHaveTextContent('Too long for this box. Shorten it to save.');
+    expect(within(dialog).getByRole('button', { name: 'Apply' })).toBeDisabled();
+    expect(fills(calls)).toEqual([]);
+  });
+
+  it('typing one more character into a full box is not accepted, and the meter says the box is full', async () => {
+    transport([notes]);
+    await toWorkspace();
+    fireEvent.click(fieldsPanel().getByRole('button', { name: 'Enter text: Notes, page 1' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Notes' });
+    const area = within(dialog).getByLabelText('Notes (optional)') as HTMLTextAreaElement;
+    // The fullest value, found with the same shared rule the page uses.
+    const v = `Start${'e'.repeat(textFit({ value: 'Start', box: { width: 200, height: 40 } }).remaining)}`;
+    fireEvent.change(area, { target: { value: v } });
+    expect(within(dialog).getByTestId('sg-fit')).toHaveTextContent('The box is full');
+    fireEvent.change(area, { target: { value: `${v}e` } });
+    expect(area.value).toBe(v);
+    expect(within(dialog).getByTestId('sg-fit')).toHaveTextContent('The box is full');
   });
 });
 

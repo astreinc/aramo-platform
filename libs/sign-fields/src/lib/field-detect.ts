@@ -492,6 +492,12 @@ interface Proposal extends Box {
   confidence: number;
   /** A date label proposal: decided SIGN_DATE / TEXT once the page's signatures are known. */
   dateLabel?: boolean;
+  /**
+   * UAT TPL (2026-12-03) — the text line a labelled field stands on. Two labelled fields on
+   * different lines are different fields: on a tight form ("Name / Signature / Date" 14pt apart) a
+   * signature at its minimum height reaches into the line above, and that overlap must not drop it.
+   */
+  labelLine?: number;
 }
 
 /** A word key normalised for label matching ("E-mail:" → "e-mail"). */
@@ -693,7 +699,8 @@ function proposalsOfPage(page: DetectTextPage, graphics: DetectGraphicsPage | un
   /** A box standing on a line at `bottom`, as tall as the default allows under the text above. */
   const onLine = (type: SuggestedFieldType, reason: DetectReason, confidence: number, x: number, width: number, bottom: number, ownLine: Word[] | null): Proposal => {
     const h = heightAbove(sizeOf(type).height, DETECT_MIN_SIZE[type].height, lines, x, x + width, bottom, ownLine);
-    return { type, reason, confidence, x, y: bottom - h, w: width, h };
+    const at = ownLine === null ? -1 : lines.indexOf(ownLine);
+    return { type, reason, confidence, x, y: bottom - h, w: width, h, ...(at >= 0 ? { labelLine: at } : {}) };
   };
   const inArea = (type: SuggestedFieldType, c: Box, reason: DetectReason, confidence: number): Proposal => {
     const inset = 2;
@@ -836,6 +843,9 @@ function gateType(type: SuggestedFieldType, allowed: ReadonlySet<string> | null)
   return null;
 }
 
+/** Two labelled fields standing on different text lines (never one field's duplicate). */
+const onOtherLabelledLines = (a: Proposal, b: Proposal): boolean => a.labelLine !== undefined && b.labelLine !== undefined && a.labelLine !== b.labelLine;
+
 /**
  * P2-4 — the deterministic suggestions for one document: every page, label patterns, underscore
  * lines, empty boxes / table cells and checkbox glyphs; overlaps removed (the more confident one
@@ -869,7 +879,7 @@ export function detectFields(pages: readonly DetectTextPage[], frames: readonly 
     proposals.sort((a, b) => b.confidence - a.confidence || a.y - b.y || a.x - b.x);
     const kept: Proposal[] = [];
     for (const p of proposals) {
-      if (kept.some((k) => overlapArea(k, p) > Math.min(area(k), area(p)) * 0.3)) continue;
+      if (kept.some((k) => !onOtherLabelledLines(k, p) && overlapArea(k, p) > Math.min(area(k), area(p)) * 0.3)) continue;
       kept.push(p);
     }
     for (const p of kept) {

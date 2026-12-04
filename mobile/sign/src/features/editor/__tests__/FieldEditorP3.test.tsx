@@ -148,3 +148,13 @@ describe('FieldEditor — Phase 3 tools and settings sheet', () => {
     await waitFor(() => expect(screen.getByTestId('settings-issue')).toBeTruthy());
   });
 });
+
+describe('TEXT-FIT-1 TF-6 — the sender sees how much a text box holds', () => {
+  it('a multi-line box says "Fits about N lines" in its settings', async () => {
+    renderEditor();
+    await act(async () => {});
+    await placeCenter('MULTILINE_TEXT');
+    fireEvent.press(screen.getByTestId('field-settings-open'));
+    expect(screen.getByTestId('field-fit-hint')).toHaveTextContent(/^Fits about \d+ lines?$/);
+  });
+});

@@ -216,7 +216,12 @@ export function FieldEditor({
   // toolbar rows above the pages grow, and with the pages holding 50% the bottom panel was left
   // too little room: its tool row was squeezed and the field icons cut in half. There the pages
   // may go down to 35% so the panel's tools and "Place at center" always fit whole.
-  const compact = windowHeight < 700 || fontScale > 1.15;
+  // UAT correction (2026-12-03) — the host's own header can take a third of the screen (Correct
+  // recipients): the editor's own height, not the window's, decides; below 560 the pages hold 25%
+  // so the field tools stay on screen.
+  const [editorHeight, setEditorHeight] = useState(0);
+  const short = editorHeight > 0 && editorHeight < 560;
+  const compact = windowHeight < 700 || fontScale > 1.15 || short;
   const [state, rawDispatch] = useReducer(editorReducer, undefined, () =>
     initialEditorState(initialFields, recipients[0]?.key ?? null),
   );
@@ -453,7 +458,7 @@ export function FieldEditor({
       ref={scrollRef}
       testID="editor-canvas"
       onLayout={(e: LayoutChangeEvent) => (viewport.current = e.nativeEvent.layout.height)}
-      style={[styles.fill, !selfSign && compact ? styles.canvasMinCompact : styles.canvasMin, { backgroundColor: selfSign ? SELF_BACKDROP : t.color.documentBackdrop }]}
+      style={[styles.fill, !selfSign && short ? styles.canvasMinEditing : !selfSign && compact ? styles.canvasMinCompact : styles.canvasMin, { backgroundColor: selfSign ? SELF_BACKDROP : t.color.documentBackdrop }]}
       contentContainerStyle={selfSign ? styles.selfCanvas : styles.canvas}
       scrollEnabled={!gesture}
       onScroll={onScroll}
@@ -648,7 +653,7 @@ export function FieldEditor({
   }
 
   return (
-    <View style={styles.fill}>
+    <View style={styles.fill} onLayout={(e: LayoutChangeEvent) => setEditorHeight(e.nativeEvent.layout.height)}>
       {/* Toolbar */}
       <View
         style={[

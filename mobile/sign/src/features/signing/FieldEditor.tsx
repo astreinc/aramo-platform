@@ -25,6 +25,8 @@ import {
   signerFieldTooltip,
   signerInputKind,
   optionalSuffix,
+  acceptTextEdit,
+  textFitMeter,
 } from '@aramo/sign-client';
 
 import { Button } from '../../components/Button';
@@ -70,9 +72,11 @@ export function FieldEditor({ field, initial, dateFormat, onSave, today = new Da
   const numberKeyboard: KeyboardTypeOptions = typeof o.min === 'number' && o.min < 0 ? 'numbers-and-punctuation' : 'decimal-pad';
 
   const change = (v: string) => {
-    setDraft(v);
+    // TEXT-FIT-1 TF-4 — one more character into a full box is not accepted (the meter says why).
+    setDraft((prev) => acceptTextEdit(field, prev, v));
     if (error !== null) setError(null);
   };
+  const meter = kind === 'multiline' || kind === 'text' || kind === 'number' ? textFitMeter(field, draft) : null;
   const save = () => {
     const { value, problem } = checkEditorValue(field, draft);
     if (problem !== null) {
@@ -154,13 +158,21 @@ export function FieldEditor({ field, initial, dateFormat, onSave, today = new Da
           {hint}
         </Text>
       ) : null}
-      {kind === 'multiline' && limit !== null ? (
+      {meter !== null ? (
+        <Text
+          style={[styles.count, meter.state === 'room' ? { color: t.color.textSecondary } : { color: t.color.destructive, fontWeight: '600' }]}
+          accessibilityLiveRegion="polite"
+          testID="field-editor-fit"
+        >
+          {meter.text}
+        </Text>
+      ) : kind === 'multiline' && limit !== null ? (
         <Text style={[styles.count, { color: t.color.textSecondary }]} accessibilityLiveRegion="polite" testID="field-editor-count">
           {`${draft.length} / ${limit}`}
         </Text>
       ) : null}
       <ErrorText>{error}</ErrorText>
-      <Button testID="text-field-save" title="Save" onPress={save} />
+      <Button testID="text-field-save" title="Save" onPress={save} disabled={meter?.state === 'over'} />
     </View>
   );
 }

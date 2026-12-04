@@ -407,6 +407,21 @@ export class PersonalRiskService {
     return view;
   }
 
+  /**
+   * PERSONAL-NO-SMS-1 (LOCKED) NS-3 — a phone step that was NOT asked because no SMS can reach the
+   * sender: the findings are kept as evidence on the account's history (the step_up_required
+   * event with sms_available false and waived 'no_sms'); the risk state is unchanged.
+   */
+  async recordStepUpWaived(tenant_id: string, reason: string, now: Date = new Date(), evidence: Record<string, unknown> = {}): Promise<void> {
+    await writePersonalAudit(this.prisma, {
+      event_type: 'identity.personal.risk.step_up_required',
+      tenant_id,
+      subject_id: tenant_id,
+      actor_id: null,
+      payload: { reason, sms_available: false, waived: 'no_sms', at: now.toISOString(), ...evidence },
+    });
+  }
+
   /** clear → review (queue for a human). A restricted / closed / already-reviewed account is unchanged. */
   async flagForReview(tenant_id: string, reason: string, now: Date = new Date(), evidence: Record<string, unknown> = {}): Promise<TenantRiskStateView> {
     return this.prisma.$transaction(async (tx) => {

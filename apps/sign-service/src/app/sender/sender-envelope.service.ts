@@ -1688,6 +1688,7 @@ export class SenderEnvelopeService {
           document_titles: detail.documents.map((x) => x.title),
           sender_name: detail.sender.name,
           recipient_count: detail.recipients.length,
+          signer_count: detail.recipients.filter((r) => (r as { recipient_kind?: string | null }).recipient_kind !== 'RECEIVES_COPY').length,
           pdfs: async () => Promise.all(detail.documents.map((x) => this.source(auth, envelope_id, x.id, requestId))),
         },
         requestId,

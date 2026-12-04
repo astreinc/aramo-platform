@@ -188,7 +188,8 @@ export type PersonalHold = 'review' | 'phone_verification_required' | null;
 
 function nextFor(decision: string, sms_available = true): PersonalNextStep {
   if (decision === 'review') return 'review';
-  if (decision === 'step_up') return sms_available ? 'phone' : 'review';
+  // PERSONAL-NO-SMS-1 (LOCKED) NS-5 — no SMS: no phone step and no review; the account opens clear.
+  if (decision === 'step_up') return sms_available ? 'phone' : 'terms';
   return 'terms';
 }
 

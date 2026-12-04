@@ -136,9 +136,9 @@ export function initialRiskState(
   if (decision === 'review') return { state: 'review', step_up_required: false, reason: 'signup_review' };
   if (decision === 'step_up') {
     if (phone_verified) return { state: 'clear', step_up_required: true, reason: 'signup_step_up' };
-    return sms_available
-      ? { state: 'review', step_up_required: true, reason: 'signup_step_up_unverified' }
-      : { state: 'review', step_up_required: true, reason: 'step_up_phone_unavailable' };
+    // PERSONAL-NO-SMS-1 (LOCKED) NS-5 — no SMS: no phone step the sender can never meet; the
+    // account opens clear and the young-account limits apply to its sends (sign-service).
+    return sms_available ? { state: 'review', step_up_required: true, reason: 'signup_step_up_unverified' } : { state: 'clear', step_up_required: false, reason: null };
   }
   return { state: 'clear', step_up_required: false, reason: null };
 }

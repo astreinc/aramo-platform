@@ -32,6 +32,8 @@ import {
   signerInputKind,
   signerClearRefusal,
   signerValueProblem,
+  acceptTextEdit,
+  textFitMeter,
   SIGNER_CODE_COPY,
   SIGNER_CODE_LOCKED,
   signerCodeMethodOf,
@@ -40,6 +42,7 @@ import {
   type ProfilePrefill,
   type ReuseOffer,
   type SignerCodeMethod,
+  FINISH_LATER_COPY,
 } from '@aramo/sign-client';
 
 import { stashInboxClaim } from '../inbox-claim-handoff';
@@ -85,6 +88,8 @@ import {
 
 type Screen =
   | 'loading'
+  // FINISH-LATER-1 FL-4 — the recipient chose Finish later (nothing changed on the envelope).
+  | 'later'
   | 'landing'
   | 'disclosure'
   | 'workspace'
@@ -338,12 +343,15 @@ export function Header({
   title,
   progress,
   onDecline,
+  onFinishLater,
   reportToken,
   selfSigning = false,
 }: {
   readonly title?: string;
   readonly progress?: string;
   readonly onDecline?: () => void;
+  /** FINISH-LATER-1 FL-1 — shown before Decline to sign (never on self-signing, D-3). */
+  readonly onFinishLater?: () => void;
   /** M-A7 §5.2 — the signing token, for the Report action in Help. */
   readonly reportToken?: string;
   /** UAT SND-11 (A2-A3) — the caller's own "Sign a document": self-signing Help, no Report. */
@@ -370,6 +378,11 @@ export function Header({
       <Btn variant="quiet" aria-expanded={help} onClick={() => setHelp((h) => !h)}>
         Help
       </Btn>
+      {onFinishLater ? (
+        <Btn variant="quiet" onClick={onFinishLater} data-testid="sg-finish-later">
+          {FINISH_LATER_COPY.action}
+        </Btn>
+      ) : null}
       {onDecline ? (
         <Btn variant="quiet" onClick={onDecline}>
           Decline to sign
@@ -640,9 +653,11 @@ export function FieldDialog({
     'aria-required': field.required,
   } as const;
   const change = (next: string) => {
-    setV(next);
+    // TEXT-FIT-1 TF-4 — one more character into a full box is not accepted (the meter says why).
+    setV((prev) => acceptTextEdit(field, prev, next));
     if (error !== null) setError(null);
   };
+  const meter = kind === 'multiline' || kind === 'text' || kind === 'number' ? textFitMeter(field, v) : null;
   const apply = async () => {
     const value = normalizeSignerInput(field, v);
     const problem = signerValueProblem(field, value);
@@ -725,7 +740,11 @@ export function FieldDialog({
             Shown on the document as {preview}
           </p>
         ) : null}
-        {kind === 'multiline' && limit !== null ? (
+        {meter !== null ? (
+          <p className={`sg-fieldedit__count${meter.state === 'room' ? '' : ' sg-fieldedit__count--full'}`} aria-live="polite" data-testid="sg-fit">
+            {meter.text}
+          </p>
+        ) : kind === 'multiline' && limit !== null ? (
           <p className="sg-fieldedit__count" aria-live="polite" data-testid="sg-count">
             {v.length} / {limit}
           </p>
@@ -745,7 +764,7 @@ export function FieldDialog({
             Clear answer
           </Btn>
         ) : (
-          <Btn disabled={saving || v.trim().length === 0} onClick={() => void apply()}>
+          <Btn disabled={saving || v.trim().length === 0 || meter?.state === 'over'} onClick={() => void apply()}>
             Apply
           </Btn>
         )}
@@ -1817,6 +1836,14 @@ function SignerApp({ token }: { readonly token: string }): JSX.Element {
         </main>
       </>
     );
+  // FINISH-LATER-1 FL-4 — progress is on the server already (each field is saved as it is filled).
+  if (screen === 'later')
+    return (
+      <>
+        <Header {...headerProps} />
+        <EndState tone="muted" title={FINISH_LATER_COPY.saved_title} body={FINISH_LATER_COPY.saved_body} />
+      </>
+    );
   if (screen === 'declined')
     return (
       <>
@@ -1901,6 +1928,9 @@ function SignerApp({ token }: { readonly token: string }): JSX.Element {
               <Btn className="sg-btn--block" onClick={() => setScreen('disclosure')}>
                 Review document
               </Btn>
+              <Btn variant="quiet" className="sg-btn--block" onClick={() => setScreen('later')} data-testid="sg-landing-finish-later">
+                {FINISH_LATER_COPY.action}
+              </Btn>
               <Btn variant="quiet" className="sg-btn--block" onClick={() => setDeclineOpen(true)}>
                 Decline to sign
               </Btn>
@@ -1937,6 +1967,11 @@ function SignerApp({ token }: { readonly token: string }): JSX.Element {
             <Btn className="sg-btn--block" disabled={!consent || busy} onClick={() => void acceptAndContinue()}>
               Agree &amp; continue
             </Btn>
+            {selfSigning ? null : (
+              <Btn variant="quiet" className="sg-btn--block" onClick={() => setScreen('later')} data-testid="sg-disclosure-finish-later">
+                {FINISH_LATER_COPY.action}
+              </Btn>
+            )}
           </div>
         </main>
       </>
@@ -1951,7 +1986,13 @@ function SignerApp({ token }: { readonly token: string }): JSX.Element {
 
   return (
     <>
-      <Header title={title} progress={progress} onDecline={selfSigning ? undefined : () => setDeclineOpen(true)} {...headerProps} />
+      <Header
+        title={title}
+        progress={progress}
+        onDecline={selfSigning ? undefined : () => setDeclineOpen(true)}
+        onFinishLater={selfSigning ? undefined : () => setScreen('later')}
+        {...headerProps}
+      />
       {screen === 'review' ? (
         <main className="sg-center">
           <div className="sg-card sg-card--wide" data-testid="sg-review">

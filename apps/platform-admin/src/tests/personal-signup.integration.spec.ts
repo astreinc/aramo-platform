@@ -424,11 +424,11 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('platform-admin �
     expect(item).toMatchObject({ state: 'review', geo: { country: 'GB', db_version: DB_VERSION }, signals: expect.arrayContaining([expect.objectContaining({ key: 'ip_country_outside' })]) });
   });
 
-  it('a missing GeoLite2 database no longer refuses: signup proceeds with ip_country_unknown (step-up; SMS off → review), evidence country null', async () => {
+  it('a missing GeoLite2 database no longer refuses: signup proceeds with ip_country_unknown (step-up; SMS off → terms, PERSONAL-NO-SMS-1 NS-5), evidence country null', async () => {
     geo.country = null;
     geo.db_version = null;
     const p = await startedAndVerified();
-    expect(p.next).toBe('review');
+    expect(p.next).toBe('terms');
     const row = await db.personalSignupRequest.findUnique({ where: { id: p.signup_id } });
     expect(row).toMatchObject({ decision: 'step_up', ip_country: null, risk_points: 30, risk_signals: [{ key: 'ip_country_unknown', points: 30 }] });
     expect(row!.geo_evidence).toEqual({ country: null, looked_up_at: expect.any(String), db_version: null });
@@ -497,15 +497,20 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('platform-admin �
 
   // ── step-up / review held accounts (§6.3) ────────────────────────────────────
 
-  it('step-up with SMS disabled: routed to review (next review, held review); clear-review lifts the phone step but never sets phone assurance', async () => {
+  it('step-up with SMS disabled: opens clear (PERSONAL-NO-SMS-1 NS-5); a later no-SMS step-up still goes to review, and clear-review lifts it without phone assurance', async () => {
     const p = await startedAndVerified({ elapsed_ms: 1000 });
-    expect(p.next).toBe('review');
+    // NS-5 — no SMS: no phone step and no review at signup; the account opens clear.
+    expect(p.next).toBe('terms');
     expect((await http().post('/v1/signup/sign/personal/phone/send').send({ signup_id: p.signup_id })).body).toEqual({ sent: false });
     const done = await complete(p.signup_id);
-    expect(done.body).toMatchObject({ status: 'PROVISIONED', held: 'review' });
+    expect(done.body).toMatchObject({ status: 'PROVISIONED', held: null });
     const row = await db.personalSignupRequest.findUnique({ where: { id: p.signup_id } });
     expect(row).toMatchObject({ decision: 'step_up' });
     const risk = module.get(PersonalRiskService);
+    expect(await risk.riskStateOf(row!.tenant_id!)).toMatchObject({ state: 'clear', step_up_required: false, phone_verified_at: null });
+    // NS-7 — accounts already routed to review stay with the operator: identity's own no-SMS
+    // step-up (the pre-NO-SMS-1 path) still queues, and clear-review still lifts it.
+    await risk.requireStepUp(row!.tenant_id!, 'young_account_pdf_links');
     expect(await risk.riskStateOf(row!.tenant_id!)).toMatchObject({ state: 'review', step_up_required: true, phone_verified_at: null, reason: 'step_up_phone_unavailable' });
 
     const auth = await op();

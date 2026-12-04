@@ -45,12 +45,18 @@ export class FakeStripe extends FakeBilling implements BillingProviderCommandPor
     return this.liveMode ? 'live' : 'test';
   }
 
+  /**
+   * A transaction held open across a provider call shows as "idle in transaction" while the
+   * caller awaits the provider. An "active" backend is a statement running right now (an
+   * autocommit read has xact_start set too), not an open transaction, so it is not counted:
+   * counting it made C4-TX-1 flake on a concurrent read (merge queue, PR #1190).
+   */
   protected async probe(op: string): Promise<void> {
     if (this.probeClient === null) return;
     this.probes += 1;
     const open = await this.probeClient.query(
       `SELECT pid, state, left(query, 120) AS q FROM pg_stat_activity
-        WHERE datname = current_database() AND pid <> pg_backend_pid() AND backend_type = 'client backend' AND xact_start IS NOT NULL`,
+        WHERE datname = current_database() AND pid <> pg_backend_pid() AND backend_type = 'client backend' AND state LIKE 'idle in transaction%'`,
     );
     if (open.rows.length > 0) this.violations.push(`${op}: ${open.rows.length} backend(s) inside a transaction: ${JSON.stringify(open.rows)}`);
     await this.probeClient.query('BEGIN');

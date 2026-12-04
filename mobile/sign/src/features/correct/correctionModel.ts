@@ -195,8 +195,10 @@ export function correctionSummary(detail: SenderEnvelopeDetail, draft: Correctio
 }
 
 /** The state line of a recipient who can't be changed (they already acted). */
+// UAT (2026-12-03) — the web page's words (@aramo/sign-client CORRECTION_REFUSAL_COPY), after the state.
 export function actedLine(r: DetailRecipient): string {
-  if (r.status === 'SIGNED') return 'Signed · can’t be changed';
-  if (r.status === 'DECLINED') return 'Declined · can’t be changed';
-  return 'Can’t be changed';
+  const why = CORRECTION_REFUSAL_COPY.recipient_has_acted;
+  if (r.status === 'SIGNED') return `Signed · ${why}`;
+  if (r.status === 'DECLINED') return `Declined · ${why}`;
+  return why;
 }

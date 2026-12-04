@@ -32,6 +32,10 @@ export interface SignerInputField {
   readonly options?: FieldOptions | Readonly<Record<string, unknown>> | null;
   readonly read_only?: boolean | null;
   readonly sender_filled?: boolean | null;
+  /** TEXT-FIT-1 TF-3 — the box (PDF points) and fixed font size: a typed text must fit it. */
+  readonly width?: number | null;
+  readonly height?: number | null;
+  readonly font_size?: number | null;
 }
 
 /** The control a signer fills a field with. */
@@ -223,6 +227,8 @@ export const SIGNER_FIELD_VALUE_COPY: Readonly<Record<string, string>> = {
   number_decimals_exceeded: 'Use fewer decimal places.',
   dropdown_value_invalid: 'Choose one of the options.',
   multiline_text_too_long: `Enter at most ${MULTILINE_TEXT_MAX} characters.`,
+  // TEXT-FIT-1 (LOCKED) TF-3 / TF-4.
+  text_does_not_fit: 'This is too long for its box. Shorten it to fit.',
   validation_email_failed: 'Enter a valid email address, like name@example.com.',
   validation_phone_failed: 'Enter a valid phone number, with 7 to 15 digits.',
   validation_us_zip_failed: 'Enter a US ZIP code, like 12345 or 12345-6789.',
@@ -281,7 +287,10 @@ export function signerValueProblem(f: SignerInputField, value: string): string |
   if (value.trim().length === 0 && f.field_type !== 'CHECKBOX' && f.field_type !== 'RADIO' && f.field_type !== 'ACKNOWLEDGEMENT') return null;
   const profile = profileTextValueRefusal(f.field_type, value);
   if (profile !== null) return profile;
-  return fieldValueRefusal({ field_type: f.field_type, validation: f.validation ?? null, options: f.options ?? null }, value);
+  return fieldValueRefusal(
+    { field_type: f.field_type, validation: f.validation ?? null, options: f.options ?? null, width: f.width ?? null, height: f.height ?? null, font_size: f.font_size ?? null },
+    value,
+  );
 }
 
 /** The parts of a field the clear rule reads (the stored row and the signer view both have them). */

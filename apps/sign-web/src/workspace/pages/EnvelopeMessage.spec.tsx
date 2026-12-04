@@ -42,7 +42,7 @@ const ENV = {
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
-function stub(calls: { method: string; url: string; body: unknown }[]) {
+function stub(calls: { method: string; url: string; body: unknown }[], env: typeof ENV = ENV) {
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -51,8 +51,8 @@ function stub(calls: { method: string; url: string; body: unknown }[]) {
       calls.push({ method, url, body: typeof init?.body === 'string' ? JSON.parse(init.body) : undefined });
       if (url.includes('/auth/sign/session')) return json(SESSION);
       if (url.endsWith('/v1/sign/sender/context')) return json(CTX);
-      if (url.endsWith('/envelopes/e1/send')) return json({ ...ENV, status: 'SENT' });
-      if (url.endsWith('/envelopes/e1')) return json(ENV);
+      if (url.endsWith('/envelopes/e1/send')) return json({ ...env, status: 'SENT' });
+      if (url.endsWith('/envelopes/e1')) return json(env);
       return json({ items: [], counts: {} });
     }),
   );
@@ -100,6 +100,21 @@ describe('Review & send — message to recipients (UAT SND-20)', () => {
     stub([]);
     show();
     expect(((await screen.findByLabelText('Email subject')) as HTMLInputElement).value).toBe('Please sign: Lease');
+  });
+
+  // UAT 2026-12-03 — the shared rule (isAutoSubject) decides "untouched": a subject still naming
+  // one of the documents, bare or prefixed, starts as "Please sign: {first document}"; a written one is kept.
+  it('an automatic subject naming another document still gets "Please sign:"', async () => {
+    const two = { ...ENV, subject: 'Addendum', documents: [ENV.documents[0]!, { ...ENV.documents[0]!, id: 'd2', title: 'Addendum', ordinal: 1 }] };
+    stub([], two);
+    show();
+    expect(((await screen.findByLabelText('Email subject')) as HTMLInputElement).value).toBe('Please sign: Lease');
+  });
+
+  it('a subject the sender wrote is kept as written', async () => {
+    stub([], { ...ENV, subject: 'Offer letter for Sam' });
+    show();
+    expect(((await screen.findByLabelText('Email subject')) as HTMLInputElement).value).toBe('Offer letter for Sam');
   });
 
   it('saves the message before sending', async () => {

@@ -109,6 +109,8 @@ const FIELD_VALUE_REFUSAL_MESSAGES: Readonly<Record<string, string>> = {
   number_decimals_exceeded: 'Enter fewer decimal places',
   dropdown_value_invalid: 'Choose one of the options',
   multiline_text_too_long: 'Enter at most 4000 characters',
+  // TEXT-FIT-1 (LOCKED) TF-3.
+  text_does_not_fit: 'This is too long for its box. Shorten it to fit.',
   validation_email_failed: 'Enter a valid email address',
   validation_phone_failed: 'Enter a valid phone number',
   validation_us_zip_failed: 'Enter a valid US ZIP code',

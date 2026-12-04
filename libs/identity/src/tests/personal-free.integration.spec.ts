@@ -268,19 +268,14 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign Personal (Fr
     await signups.completeProvisioning({ id: row.id, tenant_id: t, owner_user_id: user, now, sms_available: false });
     expect(await signups.declaredResidenceOf(t)).toBe('IN'); // this fixture is an India signup
     expect(await signups.declaredResidenceOf(uuidv7())).toBeNull();
-    expect(await risk.riskStateOf(t)).toMatchObject({ state: 'review', step_up_required: true, phone_verified_at: null, reason: 'step_up_phone_unavailable' });
+    // PERSONAL-NO-SMS-1 (LOCKED) NS-5 — a step_up decision without SMS opens clear (young-account limits apply at send).
+    expect(await risk.riskStateOf(t)).toMatchObject({ state: 'clear', step_up_required: false, phone_verified_at: null, reason: null });
     expect(await signups.findValidInvite(invite.code, email, now)).toBeNull();
     const prov = await events(t, 'identity.personal.signup.provisioned');
     expect(prov).toHaveLength(1);
-    expect(prov[0]!.event_payload).toMatchObject({ reason: 'step_up_phone_unavailable', geo: { country: 'IN', looked_up_at: GEO.looked_up_at, db_version: GEO.db_version } });
-    expect((await signups.reviewQueue()).find((i) => i.tenant_id === t)).toMatchObject({
-      owner_email: email,
-      state: 'review',
-      decision: 'step_up',
-      signals: [],
-      step_up_cleared_by: null,
-      geo: { country: 'IN', looked_up_at: GEO.looked_up_at, db_version: GEO.db_version },
-    });
+    expect(prov[0]!.event_payload).toMatchObject({ reason: null, geo: { country: 'IN', looked_up_at: GEO.looked_up_at, db_version: GEO.db_version } });
+    // NS-5 — a clear account is not in the operator's review queue.
+    expect((await signups.reviewQueue()).find((i) => i.tenant_id === t)).toBeUndefined();
     expect(await signups.activePersonalTenantCount()).toBeGreaterThanOrEqual(1);
   });
 
