@@ -5475,7 +5475,8 @@ paths:
       operationId: closeSignAccount
       summary: Close the signed-in owner's Personal account.
       description: >
-        Aramo Sign Personal (Free) — Settings → Close account. The owner (tenant_owner) of a
+        Not offered by Aramo clients (ONE-EXIT-1): web and app leave through the deletion request;
+        the route stays (L-3). Aramo Sign Personal (Free) — close account. The owner (tenant_owner) of a
         PERSONAL account closes it: sending stops immediately and for good; envelopes already sent
         stay open for their signers. The same close the operator performs, audited with the owner as
         the actor. Requires confirm = CLOSE (else details.reason = account_close_confirmation_required).

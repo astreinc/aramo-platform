@@ -917,8 +917,8 @@ export const legalApi = {
     apiClient.post<{ pending: PendingLegalDocument[] }>('/v1/sign/legal/accept', { accept: docs.map((d) => ({ key: d.key, version: d.version })) }),
 };
 
-// Aramo Sign Personal (Free) — Settings → Close account (/v1/sign/account). `closable`
-// is true only for the owner of an open Personal account (backend-decided).
+// Aramo Sign Personal (Free) — account state (/v1/sign/account/status): a closed account opens
+// on the closed notice. ONE-EXIT-1 OE-1: the web no longer offers self-service close.
 export interface AccountStatus {
   closable: boolean;
   closed: boolean;
@@ -927,8 +927,6 @@ export interface AccountStatus {
 
 export const accountApi = {
   status: () => apiClient.get<AccountStatus>('/v1/sign/account/status'),
-  close: (reason?: string) =>
-    apiClient.post<{ state: 'closed'; closed_at: string }>('/v1/sign/account/close', reason !== undefined && reason.trim() !== '' ? { confirm: 'CLOSE', reason: reason.trim() } : { confirm: 'CLOSE' }),
 };
 
 // SIGN-FREE-PARITY-1 S2 — the sender's own phone step-up (/v1/sign/personal/step-up).

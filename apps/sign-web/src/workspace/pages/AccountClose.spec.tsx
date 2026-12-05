@@ -1,17 +1,16 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { ApiError, configureAuthConsumer } from '@aramo/fe-foundation';
+import { configureAuthConsumer } from '@aramo/fe-foundation';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { App } from '../App';
 import type { AccountStatus, SenderContext } from '../api';
-import { WorkspaceProvider } from '../workspace';
 
-import { AccountClosedPage, CloseAccountSection } from './AccountClose';
+import { AccountClosedPage } from './AccountClose';
 
-// Aramo Sign Personal (Free) — Settings → Close account: shown only to the owner of
-// an open Personal account (backend-decided), confirmed by typing CLOSE, then the
-// user is signed out to "Your account is closed"; a closed account opens on that notice.
+// Aramo Sign Personal (Free) — leaving the account. ONE-EXIT-1 (LOCKED): Settings offers
+// Delete account only (it also closes the account), as the app does; a closed account
+// (operator-closed, or closed before ONE-EXIT-1) opens on "Your account is closed".
 
 vi.mock('@aramo/document-templates-web/pdf', async (importOriginal) => ({ ...(await importOriginal<object>()), loadPdf: vi.fn() }));
 
@@ -55,96 +54,32 @@ const renderAt = (path: string) =>
     </MemoryRouter>,
   );
 
-function section(props: Parameters<typeof CloseAccountSection>[0]) {
-  vi.stubGlobal('fetch', vi.fn(async () => json({ awaiting_signatures: 0 })));
-  return render(
-    <MemoryRouter>
-      <WorkspaceProvider ctx={PERSONAL}>
-        <CloseAccountSection {...props} />
-      </WorkspaceProvider>
-    </MemoryRouter>,
-  );
-}
 
-describe('Close account (Personal)', () => {
+describe('Leaving a Personal account (ONE-EXIT-1)', () => {
   beforeEach(() => configureAuthConsumer('sign'));
   afterEach(() => vi.unstubAllGlobals());
 
-  it('the Personal owner sees Close account in Settings with the consequences and the download links', async () => {
-    stub(PERSONAL, OPEN);
+  // ONE-EXIT-1 (LOCKED) OE-1 / L-2 — Delete is the one way to leave, as in the app.
+  it('Personal Settings offers Delete account (which also closes it) and no Close account', async () => {
+    const fetchMock = stub(PERSONAL, OPEN);
     renderAt('/personal/settings/personal');
-    const card = await screen.findByTestId('settings-close-account');
-    expect(card).toHaveTextContent('stops sending immediately');
-    expect(card).toHaveTextContent('can’t open or download your documents afterwards');
-    expect(card).toHaveTextContent('open for their signers');
-    expect(card).toHaveTextContent('signed records and their evidence, and legal-acceptance and security records');
-    expect(card).toHaveTextContent('retention program');
-    expect(card).toHaveTextContent('doesn’t sign you out on your other devices');
-    // No fixed-date deletion promise (Lead 2026-10-22).
-    expect(card).not.toHaveTextContent(/within \d+ days|backup/i);
-    expect(within(card).getByRole('link', { name: 'privacy@aramo.ai' })).toHaveAttribute('href', 'mailto:privacy@aramo.ai');
-    expect(within(card).getByRole('link', { name: 'Privacy Notice' })).toHaveAttribute('href', '/legal/privacy');
-    expect(within(card).getByRole('link', { name: 'Documents' })).toHaveAttribute('href', '/personal/documents');
-    expect(screen.getByRole('button', { name: 'Close my account' })).toBeDisabled();
+    const del = await screen.findByTestId('settings-privacy-requests');
+    expect(within(del).getByTestId('delete-also-closes')).toHaveTextContent(
+      'Deleting your account also closes it: sending stops and you’re signed out on all devices.',
+    );
+    expect(within(del).getByRole('button', { name: 'Delete my account' })).toBeInTheDocument();
+    expect(screen.queryByTestId('settings-close-account')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Close my account' })).toBeNull();
+    expect(screen.queryByLabelText('Type CLOSE to confirm')).toBeNull();
+    expect(fetchMock.mock.calls.some(([u]) => String(u).endsWith('/v1/sign/account/close'))).toBe(false);
   });
 
-  it('is not shown when the backend says the account is not closable, nor to a Business account', async () => {
-    stub(PERSONAL, { closable: false, closed: false, closed_at: null });
-    const first = renderAt('/personal/settings/personal');
-    await screen.findByTestId('settings-account');
-    await waitFor(() => expect(screen.queryByTestId('settings-close-account')).toBeNull());
-    first.unmount();
-    const fetchMock = stub(BUSINESS, OPEN);
+  it('Business Settings has no Close account either', async () => {
+    stub(BUSINESS, OPEN);
     renderAt('/sign/settings/personal');
     await screen.findByTestId('settings-account');
     expect(screen.queryByTestId('settings-close-account')).toBeNull();
-    expect(fetchMock.mock.calls.some(([u]) => String(u).endsWith('/v1/sign/account/status'))).toBe(false);
-  });
-
-  it('typing CLOSE enables the button; closing sends the reason and then signs out', async () => {
-    const closer = vi.fn(async () => ({ state: 'closed' }));
-    const onClosed = vi.fn();
-    section({ loader: async () => OPEN, closer, onClosed });
-    const button = await screen.findByRole('button', { name: 'Close my account' });
-    fireEvent.change(screen.getByLabelText('Type CLOSE to confirm'), { target: { value: 'close' } });
-    expect(button).toBeDisabled();
-    fireEvent.change(screen.getByLabelText('Why are you leaving? (optional)'), { target: { value: 'Done with it' } });
-    fireEvent.change(screen.getByLabelText('Type CLOSE to confirm'), { target: { value: 'CLOSE' } });
-    expect(button).toBeEnabled();
-    fireEvent.click(button);
-    await waitFor(() => expect(onClosed).toHaveBeenCalledTimes(1));
-    expect(closer).toHaveBeenCalledWith('Done with it');
-  });
-
-  it('a refused close shows the reason and does not sign out', async () => {
-    const onClosed = vi.fn();
-    const closer = vi.fn(async () => {
-      throw new ApiError(403, 'Only the account owner can close this account', 'INSUFFICIENT_PERMISSIONS', { reason: 'not_account_owner' });
-    });
-    section({ loader: async () => OPEN, closer, onClosed });
-    fireEvent.change(await screen.findByLabelText('Type CLOSE to confirm'), { target: { value: 'CLOSE' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Close my account' }));
-    expect(await screen.findByText(/account owner/)).toBeInTheDocument();
-    expect(onClosed).not.toHaveBeenCalled();
-  });
-
-  it('the default close POSTs confirm CLOSE to /v1/sign/account/close', async () => {
-    const fetchMock = vi.fn(async (input: RequestInfo | URL) => (String(input).endsWith('/v1/sign/account/close') ? json({ state: 'closed', closed_at: CLOSED.closed_at }) : json({ awaiting_signatures: 0 })));
-    const onClosed = vi.fn();
-    render(
-      <MemoryRouter>
-        <WorkspaceProvider ctx={PERSONAL}>
-          <CloseAccountSection loader={async () => OPEN} onClosed={onClosed} />
-        </WorkspaceProvider>
-      </MemoryRouter>,
-    );
-    vi.stubGlobal('fetch', fetchMock);
-    fireEvent.change(await screen.findByLabelText('Type CLOSE to confirm'), { target: { value: 'CLOSE' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Close my account' }));
-    await waitFor(() => expect(onClosed).toHaveBeenCalled());
-    const call = fetchMock.mock.calls.find(([u]) => String(u).endsWith('/v1/sign/account/close'))!;
-    expect((call[1] as RequestInit).method).toBe('POST');
-    expect(JSON.parse(String((call[1] as RequestInit).body))).toEqual({ confirm: 'CLOSE' });
+    expect(screen.queryByRole('button', { name: 'Close my account' })).toBeNull();
   });
 
   it('a closed Personal account opens on "Your account is closed"', async () => {
