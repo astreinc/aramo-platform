@@ -45,6 +45,11 @@ export const CORRECTION_FLOW_COPY = {
   confirmNote: 'People you remove or replace are emailed that they no longer need to sign. New people are invited when it’s their turn.',
 } as const;
 
+// UAT correction (2026-12-07, SIGN-CORRECT-1) — these boxes hold OTHER people's names and emails.
+// Android autofill offered the sender's saved addresses and, on one tap, filled every email box on
+// the screen (an existing signer's too). Autofill is off for them; typing and the keyboard still work.
+export const NO_AUTOFILL = { importantForAutofill: 'no', autoComplete: 'off' } as const;
+
 type Step = 'recipients' | 'fields' | 'confirm';
 
 export interface CorrectionFlowProps {
@@ -204,7 +209,7 @@ export function CorrectionFlow({ detail, online, loadAsset, onSubmit, onCorrecte
     }
     return (
       <View key={r.id} style={styles.row} testID={`correct-row-${r.id}`}>
-        <TextField testID={`correct-name-${r.id}`} label="Name" value={edit.name} autoCapitalize="words" onChangeText={(v) => editRow(r.id, { name: v })} />
+        <TextField testID={`correct-name-${r.id}`} label="Name" value={edit.name} autoCapitalize="words" {...NO_AUTOFILL} onChangeText={(v) => editRow(r.id, { name: v })} />
         <TextField
           testID={`correct-email-${r.id}`}
           label="Email"
@@ -212,6 +217,7 @@ export function CorrectionFlow({ detail, online, loadAsset, onSubmit, onCorrecte
           autoCapitalize="none"
           autoCorrect={false}
           keyboardType="email-address"
+          {...NO_AUTOFILL}
           onChangeText={(v) => editRow(r.id, { email: v })}
         />
         <Button testID={`correct-remove-${r.id}`} variant="text" title={`Remove ${r.name}`} onPress={() => editRow(r.id, { removed: true })} />
@@ -315,7 +321,7 @@ export function CorrectionFlow({ detail, online, loadAsset, onSubmit, onCorrecte
                     );
                   })}
                 </View>
-                <TextField testID={`correct-added-name-${a.key}`} label="Name" value={a.name} autoCapitalize="words" onChangeText={(v) => editAdded(a.key, { name: v })} />
+                <TextField testID={`correct-added-name-${a.key}`} label="Name" value={a.name} autoCapitalize="words" {...NO_AUTOFILL} onChangeText={(v) => editAdded(a.key, { name: v })} />
                 <TextField
                   testID={`correct-added-email-${a.key}`}
                   label="Email"
@@ -323,6 +329,7 @@ export function CorrectionFlow({ detail, online, loadAsset, onSubmit, onCorrecte
                   autoCapitalize="none"
                   autoCorrect={false}
                   keyboardType="email-address"
+                  {...NO_AUTOFILL}
                   onChangeText={(v) => editAdded(a.key, { email: v })}
                 />
                 <Button testID={`correct-added-drop-${a.key}`} variant="text" title="Don’t add" onPress={() => dropAdded(a.key)} />

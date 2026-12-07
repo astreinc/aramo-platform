@@ -171,6 +171,28 @@ describe('CorrectionFlow — recipients', () => {
   });
 });
 
+describe('CorrectionFlow — autofill (UAT 2026-12-07)', () => {
+  it('every name and email box for another person has autofill off', () => {
+    open(corrected);
+    fireEvent.press(screen.getByTestId('correct-add-signer'));
+    for (const id of [`correct-name-${BEN}`, `correct-email-${BEN}`, `correct-email-${DAN}`, 'correct-added-name-new-1', 'correct-added-email-new-1']) {
+      const box = screen.getByTestId(id);
+      expect(box.props.importantForAutofill).toBe('no');
+      expect(box.props.autoComplete).toBe('off');
+    }
+  });
+
+  it('typing the added signer’s email never changes an existing person’s email', async () => {
+    const onSubmit = submitter();
+    open(onSubmit);
+    fireEvent.press(screen.getByTestId('correct-add-signer'));
+    fireEvent.changeText(screen.getByTestId('correct-added-name-new-1'), 'Eve Ray');
+    fireEvent.changeText(screen.getByTestId('correct-added-email-new-1'), 'eve@example.com');
+    expect(screen.getByTestId(`correct-email-${BEN}`).props.value).toBe('ben@example.com');
+    expect(screen.getByTestId(`correct-email-${DAN}`).props.value).toBe('dan@example.com');
+  });
+});
+
 describe('CorrectionFlow — an added signer places fields (A1)', () => {
   it('existing fields are read-only, and a signature field is required before confirming', async () => {
     const onSubmit = submitter();
