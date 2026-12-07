@@ -605,3 +605,5 @@ export {
 
 // WEB-DELETED-1 A2 — why Delete is not offered (web + app).
 export { SIGN_SOURCE_APPLICATION, deleteBlockMessage, deleteBlockReason, type DeleteBlockReason } from './lib/envelope-delete.js';
+// UAT Ap-493 (SIGN-CORRECT-1 UAT correction) — one activity wording for web and app.
+export { EVENT_LABELS, eventLabel } from './lib/event-labels.js';
