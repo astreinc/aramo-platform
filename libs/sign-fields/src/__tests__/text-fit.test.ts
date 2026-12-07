@@ -2,6 +2,7 @@
 // (runs under vitest and mobile Jest: globals only). The width table's parity with pdf-lib is
 // checked in libs/documents-rendering.
 import {
+  textFitFill,
   MULTILINE_TEXT_MAX,
   boxLineCapacity,
   fieldTextFit,
@@ -42,11 +43,18 @@ describe('TF-1 textFit', () => {
     expect(r).toMatchObject({ fits: false, remaining: 0 });
   });
 
-  it('remaining is honest: adding that many letters still fits, one more line does not', () => {
+  it('remaining is honest: adding that many characters of words still fits, a few more do not', () => {
     const box = { width: 200, height: 40 };
     const r = textFit({ value: 'Start', box });
-    expect(textFit({ value: 'Start' + 'e'.repeat(r.remaining), box }).fits).toBe(true);
-    expect(textFit({ value: 'Start' + 'e'.repeat(r.remaining + 1), box }).fits).toBe(false);
+    expect(textFit({ value: 'Start' + textFitFill('Start', r.remaining), box }).fits).toBe(true);
+    expect(textFit({ value: 'Start' + textFitFill('Start', r.remaining + 6), box }).fits).toBe(false);
+  });
+
+  // UAT TPL-05 — the estimate counts words (a space, then a word that may need a new line).
+  it('textFitFill is words: a space first after a word, none after a space', () => {
+    expect(textFitFill('Start', 8)).toBe(' eeeee e');
+    expect(textFitFill('Start ', 8)).toBe('eeeee ee');
+    expect(textFitFill('', 0)).toBe('');
   });
 
   it('a fixed font size (S-7) never shrinks', () => {

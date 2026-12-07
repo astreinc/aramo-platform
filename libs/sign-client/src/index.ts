@@ -80,7 +80,7 @@ export {
 // FINISH-LATER-1 (LOCKED) FL-6 — the recipient's Finish later words (web and app).
 export { FINISH_LATER_COPY } from './lib/finish-later.js';
 // TEXT-FIT-1 (LOCKED) TF-4 / TF-6 — the fit meter, edit rule and sender hint (web and app).
-export { TEXT_FIT_COPY, textFitMeter, acceptTextEdit, boxFitHint, textFit, type TextFitMeter, type TextFitMeterField, type TextFitMeterState } from './lib/text-fit-meter.js';
+export { TEXT_FIT_COPY, textFitMeter, acceptTextEdit, textFitInputCap, boxFitHint, textFit, textFitFill, type TextFitMeter, type TextFitMeterField, type TextFitMeterState } from './lib/text-fit-meter.js';
 // FIELD-PARITY-2 B-4 — the one visibility rule (server, sign-web and the app).
 export {
   fieldConditionOf,

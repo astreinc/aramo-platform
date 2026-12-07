@@ -51,15 +51,28 @@ export function textFit(input: { readonly value: string; readonly box: TextFitBo
   const box = { width: Math.max(1, input.box.width), height: Math.max(1, input.box.height) };
   const now = layout(input.value, box, fixed);
   if (now.truncated) return { fits: false, size: now.size, lines: now.lines.length, remaining: 0 };
-  // The most typical letters ("e") the box still takes after the value, found by halving.
+  // About how many more characters the box takes after the value, found by halving. The added
+  // text is typical words (textFitFill), not one glued run of letters: a glued run fills the tail
+  // of the last line, while real typing adds a space and a word that may need a new line the box
+  // doesn't have (UAT TPL-05, 2026-12-08 — the meter said "about 17" on a box that was full).
   let lo = 0;
   let hi = Math.max(0, MULTILINE_TEXT_MAX - input.value.length);
   while (lo < hi) {
     const mid = Math.ceil((lo + hi) / 2);
-    if (layout(input.value + 'e'.repeat(mid), box, fixed).truncated) hi = mid - 1;
+    if (layout(input.value + textFitFill(input.value, mid), box, fixed).truncated) hi = mid - 1;
     else lo = mid;
   }
   return { fits: true, size: now.size, lines: now.lines.length, remaining: lo };
+}
+
+/**
+ * The `n` characters `remaining` counts after `value`: typical 5-letter words separated by spaces
+ * (a space first when the value doesn't end with one). Tests build a full box with it.
+ */
+export function textFitFill(value: string, n: number): string {
+  if (n <= 0) return '';
+  const lead = value.length === 0 || /\s$/.test(value) ? '' : ' ';
+  return (lead + 'eeeee '.repeat(Math.ceil(n / 6) + 1)).slice(0, n);
 }
 
 /** The parts of a field the fit rule reads (a stored row and both signer views have them). */

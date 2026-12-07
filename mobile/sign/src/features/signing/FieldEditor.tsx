@@ -26,6 +26,7 @@ import {
   signerInputKind,
   optionalSuffix,
   acceptTextEdit,
+  textFitInputCap,
   textFitMeter,
 } from '@aramo/sign-client';
 
@@ -77,6 +78,10 @@ export function FieldEditor({ field, initial, dateFormat, onSave, today = new Da
     if (error !== null) setError(null);
   };
   const meter = kind === 'multiline' || kind === 'text' || kind === 'number' ? textFitMeter(field, draft) : null;
+  // UAT TPL-05 — the native box stops where the box is full, so Android never shows a keystroke
+  // the editor refused (the screen and the saved value always match).
+  const fitCap = meter === null ? null : textFitInputCap(field, draft);
+  const maxLength = fitCap === null ? (limit ?? undefined) : Math.min(fitCap, limit ?? fitCap);
   const save = () => {
     const { value, problem } = checkEditorValue(field, draft);
     if (problem !== null) {
@@ -129,6 +134,7 @@ export function FieldEditor({ field, initial, dateFormat, onSave, today = new Da
             accessibilityLabel={caption}
             accessibilityHint={a11yHint}
             keyboardType={numberKeyboard}
+            maxLength={maxLength}
             placeholder={placeholder}
             placeholderTextColor={t.color.textTertiary}
             autoFocus
@@ -149,7 +155,7 @@ export function FieldEditor({ field, initial, dateFormat, onSave, today = new Da
           placeholderTextColor={t.color.textTertiary}
           autoFocus
           multiline={kind === 'multiline'}
-          maxLength={limit ?? undefined}
+          maxLength={maxLength}
           style={[...inputStyle, kind === 'multiline' ? { minHeight: 120, textAlignVertical: 'top' } : null]}
         />
       )}
