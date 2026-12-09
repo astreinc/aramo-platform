@@ -2697,6 +2697,122 @@ paths:
           $ref: '#/components/responses/RevisionMismatch'
         '428':
           $ref: '#/components/responses/PreconditionRequired'
+  /v1/sign/sender/envelopes/{id}/correction/start:
+    post:
+      operationId: startSenderEnvelopeCorrection
+      summary: Open the correction editor - pause signing (SIGN-CORRECT-1 A2).
+      description: >
+        SIGN-CORRECT-1 A2 (LOCKED 2026-12-10). Same preconditions as correct. Under the envelope row lock every signer action is paused for 15 minutes after the last heartbeat; a live pause held by someone else is refused (409 correction_paused_by_other, details.paused_by_name); the caller's own pause renews. Signers get 423 correction_in_progress while paused. Returns the detail and its ETag (send it with correct).
+      tags: [sender]
+      security:
+        - senderSession: []
+        - senderBearer: []
+      parameters:
+        - $ref: '#/components/parameters/EnvelopeId'
+      responses:
+        '200':
+          description: OK - the envelope with its live correction pause.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SenderEnvelopeDetail'
+          headers:
+            ETag:
+              $ref: '#/components/headers/EnvelopeETag'
+        '401':
+          $ref: '#/components/responses/SenderUnauthorized'
+        '403':
+          $ref: '#/components/responses/SenderForbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /v1/sign/sender/envelopes/{id}/correction/heartbeat:
+    post:
+      operationId: heartbeatSenderEnvelopeCorrection
+      summary: Keep the caller's correction pause alive.
+      description: >
+        Every 60 s while the editor is open. 409 correction_pause_ended when the pause already ended (timed out or ended by an admin). Never changes the envelope revision.
+      tags: [sender]
+      security:
+        - senderSession: []
+        - senderBearer: []
+      parameters:
+        - $ref: '#/components/parameters/EnvelopeId'
+      responses:
+        '200':
+          description: OK - the pause now ends at `until`.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [until]
+                additionalProperties: false
+                properties:
+                  until:
+                    type: string
+                    format: date-time
+        '401':
+          $ref: '#/components/responses/SenderUnauthorized'
+        '403':
+          $ref: '#/components/responses/SenderForbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /v1/sign/sender/envelopes/{id}/correction/cancel:
+    post:
+      operationId: cancelSenderEnvelopeCorrection
+      summary: Leave the correction editor without saving - signing resumes.
+      description: >
+        Ends the caller's own pause; nothing else changes.
+      tags: [sender]
+      security:
+        - senderSession: []
+        - senderBearer: []
+      parameters:
+        - $ref: '#/components/parameters/EnvelopeId'
+      responses:
+        '204':
+          description: The caller's pause ended (or had already ended).
+        '401':
+          $ref: '#/components/responses/SenderUnauthorized'
+        '403':
+          $ref: '#/components/responses/SenderForbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /v1/sign/sender/envelopes/{id}/correction/end:
+    post:
+      operationId: endSenderEnvelopeCorrection
+      summary: End anyone's correction pause (Sign admin / owner).
+      description: >
+        D-3. Requires sign:envelope:manage:all (403 manage_all_required). Returns the detail.
+      tags: [sender]
+      security:
+        - senderSession: []
+        - senderBearer: []
+      parameters:
+        - $ref: '#/components/parameters/EnvelopeId'
+      responses:
+        '200':
+          description: OK - the envelope with its live correction pause.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SenderEnvelopeDetail'
+          headers:
+            ETag:
+              $ref: '#/components/headers/EnvelopeETag'
+        '401':
+          $ref: '#/components/responses/SenderUnauthorized'
+        '403':
+          $ref: '#/components/responses/SenderForbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /v1/sign/sender/envelopes/{id}/executed:
     get:
       operationId: getSenderExecutedDocuments
@@ -12351,6 +12467,23 @@ components:
         id:
           type: string
           format: uuid
+        correction:
+          description: >
+            SIGN-CORRECT-1 A2. A live correction pause (signing is paused until `until`), or null.
+          type: [object, 'null']
+          required: [paused_by, paused_by_name, paused_at, until]
+          properties:
+            paused_by:
+              type: string
+              format: uuid
+            paused_by_name:
+              type: [string, 'null']
+            paused_at:
+              type: string
+              format: date-time
+            until:
+              type: string
+              format: date-time
         subject:
           type: string
         status:

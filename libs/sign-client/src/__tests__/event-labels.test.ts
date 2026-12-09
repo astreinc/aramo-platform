@@ -28,3 +28,15 @@ describe('activity wording (UAT Ap-493)', () => {
     for (const words of Object.values(EVENT_LABELS)) expect(words.length).toBeGreaterThan(0);
   });
 });
+
+// SIGN-CORRECT-1 A2 — the correction pause in the activity timeline.
+describe('correction pause labels', () => {
+  it('says when signing paused and resumed, why a pause ended, and the extension', () => {
+    expect(eventLabel('CORRECTION_STARTED')).toBe('Correction started · signing paused');
+    expect(eventLabel('CORRECTION_FINISHED')).toBe('Correction finished · signing resumed');
+    expect(eventLabel('CORRECTION_CANCELLED')).toBe('Correction cancelled · signing resumed');
+    expect(eventLabel('CORRECTION_PAUSE_ENDED', { reason: 'timed_out', paused_by: 'x' })).toBe('Correction pause ended (timed out)');
+    expect(eventLabel('CORRECTION_PAUSE_ENDED', { reason: 'admin', paused_by: 'x' })).toBe('Correction pause ended by an admin');
+    expect(eventLabel('EXPIRY_EXTENDED_AFTER_CORRECTION', { from: 'a', to: 'b' })).toBe('Expiry extended after correction');
+  });
+});

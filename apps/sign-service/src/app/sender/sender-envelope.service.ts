@@ -56,6 +56,9 @@ import {
   type SendRiskVerdict,
   autoReminderVerdictAllows,
   CorrectionRefusedError,
+  CorrectionPausedByOtherError,
+  CorrectionPauseEndedError,
+  CorrectionNotAllowedError,
   ENVELOPE_NOTIFICATION_SERVICE,
   EnvelopeNotificationService,
   fieldSettingColumns,
@@ -64,6 +67,7 @@ import {
   type CorrectionResult,
 } from '@aramo/sign';
 import {
+  correctionPausedByOtherCopy,
   CORRECTION_REFUSAL_COPY,
   MAX_CORRECTION_OPERATIONS,
   isRemovedRecipient,
@@ -533,7 +537,80 @@ export class SenderEnvelopeService {
     });
     // SIGN-FREE-PARITY-1 S7 — the caller's own folder holding this envelope, or null.
     const folder_id = this.folders !== undefined ? ((await this.folders.placements(auth, 'SENDER')).get(env.id) ?? null) : null;
-    return { ...view, recipients, actions, folder_id };
+    // SIGN-CORRECT-1 A2 — a live correction pause ("Correcting · by … · ends …"), or null.
+    const correction = await this.correctionView(auth.tenant_id, env.id);
+    return { ...view, recipients, actions, folder_id, correction };
+  }
+
+  // ── SIGN-CORRECT-1 A2 (LOCKED 2026-12-10) — pause signing while correcting ──────
+
+  private async correctionView(tenant_id: string, envelope_id: string): Promise<{ paused_by: string; paused_by_name: string | null; paused_at: string; until: string } | null> {
+    const p = await this.repo.correctionPauseOf(tenant_id, envelope_id);
+    if (p === null) return null;
+    const who = await this.identity.findUserById(p.paused_by).catch(() => null);
+    return { paused_by: p.paused_by, paused_by_name: who?.display_name ?? who?.email ?? null, paused_at: p.paused_at.toISOString(), until: p.expires_at.toISOString() };
+  }
+
+  private async pauseHttp(e: unknown, requestId: string): Promise<never> {
+    if (e instanceof CorrectionPausedByOtherError) {
+      const who = await this.identity.findUserById(e.pausedBy).catch(() => null);
+      const name = who?.display_name ?? who?.email ?? null;
+      throw new AramoError('ENVELOPE_ILLEGAL_TRANSITION', correctionPausedByOtherCopy(name), 409, {
+        requestId,
+        details: { reason: 'correction_paused_by_other', paused_by_name: name, until: e.until.toISOString() },
+      });
+    }
+    if (e instanceof CorrectionPauseEndedError) {
+      throw new AramoError('ENVELOPE_ILLEGAL_TRANSITION', 'Your edit pause ended. Start again to keep editing.', 409, { requestId, details: { reason: 'correction_pause_ended' } });
+    }
+    if (e instanceof CorrectionNotAllowedError) {
+      throw new AramoError('ENVELOPE_ILLEGAL_TRANSITION', 'This envelope can no longer be corrected.', 409, { requestId, details: { reason: 'envelope_not_correctable' } });
+    }
+    throw e;
+  }
+
+  private async assertMayCorrect(auth: AuthContextType, envelope_id: string, requestId: string): Promise<void> {
+    await this.context.assertCanAuthor(auth, requestId);
+    await this.assertMayChange(auth, envelope_id, requestId);
+    if (this.correctPlan === undefined || !(await this.correctPlan.entitled(auth.tenant_id))) {
+      throw new AramoError('ESIGN_FEATURE_NOT_AVAILABLE', 'Correcting a sent envelope is not included in your plan', 403, { requestId, details: { reason: 'plan_not_eligible', feature_key: 'sign.correct_envelope' } });
+    }
+  }
+
+  /** D-1 — the editor opens: signing pauses (or the caller's own pause renews). Returns the detail. */
+  async startCorrection(auth: AuthContextType, envelope_id: string, requestId: string) {
+    await this.assertMayCorrect(auth, envelope_id, requestId);
+    try {
+      await this.repo.startCorrectionPause({ tenant_id: auth.tenant_id, envelope_id, actor_ref: auth.sub });
+    } catch (e) {
+      await this.pauseHttp(e, requestId);
+    }
+    return this.detail(auth, envelope_id, requestId);
+  }
+
+  async heartbeatCorrection(auth: AuthContextType, envelope_id: string, requestId: string): Promise<{ until: string }> {
+    await this.assertMayChange(auth, envelope_id, requestId);
+    try {
+      const until = await this.repo.heartbeatCorrectionPause({ tenant_id: auth.tenant_id, envelope_id, actor_ref: auth.sub });
+      return { until: until.toISOString() };
+    } catch (e) {
+      return this.pauseHttp(e, requestId);
+    }
+  }
+
+  async cancelCorrection(auth: AuthContextType, envelope_id: string, requestId: string): Promise<void> {
+    await this.assertMayChange(auth, envelope_id, requestId);
+    await this.repo.cancelCorrectionPause({ tenant_id: auth.tenant_id, envelope_id, actor_ref: auth.sub });
+  }
+
+  /** D-3 — a Sign Admin / Owner (sign:envelope:manage:all) ends anyone's pause. */
+  async adminEndCorrection(auth: AuthContextType, envelope_id: string, requestId: string) {
+    if (!auth.scopes.includes(ESIGN_SCOPE.ENVELOPE_MANAGE_ALL)) {
+      throw new AramoError('INSUFFICIENT_PERMISSIONS', 'Only a Sign admin or owner can end another person’s correction', 403, { requestId, details: { reason: 'manage_all_required' } });
+    }
+    await this.assertMayChange(auth, envelope_id, requestId);
+    await this.repo.adminEndCorrectionPause({ tenant_id: auth.tenant_id, envelope_id, actor_ref: auth.sub });
+    return this.detail(auth, envelope_id, requestId);
   }
 
   // C1 — the detail's `actions`: the request facts, this tenant's Deleted-folder membership
@@ -1778,7 +1855,7 @@ export class SenderEnvelopeService {
       result = await this.repo.correctRecipients({ tenant_id: auth.tenant_id, envelope_id, actor_ref: auth.sub, operations, ...(expected !== undefined ? { expected_revision: expected } : {}) });
     } catch (e) {
       if (e instanceof CorrectionRefusedError) throw correctionHttp(e.refusal, requestId);
-      throw e;
+      return this.pauseHttp(e, requestId);
     }
     await this.notifications?.recipientsRemoved(auth.tenant_id, envelope_id, result.removed_notices);
     await this.notifications?.copiesIssued(auth.tenant_id, envelope_id, result.copies);

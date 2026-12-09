@@ -43,6 +43,7 @@ function envelopeSvc(owner: string, kind = 'BUSINESS', status = 'DRAFT', source_
     countByStatus: vi.fn(async () => ({})),
     updateDraft: vi.fn(async () => undefined),
     replaceDraftRecipients: vi.fn(async () => []),
+    correctionPauseOf: vi.fn(async () => null),
     getEnvelopeDetail: vi.fn(async () => ({
       id: 'e1', subject: 'S', status, created_by: owner, source_application, created_at: new Date(), sent_at: null, completed_at: null,
       declined_at: null, voided_at: null, documents: [], signers: [],

@@ -48,7 +48,7 @@ const OPEN: ReadonlySet<string> = new Set(SIGNABLE_ENVELOPE_STATUSES);
 
 export function EnvelopeDetail() {
   const { id = '' } = useParams();
-  const { base, refreshCounts, toast } = useWorkspace();
+  const { base, ctx, refreshCounts, toast } = useWorkspace();
   const [env, setEnv] = useState<Detail | null>(null);
   const [events, setEvents] = useState<LedgerEvent[]>([]);
   const [evidence, setEvidence] = useState<Evidence | null>(null);
@@ -69,6 +69,28 @@ export function EnvelopeDetail() {
   const [moving, setMoving] = useState<FolderTarget | null>(null);
   // SIGN-CORRECT-1 — the recipient editor in correction mode replaces the page body while open.
   const [correcting, setCorrecting] = useState(false);
+  // SIGN-CORRECT-1 A2 (D-1) — opening the editor pauses signing; the editor starts from the
+  // envelope as of that moment. Someone else's live pause is refused with who holds it.
+  const openCorrection = async () => {
+    setActionError('');
+    try {
+      const d = await senderApi.startCorrection(id);
+      setEnv(d);
+      setCorrecting(true);
+    } catch (e) {
+      setActionError(errorMessage(e));
+    }
+  };
+  // D-3 — a Sign admin / owner ends another person's pause.
+  const endCorrection = async () => {
+    setActionError('');
+    try {
+      setEnv(await senderApi.endCorrection(id));
+      toast('Correction ended. Signing can continue.');
+    } catch (e) {
+      setActionError(errorMessage(e));
+    }
+  };
 
   const load = useCallback(() => {
     senderApi
@@ -308,7 +330,7 @@ export function EnvelopeDetail() {
           ) : null}
           {/* SIGN-CORRECT-1 — shown only when the server's actions.correct allows it. */}
           {actions.correct && !correcting ? (
-            <Btn onClick={() => setCorrecting(true)} disabled={busy} data-testid="correct-recipients-open">
+            <Btn onClick={() => void openCorrection()} disabled={busy} data-testid="correct-recipients-open">
               Correct recipients
             </Btn>
           ) : null}
@@ -374,10 +396,34 @@ export function EnvelopeDetail() {
           ) : null}
         </p>
       ) : null}
+      {/* SIGN-CORRECT-1 A2 — while someone is correcting, signing is paused: say who and until when;
+          a Sign admin / owner may end it (D-3). */}
+      {env.correction != null && !correcting ? (
+        <p className="sg-note" role="status" data-testid="correction-paused" style={{ marginTop: -6, marginBottom: 18, display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+          <span>
+            Correcting · by {env.correction.paused_by_name ?? 'a sender'} · signing paused until {new Date(env.correction.until).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
+          </span>
+          {ctx.permissions.manage_all === true ? (
+            <LinkBtn disabled={busy} onClick={() => void endCorrection()} data-testid="correction-end">
+              End correction
+            </LinkBtn>
+          ) : null}
+        </p>
+      ) : null}
       {correcting ? (
         <CorrectRecipients
           env={env}
-          onCancel={() => setCorrecting(false)}
+          onCancel={() => {
+            // SIGN-CORRECT-1 A2 — leaving without saving ends the pause.
+            void senderApi.cancelCorrection(env.id).catch(() => undefined);
+            setCorrecting(false);
+            load();
+          }}
+          onPauseEnded={() => {
+            setCorrecting(false);
+            toast('Your edit pause ended. Start again to keep editing.');
+            load();
+          }}
           onCorrected={(d) => {
             setEnv(d);
             setCorrecting(false);

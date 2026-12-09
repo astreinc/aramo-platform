@@ -36,13 +36,14 @@ function rowOf(over: Partial<Row> = {}): Row {
 }
 
 // The signing engine with only the parts these paths read (prisma + repo).
-function engine(opts: { status?: string; row?: Row; signers?: unknown[]; events?: unknown[]; revision?: number } = {}) {
+function engine(opts: { status?: string; row?: Row; signers?: unknown[]; events?: unknown[]; revision?: number; paused?: { envelope_id: string } | null } = {}) {
   const row = opts.row ?? rowOf();
   const updates: Array<Record<string, unknown>> = [];
   const updateMany = vi.fn(async () => ({ count: 1 }));
   const appended: Array<Record<string, unknown>> = [];
   const sessionsCreated: unknown[] = [];
   const tx = {
+    signEnvelopeCorrectionPause: { findFirst: async () => opts.paused ?? null },
     signer: {
       findMany: async () => opts.signers ?? [{ id: 's1', status: 'PENDING', signing_order: 1, recipient_kind: 'SIGNER', witness_for_signer_id: null }],
     },
@@ -268,5 +269,18 @@ describe('EsignAutoReminderWorker', () => {
     release();
     await first;
     expect(provider.dueAutoReminders).toHaveBeenCalledTimes(1);
+  });
+});
+
+// SIGN-CORRECT-1 A2 (LOCKED 2026-12-10) — no automatic reminder while the sender corrects: it is
+// skipped (still due, so it goes out after the pause) and nothing is written.
+describe('auto reminder during a correction pause', () => {
+  it('is held: skipped, no event, no session, no envelope write', async () => {
+    const e = engine({ paused: { envelope_id: 'e' } });
+    const r = await e.svc.sendAutoReminder('t', 'e', PLANNED, NOW);
+    expect(r.outcome).toEqual({ kind: 'skipped' });
+    expect(e.appended).toHaveLength(0);
+    expect(e.sessionsCreated).toHaveLength(0);
+    expect(e.updateMany).not.toHaveBeenCalled();
   });
 });

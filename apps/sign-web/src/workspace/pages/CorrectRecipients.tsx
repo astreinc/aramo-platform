@@ -1,7 +1,8 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError } from '@aramo/fe-foundation';
 import type { PlacedField } from '@aramo/field-placement-web';
 import {
+  CORRECTION_HEARTBEAT_SECONDS,
   CORRECTION_REFUSAL_COPY,
   isRemovedRecipient,
   planCorrection,
@@ -64,7 +65,33 @@ export function correctionRefusalText(reason: string | null | undefined, fallbac
   return reason != null && reason in CORRECTION_REFUSAL_COPY ? CORRECTION_REFUSAL_COPY[reason as CorrectionRefusalReason] : fallback;
 }
 
-export function CorrectRecipients({ env, onCorrected, onStale, onCancel }: { env: EnvelopeDetail; onCorrected: (d: EnvelopeDetail) => void; onStale: () => void; onCancel: () => void }) {
+export function CorrectRecipients({
+  env,
+  onCorrected,
+  onStale,
+  onCancel,
+  onPauseEnded,
+}: {
+  env: EnvelopeDetail;
+  onCorrected: (d: EnvelopeDetail) => void;
+  onStale: () => void;
+  onCancel: () => void;
+  /** SIGN-CORRECT-1 A2 — the pause ended while editing (timed out or ended by an admin). */
+  onPauseEnded?: () => void;
+}) {
+  // SIGN-CORRECT-1 A2 — keep the signing pause alive while the editor is open (D-2: it ends by
+  // itself 15 minutes after the last heartbeat). A pause that has ended closes the editor.
+  // The callback is read through a ref so re-renders (typing) never restart the timer.
+  const pauseEnded = useRef(onPauseEnded);
+  pauseEnded.current = onPauseEnded;
+  useEffect(() => {
+    const beat = window.setInterval(() => {
+      senderApi.heartbeatCorrection(env.id).catch((e: unknown) => {
+        if (e instanceof ApiError && e.details?.['reason'] === 'correction_pause_ended') pauseEnded.current?.();
+      });
+    }, CORRECTION_HEARTBEAT_SECONDS * 1000);
+    return () => window.clearInterval(beat);
+  }, [env.id]);
   const { ctx } = useWorkspace();
   const witnessOn = sendFeaturesOf(ctx).witness;
   const live = env.recipients.filter((r) => !isRemovedRecipient(r));

@@ -31,12 +31,23 @@ export const EVENT_LABELS: Readonly<Record<string, string>> = {
   ENVELOPE_PURGED: 'Documents purged',
   ENVELOPE_DELETED_BY_PARTY: 'Moved to Deleted',
   ENVELOPE_RESTORED_BY_PARTY: 'Restored from Deleted',
+  // SIGN-CORRECT-1 A2 — the correction pause.
+  CORRECTION_STARTED: 'Correction started · signing paused',
+  CORRECTION_FINISHED: 'Correction finished · signing resumed',
+  CORRECTION_CANCELLED: 'Correction cancelled · signing resumed',
+  CORRECTION_PAUSE_ENDED: 'Correction pause ended',
+  EXPIRY_EXTENDED_AFTER_CORRECTION: 'Expiry extended after correction',
 };
 
 /** The timeline line for one event: its words, then the reason (in quotes) or the document title. */
 export function eventLabel(type: string, detail?: unknown): string {
   const base = EVENT_LABELS[type] ?? type.replace(/_/g, ' ').toLowerCase().replace(/^./, (c) => c.toUpperCase());
   if (/^ENVELOPE_PURGE/.test(type)) return base;
+  // SIGN-CORRECT-1 A2 — a pause ends by timeout or by an admin; its reason is a code, not words.
+  if (type === 'CORRECTION_PAUSE_ENDED') {
+    const r = detail !== null && typeof detail === 'object' ? (detail as Record<string, unknown>)['reason'] : undefined;
+    return r === 'timed_out' ? `${base} (timed out)` : r === 'admin' ? `${base} by an admin` : base;
+  }
   const d = detail !== null && typeof detail === 'object' ? (detail as Record<string, unknown>) : null;
   if (typeof d?.['reason'] === 'string') return `${base} · “${d['reason']}”`;
   if (typeof d?.['title'] === 'string') return `${base} · ${d['title']}`;

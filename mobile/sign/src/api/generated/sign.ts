@@ -1039,6 +1039,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/sign/sender/envelopes/{id}/correction/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Open the correction editor - pause signing (SIGN-CORRECT-1 A2).
+         * @description SIGN-CORRECT-1 A2 (LOCKED 2026-12-10). Same preconditions as correct. Under the envelope row lock every signer action is paused for 15 minutes after the last heartbeat; a live pause held by someone else is refused (409 correction_paused_by_other, details.paused_by_name); the caller's own pause renews. Signers get 423 correction_in_progress while paused. Returns the detail and its ETag (send it with correct).
+         */
+        post: operations["startSenderEnvelopeCorrection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sign/sender/envelopes/{id}/correction/heartbeat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Keep the caller's correction pause alive.
+         * @description Every 60 s while the editor is open. 409 correction_pause_ended when the pause already ended (timed out or ended by an admin). Never changes the envelope revision.
+         */
+        post: operations["heartbeatSenderEnvelopeCorrection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sign/sender/envelopes/{id}/correction/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Leave the correction editor without saving - signing resumes.
+         * @description Ends the caller's own pause; nothing else changes.
+         */
+        post: operations["cancelSenderEnvelopeCorrection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sign/sender/envelopes/{id}/correction/end": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * End anyone's correction pause (Sign admin / owner).
+         * @description D-3. Requires sign:envelope:manage:all (403 manage_all_required). Returns the detail.
+         */
+        post: operations["endSenderEnvelopeCorrection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/sign/sender/envelopes/{id}/executed": {
         parameters: {
             query?: never;
@@ -4998,6 +5078,8 @@ export interface components {
             personal_sending_enabled: boolean;
             organization_url?: string | null;
             app_home_url?: string | null;
+            /** @description P0-HONESTY-1 H-1 — how long a recipient's secure link stays valid, in days. */
+            signing_link_valid_days?: number;
             /** @description ORG-UX-1 (LOCKED §4.3/§6) — the caller holds an organization role (tenant_owner or tenant_admin) in this BUSINESS tenant. Role-based; navigation only. */
             org_admin?: boolean;
             /** @description ORG-UX-1 §6 — Organization → Users & product access (the single role-assignment surface), or null. */
@@ -5826,6 +5908,16 @@ export interface components {
         SenderEnvelopeDetail: {
             /** Format: uuid */
             id: string;
+            /** @description SIGN-CORRECT-1 A2. A live correction pause (signing is paused until `until`), or null. */
+            correction?: {
+                /** Format: uuid */
+                paused_by: string;
+                paused_by_name: string | null;
+                /** Format: date-time */
+                paused_at: string;
+                /** Format: date-time */
+                until: string;
+            } | null;
             subject: string;
             /** @enum {string} */
             status: "DRAFT" | "SENT" | "IN_PROGRESS" | "COMPLETED" | "DECLINED" | "VOIDED" | "EXPIRED";
@@ -8940,6 +9032,117 @@ export interface operations {
             409: components["responses"]["Conflict"];
             412: components["responses"]["RevisionMismatch"];
             428: components["responses"]["PreconditionRequired"];
+        };
+    };
+    startSenderEnvelopeCorrection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The signature envelope id (UUID). */
+                id: components["parameters"]["EnvelopeId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK - the envelope with its live correction pause. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["EnvelopeETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SenderEnvelopeDetail"];
+                };
+            };
+            401: components["responses"]["SenderUnauthorized"];
+            403: components["responses"]["SenderForbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    heartbeatSenderEnvelopeCorrection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The signature envelope id (UUID). */
+                id: components["parameters"]["EnvelopeId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK - the pause now ends at `until`. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: date-time */
+                        until: string;
+                    };
+                };
+            };
+            401: components["responses"]["SenderUnauthorized"];
+            403: components["responses"]["SenderForbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    cancelSenderEnvelopeCorrection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The signature envelope id (UUID). */
+                id: components["parameters"]["EnvelopeId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The caller's pause ended (or had already ended). */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["SenderUnauthorized"];
+            403: components["responses"]["SenderForbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    endSenderEnvelopeCorrection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The signature envelope id (UUID). */
+                id: components["parameters"]["EnvelopeId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK - the envelope with its live correction pause. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["EnvelopeETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SenderEnvelopeDetail"];
+                };
+            };
+            401: components["responses"]["SenderUnauthorized"];
+            403: components["responses"]["SenderForbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
         };
     };
     getSenderExecutedDocuments: {

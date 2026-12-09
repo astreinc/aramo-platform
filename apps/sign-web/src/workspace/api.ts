@@ -437,6 +437,8 @@ export interface EnvelopeDetail {
   mode?: 'standard' | 'self';
   // Sign Unified Product S-3 — envelopes from another application are read-only here.
   source_application?: string;
+  // SIGN-CORRECT-1 A2 — a live correction pause (signing is paused), or null / absent.
+  correction?: { paused_by: string; paused_by_name: string | null; paused_at: string; until: string } | null;
   subject: string;
   status: EnvelopeStatus;
   created_at: string;
@@ -1105,6 +1107,11 @@ export const senderApi = {
   void: (id: string, reason: string) => apiClient.post<EnvelopeDetail>(`${BASE}/envelopes/${enc(id)}/void`, { reason }),
   // SIGN-CORRECT-1 (+ A1) — correct the recipients of a sent envelope in one change, guarded by
   // the revision last read (If-Match; 412 revision_mismatch when it changed since).
+  // SIGN-CORRECT-1 A2 — pause signing while correcting.
+  startCorrection: (id: string) => apiClient.post<EnvelopeDetail>(`${BASE}/envelopes/${enc(id)}/correction/start`, {}),
+  heartbeatCorrection: (id: string) => apiClient.post<{ until: string }>(`${BASE}/envelopes/${enc(id)}/correction/heartbeat`, {}),
+  cancelCorrection: (id: string) => apiClient.post<unknown>(`${BASE}/envelopes/${enc(id)}/correction/cancel`, {}),
+  endCorrection: (id: string) => apiClient.post<EnvelopeDetail>(`${BASE}/envelopes/${enc(id)}/correction/end`, {}),
   correct: (id: string, etag: string | null, operations: readonly CorrectionOperation[]) =>
     apiClient.post<EnvelopeDetail>(`${BASE}/envelopes/${enc(id)}/correct`, { operations }, etag !== null ? { headers: { 'If-Match': etag } } : undefined),
   executed: (id: string) => apiClient.get<ExecutedBundle>(`${BASE}/envelopes/${enc(id)}/executed`),

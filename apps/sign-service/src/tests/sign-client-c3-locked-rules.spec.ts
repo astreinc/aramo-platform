@@ -81,7 +81,7 @@ describe('purge-repository state rules — SignPurgeRepository (in lock) and the
         signEnvelopePartyDeletion: { findUnique: async () => null, create: async () => ({}), update: async () => ({}) },
         signPurgeEvent: { create: async () => ({}) },
       }),
-      { lockEnvelope: async () => row?.['status'], appendEvent: async () => ({}) } as never,
+      { lockEnvelope: async () => row?.['status'], assertNotPaused: async () => undefined, appendEvent: async () => ({}) } as never,
       { enqueue: async () => undefined } as never,
     );
   const row = (status: string, purge_state: string | null = null) => ({ id: 'e', tenant_id: 't', status, deleted_at: null, purge_state, purge_level: 'DOCUMENTS', purge_reason: 'targeted', purge_due_at: null });
@@ -126,7 +126,7 @@ describe('purge-repository state rules — SignPurgeRepository (in lock) and the
 // The signing engine with only the parts these paths read (prisma + repo).
 function engine(tx: Record<string, unknown>, status: string): EsignService {
   const svc = Object.create(EsignService.prototype) as EsignService;
-  Object.assign(svc, { prisma: prismaWith(tx), repo: { lockEnvelope: async () => status, appendEvent: async () => ({}) } });
+  Object.assign(svc, { prisma: prismaWith(tx), repo: { lockEnvelope: async () => status, assertNotPaused: async () => undefined, appendEvent: async () => ({}) } });
   return svc;
 }
 
@@ -213,7 +213,7 @@ describe('envelopeOpenForSigning + signerMayStillSign — RecipientInboxReposito
       signingSession: { findMany: async () => [] },
     };
     const repo = Object.create(RecipientInboxRepository.prototype) as RecipientInboxRepository;
-    Object.assign(repo, { prisma: prismaWith(tx), esign: { lockEnvelope: async () => status, appendEvent: async () => ({}) } });
+    Object.assign(repo, { prisma: prismaWith(tx), esign: { lockEnvelope: async () => status, assertNotPaused: async () => undefined, appendEvent: async () => ({}) } });
     // With no live emailed link the open, eligible case ends at session_revoked (after both rules ran).
     await expect(repo.issueRevalidatedRecipientSession('u', 'b1')).rejects.toMatchObject({ reason: refusal ?? 'session_revoked' });
     expect(calledWith('envelopeOpenForSigning', (a) => (a[0] as { status: string }).status === status)).toBe(true);

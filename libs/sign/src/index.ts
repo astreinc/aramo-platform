@@ -226,6 +226,7 @@ export {
   SignerAccessCodeLockedError,
   DelegationRefusedError,
   type DelegationRefusal,
+  EnvelopeCorrectionInProgressError,
 } from './lib/domain/errors.js';
 // Feature-Parity directive (2bd74ca5) §1.9 — the per-recipient access code.
 export {
@@ -738,3 +739,5 @@ export {
 } from './lib/regulated/estamp-workflow.service.js';
 // SIGN-CORRECT-1 (LOCKED 6cb97ccd) — correct a sent envelope's recipients.
 export { CorrectionRefusedError, RECIPIENT_CORRECTED_EVENT, RECIPIENT_REMOVED_EVENT, RECIPIENT_ADDED_EVENT, type CorrectionFieldInput, type CorrectionInputOperation, type CorrectionResult } from './lib/envelope-correction.js';
+// SIGN-CORRECT-1 A2 (LOCKED 2026-12-10) — the correction pause.
+export { CorrectionPausedByOtherError, CorrectionPauseEndedError, CorrectionNotAllowedError, CORRECTION_STARTED_EVENT, CORRECTION_CANCELLED_EVENT, CORRECTION_PAUSE_ENDED_EVENT, CORRECTION_FINISHED_EVENT, EXPIRY_EXTENDED_AFTER_CORRECTION_EVENT, type PauseView } from './lib/correction-pause.js';

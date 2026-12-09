@@ -43,6 +43,14 @@ export class EsignExpiryWorker implements OnApplicationBootstrap, OnApplicationS
     if (this.running || this.stopped) return 0;
     this.running = true;
     try {
+      // SIGN-CORRECT-1 A2 — first end the correction pauses whose editor went away, so their
+      // envelopes can expire (or be signed) again.
+      try {
+        const ended = await this.esign.endTimedOutCorrectionPauses(now);
+        if (ended > 0) this.logger.log(`ended ${ended} timed-out correction pause(s)`);
+      } catch (err) {
+        this.logger.warn(`correction pause sweep failed: ${(err as Error).message}`);
+      }
       const expired = await this.esign.expireDueEnvelopes(now);
       for (const e of expired) {
         try {

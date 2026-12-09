@@ -400,6 +400,36 @@ export class EsignSenderController {
     return this.withEtag(res, requestId, () => this.envelopes.correct(auth, id, body, requestId, ifMatch));
   }
 
+  // SIGN-CORRECT-1 A2 (LOCKED 2026-12-10) — pause signing while correcting: start (the editor
+  // opens; returns the detail with its ETag), heartbeat, cancel, and an admin end.
+  @Post('envelopes/:id/correction/start')
+  @HttpCode(HttpStatus.OK)
+  @EsignSenderBoundary(ESIGN_SEND_SCOPE)
+  startCorrection(@AuthContext() auth: AuthContextType, @RequestId() requestId: string, @Param('id') id: string, @Res({ passthrough: true }) res: Response) {
+    return this.withEtag(res, requestId, () => this.envelopes.startCorrection(auth, id, requestId));
+  }
+
+  @Post('envelopes/:id/correction/heartbeat')
+  @HttpCode(HttpStatus.OK)
+  @EsignSenderBoundary(ESIGN_SEND_SCOPE)
+  heartbeatCorrection(@AuthContext() auth: AuthContextType, @RequestId() requestId: string, @Param('id') id: string) {
+    return this.run(requestId, () => this.envelopes.heartbeatCorrection(auth, id, requestId));
+  }
+
+  @Post('envelopes/:id/correction/cancel')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @EsignSenderBoundary(ESIGN_SEND_SCOPE)
+  async cancelCorrection(@AuthContext() auth: AuthContextType, @RequestId() requestId: string, @Param('id') id: string): Promise<void> {
+    await this.run(requestId, () => this.envelopes.cancelCorrection(auth, id, requestId));
+  }
+
+  @Post('envelopes/:id/correction/end')
+  @HttpCode(HttpStatus.OK)
+  @EsignSenderBoundary(ESIGN_SEND_SCOPE)
+  endCorrection(@AuthContext() auth: AuthContextType, @RequestId() requestId: string, @Param('id') id: string, @Res({ passthrough: true }) res: Response) {
+    return this.withEtag(res, requestId, () => this.envelopes.adminEndCorrection(auth, id, requestId));
+  }
+
   @Get('envelopes/:id/executed')
   @EsignSenderBoundary(ESIGN_READ_SCOPE)
   executed(@AuthContext() auth: AuthContextType, @RequestId() requestId: string, @Param('id') id: string) {

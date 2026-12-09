@@ -15,6 +15,7 @@ import {
   DisclosureNotAcceptedError,
   DisclosureVersionInvalidError,
   EnvelopeAlreadyExecutedError,
+  EnvelopeCorrectionInProgressError,
   EnvelopeAmbiguousError,
   EnvelopeIllegalTransitionError,
   EnvelopeNotFoundError,
@@ -65,6 +66,13 @@ export function toHttp(e: unknown, requestId: string): AramoError {
   if (e instanceof EnvelopeIllegalTransitionError) return new AramoError('ENVELOPE_ILLEGAL_TRANSITION', e.message, 409, { requestId });
   // ES-1 — any signer action on a terminal (COMPLETED|DECLINED|VOIDED|EXPIRED) envelope.
   if (e instanceof EnvelopeAlreadyExecutedError) return new AramoError('ENVELOPE_ALREADY_EXECUTED', e.message, 409, { requestId });
+  // SIGN-CORRECT-1 A2 — the sender is correcting the envelope; the signer retries after the pause.
+  if (e instanceof EnvelopeCorrectionInProgressError) {
+    return new AramoError('ENVELOPE_ILLEGAL_TRANSITION', 'The sender is updating this document. Please try again in a few minutes.', 423, {
+      requestId,
+      details: { reason: 'correction_in_progress', retry_after: e.until.toISOString() },
+    });
+  }
   if (e instanceof SignerNotFoundError) return new AramoError('SIGNER_NOT_FOUND', e.message, 404, { requestId });
   if (e instanceof SigningSessionExpiredError) return new AramoError('SIGNING_SESSION_EXPIRED', e.message, 401, { requestId });
   if (e instanceof SigningSessionInvalidError) return new AramoError('SIGNING_SESSION_INVALID', e.message, 401, { requestId });

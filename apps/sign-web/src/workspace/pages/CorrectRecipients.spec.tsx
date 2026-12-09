@@ -14,16 +14,26 @@ import type { EnvelopeDetail as Detail, EnvelopeField, Recipient } from '../api'
 
 const detail = vi.fn();
 const correct = vi.fn();
+// SIGN-CORRECT-1 A2 — the pause calls (start returns the detail, as the server does).
+// The pause starts from the envelope as shown (the last detail the page read).
+let lastDetail: unknown = null;
+const startCorrection = vi.fn(async (..._a: unknown[]) => lastDetail);
+const cancelCorrection = vi.fn(async () => undefined);
+const endCorrection = vi.fn();
 vi.mock('../api', async (orig) => {
   const mod = await orig<typeof import('../api')>();
   return {
     ...mod,
     senderApi: {
       ...mod.senderApi,
-      detail: (...a: unknown[]) => detail(...a),
+      detail: async (...a: unknown[]) => (lastDetail = await detail(...a)),
       events: async () => ({ items: [] }),
       evidence: async () => null,
       correct: (...a: unknown[]) => correct(...a),
+      startCorrection: (...a: unknown[]) => startCorrection(...a),
+      heartbeatCorrection: async () => ({ until: '2026-12-10T15:15:00Z' }),
+      cancelCorrection: (...a: unknown[]) => cancelCorrection(...(a as [])),
+      endCorrection: (...a: unknown[]) => endCorrection(...a),
     },
   };
 });
@@ -84,7 +94,7 @@ function show() {
 async function open() {
   show();
   fireEvent.click(await screen.findByTestId('correct-recipients-open'));
-  return screen.getByTestId('correct-recipients');
+  return screen.findByTestId('correct-recipients');
 }
 
 afterEach(() => {
@@ -248,5 +258,36 @@ describe('EnvelopeDetail — Correct recipients (SIGN-CORRECT-1)', () => {
     const rows = screen.getAllByTestId('correction-row');
     expect(rows[0]).toHaveTextContent('Signer 2 → Jane Roe');
     expect(rows[1]).toHaveTextContent('Removed Old Person');
+  });
+});
+
+// SIGN-CORRECT-1 A2 (LOCKED 2026-12-10) — pause signing while correcting.
+describe('EnvelopeDetail — correction pause (SIGN-CORRECT-1 A2)', () => {
+  it('opening the editor starts the pause; Cancel ends it', async () => {
+    detail.mockResolvedValue(env());
+    await open();
+    expect(startCorrection).toHaveBeenCalledWith('env-00000001');
+    fireEvent.click(screen.getByRole('button', { name: /cancel/i }));
+    await waitFor(() => expect(cancelCorrection).toHaveBeenCalledWith('env-00000001'));
+    expect(screen.queryByTestId('correct-recipients')).toBeNull();
+  });
+
+  it('someone else correcting: the editor does not open and the page says who', async () => {
+    detail.mockResolvedValue(env());
+    startCorrection.mockRejectedValueOnce(
+      new ApiError(409, 'Priya Nair is correcting this envelope. Try again when they finish.', 'ENVELOPE_ILLEGAL_TRANSITION', { reason: 'correction_paused_by_other', paused_by_name: 'Priya Nair' }),
+    );
+    show();
+    fireEvent.click(await screen.findByTestId('correct-recipients-open'));
+    expect(await screen.findByText(/is correcting this envelope/)).toBeInTheDocument();
+    expect(screen.queryByTestId('correct-recipients')).toBeNull();
+  });
+
+  it('a live pause shows "Correcting · by …" on the envelope page', async () => {
+    detail.mockResolvedValue(env({ correction: { paused_by: 'u-2', paused_by_name: 'Priya Nair', paused_at: '2026-12-10T15:00:00Z', until: '2026-12-10T15:15:00Z' } }));
+    show();
+    expect(await screen.findByTestId('correction-paused')).toHaveTextContent('Correcting · by Priya Nair · signing paused until');
+    // Not a Sign admin here (manage_all false): no End correction.
+    expect(screen.queryByTestId('correction-end')).toBeNull();
   });
 });

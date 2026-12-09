@@ -109,6 +109,7 @@ function envelope(over: Record<string, unknown> = {}) {
 
 function harness(opts: { env?: Record<string, unknown>; replay?: unknown; contacts?: unknown[]; recent?: unknown[]; history?: unknown[]; personal?: unknown } = {}) {
   const repo = {
+    correctionPauseOf: vi.fn(async () => null),
     getEnvelopeDetail: vi.fn(async () => envelope(opts.env)),
     updateDraft: vi.fn(async (i: { expected_revision?: number }) => (i.expected_revision ?? 4) + 1),
     listPastRecipients: vi.fn(async () => opts.recent ?? []),

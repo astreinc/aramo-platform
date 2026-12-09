@@ -441,6 +441,8 @@ export class RecipientInboxRepository {
     now: Date,
   ): Promise<{ routing_mode: string; expires_at: Date | null; sent_at: Date | null }> {
     const status = await this.esign.lockEnvelope(tx, tenant_id, envelope_id);
+    // SIGN-CORRECT-1 A2 — no inbox signing while the sender is correcting.
+    if (status === 'SENT' || status === 'IN_PROGRESS') await this.esign.assertNotPaused(tx, tenant_id, envelope_id);
     const env = await tx.signatureEnvelope.findFirst({ where: { id: envelope_id, tenant_id }, select: { routing_mode: true, expires_at: true, sent_at: true, deleted_at: true } });
     // C3 (D-1) — the one "open for signing" rule (@aramo/sign-client), shared with the C1 inbox actions.sign.
     if (env === null || !envelopeOpenForSigning({ status, expires_at: env.expires_at, deleted_at: env.deleted_at }, now)) {

@@ -4,6 +4,7 @@ import { Inject, Injectable, Optional } from '@nestjs/common';
 import { AUTO_REMINDER_DAY_MS, AUTO_REMINDER_SETTABLE_STATUSES, DELEGATE_NAME_MAX, DELEGATE_REASON_MAX, hostedSessionRefusal, isValidEmail, remindableSigners, selfSignTarget, sessionIssueRefusal, signingRecipients as sharedSigningRecipients, signerClearRefusal, signerMayStillSign } from '@aramo/sign-client';
 import { fieldTextFit, fieldValueDisplay, fieldValueRefusal, parseFieldCondition, type FieldCondition, type FieldOptions } from '@aramo/sign-fields';
 
+import { endTimedOutPause, stalePauses } from './correction-pause.js';
 import { PrismaService } from './prisma/prisma.service.js';
 import { EsignRepository, type LockingTx } from './esign.repository.js';
 import { EXECUTION_PRODUCER_PORT, type ExecutionProducerPort } from './ports/execution-producer.port.js';
@@ -1138,6 +1139,8 @@ export class EsignService {
     await this.prisma.$transaction(async (tx) => {
       const status = await this.repo.lockEnvelope(tx, tenant_id, envelope_id);
       if (status !== 'SENT' && status !== 'IN_PROGRESS') throw new EnvelopeIllegalTransitionError(status, 'DECLINED');
+      // SIGN-CORRECT-1 A2 — no decline while the sender is correcting.
+      await this.repo.assertNotPaused(tx, tenant_id, envelope_id);
       if (session_id !== undefined) {
         await this.assertLiveSession(tx, { session_id, tenant_id, envelope_id, signer_id });
         // Multi-Signer §4 — a signer acting through their link may decline only on their turn.
@@ -1174,6 +1177,38 @@ export class EsignService {
     });
   }
 
+  // SIGN-CORRECT-1 A2 (LOCKED 2026-12-10) — end the correction pauses whose editor went away
+  // (each under its envelope row lock; recorded "timed out"). Run by the expiry worker.
+  async endTimedOutCorrectionPauses(now: Date = new Date()): Promise<number> {
+    const deps = {
+      lockEnvelope: (tx: Parameters<EsignRepository['lockEnvelope']>[0], t: string, e: string) => this.repo.lockEnvelope(tx, t, e),
+      appendEvent: (tx: Parameters<EsignRepository['appendEvent']>[0], e: Parameters<EsignRepository['appendEvent']>[1]) => this.repo.appendEvent(tx, e),
+    };
+    const stale = await stalePauses(this.prisma, now);
+    let ended = 0;
+    for (const p of stale) {
+      if (await this.prisma.$transaction((tx) => endTimedOutPause(tx, deps as never, p, now))) ended += 1;
+    }
+    return ended;
+  }
+
+  // SIGN-CORRECT-1 A2 (LOCKED 2026-12-10, D-4) — expire one envelope only if, under its row lock,
+  // no correction pause is live and its end date is still due (a Save may have moved it 24 hours
+  // on since the sweep read it). Returns false when skipped.
+  private async expireIfStillDue(tenant_id: string, envelope_id: string, now: Date, legacyCutoff: Date): Promise<boolean> {
+    return this.prisma.$transaction(async (tx) => {
+      await this.repo.lockEnvelope(tx, tenant_id, envelope_id);
+      const env = await tx.signatureEnvelope.findFirst({ where: { id: envelope_id, tenant_id }, select: { expires_at: true, sent_at: true } });
+      if (env === null) return false;
+      const due = env.expires_at !== null ? env.expires_at.getTime() <= now.getTime() : env.sent_at !== null && env.sent_at.getTime() <= legacyCutoff.getTime();
+      if (!due) return false;
+      const paused = await tx.signEnvelopeCorrectionPause.findFirst({ where: { envelope_id, tenant_id, expires_at: { gt: now } }, select: { envelope_id: true } });
+      if (paused !== null) return false;
+      await this.repo.transitionEnvelopeIn(tx, { tenant_id, envelope_id, to: 'EXPIRED', event_type: 'ENVELOPE_EXPIRED', actor_type: 'SYSTEM' });
+      return true;
+    });
+  }
+
   // ── Aramo Sign launch — the expiry sweep. Moves every SENT / IN_PROGRESS envelope
   // whose signing window has passed to EXPIRED (compare-and-set + session
   // revocation via expireEnvelope). Envelopes sent before expires_at existed use
@@ -1194,7 +1229,7 @@ export class EsignService {
     const expired: Array<{ tenant_id: string; envelope_id: string }> = [];
     for (const env of due) {
       try {
-        await this.expireEnvelope(env.tenant_id, env.id);
+        if (!(await this.expireIfStillDue(env.tenant_id, env.id, now, legacyCutoff))) continue;
         expired.push({ tenant_id: env.tenant_id, envelope_id: env.id });
       } catch (err) {
         if (!(err instanceof EnvelopeIllegalTransitionError)) throw err;
@@ -1330,6 +1365,8 @@ export class EsignService {
     rule: typeof sessionIssueRefusal = sessionIssueRefusal,
   ) {
     const status = await this.repo.lockEnvelope(tx, tenant_id, envelope_id);
+    // SIGN-CORRECT-1 A2 — no signing session opens while the sender is correcting.
+    if (status === 'SENT' || status === 'IN_PROGRESS') await this.repo.assertNotPaused(tx, tenant_id, envelope_id);
     const env = await tx.signatureEnvelope.findFirst({ where: { id: envelope_id, tenant_id }, select: { routing_mode: true, expires_at: true } });
     if (env === null) throw new SessionIssueRefusedError('signer_not_found');
     const rows = await tx.signer.findMany({
@@ -1489,6 +1526,8 @@ export class EsignService {
     // can never mint a live capability for an envelope voided concurrently.
     const sessions = await this.prisma.$transaction(async (tx) => {
       const status = await this.repo.lockEnvelope(tx, tenant_id, envelope_id);
+      // SIGN-CORRECT-1 A2 — no reminder while the envelope is paused for a correction.
+      if (status === 'SENT' || status === 'IN_PROGRESS') await this.repo.assertNotPaused(tx, tenant_id, envelope_id, now);
       return this.remindInTx(tx, { tenant_id, envelope_id, status, now, ...(signer_id !== undefined ? { signer_id } : {}), ...(opts.limits !== undefined ? { limits: opts.limits } : {}), actor: { type: 'SERVICE', ref: actor_ref } });
     });
     return { sessions };
@@ -1603,6 +1642,11 @@ export class EsignService {
         if (!row.auto_reminders_enabled || row.next_auto_reminder_at === null || row.next_auto_reminder_at.getTime() !== planned_at.getTime()) {
           return { outcome: { kind: 'skipped' } as const, sessions: [] };
         }
+        // SIGN-CORRECT-1 A2 — held while the sender corrects: skipped now, still due, so it goes
+        // out on the first sweep after the pause ends (no envelope row write, so the editor's
+        // revision does not move).
+        const paused = await tx.signEnvelopeCorrectionPause.findFirst({ where: { envelope_id, tenant_id, expires_at: { gt: now } }, select: { envelope_id: true } });
+        if (paused !== null) return { outcome: { kind: 'skipped' } as const, sessions: [] };
         const stopReason =
           status !== 'SENT' && status !== 'IN_PROGRESS'
             ? `envelope status ${status}`

@@ -97,6 +97,7 @@ model SignatureEnvelope {
   executed_access ExecutedAccessGrant[]
   // SIGN-CORRECT-1 — the append-only record of recipient corrections after send.
   recipient_corrections SignRecipientCorrection[]
+  correctionPause       SignEnvelopeCorrectionPause?
   recipient_bindings SignRecipientBinding[]
   abuse_reports      AbuseReport[]
   party_deletions    SignEnvelopePartyDeletion[]
@@ -588,6 +589,22 @@ model SignRecipientCorrection {
   @@index([envelope_id, corrected_at], map: "SignRecipientCorrection_envelope_idx")
   @@index([signer_id], map: "SignRecipientCorrection_signer_idx")
   @@index([tenant_id], map: "SignRecipientCorrection_tenant_idx")
+  @@schema("sign")
+}
+
+// SIGN-CORRECT-1 A2 (LOCKED 2026-12-10) — a live correction pause (one per envelope). Signer
+// actions are refused while expires_at is in the future; Save / Cancel / admin end delete it.
+model SignEnvelopeCorrectionPause {
+  envelope_id String   @id @db.Uuid
+  tenant_id   String   @db.Uuid
+  paused_by   String   @db.Uuid
+  paused_at   DateTime @default(now()) @db.Timestamptz
+  expires_at  DateTime @db.Timestamptz
+
+  envelope SignatureEnvelope @relation(fields: [envelope_id], references: [id], onDelete: Cascade, map: "SignEnvelopeCorrectionPause_envelope_fkey")
+
+  @@index([tenant_id], map: "SignEnvelopeCorrectionPause_tenant_idx")
+  @@index([expires_at], map: "SignEnvelopeCorrectionPause_expires_idx")
   @@schema("sign")
 }
 

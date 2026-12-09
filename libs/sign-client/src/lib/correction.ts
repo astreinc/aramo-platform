@@ -213,3 +213,37 @@ export const CORRECTION_REFUSAL_COPY: Readonly<Record<CorrectionRefusalReason, s
   copy_recipient_has_fields: 'Someone who only receives a copy has no fields.',
   nothing_left_to_sign: 'Someone still has to sign after this change. To finish now, void the envelope instead.',
 };
+
+// ── SIGN-CORRECT-1 A2 (LOCKED 2026-12-10) — pause signing while the sender corrects ──
+
+/** D-2 — a pause ends by itself this long after the editor's last heartbeat. */
+export const CORRECTION_PAUSE_MINUTES = 15;
+/** How often an open correction editor keeps its pause alive. */
+export const CORRECTION_HEARTBEAT_SECONDS = 60;
+/** D-4 — a saved correction leaves the signers at least this long before the envelope expires. */
+export const CORRECTION_EXPIRY_GRACE_HOURS = 24;
+
+/** When a pause started or kept alive at `now` ends by itself. */
+export function correctionPauseEnd(now: Date): Date {
+  return new Date(now.getTime() + CORRECTION_PAUSE_MINUTES * 60_000);
+}
+
+/**
+ * D-4 — the end date after a correction is SAVED at `now`: when the current end is less than
+ * 24 hours away, or already passed during the pause, it moves to 24 hours after the save. A later
+ * end date is never shortened or moved. Null (no end date) stays null.
+ */
+export function expiryAfterCorrection(expiresAt: Date | null, now: Date): Date | null {
+  if (expiresAt === null) return null;
+  const floor = new Date(now.getTime() + CORRECTION_EXPIRY_GRACE_HOURS * 3_600_000);
+  return expiresAt.getTime() < floor.getTime() ? floor : expiresAt;
+}
+
+/** The one message a signer sees while the sender is correcting (web + app). */
+export const CORRECTION_IN_PROGRESS_COPY = 'The sender is updating this document. Please try again in a few minutes.';
+
+/** D-3 — a second editor is told who holds the pause (web, app and the server's message). */
+export function correctionPausedByOtherCopy(name: string | null | undefined): string {
+  const who = typeof name === 'string' && name.trim() !== '' ? name.trim() : 'Someone else';
+  return `${who} is correcting this envelope. Try again when they finish.`;
+}

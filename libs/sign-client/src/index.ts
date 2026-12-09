@@ -387,6 +387,13 @@ export {
   type CorrectionRefusal,
   type CorrectionRefusalReason,
   type NewRecipientInput,
+  CORRECTION_PAUSE_MINUTES,
+  CORRECTION_HEARTBEAT_SECONDS,
+  CORRECTION_EXPIRY_GRACE_HOURS,
+  correctionPauseEnd,
+  expiryAfterCorrection,
+  CORRECTION_IN_PROGRESS_COPY,
+  correctionPausedByOtherCopy,
 } from './lib/correction.js';
 export {
   isDraftEditable,

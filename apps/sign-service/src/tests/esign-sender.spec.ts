@@ -28,7 +28,7 @@ const CONTACTS = ['contacts'] as const;
 // Sign Mobile D-W6-3 — deleting a draft is a draft write (sign:envelope:create).
 const CREATE = ['create', 'update', 'upload', 'reorder', 'rename', 'remove', 'recipients', 'fields', 'createContact', 'updateContact', 'deleteContact', 'deleteDraft'] as const;
 // M-A5 §3.2 / §4.2 — hosted and self-sign sessions need sign:envelope:send.
-const SEND = ['send', 'remind', 'void', 'hostedSession', 'selfSignSession', 'setAutoReminders', 'correct'] as const;
+const SEND = ['send', 'remind', 'void', 'hostedSession', 'selfSignSession', 'setAutoReminders', 'correct', 'startCorrection', 'heartbeatCorrection', 'cancelCorrection', 'endCorrection'] as const;
 
 const handler = (name: string): object => (EsignSenderController.prototype as unknown as Record<string, object>)[name] ?? {};
 
@@ -148,6 +148,7 @@ function envelopeService(kind = 'BUSINESS') {
     updateDraft: vi.fn(async () => undefined),
     replaceDraftFields: vi.fn(async () => 0),
     createDraft: vi.fn(async () => ({ id: 'e1', status: 'DRAFT', subject: 'Untitled envelope' })),
+    correctionPauseOf: vi.fn(async () => null),
     getEnvelopeDetail: vi.fn(async () => ({ source_application: 'aramo-sign',
       id: 'e1', subject: 'S', status: 'DRAFT', created_by: AUTH.sub, created_at: new Date(), sent_at: null, completed_at: null,
       declined_at: null, voided_at: null, documents: [], signers: [],

@@ -14,6 +14,7 @@ import { MAX_COPY_RECIPIENTS } from './recipients.js';
 import { PHONE_STEP_UP_REFUSAL_COPY } from './phone-step-up.js';
 import { SMS_CONSENT_REFUSAL_COPY } from './sms-consent.js';
 import { SIGNER_FIELD_VALUE_COPY } from './signer-field-input.js';
+import { CORRECTION_IN_PROGRESS_COPY, correctionPausedByOtherCopy } from './correction.js';
 
 export const FALLBACK_MESSAGE = 'Something went wrong. Try again.';
 export const ENVELOPE_CHANGED = 'This envelope changed. Showing the latest version.';
@@ -106,6 +107,9 @@ export const REFUSAL_COPY: Readonly<Record<string, string>> = {
   envelope_not_signable: 'This envelope can’t be signed any more.',
   signer_ineligible: 'You can no longer sign this envelope.',
   not_your_turn: 'It’s not your turn to sign yet. You’ll get an email when it is.',
+  // SIGN-CORRECT-1 A2 — the sender is correcting the envelope (signing paused), plus the editor's own refusals.
+  correction_in_progress: CORRECTION_IN_PROGRESS_COPY,
+  correction_pause_ended: 'Your edit pause ended. Start again to keep editing.',
   ENVELOPE_ALREADY_EXECUTED: 'This envelope can’t be signed any more.',
   recipient_mismatch: 'This link was sent to a different email address.',
   SIGNATURE_FIELD_INCOMPLETE: 'Complete the required fields first',
@@ -231,6 +235,8 @@ export function refusalMessage(e: RefusalInput, fmt: RefusalFormat = {}, fallbac
   if (reason === 'reminder_cooldown' || reason === 'reminder_daily_limit') return reminderLimitMessage(reason, time(e.retryAt ?? details['retry_at']));
   if (isReminderStale(e)) return ENVELOPE_CHANGED;
   if (reason === SEAT_LIMIT_REASON) return seatLimitMessage(details['purchased']);
+  // SIGN-CORRECT-1 A2 (D-3) — another sender holds the correction pause: say who.
+  if (reason === 'correction_paused_by_other') return correctionPausedByOtherCopy(str(details['paused_by_name']));
   // PERSONAL-NO-SMS-1 (LOCKED) NS-2 — a young account without SMS: 3 a day, 3 signers each.
   if (reason === 'young_account_limit') return details['limit'] === 'signers' ? YOUNG_ACCOUNT_LIMIT_COPY.signers : YOUNG_ACCOUNT_LIMIT_COPY.daily;
   if (reason === 'seats_below_usage') {

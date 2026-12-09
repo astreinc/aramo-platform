@@ -165,6 +165,7 @@ function visible(a: AuthContextType, f: Fixture): boolean {
 function harness(f: Fixture) {
   const env = row(f);
   const repo = {
+    correctionPauseOf: vi.fn(async () => null),
     getEnvelopeDetail: vi.fn(async () => env),
     // SIGN-CORRECT-1 — the locked correction (the shared rule runs inside, under the lock).
     correctRecipients: vi.fn(async () => ({ removed_notices: [], copies: [], changed: 1, removed: 0, added: 0 })),

@@ -43,6 +43,7 @@ import {
   type ReuseOffer,
   type SignerCodeMethod,
   FINISH_LATER_COPY,
+  CORRECTION_IN_PROGRESS_COPY,
 } from '@aramo/sign-client';
 
 import { stashInboxClaim } from '../inbox-claim-handoff';
@@ -108,6 +109,8 @@ type Screen =
   | 'smslocked'
   | 'delegated'
   | 'network'
+  // SIGN-CORRECT-1 A2 — the sender is correcting the envelope; signing is paused.
+  | 'paused'
   | 'error';
 
 const FIELD_LABEL: Record<string, string> = {
@@ -252,6 +255,7 @@ function screenForError(e: unknown): Screen {
     if (e.reason === 'recipient_verification_required') return 'smscode';
     if (e.reason === 'recipient_verification_locked' || e.reason === 'otp_locked') return 'smslocked';
     if (e.code === 'NETWORK') return 'network';
+    if (e.reason === 'correction_in_progress') return 'paused';
   }
   return 'error';
 }
@@ -1755,6 +1759,18 @@ function SignerApp({ token }: { readonly token: string }): JSX.Element {
       <>
         <Header {...headerProps} />
         <EndState tone="muted" title="This document is no longer available to sign" body="Signing has ended for this document — it may have been completed, declined or withdrawn by the sender." />
+      </>
+    );
+  // SIGN-CORRECT-1 A2 — paused while the sender corrects; the link stays valid.
+  if (screen === 'paused')
+    return (
+      <>
+        <Header {...headerProps} />
+        <EndState tone="muted" title="This document is being updated" body={CORRECTION_IN_PROGRESS_COPY}>
+          <button type="button" className="sg-btn sg-btn--primary" data-testid="paused-retry" onClick={() => window.location.reload()}>
+            Try again
+          </button>
+        </EndState>
       </>
     );
   if (screen === 'notyet')
