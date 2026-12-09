@@ -144,6 +144,10 @@ describe('Envelope list — Deleted folder', () => {
     show('deleted');
     expect(await screen.findByTestId('deleted-sent-heading')).toHaveTextContent('Sent by me');
     expect(await screen.findByTestId('restore-c')).toBeInTheDocument();
+    // UAT 2026-12-09 — no status tabs on Deleted (they were only "hidden", which CSS overrode,
+    // and led to the Envelopes page's Completed tab).
+    expect(screen.queryByRole('navigation', { name: 'Envelope status', hidden: true })).toBeNull();
+    expect(screen.queryByRole('link', { name: /declined or expired/i, hidden: true })).toBeNull();
     const received = await screen.findByTestId('deleted-received');
     expect(received).toHaveTextContent('Received');
     expect(received).toHaveTextContent('Envelopes you deleted from your inbox. Restore brings one back.');

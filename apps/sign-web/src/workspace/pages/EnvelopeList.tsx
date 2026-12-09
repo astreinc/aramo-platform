@@ -198,7 +198,11 @@ export function EnvelopeList({ folder, title, headActions }: { folder?: string; 
           Sent
         </h2>
       ) : null}
-      <nav className="sg-tabs" aria-label="Envelope status" hidden={deleted || userFolder !== undefined}>
+      {/* UAT 2026-12-09 — Deleted and a user folder have no status tabs. They were only marked
+          hidden, and .sg-tabs { display: flex } overrode that, so the tabs showed and led to the
+          Envelopes page (an old ?tab= that maps to Completed). Not rendered at all now. */}
+      {deleted || userFolder !== undefined ? null : (
+      <nav className="sg-tabs" aria-label="Envelope status">
         {TABS.map((t) => (
           <Link
             key={t.key}
@@ -212,6 +216,7 @@ export function EnvelopeList({ folder, title, headActions }: { folder?: string; 
           </Link>
         ))}
       </nav>
+      )}
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 14 }}>
         <TextIn
           aria-label="Filter by subject or recipient"
