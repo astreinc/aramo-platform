@@ -126,6 +126,45 @@ describe('P2-2 multi-select and arrange', () => {
   });
 });
 
+// UAT 2026-12-09 — in the browser only the Cmd/Ctrl keys worked: pressing a field did not focus it
+// (preventDefault on the press), and the field keys listened only on the focused field.
+describe('UAT 2026-12-09 — the field keys work in a real browser', () => {
+  it('pressing a field focuses it, so its keys reach it', () => {
+    setup({ fields: [field('a', { x: 100 })] });
+    const a = screen.getByTestId('fpe-field-a');
+    fireEvent.pointerDown(a, { clientX: 10, clientY: 10 });
+    expect(document.activeElement).toBe(a);
+  });
+
+  it('with focus on the page (after Ctrl+A): arrows move, Alt+arrows resize, Delete deletes, Escape clears', () => {
+    const { last } = setup({ fields: [field('a', { x: 100, width: 50 }), field('b', { x: 300, width: 50 })] });
+    (document.activeElement as HTMLElement | null)?.blur();
+    fireEvent.keyDown(document.body, { key: 'a', ctrlKey: true });
+    expect(screen.getByTestId('fpe-selection-count')).toHaveTextContent('2 fields selected');
+    fireEvent.keyDown(document.body, { key: 'ArrowRight' });
+    expect(last().map((f) => f.x)).toEqual([102, 302]);
+    fireEvent.keyDown(document.body, { key: 'ArrowLeft', shiftKey: true });
+    expect(last().map((f) => f.x)).toEqual([92, 292]);
+    fireEvent.keyDown(document.body, { key: 'ArrowRight', altKey: true });
+    expect(last().map((f) => f.width)).toEqual([52, 52]);
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(screen.queryByTestId('fpe-selection-count')).toBeNull();
+    fireEvent.keyDown(document.body, { key: 'a', ctrlKey: true });
+    fireEvent.keyDown(document.body, { key: 'Delete' });
+    expect(last()).toHaveLength(0);
+  });
+
+  it('a key in a text box stays the text box’s', () => {
+    const { onChange } = setup({ fields: [field('a', { x: 100 })] });
+    fireEvent.keyDown(document.body, { key: 'a', ctrlKey: true });
+    const input = document.createElement('input');
+    document.body.appendChild(input);
+    fireEvent.keyDown(input, { key: 'Backspace' });
+    expect(onChange.mock.calls.some((c) => (c[0] as readonly unknown[]).length === 0)).toBe(false);
+    input.remove();
+  });
+});
+
 describe('P2-1 duplicate, copy / paste, Repeat down', () => {
   it('Ctrl+D duplicates the selection 10pt right and down with new ids, as one undo step', () => {
     const { last } = setup({ fields: [field('text_1'), field('checkbox_1', { type: 'CHECKBOX', width: 18, height: 18, settings: { ...DEFAULT_SETTINGS, groupKey: 'g' } })] });
