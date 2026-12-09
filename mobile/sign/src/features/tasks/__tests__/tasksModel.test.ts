@@ -11,7 +11,7 @@ const rows = () =>
     [sent('IN_PROGRESS')],
     inbox([
       received({ can_sign: true, subject: 'Offer', from: 'Northwind', sent_at: '2026-10-02T10:00:00.000Z' }),
-      received({ can_sign: true, subject: 'NDA', from: 'Acme', sent_at: '2026-10-05T10:00:00.000Z', envelope_expires_at: '2026-11-01T00:00:00.000Z' }),
+      received({ can_sign: true, subject: 'NDA', from: 'Acme', sent_at: '2026-10-05T10:00:00.000Z', envelope_expires_at: '2026-11-01T12:00:00.000Z' }), // noon UTC: Nov 1 in every time zone
       received({ can_sign: false, my_status: 'upcoming', subject: 'Later', from: 'Zeta', sent_at: '2026-10-03T10:00:00.000Z' }),
       received({ can_sign: false, my_status: 'SIGNED', subject: 'Done' }),
     ]),

@@ -3145,6 +3145,7 @@
       "sortAgreements",
       "statusIcon",
       "storageLabel",
+      "subjectAtSend",
       "subjectDocumentTitle",
       "suggestionReasonText",
       "templateAccess",

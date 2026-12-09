@@ -222,6 +222,12 @@ export function FieldEditor({
   const [editorHeight, setEditorHeight] = useState(0);
   const short = editorHeight > 0 && editorHeight < 560;
   const compact = windowHeight < 700 || fontScale > 1.15 || short;
+  // UAT 2026-12-08 (Android, Place at center) — the pages' fixed share could squeeze the panel so that "Place at
+  // center" slid into the space kept for the phone's navigation buttons. The panel's fixed parts
+  // (tool row, button, paddings and the bottom inset) are measured, and the pages give way to them.
+  const [toolbarHeight, setToolbarHeight] = useState(0);
+  const [toolRowHeight, setToolRowHeight] = useState(0);
+  const [centerHeight, setCenterHeight] = useState(0);
   const [state, rawDispatch] = useReducer(editorReducer, undefined, () =>
     initialEditorState(initialFields, recipients[0]?.key ?? null),
   );
@@ -458,7 +464,19 @@ export function FieldEditor({
       ref={scrollRef}
       testID="editor-canvas"
       onLayout={(e: LayoutChangeEvent) => (viewport.current = e.nativeEvent.layout.height)}
-      style={[styles.fill, !selfSign && short ? styles.canvasMinEditing : !selfSign && compact ? styles.canvasMinCompact : styles.canvasMin, { backgroundColor: selfSign ? SELF_BACKDROP : t.color.documentBackdrop }]}
+      style={[
+        styles.fill,
+        selfSign
+          ? styles.canvasMin
+          : {
+              minHeight: canvasMinHeight({
+                editorHeight,
+                share: short ? 0.25 : compact ? 0.35 : 0.5,
+                topHeight: toolbarHeight,
+                panelFixedHeight: PANEL_PADDING_TOP + (selected ? 0 : toolRowHeight + centerHeight) + PANEL_GAP * 2 + 12 + bottomInset,
+              }),
+            },
+        { backgroundColor: selfSign ? SELF_BACKDROP : t.color.documentBackdrop }]}
       contentContainerStyle={selfSign ? styles.selfCanvas : styles.canvas}
       scrollEnabled={!gesture}
       onScroll={onScroll}
@@ -656,6 +674,7 @@ export function FieldEditor({
     <View style={styles.fill} onLayout={(e: LayoutChangeEvent) => setEditorHeight(e.nativeEvent.layout.height)}>
       {/* Toolbar */}
       <View
+        onLayout={(e: LayoutChangeEvent) => setToolbarHeight(e.nativeEvent.layout.height)}
         style={[
           styles.toolbar,
           { borderBottomColor: t.color.separator, backgroundColor: t.color.surface },
@@ -780,6 +799,7 @@ export function FieldEditor({
             above the scrolling hint / suggestions / notices, as in Sign a document: on a short
             screen they were scrolled below the panel's fold and needed a swipe up. */}
         {selected ? null : (
+          <View style={styles.noShrink} onLayout={(e: LayoutChangeEvent) => setToolRowHeight(e.nativeEvent.layout.height)}>
           <ToolRow
             tools={rowTools}
             tool={state.tool}
@@ -790,6 +810,7 @@ export function FieldEditor({
               dispatch({ type: 'pickTool', tool: state.tool === type ? null : type });
             }}
           />
+          </View>
         )}
         <ScrollView
           testID="editor-panel-scroll"
@@ -842,7 +863,7 @@ export function FieldEditor({
         </ScrollView>
         {/* Pinned below the scrolling tools, so it is never scrolled or inset away. */}
         {selected ? null : (
-          <View style={styles.noShrink}>
+          <View style={styles.noShrink} onLayout={(e: LayoutChangeEvent) => setCenterHeight(e.nativeEvent.layout.height)}>
             <Button
               title="Place at center"
               variant="secondary"
@@ -866,6 +887,21 @@ function SelfGlyph({ d, color, size = 22, width = 1.8 }: { d: string; color: str
 }
 
 const ICON_SEARCH = 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-3.5-3.5';
+
+const PANEL_PADDING_TOP = 10;
+const PANEL_GAP = 10;
+
+/**
+ * UAT 2026-12-08 (Place at center) — the pages' minimum height: their usual share of the editor, lowered as far as
+ * 25% so the panel's fixed parts (tool row, "Place at center", paddings and the phone's bottom
+ * inset) always fit whole above the navigation buttons. Unmeasured, the usual share as a percentage.
+ */
+export function canvasMinHeight(m: { editorHeight: number; share: number; topHeight: number; panelFixedHeight: number }): number | `${number}%` {
+  if (m.editorHeight <= 0) return `${Math.round(m.share * 100)}%`;
+  const usual = m.editorHeight * m.share;
+  const room = m.editorHeight - m.topHeight - m.panelFixedHeight;
+  return Math.max(m.editorHeight * 0.25, Math.min(usual, room));
+}
 
 /** M-A14 §1 item 4 — the Sign Document chrome around the shared canvas. */
 function SelfSignLayout({
@@ -1492,7 +1528,6 @@ const styles = StyleSheet.create({
   canvas: { paddingVertical: 16 },
   canvasMin: { minHeight: '50%' },
   canvasMinEditing: { minHeight: '25%' },
-  canvasMinCompact: { minHeight: '35%' },
   noShrink: { flexGrow: 0, flexShrink: 0 },
   hscroll: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: 16 },
   pages: { gap: 12 },
@@ -1500,14 +1535,14 @@ const styles = StyleSheet.create({
   panel: {
     borderTopWidth: StyleSheet.hairlineWidth,
     paddingHorizontal: 16,
-    paddingTop: 10,
+    paddingTop: PANEL_PADDING_TOP,
     maxHeight: '40%',
     // UAT AP-241 retest — the canvas keeps at least 50% and the chips / page / zoom rows sit
     // above it, so on a shorter screen the panel must shrink to what is left (its tools
     // scroll inside). Without it the panel ran off the screen: "More fields" sat on the
     // system bar and "Place at center" was cut off.
     flexShrink: 1,
-    gap: 10,
+    gap: PANEL_GAP,
   },
   panelScroll: { flexGrow: 0, flexShrink: 1 },
   panelBody: { gap: 10 },
