@@ -296,7 +296,7 @@ export function inboxItemToSign(row: AgreementRow): string | null {
   return listSignRoute({ ...(row.item as ListSignRow), status: row.status }) === 'inbox' ? (row.item.my_inbox_item_id ?? null) : null;
 }
 
-function waitingForOthers(row: AgreementRow): boolean {
+export function waitingForOthers(row: AgreementRow): boolean {
   if (!OPEN_STATUSES.has(row.status) || needsMe(row) || upcoming(row) || awaitingYou(row) || selfSignNow(row)) return false;
   // R-8 — a received row the user signed is "Waiting for others" only for its sender.
   if (row.kind === 'received' && row.item.my_status === 'SIGNED') return row.item.i_am_sender === true;
