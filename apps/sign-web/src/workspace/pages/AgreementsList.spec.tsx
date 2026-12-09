@@ -102,8 +102,8 @@ describe('Envelopes = Agreements (WEB-AGREEMENTS-1)', () => {
     expect(screen.getByTestId('agreements-count')).toHaveTextContent('6 agreements');
   });
 
-  it('?tab=done (and the old ?tab=completed / follow_up links) shows every finished envelope', async () => {
-    for (const tab of ['done', 'completed', 'follow_up']) {
+  it('?tab=done (and the old ?tab=completed link) shows every finished envelope', async () => {
+    for (const tab of ['done', 'completed']) {
       stub();
       const { unmount } = render(
         <MemoryRouter initialEntries={[`/sign/envelopes?tab=${tab}`]}>
@@ -114,6 +114,23 @@ describe('Envelopes = Agreements (WEB-AGREEMENTS-1)', () => {
       for (const key of ['s:s1', 's:s3', 's:s4']) expect(screen.getByTestId(`agreement-row-${key}`)).toBeInTheDocument();
       expect(screen.queryByTestId('agreement-row-s:s2')).toBeNull();
       expect(screen.queryByTestId('agreement-row-r:r1')).toBeNull();
+      unmount();
+    }
+  });
+
+  // UAT Ap-506 (PO 2026-12-09, option a) — the dashboard card and the old follow-up link open
+  // "Declined or expired" only.
+  it('?tab=declined_expired (and the old follow_up link) shows only declined and expired envelopes', async () => {
+    for (const tab of ['declined_expired', 'follow_up']) {
+      stub();
+      const { unmount } = render(
+        <MemoryRouter initialEntries={[`/sign/envelopes?tab=${tab}`]}>
+          <AgreementsList />
+        </MemoryRouter>,
+      );
+      expect(await screen.findByTestId('agreement-row-s:s3')).toBeInTheDocument();
+      for (const key of ['s:s1', 's:s2', 's:s4', 'r:r1', 'r:r2']) expect(screen.queryByTestId(`agreement-row-${key}`)).toBeNull();
+      expect(screen.getByRole('link', { name: /Declined or expired/ })).toHaveAttribute('aria-current', 'page');
       unmount();
     }
   });

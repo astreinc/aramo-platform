@@ -64,7 +64,7 @@ describe('Dashboard summary cards', () => {
     expect(await link(/^Requires your action: 4/)).toHaveAttribute('href', '/personal/envelopes?tab=drafts');
     // WEB-AGREEMENTS-1 WA-3 — Completed is every finished envelope (the shared rule's 'done').
     expect(await link(/^Completed this month: 1/)).toHaveAttribute('href', '/personal/envelopes?tab=done');
-    expect(await link(/^Declined or expired: 1/)).toHaveAttribute('href', '/personal/envelopes?tab=done');
+    expect(await link(/^Declined or expired: 1/)).toHaveAttribute('href', '/personal/envelopes?tab=declined_expired');
   });
 
   it('opens the declined-or-expired list from its card', async () => {

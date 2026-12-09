@@ -48,7 +48,7 @@ import { MoveToFolderDialog, type FolderTarget } from '../folder-picker';
 type Row = AgreementRow<EnvelopeRow, InboxItem>;
 type Inbox = { waiting: InboxItem[]; completed: InboxItem[]; other: InboxItem[] };
 
-const TABS: readonly ListFilter[] = [...CHIP_FILTERS, 'voided'];
+const TABS: readonly ListFilter[] = [...CHIP_FILTERS, 'voided', 'declined_expired'];
 
 export function AgreementsList() {
   const { ctx, base, toast, refreshCounts } = useWorkspace();

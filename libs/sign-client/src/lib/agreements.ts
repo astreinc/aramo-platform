@@ -113,14 +113,17 @@ export type AgreementRow<S extends AgreementSentInput = AgreementSentInput, R ex
     };
 
 /** The status filter (a superset of the app's navigation filter; mapped at the screen). */
-export type ListFilter = 'all' | 'needs_me' | 'upcoming' | 'waiting' | 'drafts' | 'done' | 'voided';
+// UAT Ap-506 (PO 2026-12-09, option a; amends WEB-AGREEMENTS-1 WA-3) — 'declined_expired', the
+// dashboard's "Declined or expired" card: DECLINED or EXPIRED only. Like Voided/Canceled it is a
+// filter-sheet entry, not a chip; 'done' (Completed) still holds every finished envelope.
+export type ListFilter = 'all' | 'needs_me' | 'upcoming' | 'waiting' | 'drafts' | 'done' | 'voided' | 'declined_expired';
 /** Last activity range, applied over the loaded rows (M-A4 §3.2). */
 export type ListRange = '30d' | '6m' | '12m' | 'all';
 
-export const FILTERS: readonly ListFilter[] = ['all', 'needs_me', 'upcoming', 'waiting', 'drafts', 'done', 'voided'];
+export const FILTERS: readonly ListFilter[] = ['all', 'needs_me', 'upcoming', 'waiting', 'drafts', 'done', 'voided', 'declined_expired'];
 
 /** The status chips (the Voided/Canceled filter is in the filter sheet only, M-A12 W1-D.2). */
-export const CHIP_FILTERS: readonly ListFilter[] = FILTERS.filter((f) => f !== 'voided');
+export const CHIP_FILTERS: readonly ListFilter[] = FILTERS.filter((f) => f !== 'voided' && f !== 'declined_expired');
 
 /** Chip labels (handoff §2A "Status chips"). */
 export const FILTER_LABEL: Record<ListFilter, string> = {
@@ -131,6 +134,7 @@ export const FILTER_LABEL: Record<ListFilter, string> = {
   drafts: 'Drafts',
   done: 'Completed',
   voided: 'Voided/Canceled',
+  declined_expired: 'Declined or expired',
 };
 
 /** The filter name in the header row and the filter sheet. */
@@ -188,6 +192,7 @@ export const EMPTY_STATE: Record<ListFilter | 'search' | 'range', { title: strin
   drafts: { title: 'No drafts', body: 'Envelopes you save for later show up here.' },
   done: { title: 'Nothing finished yet', body: 'Completed, declined and expired envelopes show up here.' },
   voided: { title: 'Nothing voided', body: 'Envelopes that were voided or canceled show up here.' },
+  declined_expired: { title: 'Nothing declined or expired', body: 'Envelopes a signer declined or that expired before everyone signed show up here.' },
   search: { title: 'No matches', body: 'Try a different search.' },
   range: { title: 'Nothing here', body: 'Try another status or a longer time range.' },
 };
@@ -314,6 +319,8 @@ export function matchesFilter(row: AgreementRow, filter: ListFilter): boolean {
       return END_STATUSES.has(row.status);
     case 'voided':
       return row.status === 'VOIDED';
+    case 'declined_expired':
+      return row.status === 'DECLINED' || row.status === 'EXPIRED';
   }
 }
 
@@ -496,10 +503,12 @@ export function filterFromLegacyTab(tab: string | null | undefined): ListFilter 
   if (f !== undefined) return f;
   switch (tab) {
     case 'completed':
+      return 'done';
+    // Ap-506 — the old declined / expired / follow-up tabs now open their own filter.
     case 'declined':
     case 'expired':
     case 'follow_up':
-      return 'done';
+      return 'declined_expired';
     default:
       return 'all';
   }

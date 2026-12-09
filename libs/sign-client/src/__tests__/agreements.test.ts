@@ -85,7 +85,9 @@ describe('Agreements list rule (web ≡ app)', () => {
   });
 
   it('old web ?tab= links map to the shared filters', () => {
-    for (const t of ['completed', 'declined', 'expired', 'follow_up']) expect(filterFromLegacyTab(t)).toBe('done');
+    expect(filterFromLegacyTab('completed')).toBe('done');
+    // UAT Ap-506 — the old declined / expired / follow-up tabs open "Declined or expired".
+    for (const t of ['declined', 'expired', 'follow_up', 'declined_expired']) expect(filterFromLegacyTab(t)).toBe('declined_expired');
     expect(filterFromLegacyTab('waiting')).toBe('waiting');
     expect(filterFromLegacyTab('drafts')).toBe('drafts');
     expect(filterFromLegacyTab('voided')).toBe('voided');
@@ -105,5 +107,16 @@ describe('receivedStatusText', () => {
     expect(receivedStatusText({ envelope_status: 'EXPIRED', my_status: 'PENDING' })).toBe('Expired');
     expect(receivedStatusText({ envelope_status: 'COMPLETED', my_status: 'SIGNED' })).toBe('Completed');
     expect(receivedStatusText({ envelope_status: 'SENT', my_status: 'PENDING' })).toBeNull();
+  });
+});
+
+// UAT Ap-506 (PO 2026-12-09, option a) — "Declined or expired" is its own filter (not a chip).
+describe('declined_expired filter', () => {
+  it('holds DECLINED and EXPIRED only; Completed still holds every finished envelope', () => {
+    const row = (status: string) => ({ status }) as never;
+    expect(matchesFilter(row('DECLINED'), 'declined_expired')).toBe(true);
+    expect(matchesFilter(row('EXPIRED'), 'declined_expired')).toBe(true);
+    for (const st of ['COMPLETED', 'VOIDED', 'SENT', 'DRAFT']) expect(matchesFilter(row(st), 'declined_expired')).toBe(false);
+    expect(matchesFilter(row('DECLINED'), 'done')).toBe(true);
   });
 });
