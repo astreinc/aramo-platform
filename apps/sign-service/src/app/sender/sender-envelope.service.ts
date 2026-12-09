@@ -79,6 +79,7 @@ import {
   VOID_REASON_MAX,
   AUTO_REMINDER_CADENCE,
   canSetAutoReminders,
+  subjectAtSend,
 } from '@aramo/sign-client';
 import { SafePdfPipeline, UnsafePdfError, flattenPdfForm } from '@aramo/documents-rendering';
 import { checkboxGroupIssues, fieldConditionIssues, fieldTypesFor, fieldValueRefusal, isFieldKey, parseFieldSettings, senderFilledFieldsEnabled, FIELD_KEY_MAX, type FieldCondition, type FieldImportWarning } from '@aramo/sign-fields';
@@ -1645,8 +1646,12 @@ export class SenderEnvelopeService {
     let d = await this.assertMayChange(auth, envelope_id, requestId);
     // C1 — the send rule (envelope-actions.ts).
     enforce(sendStateRefusal(d), requestId);
-    if (typeof body?.subject === 'string' && body.subject.trim().length > 0 && body.subject.trim() !== d.subject) {
-      const rev = await this.repo.updateDraft({ tenant_id: auth.tenant_id, envelope_id, subject: body.subject.trim().slice(0, MAX_TITLE), ...(expected !== undefined ? { expected_revision: expected } : {}) });
+    // UAT Ap-495 — the ONE rule (@aramo/sign-client): an empty subject on a placeholder envelope
+    // takes the first document's name (web ≡ app), never "Untitled envelope".
+    const first = [...d.documents].sort((x, y) => x.ordinal - y.ordinal)[0];
+    const sendSubject = subjectAtSend(typeof body?.subject === 'string' ? body.subject : undefined, d.subject, first?.title);
+    if (sendSubject !== null) {
+      const rev = await this.repo.updateDraft({ tenant_id: auth.tenant_id, envelope_id, subject: sendSubject.slice(0, MAX_TITLE), ...(expected !== undefined ? { expected_revision: expected } : {}) });
       if (expected !== undefined) expected = rev;
       d = await this.describe(auth, envelope_id, requestId, false);
     }

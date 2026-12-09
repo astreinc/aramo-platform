@@ -447,3 +447,25 @@ describe('EsignSignerController — canonical error envelope for the signer page
     expect(filters).toContain(AramoExceptionFilter);
   });
 });
+
+// UAT Ap-495 — an empty subject on a placeholder envelope is sent with the first document's
+// name (as the app's), never "Untitled envelope"; the ONE rule is @aramo/sign-client subjectAtSend.
+describe('SenderEnvelopeService — send subject (UAT Ap-495)', () => {
+  it('no subject given: the placeholder becomes the first document name before the send', async () => {
+    const { svc, repo } = envelopeService();
+    const doc = (id: string, title: string, ordinal: number) => ({ id, title, ordinal, content_type: 'application/pdf', byte_size: 1, source_sha256: 'x', fields: [], page_sizes: null });
+    repo.getEnvelopeDetail.mockImplementation(async () => ({ source_application: 'aramo-sign',
+      id: 'e1', subject: 'Untitled envelope', status: 'DRAFT', created_by: AUTH.sub, created_at: new Date(), sent_at: null, completed_at: null,
+      declined_at: null, voided_at: null, documents: [doc('d2', 'Annex.pdf', 1), doc('d1', 'Lease.pdf', 0)], signers: [],
+    }) as never);
+    // Not ready (no signer): refused after the subject is set.
+    await svc.send(AUTH, 'e1', {}, 'r').catch(() => undefined);
+    expect(repo.updateDraft).toHaveBeenCalledWith(expect.objectContaining({ envelope_id: 'e1', subject: 'Lease.pdf' }));
+  });
+
+  it('a stored subject that is not the placeholder is kept', async () => {
+    const { svc, repo } = envelopeService();
+    await svc.send(AUTH, 'e1', { subject: '' }, 'r').catch(() => undefined);
+    expect(repo.updateDraft).not.toHaveBeenCalled();
+  });
+});

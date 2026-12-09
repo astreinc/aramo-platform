@@ -1,5 +1,5 @@
 // Runs under vitest and mobile Jest (globals only).
-import { SIGN_SUBJECT_PREFIX, signatureRequestSubject, subjectDocumentTitle, UNTITLED_ENVELOPE, defaultEnvelopeSubject, followDocumentsSubject, isAutoSubject } from '../index.js';
+import { SIGN_SUBJECT_PREFIX, signatureRequestSubject, subjectDocumentTitle, UNTITLED_ENVELOPE, defaultEnvelopeSubject, followDocumentsSubject, isAutoSubject, subjectAtSend } from '../index.js';
 
 // Field test 2026-11-24 — the email added "Please sign: " to a subject that already had it.
 describe('envelope email subject', () => {
@@ -46,5 +46,24 @@ describe('subject follows the first document', () => {
   it('a subject the sender wrote is kept; an unchanged first document changes nothing', () => {
     expect(followDocumentsSubject('Q4 lease for Acme', ['Normal pdf'], 'text tags')).toBeNull();
     expect(followDocumentsSubject('Normal pdf', ['Normal pdf'], 'Normal pdf')).toBeNull();
+  });
+});
+
+describe('UAT Ap-495 — subjectAtSend', () => {
+  it('an empty subject on a placeholder envelope takes the first document name (web = app)', () => {
+    expect(subjectAtSend('', 'Untitled envelope', 'Lease.pdf')).toBe('Lease.pdf');
+    expect(subjectAtSend(undefined, 'Untitled envelope', 'Lease.pdf')).toBe('Lease.pdf');
+    expect(subjectAtSend('   ', 'Untitled envelope', 'Lease.pdf')).toBe('Lease.pdf');
+  });
+  it('the sender’s own subject wins; the same subject changes nothing', () => {
+    expect(subjectAtSend(' Offer letter ', 'Untitled envelope', 'Lease.pdf')).toBe('Offer letter');
+    expect(subjectAtSend('Offer letter', 'Offer letter', 'Lease.pdf')).toBeNull();
+  });
+  it('an empty subject keeps a stored one that is not the placeholder', () => {
+    expect(subjectAtSend('', 'Lease.pdf', 'Lease.pdf')).toBeNull();
+    expect(subjectAtSend('', 'My contract', 'Lease.pdf')).toBeNull();
+  });
+  it('no document: the placeholder stays', () => {
+    expect(subjectAtSend('', 'Untitled envelope', undefined)).toBeNull();
   });
 });

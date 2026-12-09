@@ -435,6 +435,7 @@ export {
   SIGN_SUBJECT_PREFIX,
   UNTITLED_ENVELOPE,
   defaultEnvelopeSubject,
+  subjectAtSend,
   followDocumentsSubject,
   isAutoSubject,
   subjectDocumentTitle,
