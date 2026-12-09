@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Button, fetchSignInMethods, logout } from '@aramo/fe-foundation';
+import { PRIVACY_REPLY_COPY } from '@aramo/sign-client';
 
 import { errorMessage, privacyApi, type PrivacyRequestType, type PrivacyRequestView } from '../api';
 import { ARAMO_SIGN_IDENTITY } from '../legal/identity';
@@ -183,6 +184,10 @@ function PersonalDeleteAccount({
             </div>
           </>
         )}
+        {/* P0-HONESTY-1 H-6 — how the reply comes (one shared line, web + app). */}
+        <p className="sg-help" style={{ margin: 0 }} data-testid="privacy-reply-copy">
+          {PRIVACY_REPLY_COPY}
+        </p>
         <p className="sg-help" style={{ margin: 0 }}>
           To see, copy or correct your data, or to check a request without signing in, use <a href={DELETE_ACCOUNT_PATH}>sign.aramo.ai/delete-account</a>.
         </p>
@@ -295,6 +300,10 @@ function BusinessPrivacyRequests({
             Open requests: {openRequests.map((r) => `${r.reference} (${r.status_label})`).join(' · ')}
           </div>
         ) : null}
+        {/* P0-HONESTY-1 H-6 — how the reply comes (one shared line, web + app). */}
+        <p className="sg-help" style={{ margin: 0 }} data-testid="privacy-reply-copy">
+          {PRIVACY_REPLY_COPY}
+        </p>
         <p className="sg-help" style={{ margin: 0 }}>
           To check a request without signing in, use <a href={DELETE_ACCOUNT_PATH}>sign.aramo.ai/delete-account</a>.
         </p>

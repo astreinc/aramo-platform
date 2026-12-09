@@ -105,6 +105,8 @@ export interface SenderContext {
   app_home_url: string | null;
   // ORG-UX-1 (LOCKED §4.3/§6) — role-based (tenant_owner / tenant_admin); absent = false.
   org_admin?: boolean;
+  // P0-HONESTY-1 H-1 — how long a recipient's secure link stays valid, in days.
+  signing_link_valid_days?: number;
   // ORG-UX-1 §6 — Organization → Users & product access (the single role surface).
   organization_roles_url?: string | null;
   // SUBDOMAIN-1 (LOCKED) S-6 — the caller is the organization owner; the organization has
@@ -981,6 +983,14 @@ export const smsCertificationApi = {
   get: () => apiClient.get<SmsCertificationStatus>(`${BASE}/sms-certification`),
   certify: (wording_version: string) => apiClient.post<SmsCertificationStatus>(`${BASE}/sms-certification`, { wording_version }),
   withdraw: () => apiClient.delete<SmsCertificationStatus | undefined>(`${BASE}/sms-certification`),
+};
+
+// P0-HONESTY-1 H-2 / H-5 — whether push really works (the web only reads `push`).
+export const notificationPrefsApi = {
+  push: () =>
+    apiClient
+      .get<{ push?: { available: boolean; providers: string[] } }>('/v1/sign/me/notification-preferences')
+      .then((r) => r.push?.available === true),
 };
 
 export const smsConsentApi = {

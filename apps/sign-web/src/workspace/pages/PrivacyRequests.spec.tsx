@@ -63,6 +63,8 @@ describe('Settings — account lifecycle by account type (M-A8 §2.1)', () => {
     const card = await screen.findByTestId('settings-privacy-requests');
     expect(within(card).getByTestId('privacy-business-managed')).toHaveTextContent('Your organization manages this account.');
     expect(screen.queryByRole('button', { name: 'Delete my account' })).toBeNull();
+    // P0-HONESTY-1 H-6 — how the reply comes.
+    expect(within(card).getByTestId('privacy-reply-copy')).toHaveTextContent('The Aramo privacy team replies by email from privacy@aramo.ai.');
     expect(screen.queryByTestId('privacy-personal-copy')).toBeNull();
   });
 

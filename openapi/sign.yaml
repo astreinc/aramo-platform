@@ -7486,6 +7486,22 @@ paths:
                     type: boolean
                   lock_screen_subject:
                     type: boolean
+                  push:
+                    description: >
+                      P0-HONESTY-1 H-5. Whether push really reaches phones: a delivering provider is
+                      configured and device tokens can be stored. The app shows its push settings only
+                      when available is true and its own provider is listed. Absent on older servers.
+                    type: object
+                    required: [available, providers]
+                    additionalProperties: false
+                    properties:
+                      available:
+                        type: boolean
+                      providers:
+                        type: array
+                        items:
+                          type: string
+                          enum: [apns, fcm]
         '401':
           $ref: '#/components/responses/SenderUnauthorized'
         '403':
@@ -7541,6 +7557,22 @@ paths:
                     type: boolean
                   lock_screen_subject:
                     type: boolean
+                  push:
+                    description: >
+                      P0-HONESTY-1 H-5. Whether push really reaches phones: a delivering provider is
+                      configured and device tokens can be stored. The app shows its push settings only
+                      when available is true and its own provider is listed. Absent on older servers.
+                    type: object
+                    required: [available, providers]
+                    additionalProperties: false
+                    properties:
+                      available:
+                        type: boolean
+                      providers:
+                        type: array
+                        items:
+                          type: string
+                          enum: [apns, fcm]
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -10873,6 +10905,9 @@ components:
           type: [string, 'null']
         app_home_url:
           type: [string, 'null']
+        signing_link_valid_days:
+          type: integer
+          description: P0-HONESTY-1 H-1 — how long a recipient's secure link stays valid, in days.
         org_admin:
           type: boolean
           description: >-

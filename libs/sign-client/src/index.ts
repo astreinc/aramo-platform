@@ -612,3 +612,13 @@ export {
 export { SIGN_SOURCE_APPLICATION, deleteBlockMessage, deleteBlockReason, type DeleteBlockReason } from './lib/envelope-delete.js';
 // UAT Ap-493 (SIGN-CORRECT-1 UAT correction) — one activity wording for web and app.
 export { EVENT_LABELS, eventLabel } from './lib/event-labels.js';
+// P0-HONESTY-1 — the one true wording for settings and privacy screens (web + app).
+export {
+  recipientVerificationCopy,
+  NOTIFICATIONS_EMAIL_COPY,
+  NOTIFICATIONS_PUSH_IN_APP_COPY,
+  PUSH_UNAVAILABLE_COPY,
+  AUDIT_COPY,
+  PRIVACY_REPLY_COPY,
+  PRIVACY_STATUS_COPY,
+} from './lib/honesty-copy.js';

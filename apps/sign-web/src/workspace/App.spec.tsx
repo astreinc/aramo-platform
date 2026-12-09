@@ -642,3 +642,53 @@ describe('recipient inbox', () => {
     expect(screen.getByRole('link', { name: 'Documents sent to you for signature' })).toHaveAttribute('href', '/inbox');
   });
 });
+
+// P0-HONESTY-1 (LOCKED 2026-12-10) — Sign Settings say only what is true.
+describe('P0-HONESTY-1 — Sign Settings', () => {
+  beforeEach(() => configureAuthConsumer('sign'));
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('H-1 Security: no "proposal" text; the link validity comes from the server', async () => {
+    vi.stubGlobal('fetch', stubFetch(ctx({ signing_link_valid_days: 9 })));
+    renderAt('/sign/settings/security');
+    const card = await screen.findByTestId('recipient-verification', undefined, { timeout: 5000 });
+    expect(card).toHaveTextContent('Every recipient gets a secure link that stays valid for 9 days.');
+    expect(card).toHaveTextContent('an access code, a code sent to their email, a code sent by text (where available) or an ID check');
+    expect(document.body.textContent ?? '').not.toMatch(/proposal/i);
+  });
+
+  it('H-2 Notifications: says which emails go out; no disabled checkboxes; push line only while push works', async () => {
+    const base = stubFetch(ctx());
+    let push = false;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) =>
+        String(input).endsWith('/v1/sign/me/notification-preferences') ? json({ push: { available: push, providers: push ? ['apns'] : [] } }) : base(input),
+      ),
+    );
+    const { unmount } = renderAt('/sign/settings/personal');
+    const card = await screen.findByTestId('notifications-card', undefined, { timeout: 5000 });
+    expect(card).toHaveTextContent('We email you when someone signs, declines or completes your envelopes');
+    expect(card).not.toHaveTextContent(/Nothing here is saved|Coming soon/);
+    expect(card.querySelectorAll('input[type="checkbox"]')).toHaveLength(0);
+    expect(screen.queryByTestId('notifications-push-in-app')).toBeNull();
+    unmount();
+    push = true;
+    renderAt('/sign/settings/personal');
+    expect(await screen.findByTestId('notifications-push-in-app', undefined, { timeout: 5000 })).toHaveTextContent('Push notification settings are in the Aramo Sign app.');
+  });
+
+  it('H-3 Audit: renamed, no false message; the organization audit link only for org admins', async () => {
+    vi.stubGlobal('fetch', stubFetch(ctx({ org_admin: true })));
+    const { unmount } = renderAt('/sign/settings/audit');
+    const card = await screen.findByTestId('audit-card', undefined, { timeout: 5000 });
+    expect(card).not.toHaveTextContent(/can’t be changed yet|nothing to audit/);
+    expect(screen.getByRole('link', { name: 'Audit' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open organization audit' })).toHaveAttribute('href', 'https://northwind.aramo.ai/org/audit');
+    unmount();
+    vi.stubGlobal('fetch', stubFetch(ctx({ org_admin: false })));
+    renderAt('/sign/settings/audit');
+    await screen.findByTestId('audit-card', undefined, { timeout: 5000 });
+    expect(screen.queryByTestId('audit-org')).toBeNull();
+  });
+});

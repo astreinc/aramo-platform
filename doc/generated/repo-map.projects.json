@@ -2779,6 +2779,7 @@
       "ALL_FIELD_TYPES",
       "ARRANGED_PURCHASE_BLOCKED",
       "ARRANGED_PURCHASE_REFUSALS",
+      "AUDIT_COPY",
       "AUTO_REMINDER_CADENCE",
       "AUTO_REMINDER_COPY",
       "AUTO_REMINDER_SETTABLE_STATUSES",
@@ -2858,6 +2859,8 @@
       "MAX_SIGNERS",
       "MAX_WORD_BYTES",
       "MULTILINE_TEXT_MAX",
+      "NOTIFICATIONS_EMAIL_COPY",
+      "NOTIFICATIONS_PUSH_IN_APP_COPY",
       "NOT_PDF_REFUSAL",
       "NO_INBOX_ACTIONS",
       "NO_PERMISSION",
@@ -2878,6 +2881,8 @@
       "PHONE_STEP_UP_REASON",
       "PHONE_STEP_UP_REFUSAL_COPY",
       "PICKER_TYPES",
+      "PRIVACY_REPLY_COPY",
+      "PRIVACY_STATUS_COPY",
       "PROFILE_OFFER_COPY",
       "PROFILE_TEXT_FIELD_TYPES",
       "PROFILE_TEXT_MAX",
@@ -2885,6 +2890,7 @@
       "PURGE_COPY",
       "PURGE_ELIGIBLE_STATUSES",
       "PURGE_LEVELS",
+      "PUSH_UNAVAILABLE_COPY",
       "RANGES",
       "RANGE_LABEL",
       "RECIPIENT_COPY",
@@ -3106,6 +3112,7 @@
       "receivedStatusText",
       "recipientKindOf",
       "recipientMayBeCorrected",
+      "recipientVerificationCopy",
       "refusalMessage",
       "remindableNow",
       "remindableSigners",
@@ -15794,6 +15801,11 @@
         "status": "unscoped"
       },
       {
+        "from": "mobile/sign/src/features/account/PrivacyRequestsSection.tsx",
+        "project": "sign-mobile",
+        "status": "unscoped"
+      },
+      {
         "from": "mobile/sign/src/features/account/TextMessagesSection.tsx",
         "project": "sign-mobile",
         "status": "unscoped"
@@ -16110,6 +16122,11 @@
       },
       {
         "from": "mobile/sign/src/features/templates/templatesModel.ts",
+        "project": "sign-mobile",
+        "status": "unscoped"
+      },
+      {
+        "from": "mobile/sign/src/screens/account/AccountScreen.tsx",
         "project": "sign-mobile",
         "status": "unscoped"
       },

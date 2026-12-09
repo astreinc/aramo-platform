@@ -14,6 +14,7 @@ const log = new Logger('PushDelivery');
 
 export class DisabledPushDelivery implements PushDeliveryPort {
   readonly providers: ReadonlySet<PushProvider> = new Set();
+  readonly delivers = false;
   async send(): Promise<PushSendResult> {
     return { outcome: 'failed', error_code: 'push_disabled' };
   }
@@ -23,6 +24,7 @@ export class DisabledPushDelivery implements PushDeliveryPort {
 // the text or the data ids.
 export class LogPushDelivery implements PushDeliveryPort {
   readonly providers: ReadonlySet<PushProvider> = new Set(['apns', 'fcm']);
+  readonly delivers = false;
   readonly sent: Array<{ provider: PushProvider; type: string }> = [];
   async send(provider: PushProvider, _token: string, message: PushMessage): Promise<PushSendResult> {
     this.sent.push({ provider, type: message.data.type });
@@ -37,6 +39,7 @@ interface ProviderAdapter {
 
 export class ProviderPushDelivery implements PushDeliveryPort {
   readonly providers: ReadonlySet<PushProvider>;
+  readonly delivers = true;
   constructor(private readonly adapters: Partial<Record<PushProvider, ProviderAdapter>>) {
     this.providers = new Set(Object.keys(adapters) as PushProvider[]);
   }

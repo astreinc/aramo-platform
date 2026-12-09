@@ -13057,6 +13057,11 @@ export interface operations {
                         signature_needed: boolean;
                         reminders: boolean;
                         lock_screen_subject: boolean;
+                        /** @description P0-HONESTY-1 H-5. Whether push really reaches phones: a delivering provider is configured and device tokens can be stored. The app shows its push settings only when available is true and its own provider is listed. Absent on older servers. */
+                        push?: {
+                            available: boolean;
+                            providers: ("apns" | "fcm")[];
+                        };
                     };
                 };
             };
@@ -13097,6 +13102,11 @@ export interface operations {
                         signature_needed: boolean;
                         reminders: boolean;
                         lock_screen_subject: boolean;
+                        /** @description P0-HONESTY-1 H-5. Whether push really reaches phones: a delivering provider is configured and device tokens can be stored. The app shows its push settings only when available is true and its own provider is listed. Absent on older servers. */
+                        push?: {
+                            available: boolean;
+                            providers: ("apns" | "fcm")[];
+                        };
                     };
                 };
             };

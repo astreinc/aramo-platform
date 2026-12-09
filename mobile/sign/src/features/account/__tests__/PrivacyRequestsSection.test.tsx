@@ -89,6 +89,8 @@ describe('Business account — organization-managed (M-A8 §2)', () => {
     expect(call).toHaveBeenCalledWith('/v1/sign/me/privacy-requests', 'post', { body: { request_type: 'ACCESS' } });
     expect(await screen.findByTestId('privacy-request-reference', undefined, WAIT)).toHaveTextContent('PR-AAAA-BBBB-CCCC');
     expect(signOut).not.toHaveBeenCalled();
+    // P0-HONESTY-1 H-6 — how the reply comes.
+    expect(screen.getByTestId('privacy-reply-copy')).toHaveTextContent(/^The Aramo privacy team replies by email from privacy@aramo\.ai\./);
   });
 
   it('DELETION of eligible personal information: DELETE confirms; the request is referred to the organization; the app does not sign out', async () => {

@@ -1,3 +1,4 @@
+import { PRIVACY_REPLY_COPY, PRIVACY_STATUS_COPY } from '@aramo/sign-client';
 // Aramo-Sign-Mobile-Amendment-M-A8 §2.1/§2.2 — Account for a Business user (anyone but
 // the tenant_owner of a PERSONAL tenant): no self-service account deletion. The
 // organization manages the account; the user keeps a clearly accessible "Privacy
@@ -100,6 +101,8 @@ export function PrivacyRequestsSection({ online }: { online: boolean }) {
             <Text style={text}>
               Keep the request ID. You can check it any time at {DELETE_ACCOUNT_URL.replace(/^https:\/\//, '')} or ask {ARAMO_SIGN_IDENTITY.privacyEmail}.
             </Text>
+            {/* P0-HONESTY-1 H-6 — how the reply comes (one shared line, web + app). */}
+            <Text testID="privacy-reply-copy" style={text}>{`${PRIVACY_REPLY_COPY} ${PRIVACY_STATUS_COPY}`}</Text>
             <Button testID="privacy-request-done" title="Done" onPress={close} />
           </View>
         ) : option ? (
@@ -136,6 +139,7 @@ export function PrivacyRequestsSection({ online }: { online: boolean }) {
         ) : (
           <View style={{ gap: 8 }}>
             <Text style={text}>Ask the Aramo privacy team about your personal information. Your account stays with your organization.</Text>
+            <Text testID="privacy-reply-copy" style={text}>{`${PRIVACY_REPLY_COPY} ${PRIVACY_STATUS_COPY}`}</Text>
             {PRIVACY_REQUEST_OPTIONS.map((o) => (
               <Button key={o.type} testID={`privacy-request-${o.type}`} title={o.title} variant="secondary" onPress={() => setType(o.type)} />
             ))}
