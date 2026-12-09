@@ -513,6 +513,30 @@ describe('envelope wizard — recipient roles (M-A5)', () => {
       ],
     });
   });
+
+  // UAT Ap-496 — the "Prepare fields" step tab saves the recipients first, as Continue does.
+  it('a step tab saves the recipients before leaving the Recipients step', async () => {
+    const puts: unknown[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url.includes('/auth/sign/session')) return json(SESSION);
+        if (url.endsWith('/v1/sign/sender/context')) return json(ctx());
+        if (url.endsWith('/v1/sign/sender/envelopes/e9/recipients') && init?.method === 'PUT') {
+          puts.push(JSON.parse(String(init.body)));
+          return json(DRAFT);
+        }
+        if (url.endsWith('/v1/sign/sender/envelopes/e9')) return json(DRAFT);
+        return json({ items: [] });
+      }),
+    );
+    renderAt('/sign/envelopes/e9/edit?step=2');
+    const roles = await screen.findAllByTestId('recipient-role');
+    fireEvent.change(roles[1]!, { target: { value: 'RECEIVES_COPY' } });
+    fireEvent.click(screen.getByRole('link', { name: /prepare fields/i }));
+    await waitFor(() => expect(puts).toHaveLength(1));
+  });
 });
 
 describe('UAT SEC-09 — "Assign to me" keeps the account email (web ≡ app)', () => {
