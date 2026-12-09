@@ -651,7 +651,13 @@ export function PlacementEditor(props: PlacementEditorProps) {
   // Editor-wide shortcuts. Undo / redo work anywhere outside a text control (where the keys belong
   // to the control); duplicate, copy, paste and select-all only while focus is in the editor (or
   // on nothing), so the host's own page keeps its Cmd/Ctrl+C.
-  const keyActions = useRef({ duplicate, copySelection, paste, selectAllOnPage, selectionKey: (_e: globalThis.KeyboardEvent) => false });
+  const keyActions = useRef<{
+    duplicate: typeof duplicate;
+    copySelection: typeof copySelection;
+    paste: typeof paste;
+    selectAllOnPage: typeof selectAllOnPage;
+    selectionKey: (e: globalThis.KeyboardEvent) => boolean;
+  }>({ duplicate, copySelection, paste, selectAllOnPage, selectionKey: () => false });
   keyActions.current = {
     duplicate,
     copySelection,
