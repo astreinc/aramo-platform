@@ -445,8 +445,16 @@ export class SenderEnvelopeService {
     };
   }
 
-  async list(auth: AuthContextType, query: { tab?: string; q?: string; days?: string; limit?: string; folder?: string }, requestId: string) {
-    const createdBy = await this.ownerFilter(auth, requestId);
+  async list(
+    auth: AuthContextType,
+    query: { tab?: string; q?: string; days?: string; limit?: string; folder?: string },
+    requestId: string,
+    // LIST-MODEL-1 (LOCKED 2026-12-10) — the Agreements endpoint reads through here: a higher
+    // row bound, the extra row facts, and the Sender filter (a member, for read-all callers).
+    internal?: { limit: number; facts: true; createdBy?: string },
+  ) {
+    const owner = await this.ownerFilter(auth, requestId);
+    const createdBy = owner ?? internal?.createdBy;
     // SIGN-FREE-PARITY-1 S7 — `folder` is the Deleted folder or one of the caller's own folders.
     const folder = parseFolderParam(query.folder, requestId);
     if (folder.kind === 'user' && this.folders === undefined) throw folderNotFound(requestId);
@@ -460,7 +468,7 @@ export class SenderEnvelopeService {
     if (query.tab !== undefined && !(query.tab in ENVELOPE_TABS)) throw bad(requestId, 'unknown tab', { tab: query.tab });
     const days = query.days !== undefined ? Number(query.days) : undefined;
     if (days !== undefined && (!Number.isInteger(days) || days <= 0 || days > 3650)) throw bad(requestId, 'days must be a positive integer');
-    const limit = query.limit !== undefined ? Math.min(Math.max(Number(query.limit) || 100, 1), 500) : 200;
+    const limit = internal !== undefined ? internal.limit : query.limit !== undefined ? Math.min(Math.max(Number(query.limit) || 100, 1), 500) : 200;
     const rows = await this.repo.listEnvelopes({
       tenant_id: auth.tenant_id,
       ...(statuses !== undefined ? { statuses } : {}),
@@ -481,8 +489,35 @@ export class SenderEnvelopeService {
     // the id list already loaded above (no per-row query).
     const facts = await this.actionFacts(auth, requestId);
     const deletedSet = deletedIds;
+    // LIST-MODEL-1 — the row facts the list model reads (quick views, search, Correcting).
+    const ids = rows.map((r) => r.id);
+    const failedIds = internal !== undefined ? await this.repo.verificationFailedIds(auth.tenant_id, ids) : new Set<string>();
+    const pausedIds = internal !== undefined ? await this.repo.pausedIds(auth.tenant_id, ids) : new Set<string>();
+    const senders = new Map<string, { name: string | null; email: string | null }>();
+    if (internal !== undefined) {
+      for (const uid of new Set(rows.map((r) => r.created_by))) {
+        const u = await this.identity.findUserById(uid).catch(() => null);
+        senders.set(uid, { name: u?.display_name ?? null, email: u?.email ?? null });
+      }
+    }
+    const listFacts = (e: (typeof rows)[number]) =>
+      internal === undefined
+        ? {}
+        : {
+            envelope_id: e.id,
+            envelope_expires_at: iso(e.expires_at ?? (e.sent_at !== null ? envelopeExpiresAt(e.sent_at) : null)),
+            correcting: pausedIds.has(e.id),
+            verification_failed:
+              failedIds.has(e.id) ||
+              e.signers.some((s) => !isRemovedRecipient(s) && (s.access_code_locked_at !== null || s.identity_verification_locked_at !== null || s.access_code_failed_count > 0) && s.status !== 'SIGNED'),
+            sender_id: e.created_by,
+            sender_name: senders.get(e.created_by)?.name ?? null,
+            sender_email: senders.get(e.created_by)?.email ?? null,
+            document_titles: e.documents.map((d) => d.title),
+          };
     return {
       items: rows.map((e) => ({
+        ...listFacts(e),
         id: e.id,
         subject: e.subject,
         status: e.status,

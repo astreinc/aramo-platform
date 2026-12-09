@@ -643,6 +643,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/sign/sender/agreements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The Agreements list - views, statuses, quick views, search, date, sender, folder, one page.
+         * @description LIST-MODEL-1 (LOCKED 2026-12-10) LM-1. The server merges the caller's sent envelopes and received inbox items, applies the one list model (@aramo/sign-client agreements-query) and returns one page (newest activity first) with the view counts. The query parameters are the URL state shared by web and app. Layers combine - view AND status AND quick view AND search AND date AND sender AND folder. Old ?tab= values map onto the layers. A Sender filter applies to read-all callers only and hides received items. Sent rows are read up to 5000 per request.
+         */
+        get: operations["listSenderAgreements"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/sign/sender/summary": {
         parameters: {
             query?: never;
@@ -8157,6 +8177,68 @@ export interface operations {
                 };
             };
             400: components["responses"]["BadRequest"];
+            401: components["responses"]["SenderUnauthorized"];
+            403: components["responses"]["SenderForbidden"];
+        };
+    };
+    listSenderAgreements: {
+        parameters: {
+            query?: {
+                view?: "all" | "drafts" | "in_progress" | "completed" | "deleted";
+                folder?: string;
+                /** @description Comma list of DRAFT, SENT, IN_PROGRESS, CORRECTING, COMPLETED, DECLINED, VOIDED, EXPIRED. */
+                status?: string;
+                quick?: "action_required" | "waiting_for_others" | "upcoming" | "expiring_soon" | "verification_failed";
+                q?: string;
+                date?: "30d" | "6m" | "12m" | "all";
+                basis?: "activity" | "sent";
+                /** @description 'any' (default), 'me', or a member id. */
+                sender?: string;
+                size?: 25 | 50 | 100;
+                cursor?: string;
+                /** @description Deprecated - an old list tab, mapped onto the layers. */
+                tab?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK - one page. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            /** @enum {string} */
+                            kind: "sent" | "received";
+                            key: string;
+                            subject: string;
+                            status: string;
+                            /** Format: date-time */
+                            activity_at: string;
+                            /** @description The sent envelope row or the received inbox item, with the list-model facts. */
+                            item: {
+                                [key: string]: unknown;
+                            };
+                        }[];
+                        next_cursor: string | null;
+                        total: number;
+                        counts: {
+                            all: number;
+                            drafts: number;
+                            in_progress: number;
+                            completed: number;
+                        };
+                        query: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
             401: components["responses"]["SenderUnauthorized"];
             403: components["responses"]["SenderForbidden"];
         };

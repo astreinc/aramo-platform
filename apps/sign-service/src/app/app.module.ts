@@ -85,6 +85,7 @@ import { IdentitySenderDirectoryAdapter } from './identity-sender-directory.adap
 import { EsignSenderController } from './sender/esign-sender.controller.js';
 import { SenderContextService } from './sender/sender-context.service.js';
 import { SenderEnvelopeService } from './sender/sender-envelope.service.js';
+import { AgreementsService } from './sender/agreements.service.js';
 import { WORD_CONVERSION_PORT } from './word-conversion/word-conversion.port.js';
 import { wordConverterFromEnv } from './word-conversion/libreoffice-word-converter.adapter.js';
 import { EsignBillingController } from './billing/esign-billing.controller.js';
@@ -362,6 +363,8 @@ import { StripeConnectPaymentProvider } from './payments/stripe-connect-payment.
     BillingCountryAdapter,
     SenderContextService,
     SenderEnvelopeService,
+    // LIST-MODEL-1 LM-1 — the Agreements list.
+    AgreementsService,
     // SIGN-FREE-PARITY-1 S6 — connected cloud storage (tokens encrypted under SIGN_CLOUD_TOKEN_KEY).
     SignCloudStorageRepository,
     CloudStorageService,

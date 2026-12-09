@@ -279,10 +279,37 @@ export class EsignSenderRepository {
       orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
       take: filter.limit,
       include: {
-        signers: { orderBy: { signing_order: 'asc' }, select: { id: true, name: true, email: true, status: true, recipient_kind: true, signing_order: true, witness_for_signer_id: true, bound_user_id: true } },
-        documents: { select: { id: true } },
+        signers: {
+          orderBy: { signing_order: 'asc' },
+          select: {
+            id: true, name: true, email: true, status: true, recipient_kind: true, signing_order: true, witness_for_signer_id: true, bound_user_id: true,
+            // LIST-MODEL-1 — the "Verification failed" quick view reads the recipient locks.
+            access_code_failed_count: true, access_code_locked_at: true, identity_verification_locked_at: true,
+          },
+        },
+        // LIST-MODEL-1 — search covers document names.
+        documents: { select: { id: true, title: true } },
       },
     });
+  }
+
+  // LIST-MODEL-1 (LOCKED 2026-12-10) — the envelopes among `ids` where a recipient's email / SMS
+  // code or ID check failed or locked (the ledger; access-code locks are on the signer rows).
+  async verificationFailedIds(tenant_id: string, ids: readonly string[]): Promise<Set<string>> {
+    if (ids.length === 0) return new Set();
+    const rows = await this.prisma.signatureEvent.findMany({
+      where: { tenant_id, envelope_id: { in: [...ids] }, event_type: { in: ['IDENTITY_VERIFICATION_FAILED', 'RECIPIENT_OTP_FAILED', 'RECIPIENT_OTP_LOCKED'] } },
+      select: { envelope_id: true },
+      distinct: ['envelope_id'],
+    });
+    return new Set(rows.map((r) => r.envelope_id));
+  }
+
+  // LIST-MODEL-1 + SIGN-CORRECT-1 A2 — the envelopes among `ids` with a live correction pause.
+  async pausedIds(tenant_id: string, ids: readonly string[], now: Date = new Date()): Promise<Set<string>> {
+    if (ids.length === 0) return new Set();
+    const rows = await this.prisma.signEnvelopeCorrectionPause.findMany({ where: { tenant_id, envelope_id: { in: [...ids] }, expires_at: { gt: now } }, select: { envelope_id: true } });
+    return new Set(rows.map((r) => r.envelope_id));
   }
 
   async countByStatus(tenant_id: string, created_by?: string): Promise<Record<string, number>> {

@@ -20,7 +20,7 @@ import { SenderEnvelopeService } from '../app/sender/sender-envelope.service.js'
 // M-A12 W1-C.2 — Find in document (textLayerOf) has the source route's read scope.
 // M-A14 R-3 — Auto suggest fields (fieldSuggestionsOf) has the text-layer route's read scope.
 // SIGN-FREE-PARITY-1 S7 — moving an envelope into / out of the caller's own folder needs read only.
-const READ = ['context', 'summary', 'list', 'detail', 'events', 'source', 'textLayerOf', 'fieldSuggestionsOf', 'executed', 'evidence', 'documents', 'activity', 'moveToFolder', 'removeFromFolder'] as const;
+const READ = ['context', 'summary', 'list', 'detail', 'events', 'source', 'textLayerOf', 'fieldSuggestionsOf', 'executed', 'evidence', 'documents', 'activity', 'moveToFolder', 'removeFromFolder', 'agreementsList'] as const;
 // Sign Unified Product S-1 — contacts and member administration carry their own Sign permissions.
 const CONTACTS = ['contacts'] as const;
 // ORG-UX-1 §6 — the Sign member routes are retired (no MEMBERS group).
@@ -490,5 +490,39 @@ describe('SenderEnvelopeService — summary expiring soon (UAT 2026-12-09)', () 
     const s = (await svc.summary(AUTH, 'r')) as { expiring_soon: { id: string; expires_at: string }[] };
     // legacy: sent 28.5 days ago, no stored expiry → sent + 30 days = 1.5 days ahead.
     expect(s.expiring_soon.map((x) => x.id)).toEqual(['legacy-no-expiry', 'link-lapsed-expires-in-2d']);
+  });
+});
+
+// LIST-MODEL-1 LM-1 — the sent rows carry the facts the list model reads (internal read only).
+describe('SenderEnvelopeService.list — Agreements row facts (LIST-MODEL-1)', () => {
+  it('adds expiry, Correcting, Verification failed, sender and document names; the public list does not', async () => {
+    const { svc, repo } = envelopeService();
+    const row = {
+      id: 'e1', subject: 'NDA', status: 'SENT', created_by: AUTH.sub, created_at: new Date('2026-12-01T00:00:00Z'), sent_at: new Date('2026-12-01T00:00:00Z'),
+      completed_at: null, updated_at: new Date('2026-12-02T00:00:00Z'), expires_at: new Date('2026-12-31T00:00:00Z'), source_application: 'aramo-sign', envelope_mode: 'SEND',
+      documents: [{ id: 'd1', title: 'Lease.pdf' }],
+      signers: [{ id: 's1', name: 'Raju', email: 'raju@x.test', status: 'PENDING', recipient_kind: 'SIGNER', signing_order: 1, witness_for_signer_id: null, bound_user_id: null, access_code_failed_count: 2, access_code_locked_at: null, identity_verification_locked_at: null }],
+    };
+    Object.assign(repo, {
+      listEnvelopes: vi.fn(async () => [row]),
+      lastEventAt: vi.fn(async () => new Map()),
+      countByStatus: vi.fn(async () => ({ SENT: 1 })),
+      verificationFailedIds: vi.fn(async () => new Set<string>()),
+      pausedIds: vi.fn(async () => new Set(['e1'])),
+    });
+    (svc as unknown as { identity: { findUserById: unknown } }).identity.findUserById = vi.fn(async () => ({ id: AUTH.sub, email: 'p@astre.test', display_name: 'Priya Nair' }));
+    const internal = (await svc.list(AUTH, { tab: 'all' }, 'r', { limit: 5000, facts: true })) as { items: Array<Record<string, unknown>> };
+    expect(internal.items[0]).toMatchObject({
+      envelope_id: 'e1',
+      envelope_expires_at: '2026-12-31T00:00:00.000Z',
+      correcting: true,
+      verification_failed: true,
+      sender_id: AUTH.sub,
+      sender_name: 'Priya Nair',
+      document_titles: ['Lease.pdf'],
+    });
+    const pub = (await svc.list(AUTH, { tab: 'all' }, 'r')) as { items: Array<Record<string, unknown>> };
+    expect(pub.items[0]).not.toHaveProperty('correcting');
+    expect(repo.listEnvelopes).toHaveBeenLastCalledWith(expect.objectContaining({ limit: 200 }));
   });
 });

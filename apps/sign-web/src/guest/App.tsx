@@ -1767,9 +1767,9 @@ function SignerApp({ token }: { readonly token: string }): JSX.Element {
       <>
         <Header {...headerProps} />
         <EndState tone="muted" title="This document is being updated" body={CORRECTION_IN_PROGRESS_COPY}>
-          <button type="button" className="sg-btn sg-btn--primary" data-testid="paused-retry" onClick={() => window.location.reload()}>
+          <Btn onClick={() => window.location.reload()} data-testid="paused-retry">
             Try again
-          </button>
+          </Btn>
         </EndState>
       </>
     );

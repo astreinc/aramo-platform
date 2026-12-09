@@ -1,4 +1,5 @@
 import {
+  Header,
   Body,
   Controller,
   Delete,
@@ -28,6 +29,7 @@ import { FieldSuggestionsService } from '../text-layer/field-suggestions.service
 
 import { envelopeEtag, idempotencyKey, senderHttp } from './envelope-contracts.js';
 import { ESIGN_CREATE_SCOPE, ESIGN_READ_SCOPE, ESIGN_SEND_SCOPE, SenderContextService } from './sender-context.service.js';
+import { AgreementsService } from './agreements.service.js';
 import { SenderEnvelopeService, type UploadDocumentBody } from './sender-envelope.service.js';
 
 // PX-V1 §8 (D-2) — the AUTHENTICATED SENDER surface on sign-service: the third
@@ -50,6 +52,8 @@ export class EsignSenderController {
     private readonly ctx: SenderContextService,
     private readonly envelopes: SenderEnvelopeService,
     private readonly textLayer: DocumentTextLayerService,
+    // LIST-MODEL-1 LM-1 — the Agreements list (server filters and pages).
+    private readonly agreements: AgreementsService,
     // Aramo Sign Mobile M-A14 R-3 — "Auto suggest fields" (deterministic; no model).
     @Optional() private readonly suggestions?: FieldSuggestionsService,
   ) {}
@@ -74,6 +78,15 @@ export class EsignSenderController {
   @EsignSenderBoundary(ESIGN_READ_SCOPE)
   context(@AuthContext() auth: AuthContextType, @RequestId() requestId: string) {
     return this.run(requestId, () => this.ctx.context(auth, requestId));
+  }
+
+  // LIST-MODEL-1 (LOCKED 2026-12-10) LM-1 — the Agreements list: views, statuses, quick views,
+  // search, date, sender, folder, one page and the view counts (query parameters = the URL state).
+  @Get('agreements')
+  @Header('Cache-Control', 'no-store')
+  @EsignSenderBoundary(ESIGN_READ_SCOPE)
+  agreementsList(@AuthContext() auth: AuthContextType, @RequestId() requestId: string, @Query() query: Record<string, unknown>) {
+    return this.run(requestId, () => this.agreements.list(auth, query, requestId));
   }
 
   @Get('summary')

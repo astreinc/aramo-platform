@@ -2,6 +2,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { EnvelopeCorrectionInProgressError, EsignService } from '@aramo/sign';
 import { CORRECTION_IN_PROGRESS_COPY } from '@aramo/sign-client';
+
 import { toHttp } from '../app/esign-http.controller.js';
 
 describe('signer answer while the sender corrects', () => {
