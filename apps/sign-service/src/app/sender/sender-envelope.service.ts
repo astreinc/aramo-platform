@@ -80,6 +80,7 @@ import {
   AUTO_REMINDER_CADENCE,
   canSetAutoReminders,
   subjectAtSend,
+  isExpiringSoon,
 } from '@aramo/sign-client';
 import { SafePdfPipeline, UnsafePdfError, flattenPdfForm } from '@aramo/documents-rendering';
 import { checkboxGroupIssues, fieldConditionIssues, fieldTypesFor, fieldValueRefusal, isFieldKey, parseFieldSettings, senderFilledFieldsEnabled, FIELD_KEY_MAX, type FieldCondition, type FieldImportWarning } from '@aramo/sign-fields';
@@ -409,10 +410,12 @@ export class SenderEnvelopeService {
       if (e.completed_at !== null && e.completed_at >= monthStart) completedThisMonth += 1;
     }
     const waiting = await this.repo.listEnvelopes({ tenant_id: auth.tenant_id, statuses: ['SENT', 'IN_PROGRESS'], created_by: createdBy, limit: 200 });
-    const now = Date.now();
+    // UAT 2026-12-09 — the envelope's own expiry (as the detail page), not the 7-day signing link:
+    // a lapsed link listed the envelope as expiring "today" for weeks. ONE rule (@aramo/sign-client).
+    const nowDate = new Date();
     const expiring = waiting
-      .flatMap((e) => (e.sent_at === null ? [] : [{ id: e.id, subject: e.subject, expires_at: new Date(e.sent_at.getTime() + SIGNING_SESSION_TTL_MS) }]))
-      .filter((e) => e.expires_at.getTime() - now <= 3 * 86_400_000)
+      .flatMap((e) => (e.sent_at === null ? [] : [{ id: e.id, subject: e.subject, expires_at: e.expires_at ?? envelopeExpiresAt(e.sent_at) }]))
+      .filter((e) => isExpiringSoon(e.expires_at, nowDate))
       .sort((a, b) => a.expires_at.getTime() - b.expires_at.getTime())
       .slice(0, 5)
       .map((e) => ({ id: e.id, subject: e.subject, expires_at: e.expires_at.toISOString() }));

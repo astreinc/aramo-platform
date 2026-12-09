@@ -469,3 +469,25 @@ describe('SenderEnvelopeService — send subject (UAT Ap-495)', () => {
     expect(repo.updateDraft).not.toHaveBeenCalled();
   });
 });
+
+// UAT 2026-12-09 — "Expiring soon" lists the envelope's own expiry (as the detail page), never
+// sent_at + 7 days (the signing link): a lapsed link showed "today" for weeks.
+describe('SenderEnvelopeService — summary expiring soon (UAT 2026-12-09)', () => {
+  it('uses the envelope expiry and leaves out past and far-off ones', async () => {
+    const { svc, repo } = envelopeService();
+    const day = 86_400_000;
+    const now = Date.now();
+    const env = (id: string, sentAgo: number, expiresIn: number | null) => ({ id, subject: id, status: 'IN_PROGRESS', sent_at: new Date(now - sentAgo * day), expires_at: expiresIn === null ? null : new Date(now + expiresIn * day), completed_at: null });
+    Object.assign(repo, {
+      countByStatus: vi.fn(async () => ({})),
+      listEnvelopes: vi.fn(async (f: { statuses?: string[] }) =>
+        f.statuses === undefined
+          ? []
+          : [env('link-lapsed-expires-in-2d', 28, 2), env('far-off', 1, 20), env('past', 40, -1), env('legacy-no-expiry', 28.5, null)],
+      ),
+    });
+    const s = (await svc.summary(AUTH, 'r')) as { expiring_soon: { id: string; expires_at: string }[] };
+    // legacy: sent 28.5 days ago, no stored expiry → sent + 30 days = 1.5 days ahead.
+    expect(s.expiring_soon.map((x) => x.id)).toEqual(['legacy-no-expiry', 'link-lapsed-expires-in-2d']);
+  });
+});

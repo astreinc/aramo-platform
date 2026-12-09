@@ -13,6 +13,7 @@ import {
   secondaryLine,
   type AgreementReceivedInput,
   type AgreementSentInput,
+  receivedStatusText,
 } from '../index.js';
 
 const NOW = Date.parse('2026-11-30T00:00:00Z');
@@ -91,5 +92,18 @@ describe('Agreements list rule (web ≡ app)', () => {
     expect(filterFromLegacyTab('needs_me')).toBe('needs_me');
     expect(filterFromLegacyTab(null)).toBe('all');
     expect(filterFromLegacyTab('nonsense')).toBe('all');
+  });
+});
+
+// UAT 2026-12-09 — "Waiting for me → Other" showed raw statuses ("in_progress", "sent").
+describe('receivedStatusText', () => {
+  it('says a received item’s own status in words', () => {
+    expect(receivedStatusText({ envelope_status: 'IN_PROGRESS', my_status: 'SIGNED' })).toBe('You signed · waiting for others');
+    expect(receivedStatusText({ envelope_status: 'VOIDED', my_status: 'PENDING' })).toBe('Voided');
+    expect(receivedStatusText({ envelope_status: 'DECLINED', my_status: 'DECLINED' })).toBe('You declined');
+    expect(receivedStatusText({ envelope_status: 'DECLINED', my_status: 'PENDING' })).toBe('Declined');
+    expect(receivedStatusText({ envelope_status: 'EXPIRED', my_status: 'PENDING' })).toBe('Expired');
+    expect(receivedStatusText({ envelope_status: 'COMPLETED', my_status: 'SIGNED' })).toBe('Completed');
+    expect(receivedStatusText({ envelope_status: 'SENT', my_status: 'PENDING' })).toBeNull();
   });
 });

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { expiresInLabel } from '@aramo/sign-client';
 
 import { errorMessage, senderApi, type EnvelopeRow, type Summary } from '../api';
 import { ErrorBox, Loading, StatusPill, rel } from '../ui';
@@ -129,13 +130,12 @@ export function Dashboard() {
                 <div className="sg-card__body">
                   {summary.expiring_soon.length === 0 ? <div className="sg-muted">Nothing expires in the next 3 days.</div> : null}
                   {summary.expiring_soon.map((x) => {
-                    const days = Math.max(0, Math.ceil((new Date(x.expires_at).getTime() - Date.now()) / 86_400_000));
                     return (
                       <div key={x.id} className="sg-settings-row">
                         <Link to={`${base}/envelopes/${x.id}`} style={{ color: 'var(--ink)' }} className="sg-ellipsis">
                           {x.subject}
                         </Link>
-                        <span style={{ marginLeft: 'auto', color: 'var(--warn)', fontWeight: 600, whiteSpace: 'nowrap' }}>{days === 0 ? 'today' : `${days}d left`}</span>
+                        <span style={{ marginLeft: 'auto', color: 'var(--warn)', fontWeight: 600, whiteSpace: 'nowrap' }}>{expiresInLabel(new Date(x.expires_at))}</span>
                       </div>
                     );
                   })}

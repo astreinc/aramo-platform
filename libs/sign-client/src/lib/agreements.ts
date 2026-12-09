@@ -402,19 +402,7 @@ export function secondaryLine(row: AgreementRow): string {
     const i = row.item;
     if (i.can_sign) return i.from ? `Needs your signature · from ${i.from}` : 'Needs your signature';
     if (isUpcomingItem(i)) return i.from ? `Not your turn yet · from ${i.from}` : 'Not your turn yet';
-    switch (i.envelope_status) {
-      case 'COMPLETED':
-        return 'Completed';
-      case 'DECLINED':
-        return i.my_status === 'DECLINED' ? 'You declined' : 'Declined';
-      case 'VOIDED':
-        return 'Voided';
-      case 'EXPIRED':
-        return 'Expired';
-      default:
-        if (i.my_status === 'SIGNED') return 'You signed · waiting for others';
-        return i.from ? `From ${i.from}` : 'Received';
-    }
+    return receivedStatusText(i) ?? (i.from ? `From ${i.from}` : 'Received');
   }
   const e = row.item;
   // Copy recipients (M-A5 RECEIVES_COPY) never sign: they are not counted or named here.
@@ -440,6 +428,26 @@ export function secondaryLine(row: AgreementRow): string {
     default:
       // W2 (A3.5) — only the user's own signature remains.
       return `${e.awaiting_you === true ? 'Waiting for you' : 'Waiting for others'} · ${signed} of ${signers.length} signed`;
+  }
+}
+
+/**
+ * A received item's own status in words (no sender, never other recipients), or null for one
+ * still waiting with nothing to say. UAT 2026-12-09 — the web "Waiting for me → Other" list
+ * showed the raw status ("in_progress", "sent"); web and app now say the same words.
+ */
+export function receivedStatusText(i: Pick<AgreementReceivedInput, 'envelope_status' | 'my_status'>): string | null {
+  switch (i.envelope_status) {
+    case 'COMPLETED':
+      return 'Completed';
+    case 'DECLINED':
+      return i.my_status === 'DECLINED' ? 'You declined' : 'Declined';
+    case 'VOIDED':
+      return 'Voided';
+    case 'EXPIRED':
+      return 'Expired';
+    default:
+      return i.my_status === 'SIGNED' ? 'You signed · waiting for others' : null;
   }
 }
 

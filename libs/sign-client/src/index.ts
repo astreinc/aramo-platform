@@ -104,6 +104,9 @@ export {
   SIGNABLE_ENVELOPE_STATUSES,
   isTerminalEnvelopeStatus,
   predecessorsOf,
+  EXPIRING_SOON_DAYS,
+  isExpiringSoon,
+  expiresInLabel,
 } from './lib/envelope-lifecycle.js';
 export {
   EnvelopeRevisionMismatchError,
@@ -588,6 +591,7 @@ export {
   needsSignatureSummary,
   pillFor,
   secondaryLine,
+  receivedStatusText,
   selfSignNow,
   sortAgreements,
   statusIcon,
