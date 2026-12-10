@@ -200,6 +200,8 @@ describe('CCP A1 — commercial role catalog migration (real PG)', () => {
       'libs/identity/prisma/migrations/20261113110000_tenant_billing_region_policy_in/migration.sql',
       // SIGN-FREE-PARITY-1 S2 — TenantRiskState step-up code columns (unrelated to CCP).
       'libs/identity/prisma/migrations/20261127130000_sign_sender_phone_step_up_code/migration.sql',
+      // PHONE-AT-SIGNUP-1 — User phone + Business signup owner phone columns.
+      'libs/identity/prisma/migrations/20261210120000_phone_at_signup/migration.sql',
     ]);
     for (const dep of [
       'libs/identity/prisma/migrations/20261022150000_ats_qa_1_resume_select_grants/migration.sql',

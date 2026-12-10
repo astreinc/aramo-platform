@@ -397,7 +397,18 @@ export class PersonalSignupRepository {
    */
   // M-A11 §2 — `client: 'android'` records that the signup (and its acceptances) came from the app
   // (Apple Go-Live W2: or `'ios'`, the iPhone app).
-  async completeProvisioning(args: { id: string; tenant_id: string; owner_user_id: string; now: Date; resumed_from?: string; sms_available?: boolean; client?: 'android' | 'ios' }): Promise<void> {
+  // PHONE-AT-SIGNUP-1 (LOCKED) A4 — `record_user_phone` also records the number on the owner's
+  // User (verified only when the phone code was checked), in the same transaction.
+  async completeProvisioning(args: {
+    id: string;
+    tenant_id: string;
+    owner_user_id: string;
+    now: Date;
+    resumed_from?: string;
+    sms_available?: boolean;
+    client?: 'android' | 'ios';
+    record_user_phone?: boolean;
+  }): Promise<void> {
     await this.prisma.$transaction(async (tx) => {
       const row = await tx.personalSignupRequest.findUnique({ where: { id: args.id } });
       if (row === null || row.status !== 'PROVISIONING') throw new Error(`personal signup ${args.id} is not provisioning`);
@@ -430,6 +441,9 @@ export class PersonalSignupRepository {
         });
       } else {
         await tx.tenantRiskState.create({ data: { tenant_id: args.tenant_id, ...fresh, created_at: args.now } });
+      }
+      if (args.record_user_phone === true) {
+        await tx.user.update({ where: { id: args.owner_user_id }, data: { phone_e164: row.phone_e164, phone_verified_at: row.phone_verified_at } });
       }
       await tx.personalSignupRequest.update({
         where: { id: args.id },

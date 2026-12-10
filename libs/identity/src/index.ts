@@ -298,6 +298,8 @@ export {
   SignupRequestRepository,
   SIGNUP_PROVISIONING_STALE_MS,
   type SignupRequestRow,
+  type OwnerPhoneCodeStart,
+  type OwnerPhoneCodeCheck,
 } from './lib/signup-request.repository.js';
 
 // AUTH-SIGNIN-1 R1/R2 — provider pin cohort + no cross-provider merge.
@@ -434,6 +436,21 @@ export {
   smsVerificationAdapterFromEnv,
   type SmsVerificationPort,
 } from './lib/personal/sms-verification.port.js';
+// PHONE-AT-SIGNUP-1 (LOCKED) — the signup phone rule (A1), its switch (A8), the AWS SMS countries
+// (B2) and the one-sender port (B1).
+export {
+  SIGNUP_PHONE_VERIFY_ENV,
+  SMS_AWS_COUNTRIES_ENV,
+  DEFAULT_SMS_AWS_COUNTRIES,
+  SIGNUP_SMS_SENDER,
+  signupPhoneVerifyEnabled,
+  smsAwsCountries,
+  awsSmsServes,
+  signupPhoneStep,
+  type SignupPhoneStep,
+  type SignupSmsOutcome,
+  type SignupSmsSender,
+} from './lib/personal/signup-phone.js';
 export {
   ROBOT_CHECK_PORT,
   TurnstileRobotCheckAdapter,
