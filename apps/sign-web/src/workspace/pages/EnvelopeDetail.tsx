@@ -13,6 +13,7 @@ import {
   canSetAutoReminders,
   deleteBlockMessage,
   deleteBlockReason,
+  envelopeStatusDisplay,
   isRemovedRecipient,
   nextReminderAt,
   purgeBannerLine,
@@ -128,6 +129,8 @@ export function EnvelopeDetail() {
       </div>
     );
   if (env === null) return <Loading />;
+  // LIST-STATUS-1 L-6a — the page's status and the SIGN-CORRECT-1 A2 notice: the shared display.
+  const statusDisplay = envelopeStatusDisplay(env, (iso) => new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }));
   // S-3 — an envelope another application sent (e.g. an ATS RTR) is managed there (the tag).
   const fromOtherApp = sourceLabel(env.source_application);
   // C1 / C3 — what the caller may do: the server's decision, never re-derived here.
@@ -302,7 +305,7 @@ export function EnvelopeDetail() {
             </span>
           ) : null}
         </h1>
-        <StatusPill status={env.status} />
+        <StatusPill status={statusDisplay.status} />
         <div className="sg-pagehead__end">
           {actions.download ? (
             <Btn variant="primary" onClick={() => void download()} disabled={busy} data-testid="download-executed">
@@ -401,7 +404,7 @@ export function EnvelopeDetail() {
       {env.correction != null && !correcting ? (
         <p className="sg-note" role="status" data-testid="correction-paused" style={{ marginTop: -6, marginBottom: 18, display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
           <span>
-            Correcting · by {env.correction.paused_by_name ?? 'a sender'} · signing paused until {new Date(env.correction.until).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
+            {statusDisplay.correctionNotice}
           </span>
           {ctx.permissions.manage_all === true ? (
             <LinkBtn disabled={busy} onClick={() => void endCorrection()} data-testid="correction-end">

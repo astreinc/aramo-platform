@@ -1,7 +1,8 @@
 import { forwardRef, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react';
 import { Button, Checkbox, Input, Select, TextArea } from '@aramo/fe-foundation';
+import { statusLabel } from '@aramo/sign-client';
 
-import type { EnvelopeStatus, RecipientStatus } from './api';
+import type { RecipientStatus } from './api';
 
 // Thin presentation wrappers over the fe-foundation primitives (G1/R2: raw
 // interactive elements are banned in app code — `unstyled` keeps Sign's own
@@ -68,14 +69,17 @@ export function Field({ label, help, children, htmlFor, error }: { label: string
   );
 }
 
-export const STATUS: Record<EnvelopeStatus, [string, string, string]> = {
-  DRAFT: ['Draft', 'var(--bg)', 'var(--muted)'],
-  SENT: ['Sent', 'var(--accent-soft)', 'var(--accent)'],
-  IN_PROGRESS: ['In progress', 'var(--accent-soft)', 'var(--accent)'],
-  COMPLETED: ['Completed', 'var(--okbg)', 'var(--ok)'],
-  DECLINED: ['Declined', 'var(--badbg)', 'var(--bad)'],
-  VOIDED: ['Voided', 'var(--bg)', 'var(--muted)'],
-  EXPIRED: ['Expired', 'var(--warnbg)', 'var(--warn)'],
+// LIST-STATUS-1 R-5 — colours only. The words are the shared STATUS_LABEL (@aramo/sign-client),
+// Correcting included; web kept its own label table before.
+export const STATUS_COLORS: Readonly<Record<string, readonly [string, string]>> = {
+  DRAFT: ['var(--bg)', 'var(--muted)'],
+  SENT: ['var(--accent-soft)', 'var(--accent)'],
+  IN_PROGRESS: ['var(--accent-soft)', 'var(--accent)'],
+  CORRECTING: ['var(--warn-soft, #FEF3C7)', 'var(--warn, #92400E)'],
+  COMPLETED: ['var(--okbg)', 'var(--ok)'],
+  DECLINED: ['var(--badbg)', 'var(--bad)'],
+  VOIDED: ['var(--bg)', 'var(--muted)'],
+  EXPIRED: ['var(--warnbg)', 'var(--warn)'],
 };
 
 export const RSTATUS: Record<RecipientStatus, [string, string, string]> = {
@@ -87,11 +91,15 @@ export const RSTATUS: Record<RecipientStatus, [string, string, string]> = {
   REMOVED: ['Removed', 'var(--bg)', 'var(--faint)'],
 };
 
-export function StatusPill({ status }: { status: EnvelopeStatus }) {
-  const [label, bg, col] = STATUS[status] ?? [status, 'var(--bg)', 'var(--muted)'];
+/**
+ * The envelope status pill. LIST-STATUS-1 — `status` comes from the shared display
+ * (agreementRowDisplay / envelopeStatusDisplay); `emphasis` marks a row that waits on the user.
+ */
+export function StatusPill({ status, emphasis = false, testId = 'status-pill' }: { status: string; emphasis?: boolean; testId?: string }) {
+  const [bg, col] = emphasis ? (['var(--accent-soft)', 'var(--accent)'] as const) : (STATUS_COLORS[status] ?? ['var(--bg)', 'var(--muted)']);
   return (
-    <span className="sg-pill" style={{ background: bg, color: col }} data-testid="status-pill">
-      {label}
+    <span className="sg-pill" style={{ background: bg, color: col, fontWeight: emphasis ? 600 : undefined }} data-testid={testId}>
+      {statusLabel(status)}
     </span>
   );
 }
