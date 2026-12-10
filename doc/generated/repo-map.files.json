@@ -5215,6 +5215,7 @@
     "libs/identity/prisma/migrations/20261113110000_tenant_billing_region_policy_in/migration.sql",
     "libs/identity/prisma/migrations/20261127130000_sign_sender_phone_step_up_code/migration.sql",
     "libs/identity/prisma/migrations/20261210120000_phone_at_signup/migration.sql",
+    "libs/identity/prisma/migrations/20261210120100_signup_request_owner_phone/migration.sql",
     "libs/identity/prisma/migrations/migration_lock.toml",
     "libs/identity/prisma/schema.prisma",
     "libs/identity/prisma/seed-astre.ts",

@@ -167,9 +167,9 @@ const IDENTITY_USER_TENANT_CARDINALITY = resolve(
 const IDENTITY_USER_TENANT_IMMUTABLE = resolve(
   ROOT,
   'libs/identity/prisma/migrations/20261016000001_ic1_user_tenant_immutable/migration.sql',
-  // PHONE-AT-SIGNUP-1 — User.phone_e164 / phone_verified_at (every User read selects them).
-  'libs/identity/prisma/migrations/20261210120000_phone_at_signup/migration.sql',
 );
+// PHONE-AT-SIGNUP-1 — User.phone_e164 / phone_verified_at (every User read selects them).
+const IDENTITY_PHONE_AT_SIGNUP = resolve(ROOT, 'libs/identity/prisma/migrations/20261210120000_phone_at_signup/migration.sql');
 // IC-4 PR-9 — Tenant.kind (additive, defaulted); the client SELECTs it on every Tenant read.
 const IDENTITY_IC4_TENANT_KIND = resolve(ROOT, 'libs/identity/prisma/migrations/20261015000002_ic4_tenant_kind/migration.sql');
 // CCP-A7 — the full entitlement set (the shared helper; the repository reads A7 columns).
@@ -698,6 +698,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         IDENTITY_USER_TENANT_OWNER_BACKFILL,
         IDENTITY_USER_TENANT_CARDINALITY,
         IDENTITY_USER_TENANT_IMMUTABLE,
+        IDENTITY_PHONE_AT_SIGNUP,
         IDENTITY_IC4_TENANT_KIND,
         ...ENTITLEMENT_MIGRATIONS,
         COMPANY_INIT,

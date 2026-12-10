@@ -50,6 +50,7 @@ describe('CCP-A9 platform last-owner invariant (identity)', () => {
       'libs/identity/prisma/migrations/20261127130000_sign_sender_phone_step_up_code/migration.sql',
       // PHONE-AT-SIGNUP-1 — User phone + Business signup owner phone columns.
       'libs/identity/prisma/migrations/20261210120000_phone_at_signup/migration.sql',
+      'libs/identity/prisma/migrations/20261210120100_signup_request_owner_phone/migration.sql',
     ]);
     expect(IDENTITY_MIGRATIONS.slice(at, at + 4)).toEqual([
       'libs/identity/prisma/migrations/20261024120000_ccp_a1_commercial_role_catalog/migration.sql',
