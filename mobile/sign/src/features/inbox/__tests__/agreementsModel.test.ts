@@ -14,9 +14,9 @@ import {
   type ListRange,
   mergeAgreements,
   needsSignatureSummary,
-  pillFor,
+  agreementRowDisplay,
   relativeTime,
-  secondaryLine,
+  rowStatusLine,
 } from '../agreementsModel';
 import { allowanceChipText, allowanceModel, limitBanner } from '../allowance';
 import { ENVELOPE_STATUSES, type BillingAccount, type InboxList } from '../types';
@@ -64,7 +64,7 @@ describe('mergeAgreements + filters', () => {
   it('Needs me = received items the server says can be signed now', () => {
     const r = filterAgreements(rows, 'needs_me');
     expect(r.map((x) => x.subject)).toEqual(['Needs me']);
-    expect(pillFor(r[0]!)).toBe('NEEDS_ME');
+    expect(agreementRowDisplay(r[0]!).needsYou).toBe(true);
     expect(countFor(rows, 'needs_me')).toBe(1);
   });
 
@@ -100,7 +100,7 @@ describe('mergeAgreements + filters', () => {
     ];
     const r = filterAgreements(mergeAgreements(allSent, null, local), 'drafts');
     expect(r.map((x) => x.subject)).toEqual(['On this phone', 'Sent DRAFT']);
-    expect(secondaryLine(r[0]!)).toContain('not sent');
+    expect(rowStatusLine(r[0]!)).toBe('Draft · Not sent · saved on this phone');
   });
 
   it('Done = COMPLETED · DECLINED · VOIDED · EXPIRED, sent and received', () => {
@@ -129,15 +129,17 @@ describe('mergeAgreements + filters', () => {
     expect(mergeAgreements([a, b], null).map((x) => x.subject)).toEqual(['new', 'old']);
   });
 
-  it('sent status lines follow handoff §2A / M-A4 §3.4', () => {
-    const line = (e: ReturnType<typeof sent>) => secondaryLine(mergeAgreements([e], null)[0]!);
-    expect(line(sent('IN_PROGRESS'))).toBe('Waiting for others · 1 of 2 signed');
-    expect(line(sent('SENT'))).toBe('Waiting for others · 1 of 2 signed');
-    expect(line(sent('DRAFT'))).toBe('Draft · not sent');
+  // LIST-STATUS-1 — the row line is the shared label (envelope status) · the shared detail.
+  it('sent status lines: status first, then what it means (never repeated)', () => {
+    const line = (e: ReturnType<typeof sent>) => rowStatusLine(mergeAgreements([e], null)[0]!);
+    expect(line(sent('IN_PROGRESS'))).toBe('In progress · Waiting for others · 1 of 2 signed');
+    expect(line(sent('SENT'))).toBe('Sent · Waiting for others · 1 of 2 signed');
+    expect(line(sent('IN_PROGRESS', { correcting: true } as never))).toBe('Correcting · Waiting for others · 1 of 2 signed');
+    expect(line(sent('DRAFT'))).toBe('Draft · Not sent');
     expect(line(sent('VOIDED'))).toBe('Voided');
     expect(line(sent('EXPIRED'))).toBe('Expired');
     // Multi-signer: the list has no per-signer signed_at, so no "last signer" (Gap).
-    expect(line(sent('COMPLETED'))).toBe('Completed');
+    expect(line(sent('COMPLETED'))).toBe('Completed · All 2 signed');
     expect(
       line(
         sent('COMPLETED', {
@@ -146,7 +148,7 @@ describe('mergeAgreements + filters', () => {
           ],
         }),
       ),
-    ).toBe('Completed by Jo Doe');
+    ).toBe('Completed · Signed by Jo Doe');
     expect(
       line(
         sent('DECLINED', {
@@ -155,12 +157,12 @@ describe('mergeAgreements + filters', () => {
           ],
         }),
       ),
-    ).toBe('Declined by Jo Doe');
-    expect(line(sent('DECLINED'))).toBe('Declined by a signer');
+    ).toBe('Declined · Jo Doe declined');
+    expect(line(sent('DECLINED'))).toBe('Declined · A signer declined');
   });
 
   it('copy recipients are never counted or named as signers (M-A5)', () => {
-    const line = (e: ReturnType<typeof sent>) => secondaryLine(mergeAgreements([e], null)[0]!);
+    const line = (e: ReturnType<typeof sent>) => rowStatusLine(mergeAgreements([e], null)[0]!);
     const cc = {
       id: 'c',
       name: 'Procurement',
@@ -175,27 +177,28 @@ describe('mergeAgreements + filters', () => {
       status: 'SIGNED' as const,
       recipient_kind: 'SIGNER' as const,
     };
-    expect(line(sent('COMPLETED', { recipients: [signer, cc] }))).toBe('Completed by Jo Doe');
+    expect(line(sent('COMPLETED', { recipients: [signer, cc] }))).toBe('Completed · Signed by Jo Doe');
     expect(line(sent('IN_PROGRESS', { recipients: [{ ...signer, status: 'PENDING' }, cc] }))).toBe(
-      'Waiting for others · 0 of 1 signed',
+      'In progress · Waiting for others · 0 of 1 signed',
     );
   });
 
   it('received status lines never name or count other recipients (A8/A9, C-6)', () => {
+    // The detail (the label is the envelope status, tested in the shared lib).
     const line = (i: ReturnType<typeof received>) =>
-      secondaryLine(mergeAgreements([], inbox({ other: [i] }))[0]!);
+      agreementRowDisplay(mergeAgreements([], inbox({ other: [i] }))[0]!).detail;
     expect(line(needs)).toBe('Needs your signature · from Northwind Staffing');
     expect(line(received({ can_sign: true, from: null }))).toBe('Needs your signature');
     expect(line(signedWaiting)).toBe('You signed · waiting for others');
-    expect(line(recvDone)).toBe('Completed');
-    expect(line(recvVoided)).toBe('Voided');
+    expect(line(recvDone)).toBe('From Northwind Staffing');
+    expect(line(recvVoided)).toBe('From Northwind Staffing');
     expect(
       line(received({ envelope_status: 'DECLINED', my_status: 'DECLINED', can_sign: false })),
     ).toBe('You declined');
     expect(
       line(received({ envelope_status: 'DECLINED', my_status: 'SIGNED', can_sign: false })),
-    ).toBe('Declined');
-    expect(line(received({ envelope_status: 'EXPIRED', can_sign: false }))).toBe('Expired');
+    ).toBe('From Northwind Staffing');
+    expect(line(received({ envelope_status: 'EXPIRED', can_sign: false }))).toBe('From Northwind Staffing');
     for (const s of ENVELOPE_STATUSES) {
       for (const my of ['PENDING', 'VIEWED', 'SIGNED', 'DECLINED'] as const) {
         const l = line(received({ envelope_status: s, my_status: my, can_sign: false }));

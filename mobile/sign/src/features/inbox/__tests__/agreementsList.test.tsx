@@ -65,9 +65,11 @@ describe('the server page', () => {
 });
 
 describe('the filter sheet (§3.8)', () => {
+  const onClose = jest.fn();
   const open = (query: AgreementsQuery = DEFAULT_QUERY, showSender = false) => {
     const onApply = jest.fn();
-    render(<FilterSheet visible query={query} senders={[{ id: 'u-2', name: 'Anu' }]} showSender={showSender} onApply={onApply} onClose={jest.fn()} />);
+    onClose.mockClear();
+    render(<FilterSheet visible query={query} senders={[{ id: 'u-2', name: 'Anu' }]} showSender={showSender} onApply={onApply} onClose={onClose} />);
     return onApply;
   };
 
@@ -93,16 +95,26 @@ describe('the filter sheet (§3.8)', () => {
     expect(onApply).toHaveBeenCalledWith(expect.objectContaining({ view: 'completed', statuses: ['COMPLETED'] }));
   });
 
-  it('Sender shows only when allowed; Clear all keeps the view', () => {
+  // LIST-STATUS-1 L-4 (UAT AP-511) — as web: Clear all clears, applies and closes at once.
+  it('Sender shows only when allowed; Clear all keeps the view, applies and closes', () => {
     const plain = open();
     expect(screen.queryByTestId('filter-sender-any')).toBeNull();
     screen.unmount();
     const onApply = open({ ...DEFAULT_QUERY, view: 'drafts', q: 'nda', quick: 'upcoming' }, true);
     fireEvent.press(screen.getByTestId('filter-sender-u-2'));
     fireEvent.press(screen.getByTestId('filter-clear'));
-    fireEvent.press(screen.getByTestId('filter-apply'));
-    expect(onApply).toHaveBeenCalledWith({ ...DEFAULT_QUERY, view: 'drafts', date: 'all' });
+    expect(onApply).toHaveBeenCalledTimes(1);
+    expect(onApply).toHaveBeenCalledWith({ ...DEFAULT_QUERY, view: 'drafts', date: 'all', cursor: null });
+    expect(onClose).toHaveBeenCalledTimes(1);
     expect(plain).not.toHaveBeenCalled();
+  });
+
+  it('Cancel closes without applying the unapplied choices (as web)', () => {
+    const onApply = open({ ...DEFAULT_QUERY, statuses: ['DRAFT'] });
+    fireEvent.press(screen.getByTestId('filter-status-SENT'));
+    fireEvent.press(screen.getByTestId('filter-cancel'));
+    expect(onApply).not.toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 });
 

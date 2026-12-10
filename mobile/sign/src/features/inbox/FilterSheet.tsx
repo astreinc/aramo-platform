@@ -1,8 +1,8 @@
 // "Filter agreements" sheet — LIST-MODEL-1 (Directive v1.0 LOCKED 2026-12-10) LM-4 (§3.8): the
 // same layers as Sign web, one sheet: Views (incl. Deleted) · Status (pick several, only those
 // possible in the view) · Quick views (pick one) · Date and its basis · Sender (Business, for
-// people who may read the whole organization). Choices are a draft until Apply; Clear all resets
-// every filter and keeps the view. Labels are the shared model's (@aramo/sign-client).
+// people who may read the whole organization). Choices are a draft until Apply; Cancel drops them;
+// Clear all resets every filter, keeps the view, applies and closes (LIST-STATUS-1 L-4). Labels are the shared model's (@aramo/sign-client).
 import {
   AGREEMENT_VIEWS,
   DATE_LABEL,
@@ -170,7 +170,18 @@ export function FilterSheet({
           onClose();
         }}
       />
-      <Button testID="filter-clear" title={FILTER_PANEL_COPY.clearAll} variant="text" onPress={() => setDraft(clearFilters(draft))} />
+      {/* LIST-STATUS-1 L-4 — as web: Cancel drops the unapplied choices; Clear all clears every
+          filter (keeping the view), applies and closes. */}
+      <Button testID="filter-cancel" title={FILTER_PANEL_COPY.cancel} variant="secondary" onPress={onClose} />
+      <Button
+        testID="filter-clear"
+        title={FILTER_PANEL_COPY.clearAll}
+        variant="text"
+        onPress={() => {
+          onApply({ ...clearFilters(draft), cursor: null });
+          onClose();
+        }}
+      />
     </Sheet>
   );
 }

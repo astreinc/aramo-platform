@@ -16,8 +16,8 @@ import {
   filterAgreements,
   mergeAgreements,
   inboxItemToSign,
-  pillFor,
-  secondaryLine,
+  agreementRowDisplay,
+  rowStatusLine,
   statusIcon,
   type AgreementRow,
 } from '../agreementsModel';
@@ -54,8 +54,8 @@ describe('W2 — discovered items render exactly like bound ones (rows 1, 3)', (
     const rows = mergeAgreements([], inbox({ waiting: [bound, disc] }));
     expect(subjects(filterAgreements(rows, 'needs_me')).sort()).toEqual(['Bound', 'Discovered']);
     const [b, d] = ['Bound', 'Discovered'].map((s) => rows.find((r) => r.subject === s)!);
-    expect(pillFor(d!)).toBe(pillFor(b!));
-    expect(secondaryLine(d!)).toBe(secondaryLine(b!));
+    expect(agreementRowDisplay(d!)).toEqual(agreementRowDisplay(b!));
+    expect(rowStatusLine(d!)).toBe(rowStatusLine(b!));
     expect(statusIcon(d!)).toBe('needs');
     expect(swipeActionsFor(d!, on).map((a) => a.kind)).toEqual(['sign']);
     // The handle is passed through unchanged as the Signing route id.
@@ -76,15 +76,15 @@ describe('W2 — Upcoming (row 4)', () => {
     expect(filterAgreements(rows, 'needs_me')).toEqual([]);
     expect(filterAgreements(rows, 'waiting')).toEqual([]);
     expect(assignedTasks(rows)).toEqual([]);
-    expect(pillFor(rows[0]!)).toBe('IN_PROGRESS');
-    expect(secondaryLine(rows[0]!)).toBe('Not your turn yet · from Northwind Staffing');
+    expect(agreementRowDisplay(rows[0]!)).toMatchObject({ label: 'In progress', needsYou: false });
+    expect(rowStatusLine(rows[0]!)).toBe('In progress · Not your turn yet · from Northwind Staffing');
     expect(swipeActionsFor(rows[0]!, on)).toEqual([]);
   });
 
   it('copy: chip "Upcoming", hint "Not your turn yet", empty state', () => {
     expect(FILTER_LABEL.upcoming).toBe('Upcoming');
     const noFrom = mergeAgreements([], inbox({ waiting: [{ ...later, from: null }] }));
-    expect(secondaryLine(noFrom[0]!)).toBe('Not your turn yet');
+    expect(agreementRowDisplay(noFrom[0]!).detail).toBe('Not your turn yet');
     expect(EMPTY_STATE.upcoming).toEqual({
       title: 'Nothing upcoming',
       body: 'Envelopes you sign later in the order show up here.',
@@ -126,8 +126,8 @@ describe('W2 — self-send dual visibility and "Waiting for you" (rows 1, 2, 5)'
     const rows = mergeAgreements([mine], inbox({ waiting: [mineReceived] }));
     expect(rows.map((r) => r.kind).sort()).toEqual(['received', 'sent']);
     const s = rows.find((r) => r.kind === 'sent')!;
-    expect(secondaryLine(s)).toBe('Waiting for you · 0 of 1 signed');
-    expect(pillFor(s)).toBe('NEEDS_ME');
+    expect(agreementRowDisplay(s).detail).toBe('Waiting for you · 0 of 1 signed');
+    expect(agreementRowDisplay(s).needsYou).toBe(true);
     expect(statusIcon(s)).toBe('needs');
     expect(swipeActionsFor(s, on).map((a) => a.kind)).toEqual(['sign', 'remind', 'void']);
     // Needs me lists the received row once; "Waiting for others" does not list it at all.
@@ -160,7 +160,7 @@ describe('W2 — self-send dual visibility and "Waiting for you" (rows 1, 2, 5)'
     } as InboxItem;
     const rows = mergeAgreements([after], inbox({ other: [meDone] }));
     const s = rows.find((r) => r.kind === 'sent')!;
-    expect(secondaryLine(s)).toMatch(/^Waiting for others · /);
+    expect(agreementRowDisplay(s).detail).toMatch(/^Waiting for others · /);
     expect(swipeActionsFor(s, on).map((a) => a.kind)).toEqual(['remind', 'void']);
     expect(filterAgreements(rows, 'needs_me')).toEqual([]);
     // R-8: I am also the sender, so the received row I signed counts as waiting too.
@@ -187,7 +187,7 @@ describe('W2 — done leaves Needs me; R-8 (row 6)', () => {
     const mine = mergeAgreements([], inbox({ other: [{ ...meDone, i_am_sender: true }] }));
     expect(subjects(filterAgreements(mine, 'waiting'))).toEqual(['Their envelope']);
     expect(subjects(filterAgreements(rows, 'all'))).toEqual(['Their envelope']);
-    expect(secondaryLine(rows[0]!)).toBe('You signed · waiting for others');
+    expect(agreementRowDisplay(rows[0]!).detail).toBe('You signed · waiting for others');
   });
 });
 

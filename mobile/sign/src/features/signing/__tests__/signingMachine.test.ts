@@ -371,6 +371,12 @@ describe('Finish submit: fill then complete, on the guest transport', () => {
     expect(net.calls).toHaveLength(1);
   });
 
+  // SIGN-CORRECT-1 A2 (UAT PR #1203) — the paused page, not "Couldn't open this envelope".
+  it('a 423 correction_in_progress is the paused state', () => {
+    const e = errorFromBody(423, { error: { code: 'ENVELOPE_ILLEGAL_TRANSITION', details: { reason: 'correction_in_progress', retry_after: '2026-12-11T01:29:00Z' } } });
+    expect(classifySigningError(e)).toBe('paused');
+  });
+
   it('an out-of-turn refusal shows "Waiting for …"', () => {
     const e = errorFromBody(409, { error: { code: 'SIGNER_NOT_YET_ELIGIBLE' } });
     expect(classifySigningError(e)).toBe('not_your_turn');

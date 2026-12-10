@@ -129,7 +129,7 @@ import { ReportSheet, type ReportSendResult } from '../../screens/envelope/Repor
 import { CheckboxField } from './CheckboxField';
 import type { ReportReasonKey } from '../inbox/inboxReport';
 import { useReducedMotion } from './useReducedMotion';
-import { FINISH_LATER_COPY, PROFILE_OFFER_COPY, REUSE_OFFER_COPY, fieldValueRefusalText, isFromLastCopy, reuseBannerShown, signerFieldTooltip, signerInputKind, signerTextFit } from '@aramo/sign-client';
+import { CORRECTION_IN_PROGRESS_COPY, CORRECTION_IN_PROGRESS_TITLE, FINISH_LATER_COPY, PROFILE_OFFER_COPY, REUSE_OFFER_COPY, fieldValueRefusalText, isFromLastCopy, reuseBannerShown, signerFieldTooltip, signerInputKind, signerTextFit } from '@aramo/sign-client';
 import { SignerText } from './SignerText';
 import { ZoomablePages } from './ZoomablePages';
 
@@ -148,7 +148,7 @@ type Phase =
   | { kind: 'identity' }
   | { kind: 'ended'; message: string; title?: string }
   | { kind: 'waiting'; message: string }
-  | { kind: 'error'; message: string };
+  | { kind: 'error'; message: string; title?: string };
 
 export interface SigningFlowProps {
   readonly session: GuestSigningSession | null;
@@ -337,6 +337,8 @@ export function SigningFlow(props: SigningFlowProps) {
     else if (kind === 'ended') setPhase({ kind: 'ended', message: SIGNING_COPY.ended });
     else if (kind === 'not_your_turn') setPhase({ kind: 'waiting', message: waitingForCopy(e) });
     else if (kind === 'executed') setPhase({ kind: 'ended', message: SIGNING_COPY.executed });
+    // SIGN-CORRECT-1 A2 (UAT PR #1203) — the same words as web; Try again reopens once it ends.
+    else if (kind === 'paused') setPhase({ kind: 'error', title: CORRECTION_IN_PROGRESS_TITLE, message: CORRECTION_IN_PROGRESS_COPY });
     else
       setPhase({
         kind: 'error',
@@ -386,7 +388,7 @@ export function SigningFlow(props: SigningFlowProps) {
         loadSource(session, doc.document_id).then(
           (b64) => setSources((m) => ({ ...m, [doc.document_id]: b64 })),
           (e: unknown) => {
-            if (classifySigningError(e) === 'ended') fail(e);
+            if (classifySigningError(e) === 'ended' || classifySigningError(e) === 'paused') fail(e);
             else setSources((m) => ({ ...m, [doc.document_id]: null }));
           },
         );
@@ -465,7 +467,7 @@ export function SigningFlow(props: SigningFlowProps) {
     try {
       values = await requestReuseValues(session, offer.source_envelope_id);
     } catch (e) {
-      if (classifySigningError(e) === 'ended') return fail(e);
+      if (classifySigningError(e) === 'ended' || classifySigningError(e) === 'paused') return fail(e);
       toast.show(REUSE_OFFER_COPY.unavailable);
       return;
     }
@@ -699,7 +701,7 @@ export function SigningFlow(props: SigningFlowProps) {
           ? 'You declined to sign'
           : phase.kind === 'ended'
             ? (phase.title ?? 'This link can’t be used')
-            : 'Couldn’t open this envelope';
+            : (phase.title ?? 'Couldn’t open this envelope');
     const body =
       phase.kind === 'waiting'
         ? 'It’s not your turn to sign yet. You’ll get an email when it is.'
