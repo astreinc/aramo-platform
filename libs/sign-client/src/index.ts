@@ -631,6 +631,8 @@ export {
   type EnvelopeCorrectionInput,
   type EnvelopeStatusDisplay,
 } from './lib/row-display.js';
+// P0-HONESTY-1 H-4 — Document retention wording by account kind.
+export { RETENTION_INTRO_COPY, retentionIntroCopy } from './lib/retention-copy.js';
 
 // WEB-DELETED-1 A2 — why Delete is not offered (web + app).
 export { SIGN_SOURCE_APPLICATION, deleteBlockMessage, deleteBlockReason, type DeleteBlockReason } from './lib/envelope-delete.js';

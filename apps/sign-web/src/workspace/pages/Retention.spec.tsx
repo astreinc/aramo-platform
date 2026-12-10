@@ -25,7 +25,8 @@ vi.mock('../api', async (orig) => {
   };
 });
 const toast = vi.fn();
-vi.mock('../workspace', () => ({ useWorkspace: () => ({ base: '/sign', toast }) }));
+const ws = { workspace: 'sign' as 'sign' | 'personal' };
+vi.mock('../workspace', () => ({ useWorkspace: () => ({ base: '/sign', toast, ctx: { workspace: ws.workspace } }) }));
 
 import { RetentionSection } from './Retention';
 
@@ -39,9 +40,27 @@ function show() {
   );
 }
 
-afterEach(() => vi.clearAllMocks());
+afterEach(() => {
+  vi.clearAllMocks();
+  ws.workspace = 'sign';
+});
 
 describe('Document retention', () => {
+  // P0-HONESTY-1 H-4 (UAT PR #1203) — whose documents: the shared string pair.
+  it('says "your documents" on a Personal account and "your organization’s documents" on Business', async () => {
+    policy.mockResolvedValue(FOREVER);
+    ws.workspace = 'personal';
+    show();
+    expect(await screen.findByText(/keep your documents/)).toBeInTheDocument();
+    expect(screen.queryByText(/organization/)).toBeNull();
+  });
+
+  it('Business wording', async () => {
+    policy.mockResolvedValue(FOREVER);
+    show();
+    expect(await screen.findByText(/keep your organization’s documents/)).toBeInTheDocument();
+  });
+
   it('defaults to keep forever, and saving a period first warns that existing envelopes are affected', async () => {
     policy.mockResolvedValue(FOREVER);
     setPolicy.mockResolvedValue({ ...FOREVER, retention_days: 30, purge_level: 'DOCUMENTS_AND_METADATA', updated_at: '2026-10-31T10:00:00Z' });

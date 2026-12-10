@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Dialog } from '@aramo/fe-foundation';
+import { retentionIntroCopy } from '@aramo/sign-client';
 
 import { PURGE_LEVELS, RETENTION_MAX_DAYS, errorMessage, purgeLevelLabel, senderApi, type PurgeLevel, type RetentionPolicy } from '../api';
 import { Btn, ErrorBox, Field, Loading, Sel, TextIn, fmtDate } from '../ui';
@@ -32,7 +33,7 @@ export function RetentionSection() {
 }
 
 function RetentionCard({ policy, onSaved }: { policy: RetentionPolicy; onSaved: (p: RetentionPolicy) => void }) {
-  const { toast } = useWorkspace();
+  const { toast, ctx } = useWorkspace();
   const [mode, setMode] = useState<'forever' | 'days'>(policy.retention_days === null ? 'forever' : 'days');
   const [days, setDays] = useState(policy.retention_days === null ? '' : String(policy.retention_days));
   const [level, setLevel] = useState<PurgeLevel>(policy.purge_level);
@@ -67,8 +68,7 @@ function RetentionCard({ policy, onSaved }: { policy: RetentionPolicy; onSaved: 
       </div>
       <div className="sg-card__body sg-grid" style={{ gap: 12 }}>
         <p className="sg-help" style={{ marginTop: 0 }}>
-          Choose how long completed, declined and voided envelopes keep their documents. Purged envelopes wait 14 days in a purge queue, then their documents are
-          deleted permanently.
+          {retentionIntroCopy(ctx.workspace)}
         </p>
         <div className="sg-grid sg-grid--2">
           <Field label="Keep documents" htmlFor="ret-mode">
