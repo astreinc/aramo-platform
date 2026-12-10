@@ -40174,6 +40174,13 @@
     },
     { "name": "sign:executed-reissue", "references": [] },
     { "name": "sign:form-covered-inventory", "references": [] },
+    {
+      "name": "sign:row-copy-check",
+      "references": [
+        { "kind": "npm-run", "path": ".github/workflows/ci.yml" },
+        { "kind": "prose", "path": ".github/workflows/ci.yml" }
+      ]
+    },
     { "name": "sign:validate-artifact-custody", "references": [] },
     {
       "name": "test",

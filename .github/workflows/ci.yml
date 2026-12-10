@@ -428,6 +428,10 @@ jobs:
       - name: openapi:validate
         if: ${{ !cancelled() }}
         run: npm run openapi:validate
+      # LIST-STATUS-1 L-5 — row-status copy lives only in @aramo/sign-client (self-test first).
+      - name: sign:row-copy-check
+        if: ${{ !cancelled() }}
+        run: npm run sign:row-copy-check
       - name: openapi:lint
         if: ${{ !cancelled() }}
         run: npm run openapi:lint
