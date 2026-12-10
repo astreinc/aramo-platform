@@ -17,6 +17,7 @@ import {
   PERSONAL_TENANT_CAPABILITIES,
   PersonalSignupRepository,
   ROBOT_CHECK_PORT,
+  SIGNUP_SMS_SENDER,
   SMS_VERIFICATION_PORT,
   TenantRepository,
   TenantService,
@@ -37,6 +38,7 @@ import {
   phoneRegion,
   ratePersonalSignup,
   safeGeoLookup,
+  signupPhoneVerifyEnabled,
   geoEvidenceOf,
   nativeSignupRequestHash,
   type GeoIpPort,
@@ -44,6 +46,7 @@ import {
   type PersonalRiskDecision,
   type PersonalSignupRow,
   type RobotCheckPort,
+  type SignupSmsSender,
   type SmsVerificationPort,
 } from '@aramo/identity';
 import { MAILER_PORT, type MailerPort } from '@aramo/mailer';
@@ -74,9 +77,15 @@ import { SignupBudget, federatedSignInLinks } from './sign-signup.service.js';
 //                 (plus a "you already have an account" email) — non-enumerating.
 //   verify-email  the code proves the address; reveals the next step from the
 //                 decision made at start (allow → terms, step_up → phone, review).
-//                 While SMS is unavailable a step-up goes to review instead (PO
-//                 2026-10-21 "Review replaces phone"): next = review.
-//   phone/*       step-up phone code (SMS port; `disabled` in production → sent:false).
+//                 While SMS is unavailable a step-up opens without the phone step
+//                 (PERSONAL-NO-SMS-1 NS-5): next = terms.
+//                 PHONE-AT-SIGNUP-1 (LOCKED) A2 — with SIGN_SIGNUP_PHONE_VERIFY=1 EVERY
+//                 signup whose number SMS can reach verifies it (next = phone), whatever
+//                 the decision; a number SMS can't reach is recorded unverified (A5) and
+//                 nobody goes to review for lack of SMS. The texts go through the one
+//                 sender (sign-service, B1). Off = exactly as before (A8).
+//   phone/*       the phone code (switch on: sign-service; off: the SMS port, `disabled`
+//                 in production → sent:false).
 //   terms         the exact APPROVED Personal Terms, Privacy Notice and AUP — null
 //                 while any is not approved (complete is refused).
 //   complete      PROVISIONED PERSONAL tenant ([core, sign]) + owner with
@@ -186,7 +195,10 @@ export function heldFor(decision: string, phone_verified: boolean, sms_available
 
 export type PersonalHold = 'review' | 'phone_verification_required' | null;
 
-function nextFor(decision: string, sms_available = true): PersonalNextStep {
+function nextFor(decision: string, sms_available = true, verify_all = false): PersonalNextStep {
+  // PHONE-AT-SIGNUP-1 (LOCKED) A2 — every number SMS can reach is verified first; the decision
+  // (review included) is unchanged and shown after the phone step.
+  if (verify_all) return sms_available ? 'phone' : decision === 'review' ? 'review' : 'terms';
   if (decision === 'review') return 'review';
   // PERSONAL-NO-SMS-1 (LOCKED) NS-5 — no SMS: no phone step and no review; the account opens clear.
   if (decision === 'step_up') return sms_available ? 'phone' : 'terms';
@@ -281,8 +293,42 @@ export class PersonalSignupService {
     @Inject(NATIVE_INTEGRITY_CHECK) private readonly integrity: NativeIntegrityCheck,
     private readonly texts: LegalTextSource,
     @Optional() @Inject(LEGAL_DOCUMENT_REGISTRY) legal?: readonly LegalDocumentVersion[],
+    // PHONE-AT-SIGNUP-1 (LOCKED) B1 — the one sender (bound only while SIGN_SIGNUP_PHONE_VERIFY=1).
+    @Optional() @Inject(SIGNUP_SMS_SENDER) private readonly sender?: SignupSmsSender | null,
   ) {
     this.legal = legal ?? LEGAL_DOCUMENTS;
+  }
+
+  // ── PHONE-AT-SIGNUP-1 (LOCKED) ─────────────────────────────────────────────
+
+  /** A8 — the signup phone rule is on (switch on and the one sender bound). */
+  private phoneVerifyOn(): boolean {
+    return signupPhoneVerifyEnabled() && this.sender !== undefined && this.sender !== null;
+  }
+
+  /**
+   * Can SMS reach this number? Switch on: the one sender's answer (B2); an unknown answer
+   * fails closed ("try again" — never skips the step). Off: the SMS port, as before.
+   */
+  private async smsReaches(phone_e164: string, request_id: string): Promise<boolean> {
+    if (!this.phoneVerifyOn() || this.sender === undefined || this.sender === null) return this.sms.configured;
+    try {
+      return await this.sender.reachable(phone_e164);
+    } catch (err) {
+      this.log.warn(`signup SMS reach check failed: ${(err as Error).message}`);
+      throw new AramoError('ESIGN_SEND_UNAVAILABLE', 'We couldn’t check your number right now. Try again in a few minutes.', 503, {
+        requestId: request_id,
+        details: { reason: 'signup_sms_unavailable', retryable: true },
+      });
+    }
+  }
+
+  /**
+   * The SMS availability a completed signup is held by. Switch on: a reachable number is always
+   * verified before complete, so an unverified one was unreachable (A5).
+   */
+  private smsAvailableFor(row: Pick<PersonalSignupRow, 'phone_verified_at'>): boolean {
+    return this.phoneVerifyOn() ? row.phone_verified_at !== null : this.sms.configured;
   }
 
   // ── terms (§3.4) ───────────────────────────────────────────────────────────
@@ -553,8 +599,11 @@ export class PersonalSignupService {
     }
     if (rating.decision === 'refuse') throw neutralRefusal(rid);
     // PF-2 — the provider already verified the address: no code, straight to the next step.
-    if (proven && (await this.requests.markEmailVerified(row.id, now))) {
-      return { signup_id: row.id, next: nextFor(row.decision, this.sms.configured) };
+    if (proven) {
+      const reach = await this.smsReaches(row.phone_e164, rid);
+      if (await this.requests.markEmailVerified(row.id, now)) {
+        return { signup_id: row.id, next: nextFor(row.decision, reach, this.phoneVerifyOn()) };
+      }
     }
     await this.sendEmailCode(row, now);
     return { signup_id: row.id };
@@ -607,8 +656,10 @@ export class PersonalSignupService {
       if (outcome === 'mismatch') await this.requests.recordEmailAttempt(row.id, now);
       throw codeError(input.request_id, outcome, outcome === 'mismatch' ? remaining(row.email_otp_attempts) : undefined);
     }
+    // Asked BEFORE the address is marked verified, so a failed check can simply be retried.
+    const reach = await this.smsReaches(row.phone_e164, input.request_id);
     if (!(await this.requests.markEmailVerified(row.id, now))) throw codeError(input.request_id, 'mismatch');
-    return { next: nextFor(row.decision, this.sms.configured) };
+    return { next: nextFor(row.decision, reach, this.phoneVerifyOn()) };
   }
 
   // ── phone (§6.3) ───────────────────────────────────────────────────────────
@@ -616,6 +667,7 @@ export class PersonalSignupService {
   async sendPhoneCode(input: { signup_id?: unknown; request_id: string; now?: Date }): Promise<{ sent: boolean }> {
     const now = input.now ?? new Date();
     const row = await this.emailVerified(input.signup_id, input.request_id, now);
+    if (this.phoneVerifyOn()) return this.sendPhoneCodeViaSender(row, input.request_id, now);
     if (!this.sms.configured) return { sent: false };
     const sends = await this.requests.phoneSendsSince(row.phone_e164, new Date(now.getTime() - DAY_MS));
     if (!mayResendPersonalOtp({ last_sent_at: row.phone_otp_last_sent_at, sends_last_24h: sends, now })) {
@@ -632,7 +684,33 @@ export class PersonalSignupService {
     return { sent: res.ok };
   }
 
-  async verifyPhone(input: { signup_id?: unknown; code?: unknown; request_id: string; now?: Date }): Promise<{ next: 'terms' }> {
+  /**
+   * PHONE-AT-SIGNUP-1 (LOCKED) A2 / B1 — the code through the one sender. Unreachable → sent:false
+   * (the client continues; the number stays unverified, A5). Opted out (STOP) → refused with the
+   * shared wording. Not delivered → 503, try again (never a skipped step).
+   */
+  private async sendPhoneCodeViaSender(row: PersonalSignupRow, request_id: string, now: Date): Promise<{ sent: boolean }> {
+    const sender = this.sender;
+    if (sender === undefined || sender === null || !(await this.smsReaches(row.phone_e164, request_id))) return { sent: false };
+    const sends = await this.requests.phoneSendsSince(row.phone_e164, new Date(now.getTime() - DAY_MS));
+    if (!mayResendPersonalOtp({ last_sent_at: row.phone_otp_last_sent_at, sends_last_24h: sends, now })) {
+      throw refusal(request_id, 'personal_code_rate_limited', 'Wait a minute before asking for another code.');
+    }
+    const code = generatePersonalOtp();
+    await this.requests.setPhoneOtp(row.id, hashPersonalOtp(row.id, 'phone', code), new Date(now.getTime() + PERSONAL_OTP_TTL_MS), now);
+    const outcome = await sender.sendCode({ to_e164: row.phone_e164, code, ttl_minutes: PERSONAL_OTP_TTL_MS / 60_000, reference: `signup:${row.id}` });
+    if (outcome === 'sent') return { sent: true };
+    if (outcome === 'unreachable') return { sent: false };
+    if (outcome === 'opted_out') {
+      throw refusal(request_id, 'phone_opted_out', 'This number has turned off texts from Aramo. Reply START to the last text from Aramo, then try again.');
+    }
+    throw new AramoError('ESIGN_SEND_UNAVAILABLE', 'We couldn’t send the text. Try again in a few minutes.', 503, {
+      requestId: request_id,
+      details: { reason: 'signup_sms_not_sent', retryable: true },
+    });
+  }
+
+  async verifyPhone(input: { signup_id?: unknown; code?: unknown; request_id: string; now?: Date }): Promise<{ next: 'terms' | 'review' }> {
     const now = input.now ?? new Date();
     const row = await this.emailVerified(input.signup_id, input.request_id, now);
     const outcome = checkPersonalOtp(
@@ -648,7 +726,8 @@ export class PersonalSignupService {
     }
     await this.requests.markPhoneVerified(row.id, now);
     // Directive §6.3 — review is a separate gate; the signup continues to terms either way.
-    return { next: 'terms' };
+    // PHONE-AT-SIGNUP-1 A2 — a `review` decision is phone-verified first, then told about review.
+    return { next: row.decision === 'review' ? 'review' : 'terms' };
   }
 
   // ── complete (§3.4–§3.6, §4) ───────────────────────────────────────────────
@@ -671,12 +750,16 @@ export class PersonalSignupService {
     const sign_in = { google: links.google, apple: links.apple };
     const row = typeof input.signup_id === 'string' ? await this.requests.findById(input.signup_id).catch(() => null) : null;
     if (row === null) throw this.notFound(rid);
-    if (row.status === 'PROVISIONED') return { status: 'PROVISIONED', email: row.email, sign_in, held: heldFor(row.decision, row.phone_verified_at !== null, this.sms.configured) };
+    if (row.status === 'PROVISIONED') return { status: 'PROVISIONED', email: row.email, sign_in, held: heldFor(row.decision, row.phone_verified_at !== null, this.smsAvailableFor(row)) };
     if (row.status === 'PROVISIONING' && now.getTime() - row.updated_at.getTime() < PERSONAL_PROVISIONING_STALE_MS) {
-      return { status: 'PROVISIONING', email: row.email, sign_in, held: heldFor(row.decision, row.phone_verified_at !== null, this.sms.configured) };
+      return { status: 'PROVISIONING', email: row.email, sign_in, held: heldFor(row.decision, row.phone_verified_at !== null, this.smsAvailableFor(row)) };
     }
     if (!['EMAIL_VERIFIED', 'FAILED', 'PROVISIONING'].includes(row.status) || row.expires_at.getTime() <= now.getTime()) throw this.notFound(rid);
     if (row.decision === 'refuse') throw neutralRefusal(rid);
+    // PHONE-AT-SIGNUP-1 (LOCKED) A1 — a number SMS can reach must be verified before the account exists.
+    if (this.phoneVerifyOn() && row.phone_verified_at === null && (await this.smsReaches(row.phone_e164, rid))) {
+      throw refusal(rid, 'phone_not_verified', 'Verify your mobile number to continue.', { field: 'phone' });
+    }
 
     // §3.4 / §10 — the exact APPROVED versions, all three, or nothing completes.
     const terms = this.currentTerms(now);
@@ -735,7 +818,7 @@ export class PersonalSignupService {
         : 'busy';
     if (claim === 'full') throw refusal(rid, 'personal_pilot_full', 'Personal accounts are not open to more people yet.');
     if (claim === 'busy') {
-      return { status: 'PROVISIONING', email: row.email, sign_in, held: heldFor(row.decision, row.phone_verified_at !== null, this.sms.configured) };
+      return { status: 'PROVISIONING', email: row.email, sign_in, held: heldFor(row.decision, row.phone_verified_at !== null, this.smsAvailableFor(row)) };
     }
 
     try {
@@ -768,7 +851,9 @@ export class PersonalSignupService {
         tenant_id: res.tenant_id,
         owner_user_id: res.owner_user_id,
         now: new Date(),
-        sms_available: this.sms.configured,
+        sms_available: this.smsAvailableFor(row),
+        // PHONE-AT-SIGNUP-1 (LOCKED) A4 — the number on the owner's User (verified or not).
+        record_user_phone: this.phoneVerifyOn(),
         ...(resumable === null ? {} : { resumed_from: resumable.prior_signup_id }),
         ...(client !== 'web' ? { client } : {}),
       });
@@ -779,7 +864,7 @@ export class PersonalSignupService {
         'If you don’t have one, you can create a Google Account with this email address.',
         `Continue with Apple: ${sign_in.apple}`,
       ], { label: 'Continue with Google', href: sign_in.google });
-      return { status: 'PROVISIONED', email: row.email, sign_in, held: heldFor(row.decision, row.phone_verified_at !== null, this.sms.configured) };
+      return { status: 'PROVISIONED', email: row.email, sign_in, held: heldFor(row.decision, row.phone_verified_at !== null, this.smsAvailableFor(row)) };
     } catch (err) {
       const code = err instanceof AramoError ? err.code : 'INTERNAL_ERROR';
       await this.requests.markFailed(row.id, code, new Date());

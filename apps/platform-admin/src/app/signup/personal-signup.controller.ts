@@ -77,7 +77,7 @@ export class PersonalSignupController {
 
   @Post('phone/verify')
   @HttpCode(HttpStatus.OK)
-  verifyPhone(@RequestId() requestId: string, @Body() body: { signup_id?: unknown; code?: unknown }): Promise<{ next: 'terms' }> {
+  verifyPhone(@RequestId() requestId: string, @Body() body: { signup_id?: unknown; code?: unknown }): Promise<{ next: 'terms' | 'review' }> {
     this.gate(requestId);
     return this.signup.verifyPhone({ signup_id: body?.signup_id, code: body?.code, request_id: requestId });
   }

@@ -346,6 +346,110 @@ paths:
                       SUBDOMAIN-1 (LOCKED) S-4 — the suggested Aramo address: the registrable name of
                       the confirmed email's domain (`shop@manjal.co.in` → `manjal`) when it is
                       available, else null. Never derived from the organization name.
+                  owner_phone_required:
+                    type: boolean
+                    description: >-
+                      PHONE-AT-SIGNUP-1 (LOCKED) A3 — true while SIGN_SIGNUP_PHONE_VERIFY=1: the "You" step
+                      asks for the owner's own mobile number (phone/send, phone/verify) before Review.
+                      False = the wizard is unchanged.
+        '404':
+          $ref: '#/components/responses/SignupNotFound'
+  /v1/signup/sign/phone/send:
+    post:
+      operationId: sendSignSignupOwnerPhoneCode
+      tags: [Sign Self-Service Signup]
+      summary: Record the owner's mobile number and text it a 6-digit code (PHONE-AT-SIGNUP-1 A3).
+      description: |
+        Only while SIGN_SIGNUP_PHONE_VERIFY=1 and with a live, unprovisioned verification link
+        (404 otherwise). Records the number on the signup (a different number drops an earlier
+        verification) and texts a code through Aramo's one SMS sender. `sent: false` = SMS can't
+        reach this number yet (only US numbers are texted for now): the number is recorded
+        unverified and the owner continues to Review (A5). The code expires in 10 minutes; 60
+        seconds between codes and at most 5 a day to a number. Separate from the organization's
+        optional billing phone.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, phone]
+              properties:
+                token:
+                  type: string
+                phone:
+                  type: string
+                  maxLength: 32
+                  description: The owner's own mobile number (normalized to E.164).
+      responses:
+        '200':
+          description: Sent, or recorded unverified (sent false).
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sent, phone_masked]
+                properties:
+                  sent:
+                    type: boolean
+                  phone_masked:
+                    type: string
+                  expires_in_seconds:
+                    type: integer
+                  resend_after_seconds:
+                    type: integer
+        '400':
+          description: '`VALIDATION_ERROR` — details.reason `invalid_phone` (details.field owner_phone), `personal_code_rate_limited` (60-second gap / 5 a day) or `phone_opted_out` (the number replied STOP to Aramo).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/SignupNotFound'
+        '503':
+          description: '`ESIGN_SEND_UNAVAILABLE` — details.reason `signup_sms_not_sent` or `signup_sms_unavailable` (retryable; the step is never skipped).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+  /v1/signup/sign/phone/verify:
+    post:
+      operationId: verifySignSignupOwnerPhone
+      tags: [Sign Self-Service Signup]
+      summary: Check the owner's phone code (PHONE-AT-SIGNUP-1 A3).
+      description: |
+        Only while SIGN_SIGNUP_PHONE_VERIFY=1 and with a live, unprovisioned verification link
+        (404 otherwise). A correct code (10 minutes, 5 tries) records the owner's number as
+        verified; it is the only path that does.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, code]
+              properties:
+                token:
+                  type: string
+                code:
+                  type: string
+                  pattern: '^\d{6}$'
+      responses:
+        '200':
+          description: Verified.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [verified]
+                properties:
+                  verified:
+                    type: boolean
+                    enum: [true]
+        '400':
+          $ref: '#/components/responses/PersonalCodeError'
         '404':
           $ref: '#/components/responses/SignupNotFound'
   /v1/signup/sign/address/suggest:
@@ -486,6 +590,11 @@ paths:
         created; it is not needed for an already-provisioned link. The
         attestation is the signer's own statement, not verified authority, and
         is never recorded as acceptance of a legal document.
+
+        PHONE-AT-SIGNUP-1 (LOCKED) A1 / A3 — while SIGN_SIGNUP_PHONE_VERIFY=1 the owner's mobile
+        number (phone/send) is required, and a number SMS can reach must be verified
+        (phone/verify) before anything is created; a number SMS can't reach is recorded
+        unverified (A5). The number is recorded on the owner's user.
       security: []
       requestBody:
         required: true
@@ -555,7 +664,8 @@ paths:
             `organization_details_invalid` (details.field), `organization_country_not_supported`
             (outside the 50 states + DC) or `authority_attestation_required`; SUBDOMAIN-1 —
             details.reason `invalid_slug` / `reserved_slug` (details.field subdomain,
-            details.subdomain_reason).
+            details.subdomain_reason); PHONE-AT-SIGNUP-1 — details.reason `owner_phone_required`
+            or `phone_not_verified` (details.field owner_phone).
           content:
             application/json:
               schema:
@@ -5789,7 +5899,14 @@ paths:
       description: |
         `next` is the UI hint from the decision made at start: `terms` (allow),
         `phone` (step-up) or `review`. A held signup (phone / review) still
-        continues to terms and complete.
+        continues to terms and complete. Without SMS a step-up opens without the
+        phone step (PERSONAL-NO-SMS-1 NS-5): `terms`.
+        PHONE-AT-SIGNUP-1 (LOCKED) A2 — while SIGN_SIGNUP_PHONE_VERIFY=1, `phone` for every
+        signup whose number SMS can reach (whatever the decision; phone/verify then answers
+        `review` for a review decision); a number SMS can't reach is recorded unverified
+        (`terms`, or `review` for a review decision). 503 `ESIGN_SEND_UNAVAILABLE`
+        (details.reason `signup_sms_unavailable`) when that can't be checked; the code stays
+        usable for a retry.
       security: []
       requestBody:
         required: true
@@ -5818,7 +5935,7 @@ paths:
       operationId: sendPersonalSignupPhoneCode
       tags: [Sign Personal Signup]
       summary: Text a 6-digit code to the signup's phone (step-up).
-      description: '`sent: false` when phone verification is unavailable (no SMS provider configured). verify-email then answers `next: review` for a step-up signup, and the account is held for review; an operator clearing that review lifts the phone step without recording phone verification.'
+      description: '`sent: false` when SMS can''t reach the signup''s number (no SMS provider configured, or — PHONE-AT-SIGNUP-1 B2 — a country Aramo does not text yet): the client continues to terms, the number stays unverified and the account opens without a phone step (PERSONAL-NO-SMS-1 NS-5; never review for lack of SMS). PHONE-AT-SIGNUP-1 B1 — while SIGN_SIGNUP_PHONE_VERIFY=1 the code goes through Aramo''s one SMS sender.'
       security: []
       requestBody:
         required: true
@@ -5838,13 +5955,19 @@ paths:
                   sent:
                     type: boolean
         '400':
-          description: '`VALIDATION_ERROR` — details.reason `personal_code_rate_limited` (60-second gap / 5 a day).'
+          description: '`VALIDATION_ERROR` — details.reason `personal_code_rate_limited` (60-second gap / 5 a day) or (PHONE-AT-SIGNUP-1) `phone_opted_out` (the number replied STOP to Aramo).'
           content:
             application/json:
               schema:
                 $ref: 'common.yaml#/components/schemas/ErrorResponse'
         '404':
           $ref: '#/components/responses/SignupNotFound'
+        '503':
+          description: '`ESIGN_SEND_UNAVAILABLE` — PHONE-AT-SIGNUP-1 — details.reason `signup_sms_not_sent` or `signup_sms_unavailable` (retryable; the step is never skipped).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
   /v1/signup/sign/personal/phone/verify:
     post:
       operationId: verifyPersonalSignupPhone
@@ -5872,7 +5995,8 @@ paths:
                 properties:
                   next:
                     type: string
-                    enum: [terms]
+                    enum: [terms, review]
+                    description: PHONE-AT-SIGNUP-1 A2 — `review` for a review decision (verified first, then told about review).
         '400':
           $ref: '#/components/responses/PersonalCodeError'
         '404':
@@ -5891,6 +6015,10 @@ paths:
         activates only when the owner signs in with Google or Apple for exactly the
         verified email.
         `held` reports a review hold or an unmet phone step-up. Idempotent.
+        PHONE-AT-SIGNUP-1 (LOCKED) A1 — while SIGN_SIGNUP_PHONE_VERIFY=1 a number SMS can reach
+        must be verified first (400 details.reason `phone_not_verified`, details.field phone);
+        the number is recorded on the owner's user (verified, or unverified when SMS can't
+        reach it).
 
         Aramo-Sign-Mobile-Amendment-M-A11 §2.2 — the native app sends `client:
         "android"` and one `accept[]` entry `{key, version, sha256}` per currently
