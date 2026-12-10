@@ -401,6 +401,7 @@ export {
   correctionPauseEnd,
   expiryAfterCorrection,
   CORRECTION_IN_PROGRESS_COPY,
+  CORRECTION_IN_PROGRESS_TITLE,
   correctionPausedByOtherCopy,
 } from './lib/correction.js';
 export {
@@ -604,9 +605,6 @@ export {
   mergeAgreements,
   needsMe,
   needsSignatureSummary,
-  pillFor,
-  secondaryLine,
-  receivedStatusText,
   selfSignNow,
   sortAgreements,
   statusIcon,
@@ -623,6 +621,16 @@ export {
   type ListSort,
   type StatusIcon,
 } from './lib/agreements.js';
+// LIST-STATUS-1 (LOCKED b05aee7e) — the ONE row / envelope-page / Inbox status display (web + app).
+export {
+  agreementRowDisplay,
+  envelopeStatusDisplay,
+  inboxItemLine,
+  statusLabel,
+  type AgreementRowDisplay,
+  type EnvelopeCorrectionInput,
+  type EnvelopeStatusDisplay,
+} from './lib/row-display.js';
 
 // WEB-DELETED-1 A2 — why Delete is not offered (web + app).
 export { SIGN_SOURCE_APPLICATION, deleteBlockMessage, deleteBlockReason, type DeleteBlockReason } from './lib/envelope-delete.js';

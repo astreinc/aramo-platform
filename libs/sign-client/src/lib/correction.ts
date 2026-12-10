@@ -239,6 +239,9 @@ export function expiryAfterCorrection(expiresAt: Date | null, now: Date): Date |
   return expiresAt.getTime() < floor.getTime() ? floor : expiresAt;
 }
 
+/** The title of the signer's paused page (web + app; UAT PR #1203, LIST-STATUS-1 L-6a). */
+export const CORRECTION_IN_PROGRESS_TITLE = 'This document is being updated';
+
 /** The one message a signer sees while the sender is correcting (web + app). */
 export const CORRECTION_IN_PROGRESS_COPY = 'The sender is updating this document. Please try again in a few minutes.';
 

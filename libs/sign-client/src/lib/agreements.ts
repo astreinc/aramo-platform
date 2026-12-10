@@ -390,52 +390,11 @@ export function countFor(rows: readonly AgreementRow[], filter: ListFilter): num
 }
 
 /**
- * The pill a row shows: "Sign now" when it needs the user (a received item it can sign, or
- * W2 a sent envelope waiting only for the user), else its status (all 7).
+ * The Status sort's order key: NEEDS_ME when the row waits on the user, else its status.
+ * LIST-STATUS-1 A-2 — internal (the sort and tests); screens render agreementRowDisplay.
  */
 export function pillFor<S extends AgreementSentInput, R extends AgreementReceivedInput>(row: AgreementRow<S, R>): AgreementRow<S, R>['status'] | 'NEEDS_ME' {
   return needsMe(row) || awaitingYou(row) || selfSignNow(row) ? 'NEEDS_ME' : row.status;
-}
-
-/**
- * The status line under the subject (handoff §2A "Status line copy"; M-A4 §3.4).
- * Sent rows may name signers from the sender list. Received rows NEVER name or count
- * other recipients (A8/A9; directive C-6, §4.6): only the sender organization and the
- * user's own part.
- */
-export function secondaryLine(row: AgreementRow): string {
-  if (row.kind === 'local-draft') return 'Draft · not sent · saved on this phone';
-  if (row.kind === 'received') {
-    const i = row.item;
-    if (i.can_sign) return i.from ? `Needs your signature · from ${i.from}` : 'Needs your signature';
-    if (isUpcomingItem(i)) return i.from ? `Not your turn yet · from ${i.from}` : 'Not your turn yet';
-    return receivedStatusText(i) ?? (i.from ? `From ${i.from}` : 'Received');
-  }
-  const e = row.item;
-  // Copy recipients (M-A5 RECEIVES_COPY) never sign: they are not counted or named here.
-  const signers = e.recipients.filter((r) => r.recipient_kind !== 'RECEIVES_COPY');
-  const signed = signers.filter((s) => s.status === 'SIGNED').length;
-  switch (e.status) {
-    case 'DRAFT':
-      return 'Draft · not sent';
-    case 'COMPLETED': {
-      // The list carries no per-signer signed_at, so "the last signer" is only known when
-      // there is exactly one signer; otherwise the line stays "Completed".
-      const only = signers.length === 1 ? signers[0] : undefined;
-      return only ? `Completed by ${only.name}` : 'Completed';
-    }
-    case 'DECLINED': {
-      const by = signers.find((s) => s.status === 'DECLINED');
-      return by ? `Declined by ${by.name}` : 'Declined by a signer';
-    }
-    case 'EXPIRED':
-      return 'Expired';
-    case 'VOIDED':
-      return 'Voided';
-    default:
-      // W2 (A3.5) — only the user's own signature remains.
-      return `${e.awaiting_you === true ? 'Waiting for you' : 'Waiting for others'} · ${signed} of ${signers.length} signed`;
-  }
 }
 
 /**

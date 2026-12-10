@@ -9,12 +9,12 @@ import {
   isUpcomingItem,
   matchesFilter,
   mergeAgreements,
-  pillFor,
-  secondaryLine,
+  agreementRowDisplay,
   type AgreementReceivedInput,
   type AgreementSentInput,
-  receivedStatusText,
 } from '../index.js';
+// LIST-STATUS-1 A-2 — internal to the lib (the Status sort; Inbox words), not for screens.
+import { pillFor, receivedStatusText } from '../lib/agreements.js';
 
 const NOW = Date.parse('2026-11-30T00:00:00Z');
 const sent = (id: string, status: string, over: Partial<AgreementSentInput> = {}): AgreementSentInput => ({
@@ -79,9 +79,10 @@ describe('Agreements list rule (web ≡ app)', () => {
     expect(filterAgreements(rows, 'all', 'acme', 'all', NOW)).toEqual([]);
   });
 
-  it('the status line', () => {
-    expect(secondaryLine(rows.find((r) => r.key === 's:s1')!)).toBe('Completed by Raju Kumar');
-    expect(secondaryLine(rows.find((r) => r.key === 'r:r1')!)).toBe('Needs your signature · from Acme');
+  it('the row display (LIST-STATUS-1): label = envelope status, detail never repeats it', () => {
+    const d = (k: string) => agreementRowDisplay(rows.find((r) => r.key === k)!);
+    expect(d('s:s1')).toMatchObject({ label: 'Completed', detail: 'Signed by Raju Kumar' });
+    expect(d('r:r1')).toMatchObject({ label: 'Sent', detail: 'Needs your signature · from Acme', needsYou: true });
   });
 
   it('old web ?tab= links map to the shared filters', () => {
