@@ -670,7 +670,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** LIST-MODEL-1 LM-5 - the Home / Dashboard card counts, each by the rule of the list it opens. */
+        /**
+         * LIST-MODEL-1 LM-5 - the Home / Dashboard card counts, each by the rule of the list it opens.
+         * @description LIST-MODEL-1 (LOCKED 2026-12-10) LM-5, section 3.9. Counts every Home / Dashboard card over the same rows the Agreements list reads (sent and received, every location but Deleted, sender anyone), each by the rule of the list the card opens (@aramo/sign-client homeCardCounts), so a card never disagrees with its list.
+         */
         get: operations["getSenderAgreementsHome"];
         put?: never;
         post?: never;
