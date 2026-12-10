@@ -3687,6 +3687,7 @@
       "ESIGN_ENVELOPE_SENT_EVENT",
       "EXTERNAL_REF_MAX_LENGTH",
       "FEATURE_AVAILABILITY",
+      "FEATURE_PREVIEW",
       "FINANCE_AMOUNT_SCOPE",
       "FINANCE_AMOUNT_WITHHELD",
       "FINANCE_CURRENCY",
@@ -5652,6 +5653,12 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/ccp-c7-self-service.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/cloud-preview-a1.spec.ts",
         "project": "sign-service",
         "status": "excluded"
       },
@@ -9784,6 +9791,12 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/ccp-c7-self-service.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/cloud-preview-a1.spec.ts",
         "project": "sign-service",
         "status": "excluded"
       },
@@ -15494,6 +15507,12 @@
       },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/cloud-preview-a1.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/document-seal-remote-signing.spec.ts",
         "project": "sign-service",
         "status": "excluded"
@@ -16895,6 +16914,12 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/ccp-c7-self-service.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/cloud-preview-a1.spec.ts",
         "project": "sign-service",
         "status": "excluded"
       },

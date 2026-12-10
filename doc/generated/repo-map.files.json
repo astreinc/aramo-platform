@@ -3114,6 +3114,7 @@
     "apps/sign-service/src/tests/ccp-a4-ats-sign-consumption.integration.spec.ts",
     "apps/sign-service/src/tests/ccp-c1-billing-commands.spec.ts",
     "apps/sign-service/src/tests/ccp-c7-self-service.spec.ts",
+    "apps/sign-service/src/tests/cloud-preview-a1.spec.ts",
     "apps/sign-service/src/tests/document-seal-remote-signing.spec.ts",
     "apps/sign-service/src/tests/document-source-http.adapter.spec.ts",
     "apps/sign-service/src/tests/email-subject-prefix.spec.ts",
