@@ -60,7 +60,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('DOC-3 esign schem
     await container?.stop();
   });
 
-  it('creates the sign schema with its sixty-seven tables', async () => {
+  it('creates the sign schema with its sixty-eight tables', async () => {
     const r = await db.query(
       `SELECT table_name FROM information_schema.tables WHERE table_schema = 'sign'`,
     );
@@ -157,6 +157,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('DOC-3 esign schem
         // Aramo Sign Mobile M-A13 R-1b — the append-only corrected reissue.
         'ExecutedDocumentReissue',
         'ExecutionCertificateReissue',
+        // SIGN-CORRECT-1 A2 — signing paused while the sender corrects.
+        'SignEnvelopeCorrectionPause',
       ].sort(),
     );
   });
