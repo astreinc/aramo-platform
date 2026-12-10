@@ -7806,7 +7806,6 @@
     "mobile/sign/src/features/inbox/AgreementRowItem.tsx",
     "mobile/sign/src/features/inbox/FilterSheet.tsx",
     "mobile/sign/src/features/inbox/PurgeControls.tsx",
-    "mobile/sign/src/features/inbox/StatusChips.tsx",
     "mobile/sign/src/features/inbox/SwipeActions.tsx",
     "mobile/sign/src/features/inbox/__tests__/AgreementRowItem.test.tsx",
     "mobile/sign/src/features/inbox/__tests__/PurgeControls.test.tsx",

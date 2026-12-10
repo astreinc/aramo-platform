@@ -1,55 +1,52 @@
-// "Filter agreements" sheet (handoff §2A; M-A4 §3.2): a Status list and a Last activity
-// list with checkmarks, and Done. Selections apply immediately; Done closes.
-// M-A12 W1-D.2: the Status list has Voided/Canceled, and a "Sort by" list (newest,
-// oldest, name A–Z, status).
+// "Filter agreements" sheet — LIST-MODEL-1 (Directive v1.0 LOCKED 2026-12-10) LM-4 (§3.8): the
+// same layers as Sign web, one sheet: Views (incl. Deleted) · Status (pick several, only those
+// possible in the view) · Quick views (pick one) · Date and its basis · Sender (Business, for
+// people who may read the whole organization). Choices are a draft until Apply; Clear all resets
+// every filter and keeps the view. Labels are the shared model's (@aramo/sign-client).
+import {
+  AGREEMENT_VIEWS,
+  DATE_LABEL,
+  DATE_RANGES,
+  FILTER_PANEL_COPY,
+  QUICK_LABEL,
+  QUICK_VIEWS,
+  STATUS_LABEL,
+  VIEW_LABEL,
+  clearFilters,
+  statusesForView,
+  type AgreementStatus,
+  type AgreementsQuery,
+} from '@aramo/sign-client';
+import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Button } from '../../components/Button';
 import { Sheet } from '../../components/Sheet';
 import { useTheme } from '../../theme';
-import {
-  FILTER_HEADING,
-  FILTERS,
-  RANGE_LABEL,
-  RANGES,
-  SORT_LABEL,
-  SORTS,
-  type ListFilter,
-  type ListRange,
-  type ListSort,
-} from './agreementsModel';
 
 function OptionList<K extends string>({
   title,
   options,
-  value,
-  onChange,
+  isOn,
+  onPress,
   testIDPrefix,
+  multi = false,
 }: {
   readonly title: string;
   readonly options: readonly { readonly key: K; readonly label: string }[];
-  readonly value: K;
-  readonly onChange: (k: K) => void;
+  readonly isOn: (k: K) => boolean;
+  readonly onPress: (k: K) => void;
   readonly testIDPrefix: string;
+  readonly multi?: boolean;
 }) {
   const t = useTheme();
   return (
     <View style={{ gap: 6 }}>
-      <Text
-        accessibilityRole="header"
-        style={[
-          styles.section,
-          {
-            color: t.color.textSecondary,
-            fontFamily: t.font.family,
-            textTransform: 'uppercase',
-          },
-        ]}
-      >
+      <Text accessibilityRole="header" style={[styles.section, { color: t.color.textSecondary, fontFamily: t.font.family, textTransform: 'uppercase' }]}>
         {title}
       </Text>
       <View
-        accessibilityRole="radiogroup"
+        accessibilityRole={multi ? undefined : 'radiogroup'}
         style={[
           styles.group,
           {
@@ -61,34 +58,23 @@ function OptionList<K extends string>({
         ]}
       >
         {options.map((o, i) => {
-          const on = o.key === value;
+          const on = isOn(o.key);
           return (
             <Pressable
               key={o.key}
               testID={`${testIDPrefix}-${o.key}`}
-              onPress={() => onChange(o.key)}
-              accessibilityRole="radio"
+              onPress={() => onPress(o.key)}
+              accessibilityRole={multi ? 'checkbox' : 'radio'}
               accessibilityState={{ checked: on }}
               accessibilityLabel={o.label}
               style={[
                 styles.option,
                 { minHeight: t.size.minTouch },
-                i < options.length - 1
-                  ? {
-                      borderBottomWidth: t.size.separatorWidth,
-                      borderBottomColor: t.color.separator,
-                    }
-                  : null,
+                i < options.length - 1 ? { borderBottomWidth: t.size.separatorWidth, borderBottomColor: t.color.separator } : null,
               ]}
             >
-              <Text
-                style={{ flex: 1, color: t.color.text, fontSize: 16, fontFamily: t.font.family }}
-              >
-                {o.label}
-              </Text>
-              <Text style={{ color: t.color.accent, fontSize: 17, fontWeight: '600' }}>
-                {on ? '✓' : ''}
-              </Text>
+              <Text style={{ flex: 1, color: t.color.text, fontSize: 16, fontFamily: t.font.family }}>{o.label}</Text>
+              <Text style={{ color: t.color.accent, fontSize: 17, fontWeight: '600' }}>{on ? '✓' : ''}</Text>
             </Pressable>
           );
         })}
@@ -99,50 +85,92 @@ function OptionList<K extends string>({
 
 export function FilterSheet({
   visible,
-  filter,
-  range,
-  onFilter,
-  onRange,
+  query,
+  senders,
+  showSender,
+  onApply,
   onClose,
-  sort,
-  onSort,
 }: {
   readonly visible: boolean;
-  readonly filter: ListFilter;
-  readonly range: ListRange;
-  readonly onFilter: (f: ListFilter) => void;
-  readonly onRange: (r: ListRange) => void;
+  readonly query: AgreementsQuery;
+  /** The people the server named for the Sender filter (Business, read-all). */
+  readonly senders: ReadonlyArray<{ readonly id: string; readonly name: string }>;
+  readonly showSender: boolean;
+  readonly onApply: (q: AgreementsQuery) => void;
   readonly onClose: () => void;
-  /** M-A12 W1-D.2 — the list order. */
-  readonly sort?: ListSort;
-  readonly onSort?: (s: ListSort) => void;
 }) {
+  const [draft, setDraft] = useState(query);
+  // Each opening starts from the list's current state.
+  const [wasVisible, setWasVisible] = useState(visible);
+  if (visible !== wasVisible) {
+    setWasVisible(visible);
+    if (visible) setDraft(query);
+  }
+  const statuses = statusesForView(draft.view);
+  const toggleStatus = (s: AgreementStatus) =>
+    setDraft((d) => ({ ...d, statuses: d.statuses.includes(s) ? d.statuses.filter((x) => x !== s) : [...d.statuses, s] }));
+
   return (
     <Sheet visible={visible} onClose={onClose} title="Filter agreements">
       <OptionList
-        title="Status"
-        options={FILTERS.map((k) => ({ key: k, label: FILTER_HEADING[k] }))}
-        value={filter}
-        onChange={onFilter}
+        title="Views"
+        options={AGREEMENT_VIEWS.map((k) => ({ key: k, label: VIEW_LABEL[k] }))}
+        isOn={(k) => draft.view === k}
+        // A status the new view cannot have is dropped (§3.2).
+        onPress={(view) => setDraft((d) => ({ ...d, view, statuses: d.statuses.filter((s) => statusesForView(view).includes(s)) }))}
+        testIDPrefix="filter-view"
+      />
+      <OptionList
+        title={FILTER_PANEL_COPY.status}
+        multi
+        options={statuses.map((k) => ({ key: k, label: STATUS_LABEL[k] }))}
+        isOn={(k) => draft.statuses.includes(k)}
+        onPress={toggleStatus}
         testIDPrefix="filter-status"
       />
       <OptionList
-        title="Last activity"
-        options={RANGES.map((k) => ({ key: k, label: RANGE_LABEL[k] }))}
-        value={range}
-        onChange={onRange}
-        testIDPrefix="filter-range"
+        title={FILTER_PANEL_COPY.quick}
+        options={[{ key: 'none' as const, label: 'None' }, ...QUICK_VIEWS.map((k) => ({ key: k, label: QUICK_LABEL[k] }))]}
+        isOn={(k) => (k === 'none' ? draft.quick === null : draft.quick === k)}
+        onPress={(k) => setDraft((d) => ({ ...d, quick: k === 'none' ? null : k }))}
+        testIDPrefix="filter-quick"
       />
-      {sort && onSort ? (
+      <OptionList
+        title={FILTER_PANEL_COPY.date}
+        options={DATE_RANGES.map((k) => ({ key: k, label: DATE_LABEL[k] }))}
+        isOn={(k) => draft.date === k}
+        onPress={(date) => setDraft((d) => ({ ...d, date }))}
+        testIDPrefix="filter-date"
+      />
+      <OptionList
+        title="Date based on"
+        options={(['activity', 'sent'] as const).map((k) => ({ key: k, label: FILTER_PANEL_COPY.dateBasis[k] }))}
+        isOn={(k) => draft.dateBasis === k}
+        onPress={(dateBasis) => setDraft((d) => ({ ...d, dateBasis }))}
+        testIDPrefix="filter-basis"
+      />
+      {showSender ? (
         <OptionList
-          title="Sort by"
-          options={SORTS.map((k) => ({ key: k, label: SORT_LABEL[k] }))}
-          value={sort}
-          onChange={onSort}
-          testIDPrefix="filter-sort"
+          title={FILTER_PANEL_COPY.sender}
+          options={[
+            { key: 'any', label: FILTER_PANEL_COPY.senderAny },
+            { key: 'me', label: FILTER_PANEL_COPY.senderMe },
+            ...senders.map((s) => ({ key: s.id, label: s.name })),
+          ]}
+          isOn={(k) => draft.sender === k}
+          onPress={(sender) => setDraft((d) => ({ ...d, sender }))}
+          testIDPrefix="filter-sender"
         />
       ) : null}
-      <Button testID="filter-done" title="Done" onPress={onClose} />
+      <Button
+        testID="filter-apply"
+        title={FILTER_PANEL_COPY.apply}
+        onPress={() => {
+          onApply({ ...draft, cursor: null });
+          onClose();
+        }}
+      />
+      <Button testID="filter-clear" title={FILTER_PANEL_COPY.clearAll} variant="text" onPress={() => setDraft(clearFilters(draft))} />
     </Sheet>
   );
 }

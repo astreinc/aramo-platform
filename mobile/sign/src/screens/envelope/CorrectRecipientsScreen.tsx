@@ -69,9 +69,11 @@ export function CorrectRecipientsScreen({ route, navigation }: Props) {
   }, [pause.kind, workspace, envelopeId, toast, navigation]);
   // Leaving without saving ends the pause (on unmount only, never on a re-render).
   const held = useRef(false);
-  held.current = pause.kind === 'held';
   const leave = useRef(() => cancelCorrection(workspace, envelopeId));
-  leave.current = () => cancelCorrection(workspace, envelopeId);
+  useEffect(() => {
+    held.current = pause.kind === 'held';
+    leave.current = () => cancelCorrection(workspace, envelopeId);
+  }, [pause.kind, workspace, envelopeId]);
   useEffect(
     () => () => {
       if (held.current && !saved.current) void leave.current();

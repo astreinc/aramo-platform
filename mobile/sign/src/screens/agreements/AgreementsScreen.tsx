@@ -1,12 +1,12 @@
-// Agreements tab under the shared top bar (handoff §2A, §4.2, §4.10; M-A4 §1.2, §3;
-// directive §5, §7 C-3, C-12). One list for what the user sent
-// (GET /v1/sign/sender/envelopes) and what they received and claimed (GET /v1/sign/inbox),
-// plus local drafts: status chips All · Needs me · Waiting for others · Drafts · Completed,
-// a "{filter} · {range}" header row with the Filter sheet (last activity, filtered on the
-// device), and rows with swipe actions by state. Cached data shows offline
-// ("Offline · showing saved data").
+// Agreements tab under the shared top bar (handoff §2A, §4.2, §4.10; M-A4 §1.2, §3).
+// LIST-MODEL-1 (Directive v1.0 LOCKED 2026-12-10) LM-4 (§3.8) — one list read from the server
+// (GET /v1/sign/sender/agreements: sent and received merged, filtered and paged by the ONE list
+// model, as Sign web), plus the drafts saved on this phone. A search bar; the filter sheet with
+// Views (incl. Deleted), Status, Quick views, Date and Sender; the active filters as chips under
+// the search; the folder chips. The old status chip row and the end-of-list "Deleted" link are
+// gone: Deleted is a view. Cached pages show offline ("Offline · showing saved data").
 import { useFocusEffect, useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   FlatList,
   Pressable,
@@ -19,30 +19,30 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 
+import {
+  DATE_LABEL,
+  LIST_EMPTY,
+  QUICK_LABEL,
+  VIEW_LABEL,
+  activeFilterChips,
+  matchesAgreementsQuery,
+  type AgreementsQuery,
+} from '@aramo/sign-client';
+import { useQueryClient } from '@tanstack/react-query';
+
+import { useServices } from '../../app/ServicesContext';
 import { Banner, OfflineBanner } from '../../components/Banner';
+import { useToast } from '../../components/Toast';
 import { Card } from '../../components/Card';
 import { TopBar } from '../../components/TopBar';
-import {
-  asListFilter,
-  asListRange,
-  countFor,
-  DEFAULT_RANGE,
-  EMPTY_STATE,
-  filterAgreements,
-  sortAgreements,
-  SORT_LABEL,
-  type ListSort,
-  listHeading,
-  mergeAgreements,
-  needsSignatureSummary,
-  shortDate,
-  type AgreementRow,
-  type ListFilter,
-  type ListRange,
-} from '../../features/inbox/agreementsModel';
+import { mergeAgreements, needsSignatureSummary, shortDate, type AgreementRow } from '../../features/inbox/agreementsModel';
+import { queryFromRoute, rowsOfPages, useAgreements } from '../../features/inbox/agreementsList';
+import { ActiveFilterChips } from '../../features/inbox/ActiveFilterChips';
+import { DELETED_COPY, restoreInboxItem } from '../../features/inbox/deletedInbox';
+import { restoreSentEnvelope } from '../../features/inbox/sentDeleted';
+import type { InboxItem, SenderListItem } from '../../features/inbox/types';
 import { AgreementRowItem } from '../../features/inbox/AgreementRowItem';
 import { FilterSheet } from '../../features/inbox/FilterSheet';
-import { StatusChips } from '../../features/inbox/StatusChips';
 import { SwipeActions } from '../../features/inbox/SwipeActions';
 import { useRowActions } from '../../features/inbox/useRowActions';
 import { allowanceChipText, allowanceModel, limitBanner } from '../../features/inbox/allowance';
@@ -51,15 +51,16 @@ import {
   useFolders,
   useInbox,
   useLocalDrafts,
+  signKeys,
   useOnline,
   useRecheckOnline,
   useSenderContext,
-  useSenderEnvelopes,
 } from '../../features/inbox/queries';
 import { EmptyState } from '../../features/inbox/ui';
 import { FolderChips } from '../../features/folders/FolderChips';
 import { ManageFoldersSheet, MoveToFolderSheet } from '../../features/folders/FolderSheets';
 import { chosenFolder, folderTargetFor, inFolder } from '../../features/folders/foldersModel';
+import { DeletedInboxView } from './DeletedInboxScreen';
 import type { FolderTarget } from '../../features/folders/foldersApi';
 import { consumeSearchFocus } from '../../features/shell/searchFocus';
 import { useFloatingBarSpace } from '../../navigation/FloatingTabBar';
@@ -74,67 +75,102 @@ export function AgreementsScreen() {
   const route = useRoute<RouteProp<MainTabParamList, 'Agreements'>>();
   const online = useOnline();
   const recheckOnline = useRecheckOnline();
-  const sent = useSenderEnvelopes();
+  const { workspace } = useServices();
+  const qc = useQueryClient();
+  const toast = useToast();
   const inbox = useInbox();
   const billing = useBillingAccount();
   const ctx = useSenderContext();
   const local = useLocalDrafts();
   // SIGN-FREE-PARITY-1 S7 — the user's own folders: a chip filter, management, Move to folder.
   const folders = useFolders();
-  const [folderId, setFolderId] = useState<string | null>(null);
   const [manageOpen, setManageOpen] = useState(false);
   const [moving, setMoving] = useState<FolderTarget | null>(null);
+  // LM-4 — the list state is the shared model's query (the same parameters as web's URL).
+  const [query, setQueryState] = useState<AgreementsQuery>(() => queryFromRoute(route.params));
+  const [text, setText] = useState(query.q);
+  const setQuery = useCallback((q: AgreementsQuery) => {
+    setQueryState({ ...q, cursor: null });
+    setText(q.q);
+  }, []);
+  // A navigation to Agreements with a list state (e.g. "Saved to Drafts", a Home card) selects it.
+  const routeKey = JSON.stringify(route.params ?? null);
+  const [seenRoute, setSeenRoute] = useState(routeKey);
+  if (routeKey !== seenRoute) {
+    setSeenRoute(routeKey);
+    if (route.params) {
+      const next = queryFromRoute(route.params);
+      setQueryState(next);
+      setText(next.q);
+    }
+  }
+  // Search asks the server after a short pause.
+  useEffect(() => {
+    if (text === query.q) return undefined;
+    const h = setTimeout(() => setQueryState((q) => ({ ...q, q: text, cursor: null })), 300);
+    return () => clearTimeout(h);
+  }, [text, query.q]);
   // A folder deleted elsewhere is no longer chosen: the list shows every folder again.
-  const folder = chosenFolder(folders.data?.items, folderId);
-  // The route's filter / range (navigation types) map onto the list's own types here.
-  const paramFilter = asListFilter(route.params?.filter);
-  const paramRange = asListRange(route.params?.range);
-  const [filter, setFilter] = useState<ListFilter>(paramFilter ?? 'all');
-  const [range, setRange] = useState<ListRange>(paramRange ?? DEFAULT_RANGE);
+  const folder = chosenFolder(folders.data?.items, query.folder);
+  const folderGone = folders.data !== undefined && query.folder !== null && folder === null;
+  const effective = useMemo(() => (folderGone ? { ...query, folder: null } : query), [folderGone, query]);
+  const list = useAgreements(effective);
   const [filterOpen, setFilterOpen] = useState(false);
-  const [sort, setSort] = useState<ListSort>('newest');
-  const [query, setQuery] = useState('');
   const [refreshing, setRefreshing] = useState(false);
+  const [busyId, setBusyId] = useState<string | null>(null);
   const searchRef = useRef<TextInput>(null);
   const barSpace = useFloatingBarSpace();
-  // A navigation to Agreements with a filter (e.g. "Saved to Drafts") selects it.
-  const [seen, setSeen] = useState({ filter: paramFilter, range: paramRange });
-  if (paramFilter !== seen.filter || paramRange !== seen.range) {
-    setSeen({ filter: paramFilter, range: paramRange });
-    if (paramFilter) setFilter(paramFilter);
-    if (paramRange) setRange(paramRange);
-  }
   const rowActions = useRowActions();
+  const deletedView = effective.view === 'deleted';
 
-  // Local drafts change outside the query cache (Send flow): re-read on focus.
+  // Local drafts change outside the query cache (Send flow): re-read on focus; the list too
+  // (signing a received item changes it without touching the sender lists).
   const refetchLocal = local.refetch;
+  const refetchList = list.refetch;
   useFocusEffect(
     useCallback(() => {
       void refetchLocal();
+      void refetchList();
       // The top bar's search pill on Home asked for the search field (searchFocus.ts).
       if (consumeSearchFocus()) setTimeout(() => searchRef.current?.focus(), 0);
-    }, [refetchLocal]),
+    }, [refetchLocal, refetchList]),
   );
 
-  const rows = useMemo(
-    () => mergeAgreements(sent.data?.items ?? [], inbox.data ?? null, local.data ?? []),
-    [sent.data, inbox.data, local.data],
+  const pages = list.data?.pages;
+  // 403 — the caller may not read sent envelopes: the inbox alone, by the same shared rule.
+  const forbidden = pages !== undefined && pages[0] === null;
+  const serverRows = useMemo(() => rowsOfPages(pages), [pages]);
+  const fallbackRows = useMemo(
+    () => (forbidden ? inFolder(mergeAgreements(null, inbox.data ?? null), effective.folder).filter((r) => matchesAgreementsQuery(r, effective)) : []),
+    [forbidden, inbox.data, effective],
   );
-  const visible = useMemo(
-    () => sortAgreements(filterAgreements(inFolder(rows, folder?.id ?? null), filter, query, range), sort),
-    [rows, folder, filter, query, range, sort],
+  // The drafts saved on this phone (never on the server) lead the list when the query allows them.
+  const localRows = useMemo(
+    () =>
+      effective.folder === null && !deletedView && effective.sender === 'any'
+        ? mergeAgreements(null, null, local.data ?? []).filter((r) => matchesAgreementsQuery(r, effective))
+        : [],
+    [local.data, effective, deletedView],
   );
+  const visible = useMemo(() => [...localRows, ...(forbidden ? fallbackRows : serverRows)], [localRows, forbidden, fallbackRows, serverRows]);
+  const senders = pages?.[0]?.senders ?? [];
+  const showSender = ctx.data?.workspace === 'sign' && ctx.data.permissions.read_all === true;
+  const senderName = senders.find((x) => x.id === effective.sender)?.name ?? null;
+  const activeCount = activeFilterChips(effective, { senderName }).length;
+  const filtered = effective.statuses.length > 0 || effective.quick !== null || effective.q.trim() !== '' || effective.sender !== 'any';
+
+  const rows = useMemo(() => mergeAgreements(null, inbox.data ?? null), [inbox.data]);
   const needs = needsSignatureSummary(rows);
   const allowance = allowanceModel(billing.data ?? null);
   const banner = limitBanner(allowance);
-  const loading = (sent.isPending || inbox.isPending) && rows.length === 0;
-  const failed = (sent.isError || inbox.isError) && rows.length === 0;
+  const loading = list.isPending && visible.length === 0;
+  const failed = list.isError && visible.length === 0;
 
   async function refresh(): Promise<void> {
     setRefreshing(true);
     await Promise.allSettled([
       recheckOnline(),
-      sent.refetch(),
+      list.refetch(),
       inbox.refetch(),
       billing.refetch(),
       local.refetch(),
@@ -142,6 +178,22 @@ export function AgreementsScreen() {
       folders.refetch(),
     ]);
     setRefreshing(false);
+  }
+
+  // Deleted view (WEB-DELETED-1 groups, APP-DELETED-1 / M-A17 Restore): the server's rows.
+  async function restoreReceived(item: InboxItem): Promise<void> {
+    setBusyId(item.id);
+    const outcome = await restoreInboxItem(workspace, item.id);
+    setBusyId(null);
+    toast.show(DELETED_COPY[outcome]);
+    if (outcome !== 'failed') await Promise.all([qc.invalidateQueries({ queryKey: signKeys.inbox }), qc.invalidateQueries({ queryKey: signKeys.senderList })]);
+  }
+  async function restoreSent(item: SenderListItem): Promise<void> {
+    setBusyId(item.id);
+    const r = await restoreSentEnvelope(workspace, item.id);
+    setBusyId(null);
+    toast.show(r.message);
+    await qc.invalidateQueries({ queryKey: signKeys.senderList });
   }
 
   function open(row: AgreementRow): void {
@@ -160,7 +212,8 @@ export function AgreementsScreen() {
 
   const header = (
     <View style={{ gap: 12, paddingBottom: 8 }}>
-      <TopBar search={{ value: query, onChangeText: setQuery }} searchInputRef={searchRef} />
+      <TopBar search={{ value: text, onChangeText: setText }} searchInputRef={searchRef} />
+      <ActiveFilterChips query={effective} senderName={senderName} onChange={setQuery} />
       {allowance ? (
         <View
           style={[styles.pad, styles.chip]}
@@ -184,7 +237,7 @@ export function AgreementsScreen() {
           <Banner title={banner.title} body={banner.body} />
         </View>
       ) : null}
-      {needs.count > 0 && filter !== 'needs_me' && needs.newest ? (
+      {needs.count > 0 && effective.quick !== 'action_required' && !deletedView && needs.newest ? (
         <View style={styles.pad}>
           <View
             testID="needs-card"
@@ -247,9 +300,13 @@ export function AgreementsScreen() {
           </View>
         </View>
       ) : null}
-      <StatusChips value={filter} onChange={setFilter} needsCount={countFor(rows, 'needs_me')} />
       {folders.data ? (
-        <FolderChips folders={folders.data.items} value={folder?.id ?? null} onChange={setFolderId} onManage={() => setManageOpen(true)} />
+        <FolderChips
+          folders={folders.data.items}
+          value={folder?.id ?? null}
+          onChange={(id) => setQuery({ ...effective, folder: id, view: id !== null && effective.view === 'deleted' ? 'all' : effective.view })}
+          onManage={() => setManageOpen(true)}
+        />
       ) : null}
       <View
         style={[
@@ -274,13 +331,13 @@ export function AgreementsScreen() {
             fontFamily: t.font.family,
           }}
         >
-          {sort === 'newest' ? listHeading(filter, range) : `${listHeading(filter, range)} · ${SORT_LABEL[sort]}`}
+          {`${effective.quick !== null ? QUICK_LABEL[effective.quick] : VIEW_LABEL[effective.view]} · ${DATE_LABEL[effective.date]}`}
         </Text>
         <Pressable
           testID="agreements-filter"
           onPress={() => setFilterOpen(true)}
           accessibilityRole="button"
-          accessibilityLabel="Filter agreements"
+          accessibilityLabel={activeCount > 0 ? `Filter agreements, ${activeCount} active` : 'Filter agreements'}
           style={[styles.filterButton, { minWidth: t.size.minTouch, minHeight: t.size.minTouch }]}
         >
           <Svg
@@ -301,15 +358,35 @@ export function AgreementsScreen() {
 
   const empty = loading ? null : failed ? (
     <EmptyState title="Couldn’t load agreements" body="Pull down to try again." />
-  ) : query.trim() ? (
-    <EmptyState {...EMPTY_STATE.search} />
-  ) : folder !== null && inFolder(rows, folder.id).length === 0 ? (
+  ) : filtered ? (
+    <EmptyState {...LIST_EMPTY.filtered} />
+  ) : folder !== null ? (
     <EmptyState title={`Nothing in ${folder.name}`} body="Press and hold an agreement to move it here." />
-  ) : filterAgreements(rows, filter).length > 0 ? (
-    <EmptyState {...EMPTY_STATE.range} />
   ) : (
-    <EmptyState {...EMPTY_STATE[filter]} />
+    <EmptyState {...LIST_EMPTY[effective.view]} />
   );
+
+  if (deletedView) {
+    const sentDeleted = visible.flatMap((r) => (r.kind === 'sent' ? [r.item] : []));
+    const receivedDeleted = visible.flatMap((r) => (r.kind === 'received' ? [r.item] : []));
+    return (
+      <View style={{ flex: 1, backgroundColor: t.color.screen, paddingTop: insets.top }}>
+        {header}
+        <DeletedInboxView
+          items={list.isPending ? null : receivedDeleted}
+          loading={list.isPending}
+          failed={list.isError}
+          online={online}
+          busyId={busyId}
+          refreshing={refreshing}
+          onRefresh={() => void refresh()}
+          onRestore={(i) => void restoreReceived(i)}
+          sent={{ items: forbidden ? null : list.isPending ? undefined : sentDeleted, loading: list.isPending, failed: list.isError, onRestore: (i) => void restoreSent(i) }}
+        />
+        <FilterSheet visible={filterOpen} query={effective} senders={senders} showSender={showSender} onApply={setQuery} onClose={() => setFilterOpen(false)} />
+      </View>
+    );
+  }
 
   return (
     <View style={{ flex: 1, backgroundColor: t.color.screen, paddingTop: insets.top }}>
@@ -350,36 +427,15 @@ export function AgreementsScreen() {
             tintColor={t.color.accent}
           />
         }
-        // M-A17 (UAT SIG-15) — the recipient's own Deleted folder, with Restore (the web:
-        // Waiting for me → "Show deleted").
-        ListFooterComponent={
-          loading ? null : (
-            <Pressable
-              testID="agreements-deleted"
-              onPress={() => navigation.navigate('DeletedInbox')}
-              accessibilityRole="button"
-              accessibilityHint="Envelopes you deleted from your inbox, which you can restore"
-              style={{ minHeight: t.size.minTouch, alignItems: 'center', justifyContent: 'center', marginTop: 12 }}
-            >
-              <Text style={{ color: t.color.accent, fontSize: 15, fontWeight: '600', fontFamily: t.font.family }}>
-                Deleted
-              </Text>
-            </Pressable>
-          )
-        }
+        // LM-4 — the next server page as the list nears its end.
+        onEndReached={() => {
+          if (list.hasNextPage && !list.isFetchingNextPage) void list.fetchNextPage();
+        }}
+        onEndReachedThreshold={0.5}
         contentContainerStyle={{ paddingBottom: barSpace }}
         keyboardShouldPersistTaps="handled"
       />
-      <FilterSheet
-        visible={filterOpen}
-        filter={filter}
-        range={range}
-        onFilter={setFilter}
-        onRange={setRange}
-        onClose={() => setFilterOpen(false)}
-        sort={sort}
-        onSort={setSort}
-      />
+      <FilterSheet visible={filterOpen} query={effective} senders={senders} showSender={showSender} onApply={setQuery} onClose={() => setFilterOpen(false)} />
       {rowActions.sheets}
       <ManageFoldersSheet visible={manageOpen} onClose={() => setManageOpen(false)} />
       <MoveToFolderSheet target={moving} onClose={() => setMoving(null)} />

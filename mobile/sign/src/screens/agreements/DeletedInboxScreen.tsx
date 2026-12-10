@@ -1,4 +1,5 @@
-// The Deleted folder, reached from the foot of Agreements. Two groups:
+// The Deleted view of Agreements (LIST-MODEL-1 LM-4: a view, chosen in the filter sheet; the
+// rows are the server's agreements page for view=deleted). Two groups:
 //   - Sent by me (APP-DELETED-1, LOCKED 2026-11-27; UAT DEL-09): envelopes the user sent and moved
 //     to Deleted (GET /v1/sign/sender/envelopes?folder=deleted), with Restore when the server's
 //     `actions.restore` allows — as Sign web's Envelopes → Deleted. Hidden only for the user's
@@ -8,24 +9,17 @@
 // Each group loads, fails and refreshes on its own. A user who may not read sent envelopes (403)
 // sees the Received group only, as before.
 import { DELETED_GROUPS_COPY, ENVELOPE_DELETE_COPY, senderActionsOf } from '@aramo/sign-client';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState, type ReactNode } from 'react';
+import { type ReactNode } from 'react';
 import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { useServices } from '../../app/ServicesContext';
 import { OfflineBanner } from '../../components/Banner';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
-import { useToast } from '../../components/Toast';
-import { DELETED_COPY, fetchDeletedInbox, restoreInboxItem } from '../../features/inbox/deletedInbox';
-import { signKeys, useOnline } from '../../features/inbox/queries';
-import { fetchDeletedSent, restoreSentEnvelope } from '../../features/inbox/sentDeleted';
+import { DELETED_COPY } from '../../features/inbox/deletedInbox';
 import type { InboxItem, SenderListItem } from '../../features/inbox/types';
 import { EmptyState } from '../../features/inbox/ui';
 import { useTheme } from '../../theme';
-
-export const deletedInboxKey = [...signKeys.inbox, 'deleted'] as const;
 
 const SENT_STATUS: Record<string, string> = {
   COMPLETED: 'Completed',
@@ -33,56 +27,6 @@ const SENT_STATUS: Record<string, string> = {
   VOIDED: 'Voided',
   EXPIRED: 'Expired',
 };
-
-export function DeletedInboxScreen() {
-  const { workspace } = useServices();
-  const qc = useQueryClient();
-  const toast = useToast();
-  const online = useOnline();
-  const deleted = useQuery({ queryKey: deletedInboxKey, queryFn: () => fetchDeletedInbox(workspace) });
-  const sent = useQuery({ queryKey: signKeys.deletedSent, queryFn: () => fetchDeletedSent(workspace) });
-  const [busyId, setBusyId] = useState<string | null>(null);
-
-  async function restore(item: InboxItem): Promise<void> {
-    setBusyId(item.id);
-    const outcome = await restoreInboxItem(workspace, item.id);
-    setBusyId(null);
-    toast.show(DELETED_COPY[outcome]);
-    // Restored (or already gone): refresh both the inbox and this list.
-    if (outcome !== 'failed') await qc.invalidateQueries({ queryKey: signKeys.inbox });
-  }
-
-  async function restoreSent(item: SenderListItem): Promise<void> {
-    setBusyId(item.id);
-    const r = await restoreSentEnvelope(workspace, item.id);
-    setBusyId(null);
-    toast.show(r.message);
-    // Restored or refused: the sender lists (this group included) show the server's current answer.
-    await qc.invalidateQueries({ queryKey: signKeys.senderList });
-  }
-
-  return (
-    <DeletedInboxView
-      items={deleted.data ?? null}
-      loading={deleted.isPending}
-      failed={deleted.isError}
-      online={online}
-      busyId={busyId}
-      refreshing={deleted.isRefetching || sent.isRefetching}
-      onRefresh={() => {
-        void deleted.refetch();
-        void sent.refetch();
-      }}
-      onRestore={(i) => void restore(i)}
-      sent={{
-        items: sent.data === undefined ? undefined : sent.data,
-        loading: sent.isPending,
-        failed: sent.isError,
-        onRestore: (i) => void restoreSent(i),
-      }}
-    />
-  );
-}
 
 export interface DeletedSentGroup {
   /** undefined while loading; null when the user may not read sent envelopes (group hidden). */
