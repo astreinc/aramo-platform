@@ -45,7 +45,7 @@ describe('badgeText', () => {
 describe('menuItems', () => {
   it('Account · Notifications · Settings without the templates capability', () => {
     const items = menuItems({ context: ctx(), unread: 0 });
-    expect(items.map((i) => i.label)).toEqual(['Account', 'Tasks', 'Notifications', 'Settings']);
+    expect(items.map((i) => i.label)).toEqual(['Account', 'Needs your signature', 'Notifications', 'Settings']);
     expect(items.find((i) => i.key === 'settings')?.route).toEqual({
       name: 'Account',
       params: { section: 'settings' },
@@ -59,7 +59,7 @@ describe('menuItems', () => {
     });
     expect(menuItems({ context: on, unread: 0 }).map((i) => i.label)).toEqual([
       'Account',
-      'Tasks',
+      'Needs your signature',
       'Templates',
       'Notifications',
       'Settings',
@@ -73,7 +73,8 @@ describe('menuItems', () => {
 
   it('M-A12: Tasks carries the needs-me count; Personal always sees Templates (plans prompt)', () => {
     const items = menuItems({ context: ctx(), unread: 0, needs: 3 });
-    expect(items.find((i) => i.key === 'tasks')).toMatchObject({ badge: '3', route: { name: 'Tasks' } });
+    // LIST-MODEL-1 LM-5 — the Tasks screen is folded into Agreements · Action required.
+    expect(items.find((i) => i.key === 'tasks')).toMatchObject({ badge: '3', route: { name: 'Agreements', query: 'quick=action_required&date=all' } });
     const personal = ctx({ tenant: { ...CTX_OWNER.tenant, kind: 'PERSONAL' } });
     expect(menuItems({ context: personal, unread: 0 }).find((i) => i.key === 'templates')?.upgrade).toBe(true);
   });

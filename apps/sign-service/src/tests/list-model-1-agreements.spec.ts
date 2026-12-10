@@ -101,3 +101,26 @@ describe('GET /v1/sign/sender/agreements', () => {
     ]);
   });
 });
+
+describe('GET /v1/sign/sender/agreements/home (LM-5, §3.9)', () => {
+  it('each card counts exactly what its list shows (the same rule over the same rows)', async () => {
+    const s = service(
+      [
+        sent('d1', 'DRAFT', { sent_at: null }),
+        sent('w1', 'IN_PROGRESS', { envelope_expires_at: new Date(NOW.getTime() + 30 * 3_600_000).toISOString() }),
+        sent('c1', 'COMPLETED', { last_activity_at: ago(2) }),
+        sent('c0', 'COMPLETED', { created_at: '2026-11-10T00:00:00.000Z', sent_at: '2026-11-10T00:00:00.000Z', last_activity_at: '2026-11-20T00:00:00.000Z' }),
+        sent('x1', 'DECLINED'),
+        sent('x2', 'EXPIRED'),
+      ],
+      { waiting: [recv('r1', 'SENT', { can_sign: true })] },
+    );
+    const home = await s.svc.home(AUTH, 'req', NOW);
+    expect(home.counts).toEqual({ needs_signature: 1, awaiting: 1, drafts: 1, completed_month: 1, declined_expired: 2, expiring_soon: 1 });
+    expect(s.sentList).toHaveBeenCalledWith(AUTH, { tab: 'all' }, 'req', { limit: AGREEMENTS_SENT_BOUND, facts: true });
+    expect(s.inboxList).toHaveBeenCalledWith(AUTH, undefined, 'req');
+    // The list a card opens returns the same number.
+    expect((await s.svc.list(AUTH, { status: 'DECLINED,EXPIRED', date: 'all' }, 'req', NOW)).total).toBe(2);
+    expect((await s.svc.list(AUTH, { view: 'completed', date: 'month' }, 'req', NOW)).total).toBe(1);
+  });
+});

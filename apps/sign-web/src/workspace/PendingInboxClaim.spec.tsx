@@ -31,7 +31,7 @@ function show() {
         <PendingInboxClaim />
         <Routes>
           <Route path="/sign" element={<p>home</p>} />
-          <Route path="/sign/inbox" element={<p>inbox page</p>} />
+          <Route path="/sign/envelopes" element={<p>agreements page</p>} />
         </Routes>
       </WorkspaceProvider>
     </MemoryRouter>,
@@ -45,12 +45,13 @@ describe('PendingInboxClaim (M-A16)', () => {
     window.sessionStorage.removeItem(INBOX_CLAIM_HANDOFF_KEY);
   });
 
-  it('claims the handed-off token once, removes it and opens Waiting for me', async () => {
+  // LIST-MODEL-1 LM-5 — Waiting for me is folded into Agreements: the claim opens Action required.
+  it('claims the handed-off token once, removes it and opens Agreements · Action required', async () => {
     window.sessionStorage.setItem(INBOX_CLAIM_HANDOFF_KEY, 'tok-9');
     const fetchMock = vi.fn(async () => json({ id: 'b1' }));
     vi.stubGlobal('fetch', fetchMock);
     show();
-    expect(await screen.findByText('inbox page')).toBeInTheDocument();
+    expect(await screen.findByText('agreements page')).toBeInTheDocument();
     expect(window.sessionStorage.getItem(INBOX_CLAIM_HANDOFF_KEY)).toBeNull();
     const claim = fetchMock.mock.calls.find((c) => String(c[0]).endsWith('/v1/sign/inbox/claim')) as unknown as [string, RequestInit] | undefined;
     expect(JSON.parse(String(claim?.[1].body))).toEqual({ token: 'tok-9' });

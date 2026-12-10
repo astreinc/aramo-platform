@@ -89,6 +89,15 @@ export class EsignSenderController {
     return this.run(requestId, () => this.agreements.list(auth, query, requestId));
   }
 
+  // LIST-MODEL-1 LM-5 (§3.9) — the Home / Dashboard card counts, each by the same rule as the
+  // list the card opens (so a card never disagrees with its list).
+  @Get('agreements/home')
+  @Header('Cache-Control', 'no-store')
+  @EsignSenderBoundary(ESIGN_READ_SCOPE)
+  agreementsHome(@AuthContext() auth: AuthContextType, @RequestId() requestId: string) {
+    return this.run(requestId, () => this.agreements.home(auth, requestId));
+  }
+
   @Get('summary')
   @EsignSenderBoundary(ESIGN_READ_SCOPE)
   summary(@AuthContext() auth: AuthContextType, @RequestId() requestId: string) {

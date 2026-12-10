@@ -34,6 +34,8 @@ const SUMMARY = {
   signing_window_days: 7,
 };
 
+const HOME = { needs_signature: 0, awaiting: 6, drafts: 4, completed_month: 1, declined_expired: 1, expiring_soon: 0 };
+
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
 describe('Dashboard summary cards', () => {
@@ -46,6 +48,7 @@ describe('Dashboard summary cards', () => {
       if (url.includes('/auth/sign/session')) return json(SESSION);
       if (url.endsWith('/v1/sign/sender/context')) return json(CTX);
       if (url.endsWith('/v1/sign/sender/summary')) return json(SUMMARY);
+      if (url.endsWith('/v1/sign/sender/agreements/home')) return json({ counts: HOME });
       return json({ items: [], counts: {} });
     });
     vi.stubGlobal('fetch', fetchMock);
@@ -57,20 +60,24 @@ describe('Dashboard summary cards', () => {
     return fetchMock;
   }
 
-  it('links each card to its envelope list', async () => {
+  // LIST-MODEL-1 LM-5 (§3.9) — five cards, each opening Agreements already set, with the server's
+  // count for that exact list; a zero card still shows.
+  it('links each card to its Agreements list with the server count for that list', async () => {
     mount();
     const link = (name: RegExp) => screen.findByRole('link', { name }, { timeout: 5000 });
-    expect(await link(/^Awaiting signatures: 6/)).toHaveAttribute('href', '/personal/envelopes?tab=waiting');
-    expect(await link(/^Requires your action: 4/)).toHaveAttribute('href', '/personal/envelopes?tab=drafts');
-    // WEB-AGREEMENTS-1 WA-3 — Completed is every finished envelope (the shared rule's 'done').
-    expect(await link(/^Completed this month: 1/)).toHaveAttribute('href', '/personal/envelopes?tab=done');
-    expect(await link(/^Declined or expired: 1/)).toHaveAttribute('href', '/personal/envelopes?tab=declined_expired');
+    expect(await link(/^Needs your signature: 0 You’re all caught up/)).toHaveAttribute('href', '/personal/envelopes?quick=action_required&date=all');
+    expect(await link(/^Awaiting signatures: 6/)).toHaveAttribute('href', '/personal/envelopes?quick=waiting_for_others&date=all');
+    expect(await link(/^Drafts to finish: 4/)).toHaveAttribute('href', '/personal/envelopes?view=drafts&date=all');
+    expect(await link(/^Completed this month: 1/)).toHaveAttribute('href', '/personal/envelopes?view=completed&date=month');
+    expect(await link(/^Declined or expired: 1/)).toHaveAttribute('href', '/personal/envelopes?status=DECLINED%2CEXPIRED&date=all');
+    expect(screen.queryByRole('link', { name: /^Requires your action/ })).toBeNull();
+    expect(screen.getByTestId('expiring-see-all')).toHaveAttribute('href', '/personal/envelopes?quick=expiring_soon&date=all');
   });
 
   it('opens the declined-or-expired list from its card', async () => {
     const fetchMock = mount();
     fireEvent.click(await screen.findByRole('link', { name: /^Declined or expired: 1/ }, { timeout: 5000 }));
     // LIST-MODEL-1 LM-3 — the Agreements list asks the server for Status = Declined + Expired.
-    await waitFor(() => expect(fetchMock.mock.calls.some(([u]) => String(u).includes('/v1/sign/sender/agreements?status=DECLINED%2CEXPIRED'))).toBe(true));
+    await waitFor(() => expect(fetchMock.mock.calls.some(([u]) => String(u).includes('/v1/sign/sender/agreements?status=DECLINED%2CEXPIRED&date=all'))).toBe(true));
   });
 });

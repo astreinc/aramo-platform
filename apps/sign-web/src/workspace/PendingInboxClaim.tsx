@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { homeCardParams } from '@aramo/sign-client';
 
 import { takeInboxClaim } from '../inbox-claim-handoff';
 
@@ -23,7 +24,8 @@ export function PendingInboxClaim(): null {
     inboxApi.claim(token).then(
       () => {
         toast('Added to your inbox');
-        nav(`${base}/inbox`);
+        // LIST-MODEL-1 LM-5 — the claimed document shows in Agreements · Action required.
+        nav(`${base}/envelopes?${homeCardParams('needs_signature')}`);
       },
       (e: unknown) => toast(errorMessage(e, 'That document couldn’t be added to your inbox.')),
     );

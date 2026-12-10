@@ -51,8 +51,6 @@ export type RootStackParamList = {
    * from the Add Documents sheet over Home; `start: 'templates'` opens the template picker.
    */
   SelfSign: { start?: 'templates' } | undefined;
-  /** M-A12 W1-D — Tasks: Needs me + Upcoming, with filter and sort (Home "Assigned tasks"). */
-  Tasks: undefined;
   /** M-A12 W1-G — Plans and in-app purchase; `from` sets the reason line and the way back. */
   Plans: { from?: PlansEntry } | undefined;
   /** M-A12 W1-E — the user's own Sign profile. */

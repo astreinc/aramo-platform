@@ -51,6 +51,7 @@ function stubFetch(context: SenderContext | { error: { code: string }; status: n
     if (url.includes('/auth/sign/session')) return json(SESSION);
     if (url.endsWith('/v1/sign/sender/context')) return 'status' in context ? json({ error: context.error }, context.status) : json(context);
     if (url.endsWith('/v1/sign/sender/summary')) return json(SUMMARY);
+    if (url.endsWith('/v1/sign/sender/agreements/home')) return json({ counts: { needs_signature: 0, awaiting: 0, drafts: 0, completed_month: 0, declined_expired: 0, expiring_soon: 0 } });
     if (url.includes('/v1/sign/sender/envelopes')) return json({ items: [{ id: 'e1', subject: 'Vendor NDA — BluePeak', status: 'COMPLETED', created_at: '2026-10-01T00:00:00Z', sent_at: '2026-10-01T00:00:00Z', completed_at: '2026-10-02T00:00:00Z', last_activity_at: '2026-10-02T00:00:00Z', document_count: 1, recipients: [{ id: 's1', name: 'Sam Rivera', email: 'sam@x.test', status: 'SIGNED' }] }], counts: { COMPLETED: 1 } });
     return json({ items: [] });
   });
@@ -621,19 +622,22 @@ describe('recipient inbox', () => {
     expect(screen.getByRole('button', { name: 'Sign' })).toBeInTheDocument();
   });
 
-  it('inside the workspace the inbox keeps the console navigation', async () => {
+  // LIST-MODEL-1 LM-5 (L-3 b) — Waiting for me is folded into Agreements: its old address opens
+  // Agreements · Action required, inside the console, and the menu no longer has it.
+  it('inside the workspace the old inbox address opens Agreements · Action required', async () => {
     const base = stubFetch(ctx());
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (input: RequestInfo | URL) => {
-        if (String(input).endsWith('/v1/sign/inbox')) return json({ waiting: [ITEM], completed: [], other: [] });
-        return base(input);
-      }),
-    );
+    const f = vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input).includes('/v1/sign/sender/agreements?')) {
+        return json({ items: [{ kind: 'received', key: 'r:i1', subject: 'Offer letter', status: 'SENT', activity_at: '2026-10-01T00:00:00Z', item: { ...ITEM, id: 'i1' } }], next_cursor: null, total: 1, counts: { all: 1, drafts: 0, in_progress: 1, completed: 0 }, senders: [] });
+      }
+      return base(input);
+    });
+    vi.stubGlobal('fetch', f);
     renderAt('/sign/inbox');
     expect(await screen.findByText('Offer letter')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Waiting for me/ })).toHaveAttribute('href', '/sign/inbox');
-    expect(screen.getByRole('link', { name: /^Agreements/ })).toBeInTheDocument();
+    expect(f.mock.calls.some(([u]) => String(u).includes('/v1/sign/sender/agreements?quick=action_required&date=all'))).toBe(true);
+    expect(screen.getByTestId('chip-quick')).toHaveTextContent('Action required');
+    expect(screen.queryByRole('link', { name: /Waiting for me/ })).toBeNull();
     expect(screen.queryByRole('link', { name: 'Sign out' })).toBeNull();
   });
 

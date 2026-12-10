@@ -2,7 +2,14 @@
 // mobile Jest (globals only).
 import {
   DEFAULT_QUERY,
+  HOME_CARDS,
   activeFilterChips,
+  homeCardCounts,
+  homeCardParams,
+  homeCardQuery,
+  homeCardSub,
+  readQueryString,
+  toQueryString,
   agreementsQueryParams,
   clearFilters,
   decodeListCursor,
@@ -195,5 +202,42 @@ describe('LM-3 — what the web list reads from the server page', () => {
     expect(pageRangeLabel(25, 25, 112)).toBe('26–50 of 112');
     expect(pageRangeLabel(0, 0, 0)).toBe('0 of 0');
     expect(activeFilterChips(q({ sender: 'u-2' }), { senderName: 'Anu' }).map((c) => c.label)).toEqual(['Sender: Anu']);
+  });
+});
+
+describe('LM-5 — Home / Dashboard cards (§3.9)', () => {
+  it('five cards in order, each opening its list (every date unless the card names one)', () => {
+    expect(HOME_CARDS).toEqual(['needs_signature', 'awaiting', 'drafts', 'completed_month', 'declined_expired']);
+    expect(homeCardParams('needs_signature')).toBe('quick=action_required&date=all');
+    expect(homeCardParams('drafts')).toBe('view=drafts&date=all');
+    expect(homeCardParams('completed_month')).toBe('view=completed&date=month');
+    expect(homeCardParams('declined_expired')).toBe('status=DECLINED%2CEXPIRED&date=all');
+    expect(homeCardParams('expiring_soon')).toBe('quick=expiring_soon&date=all');
+    // The address parses back to the same list.
+    expect(parseAgreementsQuery(readQueryString(homeCardParams('declined_expired')))).toEqual(homeCardQuery('declined_expired'));
+  });
+
+  it('counts are the list rule over the same rows', () => {
+    const c = homeCardCounts(ROWS, NOW);
+    for (const k of [...HOME_CARDS, 'expiring_soon'] as const) expect(c[k]).toBe(ROWS.filter((r) => matchesAgreementsQuery(r, homeCardQuery(k), NOW)).length);
+    expect(c).toMatchObject({ needs_signature: 1, drafts: 1, declined_expired: 2, expiring_soon: 1 });
+  });
+
+  it('a zero card still shows, with "Nothing here" (needs-your-signature: "You’re all caught up")', () => {
+    expect(homeCardSub('needs_signature', 0)).toBe('You’re all caught up');
+    expect(homeCardSub('awaiting', 0)).toBe('Nothing here');
+    expect(homeCardSub('awaiting', 3)).toBe('envelopes in progress');
+  });
+
+  it('"This month" starts on the 1st (UTC)', () => {
+    const at = (iso: string) => mergeAgreements([sent('m1', 'COMPLETED', { created_at: iso, sent_at: iso, last_activity_at: iso })], {});
+    expect(at('2026-12-01T00:00:00.000Z').filter((r) => matchesAgreementsQuery(r, q({ date: 'month' }), NOW))).toHaveLength(1);
+    expect(at('2026-11-30T23:59:59.000Z').filter((r) => matchesAgreementsQuery(r, q({ date: 'month' }), NOW))).toHaveLength(0);
+  });
+
+  it('query strings without URLSearchParams', () => {
+    expect(toQueryString([['status', 'DECLINED,EXPIRED'], ['q', 'a b']])).toBe('status=DECLINED%2CEXPIRED&q=a%20b');
+    const p = readQueryString('?status=DECLINED%2CEXPIRED&q=a+b&x');
+    expect([p.get('status'), p.get('q'), p.get('x'), p.get('none')]).toEqual(['DECLINED,EXPIRED', 'a b', '', null]);
   });
 });

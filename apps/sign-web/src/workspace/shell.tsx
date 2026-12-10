@@ -70,6 +70,8 @@ export function ConsoleShell({ children, scopes }: { children: ReactNode; scopes
     viewItem('completed', 'check'),
     viewItem('deleted', 'trash'),
   ];
+  // LM-5 (L-3 b) — "Waiting for me" is folded into Agreements: received documents are in the
+  // list, and "Action required" is the quick view (the Home card "Needs your signature").
   // SIGN-FREE-PARITY-1 S7 — the user's own folders (both workspaces), then "New folder".
   const { folders } = useFolders();
   const folderGroup: { label: string; items: NavItem[] } = {
@@ -92,8 +94,6 @@ export function ConsoleShell({ children, scopes }: { children: ReactNode; scopes
             { to: base, label: 'Home', icon: 'home', end: true },
             ...agreementItems,
             { to: `${base}/documents`, label: 'Documents', icon: 'doc' },
-            // Sign Unified Product S-7 — documents sent TO this user.
-            { to: `${base}/inbox`, label: 'Waiting for me', icon: 'mail' },
             // TEMPLATE-PRODUCT-1 §8.1 — Templates (the page itself shows Coming soon / the Free
             // plan's upgrade prompt; the server decides).
             { to: `${base}/templates`, label: 'Templates', icon: 'tpl' },
@@ -109,8 +109,6 @@ export function ConsoleShell({ children, scopes }: { children: ReactNode; scopes
           items: [
             { to: base, label: 'Dashboard', icon: 'home', end: true },
             ...agreementItems,
-            // Sign Unified Product S-7 — documents sent TO this user.
-            { to: `${base}/inbox`, label: 'Waiting for me', icon: 'mail' },
             { to: `${base}/templates`, label: 'Templates', icon: 'tpl' },
             { to: `${base}/documents`, label: 'Documents', icon: 'doc' },
             { to: `${base}/contacts`, label: 'Contacts', icon: 'contacts' },

@@ -199,7 +199,7 @@ describe('homeModel', () => {
     const rows = mergeAgreements([sent('DRAFT')], inbox([received({ can_sign: true })]));
     const m = homeModel({ rows, displayName: 'Priya Raman', billing: null });
     expect(m.welcome).toBe('Welcome, Priya');
-    expect(m.tasksHeading).toBe('Assigned tasks (1)');
+    expect(m.tasksHeading).toBe('Needs your signature (1)');
     expect(m.activity).toHaveLength(2);
     expect(m.banner).toBeNull();
   });

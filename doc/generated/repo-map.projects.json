@@ -2868,6 +2868,8 @@
       "FOLDERS_PER_USER_MAX",
       "FOLDER_COPY",
       "FOLDER_NAME_MAX",
+      "HOME_CARD",
+      "HOME_CARDS",
       "INBOX_ACTION_KEYS",
       "INBOX_ITEM_CHANGED",
       "IdempotencyKeyReuseError",
@@ -3055,6 +3057,10 @@
       "formatSignDate",
       "hasFieldValue",
       "hiddenFilledFields",
+      "homeCardCounts",
+      "homeCardParams",
+      "homeCardQuery",
+      "homeCardSub",
       "hostedSessionRefusal",
       "inRange",
       "inboxActionsOf",
@@ -3156,6 +3162,7 @@
       "purgeConfirmed",
       "purgeLevelLabel",
       "radioChoiceClearable",
+      "readQueryString",
       "receivedStatusText",
       "recipientKindOf",
       "recipientMayBeCorrected",
@@ -3217,6 +3224,7 @@
       "textFitMeter",
       "tileTone",
       "titleFromFilename",
+      "toQueryString",
       "toggleOneOfValue",
       "upcoming",
       "usableTriggerIndexes",
@@ -15979,6 +15987,16 @@
         "status": "unscoped"
       },
       {
+        "from": "mobile/sign/src/features/home/homeModel.ts",
+        "project": "sign-mobile",
+        "status": "unscoped"
+      },
+      {
+        "from": "mobile/sign/src/features/inbox/ActiveFilterChips.tsx",
+        "project": "sign-mobile",
+        "status": "unscoped"
+      },
+      {
         "from": "mobile/sign/src/features/inbox/FilterSheet.tsx",
         "project": "sign-mobile",
         "status": "unscoped"
@@ -15990,6 +16008,11 @@
       },
       {
         "from": "mobile/sign/src/features/inbox/SwipeActions.tsx",
+        "project": "sign-mobile",
+        "status": "unscoped"
+      },
+      {
+        "from": "mobile/sign/src/features/inbox/__tests__/agreementsList.test.tsx",
         "project": "sign-mobile",
         "status": "unscoped"
       },
@@ -16010,6 +16033,11 @@
       },
       {
         "from": "mobile/sign/src/features/inbox/__tests__/w2Discovery.test.ts",
+        "project": "sign-mobile",
+        "status": "unscoped"
+      },
+      {
+        "from": "mobile/sign/src/features/inbox/agreementsList.ts",
         "project": "sign-mobile",
         "status": "unscoped"
       },
@@ -16110,6 +16138,11 @@
       },
       {
         "from": "mobile/sign/src/features/send/templates.ts",
+        "project": "sign-mobile",
+        "status": "unscoped"
+      },
+      {
+        "from": "mobile/sign/src/features/shell/shellModel.ts",
         "project": "sign-mobile",
         "status": "unscoped"
       },

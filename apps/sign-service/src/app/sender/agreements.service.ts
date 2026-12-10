@@ -12,6 +12,7 @@
 import { Injectable, Optional } from '@nestjs/common';
 import type { AuthContextType } from '@aramo/auth';
 import {
+  homeCardCounts,
   matchesAgreementsQuery,
   mergeAgreements,
   pageOf,
@@ -20,6 +21,7 @@ import {
   viewCounts,
   type AgreementRow,
   type AgreementsQuery,
+  type HomeTargetKey,
 } from '@aramo/sign-client';
 
 import { RecipientInboxService } from '../inbox/recipient-inbox.service.js';
@@ -91,6 +93,19 @@ export class AgreementsService {
       senders: sendersOf(sentPage.items),
     };
   }
+
+  /** LM-5 — the card counts over the same rows the list reads (Sender: anyone; every location but Deleted). */
+  async home(auth: AuthContextType, requestId: string, now: Date = new Date()): Promise<AgreementsHome> {
+    const sentPage = await this.sent.list(auth, { tab: 'all' }, requestId, { limit: AGREEMENTS_SENT_BOUND, facts: true });
+    const inbox = this.inbox !== undefined ? await this.inbox.list(auth, undefined, requestId) : {};
+    const rows = mergeAgreements(sentPage.items as never[], inbox as never) as AgreementRow[];
+    return { counts: homeCardCounts(rows, now) };
+  }
+}
+
+export interface AgreementsHome {
+  /** Each Home / Dashboard card's count (and Expiring soon), by the list rule of its target. */
+  readonly counts: Readonly<Record<HomeTargetKey, number>>;
 }
 
 function sendersOf(items: readonly unknown[]): Array<{ id: string; name: string }> {

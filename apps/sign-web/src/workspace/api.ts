@@ -16,6 +16,7 @@ import {
   type SenderActions,
   type AutoRemindersView,
   type CorrectionOperation,
+  type HomeTargetKey,
 } from '@aramo/sign-client';
 
 // Client Rule Consolidation C3 — the limits, patterns, status sets and refusal copy live once
@@ -1057,6 +1058,8 @@ export interface AgreementsPage {
 
 export const senderApi = {
   context: () => apiClient.get<SenderContext>(`${BASE}/context`),
+  // LIST-MODEL-1 LM-5 — the Home / Dashboard card counts (each = the count of the list it opens).
+  agreementsHome: () => apiClient.get<{ counts: Record<HomeTargetKey, number> }>(`${BASE}/agreements/home`),
   // LIST-MODEL-1 LM-3 — `params` are the shared list model's URL parameters (agreementsQueryParams).
   agreements: (params: ReadonlyArray<readonly [string, string]>) => {
     const qs = new URLSearchParams(params.map(([k, v]) => [k, v])).toString();

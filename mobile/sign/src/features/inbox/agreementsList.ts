@@ -6,10 +6,12 @@
 import {
   agreementsQueryParams,
   parseAgreementsQuery,
+  readQueryString,
   rowsFromAgreementsPage,
   type AgreementsQuery,
+  type HomeTargetKey,
 } from '@aramo/sign-client';
-import { useInfiniteQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 
 import { isApiError } from '../../api/errors';
 import type { WorkspaceClient } from '../../api/workspaceClient';
@@ -39,7 +41,7 @@ export const agreementsKey = (query: AgreementsQuery) =>
 
 /** The route's list state: web's URL parameters, or the older filter / range. */
 export function queryFromRoute(params: { readonly query?: string; readonly filter?: string; readonly range?: string } | undefined): AgreementsQuery {
-  if (params?.query !== undefined) return parseAgreementsQuery(new URLSearchParams(params.query));
+  if (params?.query !== undefined) return parseAgreementsQuery(readQueryString(params.query));
   const legacy = new Map<string, string>();
   if (params?.filter !== undefined && params.filter !== 'all') legacy.set('tab', params.filter);
   if (params?.range !== undefined) legacy.set('date', params.range);
@@ -71,6 +73,26 @@ export function useAgreements(query: AgreementsQuery) {
     initialPageParam: null as string | null,
     queryFn: ({ pageParam }) => fetchAgreementsPage(workspace, query, pageParam),
     getNextPageParam: (last) => last?.next_cursor ?? undefined,
+    meta: { persist: true },
+  });
+}
+
+/** LM-5 — the Home card counts (each = the count of the list it opens); null on 403. */
+export async function fetchAgreementsHome(workspace: WorkspaceClient): Promise<Record<HomeTargetKey, number> | null> {
+  try {
+    const r = (await workspace.call('/v1/sign/sender/agreements/home', 'get', {} as never)) as unknown as { counts: Record<HomeTargetKey, number> };
+    return r.counts;
+  } catch (e) {
+    if (isApiError(e) && e.status === 403) return null;
+    throw e;
+  }
+}
+
+export function useAgreementsHome() {
+  const { workspace } = useServices();
+  return useQuery({
+    queryKey: [...signKeys.senderList, 'agreements-home'] as const,
+    queryFn: () => fetchAgreementsHome(workspace),
     meta: { persist: true },
   });
 }

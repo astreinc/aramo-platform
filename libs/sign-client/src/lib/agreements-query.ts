@@ -37,7 +37,8 @@ export type AgreementStatus = (typeof AGREEMENT_STATUSES)[number];
 export const QUICK_VIEWS = ['action_required', 'waiting_for_others', 'upcoming', 'expiring_soon', 'verification_failed'] as const;
 export type QuickView = (typeof QUICK_VIEWS)[number];
 
-export const DATE_RANGES = ['30d', '6m', '12m', 'all'] as const;
+// LM-5 — 'month' (this calendar month, UTC) for the Home "Completed this month" card (§3.9).
+export const DATE_RANGES = ['30d', 'month', '6m', '12m', 'all'] as const;
 export type DateRange = (typeof DATE_RANGES)[number];
 export type DateBasis = 'activity' | 'sent';
 
@@ -107,6 +108,7 @@ export const QUICK_LABEL: Readonly<Record<QuickView, string>> = {
 
 export const DATE_LABEL: Readonly<Record<DateRange, string>> = {
   '30d': 'Last 30 days',
+  month: 'This month',
   '6m': 'Last 6 months',
   '12m': 'Last 12 months',
   all: 'All time',
@@ -223,16 +225,16 @@ export function matchesQuery(row: AgreementRow, text: string): boolean {
   return hay.some((h) => h.toLowerCase().includes(q));
 }
 
-const RANGE_DAYS: Readonly<Record<DateRange, number | null>> = { '30d': 30, '6m': 183, '12m': 366, all: null };
+const RANGE_DAYS: Readonly<Record<Exclude<DateRange, 'month'>, number | null>> = { '30d': 30, '6m': 183, '12m': 366, all: null };
 
 /** Layer 4 — date: last activity (default) or sent date within the range. */
 export function matchesDate(row: AgreementRow, range: DateRange, basis: DateBasis, now: Date = new Date()): boolean {
-  const days = RANGE_DAYS[range];
-  if (days === null) return true;
+  const from = range === 'month' ? Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1) : RANGE_DAYS[range] === null ? null : now.getTime() - (RANGE_DAYS[range] as number) * 86_400_000;
+  if (from === null) return true;
   const at = basis === 'sent' && row.kind !== 'local-draft' ? (row.item as { sent_at?: string | null }).sent_at ?? null : row.activityAt;
   if (at === null || at === undefined) return basis !== 'sent';
   const t = Date.parse(at);
-  return Number.isNaN(t) || t >= now.getTime() - days * 86_400_000;
+  return Number.isNaN(t) || t >= from;
 }
 
 /** Every layer together (sender and location are applied by the server before this). */
@@ -440,4 +442,73 @@ export function partyLine(row: AgreementRow): string {
 export function pageRangeLabel(offset: number, shown: number, total: number): string {
   if (total === 0 || shown === 0) return `0 of ${total}`;
   return `${offset + 1}–${offset + shown} of ${total}`;
+}
+
+// ── LM-5 — Home / Dashboard cards (§3.9): one place for the words, the list each opens and
+// the count. The count is the list's own rule over the same rows, so a card never disagrees
+// with the list it opens. ──────────────────────────────────────────────────────────────
+
+export const HOME_CARDS = ['needs_signature', 'awaiting', 'drafts', 'completed_month', 'declined_expired'] as const;
+export type HomeCardKey = (typeof HOME_CARDS)[number];
+/** The card targets plus the Expiring soon "See all" link. */
+export type HomeTargetKey = HomeCardKey | 'expiring_soon';
+
+export const HOME_CARD: Readonly<Record<HomeTargetKey, { readonly label: string; readonly sub: string; readonly zero: string; readonly query: Partial<AgreementsQuery> }>> = {
+  needs_signature: { label: 'Needs your signature', sub: 'waiting for you', zero: 'You’re all caught up', query: { quick: 'action_required' } },
+  awaiting: { label: 'Awaiting signatures', sub: 'envelopes in progress', zero: 'Nothing here', query: { quick: 'waiting_for_others' } },
+  drafts: { label: 'Drafts to finish', sub: 'drafts', zero: 'Nothing here', query: { view: 'drafts' } },
+  completed_month: { label: 'Completed this month', sub: 'fully executed', zero: 'Nothing here', query: { view: 'completed', date: 'month' } },
+  declined_expired: { label: 'Declined or expired', sub: 'need a follow-up', zero: 'Nothing here', query: { statuses: ['DECLINED', 'EXPIRED'] } },
+  expiring_soon: { label: 'Expiring soon', sub: 'in the next 3 days', zero: 'Nothing here', query: { quick: 'expiring_soon' } },
+};
+
+/** The list a card opens: its own layers over every date unless the card names one. */
+export function homeCardQuery(key: HomeTargetKey): AgreementsQuery {
+  return { ...DEFAULT_QUERY, date: 'all', ...HOME_CARD[key].query };
+}
+
+/** The card's list address as URL parameters (web: `?…`; app: the Agreements route `query`). */
+export function homeCardParams(key: HomeTargetKey): string {
+  return toQueryString(agreementsQueryParams(homeCardQuery(key)));
+}
+
+/** Every card's count by the list rule (the server's GET …/agreements/home; offline, the app). */
+export function homeCardCounts(rows: readonly AgreementRow[], now: Date = new Date()): Record<HomeTargetKey, number> {
+  const out = {} as Record<HomeTargetKey, number>;
+  for (const key of [...HOME_CARDS, 'expiring_soon'] as const) {
+    const q = homeCardQuery(key);
+    out[key] = rows.filter((r) => matchesAgreementsQuery(r, q, now)).length;
+  }
+  return out;
+}
+
+/** The words under a card's number: the sub-text, or the zero text so the layout never shifts. */
+export function homeCardSub(key: HomeTargetKey, count: number): string {
+  return count === 0 ? HOME_CARD[key].zero : HOME_CARD[key].sub;
+}
+
+// Query strings without URLSearchParams (the app's JavaScript engine need not provide it).
+
+/** "a=1&b=x%2Cy" from pairs. */
+export function toQueryString(pairs: ReadonlyArray<readonly [string, string]>): string {
+  return pairs.map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join('&');
+}
+
+/** A query string ("?a=1&b=2" or "a=1") read like URLSearchParams.get. */
+export function readQueryString(qs: string): { get(name: string): string | null } {
+  const map = new Map<string, string>();
+  for (const part of qs.replace(/^\?/, '').split('&')) {
+    if (part === '') continue;
+    const i = part.indexOf('=');
+    const dec = (x: string) => {
+      try {
+        return decodeURIComponent(x.replace(/\+/g, ' '));
+      } catch {
+        return x;
+      }
+    };
+    const k = dec(i < 0 ? part : part.slice(0, i));
+    if (!map.has(k)) map.set(k, dec(i < 0 ? '' : part.slice(i + 1)));
+  }
+  return { get: (name) => map.get(name) ?? null };
 }

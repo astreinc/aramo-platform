@@ -1598,7 +1598,7 @@ paths:
         - { name: status, in: query, required: false, description: 'Comma list of DRAFT, SENT, IN_PROGRESS, CORRECTING, COMPLETED, DECLINED, VOIDED, EXPIRED.', schema: { type: string } }
         - { name: quick, in: query, required: false, schema: { type: string, enum: [action_required, waiting_for_others, upcoming, expiring_soon, verification_failed] } }
         - { name: q, in: query, required: false, schema: { type: string, maxLength: 200 } }
-        - { name: date, in: query, required: false, schema: { type: string, enum: ['30d', '6m', '12m', all] } }
+        - { name: date, in: query, required: false, schema: { type: string, enum: ['30d', month, '6m', '12m', all] } }
         - { name: basis, in: query, required: false, schema: { type: string, enum: [activity, sent] } }
         - { name: sender, in: query, required: false, description: "'any' (default), 'me', or a member id.", schema: { type: string } }
         - { name: size, in: query, required: false, schema: { type: integer, enum: [25, 50, 100] } }
@@ -1659,6 +1659,36 @@ paths:
                       properties:
                         id: { type: string }
                         name: { type: string }
+        '401':
+          $ref: '#/components/responses/SenderUnauthorized'
+        '403':
+          $ref: '#/components/responses/SenderForbidden'
+  /v1/sign/sender/agreements/home:
+    get:
+      operationId: getSenderAgreementsHome
+      summary: LIST-MODEL-1 LM-5 - the Home / Dashboard card counts, each by the rule of the list it opens.
+      tags: [sender]
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [counts]
+                properties:
+                  counts:
+                    type: object
+                    required: [needs_signature, awaiting, drafts, completed_month, declined_expired, expiring_soon]
+                    properties:
+                      needs_signature: { type: integer }
+                      awaiting: { type: integer }
+                      drafts: { type: integer }
+                      completed_month: { type: integer }
+                      declined_expired: { type: integer }
+                      expiring_soon: { type: integer }
         '401':
           $ref: '#/components/responses/SenderUnauthorized'
         '403':

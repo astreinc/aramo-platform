@@ -118,7 +118,7 @@ export function SideMenu({
     onClose();
     if (route.name === 'Account') navigation.navigate('Account', route.params);
     else if (route.name === 'Templates') navigation.navigate('Templates');
-    else if (route.name === 'Tasks') navigation.navigate('Tasks');
+    else if (route.name === 'Agreements') navigation.navigate('Main', { screen: 'Agreements', params: { query: route.query } });
     else navigation.navigate('Notifications');
   }
 

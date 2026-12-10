@@ -663,6 +663,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/sign/sender/agreements/home": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** LIST-MODEL-1 LM-5 - the Home / Dashboard card counts, each by the rule of the list it opens. */
+        get: operations["getSenderAgreementsHome"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/sign/sender/summary": {
         parameters: {
             query?: never;
@@ -8190,7 +8207,7 @@ export interface operations {
                 status?: string;
                 quick?: "action_required" | "waiting_for_others" | "upcoming" | "expiring_soon" | "verification_failed";
                 q?: string;
-                date?: "30d" | "6m" | "12m" | "all";
+                date?: "30d" | "month" | "6m" | "12m" | "all";
                 basis?: "activity" | "sent";
                 /** @description 'any' (default), 'me', or a member id. */
                 sender?: string;
@@ -8241,6 +8258,37 @@ export interface operations {
                             id: string;
                             name: string;
                         }[];
+                    };
+                };
+            };
+            401: components["responses"]["SenderUnauthorized"];
+            403: components["responses"]["SenderForbidden"];
+        };
+    };
+    getSenderAgreementsHome: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        counts: {
+                            needs_signature: number;
+                            awaiting: number;
+                            drafts: number;
+                            completed_month: number;
+                            declined_expired: number;
+                            expiring_soon: number;
+                        };
                     };
                 };
             };
