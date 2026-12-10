@@ -13541,7 +13541,52 @@
     {
       "from": "doc/backlog/sign-personal-sms-provider-selection.md",
       "status": "unscoped",
-      "to": "libs/identity/src/lib/personal/sms-verification.port.ts"
+      "to": "apps/sign-service/src/app/messaging/aws-sns-inbound.ts"
+    },
+    {
+      "from": "doc/backlog/sign-personal-sms-provider-selection.md",
+      "status": "unscoped",
+      "to": "apps/sign-service/src/app/messaging/messaging-adapters.ts"
+    },
+    {
+      "from": "doc/backlog/sign-personal-sms-provider-selection.md",
+      "status": "unscoped",
+      "to": "apps/sign-service/src/app/messaging/signup-sms.controller.ts"
+    },
+    {
+      "from": "doc/backlog/sign-personal-sms-provider-selection.md",
+      "status": "unscoped",
+      "to": "apps/sign-service/src/app/personal/sender-phone-step-up.service.ts"
+    },
+    {
+      "from": "doc/backlog/sign-personal-sms-provider-selection.md",
+      "status": "unscoped",
+      "to": "apps/sign-web/src/workspace/legal/catalog.ts"
+    },
+    {
+      "from": "doc/backlog/sign-personal-sms-provider-selection.md",
+      "status": "unscoped",
+      "to": "libs/identity/src/lib/personal/signup-phone.ts"
+    },
+    {
+      "from": "doc/backlog/sign-personal-sms-provider-selection.md",
+      "status": "unscoped",
+      "to": "libs/sign-client/src/lib/phone-step-up.ts"
+    },
+    {
+      "from": "doc/backlog/sign-personal-sms-provider-selection.md",
+      "status": "unscoped",
+      "to": "libs/sign-client/src/lib/sms-consent.ts"
+    },
+    {
+      "from": "doc/backlog/sign-personal-sms-provider-selection.md",
+      "status": "unscoped",
+      "to": "libs/subscription/src/lib/feature-availability.ts"
+    },
+    {
+      "from": "doc/backlog/sign-personal-sms-provider-selection.md",
+      "status": "unscoped",
+      "to": "libs/subscription/src/lib/usage/metered-units.ts"
     },
     {
       "from": "doc/backlog/sign-personal-to-business-upgrade-recon.md",

@@ -9,6 +9,7 @@
 **PO decisions:**
 - **2026-11-28:** the provider is AWS End User Messaging, in us-east-1 only.
 - **2026-12-10:** US numbers only for now; India is deferred. The first 10DLC campaign carries **verification codes only**. Signing texts come later, as a second campaign.
+- **2026-12-10:** like DocuSign and Zoho, **every new account verifies a mobile number at signup**, Personal and Business: PHONE-AT-SIGNUP-1 (LOCKED `31706c5d`).
 
 ## Why SMS
 
@@ -26,6 +27,9 @@ Until SMS reaches the sender's number, PERSONAL-NO-SMS-1 (LOCKED `98c4fd8c`, dep
 | SMS consent (SMS-CONSENT-1 + A1): the user's own opt-in in Settings, the organization's certification, the evidence label, erasure | `libs/sign-client/src/lib/sms-consent.ts` and sign-service | Follows the switches above |
 | Signer texts: invitations, reminders and signing codes | `apps/sign-service/src/app/messaging/` | `sign.sms_delivery` and `sign.sms_otp`, hard-coded `NOT_AVAILABLE` in `libs/subscription/src/lib/feature-availability.ts` |
 | No-SMS fallback for young Personal accounts | PERSONAL-NO-SMS-1 | Always on |
+| Mobile number verified at signup (Personal web + app, Business owner on web), recorded on the person's user; a number SMS can't reach is recorded unverified, never review | PHONE-AT-SIGNUP-1: `libs/identity/src/lib/personal/signup-phone.ts`, `apps/platform-admin/src/app/signup/` | `SIGN_SIGNUP_PHONE_VERIFY` (off) |
+| One sender: signup codes go through sign-service (`/v1/sign/s2s/signup-sms`, internal) | `apps/sign-service/src/app/messaging/signup-sms.controller.ts` | `SIGN_SIGNUP_SMS_SECRET` (both containers) |
+| US-only AWS sending (a Canadian or Caribbean +1 is not US) | `SIGN_SMS_AWS_COUNTRIES`, default `US` | Always on |
 
 ## AWS registration (read-only check, 2026-12-10)
 
@@ -58,11 +62,7 @@ In order. Steps 1 and 3 can start at the same time.
    - Edit the draft, link it to the brand, and submit.
    - Carrier review follows.
 3. **AWS Support case** (PO): production access (leave the sandbox) and a realistic monthly spend limit.
-4. **US-only send rule** (code; needs a PO decision under the scope freeze).
-   - Today the AWS adapter treats every number except +91 as reachable (`messaging-adapters.ts:131-132`).
-   - With a US 10DLC number, it must accept +1 numbers only. Otherwise a non-US sender would be asked for a code that can't be delivered.
-   - Nothing is broken today, because the switch is off and PERSONAL-NO-SMS-1 waives the step.
-   - **Must ship before step 7.**
+4. **US-only send rule:** built in PHONE-AT-SIGNUP-1 Part B (code). Still to do at go-live: an AWS protect configuration that allows only the US.
 5. **After the campaign is approved** (PO, or the executor with PO OK):
    - a 10DLC number linked to the campaign;
    - HELP and STOP keyword replies set on the number (the code records STOP but does not send these replies);
@@ -73,12 +73,13 @@ In order. Steps 1 and 3 can start at the same time.
    - `SIGN_SMS_PROVIDER=aws`;
    - `SIGN_SMS_AWS_ORIGINATION_IDENTITY`, `SIGN_SMS_AWS_REGION=us-east-1`;
    - `SIGN_SMS_AWS_ACCESS_KEY_ID` and `SIGN_SMS_AWS_SECRET_ACCESS_KEY`;
-   - `SIGN_SMS_AWS_INBOUND_TOPIC_ARN`, and optionally `SIGN_SMS_AWS_CONFIGURATION_SET`.
+   - `SIGN_SMS_AWS_INBOUND_TOPIC_ARN`, and optionally `SIGN_SMS_AWS_CONFIGURATION_SET`;
+   - `SIGN_SIGNUP_SMS_SECRET`, the same value for platform-admin and sign-service.
 
    Then recreate sign-service. No secret goes in Git.
 7. **Test, then switch on** (PO authorization).
    - Test on a real phone: the code arrives, and STOP is recorded.
-   - Then set `SIGN_SENDER_PHONE_STEP_UP=1`. US numbers get the phone step back; other numbers keep the PERSONAL-NO-SMS-1 limits.
+   - Then set `SIGN_SIGNUP_PHONE_VERIFY=1` (signup) and `SIGN_SENDER_PHONE_STEP_UP=1` (before sending). US numbers are verified; other numbers are recorded unverified and keep the PERSONAL-NO-SMS-1 limits.
 
 ## Pending: phase 2, signing texts (later)
 
@@ -110,6 +111,7 @@ The rest of phase 2:
 
 - Legal texts approved and live: the subprocessor list and Privacy Notice name AWS, with a new version that users accept again.
 - The codes-only campaign is approved, and the account is out of the sandbox with a set spend limit.
-- The US-only send rule is merged.
+- PHONE-AT-SIGNUP-1 is merged and deployed (migration first).
 - A 10DLC number with HELP and STOP replies, the inbound topic and the send-only key are set up.
-- A real-phone test passes, and the PO authorizes `SIGN_SENDER_PHONE_STEP_UP=1` in production.
+- A real-phone test passes, and the PO authorizes `SIGN_SIGNUP_PHONE_VERIFY=1` and `SIGN_SENDER_PHONE_STEP_UP=1` in production.
+- Not covered yet (PHONE-AT-SIGNUP-1 A7): invited members, operator-provisioned accounts and existing accounts are not asked for a number.
