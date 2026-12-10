@@ -148,7 +148,14 @@ export interface paths {
          * Prove the email address with its 6-digit code.
          * @description `next` is the UI hint from the decision made at start: `terms` (allow),
          *     `phone` (step-up) or `review`. A held signup (phone / review) still
-         *     continues to terms and complete.
+         *     continues to terms and complete. Without SMS a step-up opens without the
+         *     phone step (PERSONAL-NO-SMS-1 NS-5): `terms`.
+         *     PHONE-AT-SIGNUP-1 (LOCKED) A2 — while SIGN_SIGNUP_PHONE_VERIFY=1, `phone` for every
+         *     signup whose number SMS can reach (whatever the decision; phone/verify then answers
+         *     `review` for a review decision); a number SMS can't reach is recorded unverified
+         *     (`terms`, or `review` for a review decision). 503 `ESIGN_SEND_UNAVAILABLE`
+         *     (details.reason `signup_sms_unavailable`) when that can't be checked; the code stays
+         *     usable for a retry.
          */
         post: operations["verifyPersonalSignupEmail"];
         delete?: never;
@@ -168,7 +175,7 @@ export interface paths {
         put?: never;
         /**
          * Text a 6-digit code to the signup's phone (step-up).
-         * @description `sent: false` when phone verification is unavailable (no SMS provider configured). verify-email then answers `next: review` for a step-up signup, and the account is held for review; an operator clearing that review lifts the phone step without recording phone verification.
+         * @description `sent: false` when SMS can't reach the signup's number (no SMS provider configured, or — PHONE-AT-SIGNUP-1 B2 — a country Aramo does not text yet): the client continues to terms, the number stays unverified and the account opens without a phone step (PERSONAL-NO-SMS-1 NS-5; never review for lack of SMS). PHONE-AT-SIGNUP-1 B1 — while SIGN_SIGNUP_PHONE_VERIFY=1 the code goes through Aramo's one SMS sender.
          */
         post: operations["sendPersonalSignupPhoneCode"];
         delete?: never;
@@ -218,6 +225,10 @@ export interface paths {
          *     activates only when the owner signs in with Google or Apple for exactly the
          *     verified email.
          *     `held` reports a review hold or an unmet phone step-up. Idempotent.
+         *     PHONE-AT-SIGNUP-1 (LOCKED) A1 — while SIGN_SIGNUP_PHONE_VERIFY=1 a number SMS can reach
+         *     must be verified first (400 details.reason `phone_not_verified`, details.field phone);
+         *     the number is recorded on the owner's user (verified, or unverified when SMS can't
+         *     reach it).
          *
          *     Aramo-Sign-Mobile-Amendment-M-A11 §2.2 — the native app sends `client:
          *     "android"` and one `accept[]` entry `{key, version, sha256}` per currently
@@ -537,7 +548,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description `VALIDATION_ERROR` — details.reason `personal_code_rate_limited` (60-second gap / 5 a day). */
+            /** @description `VALIDATION_ERROR` — details.reason `personal_code_rate_limited` (60-second gap / 5 a day) or (PHONE-AT-SIGNUP-1) `phone_opted_out` (the number replied STOP to Aramo). */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -547,6 +558,15 @@ export interface operations {
                 };
             };
             404: components["responses"]["SignupNotFound"];
+            /** @description `ESIGN_SEND_UNAVAILABLE` — PHONE-AT-SIGNUP-1 — details.reason `signup_sms_not_sent` or `signup_sms_unavailable` (retryable; the step is never skipped). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     verifyPersonalSignupPhone: {
@@ -569,8 +589,11 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        /** @enum {string} */
-                        next: "terms";
+                        /**
+                         * @description PHONE-AT-SIGNUP-1 A2 — `review` for a review decision (verified first, then told about review).
+                         * @enum {string}
+                         */
+                        next: "terms" | "review";
                     };
                 };
             };

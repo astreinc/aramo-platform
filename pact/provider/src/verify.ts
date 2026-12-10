@@ -134,6 +134,9 @@ const IDENTITY_USER_TENANT_IMMUTABLE_MIGRATION = resolve(
 );
 // IC-4 PR-9 — Tenant.kind (additive, defaulted); the client SELECTs it on every Tenant read.
 const IDENTITY_TENANT_KIND_MIGRATION = resolve(ROOT, 'libs/identity/prisma/migrations/20261015000002_ic4_tenant_kind/migration.sql');
+// PHONE-AT-SIGNUP-1 (LOCKED) A4 — User.phone_e164 / phone_verified_at (additive, nullable). The
+// Prisma client SELECTs every User column, so every User read needs it (no response shape changes).
+const IDENTITY_PHONE_AT_SIGNUP_MIGRATION = resolve(ROOT, 'libs/identity/prisma/migrations/20261210120000_phone_at_signup/migration.sql');
 const AUTH_STORAGE_MIGRATION = resolve(
   ROOT,
   'libs/auth-storage/prisma/migrations/20260512100000_init_auth_storage/migration.sql',
@@ -209,6 +212,7 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
         ...splitDdl(readFileSync(IDENTITY_USER_TENANT_CARDINALITY_MIGRATION, 'utf8')),
         ...splitDdl(readFileSync(IDENTITY_USER_TENANT_IMMUTABLE_MIGRATION, 'utf8')),
         ...splitDdl(readFileSync(IDENTITY_TENANT_KIND_MIGRATION, 'utf8')),
+        ...splitDdl(readFileSync(IDENTITY_PHONE_AT_SIGNUP_MIGRATION, 'utf8')),
         ...splitDdl(readFileSync(AUTH_STORAGE_MIGRATION, 'utf8')),
         ...splitDdl(readFileSync(AUTH_STORAGE_HOST_PROFILE_MIGRATION, 'utf8')),
         ...splitDdl(readFileSync(AUTH_STORAGE_NATIVE_DEVICE_SESSIONS_MIGRATION, 'utf8')),

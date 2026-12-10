@@ -165,6 +165,11 @@ export const IDENTITY_MIGRATIONS: readonly string[] = [
   // Additive; the risk-state views pick their fields, so no returned shape changes and no
   // pact verify-api registration.
   'libs/identity/prisma/migrations/20261127130000_sign_sender_phone_step_up_code/migration.sql',
+  // PHONE-AT-SIGNUP-1 (LOCKED) A3 / A4 — User.phone_e164 / phone_verified_at and the Business
+  // SignupRequest owner phone + code columns. Additive and nullable. The user views pick their
+  // fields (no raw User row is returned), so no pact verify-api registration.
+  'libs/identity/prisma/migrations/20261210120000_phone_at_signup/migration.sql',
+  'libs/identity/prisma/migrations/20261210120100_signup_request_owner_phone/migration.sql',
 ];
 
 // Resolve the ordered identity migration .sql paths against a repo root. Each

@@ -752,6 +752,16 @@ export class IdentityRepository {
     });
   }
 
+  // PHONE-AT-SIGNUP-1 (LOCKED) A4 — the person's mobile number from signup. phone_verified_at
+  // is the moment a correct texted code was checked, or null for a number SMS could not reach
+  // (A5). Written only by the signup paths (platform-admin).
+  async recordUserPhone(args: { user_id: string; phone_e164: string; phone_verified_at: Date | null }): Promise<void> {
+    await this.prisma.user.update({
+      where: { id: args.user_id },
+      data: { phone_e164: args.phone_e164, phone_verified_at: args.phone_verified_at },
+    });
+  }
+
   // Invite-S3 (§4.4) — mutate User.email (write-once at create until the
   // FAILED-only edit path opens it). The email is the @unique reconcile
   // identity; a collision with an existing user surfaces as a Prisma P2002

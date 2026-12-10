@@ -422,6 +422,29 @@ export class PersonalRiskService {
     });
   }
 
+  /**
+   * PHONE-AT-SIGNUP-1 (LOCKED) B3 — the sender entered a number no SMS can reach at the send-time
+   * phone step: it becomes the account's number, UNVERIFIED (never phone assurance), and the
+   * step is waived (step_up_required false, as PERSONAL-NO-SMS-1 NS-5 at signup), so the send
+   * gate sees a number SMS can't reach and NS-1 / NS-2 apply. Never review. A verified account
+   * is unchanged. The waiver is kept as evidence.
+   */
+  async recordUnreachablePhone(tenant_id: string, phone_e164: string, reason: string, now: Date = new Date()): Promise<TenantRiskStateView> {
+    const view = await this.prisma.$transaction(async (tx) => {
+      const cur = await tx.tenantRiskState.findUnique({ where: { tenant_id } });
+      if (cur === null) throw notPersonal(tenant_id);
+      if (cur.phone_verified_at !== null) return toView(cur);
+      return toView(
+        await tx.tenantRiskState.update({
+          where: { tenant_id },
+          data: { phone_e164, step_up_required: false, step_up_code_hash: null, step_up_code_expires_at: null, updated_at: now },
+        }),
+      );
+    });
+    await this.recordStepUpWaived(tenant_id, reason, now, { self_serve: true, phone_unreachable: true });
+    return view;
+  }
+
   /** clear → review (queue for a human). A restricted / closed / already-reviewed account is unchanged. */
   async flagForReview(tenant_id: string, reason: string, now: Date = new Date(), evidence: Record<string, unknown> = {}): Promise<TenantRiskStateView> {
     return this.prisma.$transaction(async (tx) => {

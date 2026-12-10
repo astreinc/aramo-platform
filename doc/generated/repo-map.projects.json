@@ -1324,6 +1324,7 @@
       "DEFAULT_PERSONAL_PILOT_CAP",
       "DEFAULT_PERSONAL_RISK_CONFIG",
       "DEFAULT_SIGN_ENTRY_URL",
+      "DEFAULT_SMS_AWS_COUNTRIES",
       "DEFAULT_TENANT_KIND",
       "DNS_RESOLVER_PORT",
       "DOMAIN_CLAIM_PROVISIONAL_DAYS",
@@ -1425,7 +1426,9 @@
       "SEED_SCOPE_KEYS",
       "SEE_ALL_ROLE_KEYS",
       "SEND_LOCATION_YOUNG_ACCOUNT_DAYS",
+      "SIGNUP_PHONE_VERIFY_ENV",
       "SIGNUP_PROVISIONING_STALE_MS",
+      "SIGNUP_SMS_SENDER",
       "SIGN_CUSTOM_ROLES_PER_TENANT_MAX",
       "SIGN_CUSTOM_ROLE_COMPOSABLE_SCOPES",
       "SIGN_CUSTOM_ROLE_DESCRIPTION_MAX",
@@ -1438,6 +1441,7 @@
       "SIGN_PLAY_INTEGRITY_FUTURE_SKEW_MS",
       "SIGN_SEAT_ROLE_KEYS",
       "SIGN_SESSION_DOCUMENT_TEMPLATE_SCOPE_KEYS",
+      "SMS_AWS_COUNTRIES_ENV",
       "SMS_VERIFICATION_PORT",
       "SeatLimitReachedError",
       "SignCustomRoleService",
@@ -1469,6 +1473,7 @@
       "UnconfiguredNativeIntegrityCheck",
       "assertSeatAvailableTx",
       "authorityStatement",
+      "awsSmsServes",
       "bumpPrincipalVersion",
       "bumpPrincipalsWithRoleVersion",
       "canonicalEmailForDuplicates",
@@ -1557,6 +1562,9 @@
       "sendLocation",
       "signEntryActivated",
       "signEntryUrl",
+      "signupPhoneStep",
+      "signupPhoneVerifyEnabled",
+      "smsAwsCountries",
       "smsVerificationAdapterFromEnv",
       "stepUpOutstanding",
       "subdomainError",
@@ -2947,6 +2955,9 @@
       "SIGNER_VERIFIED_NUMBER_DESTINATION",
       "SIGNER_VERIFIED_NUMBER_LABEL",
       "SIGNING_RECIPIENT_KINDS",
+      "SIGNUP_HELD_COPY",
+      "SIGNUP_PHONE_COPY",
+      "SIGNUP_PHONE_REFUSAL_COPY",
       "SIGN_DATE_FALLBACK_TIME_ZONE",
       "SIGN_DATE_FORMATS",
       "SIGN_DATE_PREVIEW_NOTE",
@@ -2979,6 +2990,7 @@
       "UNTITLED_ENVELOPE",
       "UPLOAD_OPTION_COPY",
       "VALIDATIONS_BY_TYPE",
+      "VERIFICATION_CODE_SMS_TEXT",
       "VIEW_LABEL",
       "VOID_REASON_COPY",
       "VOID_REASON_MAX",
@@ -3228,6 +3240,7 @@
       "toggleOneOfValue",
       "upcoming",
       "usableTriggerIndexes",
+      "verificationCodeSmsText",
       "viewCounts",
       "viewParams",
       "voidReasonProblem",
@@ -9263,6 +9276,12 @@
       },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/platform-admin/src/tests/phone-at-signup-1.spec.ts",
+        "project": "platform-admin",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/platform-admin/src/tests/platform-invitation.service.spec.ts",
         "project": "platform-admin",
         "status": "excluded"
@@ -9807,6 +9826,12 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/personal-legal-status.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/phone-at-signup-1.spec.ts",
         "project": "sign-service",
         "status": "excluded"
       },
@@ -11230,6 +11255,13 @@
       },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/platform-admin/src/tests/phone-at-signup-1-sender.spec.ts",
+        "project": "platform-admin",
+        "status": "excluded"
+      },
+      { "project": "platform-admin", "status": "production" },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/document-source-http.adapter.spec.ts",
         "project": "sign-service",
         "status": "excluded"
@@ -11249,6 +11281,12 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/native-signature-provider-fields.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/phone-at-signup-1.spec.ts",
         "project": "sign-service",
         "status": "excluded"
       },
@@ -13408,6 +13446,12 @@
       },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/platform-admin/src/tests/phone-at-signup-1.spec.ts",
+        "project": "platform-admin",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/platform-admin/src/tests/platform-me.integration.spec.ts",
         "project": "platform-admin",
         "status": "excluded"
@@ -15419,6 +15463,12 @@
       },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/platform-admin/src/tests/phone-at-signup-1-sender.spec.ts",
+        "project": "platform-admin",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/platform-admin/src/tests/priv-admin-1-privacy-requests-operator.spec.ts",
         "project": "platform-admin",
         "status": "excluded"
@@ -15541,6 +15591,12 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/personal-free.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/phone-at-signup-1.spec.ts",
         "project": "sign-service",
         "status": "excluded"
       },
@@ -16202,6 +16258,16 @@
         "status": "unscoped"
       },
       {
+        "from": "mobile/sign/src/features/signup/SignupFlow.tsx",
+        "project": "sign-mobile",
+        "status": "unscoped"
+      },
+      {
+        "from": "mobile/sign/src/features/signup/signupModel.ts",
+        "project": "sign-mobile",
+        "status": "unscoped"
+      },
+      {
         "from": "mobile/sign/src/features/templates/TemplatesList.tsx",
         "project": "sign-mobile",
         "status": "unscoped"
@@ -16280,6 +16346,12 @@
         "from": "mobile/sign/src/screens/signing/SigningScreen.tsx",
         "project": "sign-mobile",
         "status": "unscoped"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/phone-at-signup-1.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
       },
       {
         "excludedBy": "src/tests/**/*",
@@ -16768,6 +16840,12 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/platform-admin/src/tests/personal-signup.integration.spec.ts",
+        "project": "platform-admin",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/platform-admin/src/tests/phone-at-signup-1.spec.ts",
         "project": "platform-admin",
         "status": "excluded"
       },

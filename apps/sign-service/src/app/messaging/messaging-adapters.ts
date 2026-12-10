@@ -7,7 +7,8 @@ import {
   type OutboundSendResult,
   maskPhone,
 } from '@aramo/sign';
-import { signerSmsCodeText } from '@aramo/sign-client';
+import { awsSmsServes, smsAwsCountries } from '@aramo/identity';
+import { signerSmsCodeText, verificationCodeSmsText } from '@aramo/sign-client';
 
 // Aramo-Sign-Feature-Parity-Program-Directive-v1_0-LOCKED §1.7 / §1.8, Amendment A1 §A1.1 —
 // OUTBOUND_MESSAGING_PORT bindings. Default vendors per §5 D-3: AWS End User Messaging SMS
@@ -22,7 +23,8 @@ import { signerSmsCodeText } from '@aramo/sign-client';
 //     aws    SIGN_SMS_AWS_ORIGINATION_IDENTITY (required: the 10DLC number / pool id or ARN),
 //            SIGN_SMS_AWS_REGION (else AWS_REGION), SIGN_SMS_AWS_CONFIGURATION_SET (optional),
 //            SIGN_SMS_AWS_ACCESS_KEY_ID / SIGN_SMS_AWS_SECRET_ACCESS_KEY (optional; else the
-//            SDK default chain). Sends to every number except +91.
+//            SDK default chain). PHONE-AT-SIGNUP-1 (LOCKED) B2: sends only to the countries in
+//            SIGN_SMS_AWS_COUNTRIES (default US; a Canadian or Caribbean +1 is not US; never +91).
 //     msg91  SIGN_SMS_MSG91_AUTH_KEY + the DLT template id of each purpose:
 //            SIGN_SMS_MSG91_TEMPLATE_INVITATION / _REMINDER / _OTP (a purpose without a
 //            template id is not sent). Optional: SIGN_SMS_MSG91_SENDER_ID (the DLT-registered
@@ -57,9 +59,10 @@ export function smsText(message: OutboundMessage): string {
       return `Reminder: ${who} is waiting for your signature in Aramo Sign: ${v.signing_url ?? ''} Reply STOP to opt out.`;
     case 'OTP':
       // SMS-CONSENT-1 R-6 — the signer code text (one copy in @aramo/sign-client) ends with STOP;
-      // the sender's own step-up code text stays exactly as it was.
+      // the account verification code (the sender's own phone step and, PHONE-AT-SIGNUP-1 A6, the
+      // signup code) is the one shared text — the 10DLC campaign sample.
       if (message.variant === 'SIGNER_CODE') return signerSmsCodeText(v.code ?? '', v.ttl_minutes ?? 10);
-      return `Your Aramo Sign verification code is ${v.code ?? ''}. It expires in ${v.ttl_minutes ?? 10} minutes. Do not share it.`;
+      return verificationCodeSmsText(v.code ?? '', v.ttl_minutes ?? 10);
   }
 }
 
@@ -95,6 +98,8 @@ export class LogChannelAdapter implements ChannelAdapter {
 export interface AwsSmsConfig {
   region: string;
   origination_identity: string;
+  /** PHONE-AT-SIGNUP-1 B2 — the countries this sender texts (default US). */
+  countries?: readonly string[];
   configuration_set?: string;
   credentials?: { accessKeyId: string; secretAccessKey: string };
 }
@@ -109,6 +114,7 @@ export function awsSmsConfigFromEnv(env: NodeJS.ProcessEnv): AwsSmsConfig | null
   return {
     region,
     origination_identity: origination,
+    countries: smsAwsCountries(env),
     ...(set ? { configuration_set: set } : {}),
     ...(key && secret ? { credentials: { accessKeyId: key, secretAccessKey: secret } } : {}),
   };
@@ -127,9 +133,12 @@ export class AwsEndUserMessagingSmsAdapter implements ChannelAdapter {
   ) {
     this.client = client ?? new PinpointSMSVoiceV2Client({ region: config.region, ...(config.credentials ? { credentials: config.credentials } : {}) });
   }
-  /** India needs DLT: those numbers go to MSG91, never here. */
+  /**
+   * PHONE-AT-SIGNUP-1 (LOCKED) B2 — only the registered countries (default US: the 10DLC number
+   * texts US numbers only). India needs DLT: those numbers go to MSG91, never here.
+   */
   canSend(to_e164: string): boolean {
-    return !to_e164.startsWith('+91');
+    return awsSmsServes(to_e164, this.config.countries ?? smsAwsCountries({}));
   }
   async send(message: OutboundMessage): Promise<OutboundSendResult> {
     try {
@@ -364,7 +373,10 @@ export function outboundMessagingFromEnv(env: NodeJS.ProcessEnv = process.env): 
   if (smsWanted.has('aws')) {
     const cfg = awsSmsConfigFromEnv(env);
     if (cfg === null) log.error('SIGN_SMS_PROVIDER includes aws but SIGN_SMS_AWS_ORIGINATION_IDENTITY / a region are not set; AWS SMS is off');
-    else sms.push(new AwsEndUserMessagingSmsAdapter(cfg));
+    else {
+      log.log(`AWS SMS sends to: ${(cfg.countries ?? []).join(', ')}`);
+      sms.push(new AwsEndUserMessagingSmsAdapter(cfg));
+    }
   }
   for (const w of smsWanted) if (!['log', 'aws', 'msg91'].includes(w)) log.error(`SIGN_SMS_PROVIDER: unknown provider "${w}" ignored`);
 

@@ -27,8 +27,10 @@ import { OUTBOUND_MESSAGING_PORT, maskPhone, type OutboundMessagingPort } from '
 //                              behaviour, unchanged: the step-up routes the account to
 //                              review and these routes answer 404 step_up_not_available.
 //
-// Manual review stays the fallback: switch off, no SMS provider, or no provider for the
-// sender's number (e.g. +91 without MSG91) ⇒ the step-up goes to review as before.
+// Switch off or no SMS provider ⇒ these routes answer 404 (the send gate decides as before).
+// PHONE-AT-SIGNUP-1 (LOCKED) B3 — a number no provider serves (e.g. +91 without MSG91, or any
+// country outside SIGN_SMS_AWS_COUNTRIES) never sends the account to review: the number is
+// recorded unverified and the step is waived with the young-account limits (PERSONAL-NO-SMS-1).
 //
 // Refusals (stable details.reason):
 //   step_up_not_available        404  switch off / no SMS provider / not a Personal account
@@ -41,7 +43,7 @@ import { OUTBOUND_MESSAGING_PORT, maskPhone, type OutboundMessagingPort } from '
 //   personal_code_rate_limited   400  inside the 60 s gap or past 5 codes in 24 h
 //   phone_opted_out              400  the number replied STOP to Aramo texts
 //   step_up_sms_not_sent         503  the provider did not take the text
-//   personal_review_pending      403  no provider serves this number: sent to review instead
+//   phone_step_waived_no_sms     400  no provider serves this number: recorded, step skipped (B3)
 //   code_invalid / code_expired / code_attempts_exceeded  400  (verify)
 
 export const SENDER_PHONE_STEP_UP_ENV = 'SIGN_SENDER_PHONE_STEP_UP';
@@ -110,9 +112,10 @@ export class SenderPhoneStepUpService {
     const phone = this.phoneFor(state.phone_e164, body?.phone, requestId);
     const sms = this.sms;
     if (sms === undefined || !this.smsAvailable(phone)) {
-      // No provider serves this number: manual review stays the fallback.
-      await this.risk.flagForReview(auth.tenant_id, 'step_up_phone_unavailable', now, { step_up_self_serve: true });
-      throw refusal(requestId, 'personal_review_pending', 'Your account is being reviewed. Sending is paused until the review is complete.', 403);
+      // PHONE-AT-SIGNUP-1 B3 — no provider serves this number: record it unverified and skip the
+      // step (the young-account limits apply); never review.
+      await this.risk.recordUnreachablePhone(auth.tenant_id, phone, 'step_up_phone_unreachable', now);
+      throw refusal(requestId, 'phone_step_waived_no_sms', 'We can’t text this number yet, so we’ve skipped this step. New accounts can send up to 3 documents a day to up to 3 signers.');
     }
     const started = await this.risk.startPhoneStepUpCode(auth.tenant_id, phone, now);
     if (!started.ok) {

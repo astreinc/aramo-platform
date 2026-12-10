@@ -709,6 +709,12 @@ services:
       - SIGN_SMS_AWS_SECRET_ACCESS_KEY
       # Remaining-Work Directive §3 B5 — inbound STOP through SNS (unset = the route answers 404).
       - SIGN_SMS_AWS_INBOUND_TOPIC_ARN
+      # PHONE-AT-SIGNUP-1 (LOCKED) B2 — the countries the AWS sender texts (ISO codes; unset /
+      # empty / malformed = US, never "all"; IN is never served by AWS). B1 — the shared secret
+      # platform-admin signs the internal signup-SMS route with (/v1/sign/s2s/signup-sms, not
+      # routed by nginx). Unset = that route answers 503.
+      - SIGN_SMS_AWS_COUNTRIES
+      - SIGN_SIGNUP_SMS_SECRET
       - SIGN_SMS_MSG91_AUTH_KEY
       - SIGN_SMS_MSG91_TEMPLATE_INVITATION
       - SIGN_SMS_MSG91_TEMPLATE_REMINDER
@@ -974,6 +980,14 @@ services:
       - SIGN_GEOIP_DB_PATH=${SIGN_GEOIP_DB_PATH:-/geoip/GeoLite2-Country.mmdb}
       - SIGN_GEOIP_ASN_DB_PATH=${SIGN_GEOIP_ASN_DB_PATH:-/geoip/GeoLite2-ASN.mmdb}
       - SIGN_SMS_PROVIDER
+      # PHONE-AT-SIGNUP-1 (LOCKED) A8 — every new account verifies a mobile number at signup when
+      # SMS can reach it. DARK unless exactly `1`; switch on only with the 10DLC campaign, the
+      # number and the legal texts live (PO authorization). The codes go through sign-service
+      # (B1): SIGN_SERVICE_URL (compose-internal) + SIGN_SIGNUP_SMS_SECRET (the same value as
+      # sign-service's).
+      - SIGN_SIGNUP_PHONE_VERIFY
+      - SIGN_SERVICE_URL=${SIGN_SERVICE_URL:-http://sign-service:3003}
+      - SIGN_SIGNUP_SMS_SECRET
       - SIGN_TURNSTILE_SECRET
       # Aramo-Sign-Mobile-Amendment-M-A11 §2.1 — the Android app's Play Integrity check
       # (replaces Turnstile for client=android). CERT_SHA256 (Play app-signing cert) and

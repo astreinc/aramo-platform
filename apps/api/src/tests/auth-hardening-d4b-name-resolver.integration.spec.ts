@@ -73,6 +73,8 @@ const MIGRATIONS = [
   'libs/identity/prisma/migrations/20261015000001_ic1_user_tenant_owner_backfill/migration.sql',
   'libs/identity/prisma/migrations/20261016000000_ic1_user_tenant_cardinality/migration.sql',
   'libs/identity/prisma/migrations/20261016000001_ic1_user_tenant_immutable/migration.sql',
+  // PHONE-AT-SIGNUP-1 — User.phone_e164 / phone_verified_at (every User read selects them).
+  'libs/identity/prisma/migrations/20261210120000_phone_at_signup/migration.sql',
   // IC-4 PR-9 — Tenant.kind (additive, defaulted); the client SELECTs it on every Tenant read.
   'libs/identity/prisma/migrations/20261015000002_ic4_tenant_kind/migration.sql',
   ...resolveEntitlementMigrations(ROOT),

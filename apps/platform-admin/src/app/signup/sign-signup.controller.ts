@@ -57,6 +57,23 @@ export class SignSignupController {
     return this.signup.complete({ ...(body ?? {}), ip: req.ip ?? 'unknown', request_id: requestId });
   }
 
+  // PHONE-AT-SIGNUP-1 (LOCKED) A3 — the owner's mobile number: record it and text a code, then
+  // check the code. Only with a live, unprovisioned signup link, and only while
+  // SIGN_SIGNUP_PHONE_VERIFY=1 (404 otherwise, like every route).
+  @Post('phone/send')
+  @HttpCode(HttpStatus.OK)
+  sendPhone(@Req() req: Request, @RequestId() requestId: string, @Body() body: { token?: unknown; phone?: unknown }) {
+    this.gate(requestId);
+    return this.signup.sendOwnerPhoneCode({ token: body?.token, phone: body?.phone, ip: req.ip ?? 'unknown', request_id: requestId });
+  }
+
+  @Post('phone/verify')
+  @HttpCode(HttpStatus.OK)
+  verifyPhone(@Req() req: Request, @RequestId() requestId: string, @Body() body: { token?: unknown; code?: unknown }) {
+    this.gate(requestId);
+    return this.signup.verifyOwnerPhone({ token: body?.token, code: body?.code, ip: req.ip ?? 'unknown', request_id: requestId });
+  }
+
   // SUBDOMAIN-1 (LOCKED) S-4 — the live availability check for "Your Aramo address".
   // Only with a live, unprovisioned signup link (404 otherwise, like every route).
   @Post('subdomain/check')

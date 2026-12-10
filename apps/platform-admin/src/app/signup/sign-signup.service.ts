@@ -9,6 +9,9 @@ import {
   IdentityRepository,
   IdentityService,
   OrganizationRegionService,
+  PERSONAL_OTP_RESEND_GAP_MS,
+  PERSONAL_OTP_TTL_MS,
+  SIGNUP_SMS_SENDER,
   SignupRequestRepository,
   TenantRepository,
   TenantService,
@@ -18,14 +21,19 @@ import {
   subdomainError,
   extractEmailDomain,
   isPersonalOrDisposableDomain,
+  normalizeE164,
   normalizeEmail,
+  signupPhoneVerifyEnabled,
   BILLING_REGION_IN,
   BILLING_REGION_US,
   validateOrganizationDetails,
   type OrganizationDetails,
+  type SignupRequestRow,
+  type SignupSmsSender,
   type SubdomainAvailability,
 } from '@aramo/identity';
 import { MAILER_PORT, type MailerPort } from '@aramo/mailer';
+import { maskPhone } from '@aramo/sign';
 import {
   BillingRegionService,
   LEGAL_DOCUMENTS,
@@ -58,6 +66,13 @@ import {
 //              crash after the saga ⇒ the owner's own new tenant is adopted.
 // PERSONAL commercial sending stays deferred: personal / disposable addresses
 // are refused here (BUSINESS only).
+//
+// PHONE-AT-SIGNUP-1 (LOCKED) A3 — with SIGN_SIGNUP_PHONE_VERIFY=1 the verify page's "You" step
+// asks for the owner's own mobile number (separate from the optional billing phone), then a
+// "Verify phone" step (phone/send, phone/verify — the emailed link proves the caller). A number
+// SMS can reach must be verified before complete; one it can't is recorded unverified and the
+// organization is created (A5; never review). The number lands on the owner's User (A4). The
+// codes go through the one sender (sign-service, B1). Off = exactly as before (A8).
 
 export const SIGN_SIGNUP_SYSTEM_ACTOR_ID = '01900000-0000-7000-8000-00000000519e';
 export const SIGN_SIGNUP_AUDIT_SOURCE = 'sign.self_service_signup';
@@ -104,8 +119,8 @@ function esc(v: string): string {
   return v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
-// Sign Unified Product S-2 — the one Sign base URL (same resolution as
-// libs/sign signBaseUrl; inlined: platform-admin does not depend on @aramo/sign).
+// Sign Unified Product S-2 — the one Sign base URL (same resolution as libs/sign signBaseUrl,
+// kept inline here; platform-admin does import @aramo/sign for other uses).
 function consoleBase(): string {
   for (const key of ['ARAMO_SIGN_BASE_URL', 'SIGN_WEB_BASE_URL', 'SIGN_SENDER_WEB_BASE_URL']) {
     const v = process.env[key]?.trim();
@@ -178,8 +193,122 @@ export class SignSignupService {
     @Optional() private readonly billingRegions?: BillingRegionService,
     // SUBDOMAIN-1 (LOCKED) S-4 — the organization's Aramo address (suggestion + live check).
     @Optional() private readonly subdomains?: TenantSubdomainService,
+    // PHONE-AT-SIGNUP-1 (LOCKED) B1 — the one sender (bound only while SIGN_SIGNUP_PHONE_VERIFY=1).
+    @Optional() @Inject(SIGNUP_SMS_SENDER) private readonly sender?: SignupSmsSender | null,
   ) {
     this.legal = legal ?? LEGAL_DOCUMENTS;
+  }
+
+  // ── PHONE-AT-SIGNUP-1 (LOCKED) A3 — the owner's mobile number ───────────────────
+
+  /** A8 — the owner phone step is on (switch on and the one sender bound). */
+  ownerPhoneRequired(): boolean {
+    return signupPhoneVerifyEnabled() && this.sender !== undefined && this.sender !== null;
+  }
+
+  private phoneSender(requestId: string): SignupSmsSender {
+    const sender = this.sender;
+    if (!signupPhoneVerifyEnabled() || sender === undefined || sender === null) throw new AramoError('NOT_FOUND', 'Not found', 404, { requestId });
+    return sender;
+  }
+
+  /** B2 — can SMS reach this number? An unknown answer fails closed ("try again"; never skips the step). */
+  private async reaches(sender: SignupSmsSender, phone_e164: string, requestId: string): Promise<boolean> {
+    try {
+      return await sender.reachable(phone_e164);
+    } catch (err) {
+      this.log.warn(`signup SMS reach check failed: ${(err as Error).message}`);
+      throw new AramoError('ESIGN_SEND_UNAVAILABLE', 'We couldn’t check your number right now. Try again in a few minutes.', 503, {
+        requestId,
+        details: { reason: 'signup_sms_unavailable', retryable: true },
+      });
+    }
+  }
+
+  /**
+   * Record the owner's number on the live link and text it a code. Unreachable → sent:false (the
+   * number stays unverified; the owner continues, A5). Opted out (STOP) → refused. Not delivered → 503.
+   */
+  async sendOwnerPhoneCode(input: { token?: unknown; phone?: unknown; ip: string; request_id: string; now?: Date }): Promise<{
+    sent: boolean;
+    phone_masked: string;
+    expires_in_seconds?: number;
+    resend_after_seconds?: number;
+  }> {
+    const now = input.now ?? new Date();
+    const rid = input.request_id;
+    const sender = this.phoneSender(rid);
+    if (!this.budget.allow(`ip:${input.ip}`, now.getTime())) throw invalidLink(rid);
+    const row = await this.lookup(input.token, rid, now);
+    if (row.status === 'PROVISIONED') throw invalidLink(rid);
+    const phone = typeof input.phone === 'string' && input.phone.length <= 32 ? normalizeE164(input.phone) : null;
+    if (phone === null) {
+      throw new AramoError('VALIDATION_ERROR', 'Enter a valid mobile number.', 400, { requestId: rid, details: { reason: 'invalid_phone', field: 'owner_phone' } });
+    }
+    if (!(await this.requests.setOwnerPhone(row.id, phone, now))) throw invalidLink(rid);
+    const phone_masked = maskPhone(phone);
+    if (!(await this.reaches(sender, phone, rid))) return { sent: false, phone_masked };
+    const started = await this.requests.startOwnerPhoneCode(row.id, now);
+    if (!started.ok) {
+      if (started.reason === 'not_open') throw invalidLink(rid);
+      throw new AramoError('VALIDATION_ERROR', 'Wait a minute before asking for another code.', 400, { requestId: rid, details: { reason: 'personal_code_rate_limited' } });
+    }
+    const outcome = await sender.sendCode({ to_e164: phone, code: started.code, ttl_minutes: PERSONAL_OTP_TTL_MS / 60_000, reference: `signup:${row.id}` });
+    if (outcome === 'sent') return { sent: true, phone_masked, expires_in_seconds: PERSONAL_OTP_TTL_MS / 1000, resend_after_seconds: PERSONAL_OTP_RESEND_GAP_MS / 1000 };
+    if (outcome === 'unreachable') return { sent: false, phone_masked };
+    if (outcome === 'opted_out') {
+      throw new AramoError('VALIDATION_ERROR', 'This number has turned off texts from Aramo. Reply START to the last text from Aramo, then try again.', 400, {
+        requestId: rid,
+        details: { reason: 'phone_opted_out', field: 'owner_phone' },
+      });
+    }
+    throw new AramoError('ESIGN_SEND_UNAVAILABLE', 'We couldn’t send the text. Try again in a few minutes.', 503, {
+      requestId: rid,
+      details: { reason: 'signup_sms_not_sent', retryable: true },
+    });
+  }
+
+  /** Check the owner's code (5 attempts, 10 minutes). */
+  async verifyOwnerPhone(input: { token?: unknown; code?: unknown; ip: string; request_id: string; now?: Date }): Promise<{ verified: true }> {
+    const now = input.now ?? new Date();
+    const rid = input.request_id;
+    this.phoneSender(rid);
+    if (!this.budget.allow(`ip:${input.ip}`, now.getTime())) throw invalidLink(rid);
+    const row = await this.lookup(input.token, rid, now);
+    if (row.status === 'PROVISIONED') throw invalidLink(rid);
+    const r = await this.requests.verifyOwnerPhoneCode(row.id, input.code, now);
+    if (r.outcome === 'ok') return { verified: true };
+    const fail = (reason: string, message: string, extra: Record<string, unknown> = {}) =>
+      new AramoError('VALIDATION_ERROR', message, 400, { requestId: rid, details: { reason, ...extra } });
+    if (r.outcome === 'mismatch') throw fail('code_invalid', 'This code is not correct.', { attempts_remaining: r.attempts_remaining });
+    if (r.outcome === 'exhausted') throw fail('code_attempts_exceeded', 'Too many attempts. Ask for a new code.');
+    throw fail('code_expired', 'This code has expired. Ask for a new one.');
+  }
+
+  /**
+   * A1 at complete — switch on: the owner's number is required, and one SMS can reach must be
+   * verified. Returns what is recorded on the owner's User (null while the switch is off).
+   */
+  private async ownerPhoneAtComplete(row: SignupRequestRow, requestId: string): Promise<{ phone_e164: string; phone_verified_at: Date | null } | null> {
+    if (!this.ownerPhoneRequired()) return null;
+    const sender = this.phoneSender(requestId);
+    if (row.owner_phone_e164 === null) {
+      throw new AramoError('VALIDATION_ERROR', 'Enter your mobile number.', 400, { requestId, details: { reason: 'owner_phone_required', field: 'owner_phone' } });
+    }
+    if (row.phone_verified_at === null && (await this.reaches(sender, row.owner_phone_e164, requestId))) {
+      throw new AramoError('VALIDATION_ERROR', 'Verify your mobile number to continue.', 400, { requestId, details: { reason: 'phone_not_verified', field: 'owner_phone' } });
+    }
+    return { phone_e164: row.owner_phone_e164, phone_verified_at: row.phone_verified_at };
+  }
+
+  /** A4 — the number on the owner's User. Logged, never undoes the organization. */
+  private async recordOwnerPhone(user_id: string, phone: { phone_e164: string; phone_verified_at: Date | null } | null): Promise<void> {
+    if (phone === null) return;
+    try {
+      await this.identityRepo.recordUserPhone({ user_id, ...phone });
+    } catch (err) {
+      this.log.error(`owner phone not recorded for ${user_id}: ${(err as Error).message}`);
+    }
   }
 
   /**
@@ -280,12 +409,27 @@ export class SignSignupService {
     token: unknown,
     requestId: string,
     now: Date = new Date(),
-  ): Promise<{ email: string; organization_name: string; display_name: string | null; status: string; suggested_subdomain: string | null }> {
+  ): Promise<{
+    email: string;
+    organization_name: string;
+    display_name: string | null;
+    status: string;
+    suggested_subdomain: string | null;
+    owner_phone_required: boolean;
+  }> {
     const row = await this.lookup(token, requestId, now);
     const provisioned = row.status === 'PROVISIONED';
     // SUBDOMAIN-1 S-4 — the work-email domain's name when it is available (never the organization name).
     const suggested_subdomain = provisioned || this.subdomains === undefined ? null : await this.subdomains.suggestionFor(row.email, null, now);
-    return { email: row.email, organization_name: row.organization_name, display_name: row.display_name, status: provisioned ? 'PROVISIONED' : 'READY', suggested_subdomain };
+    return {
+      email: row.email,
+      organization_name: row.organization_name,
+      display_name: row.display_name,
+      status: provisioned ? 'PROVISIONED' : 'READY',
+      suggested_subdomain,
+      // PHONE-AT-SIGNUP-1 A3 — the "You" step asks for the owner's mobile number and its code.
+      owner_phone_required: this.ownerPhoneRequired(),
+    };
   }
 
   /** SUBDOMAIN-1 S-4 — the live availability check on the verify page (live, unprovisioned link only). */
@@ -346,6 +490,8 @@ export class SignSignupService {
     } else if (this.subdomains !== undefined) {
       subdomain = (await this.subdomains.suggestionFor(row.email, null, now)) ?? undefined;
     }
+    // PHONE-AT-SIGNUP-1 (LOCKED) A1 / A3 — before anything is claimed or created.
+    const ownerPhone = await this.ownerPhoneAtComplete(row, input.request_id);
     if (!(await this.requests.claim(row.id, now))) {
       return { status: 'PROVISIONING', email: row.email, organization_name, sign_in_url: signInUrl, sign_in };
     }
@@ -356,6 +502,7 @@ export class SignSignupService {
     const adoptedFirst = await this.adopt(row, organization_name);
     if (adoptedFirst !== null) {
       await this.finishAdopted(row, adoptedFirst, organization, input.ip, now);
+      await this.recordOwnerPhone(adoptedFirst.user_id, ownerPhone);
       return { status: 'PROVISIONED', email: row.email, organization_name, sign_in_url: signInUrl, sign_in };
     }
 
@@ -373,6 +520,7 @@ export class SignSignupService {
       });
       await this.requests.markProvisioned(row.id, res.tenant_id, res.owner_user_id, new Date());
       await this.recordSignupTerms(row, res.tenant_id, res.owner_user_id);
+      await this.recordOwnerPhone(res.owner_user_id, ownerPhone);
       this.log.log(`self-service signup provisioned tenant ${res.tenant_id}`);
       await this.sendReady(row.email, organization_name, sign_in);
       return { status: 'PROVISIONED', email: row.email, organization_name, sign_in_url: signInUrl, sign_in };
@@ -386,6 +534,7 @@ export class SignSignupService {
         const adopted = await this.adopt(row, organization_name);
         if (adopted !== null) {
           await this.finishAdopted(row, adopted, organization, input.ip, now);
+          await this.recordOwnerPhone(adopted.user_id, ownerPhone);
           return { status: 'PROVISIONED', email: row.email, organization_name, sign_in_url: signInUrl, sign_in };
         }
       }

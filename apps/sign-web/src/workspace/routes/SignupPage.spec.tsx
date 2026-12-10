@@ -644,3 +644,119 @@ describe('/signup/verify — activation steps', () => {
     expect(tokenFromHash('')).toBeNull();
   });
 });
+
+// PHONE-AT-SIGNUP-1 (LOCKED) A3 — the owner's mobile number and its code, only when the backend asks.
+describe('/signup/verify — owner mobile number (owner_phone_required)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    window.history.replaceState(null, '', '/');
+  });
+
+  const MASKED = '+1•••••••34';
+  const phoneApi = ({
+    send = () => json({ sent: true, phone_masked: MASKED, expires_in_seconds: 600, resend_after_seconds: 60 }),
+    verify = () => json({ verified: true }),
+    complete = () => json(DONE),
+  }: { send?: () => Response; verify?: () => Response; complete?: () => Response } = {}) =>
+    vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith('/preview')) return json({ ...PREVIEW, owner_phone_required: true });
+      if (url.endsWith('/phone/send')) return send();
+      if (url.endsWith('/phone/verify')) return verify();
+      if (url.endsWith('/complete')) return complete();
+      return json({}, 401);
+    });
+  const bodyAt = (fetch: ReturnType<typeof vi.fn>, path: string) => {
+    const call = fetch.mock.calls.find(([u]) => String(u).endsWith(path));
+    return call === undefined ? undefined : (JSON.parse(String((call[1] as RequestInit).body)) as Record<string, unknown>);
+  };
+  async function toYou() {
+    await fillOrganization();
+    await fillAddress();
+    await fillBilling();
+    await screen.findByTestId('signup-step-you');
+    change('Your title', 'CEO');
+    fireEvent.click(screen.getByTestId('signup-authority'));
+  }
+
+  it('the mobile number is required on the You step, and Verify phone is listed after You', async () => {
+    verifyWith(phoneApi());
+    await toYou();
+    expect(screen.getByTestId('step-phone')).toBeInTheDocument();
+    next();
+    expect(await screen.findByText('Enter your mobile number.')).toBeInTheDocument();
+    expect(screen.getByTestId('signup-step-you')).toBeInTheDocument();
+    expect(screen.getByLabelText('Mobile number')).toHaveAttribute('type', 'tel');
+  });
+
+  it('texts a code only on tap (disclosure first), verifies it, and shows the verified number on Review', async () => {
+    const fetch = verifyWith(phoneApi());
+    await toYou();
+    change('Mobile number', '(415) 555-0134');
+    next();
+    await screen.findByTestId('signup-step-phone');
+    expect(screen.getByTestId('signup-phone-disclosure')).toHaveTextContent('Msg & data rates may apply. Reply STOP to opt out.');
+    expect(fetch.mock.calls.some(([u]) => String(u).endsWith('/phone/send'))).toBe(false);
+    fireEvent.click(screen.getByTestId('signup-phone-send'));
+    expect(await screen.findByText(`We texted a 6-digit code to ${MASKED}. It expires in 10 minutes.`)).toBeInTheDocument();
+    expect(bodyAt(fetch, '/phone/send')).toEqual({ token: TOKEN, phone: '+14155550134' });
+    fireEvent.change(screen.getByTestId('code-input'), { target: { value: '123456' } });
+    fireEvent.click(screen.getByTestId('signup-phone-verify'));
+    const review = await screen.findByTestId('signup-review');
+    expect(bodyAt(fetch, '/phone/verify')).toEqual({ token: TOKEN, code: '123456' });
+    expect(review).toHaveTextContent(`Mobile ${MASKED}, verified`);
+    activate();
+    expect(await screen.findByTestId('signup-done')).toBeInTheDocument();
+  });
+
+  it('a number SMS cannot reach (sent:false) goes to Review with the notice and an unverified row', async () => {
+    const fetch = verifyWith(phoneApi({ send: () => json({ sent: false, phone_masked: '+91•••••••10' }) }));
+    await toYou();
+    change('Mobile number', '+91 98765 43210');
+    next();
+    fireEvent.click(await screen.findByTestId('signup-phone-send'));
+    const review = await screen.findByTestId('signup-review');
+    expect(bodyAt(fetch, '/phone/send')).toEqual({ token: TOKEN, phone: '+919876543210' });
+    expect(screen.getByTestId('signup-phone-unreachable')).toHaveTextContent('We can’t text this number yet');
+    expect(review).toHaveTextContent('Mobile +91•••••••10');
+    expect(review).not.toHaveTextContent('verified');
+    activate();
+    expect(await screen.findByTestId('signup-done')).toBeInTheDocument();
+  });
+
+  it('an invalid number returns to the You step with the server message', async () => {
+    verifyWith(phoneApi({ send: () => json({ error: { code: 'VALIDATION_ERROR', message: 'Enter a valid mobile number.', details: { reason: 'invalid_phone', field: 'owner_phone' } } }, 400) }));
+    await toYou();
+    change('Mobile number', '12');
+    next();
+    fireEvent.click(await screen.findByTestId('signup-phone-send'));
+    expect(await screen.findByText('Enter a valid mobile number.')).toBeInTheDocument();
+    expect(screen.getByTestId('signup-step-you')).toBeInTheDocument();
+  });
+
+  it('complete refusing phone_not_verified goes back to Verify phone with the shared words', async () => {
+    verifyWith(
+      phoneApi({
+        send: () => json({ sent: false, phone_masked: MASKED }),
+        complete: () => json({ error: { code: 'VALIDATION_ERROR', message: 'x', details: { reason: 'phone_not_verified', field: 'owner_phone' } } }, 400),
+      }),
+    );
+    await toYou();
+    change('Mobile number', '(415) 555-0134');
+    next();
+    fireEvent.click(await screen.findByTestId('signup-phone-send'));
+    await screen.findByTestId('signup-review');
+    activate();
+    expect(await screen.findByTestId('signup-step-phone')).toHaveTextContent('Verify your mobile number to continue.');
+    expect(screen.getByTestId('signup-phone-send')).toBeInTheDocument();
+  });
+
+  it('without owner_phone_required the wizard has no phone field or step (unchanged)', async () => {
+    verifyWith(verifyApi());
+    await toYou();
+    expect(screen.queryByLabelText('Mobile number')).toBeNull();
+    expect(screen.queryByTestId('step-phone')).toBeNull();
+    next();
+    expect(await screen.findByTestId('signup-step-review')).toBeInTheDocument();
+  });
+});

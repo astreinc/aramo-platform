@@ -429,8 +429,10 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         `SELECT column_name, is_nullable FROM information_schema.columns
           WHERE table_schema = 'identity' AND table_name = 'User' ORDER BY ordinal_position`,
       );
+      // PHONE-AT-SIGNUP-1 — the later, additive User.phone_e164 / phone_verified_at are in PRE_IC1 (every
+      // non-IC-1 migration), so they precede tenant_id here; the 7 originals and tenant_id are unchanged.
       expect(cols.rows.map((c) => c.column_name)).toEqual([
-        'id', 'email', 'display_name', 'is_active', 'deactivated_at', 'created_at', 'updated_at', 'tenant_id',
+        'id', 'email', 'display_name', 'is_active', 'deactivated_at', 'created_at', 'updated_at', 'phone_e164', 'phone_verified_at', 'tenant_id',
       ]);
       expect(cols.rows.find((c) => c.column_name === 'tenant_id')?.is_nullable).toBe('YES');
       const uniques = await db.query<{ conname: string }>(

@@ -17,6 +17,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SIGNUP_PHONE_COPY } from '@aramo/sign-client';
 
 import { isApiError, type ApiError } from '../../api/errors';
 import { refusalMessage } from '../../api/refusalMessages';
@@ -47,6 +48,7 @@ import {
   integrityFailedCopy,
   isGmail,
   maskPhone,
+  phoneFailureMessage,
   RESEND_SECONDS,
   SIGNUP_COPY,
   startFailure,
@@ -148,11 +150,12 @@ export function SignupFlow(deps: SignupDeps) {
               setStep({ k: 'terms', id: step.id, hint: next === 'review' ? 'review' : null })
             }
             onUnavailable={() =>
-              // Personal v1.1 §6.3: the account is still created; sending waits for phone assurance.
+              // PHONE-AT-SIGNUP-1 A5 — SMS can't reach the number: recorded unverified; the account
+              // is still created (the server's `held` decides any note).
               setStep({
                 k: 'terms',
                 id: step.id,
-                hint: 'phone_verification_required',
+                hint: null,
                 notice: SIGNUP_COPY.phoneUnavailable,
               })
             }
@@ -176,6 +179,8 @@ export function SignupFlow(deps: SignupDeps) {
             }}
             onRefused={() => setStep({ k: 'review' })}
             onNotOpen={() => setStep({ k: 'notOpen' })}
+            // PHONE-AT-SIGNUP-1 A1 — complete refused an unverified number SMS can reach.
+            onPhoneRequired={() => setStep({ k: 'phone', id: step.id })}
             onRestart={restart}
           />
         </Page>
@@ -757,6 +762,8 @@ function CodeStep({
   );
 }
 
+// PHONE-AT-SIGNUP-1 (LOCKED) A2 / A6 — the 10DLC opt-in: nothing is texted until the person taps
+// "Text me a code" next to the disclosure. Then the code. sent:false = SMS can't reach the number.
 function PhoneStep({
   id,
   api,
@@ -772,44 +779,61 @@ function PhoneStep({
   readonly onUnavailable: () => void;
   readonly onRestart: () => void;
 }) {
-  const [sent, setSent] = useState<boolean | null>(null);
+  const [sent, setSent] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const once = useRef(false);
+  const [expired, setExpired] = useState(false);
 
-  useEffect(() => {
-    // One send per screen (the guard also covers a changed onUnavailable identity).
-    if (once.current) return;
-    once.current = true;
-    api
-      .sendPhoneCode(id)
-      .then((ok) => (ok ? setSent(true) : onUnavailable()))
-      .catch((e: unknown) => {
-        const err = asError(e);
-        setError(
-          err === null
-            ? SIGNUP_COPY.generic
-            : err.isNetwork
-              ? refusalMessage(err)
-              : codeFailureMessage(err).message,
-        );
-      });
-  }, [api, id, onUnavailable]);
+  async function send(): Promise<void> {
+    setBusy(true);
+    setError(null);
+    try {
+      if (await api.sendPhoneCode(id)) setSent(true);
+      else onUnavailable();
+    } catch (e) {
+      const err = asError(e);
+      if (err === null || err.isNetwork) {
+        setError(err ? refusalMessage(err) : SIGNUP_COPY.generic);
+      } else {
+        const f = phoneFailureMessage(err);
+        setError(f.message);
+        setExpired(f.restart);
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
 
-  if (error !== null) {
+  if (expired) {
     return (
       <View testID="signup-phone-error" style={styles.gap}>
         <Title>{SIGNUP_COPY.phoneSendFailed}</Title>
-        <ErrorText>{error}</ErrorText>
+        <ErrorText>{error ?? ''}</ErrorText>
         <Button title="Start again" onPress={onRestart} />
       </View>
     );
   }
-  if (sent === null) return <Body>Sending a code to your phone…</Body>;
+  if (!sent) {
+    return (
+      <View testID="signup-phone-consent" style={styles.gap}>
+        <Title>{SIGNUP_PHONE_COPY.title}</Title>
+        <Body>{SIGNUP_PHONE_COPY.intro(masked)}</Body>
+        <Body testID="signup-phone-disclosure">{SIGNUP_PHONE_COPY.smsDisclosure}</Body>
+        {error !== null ? <ErrorText>{error}</ErrorText> : null}
+        <Button
+          title={busy ? SIGNUP_PHONE_COPY.sending : error !== null ? SIGNUP_PHONE_COPY.tryAgain : SIGNUP_PHONE_COPY.sendCode}
+          busy={busy}
+          onPress={() => void send()}
+          testID="signup-phone-send"
+        />
+      </View>
+    );
+  }
   return (
     <CodeStep
-      title="Verify your phone"
-      sub={`We texted a 6-digit code to ${masked}. Only some new accounts need this step.`}
-      submitLabel="Verify phone"
+      title={SIGNUP_PHONE_COPY.title}
+      sub={SIGNUP_PHONE_COPY.sentTo(masked)}
+      submitLabel={SIGNUP_PHONE_COPY.submit}
       verify={(code) => api.verifyPhone(id, code)}
       resend={() =>
         api.sendPhoneCode(id).then((ok) => {
@@ -962,6 +986,7 @@ function TermsStep({
   onDone,
   onRefused,
   onNotOpen,
+  onPhoneRequired,
   onRestart,
 }: {
   readonly id: string;
@@ -971,6 +996,7 @@ function TermsStep({
   readonly onDone: (held: Held | undefined) => void;
   readonly onRefused: () => void;
   readonly onNotOpen: () => void;
+  readonly onPhoneRequired: () => void;
   readonly onRestart: () => void;
 }) {
   const t = useTheme();
@@ -1033,6 +1059,7 @@ function TermsStep({
       }
       if (err.reason === 'legal_documents_not_approved') return setNotApproved(true);
       if (err.reason === 'personal_signup_refused') return onRefused();
+      if (err.reason === 'phone_not_verified') return onPhoneRequired();
       if (err.status === 404) return setExpired(true);
       if (err.status === 409) return setError(SIGNUP_COPY.emailTaken);
       if (err.reason === 'invite_invalid') return setError(SIGNUP_COPY.inviteInvalid);

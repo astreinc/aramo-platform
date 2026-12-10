@@ -3,6 +3,8 @@
 // `startFailure`, `codeFailureMessage`) so the app and the web read the server the same
 // way. Nothing here decides eligibility, risk or access: the backend does. Every refusal
 // renders native copy; server prose is never shown.
+import { SIGNUP_HELD_COPY, SIGNUP_PHONE_COPY, SIGNUP_PHONE_REFUSAL_COPY } from '@aramo/sign-client';
+
 import type { ApiError } from '../../api/errors';
 
 export type Country = 'US' | 'IN';
@@ -83,9 +85,9 @@ export const SIGNUP_COPY = {
   doneInactive: 'Your account stays inactive until you sign in.',
   gmail:
     'Sign-in must match this address exactly. If Google shows your address with dots (for example pat.lee@gmail.com), it must be entered the same way here.',
-  phoneUnavailable:
-    'Phone verification is temporarily unavailable. You can still create your account.',
-  phoneSendFailed: 'We couldn’t send a code to your phone',
+  // PHONE-AT-SIGNUP-1 (LOCKED) A6 — the shared signup phone copy (web + app).
+  phoneUnavailable: SIGNUP_PHONE_COPY.notReachable,
+  phoneSendFailed: SIGNUP_PHONE_COPY.sendFailed,
 } as const;
 
 /** The device-check failure in the platform's words (no "Google Play" on iOS). */
@@ -93,16 +95,17 @@ export function integrityFailedCopy(client: 'android' | 'ios'): string {
   return client === 'ios' ? SIGNUP_COPY.integrityFailedIos : SIGNUP_COPY.integrityFailed;
 }
 
-export const HELD_COPY: Record<Exclude<Held, null>, { title: string; note: string }> = {
-  review: {
-    title: 'We’re reviewing your account',
-    note: 'Your account is being reviewed. You can sign in, but sending is paused until the review is done (usually within 1 business day).',
-  },
-  phone_verification_required: {
-    title: 'Sending needs a verified phone',
-    note: 'To send documents you’ll need to verify your phone. Phone verification is temporarily unavailable — we’ll let you know when it’s ready.',
-  },
-};
+// PHONE-AT-SIGNUP-1 (LOCKED) A6 / P-7 — the one copy of the held notes (web + app).
+export const HELD_COPY: Record<Exclude<Held, null>, { title: string; note: string }> = SIGNUP_HELD_COPY;
+
+/** PHONE-AT-SIGNUP-1 — a signup phone refusal in the shared words; 404 (expired) ends the signup. */
+export function phoneFailureMessage(err: Refusal): { message: string; restart: boolean } {
+  if (err.status === 404) return { message: 'This signup has expired. Start again.', restart: true };
+  const shared = err.reason !== undefined && err.reason !== null ? SIGNUP_PHONE_REFUSAL_COPY[err.reason] : undefined;
+  if (shared !== undefined) return { message: shared, restart: false };
+  if (err.status === 429) return { message: 'Too many tries. Wait a minute and try again.', restart: false };
+  return { message: SIGNUP_PHONE_REFUSAL_COPY['signup_sms_not_sent'] ?? SIGNUP_PHONE_COPY.sendFailed, restart: false };
+}
 
 export type StartFailure =
   | { kind: 'business_email' }

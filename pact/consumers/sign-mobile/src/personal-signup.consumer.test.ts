@@ -43,6 +43,9 @@ const EMAIL_CODE = '246810';
 const SIGNUP_FOR_EMAIL_CODE = '0190d5a4-7e01-7e2a-a4d3-3d4f1c2b5a01';
 const SIGNUP_FOR_COMPLETE = '0190d5a4-7e01-7e2a-a4d3-3d4f1c2b5a02';
 const SIGNUP_FOR_COMPLETE_IOS = '0190d5a4-7e01-7e2a-a4d3-3d4f1c2b5a03';
+// PHONE-AT-SIGNUP-1 (LOCKED) — the app's phone step (send after the consent tap, then the code).
+const SIGNUP_FOR_PHONE_SEND = '0190d5a4-7e01-7e2a-a4d3-3d4f1c2b5a04';
+const SIGNUP_FOR_PHONE_CODE = '0190d5a4-7e01-7e2a-a4d3-3d4f1c2b5a05';
 
 // The currently effective Personal documents (key, version, registry sha256).
 const EFFECTIVE = [
@@ -221,6 +224,52 @@ describe('sign-mobile → POST /v1/signup/sign/personal/verify-email', () => {
         const res = await post(`${mock.url}${BASE}/verify-email`, body);
         expect(res.status).toBe(200);
         expect(((await res.json()) as { next: string }).next).toBe('terms');
+      });
+  });
+});
+
+// PHONE-AT-SIGNUP-1 (LOCKED) A2 / A6 — the app texts the code only after the person taps
+// "Text me a code" (the 10DLC opt-in), then checks it. `sent` is true when Aramo texted the code
+// and false when SMS can't reach the number (the app continues to terms; the number stays
+// unverified) — the provider's SMS configuration decides, so the type is pinned, not the value.
+describe('sign-mobile → POST /v1/signup/sign/personal/phone/send', () => {
+  it('asks Aramo to text the phone code (200 sent: boolean)', async () => {
+    const body = { signup_id: SIGNUP_FOR_PHONE_SEND };
+    await provider
+      .addInteraction()
+      .given('a personal signup has a verified email', { signup_id: SIGNUP_FOR_PHONE_SEND })
+      .uponReceiving('a native Personal signup phone code request')
+      .withRequest('POST', `${BASE}/phone/send`, (b) => {
+        b.headers(JSON_HEADERS).jsonBody(body);
+      })
+      .willRespondWith(200, (b) => {
+        b.jsonBody({ sent: like(true) });
+      })
+      .executeTest(async (mock) => {
+        const res = await post(`${mock.url}${BASE}/phone/send`, body);
+        expect(res.status).toBe(200);
+        expect(typeof ((await res.json()) as { sent: unknown }).sent).toBe('boolean');
+      });
+  });
+});
+
+describe('sign-mobile → POST /v1/signup/sign/personal/phone/verify', () => {
+  it('verifies the phone code (200 next: terms)', async () => {
+    const body = { signup_id: SIGNUP_FOR_PHONE_CODE, code: EMAIL_CODE };
+    await provider
+      .addInteraction()
+      .given('a personal signup is awaiting its phone code', { signup_id: SIGNUP_FOR_PHONE_CODE })
+      .uponReceiving('a native Personal signup phone code')
+      .withRequest('POST', `${BASE}/phone/verify`, (b) => {
+        b.headers(JSON_HEADERS).jsonBody(body);
+      })
+      .willRespondWith(200, (b) => {
+        b.jsonBody({ next: regex('^(terms|review)$', 'terms') });
+      })
+      .executeTest(async (mock) => {
+        const res = await post(`${mock.url}${BASE}/phone/verify`, body);
+        expect(res.status).toBe(200);
+        expect(['terms', 'review']).toContain(((await res.json()) as { next: string }).next);
       });
   });
 });

@@ -901,6 +901,9 @@ const IDENTITY_SIGN_SIGNUP_ORG_DETAILS_MIGRATION = resolve(ROOT, 'libs/identity/
 // Domain-Enforcement P3 (LOCKED) — TenantDomainClaim (+ exception / delegation tables).
 // GET /v1/tenant/domain-verification reads the tenant's claim (additive domain_claim field).
 const IDENTITY_DOMAIN_ENFORCEMENT_P3_MIGRATION = resolve(ROOT, 'libs/identity/prisma/migrations/20261022110000_domain_enforcement_p3/migration.sql');
+// PHONE-AT-SIGNUP-1 (LOCKED) A4 — User.phone_e164 / phone_verified_at (the SignupRequest owner phone
+// is a separate migration; not read here; additive, nullable). The Prisma client SELECTs every User column.
+const IDENTITY_PHONE_AT_SIGNUP_MIGRATION = resolve(ROOT, 'libs/identity/prisma/migrations/20261210120000_phone_at_signup/migration.sql');
 // PC-4 — activity + pipeline schemas. GET /v1/talent-records runs the
 // apps/api TalentRecordEnrichmentInterceptor, which reads activity
 // (last_activity_at) + pipeline (current_stage) + consent (consent_summary).
@@ -3955,6 +3958,7 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
         IDENTITY_TENANT_KIND_MIGRATION,
         IDENTITY_SIGN_SIGNUP_ORG_DETAILS_MIGRATION,
         IDENTITY_DOMAIN_ENFORCEMENT_P3_MIGRATION,
+        IDENTITY_PHONE_AT_SIGNUP_MIGRATION,
         SETTINGS_INIT_MIGRATION,
         // PC-4 — activity + pipeline for the talent-records enrichment reads.
         ACTIVITY_INIT_MIGRATION,

@@ -356,6 +356,14 @@ export {
   isStepUpCode,
   type PhoneStepUpStatus,
 } from './lib/phone-step-up.js';
+// PHONE-AT-SIGNUP-1 (LOCKED) A6 — the signup phone wording (web + app) and the one verification code text.
+export {
+  VERIFICATION_CODE_SMS_TEXT,
+  verificationCodeSmsText,
+  SIGNUP_PHONE_COPY,
+  SIGNUP_HELD_COPY,
+  SIGNUP_PHONE_REFUSAL_COPY,
+} from './lib/signup-phone.js';
 export {
   recipientKindOf,
   isWitness,
