@@ -415,7 +415,7 @@ describe('an approved App Store listing (approved-listing directive, prod 2026-1
     expect(asc.writes.some((w) => w.startsWith('PATCH /v1/subscriptionLocalizations'))).toBe(false);
     const s = asc.subs.get(SUB)!;
     expect(s.loc).toMatchObject({ name: 'Personal - Standard', description: '25 sends a month' });
-    expect(s.scheduled?.['USA']).toEqual([{ pid: point(SUB, 'USA', '10128'), startDate: '2026-11-12' }]);
+    expect(s.scheduled?.['USA']).toEqual([{ pid: point(SUB, 'USA', '10128'), startDate: '2026-11-14' }]);
   });
 
   it('treats a 409 UNMODIFIABLE on PATCH (another locked state) the same way', async () => {
@@ -463,17 +463,17 @@ describe('a price change on an approved App Store product (approved-listing dire
   };
   const at = (usd: number, inr: number) => target({ prices: [{ country: 'US', currency: 'USD', amount_minor: usd }, { country: 'IN', currency: 'INR', amount_minor: inr }], stop_countries: [] });
 
-  it('schedules the change from tomorrow (UTC) for everyone, never a second initial price', async () => {
+  it('schedules the change three days ahead (UTC; Apple refuses fewer than two) for everyone, never a second initial price', async () => {
     approvedAt10();
     const out = await client.sync(at(999, 49900));
     expect(out.status).toBe('SYNCED');
     expect(asc.priceBodies).toEqual([
-      { territory: 'USA', startDate: '2026-11-12', preserveCurrentPrice: false },
-      { territory: 'IND', startDate: '2026-11-12', preserveCurrentPrice: false },
+      { territory: 'USA', startDate: '2026-11-14', preserveCurrentPrice: false },
+      { territory: 'IND', startDate: '2026-11-14', preserveCurrentPrice: false },
     ]);
     const s = asc.subs.get(SUB)!;
     expect(s.prices['USA']).toBe(point(SUB, 'USA', '10128'));
-    expect(s.scheduled?.['USA']).toEqual([{ pid: point(SUB, 'USA', '10127'), startDate: '2026-11-12' }]);
+    expect(s.scheduled?.['USA']).toEqual([{ pid: point(SUB, 'USA', '10127'), startDate: '2026-11-14' }]);
   });
 
   it('is idempotent: a retry with the change already scheduled writes no price', async () => {

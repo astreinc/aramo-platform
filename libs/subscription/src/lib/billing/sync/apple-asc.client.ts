@@ -85,6 +85,9 @@ const LOCALE = 'en-US';
 /** Apple's reference name limit (internal name, never shown to buyers). */
 const REFERENCE_NAME_MAX = 64;
 
+/** Days ahead (UTC) a price change on an approved App Store product starts; Apple refuses fewer than two. */
+export const APPLE_PRICE_CHANGE_LEAD_DAYS = 3;
+
 export class AppleAscClient implements BillingProductSyncPort {
   readonly provider = 'APP_STORE' as const;
   private cached: { token: string; expires_at: number } | null = null;
@@ -241,11 +244,14 @@ export class AppleAscClient implements BillingProductSyncPort {
     if (cur !== null && cur.point_id === exact.id) return;
     // Approved-listing directive A1 — on an APPROVED product Apple refuses a second "initial" price (HTTP 409
     // STATE_ERROR "Initial price cannot be created again after subscription is approved", prod 2026-11-17): the
-    // change is scheduled from tomorrow (UTC) and applies to existing subscribers too (PO ruling A1-1:
+    // change is scheduled ahead and applies to existing subscribers too (PO ruling A1-1:
     // preserveCurrentPrice false). A change already scheduled to this point is kept (idempotent retry).
+    // Apple refuses a start date less than two days out (prod 2026-12-10 18:48Z: "Invalid
+    // startDate=2026-12-11 … must be on or after 2026-12-12"), so the change starts
+    // APPLE_PRICE_CHANGE_LEAD_DAYS (UTC) days ahead, which leaves room for Apple's time zone.
     const change = approved && cur !== null;
     if (change && cur.scheduled.includes(exact.id)) return;
-    const startDate = change ? new Date(this.clock() + 86_400_000).toISOString().slice(0, 10) : null;
+    const startDate = change ? new Date(this.clock() + APPLE_PRICE_CHANGE_LEAD_DAYS * 86_400_000).toISOString().slice(0, 10) : null;
     await this.send('POST', '/v1/subscriptionPrices', {
       data: {
         type: 'subscriptionPrices',
