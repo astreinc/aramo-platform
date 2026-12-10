@@ -82,6 +82,18 @@ In order. Steps 1 and 3 can start at the same time.
 
 ## Pending: phase 2, signing texts (later)
 
+**Who pays (PO 2026-12-10):**
+- **Account phone verification** (once per account, at signup) is paid by Aramo.
+- **Texts to signers** (invitations, reminders, signing codes) are paid by the organization with **SMS credits bought from Aramo**. The organization does not bring its own SMS provider: each one would need its own US 10DLC registration.
+
+Credits plan:
+- **One place to sell.** Credits are a billing product in the CCP console (the one place for plans, prices and billing products), never hand-made in Stripe.
+- **Counted per text.** Each signer text uses the existing metered units `sign.sms_message` and `sign.sms_otp` (`libs/subscription/src/lib/usage/metered-units.ts`).
+- **Managed by the organization** in Settings: the owner sees the balance, buys more, and gets a low-balance alert.
+- **At zero credits,** signer texts stop. The email goes out as usual, and the sender sees a clear message. Signing is never blocked.
+- **Recon question:** do carriers require each organization to be registered under Aramo's account for texts Aramo sends on its behalf, or does Aramo's own brand cover e-signature notifications? Settle this before the second campaign.
+
+The rest of phase 2:
 - **A second 10DLC campaign** on the same brand for:
   - signer invitations and reminders (with links);
   - signing codes sent to signers;
