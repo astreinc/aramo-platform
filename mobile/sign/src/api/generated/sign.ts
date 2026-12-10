@@ -643,6 +643,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/sign/sender/agreements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The Agreements list - views, statuses, quick views, search, date, sender, folder, one page.
+         * @description LIST-MODEL-1 (LOCKED 2026-12-10) LM-1. The server merges the caller's sent envelopes and received inbox items, applies the one list model (@aramo/sign-client agreements-query) and returns one page (newest activity first) with the view counts. The query parameters are the URL state shared by web and app. Layers combine - view AND status AND quick view AND search AND date AND sender AND folder. Old ?tab= values map onto the layers. A Sender filter applies to read-all callers only and hides received items. Sent rows are read up to 5000 per request.
+         */
+        get: operations["listSenderAgreements"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sign/sender/agreements/home": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * LIST-MODEL-1 LM-5 - the Home / Dashboard card counts, each by the rule of the list it opens.
+         * @description LIST-MODEL-1 (LOCKED 2026-12-10) LM-5, section 3.9. Counts every Home / Dashboard card over the same rows the Agreements list reads (sent and received, every location but Deleted, sender anyone), each by the rule of the list the card opens (@aramo/sign-client homeCardCounts), so a card never disagrees with its list.
+         */
+        get: operations["getSenderAgreementsHome"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/sign/sender/summary": {
         parameters: {
             query?: never;
@@ -1033,6 +1073,86 @@ export interface paths {
          * @description SIGN-CORRECT-1 (LOCKED 6cb97ccd) + A1 (LOCKED 6bd04541). Requires sign:envelope:send and actions.correct (a SENT or IN_PROGRESS envelope the caller may change, not a self-signed one, created in Aramo Sign, with sign.correct_envelope in the plan - 403 plan_not_eligible otherwise). All operations apply in ONE transaction under the envelope row lock; nobody can sign half-way through. change - a recipient who has not acted (PENDING or VIEWED): new name and/or email; an email change is a new person (their own values, sessions, inbox items and copy links go; they are invited when they may act). remove - a recipient who has not acted (a removed principal takes its witness); the row is kept as REMOVED and listed in corrections. add - after every existing recipient; a signing recipient needs at least one SIGNATURE field placed with the draft field rules (A1), a copy recipient has none. At least one person who has not signed must remain (409 nothing_left_to_sign). The removed or replaced people are emailed that they no longer need to act. Refusals carry details.reason (and signer_id / index). If-Match is required for native tokens (428) and enforced whenever sent (412).
          */
         post: operations["correctSenderEnvelope"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sign/sender/envelopes/{id}/correction/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Open the correction editor - pause signing (SIGN-CORRECT-1 A2).
+         * @description SIGN-CORRECT-1 A2 (LOCKED 2026-12-10). Same preconditions as correct. Under the envelope row lock every signer action is paused for 15 minutes after the last heartbeat; a live pause held by someone else is refused (409 correction_paused_by_other, details.paused_by_name); the caller's own pause renews. Signers get 423 correction_in_progress while paused. Returns the detail and its ETag (send it with correct).
+         */
+        post: operations["startSenderEnvelopeCorrection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sign/sender/envelopes/{id}/correction/heartbeat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Keep the caller's correction pause alive.
+         * @description Every 60 s while the editor is open. 409 correction_pause_ended when the pause already ended (timed out or ended by an admin). Never changes the envelope revision.
+         */
+        post: operations["heartbeatSenderEnvelopeCorrection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sign/sender/envelopes/{id}/correction/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Leave the correction editor without saving - signing resumes.
+         * @description Ends the caller's own pause; nothing else changes.
+         */
+        post: operations["cancelSenderEnvelopeCorrection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sign/sender/envelopes/{id}/correction/end": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * End anyone's correction pause (Sign admin / owner).
+         * @description D-3. Requires sign:envelope:manage:all (403 manage_all_required). Returns the detail.
+         */
+        post: operations["endSenderEnvelopeCorrection"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4998,6 +5118,8 @@ export interface components {
             personal_sending_enabled: boolean;
             organization_url?: string | null;
             app_home_url?: string | null;
+            /** @description P0-HONESTY-1 H-1 — how long a recipient's secure link stays valid, in days. */
+            signing_link_valid_days?: number;
             /** @description ORG-UX-1 (LOCKED §4.3/§6) — the caller holds an organization role (tenant_owner or tenant_admin) in this BUSINESS tenant. Role-based; navigation only. */
             org_admin?: boolean;
             /** @description ORG-UX-1 §6 — Organization → Users & product access (the single role-assignment surface), or null. */
@@ -5826,6 +5948,16 @@ export interface components {
         SenderEnvelopeDetail: {
             /** Format: uuid */
             id: string;
+            /** @description SIGN-CORRECT-1 A2. A live correction pause (signing is paused until `until`), or null. */
+            correction?: {
+                /** Format: uuid */
+                paused_by: string;
+                paused_by_name: string | null;
+                /** Format: date-time */
+                paused_at: string;
+                /** Format: date-time */
+                until: string;
+            } | null;
             subject: string;
             /** @enum {string} */
             status: "DRAFT" | "SENT" | "IN_PROGRESS" | "COMPLETED" | "DECLINED" | "VOIDED" | "EXPIRED";
@@ -8069,6 +8201,104 @@ export interface operations {
             403: components["responses"]["SenderForbidden"];
         };
     };
+    listSenderAgreements: {
+        parameters: {
+            query?: {
+                view?: "all" | "drafts" | "in_progress" | "completed" | "deleted";
+                folder?: string;
+                /** @description Comma list of DRAFT, SENT, IN_PROGRESS, CORRECTING, COMPLETED, DECLINED, VOIDED, EXPIRED. */
+                status?: string;
+                quick?: "action_required" | "waiting_for_others" | "upcoming" | "expiring_soon" | "verification_failed";
+                q?: string;
+                date?: "30d" | "month" | "6m" | "12m" | "all";
+                basis?: "activity" | "sent";
+                /** @description 'any' (default), 'me', or a member id. */
+                sender?: string;
+                size?: 25 | 50 | 100;
+                cursor?: string;
+                /** @description Deprecated - an old list tab, mapped onto the layers. */
+                tab?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK - one page. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            /** @enum {string} */
+                            kind: "sent" | "received";
+                            key: string;
+                            subject: string;
+                            status: string;
+                            /** Format: date-time */
+                            activity_at: string;
+                            /** @description The sent envelope row or the received inbox item, with the list-model facts. */
+                            item: {
+                                [key: string]: unknown;
+                            };
+                        }[];
+                        next_cursor: string | null;
+                        total: number;
+                        counts: {
+                            all: number;
+                            drafts: number;
+                            in_progress: number;
+                            completed: number;
+                        };
+                        query: {
+                            [key: string]: unknown;
+                        };
+                        /** @description The people who sent the envelopes read (the Sender filter; read-all callers see the whole organization). */
+                        senders: {
+                            id: string;
+                            name: string;
+                        }[];
+                    };
+                };
+            };
+            401: components["responses"]["SenderUnauthorized"];
+            403: components["responses"]["SenderForbidden"];
+        };
+    };
+    getSenderAgreementsHome: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        counts: {
+                            needs_signature: number;
+                            awaiting: number;
+                            drafts: number;
+                            completed_month: number;
+                            declined_expired: number;
+                            expiring_soon: number;
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["SenderUnauthorized"];
+            403: components["responses"]["SenderForbidden"];
+        };
+    };
     getSenderSummary: {
         parameters: {
             query?: never;
@@ -8940,6 +9170,117 @@ export interface operations {
             409: components["responses"]["Conflict"];
             412: components["responses"]["RevisionMismatch"];
             428: components["responses"]["PreconditionRequired"];
+        };
+    };
+    startSenderEnvelopeCorrection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The signature envelope id (UUID). */
+                id: components["parameters"]["EnvelopeId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK - the envelope with its live correction pause. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["EnvelopeETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SenderEnvelopeDetail"];
+                };
+            };
+            401: components["responses"]["SenderUnauthorized"];
+            403: components["responses"]["SenderForbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    heartbeatSenderEnvelopeCorrection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The signature envelope id (UUID). */
+                id: components["parameters"]["EnvelopeId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK - the pause now ends at `until`. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: date-time */
+                        until: string;
+                    };
+                };
+            };
+            401: components["responses"]["SenderUnauthorized"];
+            403: components["responses"]["SenderForbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    cancelSenderEnvelopeCorrection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The signature envelope id (UUID). */
+                id: components["parameters"]["EnvelopeId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The caller's pause ended (or had already ended). */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["SenderUnauthorized"];
+            403: components["responses"]["SenderForbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    endSenderEnvelopeCorrection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The signature envelope id (UUID). */
+                id: components["parameters"]["EnvelopeId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK - the envelope with its live correction pause. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["EnvelopeETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SenderEnvelopeDetail"];
+                };
+            };
+            401: components["responses"]["SenderUnauthorized"];
+            403: components["responses"]["SenderForbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
         };
     };
     getSenderExecutedDocuments: {
@@ -13057,6 +13398,11 @@ export interface operations {
                         signature_needed: boolean;
                         reminders: boolean;
                         lock_screen_subject: boolean;
+                        /** @description P0-HONESTY-1 H-5. Whether push really reaches phones: a delivering provider is configured and device tokens can be stored. The app shows its push settings only when available is true and its own provider is listed. Absent on older servers. */
+                        push?: {
+                            available: boolean;
+                            providers: ("apns" | "fcm")[];
+                        };
                     };
                 };
             };
@@ -13097,6 +13443,11 @@ export interface operations {
                         signature_needed: boolean;
                         reminders: boolean;
                         lock_screen_subject: boolean;
+                        /** @description P0-HONESTY-1 H-5. Whether push really reaches phones: a delivering provider is configured and device tokens can be stored. The app shows its push settings only when available is true and its own provider is listed. Absent on older servers. */
+                        push?: {
+                            available: boolean;
+                            providers: ("apns" | "fcm")[];
+                        };
                     };
                 };
             };

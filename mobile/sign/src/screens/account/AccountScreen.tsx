@@ -15,7 +15,7 @@ import * as Application from 'expo-application';
 import * as Notifications from 'expo-notifications';
 import * as WebBrowser from 'expo-web-browser';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Linking, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { isApiError } from '../../api/errors';
@@ -80,6 +80,7 @@ import {
   withPreference,
   type NotificationPreferences,
   type PreferenceKey,
+  pushAvailableOn,
 } from '../../features/account/preferences';
 import { dateTime, shortDate } from '../../features/inbox/agreementsModel';
 import { allowanceModel } from '../../features/inbox/allowance';
@@ -102,6 +103,7 @@ import { AdoptSignatureSheet } from '../../features/signing/AdoptSignatureSheet'
 import { HomeBackLink } from '../../features/shell/HomeBackLink';
 import type { RootStackParamList } from '../../navigation/types';
 import { useTheme } from '../../theme';
+import { PUSH_UNAVAILABLE_COPY } from '@aramo/sign-client';
 
 const accountKeys = {
   saved: ['sign', 'me', 'signature'] as const,
@@ -546,7 +548,10 @@ export function AccountScreen() {
               onPress={() => void Linking.openSettings()}
             />
           ) : null}
-          {PREFERENCE_ROWS.map((row, i) => (
+          {/* P0-HONESTY-1 H-5 (UAT Ap-507) — push settings only when push really reaches this phone. */}
+          {prefs.data !== undefined && !pushAvailableOn(prefs.data, Platform.OS) ? (
+            <SettingRow testID="push-unavailable" title={PUSH_UNAVAILABLE_COPY} last />
+          ) : PREFERENCE_ROWS.map((row, i) => (
             <SettingRow
               key={row.key}
               testID={`pref-${row.key}`}

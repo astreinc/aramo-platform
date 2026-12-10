@@ -8,7 +8,19 @@ import type { WorkspaceClient } from '../../api/workspaceClient';
 export type NotificationPreferences = NonNullable<
   SignPaths['/v1/sign/me/notification-preferences']['get']['responses'][200]['content']['application/json']
 >;
-export type PreferenceKey = keyof NotificationPreferences;
+/** The six switches (the response also carries `push`, P0-HONESTY-1 H-5, which is not a switch). */
+export type PreferenceKey = Exclude<keyof NotificationPreferences, 'push'>;
+
+/**
+ * P0-HONESTY-1 H-5 (UAT Ap-507) — whether push really reaches this phone: the server says push is
+ * available and lists this platform's provider (APNs on iOS, FCM on Android). An older server that
+ * does not report it keeps the previous behaviour (settings shown).
+ */
+export function pushAvailableOn(prefs: NotificationPreferences | undefined, os: string): boolean {
+  const push = prefs?.push;
+  if (push === undefined) return true;
+  return push.available && push.providers.includes(os === 'ios' ? 'apns' : 'fcm');
+}
 
 /** Server defaults (M-A3 §2): pushes on, subject hidden on the lock screen. */
 export const DEFAULT_PREFERENCES: NotificationPreferences = {

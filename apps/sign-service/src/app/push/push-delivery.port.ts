@@ -32,5 +32,8 @@ export interface PushDeliveryPort {
   // The providers this binding can deliver to. Empty = push is off: no push job is
   // enqueued (the feed is still written).
   readonly providers: ReadonlySet<PushProvider>;
+  // P0-HONESTY-1 H-5 — true only when messages really reach phones (a configured provider);
+  // false for `disabled` and for `log` (pipeline proof only). Unset = providers.size > 0.
+  readonly delivers?: boolean;
   send(provider: PushProvider, token: string, message: PushMessage): Promise<PushSendResult>;
 }

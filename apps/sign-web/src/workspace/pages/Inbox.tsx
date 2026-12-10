@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { logout, useToast } from '@aramo/fe-foundation';
-import { DELETED_GROUPS_COPY, inboxActionsOf } from '@aramo/sign-client';
+import { DELETED_GROUPS_COPY, inboxActionsOf, receivedStatusText } from '@aramo/sign-client';
 
 import { INBOX_ITEM_CHANGED, errorMessage, inboxApi, isInboxItemNotFound, isUpcoming, tokenFromSigningLink, type InboxItem } from '../api';
 import { Btn, Icon, TextIn } from '../ui';
@@ -132,7 +132,7 @@ export function InboxPage({ embedded = false, folder, deletedHref }: { embedded?
       </td>
       <td className="sg-muted">{when(i.sent_at)}</td>
       <td className="sg-muted">
-        {actions.sign ? `Sign by ${when(i.expires_at)}` : isUpcoming(i) ? 'Not your turn yet' : actions.download ? `Completed ${when(i.completed_at)}` : i.envelope_status.toLowerCase()}
+        {actions.sign ? `Sign by ${when(i.expires_at)}` : isUpcoming(i) ? 'Not your turn yet' : actions.download ? `Completed ${when(i.completed_at)}` : (receivedStatusText(i) ?? 'In progress')}
       </td>
       <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
         {actions.sign ? (
@@ -160,9 +160,14 @@ export function InboxPage({ embedded = false, folder, deletedHref }: { embedded?
     );
   };
 
-  const section = (title: string, items: InboxItem[], empty: string, testId: string) => (
+  const section = (title: string, items: InboxItem[], empty: string, testId: string, help?: string) => (
     <section className="sg-card" data-testid={testId} style={{ marginBottom: 16 }}>
       <div className="sg-card__head">{title}</div>
+      {help !== undefined ? (
+        <p className="sg-muted" style={{ margin: '0 16px 8px' }} data-testid={`${testId}-help`}>
+          {help}
+        </p>
+      ) : null}
       {items.length === 0 ? (
         <div className="sg-empty">{empty}</div>
       ) : (
@@ -221,7 +226,7 @@ export function InboxPage({ embedded = false, folder, deletedHref }: { embedded?
           {section('To sign', data.waiting.filter((i) => !isUpcoming(i)), 'Nothing is waiting for your signature.', 'inbox-waiting')}
           {data.waiting.some(isUpcoming) ? section('Upcoming', data.waiting.filter(isUpcoming), '', 'inbox-upcoming') : null}
           {section('Completed', data.completed, 'No completed documents yet.', 'inbox-completed')}
-          {data.other.length > 0 ? section('Other', data.other, '', 'inbox-other') : null}
+          {data.other.length > 0 ? section('Other', data.other, '', 'inbox-other', OTHER_HELP) : null}
           {/* M-A17 — the user's own Deleted list, with Restore (WEB-DELETED-1: in the workspace, a link
               to the Deleted page's Received group). */}
           {deletedHref !== undefined ? (
@@ -266,3 +271,6 @@ export function InboxPage({ embedded = false, folder, deletedHref }: { embedded?
     </div>
   );
 }
+
+// UAT 2026-12-09 — what "Other" holds, said on the page (testers asked what it is for).
+export const OTHER_HELP = 'Nothing to do here for now: envelopes you signed that wait for others, and ones that were voided, declined, expired or finished without a copy for you.';

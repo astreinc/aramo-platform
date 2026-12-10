@@ -246,12 +246,14 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign mobile — n
 
   it('preferences: defaults, owner-only writes, and a type switched off writes the feed row but enqueues no push', async () => {
     const defaults = { signed: true, viewed: true, declined: true, signature_needed: true, reminders: true, lock_screen_subject: false };
-    expect((await http().get('/v1/sign/me/notification-preferences').set('Authorization', await as(SAM, TENANT_A))).body).toEqual(defaults);
+    // P0-HONESTY-1 H-5 — the answer also says whether push really works (and on which providers).
+    const withPush = { ...defaults, push: { available: expect.any(Boolean), providers: expect.any(Array) } };
+    expect((await http().get('/v1/sign/me/notification-preferences').set('Authorization', await as(SAM, TENANT_A))).body).toEqual(withPush);
     const bad = await http().put('/v1/sign/me/notification-preferences').set('Authorization', await as(SAM, TENANT_A)).send({ viewed: false });
     expect(bad.body.error.details.reason).toBe('invalid_notification_preferences');
     const put = await http().put('/v1/sign/me/notification-preferences').set('Authorization', await as(SAM, TENANT_A)).send({ ...defaults, viewed: false });
     expect(put.status).toBe(200);
-    expect((await http().get('/v1/sign/me/notification-preferences').set('Authorization', await as(CAROL, TENANT_B))).body).toEqual(defaults);
+    expect((await http().get('/v1/sign/me/notification-preferences').set('Authorization', await as(CAROL, TENANT_B))).body).toEqual(withPush);
     await append('SESSION_EXCHANGED', { signer_id: SIGNER_DEE, actor_type: 'SIGNER', actor_ref: SIGNER_DEE });
     const { f } = await drain();
     expect(f).toMatchObject({ notifications: 1, push_jobs: 0 });

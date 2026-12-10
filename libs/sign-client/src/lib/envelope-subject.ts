@@ -60,3 +60,16 @@ export function followDocumentsSubject(subject: string, previousTitles: readonly
   const target = next === '' ? UNTITLED_ENVELOPE : next.slice(0, ENVELOPE_SUBJECT_MAX);
   return target === subject.trim() ? null : target;
 }
+
+/**
+ * UAT Ap-495 (2026-12-08) — the subject an envelope is SENT with, or null to keep the stored one.
+ * The sender's own subject wins. With none given (the box left empty), an envelope still carrying
+ * the placeholder takes its first document's name, as the app's does: the web sent "Untitled
+ * envelope" because it kept the placeholder while the app stored the document's name.
+ */
+export function subjectAtSend(given: string | null | undefined, stored: string, firstTitle: string | null | undefined): string | null {
+  const wrote = (given ?? '').trim();
+  if (wrote !== '') return wrote === stored ? null : wrote.slice(0, ENVELOPE_SUBJECT_MAX);
+  const doc = (firstTitle ?? '').trim();
+  return stored.trim() === UNTITLED_ENVELOPE && doc !== '' ? doc.slice(0, ENVELOPE_SUBJECT_MAX) : null;
+}

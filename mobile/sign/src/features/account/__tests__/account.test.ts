@@ -6,6 +6,7 @@ import { signedInWithLabel } from '../profile';
 import {
   DEFAULT_PREFERENCES,
   PREFERENCE_ROWS,
+  pushAvailableOn,
   savePreferences,
   withPreference,
 } from '../preferences';
@@ -110,5 +111,20 @@ describe('signed in with (B-11)', () => {
     expect(signedInWithLabel('apple')).toBe('Signed in with Apple');
     expect(signedInWithLabel(null)).toBeNull();
     expect(signedInWithLabel(undefined)).toBeNull();
+  });
+});
+
+// P0-HONESTY-1 H-5 (UAT Ap-507) — push settings only when push really reaches this phone.
+describe('pushAvailableOn', () => {
+  const p = (push?: { available: boolean; providers: ('apns' | 'fcm')[] }) => ({ ...DEFAULT_PREFERENCES, ...(push ? { push } : {}) });
+  it('follows the server: available and this platform’s provider listed', () => {
+    expect(pushAvailableOn(p({ available: true, providers: ['apns'] }), 'ios')).toBe(true);
+    expect(pushAvailableOn(p({ available: true, providers: ['apns'] }), 'android')).toBe(false);
+    expect(pushAvailableOn(p({ available: true, providers: ['apns', 'fcm'] }), 'android')).toBe(true);
+    expect(pushAvailableOn(p({ available: false, providers: [] }), 'ios')).toBe(false);
+  });
+  it('an older server that does not report push keeps the settings shown', () => {
+    expect(pushAvailableOn(p(), 'ios')).toBe(true);
+    expect(pushAvailableOn(undefined, 'android')).toBe(true);
   });
 });

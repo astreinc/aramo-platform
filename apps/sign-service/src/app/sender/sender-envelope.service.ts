@@ -56,6 +56,9 @@ import {
   type SendRiskVerdict,
   autoReminderVerdictAllows,
   CorrectionRefusedError,
+  CorrectionPausedByOtherError,
+  CorrectionPauseEndedError,
+  CorrectionNotAllowedError,
   ENVELOPE_NOTIFICATION_SERVICE,
   EnvelopeNotificationService,
   fieldSettingColumns,
@@ -64,6 +67,7 @@ import {
   type CorrectionResult,
 } from '@aramo/sign';
 import {
+  correctionPausedByOtherCopy,
   CORRECTION_REFUSAL_COPY,
   MAX_CORRECTION_OPERATIONS,
   isRemovedRecipient,
@@ -79,6 +83,8 @@ import {
   VOID_REASON_MAX,
   AUTO_REMINDER_CADENCE,
   canSetAutoReminders,
+  subjectAtSend,
+  isExpiringSoon,
 } from '@aramo/sign-client';
 import { SafePdfPipeline, UnsafePdfError, flattenPdfForm } from '@aramo/documents-rendering';
 import { checkboxGroupIssues, fieldConditionIssues, fieldTypesFor, fieldValueRefusal, isFieldKey, parseFieldSettings, senderFilledFieldsEnabled, FIELD_KEY_MAX, type FieldCondition, type FieldImportWarning } from '@aramo/sign-fields';
@@ -408,10 +414,12 @@ export class SenderEnvelopeService {
       if (e.completed_at !== null && e.completed_at >= monthStart) completedThisMonth += 1;
     }
     const waiting = await this.repo.listEnvelopes({ tenant_id: auth.tenant_id, statuses: ['SENT', 'IN_PROGRESS'], created_by: createdBy, limit: 200 });
-    const now = Date.now();
+    // UAT 2026-12-09 — the envelope's own expiry (as the detail page), not the 7-day signing link:
+    // a lapsed link listed the envelope as expiring "today" for weeks. ONE rule (@aramo/sign-client).
+    const nowDate = new Date();
     const expiring = waiting
-      .flatMap((e) => (e.sent_at === null ? [] : [{ id: e.id, subject: e.subject, expires_at: new Date(e.sent_at.getTime() + SIGNING_SESSION_TTL_MS) }]))
-      .filter((e) => e.expires_at.getTime() - now <= 3 * 86_400_000)
+      .flatMap((e) => (e.sent_at === null ? [] : [{ id: e.id, subject: e.subject, expires_at: e.expires_at ?? envelopeExpiresAt(e.sent_at) }]))
+      .filter((e) => isExpiringSoon(e.expires_at, nowDate))
       .sort((a, b) => a.expires_at.getTime() - b.expires_at.getTime())
       .slice(0, 5)
       .map((e) => ({ id: e.id, subject: e.subject, expires_at: e.expires_at.toISOString() }));
@@ -437,8 +445,16 @@ export class SenderEnvelopeService {
     };
   }
 
-  async list(auth: AuthContextType, query: { tab?: string; q?: string; days?: string; limit?: string; folder?: string }, requestId: string) {
-    const createdBy = await this.ownerFilter(auth, requestId);
+  async list(
+    auth: AuthContextType,
+    query: { tab?: string; q?: string; days?: string; limit?: string; folder?: string },
+    requestId: string,
+    // LIST-MODEL-1 (LOCKED 2026-12-10) — the Agreements endpoint reads through here: a higher
+    // row bound, the extra row facts, and the Sender filter (a member, for read-all callers).
+    internal?: { limit: number; facts: true; createdBy?: string },
+  ) {
+    const owner = await this.ownerFilter(auth, requestId);
+    const createdBy = owner ?? internal?.createdBy;
     // SIGN-FREE-PARITY-1 S7 — `folder` is the Deleted folder or one of the caller's own folders.
     const folder = parseFolderParam(query.folder, requestId);
     if (folder.kind === 'user' && this.folders === undefined) throw folderNotFound(requestId);
@@ -452,7 +468,7 @@ export class SenderEnvelopeService {
     if (query.tab !== undefined && !(query.tab in ENVELOPE_TABS)) throw bad(requestId, 'unknown tab', { tab: query.tab });
     const days = query.days !== undefined ? Number(query.days) : undefined;
     if (days !== undefined && (!Number.isInteger(days) || days <= 0 || days > 3650)) throw bad(requestId, 'days must be a positive integer');
-    const limit = query.limit !== undefined ? Math.min(Math.max(Number(query.limit) || 100, 1), 500) : 200;
+    const limit = internal !== undefined ? internal.limit : query.limit !== undefined ? Math.min(Math.max(Number(query.limit) || 100, 1), 500) : 200;
     const rows = await this.repo.listEnvelopes({
       tenant_id: auth.tenant_id,
       ...(statuses !== undefined ? { statuses } : {}),
@@ -473,8 +489,35 @@ export class SenderEnvelopeService {
     // the id list already loaded above (no per-row query).
     const facts = await this.actionFacts(auth, requestId);
     const deletedSet = deletedIds;
+    // LIST-MODEL-1 — the row facts the list model reads (quick views, search, Correcting).
+    const ids = rows.map((r) => r.id);
+    const failedIds = internal !== undefined ? await this.repo.verificationFailedIds(auth.tenant_id, ids) : new Set<string>();
+    const pausedIds = internal !== undefined ? await this.repo.pausedIds(auth.tenant_id, ids) : new Set<string>();
+    const senders = new Map<string, { name: string | null; email: string | null }>();
+    if (internal !== undefined) {
+      for (const uid of new Set(rows.map((r) => r.created_by))) {
+        const u = await this.identity.findUserById(uid).catch(() => null);
+        senders.set(uid, { name: u?.display_name ?? null, email: u?.email ?? null });
+      }
+    }
+    const listFacts = (e: (typeof rows)[number]) =>
+      internal === undefined
+        ? {}
+        : {
+            envelope_id: e.id,
+            envelope_expires_at: iso(e.expires_at ?? (e.sent_at !== null ? envelopeExpiresAt(e.sent_at) : null)),
+            correcting: pausedIds.has(e.id),
+            verification_failed:
+              failedIds.has(e.id) ||
+              e.signers.some((s) => !isRemovedRecipient(s) && (s.access_code_locked_at !== null || s.identity_verification_locked_at !== null || s.access_code_failed_count > 0) && s.status !== 'SIGNED'),
+            sender_id: e.created_by,
+            sender_name: senders.get(e.created_by)?.name ?? null,
+            sender_email: senders.get(e.created_by)?.email ?? null,
+            document_titles: e.documents.map((d) => d.title),
+          };
     return {
       items: rows.map((e) => ({
+        ...listFacts(e),
         id: e.id,
         subject: e.subject,
         status: e.status,
@@ -529,7 +572,80 @@ export class SenderEnvelopeService {
     });
     // SIGN-FREE-PARITY-1 S7 — the caller's own folder holding this envelope, or null.
     const folder_id = this.folders !== undefined ? ((await this.folders.placements(auth, 'SENDER')).get(env.id) ?? null) : null;
-    return { ...view, recipients, actions, folder_id };
+    // SIGN-CORRECT-1 A2 — a live correction pause ("Correcting · by … · ends …"), or null.
+    const correction = await this.correctionView(auth.tenant_id, env.id);
+    return { ...view, recipients, actions, folder_id, correction };
+  }
+
+  // ── SIGN-CORRECT-1 A2 (LOCKED 2026-12-10) — pause signing while correcting ──────
+
+  private async correctionView(tenant_id: string, envelope_id: string): Promise<{ paused_by: string; paused_by_name: string | null; paused_at: string; until: string } | null> {
+    const p = await this.repo.correctionPauseOf(tenant_id, envelope_id);
+    if (p === null) return null;
+    const who = await this.identity.findUserById(p.paused_by).catch(() => null);
+    return { paused_by: p.paused_by, paused_by_name: who?.display_name ?? who?.email ?? null, paused_at: p.paused_at.toISOString(), until: p.expires_at.toISOString() };
+  }
+
+  private async pauseHttp(e: unknown, requestId: string): Promise<never> {
+    if (e instanceof CorrectionPausedByOtherError) {
+      const who = await this.identity.findUserById(e.pausedBy).catch(() => null);
+      const name = who?.display_name ?? who?.email ?? null;
+      throw new AramoError('ENVELOPE_ILLEGAL_TRANSITION', correctionPausedByOtherCopy(name), 409, {
+        requestId,
+        details: { reason: 'correction_paused_by_other', paused_by_name: name, until: e.until.toISOString() },
+      });
+    }
+    if (e instanceof CorrectionPauseEndedError) {
+      throw new AramoError('ENVELOPE_ILLEGAL_TRANSITION', 'Your edit pause ended. Start again to keep editing.', 409, { requestId, details: { reason: 'correction_pause_ended' } });
+    }
+    if (e instanceof CorrectionNotAllowedError) {
+      throw new AramoError('ENVELOPE_ILLEGAL_TRANSITION', 'This envelope can no longer be corrected.', 409, { requestId, details: { reason: 'envelope_not_correctable' } });
+    }
+    throw e;
+  }
+
+  private async assertMayCorrect(auth: AuthContextType, envelope_id: string, requestId: string): Promise<void> {
+    await this.context.assertCanAuthor(auth, requestId);
+    await this.assertMayChange(auth, envelope_id, requestId);
+    if (this.correctPlan === undefined || !(await this.correctPlan.entitled(auth.tenant_id))) {
+      throw new AramoError('ESIGN_FEATURE_NOT_AVAILABLE', 'Correcting a sent envelope is not included in your plan', 403, { requestId, details: { reason: 'plan_not_eligible', feature_key: 'sign.correct_envelope' } });
+    }
+  }
+
+  /** D-1 — the editor opens: signing pauses (or the caller's own pause renews). Returns the detail. */
+  async startCorrection(auth: AuthContextType, envelope_id: string, requestId: string) {
+    await this.assertMayCorrect(auth, envelope_id, requestId);
+    try {
+      await this.repo.startCorrectionPause({ tenant_id: auth.tenant_id, envelope_id, actor_ref: auth.sub });
+    } catch (e) {
+      await this.pauseHttp(e, requestId);
+    }
+    return this.detail(auth, envelope_id, requestId);
+  }
+
+  async heartbeatCorrection(auth: AuthContextType, envelope_id: string, requestId: string): Promise<{ until: string }> {
+    await this.assertMayChange(auth, envelope_id, requestId);
+    try {
+      const until = await this.repo.heartbeatCorrectionPause({ tenant_id: auth.tenant_id, envelope_id, actor_ref: auth.sub });
+      return { until: until.toISOString() };
+    } catch (e) {
+      return this.pauseHttp(e, requestId);
+    }
+  }
+
+  async cancelCorrection(auth: AuthContextType, envelope_id: string, requestId: string): Promise<void> {
+    await this.assertMayChange(auth, envelope_id, requestId);
+    await this.repo.cancelCorrectionPause({ tenant_id: auth.tenant_id, envelope_id, actor_ref: auth.sub });
+  }
+
+  /** D-3 — a Sign Admin / Owner (sign:envelope:manage:all) ends anyone's pause. */
+  async adminEndCorrection(auth: AuthContextType, envelope_id: string, requestId: string) {
+    if (!auth.scopes.includes(ESIGN_SCOPE.ENVELOPE_MANAGE_ALL)) {
+      throw new AramoError('INSUFFICIENT_PERMISSIONS', 'Only a Sign admin or owner can end another person’s correction', 403, { requestId, details: { reason: 'manage_all_required' } });
+    }
+    await this.assertMayChange(auth, envelope_id, requestId);
+    await this.repo.adminEndCorrectionPause({ tenant_id: auth.tenant_id, envelope_id, actor_ref: auth.sub });
+    return this.detail(auth, envelope_id, requestId);
   }
 
   // C1 — the detail's `actions`: the request facts, this tenant's Deleted-folder membership
@@ -1645,8 +1761,12 @@ export class SenderEnvelopeService {
     let d = await this.assertMayChange(auth, envelope_id, requestId);
     // C1 — the send rule (envelope-actions.ts).
     enforce(sendStateRefusal(d), requestId);
-    if (typeof body?.subject === 'string' && body.subject.trim().length > 0 && body.subject.trim() !== d.subject) {
-      const rev = await this.repo.updateDraft({ tenant_id: auth.tenant_id, envelope_id, subject: body.subject.trim().slice(0, MAX_TITLE), ...(expected !== undefined ? { expected_revision: expected } : {}) });
+    // UAT Ap-495 — the ONE rule (@aramo/sign-client): an empty subject on a placeholder envelope
+    // takes the first document's name (web ≡ app), never "Untitled envelope".
+    const first = [...d.documents].sort((x, y) => x.ordinal - y.ordinal)[0];
+    const sendSubject = subjectAtSend(typeof body?.subject === 'string' ? body.subject : undefined, d.subject, first?.title);
+    if (sendSubject !== null) {
+      const rev = await this.repo.updateDraft({ tenant_id: auth.tenant_id, envelope_id, subject: sendSubject.slice(0, MAX_TITLE), ...(expected !== undefined ? { expected_revision: expected } : {}) });
       if (expected !== undefined) expected = rev;
       d = await this.describe(auth, envelope_id, requestId, false);
     }
@@ -1770,7 +1890,7 @@ export class SenderEnvelopeService {
       result = await this.repo.correctRecipients({ tenant_id: auth.tenant_id, envelope_id, actor_ref: auth.sub, operations, ...(expected !== undefined ? { expected_revision: expected } : {}) });
     } catch (e) {
       if (e instanceof CorrectionRefusedError) throw correctionHttp(e.refusal, requestId);
-      throw e;
+      return this.pauseHttp(e, requestId);
     }
     await this.notifications?.recipientsRemoved(auth.tenant_id, envelope_id, result.removed_notices);
     await this.notifications?.copiesIssued(auth.tenant_id, envelope_id, result.copies);

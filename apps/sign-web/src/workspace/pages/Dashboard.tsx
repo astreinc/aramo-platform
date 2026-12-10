@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { HOME_CARD, HOME_CARDS, expiresInLabel, homeCardParams, homeCardSub, type HomeCardKey, type HomeTargetKey } from '@aramo/sign-client';
 
 import { errorMessage, senderApi, type EnvelopeRow, type Summary } from '../api';
 import { ErrorBox, Loading, StatusPill, rel } from '../ui';
@@ -22,13 +23,15 @@ export function monthLabel(ym: string): string {
 export function Dashboard() {
   const { ctx, base } = useWorkspace();
   const [summary, setSummary] = useState<Summary | null>(null);
+  const [counts, setCounts] = useState<Record<HomeTargetKey, number> | null>(null);
   const [recent, setRecent] = useState<EnvelopeRow[] | null>(null);
   const [error, setError] = useState('');
   useEffect(() => {
-    Promise.all([senderApi.summary(), senderApi.list()])
-      .then(([s, l]) => {
+    Promise.all([senderApi.summary(), senderApi.list(), senderApi.agreementsHome()])
+      .then(([s, l, h]) => {
         setSummary(s);
         setRecent(l.items.slice(0, 5));
+        setCounts(h.counts);
       })
       .catch((e: unknown) => setError(errorMessage(e)));
   }, []);
@@ -54,14 +57,14 @@ export function Dashboard() {
       <SmsSignupStep />
       {error !== '' ? <ErrorBox>{error}</ErrorBox> : null}
       {summary === null && error === '' ? <Loading /> : null}
-      {summary !== null ? (
+      {summary !== null && counts !== null ? (
         <>
-          <div className="sg-grid sg-grid--4" style={{ marginTop: 22 }}>
-            {/* M-A13 #13 — each card opens the matching envelope list. */}
-            <Stat to={`${base}/envelopes?tab=waiting`} label="Awaiting signatures" n={summary.awaiting_signatures} sub="envelopes in progress" color="var(--ink)" />
-            <Stat to={`${base}/envelopes?tab=drafts`} label="Requires your action" n={summary.counts.draft} sub="drafts to finish" color="var(--accent)" />
-            <Stat to={`${base}/envelopes?tab=done`} label="Completed this month" n={summary.completed_this_month} sub="fully executed" color="var(--ok)" />
-            <Stat to={`${base}/envelopes?tab=done`} label="Declined or expired" n={summary.declined_or_expired} sub="need a follow-up" color="var(--bad)" />
+          {/* LIST-MODEL-1 LM-5 (§3.9) — every card opens Agreements already set to its view, status or
+              quick view, and its number is the server's count for that exact list (the shared rule). */}
+          <div className="sg-grid sg-grid--5" style={{ marginTop: 22 }} data-testid="home-cards">
+            {HOME_CARDS.map((k) => (
+              <Stat key={k} testId={`home-card-${k}`} to={`${base}/envelopes?${homeCardParams(k)}`} label={HOME_CARD[k].label} n={counts[k]} sub={homeCardSub(k, counts[k])} color={CARD_COLOR[k]} />
+            ))}
           </div>
           <div className="sg-grid sg-grid--main" style={{ marginTop: 14 }}>
             <section className="sg-card">
@@ -107,7 +110,7 @@ export function Dashboard() {
                       Use template
                     </Link>
                   )}
-                  <Link className="sg-btn" style={{ justifyContent: 'flex-start' }} to={`${base}/envelopes?tab=waiting`}>
+                  <Link className="sg-btn" style={{ justifyContent: 'flex-start' }} to={`${base}/envelopes?${homeCardParams('awaiting')}`}>
                     Awaiting signatures
                   </Link>
                   <Link className="sg-btn" style={{ justifyContent: 'flex-start' }} to={`${base}/activity`}>
@@ -125,17 +128,21 @@ export function Dashboard() {
                 </div>
               </section>
               <section className="sg-card">
-                <div className="sg-card__head">Expiring soon</div>
+                <div className="sg-card__head">
+                  Expiring soon
+                  <Link className="sg-card__end" to={`${base}/envelopes?${homeCardParams('expiring_soon')}`} data-testid="expiring-see-all">
+                    See all
+                  </Link>
+                </div>
                 <div className="sg-card__body">
                   {summary.expiring_soon.length === 0 ? <div className="sg-muted">Nothing expires in the next 3 days.</div> : null}
                   {summary.expiring_soon.map((x) => {
-                    const days = Math.max(0, Math.ceil((new Date(x.expires_at).getTime() - Date.now()) / 86_400_000));
                     return (
                       <div key={x.id} className="sg-settings-row">
                         <Link to={`${base}/envelopes/${x.id}`} style={{ color: 'var(--ink)' }} className="sg-ellipsis">
                           {x.subject}
                         </Link>
-                        <span style={{ marginLeft: 'auto', color: 'var(--warn)', fontWeight: 600, whiteSpace: 'nowrap' }}>{days === 0 ? 'today' : `${days}d left`}</span>
+                        <span style={{ marginLeft: 'auto', color: 'var(--warn)', fontWeight: 600, whiteSpace: 'nowrap' }}>{expiresInLabel(new Date(x.expires_at))}</span>
                       </div>
                     );
                   })}
@@ -149,9 +156,17 @@ export function Dashboard() {
   );
 }
 
-function Stat({ to, label, n, sub, color }: { to: string; label: string; n: number; sub: string; color: string }) {
+const CARD_COLOR: Readonly<Record<HomeCardKey, string>> = {
+  needs_signature: 'var(--accent)',
+  awaiting: 'var(--ink)',
+  drafts: 'var(--ink)',
+  completed_month: 'var(--ok)',
+  declined_expired: 'var(--bad)',
+};
+
+function Stat({ to, label, n, sub, color, testId }: { to: string; label: string; n: number; sub: string; color: string; testId?: string }) {
   return (
-    <Link to={to} className="sg-card sg-stat" aria-label={`${label}: ${n} ${sub}`}>
+    <Link to={to} className="sg-card sg-stat" aria-label={`${label}: ${n} ${sub}`} data-testid={testId}>
       <div className="sg-stat__l">{label}</div>
       <div className="sg-stat__n" style={{ color }}>
         {n}

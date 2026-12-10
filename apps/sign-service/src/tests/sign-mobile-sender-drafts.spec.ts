@@ -52,6 +52,7 @@ function doc(over: Record<string, unknown> = {}) {
 
 function harness(opts: { env?: Record<string, unknown>; source?: Uint8Array | Error } = {}) {
   const repo = {
+    correctionPauseOf: vi.fn(async () => null),
     getEnvelopeDetail: vi.fn(async () => envelope(opts.env)),
     getDocument: vi.fn(async () => ({ source_mode: 'OWNED', document_ref: null, document_revision_ref: null, source_object_key: 'esign/source/t/e/o' })),
     savePageSizes: vi.fn(async () => undefined),

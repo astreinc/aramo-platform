@@ -34,19 +34,19 @@ import {
 } from '../inbox/queries';
 import {
   homeModel,
+  NEEDS_SIGNATURE_QUERY,
   NO_TASKS_TEXT,
   type AssignedTask,
   type HomeChip,
-  type HomeChipFilter,
   type HomeModel,
 } from './homeModel';
+import { useAgreementsHome } from '../inbox/agreementsList';
 import { SWIPE_HINT_TEXT, useSwipeHint } from './swipeHint';
 
 /** Prototype plan-banner navy (handoff §2A: `#011F8D`, 16 radius) on both platforms. */
 const PLAN_NAVY = '#011F8D';
 const SIGNATURE_ICON = 'M3 17c3-1 5-9 7-9s0 9 2 9 3-5 5-5 2 3 4 3M3 21h18';
 
-type AgreementsTarget = HomeChipFilter | 'all';
 
 export function HomeBody() {
   const t = useTheme();
@@ -55,6 +55,7 @@ export function HomeBody() {
   const recheckOnline = useRecheckOnline();
   const sent = useSenderEnvelopes();
   const inbox = useInbox();
+  const home = useAgreementsHome();
   const billing = useBillingAccount();
   const ctx = useSenderContext();
   const local = useLocalDrafts();
@@ -80,8 +81,9 @@ export function HomeBody() {
         rows,
         displayName: ctx.data?.user.display_name,
         billing: billing.data ?? null,
+        counts: home.data ?? null,
       }),
-    [rows, ctx.data, billing.data],
+    [rows, ctx.data, billing.data, home.data],
   );
   const loading = (sent.isPending || inbox.isPending) && rows.length === 0;
   const failed = (sent.isError || inbox.isError) && rows.length === 0;
@@ -92,6 +94,7 @@ export function HomeBody() {
       recheckOnline(),
       sent.refetch(),
       inbox.refetch(),
+      home.refetch(),
       billing.refetch(),
       local.refetch(),
       ctx.refetch(),
@@ -99,8 +102,9 @@ export function HomeBody() {
     setRefreshing(false);
   }
 
-  function openAgreements(filter: AgreementsTarget): void {
-    navigation.navigate('Main', { screen: 'Agreements', params: { filter } });
+  // LIST-MODEL-1 LM-5 — every Home entry opens Agreements already set (the shared card rule).
+  function openAgreements(query: string): void {
+    navigation.navigate('Main', { screen: 'Agreements', params: { query } });
   }
 
   // The same destinations Agreements opens for a row.
@@ -119,11 +123,11 @@ export function HomeBody() {
       failed={failed}
       showHint={hint.visible}
       onDismissHint={hint.dismiss}
-      onChip={openAgreements}
+      onChip={(chip) => openAgreements(chip.query)}
       onSign={(task) => navigation.navigate('Signing', { envelopeId: task.inboxItemId })}
       onRow={openRow}
-      onViewAll={() => openAgreements('all')}
-      onTasks={() => navigation.navigate('Tasks')}
+      onViewAll={() => openAgreements('')}
+      onTasks={() => openAgreements(NEEDS_SIGNATURE_QUERY)}
       onPlans={() => navigation.navigate('Plans', { from: 'home' })}
       top={<SmsSignupStep workspace={workspace} />}
       refreshControl={
@@ -144,11 +148,11 @@ export interface HomeViewProps {
   readonly failed?: boolean;
   readonly showHint: boolean;
   readonly onDismissHint: () => void;
-  readonly onChip: (filter: HomeChipFilter) => void;
+  readonly onChip: (chip: HomeChip) => void;
   readonly onSign: (task: AssignedTask) => void;
   readonly onRow: (row: AgreementRow) => void;
   readonly onViewAll: () => void;
-  /** M-A12 W1-D.1 — Home "Assigned tasks" opens the Tasks screen. */
+  /** LM-5 — "Needs your signature · See all" opens Agreements · Action required. */
   readonly onTasks?: () => void;
   /** M-A12 W1-D.3 — the banner's "See plans ›" / "Manage plan ›". */
   readonly onPlans?: () => void;
@@ -260,7 +264,7 @@ export function HomeView({
 
       <View style={styles.chips}>
         {model.chips.map((c) => (
-          <CountChip key={c.filter} chip={c} onPress={() => onChip(c.filter)} />
+          <CountChip key={c.filter} chip={c} onPress={() => onChip(c)} />
         ))}
       </View>
 
@@ -269,7 +273,7 @@ export function HomeView({
           testID="home-tasks"
           onPress={onTasks}
           accessibilityRole="button"
-          accessibilityHint="Opens Tasks"
+          accessibilityHint="Opens Agreements: Action required"
           style={[styles.section, { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }]}
         >
           <Text accessibilityRole="header" style={sectionTitle}>

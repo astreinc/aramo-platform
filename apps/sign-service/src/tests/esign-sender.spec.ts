@@ -20,7 +20,7 @@ import { SenderEnvelopeService } from '../app/sender/sender-envelope.service.js'
 // M-A12 W1-C.2 — Find in document (textLayerOf) has the source route's read scope.
 // M-A14 R-3 — Auto suggest fields (fieldSuggestionsOf) has the text-layer route's read scope.
 // SIGN-FREE-PARITY-1 S7 — moving an envelope into / out of the caller's own folder needs read only.
-const READ = ['context', 'summary', 'list', 'detail', 'events', 'source', 'textLayerOf', 'fieldSuggestionsOf', 'executed', 'evidence', 'documents', 'activity', 'moveToFolder', 'removeFromFolder'] as const;
+const READ = ['context', 'summary', 'list', 'detail', 'events', 'source', 'textLayerOf', 'fieldSuggestionsOf', 'executed', 'evidence', 'documents', 'activity', 'moveToFolder', 'removeFromFolder', 'agreementsList', 'agreementsHome'] as const;
 // Sign Unified Product S-1 — contacts and member administration carry their own Sign permissions.
 const CONTACTS = ['contacts'] as const;
 // ORG-UX-1 §6 — the Sign member routes are retired (no MEMBERS group).
@@ -28,7 +28,7 @@ const CONTACTS = ['contacts'] as const;
 // Sign Mobile D-W6-3 — deleting a draft is a draft write (sign:envelope:create).
 const CREATE = ['create', 'update', 'upload', 'reorder', 'rename', 'remove', 'recipients', 'fields', 'createContact', 'updateContact', 'deleteContact', 'deleteDraft'] as const;
 // M-A5 §3.2 / §4.2 — hosted and self-sign sessions need sign:envelope:send.
-const SEND = ['send', 'remind', 'void', 'hostedSession', 'selfSignSession', 'setAutoReminders', 'correct'] as const;
+const SEND = ['send', 'remind', 'void', 'hostedSession', 'selfSignSession', 'setAutoReminders', 'correct', 'startCorrection', 'heartbeatCorrection', 'cancelCorrection', 'endCorrection'] as const;
 
 const handler = (name: string): object => (EsignSenderController.prototype as unknown as Record<string, object>)[name] ?? {};
 
@@ -148,6 +148,7 @@ function envelopeService(kind = 'BUSINESS') {
     updateDraft: vi.fn(async () => undefined),
     replaceDraftFields: vi.fn(async () => 0),
     createDraft: vi.fn(async () => ({ id: 'e1', status: 'DRAFT', subject: 'Untitled envelope' })),
+    correctionPauseOf: vi.fn(async () => null),
     getEnvelopeDetail: vi.fn(async () => ({ source_application: 'aramo-sign',
       id: 'e1', subject: 'S', status: 'DRAFT', created_by: AUTH.sub, created_at: new Date(), sent_at: null, completed_at: null,
       declined_at: null, voided_at: null, documents: [], signers: [],
@@ -445,5 +446,83 @@ describe('EsignSignerController — canonical error envelope for the signer page
     const { EsignSignerController } = await import('../app/esign-http.controller.js');
     const filters = Reflect.getMetadata('__exceptionFilters__', EsignSignerController) as unknown[];
     expect(filters).toContain(AramoExceptionFilter);
+  });
+});
+
+// UAT Ap-495 — an empty subject on a placeholder envelope is sent with the first document's
+// name (as the app's), never "Untitled envelope"; the ONE rule is @aramo/sign-client subjectAtSend.
+describe('SenderEnvelopeService — send subject (UAT Ap-495)', () => {
+  it('no subject given: the placeholder becomes the first document name before the send', async () => {
+    const { svc, repo } = envelopeService();
+    const doc = (id: string, title: string, ordinal: number) => ({ id, title, ordinal, content_type: 'application/pdf', byte_size: 1, source_sha256: 'x', fields: [], page_sizes: null });
+    repo.getEnvelopeDetail.mockImplementation(async () => ({ source_application: 'aramo-sign',
+      id: 'e1', subject: 'Untitled envelope', status: 'DRAFT', created_by: AUTH.sub, created_at: new Date(), sent_at: null, completed_at: null,
+      declined_at: null, voided_at: null, documents: [doc('d2', 'Annex.pdf', 1), doc('d1', 'Lease.pdf', 0)], signers: [],
+    }) as never);
+    // Not ready (no signer): refused after the subject is set.
+    await svc.send(AUTH, 'e1', {}, 'r').catch(() => undefined);
+    expect(repo.updateDraft).toHaveBeenCalledWith(expect.objectContaining({ envelope_id: 'e1', subject: 'Lease.pdf' }));
+  });
+
+  it('a stored subject that is not the placeholder is kept', async () => {
+    const { svc, repo } = envelopeService();
+    await svc.send(AUTH, 'e1', { subject: '' }, 'r').catch(() => undefined);
+    expect(repo.updateDraft).not.toHaveBeenCalled();
+  });
+});
+
+// UAT 2026-12-09 — "Expiring soon" lists the envelope's own expiry (as the detail page), never
+// sent_at + 7 days (the signing link): a lapsed link showed "today" for weeks.
+describe('SenderEnvelopeService — summary expiring soon (UAT 2026-12-09)', () => {
+  it('uses the envelope expiry and leaves out past and far-off ones', async () => {
+    const { svc, repo } = envelopeService();
+    const day = 86_400_000;
+    const now = Date.now();
+    const env = (id: string, sentAgo: number, expiresIn: number | null) => ({ id, subject: id, status: 'IN_PROGRESS', sent_at: new Date(now - sentAgo * day), expires_at: expiresIn === null ? null : new Date(now + expiresIn * day), completed_at: null });
+    Object.assign(repo, {
+      countByStatus: vi.fn(async () => ({})),
+      listEnvelopes: vi.fn(async (f: { statuses?: string[] }) =>
+        f.statuses === undefined
+          ? []
+          : [env('link-lapsed-expires-in-2d', 28, 2), env('far-off', 1, 20), env('past', 40, -1), env('legacy-no-expiry', 28.5, null)],
+      ),
+    });
+    const s = (await svc.summary(AUTH, 'r')) as { expiring_soon: { id: string; expires_at: string }[] };
+    // legacy: sent 28.5 days ago, no stored expiry → sent + 30 days = 1.5 days ahead.
+    expect(s.expiring_soon.map((x) => x.id)).toEqual(['legacy-no-expiry', 'link-lapsed-expires-in-2d']);
+  });
+});
+
+// LIST-MODEL-1 LM-1 — the sent rows carry the facts the list model reads (internal read only).
+describe('SenderEnvelopeService.list — Agreements row facts (LIST-MODEL-1)', () => {
+  it('adds expiry, Correcting, Verification failed, sender and document names; the public list does not', async () => {
+    const { svc, repo } = envelopeService();
+    const row = {
+      id: 'e1', subject: 'NDA', status: 'SENT', created_by: AUTH.sub, created_at: new Date('2026-12-01T00:00:00Z'), sent_at: new Date('2026-12-01T00:00:00Z'),
+      completed_at: null, updated_at: new Date('2026-12-02T00:00:00Z'), expires_at: new Date('2026-12-31T00:00:00Z'), source_application: 'aramo-sign', envelope_mode: 'SEND',
+      documents: [{ id: 'd1', title: 'Lease.pdf' }],
+      signers: [{ id: 's1', name: 'Raju', email: 'raju@x.test', status: 'PENDING', recipient_kind: 'SIGNER', signing_order: 1, witness_for_signer_id: null, bound_user_id: null, access_code_failed_count: 2, access_code_locked_at: null, identity_verification_locked_at: null }],
+    };
+    Object.assign(repo, {
+      listEnvelopes: vi.fn(async () => [row]),
+      lastEventAt: vi.fn(async () => new Map()),
+      countByStatus: vi.fn(async () => ({ SENT: 1 })),
+      verificationFailedIds: vi.fn(async () => new Set<string>()),
+      pausedIds: vi.fn(async () => new Set(['e1'])),
+    });
+    (svc as unknown as { identity: { findUserById: unknown } }).identity.findUserById = vi.fn(async () => ({ id: AUTH.sub, email: 'p@astre.test', display_name: 'Priya Nair' }));
+    const internal = (await svc.list(AUTH, { tab: 'all' }, 'r', { limit: 5000, facts: true })) as { items: Array<Record<string, unknown>> };
+    expect(internal.items[0]).toMatchObject({
+      envelope_id: 'e1',
+      envelope_expires_at: '2026-12-31T00:00:00.000Z',
+      correcting: true,
+      verification_failed: true,
+      sender_id: AUTH.sub,
+      sender_name: 'Priya Nair',
+      document_titles: ['Lease.pdf'],
+    });
+    const pub = (await svc.list(AUTH, { tab: 'all' }, 'r')) as { items: Array<Record<string, unknown>> };
+    expect(pub.items[0]).not.toHaveProperty('correcting');
+    expect(repo.listEnvelopes).toHaveBeenLastCalledWith(expect.objectContaining({ limit: 200 }));
   });
 });

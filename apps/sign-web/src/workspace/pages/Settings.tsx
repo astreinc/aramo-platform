@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
 import { NavLink, Navigate, useLocation, useParams } from 'react-router-dom';
 import { logout, ssoEntryHref } from '@aramo/fe-foundation';
-import { cloudProvidersOf } from '@aramo/sign-client';
+import { AUDIT_COPY, NOTIFICATIONS_EMAIL_COPY, NOTIFICATIONS_PUSH_IN_APP_COPY, cloudProvidersOf, recipientVerificationCopy } from '@aramo/sign-client';
 
-import { smsCertificationApi, type SmsCertificationStatus } from '../api';
+import { notificationPrefsApi, smsCertificationApi, type SmsCertificationStatus } from '../api';
 import { orgLinkWithReturn } from '../org-link';
-import { Btn, Check, Field, Icon, LinkBtn, Loading, Sel } from '../ui';
+import { Btn, Icon, LinkBtn, Loading } from '../ui';
 import { useWorkspace } from '../workspace';
 
 import { BillingPanel } from './Billing';
@@ -69,7 +69,7 @@ const SECTIONS = [
   // SMS-CONSENT-1 §2 (R-2) — Business owner / admin certify once (shown only while texts are available).
   { key: 'sms', label: 'Text messages (SMS)' },
   { key: 'integrations', label: 'Integrations' },
-  { key: 'audit', label: 'Envelope audit' },
+  { key: 'audit', label: AUDIT_COPY.tab },
 ] as const;
 
 export function SettingsPage({ scopes = [] }: { scopes?: readonly string[] } = {}) {
@@ -157,12 +157,19 @@ export function SettingsPage({ scopes = [] }: { scopes?: readonly string[] } = {
 
 function PersonalSection() {
   const { ctx } = useWorkspace();
-  const prefs = [
-    'Email me when a recipient signs',
-    'Email me when an envelope completes',
-    'Daily digest of outstanding envelopes',
-    'Email me when a recipient declines',
-  ];
+  const [pushAvailable, setPushAvailable] = useState(false);
+  useEffect(() => {
+    let live = true;
+    notificationPrefsApi
+      .push()
+      .then((on) => {
+        if (live) setPushAvailable(on);
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, []);
   return (
     <>
       <section className="sg-card" data-testid="settings-account">
@@ -203,19 +210,13 @@ function PersonalSection() {
       <SignPreferencesSection />
       {/* SMS-CONSENT-1 §2 (R-3) — the user's own number and consent (only while texts are available). */}
       <TextMessagesSection />
-      <section className="sg-card">
-        <div className="sg-card__head">
-          Sign notifications <span className="sg-tag sg-tag--blue">Sign only</span>
-          <span className="sg-card__end sg-tag sg-tag--warn">Coming soon</span>
-        </div>
+      {/* P0-HONESTY-1 H-2 — say what is true: which emails go out; push settings live in the app
+          (shown only while push really works, H-5). No disabled controls. */}
+      <section className="sg-card" data-testid="notifications-card">
+        <div className="sg-card__head">Notifications</div>
         <div className="sg-card__body">
-          {prefs.map((p) => (
-            <label key={p} className="sg-settings-row">
-              <Check disabled checked={false} onChange={() => undefined} />
-              <span className="sg-faint">{p}</span>
-            </label>
-          ))}
-          <p className="sg-help">Saving Sign notification preferences needs a Sign settings store, which isn’t available yet. Nothing here is saved.</p>
+          <p className="sg-help" style={{ marginTop: 0 }}>{NOTIFICATIONS_EMAIL_COPY}</p>
+          {pushAvailable ? <p className="sg-help" data-testid="notifications-push-in-app">{NOTIFICATIONS_PUSH_IN_APP_COPY}</p> : null}
         </div>
       </section>
       <section className="sg-card">
@@ -235,36 +236,17 @@ function PersonalSection() {
 }
 
 function SecuritySection() {
+  const { ctx } = useWorkspace();
+  const verification = recipientVerificationCopy(ctx.signing_link_valid_days ?? 7);
   return (
     <>
-      <section className="sg-card">
+      {/* P0-HONESTY-1 H-1 — what ships today: a secure link for everyone, plus per-recipient
+          access code, email code, text code (where available) or ID check. No "proposal" text. */}
+      <section className="sg-card" data-testid="recipient-verification">
         <div className="sg-card__head">Recipient verification</div>
-        <div className="sg-card__body sg-grid" style={{ gap: 12 }}>
-          <div className="sg-grid sg-grid--2">
-            <Field label="Default for new recipients" htmlFor="s-auth">
-              <Sel id="s-auth" value="LINK" onChange={() => undefined}>
-                <option value="LINK">Secure link</option>
-                <option value="OTP" disabled>
-                  Link + passcode (proposal)
-                </option>
-                <option value="SSO" disabled>
-                  SSO verified (proposal)
-                </option>
-              </Sel>
-            </Field>
-            <Field label="Link validity" htmlFor="s-days">
-              <Sel id="s-days" value="7" disabled onChange={() => undefined}>
-                <option value="7">7 days</option>
-              </Sel>
-            </Field>
-          </div>
-          <div className="sg-note">
-            <span className="sg-tag sg-tag--warn">Design proposal</span>
-            <span>
-              Secure link is the current capability-link model. One-time passcode and federated SSO verification are design proposals, not approved backend
-              functionality.
-            </span>
-          </div>
+        <div className="sg-card__body">
+          <p className="sg-help" style={{ marginTop: 0 }}>{verification.link}</p>
+          <p className="sg-help">{verification.options}</p>
         </div>
       </section>
       <section className="sg-card">
@@ -340,15 +322,24 @@ function IntegrationsSection() {
   );
 }
 
+// P0-HONESTY-1 H-3 (UAT ADM-07) — no false "nothing to audit": envelope activity lives in Activity;
+// organization changes (members, roles, domains, settings) are in the organization audit in App
+// Home, linked for owners and admins only.
 function AuditSection() {
-  const { base } = useWorkspace();
+  const { base, ctx } = useWorkspace();
+  const orgAudit = ctx.org_admin === true && ctx.app_home_url !== null ? `${ctx.app_home_url.replace(/\/+$/, '')}/org/audit` : null;
   return (
-    <section className="sg-card">
-      <div className="sg-card__head">Administrative audit</div>
-      <div className="sg-empty">
-        <div className="sg-empty__t">No Sign settings changes recorded</div>
-        Sign settings can’t be changed yet, so there is nothing to audit here. Every envelope keeps its own tamper-evident activity:{' '}
-        <NavLink to={`${base}/activity`}>see all envelope activity</NavLink>.
+    <section className="sg-card" data-testid="audit-card">
+      <div className="sg-card__head">{AUDIT_COPY.tab}</div>
+      <div className="sg-card__body">
+        <p className="sg-help" style={{ marginTop: 0 }}>
+          {AUDIT_COPY.activity} <NavLink to={`${base}/activity`}>{AUDIT_COPY.activityLink}</NavLink>
+        </p>
+        {orgAudit !== null ? (
+          <p className="sg-help" data-testid="audit-org">
+            {AUDIT_COPY.org} <a href={orgAudit}>{AUDIT_COPY.orgLink}</a>
+          </p>
+        ) : null}
       </div>
     </section>
   );

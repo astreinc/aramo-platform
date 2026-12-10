@@ -146,6 +146,8 @@ describe('Waiting for me — W2 inbox discovery', () => {
     const other = screen.getByTestId('inbox-other');
     expect(within(other).getByText('Done by me')).toBeInTheDocument();
     expect(within(other).queryByRole('button', { name: 'Sign' })).toBeNull();
+    expect(other).toHaveTextContent('You signed · waiting for others');
+    expect(other).not.toHaveTextContent('in_progress');
   });
 
   it('completed / voided / expired / declined are listed under Completed or Other and are not signable (row 7)', async () => {
@@ -166,6 +168,11 @@ describe('Waiting for me — W2 inbox discovery', () => {
     const other = screen.getByTestId('inbox-other');
     for (const s of ['Voided one', 'Expired one', 'Declined one']) expect(within(other).getByText(s)).toBeInTheDocument();
     expect(screen.queryAllByRole('button', { name: 'Sign' })).toHaveLength(0);
+    // UAT 2026-12-09 — plain words (the shared rule), never the raw status; and what "Other" is for.
+    expect(within(other).getByTestId('inbox-row-v1')).toHaveTextContent('Voided');
+    expect(within(other).getByTestId('inbox-row-x1')).toHaveTextContent('You declined');
+    expect(within(other).getByTestId('inbox-row-e1')).not.toHaveTextContent(/\bexpired\b/);
+    expect(screen.getByTestId('inbox-other-help')).toHaveTextContent('Nothing to do here for now');
   });
 
   it('an existing claimed item (no source field, older server) is listed once and signs by its binding id (rows 2, 8)', async () => {
@@ -229,12 +236,12 @@ describe('Waiting for me → Deleted (WEB-DELETED-1)', () => {
     list.mockResolvedValue(lists());
     render(
       <MemoryRouter>
-        <InboxPage embedded deletedHref="/personal/envelopes/deleted" />
+        <InboxPage embedded deletedHref="/personal/envelopes?view=deleted" />
       </MemoryRouter>,
     );
     const link = await screen.findByTestId('inbox-deleted-link');
     expect(link).toHaveTextContent('Deleted');
-    expect(link).toHaveAttribute('href', '/personal/envelopes/deleted');
+    expect(link).toHaveAttribute('href', '/personal/envelopes?view=deleted');
     expect(screen.queryByTestId('inbox-show-deleted')).toBeNull();
     expect(deletedList).not.toHaveBeenCalled();
   });

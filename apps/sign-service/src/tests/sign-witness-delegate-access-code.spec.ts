@@ -48,6 +48,7 @@ function envelopeService(kind = 'BUSINESS', features?: SignFeatureGate, detail: 
   const repo = {
     replaceDraftRecipients: vi.fn(async () => []),
     updateDraft: vi.fn(async () => 1),
+    correctionPauseOf: vi.fn(async () => null),
     getEnvelopeDetail: vi.fn(async () => ({
       source_application: 'aramo-sign', id: 'e1', subject: 'S', status: 'DRAFT', created_by: AUTH.sub, created_at: new Date(), sent_at: null, completed_at: null,
       declined_at: null, voided_at: null, documents: [], signers: [], routing_mode: 'PARALLEL', allow_delegation: false, revision: 1, ...detail,

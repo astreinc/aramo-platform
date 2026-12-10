@@ -31,6 +31,7 @@ import { SignSmsPolicy } from '../messaging/sms-policy.service.js';
 
 import { ESIGN_CREATE_SCOPE, ESIGN_READ_SCOPE, ESIGN_SEND_SCOPE, authorRefusal, personalSendingNotEnabled as personalSendingRefusal, refusalError } from './envelope-actions.js';
 import { templateAuthority, templateGrantsOf, templatePlanOf, type TemplatePlan } from './template-authority.js';
+import { SIGNING_LINK_VALID_DAYS } from './envelope-contracts.js';
 
 // PX-1 — the authenticated sender's context, resolved ENTIRELY server-side from
 // the verified auth context (Lead Host & Workspace Ruling v1.0): tenant identity,
@@ -122,6 +123,8 @@ export interface SenderContextView {
   // principals Organization → Users & product access lets assign roles. Role-based,
   // never derived from scope possession. Navigation only (Org enforces every command).
   org_admin: boolean;
+  // P0-HONESTY-1 H-1 — how long a recipient's secure link stays valid (Settings → Security).
+  signing_link_valid_days: number;
   // ORG-UX-1 §6 — Organization → Users & product access, or null (no host label / personal).
   organization_roles_url: string | null;
   // SUBDOMAIN-1 (LOCKED) S-6 — the caller holds tenant_owner in this BUSINESS tenant
@@ -362,6 +365,7 @@ export class SenderContextService {
       personal_sending_enabled: personalOpen,
       organization_url: business && tenantBase !== null ? `${tenantBase}/org/profile` : null,
       org_admin,
+      signing_link_valid_days: SIGNING_LINK_VALID_DAYS,
       organization_roles_url: business && tenantBase !== null ? `${tenantBase}/org/roles` : null,
       // SUBDOMAIN-1 (LOCKED) S-6 — the owner chooses the organization's Aramo address in
       // Settings while it has none (the links above stay null until then).

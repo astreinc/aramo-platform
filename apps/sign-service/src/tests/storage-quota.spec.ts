@@ -51,6 +51,7 @@ describe('SenderEnvelopeService upload — storage reserved before the write', (
     const repo = {
       addDraftDocument: vi.fn(async () => ({ id: 'd1', title: 'T', ordinal: 0, byte_size: 10 })),
       removeDraftDocument: vi.fn(async () => ({ source_object_key: 'esign/source/t1/e1/obj' })),
+      correctionPauseOf: vi.fn(async () => null),
       getEnvelopeDetail: vi.fn(async () => ({ source_application: 'aramo-sign', id: 'e1', subject: 'S', status: 'DRAFT', created_by: 'u1', created_at: new Date(), sent_at: null, completed_at: null, declined_at: null, voided_at: null, documents: [], signers: [] })),
     };
     const ctx = { assertCanAuthor: vi.fn(async () => undefined), tenantKind: vi.fn(async () => 'BUSINESS') };

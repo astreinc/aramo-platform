@@ -258,6 +258,7 @@ export { HELVETICA_WIDTHS, helveticaWidth, sanitizeForStamp } from './lib/helvet
 export {
   TEXT_FIT_FIELD_TYPES,
   textFit,
+  textFitFill,
   fieldHasTextFit,
   fieldTextFit,
   boxLineCapacity,

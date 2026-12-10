@@ -11,6 +11,18 @@ import { EXECUTION_CERTIFICATE_RECORDED } from './domain/executed-artifact-integ
 import { SIGN_REMINDER_LIMITS, reminderHistory, type ReminderHistoryEntry } from './reminder-limits.js';
 import { isCopyRecipient, isSigningRecipient, recipientKindOf, signingRecipients } from './domain/recipients.js';
 import { applyCorrection, type CorrectionInputOperation, type CorrectionResult } from './envelope-correction.js';
+import {
+  adminEndPause,
+  cancelPause,
+  endTimedOutPause,
+  heartbeatPause,
+  pauseOf,
+  releaseOnSave,
+  stalePauses,
+  startPause,
+  type PauseDeps,
+  type PauseView,
+} from './correction-pause.js';
 
 // PX-V1 PX-1 — the authenticated SENDER workspace reads + DRAFT authoring writes.
 //
@@ -267,10 +279,37 @@ export class EsignSenderRepository {
       orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
       take: filter.limit,
       include: {
-        signers: { orderBy: { signing_order: 'asc' }, select: { id: true, name: true, email: true, status: true, recipient_kind: true, signing_order: true, witness_for_signer_id: true, bound_user_id: true } },
-        documents: { select: { id: true } },
+        signers: {
+          orderBy: { signing_order: 'asc' },
+          select: {
+            id: true, name: true, email: true, status: true, recipient_kind: true, signing_order: true, witness_for_signer_id: true, bound_user_id: true,
+            // LIST-MODEL-1 — the "Verification failed" quick view reads the recipient locks.
+            access_code_failed_count: true, access_code_locked_at: true, identity_verification_locked_at: true,
+          },
+        },
+        // LIST-MODEL-1 — search covers document names.
+        documents: { select: { id: true, title: true } },
       },
     });
+  }
+
+  // LIST-MODEL-1 (LOCKED 2026-12-10) — the envelopes among `ids` where a recipient's email / SMS
+  // code or ID check failed or locked (the ledger; access-code locks are on the signer rows).
+  async verificationFailedIds(tenant_id: string, ids: readonly string[]): Promise<Set<string>> {
+    if (ids.length === 0) return new Set();
+    const rows = await this.prisma.signatureEvent.findMany({
+      where: { tenant_id, envelope_id: { in: [...ids] }, event_type: { in: ['IDENTITY_VERIFICATION_FAILED', 'RECIPIENT_OTP_FAILED', 'RECIPIENT_OTP_LOCKED'] } },
+      select: { envelope_id: true },
+      distinct: ['envelope_id'],
+    });
+    return new Set(rows.map((r) => r.envelope_id));
+  }
+
+  // LIST-MODEL-1 + SIGN-CORRECT-1 A2 — the envelopes among `ids` with a live correction pause.
+  async pausedIds(tenant_id: string, ids: readonly string[], now: Date = new Date()): Promise<Set<string>> {
+    if (ids.length === 0) return new Set();
+    const rows = await this.prisma.signEnvelopeCorrectionPause.findMany({ where: { tenant_id, envelope_id: { in: [...ids] }, expires_at: { gt: now } }, select: { envelope_id: true } });
+    return new Set(rows.map((r) => r.envelope_id));
   }
 
   async countByStatus(tenant_id: string, created_by?: string): Promise<Record<string, number>> {
@@ -904,8 +943,54 @@ export class EsignSenderRepository {
   async correctRecipients(input: { tenant_id: string; envelope_id: string; actor_ref: string; operations: readonly CorrectionInputOperation[]; expected_revision?: number }): Promise<CorrectionResult> {
     return this.prisma.$transaction(async (tx) => {
       await this.repo.lockEnvelopeRevision(tx, input.tenant_id, input.envelope_id, input.expected_revision);
+      // SIGN-CORRECT-1 A2 — another sender's live pause refuses the save; the caller's pause ends
+      // and D-4 moves a near or passed end date to 24 hours after now.
+      await releaseOnSave(tx, this.pauseDeps(), { tenant_id: input.tenant_id, envelope_id: input.envelope_id, actor_ref: input.actor_ref, now: new Date() });
       return applyCorrection(tx, { appendEvent: (t, e) => this.repo.appendEvent(t, e as never) }, input);
     });
+  }
+
+  // ── SIGN-CORRECT-1 A2 (LOCKED 2026-12-10) — the correction pause ──
+
+  private pauseDeps(): PauseDeps {
+    return {
+      lockEnvelope: (tx, tenant_id, envelope_id) => this.repo.lockEnvelope(tx, tenant_id, envelope_id),
+      appendEvent: (tx, e) => this.repo.appendEvent(tx, e as never),
+    };
+  }
+
+  /** The editor opens: pause signing (or renew the caller's own pause). Returns the pause and the envelope revision after it. */
+  async startCorrectionPause(input: { tenant_id: string; envelope_id: string; actor_ref: string }): Promise<{ pause: PauseView; revision: number }> {
+    return this.prisma.$transaction(async (tx) => {
+      const pause = await startPause(tx, this.pauseDeps(), { ...input, now: new Date() });
+      return { pause, revision: await this.repo.revisionIn(tx, input.envelope_id) };
+    });
+  }
+
+  async heartbeatCorrectionPause(input: { tenant_id: string; envelope_id: string; actor_ref: string }): Promise<Date> {
+    return this.prisma.$transaction((tx) => heartbeatPause(tx, { ...input, now: new Date() }));
+  }
+
+  async cancelCorrectionPause(input: { tenant_id: string; envelope_id: string; actor_ref: string }): Promise<void> {
+    await this.prisma.$transaction((tx) => cancelPause(tx, this.pauseDeps(), { ...input, now: new Date() }));
+  }
+
+  async adminEndCorrectionPause(input: { tenant_id: string; envelope_id: string; actor_ref: string }): Promise<boolean> {
+    return this.prisma.$transaction((tx) => adminEndPause(tx, this.pauseDeps(), { ...input, now: new Date() }));
+  }
+
+  async correctionPauseOf(tenant_id: string, envelope_id: string): Promise<PauseView | null> {
+    return pauseOf(this.prisma, tenant_id, envelope_id, new Date());
+  }
+
+  /** The expiry worker: end pauses whose editor went away (each under its envelope lock). */
+  async endTimedOutCorrectionPauses(now: Date = new Date()): Promise<number> {
+    const stale = await stalePauses(this.prisma, now);
+    let ended = 0;
+    for (const p of stale) {
+      if (await this.prisma.$transaction((tx) => endTimedOutPause(tx, this.pauseDeps(), p, now))) ended += 1;
+    }
+    return ended;
   }
 
   async replaceDraftFields(input: { tenant_id: string; envelope_id: string; fields: readonly SenderFieldInput[]; expected_revision?: number; actor_ref?: string }): Promise<number> {

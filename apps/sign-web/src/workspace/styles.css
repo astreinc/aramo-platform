@@ -454,6 +454,9 @@ body {
 .sg-grid--4 {
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
+.sg-grid--5 {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
 .sg-grid--6 {
   grid-template-columns: repeat(6, minmax(0, 1fr));
 }
@@ -1094,7 +1097,8 @@ a.sg-row:hover {
     position: static;
     height: 100vh;
   }
-  .sg-grid--4 {
+  .sg-grid--4,
+  .sg-grid--5 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .sg-grid--main,
@@ -1114,6 +1118,7 @@ a.sg-row:hover {
     padding: 18px 14px 40px;
   }
   .sg-grid--4,
+  .sg-grid--5,
   .sg-grid--6 {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -1293,4 +1298,9 @@ a.sg-row:hover {
 }
 .sg-tplpreview .sg-onpage {
   position: absolute;
+}
+/* LIST-MODEL-1 LM-3 — a view under Agreements in the menu. */
+.sg-nav--sub {
+  padding-left: 30px;
+  font-weight: 400;
 }

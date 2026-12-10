@@ -13,6 +13,7 @@ import {
   secondaryLine,
   type AgreementReceivedInput,
   type AgreementSentInput,
+  receivedStatusText,
 } from '../index.js';
 
 const NOW = Date.parse('2026-11-30T00:00:00Z');
@@ -84,12 +85,38 @@ describe('Agreements list rule (web ≡ app)', () => {
   });
 
   it('old web ?tab= links map to the shared filters', () => {
-    for (const t of ['completed', 'declined', 'expired', 'follow_up']) expect(filterFromLegacyTab(t)).toBe('done');
+    expect(filterFromLegacyTab('completed')).toBe('done');
+    // UAT Ap-506 — the old declined / expired / follow-up tabs open "Declined or expired".
+    for (const t of ['declined', 'expired', 'follow_up', 'declined_expired']) expect(filterFromLegacyTab(t)).toBe('declined_expired');
     expect(filterFromLegacyTab('waiting')).toBe('waiting');
     expect(filterFromLegacyTab('drafts')).toBe('drafts');
     expect(filterFromLegacyTab('voided')).toBe('voided');
     expect(filterFromLegacyTab('needs_me')).toBe('needs_me');
     expect(filterFromLegacyTab(null)).toBe('all');
     expect(filterFromLegacyTab('nonsense')).toBe('all');
+  });
+});
+
+// UAT 2026-12-09 — "Waiting for me → Other" showed raw statuses ("in_progress", "sent").
+describe('receivedStatusText', () => {
+  it('says a received item’s own status in words', () => {
+    expect(receivedStatusText({ envelope_status: 'IN_PROGRESS', my_status: 'SIGNED' })).toBe('You signed · waiting for others');
+    expect(receivedStatusText({ envelope_status: 'VOIDED', my_status: 'PENDING' })).toBe('Voided');
+    expect(receivedStatusText({ envelope_status: 'DECLINED', my_status: 'DECLINED' })).toBe('You declined');
+    expect(receivedStatusText({ envelope_status: 'DECLINED', my_status: 'PENDING' })).toBe('Declined');
+    expect(receivedStatusText({ envelope_status: 'EXPIRED', my_status: 'PENDING' })).toBe('Expired');
+    expect(receivedStatusText({ envelope_status: 'COMPLETED', my_status: 'SIGNED' })).toBe('Completed');
+    expect(receivedStatusText({ envelope_status: 'SENT', my_status: 'PENDING' })).toBeNull();
+  });
+});
+
+// UAT Ap-506 (PO 2026-12-09, option a) — "Declined or expired" is its own filter (not a chip).
+describe('declined_expired filter', () => {
+  it('holds DECLINED and EXPIRED only; Completed still holds every finished envelope', () => {
+    const row = (status: string) => ({ status }) as never;
+    expect(matchesFilter(row('DECLINED'), 'declined_expired')).toBe(true);
+    expect(matchesFilter(row('EXPIRED'), 'declined_expired')).toBe(true);
+    for (const st of ['COMPLETED', 'VOIDED', 'SENT', 'DRAFT']) expect(matchesFilter(row(st), 'declined_expired')).toBe(false);
+    expect(matchesFilter(row('DECLINED'), 'done')).toBe(true);
   });
 });

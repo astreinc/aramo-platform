@@ -8,8 +8,7 @@ import { foldersApi, foldersChanged, type SignFolder } from './folders-api';
 import { createFolder, useFolders } from './folder-picker';
 import { Btn, ErrorBox, Icon, LinkBtn, Loading, TextIn } from './ui';
 import { useWorkspace } from './workspace';
-import { EnvelopeList } from './pages/EnvelopeList';
-import { InboxPage } from './pages/Inbox';
+import { AgreementsList } from './pages/AgreementsList';
 
 // SIGN-FREE-PARITY-1 S7 (FP-R8) — the signed-in user's own folders, for envelopes they sent
 // and documents they received. The server decides everything (owner, name rule, cap); the
@@ -223,9 +222,9 @@ export function FolderPage() {
   }
   return (
     <div data-testid="folder-page">
-      <EnvelopeList
-        folder={folder.id}
-        title={folder.name}
+      {/* LIST-MODEL-1 LM-3 — a folder is a location of the one Agreements list (sent and received). */}
+      <AgreementsList
+        folder={{ id: folder.id, name: folder.name }}
         headActions={
           <>
             <Btn onClick={() => setRenaming(true)} data-testid="folder-page-rename">
@@ -237,7 +236,6 @@ export function FolderPage() {
           </>
         }
       />
-      <InboxPage embedded folder={folder.id} />
       <NameDialog
         open={renaming}
         title="Rename folder"

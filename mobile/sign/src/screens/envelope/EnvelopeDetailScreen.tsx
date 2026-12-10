@@ -9,7 +9,7 @@
 // HostedSigning screen), when FEATURES.hostedSigning and the server's
 // features.in_person_signing allow it.
 import { useFocusEffect } from '@react-navigation/native';
-import { AUTO_REMINDER_COPY, ENVELOPE_DELETE_COPY, PURGE_COPY, autoReminderStatusLine, canSetAutoReminders, deleteBlockMessage, deleteBlockReason, senderActionsOf, type PurgeLevel } from '@aramo/sign-client';
+import { AUTO_REMINDER_COPY, ENVELOPE_DELETE_COPY, PURGE_COPY, autoReminderStatusLine, canSetAutoReminders, eventLabel as sharedEventLabel, deleteBlockMessage, deleteBlockReason, senderActionsOf, type PurgeLevel } from '@aramo/sign-client';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -97,39 +97,9 @@ function initialsOf(name: string): string {
   return ((p[0]?.[0] ?? '') + (p[1]?.[0] ?? '')).toUpperCase() || '?';
 }
 
-const EVENT_LABEL: Record<string, string> = {
-  ENVELOPE_CREATED: 'Created',
-  ENVELOPE_SENT: 'Sent',
-  ENVELOPE_IN_PROGRESS: 'Signing started',
-  SESSION_EXCHANGED: 'Opened',
-  DISCLOSURE_ACCEPTED: 'Agreed to sign electronically',
-  SIGNER_SIGNED: 'Signed',
-  SIGNER_DECLINED: 'Declined',
-  ENVELOPE_COMPLETED: 'Completed',
-  ENVELOPE_DECLINED: 'Declined',
-  ENVELOPE_VOIDED: 'Voided',
-  ENVELOPE_EXPIRED: 'Expired',
-  SIGNATURE_REMINDER_SENT: 'Reminder sent',
-  HOSTED_SESSION_STARTED: 'In-person signing started',
-  SELF_SIGN_SESSION_ISSUED: 'Signing started in the app',
-  COPY_DELIVERY_ISSUED: 'Copy sent',
-  // SIGN-CORRECT-1 — recipient corrections after send.
-  RECIPIENT_CORRECTED: 'Recipient changed',
-  RECIPIENT_ADDED: 'Recipient added',
-  RECIPIENT_REMOVED: 'Recipient removed',
-};
-
+// Activity wording — ONE list shared with the web (@aramo/sign-client, UAT Ap-493).
 export function eventLabel(e: LedgerEvent): string {
-  const base =
-    EVENT_LABEL[e.event_type] ??
-    e.event_type
-      .toLowerCase()
-      .replace(/_/g, ' ')
-      .replace(/^./, (c) => c.toUpperCase());
-  const d = e.detail;
-  const reason =
-    d && typeof d === 'object' && typeof d['reason'] === 'string' ? (d['reason'] as string) : null;
-  return reason ? `${base} · “${reason}”` : base;
+  return sharedEventLabel(e.event_type, e.detail);
 }
 
 export function eventTone(type: string): 'success' | 'destructive' | 'amber' | 'accent' {

@@ -24,7 +24,12 @@ export type PlansEntry = 'home' | 'templates' | 'settings' | 'limit';
  */
 export type MainTabParamList = {
   Home: undefined;
-  Agreements: { filter?: AgreementsFilter; range?: AgreementsRange } | undefined;
+  /**
+   * LIST-MODEL-1 LM-4 — `query`: the shared list model's URL parameters (the same as Sign web,
+   * e.g. "quick=action_required" or "view=drafts"); `filter` / `range` are the older names,
+   * mapped by the shared rule.
+   */
+  Agreements: { query?: string; filter?: AgreementsFilter; range?: AgreementsRange } | undefined;
 };
 
 export type RootStackParamList = {
@@ -46,10 +51,6 @@ export type RootStackParamList = {
    * from the Add Documents sheet over Home; `start: 'templates'` opens the template picker.
    */
   SelfSign: { start?: 'templates' } | undefined;
-  /** M-A12 W1-D — Tasks: Needs me + Upcoming, with filter and sort (Home "Assigned tasks"). */
-  Tasks: undefined;
-  /** M-A17 (UAT SIG-15) — the recipient's own Deleted folder with Restore (foot of Agreements). */
-  DeletedInbox: undefined;
   /** M-A12 W1-G — Plans and in-app purchase; `from` sets the reason line and the way back. */
   Plans: { from?: PlansEntry } | undefined;
   /** M-A12 W1-E — the user's own Sign profile. */

@@ -1577,6 +1577,127 @@ paths:
           $ref: '#/components/responses/SenderUnauthorized'
         '403':
           $ref: '#/components/responses/SenderForbidden'
+  /v1/sign/sender/agreements:
+    get:
+      operationId: listSenderAgreements
+      summary: The Agreements list - views, statuses, quick views, search, date, sender, folder, one page.
+      description: >
+        LIST-MODEL-1 (LOCKED 2026-12-10) LM-1. The server merges the caller's sent envelopes and received
+        inbox items, applies the one list model (@aramo/sign-client agreements-query) and returns one page
+        (newest activity first) with the view counts. The query parameters are the URL state shared by web
+        and app. Layers combine - view AND status AND quick view AND search AND date AND sender AND folder.
+        Old ?tab= values map onto the layers. A Sender filter applies to read-all callers only and hides
+        received items. Sent rows are read up to 5000 per request.
+      tags: [sender]
+      security:
+        - senderSession: []
+        - senderBearer: []
+      parameters:
+        - { name: view, in: query, required: false, schema: { type: string, enum: [all, drafts, in_progress, completed, deleted] } }
+        - { name: folder, in: query, required: false, schema: { type: string } }
+        - { name: status, in: query, required: false, description: 'Comma list of DRAFT, SENT, IN_PROGRESS, CORRECTING, COMPLETED, DECLINED, VOIDED, EXPIRED.', schema: { type: string } }
+        - { name: quick, in: query, required: false, schema: { type: string, enum: [action_required, waiting_for_others, upcoming, expiring_soon, verification_failed] } }
+        - { name: q, in: query, required: false, schema: { type: string, maxLength: 200 } }
+        - { name: date, in: query, required: false, schema: { type: string, enum: ['30d', month, '6m', '12m', all] } }
+        - { name: basis, in: query, required: false, schema: { type: string, enum: [activity, sent] } }
+        - { name: sender, in: query, required: false, description: "'any' (default), 'me', or a member id.", schema: { type: string } }
+        - { name: size, in: query, required: false, schema: { type: integer, enum: [25, 50, 100] } }
+        - { name: cursor, in: query, required: false, schema: { type: string } }
+        - { name: tab, in: query, required: false, description: 'Deprecated - an old list tab, mapped onto the layers.', schema: { type: string } }
+      responses:
+        '200':
+          description: OK - one page.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, next_cursor, total, counts, query, senders]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [kind, key, subject, status, activity_at, item]
+                      properties:
+                        kind:
+                          type: string
+                          enum: [sent, received]
+                        key:
+                          type: string
+                        subject:
+                          type: string
+                        status:
+                          type: string
+                        activity_at:
+                          type: string
+                          format: date-time
+                        item:
+                          description: The sent envelope row or the received inbox item, with the list-model facts.
+                          type: object
+                          additionalProperties: true
+                  next_cursor:
+                    type: [string, 'null']
+                  total:
+                    type: integer
+                  counts:
+                    type: object
+                    required: [all, drafts, in_progress, completed]
+                    properties:
+                      all: { type: integer }
+                      drafts: { type: integer }
+                      in_progress: { type: integer }
+                      completed: { type: integer }
+                  query:
+                    type: object
+                    additionalProperties: true
+                  senders:
+                    description: The people who sent the envelopes read (the Sender filter; read-all callers see the whole organization).
+                    type: array
+                    items:
+                      type: object
+                      required: [id, name]
+                      properties:
+                        id: { type: string }
+                        name: { type: string }
+        '401':
+          $ref: '#/components/responses/SenderUnauthorized'
+        '403':
+          $ref: '#/components/responses/SenderForbidden'
+  /v1/sign/sender/agreements/home:
+    get:
+      operationId: getSenderAgreementsHome
+      summary: LIST-MODEL-1 LM-5 - the Home / Dashboard card counts, each by the rule of the list it opens.
+      description: >
+        LIST-MODEL-1 (LOCKED 2026-12-10) LM-5, section 3.9. Counts every Home / Dashboard card over the same
+        rows the Agreements list reads (sent and received, every location but Deleted, sender anyone),
+        each by the rule of the list the card opens (@aramo/sign-client homeCardCounts), so a card never
+        disagrees with its list.
+      tags: [sender]
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [counts]
+                properties:
+                  counts:
+                    type: object
+                    required: [needs_signature, awaiting, drafts, completed_month, declined_expired, expiring_soon]
+                    properties:
+                      needs_signature: { type: integer }
+                      awaiting: { type: integer }
+                      drafts: { type: integer }
+                      completed_month: { type: integer }
+                      declined_expired: { type: integer }
+                      expiring_soon: { type: integer }
+        '401':
+          $ref: '#/components/responses/SenderUnauthorized'
+        '403':
+          $ref: '#/components/responses/SenderForbidden'
   /v1/sign/sender/summary:
     get:
       operationId: getSenderSummary
@@ -2697,6 +2818,122 @@ paths:
           $ref: '#/components/responses/RevisionMismatch'
         '428':
           $ref: '#/components/responses/PreconditionRequired'
+  /v1/sign/sender/envelopes/{id}/correction/start:
+    post:
+      operationId: startSenderEnvelopeCorrection
+      summary: Open the correction editor - pause signing (SIGN-CORRECT-1 A2).
+      description: >
+        SIGN-CORRECT-1 A2 (LOCKED 2026-12-10). Same preconditions as correct. Under the envelope row lock every signer action is paused for 15 minutes after the last heartbeat; a live pause held by someone else is refused (409 correction_paused_by_other, details.paused_by_name); the caller's own pause renews. Signers get 423 correction_in_progress while paused. Returns the detail and its ETag (send it with correct).
+      tags: [sender]
+      security:
+        - senderSession: []
+        - senderBearer: []
+      parameters:
+        - $ref: '#/components/parameters/EnvelopeId'
+      responses:
+        '200':
+          description: OK - the envelope with its live correction pause.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SenderEnvelopeDetail'
+          headers:
+            ETag:
+              $ref: '#/components/headers/EnvelopeETag'
+        '401':
+          $ref: '#/components/responses/SenderUnauthorized'
+        '403':
+          $ref: '#/components/responses/SenderForbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /v1/sign/sender/envelopes/{id}/correction/heartbeat:
+    post:
+      operationId: heartbeatSenderEnvelopeCorrection
+      summary: Keep the caller's correction pause alive.
+      description: >
+        Every 60 s while the editor is open. 409 correction_pause_ended when the pause already ended (timed out or ended by an admin). Never changes the envelope revision.
+      tags: [sender]
+      security:
+        - senderSession: []
+        - senderBearer: []
+      parameters:
+        - $ref: '#/components/parameters/EnvelopeId'
+      responses:
+        '200':
+          description: OK - the pause now ends at `until`.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [until]
+                additionalProperties: false
+                properties:
+                  until:
+                    type: string
+                    format: date-time
+        '401':
+          $ref: '#/components/responses/SenderUnauthorized'
+        '403':
+          $ref: '#/components/responses/SenderForbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /v1/sign/sender/envelopes/{id}/correction/cancel:
+    post:
+      operationId: cancelSenderEnvelopeCorrection
+      summary: Leave the correction editor without saving - signing resumes.
+      description: >
+        Ends the caller's own pause; nothing else changes.
+      tags: [sender]
+      security:
+        - senderSession: []
+        - senderBearer: []
+      parameters:
+        - $ref: '#/components/parameters/EnvelopeId'
+      responses:
+        '204':
+          description: The caller's pause ended (or had already ended).
+        '401':
+          $ref: '#/components/responses/SenderUnauthorized'
+        '403':
+          $ref: '#/components/responses/SenderForbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /v1/sign/sender/envelopes/{id}/correction/end:
+    post:
+      operationId: endSenderEnvelopeCorrection
+      summary: End anyone's correction pause (Sign admin / owner).
+      description: >
+        D-3. Requires sign:envelope:manage:all (403 manage_all_required). Returns the detail.
+      tags: [sender]
+      security:
+        - senderSession: []
+        - senderBearer: []
+      parameters:
+        - $ref: '#/components/parameters/EnvelopeId'
+      responses:
+        '200':
+          description: OK - the envelope with its live correction pause.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SenderEnvelopeDetail'
+          headers:
+            ETag:
+              $ref: '#/components/headers/EnvelopeETag'
+        '401':
+          $ref: '#/components/responses/SenderUnauthorized'
+        '403':
+          $ref: '#/components/responses/SenderForbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /v1/sign/sender/envelopes/{id}/executed:
     get:
       operationId: getSenderExecutedDocuments
@@ -7486,6 +7723,22 @@ paths:
                     type: boolean
                   lock_screen_subject:
                     type: boolean
+                  push:
+                    description: >
+                      P0-HONESTY-1 H-5. Whether push really reaches phones: a delivering provider is
+                      configured and device tokens can be stored. The app shows its push settings only
+                      when available is true and its own provider is listed. Absent on older servers.
+                    type: object
+                    required: [available, providers]
+                    additionalProperties: false
+                    properties:
+                      available:
+                        type: boolean
+                      providers:
+                        type: array
+                        items:
+                          type: string
+                          enum: [apns, fcm]
         '401':
           $ref: '#/components/responses/SenderUnauthorized'
         '403':
@@ -7541,6 +7794,22 @@ paths:
                     type: boolean
                   lock_screen_subject:
                     type: boolean
+                  push:
+                    description: >
+                      P0-HONESTY-1 H-5. Whether push really reaches phones: a delivering provider is
+                      configured and device tokens can be stored. The app shows its push settings only
+                      when available is true and its own provider is listed. Absent on older servers.
+                    type: object
+                    required: [available, providers]
+                    additionalProperties: false
+                    properties:
+                      available:
+                        type: boolean
+                      providers:
+                        type: array
+                        items:
+                          type: string
+                          enum: [apns, fcm]
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -10873,6 +11142,9 @@ components:
           type: [string, 'null']
         app_home_url:
           type: [string, 'null']
+        signing_link_valid_days:
+          type: integer
+          description: P0-HONESTY-1 H-1 — how long a recipient's secure link stays valid, in days.
         org_admin:
           type: boolean
           description: >-
@@ -12316,6 +12588,23 @@ components:
         id:
           type: string
           format: uuid
+        correction:
+          description: >
+            SIGN-CORRECT-1 A2. A live correction pause (signing is paused until `until`), or null.
+          type: [object, 'null']
+          required: [paused_by, paused_by_name, paused_at, until]
+          properties:
+            paused_by:
+              type: string
+              format: uuid
+            paused_by_name:
+              type: [string, 'null']
+            paused_at:
+              type: string
+              format: date-time
+            until:
+              type: string
+              format: date-time
         subject:
           type: string
         status:

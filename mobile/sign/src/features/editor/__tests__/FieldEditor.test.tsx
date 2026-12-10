@@ -4,7 +4,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { StyleSheet, View } from 'react-native';
 
-import { FieldEditor } from '../FieldEditor';
+import { FieldEditor, canvasMinHeight } from '../FieldEditor';
 import { selfSignTools, toolFieldTypes, zoomLabel } from '../fieldTypes';
 
 jest.mock('../PdfPageView', () => ({
@@ -133,5 +133,21 @@ describe('FieldEditor', () => {
     // Undo restores it.
     fireEvent.press(screen.getByText('Undo'));
     await waitFor(() => expect(onFieldsChange.mock.calls.at(-1)![0]).toHaveLength(1));
+  });
+});
+
+describe('UAT 2026-12-08 — "Place at center" stays above the navigation buttons', () => {
+  it('the pages keep their share when the panel fits', () => {
+    expect(canvasMinHeight({ editorHeight: 1000, share: 0.5, topHeight: 150, panelFixedHeight: 200 })).toBe(500);
+  });
+  it('the pages give way so the panel (with the bottom inset) fits whole', () => {
+    // 675 tall, 170 of toolbars, panel needs 230 with a 48 navigation bar: the pages get 275, not 337.5.
+    expect(canvasMinHeight({ editorHeight: 675, share: 0.5, topHeight: 170, panelFixedHeight: 230 })).toBe(275);
+  });
+  it('never below a quarter of the editor', () => {
+    expect(canvasMinHeight({ editorHeight: 600, share: 0.5, topHeight: 300, panelFixedHeight: 300 })).toBe(150);
+  });
+  it('unmeasured editor: the usual share', () => {
+    expect(canvasMinHeight({ editorHeight: 0, share: 0.5, topHeight: 0, panelFixedHeight: 0 })).toBe('50%');
   });
 });

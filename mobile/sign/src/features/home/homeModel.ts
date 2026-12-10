@@ -3,13 +3,19 @@
 // agreementsModel.mergeAgreements), the sender context and the billing account.
 //
 //   Welcome        — first word of the server's display_name; no name is ever guessed
-//   Count chips    — Waiting for others / Drafts, the SAME definitions as the Agreements
-//                    'waiting' / 'drafts' filters (agreementsModel.matchesFilter)
-//   Assigned tasks — inbox items with `can_sign` ONLY (M-A2 claimed associations). Never
-//                    an email match (M-A4 §2.4).
+//   Count chips    — Waiting for others / Drafts. LIST-MODEL-1 LM-5 (§3.9): each opens
+//                    Agreements already set (quick view Waiting for others; view Drafts) and
+//                    its count is the server's count for that exact list (GET …/agreements/home,
+//                    the shared homeCardCounts rule); before it arrives, or without it, the same
+//                    rule over the rows loaded here. Drafts saved only on this phone add to Drafts.
+//   Needs your signature — (was "Assigned tasks") inbox items with `can_sign` ONLY (M-A2
+//                    claimed associations; never an email match, M-A4 §2.4). "See all" opens
+//                    Agreements · Action required (the Tasks screen is folded in, L-3 b).
 //   Activity       — the 5 most recent rows by activity
 //   Plan banner    — Personal and Business with a counted allowance (M-A12 W1-D.3); copy below
-import { countFor, needsMe, relativeTime, shortDate, type AgreementRow } from '../inbox/agreementsModel';
+import { HOME_CARD, homeCardCounts, homeCardParams, type HomeTargetKey } from '@aramo/sign-client';
+
+import { needsMe, relativeTime, shortDate, type AgreementRow } from '../inbox/agreementsModel';
 import { allowanceChipText, allowanceModel, limitBanner } from '../inbox/allowance';
 import type { BillingAccount, InboxItem } from '../inbox/types';
 
@@ -32,14 +38,30 @@ export interface HomeChip {
   readonly filter: HomeChipFilter;
   readonly count: number;
   readonly label: string;
+  /** The Agreements list it opens (the shared model's URL parameters, as web's card). */
+  readonly query: string;
 }
 
-export function homeChips(rows: readonly AgreementRow[]): HomeChip[] {
+export type HomeCounts = Readonly<Record<HomeTargetKey, number>>;
+
+/** The card counts: the server's when known, else the same rule over the loaded rows. */
+export function homeCounts(rows: readonly AgreementRow[], server: HomeCounts | null | undefined, now: number = Date.now()): HomeCounts {
+  if (!server) return homeCardCounts(rows, new Date(now));
+  // Drafts saved only on this phone are not on the server; the Drafts list shows them too.
+  const local = rows.filter((r) => r.kind === 'local-draft').length;
+  return { ...server, drafts: server.drafts + local };
+}
+
+export function homeChips(rows: readonly AgreementRow[], server?: HomeCounts | null): HomeChip[] {
+  const c = homeCounts(rows, server);
   return [
-    { filter: 'waiting', count: countFor(rows, 'waiting'), label: 'Waiting for others' },
-    { filter: 'drafts', count: countFor(rows, 'drafts'), label: 'Drafts' },
+    { filter: 'waiting', count: c.awaiting, label: 'Waiting for others', query: homeCardParams('awaiting') },
+    { filter: 'drafts', count: c.drafts, label: 'Drafts', query: homeCardParams('drafts') },
   ];
 }
+
+/** "See all" under Needs your signature: Agreements · Action required. */
+export const NEEDS_SIGNATURE_QUERY = homeCardParams('needs_signature');
 
 export interface AssignedTask {
   readonly key: string;
@@ -78,10 +100,10 @@ function taskSubtitle(item: InboxItem, now: number): string {
 }
 
 export function tasksHeading(count: number): string {
-  return `Assigned tasks (${count})`;
+  return `${HOME_CARD.needs_signature.label} (${count})`;
 }
 
-export const NO_TASKS_TEXT = 'All clear for now';
+export const NO_TASKS_TEXT = HOME_CARD.needs_signature.zero;
 
 /** The 5 most recent agreements (input is newest first; re-sorted defensively). */
 export function recentActivity(
@@ -191,14 +213,18 @@ export function homeModel(input: {
   readonly rows: readonly AgreementRow[];
   readonly displayName: string | null | undefined;
   readonly billing: BillingAccount | null | undefined;
+  /** LM-5 — the server's card counts (GET /v1/sign/sender/agreements/home), when loaded. */
+  readonly counts?: HomeCounts | null;
   readonly now?: number;
 }): HomeModel {
   const tasks = assignedTasks(input.rows, input.now);
+  const counts = homeCounts(input.rows, input.counts, input.now);
   return {
     welcome: welcomeText(input.displayName),
-    chips: homeChips(input.rows),
+    chips: homeChips(input.rows, input.counts),
     tasks,
-    tasksHeading: tasksHeading(tasks.length),
+    // The number is the list "See all" opens (Action required), the rows a preview of it.
+    tasksHeading: tasksHeading(counts.needs_signature),
     activity: recentActivity(input.rows),
     banner: planBanner(input.billing),
   };

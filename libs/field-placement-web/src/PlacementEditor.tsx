@@ -651,11 +651,54 @@ export function PlacementEditor(props: PlacementEditorProps) {
   // Editor-wide shortcuts. Undo / redo work anywhere outside a text control (where the keys belong
   // to the control); duplicate, copy, paste and select-all only while focus is in the editor (or
   // on nothing), so the host's own page keeps its Cmd/Ctrl+C.
-  const keyActions = useRef({ duplicate, copySelection, paste, selectAllOnPage });
-  keyActions.current = { duplicate, copySelection, paste, selectAllOnPage };
+  const keyActions = useRef<{
+    duplicate: typeof duplicate;
+    copySelection: typeof copySelection;
+    paste: typeof paste;
+    selectAllOnPage: typeof selectAllOnPage;
+    selectionKey: (e: globalThis.KeyboardEvent) => boolean;
+  }>({ duplicate, copySelection, paste, selectAllOnPage, selectionKey: () => false });
+  keyActions.current = {
+    duplicate,
+    copySelection,
+    paste,
+    selectAllOnPage,
+    // UAT 2026-12-09 — the selection keys (arrows, Alt+arrows, Delete / Backspace, Escape) also act
+    // when focus is not on a field: after Cmd/Ctrl+A, a panel button or a click on the page. A
+    // field handles its own keys (onFieldKey); Enter / Space stay the focused field's.
+    selectionKey: (e) => {
+      const intent = fieldKeyIntent(e);
+      if (intent === null || intent.kind === 'select' || intent.kind === 'toggle') return false;
+      const t = e.target;
+      // Already handled (a field, a suggestion), or a key that belongs to a text box, a field or a suggestion.
+      if (e.defaultPrevented || isTextControl(t) || (t instanceof Element && t.closest('[data-field-id], [data-ghost-id]') !== null)) return false;
+      const textSelected = (window.getSelection?.()?.toString() ?? '').length > 0;
+      const inside = t instanceof Node && (rootRef.current?.contains(t) === true || (t === document.body && !textSelected));
+      if (!inside) return false;
+      if (intent.kind === 'deselect') {
+        if (picking !== null) {
+          setPicking(null);
+          setAnnounce('Picking cancelled.');
+          return true;
+        }
+        if (state.selection.length === 0) return false;
+        select([]);
+        return true;
+      }
+      const ids = state.selection.filter((id) => state.fields.some((f) => f.id === id && f.locked !== true));
+      if (ids.length === 0) return false;
+      const many = ids.length > 1;
+      e.preventDefault();
+      if (intent.kind === 'move') dispatch({ type: 'exec', command: nudgeFields(ids, intent.dx, intent.dy, many ? `Move ${ids.length} fields` : 'Move field') });
+      else if (intent.kind === 'resize') dispatch({ type: 'exec', command: resizeFields(ids, intent.dw, intent.dh, many ? `Resize ${ids.length} fields` : 'Resize field') });
+      else removeMany(ids);
+      return true;
+    },
+  };
   useEffect(() => {
     if (readOnly) return undefined;
     const onKey = (e: globalThis.KeyboardEvent) => {
+      if (keyActions.current.selectionKey(e)) return;
       const intent = editorKeyIntent(e);
       if (intent === null || isTextControl(e.target)) return;
       if (intent === 'undo' || intent === 'redo') {
@@ -694,6 +737,11 @@ export function PlacementEditor(props: PlacementEditorProps) {
     e.stopPropagation();
     e.preventDefault();
     pointerFocus.current = true;
+    // UAT 2026-12-09 — preventDefault on the press also stopped the browser focusing the field, so
+    // the field keys (arrows, Delete, Escape, Enter) never reached it. Focus it explicitly (the
+    // field itself when the press was on its resize grip).
+    const fieldEl = (e.currentTarget as HTMLElement).closest<HTMLElement>('[data-field-id]');
+    if (fieldEl !== null && document.activeElement !== fieldEl) fieldEl.focus({ preventScroll: true });
     // B-7 — picking a trigger: a click on a field the rule accepts sets it; any other cancels.
     if (picking !== null) {
       pickTrigger(f);

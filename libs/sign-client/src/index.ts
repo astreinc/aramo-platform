@@ -80,7 +80,7 @@ export {
 // FINISH-LATER-1 (LOCKED) FL-6 — the recipient's Finish later words (web and app).
 export { FINISH_LATER_COPY } from './lib/finish-later.js';
 // TEXT-FIT-1 (LOCKED) TF-4 / TF-6 — the fit meter, edit rule and sender hint (web and app).
-export { TEXT_FIT_COPY, textFitMeter, acceptTextEdit, boxFitHint, textFit, type TextFitMeter, type TextFitMeterField, type TextFitMeterState } from './lib/text-fit-meter.js';
+export { TEXT_FIT_COPY, textFitMeter, acceptTextEdit, textFitInputCap, boxFitHint, textFit, textFitFill, type TextFitMeter, type TextFitMeterField, type TextFitMeterState } from './lib/text-fit-meter.js';
 // FIELD-PARITY-2 B-4 — the one visibility rule (server, sign-web and the app).
 export {
   fieldConditionOf,
@@ -104,6 +104,9 @@ export {
   SIGNABLE_ENVELOPE_STATUSES,
   isTerminalEnvelopeStatus,
   predecessorsOf,
+  EXPIRING_SOON_DAYS,
+  isExpiringSoon,
+  expiresInLabel,
 } from './lib/envelope-lifecycle.js';
 export {
   EnvelopeRevisionMismatchError,
@@ -384,6 +387,13 @@ export {
   type CorrectionRefusal,
   type CorrectionRefusalReason,
   type NewRecipientInput,
+  CORRECTION_PAUSE_MINUTES,
+  CORRECTION_HEARTBEAT_SECONDS,
+  CORRECTION_EXPIRY_GRACE_HOURS,
+  correctionPauseEnd,
+  expiryAfterCorrection,
+  CORRECTION_IN_PROGRESS_COPY,
+  correctionPausedByOtherCopy,
 } from './lib/correction.js';
 export {
   isDraftEditable,
@@ -435,6 +445,7 @@ export {
   SIGN_SUBJECT_PREFIX,
   UNTITLED_ENVELOPE,
   defaultEnvelopeSubject,
+  subjectAtSend,
   followDocumentsSubject,
   isAutoSubject,
   subjectDocumentTitle,
@@ -587,11 +598,13 @@ export {
   needsSignatureSummary,
   pillFor,
   secondaryLine,
+  receivedStatusText,
   selfSignNow,
   sortAgreements,
   statusIcon,
   tileTone,
   upcoming,
+  waitingForOthers,
   type AgreementInboxInput,
   type AgreementLocalDraftInput,
   type AgreementReceivedInput,
@@ -605,3 +618,75 @@ export {
 
 // WEB-DELETED-1 A2 — why Delete is not offered (web + app).
 export { SIGN_SOURCE_APPLICATION, deleteBlockMessage, deleteBlockReason, type DeleteBlockReason } from './lib/envelope-delete.js';
+// UAT Ap-493 (SIGN-CORRECT-1 UAT correction) — one activity wording for web and app.
+export { EVENT_LABELS, eventLabel } from './lib/event-labels.js';
+// P0-HONESTY-1 — the one true wording for settings and privacy screens (web + app).
+export {
+  recipientVerificationCopy,
+  NOTIFICATIONS_EMAIL_COPY,
+  NOTIFICATIONS_PUSH_IN_APP_COPY,
+  PUSH_UNAVAILABLE_COPY,
+  AUDIT_COPY,
+  PRIVACY_REPLY_COPY,
+  PRIVACY_STATUS_COPY,
+} from './lib/honesty-copy.js';
+// LIST-MODEL-1 (LOCKED 2026-12-10) LM-2 — the one Agreements list model (server filters and
+// pages; web and app display).
+export {
+  AGREEMENT_VIEWS,
+  AGREEMENT_STATUSES,
+  QUICK_VIEWS,
+  DATE_RANGES,
+  PAGE_SIZES,
+  DEFAULT_QUERY,
+  AGREEMENTS_TITLE,
+  VIEW_LABEL,
+  STATUS_LABEL,
+  QUICK_LABEL,
+  DATE_LABEL,
+  FILTER_PANEL_COPY,
+  LIST_EMPTY,
+  matchesView,
+  matchesStatuses,
+  matchesQuick,
+  matchesQuery,
+  matchesDate,
+  matchesAgreementsQuery,
+  sortForList,
+  viewCounts,
+  encodeListCursor,
+  decodeListCursor,
+  pageOf,
+  parseAgreementsQuery,
+  agreementsQueryParams,
+  activeFilterChips,
+  clearFilters,
+  statusesForView,
+  type AgreementView,
+  type AgreementStatus,
+  type QuickView,
+  type DateRange,
+  type DateBasis,
+  type PageSize,
+  type AgreementsQuery,
+  type AgreementQueryFacts,
+  rowsFromAgreementsPage,
+  menuEntryOf,
+  viewParams,
+  LIST_COLUMNS,
+  LIST_COLUMN_LABEL,
+  partyLine,
+  pageRangeLabel,
+  type AgreementsPageItem,
+  type ListColumn,
+  HOME_CARDS,
+  HOME_CARD,
+  homeCardQuery,
+  homeCardParams,
+  homeCardCounts,
+  homeCardSub,
+  toQueryString,
+  readQueryString,
+  type HomeCardKey,
+  type HomeTargetKey,
+} from './lib/agreements-query.js';

@@ -5,6 +5,7 @@
 //     M-A2); never an email match.
 //   - Templates shows only while the backend reports sign.templates as available.
 //   - "Sign a document" exists only when FEATURES.selfSign is on (no disabled placeholder).
+import { HOME_CARD, homeCardParams } from '@aramo/sign-client';
 import type { RootStackParamList, SendFlowIntent } from '../../navigation/types';
 import { limitBanner, type AllowanceModel } from '../inbox/allowance';
 import { mergeAgreements, needsSignatureSummary } from '../inbox/agreementsModel';
@@ -34,7 +35,7 @@ export interface MenuItem {
   readonly route:
     | { readonly name: 'Account'; readonly params?: RootStackParamList['Account'] }
     | { readonly name: 'Templates' }
-    | { readonly name: 'Tasks' }
+    | { readonly name: 'Agreements'; readonly query: string }
     | { readonly name: 'Notifications' };
 }
 
@@ -50,7 +51,9 @@ export function menuItems(input: {
 }): MenuItem[] {
   const items: MenuItem[] = [
     { key: 'account', label: 'Account', badge: null, route: { name: 'Account' } },
-    { key: 'tasks', label: 'Tasks', badge: badgeText(input.needs ?? 0), route: { name: 'Tasks' } },
+    // LIST-MODEL-1 LM-5 (L-3 b) — the Tasks screen is folded into Agreements: this entry opens
+    // Agreements · Action required, under the Home section's name.
+    { key: 'tasks', label: HOME_CARD.needs_signature.label, badge: badgeText(input.needs ?? 0), route: { name: 'Agreements', query: homeCardParams('needs_signature') } },
   ];
   const templatesOn = templatesAvailable(input.context ?? null);
   if (templatesOn || input.context?.tenant?.kind === 'PERSONAL')

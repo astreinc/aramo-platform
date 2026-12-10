@@ -178,6 +178,9 @@ const ICONS: Record<string, string> = {
   trash: 'M4 7h16M10 11v6M14 11v6M5 7l1 13h12l1-13M9 7V4h6v3',
   // SIGN-FREE-PARITY-1 S7 — a user's folder.
   folder: 'M3 6h6l2 2h10v11H3z',
+  // LIST-MODEL-1 LM-3 — the Agreements views In progress and Completed.
+  clock: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2',
+  check: 'M4 12l5 5L20 6',
 };
 
 export function Icon({ name, size = 16 }: { name: keyof typeof ICONS | string; size?: number }) {
@@ -213,35 +216,8 @@ export function ErrorBox({ children }: { children: ReactNode }) {
   );
 }
 
-// Event label for the ledger (prototype vocabulary).
-export function eventLabel(type: string, detail: Record<string, string> | null): string {
-  const map: Record<string, string> = {
-    ENVELOPE_CREATED: 'Envelope created',
-    DOCUMENT_ATTACHED: 'Document attached',
-    DOCUMENT_REMOVED: 'Document removed',
-    ENVELOPE_SENT: 'Envelope sent',
-    ENVELOPE_IN_PROGRESS: 'Signing started',
-    SESSION_EXCHANGED: 'Invitation opened',
-    DISCLOSURE_ACCEPTED: 'E-record consent accepted',
-    SIGNER_SIGNED: 'Signed',
-    ENVELOPE_COMPLETED: 'Envelope completed · certificate issued',
-    ENVELOPE_DECLINED: 'Declined',
-    ENVELOPE_VOIDED: 'Envelope voided',
-    ENVELOPE_EXPIRED: 'Link expired',
-    SIGNATURE_REMINDER_SENT: 'Reminder sent',
-    // Retention and Purge (DocuSign parity).
-    ENVELOPE_PURGE_QUEUED: 'Purge scheduled',
-    ENVELOPE_PURGE_DEQUEUED: 'Purge cancelled',
-    ENVELOPE_PURGED: 'Documents purged',
-    ENVELOPE_DELETED_BY_PARTY: 'Moved to Deleted',
-    ENVELOPE_RESTORED_BY_PARTY: 'Restored from Deleted',
-  };
-  const base = map[type] ?? type.replace(/_/g, ' ').toLowerCase().replace(/^./, (c) => c.toUpperCase());
-  if (/^ENVELOPE_PURGE/.test(type)) return base;
-  if (detail?.['reason'] !== undefined) return `${base} · “${detail['reason']}”`;
-  if (detail?.['title'] !== undefined) return `${base} · ${detail['title']}`;
-  return base;
-}
+// Event label for the ledger — ONE list shared with the app (@aramo/sign-client, UAT Ap-493).
+export { eventLabel } from '@aramo/sign-client';
 
 export function eventDot(type: string): string {
   if (/SIGNED|COMPLETED/.test(type)) return 'var(--ok)';

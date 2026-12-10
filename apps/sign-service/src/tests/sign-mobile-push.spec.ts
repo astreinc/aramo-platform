@@ -477,3 +477,46 @@ describe('/me service refusals', () => {
     expect(decodeFeedCursor(c)).toEqual({ created_at: new Date('2026-10-25T10:00:00.000Z'), id: S1 });
   });
 });
+
+// P0-HONESTY-1 H-5 (UAT Ap-507) — the preferences say whether push really works, so the app
+// shows its push settings only when its own provider delivers.
+describe('push availability in the notification preferences', () => {
+  const prefs = { signed: true, viewed: true, declined: true, signature_needed: true, reminders: true, lock_screen_subject: false };
+  const repo = { getPreferences: vi.fn(async () => prefs), putPreferences: vi.fn(async () => prefs) };
+  const liveness = { stateOf: vi.fn() } as unknown as DeviceSessionLiveness;
+  const auth = { tenant_id: '11111111-1111-1111-1111-111111111111', sub: '22222222-2222-2222-2222-222222222222' } as never;
+  const withKey = async (key: string | undefined, run: () => Promise<void>) => {
+    const saved = process.env['SIGN_PUSH_TOKEN_KEY'];
+    if (key === undefined) delete process.env['SIGN_PUSH_TOKEN_KEY'];
+    else process.env['SIGN_PUSH_TOKEN_KEY'] = key;
+    try {
+      await run();
+    } finally {
+      if (saved === undefined) delete process.env['SIGN_PUSH_TOKEN_KEY'];
+      else process.env['SIGN_PUSH_TOKEN_KEY'] = saved;
+    }
+  };
+  const svc = (port?: PushDeliveryPort) => new SignMeNotificationsService(repo as unknown as SignNotificationRepository, liveness, port);
+
+  it('off when push is disabled, in log mode, without a port, or without the token key', async () => {
+    await withKey(KEY, async () => {
+      expect((await svc(new DisabledPushDelivery()).getPreferences(auth)).push).toEqual({ available: false, providers: [] });
+      expect((await svc(new LogPushDelivery()).getPreferences(auth)).push).toEqual({ available: false, providers: [] });
+      expect((await svc(undefined).getPreferences(auth)).push).toEqual({ available: false, providers: [] });
+    });
+    const apns = { providers: new Set<PushProvider>(['apns']), delivers: true, send: vi.fn() } as PushDeliveryPort;
+    await withKey(undefined, async () => {
+      expect((await svc(apns).getPreferences(auth)).push).toEqual({ available: false, providers: [] });
+    });
+  });
+
+  it('on for the configured providers when they deliver and the key is set; PUT returns it too', async () => {
+    const apns = { providers: new Set<PushProvider>(['apns']), delivers: true, send: vi.fn() } as PushDeliveryPort;
+    await withKey(KEY, async () => {
+      const got = await svc(apns).getPreferences(auth);
+      expect(got).toEqual({ ...prefs, push: { available: true, providers: ['apns'] } });
+      const put = await svc(apns).putPreferences(auth, prefs, 'r');
+      expect(put.push).toEqual({ available: true, providers: ['apns'] });
+    });
+  });
+});

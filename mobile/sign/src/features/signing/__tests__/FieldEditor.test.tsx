@@ -4,7 +4,7 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { AccessibilityInfo } from 'react-native';
 
-import { textFit } from '@aramo/sign-client';
+import { textFit, textFitFill, textFitInputCap } from '@aramo/sign-client';
 
 import { FieldEditor } from '../FieldEditor';
 import type { SigningField } from '../signingMachine';
@@ -123,11 +123,25 @@ describe('FieldEditor', () => {
     it('one more character into a full box is not accepted', () => {
       show(notes());
       const input = screen.getByTestId('text-field-input');
-      const v = `Start${'e'.repeat(textFit({ value: 'Start', box: { width: 200, height: 40 } }).remaining)}`;
+      const v = `Start${textFitFill('Start', textFit({ value: 'Start', box: { width: 200, height: 40 } }).remaining)}`;
       fireEvent.changeText(input, v);
       expect(screen.getByTestId('field-editor-fit')).toHaveTextContent('The box is full');
       fireEvent.changeText(input, `${v}e`);
       expect(screen.getByTestId('text-field-input').props.value).toBe(v);
+    });
+
+    // UAT TPL-05 — Android showed refused keystrokes; the native box now stops where the box is full.
+    it('the native box stops at the room the meter shows, and exactly at a full box', () => {
+      show(notes());
+      const input = screen.getByTestId('text-field-input');
+      fireEvent.changeText(input, 'Hello');
+      expect(screen.getByTestId('text-field-input').props.maxLength).toBe(textFitInputCap(notes(), 'Hello'));
+      const v = `Start${textFitFill('Start', textFit({ value: 'Start', box: { width: 200, height: 40 } }).remaining)}`;
+      fireEvent.changeText(input, v);
+      expect(screen.getByTestId('text-field-input').props.maxLength).toBe(v.length);
+      // A pasted text that is too long never blocks deleting: no fit cap then.
+      fireEvent.changeText(input, lines(30));
+      expect(screen.getByTestId('text-field-input').props.maxLength).not.toBe(lines(30).length);
     });
   });
 
@@ -151,7 +165,8 @@ describe('FieldEditor', () => {
   it('a plain text field: 500 characters, and saving empty clears it', () => {
     const onSave = show(field('TEXT'), 'old');
     const input = screen.getByTestId('text-field-input');
-    expect(input.props.maxLength).toBe(500);
+    // 500 characters at most, and never more than the box holds (UAT TPL-05).
+    expect(input.props.maxLength).toBe(Math.min(500, textFitInputCap(field('TEXT'), 'old') ?? 500));
     fireEvent.changeText(input, '  ');
     fireEvent.press(screen.getByTestId('text-field-save'));
     expect(onSave).toHaveBeenCalledWith('');

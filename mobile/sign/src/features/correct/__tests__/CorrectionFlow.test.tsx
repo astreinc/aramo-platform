@@ -10,7 +10,7 @@ import { ApiError } from '../../../api/errors';
 import { refusalMessage } from '../../../api/refusalMessages';
 import type { WorkspaceClient } from '../../../api/workspaceClient';
 import type { SenderEnvelopeDetail } from '../../inbox/types';
-import { correctEnvelope, correctionRefusalText, type CorrectOutcome } from '../correctApi';
+import { cancelCorrection, heartbeatCorrection, startCorrection, correctEnvelope, correctionRefusalText, type CorrectOutcome } from '../correctApi';
 import { CorrectionFlow } from '../CorrectionFlow';
 import { buildOperations, correctionSummary, initialCorrectionDraft } from '../correctionModel';
 
@@ -171,6 +171,28 @@ describe('CorrectionFlow — recipients', () => {
   });
 });
 
+describe('CorrectionFlow — autofill (UAT 2026-12-07)', () => {
+  it('every name and email box for another person has autofill off', () => {
+    open(corrected);
+    fireEvent.press(screen.getByTestId('correct-add-signer'));
+    for (const id of [`correct-name-${BEN}`, `correct-email-${BEN}`, `correct-email-${DAN}`, 'correct-added-name-new-1', 'correct-added-email-new-1']) {
+      const box = screen.getByTestId(id);
+      expect(box.props.importantForAutofill).toBe('no');
+      expect(box.props.autoComplete).toBe('off');
+    }
+  });
+
+  it('typing the added signer’s email never changes an existing person’s email', async () => {
+    const onSubmit = submitter();
+    open(onSubmit);
+    fireEvent.press(screen.getByTestId('correct-add-signer'));
+    fireEvent.changeText(screen.getByTestId('correct-added-name-new-1'), 'Eve Ray');
+    fireEvent.changeText(screen.getByTestId('correct-added-email-new-1'), 'eve@example.com');
+    expect(screen.getByTestId(`correct-email-${BEN}`).props.value).toBe('ben@example.com');
+    expect(screen.getByTestId(`correct-email-${DAN}`).props.value).toBe('dan@example.com');
+  });
+});
+
 describe('CorrectionFlow — an added signer places fields (A1)', () => {
   it('existing fields are read-only, and a signature field is required before confirming', async () => {
     const onSubmit = submitter();
@@ -271,5 +293,40 @@ describe('correction model', () => {
     expect(Object.keys(draft.edits).sort()).toEqual([BEN, DAN, CAT].sort());
     expect(buildOperations(d, draft, () => null)).toEqual([]);
     expect(correctionSummary(d, draft)).toEqual([]);
+  });
+});
+
+// SIGN-CORRECT-1 A2 (LOCKED 2026-12-10) — pause signing while correcting.
+describe('correction pause calls', () => {
+  const ws = (call: jest.Mock, meta?: jest.Mock) => ({ call, callWithMeta: meta ?? call }) as unknown as WorkspaceClient;
+
+  it('start returns the envelope as of the pause (with its ETag)', async () => {
+    const meta = jest.fn(async () => ({ data: detail(), etag: '"e.9"' }));
+    const out = await startCorrection(ws(jest.fn(), meta), 'e1');
+    expect(out).toEqual({ kind: 'started', value: { detail: detail(), etag: '"e.9"' } });
+    expect(meta).toHaveBeenCalledWith('/v1/sign/sender/envelopes/{id}/correction/start', 'post', { path: { id: 'e1' } });
+  });
+
+  it('start while someone else corrects says who', async () => {
+    const meta = jest.fn(async () => {
+      throw new ApiError({ status: 409, code: 'ENVELOPE_ILLEGAL_TRANSITION', reason: 'correction_paused_by_other', details: { paused_by_name: 'Priya Nair' } });
+    });
+    expect(await startCorrection(ws(jest.fn(), meta), 'e1')).toEqual({ kind: 'refused', message: 'Priya Nair is correcting this envelope. Try again when they finish.' });
+  });
+
+  it('heartbeat: alive, or ended when the pause already ended', async () => {
+    expect(await heartbeatCorrection(ws(jest.fn(async () => ({ until: 'x' }))), 'e1')).toBe('alive');
+    const ended = jest.fn(async () => {
+      throw new ApiError({ status: 409, code: 'ENVELOPE_ILLEGAL_TRANSITION', reason: 'correction_pause_ended' });
+    });
+    expect(await heartbeatCorrection(ws(ended), 'e1')).toBe('ended');
+  });
+
+  it('cancel never throws', async () => {
+    const fail = jest.fn(async () => {
+      throw new ApiError({ status: 500, code: 'INTERNAL', reason: 'unknown' });
+    });
+    await expect(cancelCorrection(ws(fail), 'e1')).resolves.toBeUndefined();
+    expect(fail).toHaveBeenCalledWith('/v1/sign/sender/envelopes/{id}/correction/cancel', 'post', { path: { id: 'e1' } });
   });
 });

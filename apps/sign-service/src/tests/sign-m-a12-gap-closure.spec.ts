@@ -46,6 +46,7 @@ function senderService(opts: { envelope_mode?: string; kind?: 'BUSINESS' | 'PERS
     createDraft: vi.fn(async () => ({ id: 'e1', status: 'DRAFT', subject: 'S' })),
     replaceDraftRecipients: vi.fn(async () => []),
     updateDraft: vi.fn(async () => 2),
+    correctionPauseOf: vi.fn(async () => null),
     getEnvelopeDetail: vi.fn(async () => detail),
     getDocument: vi.fn(async () => ({ id: 'd1', source_mode: 'OWNED', document_ref: null, document_revision_ref: null, source_object_key: 'k', source_sha256: 'sha-v1' })),
     reminderHistory: vi.fn(async () => []),

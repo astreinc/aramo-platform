@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { Input, logout, ssoEntryHref } from '@aramo/fe-foundation';
+import { AGREEMENTS_TITLE, VIEW_LABEL, menuEntryOf, parseAgreementsQuery, viewParams, type AgreementView } from '@aramo/sign-client';
 
 import { senderApi, type LedgerEvent } from './api';
 import { customRolesVisible } from './custom-roles-api';
@@ -21,6 +22,10 @@ interface NavItem {
   icon: string;
   count?: number;
   end?: boolean;
+  /** LIST-MODEL-1 LM-3 — a view under Agreements (indented). */
+  sub?: boolean;
+  /** Set when the entry's highlight is decided here (the list views), not by the path alone. */
+  active?: boolean;
 }
 
 function useNarrow(): boolean {
@@ -46,12 +51,38 @@ export function ConsoleShell({ children, scopes }: { children: ReactNode; scopes
   useEffect(() => setDrawer(false), [loc.pathname]);
 
   const personal = ctx.workspace === 'personal';
+  // LIST-MODEL-1 LM-3 (§3.1) — Agreements and its views (Drafts, In progress, Completed, Deleted);
+  // exactly one entry is highlighted, the most specific (a folder, then a view).
+  const listPath = `${base}/envelopes`;
+  const entry = loc.pathname === listPath ? menuEntryOf(parseAgreementsQuery(new URLSearchParams(loc.search))) : null;
+  const viewItem = (view: AgreementView, icon: string): NavItem => ({ to: `${listPath}${viewParams(view)}`, label: VIEW_LABEL[view], icon, sub: true, active: entry?.kind === 'view' && entry.view === view });
+  const agreementItems: NavItem[] = [
+    {
+      to: listPath,
+      label: AGREEMENTS_TITLE,
+      icon: 'mail',
+      count: awaiting,
+      // The whole list, and an envelope's own pages (detail, edit, activity).
+      active: entry !== null ? entry.kind === 'view' && entry.view === 'all' : loc.pathname.startsWith(`${listPath}/`),
+    },
+    viewItem('drafts', 'doc'),
+    viewItem('in_progress', 'clock'),
+    viewItem('completed', 'check'),
+    viewItem('deleted', 'trash'),
+  ];
+  // LM-5 (L-3 b) — "Waiting for me" is folded into Agreements: received documents are in the
+  // list, and "Action required" is the quick view (the Home card "Needs your signature").
   // SIGN-FREE-PARITY-1 S7 — the user's own folders (both workspaces), then "New folder".
   const { folders } = useFolders();
   const folderGroup: { label: string; items: NavItem[] } = {
     label: 'Folders',
     items: [
-      ...(folders?.items ?? []).map((f) => ({ to: `${base}/folders/${f.id}`, label: f.name, icon: 'folder' })),
+      ...(folders?.items ?? []).map((f) => ({
+        to: `${base}/folders/${f.id}`,
+        label: f.name,
+        icon: 'folder',
+        active: loc.pathname === `${base}/folders/${f.id}` || (entry?.kind === 'folder' && entry.id === f.id),
+      })),
       { to: `${base}/folders?new=1`, label: 'New folder', icon: 'plus', end: true },
     ],
   };
@@ -61,15 +92,11 @@ export function ConsoleShell({ children, scopes }: { children: ReactNode; scopes
           label: 'My workspace',
           items: [
             { to: base, label: 'Home', icon: 'home', end: true },
-            { to: `${base}/envelopes`, label: 'Envelopes', icon: 'mail', count: awaiting },
+            ...agreementItems,
             { to: `${base}/documents`, label: 'Documents', icon: 'doc' },
-            // Sign Unified Product S-7 — documents sent TO this user.
-            { to: `${base}/inbox`, label: 'Waiting for me', icon: 'mail' },
             // TEMPLATE-PRODUCT-1 §8.1 — Templates (the page itself shows Coming soon / the Free
             // plan's upgrade prompt; the server decides).
             { to: `${base}/templates`, label: 'Templates', icon: 'tpl' },
-            // Retention and Purge (DocuSign parity) — envelopes this account deleted.
-            { to: `${base}/envelopes/deleted`, label: 'Deleted', icon: 'trash' },
           ],
         },
         folderGroup,
@@ -81,14 +108,10 @@ export function ConsoleShell({ children, scopes }: { children: ReactNode; scopes
           label: 'Workspace',
           items: [
             { to: base, label: 'Dashboard', icon: 'home', end: true },
-            { to: `${base}/envelopes`, label: 'Envelopes', icon: 'mail', count: awaiting },
-            // Sign Unified Product S-7 — documents sent TO this user.
-            { to: `${base}/inbox`, label: 'Waiting for me', icon: 'mail' },
+            ...agreementItems,
             { to: `${base}/templates`, label: 'Templates', icon: 'tpl' },
             { to: `${base}/documents`, label: 'Documents', icon: 'doc' },
             { to: `${base}/contacts`, label: 'Contacts', icon: 'contacts' },
-            // Retention and Purge (DocuSign parity) — envelopes this organization deleted.
-            { to: `${base}/envelopes/deleted`, label: 'Deleted', icon: 'trash' },
           ],
         },
         folderGroup,
@@ -139,15 +162,27 @@ export function ConsoleShell({ children, scopes }: { children: ReactNode; scopes
         {groups.map((g) => (
           <div key={g.label}>
             <div className="sg-side__group">{g.label}</div>
-            {g.items.map((it) => (
-              <NavLink key={it.to} to={it.to} end={it.end === true} className={({ isActive }) => (isActive ? 'sg-nav sg-nav--on' : 'sg-nav')}>
-                <span className="sg-nav__icon">
-                  <Icon name={it.icon} />
-                </span>
-                {it.label}
-                {it.count !== undefined && it.count > 0 ? <span className="sg-nav__count">{it.count}</span> : null}
-              </NavLink>
-            ))}
+            {g.items.map((it) => {
+              const inner = (
+                <>
+                  <span className="sg-nav__icon">
+                    <Icon name={it.icon} />
+                  </span>
+                  {it.label}
+                  {it.count !== undefined && it.count > 0 ? <span className="sg-nav__count">{it.count}</span> : null}
+                </>
+              );
+              const cls = (on: boolean) => `sg-nav${it.sub === true ? ' sg-nav--sub' : ''}${on ? ' sg-nav--on' : ''}`;
+              return it.active !== undefined ? (
+                <Link key={it.to} to={it.to} className={cls(it.active)} aria-current={it.active ? 'page' : undefined} data-testid={`nav-${it.label}`}>
+                  {inner}
+                </Link>
+              ) : (
+                <NavLink key={it.to} to={it.to} end={it.end === true} className={({ isActive }) => cls(isActive)}>
+                  {inner}
+                </NavLink>
+              );
+            })}
           </div>
         ))}
       </nav>

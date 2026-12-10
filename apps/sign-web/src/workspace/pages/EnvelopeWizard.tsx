@@ -154,6 +154,13 @@ export function EnvelopeWizard({ prepare = false }: { prepare?: boolean }) {
   const [env, setEnv] = useState<EnvelopeDetail | null>(null);
   const [error, setError] = useState('');
   const step = prepare ? 3 : Math.min(4, Math.max(1, Number(params.get('step') ?? '1') || 1));
+  // UAT Ap-496 (2026-12-08) — a step tab leaves the Recipients step the way Continue and Back do:
+  // the recipients typed are saved first (the page says "saved automatically"). Before, the tab was
+  // a plain link and Prepare fields showed "Add a signer first".
+  const leaveRecipients = useRef<((to: string) => void) | null>(null);
+  const registerLeave = useCallback((fn: ((to: string) => void) | null) => {
+    leaveRecipients.current = fn;
+  }, []);
 
   const load = useCallback(() => {
     senderApi
@@ -200,7 +207,18 @@ export function EnvelopeWizard({ prepare = false }: { prepare?: boolean }) {
           const n = stepNumbers[i] ?? i + 1;
           const cls = n === step ? 'sg-step sg-step--on' : n < step ? 'sg-step sg-step--done' : 'sg-step';
           return (
-            <Link key={label} className={cls} to={stepHref(n)} aria-current={n === step ? 'step' : undefined}>
+            <Link
+              key={label}
+              className={cls}
+              to={stepHref(n)}
+              aria-current={n === step ? 'step' : undefined}
+              onClick={(e) => {
+                const leave = leaveRecipients.current;
+                if (leave === null || n === step) return;
+                e.preventDefault();
+                leave(stepHref(n));
+              }}
+            >
               <span className="sg-step__n">{i + 1}</span>
               {label}
             </Link>
@@ -209,7 +227,7 @@ export function EnvelopeWizard({ prepare = false }: { prepare?: boolean }) {
       </nav>
       {error !== '' ? <ErrorBox>{error}</ErrorBox> : null}
       {step === 1 ? <DocumentsStep env={env} onChange={setEnv} next={stepHref(self ? 3 : 2)} /> : null}
-      {step === 2 && !self ? <RecipientsStep env={env} onChange={setEnv} back={stepHref(1)} next={stepHref(3)} /> : null}
+      {step === 2 && !self ? <RecipientsStep env={env} onChange={setEnv} back={stepHref(1)} next={stepHref(3)} registerLeave={registerLeave} /> : null}
       {step === 3 ? <PrepareEditor env={env} onChange={setEnv} back={stepHref(self ? 1 : 2)} next={stepHref(4)} /> : null}
       {step === 4 && !self ? <ReviewStep env={env} back={stepHref(3)} onSent={refreshCounts} /> : null}
       {step === 4 && self ? <SelfSignStep env={env} back={stepHref(3)} onSent={refreshCounts} /> : null}
@@ -511,7 +529,19 @@ function templateRoleLabel(roleKey: string): string {
   return t.length === 0 ? roleKey : t.charAt(0).toUpperCase() + t.slice(1);
 }
 
-function RecipientsStep({ env, onChange, back, next }: { env: EnvelopeDetail; onChange: (d: EnvelopeDetail) => void; back: string; next: string }) {
+function RecipientsStep({
+  env,
+  onChange,
+  back,
+  next,
+  registerLeave,
+}: {
+  env: EnvelopeDetail;
+  onChange: (d: EnvelopeDetail) => void;
+  back: string;
+  next: string;
+  registerLeave?: (fn: ((to: string) => void) | null) => void;
+}) {
   const { ctx } = useWorkspace();
   const nav = useNavigate();
   const toDraft = (r: EnvelopeDetail['recipients'][number]): DraftRecipient => ({
@@ -725,6 +755,15 @@ function RecipientsStep({ env, onChange, back, next }: { env: EnvelopeDetail; on
       setSaving(false);
     }
   };
+
+  // UAT Ap-496 — the step tabs save through the same path as Continue.
+  const saveRef = useRef(save);
+  saveRef.current = save;
+  useEffect(() => {
+    if (registerLeave === undefined) return undefined;
+    registerLeave((to) => void saveRef.current(to));
+    return () => registerLeave(null);
+  }, [registerLeave]);
 
   const fieldCounts = (id?: string) => {
     const f = env.fields.filter((x) => x.signer_id === id);

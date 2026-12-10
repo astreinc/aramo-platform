@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { configureAuthConsumer } from '@aramo/fe-foundation';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -51,6 +51,7 @@ function stubFetch(context: SenderContext | { error: { code: string }; status: n
     if (url.includes('/auth/sign/session')) return json(SESSION);
     if (url.endsWith('/v1/sign/sender/context')) return 'status' in context ? json({ error: context.error }, context.status) : json(context);
     if (url.endsWith('/v1/sign/sender/summary')) return json(SUMMARY);
+    if (url.endsWith('/v1/sign/sender/agreements/home')) return json({ counts: { needs_signature: 0, awaiting: 0, drafts: 0, completed_month: 0, declined_expired: 0, expiring_soon: 0 } });
     if (url.includes('/v1/sign/sender/envelopes')) return json({ items: [{ id: 'e1', subject: 'Vendor NDA — BluePeak', status: 'COMPLETED', created_at: '2026-10-01T00:00:00Z', sent_at: '2026-10-01T00:00:00Z', completed_at: '2026-10-02T00:00:00Z', last_activity_at: '2026-10-02T00:00:00Z', document_count: 1, recipients: [{ id: 's1', name: 'Sam Rivera', email: 'sam@x.test', status: 'SIGNED' }] }], counts: { COMPLETED: 1 } });
     return json({ items: [] });
   });
@@ -172,8 +173,10 @@ describe('Sign workspace App', () => {
       'fetch',
       vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         const url = String(input);
-        if (url.includes('/v1/sign/sender/envelopes')) {
-          return json({ items: [{ id: 'e9', subject: 'Right to Represent — Jordan', status: 'SENT', created_at: '2026-10-01T00:00:00Z', sent_at: '2026-10-01T00:00:00Z', completed_at: null, last_activity_at: '2026-10-01T00:00:00Z', document_count: 1, source_application: 'aramo-ats', recipients: [] }], counts: { SENT: 1 } });
+        // LIST-MODEL-1 LM-3 — the list reads one server page (GET /v1/sign/sender/agreements).
+        if (url.includes('/v1/sign/sender/agreements')) {
+          const item = { id: 'e9', subject: 'Right to Represent — Jordan', status: 'SENT', created_at: '2026-10-01T00:00:00Z', sent_at: '2026-10-01T00:00:00Z', completed_at: null, last_activity_at: '2026-10-01T00:00:00Z', document_count: 1, source_application: 'aramo-ats', recipients: [] };
+          return json({ items: [{ kind: 'sent', key: 's:e9', subject: item.subject, status: 'SENT', activity_at: item.last_activity_at, item }], next_cursor: null, total: 1, counts: { all: 1, drafts: 0, in_progress: 1, completed: 0 }, senders: [] });
         }
         return base(input, init);
       }),
@@ -513,6 +516,30 @@ describe('envelope wizard — recipient roles (M-A5)', () => {
       ],
     });
   });
+
+  // UAT Ap-496 — the "Prepare fields" step tab saves the recipients first, as Continue does.
+  it('a step tab saves the recipients before leaving the Recipients step', async () => {
+    const puts: unknown[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url.includes('/auth/sign/session')) return json(SESSION);
+        if (url.endsWith('/v1/sign/sender/context')) return json(ctx());
+        if (url.endsWith('/v1/sign/sender/envelopes/e9/recipients') && init?.method === 'PUT') {
+          puts.push(JSON.parse(String(init.body)));
+          return json(DRAFT);
+        }
+        if (url.endsWith('/v1/sign/sender/envelopes/e9')) return json(DRAFT);
+        return json({ items: [] });
+      }),
+    );
+    renderAt('/sign/envelopes/e9/edit?step=2');
+    const roles = await screen.findAllByTestId('recipient-role');
+    fireEvent.change(roles[1]!, { target: { value: 'RECEIVES_COPY' } });
+    fireEvent.click(screen.getByRole('link', { name: /prepare fields/i }));
+    await waitFor(() => expect(puts).toHaveLength(1));
+  });
 });
 
 describe('UAT SEC-09 — "Assign to me" keeps the account email (web ≡ app)', () => {
@@ -595,19 +622,22 @@ describe('recipient inbox', () => {
     expect(screen.getByRole('button', { name: 'Sign' })).toBeInTheDocument();
   });
 
-  it('inside the workspace the inbox keeps the console navigation', async () => {
+  // LIST-MODEL-1 LM-5 (L-3 b) — Waiting for me is folded into Agreements: its old address opens
+  // Agreements · Action required, inside the console, and the menu no longer has it.
+  it('inside the workspace the old inbox address opens Agreements · Action required', async () => {
     const base = stubFetch(ctx());
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (input: RequestInfo | URL) => {
-        if (String(input).endsWith('/v1/sign/inbox')) return json({ waiting: [ITEM], completed: [], other: [] });
-        return base(input);
-      }),
-    );
+    const f = vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input).includes('/v1/sign/sender/agreements?')) {
+        return json({ items: [{ kind: 'received', key: 'r:i1', subject: 'Offer letter', status: 'SENT', activity_at: '2026-10-01T00:00:00Z', item: { ...ITEM, id: 'i1' } }], next_cursor: null, total: 1, counts: { all: 1, drafts: 0, in_progress: 1, completed: 0 }, senders: [] });
+      }
+      return base(input);
+    });
+    vi.stubGlobal('fetch', f);
     renderAt('/sign/inbox');
     expect(await screen.findByText('Offer letter')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Waiting for me/ })).toHaveAttribute('href', '/sign/inbox');
-    expect(screen.getByRole('link', { name: /Envelopes/ })).toBeInTheDocument();
+    expect(f.mock.calls.some(([u]) => String(u).includes('/v1/sign/sender/agreements?quick=action_required&date=all'))).toBe(true);
+    expect(screen.getByTestId('chip-quick')).toHaveTextContent('Action required');
+    expect(screen.queryByRole('link', { name: /Waiting for me/ })).toBeNull();
     expect(screen.queryByRole('link', { name: 'Sign out' })).toBeNull();
   });
 
@@ -616,5 +646,94 @@ describe('recipient inbox', () => {
     renderAt('/sign');
     expect(await screen.findByTestId('state-no-access')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Documents sent to you for signature' })).toHaveAttribute('href', '/inbox');
+  });
+});
+
+// P0-HONESTY-1 (LOCKED 2026-12-10) — Sign Settings say only what is true.
+describe('P0-HONESTY-1 — Sign Settings', () => {
+  beforeEach(() => configureAuthConsumer('sign'));
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('H-1 Security: no "proposal" text; the link validity comes from the server', async () => {
+    vi.stubGlobal('fetch', stubFetch(ctx({ signing_link_valid_days: 9 })));
+    renderAt('/sign/settings/security');
+    const card = await screen.findByTestId('recipient-verification', undefined, { timeout: 5000 });
+    expect(card).toHaveTextContent('Every recipient gets a secure link that stays valid for 9 days.');
+    expect(card).toHaveTextContent('an access code, a code sent to their email, a code sent by text (where available) or an ID check');
+    expect(document.body.textContent ?? '').not.toMatch(/proposal/i);
+  });
+
+  it('H-2 Notifications: says which emails go out; no disabled checkboxes; push line only while push works', async () => {
+    const base = stubFetch(ctx());
+    let push = false;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) =>
+        String(input).endsWith('/v1/sign/me/notification-preferences') ? json({ push: { available: push, providers: push ? ['apns'] : [] } }) : base(input),
+      ),
+    );
+    const { unmount } = renderAt('/sign/settings/personal');
+    const card = await screen.findByTestId('notifications-card', undefined, { timeout: 5000 });
+    expect(card).toHaveTextContent('We email you when someone signs, declines or completes your envelopes');
+    expect(card).not.toHaveTextContent(/Nothing here is saved|Coming soon/);
+    expect(card.querySelectorAll('input[type="checkbox"]')).toHaveLength(0);
+    expect(screen.queryByTestId('notifications-push-in-app')).toBeNull();
+    unmount();
+    push = true;
+    renderAt('/sign/settings/personal');
+    expect(await screen.findByTestId('notifications-push-in-app', undefined, { timeout: 5000 })).toHaveTextContent('Push notification settings are in the Aramo Sign app.');
+  });
+
+  it('H-3 Audit: renamed, no false message; the organization audit link only for org admins', async () => {
+    vi.stubGlobal('fetch', stubFetch(ctx({ org_admin: true })));
+    const { unmount } = renderAt('/sign/settings/audit');
+    const card = await screen.findByTestId('audit-card', undefined, { timeout: 5000 });
+    expect(card).not.toHaveTextContent(/can’t be changed yet|nothing to audit/);
+    expect(screen.getByRole('link', { name: 'Audit' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open organization audit' })).toHaveAttribute('href', 'https://northwind.aramo.ai/org/audit');
+    unmount();
+    vi.stubGlobal('fetch', stubFetch(ctx({ org_admin: false })));
+    renderAt('/sign/settings/audit');
+    await screen.findByTestId('audit-card', undefined, { timeout: 5000 });
+    expect(screen.queryByTestId('audit-org')).toBeNull();
+  });
+});
+
+// LIST-MODEL-1 (LOCKED 2026-12-10) LM-3 — the menu: Agreements, with Drafts, In progress,
+// Completed and Deleted under it; exactly one entry is highlighted (the most specific).
+describe('LIST-MODEL-1 — the Agreements menu', () => {
+  beforeEach(() => configureAuthConsumer('sign'));
+  afterEach(() => vi.unstubAllGlobals());
+  const page = { items: [], next_cursor: null, total: 0, counts: { all: 0, drafts: 0, in_progress: 0, completed: 0 }, senders: [] };
+  const stub = () => {
+    const base = stubFetch(ctx());
+    const f = vi.fn(async (input: RequestInfo | URL) => (String(input).includes('/v1/sign/sender/agreements') ? json(page) : base(input)));
+    vi.stubGlobal('fetch', f);
+    return f;
+  };
+  const on = () => screen.getAllByRole('link').filter((l) => l.getAttribute('aria-current') === 'page' && l.className.includes('sg-nav')).map((l) => l.textContent);
+
+  it('Deleted is a view under Agreements (no separate Deleted entry), and only it is highlighted', async () => {
+    const f = stub();
+    renderAt('/sign/envelopes?view=deleted');
+    expect(await screen.findByTestId('agreements-title')).toHaveTextContent('Deleted');
+    expect(on()).toEqual(['Deleted']);
+    expect(screen.getByTestId('nav-Deleted')).toHaveAttribute('href', '/sign/envelopes?view=deleted');
+    expect(screen.getByTestId('nav-Agreements')).not.toHaveAttribute('aria-current');
+    expect(screen.getAllByRole('link', { name: /^Deleted/ })).toHaveLength(1);
+    await waitFor(() => expect(f.mock.calls.some(([u]) => String(u).includes('/v1/sign/sender/agreements?view=deleted'))).toBe(true));
+  });
+
+  it('the old Deleted address lands on the Deleted view; the whole list highlights Agreements only', async () => {
+    stub();
+    renderAt('/sign/envelopes/deleted');
+    expect(await screen.findByTestId('agreements-title')).toHaveTextContent('Deleted');
+    expect(on()).toEqual(['Deleted']);
+    cleanup();
+    stub();
+    renderAt('/sign/envelopes');
+    expect(await screen.findByTestId('agreements-title')).toHaveTextContent('Agreements');
+    expect(on()).toEqual([expect.stringMatching(/^Agreements/)]);
+    for (const v of ['Drafts', 'In progress', 'Completed']) expect(screen.getByTestId(`nav-${v}`)).toBeInTheDocument();
   });
 });

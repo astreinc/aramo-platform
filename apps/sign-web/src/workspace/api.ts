@@ -16,6 +16,7 @@ import {
   type SenderActions,
   type AutoRemindersView,
   type CorrectionOperation,
+  type HomeTargetKey,
 } from '@aramo/sign-client';
 
 // Client Rule Consolidation C3 — the limits, patterns, status sets and refusal copy live once
@@ -105,6 +106,8 @@ export interface SenderContext {
   app_home_url: string | null;
   // ORG-UX-1 (LOCKED §4.3/§6) — role-based (tenant_owner / tenant_admin); absent = false.
   org_admin?: boolean;
+  // P0-HONESTY-1 H-1 — how long a recipient's secure link stays valid, in days.
+  signing_link_valid_days?: number;
   // ORG-UX-1 §6 — Organization → Users & product access (the single role surface).
   organization_roles_url?: string | null;
   // SUBDOMAIN-1 (LOCKED) S-6 — the caller is the organization owner; the organization has
@@ -435,6 +438,8 @@ export interface EnvelopeDetail {
   mode?: 'standard' | 'self';
   // Sign Unified Product S-3 — envelopes from another application are read-only here.
   source_application?: string;
+  // SIGN-CORRECT-1 A2 — a live correction pause (signing is paused), or null / absent.
+  correction?: { paused_by: string; paused_by_name: string | null; paused_at: string; until: string } | null;
   subject: string;
   status: EnvelopeStatus;
   created_at: string;
@@ -983,6 +988,14 @@ export const smsCertificationApi = {
   withdraw: () => apiClient.delete<SmsCertificationStatus | undefined>(`${BASE}/sms-certification`),
 };
 
+// P0-HONESTY-1 H-2 / H-5 — whether push really works (the web only reads `push`).
+export const notificationPrefsApi = {
+  push: () =>
+    apiClient
+      .get<{ push?: { available: boolean; providers: string[] } }>('/v1/sign/me/notification-preferences')
+      .then((r) => r.push?.available === true),
+};
+
 export const smsConsentApi = {
   get: () => apiClient.get<SmsConsentStatus>('/v1/sign/me/sms-consent'),
   sendCode: (phone_e164: string) => apiClient.post<SmsConsentCodeSent>('/v1/sign/me/sms-consent/phone', { phone_e164: phone_e164.trim() }),
@@ -1034,8 +1047,24 @@ export const privacyApi = {
 
 // ORG-UX-1 §6 — Sign member role administration is retired (Organization owns roles).
 
+// LIST-MODEL-1 LM-3 — one page of the Agreements list; the server merges, filters, pages and counts.
+export interface AgreementsPage {
+  items: Array<{ kind: 'sent' | 'received'; key: string; subject: string; status: string; activity_at: string; item: EnvelopeRow | InboxItem | null }>;
+  next_cursor: string | null;
+  total: number;
+  counts: { all: number; drafts: number; in_progress: number; completed: number };
+  senders?: Array<{ id: string; name: string }>;
+}
+
 export const senderApi = {
   context: () => apiClient.get<SenderContext>(`${BASE}/context`),
+  // LIST-MODEL-1 LM-5 — the Home / Dashboard card counts (each = the count of the list it opens).
+  agreementsHome: () => apiClient.get<{ counts: Record<HomeTargetKey, number> }>(`${BASE}/agreements/home`),
+  // LIST-MODEL-1 LM-3 — `params` are the shared list model's URL parameters (agreementsQueryParams).
+  agreements: (params: ReadonlyArray<readonly [string, string]>) => {
+    const qs = new URLSearchParams(params.map(([k, v]) => [k, v])).toString();
+    return apiClient.get<AgreementsPage>(`${BASE}/agreements${qs === '' ? '' : `?${qs}`}`);
+  },
   summary: () => apiClient.get<Summary>(`${BASE}/summary`),
   // `folder`: 'deleted' (the Deleted folder) or one of the user's own folder ids (S7).
   list: (q: { tab?: string; q?: string; days?: number; folder?: string } = {}) => {
@@ -1095,6 +1124,11 @@ export const senderApi = {
   void: (id: string, reason: string) => apiClient.post<EnvelopeDetail>(`${BASE}/envelopes/${enc(id)}/void`, { reason }),
   // SIGN-CORRECT-1 (+ A1) — correct the recipients of a sent envelope in one change, guarded by
   // the revision last read (If-Match; 412 revision_mismatch when it changed since).
+  // SIGN-CORRECT-1 A2 — pause signing while correcting.
+  startCorrection: (id: string) => apiClient.post<EnvelopeDetail>(`${BASE}/envelopes/${enc(id)}/correction/start`, {}),
+  heartbeatCorrection: (id: string) => apiClient.post<{ until: string }>(`${BASE}/envelopes/${enc(id)}/correction/heartbeat`, {}),
+  cancelCorrection: (id: string) => apiClient.post<unknown>(`${BASE}/envelopes/${enc(id)}/correction/cancel`, {}),
+  endCorrection: (id: string) => apiClient.post<EnvelopeDetail>(`${BASE}/envelopes/${enc(id)}/correction/end`, {}),
   correct: (id: string, etag: string | null, operations: readonly CorrectionOperation[]) =>
     apiClient.post<EnvelopeDetail>(`${BASE}/envelopes/${enc(id)}/correct`, { operations }, etag !== null ? { headers: { 'If-Match': etag } } : undefined),
   executed: (id: string) => apiClient.get<ExecutedBundle>(`${BASE}/envelopes/${enc(id)}/executed`),

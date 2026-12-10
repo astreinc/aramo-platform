@@ -34,6 +34,7 @@ function setup(envelope_mode: string | null = null) {
   const ctx = new SenderContextService(tenants as never, identity as never);
   const repo = {
     replaceDraftFields: vi.fn(async () => 0),
+    correctionPauseOf: vi.fn(async () => null),
     getEnvelopeDetail: vi.fn(async () => ({
       source_application: 'aramo-sign',
       id: 'e1', subject: 'S', status: 'DRAFT', created_by: AUTH.sub, created_at: new Date(), sent_at: null, completed_at: null,

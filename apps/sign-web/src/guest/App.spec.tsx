@@ -221,6 +221,15 @@ describe('signer app', () => {
     expect(document.querySelectorAll('a')).toHaveLength(0);
   });
 
+  // SIGN-CORRECT-1 A2 — the sender is correcting: a paused screen that says so, with Try again.
+  it('paused while the sender corrects: its own screen with the shared message and Try again', async () => {
+    transport({ exchange: () => json({ error: { code: 'ENVELOPE_ILLEGAL_TRANSITION', details: { reason: 'correction_in_progress', retry_after: '2026-12-10T15:15:00Z' } } }, 423) });
+    render(<App />);
+    expect(await screen.findByRole('heading', { name: 'This document is being updated' })).toBeInTheDocument();
+    expect(screen.getByText('The sender is updating this document. Please try again in a few minutes.')).toBeInTheDocument();
+    expect(screen.getByTestId('paused-retry')).toBeInTheDocument();
+  });
+
   // Feature-Parity §1.9 — the per-recipient access code.
   it('access code: asked before anything is shown; a wrong code says so; the right code opens the document', async () => {
     let verified = false;

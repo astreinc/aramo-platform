@@ -1,4 +1,5 @@
 import {
+  Header,
   Body,
   Controller,
   Delete,
@@ -28,6 +29,7 @@ import { FieldSuggestionsService } from '../text-layer/field-suggestions.service
 
 import { envelopeEtag, idempotencyKey, senderHttp } from './envelope-contracts.js';
 import { ESIGN_CREATE_SCOPE, ESIGN_READ_SCOPE, ESIGN_SEND_SCOPE, SenderContextService } from './sender-context.service.js';
+import { AgreementsService } from './agreements.service.js';
 import { SenderEnvelopeService, type UploadDocumentBody } from './sender-envelope.service.js';
 
 // PX-V1 §8 (D-2) — the AUTHENTICATED SENDER surface on sign-service: the third
@@ -50,6 +52,8 @@ export class EsignSenderController {
     private readonly ctx: SenderContextService,
     private readonly envelopes: SenderEnvelopeService,
     private readonly textLayer: DocumentTextLayerService,
+    // LIST-MODEL-1 LM-1 — the Agreements list (server filters and pages).
+    private readonly agreements: AgreementsService,
     // Aramo Sign Mobile M-A14 R-3 — "Auto suggest fields" (deterministic; no model).
     @Optional() private readonly suggestions?: FieldSuggestionsService,
   ) {}
@@ -74,6 +78,24 @@ export class EsignSenderController {
   @EsignSenderBoundary(ESIGN_READ_SCOPE)
   context(@AuthContext() auth: AuthContextType, @RequestId() requestId: string) {
     return this.run(requestId, () => this.ctx.context(auth, requestId));
+  }
+
+  // LIST-MODEL-1 (LOCKED 2026-12-10) LM-1 — the Agreements list: views, statuses, quick views,
+  // search, date, sender, folder, one page and the view counts (query parameters = the URL state).
+  @Get('agreements')
+  @Header('Cache-Control', 'no-store')
+  @EsignSenderBoundary(ESIGN_READ_SCOPE)
+  agreementsList(@AuthContext() auth: AuthContextType, @RequestId() requestId: string, @Query() query: Record<string, unknown>) {
+    return this.run(requestId, () => this.agreements.list(auth, query, requestId));
+  }
+
+  // LIST-MODEL-1 LM-5 (§3.9) — the Home / Dashboard card counts, each by the same rule as the
+  // list the card opens (so a card never disagrees with its list).
+  @Get('agreements/home')
+  @Header('Cache-Control', 'no-store')
+  @EsignSenderBoundary(ESIGN_READ_SCOPE)
+  agreementsHome(@AuthContext() auth: AuthContextType, @RequestId() requestId: string) {
+    return this.run(requestId, () => this.agreements.home(auth, requestId));
   }
 
   @Get('summary')
@@ -398,6 +420,36 @@ export class EsignSenderController {
     @Headers('if-match') ifMatch?: string,
   ) {
     return this.withEtag(res, requestId, () => this.envelopes.correct(auth, id, body, requestId, ifMatch));
+  }
+
+  // SIGN-CORRECT-1 A2 (LOCKED 2026-12-10) — pause signing while correcting: start (the editor
+  // opens; returns the detail with its ETag), heartbeat, cancel, and an admin end.
+  @Post('envelopes/:id/correction/start')
+  @HttpCode(HttpStatus.OK)
+  @EsignSenderBoundary(ESIGN_SEND_SCOPE)
+  startCorrection(@AuthContext() auth: AuthContextType, @RequestId() requestId: string, @Param('id') id: string, @Res({ passthrough: true }) res: Response) {
+    return this.withEtag(res, requestId, () => this.envelopes.startCorrection(auth, id, requestId));
+  }
+
+  @Post('envelopes/:id/correction/heartbeat')
+  @HttpCode(HttpStatus.OK)
+  @EsignSenderBoundary(ESIGN_SEND_SCOPE)
+  heartbeatCorrection(@AuthContext() auth: AuthContextType, @RequestId() requestId: string, @Param('id') id: string) {
+    return this.run(requestId, () => this.envelopes.heartbeatCorrection(auth, id, requestId));
+  }
+
+  @Post('envelopes/:id/correction/cancel')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @EsignSenderBoundary(ESIGN_SEND_SCOPE)
+  async cancelCorrection(@AuthContext() auth: AuthContextType, @RequestId() requestId: string, @Param('id') id: string): Promise<void> {
+    await this.run(requestId, () => this.envelopes.cancelCorrection(auth, id, requestId));
+  }
+
+  @Post('envelopes/:id/correction/end')
+  @HttpCode(HttpStatus.OK)
+  @EsignSenderBoundary(ESIGN_SEND_SCOPE)
+  endCorrection(@AuthContext() auth: AuthContextType, @RequestId() requestId: string, @Param('id') id: string, @Res({ passthrough: true }) res: Response) {
+    return this.withEtag(res, requestId, () => this.envelopes.adminEndCorrection(auth, id, requestId));
   }
 
   @Get('envelopes/:id/executed')

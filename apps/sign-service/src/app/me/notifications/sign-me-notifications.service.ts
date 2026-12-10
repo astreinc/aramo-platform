@@ -1,4 +1,4 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { AramoError } from '@aramo/common';
 import type { AuthContextType } from '@aramo/auth';
 import {
@@ -12,6 +12,7 @@ import {
 
 import { DEVICE_SESSION_LIVENESS, type DeviceSessionLiveness } from '../../push/device-session-liveness.js';
 import { encryptPushToken, pushTokenDigest, pushTokenKeyAvailable } from '../../push/push-token-crypto.js';
+import { PUSH_DELIVERY_PORT, type PushDeliveryPort, type PushProvider } from '../../push/push-delivery.port.js';
 
 // Aramo Sign Mobile — the signed-in user's notification feed, push device and push
 // preferences (M-A3 §1, §2, §9). Web and mobile alike, except the device routes,
@@ -94,6 +95,12 @@ function view(r: FeedRow): FeedItemView {
   };
 }
 
+/** P0-HONESTY-1 H-5 — push availability returned with the preferences. */
+export interface PushStatus {
+  readonly available: boolean;
+  readonly providers: PushProvider[];
+}
+
 @Injectable()
 export class SignMeNotificationsService {
   private readonly log = new Logger('SignMeNotifications');
@@ -101,7 +108,20 @@ export class SignMeNotificationsService {
   constructor(
     private readonly repo: SignNotificationRepository,
     @Inject(DEVICE_SESSION_LIVENESS) private readonly liveness: DeviceSessionLiveness,
+    @Optional() @Inject(PUSH_DELIVERY_PORT) private readonly push?: PushDeliveryPort,
   ) {}
+
+  /**
+   * P0-HONESTY-1 H-5 — whether push really works: a delivering binding with at least one
+   * provider AND the device-token key (without it no device can register). The app shows its
+   * push settings only when its own provider is listed (Ap-507: toggles showed while push was off).
+   */
+  pushStatus(): PushStatus {
+    const providers = this.push === undefined ? [] : [...this.push.providers].sort();
+    const delivers = this.push !== undefined && (this.push.delivers ?? providers.length > 0);
+    const available = delivers && providers.length > 0 && pushTokenKeyAvailable();
+    return { available, providers: available ? providers : [] };
+  }
 
   // ── Feed ──
 
@@ -139,11 +159,11 @@ export class SignMeNotificationsService {
 
   // ── Preferences ──
 
-  getPreferences(auth: AuthContextType): Promise<SignNotificationPreferences> {
-    return this.repo.getPreferences(ownerOf(auth));
+  async getPreferences(auth: AuthContextType): Promise<SignNotificationPreferences & { push: PushStatus }> {
+    return { ...(await this.repo.getPreferences(ownerOf(auth))), push: this.pushStatus() };
   }
 
-  async putPreferences(auth: AuthContextType, body: unknown, requestId: string): Promise<SignNotificationPreferences> {
+  async putPreferences(auth: AuthContextType, body: unknown, requestId: string): Promise<SignNotificationPreferences & { push: PushStatus }> {
     const b = (body ?? {}) as Record<string, unknown>;
     const keys = [...PREFERENCE_FLAGS, 'lock_screen_subject'] as const;
     const extra = Object.keys(b).filter((k) => !(keys as readonly string[]).includes(k));
@@ -158,7 +178,7 @@ export class SignMeNotificationsService {
       reminders: b['reminders'] as boolean,
       lock_screen_subject: b['lock_screen_subject'] as boolean,
     };
-    return this.repo.putPreferences(ownerOf(auth), prefs);
+    return { ...(await this.repo.putPreferences(ownerOf(auth), prefs)), push: this.pushStatus() };
   }
 
   // ── Device (the token's own native device session) ──

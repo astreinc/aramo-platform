@@ -36,6 +36,15 @@ export class EnvelopeAlreadyExecutedError extends Error {
   }
 }
 
+// SIGN-CORRECT-1 A2 (LOCKED 2026-12-10) — a signer action while the sender is correcting the
+// envelope (a live SignEnvelopeCorrectionPause). Retry after the pause ends.
+export class EnvelopeCorrectionInProgressError extends Error {
+  constructor(public readonly envelopeId: string, public readonly until: Date) {
+    super(`SignatureEnvelope ${envelopeId} is being corrected by the sender`);
+    this.name = 'EnvelopeCorrectionInProgressError';
+  }
+}
+
 export class SignerNotFoundError extends Error {
   constructor(public readonly signerId: string) {
     super(`Signer ${signerId} not found`);

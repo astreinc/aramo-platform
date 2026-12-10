@@ -6,6 +6,7 @@ import { PrismaService } from './prisma/prisma.service.js';
 import { computeEventHash } from './hash-chain.js';
 import {
   EnvelopeAlreadyExecutedError,
+  EnvelopeCorrectionInProgressError,
   EnvelopeIllegalTransitionError,
   EnvelopeNotFoundError,
   SignerNotFoundError,
@@ -361,12 +362,26 @@ export class EsignRepository {
     return row.revision;
   }
 
+  // SIGN-CORRECT-1 A2 (LOCKED 2026-12-10) — refuse a signer action while the sender is correcting
+  // the envelope. Called with the envelope row lock held, so a pause that starts (it takes the
+  // same lock) and a signer action never interleave. A pause past its expires_at is no pause.
+  async assertNotPaused(tx: LockingTx, tenant_id: string, envelope_id: string, now: Date = new Date()): Promise<void> {
+    const rows = await tx.$queryRaw<{ expires_at: Date }[]>`
+      SELECT expires_at FROM "sign"."SignEnvelopeCorrectionPause"
+      WHERE envelope_id = ${envelope_id}::uuid AND tenant_id = ${tenant_id}::uuid AND expires_at > ${now}`;
+    const row = rows[0];
+    if (row !== undefined) throw new EnvelopeCorrectionInProgressError(envelope_id, row.expires_at);
+  }
+
   // ES-1 — lock the envelope and require that a signer may still act on it.
   // Terminal → EnvelopeAlreadyExecutedError(status); any other non-signable
   // status (DRAFT) → EnvelopeIllegalTransitionError.
   async lockSignableEnvelope(tx: LockingTx, tenant_id: string, envelope_id: string): Promise<'SENT' | 'IN_PROGRESS'> {
     const status = await this.lockEnvelope(tx, tenant_id, envelope_id);
-    if (status === 'SENT' || status === 'IN_PROGRESS') return status;
+    if (status === 'SENT' || status === 'IN_PROGRESS') {
+      await this.assertNotPaused(tx, tenant_id, envelope_id);
+      return status;
+    }
     if (isTerminalEnvelopeStatus(status)) throw new EnvelopeAlreadyExecutedError(envelope_id, status);
     throw new EnvelopeIllegalTransitionError(status, 'SIGN');
   }
