@@ -2971,13 +2971,16 @@ paths:
   # personal + work, Dropbox, Box). Dark per provider: a provider not listed in the sender
   # context's cloud_storage is refused 403 ESIGN_FEATURE_NOT_AVAILABLE (details.feature_key
   # sign.cloud_<provider>). OAuth runs server-side; the web page loads no provider script.
+  # Amendment A1 — a provider in PREVIEW is offered only to the Aramo users listed in
+  # SIGN_CLOUD_PREVIEW_USERS; for anyone else it is refused exactly as a dark provider.
   /v1/sign/sender/cloud-storage:
     get:
       operationId: listSenderCloudStorage
       summary: The offered cloud storage providers and the caller's connections.
       description: >
         SIGN-FREE-PARITY-1 S6 — one row per offered provider (empty while every provider is dark), with whether the caller
-        connected it and the account it is connected to. Connections are per user (never shared inside the organization).
+        connected it and the account it is connected to. Amendment A1 — a provider in preview is listed only for a
+        caller named in SIGN_CLOUD_PREVIEW_USERS. Connections are per user (never shared inside the organization).
         Requires sign:envelope:read.
       tags: [sender]
       security:
@@ -11319,7 +11322,8 @@ components:
           description: >-
             SIGN-FREE-PARITY-1 S6 (FP-R7) — the cloud storage providers offered for import and export
             (every plan): launch key sign.cloud_<provider> AVAILABLE, the provider's OAuth app
-            configured and SIGN_CLOUD_TOKEN_KEY set. Empty while dark; the apps then show no cloud
+            configured and SIGN_CLOUD_TOKEN_KEY set. Amendment A1 — or, for a provider in preview, the
+            caller is listed in SIGN_CLOUD_PREVIEW_USERS. Empty while dark; the apps then show no cloud
             storage action. Absent on an older backend (read as empty).
           items:
             $ref: '#/components/schemas/CloudStorageProvider'

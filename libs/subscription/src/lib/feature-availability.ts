@@ -98,6 +98,17 @@ export const FEATURE_AVAILABILITY: Readonly<Record<string, FeatureAvailability>>
   'sign.cloud_box': 'NOT_AVAILABLE',
 };
 
+// SIGN-FREE-PARITY-1 Amendment A1 (LOCKED ce3c3eff) — PREVIEW. A key listed here stays
+// NOT_AVAILABLE for everyone, except the Aramo users a service names in its own configuration
+// (sign-service: SIGN_CLOUD_PREVIEW_USERS), while the provider's app awaits that provider's
+// verification. Adding or removing a key is a governed PO decision (a PR), like the switch
+// above; who may preview is configuration. Preview is not a launch: nothing is marketed or sold.
+export const FEATURE_PREVIEW: Readonly<Record<string, boolean>> = {
+  // Google Drive: OAuth app registered (GCP aramo-sign-drive), in Google's Testing mode until
+  // the restricted-scope (drive.readonly) verification completes.
+  'sign.cloud_google_drive': true,
+};
+
 /** Unknown keys are not available (never advertise what is not registered). */
 export function isFeatureAvailable(key: string, registry: Readonly<Record<string, FeatureAvailability>> = FEATURE_AVAILABILITY): boolean {
   return registry[key] === 'AVAILABLE';

@@ -25,7 +25,16 @@ import { SenderEnvelopeService } from '../sender/sender-envelope.service.js';
 import { SignFeatureGate } from '../sign-feature.gate.js';
 import { WORD_CONVERSION_PORT, type WordConversionPort } from '../word-conversion/word-conversion.port.js';
 
-import { CLOUD_APP_RETURN_URL, cloudCallbackUrl, cloudCredentials, cloudProviderOffered, cloudRedirectBase, offeredCloudProviders } from './cloud-storage.config.js';
+import {
+  CLOUD_APP_RETURN_URL,
+  CLOUD_PREVIEW_USERS_ENV,
+  cloudCallbackUrl,
+  cloudCredentials,
+  cloudPreviewUsers,
+  cloudProviderOffered,
+  cloudRedirectBase,
+  offeredCloudProviders,
+} from './cloud-storage.config.js';
 import { decryptCloudToken, encryptCloudToken } from './cloud-token-crypto.js';
 
 // SIGN-FREE-PARITY-1 S6 (FP-R7) — cloud storage import and export for the signed-in user.
@@ -93,24 +102,29 @@ export class CloudStorageService {
   ) {
     this.fetchFn = fetchFn ?? ((url, init) => fetch(url, init));
     this.env = env ?? process.env;
+    // A1 P-2 — the preview list, reported once at start-up (counts only, never the ids).
+    const preview = cloudPreviewUsers(this.env);
+    if (preview.users.size > 0 || preview.dropped > 0) {
+      this.log.log(`${CLOUD_PREVIEW_USERS_ENV}: ${preview.users.size} user(s) listed${preview.dropped > 0 ? `, ${preview.dropped} malformed entr${preview.dropped === 1 ? 'y' : 'ies'} ignored` : ''}`);
+    }
   }
 
   private gate(): SignFeatureGate {
     return this.features ?? new SignFeatureGate();
   }
 
-  /** The providers this deployment offers (the sender context's `cloud_storage`). */
-  offered(): CloudProviderId[] {
-    return offeredCloudProviders((k) => this.gate().isAvailable(k), this.env);
+  /** The providers offered to this user (A1: a provider in preview only to a listed user). */
+  offered(user_id: string | null): CloudProviderId[] {
+    return offeredCloudProviders((k) => this.gate().isAvailable(k), this.env, user_id);
   }
 
   private owner(auth: AuthContextType): CloudOwner {
     return { tenant_id: auth.tenant_id, user_id: auth.sub };
   }
 
-  private provider(raw: unknown, requestId: string): CloudProviderId {
+  private provider(raw: unknown, requestId: string, user_id: string): CloudProviderId {
     if (!isCloudProvider(raw)) throw refusal('NOT_FOUND', 404, 'Unknown storage provider', 'cloud_provider_unknown', requestId);
-    if (!cloudProviderOffered(raw, (k) => this.gate().isAvailable(k), this.env)) {
+    if (!cloudProviderOffered(raw, (k) => this.gate().isAvailable(k), this.env, user_id)) {
       throw new AramoError('ESIGN_FEATURE_NOT_AVAILABLE', 'This feature is not available in Aramo Sign yet', 403, { requestId, details: { feature_key: CLOUD_PROVIDER_FEATURE_KEYS[raw] } });
     }
     return raw;
@@ -119,7 +133,7 @@ export class CloudStorageService {
   // ── connections ──
 
   async list(auth: AuthContextType): Promise<{ providers: CloudProviderView[] }> {
-    const offered = this.offered();
+    const offered = this.offered(auth.sub);
     const rows = offered.length === 0 ? [] : await this.repo.listConnections(this.owner(auth));
     return {
       providers: offered.map((p) => {
@@ -137,7 +151,7 @@ export class CloudStorageService {
   }
 
   async connect(auth: AuthContextType, rawProvider: string, body: { client?: unknown; return_path?: unknown } | undefined, requestId: string, now: Date = new Date()): Promise<{ authorize_url: string }> {
-    const provider = this.provider(rawProvider, requestId);
+    const provider = this.provider(rawProvider, requestId, auth.sub);
     const client: CloudClientKind = body?.client === 'app' ? 'app' : 'web';
     if (body?.client !== undefined && body.client !== 'web' && body.client !== 'app') {
       throw refusal('VALIDATION_ERROR', 400, 'client must be web or app', 'invalid_client', requestId, { field: 'client' });
@@ -193,7 +207,8 @@ export class CloudStorageService {
     if (typeof query.error === 'string' && query.error.length > 0) return back('cancelled');
     if (typeof query.code !== 'string' || query.code.length === 0 || query.code.length > 4096) return back('failed');
     const creds = cloudCredentials(provider, this.env);
-    if (creds === null || base === '' || !cloudProviderOffered(provider, (k) => this.gate().isAvailable(k), this.env)) return back('failed');
+    // A1 P-3 — the pending connect's own user: a connect started by a listed user can finish.
+    if (creds === null || base === '' || !cloudProviderOffered(provider, (k) => this.gate().isAvailable(k), this.env, pending.user_id)) return back('failed');
     try {
       const code_verifier = decryptCloudToken(pending.code_verifier_ciphertext, this.env);
       const tokens = await exchangeCode(provider, creds, { code: query.code, redirect_uri: cloudCallbackUrl(base, provider), code_verifier }, this.fetchFn, now);
@@ -322,7 +337,7 @@ export class CloudStorageService {
     q: { folder_id?: unknown; q?: unknown; cursor?: unknown; folders?: unknown; include_word?: unknown },
     requestId: string,
   ): Promise<{ items: CloudItem[]; next_cursor: string | null }> {
-    const provider = this.provider(rawProvider, requestId);
+    const provider = this.provider(rawProvider, requestId, auth.sub);
     const text = (v: unknown, max: number, field: string): string | null => {
       if (v === undefined || v === null || v === '') return null;
       if (typeof v !== 'string' || v.length > max) throw refusal('VALIDATION_ERROR', 400, `${field} is invalid`, 'invalid_query', requestId, { field });
@@ -347,7 +362,7 @@ export class CloudStorageService {
     requestId: string,
     opts: { ifMatch?: string; idempotencyKey?: string } = {},
   ) {
-    const provider = this.provider(body?.provider, requestId);
+    const provider = this.provider(body?.provider, requestId, auth.sub);
     const file_id = body?.file_id;
     if (typeof file_id !== 'string' || file_id.length === 0 || file_id.length > MAX_ID) throw refusal('VALIDATION_ERROR', 400, 'file_id is required', 'invalid_file_id', requestId, { field: 'file_id' });
     // The same author check the upload makes, before anything is fetched from the provider.
@@ -379,7 +394,7 @@ export class CloudStorageService {
     body: { provider?: unknown; folder_id?: unknown; include_certificate?: unknown } | undefined,
     requestId: string,
   ): Promise<{ provider: CloudProviderId; folder: { id: string; name: string }; saved: Array<{ name: string; web_url: string | null }> }> {
-    const provider = this.provider(body?.provider, requestId);
+    const provider = this.provider(body?.provider, requestId, auth.sub);
     const folder_id = body?.folder_id;
     if (folder_id !== undefined && folder_id !== null && (typeof folder_id !== 'string' || folder_id.length === 0 || folder_id.length > MAX_ID)) {
       throw refusal('VALIDATION_ERROR', 400, 'folder_id is invalid', 'invalid_folder_id', requestId, { field: 'folder_id' });

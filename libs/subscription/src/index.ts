@@ -367,7 +367,7 @@ export {
   type UpcomingLegalChangeSource,
   type UpcomingLegalNotice,
 } from './lib/legal/upcoming-legal-changes.js';
-export { FEATURE_AVAILABILITY, isFeatureAvailable, type FeatureAvailability } from './lib/feature-availability.js';
+export { FEATURE_AVAILABILITY, FEATURE_PREVIEW, isFeatureAvailable, type FeatureAvailability } from './lib/feature-availability.js';
 // Sign Signup Amendment A1 (Organization Details, US only) §2.6 — the organization billing profile port.
 export {
   ORGANIZATION_BILLING_PROFILE_PORT,

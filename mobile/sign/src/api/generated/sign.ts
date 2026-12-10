@@ -1188,7 +1188,7 @@ export interface paths {
         };
         /**
          * The offered cloud storage providers and the caller's connections.
-         * @description SIGN-FREE-PARITY-1 S6 — one row per offered provider (empty while every provider is dark), with whether the caller connected it and the account it is connected to. Connections are per user (never shared inside the organization). Requires sign:envelope:read.
+         * @description SIGN-FREE-PARITY-1 S6 — one row per offered provider (empty while every provider is dark), with whether the caller connected it and the account it is connected to. Amendment A1 — a provider in preview is listed only for a caller named in SIGN_CLOUD_PREVIEW_USERS. Connections are per user (never shared inside the organization). Requires sign:envelope:read.
          */
         get: operations["listSenderCloudStorage"];
         put?: never;
@@ -5181,7 +5181,7 @@ export interface components {
             template_use_as_is?: boolean;
             /** @description Aramo-Sign-Mobile-Amendment-M-A13 R-4 — the sender document upload accepts Word files (.docx, .doc), converted to PDF on the server. False unless SIGN_WORD_CONVERSION_ENABLED=1 and a converter is configured; the apps offer Word files only when true. */
             word_conversion_enabled?: boolean;
-            /** @description SIGN-FREE-PARITY-1 S6 (FP-R7) — the cloud storage providers offered for import and export (every plan): launch key sign.cloud_<provider> AVAILABLE, the provider's OAuth app configured and SIGN_CLOUD_TOKEN_KEY set. Empty while dark; the apps then show no cloud storage action. Absent on an older backend (read as empty). */
+            /** @description SIGN-FREE-PARITY-1 S6 (FP-R7) — the cloud storage providers offered for import and export (every plan): launch key sign.cloud_<provider> AVAILABLE, the provider's OAuth app configured and SIGN_CLOUD_TOKEN_KEY set. Amendment A1 — or, for a provider in preview, the caller is listed in SIGN_CLOUD_PREVIEW_USERS. Empty while dark; the apps then show no cloud storage action. Absent on an older backend (read as empty). */
             cloud_storage?: components["schemas"]["CloudStorageProvider"][];
             /** @description SMS-CONSENT-1 R-2 — required: a text feature is launched and in the plan, so the organization's certification would turn it on (the send flow then shows "An administrator must confirm SMS consent in Settings before texts can be sent." instead of the options); certified: the organization has a current certification. Both false while no text feature is launched. Absent on an older backend. */
             sms_certification?: {

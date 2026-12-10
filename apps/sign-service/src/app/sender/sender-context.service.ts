@@ -375,7 +375,8 @@ export class SenderContextService {
       personal_account_owner,
       ...templates,
       word_conversion_enabled: this.wordConversion?.enabled === true,
-      cloud_storage: offeredCloudProviders((k) => (this.features ?? new SignFeatureGate()).isAvailable(k)),
+      // SIGN-FREE-PARITY-1 A1 — a provider in preview is listed only for a listed user.
+      cloud_storage: offeredCloudProviders((k) => (this.features ?? new SignFeatureGate()).isAvailable(k), process.env, auth.sub),
       sms_certification: sms.sms_certification,
     };
   }
