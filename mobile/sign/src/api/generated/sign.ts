@@ -8236,6 +8236,11 @@ export interface operations {
                         query: {
                             [key: string]: unknown;
                         };
+                        /** @description The people who sent the envelopes read (the Sender filter; read-all callers see the whole organization). */
+                        senders: {
+                            id: string;
+                            name: string;
+                        }[];
                     };
                 };
             };

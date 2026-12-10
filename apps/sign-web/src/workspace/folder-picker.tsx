@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Dialog } from '@aramo/fe-foundation';
 import { FOLDER_COPY, FOLDER_NAME_MAX, canCreateFolder, folderMovedMessage, folderNameRefusal } from '@aramo/sign-client';
 
@@ -36,12 +36,21 @@ export type FolderTarget = { kind: 'sender'; id: string; subject: string; folder
  * "Move to folder" — pick one of the user's folders (or make one), or take the item out of
  * its folder. `onDone` runs after a change so the caller can reload its list.
  */
-export function MoveToFolderDialog(props: { target: FolderTarget | null; onClose: () => void; onDone: () => void; toast: (m: string) => void }) {
-  // The folder list is read only while the dialog is open.
-  return props.target === null ? null : <MoveToFolder {...props} target={props.target} />;
+export function MoveToFolderDialog(props: { target: FolderTarget | readonly FolderTarget[] | null; onClose: () => void; onDone: () => void; toast: (m: string) => void }) {
+  // The folder list is read only while the dialog is open. LIST-MODEL-1 LM-3 — several items
+  // (bulk Move) go to one folder together.
+  const { target } = props;
+  const targets = useMemo(() => (target === null ? [] : Array.isArray(target) ? (target as readonly FolderTarget[]) : [target as FolderTarget]), [target]);
+  return targets.length === 0 ? null : <MoveToFolder {...props} targets={targets} />;
 }
 
-function MoveToFolder({ target, onClose, onDone, toast }: { target: FolderTarget; onClose: () => void; onDone: () => void; toast: (m: string) => void }) {
+const moveOne = (t: FolderTarget, folderId: string) => (t.kind === 'sender' ? foldersApi.moveEnvelope(t.id, folderId) : foldersApi.moveInboxItem(t.id, folderId));
+const takeOutOne = (t: FolderTarget) => (t.kind === 'sender' ? foldersApi.removeEnvelope(t.id) : foldersApi.removeInboxItem(t.id));
+
+function MoveToFolder({ targets, onClose, onDone, toast }: { targets: readonly FolderTarget[]; onClose: () => void; onDone: () => void; toast: (m: string) => void }) {
+  // One item: its own folder is marked "here now"; several: every folder is a choice.
+  const only = targets.length === 1 ? targets[0] : undefined;
+  const target = only !== undefined ? only : { subject: `${targets.length} agreements`, folder_id: targets.some((t) => t.folder_id != null) ? 'mixed' : null };
   const { folders } = useFolders();
   const [name, setName] = useState('');
   const [error, setError] = useState('');
@@ -49,7 +58,7 @@ function MoveToFolder({ target, onClose, onDone, toast }: { target: FolderTarget
   useEffect(() => {
     setName('');
     setError('');
-  }, [target]);
+  }, [targets]);
 
   const run = async (fn: () => Promise<unknown>, message: string) => {
     setBusy(true);
@@ -67,10 +76,10 @@ function MoveToFolder({ target, onClose, onDone, toast }: { target: FolderTarget
     }
   };
   const move = (f: SignFolder) => {
-    void run(() => (target.kind === 'sender' ? foldersApi.moveEnvelope(target.id, f.id) : foldersApi.moveInboxItem(target.id, f.id)), folderMovedMessage(f.name));
+    void run(() => Promise.all(targets.map((t) => moveOne(t, f.id))), folderMovedMessage(f.name));
   };
   const takeOut = () => {
-    void run(() => (target.kind === 'sender' ? foldersApi.removeEnvelope(target.id) : foldersApi.removeInboxItem(target.id)), FOLDER_COPY.removed);
+    void run(() => Promise.all(targets.filter((t) => t.folder_id != null).map(takeOutOne)), FOLDER_COPY.removed);
   };
   const makeAndMove = async (e: FormEvent) => {
     e.preventDefault();

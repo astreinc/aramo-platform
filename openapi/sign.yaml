@@ -1611,7 +1611,7 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [items, next_cursor, total, counts, query]
+                required: [items, next_cursor, total, counts, query, senders]
                 properties:
                   items:
                     type: array
@@ -1650,6 +1650,15 @@ paths:
                   query:
                     type: object
                     additionalProperties: true
+                  senders:
+                    description: The people who sent the envelopes read (the Sender filter; read-all callers see the whole organization).
+                    type: array
+                    items:
+                      type: object
+                      required: [id, name]
+                      properties:
+                        id: { type: string }
+                        name: { type: string }
         '401':
           $ref: '#/components/responses/SenderUnauthorized'
         '403':

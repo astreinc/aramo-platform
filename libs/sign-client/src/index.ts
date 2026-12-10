@@ -670,4 +670,13 @@ export {
   type PageSize,
   type AgreementsQuery,
   type AgreementQueryFacts,
+  rowsFromAgreementsPage,
+  menuEntryOf,
+  viewParams,
+  LIST_COLUMNS,
+  LIST_COLUMN_LABEL,
+  partyLine,
+  pageRangeLabel,
+  type AgreementsPageItem,
+  type ListColumn,
 } from './lib/agreements-query.js';

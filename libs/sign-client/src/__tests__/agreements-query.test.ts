@@ -7,8 +7,13 @@ import {
   clearFilters,
   decodeListCursor,
   matchesAgreementsQuery,
+  menuEntryOf,
   mergeAgreements,
   pageOf,
+  pageRangeLabel,
+  partyLine,
+  rowsFromAgreementsPage,
+  viewParams,
   parseAgreementsQuery,
   sortForList,
   statusesForView,
@@ -159,5 +164,36 @@ describe('paging', () => {
     expect([...p1.items, ...p2.items, ...p3.items].map((r) => r.key)).toEqual(rows.map((r) => r.key));
     expect(p3.next_cursor).toBeNull();
     expect(decodeListCursor('garbage')).toBe(0);
+  });
+});
+
+describe('LM-3 — what the web list reads from the server page', () => {
+  it('rebuilds the server rows in the server order, skipping a row without its item', () => {
+    const [a, b] = [ROWS.find((r) => r.kind === 'received')!, ROWS.find((r) => r.kind === 'sent')!];
+    const page = [
+      { kind: 'received' as const, key: a.key, subject: a.subject, status: a.status, activity_at: '2026-12-09T00:00:00.000Z', item: a.item },
+      { kind: 'sent' as const, key: b.key, subject: b.subject, status: b.status, activity_at: '2026-12-08T00:00:00.000Z', item: b.item },
+      { kind: 'sent' as const, key: 's:x', subject: 'x', status: 'DRAFT', activity_at: '2026-12-01T00:00:00.000Z', item: null },
+    ];
+    const rows = rowsFromAgreementsPage(page as never);
+    expect(rows.map((r) => [r.kind, r.key, r.activityAt])).toEqual([
+      ['received', a.key, '2026-12-09T00:00:00.000Z'],
+      ['sent', b.key, '2026-12-08T00:00:00.000Z'],
+    ]);
+  });
+
+  it('exactly one menu entry is highlighted: a folder wins, then the view', () => {
+    expect(menuEntryOf({ view: 'deleted', folder: null })).toEqual({ kind: 'view', view: 'deleted' });
+    expect(menuEntryOf({ view: 'completed', folder: 'f-1' })).toEqual({ kind: 'folder', id: 'f-1' });
+    expect(viewParams('all')).toBe('');
+    expect(viewParams('in_progress')).toBe('?view=in_progress');
+  });
+
+  it('From / To line, page range and a named sender chip', () => {
+    expect(partyLine(ROWS.find((r) => r.kind === 'received')!)).toBe('From: Northwind');
+    expect(partyLine(ROWS.find((r) => r.kind === 'sent')!)).toBe('To: Raju Kumar');
+    expect(pageRangeLabel(25, 25, 112)).toBe('26–50 of 112');
+    expect(pageRangeLabel(0, 0, 0)).toBe('0 of 0');
+    expect(activeFilterChips(q({ sender: 'u-2' }), { senderName: 'Anu' }).map((c) => c.label)).toEqual(['Sender: Anu']);
   });
 });

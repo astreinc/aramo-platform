@@ -236,12 +236,12 @@ describe('Waiting for me → Deleted (WEB-DELETED-1)', () => {
     list.mockResolvedValue(lists());
     render(
       <MemoryRouter>
-        <InboxPage embedded deletedHref="/personal/envelopes/deleted" />
+        <InboxPage embedded deletedHref="/personal/envelopes?view=deleted" />
       </MemoryRouter>,
     );
     const link = await screen.findByTestId('inbox-deleted-link');
     expect(link).toHaveTextContent('Deleted');
-    expect(link).toHaveAttribute('href', '/personal/envelopes/deleted');
+    expect(link).toHaveAttribute('href', '/personal/envelopes?view=deleted');
     expect(screen.queryByTestId('inbox-show-deleted')).toBeNull();
     expect(deletedList).not.toHaveBeenCalled();
   });

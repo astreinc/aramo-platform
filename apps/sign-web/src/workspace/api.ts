@@ -1046,8 +1046,22 @@ export const privacyApi = {
 
 // ORG-UX-1 §6 — Sign member role administration is retired (Organization owns roles).
 
+// LIST-MODEL-1 LM-3 — one page of the Agreements list; the server merges, filters, pages and counts.
+export interface AgreementsPage {
+  items: Array<{ kind: 'sent' | 'received'; key: string; subject: string; status: string; activity_at: string; item: EnvelopeRow | InboxItem | null }>;
+  next_cursor: string | null;
+  total: number;
+  counts: { all: number; drafts: number; in_progress: number; completed: number };
+  senders?: Array<{ id: string; name: string }>;
+}
+
 export const senderApi = {
   context: () => apiClient.get<SenderContext>(`${BASE}/context`),
+  // LIST-MODEL-1 LM-3 — `params` are the shared list model's URL parameters (agreementsQueryParams).
+  agreements: (params: ReadonlyArray<readonly [string, string]>) => {
+    const qs = new URLSearchParams(params.map(([k, v]) => [k, v])).toString();
+    return apiClient.get<AgreementsPage>(`${BASE}/agreements${qs === '' ? '' : `?${qs}`}`);
+  },
   summary: () => apiClient.get<Summary>(`${BASE}/summary`),
   // `folder`: 'deleted' (the Deleted folder) or one of the user's own folder ids (S7).
   list: (q: { tab?: string; q?: string; days?: number; folder?: string } = {}) => {

@@ -178,6 +178,9 @@ const ICONS: Record<string, string> = {
   trash: 'M4 7h16M10 11v6M14 11v6M5 7l1 13h12l1-13M9 7V4h6v3',
   // SIGN-FREE-PARITY-1 S7 — a user's folder.
   folder: 'M3 6h6l2 2h10v11H3z',
+  // LIST-MODEL-1 LM-3 — the Agreements views In progress and Completed.
+  clock: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2',
+  check: 'M4 12l5 5L20 6',
 };
 
 export function Icon({ name, size = 16 }: { name: keyof typeof ICONS | string; size?: number }) {

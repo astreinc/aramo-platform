@@ -5,7 +5,6 @@ import { AUTH_PRODUCTS, RouteGuard, SignedOut, ToastProvider, logout, useSession
 import { Dashboard } from './pages/Dashboard';
 import { EnvelopeActivity, EnvelopeDetail } from './pages/EnvelopeDetail';
 import { AgreementsList } from './pages/AgreementsList';
-import { EnvelopeList } from './pages/EnvelopeList';
 import { EnvelopeSent, EnvelopeWizard, NewEnvelope } from './pages/EnvelopeWizard';
 import { BillingPanel } from './pages/Billing';
 import { InboxPage } from './pages/Inbox';
@@ -193,12 +192,13 @@ function Gate({ expected, actual, scopes }: { expected: Workspace; actual: Works
       <PendingInboxClaim />
       <Routes>
         <Route index element={<Dashboard />} />
-        {/* WEB-AGREEMENTS-1 WA-3 — the main list follows the app's Agreements model (sent + received). */}
+        {/* LIST-MODEL-1 LM-3 — the ONE Agreements list: every view (Drafts, In progress, Completed,
+            Deleted) and a folder are states of it, filtered and paged by the server. */}
         <Route path="envelopes" element={<AgreementsList />} />
         <Route path="envelopes/new" element={<NewEnvelope />} />
         <Route path="envelopes/sign-document" element={<NewEnvelope mode="self" />} />
-        {/* Retention and Purge (DocuSign parity) — the organization's Deleted folder. */}
-        <Route path="envelopes/deleted" element={<EnvelopeList folder="deleted" />} />
+        {/* Retention and Purge — the Deleted folder is the Deleted view now; old links land there. */}
+        <Route path="envelopes/deleted" element={<Navigate to={`/${expected}/envelopes?view=deleted`} replace />} />
         <Route path="envelopes/:id" element={<EnvelopeDetail />} />
         {/* SIGN-FREE-PARITY-1 S7 — the user's own folders. */}
         <Route path="folders" element={<FoldersPage />} />
@@ -253,5 +253,5 @@ function FullState({ title, children, testId }: { title: string; children?: Reac
 // "Received" group) instead of listing removed items itself, as the app's Agreements screen does.
 function EmbeddedInbox() {
   const { base } = useWorkspace();
-  return <InboxPage embedded deletedHref={`${base}/envelopes/deleted`} />;
+  return <InboxPage embedded deletedHref={`${base}/envelopes?view=deleted`} />;
 }

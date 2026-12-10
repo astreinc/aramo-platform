@@ -1294,3 +1294,8 @@ a.sg-row:hover {
 .sg-tplpreview .sg-onpage {
   position: absolute;
 }
+/* LIST-MODEL-1 LM-3 — a view under Agreements in the menu. */
+.sg-nav--sub {
+  padding-left: 30px;
+  font-weight: 400;
+}

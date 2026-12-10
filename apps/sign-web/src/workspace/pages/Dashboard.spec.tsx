@@ -70,9 +70,7 @@ describe('Dashboard summary cards', () => {
   it('opens the declined-or-expired list from its card', async () => {
     const fetchMock = mount();
     fireEvent.click(await screen.findByRole('link', { name: /^Declined or expired: 1/ }, { timeout: 5000 }));
-    // The Agreements list loads the sent list and the inbox (merged on the page).
-    await waitFor(() => expect(fetchMock.mock.calls.some(([u]) => String(u).includes('/v1/sign/inbox'))).toBe(true));
-    // The whole sent list (tab "all" is the default, so no tab parameter), filtered on the page.
-    expect(fetchMock.mock.calls.some(([u]) => String(u).endsWith('/v1/sign/sender/envelopes'))).toBe(true);
+    // LIST-MODEL-1 LM-3 — the Agreements list asks the server for Status = Declined + Expired.
+    await waitFor(() => expect(fetchMock.mock.calls.some(([u]) => String(u).includes('/v1/sign/sender/agreements?status=DECLINED%2CEXPIRED'))).toBe(true));
   });
 });

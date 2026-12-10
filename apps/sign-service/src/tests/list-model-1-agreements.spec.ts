@@ -86,4 +86,18 @@ describe('GET /v1/sign/sender/agreements', () => {
     expect(p3.next_cursor).toBeNull();
     expect((await s.svc.list(AUTH, { size: '50' }, 'req', NOW)).items).toHaveLength(50);
   });
+
+  it('LM-3 — lists the senders of the envelopes read, once each, by name (the Sender filter)', async () => {
+    const s = service([
+      sent('a1', 'SENT', { sender_id: 'u-b', sender_name: 'Bala' }),
+      sent('a2', 'SENT', { sender_id: 'u-a', sender_name: 'Anu' }),
+      sent('a3', 'SENT', { sender_id: 'u-b', sender_name: 'Bala' }),
+      sent('a4', 'SENT', { sender_id: 'u-c', sender_name: null, sender_email: 'c@example.com' }),
+    ]);
+    expect((await s.svc.list(AUTH, {}, 'req', NOW)).senders).toEqual([
+      { id: 'u-a', name: 'Anu' },
+      { id: 'u-b', name: 'Bala' },
+      { id: 'u-c', name: 'c@example.com' },
+    ]);
+  });
 });

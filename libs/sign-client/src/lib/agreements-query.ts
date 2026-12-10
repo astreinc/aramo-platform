@@ -22,7 +22,9 @@ import {
   selfSignNow,
   upcoming,
   waitingForOthers,
+  type AgreementReceivedInput,
   type AgreementRow,
+  type AgreementSentInput,
 } from './agreements.js';
 import { isExpiringSoon } from './envelope-lifecycle.js';
 
@@ -349,12 +351,12 @@ export function agreementsQueryParams(q: AgreementsQuery): Array<[string, string
 }
 
 /** The active filters as removable chips (§3.5), in the order they read. */
-export function activeFilterChips(q: AgreementsQuery): Array<{ readonly key: string; readonly label: string; readonly clear: Partial<AgreementsQuery> }> {
+export function activeFilterChips(q: AgreementsQuery, names: { readonly senderName?: string | null } = {}): Array<{ readonly key: string; readonly label: string; readonly clear: Partial<AgreementsQuery> }> {
   const chips: Array<{ key: string; label: string; clear: Partial<AgreementsQuery> }> = [];
   if (q.statuses.length > 0) chips.push({ key: 'status', label: `Status: ${q.statuses.map((s) => STATUS_LABEL[s]).join(', ')}`, clear: { statuses: [] } });
   if (q.quick !== null) chips.push({ key: 'quick', label: QUICK_LABEL[q.quick], clear: { quick: null } });
   if (q.date !== 'all') chips.push({ key: 'date', label: `Date: ${DATE_LABEL[q.date]}`, clear: { date: 'all' } });
-  if (q.sender !== 'any') chips.push({ key: 'sender', label: q.sender === 'me' ? 'Sender: Me' : 'Sender: a member', clear: { sender: 'any' } });
+  if (q.sender !== 'any') chips.push({ key: 'sender', label: q.sender === 'me' ? 'Sender: Me' : `Sender: ${names.senderName ?? 'a member'}`, clear: { sender: 'any' } });
   if (q.q.trim() !== '') chips.push({ key: 'q', label: `“${q.q.trim()}”`, clear: { q: '' } });
   return chips;
 }
@@ -376,4 +378,66 @@ export function statusesForView(view: AgreementView): readonly AgreementStatus[]
     default:
       return AGREEMENT_STATUSES;
   }
+}
+
+// ── LM-3 / LM-4 — what web and the app read from the server's page ────────────────
+
+/** One row of GET /v1/sign/sender/agreements (the server's merged, filtered, paged list). */
+export interface AgreementsPageItem<S = unknown, R = unknown> {
+  readonly kind: 'sent' | 'received';
+  readonly key: string;
+  readonly subject: string;
+  readonly status: string;
+  readonly activity_at: string;
+  readonly item: S | R | null;
+}
+
+/** The server's rows as list rows, in the server's order (the clients never re-sort or filter). */
+export function rowsFromAgreementsPage<S extends AgreementSentInput, R extends AgreementReceivedInput>(items: readonly AgreementsPageItem<S, R>[]): AgreementRow<S, R>[] {
+  const rows: AgreementRow<S, R>[] = [];
+  for (const i of items) {
+    if (i.item === null) continue;
+    if (i.kind === 'sent') {
+      const e = i.item as S;
+      rows.push({ kind: 'sent', key: i.key, envelopeId: e.id, subject: i.subject, status: e.status, activityAt: i.activity_at, item: e });
+    } else {
+      const r = i.item as R;
+      rows.push({ kind: 'received', key: i.key, inboxItemId: r.id, subject: i.subject, status: r.envelope_status, activityAt: i.activity_at, item: r });
+    }
+  }
+  return rows;
+}
+
+/**
+ * The ONE highlighted menu entry (§3.1 highlight rule: exactly one, the most specific). A folder
+ * wins over a view; Deleted, Drafts, In progress and Completed win over "Agreements".
+ */
+export function menuEntryOf(q: Pick<AgreementsQuery, 'view' | 'folder'>): { readonly kind: 'folder'; readonly id: string } | { readonly kind: 'view'; readonly view: AgreementView } {
+  return q.folder !== null ? { kind: 'folder', id: q.folder } : { kind: 'view', view: q.view };
+}
+
+/** The list address of a view (the menu links; defaults left out). */
+export function viewParams(view: AgreementView): string {
+  return view === 'all' ? '' : `?view=${view}`;
+}
+
+/** The optional columns (web, §3.7). Name is always shown. */
+export const LIST_COLUMNS = ['status', 'last_change', 'folder'] as const;
+export type ListColumn = (typeof LIST_COLUMNS)[number];
+export const LIST_COLUMN_LABEL: Readonly<Record<ListColumn, string>> = { status: 'Status', last_change: 'Last change', folder: 'Folder' };
+
+/** "From: …" on a received row, "To: …" on a sent one (§3.7 Name column). */
+export function partyLine(row: AgreementRow): string {
+  if (row.kind === 'received') return `From: ${row.item.from ?? 'An Aramo Sign sender'}`;
+  if (row.kind === 'sent') {
+    const names = row.item.recipients.map((r) => r.name).filter((n) => n.trim() !== '');
+    return names.length === 0 ? 'To: no recipients yet' : `To: ${names.join(', ')}`;
+  }
+  return 'Not sent yet';
+}
+
+/** The page position, e.g. "26–50 of 112". */
+export function pageRangeLabel(offset: number, shown: number, total: number): string {
+  if (total === 0 || shown === 0) return `0 of ${total}`;
+  return `${offset + 1}–${offset + shown} of ${total}`;
 }

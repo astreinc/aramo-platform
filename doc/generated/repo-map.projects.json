@@ -2873,6 +2873,8 @@
       "IdempotencyKeyReuseError",
       "IdempotencyRequestInProgressError",
       "InboxSigningRefusedError",
+      "LIST_COLUMNS",
+      "LIST_COLUMN_LABEL",
       "LIST_EMPTY",
       "MAX_COPY_RECIPIENTS",
       "MAX_CORRECTION_OPERATIONS",
@@ -3117,6 +3119,7 @@
       "matchesStatuses",
       "matchesView",
       "mayActNow",
+      "menuEntryOf",
       "mergeAgreements",
       "messagingOffered",
       "needsMe",
@@ -3132,9 +3135,11 @@
       "optionalSuffix",
       "orphanedConditionIndexes",
       "pageOf",
+      "pageRangeLabel",
       "parseAgreementsQuery",
       "parseFieldCondition",
       "parseFieldSettings",
+      "partyLine",
       "pdfProblemText",
       "pendingReuseValues",
       "pendingSuggestions",
@@ -3165,6 +3170,7 @@
       "reuseOfferDate",
       "reuseValueAccepted",
       "roleLabel",
+      "rowsFromAgreementsPage",
       "seatLimitMessage",
       "secondaryLine",
       "selfSignNow",
@@ -3215,6 +3221,7 @@
       "upcoming",
       "usableTriggerIndexes",
       "viewCounts",
+      "viewParams",
       "voidReasonProblem",
       "waitingForOthers",
       "withOptionalMark",
@@ -5648,6 +5655,12 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/india-billing-routing.controller.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/list-model-1-agreements.spec.ts",
         "project": "sign-service",
         "status": "excluded"
       },
@@ -12723,12 +12736,6 @@
       },
       {
         "excludedBy": "src/**/*.spec.tsx",
-        "from": "apps/sign-web/src/workspace/pages/EnvelopeList.spec.tsx",
-        "project": "aramo-sign-web",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/**/*.spec.tsx",
         "from": "apps/sign-web/src/workspace/pages/EnvelopeMessage.spec.tsx",
         "project": "aramo-sign-web",
         "status": "excluded"
@@ -15835,12 +15842,6 @@
       {
         "excludedBy": "src/**/*.spec.tsx",
         "from": "apps/sign-web/src/workspace/pages/EnvelopeDetail.spec.tsx",
-        "project": "aramo-sign-web",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/**/*.spec.tsx",
-        "from": "apps/sign-web/src/workspace/pages/EnvelopeList.spec.tsx",
         "project": "aramo-sign-web",
         "status": "excluded"
       },

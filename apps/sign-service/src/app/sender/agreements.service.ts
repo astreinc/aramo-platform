@@ -45,6 +45,11 @@ export interface AgreementListPage {
   readonly counts: { readonly all: number; readonly drafts: number; readonly in_progress: number; readonly completed: number };
   /** The query the server applied (normalized), so a client can show exactly what is filtered. */
   readonly query: AgreementsQuery;
+  /**
+   * LM-3 — the people who sent the envelopes read (id + name), for the Sender filter. Only a
+   * caller who may read the whole organization's envelopes sees anyone but themselves.
+   */
+  readonly senders: ReadonlyArray<{ readonly id: string; readonly name: string }>;
 }
 
 @Injectable()
@@ -83,6 +88,17 @@ export class AgreementsService {
       total: page.total,
       counts: viewCounts(rows, query, now),
       query,
+      senders: sendersOf(sentPage.items),
     };
   }
+}
+
+function sendersOf(items: readonly unknown[]): Array<{ id: string; name: string }> {
+  const seen = new Map<string, string>();
+  for (const raw of items) {
+    const e = raw as { sender_id?: string | null; sender_name?: string | null; sender_email?: string | null };
+    if (typeof e.sender_id !== 'string' || seen.has(e.sender_id)) continue;
+    seen.set(e.sender_id, e.sender_name ?? e.sender_email ?? 'A member');
+  }
+  return [...seen].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
 }

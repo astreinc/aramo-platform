@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { configureAuthConsumer } from '@aramo/fe-foundation';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -172,8 +172,10 @@ describe('Sign workspace App', () => {
       'fetch',
       vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         const url = String(input);
-        if (url.includes('/v1/sign/sender/envelopes')) {
-          return json({ items: [{ id: 'e9', subject: 'Right to Represent — Jordan', status: 'SENT', created_at: '2026-10-01T00:00:00Z', sent_at: '2026-10-01T00:00:00Z', completed_at: null, last_activity_at: '2026-10-01T00:00:00Z', document_count: 1, source_application: 'aramo-ats', recipients: [] }], counts: { SENT: 1 } });
+        // LIST-MODEL-1 LM-3 — the list reads one server page (GET /v1/sign/sender/agreements).
+        if (url.includes('/v1/sign/sender/agreements')) {
+          const item = { id: 'e9', subject: 'Right to Represent — Jordan', status: 'SENT', created_at: '2026-10-01T00:00:00Z', sent_at: '2026-10-01T00:00:00Z', completed_at: null, last_activity_at: '2026-10-01T00:00:00Z', document_count: 1, source_application: 'aramo-ats', recipients: [] };
+          return json({ items: [{ kind: 'sent', key: 's:e9', subject: item.subject, status: 'SENT', activity_at: item.last_activity_at, item }], next_cursor: null, total: 1, counts: { all: 1, drafts: 0, in_progress: 1, completed: 0 }, senders: [] });
         }
         return base(input, init);
       }),
@@ -631,7 +633,7 @@ describe('recipient inbox', () => {
     renderAt('/sign/inbox');
     expect(await screen.findByText('Offer letter')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Waiting for me/ })).toHaveAttribute('href', '/sign/inbox');
-    expect(screen.getByRole('link', { name: /Envelopes/ })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /^Agreements/ })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Sign out' })).toBeNull();
   });
 
@@ -690,5 +692,44 @@ describe('P0-HONESTY-1 — Sign Settings', () => {
     renderAt('/sign/settings/audit');
     await screen.findByTestId('audit-card', undefined, { timeout: 5000 });
     expect(screen.queryByTestId('audit-org')).toBeNull();
+  });
+});
+
+// LIST-MODEL-1 (LOCKED 2026-12-10) LM-3 — the menu: Agreements, with Drafts, In progress,
+// Completed and Deleted under it; exactly one entry is highlighted (the most specific).
+describe('LIST-MODEL-1 — the Agreements menu', () => {
+  beforeEach(() => configureAuthConsumer('sign'));
+  afterEach(() => vi.unstubAllGlobals());
+  const page = { items: [], next_cursor: null, total: 0, counts: { all: 0, drafts: 0, in_progress: 0, completed: 0 }, senders: [] };
+  const stub = () => {
+    const base = stubFetch(ctx());
+    const f = vi.fn(async (input: RequestInfo | URL) => (String(input).includes('/v1/sign/sender/agreements') ? json(page) : base(input)));
+    vi.stubGlobal('fetch', f);
+    return f;
+  };
+  const on = () => screen.getAllByRole('link').filter((l) => l.getAttribute('aria-current') === 'page' && l.className.includes('sg-nav')).map((l) => l.textContent);
+
+  it('Deleted is a view under Agreements (no separate Deleted entry), and only it is highlighted', async () => {
+    const f = stub();
+    renderAt('/sign/envelopes?view=deleted');
+    expect(await screen.findByTestId('agreements-title')).toHaveTextContent('Deleted');
+    expect(on()).toEqual(['Deleted']);
+    expect(screen.getByTestId('nav-Deleted')).toHaveAttribute('href', '/sign/envelopes?view=deleted');
+    expect(screen.getByTestId('nav-Agreements')).not.toHaveAttribute('aria-current');
+    expect(screen.getAllByRole('link', { name: /^Deleted/ })).toHaveLength(1);
+    await waitFor(() => expect(f.mock.calls.some(([u]) => String(u).includes('/v1/sign/sender/agreements?view=deleted'))).toBe(true));
+  });
+
+  it('the old Deleted address lands on the Deleted view; the whole list highlights Agreements only', async () => {
+    stub();
+    renderAt('/sign/envelopes/deleted');
+    expect(await screen.findByTestId('agreements-title')).toHaveTextContent('Deleted');
+    expect(on()).toEqual(['Deleted']);
+    cleanup();
+    stub();
+    renderAt('/sign/envelopes');
+    expect(await screen.findByTestId('agreements-title')).toHaveTextContent('Agreements');
+    expect(on()).toEqual([expect.stringMatching(/^Agreements/)]);
+    for (const v of ['Drafts', 'In progress', 'Completed']) expect(screen.getByTestId(`nav-${v}`)).toBeInTheDocument();
   });
 });
