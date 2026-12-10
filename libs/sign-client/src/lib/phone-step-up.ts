@@ -59,7 +59,7 @@ export const PHONE_STEP_UP_COPY = {
 
 /** The refusals of the step-up routes (merged into REFUSAL_COPY). */
 export const PHONE_STEP_UP_REFUSAL_COPY: Readonly<Record<string, string>> = {
-  step_up_not_available: 'Phone verification isn’t available right now. We’ll review your account instead.',
+  step_up_not_available: 'Phone verification isn’t available right now.',
   step_up_not_required: 'Your phone number is already verified. You can send now.',
   step_up_owner_only: 'Only the account owner can verify the phone number.',
   phone_required: 'Enter your mobile number.',
@@ -67,4 +67,6 @@ export const PHONE_STEP_UP_REFUSAL_COPY: Readonly<Record<string, string>> = {
   personal_code_rate_limited: 'Wait a minute before asking for another code.',
   phone_opted_out: 'This number has turned off texts from Aramo. Use another number.',
   step_up_sms_not_sent: 'We couldn’t send the text. Try again in a few minutes.',
+  // PHONE-AT-SIGNUP-1 (LOCKED) B3 — no SMS can reach the number: the step is skipped (never review).
+  phone_step_waived_no_sms: 'We can’t text this number yet, so we’ve skipped this step. New accounts can send up to 3 documents a day to up to 3 signers.',
 };

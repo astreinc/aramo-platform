@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { Button } from '@aramo/fe-foundation';
+import { SIGNUP_PHONE_COPY, SIGNUP_PHONE_REFUSAL_COPY } from '@aramo/sign-client';
 import { SUBDOMAIN_COPY, SUBDOMAIN_FIELD_COPY, checkSubdomain, type SubdomainReason } from '@aramo/tenant-address';
 
 import { markSmsSignupOffer } from '../sms-signup-offer';
 
 import { AddressAutocomplete, type AddressSuggestion } from './AddressAutocomplete';
+import { toE164 } from './personal-signup-api';
 import {
   FIELD_STEP,
   toOrganizationPayload,
@@ -19,6 +21,7 @@ import {
   Alert,
   ariaFor,
   CardTitle,
+  CodeBoxes,
   CONTACT_SALES_URL,
   errorId,
   LinkBtn,
@@ -571,6 +574,23 @@ interface Preview {
   status: string;
   // SUBDOMAIN-1 S-4 — the work-email domain's name when it is available (absent on an older backend).
   suggested_subdomain?: string | null;
+  // PHONE-AT-SIGNUP-1 A3 — the "You" step asks for the owner's mobile number and its code (absent = no).
+  owner_phone_required?: boolean;
+}
+
+// PHONE-AT-SIGNUP-1 (LOCKED) A3 — the owner's mobile number: not yet texted, texted (code
+// pending), verified, or recorded unverified because SMS can't reach it (A5).
+type OwnerPhone =
+  | { k: 'idle' }
+  | { k: 'sent'; masked: string }
+  | { k: 'verified'; masked: string }
+  | { k: 'unreachable'; masked: string };
+
+/** The owner's number as sent: international as typed, else a US number (the organization is US). */
+function ownerPhonePayload(raw: string): string {
+  const v = raw.trim();
+  if (v.startsWith('+')) return `+${v.replace(/\D/g, '')}`;
+  return toE164('US', v) ?? v;
 }
 
 // SUBDOMAIN-1 S-4 — the live availability check's answer.
@@ -582,7 +602,7 @@ interface SubdomainAvailability {
 const SUBDOMAIN_CHECK_DELAY_MS = 350;
 
 type FieldKey = keyof FieldErrors;
-type WizardStep = BusinessStep | 'review';
+type WizardStep = BusinessStep | 'phone' | 'review';
 
 const FIELD_INPUT_ID: Record<FieldKey, string> = {
   organization_name: 'sv-org',
@@ -602,20 +622,27 @@ const FIELD_INPUT_ID: Record<FieldKey, string> = {
   authority_attested: 'sv-authority',
 };
 
-const BUSINESS_GROUPS: readonly StepGroupDef[] = [
-  {
-    label: 'Set up your organization',
-    items: [
-      { key: 'organization', label: 'Organization' },
-      { key: 'address', label: 'Address' },
-      { key: 'billing', label: 'Billing & identifiers' },
-      { key: 'you', label: 'You' },
-    ],
-  },
-  { label: 'Review and activate', items: [{ key: 'review', label: 'Review' }] },
-];
+function businessGroups(withPhone: boolean): readonly StepGroupDef[] {
+  return [
+    {
+      label: 'Set up your organization',
+      items: [
+        { key: 'organization', label: 'Organization' },
+        { key: 'address', label: 'Address' },
+        { key: 'billing', label: 'Billing & identifiers' },
+        { key: 'you', label: 'You' },
+        ...(withPhone ? [{ key: 'phone', label: SIGNUP_PHONE_COPY.stepLabel }] : []),
+      ],
+    },
+    { label: 'Review and activate', items: [{ key: 'review', label: 'Review' }] },
+  ];
+}
 
-const ORDER: readonly WizardStep[] = ['organization', 'address', 'billing', 'you', 'review'];
+function wizardOrder(withPhone: boolean): readonly WizardStep[] {
+  return withPhone
+    ? ['organization', 'address', 'billing', 'you', 'phone', 'review']
+    : ['organization', 'address', 'billing', 'you', 'review'];
+}
 
 function serverField(field: string | undefined): FieldKey | null {
   if (field === undefined) return null;
@@ -656,6 +683,18 @@ export function SignupVerifyPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<CompleteResponse | null>(null);
+  // PHONE-AT-SIGNUP-1 A3 — the owner's own mobile number (separate from the billing phone).
+  const [ownerPhone, setOwnerPhone] = useState('');
+  const [ownerPhoneError, setOwnerPhoneError] = useState<string | null>(null);
+  const [phoneState, setPhoneState] = useState<OwnerPhone>({ k: 'idle' });
+  const [phoneCode, setPhoneCode] = useState('');
+  const [phoneError, setPhoneError] = useState<string | null>(null);
+  const [phoneNotice, setPhoneNotice] = useState<string | null>(null);
+  const [phoneBusy, setPhoneBusy] = useState(false);
+  const [phoneLeft, resetPhoneTimer] = useCountdown();
+  const phoneOn = preview?.owner_phone_required === true;
+  const ORDER = wizardOrder(phoneOn);
+  const BUSINESS_GROUPS = businessGroups(phoneOn);
 
   useEffect(() => {
     // Drop the token from the address bar (history, screenshots) once read. It is
@@ -763,14 +802,86 @@ export function SignupVerifyPage() {
 
   const next = () => {
     if (step === 'review') return;
+    if (step === 'phone') return phoneSubmit();
     const all = allErrors();
     const mine: FieldErrors = {};
     for (const k of Object.keys(all) as FieldKey[]) if (FIELD_STEP[k] === step) mine[k] = all[k];
     setFieldErrors(mine);
     const first = (Object.keys(FIELD_INPUT_ID) as FieldKey[]).find((k) => mine[k] !== undefined);
     if (first !== undefined) return focusField(first);
+    if (step === 'you' && phoneOn && ownerPhone.trim() === '') {
+      setOwnerPhoneError(SIGNUP_PHONE_COPY.ownerPhoneRequired);
+      setTimeout(() => document.getElementById('sv-owner-phone')?.focus(), 0);
+      return;
+    }
     const i = ORDER.indexOf(step);
     goTo(ORDER[i + 1] ?? 'review');
+  };
+
+  /** The owner phone back on the "You" step with a message (invalid / missing number). */
+  const ownerPhoneBack = (message: string) => {
+    setOwnerPhoneError(message);
+    setStep('you');
+    setTimeout(() => document.getElementById('sv-owner-phone')?.focus(), 0);
+  };
+
+  const phoneFailure = (err: SignupError): string => {
+    const shared = err.reason !== undefined ? SIGNUP_PHONE_REFUSAL_COPY[err.reason] : undefined;
+    return shared ?? err.message;
+  };
+
+  /** PHONE-AT-SIGNUP-1 A3 — text a code (only on the person's tap: the 10DLC opt-in). */
+  const sendPhoneCode = (resend = false) => {
+    if (token === null) return;
+    setPhoneBusy(true);
+    setPhoneError(null);
+    setPhoneNotice(null);
+    post<{ sent: boolean; phone_masked: string }>('phone/send', { token, phone: ownerPhonePayload(ownerPhone) })
+      .then((r) => {
+        if (r.sent) {
+          setPhoneState({ k: 'sent', masked: r.phone_masked });
+          resetPhoneTimer();
+          if (resend) setPhoneNotice('We sent a new code.');
+          return;
+        }
+        // A5 — SMS can't reach the number: it is recorded unverified; on to Review.
+        setPhoneState({ k: 'unreachable', masked: r.phone_masked });
+        setPhoneNotice(SIGNUP_PHONE_COPY.notReachable);
+        goTo('review');
+      })
+      .catch((err: SignupError) => {
+        if (err.status === 404) return setTerminal('invalid');
+        if (err.reason === 'invalid_phone' || err.reason === 'owner_phone_required') return ownerPhoneBack(phoneFailure(err));
+        setPhoneError(phoneFailure(err));
+      })
+      .finally(() => setPhoneBusy(false));
+  };
+
+  const verifyPhoneCode = () => {
+    if (token === null) return;
+    if (!/^\d{6}$/.test(phoneCode)) return setPhoneError('Enter all 6 digits.');
+    setPhoneBusy(true);
+    setPhoneError(null);
+    post<{ verified: boolean }>('phone/verify', { token, code: phoneCode })
+      .then(() => {
+        setPhoneState((s) => ({ k: 'verified', masked: s.k === 'idle' ? '' : s.masked }));
+        setPhoneCode('');
+        goTo('review');
+      })
+      .catch((err: SignupError) => {
+        if (err.status === 404) return setTerminal('invalid');
+        setPhoneCode('');
+        // Too many tries: ask for a new code.
+        if (err.reason === 'code_attempts_exceeded') setPhoneState({ k: 'idle' });
+        setPhoneError(err.message);
+      })
+      .finally(() => setPhoneBusy(false));
+  };
+
+  const phoneSubmit = () => {
+    if (phoneState.k === 'idle') return sendPhoneCode();
+    if (phoneState.k === 'sent') return verifyPhoneCode();
+    goTo('review');
   };
 
   const back = () => {
@@ -793,6 +904,13 @@ export function SignupVerifyPage() {
     // Shown only after the emailed link proved the address (never at start).
     if (err.reason === 'organization_domain_taken') return setTerminal('already');
     if (err.code === 'EMAIL_UNAVAILABLE') return setTerminal('account_exists');
+    // PHONE-AT-SIGNUP-1 A1 / A3 — back to the step that owns the owner's number.
+    if (err.reason === 'owner_phone_required' || err.reason === 'invalid_phone') return ownerPhoneBack(phoneFailure(err));
+    if (err.reason === 'phone_not_verified') {
+      setPhoneState({ k: 'idle' });
+      setPhoneError(phoneFailure(err));
+      return setStep('phone');
+    }
     if (err.reason === 'organization_country_not_supported') {
       setStep('organization');
       return setError(err.message);
@@ -817,6 +935,8 @@ export function SignupVerifyPage() {
       const msg = all[first];
       if (msg !== undefined) return showFieldError(first, msg);
     }
+    if (phoneOn && ownerPhone.trim() === '') return ownerPhoneBack(SIGNUP_PHONE_COPY.ownerPhoneRequired);
+    if (phoneOn && phoneState.k !== 'verified' && phoneState.k !== 'unreachable') return goTo('phone');
     const rename = nameTaken || org.trim() !== preview.organization_name;
     setBusy(true);
     setError(null);
@@ -1210,6 +1330,31 @@ export function SignupVerifyPage() {
             {...aria('signer_title')}
           />
         </SuField>
+        {phoneOn ? (
+          <SuField
+            id="sv-owner-phone"
+            label={SIGNUP_PHONE_COPY.ownerPhoneLabel}
+            help={SIGNUP_PHONE_COPY.ownerPhoneHelp}
+            error={ownerPhoneError ?? undefined}
+          >
+            <SuInput
+              id="sv-owner-phone"
+              type="tel"
+              autoComplete="tel"
+              placeholder="(415) 555-0100"
+              value={ownerPhone}
+              onChange={(e) => {
+                setOwnerPhone(e.target.value);
+                setOwnerPhoneError(null);
+                // A different number must be texted and verified again.
+                setPhoneState({ k: 'idle' });
+                setPhoneCode('');
+                setPhoneNotice(null);
+              }}
+              {...ariaFor('sv-owner-phone', ownerPhoneError ?? undefined, true)}
+            />
+          </SuField>
+        ) : null}
         {/* A1 Refinement A — the signer's own attestation, never presented as verified authority. */}
         <SuCheck
           id="sv-authority"
@@ -1264,9 +1409,58 @@ export function SignupVerifyPage() {
           ? `${v.primary_contact_name}, ${v.signer_title}`
           : v.primary_contact_name,
         preview.email,
+        phoneOn && phoneState.k === 'verified'
+          ? SIGNUP_PHONE_COPY.ownerPhoneVerified(phoneState.masked)
+          : phoneOn && phoneState.k === 'unreachable'
+            ? SIGNUP_PHONE_COPY.ownerPhoneUnverified(phoneState.masked)
+            : null,
       ),
     },
   ];
+
+  const phoneStep = (
+    <>
+      <StepHead
+        title={SIGNUP_PHONE_COPY.title}
+        sub={
+          phoneState.k === 'sent'
+            ? SIGNUP_PHONE_COPY.sentTo(phoneState.masked)
+            : phoneState.k === 'verified'
+              ? SIGNUP_PHONE_COPY.ownerPhoneVerified(phoneState.masked)
+              : phoneState.k === 'unreachable'
+                ? SIGNUP_PHONE_COPY.notReachable
+                : SIGNUP_PHONE_COPY.intro(ownerPhone.trim())
+        }
+      />
+      {phoneState.k === 'idle' ? (
+        <p className="su-hint" data-testid="signup-phone-disclosure">
+          {SIGNUP_PHONE_COPY.smsDisclosure}
+        </p>
+      ) : null}
+      {phoneState.k === 'sent' ? (
+        <>
+          <CodeBoxes
+            id="sv-phone-code"
+            label="6-digit code"
+            value={phoneCode}
+            onChange={(v) => {
+              setPhoneCode(v);
+              setPhoneError(null);
+            }}
+            error={phoneError ?? undefined}
+          />
+          <Resend left={phoneLeft} onResend={() => sendPhoneCode(true)} busy={phoneBusy} />
+          {phoneNotice !== null ? (
+            <p className="su-hint" role="status">
+              {phoneNotice}
+            </p>
+          ) : null}
+        </>
+      ) : phoneError !== null ? (
+        <Alert>{phoneError}</Alert>
+      ) : null}
+    </>
+  );
 
   const step5 = (
     <>
@@ -1274,6 +1468,14 @@ export function SignupVerifyPage() {
         title="Review and activate"
         sub="Check everything once. You can change these later in Organization settings."
       />
+      {phoneOn && phoneState.k === 'unreachable' ? (
+        <div className="su-banner" role="status" data-testid="signup-phone-unreachable">
+          <span className="su-banner__icon">
+            <SuIcon name="info" size={18} />
+          </span>
+          <span>{SIGNUP_PHONE_COPY.notReachable}</span>
+        </div>
+      ) : null}
       <div className="su-review" data-testid="signup-review">
         {reviewRows.map((r) => (
           <div key={r.key} className="su-review__row">
@@ -1294,9 +1496,14 @@ export function SignupVerifyPage() {
     </>
   );
 
-  const body = { organization: step1, address: step2, billing: step3, you: step4, review: step5 }[
-    step
-  ];
+  const body = {
+    organization: step1,
+    address: step2,
+    billing: step3,
+    you: step4,
+    phone: phoneStep,
+    review: step5,
+  }[step];
 
   return (
     <ActivationShell
@@ -1322,6 +1529,14 @@ export function SignupVerifyPage() {
           {step === 'review' ? (
             <PrimaryBtn type="submit" disabled={busy} data-testid="signup-create">
               {busy ? 'Activating…' : 'Activate organization'}
+            </PrimaryBtn>
+          ) : step === 'phone' && phoneState.k === 'idle' ? (
+            <PrimaryBtn type="submit" disabled={phoneBusy} data-testid="signup-phone-send">
+              {phoneBusy ? 'Sending…' : phoneError !== null ? SIGNUP_PHONE_COPY.tryAgain : SIGNUP_PHONE_COPY.sendCode}
+            </PrimaryBtn>
+          ) : step === 'phone' && phoneState.k === 'sent' ? (
+            <PrimaryBtn type="submit" disabled={phoneBusy || phoneCode.length !== 6} data-testid="signup-phone-verify">
+              {phoneBusy ? 'Checking…' : SIGNUP_PHONE_COPY.submit}
             </PrimaryBtn>
           ) : (
             <PrimaryBtn type="submit" data-testid="signup-next">

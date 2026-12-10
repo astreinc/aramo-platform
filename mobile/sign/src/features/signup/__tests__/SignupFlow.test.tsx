@@ -379,6 +379,12 @@ describe('email and phone codes', () => {
     expect(screen.getByText('This signup has expired. Start again.')).toBeTruthy();
   });
 
+  async function tapSendCode() {
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('signup-phone-send'));
+    });
+  }
+
   it('the phone step appears only when the server says next: phone', async () => {
     const api = fakeApi();
     api.verifyEmail.mockResolvedValueOnce('phone');
@@ -386,10 +392,16 @@ describe('email and phone codes', () => {
     fillDetails();
     await submitDetails();
     await enterCode();
+    // PHONE-AT-SIGNUP-1 A6 — the consent screen first: the disclosure next to the button, nothing texted yet.
+    expect(await screen.findByTestId('signup-phone-consent')).toBeTruthy();
+    expect(screen.getByText('We’ll text a 6-digit code to +1 ••• ••• 0100 to confirm it’s your number.')).toBeTruthy();
+    expect(screen.getByTestId('signup-phone-disclosure')).toHaveTextContent(
+      'We’ll text one 6-digit code to this number. Msg & data rates may apply. Reply STOP to opt out.',
+    );
+    expect(api.sendPhoneCode).not.toHaveBeenCalled();
+    await tapSendCode();
     expect(
-      await screen.findByText(
-        'We texted a 6-digit code to +1 ••• ••• 0100. Only some new accounts need this step.',
-      ),
+      await screen.findByText('We texted a 6-digit code to +1 ••• ••• 0100. It expires in 10 minutes.'),
     ).toBeTruthy();
     expect(api.sendPhoneCode).toHaveBeenCalledTimes(1);
     await enterCode('654321');
@@ -403,7 +415,7 @@ describe('email and phone codes', () => {
     expect(s.api.sendPhoneCode).not.toHaveBeenCalled();
   });
 
-  it('SMS unavailable (sent: false) continues to terms with a notice and ends held for the phone step', async () => {
+  it('SMS cannot reach the number (sent: false) continues to terms with the shared notice and no held note', async () => {
     const api = fakeApi();
     api.verifyEmail.mockResolvedValueOnce('phone');
     api.sendPhoneCode.mockResolvedValueOnce(false);
@@ -417,17 +429,24 @@ describe('email and phone codes', () => {
     fillDetails();
     await submitDetails();
     await enterCode();
-    expect(await screen.findByText(SIGNUP_COPY.phoneUnavailable)).toBeTruthy();
+    await tapSendCode();
+    expect(
+      await screen.findByText('We can’t text this number yet, so we’ve skipped this step. You can still create your account.'),
+    ).toBeTruthy();
     fireEvent.press(screen.getByTestId('signup-accept'));
     await act(async () => {
       fireEvent.press(screen.getByTestId('signup-complete'));
     });
-    expect(
-      screen.getByText(HELD_COPY.phone_verification_required.note, { exact: false }),
-    ).toBeTruthy();
+    expect(screen.queryByText(HELD_COPY.phone_verification_required.note, { exact: false })).toBeNull();
   });
 
-  it('a phone send refusal offers start again', async () => {
+  it('P-7 — the held phone note is the shared one (no "temporarily unavailable")', () => {
+    expect(HELD_COPY.phone_verification_required.note).toBe(
+      'To send documents you’ll need to verify your phone. We’ll text you a code when you send.',
+    );
+  });
+
+  it('a phone send refusal shows the shared words and can be tried again', async () => {
     const api = fakeApi();
     api.verifyEmail.mockResolvedValueOnce('phone');
     api.sendPhoneCode.mockRejectedValueOnce(refusal(400, 'personal_code_rate_limited'));
@@ -435,8 +454,54 @@ describe('email and phone codes', () => {
     fillDetails();
     await submitDetails();
     await enterCode();
+    await tapSendCode();
+    expect(await screen.findByText('Wait a minute before asking for another code.')).toBeTruthy();
+    expect(screen.getByTestId('signup-phone-consent')).toBeTruthy();
+    await tapSendCode();
+    expect(await screen.findByTestId('signup-code')).toBeTruthy();
+    expect(api.sendPhoneCode).toHaveBeenCalledTimes(2);
+  });
+
+  it('an expired signup at the phone step offers start again', async () => {
+    const api = fakeApi();
+    api.verifyEmail.mockResolvedValueOnce('phone');
+    api.sendPhoneCode.mockRejectedValueOnce(refusal(404, 'not_found'));
+    setup({ api });
+    fillDetails();
+    await submitDetails();
+    await enterCode();
+    await tapSendCode();
     expect(await screen.findByTestId('signup-phone-error')).toBeTruthy();
-    expect(screen.getByText('Too many tries. Wait a minute and try again.')).toBeTruthy();
+    expect(screen.getByText('This signup has expired. Start again.')).toBeTruthy();
+  });
+
+  it('complete refusing an unverified number goes back to the phone step', async () => {
+    const s = setup();
+    s.api.complete.mockRejectedValueOnce(refusal(400, 'phone_not_verified', { field: 'phone' }));
+    await toTerms(s);
+    fireEvent.press(screen.getByTestId('signup-accept'));
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('signup-complete'));
+    });
+    expect(await screen.findByTestId('signup-phone-consent')).toBeTruthy();
+  });
+
+  it('a review decision is phone-verified first, then the review note', async () => {
+    const api = fakeApi();
+    api.verifyEmail.mockResolvedValueOnce('phone');
+    api.verifyPhone.mockResolvedValueOnce('review');
+    api.complete.mockResolvedValueOnce({ status: 'PROVISIONED', email: 'x', sign_in: {}, held: undefined } as never);
+    setup({ api });
+    fillDetails();
+    await submitDetails();
+    await enterCode();
+    await tapSendCode();
+    await enterCode('654321');
+    fireEvent.press(await screen.findByTestId('signup-accept'));
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('signup-complete'));
+    });
+    expect(screen.getByText(HELD_COPY.review.note, { exact: false })).toBeTruthy();
   });
 });
 

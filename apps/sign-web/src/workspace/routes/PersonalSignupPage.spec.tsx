@@ -381,12 +381,18 @@ describe('/signup/personal', () => {
     });
     await toEmailCode(fetch);
     enterCode();
-    expect(await screen.findByTestId('personal-phone-unavailable')).toHaveTextContent('Phone verification is temporarily unavailable.');
+    // PHONE-AT-SIGNUP-1 A6 — nothing is texted until the person taps "Text me a code".
+    expect(await screen.findByTestId('personal-phone-consent')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('personal-phone-send'));
+    expect(await screen.findByTestId('personal-phone-unavailable')).toHaveTextContent(
+      'We can’t text this number yet, so we’ve skipped this step. You can still create your account.',
+    );
     expect(screen.getByTestId('personal-terms')).toBeInTheDocument();
     await acceptAndComplete();
     expect(bodyOf(fetch, 'phone/verify')).toBeUndefined();
+    // P-7 — the shared held note no longer says "temporarily unavailable".
     expect(screen.getByTestId('personal-held')).toHaveTextContent(
-      'To send documents you’ll need to verify your phone. Phone verification is temporarily unavailable — we’ll let you know when it’s ready.',
+      'To send documents you’ll need to verify your phone. We’ll text you a code when you send.',
     );
   });
 
@@ -413,12 +419,81 @@ describe('/signup/personal', () => {
     });
     await toEmailCode(fetch);
     enterCode();
-    expect(await screen.findByTestId('personal-phone-code')).toHaveTextContent('We texted a 6-digit code to +1 ••• ••• 0134.');
+    // PHONE-AT-SIGNUP-1 A6 — the consent screen first: the disclosure next to the button, no text sent yet.
+    const consent = await screen.findByTestId('personal-phone-consent');
+    expect(consent).toHaveTextContent('We’ll text a 6-digit code to +1 ••• ••• 0134 to confirm it’s your number.');
+    expect(screen.getByTestId('personal-phone-disclosure')).toHaveTextContent(
+      'We’ll text one 6-digit code to this number. Msg & data rates may apply. Reply STOP to opt out.',
+    );
+    expect(screen.getByTestId('personal-phone-send')).toHaveTextContent('Text me a code');
+    expect(fetch.mock.calls.filter(([u]) => String(u).endsWith('/phone/send'))).toHaveLength(0);
     expect(screen.getByTestId('step-phone')).toHaveAttribute('aria-current', 'step');
+    fireEvent.click(screen.getByTestId('personal-phone-send'));
+    expect(await screen.findByTestId('personal-phone-code')).toHaveTextContent('We texted a 6-digit code to +1 ••• ••• 0134. It expires in 10 minutes.');
     expect(fetch.mock.calls.filter(([u]) => String(u).endsWith('/phone/send'))).toHaveLength(1);
     enterCode('222222');
     expect(await screen.findByTestId('personal-terms')).toBeInTheDocument();
     expect(bodyOf(fetch, 'phone/verify')).toEqual({ signup_id: 'su-1', code: '222222' });
+  });
+
+  it('PHONE-AT-SIGNUP-1 — a failed text shows the shared wording and can be tried again (no restart)', async () => {
+    let sends = 0;
+    const fetch = api({
+      start: json({ signup_id: 'su-1' }, 202),
+      'verify-email': json({ next: 'phone' }),
+      'phone/send': () => {
+        sends += 1;
+        return sends === 1 ? refusal(503, 'signup_sms_not_sent') : json({ sent: true });
+      },
+    });
+    await toEmailCode(fetch);
+    enterCode();
+    fireEvent.click(await screen.findByTestId('personal-phone-send'));
+    const consent = await screen.findByTestId('personal-phone-consent');
+    await waitFor(() => expect(consent).toHaveTextContent('We couldn’t send the text. Try again in a few minutes.'));
+    expect(screen.getByTestId('personal-phone-send')).toHaveTextContent('Try again');
+    fireEvent.click(screen.getByTestId('personal-phone-send'));
+    expect(await screen.findByTestId('personal-phone-code')).toBeInTheDocument();
+  });
+
+  it('PHONE-AT-SIGNUP-1 — an opted-out number gets the shared wording', async () => {
+    await toEmailCode(api({ start: json({ signup_id: 'su-1' }, 202), 'verify-email': json({ next: 'phone' }), 'phone/send': refusal(400, 'phone_opted_out') }));
+    enterCode();
+    fireEvent.click(await screen.findByTestId('personal-phone-send'));
+    await waitFor(() =>
+      expect(screen.getByTestId('personal-phone-consent')).toHaveTextContent('This number has turned off texts from Aramo. Reply START to the last text from Aramo, then try again.'),
+    );
+  });
+
+  it('PHONE-AT-SIGNUP-1 — a review decision verifies the phone first, then shows the review note', async () => {
+    const fetch = api({
+      start: json({ signup_id: 'su-1' }, 202),
+      'verify-email': json({ next: 'phone' }),
+      'phone/send': json({ sent: true }),
+      'phone/verify': json({ next: 'review' }),
+      complete: json({ status: 'PROVISIONED', sign_in: { google: GOOGLE } }),
+    });
+    await toEmailCode(fetch);
+    enterCode();
+    fireEvent.click(await screen.findByTestId('personal-phone-send'));
+    await screen.findByTestId('personal-phone-code');
+    enterCode('222222');
+    await acceptAndComplete();
+    expect(screen.getByTestId('personal-held')).toHaveTextContent('Your account is being reviewed.');
+  });
+
+  it('PHONE-AT-SIGNUP-1 — complete refusing an unverified number goes back to the phone step', async () => {
+    const fetch = api({
+      start: json({ signup_id: 'su-1' }, 202),
+      'verify-email': json({ next: 'terms' }),
+      complete: refusal(400, 'phone_not_verified', { field: 'phone' }),
+    });
+    await toEmailCode(fetch);
+    enterCode();
+    fireEvent.click(await screen.findByTestId('personal-accept'));
+    fireEvent.click(screen.getByTestId('personal-complete'));
+    expect(await screen.findByTestId('personal-phone-consent')).toBeInTheDocument();
+    expect(screen.getByTestId('step-phone')).toHaveAttribute('aria-current', 'step');
   });
 
   it('terms not yet approved (documents null) → not open; complete refused the same way', async () => {

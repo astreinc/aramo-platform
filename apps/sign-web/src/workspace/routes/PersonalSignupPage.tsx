@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { AppleLogo, GoogleLogo, loginUrl } from '@aramo/fe-foundation';
+import { SIGNUP_HELD_COPY, SIGNUP_PHONE_COPY, SIGNUP_PHONE_REFUSAL_COPY } from '@aramo/sign-client';
 
 import { legalPath, MAXMIND_ATTRIBUTION, MAXMIND_URL, THIRD_PARTY_NOTICES_PATH } from '../legal/catalog';
 import { markSmsSignupOffer } from '../sms-signup-offer';
@@ -67,16 +68,8 @@ import { Turnstile } from './Turnstile';
 
 export { RESEND_SECONDS } from './signup-ui';
 
-const HELD: Record<Exclude<Held, null>, { title: string; note: string }> = {
-  review: {
-    title: 'We’re reviewing your account',
-    note: 'Your account is being reviewed. You can sign in, but sending is paused until the review is done (usually within 1 business day).',
-  },
-  phone_verification_required: {
-    title: 'Sending needs a verified phone',
-    note: 'To send documents you’ll need to verify your phone. Phone verification is temporarily unavailable — we’ll let you know when it’s ready.',
-  },
-};
+// PHONE-AT-SIGNUP-1 (LOCKED) A6 / P-7 — the one copy of the held notes (web + app).
+const HELD: Record<Exclude<Held, null>, { title: string; note: string }> = SIGNUP_HELD_COPY;
 
 type Step =
   | { k: 'form' }
@@ -149,7 +142,7 @@ function groups(withPhone: boolean): readonly StepGroupDef[] {
       items: [
         { key: 'form', label: 'Your details' },
         { key: 'email', label: 'Verify email' },
-        ...(withPhone ? [{ key: 'phone', label: 'Verify phone' }] : []),
+        ...(withPhone ? [{ key: 'phone', label: SIGNUP_PHONE_COPY.stepLabel }] : []),
       ],
     },
     { label: 'Review and activate', items: [{ key: 'terms', label: 'Terms' }] },
@@ -315,13 +308,13 @@ export function PersonalSignupPage({ siteKey = turnstileSiteKey() }: { siteKey?:
               setStep({ k: 'terms', id: step.id, hint: next === 'review' ? 'review' : null })
             }
             onUnavailable={() =>
-              // §6.3 — the account is still created; sending waits for phone assurance.
+              // PHONE-AT-SIGNUP-1 A5 — SMS can't reach the number: it is recorded unverified and
+              // the account is still created (the server's `held` decides any note).
               setStep({
                 k: 'terms',
                 id: step.id,
-                hint: 'phone_verification_required',
-                notice:
-                  'Phone verification is temporarily unavailable. You can still create your account.',
+                hint: null,
+                notice: SIGNUP_PHONE_COPY.notReachable,
               })
             }
             onRestart={restart}
@@ -335,6 +328,11 @@ export function PersonalSignupPage({ siteKey = turnstileSiteKey() }: { siteKey?:
           id={step.id}
           withPhone={withPhone}
           {...(step.notice !== undefined ? { notice: step.notice } : {})}
+          onPhoneRequired={() => {
+            // PHONE-AT-SIGNUP-1 A1 — complete refused an unverified number SMS can reach.
+            setWithPhone(true);
+            setStep({ k: 'phone', id: step.id });
+          }}
           onDone={(signIn, held) => {
             // SMS-CONSENT-1 §2 — offer the optional text-messages step after the first sign-in.
             markSmsSignupOffer();
@@ -923,6 +921,17 @@ function CodeStep({
   );
 }
 
+/** A signup phone refusal in the shared words, and whether it ends the signup (404 = expired). */
+function phoneFailure(err: PersonalSignupError): { message: string; restart: boolean } {
+  if (err.status === 404) return { message: 'This signup has expired. Start again.', restart: true };
+  const shared = err.reason !== undefined ? SIGNUP_PHONE_REFUSAL_COPY[err.reason] : undefined;
+  if (shared !== undefined) return { message: shared, restart: false };
+  if (err.status === 429) return { message: 'Too many tries. Wait a minute and try again.', restart: false };
+  return { message: err.message !== '' ? err.message : SIGNUP_PHONE_REFUSAL_COPY['signup_sms_not_sent'] ?? '', restart: false };
+}
+
+// PHONE-AT-SIGNUP-1 (LOCKED) A2 / A6 — the 10DLC opt-in: nothing is texted until the person taps
+// "Text me a code" next to the disclosure. Then the code. sent:false = SMS can't reach the number.
 function PhoneStep({
   id,
   masked,
@@ -936,31 +945,31 @@ function PhoneStep({
   onUnavailable: () => void;
   onRestart: () => void;
 }) {
-  const [sent, setSent] = useState<boolean | null>(null);
+  const [sent, setSent] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const once = useRef(false);
+  const [expired, setExpired] = useState(false);
 
-  useEffect(() => {
-    // One send per screen (React StrictMode runs effects twice in development).
-    if (once.current) return;
-    once.current = true;
+  const send = () => {
+    setBusy(true);
+    setError(null);
     personalPost<{ sent: boolean }>('phone/send', { signup_id: id })
       .then((r) => {
         if (r.sent) setSent(true);
         else onUnavailable();
       })
-      .catch((err: PersonalSignupError) => setError(codeFailureMessage(err).message));
-  }, [id, onUnavailable]);
+      .catch((err: PersonalSignupError) => {
+        const f = phoneFailure(err);
+        setError(f.message);
+        setExpired(f.restart);
+      })
+      .finally(() => setBusy(false));
+  };
 
-  if (error !== null) {
+  if (expired) {
     return (
       <div className="su-form" data-testid="personal-phone-error">
-        <StateBlock
-          heading="step"
-          tone="amber"
-          icon="warn"
-          title="We couldn’t send a code to your phone"
-        >
+        <StateBlock heading="step" tone="amber" icon="warn" title={SIGNUP_PHONE_COPY.sendFailed}>
           <Alert>{error}</Alert>
           <StepFooter>
             <PrimaryBtn onClick={onRestart}>Start again</PrimaryBtn>
@@ -969,25 +978,37 @@ function PhoneStep({
       </div>
     );
   }
-  if (sent === null) {
+  if (!sent) {
     return (
-      <p className="su-hint" role="status">
-        Sending a code to your phone…
-      </p>
+      <form
+        className="su-form"
+        data-testid="personal-phone-consent"
+        onSubmit={(e) => {
+          e.preventDefault();
+          send();
+        }}
+        noValidate
+      >
+        <StepHead title={SIGNUP_PHONE_COPY.title} sub={SIGNUP_PHONE_COPY.intro(masked)} />
+        <p className="su-hint" data-testid="personal-phone-disclosure">
+          {SIGNUP_PHONE_COPY.smsDisclosure}
+        </p>
+        {error !== null ? <Alert>{error}</Alert> : null}
+        <StepFooter>
+          <PrimaryBtn type="submit" disabled={busy} data-testid="personal-phone-send">
+            {busy ? SIGNUP_PHONE_COPY.sending : error !== null ? SIGNUP_PHONE_COPY.tryAgain : SIGNUP_PHONE_COPY.sendCode}
+          </PrimaryBtn>
+        </StepFooter>
+      </form>
     );
   }
   return (
     <div data-testid="personal-phone-code">
       <CodeStep
         id="personal-phone-code-input"
-        title="Verify your phone"
-        sub={
-          <>
-            We texted a 6-digit code to <strong>{masked}</strong>. Only some new accounts need this
-            step.
-          </>
-        }
-        submitLabel="Verify phone"
+        title={SIGNUP_PHONE_COPY.title}
+        sub={SIGNUP_PHONE_COPY.sentTo(masked)}
+        submitLabel={SIGNUP_PHONE_COPY.submit}
         verify={(code) =>
           personalPost<{ next?: NextStep }>('phone/verify', { signup_id: id, code }).then((r) =>
             r.next === 'review' ? 'review' : 'terms',
@@ -1012,12 +1033,14 @@ function TermsStep({
   id,
   withPhone,
   notice,
+  onPhoneRequired,
   onDone,
   onRestart,
 }: {
   id: string;
   withPhone: boolean;
   notice?: string;
+  onPhoneRequired: () => void;
   onDone: (signIn: SignInLinks, held: Held | undefined) => void;
   onRestart: () => void;
 }) {
@@ -1055,6 +1078,7 @@ function TermsStep({
       })
       .catch((err: PersonalSignupError) => {
         if (err.reason === 'legal_documents_not_approved') return setDocs(null);
+        if (err.reason === 'phone_not_verified') return onPhoneRequired();
         if (err.status === 404) return setExpired(true);
         setError(err.message);
       })
