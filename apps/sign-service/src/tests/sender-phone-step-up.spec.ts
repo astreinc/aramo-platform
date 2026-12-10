@@ -26,6 +26,7 @@ function service(over: { state?: unknown; owner?: boolean; kind?: string; start?
     startPhoneStepUpCode: vi.fn(async (_t: string, phone: string) => over.start ?? { ok: true, code: '123456', phone_e164: phone }),
     verifyPhoneStepUpCode: vi.fn(async () => over.check ?? { outcome: 'ok', view: {} }),
     flagForReview: vi.fn(async () => ({})),
+    recordUnreachablePhone: vi.fn(async () => ({})),
   };
   const tenants = { findById: vi.fn(async () => ({ id: 't-1', kind: over.kind ?? 'PERSONAL' })) };
   const repo = { findMembership: vi.fn(async () => ({ id: 'm-1', is_active: true })) };
@@ -82,10 +83,20 @@ describe('SIGN-FREE-PARITY-1 S2 — self-serve phone step-up', () => {
     await expect(service({ state: { step_up_required: true, phone_verified_at: null, phone_e164: null } }).svc.send(AUTH, {}, 'r')).rejects.toMatchObject({ context: { details: { reason: 'phone_required' } } });
   });
 
-  it('send: no provider for the number falls back to manual review', async () => {
+  // PHONE-AT-SIGNUP-1 (LOCKED) B3 — replaces "falls back to manual review": never review for lack of SMS.
+  it('send: no provider for the number records it unverified and skips the step (never review)', async () => {
     const { svc, risk } = service();
-    await expect(svc.send(AUTH, { phone: '+919876543210' }, 'r')).rejects.toMatchObject({ statusCode: 403, context: { details: { reason: 'personal_review_pending' } } });
-    expect(risk.flagForReview).toHaveBeenCalledWith('t-1', 'step_up_phone_unavailable', expect.any(Date), { step_up_self_serve: true });
+    await expect(svc.send(AUTH, { phone: '+919876543210' }, 'r')).rejects.toMatchObject({ statusCode: 400, context: { details: { reason: 'phone_step_waived_no_sms' } } });
+    expect(risk.recordUnreachablePhone).toHaveBeenCalledWith('t-1', '+919876543210', 'step_up_phone_unreachable', expect.any(Date));
+    expect(risk.flagForReview).not.toHaveBeenCalled();
+    expect(risk.startPhoneStepUpCode).not.toHaveBeenCalled();
+  });
+
+  it('send: a number on file that no provider serves is recorded and the step skipped (never review)', async () => {
+    const { svc, risk } = service({ state: { step_up_required: true, phone_verified_at: null, phone_e164: '+919876543210' } });
+    await expect(svc.send(AUTH, {}, 'r')).rejects.toMatchObject({ context: { details: { reason: 'phone_step_waived_no_sms' } } });
+    expect(risk.recordUnreachablePhone).toHaveBeenCalledWith('t-1', '+919876543210', 'step_up_phone_unreachable', expect.any(Date));
+    expect(risk.flagForReview).not.toHaveBeenCalled();
   });
 
   it('send refusals: rate limit, number in use, opted out, provider failure, switch off, not owner, nothing owed', async () => {

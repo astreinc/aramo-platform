@@ -564,6 +564,8 @@ export {
 } from './lib/ports/usage-recorder.port.js';
 export { SIGNER_LINK_MESSAGING_PORT, type SignerLinkMessage, type SignerLinkMessagingPort } from './lib/ports/signer-link-messaging.port.js';
 export * from './lib/messaging/messaging-rules.js';
+// PHONE-AT-SIGNUP-1 (LOCKED) B1 — the internal signup-SMS route contract (platform-admin → sign-service).
+export * from './lib/messaging/signup-sms.contract.js';
 export {
   SignMessagingRepository,
   type DeliveryStatus,
