@@ -21,7 +21,7 @@ describe('A3/A4 publish approval terms', () => {
 
   it('A4-AP-U-1 lists the price and every add-on unit price; flags a draft changed after the request', () => {
     const m = planVersionApprovalModel(detail, UNITS, SUM);
-    expect(m.title).toBe('Sign Team v3');
+    expect(m.title).toBe('Team v3');
     expect(m.rows).toEqual([
       { field: 'Price', value: '$69 / month' },
       { field: 'Add-on · SMS delivery', value: '$0.05 per unit' },

@@ -145,7 +145,7 @@ describe('TEMPLATE-PRODUCT-1 §8 — Personal templates in Aramo Sign', () => {
     const m = stub({ ...BASE_CTX, template_plan: 'FREE_PLAN', template_studio: false, template_use_as_is: false });
     renderAt('/personal/templates');
     const prompt = await screen.findByTestId('templates-upgrade-prompt');
-    expect(prompt).toHaveTextContent('Templates come with Personal Standard');
+    expect(prompt).toHaveTextContent('Templates come with a paid plan');
     expect(screen.getByTestId('templates-upgrade')).toHaveAttribute('href', '/personal/settings/billing');
     expect(calledWith(m, '/templates/library')).toBe(false);
     expect(calledWith(m, '/templates/studio')).toBe(false);

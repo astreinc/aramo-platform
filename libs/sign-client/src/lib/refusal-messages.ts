@@ -150,7 +150,7 @@ export const REFUSAL_COPY: Readonly<Record<string, string>> = {
   ESIGN_BILLING_CONFLICT: 'Your organization can’t subscribe right now. Check Settings, or contact Aramo.',
   ALREADY_SUBSCRIBED: 'Your organization already has a subscription. Use Manage billing or cancel to change it.',
   governed_subscription_open: 'Your organization’s subscription is managed by Aramo. Contact Aramo to change it.',
-  PLAN_NOT_ELIGIBLE: 'Standard Professional is for organizations with an Aramo ATS subscription.',
+  PLAN_NOT_ELIGIBLE: 'This plan is for organizations with an Aramo ATS subscription.',
   organization_country_not_supported: 'Aramo Sign is currently available to organizations registered in the United States.',
   organization_profile_incomplete: 'Add your organization’s legal name, US address and billing email in Settings before subscribing.',
   domain_verification_required: 'Verify your organization’s email domain before subscribing. You can assign this to your IT administrator.',

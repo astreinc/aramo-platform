@@ -226,7 +226,7 @@ describe('CCP-PERSONAL-ARRANGED-1 P-5 — the arranged-plan dialog (payload, row
   it('CPA-D-3 the before → after rows say what the arrangement means', () => {
     const rows = (a: 'COMP' | 'AGREED' | null) => diffRows('arranged', { product: p, current: null, next: standard, currentPlanName: 'Free', arrangement: a }).map((r) => [r.field, r.before, r.after]);
     expect(rows('COMP')).toEqual([
-      ['Plan', 'Sign Free', 'Sign Standard'],
+      ['Plan', 'Free', 'Standard'],
       ['Plan version', 'v1', 'v1'],
       ['Arranged by Aramo', 'No', 'No charge (comp)'],
       ['Price', 'Free', 'No charge'],
@@ -254,13 +254,13 @@ describe('CCP-PERSONAL-ARRANGED-1 P-5 — the arranged-plan dialog (payload, row
 describe('CCP-PERSONAL-ARRANGED-1 the arrangement on a row (workbench and Tenant › Commercial)', () => {
   const arranged = (a: 'COMP' | 'AGREED' | null) => facts({ plan: { id: 'p', key: 'aramo-sign-standard-personal-v1', name: 'Standard', sales_model: 'SELF_SERVICE' }, contract: null, commitment_end: null, arrangement: a });
   it('CPA-M-1 plan line, source badge and the Plan / Commitment facts', () => {
-    expect(planLine(arranged('COMP'))).toBe('Sign Standard · Arranged (comp)');
-    expect(planLine(arranged('AGREED'))).toBe('Sign Standard · Arranged (agreed price)');
-    expect(planLine(arranged(null))).toBe('Sign Standard');
+    expect(planLine(arranged('COMP'))).toBe('Standard · Arranged (comp)');
+    expect(planLine(arranged('AGREED'))).toBe('Standard · Arranged (agreed price)');
+    expect(planLine(arranged(null))).toBe('Standard');
     expect(sourceBadge(arranged('COMP'))).toEqual({ label: 'MANUAL · arranged', stripe: false });
     expect(sourceBadge(arranged(null))).toEqual({ label: 'MANUAL · contract', stripe: false });
     const f = Object.fromEntries(subscriptionFacts(arranged('COMP'), NOW).map((x) => [x.k, x]));
-    expect(f['Plan']).toMatchObject({ v: 'Sign Standard', s: 'Arranged by Aramo · no charge (comp)' });
+    expect(f['Plan']).toMatchObject({ v: 'Standard', s: 'Arranged by Aramo · no charge (comp)' });
     expect(f['Commitment end']).toMatchObject({ v: 'None', s: 'Comp, no commitment' });
     expect(Object.fromEntries(subscriptionFacts(arranged('AGREED'), NOW).map((x) => [x.k, x.s]))['Plan']).toBe('Arranged by Aramo · agreed price, billed outside the store');
   });
@@ -298,7 +298,7 @@ describe('CCP-B3 the action-to-change-request trace (payloads; PBD §5.3 B3 acce
     ]);
     const plan = diffRows('plan', { product: product(), current: planChoices(CATALOG, 'sign', 'BUSINESS')[1]!.version, next: team, currentPlanName: 'Scale' });
     expect(plan.map((r) => [r.field, r.before, r.after, r.changed])).toEqual([
-      ['Plan', 'Sign Scale', 'Sign Team', true],
+      ['Plan', 'Scale', 'Team', true],
       ['Plan version', 'v1', 'v2', true],
       ['Price', '$299 / month', '$59 / month', true],
       ['Discount', 'None', 'None', false],

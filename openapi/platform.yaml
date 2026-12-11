@@ -4133,6 +4133,62 @@ paths:
         '503':
           $ref: '#/components/responses/CommercialPolicyUnavailable'
 
+  # PLAN-NAMES-1 Amendment A2 (LOCKED 2026-12-11). Served by apps/platform-admin.
+  /platform/commercial/catalog/plans/{planId}:
+    patch:
+      operationId: renamePlatformCommercialCatalogPlan
+      tags: [Platform Commercial Catalog]
+      summary: Rename a plan (its display label).
+      description: |
+        An Owner renames a plan. The name is a display label: the plan key, versions, prices and
+        subscriptions are not changed, and no change request is created. `expected_name` must equal the
+        stored name (409 `COMMERCIAL_CATALOG_CONFLICT` `name_changed` otherwise); the new name is unique
+        among the product's plans, case-insensitive (409 `name_taken`). Requires `platform:catalog:publish`
+        and a human principal; one `COMMERCIAL_PLAN_RENAMED` audit event in the same transaction.
+      security:
+        - BearerAuth: []
+        - CookieAccessAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CatalogPlanId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RenameCommercialCatalogPlan'
+      responses:
+        '200':
+          description: The renamed plan.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [plan]
+                properties:
+                  plan:
+                    $ref: '#/components/schemas/CommercialCatalogPlan'
+        '400':
+          $ref: '#/components/responses/CommercialCatalogValidation'
+        '401':
+          $ref: 'common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/PlatformForbidden'
+        '404':
+          $ref: '#/components/responses/CommercialCatalogNotFound'
+        '409':
+          $ref: '#/components/responses/CommercialCatalogConflict'
+        '422':
+          description: >-
+            VALIDATION_ERROR — the name is empty after trimming (`name_empty`), longer than 60 characters
+            (`name_too_long`), or repeats the product name (`name_contains_product`).
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/CommercialPolicyUnavailable'
+
   /platform/commercial/catalog/plans/{planId}/drafts:
     post:
       operationId: createPlatformCommercialCatalogDraft
@@ -12481,6 +12537,20 @@ components:
       properties:
         version:
           $ref: '#/components/schemas/CommercialCatalogVersion'
+
+    RenameCommercialCatalogPlan:
+      type: object
+      additionalProperties: false
+      required: [name, expected_name]
+      properties:
+        name:
+          type: string
+          maxLength: 200
+          description: The new name (trimmed; 1 to 60 characters after trimming).
+        expected_name:
+          type: string
+          maxLength: 200
+          description: The name the caller read; the rename is refused if it changed since.
 
     CreateCommercialCatalogDraft:
       type: object

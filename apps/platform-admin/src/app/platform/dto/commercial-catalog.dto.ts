@@ -13,6 +13,12 @@ export const UUID_SHAPE = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-f
 // plan, the editable terms, contract pricing). There is deliberately no field for the
 // currency, the billing interval (the v1 locks), the plan identity or any new term key.
 
+/** PLAN-NAMES-1 A2-1 — rename a plan (its display label). The service applies the name rules (422) and the race guard (409). */
+export class RenamePlanDto {
+  @IsString() @MaxLength(200) name!: string;
+  @IsString() @MaxLength(200) expected_name!: string;
+}
+
 export class CreateCatalogDraftDto {
   @IsString() @Matches(UUID_SHAPE, { message: 'from_version_id must be a uuid' }) from_version_id!: string;
   @IsOptional() @IsString() @MaxLength(500) note?: string;

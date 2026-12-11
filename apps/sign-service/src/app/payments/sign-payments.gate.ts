@@ -13,7 +13,7 @@ import { signStripeConnectConfig } from './sign-payments.config.js';
 //      (libs/subscription feature-availability — NOT_AVAILABLE until the PO flips it, R-8);
 //   2. configuration: SIGN_STRIPE_CONNECT_ENABLED=1 and both Connect keys are set;
 //   3. plan placement (directive §1.14 / D-1): the tenant's open Sign subscription is on
-//      Standard Professional or Enterprise (or a plan whose terms enable `sign.payments`).
+//      Business Professional or Enterprise (or a plan whose terms enable `sign.payments`).
 // The first refusal is reported as details.reason.
 
 export const SIGN_PAYMENTS_FEATURE = 'sign.payments';

@@ -78,6 +78,7 @@
     "release-manifest:selftest": "node --import jiti/register ci/scripts/release-manifest.ts --selftest",
     "verify:vocabulary": "bash scripts/verify-vocabulary.sh",
     "sign:row-copy-check": "bash scripts/verify-sign-row-copy.sh --self-test && bash scripts/verify-sign-row-copy.sh",
+    "plan-names:check": "bash scripts/verify-plan-name-literals.sh --self-test && bash scripts/verify-plan-name-literals.sh",
     "prepush": "node --import jiti/register ci/scripts/prepush.ts",
     "prepare": "git config core.hooksPath .githooks || true"
   },

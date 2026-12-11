@@ -70,7 +70,7 @@ export const CATALOG_STORAGE_CAPACITY_KEY = 'sign.storage_bytes';
 export const CATALOG_V1_CURRENCY = 'USD';
 export const CATALOG_V1_BILLING_INTERVAL = 'MONTH';
 
-export type CatalogConflictReason = 'not_draft' | 'draft_exists' | 'stale' | 'plan_mismatch' | 'contract_priced' | 'term_missing' | 'price_unit_not_applicable';
+export type CatalogConflictReason = 'not_draft' | 'draft_exists' | 'stale' | 'plan_mismatch' | 'contract_priced' | 'term_missing' | 'price_unit_not_applicable' | 'name_changed' | 'name_taken';
 
 export class CatalogDraftEditError extends Error {
   constructor(

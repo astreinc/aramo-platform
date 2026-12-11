@@ -128,11 +128,11 @@ function AccessState({ access }: { access: Exclude<TemplateAccess, 'ok'> }) {
   }
   if (access === 'upgrade') {
     return state(
-      'Templates come with Personal Standard',
+      'Templates come with a paid plan',
       <>
         <div>
           {ctx.template_plan === 'FREE_PLAN'
-            ? 'Templates aren’t included in the Free plan. Upgrade to Personal Standard to adopt Aramo templates, edit them and send from them.'
+            ? 'Templates aren’t included in the free plan. Upgrade to adopt Aramo templates, edit them and send from them.'
             : 'Templates need an active Aramo Sign plan.'}
         </div>
         <div style={{ marginTop: 14 }}>

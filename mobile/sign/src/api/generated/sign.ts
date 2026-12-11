@@ -4385,7 +4385,7 @@ export interface paths {
         };
         /**
          * The organization's payment availability and connected Stripe account.
-         * @description Requires sign:envelope:read. available is true only while sign.payments is available, Stripe Connect is configured and the plan is Standard Professional or Enterprise; unavailable_reason names the first refusal. can_manage is true for sign:settings:manage (Sign Admin).
+         * @description Requires sign:envelope:read. available is true only while sign.payments is available, Stripe Connect is configured and the plan is Business Professional or Enterprise; unavailable_reason names the first refusal. can_manage is true for sign:settings:manage (Sign Admin).
          */
         get: operations["getSenderPaymentAccount"];
         put?: never;
@@ -4797,7 +4797,7 @@ export interface components {
                 plan_key: string;
                 plan_name: string;
                 /**
-                 * @description FREE — the system-opened Free Personal subscription (no billing provider).
+                 * @description FREE — the system-opened Personal Free subscription (no billing provider).
                  * @enum {string}
                  */
                 source: "MANUAL" | "DEVELOPMENT" | "SELF_SERVICE" | "FREE";
@@ -4832,7 +4832,7 @@ export interface components {
                 /** Format: date-time */
                 export_access_until?: string | null;
             } | null;
-            /** @description Subscribed allowance status (limit — null when unlimited, unlimited, used, remaining — null when unlimited, period_start, period_end, threshold, and — only when the plan has a day window, e.g. Free Personal — daily) or { subscribed false, state }. */
+            /** @description Subscribed allowance status (limit — null when unlimited, unlimited, used, remaining — null when unlimited, period_start, period_end, threshold, and — only when the plan has a day window, e.g. Personal Free — daily) or { subscribed false, state }. */
             allowance: {
                 /** @description Personal Free v1.1 §4 — the day window (any 24 hours) on top of the monthly allowance. Absent for plans without one. */
                 daily?: {
@@ -5146,7 +5146,7 @@ export interface components {
                 id_verification?: boolean;
                 /** @description Consolidated Directive v1.0 B2 — sign.kba is available and the tenant is a BUSINESS tenant (knowledge-based questions per recipient). */
                 kba?: boolean;
-                /** @description Sign 1.14 — payment collection is available: sign.payments is available, Stripe Connect is configured and the plan is Standard Professional or Enterprise. */
+                /** @description Sign 1.14 — payment collection is available: sign.payments is available, Stripe Connect is configured and the plan is Business Professional or Enterprise. */
                 payments?: boolean;
                 /** @description Feature-Parity §1.16 (Amendment A1) — the sign.qes capability (signing through a QTSP) is available. False until the PO authorizes it. */
                 qes?: boolean;

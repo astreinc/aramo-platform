@@ -590,7 +590,7 @@ services:
       - SIGN_DISCLOSURE_VERSION
       - SIGN_POST_TERMINATION_EXPORT_DAYS
       - SIGN_SALES_CONTACT_URL
-      # A1 review — Standard Professional eligibility stays OFF until the PO
+      # A1 review — Business Professional eligibility stays OFF until the PO
       # confirms the qualifying rule (ATS_ENTITLEMENT = live ats + ACTIVE tenant);
       # commitment plans use only an explicit Stripe portal configuration whose
       # cancellation settings match the approved terms (unset ⇒ portal refused).

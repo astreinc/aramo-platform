@@ -282,7 +282,7 @@ export class SenderContextService {
   }
 
   // Business-only actions (e.g. a paid checkout): refused for every non-BUSINESS
-  // tenant whatever the Personal mode — the Free Personal plan is never purchased.
+  // tenant whatever the Personal mode — the Personal Free plan is never purchased.
   async assertBusiness(auth: AuthContextType, requestId: string): Promise<void> {
     if ((await this.tenantKind(auth.tenant_id, requestId)) !== 'BUSINESS') throw personalSendingNotEnabled(requestId);
   }

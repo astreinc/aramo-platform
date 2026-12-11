@@ -275,7 +275,7 @@ export function changedTerms(from: PlanVersionContent, to: PlanVersionContent): 
  * CONSUMED under the allowance key's advisory lock).
  *
  * Typed divergence (CI on PR #1147): recon §2.2 assumed the Free → Standard usage check passes; the
- * published Free Personal version carries `sign.forms` (5 MONTHLY), which the Personal Standard version
+ * published Personal Free version carries `sign.forms` (5 MONTHLY), which the Personal Standard version
  * does not (forms are not built: NOT_AVAILABLE in feature-availability.ts, so no usage of it exists). A
  * dropped allowance therefore has a defined treatment ONLY when the replaced row is FREE (the P-1 FREE
  * replacement) and nothing was used: nothing is stranded. A changed period kind, and every drop on any

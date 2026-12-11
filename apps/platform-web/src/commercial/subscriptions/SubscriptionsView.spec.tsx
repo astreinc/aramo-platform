@@ -91,7 +91,7 @@ describe('CCP-B3 Subscriptions workbench — rows and filters (handoff §5.3)', 
     expect(screen.getByTestId('subscriptions-count')).toHaveTextContent('2 of 2');
   });
 
-  it('CPA-W-1 (CCP-PERSONAL-ARRANGED-1) an arranged row reads "Sign Standard · Arranged (comp)", MANUAL · arranged, no commitment; still no money', async () => {
+  it('CPA-W-1 (CCP-PERSONAL-ARRANGED-1) an arranged row reads "Standard · Arranged (comp)", MANUAL · arranged, no commitment; still no money', async () => {
     const comp = row({
       ...FREE_ROW(),
       subscription_id: '0190b300-0000-7000-8000-0000000b3520',
@@ -105,9 +105,9 @@ describe('CCP-B3 Subscriptions workbench — rows and filters (handoff §5.3)', 
     renderAt();
     const t = await table();
     const [c, a] = within(t).getAllByRole('row').slice(1);
-    expect(within(c!).getByText('Sign Standard · Arranged (comp)')).toBeInTheDocument();
+    expect(within(c!).getByText('Standard · Arranged (comp)')).toBeInTheDocument();
     expect(within(c!).getByText('MANUAL · arranged')).toBeInTheDocument();
-    expect(within(a!).getByText('Sign Standard · Arranged (agreed price)')).toBeInTheDocument();
+    expect(within(a!).getByText('Standard · Arranged (agreed price)')).toBeInTheDocument();
     expect(screen.getByTestId('commercial-subscriptions').textContent).not.toMatch(/\$|USD|€/);
   });
 

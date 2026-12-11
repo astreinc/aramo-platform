@@ -58,7 +58,7 @@ export class EsignBillingReconcileWorker implements OnApplicationBootstrap, OnAp
         const t = await this.rollover.run(SIGN_PRODUCT_KEY, at);
         if (t.due > 0) this.log.log(`billing term rollover: due ${t.due}, moved ${t.moved}, skipped ${t.skipped}, failed ${t.failed}`);
       }
-      // A1 — eligibility-bound plans (Standard Professional ⇐ ATS): record lapses.
+      // A1 — eligibility-bound plans (Business Professional ⇐ ATS): record lapses.
       const e = await this.lifecycle.refreshEligibility(SIGN_PRODUCT_KEY, at);
       if (e.lapsed > 0 || e.restored > 0) this.log.warn(`plan eligibility: ${e.lapsed} lapsed, ${e.restored} restored`);
       return r.applied;

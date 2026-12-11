@@ -835,6 +835,9 @@ export {
 export {
   CATALOG_ACTION_TYPES,
   CATALOG_DRAFT_SCOPE,
+  CATALOG_RENAME_SCOPE,
+  PLAN_NAME_MAX,
+  planNameRefusal,
   CommercialCatalogError,
   CommercialCatalogService,
   type CatalogActionType,

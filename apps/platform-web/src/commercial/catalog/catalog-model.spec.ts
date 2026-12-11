@@ -39,7 +39,7 @@ describe('CCP-B2 catalog model', () => {
   });
 
   it('plan rows: latest published price, every version state, pin counts on non-draft versions', () => {
-    expect(planRow(TEAM)).toEqual({ title: 'Sign Team', price: '$59 / mo', versions: 'v1 retired · v2 published · v3 draft', counts: '1 on v1, 1 on v2' });
+    expect(planRow(TEAM)).toEqual({ title: 'Team', price: '$59 / mo', versions: 'v1 retired · v2 published · v3 draft', counts: '1 on v1, 1 on v2' });
     expect(planRow(ENTERPRISE).price).toBe('Contract only');
     expect(grandfatheringLine(TEAM)).toBe('1 tenant(s) on v1 · 1 tenant(s) on v2. Subscriptions keep their pinned version.');
   });

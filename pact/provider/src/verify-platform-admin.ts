@@ -1042,6 +1042,12 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
             );
             return { versionId: plan.versionId, checksum: plan.checksum };
           },
+          // PLAN-NAMES-1 Amendment A2 — a fresh plan the Owner may rename (its id and current name).
+          'a plan exists': async () => {
+            const plan = await freshPlan();
+            const row = await db.query<{ name: string }>(`SELECT name FROM subscription."Plan" WHERE id = $1`, [plan.planId]);
+            return { planId: plan.planId, planName: row.rows[0]!.name };
+          },
           'a plan without a draft version exists': async () => {
             const plan = await freshPlan();
             return { planId: plan.planId, versionId: plan.versionId };

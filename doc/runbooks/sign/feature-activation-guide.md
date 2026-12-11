@@ -155,7 +155,7 @@ sent keep their recorded evidence.
 ## 2. Summary table
 
 Lead times and costs are references from the vendor pack (estimates unless marked documented). "Plans"
-is the directive's placement (F Free, S Standard $10 Personal, B Standard Business $15, P Standard
+is the directive's placement (F Free, S Standard $10 Personal, B Business Standard $15, P Standard
 Professional $20, E Enterprise; B+ = B, P, E) next to what the code enforces today.
 
 | Feature | Launch key(s) | Vendor? | External lead time | Plans (directive) / code rule | Env vars (sign-service) | Blocking items now |
@@ -222,7 +222,7 @@ verification · Rollback/turn-off · Open decisions.
   1. As a Business owner on a paid plan: `GET /v1/sign/sender/context` shows `features.templates: true`;
      the Templates page lists the organization's adopted templates; create an envelope from one and send it
      to a test address.
-  2. As a Free Personal account: template routes answer 403 with `reason: templates_not_in_plan`
+  2. As a Personal Free account: template routes answer 403 with `reason: templates_not_in_plan`
      (`sender-templates.service.ts:129-133`).
   3. As the organization with nothing adopted: the list is empty (not an error).
 - **Rollback/turn-off.** Key back to `NOT_AVAILABLE` + release.
@@ -361,7 +361,7 @@ verification · Rollback/turn-off · Open decisions.
   bundle (`nginx`) and the mobile release makes the control visible; no key change.
 - **Production verification.** Send to a test address with a code; the signing page asks for it; a wrong
   code is refused and repeated wrong codes lock (`SIGNER_ACCESS_CODE_LOCKED`); the right code opens the
-  document; the certificate records the method. Repeat from a Free Personal account.
+  document; the certificate records the method. Repeat from a Personal Free account.
 - **Rollback/turn-off.** Key back + release. Confirm at flip time how envelopes already sent with a code
   behave once the key is off (look for the access-code check in the signer path).
 - **Open decisions.** None.
@@ -503,7 +503,7 @@ verification · Rollback/turn-off · Open decisions.
   except +91.
 - **Launch key.** `sign.sms_delivery` (`feature-availability.ts:56`).
 - **Plan entitlement.** **None found in code** (only the launch key; `sender-messaging.service.ts`). This
-  means any organization, including Free Personal, could send SMS once on. Directive: B+ metered. See OD-3.
+  means any organization, including Personal Free, could send SMS once on. Directive: B+ metered. See OD-3.
 - **External prerequisites (vendor pack item 1).** In the AWS console, us-east-1:
   1. Register the 10DLC brand (company) — brand first, then vetting, then campaigns.
   2. Optional brand vetting ($41.50 one-time).

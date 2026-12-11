@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { ApiError, Button, Checkbox, Input, hasScope, useOptionalToast, type Session } from '@aramo/fe-foundation';
 
-import { ChainPreview, CommercialRequestDialog, RequestField, SkeletonPanel, shortId, type CommercialDiffRow } from '../../components';
+import { ChainPreview, CommercialRequestDialog, ConfirmDialog, RequestField, SkeletonPanel, shortId, type CommercialDiffRow } from '../../components';
 import { COMMERCIAL_PERMISSIONS as CP } from '../../components/permissions';
 
 import { catalogApi, type Catalog, type CatalogActionType, type CatalogDraftEdits, type CatalogPlan, type CatalogVersion } from './catalog-api';
@@ -33,6 +33,7 @@ import {
   planRow,
   unitPriceFields,
   versionActions,
+  planTitle,
   versionTitle,
   versionsAscending,
   VERSION_PILL,
@@ -81,6 +82,8 @@ function newIdempotencyKey(): string {
 
 export function CatalogView({ session }: { readonly session: Session }) {
   const canDraft = hasScope(session, CP.catalogDraft);
+  // PLAN-NAMES-1 A2-1 — an Owner renames a plan directly (a display label; no change request).
+  const canRename = hasScope(session, CP.catalogPublish);
   const toast = useOptionalToast();
   const [params, setParams] = useSearchParams();
   const [catalog, setCatalog] = useState<Catalog | null>(null);
@@ -94,6 +97,7 @@ export function CatalogView({ session }: { readonly session: Session }) {
   const [actionError, setActionError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [dialog, setDialog] = useState<DialogState>(null);
+  const [rename, setRename] = useState<{ plan: CatalogPlan; value: string; error: string | null; busy: boolean } | null>(null);
   const [reason, setReason] = useState('');
   const [evidence, setEvidence] = useState('');
   const [typed, setTyped] = useState('');
@@ -337,6 +341,20 @@ export function CatalogView({ session }: { readonly session: Session }) {
     }
   };
 
+  const submitRename = async (): Promise<void> => {
+    if (rename === null) return;
+    const name = rename.value.trim();
+    setRename({ ...rename, busy: true, error: null });
+    try {
+      await catalogApi.renamePlan(rename.plan.id, name, rename.plan.name);
+      setRename(null);
+      await load();
+      toast.show(`Renamed to ${name}.`);
+    } catch (e) {
+      setRename((r) => (r === null ? r : { ...r, busy: false, error: errorText(e, 'The plan couldn’t be renamed. Try again.') }));
+    }
+  };
+
   const createDraft = async (from: CatalogVersion): Promise<void> => {
     if (!plan) return;
     setBusy(true);
@@ -543,7 +561,17 @@ export function CatalogView({ session }: { readonly session: Session }) {
 
               <section className="pc-card" aria-labelledby="pc-versions-title">
                 <div className="pc-card__head">
-                  <h2 id="pc-versions-title" className="pc-card__title">{`Sign ${plan.name} · versions`}</h2>
+                  <h2 id="pc-versions-title" className="pc-card__title">
+                    {`${planTitle(plan)} · versions`}
+                    {canRename ? (
+                      <>
+                        {' '}
+                        <Button unstyled type="button" className="pc-btn" data-testid="plan-rename" onClick={() => setRename({ plan, value: plan.name, error: null, busy: false })}>
+                          Rename
+                        </Button>
+                      </>
+                    ) : null}
+                  </h2>
                   <p className="pc-card__sub">{grandfatheringLine(plan)}</p>
                 </div>
                 <div className="pc-chips" role="group" aria-label="Versions">
@@ -716,6 +744,25 @@ export function CatalogView({ session }: { readonly session: Session }) {
           )}
         </>
       )}
+
+      {rename !== null ? (
+        <ConfirmDialog
+          open
+          ccp
+          onOpenChange={(o) => {
+            if (!o) setRename(null);
+          }}
+          title={`Rename · ${planTitle(rename.plan)}`}
+          consequence="The new name shows everywhere this plan appears. The plan key, versions, prices and subscriptions don’t change. Store and Stripe product names follow on the next billing-products sync."
+          error={rename.error}
+          commitLabel="Rename"
+          canCommit={rename.value.trim().length > 0 && rename.value.trim() !== rename.plan.name}
+          busy={rename.busy}
+          onCommit={() => void submitRename()}
+        >
+          <RequestField label="New name" value={rename.value} onChange={(v) => setRename((r) => (r === null ? r : { ...r, value: v }))} placeholder="Plan name" />
+        </ConfirmDialog>
+      ) : null}
 
       {newPlanOpen ? (
         <NewPlanDialog

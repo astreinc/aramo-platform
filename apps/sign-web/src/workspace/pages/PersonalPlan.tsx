@@ -135,9 +135,12 @@ export function PersonalPlanPanel({ pollMs = 3000, maxTries = 20 }: { pollMs?: n
   const upgradeKey = offer?.plan_key ?? STANDARD_PERSONAL_PLAN_KEY;
   // C3 — the plans' facts from the catalog (absent = not shown).
   const upgradePlan = plans?.find((p) => p.key === upgradeKey) ?? null;
-  const upgradeName = upgradePlan?.name ?? 'Standard';
+  // PLAN-NAMES-1 PN-3 — plan names come from the server only (no typed fallback); none known → no name.
+  const upgradeName = upgradePlan?.name?.trim() || null;
   const upgradeFacts = planFacts(upgradePlan);
-  const currentFacts = planFacts(plans?.find((p) => p.key === (planKey ?? FREE_PERSONAL_PLAN_KEY)) ?? null);
+  const currentPlan = plans?.find((p) => p.key === (planKey ?? FREE_PERSONAL_PLAN_KEY)) ?? null;
+  const currentFacts = planFacts(currentPlan);
+  const currentName = (sub?.plan_name ?? currentPlan?.name ?? '').trim();
   const freeTerms = allowanceTermsLine({
     monthly: allowance?.limit ?? null,
     daily: allowance?.daily?.limit ?? null,
@@ -174,7 +177,7 @@ export function PersonalPlanPanel({ pollMs = 3000, maxTries = 20 }: { pollMs?: n
               <strong data-testid="personal-plan-arranged">{arrangedPlanLabel(sub?.plan_name)}</strong>
             ) : (
               <>
-                <strong>{onFree ? 'Free' : (sub?.plan_name ?? 'Standard')}</strong>
+                <strong data-testid="personal-plan-name">{currentName}</strong>
                 <span className="sg-muted">{onFree ? ' · $0' : currentPrice != null ? ` · ${formatMinor(currentPrice.amount_minor, currentPrice.currency)}/month` : ''}</span>
               </>
             )}
@@ -224,7 +227,7 @@ export function PersonalPlanPanel({ pollMs = 3000, maxTries = 20 }: { pollMs?: n
       {showUpgrade ? (
         <section className="sg-card" data-testid="personal-plan-upgrade">
           <div className="sg-card__head">
-            Upgrade to {upgradeName}
+            {upgradeName !== null ? `Upgrade to ${upgradeName}` : 'Upgrade'}
             <span className="sg-card__end">
               <strong>{chosen !== undefined ? priceText(chosen.amount_minor, chosen.currency) : priceText(price, currency)}</strong>
             </span>
@@ -270,7 +273,7 @@ export function PersonalPlanPanel({ pollMs = 3000, maxTries = 20 }: { pollMs?: n
                   onClick={() => act(() => (chosen !== undefined ? billingApi.checkout(upgradeKey, true, undefined, chosen.term) : billingApi.checkout(upgradeKey, true)))}
                   data-testid="personal-plan-upgrade-btn"
                 >
-                  {busy ? 'Opening checkout…' : `Upgrade to ${upgradeName}${chosen !== undefined ? ` (${termLabel(chosen.term)})` : ''}`}
+                  {busy ? 'Opening checkout…' : `${upgradeName !== null ? `Upgrade to ${upgradeName}` : 'Upgrade'}${chosen !== undefined ? ` (${termLabel(chosen.term)})` : ''}`}
                 </Btn>
                 <p className={gateway === 'RAZORPAY' ? 'sg-note' : 'sg-help'} data-testid="personal-plan-checkout-page">
                   {checkoutPageText(gateway)}

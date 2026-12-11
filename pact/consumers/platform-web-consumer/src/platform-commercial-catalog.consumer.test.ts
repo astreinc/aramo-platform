@@ -23,6 +23,7 @@ const { boolean, eachLike, fromProviderState, integer, like, regex, uuid } = Mat
 //   GET   /platform/commercial/catalog/versions/{versionId}
 //   POST  /platform/commercial/catalog/plans/{planId}/drafts
 //   PATCH /platform/commercial/catalog/versions/{versionId}
+//   PATCH /platform/commercial/catalog/plans/{planId}   (PLAN-NAMES-1 Amendment A2: the Owner rename)
 // Request shapes are byte-aligned with apps/platform-web/src/commercial/catalog/catalog-api.ts.
 
 const provider = new PactV4({
@@ -160,6 +161,8 @@ const GATE_ROUTES: readonly GateRoute[] = [
   { name: 'POST catalog/versions/{versionId}/billing-preview', method: 'POST', path: `${CAT}/versions/${EX_VERSION_ID}/billing-preview`, scope: 'platform:catalog:read', body: { products: [] } },
   { name: 'POST catalog/plans/{planId}/billing-assets/apple-review-screenshot', method: 'POST', path: `${CAT}/plans/${EX_PLAN_ID}/billing-assets/apple-review-screenshot`, scope: 'platform:catalog:draft', body: { file_name: 'plans.png', content_type: 'image/png', content_base64: TINY_PNG } },
   { name: 'POST catalog/billing-sync/{syncId}/retry', method: 'POST', path: `${CAT}/billing-sync/${UNKNOWN_VERSION_ID}/retry`, scope: 'platform:catalog:publish' },
+  // PLAN-NAMES-1 Amendment A2 — the Owner rename.
+  { name: 'PATCH catalog/plans/{planId}', method: 'PATCH', path: `${CAT}/plans/${EX_PLAN_ID}`, scope: 'platform:catalog:publish', body: { name: 'Business Pact', expected_name: 'Pact Plan 0001' } },
 ];
 
 // ── GET /platform/commercial/catalog ──────────────────────────────────────────
@@ -535,6 +538,27 @@ describe('platform-web → POST /platform/commercial/change-requests PLAN_CREATE
       .executeTest(async (mock) => {
         const res = await call(`${mock.url}${CR}`, 'POST', platformJson('catalog_manager'), body);
         expect(res.status).toBe(400);
+      });
+  });
+});
+
+// ── PATCH /platform/commercial/catalog/plans/{planId} (PLAN-NAMES-1 Amendment A2) ─
+
+describe('platform-web → PATCH /platform/commercial/catalog/plans/{planId} (PLAN-NAMES-1 A2)', () => {
+  it('platform_owner renames a plan (200); the body carries the new name and the name the console read', async () => {
+    await provider
+      .addInteraction()
+      .given('a plan exists')
+      .uponReceiving('a plan rename by an owner')
+      .withRequest('PATCH', fromProviderState(`${CAT}/plans/\${planId}`, `${CAT}/plans/${EX_PLAN_ID}`), (b) => {
+        b.headers(platformJson('platform_owner')).jsonBody({ name: 'Business Pact', expected_name: fromProviderState('${planName}', 'Pact Plan 0001') });
+      })
+      .willRespondWith(200, (b) => {
+        b.jsonBody({ plan: { id: uuid(EX_PLAN_ID), key: like('pact-b2-plan-0001'), product_key: 'sign', name: 'Business Pact', status: like('ACTIVE'), sales_model: like('SELF_SERVICE'), sellable: boolean(false), display_order: integer(500) } });
+      })
+      .executeTest(async (mock) => {
+        const res = await call(`${mock.url}${CAT}/plans/${EX_PLAN_ID}`, 'PATCH', platformJson('platform_owner'), { name: 'Business Pact', expected_name: 'Pact Plan 0001' });
+        expect(res.status).toBe(200);
       });
   });
 });

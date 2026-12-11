@@ -265,6 +265,10 @@ export const catalogApi = {
     return apiClient.get(`${CAT}/versions/${encodeURIComponent(versionId)}`);
   },
   // platform:catalog:draft
+  /** PLAN-NAMES-1 A2-1 — an Owner renames a plan (its display label); expectedName guards a racing edit (409). */
+  renamePlan(planId: string, name: string, expectedName: string): Promise<{ plan: CatalogPlanSummary }> {
+    return apiClient.patch(`${CAT}/plans/${encodeURIComponent(planId)}`, { name, expected_name: expectedName });
+  },
   createDraft(planId: string, fromVersionId: string): Promise<{ version: CatalogVersion }> {
     return apiClient.post(`${CAT}/plans/${encodeURIComponent(planId)}/drafts`, { from_version_id: fromVersionId });
   },

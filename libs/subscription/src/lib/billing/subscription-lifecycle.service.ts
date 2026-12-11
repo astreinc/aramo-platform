@@ -84,8 +84,8 @@ export { parsePlanPrices } from './provider-price.js';
 // In-flight signing is never gated by any of this: only NEW sends read the
 // subscription (AllowanceService.reserve).
 //
-// Commercial Plans Amendment A1 — the four-plan catalog (Free Personal INACTIVE,
-// Standard Business, Standard Professional eligibility-bound to ATS, Enterprise
+// Commercial Plans Amendment A1 — the four-plan catalog (Personal Free INACTIVE,
+// Business Standard, Business Professional eligibility-bound to ATS, Enterprise
 // contact-sales and unconfigured); the commitment term is tracked apart from the
 // monthly invoice period (a cancellation inside it is flagged, never treated as
 // month-to-month); eligibility lapses are surfaced, never auto-downgraded;
@@ -1774,7 +1774,7 @@ export class SubscriptionLifecycleService {
   }
 
   /**
-   * A1 — re-check eligibility-bound plans (Standard Professional ⇐ ATS). A lapse
+   * A1 — re-check eligibility-bound plans (Business Professional ⇐ ATS). A lapse
    * is RECORDED and surfaced to the tenant and the operator; sending and the
    * current commitment are kept (no automatic downgrade or price change — that
    * is a commercial decision). Recovery clears it.

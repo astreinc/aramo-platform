@@ -6,7 +6,7 @@ import { PrismaService } from './prisma/prisma.service.js';
 import { BASE_COMPOSITION, assertProductKey, openBaseSubscription, type ProductKey } from './product-registry.js';
 
 // Aramo-Sign-Personal-Free-Launch-Directive-v1_1-LOCKED §4 — the FREE subscription
-// of a Free Personal tenant.
+// of a Personal Free tenant.
 //
 //   plan    aramo-sign-free-personal-v1 (the catalog row stays INACTIVE and not
 //           sellable: it is never offered or purchasable; FREE is a system act)
