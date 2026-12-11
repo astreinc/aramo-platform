@@ -10,6 +10,7 @@ import { isApiError } from '../../api/errors';
 import { refusalMessage } from '../../api/refusalMessages';
 import { useServices } from '../../app/ServicesContext';
 import { Button } from '../../components/Button';
+import { FEATURES } from '../../config/features';
 import { Card } from '../../components/Card';
 import { Sheet } from '../../components/Sheet';
 import { useToast } from '../../components/Toast';
@@ -31,11 +32,34 @@ import {
 } from './cloudStorage';
 
 // Ephemeral: the provider's sign-in does not share the browser's cookies.
-const defaultOpenAuth: OpenAuthSession = (url, redirect) => WebBrowser.openAuthSessionAsync(url, redirect, { preferEphemeralSession: true });
+export const defaultOpenAuth: OpenAuthSession = (url, redirect) => WebBrowser.openAuthSessionAsync(url, redirect, { preferEphemeralSession: true });
 
 function useCloudProviders(enabled: boolean) {
   const { workspace } = useServices();
   return useQuery({ queryKey: cloudKeys.all, queryFn: () => loadCloudProviders(workspace), enabled });
+}
+
+/** A3 §5.1 — one New envelope tile per offered provider (the server's list and order). */
+export interface CloudSourceTile {
+  readonly provider: CloudProviderId;
+  readonly label: string;
+  readonly connected: boolean;
+}
+
+/**
+ * SIGN-FREE-PARITY-1 A3 §5.1 — the cloud tiles of the Add documents sheet: one per provider the
+ * server offers (sender context `cloud_storage`), labelled and marked connected from the
+ * connections list. Nothing while nothing is offered, or while cloud import is off in this build.
+ */
+export function useCloudSourceTiles(enabled: boolean): readonly CloudSourceTile[] {
+  const ctx = useSenderContext();
+  const offered = FEATURES.cloudImports ? cloudProvidersOf(ctx.data) : [];
+  const providers = useCloudProviders(enabled && offered.length > 0);
+  const rows = providers.data ?? [];
+  return offered.flatMap((p) => {
+    const r = rows.find((x) => x.provider === p);
+    return r ? [{ provider: p, label: r.label, connected: r.connected }] : [];
+  });
 }
 
 function useConnect(openAuth: OpenAuthSession) {

@@ -157,6 +157,42 @@ export function cloudSizeLabel(bytes: number | null): string {
   return `${Math.max(1, Math.round(bytes / 1024))} KB`;
 }
 
+// A3 §5.5 — the spoken row label (web and app screen readers).
+
+/** "3 days ago", "yesterday", "today" — how long ago, as spoken. Empty when unknown. */
+export function spokenAge(iso: string | null, now: number = Date.now()): string {
+  if (!iso) return '';
+  const t = Date.parse(iso);
+  if (Number.isNaN(t)) return '';
+  const days = Math.floor(Math.max(0, now - t) / 86_400_000);
+  if (days === 0) return 'today';
+  if (days === 1) return 'yesterday';
+  if (days < 30) return `${days} days ago`;
+  const months = Math.floor(days / 30);
+  if (months < 12) return months === 1 ? '1 month ago' : `${months} months ago`;
+  const years = Math.floor(days / 365);
+  return years <= 1 ? '1 year ago' : `${years} years ago`;
+}
+
+/**
+ * A row's label: "Contract.pdf, 1.2 MB, modified 3 days ago, not selected". A file that cannot
+ * be added says why; a Word file says it is converted; a folder says it opens.
+ */
+export function cloudRowLabel(item: CloudPickerItem, selected: boolean, now: number = Date.now()): string {
+  if (item.kind === 'folder') return CLOUD_PICKER_COPY.open_folder(item.name);
+  const state = cloudItemState(item);
+  const age = spokenAge(item.modified_at, now);
+  return [
+    item.name,
+    cloudSizeLabel(item.size),
+    age ? `modified ${age}` : null,
+    state.converted ? CLOUD_PICKER_COPY.converted : null,
+    state.reason ? `can’t be added: ${state.reason}` : selected ? 'selected' : 'not selected',
+  ]
+    .filter((x): x is string => x !== null)
+    .join(', ');
+}
+
 export const CLOUD_PICKER_COPY = {
   or_add_from: 'Or add from',
   title: (provider: CloudProviderId) => `Add documents from ${CLOUD_PROVIDER_LABELS[provider]}`,
@@ -198,4 +234,5 @@ export const CLOUD_PICKER_COPY = {
   open_folder: (name: string) => `Open folder ${name}`,
   unselect: (name: string) => `Unselect ${name}`,
   folder_path: 'Folder path',
+  offline: 'Connect to the internet to add a file from cloud storage.',
 } as const;

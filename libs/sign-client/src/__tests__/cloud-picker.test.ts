@@ -6,11 +6,13 @@ import {
   MAX_WORD_BYTES,
   cloudItemState,
   cloudPickerFirstView,
+  cloudRowLabel,
   cloudProviderHasView,
   cloudSizeLabel,
   isCloudView,
   nextCloudSort,
   sortCloudItems,
+  spokenAge,
   toggleAllCloudPicks,
   toggleCloudPick,
   type CloudPick,
@@ -120,5 +122,16 @@ describe('views and copy', () => {
     expect(CLOUD_PICKER_COPY.add(1)).toBe('Add document');
     expect(CLOUD_PICKER_COPY.add(3)).toBe('Add 3 documents');
     expect(CLOUD_PICKER_COPY.added_meta('google_drive', 90112, true)).toBe('From Google Drive · 88 KB · Converted from Word');
+  });
+});
+
+describe('spoken row label (A3 §5.5)', () => {
+  const now = Date.parse('2026-12-11T12:00:00Z');
+  it('reads name, size, age and state', () => {
+    expect(cloudRowLabel(file('c', 'Contract.pdf', 1258291, '2026-12-08T12:00:00Z'), false, now)).toBe('Contract.pdf, 1.2 MB, modified 3 days ago, not selected');
+    expect(cloudRowLabel(file('w', 'Offer.docx', 2048, '2026-12-11T09:00:00Z'), true, now)).toBe('Offer.docx, 2 KB, modified today, Converted to PDF, selected');
+    expect(cloudRowLabel(file('b', 'Scan.pdf', MAX_PDF_BYTES + 1, null), false, now)).toBe('Scan.pdf, 25.0 MB, can’t be added: Over 25 MB');
+    expect(cloudRowLabel(folder('f', 'HR'), false, now)).toBe('Open folder HR');
+    expect(spokenAge('2026-12-10T12:00:00Z', now)).toBe('yesterday');
   });
 });

@@ -107,7 +107,7 @@ export async function uploadWithRetry(
   throw last;
 }
 
-function revisionOf(etag: string | null): number | null {
+export function revisionOf(etag: string | null): number | null {
   return parseEtag(etag)?.revision ?? null;
 }
 

@@ -562,6 +562,8 @@ export {
   toggleCloudPick,
   toggleAllCloudPicks,
   cloudSizeLabel,
+  cloudRowLabel,
+  spokenAge,
   type CloudView,
   type CloudPickerItem,
   type CloudItemState,

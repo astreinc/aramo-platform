@@ -3,7 +3,7 @@
 // of the last response; the server answers 428 without it (native) and 412
 // revision_mismatch on a stale one. Idempotency (M-A3 §8): document upload carries one
 // Idempotency-Key per document, reused on every retry.
-import type { FieldCondition } from '@aramo/sign-client';
+import type { CloudProviderId, FieldCondition } from '@aramo/sign-client';
 
 import { ApiError, isApiError } from '../../api/errors';
 import type { paths } from '../../api/generated/sign';
@@ -56,6 +56,12 @@ export interface UploadInput {
   readonly importFields?: boolean;
   /** FIELD-PARITY-2 A-3 — turn {{…}} text tags into fields (sent only when true). */
   readonly applyTextTags?: boolean;
+}
+
+export interface CloudImportInput {
+  readonly provider: CloudProviderId;
+  readonly fileId: string;
+  readonly idempotencyKey: string;
 }
 
 /** FIELD-PARITY-1 P2-5 / P2-6 — what an opted-in upload created and why anything was skipped. */
@@ -136,6 +142,11 @@ export interface SenderApi {
     },
   ): Promise<Versioned>;
   upload(id: string, ifMatch: string, input: UploadInput): Promise<UploadedDocument>;
+  /**
+   * SIGN-FREE-PARITY-1 A3 §5 — add one file from connected cloud storage. The server fetches it
+   * and runs the SAME upload as `upload` (If-Match, Idempotency-Key, Word conversion, safe PDF).
+   */
+  cloudImport(id: string, ifMatch: string, input: CloudImportInput): Promise<UploadedDocument>;
   removeDocument(id: string, ifMatch: string, documentId: string): Promise<Versioned>;
   putRecipients(
     id: string,
@@ -184,6 +195,31 @@ export interface IssuedSigningSession {
   readonly expiresAt: string;
 }
 
+type UploadResponse =
+  paths['/v1/sign/sender/envelopes/{id}/documents']['post']['responses']['201']['content']['application/json'];
+
+/** The upload's answer (a device upload and a cloud import answer the same). */
+function uploadedOf(out: UploadResponse): UploadedDocument {
+  const fi = out.field_import;
+  return {
+    id: out.id,
+    title: out.title,
+    pages: out.pages
+      .map((p) => ({ width: p.width ?? 0, height: p.height ?? 0 }))
+      .filter((p) => p.width > 0 && p.height > 0),
+    ...(out.attachments_removed !== undefined && out.attachments_removed > 0 ? { attachmentsRemoved: out.attachments_removed } : {}),
+    ...(fi
+      ? {
+          fieldImport: {
+            fields: fi.fields,
+            warnings: fi.warnings.map((w) => ({ code: w.code, message: w.message })),
+            stripped: fi.stripped,
+          },
+        }
+      : {}),
+  };
+}
+
 export function createSenderApi(workspace: WorkspaceClient): SenderApi {
   return {
     async detail(id) {
@@ -220,24 +256,16 @@ export function createSenderApi(workspace: WorkspaceClient): SenderApi {
         ifMatch,
         idempotencyKey: input.idempotencyKey,
       });
-      const fi = out.field_import;
-      return {
-        id: out.id,
-        title: out.title,
-        pages: out.pages
-          .map((p) => ({ width: p.width ?? 0, height: p.height ?? 0 }))
-          .filter((p) => p.width > 0 && p.height > 0),
-        ...(out.attachments_removed !== undefined && out.attachments_removed > 0 ? { attachmentsRemoved: out.attachments_removed } : {}),
-        ...(fi
-          ? {
-              fieldImport: {
-                fields: fi.fields,
-                warnings: fi.warnings.map((w) => ({ code: w.code, message: w.message })),
-                stripped: fi.stripped,
-              },
-            }
-          : {}),
-      };
+      return uploadedOf(out);
+    },
+    async cloudImport(id, ifMatch, input) {
+      const out = await workspace.call('/v1/sign/sender/envelopes/{id}/documents/cloud-import', 'post', {
+        path: { id },
+        body: { provider: input.provider, file_id: input.fileId },
+        ifMatch,
+        idempotencyKey: input.idempotencyKey,
+      });
+      return uploadedOf(out);
     },
     async removeDocument(id, ifMatch, documentId) {
       return versioned(

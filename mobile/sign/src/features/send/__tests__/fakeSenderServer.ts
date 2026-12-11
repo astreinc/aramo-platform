@@ -53,6 +53,10 @@ export function fakeSenderServer(
     networkDownUploads?: number;
     /** PDF-ATTACH-1 — every upload answers that this many attached files were removed. */
     attachmentsRemoved?: number;
+    /** SIGN-FREE-PARITY-1 A3 — cloud file names by id (POST …/documents/cloud-import). */
+    cloudFiles?: Record<string, string>;
+    /** SIGN-FREE-PARITY-1 A3 — cloud files the import refuses, by id. */
+    refuseCloudFiles?: Record<string, { readonly status: number; readonly reason: string }>;
   } = {},
 ) {
   let storageFull = opts.storageFull === true;
@@ -275,6 +279,24 @@ export function fakeSenderServer(
         dropped = true;
         throw new Error('connection reset');
       }
+      return { status: 201, body: doc };
+    }
+    // SIGN-FREE-PARITY-1 A3 — the server fetches the file and runs the same upload (If-Match).
+    if (rest === '/documents/cloud-import' && r.method === 'POST') {
+      if (pre) return pre;
+      const fileId = String(r.body?.['file_id']);
+      const refused = opts.refuseCloudFiles?.[fileId];
+      if (refused) return refuse(refused.status, refused.reason);
+      const name = opts.cloudFiles?.[fileId] ?? `${fileId}.pdf`;
+      const doc = {
+        id: `doc-${++seq}`,
+        title: name.replace(/\.(pdf|docx|doc)$/i, ''),
+        page_count: 1,
+        pages: [{ width: 612, height: 792 }],
+        ...(opts.attachmentsRemoved !== undefined ? { attachments_removed: opts.attachmentsRemoved } : {}),
+      };
+      env.documents.push({ id: doc.id, title: doc.title });
+      env.revision += 1;
       return { status: 201, body: doc };
     }
     if (pre) return pre;

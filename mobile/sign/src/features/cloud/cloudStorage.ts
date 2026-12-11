@@ -13,7 +13,9 @@ import {
   type CloudProviderId,
 } from '@aramo/sign-client';
 
+import { isApiError } from '../../api/errors';
 import type { components } from '../../api/generated/sign';
+import { refusalMessage } from '../../api/refusalMessages';
 import { fillPath } from '../../api/types';
 import type { WorkspaceClient } from '../../api/workspaceClient';
 
@@ -64,6 +66,23 @@ export async function saveSignedCopyToCloud(workspace: WorkspaceClient, envelope
   });
   if (!r.data) throw new Error('empty cloud export response');
   return r.data;
+}
+
+/**
+ * SIGN-FREE-PARITY-1 A3 §5.1 — a "Connect" tile: connect, and say whether the picker can open.
+ * The words for a cancelled or failed connect are Account → Connected storage's.
+ */
+export async function connectForImport(
+  workspace: WorkspaceClient,
+  provider: CloudProviderId,
+  openAuth: OpenAuthSession,
+): Promise<{ readonly connected: boolean; readonly message: string | null }> {
+  try {
+    const outcome = await connectCloudProvider(workspace, provider, openAuth);
+    return { connected: outcome === 'connected', message: outcome === 'connected' ? null : connectOutcomeMessage(outcome, provider) };
+  } catch (e) {
+    return { connected: false, message: isApiError(e) ? refusalMessage(e) : CLOUD_STORAGE_COPY.failed };
+  }
 }
 
 export function connectOutcomeMessage(outcome: ConnectOutcome, provider: CloudProviderId): string | null {
