@@ -336,7 +336,8 @@ describe('PersonalPlanPanel — a plan arranged with Aramo', () => {
     );
     vi.stubGlobal('fetch', fetch);
     render(<PersonalPlanPanel />);
-    expect(await screen.findByTestId('personal-plan-upgrade')).toHaveTextContent('Upgrade to Standard');
+    // PLAN-NAMES-1 PN-3 — this catalog is empty, so no plan name is shown (never a typed fallback).
+    expect(await screen.findByTestId('personal-plan-upgrade')).toHaveTextContent(/^Upgrade\$10\/month/);
     expect(screen.getByTestId('personal-plan-arranged')).toHaveTextContent('Standard · arranged with Aramo');
     fireEvent.click(await screen.findByTestId('personal-plan-terms-agree'));
     fireEvent.click(screen.getByTestId('personal-plan-upgrade-btn'));

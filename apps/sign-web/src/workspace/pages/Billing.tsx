@@ -19,7 +19,7 @@ import { UsageCharges } from './UsageCharges';
 //
 // Commercial Plans Amendment A1 — the four-plan catalog: list prices with their
 // commitment and tax wording; a comparison price only when the backend marks it
-// substantiated; Standard Professional only for ATS-eligible organizations;
+// substantiated; Business Professional only for ATS-eligible organizations;
 // Enterprise is "Contact sales"; unlimited usage is a count without a ceiling;
 // storage is metered against the plan; terms are offered only once approved.
 // A1 review: a plan entitlement that is not yet built (templates, forms, AI
@@ -554,7 +554,7 @@ export function BillingPanel({ onSending, pollMs = 3000 }: { onSending?: () => v
               ) : null}
               {sub.eligibility_state === 'LAPSED' ? (
                 <div className="sg-note" data-testid="billing-eligibility-lapsed">
-                  This plan requires an Aramo ATS subscription, which is no longer active. Sending continues; contact Aramo or change to Standard Business.
+                  This plan requires an Aramo ATS subscription, which is no longer active. Sending continues; contact Aramo or choose another plan.
                 </div>
               ) : null}
               {sub.status === 'CANCELED' ? (

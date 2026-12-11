@@ -9622,7 +9622,7 @@ paths:
       summary: The organization's payment availability and connected Stripe account.
       description: >-
         Requires sign:envelope:read. available is true only while sign.payments is available, Stripe
-        Connect is configured and the plan is Standard Professional or Enterprise; unavailable_reason
+        Connect is configured and the plan is Business Professional or Enterprise; unavailable_reason
         names the first refusal. can_manage is true for sign:settings:manage (Sign Admin).
       tags: [sender]
       security:
@@ -10658,7 +10658,7 @@ components:
             source:
               type: string
               enum: [MANUAL, DEVELOPMENT, SELF_SERVICE, FREE]
-              description: FREE — the system-opened Free Personal subscription (no billing provider).
+              description: FREE — the system-opened Personal Free subscription (no billing provider).
             status:
               type: string
               enum: [TRIALING, ACTIVE, PAST_DUE, CANCELED, INCOMPLETE]
@@ -10714,7 +10714,7 @@ components:
           type: object
           description: >
             Subscribed allowance status (limit — null when unlimited, unlimited, used, remaining — null when unlimited,
-            period_start, period_end, threshold, and — only when the plan has a day window, e.g. Free Personal — daily)
+            period_start, period_end, threshold, and — only when the plan has a day window, e.g. Personal Free — daily)
             or { subscribed false, state }.
           properties:
             daily:
@@ -11257,7 +11257,7 @@ components:
               type: boolean
               description: >-
                 Sign 1.14 — payment collection is available: sign.payments is available, Stripe Connect is
-                configured and the plan is Standard Professional or Enterprise.
+                configured and the plan is Business Professional or Enterprise.
             qes:
               type: boolean
               description: Feature-Parity §1.16 (Amendment A1) — the sign.qes capability (signing through a QTSP) is available. False until the PO authorizes it.
