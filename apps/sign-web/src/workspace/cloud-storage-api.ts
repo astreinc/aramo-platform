@@ -1,5 +1,5 @@
 import { apiClient } from '@aramo/fe-foundation';
-import type { CloudProviderId } from '@aramo/sign-client';
+import type { CloudProviderId, CloudView } from '@aramo/sign-client';
 
 import type { UploadedDocument } from './api';
 
@@ -44,6 +44,10 @@ export interface CloudItemsQuery {
   q?: string | null;
   cursor?: string | null;
   folders?: boolean;
+  /** WEB-WORD-1 / A3 — list Word files too (the web uploads Word when the server converts it). */
+  include_word?: boolean;
+  /** A3 §6 — Recent or Shared with me instead of a folder (providers in CLOUD_PROVIDER_VIEWS). */
+  view?: CloudView | null;
 }
 
 export const cloudApi = {
@@ -58,6 +62,8 @@ export const cloudApi = {
     if (q.q) p.set('q', q.q);
     if (q.cursor) p.set('cursor', q.cursor);
     if (q.folders === true) p.set('folders', '1');
+    if (q.include_word === true) p.set('include_word', '1');
+    if (q.view) p.set('view', q.view);
     const qs = p.toString();
     return apiClient.get<CloudItemsPage>(`${BASE}/cloud-storage/${enc(provider)}/items${qs ? `?${qs}` : ''}`);
   },

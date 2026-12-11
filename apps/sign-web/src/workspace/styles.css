@@ -1304,3 +1304,340 @@ a.sg-row:hover {
   padding-left: 30px;
   font-weight: 400;
 }
+
+/* SIGN-FREE-PARITY-1 A3 §4 — the cloud picker (envelope wizard → Add documents). */
+.sg-cpick__status {
+  margin-left: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent);
+}
+.tc-dialog__content--xl:has(.sg-cpick) {
+  width: min(980px, calc(100vw - 32px));
+  max-width: none;
+}
+.sg-cpick {
+  display: flex;
+  height: min(520px, calc(100vh - 260px));
+  min-height: 300px;
+  margin: -4px 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.sg-cpick__rail {
+  flex: 0 0 200px;
+  background: var(--bg);
+  border-right: 1px solid var(--line);
+  padding: 10px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow-y: auto;
+}
+.sg-cpick__railhead {
+  margin: 14px 8px 4px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.sg-cpick__place {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  border: 0;
+  background: none;
+  padding: 8px 10px;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 14px;
+  color: var(--ink);
+  cursor: pointer;
+  text-align: left;
+}
+.sg-cpick__place:hover {
+  background: var(--surface);
+}
+.sg-cpick__place[aria-current='true'] {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+.sg-cpick__main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.sg-cpick__banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  background: var(--warnbg);
+  color: var(--warn);
+}
+.sg-cpick__tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+}
+.sg-cpick__crumbs {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+}
+.sg-cpick__sep {
+  color: var(--faint);
+  padding: 0 2px;
+}
+.sg-cpick__crumb {
+  border: 0;
+  background: none;
+  padding: 4px 6px;
+  border-radius: 6px;
+  font: inherit;
+  font-size: 14px;
+  color: var(--accent);
+  cursor: pointer;
+}
+.sg-cpick__crumb--here {
+  color: var(--ink);
+  font-weight: 600;
+  cursor: default;
+}
+.sg-cpick__search {
+  height: 36px;
+  width: 260px;
+  max-width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--muted);
+  background: var(--surface);
+}
+.sg-cpick__search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  font: inherit;
+  font-size: 14px;
+  color: var(--ink);
+  background: transparent;
+}
+.sg-cpick__search button {
+  border: 0;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+  padding: 2px;
+}
+.sg-cpick__scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.sg-cpick__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.sg-cpick__table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--surface);
+  text-align: left;
+  font-weight: 600;
+  font-size: 12.5px;
+  color: var(--muted);
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+}
+.sg-cpick__table td {
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+.sg-cpick__sort {
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.sg-cpick__row:hover {
+  background: var(--bg);
+}
+.sg-cpick__row--on,
+.sg-cpick__row--on:hover {
+  background: var(--accent-soft);
+}
+.sg-cpick__namecell {
+  max-width: 0;
+  width: 100%;
+}
+.sg-cpick__namecell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sg-cpick__name {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  color: var(--ink);
+  cursor: pointer;
+  text-align: left;
+}
+.sg-cpick__nm {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sg-cpick__badge {
+  flex: none;
+  height: 20px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 7px;
+  border-radius: 10px;
+  font-size: 11.5px;
+  font-weight: 600;
+  background: var(--bg);
+  color: var(--muted);
+}
+.sg-cpick__badge--bad {
+  background: var(--badbg);
+  color: var(--bad);
+}
+.sg-cpick__empty {
+  padding: 40px 16px;
+  text-align: center;
+}
+.sg-cpick__notice {
+  margin: 0;
+  padding: 8px 14px;
+  border-top: 1px solid var(--line);
+  background: var(--warnbg);
+  color: var(--warn);
+  font-size: 13px;
+}
+.sg-cpick__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+}
+.sg-cpick__sel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.sg-cpick__pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  max-width: 200px;
+  padding: 0 4px 0 10px;
+  border-radius: 13px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 13px;
+}
+.sg-cpick__pill span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sg-cpick__pill button {
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  width: 20px;
+  height: 20px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+}
+.sg-cpick__link {
+  border: 0;
+  background: none;
+  color: var(--accent);
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+}
+.sg-cpick__bar {
+  display: block;
+  height: 4px;
+  margin-top: 6px;
+  border-radius: 2px;
+  background: var(--line);
+  overflow: hidden;
+}
+.sg-cpick__bar i {
+  display: block;
+  height: 100%;
+  width: 40%;
+  background: var(--accent);
+  animation: sg-cpick-slide 1.2s ease-in-out infinite;
+}
+@keyframes sg-cpick-slide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}
+@media (max-width: 720px) {
+  .sg-cpick {
+    flex-direction: column;
+    height: calc(100vh - 240px);
+  }
+  .sg-cpick__rail {
+    flex: none;
+    flex-direction: row;
+    overflow-x: auto;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .sg-cpick__railhead {
+    display: none;
+  }
+  .sg-cpick__place {
+    width: auto;
+    white-space: nowrap;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sg-cpick__bar i {
+    animation: none;
+    width: 100%;
+  }
+}

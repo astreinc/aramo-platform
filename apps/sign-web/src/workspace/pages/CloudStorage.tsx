@@ -3,19 +3,19 @@ import { CLOUD_EXPORT_FOLDER, CLOUD_PROVIDER_LABELS, CLOUD_STORAGE_COPY, cloudCo
 import { useCallback, useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 
-import { errorMessage, type UploadedDocument } from '../api';
+import { errorMessage } from '../api';
 import { cloudApi, navigateTo, type CloudApi, type CloudItem, type CloudProviderRow } from '../cloud-storage-api';
 import { Bare, Btn, ErrorBox, Icon, LinkBtn, Loading, TextIn, fmtBytes, fmtDate } from '../ui';
 import { useWorkspace } from '../workspace';
 
-// SIGN-FREE-PARITY-1 S6 (FP-R7) — cloud storage on the web: Settings → Connected storage,
-// "From cloud storage" in the envelope wizard, and "Save to …" on a completed envelope. Every
+// SIGN-FREE-PARITY-1 S6 (FP-R7) — cloud storage on the web: Settings → Connected storage and
+// "Save to …" on a completed envelope (adding documents in the wizard: CloudPicker.tsx, A3). Every
 // button shows only while the sender context lists a provider (`cloud_storage`, server-decided;
 // empty while dark). Connecting is a full-page trip: this page → the provider's sign-in →
 // sign-service → back here with ?cloud_storage=connected|cancelled|failed.
 
 /** The connect result in this page's address, shown once and then removed from the address. */
-function useConnectResult(): { status: 'connected' | 'cancelled' | 'failed'; provider: CloudProviderId | null } | null {
+export function useConnectResult(): { status: 'connected' | 'cancelled' | 'failed'; provider: CloudProviderId | null } | null {
   const location = useLocation();
   const navigate = useNavigate();
   const [result] = useState(() => cloudConnectResultOf(location.search));
@@ -38,7 +38,7 @@ function connectNotice(r: ReturnType<typeof useConnectResult>): { ok: boolean; t
   return { ok: false, text: CLOUD_STORAGE_COPY.failed };
 }
 
-async function startConnect(api: CloudApi, provider: CloudProviderId, returnPath: string, go: (url: string) => void): Promise<void> {
+export async function startConnect(api: CloudApi, provider: CloudProviderId, returnPath: string, go: (url: string) => void): Promise<void> {
   const { authorize_url } = await api.connect(provider, returnPath);
   go(authorize_url);
 }
@@ -276,108 +276,6 @@ function ProviderChooser({ rows, onOpen, onConnect, busy }: { rows: CloudProvide
         </li>
       ))}
     </ul>
-  );
-}
-
-// ── Envelope wizard: "From cloud storage" ────────────────────────────────────
-
-export function CloudImportButton({
-  envelopeId,
-  onImported,
-  api = cloudApi,
-  go = navigateTo,
-}: {
-  /** The envelope, or (DRAFT-LAZY-1) a getter that creates it on the first import. */
-  envelopeId: string | (() => Promise<string>);
-  /** The imported document (its attached-files count included, PDF-ATTACH-1) and the cloud file name. */
-  onImported: (uploaded: UploadedDocument, name: string) => void | Promise<void>;
-  api?: CloudApi;
-  go?: (url: string) => void;
-}) {
-  const { ctx } = useWorkspace();
-  const { pathname } = useLocation();
-  const offered = cloudProvidersOf(ctx);
-  const result = useConnectResult();
-  const [open, setOpen] = useState(result?.status === 'connected' && result.provider !== null);
-  const [rows, setRows] = useState<CloudProviderRow[] | null>(null);
-  const [provider, setProvider] = useState<CloudProviderId | null>(result?.status === 'connected' ? result.provider : null);
-  const [busy, setBusy] = useState('');
-  const [error, setError] = useState<string | null>(result !== null && result.status !== 'connected' ? connectNotice(result)?.text ?? null : null);
-
-  useEffect(() => {
-    if (!open) return;
-    api.list().then(setRows, (e: unknown) => setError(errorMessage(e)));
-  }, [open, api]);
-
-  if (offered.length === 0) return null;
-
-  const pick = async (f: CloudItem) => {
-    if (provider === null) return;
-    setBusy(`Adding ${f.name}…`);
-    setError(null);
-    try {
-      const uploaded = await api.importFile(typeof envelopeId === 'string' ? envelopeId : await envelopeId(), provider, f.id);
-      setOpen(false);
-      setProvider(null);
-      await onImported(uploaded, f.name);
-    } catch (e) {
-      // The grant was revoked or expired: back to the provider list to connect again.
-      if (e instanceof ApiError && e.status === 409) setProvider(null);
-      setError(errorMessage(e));
-    } finally {
-      setBusy('');
-    }
-  };
-  const connect = async (p: CloudProviderId) => {
-    setBusy('…');
-    try {
-      await startConnect(api, p, pathname, go);
-    } catch (e) {
-      setError(errorMessage(e));
-      setBusy('');
-    }
-  };
-
-  return (
-    <>
-      <Btn onClick={() => setOpen(true)} data-testid="from-cloud-storage">
-        {CLOUD_STORAGE_COPY.from_cloud}
-      </Btn>
-      <Dialog
-        open={open}
-        onOpenChange={(o) => {
-          setOpen(o);
-          if (!o) {
-            setProvider(null);
-            setError(null);
-          }
-        }}
-        title={provider === null ? CLOUD_STORAGE_COPY.choose_provider : CLOUD_STORAGE_COPY.choose_file}
-        size="md"
-        footer={
-          <>
-            {provider !== null ? <Btn onClick={() => setProvider(null)}>Back</Btn> : null}
-            <Btn onClick={() => setOpen(false)}>Cancel</Btn>
-          </>
-        }
-      >
-        {error !== null ? <ErrorBox>{error}</ErrorBox> : null}
-        {busy !== '' && busy !== '…' ? (
-          <p role="status" className="sg-muted">
-            {busy}
-          </p>
-        ) : null}
-        {provider === null ? (
-          rows === null ? (
-            <Loading />
-          ) : (
-            <ProviderChooser rows={rows} busy={busy !== ''} onOpen={setProvider} onConnect={(p) => void connect(p)} />
-          )
-        ) : (
-          <Browser api={api} provider={provider} mode="file" busy={busy !== ''} onPickFile={(f) => void pick(f)} />
-        )}
-      </Dialog>
-    </>
   );
 }
 
