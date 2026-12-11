@@ -1,4 +1,4 @@
-// Commercial Plans Amendment A1 — plan eligibility (Standard Professional needs a
+// Commercial Plans Amendment A1 — plan eligibility (Business Professional needs a
 // qualifying Aramo ATS subscription). The authoritative ATS entitlement lives
 // outside the subscription library; the composing service binds this port. With
 // no binding every eligibility-bound plan is NOT eligible (fail closed).

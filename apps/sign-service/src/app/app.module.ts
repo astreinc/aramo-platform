@@ -223,7 +223,7 @@ import { StripeConnectPaymentProvider } from './payments/stripe-connect-payment.
     // M-A7 §3 — the public privacy request emails its one-time ownership link.
     MailerModule,
     // Multi-Provider directive §B — the plan/subscription allowance authority.
-    // A1 — Standard Professional eligibility reads the live ATS entitlement.
+    // A1 — Business Professional eligibility reads the live ATS entitlement.
     SubscriptionModule.forRoot({
       imports: [EntitlementModule, IdentityCoreModule],
       // Sign Signup A1 §2.6 — checkout reads the (US) organization billing profile.

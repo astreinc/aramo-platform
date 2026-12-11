@@ -10,9 +10,9 @@ Each of these needs separate authorization: deploying, live keys, charging cards
 
 | Plan | Key | Price | Term | E-Signs / forms | Templates | Storage | State |
 |---|---|---|---|---|---|---|---|
-| Free Personal | `aramo-sign-free-personal-v1` | $0 | month to month | 5 / 5 per month | 1 | 15 MiB | **INACTIVE**: Personal sending held; PO decisions pending |
-| Standard Business | `aramo-sign-standard-business-v1` | $20/month | 12-month commitment, billed monthly | unlimited | unlimited | 10 GiB | sellable |
-| Standard Professional | `aramo-sign-standard-professional-v1` | $15/month | 12-month commitment, billed monthly | unlimited | unlimited | 25 GiB | sellable to organizations with the `ats` entitlement |
+| Personal Free | `aramo-sign-free-personal-v1` | $0 | month to month | 5 / 5 per month | 1 | 15 MiB | **INACTIVE**: Personal sending held; PO decisions pending |
+| Business Standard | `aramo-sign-standard-business-v1` | $20/month | 12-month commitment, billed monthly | unlimited | unlimited | 10 GiB | sellable |
+| Business Professional | `aramo-sign-standard-professional-v1` | $15/month | 12-month commitment, billed monthly | unlimited | unlimited | 25 GiB | sellable to organizations with the `ats` entitlement |
 | Enterprise | `aramo-sign-enterprise-v1` | contact sales | contract | — | — | — | nothing configured (contracted per agreement) |
 | (operator) | `aramo-sign-included-v1` | — | — | 100 per month | — | not limited | pre-catalog; existing MANUAL subscriptions only; not offered |
 
@@ -61,7 +61,7 @@ Each of these needs separate authorization: deploying, live keys, charging cards
 
 **Subscriptions and sending**
 - A subscription opens only from Stripe's verified state, re-fetched before it is applied. The checkout initiator receives `esign_owner` only if they hold `org_admin` or `tenant_owner`.
-- **Standard Professional:** D16 is resolved (entitlement-based, see the register). The production switch stays OFF until activation is authorized. The platform can prove the live `ats` entitlement on an ACTIVE tenant, but not that the ATS relationship is paid: ATS has no commercial subscription record. With `SIGN_PROFESSIONAL_ELIGIBILITY=ATS_ENTITLEMENT`, checkout requires both. A later lapse is recorded as `eligibility_state = LAPSED`. Sending and the commitment are kept and the lapse is shown to the tenant and the operator. There is no automatic downgrade or price change.
+- **Business Professional:** D16 is resolved (entitlement-based, see the register). The production switch stays OFF until activation is authorized. The platform can prove the live `ats` entitlement on an ACTIVE tenant, but not that the ATS relationship is paid: ATS has no commercial subscription record. With `SIGN_PROFESSIONAL_ELIGIBILITY=ATS_ENTITLEMENT`, checkout requires both. A later lapse is recorded as `eligibility_state = LAPSED`. Sending and the commitment are kept and the lapse is shown to the tenant and the operator. There is no automatic downgrade or price change.
 - **Billing portal for commitment plans:** refused (`PORTAL_NOT_CONFIGURED`) unless `STRIPE_PORTAL_CONFIGURATION` names a Stripe portal configuration whose cancellation settings match the approved annual terms. This prevents the default portal from implying month-to-month cancellation.
 - **Commitment:** `commitment_end` is the anchor plus 12 months, tracked separately from the monthly `current_period_end`. Cancelling inside the commitment sets `cancel_requested_within_commitment` for follow-up. No fee is applied.
 - **Past due:** sending continues for `BILLING_PAST_DUE_GRACE_DAYS` (default 7), then stops. `unpaid` or `paused` stops at once. `canceled` ends the subscription. Envelopes already sent can always be signed and downloaded.
@@ -76,8 +76,8 @@ Each of these needs separate authorization: deploying, live keys, charging cards
 ## Stripe setup (test mode)
 
 1. Two products, each with one recurring **monthly** USD price:
-   - Standard Business, $20.00;
-   - Standard Professional, $15.00.
+   - Business Standard, $20.00;
+   - Business Professional, $15.00.
 
    The Stripe amount must equal the catalog list price.
 2. **Billing portal:** create a dedicated portal configuration (payment method, invoices) whose cancellation settings follow the approved annual terms (D4), and set `STRIPE_PORTAL_CONFIGURATION=bpc_…`. Without it the portal stays refused for commitment plans.
@@ -103,7 +103,7 @@ Each of these needs separate authorization: deploying, live keys, charging cards
    - `GET /v1/signup/sign/terms` returns 404 (signup dark).
 4. Test-mode end to end:
    - an org admin on esign.aramo.ai sees the setup page;
-   - Standard Business → Stripe test card → "Confirming…" → Active;
+   - Business Standard → Stripe test card → "Confirming…" → Active;
    - the console opens;
    - send 101 or more envelopes: none is refused;
    - upload a document and watch the storage meter.
@@ -121,13 +121,13 @@ Stripe's vendor-defined identifiers appear only in `libs/subscription/src/lib/bi
 
 | # | Decision | Owner | Blocks | Current safe state |
 |---|---|---|---|---|
-| D1 | Free Personal: do the 5 E-Signs and 5 forms reset monthly? Trial policy? | PO | Free Personal activation | catalogued INACTIVE, monthly as recommended |
-| D2 | Personal-product sending authorization | PO / Lead | Free Personal | refused server-side |
+| D1 | Personal Free: do the 5 E-Signs and 5 forms reset monthly? Trial policy? | PO | Personal Free activation | catalogued INACTIVE, monthly as recommended |
+| D2 | Personal-product sending authorization | PO / Lead | Personal Free | refused server-side |
 | D3 | Substantiation of the $30 reference price | PO / Legal | showing a comparison price | stored, not shown |
 | D4 | Annual terms: auto-renewal, cancellation notice, early termination, refunds; the Stripe portal cancellation setting | PO / Legal | live charging | commitment tracked; early cancel flagged; no fee |
 | D5 | Terms of Service, Privacy Policy and DPA, consent disclosure v2, retention policy: legal approval and publication URLs | Legal / PO | live charging, public signup, disclosure v2 | all DRAFT; nothing presented for acceptance |
 | D6 | Retention durations and the post-termination export window (90 days proposed) | Legal | export-window enforcement | unset; no deletion of any kind |
-| D7 | Standard Professional when ATS lapses: keep to term end, auto-move to Business, or contact? | PO | — | LAPSED flagged; plan and sending kept |
+| D7 | Business Professional when ATS lapses: keep to term end, auto-move to Business, or contact? | PO | — | LAPSED flagged; plan and sending kept |
 | D8 | Astre's existing MANUAL `aramo-sign-included-v1` (100/month): keep until it self-subscribes, or move it to unlimited? | PO | — | unchanged (100/month) until Astre subscribes |
 | D9 | Storage units: binary (MiB/GiB) chosen as the reading that never under-delivers | PO | — | binary |
 | D10 | Fair-use / anti-abuse policy text for unlimited plans | Legal / PO | public paid launch | metering only; no numeric limit |
@@ -136,7 +136,7 @@ Stripe's vendor-defined identifiers appear only in `libs/subscription/src/lib/bi
 | D13 | AI assist summary: build, data-processing disclosure, provider | PO / Lead | marketing the feature | catalogued, not built |
 | D14 | Operator capability grant/revoke and operator-opened subscriptions | Lead / PO | — | not built (read-only operator view) |
 | D15 | Host binding `enforce`; KMS evidence key and dedicated bucket (Terraform; `doc4-esign.tf:18`) | Lead / infra | hardening | `log` mode; software signer |
-| D16 | ~~What qualifies as an ATS subscription for Standard Professional~~ **RESOLVED 2026-10-19** (Lead ruling): for V1, an active ATS **entitlement** qualifies. It is explicitly entitlement-based, not verified paid ATS billing. `SIGN_PROFESSIONAL_ELIGIBILITY=ATS_ENTITLEMENT` is the approved policy value. | Lead | — | production setting stays OFF until activation authorization |
+| D16 | ~~What qualifies as an ATS subscription for Business Professional~~ **RESOLVED 2026-10-19** (Lead ruling): for V1, an active ATS **entitlement** qualifies. It is explicitly entitlement-based, not verified paid ATS billing. `SIGN_PROFESSIONAL_ELIGIBILITY=ATS_ENTITLEMENT` is the approved policy value. | Lead | — | production setting stays OFF until activation authorization |
 | D17 | ~~Meaning of "team collaboration"~~ **RESOLVED 2026-10-19** (Lead ruling): the shared Business Tenant workspace with existing backend role-based access. Authorized users collaborate through the document and envelope operations they are permitted. No real-time co-editing, comments or advanced approval workflows are promised. | Lead | — | advertised as built (the shared workspace only) |
 | D18 | ~~Stripe portal configuration for commitment plans~~ **RESOLVED 2026-10-19** (Lead ruling): the portal must use an explicitly configured cancellation policy consistent with the 12-month commitment, failing closed when absent. No automatic early termination, no invented fees, no silent month-to-month cancellation. **Open qualification:** the checkout agreement (the approved Terms plus checkout acceptance evidence) must make the annual obligation clear. A backend commitment flag alone does not establish agreement. | Lead | online billing management; live charging (qualification) | portal refused without `STRIPE_PORTAL_CONFIGURATION` |
 

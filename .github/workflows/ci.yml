@@ -432,6 +432,10 @@ jobs:
       - name: sign:row-copy-check
         if: ${{ !cancelled() }}
         run: npm run sign:row-copy-check
+      # PLAN-NAMES-1 PN-3 — plan names come only from the catalog, never typed in source (self-test first).
+      - name: plan-names:check
+        if: ${{ !cancelled() }}
+        run: npm run plan-names:check
       - name: openapi:lint
         if: ${{ !cancelled() }}
         run: npm run openapi:lint

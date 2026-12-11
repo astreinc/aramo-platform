@@ -21,7 +21,7 @@ import { SIGN_PRODUCT_KEY, openBaseSubscription } from './product-registry.js';
 //   NOT_SUBSCRIBED  no open Sign subscription.
 //   NONE            the Free plan (P-6: never templates, whatever its capacity row says) or a
 //                   subscription that does not send (cancelled, incomplete, past its grace).
-//   INCLUDED        every paid plan (Standard, Standard Business, Standard Professional,
+//   INCLUDED        every paid plan (Standard, Business Standard, Business Professional,
 //                   Enterprise) and the pre-catalog operator plan.
 
 export type SignTemplateEntitlement =

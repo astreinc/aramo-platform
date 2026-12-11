@@ -3,7 +3,7 @@ import { EntitlementRepository } from '@aramo/entitlement';
 import { TenantRepository } from '@aramo/identity';
 import type { PlanEligibilityPort, PlanEligibilityRule } from '@aramo/subscription';
 
-// Commercial Plans Amendment A1 — Standard Professional requires a QUALIFYING
+// Commercial Plans Amendment A1 — Business Professional requires a QUALIFYING
 // Aramo ATS subscription.
 //
 // What the platform can prove today: the tenant's live `ats` entitlement (the
