@@ -107,6 +107,10 @@ export const FEATURE_PREVIEW: Readonly<Record<string, boolean>> = {
   // Google Drive: OAuth app registered (GCP aramo-sign-drive), in Google's Testing mode until
   // the restricted-scope (drive.readonly) verification completes.
   'sign.cloud_google_drive': true,
+  // OneDrive (Amendment A2, LOCKED e20b27a5): Entra app "Aramo Sign" registered (any Entra
+  // tenant + personal Microsoft accounts); work accounts in other organizations need Microsoft
+  // publisher verification before the app can go to everyone.
+  'sign.cloud_onedrive': true,
 };
 
 /** Unknown keys are not available (never advertise what is not registered). */

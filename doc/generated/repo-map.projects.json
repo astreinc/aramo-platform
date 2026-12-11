@@ -5676,6 +5676,12 @@
       },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/cloud-preview-a2.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/esign-sender.spec.ts",
         "project": "sign-service",
         "status": "excluded"
@@ -9809,6 +9815,12 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/cloud-preview-a1.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/cloud-preview-a2.spec.ts",
         "project": "sign-service",
         "status": "excluded"
       },
@@ -15525,6 +15537,12 @@
       },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/cloud-preview-a2.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/document-seal-remote-signing.spec.ts",
         "project": "sign-service",
         "status": "excluded"
@@ -16942,6 +16960,12 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/cloud-preview-a1.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/cloud-preview-a2.spec.ts",
         "project": "sign-service",
         "status": "excluded"
       },
