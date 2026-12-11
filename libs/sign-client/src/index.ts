@@ -545,6 +545,31 @@ export {
   type CloudProviderId,
   type CloudConnectResult,
 } from './lib/cloud-storage.js';
+// SIGN-FREE-PARITY-1 A3 — the cloud picker's rules (selectable files, order, selection cap, views, copy).
+export {
+  CLOUD_PICKER_MAX_FILES,
+  CLOUD_VIEWS,
+  CLOUD_PROVIDER_VIEWS,
+  CLOUD_ROOT_LABELS,
+  CLOUD_PICKER_COPY,
+  isCloudView,
+  cloudProviderHasView,
+  cloudPickerFirstView,
+  isCloudWordFile,
+  cloudItemState,
+  nextCloudSort,
+  sortCloudItems,
+  toggleCloudPick,
+  toggleAllCloudPicks,
+  cloudSizeLabel,
+  type CloudView,
+  type CloudPickerItem,
+  type CloudItemState,
+  type CloudSort,
+  type CloudSortKey,
+  type CloudPick,
+  type CloudSelectionResult,
+} from './lib/cloud-picker.js';
 // SMS-CONSENT-1 — consent for texts to signers: the wording and its versions, the signer code
 // text, the API shapes, the refusal copy and the send-flow rule (server, sign-web and the app).
 export { SIGNER_VERIFIED_NUMBER_LABEL, SIGNER_VERIFIED_NUMBER_DESTINATION } from './lib/sms-consent.js';

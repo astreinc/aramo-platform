@@ -102,6 +102,7 @@ export const CLOUD_STORAGE_REFUSAL_COPY = {
   cloud_not_a_file: 'Choose a file, not a folder.',
   cloud_file_too_large: 'This file is larger than 25 MB. Choose a smaller file.',
   cloud_folder_not_writable: 'Aramo Sign can’t save to that folder. Choose another folder.',
+  cloud_view_unsupported: 'This storage has no such list. Open its folders instead.',
 } as const;
 
 /** Copy for a provider's refused launch key (ESIGN_FEATURE_NOT_AVAILABLE details.feature_key). */
