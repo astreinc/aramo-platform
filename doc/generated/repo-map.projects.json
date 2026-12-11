@@ -15997,7 +15997,22 @@
         "status": "unscoped"
       },
       {
+        "from": "mobile/sign/src/features/cloud/CloudPicker.tsx",
+        "project": "sign-mobile",
+        "status": "unscoped"
+      },
+      {
         "from": "mobile/sign/src/features/cloud/CloudStorageViews.tsx",
+        "project": "sign-mobile",
+        "status": "unscoped"
+      },
+      {
+        "from": "mobile/sign/src/features/cloud/__tests__/cloudPicker.test.tsx",
+        "project": "sign-mobile",
+        "status": "unscoped"
+      },
+      {
+        "from": "mobile/sign/src/features/cloud/cloudPickerModel.ts",
         "project": "sign-mobile",
         "status": "unscoped"
       },
