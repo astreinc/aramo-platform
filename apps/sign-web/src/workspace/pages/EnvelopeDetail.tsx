@@ -5,6 +5,7 @@ import {
   AUTO_REMINDER_COPY,
   SIGNABLE_ENVELOPE_STATUSES,
   VOID_REASON_COPY,
+  CORRECTION_HEARTBEAT_SECONDS,
   ENVELOPE_CHANGED,
   ENVELOPE_DELETE_COPY,
   PURGE_COPY,
@@ -112,6 +113,14 @@ export function EnvelopeDetail() {
       .catch(() => setEvents([]));
   }, [id]);
   useEffect(load, [load]);
+  // SIGN-CORRECT-1 A3-4 — while someone else's pause is shown, read the envelope again every tick so
+  // the "until" time stays current and the notice goes away when the pause ends.
+  const pauseShown = env !== null && env.correction != null && !correcting;
+  useEffect(() => {
+    if (!pauseShown) return undefined;
+    const t = setInterval(load, CORRECTION_HEARTBEAT_SECONDS * 1000);
+    return () => clearInterval(t);
+  }, [pauseShown, load]);
   // UAT SND-14 (SND-A) — when a signer's reminder cooldown ends, read the rule again so Send
   // reminder (and that signer's Remind) is enabled at that time without a reload.
   const coolingSigners = env !== null && OPEN.has(env.status) ? env.recipients.filter((r) => remindableNow([r], now).length === 0) : [];

@@ -2821,8 +2821,11 @@
       "COPY_DELIVERIES",
       "CORRECTION_EXPIRY_GRACE_HOURS",
       "CORRECTION_HEARTBEAT_SECONDS",
+      "CORRECTION_IDLE_WARNING_COPY",
+      "CORRECTION_IDLE_WARNING_MINUTES",
       "CORRECTION_IN_PROGRESS_COPY",
       "CORRECTION_IN_PROGRESS_TITLE",
+      "CORRECTION_KEEP_COPY",
       "CORRECTION_PAUSE_MINUTES",
       "CORRECTION_REFUSAL_COPY",
       "DATE_LABEL",
@@ -3026,6 +3029,8 @@
       "conditionMetBy",
       "convertibleWordName",
       "copyRecipients",
+      "correctionHeartbeatDue",
+      "correctionIdleWarningDue",
       "correctionPauseEnd",
       "correctionPausedByOtherCopy",
       "correctionStateRefusal",
@@ -16332,6 +16337,11 @@
       },
       {
         "from": "mobile/sign/src/screens/envelope/EnvelopeDetailScreen.tsx",
+        "project": "sign-mobile",
+        "status": "unscoped"
+      },
+      {
+        "from": "mobile/sign/src/screens/envelope/__tests__/correctionNotice.test.ts",
         "project": "sign-mobile",
         "status": "unscoped"
       },

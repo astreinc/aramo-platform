@@ -3,7 +3,11 @@ import { ApiError } from '@aramo/fe-foundation';
 import type { PlacedField } from '@aramo/field-placement-web';
 import {
   CORRECTION_HEARTBEAT_SECONDS,
+  CORRECTION_IDLE_WARNING_COPY,
+  CORRECTION_KEEP_COPY,
   CORRECTION_REFUSAL_COPY,
+  correctionHeartbeatDue,
+  correctionIdleWarningDue,
   isRemovedRecipient,
   planCorrection,
   recipientMayBeCorrected,
@@ -79,13 +83,26 @@ export function CorrectRecipients({
   /** SIGN-CORRECT-1 A2 — the pause ended while editing (timed out or ended by an admin). */
   onPauseEnded?: () => void;
 }) {
-  // SIGN-CORRECT-1 A2 — keep the signing pause alive while the editor is open (D-2: it ends by
-  // itself 15 minutes after the last heartbeat). A pause that has ended closes the editor.
-  // The callback is read through a ref so re-renders (typing) never restart the timer.
+  // SIGN-CORRECT-1 A2 + A3 (LOCKED eeefb38c) — the pause is held by the sender's ACTIVITY in the
+  // editor, not by the tab being open: each tick sends a heartbeat only after activity (the shared
+  // rule), so an idle editor lets the pause end 15 minutes after the last activity. At 13 idle
+  // minutes the editor warns; "Keep correcting" counts as activity. A pause that has ended closes
+  // the editor. The callback is read through a ref so re-renders never restart the timer.
   const pauseEnded = useRef(onPauseEnded);
   pauseEnded.current = onPauseEnded;
+  const lastActivity = useRef(Date.now());
+  const lastBeat = useRef(Date.now());
+  const [idleWarning, setIdleWarning] = useState(false);
+  const touch = () => {
+    lastActivity.current = Date.now();
+    setIdleWarning(false);
+  };
   useEffect(() => {
     const beat = window.setInterval(() => {
+      const now = Date.now();
+      setIdleWarning(correctionIdleWarningDue(lastActivity.current, now));
+      if (!correctionHeartbeatDue(lastActivity.current, lastBeat.current)) return;
+      lastBeat.current = now;
       senderApi.heartbeatCorrection(env.id).catch((e: unknown) => {
         if (e instanceof ApiError && e.details?.['reason'] === 'correction_pause_ended') pauseEnded.current?.();
       });
@@ -223,7 +240,15 @@ export function CorrectRecipients({
   ];
 
   return (
-    <section data-testid="correct-recipients">
+    <section data-testid="correct-recipients" onKeyDown={touch} onPointerDown={touch} onInput={touch} onScroll={touch}>
+      {idleWarning ? (
+        <p className="sg-note" role="status" data-testid="correction-idle-warning" style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+          <span>{CORRECTION_IDLE_WARNING_COPY}</span>
+          <LinkBtn onClick={touch} data-testid="correction-keep">
+            {CORRECTION_KEEP_COPY}
+          </LinkBtn>
+        </p>
+      ) : null}
       <div className="sg-pagehead" style={{ marginBottom: 4 }}>
         <h2 className="sg-h1" style={{ fontSize: 20 }}>
           Correct recipients

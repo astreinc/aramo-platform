@@ -402,6 +402,11 @@ export {
   expiryAfterCorrection,
   CORRECTION_IN_PROGRESS_COPY,
   CORRECTION_IN_PROGRESS_TITLE,
+  CORRECTION_IDLE_WARNING_COPY,
+  CORRECTION_IDLE_WARNING_MINUTES,
+  CORRECTION_KEEP_COPY,
+  correctionHeartbeatDue,
+  correctionIdleWarningDue,
   correctionPausedByOtherCopy,
 } from './lib/correction.js';
 export {

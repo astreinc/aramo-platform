@@ -330,3 +330,29 @@ describe('correction pause calls', () => {
     expect(fail).toHaveBeenCalledWith('/v1/sign/sender/envelopes/{id}/correction/cancel', 'post', { path: { id: 'e1' } });
   });
 });
+
+// SIGN-CORRECT-1 A3 (LOCKED eeefb38c) — every change in the editor is activity that holds the pause.
+describe('CorrectionFlow — activity (A3)', () => {
+  it('reports activity on open and on each change', () => {
+    const onActivity = jest.fn();
+    render(
+      <View style={{ flex: 1 }}>
+        <CorrectionFlow
+          detail={detail()}
+          online
+          loadAsset={async () => ({ base64: 'AAAA', pages: [PAGE] })}
+          onSubmit={corrected}
+          onCorrected={jest.fn()}
+          onStale={jest.fn()}
+          onCancel={jest.fn()}
+          onActivity={onActivity}
+        />
+      </View>,
+    );
+    expect(onActivity).toHaveBeenCalledTimes(1);
+    fireEvent.changeText(screen.getByTestId(`correct-name-${BEN}`), 'Ben Lin');
+    expect(onActivity).toHaveBeenCalledTimes(2);
+    fireEvent.press(screen.getByTestId(`correct-remove-${DAN}`));
+    expect(onActivity).toHaveBeenCalledTimes(3);
+  });
+});

@@ -9,7 +9,7 @@
 // HostedSigning screen), when FEATURES.hostedSigning and the server's
 // features.in_person_signing allow it.
 import { useFocusEffect } from '@react-navigation/native';
-import { AUTO_REMINDER_COPY, ENVELOPE_DELETE_COPY, PURGE_COPY, autoReminderStatusLine, canSetAutoReminders, eventLabel as sharedEventLabel, deleteBlockMessage, deleteBlockReason, envelopeStatusDisplay, senderActionsOf, type PurgeLevel } from '@aramo/sign-client';
+import { AUTO_REMINDER_COPY, CORRECTION_HEARTBEAT_SECONDS, ENVELOPE_DELETE_COPY, PURGE_COPY, autoReminderStatusLine, canSetAutoReminders, eventLabel as sharedEventLabel, deleteBlockMessage, deleteBlockReason, envelopeStatusDisplay, senderActionsOf, type PurgeLevel } from '@aramo/sign-client';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -168,6 +168,14 @@ export function EnvelopeDetailScreen({ route, navigation }: Props) {
   useEffect(() => {
     navigation.setOptions({ title: '' });
   }, [navigation]);
+  // SIGN-CORRECT-1 A3-4 — while a pause is shown, read the envelope again every tick so the
+  // "until" time stays current and the notice goes away when the pause ends.
+  const pauseShown = detail?.correction != null;
+  useEffect(() => {
+    if (!pauseShown) return undefined;
+    const t = setInterval(() => void refetchDetail(), CORRECTION_HEARTBEAT_SECONDS * 1000);
+    return () => clearInterval(t);
+  }, [pauseShown, refetchDetail]);
 
   if (!detail) {
     return (
