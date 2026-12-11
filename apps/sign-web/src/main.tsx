@@ -28,9 +28,16 @@ async function startGuest(root: HTMLElement, mode: 'sign' | 'download' | 'copy')
   m.bootGuest(root, mode);
 }
 
+async function startCloudPicker(root: HTMLElement): Promise<void> {
+  const m = await import('./cloud-picker/boot.js');
+  m.bootCloudPicker(root);
+}
+
 const zone = zoneFor(window.location.pathname, window.location.search);
 if (zone === 'workspace') {
   void startWorkspace(container);
+} else if (zone === 'cloud-picker') {
+  void startCloudPicker(container);
 } else {
   void startGuest(container, zone === 'guest-download' ? 'download' : zone === 'guest-copy' ? 'copy' : 'sign');
 }

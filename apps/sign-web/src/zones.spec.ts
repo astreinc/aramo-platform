@@ -21,6 +21,8 @@ describe('Sign S-2 — authentication zones of the one Sign application', () => 
     ['/signup', '', 'workspace'],
     ['/sign', '?token=abc', 'workspace'],
     ['/settings', '', 'workspace'],
+    ['/cloud/google-picker', '', 'cloud-picker'],
+    ['/cloud/google-picker/x', '', 'workspace'],
   ] as const)('%s%s → %s', (path, search, zone) => {
     expect(zoneFor(path, search)).toBe(zone);
   });
@@ -46,6 +48,20 @@ describe('Sign S-2 — authentication zones of the one Sign application', () => 
       expect(src, f).not.toMatch(/from ['"]@aramo\/(?!sign-client['"])/);
       expect(src, f).not.toMatch(/from ['"]\.\.\/workspace/);
     }
+  });
+
+  // A4 G-4 — the page hosting Google's picker for the app: no session, no workspace code, and
+  // its one API call (redeeming the single-use code) carries no cookies.
+  it('the cloud-picker zone imports no workspace code and its API call omits credentials', () => {
+    const dir = resolve(__dirname, 'cloud-picker');
+    for (const n of readdirSync(dir).filter((x) => /\.(ts|tsx)$/.test(x) && !/\.spec\./.test(x))) {
+      const src = readFileSync(join(dir, n), 'utf8');
+      expect(src, n).not.toMatch(/from ['"]@aramo\/(?!sign-client['"])/);
+      expect(src, n).not.toMatch(/from ['"]\.\.\/workspace/);
+    }
+    const page = readFileSync(join(dir, 'GooglePickerPage.tsx'), 'utf8');
+    expect([...page.matchAll(/fetchFn\(/g)].length).toBe(1);
+    expect(page).toContain("credentials: 'omit'");
   });
 
   it('every guest API call omits credentials', () => {

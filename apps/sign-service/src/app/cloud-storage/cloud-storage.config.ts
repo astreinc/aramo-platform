@@ -12,6 +12,10 @@ import { cloudTokenKeyAvailable } from './cloud-token-crypto.js';
 //   3. SIGN_CLOUD_TOKEN_KEY is set (tokens can be stored encrypted),
 //   4. the public base the provider redirects back to is known: SIGN_CLOUD_REDIRECT_BASE_URL,
 //      else ARAMO_SIGN_BASE_URL, else SIGN_WEB_BASE_URL (https://sign.aramo.ai).
+//   5. Google Drive only (A4, LOCKED 1029237b): Google's picker is configured:
+//      SIGN_CLOUD_GOOGLE_PICKER_API_KEY (a browser key, restricted to sign.aramo.ai and the
+//      Picker API) and SIGN_CLOUD_GOOGLE_PICKER_APP_ID (the Cloud project number). Without them
+//      Google Drive can't be picked from, so it is not offered.
 // Every route checks the same rule; the sender context reports the same list.
 
 export const CLOUD_ENV_PREFIX: Readonly<Record<CloudProviderId, string>> = {
@@ -49,6 +53,23 @@ export function cloudRedirectBase(env: NodeJS.ProcessEnv = process.env): string 
 
 export function cloudCallbackUrl(base: string, provider: CloudProviderId): string {
   return `${base}/v1/sign/sender/cloud-storage/${provider}/callback`;
+}
+
+/** A4 G-2 — what Google's picker needs in the browser. Both are public by design (not secrets). */
+export interface GooglePickerConfig {
+  readonly api_key: string;
+  readonly app_id: string;
+}
+
+export const GOOGLE_PICKER_API_KEY_ENV = 'SIGN_CLOUD_GOOGLE_PICKER_API_KEY';
+export const GOOGLE_PICKER_APP_ID_ENV = 'SIGN_CLOUD_GOOGLE_PICKER_APP_ID';
+
+/** The picker's browser key and App ID (the project number: digits only), or null. */
+export function googlePickerConfig(env: NodeJS.ProcessEnv = process.env): GooglePickerConfig | null {
+  const api_key = trimmed(env[GOOGLE_PICKER_API_KEY_ENV]);
+  const app_id = trimmed(env[GOOGLE_PICKER_APP_ID_ENV]);
+  if (api_key === null || app_id === null || !/^[A-Za-z0-9_-]{20,100}$/.test(api_key) || !/^\d{6,20}$/.test(app_id)) return null;
+  return { api_key, app_id };
 }
 
 export const CLOUD_PREVIEW_USERS_ENV = 'SIGN_CLOUD_PREVIEW_USERS';
@@ -93,7 +114,8 @@ export function cloudProviderOffered(
     cloudProviderLaunched(provider, isAvailable, env, user_id, preview) &&
     cloudCredentials(provider, env) !== null &&
     cloudTokenKeyAvailable(env) &&
-    cloudRedirectBase(env) !== null
+    cloudRedirectBase(env) !== null &&
+    (provider !== 'google_drive' || googlePickerConfig(env) !== null)
   );
 }
 

@@ -29,6 +29,9 @@ const ENV: NodeJS.ProcessEnv = {
   SIGN_CLOUD_REDIRECT_BASE_URL: 'https://sign.example.com',
   SIGN_CLOUD_GOOGLE_DRIVE_CLIENT_ID: 'g-id',
   SIGN_CLOUD_GOOGLE_DRIVE_CLIENT_SECRET: 'g-secret',
+  // A4 — Google Drive is offered only with Google's picker configured.
+  SIGN_CLOUD_GOOGLE_PICKER_API_KEY: 'AIzaTestPickerKey000000000000000000',
+  SIGN_CLOUD_GOOGLE_PICKER_APP_ID: '123456789012',
   SIGN_CLOUD_DROPBOX_CLIENT_ID: 'd-id',
   SIGN_CLOUD_DROPBOX_CLIENT_SECRET: 'd-secret',
   SIGN_CLOUD_BOX_CLIENT_ID: 'b-id',
@@ -325,23 +328,14 @@ describe('browse', () => {
     expect((none.context.details as { reason?: string }).reason).toBe('cloud_view_unsupported');
   });
 
-  it('A3: Google Drive recent and shared reach the provider; a folder or search ignores the view', async () => {
-    const urls: string[] = [];
-    const f = fetchOf((url) => {
-      if (!url.startsWith('https://www.googleapis.com/drive/v3/files?')) return undefined;
-      urls.push(url);
-      return json({ files: [{ id: 'p1', name: 'a.pdf', mimeType: 'application/pdf' }] });
-    });
-    const { svc, repo } = build({ fetch: f });
+  it('A4 G-6: no provider has a Recent / Shared listing now (Google Drive is picked in Google\'s picker)', async () => {
+    const { svc, repo } = build();
     await connected(repo, 'google_drive');
-    expect((await svc.items(AUTH, 'google_drive', { view: 'recent' }, 'r')).items.map((i) => i.id)).toEqual(['p1']);
-    await svc.items(AUTH, 'google_drive', { view: 'shared' }, 'r');
-    await svc.items(AUTH, 'google_drive', { view: 'shared', folder_id: 'F1' }, 'r');
-    const q = urls.map((u) => new URL(u).searchParams.get('q') ?? '');
-    expect(new URL(urls[0] ?? '').searchParams.get('orderBy')).toBe('recency desc');
-    expect(q[1]).toContain('sharedWithMe = true');
-    expect(q[2]).toContain("'F1' in parents");
-    expect(q[2]).not.toContain('sharedWithMe');
+    for (const view of ['recent', 'shared']) {
+      const e = await refusalOf(svc.items(AUTH, 'google_drive', { view }, 'r'));
+      expect(e.statusCode).toBe(400);
+      expect((e.context.details as { reason?: string }).reason).toBe('cloud_view_unsupported');
+    }
   });
 
   it('not connected is 409 cloud_not_connected; a long query is 400', async () => {

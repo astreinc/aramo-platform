@@ -572,6 +572,23 @@ export {
   type CloudPick,
   type CloudSelectionResult,
 } from './lib/cloud-picker.js';
+// SIGN-FREE-PARITY-1 A4 — Google Drive through Google's own picker (drive.file).
+export {
+  GOOGLE_PICKER_PAGE_PATH,
+  GOOGLE_PICKER_APP_RETURN_URL,
+  GOOGLE_PICKER_COPY,
+  PDF_MIME,
+  WORD_MIMES,
+  googlePickerMimeTypes,
+  pickedFilesOf,
+  splitPickedFiles,
+  googlePickerResultUrl,
+  googlePickerResultOf,
+  googlePickerCodeOf,
+  type PickedCloudFile,
+  type PickedSplit,
+  type GooglePickerResult,
+} from './lib/google-picker.js';
 // SMS-CONSENT-1 — consent for texts to signers: the wording and its versions, the signer code
 // text, the API shapes, the refusal copy and the send-flow rule (server, sign-web and the app).
 export { SIGNER_VERIFIED_NUMBER_LABEL, SIGNER_VERIFIED_NUMBER_DESTINATION } from './lib/sms-consent.js';

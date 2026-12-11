@@ -1219,6 +1219,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/sign/sender/cloud-storage/{provider}/picker-session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Open Google's file picker (Google Drive only) — a short-lived access token and the picker's settings.
+         * @description SIGN-FREE-PARITY-1 A4 — Google Drive is picked in Google's own picker with the drive.file scope (Aramo reaches only the files the user picks and the files it creates). Returns a fresh access token (good for at least 10 minutes; the refresh token never leaves the server), the picker's browser API key and App ID (public by design), the file types offered (PDF, plus Word when the upload converts Word) and the most files one pick adds. Never cached. Same offer rule as every cloud route (403 with the provider's feature key otherwise). Requires sign:envelope:read. 400 details.reason cloud_picker_unsupported for any other provider; 409 cloud_not_connected / cloud_reconnect_required (including a connection still holding the earlier drive.readonly grant, which is removed).
+         */
+        post: operations["senderCloudStoragePickerSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sign/sender/cloud-storage/{provider}/picker-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * A single-use link to the page that hosts Google's picker, for the Aramo Sign app (Google Drive only).
+         * @description SIGN-FREE-PARITY-1 A4 — the app opens url in its in-app browser. The code travels in the address fragment and is used once within 5 minutes (stored as its sha256, bound to the caller's tenant and user). The page redeems it at POST …/picker-session/redeem and returns the picked files to aramosign://cloud-storage/picked (ids, names and sizes; never a token); the app then imports them through POST …/documents/cloud-import. Requires sign:envelope:read and a connected account. 400 cloud_picker_unsupported; 409 cloud_not_connected / cloud_reconnect_required.
+         */
+        post: operations["senderCloudStoragePickerLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sign/sender/cloud-storage/{provider}/picker-session/redeem": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Redeem the app's single-use picker code (no session; Google Drive only).
+         * @description SIGN-FREE-PARITY-1 A4 — called by the sign-web page that hosts Google's picker for the Aramo Sign app, which has no Sign session. The code from picker-link is the only authority: single use, 5 minutes, bound to one tenant and user, and that user must still be offered Google Drive. Answers as picker-session. Never cached. 404 details.reason cloud_picker_link_expired for an unknown, used, expired or malformed code; 403 when Google Drive is no longer offered to the code's user.
+         */
+        post: operations["redeemSenderCloudStoragePickerLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/sign/sender/cloud-storage/{provider}/callback": {
         parameters: {
             query?: never;
@@ -1268,7 +1328,7 @@ export interface paths {
         };
         /**
          * Browse or search the connected storage (folders and PDF files).
-         * @description SIGN-FREE-PARITY-1 S6 — a folder's folders and PDF files (top level without folder_id), or a file-name search with q. Word files (.docx, .doc) are listed only with include_word=1 while the sender context reports word_conversion_enabled. folders=1 lists folders only (choosing where to save). SIGN-FREE-PARITY-1 A3 — view=recent lists the user's recent files, view=shared the files and folders shared with the user, on the providers that have that listing (Google Drive today; any other provider answers 400 details.reason cloud_view_unsupported); view is ignored with q and with folder_id (a shared folder is opened with folder_id). 409 details.reason cloud_not_connected / cloud_reconnect_required (the grant was revoked or expired: the tokens were deleted); 502 cloud_provider_unavailable. Requires sign:envelope:read.
+         * @description SIGN-FREE-PARITY-1 S6 — a folder's folders and PDF files (top level without folder_id), or a file-name search with q. Word files (.docx, .doc) are listed only with include_word=1 while the sender context reports word_conversion_enabled. folders=1 lists folders only (choosing where to save). SIGN-FREE-PARITY-1 A3 — view=recent / view=shared list the user's recent files or those shared with them, on the providers that have that listing (none today: A4 removed Google Drive's, which needed the restricted drive.readonly scope; Google Drive is picked in Google's own picker, POST …/picker-session). A provider without the listing answers 400 details.reason cloud_view_unsupported; view is ignored with q and with folder_id. 409 details.reason cloud_not_connected / cloud_reconnect_required (the grant was revoked or expired: the tokens were deleted); 502 cloud_provider_unavailable. Requires sign:envelope:read.
          */
         get: operations["listSenderCloudStorageItems"];
         put?: never;
@@ -5214,6 +5274,21 @@ export interface components {
             mime_type: string | null;
             size: number | null;
             modified_at: string | null;
+        };
+        /** @description SIGN-FREE-PARITY-1 A4 — what Google's picker needs in the browser (Google Drive, drive.file). */
+        CloudPickerSession: {
+            /** @description A drive.file access token for the caller's Google connection (short-lived; never stored by the page). */
+            access_token: string;
+            /** Format: date-time */
+            expires_at: string | null;
+            /** @description The picker's browser API key (public; restricted to sign.aramo.ai and the Picker API). */
+            api_key: string;
+            /** @description The Google Cloud project number. */
+            app_id: string;
+            /** @description The file types offered (application/pdf, plus Word when the upload converts Word). */
+            mime_types: string[];
+            /** @description The most files one pick adds. */
+            max_files: number;
         };
         CloudStorageItems: {
             items: components["schemas"]["CloudStorageItem"][];
@@ -9416,6 +9491,96 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["SenderUnauthorized"];
+            403: components["responses"]["SenderForbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    senderCloudStoragePickerSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider: components["parameters"]["CloudProvider"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What Google's picker needs. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CloudPickerSession"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["SenderUnauthorized"];
+            403: components["responses"]["SenderForbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    senderCloudStoragePickerLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider: components["parameters"]["CloudProvider"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The page link. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uri */
+                        url: string;
+                        /** Format: date-time */
+                        expires_at: string;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["SenderUnauthorized"];
+            403: components["responses"]["SenderForbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    redeemSenderCloudStoragePickerLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider: components["parameters"]["CloudProvider"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    code: string;
+                };
+            };
+        };
+        responses: {
+            /** @description What Google's picker needs. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CloudPickerSession"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
             403: components["responses"]["SenderForbidden"];
             404: components["responses"]["NotFound"];
         };

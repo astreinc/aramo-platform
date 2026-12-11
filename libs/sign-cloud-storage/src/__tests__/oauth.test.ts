@@ -8,7 +8,7 @@ const CREDS = { client_id: 'cid', client_secret: 'secret' };
 const NOW = new Date('2026-11-27T12:00:00.000Z');
 
 describe('authorizeUrl', () => {
-  it('Google: code flow, PKCE S256, offline access, read-only import + app-file export scopes', () => {
+  it('Google: code flow, PKCE S256, offline access, drive.file only (A4: no restricted scope, no earlier grants)', () => {
     const u = new URL(authorizeUrl('google_drive', CREDS, { redirect_uri: 'https://sign.example/cb', state: 'st', code_verifier: 'v'.repeat(43) }));
     expect(u.origin + u.pathname).toBe('https://accounts.google.com/o/oauth2/v2/auth');
     expect(u.searchParams.get('response_type')).toBe('code');
@@ -17,7 +17,8 @@ describe('authorizeUrl', () => {
     expect(u.searchParams.get('code_challenge_method')).toBe('S256');
     expect(u.searchParams.get('code_challenge')).toBe(pkceChallenge('v'.repeat(43)));
     expect(u.searchParams.get('access_type')).toBe('offline');
-    expect(u.searchParams.get('scope')?.split(' ')).toEqual(['https://www.googleapis.com/auth/drive.readonly', 'https://www.googleapis.com/auth/drive.file']);
+    expect(u.searchParams.get('scope')?.split(' ')).toEqual(['https://www.googleapis.com/auth/drive.file']);
+    expect(u.searchParams.get('include_granted_scopes')).toBeNull();
   });
 
   it('OneDrive uses the common authority (personal and work accounts)', () => {

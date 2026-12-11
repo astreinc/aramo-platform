@@ -14,7 +14,7 @@
 // list, then joins the documents with "From Google Drive · 1.2 MB"; a refused file keeps its
 // row with the server's words and Remove, and the others still import. When every file was
 // added the flow moves on, as for any other source.
-import { CLOUD_PICKER_COPY, type CloudPick, type CloudProviderId } from '@aramo/sign-client';
+import { CLOUD_PICKER_COPY, CLOUD_STORAGE_COPY, GOOGLE_PICKER_COPY, splitPickedFiles, type CloudPick, type CloudProviderId } from '@aramo/sign-client';
 import { useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, TextInput, View } from 'react-native';
 
@@ -25,7 +25,10 @@ import { Sheet } from '../../components/Sheet';
 import type { LimitBanner } from '../../features/inbox/allowance';
 import { CloudPicker } from '../../features/cloud/CloudPicker';
 import { importCloudPicks, type CloudImportRow } from '../../features/cloud/cloudPickerModel';
-import type { OpenAuthSession } from '../../features/cloud/cloudStorage';
+import { pickFromGoogleDrive, type OpenAuthSession } from '../../features/cloud/cloudStorage';
+import { isApiError } from '../../api/errors';
+import { refusalMessage } from '../../api/refusalMessages';
+import { useServices } from '../../app/ServicesContext';
 import { defaultOpenAuth } from '../../features/cloud/CloudStorageViews';
 import { useSenderContext } from '../../features/inbox/queries';
 import { AddDocumentsSheet } from '../../features/send/AddDocumentsSheet';
@@ -61,6 +64,8 @@ export function DocumentsStep({
   const [cloudRows, setCloudRows] = useState<readonly CloudImportRow[]>([]);
   const [cloudMeta, setCloudMeta] = useState<Readonly<Record<string, string>>>({});
   const importing = useRef(false);
+  const { workspace } = useServices();
+  const [cloudError, setCloudError] = useState<string | null>(null);
   const includeWord = wordUploadEnabled(useSenderContext().data);
 
   const addFromCloud = async (provider: CloudProviderId, picks: readonly CloudPick[]) => {
@@ -87,6 +92,30 @@ export function DocumentsStep({
       if (report.failed === 0 && report.added.length > 0) onPicked();
     } finally {
       importing.current = false;
+    }
+  };
+
+  /** A4 G-4 — Google Drive: Google's own picker in the in-app browser, then the same import. */
+  const addFromGoogle = async () => {
+    setPicker(null);
+    setCloudError(null);
+    try {
+      const r = await pickFromGoogleDrive(workspace, openAuth);
+      if (r.status === 'cancelled') return;
+      if (r.status === 'failed') {
+        setCloudError(r.reason === 'cloud_picker_link_expired' ? GOOGLE_PICKER_COPY.link_expired : GOOGLE_PICKER_COPY.unavailable);
+        return;
+      }
+      const { picks, refused } = splitPickedFiles(r.files);
+      if (refused.length > 0) {
+        setCloudRows((rows) => [
+          ...rows,
+          ...refused.map((x, n) => ({ id: `refused-${Date.now()}-${n}`, provider: 'google_drive' as const, name: x.name, size: null, status: 'failed' as const, message: x.reason })),
+        ]);
+      }
+      if (picks.length > 0) await addFromCloud('google_drive', picks);
+    } catch (e) {
+      setCloudError(isApiError(e) ? refusalMessage(e) : CLOUD_STORAGE_COPY.failed);
     }
   };
   const isNew = docs.length === 0 && !state.draft?.envelopeId;
@@ -193,6 +222,7 @@ export function DocumentsStep({
         testID="add-documents"
       />
       {!sheet ? <ErrorText>{state.error}</ErrorText> : null}
+      {!sheet && cloudError !== null ? <ErrorText>{cloudError}</ErrorText> : null}
 
       <Sheet visible={md !== undefined && renaming === null} onClose={() => setMenuFor(null)} title={md?.title ?? 'Document'}>
         {/* PO 2026-11-18 — check the document before going on (every page, nothing changed). */}
@@ -277,7 +307,7 @@ export function DocumentsStep({
         error={state.error}
         templatesEnabled={canUseTemplate}
         onAdded={onPicked}
-        onCloud={setPicker}
+        onCloud={(p) => (p === 'google_drive' ? void addFromGoogle() : setPicker(p))}
         openAuth={openAuth}
       />
       {picker !== null ? (

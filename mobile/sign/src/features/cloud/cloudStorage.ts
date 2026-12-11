@@ -1,16 +1,18 @@
 // SIGN-FREE-PARITY-1 S6 (FP-R7) — cloud storage in the Aramo Sign app: Account → Connected
-// storage (connect / disconnect) and "Save to cloud storage" on a completed envelope. Import
-// is NOT built here: the system document picker already reaches Google Drive, OneDrive,
-// Dropbox and Box through the OS (features/send/sources.ts). The same server routes as the
-// web; the server decides which providers are offered (sender context `cloud_storage`).
+// storage (connect / disconnect), "Save to cloud storage" on a completed envelope, and (A4)
+// Google's picker for Google Drive. The same server routes as the web; the server decides which
+// providers are offered (sender context `cloud_storage`).
 //
 // Connect: POST …/connect {client: 'app'} → the provider's sign-in page in the OS auth session
 // (ASWebAuthenticationSession / Custom Tabs) → sign-service → aramosign://cloud-storage?…
 import {
   CLOUD_STORAGE_COPY,
+  GOOGLE_PICKER_APP_RETURN_URL,
   cloudConnectResultOf,
   cloudProvidersOf,
+  googlePickerResultOf,
   type CloudProviderId,
+  type GooglePickerResult,
 } from '@aramo/sign-client';
 
 import { isApiError } from '../../api/errors';
@@ -51,6 +53,25 @@ export async function connectCloudProvider(workspace: WorkspaceClient, provider:
   if (res.type !== 'success' || typeof res.url !== 'string') return 'cancelled';
   if (!res.url.startsWith(CLOUD_APP_RETURN_URL)) return 'failed';
   return cloudConnectResultOf(res.url)?.status ?? 'failed';
+}
+
+/**
+ * SIGN-FREE-PARITY-1 A4 (LOCKED 1029237b) G-4 — Google Drive through Google's own picker. The
+ * server issues a single-use, 5-minute link to the sign-web page that hosts the picker; the OS
+ * auth session opens it and comes back at aramosign://cloud-storage/picked with the picked
+ * files (ids, names, sizes; never a token). The app then imports them through its own route.
+ */
+export async function pickFromGoogleDrive(workspace: WorkspaceClient, openAuth: OpenAuthSession): Promise<GooglePickerResult> {
+  const r = await workspace.request<{ url: string }>({
+    method: 'POST',
+    path: fillPath('/v1/sign/sender/cloud-storage/{provider}/picker-link', { provider: 'google_drive' }),
+    body: {},
+  });
+  const url = r.data?.url;
+  if (typeof url !== 'string' || !url.startsWith('https://')) return { status: 'failed', reason: null };
+  const res = await openAuth(url, GOOGLE_PICKER_APP_RETURN_URL);
+  if (res.type !== 'success' || typeof res.url !== 'string') return { status: 'cancelled' };
+  return googlePickerResultOf(res.url);
 }
 
 export async function disconnectCloudProvider(workspace: WorkspaceClient, provider: CloudProviderId): Promise<void> {

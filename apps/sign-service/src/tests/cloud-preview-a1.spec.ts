@@ -28,6 +28,9 @@ const BASE_ENV: NodeJS.ProcessEnv = {
   SIGN_CLOUD_REDIRECT_BASE_URL: 'https://sign.example.com',
   SIGN_CLOUD_GOOGLE_DRIVE_CLIENT_ID: 'g-id',
   SIGN_CLOUD_GOOGLE_DRIVE_CLIENT_SECRET: 'g-secret',
+  // A4 — Google Drive is offered only with Google's picker configured.
+  SIGN_CLOUD_GOOGLE_PICKER_API_KEY: 'AIzaTestPickerKey000000000000000000',
+  SIGN_CLOUD_GOOGLE_PICKER_APP_ID: '123456789012',
   SIGN_CLOUD_BOX_CLIENT_ID: 'b-id',
   SIGN_CLOUD_BOX_CLIENT_SECRET: 'b-secret',
 };

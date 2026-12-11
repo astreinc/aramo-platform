@@ -1,5 +1,5 @@
 import { ApiError } from '@aramo/fe-foundation';
-import { MAX_PDF_BYTES, type CloudPick } from '@aramo/sign-client';
+import { MAX_PDF_BYTES, type CloudPick, type PickedCloudFile } from '@aramo/sign-client';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -7,49 +7,54 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CloudApi, CloudItem, CloudProviderRow } from '../cloud-storage-api';
 
 // SIGN-FREE-PARITY-1 A3 §4 / §7 — the wizard's cloud picker: provider buttons with no provider
-// step, Recent / folders / Shared, multi-select across folders, double-click to add one file,
-// the size limits and the 10-file cap, Reconnect, and imports one call each in order.
+// step, folders, multi-select across folders, double-click to add one file, the size limits and
+// the 10-file cap, Reconnect, and imports one call each in order. A4 (LOCKED 1029237b): Google
+// Drive opens Google's own picker (drive.file) instead of this dialog; the dialog serves
+// OneDrive, Dropbox and Box, and no provider lists Recent / Shared now.
 
-let ctx: Record<string, unknown> = { cloud_storage: ['google_drive', 'box'] };
+let ctx: Record<string, unknown> = { cloud_storage: ['google_drive', 'onedrive', 'box'] };
 vi.mock('../workspace', () => ({ useWorkspace: () => ({ base: '/personal', ctx, toast: vi.fn() }) }));
 
 import { CloudImportRows, CloudSourceButtons, useCloudImports } from './CloudPicker';
 
 const GOOGLE: CloudProviderRow = { provider: 'google_drive', label: 'Google Drive', connected: true, account_label: 'priya@northwind.example', connected_at: '2026-12-01T00:00:00Z', folder_choice: false };
+const ONEDRIVE: CloudProviderRow = { provider: 'onedrive', label: 'OneDrive', connected: true, account_label: 'priya@outlook.example', connected_at: '2026-12-01T00:00:00Z', folder_choice: true };
 const BOX: CloudProviderRow = { provider: 'box', label: 'Box', connected: false, account_label: null, connected_at: null, folder_choice: true };
 
 const file = (id: string, name: string, size = 2048): CloudItem => ({ id, name, kind: 'file', mime_type: null, size, modified_at: '2026-12-01T10:00:00Z' });
 const folder = (id: string, name: string): CloudItem => ({ id, name, kind: 'folder', mime_type: null, size: null, modified_at: null });
 
 const LISTINGS: Record<string, CloudItem[]> = {
-  recent: [file('r1', 'Offer.pdf'), file('r2', 'NDA.docx'), file('big', 'Scan.pdf', MAX_PDF_BYTES + 1)],
-  root: [folder('f1', 'Contracts'), file('p0', 'Root.pdf')],
+  root: [folder('f1', 'Contracts'), file('r1', 'Offer.pdf'), file('r2', 'NDA.docx'), file('big', 'Scan.pdf', MAX_PDF_BYTES + 1)],
   f1: [file('c1', 'MSA.pdf'), file('c2', 'SOW.pdf')],
 };
 
+const SETTINGS = { access_token: 'AT', expires_at: null, api_key: 'K', app_id: '123', mime_types: ['application/pdf'], max_files: 10 };
+
 function fakeApi(over: Partial<CloudApi> = {}): CloudApi & Record<string, ReturnType<typeof vi.fn>> {
   return {
-    list: vi.fn(async () => [GOOGLE, BOX]),
+    list: vi.fn(async () => [GOOGLE, ONEDRIVE, BOX]),
     connect: vi.fn(async () => ({ authorize_url: 'https://accounts.example/authorize' })),
     disconnect: vi.fn(async () => undefined),
     items: vi.fn(async (_p: string, q: { folder_id?: string | null; view?: string | null }) => ({
-      items: q.view === 'recent' ? LISTINGS['recent'] : q.folder_id ? (LISTINGS[q.folder_id] ?? []) : LISTINGS['root'],
+      items: q.folder_id ? (LISTINGS[q.folder_id] ?? []) : LISTINGS['root'],
       next_cursor: null,
     })),
+    pickerSession: vi.fn(async () => SETTINGS),
     importFile: vi.fn(async (_e: string, _p: string, id: string) => ({ id: `doc-${id}`, revision: 1 })),
     exportExecuted: vi.fn(),
     ...over,
   } as never;
 }
 
-function mount(el: JSX.Element) {
-  return render(<MemoryRouter initialEntries={['/personal/envelopes/new']}>{el}</MemoryRouter>);
+function mount(el: JSX.Element, entry = '/personal/envelopes/new') {
+  return render(<MemoryRouter initialEntries={[entry]}>{el}</MemoryRouter>);
 }
 
 afterEach(() => {
   vi.clearAllMocks();
   window.sessionStorage.clear();
-  ctx = { cloud_storage: ['google_drive', 'box'] };
+  ctx = { cloud_storage: ['google_drive', 'onedrive', 'box'] };
 });
 
 describe('Add documents → provider buttons', () => {
@@ -59,14 +64,15 @@ describe('Add documents → provider buttons', () => {
     expect(screen.queryByTestId('cloud-source-google_drive')).toBeNull();
   });
 
-  it('a connected provider opens the picker directly on Recent (no provider step)', async () => {
+  it('a connected provider (OneDrive) opens the picker directly on its top folder (no provider step, no Recent)', async () => {
     const api = fakeApi();
     mount(<CloudSourceButtons onAdd={vi.fn()} api={api} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Add from Google Drive' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Add from OneDrive' }));
     expect(await screen.findByTestId('cloud-picker')).toBeInTheDocument();
-    expect(screen.getByText('Connected as priya@northwind.example')).toBeInTheDocument();
-    await waitFor(() => expect(api.items).toHaveBeenCalledWith('google_drive', expect.objectContaining({ view: 'recent', folder_id: null, q: null })));
+    expect(screen.getByText('Connected as priya@outlook.example')).toBeInTheDocument();
+    await waitFor(() => expect(api.items).toHaveBeenCalledWith('onedrive', expect.objectContaining({ view: null, folder_id: null, q: null })));
     expect(await screen.findByTestId('cloud-row-r1')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Recent/ })).toBeNull();
   });
 
   it('a provider not connected says Connect and starts the connect back to this page', async () => {
@@ -79,10 +85,65 @@ describe('Add documents → provider buttons', () => {
   });
 });
 
-describe('the picker', () => {
+describe("A4 — Google Drive opens Google's own picker", () => {
+  it('asks the server for a picker session, opens Google’s picker, and adds the picked files (no dialog of ours)', async () => {
+    const api = fakeApi();
+    const onAdd = vi.fn();
+    const onRefused = vi.fn();
+    const picked: PickedCloudFile[] = [
+      { id: 'g1', name: 'Offer.pdf', size: 2048, mime_type: 'application/pdf' },
+      { id: 'g2', name: 'Huge.pdf', size: MAX_PDF_BYTES + 1, mime_type: 'application/pdf' },
+    ];
+    const pickGoogle = vi.fn(async () => picked);
+    mount(<CloudSourceButtons onAdd={onAdd} onRefused={onRefused} api={api} pickGoogle={pickGoogle} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Add from Google Drive' }));
+    await waitFor(() => expect(onAdd).toHaveBeenCalledWith('google_drive', [{ id: 'g1', name: 'Offer.pdf', size: 2048 }]));
+    expect(api.pickerSession).toHaveBeenCalledWith('google_drive');
+    expect(pickGoogle).toHaveBeenCalledWith(SETTINGS);
+    expect(onRefused).toHaveBeenCalledWith('google_drive', [{ name: 'Huge.pdf', reason: 'Over 25 MB' }]);
+    expect(api.items).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('cloud-picker')).toBeNull();
+  });
+
+  it('closing Google’s picker adds nothing', async () => {
+    const onAdd = vi.fn();
+    const pickGoogle = vi.fn(async () => null);
+    mount(<CloudSourceButtons onAdd={onAdd} api={fakeApi()} pickGoogle={pickGoogle} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Add from Google Drive' }));
+    await waitFor(() => expect(pickGoogle).toHaveBeenCalled());
+    expect(onAdd).not.toHaveBeenCalled();
+  });
+
+  it('a grant that must be renewed shows the reason and reloads the list (the button turns to Connect)', async () => {
+    const api = fakeApi({ pickerSession: vi.fn(async () => Promise.reject(new ApiError(409, 'Connect Google Drive again', 'INVALID_REQUEST', { reason: 'cloud_reconnect_required' }))) } as never);
+    mount(<CloudSourceButtons onAdd={vi.fn()} api={api} pickGoogle={vi.fn()} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Add from Google Drive' }));
+    await waitFor(() => expect(api.list).toHaveBeenCalledTimes(2));
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+  });
+
+  it('back from connecting Google Drive, Google’s picker opens straight away', async () => {
+    const pickGoogle = vi.fn(async () => null);
+    mount(<CloudSourceButtons onAdd={vi.fn()} api={fakeApi()} pickGoogle={pickGoogle} />, '/personal/envelopes/new?cloud_storage=connected&provider=google_drive');
+    await waitFor(() => expect(pickGoogle).toHaveBeenCalledTimes(1));
+    expect(screen.queryByTestId('cloud-picker')).toBeNull();
+  });
+
+  it('Google Drive in the dialog’s other-storage list opens Google’s picker', async () => {
+    const pickGoogle = vi.fn(async () => null);
+    mount(<CloudSourceButtons onAdd={vi.fn()} api={fakeApi()} pickGoogle={pickGoogle} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Add from OneDrive' }));
+    const picker = await screen.findByTestId('cloud-picker');
+    fireEvent.click(within(picker).getByRole('button', { name: /Google Drive/ }));
+    await waitFor(() => expect(pickGoogle).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.queryByTestId('cloud-picker')).toBeNull());
+  });
+});
+
+describe('the picker (OneDrive, Dropbox, Box)', () => {
   async function openDrive(api = fakeApi(), onAdd = vi.fn(), firstRow = 'r1') {
     mount(<CloudSourceButtons onAdd={onAdd} api={api} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Add from Google Drive' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Add from OneDrive' }));
     await screen.findByTestId(`cloud-row-${firstRow}`);
     return { api, onAdd };
   }
@@ -90,20 +151,19 @@ describe('the picker', () => {
   it('double-click on a file adds that file at once', async () => {
     const { onAdd } = await openDrive();
     fireEvent.doubleClick(screen.getByTestId('cloud-row-r1'));
-    expect(onAdd).toHaveBeenCalledWith('google_drive', [{ id: 'r1', name: 'Offer.pdf', size: 2048 }]);
+    expect(onAdd).toHaveBeenCalledWith('onedrive', [{ id: 'r1', name: 'Offer.pdf', size: 2048 }]);
   });
 
   it('ticks files across folders and adds them together', async () => {
     const { api, onAdd } = await openDrive();
     fireEvent.click(screen.getByRole('checkbox', { name: 'Select Offer.pdf' }));
-    fireEvent.click(screen.getByRole('button', { name: /^My Drive/ }));
     fireEvent.click(await screen.findByRole('button', { name: 'Open folder Contracts' }));
-    await waitFor(() => expect(api.items).toHaveBeenLastCalledWith('google_drive', expect.objectContaining({ folder_id: 'f1', view: null })));
+    await waitFor(() => expect(api.items).toHaveBeenLastCalledWith('onedrive', expect.objectContaining({ folder_id: 'f1', view: null })));
     fireEvent.click(await screen.findByRole('checkbox', { name: 'Select MSA.pdf' }));
     fireEvent.click(screen.getByRole('checkbox', { name: 'Select SOW.pdf' }));
     expect(screen.getByTestId('cloud-picker-selection')).toHaveTextContent('3 selected');
     fireEvent.click(screen.getByTestId('cloud-picker-add'));
-    expect(onAdd).toHaveBeenCalledWith('google_drive', [
+    expect(onAdd).toHaveBeenCalledWith('onedrive', [
       { id: 'r1', name: 'Offer.pdf', size: 2048 },
       { id: 'c1', name: 'MSA.pdf', size: 2048 },
       { id: 'c2', name: 'SOW.pdf', size: 2048 },
@@ -131,22 +191,22 @@ describe('the picker', () => {
     const { onAdd } = await openDrive();
     fireEvent.click(screen.getByRole('checkbox', { name: 'Select Offer.pdf' }));
     fireEvent.keyDown(screen.getByTestId('cloud-picker'), { key: 'Enter' });
-    expect(onAdd).toHaveBeenCalledWith('google_drive', [{ id: 'r1', name: 'Offer.pdf', size: 2048 }]);
+    expect(onAdd).toHaveBeenCalledWith('onedrive', [{ id: 'r1', name: 'Offer.pdf', size: 2048 }]);
   });
 
   it('a revoked grant shows Reconnect, which starts the connect', async () => {
     const api = fakeApi({ items: vi.fn(async () => Promise.reject(new ApiError(409, 'x', 'INVALID_REQUEST', { reason: 'cloud_reconnect_required' }))) } as never);
     mount(<CloudSourceButtons onAdd={vi.fn()} api={api} go={vi.fn()} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Add from Google Drive' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Google Drive needs to be connected again');
+    fireEvent.click(await screen.findByRole('button', { name: 'Add from OneDrive' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('OneDrive needs to be connected again');
     fireEvent.click(screen.getByTestId('cloud-picker-reconnect'));
-    await waitFor(() => expect(api.connect).toHaveBeenCalledWith('google_drive', '/personal/envelopes/new'));
+    await waitFor(() => expect(api.connect).toHaveBeenCalledWith('onedrive', '/personal/envelopes/new'));
   });
 
   it('search as you type lists matches across the drive', async () => {
     const { api } = await openDrive();
     fireEvent.change(screen.getByTestId('cloud-picker-search'), { target: { value: 'nda' } });
-    await waitFor(() => expect(api.items).toHaveBeenLastCalledWith('google_drive', expect.objectContaining({ q: 'nda', folder_id: null, view: null })));
+    await waitFor(() => expect(api.items).toHaveBeenLastCalledWith('onedrive', expect.objectContaining({ q: 'nda', folder_id: null, view: null })));
   });
 
   it('a provider without Recent (Box) has no Recent and opens on its top folder', async () => {
