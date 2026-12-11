@@ -167,17 +167,24 @@ export const androidTheme: PlatformTheme = {
   toast: { background: '#313036', radius: 4, bottomOffset: 96 },
 };
 
-/** Envelope status pills (handoff §3), shared by both platforms. */
+/**
+ * Envelope status pill colours (handoff §3), shared by both platforms. LIST-STATUS-1 R-5 — the
+ * words are the shared STATUS_LABEL (@aramo/sign-client), Correcting included; only the solid
+ * "Sign now" pill keeps its own label here.
+ */
 export const STATUS_PILL = {
-  DRAFT: { bg: '#EEF1F4', fg: '#5C6770', label: 'Draft' },
-  SENT: { bg: '#E8EDFB', fg: '#011F8D', label: 'Sent' },
-  IN_PROGRESS: { bg: '#E8EDFB', fg: '#011F8D', label: 'In progress' },
-  COMPLETED: { bg: '#E6F2EA', fg: '#1F7A4D', label: 'Completed' },
-  DECLINED: { bg: '#FBE9E7', fg: '#B3402A', label: 'Declined' },
-  VOIDED: { bg: '#EEF1F4', fg: '#5C6770', label: 'Voided' },
-  EXPIRED: { bg: '#FAEFD8', fg: '#946011', label: 'Expired' },
-  NEEDS_ME: { bg: ACCENT, fg: '#FFFFFF', label: 'Sign now' },
+  DRAFT: { bg: '#EEF1F4', fg: '#5C6770' },
+  SENT: { bg: '#E8EDFB', fg: '#011F8D' },
+  IN_PROGRESS: { bg: '#E8EDFB', fg: '#011F8D' },
+  CORRECTING: { bg: '#FEF3C7', fg: '#92400E' },
+  COMPLETED: { bg: '#E6F2EA', fg: '#1F7A4D' },
+  DECLINED: { bg: '#FBE9E7', fg: '#B3402A' },
+  VOIDED: { bg: '#EEF1F4', fg: '#5C6770' },
+  EXPIRED: { bg: '#FAEFD8', fg: '#946011' },
+  NEEDS_ME: { bg: ACCENT, fg: '#FFFFFF' },
 } as const;
+
+export const SIGN_NOW_PILL_LABEL = 'Sign now';
 
 export type PillStatus = keyof typeof STATUS_PILL;
 

@@ -10,7 +10,7 @@
 //                  shared words (CORRECTION_REFUSAL_COPY); a 412 says the envelope changed.
 // Every check before sending is @aramo/sign-client's planCorrection; the server re-checks it.
 import type { CorrectionOperation } from '@aramo/sign-client';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { refusalMessage } from '../../api/refusalMessages';
@@ -63,15 +63,25 @@ export interface CorrectionFlowProps {
   readonly onStale: () => void;
   readonly onCancel: () => void;
   readonly bottomInset?: number;
+  /** SIGN-CORRECT-1 A3 — every change to the draft or step is activity that holds the pause. */
+  readonly onActivity?: () => void;
 }
 
-export function CorrectionFlow({ detail, online, loadAsset, onSubmit, onCorrected, onStale, onCancel, bottomInset = 0 }: CorrectionFlowProps) {
+export function CorrectionFlow({ detail, online, loadAsset, onSubmit, onCorrected, onStale, onCancel, bottomInset = 0, onActivity }: CorrectionFlowProps) {
   const t = useTheme();
   const [draft, setDraft] = useState<CorrectionDraft>(() => initialCorrectionDraft(detail));
   const [step, setStep] = useState<Step>('recipients');
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const nextKey = useRef(0);
+  // SIGN-CORRECT-1 A3 — tell the screen about activity (read through a ref; no timer restarts).
+  const activity = useRef(onActivity);
+  useEffect(() => {
+    activity.current = onActivity;
+  });
+  useEffect(() => {
+    activity.current?.();
+  }, [draft, step]);
 
   // Page sizes for the wire boxes: the detail's, else the loaded PDF's.
   const loadedPages = useRef(new Map<string, readonly PageSize[]>());

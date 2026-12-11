@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { logout, useToast } from '@aramo/fe-foundation';
-import { DELETED_GROUPS_COPY, inboxActionsOf, receivedStatusText } from '@aramo/sign-client';
+import { DELETED_GROUPS_COPY, inboxActionsOf, inboxItemLine } from '@aramo/sign-client';
 
 import { INBOX_ITEM_CHANGED, errorMessage, inboxApi, isInboxItemNotFound, isUpcoming, tokenFromSigningLink, type InboxItem } from '../api';
 import { Btn, Icon, TextIn } from '../ui';
@@ -132,7 +132,8 @@ export function InboxPage({ embedded = false, folder, deletedHref }: { embedded?
       </td>
       <td className="sg-muted">{when(i.sent_at)}</td>
       <td className="sg-muted">
-        {actions.sign ? `Sign by ${when(i.expires_at)}` : isUpcoming(i) ? 'Not your turn yet' : actions.download ? `Completed ${when(i.completed_at)}` : (receivedStatusText(i) ?? 'In progress')}
+        {/* LIST-STATUS-1 A-4 — the shared Inbox line. */}
+        {inboxItemLine(i, actions, (iso) => when(iso ?? null))}
       </td>
       <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
         {actions.sign ? (

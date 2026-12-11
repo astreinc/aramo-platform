@@ -3,15 +3,24 @@
 // (features/correct/CorrectionFlow.tsx) to the last-read envelope and its ETag, the source PDFs
 // (for the added signers' fields) and POST …/correct. Success: the envelope as corrected is the
 // detail; a 412 says the envelope changed and reloads it (never resubmits).
-import { CORRECTION_HEARTBEAT_SECONDS, CORRECTION_REFUSAL_COPY, senderActionsOf } from '@aramo/sign-client';
+import {
+  CORRECTION_HEARTBEAT_SECONDS,
+  CORRECTION_IDLE_WARNING_COPY,
+  CORRECTION_KEEP_COPY,
+  CORRECTION_REFUSAL_COPY,
+  correctionHeartbeatDue,
+  correctionIdleWarningDue,
+  senderActionsOf,
+} from '@aramo/sign-client';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { refusalMessage } from '../../api/refusalMessages';
 import { useServices } from '../../app/ServicesContext';
+import { Button } from '../../components/Button';
 import { useToast } from '../../components/Toast';
 import { cancelCorrection, correctEnvelope, heartbeatCorrection, startCorrection } from '../../features/correct/correctApi';
 import { CorrectionFlow } from '../../features/correct/CorrectionFlow';
@@ -54,10 +63,28 @@ export function CorrectRecipientsScreen({ route, navigation }: Props) {
       live = false;
     };
   }, [workspace, envelopeId, qc]);
-  // Keep the pause alive while the editor is open; leaving without saving ends it.
+  // SIGN-CORRECT-1 A3 (LOCKED eeefb38c) — the pause is held by the sender's ACTIVITY (a tap or a
+  // change in the editor), not by the screen being open: each tick sends a heartbeat only after
+  // activity (the shared rule); at 13 idle minutes a warning offers "Keep correcting". Leaving
+  // without saving ends the pause.
+  const lastActivity = useRef(0);
+  const lastBeat = useRef(0);
+  const [idleWarning, setIdleWarning] = useState(false);
+  const touch = useCallback(() => {
+    lastActivity.current = Date.now();
+    setIdleWarning(false);
+  }, []);
   useEffect(() => {
     if (pause.kind !== 'held') return undefined;
+    // The pause starts with the editor: that moment is both the last activity and the last beat.
+    const start = Date.now();
+    lastActivity.current = Math.max(lastActivity.current, start);
+    lastBeat.current = start;
     const beat = setInterval(() => {
+      const now = Date.now();
+      setIdleWarning(correctionIdleWarningDue(lastActivity.current, now));
+      if (!correctionHeartbeatDue(lastActivity.current, lastBeat.current)) return;
+      lastBeat.current = now;
       void heartbeatCorrection(workspace, envelopeId).then((r) => {
         if (r === 'ended') {
           toast.show(CORRECTION_PAUSE_ENDED);
@@ -113,8 +140,17 @@ export function CorrectRecipientsScreen({ route, navigation }: Props) {
   }
 
   return (
-    <View style={{ flex: 1, backgroundColor: t.color.screen }}>
+    <View style={{ flex: 1, backgroundColor: t.color.screen }} onTouchStart={touch}>
+      {idleWarning ? (
+        <View testID="correction-idle-warning" style={{ padding: 12, gap: 6, backgroundColor: t.color.surface }}>
+          <Text accessibilityRole="alert" style={{ color: t.color.text, fontSize: 14, fontFamily: t.font.family }}>
+            {CORRECTION_IDLE_WARNING_COPY}
+          </Text>
+          <Button testID="correction-keep" title={CORRECTION_KEEP_COPY} variant="text" onPress={touch} />
+        </View>
+      ) : null}
       <CorrectionFlow
+        onActivity={touch}
         key={current.etag ?? String(current.detail.revision ?? '')}
         detail={current.detail}
         online={online}

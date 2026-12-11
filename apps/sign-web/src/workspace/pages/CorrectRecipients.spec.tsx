@@ -2,7 +2,8 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { ApiError } from '@aramo/fe-foundation';
 import type { PlacementAssignee, PlacedField } from '@aramo/field-placement-web';
-import { CORRECTION_REFUSAL_COPY, ENVELOPE_CHANGED, NO_SENDER_ACTIONS } from '@aramo/sign-client';
+import { CORRECTION_IDLE_WARNING_COPY, CORRECTION_REFUSAL_COPY, ENVELOPE_CHANGED, NO_SENDER_ACTIONS } from '@aramo/sign-client';
+import { act } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { EnvelopeDetail as Detail, EnvelopeField, Recipient } from '../api';
@@ -19,6 +20,7 @@ const correct = vi.fn();
 let lastDetail: unknown = null;
 const startCorrection = vi.fn(async (..._a: unknown[]) => lastDetail);
 const cancelCorrection = vi.fn(async () => undefined);
+const heartbeat = vi.fn(async (..._a: unknown[]) => ({ until: '2026-12-10T15:15:00Z' }));
 const endCorrection = vi.fn();
 vi.mock('../api', async (orig) => {
   const mod = await orig<typeof import('../api')>();
@@ -31,7 +33,7 @@ vi.mock('../api', async (orig) => {
       evidence: async () => null,
       correct: (...a: unknown[]) => correct(...a),
       startCorrection: (...a: unknown[]) => startCorrection(...a),
-      heartbeatCorrection: async () => ({ until: '2026-12-10T15:15:00Z' }),
+      heartbeatCorrection: (...a: unknown[]) => heartbeat(...a),
       cancelCorrection: (...a: unknown[]) => cancelCorrection(...(a as [])),
       endCorrection: (...a: unknown[]) => endCorrection(...a),
     },
@@ -289,5 +291,55 @@ describe('EnvelopeDetail — correction pause (SIGN-CORRECT-1 A2)', () => {
     expect(await screen.findByTestId('correction-paused')).toHaveTextContent('Correcting · by Priya Nair · signing paused until');
     // Not a Sign admin here (manage_all false): no End correction.
     expect(screen.queryByTestId('correction-end')).toBeNull();
+  });
+});
+
+// SIGN-CORRECT-1 A3 (LOCKED eeefb38c) — activity holds the pause; a warning at 13 idle minutes;
+// the envelope page keeps the notice current.
+describe('EnvelopeDetail — an idle editor stops holding the pause (SIGN-CORRECT-1 A3)', () => {
+  afterEach(() => vi.useRealTimers());
+  const tick = async (minutes: number) => {
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(minutes * 60_000);
+    });
+  };
+
+  it('no heartbeat while idle; one after typing; the warning at 13 idle minutes; Keep correcting renews', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    detail.mockResolvedValue(env());
+    await open();
+    heartbeat.mockClear();
+    await tick(3);
+    expect(heartbeat).not.toHaveBeenCalled();
+    fireEvent.keyDown(screen.getByTestId('correct-recipients'), { key: 'a' });
+    await tick(1);
+    expect(heartbeat).toHaveBeenCalledTimes(1);
+    await tick(13);
+    expect(heartbeat).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('correction-idle-warning')).toHaveTextContent(CORRECTION_IDLE_WARNING_COPY);
+    fireEvent.click(screen.getByTestId('correction-keep'));
+    expect(screen.queryByTestId('correction-idle-warning')).toBeNull();
+    await tick(1);
+    expect(heartbeat).toHaveBeenCalledTimes(2);
+  });
+
+  it('activity after the pause ended: the editor closes', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    detail.mockResolvedValue(env());
+    await open();
+    heartbeat.mockRejectedValueOnce(new ApiError(409, 'ended', 'ENVELOPE_ILLEGAL_TRANSITION', { reason: 'correction_pause_ended' }));
+    fireEvent.pointerDown(screen.getByTestId('correct-recipients'));
+    await tick(1);
+    await waitFor(() => expect(screen.queryByTestId('correct-recipients')).toBeNull());
+  });
+
+  it('the envelope page re-reads while a pause is shown, and the notice goes away when it ends', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const paused = env({ correction: { paused_by: 'u-2', paused_by_name: 'Priya Nair', paused_at: '2026-12-10T15:00:00Z', until: '2026-12-10T15:15:00Z' } });
+    detail.mockResolvedValueOnce(paused).mockResolvedValue(env({ correction: null }));
+    show();
+    expect(await screen.findByTestId('correction-paused')).toBeInTheDocument();
+    await tick(1);
+    await waitFor(() => expect(screen.queryByTestId('correction-paused')).toBeNull());
   });
 });

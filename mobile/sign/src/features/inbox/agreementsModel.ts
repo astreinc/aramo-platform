@@ -4,6 +4,7 @@
 // Sign web too. This module keeps the app-only parts — the drafts saved on this phone and the
 // date formats — and re-exports the rule with the app's own row types.
 import {
+  agreementRowDisplay as rowDisplayShared,
   mergeAgreements as mergeShared,
   needsSignatureSummary as needsSignatureSummaryShared,
   type AgreementRow as SharedAgreementRow,
@@ -23,6 +24,7 @@ export {
   RANGE_LABEL,
   SORTS,
   SORT_LABEL,
+  agreementRowDisplay,
   asListFilter,
   asListRange,
   awaitingYou,
@@ -35,8 +37,6 @@ export {
   matchesFilter,
   matchesSearch,
   needsMe,
-  pillFor,
-  secondaryLine,
   selfSignNow,
   sortAgreements,
   statusIcon,
@@ -47,6 +47,15 @@ export {
   type ListSort,
   type StatusIcon,
 } from '@aramo/sign-client';
+
+/**
+ * LIST-STATUS-1 L-3 — the app's one-line row status: the shared label (the envelope status) and,
+ * when there is one, the shared detail. Never re-derived here.
+ */
+export function rowStatusLine(row: SharedAgreementRow): string {
+  const d = rowDisplayShared(row);
+  return d.detail ? `${d.label} · ${d.detail}` : d.label;
+}
 
 /** One Agreements row with the app's generated sender / inbox types. */
 export type AgreementRow = SharedAgreementRow<SenderListItem, InboxItem>;

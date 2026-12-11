@@ -220,6 +220,27 @@ export const CORRECTION_REFUSAL_COPY: Readonly<Record<CorrectionRefusalReason, s
 export const CORRECTION_PAUSE_MINUTES = 15;
 /** How often an open correction editor keeps its pause alive. */
 export const CORRECTION_HEARTBEAT_SECONDS = 60;
+/**
+ * SIGN-CORRECT-1 A3 (LOCKED eeefb38c) A3-1 — the pause is held by the sender's ACTIVITY, not by the
+ * editor being open: on each tick a client sends a heartbeat only when the sender did something in
+ * the editor since the last one. Times are epoch milliseconds.
+ */
+export function correctionHeartbeatDue(lastActivityAt: number, lastHeartbeatAt: number): boolean {
+  return lastActivityAt > lastHeartbeatAt;
+}
+
+/** A3-6 — idle this long, the editor warns that signing resumes soon. */
+export const CORRECTION_IDLE_WARNING_MINUTES = 13;
+
+/** A3-6 — true once the sender has been idle in the editor for the warning time. */
+export function correctionIdleWarningDue(lastActivityAt: number, now: number): boolean {
+  return now - lastActivityAt >= CORRECTION_IDLE_WARNING_MINUTES * 60_000;
+}
+
+/** A3-6 — the warning and its action (web + app). */
+export const CORRECTION_IDLE_WARNING_COPY = 'Signing resumes in about 2 minutes unless you keep correcting.';
+export const CORRECTION_KEEP_COPY = 'Keep correcting';
+
 /** D-4 — a saved correction leaves the signers at least this long before the envelope expires. */
 export const CORRECTION_EXPIRY_GRACE_HOURS = 24;
 
@@ -238,6 +259,9 @@ export function expiryAfterCorrection(expiresAt: Date | null, now: Date): Date |
   const floor = new Date(now.getTime() + CORRECTION_EXPIRY_GRACE_HOURS * 3_600_000);
   return expiresAt.getTime() < floor.getTime() ? floor : expiresAt;
 }
+
+/** The title of the signer's paused page (web + app; UAT PR #1203, LIST-STATUS-1 L-6a). */
+export const CORRECTION_IN_PROGRESS_TITLE = 'This document is being updated';
 
 /** The one message a signer sees while the sender is correcting (web + app). */
 export const CORRECTION_IN_PROGRESS_COPY = 'The sender is updating this document. Please try again in a few minutes.';

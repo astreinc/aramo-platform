@@ -1,6 +1,6 @@
 // SIGN-CORRECT-1 A2 (LOCKED 2026-12-10) — the shared pause rules. Runs under vitest and mobile
 // Jest (globals only).
-import { CORRECTION_HEARTBEAT_SECONDS, CORRECTION_IN_PROGRESS_COPY, CORRECTION_PAUSE_MINUTES, correctionPauseEnd, correctionPausedByOtherCopy, expiryAfterCorrection, refusalMessage } from '../index.js';
+import { CORRECTION_HEARTBEAT_SECONDS, CORRECTION_IDLE_WARNING_COPY, CORRECTION_IDLE_WARNING_MINUTES, CORRECTION_IN_PROGRESS_COPY, CORRECTION_KEEP_COPY, correctionHeartbeatDue, correctionIdleWarningDue, CORRECTION_PAUSE_MINUTES, correctionPauseEnd, correctionPausedByOtherCopy, expiryAfterCorrection, refusalMessage } from '../index.js';
 
 describe('correction pause rules', () => {
   const now = new Date('2026-12-10T15:00:00.000Z');
@@ -23,5 +23,28 @@ describe('correction pause rules', () => {
     expect(refusalMessage({ code: 'ENVELOPE_ILLEGAL_TRANSITION', reason: 'correction_in_progress' })).toBe(CORRECTION_IN_PROGRESS_COPY);
     expect(refusalMessage({ code: 'ENVELOPE_ILLEGAL_TRANSITION', reason: 'correction_paused_by_other', details: { paused_by_name: 'Priya Nair' } })).toBe('Priya Nair is correcting this envelope. Try again when they finish.');
     expect(correctionPausedByOtherCopy(null)).toBe('Someone else is correcting this envelope. Try again when they finish.');
+  });
+});
+
+// SIGN-CORRECT-1 A3 (LOCKED eeefb38c) — activity holds the pause; a warning at 13 idle minutes.
+describe('A3 — an idle editor stops holding the pause', () => {
+  const MIN = 60_000;
+
+  it('a heartbeat is due only after activity since the last one', () => {
+    expect(correctionHeartbeatDue(1_000, 500)).toBe(true);
+    expect(correctionHeartbeatDue(500, 1_000)).toBe(false);
+    expect(correctionHeartbeatDue(1_000, 1_000)).toBe(false);
+  });
+
+  it('the warning shows after 13 idle minutes, not before', () => {
+    expect(CORRECTION_IDLE_WARNING_MINUTES).toBe(13);
+    expect(correctionIdleWarningDue(0, 12 * MIN + 59_999)).toBe(false);
+    expect(correctionIdleWarningDue(0, 13 * MIN)).toBe(true);
+    expect(CORRECTION_IDLE_WARNING_COPY).toBe('Signing resumes in about 2 minutes unless you keep correcting.');
+    expect(CORRECTION_KEEP_COPY).toBe('Keep correcting');
+  });
+
+  it('idle until the pause ends: the warning is due before the 15-minute end', () => {
+    expect(CORRECTION_IDLE_WARNING_MINUTES).toBeLessThan(CORRECTION_PAUSE_MINUTES);
   });
 });

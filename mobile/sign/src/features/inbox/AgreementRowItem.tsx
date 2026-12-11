@@ -7,9 +7,9 @@ import Svg, { Path } from 'react-native-svg';
 import { ListRow } from '../../components/ListRow';
 import { useTheme } from '../../theme';
 import {
+  agreementRowDisplay,
   relativeTime,
-  secondaryLine,
-  statusIcon,
+  rowStatusLine,
   type AgreementRow,
   type StatusIcon,
 } from './agreementsModel';
@@ -74,7 +74,9 @@ export function AgreementRowItem({
   /** SIGN-FREE-PARITY-1 S7 — long press: "Move to folder". */
   readonly onLongPress?: (row: AgreementRow) => void;
 }) {
-  const secondary = secondaryLine(row);
+  // LIST-STATUS-1 L-3 — the shared row display: label (the envelope status) · detail.
+  const display = agreementRowDisplay(row);
+  const secondary = rowStatusLine(row);
   const when = relativeTime(row.activityAt, now);
   const a11y =
     onAction && actions.length
@@ -83,7 +85,7 @@ export function AgreementRowItem({
   return (
     <ListRow
       title={row.subject}
-      leading={<AgreementStatusIcon icon={statusIcon(row)} />}
+      leading={<AgreementStatusIcon icon={display.icon} />}
       subtitle={when ? `${secondary} · ${when}` : secondary}
       onPress={() => onPress(row)}
       onLongPress={onLongPress ? () => onLongPress(row) : undefined}

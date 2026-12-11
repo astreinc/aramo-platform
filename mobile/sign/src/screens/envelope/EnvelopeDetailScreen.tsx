@@ -9,7 +9,7 @@
 // HostedSigning screen), when FEATURES.hostedSigning and the server's
 // features.in_person_signing allow it.
 import { useFocusEffect } from '@react-navigation/native';
-import { AUTO_REMINDER_COPY, ENVELOPE_DELETE_COPY, PURGE_COPY, autoReminderStatusLine, canSetAutoReminders, eventLabel as sharedEventLabel, deleteBlockMessage, deleteBlockReason, senderActionsOf, type PurgeLevel } from '@aramo/sign-client';
+import { AUTO_REMINDER_COPY, CORRECTION_HEARTBEAT_SECONDS, ENVELOPE_DELETE_COPY, PURGE_COPY, autoReminderStatusLine, canSetAutoReminders, eventLabel as sharedEventLabel, deleteBlockMessage, deleteBlockReason, envelopeStatusDisplay, senderActionsOf, type PurgeLevel } from '@aramo/sign-client';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -30,7 +30,7 @@ import { OfflineBanner } from '../../components/Banner';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
 import { ListRow, RowTile } from '../../components/ListRow';
-import { StatusPill } from '../../components/StatusPill';
+import { StatusPill, isPillStatus } from '../../components/StatusPill';
 import { useToast } from '../../components/Toast';
 import { FEATURES } from '../../config/features';
 import { startHosted } from '../../features/hosted/startHosted';
@@ -168,6 +168,14 @@ export function EnvelopeDetailScreen({ route, navigation }: Props) {
   useEffect(() => {
     navigation.setOptions({ title: '' });
   }, [navigation]);
+  // SIGN-CORRECT-1 A3-4 — while a pause is shown, read the envelope again every tick so the
+  // "until" time stays current and the notice goes away when the pause ends.
+  const pauseShown = detail?.correction != null;
+  useEffect(() => {
+    if (!pauseShown) return undefined;
+    const t = setInterval(() => void refetchDetail(), CORRECTION_HEARTBEAT_SECONDS * 1000);
+    return () => clearInterval(t);
+  }, [pauseShown, refetchDetail]);
 
   if (!detail) {
     return (
@@ -191,6 +199,11 @@ export function EnvelopeDetailScreen({ route, navigation }: Props) {
   const deleteBlock = deleteBlockReason(detail, serverActions);
   const shareTarget = sentShareTarget(detail.id, detail.subject, detail.status);
   const progress = progressOf(detail);
+  // LIST-STATUS-1 L-6a (completes SIGN-CORRECT-1 A2 on the app) — the shared page status: Correcting
+  // while someone is correcting, and who / until when, for every viewer.
+  const statusDisplay = envelopeStatusDisplay(detail, (iso) =>
+    new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }),
+  );
   const remindable = remindableSigners(detail);
   const coolingUntil = remindable.length === 0 ? nextReminderAt(detail) : null;
   const signers = orderedRecipients(detail);
@@ -471,7 +484,7 @@ export function EnvelopeDetailScreen({ route, navigation }: Props) {
       >
         {!online ? <OfflineBanner /> : null}
         <View style={{ gap: 6 }}>
-          <StatusPill status={detail.status} />
+          {isPillStatus(statusDisplay.status) ? <StatusPill status={statusDisplay.status} /> : null}
           <Text
             accessibilityRole="header"
             style={{ color: t.color.text, fontFamily: t.font.family, ...t.type.detailTitle }}
@@ -481,6 +494,15 @@ export function EnvelopeDetailScreen({ route, navigation }: Props) {
           <Text style={{ color: t.color.textSecondary, fontSize: 14 }}>
             {headerLine(detail, shortDate)}
           </Text>
+          {statusDisplay.correctionNotice !== null ? (
+            <Text
+              testID="correction-paused"
+              accessibilityRole="text"
+              style={{ color: t.color.textSecondary, fontSize: 14 }}
+            >
+              {statusDisplay.correctionNotice}
+            </Text>
+          ) : null}
         </View>
 
         {detail.status !== 'DRAFT' ? (

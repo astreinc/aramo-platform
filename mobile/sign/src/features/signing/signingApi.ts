@@ -91,6 +91,8 @@ export type SigningFailure =
   /** UAT SEC-04 follow-up — the sender asked for an identity check (photo ID / KBA). */
   | 'identity'
   | 'identity_locked'
+  /** SIGN-CORRECT-1 A2 — the sender is correcting; signing is paused (423 correction_in_progress). */
+  | 'paused'
   | 'network'
   | 'error';
 
@@ -103,6 +105,7 @@ export function classifySigningError(e: unknown): SigningFailure {
   if (e.code === 'SIGNER_IDENTITY_VERIFICATION_REQUIRED') return 'identity';
   if (e.reason === 'recipient_verification_locked' || e.reason === 'otp_locked') return 'sms_locked';
   if (e.reason === 'recipient_verification_required') return 'sms_code';
+  if (e.reason === 'correction_in_progress') return 'paused';
   if (e.reason === 'signing_session_ended' || endsSigningSession(e)) return 'ended';
   if (e.is('SIGNER_NOT_YET_ELIGIBLE', 'not_your_turn')) return 'not_your_turn';
   if (e.is('ENVELOPE_ALREADY_EXECUTED', 'envelope_not_signable')) return 'executed';

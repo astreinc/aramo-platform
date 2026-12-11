@@ -100,3 +100,39 @@ describe('email-domain — Apple private relay (R-6)', () => {
     expect(classifyEmailDomain('appleid.com')).not.toBe('personal');
   });
 });
+
+// vendor/npm/free-email-domains-1.9.47-aramo.1.tgz — the install-time list
+// refresh must NOT fail `npm ci` when a source refuses (HubSpot 403 on CI
+// runners); it keeps the domains.json the package ships.
+describe('free-email-domains — vendored install script survives a refused refresh', () => {
+  it('exits 0 and leaves the bundled domains.json untouched on a 403', async () => {
+    const { spawnSync } = await import('node:child_process');
+    const { mkdtempSync, mkdirSync, copyFileSync, readFileSync, writeFileSync } =
+      await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join, dirname } = await import('node:path');
+    const { createRequire } = await import('node:module');
+    const pkgDir = dirname(
+      createRequire(import.meta.url).resolve('free-email-domains/package.json'),
+    );
+    const dir = mkdtempSync(join(tmpdir(), 'fed-'));
+    mkdirSync(join(dir, 'scripts'));
+    copyFileSync(join(pkgDir, 'scripts/postinstall.mjs'), join(dir, 'scripts/postinstall.mjs'));
+    writeFileSync(join(dir, 'domains.json'), '["gmail.com"]');
+    writeFileSync(
+      join(dir, 'stub.mjs'),
+      "globalThis.fetch = async () => new Response('', { status: 403 });",
+    );
+    const run = spawnSync(
+      process.execPath,
+      ['--import', './stub.mjs', 'scripts/postinstall.mjs'],
+      { cwd: dir, encoding: 'utf8' },
+    );
+    expect(run.status).toBe(0);
+    expect(readFileSync(join(dir, 'domains.json'), 'utf8')).toBe('["gmail.com"]');
+  });
+
+  it('the shipped list is loaded (free providers classify as personal)', () => {
+    expect(isPersonalOrDisposableDomain('gmail.com')).toBe(true);
+  });
+});

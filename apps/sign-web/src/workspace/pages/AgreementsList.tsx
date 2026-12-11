@@ -22,15 +22,14 @@ import {
   decodeListCursor,
   deleteBlockMessage,
   deleteBlockReason,
+  agreementRowDisplay,
   encodeListCursor,
   inboxActionsOf,
   listSignRoute,
   pageRangeLabel,
   parseAgreementsQuery,
   partyLine,
-  pillFor,
   rowsFromAgreementsPage,
-  secondaryLine,
   senderActionsOf,
   statusesForView,
   type AgreementRow,
@@ -494,22 +493,10 @@ export function AgreementsList({ folder, headActions }: { folder?: { id: string;
     return <RowMenu label={row.subject} testId={`row-menu-${row.key}`} items={items} />;
   };
 
+  // LIST-STATUS-1 L-2 — the row's label and line are the shared display; no branch or copy here.
   const pill = (row: Row) => {
-    const correcting = row.kind === 'sent' && (row.item as EnvelopeRow & { correcting?: boolean }).correcting === true;
-    if (correcting) {
-      return (
-        <span className="sg-pill" style={{ background: 'var(--warn-soft, #FEF3C7)', color: 'var(--warn, #92400E)' }} data-testid={`correcting-${row.key}`}>
-          {STATUS_LABEL.CORRECTING}
-        </span>
-      );
-    }
-    return pillFor(row) === 'NEEDS_ME' ? (
-      <span className="sg-pill" style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }} data-testid={`needs-you-${row.key}`}>
-        {row.kind === 'received' ? 'Needs your signature' : 'Waiting for you'}
-      </span>
-    ) : (
-      <StatusPill status={row.status as EnvelopeRow['status']} />
-    );
+    const d = agreementRowDisplay(row);
+    return <StatusPill status={d.status} emphasis={d.needsYou} testId={`row-status-${row.key}`} />;
   };
 
   const offset = decodeListCursor(query.cursor);
@@ -556,7 +543,7 @@ export function AgreementsList({ folder, headActions }: { folder?: { id: string;
         <td>
           {pill(row)} {row.kind === 'sent' ? <PurgeTag purge={row.item.purge} /> : null}
           <div className="sg-muted" style={{ fontSize: 12.5 }} data-testid={`agreement-line-${row.key}`}>
-            {secondaryLine(row)}
+            {agreementRowDisplay(row).detail}
           </div>
         </td>
       ) : null}

@@ -5,7 +5,7 @@ import {
   CHIP_FILTERS,
   filterAgreements,
   mergeAgreements,
-  pillFor,
+  agreementRowDisplay,
   selfSignNow,
   sortAgreements,
 } from '../agreementsModel';
@@ -39,7 +39,7 @@ describe('Agreements sort and filter', () => {
   it('can_self_sign_now: Needs me pill and a Sign swipe action', () => {
     const [row] = mergeAgreements([sent('IN_PROGRESS', { can_self_sign_now: true } as never)], null);
     expect(selfSignNow(row!)).toBe(true);
-    expect(pillFor(row!)).toBe('NEEDS_ME');
+    expect(agreementRowDisplay(row!).needsYou).toBe(true);
     expect(swipeActionsFor(row!, { sender: CTX_OWNER as unknown as SenderContext, online: true })[0]?.kind).toBe('sign');
     const [done] = mergeAgreements([sent('COMPLETED', { can_self_sign_now: true } as never)], null);
     expect(selfSignNow(done!)).toBe(false);

@@ -13,7 +13,7 @@
 //                    Agreements · Action required (the Tasks screen is folded in, L-3 b).
 //   Activity       — the 5 most recent rows by activity
 //   Plan banner    — Personal and Business with a counted allowance (M-A12 W1-D.3); copy below
-import { HOME_CARD, homeCardCounts, homeCardParams, type HomeTargetKey } from '@aramo/sign-client';
+import { HOME_CARD, QUICK_LABEL, VIEW_LABEL, homeCardCounts, homeCardParams, type HomeTargetKey } from '@aramo/sign-client';
 
 import { needsMe, relativeTime, shortDate, type AgreementRow } from '../inbox/agreementsModel';
 import { allowanceChipText, allowanceModel, limitBanner } from '../inbox/allowance';
@@ -55,8 +55,9 @@ export function homeCounts(rows: readonly AgreementRow[], server: HomeCounts | n
 export function homeChips(rows: readonly AgreementRow[], server?: HomeCounts | null): HomeChip[] {
   const c = homeCounts(rows, server);
   return [
-    { filter: 'waiting', count: c.awaiting, label: 'Waiting for others', query: homeCardParams('awaiting') },
-    { filter: 'drafts', count: c.drafts, label: 'Drafts', query: homeCardParams('drafts') },
+    // LIST-STATUS-1 L-5 — the chips open Agreements set to these, so they use the shared names.
+    { filter: 'waiting', count: c.awaiting, label: QUICK_LABEL.waiting_for_others, query: homeCardParams('awaiting') },
+    { filter: 'drafts', count: c.drafts, label: VIEW_LABEL.drafts, query: homeCardParams('drafts') },
   ];
 }
 

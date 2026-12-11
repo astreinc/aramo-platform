@@ -276,7 +276,9 @@ describe('row actions (the server’s actions only)', () => {
     removeFromInbox.mockResolvedValue({ removed: true });
     show();
     expect(await screen.findByTestId('received-sign-r1')).toBeInTheDocument();
-    expect(screen.getByTestId('needs-you-r:r1')).toHaveTextContent('Needs your signature');
+    // LIST-STATUS-1 — the label is the envelope status; the line says it needs the user.
+    expect(screen.getByTestId('row-status-r:r1')).not.toHaveTextContent('Needs your signature');
+    expect(screen.getByTestId('agreement-line-r:r1')).toHaveTextContent(/^Needs your signature/);
     expect(screen.getByTestId('received-copy-r2')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('row-menu-r:r2'));
     expect(screen.getByTestId('received-move-r2')).toBeInTheDocument();
@@ -334,8 +336,22 @@ describe('row actions (the server’s actions only)', () => {
       page([S(sent('c1', 'SENT', { correcting: true })), S(sent('p1', 'COMPLETED', { purge: { state: 'SCHEDULED', due_at: '2027-01-01T00:00:00.000Z', executed_at: null } }))]),
     );
     show();
-    expect(await screen.findByTestId('correcting-s:c1')).toHaveTextContent('Correcting');
+    expect(await screen.findByTestId('row-status-s:c1')).toHaveTextContent('Correcting');
     expect(within(screen.getByTestId('agreement-row-s:p1')).getByText(/purge|Purge/)).toBeInTheDocument();
+  });
+});
+
+// LIST-STATUS-1 (LOCKED b05aee7e) — every row: label = envelope status, line never repeats it.
+describe('row status display (LIST-STATUS-1)', () => {
+  it('label and line come from the shared display and never repeat each other', async () => {
+    agreements.mockResolvedValue(page([S(sent('e1', 'EXPIRED')), S(sent('v1', 'VOIDED')), S(sent('d1', 'DRAFT')), S(sent('p1', 'IN_PROGRESS'))]));
+    show();
+    expect(await screen.findByTestId('row-status-s:e1')).toHaveTextContent('Expired');
+    expect(screen.getByTestId('agreement-line-s:e1')).toHaveTextContent(/^$/);
+    expect(screen.getByTestId('row-status-s:v1')).toHaveTextContent('Voided');
+    expect(screen.getByTestId('agreement-line-s:d1')).toHaveTextContent('Not sent');
+    expect(screen.getByTestId('row-status-s:p1')).toHaveTextContent('In progress');
+    expect(screen.getByTestId('agreement-line-s:p1')).toHaveTextContent(/^Waiting for others · /);
   });
 });
 
@@ -343,12 +359,13 @@ describe('Waiting for you — Sign from the list (W2, LIST-SELF-SIGN-1)', () => 
   const assign = vi.fn();
   const waiting = (over: Partial<EnvelopeRow> & Record<string, unknown> = {}) => sent('w1', 'SENT', { awaiting_you: true, actions: acts('sign'), ...over });
 
-  it('labels it "Waiting for you"; Sign opens the server’s my_inbox_item_id through inbox signing', async () => {
+  it('says "Waiting for you" under its status; Sign opens the server’s my_inbox_item_id through inbox signing', async () => {
     vi.stubGlobal('location', { ...window.location, assign });
     agreements.mockResolvedValue(page([S(waiting({ my_inbox_item_id: 'b-1' }))]));
     inboxSign.mockResolvedValue({ signing_url: 'https://sign.example/s/t' });
     show();
-    expect(await screen.findByTestId('needs-you-s:w1')).toHaveTextContent('Waiting for you');
+    expect(await screen.findByTestId('row-status-s:w1')).toHaveTextContent('Sent');
+    expect(screen.getByTestId('agreement-line-s:w1')).toHaveTextContent('Waiting for you');
     fireEvent.click(screen.getByTestId('sign-w1'));
     await waitFor(() => expect(assign).toHaveBeenCalledWith('https://sign.example/s/t'));
     vi.unstubAllGlobals();
@@ -376,7 +393,7 @@ describe('Waiting for you — Sign from the list (W2, LIST-SELF-SIGN-1)', () => 
   it('C3 — awaiting_you without the server’s actions.sign shows the label but no Sign', async () => {
     agreements.mockResolvedValue(page([S(waiting({ actions: acts() }))]));
     show();
-    expect(await screen.findByTestId('needs-you-s:w1')).toBeInTheDocument();
+    expect(await screen.findByTestId('agreement-line-s:w1')).toHaveTextContent('Waiting for you');
     expect(screen.queryByTestId('sign-w1')).toBeNull();
   });
 });

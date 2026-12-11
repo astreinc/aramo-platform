@@ -44,6 +44,7 @@ import {
   type SignerCodeMethod,
   FINISH_LATER_COPY,
   CORRECTION_IN_PROGRESS_COPY,
+  CORRECTION_IN_PROGRESS_TITLE,
 } from '@aramo/sign-client';
 
 import { stashInboxClaim } from '../inbox-claim-handoff';
@@ -1766,7 +1767,7 @@ function SignerApp({ token }: { readonly token: string }): JSX.Element {
     return (
       <>
         <Header {...headerProps} />
-        <EndState tone="muted" title="This document is being updated" body={CORRECTION_IN_PROGRESS_COPY}>
+        <EndState tone="muted" title={CORRECTION_IN_PROGRESS_TITLE} body={CORRECTION_IN_PROGRESS_COPY}>
           <Btn onClick={() => window.location.reload()} data-testid="paused-retry">
             Try again
           </Btn>
