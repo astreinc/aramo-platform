@@ -34,7 +34,9 @@ function renderView(session: Session, items: readonly OfferStartWorklistRow[]) {
 describe('OfferStartWorklistView — cross-requisition Offer & Start worklist (§9)', () => {
   it('renders the server-composed rows; each deep-links to the SAME journey at /offer-start/:pipeline_id', async () => {
     renderView(READ, [row({ pipeline_id: 'pl-7', talent_record_id: 't7', talent_name: 'Aisha Khan', phase_label: 'Awaiting signature' })]);
-    await waitFor(() => expect(screen.getByTestId('offer-start-worklist')).toBeTruthy());
+    // The container renders before the rows load: wait for the row itself (the race flaked in CI).
+    await waitFor(() => expect(screen.getByTestId('worklist-row-t7')).toBeTruthy());
+    expect(screen.getByTestId('offer-start-worklist')).toBeTruthy();
     const link = within(screen.getByTestId('worklist-row-t7')).getByText('Aisha Khan').closest('a');
     expect(link).toHaveAttribute('href', '/offer-start/pl-7');
     expect(screen.getByTestId('worklist-phase-t7').textContent).toContain('Awaiting signature');
