@@ -139,7 +139,7 @@ describe('CCP-B3 Tenant › Commercial — governed vs Stripe-owned (handoff §5
     expect(within(c).getByText('MANUAL · contract')).toBeInTheDocument();
     expect(within(c).getByText('Entitlement active')).toBeInTheDocument();
     expect(within(c).getByText('Granted by provisioning · 15 Mar 2025')).toBeInTheDocument();
-    expect(within(c).getByText('Sign Scale')).toBeInTheDocument();
+    expect(within(c).getByText('Scale')).toBeInTheDocument();
     expect(within(c).getByText('v1 · pinned')).toBeInTheDocument();
     expect(within(c).getByText('Contract CT-2025-014')).toBeInTheDocument();
     expect(within(c).getByText('4,410 of 10,000 envelopes')).toBeInTheDocument();
@@ -477,7 +477,7 @@ describe('CCP-PERSONAL-ARRANGED-1 Tenant › Commercial — move a Free Personal
     const w = personal();
     const d = await openArranged(w);
     const sel = await within(d).findByLabelText('Personal plan');
-    await waitFor(() => expect(within(sel).getAllByRole('option').map((o) => o.textContent)).toEqual(['Sign Standard v1 · $10 / month']));
+    await waitFor(() => expect(within(sel).getAllByRole('option').map((o) => o.textContent)).toEqual(['Standard v1 · $10 / month']));
     const submit = within(d).getByRole('button', { name: 'Submit for approval' });
     fireEvent.change(within(d).getByLabelText('Reason'), { target: { value: 'Internal user on Personal Standard' } });
     expect(submit).toBeDisabled(); // no arrangement chosen yet

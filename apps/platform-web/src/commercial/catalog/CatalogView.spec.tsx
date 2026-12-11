@@ -54,6 +54,7 @@ describe('CCP-B2 Catalog screen', () => {
         return json({ version: TEAM.versions[1], plan: TEAM, content: {}, pinned_tenants: [{ tenant_id: 't1', name: 'Northwind Logistics' }], ...(versionBilling ?? {}) });
       }
       if (/\/platform\/commercial\/catalog\/versions\/[^/]+$/.test(url) && method === 'PATCH') return json({ version: TEAM.versions[0] });
+      if (/\/platform\/commercial\/catalog\/plans\/[^/]+$/.test(url) && method === 'PATCH') return json({ plan: { ...TEAM, name: (body as { name: string }).name } });
       if (url.endsWith('/drafts') && method === 'POST') return json({ version: { ...TEAM.versions[0], version_number: 4 } }, 201);
       if (url.endsWith('/platform/commercial/change-requests') && method === 'POST') {
         return json({ request: { id: '019a0000-0000-7000-8000-00000000c001', action_type: (body as { action_type: string }).action_type, state: 'DRAFT', required_chain: { rule: 'FINANCE_THEN_OWNER', steps: [] }, policy_version_id: 'pol-1' }, replayed: false }, 201);
@@ -106,7 +107,7 @@ describe('CCP-B2 Catalog screen', () => {
       mockApi(role);
       renderAt(`/commercial/catalog?plan=${TEAM.id}&version=3`);
       expect(await screen.findByRole('heading', { level: 1, name: 'Catalog' })).toBeInTheDocument();
-      await screen.findByText('Sign Team v3');
+      await screen.findByText('Team v3');
       const note = screen.queryByRole('note');
       const publish = screen.getByRole('button', { name: 'Request publish…' });
       if (role === 'catalog_manager') {
@@ -137,7 +138,7 @@ describe('CCP-B2 Catalog screen', () => {
   it('B2-W-RO a PUBLISHED version is read-only even for a catalog manager: every field disabled, the immutability line, no edit action', async () => {
     mockApi('catalog_manager');
     renderAt(`/commercial/catalog?plan=${TEAM.id}&version=2`);
-    await screen.findByText('Sign Team v2');
+    await screen.findByText('Team v2');
     const editor = screen.getByTestId('version-editor');
     expect(within(editor).getByText(/Published versions are immutable\. To change pricing or allowances, create a new draft\./)).toBeInTheDocument();
     for (const input of within(editor).getAllByRole('spinbutton')) expect(input).toBeDisabled();
@@ -155,7 +156,7 @@ describe('CCP-B2 Catalog screen', () => {
     mockApi('catalog_manager');
     renderAt(`/commercial/catalog?plan=${TEAM.id}&version=3`);
     fireEvent.click(await screen.findByRole('button', { name: 'Request publish…' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Request publish · Sign Team v3' });
+    const dialog = await screen.findByRole('dialog', { name: 'Request publish · Team v3' });
     expect(within(dialog).getByTestId('chain-preview')).toHaveTextContent('Approval chainCatalog publishFinance → Ownerpolicy v1 · 72 h window');
     const commit = within(dialog).getByRole('button', { name: 'Submit for approval' });
     expect(commit).toBeDisabled();
@@ -186,7 +187,7 @@ describe('CCP-B2 Catalog screen', () => {
     mockApi('catalog_manager');
     renderAt(`/commercial/catalog?plan=${TEAM.id}&version=3`);
     fireEvent.click(await screen.findByRole('button', { name: 'Request publish…' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Request publish · Sign Team v3' });
+    const dialog = await screen.findByRole('dialog', { name: 'Request publish · Team v3' });
     expect(await within(dialog).findByTestId('billing-products-editor')).toBeInTheDocument();
     expect(within(dialog).getByLabelText('iPhone (App Store) product id')).toHaveValue('ai.aramo.sign.team.monthly');
     expect(within(dialog).getByLabelText('iPhone (App Store) product id')).toBeDisabled();
@@ -227,7 +228,7 @@ describe('CCP-B2 Catalog screen', () => {
     mockApi('catalog_manager');
     renderAt(`/commercial/catalog?plan=${TEAM.id}&version=3`);
     fireEvent.click(await screen.findByRole('button', { name: 'Request publish…' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Request publish · Sign Team v3' });
+    const dialog = await screen.findByRole('dialog', { name: 'Request publish · Team v3' });
     await within(dialog).findByTestId('billing-products-editor');
     fireEvent.change(within(dialog).getByLabelText('Reason'), { target: { value: 'First store products' } });
     fireEvent.change(within(dialog).getByLabelText('Evidence'), { target: { value: 'Directive 3d2b67c1' } });
@@ -251,7 +252,7 @@ describe('CCP-B2 Catalog screen', () => {
     mockApi('catalog_manager');
     renderAt(`/commercial/catalog?plan=${TEAM.id}&version=2`);
     fireEvent.click(await screen.findByRole('button', { name: 'Retire this version…' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Retire this version · Sign Team v2' });
+    const dialog = await screen.findByRole('dialog', { name: 'Retire this version · Team v2' });
     fireEvent.change(within(dialog).getByLabelText('Reason'), { target: { value: 'Replaced by v3' } });
     fireEvent.change(within(dialog).getByLabelText('Evidence'), { target: { value: 'PR-2026-Q4' } });
     const commit = within(dialog).getByRole('button', { name: 'Submit for approval' });
@@ -263,10 +264,36 @@ describe('CCP-B2 Catalog screen', () => {
     expect(calls.find((c) => c.method === 'POST' && c.url.endsWith('/change-requests'))?.body).toMatchObject({ action_type: 'PLAN_RETIRE', payload: { plan_version_id: 'team-2' } });
   });
 
+  // PLAN-NAMES-1 A2-1 — an Owner renames a plan (a label): PATCH plans/{id} with the name and the name it read.
+  it('PN-W-1 only an Owner sees Rename; the dialog sends the new name and the read name; no change request', async () => {
+    mockApi('catalog_manager');
+    renderAt(`/commercial/catalog?plan=${TEAM.id}&version=3`);
+    await screen.findByText('Team v3');
+    expect(screen.queryByTestId('plan-rename')).toBeNull();
+    vi.restoreAllMocks();
+    document.body.innerHTML = '';
+
+    mockApi('platform_owner');
+    renderAt(`/commercial/catalog?plan=${TEAM.id}&version=3`);
+    await screen.findByText('Team v3');
+    fireEvent.click(screen.getByTestId('plan-rename'));
+    const dialog = await screen.findByRole('dialog', { name: `Rename · ${TEAM.name}` });
+    const commit = within(dialog).getByRole('button', { name: 'Rename' });
+    expect(commit).toBeDisabled();
+    fireEvent.change(within(dialog).getByLabelText('New name'), { target: { value: '  Business Team ' } });
+    expect(commit).toBeEnabled();
+    fireEvent.click(commit);
+    await waitFor(() => expect(calls.some((c) => c.method === 'PATCH' && c.url.includes('/catalog/plans/'))).toBe(true));
+    const patch = calls.find((c) => c.method === 'PATCH' && c.url.includes('/catalog/plans/'));
+    expect(new URL(patch!.url, 'http://x').pathname).toBe(`/platform/commercial/catalog/plans/${TEAM.id}`);
+    expect(patch?.body).toEqual({ name: 'Business Team', expected_name: TEAM.name });
+    expect(calls.some((c) => c.url.endsWith('/platform/commercial/change-requests'))).toBe(false);
+  });
+
   it('B2-W-EDIT a catalog manager edits a DRAFT price; the PATCH carries the read checksum and only that term', async () => {
     mockApi('catalog_manager');
     renderAt(`/commercial/catalog?plan=${TEAM.id}&version=3`);
-    await screen.findByText('Sign Team v3');
+    await screen.findByText('Team v3');
     const price = screen.getByLabelText('Price per month (USD)');
     expect(price).toBeEnabled();
     // Per-seat directive §3.4 (closes DV-B2-03): the former read-only Seats field is the "Priced per seat" toggle.
@@ -287,7 +314,7 @@ describe('CCP-B2 Catalog screen', () => {
     it('PS-W-1 a catalog manager turns on per-seat pricing on a BUSINESS DRAFT; the PATCH carries the read checksum and only price_unit', async () => {
       mockApi('catalog_manager');
       renderAt(`/commercial/catalog?plan=${TEAM.id}&version=3`);
-      await screen.findByText('Sign Team v3');
+      await screen.findByText('Team v3');
       const toggle = screen.getByRole('checkbox', { name: 'Priced per seat' });
       expect(toggle).not.toBeChecked();
       expect(screen.getByText('Pricing unit')).toBeInTheDocument();
@@ -302,7 +329,7 @@ describe('CCP-B2 Catalog screen', () => {
       const seatDraft = { ...TEAM.versions[0]!, terms: { ...TEAM.versions[0]!.terms, price_unit: 'SEAT' as const } };
       mockApi('catalog_manager', withTeam({ versions: [seatDraft, ...TEAM.versions.slice(1)] }));
       renderAt(`/commercial/catalog?plan=${TEAM.id}&version=3`);
-      await screen.findByText('Sign Team v3');
+      await screen.findByText('Team v3');
       const row = screen.getByText('Pricing unit').closest('[role="row"]') as HTMLElement;
       expect(within(row).getByText('Per organization')).toBeInTheDocument();
       expect(within(row).getByText('Per seat')).toBeInTheDocument();
@@ -316,7 +343,7 @@ describe('CCP-B2 Catalog screen', () => {
     it('PS-W-3 read-only on a PUBLISHED version and for a role without catalog:draft; never sends a PATCH', async () => {
       mockApi('catalog_manager');
       renderAt(`/commercial/catalog?plan=${TEAM.id}&version=2`);
-      await screen.findByText('Sign Team v2');
+      await screen.findByText('Team v2');
       const toggle = screen.getByRole('checkbox', { name: 'Priced per seat' });
       expect(toggle).toBeDisabled();
       fireEvent.click(toggle);
@@ -326,7 +353,7 @@ describe('CCP-B2 Catalog screen', () => {
     it('PS-W-4 hidden for a PERSONAL plan (no toggle, no Pricing unit diff row)', async () => {
       mockApi('catalog_manager', withTeam({ tenant_kind: 'PERSONAL' }));
       renderAt(`/commercial/catalog?plan=${TEAM.id}&version=3`);
-      await screen.findByText('Sign Team v3');
+      await screen.findByText('Team v3');
       expect(screen.queryByRole('checkbox', { name: 'Priced per seat' })).toBeNull();
       expect(screen.queryByText('Pricing unit')).toBeNull();
     });
@@ -334,7 +361,7 @@ describe('CCP-B2 Catalog screen', () => {
     it('PS-W-5 view-only role: disabled on a DRAFT', async () => {
       mockApi('finance_admin');
       renderAt(`/commercial/catalog?plan=${TEAM.id}&version=3`);
-      await screen.findByText('Sign Team v3');
+      await screen.findByText('Team v3');
       expect(screen.getByRole('checkbox', { name: 'Priced per seat' })).toBeDisabled();
     });
   });
@@ -363,7 +390,7 @@ describe('CCP-B2 Catalog screen', () => {
   it('A4-W-1 a catalog manager prices an add-on on a DRAFT; the PATCH carries the read checksum and only that unit price (cents); the diff shows the change', async () => {
     mockApi('catalog_manager', PRICED);
     renderAt(`/commercial/catalog?plan=${TEAM.id}&version=3`);
-    await screen.findByText('Sign Team v3');
+    await screen.findByText('Team v3');
     const box = screen.getByTestId('unit-prices');
     const sms = within(box).getByLabelText('SMS delivery unit price');
     expect(sms).toBeEnabled();
@@ -380,7 +407,7 @@ describe('CCP-B2 Catalog screen', () => {
   it('A4-W-2 an invalid add-on price is flagged and never sent; clearing a price sends null (not sold)', async () => {
     mockApi('catalog_manager', PRICED);
     renderAt(`/commercial/catalog?plan=${TEAM.id}&version=3`);
-    await screen.findByText('Sign Team v3');
+    await screen.findByText('Team v3');
     const id = within(screen.getByTestId('unit-prices')).getByLabelText('ID verification unit price');
     fireEvent.change(id, { target: { value: '1.505' } });
     fireEvent.blur(id);
@@ -395,7 +422,7 @@ describe('CCP-B2 Catalog screen', () => {
   it('A4-W-3 a PUBLISHED version shows its approved add-on prices read-only, even for a catalog manager', async () => {
     mockApi('catalog_manager', PRICED);
     renderAt(`/commercial/catalog?plan=${TEAM.id}&version=2`);
-    await screen.findByText('Sign Team v2');
+    await screen.findByText('Team v2');
     const sms = within(screen.getByTestId('unit-prices')).getByLabelText('SMS delivery unit price');
     expect(sms).toHaveValue('0.36');
     expect(sms).toBeDisabled();
@@ -407,7 +434,7 @@ describe('CCP-B2 Catalog screen', () => {
     it(`A4-W-4 ${role} cannot edit add-on prices on a DRAFT (view only)`, async () => {
       mockApi(role, PRICED);
       renderAt(`/commercial/catalog?plan=${TEAM.id}&version=3`);
-      await screen.findByText('Sign Team v3');
+      await screen.findByText('Team v3');
       for (const input of within(screen.getByTestId('unit-prices')).getAllByRole('textbox')) {
         expect(input).toBeDisabled();
         fireEvent.change(input, { target: { value: '9' } });
@@ -544,7 +571,7 @@ describe('CCP-B2 Catalog screen', () => {
     expect(alert).toHaveTextContent('The catalog is unavailable.');
     failCatalog = false;
     fireEvent.click(within(alert).getByRole('button', { name: 'Try again' }));
-    expect(await screen.findByText('Sign Team')).toBeInTheDocument();
+    expect(await screen.findByText('Team')).toBeInTheDocument();
   });
 
   it('B2-W-SKELETON while the catalog loads, the skeleton panels show', async () => {

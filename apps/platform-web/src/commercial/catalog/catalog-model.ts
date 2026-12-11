@@ -66,8 +66,9 @@ export function gbToBytes(gb: number): number {
   return Math.round(gb * GIB);
 }
 
-export const planTitle = (plan: Pick<CatalogPlan, 'name'>): string => `Sign ${plan.name}`;
-export const versionTitle = (plan: Pick<CatalogPlan, 'name'>, v: Pick<CatalogVersion, 'version_number'>): string => `Sign ${plan.name} v${String(v.version_number)}`;
+// PLAN-NAMES-1 PN-2 — the plan name exactly as buyers see it; the screen already names the product.
+export const planTitle = (plan: Pick<CatalogPlan, 'name'>): string => plan.name;
+export const versionTitle = (plan: Pick<CatalogPlan, 'name'>, v: Pick<CatalogVersion, 'version_number'>): string => `${planTitle(plan)} v${String(v.version_number)}`;
 
 /** Oldest first (the design lists versions v1, v2, v3). */
 export function versionsAscending(plan: CatalogPlan): CatalogVersion[] {
