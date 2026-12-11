@@ -313,6 +313,37 @@ describe('browse', () => {
     expect((await off.svc.items(AUTH, 'box', { include_word: '1' }, 'r')).items.map((i) => i.id)).toEqual(['1']);
   });
 
+  it('A3: view is checked against the provider before any provider call', async () => {
+    const f = fetchOf(() => json({ entries: [] }));
+    const { svc, repo } = build({ fetch: f });
+    await connected(repo, 'box');
+    const bad = await refusalOf(svc.items(AUTH, 'box', { view: 'starred' }, 'r'));
+    expect(bad.statusCode).toBe(400);
+    expect((bad.context.details as { reason?: string }).reason).toBe('invalid_query');
+    const none = await refusalOf(svc.items(AUTH, 'box', { view: 'recent' }, 'r'));
+    expect(none.statusCode).toBe(400);
+    expect((none.context.details as { reason?: string }).reason).toBe('cloud_view_unsupported');
+  });
+
+  it('A3: Google Drive recent and shared reach the provider; a folder or search ignores the view', async () => {
+    const urls: string[] = [];
+    const f = fetchOf((url) => {
+      if (!url.startsWith('https://www.googleapis.com/drive/v3/files?')) return undefined;
+      urls.push(url);
+      return json({ files: [{ id: 'p1', name: 'a.pdf', mimeType: 'application/pdf' }] });
+    });
+    const { svc, repo } = build({ fetch: f });
+    await connected(repo, 'google_drive');
+    expect((await svc.items(AUTH, 'google_drive', { view: 'recent' }, 'r')).items.map((i) => i.id)).toEqual(['p1']);
+    await svc.items(AUTH, 'google_drive', { view: 'shared' }, 'r');
+    await svc.items(AUTH, 'google_drive', { view: 'shared', folder_id: 'F1' }, 'r');
+    const q = urls.map((u) => new URL(u).searchParams.get('q') ?? '');
+    expect(new URL(urls[0] ?? '').searchParams.get('orderBy')).toBe('recency desc');
+    expect(q[1]).toContain('sharedWithMe = true');
+    expect(q[2]).toContain("'F1' in parents");
+    expect(q[2]).not.toContain('sharedWithMe');
+  });
+
   it('not connected is 409 cloud_not_connected; a long query is 400', async () => {
     const { svc } = build();
     const e = await refusalOf(svc.items(AUTH, 'box', {}, 'r'));

@@ -1268,7 +1268,7 @@ export interface paths {
         };
         /**
          * Browse or search the connected storage (folders and PDF files).
-         * @description SIGN-FREE-PARITY-1 S6 — a folder's folders and PDF files (top level without folder_id), or a file-name search with q. Word files (.docx, .doc) are listed only with include_word=1 while the sender context reports word_conversion_enabled. folders=1 lists folders only (choosing where to save). 409 details.reason cloud_not_connected / cloud_reconnect_required (the grant was revoked or expired: the tokens were deleted); 502 cloud_provider_unavailable. Requires sign:envelope:read.
+         * @description SIGN-FREE-PARITY-1 S6 — a folder's folders and PDF files (top level without folder_id), or a file-name search with q. Word files (.docx, .doc) are listed only with include_word=1 while the sender context reports word_conversion_enabled. folders=1 lists folders only (choosing where to save). SIGN-FREE-PARITY-1 A3 — view=recent lists the user's recent files, view=shared the files and folders shared with the user, on the providers that have that listing (Google Drive today; any other provider answers 400 details.reason cloud_view_unsupported); view is ignored with q and with folder_id (a shared folder is opened with folder_id). 409 details.reason cloud_not_connected / cloud_reconnect_required (the grant was revoked or expired: the tokens were deleted); 502 cloud_provider_unavailable. Requires sign:envelope:read.
          */
         get: operations["listSenderCloudStorageItems"];
         put?: never;
@@ -9476,6 +9476,7 @@ export interface operations {
                 cursor?: string;
                 folders?: "1" | "true";
                 include_word?: "1" | "true";
+                view?: "recent" | "shared";
             };
             header?: never;
             path: {

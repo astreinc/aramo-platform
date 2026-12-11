@@ -71,8 +71,9 @@ export class SignCloudStorageController {
     @Query('cursor') cursor?: string,
     @Query('folders') folders?: string,
     @Query('include_word') include_word?: string,
+    @Query('view') view?: string,
   ) {
-    return this.run(requestId, () => this.cloud.items(auth, provider, { folder_id, q, cursor, folders, include_word }, requestId));
+    return this.run(requestId, () => this.cloud.items(auth, provider, { folder_id, q, cursor, folders, include_word, view }, requestId));
   }
 
   // Import: the same answer (and ETag) as POST envelopes/:id/documents.

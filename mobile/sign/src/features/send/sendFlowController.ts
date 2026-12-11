@@ -11,7 +11,7 @@
 //   - A 412 (revision_mismatch) reloads the envelope from the server, shows "This
 //     envelope changed elsewhere", and never overwrites it.
 //   - Send is an explicit user action, online only. Nothing is ever sent silently.
-import { attachmentsRemovedNotice, fieldImportSummary, fieldImportWarningText } from '@aramo/sign-client';
+import { CLOUD_PICKER_COPY, attachmentsRemovedNotice, fieldImportSummary, fieldImportWarningText, type CloudProviderId } from '@aramo/sign-client';
 
 import { ApiError, isApiError } from '../../api/errors';
 import { WORD_COPY, refusalMessage } from '../../api/refusalMessages';
@@ -62,7 +62,7 @@ import {
   type AddCheck,
 } from './recipientRoles';
 import { isRevisionMismatch, type SenderApi, type Versioned } from './senderApi';
-import { syncDraft, SendFlowError, type SyncImport, type SyncRemovedAttachments } from './syncDraft';
+import { revisionOf, syncDraft, SendFlowError, type SyncImport, type SyncRemovedAttachments } from './syncDraft';
 
 export const CHANGED_ELSEWHERE = 'This envelope changed elsewhere. Showing the latest version.';
 
@@ -161,6 +161,11 @@ type Listener = (s: SendFlowState) => void;
 
 const OFFLINE_SAVED = 'You’re offline. Your changes are saved on this phone.';
 export const WORD_NEEDS_CONNECTION = 'Connect to the internet to add a Word file.';
+/** SIGN-FREE-PARITY-1 A3 §5 — a cloud file is fetched by the server, so it needs a connection. */
+export const CLOUD_NEEDS_CONNECTION = CLOUD_PICKER_COPY.offline;
+
+/** A3 §5.4 / §4.8 — one cloud import's outcome: added (its document key), or the words to show on its row. */
+export type CloudImportOutcome = { readonly ok: true; readonly docKey: string } | { readonly ok: false; readonly message: string };
 
 function messageFor(e: unknown): string {
   if (e instanceof SendFlowError) {
@@ -554,6 +559,64 @@ export class SendFlowController {
     this.set({
       error: synced || error === null || error === OFFLINE_SAVED ? WORD_NEEDS_CONNECTION : error,
     });
+  }
+
+  /**
+   * SIGN-FREE-PARITY-1 A3 §5.4 — add ONE file from connected cloud storage (the caller imports
+   * several one call each, in order). The server fetches the file and runs the same upload as a
+   * device file, so the envelope must exist first: the draft is synced (which creates it), then
+   * POST …/documents/cloud-import with If-Match. The uploaded document joins the draft like any
+   * uploaded document (rendered from the server), and the attached-files notice is the device
+   * upload's. A refusal is returned for that file's row; nothing else changes.
+   */
+  async addCloudDocument(input: { readonly provider: CloudProviderId; readonly fileId: string; readonly filename: string }): Promise<CloudImportOutcome> {
+    if (!this.deps.isOnline()) return { ok: false, message: CLOUD_NEEDS_CONNECTION };
+    if (!this.state.draft) return { ok: false, message: messageFor(null) };
+    const synced = await this.sync();
+    const d = this.state.draft;
+    if (!synced || !d?.envelopeId || !d.payload.etag) {
+      const error = this.state.error ?? (this.state.notice === CHANGED_ELSEWHERE ? CHANGED_ELSEWHERE : messageFor(null));
+      this.set({ error: null });
+      return { ok: false, message: error };
+    }
+    const envelopeId = d.envelopeId;
+    const before = revisionOf(d.payload.etag);
+    this.set({ busy: 'adding', error: null });
+    try {
+      const up = await this.deps.api.cloudImport(envelopeId, d.payload.etag, {
+        provider: input.provider,
+        fileId: input.fileId,
+        idempotencyKey: newIdempotencyKey(),
+      });
+      // The import answers without a version (as an upload does): read it. Anything more than
+      // this one write since our version is a change made elsewhere: show the server's copy.
+      const v = await this.deps.api.detail(envelopeId);
+      if (before !== null && v.env.revision !== null && v.env.revision !== before + 1) {
+        await this.adoptServer(v);
+        const kept = this.payload.documents.find((x) => x.serverId === up.id);
+        return kept ? { ok: true, docKey: kept.key } : { ok: false, message: CHANGED_ELSEWHERE };
+      }
+      const key = this.deps.newId();
+      this.update((p) => ({
+        ...p,
+        etag: v.etag,
+        documents: [
+          ...p.documents,
+          { key, serverId: up.id, title: up.title.slice(0, SUBJECT_MAX), filename: input.filename, pages: up.pages.length > 0 ? up.pages : null, pendingUpload: null },
+        ],
+      }));
+      const notice = removedAttachmentsNotice(up.attachmentsRemoved ? [{ title: up.title, count: up.attachmentsRemoved }] : []);
+      this.set({ server: v.env, ...(notice !== null ? { notice } : {}) });
+      return { ok: true, docKey: key };
+    } catch (e) {
+      if (isRevisionMismatch(e)) {
+        await this.reloadAfterConflict();
+        return { ok: false, message: CHANGED_ELSEWHERE };
+      }
+      return { ok: false, message: cloudImportMessage(e) };
+    } finally {
+      this.set({ busy: null });
+    }
   }
 
   /** FIELD-PARITY-2 A-3 — the upload options (sign-web's two choices) for documents added from now on. */
@@ -1030,6 +1093,18 @@ export class SendFlowController {
   get hasServerEnvelope(): boolean {
     return Boolean(this.state.draft?.envelopeId);
   }
+}
+
+/**
+ * A3 §4.8 — the words for a cloud file the server refused (the shared refusal map: too large,
+ * not found, needs reconnecting, Word conversion, unsafe PDF, storage full), or the flow's own.
+ */
+function cloudImportMessage(e: unknown): string {
+  if (isApiError(e) && !e.isNetwork) {
+    if (e.reason in WORD_COPY) return WORD_COPY[e.reason as keyof typeof WORD_COPY];
+    return refusalMessage(e);
+  }
+  return isApiError(e) && e.isNetwork ? CLOUD_NEEDS_CONNECTION : messageFor(e);
 }
 
 /** FIELD-PARITY-2 A-3 — the upload flags a pending upload carries (only the chosen ones). */

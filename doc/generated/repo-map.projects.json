@@ -2810,11 +2810,16 @@
       "CHECK_FIELD_TYPES",
       "CHIP_FILTERS",
       "CLOUD_EXPORT_FOLDER",
+      "CLOUD_PICKER_COPY",
+      "CLOUD_PICKER_MAX_FILES",
       "CLOUD_PROVIDERS",
       "CLOUD_PROVIDER_FEATURE_KEYS",
       "CLOUD_PROVIDER_LABELS",
+      "CLOUD_PROVIDER_VIEWS",
+      "CLOUD_ROOT_LABELS",
       "CLOUD_STORAGE_COPY",
       "CLOUD_STORAGE_REFUSAL_COPY",
+      "CLOUD_VIEWS",
       "CONDITION_DEPTH_MAX",
       "CONDITION_ONE_OF_COPY",
       "CONDITION_TRIGGER_TYPES",
@@ -3025,7 +3030,12 @@
       "checkboxGroupOf",
       "clearFilters",
       "cloudConnectResultOf",
+      "cloudItemState",
+      "cloudPickerFirstView",
+      "cloudProviderHasView",
       "cloudProvidersOf",
+      "cloudRowLabel",
+      "cloudSizeLabel",
       "conditionMetBy",
       "convertibleWordName",
       "copyRecipients",
@@ -3091,6 +3101,8 @@
       "isArrangedPlan",
       "isAutoSubject",
       "isCloudProvider",
+      "isCloudView",
+      "isCloudWordFile",
       "isCopyRecipient",
       "isDailyAllowance",
       "isDraftEditable",
@@ -3152,6 +3164,7 @@
       "messagingOffered",
       "needsMe",
       "needsSignatureSummary",
+      "nextCloudSort",
       "nextReminderAt",
       "normalizeAccessCode",
       "normalizeFolderName",
@@ -3229,7 +3242,9 @@
       "sizeScale",
       "smsSendOptionsState",
       "sortAgreements",
+      "sortCloudItems",
       "sortForList",
+      "spokenAge",
       "statusIcon",
       "statusLabel",
       "statusesForView",
@@ -3246,6 +3261,8 @@
       "tileTone",
       "titleFromFilename",
       "toQueryString",
+      "toggleAllCloudPicks",
+      "toggleCloudPick",
       "toggleOneOfValue",
       "upcoming",
       "usableTriggerIndexes",
@@ -12765,7 +12782,7 @@
       },
       {
         "excludedBy": "src/**/*.spec.tsx",
-        "from": "apps/sign-web/src/workspace/pages/CloudStorage.spec.tsx",
+        "from": "apps/sign-web/src/workspace/pages/CloudPicker.spec.tsx",
         "project": "aramo-sign-web",
         "status": "excluded"
       },
@@ -15942,6 +15959,12 @@
       },
       {
         "excludedBy": "src/**/*.spec.tsx",
+        "from": "apps/sign-web/src/workspace/pages/CloudPicker.spec.tsx",
+        "project": "aramo-sign-web",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/**/*.spec.tsx",
         "from": "apps/sign-web/src/workspace/pages/CorrectRecipients.spec.tsx",
         "project": "aramo-sign-web",
         "status": "excluded"
@@ -15992,7 +16015,22 @@
         "status": "unscoped"
       },
       {
+        "from": "mobile/sign/src/features/cloud/CloudPicker.tsx",
+        "project": "sign-mobile",
+        "status": "unscoped"
+      },
+      {
         "from": "mobile/sign/src/features/cloud/CloudStorageViews.tsx",
+        "project": "sign-mobile",
+        "status": "unscoped"
+      },
+      {
+        "from": "mobile/sign/src/features/cloud/__tests__/cloudPicker.test.tsx",
+        "project": "sign-mobile",
+        "status": "unscoped"
+      },
+      {
+        "from": "mobile/sign/src/features/cloud/cloudPickerModel.ts",
         "project": "sign-mobile",
         "status": "unscoped"
       },
@@ -16212,6 +16250,11 @@
         "status": "unscoped"
       },
       {
+        "from": "mobile/sign/src/features/send/AddDocumentsSheet.tsx",
+        "project": "sign-mobile",
+        "status": "unscoped"
+      },
+      {
         "from": "mobile/sign/src/features/send/__tests__/sendFlow.test.ts",
         "project": "sign-mobile",
         "status": "unscoped"
@@ -16363,6 +16406,11 @@
       },
       {
         "from": "mobile/sign/src/screens/envelope/__tests__/correctionNotice.test.ts",
+        "project": "sign-mobile",
+        "status": "unscoped"
+      },
+      {
+        "from": "mobile/sign/src/screens/send/DocumentsStep.tsx",
         "project": "sign-mobile",
         "status": "unscoped"
       },

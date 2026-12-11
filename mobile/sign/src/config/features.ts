@@ -30,11 +30,16 @@ export const FEATURES = {
    */
   storePurchase: true,
   /**
-   * Kept hidden (M-A12 §3, D-4 HOLD and Wave 3): AI summary and AI field suggestion, cloud
-   * storage tiles, email-in, offline signing and sounds. No control of these renders.
+   * SIGN-FREE-PARITY-1 A3 (C-3) — cloud import in New envelope → Documents: one tile per
+   * provider the server offers (sender context `cloud_storage`), then the cloud picker. With
+   * nothing offered, nothing renders. Not in "Sign a document" (C-5, M-A14 R-7).
+   */
+  cloudImports: true,
+  /**
+   * Kept hidden (M-A12 §3, D-4 HOLD and Wave 3): AI summary and AI field suggestion, email-in,
+   * offline signing and sounds. No control of these renders.
    */
   aiControls: false,
-  cloudImports: false,
   emailIn: false,
   offlineSigning: false,
   sounds: false,

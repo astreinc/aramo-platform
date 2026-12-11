@@ -37,6 +37,35 @@ describe('GoogleDriveClient', () => {
     expect(f.calls[0]?.headers['authorization']).toBe('Bearer tok');
   });
 
+  it('A3: view=recent lists files only, most recent first, not a folder', async () => {
+    const f = fakeFetch([jsonRes({ files: [{ id: 'p1', name: 'Offer.pdf', mimeType: 'application/pdf' }] })]);
+    await new GoogleDriveClient('t', f).list({ ...LIST, view: 'recent' });
+    const u = new URL(f.calls[0]?.url ?? '');
+    expect(u.searchParams.get('orderBy')).toBe('recency desc');
+    expect(u.searchParams.get('q')).not.toContain('in parents');
+    expect(u.searchParams.get('q')).not.toContain('google-apps.folder');
+    expect(u.searchParams.get('q')).toContain("mimeType = 'application/pdf'");
+  });
+
+  it('A3: view=shared lists what is shared with the user (folders and files)', async () => {
+    const f = fakeFetch([jsonRes({ files: [] })]);
+    await new GoogleDriveClient('t', f).list({ ...LIST, view: 'shared' });
+    const u = new URL(f.calls[0]?.url ?? '');
+    expect(u.searchParams.get('q')).toContain('sharedWithMe = true');
+    expect(u.searchParams.get('q')).toContain('google-apps.folder');
+    expect(u.searchParams.get('q')).not.toContain('in parents');
+    expect(u.searchParams.get('orderBy')).toBe('folder,name');
+  });
+
+  it('A3: a view is ignored inside a folder or a search', async () => {
+    const f = fakeFetch([jsonRes({ files: [] }), jsonRes({ files: [] })]);
+    await new GoogleDriveClient('t', f).list({ ...LIST, folder_id: 'F1', view: 'shared' });
+    await new GoogleDriveClient('t', f).list({ ...LIST, query: 'nda', view: 'recent' });
+    expect(new URL(f.calls[0]?.url ?? '').searchParams.get('q')).toContain("'F1' in parents");
+    expect(new URL(f.calls[0]?.url ?? '').searchParams.get('q')).not.toContain('sharedWithMe');
+    expect(new URL(f.calls[1]?.url ?? '').searchParams.get('orderBy')).toBeNull();
+  });
+
   it('escapes the search text in the Drive query', async () => {
     expect(driveLiteral("it's \\")).toBe("'it\\'s \\\\'");
     const f = fakeFetch([jsonRes({ files: [] })]);

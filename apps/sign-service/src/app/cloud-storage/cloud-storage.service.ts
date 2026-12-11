@@ -2,7 +2,7 @@ import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { AramoError } from '@aramo/common';
 import type { AuthContextType } from '@aramo/auth';
 import { SignCloudStorageRepository, type CloudOwner } from '@aramo/sign';
-import { CLOUD_EXPORT_FOLDER, CLOUD_PROVIDER_FEATURE_KEYS, CLOUD_PROVIDER_LABELS, MAX_PDF_BYTES, MAX_WORD_BYTES, isCloudProvider, signedCopyName, titleFromFilename, type CloudProviderId } from '@aramo/sign-client';
+import { CLOUD_EXPORT_FOLDER, CLOUD_PROVIDER_FEATURE_KEYS, CLOUD_PROVIDER_LABELS, MAX_PDF_BYTES, MAX_WORD_BYTES, cloudProviderHasView, isCloudProvider, isCloudView, signedCopyName, titleFromFilename, type CloudProviderId, type CloudView } from '@aramo/sign-client';
 import {
   CloudProviderError,
   OAUTH_SPECS,
@@ -334,7 +334,7 @@ export class CloudStorageService {
   async items(
     auth: AuthContextType,
     rawProvider: string,
-    q: { folder_id?: unknown; q?: unknown; cursor?: unknown; folders?: unknown; include_word?: unknown },
+    q: { folder_id?: unknown; q?: unknown; cursor?: unknown; folders?: unknown; include_word?: unknown; view?: unknown },
     requestId: string,
   ): Promise<{ items: CloudItem[]; next_cursor: string | null }> {
     const provider = this.provider(rawProvider, requestId, auth.sub);
@@ -350,7 +350,15 @@ export class CloudStorageService {
     // Word only when the upload converts it AND the client says it uploads Word (the web keeps
     // PDF only: C4 parity record).
     const word = (q.include_word === '1' || q.include_word === 'true') && this.wordOffered();
-    return this.withClient(auth, provider, requestId, (c) => c.list({ folder_id, query, cursor, folders_only, extensions: word ? ['pdf', 'docx', 'doc'] : ['pdf'] }));
+    // A3 §6 — recent / shared, only where the provider has that listing (one table, sign-client).
+    // Ignored with a search or a folder (a shared folder is opened with its folder_id).
+    let view: CloudView | null = null;
+    if (q.view !== undefined && q.view !== null && q.view !== '') {
+      if (!isCloudView(q.view)) throw refusal('VALIDATION_ERROR', 400, 'view is invalid', 'invalid_query', requestId, { field: 'view' });
+      if (!cloudProviderHasView(provider, q.view)) throw refusal('VALIDATION_ERROR', 400, 'This storage has no such list', 'cloud_view_unsupported', requestId, { field: 'view' });
+      if (query === null && folder_id === null && !folders_only) view = q.view;
+    }
+    return this.withClient(auth, provider, requestId, (c) => c.list({ folder_id, query, cursor, folders_only, extensions: word ? ['pdf', 'docx', 'doc'] : ['pdf'], view }));
   }
 
   // ── import ──

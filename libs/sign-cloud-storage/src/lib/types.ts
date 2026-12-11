@@ -1,4 +1,4 @@
-import type { CloudProviderId } from '@aramo/sign-client';
+import type { CloudProviderId, CloudView } from '@aramo/sign-client';
 
 export type { CloudProviderId } from '@aramo/sign-client';
 
@@ -31,6 +31,11 @@ export interface CloudListOptions {
   readonly folders_only: boolean;
   /** File name extensions offered, lower case, without the dot (e.g. ['pdf']). */
   readonly extensions: readonly string[];
+  /**
+   * SIGN-FREE-PARITY-1 A3 — the user's recent files, or what is shared with the user, instead
+   * of a folder (only on a provider listed for that view in CLOUD_PROVIDER_VIEWS; null = folder).
+   */
+  readonly view?: CloudView | null;
 }
 
 export interface CloudFileMeta {

@@ -9,15 +9,27 @@
 // Adding any document moves to step 2.
 // M-A12 W1-B: each document shows its page count and a "…" menu (Rename, Move up /
 // down, Remove); Rename and reordering apply to documents not uploaded yet.
-import { useState } from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+// SIGN-FREE-PARITY-1 A3 §5: a cloud tile opens the full-screen cloud picker; Add closes it
+// and imports the chosen files one call each, in order. Each shows "Adding from …" on the
+// list, then joins the documents with "From Google Drive · 1.2 MB"; a refused file keeps its
+// row with the server's words and Remove, and the others still import. When every file was
+// added the flow moves on, as for any other source.
+import { CLOUD_PICKER_COPY, type CloudPick, type CloudProviderId } from '@aramo/sign-client';
+import { useRef, useState } from 'react';
+import { ActivityIndicator, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { Banner } from '../../components/Banner';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
 import { Sheet } from '../../components/Sheet';
 import type { LimitBanner } from '../../features/inbox/allowance';
+import { CloudPicker } from '../../features/cloud/CloudPicker';
+import { importCloudPicks, type CloudImportRow } from '../../features/cloud/cloudPickerModel';
+import type { OpenAuthSession } from '../../features/cloud/cloudStorage';
+import { defaultOpenAuth } from '../../features/cloud/CloudStorageViews';
+import { useSenderContext } from '../../features/inbox/queries';
 import { AddDocumentsSheet } from '../../features/send/AddDocumentsSheet';
+import { wordUploadEnabled } from '../../features/send/fileValidation';
 import type { SendFlowController, SendFlowState } from '../../features/send/sendFlowController';
 import { ErrorText, StepTitle } from '../../features/send/ui';
 import type { SendStep } from '../../state/draftStore';
@@ -30,6 +42,7 @@ export function DocumentsStep({
   limit,
   templatesEnabled,
   onPicked,
+  openAuth = defaultOpenAuth,
 }: {
   readonly controller: SendFlowController;
   readonly state: SendFlowState;
@@ -37,9 +50,45 @@ export function DocumentsStep({
   /** The backend's sign.templates availability + permission (never derived here). */
   readonly templatesEnabled: boolean;
   readonly onPicked: (step?: SendStep) => void;
+  /** The OS auth session for connecting cloud storage (tests pass a fake). */
+  readonly openAuth?: OpenAuthSession;
 }) {
   const t = useTheme();
   const docs = state.draft?.payload.documents ?? [];
+  // A3 §5 — the cloud picker (one provider at a time), the files being added, and the
+  // "From Google Drive · 1.2 MB" line of each document added from cloud storage.
+  const [picker, setPicker] = useState<CloudProviderId | null>(null);
+  const [cloudRows, setCloudRows] = useState<readonly CloudImportRow[]>([]);
+  const [cloudMeta, setCloudMeta] = useState<Readonly<Record<string, string>>>({});
+  const importing = useRef(false);
+  const includeWord = wordUploadEnabled(useSenderContext().data);
+
+  const addFromCloud = async (provider: CloudProviderId, picks: readonly CloudPick[]) => {
+    setPicker(null);
+    if (picks.length === 0 || importing.current) return;
+    importing.current = true;
+    try {
+      const report = await importCloudPicks(
+        provider,
+        picks,
+        (p) => controller.addCloudDocument({ provider, fileId: p.id, filename: p.name }),
+        (row) =>
+          setCloudRows((rows) =>
+            row.status === 'done'
+              ? rows.filter((r) => r.id !== row.id)
+              : rows.some((r) => r.id === row.id)
+                ? rows.map((r) => (r.id === row.id ? row : r))
+                : [...rows, row],
+          ),
+      );
+      if (report.added.length > 0) {
+        setCloudMeta((m) => ({ ...m, ...Object.fromEntries(report.added.map((a) => [a.docKey, a.meta])) }));
+      }
+      if (report.failed === 0 && report.added.length > 0) onPicked();
+    } finally {
+      importing.current = false;
+    }
+  };
   const isNew = docs.length === 0 && !state.draft?.envelopeId;
   const [sheet, setSheet] = useState(isNew);
   const canUseTemplate = templatesEnabled && isNew;
@@ -56,7 +105,7 @@ export function DocumentsStep({
       {limit ? <Banner title={limit.title} body={limit.body} /> : null}
       <StepTitle>What do you want to send?</StepTitle>
 
-      {docs.length > 0 ? (
+      {docs.length > 0 || cloudRows.length > 0 ? (
         <>
           <Text accessibilityRole="header" style={[styles.section, { color: t.color.textSecondary }]}>
             Documents
@@ -76,6 +125,7 @@ export function DocumentsStep({
                   </Text>
                   <Text style={{ color: t.color.textSecondary, fontSize: 13, fontFamily: t.font.family }}>
                     {[
+                      cloudMeta[d.key] ?? null,
                       d.pages ? `${d.pages.length} ${d.pages.length === 1 ? 'page' : 'pages'}` : null,
                       d.pendingUpload ? 'Not uploaded yet' : null,
                     ]
@@ -90,6 +140,41 @@ export function DocumentsStep({
                   accessibilityLabel={`More for ${d.title}`}
                   onPress={() => setMenuFor(d.key)}
                 />
+              </View>
+            ))}
+            {cloudRows.map((r, i) => (
+              <View
+                key={`cloud-${r.id}`}
+                testID={`cloud-row-${r.id}`}
+                accessible
+                accessibilityLabel={`${r.name}, ${r.status === 'adding' ? CLOUD_PICKER_COPY.adding(r.provider) : (r.message ?? '')}`}
+                style={[
+                  styles.docRow,
+                  docs.length > 0 || i > 0 ? { borderTopWidth: t.size.separatorWidth, borderTopColor: t.color.separator } : null,
+                ]}
+              >
+                <View style={styles.docText}>
+                  <Text numberOfLines={2} style={{ color: t.color.text, fontSize: 16, fontWeight: '600', fontFamily: t.font.family }}>
+                    {r.name}
+                  </Text>
+                  <Text
+                    accessibilityRole={r.status === 'failed' ? 'alert' : undefined}
+                    style={{ color: r.status === 'failed' ? t.color.destructive : t.color.textSecondary, fontSize: 13, fontFamily: t.font.family }}
+                  >
+                    {r.status === 'adding' ? CLOUD_PICKER_COPY.adding(r.provider) : r.message}
+                  </Text>
+                </View>
+                {r.status === 'adding' ? (
+                  <ActivityIndicator color={t.color.accent} style={{ marginRight: 12 }} />
+                ) : (
+                  <Button
+                    testID={`cloud-row-remove-${r.id}`}
+                    title={CLOUD_PICKER_COPY.remove}
+                    variant="text"
+                    accessibilityLabel={`${CLOUD_PICKER_COPY.remove} ${r.name}`}
+                    onPress={() => setCloudRows((rows) => rows.filter((x) => x.id !== r.id))}
+                  />
+                )}
               </View>
             ))}
           </Card>
@@ -192,7 +277,18 @@ export function DocumentsStep({
         error={state.error}
         templatesEnabled={canUseTemplate}
         onAdded={onPicked}
+        onCloud={setPicker}
+        openAuth={openAuth}
       />
+      {picker !== null ? (
+        <CloudPicker
+          provider={picker}
+          includeWord={includeWord}
+          openAuth={openAuth}
+          onClose={() => setPicker(null)}
+          onAdd={(picks) => void addFromCloud(picker, picks)}
+        />
+      ) : null}
     </View>
   );
 }

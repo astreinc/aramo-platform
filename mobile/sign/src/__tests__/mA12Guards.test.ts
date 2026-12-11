@@ -1,5 +1,8 @@
 // M-A12 guards (§4 item 8):
-//   - no AI, cloud-storage or email-in control renders (D-4 HOLD, Wave 3 not built);
+//   - no AI or email-in control renders (D-4 HOLD, Wave 3 not built);
+//   - SIGN-FREE-PARITY-1 A3 (C-3) lifts the hold for cloud IMPORT only: its tiles come from the
+//     server's offered list (no provider name is written in the app) and never appear in
+//     "Sign a document" (C-5);
 //   - no Stripe or external purchase URL is reachable in the app: purchases go through
 //     the platform store only (D-3; M-A7 :25 as amended).
 import { readdirSync, readFileSync, statSync } from 'node:fs';
@@ -39,21 +42,21 @@ function code(p: string): string {
 const FILES = appFiles();
 
 describe('M-A12: hidden controls stay hidden', () => {
-  it('the AI, cloud, email-in, offline and sounds switches are off', () => {
+  it('the AI, email-in, offline and sounds switches are off; cloud import is on (A3 C-3)', () => {
     expect(FEATURES).toMatchObject({
       aiControls: false,
-      cloudImports: false,
+      cloudImports: true,
       emailIn: false,
       offlineSigning: false,
       sounds: false,
     });
   });
 
-  it('the document sources are Scan, Photos, Templates and Files only', () => {
+  it('the device document sources are Scan, Photos, Templates and Files only (cloud tiles are server-driven)', () => {
     expect(addSourceTiles(true).map((t) => t.key)).toEqual(['scan', 'photos', 'templates', 'files']);
   });
 
-  it('no AI, cloud-storage or email-in control label exists in the app', () => {
+  it('no AI or email-in control label, and no hard-coded cloud provider label, exists in the app', () => {
     const banned = /(['"`>])\s*(AI summary|Summarize|Suggest fields|AI assist[^'"`<]*|Google Drive|OneDrive|Dropbox|Box|Connect storage|Cloud storage|Email-in|Forward a document[^'"`<]*|sign@aramo\.ai)\s*(['"`<])/;
     const hits = FILES.filter((f) => banned.test(code(f))).map((f) => relative(SRC, f));
     expect(hits).toEqual([]);

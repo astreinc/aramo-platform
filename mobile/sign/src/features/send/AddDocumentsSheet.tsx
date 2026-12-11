@@ -4,8 +4,11 @@
 // and the session may use them, C-17) and **Files** (the system picker: a PDF from this
 // phone, OneDrive or Google Drive). PDF only (A11).
 //
-// Not built (M-A4 §5.4): Email-in, Google Drive, OneDrive, Box, Dropbox and AI tiles.
-// They are not rendered in any build.
+// Not built (M-A4 §5.4): Email-in and AI tiles. They are not rendered in any build.
+// SIGN-FREE-PARITY-1 A3 §5.1 (C-3) — the Send flow's sheet (not "Sign a document", C-5) shows
+// one cloud tile per provider the server offers, after the device sources: connected opens
+// the picker; otherwise the tile reads "Connect", connects in the OS auth session and then
+// opens the picker. The caller owns the picker (it is full screen, so this sheet closes first).
 //
 // M-A14 §1 item 2: `AddDocumentsSourceSheet` is the "Sign Document" presentation of the
 // same sources (a03 / a07): a white bottom sheet with "Add Documents", ⓘ (what each
@@ -15,6 +18,8 @@
 // Every source adds its document through the Send flow controller, exactly as step 1
 // did before. Templates are picked inside this sheet (rows, then the sender-variable
 // form) and become this flow's draft through the existing from-template route.
+import { CLOUD_PICKER_COPY, type CloudProviderId } from '@aramo/sign-client';
+import { useQueryClient } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
 import { ActivityIndicator, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -24,6 +29,8 @@ import { useServices } from '../../app/ServicesContext';
 import { Button } from '../../components/Button';
 import { Sheet } from '../../components/Sheet';
 import { useTheme } from '../../theme';
+import { cloudKeys, connectForImport, type OpenAuthSession } from '../cloud/cloudStorage';
+import { defaultOpenAuth, useCloudSourceTiles } from '../cloud/CloudStorageViews';
 import { useSenderContext } from '../inbox/queries';
 import { EmptyState } from '../inbox/ui';
 import { TemplateRows } from '../templates/TemplateRows';
@@ -285,14 +292,24 @@ const RUN: Record<Exclude<AddSourceKey, 'templates'>, () => Promise<SourceResult
   files: pickPdf,
 };
 
+/** A3 §5.1 — a cloud tile's glyph. */
+const CLOUD_ICON = 'M7 18a4.5 4.5 0 0 1-.7-8.95A6 6 0 0 1 17.8 8.6 4.7 4.7 0 0 1 17.5 18z';
+
 function SourceTile({
   tile,
   disabled,
   onPress,
+  testID,
+  accessibilityLabel,
+  tag,
 }: {
-  readonly tile: AddSourceTile;
+  readonly tile: Pick<AddSourceTile, 'label' | 'hint' | 'icon'> & { readonly key: string };
   readonly disabled: boolean;
   readonly onPress: () => void;
+  readonly testID?: string;
+  readonly accessibilityLabel?: string;
+  /** A short line under the label (a cloud tile not connected: "Connect"). */
+  readonly tag?: string;
 }) {
   const t = useTheme();
   return (
@@ -300,10 +317,10 @@ function SourceTile({
       onPress={onPress}
       disabled={disabled}
       accessibilityRole="button"
-      accessibilityLabel={tile.label}
+      accessibilityLabel={accessibilityLabel ?? tile.label}
       accessibilityHint={tile.hint}
       accessibilityState={{ disabled }}
-      testID={`add-source-${tile.key}`}
+      testID={testID ?? `add-source-${tile.key}`}
       style={[styles.tile, { opacity: disabled ? 0.42 : 1 }]}
     >
       <View
@@ -319,6 +336,7 @@ function SourceTile({
       <Text style={{ color: t.color.text, fontSize: 14, fontWeight: '500', fontFamily: t.font.family, textAlign: 'center' }}>
         {tile.label}
       </Text>
+      {tag ? <Text style={{ color: t.color.accent, fontSize: 12.5, fontWeight: '600', fontFamily: t.font.family, textAlign: 'center' }}>{tag}</Text> : null}
     </Pressable>
   );
 }
@@ -333,6 +351,8 @@ export function AddDocumentsSheet({
   error,
   templatesEnabled,
   onAdded,
+  onCloud,
+  openAuth = defaultOpenAuth,
 }: {
   readonly visible: boolean;
   readonly onClose: () => void;
@@ -345,9 +365,14 @@ export function AddDocumentsSheet({
   readonly templatesEnabled: boolean;
   /** A document (or a template draft) was added; `step` is where a template draft opens. */
   readonly onAdded: (step?: SendStep) => void;
+  /** A3 §5.1 — open the cloud picker for a connected provider (no cloud tiles without it). */
+  readonly onCloud?: (provider: CloudProviderId) => void;
+  readonly openAuth?: OpenAuthSession;
 }) {
   const t = useTheme();
   const { workspace } = useServices();
+  const qc = useQueryClient();
+  const cloudTiles = useCloudSourceTiles(visible && onCloud !== undefined);
   const [mode, setMode] = useState<Mode>({ kind: 'sources' });
   const [running, setRunning] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
@@ -385,6 +410,27 @@ export function AddDocumentsSheet({
     }
   };
 
+  const openCloud = async (provider: CloudProviderId, connected: boolean) => {
+    if (!onCloud) return;
+    if (connected) {
+      close();
+      onCloud(provider);
+      return;
+    }
+    setRefusal(null);
+    setRunning(true);
+    try {
+      const out = await connectForImport(workspace, provider, openAuth);
+      void qc.invalidateQueries({ queryKey: cloudKeys.all });
+      if (out.connected) {
+        close();
+        onCloud(provider);
+      } else if (out.message) setRefusal(out.message);
+    } finally {
+      setRunning(false);
+    }
+  };
+
   const disabled = busy || running;
   const title =
     mode.kind === 'template' ? mode.template.name : mode.kind === 'templates' ? 'Templates' : 'Add documents';
@@ -401,6 +447,17 @@ export function AddDocumentsSheet({
                 tile={tile}
                 disabled={disabled}
                 onPress={() => (tile.key === 'templates' ? setMode({ kind: 'templates' }) : void run(tile.key))}
+              />
+            ))}
+            {cloudTiles.map((c) => (
+              <SourceTile
+                key={c.provider}
+                testID={`add-source-cloud-${c.provider}`}
+                tile={{ key: c.provider, label: c.label, hint: CLOUD_PICKER_COPY.title(c.provider), icon: CLOUD_ICON }}
+                accessibilityLabel={c.connected ? c.label : `${CLOUD_PICKER_COPY.connect} ${c.label}`}
+                {...(c.connected ? {} : { tag: CLOUD_PICKER_COPY.connect })}
+                disabled={disabled}
+                onPress={() => void openCloud(c.provider, c.connected)}
               />
             ))}
           </View>

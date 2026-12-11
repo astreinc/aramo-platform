@@ -60,7 +60,7 @@ import { Area, Avatar, Btn, COLORS, ErrorBox, Field, Icon, LinkBtn, Loading, Rec
 import { SMS_SEND_NOTE } from '../sms-consent-copy';
 import { useWorkspace } from '../workspace';
 
-import { CloudImportButton } from './CloudStorage';
+import { CloudImportRows, CloudSourceButtons, useCloudImports } from './CloudPicker';
 import { selfSignRefusal } from './EnvelopeDetail';
 import { PersonalUpgradeLink } from './PersonalAllowance';
 import { PhoneStepUpPanel } from './PhoneStepUp';
@@ -307,6 +307,8 @@ function DocumentsStep({
     setNotices(notice === null ? [] : [`${name}: ${notice}`]);
     await afterUpload(await envId());
   };
+  // SIGN-FREE-PARITY-1 A3 §4.8 — the picked files, imported one call each in order.
+  const cloud = useCloudImports({ envelopeId: pending && ensureId !== undefined ? ensureId : env.id, onImported: afterCloudImport });
 
   // WEB-SUBJECT-1 (UAT) — the ONE rule (web ≡ app): while the sender has not written their own
   // subject, it follows the first document (an upload, a removal or a reorder), and goes back to
@@ -371,16 +373,16 @@ function DocumentsStep({
           </label>
           {/* DOC-TEMPLATE-LIB-1 T-5 — start from one of the organization's document templates
               (shown only when the plan capability and the template permission allow it). */}
-          {/* SIGN-FREE-PARITY-1 S6 — a PDF from connected cloud storage, through the same upload
-              (shown only while the server offers a provider). */}
+          {/* SIGN-FREE-PARITY-1 S6 + A3 §4.1 — "Or add from: [Google Drive] …", one button per
+              provider the server offers (no provider step), through the same upload. */}
           {templatesUsable || cloudProvidersOf(ctx).length > 0 ? (
-            <div style={{ display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap', alignItems: 'center' }}>
+              <CloudSourceButtons onAdd={(p, picks) => void cloud.run(p, picks)} disabled={busy !== ''} />
               {templatesUsable ? (
                 <Btn onClick={() => nav(`${base}/templates`)} data-testid="use-a-template">
                   Use a template
                 </Btn>
               ) : null}
-              <CloudImportButton envelopeId={pending && ensureId !== undefined ? ensureId : env.id} onImported={afterCloudImport} />
             </div>
           ) : null}
           {busy !== '' ? (
@@ -405,7 +407,7 @@ function DocumentsStep({
           <div className="sg-card__head">
             Documents in this envelope <span className="sg-muted">· {env.documents.length}</span>
           </div>
-          {env.documents.length === 0 ? <div className="sg-empty">No documents yet.</div> : null}
+          {env.documents.length === 0 && cloud.rows.length === 0 ? <div className="sg-empty">No documents yet.</div> : null}
           {env.documents.map((d, i) => (
             <div key={d.id} className="sg-docrow" data-testid={`doc-${d.id}`}>
               <span className="sg-docicon" aria-hidden="true" />
@@ -419,8 +421,8 @@ function DocumentsStep({
                 }}
                 style={{ border: 0, padding: 0, fontWeight: 600, background: 'transparent', flex: 1 }}
               />
-              <span className="sg-muted" style={{ fontSize: 12.5, whiteSpace: 'nowrap' }}>
-                {fmtBytes(d.byte_size)}
+              <span className="sg-muted" style={{ fontSize: 12.5, whiteSpace: 'nowrap' }} data-testid={`doc-meta-${d.id}`}>
+                {cloud.originOf(d.id) ?? fmtBytes(d.byte_size)}
               </span>
               {/* PO 2026-11-18 (DocuSign comparison) — check the uploaded file before going on: it
                   opens in a new tab (every page, the browser's viewer); the wizard is untouched. */}
@@ -456,11 +458,12 @@ function DocumentsStep({
               </Btn>
             </div>
           ))}
+          <CloudImportRows rows={cloud.rows} onDismiss={cloud.dismiss} />
         </section>
       </div>
       <div className="sg-wizfoot">
         <Btn onClick={() => nav(`${base}/envelopes`)}>Cancel</Btn>
-        <Btn variant="primary" onClick={() => nav(next)} disabled={busy !== '' || pending}>
+        <Btn variant="primary" onClick={() => nav(next)} disabled={busy !== '' || pending || cloud.adding}>
           Continue <Icon name="next" size={14} />
         </Btn>
       </div>
