@@ -312,7 +312,7 @@ describe('CCP-B2 — route gate on /platform/commercial/catalog (real JwtAuthGua
     });
   }
 
-  it('B2-RT-NOPUB the controller declares exactly the 7 catalog routes: no publish, retire, pin or apply route (publish only through the chain)', () => {
+  it('B2-RT-NOPUB the controller declares exactly the 8 catalog routes: no publish, retire, pin or apply route (publish only through the chain)', () => {
     const proto = PlatformCommercialCatalogController.prototype as unknown as Record<string, unknown>;
     const routes = Object.getOwnPropertyNames(proto)
       .filter((n) => n !== 'constructor' && typeof proto[n] === 'function' && Reflect.getMetadata(METHOD_METADATA, proto[n] as object) !== undefined)
@@ -323,6 +323,8 @@ describe('CCP-B2 — route gate on /platform/commercial/catalog (real JwtAuthGua
     expect(routes).toEqual([
       'GET /',
       'GET versions/:versionId',
+      // PLAN-NAMES-1 Amendment A2 — the Owner rename of a plan's display label (no price, version or pin).
+      'PATCH plans/:planId',
       'PATCH versions/:versionId',
       'POST billing-sync/:syncId/retry',
       'POST plans/:planId/billing-assets/apple-review-screenshot',

@@ -337,4 +337,32 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-B2 — catalo
     const pinned = (await get('read_only_auditor', `${CAT}/versions/${v1.id}`)).body.pinned_tenants;
     expect(pinned).toEqual([{ tenant_id: TENANT_1, name: 'Tenant One' }]);
   });
+  it('PN-A2 an Owner renames a plan (a label): one audit event; key, versions and subscriptions unchanged; every other role 403; race, duplicate and name rules refused', async () => {
+    const before = await planOf(ENTERPRISE);
+    const pathOf = `${CAT}/plans/${ENTERPRISE}`;
+    const name0 = (await pg.query(`SELECT name FROM subscription."Plan" WHERE id = $1`, [ENTERPRISE])).rows[0].name as string;
+    // Only the Owner (platform:catalog:publish); catalog_manager drafts but does not rename.
+    for (const role of ROLES.filter((r) => r !== 'platform_owner')) {
+      expect((await patch(role, pathOf, { name: 'Business Enterprise', expected_name: name0 })).status, role).toBe(403);
+    }
+    // Name rules (422), race guard and duplicates (409).
+    expect(codeOf(await patch('platform_owner', pathOf, { name: '   ', expected_name: name0 }))).toEqual([422, 'VALIDATION_ERROR', 'name_empty']);
+    expect(codeOf(await patch('platform_owner', pathOf, { name: 'x'.repeat(61), expected_name: name0 }))).toEqual([422, 'VALIDATION_ERROR', 'name_too_long']);
+    expect(codeOf(await patch('platform_owner', pathOf, { name: 'Sign Enterprise', expected_name: name0 }))).toEqual([422, 'VALIDATION_ERROR', 'name_contains_product']);
+    expect(codeOf(await patch('platform_owner', pathOf, { name: 'Business Enterprise', expected_name: 'Something else' }))).toEqual([409, 'COMMERCIAL_CATALOG_CONFLICT', 'name_changed']);
+    expect(codeOf(await patch('platform_owner', pathOf, { name: 'standard business', expected_name: name0 }))).toEqual([409, 'COMMERCIAL_CATALOG_CONFLICT', 'name_taken']);
+    // The rename.
+    const res = await patch('platform_owner', pathOf, { name: '  Business Enterprise ', expected_name: name0 });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(res.body.plan).toMatchObject({ id: ENTERPRISE, key: before.key, name: 'Business Enterprise' });
+    const after = await planOf(ENTERPRISE);
+    expect(after.key).toBe(before.key);
+    expect(after.versions.map((v) => [v.id, v.status, v.content_checksum])).toEqual(before.versions.map((v) => [v.id, v.status, v.content_checksum]));
+    const audit = await pg.query(`SELECT event_type, subject, payload FROM subscription."CommercialAuditEvent" WHERE event_type = 'COMMERCIAL_PLAN_RENAMED' AND subject = $1`, [`plan:${ENTERPRISE}`]);
+    expect(audit.rows).toHaveLength(1);
+    expect(audit.rows[0].payload).toMatchObject({ plan_id: ENTERPRISE, plan_key: before.key, from_name: name0, to_name: 'Business Enterprise' });
+    // Back to the original name (and the stale expected name is now refused).
+    expect(codeOf(await patch('platform_owner', pathOf, { name: name0, expected_name: name0 }))).toEqual([409, 'COMMERCIAL_CATALOG_CONFLICT', 'name_changed']);
+    expect((await patch('platform_owner', pathOf, { name: name0, expected_name: 'Business Enterprise' })).status).toBe(200);
+  });
 });

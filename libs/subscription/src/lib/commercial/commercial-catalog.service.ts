@@ -43,6 +43,19 @@ import { CommercialPolicyRepository } from './commercial-policy.repository.js';
 type Tx = Parameters<Parameters<PrismaService['$transaction']>[0]>[0];
 
 export const CATALOG_DRAFT_SCOPE = 'platform:catalog:draft';
+// PLAN-NAMES-1 A2-1 — a plan's name is a display label an Owner edits directly (the Owner-only catalog scope).
+export const CATALOG_RENAME_SCOPE = 'platform:catalog:publish';
+export const PLAN_NAME_MAX = 60;
+
+/** PLAN-NAMES-1 A2-1 — why a new plan name is refused before anything is read (422); null when it is acceptable. */
+export function planNameRefusal(name: string, product_key: string): string | null {
+  const n = name.trim();
+  if (n.length === 0) return 'name_empty';
+  if (n.length > PLAN_NAME_MAX) return 'name_too_long';
+  // The console and the product show the product separately ("Aramo Sign plans"); the name never repeats it.
+  if (product_key === 'sign' && /\bsign\b/i.test(n)) return 'name_contains_product';
+  return null;
+}
 export const CATALOG_ACTION_TYPES = ['PLAN_VERSION_PUBLISH', 'PLAN_RETIRE'] as const;
 export type CatalogActionType = (typeof CATALOG_ACTION_TYPES)[number];
 
@@ -300,6 +313,47 @@ export class CommercialCatalogService {
   }
 
   // ---- internals --------------------------------------------------------------------------
+
+  /**
+   * PLAN-NAMES-1 A2-1 — renames a plan (its display label). An Owner (CATALOG_RENAME_SCOPE), a human; the
+   * stored name must still be `expected_name` (two edits never race), the new name is unique among the
+   * product's plans (case-insensitive). Never touches the key, versions, prices or subscriptions. One
+   * COMMERCIAL_PLAN_RENAMED audit event in the same transaction.
+   */
+  async renamePlan(actor: CommercialActor, plan_id: string, input: { name: string; expected_name: string }, ctx: CommercialCallContext): Promise<Omit<CatalogPlanView, 'versions'>> {
+    if (actor.actor_kind !== 'user') throw new CommercialCatalogError('NOT_HUMAN', 'only a user principal renames a plan');
+    if (!actor.scopes.includes(CATALOG_RENAME_SCOPE)) throw new CommercialCatalogError('SCOPE_MISSING', `renaming a plan requires ${CATALOG_RENAME_SCOPE}`, { missing_scopes: [CATALOG_RENAME_SCOPE] });
+    const plan = await this.prisma.plan.findUnique({ where: { id: plan_id } });
+    if (plan === null || !(PRODUCT_KEYS as readonly string[]).includes(plan.product_key)) throw new CommercialCatalogError('NOT_FOUND', 'plan not found', { plan_id });
+    const name = input.name.trim();
+    const refusal = planNameRefusal(name, plan.product_key);
+    if (refusal !== null) throw new CommercialCatalogError('UNPROCESSABLE', 'the plan name is not acceptable', { reason: refusal, max_length: PLAN_NAME_MAX });
+    const policy = await this.policies.getActivePolicy();
+    const renamed = await this.tx(async (tx) => {
+      await tx.$executeRawUnsafe(`SELECT 1 FROM subscription."Plan" WHERE id = $1::uuid FOR UPDATE`, plan_id);
+      const current = await tx.plan.findUniqueOrThrow({ where: { id: plan_id } });
+      if (current.name !== input.expected_name) throw conflict('name_changed', 'the plan was renamed by someone else; reload and try again', { current_name: current.name });
+      if (current.name === name) return current;
+      const siblings = await tx.plan.findMany({ where: { product_key: current.product_key, NOT: { id: plan_id } }, select: { id: true, name: true } });
+      const clash = siblings.find((p) => p.name.trim().toLowerCase() === name.toLowerCase());
+      if (clash !== undefined) throw conflict('name_taken', 'another plan of this product already has this name', { plan_id: clash.id });
+      const updated = await tx.plan.update({ where: { id: plan_id }, data: { name } });
+      const live = await this.operators.readOperator(tx, ctx.platform_tenant_id, actor.user_id);
+      await this.audit.append(
+        {
+          actor: { id: actor.user_id, type: 'user', role_keys: live.role_keys },
+          event_type: 'COMMERCIAL_PLAN_RENAMED',
+          subject: `plan:${plan_id}`,
+          policy_version_id: policy.version_id,
+          payload: { plan_id, plan_key: current.key, product_key: current.product_key, from_name: current.name, to_name: name },
+          correlation_id: ctx.correlation_id,
+        },
+        tx,
+      );
+      return updated;
+    });
+    return planOf(renamed);
+  }
 
   private assertDrafter(actor: CommercialActor): void {
     if (actor.actor_kind !== 'user') throw new CommercialCatalogError('NOT_HUMAN', 'only a user principal drafts a plan version');

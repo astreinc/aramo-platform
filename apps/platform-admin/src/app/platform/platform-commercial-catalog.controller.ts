@@ -16,6 +16,8 @@ import {
 
 import {
   BillingPreviewDto,
+  type CatalogPlanDto,
+  RenamePlanDto,
   type BillingProductViewDto,
   type CatalogResponseDto,
   type CatalogVersionDetailDto,
@@ -140,6 +142,20 @@ export class PlatformCommercialCatalogController {
   async retryBillingSync(@Param('syncId', new UuidShapePipe()) syncId: string, @AuthContext() auth: AuthContextType, @RequestId() requestId: string): Promise<void> {
     platformOnly(auth, requestId);
     await run(requestId, () => this.billingProducts.retry(syncId));
+  }
+
+  // PLAN-NAMES-1 A2-1 — an Owner renames a plan (its display label): no change request, one audit event.
+  @Patch('plans/:planId')
+  @RequireScopes('platform:catalog:publish')
+  async renamePlan(
+    @Param('planId', new UuidShapePipe()) planId: string,
+    @Body() body: RenamePlanDto,
+    @AuthContext() auth: AuthContextType,
+    @RequestId() requestId: string,
+  ): Promise<{ plan: CatalogPlanDto }> {
+    platformOnly(auth, requestId);
+    const plan = await run(requestId, () => this.catalog.renamePlan(actorOf(auth), planId, { name: body.name, expected_name: body.expected_name }, ctxOf(requestId)));
+    return { plan };
   }
 
   @Post('plans/:planId/drafts')
