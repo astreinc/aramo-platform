@@ -1,6 +1,7 @@
 // Home view (M-A4 §2; handoff §2A): banner, welcome, chips, Needs your signature with Sign
 // (LIST-MODEL-1 LM-5), "You’re all caught up", 5 activity rows, swipe hint, View all agreements.
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen, within } from '@testing-library/react-native';
+import { RefreshControl } from 'react-native';
 
 import { mergeAgreements } from '../../inbox/agreementsModel';
 import { received, sent } from '../../inbox/__tests__/fixtures';
@@ -133,5 +134,39 @@ describe('LM-5 — Home counts are the server count of the list each opens (§3.
       ['Drafts', 5],
     ]);
     expect(m.tasksHeading).toBe('Needs your signature (3)');
+  });
+});
+
+describe('M-A20 — Welcome and the count chips stay fixed; the rest scrolls', () => {
+  it('Welcome and chips are outside the scroll view; banner, tasks and activity inside, banner first', () => {
+    const refresh = <RefreshControl refreshing={false} onRefresh={jest.fn()} />;
+    const p = props({ refreshControl: refresh });
+    render(<HomeView {...p} />);
+    const fixed = screen.getByTestId('home-fixed');
+    const scroll = screen.getByTestId('home-scroll');
+    expect(within(fixed).getByTestId('home-welcome')).toBeTruthy();
+    expect(within(fixed).getByTestId('home-chip-waiting')).toBeTruthy();
+    expect(within(scroll).queryByTestId('home-welcome')).toBeNull();
+    expect(within(scroll).queryByTestId('home-chip-waiting')).toBeNull();
+    expect(within(fixed).queryByTestId('home-plan-banner')).toBeNull();
+    expect(within(scroll).getByTestId('home-plan-banner')).toBeTruthy();
+    expect(within(scroll).getByText('Needs your signature (1)')).toBeTruthy();
+    expect(within(scroll).getByText('Agreement activity')).toBeTruthy();
+    // The plan banner comes first in the scrolling area (moved from above Welcome).
+    const tree = JSON.stringify(screen.toJSON());
+    expect(tree.indexOf('home-plan-banner')).toBeLessThan(tree.indexOf('Needs your signature'));
+    // Pull to refresh stays on the scroll view.
+    expect(scroll.props.refreshControl).toBe(refresh);
+    // A chip still opens Agreements with its filter.
+    fireEvent.press(within(fixed).getByTestId('home-chip-waiting'));
+    expect(p.onChip).toHaveBeenCalledWith(expect.objectContaining({ filter: 'waiting' }));
+  });
+
+  it('with no chips the fixed area is just Welcome', () => {
+    const base = props();
+    render(<HomeView {...base} model={{ ...base.model, chips: [] }} />);
+    const fixed = screen.getByTestId('home-fixed');
+    expect(within(fixed).getByTestId('home-welcome')).toBeTruthy();
+    expect(within(fixed).queryAllByTestId(/home-chip-/)).toHaveLength(0);
   });
 });

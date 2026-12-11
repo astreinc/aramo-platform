@@ -1,4 +1,5 @@
-// Home tab body (M-A4 §2; handoff §2A "Home tab"). The shell (screens/home/HomeScreen)
+// Home tab body (M-A4 §2 as amended by M-A20: Welcome and the count chips fixed, the rest
+// scrolls; handoff §2A "Home tab"). The shell (screens/home/HomeScreen)
 // renders the top bar, tab pill and + button around this. Everything here is derived
 // from the queries Agreements already uses (homeModel.ts); pull to refresh refetches
 // them. Cached data shows offline ("Offline · showing saved data").
@@ -190,198 +191,203 @@ export function HomeView({
     fontWeight: (ios ? '700' : '400') as '700' | '400',
   };
   return (
-    <ScrollView
-      testID="home-scroll"
-      style={{ flex: 1, backgroundColor: t.color.screen }}
-      contentContainerStyle={{ paddingBottom: 130 }}
-      refreshControl={refreshControl}
-    >
-      {!online ? (
-        <View style={styles.offline}>
-          <OfflineBanner />
-        </View>
-      ) : null}
-      {top}
-
-      {model.banner ? (
-        <View
-          testID="home-plan-banner"
-          accessible={!onPlans}
-          accessibilityRole="summary"
-          accessibilityLabel={[model.banner.title, model.banner.body].filter(Boolean).join('. ')}
-          style={[styles.plan, { backgroundColor: PLAN_NAVY }]}
+    <View style={{ flex: 1, backgroundColor: t.color.screen }}>
+      {/* M-A20 §1.1 — Welcome and the count chips stay in place under the (fixed) top bar;
+          everything below them scrolls (§1.2), with pull to refresh on the list (§1.3). */}
+      <View testID="home-fixed" style={[styles.fixed, { backgroundColor: t.color.screen }]}>
+        <Text
+          accessibilityRole="header"
+          testID="home-welcome"
+          style={[
+            styles.welcome,
+            {
+              color: t.color.text,
+              fontFamily: font,
+              fontSize: ios ? 34 : 28,
+              fontWeight: ios ? '700' : '400',
+            },
+          ]}
         >
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <Text style={[styles.planTitle, { fontFamily: font }]}>{model.banner.title}</Text>
-            {model.banner.body ? (
-              <Text style={[styles.planBody, { fontFamily: font }]}>{model.banner.body}</Text>
-            ) : null}
-            {onPlans ? (
-              <Pressable
-                testID="home-plan-action"
-                onPress={onPlans}
-                accessibilityRole="link"
-                accessibilityLabel={model.banner.action}
-                hitSlop={8}
-                style={{ minHeight: t.size.minTouch, justifyContent: 'center' }}
-              >
-                <Text style={[styles.planAction, { fontFamily: font }]}>{`${model.banner.action} ›`}</Text>
-              </Pressable>
-            ) : null}
-          </View>
-          <View style={styles.planTile}>
-            <Svg
-              width={26}
-              height={26}
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="#FFFFFF"
-              strokeWidth={1.8}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <Path d={SIGNATURE_ICON} />
-            </Svg>
-          </View>
+          {model.welcome}
+        </Text>
+
+        <View style={styles.chips}>
+          {model.chips.map((c) => (
+            <CountChip key={c.filter} chip={c} onPress={() => onChip(c)} />
+          ))}
         </View>
-      ) : null}
-
-      <Text
-        accessibilityRole="header"
-        testID="home-welcome"
-        style={[
-          styles.welcome,
-          {
-            color: t.color.text,
-            fontFamily: font,
-            fontSize: ios ? 34 : 28,
-            fontWeight: ios ? '700' : '400',
-          },
-        ]}
-      >
-        {model.welcome}
-      </Text>
-
-      <View style={styles.chips}>
-        {model.chips.map((c) => (
-          <CountChip key={c.filter} chip={c} onPress={() => onChip(c)} />
-        ))}
       </View>
+      <ScrollView
+        testID="home-scroll"
+        style={{ flex: 1 }}
+        contentContainerStyle={{ paddingTop: 10, paddingBottom: 130 }}
+        refreshControl={refreshControl}
+      >
+        {!online ? (
+          <View style={styles.offline}>
+            <OfflineBanner />
+          </View>
+        ) : null}
+        {top}
 
-      {onTasks ? (
-        <Pressable
-          testID="home-tasks"
-          onPress={onTasks}
-          accessibilityRole="button"
-          accessibilityHint="Opens Agreements: Action required"
-          style={[styles.section, { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }]}
-        >
-          <Text accessibilityRole="header" style={sectionTitle}>
+        {model.banner ? (
+          <View
+            testID="home-plan-banner"
+            accessible={!onPlans}
+            accessibilityRole="summary"
+            accessibilityLabel={[model.banner.title, model.banner.body].filter(Boolean).join('. ')}
+            style={[styles.plan, { backgroundColor: PLAN_NAVY }]}
+          >
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={[styles.planTitle, { fontFamily: font }]}>{model.banner.title}</Text>
+              {model.banner.body ? (
+                <Text style={[styles.planBody, { fontFamily: font }]}>{model.banner.body}</Text>
+              ) : null}
+              {onPlans ? (
+                <Pressable
+                  testID="home-plan-action"
+                  onPress={onPlans}
+                  accessibilityRole="link"
+                  accessibilityLabel={model.banner.action}
+                  hitSlop={8}
+                  style={{ minHeight: t.size.minTouch, justifyContent: 'center' }}
+                >
+                  <Text style={[styles.planAction, { fontFamily: font }]}>{`${model.banner.action} ›`}</Text>
+                </Pressable>
+              ) : null}
+            </View>
+            <View style={styles.planTile}>
+              <Svg
+                width={26}
+                height={26}
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="#FFFFFF"
+                strokeWidth={1.8}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <Path d={SIGNATURE_ICON} />
+              </Svg>
+            </View>
+          </View>
+        ) : null}
+
+        {onTasks ? (
+          <Pressable
+            testID="home-tasks"
+            onPress={onTasks}
+            accessibilityRole="button"
+            accessibilityHint="Opens Agreements: Action required"
+            style={[styles.section, { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }]}
+          >
+            <Text accessibilityRole="header" style={sectionTitle}>
+              {model.tasksHeading}
+            </Text>
+            <Text style={{ color: t.color.accent, fontFamily: font, fontSize: 15 }}>See all ›</Text>
+          </Pressable>
+        ) : (
+          <Text accessibilityRole="header" style={[styles.section, sectionTitle]}>
             {model.tasksHeading}
           </Text>
-          <Text style={{ color: t.color.accent, fontFamily: font, fontSize: 15 }}>See all ›</Text>
-        </Pressable>
-      ) : (
-        <Text accessibilityRole="header" style={[styles.section, sectionTitle]}>
-          {model.tasksHeading}
-        </Text>
-      )}
-      <Card style={styles.block}>
-        {model.tasks.length === 0 ? (
-          <Text
-            testID="home-no-tasks"
-            style={[styles.allClear, { color: t.color.text, fontFamily: font }]}
-          >
-            {loading
-              ? ' '
-              : failed
-                ? 'Couldn’t load your tasks. Pull down to try again.'
-                : NO_TASKS_TEXT}
-          </Text>
-        ) : (
-          model.tasks.map((task, i) => (
-            <TaskRow
-              key={task.key}
-              task={task}
-              online={online}
-              last={i === model.tasks.length - 1}
-              onSign={() => onSign(task)}
-            />
-          ))
         )}
-      </Card>
-
-      <Text accessibilityRole="header" style={[styles.section, sectionTitle]}>
-        Agreement activity
-      </Text>
-      {showHint && model.activity.length > 0 ? (
-        <Card style={[styles.block, styles.hint]}>
-          <Text style={{ color: t.color.text, fontFamily: font, fontSize: 15, lineHeight: 21 }}>
-            {SWIPE_HINT_TEXT}
-          </Text>
-          <Pressable
-            testID="home-hint-ok"
-            onPress={onDismissHint}
-            accessibilityRole="button"
-            accessibilityLabel="Got it, hide this tip"
-            hitSlop={8}
-            style={[styles.hintOk, { minHeight: t.size.minTouch }]}
-          >
+        <Card style={styles.block}>
+          {model.tasks.length === 0 ? (
             <Text
-              style={{
-                color: t.color.accent,
-                fontFamily: font,
-                fontSize: 15,
-                fontWeight: ios ? '600' : '500',
-              }}
+              testID="home-no-tasks"
+              style={[styles.allClear, { color: t.color.text, fontFamily: font }]}
             >
-              Got it
+              {loading
+                ? ' '
+                : failed
+                  ? 'Couldn’t load your tasks. Pull down to try again.'
+                  : NO_TASKS_TEXT}
             </Text>
-          </Pressable>
+          ) : (
+            model.tasks.map((task, i) => (
+              <TaskRow
+                key={task.key}
+                task={task}
+                online={online}
+                last={i === model.tasks.length - 1}
+                onSign={() => onSign(task)}
+              />
+            ))
+          )}
         </Card>
-      ) : null}
-      {model.activity.length > 0 ? (
-        <Card style={styles.block}>
-          {model.activity.map((row, i) => (
-            <AgreementRowItem
-              key={row.key}
-              row={row}
-              onPress={onRow}
-              last={i === model.activity.length - 1}
-              now={now}
-            />
-          ))}
-        </Card>
-      ) : (
-        <Card style={styles.block}>
-          <Text
-            testID="home-no-activity"
-            style={[styles.allClear, { color: t.color.textSecondary, fontFamily: font }]}
-          >
-            {loading ? ' ' : 'No agreements yet'}
-          </Text>
-        </Card>
-      )}
 
-      <Pressable
-        testID="home-view-all"
-        onPress={onViewAll}
-        accessibilityRole="link"
-        accessibilityLabel="View all agreements"
-        style={[styles.viewAll, { minHeight: t.size.minTouch }]}
-      >
-        <Text
-          style={{
-            color: t.color.accent,
-            fontFamily: font,
-            fontSize: 15.5,
-            fontWeight: ios ? '600' : '500',
-          }}
-        >
-          View all agreements
+        <Text accessibilityRole="header" style={[styles.section, sectionTitle]}>
+          Agreement activity
         </Text>
-      </Pressable>
-    </ScrollView>
+        {showHint && model.activity.length > 0 ? (
+          <Card style={[styles.block, styles.hint]}>
+            <Text style={{ color: t.color.text, fontFamily: font, fontSize: 15, lineHeight: 21 }}>
+              {SWIPE_HINT_TEXT}
+            </Text>
+            <Pressable
+              testID="home-hint-ok"
+              onPress={onDismissHint}
+              accessibilityRole="button"
+              accessibilityLabel="Got it, hide this tip"
+              hitSlop={8}
+              style={[styles.hintOk, { minHeight: t.size.minTouch }]}
+            >
+              <Text
+                style={{
+                  color: t.color.accent,
+                  fontFamily: font,
+                  fontSize: 15,
+                  fontWeight: ios ? '600' : '500',
+                }}
+              >
+                Got it
+              </Text>
+            </Pressable>
+          </Card>
+        ) : null}
+        {model.activity.length > 0 ? (
+          <Card style={styles.block}>
+            {model.activity.map((row, i) => (
+              <AgreementRowItem
+                key={row.key}
+                row={row}
+                onPress={onRow}
+                last={i === model.activity.length - 1}
+                now={now}
+              />
+            ))}
+          </Card>
+        ) : (
+          <Card style={styles.block}>
+            <Text
+              testID="home-no-activity"
+              style={[styles.allClear, { color: t.color.textSecondary, fontFamily: font }]}
+            >
+              {loading ? ' ' : 'No agreements yet'}
+            </Text>
+          </Card>
+        )}
+
+        <Pressable
+          testID="home-view-all"
+          onPress={onViewAll}
+          accessibilityRole="link"
+          accessibilityLabel="View all agreements"
+          style={[styles.viewAll, { minHeight: t.size.minTouch }]}
+        >
+          <Text
+            style={{
+              color: t.color.accent,
+              fontFamily: font,
+              fontSize: 15.5,
+              fontWeight: ios ? '600' : '500',
+            }}
+          >
+            View all agreements
+          </Text>
+        </Pressable>
+      </ScrollView>
+    </View>
   );
 }
 
@@ -479,7 +485,7 @@ function TaskRow({
 const styles = StyleSheet.create({
   offline: { marginHorizontal: 16, marginBottom: 12 },
   plan: {
-    marginTop: 2,
+    marginTop: 0,
     marginHorizontal: 16,
     marginBottom: 16,
     borderRadius: 16,
@@ -500,10 +506,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  fixed: { paddingTop: 4 },
   welcome: { marginTop: 4, marginHorizontal: 16, marginBottom: 12 },
   chips: {
     marginHorizontal: 16,
-    marginBottom: 22,
+    marginBottom: 6,
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 8,
