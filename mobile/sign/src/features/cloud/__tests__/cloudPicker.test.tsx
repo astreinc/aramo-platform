@@ -2,8 +2,10 @@
 // only for the providers the server offers; tile → file → Add imports one file; several files
 // import one call each, in the order chosen; a refused file keeps its row and the others still
 // import; the 10-file cap; the rows' accessibility labels; Reconnect; Connect; nothing renders
-// when nothing is offered.
-import { CLOUD_PICKER_COPY, type CloudPickerItem } from '@aramo/sign-client';
+// when nothing is offered. A4 (LOCKED 1029237b): Google Drive opens Google's own picker (the
+// sign-web page, through a single-use link) instead of this sheet; the sheet serves OneDrive,
+// Dropbox and Box, and no provider lists Recent / Shared now.
+import { CLOUD_PICKER_COPY, GOOGLE_PICKER_APP_RETURN_URL, GOOGLE_PICKER_COPY, googlePickerResultUrl, type CloudPickerItem } from '@aramo/sign-client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { useSyncExternalStore } from 'react';
@@ -41,6 +43,7 @@ const file = (id: string, name: string, size = 120_000, modified = '2026-12-08T0
 const folder = (id: string, name: string): CloudPickerItem => ({ id, name, kind: 'folder', mime_type: null, size: null, modified_at: '2026-12-01T09:00:00Z' });
 
 const GDRIVE = { provider: 'google_drive', label: 'Google Drive', connected: true, account_label: 'priya@northwind.example', connected_at: '2026-12-01T10:00:00Z', folder_choice: false };
+const ONEDRIVE = { provider: 'onedrive', label: 'OneDrive', connected: true, account_label: 'priya@outlook.example', connected_at: '2026-12-01T10:00:00Z', folder_choice: true };
 const BOX = { provider: 'box', label: 'Box', connected: true, account_label: 'priya@northwind.example', connected_at: '2026-12-01T10:00:00Z', folder_choice: true };
 
 interface Listing {
@@ -60,13 +63,15 @@ function cloudServer(l: Listing) {
     const path = url.pathname;
     if (path === '/v1/sign/sender/context') return { status: 200, body: { cloud_storage: l.offered, word_conversion_enabled: l.word === true } };
     if (path === '/v1/sign/sender/cloud-storage') {
-      return { status: 200, body: { providers: [{ ...GDRIVE, connected, account_label: connected ? GDRIVE.account_label : null }, BOX] } };
+      const row = (p: typeof GDRIVE) => ({ ...p, connected, account_label: connected ? p.account_label : null });
+      return { status: 200, body: { providers: [row(GDRIVE), row(ONEDRIVE), BOX] } };
     }
     if (path.endsWith('/connect')) {
       connected = true;
       itemsStatus = null;
       return { status: 201, body: { authorize_url: 'https://accounts.google.com/o/oauth2/v2/auth?x=1' } };
     }
+    if (path.endsWith('/picker-link')) return { status: 200, body: { url: 'https://sign.aramo.ai/cloud/google-picker#code=CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC', expires_at: '2026-12-11T12:05:00Z' } };
     if (path.endsWith('/items')) {
       if (itemsStatus) return { status: itemsStatus.status, body: { error: { code: 'CONFLICT', message: 'x', details: { reason: itemsStatus.reason } } } };
       const p = url.searchParams;
@@ -109,14 +114,15 @@ let qc: QueryClient;
 afterEach(() => qc?.clear());
 beforeEach(() => forgetCloudPlaces());
 
-async function setup(listing: Listing, serverOpts: Parameters<typeof fakeSenderServer>[0] = {}) {
+async function setup(listing: Listing, serverOpts: Parameters<typeof fakeSenderServer>[0] = {}, googleResult: string = googlePickerResultUrl({ status: 'cancelled' })) {
   const cloud = cloudServer(listing);
   const { c, server } = controllerWith(serverOpts);
   await c.open();
   const onPicked = jest.fn();
-  const openAuth = jest.fn<ReturnType<OpenAuthSession>, Parameters<OpenAuthSession>>(async () => ({
+  const openAuth = jest.fn<ReturnType<OpenAuthSession>, Parameters<OpenAuthSession>>(async (url) => ({
     type: 'success',
-    url: 'aramosign://cloud-storage?cloud_storage=connected&provider=google_drive',
+    // The provider sign-in comes back connected; Google's hosted picker comes back with its result.
+    url: url.includes('/cloud/google-picker') ? googleResult : `aramosign://cloud-storage?cloud_storage=connected&provider=${listing.offered[0] ?? 'google_drive'}`,
   }));
   qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
   render(
@@ -153,8 +159,8 @@ describe('A3 §5.1 — the tiles', () => {
   });
 
   it('a provider not connected reads Connect: it connects, then opens the picker', async () => {
-    const { openAuth } = await setup({ offered: ['google_drive'], connected: false, items: { 'view:recent': [file('f1', 'Contract.pdf')] } });
-    const tile = await screen.findByLabelText('Connect Google Drive');
+    const { openAuth } = await setup({ offered: ['onedrive'], connected: false, items: { root: [file('f1', 'Contract.pdf')] } });
+    const tile = await screen.findByLabelText('Connect OneDrive');
     expect(screen.getByText(CLOUD_PICKER_COPY.connect)).toBeTruthy();
     await act(async () => fireEvent.press(tile));
     expect(openAuth).toHaveBeenCalledWith('https://accounts.google.com/o/oauth2/v2/auth?x=1', 'aramosign://cloud-storage');
@@ -163,51 +169,38 @@ describe('A3 §5.1 — the tiles', () => {
   });
 });
 
-describe('A3 §5.2–§5.4 — picking and adding', () => {
-  it('tile → file → Add imports one file (3 taps), and the document reads "From Google Drive · size"', async () => {
-    const { c, server, cloud, onPicked } = await setup(
-      { offered: ['google_drive'], items: { 'view:recent': [file('f1', 'Contract.pdf', 1.2 * MB)] } },
-      { cloudFiles: { f1: 'Contract.pdf' } },
-    );
-    await act(async () => fireEvent.press(await screen.findByTestId('add-source-cloud-google_drive')));
-    // Opens on Recent the first time, with who is connected.
-    expect(await screen.findByText(CLOUD_PICKER_COPY.connected_as('priya@northwind.example'))).toBeTruthy();
-    expect(screen.getByTestId('cloud-tab-recent').props.accessibilityState).toMatchObject({ selected: true });
-    expect(cloud.net.calls.find((r) => r.url.includes('/items'))!.url).toContain('view=recent');
+describe('A3 §5.2–§5.4 — picking and adding (OneDrive; Dropbox and Box alike)', () => {
+  it('tile → file → Add imports one file (3 taps), and the document reads "From OneDrive · size"', async () => {
+    const { c, server, cloud, onPicked } = await setup({ offered: ['onedrive'], items: { root: [file('f1', 'Contract.pdf', 1.2 * MB)] } }, { cloudFiles: { f1: 'Contract.pdf' } });
+    await act(async () => fireEvent.press(await screen.findByTestId('add-source-cloud-onedrive')));
+    // Opens on the top folder, with who is connected; no Recent / Shared tabs.
+    expect(await screen.findByText(CLOUD_PICKER_COPY.connected_as('priya@outlook.example'))).toBeTruthy();
+    expect(screen.queryByTestId('cloud-tab-recent')).toBeNull();
+    expect(cloud.net.calls.find((r) => r.url.includes('/items'))!.url).not.toContain('view=');
     await act(async () => fireEvent.press(await screen.findByTestId('cloud-item-f1')));
     expect(screen.getByText(CLOUD_PICKER_COPY.selected(1))).toBeTruthy();
     await act(async () => fireEvent.press(screen.getByTestId('cloud-add')));
     await waitFor(() => expect(onPicked).toHaveBeenCalledTimes(1));
     expect(screen.queryByTestId('cloud-picker')).toBeNull();
     expect(importCalls(server)).toEqual(['f1']);
-    expect(server.calls.find((r) => r.url.endsWith('/cloud-import'))!.body).toEqual({ provider: 'google_drive', file_id: 'f1' });
+    expect(server.calls.find((r) => r.url.endsWith('/cloud-import'))!.body).toEqual({ provider: 'onedrive', file_id: 'f1' });
     const docs = c.snapshot.draft!.payload.documents;
     expect(docs.map((d) => [d.title, d.pendingUpload, d.serverId !== null])).toEqual([['Contract', null, true]]);
-    expect(screen.getByText(/From Google Drive · 1\.2 MB/)).toBeTruthy();
+    expect(screen.getByText(/From OneDrive · 1\.2 MB/)).toBeTruthy();
   });
 
-  it('several files across folders and views import one call each, in the order ticked', async () => {
+  it('several files across folders import one call each, in the order ticked', async () => {
     const { server, onPicked } = await setup(
-      {
-        offered: ['google_drive'],
-        items: {
-          'view:recent': [file('a', 'A.pdf'), file('b', 'B.pdf')],
-          root: [folder('fold', 'Contracts'), file('r1', 'Root.pdf')],
-          'folder:fold': [file('c', 'C.pdf')],
-        },
-      },
+      { offered: ['onedrive'], items: { root: [folder('fold', 'Contracts'), file('a', 'A.pdf'), file('b', 'B.pdf')], 'folder:fold': [file('c', 'C.pdf')] } },
       { cloudFiles: { a: 'A.pdf', b: 'B.pdf', c: 'C.pdf' } },
     );
-    await act(async () => fireEvent.press(await screen.findByTestId('add-source-cloud-google_drive')));
+    await act(async () => fireEvent.press(await screen.findByTestId('add-source-cloud-onedrive')));
     await act(async () => fireEvent.press(await screen.findByTestId('cloud-item-b')));
-    await act(async () => fireEvent.press(screen.getByTestId('cloud-tab-root')));
     await act(async () => fireEvent.press(await screen.findByTestId('cloud-item-fold')));
-    // The folder path: My Drive › Contracts; tapping My Drive goes back.
-    expect(screen.getByTestId('cloud-crumb-0')).toBeTruthy();
-    expect(screen.getAllByText(CLOUD_PICKER_COPY.root('google_drive'))).toHaveLength(2);
+    // The folder path: Files › Contracts; tapping Files goes back.
     expect(screen.getByText('Contracts')).toBeTruthy();
     await act(async () => fireEvent.press(await screen.findByTestId('cloud-item-c')));
-    await act(async () => fireEvent.press(screen.getByTestId('cloud-tab-recent')));
+    await act(async () => fireEvent.press(screen.getByTestId('cloud-crumb-0')));
     await act(async () => fireEvent.press(await screen.findByTestId('cloud-item-a')));
     // The selection survived the moves.
     expect(screen.getByText(CLOUD_PICKER_COPY.selected(3))).toBeTruthy();
@@ -219,10 +212,10 @@ describe('A3 §5.2–§5.4 — picking and adding', () => {
 
   it('a refused file keeps its row with the server’s words and Remove; the others are added', async () => {
     const { c, server, onPicked } = await setup(
-      { offered: ['google_drive'], items: { 'view:recent': [file('a', 'A.pdf'), file('b', 'B.pdf'), file('c', 'C.pdf')] } },
+      { offered: ['onedrive'], items: { root: [file('a', 'A.pdf'), file('b', 'B.pdf'), file('c', 'C.pdf')] } },
       { cloudFiles: { a: 'A.pdf', c: 'C.pdf' }, refuseCloudFiles: { b: { status: 404, reason: 'cloud_file_not_found' } } },
     );
-    await act(async () => fireEvent.press(await screen.findByTestId('add-source-cloud-google_drive')));
+    await act(async () => fireEvent.press(await screen.findByTestId('add-source-cloud-onedrive')));
     for (const id of ['a', 'b', 'c']) await act(async () => fireEvent.press(await screen.findByTestId(`cloud-item-${id}`)));
     await act(async () => fireEvent.press(screen.getByTestId('cloud-add')));
     await waitFor(() => expect(importCalls(server)).toEqual(['a', 'b', 'c']));
@@ -235,8 +228,8 @@ describe('A3 §5.2–§5.4 — picking and adding', () => {
 
   it('the 11th file cannot be ticked and the picker says so', async () => {
     const many = Array.from({ length: 11 }, (_, i) => file(`f${i}`, `File ${i}.pdf`));
-    await setup({ offered: ['google_drive'], items: { 'view:recent': many } });
-    await act(async () => fireEvent.press(await screen.findByTestId('add-source-cloud-google_drive')));
+    await setup({ offered: ['onedrive'], items: { root: many } });
+    await act(async () => fireEvent.press(await screen.findByTestId('add-source-cloud-onedrive')));
     await screen.findByTestId('cloud-item-f0');
     for (let i = 0; i < 11; i += 1) await act(async () => fireEvent.press(screen.getByTestId(`cloud-item-f${i}`)));
     expect(screen.getByText(CLOUD_PICKER_COPY.selected(10))).toBeTruthy();
@@ -245,12 +238,8 @@ describe('A3 §5.2–§5.4 — picking and adding', () => {
   });
 
   it('a file over its limit is greyed with the reason and cannot be ticked; Word shows Converted to PDF', async () => {
-    const { cloud } = await setup({
-      offered: ['google_drive'],
-      word: true,
-      items: { 'view:recent': [file('big', 'Big.pdf', 26 * MB), file('w', 'Offer.docx', 2 * MB)] },
-    });
-    await act(async () => fireEvent.press(await screen.findByTestId('add-source-cloud-google_drive')));
+    const { cloud } = await setup({ offered: ['onedrive'], word: true, items: { root: [file('big', 'Big.pdf', 26 * MB), file('w', 'Offer.docx', 2 * MB)] } });
+    await act(async () => fireEvent.press(await screen.findByTestId('add-source-cloud-onedrive')));
     const big = await screen.findByTestId('cloud-item-big');
     expect(big.props.accessibilityState).toMatchObject({ disabled: true, checked: false });
     expect(screen.getByText(CLOUD_PICKER_COPY.over_pdf_limit)).toBeTruthy();
@@ -262,13 +251,9 @@ describe('A3 §5.2–§5.4 — picking and adding', () => {
   });
 
   it('a revoked connection shows the Reconnect banner; Reconnect connects and lists again', async () => {
-    const { openAuth } = await setup({
-      offered: ['google_drive'],
-      items: { 'view:recent': [file('f1', 'Contract.pdf')] },
-      itemsStatus: { status: 409, reason: 'cloud_reconnect_required' },
-    });
-    await act(async () => fireEvent.press(await screen.findByTestId('add-source-cloud-google_drive')));
-    expect(await screen.findByText(CLOUD_PICKER_COPY.reconnect_banner('google_drive'))).toBeTruthy();
+    const { openAuth } = await setup({ offered: ['onedrive'], items: { root: [file('f1', 'Contract.pdf')] }, itemsStatus: { status: 409, reason: 'cloud_reconnect_required' } });
+    await act(async () => fireEvent.press(await screen.findByTestId('add-source-cloud-onedrive')));
+    expect(await screen.findByText(CLOUD_PICKER_COPY.reconnect_banner('onedrive'))).toBeTruthy();
     await act(async () => fireEvent.press(screen.getByTestId('cloud-reconnect-button')));
     expect(openAuth).toHaveBeenCalledTimes(1);
     expect(await screen.findByText('Contract.pdf')).toBeTruthy();
@@ -276,23 +261,69 @@ describe('A3 §5.2–§5.4 — picking and adding', () => {
   });
 
   it('opens where the user left it this app session', async () => {
-    await setup({ offered: ['google_drive'], items: { 'view:recent': [], root: [file('r1', 'Root.pdf')] } });
-    await act(async () => fireEvent.press(await screen.findByTestId('add-source-cloud-google_drive')));
-    await act(async () => fireEvent.press(await screen.findByTestId('cloud-tab-root')));
+    await setup({ offered: ['onedrive'], items: { root: [folder('fold', 'Contracts')], 'folder:fold': [file('c', 'Inside.pdf')] } });
+    await act(async () => fireEvent.press(await screen.findByTestId('add-source-cloud-onedrive')));
+    await act(async () => fireEvent.press(await screen.findByTestId('cloud-item-fold')));
+    await screen.findByText('Inside.pdf');
     await act(async () => fireEvent.press(screen.getByTestId('cloud-picker-cancel')));
     expect(screen.queryByTestId('cloud-picker')).toBeNull();
     await act(async () => fireEvent.press(screen.getByTestId('add-documents')));
-    await act(async () => fireEvent.press(await screen.findByTestId('add-source-cloud-google_drive')));
-    expect((await screen.findByTestId('cloud-tab-root')).props.accessibilityState).toMatchObject({ selected: true });
-    expect(await screen.findByText('Root.pdf')).toBeTruthy();
+    await act(async () => fireEvent.press(await screen.findByTestId('add-source-cloud-onedrive')));
+    expect(await screen.findByText('Inside.pdf')).toBeTruthy();
   });
 
   it('search runs after a pause and lists the matches', async () => {
-    await setup({ offered: ['google_drive'], items: { 'view:recent': [], 'q:lease': [file('l1', 'Lease 2026.pdf')] } });
-    await act(async () => fireEvent.press(await screen.findByTestId('add-source-cloud-google_drive')));
+    await setup({ offered: ['onedrive'], items: { root: [], 'q:lease': [file('l1', 'Lease 2026.pdf')] } });
+    await act(async () => fireEvent.press(await screen.findByTestId('add-source-cloud-onedrive')));
     fireEvent.changeText(await screen.findByTestId('cloud-search'), 'lease');
     expect(await screen.findByText('Lease 2026.pdf', {}, { timeout: 3000 })).toBeTruthy();
     expect(screen.getByText(CLOUD_PICKER_COPY.search_results)).toBeTruthy();
+  });
+});
+
+describe("A4 G-4 — Google Drive opens Google's own picker", () => {
+  const picked = (files: { id: string; name: string; size: number | null }[]) =>
+    googlePickerResultUrl({ status: 'picked', files: files.map((f) => ({ ...f, mime_type: 'application/pdf' })) });
+
+  it('the tile asks for a single-use link, opens it in the in-app browser, and imports the picked files (no sheet of ours)', async () => {
+    const { server, cloud, openAuth, onPicked } = await setup({ offered: ['google_drive'], items: {} }, { cloudFiles: { g1: 'Offer.pdf', g2: 'NDA.pdf' } }, picked([
+      { id: 'g1', name: 'Offer.pdf', size: 2048 },
+      { id: 'g2', name: 'NDA.pdf', size: 4096 },
+    ]));
+    await act(async () => fireEvent.press(await screen.findByTestId('add-source-cloud-google_drive')));
+    await waitFor(() => expect(onPicked).toHaveBeenCalledTimes(1));
+    expect(cloud.net.calls.some((r) => r.url.endsWith('/cloud-storage/google_drive/picker-link'))).toBe(true);
+    expect(openAuth).toHaveBeenCalledWith(expect.stringContaining('https://sign.aramo.ai/cloud/google-picker#code='), GOOGLE_PICKER_APP_RETURN_URL);
+    expect(cloud.net.calls.some((r) => r.url.includes('/items'))).toBe(false);
+    expect(screen.queryByTestId('cloud-picker')).toBeNull();
+    expect(importCalls(server)).toEqual(['g1', 'g2']);
+    expect(server.calls.find((r) => r.url.endsWith('/cloud-import'))!.body).toEqual({ provider: 'google_drive', file_id: 'g1' });
+  });
+
+  it('a picked file over its limit gets a failure row with the reason; the others import', async () => {
+    const { server } = await setup({ offered: ['google_drive'], items: {} }, { cloudFiles: { g1: 'Offer.pdf' } }, picked([
+      { id: 'g1', name: 'Offer.pdf', size: 2048 },
+      { id: 'big', name: 'Scan.pdf', size: 26 * MB },
+    ]));
+    await act(async () => fireEvent.press(await screen.findByTestId('add-source-cloud-google_drive')));
+    await waitFor(() => expect(importCalls(server)).toEqual(['g1']));
+    expect(await screen.findByText(CLOUD_PICKER_COPY.over_pdf_limit)).toBeTruthy();
+    expect(screen.getByText('Scan.pdf')).toBeTruthy();
+  });
+
+  it('closing Google’s picker adds nothing', async () => {
+    const first = await setup({ offered: ['google_drive'], items: {} });
+    await act(async () => fireEvent.press(await screen.findByTestId('add-source-cloud-google_drive')));
+    await waitFor(() => expect(first.openAuth).toHaveBeenCalledTimes(1));
+    expect(importCalls(first.server)).toEqual([]);
+    expect(screen.queryByText(GOOGLE_PICKER_COPY.unavailable)).toBeNull();
+  });
+
+  it('an expired or refused link shows the link-expired line', async () => {
+    const { server } = await setup({ offered: ['google_drive'], items: {} }, {}, googlePickerResultUrl({ status: 'failed', reason: 'cloud_picker_link_expired' }));
+    await act(async () => fireEvent.press(await screen.findByTestId('add-source-cloud-google_drive')));
+    expect(await screen.findByText(GOOGLE_PICKER_COPY.link_expired)).toBeTruthy();
+    expect(importCalls(server)).toEqual([]);
   });
 });
 
@@ -315,8 +346,8 @@ describe('A3 §5.5 — accessibility', () => {
   });
 
   it('rows are checkboxes with at least a 44 pt target', async () => {
-    await setup({ offered: ['google_drive'], items: { 'view:recent': [file('f1', 'Contract.pdf', 1.2 * MB)] } });
-    await act(async () => fireEvent.press(await screen.findByTestId('add-source-cloud-google_drive')));
+    await setup({ offered: ['onedrive'], items: { root: [file('f1', 'Contract.pdf', 1.2 * MB)] } });
+    await act(async () => fireEvent.press(await screen.findByTestId('add-source-cloud-onedrive')));
     const row = await screen.findByTestId('cloud-item-f1');
     expect(row.props.accessibilityRole).toBe('checkbox');
     expect(row.props.accessibilityLabel).toMatch(/^Contract\.pdf, 1\.2 MB, modified .*, not selected$/);

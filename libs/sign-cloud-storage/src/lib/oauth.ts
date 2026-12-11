@@ -10,13 +10,13 @@ import { CloudProviderError, type CloudProviderId, type FetchLike } from './type
 // Content-Security-Policy is unchanged.
 //
 // Scope choices (least privilege that does the job; FP-R7):
-//   Google Drive  drive.readonly + drive.file. Choosing an EXISTING file without Google's
-//                 Picker (a third-party script the CSP blocks) needs drive.readonly; saving
-//                 needs only drive.file (files and folders this app creates). drive.file can't
-//                 write into a folder the user made, so on Google Drive the signed copy always
-//                 goes to the "Aramo Sign" folder (export_folder_choice false). drive.readonly
-//                 is a Google "restricted" scope: the OAuth app needs Google's verification
-//                 (and its security assessment) before it can go live.
+//   Google Drive  drive.file ONLY (SIGN-FREE-PARITY-1 A4, LOCKED 1029237b): Aramo reaches the
+//                 files the user picks in Google's own picker (sign-web loads it; the CSP allows
+//                 Google's picker hosts) and the files it creates. No restricted scope, so no
+//                 security assessment: Google's brand verification only. drive.file can't write
+//                 into a folder the user made, so the signed copy always goes to the "Aramo
+//                 Sign" folder (export_folder_choice false). A connection still holding the old
+//                 drive.readonly grant reconnects once (sign-service).
 //   OneDrive      Files.ReadWrite + User.Read + offline_access, authority `common` (personal
 //                 Microsoft accounts AND work or school accounts). Files.Read cannot save;
 //                 Files.ReadWrite.AppFolder can save only under Apps/<app name> (not to a
@@ -49,10 +49,11 @@ export const OAUTH_SPECS: Readonly<Record<CloudProviderId, OAuthProviderSpec>> =
     authorize_url: 'https://accounts.google.com/o/oauth2/v2/auth',
     token_url: 'https://oauth2.googleapis.com/token',
     revoke_url: 'https://oauth2.googleapis.com/revoke',
-    scopes: ['https://www.googleapis.com/auth/drive.readonly', 'https://www.googleapis.com/auth/drive.file'],
+    scopes: ['https://www.googleapis.com/auth/drive.file'],
     pkce: true,
     scope_on_token: false,
-    authorize_params: { access_type: 'offline', prompt: 'consent', include_granted_scopes: 'true' },
+    // No include_granted_scopes: a reconnect must not bring back an earlier drive.readonly grant.
+    authorize_params: { access_type: 'offline', prompt: 'consent' },
     export_folder_choice: false,
   },
   onedrive: {

@@ -105,11 +105,12 @@ describe('selection', () => {
 });
 
 describe('views and copy', () => {
-  it('only Google Drive lists Recent and Shared today', () => {
-    expect(cloudProviderHasView('google_drive', 'recent')).toBe(true);
-    expect(cloudProviderHasView('google_drive', 'shared')).toBe(true);
-    expect(cloudProviderHasView('onedrive', 'recent')).toBe(false);
-    expect(cloudPickerFirstView('google_drive')).toBe('recent');
+  it('A4 G-6: no provider lists Recent or Shared now (Google Drive is picked in Google\'s picker)', () => {
+    for (const p of ['google_drive', 'onedrive', 'dropbox', 'box'] as const) {
+      expect(cloudProviderHasView(p, 'recent')).toBe(false);
+      expect(cloudProviderHasView(p, 'shared')).toBe(false);
+    }
+    expect(cloudPickerFirstView('google_drive')).toBe('folder');
     expect(cloudPickerFirstView('box')).toBe('folder');
     expect(isCloudView('recent')).toBe(true);
     expect(isCloudView('starred')).toBe(false);

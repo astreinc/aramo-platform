@@ -10,8 +10,8 @@ import { ESIGN_CREATE_SCOPE, ESIGN_READ_SCOPE } from '../sender/sender-context.s
 import { CloudStorageService } from './cloud-storage.service.js';
 
 // SIGN-FREE-PARITY-1 S6 (FP-R7) — cloud storage on the authenticated sender surface
-// (sign.aramo.ai/v1/sign/sender/*, already proxied by nginx; the CSP is unchanged). Every
-// route mounts EsignSenderBoundary EXCEPT the OAuth callback: the provider redirects the
+// (sign.aramo.ai/v1/sign/sender/*, already proxied by nginx). Every route mounts
+// EsignSenderBoundary EXCEPT the OAuth callback and the A4 picker redeem (below): the provider redirects the
 // browser there (the Aramo Sign app's in-app browser has no Sign session), so the callback's
 // only authority is the single-use, 10-minute state it was issued with (sha256-stored, bound
 // to one tenant + user + provider). It answers 302 only, and never with data.
@@ -51,6 +51,32 @@ export class SignCloudStorageController {
     const to = await this.cloud.callback(provider, { code, state, error });
     res.setHeader('Cache-Control', 'no-store');
     res.redirect(302, to);
+  }
+
+  // A4 (LOCKED 1029237b) — Google's picker. The token answers are never cached.
+  @Post('cloud-storage/:provider/picker-session')
+  @HttpCode(HttpStatus.OK)
+  @EsignSenderBoundary(ESIGN_READ_SCOPE)
+  pickerSession(@AuthContext() auth: AuthContextType, @RequestId() requestId: string, @Param('provider') provider: string, @Res({ passthrough: true }) res: Response) {
+    res.setHeader('Cache-Control', 'no-store');
+    return this.run(requestId, () => this.cloud.pickerSession(auth, provider, requestId));
+  }
+
+  @Post('cloud-storage/:provider/picker-link')
+  @HttpCode(HttpStatus.OK)
+  @EsignSenderBoundary(ESIGN_READ_SCOPE)
+  pickerLink(@AuthContext() auth: AuthContextType, @RequestId() requestId: string, @Param('provider') provider: string, @Res({ passthrough: true }) res: Response) {
+    res.setHeader('Cache-Control', 'no-store');
+    return this.run(requestId, () => this.cloud.pickerLink(auth, provider, requestId));
+  }
+
+  // No session (the app's in-app browser has none): the single-use, 5-minute code from
+  // picker-link is the only authority, bound to one tenant + user, as the OAuth callback's state.
+  @Post('cloud-storage/:provider/picker-session/redeem')
+  @HttpCode(HttpStatus.OK)
+  redeemPicker(@RequestId() requestId: string, @Param('provider') provider: string, @Body() body: { code?: unknown }, @Res({ passthrough: true }) res: Response) {
+    res.setHeader('Cache-Control', 'no-store');
+    return this.run(requestId, () => this.cloud.redeemPicker(provider, body, requestId));
   }
 
   @Delete('cloud-storage/:provider')

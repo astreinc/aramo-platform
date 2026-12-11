@@ -103,6 +103,9 @@ export const CLOUD_STORAGE_REFUSAL_COPY = {
   cloud_file_too_large: 'This file is larger than 25 MB. Choose a smaller file.',
   cloud_folder_not_writable: 'Aramo Sign can’t save to that folder. Choose another folder.',
   cloud_view_unsupported: 'This storage has no such list. Open its folders instead.',
+  // A4 — Google's picker.
+  cloud_picker_unsupported: 'This storage opens its own folders, not Google’s picker.',
+  cloud_picker_link_expired: 'This link has expired. Go back to Aramo Sign and try again.',
 } as const;
 
 /** Copy for a provider's refused launch key (ESIGN_FEATURE_NOT_AVAILABLE details.feature_key). */

@@ -1,8 +1,24 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { AramoError } from '@aramo/common';
 import type { AuthContextType } from '@aramo/auth';
-import { SignCloudStorageRepository, type CloudOwner } from '@aramo/sign';
-import { CLOUD_EXPORT_FOLDER, CLOUD_PROVIDER_FEATURE_KEYS, CLOUD_PROVIDER_LABELS, MAX_PDF_BYTES, MAX_WORD_BYTES, cloudProviderHasView, isCloudProvider, isCloudView, signedCopyName, titleFromFilename, type CloudProviderId, type CloudView } from '@aramo/sign-client';
+import { SignCloudStorageRepository, type CloudConnectionRow, type CloudOwner } from '@aramo/sign';
+import {
+  CLOUD_EXPORT_FOLDER,
+  CLOUD_PICKER_MAX_FILES,
+  CLOUD_PROVIDER_FEATURE_KEYS,
+  CLOUD_PROVIDER_LABELS,
+  GOOGLE_PICKER_PAGE_PATH,
+  MAX_PDF_BYTES,
+  MAX_WORD_BYTES,
+  cloudProviderHasView,
+  googlePickerMimeTypes,
+  isCloudProvider,
+  isCloudView,
+  signedCopyName,
+  titleFromFilename,
+  type CloudProviderId,
+  type CloudView,
+} from '@aramo/sign-client';
 import {
   CloudProviderError,
   OAUTH_SPECS,
@@ -33,6 +49,7 @@ import {
   cloudPreviewUsers,
   cloudProviderOffered,
   cloudRedirectBase,
+  googlePickerConfig,
   offeredCloudProviders,
 } from './cloud-storage.config.js';
 import { decryptCloudToken, encryptCloudToken } from './cloud-token-crypto.js';
@@ -54,6 +71,14 @@ import { decryptCloudToken, encryptCloudToken } from './cloud-token-crypto.js';
 //               envelope, downloadStateRefusal) are added to the chosen folder, or to
 //               "Aramo Sign"; an existing file is never replaced.
 //   disconnect  revoke at the provider (best effort) and delete the tokens.
+//   picker      A4 (LOCKED 1029237b) — Google Drive is picked in Google's own picker (drive.file).
+//               POST …/google_drive/picker-session hands the signed-in browser a fresh,
+//               short-lived access token plus the picker's public key and App ID (the refresh
+//               token never leaves the server). The app has no browser session, so
+//               POST …/google_drive/picker-link issues a single-use, 5-minute code for the
+//               sign-web page that hosts the picker; that page redeems it (no session) at
+//               POST …/google_drive/picker-session/redeem. The code is a pending-state row marked
+//               GOOGLE_PICKER_MARKER; the OAuth callback refuses such a row.
 // Every route needs the provider offered (cloud-storage.config.ts); otherwise 403
 // ESIGN_FEATURE_NOT_AVAILABLE with the provider's launch key.
 
@@ -61,6 +86,13 @@ export const CLOUD_STORAGE_FETCH = 'CLOUD_STORAGE_FETCH';
 export const CLOUD_STORAGE_ENV = 'CLOUD_STORAGE_ENV';
 
 export const CLOUD_STATE_TTL_MS = 10 * 60 * 1000;
+/** A4 G-4 — the app's picker link lives 5 minutes and is used once. */
+export const GOOGLE_PICKER_LINK_TTL_MS = 5 * 60 * 1000;
+/** A4 — a pending-state row that is a picker code, not an OAuth connect (return_path never starts with "#" otherwise). */
+export const GOOGLE_PICKER_MARKER = '#google-picker';
+/** A picker token is refreshed when it has less than this left (the picker can stay open a while). */
+const PICKER_TOKEN_MIN_MS = 10 * 60 * 1000;
+const PICKER_CODE = /^[A-Za-z0-9_-]{20,128}$/;
 const REFRESH_SKEW_MS = 60 * 1000;
 const MAX_QUERY = 100;
 const MAX_ID = 512;
@@ -79,6 +111,21 @@ export interface CloudProviderView {
   connected_at: string | null;
   /** Saving to a folder the user chooses works (false on Google Drive). */
   folder_choice: boolean;
+}
+
+/** A4 G-2 — what Google's picker needs in the browser (the access token is drive.file only). */
+export interface GooglePickerSession {
+  access_token: string;
+  expires_at: string | null;
+  api_key: string;
+  app_id: string;
+  mime_types: string[];
+  max_files: number;
+}
+
+/** A4 G-1 — a Google connection that still holds the restricted drive.readonly grant reconnects once. */
+export function staleGoogleGrant(row: Pick<CloudConnectionRow, 'provider' | 'scopes'>): boolean {
+  return row.provider === 'google_drive' && /(^|\s|\/)drive\.readonly(\s|$)/.test(row.scopes ?? '');
 }
 
 function refusal(code: 'INVALID_REQUEST' | 'VALIDATION_ERROR' | 'NOT_FOUND', status: number, message: string, reason: string, requestId: string, extra: Record<string, unknown> = {}): AramoError {
@@ -141,9 +188,9 @@ export class CloudStorageService {
         return {
           provider: p,
           label: CLOUD_PROVIDER_LABELS[p],
-          connected: row !== undefined,
-          account_label: row?.account_label ?? null,
-          connected_at: row?.created_at.toISOString() ?? null,
+          connected: row !== undefined && !staleGoogleGrant(row),
+          account_label: row !== undefined && !staleGoogleGrant(row) ? row.account_label : null,
+          connected_at: row !== undefined && !staleGoogleGrant(row) ? row.created_at.toISOString() : null,
           folder_choice: OAUTH_SPECS[p].export_folder_choice,
         };
       }),
@@ -198,7 +245,8 @@ export class CloudStorageService {
     const fallback = `${base}/?cloud_storage=failed`;
     if (provider === null || typeof query.state !== 'string' || query.state.length === 0 || query.state.length > 512) return fallback;
     const pending = await this.repo.consumeState(sha256Hex(query.state), provider, now).catch(() => null);
-    if (pending === null) return fallback;
+    // A4 — a picker code is never an OAuth state (it is used up here and refused).
+    if (pending === null || pending.return_path === GOOGLE_PICKER_MARKER) return fallback;
     const back = (status: 'connected' | 'cancelled' | 'failed'): string => {
       const q = `cloud_storage=${status}&provider=${provider}`;
       if (pending.client === 'app') return `${CLOUD_APP_RETURN_URL}?${q}`;
@@ -256,8 +304,12 @@ export class CloudStorageService {
 
   // ── an authorized client (refreshing the access token when it is due) ──
 
-  private async withClient<T>(auth: AuthContextType, provider: CloudProviderId, requestId: string, fn: (c: CloudDriveClient) => Promise<T>, now: Date = new Date()): Promise<T> {
-    const owner = this.owner(auth);
+  /**
+   * The owner's stored grant, decrypted, with a refresh that stores the new tokens. A grant that
+   * can't be decrypted, or a Google grant still holding drive.readonly (A4 G-1), is removed and
+   * the caller is asked to connect again.
+   */
+  private async grant(owner: CloudOwner, provider: CloudProviderId, requestId: string, now: Date) {
     const row = await this.repo.getConnection(owner, provider);
     if (row === null) throw refusal('INVALID_REQUEST', 409, `Connect ${CLOUD_PROVIDER_LABELS[provider]} first`, 'cloud_not_connected', requestId, { provider });
     let access: string;
@@ -269,7 +321,14 @@ export class CloudStorageService {
       await this.repo.deleteConnection(owner, provider);
       throw this.reconnect(provider, requestId);
     }
-    const doRefresh = async (): Promise<string> => {
+    if (staleGoogleGrant(row)) {
+      // Revoke the old (wider) grant at Google too, best effort; the next connect asks for drive.file only.
+      const creds = cloudCredentials(provider, this.env);
+      if (creds !== null) await revokeGrant(provider, creds, { access_token: access, refresh_token: refresh }, this.fetchFn).catch(() => false);
+      await this.repo.deleteConnection(owner, provider);
+      throw this.reconnect(provider, requestId);
+    }
+    const doRefresh = async (): Promise<TokenSet> => {
       const creds = cloudCredentials(provider, this.env);
       if (refresh === null || creds === null) throw new CloudProviderError('unauthorized', null, 'no refresh token');
       const t: TokenSet = await refreshAccessToken(provider, creds, refresh, this.fetchFn, now);
@@ -284,12 +343,32 @@ export class CloudStorageService {
         now,
       );
       if (t.refresh_token !== null) refresh = t.refresh_token;
-      return t.access_token;
+      return t;
     };
+    return { row, access, doRefresh };
+  }
+
+  /** A provider error that means the grant is gone: drop the tokens and ask for a new connect. */
+  private async grantFailure(owner: CloudOwner, provider: CloudProviderId, e: unknown, requestId: string): Promise<never> {
+    if (e instanceof CloudProviderError) {
+      if (e.kind === 'unauthorized') {
+        await this.repo.deleteConnection(owner, provider).catch(() => undefined);
+        throw this.reconnect(provider, requestId);
+      }
+      throw this.providerHttp(e, requestId);
+    }
+    throw e;
+  }
+
+  private async withClient<T>(auth: AuthContextType, provider: CloudProviderId, requestId: string, fn: (c: CloudDriveClient) => Promise<T>, now: Date = new Date()): Promise<T> {
+    const owner = this.owner(auth);
+    const g = await this.grant(owner, provider, requestId, now);
+    const { row, doRefresh } = g;
+    let access = g.access;
     try {
       let refreshed = false;
       if (row.access_token_expires_at !== null && row.access_token_expires_at.getTime() - REFRESH_SKEW_MS <= now.getTime()) {
-        access = await doRefresh();
+        access = (await doRefresh()).access_token;
         refreshed = true;
       }
       let out: T;
@@ -297,20 +376,13 @@ export class CloudStorageService {
         out = await fn(cloudDriveClient(provider, access, this.fetchFn));
       } catch (e) {
         if (!(e instanceof CloudProviderError) || e.kind !== 'unauthorized' || refreshed) throw e;
-        out = await fn(cloudDriveClient(provider, await doRefresh(), this.fetchFn));
+        out = await fn(cloudDriveClient(provider, (await doRefresh()).access_token, this.fetchFn));
       }
       await this.repo.touch(owner, provider, now).catch(() => undefined);
       return out;
     } catch (e) {
-      if (e instanceof CloudProviderError) {
-        if (e.kind === 'unauthorized') {
-          // The grant is gone (revoked at the provider, expired): the stored tokens are useless.
-          await this.repo.deleteConnection(owner, provider).catch(() => undefined);
-          throw this.reconnect(provider, requestId);
-        }
-        throw this.providerHttp(e, requestId);
-      }
-      throw e;
+      // The grant is gone (revoked at the provider, expired): the stored tokens are useless.
+      return this.grantFailure(owner, provider, e, requestId);
     }
   }
 
@@ -327,6 +399,95 @@ export class CloudStorageService {
 
   private wordOffered(): boolean {
     return this.wordConversion?.enabled === true;
+  }
+
+  // ── Google's picker (A4) ──
+
+  private googleOnly(provider: CloudProviderId, requestId: string): void {
+    if (provider !== 'google_drive') throw refusal('VALIDATION_ERROR', 400, 'This storage has no picker', 'cloud_picker_unsupported', requestId, { provider });
+  }
+
+  /** A drive.file access token good for at least PICKER_TOKEN_MIN_MS, plus the picker's public settings. */
+  private async pickerSessionFor(owner: CloudOwner, requestId: string, now: Date): Promise<GooglePickerSession> {
+    const cfg = googlePickerConfig(this.env);
+    if (cfg === null) throw new Error('google_drive offered without its picker configuration');
+    const g = await this.grant(owner, 'google_drive', requestId, now);
+    let access_token = g.access;
+    let expires_at = g.row.access_token_expires_at;
+    try {
+      if (expires_at === null || expires_at.getTime() - PICKER_TOKEN_MIN_MS <= now.getTime()) {
+        const t = await g.doRefresh();
+        access_token = t.access_token;
+        expires_at = t.expires_at;
+      }
+    } catch (e) {
+      return this.grantFailure(owner, 'google_drive', e, requestId);
+    }
+    await this.repo.touch(owner, 'google_drive', now).catch(() => undefined);
+    return {
+      access_token,
+      expires_at: expires_at?.toISOString() ?? null,
+      api_key: cfg.api_key,
+      app_id: cfg.app_id,
+      mime_types: googlePickerMimeTypes(this.wordOffered()),
+      max_files: CLOUD_PICKER_MAX_FILES,
+    };
+  }
+
+  /** A4 G-2 / G-3 — the signed-in web page opens Google's picker with this. */
+  async pickerSession(auth: AuthContextType, rawProvider: string, requestId: string, now: Date = new Date()): Promise<GooglePickerSession> {
+    const provider = this.provider(rawProvider, requestId, auth.sub);
+    this.googleOnly(provider, requestId);
+    return this.pickerSessionFor(this.owner(auth), requestId, now);
+  }
+
+  /**
+   * A4 G-4 — the app's way to Google's picker: a single-use, 5-minute link to the sign-web page
+   * that hosts it. The code travels in the address fragment (never in a request line or a log).
+   */
+  async pickerLink(auth: AuthContextType, rawProvider: string, requestId: string, now: Date = new Date()): Promise<{ url: string; expires_at: string }> {
+    const provider = this.provider(rawProvider, requestId, auth.sub);
+    this.googleOnly(provider, requestId);
+    const owner = this.owner(auth);
+    // Connected first (a stale grant reconnects): the page can't connect on the app's behalf.
+    await this.grant(owner, provider, requestId, now);
+    const base = cloudRedirectBase(this.env);
+    if (base === null) throw new Error('cloud provider offered without its configuration');
+    const code = randomToken();
+    const expires_at = new Date(now.getTime() + GOOGLE_PICKER_LINK_TTL_MS);
+    await this.repo.createState(
+      {
+        tenant_id: owner.tenant_id,
+        user_id: owner.user_id,
+        provider,
+        state_sha256: sha256Hex(code),
+        // No PKCE here; the column is required, so it holds an unused random value.
+        code_verifier_ciphertext: encryptCloudToken(randomToken(), this.env),
+        client: 'app',
+        return_path: GOOGLE_PICKER_MARKER,
+        expires_at,
+      },
+      now,
+    );
+    return { url: `${base}${GOOGLE_PICKER_PAGE_PATH}#code=${code}`, expires_at: expires_at.toISOString() };
+  }
+
+  /**
+   * A4 G-4 — the hosted picker page (no Sign session) redeems the app's code once. The code's
+   * own user must still be offered Google Drive (A1 P-3, as the OAuth callback).
+   */
+  async redeemPicker(rawProvider: string, body: { code?: unknown } | undefined, requestId: string, now: Date = new Date()): Promise<GooglePickerSession> {
+    if (!isCloudProvider(rawProvider)) throw refusal('NOT_FOUND', 404, 'Unknown storage provider', 'cloud_provider_unknown', requestId);
+    this.googleOnly(rawProvider, requestId);
+    const expired = () => refusal('NOT_FOUND', 404, 'This link has expired', 'cloud_picker_link_expired', requestId);
+    const code = body?.code;
+    if (typeof code !== 'string' || !PICKER_CODE.test(code)) throw expired();
+    const pending = await this.repo.consumeState(sha256Hex(code), rawProvider, now);
+    if (pending === null || pending.return_path !== GOOGLE_PICKER_MARKER) throw expired();
+    if (!cloudProviderOffered(rawProvider, (k) => this.gate().isAvailable(k), this.env, pending.user_id)) {
+      throw new AramoError('ESIGN_FEATURE_NOT_AVAILABLE', 'This feature is not available in Aramo Sign yet', 403, { requestId, details: { feature_key: CLOUD_PROVIDER_FEATURE_KEYS[rawProvider] } });
+    }
+    return this.pickerSessionFor({ tenant_id: pending.tenant_id, user_id: pending.user_id }, requestId, now);
   }
 
   // ── browse ──

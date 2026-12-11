@@ -15,11 +15,12 @@ export type CloudView = (typeof CLOUD_VIEWS)[number];
 
 /**
  * The views each provider's listing supports today. A provider not listed for a view is
- * refused by the server for that view, and the picker does not show it. Google Drive: its
- * own recent and "shared with me" listings under the scopes already granted.
+ * refused by the server for that view, and the picker does not show it. A4 (LOCKED 1029237b)
+ * G-6: Google Drive has none: it is reached only through Google's own picker (drive.file), and
+ * its Recent / Shared listings needed the restricted drive.readonly scope.
  */
 export const CLOUD_PROVIDER_VIEWS: Readonly<Record<CloudProviderId, readonly CloudView[]>> = {
-  google_drive: ['recent', 'shared'],
+  google_drive: [],
   onedrive: [],
   dropbox: [],
   box: [],

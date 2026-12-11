@@ -10,10 +10,12 @@ import {
   cloudSizeLabel,
   nextCloudSort,
   sortCloudItems,
+  splitPickedFiles,
   toggleAllCloudPicks,
   toggleCloudPick,
   type CloudPick,
   type CloudProviderId,
+  type PickedCloudFile,
   type CloudSort,
   type CloudSortKey,
   type CloudView,
@@ -22,6 +24,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { useLocation } from 'react-router-dom';
 
+import { pickFromGoogleDrive, type GooglePickerSettings } from '../../google-picker';
 import { errorMessage, refusalReason, type UploadedDocument } from '../api';
 import { cloudApi, navigateTo, type CloudApi, type CloudItem, type CloudProviderRow } from '../cloud-storage-api';
 import { Bare, Btn, Check, ErrorBox, Icon, Loading, fmtDate } from '../ui';
@@ -34,7 +37,8 @@ import { startConnect, useConnectResult } from './CloudStorage';
 // with Recent / the top folder / Shared with me, search, a sortable table and multi-select
 // across folders. The rules (what can be picked, order, the 10-file cap, the copy) are the
 // shared ones in @aramo/sign-client; the server decides which providers are offered and checks
-// every import again.
+// every import again. A4 (LOCKED 1029237b): Google Drive opens Google's own picker instead
+// (drive.file); this dialog serves OneDrive, Dropbox and Box.
 
 type Place = { view: CloudView | 'folder'; path: { id: string; name: string }[] };
 
@@ -102,13 +106,18 @@ export function useCloudImports({
     [api, envelopeId, onImported],
   );
 
+  /** A4 G-D4 — files that can't be added (over the limit, past the cap): a failure row each. */
+  const fail = useCallback((provider: CloudProviderId, refused: readonly { name: string; reason: string }[]) => {
+    if (refused.length === 0) return;
+    setRows((r) => [...r, ...refused.map((x) => ({ key: `ci-${++seq.current}`, name: x.name, provider, status: 'failed' as const, error: x.reason }))]);
+  }, []);
   const dismiss = (key: string) => setRows((r) => r.filter((x) => x.key !== key));
   /** "From Google Drive · 1.2 MB · Converted from Word" for a document this page imported, else null. */
   const originOf = (documentId: string): string | null => {
     const o = origin[documentId];
     return o === undefined ? null : CLOUD_PICKER_COPY.added_meta(o.provider, o.size, o.word);
   };
-  return { rows, run, dismiss, originOf, adding: rows.some((r) => r.status === 'adding') };
+  return { rows, run, fail, dismiss, originOf, adding: rows.some((r) => r.status === 'adding') };
 }
 
 /** The wizard's pending / failed cloud imports (rendered in the Documents card). */
@@ -153,21 +162,27 @@ export function CloudImportRows({ rows, onDismiss }: { rows: CloudImportRow[]; o
  */
 export function CloudSourceButtons({
   onAdd,
+  onRefused,
   disabled,
   api = cloudApi,
   go = navigateTo,
+  pickGoogle = pickFromGoogleDrive,
 }: {
   onAdd: (provider: CloudProviderId, picks: CloudPick[]) => void;
+  /** A4 — picked files that can't be added (shown as failure rows). */
+  onRefused?: (provider: CloudProviderId, refused: { name: string; reason: string }[]) => void;
   disabled?: boolean;
   api?: CloudApi;
   go?: (url: string) => void;
+  /** A4 — Google's picker (replaced in tests). */
+  pickGoogle?: (settings: GooglePickerSettings) => Promise<PickedCloudFile[] | null>;
 }) {
   const { ctx } = useWorkspace();
   const { pathname } = useLocation();
   const offered = cloudProvidersOf(ctx);
   const result = useConnectResult();
   const [rows, setRows] = useState<CloudProviderRow[] | null>(null);
-  const [open, setOpen] = useState<CloudProviderId | null>(result?.status === 'connected' ? result.provider : null);
+  const [open, setOpen] = useState<CloudProviderId | null>(result?.status === 'connected' && result.provider !== 'google_drive' ? result.provider : null);
   const [error, setError] = useState<string | null>(result !== null && result.status !== 'connected' ? (result.status === 'cancelled' ? 'Connecting was cancelled.' : 'The account couldn’t be connected. Try again.') : null);
   const [busy, setBusy] = useState(false);
 
@@ -178,6 +193,36 @@ export function CloudSourceButtons({
     if (offered.length > 0) reload();
     // The offered list comes from the sender context; reload when it changes.
   }, [offered.join(','), reload]);
+
+  /** A4 G-3 — Google Drive: Google's own picker, then the same per-file import. */
+  const openGoogle = useCallback(async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const settings = await api.pickerSession('google_drive');
+      const files = await pickGoogle(settings);
+      if (files !== null && files.length > 0) {
+        const { picks, refused } = splitPickedFiles(files);
+        if (picks.length > 0) onAdd('google_drive', picks);
+        if (refused.length > 0) onRefused?.('google_drive', refused);
+      }
+    } catch (e) {
+      // A grant that must be renewed (or the old wider one, A4 G-1): the button turns to Connect.
+      if (REAUTH.has(refusalReason(e) ?? '')) reload();
+      setError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  }, [api, pickGoogle, onAdd, onRefused, reload]);
+
+  // Back from connecting Google Drive: open Google's picker straight away (A4 G-3).
+  const backFromGoogle = useRef(result?.status === 'connected' && result.provider === 'google_drive');
+  useEffect(() => {
+    if (backFromGoogle.current && rows !== null && rows.some((r) => r.provider === 'google_drive' && r.connected)) {
+      backFromGoogle.current = false;
+      void openGoogle();
+    }
+  }, [rows, openGoogle]);
 
   if (offered.length === 0) return null;
 
@@ -205,7 +250,7 @@ export function CloudSourceButtons({
           <Btn
             key={p}
             disabled={disabled === true || busy || rows === null}
-            onClick={() => (notConnected ? void connect(p) : setOpen(p))}
+            onClick={() => (notConnected ? void connect(p) : p === 'google_drive' ? void openGoogle() : setOpen(p))}
             aria-label={notConnected ? `${CLOUD_PICKER_COPY.connect} ${CLOUD_PROVIDER_LABELS[p]}` : `Add from ${CLOUD_PROVIDER_LABELS[p]}`}
             data-testid={`cloud-source-${p}`}
           >
@@ -225,7 +270,11 @@ export function CloudSourceButtons({
           provider={open}
           rows={rows.filter((r) => offered.includes(r.provider))}
           onClose={() => setOpen(null)}
-          onSwitch={(p) => setOpen(p)}
+          onSwitch={(p) => {
+            if (p !== 'google_drive') return setOpen(p);
+            setOpen(null);
+            void openGoogle();
+          }}
           onConnect={(p) => void connect(p)}
           onAdd={(p, picks) => {
             setOpen(null);

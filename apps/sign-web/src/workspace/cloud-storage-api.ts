@@ -1,11 +1,14 @@
 import { apiClient } from '@aramo/fe-foundation';
 import type { CloudProviderId, CloudView } from '@aramo/sign-client';
 
+import type { GooglePickerSettings } from '../google-picker';
+
 import type { UploadedDocument } from './api';
 
 // SIGN-FREE-PARITY-1 S6 (FP-R7) — the cloud storage routes on the sender surface. The server
 // decides everything (which providers are offered, the OAuth flow, the upload gates); the
-// page only follows the provider's sign-in URL and shows lists. No provider script runs here.
+// page follows the provider's sign-in URL and shows lists. The one provider script is Google's
+// picker for Google Drive (A4, google-picker.ts).
 
 const BASE = '/v1/sign/sender';
 const enc = encodeURIComponent;
@@ -67,6 +70,8 @@ export const cloudApi = {
     const qs = p.toString();
     return apiClient.get<CloudItemsPage>(`${BASE}/cloud-storage/${enc(provider)}/items${qs ? `?${qs}` : ''}`);
   },
+  /** A4 G-2 — a short-lived drive.file token and the settings for Google's picker. */
+  pickerSession: (provider: CloudProviderId) => apiClient.post<GooglePickerSettings & { expires_at: string | null }>(`${BASE}/cloud-storage/${enc(provider)}/picker-session`, {}),
   importFile: (envelope_id: string, provider: CloudProviderId, file_id: string) =>
     apiClient.post<UploadedDocument>(`${BASE}/envelopes/${enc(envelope_id)}/documents/cloud-import`, { provider, file_id }),
   exportExecuted: (envelope_id: string, provider: CloudProviderId, folder_id?: string) =>

@@ -3049,6 +3049,120 @@ paths:
           $ref: '#/components/responses/SenderForbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /v1/sign/sender/cloud-storage/{provider}/picker-session:
+    post:
+      operationId: senderCloudStoragePickerSession
+      summary: Open Google's file picker (Google Drive only) — a short-lived access token and the picker's settings.
+      description: >
+        SIGN-FREE-PARITY-1 A4 — Google Drive is picked in Google's own picker with the drive.file scope (Aramo reaches only
+        the files the user picks and the files it creates). Returns a fresh access token (good for at least 10 minutes; the
+        refresh token never leaves the server), the picker's browser API key and App ID (public by design), the file types
+        offered (PDF, plus Word when the upload converts Word) and the most files one pick adds. Never cached. Same offer
+        rule as every cloud route (403 with the provider's feature key otherwise). Requires sign:envelope:read. 400
+        details.reason cloud_picker_unsupported for any other provider; 409 cloud_not_connected / cloud_reconnect_required
+        (including a connection still holding the earlier drive.readonly grant, which is removed).
+      tags: [sender]
+      security:
+        - senderSession: []
+        - senderBearer: []
+      parameters:
+        - $ref: '#/components/parameters/CloudProvider'
+      responses:
+        '200':
+          description: What Google's picker needs.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CloudPickerSession'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/SenderUnauthorized'
+        '403':
+          $ref: '#/components/responses/SenderForbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /v1/sign/sender/cloud-storage/{provider}/picker-link:
+    post:
+      operationId: senderCloudStoragePickerLink
+      summary: A single-use link to the page that hosts Google's picker, for the Aramo Sign app (Google Drive only).
+      description: >
+        SIGN-FREE-PARITY-1 A4 — the app opens url in its in-app browser. The code travels in the address fragment and is
+        used once within 5 minutes (stored as its sha256, bound to the caller's tenant and user). The page redeems it at
+        POST …/picker-session/redeem and returns the picked files to aramosign://cloud-storage/picked (ids, names and sizes;
+        never a token); the app then imports them through POST …/documents/cloud-import. Requires sign:envelope:read and a
+        connected account. 400 cloud_picker_unsupported; 409 cloud_not_connected / cloud_reconnect_required.
+      tags: [sender]
+      security:
+        - senderSession: []
+        - senderBearer: []
+      parameters:
+        - $ref: '#/components/parameters/CloudProvider'
+      responses:
+        '200':
+          description: The page link.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [url, expires_at]
+                properties:
+                  url:
+                    type: string
+                    format: uri
+                  expires_at:
+                    type: string
+                    format: date-time
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/SenderUnauthorized'
+        '403':
+          $ref: '#/components/responses/SenderForbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /v1/sign/sender/cloud-storage/{provider}/picker-session/redeem:
+    post:
+      operationId: redeemSenderCloudStoragePickerLink
+      summary: Redeem the app's single-use picker code (no session; Google Drive only).
+      description: >
+        SIGN-FREE-PARITY-1 A4 — called by the sign-web page that hosts Google's picker for the Aramo Sign app, which has no
+        Sign session. The code from picker-link is the only authority: single use, 5 minutes, bound to one tenant and user,
+        and that user must still be offered Google Drive. Answers as picker-session. Never cached. 404 details.reason
+        cloud_picker_link_expired for an unknown, used, expired or malformed code; 403 when Google Drive is no longer
+        offered to the code's user.
+      tags: [sender]
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/CloudProvider'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code:
+                  type: string
+                  maxLength: 128
+      responses:
+        '200':
+          description: What Google's picker needs.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CloudPickerSession'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/SenderForbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /v1/sign/sender/cloud-storage/{provider}/callback:
     get:
       operationId: senderCloudStorageCallback
@@ -3114,10 +3228,11 @@ paths:
       description: >
         SIGN-FREE-PARITY-1 S6 — a folder's folders and PDF files (top level without folder_id), or a file-name search with q.
         Word files (.docx, .doc) are listed only with include_word=1 while the sender context reports word_conversion_enabled.
-        folders=1 lists folders only (choosing where to save). SIGN-FREE-PARITY-1 A3 — view=recent lists the user's
-        recent files, view=shared the files and folders shared with the user, on the providers that have that listing
-        (Google Drive today; any other provider answers 400 details.reason cloud_view_unsupported); view is ignored with q
-        and with folder_id (a shared folder is opened with folder_id). 409 details.reason cloud_not_connected /
+        folders=1 lists folders only (choosing where to save). SIGN-FREE-PARITY-1 A3 — view=recent / view=shared list the
+        user's recent files or those shared with them, on the providers that have that listing (none today: A4 removed
+        Google Drive's, which needed the restricted drive.readonly scope; Google Drive is picked in Google's own picker,
+        POST …/picker-session). A provider without the listing answers 400 details.reason cloud_view_unsupported; view is
+        ignored with q and with folder_id. 409 details.reason cloud_not_connected /
         cloud_reconnect_required (the grant was revoked or expired: the tokens were deleted); 502 cloud_provider_unavailable.
         Requires sign:envelope:read.
       tags: [sender]
@@ -11397,6 +11512,31 @@ components:
           type: [integer, 'null']
         modified_at:
           type: [string, 'null']
+    CloudPickerSession:
+      type: object
+      description: SIGN-FREE-PARITY-1 A4 — what Google's picker needs in the browser (Google Drive, drive.file).
+      required: [access_token, expires_at, api_key, app_id, mime_types, max_files]
+      properties:
+        access_token:
+          type: string
+          description: A drive.file access token for the caller's Google connection (short-lived; never stored by the page).
+        expires_at:
+          type: [string, 'null']
+          format: date-time
+        api_key:
+          type: string
+          description: The picker's browser API key (public; restricted to sign.aramo.ai and the Picker API).
+        app_id:
+          type: string
+          description: The Google Cloud project number.
+        mime_types:
+          type: array
+          items:
+            type: string
+          description: The file types offered (application/pdf, plus Word when the upload converts Word).
+        max_files:
+          type: integer
+          description: The most files one pick adds.
     CloudStorageItems:
       type: object
       required: [items, next_cursor]

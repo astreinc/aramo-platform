@@ -377,7 +377,7 @@ function DocumentsStep({
               provider the server offers (no provider step), through the same upload. */}
           {templatesUsable || cloudProvidersOf(ctx).length > 0 ? (
             <div style={{ display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap', alignItems: 'center' }}>
-              <CloudSourceButtons onAdd={(p, picks) => void cloud.run(p, picks)} disabled={busy !== ''} />
+              <CloudSourceButtons onAdd={(p, picks) => void cloud.run(p, picks)} onRefused={cloud.fail} disabled={busy !== ''} />
               {templatesUsable ? (
                 <Btn onClick={() => nav(`${base}/templates`)} data-testid="use-a-template">
                   Use a template

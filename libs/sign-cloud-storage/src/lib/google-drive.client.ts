@@ -52,15 +52,10 @@ export class GoogleDriveClient implements CloudDriveClient {
     const fileClause = mimes.map((m) => `mimeType = ${driveLiteral(m)}`).join(' or ');
     const folderClause = `mimeType = ${driveLiteral(FOLDER_MIME)}`;
     const clauses = ['trashed = false'];
-    const view = opts.query === null && opts.folder_id === null && !opts.folders_only ? (opts.view ?? null) : null;
-    if (view === 'recent') {
-      // A3 — the user's files, most recent activity first (Drive's own "recency" order); files only.
-      clauses.push(`(${fileClause || 'false'})`);
-    } else if (view === 'shared') {
-      // A3 — "Shared with me": folders and files others shared with the user.
-      clauses.push('sharedWithMe = true');
-      clauses.push(fileClause === '' ? folderClause : `(${folderClause} or ${fileClause})`);
-    } else if (opts.query !== null) {
+    // A4 (LOCKED 1029237b) G-6 — under drive.file a listing shows only the files this app
+    // created or the user picked in Google's picker, so Google has no Recent / Shared listing
+    // here (those needed the restricted drive.readonly scope). Picking is Google's picker.
+    if (opts.query !== null) {
       clauses.push(`name contains ${driveLiteral(opts.query)}`);
       clauses.push(opts.folders_only ? folderClause : `(${fileClause || 'false'})`);
     } else {
@@ -72,10 +67,7 @@ export class GoogleDriveClient implements CloudDriveClient {
     u.searchParams.set('fields', `nextPageToken,files(${FILE_FIELDS})`);
     u.searchParams.set('pageSize', '100');
     u.searchParams.set('spaces', 'drive');
-    if (view === 'recent') {
-      u.searchParams.set('orderBy', 'recency desc');
-      u.searchParams.set('pageSize', '50');
-    } else if (opts.query === null) u.searchParams.set('orderBy', 'folder,name');
+    if (opts.query === null) u.searchParams.set('orderBy', 'folder,name');
     if (opts.cursor !== null) u.searchParams.set('pageToken', opts.cursor);
     const b = await json<{ files?: GFile[]; nextPageToken?: string }>(await call(this.fetchFn, u.toString(), { headers: bearer(this.token) }));
     const items = (b.files ?? []).map(itemOf).filter((i) => i.kind === 'folder' || offered(i.name, opts.extensions) || i.mime_type === 'application/pdf');

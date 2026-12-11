@@ -2885,6 +2885,9 @@
       "FOLDERS_PER_USER_MAX",
       "FOLDER_COPY",
       "FOLDER_NAME_MAX",
+      "GOOGLE_PICKER_APP_RETURN_URL",
+      "GOOGLE_PICKER_COPY",
+      "GOOGLE_PICKER_PAGE_PATH",
       "HOME_CARD",
       "HOME_CARDS",
       "INBOX_ACTION_KEYS",
@@ -2914,6 +2917,7 @@
       "PAGE_SIZES",
       "PARTY_DELETABLE_STATUSES",
       "PAYMENT_FIELD_TYPE",
+      "PDF_MIME",
       "PDF_PICKER_TYPES",
       "PDF_PROBLEM_COPY",
       "PDF_REFUSED_FALLBACK",
@@ -3006,6 +3010,7 @@
       "VOID_REASON_MAX",
       "WHEN_PAYMENTS_AVAILABLE",
       "WORD_COPY",
+      "WORD_MIMES",
       "YOUNG_ACCOUNT_LIMIT_COPY",
       "acceptTextEdit",
       "activeFilterChips",
@@ -3086,6 +3091,10 @@
       "formatChosenDate",
       "formatNumberValue",
       "formatSignDate",
+      "googlePickerCodeOf",
+      "googlePickerMimeTypes",
+      "googlePickerResultOf",
+      "googlePickerResultUrl",
       "hasFieldValue",
       "hiddenFilledFields",
       "homeCardCounts",
@@ -3184,6 +3193,7 @@
       "pdfProblemText",
       "pendingReuseValues",
       "pendingSuggestions",
+      "pickedFilesOf",
       "placeableFieldTypes",
       "planCorrection",
       "planFacts",
@@ -3244,6 +3254,7 @@
       "sortAgreements",
       "sortCloudItems",
       "sortForList",
+      "splitPickedFiles",
       "spokenAge",
       "statusIcon",
       "statusLabel",
@@ -5682,6 +5693,12 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/ccp-c7-self-service.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/cloud-google-picker-a4.spec.ts",
         "project": "sign-service",
         "status": "excluded"
       },
@@ -9826,6 +9843,12 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/ccp-c7-self-service.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/cloud-google-picker-a4.spec.ts",
         "project": "sign-service",
         "status": "excluded"
       },
@@ -15548,6 +15571,12 @@
       },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/cloud-google-picker-a4.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/cloud-preview-a1.spec.ts",
         "project": "sign-service",
         "status": "excluded"
@@ -15921,6 +15950,12 @@
       { "project": "sign-service", "status": "production" }
     ],
     "@aramo/sign-client": [
+      {
+        "excludedBy": "src/**/*.spec.tsx",
+        "from": "apps/sign-web/src/cloud-picker/GooglePickerPage.spec.tsx",
+        "project": "aramo-sign-web",
+        "status": "excluded"
+      },
       {
         "excludedBy": "src/**/*.spec.ts",
         "from": "apps/sign-web/src/guest/m-a12-fields.spec.ts",
@@ -16492,7 +16527,15 @@
       },
       { "project": "sign-service", "status": "production" }
     ],
-    "@aramo/sign-cloud-storage": [{ "project": "sign-service", "status": "production" }],
+    "@aramo/sign-cloud-storage": [
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/cloud-google-picker-a4.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      { "project": "sign-service", "status": "production" }
+    ],
     "@aramo/sign-fields": [
       {
         "excludedBy": "src/tests/**/*",
@@ -17002,6 +17045,12 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/ccp-c7-self-service.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/cloud-google-picker-a4.spec.ts",
         "project": "sign-service",
         "status": "excluded"
       },

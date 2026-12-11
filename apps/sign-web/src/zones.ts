@@ -6,12 +6,18 @@
 //              /c/:token (a copy recipient's "For your records" view, M-A5 §2.2) — capability token
 //              only. No session fetch, no workspace code, no sign-in redirect;
 //              never reaches a workspace API.
+//   cloud-picker  /cloud/google-picker — SIGN-FREE-PARITY-1 A4: hosts Google's file picker for
+//              the Aramo Sign app's in-app browser. No session: a single-use code in the address
+//              fragment is redeemed once. No workspace code.
 //   workspace  everything else — Aramo single sign-on (auth consumer `sign`),
 //              including the public entry pages (/login, /signed-out, /signup).
 //
 // A legacy signing link carrying ?token= at the root is still a guest link.
 
-export type Zone = 'guest-sign' | 'guest-download' | 'guest-copy' | 'workspace';
+export type Zone = 'guest-sign' | 'guest-download' | 'guest-copy' | 'cloud-picker' | 'workspace';
+
+/** A4 G-4 — the page that hosts Google's picker for the app (GOOGLE_PICKER_PAGE_PATH in @aramo/sign-client). */
+export const CLOUD_PICKER_PAGE = '/cloud/google-picker';
 
 export function zoneFor(pathname: string, search: string): Zone {
   if (pathname.startsWith('/d/')) return 'guest-download';
@@ -23,5 +29,6 @@ export function zoneFor(pathname: string, search: string): Zone {
   // (regulated-signing.service.ts QES_CALLBACK_PATH): a guest page, token from this tab only.
   if (pathname === '/qes/callback') return 'guest-sign';
   if ((pathname === '/' || pathname === '') && new URLSearchParams(search).has('token')) return 'guest-sign';
+  if (pathname === CLOUD_PICKER_PAGE) return 'cloud-picker';
   return 'workspace';
 }
