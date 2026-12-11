@@ -33529,6 +33529,12 @@
     },
     {
       "excludedBy": "src/tests/**/*",
+      "from": "libs/identity/src/tests/email-domain.spec.ts",
+      "status": "excluded",
+      "to": "vendor/npm/free-email-domains-1.9.47-aramo.1.tgz"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
       "from": "libs/identity/src/tests/fixtures/ccp-a1-compensating.sql",
       "status": "excluded",
       "to": "doc/ccp/slices/CCP-A1-acceptance.md"
@@ -36793,6 +36799,11 @@
     { "from": "package.json", "status": "unscoped", "to": "scripts/verify-vocabulary.sh" },
     { "from": "package.json", "status": "unscoped", "to": "tools/db-sync-intelligence.sh" },
     { "from": "package.json", "status": "unscoped", "to": "tools/db-sync-local.sh" },
+    {
+      "from": "package.json",
+      "status": "unscoped",
+      "to": "vendor/npm/free-email-domains-1.9.47-aramo.1.tgz"
+    },
     {
       "from": "pact/consumers/ats-web/src/contract-conversion.consumer.test.ts",
       "status": "unscoped",

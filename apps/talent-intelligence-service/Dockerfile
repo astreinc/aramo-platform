@@ -17,6 +17,7 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/*
 
 COPY package.json package-lock.json ./
+COPY vendor/npm ./vendor/npm
 RUN npm ci
 
 COPY . .

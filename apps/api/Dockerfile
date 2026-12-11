@@ -19,6 +19,7 @@ RUN apt-get update \
 
 # Deterministic install first (cache layer keyed on the lockfile only).
 COPY package.json package-lock.json ./
+COPY vendor/npm ./vendor/npm
 RUN npm ci
 
 # Workspace source (.dockerignore keeps out node_modules/dist/.env/secrets).

@@ -8319,6 +8319,8 @@
     "tools/talent-intake-localstack-provision.cjs",
     "tools/vitest.config.ts",
     "tsconfig.base.json",
+    "vendor/npm/README.md",
+    "vendor/npm/free-email-domains-1.9.47-aramo.1.tgz",
     "vitest.shared.ts"
   ]
 }
