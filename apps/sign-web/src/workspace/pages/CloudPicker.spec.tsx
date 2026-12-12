@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
 import { ApiError } from '@aramo/fe-foundation';
 import { MAX_PDF_BYTES, type CloudPick, type PickedCloudFile } from '@aramo/sign-client';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -147,6 +150,20 @@ describe('the picker (OneDrive, Dropbox, Box)', () => {
     await screen.findByTestId(`cloud-row-${firstRow}`);
     return { api, onAdd };
   }
+
+  // UAT 2026-12-12 — OneDrive rows showed folder icons with no names: the name cell was a flex box,
+  // which took the <td> out of table layout so its max-width:0 left the name no room.
+  it('each name sits in a row inside a plain table cell (never a flex <td>)', async () => {
+    await openDrive();
+    const name = within(screen.getByTestId('cloud-row-r1')).getByText('Offer.pdf');
+    const cell = name.closest('td');
+    expect(cell).toHaveClass('sg-cpick__namecell');
+    expect(name.closest('.sg-cpick__namerow')).not.toBeNull();
+    const css = readFileSync(resolve(__dirname, '../styles.css'), 'utf8');
+    const cellRules = [...css.matchAll(/\.sg-cpick__namecell\s*\{([^}]*)\}/g)].map((m) => m[1] ?? '');
+    expect(cellRules.length).toBeGreaterThan(0);
+    for (const r of cellRules) expect(r).not.toMatch(/display\s*:\s*flex/);
+  });
 
   it('double-click on a file adds that file at once', async () => {
     const { onAdd } = await openDrive();
