@@ -266,6 +266,19 @@ export const CORRECTION_IN_PROGRESS_TITLE = 'This document is being updated';
 /** The one message a signer sees while the sender is correcting (web + app). */
 export const CORRECTION_IN_PROGRESS_COPY = 'The sender is updating this document. Please try again in a few minutes.';
 
+/**
+ * D-3 — a Sign admin / owner (`manage_all`, the same authority the server checks on
+ * POST …/correction/end) may end a live correction pause. Web and app show "End correction" by
+ * this one rule (UAT 2026-12-12: the app had no way to end it).
+ */
+export function mayEndCorrection(correction: object | null | undefined, manageAll: boolean | null | undefined): boolean {
+  return correction != null && manageAll === true;
+}
+
+/** D-3 — the action and its confirmation (web + app). */
+export const END_CORRECTION_COPY = 'End correction';
+export const CORRECTION_ENDED_COPY = 'Correction ended. Signing can continue.';
+
 /** D-3 — a second editor is told who holds the pause (web, app and the server's message). */
 export function correctionPausedByOtherCopy(name: string | null | undefined): string {
   const who = typeof name === 'string' && name.trim() !== '' ? name.trim() : 'Someone else';

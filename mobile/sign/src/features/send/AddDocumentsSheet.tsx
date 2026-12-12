@@ -13,7 +13,11 @@
 // M-A14 §1 item 2: `AddDocumentsSourceSheet` is the "Sign Document" presentation of the
 // same sources (a03 / a07): a white bottom sheet with "Add Documents", ⓘ (what each
 // source does) and ✕, and outlined circles on a 3-column grid. It only presents; the
-// caller runs the source. The Send flow keeps `AddDocumentsSheet` below unchanged.
+// caller runs the source.
+//
+// M-A14-A1 — it is the app's ONE Add Documents sheet: the Send flow's `AddDocumentsSheet`
+// below renders it too (with its cloud tiles as `extraTiles`), and opens its Templates
+// list in a separate sheet, as Sign Document does. Each flow keeps its own tile rules.
 //
 // Every source adds its document through the Send flow controller, exactly as step 1
 // did before. Templates are picked inside this sheet (rows, then the sender-variable
@@ -43,7 +47,6 @@ import { pickPhotosToPdf } from './photos';
 import type { SendFlowController } from './sendFlowController';
 import { pickPdf, scanToPdf, type SourceResult } from './sources';
 import { createFromTemplate, type SenderTemplate } from './templates';
-import { ErrorText } from './ui';
 import type { SendStep } from '../../state/draftStore';
 
 export const FILES_NOTE = 'A PDF from this phone, OneDrive or Google Drive';
@@ -119,6 +122,19 @@ export async function addFromSource(
 
 // ── M-A14 "Sign Document" presentation (a03, a07) ───────────────────────────
 
+/** A flow-specific tile after the device sources (the Send flow's cloud tiles, A3 §5.1). */
+export interface AddSourceExtraTile {
+  readonly key: string;
+  readonly label: string;
+  readonly hint: string;
+  readonly icon: string;
+  readonly testID: string;
+  readonly accessibilityLabel?: string;
+  /** A short line under the label (a cloud tile not connected: "Connect"). */
+  readonly tag?: string;
+  readonly onPress: () => void;
+}
+
 const INK = '#0D1B4C';
 // A source the plan doesn't include (shown, greyed, with "Upgrade").
 const OFF = '#9AA0AE';
@@ -154,6 +170,7 @@ export function AddDocumentsSourceSheet({
   error = null,
   filesNote,
   upgradeKeys = [],
+  extraTiles = [],
   children,
 }: {
   readonly visible: boolean;
@@ -167,6 +184,8 @@ export function AddDocumentsSourceSheet({
   readonly filesNote?: string;
   /** Tiles the plan doesn't include: shown with an "Upgrade" tag (they open Plans). */
   readonly upgradeKeys?: readonly AddSourceKey[];
+  /** M-A14-A1 — tiles after the device sources, drawn the same way (the Send flow's cloud). */
+  readonly extraTiles?: readonly AddSourceExtraTile[];
   /** Rendered inside the sheet's modal (e.g. the photo edit step). */
   readonly children?: ReactNode;
 }) {
@@ -237,6 +256,12 @@ export function AddDocumentsSourceSheet({
                   {` · ${tile.key === 'files' && filesNote ? filesNote : tile.hint}`}
                 </Text>
               ))}
+              {extraTiles.map((tile) => (
+                <Text key={tile.key} style={[styles.infoLine, { fontFamily: t.font.family }]}>
+                  <Text style={{ fontWeight: '600' }}>{tile.label}</Text>
+                  {` · ${tile.hint}`}
+                </Text>
+              ))}
               <Button title="Got it" variant="text" onPress={() => setInfo(false)} />
             </View>
           ) : (
@@ -271,6 +296,27 @@ export function AddDocumentsSourceSheet({
                   <Text style={[styles.selfLabel, upgradeKeys.includes(tile.key) && { color: OFF }, { fontFamily: t.font.family }]}>{tile.label}</Text>
                 </Pressable>
               ))}
+              {extraTiles.map((tile) => (
+                <Pressable
+                  key={tile.key}
+                  testID={tile.testID}
+                  onPress={tile.onPress}
+                  disabled={busy}
+                  accessibilityRole="button"
+                  accessibilityLabel={tile.accessibilityLabel ?? tile.label}
+                  accessibilityHint={tile.hint}
+                  accessibilityState={{ disabled: busy }}
+                  style={[styles.selfTile, { opacity: busy ? 0.42 : 1 }]}
+                >
+                  <View style={styles.selfCircle}>
+                    <Glyph d={tile.icon} size={28} color={INK} />
+                  </View>
+                  <Text style={[styles.selfLabel, { fontFamily: t.font.family }]}>{tile.label}</Text>
+                  {tile.tag ? (
+                    <Text style={[styles.selfTag, { color: t.color.accent, fontFamily: t.font.family }]}>{tile.tag}</Text>
+                  ) : null}
+                </Pressable>
+              ))}
             </View>
           )}
           {busy ? <ActivityIndicator color={t.color.accent} accessibilityLabel="Adding the document" style={{ marginTop: 16 }} /> : null}
@@ -292,54 +338,11 @@ const RUN: Record<Exclude<AddSourceKey, 'templates'>, () => Promise<SourceResult
   files: pickPdf,
 };
 
+/** iOS: wait for one sheet to go before presenting the next (as Sign Document does). */
+const MODAL_HANDOFF_MS = 350;
+
 /** A3 §5.1 — a cloud tile's glyph. */
 const CLOUD_ICON = 'M7 18a4.5 4.5 0 0 1-.7-8.95A6 6 0 0 1 17.8 8.6 4.7 4.7 0 0 1 17.5 18z';
-
-function SourceTile({
-  tile,
-  disabled,
-  onPress,
-  testID,
-  accessibilityLabel,
-  tag,
-}: {
-  readonly tile: Pick<AddSourceTile, 'label' | 'hint' | 'icon'> & { readonly key: string };
-  readonly disabled: boolean;
-  readonly onPress: () => void;
-  readonly testID?: string;
-  readonly accessibilityLabel?: string;
-  /** A short line under the label (a cloud tile not connected: "Connect"). */
-  readonly tag?: string;
-}) {
-  const t = useTheme();
-  return (
-    <Pressable
-      onPress={onPress}
-      disabled={disabled}
-      accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel ?? tile.label}
-      accessibilityHint={tile.hint}
-      accessibilityState={{ disabled }}
-      testID={testID ?? `add-source-${tile.key}`}
-      style={[styles.tile, { opacity: disabled ? 0.42 : 1 }]}
-    >
-      <View
-        style={[
-          styles.circle,
-          { borderColor: t.platform === 'ios' ? t.color.text : (t.color.surfaceBorder ?? t.color.text), backgroundColor: t.color.surface },
-        ]}
-      >
-        <Svg width={26} height={26} viewBox="0 0 24 24" fill="none" stroke={t.color.text} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
-          <Path d={tile.icon} />
-        </Svg>
-      </View>
-      <Text style={{ color: t.color.text, fontSize: 14, fontWeight: '500', fontFamily: t.font.family, textAlign: 'center' }}>
-        {tile.label}
-      </Text>
-      {tag ? <Text style={{ color: t.color.accent, fontSize: 12.5, fontWeight: '600', fontFamily: t.font.family, textAlign: 'center' }}>{tag}</Text> : null}
-    </Pressable>
-  );
-}
 
 type Mode = { readonly kind: 'sources' } | { readonly kind: 'templates' } | { readonly kind: 'template'; readonly template: SenderTemplate };
 
@@ -432,96 +435,104 @@ export function AddDocumentsSheet({
   };
 
   const disabled = busy || running;
-  const title =
-    mode.kind === 'template' ? mode.template.name : mode.kind === 'templates' ? 'Templates' : 'Add documents';
   const view = templates.view;
 
+  // M-A14-A1 §1.5 — Templates opens its own sheet; iOS presents one modal at a time, so the
+  // next sheet opens once the current one has gone.
+  const [between, setBetween] = useState(false);
+  const handOff = (next: Mode) => {
+    setRefusal(null);
+    setBetween(true);
+    setTimeout(
+      () => {
+        setMode(next);
+        setBetween(false);
+      },
+      Platform.OS === 'ios' ? MODAL_HANDOFF_MS : 0,
+    );
+  };
+
+  const cloudExtra: readonly AddSourceExtraTile[] = cloudTiles.map((c) => ({
+    key: c.provider,
+    label: c.label,
+    hint: CLOUD_PICKER_COPY.title(c.provider),
+    icon: CLOUD_ICON,
+    testID: `add-source-cloud-${c.provider}`,
+    accessibilityLabel: c.connected ? c.label : `${CLOUD_PICKER_COPY.connect} ${c.label}`,
+    ...(c.connected ? {} : { tag: CLOUD_PICKER_COPY.connect }),
+    onPress: () => void openCloud(c.provider, c.connected),
+  }));
+
   return (
-    <Sheet visible={visible} onClose={close} title={title}>
-      {mode.kind === 'sources' ? (
-        <>
-          <View style={styles.grid}>
-            {addSourceTiles(templatesEnabled).map((tile) => (
-              <SourceTile
-                key={tile.key}
-                tile={tile}
-                disabled={disabled}
-                onPress={() => (tile.key === 'templates' ? setMode({ kind: 'templates' }) : void run(tile.key))}
-              />
-            ))}
-            {cloudTiles.map((c) => (
-              <SourceTile
-                key={c.provider}
-                testID={`add-source-cloud-${c.provider}`}
-                tile={{ key: c.provider, label: c.label, hint: CLOUD_PICKER_COPY.title(c.provider), icon: CLOUD_ICON }}
-                accessibilityLabel={c.connected ? c.label : `${CLOUD_PICKER_COPY.connect} ${c.label}`}
-                {...(c.connected ? {} : { tag: CLOUD_PICKER_COPY.connect })}
-                disabled={disabled}
-                onPress={() => void openCloud(c.provider, c.connected)}
-              />
-            ))}
-          </View>
-          {/* PO ruling 2026-11-25 — the FIELD-PARITY-2 A-3 upload choices ("Import fields from a
-              fillable PDF", "Apply text tags") are not offered in the app: too technical for a
-              phone sender, and no comparable Sign app has them on the add-document screen.
-              Documents added here upload with neither (the controller's default). */}
-          {disabled ? <ActivityIndicator color={t.color.accent} accessibilityLabel="Adding the document" /> : null}
-          <ErrorText>{refusal ?? error}</ErrorText>
-          <Text style={[styles.caption, { color: t.color.textSecondary, fontFamily: t.font.family }]}>
-            {`Files: ${wordAllowed ? FILES_NOTE_WORD : FILES_NOTE}.`}
-          </Text>
-          <Button title="Close" variant="text" onPress={close} />
-          {photoEditor.element}
-        </>
-      ) : mode.kind === 'templates' ? (
-        <>
-          {view.kind === 'loading' ? (
-            <ActivityIndicator color={t.color.accent} accessibilityLabel="Loading templates" />
-          ) : view.kind === 'list' ? (
-            <TemplateRows rows={view.rows} onUse={(template) => setMode({ kind: 'template', template })} />
-          ) : view.kind === 'empty' ? (
-            <EmptyState title="No templates" body={view.message} />
-          ) : view.kind === 'upsell' ? (
-            // UAT DOC-11 — the Free plan: the upgrade prompt, not "aren't available".
-            <EmptyState title="Not included in the Free plan" body={`${view.message} See Account → Plans.`} />
-          ) : (
-            <EmptyState title="Templates aren’t available" body={view.message} />
-          )}
-          {(view.kind === 'list' || view.kind === 'empty') && view.note ? (
-            <Text style={[styles.caption, { color: t.color.textSecondary, fontFamily: t.font.family }]}>{view.note}</Text>
-          ) : null}
-          <Button title="Back" variant="text" onPress={() => setMode({ kind: 'sources' })} />
-        </>
-      ) : (
-        <TemplateUseForm
-          key={mode.template.id}
-          template={mode.template}
-          cancelTitle="Back"
-          onCancel={() => setMode({ kind: 'templates' })}
-          onRolesChanged={templates.refetch}
-          onCreate={async (values, idempotencyKey, binding) => {
-            const v = await createFromTemplate(workspace, {
-              templateId: mode.template.id,
-              values,
-              idempotencyKey,
-              ...(binding ? { binding } : {}),
-            });
-            // Role-bound: Review when the server bound everything, else Recipients.
-            const step = binding ? landingStep(v.env) : 'recipients';
-            await controller.adoptTemplateEnvelope(v, step);
-            close();
-            onAdded(step);
-          }}
-        />
-      )}
-    </Sheet>
+    <>
+      {/* PO ruling 2026-11-25 — the FIELD-PARITY-2 A-3 upload choices ("Import fields from a
+          fillable PDF", "Apply text tags") are not offered in the app: too technical for a
+          phone sender, and no comparable Sign app has them on the add-document screen.
+          Documents added here upload with neither (the controller's default). */}
+      <AddDocumentsSourceSheet
+        visible={visible && !between && mode.kind === 'sources'}
+        tiles={addSourceTiles(templatesEnabled)}
+        onPick={(key) => (key === 'templates' ? handOff({ kind: 'templates' }) : void run(key))}
+        onClose={close}
+        busy={disabled}
+        error={refusal ?? error}
+        filesNote={wordAllowed ? FILES_NOTE_WORD : FILES_NOTE}
+        extraTiles={cloudExtra}
+      >
+        {photoEditor.element}
+      </AddDocumentsSourceSheet>
+      <Sheet
+        visible={visible && !between && mode.kind !== 'sources'}
+        onClose={close}
+        title={mode.kind === 'template' ? mode.template.name : 'Templates'}
+      >
+        {mode.kind === 'templates' ? (
+          <>
+            {view.kind === 'loading' ? (
+              <ActivityIndicator color={t.color.accent} accessibilityLabel="Loading templates" />
+            ) : view.kind === 'list' ? (
+              <TemplateRows rows={view.rows} onUse={(template) => setMode({ kind: 'template', template })} />
+            ) : view.kind === 'empty' ? (
+              <EmptyState title="No templates" body={view.message} />
+            ) : view.kind === 'upsell' ? (
+              // UAT DOC-11 — the Free plan: the upgrade prompt, not "aren't available".
+              <EmptyState title="Not included in the Free plan" body={`${view.message} See Account → Plans.`} />
+            ) : (
+              <EmptyState title="Templates aren’t available" body={view.message} />
+            )}
+            {(view.kind === 'list' || view.kind === 'empty') && view.note ? (
+              <Text style={[styles.caption, { color: t.color.textSecondary, fontFamily: t.font.family }]}>{view.note}</Text>
+            ) : null}
+            <Button testID="add-docs-templates-back" title="Back" variant="text" onPress={() => handOff({ kind: 'sources' })} />
+          </>
+        ) : mode.kind === 'template' ? (
+          <TemplateUseForm
+            key={mode.template.id}
+            template={mode.template}
+            cancelTitle="Back"
+            onCancel={() => setMode({ kind: 'templates' })}
+            onRolesChanged={templates.refetch}
+            onCreate={async (values, idempotencyKey, binding) => {
+              const v = await createFromTemplate(workspace, {
+                templateId: mode.template.id,
+                values,
+                idempotencyKey,
+                ...(binding ? { binding } : {}),
+              });
+              // Role-bound: Review when the server bound everything, else Recipients.
+              const step = binding ? landingStep(v.env) : 'recipients';
+              await controller.adoptTemplateEnvelope(v, step);
+              close();
+              onAdded(step);
+            }}
+          />
+        ) : null}
+      </Sheet>
+    </>
   );
 }
 
 const styles = StyleSheet.create({
-  grid: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 16, paddingTop: 4 },
-  tile: { width: '33.33%', alignItems: 'center', gap: 7, minHeight: 48 },
-  circle: { width: 70, height: 70, borderRadius: 35, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
   caption: { fontSize: 12.5, lineHeight: 18, textAlign: 'center' },
   sheetRoot: { flex: 1, justifyContent: 'flex-end' },
   sheet: { backgroundColor: '#FFFFFF', paddingTop: 28 },
@@ -537,6 +548,7 @@ const styles = StyleSheet.create({
   selfCircleOff: { borderColor: OFF, backgroundColor: '#F2F3F7' },
   upgradeTag: { position: 'absolute', top: -11, alignSelf: 'center', backgroundColor: INK, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 2 },
   upgradeText: { color: '#FFFFFF', fontSize: 11, fontWeight: '600' },
+  selfTag: { fontSize: 12.5, fontWeight: '600', textAlign: 'center', marginTop: -4 },
   selfError: { fontSize: 14, textAlign: 'center', paddingHorizontal: 24, marginTop: 14 },
   info: { paddingHorizontal: 24, gap: 10 },
   infoLine: { fontSize: 15, lineHeight: 21, color: INK },

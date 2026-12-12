@@ -100,6 +100,14 @@ describe('GET /v1/sign/sender/agreements', () => {
       { id: 'u-c', name: 'c@example.com' },
     ]);
   });
+
+  it('LM-3 — leaves the caller out of the senders ("Me" stands for them)', async () => {
+    const s = service([
+      sent('a1', 'SENT', { sender_id: 'u-me', sender_name: 'Savithiri' }),
+      sent('a2', 'SENT', { sender_id: 'u-a', sender_name: 'Anu' }),
+    ]);
+    expect((await s.svc.list(AUTH, {}, 'req', NOW)).senders).toEqual([{ id: 'u-a', name: 'Anu' }]);
+  });
 });
 
 describe('GET /v1/sign/sender/agreements/home (LM-5, §3.9)', () => {

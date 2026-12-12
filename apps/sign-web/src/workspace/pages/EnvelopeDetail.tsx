@@ -22,6 +22,9 @@ import {
   remindableNow,
   senderActionsOf,
   voidReasonProblem,
+  CORRECTION_ENDED_COPY,
+  END_CORRECTION_COPY,
+  mayEndCorrection,
 } from '@aramo/sign-client';
 
 import { PURGE_LEVELS, errorMessage, fetchSourcePdf, isReminderStale, nextSendTime, senderApi, sourceLabel, type EnvelopeDetail as Detail, type Evidence, type LedgerEvent, type PurgeLevel } from '../api';
@@ -88,7 +91,7 @@ export function EnvelopeDetail() {
     setActionError('');
     try {
       setEnv(await senderApi.endCorrection(id));
-      toast('Correction ended. Signing can continue.');
+      toast(CORRECTION_ENDED_COPY);
     } catch (e) {
       setActionError(errorMessage(e));
     }
@@ -415,9 +418,9 @@ export function EnvelopeDetail() {
           <span>
             {statusDisplay.correctionNotice}
           </span>
-          {ctx.permissions.manage_all === true ? (
+          {mayEndCorrection(env.correction, ctx.permissions.manage_all) ? (
             <LinkBtn disabled={busy} onClick={() => void endCorrection()} data-testid="correction-end">
-              End correction
+              {END_CORRECTION_COPY}
             </LinkBtn>
           ) : null}
         </p>
