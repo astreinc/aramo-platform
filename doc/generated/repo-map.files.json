@@ -3244,6 +3244,7 @@
     "apps/sign-web/src/cloud-picker/GooglePickerPage.spec.tsx",
     "apps/sign-web/src/cloud-picker/GooglePickerPage.tsx",
     "apps/sign-web/src/cloud-picker/boot.tsx",
+    "apps/sign-web/src/google-picker.spec.ts",
     "apps/sign-web/src/google-picker.ts",
     "apps/sign-web/src/guest/App.spec.tsx",
     "apps/sign-web/src/guest/App.tsx",

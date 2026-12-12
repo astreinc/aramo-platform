@@ -131,4 +131,6 @@ export const GOOGLE_PICKER_COPY = {
   link_expired: 'This link has expired. Go back to Aramo Sign and try again.',
   unavailable: 'Google Drive couldn’t open. Go back to Aramo Sign and try again.',
   returning: 'Returning to Aramo Sign…',
+  // The names of the picker's tabs, in order (without them Google shows "Google Drive" on three).
+  tabs: { recent: 'Recent', my_drive: 'My Drive', shared: 'Shared with me', starred: 'Starred' },
 } as const;
