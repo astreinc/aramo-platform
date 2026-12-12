@@ -1422,6 +1422,8 @@ export interface SignMeSettings {
   date_format: string;
   default_field_size: string;
   offer_saved_signature_on_links?: boolean;
+  // SIGN-FREE-PARITY-1 A6 R-3 — save signed copies back to the cloud a document came from.
+  cloud_save_back?: boolean;
 }
 // UAT PRF-01 — the user's Sign profile (M-A12 W1-E; GET/PUT /v1/sign/me/profile), the
 // same record the app's My profile edits. Optional fields are null when empty.

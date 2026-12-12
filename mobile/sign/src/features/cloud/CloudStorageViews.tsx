@@ -4,7 +4,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import * as WebBrowser from 'expo-web-browser';
 import { useState } from 'react';
-import { Text, View } from 'react-native';
+import { Linking, Text, View } from 'react-native';
 
 import { isApiError } from '../../api/errors';
 import { refusalMessage } from '../../api/refusalMessages';
@@ -16,8 +16,9 @@ import { Sheet } from '../../components/Sheet';
 import { useToast } from '../../components/Toast';
 import { useTheme } from '../../theme';
 import { useSenderContext } from '../inbox/queries';
+import { profileKeys, saveSettings, useSignSettings } from '../profile/signProfile';
 import { SectionTitle, SettingRow } from '../inbox/ui';
-import type { CloudProviderId } from '@aramo/sign-client';
+import { cloudCopyLine, cloudSaveActionLabel, cloudSavedMessage, type CloudProviderId } from '@aramo/sign-client';
 
 import {
   CLOUD_STORAGE_COPY,
@@ -26,6 +27,7 @@ import {
   connectCloudProvider,
   connectOutcomeMessage,
   disconnectCloudProvider,
+  loadCloudCopies,
   loadCloudProviders,
   saveSignedCopyToCloud,
   type OpenAuthSession,
@@ -90,8 +92,24 @@ export function CloudStorageSection({ online, openAuth = defaultOpenAuth }: { re
   const connect = useConnect(openAuth);
   const [busy, setBusy] = useState<CloudProviderId | null>(null);
   const [disconnectTarget, setDisconnectTarget] = useState<CloudProviderId | null>(null);
+  // A6 R-3 — save signed copies back to where the document came from (default on).
+  const settings = useSignSettings(offered);
+  const [savingSwitch, setSavingSwitch] = useState(false);
   if (!offered) return null;
   const rows = providers.data ?? [];
+
+  async function setSaveBack(on: boolean): Promise<void> {
+    if (!settings.data) return;
+    setSavingSwitch(true);
+    try {
+      const next = await saveSettings(workspace, { ...settings.data, cloud_save_back: on });
+      qc.setQueryData(profileKeys.settings, next);
+    } catch (e) {
+      toast.show(isApiError(e) ? refusalMessage(e) : CLOUD_STORAGE_COPY.failed);
+    } finally {
+      setSavingSwitch(false);
+    }
+  }
 
   async function disconnect(p: CloudProviderId): Promise<void> {
     setBusy(p);
@@ -139,6 +157,19 @@ export function CloudStorageSection({ online, openAuth = defaultOpenAuth }: { re
         ))}
       </Card>
       <Text style={{ color: t.color.textSecondary, fontSize: 13, marginHorizontal: 20, marginTop: 6 }}>{CLOUD_STORAGE_COPY.settings_intro}</Text>
+      {settings.data ? (
+        <Card style={{ marginHorizontal: 16, marginTop: 12 }}>
+          <SettingRow
+            testID="cloud-save-back"
+            title={CLOUD_STORAGE_COPY.save_back_label}
+            subtitle={CLOUD_STORAGE_COPY.save_back_hint}
+            value={settings.data.cloud_save_back !== false}
+            onValueChange={(on) => void setSaveBack(on)}
+            disabled={!online || savingSwitch}
+            last
+          />
+        </Card>
+      ) : null}
       <Sheet visible={disconnectTarget !== null} onClose={() => setDisconnectTarget(null)} title={CLOUD_STORAGE_COPY.disconnect}>
         <Text style={{ color: t.color.textSecondary, fontSize: 15, lineHeight: 21 }}>{CLOUD_STORAGE_COPY.disconnect_confirm}</Text>
         <Button
@@ -164,14 +195,20 @@ export function SaveToCloudButton({ envelopeId, online, openAuth = defaultOpenAu
   const providers = useCloudProviders(offered && open);
   const connect = useConnect(openAuth);
   const [busy, setBusy] = useState<CloudProviderId | null>(null);
+  const qc = useQueryClient();
+  // A6 R-5 — what was saved already (and any auto-save), per provider.
+  const copies = useQuery({ queryKey: cloudKeys.copies(envelopeId), queryFn: () => loadCloudCopies(workspace, envelopeId), enabled: offered && online });
+  const t = useTheme();
   if (!offered) return null;
+  const saved = copies.data ?? [];
 
   async function save(p: CloudProviderId): Promise<void> {
     setBusy(p);
     try {
       const out = await saveSignedCopyToCloud(workspace, envelopeId, p);
       setOpen(false);
-      toast.show(CLOUD_STORAGE_COPY.saved(p, out.folder.name));
+      toast.show(cloudSavedMessage(p, out.folder.name, out.saved));
+      void qc.invalidateQueries({ queryKey: cloudKeys.copies(envelopeId) });
     } catch (e) {
       toast.show(isApiError(e) ? refusalMessage(e) : CLOUD_STORAGE_COPY.failed);
     } finally {
@@ -181,13 +218,30 @@ export function SaveToCloudButton({ envelopeId, online, openAuth = defaultOpenAu
 
   return (
     <>
+      {saved.map((c) => {
+        const line = cloudCopyLine(c);
+        if (line === null) return null;
+        const url = line.url;
+        return (
+          <Text
+            key={c.provider}
+            testID={`cloud-copy-${c.provider}`}
+            accessibilityRole={url !== null ? 'link' : 'text'}
+            onPress={url !== null ? () => void Linking.openURL(url) : undefined}
+            style={{ color: line.tone === 'error' ? t.color.destructive : t.color.textSecondary, fontSize: 14, fontFamily: t.font.family }}
+          >
+            {line.text}
+            {url !== null ? <Text style={{ color: t.color.accent, fontWeight: '600' }}>{` · ${CLOUD_STORAGE_COPY.open}`}</Text> : null}
+          </Text>
+        );
+      })}
       <Button testID="action-save-cloud" title="Save to cloud storage" variant="secondary" disabled={!online} onPress={() => setOpen(true)} />
       <Sheet visible={open} onClose={() => setOpen(false)} title="Save the signed copy">
         {(providers.data ?? []).map((r) => (
           <Button
             key={r.provider}
             testID={r.connected ? `cloud-save-${r.provider}` : `cloud-connect-${r.provider}`}
-            title={r.connected ? CLOUD_STORAGE_COPY.save_to(r.provider) : `${CLOUD_STORAGE_COPY.connect} ${r.label}`}
+            title={r.connected ? cloudSaveActionLabel(r.provider, saved) : `${CLOUD_STORAGE_COPY.connect} ${r.label}`}
             variant={r.connected ? 'secondary' : 'text'}
             busy={busy === r.provider}
             disabled={!online || busy !== null}

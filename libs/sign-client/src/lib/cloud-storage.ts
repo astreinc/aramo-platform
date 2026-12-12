@@ -91,7 +91,44 @@ export const CLOUD_STORAGE_COPY = {
   cancelled: 'Connecting was cancelled.',
   failed: 'The account couldn’t be connected. Try again.',
   connect_first: (provider: CloudProviderId) => `Connect ${CLOUD_PROVIDER_LABELS[provider]} first.`,
+  // SIGN-FREE-PARITY-1 A6 R-3 / R-5 — save-back and one copy per agreement.
+  save_back_label: 'Save signed copies back to the cloud storage the document came from',
+  save_back_hint: `When an agreement is completed, its signed copy is saved to the “${CLOUD_EXPORT_FOLDER}” folder there. Saving again updates the same file.`,
+  update_in: (provider: CloudProviderId) => `Update in ${CLOUD_PROVIDER_LABELS[provider]}`,
+  updated: (provider: CloudProviderId, folder: string) => `Updated in ${CLOUD_PROVIDER_LABELS[provider]} in “${folder}”.`,
+  saved_line: (provider: CloudProviderId) => `Saved to ${CLOUD_PROVIDER_LABELS[provider]}`,
+  saving_line: (provider: CloudProviderId) => `Saving to ${CLOUD_PROVIDER_LABELS[provider]}…`,
+  failed_line: (provider: CloudProviderId) => `Couldn’t save to ${CLOUD_PROVIDER_LABELS[provider]}. Connect it again, then use Save to…`,
+  open: 'Open',
 } as const;
+
+/** A6 R-5 — one provider's row of GET …/envelopes/:id/cloud-copies. */
+export interface CloudCopyView {
+  readonly provider: CloudProviderId;
+  readonly label: string;
+  readonly saved: { readonly saved_at: string; readonly web_url: string | null; readonly files: number; readonly saved_by: 'AUTO' | 'MANUAL' } | null;
+  readonly auto_save: 'pending' | 'failed' | null;
+  readonly reason: string | null;
+}
+
+/** A6 R-5 — the status line under Download for one provider (web and app say the same). */
+export function cloudCopyLine(v: CloudCopyView): { readonly text: string; readonly tone: 'ok' | 'busy' | 'error'; readonly url: string | null } | null {
+  if (!isCloudProvider(v.provider)) return null;
+  if (v.auto_save === 'failed' && v.saved === null) return { text: CLOUD_STORAGE_COPY.failed_line(v.provider), tone: 'error', url: null };
+  if (v.saved !== null) return { text: CLOUD_STORAGE_COPY.saved_line(v.provider), tone: 'ok', url: v.saved.web_url };
+  if (v.auto_save === 'pending') return { text: CLOUD_STORAGE_COPY.saving_line(v.provider), tone: 'busy', url: null };
+  return null;
+}
+
+/** A6 R-5 — the save action for a provider: "Update in …" once a copy is there. */
+export function cloudSaveActionLabel(provider: CloudProviderId, copies: readonly CloudCopyView[]): string {
+  return copies.some((c) => c.provider === provider && c.saved !== null) ? CLOUD_STORAGE_COPY.update_in(provider) : CLOUD_STORAGE_COPY.save_to(provider);
+}
+
+/** A6 R-4 — the message after a save: "Updated in …" when the earlier copy was replaced. */
+export function cloudSavedMessage(provider: CloudProviderId, folder: string, saved: readonly { readonly replaced?: boolean }[]): string {
+  return saved.length > 0 && saved.every((f) => f.replaced === true) ? CLOUD_STORAGE_COPY.updated(provider, folder) : CLOUD_STORAGE_COPY.saved(provider, folder);
+}
 
 /** Refusal copy keyed by details.reason (merged into REFUSAL_COPY). */
 export const CLOUD_STORAGE_REFUSAL_COPY = {

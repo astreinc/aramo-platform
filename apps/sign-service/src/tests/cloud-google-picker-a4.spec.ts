@@ -77,14 +77,18 @@ class FakeRepo {
     return before - this.rows.length;
   }
   // SIGN-FREE-PARITY-1 A6 — provenance and saved copies (not under test here).
-  async recordOrigin() {}
+  async recordOrigin() {
+    return undefined;
+  }
   async deleteSavedCopies() {
     return 0;
   }
   async savedCopies() {
     return [];
   }
-  async putSavedCopy() {}
+  async putSavedCopy() {
+    return undefined;
+  }
 }
 
 function json(body: unknown, status = 200): Response {

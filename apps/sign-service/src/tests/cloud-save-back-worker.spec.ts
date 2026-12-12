@@ -30,7 +30,7 @@ function build(outcomes: Array<'DONE' | 'SKIPPED' | 'FAILED' | 'PENDING'>) {
     finishAutoSave: vi.fn(async () => undefined),
   };
   let n = 0;
-  const cloud = { runAutoSave: vi.fn(async () => ({ status: outcomes[n++]!, reason: null, attempts: 1, next_attempt_at: NOW })) };
+  const cloud = { runAutoSave: vi.fn(async () => ({ status: outcomes[n++] ?? 'DONE', reason: null, attempts: 1, next_attempt_at: NOW })) };
   return { worker: new SignCloudSaveBackWorker(repo as never, cloud as never), repo, cloud };
 }
 

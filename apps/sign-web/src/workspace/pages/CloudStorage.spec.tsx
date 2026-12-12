@@ -24,7 +24,8 @@ function fakeApi(over: Partial<CloudApi> = {}): CloudApi & Record<string, Return
     disconnect: vi.fn(async () => undefined),
     items: vi.fn(async () => ({ items: [{ id: 'f1', name: 'HR', kind: 'folder', mime_type: null, size: null, modified_at: null }, { id: 'p1', name: 'Offer.pdf', kind: 'file', mime_type: 'application/pdf', size: 2048, modified_at: null }], next_cursor: null })),
     importFile: vi.fn(async () => ({ id: 'doc', revision: 3 })),
-    exportExecuted: vi.fn(async () => ({ provider: 'box', folder: { id: '7', name: 'Aramo Sign' }, saved: [{ name: 'Offer (signed).pdf', web_url: null }] })),
+    exportExecuted: vi.fn(async () => ({ provider: 'box', folder: { id: '7', name: 'Aramo Sign' }, saved: [{ name: 'Offer (signed).pdf', web_url: null, replaced: false }] })),
+    copies: vi.fn(async () => ({ providers: [] })),
     ...over,
   } as never;
 }
@@ -112,5 +113,55 @@ describe('Envelope detail → Save to …', () => {
     ctx = {};
     at('/personal/envelopes/e1', <CloudExportButton envelopeId="e1" api={fakeApi()} />);
     expect(screen.queryByTestId('save-to-cloud')).toBeNull();
+  });
+});
+
+// SIGN-FREE-PARITY-1 A6 — save back and one copy per agreement.
+describe('A6 — saved copies on the agreement page', () => {
+  const SAVED = { provider: 'box' as const, label: 'Box', saved: { saved_at: '2026-12-12T12:00:00Z', web_url: 'https://app.box.com/file/9', files: 1, saved_by: 'AUTO' as const }, auto_save: null, reason: null };
+
+  it('shows "Saved to Box · Open" and the save button reads "Update in Box"; saving again says Updated', async () => {
+    const api = fakeApi({
+      copies: vi.fn(async () => ({ providers: [SAVED] })) as never,
+      exportExecuted: vi.fn(async () => ({ provider: 'box', folder: { id: '7', name: 'Aramo Sign' }, saved: [{ name: 'Offer (signed).pdf', web_url: null, replaced: true }] })) as never,
+    });
+    at('/personal/envelopes/e1', <CloudExportButton envelopeId="e1" api={api} />);
+    const line = await screen.findByTestId('cloud-copy-box');
+    expect(line).toHaveTextContent('Saved to Box · Open');
+    expect(screen.getByRole('link', { name: 'Open' })).toHaveAttribute('href', 'https://app.box.com/file/9');
+    fireEvent.click(screen.getByTestId('save-to-cloud'));
+    fireEvent.click(await screen.findByTestId('cloud-open-box'));
+    expect(await screen.findByTestId('cloud-save-default')).toHaveTextContent('Update in Box');
+    fireEvent.click(screen.getByTestId('cloud-save-default'));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith('Updated in Box in “Aramo Sign”.'));
+    await waitFor(() => expect(api.copies).toHaveBeenCalledTimes(2));
+  });
+
+  it('a pending or failed auto-save shows its line', async () => {
+    const api = fakeApi({
+      copies: vi.fn(async () => ({
+        providers: [
+          { provider: 'google_drive', label: 'Google Drive', saved: null, auto_save: 'failed', reason: 'cloud_reconnect_required' },
+          { provider: 'box', label: 'Box', saved: null, auto_save: 'pending', reason: null },
+        ],
+      })) as never,
+    });
+    at('/personal/envelopes/e1', <CloudExportButton envelopeId="e1" api={api} />);
+    expect(await screen.findByTestId('cloud-copy-google_drive')).toHaveTextContent('Couldn’t save to Google Drive. Connect it again, then use Save to…');
+    expect(screen.getByTestId('cloud-copy-box')).toHaveTextContent('Saving to Box…');
+  });
+});
+
+describe('A6 R-3 — Settings → the save-back switch', () => {
+  it('shows the stored value (default on) and saves a change', async () => {
+    const settingsApi = { settings: vi.fn(async () => ({ date_format: 'MM/DD/YYYY', default_field_size: 'M' })), updateSettings: vi.fn(async () => ({ date_format: 'MM/DD/YYYY', default_field_size: 'M', cloud_save_back: false })) };
+    at('/personal/settings/storage', <CloudStorageSection api={fakeApi()} settingsApi={settingsApi} />);
+    const row = await screen.findByTestId('cloud-save-back');
+    expect(row).toHaveTextContent('Save signed copies back to the cloud storage the document came from');
+    const box = row.querySelector('input') as HTMLInputElement;
+    expect(box.checked).toBe(true);
+    fireEvent.click(box);
+    await waitFor(() => expect(settingsApi.updateSettings).toHaveBeenCalledWith({ cloud_save_back: false }));
+    expect(box.checked).toBe(false);
   });
 });

@@ -61,6 +61,8 @@ export type FieldSize = 'S' | 'M' | 'L';
 export interface SignSettings {
   readonly date_format: DateFormat;
   readonly default_field_size: FieldSize;
+  // SIGN-FREE-PARITY-1 A6 R-3 — optional (an omitted value keeps the stored one; default on).
+  readonly cloud_save_back?: boolean;
 }
 
 export interface AppIssueReport {
