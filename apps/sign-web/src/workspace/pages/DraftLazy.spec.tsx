@@ -110,7 +110,7 @@ describe('DRAFT-LAZY-1 — the draft is created by the first document', () => {
     await screen.findByTestId('new-envelope-page');
     fireEvent.change(screen.getByTestId('document-file-input'), { target: { files: [pdf('Lease.pdf')] } });
     await waitFor(() => expect(calls.some((c) => c.method === 'PATCH' && c.url.endsWith(`/envelopes/${ID}`))).toBe(true));
-    expect(calls.find((c) => c.method === 'PATCH' && c.url.endsWith(`/envelopes/${ID}`))!.body).toEqual({ subject: 'Lease' });
+    expect(calls.find((c) => c.method === 'PATCH' && c.url.endsWith(`/envelopes/${ID}`))?.body).toEqual({ subject: 'Lease' });
   });
 
   it('a refused file (not a PDF) creates nothing', async () => {
