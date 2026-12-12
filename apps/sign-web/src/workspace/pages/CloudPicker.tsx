@@ -580,20 +580,22 @@ export function CloudPickerDialog({
                           {folderRow ? null : <Check aria-label={CLOUD_PICKER_COPY.select_label(i.name, on)} checked={on} disabled={!st.selectable || reauth} onChange={() => toggle(i)} />}
                         </td>
                         <td className="sg-cpick__namecell">
-                          <Bare
-                            type="button"
-                            data-cpick-row
-                            className="sg-cpick__name"
-                            style={{ opacity: st.reason !== null ? 0.55 : 1 }}
-                            aria-label={folderRow ? CLOUD_PICKER_COPY.open_folder(i.name) : st.reason !== null ? `${i.name}, ${st.reason}` : CLOUD_PICKER_COPY.select_label(i.name, on)}
-                            aria-disabled={!folderRow && (!st.selectable || reauth) ? true : undefined}
-                            onClick={() => (folderRow ? openFolder(i) : st.selectable && !reauth ? toggle(i) : undefined)}
-                          >
-                            <FileMark item={i} />
-                            <span className="sg-cpick__nm">{i.name}</span>
-                          </Bare>
-                          {st.reason !== null ? <span className="sg-cpick__badge sg-cpick__badge--bad">{st.reason}</span> : null}
-                          {st.converted ? <span className="sg-cpick__badge">{CLOUD_PICKER_COPY.converted}</span> : null}
+                          <div className="sg-cpick__namerow">
+                            <Bare
+                              type="button"
+                              data-cpick-row
+                              className="sg-cpick__name"
+                              style={{ opacity: st.reason !== null ? 0.55 : 1 }}
+                              aria-label={folderRow ? CLOUD_PICKER_COPY.open_folder(i.name) : st.reason !== null ? `${i.name}, ${st.reason}` : CLOUD_PICKER_COPY.select_label(i.name, on)}
+                              aria-disabled={!folderRow && (!st.selectable || reauth) ? true : undefined}
+                              onClick={() => (folderRow ? openFolder(i) : st.selectable && !reauth ? toggle(i) : undefined)}
+                            >
+                              <FileMark item={i} />
+                              <span className="sg-cpick__nm">{i.name}</span>
+                            </Bare>
+                            {st.reason !== null ? <span className="sg-cpick__badge sg-cpick__badge--bad">{st.reason}</span> : null}
+                            {st.converted ? <span className="sg-cpick__badge">{CLOUD_PICKER_COPY.converted}</span> : null}
+                          </div>
                         </td>
                         <td className="sg-muted">{fmtDate(i.modified_at)}</td>
                         <td className="sg-muted" style={{ textAlign: 'right' }}>

@@ -1491,10 +1491,13 @@ a.sg-row:hover {
   max-width: 0;
   width: 100%;
 }
-.sg-cpick__namecell {
+/* UAT 2026-12-12 — the flex row lives INSIDE the cell: display:flex on the <td> itself took it
+   out of table layout, so max-width:0 left the name no room (folder icons with no names). */
+.sg-cpick__namerow {
   display: flex;
   align-items: center;
   gap: 8px;
+  min-width: 0;
 }
 .sg-cpick__name {
   display: flex;
