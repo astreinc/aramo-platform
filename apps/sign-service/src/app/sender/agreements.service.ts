@@ -90,7 +90,7 @@ export class AgreementsService {
       total: page.total,
       counts: viewCounts(rows, query, now),
       query,
-      senders: sendersOf(sentPage.items),
+      senders: sendersOf(sentPage.items, auth.sub),
     };
   }
 
@@ -108,11 +108,15 @@ export interface AgreementsHome {
   readonly counts: Readonly<Record<HomeTargetKey, number>>;
 }
 
-function sendersOf(items: readonly unknown[]): Array<{ id: string; name: string }> {
+/**
+ * LM-3 — the Sender filter's members. The caller is left out: "Me" already stands for them (UAT
+ * 2026-12-12: the list showed both "Me" and the caller's own name).
+ */
+function sendersOf(items: readonly unknown[], me: string): Array<{ id: string; name: string }> {
   const seen = new Map<string, string>();
   for (const raw of items) {
     const e = raw as { sender_id?: string | null; sender_name?: string | null; sender_email?: string | null };
-    if (typeof e.sender_id !== 'string' || seen.has(e.sender_id)) continue;
+    if (typeof e.sender_id !== 'string' || e.sender_id === me || seen.has(e.sender_id)) continue;
     seen.set(e.sender_id, e.sender_name ?? e.sender_email ?? 'A member');
   }
   return [...seen].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
