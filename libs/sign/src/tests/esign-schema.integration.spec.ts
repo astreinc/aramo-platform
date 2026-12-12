@@ -60,7 +60,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('DOC-3 esign schem
     await container?.stop();
   });
 
-  it('creates the sign schema with its sixty-eight tables', async () => {
+  it('creates the sign schema with its seventy-one tables', async () => {
     const r = await db.query(
       `SELECT table_name FROM information_schema.tables WHERE table_schema = 'sign'`,
     );
@@ -148,6 +148,10 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('DOC-3 esign schem
         // SIGN-FREE-PARITY-1 S6 — connected cloud storage accounts and pending OAuth connects.
         'SignCloudConnection',
         'SignCloudOAuthState',
+        // SIGN-FREE-PARITY-1 A6 — provenance, auto-save jobs and saved copies.
+        'SignCloudDocumentOrigin',
+        'SignCloudAutoSave',
+        'SignCloudSavedCopy',
         // SIGN-CORRECT-1 — the append-only record of recipient corrections.
         'SignRecipientCorrection',
         // SMS-CONSENT-1 — the organization certification, a user's own number and consent, its codes.
