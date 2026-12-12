@@ -116,14 +116,18 @@ describe('§1.15 PAdES document seal — engine', () => {
     await expect(sealPdf(await executedPdf(), { provider, signing_time: SIGNING_TIME })).rejects.toThrow(DocumentSealPdfError);
   });
 
+  // Merge-queue flake 2026-12-12: each SelfSignedTestSealProvider generates an RSA-2048 key
+  // synchronously; three of them ran past vitest's 5 s default on a loaded runner. One provider
+  // (one key) for the three refusals, and a 30 s ceiling — no assertion depends on the clock.
   it('refuses a PDF with a cross-reference stream and a CMS larger than the reservation', async () => {
+    const provider = new SelfSignedTestSealProvider();
     const doc = await PDFDocument.create();
     doc.addPage();
     const xrefStream = Buffer.from(await doc.save({ useObjectStreams: true }));
-    await expect(sealPdf(xrefStream, { provider: new SelfSignedTestSealProvider(), signing_time: SIGNING_TIME })).rejects.toThrow(/classic cross-reference/);
-    await expect(sealPdf(await executedPdf(), { provider: new SelfSignedTestSealProvider(), signing_time: SIGNING_TIME, reserved_bytes: 64 })).rejects.toThrow(/exceeds the reserved/);
-    await expect(sealPdf(Buffer.from('not a pdf'), { provider: new SelfSignedTestSealProvider(), signing_time: SIGNING_TIME })).rejects.toThrow(DocumentSealPdfError);
-  });
+    await expect(sealPdf(xrefStream, { provider, signing_time: SIGNING_TIME })).rejects.toThrow(/classic cross-reference/);
+    await expect(sealPdf(await executedPdf(), { provider, signing_time: SIGNING_TIME, reserved_bytes: 64 })).rejects.toThrow(/exceeds the reserved/);
+    await expect(sealPdf(Buffer.from('not a pdf'), { provider, signing_time: SIGNING_TIME })).rejects.toThrow(DocumentSealPdfError);
+  }, 30_000);
 
   // Independent check with a second implementation: OpenSSL verifies the detached CMS
   // over the ByteRange content and the signer chain (the self-signed TEST cert as the
