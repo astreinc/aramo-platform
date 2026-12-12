@@ -1370,9 +1370,29 @@ export interface paths {
         put?: never;
         /**
          * Save the signed copy of a COMPLETED envelope to connected cloud storage.
-         * @description SIGN-FREE-PARITY-1 S6 — the same documents and rule as GET …/envelopes/{id}/executed (COMPLETED and not purged; 409 / 410 otherwise), saved as "{title} (signed).pdf" to folder_id or, without one, to the "Aramo Sign" folder (created when missing). An existing file is never replaced (the provider numbers the copy). Google Drive saves only to the "Aramo Sign" folder (drive.file): folder_id is refused 409 details.reason cloud_folder_not_writable. include_certificate adds the execution certificate. Requires sign:envelope:read.
+         * @description SIGN-FREE-PARITY-1 S6 — the same documents and rule as GET …/envelopes/{id}/executed (COMPLETED and not purged; 409 / 410 otherwise), saved as "{title} (signed).pdf" to folder_id or, without one, to the "Aramo Sign" folder (created when missing). A6 R-4 — one copy per document: saving again replaces the content of the file saved earlier when it is in the same folder (replaced true); a copy deleted at the provider, or another folder, gets a new file. Google Drive saves only to the "Aramo Sign" folder (drive.file): folder_id is refused 409 details.reason cloud_folder_not_writable. include_certificate adds the execution certificate. Requires sign:envelope:read.
          */
         post: operations["exportSenderExecutedToCloud"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sign/sender/envelopes/{id}/cloud-copies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The caller's saved cloud copies and auto-saves of one envelope (SIGN-FREE-PARITY-1 A6 R-5).
+         * @description Per provider: the copy saved last (when, the first file's link, how many files, AUTO or MANUAL) and the auto-save state (pending, failed with a reason, or null). Only the caller's own records. Requires sign:envelope:read.
+         */
+        get: operations["getSenderEnvelopeCloudCopies"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -5302,9 +5322,30 @@ export interface components {
                 name: string;
             };
             saved: {
-                /** @description The saved file's name (the provider may number it, e.g. "Offer (signed) (2).pdf"). */
+                /** @description The saved file's name (the provider may number a new file, e.g. "Offer (signed) (2).pdf"). */
                 name: string;
                 web_url: string | null;
+                /** @description A6 R-4 — true when the file saved earlier was replaced in place (no new file). */
+                replaced: boolean;
+            }[];
+        };
+        /** @description SIGN-FREE-PARITY-1 A6 R-5 — the caller's saved copies and auto-saves of one envelope, per provider. */
+        CloudCopies: {
+            providers: {
+                provider: components["schemas"]["CloudStorageProvider"];
+                label: string;
+                saved: null | {
+                    /** Format: date-time */
+                    saved_at: string;
+                    web_url: string | null;
+                    files: number;
+                    /** @enum {string} */
+                    saved_by: "AUTO" | "MANUAL";
+                };
+                /** @enum {string|null} */
+                auto_save: "pending" | "failed" | null;
+                /** @description Why the auto-save failed (e.g. cloud_reconnect_required); null otherwise. */
+                reason: string | null;
             }[];
         };
         /** @description TEMPLATE-PRODUCT-1 §8.5 — the Aramo templates for Aramo Sign (live defaults tagged sign). */
@@ -6035,6 +6076,10 @@ export interface components {
             date_format: "MM/DD/YYYY" | "DD/MM/YYYY" | "YYYY-MM-DD";
             /** @enum {string} */
             default_field_size: "S" | "M" | "L";
+            /** @description M-A15 §5 — offer the saved signature on emailed signing links (default true). Optional on PUT. */
+            offer_saved_signature_on_links?: boolean;
+            /** @description SIGN-FREE-PARITY-1 A6 R-3 — save signed copies back to the cloud storage a document came from (default true). Optional on PUT (an omitted value keeps the stored one). */
+            cloud_save_back?: boolean;
         };
         SignAppIssueInput: {
             message: string;
@@ -9750,6 +9795,31 @@ export interface operations {
             409: components["responses"]["Conflict"];
             410: components["responses"]["EnvelopePurged"];
             502: components["responses"]["CloudProviderUnavailable"];
+        };
+    };
+    getSenderEnvelopeCloudCopies: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The signature envelope id (UUID). */
+                id: components["parameters"]["EnvelopeId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The copies. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CloudCopies"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
         };
     };
     getSenderEnvelopeEvidence: {

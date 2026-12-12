@@ -185,6 +185,10 @@ export class SignRetentionRepository {
       const contacts = await tx.signContact.deleteMany({ where: { tenant_id: target.tenant_id, owner_user_id: target.user_id } });
       const cloud = await tx.signCloudConnection.deleteMany({ where: owner });
       await tx.signCloudOAuthState.deleteMany({ where: owner });
+      // SIGN-FREE-PARITY-1 A6 R-6 — provenance, auto-save jobs and saved copies go with the connection.
+      await tx.signCloudDocumentOrigin.deleteMany({ where: owner });
+      await tx.signCloudAutoSave.deleteMany({ where: owner });
+      await tx.signCloudSavedCopy.deleteMany({ where: owner });
       const counts: ConvenienceDeletionCounts = {
         saved_signatures_deleted: saved.count,
         contacts_deleted: contacts.count,

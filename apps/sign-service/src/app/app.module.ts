@@ -120,6 +120,7 @@ import { SenderTemplateStudioService } from './sender/sender-template-studio.ser
 import { SignFeatureGate } from './sign-feature.gate.js';
 // SIGN-FREE-PARITY-1 S6 — cloud storage import and export (dark per provider).
 import { SignCloudStorageController } from './cloud-storage/cloud-storage.controller.js';
+import { SignCloudSaveBackWorker } from './cloud-storage/cloud-save-back.worker.js';
 import { CloudStorageService } from './cloud-storage/cloud-storage.service.js';
 import { EsignSenderTemplatesController } from './sender/esign-sender-templates.controller.js';
 import { qesSigningAdapterFromEnv } from './regulated/csc-qes-signing.adapter.js';
@@ -370,6 +371,8 @@ import { StripeConnectPaymentProvider } from './payments/stripe-connect-payment.
     // SIGN-FREE-PARITY-1 S6 — connected cloud storage (tokens encrypted under SIGN_CLOUD_TOKEN_KEY).
     SignCloudStorageRepository,
     CloudStorageService,
+    // SIGN-FREE-PARITY-1 A6 — save signed copies back to the cloud (SIGN_CLOUD_SAVE_BACK_ENABLED=1).
+    SignCloudSaveBackWorker,
     // M-A13 R-4 — Word to PDF conversion (dark unless SIGN_WORD_CONVERSION_ENABLED=1 + SIGN_WORD_CONVERTER_URL).
     { provide: WORD_CONVERSION_PORT, useFactory: () => wordConverterFromEnv(process.env) },
     EsignOwnerActivationService,

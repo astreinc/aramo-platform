@@ -254,3 +254,39 @@ describe('BoxClient', () => {
     await expect(new BoxClient('t', f).account()).rejects.toMatchObject({ kind: 'failed', status: null });
   });
 });
+
+// SIGN-FREE-PARITY-1 A6 R-4 — replace the content of a file this app saved earlier.
+describe('replace (A6 R-4)', () => {
+  it('Google Drive: PATCH media upload to the same file id; a trashed file counts as deleted', async () => {
+    const f = fakeFetch([jsonRes({ id: 'g1', name: 'A (signed).pdf', webViewLink: 'https://drive/g1', trashed: false })]);
+    expect(await new GoogleDriveClient('tok', f).replace('g1', PDF, 'application/pdf')).toEqual({ id: 'g1', name: 'A (signed).pdf', web_url: 'https://drive/g1' });
+    expect(f.calls[0]).toMatchObject({ method: 'PATCH', url: 'https://www.googleapis.com/upload/drive/v3/files/g1?uploadType=media&fields=id,name,webViewLink,trashed' });
+    expect(f.calls[0]?.headers['content-type']).toBe('application/pdf');
+    const t = fakeFetch([jsonRes({ id: 'g1', name: 'A (signed).pdf', trashed: true })]);
+    await expect(new GoogleDriveClient('tok', t).replace('g1', PDF, 'application/pdf')).rejects.toMatchObject({ kind: 'not_found' });
+    const gone = fakeFetch([new Response('', { status: 404 })]);
+    await expect(new GoogleDriveClient('tok', gone).replace('g1', PDF, 'application/pdf')).rejects.toBeInstanceOf(CloudProviderError);
+  });
+
+  it('OneDrive: PUT the item content in place', async () => {
+    const f = fakeFetch([jsonRes({ id: 'o1', name: 'A (signed).pdf', webUrl: 'https://1drv/o1' })]);
+    expect(await new OneDriveClient('tok', f).replace('o1', PDF, 'application/pdf')).toEqual({ id: 'o1', name: 'A (signed).pdf', web_url: 'https://1drv/o1' });
+    expect(f.calls[0]).toMatchObject({ method: 'PUT', url: 'https://graph.microsoft.com/v1.0/me/drive/items/o1/content' });
+    expect(f.calls[0]?.headers['authorization']).toBe('Bearer tok');
+  });
+
+  it('Dropbox: overwrite at the file\'s current path; a missing file is not_found', async () => {
+    const f = fakeFetch([jsonRes({ '.tag': 'file', id: 'id:d1', name: 'A (signed).pdf', path_display: '/Aramo Sign/A (signed).pdf' }), jsonRes({ '.tag': 'file', id: 'id:d1', name: 'A (signed).pdf' })]);
+    expect(await new DropboxClient('tok', f).replace('id:d1', PDF, 'application/pdf')).toEqual({ id: 'id:d1', name: 'A (signed).pdf', web_url: null });
+    const arg = JSON.parse(f.calls[1]?.headers['dropbox-api-arg'] ?? '{}') as Record<string, unknown>;
+    expect(arg).toMatchObject({ path: '/Aramo Sign/A (signed).pdf', mode: 'overwrite', autorename: false });
+    const gone = fakeFetch([jsonRes({ error_summary: 'path/not_found/' }, 409)]);
+    await expect(new DropboxClient('tok', gone).replace('id:d1', PDF, 'application/pdf')).rejects.toMatchObject({ kind: 'not_found' });
+  });
+
+  it('Box: a new version of the same file', async () => {
+    const f = fakeFetch([jsonRes({ entries: [{ type: 'file', id: 'b1', name: 'A (signed).pdf' }] }, 201)]);
+    expect(await new BoxClient('tok', f).replace('b1', PDF, 'application/pdf')).toEqual({ id: 'b1', name: 'A (signed).pdf', web_url: 'https://app.box.com/file/b1' });
+    expect(f.calls[0]).toMatchObject({ method: 'POST', url: 'https://upload.box.com/api/2.0/files/b1/content?fields=id,name' });
+  });
+});

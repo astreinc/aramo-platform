@@ -3,7 +3,7 @@ import { createHash, randomBytes } from 'node:crypto';
 
 import { type AuthContextType } from '@aramo/auth';
 import { AramoError } from '@aramo/common';
-import type { CloudConnectionRow, CloudOAuthStateRow, CloudOwner } from '@aramo/sign';
+import type { CloudAutoSaveRow, CloudConnectionRow, CloudOAuthStateRow, CloudOwner, CloudSavedCopyRow, CloudSavedCopyWrite } from '@aramo/sign';
 import { FEATURE_AVAILABILITY } from '@aramo/subscription';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -42,6 +42,33 @@ const ALL_ON = { ...FEATURE_AVAILABILITY, 'sign.cloud_google_drive': 'AVAILABLE'
 class FakeRepo {
   states: CloudOAuthStateRow[] = [];
   rows: CloudConnectionRow[] = [];
+  // SIGN-FREE-PARITY-1 A6
+  origins: Array<{ document_id: string; envelope_id: string; provider: string } & CloudOwner> = [];
+  copies: CloudSavedCopyRow[] = [];
+  jobs: CloudAutoSaveRow[] = [];
+  saveBack = true;
+  async recordOrigin(o: CloudOwner, envelope_id: string, document_id: string, provider: string) {
+    if (!this.origins.some((x) => x.document_id === document_id)) this.origins.push({ ...o, envelope_id, document_id, provider });
+  }
+  async savedCopies(o: CloudOwner, envelope_id: string, provider?: string) {
+    return this.copies.filter((c) => c.tenant_id === o.tenant_id && c.user_id === o.user_id && c.envelope_id === envelope_id && (provider === undefined || c.provider === provider));
+  }
+  async putSavedCopy(o: CloudOwner, envelope_id: string, provider: string, w: CloudSavedCopyWrite, now: Date) {
+    const have = this.copies.find((c) => c.tenant_id === o.tenant_id && c.user_id === o.user_id && c.envelope_id === envelope_id && c.provider === provider && c.document_id === w.document_id);
+    if (have !== undefined) Object.assign(have, w, { saved_at: now });
+    else this.copies.push({ id: `k${this.copies.length}`, ...o, envelope_id, provider, ...w, saved_at: now });
+  }
+  async deleteSavedCopies(o: CloudOwner, provider: string) {
+    const before = this.copies.length;
+    this.copies = this.copies.filter((c) => !(c.tenant_id === o.tenant_id && c.user_id === o.user_id && c.provider === provider));
+    return before - this.copies.length;
+  }
+  async autoSavesFor(o: CloudOwner, envelope_id: string) {
+    return this.jobs.filter((j) => j.tenant_id === o.tenant_id && j.user_id === o.user_id && j.envelope_id === envelope_id);
+  }
+  async saveBackEnabled() {
+    return this.saveBack;
+  }
   async createState(row: Omit<CloudOAuthStateRow, 'id' | 'created_at' | 'consumed_at'>, now: Date) {
     this.states.push({ ...row, id: `s${this.states.length}`, created_at: now, consumed_at: null });
   }
@@ -424,7 +451,7 @@ describe('export', () => {
     await connected(repo, 'box');
     const out = await svc.exportExecuted(AUTH, ENV_ID, { provider: 'box' }, 'r');
     expect(envelopes.executed).toHaveBeenCalledWith(AUTH, ENV_ID, 'r');
-    expect(out).toEqual({ provider: 'box', folder: { id: '77', name: 'Aramo Sign' }, saved: [{ name: 'Offer (signed).pdf', web_url: 'https://app.box.com/file/9' }] });
+    expect(out).toEqual({ provider: 'box', folder: { id: '77', name: 'Aramo Sign' }, saved: [{ name: 'Offer (signed).pdf', web_url: 'https://app.box.com/file/9', replaced: false }] });
   });
 
   it('the executed rule refuses first (not completed / purged): nothing is sent to the provider', async () => {
@@ -453,5 +480,178 @@ describe('export', () => {
     const out = await svc.exportExecuted(AUTH, ENV_ID, { provider: 'box', folder_id: '55', include_certificate: true }, 'r');
     expect(out.folder).toEqual({ id: '55', name: 'HR' });
     expect(out.saved).toHaveLength(2);
+  });
+});
+
+// ── SIGN-FREE-PARITY-1 A6 — save back to the cloud, one copy per agreement ──
+
+const GD_FOLDER_SEARCH = (url: string) => url.startsWith('https://www.googleapis.com/drive/v3/files?q=') && url.includes('Aramo+Sign');
+function driveRoutes(state: { uploads: number; patches: string[]; trashed?: boolean; patch404?: boolean }) {
+  return fetchOf(
+    (url) => (GD_FOLDER_SEARCH(url) ? json({ files: [{ id: 'FOLDER', name: 'Aramo Sign', mimeType: 'application/vnd.google-apps.folder' }] }) : undefined),
+    (url, init) => {
+      if (!url.startsWith('https://www.googleapis.com/upload/drive/v3/files')) return undefined;
+      if (init?.method === 'PATCH') {
+        state.patches.push(url);
+        if (state.patch404 === true) return new Response('', { status: 404 });
+        return json({ id: url.split('/files/')[1]!.split('?')[0], name: 'Offer (signed).pdf', webViewLink: 'https://drive/x', trashed: state.trashed === true });
+      }
+      state.uploads += 1;
+      return json({ id: `G${state.uploads}`, name: 'Offer (signed).pdf', webViewLink: `https://drive/G${state.uploads}` });
+    },
+  );
+}
+
+function job(over: Partial<CloudAutoSaveRow> = {}): CloudAutoSaveRow {
+  return { id: 'j1', tenant_id: TENANT, envelope_id: ENV_ID, user_id: USER, provider: 'google_drive', status: 'PENDING', attempts: 0, next_attempt_at: NOW, leased_until: null, reason: null, created_at: NOW, updated_at: NOW, ...over };
+}
+
+describe('A6 R-1 — an import records where the document came from', () => {
+  it('records (document, envelope, user, provider) after the upload, never the file id', async () => {
+    const f = fetchOf(
+      (url) => (url.startsWith('https://www.googleapis.com/drive/v3/files/F1?fields') ? json({ id: 'F1', name: 'Offer.pdf', mimeType: 'application/pdf', size: String(PDF.length) }) : undefined),
+      (url) => (url === 'https://www.googleapis.com/drive/v3/files/F1?alt=media' ? new Response(PDF) : undefined),
+    );
+    const { svc, repo } = build({ fetch: f });
+    await connected(repo, 'google_drive');
+    await svc.importFile(AUTH, ENV_ID, { provider: 'google_drive', file_id: 'F1' }, 'r');
+    expect(repo.origins).toEqual([{ tenant_id: TENANT, user_id: USER, envelope_id: ENV_ID, document_id: 'doc1', provider: 'google_drive' }]);
+    expect(JSON.stringify(repo.origins)).not.toContain('F1');
+  });
+});
+
+describe('A6 R-4 — one copy per agreement: saving again replaces it', () => {
+  it('a second save replaces the same Drive file (no second file)', async () => {
+    const st = { uploads: 0, patches: [] as string[] };
+    const { svc, repo } = build({ fetch: driveRoutes(st) });
+    await connected(repo, 'google_drive');
+    const first = await svc.exportExecuted(AUTH, ENV_ID, { provider: 'google_drive' }, 'r');
+    const second = await svc.exportExecuted(AUTH, ENV_ID, { provider: 'google_drive' }, 'r');
+    expect(first.saved).toEqual([{ name: 'Offer (signed).pdf', web_url: 'https://drive/G1', replaced: false }]);
+    expect(second.saved[0]?.replaced).toBe(true);
+    expect(st.uploads).toBe(1);
+    expect(st.patches).toHaveLength(1);
+    expect(st.patches[0]).toContain('/files/G1?uploadType=media');
+    expect(repo.copies).toHaveLength(1);
+    expect(repo.copies[0]).toMatchObject({ document_id: 'd1', file_id: 'G1', folder_id: 'FOLDER', saved_by: 'MANUAL' });
+  });
+
+  it('a copy deleted (or trashed) in Drive gets a new file and the record follows it', async () => {
+    for (const lost of [{ patch404: true }, { trashed: true }]) {
+      const st = { uploads: 0, patches: [] as string[], ...lost };
+      const { svc, repo } = build({ fetch: driveRoutes(st) });
+      await connected(repo, 'google_drive');
+      await svc.exportExecuted(AUTH, ENV_ID, { provider: 'google_drive' }, 'r');
+      const again = await svc.exportExecuted(AUTH, ENV_ID, { provider: 'google_drive' }, 'r');
+      expect(again.saved[0]?.replaced).toBe(false);
+      expect(st.uploads).toBe(2);
+      expect(repo.copies).toHaveLength(1);
+      expect(repo.copies[0]?.file_id).toBe('G2');
+    }
+  });
+
+  it('another folder (Box) saves a new file there; the same folder replaces', async () => {
+    let uploads = 0;
+    const replaced: string[] = [];
+    const f = fetchOf(
+      (url) => (url === 'https://api.box.com/2.0/folders/55?fields=id,type,name' ? json({ type: 'folder', id: '55', name: 'HR' }) : undefined),
+      (url) => (url === 'https://api.box.com/2.0/folders/66?fields=id,type,name' ? json({ type: 'folder', id: '66', name: 'Legal' }) : undefined),
+      (url) => {
+        const m = /^https:\/\/upload\.box\.com\/api\/2\.0\/files\/([^/]+)\/content/.exec(url);
+        if (m !== null) {
+          replaced.push(m[1]!);
+          return json({ entries: [{ type: 'file', id: m[1], name: 'Offer (signed).pdf' }] }, 201);
+        }
+        if (!url.startsWith('https://upload.box.com/api/2.0/files/content')) return undefined;
+        uploads += 1;
+        return json({ entries: [{ type: 'file', id: `B${uploads}`, name: 'Offer (signed).pdf' }] }, 201);
+      },
+    );
+    const { svc, repo } = build({ fetch: f });
+    await connected(repo, 'box');
+    await svc.exportExecuted(AUTH, ENV_ID, { provider: 'box', folder_id: '55' }, 'r');
+    await svc.exportExecuted(AUTH, ENV_ID, { provider: 'box', folder_id: '55' }, 'r');
+    await svc.exportExecuted(AUTH, ENV_ID, { provider: 'box', folder_id: '66' }, 'r');
+    expect(replaced).toEqual(['B1']);
+    expect(uploads).toBe(2);
+    expect(repo.copies).toHaveLength(1);
+    expect(repo.copies[0]).toMatchObject({ file_id: 'B2', folder_id: '66' });
+  });
+
+  it('disconnect forgets the copies saved there', async () => {
+    const st = { uploads: 0, patches: [] as string[] };
+    const { svc, repo } = build({ fetch: driveRoutes(st) });
+    await connected(repo, 'google_drive');
+    await svc.exportExecuted(AUTH, ENV_ID, { provider: 'google_drive' }, 'r');
+    expect(repo.copies).toHaveLength(1);
+    await svc.disconnect(AUTH, 'google_drive', 'r').catch(() => undefined);
+    expect(repo.copies).toHaveLength(0);
+  });
+});
+
+describe('A6 R-5 — the agreement page reads its copies', () => {
+  it('saved, pending and failed states per provider; only the caller\'s records', async () => {
+    const st = { uploads: 0, patches: [] as string[] };
+    const { svc, repo } = build({ fetch: driveRoutes(st) });
+    await connected(repo, 'google_drive');
+    expect((await svc.cloudCopies(AUTH, ENV_ID, 'r')).providers).toEqual([]);
+    repo.jobs.push(job({ provider: 'box', status: 'FAILED', reason: 'cloud_reconnect_required' }), job({ id: 'j2', provider: 'dropbox', status: 'PENDING' }));
+    await svc.exportExecuted(AUTH, ENV_ID, { provider: 'google_drive' }, 'r');
+    const view = (await svc.cloudCopies(AUTH, ENV_ID, 'r')).providers;
+    expect(view.find((p) => p.provider === 'google_drive')).toMatchObject({ label: 'Google Drive', saved: { web_url: 'https://drive/G1', files: 1, saved_by: 'MANUAL' }, auto_save: null });
+    expect(view.find((p) => p.provider === 'box')).toMatchObject({ saved: null, auto_save: 'failed', reason: 'cloud_reconnect_required' });
+    expect(view.find((p) => p.provider === 'dropbox')).toMatchObject({ saved: null, auto_save: 'pending' });
+    const other = { ...AUTH, sub: OTHER } as AuthContextType;
+    expect((await svc.cloudCopies(other, ENV_ID, 'r')).providers).toEqual([]);
+    expect((await refusalOf(svc.cloudCopies(AUTH, 'not-a-uuid', 'r'))).statusCode).toBe(404);
+  });
+});
+
+describe('A6 R-2 — auto-save at completion', () => {
+  it('saves the copy back as AUTO, reading the envelope as the importing user', async () => {
+    const st = { uploads: 0, patches: [] as string[] };
+    const { svc, repo, envelopes } = build({ fetch: driveRoutes(st) });
+    await connected(repo, 'google_drive');
+    const out = await svc.runAutoSave(job(), NOW);
+    expect(out).toMatchObject({ status: 'DONE', reason: null, attempts: 1 });
+    expect(envelopes.executed).toHaveBeenCalledWith(expect.objectContaining({ sub: USER, tenant_id: TENANT }), ENV_ID, 'cloud-save-back-j1');
+    expect(repo.copies[0]).toMatchObject({ saved_by: 'AUTO', file_id: 'G1' });
+    // A manual save afterwards replaces the auto-saved file.
+    await svc.exportExecuted(AUTH, ENV_ID, { provider: 'google_drive' }, 'r');
+    expect(st.uploads).toBe(1);
+    expect(repo.copies[0]?.saved_by).toBe('MANUAL');
+  });
+
+  it('skips (no retry): setting off, not connected, provider not offered, envelope gone', async () => {
+    const off = build();
+    await connected(off.repo, 'google_drive');
+    off.repo.saveBack = false;
+    expect(await off.svc.runAutoSave(job(), NOW)).toMatchObject({ status: 'SKIPPED', reason: 'setting_off' });
+    expect(off.envelopes.executed).not.toHaveBeenCalled();
+
+    const none = build();
+    expect(await none.svc.runAutoSave(job(), NOW)).toMatchObject({ status: 'SKIPPED', reason: 'cloud_not_connected' });
+
+    const dark = build({ registry: { ...FEATURE_AVAILABILITY } as Record<string, string> });
+    await connected(dark.repo, 'google_drive');
+    expect(await dark.svc.runAutoSave(job(), NOW)).toMatchObject({ status: 'SKIPPED', reason: 'provider_not_offered' });
+
+    const gone = build();
+    await connected(gone.repo, 'google_drive');
+    gone.envelopes.executed.mockRejectedValueOnce(new AramoError('ENVELOPE_NOT_FOUND', 'gone', 404, { requestId: 'r' }));
+    expect(await gone.svc.runAutoSave(job(), NOW)).toMatchObject({ status: 'SKIPPED' });
+  });
+
+  it('connect again → FAILED at once; a provider outage retries with backoff, then FAILED after 8', async () => {
+    const revoked = build({ fetch: fetchOf(() => new Response('', { status: 401 })) });
+    await connected(revoked.repo, 'google_drive', { refresh_token_ciphertext: null });
+    expect(await revoked.svc.runAutoSave(job(), NOW)).toMatchObject({ status: 'FAILED', reason: 'cloud_reconnect_required' });
+
+    const down = build({ fetch: fetchOf(() => new Response('', { status: 503 })) });
+    await connected(down.repo, 'google_drive');
+    const retry = await down.svc.runAutoSave(job({ attempts: 0 }), NOW);
+    expect(retry).toMatchObject({ status: 'PENDING', reason: 'cloud_provider_unavailable', attempts: 1 });
+    expect(retry.next_attempt_at.getTime()).toBeGreaterThan(NOW.getTime());
+    expect(await down.svc.runAutoSave(job({ attempts: 7 }), NOW)).toMatchObject({ status: 'FAILED', attempts: 8 });
   });
 });

@@ -66,6 +66,15 @@ class FakeRepo {
     this.rows = this.rows.filter((r) => !(r.tenant_id === o.tenant_id && r.user_id === o.user_id && r.provider === provider));
     return before - this.rows.length;
   }
+  // SIGN-FREE-PARITY-1 A6 — provenance and saved copies (not under test here).
+  async recordOrigin() {}
+  async deleteSavedCopies() {
+    return 0;
+  }
+  async savedCopies() {
+    return [];
+  }
+  async putSavedCopy() {}
 }
 
 function json(body: unknown, status = 200): Response {

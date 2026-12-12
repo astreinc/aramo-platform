@@ -140,4 +140,16 @@ export class OneDriveClient implements CloudDriveClient {
     if (d === null || typeof d.id !== 'string') throw new CloudProviderError('failed', null, 'upload did not finish');
     return { id: d.id, name: d.name, web_url: d.webUrl ?? null };
   }
+
+  async replace(file_id: string, bytes: Uint8Array) {
+    // A PDF is at most 25 MB: the simple content upload (up to 250 MB) replaces it in place.
+    const res = await call(this.fetchFn, `${GRAPH}/me/drive/items/${encodeURIComponent(file_id)}/content`, {
+      method: 'PUT',
+      headers: bearer(this.token, { 'Content-Type': 'application/octet-stream' }),
+      body: bodyOf(bytes),
+    });
+    const d = await json<DriveItem>(res);
+    if (typeof d.id !== 'string') throw new CloudProviderError('failed', null, 'upload did not finish');
+    return { id: d.id, name: d.name, web_url: d.webUrl ?? null };
+  }
 }

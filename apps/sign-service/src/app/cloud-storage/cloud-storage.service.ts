@@ -1,7 +1,7 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { AramoError } from '@aramo/common';
 import type { AuthContextType } from '@aramo/auth';
-import { SignCloudStorageRepository, type CloudConnectionRow, type CloudOwner } from '@aramo/sign';
+import { SignCloudStorageRepository, backoffMs, type CloudAutoSaveRow, type CloudConnectionRow, type CloudOwner, type CloudSavedBy } from '@aramo/sign';
 import {
   CLOUD_EXPORT_FOLDER,
   CLOUD_PICKER_MAX_FILES,
@@ -68,8 +68,13 @@ import { decryptCloudToken, encryptCloudToken } from './cloud-token-crypto.js';
 //               idempotency, Word conversion, SafePdfPipeline, page measure, storage
 //               reservation, owned source). Nothing here re-implements a gate.
 //   export      the executed PDFs (SenderEnvelopeService.executed: a COMPLETED, unpurged
-//               envelope, downloadStateRefusal) are added to the chosen folder, or to
-//               "Aramo Sign"; an existing file is never replaced.
+//               envelope, downloadStateRefusal) are saved to the chosen folder, or to
+//               "Aramo Sign". A6 R-4: one copy per (envelope, user, provider, document) —
+//               saving again replaces the recorded file's content in that folder; a copy
+//               deleted at the provider (or another folder) gets a new file.
+//   save-back   A6 R-1/R-2: an import records where the document came from; when the
+//               envelope completes, SignCloudSaveBackWorker saves the signed copy back to
+//               that provider (runAutoSave), unless the user turned it off (R-3).
 //   disconnect  revoke at the provider (best effort) and delete the tokens.
 //   picker      A4 (LOCKED 1029237b) — Google Drive is picked in Google's own picker (drive.file).
 //               POST …/google_drive/picker-session hands the signed-in browser a fresh,
@@ -92,6 +97,7 @@ export const GOOGLE_PICKER_LINK_TTL_MS = 5 * 60 * 1000;
 export const GOOGLE_PICKER_MARKER = '#google-picker';
 /** A picker token is refreshed when it has less than this left (the picker can stay open a while). */
 const PICKER_TOKEN_MIN_MS = 10 * 60 * 1000;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PICKER_CODE = /^[A-Za-z0-9_-]{20,128}$/;
 const REFRESH_SKEW_MS = 60 * 1000;
 const MAX_QUERY = 100;
@@ -126,6 +132,24 @@ export interface GooglePickerSession {
 /** A4 G-1 — a Google connection that still holds the restricted drive.readonly grant reconnects once. */
 export function staleGoogleGrant(row: Pick<CloudConnectionRow, 'provider' | 'scopes'>): boolean {
   return row.provider === 'google_drive' && /(^|\s|\/)drive\.readonly(\s|$)/.test(row.scopes ?? '');
+}
+
+/** A6 R-2 — attempts before an auto-save is given up (the same budget as the notification fan-out). */
+export const MAX_AUTO_SAVE_ATTEMPTS = 8;
+
+export interface CloudExportView {
+  provider: CloudProviderId;
+  folder: { id: string; name: string };
+  saved: Array<{ name: string; web_url: string | null; replaced: boolean }>;
+}
+
+/** A6 R-5 — what the agreement page shows per provider. */
+export interface CloudCopyView {
+  provider: CloudProviderId;
+  label: string;
+  saved: { saved_at: string; web_url: string | null; files: number; saved_by: CloudSavedBy } | null;
+  auto_save: 'pending' | 'failed' | null;
+  reason: string | null;
 }
 
 function refusal(code: 'INVALID_REQUEST' | 'VALIDATION_ERROR' | 'NOT_FOUND', status: number, message: string, reason: string, requestId: string, extra: Record<string, unknown> = {}): AramoError {
@@ -300,6 +324,8 @@ export class CloudStorageService {
       }
     }
     await this.repo.deleteConnection(owner, rawProvider);
+    // A6 R-6 — the copies saved there are forgotten; after a reconnect the next save makes one new file.
+    await this.repo.deleteSavedCopies(owner, rawProvider);
   }
 
   // ── an authorized client (refreshing the access token when it is due) ──
@@ -546,13 +572,19 @@ export class CloudStorageService {
       return { name: meta.name, bytes: await c.download(file_id, limit) };
     });
     // The upload decides everything else, exactly as for a file from the device.
-    return this.envelopes.upload(
+    const doc = await this.envelopes.upload(
       auth,
       envelope_id,
       { filename: file.name, title: titleFromFilename(file.name), content_base64: Buffer.from(file.bytes).toString('base64') },
       requestId,
       opts,
     );
+    // A6 R-1 — remember where it came from (the document is already added: a failure here only
+    // costs the auto-save, never the import).
+    await this.repo.recordOrigin(this.owner(auth), envelope_id, doc.id, provider, new Date()).catch((e: unknown) => {
+      this.log.warn(`cloud origin not recorded (${provider}): ${(e as Error).name}`);
+    });
+    return doc;
   }
 
   // ── export ──
@@ -562,7 +594,7 @@ export class CloudStorageService {
     envelope_id: string,
     body: { provider?: unknown; folder_id?: unknown; include_certificate?: unknown } | undefined,
     requestId: string,
-  ): Promise<{ provider: CloudProviderId; folder: { id: string; name: string }; saved: Array<{ name: string; web_url: string | null }> }> {
+  ): Promise<CloudExportView> {
     const provider = this.provider(body?.provider, requestId, auth.sub);
     const folder_id = body?.folder_id;
     if (folder_id !== undefined && folder_id !== null && (typeof folder_id !== 'string' || folder_id.length === 0 || folder_id.length > MAX_ID)) {
@@ -571,21 +603,122 @@ export class CloudStorageService {
     if (typeof folder_id === 'string' && !OAUTH_SPECS[provider].export_folder_choice) {
       throw refusal('INVALID_REQUEST', 409, 'This provider saves to the Aramo Sign folder', 'cloud_folder_not_writable', requestId);
     }
+    return this.saveSignedCopy(auth, envelope_id, provider, {
+      ...(typeof folder_id === 'string' ? { folder_id } : {}),
+      include_certificate: body?.include_certificate === true,
+      saved_by: 'MANUAL',
+      requestId,
+    });
+  }
+
+  /**
+   * A6 R-4 — save the executed copy once per document: a recorded file in the same folder is
+   * replaced in place; otherwise (first save, deleted at the provider, another folder) a new
+   * file is added and the record follows it. The certificate is keyed by the envelope id.
+   */
+  private async saveSignedCopy(
+    auth: AuthContextType,
+    envelope_id: string,
+    provider: CloudProviderId,
+    o: { folder_id?: string; include_certificate: boolean; saved_by: CloudSavedBy; requestId: string },
+    now: Date = new Date(),
+  ): Promise<CloudExportView> {
     // The same source and rule as GET envelopes/:id/executed (a COMPLETED, unpurged envelope).
-    const bundle = await this.envelopes.executed(auth, envelope_id, requestId);
-    const files = bundle.documents.map((d) => ({ name: signedCopyName(d.title), bytes: new Uint8Array(Buffer.from(d.executed_base64, 'base64')) }));
-    if (body?.include_certificate === true && bundle.certificate !== null && bundle.certificate !== undefined) {
+    const bundle = await this.envelopes.executed(auth, envelope_id, o.requestId);
+    const files = bundle.documents.map((d) => ({ key: d.envelope_document_id, name: signedCopyName(d.title), bytes: new Uint8Array(Buffer.from(d.executed_base64, 'base64')) }));
+    if (o.include_certificate && bundle.certificate !== null && bundle.certificate !== undefined) {
       const cert = bundle.certificate as { certificate_base64?: unknown };
-      if (typeof cert.certificate_base64 === 'string') files.push({ name: `${bundle.documents[0]?.title ?? 'Envelope'} (certificate).pdf`, bytes: new Uint8Array(Buffer.from(cert.certificate_base64, 'base64')) });
+      if (typeof cert.certificate_base64 === 'string') files.push({ key: envelope_id, name: `${bundle.documents[0]?.title ?? 'Envelope'} (certificate).pdf`, bytes: new Uint8Array(Buffer.from(cert.certificate_base64, 'base64')) });
     }
-    return this.withClient(auth, provider, requestId, async (c) => {
-      const folder = typeof folder_id === 'string' ? await c.folder(folder_id) : await c.ensureFolder(CLOUD_EXPORT_FOLDER);
-      const saved: Array<{ name: string; web_url: string | null }> = [];
+    const owner = this.owner(auth);
+    const recorded = new Map((await this.repo.savedCopies(owner, envelope_id, provider)).map((r) => [r.document_id, r]));
+    return this.withClient(auth, provider, o.requestId, async (c) => {
+      const folder = o.folder_id !== undefined ? await c.folder(o.folder_id) : await c.ensureFolder(CLOUD_EXPORT_FOLDER);
+      const saved: CloudExportView['saved'] = [];
       for (const f of files) {
-        const s = await c.upload(folder, f.name, f.bytes, 'application/pdf');
-        saved.push({ name: s.name, web_url: s.web_url });
+        const rec = recorded.get(f.key);
+        let out: { id: string; name: string; web_url: string | null } | null = null;
+        let replaced = false;
+        if (rec !== undefined && rec.folder_id === folder.id) {
+          try {
+            out = await c.replace(rec.file_id, f.bytes, 'application/pdf');
+            replaced = true;
+          } catch (e) {
+            // Deleted (or trashed) at the provider: save a new file below.
+            if (!(e instanceof CloudProviderError) || e.kind !== 'not_found') throw e;
+          }
+        }
+        if (out === null) out = await c.upload(folder, f.name, f.bytes, 'application/pdf');
+        await this.repo.putSavedCopy(owner, envelope_id, provider, { document_id: f.key, file_id: out.id, folder_id: folder.id, name: out.name, web_url: out.web_url, saved_by: o.saved_by }, now);
+        saved.push({ name: out.name, web_url: out.web_url, replaced });
       }
       return { provider, folder, saved };
     });
+  }
+
+  /** A6 R-5 — the caller's saved copies and auto-saves of one envelope, per provider. */
+  async cloudCopies(auth: AuthContextType, envelope_id: string, requestId: string): Promise<{ providers: CloudCopyView[] }> {
+    if (!UUID_RE.test(envelope_id)) throw new AramoError('ENVELOPE_NOT_FOUND', `envelope ${envelope_id.slice(0, 64)} not found`, 404, { requestId });
+    const owner = this.owner(auth);
+    const [copies, jobs] = await Promise.all([this.repo.savedCopies(owner, envelope_id), this.repo.autoSavesFor(owner, envelope_id)]);
+    const providers = new Set<string>([...copies.map((c) => c.provider), ...jobs.map((j) => j.provider)]);
+    const out: CloudCopyView[] = [];
+    for (const p of providers) {
+      if (!isCloudProvider(p)) continue;
+      const mine = copies.filter((c) => c.provider === p).sort((a, b) => a.saved_at.getTime() - b.saved_at.getTime());
+      const latest = mine[mine.length - 1];
+      const job = jobs.find((j) => j.provider === p);
+      const auto_save = job?.status === 'PENDING' ? 'pending' : job?.status === 'FAILED' ? 'failed' : null;
+      out.push({
+        provider: p,
+        label: CLOUD_PROVIDER_LABELS[p],
+        saved:
+          latest === undefined
+            ? null
+            : { saved_at: latest.saved_at.toISOString(), web_url: mine[0]?.web_url ?? null, files: mine.length, saved_by: latest.saved_by === 'AUTO' ? 'AUTO' : 'MANUAL' },
+        // A copy saved by hand after a failed auto-save supersedes the failure.
+        auto_save: auto_save === 'failed' && latest !== undefined ? null : auto_save,
+        reason: auto_save === 'failed' && latest === undefined ? (job?.reason ?? null) : null,
+      });
+    }
+    return { providers: out };
+  }
+
+  // ── A6 R-2 auto-save (run by SignCloudSaveBackWorker) ──
+
+  /** One auto-save job: the outcome to record. Never throws. */
+  async runAutoSave(job: CloudAutoSaveRow, now: Date = new Date()): Promise<{ status: 'DONE' | 'SKIPPED' | 'FAILED' | 'PENDING'; reason: string | null; attempts: number; next_attempt_at: Date }> {
+    const owner: CloudOwner = { tenant_id: job.tenant_id, user_id: job.user_id };
+    const attempts = job.attempts + 1;
+    const done = (status: 'DONE' | 'SKIPPED' | 'FAILED', reason: string | null) => ({ status, reason, attempts, next_attempt_at: now });
+    if (!isCloudProvider(job.provider)) return done('SKIPPED', 'cloud_provider_unknown');
+    const provider = job.provider;
+    if (!this.offered(job.user_id).includes(provider)) return done('SKIPPED', 'provider_not_offered');
+    if (!(await this.repo.saveBackEnabled(owner))) return done('SKIPPED', 'setting_off');
+    if ((await this.repo.getConnection(owner, provider)) === null) return done('SKIPPED', 'cloud_not_connected');
+    // The user who imported the document reads the envelope under their own rule (owner, or a
+    // Business admin), exactly as a request of theirs would.
+    const auth: AuthContextType = {
+      sub: job.user_id,
+      consumer_type: 'sign',
+      actor_kind: 'user',
+      tenant_id: job.tenant_id,
+      scopes: ['sign:envelope:read'],
+      iat: Math.floor(now.getTime() / 1000),
+      exp: Math.floor(now.getTime() / 1000) + 300,
+    } as AuthContextType;
+    try {
+      await this.saveSignedCopy(auth, job.envelope_id, provider, { include_certificate: false, saved_by: 'AUTO', requestId: `cloud-save-back-${job.id}` }, now);
+      return done('DONE', null);
+    } catch (e) {
+      const reason = e instanceof AramoError ? ((e.context.details as { reason?: unknown } | undefined)?.reason as string | undefined) : undefined;
+      const status = e instanceof AramoError ? e.statusCode : 0;
+      if (reason === 'cloud_reconnect_required' || reason === 'cloud_not_connected') return done('FAILED', reason);
+      // The envelope is gone, purged or not readable by this user: nothing to save.
+      if (status === 404 || status === 409 || status === 410) return done('SKIPPED', reason ?? 'envelope_unavailable');
+      if (attempts >= MAX_AUTO_SAVE_ATTEMPTS) return done('FAILED', reason ?? 'cloud_provider_unavailable');
+      this.log.warn(`cloud auto-save attempt ${attempts} failed (${provider}): ${(e as Error).name}`);
+      return { status: 'PENDING', reason: reason ?? 'cloud_provider_unavailable', attempts, next_attempt_at: new Date(now.getTime() + backoffMs(attempts)) };
+    }
   }
 }
