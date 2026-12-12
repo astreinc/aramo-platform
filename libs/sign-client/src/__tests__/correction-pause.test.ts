@@ -1,6 +1,6 @@
 // SIGN-CORRECT-1 A2 (LOCKED 2026-12-10) — the shared pause rules. Runs under vitest and mobile
 // Jest (globals only).
-import { CORRECTION_HEARTBEAT_SECONDS, CORRECTION_IDLE_WARNING_COPY, CORRECTION_IDLE_WARNING_MINUTES, CORRECTION_IN_PROGRESS_COPY, CORRECTION_KEEP_COPY, correctionHeartbeatDue, correctionIdleWarningDue, CORRECTION_PAUSE_MINUTES, correctionPauseEnd, correctionPausedByOtherCopy, expiryAfterCorrection, refusalMessage } from '../index.js';
+import { CORRECTION_ENDED_COPY, END_CORRECTION_COPY, mayEndCorrection, CORRECTION_HEARTBEAT_SECONDS, CORRECTION_IDLE_WARNING_COPY, CORRECTION_IDLE_WARNING_MINUTES, CORRECTION_IN_PROGRESS_COPY, CORRECTION_KEEP_COPY, correctionHeartbeatDue, correctionIdleWarningDue, CORRECTION_PAUSE_MINUTES, correctionPauseEnd, correctionPausedByOtherCopy, expiryAfterCorrection, refusalMessage } from '../index.js';
 
 describe('correction pause rules', () => {
   const now = new Date('2026-12-10T15:00:00.000Z');
@@ -46,5 +46,26 @@ describe('A3 — an idle editor stops holding the pause', () => {
 
   it('idle until the pause ends: the warning is due before the 15-minute end', () => {
     expect(CORRECTION_IDLE_WARNING_MINUTES).toBeLessThan(CORRECTION_PAUSE_MINUTES);
+  });
+});
+
+// UAT 2026-12-12 — the app had no "End correction": web and app now read this one rule.
+describe('who may end a correction (D-3, web + app)', () => {
+  const pause = { paused_by_name: 'Deepika', until: '2026-12-12T00:15:00Z' };
+
+  it('a Sign admin / owner may end a live pause', () => {
+    expect(mayEndCorrection(pause, true)).toBe(true);
+  });
+
+  it('a sender without manage_all may not; nothing to end without a pause', () => {
+    expect(mayEndCorrection(pause, false)).toBe(false);
+    expect(mayEndCorrection(pause, undefined)).toBe(false);
+    expect(mayEndCorrection(null, true)).toBe(false);
+    expect(mayEndCorrection(undefined, true)).toBe(false);
+  });
+
+  it('one wording on web and app', () => {
+    expect(END_CORRECTION_COPY).toBe('End correction');
+    expect(CORRECTION_ENDED_COPY).toBe('Correction ended. Signing can continue.');
   });
 });

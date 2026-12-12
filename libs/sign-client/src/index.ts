@@ -408,6 +408,9 @@ export {
   correctionHeartbeatDue,
   correctionIdleWarningDue,
   correctionPausedByOtherCopy,
+  mayEndCorrection,
+  END_CORRECTION_COPY,
+  CORRECTION_ENDED_COPY,
 } from './lib/correction.js';
 export {
   isDraftEditable,

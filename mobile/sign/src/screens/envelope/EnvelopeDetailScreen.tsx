@@ -9,7 +9,7 @@
 // HostedSigning screen), when FEATURES.hostedSigning and the server's
 // features.in_person_signing allow it.
 import { useFocusEffect } from '@react-navigation/native';
-import { AUTO_REMINDER_COPY, CORRECTION_HEARTBEAT_SECONDS, ENVELOPE_DELETE_COPY, PURGE_COPY, autoReminderStatusLine, canSetAutoReminders, eventLabel as sharedEventLabel, deleteBlockMessage, deleteBlockReason, envelopeStatusDisplay, senderActionsOf, type PurgeLevel } from '@aramo/sign-client';
+import { AUTO_REMINDER_COPY, CORRECTION_ENDED_COPY, CORRECTION_HEARTBEAT_SECONDS, END_CORRECTION_COPY, ENVELOPE_DELETE_COPY, PURGE_COPY, autoReminderStatusLine, canSetAutoReminders, eventLabel as sharedEventLabel, deleteBlockMessage, deleteBlockReason, envelopeStatusDisplay, mayEndCorrection, senderActionsOf, type PurgeLevel } from '@aramo/sign-client';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -37,6 +37,7 @@ import { startHosted } from '../../features/hosted/startHosted';
 import { createDocumentBytesStore } from '../../features/send/documentBytes';
 import { createSenderApi } from '../../features/send/senderApi';
 import { startSelfSign } from '../../features/send/selfSign';
+import { endCorrection } from '../../features/correct/correctApi';
 import { forgetLocalDrafts } from '../../features/send/localDrafts';
 import { dateTime, shortDate } from '../../features/inbox/agreementsModel';
 import {
@@ -139,6 +140,7 @@ export function EnvelopeDetailScreen({ route, navigation }: Props) {
   const [voidBusy, setVoidBusy] = useState(false);
   const [voidError, setVoidError] = useState<string | null>(null);
   const [autoBusy, setAutoBusy] = useState(false);
+  const [endBusy, setEndBusy] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [hostBusy, setHostBusy] = useState<string | null>(null);
   const [selfBusy, setSelfBusy] = useState(false);
@@ -304,6 +306,23 @@ export function EnvelopeDetailScreen({ route, navigation }: Props) {
       toast.show(refusalMessage({ reason: 'revision_mismatch', code: 'revision_mismatch' }));
       await q.refetch();
     } else toast.show(r.message);
+  }
+
+  // SIGN-CORRECT-1 A2 D-3 (UAT 2026-12-12, app = web) — a Sign admin / owner ends someone's
+  // correction pause; the page shows the envelope the server returns.
+  async function doEndCorrection(): Promise<void> {
+    setEndBusy(true);
+    const r = await endCorrection(workspace, envelopeId);
+    setEndBusy(false);
+    if (r.kind === 'ended') {
+      putDetail(qc, r.value);
+      toast.show(CORRECTION_ENDED_COPY);
+      void qc.invalidateQueries({ queryKey: signKeys.events(envelopeId) });
+      void qc.invalidateQueries({ queryKey: signKeys.senderList });
+    } else {
+      toast.show(r.message);
+      await q.refetch();
+    }
   }
 
   async function doVoid(reason: string): Promise<void> {
@@ -502,6 +521,16 @@ export function EnvelopeDetailScreen({ route, navigation }: Props) {
             >
               {statusDisplay.correctionNotice}
             </Text>
+          ) : null}
+          {mayEndCorrection(detail.correction, ctx.data?.permissions.manage_all) ? (
+            <Button
+              testID="correction-end"
+              title={END_CORRECTION_COPY}
+              variant="secondary"
+              busy={endBusy}
+              disabled={!online}
+              onPress={() => void doEndCorrection()}
+            />
           ) : null}
         </View>
 

@@ -78,3 +78,16 @@ export async function heartbeatCorrection(workspace: WorkspaceClient, envelopeId
 export async function cancelCorrection(workspace: WorkspaceClient, envelopeId: string): Promise<void> {
   await workspace.call('/v1/sign/sender/envelopes/{id}/correction/cancel', 'post', { path: { id: envelopeId } }).catch(() => undefined);
 }
+
+export type EndOutcome = { readonly kind: 'ended'; readonly value: DetailWithEtag } | { readonly kind: 'refused'; readonly message: string };
+
+/** D-3 — a Sign admin / owner ends someone's correction pause; signing resumes. */
+export async function endCorrection(workspace: WorkspaceClient, envelopeId: string): Promise<EndOutcome> {
+  try {
+    const r = await workspace.callWithMeta('/v1/sign/sender/envelopes/{id}/correction/end', 'post', { path: { id: envelopeId } });
+    return { kind: 'ended', value: { detail: r.data, etag: r.etag } };
+  } catch (e) {
+    if (isApiError(e)) return { kind: 'refused', message: e.isNetwork ? refusalMessage(e) : correctionRefusalText(e.reason, e.code) };
+    return { kind: 'refused', message: refusalMessage({ reason: 'unknown', code: 'unknown' }) };
+  }
+}
