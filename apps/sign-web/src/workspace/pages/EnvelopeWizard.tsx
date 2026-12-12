@@ -313,8 +313,12 @@ function DocumentsStep({
   // WEB-SUBJECT-1 (UAT) — the ONE rule (web ≡ app): while the sender has not written their own
   // subject, it follows the first document (an upload, a removal or a reorder), and goes back to
   // the placeholder when no document is left. A subject the sender wrote is kept.
+  // UAT 2026-12-12 — a draft the first document just created (DRAFT-LAZY-1) is judged by the
+  // subject the server stored ("Untitled envelope"), not this page's "New envelope" heading:
+  // the heading never counted as automatic, so web drafts kept "Untitled envelope".
   const followDocuments = async (d: EnvelopeDetail): Promise<EnvelopeDetail> => {
-    const next = followDocumentsSubject(env.subject, env.documents.map((x) => x.title), d.documents[0]?.title);
+    const before = env.id === d.id ? { subject: env.subject, titles: env.documents.map((x) => x.title) } : { subject: d.subject, titles: [] as string[] };
+    const next = followDocumentsSubject(before.subject, before.titles, d.documents[0]?.title);
     return next !== null && next !== d.subject ? senderApi.rename(d.id, next) : d;
   };
 

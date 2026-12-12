@@ -43,7 +43,8 @@ const ENV = {
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 type Call = { method: string; url: string; body: unknown };
 
-function stub(calls: Call[]) {
+function stub(calls: Call[], over: { subject?: string } = {}) {
+  const env = { ...ENV, ...over };
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -54,8 +55,9 @@ function stub(calls: Call[]) {
       if (url.endsWith('/v1/sign/sender/context')) return json(CTX);
       if (url.endsWith('/v1/sign/sender/envelopes') && method === 'POST') return json({ id: ID, status: 'DRAFT', subject: 'Untitled envelope' }, 201);
       if (url.endsWith(`/envelopes/${ID}/documents`) && method === 'POST') return json({ id: 'd1', title: 'Lease', attachments_removed: 0 }, 201);
-      if (url.endsWith(`/envelopes/${ID}/recipients`)) return json(ENV);
-      if (url.endsWith(`/envelopes/${ID}`)) return json(ENV);
+      if (url.endsWith(`/envelopes/${ID}/recipients`)) return json(env);
+      if (url.endsWith(`/envelopes/${ID}`) && method === 'PATCH') return json({ ...env, ...(typeof init?.body === 'string' ? JSON.parse(init.body) : {}) });
+      if (url.endsWith(`/envelopes/${ID}`)) return json(env);
       return json({ items: [], counts: {} });
     }),
   );
@@ -98,6 +100,17 @@ describe('DRAFT-LAZY-1 — the draft is created by the first document', () => {
     expect(creates(calls)[0]!.body).toEqual({});
     expect(calls.filter((c) => c.method === 'POST' && c.url.endsWith(`/envelopes/${ID}/documents`))).toHaveLength(2);
     expect(await screen.findByTestId('doc-d1')).toBeInTheDocument();
+  });
+
+  // UAT 2026-12-12 — web drafts kept "Untitled envelope"; the app names them after the document.
+  it('the new draft takes the first document\'s name (WEB-SUBJECT-1), as in the app', async () => {
+    const calls: Call[] = [];
+    stub(calls, { subject: 'Untitled envelope' });
+    show('/sign/envelopes/new');
+    await screen.findByTestId('new-envelope-page');
+    fireEvent.change(screen.getByTestId('document-file-input'), { target: { files: [pdf('Lease.pdf')] } });
+    await waitFor(() => expect(calls.some((c) => c.method === 'PATCH' && c.url.endsWith(`/envelopes/${ID}`))).toBe(true));
+    expect(calls.find((c) => c.method === 'PATCH' && c.url.endsWith(`/envelopes/${ID}`))!.body).toEqual({ subject: 'Lease' });
   });
 
   it('a refused file (not a PDF) creates nothing', async () => {
