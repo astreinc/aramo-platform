@@ -3362,7 +3362,8 @@ paths:
       description: >
         SIGN-FREE-PARITY-1 S6 — the same documents and rule as GET …/envelopes/{id}/executed (COMPLETED and not purged; 409 /
         410 otherwise), saved as "{title} (signed).pdf" to folder_id or, without one, to the "Aramo Sign" folder (created when
-        missing). An existing file is never replaced (the provider numbers the copy). Google Drive saves only to the "Aramo
+        missing). A6 R-4 — one copy per document: saving again replaces the content of the file saved earlier when it is in
+        the same folder (replaced true); a copy deleted at the provider, or another folder, gets a new file. Google Drive saves only to the "Aramo
         Sign" folder (drive.file): folder_id is refused 409 details.reason cloud_folder_not_writable. include_certificate adds
         the execution certificate. Requires sign:envelope:read.
       tags: [sender]
@@ -3408,6 +3409,31 @@ paths:
           $ref: '#/components/responses/EnvelopePurged'
         '502':
           $ref: '#/components/responses/CloudProviderUnavailable'
+  /v1/sign/sender/envelopes/{id}/cloud-copies:
+    get:
+      operationId: getSenderEnvelopeCloudCopies
+      summary: The caller's saved cloud copies and auto-saves of one envelope (SIGN-FREE-PARITY-1 A6 R-5).
+      description: >
+        Per provider: the copy saved last (when, the first file's link, how many files, AUTO or MANUAL) and the
+        auto-save state (pending, failed with a reason, or null). Only the caller's own records. Requires
+        sign:envelope:read.
+      tags: [sender]
+      security:
+        - senderSession: []
+        - senderBearer: []
+      parameters:
+        - $ref: '#/components/parameters/EnvelopeId'
+      responses:
+        '200':
+          description: The copies.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CloudCopies'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /v1/sign/sender/envelopes/{id}/evidence:
     get:
       operationId: getSenderEnvelopeEvidence
@@ -11566,13 +11592,53 @@ components:
           type: array
           items:
             type: object
-            required: [name, web_url]
+            required: [name, web_url, replaced]
             properties:
               name:
                 type: string
-                description: The saved file's name (the provider may number it, e.g. "Offer (signed) (2).pdf").
+                description: The saved file's name (the provider may number a new file, e.g. "Offer (signed) (2).pdf").
               web_url:
                 type: [string, 'null']
+              replaced:
+                type: boolean
+                description: A6 R-4 — true when the file saved earlier was replaced in place (no new file).
+    CloudCopies:
+      type: object
+      required: [providers]
+      description: SIGN-FREE-PARITY-1 A6 R-5 — the caller's saved copies and auto-saves of one envelope, per provider.
+      properties:
+        providers:
+          type: array
+          items:
+            type: object
+            required: [provider, label, saved, auto_save, reason]
+            properties:
+              provider:
+                $ref: '#/components/schemas/CloudStorageProvider'
+              label:
+                type: string
+              saved:
+                oneOf:
+                  - type: 'null'
+                  - type: object
+                    required: [saved_at, web_url, files, saved_by]
+                    properties:
+                      saved_at:
+                        type: string
+                        format: date-time
+                      web_url:
+                        type: [string, 'null']
+                      files:
+                        type: integer
+                      saved_by:
+                        type: string
+                        enum: [AUTO, MANUAL]
+              auto_save:
+                type: [string, 'null']
+                enum: [pending, failed, null]
+              reason:
+                type: [string, 'null']
+                description: Why the auto-save failed (e.g. cloud_reconnect_required); null otherwise.
     SenderTemplateGallery:
       type: object
       description: TEMPLATE-PRODUCT-1 §8.5 — the Aramo templates for Aramo Sign (live defaults tagged sign).
@@ -12825,6 +12891,14 @@ components:
         default_field_size:
           type: string
           enum: [S, M, L]
+        offer_saved_signature_on_links:
+          type: boolean
+          description: M-A15 §5 — offer the saved signature on emailed signing links (default true). Optional on PUT.
+        cloud_save_back:
+          type: boolean
+          description: >-
+            SIGN-FREE-PARITY-1 A6 R-3 — save signed copies back to the cloud storage a document came from (default true).
+            Optional on PUT (an omitted value keeps the stored one).
     SignAppIssueInput:
       type: object
       additionalProperties: false

@@ -131,4 +131,20 @@ export class DropboxClient implements CloudDriveClient {
     if (typeof b.id !== 'string') throw new CloudProviderError('failed', null, 'upload did not finish');
     return { id: b.id, name: b.name, web_url: null };
   }
+
+  async replace(file_id: string, bytes: Uint8Array) {
+    const e = await this.entry(file_id);
+    if (e['.tag'] !== 'file' || typeof e.path_display !== 'string') throw new CloudProviderError('not_found', null, 'not a file');
+    const res = await call(this.fetchFn, `${CONTENT}/files/upload`, {
+      method: 'POST',
+      headers: bearer(this.token, {
+        'Content-Type': 'application/octet-stream',
+        'Dropbox-API-Arg': dropboxArg({ path: e.path_display, mode: 'overwrite', autorename: false, mute: true }),
+      }),
+      body: bodyOf(bytes),
+    });
+    const b = await json<DbxEntry>(res);
+    if (typeof b.id !== 'string') throw new CloudProviderError('failed', null, 'upload did not finish');
+    return { id: b.id, name: b.name, web_url: null };
+  }
 }

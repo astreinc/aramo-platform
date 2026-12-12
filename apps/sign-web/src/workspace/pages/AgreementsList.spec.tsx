@@ -445,6 +445,33 @@ describe('bulk select, columns and paging', () => {
     expect(del).toHaveBeenCalledWith('s1');
   });
 
+  // PO 2026-12-12 — the header actions show all the time above the list, greyed out until a row is selected.
+  it('the actions bar is always above the list; its buttons are off until a row is selected', async () => {
+    stub();
+    show();
+    await screen.findByTestId('agreement-row-r:r1');
+    expect(screen.getByTestId('bulk-bar')).toHaveTextContent('Select agreements to move, delete or download them.');
+    for (const id of ['bulk-move', 'bulk-delete', 'bulk-download']) expect(screen.getByTestId(id)).toBeDisabled();
+    expect(screen.queryByText('Clear selection')).toBeNull();
+    fireEvent.click(screen.getByTestId('select-s:s1'));
+    expect(screen.getByTestId('bulk-move')).toBeEnabled();
+    expect(screen.getByText('Clear selection')).toBeInTheDocument();
+  });
+
+  // UAT 2026-12-12 — the ⋮ menu is drawn over the page, never clipped by the table's scroll frame.
+  it('the row menu opens outside the table and closes on Escape', async () => {
+    stub();
+    show();
+    await screen.findByTestId('agreement-row-r:r1');
+    fireEvent.click(screen.getByTestId('row-menu-s:s1'));
+    const menu = await screen.findByRole('menu');
+    expect(menu.closest('table')).toBeNull();
+    expect(menu.parentElement).toBe(document.body);
+    expect(menu).toHaveStyle({ position: 'fixed' });
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+  });
+
   it('select all on the page', async () => {
     stub();
     show();

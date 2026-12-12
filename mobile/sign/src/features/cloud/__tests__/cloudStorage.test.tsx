@@ -70,10 +70,19 @@ describe('cloud storage transport', () => {
 });
 
 describe('cloud storage views', () => {
-  function renderWith(node: React.ReactElement, cloud: string[]) {
+  function renderWith(node: React.ReactElement, cloud: string[], opts: { copies?: unknown[]; settings?: Record<string, unknown>; replaced?: boolean } = {}) {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
     const call = jest.fn(async () => ({ cloud_storage: cloud }));
-    const request = jest.fn(async (req: { method: string; path: string }) => {
+    const request = jest.fn(async (req: { method: string; path: string; body?: unknown }) => {
+      // SIGN-FREE-PARITY-1 A6 — the copies of an envelope and the user's settings.
+      if (req.method === 'GET' && req.path.endsWith('/cloud-copies')) return { status: 200, data: { providers: opts.copies ?? [] }, etag: null, headers: {} };
+      if (req.path === '/v1/sign/me/settings') {
+        const data = req.method === 'PUT' ? req.body : (opts.settings ?? { date_format: 'MM/DD/YYYY', default_field_size: 'M', cloud_save_back: true });
+        return { status: 200, data, etag: null, headers: {} };
+      }
+      if (req.path.endsWith('/cloud-export')) {
+        return { status: 200, data: { provider: 'box', folder: { id: '7', name: 'Aramo Sign' }, saved: [{ name: 'A (signed).pdf', web_url: null, replaced: opts.replaced === true }] }, etag: null, headers: {} };
+      }
       if (req.method === 'GET') return { status: 200, data: { providers: [DROPBOX, BOX] }, etag: null, headers: {} };
       if (req.method === 'DELETE') return { status: 204, data: undefined, etag: null, headers: {} };
       if (req.path.endsWith('/connect')) return { status: 201, data: { authorize_url: 'https://www.dropbox.com/oauth2/authorize' }, etag: null, headers: {} };
@@ -122,5 +131,56 @@ describe('cloud storage views', () => {
     fireEvent.press(await screen.findByTestId('action-save-cloud'));
     await act(async () => fireEvent.press(await screen.findByTestId('cloud-save-box')));
     expect(request).toHaveBeenCalledWith(expect.objectContaining({ method: 'POST', path: '/v1/sign/sender/envelopes/e1/cloud-export', body: { provider: 'box' } }));
+  });
+});
+
+// SIGN-FREE-PARITY-1 A6 — save back and one copy per agreement (the same words as web).
+describe('A6 — saved copies and the save-back switch', () => {
+  function renderA6(node: React.ReactElement, opts: { copies?: unknown[]; settings?: Record<string, unknown>; replaced?: boolean } = {}) {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+    const call = jest.fn(async () => ({ cloud_storage: ['dropbox', 'box'] }));
+    const request = jest.fn(async (req: { method: string; path: string; body?: unknown }) => {
+      if (req.method === 'GET' && req.path.endsWith('/cloud-copies')) return { status: 200, data: { providers: opts.copies ?? [] }, etag: null, headers: {} };
+      if (req.path === '/v1/sign/me/settings') {
+        const data = req.method === 'PUT' ? req.body : (opts.settings ?? { date_format: 'MM/DD/YYYY', default_field_size: 'M', cloud_save_back: true });
+        return { status: 200, data, etag: null, headers: {} };
+      }
+      if (req.path.endsWith('/cloud-export')) {
+        return { status: 200, data: { provider: 'box', folder: { id: '7', name: 'Aramo Sign' }, saved: [{ name: 'A (signed).pdf', web_url: null, replaced: opts.replaced === true }] }, etag: null, headers: {} };
+      }
+      return { status: 200, data: { providers: [DROPBOX, BOX] }, etag: null, headers: {} };
+    });
+    const services = { workspace: { request, call } } as unknown as AppServices;
+    render(
+      <ServicesProvider services={services}>
+        <QueryClientProvider client={qc}>{node}</QueryClientProvider>
+      </ServicesProvider>,
+    );
+    return { request };
+  }
+  const SAVED = { provider: 'box', label: 'Box', saved: { saved_at: '2026-12-12T12:00:00Z', web_url: 'https://app.box.com/file/9', files: 1, saved_by: 'AUTO' }, auto_save: null, reason: null };
+
+  it('shows "Saved to Box · Open"; the Box action reads "Update in Box"', async () => {
+    renderA6(<SaveToCloudButton envelopeId="e1" online />, { copies: [SAVED], replaced: true });
+    expect(await screen.findByText(/Saved to Box/)).toBeTruthy();
+    expect(screen.getByTestId('cloud-copy-box')).toBeTruthy();
+    fireEvent.press(screen.getByTestId('action-save-cloud'));
+    const box = await screen.findByTestId('cloud-save-box');
+    expect(screen.getByText('Update in Box')).toBeTruthy();
+    await act(async () => fireEvent.press(box));
+  });
+
+  it('a failed auto-save says to connect again', async () => {
+    renderA6(<SaveToCloudButton envelopeId="e1" online />, { copies: [{ provider: 'box', label: 'Box', saved: null, auto_save: 'failed', reason: 'cloud_reconnect_required' }] });
+    expect(await screen.findByText('Couldn’t save to Box. Connect it again, then use Save to…')).toBeTruthy();
+  });
+
+  it('Account → Connected storage: the switch shows the setting and saves a change with the other settings', async () => {
+    const { request } = renderA6(<CloudStorageSection online />, { settings: { date_format: 'DD/MM/YYYY', default_field_size: 'L', cloud_save_back: true } });
+    expect(await screen.findByText('Save signed copies back to the cloud storage the document came from')).toBeTruthy();
+    await act(async () => fireEvent(screen.getByRole('switch'), 'valueChange', false));
+    expect(request).toHaveBeenCalledWith(
+      expect.objectContaining({ method: 'PUT', path: '/v1/sign/me/settings', body: { date_format: 'DD/MM/YYYY', default_field_size: 'L', cloud_save_back: false } }),
+    );
   });
 });

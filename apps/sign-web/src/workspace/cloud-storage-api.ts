@@ -1,5 +1,5 @@
 import { apiClient } from '@aramo/fe-foundation';
-import type { CloudProviderId, CloudView } from '@aramo/sign-client';
+import type { CloudCopyView, CloudProviderId, CloudView } from '@aramo/sign-client';
 
 import type { GooglePickerSettings } from '../google-picker';
 
@@ -39,7 +39,8 @@ export interface CloudItemsPage {
 export interface CloudExportResult {
   provider: CloudProviderId;
   folder: { id: string; name: string };
-  saved: { name: string; web_url: string | null }[];
+  // A6 R-4 — replaced: the file saved earlier was updated in place (older servers omit it).
+  saved: { name: string; web_url: string | null; replaced?: boolean }[];
 }
 
 export interface CloudItemsQuery {
@@ -76,6 +77,8 @@ export const cloudApi = {
     apiClient.post<UploadedDocument>(`${BASE}/envelopes/${enc(envelope_id)}/documents/cloud-import`, { provider, file_id }),
   exportExecuted: (envelope_id: string, provider: CloudProviderId, folder_id?: string) =>
     apiClient.post<CloudExportResult>(`${BASE}/envelopes/${enc(envelope_id)}/cloud-export`, { provider, ...(folder_id !== undefined ? { folder_id } : {}) }),
+  /** A6 R-5 — the caller's saved copies and auto-saves of one envelope. */
+  copies: (envelope_id: string) => apiClient.get<{ providers: CloudCopyView[] }>(`${BASE}/envelopes/${enc(envelope_id)}/cloud-copies`),
 };
 
 export type CloudApi = typeof cloudApi;

@@ -373,6 +373,11 @@ export class SignPurgeRepository {
       await tx.executedDocumentSeal.updateMany({ where: { tenant_id, envelope_id, purged_at: null }, data: { seal_tail: null, purged_at: now } });
       const docIds = (await tx.envelopeDocument.findMany({ where: { tenant_id, envelope_id }, select: { id: true } })).map((d) => d.id);
       if (docIds.length > 0) await tx.signEnvelopeDocumentPages.deleteMany({ where: { tenant_id, envelope_document_id: { in: docIds } } });
+      // SIGN-FREE-PARITY-1 A6 R-6 — the envelope's cloud provenance, auto-save jobs and saved-copy
+      // records (convenience data) go at every level.
+      await tx.signCloudDocumentOrigin.deleteMany({ where: { tenant_id, envelope_id } });
+      await tx.signCloudAutoSave.deleteMany({ where: { tenant_id, envelope_id } });
+      await tx.signCloudSavedCopy.deleteMany({ where: { tenant_id, envelope_id } });
 
       let events_redacted = 0;
       if (LEVEL_RANK[level] >= LEVEL_RANK.DOCUMENTS_AND_METADATA) {

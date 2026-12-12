@@ -1,11 +1,22 @@
 import { ApiError, Dialog } from '@aramo/fe-foundation';
-import { CLOUD_EXPORT_FOLDER, CLOUD_PROVIDER_LABELS, CLOUD_STORAGE_COPY, cloudConnectResultOf, cloudProvidersOf, type CloudProviderId } from '@aramo/sign-client';
+import {
+  CLOUD_EXPORT_FOLDER,
+  CLOUD_PROVIDER_LABELS,
+  CLOUD_STORAGE_COPY,
+  cloudConnectResultOf,
+  cloudCopyLine,
+  cloudProvidersOf,
+  cloudSaveActionLabel,
+  cloudSavedMessage,
+  type CloudCopyView,
+  type CloudProviderId,
+} from '@aramo/sign-client';
 import { useCallback, useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 
-import { errorMessage } from '../api';
+import { errorMessage, savedMarksApi, type SignMeSettings } from '../api';
 import { cloudApi, navigateTo, type CloudApi, type CloudItem, type CloudProviderRow } from '../cloud-storage-api';
-import { Bare, Btn, ErrorBox, Icon, LinkBtn, Loading, TextIn, fmtBytes, fmtDate } from '../ui';
+import { Bare, Btn, Check, ErrorBox, Icon, LinkBtn, Loading, TextIn, fmtBytes, fmtDate } from '../ui';
 import { useWorkspace } from '../workspace';
 
 // SIGN-FREE-PARITY-1 S6 (FP-R7) — cloud storage on the web: Settings → Connected storage and
@@ -45,8 +56,35 @@ export async function startConnect(api: CloudApi, provider: CloudProviderId, ret
 
 // ── Settings → Connected storage ─────────────────────────────────────────────
 
-export function CloudStorageSection({ api = cloudApi, go = navigateTo }: { api?: CloudApi; go?: (url: string) => void } = {}) {
+/** A6 R-3 — the settings reads/writes the switch goes through (injected in tests). */
+export interface SaveBackSettingsApi {
+  settings: () => Promise<SignMeSettings>;
+  updateSettings: (patch: Partial<SignMeSettings>) => Promise<SignMeSettings>;
+}
+
+export function CloudStorageSection({
+  api = cloudApi,
+  go = navigateTo,
+  settingsApi = savedMarksApi,
+}: { api?: CloudApi; go?: (url: string) => void; settingsApi?: SaveBackSettingsApi } = {}) {
   const { pathname } = useLocation();
+  const [saveBack, setSaveBack] = useState<boolean | null>(null);
+  useEffect(() => {
+    settingsApi.settings().then(
+      (s) => setSaveBack(s.cloud_save_back !== false),
+      () => setSaveBack(null),
+    );
+  }, [settingsApi]);
+  const toggleSaveBack = async (on: boolean) => {
+    const before = saveBack;
+    setSaveBack(on);
+    try {
+      await settingsApi.updateSettings({ cloud_save_back: on });
+    } catch (e) {
+      setSaveBack(before);
+      setError(errorMessage(e));
+    }
+  };
   const result = useConnectResult();
   const [rows, setRows] = useState<CloudProviderRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -134,6 +172,18 @@ export function CloudStorageSection({ api = cloudApi, go = navigateTo }: { api?:
               </li>
             ))}
           </ul>
+        ) : null}
+        {/* A6 R-3 — save signed copies back to where the document came from (default on). */}
+        {rows !== null && rows.length > 0 && saveBack !== null ? (
+          <label className="sg-settings-row" data-testid="cloud-save-back" style={{ marginTop: 12 }}>
+            <Check checked={saveBack} onChange={(e) => void toggleSaveBack(e.target.checked)} />
+            <span>
+              {CLOUD_STORAGE_COPY.save_back_label}
+              <span className="sg-help" style={{ display: 'block' }}>
+                {CLOUD_STORAGE_COPY.save_back_hint}
+              </span>
+            </span>
+          </label>
         ) : null}
       </div>
     </section>
@@ -292,6 +342,16 @@ export function CloudExportButton({ envelopeId, api = cloudApi, go = navigateTo 
   const [choosing, setChoosing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(result !== null && result.status !== 'connected' ? connectNotice(result)?.text ?? null : null);
+  // A6 R-5 — what was saved already (and any auto-save), per provider.
+  const [copies, setCopies] = useState<readonly CloudCopyView[]>([]);
+  const loadCopies = useCallback(() => {
+    if (offered.length === 0) return;
+    api.copies(envelopeId).then(
+      (c) => setCopies(c.providers),
+      () => setCopies([]),
+    );
+  }, [api, envelopeId, offered.length]);
+  useEffect(loadCopies, [loadCopies]);
 
   useEffect(() => {
     if (!open) return;
@@ -318,7 +378,8 @@ export function CloudExportButton({ envelopeId, api = cloudApi, go = navigateTo 
     try {
       const out = await api.exportExecuted(envelopeId, p, folder_id);
       close();
-      toast(CLOUD_STORAGE_COPY.saved(p, out.folder.name));
+      toast(cloudSavedMessage(p, out.folder.name, out.saved));
+      loadCopies();
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) setProvider(null);
       setError(errorMessage(e));
@@ -338,13 +399,30 @@ export function CloudExportButton({ envelopeId, api = cloudApi, go = navigateTo 
 
   return (
     <>
+      {copies.map((c) => {
+        const line = cloudCopyLine(c);
+        if (line === null) return null;
+        return (
+          <span key={c.provider} role="status" data-testid={`cloud-copy-${c.provider}`} className={line.tone === 'error' ? 'sg-help sg-bad' : 'sg-help'}>
+            {line.text}
+            {line.url !== null ? (
+              <>
+                {' · '}
+                <a href={line.url} target="_blank" rel="noopener noreferrer">
+                  {CLOUD_STORAGE_COPY.open}
+                </a>
+              </>
+            ) : null}
+          </span>
+        );
+      })}
       <Btn onClick={() => setOpen(true)} disabled={busy} data-testid="save-to-cloud">
         Save to…
       </Btn>
       <Dialog
         open={open}
         onOpenChange={(o) => (o ? setOpen(true) : close())}
-        title={provider === null ? 'Save the signed copy' : CLOUD_STORAGE_COPY.save_to(provider.provider)}
+        title={provider === null ? 'Save the signed copy' : cloudSaveActionLabel(provider.provider, copies)}
         size="md"
         footer={
           <>
@@ -382,7 +460,7 @@ export function CloudExportButton({ envelopeId, api = cloudApi, go = navigateTo 
               {CLOUD_STORAGE_COPY.save_folder_default}
             </p>
             <Btn variant="primary" disabled={busy} onClick={() => void save(provider.provider)} data-testid="cloud-save-default">
-              Save to “{CLOUD_EXPORT_FOLDER}”
+              {copies.some((c) => c.provider === provider.provider && c.saved !== null) ? cloudSaveActionLabel(provider.provider, copies) : `Save to “${CLOUD_EXPORT_FOLDER}”`}
             </Btn>
             {provider.folder_choice ? (
               <LinkBtn disabled={busy} onClick={() => setChoosing(true)} data-testid="cloud-choose-folder">

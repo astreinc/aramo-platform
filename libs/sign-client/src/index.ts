@@ -545,8 +545,12 @@ export {
   cloudProvidersOf,
   cloudConnectResultOf,
   signedCopyName,
+  cloudCopyLine,
+  cloudSaveActionLabel,
+  cloudSavedMessage,
   type CloudProviderId,
   type CloudConnectResult,
+  type CloudCopyView,
 } from './lib/cloud-storage.js';
 // SIGN-FREE-PARITY-1 A3 — the cloud picker's rules (selectable files, order, selection cap, views, copy).
 export {

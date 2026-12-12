@@ -133,4 +133,11 @@ export class SignCloudStorageController {
   ) {
     return this.run(requestId, () => this.cloud.exportExecuted(auth, id, body, requestId));
   }
+
+  // SIGN-FREE-PARITY-1 A6 R-5 — the caller's saved copies and auto-saves of one envelope.
+  @Get('envelopes/:id/cloud-copies')
+  @EsignSenderBoundary(ESIGN_READ_SCOPE)
+  cloudCopies(@AuthContext() auth: AuthContextType, @RequestId() requestId: string, @Param('id') id: string) {
+    return this.run(requestId, () => this.cloud.cloudCopies(auth, id, requestId));
+  }
 }

@@ -772,6 +772,10 @@ services:
       - SIGN_CLOUD_DROPBOX_CLIENT_SECRET
       - SIGN_CLOUD_BOX_CLIENT_ID
       - SIGN_CLOUD_BOX_CLIENT_SECRET
+      # SIGN-FREE-PARITY-1 A6 R-2 — save signed copies back to the cloud a document came from.
+      # OFF unless SIGN_CLOUD_SAVE_BACK_ENABLED=1; SIGN_CLOUD_SAVE_BACK_INTERVAL_MS default 30000.
+      - SIGN_CLOUD_SAVE_BACK_ENABLED
+      - SIGN_CLOUD_SAVE_BACK_INTERVAL_MS
       # Aramo Sign Mobile M-A12 W1-E.3 — the support address app issues are emailed to (no
       # default). Unset ⇒ "Report app issue" is OFF (503 app_issues_unavailable).
       - SIGN_APP_ISSUE_EMAIL

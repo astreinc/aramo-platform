@@ -129,4 +129,21 @@ export class BoxClient implements CloudDriveClient {
     }
     throw new CloudProviderError('failed', 409, 'no free file name');
   }
+
+  async replace(file_id: string, bytes: Uint8Array, content_type: string) {
+    // A new version of the same file (Box keeps the earlier one in its version history).
+    const form = new FormData();
+    const copy = new Uint8Array(bytes.byteLength);
+    copy.set(bytes);
+    form.append('file', new Blob([copy.buffer], { type: content_type }), 'file.pdf');
+    const res = await call(this.fetchFn, `https://upload.box.com/api/2.0/files/${encodeURIComponent(file_id)}/content?fields=id,name`, {
+      method: 'POST',
+      headers: bearer(this.token),
+      body: form,
+    });
+    const b = await json<{ entries?: BoxItem[] }>(res);
+    const f = b.entries?.[0];
+    if (f === undefined) throw new CloudProviderError('failed', null, 'upload did not finish');
+    return { id: f.id, name: f.name, web_url: `https://app.box.com/file/${encodeURIComponent(f.id)}` };
+  }
 }

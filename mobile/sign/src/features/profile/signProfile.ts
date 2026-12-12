@@ -161,6 +161,8 @@ export function asSettings(v: unknown): SignSettings {
       ? (df as DateFormat)
       : DEFAULT_SETTINGS.date_format,
     default_field_size: fs === 'S' || fs === 'M' || fs === 'L' ? fs : DEFAULT_SETTINGS.default_field_size,
+    // A6 R-3 — kept only when the server sends it (absent: the app sends nothing, the stored value stays).
+    ...(typeof o['cloud_save_back'] === 'boolean' ? { cloud_save_back: o['cloud_save_back'] } : {}),
   };
 }
 

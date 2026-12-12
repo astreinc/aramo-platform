@@ -20,6 +20,7 @@ interface GFile {
   size?: string;
   modifiedTime?: string;
   webViewLink?: string;
+  trashed?: boolean;
 }
 
 /** A Drive query string literal ('…' with \ and ' escaped). */
@@ -124,6 +125,18 @@ export class GoogleDriveClient implements CloudDriveClient {
       body: bodyOf(concatBytes([head, bytes, tail])),
     });
     const f = await json<GFile>(res);
+    return { id: f.id, name: f.name, web_url: f.webViewLink ?? null };
+  }
+
+  async replace(file_id: string, bytes: Uint8Array, content_type: string) {
+    // drive.file may update a file this app created. A trashed file counts as deleted.
+    const res = await call(this.fetchFn, `${UPLOAD}/${encodeURIComponent(file_id)}?uploadType=media&fields=id,name,webViewLink,trashed`, {
+      method: 'PATCH',
+      headers: bearer(this.token, { 'Content-Type': content_type }),
+      body: bodyOf(bytes),
+    });
+    const f = await json<GFile>(res);
+    if (f.trashed === true) throw new CloudProviderError('not_found', null, 'in the trash');
     return { id: f.id, name: f.name, web_url: f.webViewLink ?? null };
   }
 }

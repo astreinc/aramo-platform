@@ -44,7 +44,7 @@ import {
 
 export const PROFILE_OPTIONAL_FIELDS = ['title', 'company', 'address_line1', 'address_line2', 'city', 'region', 'postal_code', 'country', 'phone'] as const;
 const PROFILE_FIELDS = new Set<string>(['display_name', ...PROFILE_OPTIONAL_FIELDS]);
-const SETTINGS_FIELDS = new Set<string>(['date_format', 'default_field_size', 'offer_saved_signature_on_links']);
+const SETTINGS_FIELDS = new Set<string>(['date_format', 'default_field_size', 'offer_saved_signature_on_links', 'cloud_save_back']);
 const APP_ISSUE_FIELDS = new Set<string>(['message', 'app_version', 'os', 'os_version', 'device_model', 'screen']);
 export const DISPLAY_NAME_MAX = 120;
 export const PROFILE_FIELD_MAX = 200;
@@ -123,7 +123,17 @@ export function validateSettings(body: unknown, requestId: string): SignUserSett
   if (offer !== undefined && typeof offer !== 'boolean') {
     throw bad(requestId, 'offer_saved_signature_on_links must be true or false', 'invalid_offer_saved_signature_on_links', 'offer_saved_signature_on_links');
   }
-  return { date_format: df as SignDateFormat, default_field_size: fs as SignFieldSize, ...(offer !== undefined ? { offer_saved_signature_on_links: offer } : {}) };
+  // SIGN-FREE-PARITY-1 A6 R-3 — optional the same way.
+  const saveBack = o['cloud_save_back'];
+  if (saveBack !== undefined && typeof saveBack !== 'boolean') {
+    throw bad(requestId, 'cloud_save_back must be true or false', 'invalid_cloud_save_back', 'cloud_save_back');
+  }
+  return {
+    date_format: df as SignDateFormat,
+    default_field_size: fs as SignFieldSize,
+    ...(offer !== undefined ? { offer_saved_signature_on_links: offer } : {}),
+    ...(saveBack !== undefined ? { cloud_save_back: saveBack } : {}),
+  };
 }
 
 export interface AppIssueInput {

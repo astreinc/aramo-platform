@@ -325,6 +325,11 @@ export {
   type CloudConnectionRow,
   type CloudOAuthStateRow,
   type CloudTokenWrite,
+  type CloudAutoSaveRow,
+  type CloudAutoSaveStatus,
+  type CloudSavedBy,
+  type CloudSavedCopyRow,
+  type CloudSavedCopyWrite,
 } from './lib/cloud-storage/sign-cloud-storage.repository.js';
 
 // Aramo Sign Mobile — envelope contracts: revision preconditions, reminder limits,

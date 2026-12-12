@@ -48,11 +48,14 @@ export interface SignUserSettingsValue {
   default_field_size: SignFieldSize;
   // M-A15 §5 — offer the saved signature on emailed signing links (default true).
   offer_saved_signature_on_links: boolean;
+  // SIGN-FREE-PARITY-1 A6 R-3 — save signed copies back to the cloud a document came from (default true).
+  cloud_save_back: boolean;
 }
 
-// M-A15 §5 — a PUT may leave the new setting out (clients that send only the first two).
-export type SignUserSettingsWrite = Omit<SignUserSettingsValue, 'offer_saved_signature_on_links'> & {
+// M-A15 §5 / A6 R-3 — a PUT may leave the optional settings out (older clients keep the stored value).
+export type SignUserSettingsWrite = Omit<SignUserSettingsValue, 'offer_saved_signature_on_links' | 'cloud_save_back'> & {
   offer_saved_signature_on_links?: boolean;
+  cloud_save_back?: boolean;
 };
 
 export interface SignUserDataCounts {
@@ -113,19 +116,21 @@ export class SignUserProfileRepository {
       date_format: (SIGN_DATE_FORMATS as readonly string[]).includes(r?.date_format ?? '') ? (r?.date_format as SignDateFormat) : DEFAULT_SIGN_DATE_FORMAT,
       default_field_size: (SIGN_FIELD_SIZES as readonly string[]).includes(r?.default_field_size ?? '') ? (r?.default_field_size as SignFieldSize) : DEFAULT_SIGN_FIELD_SIZE,
       offer_saved_signature_on_links: r?.offer_saved_signature_on_links ?? true,
+      cloud_save_back: r?.cloud_save_back ?? true,
     };
   }
 
   async putSettings(tenant_id: string, user_id: string, value: SignUserSettingsWrite): Promise<SignUserSettingsValue> {
     const now = new Date();
-    // An omitted offer_saved_signature_on_links keeps the stored value (default true).
-    const { offer_saved_signature_on_links: offer, ...rest } = value;
+    // An omitted optional setting keeps the stored value (default true).
+    const { offer_saved_signature_on_links: offer, cloud_save_back: saveBack, ...rest } = value;
+    const optional = { ...(offer !== undefined ? { offer_saved_signature_on_links: offer } : {}), ...(saveBack !== undefined ? { cloud_save_back: saveBack } : {}) };
     const r = await this.prisma.signUserSettings.upsert({
       where: { tenant_id_user_id: { tenant_id, user_id } },
-      create: { tenant_id, user_id, ...rest, ...(offer !== undefined ? { offer_saved_signature_on_links: offer } : {}), created_at: now, updated_at: now },
-      update: { ...rest, ...(offer !== undefined ? { offer_saved_signature_on_links: offer } : {}), updated_at: now },
+      create: { tenant_id, user_id, ...rest, ...optional, created_at: now, updated_at: now },
+      update: { ...rest, ...optional, updated_at: now },
     });
-    return { ...rest, offer_saved_signature_on_links: r.offer_saved_signature_on_links };
+    return { ...rest, offer_saved_signature_on_links: r.offer_saved_signature_on_links, cloud_save_back: r.cloud_save_back };
   }
 
   // M-A15 §3.3 — whether this user offers their saved signature on emailed links.

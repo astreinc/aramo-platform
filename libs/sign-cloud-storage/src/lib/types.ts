@@ -76,6 +76,11 @@ export interface CloudDriveClient {
   folder(folder_id: string): Promise<CloudFolder>;
   /** Add a new file; an existing file of the same name is never replaced. */
   upload(folder: CloudFolder, name: string, bytes: Uint8Array, content_type: string): Promise<CloudSaved>;
+  /**
+   * SIGN-FREE-PARITY-1 A6 R-4 — replace the content of a file this app saved earlier (same file,
+   * same place). CloudProviderError('not_found') when it was deleted (or is in the trash).
+   */
+  replace(file_id: string, bytes: Uint8Array, content_type: string): Promise<CloudSaved>;
 }
 
 export type CloudProviderErrorKind = 'unauthorized' | 'not_found' | 'too_large' | 'forbidden' | 'failed';

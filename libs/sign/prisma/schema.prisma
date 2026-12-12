@@ -1620,6 +1620,8 @@ model SignUserSettings {
   default_field_size String   @default("M")
   // M-A15 §5 — offer this user's saved signature on emailed signing links (§3.2).
   offer_saved_signature_on_links Boolean @default(true)
+  // SIGN-FREE-PARITY-1 A6 R-3 — save signed copies back to the cloud a document came from.
+  cloud_save_back    Boolean  @default(true)
   created_at         DateTime @default(now()) @db.Timestamptz
   updated_at         DateTime @default(now()) @db.Timestamptz
 
@@ -1705,6 +1707,64 @@ model SignCloudConnection {
   last_used_at             DateTime? @db.Timestamptz
 
   @@unique([tenant_id, user_id, provider], map: "SignCloudConnection_owner_provider_key")
+  @@schema("sign")
+}
+
+// SIGN-FREE-PARITY-1 A6 R-1 — an envelope document added from a cloud provider by this user.
+// No file id or name: the source is never written to. Convenience data.
+model SignCloudDocumentOrigin {
+  document_id String   @id @db.Uuid
+  tenant_id   String   @db.Uuid
+  envelope_id String   @db.Uuid
+  user_id     String   @db.Uuid
+  provider    String
+  created_at  DateTime @default(now()) @db.Timestamptz
+
+  @@index([tenant_id, envelope_id], map: "SignCloudDocumentOrigin_envelope_idx")
+  @@index([tenant_id, user_id], map: "SignCloudDocumentOrigin_owner_idx")
+  @@schema("sign")
+}
+
+// SIGN-FREE-PARITY-1 A6 R-2 — one auto-save job per (envelope, provider).
+// CHECK status: PENDING|DONE|SKIPPED|FAILED. Convenience data.
+model SignCloudAutoSave {
+  id              String    @id @db.Uuid
+  tenant_id       String    @db.Uuid
+  envelope_id     String    @db.Uuid
+  user_id         String    @db.Uuid
+  provider        String
+  status          String    @default("PENDING")
+  attempts        Int       @default(0)
+  next_attempt_at DateTime  @default(now()) @db.Timestamptz
+  leased_until    DateTime? @db.Timestamptz
+  reason          String?
+  created_at      DateTime  @default(now()) @db.Timestamptz
+  updated_at      DateTime  @default(now()) @db.Timestamptz
+
+  @@unique([tenant_id, envelope_id, provider], map: "SignCloudAutoSave_envelope_provider_key")
+  @@index([status, next_attempt_at], map: "SignCloudAutoSave_due_idx")
+  @@index([tenant_id, user_id], map: "SignCloudAutoSave_owner_idx")
+  @@schema("sign")
+}
+
+// SIGN-FREE-PARITY-1 A6 R-4 — the file a save made, per (envelope, user, provider, envelope
+// document); saving again replaces its content. CHECK saved_by: AUTO|MANUAL. Convenience data.
+model SignCloudSavedCopy {
+  id          String   @id @db.Uuid
+  tenant_id   String   @db.Uuid
+  envelope_id String   @db.Uuid
+  user_id     String   @db.Uuid
+  provider    String
+  document_id String   @db.Uuid
+  file_id     String
+  folder_id   String
+  name        String
+  web_url     String?
+  saved_by    String
+  saved_at    DateTime @default(now()) @db.Timestamptz
+
+  @@unique([tenant_id, envelope_id, user_id, provider, document_id], map: "SignCloudSavedCopy_document_key")
+  @@index([tenant_id, user_id, provider], map: "SignCloudSavedCopy_owner_idx")
   @@schema("sign")
 }
 

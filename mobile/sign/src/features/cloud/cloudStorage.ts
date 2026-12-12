@@ -11,6 +11,7 @@ import {
   cloudConnectResultOf,
   cloudProvidersOf,
   googlePickerResultOf,
+  type CloudCopyView,
   type CloudProviderId,
   type GooglePickerResult,
 } from '@aramo/sign-client';
@@ -27,7 +28,11 @@ export type CloudExportResult = components['schemas']['CloudExportResult'];
 /** Where sign-service sends the app back (the app's registered URL scheme). */
 export const CLOUD_APP_RETURN_URL = 'aramosign://cloud-storage';
 
-export const cloudKeys = { all: ['sign', 'cloud-storage'] as const };
+export const cloudKeys = {
+  all: ['sign', 'cloud-storage'] as const,
+  /** A6 R-5 — one envelope's saved copies (under `all`, so a disconnect refreshes them too). */
+  copies: (envelopeId: string) => ['sign', 'cloud-storage', 'copies', envelopeId] as const,
+};
 
 export { cloudProvidersOf, CLOUD_STORAGE_COPY };
 
@@ -87,6 +92,15 @@ export async function saveSignedCopyToCloud(workspace: WorkspaceClient, envelope
   });
   if (!r.data) throw new Error('empty cloud export response');
   return r.data;
+}
+
+/** A6 R-5 — the caller's saved copies and auto-saves of one envelope. */
+export async function loadCloudCopies(workspace: WorkspaceClient, envelopeId: string): Promise<CloudCopyView[]> {
+  const r = await workspace.request<components['schemas']['CloudCopies']>({
+    method: 'GET',
+    path: fillPath('/v1/sign/sender/envelopes/{id}/cloud-copies', { id: envelopeId }),
+  });
+  return Array.isArray(r.data?.providers) ? (r.data.providers as CloudCopyView[]) : [];
 }
 
 /**

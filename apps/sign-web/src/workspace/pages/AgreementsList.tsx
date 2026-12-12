@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Dialog, Input } from '@aramo/fe-foundation';
 import {
@@ -698,17 +699,18 @@ export function AgreementsList({ folder, headActions }: { folder?: { id: string;
         </div>
       ) : null}
 
-      {/* Bulk actions for the selected rows (§3.7). */}
-      {picked.length > 0 ? (
-        <div className="sg-card" style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '8px 12px', marginBottom: 10 }} data-testid="bulk-bar">
-          <strong>{picked.length} selected</strong>
+      {/* §3.7 header actions — always shown above a non-empty list (PO 2026-12-12), greyed out
+          until a row is selected, so the bulk actions are found without ticking a row first. */}
+      {rows.length > 0 ? (
+        <div className="sg-card" style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '8px 12px', marginBottom: 10, flexWrap: 'wrap' }} data-testid="bulk-bar">
+          {picked.length > 0 ? <strong>{picked.length} selected</strong> : <span className="sg-muted">{BULK_HINT}</span>}
           {deletedView ? (
-            <Btn size="sm" disabled={busy || !picked.some(canRestore)} onClick={() => void Promise.all(picked.filter(canRestore).map(restore))} data-testid="bulk-restore">
+            <Btn size="sm" disabled={busy || picked.length === 0 || !picked.some(canRestore)} onClick={() => void Promise.all(picked.filter(canRestore).map(restore))} data-testid="bulk-restore">
               Restore
             </Btn>
           ) : (
             <>
-              <Btn size="sm" disabled={busy} onClick={() => setMoving(picked.map(targetOf).filter((t): t is FolderTarget => t !== null))} data-testid="bulk-move">
+              <Btn size="sm" disabled={busy || picked.length === 0} onClick={() => setMoving(picked.map(targetOf).filter((t): t is FolderTarget => t !== null))} data-testid="bulk-move">
                 <Icon name="folder" /> Move
               </Btn>
               <Btn size="sm" disabled={busy || !picked.some(canDelete)} onClick={() => setPending({ action: 'bulk-delete', rows: picked.filter(canDelete) })} data-testid="bulk-delete">
@@ -719,7 +721,7 @@ export function AgreementsList({ folder, headActions }: { folder?: { id: string;
               </Btn>
             </>
           )}
-          <LinkBtn onClick={() => setSelected(new Set())}>Clear selection</LinkBtn>
+          {picked.length > 0 ? <LinkBtn onClick={() => setSelected(new Set())}>Clear selection</LinkBtn> : null}
         </div>
       ) : null}
 
@@ -884,35 +886,79 @@ function SenderPop({ query, senders, onApply, onCancel }: { query: AgreementsQue
   );
 }
 
-/** The row "⋮" menu. */
+/** The words in the header-actions bar while nothing is selected. */
+export const BULK_HINT = 'Select agreements to move, delete or download them.';
+
+const MENU_GAP = 4;
+
+/**
+ * The row "⋮" menu. Drawn in a layer over the page (a portal with fixed position), so the
+ * table's scroll frame never clips it; it opens upward when there is no room below
+ * (UAT 2026-12-12: "Delete draft" was cut off under a one-row list).
+ */
 function RowMenu({ label, testId, items }: { label: string; testId: string; items: ReactNode[] }) {
   const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
+  const [place, setPlace] = useState<CSSProperties | null>(null);
+  const anchor = useRef<HTMLDivElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!open || anchor.current === null) return;
+    const r = anchor.current.getBoundingClientRect();
+    const h = menu.current?.offsetHeight ?? 0;
+    const below = window.innerHeight - r.bottom;
+    const up = below < h + MENU_GAP * 2 && r.top > below;
+    setPlace({
+      position: 'fixed',
+      right: Math.max(8, window.innerWidth - r.right),
+      ...(up ? { bottom: window.innerHeight - r.top + MENU_GAP } : { top: r.bottom + MENU_GAP }),
+    });
+  }, [open]);
   useEffect(() => {
     if (!open) return undefined;
     const onDoc = (e: MouseEvent) => {
-      if (ref.current !== null && !ref.current.contains(e.target as Node)) setOpen(false);
+      const t = e.target as Node;
+      if (anchor.current?.contains(t) || menu.current?.contains(t)) return;
+      setOpen(false);
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setOpen(false);
     };
+    // The menu stays put while the page moves: close it instead of leaving it behind.
+    const onMove = () => setOpen(false);
     document.addEventListener('mousedown', onDoc);
     document.addEventListener('keydown', onKey);
+    window.addEventListener('resize', onMove);
+    window.addEventListener('scroll', onMove, true);
     return () => {
       document.removeEventListener('mousedown', onDoc);
       document.removeEventListener('keydown', onKey);
+      window.removeEventListener('resize', onMove);
+      window.removeEventListener('scroll', onMove, true);
     };
   }, [open]);
+  useEffect(() => {
+    if (!open) setPlace(null);
+  }, [open]);
   return (
-    <div className="sg-anchor" ref={ref}>
+    <div className="sg-anchor" ref={anchor}>
       <LinkBtn aria-label={`More actions for ${label}`} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)} data-testid={testId}>
         ⋮
       </LinkBtn>
-      {open ? (
-        <div className="sg-pop" role="menu" style={{ top: 30, width: 240, textAlign: 'left' }} onClick={() => setOpen(false)}>
-          {items}
-        </div>
-      ) : null}
+      {open
+        ? createPortal(
+            <div
+              ref={menu}
+              className="sg-pop"
+              role="menu"
+              // Measured hidden first, then placed (no flash in the wrong spot).
+              style={{ width: 240, textAlign: 'left', zIndex: 1000, ...(place ?? { position: 'fixed', top: 0, right: 0, visibility: 'hidden' }) }}
+              onClick={() => setOpen(false)}
+            >
+              {items}
+            </div>,
+            document.body,
+          )
+        : null}
     </div>
   );
 }
