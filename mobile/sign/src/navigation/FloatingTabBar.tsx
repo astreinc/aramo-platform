@@ -15,25 +15,16 @@ import { PLUS_SIZE, PlusMenu } from '../features/shell/PlusMenu';
 import { SelfSignEntrySheet } from '../features/selfSign/SelfSignEntrySheet';
 import { plusActions } from '../features/shell/shellModel';
 import { useTheme } from '../theme';
+import { BAR_HEIGHT, BAR_TOP_PAD, barBottom } from './floatingBarSpace';
 import type { MainTabParamList } from './types';
 
-const BAR_HEIGHT = 62;
-const BAR_TOP_PAD = 10;
 
 const TAB_META: Record<keyof MainTabParamList, { label: string; icon: 'home' | 'agreements' }> = {
   Home: { label: 'Home', icon: 'home' },
   Agreements: { label: 'Agreements', icon: 'agreements' },
 };
 
-function barBottom(insetBottom: number): number {
-  return Math.max(insetBottom, 12) + 6;
-}
-
-/** Bottom padding a tab screen's scroll content needs to clear the floating bar. */
-export function useFloatingBarSpace(): number {
-  const insets = useSafeAreaInsets();
-  return barBottom(insets.bottom) + BAR_HEIGHT + BAR_TOP_PAD + 12;
-}
+export { useFloatingBarSpace } from './floatingBarSpace';
 
 export function FloatingTabBar({ state, navigation }: BottomTabBarProps) {
   const t = useTheme();

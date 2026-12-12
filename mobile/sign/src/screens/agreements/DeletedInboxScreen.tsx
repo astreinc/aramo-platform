@@ -11,7 +11,6 @@
 import { DELETED_GROUPS_COPY, ENVELOPE_DELETE_COPY, senderActionsOf } from '@aramo/sign-client';
 import { type ReactNode } from 'react';
 import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { OfflineBanner } from '../../components/Banner';
 import { Button } from '../../components/Button';
@@ -19,6 +18,7 @@ import { Card } from '../../components/Card';
 import { DELETED_COPY } from '../../features/inbox/deletedInbox';
 import type { InboxItem, SenderListItem } from '../../features/inbox/types';
 import { EmptyState } from '../../features/inbox/ui';
+import { useFloatingBarSpace } from '../../navigation/floatingBarSpace';
 import { useTheme } from '../../theme';
 
 const SENT_STATUS: Record<string, string> = {
@@ -59,7 +59,7 @@ export function DeletedInboxView({
 }) {
   const t = useTheme();
   // UAT AND (bottom spacing) — keep the last actions above Android's navigation bar.
-  const insets = useSafeAreaInsets();
+  const barSpace = useFloatingBarSpace();
   const showSent = sent !== undefined && sent.items !== null;
   const body = { color: t.color.textSecondary, fontSize: 14, lineHeight: 20, fontFamily: t.font.family } as const;
   const heading = { color: t.color.text, fontSize: 17, fontWeight: '700', fontFamily: t.font.family } as const;
@@ -87,7 +87,8 @@ export function DeletedInboxView({
   return (
     <ScrollView
       style={{ flex: 1, backgroundColor: t.color.screen }}
-      contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 16 + insets.bottom }}
+      // UAT Ap-528 — room for the floating tab bar, as the Agreements list, so the last Restore stays tappable.
+      contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: barSpace }}
       refreshControl={onRefresh ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} /> : undefined}
     >
       {!online ? <OfflineBanner /> : null}
