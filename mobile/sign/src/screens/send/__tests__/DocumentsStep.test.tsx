@@ -1,4 +1,4 @@
-// Step 1 + Add documents sheet (M-A4 §5): Scan · Photos · Templates (only when the
+// Step 1 + Add documents sheet (M-A4 §5; one v2 sheet per M-A14-A1): Scan · Photos · Templates (only when the
 // backend allows) · Files; PDF only; no email-in, cloud or AI tiles; every source adds
 // its document through the Send flow controller.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -133,7 +133,7 @@ describe('Step 1 with the sheet', () => {
     const c = controller();
     await c.open();
     renderStep(c);
-    expect(screen.getByRole('header', { name: 'Add documents' })).toBeTruthy();
+    expect(screen.getByRole('header', { name: 'Add Documents' })).toBeTruthy();
     expect(screen.getByLabelText('Scan')).toBeTruthy();
     expect(screen.getByLabelText('Photos')).toBeTruthy();
     expect(screen.getByLabelText('Files')).toBeTruthy();
@@ -188,7 +188,7 @@ describe('Step 1 with the sheet', () => {
       fireEvent.press(screen.getByLabelText('Files'));
     });
     expect(await screen.findByText(STORAGE_FULL)).toBeTruthy();
-    expect(screen.getByRole('header', { name: 'Add documents' })).toBeTruthy();
+    expect(screen.getByRole('header', { name: 'Add Documents' })).toBeTruthy();
     expect(onPicked).not.toHaveBeenCalled();
     expect(c.snapshot.draft!.payload.documents).toHaveLength(0);
   });
@@ -228,5 +228,47 @@ describe('the Add documents sheet has no upload options', () => {
     expect(screen.queryByTestId('upload-opt-apply_text_tags')).toBeNull();
     expect(screen.queryByText('When uploading')).toBeNull();
     expect(c.uploadOptions).toEqual({ importFields: false, applyTextTags: false });
+  });
+});
+
+// M-A14-A1 — the Send flow uses the app's one Add Documents sheet (the M-A14 v2 presentation).
+describe('M-A14-A1 — one Add Documents sheet', () => {
+  it('is the v2 sheet: header, ⓘ and ✕; no "Close" text button and no caption under the grid', async () => {
+    const c = controller();
+    await c.open();
+    renderStep(c);
+    expect(screen.getByTestId('add-docs-sheet')).toBeTruthy();
+    expect(screen.getByRole('header', { name: 'Add Documents' })).toBeTruthy();
+    expect(screen.getByTestId('add-docs-info')).toBeTruthy();
+    expect(screen.getByTestId('add-docs-close')).toBeTruthy();
+    expect(screen.queryByText('Close')).toBeNull();
+    expect(screen.queryByText(`Files: ${FILES_NOTE}.`)).toBeNull();
+  });
+
+  it('ⓘ lists each tile, with the Files note', async () => {
+    const c = controller();
+    await c.open();
+    renderStep(c);
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('add-docs-info'));
+    });
+    expect(screen.getByTestId('add-docs-info-body')).toBeTruthy();
+    expect(screen.getByText(`Files · ${FILES_NOTE}`)).toBeTruthy();
+  });
+
+  it('Templates opens the Templates list in its own sheet; Back returns to Add Documents', async () => {
+    const c = controller();
+    await c.open();
+    renderStep(c, { templatesEnabled: true });
+    await act(async () => {
+      fireEvent.press(screen.getByLabelText('Templates'));
+    });
+    expect(await screen.findByTestId('add-docs-templates-back', {}, { timeout: 2000 })).toBeTruthy();
+    expect(screen.queryByTestId('add-docs-sheet')).toBeNull();
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('add-docs-templates-back'));
+    });
+    expect(await screen.findByTestId('add-docs-sheet', {}, { timeout: 2000 })).toBeTruthy();
+    expect(screen.queryByTestId('add-docs-templates-back')).toBeNull();
   });
 });
