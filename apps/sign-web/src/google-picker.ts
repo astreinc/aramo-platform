@@ -1,4 +1,4 @@
-import { CLOUD_PICKER_COPY, pickedFilesOf, type PickedCloudFile } from '@aramo/sign-client';
+import { CLOUD_PICKER_COPY, GOOGLE_PICKER_COPY, pickedFilesOf, type PickedCloudFile } from '@aramo/sign-client';
 
 // SIGN-FREE-PARITY-1 A4 (LOCKED 1029237b) G-3 — Google's own file picker for Google Drive.
 // Aramo asks Google only for drive.file: it reaches the files the user picks here and the files
@@ -25,7 +25,7 @@ interface PickerView {
   setOwnedByMe(b: boolean): PickerView;
   setStarred(b: boolean): PickerView;
   setParent(id: string): PickerView;
-  setLabel?(label: string): PickerView;
+  setLabel(label: string): PickerView;
 }
 interface PickerBuilder {
   setAppId(id: string): PickerBuilder;
@@ -82,42 +82,81 @@ export function loadGooglePicker(win: GoogleWindow = window as GoogleWindow): Pr
   return loading;
 }
 
+/** A5 K-2 — the only policy the picker ever uses: the origin alone, never a path or query. */
+export const PICKER_REFERRER_POLICY = 'strict-origin';
+/** The page's own policy (index.html, nginx): no referrer at all. */
+export const PAGE_REFERRER_POLICY = 'no-referrer';
+
+/**
+ * SIGN-FREE-PARITY-1 A5 (LOCKED 1267b218) K-1 — the ONE place that changes the page's referrer
+ * policy. Google checks the website restriction of the picker key against the Referer, and
+ * sign.aramo.ai sends none (index.html meta + nginx). While Google's picker is open the page sends
+ * the origin only (https://sign.aramo.ai/); the returned function puts the previous policy back
+ * (once). A missing meta tag is added and, on restore, left at the page's `no-referrer` policy —
+ * removing it would leave `strict-origin` in force (A5 D-1).
+ */
+export function allowOriginReferrer(doc: Document = document): () => void {
+  let meta = doc.querySelector<HTMLMetaElement>('meta[name="referrer"]');
+  const previous = meta?.content ?? PAGE_REFERRER_POLICY;
+  if (meta === null) {
+    meta = doc.createElement('meta');
+    meta.name = 'referrer';
+    doc.head.appendChild(meta);
+  }
+  const tag = meta;
+  tag.content = PICKER_REFERRER_POLICY;
+  let restored = false;
+  return () => {
+    if (restored) return;
+    restored = true;
+    tag.content = previous;
+  };
+}
+
 /**
  * Open Google's picker. Resolves with the picked files (at most `max_files`), or null when the
- * user closed it. Views: all files (most recent first), My Drive folders, Shared with me, Starred.
+ * user closed it. Tabs: Recent (all files, newest first), My Drive (folders), Shared with me, Starred.
  */
 export async function pickFromGoogleDrive(settings: GooglePickerSettings, load: () => Promise<GooglePickerNamespace> = loadGooglePicker): Promise<PickedCloudFile[] | null> {
-  const g = await load();
-  const mimes = settings.mime_types.join(',');
-  const all = new g.DocsView(g.ViewId.DOCS).setMimeTypes(mimes);
-  const folders = new g.DocsView(g.ViewId.DOCS).setMimeTypes(mimes).setIncludeFolders(true).setSelectFolderEnabled(false).setParent('root');
-  const shared = new g.DocsView(g.ViewId.DOCS).setMimeTypes(mimes).setOwnedByMe(false);
-  const starred = new g.DocsView(g.ViewId.DOCS).setMimeTypes(mimes).setStarred(true);
-  return new Promise((resolve) => {
-    let picker: { setVisible(v: boolean): void; dispose(): void } | null = null;
-    const builder = new g.PickerBuilder()
-      .setAppId(settings.app_id)
-      .setOAuthToken(settings.access_token)
-      .setDeveloperKey(settings.api_key)
-      .setOrigin(window.location.origin)
-      .setTitle(CLOUD_PICKER_COPY.title('google_drive'))
-      .addView(all)
-      .addView(folders)
-      .addView(shared)
-      .addView(starred)
-      .enableFeature(g.Feature.MULTISELECT_ENABLED)
-      .setMaxItems(settings.max_files)
-      .setCallback((data) => {
-        const action = data[g.Response.ACTION];
-        if (action === g.Action.PICKED) {
-          picker?.dispose();
-          resolve(pickedFilesOf(data[g.Response.DOCUMENTS]).slice(0, settings.max_files));
-        } else if (action === g.Action.CANCEL) {
-          picker?.dispose();
-          resolve(null);
-        }
-      });
-    picker = builder.build();
-    picker.setVisible(true);
-  });
+  // A5 K-1: origin-only referer for Google's script and picker, back to none when it closes
+  // (picked, cancelled, or failed to load or open).
+  const restore = allowOriginReferrer();
+  try {
+    const g = await load();
+    return await new Promise<PickedCloudFile[] | null>((resolve) => {
+      const mimes = settings.mime_types.join(',');
+      const tabs = GOOGLE_PICKER_COPY.tabs;
+      const all = new g.DocsView(g.ViewId.DOCS).setMimeTypes(mimes).setLabel(tabs.recent);
+      const folders = new g.DocsView(g.ViewId.DOCS).setMimeTypes(mimes).setIncludeFolders(true).setSelectFolderEnabled(false).setParent('root').setLabel(tabs.my_drive);
+      const shared = new g.DocsView(g.ViewId.DOCS).setMimeTypes(mimes).setOwnedByMe(false).setLabel(tabs.shared);
+      const starred = new g.DocsView(g.ViewId.DOCS).setMimeTypes(mimes).setStarred(true).setLabel(tabs.starred);
+      let picker: { setVisible(v: boolean): void; dispose(): void } | null = null;
+      const builder = new g.PickerBuilder()
+        .setAppId(settings.app_id)
+        .setOAuthToken(settings.access_token)
+        .setDeveloperKey(settings.api_key)
+        .setOrigin(window.location.origin)
+        .setTitle(CLOUD_PICKER_COPY.title('google_drive'))
+        .addView(all)
+        .addView(folders)
+        .addView(shared)
+        .addView(starred)
+        .enableFeature(g.Feature.MULTISELECT_ENABLED)
+        .setMaxItems(settings.max_files)
+        .setCallback((data) => {
+          const action = data[g.Response.ACTION];
+          if (action === g.Action.PICKED) {
+            picker?.dispose();
+            resolve(pickedFilesOf(data[g.Response.DOCUMENTS]).slice(0, settings.max_files));
+          } else if (action === g.Action.CANCEL) {
+            picker?.dispose();
+            resolve(null);
+          }
+        });
+      picker = builder.build();
+      picker.setVisible(true);
+    });
+  } finally {
+    restore();
+  }
 }

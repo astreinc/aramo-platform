@@ -15958,6 +15958,12 @@
       },
       {
         "excludedBy": "src/**/*.spec.ts",
+        "from": "apps/sign-web/src/google-picker.spec.ts",
+        "project": "aramo-sign-web",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/**/*.spec.ts",
         "from": "apps/sign-web/src/guest/m-a12-fields.spec.ts",
         "project": "aramo-sign-web",
         "status": "excluded"

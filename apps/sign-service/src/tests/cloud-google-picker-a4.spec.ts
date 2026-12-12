@@ -266,3 +266,23 @@ describe('A4 G-5 — the sign.aramo.ai page security policy', () => {
     }
   });
 });
+
+// SIGN-FREE-PARITY-1 A5 (LOCKED 1267b218) K-4 — R-B changes no page policy: every nginx
+// Referrer-Policy and the sign-web page shell stay `no-referrer`; only the web picker code
+// switches to the origin while Google's picker is open (apps/sign-web/src/google-picker.ts).
+describe('A5 K-4 — the page referrer policy stays no-referrer', () => {
+  const root = resolve(__dirname, '../../../..');
+  const template = readFileSync(resolve(root, 'deploy/nginx/templates/aramo.conf.template'), 'utf8');
+
+  it('every nginx Referrer-Policy (workspace, sw.js, manifest, guest, app links, auth host) is no-referrer', () => {
+    const values = [...template.matchAll(/add_header Referrer-Policy "([^"]+)"/g)].map((m) => m[1]);
+    expect(values).toHaveLength(7);
+    expect(new Set(values)).toEqual(new Set(['no-referrer']));
+  });
+
+  it('the sign-web page shell and offline page keep their no-referrer meta', () => {
+    for (const f of ['apps/sign-web/index.html', 'apps/sign-web/public/offline.html']) {
+      expect(readFileSync(resolve(root, f), 'utf8')).toContain('<meta name="referrer" content="no-referrer" />');
+    }
+  });
+});
