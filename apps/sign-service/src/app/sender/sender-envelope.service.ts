@@ -1760,6 +1760,18 @@ export class SenderEnvelopeService {
   // produced, each under the envelope row lock: a concurrent change anywhere in
   // between refuses the send with 412 instead of sending an envelope the caller
   // never saw.
+  // Aramo-Sign-MCP-Phase-2-Directive-v1_0-LOCKED R-9 — the sender's own conditions for sending, for a
+  // send made through an application acting as that person (the Sign API in USER mode). The Sign
+  // API serves organization accounts only, so a Personal account is refused here; a Business user
+  // who owes the Terms in effect is refused exactly as in the workspace send below.
+  async assertPersonMaySendViaApi(auth: AuthContextType, requestId: string): Promise<void> {
+    const tenant = await this.context.tenantOf(auth.tenant_id, requestId);
+    if (tenant.kind === 'PERSONAL') {
+      throw new AramoError('INSUFFICIENT_PERMISSIONS', 'Sending through an application is available to organization accounts only', 403, { requestId, details: { reason: 'personal_account' } });
+    }
+    await this.personal?.assertLegalAccepted(tenant, auth.sub, requestId);
+  }
+
   async send(auth: AuthContextType, envelope_id: string, body: { subject?: unknown }, requestId: string, meta: { ip?: string | null; ifMatch?: string } = {}) {
     const tenant = await this.context.assertCanAuthorTenant(auth, requestId);
     let expected = expectedRevision(auth, meta.ifMatch, envelope_id, requestId);

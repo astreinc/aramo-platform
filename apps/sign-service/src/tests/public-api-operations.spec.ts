@@ -135,3 +135,32 @@ describe('Idempotency-Key (R-3)', () => {
     expect(await code(idem.run({ ...base, key: 'bad key!' }, async () => 'x'))).toBe('invalid_idempotency_key');
   });
 });
+
+// Aramo-Sign-MCP-Phase-2-Directive-v1_0-LOCKED R-9 — one send rule for a person acting through an app.
+describe('sending as a person applies the person’s sending conditions', () => {
+  function sendHarness(refuse = false) {
+    const repo = { getEnvelope: vi.fn(async () => envelope()) };
+    const provider = { sendEnvelope: vi.fn(async () => ({ envelope_id: ENV, status: 'SENT' })) };
+    const senders = {
+      assertPersonMaySendViaApi: vi.fn(async () => {
+        if (refuse) throw Object.assign(new Error('terms'), { code: 'INSUFFICIENT_PERMISSIONS', context: { details: { reason: 'legal_acceptance_required' } } });
+      }),
+    };
+    const svc = new SignApiService(repo as never, provider as never, {} as never, {} as never, {} as never, undefined, undefined, undefined, undefined, senders as never);
+    return { svc, provider, senders };
+  }
+  it('USER mode: checked before sending; a refusal sends nothing', async () => {
+    const ok = sendHarness();
+    await ok.svc.send(auth(), integ(), ENV, 'r');
+    expect(ok.senders.assertPersonMaySendViaApi).toHaveBeenCalledTimes(1);
+    expect(ok.provider.sendEnvelope).toHaveBeenCalledTimes(1);
+    const no = sendHarness(true);
+    expect(await code(no.svc.send(auth(), integ(), ENV, 'r'))).toBe('legal_acceptance_required');
+    expect(no.provider.sendEnvelope).not.toHaveBeenCalled();
+  });
+  it('APPLICATION mode (an app acting alone, e.g. the ATS) is unchanged', async () => {
+    const h = sendHarness(true);
+    await h.svc.send(auth(), integ({ mode: 'APPLICATION' }), ENV, 'r');
+    expect(h.senders.assertPersonMaySendViaApi).not.toHaveBeenCalled();
+  });
+});
