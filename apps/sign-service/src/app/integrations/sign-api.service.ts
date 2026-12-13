@@ -567,7 +567,7 @@ export class SignApiService {
 
 // R-3 — a token with sign:envelope:create may use the organization's templates (the workspace
 // expresses the same permission as document_template:read).
-function withTemplateUse(auth: AuthContextType): AuthContextType {
+export function withTemplateUse(auth: AuthContextType): AuthContextType {
   return auth.scopes.includes(ESIGN_SCOPE.ENVELOPE_CREATE) && !auth.scopes.includes('document_template:read')
     ? { ...auth, scopes: [...auth.scopes, 'document_template:read'] }
     : auth;

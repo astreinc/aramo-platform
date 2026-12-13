@@ -117,6 +117,9 @@ import { SignOAuthAuthorizeService } from './integrations/oauth-authorize.servic
 import { SignPublicApiGate } from './integrations/public-api.gate.js';
 import { SignApiIdempotency } from './integrations/api-idempotency.js';
 import { SignApiHousekeeping } from './integrations/housekeeping.js';
+// Aramo-Sign-MCP-Phase-2-Directive-v1_0-LOCKED — the MCP server, discovery and signed-copy links.
+import { SignAgentCopyController, SignMcpController, SignOAuthMetadataController } from './mcp/mcp.controller.js';
+import { McpToolsService } from './mcp/mcp-tools.service.js';
 import { SignApiRateLimiter } from './integrations/rate-limit.js';
 import { SignWebhookDisabledNotice } from './integrations/webhook-disabled-notice.js';
 import { SignUserGrantTokenService } from './integrations/user-grant-token.service.js';
@@ -365,7 +368,7 @@ import { StripeConnectPaymentProvider } from './payments/stripe-connect-payment.
   // Sign Unified Product S-4 — the Sign token endpoint, the Sign API and the
   // workspace's installation administration.
   // DOC-TEMPLATE-LIB-1 T-5 — the sender's template routes (Documents API over the signed channel).
-  controllers: [EsignProviderController, EsignSignerController, EsignSenderController, EsignSenderTemplatesController, EsignSenderTemplateStudioController, EsignSenderReportsController, EsignBillingController, SignOAuthController, SignOAuthAuthorizeController, SignConnectedAppsController, SignApiController, IntegrationAdminController, RecipientInboxController, SignFoldersController, SignReportController, SignLegalController, SignAccountController, SavedSignatureController, SignMeSigningStatsController, SignMeNotificationsController, SignAppleRevokeController, SignPrivacyRequestController, SignPrivacyPublicController, SignTalentErasureController, SignRetentionController, SignBrandingController, SignBrandingPublicController, SignCustomRolesController, SignSenderMessagingController, SignRecipientVerificationController, SignWhatsAppWebhookController, SignSmsInboundWebhookController, SignIdentityVerificationController, SignPaymentsSenderController, SignPaymentsPublicController, EsignSenderRegulatedController, EsignSignerQesController, SenderPhoneStepUpController, SignCloudStorageController, SignSmsCertificationController, SignUserSmsConsentController, SignupSmsController],
+  controllers: [EsignProviderController, EsignSignerController, EsignSenderController, EsignSenderTemplatesController, EsignSenderTemplateStudioController, EsignSenderReportsController, EsignBillingController, SignOAuthController, SignOAuthAuthorizeController, SignConnectedAppsController, SignAgentCopyController, SignApiController, SignMcpController, SignOAuthMetadataController, IntegrationAdminController, RecipientInboxController, SignFoldersController, SignReportController, SignLegalController, SignAccountController, SavedSignatureController, SignMeSigningStatsController, SignMeNotificationsController, SignAppleRevokeController, SignPrivacyRequestController, SignPrivacyPublicController, SignTalentErasureController, SignRetentionController, SignBrandingController, SignBrandingPublicController, SignCustomRolesController, SignSenderMessagingController, SignRecipientVerificationController, SignWhatsAppWebhookController, SignSmsInboundWebhookController, SignIdentityVerificationController, SignPaymentsSenderController, SignPaymentsPublicController, EsignSenderRegulatedController, EsignSignerQesController, SenderPhoneStepUpController, SignCloudStorageController, SignSmsCertificationController, SignUserSmsConsentController, SignupSmsController],
   providers: [
     NativeAramoSignatureProvider,
     // SIGN-FREE-PARITY-1 S4 — the automatic reminder sweep (needs the provider's dispatch). Off by default.
@@ -400,6 +403,7 @@ import { StripeConnectPaymentProvider } from './payments/stripe-connect-payment.
     SignApiRateLimiter,
     SignApiHousekeeping,
     SignApiIdempotency,
+    McpToolsService,
     SignWebhookDisabledNotice,
     SignOAuthAuthorizeService,
     SignUserGrantTokenService,
