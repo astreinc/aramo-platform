@@ -384,8 +384,11 @@ The first release that contains API-RENAME-1 renames the ATS compose service and
 in place of the normal STEP 6 for that service. It needs separate PO authorization.
 
 1. Before STEP 5, pin the rollback image: `docker tag aramo/api:local aramo/api:rollback-pre-<TARGET_SHA8>`.
-2. STEP 5 builds `ats-service` (image `aramo/ats-service:local`). A box `.env` that sets
-   `ARAMO_API_IMAGE` keeps working (the compose fallback); prefer adding `ARAMO_ATS_IMAGE`.
+2. STEP 5 builds `ats-service` (image `aramo/ats-service:local`). **Trap:** the compose image is
+   `${ARAMO_ATS_IMAGE:-${ARAMO_API_IMAGE:-aramo/ats-service:local}}`, so a box `.env` that still sets
+   `ARAMO_API_IMAGE=aramo/api:local` would keep running the OLD image. Check the key name only
+   (never print values): `grep -c '^ARAMO_API_IMAGE=' .env`. If it is set, add
+   `ARAMO_ATS_IMAGE=aramo/ats-service:local` to `.env` before step 3.
 3. Cut over (a few seconds of ATS downtime):
    ```
    docker stop aramo-prod-api && docker rm aramo-prod-api
