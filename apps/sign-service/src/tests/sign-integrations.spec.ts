@@ -289,7 +289,7 @@ describe('Sign token endpoint', () => {
 function guardWith(row: Record<string, unknown> | null, caps = ['sign']) {
   const repo = { findTokenByHash: vi.fn(async () => row) };
   const entitlements = { getCapabilities: vi.fn(async () => new Set(caps)) };
-  return { guard: new SignApiGuard(repo as never, entitlements as never, OPEN_GATE as never, { touchGrant: vi.fn(async () => undefined) } as never), repo };
+  return { guard: new SignApiGuard(repo as never, entitlements as never, OPEN_GATE as never, { touchGrant: vi.fn(async () => undefined) } as never, { consume: vi.fn(async () => undefined) } as never), repo };
 }
 const RAW = 'sgt_0123456789abcdefghijklmnopqrstuvwxyzABCDEF';
 const tokenRow = (over: Record<string, unknown> = {}) => ({

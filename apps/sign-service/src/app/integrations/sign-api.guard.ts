@@ -4,10 +4,11 @@ import type { AuthContextType } from '@aramo/auth';
 import { RequireScopes, RolesGuard } from '@aramo/authorization';
 import { SignIntegrationRepository, SignUserGrantRepository } from '@aramo/sign';
 import { TenantEntitlementReader } from '@aramo/identity';
-import type { Request } from 'express';
+import type { Request, Response } from 'express';
 
 import { SIGN_API_AUDIENCE, digest } from './credentials.js';
 import { SIGN_API_FEATURE, SignPublicApiGate } from './public-api.gate.js';
+import { SIGN_API_LIMIT_PER_MINUTE, SignApiRateLimiter } from './rate-limit.js';
 
 // Sign Unified Product S-4 — the guard of the Sign API (/v1/sign/api/*). It
 // accepts ONLY an integration access token issued by the Sign token endpoint
@@ -44,6 +45,7 @@ export class SignApiGuard implements CanActivate {
     private readonly entitlements: TenantEntitlementReader,
     private readonly gate: SignPublicApiGate,
     private readonly grants: SignUserGrantRepository,
+    private readonly limiter: SignApiRateLimiter,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -70,6 +72,9 @@ export class SignApiGuard implements CanActivate {
     // Public API Phase 1 (R-7, R-9) — a third-party application needs the switch and the plan
     // on every call, so a plan change or switching off takes effect at once.
     await this.gate.assertThirdParty(inst.application.kind, row.tenant_id, SIGN_API_FEATURE, requestId);
+    // Public API Phase 1 (R-5) — per-installation limit.
+    const http = context.switchToHttp();
+    await this.limiter.consume(`inst:${inst.id}`, SIGN_API_LIMIT_PER_MINUTE, requestId, typeof http.getResponse === 'function' ? http.getResponse<Response>() : undefined);
     if (row.grant_id !== null) void this.grants.touchGrant(row.grant_id).catch(() => undefined);
     req.authContext = {
       sub: row.subject_id,

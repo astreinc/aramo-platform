@@ -3,6 +3,7 @@ import { Injectable, Logger, Optional, type OnApplicationBootstrap, type OnAppli
 // token (emitted via decorator metadata) — a type-only import breaks resolution.
 import { OutboxDeliveryService } from '@aramo/sign';
 
+import { SignApiHousekeeping } from './integrations/housekeeping.js';
 import { SignWebhookDeliveryService } from './integrations/webhook-delivery.service.js';
 
 // E-Sign OC v2 (DEC-B) — lifecycle-managed outbound delivery worker. No
@@ -24,6 +25,8 @@ export class EsignDeliveryWorker implements OnApplicationBootstrap, OnApplicatio
     private readonly delivery: OutboxDeliveryService,
     // Sign Unified Product S-5 — per-subscription webhook deliveries drain on the same tick.
     @Optional() private readonly webhooks?: SignWebhookDeliveryService,
+    // Public API Phase 1 — rate windows, expired codes and refresh tokens.
+    @Optional() private readonly apiHousekeeping?: SignApiHousekeeping,
   ) {}
 
   onApplicationBootstrap(): void {
@@ -49,6 +52,7 @@ export class EsignDeliveryWorker implements OnApplicationBootstrap, OnApplicatio
     try {
       await this.delivery.deliverDueBatch();
       if (this.webhooks !== undefined) await this.webhooks.deliverDueBatch();
+      if (this.apiHousekeeping !== undefined) await this.apiHousekeeping.maybeRun();
     } catch (err) {
       this.logger.warn(`delivery tick failed: ${(err as Error).message}`);
     } finally {

@@ -439,6 +439,8 @@ export const ERROR_CODES = [
   'ESIGN_INSTALLATION_REVOKED',
   // Sign Unified Product S-5 — webhook subscriptions need the service secret key (503).
   'ESIGN_WEBHOOKS_UNAVAILABLE',
+  // Aramo-Sign-Public-API-Phase-1-Directive-v1_0-LOCKED R-5 — per-installation / per-client limits.
+  'ESIGN_RATE_LIMITED',
   // DOC-TEMPLATE-LIB-1 T-5 — the plan capability is not launched (libs/subscription feature availability) (403).
   'ESIGN_FEATURE_NOT_AVAILABLE',
   // Sign Feature-Parity §1.21 — a custom Sign role write that conflicts with the organization's

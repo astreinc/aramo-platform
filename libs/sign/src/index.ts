@@ -276,6 +276,7 @@ export {
   type SignWebhookDeliveryRow,
   // Public API Phase 1 (R-2) — user grants, authorization codes, refresh tokens.
   SignUserGrantRepository,
+  SignApiRateRepository,
   deleteUserGrantsIn,
   type SignUserGrantRow,
   type UserGrantWithApp,

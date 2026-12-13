@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { digest, newClientSecret, pkceMatches } from '../app/integrations/credentials.js';
 import { SignOAuthAuthorizeService, redirectUriAllowed } from '../app/integrations/oauth-authorize.service.js';
 import { SignPublicApiGate } from '../app/integrations/public-api.gate.js';
+import { SignApiRateLimiter } from '../app/integrations/rate-limit.js';
 import { SignUserGrantTokenService } from '../app/integrations/user-grant-token.service.js';
 import { SignFeatureGate } from '../app/sign-feature.gate.js';
 
@@ -278,5 +279,28 @@ describe('token endpoint user grants (R-2)', () => {
     const { svc, grants } = tokenHarness();
     await expect(svc.revoke({ client_id: 'sgc_example', client_secret: SECRET, token: 'sgr_abc' }, 'r')).resolves.toEqual({});
     expect(grants.revokeGrantById).toHaveBeenCalledWith(GRANT_ID);
+  });
+});
+
+describe('rate limits (R-5)', () => {
+  const headers = () => {
+    const h: Record<string, string> = {};
+    return { h, res: { setHeader: (k: string, v: string) => (h[k] = v) } };
+  };
+  it('within the limit: headers only; over it: 429 with Retry-After', async () => {
+    let n = 0;
+    const limiter = new SignApiRateLimiter({ hit: vi.fn(async () => ++n), deleteBefore: vi.fn() } as never);
+    const now = new Date('2026-12-13T10:00:30.000Z');
+    const a = headers();
+    await limiter.consume('inst:x', 2, 'r', a.res, now);
+    expect(a.h).toMatchObject({ 'RateLimit-Limit': '2', 'RateLimit-Remaining': '1', 'RateLimit-Reset': '30' });
+    await limiter.consume('inst:x', 2, 'r', a.res, now);
+    const b = headers();
+    await expect(limiter.consume('inst:x', 2, 'r', b.res, now)).rejects.toMatchObject({ statusCode: 429, code: 'ESIGN_RATE_LIMITED' });
+    expect(b.h['Retry-After']).toBe('30');
+  });
+  it('a counter failure never blocks the request', async () => {
+    const limiter = new SignApiRateLimiter({ hit: vi.fn(async () => { throw new Error('db'); }) } as never);
+    await expect(limiter.consume('inst:x', 1, 'r')).resolves.toBeUndefined();
   });
 });

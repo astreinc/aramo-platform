@@ -490,6 +490,28 @@ export class SignUserGrantRepository {
   }
 }
 
+// ── Public API Phase 1 (R-5) — one-minute request counters ──
+
+@Injectable()
+export class SignApiRateRepository {
+  constructor(private readonly prisma: PrismaService) {}
+
+  /** Counts one request in the bucket's window and returns the window's count (one statement). */
+  async hit(bucket: string, window_start: Date): Promise<number> {
+    const rows = await this.prisma.$queryRaw<{ count: number }[]>`
+      INSERT INTO "sign"."SignApiRateWindow" ("bucket", "window_start", "count")
+      VALUES (${bucket}, ${window_start}, 1)
+      ON CONFLICT ("bucket", "window_start") DO UPDATE SET "count" = "SignApiRateWindow"."count" + 1
+      RETURNING "count"`;
+    return Number(rows[0]?.count ?? 1);
+  }
+
+  async deleteBefore(cutoff: Date): Promise<number> {
+    const r = await this.prisma.signApiRateWindow.deleteMany({ where: { window_start: { lt: cutoff } } });
+    return r.count;
+  }
+}
+
 // ── Sign Unified Product S-5 — webhook subscriptions and per-subscription delivery ──
 
 export interface SignWebhookSubscriptionRow {

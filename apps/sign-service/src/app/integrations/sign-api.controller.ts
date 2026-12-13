@@ -1,4 +1,5 @@
-import { Body, Controller, Get, Headers, HttpCode, HttpStatus, Param, Post, Put, Query, Req, UseFilters } from '@nestjs/common';
+import { Body, Controller, Get, Headers, HttpCode, HttpStatus, Param, Post, Put, Query, Req, Res, UseFilters } from '@nestjs/common';
+import type { Response } from 'express';
 import { AramoError, AramoExceptionFilter, RequestId } from '@aramo/common';
 import { AuthContext, type AuthContextType } from '@aramo/auth';
 import { ESIGN_SCOPE } from '@aramo/identity';
@@ -8,6 +9,7 @@ import { toHttp } from '../esign-http.controller.js';
 import { type CreateBody, SignApiService } from './sign-api.service.js';
 import { SignApiBoundary, type SignApiRequest, type SignIntegrationContext } from './sign-api.guard.js';
 import { SignTokenService, type TokenRequest } from './sign-token.service.js';
+import { SIGN_TOKEN_LIMIT_PER_MINUTE, SignApiRateLimiter } from './rate-limit.js';
 import { SignUserGrantTokenService } from './user-grant-token.service.js';
 
 // Sign Unified Product S-4 (directive §4.4) — the Sign token endpoint and the Sign
@@ -35,12 +37,23 @@ export class SignOAuthController {
   constructor(
     private readonly tokens: SignTokenService,
     private readonly userGrants: SignUserGrantTokenService,
+    private readonly limiter: SignApiRateLimiter,
   ) {}
 
   @Post('token')
   @HttpCode(HttpStatus.OK)
-  token(@Body() body: TokenRequest, @Headers('authorization') authorization: string | undefined, @RequestId() requestId: string) {
-    return this.tokens.issue(withBasicAuth(body ?? {}, authorization), requestId);
+  async token(
+    @Body() body: TokenRequest,
+    @Headers('authorization') authorization: string | undefined,
+    @RequestId() requestId: string,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const req = withBasicAuth(body ?? {}, authorization);
+    // Public API Phase 1 (R-5) — per-client limit on the token endpoint.
+    if (typeof req.client_id === 'string' && req.client_id.length > 0 && req.client_id.length <= 200) {
+      await this.limiter.consume(`client:${req.client_id}`, SIGN_TOKEN_LIMIT_PER_MINUTE, requestId, res);
+    }
+    return this.tokens.issue(req, requestId);
   }
 
   // Public API Phase 1 (R-2) — RFC 7009 token revocation.
