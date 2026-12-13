@@ -21,6 +21,8 @@ import { encryptWebhookSecret, newWebhookSecret } from './webhook-secrets.js';
 //   node dist/apps/sign-service/src/app/integrations/sign-integration.command.js first-party-credential aramo-ats
 //   node …/sign-integration.command.js register-application <key> "<name>" <perm,perm,…> <USER|APPLICATION,…> [role,role,…]
 //   node …/sign-integration.command.js revoke-credential <client_id>
+//   node …/sign-integration.command.js set-public-profile <key> "<publisher>" <redirect,redirect,…> ["<description>"]
+//   node …/sign-integration.command.js application-credential <key> [public]
 
 async function main(argv: string[]): Promise<number> {
   const [cmd, ...args] = argv;
@@ -67,6 +69,42 @@ async function main(argv: string[]): Promise<number> {
       console.error('Store the signing secret in the receiving application’s configuration now — it cannot be shown again.');
       return 0;
     }
+    // Public API Phase 1 (R-10) — a public application's consent-screen profile and redirect
+    // URIs, and an application-level credential (CONFIDENTIAL, or PUBLIC for native / CLI / MCP
+    // clients, which use PKCE and have no secret). Organizations still install the application.
+    if (cmd === 'set-public-profile') {
+      const [key, publisher, redirects, description] = args;
+      if (key === undefined || publisher === undefined || redirects === undefined) return usage();
+      const app = await repo.findApplicationByKey(key);
+      if (app === null || app.kind !== 'THIRD_PARTY' || app.owner_tenant_id != null) {
+        console.error(`no public THIRD_PARTY application "${key}"`);
+        return 1;
+      }
+      await repo.updateApplicationProfile(app.id, { publisher, redirect_uris: redirects.split(',').filter(Boolean), ...(description !== undefined ? { description } : {}) });
+      console.log(`updated ${key}`);
+      return 0;
+    }
+    if (cmd === 'application-credential') {
+      const [key, type] = args;
+      if (key === undefined) return usage();
+      const app = await repo.findApplicationByKey(key);
+      if (app === null || app.kind !== 'THIRD_PARTY' || app.owner_tenant_id != null || app.status !== 'ACTIVE') {
+        console.error(`no ACTIVE public THIRD_PARTY application "${key}"`);
+        return 1;
+      }
+      const client_type = type === 'public' ? 'PUBLIC' : 'CONFIDENTIAL';
+      const client_id = newClientId();
+      const client_secret = newClientSecret();
+      await repo.createCredential({ application_id: app.id, installation_id: null, client_id, secret_hash: digest(client_secret), created_by: null, client_type });
+      console.log(`client_id=${client_id}`);
+      if (client_type === 'CONFIDENTIAL') {
+        console.log(`client_secret=${client_secret}`);
+        console.error('Store the secret in the application’s secret configuration now — it is not stored and cannot be shown again.');
+      } else {
+        console.error('PUBLIC client: no secret; the application must use PKCE (S256).');
+      }
+      return 0;
+    }
     if (cmd === 'register-application') {
       const [key, name, perms, modes, roles] = args;
       if (key === undefined || name === undefined || perms === undefined || modes === undefined) return usage();
@@ -98,7 +136,7 @@ async function main(argv: string[]): Promise<number> {
 }
 
 function usage(): number {
-  console.error('usage: sign-integration.command.js first-party-credential <app-key> | first-party-webhook <app-key> <url> [events] | register-application <key> <name> <perms> <modes> [roles] | revoke-credential <client_id>');
+  console.error('usage: sign-integration.command.js first-party-credential <app-key> | first-party-webhook <app-key> <url> [events] | register-application <key> <name> <perms> <modes> [roles] | revoke-credential <client_id> | set-public-profile <key> <publisher> <redirects> [description] | application-credential <key> [public]');
   return 1;
 }
 

@@ -156,7 +156,7 @@ export class SignOAuthAuthorizeService {
 
     const tenant = await this.ctx.tenantOf(auth.tenant_id, requestId);
     if (tenant.kind !== 'BUSINESS') throw refuse('personal_account', requestId, 403);
-    if (app.owner_tenant_id !== null && app.owner_tenant_id !== auth.tenant_id) throw refuse('invalid_client', requestId);
+    if (app.owner_tenant_id != null && app.owner_tenant_id !== auth.tenant_id) throw refuse('invalid_client', requestId);
 
     const installation =
       cred.installation_id !== null

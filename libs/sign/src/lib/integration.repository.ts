@@ -112,7 +112,7 @@ export interface SignAccessTokenRow {
 }
 export type InstallationWithApp = SignInstallationRow & { application: SignApplicationRow };
 export type InstallationFull = InstallationWithApp & { role_mappings: SignRoleMappingRow[] };
-export type InstallationListed = InstallationFull & { credentials: { id: string; client_id: string; created_at: Date; last_used_at: Date | null }[] };
+export type InstallationListed = InstallationFull & { credentials: { id: string; client_id: string; client_type: string; created_at: Date; last_used_at: Date | null }[] };
 
 @Injectable()
 export class SignIntegrationRepository {
@@ -135,8 +135,17 @@ export class SignIntegrationRepository {
     return new Map(rows.map((r) => [r.id, r.name]));
   }
 
-  listActiveApplications(): Promise<SignApplicationRow[]> {
-    return this.prisma.signApplication.findMany({ where: { status: 'ACTIVE' }, orderBy: [{ kind: 'asc' }, { name: 'asc' }] });
+  // Public API Phase 1 (R-10) — the applications an organization may see: Aramo's and public
+  // ones, plus its OWN private applications (never another organization's).
+  listActiveApplications(tenant_id?: string): Promise<SignApplicationRow[]> {
+    return this.prisma.signApplication.findMany({
+      where: { status: 'ACTIVE', OR: [{ owner_tenant_id: null }, ...(tenant_id !== undefined ? [{ owner_tenant_id: tenant_id }] : [])] },
+      orderBy: [{ kind: 'asc' }, { name: 'asc' }],
+    });
+  }
+
+  async updateApplicationProfile(id: string, input: { name?: string; redirect_uris?: string[]; publisher?: string | null; description?: string | null }): Promise<SignApplicationRow> {
+    return this.prisma.signApplication.update({ where: { id }, data: { ...input, updated_at: new Date() } });
   }
 
   createApplication(input: {
@@ -174,7 +183,7 @@ export class SignIntegrationRepository {
   listInstallations(tenant_id: string): Promise<InstallationListed[]> {
     return this.prisma.signInstallation.findMany({
       where: { tenant_id },
-      include: { application: true, role_mappings: true, credentials: { where: { status: 'ACTIVE' }, select: { id: true, client_id: true, created_at: true, last_used_at: true } } },
+      include: { application: true, role_mappings: true, credentials: { where: { status: 'ACTIVE' }, select: { id: true, client_id: true, client_type: true, created_at: true, last_used_at: true } } },
       orderBy: { created_at: 'asc' },
     });
   }

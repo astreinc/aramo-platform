@@ -474,7 +474,7 @@ describe('route metadata', () => {
 
   it('every installation administration route requires sign:integration:manage', () => {
     const names = Object.getOwnPropertyNames(IntegrationAdminController.prototype).filter((n) => n !== 'constructor' && n !== 'run');
-    expect(names.length).toBe(14); // S-4 installation administration (7) + S-5 webhook subscriptions (5) + Phase 1 delivery log and redeliver (2)
+    expect(names.length).toBe(16); // S-4 installation administration (7) + S-5 webhook subscriptions (5) + Phase 1 delivery log, redeliver, private application create / update (4)
     for (const n of names) {
       expect(Reflect.getMetadata(REQUIRED_SCOPES_KEY, (IntegrationAdminController.prototype as unknown as Record<string, object>)[n] ?? {})).toEqual([S.INTEGRATION_MANAGE]);
     }
