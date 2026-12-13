@@ -96,6 +96,8 @@ const ESIGN_WEB_PACT_FILE = resolve(ROOT, 'pact/pacts/sign-workspace-sign-servic
 // Aramo Sign Mobile — the native app → sign-service pact (directive §4 B-12). Its
 // consumer `sign-mobile` also has a separate pact with aramo-auth-service (verify.ts).
 const SIGN_MOBILE_PACT_FILE = resolve(ROOT, 'pact/pacts/sign-mobile-sign-service.json');
+// Aramo-Sign-Public-API-Phase-1-Directive-v1_0-LOCKED R-8 — the public API consumer.
+const SIGN_PUBLIC_API_PACT_FILE = resolve(ROOT, 'pact/pacts/sign-public-api-sign-service.json');
 
 // Fixed ids — MUST match pact/consumers/sign-consumer/src/esign.consumer.test.ts.
 const TENANT_ID = '11111111-1111-7111-8111-111111111111';
@@ -1280,11 +1282,11 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
       }
     }, 60_000);
 
-    it('verifies the aramo-core, sign-web, esign-web and sign-mobile → sign-service pacts', async () => {
+    it('verifies the aramo-core, sign-web, esign-web, sign-mobile and sign-public-api → sign-service pacts', async () => {
       const verifier = new Verifier({
         provider: 'sign-service',
         providerBaseUrl: `http://127.0.0.1:${port}`,
-        pactUrls: [PACT_FILE, SIGN_WEB_PACT_FILE, ESIGN_WEB_PACT_FILE, SIGN_MOBILE_PACT_FILE],
+        pactUrls: [PACT_FILE, SIGN_WEB_PACT_FILE, ESIGN_WEB_PACT_FILE, SIGN_MOBILE_PACT_FILE, SIGN_PUBLIC_API_PACT_FILE],
         // PX-1 — the esign-web consumer sends a PLACEHOLDER consumer-isolated
         // session cookie (`aramo_access_token_sign`); swap in the real RS256 token.
         // A request without that cookie (the 401 interaction, and every other
