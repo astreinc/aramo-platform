@@ -5,7 +5,7 @@ import {
   ISO_TIMESTAMP,
   errorBody,
   like,
-  makeAtsWebProvider,
+  makeAtsWebOrgProvider,
   regex,
 } from './support/ats-web-pact.js';
 
@@ -16,7 +16,7 @@ import {
 // depends on a live DNS TXT match → out of the deterministic pin surface.
 // idempotency 0-by-substrate.
 
-const provider = makeAtsWebProvider();
+const provider = makeAtsWebOrgProvider();
 
 describe('ats-web → tenant domain-verification', () => {
   it('GET returns the unverified status', async () => {

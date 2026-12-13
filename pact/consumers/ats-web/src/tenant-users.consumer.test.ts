@@ -4,6 +4,7 @@ import {
   ACCESS_COOKIE,
   errorBody,
   like,
+  makeAtsWebOrgProvider,
   makeAtsWebProvider,
   uuid,
 } from './support/ats-web-pact.js';
@@ -14,7 +15,11 @@ import {
 // lifecycle (revoke/resend pending-only, email FAILED-only). refusal CONTRACT:
 // revoke/resend no_pending_invite 400, email email_locked 400.
 
-const provider = makeAtsWebProvider();
+// Phase-3 M-8 — /v1/tenant/users* moved to apps/org-service (provider
+// aramo-org-service); /v1/tenant/assignable-users stays on apps/ats-service
+// (provider aramo-core), so that one read keeps the aramo-core provider.
+const provider = makeAtsWebOrgProvider();
+const atsProvider = makeAtsWebProvider();
 
 const USER_A = '00000000-0000-7000-8000-05e100000001';
 const MEMBERSHIP_ID = '00000000-0000-7000-8000-33b000000001';
@@ -53,12 +58,12 @@ describe('ats-web → tenant users (reads)', () => {
   const directoryLike = {
     items: like([{ user_id: uuid(USER_A), display_name: like('Ada Lovelace') }]),
   };
-  for (const [path, desc] of [
-    ['/v1/tenant/users/directory', 'a tenant users directory read'],
-    ['/v1/tenant/assignable-users', 'a tenant assignable-users read'],
+  for (const [path, desc, pact] of [
+    ['/v1/tenant/users/directory', 'a tenant users directory read', provider],
+    ['/v1/tenant/assignable-users', 'a tenant assignable-users read', atsProvider],
   ] as const) {
     it(`GET ${path} returns the id/name list`, async () => {
-      await provider
+      await pact
         .addInteraction()
         .given('an ats-web admin and a tenant user with a role exist')
         .uponReceiving(desc)

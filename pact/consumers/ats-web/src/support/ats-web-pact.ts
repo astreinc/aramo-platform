@@ -36,6 +36,26 @@ export function makeAtsWebProvider(): PactV4 {
   });
 }
 
+// Aramo-Org-Microsoft-SharePoint-Phase-3-Directive-v1_0-LOCKED §0A M-8 — the
+// organization administration routes moved (behaviour-identical) from
+// apps/ats-service to apps/org-service: /v1/tenant/users*,
+// /v1/tenant/domain-verification*, /v1/domain-verification/delegate*,
+// /v1/tenant/subdomain*, /v1/tenant/profile, /v1/tenant/sites*,
+// /v1/tenant/roles-catalog, /v1/tenant/audit-events, /v1/teams (the identity
+// team + member routes; /v1/teams/:id/clients stays on ats-service),
+// /v1/management/edges*, POST /v1/invitations/accept. Interactions for those
+// routes use this factory (consumer `ats-web` → provider `aramo-org-service`);
+// they write ats-web-aramo-org-service.json, verified by
+// pact/provider/src/verify-org.ts. Request/response/states are unchanged.
+export function makeAtsWebOrgProvider(): PactV4 {
+  return new PactV4({
+    consumer: 'ats-web',
+    provider: 'aramo-org-service',
+    dir: resolve(__dirname, '../../../../pacts'),
+    logLevel: 'warn',
+  });
+}
+
 // Generic nested error-envelope builder — the locked Phase-5 shape
 // { error: { code, message, request_id, details } }. `code` is pinned
 // (exact match); `message` is a like() type-matcher (informational).

@@ -55,6 +55,9 @@ export default defineConfig({
       // CCP-A10 (D11; PLATFORM-UX-1 Amendment A1, A1-3) — pact/provider/src/verify-platform-admin.ts
       // test-bootstraps the platform-admin AppModule (test-environment exception only).
       '@aramo/platform-admin': resolve(root, 'apps/platform-admin/src/app/app.module.ts'),
+      // Phase-3 M-8 (Aramo-Org-Microsoft-SharePoint-Phase-3-Directive-v1_0-LOCKED) — pact/provider/src/verify-org.ts
+      // test-bootstraps the org-service AppModule (test-environment exception only).
+      '@aramo/org-service': resolve(root, 'apps/org-service/src/app/app.module.ts'),
       '@aramo/auth-storage': resolve(root, 'libs/auth-storage/src/index.ts'),
       // PR-A1a §3 — new leaf lib hosting RolesGuard + @RequireScopes /
       // @RequireSiteMatch decorators. Mirrors tsconfig.base.json
