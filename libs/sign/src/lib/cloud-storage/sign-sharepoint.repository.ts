@@ -149,6 +149,12 @@ export class SignSharePointRepository {
     await this.prisma.signSharePointFilingJob.updateMany({ where: { id }, data: { ...data, leased_until: null, updated_at: now } });
   }
 
+  /** When the envelope completed (the <year>/<month> folder), or null. */
+  async completedAt(tenant_id: string, envelope_id: string): Promise<Date | null> {
+    const e = await this.prisma.signatureEnvelope.findFirst({ where: { id: envelope_id, tenant_id }, select: { completed_at: true } });
+    return e?.completed_at ?? null;
+  }
+
   async filingJobFor(tenant_id: string, envelope_id: string): Promise<SharePointFilingJobRow | null> {
     return this.prisma.signSharePointFilingJob.findFirst({ where: { tenant_id, envelope_id } });
   }

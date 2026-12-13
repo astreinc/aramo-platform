@@ -1399,6 +1399,134 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/sign/sender/sharepoint/filing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Sign Settings → SharePoint filing (the organization's filing library).
+         * @description Org Microsoft SharePoint Phase 3 R-7 — the organization's ONE SharePoint filing library (site, document library, optional folder) and the SharePoint sites its Microsoft admin granted (never a revoked one). available is false for a Personal account (R-9) and while the plan key sign.cloud_sharepoint does not allow it (R-8); connected is false until the organization's Microsoft 365 connection is CONNECTED with Sign turned on. can_manage is true for a Sign admin (sign:settings:manage). Requires sign:envelope:read.
+         */
+        get: operations["getSenderSharePointFiling"];
+        /**
+         * Choose the organization's SharePoint filing library (Sign admin).
+         * @description Org Microsoft SharePoint Phase 3 R-7 — site_id must be a granted SharePoint site of the organization's Microsoft 365 connection (404 details.reason sharepoint_site_not_granted), drive_id one of that site's document libraries (404 sharepoint_library_not_found), folder_path an optional folder inside it (400 sharepoint_folder_invalid). Turns filing on; agreements completed from now on are filed under folder_path/year/month. Business only (403 sharepoint_business_only); the plan key sign.cloud_sharepoint (403 ESIGN_FEATURE_NOT_AVAILABLE); 409 sharepoint_not_connected without the connection. Requires sign:settings:manage.
+         */
+        put: operations["putSenderSharePointFiling"];
+        post?: never;
+        /**
+         * Turn SharePoint filing off (Sign admin); the chosen library is kept.
+         * @description Org Microsoft SharePoint Phase 3 R-7 — nothing more is filed; the choice stays so it can be turned on again. Business only. Requires sign:settings:manage.
+         */
+        delete: operations["deleteSenderSharePointFiling"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sign/sender/sharepoint/sites/{site_id}/libraries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The document libraries of one granted SharePoint site.
+         * @description Org Microsoft SharePoint Phase 3 R-7 — read from Microsoft Graph with the organization's app-only token (Sign holds no Microsoft credential: org-service issues it). A site that is not granted answers 404 details.reason sharepoint_site_not_granted. Business only; the plan key sign.cloud_sharepoint. Requires sign:envelope:read.
+         */
+        get: operations["listSenderSharePointSiteLibraries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sign/sender/sharepoint/sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The cloud picker's SharePoint source (the organization's granted libraries).
+         * @description Org Microsoft SharePoint Phase 3 R-7 — every document library of every granted SharePoint site, for adding documents to a draft. Never anyone's personal OneDrive. available is false for a Personal account and while the plan key sign.cloud_sharepoint does not allow it; libraries is empty until the organization's Microsoft admin grants a site. Requires sign:envelope:read.
+         */
+        get: operations["listSenderSharePointSources"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sign/sender/sharepoint/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Browse or search one granted SharePoint library (folders and PDF files).
+         * @description Org Microsoft SharePoint Phase 3 R-7 — the same listing as GET …/cloud-storage/{provider}/items, on a document library of a granted SharePoint site (drive_id must belong to site_id: 404 details.reason sharepoint_library_not_found). folders=1 lists folders only (choosing the filing folder); include_word=1 adds Word files while the sender context reports word_conversion_enabled. Requires sign:envelope:read.
+         */
+        get: operations["listSenderSharePointItems"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sign/sender/envelopes/{id}/documents/sharepoint-import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add a document to a DRAFT envelope from a granted SharePoint library.
+         * @description Org Microsoft SharePoint Phase 3 R-7 — the file is fetched server-side with the organization's app-only token and goes through the SAME upload as POST …/envelopes/{id}/documents (author check, If-Match, Idempotency-Key, Word conversion, the safe-PDF pipeline, the page measure, the storage allowance); the response and its ETag are the upload's. A file over 25 MB (Word 20 MB) is refused 413 details.reason cloud_file_too_large before it is downloaded; a folder 400 cloud_not_a_file; a site that is not granted 404 sharepoint_site_not_granted. Requires sign:envelope:create.
+         */
+        post: operations["importSenderSharePointDocument"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sign/sender/envelopes/{id}/sharepoint-copy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The organization's SharePoint filed copy of one envelope ("Filed in SharePoint · Open").
+         * @description Org Microsoft SharePoint Phase 3 R-7 — the sender's view: the caller must be able to see the envelope. filed is the filed copy (when, the first file's link, how many files) or null; status is the filing job's state (pending, failed, skipped) or null. A Personal account always reads filed null. Requires sign:envelope:read.
+         */
+        get: operations["getSenderEnvelopeSharePointCopy"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/sign/sender/envelopes/{id}/evidence": {
         parameters: {
             query?: never;
@@ -5716,6 +5844,47 @@ export interface components {
                 /** @description Why the auto-save failed (e.g. cloud_reconnect_required); null otherwise. */
                 reason: string | null;
             }[];
+        };
+        /** @description Org Microsoft SharePoint Phase 3 R-7 — one document library of a granted SharePoint site. */
+        SharePointLibrary: {
+            site_id: string;
+            site_name: string;
+            drive_id: string;
+            name: string;
+        };
+        /** @description Org Microsoft SharePoint Phase 3 R-7 — Sign Settings → SharePoint filing. */
+        SharePointFiling: {
+            available: boolean;
+            can_manage: boolean;
+            connected: boolean;
+            sites: {
+                site_id: string;
+                site_url: string;
+                display_name: string;
+            }[];
+            filing: null | {
+                enabled: boolean;
+                site_id: string;
+                site_name: string;
+                drive_id: string;
+                drive_name: string;
+                folder_path: string;
+                /** Format: date-time */
+                configured_at: string;
+                /** @description false when the chosen site is no longer granted (nothing is filed until another library is chosen). */
+                site_granted: boolean;
+            };
+        };
+        /** @description Org Microsoft SharePoint Phase 3 R-7 — the organization's SharePoint filed copy of one envelope. */
+        SharePointCopy: {
+            filed: null | {
+                /** Format: date-time */
+                filed_at: string;
+                web_url: string | null;
+                files: number;
+            };
+            /** @enum {string|null} */
+            status: "pending" | "failed" | "skipped" | null;
         };
         /** @description TEMPLATE-PRODUCT-1 §8.5 — the Aramo templates for Aramo Sign (live defaults tagged sign). */
         SenderTemplateGallery: {
@@ -10303,6 +10472,245 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CloudCopies"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getSenderSharePointFiling: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The filing setting. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharePointFiling"];
+                };
+            };
+            401: components["responses"]["SenderUnauthorized"];
+            403: components["responses"]["SenderForbidden"];
+        };
+    };
+    putSenderSharePointFiling: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    site_id: string;
+                    drive_id: string;
+                    folder_path?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The filing setting. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharePointFiling"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["SenderUnauthorized"];
+            403: components["responses"]["SenderForbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            502: components["responses"]["CloudProviderUnavailable"];
+        };
+    };
+    deleteSenderSharePointFiling: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The filing setting. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharePointFiling"];
+                };
+            };
+            401: components["responses"]["SenderUnauthorized"];
+            403: components["responses"]["SenderForbidden"];
+        };
+    };
+    listSenderSharePointSiteLibraries: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                site_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The libraries. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        libraries: components["schemas"]["SharePointLibrary"][];
+                    };
+                };
+            };
+            401: components["responses"]["SenderUnauthorized"];
+            403: components["responses"]["SenderForbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            502: components["responses"]["CloudProviderUnavailable"];
+        };
+    };
+    listSenderSharePointSources: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The libraries. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        available: boolean;
+                        libraries: components["schemas"]["SharePointLibrary"][];
+                    };
+                };
+            };
+            401: components["responses"]["SenderUnauthorized"];
+            403: components["responses"]["SenderForbidden"];
+            409: components["responses"]["Conflict"];
+            502: components["responses"]["CloudProviderUnavailable"];
+        };
+    };
+    listSenderSharePointItems: {
+        parameters: {
+            query: {
+                site_id: string;
+                drive_id: string;
+                folder_id?: string;
+                q?: string;
+                cursor?: string;
+                folders?: "1" | "true";
+                include_word?: "1" | "true";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CloudStorageItems"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["SenderUnauthorized"];
+            403: components["responses"]["SenderForbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            502: components["responses"]["CloudProviderUnavailable"];
+        };
+    };
+    importSenderSharePointDocument: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The envelope's last-read ETag "{envelope_id}.{revision}". Required for native (mobile) tokens on draft writes, send and void (428 precondition_required); enforced whenever sent (412 revision_mismatch, details.current_revision). */
+                "If-Match"?: components["parameters"]["IfMatch"];
+                /** @description 1 to 255 printable characters, scoped to (tenant, authenticated user, operation, key) for 24 hours. A replay with the same body returns the first response; a different body is 422 idempotency_key_reuse; 409 idempotency_request_in_progress while the first request runs. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description The signature envelope id (UUID). */
+                id: components["parameters"]["EnvelopeId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    site_id: string;
+                    drive_id: string;
+                    file_id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The attached document with its page geometry and the envelope's new revision. */
+            201: {
+                headers: {
+                    ETag: components["headers"]["EnvelopeETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SenderUploadedDocument"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["SenderUnauthorized"];
+            403: components["responses"]["SenderForbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["RevisionMismatch"];
+            413: components["responses"]["WordTooLarge"];
+            428: components["responses"]["PreconditionRequired"];
+            502: components["responses"]["CloudProviderUnavailable"];
+        };
+    };
+    getSenderEnvelopeSharePointCopy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The signature envelope id (UUID). */
+                id: components["parameters"]["EnvelopeId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The filed copy. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharePointCopy"];
                 };
             };
             401: components["responses"]["Unauthorized"];

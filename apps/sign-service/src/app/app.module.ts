@@ -28,6 +28,7 @@ import {
   ESTAMP_PORT,
   SignNotificationRepository,
   SignCloudStorageRepository,
+  SignSharePointRepository,
   SignPrivacyRepository,
   SignArtifactCustodyRepository,
   SignPurgeRepository,
@@ -135,6 +136,10 @@ import { SignFeatureGate } from './sign-feature.gate.js';
 import { SignCloudStorageController } from './cloud-storage/cloud-storage.controller.js';
 import { SignCloudSaveBackWorker } from './cloud-storage/cloud-save-back.worker.js';
 import { CloudStorageService } from './cloud-storage/cloud-storage.service.js';
+import { OrgMicrosoftTokenClient } from './sharepoint/org-microsoft-token.client.js';
+import { SignSharePointController } from './sharepoint/sharepoint.controller.js';
+import { SignSharePointFilingWorker } from './sharepoint/sharepoint-filing.worker.js';
+import { SignSharePointService } from './sharepoint/sharepoint.service.js';
 import { EsignSenderTemplatesController } from './sender/esign-sender-templates.controller.js';
 import { qesSigningAdapterFromEnv } from './regulated/csc-qes-signing.adapter.js';
 import { estampAdapterFromEnv } from './regulated/estamp-adapter.js';
@@ -369,7 +374,7 @@ import { StripeConnectPaymentProvider } from './payments/stripe-connect-payment.
   // Sign Unified Product S-4 — the Sign token endpoint, the Sign API and the
   // workspace's installation administration.
   // DOC-TEMPLATE-LIB-1 T-5 — the sender's template routes (Documents API over the signed channel).
-  controllers: [EsignProviderController, EsignSignerController, EsignSenderController, EsignSenderTemplatesController, EsignSenderTemplateStudioController, EsignSenderReportsController, EsignBillingController, SignOAuthController, SignOAuthAuthorizeController, SignConnectedAppsController, SignAgentCopyController, SignApiController, SignMcpController, SignOAuthMetadataController, IntegrationAdminController, RecipientInboxController, SignFoldersController, SignReportController, SignLegalController, SignAccountController, SavedSignatureController, SignMeSigningStatsController, SignMeNotificationsController, SignAppleRevokeController, SignPrivacyRequestController, SignPrivacyPublicController, SignTalentErasureController, SignRetentionController, SignBrandingController, SignBrandingPublicController, SignCustomRolesController, SignSenderMessagingController, SignRecipientVerificationController, SignWhatsAppWebhookController, SignSmsInboundWebhookController, SignIdentityVerificationController, SignPaymentsSenderController, SignPaymentsPublicController, EsignSenderRegulatedController, EsignSignerQesController, SenderPhoneStepUpController, SignCloudStorageController, SignSmsCertificationController, SignUserSmsConsentController, SignupSmsController],
+  controllers: [EsignProviderController, EsignSignerController, EsignSenderController, EsignSenderTemplatesController, EsignSenderTemplateStudioController, EsignSenderReportsController, EsignBillingController, SignOAuthController, SignOAuthAuthorizeController, SignConnectedAppsController, SignAgentCopyController, SignApiController, SignMcpController, SignOAuthMetadataController, IntegrationAdminController, RecipientInboxController, SignFoldersController, SignReportController, SignLegalController, SignAccountController, SavedSignatureController, SignMeSigningStatsController, SignMeNotificationsController, SignAppleRevokeController, SignPrivacyRequestController, SignPrivacyPublicController, SignTalentErasureController, SignRetentionController, SignBrandingController, SignBrandingPublicController, SignCustomRolesController, SignSenderMessagingController, SignRecipientVerificationController, SignWhatsAppWebhookController, SignSmsInboundWebhookController, SignIdentityVerificationController, SignPaymentsSenderController, SignPaymentsPublicController, EsignSenderRegulatedController, EsignSignerQesController, SenderPhoneStepUpController, SignCloudStorageController, SignSharePointController, SignSmsCertificationController, SignUserSmsConsentController, SignupSmsController],
   providers: [
     NativeAramoSignatureProvider,
     // SIGN-FREE-PARITY-1 S4 — the automatic reminder sweep (needs the provider's dispatch). Off by default.
@@ -386,6 +391,13 @@ import { StripeConnectPaymentProvider } from './payments/stripe-connect-payment.
     CloudStorageService,
     // SIGN-FREE-PARITY-1 A6 — save signed copies back to the cloud (SIGN_CLOUD_SAVE_BACK_ENABLED=1).
     SignCloudSaveBackWorker,
+    // Org Microsoft SharePoint Phase 3 R-7 — the organization's SharePoint filing and picker source.
+    // The organization connection is read through ORG_MICROSOFT_READER_V1 (@aramo/org-connections);
+    // until its in-process implementation is bound, every organization reads as not connected.
+    SignSharePointRepository,
+    OrgMicrosoftTokenClient,
+    SignSharePointService,
+    SignSharePointFilingWorker,
     // M-A13 R-4 — Word to PDF conversion (dark unless SIGN_WORD_CONVERSION_ENABLED=1 + SIGN_WORD_CONVERTER_URL).
     { provide: WORD_CONVERSION_PORT, useFactory: () => wordConverterFromEnv(process.env) },
     EsignOwnerActivationService,

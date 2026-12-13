@@ -3434,6 +3434,343 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
+  /v1/sign/sender/sharepoint/filing:
+    get:
+      operationId: getSenderSharePointFiling
+      summary: Sign Settings → SharePoint filing (the organization's filing library).
+      description: >
+        Org Microsoft SharePoint Phase 3 R-7 — the organization's ONE SharePoint filing library (site, document library,
+        optional folder) and the SharePoint sites its Microsoft admin granted (never a revoked one). available is false for a
+        Personal account (R-9) and while the plan key sign.cloud_sharepoint does not allow it (R-8); connected is false until
+        the organization's Microsoft 365 connection is CONNECTED with Sign turned on. can_manage is true for a Sign admin
+        (sign:settings:manage). Requires sign:envelope:read.
+      tags: [sender]
+      security:
+        - senderSession: []
+        - senderBearer: []
+      responses:
+        '200':
+          description: The filing setting.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SharePointFiling'
+        '401':
+          $ref: '#/components/responses/SenderUnauthorized'
+        '403':
+          $ref: '#/components/responses/SenderForbidden'
+    put:
+      operationId: putSenderSharePointFiling
+      summary: Choose the organization's SharePoint filing library (Sign admin).
+      description: >
+        Org Microsoft SharePoint Phase 3 R-7 — site_id must be a granted SharePoint site of the organization's Microsoft 365
+        connection (404 details.reason sharepoint_site_not_granted), drive_id one of that site's document libraries (404
+        sharepoint_library_not_found), folder_path an optional folder inside it (400 sharepoint_folder_invalid). Turns filing
+        on; agreements completed from now on are filed under folder_path/year/month. Business only (403
+        sharepoint_business_only); the plan key sign.cloud_sharepoint (403 ESIGN_FEATURE_NOT_AVAILABLE); 409
+        sharepoint_not_connected without the connection. Requires sign:settings:manage.
+      tags: [sender]
+      security:
+        - senderSession: []
+        - senderBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [site_id, drive_id]
+              properties:
+                site_id:
+                  type: string
+                  maxLength: 512
+                drive_id:
+                  type: string
+                  maxLength: 512
+                folder_path:
+                  type: string
+                  maxLength: 400
+      responses:
+        '200':
+          description: The filing setting.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SharePointFiling'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/SenderUnauthorized'
+        '403':
+          $ref: '#/components/responses/SenderForbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '502':
+          $ref: '#/components/responses/CloudProviderUnavailable'
+    delete:
+      operationId: deleteSenderSharePointFiling
+      summary: Turn SharePoint filing off (Sign admin); the chosen library is kept.
+      description: >
+        Org Microsoft SharePoint Phase 3 R-7 — nothing more is filed; the choice stays so it can be turned on again.
+        Business only. Requires sign:settings:manage.
+      tags: [sender]
+      security:
+        - senderSession: []
+        - senderBearer: []
+      responses:
+        '200':
+          description: The filing setting.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SharePointFiling'
+        '401':
+          $ref: '#/components/responses/SenderUnauthorized'
+        '403':
+          $ref: '#/components/responses/SenderForbidden'
+  /v1/sign/sender/sharepoint/sites/{site_id}/libraries:
+    get:
+      operationId: listSenderSharePointSiteLibraries
+      summary: The document libraries of one granted SharePoint site.
+      description: >
+        Org Microsoft SharePoint Phase 3 R-7 — read from Microsoft Graph with the organization's app-only token (Sign holds no
+        Microsoft credential: org-service issues it). A site that is not granted answers 404 details.reason
+        sharepoint_site_not_granted. Business only; the plan key sign.cloud_sharepoint. Requires sign:envelope:read.
+      tags: [sender]
+      security:
+        - senderSession: []
+        - senderBearer: []
+      parameters:
+        - name: site_id
+          in: path
+          required: true
+          schema:
+            type: string
+            maxLength: 512
+      responses:
+        '200':
+          description: The libraries.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [libraries]
+                properties:
+                  libraries:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SharePointLibrary'
+        '401':
+          $ref: '#/components/responses/SenderUnauthorized'
+        '403':
+          $ref: '#/components/responses/SenderForbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '502':
+          $ref: '#/components/responses/CloudProviderUnavailable'
+  /v1/sign/sender/sharepoint/sources:
+    get:
+      operationId: listSenderSharePointSources
+      summary: The cloud picker's SharePoint source (the organization's granted libraries).
+      description: >
+        Org Microsoft SharePoint Phase 3 R-7 — every document library of every granted SharePoint site, for adding documents
+        to a draft. Never anyone's personal OneDrive. available is false for a Personal account and while the plan key
+        sign.cloud_sharepoint does not allow it; libraries is empty until the organization's Microsoft admin grants a site.
+        Requires sign:envelope:read.
+      tags: [sender]
+      security:
+        - senderSession: []
+        - senderBearer: []
+      responses:
+        '200':
+          description: The libraries.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [available, libraries]
+                properties:
+                  available:
+                    type: boolean
+                  libraries:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SharePointLibrary'
+        '401':
+          $ref: '#/components/responses/SenderUnauthorized'
+        '403':
+          $ref: '#/components/responses/SenderForbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '502':
+          $ref: '#/components/responses/CloudProviderUnavailable'
+  /v1/sign/sender/sharepoint/items:
+    get:
+      operationId: listSenderSharePointItems
+      summary: Browse or search one granted SharePoint library (folders and PDF files).
+      description: >
+        Org Microsoft SharePoint Phase 3 R-7 — the same listing as GET …/cloud-storage/{provider}/items, on a document library
+        of a granted SharePoint site (drive_id must belong to site_id: 404 details.reason sharepoint_library_not_found).
+        folders=1 lists folders only (choosing the filing folder); include_word=1 adds Word files while the sender context
+        reports word_conversion_enabled. Requires sign:envelope:read.
+      tags: [sender]
+      security:
+        - senderSession: []
+        - senderBearer: []
+      parameters:
+        - name: site_id
+          in: query
+          required: true
+          schema:
+            type: string
+            maxLength: 512
+        - name: drive_id
+          in: query
+          required: true
+          schema:
+            type: string
+            maxLength: 512
+        - name: folder_id
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 512
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 100
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 4096
+        - name: folders
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: ['1', 'true']
+        - name: include_word
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: ['1', 'true']
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CloudStorageItems'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/SenderUnauthorized'
+        '403':
+          $ref: '#/components/responses/SenderForbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '502':
+          $ref: '#/components/responses/CloudProviderUnavailable'
+  /v1/sign/sender/envelopes/{id}/documents/sharepoint-import:
+    post:
+      operationId: importSenderSharePointDocument
+      summary: Add a document to a DRAFT envelope from a granted SharePoint library.
+      description: >
+        Org Microsoft SharePoint Phase 3 R-7 — the file is fetched server-side with the organization's app-only token and goes
+        through the SAME upload as POST …/envelopes/{id}/documents (author check, If-Match, Idempotency-Key, Word conversion,
+        the safe-PDF pipeline, the page measure, the storage allowance); the response and its ETag are the upload's. A file
+        over 25 MB (Word 20 MB) is refused 413 details.reason cloud_file_too_large before it is downloaded; a folder 400
+        cloud_not_a_file; a site that is not granted 404 sharepoint_site_not_granted. Requires sign:envelope:create.
+      tags: [sender]
+      security:
+        - senderSession: []
+        - senderBearer: []
+      parameters:
+        - $ref: '#/components/parameters/EnvelopeId'
+        - $ref: '#/components/parameters/IfMatch'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [site_id, drive_id, file_id]
+              properties:
+                site_id:
+                  type: string
+                  maxLength: 512
+                drive_id:
+                  type: string
+                  maxLength: 512
+                file_id:
+                  type: string
+                  maxLength: 512
+      responses:
+        '201':
+          description: The attached document with its page geometry and the envelope's new revision.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SenderUploadedDocument'
+          headers:
+            ETag:
+              $ref: '#/components/headers/EnvelopeETag'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/SenderUnauthorized'
+        '403':
+          $ref: '#/components/responses/SenderForbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '412':
+          $ref: '#/components/responses/RevisionMismatch'
+        '413':
+          $ref: '#/components/responses/WordTooLarge'
+        '428':
+          $ref: '#/components/responses/PreconditionRequired'
+        '502':
+          $ref: '#/components/responses/CloudProviderUnavailable'
+  /v1/sign/sender/envelopes/{id}/sharepoint-copy:
+    get:
+      operationId: getSenderEnvelopeSharePointCopy
+      summary: The organization's SharePoint filed copy of one envelope ("Filed in SharePoint · Open").
+      description: >
+        Org Microsoft SharePoint Phase 3 R-7 — the sender's view: the caller must be able to see the envelope. filed is the
+        filed copy (when, the first file's link, how many files) or null; status is the filing job's state (pending, failed,
+        skipped) or null. A Personal account always reads filed null. Requires sign:envelope:read.
+      tags: [sender]
+      security:
+        - senderSession: []
+        - senderBearer: []
+      parameters:
+        - $ref: '#/components/parameters/EnvelopeId'
+      responses:
+        '200':
+          description: The filed copy.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SharePointCopy'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /v1/sign/sender/envelopes/{id}/evidence:
     get:
       operationId: getSenderEnvelopeEvidence
@@ -12211,6 +12548,87 @@ components:
               reason:
                 type: [string, 'null']
                 description: Why the auto-save failed (e.g. cloud_reconnect_required); null otherwise.
+    SharePointLibrary:
+      type: object
+      required: [site_id, site_name, drive_id, name]
+      description: Org Microsoft SharePoint Phase 3 R-7 — one document library of a granted SharePoint site.
+      properties:
+        site_id:
+          type: string
+        site_name:
+          type: string
+        drive_id:
+          type: string
+        name:
+          type: string
+    SharePointFiling:
+      type: object
+      required: [available, can_manage, connected, sites, filing]
+      description: Org Microsoft SharePoint Phase 3 R-7 — Sign Settings → SharePoint filing.
+      properties:
+        available:
+          type: boolean
+        can_manage:
+          type: boolean
+        connected:
+          type: boolean
+        sites:
+          type: array
+          items:
+            type: object
+            required: [site_id, site_url, display_name]
+            properties:
+              site_id:
+                type: string
+              site_url:
+                type: string
+              display_name:
+                type: string
+        filing:
+          oneOf:
+            - type: 'null'
+            - type: object
+              required: [enabled, site_id, site_name, drive_id, drive_name, folder_path, configured_at, site_granted]
+              properties:
+                enabled:
+                  type: boolean
+                site_id:
+                  type: string
+                site_name:
+                  type: string
+                drive_id:
+                  type: string
+                drive_name:
+                  type: string
+                folder_path:
+                  type: string
+                configured_at:
+                  type: string
+                  format: date-time
+                site_granted:
+                  type: boolean
+                  description: false when the chosen site is no longer granted (nothing is filed until another library is chosen).
+    SharePointCopy:
+      type: object
+      required: [filed, status]
+      description: Org Microsoft SharePoint Phase 3 R-7 — the organization's SharePoint filed copy of one envelope.
+      properties:
+        filed:
+          oneOf:
+            - type: 'null'
+            - type: object
+              required: [filed_at, web_url, files]
+              properties:
+                filed_at:
+                  type: string
+                  format: date-time
+                web_url:
+                  type: [string, 'null']
+                files:
+                  type: integer
+        status:
+          type: [string, 'null']
+          enum: [pending, failed, skipped, null]
     SenderTemplateGallery:
       type: object
       description: TEMPLATE-PRODUCT-1 §8.5 — the Aramo templates for Aramo Sign (live defaults tagged sign).
