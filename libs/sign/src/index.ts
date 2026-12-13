@@ -345,6 +345,18 @@ export {
   type CloudSavedCopyWrite,
 } from './lib/cloud-storage/sign-cloud-storage.repository.js';
 
+// Org Microsoft SharePoint Phase 3 R-7 — the organization's SharePoint filing (tenant level).
+export {
+  SignSharePointRepository,
+  MAX_SHAREPOINT_FILING_ATTEMPTS,
+  type SharePointFilingStatus,
+  type SharePointFilingRow,
+  type SharePointFilingWrite,
+  type SharePointFilingJobRow,
+  type SharePointFiledCopyRow,
+  type SharePointFiledCopyWrite,
+} from './lib/cloud-storage/sign-sharepoint.repository.js';
+
 // Aramo Sign Mobile — envelope contracts: revision preconditions, reminder limits,
 // request idempotency, inbox revalidation, saved signatures, contacts (M-A2 §2.2, M-A3 §3–§9).
 export {
