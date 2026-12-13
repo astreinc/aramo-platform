@@ -60,3 +60,9 @@ export class AppModule implements NestModule {
     consumer.apply(RequestIdMiddleware).forRoutes('*');
   }
 }
+
+// Phase 3b — the injection tokens a test bootstrap of this AppModule overrides so nothing reaches
+// Microsoft or Secrets Manager (pact/provider/src/verify-org.ts, sign-org-token). Re-exported here
+// because the pact provider may import org-service only through @aramo/org-service.
+export { ORG_MICROSOFT_FETCH } from './microsoft/microsoft-http.js';
+export { ORG_MICROSOFT_APP_CREDENTIAL_SOURCE } from './microsoft/microsoft-app-credential.source.js';

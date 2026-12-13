@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { AddressInfo } from 'node:net';
+import { generateKeyPairSync } from 'node:crypto';
 
 import {
   PostgreSqlContainer,
@@ -19,12 +20,18 @@ import {
   type CryptoKey,
   type KeyObject,
 } from 'jose';
-import { AppModule } from '@aramo/org-service';
+import { AppModule, ORG_MICROSOFT_APP_CREDENTIAL_SOURCE, ORG_MICROSOFT_FETCH } from '@aramo/org-service';
 import { EFFECTIVE_AUTHORIZATION_RESOLVER } from '@aramo/auth';
 // PC-7c — Symbol()-keyed ports the tenant-user lifecycle injects. Overriding a
 // Symbol token requires the token itself (Gate-5 eslint amendment). MAILER_PORT
 // is a plain string ('MAILER_PORT'), overridden by string literal below.
 import { TENANT_COGNITO_PORT, AUDIT_FINANCIALS_GATE } from '@aramo/identity';
+import {
+  ORG_S2S_SECRET_ENV,
+  ORG_S2S_SIGNATURE_HEADER,
+  ORG_S2S_TIMESTAMP_HEADER,
+  signOrgServiceRequest,
+} from '@aramo/org-connections';
 
 import { PactConfigurableResolver } from './auth-helpers.js';
 import {
@@ -115,9 +122,20 @@ const ORG_SERVICE_MIGRATIONS = [
   'libs/identity/prisma/migrations/20261022100000_sign_signup_org_details/migration.sql',
   'libs/identity/prisma/migrations/20261022110000_domain_enforcement_p3/migration.sql',
   'libs/identity/prisma/migrations/20261210120000_phone_at_signup/migration.sql',
+  // Phase 3b R-2 — org-service's own schema (the sign-org-token interactions read it).
+  'libs/org-connections/prisma/migrations/20261214120000_org_integration_microsoft/migration.sql',
 ].map((p) => resolve(ROOT, p));
 
 const ATS_WEB_ORG_PACT = resolve(ROOT, 'pact/pacts/ats-web-aramo-org-service.json');
+// Phase 3b R-4 — consumer sign-service (pact/consumers/sign-org-token) → POST
+// /internal/org/microsoft/token. The tenants the consumer addresses (its SIGN_ORG_TOKEN_TENANTS).
+const SIGN_ORG_TOKEN_PACT = resolve(ROOT, 'pact/pacts/sign-service-aramo-org-service.json');
+const SOT_CONNECTED = '22222222-2222-7222-8222-222222222201';
+const SOT_SIGN_OFF = '22222222-2222-7222-8222-222222222202';
+const SOT_MS_TENANT = '72f988bf-86f1-41af-91ab-2d7cd011db47';
+// TEST-ONLY aramo-org-s2s-v1 key — matches the consumer's signing secret; the requestFilter re-signs
+// each replayed token request with it (the verify-api.ts org-ats-settings precedent).
+const PACT_ORG_S2S_SECRET = 'pact-test-org-s2s-secret';
 
 // Same issuer / audience / recruiter principal as verify-api.ts.
 const ISSUER = 'Aramo Core Auth';
@@ -147,6 +165,21 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
       } finally {
         await c.end();
       }
+    }
+
+    // Phase 3b — org_integration rows for the sign-org-token interactions.
+    async function resetOrgIntegration(c: Client): Promise<void> {
+      await c.query('DELETE FROM org_integration."SharePointSite"');
+      await c.query('DELETE FROM org_integration."MicrosoftOAuthState"');
+      await c.query('DELETE FROM org_integration."MicrosoftConnection"');
+    }
+    async function seedMicrosoftConnection(c: Client, tenantId: string, signEnabled: boolean): Promise<void> {
+      await c.query(
+        `INSERT INTO org_integration."MicrosoftConnection"
+           (id, tenant_id, ms_tenant_id, status, app, sign_enabled, consented_at, updated_at)
+         VALUES (gen_random_uuid(), $1::uuid, $2, 'CONNECTED', 'aramo', $3, NOW(), NOW())`,
+        [tenantId, SOT_MS_TENANT, signEnabled],
+      );
     }
 
     // Every interaction starts from an empty organization floor (the identity rows the states
@@ -188,6 +221,9 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
         AUTH_AUDIENCE: process.env['AUTH_AUDIENCE'],
         AUTH_PUBLIC_KEY: process.env['AUTH_PUBLIC_KEY'],
         MAILER_PROVIDER: process.env['MAILER_PROVIDER'],
+        [ORG_S2S_SECRET_ENV]: process.env[ORG_S2S_SECRET_ENV],
+        ORG_MICROSOFT_ENABLED: process.env['ORG_MICROSOFT_ENABLED'],
+        ORG_MICROSOFT_CLIENT_ID: process.env['ORG_MICROSOFT_CLIENT_ID'],
       };
       process.env['DATABASE_URL'] = url;
       process.env['AUTH_AUDIENCE'] = AUDIENCE;
@@ -195,6 +231,10 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
       // TR-3 B2 — pin the STUB mailer (MailerModule's MAILER_PORT factory reads it at binding;
       // the value is overridden below anyway).
       process.env['MAILER_PROVIDER'] = 'stub';
+      // Phase 3b R-4 / R-8 — the token endpoint: switch on, a test client id, the TEST-ONLY S2S key.
+      process.env[ORG_S2S_SECRET_ENV] = PACT_ORG_S2S_SECRET;
+      process.env['ORG_MICROSOFT_ENABLED'] = '1';
+      process.env['ORG_MICROSOFT_CLIENT_ID'] = '11111111-2222-3333-4444-555555555555';
 
       // The recruiter session carries the organization-route scopes the ats-web recruiter token
       // carried in verify-api.ts (PC-7b settings surface, PC-7c identity-admin, team:manage) plus
@@ -251,6 +291,17 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
       const mockMailer = {
         send: async () => ({ message_id: 'pact-mock-message-id' }),
       };
+      // Phase 3b — nothing reaches Microsoft or Secrets Manager: the Graph token endpoint answers a
+      // fixed app-only token, and the "Aramo" app credential is a key generated for this run.
+      const mockMicrosoftFetch = async (url: string) => ({
+        ok: url.startsWith('https://login.microsoftonline.com/'),
+        status: url.startsWith('https://login.microsoftonline.com/') ? 200 : 599,
+        json: async () => ({ access_token: 'eyJ0eXAiOiJKV1QifQ.pact.token', expires_in: 3600, token_type: 'Bearer' }),
+      });
+      const testKey = generateKeyPairSync('rsa', { modulusLength: 2048, privateKeyEncoding: { type: 'pkcs8', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } }).privateKey;
+      const mockMicrosoftCredential = {
+        get: async () => ({ private_key_pem: testKey, x5t: Buffer.from('ab'.repeat(20), 'hex').toString('base64url') }),
+      };
 
       module = await Test.createTestingModule({
         imports: [AppModule],
@@ -261,6 +312,10 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
         .useValue(mockAuditFinancialsGate)
         .overrideProvider('MAILER_PORT')
         .useValue(mockMailer)
+        .overrideProvider(ORG_MICROSOFT_FETCH)
+        .useValue(mockMicrosoftFetch)
+        .overrideProvider(ORG_MICROSOFT_APP_CREDENTIAL_SOURCE)
+        .useValue(mockMicrosoftCredential)
         // HF-AUTH-1 — bind the version-keyed configurable resolver (MODE A).
         .overrideProvider(EFFECTIVE_AUTHORIZATION_RESOLVER)
         .useValue(pactAuthzResolver)
@@ -297,6 +352,25 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
     const stateHandlers: Record<string, () => Promise<void>> = {
       // The two states interactions in both pacts use (shared module).
       ...orgAdminSharedStateHandlers({ withClient, resetAllRows }),
+
+      // ===============================================================
+      // Phase 3b R-4 — sign-org-token (sign-service → POST /internal/org/microsoft/token).
+      // ===============================================================
+      'an organization has a connected Microsoft 365 with Sign enabled': async () => {
+        await withClient(async (c) => {
+          await resetOrgIntegration(c);
+          await seedMicrosoftConnection(c, SOT_CONNECTED, true);
+        });
+      },
+      'an organization has a connected Microsoft 365 with Sign not enabled': async () => {
+        await withClient(async (c) => {
+          await resetOrgIntegration(c);
+          await seedMicrosoftConnection(c, SOT_SIGN_OFF, false);
+        });
+      },
+      'an organization has no Microsoft 365 connection': async () => {
+        await withClient((c) => resetOrgIntegration(c));
+      },
 
       // ===============================================================
       // PC-7b — settings surface (tenant profile/roles/audit/domain/sites).
@@ -557,6 +631,20 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
         // best-effort; a read interaction that never touches identity.Tenant is
         // unaffected either way.
       }
+      // Phase 3b R-4 — the recorded aramo-org-s2s-v1 signature is dynamic: re-sign method + path +
+      // query (body_sha256 stays the recorded, deterministic digest) with the TEST-ONLY key, then
+      // the STRICT production OrgS2sRequestGuard and the digest check verify it unchanged.
+      const r = req as unknown as { method: string; url: string };
+      if (req.headers[ORG_S2S_SIGNATURE_HEADER] !== undefined) {
+        const resigned = signOrgServiceRequest({
+          method: r.method,
+          url: `http://pact-provider${r.url}`,
+          secret: PACT_ORG_S2S_SECRET,
+          nowSec: Math.floor(Date.now() / 1000),
+        });
+        req.headers[ORG_S2S_TIMESTAMP_HEADER] = resigned[ORG_S2S_TIMESTAMP_HEADER];
+        req.headers[ORG_S2S_SIGNATURE_HEADER] = resigned[ORG_S2S_SIGNATURE_HEADER];
+      }
       const cookieHeader = req.headers['cookie'] ?? req.headers['Cookie'];
       if (
         typeof cookieHeader === 'string' &&
@@ -568,11 +656,11 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
     }
 
     it(
-      'verifies all interactions from the 1 aramo-org-service pact',
+      'verifies all interactions from the 2 aramo-org-service pacts (ats-web, sign-org-token)',
       async () => {
         const verifier = new Verifier({
           providerBaseUrl: `http://127.0.0.1:${port}`,
-          pactUrls: [ATS_WEB_ORG_PACT],
+          pactUrls: [ATS_WEB_ORG_PACT, SIGN_ORG_TOKEN_PACT],
           stateHandlers,
           requestFilter: requestFilter as never,
           logLevel: 'warn',
