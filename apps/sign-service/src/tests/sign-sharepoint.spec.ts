@@ -3,13 +3,13 @@ import { createHash } from 'node:crypto';
 
 import { type AuthContextType } from '@aramo/auth';
 import { AramoError } from '@aramo/common';
-import { SIGN_CLOUD_SHAREPOINT_FEATURE, verifyOrgServiceRequest, type OrgMicrosoftConnectionV1 } from '@aramo/org-connections';
+import { SIGN_CLOUD_SHAREPOINT_FEATURE, orgS2sBodyDigest, verifyOrgServiceRequest, type OrgMicrosoftConnectionV1 } from '@aramo/org-connections';
 import type { SharePointFiledCopyRow, SharePointFiledCopyWrite, SharePointFilingJobRow, SharePointFilingRow, SharePointFilingWrite } from '@aramo/sign';
 import { CLOUD_PROVIDER_FEATURE_KEYS, SHAREPOINT_FEATURE_KEY } from '@aramo/sign-client';
 import { FEATURE_AVAILABILITY } from '@aramo/subscription';
 import { describe, expect, it, vi } from 'vitest';
 
-import { OrgMicrosoftTokenClient, OrgMicrosoftTokenError, orgTokenRequestBody } from '../app/sharepoint/org-microsoft-token.client.js';
+import { OrgMicrosoftTokenClient, OrgMicrosoftTokenError } from '../app/sharepoint/org-microsoft-token.client.js';
 import { SHAREPOINT_LEASE_MS, SignSharePointFilingWorker } from '../app/sharepoint/sharepoint-filing.worker.js';
 import { SignSharePointService } from '../app/sharepoint/sharepoint.service.js';
 import { SignFeatureGate } from '../app/sign-feature.gate.js';
@@ -473,8 +473,9 @@ describe('org-service token client (R-4, aramo-org-s2s-v1)', () => {
     expect(`${u.origin}${u.pathname}`).toBe('http://org.internal:3005/internal/org/microsoft/token');
     const body = String(call?.init?.body);
     expect(JSON.parse(body)).toEqual({ product: 'sign', tenant_id: TENANT });
-    expect(body).toBe(orgTokenRequestBody(TENANT));
-    expect(u.searchParams.get('body_sha256')).toBe(createHash('sha256').update(body, 'utf8').digest('hex'));
+    // The digest org-service recomputes over the body it receives (one helper for both sides).
+    expect(u.searchParams.get('body_sha256')).toBe(orgS2sBodyDigest(JSON.parse(body)));
+    expect(u.searchParams.get('body_sha256')).toBe(createHash('sha256').update(`{"product":"sign","tenant_id":"${TENANT}"}`, 'utf8').digest('hex'));
     const h = new Headers(call?.init?.headers);
     const verdict = verifyOrgServiceRequest({
       method: 'POST',
@@ -504,7 +505,9 @@ describe('org-service token client (R-4, aramo-org-s2s-v1)', () => {
     const answer = (status: number, body: unknown) => new OrgMicrosoftTokenClient(fetchOf(() => json(body, status)), { ORG_S2S_SIGNING_SECRET: S2S });
     await expect(answer(409, { error: { details: { reason: 'not_connected' } } }).token(TENANT, NOW)).rejects.toMatchObject({ reason: 'not_connected' });
     await expect(answer(409, { error: { details: { reason: 'product_not_enabled' } } }).token(TENANT, NOW)).rejects.toMatchObject({ reason: 'product_not_enabled' });
-    await expect(answer(503, { error: { details: {} } }).token(TENANT, NOW)).rejects.toMatchObject({ reason: 'not_available' });
+    await expect(answer(503, { error: { details: { reason: 'not_available' } } }).token(TENANT, NOW)).rejects.toMatchObject({ reason: 'not_available' });
+    // org-service up but Microsoft unreachable: transient (the worker retries), never "not connected".
+    await expect(answer(503, { error: { details: { reason: 'microsoft_unreachable' } } }).token(TENANT, NOW)).rejects.toMatchObject({ reason: 'unavailable' });
     await expect(answer(500, {}).token(TENANT, NOW)).rejects.toBeInstanceOf(OrgMicrosoftTokenError);
     await expect(answer(200, { access_token: '' }).token(TENANT, NOW)).rejects.toMatchObject({ reason: 'unavailable' });
   });

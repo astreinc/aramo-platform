@@ -1,4 +1,5 @@
 import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
+import { OrgMicrosoftReaderModule } from '@aramo/org-connections';
 import { CommonModule, RequestIdMiddleware } from '@aramo/common';
 import {
   DOCUMENT_SEAL_SIGNING_PROVIDER,
@@ -239,6 +240,9 @@ import { StripeConnectPaymentProvider } from './payments/stripe-connect-payment.
 @Module({
   imports: [
     CommonModule,
+    // Org Microsoft SharePoint Phase 3 R-4 — ORG_MICROSOFT_READER_V1: the organization's Microsoft 365
+    // connection read in-process (SELECT-only grant on org_integration).
+    OrgMicrosoftReaderModule,
     // M-A7 §3 — the public privacy request emails its one-time ownership link.
     MailerModule,
     // Multi-Provider directive §B — the plan/subscription allowance authority.
@@ -392,8 +396,7 @@ import { StripeConnectPaymentProvider } from './payments/stripe-connect-payment.
     // SIGN-FREE-PARITY-1 A6 — save signed copies back to the cloud (SIGN_CLOUD_SAVE_BACK_ENABLED=1).
     SignCloudSaveBackWorker,
     // Org Microsoft SharePoint Phase 3 R-7 — the organization's SharePoint filing and picker source.
-    // The organization connection is read through ORG_MICROSOFT_READER_V1 (@aramo/org-connections);
-    // until its in-process implementation is bound, every organization reads as not connected.
+    // The organization connection is read through ORG_MICROSOFT_READER_V1 (OrgMicrosoftReaderModule).
     SignSharePointRepository,
     OrgMicrosoftTokenClient,
     SignSharePointService,
