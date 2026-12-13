@@ -99,6 +99,7 @@ export const MICROSOFT_WORDS = {
     site_not_found: 'We couldn’t find that SharePoint site. Check the address.',
     site_not_in_tenant: 'That SharePoint site belongs to a different Microsoft tenant.',
     grant_failed: 'Microsoft didn’t give Aramo access to the SharePoint site.',
+    ms_tenant_already_connected: 'That Microsoft tenant is already connected to another Aramo organization. One Microsoft tenant can connect to one organization.',
   } as Readonly<Record<string, string>>,
 } as const;
 
