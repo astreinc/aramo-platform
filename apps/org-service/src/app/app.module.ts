@@ -11,6 +11,7 @@ import {
 } from '@aramo/identity';
 import { SubscriptionModule } from '@aramo/subscription';
 
+import { OrgMicrosoftModule } from './microsoft/microsoft.module.js';
 import { AtsAuditFinancialsGateClient } from './organization/ats-audit-financials-gate.client.js';
 import { PublicInvitationController } from './organization/public-invitation.controller.js';
 import { SignSeatLimitAdapter } from './organization/sign-seat-limit.adapter.js';
@@ -43,6 +44,8 @@ import { SignSeatLimitAdapter } from './organization/sign-seat-limit.adapter.js'
       seatLimit: SignSeatLimitAdapter,
       imports: [SubscriptionModule],
     }),
+    // Phase 3b (R-1 … R-5) — the organization Microsoft 365 connection.
+    OrgMicrosoftModule,
   ],
   controllers: [PublicInvitationController],
   providers: [
