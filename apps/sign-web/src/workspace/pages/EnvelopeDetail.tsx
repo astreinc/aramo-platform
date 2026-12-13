@@ -33,6 +33,7 @@ import { useWorkspace } from '../workspace';
 import { MoveToFolderDialog, type FolderTarget } from '../folder-picker';
 
 import { CloudExportButton } from './CloudStorage';
+import { SharePointFiledLine } from './SharePoint';
 import { CorrectRecipients } from './CorrectRecipients';
 
 // Envelope detail (read-only). Client Rule Consolidation C3 — every action button shows only
@@ -332,6 +333,8 @@ export function EnvelopeDetail() {
           {/* SIGN-FREE-PARITY-1 S6 — the signed copy to connected cloud storage (same rule as
               Download; shown only while the server offers a provider). */}
           {actions.download ? <CloudExportButton envelopeId={env.id} /> : null}
+          {/* Org Microsoft SharePoint Phase 3 R-7 — "Filed in SharePoint · Open" (only when filed). */}
+          {actions.download ? <SharePointFiledLine envelopeId={env.id} /> : null}
           {actions.remind ? (
             <Btn onClick={() => void remind()} disabled={busy || remindable.length === 0} data-testid="send-reminder">
               Send reminder

@@ -61,6 +61,7 @@ import { SMS_SEND_NOTE } from '../sms-consent-copy';
 import { useWorkspace } from '../workspace';
 
 import { CloudImportRows, CloudSourceButtons, useCloudImports } from './CloudPicker';
+import { SharePointImportRows, SharePointSourceButton, useSharePointImports } from './SharePoint';
 import { selfSignRefusal } from './EnvelopeDetail';
 import { PersonalUpgradeLink } from './PersonalAllowance';
 import { PhoneStepUpPanel } from './PhoneStepUp';
@@ -309,6 +310,8 @@ function DocumentsStep({
   };
   // SIGN-FREE-PARITY-1 A3 §4.8 — the picked files, imported one call each in order.
   const cloud = useCloudImports({ envelopeId: pending && ensureId !== undefined ? ensureId : env.id, onImported: afterCloudImport });
+  // Org Microsoft SharePoint Phase 3 R-7 — the organization's SharePoint libraries, the same import path.
+  const sharePoint = useSharePointImports({ envelopeId: pending && ensureId !== undefined ? ensureId : env.id, onImported: afterCloudImport });
 
   // WEB-SUBJECT-1 (UAT) — the ONE rule (web ≡ app): while the sender has not written their own
   // subject, it follows the first document (an upload, a removal or a reorder), and goes back to
@@ -379,9 +382,10 @@ function DocumentsStep({
               (shown only when the plan capability and the template permission allow it). */}
           {/* SIGN-FREE-PARITY-1 S6 + A3 §4.1 — "Or add from: [Google Drive] …", one button per
               provider the server offers (no provider step), through the same upload. */}
-          {templatesUsable || cloudProvidersOf(ctx).length > 0 ? (
+          {templatesUsable || cloudProvidersOf(ctx).length > 0 || ctx.workspace !== 'personal' ? (
             <div style={{ display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap', alignItems: 'center' }}>
               <CloudSourceButtons onAdd={(p, picks) => void cloud.run(p, picks)} onRefused={cloud.fail} disabled={busy !== ''} />
+              <SharePointSourceButton onAdd={(lib, picks) => void sharePoint.run(lib, picks)} disabled={busy !== ''} withLabel={cloudProvidersOf(ctx).length === 0} />
               {templatesUsable ? (
                 <Btn onClick={() => nav(`${base}/templates`)} data-testid="use-a-template">
                   Use a template
@@ -411,7 +415,7 @@ function DocumentsStep({
           <div className="sg-card__head">
             Documents in this envelope <span className="sg-muted">· {env.documents.length}</span>
           </div>
-          {env.documents.length === 0 && cloud.rows.length === 0 ? <div className="sg-empty">No documents yet.</div> : null}
+          {env.documents.length === 0 && cloud.rows.length === 0 && sharePoint.rows.length === 0 ? <div className="sg-empty">No documents yet.</div> : null}
           {env.documents.map((d, i) => (
             <div key={d.id} className="sg-docrow" data-testid={`doc-${d.id}`}>
               <span className="sg-docicon" aria-hidden="true" />
@@ -463,6 +467,7 @@ function DocumentsStep({
             </div>
           ))}
           <CloudImportRows rows={cloud.rows} onDismiss={cloud.dismiss} />
+          <SharePointImportRows rows={sharePoint.rows} onDismiss={sharePoint.dismiss} />
         </section>
       </div>
       <div className="sg-wizfoot">

@@ -75,6 +75,10 @@ export const SHAREPOINT_COPY = {
   picker_hint: 'Your organization’s SharePoint libraries.',
   choose_library: 'Choose a library',
   no_libraries: 'No SharePoint libraries are available. Ask your organization’s admin to add a SharePoint site.',
+  libraries: 'Libraries',
+  search: 'Search this library',
+  adding: 'Adding from SharePoint…',
+  open_source: 'Add from SharePoint',
   // Sign Settings → SharePoint filing (Sign admin, Business only).
   settings_title: 'SharePoint filing',
   settings_intro: 'File a signed copy of every completed agreement of your organization in one SharePoint library, in a folder for each year and month.',

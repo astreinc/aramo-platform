@@ -3,7 +3,7 @@ import { NavLink, Navigate, useLocation, useParams } from 'react-router-dom';
 import { logout, ssoEntryHref } from '@aramo/fe-foundation';
 // Org Microsoft Phase 3 R-6 / R-9 — the ONE organization Microsoft 365 panel (shared with Org Home).
 import { MicrosoftConnectionPanel } from '@aramo/org-admin-web/microsoft';
-import { AUDIT_COPY, NOTIFICATIONS_EMAIL_COPY, NOTIFICATIONS_PUSH_IN_APP_COPY, cloudProvidersOf, recipientVerificationCopy } from '@aramo/sign-client';
+import { AUDIT_COPY, NOTIFICATIONS_EMAIL_COPY, NOTIFICATIONS_PUSH_IN_APP_COPY, SHAREPOINT_COPY, cloudProvidersOf, recipientVerificationCopy } from '@aramo/sign-client';
 
 import { notificationPrefsApi, smsCertificationApi, type SmsCertificationStatus } from '../api';
 import { orgLinkWithReturn } from '../org-link';
@@ -31,6 +31,8 @@ import { DevicesSection } from './DevicesSection';
 // SIGN-FREE-PARITY-1 S6 — Connected storage (shown only while a provider is offered).
 import { CloudStorageSection } from './CloudStorage';
 import { ConnectedAppsSection } from './ConnectedApps';
+// Org Microsoft SharePoint Phase 3 R-7 — the organization's SharePoint filing library (Sign admin).
+import { SharePointFilingSection, useSharePointFilingOffered } from './SharePoint';
 import { IntegrationsAdmin } from './IntegrationsAdmin';
 // SMS-CONSENT-1 §2 — the organization's SMS certification and the user's own text messages.
 import { SmsCertificationSection } from './SmsCertification';
@@ -68,6 +70,9 @@ const SECTIONS = [
   { key: 'security', label: 'Signing security' },
   // Retention and Purge directive (DocuSign parity) — keep forever, or purge after N days.
   { key: 'retention', label: 'Document retention' },
+  // Org Microsoft SharePoint Phase 3 R-7 — file completed agreements in one SharePoint library
+  // (Business; shown only while the server says SharePoint is available).
+  { key: 'sharepoint', label: SHAREPOINT_COPY.settings_title },
   // Aramo Sign 1.14 — payment collection through the organization's own Stripe account.
   { key: 'payments', label: 'Payments' },
   // SMS-CONSENT-1 §2 (R-2) — Business owner / admin certify once (shown only while texts are available).
@@ -105,6 +110,7 @@ export function SettingsPage({ scopes = [] }: { scopes?: readonly string[] } = {
   }, [smsAdmin]);
   const smsStatus = smsCert !== null && smsCert !== 'loading' && smsCert.available === true ? smsCert : null;
   const smsOffered = smsStatus !== null;
+  const sharePointOffered = useSharePointFilingOffered(!personalWs);
   const allowed = (
     personalWs
       ? ['personal', 'profile', 'billing', 'devices', 'storage', 'retention', 'connected']
@@ -114,10 +120,12 @@ export function SettingsPage({ scopes = [] }: { scopes?: readonly string[] } = {
           // Sign 1.14 — shown only while payments are available to this organization.
           .filter((k) => k !== 'payments' || ctx.features?.payments === true)
           .filter((k) => k !== 'sms' || smsOffered)
+          .filter((k) => k !== 'sharepoint' || sharePointOffered === true)
   )
     // SIGN-FREE-PARITY-1 S6 — shown only while a cloud storage provider is offered.
     .filter((k) => k !== 'storage' || cloudOffered);
   if (section === 'sms' && smsCert === 'loading') return <Loading />;
+  if (section === 'sharepoint' && sharePointOffered === 'loading') return <Loading />;
   if (!allowed.includes(section)) return <Navigate to={`${base}/settings/personal`} replace />;
   const org = ctx.organization_url;
   const orgLink = useOrgLink();
@@ -151,6 +159,7 @@ export function SettingsPage({ scopes = [] }: { scopes?: readonly string[] } = {
           {section === 'branding' ? <BrandingSection /> : null}
           {section === 'security' ? <SecuritySection /> : null}
           {section === 'retention' ? <RetentionSection /> : null}
+          {section === 'sharepoint' ? <SharePointFilingSection /> : null}
           {section === 'payments' ? <PaymentsSection /> : null}
           {section === 'sms' && smsStatus !== null ? <SmsCertificationSection status={smsStatus} onChange={setSmsCert} /> : null}
           {section === 'integrations' ? <IntegrationsSection admin={scopes.includes('sign:integration:manage')} /> : null}
