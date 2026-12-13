@@ -185,6 +185,7 @@
     },
     { "from": ".gitignore", "status": "unscoped", "to": "tools/local-stack.sh" },
     { "from": ".redocly.lint-ignore.yaml", "status": "unscoped", "to": "openapi/ats.yaml" },
+    { "from": ".redocly.lint-ignore.yaml", "status": "unscoped", "to": "openapi/org.yaml" },
     { "from": ".redocly.lint-ignore.yaml", "status": "unscoped", "to": "openapi/sign.yaml" },
     { "from": "CLAUDE.md", "status": "unscoped", "to": "pact/provider/src/verify-api.ts" },
     { "from": "CLAUDE.md", "status": "unscoped", "to": "scripts/verify-vocabulary.sh" },
@@ -2359,6 +2360,12 @@
       "excludedBy": "src/tests/**/*",
       "from": "apps/ats-service/src/tests/auth-hardening-d1-recruiter-context.integration.spec.ts",
       "status": "excluded",
+      "to": "apps/org-service/src/tests/auth-hardening-d1-recruiter-context.integration.spec.ts"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/ats-service/src/tests/auth-hardening-d1-recruiter-context.integration.spec.ts",
+      "status": "excluded",
       "to": "libs/company/prisma/migrations/20260601160000_init_company_model/migration.sql"
     },
     {
@@ -2629,6 +2636,12 @@
       "excludedBy": "src/tests/**/*",
       "from": "apps/ats-service/src/tests/auth-hardening-d4-assignable-users.integration.spec.ts",
       "status": "excluded",
+      "to": "apps/org-service/src/tests/auth-hardening-d4b-name-resolver.integration.spec.ts"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/ats-service/src/tests/auth-hardening-d4-assignable-users.integration.spec.ts",
+      "status": "excluded",
       "to": "libs/company/prisma/migrations/20260601160000_init_company_model/migration.sql"
     },
     {
@@ -2771,105 +2784,9 @@
     },
     {
       "excludedBy": "src/tests/**/*",
-      "from": "apps/ats-service/src/tests/auth-hardening-d4b-name-resolver.integration.spec.ts",
+      "from": "apps/ats-service/src/tests/authz-d4a-team-models.integration.spec.ts",
       "status": "excluded",
-      "to": "libs/identity/prisma/migrations/20260512000000_init_identity_model/migration.sql"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
-      "from": "apps/ats-service/src/tests/auth-hardening-d4b-name-resolver.integration.spec.ts",
-      "status": "excluded",
-      "to": "libs/identity/prisma/migrations/20260601000000_add_site_axis/migration.sql"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
-      "from": "apps/ats-service/src/tests/auth-hardening-d4b-name-resolver.integration.spec.ts",
-      "status": "excluded",
-      "to": "libs/identity/prisma/migrations/20260604000000_add_authz_team_models/migration.sql"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
-      "from": "apps/ats-service/src/tests/auth-hardening-d4b-name-resolver.integration.spec.ts",
-      "status": "excluded",
-      "to": "libs/identity/prisma/migrations/20260619000000_add_tenant_profile/migration.sql"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
-      "from": "apps/ats-service/src/tests/auth-hardening-d4b-name-resolver.integration.spec.ts",
-      "status": "excluded",
-      "to": "libs/identity/prisma/migrations/20260620000000_add_site_hierarchy/migration.sql"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
-      "from": "apps/ats-service/src/tests/auth-hardening-d4b-name-resolver.integration.spec.ts",
-      "status": "excluded",
-      "to": "libs/identity/prisma/migrations/20260624000000_add_invitation_and_invite_status/migration.sql"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
-      "from": "apps/ats-service/src/tests/auth-hardening-d4b-name-resolver.integration.spec.ts",
-      "status": "excluded",
-      "to": "libs/identity/prisma/migrations/20260625000000_add_tenant_allowed_domain/migration.sql"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
-      "from": "apps/ats-service/src/tests/auth-hardening-d4b-name-resolver.integration.spec.ts",
-      "status": "excluded",
-      "to": "libs/identity/prisma/migrations/20260626000000_add_tenant_domain_verification/migration.sql"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
-      "from": "apps/ats-service/src/tests/auth-hardening-d4b-name-resolver.integration.spec.ts",
-      "status": "excluded",
-      "to": "libs/identity/prisma/migrations/20260626120000_add_tenant_slug/migration.sql"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
-      "from": "apps/ats-service/src/tests/auth-hardening-d4b-name-resolver.integration.spec.ts",
-      "status": "excluded",
-      "to": "libs/identity/prisma/migrations/20260627000000_add_tenant_identity_provider/migration.sql"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
-      "from": "apps/ats-service/src/tests/auth-hardening-d4b-name-resolver.integration.spec.ts",
-      "status": "excluded",
-      "to": "libs/identity/prisma/migrations/20260709130000_add_tenant_lifecycle_status/migration.sql"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
-      "from": "apps/ats-service/src/tests/auth-hardening-d4b-name-resolver.integration.spec.ts",
-      "status": "excluded",
-      "to": "libs/identity/prisma/migrations/20261015000000_ic1_user_tenant_owner_expand/migration.sql"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
-      "from": "apps/ats-service/src/tests/auth-hardening-d4b-name-resolver.integration.spec.ts",
-      "status": "excluded",
-      "to": "libs/identity/prisma/migrations/20261015000001_ic1_user_tenant_owner_backfill/migration.sql"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
-      "from": "apps/ats-service/src/tests/auth-hardening-d4b-name-resolver.integration.spec.ts",
-      "status": "excluded",
-      "to": "libs/identity/prisma/migrations/20261015000002_ic4_tenant_kind/migration.sql"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
-      "from": "apps/ats-service/src/tests/auth-hardening-d4b-name-resolver.integration.spec.ts",
-      "status": "excluded",
-      "to": "libs/identity/prisma/migrations/20261016000000_ic1_user_tenant_cardinality/migration.sql"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
-      "from": "apps/ats-service/src/tests/auth-hardening-d4b-name-resolver.integration.spec.ts",
-      "status": "excluded",
-      "to": "libs/identity/prisma/migrations/20261016000001_ic1_user_tenant_immutable/migration.sql"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
-      "from": "apps/ats-service/src/tests/auth-hardening-d4b-name-resolver.integration.spec.ts",
-      "status": "excluded",
-      "to": "libs/identity/prisma/migrations/20261210120000_phone_at_signup/migration.sql"
+      "to": "apps/org-service/src/tests/authz-d4a-team-models.integration.spec.ts"
     },
     {
       "excludedBy": "src/tests/**/*",
@@ -2984,6 +2901,12 @@
       "from": "apps/ats-service/src/tests/authz-d4a-team-models.integration.spec.ts",
       "status": "excluded",
       "to": "libs/identity/prisma/migrations/20261015000002_ic4_tenant_kind/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/ats-service/src/tests/authz-d4b-visibility-matrix.integration.spec.ts",
+      "status": "excluded",
+      "to": "apps/org-service/src/tests/authz-d4a-team-models.integration.spec.ts"
     },
     {
       "excludedBy": "src/tests/**/*",
@@ -4574,96 +4497,6 @@
       "from": "apps/ats-service/src/tests/field-catalog-parity.spec.ts",
       "status": "excluded",
       "to": "openapi/sign.yaml"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
-      "from": "apps/ats-service/src/tests/invite-s2-public-accept.integration.spec.ts",
-      "status": "excluded",
-      "to": "libs/identity/prisma/migrations/20260512000000_init_identity_model/migration.sql"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
-      "from": "apps/ats-service/src/tests/invite-s2-public-accept.integration.spec.ts",
-      "status": "excluded",
-      "to": "libs/identity/prisma/migrations/20260601000000_add_site_axis/migration.sql"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
-      "from": "apps/ats-service/src/tests/invite-s2-public-accept.integration.spec.ts",
-      "status": "excluded",
-      "to": "libs/identity/prisma/migrations/20260619000000_add_tenant_profile/migration.sql"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
-      "from": "apps/ats-service/src/tests/invite-s2-public-accept.integration.spec.ts",
-      "status": "excluded",
-      "to": "libs/identity/prisma/migrations/20260624000000_add_invitation_and_invite_status/migration.sql"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
-      "from": "apps/ats-service/src/tests/invite-s2-public-accept.integration.spec.ts",
-      "status": "excluded",
-      "to": "libs/identity/prisma/migrations/20260625000000_add_tenant_allowed_domain/migration.sql"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
-      "from": "apps/ats-service/src/tests/invite-s2-public-accept.integration.spec.ts",
-      "status": "excluded",
-      "to": "libs/identity/prisma/migrations/20260626000000_add_tenant_domain_verification/migration.sql"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
-      "from": "apps/ats-service/src/tests/invite-s2-public-accept.integration.spec.ts",
-      "status": "excluded",
-      "to": "libs/identity/prisma/migrations/20260626120000_add_tenant_slug/migration.sql"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
-      "from": "apps/ats-service/src/tests/invite-s2-public-accept.integration.spec.ts",
-      "status": "excluded",
-      "to": "libs/identity/prisma/migrations/20260627000000_add_tenant_identity_provider/migration.sql"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
-      "from": "apps/ats-service/src/tests/invite-s2-public-accept.integration.spec.ts",
-      "status": "excluded",
-      "to": "libs/identity/prisma/migrations/20260709130000_add_tenant_lifecycle_status/migration.sql"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
-      "from": "apps/ats-service/src/tests/invite-s2-public-accept.integration.spec.ts",
-      "status": "excluded",
-      "to": "libs/identity/prisma/migrations/20261015000000_ic1_user_tenant_owner_expand/migration.sql"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
-      "from": "apps/ats-service/src/tests/invite-s2-public-accept.integration.spec.ts",
-      "status": "excluded",
-      "to": "libs/identity/prisma/migrations/20261015000001_ic1_user_tenant_owner_backfill/migration.sql"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
-      "from": "apps/ats-service/src/tests/invite-s2-public-accept.integration.spec.ts",
-      "status": "excluded",
-      "to": "libs/identity/prisma/migrations/20261015000002_ic4_tenant_kind/migration.sql"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
-      "from": "apps/ats-service/src/tests/invite-s2-public-accept.integration.spec.ts",
-      "status": "excluded",
-      "to": "libs/identity/prisma/migrations/20261016000000_ic1_user_tenant_cardinality/migration.sql"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
-      "from": "apps/ats-service/src/tests/invite-s2-public-accept.integration.spec.ts",
-      "status": "excluded",
-      "to": "libs/identity/prisma/migrations/20261016000001_ic1_user_tenant_immutable/migration.sql"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
-      "from": "apps/ats-service/src/tests/invite-s2-public-accept.integration.spec.ts",
-      "status": "excluded",
-      "to": "libs/identity/prisma/migrations/20261210120000_phone_at_signup/migration.sql"
     },
     {
       "excludedBy": "src/tests/**/*",
@@ -7877,228 +7710,6 @@
     },
     {
       "excludedBy": "src/tests/**/*",
-      "from": "apps/ats-service/src/tests/settings-d2-audit-events.integration.spec.ts",
-      "status": "excluded",
-      "to": "libs/identity/prisma/migrations/20260512000000_init_identity_model/migration.sql"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
-      "from": "apps/ats-service/src/tests/settings-d2-audit-events.integration.spec.ts",
-      "status": "excluded",
-      "to": "libs/identity/prisma/migrations/20260619000000_add_tenant_profile/migration.sql"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
-      "from": "apps/ats-service/src/tests/settings-d2-audit-events.integration.spec.ts",
-      "status": "excluded",
-      "to": "libs/identity/prisma/migrations/20260624000000_add_invitation_and_invite_status/migration.sql"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
-      "from": "apps/ats-service/src/tests/settings-d2-audit-events.integration.spec.ts",
-      "status": "excluded",
-      "to": "libs/identity/prisma/migrations/20260625000000_add_tenant_allowed_domain/migration.sql"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
-      "from": "apps/ats-service/src/tests/settings-d2-audit-events.integration.spec.ts",
-      "status": "excluded",
-      "to": "libs/identity/prisma/migrations/20260626000000_add_tenant_domain_verification/migration.sql"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
-      "from": "apps/ats-service/src/tests/settings-d2-audit-events.integration.spec.ts",
-      "status": "excluded",
-      "to": "libs/identity/prisma/migrations/20260626120000_add_tenant_slug/migration.sql"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
-      "from": "apps/ats-service/src/tests/settings-d2-audit-events.integration.spec.ts",
-      "status": "excluded",
-      "to": "libs/identity/prisma/migrations/20260627000000_add_tenant_identity_provider/migration.sql"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
-      "from": "apps/ats-service/src/tests/settings-d2-audit-events.integration.spec.ts",
-      "status": "excluded",
-      "to": "libs/identity/prisma/migrations/20260709130000_add_tenant_lifecycle_status/migration.sql"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
-      "from": "apps/ats-service/src/tests/settings-d2-audit-events.integration.spec.ts",
-      "status": "excluded",
-      "to": "libs/identity/prisma/migrations/20261015000002_ic4_tenant_kind/migration.sql"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
-      "from": "apps/ats-service/src/tests/settings-d3-tenant-profile.integration.spec.ts",
-      "status": "excluded",
-      "to": "libs/identity/prisma/migrations/20260512000000_init_identity_model/migration.sql"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
-      "from": "apps/ats-service/src/tests/settings-d3-tenant-profile.integration.spec.ts",
-      "status": "excluded",
-      "to": "libs/identity/prisma/migrations/20260619000000_add_tenant_profile/migration.sql"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
-      "from": "apps/ats-service/src/tests/settings-d3-tenant-profile.integration.spec.ts",
-      "status": "excluded",
-      "to": "libs/identity/prisma/migrations/20260624000000_add_invitation_and_invite_status/migration.sql"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
-      "from": "apps/ats-service/src/tests/settings-d3-tenant-profile.integration.spec.ts",
-      "status": "excluded",
-      "to": "libs/identity/prisma/migrations/20260625000000_add_tenant_allowed_domain/migration.sql"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
-      "from": "apps/ats-service/src/tests/settings-d3-tenant-profile.integration.spec.ts",
-      "status": "excluded",
-      "to": "libs/identity/prisma/migrations/20260626000000_add_tenant_domain_verification/migration.sql"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
-      "from": "apps/ats-service/src/tests/settings-d3-tenant-profile.integration.spec.ts",
-      "status": "excluded",
-      "to": "libs/identity/prisma/migrations/20260626120000_add_tenant_slug/migration.sql"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
-      "from": "apps/ats-service/src/tests/settings-d3-tenant-profile.integration.spec.ts",
-      "status": "excluded",
-      "to": "libs/identity/prisma/migrations/20260627000000_add_tenant_identity_provider/migration.sql"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
-      "from": "apps/ats-service/src/tests/settings-d3-tenant-profile.integration.spec.ts",
-      "status": "excluded",
-      "to": "libs/identity/prisma/migrations/20260709130000_add_tenant_lifecycle_status/migration.sql"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
-      "from": "apps/ats-service/src/tests/settings-d3-tenant-profile.integration.spec.ts",
-      "status": "excluded",
-      "to": "libs/identity/prisma/migrations/20261015000002_ic4_tenant_kind/migration.sql"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
-      "from": "apps/ats-service/src/tests/settings-d3-tenant-profile.integration.spec.ts",
-      "status": "excluded",
-      "to": "libs/identity/prisma/migrations/20261022100000_sign_signup_org_details/migration.sql"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
-      "from": "apps/ats-service/src/tests/settings-d4-sites.integration.spec.ts",
-      "status": "excluded",
-      "to": "libs/identity/prisma/migrations/20260512000000_init_identity_model/migration.sql"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
-      "from": "apps/ats-service/src/tests/settings-d4-sites.integration.spec.ts",
-      "status": "excluded",
-      "to": "libs/identity/prisma/migrations/20260601000000_add_site_axis/migration.sql"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
-      "from": "apps/ats-service/src/tests/settings-d4-sites.integration.spec.ts",
-      "status": "excluded",
-      "to": "libs/identity/prisma/migrations/20260620000000_add_site_hierarchy/migration.sql"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
-      "from": "apps/ats-service/src/tests/settings-d4-sites.integration.spec.ts",
-      "status": "excluded",
-      "to": "libs/identity/prisma/migrations/20260624000000_add_invitation_and_invite_status/migration.sql"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
-      "from": "apps/ats-service/src/tests/settings-d4-sites.integration.spec.ts",
-      "status": "excluded",
-      "to": "libs/identity/prisma/migrations/20260625000000_add_tenant_allowed_domain/migration.sql"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
-      "from": "apps/ats-service/src/tests/settings-d4-sites.integration.spec.ts",
-      "status": "excluded",
-      "to": "libs/identity/prisma/migrations/20260626000000_add_tenant_domain_verification/migration.sql"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
-      "from": "apps/ats-service/src/tests/settings-d4-sites.integration.spec.ts",
-      "status": "excluded",
-      "to": "libs/identity/prisma/migrations/20260626120000_add_tenant_slug/migration.sql"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
-      "from": "apps/ats-service/src/tests/settings-d4-sites.integration.spec.ts",
-      "status": "excluded",
-      "to": "libs/identity/prisma/migrations/20260627000000_add_tenant_identity_provider/migration.sql"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
-      "from": "apps/ats-service/src/tests/settings-d4-sites.integration.spec.ts",
-      "status": "excluded",
-      "to": "libs/identity/prisma/migrations/20260709130000_add_tenant_lifecycle_status/migration.sql"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
-      "from": "apps/ats-service/src/tests/settings-d4-sites.integration.spec.ts",
-      "status": "excluded",
-      "to": "libs/identity/prisma/migrations/20261015000002_ic4_tenant_kind/migration.sql"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
-      "from": "apps/ats-service/src/tests/settings-d5-roles-catalog.integration.spec.ts",
-      "status": "excluded",
-      "to": "libs/identity/prisma/migrations/20260512000000_init_identity_model/migration.sql"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
-      "from": "apps/ats-service/src/tests/settings-d5-roles-catalog.integration.spec.ts",
-      "status": "excluded",
-      "to": "libs/identity/prisma/migrations/20260624000000_add_invitation_and_invite_status/migration.sql"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
-      "from": "apps/ats-service/src/tests/settings-d5-roles-catalog.integration.spec.ts",
-      "status": "excluded",
-      "to": "libs/identity/prisma/migrations/20260625000000_add_tenant_allowed_domain/migration.sql"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
-      "from": "apps/ats-service/src/tests/settings-d5-roles-catalog.integration.spec.ts",
-      "status": "excluded",
-      "to": "libs/identity/prisma/migrations/20260626000000_add_tenant_domain_verification/migration.sql"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
-      "from": "apps/ats-service/src/tests/settings-d5-roles-catalog.integration.spec.ts",
-      "status": "excluded",
-      "to": "libs/identity/prisma/migrations/20260626120000_add_tenant_slug/migration.sql"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
-      "from": "apps/ats-service/src/tests/settings-d5-roles-catalog.integration.spec.ts",
-      "status": "excluded",
-      "to": "libs/identity/prisma/migrations/20260627000000_add_tenant_identity_provider/migration.sql"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
-      "from": "apps/ats-service/src/tests/settings-d5-roles-catalog.integration.spec.ts",
-      "status": "excluded",
-      "to": "libs/identity/prisma/migrations/20260709130000_add_tenant_lifecycle_status/migration.sql"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
-      "from": "apps/ats-service/src/tests/settings-d5-roles-catalog.integration.spec.ts",
-      "status": "excluded",
-      "to": "libs/identity/prisma/migrations/20261015000002_ic4_tenant_kind/migration.sql"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
       "from": "apps/ats-service/src/tests/settings-tenant-get.integration.spec.ts",
       "status": "excluded",
       "to": "libs/settings/prisma/migrations/20260605000000_init_settings_model/migration.sql"
@@ -10440,6 +10051,691 @@
       "to": "libs/template-content/src/index.ts"
     },
     {
+      "from": "apps/org-service/Dockerfile",
+      "status": "unscoped",
+      "to": "doc/runbooks/run-layer.md"
+    },
+    {
+      "from": "apps/org-service/project.json",
+      "status": "unscoped",
+      "to": "apps/org-service/src/main.ts"
+    },
+    {
+      "from": "apps/org-service/project.json",
+      "status": "unscoped",
+      "to": "apps/org-service/tsconfig.app.json"
+    },
+    {
+      "from": "apps/org-service/project.json",
+      "status": "unscoped",
+      "to": "deploy/db-roles/aramo-domain-roles.sql"
+    },
+    {
+      "from": "apps/org-service/src/app/app.module.ts",
+      "status": "production",
+      "to": "pact/provider/src/verify-org.ts"
+    },
+    {
+      "excludedBy": "src/org-negative-control/**",
+      "from": "apps/org-service/src/org-negative-control/org-imports-ats.fixture.ts",
+      "status": "excluded",
+      "to": "apps/org-service/tsconfig.app.json"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/auth-hardening-d1-recruiter-context.integration.spec.ts",
+      "status": "excluded",
+      "to": "apps/ats-service/src/tests/auth-hardening-d1-recruiter-context.integration.spec.ts"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/auth-hardening-d1-recruiter-context.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20260512000000_init_identity_model/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/auth-hardening-d1-recruiter-context.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20260601000000_add_site_axis/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/auth-hardening-d1-recruiter-context.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20260604000000_add_authz_team_models/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/auth-hardening-d1-recruiter-context.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20260619000000_add_tenant_profile/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/auth-hardening-d1-recruiter-context.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20260620000000_add_site_hierarchy/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/auth-hardening-d1-recruiter-context.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20260624000000_add_invitation_and_invite_status/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/auth-hardening-d1-recruiter-context.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20260625000000_add_tenant_allowed_domain/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/auth-hardening-d1-recruiter-context.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20260626000000_add_tenant_domain_verification/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/auth-hardening-d1-recruiter-context.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20260626120000_add_tenant_slug/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/auth-hardening-d1-recruiter-context.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20260627000000_add_tenant_identity_provider/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/auth-hardening-d1-recruiter-context.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20260709130000_add_tenant_lifecycle_status/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/auth-hardening-d1-recruiter-context.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20260901000000_hf_auth_1_authorization_version/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/auth-hardening-d1-recruiter-context.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20261015000000_ic1_user_tenant_owner_expand/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/auth-hardening-d1-recruiter-context.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20261015000001_ic1_user_tenant_owner_backfill/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/auth-hardening-d1-recruiter-context.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20261015000002_ic4_tenant_kind/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/auth-hardening-d1-recruiter-context.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20261016000000_ic1_user_tenant_cardinality/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/auth-hardening-d1-recruiter-context.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20261016000001_ic1_user_tenant_immutable/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/auth-hardening-d1-recruiter-context.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20261210120000_phone_at_signup/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/auth-hardening-d1-recruiter-context.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/src/tests/identity.integration.spec.ts"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/auth-hardening-d1-recruiter-context.integration.spec.ts",
+      "status": "excluded",
+      "to": "scripts/verify-vocabulary.sh"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/auth-hardening-d4b-name-resolver.integration.spec.ts",
+      "status": "excluded",
+      "to": "apps/ats-service/src/tests/auth-hardening-d4-assignable-users.integration.spec.ts"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/auth-hardening-d4b-name-resolver.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20260512000000_init_identity_model/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/auth-hardening-d4b-name-resolver.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20260601000000_add_site_axis/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/auth-hardening-d4b-name-resolver.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20260604000000_add_authz_team_models/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/auth-hardening-d4b-name-resolver.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20260619000000_add_tenant_profile/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/auth-hardening-d4b-name-resolver.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20260620000000_add_site_hierarchy/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/auth-hardening-d4b-name-resolver.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20260624000000_add_invitation_and_invite_status/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/auth-hardening-d4b-name-resolver.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20260625000000_add_tenant_allowed_domain/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/auth-hardening-d4b-name-resolver.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20260626000000_add_tenant_domain_verification/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/auth-hardening-d4b-name-resolver.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20260626120000_add_tenant_slug/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/auth-hardening-d4b-name-resolver.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20260627000000_add_tenant_identity_provider/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/auth-hardening-d4b-name-resolver.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20260709130000_add_tenant_lifecycle_status/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/auth-hardening-d4b-name-resolver.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20261015000000_ic1_user_tenant_owner_expand/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/auth-hardening-d4b-name-resolver.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20261015000001_ic1_user_tenant_owner_backfill/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/auth-hardening-d4b-name-resolver.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20261015000002_ic4_tenant_kind/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/auth-hardening-d4b-name-resolver.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20261016000000_ic1_user_tenant_cardinality/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/auth-hardening-d4b-name-resolver.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20261016000001_ic1_user_tenant_immutable/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/auth-hardening-d4b-name-resolver.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20261210120000_phone_at_signup/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/authz-d4a-team-models.integration.spec.ts",
+      "status": "excluded",
+      "to": "apps/ats-service/src/tests/authz-d4a-team-models.integration.spec.ts"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/authz-d4a-team-models.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20260512000000_init_identity_model/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/authz-d4a-team-models.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20260601000000_add_site_axis/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/authz-d4a-team-models.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20260604000000_add_authz_team_models/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/authz-d4a-team-models.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20260619000000_add_tenant_profile/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/authz-d4a-team-models.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20260620000000_add_site_hierarchy/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/authz-d4a-team-models.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20260624000000_add_invitation_and_invite_status/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/authz-d4a-team-models.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20260625000000_add_tenant_allowed_domain/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/authz-d4a-team-models.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20260626000000_add_tenant_domain_verification/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/authz-d4a-team-models.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20260626120000_add_tenant_slug/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/authz-d4a-team-models.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20260627000000_add_tenant_identity_provider/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/authz-d4a-team-models.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20260709130000_add_tenant_lifecycle_status/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/authz-d4a-team-models.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20261015000002_ic4_tenant_kind/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/invite-s2-public-accept.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20260512000000_init_identity_model/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/invite-s2-public-accept.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20260601000000_add_site_axis/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/invite-s2-public-accept.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20260619000000_add_tenant_profile/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/invite-s2-public-accept.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20260624000000_add_invitation_and_invite_status/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/invite-s2-public-accept.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20260625000000_add_tenant_allowed_domain/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/invite-s2-public-accept.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20260626000000_add_tenant_domain_verification/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/invite-s2-public-accept.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20260626120000_add_tenant_slug/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/invite-s2-public-accept.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20260627000000_add_tenant_identity_provider/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/invite-s2-public-accept.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20260709130000_add_tenant_lifecycle_status/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/invite-s2-public-accept.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20261015000000_ic1_user_tenant_owner_expand/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/invite-s2-public-accept.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20261015000001_ic1_user_tenant_owner_backfill/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/invite-s2-public-accept.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20261015000002_ic4_tenant_kind/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/invite-s2-public-accept.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20261016000000_ic1_user_tenant_cardinality/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/invite-s2-public-accept.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20261016000001_ic1_user_tenant_immutable/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/invite-s2-public-accept.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20261210120000_phone_at_signup/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/org-integration-db-roles.spec.ts",
+      "status": "excluded",
+      "to": "deploy/db-roles/aramo-domain-roles.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/org-integration-db-roles.spec.ts",
+      "status": "excluded",
+      "to": "libs/org-connections/prisma/migrations/20261214120000_org_integration_microsoft/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/org-negative-control.spec.ts",
+      "status": "excluded",
+      "to": "apps/org-service/src/org-negative-control/org-imports-ats.fixture.ts"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/settings-d2-audit-events.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20260512000000_init_identity_model/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/settings-d2-audit-events.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20260619000000_add_tenant_profile/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/settings-d2-audit-events.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20260624000000_add_invitation_and_invite_status/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/settings-d2-audit-events.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20260625000000_add_tenant_allowed_domain/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/settings-d2-audit-events.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20260626000000_add_tenant_domain_verification/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/settings-d2-audit-events.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20260626120000_add_tenant_slug/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/settings-d2-audit-events.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20260627000000_add_tenant_identity_provider/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/settings-d2-audit-events.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20260709130000_add_tenant_lifecycle_status/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/settings-d2-audit-events.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20261015000002_ic4_tenant_kind/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/settings-d3-tenant-profile.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20260512000000_init_identity_model/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/settings-d3-tenant-profile.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20260619000000_add_tenant_profile/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/settings-d3-tenant-profile.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20260624000000_add_invitation_and_invite_status/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/settings-d3-tenant-profile.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20260625000000_add_tenant_allowed_domain/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/settings-d3-tenant-profile.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20260626000000_add_tenant_domain_verification/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/settings-d3-tenant-profile.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20260626120000_add_tenant_slug/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/settings-d3-tenant-profile.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20260627000000_add_tenant_identity_provider/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/settings-d3-tenant-profile.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20260709130000_add_tenant_lifecycle_status/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/settings-d3-tenant-profile.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20261015000002_ic4_tenant_kind/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/settings-d3-tenant-profile.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20261022100000_sign_signup_org_details/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/settings-d4-sites.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20260512000000_init_identity_model/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/settings-d4-sites.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20260601000000_add_site_axis/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/settings-d4-sites.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20260620000000_add_site_hierarchy/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/settings-d4-sites.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20260624000000_add_invitation_and_invite_status/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/settings-d4-sites.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20260625000000_add_tenant_allowed_domain/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/settings-d4-sites.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20260626000000_add_tenant_domain_verification/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/settings-d4-sites.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20260626120000_add_tenant_slug/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/settings-d4-sites.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20260627000000_add_tenant_identity_provider/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/settings-d4-sites.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20260709130000_add_tenant_lifecycle_status/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/settings-d4-sites.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20261015000002_ic4_tenant_kind/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/settings-d5-roles-catalog.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20260512000000_init_identity_model/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/settings-d5-roles-catalog.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20260624000000_add_invitation_and_invite_status/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/settings-d5-roles-catalog.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20260625000000_add_tenant_allowed_domain/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/settings-d5-roles-catalog.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20260626000000_add_tenant_domain_verification/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/settings-d5-roles-catalog.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20260626120000_add_tenant_slug/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/settings-d5-roles-catalog.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20260627000000_add_tenant_identity_provider/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/settings-d5-roles-catalog.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20260709130000_add_tenant_lifecycle_status/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/settings-d5-roles-catalog.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20261015000002_ic4_tenant_kind/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/support/test-auth-harness.ts",
+      "status": "excluded",
+      "to": "apps/ats-service/src/tests/support/test-auth-harness.ts"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/write-freeze-tenant.ts",
+      "status": "excluded",
+      "to": "apps/ats-service/src/tests/write-freeze-tenant.ts"
+    },
+    {
       "from": "apps/platform-admin/Dockerfile",
       "status": "unscoped",
       "to": "doc/runbooks/run-layer.md"
@@ -11100,6 +11396,16 @@
     {
       "from": "apps/sign-web/tsconfig.spec.json",
       "status": "unscoped",
+      "to": "libs/org-admin-web/src/microsoft/index.ts"
+    },
+    {
+      "from": "apps/sign-web/tsconfig.spec.json",
+      "status": "unscoped",
+      "to": "libs/org-connections/src/index.ts"
+    },
+    {
+      "from": "apps/sign-web/tsconfig.spec.json",
+      "status": "unscoped",
       "to": "libs/sign-client/src/index.ts"
     },
     {
@@ -11131,6 +11437,11 @@
       "from": "apps/sign-web/vite.config.ts",
       "status": "unscoped",
       "to": "libs/field-placement-web/src/index.ts"
+    },
+    {
+      "from": "apps/sign-web/vite.config.ts",
+      "status": "unscoped",
+      "to": "libs/org-admin-web/src/microsoft/index.ts"
     },
     {
       "from": "apps/sign-web/vite.config.ts",
@@ -11225,17 +11536,17 @@
     {
       "from": "ci/config/api-surface-manifest.json",
       "status": "unscoped",
+      "to": "apps/ats-service/src/controllers/ats-internal-settings.controller.ts"
+    },
+    {
+      "from": "ci/config/api-surface-manifest.json",
+      "status": "unscoped",
       "to": "apps/ats-service/src/controllers/examine.controller.ts"
     },
     {
       "from": "ci/config/api-surface-manifest.json",
       "status": "unscoped",
       "to": "apps/ats-service/src/controllers/me.controller.ts"
-    },
-    {
-      "from": "ci/config/api-surface-manifest.json",
-      "status": "unscoped",
-      "to": "apps/ats-service/src/controllers/public-invitation.controller.ts"
     },
     {
       "from": "ci/config/api-surface-manifest.json",
@@ -11506,6 +11817,26 @@
       "from": "ci/config/api-surface-manifest.json",
       "status": "unscoped",
       "to": "apps/ats-service/src/webhooks/indeed-apply.controller.ts"
+    },
+    {
+      "from": "ci/config/api-surface-manifest.json",
+      "status": "unscoped",
+      "to": "apps/org-service/src/app/microsoft/microsoft-callback.controller.ts"
+    },
+    {
+      "from": "ci/config/api-surface-manifest.json",
+      "status": "unscoped",
+      "to": "apps/org-service/src/app/microsoft/microsoft-connection.controller.ts"
+    },
+    {
+      "from": "ci/config/api-surface-manifest.json",
+      "status": "unscoped",
+      "to": "apps/org-service/src/app/microsoft/microsoft-internal-token.controller.ts"
+    },
+    {
+      "from": "ci/config/api-surface-manifest.json",
+      "status": "unscoped",
+      "to": "apps/org-service/src/app/organization/public-invitation.controller.ts"
     },
     {
       "from": "ci/config/api-surface-manifest.json",
@@ -11806,6 +12137,11 @@
       "from": "ci/config/api-surface-manifest.json",
       "status": "unscoped",
       "to": "apps/sign-service/src/app/sender/esign-sender.controller.ts"
+    },
+    {
+      "from": "ci/config/api-surface-manifest.json",
+      "status": "unscoped",
+      "to": "apps/sign-service/src/app/sharepoint/sharepoint.controller.ts"
     },
     {
       "from": "ci/config/api-surface-manifest.json",
@@ -29586,11 +29922,6 @@
     {
       "from": "eslint.config.mjs",
       "status": "unscoped",
-      "to": "apps/ats-service/src/tests/settings-d5-roles-catalog.integration.spec.ts"
-    },
-    {
-      "from": "eslint.config.mjs",
-      "status": "unscoped",
       "to": "apps/ats-web/src/selection/EventLog.tsx"
     },
     {
@@ -29632,6 +29963,16 @@
       "from": "eslint.config.mjs",
       "status": "unscoped",
       "to": "apps/ats-web/src/selection/types.ts"
+    },
+    {
+      "from": "eslint.config.mjs",
+      "status": "unscoped",
+      "to": "apps/org-service/src/tests/org-negative-control.spec.ts"
+    },
+    {
+      "from": "eslint.config.mjs",
+      "status": "unscoped",
+      "to": "apps/org-service/src/tests/settings-d5-roles-catalog.integration.spec.ts"
     },
     {
       "from": "eslint.config.mjs",
@@ -30968,31 +31309,6 @@
       "to": "libs/documents-rendering/tsconfig.lib.json"
     },
     {
-      "from": "libs/documents/prisma/migrations/20261004120000_rtr_template_1_default_rtr_template_backfill/migration.sql",
-      "status": "unscoped",
-      "to": "apps/ats-service/src/rtr/rtr-template-content.ts"
-    },
-    {
-      "from": "libs/documents/prisma/migrations/20261021120000_doclib_t1_template_ownership_foundation/migration.sql",
-      "status": "unscoped",
-      "to": "apps/ats-service/src/rtr/rtr-template-content.ts"
-    },
-    {
-      "from": "libs/documents/prisma/migrations/20261021140000_doclib_t3_organization_template_variables/migration.sql",
-      "status": "unscoped",
-      "to": "apps/ats-service/src/rtr/rtr-template-content.ts"
-    },
-    {
-      "from": "libs/documents/prisma/migrations/20261122200000_field_parity_1_p3_template_field_types_settings/migration.sql",
-      "status": "unscoped",
-      "to": "apps/ats-service/src/tests/field-catalog-parity.spec.ts"
-    },
-    {
-      "from": "libs/documents/prisma/migrations/20261123100100_field_parity_2_template_field_condition/migration.sql",
-      "status": "unscoped",
-      "to": "apps/ats-service/src/tests/field-catalog-parity.spec.ts"
-    },
-    {
       "from": "libs/documents/prisma/schema.prisma",
       "status": "unscoped",
       "to": "doc/05-conventions.md"
@@ -31419,6 +31735,11 @@
       "to": "libs/identity/prisma/seed.ts"
     },
     {
+      "from": "libs/identity/prisma/migrations/20261214120100_org_integrations_scope/migration.sql",
+      "status": "unscoped",
+      "to": "libs/identity/prisma/seed.ts"
+    },
+    {
       "from": "libs/identity/prisma/schema.prisma",
       "status": "unscoped",
       "to": "doc/05-conventions.md"
@@ -31620,6 +31941,12 @@
       "from": "libs/identity/src/tests/ccp-a1-commercial-role-catalog-migration.integration.spec.ts",
       "status": "excluded",
       "to": "libs/identity/prisma/migrations/20261210120100_signup_request_owner_phone/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "libs/identity/src/tests/ccp-a1-commercial-role-catalog.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/src/tests/org-integrations-scope.spec.ts"
     },
     {
       "excludedBy": "src/tests/**/*",
@@ -32204,6 +32531,21 @@
       "from": "libs/org-admin-web/src/users/users-api.ts",
       "status": "production",
       "to": "apps/ats-web/src/users/users-api.ts"
+    },
+    {
+      "from": "libs/org-connections/prisma/migrations/20261214120000_org_integration_microsoft/migration.sql",
+      "status": "unscoped",
+      "to": "deploy/db-roles/aramo-domain-roles.sql"
+    },
+    {
+      "from": "libs/org-connections/project.json",
+      "status": "unscoped",
+      "to": "libs/org-connections/src/index.ts"
+    },
+    {
+      "from": "libs/org-connections/project.json",
+      "status": "unscoped",
+      "to": "libs/org-connections/tsconfig.lib.json"
     },
     {
       "from": "libs/outbox-publisher/project.json",
@@ -33141,16 +33483,6 @@
       "status": "production",
       "to": "libs/documents-rendering/src/lib/pdf-lib-document-rendering.adapter.ts"
     },
-    {
-      "from": "libs/sign/prisma/migrations/20261122200000_field_parity_1_p3_field_types_settings/migration.sql",
-      "status": "unscoped",
-      "to": "apps/ats-service/src/tests/field-catalog-parity.spec.ts"
-    },
-    {
-      "from": "libs/sign/prisma/migrations/20261123100100_field_parity_2_field_condition/migration.sql",
-      "status": "unscoped",
-      "to": "apps/ats-service/src/tests/field-catalog-parity.spec.ts"
-    },
     { "from": "libs/sign/project.json", "status": "unscoped", "to": "libs/sign/src/index.ts" },
     { "from": "libs/sign/project.json", "status": "unscoped", "to": "libs/sign/tsconfig.lib.json" },
     {
@@ -33194,11 +33526,6 @@
       "from": "libs/signature-routing/project.json",
       "status": "unscoped",
       "to": "libs/signature-routing/tsconfig.lib.json"
-    },
-    {
-      "from": "libs/skills-taxonomy/prisma/migrations/20261023140000_matching_policy/migration.sql",
-      "status": "unscoped",
-      "to": "apps/ats-service/src/tests/matching-policy-seed.spec.ts"
     },
     {
       "from": "libs/skills-taxonomy/prisma/schema.prisma",
@@ -34770,6 +35097,13 @@
     { "from": "openapi/common.yaml", "status": "unscoped", "to": "openapi/ats.yaml" },
     { "from": "openapi/common.yaml", "status": "unscoped", "to": "openapi/auth.yaml" },
     {
+      "from": "openapi/org.yaml",
+      "status": "unscoped",
+      "to": "ci/config/api-surface-manifest.json"
+    },
+    { "from": "openapi/org.yaml", "status": "unscoped", "to": "openapi/ats.yaml" },
+    { "from": "openapi/org.yaml", "status": "unscoped", "to": "openapi/common.yaml" },
+    {
       "from": "openapi/platform.yaml",
       "status": "unscoped",
       "to": "doc/runbooks/RELEASE-app-home-org.md"
@@ -34936,6 +35270,11 @@
     { "from": "package.json", "status": "unscoped", "to": "libs/job-domain/prisma/schema.prisma" },
     { "from": "package.json", "status": "unscoped", "to": "libs/matching/prisma/schema.prisma" },
     { "from": "package.json", "status": "unscoped", "to": "libs/metering/prisma/schema.prisma" },
+    {
+      "from": "package.json",
+      "status": "unscoped",
+      "to": "libs/org-connections/prisma/schema.prisma"
+    },
     { "from": "package.json", "status": "unscoped", "to": "libs/pipeline/prisma/schema.prisma" },
     {
       "from": "package.json",
@@ -35056,6 +35395,7 @@
     { "from": "package.json", "status": "unscoped", "to": "openapi/documents.yaml" },
     { "from": "package.json", "status": "unscoped", "to": "openapi/ingestion.yaml" },
     { "from": "package.json", "status": "unscoped", "to": "openapi/intelligence.yaml" },
+    { "from": "package.json", "status": "unscoped", "to": "openapi/org.yaml" },
     { "from": "package.json", "status": "unscoped", "to": "openapi/platform.yaml" },
     { "from": "package.json", "status": "unscoped", "to": "openapi/portal.yaml" },
     { "from": "package.json", "status": "unscoped", "to": "openapi/sign-public.yaml" },
@@ -35130,6 +35470,11 @@
       "from": "pact/consumers/ats-web/src/support/ats-web-pact.ts",
       "status": "unscoped",
       "to": "pact/provider/src/verify-api.ts"
+    },
+    {
+      "from": "pact/consumers/ats-web/src/support/ats-web-pact.ts",
+      "status": "unscoped",
+      "to": "pact/provider/src/verify-org.ts"
     },
     {
       "from": "pact/consumers/ats-web/src/talent-360.consumer.test.ts",
@@ -35252,6 +35597,11 @@
       "to": "pact/provider/src/verify-sign.ts"
     },
     {
+      "from": "pact/consumers/sign-org-token/src/org-microsoft-token.consumer.test.ts",
+      "status": "unscoped",
+      "to": "pact/provider/src/verify-org.ts"
+    },
+    {
       "from": "pact/consumers/sign-public-api/src/sign-public-api.consumer.test.ts",
       "status": "unscoped",
       "to": "pact/provider/src/verify-sign.ts"
@@ -35285,6 +35635,16 @@
       "from": "pact/provider/src/support/native-auth-states.ts",
       "status": "unscoped",
       "to": "pact/consumers/sign-mobile/src/native-auth.consumer.test.ts"
+    },
+    {
+      "from": "pact/provider/src/support/org-admin-fixtures.ts",
+      "status": "unscoped",
+      "to": "pact/provider/src/verify-api.ts"
+    },
+    {
+      "from": "pact/provider/src/support/org-admin-fixtures.ts",
+      "status": "unscoped",
+      "to": "pact/provider/src/verify-org.ts"
     },
     {
       "from": "pact/provider/src/verify-api.ts",
@@ -36532,6 +36892,146 @@
       "to": "pact/consumers/ats-web/src/technical-screening.consumer.test.ts"
     },
     {
+      "from": "pact/provider/src/verify-api.ts",
+      "status": "unscoped",
+      "to": "pact/provider/src/verify-org.ts"
+    },
+    {
+      "from": "pact/provider/src/verify-org.ts",
+      "status": "unscoped",
+      "to": "apps/org-service/src/main.ts"
+    },
+    {
+      "from": "pact/provider/src/verify-org.ts",
+      "status": "unscoped",
+      "to": "libs/entitlement/prisma/migrations/20260601120000_init_entitlement_model/migration.sql"
+    },
+    {
+      "from": "pact/provider/src/verify-org.ts",
+      "status": "unscoped",
+      "to": "libs/entitlement/prisma/migrations/20260923173000_add_esign_capability/migration.sql"
+    },
+    {
+      "from": "pact/provider/src/verify-org.ts",
+      "status": "unscoped",
+      "to": "libs/entitlement/prisma/migrations/20261020130000_sign_naming_capability/migration.sql"
+    },
+    {
+      "from": "pact/provider/src/verify-org.ts",
+      "status": "unscoped",
+      "to": "libs/entitlement/prisma/migrations/20261024150000_add_intelligence_capability/migration.sql"
+    },
+    {
+      "from": "pact/provider/src/verify-org.ts",
+      "status": "unscoped",
+      "to": "libs/entitlement/prisma/migrations/20261026000000_ccp_a7_entitlement_revoke_provenance/migration.sql"
+    },
+    {
+      "from": "pact/provider/src/verify-org.ts",
+      "status": "unscoped",
+      "to": "libs/identity/prisma/migrations/20260512000000_init_identity_model/migration.sql"
+    },
+    {
+      "from": "pact/provider/src/verify-org.ts",
+      "status": "unscoped",
+      "to": "libs/identity/prisma/migrations/20260601000000_add_site_axis/migration.sql"
+    },
+    {
+      "from": "pact/provider/src/verify-org.ts",
+      "status": "unscoped",
+      "to": "libs/identity/prisma/migrations/20260604000000_add_authz_team_models/migration.sql"
+    },
+    {
+      "from": "pact/provider/src/verify-org.ts",
+      "status": "unscoped",
+      "to": "libs/identity/prisma/migrations/20260619000000_add_tenant_profile/migration.sql"
+    },
+    {
+      "from": "pact/provider/src/verify-org.ts",
+      "status": "unscoped",
+      "to": "libs/identity/prisma/migrations/20260620000000_add_site_hierarchy/migration.sql"
+    },
+    {
+      "from": "pact/provider/src/verify-org.ts",
+      "status": "unscoped",
+      "to": "libs/identity/prisma/migrations/20260624000000_add_invitation_and_invite_status/migration.sql"
+    },
+    {
+      "from": "pact/provider/src/verify-org.ts",
+      "status": "unscoped",
+      "to": "libs/identity/prisma/migrations/20260625000000_add_tenant_allowed_domain/migration.sql"
+    },
+    {
+      "from": "pact/provider/src/verify-org.ts",
+      "status": "unscoped",
+      "to": "libs/identity/prisma/migrations/20260626000000_add_tenant_domain_verification/migration.sql"
+    },
+    {
+      "from": "pact/provider/src/verify-org.ts",
+      "status": "unscoped",
+      "to": "libs/identity/prisma/migrations/20260626120000_add_tenant_slug/migration.sql"
+    },
+    {
+      "from": "pact/provider/src/verify-org.ts",
+      "status": "unscoped",
+      "to": "libs/identity/prisma/migrations/20260627000000_add_tenant_identity_provider/migration.sql"
+    },
+    {
+      "from": "pact/provider/src/verify-org.ts",
+      "status": "unscoped",
+      "to": "libs/identity/prisma/migrations/20260709130000_add_tenant_lifecycle_status/migration.sql"
+    },
+    {
+      "from": "pact/provider/src/verify-org.ts",
+      "status": "unscoped",
+      "to": "libs/identity/prisma/migrations/20260901000000_hf_auth_1_authorization_version/migration.sql"
+    },
+    {
+      "from": "pact/provider/src/verify-org.ts",
+      "status": "unscoped",
+      "to": "libs/identity/prisma/migrations/20261015000000_ic1_user_tenant_owner_expand/migration.sql"
+    },
+    {
+      "from": "pact/provider/src/verify-org.ts",
+      "status": "unscoped",
+      "to": "libs/identity/prisma/migrations/20261015000001_ic1_user_tenant_owner_backfill/migration.sql"
+    },
+    {
+      "from": "pact/provider/src/verify-org.ts",
+      "status": "unscoped",
+      "to": "libs/identity/prisma/migrations/20261015000002_ic4_tenant_kind/migration.sql"
+    },
+    {
+      "from": "pact/provider/src/verify-org.ts",
+      "status": "unscoped",
+      "to": "libs/identity/prisma/migrations/20261016000000_ic1_user_tenant_cardinality/migration.sql"
+    },
+    {
+      "from": "pact/provider/src/verify-org.ts",
+      "status": "unscoped",
+      "to": "libs/identity/prisma/migrations/20261016000001_ic1_user_tenant_immutable/migration.sql"
+    },
+    {
+      "from": "pact/provider/src/verify-org.ts",
+      "status": "unscoped",
+      "to": "libs/identity/prisma/migrations/20261022100000_sign_signup_org_details/migration.sql"
+    },
+    {
+      "from": "pact/provider/src/verify-org.ts",
+      "status": "unscoped",
+      "to": "libs/identity/prisma/migrations/20261022110000_domain_enforcement_p3/migration.sql"
+    },
+    {
+      "from": "pact/provider/src/verify-org.ts",
+      "status": "unscoped",
+      "to": "libs/identity/prisma/migrations/20261210120000_phone_at_signup/migration.sql"
+    },
+    {
+      "from": "pact/provider/src/verify-org.ts",
+      "status": "unscoped",
+      "to": "libs/org-connections/prisma/migrations/20261214120000_org_integration_microsoft/migration.sql"
+    },
+    {
       "from": "pact/provider/src/verify-platform-admin.ts",
       "status": "unscoped",
       "to": "apps/platform-admin/src/main.ts"
@@ -36791,11 +37291,6 @@
     {
       "from": "scripts/verify-vocabulary.sh",
       "status": "unscoped",
-      "to": "apps/ats-service/src/tests/settings-d5-roles-catalog.integration.spec.ts"
-    },
-    {
-      "from": "scripts/verify-vocabulary.sh",
-      "status": "unscoped",
       "to": "apps/ats-service/src/tests/submittal-confirm.negative-shape.spec.ts"
     },
     {
@@ -36882,6 +37377,11 @@
       "from": "scripts/verify-vocabulary.sh",
       "status": "unscoped",
       "to": "apps/ats-web/src/trust-proposals/TrustProposalsView.spec.tsx"
+    },
+    {
+      "from": "scripts/verify-vocabulary.sh",
+      "status": "unscoped",
+      "to": "apps/org-service/src/tests/settings-d5-roles-catalog.integration.spec.ts"
     },
     {
       "from": "scripts/verify-vocabulary.sh",
@@ -37541,6 +38041,11 @@
     {
       "from": "tsconfig.base.json",
       "status": "unscoped",
+      "to": "apps/org-service/src/app/app.module.ts"
+    },
+    {
+      "from": "tsconfig.base.json",
+      "status": "unscoped",
       "to": "apps/platform-admin/src/app/app.module.ts"
     },
     {
@@ -37692,6 +38197,16 @@
     {
       "from": "tsconfig.base.json",
       "status": "unscoped",
+      "to": "libs/org-admin-web/src/microsoft/index.ts"
+    },
+    {
+      "from": "tsconfig.base.json",
+      "status": "unscoped",
+      "to": "libs/org-connections/src/index.ts"
+    },
+    {
+      "from": "tsconfig.base.json",
+      "status": "unscoped",
       "to": "libs/outbox-publisher/src/index.ts"
     },
     { "from": "tsconfig.base.json", "status": "unscoped", "to": "libs/pipeline/src/index.ts" },
@@ -37798,6 +38313,11 @@
       "from": "vitest.shared.ts",
       "status": "unscoped",
       "to": "apps/auth-service/src/app/auth/auth.module.ts"
+    },
+    {
+      "from": "vitest.shared.ts",
+      "status": "unscoped",
+      "to": "apps/org-service/src/app/app.module.ts"
     },
     {
       "from": "vitest.shared.ts",
@@ -37941,6 +38461,12 @@
     {
       "from": "vitest.shared.ts",
       "status": "unscoped",
+      "to": "libs/org-admin-web/src/microsoft/index.ts"
+    },
+    { "from": "vitest.shared.ts", "status": "unscoped", "to": "libs/org-connections/src/index.ts" },
+    {
+      "from": "vitest.shared.ts",
+      "status": "unscoped",
       "to": "libs/outbox-publisher/src/index.ts"
     },
     { "from": "vitest.shared.ts", "status": "unscoped", "to": "libs/pipeline/src/index.ts" },
@@ -38019,6 +38545,7 @@
     { "from": "vitest.shared.ts", "status": "unscoped", "to": "libs/tenant-reset/src/index.ts" },
     { "from": "vitest.shared.ts", "status": "unscoped", "to": "libs/visibility/src/index.ts" },
     { "from": "vitest.shared.ts", "status": "unscoped", "to": "pact/provider/src/verify-api.ts" },
+    { "from": "vitest.shared.ts", "status": "unscoped", "to": "pact/provider/src/verify-org.ts" },
     {
       "from": "vitest.shared.ts",
       "status": "unscoped",
