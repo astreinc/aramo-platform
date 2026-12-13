@@ -1,0 +1,92 @@
+[
+  {
+    "method": "POST",
+    "path": "/v1/sign/oauth/token",
+    "summary": "Issue a short-lived Sign API access token."
+  },
+  {
+    "method": "POST",
+    "path": "/v1/sign/oauth/revoke",
+    "summary": "Revoke a refresh token (and its grant) or an access token (RFC 7009)."
+  },
+  {
+    "method": "GET",
+    "path": "/v1/sign/api/availability",
+    "summary": "Whether the tenant can send now, and its allowance (Sign-owned availability, D-12)."
+  },
+  {
+    "method": "GET",
+    "path": "/v1/sign/api/envelopes",
+    "summary": "The envelopes this integration created (newest change first)."
+  },
+  {
+    "method": "POST",
+    "path": "/v1/sign/api/envelopes",
+    "summary": "Create an envelope (and optionally send it)."
+  },
+  {
+    "method": "GET",
+    "path": "/v1/sign/api/templates",
+    "summary": "The organization's adopted templates the caller may use."
+  },
+  {
+    "method": "POST",
+    "path": "/v1/sign/api/envelopes/from-template",
+    "summary": "A draft from a template, as the user (USER mode)."
+  },
+  {
+    "method": "GET",
+    "path": "/v1/sign/api/envelopes/for-document",
+    "summary": "The integration's non-terminal envelope for an Aramo Core document revision, or null."
+  },
+  {
+    "method": "GET",
+    "path": "/v1/sign/api/envelopes/{id}",
+    "summary": "Envelope status and signers."
+  },
+  {
+    "method": "GET",
+    "path": "/v1/sign/api/envelopes/{id}/evidence",
+    "summary": "Evidence summary."
+  },
+  {
+    "method": "GET",
+    "path": "/v1/sign/api/envelopes/{id}/executed",
+    "summary": "Executed documents and certificate (base64)."
+  },
+  {
+    "method": "POST",
+    "path": "/v1/sign/api/envelopes/{id}/send",
+    "summary": "Send a DRAFT envelope (metered)."
+  },
+  {
+    "method": "POST",
+    "path": "/v1/sign/api/envelopes/{id}/remind",
+    "summary": "Remind one signer, or every signer who may sign now."
+  },
+  {
+    "method": "POST",
+    "path": "/v1/sign/api/envelopes/{id}/void",
+    "summary": "Void the envelope (body: reason)."
+  },
+  {
+    "method": "PUT",
+    "path": "/v1/sign/api/envelopes/{id}/recipients",
+    "summary": "Replace a draft's signers (signing order 1..N)."
+  },
+  {
+    "method": "POST",
+    "path": "/v1/sign/api/envelopes/{id}/documents",
+    "summary": "Add one PDF to a draft."
+  },
+  {
+    "method": "GET",
+    "path": "/v1/sign/api/retention-policy",
+    "summary": "The installation tenant's document retention setting."
+  },
+  {
+    "method": "PUT",
+    "path": "/v1/sign/api/retention-policy",
+    "summary": "Set the installation tenant's retention period or keep forever (null)."
+  }
+]

@@ -28,6 +28,8 @@ import { PaymentsSection } from './Payments';
 import { DevicesSection } from './DevicesSection';
 // SIGN-FREE-PARITY-1 S6 — Connected storage (shown only while a provider is offered).
 import { CloudStorageSection } from './CloudStorage';
+import { ConnectedAppsSection } from './ConnectedApps';
+import { IntegrationsAdmin } from './IntegrationsAdmin';
 // SMS-CONSENT-1 §2 — the organization's SMS certification and the user's own text messages.
 import { SmsCertificationSection } from './SmsCertification';
 import { TextMessagesSection } from './TextMessages';
@@ -69,6 +71,8 @@ const SECTIONS = [
   // SMS-CONSENT-1 §2 (R-2) — Business owner / admin certify once (shown only while texts are available).
   { key: 'sms', label: 'Text messages (SMS)' },
   { key: 'integrations', label: 'Integrations' },
+  // Aramo-Sign-Public-API-Phase-1-Directive-v1_0-LOCKED R-11 — the apps the user allowed (Business).
+  { key: 'connected', label: 'Connected apps' },
   { key: 'audit', label: AUDIT_COPY.tab },
 ] as const;
 
@@ -147,7 +151,8 @@ export function SettingsPage({ scopes = [] }: { scopes?: readonly string[] } = {
           {section === 'retention' ? <RetentionSection /> : null}
           {section === 'payments' ? <PaymentsSection /> : null}
           {section === 'sms' && smsStatus !== null ? <SmsCertificationSection status={smsStatus} onChange={setSmsCert} /> : null}
-          {section === 'integrations' ? <IntegrationsSection /> : null}
+          {section === 'integrations' ? <IntegrationsSection admin={scopes.includes('sign:integration:manage')} /> : null}
+          {section === 'connected' ? <ConnectedAppsSection /> : null}
           {section === 'audit' ? <AuditSection /> : null}
         </div>
       </div>
@@ -276,7 +281,7 @@ function RetentionPointer() {
   );
 }
 
-function IntegrationsSection() {
+function IntegrationsSection({ admin = false }: { admin?: boolean } = {}) {
   const { ctx } = useWorkspace();
   const cards: { name: string; tag: [string, string]; text: string; action?: { label: string; href?: string } }[] = [
     {
@@ -288,11 +293,13 @@ function IntegrationsSection() {
     { name: 'Microsoft 365', tag: ['Conceptual', 'grey'], text: 'Send envelopes from Outlook; completed documents to SharePoint.' },
     { name: 'Google Workspace', tag: ['Conceptual', 'grey'], text: 'Start envelopes from Drive; completed documents back to Drive.' },
     { name: 'Salesforce', tag: ['Conceptual', 'grey'], text: 'Send from an opportunity; status on the record.' },
-    { name: 'REST API', tag: ['Conceptual', 'grey'], text: 'Envelopes API and embedded signing.' },
-    { name: 'Webhooks', tag: ['Not configured', 'warn'], text: 'Envelope and recipient events to your endpoint.' },
     { name: 'Identity providers', tag: ['Existing · auth-service', 'ok'], text: 'Aramo’s shared auth-service signs senders in to this console.' },
   ];
+  // Public API Phase 1 (R-11) — the REST API and Webhooks cards are now the live admin panel
+  // (API applications with their webhooks) for Sign admins.
   return (
+    <>
+    {admin ? <IntegrationsAdmin /> : null}
     <div className="sg-grid" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))' }}>
       {cards.map((c) => (
         <section key={c.name} className="sg-card" data-testid="integration-card">
@@ -319,6 +326,7 @@ function IntegrationsSection() {
         </section>
       ))}
     </div>
+    </>
   );
 }
 
