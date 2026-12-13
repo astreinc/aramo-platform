@@ -6,7 +6,7 @@
 -- job_domain — the Live List and match-list surfaced closed requisitions as
 -- open. The ATS requisition (requisition.Requisition.status) is now the sole
 -- lifecycle authority, read by the CIP Live List / match-list via the
--- RequisitionStateReader port (apps/ats-service adapter). job_domain.Job and
+-- RequisitionStateReader port (apps/api adapter). job_domain.Job and
 -- GoldenProfile are RETAINED — the live examine-flow spine.
 
 -- DropTable (the three Requisition indexes drop with the table).

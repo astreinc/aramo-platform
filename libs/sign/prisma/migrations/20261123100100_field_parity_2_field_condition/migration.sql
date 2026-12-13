@@ -18,7 +18,7 @@
 --
 -- The same column and CHECK as the other field table (sign SignatureField and documents
 -- TemplateFieldDefinition), held normalized-identical by
--- apps/ats-service/src/tests/field-catalog-parity.spec.ts.
+-- apps/api/src/tests/field-catalog-parity.spec.ts.
 --
 -- Idempotent (IF NOT EXISTS / DROP IF EXISTS). No row is updated. splitDdl-safe: no semicolons
 -- in comment lines.

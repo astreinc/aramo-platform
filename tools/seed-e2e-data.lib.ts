@@ -2,7 +2,7 @@
 //
 // Holds NO Nest / DB imports — only the seed PLAN (generic, tagged staffing
 // data — NOT the mockup's invented people) and the orchestration over thin
-// repository ports. The CLI (seed-e2e-data.ts) boots the apps/ats-service AppModule
+// repository ports. The CLI (seed-e2e-data.ts) boots the apps/api AppModule
 // context, `get`s the real repositories, and adapts them to these ports — so
 // seeding goes through the SAME create methods the controllers call (real
 // domain path, all invariants), never raw SQL.

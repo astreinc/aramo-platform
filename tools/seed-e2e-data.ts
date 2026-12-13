@@ -1,6 +1,6 @@
 // Non-interactive seeder for the e2e recruiter's VISIBLE assigned data (Step 6).
 //
-// Reuses the apps/ats-service AppModule wiring (the exact graph the running API uses)
+// Reuses the apps/api AppModule wiring (the exact graph the running API uses)
 // and `get`s the real repositories, then calls the SAME create methods the
 // controllers call — real domain path, all invariants, NO raw INSERTs. Each
 // requisition is explicitly assigned to the test recruiter (RequisitionAssignment)
@@ -40,8 +40,8 @@ import { SelectionRepository } from '@aramo/selection';
 
 // Boot the COMPILED AppModule (the exact graph the running API uses) so the
 // repos resolve to the same dist wiring as @aramo/* (node_modules symlinks →
-// dist/libs). Avoids jiti compiling all of apps/ats-service source.
-import { AppModule } from '../dist/apps/ats-service/src/app.module.js';
+// dist/libs). Avoids jiti compiling all of apps/api source.
+import { AppModule } from '../dist/apps/api/src/app.module.js';
 
 import {
   assertNonProd,

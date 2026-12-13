@@ -16,7 +16,7 @@
 --
 -- Seed: version 1 = the compiled section 2.5 Threshold Calibration constants exactly
 -- (libs/matching DEFAULT_EVIDENCE_THRESHOLDS), ACTIVE, so behaviour is unchanged.
--- apps/ats-service/src/tests/matching-policy-seed.spec.ts proves the seeded document equals
+-- apps/api/src/tests/matching-policy-seed.spec.ts proves the seeded document equals
 -- the compiled defaults. Idempotent seed (ON CONFLICT DO NOTHING on fixed ids).
 --
 -- Carries dollar-quoted trigger bodies, so any integration spec applying this

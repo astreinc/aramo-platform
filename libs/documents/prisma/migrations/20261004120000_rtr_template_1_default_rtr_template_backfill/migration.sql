@@ -10,7 +10,7 @@
 -- so the sentinel MUST carry one, hence it is seeded here unconditionally.
 --
 -- The field_schema JSON is byte-identical to DEFAULT_RTR_TEMPLATE_CONTENT_V1
--- (apps/ats-service/src/rtr/rtr-template-content.ts); a parity test asserts they never
+-- (apps/api/src/rtr/rtr-template-content.ts); a parity test asserts they never
 -- drift. This reproduces the current inline RTR body verbatim (§28) — an
 -- architecture migration, not a legal-copy rewrite.
 --

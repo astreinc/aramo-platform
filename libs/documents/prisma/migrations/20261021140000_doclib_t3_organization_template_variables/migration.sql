@@ -3,7 +3,7 @@
 --
 -- The organization (tenant profile) variables of the Aramo variable catalog, so an Aramo
 -- default can carry the tenant's own name and address when it is rendered for that tenant.
--- Resolved server-side in apps/ats-service (rtr-template-binding.service) from the identity Tenant
+-- Resolved server-side in apps/api (rtr-template-binding.service) from the identity Tenant
 -- profile (TenantRepository.findBrandingById):
 --   organization.name          display_name, else legal_name, else the workspace name
 --   organization.address_line1 Tenant.address_line1
@@ -13,7 +13,7 @@
 --   organization.postal_code   Tenant.postal_code
 --   organization.country       Tenant.country_code (ISO 3166-1 alpha-2)
 -- products ATS + SIGN (the tenant profile exists for every product). Labels, groups and
--- safe sample values mirror RTR_BINDING_CATALOG (apps/ats-service/src/rtr/rtr-template-content.ts).
+-- safe sample values mirror RTR_BINDING_CATALOG (apps/api/src/rtr/rtr-template-content.ts).
 -- Additive and idempotent (ON CONFLICT on the unique key). No returned-shape change to an
 -- existing route. splitDdl-safe: no semicolons in comment lines.
 

@@ -4,7 +4,7 @@
 -- NOT NULL DEFAULT, so no data migration is required. The transition path
 -- (libs/pipeline repository) requires a matching expected_version and bumps
 -- this by 1 inside the same $transaction as the status/history/activity/
--- metering writes. The submit-to-ats mirror (apps/ats-service/submit-talent) also
+-- metering writes. The submit-to-ats mirror (apps/api/submit-talent) also
 -- bumps it so a subsequent expected_version stays sound. Last-write-wins on
 -- Pipeline.status is thereby closed (PIPELINE_TRANSITION_CONFLICT, 409).
 --
