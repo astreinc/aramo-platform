@@ -40,3 +40,20 @@ export {
   type OrgMicrosoftRemoveSiteResponseV1,
   type OrgMicrosoftDisconnectResponseV1,
 } from './lib/microsoft-contract.js';
+// Phase 3b (R-2, R-4) — the org_integration Prisma client, the in-process read port and the
+// signed token request (body bound by body_sha256).
+export { OrgIntegrationPrismaService } from './lib/prisma/org-integration-prisma.service.js';
+export {
+  OrgMicrosoftReaderV1Impl,
+  ORG_MICROSOFT_CONNECTION_SELECT,
+  toOrgMicrosoftConnectionV1,
+  type OrgMicrosoftConnectionRow,
+  type OrgMicrosoftReadClient,
+} from './lib/org-microsoft-reader.js';
+export { OrgMicrosoftReaderModule } from './lib/org-microsoft-reader.module.js';
+export {
+  ORG_S2S_BODY_DIGEST_PARAM,
+  orgS2sBodyDigest,
+  buildOrgMicrosoftTokenRequest,
+  isOrgMicrosoftTokenResponseV1,
+} from './lib/microsoft-token-request.js';
