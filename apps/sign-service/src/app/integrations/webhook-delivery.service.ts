@@ -1,11 +1,12 @@
 import { lookup as dnsLookup, type LookupAddress } from 'node:dns';
 import { request as httpsRequest } from 'node:https';
 
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { backoffMs, SignWebhookRepository, type SignWebhookSubscriptionRow } from '@aramo/sign';
 
 import { computeEsignWebhookSignature } from '../webhook-event-publisher.js';
 
+import { SignWebhookDisabledNotice } from './webhook-disabled-notice.js';
 import { decryptWebhookSecret } from './webhook-secrets.js';
 import { checkTargetShape, isPrivateAddress } from './webhook-target.js';
 
@@ -66,7 +67,11 @@ export class SignWebhookDeliveryService {
   private readonly log = new Logger(SignWebhookDeliveryService.name);
   private sender: Sender = defaultSender;
 
-  constructor(private readonly repo: SignWebhookRepository) {}
+  constructor(
+    private readonly repo: SignWebhookRepository,
+    // Public API Phase 1 (R-4.6) — the email when a failing webhook is switched off.
+    @Optional() private readonly disabledNotice?: SignWebhookDisabledNotice,
+  ) {}
 
   // Test seam.
   useSender(sender: Sender): void {
@@ -116,8 +121,9 @@ export class SignWebhookDeliveryService {
       } else {
         const attempts = row.attempt_count + 1;
         const next = attempts >= MAX_ATTEMPTS ? null : new Date(Date.now() + backoffMs(attempts));
-        await this.repo.markFailed(row.id, r.error_code, next);
+        const outcome = await this.repo.markFailed(row.id, r.error_code, next);
         if (next === null) this.log.warn(`webhook delivery dead after ${attempts} attempts subscription=${row.subscription_id} event=${row.event_id} error=${r.error_code}`);
+        if (outcome?.disabled_subscription_id != null) await this.disabledNotice?.send(row.subscription).catch(() => 0);
         failed += 1;
       }
     }

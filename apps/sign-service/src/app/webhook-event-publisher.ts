@@ -1,7 +1,16 @@
 import { createHmac } from 'node:crypto';
 
 import { Injectable, Optional } from '@nestjs/common';
-import { canonicalSignEventType, SignWebhookRepository, type EsignLifecycleEvent, type WebhookDeliveryPort, type WebhookDeliveryResult } from '@aramo/sign';
+import {
+  canonicalSignEventType,
+  isLegacyWebhookEventType,
+  subscriptionWants,
+  SignWebhookRepository,
+  toPublicWebhookPayload,
+  type EsignLifecycleEvent,
+  type WebhookDeliveryPort,
+  type WebhookDeliveryResult,
+} from '@aramo/sign';
 
 // E-Sign OC v2 — canonical outbound lifecycle-event delivery (Independent-Digital-
 // Signature-Platform Directive sections 9, 12, 13B). Delivers the GENERIC event to
@@ -33,7 +42,10 @@ export class HttpWebhookEventPublisher implements WebhookDeliveryPort {
     if (this.webhooks !== undefined) {
       const { envelope, subscriptions } = await this.webhooks.subscriptionsForEnvelope(event.tenant_id, event.envelope_id);
       if (subscriptions.length > 0) {
-        const matching = subscriptions.filter((s) => s.event_types.length === 0 || s.event_types.includes(canonicalSignEventType(event.event_type)));
+        // Public API Phase 1 (R-4) — "all" means the five original types for a pre-Phase-1
+        // (internal-v0) subscription; a public-v1 subscription gets the documented payload.
+        const type = canonicalSignEventType(event.event_type);
+        const matching = subscriptions.filter((s) => subscriptionWants(s, type));
         await this.webhooks.enqueue(
           matching.map((s) => ({
             subscription_id: s.id,
@@ -41,13 +53,15 @@ export class HttpWebhookEventPublisher implements WebhookDeliveryPort {
             tenant_id: event.tenant_id,
             envelope_id: event.envelope_id,
             event_type: event.event_type,
-            payload: event as unknown as object,
+            payload: (s.payload_version === 'public-v1' ? toPublicWebhookPayload(event) : event) as unknown as object,
           })),
         );
         return { ok: true };
       }
       if (envelope !== null && envelope.source_application !== LEGACY_WEBHOOK_APPLICATION) return { ok: true };
     }
+    // Public API Phase 1 (R-4) — the legacy single ATS target receives only the original types.
+    if (!isLegacyWebhookEventType(canonicalSignEventType(event.event_type))) return { ok: true };
     return this.deliverLegacy(event);
   }
 

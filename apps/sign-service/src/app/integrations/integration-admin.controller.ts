@@ -98,6 +98,26 @@ export class IntegrationAdminController {
     return this.run(requestId, () => this.admin.setWebhookStatus(auth, id, webhookId, 'DISABLED', requestId));
   }
 
+  // Public API Phase 1 (R-4.5) — delivery log and redelivery.
+  @Get('installations/:id/webhooks/:webhookId/deliveries')
+  @EsignSenderBoundary(ESIGN_SCOPE.INTEGRATION_MANAGE)
+  deliveries(@AuthContext() auth: AuthContextType, @RequestId() requestId: string, @Param('id') id: string, @Param('webhookId') webhookId: string) {
+    return this.run(requestId, () => this.admin.listDeliveries(auth, id, webhookId, requestId));
+  }
+
+  @Post('installations/:id/webhooks/:webhookId/deliveries/:deliveryId/redeliver')
+  @HttpCode(HttpStatus.OK)
+  @EsignSenderBoundary(ESIGN_SCOPE.INTEGRATION_MANAGE)
+  redeliver(
+    @AuthContext() auth: AuthContextType,
+    @RequestId() requestId: string,
+    @Param('id') id: string,
+    @Param('webhookId') webhookId: string,
+    @Param('deliveryId') deliveryId: string,
+  ) {
+    return this.run(requestId, () => this.admin.redeliver(auth, id, webhookId, deliveryId, requestId));
+  }
+
   @Post('installations/:id/webhooks/:webhookId/enable')
   @HttpCode(HttpStatus.OK)
   @EsignSenderBoundary(ESIGN_SCOPE.INTEGRATION_MANAGE)

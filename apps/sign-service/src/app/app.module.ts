@@ -118,6 +118,7 @@ import { SignPublicApiGate } from './integrations/public-api.gate.js';
 import { SignApiIdempotency } from './integrations/api-idempotency.js';
 import { SignApiHousekeeping } from './integrations/housekeeping.js';
 import { SignApiRateLimiter } from './integrations/rate-limit.js';
+import { SignWebhookDisabledNotice } from './integrations/webhook-disabled-notice.js';
 import { SignUserGrantTokenService } from './integrations/user-grant-token.service.js';
 import { SignWebhookDeliveryService } from './integrations/webhook-delivery.service.js';
 import { DOCUMENT_TEMPLATES_PORT, DocumentTemplatesHttpAdapter } from './document-templates-http.adapter.js';
@@ -399,6 +400,7 @@ import { StripeConnectPaymentProvider } from './payments/stripe-connect-payment.
     SignApiRateLimiter,
     SignApiHousekeeping,
     SignApiIdempotency,
+    SignWebhookDisabledNotice,
     SignOAuthAuthorizeService,
     SignUserGrantTokenService,
     SignApiService,

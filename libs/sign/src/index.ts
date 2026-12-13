@@ -758,3 +758,16 @@ export {
 export { CorrectionRefusedError, RECIPIENT_CORRECTED_EVENT, RECIPIENT_REMOVED_EVENT, RECIPIENT_ADDED_EVENT, type CorrectionFieldInput, type CorrectionInputOperation, type CorrectionResult } from './lib/envelope-correction.js';
 // SIGN-CORRECT-1 A2 (LOCKED 2026-12-10) — the correction pause.
 export { CorrectionPausedByOtherError, CorrectionPauseEndedError, CorrectionNotAllowedError, CORRECTION_STARTED_EVENT, CORRECTION_CANCELLED_EVENT, CORRECTION_PAUSE_ENDED_EVENT, CORRECTION_FINISHED_EVENT, EXPIRY_EXTENDED_AFTER_CORRECTION_EVENT, type PauseView } from './lib/correction-pause.js';
+
+// Aramo-Sign-Public-API-Phase-1-Directive-v1_0-LOCKED R-4 — the webhook event catalog and public payload.
+export {
+  LEGACY_WEBHOOK_EVENT_TYPES,
+  PROGRESS_WEBHOOK_EVENT_TYPES,
+  ALL_WEBHOOK_EVENT_TYPES,
+  subscriptionWants,
+  isLegacyWebhookEventType,
+  writeProgressEvent,
+  toPublicWebhookPayload,
+  type PublicWebhookPayloadV1,
+  type WebhookPayloadVersion,
+} from './lib/public-events.js';

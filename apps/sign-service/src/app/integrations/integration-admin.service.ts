@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { AramoError } from '@aramo/common';
 import type { AuthContextType } from '@aramo/auth';
-import { SignIntegrationRepository, SignWebhookRepository, type SignWebhookSubscriptionRow } from '@aramo/sign';
+import { ALL_WEBHOOK_EVENT_TYPES, SignIntegrationRepository, SignWebhookRepository, type SignWebhookSubscriptionRow } from '@aramo/sign';
 import { ESIGN_SCOPE } from '@aramo/identity';
 
 import { SenderContextService } from '../sender/sender-context.service.js';
@@ -14,14 +14,11 @@ import { checkTargetResolves } from './webhook-target.js';
 // an empty list subscribes to all).
 // Pipeline & RTR Recon Remediation Directive v1.0 R2 (DEF-12) — declined / voided / expired are
 // published too, so a consumer (the ATS RTR readiness) never shows a dead envelope as awaiting.
-export const SIGN_WEBHOOK_EVENT_TYPES = [
-  'sign.envelope.executed.v1',
-  'sign.envelope.declined.v1',
-  'sign.envelope.voided.v1',
-  'sign.envelope.expired.v1',
-  // Retention and Purge directive (ebd41d99) R-14/LD-8 — DocuSign Connect envelope-purge parity.
-  'sign.envelope.purge.v1',
-] as const;
+// Public API Phase 1 (R-4) — plus sign.envelope.sent.v1, sign.recipient.viewed.v1 and
+// sign.recipient.signed.v1. The catalog lives once in @aramo/sign (public-events).
+export const SIGN_WEBHOOK_EVENT_TYPES = ALL_WEBHOOK_EVENT_TYPES;
+const DELIVERY_LOG_DAYS = 30;
+const DELIVERY_LOG_LIMIT = 200;
 
 // Sign Unified Product S-4 (directive §4.4.1) — installation administration in the
 // Sign workspace (sign:integration:manage — Sign Admin / Owner). An installation
@@ -192,7 +189,43 @@ export class IntegrationAdminService {
       status: w.status,
       created_at: w.created_at.toISOString(),
       secret_rotated_at: w.secret_rotated_at?.toISOString() ?? null,
+      // Public API Phase 1 (R-4).
+      payload_version: w.payload_version,
+      disabled_reason: w.disabled_reason,
     };
+  }
+
+  // Public API Phase 1 (R-4.5) — the last 30 days of deliveries (no payloads), and redelivery.
+  async listDeliveries(auth: AuthContextType, id: string, webhook_id: string, requestId: string) {
+    await this.business(auth, requestId);
+    const w = await this.webhooks.getForInstallation(auth.tenant_id, id, webhook_id);
+    if (w === null) throw new AramoError('NOT_FOUND', 'No such webhook on this installation', 404, { requestId });
+    const since = new Date(Date.now() - DELIVERY_LOG_DAYS * 86_400_000);
+    const rows = await this.webhooks.listDeliveries(w.id, since, DELIVERY_LOG_LIMIT);
+    return {
+      items: rows.map((d) => ({
+        id: d.id,
+        event_id: d.event_id,
+        event_type: d.event_type,
+        envelope_id: d.envelope_id,
+        status: d.status,
+        attempt_count: d.attempt_count,
+        last_attempt_at: d.last_attempt_at?.toISOString() ?? null,
+        last_error_code: d.last_error_code,
+        delivered_at: d.delivered_at?.toISOString() ?? null,
+        created_at: d.created_at.toISOString(),
+      })),
+    };
+  }
+
+  async redeliver(auth: AuthContextType, id: string, webhook_id: string, delivery_id: string, requestId: string) {
+    await this.activeInstallation(auth, id, requestId);
+    const w = await this.webhooks.getForInstallation(auth.tenant_id, id, webhook_id);
+    if (w === null) throw new AramoError('NOT_FOUND', 'No such webhook on this installation', 404, { requestId });
+    if (w.status !== 'ACTIVE') throw new AramoError('VALIDATION_ERROR', 'Switch the webhook on before redelivering', 409, { requestId, details: { reason: 'webhook_disabled' } });
+    if (!(await this.webhooks.redeliver(w.id, delivery_id))) throw new AramoError('NOT_FOUND', 'No such finished delivery on this webhook', 404, { requestId });
+    this.log.log(`webhook redelivery queued tenant=${auth.tenant_id} webhook=${w.id} delivery=${delivery_id} by=${auth.sub} request=${requestId}`);
+    return { queued: true };
   }
 
   private async activeInstallation(auth: AuthContextType, id: string, requestId: string) {
@@ -236,6 +269,7 @@ export class IntegrationAdminService {
       secret_ciphertext: encryptWebhookSecret(secret),
       internal: false,
       created_by: auth.sub,
+      payload_version: 'public-v1',
     });
     this.log.log(`webhook created tenant=${auth.tenant_id} installation=${id} webhook=${w.id} by=${auth.sub} request=${requestId}`);
     // The signing secret is returned ONCE.

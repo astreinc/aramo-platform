@@ -78,6 +78,7 @@ import {
 import { executedAccessExpiresAt } from './envelope-notification.service.js';
 import { SIGNER_ATTESTED_NAME_PORT, type SignerAttestedNamePort } from './ports/signer-attested-name.port.js';
 import { CHECK_FIELD_TYPES, evaluateSignerFieldRules, hiddenFilledFields, isPaymentField, isServerFilledName, profileTextValueRefusal, shownFields } from './domain/field-rules.js';
+import { writeProgressEvent } from './public-events.js';
 import { assertQesSatisfied } from './regulated/qes-guard.js';
 import { ARTIFACT_LEDGER_EVENT_TYPES, resolveArtifactHashes, type ResolvedArtifactHashes } from './executed-artifact-ledger.js';
 import { TrustedTimestampService, type TrustedTimestampView } from './trusted-timestamp/trusted-timestamp.service.js';
@@ -428,6 +429,11 @@ export class EsignService {
         actor_type: 'SIGNER',
         actor_ref: session.signer_id,
       });
+      // Public API Phase 1 (R-4) — the recipient's FIRST view is published (same transaction).
+      const firstView = await tx.signer.count({ where: { id: session.signer_id, tenant_id: session.tenant_id, status: 'PENDING' } });
+      if (firstView === 1) {
+        await writeProgressEvent(tx, { tenant_id: session.tenant_id, envelope_id: session.envelope_id, event_type: 'sign.recipient.viewed.v1', recipient_id: session.signer_id });
+      }
       // Mark signer VIEWED + envelope IN_PROGRESS (first activity).
       await tx.signer.updateMany({
         where: { id: session.signer_id, tenant_id: session.tenant_id, status: { in: ['PENDING', 'VIEWED'] } },
@@ -1026,6 +1032,8 @@ export class EsignService {
       }
 
       await tx.signer.update({ where: { id: ctx.signer_id }, data: { status: 'SIGNED', signed_at: signedAt } });
+      // Public API Phase 1 (R-4) — a recipient signed (same transaction as the state change).
+      await writeProgressEvent(tx, { tenant_id: ctx.tenant_id, envelope_id: ctx.envelope_id, event_type: 'sign.recipient.signed.v1', recipient_id: ctx.signer_id });
       await tx.signingSession.update({ where: { id: ctx.session_id }, data: { status: 'COMPLETED', completed_at: new Date() } });
       await this.repo.appendEvent(tx, {
         tenant_id: ctx.tenant_id,

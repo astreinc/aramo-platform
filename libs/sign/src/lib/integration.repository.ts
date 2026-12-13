@@ -514,6 +514,22 @@ export class SignApiRateRepository {
 
 // ── Sign Unified Product S-5 — webhook subscriptions and per-subscription delivery ──
 
+// Public API Phase 1 (R-4) — a subscription whose last 20 deliveries all went dead is disabled.
+export const AUTO_DISABLE_AFTER = 20;
+
+export interface SignWebhookDeliveryLogRow {
+  id: string;
+  event_id: string;
+  event_type: string;
+  envelope_id: string;
+  status: string;
+  attempt_count: number;
+  last_attempt_at: Date | null;
+  last_error_code: string | null;
+  delivered_at: Date | null;
+  created_at: Date;
+}
+
 export interface SignWebhookSubscriptionRow {
   id: string;
   application_id: string;
@@ -528,6 +544,10 @@ export interface SignWebhookSubscriptionRow {
   created_at: Date;
   updated_at: Date;
   secret_rotated_at: Date | null;
+  // Public API Phase 1 (R-4).
+  payload_version: string;
+  consecutive_dead: number;
+  disabled_reason: string | null;
 }
 
 export interface SignWebhookDeliveryRow {
@@ -560,6 +580,8 @@ export class SignWebhookRepository {
     secret_ciphertext: string;
     internal: boolean;
     created_by: string | null;
+    // Public API Phase 1 (R-4) — new subscriptions get the public payload.
+    payload_version?: 'internal-v0' | 'public-v1';
   }): Promise<SignWebhookSubscriptionRow> {
     return this.prisma.signWebhookSubscription.create({ data: { id: randomUUID(), ...input } });
   }
@@ -578,7 +600,30 @@ export class SignWebhookRepository {
   }
 
   async setStatus(id: string, status: 'ACTIVE' | 'DISABLED'): Promise<void> {
-    await this.prisma.signWebhookSubscription.update({ where: { id }, data: { status, updated_at: new Date() } });
+    // Public API Phase 1 (R-4) — an admin's change; enabling clears the failure count.
+    await this.prisma.signWebhookSubscription.update({
+      where: { id },
+      data: status === 'ACTIVE' ? { status, disabled_reason: null, consecutive_dead: 0, updated_at: new Date() } : { status, disabled_reason: 'ADMIN', updated_at: new Date() },
+    });
+  }
+
+  // Public API Phase 1 (R-4) — the delivery log of one subscription (last 30 days, newest first,
+  // no payloads), and redelivery of one of its deliveries with a fresh attempt budget.
+  listDeliveries(subscription_id: string, since: Date, limit: number): Promise<SignWebhookDeliveryLogRow[]> {
+    return this.prisma.signWebhookDelivery.findMany({
+      where: { subscription_id, created_at: { gte: since } },
+      orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
+      take: limit,
+      select: { id: true, event_id: true, event_type: true, envelope_id: true, status: true, attempt_count: true, last_attempt_at: true, last_error_code: true, delivered_at: true, created_at: true },
+    });
+  }
+
+  async redeliver(subscription_id: string, delivery_id: string): Promise<boolean> {
+    const r = await this.prisma.signWebhookDelivery.updateMany({
+      where: { id: delivery_id, subscription_id, status: { in: ['DELIVERED', 'DEAD'] } },
+      data: { status: 'PENDING', attempt_count: 0, next_attempt_at: null, last_error_code: null },
+    });
+    return r.count === 1;
   }
 
   // The ACTIVE subscriptions that receive an envelope's events: those of the
@@ -632,29 +677,40 @@ export class SignWebhookRepository {
     await this.prisma.signWebhookDelivery.createMany({ data: rows.map((r) => ({ id: randomUUID(), ...r })), skipDuplicates: true });
   }
 
+  // Public API Phase 1 (R-4) — claim and lease in ONE statement (FOR UPDATE SKIP LOCKED), so
+  // two workers never claim the same delivery. Receivers still dedupe on the event id.
   async claimDue(now: Date, limit: number, leaseMs: number): Promise<(SignWebhookDeliveryRow & { subscription: SignWebhookSubscriptionRow })[]> {
-    const due = await this.prisma.signWebhookDelivery.findMany({
-      where: { status: 'PENDING', OR: [{ next_attempt_at: null }, { next_attempt_at: { lte: now } }] },
+    const leaseUntil = new Date(now.getTime() + leaseMs);
+    const claimed = await this.prisma.$queryRaw<{ id: string }[]>`
+      UPDATE "sign"."SignWebhookDelivery" d SET "next_attempt_at" = ${leaseUntil}
+      WHERE d."id" IN (
+        SELECT "id" FROM "sign"."SignWebhookDelivery"
+        WHERE "status" = 'PENDING' AND ("next_attempt_at" IS NULL OR "next_attempt_at" <= ${now})
+        ORDER BY "created_at" ASC
+        LIMIT ${limit}
+        FOR UPDATE SKIP LOCKED
+      )
+      RETURNING d."id"`;
+    if (claimed.length === 0) return [];
+    return this.prisma.signWebhookDelivery.findMany({
+      where: { id: { in: claimed.map((c) => c.id) } },
       orderBy: { created_at: 'asc' },
-      take: limit,
       include: { subscription: true },
     });
-    if (due.length === 0) return [];
-    await this.prisma.signWebhookDelivery.updateMany({
-      where: { id: { in: due.map((d) => d.id) }, status: 'PENDING' },
-      data: { next_attempt_at: new Date(now.getTime() + leaseMs) },
-    });
-    return due;
   }
 
   async markDelivered(id: string): Promise<void> {
     const now = new Date();
-    await this.prisma.signWebhookDelivery.update({ where: { id }, data: { status: 'DELIVERED', delivered_at: now, last_attempt_at: now, attempt_count: { increment: 1 }, last_error_code: null } });
+    const row = await this.prisma.signWebhookDelivery.update({ where: { id }, data: { status: 'DELIVERED', delivered_at: now, last_attempt_at: now, attempt_count: { increment: 1 }, last_error_code: null } });
+    // Public API Phase 1 (R-4) — a success resets the subscription's run of dead deliveries.
+    await this.prisma.signWebhookSubscription.updateMany({ where: { id: row.subscription_id, consecutive_dead: { gt: 0 } }, data: { consecutive_dead: 0 } });
   }
 
-  async markFailed(id: string, error_code: string, next_attempt_at: Date | null): Promise<void> {
+  // Returns, for a delivery that just went DEAD, whether its subscription was auto-disabled
+  // (Public API Phase 1 R-4: the last AUTO_DISABLE_AFTER deliveries all dead).
+  async markFailed(id: string, error_code: string, next_attempt_at: Date | null): Promise<{ disabled_subscription_id: string | null }> {
     const now = new Date();
-    await this.prisma.signWebhookDelivery.update({
+    const row = await this.prisma.signWebhookDelivery.update({
       where: { id },
       data: {
         status: next_attempt_at === null ? 'DEAD' : 'PENDING',
@@ -664,5 +720,13 @@ export class SignWebhookRepository {
         next_attempt_at,
       },
     });
+    if (next_attempt_at !== null) return { disabled_subscription_id: null };
+    const sub = await this.prisma.signWebhookSubscription.update({ where: { id: row.subscription_id }, data: { consecutive_dead: { increment: 1 } } });
+    if (sub.status !== 'ACTIVE' || sub.internal || sub.consecutive_dead < AUTO_DISABLE_AFTER) return { disabled_subscription_id: null };
+    const off = await this.prisma.signWebhookSubscription.updateMany({
+      where: { id: sub.id, status: 'ACTIVE' },
+      data: { status: 'DISABLED', disabled_reason: 'DELIVERY_FAILURES', updated_at: now },
+    });
+    return { disabled_subscription_id: off.count === 1 ? sub.id : null };
   }
 }

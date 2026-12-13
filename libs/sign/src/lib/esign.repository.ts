@@ -19,6 +19,7 @@ import {
 import { EnvelopeRevisionMismatchError } from './domain/envelope-contract-errors.js';
 import { type EnvelopeDocumentSourceMode } from './ports/document-source-provider.port.js';
 import { recordNotificationFact } from './notifications/notification-outbox.js';
+import { writeProgressEvent } from './public-events.js';
 
 // DOC-3 boundary 1-2 — E-Sign persistence + append-only hash-chained event
 // ledger. ATS-neutral: Documents referenced by opaque UUID only. Any Prisma tx
@@ -334,6 +335,8 @@ export class EsignRepository {
     // the executed event (refs only, no bytes / PII), in THIS transaction: the state change and its
     // event commit together. Previously only execution was published, so the ATS never learned an
     // RTR was declined or expired.
+    // Public API Phase 1 (R-4) — sending is published too (same outbox, same transaction).
+    if (input.to === 'SENT') await writeProgressEvent(tx, { tenant_id: input.tenant_id, envelope_id: input.envelope_id, event_type: 'sign.envelope.sent.v1' });
     const terminalEventType = TERMINAL_OUTBOX_EVENT_TYPES[input.to];
     if (terminalEventType !== undefined) {
       await tx.outboxEvent.create({

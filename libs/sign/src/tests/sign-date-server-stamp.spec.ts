@@ -79,6 +79,8 @@ function engine(opts: { date_format: string | null; fields: Record<string, unkno
       findFirst: vi.fn(async () => ({ signer_date_format: opts.date_format })),
       findFirstOrThrow: vi.fn(async () => ({ routing_mode: 'PARALLEL' })),
     },
+    // Public API Phase 1 (R-4) — the recipient-signed event goes to the outbox in the same transaction.
+    outboxEvent: { create: vi.fn(async () => ({})) },
     signer: {
       update: vi.fn(async () => ({})),
       // Another signer is still pending: the envelope stays IN_PROGRESS (no execution).
