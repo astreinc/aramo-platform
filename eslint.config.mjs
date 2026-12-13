@@ -314,6 +314,12 @@ export default [
             // AppModule to verify the platform-web → platform-admin pact. Authorized by the
             // LOCKED PLATFORM-UX-1 Amendment A1 (A1-3), the separate amendment this block asks for.
             '@aramo/platform-admin',
+            // Phase-3 M-8 (Aramo-Org-Microsoft-SharePoint-Phase-3-Directive-v1_0-LOCKED §0A): verify-org.ts
+            // test-bootstraps apps/org-service's AppModule to verify the ats-web → aramo-org-service
+            // pact for the organization routes that moved out of apps/ats-service (the directive's M-8
+            // re-points those consumers to an org-service provider verification). Production services
+            // reach org-service ONLY over HTTP.
+            '@aramo/org-service',
           ],
           depConstraints: SCOPE_DEP_CONSTRAINTS,
         },

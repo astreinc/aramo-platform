@@ -185,7 +185,8 @@ const TENANT_ORG_LOCATIONS: readonly string[] = [
   '/v1/tenant/sites',
   '/v1/tenant/roles-catalog',
   '/v1/tenant/audit-events',
-  '/v1/teams',
+  '= /v1/teams',
+  '~ ^/v1/teams/[^/]+/members(/[^/]+)?$',
   '/v1/management/edges',
   '= /v1/invitations/accept',
 ];
@@ -292,6 +293,8 @@ function checkRepo(inputs: Inputs = readRepoInputs()): Issue[] {
     else if (!loc.includes('proxy_pass http://aramo_org;')) issues.push({ where: TEMPLATE, reason: `(x) tenant host ${path} must proxy_pass to aramo_org` });
   }
   if (/location\s+\/v1\/tenant\/settings\b[^{]*\{[^}]*aramo_org/.test(tenant.body)) issues.push({ where: TEMPLATE, reason: '(x) /v1/tenant/settings stays with ats-service' });
+  // /v1/teams/{id}/clients is ATS (libs/company D4a): a /v1/teams PREFIX to org-service would take it.
+  if (/location\s+\/v1\/teams\s*\{/.test(tenant.body)) issues.push({ where: TEMPLATE, reason: '(x) no /v1/teams prefix location: /v1/teams/{id}/clients stays with ats-service' });
 
   // (v) AUTH-SIGNIN-1 Amendment A1 (LOCKED) — the central sign-in relay host exists and
   // serves ONLY /auth/ (to auth-service, rate-limited) plus a 404 for everything else:
@@ -808,7 +811,8 @@ function mutations(): Mutation[] {
   out.push({ name: 'floating nginx tag', tag: '(w) every nginx stage must be pinned', apply: (i) => ({ ...i, dockerfile: i.dockerfile.replace('FROM nginx:1.30.8-alpine AS runtime', 'FROM nginx:stable-alpine AS runtime') }) });
   // (x) — an organization route sent back to ats-service, or missing, must fail.
   out.push(T('org users back to ats', '(x) tenant host /v1/tenant/users must proxy_pass to aramo_org', (t) => swap(t, 'location /v1/tenant/users {\n    proxy_pass http://aramo_org;', 'location /v1/tenant/users {\n    proxy_pass http://aramo_ats;', 'users upstream')));
-  out.push(T('org teams missing', '(x) tenant host must route /v1/teams', (t) => swap(t, 'location /v1/teams {', 'location /v1/teamz {', 'teams location')));
+  out.push(T('org teams missing', '(x) tenant host must route = /v1/teams', (t) => swap(t, 'location = /v1/teams {', 'location = /v1/teamz {', 'teams location')));
+  out.push(T('teams prefix swallows clients', '(x) no /v1/teams prefix location', (t) => swap(t, 'location = /v1/teams {', 'location /v1/teams {', 'teams prefix')));
   // (n) — one negative per rate-limited location: drop its limit_req line.
   for (const [path, zone] of SIGN_LIMITS) {
     out.push(T(`unlimited ${path}`, `(n) ${path}`, (t) => swapInLocation(t, path, `limit_req zone=${zone}`, '#limit_req_removed', path)));

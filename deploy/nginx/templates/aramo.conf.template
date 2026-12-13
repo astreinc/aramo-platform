@@ -172,7 +172,12 @@ server {
   location /v1/tenant/audit-events {
     proxy_pass http://aramo_org;
   }
-  location /v1/teams {
+  # Teams: the list/create and the membership routes are organization (libs/identity D4a);
+  # /v1/teams/{id}/clients stays with ats-service (libs/company D4a), so no /v1/teams prefix.
+  location = /v1/teams {
+    proxy_pass http://aramo_org;
+  }
+  location ~ ^/v1/teams/[^/]+/members(/[^/]+)?$ {
     proxy_pass http://aramo_org;
   }
   location /v1/management/edges {

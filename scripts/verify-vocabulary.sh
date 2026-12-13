@@ -419,7 +419,7 @@ TIER2_EXCLUDES=(
   # above. Paired with the matching eslint.config.mjs TIER2_EXCLUDES entries.
   "libs/identity/src/lib/role-catalog/role-catalog.view.ts"
   "libs/identity/src/tests/role-catalog.spec.ts"
-  "apps/ats-service/src/tests/settings-d5-roles-catalog.integration.spec.ts"
+  "apps/org-service/src/tests/settings-d5-roles-catalog.integration.spec.ts"
   "libs/org-admin-web/src/users/roles.fixture.ts"
   "libs/org-admin-web/src/users/RolePicker.spec.tsx"
   # PR-A4 Gate 5: ATS Batch 3 R10-enforcement integration spec. Per the
