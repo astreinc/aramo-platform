@@ -1117,6 +1117,9 @@ export const ERROR_CODES = [
   // details.reason = subdomain_taken | subdomain_held_by_domain | subdomain_already_set |
   // subdomain_not_applicable.
   'TENANT_SUBDOMAIN_UNAVAILABLE',
+  // Phase 3 (LOCKED) M-4 — an organization-service dependency (the ATS financials-audit read, or
+  // the org S2S authentication) is unreachable or not configured; the change fails closed. HTTP 503.
+  'ORG_SERVICE_UNAVAILABLE',
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];

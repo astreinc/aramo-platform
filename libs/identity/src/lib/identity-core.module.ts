@@ -4,11 +4,8 @@ import { AuthorizationModule } from '@aramo/authorization';
 import { CommonModule, createAramoLogger } from '@aramo/common';
 import { EntitlementModule } from '@aramo/entitlement';
 
-import { AuditController } from './audit/audit.controller.js';
-import { AuditQueryService } from './audit/audit-query.service.js';
 import { IdentityAuditRepository } from './audit/identity-audit.repository.js';
 import { IdentityAuditService } from './audit/identity-audit.service.js';
-import { D4aController } from './d4a.controller.js';
 import { IdentityRepository } from './identity.repository.js';
 import { IdentityService } from './identity.service.js';
 import { ManagementEdgeRepository } from './management-edge.repository.js';
@@ -41,13 +38,6 @@ import { TeamService } from './team.service.js';
 import { TenantRepository } from './tenant.repository.js';
 import { TenantService } from './tenant.service.js';
 import { TenantSubdomainService } from './tenant-subdomain/tenant-subdomain.service.js';
-import { TenantProfileController } from './tenant-profile/tenant-profile.controller.js';
-import { TenantProfileService } from './tenant-profile/tenant-profile.service.js';
-import { RoleCatalogController } from './role-catalog/role-catalog.controller.js';
-import { RoleCatalogService } from './role-catalog/role-catalog.service.js';
-import { SitesController } from './sites/sites.controller.js';
-import { SitesService } from './sites/sites.service.js';
-import { SiteRepository } from './sites/site.repository.js';
 import { RoleBundleValidator } from './tenant-user/role-bundle-validator.js';
 import { TenantEntitlementReader } from './tenant-entitlement-reader.service.js';
 import { ProductAvailabilityService } from './authorization/product-availability.service.js';
@@ -81,21 +71,10 @@ import { ProductAvailabilityService } from './authorization/product-availability
 // always the same class-keyed instance across the graph — never a second copy.
 @Module({
   imports: [AuthModule, AuthorizationModule, CommonModule, EntitlementModule],
-  controllers: [
-    D4aController,
-    // Settings Rebuild Directive 2 — tenant audit-log read surface
-    // (GET /v1/tenant/audit-events, audit:read).
-    AuditController,
-    // Settings Rebuild Directive 3 — tenant profile (GET/PATCH
-    // /v1/tenant/profile).
-    TenantProfileController,
-    // Settings Rebuild Directive 4 — sites/branches CRUD
-    // (CRUD /v1/tenant/sites, tenant:admin:sites).
-    SitesController,
-    // Settings Rebuild Directive 5 — roles-catalog read (GET
-    // /v1/tenant/roles-catalog).
-    RoleCatalogController,
-  ],
+  // Phase 3 (LOCKED) M-2 — NO controllers here. This module is the shared identity READ
+  // surface imported by ats-service, sign-service, auth-service and platform-admin; the
+  // organization-administration controllers live in IdentityModule, registered only by
+  // org-service.
   providers: [
     PrismaService,
     IdentityRepository,
@@ -132,11 +111,6 @@ import { ProductAvailabilityService } from './authorization/product-availability
     RoleRepository,
     IdentityAuditRepository,
     IdentityAuditService,
-    AuditQueryService,
-    TenantProfileService,
-    RoleCatalogService,
-    SitesService,
-    SiteRepository,
     IdentityService,
     TenantService,
     // SUBDOMAIN-1 (LOCKED) S-2 — the address rule (owner, console, signup).

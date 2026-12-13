@@ -23,8 +23,7 @@ import { v7 as uuidv7 } from 'uuid';
 import {
   ARAMO_POSTGRES_TEST_IMAGE, AramoExceptionFilter, resolveIdentityMigrations } from '@aramo/common';
 import { PrismaService, TenantRepository } from '@aramo/identity';
-
-import { TenantWriteFreezeInterceptor } from '../tenant-write-freeze/tenant-write-freeze.interceptor.js';
+import { TenantWriteFreezeInterceptor } from '@aramo/identity';
 
 // Inc-3 PR-3.7 §4 — the live write-freeze proof against real Postgres. A stub
 // guard stands in for JwtAuthGuard: it populates request.authContext for a fixed

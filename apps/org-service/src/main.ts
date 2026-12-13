@@ -1,0 +1,35 @@
+import 'reflect-metadata';
+import { Logger, ValidationPipe } from '@nestjs/common';
+import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import cookieParser from 'cookie-parser';
+import express from 'express';
+import { resolveReleaseRevision } from '@aramo/common';
+
+import { AppModule } from './app/app.module.js';
+import { applyTrustProxy } from './trust-proxy.js';
+
+// Aramo-Org-Microsoft-SharePoint-Phase-3-Directive-v1_0-LOCKED R-1 / M-1 — the organization
+// service (:3005). It serves the organization administration that moved from ats-service, with the
+// same parsers, ValidationPipe options and trust-proxy hop, so every moved route behaves the same.
+async function bootstrap(): Promise<void> {
+  const port = process.env['PORT'] ?? 3005;
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, { bodyParser: false });
+  applyTrustProxy(app);
+  app.use(cookieParser());
+  app.use(express.json());
+  app.use(express.urlencoded({ extended: true }));
+  app.useGlobalPipes(
+    new ValidationPipe({
+      whitelist: true,
+      forbidNonWhitelisted: true,
+      transform: true,
+    }),
+  );
+  // GLH-2-A — an unstamped governed image never serves (fail-closed before the socket opens).
+  const releaseRevision = resolveReleaseRevision();
+  Logger.log(`aramo org-service starting — release revision ${releaseRevision}`, 'Bootstrap');
+  await app.listen(port);
+}
+
+void bootstrap();

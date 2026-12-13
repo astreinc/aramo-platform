@@ -394,6 +394,7 @@ describe('ErrorCode catalog parity (TS tuple ↔ openapi/common.yaml)', () => {
       'CONTACT_DELETED',
       // SUBDOMAIN-1 — an organization's Aramo address not available (409).
       'TENANT_SUBDOMAIN_UNAVAILABLE',
+      'ORG_SERVICE_UNAVAILABLE',
     ]);
   });
 });

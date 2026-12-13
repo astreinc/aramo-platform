@@ -21,7 +21,7 @@ import { ContactModule } from '@aramo/contact';
 import { SelectionModule } from '@aramo/selection';
 import { EntitlementModule } from '@aramo/entitlement';
 import { ExportModule } from '@aramo/export';
-import { IdentityModule, IdentityCoreModule, AuthorizationResolverModule } from '@aramo/identity';
+import { IdentityCoreModule, AuthorizationResolverModule } from '@aramo/identity';
 // HF-AUTH-1 — the fixed portal session scope set, passed to the resolver so a
 // version-1 portal token resolves to it server-side (portal carries no scopes).
 import { PortalIdentityModule } from '@aramo/portal-identity';
@@ -66,6 +66,7 @@ import {
 } from '@aramo/talent-record';
 import { TaskModule } from '@aramo/task';
 import { SubscriptionModule } from '@aramo/subscription';
+import { TenantWriteFreezeInterceptor } from '@aramo/identity';
 
 import { AramoS3DocumentStorageAdapter } from './documents/aramo-s3-document-storage.adapter.js';
 import { DocumentsEsignModule } from './documents/documents-esign.module.js';
@@ -142,8 +143,6 @@ import { FixedFormsModule } from './documents/fixed-forms.module.js';
 import { ReconciliationDrainModule } from './requisition-integration/reconciliation-drain.module.js';
 import { PlacementLifecycleOrchestratorModule } from './placement-pipeline-orchestration/placement-lifecycle-orchestrator.module.js';
 import { PreStartOrchestratorModule } from './pre-start-requirement/pre-start-orchestrator.module.js';
-import { TenantCognitoAdapter } from './cognito/tenant-cognito.adapter.js';
-import { TenantWriteFreezeInterceptor } from './tenant-write-freeze/tenant-write-freeze.interceptor.js';
 import { AdvisoryResolutionController } from './talent-identity/advisory-resolution.controller.js';
 import { PortalNoticeController } from './talent-identity/portal-notice.controller.js';
 import { PortalRightsController } from './talent-identity/portal-rights.controller.js';
@@ -162,9 +161,9 @@ import { CanonicalMatchShadowConfig } from './examinations/canonical-match-shado
 import { CanonicalMatchShadowComparator } from './examinations/canonical-match-shadow.comparator.js';
 import { TenantSettingsController } from './controllers/tenant-settings.controller.js';
 import { AssignableUsersController } from './controllers/assignable-users.controller.js';
+import { AtsInternalSettingsController } from './controllers/ats-internal-settings.controller.js';
 import { MeController } from './controllers/me.controller.js';
 import { VersionController } from './controllers/version.controller.js';
-import { PublicInvitationController } from './controllers/public-invitation.controller.js';
 import { CompensationFieldMaskInterceptor } from './interceptors/compensation-field-mask.interceptor.js';
 import { TalentRecordEnrichmentInterceptor } from './talent-enrichment/talent-record-enrichment.interceptor.js';
 import { TalentRecordEnrichmentService } from './talent-enrichment/talent-record-enrichment.service.js';
@@ -175,8 +174,6 @@ import { TalentPresetResolverService } from './talent-enrichment/talent-preset-r
 // Settings S4 — live AUDIT_FINANCIALS_GATE adapter (reads via
 // TenantSettingService; bridges libs/identity's port to libs/settings'
 // service without coupling either lib).
-import { AuditFinancialsGateAdapter } from './settings/audit-financials-gate.adapter.js';
-import { SignSeatLimitAdapter } from './billing/sign-seat-limit.adapter.js';
 // Tasks backend — live TASK_ASSIGNEE_VALIDATOR adapter (validates an
 // assignee is an active within-tenant member via IdentityService).
 import { TaskAssigneeAdapter } from './tasks/task-assignee.adapter.js';
@@ -642,42 +639,12 @@ import { PolicyStartupModule } from './policy/policy-startup.module.js';
     // consent + selection + submittal OutboxEvent tables. Imported
     // here (and only here) — leaf lib, leaf import.
     OutboxPublisherModule,
-    // Settings S2 — IdentityModule provides IdentityAuditService for the
-    // app-layer two-call AUDIT SEAM in TenantSettingsController (the PUT
-    // /v1/tenant/settings/:key path emits identity.tenant_setting.updated).
-    // The seam lives at the controller (NOT inside libs/settings) so the
-    // settings lib stays a true LEAF — its only @aramo/* edge is
-    // @aramo/common. This mirrors the libs/company → @aramo/identity
-    // cross-lib audit-emission edge (the D4a precedent) and D5's field-
-    // mask interceptor placement (terminal lib + app-level cross-cutting
-    // wire). The shared identity surface (IdentityCoreModule) was already in
-    // the apps/ats-service module graph transitively via CompanyModule; the
-    // IdentityModule.forRoot import below re-exports it, making
-    // IdentityAuditService injectable into TenantSettingsController.
-    //
-    // Auth-Cognito-Binding-Fix v1.0 — apps/ats-service owns the live Cognito
-    // adapter, so it imports via forRoot, binding TenantCognitoAdapter to
-    // TENANT_COGNITO_PORT inside IdentityModule's OWN scope. This is what
-    // actually reaches TenantUserLifecycleService (the sole consumer); the
-    // former AppModule-scoped override (removed below) never did, because
-    // NestJS DI is per-module hierarchical and IdentityModule is not @Global.
-    //
-    // Financials-Gate-Binding-Fix v1.0 — the SAME forRoot now also binds the
-    // live AuditFinancialsGateAdapter to AUDIT_FINANCIALS_GATE in-scope (the
-    // adjacent constructor param on the SAME consumer). The former
-    // AppModule-scoped override (removed below) was the identical ineffective
-    // pattern. imports: [SettingsModule] threads TenantSettingService into
-    // IdentityModule's dynamic scope so AuditFinancialsGateAdapter (which
-    // injects it) can be instantiated there; libs/identity stays leaf (it
-    // never names SettingsModule — apps/ats-service passes it through opaquely).
-    IdentityModule.forRoot({
-      cognitoAdapter: TenantCognitoAdapter,
-      auditFinancialsGate: AuditFinancialsGateAdapter,
-      // Sign Business per-seat pricing (directive v1.0 §3.2.3) — the seat limit of the tenant-user invite,
-      // role grant and re-enable; SubscriptionModule (already in this graph) provides SeatBillingService.
-      seatLimit: SignSeatLimitAdapter,
-      imports: [SettingsModule, SubscriptionModule],
-    }),
+    // Settings S2 — IdentityAuditService for the app-layer AUDIT SEAM in TenantSettingsController
+    // (PUT /v1/tenant/settings/:key emits identity.tenant_setting.updated) comes from the shared
+    // identity read surface. Phase 3 (LOCKED) M-2: the organization-administration surface
+    // (IdentityModule.forRoot: tenant users, invitations, domain, subdomain, sites, profile, roles,
+    // audit, teams) is no longer registered here — org-service is its only host.
+    IdentityCoreModule,
     // Settings S1 — SettingsModule (NEW LEAF lib, depends only on
     // @aramo/common). Tenant-configuration foundation: the TenantSetting
     // model + the read-through TenantSettingService that powers the
@@ -727,11 +694,9 @@ import { PolicyStartupModule } from './policy/policy-startup.module.js';
     // surface (reads only; the session DTO stays frozen at 6 fields).
     MeController,
     VersionController,
-    // Invite-S2 (Pattern-2) — the PUBLIC (un-guarded) invitation-acceptance
-    // endpoint (POST /v1/invitations/accept). No JwtAuthGuard — the invitee
-    // has no session yet; authority is the single-use token in the body.
-    // Delegates to InvitationLifecycleService (exported by IdentityModule).
-    PublicInvitationController,
+    // Phase 3 (LOCKED) M-2 — POST /v1/invitations/accept moved to org-service.
+    // Phase 3 (LOCKED) M-4 — the one ATS read org-service makes (financials audit), S2S-signed.
+    AtsInternalSettingsController,
     // (Front-Door ADR-0023) The public cert-eligibility ask-endpoint was retired
     // with on-demand TLS — the nginx front door uses a single wildcard cert
     // (*.aramo.ai via certbot DNS-01), so no per-host issuance gate exists.
@@ -869,27 +834,9 @@ import { PolicyStartupModule } from './policy/policy-startup.module.js';
       provide: APP_INTERCEPTOR,
       useClass: TalentPresetInterceptor,
     },
-    // Settings S3a — the live AWS-SDK-backed TenantCognitoAdapter is now
-    // bound to TENANT_COGNITO_PORT via IdentityModule.forRoot above (in
-    // IdentityModule's own scope, the only scope the consumer resolves
-    // from). The former AppModule-scoped binding here was ineffective —
-    // per-module hierarchical DI never propagated it to the consumer —
-    // and is removed (Auth-Cognito-Binding-Fix v1.0). Integration tests
-    // still override at the TestingModule level via
-    // overrideProvider(TENANT_COGNITO_PORT).
-    //
-    // Settings S4 — the live TenantSettingService-backed
-    // AuditFinancialsGateAdapter is now bound to AUDIT_FINANCIALS_GATE via
-    // IdentityModule.forRoot above (in IdentityModule's own scope, the only
-    // scope TenantUserLifecycleService.assignTenantUserRoles resolves the
-    // GATE from). The former AppModule-scoped binding here was ineffective —
-    // per-module hierarchical DI never propagated it to the consumer, so the
-    // throw-on-call stub stayed live (the grant failed CLOSED) — and is
-    // removed (Financials-Gate-Binding-Fix v1.0). The adapter is instantiated
-    // by forRoot's useClass binding; SettingsModule is threaded into
-    // IdentityModule's scope there for TenantSettingService injection.
-    // Integration tests still override at the TestingModule level via
-    // overrideProvider(AUDIT_FINANCIALS_GATE).
+    // Settings S3a / S4 — the tenant Cognito adapter and the financials-audit gate are bound by
+    // org-service now (Phase 3 LOCKED M-3 / M-4); ats-service serves only the S2S read
+    // GET /internal/ats/settings/audit-financials (AtsInternalSettingsController).
     //
     // Tasks backend — the live IdentityService-backed TaskAssigneeAdapter is
     // now bound to TASK_ASSIGNEE_VALIDATOR via TaskModule.forRoot above (in

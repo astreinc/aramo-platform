@@ -42,6 +42,17 @@ import { DomainVerificationDelegateController } from './domain-verification/doma
 import { DomainVerificationDelegationRepository } from './domain-verification/domain-verification-delegation.repository.js';
 import { DomainVerificationDelegationService } from './domain-verification/domain-verification-delegation.service.js';
 import { PrismaService } from './prisma/prisma.service.js';
+// Phase 3 (LOCKED) M-2 — the organization surfaces formerly registered by IdentityCoreModule.
+import { AuditController } from './audit/audit.controller.js';
+import { AuditQueryService } from './audit/audit-query.service.js';
+import { D4aController } from './d4a.controller.js';
+import { TenantProfileController } from './tenant-profile/tenant-profile.controller.js';
+import { TenantProfileService } from './tenant-profile/tenant-profile.service.js';
+import { RoleCatalogController } from './role-catalog/role-catalog.controller.js';
+import { RoleCatalogService } from './role-catalog/role-catalog.service.js';
+import { SitesController } from './sites/sites.controller.js';
+import { SitesService } from './sites/sites.service.js';
+import { SiteRepository } from './sites/site.repository.js';
 
 // Options for IdentityModule.forRoot — the composition-root entry point.
 // cognitoAdapter is the live TenantCognitoPort implementation (apps/ats-service's
@@ -136,6 +147,12 @@ export interface IdentityModuleOptions {
     // Domain-Enforcement P3 §5 — POST /v1/domain-verification/delegate (+ /check):
     // session-less, token-in-body, rate-limited. No guards by design.
     DomainVerificationDelegateController,
+    // Phase 3 (LOCKED) M-2 — moved from IdentityCoreModule so ONLY org-service serves them.
+    D4aController,
+    AuditController,
+    TenantProfileController,
+    SitesController,
+    RoleCatalogController,
   ],
   providers: [
     TenantUserLifecycleService,
@@ -155,6 +172,11 @@ export interface IdentityModuleOptions {
     // Invite-S2 — the public acceptance flow's lifecycle service (exported
     // below so apps/ats-service's PublicInvitationController can inject it).
     InvitationLifecycleService,
+    AuditQueryService,
+    TenantProfileService,
+    RoleCatalogService,
+    SitesService,
+    SiteRepository,
     // The plain-import defaults: throw-on-call stubs. apps/ats-service's forRoot
     // appends same-token providers (real adapters) to THIS module's own scope
     // (last-wins). Since nothing imports IdentityModule statically anymore, the

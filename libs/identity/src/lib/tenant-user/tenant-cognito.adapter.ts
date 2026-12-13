@@ -9,10 +9,15 @@ import {
   CognitoIdentityProviderClient,
   UserNotFoundException,
 } from '@aws-sdk/client-cognito-identity-provider';
-import { cognitoCreateUserAttributes, type TenantCognitoPort } from '@aramo/identity';
+
+import { cognitoCreateUserAttributes } from '../util/cognito-attributes.js';
+
+import type { TenantCognitoPort } from './tenant-cognito.port.js';
 
 // Settings S3a — TenantCognitoAdapter (live AWS-SDK implementation of
 // the TENANT_COGNITO_PORT declared in libs/identity).
+// Phase 3 (LOCKED) M-3 — moved here from apps/ats-service so org-service (the only host of the
+// tenant-user invite surface) binds it; it reads the same env and the box-wide AWS credentials.
 //
 // The tenant-tier counterpart to apps/platform-admin's CognitoAdminService.
 // Same SDK + same Cognito conventions; tenant pool only (the platform pool

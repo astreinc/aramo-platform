@@ -10,11 +10,9 @@ import type { Request } from 'express';
 import type { Observable } from 'rxjs';
 import { AramoError } from '@aramo/common';
 import type { AuthContextType } from '@aramo/auth';
-import {
-  MINT_DENYING_STATUSES,
-  TenantRepository,
-  isTenantStatus,
-} from '@aramo/identity';
+
+import { MINT_DENYING_STATUSES, isTenantStatus } from '../util/tenant-lifecycle.js';
+import { TenantRepository } from '../tenant.repository.js';
 
 import { ALLOW_WHEN_SUSPENDED_KEY } from './allow-when-suspended.decorator.js';
 

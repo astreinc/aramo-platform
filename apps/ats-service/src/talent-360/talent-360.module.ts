@@ -8,7 +8,7 @@ import { CompanyModule } from '@aramo/company';
 import { ConsentModule } from '@aramo/consent';
 import { DocumentsModule } from '@aramo/documents';
 import { EntitlementModule } from '@aramo/entitlement';
-import { IdentityModule } from '@aramo/identity';
+import { IdentityCoreModule } from '@aramo/identity';
 import { ObjectStorageModule, ObjectStorageService } from '@aramo/object-storage';
 import { PipelineModule } from '@aramo/pipeline';
 import { RequisitionModule } from '@aramo/requisition';
@@ -52,7 +52,7 @@ import { TalentEducationModule } from './talent-education.module.js';
     TaskModule,
     DocumentsModule,
     ConsentModule,
-    IdentityModule,
+    IdentityCoreModule,
     TalentExtractionModule,
     // ATS-QA-1 I-4 — TalentEducationRepository (the education read).
     TalentEvidenceModule,

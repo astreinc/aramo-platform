@@ -55,6 +55,7 @@
       "@aramo/examination": ["../../dist/libs/examination/src/index.d.ts"],
       "@aramo/evidence": ["../../dist/libs/evidence/src/index.d.ts"],
       "@aramo/object-storage": ["../../dist/libs/object-storage/src/index.d.ts"],
+      "@aramo/org-connections": ["../../dist/libs/org-connections/src/index.d.ts"],
       "@aramo/outbox-publisher": ["../../dist/libs/outbox-publisher/src/index.d.ts"],
       "@aramo/pipeline": ["../../dist/libs/pipeline/src/index.d.ts"],
       "@aramo/client-selection": ["../../dist/libs/client-selection/src/index.d.ts"],

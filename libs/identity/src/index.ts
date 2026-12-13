@@ -265,6 +265,8 @@ export {
   StubTenantCognitoAdapter,
 } from './lib/tenant-user/tenant-cognito.port.js';
 export type { TenantCognitoPort } from './lib/tenant-user/tenant-cognito.port.js';
+// Phase 3 (LOCKED) M-3 — the live AWS-SDK tenant Cognito adapter (moved from apps/ats-service).
+export { TenantCognitoAdapter } from './lib/tenant-user/tenant-cognito.adapter.js';
 // Settings S4 — AuditFinancialsGate port (the auditor_with_financials
 // grant's policy precondition). apps/ats-service binds the real adapter that
 // reads via TenantSettingService.
@@ -597,3 +599,7 @@ export {
   type SeatLimitPort,
   type SeatLimitTx,
 } from './lib/tenant-user/seat-limit.port.js';
+// Phase 3 (LOCKED) M-1 — the tenant WRITE-freeze (Inc-3 PR-3.7), moved from apps/ats-service so
+// every service that serves tenant writes (ats-service, org-service) applies the same rule.
+export { TenantWriteFreezeInterceptor } from './lib/tenant-write-freeze/tenant-write-freeze.interceptor.js';
+export { AllowWhenSuspended, ALLOW_WHEN_SUSPENDED_KEY } from './lib/tenant-write-freeze/allow-when-suspended.decorator.js';

@@ -74,6 +74,7 @@ const RAW_ELEMENT_RESTRICTED = Object.entries(RAW_ELEMENT_COMPONENT).map(([el, c
 // Proven to fire by libs/matching/src/tests/i15-negative-control.spec.ts (CIP⊥ATS),
 // apps/platform-admin/src/tests/platform-negative-control.spec.ts (PLATFORM⊥ATS),
 // apps/portal-web/src/tests/portal-web-negative-control.spec.ts (PORTAL⊥ATS),
+// apps/org-service/src/tests/org-negative-control.spec.ts (ORG⊥ATS, Phase 3 D-a),
 // apps/sign-service/src/tests/sign-negative-control.spec.ts (SIGN⊥ATS: sign-service is
 // tagged scope:sign by Aramo-Sign-Domain-Isolation-Reconciliation-V1 §3 H-1), and
 // libs/intelligence-core/src/tests/intelligence-boundary-negative-control.spec.ts
@@ -177,6 +178,9 @@ export default [
       // (apps/sign-service/src/tests/sign-negative-control.spec.ts) lints it explicitly with
       // `eslint --no-ignore` to prove the rule rejects it.
       '**/sign-negative-control/**',
+      // Phase 3 (LOCKED) D-a — the ORG⊥ATS negative-control fixture; its wall-fires spec
+      // (apps/org-service/src/tests/org-negative-control.spec.ts) lints it with --no-ignore.
+      '**/org-negative-control/**',
     ],
   },
   ...nx.configs['flat/base'],

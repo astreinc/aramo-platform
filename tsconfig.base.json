@@ -58,6 +58,7 @@
       "@aramo/sign-fields": ["./libs/sign-fields/src/index.ts"],
       "@aramo/template-content": ["./libs/template-content/src/index.ts"],
       "@aramo/tenant-address": ["./libs/tenant-address/src/index.ts"],
+      "@aramo/org-connections": ["./libs/org-connections/src/index.ts"],
       "@aramo/field-placement-web": ["./libs/field-placement-web/src/index.ts"],
       "@aramo/intelligence-contracts": ["./libs/intelligence-contracts/src/index.ts"],
       "@aramo/intelligence-core": ["./libs/intelligence-core/src/index.ts"],

@@ -2080,6 +2080,7 @@ components:
         - ESIGN_IDENTITY_VERIFICATION_UNAVAILABLE
         - CONTACT_DELETED
         - TENANT_SUBDOMAIN_UNAVAILABLE
+        - ORG_SERVICE_UNAVAILABLE
 
     ErrorObject:
       type: object

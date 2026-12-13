@@ -1,3 +1,5 @@
+// Sign Business per-seat pricing (directive v1.0 §3.2.3) — the seat limit of the tenant-user invite,
+// role grant and re-enable. Phase 3 (LOCKED) M-5 — moved unchanged from ats-service to org-service.
 import { Injectable } from '@nestjs/common';
 import { countSignSeatsTx, type SeatLimitCheck, type SeatLimitPort, type SeatLimitTx } from '@aramo/identity';
 import { SIGN_PRODUCT_KEY, SeatBillingService } from '@aramo/subscription';
