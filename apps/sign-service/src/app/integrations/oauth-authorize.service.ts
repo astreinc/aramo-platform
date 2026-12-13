@@ -1,13 +1,13 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { AramoError } from '@aramo/common';
 import type { AuthContextType } from '@aramo/auth';
-import { SignIntegrationRepository, SignUserGrantRepository, type SignApplicationRow, type SignCredentialRow, type InstallationFull } from '@aramo/sign';
+import { SignIntegrationRepository, SignUserGrantRepository, signBaseUrl, type SignApplicationRow, type SignCredentialRow, type InstallationFull } from '@aramo/sign';
 
 import { SenderContextService } from '../sender/sender-context.service.js';
 
-import { SIGN_AUTHORIZATION_CODE_TTL_SECONDS, digest, isCodeChallenge, newAuthorizationCode } from './credentials.js';
+import { MCP_APPLICATION_KEY, SIGN_API_AUDIENCE, SIGN_AUTHORIZATION_CODE_TTL_SECONDS, SIGN_MCP_AUDIENCE, digest, isCodeChallenge, mcpResourceUrl, newAuthorizationCode } from './credentials.js';
 import { effectiveAuthority } from './effective-authority.js';
-import { SIGN_API_FEATURE, SignPublicApiGate } from './public-api.gate.js';
+import { SIGN_API_FEATURE, SIGN_MCP_FEATURE, SignPublicApiGate } from './public-api.gate.js';
 
 // Aramo-Sign-Public-API-Phase-1-Directive-v1_0-LOCKED R-2 — the OAuth 2.0 authorization
 // endpoint (authorization code + PKCE S256, RFC 6749 §4.1, RFC 7636), served for the consent
@@ -34,6 +34,8 @@ export interface AuthorizeParams {
   state?: unknown;
   code_challenge?: unknown;
   code_challenge_method?: unknown;
+  // MCP Phase 2 (R-3) — RFC 8707: the resource the tokens are for (the MCP server, or the API).
+  resource?: unknown;
 }
 
 export interface AuthorizeDescription {
@@ -50,6 +52,7 @@ type Checked = {
   code_challenge: string;
   scopes: string[];
   organization: string;
+  audience: string;
 };
 
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]']);
@@ -108,7 +111,7 @@ export class SignOAuthAuthorizeService {
 
   /** Allow → a single-use code; Cancel → access_denied. Both return where the browser goes next. */
   async decide(auth: AuthContextType, params: AuthorizeParams & { decision?: unknown }, requestId: string): Promise<{ redirect_to: string }> {
-    const c = await this.check(auth, params, requestId);
+    const c = await this.check(auth, params, requestId, { install: params.decision === 'allow' });
     if (params.decision !== 'allow') {
       this.log.log(`authorization denied tenant=${auth.tenant_id} user=${auth.sub} client=${c.cred.client_id} request=${requestId}`);
       return { redirect_to: withParams(c.redirect_uri, { error: 'access_denied', state: c.state }) };
@@ -129,12 +132,13 @@ export class SignOAuthAuthorizeService {
       code_challenge: c.code_challenge,
       scopes: c.scopes,
       expires_at: new Date(Date.now() + SIGN_AUTHORIZATION_CODE_TTL_SECONDS * 1000),
+      audience: c.audience,
     });
     this.log.log(`authorization granted tenant=${auth.tenant_id} user=${auth.sub} client=${c.cred.client_id} app=${c.cred.application.key} grant=${grant.id} scopes=${c.scopes.join(',')} request=${requestId}`);
     return { redirect_to: withParams(c.redirect_uri, { code, state: c.state }) };
   }
 
-  private async check(auth: AuthContextType, params: AuthorizeParams, requestId: string): Promise<Checked> {
+  private async check(auth: AuthContextType, params: AuthorizeParams, requestId: string, opts: { install: boolean } = { install: false }): Promise<Checked> {
     if (params.response_type !== 'code') throw refuse('invalid_request', requestId);
     const client_id = typeof params.client_id === 'string' && params.client_id.length <= 200 ? params.client_id : null;
     if (client_id === null) throw refuse('invalid_client', requestId);
@@ -145,7 +149,9 @@ export class SignOAuthAuthorizeService {
     const app = cred.application;
     if (!app.modes.includes('USER')) throw refuse('invalid_client', requestId);
     const redirect_uri = typeof params.redirect_uri === 'string' && params.redirect_uri.length <= 2048 ? params.redirect_uri : null;
-    if (redirect_uri === null || !redirectUriAllowed(redirect_uri, app.redirect_uris, cred.client_type === 'PUBLIC')) {
+    // MCP Phase 2 (R-2) — a client's own redirect URIs count with its application's.
+    const registered = [...app.redirect_uris, ...(cred.redirect_uris ?? [])];
+    if (redirect_uri === null || !redirectUriAllowed(redirect_uri, registered, cred.client_type === 'PUBLIC')) {
       throw refuse('invalid_redirect_uri', requestId);
     }
     const state = params.state === undefined ? null : typeof params.state === 'string' && params.state.length <= 1024 ? params.state : undefined;
@@ -154,28 +160,46 @@ export class SignOAuthAuthorizeService {
     if (params.scope !== undefined && (typeof params.scope !== 'string' || params.scope.length > 1000)) throw refuse('invalid_scope', requestId);
     const requested = typeof params.scope === 'string' && params.scope.trim() !== '' ? params.scope.trim().split(/\s+/) : undefined;
 
-    const tenant = await this.ctx.tenantOf(auth.tenant_id, requestId);
-    if (tenant.kind !== 'BUSINESS') throw refuse('personal_account', requestId, 403);
-    if (app.owner_tenant_id != null && app.owner_tenant_id !== auth.tenant_id) throw refuse('invalid_client', requestId);
+    // MCP Phase 2 (R-3) — RFC 8707: the MCP resource gets MCP-audience tokens; no resource = the API.
+    const mcpResource = mcpResourceUrl(signBaseUrl());
+    if (params.resource !== undefined && params.resource !== mcpResource) throw refuse('invalid_target', requestId);
+    const audience = params.resource === mcpResource ? SIGN_MCP_AUDIENCE : SIGN_API_AUDIENCE;
+    const isMcpApp = app.key === MCP_APPLICATION_KEY;
+    if (audience === SIGN_MCP_AUDIENCE && !isMcpApp) throw refuse('invalid_target', requestId);
 
-    const installation =
+    const tenant = await this.ctx.tenantOf(auth.tenant_id, requestId);
+    // MCP Phase 2 (R-10) — a Personal user may connect the Aramo MCP app (only it).
+    const personal = tenant.kind !== 'BUSINESS';
+    if (personal && !isMcpApp) throw refuse('personal_account', requestId, 403);
+    if (app.owner_tenant_id != null && app.owner_tenant_id !== auth.tenant_id) throw refuse('invalid_client', requestId);
+    await this.gate.assertThirdParty(app.kind, auth.tenant_id, isMcpApp ? SIGN_MCP_FEATURE : SIGN_API_FEATURE, requestId);
+
+    let installation =
       cred.installation_id !== null
         ? await this.integrations.findInstallationById(cred.installation_id)
         : await this.integrations.findInstallation(auth.tenant_id, app.id).then((i) => (i === null ? null : this.integrations.findInstallationById(i.id)));
-    if (installation === null || installation.tenant_id !== auth.tenant_id || installation.status !== 'ACTIVE') {
+    // R-10 — on a Personal user's decision, the MCP app is installed in their own tenant
+    // (recorded, revocable). describe() never installs anything.
+    if (installation === null && personal && isMcpApp && opts.install) {
+      installation = await this.integrations.autoInstallIfAbsent({ tenant_id: auth.tenant_id, application_id: app.id, grants: app.requested_permissions });
+    }
+    const personalPending = installation === null && personal && isMcpApp && !opts.install;
+    if (!personalPending && (installation === null || installation.tenant_id !== auth.tenant_id || installation.status !== 'ACTIVE')) {
       throw refuse('installation_required', requestId, 403);
     }
-    await this.gate.assertThirdParty(app.kind, auth.tenant_id, SIGN_API_FEATURE, requestId);
+    // A Personal user who has not decided yet sees what the app would get (its requested permissions).
+    const viewInstallation =
+      installation ?? { status: 'ACTIVE', granted_permissions: app.requested_permissions, modes: ['USER'], integration_role: null, role_assertion_enabled: false };
 
     const authority = effectiveAuthority({
       mode: 'USER',
       application: app,
-      installation,
+      installation: viewInstallation,
       ...(requested !== undefined ? { requested } : {}),
       user_sign_scopes: auth.scopes,
       user_platform_scopes: [],
     });
     if (!authority.ok) throw refuse(authority.reason, requestId, 403);
-    return { cred, installation, redirect_uri, state, code_challenge: params.code_challenge, scopes: authority.scopes, organization: tenant.name };
+    return { cred, installation: installation as InstallationFull, redirect_uri, state, code_challenge: params.code_challenge, scopes: authority.scopes, organization: tenant.name, audience };
   }
 }

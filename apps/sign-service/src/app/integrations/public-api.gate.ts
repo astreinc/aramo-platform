@@ -15,6 +15,8 @@ import { SignFeatureGate } from '../sign-feature.gate.js';
 
 export const SIGN_API_FEATURE = 'sign.api';
 export const SIGN_WEBHOOKS_FEATURE = 'sign.webhooks';
+// Aramo-Sign-MCP-Phase-2-Directive-v1_0-LOCKED R-12 — AI assistants over MCP.
+export const SIGN_MCP_FEATURE = 'sign.mcp';
 
 export const publicApiEnabled = (): boolean => process.env['SIGN_PUBLIC_API_ENABLED'] === '1';
 

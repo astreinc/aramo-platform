@@ -168,6 +168,9 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('DOC-3 esign schem
         'SignAuthorizationCode',
         'SignRefreshToken',
         'SignApiRateWindow',
+        // MCP Phase 2 (R-7, R-8) — agent confirmations and signed-copy links.
+        'SignAgentConfirmation',
+        'SignAgentDownloadLink',
       ].sort(),
     );
   });
