@@ -1,13 +1,13 @@
 import type { SeatLimitTx } from '@aramo/identity';
 import { describe, expect, it, vi } from 'vitest';
 
-import { SignSeatLimitAdapter } from '../billing/sign-seat-limit.adapter.js';
+import { SignSeatLimitAdapter } from '../app/organization/sign-seat-limit.adapter.js';
 
-// Aramo Sign Business Per-Seat Pricing, Implementation Directive v1.0 (LOCKED) §3.2.3 — the apps/ats-service
+// Aramo Sign Business Per-Seat Pricing, Implementation Directive v1.0 (LOCKED) §3.2.3 — the org-service
 // SeatLimitPort: the purchased seats from libs/subscription, the S-4 count from the caller's identity
 // transaction. Not per seat → not limited (every existing tenant).
 
-describe('SignSeatLimitAdapter (apps/ats-service)', () => {
+describe('SignSeatLimitAdapter (apps/org-service)', () => {
   const tx = { $queryRaw: vi.fn().mockResolvedValue([{ n: 2 }]) } as unknown as SeatLimitTx;
   it('limited: purchased from the Sign subscription, used counted in the transaction', async () => {
     const seats = { seatLimit: vi.fn().mockResolvedValue(3) };

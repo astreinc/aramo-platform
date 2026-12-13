@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UserNotFoundException } from '@aws-sdk/client-cognito-identity-provider';
 
-import { TenantCognitoAdapter } from '../cognito/tenant-cognito.adapter.js';
+import { TenantCognitoAdapter } from '../lib/tenant-user/tenant-cognito.adapter.js';
 
 // IC-3 PR-7 — the ENABLE leg's IdP contract: AdminEnableUser; a missing IdP
 // account (an invitee who never completed a federated login) is a NO-OP
