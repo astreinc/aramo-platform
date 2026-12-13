@@ -103,6 +103,9 @@ const SIGN_LIMITS = new Map<string, string>([
   ['/v1/sign/legal/', 'sign_workspace'],
   ['/v1/sign/account/', 'sign_workspace'],
   ['/v1/sign/me/', 'sign_workspace'],
+  // Aramo-Sign-Public-API-Phase-1-Directive-v1_0-LOCKED R-5 / R-9 — the public Sign API.
+  ['/v1/sign/oauth/', 'sign_api'],
+  ['/v1/sign/api/', 'sign_api'],
   ['/auth/', 'sign_auth'],
   ['/auth/native/', 'sign_native_auth'],
 ]);
@@ -289,6 +292,9 @@ function checkRepo(inputs: Inputs = readRepoInputs()): Issue[] {
   const SIGN_V1 = new Map<string, string>([
     ['/v1/sign/signing/', 'aramo_sign'],
     ['/v1/sign/sender/', 'aramo_sign'],
+    // Aramo-Sign-Public-API-Phase-1-Directive-v1_0-LOCKED R-9 — the Sign API and its OAuth endpoints.
+    ['/v1/sign/oauth/', 'aramo_sign'],
+    ['/v1/sign/api/', 'aramo_sign'],
     ['/v1/sign/billing/', 'aramo_sign'],
     // Aramo Sign 1.14 — the Stripe Connect webhook (session-less; signature-verified).
     ['/v1/sign/payments/webhook/', 'aramo_sign'],
