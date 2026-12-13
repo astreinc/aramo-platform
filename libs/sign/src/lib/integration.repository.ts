@@ -18,6 +18,19 @@ export interface InstallationGrant {
   role_assertion_enabled: boolean;
 }
 
+// Public API Phase 1 (R-2) — a user's authorizations of applications are convenience data:
+// they go on account close, privacy deletion and user removal, with their codes and refresh
+// tokens (cascade); the access tokens issued under them are revoked. One rule, used by the
+// account-close and the convenience-purge paths.
+type GrantTx = Pick<PrismaService, 'signUserGrant' | 'signAccessToken'>;
+export async function deleteUserGrantsIn(tx: GrantTx, owner: { tenant_id: string; user_id: string }, now: Date): Promise<number> {
+  const grants = await tx.signUserGrant.findMany({ where: owner, select: { id: true } });
+  if (grants.length === 0) return 0;
+  await tx.signAccessToken.updateMany({ where: { grant_id: { in: grants.map((g) => g.id) }, revoked_at: null }, data: { revoked_at: now } });
+  const r = await tx.signUserGrant.deleteMany({ where: owner });
+  return r.count;
+}
+
 // Explicit row shapes for the library boundary (callers in apps/sign-service
 // compile against these, not the generated client).
 export interface SignApplicationRow {

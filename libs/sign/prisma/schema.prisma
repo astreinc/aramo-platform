@@ -332,8 +332,13 @@ model SignatureEvent {
   envelope_id         String   @db.Uuid
   signer_id           String?  @db.Uuid
   event_type          String
-  actor_type          String // CHECK: SIGNER|SYSTEM|SERVICE
+  actor_type          String // CHECK: SIGNER|SYSTEM|SERVICE|APPLICATION
   actor_ref           String?  @db.Uuid
+  // Public API Phase 1 (R-6) — the application and installation an action came through,
+  // and how (API = a call by an application or for a user; AGENT = an AI agent for a user).
+  application_id      String?  @db.Uuid
+  installation_id     String?  @db.Uuid
+  via                 String? // CHECK: API|AGENT
   payload             Json?
   previous_event_hash String?
   event_hash          String
@@ -625,10 +630,20 @@ model SignApplication {
   delegation_required_scope String?
   created_at                DateTime @default(now()) @db.Timestamptz
   updated_at                DateTime @default(now()) @db.Timestamptz
+  // Public API Phase 1 (R-2, R-10) — exact-match OAuth redirect URIs; the organization that
+  // owns a private application (null = a public application registered by Aramo); the
+  // publisher and description shown on the consent screen.
+  redirect_uris             String[] @default([])
+  owner_tenant_id           String?  @db.Uuid
+  publisher                 String?
+  description               String?
 
   installations SignInstallation[]
   credentials   SignCredential[]
   webhooks      SignWebhookSubscription[]
+  user_grants   SignUserGrant[]
+
+  @@index([owner_tenant_id], map: "SignApplication_owner_tenant_idx")
 
   @@schema("sign")
 }
@@ -656,6 +671,7 @@ model SignInstallation {
   role_mappings SignRoleMapping[]
   tokens        SignAccessToken[]
   webhooks      SignWebhookSubscription[]
+  user_grants   SignUserGrant[]
 
   @@unique([tenant_id, application_id], map: "SignInstallation_tenant_application_key")
   @@index([tenant_id])
@@ -670,15 +686,19 @@ model SignCredential {
   client_id       String    @unique
   secret_hash     String
   status          String    @default("ACTIVE") // CHECK: ACTIVE|REVOKED
+  // Public API Phase 1 (R-2) — PUBLIC clients (native, CLI, MCP) authenticate with PKCE only.
+  client_type     String    @default("CONFIDENTIAL") // CHECK: CONFIDENTIAL|PUBLIC
   created_by      String?   @db.Uuid
   created_at      DateTime  @default(now()) @db.Timestamptz
   expires_at      DateTime? @db.Timestamptz
   last_used_at    DateTime? @db.Timestamptz
   revoked_at      DateTime? @db.Timestamptz
 
-  application  SignApplication   @relation(fields: [application_id], references: [id])
-  installation SignInstallation? @relation(fields: [installation_id], references: [id])
-  tokens       SignAccessToken[]
+  application    SignApplication         @relation(fields: [application_id], references: [id])
+  installation   SignInstallation?       @relation(fields: [installation_id], references: [id])
+  tokens         SignAccessToken[]
+  codes          SignAuthorizationCode[]
+  refresh_tokens SignRefreshToken[]
 
   @@index([installation_id])
   @@schema("sign")
@@ -717,12 +737,15 @@ model SignAccessToken {
   grant_kind      String    @default("STANDARD") // CHECK: STANDARD|EVENT_ARTIFACT
   envelope_id     String?   @db.Uuid
   event_id        String?   @db.Uuid
+  // Public API Phase 1 (R-2) — the user grant a token was issued under (revoking it revokes the token).
+  grant_id        String?   @db.Uuid
 
   credential   SignCredential   @relation(fields: [credential_id], references: [id])
   installation SignInstallation @relation(fields: [installation_id], references: [id])
 
   @@index([installation_id])
   @@index([expires_at])
+  @@index([grant_id], map: "SignAccessToken_grant_idx")
   @@schema("sign")
 }
 
@@ -743,6 +766,11 @@ model SignWebhookSubscription {
   created_at        DateTime  @default(now()) @db.Timestamptz
   updated_at        DateTime  @default(now()) @db.Timestamptz
   secret_rotated_at DateTime? @db.Timestamptz
+  // Public API Phase 1 (R-4) — the payload shape (existing rows keep internal-v0), and the
+  // auto-disable state after repeated dead deliveries.
+  payload_version   String    @default("internal-v0") // CHECK: internal-v0|public-v1
+  consecutive_dead  Int       @default(0)
+  disabled_reason   String? // CHECK: ADMIN|DELIVERY_FAILURES
 
   application  SignApplication       @relation(fields: [application_id], references: [id])
   installation SignInstallation?     @relation(fields: [installation_id], references: [id])
@@ -774,7 +802,83 @@ model SignWebhookDelivery {
 
   @@unique([subscription_id, event_id], map: "SignWebhookDelivery_subscription_event_key")
   @@index([status, next_attempt_at])
+  @@index([subscription_id, created_at], map: "SignWebhookDelivery_subscription_created_idx")
   @@index([event_id])
+  @@schema("sign")
+}
+
+// ── Public API Phase 1 (Aramo-Sign-Public-API-Phase-1-Directive-v1_0-LOCKED) ──
+
+/// R-2 — a user's authorization of an application in one organization (Connected apps).
+model SignUserGrant {
+  id              String    @id @db.Uuid
+  tenant_id       String    @db.Uuid
+  user_id         String    @db.Uuid
+  application_id  String    @db.Uuid
+  installation_id String    @db.Uuid
+  scopes          String[]  @default([])
+  created_at      DateTime  @default(now()) @db.Timestamptz
+  updated_at      DateTime  @default(now()) @db.Timestamptz
+  last_used_at    DateTime? @db.Timestamptz
+  revoked_at      DateTime? @db.Timestamptz
+
+  application    SignApplication         @relation(fields: [application_id], references: [id])
+  installation   SignInstallation        @relation(fields: [installation_id], references: [id])
+  codes          SignAuthorizationCode[]
+  refresh_tokens SignRefreshToken[]
+
+  @@unique([installation_id, user_id], map: "SignUserGrant_installation_user_key")
+  @@index([tenant_id, user_id], map: "SignUserGrant_tenant_user_idx")
+  @@schema("sign")
+}
+
+/// R-2 — a single-use OAuth authorization code (digest only, 60 s, PKCE S256).
+model SignAuthorizationCode {
+  id             String    @id @db.Uuid
+  code_hash      String    @unique(map: "SignAuthorizationCode_code_hash_key")
+  grant_id       String    @db.Uuid
+  credential_id  String    @db.Uuid
+  redirect_uri   String
+  code_challenge String
+  scopes         String[]  @default([])
+  expires_at     DateTime  @db.Timestamptz
+  used_at        DateTime? @db.Timestamptz
+  created_at     DateTime  @default(now()) @db.Timestamptz
+
+  grant      SignUserGrant  @relation(fields: [grant_id], references: [id], onDelete: Cascade)
+  credential SignCredential @relation(fields: [credential_id], references: [id])
+
+  @@index([expires_at], map: "SignAuthorizationCode_expires_idx")
+  @@schema("sign")
+}
+
+/// R-2 — a rotating refresh token (digest only). A rotated token presented again revokes the grant.
+model SignRefreshToken {
+  id            String    @id @db.Uuid
+  token_hash    String    @unique(map: "SignRefreshToken_token_hash_key")
+  grant_id      String    @db.Uuid
+  credential_id String    @db.Uuid
+  scopes        String[]  @default([])
+  expires_at    DateTime  @db.Timestamptz
+  used_at       DateTime? @db.Timestamptz
+  revoked_at    DateTime? @db.Timestamptz
+  created_at    DateTime  @default(now()) @db.Timestamptz
+
+  grant      SignUserGrant  @relation(fields: [grant_id], references: [id], onDelete: Cascade)
+  credential SignCredential @relation(fields: [credential_id], references: [id])
+
+  @@index([grant_id], map: "SignRefreshToken_grant_idx")
+  @@schema("sign")
+}
+
+/// R-5 — one-minute request counters (bucket = "inst:<installation id>" or "client:<client id>").
+model SignApiRateWindow {
+  bucket       String
+  window_start DateTime @db.Timestamptz
+  count        Int      @default(0)
+
+  @@id([bucket, window_start])
+  @@index([window_start], map: "SignApiRateWindow_window_idx")
   @@schema("sign")
 }
 

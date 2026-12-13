@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import { Injectable } from '@nestjs/common';
 
+import { deleteUserGrantsIn } from '../integration.repository.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 import {
@@ -464,6 +465,8 @@ export class SignNotificationRepository {
       // the encrypted tokens are deleted, so Aramo Sign can no longer use them.
       const cloud = await tx.signCloudConnection.deleteMany({ where });
       await tx.signCloudOAuthState.deleteMany({ where });
+      // Public API Phase 1 (R-2) — the owner's authorizations of applications.
+      await deleteUserGrantsIn(tx, where, new Date());
       const counts: PurgeCounts = {
         devices_revoked: live.length,
         push_jobs_cancelled: cancelled,
