@@ -779,6 +779,9 @@ services:
       # Aramo-Sign-Public-API-Phase-1-Directive-v1_0-LOCKED R-9 — third-party applications may use
       # the Sign API only when this is 1 (D-13: a PO action). Unset: Aramo's own applications only.
       - SIGN_PUBLIC_API_ENABLED
+      # Aramo-Sign-MCP-Phase-2-Directive-v1_0-LOCKED R-2 — hosts whose Client ID Metadata Documents
+      # are accepted for AI assistants (comma-separated). Unset = off.
+      - SIGN_MCP_CLIENT_METADATA_HOSTS
       # Aramo Sign Mobile M-A12 W1-E.3 — the support address app issues are emailed to (no
       # default). Unset ⇒ "Report app issue" is OFF (503 app_issues_unavailable).
       - SIGN_APP_ISSUE_EMAIL

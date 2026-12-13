@@ -1,8 +1,10 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { AramoError } from '@aramo/common';
 import { JwtAuthGuard, type AuthContextType } from '@aramo/auth';
 import { AuthorizationVersionService } from '@aramo/identity';
 import { SignIntegrationRepository, SignUserGrantRepository, type UserGrantWithApp } from '@aramo/sign';
+
+import { SignClientMetadataResolver } from '../mcp/client-metadata.js';
 
 import {
   SIGN_ACCESS_TOKEN_TTL_SECONDS,
@@ -73,11 +75,14 @@ export class SignUserGrantTokenService {
     private readonly gate: SignPublicApiGate,
     private readonly jwt: JwtAuthGuard,
     private readonly versions: AuthorizationVersionService,
+    // MCP Phase 2 (R-2) — Client ID Metadata Documents (allowlisted hosts only).
+    @Optional() private readonly clientMetadata?: SignClientMetadataResolver,
   ) {}
 
   private async client(req: UserGrantTokenRequest, requestId: string) {
     const client_id = str(req.client_id, 200);
     if (client_id === undefined) throw invalidClient(requestId);
+    await this.clientMetadata?.ensure(client_id);
     const cred = await this.grants.findCredentialWithApplication(client_id);
     const now = new Date();
     if (cred === null || cred.status !== 'ACTIVE' || (cred.expires_at !== null && cred.expires_at <= now) || cred.application.status !== 'ACTIVE') {

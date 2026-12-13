@@ -316,6 +316,11 @@ export class SignIntegrationRepository {
     return this.prisma.signCredential.findUnique({ where: { client_id }, include: { application: true } });
   }
 
+  // MCP Phase 2 (R-2) — a client described by its own metadata document: its redirect URIs and name.
+  async updateCredentialProfile(id: string, input: { redirect_uris: string[]; label: string | null }): Promise<void> {
+    await this.prisma.signCredential.update({ where: { id }, data: input });
+  }
+
   async touchCredential(id: string): Promise<void> {
     await this.prisma.signCredential.update({ where: { id }, data: { last_used_at: new Date() } });
   }

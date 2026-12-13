@@ -1,8 +1,9 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { AramoError } from '@aramo/common';
 import type { AuthContextType } from '@aramo/auth';
 import { SignIntegrationRepository, SignUserGrantRepository, signBaseUrl, type SignApplicationRow, type SignCredentialRow, type InstallationFull } from '@aramo/sign';
 
+import { SignClientMetadataResolver } from '../mcp/client-metadata.js';
 import { SenderContextService } from '../sender/sender-context.service.js';
 
 import { MCP_APPLICATION_KEY, SIGN_API_AUDIENCE, SIGN_AUTHORIZATION_CODE_TTL_SECONDS, SIGN_MCP_AUDIENCE, digest, isCodeChallenge, mcpResourceUrl, newAuthorizationCode } from './credentials.js';
@@ -98,6 +99,8 @@ export class SignOAuthAuthorizeService {
     private readonly grants: SignUserGrantRepository,
     private readonly ctx: SenderContextService,
     private readonly gate: SignPublicApiGate,
+    // MCP Phase 2 (R-2) — Client ID Metadata Documents (allowlisted hosts only).
+    @Optional() private readonly clientMetadata?: SignClientMetadataResolver,
   ) {}
 
   async describe(auth: AuthContextType, params: AuthorizeParams, requestId: string): Promise<AuthorizeDescription> {
@@ -142,6 +145,7 @@ export class SignOAuthAuthorizeService {
     if (params.response_type !== 'code') throw refuse('invalid_request', requestId);
     const client_id = typeof params.client_id === 'string' && params.client_id.length <= 200 ? params.client_id : null;
     if (client_id === null) throw refuse('invalid_client', requestId);
+    await this.clientMetadata?.ensure(client_id);
     const cred = await this.grants.findCredentialWithApplication(client_id);
     if (cred === null || cred.status !== 'ACTIVE' || (cred.expires_at !== null && cred.expires_at <= new Date()) || cred.application.status !== 'ACTIVE') {
       throw refuse('invalid_client', requestId);

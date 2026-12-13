@@ -120,6 +120,7 @@ import { SignApiHousekeeping } from './integrations/housekeeping.js';
 // Aramo-Sign-MCP-Phase-2-Directive-v1_0-LOCKED — the MCP server, discovery and signed-copy links.
 import { SignAgentCopyController, SignMcpController, SignOAuthMetadataController } from './mcp/mcp.controller.js';
 import { McpToolsService } from './mcp/mcp-tools.service.js';
+import { SignClientMetadataResolver } from './mcp/client-metadata.js';
 import { SignApiRateLimiter } from './integrations/rate-limit.js';
 import { SignWebhookDisabledNotice } from './integrations/webhook-disabled-notice.js';
 import { SignUserGrantTokenService } from './integrations/user-grant-token.service.js';
@@ -404,6 +405,7 @@ import { StripeConnectPaymentProvider } from './payments/stripe-connect-payment.
     SignApiHousekeeping,
     SignApiIdempotency,
     McpToolsService,
+    SignClientMetadataResolver,
     SignWebhookDisabledNotice,
     SignOAuthAuthorizeService,
     SignUserGrantTokenService,
