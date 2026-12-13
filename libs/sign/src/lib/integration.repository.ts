@@ -127,6 +127,14 @@ export class SignIntegrationRepository {
     return this.prisma.signApplication.findUnique({ where: { id } });
   }
 
+  // Public API Phase 1 (R-6) — application names for the activity ("via <app>").
+  async applicationNames(ids: readonly string[]): Promise<Map<string, string>> {
+    const unique = [...new Set(ids)];
+    if (unique.length === 0) return new Map();
+    const rows = await this.prisma.signApplication.findMany({ where: { id: { in: unique } }, select: { id: true, name: true } });
+    return new Map(rows.map((r) => [r.id, r.name]));
+  }
+
   listActiveApplications(): Promise<SignApplicationRow[]> {
     return this.prisma.signApplication.findMany({ where: { status: 'ACTIVE' }, orderBy: [{ kind: 'asc' }, { name: 'asc' }] });
   }

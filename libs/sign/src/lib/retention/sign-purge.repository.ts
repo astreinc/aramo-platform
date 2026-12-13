@@ -458,6 +458,10 @@ export class SignPurgeRepository {
         actor_ref: ev.actor_ref,
         payload: payload ?? null,
         occurred_at: ev.occurred_at.toISOString(),
+        // Public API Phase 1 (R-6) — the hashed integration fields, when present.
+        via: ev.via,
+        application_id: ev.application_id,
+        installation_id: ev.installation_id,
       });
       await tx.signatureEventRedaction.create({
         data: {

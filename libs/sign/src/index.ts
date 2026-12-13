@@ -771,3 +771,5 @@ export {
   type PublicWebhookPayloadV1,
   type WebhookPayloadVersion,
 } from './lib/public-events.js';
+// Aramo-Sign-Public-API-Phase-1-Directive-v1_0-LOCKED R-6 — who an action came through.
+export { runAsIntegration, currentIntegrationActor, type IntegrationActor } from './lib/integration-actor.js';

@@ -20,6 +20,11 @@ export interface EventHashInput {
   actor_ref: string | null;
   payload: unknown;
   occurred_at: string; // ISO
+  // Public API Phase 1 (R-6) — hashed only when present, so every earlier event (and every event
+  // not made through the API) recomputes exactly as before.
+  via?: string | null;
+  application_id?: string | null;
+  installation_id?: string | null;
 }
 
 function jsonbKeyCompare(a: string, b: string): number {
@@ -51,6 +56,9 @@ export function computeEventHash(previousHash: string | null, core: EventHashInp
     actor_ref: core.actor_ref,
     payload: jsonbCanonical(core.payload ?? null),
     occurred_at: core.occurred_at,
+    ...(core.via != null ? { via: core.via } : {}),
+    ...(core.application_id != null ? { application_id: core.application_id } : {}),
+    ...(core.installation_id != null ? { installation_id: core.installation_id } : {}),
   });
   return createHash('sha256').update(canonical).digest('base64url');
 }

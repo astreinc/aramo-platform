@@ -19,6 +19,7 @@ import {
 import { EnvelopeRevisionMismatchError } from './domain/envelope-contract-errors.js';
 import { type EnvelopeDocumentSourceMode } from './ports/document-source-provider.port.js';
 import { recordNotificationFact } from './notifications/notification-outbox.js';
+import { currentIntegrationActor } from './integration-actor.js';
 import { writeProgressEvent } from './public-events.js';
 
 // DOC-3 boundary 1-2 — E-Sign persistence + append-only hash-chained event
@@ -125,13 +126,18 @@ export class EsignRepository {
     });
     const occurredAt = new Date();
     const previousHash = prev?.event_hash ?? null;
+    // Public API Phase 1 (R-6) — an action made through the Sign API records who it came through.
+    const integration = currentIntegrationActor();
+    const actorType = integration?.mode === 'APPLICATION' && input.actor_type === 'SERVICE' ? 'APPLICATION' : input.actor_type;
+    const stamp = integration === undefined ? {} : { via: integration.via, application_id: integration.application_id, installation_id: integration.installation_id };
     const eventHash = computeEventHash(previousHash, {
       envelope_id: input.envelope_id,
       event_type: input.event_type,
-      actor_type: input.actor_type,
+      actor_type: actorType,
       actor_ref: input.actor_ref ?? null,
       payload: input.payload ?? null,
       occurred_at: occurredAt.toISOString(),
+      ...stamp,
     });
     const id = randomUUID();
     await tx.signatureEvent.create({
@@ -141,8 +147,9 @@ export class EsignRepository {
         envelope_id: input.envelope_id,
         signer_id: input.signer_id ?? null,
         event_type: input.event_type,
-        actor_type: input.actor_type,
+        actor_type: actorType,
         actor_ref: input.actor_ref ?? null,
+        ...stamp,
         payload: (input.payload ?? undefined) as never,
         previous_event_hash: previousHash,
         event_hash: eventHash,

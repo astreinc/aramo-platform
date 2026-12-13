@@ -2,6 +2,7 @@ import { Body, Controller, Get, Headers, HttpCode, HttpStatus, Param, Post, Put,
 import type { Response } from 'express';
 import { AramoError, AramoExceptionFilter, RequestId } from '@aramo/common';
 import { AuthContext, type AuthContextType } from '@aramo/auth';
+import { runAsIntegration } from '@aramo/sign';
 import { ESIGN_SCOPE } from '@aramo/identity';
 
 import { toHttp } from '../esign-http.controller.js';
@@ -74,9 +75,13 @@ export class SignApiController {
     private readonly idempotency: SignApiIdempotency,
   ) {}
 
-  private async run<T>(requestId: string, fn: () => Promise<T>): Promise<T> {
+  // Public API Phase 1 (R-6) — every call runs as its integration, so the audit events it
+  // writes record the application and installation (and APPLICATION for an app acting alone).
+  private async run<T>(requestId: string, req: SignApiRequest, fn: () => Promise<T>): Promise<T> {
     try {
-      return await fn();
+      const integ = req.signIntegration;
+      if (integ === undefined) return await fn();
+      return await runAsIntegration({ application_id: integ.application_id, installation_id: integ.installation_id, mode: integ.mode, via: 'API' }, fn);
     } catch (e) {
       throw toHttp(e, requestId);
     }
@@ -85,7 +90,7 @@ export class SignApiController {
   // Public API Phase 1 (R-3) — a POST with an Idempotency-Key replays its first response.
   private once<T>(req: SignApiRequest, auth: AuthContextType, requestId: string, operation: string, request: unknown, status: number, fn: () => Promise<T>): Promise<T> {
     const key = req.header('idempotency-key');
-    return this.run(requestId, () =>
+    return this.run(requestId, req, () =>
       this.idempotency.run(
         { key, tenant_id: auth.tenant_id, actor_id: auth.sub, installation_id: integration(req, requestId).installation_id, operation, request, requestId, status },
         fn,
@@ -97,19 +102,19 @@ export class SignApiController {
   @Get('retention-policy')
   @SignApiBoundary(ESIGN_SCOPE.ENVELOPE_READ)
   getRetentionPolicy(@AuthContext() auth: AuthContextType, @Req() req: SignApiRequest, @RequestId() requestId: string) {
-    return this.run(requestId, () => this.api.getRetentionPolicy(auth, integration(req, requestId), requestId));
+    return this.run(requestId, req, () => this.api.getRetentionPolicy(auth, integration(req, requestId), requestId));
   }
 
   @Put('retention-policy')
   @SignApiBoundary(ESIGN_SCOPE.SETTINGS_MANAGE)
   setRetentionPolicy(@AuthContext() auth: AuthContextType, @Req() req: SignApiRequest, @RequestId() requestId: string, @Body() body: { retention_days?: unknown; purge_level?: unknown }) {
-    return this.run(requestId, () => this.api.setRetentionPolicy(auth, integration(req, requestId), body ?? {}, requestId));
+    return this.run(requestId, req, () => this.api.setRetentionPolicy(auth, integration(req, requestId), body ?? {}, requestId));
   }
 
   @Get('availability')
   @SignApiBoundary(ESIGN_SCOPE.ENVELOPE_READ)
   availability(@AuthContext() auth: AuthContextType, @Req() req: SignApiRequest, @RequestId() requestId: string) {
-    return this.run(requestId, () => this.api.availability(auth, integration(req, requestId), requestId));
+    return this.run(requestId, req, () => this.api.availability(auth, integration(req, requestId), requestId));
   }
 
   @Post('envelopes')
@@ -123,13 +128,13 @@ export class SignApiController {
   @Get('envelopes')
   @SignApiBoundary(ESIGN_SCOPE.ENVELOPE_READ)
   list(@AuthContext() auth: AuthContextType, @Req() req: SignApiRequest, @RequestId() requestId: string, @Query() query: ListQuery) {
-    return this.run(requestId, () => this.api.list(auth, integration(req, requestId), query ?? {}, requestId));
+    return this.run(requestId, req, () => this.api.list(auth, integration(req, requestId), query ?? {}, requestId));
   }
 
   @Get('templates')
   @SignApiBoundary(ESIGN_SCOPE.ENVELOPE_CREATE)
   templates(@AuthContext() auth: AuthContextType, @Req() req: SignApiRequest, @RequestId() requestId: string) {
-    return this.run(requestId, () => this.api.listTemplates(auth, integration(req, requestId), requestId));
+    return this.run(requestId, req, () => this.api.listTemplates(auth, integration(req, requestId), requestId));
   }
 
   @Post('envelopes/from-template')
@@ -142,7 +147,7 @@ export class SignApiController {
   @Put('envelopes/:id/recipients')
   @SignApiBoundary(ESIGN_SCOPE.ENVELOPE_CREATE)
   recipients(@AuthContext() auth: AuthContextType, @Req() req: SignApiRequest, @RequestId() requestId: string, @Param('id') id: string, @Body() body: { signers?: unknown }) {
-    return this.run(requestId, () => this.api.replaceRecipients(auth, integration(req, requestId), id, body ?? {}, requestId));
+    return this.run(requestId, req, () => this.api.replaceRecipients(auth, integration(req, requestId), id, body ?? {}, requestId));
   }
 
   @Post('envelopes/:id/documents')
@@ -171,25 +176,25 @@ export class SignApiController {
     if (typeof documentRef !== 'string' || typeof revisionRef !== 'string') {
       throw new AramoError('VALIDATION_ERROR', 'document_ref and document_revision_ref are required', 400, { requestId });
     }
-    return this.run(requestId, () => this.api.forDocument(auth, integration(req, requestId), documentRef, revisionRef, requestId));
+    return this.run(requestId, req, () => this.api.forDocument(auth, integration(req, requestId), documentRef, revisionRef, requestId));
   }
 
   @Get('envelopes/:id')
   @SignApiBoundary(ESIGN_SCOPE.ENVELOPE_READ)
   get(@AuthContext() auth: AuthContextType, @Req() req: SignApiRequest, @RequestId() requestId: string, @Param('id') id: string) {
-    return this.run(requestId, () => this.api.get(auth, integration(req, requestId), id, requestId));
+    return this.run(requestId, req, () => this.api.get(auth, integration(req, requestId), id, requestId));
   }
 
   @Get('envelopes/:id/evidence')
   @SignApiBoundary(ESIGN_SCOPE.ENVELOPE_READ)
   evidence(@AuthContext() auth: AuthContextType, @Req() req: SignApiRequest, @RequestId() requestId: string, @Param('id') id: string) {
-    return this.run(requestId, () => this.api.evidence(auth, integration(req, requestId), id, requestId));
+    return this.run(requestId, req, () => this.api.evidence(auth, integration(req, requestId), id, requestId));
   }
 
   @Get('envelopes/:id/executed')
   @SignApiBoundary(ESIGN_SCOPE.ENVELOPE_READ)
   executed(@AuthContext() auth: AuthContextType, @Req() req: SignApiRequest, @RequestId() requestId: string, @Param('id') id: string) {
-    return this.run(requestId, () => this.api.executed(auth, integration(req, requestId), id, requestId));
+    return this.run(requestId, req, () => this.api.executed(auth, integration(req, requestId), id, requestId));
   }
 
   @Post('envelopes/:id/send')

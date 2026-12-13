@@ -380,7 +380,7 @@ export class EsignSenderRepository {
     return this.prisma.signatureEvent.findMany({
       where: { tenant_id, envelope_id },
       orderBy: [{ occurred_at: 'asc' }, { id: 'asc' }],
-      select: { id: true, event_type: true, actor_type: true, actor_ref: true, signer_id: true, payload: true, occurred_at: true, event_hash: true },
+      select: { id: true, event_type: true, actor_type: true, actor_ref: true, signer_id: true, payload: true, occurred_at: true, event_hash: true, application_id: true, via: true },
     });
   }
 
@@ -413,6 +413,9 @@ export class EsignSenderRepository {
         envelope_id: true,
         event_type: true,
         actor_type: true,
+        // Public API Phase 1 (R-6) — "via <app>" in the activity.
+        application_id: true,
+        via: true,
         actor_ref: true,
         signer_id: true,
         payload: true,

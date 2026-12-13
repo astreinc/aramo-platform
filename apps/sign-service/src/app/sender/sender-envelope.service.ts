@@ -65,6 +65,7 @@ import {
   type CorrectionFieldInput,
   type CorrectionInputOperation,
   type CorrectionResult,
+  SignIntegrationRepository,
 } from '@aramo/sign';
 import {
   correctionPausedByOtherCopy,
@@ -291,6 +292,8 @@ export class SenderEnvelopeService {
     @Optional() private readonly correctPlan?: SignCorrectPlanGate,
     // SIGN-CORRECT-1 — the emails after a correction (removed / replaced person, copy links).
     @Optional() @Inject(ENVELOPE_NOTIFICATION_SERVICE) private readonly notifications?: EnvelopeNotificationService,
+    // Public API Phase 1 (R-6) — application names for "via <app>" in the activity.
+    @Optional() private readonly integrations?: SignIntegrationRepository,
   ) {}
 
   /** Feature-Parity (Amendment A1) — the ownership check, for the QES / e-stamp sender routes. */
@@ -893,6 +896,7 @@ export class SenderEnvelopeService {
     const signerNames = new Map(env.signers.map((s) => [s.id, s.name]));
     const events = await this.repo.listEnvelopeEvents(auth.tenant_id, envelope_id);
     const users = await this.userNames(events.filter((e) => e.actor_type === 'SERVICE').map((e) => e.actor_ref));
+    const apps = await this.applicationNames(events);
     // SIGN-CORRECT-1 — an event is labelled with the name the recipient had when it happened.
     const corrections = env.recipient_corrections ?? [];
     const nameAt = (signer_id: string, at: Date): string | undefined => {
@@ -907,7 +911,7 @@ export class SenderEnvelopeService {
         actor:
           e.actor_type === 'SIGNER' && e.actor_ref !== null
             ? actorName(e.actor_type, e.actor_ref, new Map([[e.actor_ref, nameAt(e.actor_ref, e.occurred_at) ?? '']]), users)
-            : actorName(e.actor_type, e.actor_ref, signerNames, users),
+            : viaApp(actorName(e.actor_type, e.actor_ref, signerNames, users), e, apps),
         actor_type: e.actor_type,
         detail: eventDetail(e.payload),
         event_hash: e.event_hash,
@@ -922,6 +926,7 @@ export class SenderEnvelopeService {
     const signerIds = events.filter((e) => e.actor_type === 'SIGNER' && e.actor_ref !== null).map((e) => e.actor_ref as string);
     const signerNames = await this.signerNames(auth.tenant_id, events.map((e) => e.envelope_id), signerIds);
     const users = await this.userNames(events.filter((e) => e.actor_type === 'SERVICE').map((e) => e.actor_ref));
+    const apps = await this.applicationNames(events);
     return {
       items: events.map((e) => ({
         id: e.id,
@@ -929,7 +934,7 @@ export class SenderEnvelopeService {
         envelope_subject: e.envelope.subject,
         event_type: e.event_type,
         occurred_at: e.occurred_at.toISOString(),
-        actor: actorName(e.actor_type, e.actor_ref, signerNames, users),
+        actor: viaApp(actorName(e.actor_type, e.actor_ref, signerNames, users), e, apps),
         actor_type: e.actor_type,
         detail: eventDetail(e.payload),
         event_hash: e.event_hash,
@@ -1973,6 +1978,12 @@ export class SenderEnvelopeService {
 
   // ── helpers ────────────────────────────────────────────────────────────────
 
+  private async applicationNames(events: readonly { application_id?: string | null }[]): Promise<Map<string, string>> {
+    const ids = events.map((e) => e.application_id).filter((x): x is string => typeof x === 'string');
+    if (ids.length === 0 || this.integrations === undefined) return new Map();
+    return this.integrations.applicationNames(ids);
+  }
+
   private async userNames(ids: readonly (string | null)[]): Promise<Map<string, string>> {
     const out = new Map<string, string>();
     for (const id of new Set(ids.filter((x): x is string => typeof x === 'string'))) {
@@ -1992,6 +2003,14 @@ export class SenderEnvelopeService {
     }
     return out;
   }
+}
+
+// Public API Phase 1 (R-6) — an action made through a connected application says so: an
+// application acting alone is named; a person acting through one reads "<person> via <app>".
+function viaApp(base: string, e: { actor_type: string; application_id?: string | null; via?: string | null }, apps: Map<string, string>): string {
+  const app = e.application_id != null ? apps.get(e.application_id) : undefined;
+  if (e.actor_type === 'APPLICATION') return app ?? 'Connected app';
+  return app !== undefined && e.via != null ? `${base} via ${app}` : base;
 }
 
 function actorName(actor_type: string, actor_ref: string | null, signers: Map<string, string>, users: Map<string, string>): string {
