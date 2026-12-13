@@ -10986,6 +10986,16 @@
       "to": "apps/sign-web/vite.config.ts"
     },
     {
+      "from": "apps/sign-web/public/developers/openapi.yaml",
+      "status": "unscoped",
+      "to": "ci/scripts/generate-sign-public-openapi.ts"
+    },
+    {
+      "from": "apps/sign-web/public/developers/openapi.yaml",
+      "status": "unscoped",
+      "to": "openapi/sign.yaml"
+    },
+    {
       "from": "apps/sign-web/src/guest/find.ts",
       "status": "production",
       "to": "mobile/sign/src/features/find/findModel.ts"
@@ -11030,6 +11040,16 @@
       "from": "apps/sign-web/src/workspace/pages/MyProfile.tsx",
       "status": "production",
       "to": "mobile/sign/src/features/profile/signProfile.ts"
+    },
+    {
+      "from": "apps/sign-web/src/workspace/routes/DevelopersPage.tsx",
+      "status": "production",
+      "to": "ci/scripts/generate-sign-public-openapi.ts"
+    },
+    {
+      "from": "apps/sign-web/src/workspace/routes/DevelopersPage.tsx",
+      "status": "production",
+      "to": "openapi/sign.yaml"
     },
     {
       "from": "apps/sign-web/src/workspace/routes/SignupPage.tsx",
@@ -11649,6 +11669,11 @@
     {
       "from": "ci/config/api-surface-manifest.json",
       "status": "unscoped",
+      "to": "apps/sign-service/src/app/integrations/oauth-authorize.controller.ts"
+    },
+    {
+      "from": "ci/config/api-surface-manifest.json",
+      "status": "unscoped",
       "to": "apps/sign-service/src/app/integrations/sign-api.controller.ts"
     },
     {
@@ -12130,6 +12155,21 @@
       "from": "ci/scripts/generate-repo-map.ts",
       "status": "unscoped",
       "to": "libs/matching/src/i15-negative-control/cip-imports-ats.fixture.ts"
+    },
+    {
+      "from": "ci/scripts/generate-sign-public-openapi.ts",
+      "status": "unscoped",
+      "to": "openapi/common.yaml"
+    },
+    {
+      "from": "ci/scripts/generate-sign-public-openapi.ts",
+      "status": "unscoped",
+      "to": "openapi/sign-public.yaml"
+    },
+    {
+      "from": "ci/scripts/generate-sign-public-openapi.ts",
+      "status": "unscoped",
+      "to": "openapi/sign.yaml"
     },
     {
       "from": "ci/scripts/integration-roots.ts",
@@ -36556,6 +36596,12 @@
       "to": "ci/scripts/verify-portal-refusal.ts"
     },
     { "from": "openapi/portal.yaml", "status": "unscoped", "to": "openapi/common.yaml" },
+    {
+      "from": "openapi/sign-public.yaml",
+      "status": "unscoped",
+      "to": "ci/scripts/generate-sign-public-openapi.ts"
+    },
+    { "from": "openapi/sign-public.yaml", "status": "unscoped", "to": "openapi/sign.yaml" },
     { "from": "openapi/sign.yaml", "status": "unscoped", "to": "doc/sign/text-tags.md" },
     { "from": "package.json", "status": "unscoped", "to": "apps/api/src/policy/seed-lifecycle.ts" },
     {
@@ -36580,6 +36626,11 @@
     { "from": "package.json", "status": "unscoped", "to": "ci/scripts/generate-offer-sql.ts" },
     { "from": "package.json", "status": "unscoped", "to": "ci/scripts/generate-placement-sql.ts" },
     { "from": "package.json", "status": "unscoped", "to": "ci/scripts/generate-repo-map.ts" },
+    {
+      "from": "package.json",
+      "status": "unscoped",
+      "to": "ci/scripts/generate-sign-public-openapi.ts"
+    },
     { "from": "package.json", "status": "unscoped", "to": "ci/scripts/prepush.ts" },
     { "from": "package.json", "status": "unscoped", "to": "ci/scripts/release-manifest.ts" },
     { "from": "package.json", "status": "unscoped", "to": "ci/scripts/run-integration.ts" },
@@ -36817,6 +36868,7 @@
     { "from": "package.json", "status": "unscoped", "to": "openapi/intelligence.yaml" },
     { "from": "package.json", "status": "unscoped", "to": "openapi/platform.yaml" },
     { "from": "package.json", "status": "unscoped", "to": "openapi/portal.yaml" },
+    { "from": "package.json", "status": "unscoped", "to": "openapi/sign-public.yaml" },
     { "from": "package.json", "status": "unscoped", "to": "openapi/sign.yaml" },
     { "from": "package.json", "status": "unscoped", "to": "scripts/run-script-tests.sh" },
     { "from": "package.json", "status": "unscoped", "to": "scripts/verify-plan-name-literals.sh" },
@@ -37006,6 +37058,11 @@
     },
     {
       "from": "pact/consumers/sign-mobile/src/sign-service.consumer.test.ts",
+      "status": "unscoped",
+      "to": "pact/provider/src/verify-sign.ts"
+    },
+    {
+      "from": "pact/consumers/sign-public-api/src/sign-public-api.consumer.test.ts",
       "status": "unscoped",
       "to": "pact/provider/src/verify-sign.ts"
     },
@@ -39773,7 +39830,7 @@
   ],
   "scanScope": {
     "dirs": [".github/workflows", ".husky", "ci/scripts", "deploy", "scripts", "tools"],
-    "files": 127,
+    "files": 128,
     "huskyPresent": false
   },
   "scripts": [
@@ -40025,6 +40082,17 @@
         { "kind": "npm-run", "path": "ci/scripts/prepush.ts" },
         { "kind": "prose", "path": "ci/scripts/prepush.ts" },
         { "kind": "prose", "path": "ci/scripts/verify-aggregate-gate.ts" }
+      ]
+    },
+    {
+      "name": "openapi:sign-public",
+      "references": [{ "kind": "npm-run", "path": "ci/scripts/generate-sign-public-openapi.ts" }]
+    },
+    {
+      "name": "openapi:sign-public-check",
+      "references": [
+        { "kind": "npm-run", "path": ".github/workflows/ci.yml" },
+        { "kind": "prose", "path": ".github/workflows/ci.yml" }
       ]
     },
     {

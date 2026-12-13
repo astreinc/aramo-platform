@@ -2456,6 +2456,7 @@
       "ACCESS_CODE_MAX_LENGTH",
       "ACCESS_CODE_MIN_LENGTH",
       "ACCESS_CODE_VERIFIED_EVENT",
+      "ALL_WEBHOOK_EVENT_TYPES",
       "AUTO_REMINDER_CADENCE",
       "AbuseReportService",
       "AttestedNameRequiredError",
@@ -2556,6 +2557,7 @@
       "KBA_PORT",
       "KMS_SIGNATURE_ALGORITHM_PREFIX",
       "KbaUnavailableError",
+      "LEGACY_WEBHOOK_EVENT_TYPES",
       "LocalEventPublisher",
       "MAX_ACCESS_CODE_ATTEMPTS",
       "MAX_COPY_RECIPIENTS",
@@ -2577,6 +2579,7 @@
       "PII_PAYLOAD_KEYS",
       "PROFILE_TEXT_FIELD_TYPES",
       "PROFILE_TEXT_MAX",
+      "PROGRESS_WEBHOOK_EVENT_TYPES",
       "PURGED_EVENT",
       "PURGE_DEQUEUED_EVENT",
       "PURGE_ELIGIBLE_STATUSES",
@@ -2647,6 +2650,7 @@
       "STRIPE_IDENTITY_API_VERSION",
       "SenderFieldPassthroughRefusedError",
       "SessionIssueRefusedError",
+      "SignApiRateRepository",
       "SignArtifactCustodyRepository",
       "SignBrandingRepository",
       "SignCloudStorageRepository",
@@ -2706,8 +2710,10 @@
       "contactEmailKey",
       "copyRecipients",
       "currentDisclosure",
+      "currentIntegrationActor",
       "currentTurnOf",
       "currentTurnSignerId",
+      "deleteUserGrantsIn",
       "emailDomainOf",
       "envelopeExpiresAt",
       "envelopeReminderAvailableAt",
@@ -2731,6 +2737,7 @@
       "isAbuseReportReason",
       "isCopyRecipient",
       "isKmsEvidenceSigningAlgorithm",
+      "isLegacyWebhookEventType",
       "isLinkSigner",
       "isParsableChain",
       "isPaymentField",
@@ -2767,6 +2774,7 @@
       "reuseSignerMatch",
       "reuseSourceWhere",
       "reusedValuesCertificateLine",
+      "runAsIntegration",
       "sealPdf",
       "sealedPdfBytes",
       "signBaseUrl",
@@ -2777,7 +2785,9 @@
       "signingSessionExpiresAt",
       "sniffBrandingImage",
       "stripeIdentityResult",
+      "subscriptionWants",
       "toLifecycleEvent",
+      "toPublicWebhookPayload",
       "validateBrandingLogo",
       "verifiedNameMatches",
       "verifiedUserByEmail",
@@ -2788,7 +2798,8 @@
       "verifyStripeIdentitySignature",
       "verifyTimeStampResponse",
       "weighReport",
-      "witnessReady"
+      "witnessReady",
+      "writeProgressEvent"
     ],
     "@aramo/sign-client": [
       "ACCESS_CODE_MAX_LENGTH",
@@ -2823,6 +2834,8 @@
       "CONDITION_DEPTH_MAX",
       "CONDITION_ONE_OF_COPY",
       "CONDITION_TRIGGER_TYPES",
+      "CONNECTED_APPS_COPY",
+      "CONSENT_COPY",
       "COPY_DELIVERIES",
       "CORRECTION_ENDED_COPY",
       "CORRECTION_EXPIRY_GRACE_HOURS",
@@ -2977,6 +2990,7 @@
       "SIGN_DATE_FALLBACK_TIME_ZONE",
       "SIGN_DATE_FORMATS",
       "SIGN_DATE_PREVIEW_NOTE",
+      "SIGN_SCOPE_WORDS",
       "SIGN_SOURCE_APPLICATION",
       "SIGN_SUBJECT_PREFIX",
       "SMS_CERTIFICATION_WORDING",
@@ -3047,6 +3061,8 @@
       "cloudSavedMessage",
       "cloudSizeLabel",
       "conditionMetBy",
+      "connectedAppMeta",
+      "consentRefusalMessage",
       "convertibleWordName",
       "copyRecipients",
       "correctionHeartbeatDue",
@@ -3228,6 +3244,7 @@
       "reuseValueAccepted",
       "roleLabel",
       "rowsFromAgreementsPage",
+      "scopeLines",
       "seatLimitMessage",
       "selfSignNow",
       "selfSignTarget",
@@ -5777,6 +5794,24 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/personal-free.integration.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/public-api-oauth.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/public-api-operations.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/public-api-private-apps.spec.ts",
         "project": "sign-service",
         "status": "excluded"
       },
@@ -12925,6 +12960,12 @@
       },
       {
         "excludedBy": "src/**/*.spec.tsx",
+        "from": "apps/sign-web/src/workspace/pages/PublicApiScreens.spec.tsx",
+        "project": "aramo-sign-web",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/**/*.spec.tsx",
         "from": "apps/sign-web/src/workspace/pages/RecipientChoices.spec.tsx",
         "project": "aramo-sign-web",
         "status": "excluded"
@@ -15709,6 +15750,18 @@
       },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/public-api-events.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/public-api-operations.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/recipient-inbox-removal.spec.ts",
         "project": "sign-service",
         "status": "excluded"
@@ -16089,6 +16142,11 @@
       },
       {
         "from": "mobile/sign/src/features/cloud/cloudStorage.ts",
+        "project": "sign-mobile",
+        "status": "unscoped"
+      },
+      {
+        "from": "mobile/sign/src/features/connected/ConnectedAppsSection.tsx",
         "project": "sign-mobile",
         "status": "unscoped"
       },
@@ -18405,6 +18463,13 @@
       "name": "sign-mobile-pact",
       "root": "pact/consumers/sign-mobile",
       "sourceRoot": "pact/consumers/sign-mobile/src",
+      "tags": ["pact-consumer"],
+      "targets": ["lint", "pact-test", "test"]
+    },
+    {
+      "name": "sign-public-api-pact",
+      "root": "pact/consumers/sign-public-api",
+      "sourceRoot": "pact/consumers/sign-public-api/src",
       "tags": ["pact-consumer"],
       "targets": ["lint", "pact-test", "test"]
     },
