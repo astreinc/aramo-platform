@@ -163,6 +163,11 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('DOC-3 esign schem
         'ExecutionCertificateReissue',
         // SIGN-CORRECT-1 A2 — signing paused while the sender corrects.
         'SignEnvelopeCorrectionPause',
+        // Public API Phase 1 (R-2, R-5) — user grants, codes, refresh tokens, rate windows.
+        'SignUserGrant',
+        'SignAuthorizationCode',
+        'SignRefreshToken',
+        'SignApiRateWindow',
       ].sort(),
     );
   });

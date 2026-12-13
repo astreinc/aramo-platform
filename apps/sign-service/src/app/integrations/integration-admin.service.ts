@@ -1,12 +1,15 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { randomBytes } from 'node:crypto';
+
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { AramoError } from '@aramo/common';
 import type { AuthContextType } from '@aramo/auth';
-import { SignIntegrationRepository, SignWebhookRepository, type SignWebhookSubscriptionRow } from '@aramo/sign';
+import { ALL_WEBHOOK_EVENT_TYPES, SignIntegrationRepository, SignWebhookRepository, type SignWebhookSubscriptionRow } from '@aramo/sign';
 import { ESIGN_SCOPE } from '@aramo/identity';
 
 import { SenderContextService } from '../sender/sender-context.service.js';
 
 import { digest, newClientId, newClientSecret } from './credentials.js';
+import { SIGN_WEBHOOKS_FEATURE, SignPublicApiGate } from './public-api.gate.js';
 import { encryptWebhookSecret, newWebhookSecret, webhookSecretsAvailable } from './webhook-secrets.js';
 import { checkTargetResolves } from './webhook-target.js';
 
@@ -14,14 +17,11 @@ import { checkTargetResolves } from './webhook-target.js';
 // an empty list subscribes to all).
 // Pipeline & RTR Recon Remediation Directive v1.0 R2 (DEF-12) — declined / voided / expired are
 // published too, so a consumer (the ATS RTR readiness) never shows a dead envelope as awaiting.
-export const SIGN_WEBHOOK_EVENT_TYPES = [
-  'sign.envelope.executed.v1',
-  'sign.envelope.declined.v1',
-  'sign.envelope.voided.v1',
-  'sign.envelope.expired.v1',
-  // Retention and Purge directive (ebd41d99) R-14/LD-8 — DocuSign Connect envelope-purge parity.
-  'sign.envelope.purge.v1',
-] as const;
+// Public API Phase 1 (R-4) — plus sign.envelope.sent.v1, sign.recipient.viewed.v1 and
+// sign.recipient.signed.v1. The catalog lives once in @aramo/sign (public-events).
+export const SIGN_WEBHOOK_EVENT_TYPES = ALL_WEBHOOK_EVENT_TYPES;
+const DELIVERY_LOG_DAYS = 30;
+const DELIVERY_LOG_LIMIT = 200;
 
 // Sign Unified Product S-4 (directive §4.4.1) — installation administration in the
 // Sign workspace (sign:integration:manage — Sign Admin / Owner). An installation
@@ -45,6 +45,32 @@ function notFound(requestId: string): AramoError {
 }
 const stringArray = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string');
 
+export interface PrivateAppBody extends InstallBody {
+  name?: unknown;
+  redirect_uris?: unknown;
+  client_type?: unknown;
+}
+
+// R-2 / R-10 — redirect URIs: https, or http on a loopback host (native and CLI clients); no
+// fragment; at most 10.
+function redirectUris(v: unknown, requestId: string): string[] {
+  if (v === undefined || v === null) return [];
+  if (!Array.isArray(v) || v.length > 10 || v.some((x) => typeof x !== 'string' || x.length > 2048)) throw bad(requestId, 'redirect_uris must be at most 10 URLs', { field: 'redirect_uris' });
+  for (const raw of v as string[]) {
+    let u: URL;
+    try {
+      u = new URL(raw);
+    } catch {
+      throw bad(requestId, 'redirect_uris must be absolute URLs', { field: 'redirect_uris' });
+    }
+    const loopback = u.protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]'].includes(u.hostname);
+    if ((u.protocol !== 'https:' && !loopback) || u.hash !== '' || u.username !== '' || u.password !== '') {
+      throw bad(requestId, 'redirect_uris must be https (or http on 127.0.0.1 / localhost) with no fragment', { field: 'redirect_uris' });
+    }
+  }
+  return [...new Set(v as string[])];
+}
+
 export interface InstallBody {
   application_key?: unknown;
   granted_permissions?: unknown;
@@ -61,6 +87,8 @@ export class IntegrationAdminService {
     private readonly repo: SignIntegrationRepository,
     private readonly ctx: SenderContextService,
     private readonly webhooks: SignWebhookRepository,
+    // Public API Phase 1 (R-7) — the switch and plan for third-party webhooks.
+    @Optional() private readonly gate?: SignPublicApiGate,
   ) {}
 
   private async business(auth: AuthContextType, requestId: string): Promise<void> {
@@ -71,12 +99,24 @@ export class IntegrationAdminService {
 
   async list(auth: AuthContextType, requestId: string) {
     await this.business(auth, requestId);
-    const [apps, installs] = await Promise.all([this.repo.listActiveApplications(), this.repo.listInstallations(auth.tenant_id)]);
+    const [apps, installs] = await Promise.all([this.repo.listActiveApplications(auth.tenant_id), this.repo.listInstallations(auth.tenant_id)]);
     return {
-      applications: apps.map((a) => ({ key: a.key, name: a.name, kind: a.kind, requested_permissions: a.requested_permissions, modes: a.modes, assertable_roles: a.assertable_roles })),
+      applications: apps.map((a) => ({
+        key: a.key,
+        name: a.name,
+        kind: a.kind,
+        requested_permissions: a.requested_permissions,
+        modes: a.modes,
+        assertable_roles: a.assertable_roles,
+        // Public API Phase 1 (R-10).
+        private: a.owner_tenant_id != null,
+        publisher: a.publisher,
+        description: a.description,
+        redirect_uris: a.owner_tenant_id != null ? a.redirect_uris : [],
+      })),
       installations: installs.map((i) => ({
         id: i.id,
-        application: { key: i.application.key, name: i.application.name, kind: i.application.kind },
+        application: { key: i.application.key, name: i.application.name, kind: i.application.kind, private: i.application.owner_tenant_id != null, redirect_uris: i.application.owner_tenant_id != null ? i.application.redirect_uris : [] },
         status: i.status,
         granted_permissions: i.granted_permissions,
         modes: i.modes,
@@ -86,7 +126,7 @@ export class IntegrationAdminService {
         approved_at: i.approved_at.toISOString(),
         revoked_at: i.revoked_at?.toISOString() ?? null,
         role_mappings: i.role_mappings.map((m) => ({ external_role: m.external_role, sign_role: m.sign_role })),
-        credentials: i.credentials.map((c) => ({ id: c.id, client_id: c.client_id, created_at: c.created_at.toISOString(), last_used_at: c.last_used_at?.toISOString() ?? null })),
+        credentials: i.credentials.map((c) => ({ id: c.id, client_id: c.client_id, client_type: c.client_type, created_at: c.created_at.toISOString(), last_used_at: c.last_used_at?.toISOString() ?? null })),
       })),
     };
   }
@@ -112,7 +152,10 @@ export class IntegrationAdminService {
     await this.business(auth, requestId);
     if (typeof body?.application_key !== 'string') throw bad(requestId, 'application_key is required');
     const app = await this.repo.findApplicationByKey(body.application_key);
-    if (app === null || app.status !== 'ACTIVE') throw new AramoError('NOT_FOUND', 'No such application', 404, { requestId });
+    // Public API Phase 1 (R-10) — another organization's private application does not exist here.
+    if (app === null || app.status !== 'ACTIVE' || (app.owner_tenant_id != null && app.owner_tenant_id !== auth.tenant_id)) {
+      throw new AramoError('NOT_FOUND', 'No such application', 404, { requestId });
+    }
     const grant = await this.validateGrant(body, app, requestId);
     const inst = await this.repo.upsertInstallation({ tenant_id: auth.tenant_id, application_id: app.id, approved_by: auth.sub, first_party_auto: false, ...grant });
     this.log.log(`installation approved tenant=${auth.tenant_id} app=${app.key} installation=${inst.id} by=${auth.sub} grants=${grant.granted_permissions.join(',')} modes=${grant.modes.join(',')} request=${requestId}`);
@@ -192,7 +235,43 @@ export class IntegrationAdminService {
       status: w.status,
       created_at: w.created_at.toISOString(),
       secret_rotated_at: w.secret_rotated_at?.toISOString() ?? null,
+      // Public API Phase 1 (R-4).
+      payload_version: w.payload_version,
+      disabled_reason: w.disabled_reason,
     };
+  }
+
+  // Public API Phase 1 (R-4.5) — the last 30 days of deliveries (no payloads), and redelivery.
+  async listDeliveries(auth: AuthContextType, id: string, webhook_id: string, requestId: string) {
+    await this.business(auth, requestId);
+    const w = await this.webhooks.getForInstallation(auth.tenant_id, id, webhook_id);
+    if (w === null) throw new AramoError('NOT_FOUND', 'No such webhook on this installation', 404, { requestId });
+    const since = new Date(Date.now() - DELIVERY_LOG_DAYS * 86_400_000);
+    const rows = await this.webhooks.listDeliveries(w.id, since, DELIVERY_LOG_LIMIT);
+    return {
+      items: rows.map((d) => ({
+        id: d.id,
+        event_id: d.event_id,
+        event_type: d.event_type,
+        envelope_id: d.envelope_id,
+        status: d.status,
+        attempt_count: d.attempt_count,
+        last_attempt_at: d.last_attempt_at?.toISOString() ?? null,
+        last_error_code: d.last_error_code,
+        delivered_at: d.delivered_at?.toISOString() ?? null,
+        created_at: d.created_at.toISOString(),
+      })),
+    };
+  }
+
+  async redeliver(auth: AuthContextType, id: string, webhook_id: string, delivery_id: string, requestId: string) {
+    await this.activeInstallation(auth, id, requestId);
+    const w = await this.webhooks.getForInstallation(auth.tenant_id, id, webhook_id);
+    if (w === null) throw new AramoError('NOT_FOUND', 'No such webhook on this installation', 404, { requestId });
+    if (w.status !== 'ACTIVE') throw new AramoError('VALIDATION_ERROR', 'Switch the webhook on before redelivering', 409, { requestId, details: { reason: 'webhook_disabled' } });
+    if (!(await this.webhooks.redeliver(w.id, delivery_id))) throw new AramoError('NOT_FOUND', 'No such finished delivery on this webhook', 404, { requestId });
+    this.log.log(`webhook redelivery queued tenant=${auth.tenant_id} webhook=${w.id} delivery=${delivery_id} by=${auth.sub} request=${requestId}`);
+    return { queued: true };
   }
 
   private async activeInstallation(auth: AuthContextType, id: string, requestId: string) {
@@ -219,6 +298,8 @@ export class IntegrationAdminService {
   async createWebhook(auth: AuthContextType, id: string, body: { target_url?: unknown; event_types?: unknown }, requestId: string) {
     const inst = await this.activeInstallation(auth, id, requestId);
     this.requireKey(requestId);
+    // Public API Phase 1 (R-7) — third-party webhooks need the switch and the plan.
+    await this.gate?.assertThirdParty(inst.application.kind, auth.tenant_id, SIGN_WEBHOOKS_FEATURE, requestId);
     if (typeof body?.target_url !== 'string' || body.target_url.length > 2048) throw bad(requestId, 'target_url is required');
     const refusal = await checkTargetResolves(body.target_url);
     if (refusal !== null) throw bad(requestId, 'The webhook address must be a public HTTPS URL', { reason: refusal });
@@ -236,6 +317,7 @@ export class IntegrationAdminService {
       secret_ciphertext: encryptWebhookSecret(secret),
       internal: false,
       created_by: auth.sub,
+      payload_version: 'public-v1',
     });
     this.log.log(`webhook created tenant=${auth.tenant_id} installation=${id} webhook=${w.id} by=${auth.sub} request=${requestId}`);
     // The signing secret is returned ONCE.
@@ -255,11 +337,73 @@ export class IntegrationAdminService {
 
   async setWebhookStatus(auth: AuthContextType, id: string, webhook_id: string, status: 'ACTIVE' | 'DISABLED', requestId: string) {
     await this.business(auth, requestId);
+    if (status === 'ACTIVE') {
+      const inst = await this.repo.getInstallation(auth.tenant_id, id);
+      if (inst !== null) await this.gate?.assertThirdParty(inst.application.kind, auth.tenant_id, SIGN_WEBHOOKS_FEATURE, requestId);
+    }
     const w = await this.webhooks.getForInstallation(auth.tenant_id, id, webhook_id);
     if (w === null) throw new AramoError('NOT_FOUND', 'No such webhook on this installation', 404, { requestId });
     await this.webhooks.setStatus(w.id, status);
     this.log.log(`webhook ${status === 'ACTIVE' ? 'enabled' : 'disabled'} tenant=${auth.tenant_id} webhook=${w.id} by=${auth.sub} request=${requestId}`);
     return this.webhookView({ ...w, status });
+  }
+
+  // ── Public API Phase 1 (R-10) — the organization's own (private) API applications ──
+  // A Sign admin registers an application for the organization's own systems: it is created,
+  // installed in this organization with the grants given, and issued one credential. A
+  // CONFIDENTIAL client's secret is shown ONCE; a PUBLIC client (native, CLI) has none and
+  // must use PKCE. The application is visible to, and installable by, this organization only.
+  async createPrivateApplication(auth: AuthContextType, body: PrivateAppBody, requestId: string) {
+    await this.business(auth, requestId);
+    const name = typeof body?.name === 'string' ? body.name.trim() : '';
+    if (name === '' || name.length > 100) throw bad(requestId, 'name is required (at most 100 characters)', { field: 'name' });
+    const redirect_uris = redirectUris(body?.redirect_uris, requestId);
+    const client_type = body?.client_type === 'PUBLIC' ? 'PUBLIC' : body?.client_type === undefined || body.client_type === 'CONFIDENTIAL' ? 'CONFIDENTIAL' : null;
+    if (client_type === null) throw bad(requestId, 'client_type must be CONFIDENTIAL or PUBLIC', { field: 'client_type' });
+    const grant = await this.validateGrant(body, { requested_permissions: [...KNOWN_PERMISSIONS], modes: ['USER', 'APPLICATION'], assertable_roles: [] }, requestId);
+    if (grant.modes.includes('USER') && redirect_uris.length === 0) throw bad(requestId, 'USER mode needs at least one redirect URI', { field: 'redirect_uris' });
+    if (client_type === 'PUBLIC' && grant.modes.includes('APPLICATION')) throw bad(requestId, 'A public client acts only for a signed-in user (USER mode)', { field: 'client_type' });
+    const app = await this.repo.createApplication({
+      key: `org-${randomBytes(9).toString('hex')}`,
+      name,
+      kind: 'THIRD_PARTY',
+      requested_permissions: grant.granted_permissions,
+      modes: grant.modes,
+      assertable_roles: [],
+      redirect_uris,
+      owner_tenant_id: auth.tenant_id,
+      publisher: null,
+      description: null,
+    });
+    const inst = await this.repo.upsertInstallation({ tenant_id: auth.tenant_id, application_id: app.id, approved_by: auth.sub, first_party_auto: false, ...grant });
+    const client_id = newClientId();
+    const client_secret = client_type === 'CONFIDENTIAL' ? newClientSecret() : null;
+    await this.repo.createCredential({
+      application_id: app.id,
+      installation_id: inst.id,
+      client_id,
+      // A PUBLIC client has no secret: an unusable random digest keeps the column's meaning.
+      secret_hash: digest(client_secret ?? newClientSecret()),
+      created_by: auth.sub,
+      client_type,
+    });
+    this.log.log(`private application created tenant=${auth.tenant_id} app=${app.key} installation=${inst.id} client_type=${client_type} by=${auth.sub} request=${requestId}`);
+    return { installation: await this.one(auth, inst.id, requestId), client_id, client_secret };
+  }
+
+  async updatePrivateApplication(auth: AuthContextType, id: string, body: { name?: unknown; redirect_uris?: unknown }, requestId: string) {
+    const inst = await this.activeInstallation(auth, id, requestId);
+    if (inst.application.owner_tenant_id !== auth.tenant_id) throw bad(requestId, 'Only your organization’s own applications can be edited here', { reason: 'not_private' });
+    const patch: { name?: string; redirect_uris?: string[] } = {};
+    if (body?.name !== undefined) {
+      const name = typeof body.name === 'string' ? body.name.trim() : '';
+      if (name === '' || name.length > 100) throw bad(requestId, 'name is required (at most 100 characters)', { field: 'name' });
+      patch.name = name;
+    }
+    if (body?.redirect_uris !== undefined) patch.redirect_uris = redirectUris(body.redirect_uris, requestId);
+    await this.repo.updateApplicationProfile(inst.application_id, patch);
+    this.log.log(`private application updated tenant=${auth.tenant_id} installation=${id} by=${auth.sub} request=${requestId}`);
+    return this.one(auth, id, requestId);
   }
 
   private async one(auth: AuthContextType, id: string, requestId: string) {

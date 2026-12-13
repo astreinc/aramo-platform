@@ -22,6 +22,8 @@ import { PersonalSignupPage } from './routes/PersonalSignupPage';
 import { ReportPage } from './routes/ReportPage';
 import { DeleteAccountPage } from './routes/DeleteAccountPage';
 import { DomainDelegatePage } from './routes/DomainDelegatePage';
+import { DevelopersPage } from './routes/DevelopersPage';
+import { OAuthConsentPage } from './pages/OAuthConsent';
 import { DomainCard } from './pages/DomainCard';
 import { AccountClosedPage, ClosedAccountGuard } from './pages/AccountClose';
 import { ConsoleShell } from './shell';
@@ -88,6 +90,17 @@ export function App({ contextLoader }: { contextLoader?: () => Promise<SenderCon
         {/* Domain-Enforcement P3 §5 — the IT administrator's delegate link
             (session-less; the token is in the URL fragment). */}
         <Route path="/domain-verification" element={<DomainDelegatePage />} />
+        {/* Aramo-Sign-Public-API-Phase-1-Directive-v1_0-LOCKED R-8 — the public API page (no session). */}
+        <Route path="/developers" element={<DevelopersPage />} />
+        {/* R-2 — the consent page: any signed-in Sign user; the server decides what is allowed. */}
+        <Route
+          path="/sign/oauth/authorize"
+          element={
+            <RouteGuard sessionStateOverride={state}>
+              {state.status === 'authenticated' ? <OAuthConsentPage /> : null}
+            </RouteGuard>
+          }
+        />
         {/* Sign Unified Product S-7 — "Waiting for me": a recipient right, open to
             any signed-in Sign user (with or without a Sign role). */}
         <Route

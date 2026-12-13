@@ -14,9 +14,11 @@ import { SignJWT, exportSPKI, generateKeyPair, type KeyLike } from 'jose';
 import { PDFDocument } from 'pdf-lib';
 import { Client } from 'pg';
 import request from 'supertest';
+import { SubscriptionLifecycleService } from '@aramo/subscription';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { AppModule } from '../app/app.module.js';
+import { SIGN_PLAN_FEATURE_READER, SubscriptionPlanFeatureReader } from '../app/custom-roles/sign-custom-roles.gate.js';
 
 // Sign Unified Product S-4 — END-TO-END on real Postgres 17 with the real
 // AppModule, real migrations, real RBAC resolution and real RS256 user tokens:
@@ -132,14 +134,31 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign API — end 
 
     const kp = await generateKeyPair('RS256');
     key = kp.privateKey;
-    for (const k of ['DATABASE_URL', 'MAILER_PROVIDER', 'AUTH_AUDIENCE', 'AUTH_PUBLIC_KEY', 'REDIS_URL']) saved[k] = process.env[k];
+    for (const k of ['DATABASE_URL', 'MAILER_PROVIDER', 'AUTH_AUDIENCE', 'AUTH_PUBLIC_KEY', 'REDIS_URL', 'SIGN_PUBLIC_API_ENABLED']) saved[k] = process.env[k];
+    // Public API Phase 1 (R-7, R-9) — third-party applications need the switch and the plan.
+    process.env['SIGN_PUBLIC_API_ENABLED'] = '1';
     process.env['DATABASE_URL'] = url;
     process.env['MAILER_PROVIDER'] = 'stub';
     process.env['AUTH_AUDIENCE'] = AUDIENCE;
     process.env['AUTH_PUBLIC_KEY'] = await exportSPKI(kp.publicKey);
     delete process.env['REDIS_URL'];
 
-    module = await Test.createTestingModule({ imports: [AppModule] }).overrideProvider(DOCUMENT_STORAGE_PORT).useValue(storage).compile();
+    module = await Test.createTestingModule({ imports: [AppModule] })
+      .overrideProvider(DOCUMENT_STORAGE_PORT)
+      .useValue(storage)
+      // Public API Phase 1 (R-7) — this organization's plan includes the API; every other key is read for real.
+      .overrideProvider(SIGN_PLAN_FEATURE_READER)
+      .useFactory({
+        factory: (lifecycle: SubscriptionLifecycleService) => {
+          const real = new SubscriptionPlanFeatureReader(lifecycle);
+          return {
+            planFeatureEnabled: (t: string, k: string) => (k === 'sign.api' || k === 'sign.webhooks' ? Promise.resolve(true) : real.planFeatureEnabled(t, k)),
+            planFeatureSetting: (t: string, k: string) => real.planFeatureSetting(t, k),
+          };
+        },
+        inject: [SubscriptionLifecycleService],
+      })
+      .compile();
     app = module.createNestApplication<NestExpressApplication>();
     app.useBodyParser('json', { limit: '36mb' });
     app.use(cookieParser());

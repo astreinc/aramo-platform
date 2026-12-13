@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import { Injectable } from '@nestjs/common';
 
+import { deleteUserGrantsIn } from '../integration.repository.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { SIGN_IDEMPOTENCY_TTL_MS } from '../sign-idempotency.repository.js';
 
@@ -96,6 +97,7 @@ const TRIGGERED_OWNERS_SQL = `
     UNION SELECT tenant_id, user_id FROM "sign"."SignPushDevice"
     UNION SELECT tenant_id, user_id FROM "sign"."SignPushJob"
     UNION SELECT tenant_id, user_id FROM "sign"."SignCloudConnection"
+    UNION SELECT tenant_id, user_id FROM "sign"."SignUserGrant"
   ), triggered AS (
     SELECT o.tenant_id, o.user_id, 'organization_closed' AS reason, 1 AS priority
       FROM owners o JOIN identity."Tenant" t ON t.id = o.tenant_id
@@ -189,6 +191,8 @@ export class SignRetentionRepository {
       await tx.signCloudDocumentOrigin.deleteMany({ where: owner });
       await tx.signCloudAutoSave.deleteMany({ where: owner });
       await tx.signCloudSavedCopy.deleteMany({ where: owner });
+      // Public API Phase 1 (R-2) — the owner's authorizations of applications.
+      await deleteUserGrantsIn(tx, owner, now);
       const counts: ConvenienceDeletionCounts = {
         saved_signatures_deleted: saved.count,
         contacts_deleted: contacts.count,

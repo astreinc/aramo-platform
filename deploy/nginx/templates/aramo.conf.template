@@ -395,6 +395,9 @@ limit_req_zone $binary_remote_addr zone=domain_delegate:10m rate=30r/m;
 limit_req_zone $binary_remote_addr zone=sign_workspace:10m   rate=20r/s;
 limit_req_zone $binary_remote_addr zone=sign_auth:10m        rate=10r/s;
 limit_req_zone $binary_remote_addr zone=sign_native_auth:10m rate=30r/m;
+# Aramo-Sign-Public-API-Phase-1-Directive-v1_0-LOCKED R-5 — the per-address edge limit of the
+# public Sign API and its OAuth endpoints (sign-service also limits per installation and client).
+limit_req_zone $binary_remote_addr zone=sign_api:10m         rate=20r/s;
 limit_req_status 429;
 
 # ── sign.aramo.ai — the ONE Aramo Sign application (Sign Unified Product S-2) ──
@@ -456,6 +459,21 @@ server {
   # draft write after a gzipped read failed. These JSON responses are small.
   location /v1/sign/sender/ {
     limit_req zone=sign_workspace burst=100 nodelay;
+    client_max_body_size 40m;
+    gzip off;
+    proxy_pass http://aramo_sign;
+  }
+  # Aramo-Sign-Public-API-Phase-1-Directive-v1_0-LOCKED R-9 — the Sign API and its OAuth endpoints
+  # (token, revoke, the consent page's authorize calls). Third-party applications are refused by
+  # sign-service until SIGN_PUBLIC_API_ENABLED=1 (a PO action); Aramo's own are unaffected.
+  # gzip off for the same strong-ETag reason as the sender zone.
+  location /v1/sign/oauth/ {
+    limit_req zone=sign_api burst=30 nodelay;
+    client_max_body_size 64k;
+    proxy_pass http://aramo_sign;
+  }
+  location /v1/sign/api/ {
+    limit_req zone=sign_api burst=100 nodelay;
     client_max_body_size 40m;
     gzip off;
     proxy_pass http://aramo_sign;

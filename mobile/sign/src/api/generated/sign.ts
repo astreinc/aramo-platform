@@ -1985,6 +1985,90 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/sign/oauth/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Revoke a refresh token (and its grant) or an access token (RFC 7009).
+         * @description Public API Phase 1 (R-2). The client authenticates as at the token endpoint (a PUBLIC client sends only its client_id). Always 200 for a well-formed request: the answer never says whether the token existed.
+         */
+        post: operations["revokeSignToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sign/oauth/authorize": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What an application asks for (the consent page).
+         * @description Public API Phase 1 (R-2). The signed-in user's session. Checks the client, the exact redirect URI, PKCE S256, a BUSINESS organization with an ACTIVE installation of the application, the activation switch and plan, and returns the scopes the user can give (requested ∩ the user's Sign authority ∩ the installation's grants). Refusals carry details.reason (installation_required, personal_account, invalid_redirect_uri, …).
+         */
+        get: operations["describeSignAuthorization"];
+        put?: never;
+        /**
+         * Allow or cancel; returns where the browser goes next.
+         * @description Public API Phase 1 (R-2). Every rule is re-checked. Allow → a single-use code (60 s) appended to the redirect URI with the state; anything else → error=access_denied.
+         */
+        post: operations["decideSignAuthorization"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sign/me/connected-apps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The applications the signed-in user allowed (Connected apps).
+         * @description Public API Phase 1 (R-11). Every Business user; the grants of applications still installed.
+         */
+        get: operations["listSignConnectedApps"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sign/me/connected-apps/{id}/disconnect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Disconnect an application (revokes the grant, its refresh tokens and access tokens).
+         * @description Public API Phase 1 (R-11). The signed-in user's own grant only; another user's reads as not found.
+         */
+        post: operations["disconnectSignConnectedApp"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/sign/api/availability": {
         parameters: {
             query?: never;
@@ -2012,13 +2096,57 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * The envelopes this integration created (newest change first).
+         * @description Public API Phase 1 (R-3). Requires sign:envelope:read. Installation isolation as for every API read; the caller's own envelopes unless it holds sign:envelope:read:all. Keyset pagination with next_cursor.
+         */
+        get: operations["listSignApiEnvelopes"];
         put?: never;
         /**
          * Create an envelope (and optionally send it).
          * @description Requires sign:envelope:create (and sign:envelope:send with send=true). Documents are uploaded PDFs (content_base64) or — for Aramo applications only — Aramo Core document references. The envelope records its owner (the token principal), source application, installation and actor kind. Every send is metered.
          */
         post: operations["createSignApiEnvelope"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sign/api/templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The organization's adopted templates the caller may use.
+         * @description Public API Phase 1 (R-3). Requires sign:envelope:create (no separate template scope in Phase 1). The workspace template rules apply (launch availability, plan).
+         */
+        get: operations["listSignApiTemplates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sign/api/envelopes/from-template": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * A draft from a template, as the user (USER mode).
+         * @description Public API Phase 1 (R-3). Requires sign:envelope:create and a USER-mode token (details.reason user_mode_required otherwise). The body is the workspace from-template body; the draft carries this application's provenance. Accepts Idempotency-Key.
+         */
+        post: operations["createSignApiEnvelopeFromTemplate"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2165,6 +2293,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/sign/api/envelopes/{id}/recipients": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Replace a draft's signers (signing order 1..N).
+         * @description Public API Phase 1 (R-3). Requires sign:envelope:create; only this integration's own drafts, by their sender.
+         */
+        put: operations["replaceSignApiRecipients"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sign/api/envelopes/{id}/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add one PDF to a draft.
+         * @description Public API Phase 1 (R-3). Requires sign:envelope:create. The same safety gate as create (attached files removed, forms flattened). Accepts Idempotency-Key.
+         */
+        post: operations["addSignApiDocument"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/sign/sender/integrations": {
         parameters: {
             query?: never;
@@ -2179,6 +2347,26 @@ export interface paths {
         get: operations["listSignIntegrations"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sign/sender/integrations/applications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Register an application for the organization's own systems.
+         * @description Public API Phase 1 (R-10). Requires sign:integration:manage. Creates the application (owned by this organization), installs it with the grants given and issues one credential. A CONFIDENTIAL client's secret is returned ONCE; a PUBLIC client has none (PKCE) and acts only for a signed-in user.
+         */
+        post: operations["createSignPrivateApplication"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2223,6 +2411,26 @@ export interface paths {
          * @description Requires sign:integration:manage (Sign Admin, Tenant Admin or Tenant Owner). BUSINESS tenants only.
          */
         patch: operations["updateSignInstallation"];
+        trace?: never;
+    };
+    "/v1/sign/sender/integrations/installations/{id}/application": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Rename the organization's own application or change its redirect URIs.
+         * @description Public API Phase 1 (R-10). Requires sign:integration:manage; the organization's own (private) application only.
+         */
+        patch: operations["updateSignPrivateApplication"];
         trace?: never;
     };
     "/v1/sign/sender/integrations/installations/{id}/revoke": {
@@ -2363,6 +2571,46 @@ export interface paths {
          * @description Requires sign:integration:manage. Deliveries are HMAC-SHA256 signed with the subscription's own secret over `timestamp.body` (headers x-aramo-sign-timestamp, x-aramo-sign-signature, x-aramo-sign-event-id, x-aramo-sign-subscription-id); receivers reject stale timestamps and drop repeated event ids.
          */
         post: operations["disableSignWebhook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sign/sender/integrations/installations/{id}/webhooks/{webhookId}/deliveries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The subscription's deliveries of the last 30 days (no payloads).
+         * @description Public API Phase 1 (R-4.5). Requires sign:integration:manage. Status, attempts and last error per delivery.
+         */
+        get: operations["listSignWebhookDeliveries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sign/sender/integrations/installations/{id}/webhooks/{webhookId}/deliveries/{deliveryId}/redeliver": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Deliver one finished delivery again (fresh attempt budget).
+         * @description Public API Phase 1 (R-4.5). Requires sign:integration:manage; the webhook must be switched on.
+         */
+        post: operations["redeliverSignWebhookDelivery"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4577,7 +4825,28 @@ export interface paths {
         trace?: never;
     };
 }
-export type webhooks = Record<string, never>;
+export interface webhooks {
+    signEvent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * An Aramo Sign event (sent, viewed, signed, executed, declined, voided, expired, purge).
+         * @description Public API Phase 1 (R-4). The public-v1 payload; one documented shape for every event type.
+         */
+        post: operations["signWebhookEvent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+}
 export interface components {
     schemas: {
         SignFolderName: {
@@ -5633,7 +5902,7 @@ export interface components {
         };
         SignTokenRequest: {
             /** @enum {string} */
-            grant_type: "client_credentials" | "urn:ietf:params:oauth:grant-type:token-exchange" | "urn:aramo:params:oauth:grant-type:sign-event";
+            grant_type: "client_credentials" | "urn:ietf:params:oauth:grant-type:token-exchange" | "urn:aramo:params:oauth:grant-type:sign-event" | "authorization_code" | "refresh_token";
             client_id?: string;
             client_secret?: string;
             /** @description Space-separated subset of the effective permissions. */
@@ -5651,6 +5920,14 @@ export interface components {
              * @description sign-event only (Addendum S6) — the id of a completion event Sign delivered to the AUTHENTICATED application's subscription. Yields a read grant (≤ 5 minutes) for that event's envelope's executed documents and evidence only; tenant and envelope come from Sign's records, never from the caller.
              */
             event_id?: string;
+            /** @description authorization_code only (Public API Phase 1 R-2) — the single-use code from the consent page. */
+            code?: string;
+            /** @description authorization_code only — the same redirect URI as the authorization request. */
+            redirect_uri?: string;
+            /** @description authorization_code only — the PKCE verifier (S256). */
+            code_verifier?: string;
+            /** @description refresh_token only — rotating; a rotated token presented again revokes the grant. */
+            refresh_token?: string;
         };
         SignTokenResponse: {
             access_token: string;
@@ -5669,6 +5946,105 @@ export interface components {
              * @description Set on an event-bound grant — the only envelope it can read.
              */
             envelope_id?: string;
+            /** @description authorization_code and refresh_token grants only — the next refresh token (sgr_…). */
+            refresh_token?: string;
+        };
+        SignRevokeRequest: {
+            token: string;
+            client_id?: string;
+            client_secret?: string;
+        };
+        SignAuthorizeDescription: {
+            application: {
+                name: string;
+                publisher: string | null;
+                description: string | null;
+                kind: string;
+            };
+            organization: {
+                name: string;
+            };
+            scopes: string[];
+        };
+        SignAuthorizeDecision: {
+            /** @enum {string} */
+            response_type: "code";
+            client_id: string;
+            redirect_uri: string;
+            scope?: string;
+            state?: string;
+            code_challenge: string;
+            /** @enum {string} */
+            code_challenge_method: "S256";
+            /** @enum {string} */
+            decision: "allow" | "cancel";
+        };
+        SignConnectedAppList: {
+            items: {
+                /** Format: uuid */
+                id: string;
+                application: {
+                    name: string;
+                    publisher: string | null;
+                };
+                scopes: string[];
+                /** Format: date-time */
+                created_at: string;
+                /** Format: date-time */
+                last_used_at: string | null;
+            }[];
+        };
+        SignApiSigner: {
+            name: string;
+            email: string;
+            signing_order?: number;
+        };
+        SignApiEnvelopePage: {
+            items: {
+                /** Format: uuid */
+                envelope_id: string;
+                subject: string;
+                status: string;
+                /** Format: date-time */
+                created_at: string;
+                /** Format: date-time */
+                updated_at: string;
+                /** Format: date-time */
+                sent_at: string | null;
+                /** Format: date-time */
+                completed_at: string | null;
+            }[];
+            next_cursor: string | null;
+        };
+        SignPrivateApplicationCreate: {
+            name: string;
+            redirect_uris?: string[];
+            /** @enum {string} */
+            client_type?: "CONFIDENTIAL" | "PUBLIC";
+            granted_permissions: string[];
+            modes: ("USER" | "APPLICATION")[];
+            /** @enum {string} */
+            integration_role?: "sign_admin" | "sign_sender" | "sign_viewer";
+        };
+        SignPublicWebhookPayload: {
+            /**
+             * Format: uuid
+             * @description The event id (stable across redeliveries).
+             */
+            id: string;
+            /** @enum {string} */
+            type: "sign.envelope.sent.v1" | "sign.recipient.viewed.v1" | "sign.recipient.signed.v1" | "sign.envelope.executed.v1" | "sign.envelope.declined.v1" | "sign.envelope.voided.v1" | "sign.envelope.expired.v1" | "sign.envelope.purge.v1";
+            /** Format: date-time */
+            occurred_at: string;
+            data: {
+                /** Format: uuid */
+                envelope_id: string;
+                /** Format: uuid */
+                recipient_id?: string;
+                executed_document_ids?: string[];
+                has_certificate?: boolean;
+                purge?: Record<string, never>;
+            };
         };
         SignAvailability: {
             available: boolean;
@@ -6820,6 +7196,16 @@ export interface components {
         };
     };
     responses: {
+        /** @description Too many requests (ESIGN_RATE_LIMITED); retry after the Retry-After seconds. */
+        TooManyRequests: {
+            headers: {
+                "Retry-After"?: number;
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorResponse"];
+            };
+        };
         /** @description 502 — details.reason cloud_provider_unavailable. Try again. */
         CloudProviderUnavailable: {
             headers: {
@@ -6966,6 +7352,7 @@ export interface components {
         };
     };
     parameters: {
+        SignApiIdempotencyKey: string;
         /** @description sha256 hex of the key-sorted canonical JSON body (covered by the signature). */
         SignupSmsBodyDigest: string;
         /** @description Unix seconds; within ±300 s of the server clock. */
@@ -10821,6 +11208,141 @@ export interface operations {
             403: components["responses"]["SenderForbidden"];
         };
     };
+    revokeSignToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SignRevokeRequest"];
+            };
+        };
+        responses: {
+            /** @description Revoked (or nothing to revoke). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    describeSignAuthorization: {
+        parameters: {
+            query: {
+                response_type: "code";
+                client_id: string;
+                redirect_uri: string;
+                scope?: string;
+                state?: string;
+                code_challenge: string;
+                code_challenge_method: "S256";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The consent description. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignAuthorizeDescription"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["SenderUnauthorized"];
+            403: components["responses"]["SenderForbidden"];
+        };
+    };
+    decideSignAuthorization: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SignAuthorizeDecision"];
+            };
+        };
+        responses: {
+            /** @description The redirect target. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        redirect_to: string;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["SenderUnauthorized"];
+            403: components["responses"]["SenderForbidden"];
+        };
+    };
+    listSignConnectedApps: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignConnectedAppList"];
+                };
+            };
+            401: components["responses"]["SenderUnauthorized"];
+            403: components["responses"]["SenderForbidden"];
+        };
+    };
+    disconnectSignConnectedApp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The signature envelope id (UUID). */
+                id: components["parameters"]["EnvelopeId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Disconnected. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        disconnected: boolean;
+                    };
+                };
+            };
+            401: components["responses"]["SenderUnauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
     getSignAvailability: {
         parameters: {
             query?: never;
@@ -10841,6 +11363,36 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["SenderForbidden"];
+        };
+    };
+    listSignApiEnvelopes: {
+        parameters: {
+            query?: {
+                /** @description Comma-separated envelope statuses. */
+                status?: string;
+                updated_since?: string;
+                cursor?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignApiEnvelopePage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["SenderForbidden"];
+            429: components["responses"]["TooManyRequests"];
         };
     };
     createSignApiEnvelope: {
@@ -10868,6 +11420,59 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["SenderForbidden"];
+        };
+    };
+    listSignApiTemplates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["SenderForbidden"];
+        };
+    };
+    createSignApiEnvelopeFromTemplate: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: components["parameters"]["SignApiIdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description The draft. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["SenderForbidden"];
+            409: components["responses"]["Conflict"];
         };
     };
     findSignApiEnvelopeForDocument: {
@@ -11057,6 +11662,78 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
+    replaceSignApiRecipients: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The signature envelope id (UUID). */
+                id: components["parameters"]["EnvelopeId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    signers: components["schemas"]["SignApiSigner"][];
+                };
+            };
+        };
+        responses: {
+            /** @description The envelope summary. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["SenderForbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    addSignApiDocument: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: components["parameters"]["SignApiIdempotencyKey"];
+            };
+            path: {
+                /** @description The signature envelope id (UUID). */
+                id: components["parameters"]["EnvelopeId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    title?: string;
+                    filename?: string;
+                    content_base64: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The added document. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["SenderForbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
     listSignIntegrations: {
         parameters: {
             query?: never;
@@ -11068,6 +11745,33 @@ export interface operations {
         responses: {
             /** @description OK. */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["SenderUnauthorized"];
+            403: components["responses"]["SenderForbidden"];
+        };
+    };
+    createSignPrivateApplication: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SignPrivateApplicationCreate"];
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -11124,6 +11828,39 @@ export interface operations {
         };
         responses: {
             /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["SenderUnauthorized"];
+            403: components["responses"]["SenderForbidden"];
+        };
+    };
+    updateSignPrivateApplication: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The signature envelope id (UUID). */
+                id: components["parameters"]["EnvelopeId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name?: string;
+                    redirect_uris?: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description The installation. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -11357,6 +12094,62 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["SenderUnauthorized"];
             403: components["responses"]["SenderForbidden"];
+        };
+    };
+    listSignWebhookDeliveries: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The signature envelope id (UUID). */
+                id: components["parameters"]["EnvelopeId"];
+                webhookId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            401: components["responses"]["SenderUnauthorized"];
+            403: components["responses"]["SenderForbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    redeliverSignWebhookDelivery: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The signature envelope id (UUID). */
+                id: components["parameters"]["EnvelopeId"];
+                webhookId: string;
+                deliveryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Queued. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            401: components["responses"]["SenderUnauthorized"];
+            403: components["responses"]["SenderForbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
         };
     };
     enableSignWebhook: {
@@ -15593,6 +16386,28 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
+            };
+        };
+    };
+    signWebhookEvent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SignPublicWebhookPayload"];
+            };
+        };
+        responses: {
+            /** @description Any 2xx acknowledges the delivery; anything else is retried with backoff (15 attempts). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

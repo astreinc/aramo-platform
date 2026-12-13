@@ -112,7 +112,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('ES-1 envelope lif
   // to consumers through the transactional outbox for this envelope.
   async function terminalOutboxTypes(envelopeId: string): Promise<string[]> {
     const r = await db.query(
-      `SELECT event_type FROM "sign"."OutboxEvent" WHERE event_payload->>'envelope_id' = $1 AND event_type <> 'sign.envelope.executed.v1' ORDER BY created_at`,
+      `SELECT event_type FROM "sign"."OutboxEvent" WHERE event_payload->>'envelope_id' = $1 AND event_type NOT IN ('sign.envelope.executed.v1', 'sign.envelope.sent.v1', 'sign.recipient.viewed.v1', 'sign.recipient.signed.v1') ORDER BY created_at`,
       [envelopeId],
     );
     return r.rows.map((x: { event_type: string }) => x.event_type);

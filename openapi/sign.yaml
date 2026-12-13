@@ -4668,6 +4668,144 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/SenderForbidden'
+  /v1/sign/oauth/revoke:
+    post:
+      operationId: revokeSignToken
+      summary: Revoke a refresh token (and its grant) or an access token (RFC 7009).
+      description: >
+        Public API Phase 1 (R-2). The client authenticates as at the token endpoint (a PUBLIC client sends only its
+        client_id). Always 200 for a well-formed request: the answer never says whether the token existed.
+      tags: [platform]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SignRevokeRequest'
+      responses:
+        '200':
+          description: Revoked (or nothing to revoke).
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /v1/sign/oauth/authorize:
+    get:
+      operationId: describeSignAuthorization
+      summary: What an application asks for (the consent page).
+      description: >
+        Public API Phase 1 (R-2). The signed-in user's session. Checks the client, the exact redirect URI, PKCE S256,
+        a BUSINESS organization with an ACTIVE installation of the application, the activation switch and plan, and
+        returns the scopes the user can give (requested ∩ the user's Sign authority ∩ the installation's grants).
+        Refusals carry details.reason (installation_required, personal_account, invalid_redirect_uri, …).
+      tags: [integrations]
+      security:
+        - senderSession: []
+        - senderBearer: []
+      parameters:
+        - { name: response_type, in: query, required: true, schema: { type: string, enum: [code] } }
+        - { name: client_id, in: query, required: true, schema: { type: string } }
+        - { name: redirect_uri, in: query, required: true, schema: { type: string } }
+        - { name: scope, in: query, required: false, schema: { type: string } }
+        - { name: state, in: query, required: false, schema: { type: string } }
+        - { name: code_challenge, in: query, required: true, schema: { type: string } }
+        - { name: code_challenge_method, in: query, required: true, schema: { type: string, enum: [S256] } }
+      responses:
+        '200':
+          description: The consent description.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SignAuthorizeDescription'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/SenderUnauthorized'
+        '403':
+          $ref: '#/components/responses/SenderForbidden'
+    post:
+      operationId: decideSignAuthorization
+      summary: Allow or cancel; returns where the browser goes next.
+      description: >
+        Public API Phase 1 (R-2). Every rule is re-checked. Allow → a single-use code (60 s) appended to the redirect
+        URI with the state; anything else → error=access_denied.
+      tags: [integrations]
+      security:
+        - senderSession: []
+        - senderBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SignAuthorizeDecision'
+      responses:
+        '200':
+          description: The redirect target.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [redirect_to]
+                properties:
+                  redirect_to:
+                    type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/SenderUnauthorized'
+        '403':
+          $ref: '#/components/responses/SenderForbidden'
+  /v1/sign/me/connected-apps:
+    get:
+      operationId: listSignConnectedApps
+      summary: The applications the signed-in user allowed (Connected apps).
+      description: "Public API Phase 1 (R-11). Every Business user; the grants of applications still installed."
+      tags: [integrations]
+      security:
+        - senderSession: []
+        - senderBearer: []
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SignConnectedAppList'
+        '401':
+          $ref: '#/components/responses/SenderUnauthorized'
+        '403':
+          $ref: '#/components/responses/SenderForbidden'
+  /v1/sign/me/connected-apps/{id}/disconnect:
+    post:
+      operationId: disconnectSignConnectedApp
+      summary: Disconnect an application (revokes the grant, its refresh tokens and access tokens).
+      description: "Public API Phase 1 (R-11). The signed-in user's own grant only; another user's reads as not found."
+      tags: [integrations]
+      security:
+        - senderSession: []
+        - senderBearer: []
+      parameters:
+        - $ref: '#/components/parameters/EnvelopeId'
+      responses:
+        '200':
+          description: Disconnected.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [disconnected]
+                properties:
+                  disconnected:
+                    type: boolean
+        '401':
+          $ref: '#/components/responses/SenderUnauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /v1/sign/api/availability:
     get:
       operationId: getSignAvailability
@@ -4688,6 +4826,35 @@ paths:
         '403':
           $ref: '#/components/responses/SenderForbidden'
   /v1/sign/api/envelopes:
+    get:
+      operationId: listSignApiEnvelopes
+      summary: The envelopes this integration created (newest change first).
+      description: >
+        Public API Phase 1 (R-3). Requires sign:envelope:read. Installation isolation as for every API read; the
+        caller's own envelopes unless it holds sign:envelope:read:all. Keyset pagination with next_cursor.
+      tags: [platform]
+      security:
+        - signApiToken: []
+      parameters:
+        - { name: status, in: query, required: false, description: Comma-separated envelope statuses., schema: { type: string } }
+        - { name: updated_since, in: query, required: false, schema: { type: string, format: date-time } }
+        - { name: cursor, in: query, required: false, schema: { type: string } }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100 } }
+      responses:
+        '200':
+          description: One page.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SignApiEnvelopePage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/SenderForbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
     post:
       operationId: createSignApiEnvelope
       summary: Create an envelope (and optionally send it).
@@ -4717,6 +4884,63 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/SenderForbidden'
+  /v1/sign/api/templates:
+    get:
+      operationId: listSignApiTemplates
+      summary: The organization's adopted templates the caller may use.
+      description: >
+        Public API Phase 1 (R-3). Requires sign:envelope:create (no separate template scope in Phase 1). The workspace
+        template rules apply (launch availability, plan).
+      tags: [platform]
+      security:
+        - signApiToken: []
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/SenderForbidden'
+  /v1/sign/api/envelopes/from-template:
+    post:
+      operationId: createSignApiEnvelopeFromTemplate
+      summary: A draft from a template, as the user (USER mode).
+      description: >
+        Public API Phase 1 (R-3). Requires sign:envelope:create and a USER-mode token (details.reason
+        user_mode_required otherwise). The body is the workspace from-template body; the draft carries this
+        application's provenance. Accepts Idempotency-Key.
+      tags: [platform]
+      security:
+        - signApiToken: []
+      parameters:
+        - $ref: '#/components/parameters/SignApiIdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '201':
+          description: The draft.
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/SenderForbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /v1/sign/api/envelopes/for-document:
     get:
       operationId: findSignApiEnvelopeForDocument
@@ -4908,6 +5132,89 @@ paths:
           $ref: '#/components/responses/SenderForbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /v1/sign/api/envelopes/{id}/recipients:
+    put:
+      operationId: replaceSignApiRecipients
+      summary: Replace a draft's signers (signing order 1..N).
+      description: Public API Phase 1 (R-3). Requires sign:envelope:create; only this integration's own drafts, by their sender.
+      tags: [platform]
+      security:
+        - signApiToken: []
+      parameters:
+        - $ref: '#/components/parameters/EnvelopeId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [signers]
+              properties:
+                signers:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/SignApiSigner'
+      responses:
+        '200':
+          description: The envelope summary.
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/SenderForbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /v1/sign/api/envelopes/{id}/documents:
+    post:
+      operationId: addSignApiDocument
+      summary: Add one PDF to a draft.
+      description: >
+        Public API Phase 1 (R-3). Requires sign:envelope:create. The same safety gate as create (attached files removed,
+        forms flattened). Accepts Idempotency-Key.
+      tags: [platform]
+      security:
+        - signApiToken: []
+      parameters:
+        - $ref: '#/components/parameters/EnvelopeId'
+        - $ref: '#/components/parameters/SignApiIdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [content_base64]
+              properties:
+                title:
+                  type: string
+                filename:
+                  type: string
+                content_base64:
+                  type: string
+      responses:
+        '201':
+          description: The added document.
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/SenderForbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /v1/sign/sender/integrations:
     get:
       operationId: listSignIntegrations
@@ -4920,6 +5227,37 @@ paths:
       responses:
         '200':
           description: OK.
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/SenderUnauthorized'
+        '403':
+          $ref: '#/components/responses/SenderForbidden'
+  /v1/sign/sender/integrations/applications:
+    post:
+      operationId: createSignPrivateApplication
+      summary: Register an application for the organization's own systems.
+      description: >
+        Public API Phase 1 (R-10). Requires sign:integration:manage. Creates the application (owned by this
+        organization), installs it with the grants given and issues one credential. A CONFIDENTIAL client's secret is
+        returned ONCE; a PUBLIC client has none (PKCE) and acts only for a signed-in user.
+      tags: [integrations]
+      security:
+        - senderSession: []
+        - senderBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SignPrivateApplicationCreate'
+      responses:
+        '201':
+          description: Created.
           content:
             application/json:
               schema:
@@ -4978,6 +5316,43 @@ paths:
       responses:
         '200':
           description: OK.
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/SenderUnauthorized'
+        '403':
+          $ref: '#/components/responses/SenderForbidden'
+  /v1/sign/sender/integrations/installations/{id}/application:
+    patch:
+      operationId: updateSignPrivateApplication
+      summary: Rename the organization's own application or change its redirect URIs.
+      description: "Public API Phase 1 (R-10). Requires sign:integration:manage; the organization's own (private) application only."
+      tags: [integrations]
+      security:
+        - senderSession: []
+        - senderBearer: []
+      parameters:
+        - $ref: '#/components/parameters/EnvelopeId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                redirect_uris:
+                  type: array
+                  items:
+                    type: string
+      responses:
+        '200':
+          description: The installation.
           content:
             application/json:
               schema:
@@ -5229,6 +5604,74 @@ paths:
           $ref: '#/components/responses/SenderUnauthorized'
         '403':
           $ref: '#/components/responses/SenderForbidden'
+  /v1/sign/sender/integrations/installations/{id}/webhooks/{webhookId}/deliveries:
+    get:
+      operationId: listSignWebhookDeliveries
+      summary: The subscription's deliveries of the last 30 days (no payloads).
+      description: "Public API Phase 1 (R-4.5). Requires sign:integration:manage. Status, attempts and last error per delivery."
+      tags: [integrations]
+      security:
+        - senderSession: []
+        - senderBearer: []
+      parameters:
+        - $ref: '#/components/parameters/EnvelopeId'
+        - name: webhookId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                type: object
+        '401':
+          $ref: '#/components/responses/SenderUnauthorized'
+        '403':
+          $ref: '#/components/responses/SenderForbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/sign/sender/integrations/installations/{id}/webhooks/{webhookId}/deliveries/{deliveryId}/redeliver:
+    post:
+      operationId: redeliverSignWebhookDelivery
+      summary: Deliver one finished delivery again (fresh attempt budget).
+      description: "Public API Phase 1 (R-4.5). Requires sign:integration:manage; the webhook must be switched on."
+      tags: [integrations]
+      security:
+        - senderSession: []
+        - senderBearer: []
+      parameters:
+        - $ref: '#/components/parameters/EnvelopeId'
+        - name: webhookId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: deliveryId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Queued.
+          content:
+            application/json:
+              schema:
+                type: object
+        '401':
+          $ref: '#/components/responses/SenderUnauthorized'
+        '403':
+          $ref: '#/components/responses/SenderForbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /v1/sign/sender/integrations/installations/{id}/webhooks/{webhookId}/enable:
     post:
       operationId: enableSignWebhook
@@ -9968,6 +10411,26 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+# Aramo-Sign-Public-API-Phase-1-Directive-v1_0-LOCKED R-4 — what Aramo Sign POSTs to a webhook subscription
+# created after Phase 1 (payload public-v1). Each request is signed: HMAC-SHA256 over `timestamp.body` with the
+# subscription's secret (headers x-aramo-sign-timestamp, x-aramo-sign-signature, x-aramo-sign-event-id,
+# x-aramo-sign-subscription-id). Deliveries can repeat: deduplicate on the event id.
+webhooks:
+  signEvent:
+    post:
+      operationId: signWebhookEvent
+      summary: An Aramo Sign event (sent, viewed, signed, executed, declined, voided, expired, purge).
+      description: "Public API Phase 1 (R-4). The public-v1 payload; one documented shape for every event type."
+      tags: [platform]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SignPublicWebhookPayload'
+      responses:
+        '200':
+          description: Any 2xx acknowledges the delivery; anything else is retried with backoff (15 attempts).
 components:
   securitySchemes:
     senderSession:
@@ -9990,6 +10453,14 @@ components:
       bearerFormat: opaque (sgt_…)
       description: A short-lived Sign API access token from /v1/sign/oauth/token (never a session token).
   parameters:
+    # Public API Phase 1 (R-3) — a repeat with the same key and request within 24 hours returns the first response.
+    SignApiIdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      schema:
+        type: string
+        pattern: '^[A-Za-z0-9_-]{8,128}$'
     # PHONE-AT-SIGNUP-1 B1 — the signed service-to-service request (aramo-sign-s2s-v1).
     SignupSmsBodyDigest:
       name: body_sha256
@@ -10135,6 +10606,17 @@ components:
       schema:
         type: string
   responses:
+    # Public API Phase 1 (R-5) — 600 requests a minute per installation; 60 token requests a minute per client.
+    TooManyRequests:
+      description: Too many requests (ESIGN_RATE_LIMITED); retry after the Retry-After seconds.
+      headers:
+        Retry-After:
+          schema:
+            type: integer
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
     # SIGN-FREE-PARITY-1 S6 — the storage provider failed or did not answer.
     CloudProviderUnavailable:
       description: 502 — details.reason cloud_provider_unavailable. Try again.
@@ -12133,7 +12615,7 @@ components:
       properties:
         grant_type:
           type: string
-          enum: [client_credentials, 'urn:ietf:params:oauth:grant-type:token-exchange', 'urn:aramo:params:oauth:grant-type:sign-event']
+          enum: [client_credentials, 'urn:ietf:params:oauth:grant-type:token-exchange', 'urn:aramo:params:oauth:grant-type:sign-event', authorization_code, refresh_token]
         client_id:
           type: string
         client_secret:
@@ -12160,6 +12642,18 @@ components:
             sign-event only (Addendum S6) — the id of a completion event Sign delivered to the AUTHENTICATED
             application's subscription. Yields a read grant (≤ 5 minutes) for that event's envelope's executed
             documents and evidence only; tenant and envelope come from Sign's records, never from the caller.
+        code:
+          type: string
+          description: authorization_code only (Public API Phase 1 R-2) — the single-use code from the consent page.
+        redirect_uri:
+          type: string
+          description: authorization_code only — the same redirect URI as the authorization request.
+        code_verifier:
+          type: string
+          description: authorization_code only — the PKCE verifier (S256).
+        refresh_token:
+          type: string
+          description: refresh_token only — rotating; a rotated token presented again revokes the grant.
     SignTokenResponse:
       type: object
       required: [access_token, token_type, expires_in, scope, tenant_id, installation_id, mode]
@@ -12186,6 +12680,207 @@ components:
           type: string
           format: uuid
           description: Set on an event-bound grant — the only envelope it can read.
+        refresh_token:
+          type: string
+          description: authorization_code and refresh_token grants only — the next refresh token (sgr_…).
+    SignRevokeRequest:
+      type: object
+      required: [token]
+      properties:
+        token:
+          type: string
+        client_id:
+          type: string
+        client_secret:
+          type: string
+    SignAuthorizeDescription:
+      type: object
+      required: [application, organization, scopes]
+      properties:
+        application:
+          type: object
+          required: [name, publisher, description, kind]
+          properties:
+            name:
+              type: string
+            publisher:
+              type: [string, 'null']
+            description:
+              type: [string, 'null']
+            kind:
+              type: string
+        organization:
+          type: object
+          required: [name]
+          properties:
+            name:
+              type: string
+        scopes:
+          type: array
+          items:
+            type: string
+    SignAuthorizeDecision:
+      type: object
+      required: [response_type, client_id, redirect_uri, code_challenge, code_challenge_method, decision]
+      properties:
+        response_type:
+          type: string
+          enum: [code]
+        client_id:
+          type: string
+        redirect_uri:
+          type: string
+        scope:
+          type: string
+        state:
+          type: string
+        code_challenge:
+          type: string
+        code_challenge_method:
+          type: string
+          enum: [S256]
+        decision:
+          type: string
+          enum: [allow, cancel]
+    SignConnectedAppList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            required: [id, application, scopes, created_at, last_used_at]
+            properties:
+              id:
+                type: string
+                format: uuid
+              application:
+                type: object
+                required: [name, publisher]
+                properties:
+                  name:
+                    type: string
+                  publisher:
+                    type: [string, 'null']
+              scopes:
+                type: array
+                items:
+                  type: string
+              created_at:
+                type: string
+                format: date-time
+              last_used_at:
+                type: [string, 'null']
+                format: date-time
+    SignApiSigner:
+      type: object
+      required: [name, email]
+      properties:
+        name:
+          type: string
+        email:
+          type: string
+        signing_order:
+          type: integer
+          minimum: 1
+    SignApiEnvelopePage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            required: [envelope_id, subject, status, created_at, updated_at, sent_at, completed_at]
+            properties:
+              envelope_id:
+                type: string
+                format: uuid
+              subject:
+                type: string
+              status:
+                type: string
+              created_at:
+                type: string
+                format: date-time
+              updated_at:
+                type: string
+                format: date-time
+              sent_at:
+                type: [string, 'null']
+                format: date-time
+              completed_at:
+                type: [string, 'null']
+                format: date-time
+        next_cursor:
+          type: [string, 'null']
+    SignPrivateApplicationCreate:
+      type: object
+      required: [name, granted_permissions, modes]
+      properties:
+        name:
+          type: string
+        redirect_uris:
+          type: array
+          items:
+            type: string
+        client_type:
+          type: string
+          enum: [CONFIDENTIAL, PUBLIC]
+        granted_permissions:
+          type: array
+          items:
+            type: string
+        modes:
+          type: array
+          items:
+            type: string
+            enum: [USER, APPLICATION]
+        integration_role:
+          type: string
+          enum: [sign_admin, sign_sender, sign_viewer]
+    SignPublicWebhookPayload:
+      type: object
+      required: [id, type, occurred_at, data]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The event id (stable across redeliveries).
+        type:
+          type: string
+          enum:
+            - sign.envelope.sent.v1
+            - sign.recipient.viewed.v1
+            - sign.recipient.signed.v1
+            - sign.envelope.executed.v1
+            - sign.envelope.declined.v1
+            - sign.envelope.voided.v1
+            - sign.envelope.expired.v1
+            - sign.envelope.purge.v1
+        occurred_at:
+          type: string
+          format: date-time
+        data:
+          type: object
+          required: [envelope_id]
+          properties:
+            envelope_id:
+              type: string
+              format: uuid
+            recipient_id:
+              type: string
+              format: uuid
+            executed_document_ids:
+              type: array
+              items:
+                type: string
+                format: uuid
+            has_certificate:
+              type: boolean
+            purge:
+              type: object
     SignAvailability:
       type: object
       required: [available, reason, allowance]

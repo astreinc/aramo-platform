@@ -36,6 +36,8 @@ function engine(fields: Row[]) {
       findFirst: vi.fn(async () => ({ signer_date_format: 'YYYY-MM-DD' })),
       findFirstOrThrow: vi.fn(async () => ({ routing_mode: 'PARALLEL' })),
     },
+    // Public API Phase 1 (R-4) — the recipient-signed event goes to the outbox in the same transaction.
+    outboxEvent: { create: vi.fn(async () => ({})) },
     signer: {
       update: vi.fn(async () => ({})),
       findFirstOrThrow: vi.fn(async () => ({ name: 'Alex Signer' })),

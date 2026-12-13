@@ -19,6 +19,8 @@ import {
 import { EnvelopeRevisionMismatchError } from './domain/envelope-contract-errors.js';
 import { type EnvelopeDocumentSourceMode } from './ports/document-source-provider.port.js';
 import { recordNotificationFact } from './notifications/notification-outbox.js';
+import { currentIntegrationActor } from './integration-actor.js';
+import { writeProgressEvent } from './public-events.js';
 
 // DOC-3 boundary 1-2 — E-Sign persistence + append-only hash-chained event
 // ledger. ATS-neutral: Documents referenced by opaque UUID only. Any Prisma tx
@@ -124,13 +126,18 @@ export class EsignRepository {
     });
     const occurredAt = new Date();
     const previousHash = prev?.event_hash ?? null;
+    // Public API Phase 1 (R-6) — an action made through the Sign API records who it came through.
+    const integration = currentIntegrationActor();
+    const actorType = integration?.mode === 'APPLICATION' && input.actor_type === 'SERVICE' ? 'APPLICATION' : input.actor_type;
+    const stamp = integration === undefined ? {} : { via: integration.via, application_id: integration.application_id, installation_id: integration.installation_id };
     const eventHash = computeEventHash(previousHash, {
       envelope_id: input.envelope_id,
       event_type: input.event_type,
-      actor_type: input.actor_type,
+      actor_type: actorType,
       actor_ref: input.actor_ref ?? null,
       payload: input.payload ?? null,
       occurred_at: occurredAt.toISOString(),
+      ...stamp,
     });
     const id = randomUUID();
     await tx.signatureEvent.create({
@@ -140,8 +147,9 @@ export class EsignRepository {
         envelope_id: input.envelope_id,
         signer_id: input.signer_id ?? null,
         event_type: input.event_type,
-        actor_type: input.actor_type,
+        actor_type: actorType,
         actor_ref: input.actor_ref ?? null,
+        ...stamp,
         payload: (input.payload ?? undefined) as never,
         previous_event_hash: previousHash,
         event_hash: eventHash,
@@ -154,6 +162,37 @@ export class EsignRepository {
     // in THIS transaction (refs only; the fan-out worker never replays the ledger).
     await recordNotificationFact(tx, input);
     return eventHash;
+  }
+
+  // Public API Phase 1 (R-3) — the envelopes one integration may list: those it created (this
+  // installation, or — before installations existed — its application key with no installation),
+  // optionally only the caller's own; newest change first, keyset-paginated on (updated_at, id).
+  async listForIntegration(input: {
+    tenant_id: string;
+    installation_id: string;
+    application_key: string;
+    created_by?: string;
+    statuses?: readonly string[];
+    updated_since?: Date;
+    after?: { updated_at: Date; id: string };
+    limit: number;
+  }) {
+    return this.prisma.signatureEnvelope.findMany({
+      where: {
+        tenant_id: input.tenant_id,
+        deleted_at: null,
+        AND: [
+          { OR: [{ installation_id: input.installation_id }, { installation_id: null, source_application: input.application_key }] },
+          ...(input.after !== undefined ? [{ OR: [{ updated_at: { lt: input.after.updated_at } }, { updated_at: input.after.updated_at, id: { lt: input.after.id } }] }] : []),
+        ],
+        ...(input.created_by !== undefined ? { created_by: input.created_by } : {}),
+        ...(input.statuses !== undefined && input.statuses.length > 0 ? { status: { in: [...input.statuses] } } : {}),
+        ...(input.updated_since !== undefined ? { updated_at: { gte: input.updated_since } } : {}),
+      },
+      orderBy: [{ updated_at: 'desc' }, { id: 'desc' }],
+      take: input.limit,
+      select: { id: true, subject: true, status: true, created_by: true, created_at: true, updated_at: true, sent_at: true, completed_at: true },
+    });
   }
 
   async createEnvelope(input: CreateEnvelopeInput) {
@@ -303,6 +342,8 @@ export class EsignRepository {
     // the executed event (refs only, no bytes / PII), in THIS transaction: the state change and its
     // event commit together. Previously only execution was published, so the ATS never learned an
     // RTR was declined or expired.
+    // Public API Phase 1 (R-4) — sending is published too (same outbox, same transaction).
+    if (input.to === 'SENT') await writeProgressEvent(tx, { tenant_id: input.tenant_id, envelope_id: input.envelope_id, event_type: 'sign.envelope.sent.v1' });
     const terminalEventType = TERMINAL_OUTBOX_EVENT_TYPES[input.to];
     if (terminalEventType !== undefined) {
       await tx.outboxEvent.create({

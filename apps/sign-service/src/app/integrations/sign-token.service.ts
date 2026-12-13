@@ -12,6 +12,8 @@ import {
   secretMatches,
 } from './credentials.js';
 import { effectiveAuthority, type ApplicationView, type IntegrationMode } from './effective-authority.js';
+import { SIGN_API_FEATURE, SignPublicApiGate } from './public-api.gate.js';
+import { GRANT_AUTHORIZATION_CODE, GRANT_REFRESH_TOKEN, SignUserGrantTokenService, type UserGrantTokenResponse } from './user-grant-token.service.js';
 
 // Sign Unified Product S-4 (directive §4.4.2 – §4.4.3) — the Sign token endpoint.
 //
@@ -56,6 +58,11 @@ export interface TokenRequest {
   external_role?: unknown;
   external_actor?: unknown;
   event_id?: unknown;
+  // Public API Phase 1 (R-2) — authorization_code and refresh_token grants.
+  code?: unknown;
+  redirect_uri?: unknown;
+  code_verifier?: unknown;
+  refresh_token?: unknown;
 }
 
 export interface TokenResponse {
@@ -86,9 +93,13 @@ export class SignTokenService {
     private readonly entitlements: TenantEntitlementReader,
     private readonly webhooks: SignWebhookRepository,
     private readonly envelopes: EsignRepository,
+    private readonly userGrants: SignUserGrantTokenService,
+    private readonly gate: SignPublicApiGate,
   ) {}
 
-  async issue(req: TokenRequest, requestId: string): Promise<TokenResponse> {
+  async issue(req: TokenRequest, requestId: string): Promise<TokenResponse | UserGrantTokenResponse> {
+    // Public API Phase 1 (R-2) — the user-grant flows (PUBLIC clients send no secret).
+    if (req.grant_type === GRANT_AUTHORIZATION_CODE || req.grant_type === GRANT_REFRESH_TOKEN) return this.userGrants.issue(req, requestId);
     const client_id = str(req.client_id, 200);
     const client_secret = str(req.client_secret, 200);
     if (client_id === undefined || client_secret === undefined) {
@@ -208,6 +219,8 @@ export class SignTokenService {
       throw refuse('VALIDATION_ERROR', 400, 'unsupported_grant_type', requestId, 'Unsupported grant_type');
     }
 
+    // Public API Phase 1 (R-7, R-9) — a third-party application needs the switch and the plan.
+    await this.gate.assertThirdParty(app.kind, tenant_id, SIGN_API_FEATURE, requestId);
     if (!authority.ok) {
       this.log.warn(`sign token refused client=${client_id} app=${app.key} tenant=${tenant_id} mode=${mode} reason=${authority.reason} request=${requestId}`);
       throw refuse('INSUFFICIENT_PERMISSIONS', 403, authority.reason, requestId, 'This application is not authorized for that in Aramo Sign');
@@ -282,6 +295,7 @@ export class SignTokenService {
     if (cred.installation_id !== null && cred.installation_id !== installation.id) throw notAvailable('installation_mismatch');
     if (env.installation_id !== null && env.installation_id !== installation.id) throw notAvailable('installation_mismatch');
     await this.assertEntitled(tenant_id, requestId);
+    await this.gate.assertThirdParty(cred.application.kind, tenant_id, SIGN_API_FEATURE, requestId);
 
     const raw = newAccessToken();
     const now = new Date();

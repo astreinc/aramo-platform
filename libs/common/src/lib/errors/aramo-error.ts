@@ -148,6 +148,7 @@ export const ERROR_CODE_TO_HTTP_STATUS: Readonly<Record<ErrorCode, number>> = {
   ESIGN_INSTALLATION_REVOKED: 409,
   // Sign Unified Product S-5 — SIGN_WEBHOOK_SECRET_KEY is not configured.
   ESIGN_WEBHOOKS_UNAVAILABLE: 503,
+  ESIGN_RATE_LIMITED: 429,
   // DOC-TEMPLATE-LIB-1 T-5 — a Sign plan capability that is not available (sign.templates).
   ESIGN_FEATURE_NOT_AVAILABLE: 403,
   // Sign Feature-Parity §1.21 — custom Sign role conflict (name_taken | custom_role_in_use | custom_role_limit).

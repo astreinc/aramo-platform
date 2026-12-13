@@ -442,6 +442,10 @@ jobs:
       - name: openapi:drift-check
         if: ${{ !cancelled() }}
         run: npm run openapi:drift-check
+      # Aramo-Sign-Public-API-Phase-1-Directive-v1_0-LOCKED R-8 — the public Sign API reference is current.
+      - name: openapi:sign-public-check
+        if: ${{ !cancelled() }}
+        run: npm run openapi:sign-public-check
       - name: portal:refusal-check
         if: ${{ !cancelled() }}
         run: npm run portal:refusal-check

@@ -776,6 +776,9 @@ services:
       # OFF unless SIGN_CLOUD_SAVE_BACK_ENABLED=1; SIGN_CLOUD_SAVE_BACK_INTERVAL_MS default 30000.
       - SIGN_CLOUD_SAVE_BACK_ENABLED
       - SIGN_CLOUD_SAVE_BACK_INTERVAL_MS
+      # Aramo-Sign-Public-API-Phase-1-Directive-v1_0-LOCKED R-9 — third-party applications may use
+      # the Sign API only when this is 1 (D-13: a PO action). Unset: Aramo's own applications only.
+      - SIGN_PUBLIC_API_ENABLED
       # Aramo Sign Mobile M-A12 W1-E.3 — the support address app issues are emailed to (no
       # default). Unset ⇒ "Report app issue" is OFF (503 app_issues_unavailable).
       - SIGN_APP_ISSUE_EMAIL

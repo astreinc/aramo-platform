@@ -5,7 +5,7 @@ import { ESIGN_SCOPE, EsignSenderBoundary } from '@aramo/identity';
 
 import { toHttp } from '../esign-http.controller.js';
 
-import { IntegrationAdminService, type InstallBody } from './integration-admin.service.js';
+import { IntegrationAdminService, type InstallBody, type PrivateAppBody } from './integration-admin.service.js';
 
 // Sign Unified Product S-4 — installation administration in the Sign workspace
 // (/v1/sign/sender/integrations/*). Every route mounts the sender boundary
@@ -35,6 +35,20 @@ export class IntegrationAdminController {
   @EsignSenderBoundary(ESIGN_SCOPE.INTEGRATION_MANAGE)
   install(@AuthContext() auth: AuthContextType, @RequestId() requestId: string, @Body() body: InstallBody) {
     return this.run(requestId, () => this.admin.install(auth, body ?? {}, requestId));
+  }
+
+  // Public API Phase 1 (R-10) — the organization's own API applications.
+  @Post('applications')
+  @HttpCode(HttpStatus.CREATED)
+  @EsignSenderBoundary(ESIGN_SCOPE.INTEGRATION_MANAGE)
+  createApplication(@AuthContext() auth: AuthContextType, @RequestId() requestId: string, @Body() body: PrivateAppBody) {
+    return this.run(requestId, () => this.admin.createPrivateApplication(auth, body ?? {}, requestId));
+  }
+
+  @Patch('installations/:id/application')
+  @EsignSenderBoundary(ESIGN_SCOPE.INTEGRATION_MANAGE)
+  updateApplication(@AuthContext() auth: AuthContextType, @RequestId() requestId: string, @Param('id') id: string, @Body() body: { name?: unknown; redirect_uris?: unknown }) {
+    return this.run(requestId, () => this.admin.updatePrivateApplication(auth, id, body ?? {}, requestId));
   }
 
   @Patch('installations/:id')
@@ -96,6 +110,26 @@ export class IntegrationAdminController {
   @EsignSenderBoundary(ESIGN_SCOPE.INTEGRATION_MANAGE)
   disableWebhook(@AuthContext() auth: AuthContextType, @RequestId() requestId: string, @Param('id') id: string, @Param('webhookId') webhookId: string) {
     return this.run(requestId, () => this.admin.setWebhookStatus(auth, id, webhookId, 'DISABLED', requestId));
+  }
+
+  // Public API Phase 1 (R-4.5) — delivery log and redelivery.
+  @Get('installations/:id/webhooks/:webhookId/deliveries')
+  @EsignSenderBoundary(ESIGN_SCOPE.INTEGRATION_MANAGE)
+  deliveries(@AuthContext() auth: AuthContextType, @RequestId() requestId: string, @Param('id') id: string, @Param('webhookId') webhookId: string) {
+    return this.run(requestId, () => this.admin.listDeliveries(auth, id, webhookId, requestId));
+  }
+
+  @Post('installations/:id/webhooks/:webhookId/deliveries/:deliveryId/redeliver')
+  @HttpCode(HttpStatus.OK)
+  @EsignSenderBoundary(ESIGN_SCOPE.INTEGRATION_MANAGE)
+  redeliver(
+    @AuthContext() auth: AuthContextType,
+    @RequestId() requestId: string,
+    @Param('id') id: string,
+    @Param('webhookId') webhookId: string,
+    @Param('deliveryId') deliveryId: string,
+  ) {
+    return this.run(requestId, () => this.admin.redeliver(auth, id, webhookId, deliveryId, requestId));
   }
 
   @Post('installations/:id/webhooks/:webhookId/enable')

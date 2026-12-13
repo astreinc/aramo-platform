@@ -171,6 +171,7 @@ describe('ErrorCode catalog parity (TS tuple ↔ openapi/common.yaml)', () => {
       'ESIGN_INSTALLATION_REVOKED',
       // Sign Unified Product S-5 — webhook subscriptions need the service secret key (503).
       'ESIGN_WEBHOOKS_UNAVAILABLE',
+      'ESIGN_RATE_LIMITED',
       // DOC-TEMPLATE-LIB-1 T-5 — a Sign plan capability that is not available (403).
       'ESIGN_FEATURE_NOT_AVAILABLE',
       // Sign Feature-Parity §1.21 — custom Sign role conflict (409).

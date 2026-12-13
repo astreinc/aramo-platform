@@ -27,6 +27,8 @@ export interface EsignLifecycleEvent {
   artifact_refs: EsignLifecycleEventArtifactRefs; // identifiers only
   // Present on sign.envelope.purge.v1 only (Retention and Purge directive R-14).
   purge?: EsignPurgeEventFields;
+  // Public API Phase 1 (R-4) — present on sign.recipient.* events only.
+  recipient_id?: string;
 }
 
 // The minimal shape of an OutboxEvent row this builder needs.
@@ -47,6 +49,7 @@ export function toLifecycleEvent(row: OutboxRowForLifecycleEvent): EsignLifecycl
     correlation_id?: string;
     artifact_refs?: EsignLifecycleEventArtifactRefs;
     purge?: EsignPurgeEventFields;
+    recipient_id?: string;
   };
   return {
     event_id: row.id,
@@ -58,5 +61,6 @@ export function toLifecycleEvent(row: OutboxRowForLifecycleEvent): EsignLifecycl
     correlation_id: payload.correlation_id ?? '',
     artifact_refs: payload.artifact_refs ?? { executed_document_ids: [], has_certificate: false },
     ...(payload.purge !== undefined ? { purge: payload.purge } : {}),
+    ...(payload.recipient_id !== undefined ? { recipient_id: payload.recipient_id } : {}),
   };
 }
