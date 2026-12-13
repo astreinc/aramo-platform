@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { NavLink, Navigate, useLocation, useParams } from 'react-router-dom';
 import { logout, ssoEntryHref } from '@aramo/fe-foundation';
+// Org Microsoft Phase 3 R-6 / R-9 — the ONE organization Microsoft 365 panel (shared with Org Home).
+import { MicrosoftConnectionPanel } from '@aramo/org-admin-web/microsoft';
 import { AUDIT_COPY, NOTIFICATIONS_EMAIL_COPY, NOTIFICATIONS_PUSH_IN_APP_COPY, cloudProvidersOf, recipientVerificationCopy } from '@aramo/sign-client';
 
 import { notificationPrefsApi, smsCertificationApi, type SmsCertificationStatus } from '../api';
@@ -283,6 +285,10 @@ function RetentionPointer() {
 
 function IntegrationsSection({ admin = false }: { admin?: boolean } = {}) {
   const { ctx } = useWorkspace();
+  // Org Microsoft Phase 3 R-9 — Business only (Personal never reaches Integrations; the guard here
+  // keeps it so). Who may change it and whether it is available are the server's answer
+  // (can_manage / available on GET /v1/org/microsoft), read by the shared panel itself.
+  const business = ctx.workspace !== 'personal';
   const cards: { name: string; tag: [string, string]; text: string; action?: { label: string; href?: string } }[] = [
     {
       name: 'Aramo ATS',
@@ -290,7 +296,6 @@ function IntegrationsSection({ admin = false }: { admin?: boolean } = {}) {
       text: 'ATS recruiting flows (Right to Represent, offer letters) use Aramo Sign. Their envelopes appear in your envelope list, marked “From Aramo ATS”, and are managed in the ATS.',
       ...(ctx.app_home_url !== null ? { action: { label: 'Open Aramo ATS', href: ssoEntryHref(`${ctx.app_home_url}ats/`, 'recruiter') } } : {}),
     },
-    { name: 'Microsoft 365', tag: ['Conceptual', 'grey'], text: 'Send envelopes from Outlook; completed documents to SharePoint.' },
     { name: 'Google Workspace', tag: ['Conceptual', 'grey'], text: 'Start envelopes from Drive; completed documents back to Drive.' },
     { name: 'Salesforce', tag: ['Conceptual', 'grey'], text: 'Send from an opportunity; status on the record.' },
     { name: 'Identity providers', tag: ['Existing · auth-service', 'ok'], text: 'Aramo’s shared auth-service signs senders in to this console.' },
@@ -300,6 +305,12 @@ function IntegrationsSection({ admin = false }: { admin?: boolean } = {}) {
   return (
     <>
     {admin ? <IntegrationsAdmin /> : null}
+    {/* Org Microsoft Phase 3 R-6 — the Microsoft 365 card is now the live shared panel. */}
+    {business ? (
+      <section data-testid="integration-microsoft" style={{ maxWidth: 820 }}>
+        <MicrosoftConnectionPanel />
+      </section>
+    ) : null}
     <div className="sg-grid" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))' }}>
       {cards.map((c) => (
         <section key={c.name} className="sg-card" data-testid="integration-card">

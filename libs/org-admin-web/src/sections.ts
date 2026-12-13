@@ -5,11 +5,14 @@
 //
 //   ORGANIZATION (org admins)   Overview · Profile · Users & invitations · Roles & access ·
 //                               Sites · Domain
-//   SHARED SETUP (org admins;   Settings · Our templates · Template gallery · Audit
+//   SHARED SETUP (org admins;   Settings · Microsoft 365 · Our templates · Template gallery · Audit
 //    template authors see only Our templates + Template gallery — §4.3 org_access)
 //
 // Paths are production's (H10/P6): Our templates = /org/document-templates, the gallery =
 // /org/document-templates/gallery.
+//
+// Aramo-Org-Microsoft-SharePoint-Phase-3-Directive-v1_0-LOCKED R-6 — "Microsoft 365"
+// (/org/microsoft, group shared): the organization Microsoft 365 connection panel.
 
 /** The SHARED SETUP heading — one constant ("Shared setup" may become "Administration"). */
 export const SHARED_SETUP_HEADING = 'Shared setup';
@@ -23,6 +26,7 @@ export type OrgSectionKey =
   | 'sites'
   | 'domain'
   | 'settings'
+  | 'microsoft'
   | 'templates'
   | 'gallery'
   | 'audit';
@@ -56,6 +60,8 @@ const ICON = {
   // gear (with centre circle).
   settings:
     'M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z',
+  // link (a connection to another service; never a brand mark).
+  microsoft: 'M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71',
   templates: 'M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6',
   gallery: 'M12 3 2 8l10 5 10-5zM2 13l10 5 10-5M2 17.5l10 5 10-5',
   // the checklist icon.
@@ -70,6 +76,7 @@ export const ORG_SECTIONS: readonly OrgSection[] = [
   { key: 'sites', label: 'Sites', path: '/org/sites', group: 'organization', iconPath: ICON.sites },
   { key: 'domain', label: 'Domain', path: '/org/domain', group: 'organization', iconPath: ICON.domain },
   { key: 'settings', label: 'Settings', path: '/org/settings', group: 'shared', iconPath: ICON.settings, gear: true },
+  { key: 'microsoft', label: 'Microsoft 365', path: '/org/microsoft', group: 'shared', iconPath: ICON.microsoft },
   { key: 'templates', label: 'Our templates', path: '/org/document-templates', group: 'shared', iconPath: ICON.templates, templateAuthor: true },
   { key: 'gallery', label: 'Template gallery', path: '/org/document-templates/gallery', group: 'shared', iconPath: ICON.gallery, templateAuthor: true },
   { key: 'audit', label: 'Audit', path: '/org/audit', group: 'shared', iconPath: ICON.audit },
@@ -85,6 +92,7 @@ export const ORG_SECTION_INTRO: Readonly<Record<OrgSectionKey, string>> = {
   sites: 'Offices and delivery centres. ATS teams are scoped to a site.',
   domain: 'Prove your organization controls its email domain, and review how people sign in.',
   settings: 'Shared defaults for every Aramo app.',
+  microsoft: 'Connect your organization’s Microsoft 365 and choose which Aramo apps and SharePoint sites may use it.',
   templates: 'Approved documents your apps send. Edits create a new draft version; apps always use the active version.',
   // ORG-UX-1 §5.5 — plus the responsibility sentence.
   gallery:

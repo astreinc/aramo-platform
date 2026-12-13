@@ -31,6 +31,8 @@ export default defineConfig({
       // D-ORG-3 — the FE libs resolve from source for any shared-config consumer
       // (the FE apps/libs carry their own vite aliases too); mirrors tsconfig.base.json.
       '@aramo/fe-foundation': resolve(root, 'libs/fe-foundation/src/index.ts'),
+      // Org Microsoft Phase 3 R-6 — the Microsoft 365 panel subpath (Sign web); before the root alias.
+      '@aramo/org-admin-web/microsoft': resolve(root, 'libs/org-admin-web/src/microsoft/index.ts'),
       '@aramo/org-admin-web': resolve(root, 'libs/org-admin-web/src/index.ts'),
       // DOC-TEMPLATE-LIB-1 T-4 — the shared document-template UI (org-admin-web, ats-web).
       // TEMPLATE-PRODUCT-1 §7.2 — the PDF geometry/rendering subpath (sign-web prepare editor,

@@ -89,6 +89,7 @@ function mockApi(orgAccess: 'admin' | 'templates' | 'none' = 'admin') {
     if (url.startsWith('/v1/tenant/audit-events')) return okJson({ items: [], next_cursor: null });
     if (url.startsWith('/v1/tenant/domain-verification'))
       return okJson({ status: 'UNVERIFIED', allowed_domain: 'acme.test', record_name: null, record_value: null, verified_at: null, token_issued_at: null });
+    if (url.startsWith('/v1/org/microsoft')) return okJson({ available: false, can_manage: true, connection: null });
     if (url.startsWith('/v1/tenant/profile')) return okJson({ id: 't', name: 'Acme', legal_name: null, display_name: null, address_line1: null, address_line2: null, city: null, state_province: null, postal_code: null, country_code: null, tax_id: null, registration_number: null, primary_contact_name: null, primary_contact_email: null });
     return okJson({});
   });
@@ -161,6 +162,19 @@ describe('organization routes (/org/*)', () => {
       expect(screen.queryByTestId('org-back-link')).toBeNull();
       unmount();
     }
+  });
+
+  it('org_access admin: /org/microsoft renders the Microsoft 365 page with the shared panel (Phase 3 R-6)', async () => {
+    mockApi('admin');
+    renderAt('/org/microsoft', makeSession([]));
+    expect(await screen.findByRole('heading', { name: 'Microsoft 365', level: 1 })).toBeInTheDocument();
+    expect(await screen.findByTestId('microsoft-not-available')).toBeInTheDocument();
+  });
+
+  it('org_access templates: /org/microsoft is denied like the other shared admin sections', async () => {
+    mockApi('templates');
+    renderAt('/org/microsoft', makeSession(['document_template:author']));
+    expect(await screen.findByTestId('where')).toHaveTextContent('/?notice=org-denied');
   });
 
   it('D-ORG paths fold into the sections (security → Domain)', async () => {

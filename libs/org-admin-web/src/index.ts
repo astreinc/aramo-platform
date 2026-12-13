@@ -34,3 +34,6 @@ export type { RoleCatalogView } from './roles/roles-catalog-api';
 // Studio route, reusable by every Org Studio route (S-2: the Aramo-default preview).
 export { OrgStudioHost, orgStudioErrorMessage, useOrgStudioAccount } from './document-templates/OrgStudioHost';
 export { OrgTemplateStudio, type OrgTemplateStudioProps } from './document-templates/OrgTemplateStudio';
+// Aramo-Org-Microsoft-SharePoint-Phase-3-Directive-v1_0-LOCKED R-6 — the ONE Microsoft 365 panel
+// (also reachable alone through the @aramo/org-admin-web/microsoft subpath, used by Sign web).
+export { MicrosoftConnectionPanel, MICROSOFT_WORDS, MICROSOFT_RETURN_PARAM, MICROSOFT_PANEL_RETURN_PATHS } from './microsoft';
