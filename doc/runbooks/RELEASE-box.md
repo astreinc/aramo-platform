@@ -405,6 +405,28 @@ in place of the normal STEP 6 for that service. It needs separate PO authorizati
 The `api` alias is removed by a later release (R-5), after `sign."SignWebhookSubscription".target_url`
 and the box `.env` (`DOCUMENTS_API_URL`, `INTELLIGENCE_ATS_WEBHOOK_URL`) no longer say `http://api:3000`.
 
+## ONE-TIME: first `org-service` release (Phase 3 LOCKED, Phase 3a M-6 / M-7)
+
+The first release containing Phase 3a adds the `org-service` container and moves the
+organization routes (tenant users and invitations, invitation accept, teams and management
+lines, sites, domain verification and delegate, Aramo address, profile, role catalog,
+organization audit) from ats-service to it. Separate PO authorization.
+
+1. Before STEP 2: create org-service's login and secret (never print values):
+   - run `deploy/db-roles/aramo-domain-roles.sql` (adds the `aramo_org_rw` group role) — `migrate-prod.sh` re-runs it after migrations;
+   - create the login role named by `ORG_DB_USER` with a URL-safe password and `GRANT aramo_org_rw` to it;
+   - add `ORG_DB_USER`, `ORG_DB_PASSWORD` and `ORG_S2S_SIGNING_SECRET` (`openssl rand -base64 48`) to `.env`.
+     Check by key name only: `grep -c '^ORG_DB_USER=\|^ORG_DB_PASSWORD=\|^ORG_S2S_SIGNING_SECRET=' .env` → 3.
+2. STEP 5 builds `org-service` with the others (`build-images.sh <sha> ats-service org-service nginx`).
+3. Order (M-7): `up -d --no-deps --no-build org-service` first (routes live, unused) → check it is
+   healthy → recreate `ats-service` (now without the routes, with `ORG_S2S_SIGNING_SECRET`) and
+   `nginx` (upstream `aramo_org`), then `docker exec aramo-prod-nginx nginx -s reload`.
+4. Verify: `https://astre.aramo.ai/v1/tenant/profile` and `https://sign.aramo.ai/v1/tenant/subdomain`
+   answer 401 (reached org-service); `/v1/tenant/settings` still 401 from ats-service; an owner can
+   open Org Home → Users and invite.
+5. Rollback: previous `nginx` and `ats-service` images (the prior ats image still serves the
+   routes), then stop `aramo-prod-org`.
+
 ## ROLLBACK (if STEP 7 shows recreated services crash-looping and they won't recover)
 
 1. **Capture first:** `docker logs --tail 60 <container>` — record why it's failing.

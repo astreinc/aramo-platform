@@ -2,7 +2,6 @@ import { type CanActivate, Controller, type ExecutionContext, Get, Injectable, L
 import type { Request } from 'express';
 import { AramoError, RequestId } from '@aramo/common';
 import {
-  ATS_AUDIT_FINANCIALS_PATH,
   ORG_S2S_SECRET_ENV,
   ORG_S2S_SIGNATURE_HEADER,
   ORG_S2S_TIMESTAMP_HEADER,
@@ -52,7 +51,8 @@ export class OrgServiceRequestGuard implements CanActivate {
   }
 }
 
-@Controller(ATS_AUDIT_FINANCIALS_PATH.slice(1))
+// The literal path equals @aramo/org-connections ATS_AUDIT_FINANCIALS_PATH (contract parity needs a literal).
+@Controller('internal/ats/settings/audit-financials')
 @UseGuards(OrgServiceRequestGuard)
 export class AtsInternalSettingsController {
   constructor(private readonly settings: TenantSettingService) {}

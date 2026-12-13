@@ -52,7 +52,7 @@ access_log /var/log/nginx/access.log aramo_redacted;
 # reload — the 2026-11-02 and 2026-12-01 incidents. Each service is now an upstream
 # group whose server is re-resolved by nginx (open-source >= 1.27.3; the image pins
 # 1.30.8) against Docker's embedded DNS every 10 s; the last good address is kept if a
-# lookup fails. Every proxy_pass below targets one of these four groups and carries
+# lookup fails. Every proxy_pass below targets one of these five groups and carries
 # NO URI part, so request paths reach the backends unchanged.
 resolver 127.0.0.11 valid=10s ipv6=off;
 resolver_timeout 5s;
@@ -71,6 +71,12 @@ upstream aramo_platform_admin {
 upstream aramo_sign {
   zone aramo_sign 64k;
   server sign-service:3003 resolve;
+}
+# Aramo-Org-Microsoft-SharePoint-Phase-3-Directive-v1_0-LOCKED R-1 / M-6 — the organization
+# service (organization administration; Phase 3b adds the Microsoft 365 connection).
+upstream aramo_org {
+  zone aramo_org 64k;
+  server org-service:3005 resolve;
 }
 
 # ── Tenant / wildcard host (tenant / wildcard host) ──────────────
@@ -137,6 +143,43 @@ server {
   location ~ ^/v1/document-templates/([^/]+/versions|versions/[^/]+)/?$ {
     client_max_body_size 2m;
     proxy_pass http://aramo_ats;
+  }
+  # Phase 3 (LOCKED) M-6 — the organization administration is served by org-service. Exactly
+  # these prefixes (more specific than /v1/), with the same defaults /v1/ gave them (no new
+  # limits: behaviour-identical, M-1); /v1/tenant/settings, /v1/tenant/assignable-users and
+  # everything else under /v1/ stay with ats-service.
+  location /v1/tenant/users {
+    proxy_pass http://aramo_org;
+  }
+  location /v1/tenant/domain-verification {
+    proxy_pass http://aramo_org;
+  }
+  location /v1/domain-verification/delegate {
+    proxy_pass http://aramo_org;
+  }
+  location /v1/tenant/subdomain {
+    proxy_pass http://aramo_org;
+  }
+  location /v1/tenant/profile {
+    proxy_pass http://aramo_org;
+  }
+  location /v1/tenant/sites {
+    proxy_pass http://aramo_org;
+  }
+  location /v1/tenant/roles-catalog {
+    proxy_pass http://aramo_org;
+  }
+  location /v1/tenant/audit-events {
+    proxy_pass http://aramo_org;
+  }
+  location /v1/teams {
+    proxy_pass http://aramo_org;
+  }
+  location /v1/management/edges {
+    proxy_pass http://aramo_org;
+  }
+  location = /v1/invitations/accept {
+    proxy_pass http://aramo_org;
   }
   location /v1/ {
     proxy_pass http://aramo_ats;
@@ -620,19 +663,19 @@ server {
   # Domain-Enforcement P3 (LOCKED) §4 — the NAMED EXCEPTION to "only the Sign
   # surfaces are proxied": Sign-only organizations have no tenant host, so the
   # P2b domain-verification routes (Settings → Domain, and the first-time owner's
-  # setup page) and the session-less delegate link reach apps/ats-service here. EXACTLY
-  # these two prefixes; nothing else of apps/ats-service is exposed on this host.
+  # setup page) and the session-less delegate link reach the organization service here
+  # (org-service since Phase 3 LOCKED M-6; formerly apps/api). EXACTLY these two prefixes.
   #   /v1/tenant/domain-verification      GET/POST, /check, /delegations[/{id}]
   #                                       (Aramo SSO `sign` session; tenant:admin:domain)
   #   /v1/domain-verification/delegate    POST, /check (token in the body only)
   location /v1/tenant/domain-verification {
     client_max_body_size 16k;
-    proxy_pass http://aramo_ats;
+    proxy_pass http://aramo_org;
   }
   location /v1/domain-verification/delegate {
     limit_req zone=domain_delegate burst=10 nodelay;
     client_max_body_size 16k;
-    proxy_pass http://aramo_ats;
+    proxy_pass http://aramo_org;
   }
   # SUBDOMAIN-1 (LOCKED) S-3 — the same named exception for the organization's Aramo
   # address: a Sign-only organization has no tenant host until it chooses one, so the
@@ -640,7 +683,7 @@ server {
   # Aramo SSO `sign` session; tenant:admin:profile, set = owner only).
   location /v1/tenant/subdomain {
     client_max_body_size 16k;
-    proxy_pass http://aramo_ats;
+    proxy_pass http://aramo_org;
   }
   location /auth/ {
     error_log /var/log/nginx/error.log crit;  # callbacks carry ?code= / ?token= (M-A7 §1)

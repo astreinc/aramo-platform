@@ -73,6 +73,7 @@ docker run -d --name "$CONTAINER" \
   --add-host auth-service:127.0.0.1 \
   --add-host platform-admin:127.0.0.1 \
   --add-host sign-service:127.0.0.1 \
+  --add-host org-service:127.0.0.1 \
   -v "$CERTDIR:/etc/letsencrypt:ro" \
   "$IMAGE" /bin/sh -c "$NGINX_CMD" >/dev/null 2>&1 \
   || fail "docker run failed to start the container"

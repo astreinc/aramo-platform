@@ -42,7 +42,8 @@ case "$SERVICE" in
   platform-admin) ENTRY="dist/apps/platform-admin/src/main.js" ;;
   sign-service)   ENTRY="dist/apps/sign-service/src/main.js" ;;
   talent-intelligence-service) ENTRY="dist/apps/talent-intelligence-service/src/main.js" ;;
-  *) echo "service-boot-smoke: unknown service '$SERVICE' (expected ats-service|auth-service|platform-admin|sign-service|talent-intelligence-service)" >&2; exit 2 ;;
+  org-service)    ENTRY="dist/apps/org-service/src/main.js" ;;
+  *) echo "service-boot-smoke: unknown service '$SERVICE' (expected ats-service|auth-service|platform-admin|sign-service|talent-intelligence-service|org-service)" >&2; exit 2 ;;
 esac
 
 echo "── prod-deps boot-smoke [$SERVICE] · image $IMAGE · entry $ENTRY ──"

@@ -36,7 +36,7 @@ shift || true
 
 # The images this script knows, in build order. Optional IMAGE arguments select a subset;
 # every name is checked BEFORE anything is built (fail closed on a typo).
-APP_IMAGES=(ats-service auth-service platform-admin sign-service talent-intelligence-service)
+APP_IMAGES=(ats-service auth-service platform-admin sign-service talent-intelligence-service org-service)
 ALL_IMAGES=("${APP_IMAGES[@]}" nginx)
 SELECTED=("$@")
 if [ "${#SELECTED[@]}" -eq 0 ]; then SELECTED=("${ALL_IMAGES[@]}"); fi

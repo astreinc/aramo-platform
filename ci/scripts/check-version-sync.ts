@@ -34,6 +34,7 @@ const YAML_TO_APP: Record<string, string> = {
   'ats.yaml': 'ats-service',
   'portal.yaml': 'ats-service',
   'ingestion.yaml': 'ats-service',
+  'org.yaml': 'org-service',
   'common.yaml': '',
 };
 

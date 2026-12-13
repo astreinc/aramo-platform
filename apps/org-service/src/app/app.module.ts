@@ -1,7 +1,14 @@
 import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { APP_INTERCEPTOR } from '@nestjs/core';
+import { AuthModule, PORTAL_SESSION_SCOPES } from '@aramo/auth';
 import { CommonModule, RequestIdMiddleware } from '@aramo/common';
-import { IdentityCoreModule, IdentityModule, TenantCognitoAdapter, TenantWriteFreezeInterceptor } from '@aramo/identity';
+import {
+  AuthorizationResolverModule,
+  IdentityCoreModule,
+  IdentityModule,
+  TenantCognitoAdapter,
+  TenantWriteFreezeInterceptor,
+} from '@aramo/identity';
 import { SubscriptionModule } from '@aramo/subscription';
 
 import { AtsAuditFinancialsGateClient } from './organization/ats-audit-financials-gate.client.js';
@@ -22,6 +29,13 @@ import { SignSeatLimitAdapter } from './organization/sign-seat-limit.adapter.js'
 @Module({
   imports: [
     CommonModule,
+    AuthModule,
+    // HF-AUTH-1 — the same @Global compact-token authorization resolver ats-service binds (same
+    // config), so JwtAuthGuard hydrates AuthContext.scopes identically on the moved routes.
+    AuthorizationResolverModule.forRoot({
+      portalScopes: PORTAL_SESSION_SCOPES,
+      scopeCacheTtlSeconds: 300,
+    }),
     IdentityCoreModule,
     IdentityModule.forRoot({
       cognitoAdapter: TenantCognitoAdapter,

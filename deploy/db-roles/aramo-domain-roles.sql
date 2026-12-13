@@ -22,6 +22,12 @@
 --   aramo_platform_rw  platform-admin, the operator console: every application schema except
 --                      intelligence (it decides Sign abuse reports and reads the Sign privacy
 --                      inventory by design; narrowing it is a recorded follow-up).
+--   aramo_org_rw       org-service (Aramo-Org-Microsoft-SharePoint-Phase-3-Directive-v1_0-LOCKED
+--                      M-2 / D-c): the schemas the organization administration used under the
+--                      ATS login — identity (organization data it now writes), auth_storage
+--                      (session revoke on user removal), entitlement, subscription and metering
+--                      (seat limit, product availability). No sign, no ATS schemas. Phase 3b adds
+--                      its own schema org_integration to this list.
 --
 -- The migration owner keeps ownership of every object; no group role owns or can ALTER/DROP
 -- anything. Table privileges are SELECT, INSERT, UPDATE, DELETE (no TRUNCATE, REFERENCES or
@@ -32,7 +38,7 @@ DO $roles$
 DECLARE
   r TEXT;
 BEGIN
-  FOREACH r IN ARRAY ARRAY['aramo_ats_rw', 'aramo_sign_rw', 'aramo_auth_rw', 'aramo_platform_rw'] LOOP
+  FOREACH r IN ARRAY ARRAY['aramo_ats_rw', 'aramo_sign_rw', 'aramo_auth_rw', 'aramo_platform_rw', 'aramo_org_rw'] LOOP
     IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r) THEN
       EXECUTE format('CREATE ROLE %I NOLOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS', r);
     END IF;
@@ -49,7 +55,8 @@ DECLARE
     'aramo_ats_rw',      jsonb_build_object('mode', 'all_except', 'schemas', jsonb_build_array('sign', 'intelligence')),
     'aramo_sign_rw',     jsonb_build_object('mode', 'only',       'schemas', jsonb_build_array('sign', 'identity', 'auth_storage', 'entitlement', 'subscription', 'metering')),
     'aramo_auth_rw',     jsonb_build_object('mode', 'all_except', 'schemas', jsonb_build_array('sign', 'intelligence')),
-    'aramo_platform_rw', jsonb_build_object('mode', 'all_except', 'schemas', jsonb_build_array('intelligence'))
+    'aramo_platform_rw', jsonb_build_object('mode', 'all_except', 'schemas', jsonb_build_array('intelligence')),
+    'aramo_org_rw',      jsonb_build_object('mode', 'only',       'schemas', jsonb_build_array('identity', 'auth_storage', 'entitlement', 'subscription', 'metering'))
   );
   role TEXT;
   listed TEXT[];

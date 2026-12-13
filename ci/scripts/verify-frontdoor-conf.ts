@@ -175,6 +175,21 @@ function locationBody(blockBody: string, header: string): string | null {
 
 // Like locationBody, but the header must be EXACTLY `location <spec> {` — so
 // `/auth/` never resolves to `/auth/native/` (or any longer prefix) by accident.
+// Phase 3 (LOCKED) M-6 — the organization routes the tenant host sends to org-service.
+const TENANT_ORG_LOCATIONS: readonly string[] = [
+  '/v1/tenant/users',
+  '/v1/tenant/domain-verification',
+  '/v1/domain-verification/delegate',
+  '/v1/tenant/subdomain',
+  '/v1/tenant/profile',
+  '/v1/tenant/sites',
+  '/v1/tenant/roles-catalog',
+  '/v1/tenant/audit-events',
+  '/v1/teams',
+  '/v1/management/edges',
+  '= /v1/invitations/accept',
+];
+
 function exactLocationBody(blockBody: string, spec: string): string | null {
   const esc = spec.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const m = new RegExp(`location\\s+${esc}\\s*\\{`).exec(blockBody);
@@ -216,7 +231,8 @@ function checkRepo(inputs: Inputs = readRepoInputs()): Issue[] {
   const { constantsSrc, template, compose, nginxConf } = inputs;
   // (w) FRONTDOOR-RESOLVE-1 (LOCKED 7e086818) — nginx re-resolves every backend through
   // Docker DNS, so a recreated container's new IP is picked up without a reload: exactly
-  // the four upstream groups, each `zone` + `server <svc>:<port> resolve;`, the Docker DNS
+  // the five upstream groups (Phase 3 LOCKED R-1 adds aramo_org), each `zone` +
+  // `server <svc>:<port> resolve;`, the Docker DNS
   // resolver at http level, every proxy_pass targeting a group (no literal host:port, no
   // URI part), and the exact nginx image pin (`resolve` needs open-source nginx >= 1.27.3).
   {
@@ -225,6 +241,7 @@ function checkRepo(inputs: Inputs = readRepoInputs()): Issue[] {
       ['aramo_auth', 'auth-service:3001'],
       ['aramo_platform_admin', 'platform-admin:3002'],
       ['aramo_sign', 'sign-service:3003'],
+      ['aramo_org', 'org-service:3005'],
     ];
     const declared = [...template.matchAll(/^upstream\s+([A-Za-z0-9_]+)\s*\{([^}]*)\}/gm)];
     const names = declared.map((m) => m[1]).sort();
@@ -266,6 +283,16 @@ function checkRepo(inputs: Inputs = readRepoInputs()): Issue[] {
     return issues;
   }
 
+  // (x) Aramo-Org-Microsoft-SharePoint-Phase-3-Directive-v1_0-LOCKED M-6 — the tenant host sends the
+  // organization administration to org-service: each of these locations exists and proxies to
+  // aramo_org (ats-service keeps /v1/ and everything else, e.g. /v1/tenant/settings).
+  for (const path of TENANT_ORG_LOCATIONS) {
+    const loc = exactLocationBody(tenant.body, path);
+    if (loc === null) issues.push({ where: TEMPLATE, reason: `(x) tenant host must route ${path} to org-service (location missing)` });
+    else if (!loc.includes('proxy_pass http://aramo_org;')) issues.push({ where: TEMPLATE, reason: `(x) tenant host ${path} must proxy_pass to aramo_org` });
+  }
+  if (/location\s+\/v1\/tenant\/settings\b[^{]*\{[^}]*aramo_org/.test(tenant.body)) issues.push({ where: TEMPLATE, reason: '(x) /v1/tenant/settings stays with ats-service' });
+
   // (v) AUTH-SIGNIN-1 Amendment A1 (LOCKED) — the central sign-in relay host exists and
   // serves ONLY /auth/ (to auth-service, rate-limited) plus a 404 for everything else:
   // no /v1, no SPA root, no tenant data. It holds no session.
@@ -280,7 +307,7 @@ function checkRepo(inputs: Inputs = readRepoInputs()): Issue[] {
     if (!relayAuth.includes('proxy_pass http://aramo_auth;')) issues.push({ where: TEMPLATE, reason: '(v) the relay /auth/ must proxy_pass to aramo_auth' });
     if (!/limit_req\s+zone=sign_auth\s+burst=\d+\s+nodelay;/.test(relayAuth)) issues.push({ where: TEMPLATE, reason: '(v) the relay /auth/ must be rate-limited (zone=sign_auth)' });
     if (!/return\s+404;/.test(exactLocationBody(relay.body, '/') ?? '')) issues.push({ where: TEMPLATE, reason: '(v) the relay root must return 404' });
-    if (/proxy_pass\s+http:\/\/(aramo_ats|aramo_sign|aramo_platform_admin)\b/.test(relay.body) || /\broot\s+\/srv\//.test(relay.body)) {
+    if (/proxy_pass\s+http:\/\/(aramo_ats|aramo_sign|aramo_platform_admin|aramo_org)\b/.test(relay.body) || /\broot\s+\/srv\//.test(relay.body)) {
       issues.push({ where: TEMPLATE, reason: '(v) the relay block must not proxy an app API or serve an SPA' });
     }
   }
@@ -324,10 +351,11 @@ function checkRepo(inputs: Inputs = readRepoInputs()): Issue[] {
     ['/v1/sign/folders', 'aramo_sign'],
     ['/v1/sign/personal/step-up/', 'aramo_sign'],
     ['/v1/signup/sign/', 'aramo_platform_admin'],
-    ['/v1/tenant/domain-verification', 'aramo_ats'],
-    ['/v1/domain-verification/delegate', 'aramo_ats'],
-    // SUBDOMAIN-1 (LOCKED) S-3 — the owner chooses the organization's Aramo address.
-    ['/v1/tenant/subdomain', 'aramo_ats'],
+    // Domain-Enforcement P3 §4 / SUBDOMAIN-1 S-3 — the organization exceptions, served by
+    // org-service since Phase 3 (LOCKED) M-6 (no longer ats-service).
+    ['/v1/tenant/domain-verification', 'aramo_org'],
+    ['/v1/domain-verification/delegate', 'aramo_org'],
+    ['/v1/tenant/subdomain', 'aramo_org'],
   ]);
   const signV1 = [...sign.body.matchAll(/location\s+[=~^]*\s*(\/v1[^\s{]*)/g)].map((m) => m[1] ?? '');
   const expected = [...SIGN_V1.keys()];
@@ -778,6 +806,9 @@ function mutations(): Mutation[] {
   out.push(T('no resolver', '(w) the Docker DNS resolver', (t) => swap(t, 'resolver 127.0.0.11 valid=10s ipv6=off;', '#resolver removed', 'no resolver')));
   out.push(T('proxy_pass with a URI part', '(w) every proxy_pass must target', (t) => swapInLocation(t, '/v1/sign/inbox', 'proxy_pass http://aramo_sign;', 'proxy_pass http://aramo_sign/;', 'uri part')));
   out.push({ name: 'floating nginx tag', tag: '(w) every nginx stage must be pinned', apply: (i) => ({ ...i, dockerfile: i.dockerfile.replace('FROM nginx:1.30.8-alpine AS runtime', 'FROM nginx:stable-alpine AS runtime') }) });
+  // (x) — an organization route sent back to ats-service, or missing, must fail.
+  out.push(T('org users back to ats', '(x) tenant host /v1/tenant/users must proxy_pass to aramo_org', (t) => swap(t, 'location /v1/tenant/users {\n    proxy_pass http://aramo_org;', 'location /v1/tenant/users {\n    proxy_pass http://aramo_ats;', 'users upstream')));
+  out.push(T('org teams missing', '(x) tenant host must route /v1/teams', (t) => swap(t, 'location /v1/teams {', 'location /v1/teamz {', 'teams location')));
   // (n) — one negative per rate-limited location: drop its limit_req line.
   for (const [path, zone] of SIGN_LIMITS) {
     out.push(T(`unlimited ${path}`, `(n) ${path}`, (t) => swapInLocation(t, path, `limit_req zone=${zone}`, '#limit_req_removed', path)));

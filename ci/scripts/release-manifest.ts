@@ -34,6 +34,8 @@ export const REQUIRED_COMPONENTS = [
   'ats-service',
   'auth-service',
   'nginx',
+  // Phase 3 (LOCKED) R-1 / D-b — the organization service image.
+  'org-service',
   'platform-admin',
   'sign-service',
   'talent-intelligence-service',
