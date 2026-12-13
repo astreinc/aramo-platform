@@ -96,6 +96,12 @@ export const FEATURE_AVAILABILITY: Readonly<Record<string, FeatureAvailability>>
   'sign.cloud_onedrive': 'NOT_AVAILABLE',
   'sign.cloud_dropbox': 'NOT_AVAILABLE',
   'sign.cloud_box': 'NOT_AVAILABLE',
+  // Aramo-Org-Microsoft-SharePoint-Phase-3-Directive-v1_0-LOCKED R-8 — SharePoint for an organization
+  // (filing library, picker source, the Sign admin setting). Built dark like OneDrive: it moves to
+  // AVAILABLE only with a separate PO authorization (preview first). It also needs the organization's
+  // Microsoft 365 connection (org-service, ORG_MICROSOFT_ENABLED) and, for filing,
+  // SIGN_SHAREPOINT_FILING_ENABLED=1 on sign-service.
+  'sign.cloud_sharepoint': 'NOT_AVAILABLE',
   // Aramo-Sign-Public-API-Phase-1-Directive-v1_0-LOCKED R-7 — the public API and webhooks for
   // other applications. AVAILABLE as built; no plan includes them until the PO entitles plans
   // in the CCP console, and third-party use also needs SIGN_PUBLIC_API_ENABLED=1 (R-9).
@@ -121,6 +127,9 @@ export const FEATURE_PREVIEW: Readonly<Record<string, boolean>> = {
   // tenant + personal Microsoft accounts); work accounts in other organizations need Microsoft
   // publisher verification before the app can go to everyone.
   'sign.cloud_onedrive': true,
+  // SharePoint (Org Microsoft SharePoint Phase 3 R-8): through the product-neutral "Aramo" Entra
+  // app, in preview until its publisher verification completes.
+  'sign.cloud_sharepoint': true,
 };
 
 /** Unknown keys are not available (never advertise what is not registered). */
