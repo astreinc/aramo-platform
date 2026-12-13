@@ -156,6 +156,37 @@ export class EsignRepository {
     return eventHash;
   }
 
+  // Public API Phase 1 (R-3) — the envelopes one integration may list: those it created (this
+  // installation, or — before installations existed — its application key with no installation),
+  // optionally only the caller's own; newest change first, keyset-paginated on (updated_at, id).
+  async listForIntegration(input: {
+    tenant_id: string;
+    installation_id: string;
+    application_key: string;
+    created_by?: string;
+    statuses?: readonly string[];
+    updated_since?: Date;
+    after?: { updated_at: Date; id: string };
+    limit: number;
+  }) {
+    return this.prisma.signatureEnvelope.findMany({
+      where: {
+        tenant_id: input.tenant_id,
+        deleted_at: null,
+        AND: [
+          { OR: [{ installation_id: input.installation_id }, { installation_id: null, source_application: input.application_key }] },
+          ...(input.after !== undefined ? [{ OR: [{ updated_at: { lt: input.after.updated_at } }, { updated_at: input.after.updated_at, id: { lt: input.after.id } }] }] : []),
+        ],
+        ...(input.created_by !== undefined ? { created_by: input.created_by } : {}),
+        ...(input.statuses !== undefined && input.statuses.length > 0 ? { status: { in: [...input.statuses] } } : {}),
+        ...(input.updated_since !== undefined ? { updated_at: { gte: input.updated_since } } : {}),
+      },
+      orderBy: [{ updated_at: 'desc' }, { id: 'desc' }],
+      take: input.limit,
+      select: { id: true, subject: true, status: true, created_by: true, created_at: true, updated_at: true, sent_at: true, completed_at: true },
+    });
+  }
+
   async createEnvelope(input: CreateEnvelopeInput) {
     const id = randomUUID();
     return this.prisma.$transaction(async (tx) => {

@@ -51,6 +51,13 @@ import { MAX_SIGNERS, ROUTING_MODES, SenderEnvelopeService, selfSignSingleRecipi
 // launch gate: the Free plan never gets templates (Catalog v2 P-6), nor a subscription that
 // does not send. The launch gate itself (sign.templates NOT_AVAILABLE) is unchanged.
 
+
+// Public API Phase 1 (R-3) — the calling application's provenance for an API-created draft.
+export interface DraftProvenance {
+  source_application: string;
+  installation_id: string;
+  origin_actor_kind: 'USER' | 'APPLICATION';
+}
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const EMAIL_RE = EMAIL_PATTERN;
 const IDEMPOTENCY_KEY_RE = /^[A-Za-z0-9_-]{8,128}$/;
@@ -212,7 +219,8 @@ export class SenderTemplatesService {
     return { ...preview, letterhead: { ...letterhead, organization_name: await this.context.personalLabelOf(auth.sub) } };
   }
 
-  async createEnvelope(auth: AuthContextType, body: FromTemplateBody, requestId: string) {
+  // Public API Phase 1 (R-3) — `provenance` is set only by the Sign API (the calling application).
+  async createEnvelope(auth: AuthContextType, body: FromTemplateBody, requestId: string, provenance?: DraftProvenance) {
     await this.assertMayUse(auth, requestId);
     if (!auth.scopes.includes(ESIGN_CREATE_SCOPE)) {
       throw new AramoError('INSUFFICIENT_PERMISSIONS', 'You cannot create envelopes', 403, { requestId, details: { missing_scopes: [ESIGN_CREATE_SCOPE] } });
@@ -240,13 +248,13 @@ export class SenderTemplatesService {
     // M-A12 W1-A — self mode: the template's signer role is bound to the caller.
     const mode = body?.mode ?? 'standard';
     if (mode !== 'standard' && mode !== 'self') throw bad(requestId, 'mode must be standard or self', { field: 'mode', reason: 'invalid_mode' });
-    if (mode === 'self') return this.createSelf(auth, { template_id, values, subject, idempotency_key, body }, requestId);
+    if (mode === 'self') return this.createSelf(auth, { template_id, values, subject, idempotency_key, body, provenance }, requestId);
     // M-A6 §3.5 — `recipients` (multi-role) and the single `signer` are mutually exclusive.
     const multi = (body?.recipients !== undefined && body.recipients !== null) || (body?.cc !== undefined && body.cc !== null);
     if (multi && body?.signer !== undefined && body.signer !== null) {
       throw bad(requestId, 'Use either signer or recipients, not both', { field: 'recipients', reason: 'signer_and_recipients' });
     }
-    if (multi) return this.createMultiRole(auth, { template_id, values, subject, idempotency_key, body }, requestId);
+    if (multi) return this.createMultiRole(auth, { template_id, values, subject, idempotency_key, body, provenance }, requestId);
     if (body?.routing_mode !== undefined || body?.message !== undefined) {
       throw bad(requestId, 'routing_mode and message apply to recipients', { field: 'recipients', reason: 'recipients_required' });
     }
@@ -288,6 +296,7 @@ export class SenderTemplatesService {
     // 2. A Sign console draft holding the frozen revision as its CORE_REF source.
     const title = rendered.title.slice(0, MAX_TITLE);
     const env = await this.repo.createDraft({
+      ...(provenance !== undefined ? { provenance } : {}),
       tenant_id: auth.tenant_id,
       subject: subject ?? title,
       created_by: auth.sub,
@@ -350,7 +359,7 @@ export class SenderTemplatesService {
   // role is refused 422 self_sign_single_recipient (before any envelope is created).
   private async createSelf(
     auth: AuthContextType,
-    input: { template_id: string; values: Record<string, string>; subject: string | undefined; idempotency_key: string; body: FromTemplateBody },
+    input: { template_id: string; values: Record<string, string>; subject: string | undefined; idempotency_key: string; body: FromTemplateBody; provenance?: DraftProvenance | undefined },
     requestId: string,
   ) {
     const { body } = input;
@@ -387,6 +396,7 @@ export class SenderTemplatesService {
 
     const title = rendered.title.slice(0, MAX_TITLE);
     const env = await this.repo.createDraft({
+      ...(input.provenance !== undefined ? { provenance: input.provenance } : {}),
       tenant_id: auth.tenant_id,
       subject: (input.subject ?? rendered.signing?.default_subject ?? title).slice(0, MAX_TITLE),
       created_by: auth.sub,
@@ -458,7 +468,7 @@ export class SenderTemplatesService {
   // template's roles are read from the Documents list (the same set the user chose from).
   private async createMultiRole(
     auth: AuthContextType,
-    input: { template_id: string; values: Record<string, string>; subject: string | undefined; idempotency_key: string; body: FromTemplateBody },
+    input: { template_id: string; values: Record<string, string>; subject: string | undefined; idempotency_key: string; body: FromTemplateBody; provenance?: DraftProvenance | undefined },
     requestId: string,
   ) {
     const { body } = input;
@@ -519,6 +529,7 @@ export class SenderTemplatesService {
 
     const title = rendered.title.slice(0, MAX_TITLE);
     const env = await this.repo.createDraft({
+      ...(input.provenance !== undefined ? { provenance: input.provenance } : {}),
       tenant_id: auth.tenant_id,
       subject: (input.subject ?? signing?.default_subject ?? title).slice(0, MAX_TITLE),
       created_by: auth.sub,

@@ -8,6 +8,7 @@ import {
   type DocumentStoragePort,
   EnvelopeNotFoundError,
   EsignRepository,
+  EsignSenderRepository,
   RETENTION_DAYS_MAX,
   RETENTION_DAYS_MIN,
   SignPurgeRepository,
@@ -25,6 +26,7 @@ import { AramoSignStorageGate } from '../billing/aramo-sign-storage.gate.js';
 import { type CreatedDocumentRef, type CreatedSignerRef, resolveAndValidateFields } from '../envelope-field-mapper.js';
 import { NativeAramoSignatureProvider } from '../native-aramo-signature.provider.js';
 import { SignPurgeService } from '../retention/sign-purge.service.js';
+import { SenderTemplatesService, type FromTemplateBody } from '../sender/sender-templates.service.js';
 
 import type { SignIntegrationContext } from './sign-api.guard.js';
 
@@ -58,6 +60,44 @@ function bad(requestId: string, message: string, details?: Record<string, unknow
   return new AramoError('VALIDATION_ERROR', message, 400, { requestId, ...(details !== undefined ? { details } : {}) });
 }
 
+// The recipient rules of the Sign API (create and replace): a name and a valid email each,
+// no repeated email, signing positions exactly 1..N.
+function normalizeSigners(raw_signers: unknown, requestId: string): { name: string; email: string; signing_order: number }[] {
+  if (!Array.isArray(raw_signers) || raw_signers.length === 0 || raw_signers.length > MAX_SIGNERS) throw bad(requestId, `signers: 1 to ${MAX_SIGNERS} required`);
+  const signers = (raw_signers as unknown[]).map((raw: unknown, i: number) => {
+    const o = (raw ?? {}) as Record<string, unknown>;
+    const name = typeof o['name'] === 'string' ? o['name'].trim() : '';
+    const email = typeof o['email'] === 'string' ? o['email'].trim() : '';
+    if (name === '' || name.length > MAX_TITLE) throw bad(requestId, `signer ${i + 1} needs a name`, { index: i });
+    if (!EMAIL_RE.test(email) || email.length > 254) throw bad(requestId, `signer ${i + 1} needs a valid email`, { index: i });
+    const order = o['signing_order'] === undefined ? i + 1 : o['signing_order'];
+    if (typeof order !== 'number' || !Number.isInteger(order) || order < 1) throw bad(requestId, `signer ${i + 1}: signing_order must be a positive integer`, { index: i });
+    return { name, email, signing_order: order };
+  });
+  // Multi-Signer §6 — refused before any write: a repeated email, and signing
+  // positions that are not exactly 1..N (unique and contiguous).
+  const emails = new Set<string>();
+  for (const [i, s] of signers.entries()) {
+    const k = s.email.toLowerCase();
+    if (emails.has(k)) throw bad(requestId, `signer ${i + 1} repeats an email already on this envelope`, { index: i, reason: 'duplicate_signer_email' });
+    emails.add(k);
+  }
+  const orders = signers.map((s) => s.signing_order).sort((a, b) => a - b);
+  if (orders.some((o, i) => o !== i + 1)) throw bad(requestId, 'signing_order values must be 1 to N with no gaps or repeats', { reason: 'invalid_signing_order' });
+  return signers;
+}
+
+const LIST_LIMIT_MAX = 100;
+const STATUSES = new Set(['DRAFT', 'SENT', 'IN_PROGRESS', 'COMPLETED', 'DECLINED', 'VOIDED', 'EXPIRED']);
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export interface ListQuery {
+  status?: unknown;
+  updated_since?: unknown;
+  cursor?: unknown;
+  limit?: unknown;
+}
+
 @Injectable()
 export class SignApiService {
   private readonly safePdf = new SafePdfPipeline();
@@ -72,6 +112,9 @@ export class SignApiService {
     // and the envelope's purge state. Optional: absent in tests that do not wire it.
     @Optional() private readonly purges?: SignPurgeRepository,
     @Optional() private readonly purgeEngine?: SignPurgeService,
+    // Public API Phase 1 (R-3) — templates and draft editing reuse the Sign rules in place.
+    @Optional() private readonly templates?: SenderTemplatesService,
+    @Optional() private readonly drafts?: EsignSenderRepository,
   ) {}
 
   // D-12 — the Sign-owned availability contract (replaces direct subscription reads).
@@ -241,26 +284,7 @@ export class SignApiService {
       throw new AramoError('INSUFFICIENT_PERMISSIONS', 'Sending needs sign:envelope:send', 403, { requestId, details: { missing_scopes: [ESIGN_SCOPE.ENVELOPE_SEND] } });
     }
 
-    const signers = body.signers.map((raw: unknown, i: number) => {
-      const o = (raw ?? {}) as Record<string, unknown>;
-      const name = typeof o['name'] === 'string' ? o['name'].trim() : '';
-      const email = typeof o['email'] === 'string' ? o['email'].trim() : '';
-      if (name === '' || name.length > MAX_TITLE) throw bad(requestId, `signer ${i + 1} needs a name`, { index: i });
-      if (!EMAIL_RE.test(email) || email.length > 254) throw bad(requestId, `signer ${i + 1} needs a valid email`, { index: i });
-      const order = o['signing_order'] === undefined ? i + 1 : o['signing_order'];
-      if (typeof order !== 'number' || !Number.isInteger(order) || order < 1) throw bad(requestId, `signer ${i + 1}: signing_order must be a positive integer`, { index: i });
-      return { name, email, signing_order: order };
-    });
-    // Multi-Signer §6 — refused before any write: a repeated email, and signing
-    // positions that are not exactly 1..N (unique and contiguous).
-    const emails = new Set<string>();
-    for (const [i, s] of signers.entries()) {
-      const k = s.email.toLowerCase();
-      if (emails.has(k)) throw bad(requestId, `signer ${i + 1} repeats an email already on this envelope`, { index: i, reason: 'duplicate_signer_email' });
-      emails.add(k);
-    }
-    const orders = signers.map((s) => s.signing_order).sort((a, b) => a - b);
-    if (orders.some((o, i) => o !== i + 1)) throw bad(requestId, 'signing_order values must be 1 to N with no gaps or repeats', { reason: 'invalid_signing_order' });
+    const signers = normalizeSigners(body.signers, requestId);
     if (body.routing_mode !== undefined && body.routing_mode !== 'PARALLEL' && body.routing_mode !== 'SEQUENTIAL') {
       throw bad(requestId, 'routing_mode must be PARALLEL or SEQUENTIAL', { field: 'routing_mode' });
     }
@@ -394,4 +418,147 @@ export class SignApiService {
     // attached files removed across the uploaded documents is one optional member (only ≥ 1).
     return attachmentsRemoved > 0 ? { ...summary, attachments_removed: attachmentsRemoved } : summary;
   }
+
+  // ── Public API Phase 1 (R-3) ────────────────────────────────────────────────
+
+  // The envelopes this integration created (installation isolation), the caller's own unless
+  // it holds sign:envelope:read:all; filter by status and updated_since; cursor pagination.
+  async list(auth: AuthContextType, integ: SignIntegrationContext, q: ListQuery, requestId: string) {
+    this.assertNotEventGrant(integ, requestId);
+    const statuses = typeof q.status === 'string' && q.status !== '' ? q.status.split(',').map((x) => x.trim().toUpperCase()) : [];
+    if (statuses.some((x) => !STATUSES.has(x))) throw bad(requestId, 'status must be a comma-separated list of envelope statuses', { field: 'status' });
+    let updated_since: Date | undefined;
+    if (q.updated_since !== undefined) {
+      updated_since = typeof q.updated_since === 'string' ? new Date(q.updated_since) : new Date(NaN);
+      if (Number.isNaN(updated_since.getTime())) throw bad(requestId, 'updated_since must be an ISO 8601 date-time', { field: 'updated_since' });
+    }
+    const limit = q.limit === undefined ? 25 : Number(q.limit);
+    if (!Number.isInteger(limit) || limit < 1 || limit > LIST_LIMIT_MAX) throw bad(requestId, `limit must be 1 to ${LIST_LIMIT_MAX}`, { field: 'limit' });
+    let after: { updated_at: Date; id: string } | undefined;
+    if (q.cursor !== undefined) {
+      try {
+        const [t, id] = Buffer.from(String(q.cursor), 'base64url').toString('utf8').split('|');
+        const at = new Date(t ?? '');
+        if (Number.isNaN(at.getTime()) || id === undefined || !UUID_RE.test(id)) throw new Error('bad');
+        after = { updated_at: at, id };
+      } catch {
+        throw bad(requestId, 'cursor is not valid', { field: 'cursor' });
+      }
+    }
+    const rows = await this.repo.listForIntegration({
+      tenant_id: auth.tenant_id,
+      installation_id: integ.installation_id,
+      application_key: integ.application_key,
+      ...(auth.scopes.includes(ESIGN_SCOPE.ENVELOPE_READ_ALL) ? {} : { created_by: auth.sub }),
+      statuses,
+      ...(updated_since !== undefined ? { updated_since } : {}),
+      ...(after !== undefined ? { after } : {}),
+      limit: limit + 1,
+    });
+    const page = rows.slice(0, limit);
+    const last = page[page.length - 1];
+    return {
+      items: page.map((e) => ({
+        envelope_id: e.id,
+        subject: e.subject,
+        status: e.status,
+        created_at: e.created_at.toISOString(),
+        updated_at: e.updated_at.toISOString(),
+        sent_at: e.sent_at?.toISOString() ?? null,
+        completed_at: e.completed_at?.toISOString() ?? null,
+      })),
+      next_cursor: rows.length > limit && last !== undefined ? Buffer.from(`${last.updated_at.toISOString()}|${last.id}`, 'utf8').toString('base64url') : null,
+    };
+  }
+
+  // Templates: the Sign rule (launch availability, plan) applies as in the workspace. The API
+  // permission to use them is sign:envelope:create (R-3; no new scope in Phase 1).
+  async listTemplates(auth: AuthContextType, integ: SignIntegrationContext, requestId: string) {
+    this.assertNotEventGrant(integ, requestId);
+    return this.templatesService(requestId).list(withTemplateUse(auth), requestId);
+  }
+
+  // A draft from a template, acting as the user (USER mode). The draft carries the calling
+  // application's provenance, so this integration can keep working on it.
+  async createFromTemplate(auth: AuthContextType, integ: SignIntegrationContext, body: FromTemplateBody, requestId: string) {
+    this.assertNotEventGrant(integ, requestId);
+    if (integ.mode !== 'USER') {
+      throw new AramoError('INSUFFICIENT_PERMISSIONS', 'Creating from a template acts as a user; use a user token', 403, { requestId, details: { reason: 'user_mode_required' } });
+    }
+    return this.templatesService(requestId).createEnvelope(withTemplateUse(auth), body ?? {}, requestId, {
+      source_application: integ.application_key,
+      installation_id: integ.installation_id,
+      origin_actor_kind: 'USER',
+    });
+  }
+
+  // Replace a draft's recipients (signers in signing order), with the same rules as create.
+  async replaceRecipients(auth: AuthContextType, integ: SignIntegrationContext, id: string, body: { signers?: unknown }, requestId: string) {
+    const env = await this.changeable(auth, integ, id, requestId);
+    if (env.status !== 'DRAFT') throw new AramoError('ENVELOPE_ILLEGAL_TRANSITION', 'Only a draft can change its recipients', 409, { requestId, details: { reason: 'not_draft' } });
+    const signers = normalizeSigners(body?.signers, requestId).sort((a, b) => a.signing_order - b.signing_order);
+    await this.draftsRepo(requestId).replaceDraftRecipients({ tenant_id: auth.tenant_id, envelope_id: id, recipients: signers.map((x) => ({ name: x.name, email: x.email })) });
+    return this.provider.getEnvelope(auth.tenant_id, id);
+  }
+
+  // Add one PDF to a draft: the same safety gate, attachment removal and form flattening as create.
+  async addDocument(auth: AuthContextType, integ: SignIntegrationContext, id: string, body: { title?: unknown; filename?: unknown; content_base64?: unknown }, requestId: string) {
+    const env = await this.changeable(auth, integ, id, requestId);
+    if (env.status !== 'DRAFT') throw new AramoError('ENVELOPE_ILLEGAL_TRANSITION', 'Only a draft can take documents', 409, { requestId, details: { reason: 'not_draft' } });
+    if (typeof body?.content_base64 !== 'string' || body.content_base64.length === 0) throw bad(requestId, 'content_base64 (a PDF) is required', { field: 'content_base64' });
+    let accepted: Uint8Array;
+    let attachments_removed = 0;
+    try {
+      const out = await this.safePdf.acceptRemovingAttachments(new Uint8Array(Buffer.from(body.content_base64, 'base64')));
+      accepted = out.bytes;
+      attachments_removed = out.attachments_removed;
+    } catch (e) {
+      if (e instanceof UnsafePdfError) throw bad(requestId, `the document can't be used: ${e.message}`, { reason: 'unsafe_pdf', pdf_problem: e.problem });
+      throw e;
+    }
+    accepted = (await flattenPdfForm(accepted, { keepSigned: true })).bytes;
+    const pdf = await PDFDocument.load(accepted);
+    const title = (typeof body.title === 'string' && body.title.trim() !== '' ? body.title.trim() : 'Document').slice(0, MAX_TITLE);
+    const filename = typeof body.filename === 'string' && body.filename !== '' ? body.filename.slice(0, 200) : 'document.pdf';
+    const object_id = randomUUID();
+    const key = this.storage.plannedSourceKey?.(auth.tenant_id, id, object_id) ?? `esign/source/${auth.tenant_id}/${id}/${object_id}`;
+    await this.storageGate.reserveUpload(auth.tenant_id, key, accepted.byteLength, requestId);
+    try {
+      const stored = await this.storage.putOwnedSource({ tenant_id: auth.tenant_id, envelope_id: id, filename, content_type: 'application/pdf', bytes: accepted, object_id });
+      const row = await this.draftsRepo(requestId).addDraftDocument({
+        tenant_id: auth.tenant_id,
+        envelope_id: id,
+        actor_ref: auth.sub,
+        title,
+        source_object_key: stored.source_object_key,
+        content_type: 'application/pdf',
+        byte_size: stored.byte_size,
+        source_sha256: stored.source_sha256,
+        pages: pdf.getPages().map((p) => ({ width: p.getWidth(), height: p.getHeight() })),
+        ...(attachments_removed > 0 ? { attachments_removed } : {}),
+      });
+      return { envelope_document_id: row.id, title, page_count: pdf.getPageCount(), ...(attachments_removed > 0 ? { attachments_removed } : {}) };
+    } catch (e) {
+      await this.storageGate.release(auth.tenant_id, key).catch(() => undefined);
+      throw e;
+    }
+  }
+
+  private templatesService(requestId: string): SenderTemplatesService {
+    if (this.templates === undefined) throw new AramoError('ESIGN_FEATURE_NOT_AVAILABLE', 'Templates are not available', 503, { requestId, details: { reason: 'templates_unavailable' } });
+    return this.templates;
+  }
+
+  private draftsRepo(requestId: string): EsignSenderRepository {
+    if (this.drafts === undefined) throw new AramoError('ESIGN_FEATURE_NOT_AVAILABLE', 'Draft editing is not available', 503, { requestId, details: { reason: 'drafts_unavailable' } });
+    return this.drafts;
+  }
+}
+
+// R-3 — a token with sign:envelope:create may use the organization's templates (the workspace
+// expresses the same permission as document_template:read).
+function withTemplateUse(auth: AuthContextType): AuthContextType {
+  return auth.scopes.includes(ESIGN_SCOPE.ENVELOPE_CREATE) && !auth.scopes.includes('document_template:read')
+    ? { ...auth, scopes: [...auth.scopes, 'document_template:read'] }
+    : auth;
 }

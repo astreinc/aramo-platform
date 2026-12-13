@@ -115,6 +115,7 @@ import { SignTokenService } from './integrations/sign-token.service.js';
 import { SignConnectedAppsController, SignOAuthAuthorizeController } from './integrations/oauth-authorize.controller.js';
 import { SignOAuthAuthorizeService } from './integrations/oauth-authorize.service.js';
 import { SignPublicApiGate } from './integrations/public-api.gate.js';
+import { SignApiIdempotency } from './integrations/api-idempotency.js';
 import { SignApiHousekeeping } from './integrations/housekeeping.js';
 import { SignApiRateLimiter } from './integrations/rate-limit.js';
 import { SignUserGrantTokenService } from './integrations/user-grant-token.service.js';
@@ -397,6 +398,7 @@ import { StripeConnectPaymentProvider } from './payments/stripe-connect-payment.
     SignPublicApiGate,
     SignApiRateLimiter,
     SignApiHousekeeping,
+    SignApiIdempotency,
     SignOAuthAuthorizeService,
     SignUserGrantTokenService,
     SignApiService,

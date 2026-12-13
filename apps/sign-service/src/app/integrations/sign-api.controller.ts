@@ -5,8 +5,10 @@ import { AuthContext, type AuthContextType } from '@aramo/auth';
 import { ESIGN_SCOPE } from '@aramo/identity';
 
 import { toHttp } from '../esign-http.controller.js';
+import type { FromTemplateBody } from '../sender/sender-templates.service.js';
 
-import { type CreateBody, SignApiService } from './sign-api.service.js';
+import { SignApiIdempotency } from './api-idempotency.js';
+import { type CreateBody, type ListQuery, SignApiService } from './sign-api.service.js';
 import { SignApiBoundary, type SignApiRequest, type SignIntegrationContext } from './sign-api.guard.js';
 import { SignTokenService, type TokenRequest } from './sign-token.service.js';
 import { SIGN_TOKEN_LIMIT_PER_MINUTE, SignApiRateLimiter } from './rate-limit.js';
@@ -67,7 +69,10 @@ export class SignOAuthController {
 @Controller('v1/sign/api')
 @UseFilters(AramoExceptionFilter)
 export class SignApiController {
-  constructor(private readonly api: SignApiService) {}
+  constructor(
+    private readonly api: SignApiService,
+    private readonly idempotency: SignApiIdempotency,
+  ) {}
 
   private async run<T>(requestId: string, fn: () => Promise<T>): Promise<T> {
     try {
@@ -75,6 +80,17 @@ export class SignApiController {
     } catch (e) {
       throw toHttp(e, requestId);
     }
+  }
+
+  // Public API Phase 1 (R-3) — a POST with an Idempotency-Key replays its first response.
+  private once<T>(req: SignApiRequest, auth: AuthContextType, requestId: string, operation: string, request: unknown, status: number, fn: () => Promise<T>): Promise<T> {
+    const key = req.header('idempotency-key');
+    return this.run(requestId, () =>
+      this.idempotency.run(
+        { key, tenant_id: auth.tenant_id, actor_id: auth.sub, installation_id: integration(req, requestId).installation_id, operation, request, requestId, status },
+        fn,
+      ),
+    );
   }
 
   // Retention and Purge directive (ebd41d99) W1 — the tenant retention setting over the API.
@@ -100,7 +116,46 @@ export class SignApiController {
   @HttpCode(HttpStatus.CREATED)
   @SignApiBoundary(ESIGN_SCOPE.ENVELOPE_CREATE)
   create(@AuthContext() auth: AuthContextType, @Req() req: SignApiRequest, @RequestId() requestId: string, @Body() body: CreateBody) {
-    return this.run(requestId, () => this.api.create(auth, integration(req, requestId), body ?? {}, requestId));
+    return this.once(req, auth, requestId, 'envelopes.create', body ?? {}, 201, () => this.api.create(auth, integration(req, requestId), body ?? {}, requestId));
+  }
+
+  // Public API Phase 1 (R-3) — list, templates, create from a template, recipients, documents.
+  @Get('envelopes')
+  @SignApiBoundary(ESIGN_SCOPE.ENVELOPE_READ)
+  list(@AuthContext() auth: AuthContextType, @Req() req: SignApiRequest, @RequestId() requestId: string, @Query() query: ListQuery) {
+    return this.run(requestId, () => this.api.list(auth, integration(req, requestId), query ?? {}, requestId));
+  }
+
+  @Get('templates')
+  @SignApiBoundary(ESIGN_SCOPE.ENVELOPE_CREATE)
+  templates(@AuthContext() auth: AuthContextType, @Req() req: SignApiRequest, @RequestId() requestId: string) {
+    return this.run(requestId, () => this.api.listTemplates(auth, integration(req, requestId), requestId));
+  }
+
+  @Post('envelopes/from-template')
+  @HttpCode(HttpStatus.CREATED)
+  @SignApiBoundary(ESIGN_SCOPE.ENVELOPE_CREATE)
+  fromTemplate(@AuthContext() auth: AuthContextType, @Req() req: SignApiRequest, @RequestId() requestId: string, @Body() body: FromTemplateBody) {
+    return this.once(req, auth, requestId, 'envelopes.from-template', body ?? {}, 201, () => this.api.createFromTemplate(auth, integration(req, requestId), body ?? {}, requestId));
+  }
+
+  @Put('envelopes/:id/recipients')
+  @SignApiBoundary(ESIGN_SCOPE.ENVELOPE_CREATE)
+  recipients(@AuthContext() auth: AuthContextType, @Req() req: SignApiRequest, @RequestId() requestId: string, @Param('id') id: string, @Body() body: { signers?: unknown }) {
+    return this.run(requestId, () => this.api.replaceRecipients(auth, integration(req, requestId), id, body ?? {}, requestId));
+  }
+
+  @Post('envelopes/:id/documents')
+  @HttpCode(HttpStatus.CREATED)
+  @SignApiBoundary(ESIGN_SCOPE.ENVELOPE_CREATE)
+  addDocument(
+    @AuthContext() auth: AuthContextType,
+    @Req() req: SignApiRequest,
+    @RequestId() requestId: string,
+    @Param('id') id: string,
+    @Body() body: { title?: unknown; filename?: unknown; content_base64?: unknown },
+  ) {
+    return this.once(req, auth, requestId, `envelopes.${id}.documents`, body ?? {}, 201, () => this.api.addDocument(auth, integration(req, requestId), id, body ?? {}, requestId));
   }
 
   // Declared before `:id` so the literal path is not shadowed.
@@ -141,20 +196,20 @@ export class SignApiController {
   @HttpCode(HttpStatus.OK)
   @SignApiBoundary(ESIGN_SCOPE.ENVELOPE_SEND)
   send(@AuthContext() auth: AuthContextType, @Req() req: SignApiRequest, @RequestId() requestId: string, @Param('id') id: string) {
-    return this.run(requestId, () => this.api.send(auth, integration(req, requestId), id, requestId));
+    return this.once(req, auth, requestId, `envelopes.${id}.send`, {}, 200, () => this.api.send(auth, integration(req, requestId), id, requestId));
   }
 
   @Post('envelopes/:id/remind')
   @HttpCode(HttpStatus.OK)
   @SignApiBoundary(ESIGN_SCOPE.ENVELOPE_SEND)
   remind(@AuthContext() auth: AuthContextType, @Req() req: SignApiRequest, @RequestId() requestId: string, @Param('id') id: string, @Body() body: { signer_id?: unknown } = {}) {
-    return this.run(requestId, () => this.api.remind(auth, integration(req, requestId), id, requestId, body?.signer_id));
+    return this.once(req, auth, requestId, `envelopes.${id}.remind`, body ?? {}, 200, () => this.api.remind(auth, integration(req, requestId), id, requestId, body?.signer_id));
   }
 
   @Post('envelopes/:id/void')
   @HttpCode(HttpStatus.OK)
   @SignApiBoundary(ESIGN_SCOPE.ENVELOPE_SEND)
   void(@AuthContext() auth: AuthContextType, @Req() req: SignApiRequest, @RequestId() requestId: string, @Param('id') id: string, @Body() body: { reason?: unknown }) {
-    return this.run(requestId, () => this.api.void(auth, integration(req, requestId), id, body?.reason, requestId));
+    return this.once(req, auth, requestId, `envelopes.${id}.void`, body ?? {}, 200, () => this.api.void(auth, integration(req, requestId), id, body?.reason, requestId));
   }
 }

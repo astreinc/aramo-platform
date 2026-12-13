@@ -461,13 +461,24 @@ export class EsignSenderRepository {
 
   // ── DRAFT authoring writes ─────────────────────────────────────────────────
 
-  async createDraft(input: { tenant_id: string; subject: string; created_by: string; template_ref?: string; template_version_ref?: string; envelope_mode?: 'STANDARD' | 'SELF' }) {
+  async createDraft(input: {
+    tenant_id: string;
+    subject: string;
+    created_by: string;
+    template_ref?: string;
+    template_version_ref?: string;
+    envelope_mode?: 'STANDARD' | 'SELF';
+    // Public API Phase 1 (R-3) — a draft created through the Sign API carries the calling
+    // application's provenance (so that application, and only it, can keep working on it).
+    provenance?: { source_application: string; installation_id: string; origin_actor_kind: 'USER' | 'APPLICATION' };
+  }) {
     return this.repo.createEnvelope({
       tenant_id: input.tenant_id,
       subject: input.subject,
       execution_mode: 'SINGLE_SIGNATURE',
       created_by: input.created_by,
-      source_application: 'aramo-sign',
+      source_application: input.provenance?.source_application ?? 'aramo-sign',
+      ...(input.provenance !== undefined ? { installation_id: input.provenance.installation_id, origin_actor_kind: input.provenance.origin_actor_kind } : {}),
       // M-A12 W1-A — a self-sign draft (the caller is its one recipient).
       ...(input.envelope_mode === 'SELF' ? { envelope_mode: 'SELF' as const } : {}),
       // M-A6 §3.6 — a from-template draft records the template + exact version (written once).
