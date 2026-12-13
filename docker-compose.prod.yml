@@ -1125,6 +1125,13 @@ services:
       # that needs it is refused (fail closed, 503).
       - ATS_SERVICE_URL=${ATS_SERVICE_URL:-http://ats-service:3000}
       - ORG_S2S_SIGNING_SECRET
+      # Phase 3b R-3 / R-5 / R-8 — the organization Microsoft 365 connection. Unset switch ⇒ dark
+      # (status available:false, writes and the Sign token endpoint 503). The "Aramo" app certificate
+      # is read from Secrets Manager aramo/${ARAMO_ENV}/org/microsoft-app (AWS_REGION + the box-wide
+      # AWS credentials above), never from env or disk.
+      - ORG_MICROSOFT_ENABLED
+      - ORG_MICROSOFT_CLIENT_ID
+      - ORG_MICROSOFT_PUBLIC_BASE_URL=${ORG_MICROSOFT_PUBLIC_BASE_URL:-https://sign.aramo.ai}
     depends_on:
       postgres:
         condition: service_healthy
