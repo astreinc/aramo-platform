@@ -84,7 +84,7 @@ describe('ats-web → GET /v1/pipelines', () => {
       })
       .willRespondWith(200, (b) => {
         // Requisition-expander enrichment (LOCKED Aramo-Requisition-Expander-
-        // Talent-Rate-Columns v1.0). apps/api composes these five fields onto
+        // Talent-Rate-Columns v1.0). apps/ats-service composes these five fields onto
         // the LIST read only (never create/transition). The verifying recruiter
         // token holds talent:read (existence gate open) and the state seeds a
         // contacting-granted talent, so all five are disclosed non-null here —

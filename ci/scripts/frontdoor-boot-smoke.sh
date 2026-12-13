@@ -60,7 +60,7 @@ exec /docker-entrypoint.sh nginx -g '\''daemon off;'\'''
 # --- Run: NO NGINX_* env; loopback host-aliases for the known upstreams -------
 # Ruling B — the runtime analogue of the Option C build-time loopback rewrite:
 # nginx resolves literal-hostname upstreams at config-load, and a standalone
-# container has no compose network, so api/auth-service/platform-admin/sign-service
+# container has no compose network, so ats-service/auth-service/platform-admin/sign-service
 # would be "host not found in upstream". These FOUR aliases (the exact upstreams the
 # template proxies — sign-service added by DOC-4 Sign Web) point them at a dead
 # loopback so nginx starts; the smoke
@@ -69,7 +69,7 @@ exec /docker-entrypoint.sh nginx -g '\''daemon off;'\'''
 # it is added here (same property as the Option C name list).
 docker run -d --name "$CONTAINER" \
   -p 127.0.0.1::80 -p 127.0.0.1::443 \
-  --add-host api:127.0.0.1 \
+  --add-host ats-service:127.0.0.1 \
   --add-host auth-service:127.0.0.1 \
   --add-host platform-admin:127.0.0.1 \
   --add-host sign-service:127.0.0.1 \

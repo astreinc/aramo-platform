@@ -26,7 +26,7 @@ export function buildDelegateLink(base: string, rawToken: string): string {
 }
 
 // The delegate page lives in the Aramo Sign application (sign host), where the
-// session-less delegate routes are proxied to apps/api (P3 §4 nginx exception).
+// session-less delegate routes are proxied to apps/ats-service (P3 §4 nginx exception).
 // One origin serves every tenant, Sign-only or not: the delegate has no session,
 // so no tenant host is needed. Resolution mirrors libs/sign signBaseUrl (inlined —
 // libs/identity does not depend on @aramo/sign): ARAMO_SIGN_BASE_URL, then the two

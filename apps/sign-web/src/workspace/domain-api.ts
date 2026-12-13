@@ -1,7 +1,7 @@
 import { apiClient } from '@aramo/fe-foundation';
 
 // Domain-Enforcement P3 (LOCKED) §4/§5 — the organization's email-domain
-// verification, served by apps/api and reached on the Sign host through the
+// verification, served by apps/ats-service and reached on the Sign host through the
 // narrow nginx exception (/v1/tenant/domain-verification and
 // /v1/domain-verification/delegate only).
 //

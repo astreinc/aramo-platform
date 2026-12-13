@@ -16,7 +16,7 @@
 import { NestFactory } from '@nestjs/core';
 import { IdentityRepository, PrismaService } from '@aramo/identity';
 
-import { AppModule } from '../dist/apps/api/src/app.module.js';
+import { AppModule } from '../dist/apps/ats-service/src/app.module.js';
 
 import { assertNonProd } from './seed-e2e-data.lib.js';
 

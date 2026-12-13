@@ -2,11 +2,11 @@ import { Injectable } from '@nestjs/common';
 import { signEsignServiceRequest } from '@aramo/documents-contracts';
 import { type DocumentSourceProviderPort, type DocumentSourceRequest } from '@aramo/sign';
 
-// DOC-4 (R-4-3) — the authorized source-PDF read (sign-service -> apps/api).
+// DOC-4 (R-4-3) — the authorized source-PDF read (sign-service -> apps/ats-service).
 // E-Sign holds no DocumentStoragePort and never touches the documents schema; it
 // fetches the frozen revision bytes for executed-document production and the
 // signer document view over HTTP. Base URL: DOCUMENTS_API_URL (on the box the
-// compose-internal origin http://api:3000).
+// compose-internal origin http://ats-service:3000).
 //
 // ES-2 (Aramo-E-Sign-ES-2-Core-Service-Trust-Implementation-Authorization-v1_0):
 // every request is signed with the shared aramo-sign-s2s-v1 scheme (method + exact

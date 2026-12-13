@@ -5,12 +5,12 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 const { like, uuid, integer } = MatchersV3;
 
-// aramo-core (apps/api) → sign-service contracts.
+// aramo-core (apps/ats-service) → sign-service contracts.
 //
 // Aramo-Sign-Domain-Isolation-Reconciliation-V1-Directive-v1_0-LOCKED §3 H-2 — the legacy
 // unauthenticated provider seam (/v1/sign/envelopes, EsignServiceHttpProvider) is retired:
 // the ATS reaches Aramo Sign only through the authenticated Sign API (below) and the
-// Sign-owned talent-erasure contract (end of file). apps/api never touches the sign schema.
+// Sign-owned talent-erasure contract (end of file). apps/ats-service never touches the sign schema.
 
 const provider = new PactV4({
   consumer: 'aramo-core',
@@ -27,7 +27,7 @@ afterAll(() => undefined);
 // Aramo-Sign-Unified-Product-S6-ATS-Migration-Addendum-v1_0-LOCKED — the ATS
 // (aramo-core) as a client of the authenticated Sign API (SIGN_ATS_TRANSPORT=api).
 //
-// Consumer:  aramo-core   (apps/api: EsignServiceApiProvider + SignApiClient +
+// Consumer:  aramo-core   (apps/ats-service: EsignServiceApiProvider + SignApiClient +
 //                         EsignExecutedArtifactsClient)
 // Provider:  sign-service
 //
@@ -208,7 +208,7 @@ describe('aramo-core → Sign API (API transport)', () => {
 });
 
 // Aramo-Sign-Domain-Isolation-Reconciliation-V1-Directive-v1_0-LOCKED §2 R-3, §4 D-1/D-2 — the
-// Sign-owned talent-erasure contract the ATS erasure engine calls (apps/api
+// Sign-owned talent-erasure contract the ATS erasure engine calls (apps/ats-service
 // SignTalentErasureClient) instead of reading or writing the sign schema. Internal only;
 // authenticated as the first-party aramo-ats Sign API client (HTTP Basic).
 const ATS_BASIC = `Basic ${Buffer.from(`${ATS_CLIENT_ID}:${ATS_CLIENT_SECRET}`, 'utf8').toString('base64')}`;

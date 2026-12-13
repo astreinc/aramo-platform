@@ -7,7 +7,7 @@ import { RequisitionSubmittalEligibilityReader } from './requisition-eligibility
 // libs/submittal-eligibility module — Lane L8-B1. Owns the SubmittalEligibility
 // read surface: the requisition-grain Client Status reader + the neutral pure
 // eligibility port (submittal-eligibility.port.ts — no DI, imported directly)
-// + the serialized slot-consumption raw-SQL the apps/api orchestrator reuses.
+// + the serialized slot-consumption raw-SQL the apps/ats-service orchestrator reuses.
 @Module({
   imports: [AuthModule],
   providers: [PrismaService, RequisitionSubmittalEligibilityReader],

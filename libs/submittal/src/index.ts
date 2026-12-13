@@ -32,7 +32,7 @@ export type { RevokeSubmittalInput } from './lib/submittal.repository.js';
 // M5 PR-8b1 — TalentSubmittalEvent event-log substrate.
 export { TalentSubmittalEventRepository } from './lib/talent-submittal-event.repository.js';
 // Lane 2 / L2-E (SB-5) — the authoritative submitted-history grain the reporting
-// adapter + apps/api enrichment consume.
+// adapter + apps/ats-service enrichment consume.
 export type { SubmittedGrainRow } from './lib/talent-submittal-event.repository.js';
 export type {
   TalentSubmittalEventView,
@@ -50,7 +50,7 @@ export { SUBMITTAL_STATE_VALUES, canTransition as canTransitionSubmittal } from 
 
 // INC-1b (TIP-E2E) — PipelineSiteReader port: the domain-owned contract libs/
 // submittal depends on for server-resolved site + requisition context on the
-// lifecycle mutations (adapter bound in apps/api over the Pipeline domain; no
+// lifecycle mutations (adapter bound in apps/ats-service over the Pipeline domain; no
 // cross-schema SQL in libs/submittal).
 export {
   PIPELINE_SITE_READER,

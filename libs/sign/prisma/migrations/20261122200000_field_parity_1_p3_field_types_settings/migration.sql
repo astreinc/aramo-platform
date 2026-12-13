@@ -5,7 +5,7 @@
 --
 -- 1. Field types (T-3..T-7): DATE, DROPDOWN, RADIO, NUMBER, MULTILINE_TEXT join the type CHECK
 --    (the @aramo/sign-fields catalog's sign_store projection, held equal by
---    apps/api/src/tests/field-catalog-parity.spec.ts).
+--    apps/ats-service/src/tests/field-catalog-parity.spec.ts).
 -- 2. Settings (S-1..S-7, S-9), nullable / defaulted columns:
 --      tooltip        S-1: hint shown to the signer (1 to 500 characters)
 --      placeholder    S-2: hint text in an empty field (1 to 200 characters)

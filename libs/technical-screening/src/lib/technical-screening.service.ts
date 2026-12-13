@@ -33,7 +33,7 @@ import {
 
 // TIP-E2E INC-3 — the Technical Screening domain service
 // (ARAMO-TIP-E2E-INC-3-v1.0-LOCKED §5–§7). Authorization, entitlement, scope,
-// consumer-type and talent tenant/site/liveness checks happen in apps/api BEFORE
+// consumer-type and talent tenant/site/liveness checks happen in apps/ats-service BEFORE
 // these calls; this service owns field validation, the lifecycle refusals and
 // the publication state machine. Manual only — no LLM, nothing inferred.
 

@@ -190,7 +190,7 @@ export class TalentSubmittalEventRepository {
   }
 
   // Lane 2 / L2-E (SB-5) — the authoritative submitted-history read the L2-E
-  // repoints consume (reporting via a reporting-owned port; apps/api enrichment
+  // repoints consume (reporting via a reporting-owned port; apps/ats-service enrichment
   // directly). Bulk-oriented: ONE tenant-scoped query returns the first
   // submitted_to_client transition per (talent, requisition) grain. DISTINCT ON picks
   // the earliest event per grain (carrying that submittal's pipeline_id); the

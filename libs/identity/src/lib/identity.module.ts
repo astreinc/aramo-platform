@@ -44,13 +44,13 @@ import { DomainVerificationDelegationService } from './domain-verification/domai
 import { PrismaService } from './prisma/prisma.service.js';
 
 // Options for IdentityModule.forRoot — the composition-root entry point.
-// cognitoAdapter is the live TenantCognitoPort implementation (apps/api's
+// cognitoAdapter is the live TenantCognitoPort implementation (apps/ats-service's
 // AWS-SDK-backed TenantCognitoAdapter). Required: TypeScript rejects
 // forRoot({}) at compile time, so a real-adapter omission can never
 // silently degrade to the stub.
 //
 // auditFinancialsGate is the live AuditFinancialsGate implementation
-// (apps/api's TenantSettingService-backed AuditFinancialsGateAdapter — the
+// (apps/ats-service's TenantSettingService-backed AuditFinancialsGateAdapter — the
 // Settings S4 / D5 pay-rate-visibility precondition gate). Required for the
 // same reason: omission is a compile error, never a silent fallback to the
 // throw-on-call stub.
@@ -58,7 +58,7 @@ import { PrismaService } from './prisma/prisma.service.js';
 // imports threads the module(s) that PROVIDE the bound adapters' own
 // dependencies into IdentityModule's dynamic scope. The cognito adapter has a
 // no-arg constructor, but AuditFinancialsGateAdapter injects TenantSettingService
-// (from @aramo/settings), so apps/api passes [SettingsModule] (which exports it)
+// (from @aramo/settings), so apps/ats-service passes [SettingsModule] (which exports it)
 // — without it the useClass binding throws UnknownDependenciesException at boot.
 // libs/identity stays LEAF (no @aramo/settings edge): the importer threads the
 // module through as an opaque ModuleMetadata['imports'] entry; libs/identity
@@ -67,12 +67,12 @@ export interface IdentityModuleOptions {
   cognitoAdapter: Type<TenantCognitoPort>;
   auditFinancialsGate: Type<AuditFinancialsGate>;
   imports?: ModuleMetadata['imports'];
-  // Sign Business per-seat pricing (directive v1.0 §3.2) — the SeatLimitPort implementation (apps/api's
+  // Sign Business per-seat pricing (directive v1.0 §3.2) — the SeatLimitPort implementation (apps/ats-service's
   // libs/subscription-backed adapter; its module goes through `imports`). Optional: absent = no seat limit.
   seatLimit?: Type<SeatLimitPort>;
 }
 
-// IdentityModule — the apps/api-ONLY tenant-user invite/role surface
+// IdentityModule — the apps/ats-service-ONLY tenant-user invite/role surface
 // (Auth-Hardening IdentityModule-Split Directive v1.0, Option c).
 //
 // This module hosts ONLY the invite-saga surface: the two ports
@@ -81,7 +81,7 @@ export interface IdentityModuleOptions {
 // (TenantUserManagementController). Everything else — the shared read services,
 // repositories, and the D4a/audit/profile/sites/role-catalog tenant surfaces —
 // lives in IdentityCoreModule, which this module imports (and re-exports so
-// apps/api keeps a single `@aramo/identity` import for both surfaces).
+// apps/ats-service keeps a single `@aramo/identity` import for both surfaces).
 //
 // THE COLLISION, REMOVED. Before the split, the @Module decorator that bound
 // the stub ports + the lifecycle consumer was shared by BOTH a static
@@ -91,14 +91,14 @@ export interface IdentityModuleOptions {
 // instance, pulled in earliest by CompanyModule, won the invite route and
 // resolved StubTenantCognitoAdapter (→ COGNITO_PROVISION_FAILED). Now NOTHING
 // imports IdentityModule statically — the five former static importers import
-// IdentityCoreModule instead — so apps/api's forRoot is the SOLE registration:
+// IdentityCoreModule instead — so apps/ats-service's forRoot is the SOLE registration:
 // exactly one instance, the real adapters authoritative, last-wins true within
 // the single scope.
 //
 // The stub defaults below remain as a fail-LOUD guard: if some future module
 // ever imports IdentityModule statically (re-introducing a second instance), it
 // resolves the throw-on-call stubs rather than silently fake-succeeding. With
-// the current wiring they are never constructed in the apps/api graph.
+// the current wiring they are never constructed in the apps/ats-service graph.
 @Module({
   imports: [
     IdentityCoreModule,
@@ -110,16 +110,16 @@ export interface IdentityModuleOptions {
     EntitlementModule,
     // Invite-S2 — the S1 generic mailer. A CLEAN STATIC LEAF (no forRoot) so
     // MAILER_PORT binds once and resolves in this module's scope for both
-    // lifecycle services. MailerModule enters ONLY apps/api's graph (via this
-    // slim IdentityModule, imported only by apps/api's forRoot) — the five
+    // lifecycle services. MailerModule enters ONLY apps/ats-service's graph (via this
+    // slim IdentityModule, imported only by apps/ats-service's forRoot) — the five
     // IdentityCoreModule importers never see it. Its MAILER_PORT factory reads
     // MAILER_PROVIDER at module-binding time (fail-loud on unset); the test
     // env defaults it to 'stub' in vitest.shared.js.
     MailerModule,
     // Domain-Enforcement P2b — the DNS resolver port (Mailer-shaped static leaf,
-    // no forRoot). Enters ONLY apps/api's graph (via this slim IdentityModule,
-    // imported only by apps/api's forRoot) — the five IdentityCoreModule
-    // importers never see it, so DNS_PROVIDER is required only in apps/api's env
+    // no forRoot). Enters ONLY apps/ats-service's graph (via this slim IdentityModule,
+    // imported only by apps/ats-service's forRoot) — the five IdentityCoreModule
+    // importers never see it, so DNS_PROVIDER is required only in apps/ats-service's env
     // (the test env defaults it to 'stub' in vitest.shared.ts).
     DnsResolverModule,
   ],
@@ -153,12 +153,12 @@ export interface IdentityModuleOptions {
     DelegateBudget,
     PrismaService,
     // Invite-S2 — the public acceptance flow's lifecycle service (exported
-    // below so apps/api's PublicInvitationController can inject it).
+    // below so apps/ats-service's PublicInvitationController can inject it).
     InvitationLifecycleService,
-    // The plain-import defaults: throw-on-call stubs. apps/api's forRoot
+    // The plain-import defaults: throw-on-call stubs. apps/ats-service's forRoot
     // appends same-token providers (real adapters) to THIS module's own scope
     // (last-wins). Since nothing imports IdentityModule statically anymore, the
-    // stubs are never reached in the apps/api graph — they only guard against a
+    // stubs are never reached in the apps/ats-service graph — they only guard against a
     // future accidental static import (fail-loud, never fake-success).
     {
       provide: TENANT_COGNITO_PORT,
@@ -170,19 +170,19 @@ export interface IdentityModuleOptions {
     },
   ],
   exports: [
-    // Re-export the shared surface so apps/api (the sole importer, via forRoot)
+    // Re-export the shared surface so apps/ats-service (the sole importer, via forRoot)
     // keeps injecting IdentityService / IdentityAuditService / TeamRepository /
     // etc. from a single `@aramo/identity` import.
     IdentityCoreModule,
     TenantUserLifecycleService,
-    // Invite-S2 — exported so apps/api's public (un-guarded) acceptance
+    // Invite-S2 — exported so apps/ats-service's public (un-guarded) acceptance
     // controller can inject it.
     InvitationLifecycleService,
   ],
 })
 export class IdentityModule {
   // forRoot is for the composition root that OWNS the real adapters —
-  // apps/api ONLY. It returns a DynamicModule that NestJS MERGES with the
+  // apps/ats-service ONLY. It returns a DynamicModule that NestJS MERGES with the
   // @Module decorator above: the dynamic providers for TENANT_COGNITO_PORT
   // and AUDIT_FINANCIALS_GATE are appended to this module's own providers,
   // so they shadow the stub defaults (last-wins within a single module's
@@ -191,7 +191,7 @@ export class IdentityModule {
   // params). cognitoAdapter and auditFinancialsGate are REQUIRED — omission is
   // a compile error, never a silent runtime fallback.
   //
-  // Post-split, IdentityModule is imported ONLY here (apps/api), so this
+  // Post-split, IdentityModule is imported ONLY here (apps/ats-service), so this
   // dynamic module is the only IdentityModule instance — the multi-instance
   // stub collision is structurally impossible.
   static forRoot(options: IdentityModuleOptions): DynamicModule {

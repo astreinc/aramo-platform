@@ -21,7 +21,7 @@ import {
 //   - a completed real run refuses a re-run unless overridden;
 //   - the delete order is §2.2 exactly (child-before-parent);
 //   - a real run without an archive location refuses.
-// The preserve/scope INVARIANTS against real Postgres live in the apps/api
+// The preserve/scope INVARIANTS against real Postgres live in the apps/ats-service
 // integration spec.
 
 const TENANT = '01900000-0000-7000-8000-0000000000f1';

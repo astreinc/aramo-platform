@@ -7,7 +7,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 // Pure data-access: NO @aramo/pipeline import (SB-7 — the connector/integration lib
 // never receives a Pipeline mutation surface). The canonical-target VOCABULARY
 // (recruiter actions + non-system disposition reasons; never COMPLETE /
-// DOWNSTREAM_OUTCOME) is validated at AUTHOR time in apps/api (which owns the pipeline
+// DOWNSTREAM_OUTCOME) is validated at AUTHOR time in apps/ats-service (which owns the pipeline
 // vocabulary); this repo stores the already-validated bounded Strings.
 
 /** The per-connection authority posture (bounded String; external default). */
@@ -78,7 +78,7 @@ export class PipelineProviderDispositionMappingRepository {
 
   /** Author (or seed) a runtime-resolvable mapping. Ensures an ACTIVE version-1 set
    * for the connection and upserts the row (keyed mapping_set_id + provider_token).
-   * The CALLER (apps/api mapping-admin) has already validated `mapped_target` against
+   * The CALLER (apps/ats-service mapping-admin) has already validated `mapped_target` against
    * the canonical vocabulary; IGNORE nulls target+kind (honoring the DB CHECK). */
   async upsertMapping(args: {
     tenant_id: string;

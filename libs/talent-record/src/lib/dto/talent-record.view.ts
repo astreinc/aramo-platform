@@ -56,7 +56,7 @@ export interface TalentRecordView {
   created_at: string;
   updated_at: string;
 
-  // Segment 3 — list-response enrichment (COMPOSED in apps/api, never stored;
+  // Segment 3 — list-response enrichment (COMPOSED in apps/ats-service, never stored;
   // optional so the lib's own reads + unit tests stay byte-identical). The
   // talent-record lib does not own these — it carries neutral shapes so it
   // imports nothing from libs/activity, libs/consent, or libs/pipeline.
@@ -70,7 +70,7 @@ export interface TalentRecordView {
   current_stage?: { stage: string; requisition_id: string } | null;
   // CRM-4 — authoritative last CONTACT (Communications real-contact ∪ Activity
   // call/email_logged), MAX by occurred_at; null ⇒ "Never". NOT last_activity_at
-  // (type-blind). Composed in apps/api enrichment; neutral shape here.
+  // (type-blind). Composed in apps/ats-service enrichment; neutral shape here.
   last_contact?: { occurred_at: string; channel: 'Call' | 'Email'; actor_id: string | null } | null;
 
   // Search PR-2 — the resume-content-match excerpt (ts_headline over the

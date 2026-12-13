@@ -22,7 +22,7 @@ import { SenderTemplatesService } from './sender-templates.service.js';
 //     "Use this version". A BUSINESS tenant is refused 403 here: Org Home owns organization
 //     templates (A2 principle kept; §10 amendment row).
 //
-// Sign stores nothing (A2 principle): every call goes to apps/api over the signed
+// Sign stores nothing (A2 principle): every call goes to apps/ats-service over the signed
 // service-to-service channel (DocumentTemplateStudioHttpAdapter); Documents owns every row and
 // re-checks the person's live template grants. Every route first passes the SAME gate as the
 // template "use" routes (SenderTemplatesService.assertMayUse): sign.templates launch

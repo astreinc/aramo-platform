@@ -32,7 +32,7 @@
     "prisma:seed-astre": "node --import jiti/register libs/identity/prisma/seed-astre.ts",
     "prisma:seed-platform-owner": "node --import jiti/register libs/identity/prisma/seed-platform-owner.ts",
     "prisma:seed-auth-storage": "node --import jiti/register libs/auth-storage/prisma/seed.ts",
-    "prisma:seed-policy-lifecycle": "node deploy/jiti-tsconfig-runner.mjs apps/api/src/policy/seed-lifecycle.ts",
+    "prisma:seed-policy-lifecycle": "node deploy/jiti-tsconfig-runner.mjs apps/ats-service/src/policy/seed-lifecycle.ts",
     "prisma:seed-entitlements": "node deploy/jiti-tsconfig-runner.mjs libs/entitlement/prisma/seed-entitlements.ts",
     "prisma:seed-dev-subscription": "node deploy/jiti-tsconfig-runner.mjs libs/subscription/prisma/seed-development-subscription.ts",
     "sign:validate-artifact-custody": "node deploy/jiti-tsconfig-runner.mjs apps/sign-service/src/ops/validate-artifact-custody.ts",

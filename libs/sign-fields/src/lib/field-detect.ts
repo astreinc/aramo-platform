@@ -1,7 +1,7 @@
 // FIELD-PARITY-1 (Aramo-Sign-Field-Placement-Enterprise-Parity-Directive-v1_0-LOCKED) §5 P2-4 —
 // "Auto-detect suggestions everywhere". The ONE deterministic field detector, shared by the Sign
 // envelope route (apps/sign-service, GET …/documents/{documentId}/field-suggestions) and the
-// console fixed-form route (apps/api, GET …/fixed-form/field-suggestions). The PDF reading (the
+// console fixed-form route (apps/ats-service, GET …/fixed-form/field-suggestions). The PDF reading (the
 // text layer, the page frames and the drawn rectangles) is @aramo/documents-rendering; this file
 // only reasons about what was read. No model, no network, no logging of text.
 //

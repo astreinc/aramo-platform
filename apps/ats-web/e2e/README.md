@@ -18,7 +18,7 @@ minted token.
 
 ## Prerequisites
 
-1. The local stack running: `apps/api` on `:3000`, `auth-service` on `:3001`, a
+1. The local stack running: `apps/ats-service` on `:3000`, `auth-service` on `:3001`, a
    seeded Postgres, Redis. (The Cognito redirect URIs are pinned to `:4201`, so
    the FE must be served there — the config starts/【reuses】a `:4201` dev server.)
 2. A browser for Playwright: `npx playwright install chromium` (or set

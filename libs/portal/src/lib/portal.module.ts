@@ -9,7 +9,7 @@ import { PortalController } from './portal.controller.js';
 import { PortalTalentResolverModule } from './portal-talent-resolver.module.js';
 
 // libs/portal — M3 PR-9 foundation slice. Hosts the two portal HTTP
-// endpoints in a new lib; registered into apps/api's AppModule.
+// endpoints in a new lib; registered into apps/ats-service's AppModule.
 //
 // Per directive §4.3 + Ruling 1: this is a controller-and-DTO-only lib.
 // No prisma/, no PrismaService — all data access flows through
@@ -28,7 +28,7 @@ import { PortalTalentResolverModule } from './portal-talent-resolver.module.js';
     // Portal P2 P2b (§PR-2 ruling 2) — TenantService for tenant_name enrichment.
     // libs/portal is scope:ats; @aramo/identity is scope:shared, so this edge is
     // boundary-legal (scope:ats MAY depend on scope:shared). IdentityCoreModule
-    // exports TenantService; it is already in apps/api's graph, so no new app
+    // exports TenantService; it is already in apps/ats-service's graph, so no new app
     // wiring. NO prisma enters libs/portal — data still flows through services.
     IdentityCoreModule,
     // ATI-SEP-1 T10 WP4 (Addendum A4, GAP-PORTAL-ID-1) — the portal talent
@@ -38,7 +38,7 @@ import { PortalTalentResolverModule } from './portal-talent-resolver.module.js';
     PortalTalentResolverModule,
   ],
   controllers: [PortalController],
-  // ATI-SEP-1 T8 — the portal membership resolver, reused by the apps/api portal
+  // ATI-SEP-1 T8 — the portal membership resolver, reused by the apps/ats-service portal
   // identifier-verification route (Talent Intelligence path).
   exports: [PortalTalentResolverModule],
 })

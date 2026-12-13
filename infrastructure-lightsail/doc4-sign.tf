@@ -8,7 +8,7 @@
 #   - the KMS asymmetric key backs EvidenceManifestSignerPort (SIGN_KMS_KEY_ID);
 #     the private key never leaves KMS (§262).
 #   - the SNS topic backs EventPublisherPort (SIGN_EVENT_BUS_TOPIC_ARN); the
-#     apps/api write-back consumer subscribes. Messages carry refs only — no
+#     apps/ats-service write-back consumer subscribes. Messages carry refs only — no
 #     document bytes / PII (§12/§341).
 
 # ── KMS asymmetric signing key for execution-evidence manifests (R-4-5) ─────────

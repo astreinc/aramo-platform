@@ -12,7 +12,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 // them with `eslint --no-ignore` and assert @nx/enforce-module-boundaries fires.
 //
 // A fifth case lints an in-memory file (--stdin-filename) placed in the UNTAGGED
-// apps/api composition root, proving the apps/** override also walls it.
+// apps/ats-service composition root, proving the apps/** override also walls it.
 //
 // The boundary rule SKIPS silently without a cached project graph, so the graph
 // is warmed first (`nx show projects`), exactly as the I15 control does.
@@ -72,10 +72,10 @@ describe('ATI-SEP-1 A7 — ATS / Talent Intelligence wall negative controls', ()
     });
   }
 
-  it('REJECTS an untagged apps/api file importing scope:intelligence (apps/** override)', () => {
+  it('REJECTS an untagged apps/ats-service file importing scope:intelligence (apps/** override)', () => {
     const res = spawnSync(
       'npx',
-      ['eslint', '--format', 'json', '--stdin', '--stdin-filename', 'apps/api/src/intelligence-wall-probe.ts'],
+      ['eslint', '--format', 'json', '--stdin', '--stdin-filename', 'apps/ats-service/src/intelligence-wall-probe.ts'],
       {
         cwd: ROOT,
         encoding: 'utf8',
@@ -93,10 +93,10 @@ describe('ATI-SEP-1 A7 — ATS / Talent Intelligence wall negative controls', ()
     expect(msgs.some((m) => /scope:intelligence/.test(m))).toBe(true);
   }, 300_000);
 
-  it('ALLOWS an untagged apps/api file importing the shared contract (HTTP seam)', () => {
+  it('ALLOWS an untagged apps/ats-service file importing the shared contract (HTTP seam)', () => {
     const res = spawnSync(
       'npx',
-      ['eslint', '--format', 'json', '--stdin', '--stdin-filename', 'apps/api/src/intelligence-wall-probe.ts'],
+      ['eslint', '--format', 'json', '--stdin', '--stdin-filename', 'apps/ats-service/src/intelligence-wall-probe.ts'],
       {
         cwd: ROOT,
         encoding: 'utf8',

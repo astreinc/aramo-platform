@@ -59,8 +59,8 @@ import { generateTestKeyPair } from './test-keys.js';
 // Allowed: R-1…R-6 (platform:tenant:read) return 200. Refused: one or more routes per
 // non-held scope family (provision, lifecycle, admin invite) return 403
 // INSUFFICIENT_PERMISSIONS naming the missing scope, and the handler's service is never
-// reached. The apps/api governance routes (skill, document template, matching policy) are
-// covered by apps/api/src/tests/ccp-a1-platform-governance-authorization.spec.ts.
+// reached. The apps/ats-service governance routes (skill, document template, matching policy) are
+// covered by apps/ats-service/src/tests/ccp-a1-platform-governance-authorization.spec.ts.
 // §7.3(c) — InviteUserRequestDto refuses the 6 keys — is at the end of this file.
 
 const ENTRY = 'platform:tenant:read';

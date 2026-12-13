@@ -5,11 +5,11 @@ import { Injectable, Logger } from '@nestjs/common';
 // The cross-store boundary between the lifecycle saga (libs/identity) and the
 // AWS Cognito tenant user pool. The port lives here as a TS interface + DI
 // token so libs/identity does NOT import @aws-sdk/* (preserves the lib's
-// clean import set; the SDK lives at apps/api where the adapter is wired).
+// clean import set; the SDK lives at apps/ats-service where the adapter is wired).
 //
 // At CI / unit-test the lifecycle saga is exercised with a mock implementation
 // of this port (the AUTHZ-2 posture for the platform-tier invitation flow).
-// Live wiring (AWS-SDK adapter) is a readiness carry — apps/api binds a real
+// Live wiring (AWS-SDK adapter) is a readiness carry — apps/ats-service binds a real
 // CognitoIdentityProviderClient-backed implementation at production startup.
 //
 // Pool routing is the tenant pool (Lead ruling 4 A1 — SEPARATE pools for
@@ -56,7 +56,7 @@ export const TENANT_COGNITO_PORT = Symbol('TENANT_COGNITO_PORT');
 
 // Default stub adapter — registered in IdentityModule so the lifecycle
 // service can be constructed in the dependency graph. Throws at first call;
-// apps/api overrides this with the AWS-SDK-backed TenantCognitoAdapter at
+// apps/ats-service overrides this with the AWS-SDK-backed TenantCognitoAdapter at
 // AppModule wiring. Tests inject a mock directly. The throw text names the
 // missing wire so a forgotten override is loud, not silent.
 @Injectable()
@@ -66,7 +66,7 @@ export class StubTenantCognitoAdapter implements TenantCognitoPort {
   private fail(method: string): never {
     const msg =
       `TenantCognitoPort.${method} called on the default stub adapter. ` +
-      `Bind a real adapter (e.g. apps/api's TenantCognitoAdapter) to the ` +
+      `Bind a real adapter (e.g. apps/ats-service's TenantCognitoAdapter) to the ` +
       `TENANT_COGNITO_PORT token in the consuming module.`;
     this.logger.error(msg);
     throw new Error(msg);

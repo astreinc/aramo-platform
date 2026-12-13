@@ -92,7 +92,7 @@ export {
 } from './lib/lifecycle/external-requisition-identity.repository.js';
 // L1-D3-A (R1) — VMS Lifecycle Mapping Administration: versioned mapping-set
 // service + domain vocabulary. The admin allowlist is this lib's OWN bounded
-// vocabulary (no @aramo/requisition runtime edge); an apps/api test asserts it
+// vocabulary (no @aramo/requisition runtime edge); an apps/ats-service test asserts it
 // === EXTERNAL_LIFECYCLE_ACTIONS. normalizeProviderState is the SINGLE key
 // normalizer the reconciler also imports.
 export {
@@ -125,7 +125,7 @@ export {
 } from './lib/lifecycle/mapping-admin/mapping-admin.domain.js';
 // CB-D2-FG (ADR-0030) — the FIRST real provider lifecycle source (SAP Fieldglass)
 // + its credential codec. Lives under provider/fieldglass/ (excluded from the
-// provider-neutrality scan); registered at the apps/api composition root.
+// provider-neutrality scan); registered at the apps/ats-service composition root.
 export {
   FieldglassLifecycleSource,
   FIELDGLASS_PROVIDER_KEY,
@@ -140,14 +140,14 @@ export {
   type FieldglassCredentialBundle,
 } from './lib/lifecycle/provider/fieldglass/fieldglass-credential.js';
 // CB-D2-FG (R-CREDENTIAL) — the tenant-bound connector secret resolver + its typed
-// failure, so the apps/api lifecycle-poll producer can resolve + inject the
+// failure, so the apps/ats-service lifecycle-poll producer can resolve + inject the
 // ephemeral credential per connection before invoking a provider adapter.
 export {
   ConnectorSecretResolver,
   ConnectorSecretResolutionError,
   type ConnectorSecretErrorCode,
 } from './lib/secrets/connector-secret-resolver.js';
-// CB-D2-A1 — the connection reader/writer the apps/api poll producer composes
+// CB-D2-A1 — the connection reader/writer the apps/ats-service poll producer composes
 // (active lifecycle-capable connections + the cursor WRITE path).
 export { IntegrationConnectionRepository } from './lib/connection/integration-connection.repository.js';
 export { redactForLog, redactString, REDACTED } from './lib/observability/redact.js';

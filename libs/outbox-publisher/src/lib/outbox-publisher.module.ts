@@ -24,7 +24,7 @@ import { OUTBOX_PUBLISHER_QUEUE_NAME } from './outbox-publisher.queue.constants.
 // submittal outbox tables without creating a consent →
 // selection|submittal cycle (lint-nx-boundaries / import-x/no-cycle
 // enforcement). The new lib is a leaf in the consumer direction —
-// imported only by apps/api; consent/selection/submittal are NOT
+// imported only by apps/ats-service; consent/selection/submittal are NOT
 // modified to import this lib.
 //
 // BullMQ wiring mirrors libs/consent ConsentModule + libs/matching

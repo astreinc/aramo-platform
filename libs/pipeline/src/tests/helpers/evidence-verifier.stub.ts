@@ -5,7 +5,7 @@ import type { EvidenceReferenceVerifierPort } from '../../lib/evidence-reference
 // shared stub for hand-wired `new PipelineRepository(prisma, guard, verifier)` substrate specs
 // that drive contacted / talent_responded but are not ABOUT reference verification: every
 // reference verifies. The per-stage ALLOWLIST still applies (it is pure, in the repository).
-// The real verifier (Communications-backed) is proven in apps/api (s4-* specs).
+// The real verifier (Communications-backed) is proven in apps/ats-service (s4-* specs).
 export const ACCEPTING_EVIDENCE_VERIFIER: EvidenceReferenceVerifierPort = {
   verifyInTx: async () => ({ verified: true }),
 };

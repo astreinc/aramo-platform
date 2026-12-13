@@ -1,5 +1,5 @@
 // COMM-C2B — Microsoft OAuth token endpoint port (R2/R4). The concrete adapter
-// (apps/api composition root) performs the server-side authorization-code
+// (apps/ats-service composition root) performs the server-side authorization-code
 // exchange and refresh over HTTPS to the Microsoft token endpoint. Tokens
 // returned here are handed straight to the secret-store custody path — never to
 // the browser, never to Postgres, never logged (R3).

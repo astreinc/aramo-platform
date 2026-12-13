@@ -5,7 +5,7 @@ import type { QualifiedTransitionGuardPort } from '../../lib/qualified-transitio
 // stub for hand-wired `new PipelineRepository(prisma, …)` substrate specs that exercise
 // the qualified milestone but are not ABOUT RTR: the effective requirement resolves to an
 // explicit NOT_REQUIRED (never "ungoverned"). The real guard — lock, linearization, executed-
-// RTR FOR SHARE — is proven in apps/api (s1-rtr-policy-integrity.integration.spec.ts).
+// RTR FOR SHARE — is proven in apps/ats-service (s1-rtr-policy-integrity.integration.spec.ts).
 export const NOT_REQUIRED_QUALIFIED_GUARD: QualifiedTransitionGuardPort = {
   beginQualifyInTx: async () => undefined,
   assertCanQualifyInTx: async () => ({

@@ -11,13 +11,13 @@ export default defineConfig({
   resolve: {
     alias: {
       // PR-14 Amendment v1.0 §2.1 (engineering Lead/Architect, 2026-05-17):
-      // mirrors the tsconfig.base.json @aramo/api alias so vitest runtime
+      // mirrors the tsconfig.base.json @aramo/ats-service alias so vitest runtime
       // resolves the test-bootstrap import in pact/provider/src/verify-api.ts.
       // eslint-side boundary override extended in the same PR-14 §4.9 edit.
-      '@aramo/api': resolve(root, 'apps/api/src/app.module.ts'),
+      '@aramo/ats-service': resolve(root, 'apps/ats-service/src/app.module.ts'),
       // PR-A5a Gate 5 — activity leaf (sidecar to the pipeline state
       // machine). Mirrors tsconfig.base.json alias so vitest runtime
-      // resolves the apps/api AppModule import + the integration spec.
+      // resolves the apps/ats-service AppModule import + the integration spec.
       '@aramo/activity': resolve(root, 'libs/activity/src/index.ts'),
       '@aramo/common': resolve(root, 'libs/common/src/index.ts'),
       '@aramo/communications': resolve(root, 'libs/communications/src/index.ts'),
@@ -59,27 +59,27 @@ export default defineConfig({
       // PR-A1a §3 — new leaf lib hosting RolesGuard + @RequireScopes /
       // @RequireSiteMatch decorators. Mirrors tsconfig.base.json
       // @aramo/authorization alias so vitest runtime resolves the
-      // AppModule import (apps/api wires AuthorizationModule).
+      // AppModule import (apps/ats-service wires AuthorizationModule).
       '@aramo/authorization': resolve(root, 'libs/authorization/src/index.ts'),
       // PR-A6 Gate 5+6 (combined) — calendar leaf (recruiter-facing
       // event log; owner-or-admin edit/delete predicate, the A3 shape).
       // Mirrors tsconfig.base.json alias so vitest runtime resolves
-      // the apps/api AppModule import + the A6 integration spec.
+      // the apps/ats-service AppModule import + the A6 integration spec.
       '@aramo/calendar': resolve(root, 'libs/calendar/src/index.ts'),
       // T2-2a — canonicalization orchestrator leaf. Mirrors
       // tsconfig.base.json @aramo/canonicalization alias so vitest runtime
-      // resolves the apps/api AppModule import + the canonicalization
+      // resolves the apps/ats-service AppModule import + the canonicalization
       // integration / tripwire / drift specs.
       '@aramo/canonicalization': resolve(root, 'libs/canonicalization/src/index.ts'),
       '@aramo/client-selection': resolve(root, 'libs/client-selection/src/index.ts'),
       '@aramo/placement-pipeline-bridge': resolve(root, 'libs/placement-pipeline-bridge/src/index.ts'),
       // Portal P1 — portal-identity leaf (passwordless portal identity +
-      // login tokens). Imported by auth-service (login flow) and apps/api
+      // login tokens). Imported by auth-service (login flow) and apps/ats-service
       // (portal reads, P2). Mirrors tsconfig.base.json; the add-alias-in-same-PR lesson.
       '@aramo/portal-identity': resolve(root, 'libs/portal-identity/src/index.ts'),
       // Cold-Ingest Extraction — the resolved-arrival → declared-evidence poll
       // (scope:cip). Mirrors tsconfig.base.json @aramo/cold-ingest-extraction so
-      // vitest resolves the apps/api AppModule import + the lib's unit/integration
+      // vitest resolves the apps/ats-service AppModule import + the lib's unit/integration
       // specs.
       '@aramo/cold-ingest-extraction': resolve(root, 'libs/cold-ingest-extraction/src/index.ts'),
       '@aramo/consent': resolve(root, 'libs/consent/src/index.ts'),
@@ -126,7 +126,7 @@ export default defineConfig({
       '@aramo/selection': resolve(root, 'libs/selection/src/index.ts'),
       // PR-A1b §2 — new leaf lib hosting EntitlementGuard + @RequireCapability
       // decorator. Mirrors tsconfig.base.json @aramo/entitlement alias so
-      // vitest runtime resolves the AppModule import (apps/api wires
+      // vitest runtime resolves the AppModule import (apps/ats-service wires
       // EntitlementModule).
       '@aramo/entitlement': resolve(root, 'libs/entitlement/src/index.ts'),
       '@aramo/events': resolve(root, 'libs/events/src/index.ts'),
@@ -134,19 +134,19 @@ export default defineConfig({
       '@aramo/examination': resolve(root, 'libs/examination/src/index.ts'),
       // PR-A8-4 Gate 5 — export leaf (ATS CSV export, R10 + A3-visibility
       // guarded). Mirrors tsconfig.base.json @aramo/export alias so the
-      // vitest runtime resolves the AppModule import (apps/api wires
-      // ExportModule) and the apps/api integration spec.
+      // vitest runtime resolves the AppModule import (apps/ats-service wires
+      // ExportModule) and the apps/ats-service integration spec.
       '@aramo/export': resolve(root, 'libs/export/src/index.ts'),
       // AUTHZ-D5 — field-masking leaf (the scope→field-set map + the
       // omit-by-scope function; cycle-safe terminal lib called from the
-      // apps/api CompensationFieldMaskInterceptor). Mirrors
+      // apps/ats-service CompensationFieldMaskInterceptor). Mirrors
       // tsconfig.base.json @aramo/field-masking alias so vitest runtime
-      // resolves the apps/api AppModule import + the D5 catalog tests.
+      // resolves the apps/ats-service AppModule import + the D5 catalog tests.
       '@aramo/field-masking': resolve(root, 'libs/field-masking/src/index.ts'),
       '@aramo/identity': resolve(root, 'libs/identity/src/index.ts'),
       // PR-A8-1 Gate 5 — import-engine leaf (audited reversible batches
       // + partial-commit). Mirrors tsconfig.base.json alias so vitest
-      // runtime resolves the apps/api AppModule import + the A8-1
+      // runtime resolves the apps/ats-service AppModule import + the A8-1
       // integration spec.
       '@aramo/import': resolve(root, 'libs/import/src/index.ts'),
       '@aramo/integration': resolve(root, 'libs/integration/src/index.ts'),
@@ -160,7 +160,7 @@ export default defineConfig({
       '@aramo/engagement': resolve(root, 'libs/engagement/src/index.ts'),
       // COMM-C2B microsoft-graph — Microsoft 365 delegated provider (scope:ats).
       // Mirrors the tsconfig.base.json @aramo/microsoft-graph path so vitest
-      // resolves the domain/ports for lib specs + the apps/api composition root.
+      // resolves the domain/ports for lib specs + the apps/ats-service composition root.
       '@aramo/microsoft-graph': resolve(root, 'libs/microsoft-graph/src/index.ts'),
       // PR-1 policy-engine (ADR-0024 §D7) — the stateless, dependency-free
       // boundary evaluator. Mirrors the tsconfig.base.json @aramo/policy-engine
@@ -184,7 +184,7 @@ export default defineConfig({
       '@aramo/signature-routing': resolve(root, 'libs/signature-routing/src/index.ts'),
       // Email-S1 — generic transactional mailer leaf. Invite-S2 wires
       // MailerModule into IdentityModule (the invite/acceptance email path),
-      // so apps/api + libs/identity specs that boot that graph resolve
+      // so apps/ats-service + libs/identity specs that boot that graph resolve
       // @aramo/mailer at vitest runtime. Mirrors tsconfig.base.json.
       // (The add-alias-in-same-PR lesson.)
       '@aramo/mailer': resolve(root, 'libs/mailer/src/index.ts'),
@@ -192,30 +192,30 @@ export default defineConfig({
       // (S3 client + presigned PUT/GET helpers + tenant-scoped key
       // convention + PII-floor access-log redaction). Mirrors
       // tsconfig.base.json @aramo/object-storage alias so vitest
-      // runtime resolves the apps/api AppModule import.
+      // runtime resolves the apps/ats-service AppModule import.
       '@aramo/object-storage': resolve(root, 'libs/object-storage/src/index.ts'),
       // M6 PR-2 §4 — new leaf lib hosting the relocated outbox-publisher.
       // Mirrors tsconfig.base.json @aramo/outbox-publisher alias so
-      // vitest runtime resolves the apps/api AppModule import.
+      // vitest runtime resolves the apps/ats-service AppModule import.
       '@aramo/outbox-publisher': resolve(root, 'libs/outbox-publisher/src/index.ts'),
       // M3 PR-9 §4.4 — portal lib alias for vitest runtime so the
       // AppModule import in pact/provider/src/verify-api.ts (and the
-      // apps/api negative-shape integration spec) resolves PortalModule.
+      // apps/ats-service negative-shape integration spec) resolves PortalModule.
       '@aramo/portal': resolve(root, 'libs/portal/src/index.ts'),
       // PR-A5a Gate 5 — pipeline state-machine leaf (sibling to activity).
       // Mirrors tsconfig.base.json alias so vitest runtime resolves the
-      // apps/api AppModule import + the state-machine proof spec.
+      // apps/ats-service AppModule import + the state-machine proof spec.
       '@aramo/pipeline': resolve(root, 'libs/pipeline/src/index.ts'),
       '@aramo/placement': resolve(root, 'libs/placement/src/index.ts'),
       // Track 3 / E2 — pre-start-requirement leaf (scope:ats). Mirrors the
       // tsconfig.base.json @aramo/pre-start-requirement alias so vitest runtime
-      // resolves the apps/api AppModule import + the integration specs.
+      // resolves the apps/ats-service AppModule import + the integration specs.
       '@aramo/pre-start-requirement': resolve(root, 'libs/pre-start-requirement/src/index.ts'),
       // PR-A7 Gate 5 — reporting + dashboard leaf (ATS-internal read
       // aggregator over the 8 ATS-side schemas; NO Core/selection/
       // submittal read, the seam-exclusion is structural). Mirrors
       // tsconfig.base.json alias so vitest runtime resolves the
-      // apps/api AppModule import + the A7 integration spec.
+      // apps/ats-service AppModule import + the A7 integration spec.
       '@aramo/reporting': resolve(root, 'libs/reporting/src/index.ts'),
       // PR-A3 Gate 5 — second ATS-domain leaf (requisition). Mirrors
       // tsconfig.base.json alias so vitest runtime resolves the
@@ -224,7 +224,7 @@ export default defineConfig({
       // A8-3b — resume parse leaf (deterministic text-extraction + heuristic
       // field-extraction; NO LLM per ADR-0015 Decision 10). Mirrors
       // tsconfig.base.json @aramo/resume-parse alias so vitest runtime
-      // resolves the apps/api AppModule import + the A8-3b integration spec.
+      // resolves the apps/ats-service AppModule import + the A8-3b integration spec.
       //
       // Lesson APPLIED PROACTIVELY (A8-3a 6th-place lesson, confirmed by
       // use here): adding the vitest alias entry IN THE SAME PR as the lib
@@ -233,12 +233,12 @@ export default defineConfig({
       // PR-A6 Gate 5+6 (combined) — saved-list leaf (typed-polymorphic
       // static-list, the A4 shape generalized to all 4 ATS entities).
       // Mirrors tsconfig.base.json alias so vitest runtime resolves
-      // the apps/api AppModule import + the A6 integration spec.
+      // the apps/ats-service AppModule import + the A6 integration spec.
       '@aramo/saved-list': resolve(root, 'libs/saved-list/src/index.ts'),
       // Settings S1 — settings leaf (the tenant-config foundation:
       // TenantSettingService + the closed-set KNOWN_SETTINGS registry).
       // Mirrors tsconfig.base.json @aramo/settings alias so vitest runtime
-      // resolves the apps/api AppModule import (SettingsModule wiring) +
+      // resolves the apps/ats-service AppModule import (SettingsModule wiring) +
       // the settings-tenant-get integration spec.
       '@aramo/settings': resolve(root, 'libs/settings/src/index.ts'),
       '@aramo/skills-taxonomy': resolve(root, 'libs/skills-taxonomy/src/index.ts'),
@@ -256,7 +256,7 @@ export default defineConfig({
       ),
       // Track-0 (Tenant Reset & Archive) — the reset engine + append-only
       // ResetBatch store. Mirrors the tsconfig.base.json @aramo/tenant-reset
-      // alias so vitest runtime resolves the apps/api integration spec import.
+      // alias so vitest runtime resolves the apps/ats-service integration spec import.
       '@aramo/tenant-reset': resolve(root, 'libs/tenant-reset/src/index.ts'),
       '@aramo/talent-embedding': resolve(root, 'libs/talent-embedding/src/index.ts'),
       '@aramo/talent-evidence': resolve(root, 'libs/talent-evidence/src/index.ts'),
@@ -270,12 +270,12 @@ export default defineConfig({
       '@aramo/talent-intelligence': resolve(root, 'libs/talent-intelligence/src/index.ts'),
       // Tasks backend — task leaf (the actionable/assignable to-do; the last
       // core recruiter surface). Mirrors tsconfig.base.json @aramo/task alias
-      // so vitest runtime resolves the apps/api AppModule import (TaskModule +
+      // so vitest runtime resolves the apps/ats-service AppModule import (TaskModule +
       // the TASK_ASSIGNEE_VALIDATOR override). The add-alias-in-same-PR lesson.
       '@aramo/task': resolve(root, 'libs/task/src/index.ts'),
       // AUTHZ-D4b Gate 6 — visibility leaf (the composed predicate +
       // global interceptor). Mirrors tsconfig.base.json @aramo/visibility
-      // alias so vitest runtime resolves the apps/api AppModule import
+      // alias so vitest runtime resolves the apps/ats-service AppModule import
       // and the authz-d4b-visibility-matrix integration spec.
       '@aramo/visibility': resolve(root, 'libs/visibility/src/index.ts'),
     },
@@ -285,7 +285,7 @@ export default defineConfig({
     environment: 'node',
     // Invite-S2 — the test environment uses the STUB mailer. Once
     // MailerModule is wired into IdentityModule, every spec that boots the
-    // apps/api / libs/identity graph instantiates MAILER_PORT, whose factory
+    // apps/ats-service / libs/identity graph instantiates MAILER_PORT, whose factory
     // fails LOUD if MAILER_PROVIDER is unset. Defaulting it to 'stub' here
     // (one touch) keeps the existing integration specs green and preserves
     // the fail-loud posture for real boots (prod sets MAILER_PROVIDER=ses).
@@ -293,7 +293,7 @@ export default defineConfig({
     env: {
       MAILER_PROVIDER: 'stub',
       // Domain-Enforcement P2b — DnsResolverModule (wired into IdentityModule,
-      // apps/api graph) binds DNS_RESOLVER_PORT via a factory that fails LOUD if
+      // apps/ats-service graph) binds DNS_RESOLVER_PORT via a factory that fails LOUD if
       // DNS_PROVIDER is unset. Defaulting it to 'stub' here (one touch) keeps the
       // integration specs green and preserves fail-loud for real boots (the box
       // sets DNS_PROVIDER=node). The DNS DI spec save/restores this key.

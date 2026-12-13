@@ -40,7 +40,7 @@ import { MAX_SIGNERS, ROUTING_MODES, SenderEnvelopeService, selfSignSingleRecipi
 // (launch availability; flipping it is a PO commercial decision).
 //
 // The envelope is an ordinary Sign console draft (source_application 'aramo-sign') whose
-// document is a CORE_REF source: the frozen DocumentRevision apps/api rendered, pinned to
+// document is a CORE_REF source: the frozen DocumentRevision apps/ats-service rendered, pinned to
 // the exact template version.
 //
 // Aramo Sign Feature-Parity 1.1 (Feature-Parity Program Directive v1.0 LOCKED §1.1, §5 D-1; PO
@@ -274,7 +274,7 @@ export class SenderTemplatesService {
       }
     }
 
-    // 1. apps/api renders + freezes the Document (pinned version, tenant branding).
+    // 1. apps/ats-service renders + freezes the Document (pinned version, tenant branding).
     const rendered = await this.documents.render({
       tenant_id: auth.tenant_id,
       template_id,

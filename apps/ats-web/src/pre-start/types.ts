@@ -1,5 +1,5 @@
 // Hand-mirrored from the guarded pre-start-requirement HTTP surface
-// (apps/api/src/pre-start-requirement/pre-start-requirement.controller.ts —
+// (apps/ats-service/src/pre-start-requirement/pre-start-requirement.controller.ts —
 // listForPlacement) + the value space in libs/pre-start-requirement/src/lib/
 // pre-start-requirement-vocab.ts. ats-web cannot import @aramo/pre-start-
 // requirement (a forbidden domain edge — ADR-0029), so the shapes are

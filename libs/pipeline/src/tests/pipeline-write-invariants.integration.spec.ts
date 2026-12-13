@@ -20,7 +20,7 @@ import { ACCEPTING_EVIDENCE_VERIFIER, TEST_RECRUITER_DISPOSITION, syntheticEvide
 // E6 removal of @@unique([talent_record_id, requisition_id]) lands into a lane
 // that SEES it. Today libs/pipeline is absent from ci/integration-roots.json and
 // owns no lib-local integration spec (its behaviour is only exercised, if at
-// all, through apps/api batch specs). A silent seam must not ship into a lane
+// all, through apps/ats-service batch specs). A silent seam must not ship into a lane
 // that cannot see it.
 //
 // SCOPE DISCIPLINE (Lead ruling): this spec CHARACTERIZES the CURRENT substrate.
@@ -214,7 +214,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
     // P2002: a second create while a LIVE episode exists is refused with the
     // exact code PIPELINE_EPISODE_ALREADY_LIVE (the Pipeline_live_episode_key
     // partial index is the race floor beneath, proven separately by B-live-unique).
-    // This is the mechanism the apps/api controller 409 and the sourcing idempotent
+    // This is the mechanism the apps/ats-service controller 409 and the sourcing idempotent
     // no-op rest on.
     it('P-dup [E6]: a second create while a LIVE episode exists is refused with PIPELINE_EPISODE_ALREADY_LIVE; one live row persists', async () => {
       const tenant = randomUUID();

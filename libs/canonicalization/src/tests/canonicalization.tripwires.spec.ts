@@ -188,7 +188,7 @@ describe('Fix-Slice-Final-Drop — Proof 6 (widened): the legacy person-entity m
 describe('T2-2a — Proof 7: R10/R12 boundary', () => {
   it('R10: canonicalize source carries NO match-class output vocabulary (tier/score/rank/match)', () => {
     const sources = readAllSrc();
-    // The R10-forbidden output keys (subset of the apps/api
+    // The R10-forbidden output keys (subset of the apps/ats-service
     // selection-transition.negative-shape spec's
     // FORBIDDEN_MATCH_CLASS_KEYS list). We assert NONE of these appear
     // anywhere in canonicalization's lib source — neither as field names,

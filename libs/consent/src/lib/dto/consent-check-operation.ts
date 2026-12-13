@@ -42,7 +42,7 @@ export const OPERATION_SCOPE_MAP = {
   cross_tenant: 'cross_tenant_visibility',
   // COMM-B2 (R-COMM-CONSENT-OP): the voice/communication contactability gate.
   // operation=communication + channel=phone reuses the existing `contacting`
-  // machinery; the gate is invoked from apps/api (composition root), never from
+  // machinery; the gate is invoked from apps/ats-service (composition root), never from
   // libs/communications (no communications→consent nx edge).
   communication: 'contacting',
   // CI-B1 (CI directive §4.1/§4.2): recording, transcription, and AI processing
@@ -52,7 +52,7 @@ export const OPERATION_SCOPE_MAP = {
   // transcription→AI / recording→transcription implication: because each maps to
   // a separate scope with an empty dependency chain (SCOPE_DEPENDENCY_CHAIN),
   // each is resolved independently and one operation's denial never blocks or
-  // grants another. Gates are invoked from apps/api, never from libs/communications.
+  // grants another. Gates are invoked from apps/ats-service, never from libs/communications.
   recording: 'recording',
   transcription: 'transcription',
   ai_processing: 'ai_processing',

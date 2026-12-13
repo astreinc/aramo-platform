@@ -9,7 +9,7 @@ export default mergeConfig(
     test: {
       // Directive §4 names `verify.ts` as the main verifier entry point.
       // PR-14 Amendment v1.0 §2.1 adds `verify-api.ts` as a parallel
-      // entry point for the apps/api provider target. auth-helpers.ts
+      // entry point for the apps/ats-service provider target. auth-helpers.ts
       // and state-handlers.ts are imported by verify.ts; they are not
       // test files and are excluded from discovery.
       // CCP-A10 adds `verify-platform-admin.ts` (apps/platform-admin provider, D11).

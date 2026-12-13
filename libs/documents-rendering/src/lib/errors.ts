@@ -1,4 +1,4 @@
-// DOC-2 rendering/upload domain errors. Mapped at the apps/api composition root:
+// DOC-2 rendering/upload domain errors. Mapped at the apps/ats-service composition root:
 //   RenderFailedError  -> DOCUMENT_RENDER_FAILED (422)
 //   UnsafePdfError     -> DOCUMENT_UPLOAD_UNSAFE (422)
 // Kept lib-local so documents-rendering stays HTTP/registry-agnostic.

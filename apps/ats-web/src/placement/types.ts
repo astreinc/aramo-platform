@@ -219,7 +219,7 @@ export interface ConvertToPermanentResponse {
 //
 // Track 6 / T6-B4 §7/§15 — the global CompensationFieldMaskInterceptor OMITS (deletes)
 // the maskable compensation fields the actor's compensation:view:* scopes do not grant
-// (apps/api/src/interceptors/compensation-field-mask.interceptor.ts; scope→field map
+// (apps/ats-service/src/interceptors/compensation-field-mask.interceptor.ts; scope→field map
 // libs/field-masking/src/lib/compensation-field-map.ts). Omission = the KEY IS ABSENT
 // from the JSON, not key-present-with-null. So pay_rate_amount / bill_rate_amount /
 // margin_percent / markup_percent are OPTIONAL here: `undefined` = masked (not visible

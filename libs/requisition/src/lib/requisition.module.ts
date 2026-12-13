@@ -37,7 +37,7 @@ import { RequisitionEmbeddingRepository } from './requisition-embedding.reposito
 // references (company_id, contact_id, company_department_id, recruiter_id,
 // owner_id) are UUID-only logical references per Architecture §7.3.
 // company_id (CLIENT check) and contact_id (the hiring manager, CONTACTS-1
-// HM-1) are validated through ports bound by apps/api
+// HM-1) are validated through ports bound by apps/ats-service
 // (COMPANY_CLIENT_CHECK_PORT, REQUISITION_HIRING_MANAGER_VALIDATOR), so this
 // module still takes no @aramo/company or @aramo/contact edge.
 @Module({
@@ -83,7 +83,7 @@ import { RequisitionEmbeddingRepository } from './requisition-embedding.reposito
     // GS-2B — the pgvector Requisition embedding repository (lifecycle + OR-union semantic retrieval).
     RequisitionEmbeddingRepository,
     // TIP-E2E INC-2 — expose the requisition-keyed skill-requirement read for the
-    // Talent Intelligence requisition-context read-seam adapter (apps/api).
+    // Talent Intelligence requisition-context read-seam adapter (apps/ats-service).
     RequisitionSkillRequirementRepository,
   ],
   exports: [

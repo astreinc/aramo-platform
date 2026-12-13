@@ -2,7 +2,7 @@
 // billing_contact_id must name a live contact AT that company. The contact
 // lives in libs/contact, which libs/company does not import (no new nx edge),
 // so the update path asserts the link through THIS port. The concrete adapter
-// is bound by the composition root (apps/api) over ContactRepository.assertLinkable;
+// is bound by the composition root (apps/ats-service) over ContactRepository.assertLinkable;
 // the lib depends only on this interface. The adapter throws a typed AramoError
 // when the contact is outside the tenant (VALIDATION_ERROR 422), at another
 // company (VALIDATION_ERROR 422) or deleted (CONTACT_DELETED 422).

@@ -2,7 +2,7 @@ import type { NativeFacetBucket } from './talent-search.dto.js';
 
 // Segment 4b — cross-schema facet COUNTS (full-set) + the materialize guard.
 //
-// The counts themselves are COMPOSED in apps/api (the only layer permitted to
+// The counts themselves are COMPOSED in apps/ats-service (the only layer permitted to
 // read activity / consent / pipeline) by a global interceptor: the lib
 // controller stashes the parsed TalentSearchQuery on the request, the
 // interceptor runs the Seg-3 batch accessors over the FULL filtered key set

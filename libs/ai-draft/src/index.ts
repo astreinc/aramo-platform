@@ -22,7 +22,7 @@ export {
 export { SecretCacheService } from './lib/secrets/secret-cache.service.js';
 
 // TENANT-LLM-2 — the WIRED provider set + per-provider model policy + the
-// active-provider resolver PORT. Exported so apps/api can (a) validate the
+// active-provider resolver PORT. Exported so apps/ats-service can (a) validate the
 // admin write path against the wired set (§4.5 no-dead-knobs), (b) bind the
 // settings-backed ActiveProviderResolver, and (c) share the LlmProvider union
 // with the per-provider secret custody. ai-draft owns these; consumers depend

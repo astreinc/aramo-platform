@@ -42,7 +42,7 @@ export class TalentCreateFromDraftService {
     // CONSENT-RECRUITER-CREATE-DEFAULT-1 — the at-create contact-consent default
     // port (email + phone), recorded on BOTH recruiter create compositions here
     // (draft confirm + intake promotion). @Optional + STRING token + appended LAST
-    // (positional alignment for hand-wired specs); apps/api binds it.
+    // (positional alignment for hand-wired specs); apps/ats-service binds it.
     @Optional()
     @Inject(RECRUITER_CREATE_CONSENT_DEFAULT)
     private readonly recruiterCreateConsentDefault?: RecruiterCreateConsentDefaultPort,
@@ -169,7 +169,7 @@ export class TalentCreateFromDraftService {
     });
 
     // §4-H — the reconcile signals follow the committed talent.created event
-    // (ATI-SEP-1 A4; apps/api ats-talent-events dispatcher).
+    // (ATI-SEP-1 A4; apps/ats-service ats-talent-events dispatcher).
     // TI-1G §1 — an explicit work-auth value on the confirmed create is a governed
     // assertion (resume-backed create has NO special authority — same path).
     await this.recordWorkAuthEvidence(authContext, reservedId, body);

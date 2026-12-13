@@ -12,7 +12,7 @@ import { PortalTalentResolverService, type PortalRecordRef } from '../lib/portal
 //
 // The full end-to-end (AppModule compile + HTTP + husk→survivor + cross-tenant
 // chain + R10-class absence) lives in
-// apps/api/src/tests/portal-refusal.negative-shape.spec.ts.
+// apps/ats-service/src/tests/portal-refusal.negative-shape.spec.ts.
 
 const PLATFORM_SENTINEL = '00000000-0000-7000-8000-000000000000';
 const PORTAL_SUB = 'aaaaaaaa-aaaa-7aaa-8aaa-aaaaaaaaaaaa'; // = PortalUser.id = JWT sub

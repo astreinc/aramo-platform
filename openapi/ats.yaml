@@ -204,7 +204,7 @@ paths:
       security:
         - BearerAuth: []
   # ── Requisition Talent Board Directive v1.0 (TB-1..TB-7) ──
-  # A read-only projection of Talent-on-a-Requisition, composed in apps/api over
+  # A read-only projection of Talent-on-a-Requisition, composed in apps/ats-service over
   # the scope:ats owners (Pipeline · Submittal · ClientSelection · Offer ·
   # Placement) + submittal-eligibility + assignment. STATE ENUMS ONLY — no
   # compensation/bill field is composed. The Qualified band is grounded on the
@@ -10181,7 +10181,7 @@ paths:
       security:
         - BearerAuth: []
   # Domain-Enforcement P2b (LOCKED) + P3 (LOCKED §4/§5) — tenant domain verification.
-  # Served by apps/api; on the Aramo Sign host these two prefixes are the named nginx
+  # Served by apps/ats-service; on the Aramo Sign host these two prefixes are the named nginx
   # exception (P3 §4) so Sign-only organizations reach them.
   /v1/tenant/subdomain:
     get:

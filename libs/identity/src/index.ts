@@ -1,6 +1,6 @@
 export { IdentityModule } from './lib/identity.module.js';
 // Auth-Hardening IdentityModule-Split v1.0 — the SHARED identity read surface.
-// Every module OUTSIDE apps/api's invite/role surface (company, visibility,
+// Every module OUTSIDE apps/ats-service's invite/role surface (company, visibility,
 // task-via-forRoot-imports, auth-service, platform-admin) imports THIS module,
 // not IdentityModule. It carries no invite ports and no lifecycle consumer, so
 // a static import can never create the second, stub-bound instance that the
@@ -204,7 +204,7 @@ export {
   APPLE_PRIVATE_RELAY_DOMAIN,
 } from './lib/util/email-domain.js';
 // Subdomain-Identity Directive A — the subdomain-slug primitives. Exported so
-// apps/api's public cert-eligibility ask-endpoint can extract the slug from the
+// apps/ats-service's public cert-eligibility ask-endpoint can extract the slug from the
 // inbound host (extractTenantSlugFromHost) and so the slug validator
 // (deriveSlugOrThrow) is testable; the authoritative provision-time enforcement
 // lives in TenantService.provisionTenant.
@@ -217,8 +217,8 @@ export {
 } from './lib/util/tenant-slug.js';
 // Settings S3a — tenant-user lifecycle public surface. Exports the
 // validator + saga service for testing; the Cognito port token + interface
-// for apps/api to bind a live AWS-SDK adapter. The StubTenantCognitoAdapter
-// is exported so apps/api can replace it cleanly.
+// for apps/ats-service to bind a live AWS-SDK adapter. The StubTenantCognitoAdapter
+// is exported so apps/ats-service can replace it cleanly.
 export {
   RoleBundleValidator,
   SEE_ALL_ROLE_KEYS,
@@ -235,7 +235,7 @@ export type {
   RemoveProductAccessResult,
 } from './lib/tenant-user/tenant-user-lifecycle.service.js';
 // Invite-S2 (Pattern-2) — the public acceptance flow's lifecycle service,
-// consumed by apps/api's un-guarded PublicInvitationController.
+// consumed by apps/ats-service's un-guarded PublicInvitationController.
 export {
   InvitationLifecycleService,
 } from './lib/tenant-user/invitation-lifecycle.service.js';
@@ -245,12 +245,12 @@ export {
   type InviteStatus,
 } from './lib/tenant-user/invitation-token.js';
 // §5 Auth-Hardening D4 — the minimal assignable-roster row, consumed by
-// apps/api's cross-schema AssignableUsersController.
+// apps/ats-service's cross-schema AssignableUsersController.
 export type { AssignableUserView } from './lib/identity.repository.js';
 // §5 Auth-Hardening D4b — the name-resolver row (directory endpoint).
 export type { DirectoryUserView } from './lib/identity.repository.js';
 // Aramo-Identity-Me-Endpoint — the self-read display shape for GET /v1/me,
-// consumed by apps/api's MeController.
+// consumed by apps/ats-service's MeController.
 export type { MeView } from './lib/identity.service.js';
 // ROLES-1 PR-1 (§4) — owner-only grant authority + the last-owner invariant marker/mapper.
 export type { OwnerRoleAuthority } from './lib/identity.service.js';
@@ -266,7 +266,7 @@ export {
 } from './lib/tenant-user/tenant-cognito.port.js';
 export type { TenantCognitoPort } from './lib/tenant-user/tenant-cognito.port.js';
 // Settings S4 — AuditFinancialsGate port (the auditor_with_financials
-// grant's policy precondition). apps/api binds the real adapter that
+// grant's policy precondition). apps/ats-service binds the real adapter that
 // reads via TenantSettingService.
 export {
   AUDIT_FINANCIALS_GATE,
@@ -274,7 +274,7 @@ export {
 } from './lib/tenant-user/audit-financials-gate.port.js';
 export type { AuditFinancialsGate } from './lib/tenant-user/audit-financials-gate.port.js';
 // Domain-Enforcement P2b — DNS-TXT domain-verification surface + resolver port.
-// DnsResolverModule is wired into IdentityModule; these are exported so apps/api
+// DnsResolverModule is wired into IdentityModule; these are exported so apps/ats-service
 // integration specs can prime the StubDnsAdapter (via DNS_RESOLVER_PORT) and
 // assert the verification view/transitions.
 export { DnsResolverModule } from './lib/dns/dns-resolver.module.js';

@@ -702,7 +702,7 @@ export const ERROR_CODES = [
   // DOC-TEMPLATE-ADMIN-RTR-1 (§29-32, 422): the Pipeline `qualified` transition was
   // refused because the client policy requires an RTR for this requisition and no
   // EXECUTED RIGHT_TO_REPRESENT exists for the exact (talent, requisition). Composed
-  // at apps/api (ADR-0029 wall) via DocumentReadinessGate; reuses the same
+  // at apps/ats-service (ADR-0029 wall) via DocumentReadinessGate; reuses the same
   // same-document predicate as SUBMITTAL_RTR_NOT_EXECUTED but gates the recruiting
   // `qualified` milestone (not the ATS submit). `qualifying` entry is NEVER gated.
   'PIPELINE_QUALIFY_REQUIRES_RTR',

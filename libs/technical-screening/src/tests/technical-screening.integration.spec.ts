@@ -19,7 +19,7 @@ import type {
 // predicate, atomic confirmation with pinned intents, DB immutability triggers,
 // the publication state machine (PUBLISHED / CONFLICT / PENDING-on-failure,
 // serialized attempts, lost-ack convergence) and the merge re-key.
-// Directive §13 rows 8–15, 36–39, 46, 48, 50 (domain layer; HTTP in apps/api).
+// Directive §13 rows 8–15, 36–39, 46, 48, 50 (domain layer; HTTP in apps/ats-service).
 
 const MIGRATIONS = [
   resolve(__dirname, '../../prisma/migrations/20261016120000_inc3_technical_screening_init/migration.sql'),

@@ -4,7 +4,7 @@
 // identity / saga / verifier / scope code. It boots a Nest standalone context
 // that imports IdentityModule and OVERRIDES the default StubTenantCognitoAdapter
 // with the live TenantCognitoAdapter (the exact `useExisting` last-wins pattern
-// apps/api uses), then calls TenantUserLifecycleService.inviteTenantUser — the
+// apps/ats-service uses), then calls TenantUserLifecycleService.inviteTenantUser — the
 // real 2-leg saga (Cognito AdminCreateUser → DB tx, atomic with Cognito
 // rollback). No raw SQL, no reimplementation.
 //
@@ -32,7 +32,7 @@ import {
   TENANT_COGNITO_PORT,
 } from '@aramo/identity';
 
-import { TenantCognitoAdapter } from '../apps/api/src/cognito/tenant-cognito.adapter.js';
+import { TenantCognitoAdapter } from '../apps/ats-service/src/cognito/tenant-cognito.adapter.js';
 
 import {
   assertNonProd,
@@ -41,7 +41,7 @@ import {
 } from './provision-e2e-recruiter.lib.js';
 
 // Compose above the freeze: import the real IdentityModule + re-bind the
-// Cognito port to the live adapter (last-wins, exactly as apps/api does).
+// Cognito port to the live adapter (last-wins, exactly as apps/ats-service does).
 @Module({
   imports: [IdentityModule],
   providers: [

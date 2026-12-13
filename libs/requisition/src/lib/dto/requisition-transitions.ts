@@ -9,7 +9,7 @@ import type { RecruitingStatus } from './requisition-status.js';
 //
 // This module is the SINGLE SOURCE of the action identifiers + the
 // target→action mapping, and it lives in libs/requisition so BOTH the policy
-// DATA (apps/api/src/policy/requisition-lifecycle.package.ts) and the domain
+// DATA (apps/ats-service/src/policy/requisition-lifecycle.package.ts) and the domain
 // service (RequisitionTransitionPolicyService) import the same literals.
 // Duplicating a bare 'CLOSE' string on either side of the port is exactly the
 // untyped coupling no compiler/unit/grep catches (the T1-a lesson); a shared

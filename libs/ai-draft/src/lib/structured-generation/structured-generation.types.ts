@@ -1,5 +1,5 @@
 // CI-B6P §4 — the reusable, provider-NEUTRAL structured-generation surface
-// exposed by libs/ai-draft. It exists so a consumer (apps/api CI composition)
+// exposed by libs/ai-draft. It exists so a consumer (apps/ats-service CI composition)
 // can obtain native structured JSON output from the sanctioned Anthropic
 // infrastructure WITHOUT deep-importing ai-draft internals and WITHOUT any
 // Anthropic SDK type crossing the boundary. The request carries a plain JSON

@@ -80,7 +80,7 @@ interface MatchListResponseDto {
 export class MatchListController {
   constructor(
     private readonly examinationRepository: ExaminationRepository,
-    // T1-a — requisition-lifecycle port (apps/api binds the ATS-backed adapter);
+    // T1-a — requisition-lifecycle port (apps/ats-service binds the ATS-backed adapter);
     // replaces the retired job_domain.Requisition reader.
     @Inject(REQUISITION_STATE_READER)
     private readonly requisitionState: RequisitionStateReader,

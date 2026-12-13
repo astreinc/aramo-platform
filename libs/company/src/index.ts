@@ -2,7 +2,7 @@ export { CompanyModule } from './lib/company.module.js';
 export { CompanyController } from './lib/company.controller.js';
 export { CompanyRepository } from './lib/company.repository.js';
 export { CompanyDepartmentRepository } from './lib/company-department.repository.js';
-// CONTACTS-1 (SD-6) — billing-contact link port; bound by apps/api.
+// CONTACTS-1 (SD-6) — billing-contact link port; bound by apps/ats-service.
 export {
   COMPANY_BILLING_CONTACT_VALIDATOR,
   type CompanyBillingContactValidator,

@@ -1,5 +1,5 @@
 {
-  "description": "TEMPLATE-FIELDS-1 §5.1 — the same rtr-html-v3 fixtures run through the server sanitiser (apps/api) and the client sanitiser (libs/document-templates-web): both must keep or drop each marker the same way.",
+  "description": "TEMPLATE-FIELDS-1 §5.1 — the same rtr-html-v3 fixtures run through the server sanitiser (apps/ats-service) and the client sanitiser (libs/document-templates-web): both must keep or drop each marker the same way.",
   "cases": [
     {
       "name": "a marker in a paragraph is kept, canonical (empty, only the attribute)",

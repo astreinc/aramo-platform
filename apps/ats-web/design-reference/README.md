@@ -3,7 +3,7 @@
 `aramo-candidates-enterprise.html` is the **visual + interaction contract** for the
 faceted Talent page (`src/talent/TalentListView.tsx`). It is a reference asset, not
 a data source — its mock `C[]` array is illustrative only; the page wires to the real
-`apps/api` contract.
+`apps/ats-service` contract.
 
 Reconciliation rules applied when building from it (see the PR report):
 

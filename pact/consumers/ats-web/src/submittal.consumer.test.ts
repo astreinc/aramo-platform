@@ -14,7 +14,7 @@ import {
 
 // PC-2 — Pact consumer for ats-web, submittal domain.
 //
-// Consumer: ats-web · Provider: aramo-core (apps/api). Retrofitted onto the
+// Consumer: ats-web · Provider: aramo-core (apps/ats-service). Retrofitted onto the
 // shared support module (PC-2 §2.1); this instance merges into the same
 // ats-web-aramo-core.json as selection (portal-thin precedent).
 //

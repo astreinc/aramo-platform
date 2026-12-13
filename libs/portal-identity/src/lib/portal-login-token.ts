@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 
 // Portal P1 PR-1 — the passwordless portal-login token pure util. Modeled on the
-// TR-3 verification-token util (apps/api/src/talent-identity/verification-token.ts)
+// TR-3 verification-token util (apps/ats-service/src/talent-identity/verification-token.ts)
 // verbatim, kept local by convention so the pattern travels without a shared
 // dependency (the same way TR-3 cloned the invite-token util). The ONLY divergence
 // from TR-3 is the TTL: 15 minutes here vs TR-3's 72 hours.

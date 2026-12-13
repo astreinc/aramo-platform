@@ -51,7 +51,7 @@ note, and the known `auth.site-axis` testcontainer flake.
 
 ```
 aramo-core/
-├── apps/api/                # NestJS bootstrap (no routes, no auth — PR-1)
+├── apps/ats-service/                # NestJS bootstrap (no routes, no auth — PR-1)
 ├── libs/<module>/           # 13 empty NestJS module skeletons
 │   ├── src/lib/<module>.module.ts
 │   ├── src/index.ts         # public API (re-exports module class only)
@@ -103,7 +103,7 @@ PR-1 is scaffolding only. The following are deliberately absent and will be adde
 
 - **No entities / models / DTOs.** Each `libs/<module>/prisma/schema.prisma` declares only the datasource and generator; zero models. No `Talent`, no `Tenant`, no `TalentConsentEvent`.
 - **No endpoints.** All four `openapi/*.yaml` files are valid OpenAPI 3.1 documents with `paths: {}` and `components.schemas: {}`.
-- **No service or controller code.** Each `libs/<module>/src/lib/<module>.module.ts` is an empty `@Module({})` class; `apps/api/src/app.module.ts` imports no libs.
+- **No service or controller code.** Each `libs/<module>/src/lib/<module>.module.ts` is an empty `@Module({})` class; `apps/ats-service/src/app.module.ts` imports no libs.
 - **No authentication, authorization, tenancy middleware, or any runtime business logic.**
 - **No Prisma migrations.** Per-lib schemas are empty; nothing to migrate yet.
 - **No seed scripts or fixtures.**

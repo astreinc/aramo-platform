@@ -214,7 +214,7 @@ const TIERS_AFTER: Record<ExaminationTierValue, ExaminationTierValue[]> = {
 export class ExaminationRepository {
   constructor(
     private readonly prisma: PrismaService,
-    // T1-a — the requisition-lifecycle port (wall-legal; apps/api binds the
+    // T1-a — the requisition-lifecycle port (wall-legal; apps/ats-service binds the
     // ATS-backed adapter). Replaces the retired job_domain.Requisition reader.
     @Inject(REQUISITION_STATE_READER)
     private readonly requisitionState: RequisitionStateReader,
@@ -300,7 +300,7 @@ export class ExaminationRepository {
   //
   // Behavior (directive §4.1):
   //   1. Confirm the requisition is ACTIVE in this tenant via the
-  //      RequisitionStateReader port (T1-a; ATS-backed adapter in apps/api).
+  //      RequisitionStateReader port (T1-a; ATS-backed adapter in apps/ats-service).
   //      If absent / inactive / tenant-mismatched, return [] (NOT an
   //      exception — tenant mismatch is a security-posture recovery from a
   //      multi-tenant routing bug, not an error path).

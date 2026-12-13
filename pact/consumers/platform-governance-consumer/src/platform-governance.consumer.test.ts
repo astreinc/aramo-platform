@@ -9,7 +9,7 @@ const { like, uuid, regex, integer, eachLike } = MatchersV3;
 //
 // Consumer:  platform-governance-consumer  (the apps/platform-web skills-taxonomy
 //                                            admin + AI-proposal ratification console)
-// Provider:  aramo-core                    (apps/api, the /platform/* surface)
+// Provider:  aramo-core                    (apps/ats-service, the /platform/* surface)
 //
 // Scope: the platform-tier canonical-taxonomy governance contract SHAPE — a create
 // mutation, the counts-only review queue, the atomic proposal accept, and the DDR

@@ -94,7 +94,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       moduleRef = await Test.createTestingModule({
         // T1-a — MatchingModule transitively imports ExaminationModule, whose
         // MatchListController injects the RequisitionStateReader port. This
-        // standalone bootstrap has no apps/api adapter, so a @Global stub module
+        // standalone bootstrap has no apps/ats-service adapter, so a @Global stub module
         // supplies the token app-wide (the Live List is never exercised by this
         // queue-worker test). @Global is required so ExaminationModule's own
         // providers/controllers can resolve it — overrideProvider cannot inject

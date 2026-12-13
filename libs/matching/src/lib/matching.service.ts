@@ -85,7 +85,7 @@ export class MatchingService {
   constructor(
     private readonly examinations: ExaminationRepository,
     // ATI-SEP-1 A2 A-c (P1) — the platform-owned MatchingPolicy port, bound at the
-    // composition root (apps/api MatchingPolicyModule, @Global). @Optional so the lib
+    // composition root (apps/ats-service MatchingPolicyModule, @Global). @Optional so the lib
     // stays standalone: with no binding the compiled §2.5 defaults apply.
     @Optional()
     @Inject(MATCHING_POLICY_SOURCE)

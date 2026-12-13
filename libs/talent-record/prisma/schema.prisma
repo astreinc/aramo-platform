@@ -222,7 +222,7 @@ model TalentRecord {
 // (TalentRecord update / ATS evidence edit), `talent.erased` (S2 erasure pass).
 // The payload carries ids and changed field NAMES only — never PII, never a
 // document reference or storage key. Drained post-commit by the lease-safe
-// dispatcher (apps/api ats-talent-events), which fans each event out to the
+// dispatcher (apps/ats-service ats-talent-events), which fans each event out to the
 // registered in-process handlers; nothing on the ATS write path waits for them.
 // Column shape mirrors talent_evidence.TalentIntakeOutboxEvent (ADR-0033
 // envelope + lease + quarantine). subject_id is the TalentRecord id.

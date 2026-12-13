@@ -60,7 +60,7 @@ const WITHDRAWAL_NOTICE_GRACE_DAYS = 30;
 // FIELD-PARITY-1 P1-2 / P3 — the catalog's `template_documents_authoring` surface: the
 // TemplateFieldDefinition CHECK (template_documents_store) minus IMAGE, retired from authoring by
 // ruling R-9 (refused with details.reason field_type_retired; existing rows stay readable). Held
-// equal to openapi/documents.yaml AddFieldRequest by apps/api/src/tests/field-catalog-parity.spec.ts.
+// equal to openapi/documents.yaml AddFieldRequest by apps/ats-service/src/tests/field-catalog-parity.spec.ts.
 const FIELD_TYPES: ReadonlySet<string> = new Set(fieldTypesFor('template_documents_authoring'));
 const RETIRED_TYPES: ReadonlySet<string> = new Set(RETIRED_FIELD_TYPES);
 const RESOURCE_TYPES = new Set([
@@ -112,7 +112,7 @@ function toHttp(e: unknown, requestId: string): AramoError {
 }
 
 // DOC-TEMPLATE-LIB-1 T-2 — the same domain→HTTP mapping for the platform-tier template
-// routes (apps/api), so both surfaces return identical error codes.
+// routes (apps/ats-service), so both surfaces return identical error codes.
 export const templateErrorToHttp = toHttp;
 
 // TEMPLATE-FIELDS-1 F-15 (ruling R-5) — fields inside editable content are placed by Aramo: a
@@ -230,13 +230,13 @@ export class DocumentTemplatesController {
   constructor(
     private readonly repo: TemplatesRepository,
     // DOC-TEMPLATE-ADMIN-RTR-1 — document-type content capability (catalog + validation +
-    // sample preview). Provided globally by apps/api (RTR impl); @Optional so the generic
+    // sample preview). Provided globally by apps/ats-service (RTR impl); @Optional so the generic
     // CRUD still works where no capability is wired.
     @Optional() @Inject(TEMPLATE_CAPABILITIES) private readonly caps?: TemplateCapabilitiesPort,
-    // Amendment A1 §1 — the template audit seam (bound in apps/api). @Optional so generic
+    // Amendment A1 §1 — the template audit seam (bound in apps/ats-service). @Optional so generic
     // CRUD works without it, but Discard draft REFUSES when it is absent (audit is a MUST).
     @Optional() @Inject(TEMPLATE_AUDIT) private readonly audit?: TemplateAuditPort,
-    // A1 §2.4 — tenant-profile logo capture/read (bound in apps/api).
+    // A1 §2.4 — tenant-profile logo capture/read (bound in apps/ats-service).
     @Optional() @Inject(TEMPLATE_TENANT_LOGO) private readonly tenantLogo?: TemplateTenantLogoPort,
     // TEMPLATE-PRODUCT-1 §6.3 — E (EntitlementModule, imported by DocumentsModule: always
     // injected). Absent only when the controller is constructed directly (unit specs).
@@ -251,7 +251,7 @@ export class DocumentTemplatesController {
 
   // ORG-UX-1 §5.4 — Org template governance audit (adopt / create / approve). Written
   // after the change; the seam is non-swallowing, so a failed write is an error, never
-  // silent. Absent only where no audit seam is wired (generic CRUD outside apps/api).
+  // silent. Absent only where no audit seam is wired (generic CRUD outside apps/ats-service).
   private async governance(
     auth: AuthContextType,
     action: 'adopted' | 'created' | 'version_activated' | 'draft_from_master' | 'master_version_kept',

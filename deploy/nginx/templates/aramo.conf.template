@@ -56,9 +56,9 @@ access_log /var/log/nginx/access.log aramo_redacted;
 # NO URI part, so request paths reach the backends unchanged.
 resolver 127.0.0.11 valid=10s ipv6=off;
 resolver_timeout 5s;
-upstream aramo_api {
-  zone aramo_api 64k;
-  server api:3000 resolve;
+upstream aramo_ats {
+  zone aramo_ats 64k;
+  server ats-service:3000 resolve;
 }
 upstream aramo_auth {
   zone aramo_auth 64k;
@@ -99,12 +99,12 @@ server {
 
   # Indeed Apply webhook — exact-match so it wins over the /v1/ prefix (ordered
   # ahead of /v1/ for readability). Route literal inlined from
-  # apps/api/src/webhooks/indeed-apply.constants.ts INDEED_APPLY_WEBHOOK_ROUTE;
+  # apps/ats-service/src/webhooks/indeed-apply.constants.ts INDEED_APPLY_WEBHOOK_ROUTE;
   # verify-frontdoor-conf.ts enforces constant/conf parity thereafter. The larger
   # body cap carries the base64 resume payload (nginx default is 1m).
   location = /v1/webhooks/indeed/apply {
     client_max_body_size 3m;
-    proxy_pass http://aramo_api;
+    proxy_pass http://aramo_ats;
   }
 
   # Durable Async Talent Intake — the SSE notification stream. Regex location so
@@ -116,7 +116,7 @@ server {
   # NOT a workaround to hold a synchronous extraction request open (extraction is
   # fully async; no request is ever bound to LLM latency).
   location ~ ^/v1/talent-intake-drafts/[^/]+/events$ {
-    proxy_pass http://aramo_api;
+    proxy_pass http://aramo_ats;
     proxy_http_version 1.1;
     proxy_set_header Connection '';
     proxy_buffering off;
@@ -131,15 +131,15 @@ server {
   # of the log (M-A7 §1). Same upstream as /v1/.
   location = /v1/integrations/microsoft/callback {
     error_log /var/log/nginx/error.log crit;
-    proxy_pass http://aramo_api;
+    proxy_pass http://aramo_ats;
   }
   # TEMPLATE-CONTENT-2 C-7 — tenant (Org Home) template version writes, up to 256 KiB of content.
   location ~ ^/v1/document-templates/([^/]+/versions|versions/[^/]+)/?$ {
     client_max_body_size 2m;
-    proxy_pass http://aramo_api;
+    proxy_pass http://aramo_ats;
   }
   location /v1/ {
-    proxy_pass http://aramo_api;
+    proxy_pass http://aramo_ats;
   }
   location /auth/ {
     error_log /var/log/nginx/error.log crit;  # callbacks carry ?code= / ?token= (M-A7 §1)
@@ -220,65 +220,65 @@ server {
     proxy_busy_buffers_size 64k;
   }
   # SKILL-TAX-1F-C — the /platform provider map (edge-owned routing). The
-  # skill-governance surface (/platform/skill*) is owned by apps/api — it bridges
+  # skill-governance surface (/platform/skill*) is owned by apps/ats-service — it bridges
   # scope:cip + scope:ats, which the scope:platform apps/platform-admin cannot
-  # import — so the edge routes exactly those governed paths to api:3000. The
+  # import — so the edge routes exactly those governed paths to ats-service:3000. The
   # frontend addresses only the /platform namespace; which backend owns a given
   # /platform route is an edge concern (R14 revised: platform-web never addresses
-  # apps/api DIRECTLY; it consumes only the /auth + /platform namespaces). nginx
+  # apps/ats-service DIRECTLY; it consumes only the /auth + /platform namespaces). nginx
   # longest-prefix match sends /platform/skills*, /platform/skill-review-queue*, and
   # /platform/skill-proposals* here; every other /platform/* falls to platform-admin.
   location /platform/skills {
-    proxy_pass http://aramo_api;
+    proxy_pass http://aramo_ats;
   }
   location /platform/skill-review-queue {
-    proxy_pass http://aramo_api;
+    proxy_pass http://aramo_ats;
   }
   location /platform/skill-proposals {
-    proxy_pass http://aramo_api;
+    proxy_pass http://aramo_ats;
   }
   # DOC-TEMPLATE-LIB-1 T-2 (§6.1) — the platform-tier Aramo default document templates
-  # and the template variable catalog are owned by apps/api (they share the Documents
+  # and the template variable catalog are owned by apps/ats-service (they share the Documents
   # domain + the template capability port with the tenant template routes). Same
   # edge-owned provider map as the skills blocks: exactly these two governed prefixes
-  # go to api:3000; every other /platform/* still falls to platform-admin.
+  # go to ats-service:3000; every other /platform/* still falls to platform-admin.
   # TEMPLATE-PRODUCT-1 §7.1 — the official PDF of an Aramo fixed form is uploaded as JSON
   # { content_base64 } (a PDF of up to 10 MB, ~13.4 MB as base64). Regex location so it wins
   # over the /platform/document-templates prefix; the larger body cap is scoped to this one
-  # route (apps/api FIXED_FORM_PDF_UPLOAD_ROUTE carries the same 15 MB parser limit).
+  # route (apps/ats-service FIXED_FORM_PDF_UPLOAD_ROUTE carries the same 15 MB parser limit).
   location ~ ^/platform/document-templates/versions/[^/]+/fixed-form/pdf$ {
     client_max_body_size 15m;
-    proxy_pass http://aramo_api;
+    proxy_pass http://aramo_ats;
   }
   # TEMPLATE-IMPORT-1 W-1 — a Word (.docx) file imported as a template draft, JSON
-  # { filename, content_base64 } (up to 10 MB, ~13.4 MB as base64); apps/api WORD_IMPORT_ROUTE
+  # { filename, content_base64 } (up to 10 MB, ~13.4 MB as base64); apps/ats-service WORD_IMPORT_ROUTE
   # carries the same 15 MB parser limit. Regex location, so it wins over the prefix below.
   location ~ ^/platform/document-templates/[^/]+/versions/import$ {
     client_max_body_size 15m;
-    proxy_pass http://aramo_api;
+    proxy_pass http://aramo_ats;
   }
   # TEMPLATE-CONTENT-2 C-7 — template version content may be up to 256 KiB (rtr-html-v2);
-  # apps/api parses these two write routes with a 1 MB limit (template-content-upload.constants).
+  # apps/ats-service parses these two write routes with a 1 MB limit (template-content-upload.constants).
   location ~ ^/platform/document-templates/([^/]+/versions|versions/[^/]+)/?$ {
     client_max_body_size 2m;
-    proxy_pass http://aramo_api;
+    proxy_pass http://aramo_ats;
   }
   location /platform/document-templates {
-    proxy_pass http://aramo_api;
+    proxy_pass http://aramo_ats;
   }
   location /platform/template-variables {
-    proxy_pass http://aramo_api;
+    proxy_pass http://aramo_ats;
   }
   # TEMPLATE-PRODUCT-1 §4.3 — Platform Admin document types (/platform/document-types*) are
-  # served by apps/api with the template routes. Same edge-owned provider map.
+  # served by apps/ats-service with the template routes. Same edge-owned provider map.
   location /platform/document-types {
-    proxy_pass http://aramo_api;
+    proxy_pass http://aramo_ats;
   }
   # ATI-SEP-1 A2 A-c (P1) — the platform-owned MatchingPolicy (/platform/matching-policy*)
-  # is served by apps/api (its store + the matching engine's port live there). Same
-  # edge-owned provider map: exactly this governed prefix goes to api:3000.
+  # is served by apps/ats-service (its store + the matching engine's port live there). Same
+  # edge-owned provider map: exactly this governed prefix goes to ats-service:3000.
   location /platform/matching-policy {
-    proxy_pass http://aramo_api;
+    proxy_pass http://aramo_ats;
   }
   # CCP Billing Products Directive v1.0 (LOCKED) BP-7 — the Apple review screenshot is uploaded as JSON
   # { content_base64 } (an image of up to 8 MB, ~10.7 MB as base64). Regex location so it wins over the
@@ -296,7 +296,7 @@ server {
   }
 
   # NO `/v1` location of any kind — DELIBERATE (R14 negative control). The platform
-  # host reaches api:3000 ONLY for the governed /platform/skill* namespace and the
+  # host reaches ats-service:3000 ONLY for the governed /platform/skill* namespace and the
   # DOC-TEMPLATE-LIB-1 /platform/document-templates + /platform/template-variables, the
   # TEMPLATE-PRODUCT-1 /platform/document-types
   # and the ATI-SEP-1 /platform/matching-policy prefixes above; the
@@ -334,7 +334,7 @@ server {
   # proxy, so no other tenant-api surface is reachable from this host. A stray
   # /v1/<other> falls through to the SPA fallback, never to tenant data.
   location /v1/portal/ {
-    proxy_pass http://aramo_api;
+    proxy_pass http://aramo_ats;
   }
   location /auth/ {
     error_log /var/log/nginx/error.log crit;  # callbacks carry ?code= / ?token= (M-A7 §1)
@@ -376,7 +376,7 @@ limit_req_zone $binary_remote_addr zone=sign_signup:10m rate=10r/m;
 # also budgets per address).
 limit_req_zone $binary_remote_addr zone=sign_report:10m rate=10r/m;
 # Domain-Enforcement P3 §5 — the session-less domain-verification delegate link
-# (one record read plus a few "Check" clicks per visit; apps/api also budgets per
+# (one record read plus a few "Check" clicks per visit; apps/ats-service also budgets per
 # address and per token).
 limit_req_zone $binary_remote_addr zone=domain_delegate:10m rate=30r/m;
 # Aramo Sign Mobile (Native Application Implementation Directive v1.0 LOCKED §4 B-13,
@@ -418,7 +418,7 @@ limit_req_status 429;
 #                   /.well-known/assetlinks.json (M-A2 §3)
 #   public pages    /legal/<slug>[/<version>] (published legal texts, in the SPA)
 # Wildcard *.aramo.ai cert covers the host. Only the Sign surfaces are proxied:
-# never apps/api, never the internal envelopes surface; a stray /v1/<other>
+# never apps/ats-service, never the internal envelopes surface; a stray /v1/<other>
 # falls through to the SPA, never to tenant data. PDF uploads travel as base64
 # JSON (25 MiB source → ≈34 MiB).
 server {
@@ -620,19 +620,19 @@ server {
   # Domain-Enforcement P3 (LOCKED) §4 — the NAMED EXCEPTION to "only the Sign
   # surfaces are proxied": Sign-only organizations have no tenant host, so the
   # P2b domain-verification routes (Settings → Domain, and the first-time owner's
-  # setup page) and the session-less delegate link reach apps/api here. EXACTLY
-  # these two prefixes; nothing else of apps/api is exposed on this host.
+  # setup page) and the session-less delegate link reach apps/ats-service here. EXACTLY
+  # these two prefixes; nothing else of apps/ats-service is exposed on this host.
   #   /v1/tenant/domain-verification      GET/POST, /check, /delegations[/{id}]
   #                                       (Aramo SSO `sign` session; tenant:admin:domain)
   #   /v1/domain-verification/delegate    POST, /check (token in the body only)
   location /v1/tenant/domain-verification {
     client_max_body_size 16k;
-    proxy_pass http://aramo_api;
+    proxy_pass http://aramo_ats;
   }
   location /v1/domain-verification/delegate {
     limit_req zone=domain_delegate burst=10 nodelay;
     client_max_body_size 16k;
-    proxy_pass http://aramo_api;
+    proxy_pass http://aramo_ats;
   }
   # SUBDOMAIN-1 (LOCKED) S-3 — the same named exception for the organization's Aramo
   # address: a Sign-only organization has no tenant host until it chooses one, so the
@@ -640,7 +640,7 @@ server {
   # Aramo SSO `sign` session; tenant:admin:profile, set = owner only).
   location /v1/tenant/subdomain {
     client_max_body_size 16k;
-    proxy_pass http://aramo_api;
+    proxy_pass http://aramo_ats;
   }
   location /auth/ {
     error_log /var/log/nginx/error.log crit;  # callbacks carry ?code= / ?token= (M-A7 §1)

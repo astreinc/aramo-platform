@@ -1,4 +1,4 @@
-// FE mirror of the Trust Proposals worklist shape (apps/api/src/talent-identity/
+// FE mirror of the Trust Proposals worklist shape (apps/ats-service/src/talent-identity/
 // verification-proposal.controller.ts) — ATI-SEP-1 T10 WP3b: Talent Intelligence
 // generates the proposals; the ATS relays them. Hand-mirrored, NOT imported.
 // Dates arrive as ISO strings over JSON.

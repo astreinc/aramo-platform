@@ -55,14 +55,14 @@ import { TalentIntakePromotionService } from './talent-intake/talent-intake-prom
     TalentExtractionModule,
     // ATI-SEP-1 A4 — the canonical / Talent-profile reconcile producers are no
     // longer imported: create / update / evidence edits commit a talent.* outbox
-    // row (TalentEventOutboxRepository) and apps/api's dispatcher enqueues the
+    // row (TalentEventOutboxRepository) and apps/ats-service's dispatcher enqueues the
     // reconciles post-commit.
   ],
   controllers: [TalentRecordController, TalentIntakeController],
   providers: [
     PrismaService,
     TalentRecordRepository,
-    // ATI-SEP-1 A3 — the ATS talent outbox store (drained by apps/api).
+    // ATI-SEP-1 A3 — the ATS talent outbox store (drained by apps/ats-service).
     TalentEventOutboxRepository,
     // Durable Async Résumé-First Talent Intake — the HTTP intake lifecycle +
     // promotion. TalentCreateFromDraftService is the SHARED create-from-draft
@@ -72,16 +72,16 @@ import { TalentIntakePromotionService } from './talent-intake/talent-intake-prom
     TalentIntakeService,
     TalentIntakePromotionService,
     // Promotion Gate Slice-B1 — reconcile writes (enrich + provenance +
-    // pending contradictions). Consumed by the apps/api reconcile poll above
+    // pending contradictions). Consumed by the apps/ats-service reconcile poll above
     // the I15 wall (mirrors TalentRecordRepository's cross-lib export).
     TalentRecordReconcileRepository,
     // ATI-SEP-1 T8 — the ATS ↔ Talent Intelligence store (admissible read,
     // intelligence_link, inbound inbox, sync policy, inbound writes). Consumed
-    // by @aramo/intelligence-integration (scope:ats) in apps/api.
+    // by @aramo/intelligence-integration (scope:ats) in apps/ats-service.
     TalentIntelligenceRepository,
     TalentRecordService,
     // ATI-SEP-1 T10 WP2 — ATS-local duplicate advisories + the sourced-arrival
-    // link store (consumed by apps/api sourcing / promotion / advisory surfaces).
+    // link store (consumed by apps/ats-service sourcing / promotion / advisory surfaces).
     TalentDuplicateAdvisoryRepository,
     // Search PR-2 — the resume-text re-extract + persistence service. The
     // enqueue side is consumed by AttachmentController (the commit seam);
@@ -102,7 +102,7 @@ import { TalentIntakePromotionService } from './talent-intake/talent-intake-prom
     ResumeExtractionOrchestrator,
     // TALENT-INTEL-1 TI-1D-C — the shared resume-edition ingestion composition
     // (document→edition→default policy). Consumed by the confirmed-create block
-    // and the resume-editions routes; exported for the apps/api composition layer.
+    // and the resume-editions routes; exported for the apps/ats-service composition layer.
     ResumeEditionIngestionService,
   ],
   exports: [
@@ -114,7 +114,7 @@ import { TalentIntakePromotionService } from './talent-intake/talent-intake-prom
     TalentDuplicateAdvisoryRepository,
     ResumeTextService,
     ResumeEditionIngestionService,
-    // TALENT-INTEL-1 (TI-1F-A) — exported so the apps/api-only
+    // TALENT-INTEL-1 (TI-1F-A) — exported so the apps/ats-service-only
     // ResumeExtractionDraftWorkerModule can inject a fully-wired orchestrator
     // (authorize→extract) to drain PROCESSING ATTACHMENT drafts.
     ResumeExtractionOrchestrator,

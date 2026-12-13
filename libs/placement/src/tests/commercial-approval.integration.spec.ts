@@ -64,7 +64,7 @@ const SYSTEM = '00000000-0000-0000-0000-000000000000';
 const q = (v: string | null) => (v === null ? 'NULL' : `'${v}'`);
 
 // A minimal PERMISSIVE package (default ALLOW, no rules) — enough to prove the
-// ALLOW path + provenance persistence. The real derived matrix lives in apps/api.
+// ALLOW path + provenance persistence. The real derived matrix lives in apps/ats-service.
 function permissivePackage() {
   return {
     name: COMMERCIAL_APPROVAL_LIFECYCLE_PACKAGE_NAME,

@@ -10,7 +10,7 @@ import { normalizePhoneForDedupe } from '../talent-phone.js';
 // Intelligence output reads or gates it.
 //
 // An advisory is a reviewer prompt, never an automatic action: PENDING_REVIEW →
-// APPROVED (the apps/api orchestrator re-homes onto the survivor) | DISMISSED;
+// APPROVED (the apps/ats-service orchestrator re-homes onto the survivor) | DISMISSED;
 // APPROVED → REVERSED (the orchestrator undoes the re-home). Ids + named kinds
 // only — a contact value is never stored or returned.
 

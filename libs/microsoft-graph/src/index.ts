@@ -1,6 +1,6 @@
 // @aramo/microsoft-graph — COMM-C2B Microsoft 365 (Graph) delegated provider.
 // Microsoft-specific integration/provider code lives ONLY here and in the
-// apps/api composition root (R20): Lane-2, Unified Talent Journey, Engagement
+// apps/ats-service composition root (R20): Lane-2, Unified Talent Journey, Engagement
 // policy/readiness, and the Communication evidence reads C3 consumes stay
 // provider-neutral. This barrel exports the domain + ports; adapters that touch
 // the network/secret store are wired at the composition root.

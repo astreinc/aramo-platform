@@ -25,7 +25,7 @@ import { ClientSelectionController } from './client-selection.controller.js';
     InterviewSessionRepository,
     JourneyProjectionRepository,
   ],
-  // PrismaService is exported so the apps/api create-from-submittal orchestration can
+  // PrismaService is exported so the apps/ats-service create-from-submittal orchestration can
   // bind it (useExisting) as its raw cross-schema read connection — the same singleton
   // the repositories write through (mirrors SubmittalEligibilityModule exporting its
   // PrismaService for SubmitTalentToClientService).

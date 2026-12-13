@@ -5,7 +5,7 @@ import { INBOUND_MAX_ATTEMPTS, IntelligenceInboundSyncService } from '../lib/int
 
 // ATI-SEP-1 T8 — inbound sync outcomes: skip / retry / quarantine (unit; fakes).
 // The policy matrix against a real talent_record schema is in
-// apps/api/src/tests/ati-sep-1-intelligence-integration.integration.spec.ts.
+// apps/ats-service/src/tests/ati-sep-1-intelligence-integration.integration.spec.ts.
 
 const ROW = {
   event_id: 'd1',

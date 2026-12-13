@@ -126,7 +126,7 @@ import { SignWebhookDisabledNotice } from './integrations/webhook-disabled-notic
 import { SignUserGrantTokenService } from './integrations/user-grant-token.service.js';
 import { SignWebhookDeliveryService } from './integrations/webhook-delivery.service.js';
 import { DOCUMENT_TEMPLATES_PORT, DocumentTemplatesHttpAdapter } from './document-templates-http.adapter.js';
-// TEMPLATE-PRODUCT-1 §8.3 / §8.5 — the Studio + "Use as it is" calls (signed S2S to apps/api).
+// TEMPLATE-PRODUCT-1 §8.3 / §8.5 — the Studio + "Use as it is" calls (signed S2S to apps/ats-service).
 import { DOCUMENT_TEMPLATE_STUDIO_PORT, DocumentTemplateStudioHttpAdapter } from './document-template-studio-http.adapter.js';
 import { EsignSenderTemplateStudioController } from './sender/esign-sender-template-studio.controller.js';
 import { SenderTemplateStudioService } from './sender/sender-template-studio.service.js';
@@ -228,7 +228,7 @@ import { StripeConnectPaymentProvider } from './payments/stripe-connect-payment.
 // E-Sign domain (EsignModule.forRoot) and binds the full DOC-4 executed-document
 // producer chain in the SAME module scope so EsignService's optional
 // EXECUTION_PRODUCER_PORT resolves: rendering (pdf-lib), source pull (HTTP to
-// apps/api), signing notification (Mailer), the evidence signer (KMS when
+// apps/ats-service), signing notification (Mailer), the evidence signer (KMS when
 // configured, else software), and the operational event bus (SNS when
 // configured, else the local no-op) + transactional outbox.
 @Module({

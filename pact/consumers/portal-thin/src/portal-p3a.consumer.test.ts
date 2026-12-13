@@ -7,7 +7,7 @@ const { like } = MatchersV3;
 
 // Portal P3a → ATI-SEP-1 Addendum A4 (GAP-PORTAL-ID-1) — pact for the portal-thin
 // client on the verification-view + dispute surface. Provider: aramo-core
-// (apps/api). Disputes and verifications moved to Talent Intelligence and the
+// (apps/ats-service). Disputes and verifications moved to Talent Intelligence and the
 // Portal identity increment is deferred, so every portal caller gets ONE uniform
 // 404 NOT_AVAILABLE; a non-portal consumer is still 403.
 

@@ -108,7 +108,7 @@ function projectAudit(r: AuditRow): AuditView {
 // and blocking assessment (Track 3 / E2, §4 / §14 A2).
 //
 // The lib performs NO placement transition and stores NO placement-level flag.
-// It exposes assessment (assessBlocking) that the apps/api readiness gate reads.
+// It exposes assessment (assessBlocking) that the apps/ats-service readiness gate reads.
 @Injectable()
 export class RequirementInstanceRepository {
   constructor(private readonly prisma: PrismaService) {}
@@ -228,7 +228,7 @@ export class RequirementInstanceRepository {
   // the SNAPSHOTTED waiver_mode, never the live definition — closing the
   // check-then-act race. NOT_WAIVABLE is refused unconditionally: no authority,
   // no scope, no fallback can waive it. The caller's SCOPE authority
-  // (pre_start_requirement:waive_blocking) is enforced upstream in apps/api; this
+  // (pre_start_requirement:waive_blocking) is enforced upstream in apps/ats-service; this
   // is the domain floor.
   async waive(input: WaiveInput, requestId: string): Promise<InstanceView> {
     const current = await this.loadForMove(input.tenant_id, input.requirement_instance_id, requestId);
@@ -278,7 +278,7 @@ export class RequirementInstanceRepository {
   // VERIFICATION_REQUIRED requirement (a SELF_ATTEST requirement satisfies via :act).
   // The verifier is recorded as the acting actor with source='verification', so the
   // audit distinguishes a verified SATISFIED from a self-attested one. Scope authority
-  // (pre_start_requirement:verify) is enforced upstream in apps/api; this is the domain
+  // (pre_start_requirement:verify) is enforced upstream in apps/ats-service; this is the domain
   // floor. Evaluated against the frozen snapshot policy, never the live definition.
   async verify(input: VerifyInput, requestId: string): Promise<InstanceView> {
     const current = await this.loadForMove(input.tenant_id, input.requirement_instance_id, requestId);

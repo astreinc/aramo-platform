@@ -13,7 +13,7 @@ import type { TalentSubmittalRecordView } from './talent-submittal-record.view.j
 //
 // The `@Allow()` field-decorator below registers the empty DTO class
 // with class-validator's metadata storage. Without it, the global
-// ValidationPipe at apps/api/src/main.ts (whitelist: true,
+// ValidationPipe at apps/ats-service/src/main.ts (whitelist: true,
 // forbidNonWhitelisted: true) treats the empty class as having
 // "unknown values" per class-validator >= 0.14's
 // `forbidUnknownValues: true` default — the body request hangs at the

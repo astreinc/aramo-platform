@@ -26,7 +26,7 @@ import {
 //   - not-found is 404 with the locked error envelope.
 // Authorization-refusal interactions are omitted by ruling (the client always
 // sends its authorized cookie; scope/capability refusals are covered by the
-// apps/api HTTP integration spec, not the contract) — matches the requisition
+// apps/ats-service HTTP integration spec, not the contract) — matches the requisition
 // consumer precedent.
 
 const provider = makeAtsWebProvider();
@@ -206,7 +206,7 @@ describe('ats-web → GET /v1/placements/:id/events', () => {
 // Interaction shapes for the surface ats-web will consume (B4). Following the
 // placement-read convention above, AUTHORIZATION refusals (403) are OMITTED here
 // (the client always sends its authorized cookie; scope refusals are covered by the
-// apps/api HTTP integration spec). The 409 window-conflict IS contracted (the client
+// apps/ats-service HTTP integration spec). The 409 window-conflict IS contracted (the client
 // renders it). Response fields use TYPE matchers — the successor id + effective
 // instant are server-generated, so exact values are never pinned.
 const ASSIGNMENT_ID_B2 = '00000000-0000-7000-8000-ca0000000001';

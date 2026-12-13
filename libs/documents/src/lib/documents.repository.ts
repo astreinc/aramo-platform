@@ -349,7 +349,7 @@ export class DocumentsRepository {
 
   // RTR-TEMPLATE-1 (§14, §15) — the same-document predicate WITHOUT a status
   // filter: every Document of this type jointly satisfying all associations, most
-  // recent first. Generic/workflow-neutral; the caller (apps/api) applies the RTR
+  // recent first. Generic/workflow-neutral; the caller (apps/ats-service) applies the RTR
   // current-selection precedence (non-terminal → most-recent-executed → most-recent).
   async findDocumentsByTypeKeyAndAssociations(input: {
     tenant_id: string;

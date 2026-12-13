@@ -750,7 +750,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
     //   seed grants tenant_admin {import:read, export:read}  ── proven here ──▶
     //   a real admin login mints a JWT from these resolved scopes ──▶
     //   GET /v1/imports + /v1/exports/:entity return 200 (not 403)
-    //     ── proven by apps/api ats-batch7 + ats-batch8 integration specs.
+    //     ── proven by apps/ats-service ats-batch7 + ats-batch8 integration specs.
     it('Settings-D1 — seeded tenant_admin RESOLVES import:read + export:read (live-reachability)', async () => {
       const adminScopes = await roleSvc.getScopesByUserAndTenant({
         user_id: SEED_IDS.user_admin,

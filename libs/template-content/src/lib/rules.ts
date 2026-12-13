@@ -1,5 +1,5 @@
 // TEMPLATE-CONTENT-2 (Aramo-Template-Content-2-Directive-v1_0-LOCKED) C-0 — the ONE set of rules
-// for editable document template content. The server sanitiser (apps/api, authoritative) and
+// for editable document template content. The server sanitiser (apps/ats-service, authoritative) and
 // every client (the Studio, SafeDoc, readiness) read these values; none restates them.
 //
 // Pure TypeScript ESM, no dependency (scope:shared, type:client-shared).

@@ -11,7 +11,7 @@ const { like } = MatchersV3;
 // Consumer:  sign-service  (apps/sign-service HttpWebhookEventPublisher → POST
 //                            /v1/integrations/sign/events, an HMAC+timestamp
 //                            signed GENERIC lifecycle event).
-// Provider:  aramo-core     (apps/api EsignEventsController).
+// Provider:  aramo-core     (apps/ats-service EsignEventsController).
 //
 // SCOPE (narrow, per the PO ruling): this proves the generic-receiver CONTRACT —
 // path, method, required headers, generic payload SHAPE + version + identifiers,

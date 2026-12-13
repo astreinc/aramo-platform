@@ -15,7 +15,7 @@ import { TenantSubdomainService, type SubdomainAvailability, type SubdomainStatu
 // Setting is OWNER-ONLY, read live from the membership (never from the token).
 // IMPLICIT-TENANT: tenant_id comes only from authContext.tenant_id.
 //
-// Reached on the tenant host (/v1/ → apps/api) and, for Sign-only organizations
+// Reached on the tenant host (/v1/ → apps/ats-service) and, for Sign-only organizations
 // that have no tenant host yet, through the narrow sign-host nginx exception
 // `location /v1/tenant/subdomain` (ci/scripts/verify-frontdoor-conf.ts (k)).
 @Controller('v1/tenant/subdomain')

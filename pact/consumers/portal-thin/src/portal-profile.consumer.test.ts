@@ -7,7 +7,7 @@ const { like, uuid } = MatchersV3;
 
 // Portal P1 PR-2a/2b → ATI-SEP-1 Addendum A4 (GAP-PORTAL-ID-1) — Pact consumer
 // test for the portal-thin client on the records surface. Provider: aramo-core
-// (apps/api). The legacy portal identity chain is retired and the Portal identity
+// (apps/ats-service). The legacy portal identity chain is retired and the Portal identity
 // increment is deferred (A4: accepted degradation), so a portal session resolves
 // no talent and GET /v1/portal/records answers ONE uniform, non-leaking 404
 // NOT_AVAILABLE. The consumer-type (403) and token (401) checks are unchanged.

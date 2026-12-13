@@ -7,7 +7,7 @@ import { PolicyStore } from '@aramo/policy-store';
 // policy package as a BYTE-IDENTICAL copy of the platform TEMPLATE.
 //
 // The template is the active requisition-lifecycle version published for the
-// platform SENTINEL tenant (seeded by apps/api seed-lifecycle.ts / STAGE C).
+// platform SENTINEL tenant (seeded by apps/ats-service seed-lifecycle.ts / STAGE C).
 // This service reads that version and re-publishes its definition verbatim under
 // the new tenant's id, so every tenant gets the same rulebook Astre has —
 // checksum-equal, named rule ids preserved (never a fresh __default__-only
@@ -22,7 +22,7 @@ import { PolicyStore } from '@aramo/policy-store';
 const REQUISITION_LIFECYCLE_PACKAGE_NAME = 'requisition-lifecycle';
 
 // A stable non-user actor for system-published policy (matches the seed
-// publisher in apps/api/src/policy/seed-lifecycle.ts).
+// publisher in apps/ats-service/src/policy/seed-lifecycle.ts).
 const SYSTEM_PUBLISHER = '00000000-0000-0000-0000-000000000000';
 
 @Injectable()

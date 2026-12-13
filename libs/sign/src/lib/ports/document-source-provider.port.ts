@@ -1,7 +1,7 @@
 // DOC-4 (R-4-3) / PX-V1 F1 — E-Sign fetches the frozen source PDF bytes for
 // executed-document production through this abstraction. The composition root
 // (apps/sign-service) binds it to a mode-dispatching resolver:
-//   CORE_REF — an authorized Documents read (esign → apps/api pull), the legacy
+//   CORE_REF — an authorized Documents read (esign → apps/ats-service pull), the legacy
 //              ATS path (document_ref / document_revision_ref).
 //   OWNED    — bytes E-Sign owns in its own object storage (source_object_key),
 //              the standalone (non-ATS) path. Independent-Digital-Signature-

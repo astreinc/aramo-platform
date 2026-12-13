@@ -5,7 +5,7 @@ import { EntitlementRepository } from './entitlement.repository.js';
 import { PrismaService } from './prisma/prisma.service.js';
 
 // EntitlementModule — providers for the @RequireCapability guard surface.
-// Imported by apps/api AppModule (consumer-side) so the EntitlementGuard
+// Imported by apps/ats-service AppModule (consumer-side) so the EntitlementGuard
 // provider is available to controllers that wire it via
 // @UseGuards(JwtAuthGuard, EntitlementGuard, RolesGuard) per PR-A1b
 // Ruling 1.

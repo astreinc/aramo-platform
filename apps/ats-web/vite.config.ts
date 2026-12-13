@@ -88,7 +88,7 @@ export default defineConfig({
         secure: false,
       },
       '/v1': {
-        target: 'http://localhost:3000', // apps/api
+        target: 'http://localhost:3000', // apps/ats-service
         changeOrigin: false,
         secure: false,
       },

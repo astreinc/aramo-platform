@@ -31,9 +31,9 @@ const LIBS_DIR = join(REPO_ROOT, 'libs');
 // per-app package.json files).
 const YAML_TO_APP: Record<string, string> = {
   'auth.yaml': 'auth-service',
-  'ats.yaml': 'api',
-  'portal.yaml': 'api',
-  'ingestion.yaml': 'api',
+  'ats.yaml': 'ats-service',
+  'portal.yaml': 'ats-service',
+  'ingestion.yaml': 'ats-service',
   'common.yaml': '',
 };
 

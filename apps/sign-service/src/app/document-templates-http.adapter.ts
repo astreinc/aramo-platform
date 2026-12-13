@@ -17,10 +17,10 @@ import {
 // signed service-to-service channel (aramo-sign-s2s-v1, keyed by
 // SIGN_WEBHOOK_SIGNING_SECRET — the same channel as DocumentSourceHttpAdapter). Sign never
 // reads or writes the documents schema; the render (a Document + frozen DocumentRevision)
-// is performed by apps/api. A POST body is bound through the signed `body_sha256` query
+// is performed by apps/ats-service. A POST body is bound through the signed `body_sha256` query
 // parameter. Fail closed: without the secret no request is sent.
 //
-// A typed refusal from apps/api ({ error: { code, message, details } }) is passed through
+// A typed refusal from apps/ats-service ({ error: { code, message, details } }) is passed through
 // with its status, so the sender sees the real reason (e.g. a template field missing).
 
 export const DOCUMENT_TEMPLATES_PORT = 'DOCUMENT_TEMPLATES_PORT';

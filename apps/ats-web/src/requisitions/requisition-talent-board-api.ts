@@ -1,10 +1,10 @@
 import { apiClient } from '@aramo/fe-foundation';
 
-// Requisition Talent Board (TB-2) — the read-only Board client. Consumes the apps/api
+// Requisition Talent Board (TB-2) — the read-only Board client. Consumes the apps/ats-service
 // composer (GET /v1/requisitions/:id/talent-board). NO Board business truth lives here: the
 // backend is authoritative for every column, owner attribution, Closed derivation, readiness
 // band and resume linkage. These types HAND-MIRROR the backend projection DTO
-// (apps/api/.../dto/requisition-talent-board.view.ts) — STATE ENUMS ONLY (no compensation).
+// (apps/ats-service/.../dto/requisition-talent-board.view.ts) — STATE ENUMS ONLY (no compensation).
 
 export type BoardColumnKey =
   | 'pipeline'

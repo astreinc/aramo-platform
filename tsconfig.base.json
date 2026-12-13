@@ -24,7 +24,7 @@
     "forceConsistentCasingInFileNames": true,
     "paths": {
       "@aramo/activity": ["./libs/activity/src/index.ts"],
-      "@aramo/api": ["./apps/api/src/app.module.ts"],
+      "@aramo/ats-service": ["./apps/ats-service/src/app.module.ts"],
       "@aramo/attachment": ["./libs/attachment/src/index.ts"],
       "@aramo/audit": ["./libs/audit/src/index.ts"],
       "@aramo/ai-draft": ["./libs/ai-draft/src/index.ts"],

@@ -3,7 +3,7 @@
 // storage (via an injected gateway); TENANT→CLIENT→REQUISITION layered
 // resolution; a PURE readiness evaluator over provider-neutral evidence facts. It
 // never owns communication evidence, calls a provider, or mutates Pipeline/
-// Submittal state. The raw persistence adapter is the apps/api composition root.
+// Submittal state. The raw persistence adapter is the apps/ats-service composition root.
 
 export { EngagementPolicyService } from './lib/engagement-policy.service.js';
 export type {
@@ -20,7 +20,7 @@ export type {
   EngagementHistoryEntry,
 } from './lib/engagement-policy.service.js';
 
-// Persistence port (adapter provided by apps/api, R12/R13).
+// Persistence port (adapter provided by apps/ats-service, R12/R13).
 export { ENGAGEMENT_POLICY_GATEWAY, ENGAGEMENT_PACKAGE_LIKE, engagementPackageName } from './lib/engagement-policy.gateway.js';
 export type {
   EngagementPolicyGateway,

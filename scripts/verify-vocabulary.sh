@@ -158,7 +158,7 @@ TIER2_EXCLUDES=(
   # above. Lockstep with the matching eslint.config.mjs TIER2_EXCLUDES
   # entries.
   "libs/export/src/tests/field-catalog.spec.ts"
-  "apps/api/src/tests/ats-batch8-pr-a8-4-export.integration.spec.ts"
+  "apps/ats-service/src/tests/ats-batch8-pr-a8-4-export.integration.spec.ts"
   # PR-M0R-2 Amendment v1.1 §4.5 (Policy 1, PO-ratified 2026-05-15):
   # refusal-enforcement script in ci/scripts/verify-*.ts legitimately
   # contains the terms it enforces against by design. Same structural
@@ -175,7 +175,7 @@ TIER2_EXCLUDES=(
   # forbidden Match-Class/R10 vocabulary (they enforce against leakage).
   # Same structural pattern as the pre-existing ci/scripts/verify-*.ts
   # entries.
-  "apps/api/src/tests/portal-refusal.negative-shape.spec.ts"
+  "apps/ats-service/src/tests/portal-refusal.negative-shape.spec.ts"
   "libs/portal/src/tests/portal.controller.spec.ts"
   # Portal P1 PR-3 §PR-3.3 — the reserved-slug gate lists 'candidate' as a
   # reserved subdomain LABEL (candidate.aramo.ai is the portal host a tenant must
@@ -213,36 +213,31 @@ TIER2_EXCLUDES=(
   # legitimately enumerates the forbidden Match-Class vocabulary as part
   # of its leakage-detection logic. Same structural pattern as the M3
   # PR-9 portal-refusal entry above.
-  "apps/api/src/tests/submittal-create.negative-shape.spec.ts"
+  "apps/ats-service/src/tests/submittal-create.negative-shape.spec.ts"
   # M4 PR-4: submittal-confirm negative-shape spec (F23 standing pattern)
   # legitimately enumerates the forbidden Match-Class vocabulary as part
   # of its leakage-detection logic. Same structural pattern as the M4
   # PR-3 submittal-create entry above.
-  "apps/api/src/tests/submittal-confirm.negative-shape.spec.ts"
+  "apps/ats-service/src/tests/submittal-confirm.negative-shape.spec.ts"
   # M4 PR-5: override-create negative-shape spec (F23 standing pattern)
   # legitimately enumerates the forbidden Match-Class vocabulary as part
   # of its leakage-detection logic. Same structural pattern as the M3
   # PR-9 / M4 PR-3 / M4 PR-4 entries above.
-  "apps/api/src/tests/override-create.negative-shape.spec.ts"
+  "apps/ats-service/src/tests/override-create.negative-shape.spec.ts"
   # M4 PR-6: submittal-get + submittal-evidence-package negative-shape
   # specs (F23 standing pattern) legitimately enumerate the forbidden
   # Match-Class vocabulary as part of their leakage-detection logic.
   # Same structural pattern as the M3 PR-9 / M4 PR-3 / M4 PR-4 / M4
   # PR-5 entries above.
-  "apps/api/src/tests/submittal-get.negative-shape.spec.ts"
-  "apps/api/src/tests/submittal-evidence-package.negative-shape.spec.ts"
+  "apps/ats-service/src/tests/submittal-get.negative-shape.spec.ts"
+  "apps/ats-service/src/tests/submittal-evidence-package.negative-shape.spec.ts"
   # M4 PR-7: submittal-revoke negative-shape spec (F23 standing pattern)
   # legitimately enumerates the forbidden Match-Class vocabulary as part
   # of its leakage-detection logic. Same structural pattern as the M4
   # PR-3 / PR-4 / PR-5 / PR-6 entries above.
-  "apps/api/src/tests/submittal-revoke.negative-shape.spec.ts"
-  # M5 PR-8b2: submittal mainline-transition endpoint negative-shape
-  # specs (F23 standing pattern) legitimately enumerate the forbidden
-  # Match-Class vocabulary as part of their leakage-detection logic. Same
-  # structural pattern as the M3 PR-9 / M4 PR-3 through PR-7 entries above.
-  # (The submit-to-ats alias spec was removed with the retired alias.)
-  "apps/api/src/tests/submittal-mark-ready.negative-shape.spec.ts"
-  "apps/api/src/tests/submittal-confirm-ats.negative-shape.spec.ts"
+  "apps/ats-service/src/tests/submittal-revoke.negative-shape.spec.ts"
+  # (M5 PR-8b2's two submittal mainline-transition negative-shape entries were removed by
+  # API-RENAME-1 (LOCKED) R-9: both spec files no longer exist.)
   # M5 PR-2: selection event-log substrate carries the canonical product
   # vocabulary `outreach_sent` (an SelectionEventType enum value per
   # Group 2 §3 "selection outreach" — distinct from the forbidden
@@ -273,8 +268,8 @@ TIER2_EXCLUDES=(
   # FORBIDDEN_MATCH_CLASS_KEYS array (rank/score/etc.) for recursive-
   # descent leak detection — same structural pattern as the M3 PR-9
   # / M4 PR-3-7 negative-shape entries above.
-  "apps/api/src/tests/selection-create.negative-shape.spec.ts"
-  "apps/api/src/tests/selection-transition.negative-shape.spec.ts"
+  "apps/ats-service/src/tests/selection-create.negative-shape.spec.ts"
+  "apps/ats-service/src/tests/selection-transition.negative-shape.spec.ts"
   # T2-2a — canonicalization R10/R12 structural tripwire spec enumerates
   # the forbidden match-class output vocabulary (tier/score/rank/...)
   # for a recursive-descent leak detection scan against the canonicalize
@@ -301,7 +296,7 @@ TIER2_EXCLUDES=(
   # rationale as the canonicalization.tripwires.spec.ts entry above.
   "libs/outbox-publisher/src/tests/outbox-publisher.integration.spec.ts"
   "libs/selection/src/tests/selection.controller.spec.ts"
-  "apps/api/src/tests/selection.controller.integration.spec.ts"
+  "apps/ats-service/src/tests/selection.controller.integration.spec.ts"
   # M5 PR-4: OpenAPI common.yaml carries the canonical SelectionEventTypeValue
   # enum with `outreach_sent` per Group 2 §2.3b Loops 3-5 event-emission
   # semantics — the same rationale as libs/selection/src/lib/selection-event.ts.
@@ -324,7 +319,7 @@ TIER2_EXCLUDES=(
   # recruiter scope BUNDLE, which carries the canonical `selection:outreach`
   # scope key (same canonical scope-naming rationale as the scope-catalog
   # entries above). Mirrored in eslint.config.mjs.
-  "apps/api/src/tests/auth-hardening-d1-recruiter-context.integration.spec.ts"
+  "apps/ats-service/src/tests/auth-hardening-d1-recruiter-context.integration.spec.ts"
   "libs/selection/src/lib/dto/outreach-send-request.dto.ts"
   "libs/selection/src/lib/dto/outreach-send-response.dto.ts"
   "libs/selection/src/lib/dto/outreach-sent-payload.ts"
@@ -336,16 +331,16 @@ TIER2_EXCLUDES=(
   "libs/selection/src/lib/delivery/send-stub.provider.ts"
   "libs/selection/src/lib/selection.controller.ts"
   "libs/selection/src/lib/selection.repository.ts"
-  "apps/api/src/tests/outreach-send.negative-shape.spec.ts"
-  "apps/api/src/tests/outreach-send.integration.spec.ts"
+  "apps/ats-service/src/tests/outreach-send.negative-shape.spec.ts"
+  "apps/ats-service/src/tests/outreach-send.integration.spec.ts"
   # M5 PR-9b §4.7 / Ruling 10 — consent-at-send refusal integration
   # spec carries the canonical `outreach` vocabulary in fixture + test
   # names (the new spec is a dedicated refusal-class file per Ruling 10
   # rather than an extension of outreach-send.integration.spec.ts).
-  "apps/api/src/tests/outreach-send-consent-revoked.integration.spec.ts"
+  "apps/ats-service/src/tests/outreach-send-consent-revoked.integration.spec.ts"
   "openapi/ats.yaml"
   # M5 PR-6 — repository unit + integration tests reference outreach in
-  # test names + mocks (the controller spec + apps/api integration
+  # test names + mocks (the controller spec + apps/ats-service integration
   # spec already appear above under the M5 PR-4 block).
   "libs/selection/src/tests/selection.repository.spec.ts"
   "libs/selection/src/tests/selection.repository.integration.spec.ts"
@@ -368,12 +363,12 @@ TIER2_EXCLUDES=(
   "libs/selection/src/lib/dto/record-response-request.dto.ts"
   "libs/selection/src/lib/dto/record-response-response.dto.ts"
   "libs/selection/src/lib/dto/selection-response-received-payload.ts"
-  "apps/api/src/tests/response-received.negative-shape.spec.ts"
-  "apps/api/src/tests/response-received.integration.spec.ts"
+  "apps/ats-service/src/tests/response-received.negative-shape.spec.ts"
+  "apps/ats-service/src/tests/response-received.integration.spec.ts"
   # M5 PR-8a — conversation-started specs traverse /outreach + /response to reach
   # responded precondition; same canonical-vocab rationale as M5 PR-6 + PR-7 entries above
-  "apps/api/src/tests/conversation-started.negative-shape.spec.ts"
-  "apps/api/src/tests/conversation-started.integration.spec.ts"
+  "apps/ats-service/src/tests/conversation-started.negative-shape.spec.ts"
+  "apps/ats-service/src/tests/conversation-started.integration.spec.ts"
   "libs/selection/src/lib/dto/record-conversation-started-response.dto.ts"
   "libs/selection/src/lib/dto/selection-conversation-started-payload.ts"
   # M5 PR-11 Ruling 7: 4 BullMQ background job integration specs
@@ -424,7 +419,7 @@ TIER2_EXCLUDES=(
   # above. Paired with the matching eslint.config.mjs TIER2_EXCLUDES entries.
   "libs/identity/src/lib/role-catalog/role-catalog.view.ts"
   "libs/identity/src/tests/role-catalog.spec.ts"
-  "apps/api/src/tests/settings-d5-roles-catalog.integration.spec.ts"
+  "apps/ats-service/src/tests/settings-d5-roles-catalog.integration.spec.ts"
   "libs/org-admin-web/src/users/roles.fixture.ts"
   "libs/org-admin-web/src/users/RolePicker.spec.tsx"
   # PR-A4 Gate 5: ATS Batch 3 R10-enforcement integration spec. Per the
@@ -435,7 +430,7 @@ TIER2_EXCLUDES=(
   # response shape against the forbidden-keys array (rank/score/tier/
   # reasoning/match_*). Same structural pattern as M3 PR-9 portal-
   # refusal and M4 PR-3 submittal-create negative-shape specs.
-  "apps/api/src/tests/ats-batch3-talent-record-attachment.integration.spec.ts"
+  "apps/ats-service/src/tests/ats-batch3-talent-record-attachment.integration.spec.ts"
   # Recruiter R6 — the PHASE-B-CARRY (T1) code anchor at the wizard's
   # create-path identity seam references the LOCKED carry filename
   # `Aramo-Carry-T1-Identity-Bridge-and-ATS-Score-Store-Phase-B.md` BY

@@ -2,7 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { RefreshTokenService } from '@aramo/auth-storage';
-import { PLATFORM_TENANT_SENTINEL_ID, SIGNUP_PROOF_IDPS } from '@aramo/auth';
+import { PLATFORM_TENANT_SENTINEL_ID, PORTAL_SESSION_SCOPES, SIGNUP_PROOF_IDPS } from '@aramo/auth';
 
 import { AccountLinkService, type PendingLinkOffer } from './account-link.service.js';
 import { AUDIT_SINK, type AuditSink } from './audit-sink.port.js';
@@ -28,25 +28,9 @@ const PKCE_TTL_SECONDS = 600;
 const REFRESH_TOKEN_TTL_SECONDS = 30 * 24 * 60 * 60;
 const REFRESH_TOKEN_BYTES = 32;
 
-// FIX-PORTAL-SCOPES-1 (D1) — the scope set stamped on a portal session. This is
-// the SINGLE SOURCE OF TRUTH for a real portal JWT's scopes; RolesGuard checks the
-// JWT claim, so this list MUST carry every portal:* scope any portal surface
-// demands (reads AND writes), or that surface 403s against a real session (the
-// F-P4b-1 bug: this was a stale 2-read-scope list while P2/P3 shipped write
-// surfaces). It must stay ≡ the portal:* scopes the portal role is granted in the
-// libs/identity seed — a structural parity test
-// (session-scope-parity.spec) asserts that, derived programmatically, so it can
-// never silently drift again. ADD-not-rename: a new seed portal:* scope (once its
-// role grant lands) is added here + the parity test keeps the two in lockstep.
-export const PORTAL_SESSION_SCOPES: string[] = [
-  'portal:profile:read',
-  'portal:profile:edit',
-  'portal:consent:read',
-  'portal:consent:write',
-  'portal:verification:read',
-  'portal:dispute:read',
-  'portal:dispute:write',
-];
+// FIX-PORTAL-SCOPES-1 (D1) — PORTAL_SESSION_SCOPES (the portal session's scope set) lives
+// in @aramo/auth (scope:shared) since API-RENAME-1 (LOCKED) R-7, so ats-service can read it
+// without importing this scope:auth lib. Same values; re-exported from this lib's index.
 
 export interface CallbackInput {
   // AUTHZ-2: 'platform' is the 4th consumer_type (Lead ruling 3 —

@@ -98,7 +98,7 @@ export interface MeView {
 // the resolve path (resolveUser) is untouched and remains the auth-
 // service /callback seam. The Nx boundary asserts the create method is
 // reachable only from apps/platform-admin (no tenant feature lib /
-// apps/api edge); the §5 step 8 regression proof guards no behavior
+// apps/ats-service edge); the §5 step 8 regression proof guards no behavior
 // change for the resolve path consumers.
 //
 // D-AUTHZ-PLATFORM-INVITE-1 (Gate-6, in-service ruling): the D5 union-non-

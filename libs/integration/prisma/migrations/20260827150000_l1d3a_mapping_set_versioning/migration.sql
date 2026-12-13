@@ -22,7 +22,7 @@
 -- verbatim (a legacy 'dual_control' row is PRESERVED, never converted). The
 -- synthesized set is stamped created_by = the nil actor to mark it migration-born.
 --
--- Curated apply-lists: the apps/api integration specs + connector-persistence glob
+-- Curated apply-lists: the apps/ats-service integration specs + connector-persistence glob
 -- auto-apply this. The Pact provider init pin is registered separately in
 -- pact/provider/src/verify-api.ts (it does not auto-pick-up).
 

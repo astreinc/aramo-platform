@@ -5,7 +5,7 @@
 // @aramo/requisition runtime allowlist — that would add a new nx edge and couple the
 // integration schema to the requisition action enum, the exact coupling the bare
 // String `mapped_action` column avoids (ADR-0030 — no new I15 edge). Drift from the
-// canonical EXTERNAL_LIFECYCLE_ACTIONS is caught by an apps/api consistency test that
+// canonical EXTERNAL_LIFECYCLE_ACTIONS is caught by an apps/ats-service consistency test that
 // legitimately imports both libs. The DB CHECK (migration) is the authoritative
 // persistence boundary.
 
@@ -34,7 +34,7 @@ export type MappingDisposition = (typeof MAPPING_DISPOSITION)[keyof typeof MAPPI
  * governance and are NEVER externally authorable; CLOSE_SUBMITTALS is a non-governed
  * status edit deferred to a future slice. Kept as this lib's own bounded vocabulary
  * (see file header) and asserted === @aramo/requisition EXTERNAL_LIFECYCLE_ACTIONS
- * by an apps/api consistency test. */
+ * by an apps/ats-service consistency test. */
 export const MAPPING_ADMIN_ALLOWED_ACTIONS = ['REOPEN', 'PUT_ON_HOLD', 'CLOSE', 'CANCEL'] as const;
 export type MappingAdminAllowedAction = (typeof MAPPING_ADMIN_ALLOWED_ACTIONS)[number];
 

@@ -32,7 +32,7 @@ the retired front door's local defaults):
 Only these four are substituted (`NGINX_ENVSUBST_FILTER=^NGINX_` at runtime;
 explicit var-list `envsubst` at build time), so every nginx runtime variable
 (`$host`, `$uri`, `$scheme`, `$proxy_add_x_forwarded_for`, …) is left literal.
-Upstreams (`api:3000`, `auth-service:3001`, `platform-admin:3002`) are hardcoded,
+Upstreams (`ats-service:3000`, `auth-service:3001`, `platform-admin:3002`) are hardcoded,
 exactly as the retired front door hardcoded them. Every var appears in both the compose
 passthrough and `.env.prod.example` (the D-AUTH-PLATFORM-HOSTS-1 defect class: an
 unpassed var silently reverts to the local default on the box).
@@ -103,7 +103,7 @@ refreshes its token once per 900 s access-token lifetime, so 30 requests a minut
 is generous for real use and still tight against code or token guessing.
 
 `/v1/tenant/domain-verification` is the one proxied location without an edge
-limit. It is an authenticated settings page served by apps/api, which applies its
+limit. It is an authenticated settings page served by apps/ats-service, which applies its
 own budgets.
 
 ## Sign host: app-association files (Aramo Sign Mobile)

@@ -158,7 +158,7 @@ describe('studio codec — helpers', () => {
 
 // TEMPLATE-STUDIO-1 B-1 (§3.5, §6; DOC-TEMPLATE-ADMIN-RTR-1 A1) — a tenant draft keeps its
 // letterhead logo through Studio decode → encode. This exact string is also what the gated
-// HTTP spec (apps/api template-studio-1-b12-http.integration.spec.ts) PATCHes, previews and
+// HTTP spec (apps/ats-service template-studio-1-b12-http.integration.spec.ts) PATCHes, previews and
 // activates on a logo-bearing tenant draft.
 const TENANT_LOGO_HTML =
   '<div data-asset="tenant.logo"></div><h2>Right to represent</h2><p>We represent <span data-field="talent.full_name"></span> for <span data-field="requisition.title"></span>.</p>';

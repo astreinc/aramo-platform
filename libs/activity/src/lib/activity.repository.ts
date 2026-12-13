@@ -475,7 +475,7 @@ export class ActivityRepository {
   // Segment 4c — preset resolution ("In touch <6mo"). Returns the DISTINCT
   // talent_record ids with ANY activity at/after `since`, tenant-wide
   // (talent_record activity is pool-open — the §5 boundary). Bounded by
-  // `limit`: at most limit+1 distinct ids so apps/api can detect "over the
+  // `limit`: at most limit+1 distinct ids so apps/ats-service can detect "over the
   // 4b materialize guard" without resolving an unbounded list. The recency
   // range leads on the (tenant_id, created_at) index; subject_type is a
   // residual filter.

@@ -44,3 +44,5 @@ export {
   verifySignupProof,
   type SignupProof,
 } from './lib/signup-proof.js';
+// API-RENAME-1 (LOCKED) R-7 — the portal session's scope set (moved from @aramo/auth-core).
+export { PORTAL_SESSION_SCOPES } from './lib/portal-session-scopes.js';

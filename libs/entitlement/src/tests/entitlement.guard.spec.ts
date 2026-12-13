@@ -13,7 +13,7 @@ import type { EntitlementRepository } from '../lib/entitlement.repository.js';
 // Distinct-axis assertion (Ruling 1): the guard rejects on tenant-level
 // entitlement and is independent of @RequireScopes / RolesGuard. These
 // unit tests cover the guard in isolation; the end-to-end "scoped user
-// in unentitled tenant is still rejected" proof lives in apps/api
+// in unentitled tenant is still rejected" proof lives in apps/ats-service
 // portal-refusal.negative-shape.spec.ts (alongside the rest of the
 // portal route enforcement integration).
 

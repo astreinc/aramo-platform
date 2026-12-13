@@ -24,7 +24,7 @@ import {
 //
 // Convention (matches the placement + reporting consumer precedent): AUTHORIZATION refusals
 // (403) are OMITTED — the client always sends its authorized cookie; scope/capability refusals
-// are covered by the apps/api HTTP integration spec, not the contract. The GOVERNED domain
+// are covered by the apps/ats-service HTTP integration spec, not the contract. The GOVERNED domain
 // errors the client actually renders (STATE_INVALID, FALLOFF_WINDOW_INVALID, REMEDY_INVALID,
 // REMEDY_ALREADY_COMPLETED, TERMS_NOT_FOUND, TERMS_OVERLAP, TERMS_WINDOW_INVALID) ARE contracted.
 //

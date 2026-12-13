@@ -3,7 +3,7 @@ export { RequisitionAnalysisContextSnapshotService } from './lib/requisition-ana
 export { RequisitionAnalysisContextSnapshotRepository } from './lib/requisition-analysis-context-snapshot.repository.js';
 export { PrismaService } from './lib/prisma/prisma.service.js';
 
-// Reader port — a composition root (CI-B6 / apps/api) may rebind the
+// Reader port — a composition root (CI-B6 / apps/ats-service) may rebind the
 // REQUISITION_ANALYSIS_CONTEXT_READER token; the concrete adapter is
 // exported so wiring specs can assert it.
 export {
@@ -112,7 +112,7 @@ export {
   type FakeCiModelMode,
 } from './lib/model/fake/fake-ci-model-provider.js';
 
-// Composition-root ports (bound at apps/api).
+// Composition-root ports (bound at apps/ats-service).
 export {
   NORMALIZED_TRANSCRIPT_SOURCE,
   type NormalizedTranscriptSource,

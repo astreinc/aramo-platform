@@ -87,14 +87,14 @@ export class PipelineController {
     private readonly addTalentPolicy: AddTalentPolicyService,
     private readonly idempotencyService: IdempotencyService,
     // TALENT-INTEL-1 TI-1D-D — the resume-edition reader PORT (scope wall: the
-    // concrete adapter reading talent-evidence is bound @Global in apps/api).
+    // concrete adapter reading talent-evidence is bound @Global in apps/ats-service).
     // @Optional so the many hand-wired PipelineController test sites boot without it.
     @Optional()
     @Inject(RESUME_EDITION_READER)
     private readonly editionReader?: ResumeEditionReaderPort,
     // Lane2-DDR §0/§6 — the Talent-existence reader PORT (scope wall: the concrete
-    // adapter reading talent-record is bound @Global in apps/api). @Optional for the same
-    // hand-wired test sites; the apps/api composition root always binds it.
+    // adapter reading talent-record is bound @Global in apps/ats-service). @Optional for the same
+    // hand-wired test sites; the apps/ats-service composition root always binds it.
     @Optional()
     @Inject(TALENT_RECORD_EXISTENCE_READER)
     private readonly talentExistence?: TalentRecordExistenceReaderPort,

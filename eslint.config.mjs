@@ -105,8 +105,12 @@ const SCOPE_DEP_CONSTRAINTS = [
   // (libs/auth-core). It must NOT reach scope:ats, scope:cip, scope:platform, or
   // scope:portal; its legal closure is scope:auth + scope:boundary + scope:shared
   // (common/auth/auth-storage are all scope:shared). The adapters + composition root
-  // stay in the untagged apps/auth-service, unconstrained by design.
+  // stay in apps/auth-service, which API-RENAME-1 (LOCKED) R-6 tags scope:auth too (its
+  // imports already sit inside this closure).
   { sourceTag: 'scope:auth', onlyDependOnLibsWithTags: ['scope:auth', 'scope:boundary', 'scope:shared'] },
+  // API-RENAME-1 (LOCKED) R-6 — the organization layer (Org Home today; org-service in
+  // Phase 3): organization code reaches only its own scope plus the boundary and shared libs.
+  { sourceTag: 'scope:org', onlyDependOnLibsWithTags: ['scope:org', 'scope:boundary', 'scope:shared'], notDependOnLibsWithTags: ['scope:intelligence'] },
   // Client Rule Consolidation C2-4 — libs/sign (scope:boundary) imports the pure Sign client
   // rules from libs/sign-client (type:client-shared), so the server uses the same copy.
   { sourceTag: 'scope:boundary', onlyDependOnLibsWithTags: ['scope:boundary', 'scope:shared', 'type:client-shared'] },
@@ -214,7 +218,7 @@ export default [
       ],
     },
   },
-  // ATI-SEP-1 A7 — the UNTAGGED composition roots (apps/api, apps/auth-service,
+  // ATI-SEP-1 A7 — the UNTAGGED composition roots (apps/ats-service, apps/auth-service,
   // apps/ats-web, apps/home-web) fall under the trailing '*' rule, which would
   // let them import scope:intelligence (apps/sign-service is tagged scope:sign,
   // whose own constraint already excludes it). They must not: the ATS
@@ -261,13 +265,13 @@ export default [
    * pact-provider verifier test-bootstraps apps/auth-service's
    * AuthServiceModule for contract verification.
    *
-   * PR-14 §4.9 (2026-05-17): extended to also allow @aramo/api so the
-   * provider verifier can bootstrap apps/api's AppModule for F7
+   * PR-14 §4.9 (2026-05-17): extended to also allow @aramo/ats-service so the
+   * provider verifier can bootstrap apps/ats-service's AppModule for F7
    * (ingestion-consumer + prohibited-source-type pact verification; the
    * tenant-console-consumer suite named in the original amendment is
    * retired). Production code does not cross this app-boundary.
    * Test-environment exception narrowly scoped to this single project
-   * (pact/provider/src → {@aramo/auth-service, @aramo/api}). Future
+   * (pact/provider/src → {@aramo/auth-service, @aramo/ats-service}). Future
    * cross-app test bootstraps require separate amendment.
    */
   {
@@ -284,7 +288,7 @@ export default [
           // ('DRAFT_PROVIDER_TOKEN'), overridden by value with no import.
           allow: [
             '@aramo/auth-service',
-            '@aramo/api',
+            '@aramo/ats-service',
             '@aramo/object-storage',
             '@aramo/resume-parse',
             // PC-7c — the tenant-user lifecycle injects Symbol()-keyed ports
@@ -294,7 +298,7 @@ export default [
             '@aramo/identity',
             // DOC-3 (2026-09-23): verify-sign.ts test-bootstraps
             // apps/sign-service's AppModule to verify the aramo-core →
-            // sign-service provider pact. Production apps/api reaches E-Sign
+            // sign-service provider pact. Production apps/ats-service reaches E-Sign
             // ONLY over HTTP (SignatureProviderPort); this app-boundary crossing
             // is the test-environment exception, narrowly scoped to this project.
             '@aramo/sign-service',
@@ -377,10 +381,10 @@ export default [
       // selection endpoints. Same canonical-vocabulary rationale as the
       // M5 PR-2 entries above: `outreach_sent` appears in state-transition
       // fixture data, not as misuse of `outreach` as a standalone entity name.
-      'apps/api/src/tests/selection-create.negative-shape.spec.ts',
-      'apps/api/src/tests/selection-transition.negative-shape.spec.ts',
+      'apps/ats-service/src/tests/selection-create.negative-shape.spec.ts',
+      'apps/ats-service/src/tests/selection-transition.negative-shape.spec.ts',
       'libs/selection/src/tests/selection.controller.spec.ts',
-      'apps/api/src/tests/selection.controller.integration.spec.ts',
+      'apps/ats-service/src/tests/selection.controller.integration.spec.ts',
       // M5 PR-6 — outreach-send HTTP surface + delivery port. Same
       // canonical-vocabulary rationale as the M5 PR-2 / PR-4 entries
       // above: `outreach` appears as the canonical selection event-type
@@ -399,7 +403,7 @@ export default [
       // scope key (same canonical scope-naming rationale as the identity
       // scope-catalog entries above; not misuse of `outreach` as an entity
       // name). Mirrored in scripts/verify-vocabulary.sh.
-      'apps/api/src/tests/auth-hardening-d1-recruiter-context.integration.spec.ts',
+      'apps/ats-service/src/tests/auth-hardening-d1-recruiter-context.integration.spec.ts',
       'libs/selection/src/index.ts',
       'libs/selection/src/lib/dto/outreach-send-request.dto.ts',
       'libs/selection/src/lib/dto/outreach-send-response.dto.ts',
@@ -418,8 +422,8 @@ export default [
       'libs/selection/src/lib/selection.repository.ts',
       'libs/selection/src/tests/selection.repository.spec.ts',
       'libs/selection/src/tests/selection.repository.integration.spec.ts',
-      'apps/api/src/tests/outreach-send.negative-shape.spec.ts',
-      'apps/api/src/tests/outreach-send.integration.spec.ts',
+      'apps/ats-service/src/tests/outreach-send.negative-shape.spec.ts',
+      'apps/ats-service/src/tests/outreach-send.integration.spec.ts',
       'pact/provider/src/verify-api.ts',
       // M5 PR-7 — response-received HTTP surface. DTOs + Pact consumer +
       // negative-shape spec + integration spec carry the canonical
@@ -430,19 +434,19 @@ export default [
       'libs/selection/src/lib/dto/record-response-request.dto.ts',
       'libs/selection/src/lib/dto/record-response-response.dto.ts',
       'libs/selection/src/lib/dto/selection-response-received-payload.ts',
-      'apps/api/src/tests/response-received.negative-shape.spec.ts',
-      'apps/api/src/tests/response-received.integration.spec.ts',
+      'apps/ats-service/src/tests/response-received.negative-shape.spec.ts',
+      'apps/ats-service/src/tests/response-received.integration.spec.ts',
       // M5 PR-8a — conversation-started specs traverse /outreach + /response to reach
       // responded precondition; same canonical-vocab rationale as M5 PR-6 + PR-7 entries above
-      'apps/api/src/tests/conversation-started.negative-shape.spec.ts',
-      'apps/api/src/tests/conversation-started.integration.spec.ts',
+      'apps/ats-service/src/tests/conversation-started.negative-shape.spec.ts',
+      'apps/ats-service/src/tests/conversation-started.integration.spec.ts',
       'libs/selection/src/lib/dto/record-conversation-started-response.dto.ts',
       'libs/selection/src/lib/dto/selection-conversation-started-payload.ts',
       // M5 PR-9b — consent-at-send refusal integration spec carries the
       // canonical `outreach` selection-endpoint vocabulary by design
       // (the spec exercises POST /v1/selections/{id}/outreach as the
       // gated send code path per Plan v1.5 §M5 Track B item 3 closure).
-      'apps/api/src/tests/outreach-send-consent-revoked.integration.spec.ts',
+      'apps/ats-service/src/tests/outreach-send-consent-revoked.integration.spec.ts',
       // M5 PR-11 Ruling 7: 4 BullMQ background job integration specs
       // (stale-consent + outbox-publisher + cross-schema-consistency +
       // skill-canonicalization). Matches F23 standing per-spec ESLint
@@ -480,7 +484,7 @@ export default [
       // scripts/verify-vocabulary.sh TIER2_EXCLUDES entries.
       'libs/identity/src/lib/role-catalog/role-catalog.view.ts',
       'libs/identity/src/tests/role-catalog.spec.ts',
-      'apps/api/src/tests/settings-d5-roles-catalog.integration.spec.ts',
+      'apps/ats-service/src/tests/settings-d5-roles-catalog.integration.spec.ts',
       'libs/org-admin-web/src/users/roles.fixture.ts',
       'libs/org-admin-web/src/users/RolePicker.spec.tsx',
       // PR-A8-2: the import-seam INBOUND-vocabulary synonym table. The
@@ -516,7 +520,7 @@ export default [
       // TIER2_EXCLUDES entries (the vocabulary enforcement has two
       // surfaces; exclusions applied to both per the PR-A1a precedent).
       'libs/export/src/tests/field-catalog.spec.ts',
-      'apps/api/src/tests/ats-batch8-pr-a8-4-export.integration.spec.ts',
+      'apps/ats-service/src/tests/ats-batch8-pr-a8-4-export.integration.spec.ts',
       // Recruiter R7 — the selection FE surface (the ats-web
       // consumer of the selection backend). `outreach` appears here as the
       // canonical selection event-type discriminant (`outreach_drafted` /
@@ -599,7 +603,7 @@ export default [
     // Lane 7 / L7-H — the external-integration ⊥ commercial-authority wall. The
     // connector lib (libs/integration) must never reach commercial WRITE truth by
     // importing libs/placement directly; a provider/VMS observation reaches
-    // commercial state only through governed apps/api orchestration (the untagged
+    // commercial state only through governed apps/ats-service orchestration (the untagged
     // composition root). Structural enforcement of the behavioral rule the recon
     // found held only by convention. This is a DIRECT-import ban (no-restricted-
     // imports), not an nx boundary tag: the connector legitimately depends on
@@ -616,7 +620,7 @@ export default [
             {
               group: ['@aramo/placement', '@aramo/placement/*'],
               message:
-                'L7-H: connectors reach commercial truth only through governed apps/api orchestration, never by importing libs/placement directly.',
+                'L7-H: connectors reach commercial truth only through governed apps/ats-service orchestration, never by importing libs/placement directly.',
             },
           ],
         },

@@ -4,7 +4,7 @@ import type { VisibilityContextShape } from '@aramo/common';
 //
 // A domain-owned, in-process READ contract returning authoritative requisition
 // context under the actor's visibility. The lib owns the interface + token +
-// neutral shapes ONLY; the concrete adapter (apps/api) composes RequisitionRepository
+// neutral shapes ONLY; the concrete adapter (apps/ats-service) composes RequisitionRepository
 // + RequisitionSkillRequirementRepository with NO cross-schema SQL escape.
 //
 // Fail-closed / 404-conceal: resolveContext returns null when the requisition is

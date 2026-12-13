@@ -1,4 +1,4 @@
-// FE mirror of the identity-advisory worklist shape (apps/api/src/talent-identity/
+// FE mirror of the identity-advisory worklist shape (apps/ats-service/src/talent-identity/
 // advisory-resolution.controller.ts). Hand-mirrored, NOT imported: ats-web is
 // untagged and must not import the api app. Typed to what the wire delivers —
 // Dates arrive as ISO strings over JSON.

@@ -29,13 +29,13 @@ import {
 
 // Options for TaskModule.forRoot — the composition-root entry point.
 // assigneeValidator is the live TaskAssigneeValidator implementation
-// (apps/api's IdentityService-backed TaskAssigneeAdapter). Required:
+// (apps/ats-service's IdentityService-backed TaskAssigneeAdapter). Required:
 // TypeScript rejects forRoot({}) at compile time, so a real-adapter
 // omission can never silently degrade to the accept-any stub.
 //
 // imports threads the module(s) that PROVIDE assigneeValidator's own
-// dependencies into TaskModule's dynamic scope — apps/api's TaskAssigneeAdapter
-// injects IdentityService, so apps/api passes [IdentityModule] (which exports
+// dependencies into TaskModule's dynamic scope — apps/ats-service's TaskAssigneeAdapter
+// injects IdentityService, so apps/ats-service passes [IdentityModule] (which exports
 // it). This is the divergence from the cognito forRoot: that adapter has a
 // no-arg constructor, so its useClass binding needed no extra scope; this one
 // does. libs/task stays LEAF — it never names IdentityModule; the importer
@@ -44,10 +44,10 @@ import {
 export interface TaskModuleOptions {
   assigneeValidator: Type<TaskAssigneeValidator>;
   // CRM-6 — the live Talent↔Requisition pipeline-relationship validator
-  // (apps/api's PipelineRepository-backed adapter). REQUIRED (same discipline
+  // (apps/ats-service's PipelineRepository-backed adapter). REQUIRED (same discipline
   // as assigneeValidator — omission is a compile error, never a silent stub).
   requisitionContextValidator: Type<TaskRequisitionContextValidator>;
-  // CONTACTS-1 SD-6 — the live contact-owner link validator (apps/api's
+  // CONTACTS-1 SD-6 — the live contact-owner link validator (apps/ats-service's
   // ContactRepository-backed adapter). REQUIRED (same discipline).
   contactOwnerValidator: Type<TaskContactOwnerValidator>;
   imports?: ModuleMetadata['imports'];
@@ -61,13 +61,13 @@ export interface TaskModuleOptions {
 //   - EntitlementModule   → EntitlementGuard
 //
 // Deliberately leaf: NO @aramo/identity edge (the assignee check goes through
-// the TASK_ASSIGNEE_VALIDATOR port — apps/api binds the identity-backed
+// the TASK_ASSIGNEE_VALIDATOR port — apps/ats-service binds the identity-backed
 // adapter, the S3a/S4 port precedent). NO @aramo/visibility edge (the
 // resolvers are attached to the request by the global VisibilityInterceptor;
 // the controller consumes them via req, the activity precedent).
 //
 // Two-entry-point dynamic module (Task-Assignee Binding-Fix v1.0 — the
-// ratified cognito forRoot shape). apps/api — the SOLE importer — imports via
+// ratified cognito forRoot shape). apps/ats-service — the SOLE importer — imports via
 // TaskModule.forRoot({ assigneeValidator }), which appends a same-token
 // provider to THIS module's own scope (last-wins) so TaskController (a
 // CONTROLLER of this module — controllers resolve against their host module's
@@ -100,7 +100,7 @@ export interface TaskModuleOptions {
 })
 export class TaskModule {
   // forRoot is for the composition root that OWNS the real assignee adapter —
-  // apps/api ONLY. It returns a DynamicModule that NestJS MERGES with the
+  // apps/ats-service ONLY. It returns a DynamicModule that NestJS MERGES with the
   // @Module decorator above: the dynamic provider for TASK_ASSIGNEE_VALIDATOR
   // is appended to this module's own providers, so it shadows the fail-closed
   // default (last-wins within a single module's scope) and binds IN

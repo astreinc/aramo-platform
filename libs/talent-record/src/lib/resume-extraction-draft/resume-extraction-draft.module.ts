@@ -15,7 +15,7 @@ import { RESUME_EXTRACTION_DRAFT_QUEUE_NAME } from './resume-extraction-draft.qu
 // TALENT-INTEL-1 (TI-1F-A) — the resume-extraction-draft worker module.
 //
 // Deliberately SEPARATE from TalentRecordModule (which is imported widely): only
-// apps/api imports this module, so only apps/api stands up the draft worker. It
+// apps/ats-service imports this module, so only apps/ats-service stands up the draft worker. It
 // imports TalentRecordModule (for the wired ResumeExtractionOrchestrator, now
 // exported) + TalentExtractionModule (for the ResumeExtractionDraft repo
 // passthroughs on TalentExtractionService).

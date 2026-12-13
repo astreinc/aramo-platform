@@ -22,7 +22,7 @@ import { resolveProviderModel, type LlmProvider } from './llm-provider.js';
 //
 // The ActiveProviderResolver is @Optional: when unbound (ai-draft used
 // standalone / in isolated tests) it defaults to 'anthropic' — the exact
-// pre-TENANT-LLM-2 behaviour. apps/api binds the settings-backed resolver via a
+// pre-TENANT-LLM-2 behaviour. apps/ats-service binds the settings-backed resolver via a
 // @Global module so this dispatcher routes by the tenant's llm.active_provider.
 @Injectable()
 export class ProviderDraftDispatcher implements DraftProvider {

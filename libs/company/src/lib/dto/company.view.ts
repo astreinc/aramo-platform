@@ -71,7 +71,7 @@ export interface CompanyView {
   address_provider: string | null;
 
   // Company-Fields v1.1 — GATED commercial fields. Projected here, but the
-  // apps/api field-masking interceptor DELETES these keys for actors lacking
+  // apps/ats-service field-masking interceptor DELETES these keys for actors lacking
   // company:read_commercial (key absent from JSON, not null). Decimals are
   // serialized as strings (no float drift), per the compensation pattern.
   fee_model: string | null;

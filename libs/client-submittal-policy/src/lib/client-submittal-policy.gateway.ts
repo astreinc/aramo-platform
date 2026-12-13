@@ -1,7 +1,7 @@
 // CSP PR-2 — the client-submittal-policy persistence PORT. The domain owns the
 // resolve / compile / decide + publish SERVICES but never touches a generated Prisma
 // client: raw persistence over the REUSED StoredPolicyVersion substrate is an
-// injected adapter (provided by the apps/api composition root via raw SQL). Mirrors
+// injected adapter (provided by the apps/ats-service composition root via raw SQL). Mirrors
 // the engagement pattern (R4 "no second table"); tenant isolation is the adapter's
 // responsibility (tenant_id predicate on every op).
 

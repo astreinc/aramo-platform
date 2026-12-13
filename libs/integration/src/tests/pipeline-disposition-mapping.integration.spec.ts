@@ -19,7 +19,7 @@ import {
 // one-active-set partial unique, the UNMAPPABLE null (the AC-2 primitive), and the
 // connection-scoped external-episode identity + per-event idempotency. This is a pure
 // data-access seam — no @aramo/pipeline import anywhere (SB-7; proven structurally in the
-// apps/api orchestration spec).
+// apps/ats-service orchestration spec).
 const ROOT = resolve(__dirname, '../../../..');
 function integrationMigrations(): string[] {
   const dir = resolve(ROOT, 'libs/integration/prisma/migrations');

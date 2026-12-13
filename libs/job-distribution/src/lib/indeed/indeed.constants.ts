@@ -40,7 +40,7 @@ export const INDEED_CHANNEL = 'indeed';
 
 // RECON-1 — the Indeed Apply webhook postUrl path (SRC-1 PR-2's mount point). A
 // posted job carries this (per tenant host) so applications flow back into the
-// dark webhook. Kept in sync with apps/api INDEED_APPLY_WEBHOOK_ROUTE.
+// dark webhook. Kept in sync with apps/ats-service INDEED_APPLY_WEBHOOK_ROUTE.
 export const INDEED_APPLY_WEBHOOK_PATH = '/v1/webhooks/indeed/apply';
 
 // DEV-D (period fidelity) — our RatePeriod enum → Indeed's salary `period` string.

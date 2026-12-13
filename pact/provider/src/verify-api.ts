@@ -19,15 +19,15 @@ import {
   type CryptoKey,
   type KeyObject,
 } from 'jose';
-import { AppModule } from '@aramo/api';
+import { AppModule } from '@aramo/ats-service';
 import { EFFECTIVE_AUTHORIZATION_RESOLVER } from '@aramo/auth';
 import { SECRETS_MANAGER_PORT, SECRETS_MANAGER_WRITER } from '@aramo/integration';
 // ADR-0024 PR-4a — the /v1/pipelines + /v1/sourcing/pipeline replays now RETRIEVE
 // the lifecycle package and fail closed without it, so the verifier publishes one
-// for its tenant. The module-boundary wall forbids importing the apps/api test
+// for its tenant. The module-boundary wall forbids importing the apps/ats-service test
 // helper across projects, so this uses @aramo-scope imports + an inline publish;
 // a default-ALLOW package suffices (the interactions assert the view, not the
-// provenance record) — the six-state matrix is the apps/api seed DATA.
+// provenance record) — the six-state matrix is the apps/ats-service seed DATA.
 import { PolicyStore, PrismaService as PolicyStorePrismaService } from '@aramo/policy-store';
 import { checksumDefinition } from '@aramo/client-submittal-policy';
 // PC-6 — resume mock-infra: overrideProvider(Class) needs the concrete class
@@ -39,7 +39,7 @@ import { ResumeParserService } from '@aramo/resume-parse';
 // is a plain string ('MAILER_PORT'), overridden by string literal below.
 import { TENANT_COGNITO_PORT, AUDIT_FINANCIALS_GATE } from '@aramo/identity';
 // Recruiting-Journey §5/§27 (email→CONTACT) — the recruiter email send replays the REAL
-// provider-backed path. Both overridable symbols are LIB exports (no apps/api-internal
+// provider-backed path. Both overridable symbols are LIB exports (no apps/ats-service-internal
 // import; the module-boundary wall is honoured): MICROSOFT_GRAPH_PORT (string token) fakes
 // the network Graph calls and DelegatedAuthorizationService (concrete lib class) fakes the
 // bound-recruiter token resolution so no OAuth/token-store/provider-identity fixture is
@@ -73,7 +73,7 @@ const PACT_DRAFT_PROVIDER_TOKEN = 'DRAFT_PROVIDER_TOKEN';
 const PACT_DELIVERY_PROVIDER_TOKEN = 'DELIVERY_PROVIDER_TOKEN';
 
 // PR-14 §4.7 + Amendment v1.0 §2 + PR-15 §4.2/§4.3 + M3 PR-8 §4.7 —
-// Pact provider verifier for apps/api.
+// Pact provider verifier for apps/ats-service.
 //
 // Scope:
 //   - PR-14: ingestion-consumer (2 interactions) + prohibited-source-type
@@ -346,14 +346,14 @@ const COMMUNICATIONS_TEMPLATE_PROVENANCE_MIGRATION = resolve(
 // (nullable integration_connection_id, evidence_authority enum, `recorded` status,
 // `other` channel). SEPARATE const (single resolve() arg — a 2nd arg to the const
 // above concatenated the two relative paths into one nested path → ENOTDIR, which
-// crashed the whole apps/api provider verification before any interaction ran).
+// crashed the whole apps/ats-service provider verification before any interaction ran).
 const COMMUNICATIONS_ATTESTED_RESPONSE_MIGRATION = resolve(
   ROOT,
   'libs/communications/prisma/migrations/20261006160000_recruiting_journey_attested_response_evidence/migration.sql',
 );
 // M365-SCHED-1 A1 — Outlook scheduling persistence. SEPARATE const (single resolve()
 // arg — a 2nd arg concatenates the two relative paths into one nested path → ENOTDIR,
-// which crashed the whole apps/api provider verification before any interaction ran).
+// which crashed the whole apps/ats-service provider verification before any interaction ran).
 const COMMUNICATIONS_SCHEDULING_MIGRATION = resolve(
   ROOT,
   'libs/communications/prisma/migrations/20261010120000_m365_sched_1_scheduling_persistence/migration.sql',
@@ -905,7 +905,7 @@ const IDENTITY_DOMAIN_ENFORCEMENT_P3_MIGRATION = resolve(ROOT, 'libs/identity/pr
 // is a separate migration; not read here; additive, nullable). The Prisma client SELECTs every User column.
 const IDENTITY_PHONE_AT_SIGNUP_MIGRATION = resolve(ROOT, 'libs/identity/prisma/migrations/20261210120000_phone_at_signup/migration.sql');
 // PC-4 — activity + pipeline schemas. GET /v1/talent-records runs the
-// apps/api TalentRecordEnrichmentInterceptor, which reads activity
+// apps/ats-service TalentRecordEnrichmentInterceptor, which reads activity
 // (last_activity_at) + pipeline (current_stage) + consent (consent_summary).
 // consent is already applied; without activity + pipeline the enrichment
 // SELECTs hit missing tables → 500 INTERNAL_ERROR on list/search. Both init
@@ -1333,7 +1333,7 @@ const PLATFORM_GOVERNANCE_PACT = resolve(
   ROOT,
   'pact/pacts/platform-governance-consumer-aramo-core.json',
 );
-// DOC-4C (R1 seam C) — sign-service → apps/api source-document pull.
+// DOC-4C (R1 seam C) — sign-service → apps/ats-service source-document pull.
 const ESIGN_SOURCE_PACT = resolve(ROOT, 'pact/pacts/sign-service-aramo-core.json');
 // ATI-SEP-1 T8 — the TI webhook publisher (consumer intelligence-webhook).
 const INTELLIGENCE_WEBHOOK_PACT = resolve(ROOT, 'pact/pacts/intelligence-webhook-aramo-core.json');
@@ -1604,7 +1604,7 @@ const PACT_RECRUITER_ACTOR_ID = '00000000-0000-7000-8000-000000000bb1';
 // hand each migration file in whole, which preserves the dollar quotes.
 
 describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
-  'pact provider verification — aramo-core (apps/api)',
+  'pact provider verification — aramo-core (apps/ats-service)',
   () => {
     let container: StartedPostgreSqlContainer;
     let app: INestApplication;
@@ -4139,7 +4139,7 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
       // ADR-0024 PR-4a — publish a default-ALLOW lifecycle package for the
       // verifier tenant so the retrieval-based add-talent policy resolves ALLOW
       // instead of failing closed on the /v1/pipelines + /v1/sourcing/pipeline
-      // replays. Inline (module-boundary wall forbids the apps/api helper here).
+      // replays. Inline (module-boundary wall forbids the apps/ats-service helper here).
       // PR-7 — the requisition-update pact sets is_hot=true, which the write
       // floor now routes through REQUISITION·SET_PRIORITY; the registry must
       // declare that pair or evaluate() throws UNREGISTERED_RESOURCE (500).
@@ -4744,7 +4744,7 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
         getCalendarEvent: async () => null,
       };
       // Calendar-invitation consent gate (string token): allow — the pact exercises
-      // the permitted scheduling path; denial behaviour is proven in the apps/api suite.
+      // the permitted scheduling path; denial behaviour is proven in the apps/ats-service suite.
       const mockCalendarInviteConsentGate = {
         assertInvitationAllowed: async () => undefined,
       };
@@ -4759,7 +4759,7 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
         }),
       };
       // Email consent gate (EMAIL_CONSENT_GATE string token): allow — the pact exercises
-      // the permitted send; consent-denial behaviour is proven in the apps/api suite.
+      // the permitted send; consent-denial behaviour is proven in the apps/ats-service suite.
       const mockEmailConsentGate = {
         assertEmailContactAllowed: async () => undefined,
       };
@@ -4850,12 +4850,12 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
         .compile();
 
       app = module.createNestApplication();
-      // Mirror apps/api/src/main.ts: cookieParser() before ValidationPipe
+      // Mirror apps/ats-service/src/main.ts: cookieParser() before ValidationPipe
       // so JwtAuthGuard sees request.cookies and class-validator runs at
       // the controller boundary with the same whitelist + transform
       // settings as production.
       app.use(cookieParser());
-      // E-Sign OC v2 (B8) — mirror apps/api/src/main.ts's route-scoped RAW body for
+      // E-Sign OC v2 (B8) — mirror apps/ats-service/src/main.ts's route-scoped RAW body for
       // the E-Sign lifecycle webhook so the provider reads the EXACT signed bytes
       // (production parses this one route as a raw Buffer, not JSON). Registered
       // BEFORE app.init() so it precedes Nest's default json parser; scoped to the
@@ -5262,7 +5262,7 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
             );
           });
         },
-      // ===== DOC-4C seam C — sign-service → apps/api source-document pull =====
+      // ===== DOC-4C seam C — sign-service → apps/ats-service source-document pull =====
       // Seed a frozen Document + revision + SOURCE_UPLOAD artifact so
       // RevisionSourceService.getSourceBase64 resolves (object storage is the mock
       // above, returning fixed bytes). Fixed ids + ON CONFLICT ⇒ idempotent.
@@ -5294,7 +5294,7 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
       },
       // A revision id with no source artifact ⇒ getSourceBase64 → null → 404. No seed.
       'a document revision without a source artifact exists': async () => undefined,
-      // ===== DOC-TEMPLATE-LIB-1 T-5 — sign-service → apps/api template library =====
+      // ===== DOC-TEMPLATE-LIB-1 T-5 — sign-service → apps/ats-service template library =====
       // Seed the SYSTEM Right to Represent DocumentType (the DOC-5 seed is not registered
       // here) and an Aramo (PLATFORM) RTR default with one ACTIVE rtr-generated-v1 version
       // (the RTR-TEMPLATE-1 default content: only {{talent.full_name}}). The tenant has no
@@ -5543,7 +5543,7 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
           }
         });
       },
-      // ===== TEMPLATE-PRODUCT-1 §8.3 / §8.5 — sign-service → apps/api Studio + "Use as it is" =====
+      // ===== TEMPLATE-PRODUCT-1 §8.3 / §8.5 — sign-service → apps/ats-service Studio + "Use as it is" =====
       // The T-5 Aramo RTR default (tagged {ats,sign}) + a PERSONAL tenant whose owner holds
       // document_template:author + :manage through a live role grant (the Studio reads the
       // person's grants, never a token). The tenant's own templates are cleared first, so every

@@ -128,7 +128,7 @@ export const SEED_SCOPE_KEYS = [
   // ATS-QA-1 A4 (LOCKED): + lead_recruiter, recruiting_manager, sourcer (every pipeline:add role).
   'pipeline:resume:set',        // recruiter+ / AM / owner+admin / LR / RM / sourcer
   // Lane 2 / L2-F (F1) — the Client-Selection owner (enforced in ClientSelectionController +
-  // the apps/api create-from-submittal orchestration). GRANTED to the ATS delivery matrix
+  // the apps/ats-service create-from-submittal orchestration). GRANTED to the ATS delivery matrix
   // (recruiter, account_manager, tenant_admin, tenant_owner) — mirrors placement:create.
   'client-selection:create',     // recruiter+ (create-from-submittal orchestration)
   // Lane 2 / L2-F (F2) — InterviewSession child (enforced in ClientSelectionController).
@@ -147,7 +147,7 @@ export const SEED_SCOPE_KEYS = [
   'company:read:all',           // tenant_admin + tenant_owner ONLY (mirrors requisition:read:all; see-all reserved to top tier)
   // Company-Fields v1.1 — field-gate scope for the Company COMMERCIAL layer
   // (fee_model / markup / perm-fee / payment_terms / credit_status /
-  // currency). Mirrors the compensation field-masking pattern (apps/api
+  // currency). Mirrors the compensation field-masking pattern (apps/ats-service
   // interceptor omits the fields for non-holders; the company repo strips
   // them on write). ONE scope governs read AND write (commercial fields are
   // pre-fill defaults — no see-but-not-edit split). Granted to the
@@ -215,7 +215,7 @@ export const SEED_SCOPE_KEYS = [
   // family). The FINAL authorization PR — field-level masking of the
   // requisition read DTO's compensation surface (D4b masked WHICH
   // RECORDS; D5 masks WHICH FIELDS). Keyed at the response interceptor
-  // (apps/api CompensationFieldMaskInterceptor) via libs/field-masking.
+  // (apps/ats-service CompensationFieldMaskInterceptor) via libs/field-masking.
   // The LOCKED role-to-view matrix lives at libs/identity/prisma/seed.ts
   // D5_COMPENSATION_BUNDLES. THE ENFORCED INVARIANT: no role holds both
   // view:pay AND any spread scope (proven by seed.spec).

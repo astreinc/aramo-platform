@@ -25,7 +25,7 @@ import { PrismaClient } from '../../../prisma/generated/client/client.js';
 //
 // @Optional() on the constructor's databaseUrl parameter so Nest DI does
 // not try to resolve a String token (the F11 lesson, guarded by
-// apps/api/src/tests/app-module-di.spec.ts). Tests may pass an explicit
+// apps/ats-service/src/tests/app-module-di.spec.ts). Tests may pass an explicit
 // URL (`new PrismaService(url)`); production wiring relies on the
 // process.env['DATABASE_URL'] fallback.
 @Injectable()

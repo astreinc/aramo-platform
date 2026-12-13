@@ -10,13 +10,13 @@ import { RequisitionSkillCanonicalizationService } from './requisition-skill-can
 //
 // Imports JobDomainModule (read authored GoldenProfile skills via
 // JobDomainRepository) and SkillsTaxonomyModule (the read-only
-// SkillCanonicalizationService; NestJS dedupes it with apps/api's existing
+// SkillCanonicalizationService; NestJS dedupes it with apps/ats-service's existing
 // import — one instance, one BullMQ registration; this module adds NO BullMQ of
 // its own). Provides the requisition PrismaService + the RequisitionSkillRequirement
 // repository + the reconciliation orchestrator.
 //
 // No new HTTP surface, no new permission scope, no matching-authority change.
-// Production triggering of the worker is a governed apps/api bootstrap concern —
+// Production triggering of the worker is a governed apps/ats-service bootstrap concern —
 // not wired to an automatic cron here.
 @Module({
   imports: [JobDomainModule, SkillsTaxonomyModule],

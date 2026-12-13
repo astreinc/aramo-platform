@@ -8,7 +8,7 @@ export {
 } from './lib/task.repository.js';
 export { PrismaService as TaskPrismaService } from './lib/prisma/prisma.service.js';
 
-// The assignee-validation port — apps/api binds the live identity-backed
+// The assignee-validation port — apps/ats-service binds the live identity-backed
 // adapter (overriding the default Stub).
 export {
   TASK_ASSIGNEE_VALIDATOR,
@@ -22,7 +22,7 @@ export {
   type TaskRequisitionContextValidator,
 } from './lib/task-requisition-context.port.js';
 
-// CONTACTS-1 SD-6 — the contact-owner link port (apps/api binds the
+// CONTACTS-1 SD-6 — the contact-owner link port (apps/ats-service binds the
 // ContactRepository-backed adapter).
 export {
   TASK_CONTACT_OWNER_VALIDATOR,

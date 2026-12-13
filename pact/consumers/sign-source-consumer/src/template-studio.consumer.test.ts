@@ -14,7 +14,7 @@ const { like, eachLike, regex } = MatchersV3;
 
 // Aramo-TEMPLATE-PRODUCT-1 Implementation Directive v1.0 (LOCKED) §8.3 / §8.5 (§6.5 "new consumer
 // interactions are added for §8 routes") — the Studio + "Use as it is" calls sign-service makes
-// against apps/api over the signed service-to-service channel.
+// against apps/ats-service over the signed service-to-service channel.
 //
 // Consumer:  sign-service   (apps/sign-service DocumentTemplateStudioHttpAdapter →
 //                             GET  /v1/documents/esign/templates/library
@@ -24,7 +24,7 @@ const { like, eachLike, regex } = MatchersV3;
 //                             GET  /v1/documents/esign/templates/studio/:id — TEMPLATE-SYNC-1 S-15
 //                             GET  /v1/documents/esign/templates/studio/versions/:versionId/fields
 //                                  — Sign Field-Test Batch 1 F15-4)
-// Provider:  aramo-core      (apps/api DocumentsEsignTemplateGalleryController /
+// Provider:  aramo-core      (apps/ats-service DocumentsEsignTemplateGalleryController /
 //                             DocumentsEsignTemplateStudioController).
 //
 // Mirrors the EXACT requests the adapter issues: tenant_id (+ actor_id) and, for a POST, the body

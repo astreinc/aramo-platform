@@ -13,9 +13,9 @@ const root = resolve(fileURLToPath(import.meta.url), '..');
 //     dev URL must match AUTH_PUBLIC_BASE_URL / the derived callback host so the
 //     host-only PKCE cookie is present at the callback).
 //   - proxy /auth → auth-service (3001). The /platform provider map is edge-owned
-//     (SKILL-TAX-1F-C): /platform/skill* → apps/api (:3000, owns the governance
+//     (SKILL-TAX-1F-C): /platform/skill* → apps/ats-service (:3000, owns the governance
 //     surface); every other /platform/* → platform-admin (:3002, IPv4-pinned). The
-//     app addresses only the /auth + /platform namespaces, never apps/api DIRECTLY
+//     app addresses only the /auth + /platform namespaces, never apps/ats-service DIRECTLY
 //     (R14 revised). Still NO /v1 proxy: the tenant api surface is unreachable here.
 export default defineConfig({
   root,
@@ -55,12 +55,12 @@ export default defineConfig({
         secure: false,
       },
       // SKILL-TAX-1F-C — edge-owned /platform provider map. The skill-governance
-      // paths (/platform/skill*) are owned by apps/api (:3000) — it bridges cip+ats,
+      // paths (/platform/skill*) are owned by apps/ats-service (:3000) — it bridges cip+ats,
       // which scope:platform cannot import. Listed BEFORE '/platform' so Vite routes
       // these specific prefixes to the api; every other /platform/* falls to admin.
       // Still NO /v1 proxy: the tenant api surface is unreachable from this app.
       '/platform/skills': {
-        target: 'http://127.0.0.1:3000', // apps/api (owns the governance surface)
+        target: 'http://127.0.0.1:3000', // apps/ats-service (owns the governance surface)
         changeOrigin: true,
         secure: false,
       },
@@ -74,7 +74,7 @@ export default defineConfig({
         changeOrigin: true,
         secure: false,
       },
-      // DOC-TEMPLATE-LIB-1 T-2 — Aramo default templates + variable catalog (apps/api).
+      // DOC-TEMPLATE-LIB-1 T-2 — Aramo default templates + variable catalog (apps/ats-service).
       '/platform/document-templates': {
         target: 'http://127.0.0.1:3000',
         changeOrigin: true,
@@ -85,13 +85,13 @@ export default defineConfig({
         changeOrigin: true,
         secure: false,
       },
-      // TEMPLATE-PRODUCT-1 §4.3 — Platform Admin document types (apps/api).
+      // TEMPLATE-PRODUCT-1 §4.3 — Platform Admin document types (apps/ats-service).
       '/platform/document-types': {
         target: 'http://127.0.0.1:3000',
         changeOrigin: true,
         secure: false,
       },
-      // ATI-SEP-1 A2 A-c (P1) — the platform-owned MatchingPolicy (apps/api).
+      // ATI-SEP-1 A2 A-c (P1) — the platform-owned MatchingPolicy (apps/ats-service).
       '/platform/matching-policy': {
         target: 'http://127.0.0.1:3000',
         changeOrigin: true,

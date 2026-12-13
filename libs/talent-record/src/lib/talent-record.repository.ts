@@ -225,9 +225,9 @@ interface TalentRecordRow {
 }
 
 // The minimal talent contact/stated fields the requisition-expander enrichment
-// projects onto PipelineView via the apps/api composition. RAW values — the
+// projects onto PipelineView via the apps/ats-service composition. RAW values — the
 // talent:read gate + consent (do_not_contact) suppression are applied downstream
-// in apps/api, never here (Segment-4 consent-free constraint).
+// in apps/ats-service, never here (Segment-4 consent-free constraint).
 export interface TalentContactFields {
   readonly email: string | null;
   readonly phone: string | null;
@@ -398,7 +398,7 @@ function buildOrderBy(
 
 // Build the single-schema Prisma WHERE from the search query. Pure native
 // columns; the `id_allowlist` is how presets / My-team narrow (resolve-then-
-// filter — the ids are resolved cross-schema in apps/api and passed in here).
+// filter — the ids are resolved cross-schema in apps/ats-service and passed in here).
 function buildSearchWhere(q: TalentSearchQuery): Record<string, unknown> {
   // TR-2a-B3a (DDR-3 §3) — search (searchPaged + findFilteredKeys, incl. the
   // faceted counts computed over this WHERE) defaults to live-only, matching
@@ -1108,7 +1108,7 @@ export class TalentRecordRepository {
 
   // TR-2a-1 — stable keyset enumeration over ALL of a tenant's TalentRecords,
   // ordered (created_at, id) ascending, for the anchor-producer backfill (an
-  // apps/api system op — no visibility scoping; it must see every record). The
+  // apps/ats-service system op — no visibility scoping; it must see every record). The
   // caller pages forward by passing the last row's (created_at, id) as `after`.
   // TR-2a-B3a (DDR-3 §3) — DELIBERATELY see-everything: NO record_status filter.
   // The system backfill must observe superseded records too; the live-only
@@ -1142,7 +1142,7 @@ export class TalentRecordRepository {
 
   // ── Segment 4 — native server-side faceted search + keyset pagination ──
   // Single-schema: filter / sort / cursor / full-set facet COUNTS run against
-  // TalentRecord columns ONLY. No cross-schema read here (apps/api composes the
+  // TalentRecord columns ONLY. No cross-schema read here (apps/ats-service composes the
   // last_activity / consent / stage work over the id set this returns).
   async searchPaged(query: TalentSearchQuery): Promise<TalentSearchPage> {
     const pageSize = Math.min(query.page_size ?? 50, 200);
@@ -1175,8 +1175,8 @@ export class TalentRecordRepository {
 
   // Requisition-expander enrichment (LOCKED Aramo-Requisition-Expander-Talent-
   // Rate-Columns v1.0) — BATCH contact/stated-field read over an id set, for the
-  // apps/api pipeline-list composition. Live-only (superseded rows never surface,
-  // matching list/search). Returns RAW stated fields incl. contact PII; apps/api
+  // apps/ats-service pipeline-list composition. Live-only (superseded rows never surface,
+  // matching list/search). Returns RAW stated fields incl. contact PII; apps/ats-service
   // applies talent:read + consent (do_not_contact suppression) — this lib stays
   // consent-free (Segment-4 constraint). Set-based, never N+1.
   async findContactByIds(
@@ -1210,7 +1210,7 @@ export class TalentRecordRepository {
     return out;
   }
 
-  // Full filtered key set (no pagination) — apps/api's cross-schema path runs
+  // Full filtered key set (no pagination) — apps/ats-service's cross-schema path runs
   // the Seg-3 batch accessors over this, bounded by the materialize guard (it
   // asks for at most `limit`+1 rows to detect "over the guard"). Returns the
   // TalentRecord id (activity / pipeline / consent are all TalentRecord-keyed).

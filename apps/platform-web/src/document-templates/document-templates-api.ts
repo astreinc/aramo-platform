@@ -4,7 +4,7 @@ import { CURRENT_HTML_CONTENT_VERSION, isHtmlContentVersion, type HtmlContentVer
 
 // DOC-TEMPLATE-LIB-1 T-2 (§8.1) — typed client for the platform-tier Aramo default
 // templates (/platform/document-templates*) and the template variable catalog
-// (/platform/template-variables*). Edge-routed to apps/api (vite.config / nginx). Rides
+// (/platform/template-variables*). Edge-routed to apps/ats-service (vite.config / nginx). Rides
 // the shared HttpOnly platform session cookie via apiClient. Server-side scope +
 // consumer_type checks are authoritative; the UI only hides controls.
 

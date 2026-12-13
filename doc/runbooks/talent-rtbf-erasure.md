@@ -18,11 +18,11 @@ runbook closes the full gap. See the register entry in
 > ```sh
 > # DRY-RUN (default) — the would-delete inventory, the PREFLIGHT blockers and the
 > # artifacts to purge; ZERO writes:
-> node dist/apps/api/src/talent-anchor/erase-talent.command.js <TENANT_ID> <TALENT_ID>
+> node dist/apps/ats-service/src/talent-anchor/erase-talent.command.js <TENANT_ID> <TALENT_ID>
 > # LIVE — requires --execute AND re-typing the id as a confirmation string:
-> node dist/apps/api/src/talent-anchor/erase-talent.command.js <TENANT_ID> <TALENT_ID> --execute <TALENT_ID>
+> node dist/apps/ats-service/src/talent-anchor/erase-talent.command.js <TENANT_ID> <TALENT_ID> --execute <TALENT_ID>
 > # RESUME — retry the object-storage purge of a STORAGE_PENDING run:
-> node dist/apps/api/src/talent-anchor/erase-talent.command.js <TENANT_ID> <TALENT_ID> --resume <TALENT_ID>
+> node dist/apps/ats-service/src/talent-anchor/erase-talent.command.js <TENANT_ID> <TALENT_ID> --resume <TALENT_ID>
 > ```
 > **S2 — the CLI only reports what is true.** Exactly one outcome per run, each
 > with its own exit code:

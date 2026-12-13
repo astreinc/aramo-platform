@@ -9,8 +9,8 @@ import { PrismaService } from './prisma/prisma.service.js';
 // providers (PrismaService over the job_distribution schema, the posting-state
 // repository, the OAuth token service, the GraphQL connector). It imports ONLY
 // @nestjs/common — NO @aramo edge, so the lib stays buildable-import-free. The
-// sweep ORCHESTRATION + @Processor live in apps/api (per the PRIMARY ruling +
-// the match-sweep precedent); apps/api imports this module to obtain the
+// sweep ORCHESTRATION + @Processor live in apps/ats-service (per the PRIMARY ruling +
+// the match-sweep precedent); apps/ats-service imports this module to obtain the
 // primitives and injects RequisitionRepository alongside them.
 @Module({
   providers: [

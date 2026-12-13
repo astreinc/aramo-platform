@@ -21,7 +21,7 @@ import { PrismaService } from './prisma/prisma.service.js';
 // SELECTION_EVENT_REF_NOT_FOUND when an entry is not found or is
 // found in another tenant.
 //
-// EvidenceModule is still NOT imported by apps/api at M5 PR-2
+// EvidenceModule is still NOT imported by apps/ats-service at M5 PR-2
 // (substrate only; no HTTP route consumer). The submittal-create
 // endpoint PR (F33) will add the AppModule import alongside its
 // controller.

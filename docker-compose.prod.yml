@@ -11,7 +11,7 @@
 #                  path routing. Self-contained image with the ats-web SPA baked
 #                  in (deploy/nginx/Dockerfile).
 #   certbot        the DNS-01 sidecar owning the *.aramo.ai wildcard cert.
-#   api            apps/api — the D1 image, UNCHANGED (referenced, not rebuilt).
+#   ats-service    apps/ats-service — the D1 image, UNCHANGED (referenced, not rebuilt).
 #   auth-service   apps/auth-service — the D1 image, UNCHANGED.
 #   talent-intelligence-service  apps/talent-intelligence-service (ATI-SEP-1 / ADR-0036)
 #                  — internal only (:3004), own database aramo_intelligence.
@@ -24,7 +24,7 @@
 #    same proven pattern as docker-compose.images.yml) ────────────────────────
 #
 #   # 0) Build the D1 backend images + this front-door image (first time / on change):
-#   docker build -f apps/api/Dockerfile          -t aramo/api:local          .
+#   docker build -f apps/ats-service/Dockerfile          -t aramo/ats-service:local  .
 #   docker build -f apps/auth-service/Dockerfile -t aramo/auth-service:local .
 #   docker build -f deploy/nginx/Dockerfile      -t aramo/nginx:local        .
 #
@@ -118,7 +118,7 @@ services:
       retries: 20
     depends_on:
       # FULL set — corrects the grounded gap where the retired front door omitted platform-admin.
-      - api
+      - ats-service
       - auth-service
       - platform-admin
       # E-Sign OC v2 (OC-4) — nginx bakes the sign.aramo.ai block with
@@ -169,13 +169,20 @@ services:
         trap exit TERM
         while :; do certbot renew --non-interactive; sleep 12h & wait $${!}; done
 
-  api:
+  # API-RENAME-1 (LOCKED) R-4 — the ATS service (formerly the `api` service). The old
+  # name `api` stays as a network alias for ONE release, so stored URLs and .env values
+  # that still say http://api:3000 keep resolving; a later release migrates them and
+  # removes the alias (R-5). ARAMO_ATS_IMAGE overrides the image; a box .env that still
+  # sets the old ARAMO_API_IMAGE keeps working.
+  ats-service:
     logging: *aramo-logging
-    # D1 image, UNCHANGED — referenced, not rebuilt. Override ARAMO_API_IMAGE
-    # to point at the ECR tag (D2) on the box; defaults to the local D1 tag.
-    image: ${ARAMO_API_IMAGE:-aramo/api:local}
-    container_name: aramo-prod-api
+    image: ${ARAMO_ATS_IMAGE:-${ARAMO_API_IMAGE:-aramo/ats-service:local}}
+    container_name: aramo-prod-ats-service
     restart: unless-stopped
+    networks:
+      default:
+        aliases:
+          - api
     environment:
       # Domain-Enforcement P3 §5 — delegated domain-verification links point at the
       # Sign host (the delegate page lives in sign-web). Default https://sign.aramo.ai.
@@ -274,7 +281,7 @@ services:
       - ADDRESS_AUTOCOMPLETE_PROVIDER
       - GOOGLE_PLACES_API_KEY
       # Microsoft 365 delegated-OAuth "Connect" (D-INT-1): the authorize/START step
-      # reads these two from process.env (apps/api microsoft-config.resolver.ts +
+      # reads these two from process.env (apps/ats-service microsoft-config.resolver.ts +
       # libs/microsoft-graph oauth-state). Bare-name passthrough — a var read by
       # code but ABSENT here never reaches the container → the start step 500s and
       # the recruiter sees "We couldn't start the Microsoft connection". api-only
@@ -341,10 +348,10 @@ services:
   # executes — OFF the API request path — on the single box. No HTTP port.
   talent-intake-worker:
     logging: *aramo-logging
-    image: ${ARAMO_API_IMAGE:-aramo/api:local}
+    image: ${ARAMO_ATS_IMAGE:-${ARAMO_API_IMAGE:-aramo/ats-service:local}}
     container_name: aramo-prod-talent-intake-worker
     restart: unless-stopped
-    command: ["node", "dist/apps/api/src/talent-intake-worker.main.js"]
+    command: ["node", "dist/apps/ats-service/src/talent-intake-worker.main.js"]
     environment:
       - NODE_ENV=production
       # CP-10 Phase 4 (Sign Domain Isolation LC-4): own login role per domain, granted by
@@ -877,7 +884,7 @@ services:
       - INTELLIGENCE_VERIFICATION_CODE_KEY
       # Signs the TI → ATS webhook; same value as the api's. Unset ⇒ no delivery is sent.
       - INTELLIGENCE_WEBHOOK_SIGNING_SECRET
-      - INTELLIGENCE_ATS_WEBHOOK_URL=${INTELLIGENCE_ATS_WEBHOOK_URL:-http://api:3000/v1/integrations/intelligence/events}
+      - INTELLIGENCE_ATS_WEBHOOK_URL=${INTELLIGENCE_ATS_WEBHOOK_URL:-http://ats-service:3000/v1/integrations/intelligence/events}
       - INTELLIGENCE_OUTBOX_MAX_ATTEMPTS=${INTELLIGENCE_OUTBOX_MAX_ATTEMPTS:-10}
       # Read posture: tenant-scoped (own assertions + TI-acquired) until Legal L-1.
       - TI_CROSS_TENANT_READ_ENABLED=${TI_CROSS_TENANT_READ_ENABLED:-false}

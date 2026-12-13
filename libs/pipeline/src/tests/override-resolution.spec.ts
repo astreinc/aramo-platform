@@ -5,7 +5,7 @@ import { resolveAddTalentOutcome } from '../lib/policy/override-resolution.js';
 
 // ADR-0024 §D11 (PR-4b) — the pure two-pass resolution. Membership test against
 // the frozen scope set (NO acquisition), then reason capture. Exercised here
-// without HTTP; the E2E (apps/api) proves the boundary wiring.
+// without HTTP; the E2E (apps/ats-service) proves the boundary wiring.
 
 const CAP = 'requisition.override.submittal_closed';
 

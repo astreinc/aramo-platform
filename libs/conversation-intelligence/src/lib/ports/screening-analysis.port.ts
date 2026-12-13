@@ -1,6 +1,6 @@
 // TIP-E2E INC-3 A1-5 (ARAMO-TIP-E2E-INC-3-A1-v1.0-LOCKED Part D.1/D.2/D.3) —
 // the screening-profile seams. The CI lib never imports the screening domain
-// (cross-domain composition stays in apps/api); the composition root binds:
+// (cross-domain composition stays in apps/ats-service); the composition root binds:
 //   - the screening context (exactly-one session → exactly-one Talent; the
 //     question plan, recruiter notes, minimized profile, optional snapshot);
 //   - the draft sink (AI-drafted findings land as DRAFT review items in the

@@ -56,7 +56,7 @@ export const EVENT_TYPES = [
   'identity.user_client_assignment.created',
   'identity.user_client_assignment.removed',
   // Settings S2 — tenant-config write event. Emitted by the app-layer
-  // two-call seam in apps/api's TenantSettingsController (the controller
+  // two-call seam in apps/ats-service's TenantSettingsController (the controller
   // is the seam; libs/settings stays a LEAF — NO @aramo/identity import
   // there). Tenant-scoped (the writing tenant). subject_id is the
   // tenant_id (the @db.Uuid column cannot carry the string setting key;
@@ -263,7 +263,7 @@ export const EVENT_TYPES = [
   'identity.sign_custom_role.assigned',
   'identity.sign_custom_role.unassigned',
   // CONTACTS-1 §5 SD-11 — ATS contact soft delete / restore, written through the
-  // CONTACT_AUDIT_SINK port bound in apps/api. Tenant-scoped; subject_id = the
+  // CONTACT_AUDIT_SINK port bound in apps/ats-service. Tenant-scoped; subject_id = the
   // contact id; payload { company_id } (no name, email or phone).
   'identity.contact.deleted',
   'identity.contact.restored',

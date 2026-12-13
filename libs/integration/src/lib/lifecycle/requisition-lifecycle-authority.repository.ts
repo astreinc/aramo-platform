@@ -13,7 +13,7 @@ import {
 // RECONCILIATION queue, and the immutable external-transition PROVENANCE record.
 // These are pure data-access seams (no policy, no requisition write) — the
 // governed transition itself runs through @aramo/requisition's command seam,
-// composed by the apps/api reconciler.
+// composed by the apps/ats-service reconciler.
 
 /** The per-connection authority posture (ADR-0030 §4). */
 export type RequisitionLifecycleAuthorityMode = 'external_authority' | 'dual_control';

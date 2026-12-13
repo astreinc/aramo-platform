@@ -1,7 +1,7 @@
 // Company Party/Role (ADR-0032, R7 / CLIENT-workflow invariant) — the port by
 // which requisition asks whether a referenced company is a CLIENT, WITHOUT
 // taking a dependency on @aramo/company (requisition stays decoupled — see
-// requisition.module.ts "No imports of @aramo/company"). apps/api provides the
+// requisition.module.ts "No imports of @aramo/company"). apps/ats-service provides the
 // company-backed adapter at composition; libs/requisition specs provide a fake.
 // This is an in-process DI seam (same-process cross-L3), not a network
 // connector, so no Pact/HTTP contract is required — the contract is this

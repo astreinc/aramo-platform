@@ -288,7 +288,7 @@ export class PipelineRepository {
     private readonly prisma: PrismaService,
     // DOC-TEMPLATE-ADMIN-RTR-1 (§29-32) — the RTR precondition guard for the `qualified`
     // milestone. @Optional + a STRING token: the concrete adapter is bound @Global at
-    // apps/api (ADR-0029 wall; the guard composes Documents readiness). Talent Lifecycle
+    // apps/ats-service (ADR-0029 wall; the guard composes Documents readiness). Talent Lifecycle
     // R1–R5 Impl Directive v1.2 §4.5 — the guard is MANDATORY for `qualified`: when it is
     // absent the transition is REFUSED (never ungated). Other targets are unaffected, so
     // hand-wired `new PipelineRepository(prisma)` specs that never qualify still boot.
@@ -296,7 +296,7 @@ export class PipelineRepository {
     @Inject(QUALIFIED_TRANSITION_GUARD)
     private readonly qualifiedGuard?: QualifiedTransitionGuardPort,
     // Talent Lifecycle R1–R5 Impl Directive v1.2 §7.2(a) (S4) — the evidence-reference
-    // verifier, bound @Global at apps/api (it reads Communications). MANDATORY for the
+    // verifier, bound @Global at apps/ats-service (it reads Communications). MANDATORY for the
     // evidence-backed milestones: when absent those transitions are REFUSED (verifier_unbound).
     @Optional()
     @Inject(EVIDENCE_REFERENCE_VERIFIER)
@@ -1356,7 +1356,7 @@ export class PipelineRepository {
   // deliberately NOT a legal generic edge — §9, the named action owns correction).
   // It enforces: (1) 404 concealment, (2) CAS on expected_version, (3) from-status =
   // `no_contact` ONLY (PIPELINE_VOID_NOT_ALLOWED_FROM_STATE otherwise). The engagement
-  // + downstream non-existence guards live at the apps/api orchestrator (ADR-0029
+  // + downstream non-existence guards live at the apps/ats-service orchestrator (ADR-0029
   // wall) and are enforced BEFORE this call. Writes a `no_contact → voided` history
   // row carrying the reason as its note, releases the live-episode slot (voided is a
   // canonical terminal → the partial live index excludes it, and `ended_at` is set),
@@ -1565,7 +1565,7 @@ export class PipelineRepository {
   // Lane 2 / L2-G (SB-0 / v1.2 R-CMD) — the SYSTEM-ONLY DOWNSTREAM DISPOSITION command:
   // an episode that has NOT started but whose downstream placement fell through / no-showed
   // is disposed to `not_in_consideration` with a DOWNSTREAM_OUTCOME disposition. Parallel
-  // to complete() so apps/api invokes a SAFE Pipeline-owned command and never reconstructs
+  // to complete() so apps/ats-service invokes a SAFE Pipeline-owned command and never reconstructs
   // Pipeline's security rules by calling the generic transition() directly: this method
   // OWNS the pipeline:complete capability gate (the system downstream-lifecycle authority —
   // COMPLETE and downstream-DISPOSITION share it), the DOWNSTREAM_OUTCOME authority, reason
@@ -1648,7 +1648,7 @@ export class PipelineRepository {
   // episode is correctly NOT live here. Returns null when no live episode exists
   // (none created, or every episode for the triple has reached a terminal status).
   //
-  // This is the authoritative Pipeline-domain reader the apps/api create-submittal
+  // This is the authoritative Pipeline-domain reader the apps/ats-service create-submittal
   // orchestration composes to derive the submittal's pipeline_id server-side; the
   // HTTP caller never supplies a pipeline_id.
   // Pipeline & RTR Recon Remediation Directive v1.0 R3 (DEF-15(b)) — whether this Talent already
@@ -2173,7 +2173,7 @@ export class PipelineRepository {
   // selected_at row. Null when the recruiter has never selected an edition for it.
   // ATS-QA-1 I-5 — two concurrent selections can share a selected_at (now() is the
   // transaction start time); `id DESC` is the deterministic tie-break, shared by
-  // with the raw-SQL readers in apps/api (submit-talent, submittal-workspace).
+  // with the raw-SQL readers in apps/ats-service (submit-talent, submittal-workspace).
   async getCurrentRequisitionResume(args: {
     tenant_id: string;
     talent_record_id: string;

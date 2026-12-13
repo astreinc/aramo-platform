@@ -15,7 +15,7 @@ export interface PipelineView {
   version: number;
   // Requisition-expander enrichment (LOCKED Aramo-Requisition-Expander-Talent-
   // Rate-Columns v1.0). Present ONLY on the enriched GET /v1/pipelines list read
-  // (composed in apps/api, never stored/projected by this lib). R-LAYERING:
+  // (composed in apps/ats-service, never stored/projected by this lib). R-LAYERING:
   // authz (`talent:read`) gates whether these exist at all; consent
   // (`do_not_contact`) suppresses email+phone only (never location/work_auth/
   // desired_rate). null = absent or suppressed.

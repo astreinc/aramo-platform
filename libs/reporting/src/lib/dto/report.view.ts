@@ -222,7 +222,7 @@ export interface RecruitingFunnelReportView {
 
 // HiringFunnelReportView — L2-I (D4). The HIRING funnel — DOWNSTREAM-owner-attributed stages,
 // each sourced from its OWNING aggregate (Submittal / Client-Selection / Offer / Placement),
-// composed at the apps/api owner-projection boundary (the A7 seam keeps Submittal + Client-
+// composed at the apps/ats-service owner-projection boundary (the A7 seam keeps Submittal + Client-
 // Selection out of libs/reporting). It carries NO recruiter-consideration stage.
 export type HiringFunnelStage =
   | 'submitted'

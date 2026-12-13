@@ -75,7 +75,7 @@ deploy/seed-prod.sh           # regen client + seed (catalog + Astre + purush@as
 >   `openssl rand -base64 32 | tr '+/' '-_' | tr -d '='`. It signs only the
 >   in-flight OAuth `state` (no stored data); rotating it is safe.
 >
-> Code refs: `apps/api/src/microsoft/microsoft-config.resolver.ts` (`redirectUri()`
+> Code refs: `apps/ats-service/src/microsoft/microsoft-config.resolver.ts` (`redirectUri()`
 > throws when empty) · `libs/microsoft-graph/src/lib/domain/oauth-state.ts`
 > (`MSGRAPH_OAUTH_STATE_KEY` must decode to exactly 32 bytes). Compose passthrough
 > (bare-name, api-only) is already committed in `docker-compose.prod.yml`.

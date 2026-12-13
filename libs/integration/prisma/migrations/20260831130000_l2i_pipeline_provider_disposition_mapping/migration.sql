@@ -14,7 +14,7 @@
 --     (@@unique on external_event_id).
 -- The canonical-target VOCABULARY (recruiter actions + non-system disposition
 -- reasons; never COMPLETE / DOWNSTREAM_OUTCOME) is validated at author time in
--- apps/api (owns @aramo/pipeline); this schema stores bounded Strings only (SB-7).
+-- apps/ats-service (owns @aramo/pipeline); this schema stores bounded Strings only (SB-7).
 
 -- CreateTable
 CREATE TABLE "integration"."PipelineProviderDispositionMappingSet" (

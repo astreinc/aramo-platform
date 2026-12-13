@@ -32,7 +32,7 @@ import { resolve } from 'node:path';
 // schema stacks (entitlement / talent-trust / talent-record / …) stay
 // hand-listed for now WITH a comment — their divergence is formal, not
 // behavioral, and full convergence is deferred to avoid churning CI-verified
-// apps/api specs in this PR. See the PR description for the retrofit cohort.
+// apps/ats-service specs in this PR. See the PR description for the retrofit cohort.
 
 // The full libs/identity migration set, in APPLY order (Invariant 1). Paths are
 // repo-root-relative; each consumer resolves them against the repo root it

@@ -2,7 +2,7 @@ import { apiClient } from '@aramo/fe-foundation';
 
 // Offer & Start §9 — the cross-requisition Offer & Start worklist read client (UI: Placements /
 // Offers & Starts). The FE consumes the BE-composed projection as the SINGLE source; it does NOT
-// re-derive phase/exception locally and never fetches-all-then-filters. Shape mirrors the apps/api
+// re-derive phase/exception locally and never fetches-all-then-filters. Shape mirrors the apps/ats-service
 // OfferStartWorklistResponse contract.
 
 export type WorklistPhase =

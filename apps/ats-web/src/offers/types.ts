@@ -25,7 +25,7 @@ export interface OfferTiming {
 }
 
 // Hand-mirror of the BE OfferView (libs/placement/src/lib/offer.repository.ts
-// OfferView) + the read-layer offer_timing (apps/api OfferReadView). Wire
+// OfferView) + the read-layer offer_timing (apps/ats-service OfferReadView). Wire
 // read-shape for the /v1/offers surface; keep 1:1 with the BE.
 export interface OfferView {
   readonly id: string;

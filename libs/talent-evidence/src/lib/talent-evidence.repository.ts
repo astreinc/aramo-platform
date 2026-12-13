@@ -811,7 +811,7 @@ export interface CreateSourceIntakeWithOutboxInput {
 }
 
 // A leased outbox row in the canonical envelope shape (ADR-0033). Structurally
-// compatible with @aramo/events CanonicalOutboxRow; the apps/api composition
+// compatible with @aramo/events CanonicalOutboxRow; the apps/ats-service composition
 // root binds this repo to the LeaseSafeOutboxRepository port without a direct
 // talent-evidence → events nx edge.
 export interface TalentIntakeOutboxClaimRow {

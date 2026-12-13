@@ -3,7 +3,7 @@
 //
 // Mirrors the TranscriptArtifactStore precedent: a string DI token + interface
 // in the boundary lib; the concrete AramoS3DocumentStorageAdapter is bound at
-// the apps/api composition root over @aramo/object-storage — so libs/documents
+// the apps/ats-service composition root over @aramo/object-storage — so libs/documents
 // has ZERO nx edge to object-storage (scope:boundary neutrality preserved).
 //
 // applyRetention / applyLegalHold / createWriteAccess are declared but the

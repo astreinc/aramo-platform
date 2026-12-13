@@ -3,7 +3,7 @@ export { ConsentModule } from './lib/consent.module.js';
 // (the D7 hash preimage). Consumed by the portal consent routes + P2b UI.
 export { CONSENT_DEFAULT_TERM_MONTHS } from './lib/consent.service.js';
 // CONSENT-RECRUITER-CREATE-DEFAULT-1 — the at-create default grant constants +
-// result type (consumed by the apps/api talent-record port binding).
+// result type (consumed by the apps/ats-service talent-record port binding).
 export {
   RECRUITER_CREATE_DEFAULT_SCOPES,
   RECRUITER_CREATE_DEFAULT_CHANNELS,

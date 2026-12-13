@@ -545,7 +545,7 @@ export class CompanyRepository {
 
   constructor(
     private readonly prisma: PrismaService,
-    // CONTACTS-1 (SD-6) — billing-contact link check, bound by apps/api.
+    // CONTACTS-1 (SD-6) — billing-contact link check, bound by apps/ats-service.
     @Optional()
     @Inject(COMPANY_BILLING_CONTACT_VALIDATOR)
     private readonly billingContactValidator?: CompanyBillingContactValidator,

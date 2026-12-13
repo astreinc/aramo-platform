@@ -1,5 +1,5 @@
 // Enterprise Search GS-2A — the read seam for semantic Talent retrieval. The GS-1 Talent search
-// adapter (apps/api) depends on this port; the concrete repository runs the visibility-co-located
+// adapter (apps/ats-service) depends on this port; the concrete repository runs the visibility-co-located
 // cosine query in SQL (never global top-k then filter). STRING token per the collision rule.
 export const TALENT_EMBEDDING_SEARCH_PORT = 'TALENT_EMBEDDING_SEARCH_PORT';
 

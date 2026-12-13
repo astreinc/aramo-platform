@@ -19,7 +19,7 @@ export {
 } from './lib/client-selection-state.js';
 
 // L3-E(2) — closed disposition classification (TERMINATES vs PRESERVES) for the governed
-// DECLINE/WITHDRAW → Pipeline disposition orchestration (apps/api).
+// DECLINE/WITHDRAW → Pipeline disposition orchestration (apps/ats-service).
 export {
   WITHDRAW_REASON_EFFECT,
   isWithdrawReasonCode,
@@ -68,7 +68,7 @@ export type {
   TransitionInterviewSessionRequestDto,
 } from './lib/dto/interview-session-request.dto.js';
 // Slice B (Calendar/Interview §9) — interviewer tenant-user validation seam (adapter
-// bound by apps/api over IdentityService).
+// bound by apps/ats-service over IdentityService).
 export {
   INTERVIEWER_VALIDATOR,
   type InterviewerValidatorPort,

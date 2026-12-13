@@ -26,11 +26,11 @@ Memory maintenance is governed by `Aramo-Memory-Hygiene-Rule-v1_0-LOCKED`
 replace-in-place, never append narrative.
 
 ## Engineering laws
-- Full `nx run api` integration suite runs in CI, not locally before
-  push (PO ruling 2026-10-16). Locally run TARGETED integration specs
-  (`ARAMO_RUN_INTEGRATION=1`) for every area touched — apps/api has
-  migration consumers the isolated lib specs miss, so include the
-  AppModule-booting specs that reach changed migrations.
+- Integration suites (including `nx run ats-service`) run in CI.
+  Locally: unit, lint, typecheck only — no local Docker/integration runs
+  (PO 2026-10-16, 2026-11-22; API-RENAME-1 R-11). apps/ats-service has
+  migration consumers the isolated lib specs miss, so the CI integration
+  result is the gate for any migration change.
 - Any new migration changing a returned shape must be registered in
   `pact/provider/src/verify-api.ts`.
 - New cross-lib dependency = 3-place wiring: `tsconfig.base.json`

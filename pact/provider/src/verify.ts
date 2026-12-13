@@ -51,12 +51,12 @@ import {
 // PR-M0R-1 Pact provider verifier.
 //
 // Per PR-M0R-1 Directive Amendment v1.0 §2.1: verifies against
-// apps/auth-service test instance (NOT apps/api). The 6 auth endpoints
+// apps/auth-service test instance (NOT apps/ats-service). The 6 auth endpoints
 // are served by apps/auth-service per Architecture v2.1 §1.1 + §2.1.
 //
 // Per directive §4: starts apps/auth-service against a test database.
 // Per amendment §2.3: state setup happens via test fixtures + auth-helpers,
-// not via apps/api invocation.
+// not via apps/ats-service invocation.
 //
 // Per directive §11 inter-stage verification gates, this verifier exits 0
 // when all interactions in the consumer pact verify against the running

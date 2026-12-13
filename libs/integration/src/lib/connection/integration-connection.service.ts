@@ -96,7 +96,7 @@ export class IntegrationConnectionService {
    * COMM-B3 — resolve the tenant's USABLE (configured|active) connection for a
    * provider_key, or null. Provider-neutral: the caller supplies the key. Used
    * by the composition root to bind a communications provider to its connection
-   * without duplicating provider-selection logic in apps/api.
+   * without duplicating provider-selection logic in apps/ats-service.
    */
   async findConnectionByProviderKey(
     tenantId: string,

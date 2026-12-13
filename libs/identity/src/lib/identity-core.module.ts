@@ -56,12 +56,12 @@ import { ProductAvailabilityService } from './authorization/product-availability
 // IdentityModule-Split Directive v1.0, Option c).
 //
 // THE SPLIT'S LOAD-BEARING PROPERTY: this module carries everything that any
-// module OUTSIDE the apps/api invite/role surface consumes — IdentityService,
+// module OUTSIDE the apps/ats-service invite/role surface consumes — IdentityService,
 // IdentityAuditService, TenantService, RoleService, the repositories, and the
 // D4a/audit/profile/sites/role-catalog tenant surfaces — but it carries NONE of
 // the invite-saga surface: NO TENANT_COGNITO_PORT, NO AUDIT_FINANCIALS_GATE, NO
 // TenantUserLifecycleService, NO TenantUserManagementController. Those live ONLY
-// in the forRoot-bound IdentityModule (apps/api only).
+// in the forRoot-bound IdentityModule (apps/ats-service only).
 //
 // WHY: under NestJS 11's default ByReferenceModuleOpaqueKeyFactory, a STATIC
 // `imports: [IdentityModule]` (keyed by the class) and a DYNAMIC

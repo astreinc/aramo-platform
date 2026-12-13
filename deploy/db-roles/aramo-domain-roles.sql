@@ -12,7 +12,7 @@
 -- it creates NOLOGIN group roles and their grants only. Login roles (with passwords) are
 -- created by the operator per the rollout plan and granted ONE group role each.
 --
---   aramo_ats_rw       apps/api, talent-intake-worker and the CLIs run from the api image:
+--   aramo_ats_rw       apps/ats-service, talent-intake-worker and the CLIs run from the api image:
 --                      every application schema EXCEPT sign (and intelligence, ADR-0036).
 --                      No USAGE on sign: the ATS cannot read, insert, update or delete a
 --                      Sign table, directly or through a trigger it fires.

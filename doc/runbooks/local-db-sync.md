@@ -53,7 +53,7 @@ npm run db:sync:local -- --baseline# stamp the current DB state as already-appli
 
 Part of the local run story (`tools/local-run-link.sh`):
 `nx build` → `tools/local-run-link.sh` (runtime links) → **`db:sync:local`**
-(migrations) → `source .env` → `node dist/apps/api/src/main.js`.
+(migrations) → `source .env` → `node dist/apps/ats-service/src/main.js`.
 
 ## On the box (prod): the same runner, wrapped + gated
 

@@ -8,7 +8,7 @@
 --    SIGNER_EMAIL stay (R-9: CURRENCY and SIGNER_EMAIL are mapped onto an envelope, IMAGE is
 --    retired from authoring by the API and existing rows stay readable). The list is the
 --    @aramo/sign-fields catalog's template_documents_store projection, held equal by
---    apps/api/src/tests/field-catalog-parity.spec.ts.
+--    apps/ats-service/src/tests/field-catalog-parity.spec.ts.
 -- 2. The same eight setting columns as the Sign field table (its Phase 3 migration
 --    libs/sign/prisma/migrations/20261122200000_field_parity_1_p3_field_types_settings), with
 --    the same CHECKs: tooltip, placeholder, read_only, sender_filled, validation, font_size,

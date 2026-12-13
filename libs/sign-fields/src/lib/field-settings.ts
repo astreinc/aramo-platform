@@ -1,7 +1,7 @@
 // FIELD-PARITY-1 (Aramo-Sign-Field-Placement-Enterprise-Parity-Directive-v1_0-LOCKED) §4 P1-3,
 // §6.2 — the field settings, ONE rule for every API that writes a field: the Sign sender API
 // (PUT …/fields, sign-service), the console fixed-form routes and the documents template field
-// route (apps/api), and the template → envelope mapping in sign-service, so a template field
+// route (apps/ats-service), and the template → envelope mapping in sign-service, so a template field
 // becomes an envelope field with the same settings. Which setting applies to which type is the
 // catalog's (fieldSettingsOf); the value rules below are mirrored by the database CHECKs on both
 // tables (sign SignatureField, documents TemplateFieldDefinition).

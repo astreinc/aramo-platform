@@ -54,7 +54,9 @@ export { isDevPosture, parseHost, isDevHostname, deriveBaseFromHost, classifyHos
 export type { ParsedHost, EnvHostClass } from './lib/redirect-uri.js';
 export { RefreshOrchestratorService, runRefreshReuseCascade, readRefreshGraceSeconds } from './lib/refresh-orchestrator.service.js';
 export type { RefreshInput, RefreshResult } from './lib/refresh-orchestrator.service.js';
-export { PORTAL_SESSION_SCOPES, SessionOrchestratorService } from './lib/session-orchestrator.service.js';
+export { SessionOrchestratorService } from './lib/session-orchestrator.service.js';
+// API-RENAME-1 (LOCKED) R-7 — moved to @aramo/auth; re-exported so auth-service is unchanged.
+export { PORTAL_SESSION_SCOPES } from '@aramo/auth';
 export type { CallbackInput, CallbackResult } from './lib/session-orchestrator.service.js';
 export type { SessionResponseDto } from './lib/dto/session-response.dto.js';
 // AUTH-SIGNIN-1 Amendment M-A1 — native authentication consumer (Aramo Sign mobile).

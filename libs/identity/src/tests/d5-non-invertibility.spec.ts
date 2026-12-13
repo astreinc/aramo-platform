@@ -362,7 +362,7 @@ describe('AUTHZ-D5 — per-role view-set matches the LOCKED matrix', () => {
 
 // One additional sanity proof: the response shape is unchanged for
 // requests without an actor (the interceptor passes through). This is
-// not exercised here (interceptor lives at apps/api) — the contract is
+// not exercised here (interceptor lives at apps/ats-service) — the contract is
 // the maskFn behaviour: a SEPARATE see-all path is not needed because
 // the see-all roles HOLD the scopes and the maskFn is uniformly
 // scope-driven.

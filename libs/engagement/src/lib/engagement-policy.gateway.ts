@@ -3,7 +3,7 @@ import type { EngagementPolicyScope } from './domain/engagement-vocab.js';
 // COMM-C3 — the engagement-policy persistence PORT (directive R3/R4/R12). The
 // Engagement domain owns the publication/read SERVICES but never touches a
 // generated Prisma client: raw persistence over the REUSED StoredPolicyVersion
-// substrate is an injected adapter (provided by the apps/api composition root via
+// substrate is an injected adapter (provided by the apps/ats-service composition root via
 // raw SQL). This keeps the domain lib free of cross-lib client typing and free of
 // I/O, and lets the submit-gate read ride the submit transaction.
 

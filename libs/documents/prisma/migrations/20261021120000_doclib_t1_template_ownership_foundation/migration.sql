@@ -180,7 +180,7 @@ CREATE TABLE "documents"."TemplateVariable" (
 );
 CREATE UNIQUE INDEX "TemplateVariable_key_key" ON "documents"."TemplateVariable" ("key");
 
--- Seed — the 8 RTR binding keys of apps/api/src/rtr/rtr-template-content.ts
+-- Seed — the 8 RTR binding keys of apps/ats-service/src/rtr/rtr-template-content.ts
 -- (RTR_BINDING_CATALOG: key, label, group, fixed safe preview sample), products ATS.
 -- Idempotent (ON CONFLICT on the unique key).
 INSERT INTO "documents"."TemplateVariable" ("id", "key", "label", "group_label", "data_type", "products", "ats_binding_key", "sample_value")

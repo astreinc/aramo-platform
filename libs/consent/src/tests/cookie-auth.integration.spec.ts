@@ -85,7 +85,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       }).compile();
 
       app = module.createNestApplication();
-      // Matches apps/api/src/main.ts §8.4 wiring: cookieParser() runs
+      // Matches apps/ats-service/src/main.ts §8.4 wiring: cookieParser() runs
       // before the guard so JwtAuthGuard can read request.cookies.
       app.use(cookieParser());
       await app.init();

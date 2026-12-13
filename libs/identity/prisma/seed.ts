@@ -3682,7 +3682,7 @@ export async function runIdentitySeed(
   await upsertScope(prisma, SEED_IDS.scopes['pipeline:read'], 'pipeline:read', 'Read pipelines / pipeline history');
   await upsertScope(prisma, SEED_IDS.scopes['pipeline:resume:set'], 'pipeline:resume:set', 'TI-1D-D — set the Requisition-context resume selection for a pipeline (PUT /v1/pipelines/{id}/resume-edition; appends a TalentRequisitionResume working-selection row, never mutates prior). DEDICATED mutation scope; GRANTED to the four pipeline:change-status holders (recruiter, account_manager, tenant_admin, tenant_owner) via RESUME_SELECT_SEED_BUNDLES as an EXPLICIT TI-1D-D decision — NOT auto-inherited from pipeline:change-status and NOT a reuse of it (the dedicated scope preserves the lifecycle-vs-selection distinction). NO scope.created (scope-seed precedent).');
   // Lane 2 / L2-F (F1) — Client-Selection owner scopes.
-  await upsertScope(prisma, SEED_IDS.scopes['client-selection:create'], 'client-selection:create', 'Lane 2 / L2-F (F1) — create a ClientSelectionProcess from a Submittal (POST /v1/client-selection, apps/api create-from-submittal orchestration). GRANTED to recruiter, account_manager, tenant_admin, tenant_owner (the ATS delivery matrix; mirrors placement:create). NO scope.created (scope-seed precedent).');
+  await upsertScope(prisma, SEED_IDS.scopes['client-selection:create'], 'client-selection:create', 'Lane 2 / L2-F (F1) — create a ClientSelectionProcess from a Submittal (POST /v1/client-selection, apps/ats-service create-from-submittal orchestration). GRANTED to recruiter, account_manager, tenant_admin, tenant_owner (the ATS delivery matrix; mirrors placement:create). NO scope.created (scope-seed precedent).');
   await upsertScope(prisma, SEED_IDS.scopes['client-selection:read'], 'client-selection:read', 'Lane 2 / L2-F (F1) — read a ClientSelectionProcess (GET /v1/client-selection/:id). GRANTED to recruiter, account_manager, tenant_admin, tenant_owner. NO scope.created (scope-seed precedent).');
   await upsertScope(prisma, SEED_IDS.scopes['client-selection:transition'], 'client-selection:transition', 'Lane 2 / L2-F (F1) — drive a ClientSelectionProcess state transition (POST /v1/client-selection/:id/transition, CAS-guarded). GRANTED to recruiter, account_manager, tenant_admin, tenant_owner. NO scope.created (scope-seed precedent).');
   // Lane 2 / L2-F (F2) — InterviewSession child scopes.
@@ -3718,7 +3718,7 @@ export async function runIdentitySeed(
   await upsertScope(prisma, SEED_IDS.scopes['team:manage'], 'team:manage', 'Create / manage a pod + its membership + its client-ownership (Axis-2; account_manager + tenant_admin + tenant_owner; AM is the pod operator)');
   await upsertScope(prisma, SEED_IDS.scopes['company:read:all'], 'company:read:all', 'Read every company in the tenant (tenant_admin + tenant_owner only; the see-all stays reserved to the top tier — operational breadth comes from D4b)');
   // AUTHZ-D5 — 6 compensation:view:* scopes (the field-masking scope
-  // family). Keyed at the response interceptor (apps/api
+  // family). Keyed at the response interceptor (apps/ats-service
   // CompensationFieldMaskInterceptor) via libs/field-masking. See the
   // commit plan §2 / the locked role-to-view matrix in D5_COMPENSATION_BUNDLES.
   await upsertScope(prisma, SEED_IDS.scopes['compensation:view:pay'], 'compensation:view:pay', 'View pay_rate_* + salary_* on the requisition read (candidate-economics anchor; recruiter / recruiting_manager / lead_recruiter / back_office / TA + TO)');
@@ -3762,7 +3762,7 @@ export async function runIdentitySeed(
   await upsertScope(prisma, SEED_IDS.scopes['task:read'], 'task:read', 'Read tasks (GET /v1/tasks my-tasks + by-entity, GET /v1/tasks/:id). Every read ANDs the linked-entity visibility (a task on a non-visible owner is absent). Granted to the 9 operational roles.');
   await upsertScope(prisma, SEED_IDS.scopes['task:write'], 'task:write', 'Create / update / delete tasks (POST + PATCH + DELETE /v1/tasks). Create asserts the owner entity is visible (404 if not); the assignee must be an active within-tenant user. Granted to the 9 operational roles.');
   // Company-Fields v1.1 — the Company COMMERCIAL field-gate scope. Read:
-  // apps/api field-masking interceptor omits the 6 commercial fields
+  // apps/ats-service field-masking interceptor omits the 6 commercial fields
   // (fee_model / markup / perm-fee / payment_terms / credit_status /
   // currency) for non-holders. Write: the company repository strips those
   // fields for non-holders (never persisted; an existing value is never

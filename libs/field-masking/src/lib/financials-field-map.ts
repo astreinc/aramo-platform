@@ -18,7 +18,7 @@
 //
 // Mirrors commercial-field-map.ts in shape and delegates to the promoted
 // omitFieldsByScopeMap helper. Terminal-lib discipline preserved: no entity
-// lib imports this; the apps/api interceptor calls it.
+// lib imports this; the apps/ats-service interceptor calls it.
 
 import { omitFieldsByScopeMap } from './omit-by-scope.js';
 

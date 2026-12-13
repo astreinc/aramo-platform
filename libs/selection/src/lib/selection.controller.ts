@@ -143,7 +143,7 @@ const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // R7 BE-prereq §3 — null-safe resolver for the actor's visible-requisition
-// set. The VisibilityInterceptor (apps/api APP_INTERCEPTOR) attaches
+// set. The VisibilityInterceptor (apps/ats-service APP_INTERCEPTOR) attaches
 // `req.resolveVisibleRequisitionIds()` to every authenticated request
 // (see libs/visibility/src/lib/visibility.interceptor.ts). Returns:
 //   - ReadonlySet<string> → narrow visibility filter (A3-OR-D4b composed).

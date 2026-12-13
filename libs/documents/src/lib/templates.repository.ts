@@ -193,7 +193,7 @@ const DAY_MS = 86_400_000;
 // scoped to. TENANT = the caller's own rows (every tenant route; tenant_id equality, so
 // a PLATFORM row — tenant_id NULL — can never match). PLATFORM = the Aramo defaults,
 // reached ONLY through the platform* methods below, which only the platform-tier
-// controller (apps/api, consumer_type=platform + platform:document_template:*) calls.
+// controller (apps/ats-service, consumer_type=platform + platform:document_template:*) calls.
 // The DRAFT / preview-gate / activate logic is shared by both owners (one code path).
 type TemplateOwner = { readonly kind: 'TENANT'; readonly tenant_id: string } | { readonly kind: 'PLATFORM' };
 const PLATFORM_OWNER: TemplateOwner = { kind: 'PLATFORM' };
@@ -347,7 +347,7 @@ export class TemplatesRepository {
   // RTR-TEMPLATE-1 (§6) — the tenant-wide ACTIVE template for a DocumentType
   // (client_id IS NULL; client-scoped precedence is out of scope this slice).
   // Generic + workflow-neutral: returns the row or null. Resolution/validation of
-  // current_version_id -> ACTIVE version is the caller's concern (apps/api). There
+  // current_version_id -> ACTIVE version is the caller's concern (apps/ats-service). There
   // is NO single-ACTIVE DB constraint, so callers must use current_version_id as
   // the authority, never "first ACTIVE row wins."
   async findActiveTenantTemplateForType(tenant_id: string, document_type_id: string) {
@@ -1216,7 +1216,7 @@ export class TemplatesRepository {
   }
 
   // ── DOC-TEMPLATE-LIB-1 T-2 — PLATFORM (Aramo default) authoring (§6.1, §8.1) ──
-  // Called ONLY by the platform-tier controller (apps/api PlatformDocumentTemplates
+  // Called ONLY by the platform-tier controller (apps/ats-service PlatformDocumentTemplates
   // Controller: consumer_type=platform + platform:document_template:*). Tenant routes
   // never reach these: they call the tenant methods above (tenant_id equality), which
   // cannot match a PLATFORM row. The DRAFT / §18 preview gate / activate logic is the

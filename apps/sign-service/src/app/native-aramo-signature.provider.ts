@@ -343,7 +343,7 @@ export class NativeAramoSignatureProvider implements SignatureProviderPort {
   }
 
   // DOC-4 (R-4-7) — the executed-artifact PULL for the Documents write-back.
-  // apps/api's idempotent consumer fetches the executed bytes + certificate
+  // apps/ats-service's idempotent consumer fetches the executed bytes + certificate
   // (base64) then stores the permanent EXECUTED + EXECUTION_CERTIFICATE
   // artifacts. Bytes never traverse the event bus; this authorized read is the
   // only bytes path. Service-to-service (authoritative tenant_id from the caller).

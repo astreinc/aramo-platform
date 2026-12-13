@@ -73,7 +73,7 @@ export interface InteractionStatusPatch {
 
 // Recruiter-attested two-way voice dispositions — the directive-locked set that marks a voice
 // interaction as a genuine two-way conversation. MUST mirror VoiceEvidenceReaderAdapter's
-// QUALIFYING_TWO_WAY_DISPOSITIONS (apps/api) so the batched board chip and the per-pair drawer
+// QUALIFYING_TWO_WAY_DISPOSITIONS (apps/ats-service) so the batched board chip and the per-pair drawer
 // read agree; the set is directive-locked, so it is stable across the two read sites.
 const VOICE_TWO_WAY_DISPOSITIONS: ReadonlySet<string> = new Set([
   'connected',

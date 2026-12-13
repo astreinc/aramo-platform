@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 // Lane 2 / L2-E (SB-5 / Q3) — the STRUCTURAL half of the re-expressed seam proof.
 // L2-E makes ReportingService depend on Submittal DATA (the submitted event history)
-// via a reporting-owned port whose implementation lives at the apps/api composition
+// via a reporting-owned port whose implementation lives at the apps/ats-service composition
 // root. libs/reporting must NEVER acquire Submittal IMPLEMENTATION ownership: no
 // import of @aramo/submittal, the submittal repositories, or a submittal prisma
 // client. This guard fails the build if such an import is introduced, complementing
@@ -30,7 +30,7 @@ function collectTsFiles(dir: string): string[] {
 // Forbidden downstream-owner implementation surfaces libs/reporting must not import.
 // L2-E: Submittal (the submitted-history seam). L2-I D4b: Client-Selection (the
 // interview-history seam) — the SAME A7 rule, a second owner reached only via a
-// reporting-owned port whose adapter lives at the apps/api composition root.
+// reporting-owned port whose adapter lives at the apps/ats-service composition root.
 const FORBIDDEN = [
   '@aramo/submittal',
   'SubmittalRepository',

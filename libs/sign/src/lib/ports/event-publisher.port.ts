@@ -4,7 +4,7 @@ import { Injectable } from '@nestjs/common';
 // executed-envelope notifications through this port; the composition root binds
 // the SNS adapter (apps/sign-service) or the local no-op publisher (DARK
 // default). NO bytes/PII cross the bus (§12/§341): events carry refs only —
-// apps/api's consumer pulls executed bytes + evidence + certificate over
+// apps/ats-service's consumer pulls executed bytes + evidence + certificate over
 // authorized HTTP.
 
 export const EVENT_PUBLISHER_PORT = 'EVENT_PUBLISHER_PORT';

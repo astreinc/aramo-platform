@@ -18,7 +18,7 @@ import { applyTrustProxy } from './trust-proxy.js';
 async function bootstrap(): Promise<void> {
   const port = process.env['PORT'] ?? 3002;
   // CCP Billing Products (BP-7): bodyParser is disabled at create() so the Apple review screenshot upload
-  // can get a route-scoped JSON parser with a larger limit (the apps/api fixed-form PDF precedent).
+  // can get a route-scoped JSON parser with a larger limit (the apps/ats-service fixed-form PDF precedent).
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { bodyParser: false });
   // Front-Door PR-1 (D-PROXY-IP-1 / Ruling 3): trust exactly one proxy hop
   // BEFORE any middleware. platform-admin has no budget sites today, but the

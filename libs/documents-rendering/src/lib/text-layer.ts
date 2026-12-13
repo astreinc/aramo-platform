@@ -2,7 +2,7 @@ import { PDFDocument } from 'pdf-lib';
 
 // FIELD-PARITY-1 P2-6 — the PDF text layer and page geometry, moved here from
 // apps/sign-service/src/app/text-layer (Aramo Sign Mobile M-A12 §2 W1-C.2 "Find in document";
-// M-A14 field suggestions) so the console fixed-form upload (apps/api) reads text tags with
+// M-A14 field suggestions) so the console fixed-form upload (apps/ats-service) reads text tags with
 // the SAME extractor Sign uses. One copy: sign-service re-exports these unchanged.
 //
 //   Library   pdfjs-dist (a production dependency of the workspace) through its Node

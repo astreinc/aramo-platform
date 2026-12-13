@@ -18,7 +18,7 @@ export function journeyOwnerLabel(code: string): string {
   return codeLabel(JOURNEY_OWNER_LABELS, code);
 }
 
-// The BE-composed UI funnel stage (apps/api talent-journey.view JourneyStageName). Typed as a
+// The BE-composed UI funnel stage (apps/ats-service talent-journey.view JourneyStageName). Typed as a
 // string on the wire mirror (the FE never branches on it); these are its display labels.
 export const JOURNEY_STAGE_LABELS: Readonly<Record<string, string>> = {
   SOURCED: 'Not contacted',

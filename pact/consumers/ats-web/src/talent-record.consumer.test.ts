@@ -52,7 +52,7 @@ const CREATE_BODY = {
 const UPDATE_BODY = { is_hot: true };
 
 // Faithful core of TalentRecordView (Pact tolerates the provider's fuller
-// row + the apps/api enrichment interceptor's extra fields). We pin the
+// row + the apps/ats-service enrichment interceptor's extra fields). We pin the
 // identity + timestamps + the two non-null booleans.
 function talentRecordView(
   id: string | undefined,

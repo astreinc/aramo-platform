@@ -63,7 +63,7 @@ export class ClientSelectionController {
     private readonly repository: ClientSelectionProcessRepository,
     private readonly interviews: InterviewSessionRepository,
     private readonly idempotencyService: IdempotencyService,
-    // Slice B (§9) — cross-domain interviewer tenant-user validation, bound by apps/api.
+    // Slice B (§9) — cross-domain interviewer tenant-user validation, bound by apps/ats-service.
     @Inject(INTERVIEWER_VALIDATOR)
     private readonly interviewerValidator: InterviewerValidatorPort,
   ) {}

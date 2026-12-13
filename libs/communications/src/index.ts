@@ -127,7 +127,7 @@ export {
   type ZoomCredentialBundle,
 } from './lib/provider/zoom/zoom-credential.js';
 
-// COMM-B5 — comms-owned requisition existence read-port (bound at apps/api).
+// COMM-B5 — comms-owned requisition existence read-port (bound at apps/ats-service).
 export {
   REQUISITION_EXISTENCE_PORT,
   type RequisitionExistencePort,

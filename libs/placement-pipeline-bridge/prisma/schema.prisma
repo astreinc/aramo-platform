@@ -4,7 +4,7 @@
 // makes the Placement→Pipeline lifecycle bridge an idempotent consumer. It owns ONLY
 // consumption state ("have I already processed this specific Placement OutboxEvent for
 // the bridge?") — NOT Placement or Pipeline business lifecycle rules (those stay in their
-// aggregates; the coordination decision stays in apps/api). The UNIQUE placement_event_id
+// aggregates; the coordination decision stays in apps/ats-service). The UNIQUE placement_event_id
 // is the consumer idempotency authority (the standard inbox / idempotent-consumer model).
 // NO distributed transaction spans this schema and the pipeline schema.
 

@@ -63,7 +63,7 @@ export function isPipelineStatus(value: unknown): value is PipelineStatus {
 
 // The ACTIVE funnel, in funnel order. Excludes the two terminal states. This
 // ordering is the single source of "most-advanced ACTIVE stage" for the
-// talent-records current_stage read-model — apps/api asks pipeline; it never
+// talent-records current_stage read-model — apps/ats-service asks pipeline; it never
 // re-derives this ordering.
 export const ACTIVE_FLOW_STAGES: readonly PipelineStatus[] = [
   'no_contact',
@@ -239,7 +239,7 @@ export const SYSTEM_COMPLETE_ACTION = 'COMPLETE' as const;
 // Accidental-Add Correction — the governed VOID command. Deliberately NOT in
 // RECRUITER_ACTION_TO_STATUS: VOID needs cross-domain engagement + downstream
 // guards that the pipeline lib cannot compose (ADR-0029 wall), so it is orchestrated
-// at apps/api and reaches the dedicated repository `void()` command — never the bare
+// at apps/ats-service and reaches the dedicated repository `void()` command — never the bare
 // recruiter /actions or /transition surfaces. A body carrying this action on
 // /actions is rejected (like COMPLETE).
 export const VOID_ACTION = 'VOID' as const;

@@ -11,12 +11,12 @@
 // Two machine-checked invariants:
 //   W1 (raw-SQL sole-ownership): a raw `UPDATE`/`INSERT` against
 //       "pipeline"."Pipeline" may appear ONLY under libs/pipeline. This is the
-//       shape the retired mirror actually took (raw SQL in apps/api/submit-talent).
+//       shape the retired mirror actually took (raw SQL in apps/ats-service/submit-talent).
 //   W2 (no coupling): the client-consideration domains must not import
 //       @aramo/pipeline at all, so they physically cannot call a Pipeline write
 //       method (I15 / SB-7 UUID-ref wall). Enforced dirs:
 //         libs/submittal, libs/client-selection,
-//         apps/api/src/submit-talent, apps/api/src/client-selection.
+//         apps/ats-service/src/submit-talent, apps/ats-service/src/client-selection.
 //
 // Product code only — *.spec.ts, **/tests/**, and *.sql migrations are out of
 // scope (tests legitimately seed Pipeline rows; migrations are the owner's).
@@ -113,8 +113,8 @@ function selfTest(): void {
 const CONSIDERATION_DIRS = [
   'libs/submittal',
   'libs/client-selection',
-  'apps/api/src/submit-talent',
-  'apps/api/src/client-selection',
+  'apps/ats-service/src/submit-talent',
+  'apps/ats-service/src/client-selection',
 ];
 
 // L3-I — external/VMS/provider surfaces. Provider observations normalize into the owning
@@ -123,7 +123,7 @@ const CONSIDERATION_DIRS = [
 // client-consideration state, so these surfaces must not import @aramo/client-selection.
 // (Obsolete Pipeline pseudo-states are separately impossible: the enum is the canonical 7,
 // and W1 forbids raw Pipeline writes here.)
-const PROVIDER_EXTERNAL_DIRS = ['apps/api/src/pipeline-integration'];
+const PROVIDER_EXTERNAL_DIRS = ['apps/ats-service/src/pipeline-integration'];
 
 function main(): void {
   const violations: string[] = [];

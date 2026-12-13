@@ -9,7 +9,7 @@ import type { TemplateCapabilitiesPort, TemplateLogoRef } from '../lib/template-
 import type { TemplatesRepository } from '../lib/templates.repository.js';
 
 // TEMPLATE-SYNC-1 (Directive v1.0 LOCKED) S-3, S-5, S-7, S-8 and §3.6 — the tenant routes over a
-// fake repository (the real-Postgres route tests are apps/api template-sync-1.integration.spec.ts).
+// fake repository (the real-Postgres route tests are apps/ats-service template-sync-1.integration.spec.ts).
 
 const TENANT = '11111111-1111-4111-8111-111111111111';
 const AUTH = { sub: 'user-1', tenant_id: TENANT, scopes: [] } as unknown as AuthContextType;

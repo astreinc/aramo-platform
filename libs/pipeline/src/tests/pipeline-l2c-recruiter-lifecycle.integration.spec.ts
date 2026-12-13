@@ -446,7 +446,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
     // -----------------------------------------------------------------------
     // L2-G (v1.2 R-CMD) — dispositionDownstream: the SYSTEM-only DOWNSTREAM DISPOSITION
     // command → not_in_consideration (fall-through/no-show before STARTED). Same gates as
-    // complete() but NEVER `completed` (SB-0). apps/api calls THIS, not raw transition().
+    // complete() but NEVER `completed` (SB-0). apps/ats-service calls THIS, not raw transition().
     // -----------------------------------------------------------------------
     it('L2-G: dispositionDownstream drives a live episode -> not_in_consideration with a DOWNSTREAM_OUTCOME disposition (never completed)', async () => {
       const tenant = randomUUID();

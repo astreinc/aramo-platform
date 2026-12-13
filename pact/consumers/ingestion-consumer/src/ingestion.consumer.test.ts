@@ -8,7 +8,7 @@ const { like, uuid, regex } = MatchersV3;
 // PR-14 §4.6 — Ingestion consumer Pact tests.
 //
 // Consumer:  ingestion-consumer       (the ingestion adapter caller)
-// Provider:  aramo-core                (apps/api per Architecture v2.2)
+// Provider:  aramo-core                (apps/ats-service per Architecture v2.2)
 //
 // Scope (PR-14 §4.6): the two ingestion endpoints' request/response
 // contract shape:
@@ -18,7 +18,7 @@ const { like, uuid, regex } = MatchersV3;
 //
 // Pact coverage is minimum-viable per the directive — request/response
 // contract shape only. F7 (PR-14 §4.7) extends the provider verifier
-// to bootstrap apps/api against a Postgres testcontainer and verify
+// to bootstrap apps/ats-service against a Postgres testcontainer and verify
 // these interactions.
 //
 // Faithful-display discipline (R10): every response shape in this file
@@ -41,7 +41,7 @@ const SAMPLE_SHA256_PAYLOAD = 'b'.repeat(64);
 const SAMPLE_SHA256_INDEED = 'c'.repeat(64);
 const ACCESS_COOKIE = 'aramo_access_token=eyJfake.access.token';
 // Matches both `2026-05-17T00:00:00Z` (no millis) and the
-// `Date.toISOString()` shape `2026-05-17T02:50:45.279Z` apps/api emits.
+// `Date.toISOString()` shape `2026-05-17T02:50:45.279Z` apps/ats-service emits.
 const ISO_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?Z$/;
 
 // ----------------------------------------------------------------------

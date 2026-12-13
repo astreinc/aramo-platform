@@ -1,7 +1,7 @@
 // Tasks backend — the contact-OWNER link PORT (CONTACTS-1 SD-6). Same precedent
 // as TASK_ASSIGNEE_VALIDATOR / TASK_REQUISITION_CONTEXT_VALIDATOR: a lib-defined
-// interface + token bound to a live adapter in apps/api. Keeps libs/task
-// LEAF-clean — no @aramo/contact edge from the task lib; apps/api binds the
+// interface + token bound to a live adapter in apps/ats-service. Keeps libs/task
+// LEAF-clean — no @aramo/contact edge from the task lib; apps/ats-service binds the
 // adapter over ContactRepository.assertLinkable.
 //
 // Rule: a Task whose owner_type is 'contact' may only be created on a live

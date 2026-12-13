@@ -182,17 +182,17 @@ export class TalentRecordController {
     private readonly reconcileRepo: TalentRecordReconcileRepository,
     // ATI-SEP-1 A4 — the reconcile producers (canonical + Talent-profile) left
     // this controller: create / update / evidence edits commit a talent.* outbox
-    // row and the apps/api dispatcher enqueues the reconciles post-commit.
+    // row and the apps/ats-service dispatcher enqueues the reconciles post-commit.
     // TALENT-INTEL-1 TI-1D-C — the shared resume-edition ingestion composition.
     // @Optional: the many hand-wired unit-test
-    // construction sites boot without it; apps/api wires TalentRecordModule (which
+    // construction sites boot without it; apps/ats-service wires TalentRecordModule (which
     // provides it), so the confirmed-create edition companion + the resume-editions
     // routes always have it in production.
     @Optional() private readonly editionIngestion?: ResumeEditionIngestionService,
     // TALENT-INTEL-1 TI-1D-C — the ATTACHMENT resolver port (owned-attachment →
     // storage_key + metadata, tenant/Talent-checked) for the POST resume-editions
     // ingestion. @Optional + STRING token (bare-class token collides with
-    // non-strict app.get — a known trap); apps/api binds the concrete
+    // non-strict app.get — a known trap); apps/ats-service binds the concrete
     // AttachmentResumeResolver at the composition layer.
     @Optional()
     @Inject(RESUME_ATTACHMENT_RESOLVER)
@@ -201,13 +201,13 @@ export class TalentRecordController {
     @Optional() private readonly resumeText?: ResumeTextService,
     // The SHARED CREATE-from-draft composition (TI-1F-B), reused by the async
     // Talent-intake PROMOTE path. @Optional + appended LAST so the many hand-wired
-    // unit-test construction sites keep their positional alignment; apps/api wires
+    // unit-test construction sites keep their positional alignment; apps/ats-service wires
     // TalentRecordModule (which provides it), so the confirmed-create path always
     // has it in production.
     @Optional() private readonly createFromDraft?: TalentCreateFromDraftService,
     // CONSENT-RECRUITER-CREATE-DEFAULT-1 — the at-create contact-consent default
     // port (email + phone). @Optional + STRING token + appended LAST so hand-wired
-    // unit-test construction sites keep positional alignment; apps/api binds it
+    // unit-test construction sites keep positional alignment; apps/ats-service binds it
     // (RecruiterCreateConsentDefaultModule) so production always records it.
     @Optional()
     @Inject(RECRUITER_CREATE_CONSENT_DEFAULT)
@@ -257,7 +257,7 @@ export class TalentRecordController {
     @Req()
     req: Request & {
       talentSearchQuery?: TalentSearchQuery;
-      // Segment 4c — set by the apps/api TalentPresetInterceptor (PRE-handler):
+      // Segment 4c — set by the apps/ats-service TalentPresetInterceptor (PRE-handler):
       // a cross-schema preset's resolved talent-id allowlist, and the "My team"
       // scope's resolved owner-id set. Both are single-schema inputs here — the
       // lib never reads activity/pipeline/tasks/teams itself.
@@ -326,7 +326,7 @@ export class TalentRecordController {
         cursor,
         page_size: pageSize !== undefined ? Number(pageSize) : undefined,
       };
-      // Segment 4b — stash the parsed query on the request so the apps/api
+      // Segment 4b — stash the parsed query on the request so the apps/ats-service
       // enrichment interceptor (the only layer allowed to read activity /
       // consent / pipeline) can compute the full-set cross-schema facet counts.
       // The lib stays single-schema: it hands off a plain object, imports none

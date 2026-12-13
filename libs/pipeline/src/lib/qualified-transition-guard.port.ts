@@ -2,7 +2,7 @@
 // (scope:ats) Pipeline gates the `qualified` milestone on an RTR precondition WITHOUT
 // importing @aramo/documents / the ATS readiness composition (ADR-0029 Pipeline⊥ATS
 // wall). The Pipeline owns the `qualified` transition; the RTR readiness decision is
-// ATS/Documents truth, so the concrete guard lives at the apps/api composition root
+// ATS/Documents truth, so the concrete guard lives at the apps/ats-service composition root
 // and is bound to QUALIFIED_TRANSITION_GUARD @Global — mirroring RESUME_EDITION_READER.
 // A STRING token (not the bare interface) avoids the non-strict app.get bare-class
 // provider-collision trap.

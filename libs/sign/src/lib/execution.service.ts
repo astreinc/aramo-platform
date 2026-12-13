@@ -1144,7 +1144,7 @@ export class ExecutionService implements ExecutionProducerPort {
         await this.repo.appendEvent(tx, { tenant_id, envelope_id, event_type: EXECUTION_CERTIFICATE_RECORDED, actor_type: 'SYSTEM', payload });
         // DOC-4 (R-4-7) — enqueue the transactional-outbox event (refs only, no
         // bytes/PII) in the same transaction as the certificate. A drain publishes it
-        // to the operational bus; apps/api's idempotent consumer pulls the bytes +
+        // to the operational bus; apps/ats-service's idempotent consumer pulls the bytes +
         // evidence + certificate.
         if (this.outbox !== undefined) {
           await this.outbox.enqueue(tx, {

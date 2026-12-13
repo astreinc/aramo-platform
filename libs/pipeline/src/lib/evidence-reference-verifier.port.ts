@@ -1,7 +1,7 @@
 // Talent Lifecycle R1–R5 Implementation Directive v1.2 §7.2(a)/(b) (S4) — the PORT by which the
 // Pipeline verifies that an evidence reference is real BEFORE an evidence-backed milestone rests
 // on it. Arbitrary ids are never trusted. The concrete verifier reads Communications (and, when
-// one exists, a durable provider-receipt store), so it lives at the apps/api composition root and
+// one exists, a durable provider-receipt store), so it lives at the apps/ats-service composition root and
 // is bound to EVIDENCE_REFERENCE_VERIFIER @Global (ADR-0029 wall; no Pipeline→Communications
 // edge) — mirroring QUALIFIED_TRANSITION_GUARD. A STRING token avoids the bare-class collision.
 //
