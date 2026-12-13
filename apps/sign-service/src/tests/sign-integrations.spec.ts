@@ -19,6 +19,9 @@ import { GRANT_CLIENT_CREDENTIALS, GRANT_SIGN_EVENT, GRANT_TOKEN_EXCHANGE, SignT
 // Platform-API-Directive-v1_0-LOCKED §4.4, mandatory refinement A):
 //   Effective = Principal authority ∩ Installation grants ∩ Delegated scope.
 
+// Public API Phase 1 — the switch and plan gate is covered in public-api-oauth.spec.ts; these
+// S-4 cases run with it open.
+const OPEN_GATE = { assertThirdParty: vi.fn(async () => undefined) };
 const S = ESIGN_SCOPE;
 const TENANT = '22222222-2222-7222-8222-222222222222';
 const OTHER_TENANT = '44444444-4444-7444-8444-444444444444';
@@ -183,7 +186,7 @@ function tokenService(opts: {
     resolveScopesForConsumer: vi.fn(async () => opts.signScopes ?? []),
   };
   const entitlements = { getCapabilities: vi.fn(async () => new Set(opts.caps ?? ['core', 'ats', 'sign'])) };
-  return { svc: new SignTokenService(repo as never, jwt as never, entitlements as never, {} as never, {} as never), repo, jwt };
+  return { svc: new SignTokenService(repo as never, jwt as never, entitlements as never, {} as never, {} as never, {} as never, OPEN_GATE as never), repo, jwt };
 }
 const exchange = (over: Record<string, unknown> = {}) => ({
   grant_type: GRANT_TOKEN_EXCHANGE,
@@ -286,7 +289,7 @@ describe('Sign token endpoint', () => {
 function guardWith(row: Record<string, unknown> | null, caps = ['sign']) {
   const repo = { findTokenByHash: vi.fn(async () => row) };
   const entitlements = { getCapabilities: vi.fn(async () => new Set(caps)) };
-  return { guard: new SignApiGuard(repo as never, entitlements as never), repo };
+  return { guard: new SignApiGuard(repo as never, entitlements as never, OPEN_GATE as never, { touchGrant: vi.fn(async () => undefined) } as never), repo };
 }
 const RAW = 'sgt_0123456789abcdefghijklmnopqrstuvwxyzABCDEF';
 const tokenRow = (over: Record<string, unknown> = {}) => ({
@@ -510,7 +513,7 @@ describe('event-bound executed-artifact grant (Addendum S6)', () => {
       }),
     };
     const entitlements = { getCapabilities: vi.fn(async () => new Set(opts.caps ?? ['ats', 'sign'])) };
-    const svc = new SignTokenService(repo as never, { verifyAccessToken: vi.fn() } as never, entitlements as never, webhooks as never, envelopes as never);
+    const svc = new SignTokenService(repo as never, { verifyAccessToken: vi.fn() } as never, entitlements as never, webhooks as never, envelopes as never, {} as never, OPEN_GATE as never);
     return { svc, repo, webhooks };
   }
   const req = (over: Record<string, unknown> = {}) => ({ grant_type: GRANT_SIGN_EVENT, client_id: 'sgc_ats', client_secret: SECRET, event_id: EVENT_ID, ...over });

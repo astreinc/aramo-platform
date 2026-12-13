@@ -111,6 +111,11 @@ import { SignTalentErasureController, SignTalentErasureService } from './privacy
 import { SignApiGuard } from './integrations/sign-api.guard.js';
 import { SignApiService } from './integrations/sign-api.service.js';
 import { SignTokenService } from './integrations/sign-token.service.js';
+// Aramo-Sign-Public-API-Phase-1-Directive-v1_0-LOCKED — user authorization, switch and plan gate.
+import { SignConnectedAppsController, SignOAuthAuthorizeController } from './integrations/oauth-authorize.controller.js';
+import { SignOAuthAuthorizeService } from './integrations/oauth-authorize.service.js';
+import { SignPublicApiGate } from './integrations/public-api.gate.js';
+import { SignUserGrantTokenService } from './integrations/user-grant-token.service.js';
 import { SignWebhookDeliveryService } from './integrations/webhook-delivery.service.js';
 import { DOCUMENT_TEMPLATES_PORT, DocumentTemplatesHttpAdapter } from './document-templates-http.adapter.js';
 // TEMPLATE-PRODUCT-1 §8.3 / §8.5 — the Studio + "Use as it is" calls (signed S2S to apps/api).
@@ -356,7 +361,7 @@ import { StripeConnectPaymentProvider } from './payments/stripe-connect-payment.
   // Sign Unified Product S-4 — the Sign token endpoint, the Sign API and the
   // workspace's installation administration.
   // DOC-TEMPLATE-LIB-1 T-5 — the sender's template routes (Documents API over the signed channel).
-  controllers: [EsignProviderController, EsignSignerController, EsignSenderController, EsignSenderTemplatesController, EsignSenderTemplateStudioController, EsignSenderReportsController, EsignBillingController, SignOAuthController, SignApiController, IntegrationAdminController, RecipientInboxController, SignFoldersController, SignReportController, SignLegalController, SignAccountController, SavedSignatureController, SignMeSigningStatsController, SignMeNotificationsController, SignAppleRevokeController, SignPrivacyRequestController, SignPrivacyPublicController, SignTalentErasureController, SignRetentionController, SignBrandingController, SignBrandingPublicController, SignCustomRolesController, SignSenderMessagingController, SignRecipientVerificationController, SignWhatsAppWebhookController, SignSmsInboundWebhookController, SignIdentityVerificationController, SignPaymentsSenderController, SignPaymentsPublicController, EsignSenderRegulatedController, EsignSignerQesController, SenderPhoneStepUpController, SignCloudStorageController, SignSmsCertificationController, SignUserSmsConsentController, SignupSmsController],
+  controllers: [EsignProviderController, EsignSignerController, EsignSenderController, EsignSenderTemplatesController, EsignSenderTemplateStudioController, EsignSenderReportsController, EsignBillingController, SignOAuthController, SignOAuthAuthorizeController, SignConnectedAppsController, SignApiController, IntegrationAdminController, RecipientInboxController, SignFoldersController, SignReportController, SignLegalController, SignAccountController, SavedSignatureController, SignMeSigningStatsController, SignMeNotificationsController, SignAppleRevokeController, SignPrivacyRequestController, SignPrivacyPublicController, SignTalentErasureController, SignRetentionController, SignBrandingController, SignBrandingPublicController, SignCustomRolesController, SignSenderMessagingController, SignRecipientVerificationController, SignWhatsAppWebhookController, SignSmsInboundWebhookController, SignIdentityVerificationController, SignPaymentsSenderController, SignPaymentsPublicController, EsignSenderRegulatedController, EsignSignerQesController, SenderPhoneStepUpController, SignCloudStorageController, SignSmsCertificationController, SignUserSmsConsentController, SignupSmsController],
   providers: [
     NativeAramoSignatureProvider,
     // SIGN-FREE-PARITY-1 S4 — the automatic reminder sweep (needs the provider's dispatch). Off by default.
@@ -387,6 +392,9 @@ import { StripeConnectPaymentProvider } from './payments/stripe-connect-payment.
     AramoSignStorageGate,
     SignTokenService,
     SignApiGuard,
+    SignPublicApiGate,
+    SignOAuthAuthorizeService,
+    SignUserGrantTokenService,
     SignApiService,
     IntegrationAdminService,
     // Sign Unified Product S-7 — the recipient inbox.

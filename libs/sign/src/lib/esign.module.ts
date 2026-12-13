@@ -5,7 +5,7 @@ import { EsignRepository } from './esign.repository.js';
 import { EsignService } from './esign.service.js';
 import { EsignSenderRepository } from './sender-workspace.repository.js';
 import { SignReportRepository } from './sign-report.repository.js';
-import { SignIntegrationRepository, SignWebhookRepository } from './integration.repository.js';
+import { SignIntegrationRepository, SignUserGrantRepository, SignWebhookRepository } from './integration.repository.js';
 import { RecipientInboxRepository } from './recipient-inbox.repository.js';
 import { EVIDENCE_MANIFEST_SIGNER_PORT, SoftwareEvidenceManifestSigner } from './ports/evidence-manifest-signer.port.js';
 import { SigningInvitationService } from './signing-invitation.service.js';
@@ -63,6 +63,7 @@ export class EsignModule {
         SignReportRepository,
         // Sign Unified Product S-4 — application registry, installations, credentials.
         SignIntegrationRepository,
+        SignUserGrantRepository,
         // Sign Unified Product S-5 — webhook subscriptions + per-subscription delivery.
         SignWebhookRepository,
         // Sign Unified Product S-7 — the recipient inbox.
@@ -100,7 +101,7 @@ export class EsignModule {
         opts?.evidenceSigner ?? DEFAULT_EVIDENCE_SIGNER,
         ...(opts?.extraProviders ?? []),
       ],
-      exports: [PrismaService, EsignRepository, EsignService, EsignSenderRepository, SignReportRepository, SignIntegrationRepository, SignWebhookRepository, RecipientInboxRepository, SigningInvitationService, AbuseReportService, SignIdempotencyRepository, SignSavedSignatureRepository, GuestSavedMarksRepository, SignerReuseValuesRepository, SignContactRepository, SignUserProfileRepository, SignUserFolderRepository, TrustedTimestampService, ...(opts?.extraExports ?? []), SignPaymentRepository, DocumentSealService, QesWorkflowService, EstampWorkflowService],
+      exports: [PrismaService, EsignRepository, EsignService, EsignSenderRepository, SignReportRepository, SignIntegrationRepository, SignUserGrantRepository, SignWebhookRepository, RecipientInboxRepository, SigningInvitationService, AbuseReportService, SignIdempotencyRepository, SignSavedSignatureRepository, GuestSavedMarksRepository, SignerReuseValuesRepository, SignContactRepository, SignUserProfileRepository, SignUserFolderRepository, TrustedTimestampService, ...(opts?.extraExports ?? []), SignPaymentRepository, DocumentSealService, QesWorkflowService, EstampWorkflowService],
     };
   }
 }

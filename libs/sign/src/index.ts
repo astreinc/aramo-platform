@@ -274,6 +274,15 @@ export {
   SignWebhookRepository,
   type SignWebhookSubscriptionRow,
   type SignWebhookDeliveryRow,
+  // Public API Phase 1 (R-2) — user grants, authorization codes, refresh tokens.
+  SignUserGrantRepository,
+  deleteUserGrantsIn,
+  type SignUserGrantRow,
+  type UserGrantWithApp,
+  type SignAuthorizationCodeRow,
+  type SignRefreshTokenRow,
+  type CodeRedemption,
+  type RefreshRotation,
 } from './lib/integration.repository.js';
 // Sign Unified Product S-7 — the recipient inbox (refinement B).
 export { RecipientInboxRepository, RECIPIENT_SESSION_TTL_MS, RECIPIENT_COPY_TTL_MS, type RecipientInboxRow } from './lib/recipient-inbox.repository.js';

@@ -764,3 +764,13 @@ export {
   type HomeCardKey,
   type HomeTargetKey,
 } from './lib/agreements-query.js';
+// Aramo-Sign-Public-API-Phase-1-Directive-v1_0-LOCKED R-2 / R-11 — consent and Connected apps words.
+export {
+  SIGN_SCOPE_WORDS,
+  scopeLines,
+  CONSENT_COPY,
+  consentRefusalMessage,
+  CONNECTED_APPS_COPY,
+  connectedAppMeta,
+  type ConnectedAppView,
+} from './lib/connected-apps.js';

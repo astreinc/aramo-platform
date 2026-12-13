@@ -46,6 +46,11 @@ export interface SignApplicationRow {
   delegation_required_scope: string | null;
   created_at: Date;
   updated_at: Date;
+  // Public API Phase 1 (R-2, R-10).
+  redirect_uris: string[];
+  owner_tenant_id: string | null;
+  publisher: string | null;
+  description: string | null;
 }
 export interface SignRoleMappingRow {
   installation_id: string;
@@ -77,6 +82,8 @@ export interface SignCredentialRow {
   client_id: string;
   secret_hash: string;
   status: string;
+  // Public API Phase 1 (R-2) — CONFIDENTIAL (has a secret) or PUBLIC (PKCE only).
+  client_type: string;
   created_by: string | null;
   created_at: Date;
   expires_at: Date | null;
@@ -101,6 +108,7 @@ export interface SignAccessTokenRow {
   grant_kind: string;
   envelope_id: string | null;
   event_id: string | null;
+  grant_id: string | null;
 }
 export type InstallationWithApp = SignInstallationRow & { application: SignApplicationRow };
 export type InstallationFull = InstallationWithApp & { role_mappings: SignRoleMappingRow[] };
@@ -130,6 +138,11 @@ export class SignIntegrationRepository {
     requested_permissions: string[];
     modes: string[];
     assertable_roles: string[];
+    // Public API Phase 1 (R-10) — optional for operator-registered applications.
+    redirect_uris?: string[];
+    owner_tenant_id?: string | null;
+    publisher?: string | null;
+    description?: string | null;
   }): Promise<SignApplicationRow> {
     return this.prisma.signApplication.create({ data: { id: randomUUID(), ...input } });
   }
@@ -223,6 +236,13 @@ export class SignIntegrationRepository {
       if (r.count === 0) return false;
       await tx.signCredential.updateMany({ where: { installation_id: id, status: 'ACTIVE' }, data: { status: 'REVOKED', revoked_at: now } });
       await tx.signAccessToken.updateMany({ where: { installation_id: id, revoked_at: null }, data: { revoked_at: now } });
+      // Public API Phase 1 (R-2) — every user's grant to the installation ends with it.
+      const grants = await tx.signUserGrant.findMany({ where: { installation_id: id, revoked_at: null }, select: { id: true } });
+      if (grants.length > 0) {
+        const ids = grants.map((g) => g.id);
+        await tx.signUserGrant.updateMany({ where: { id: { in: ids } }, data: { revoked_at: now, updated_at: now } });
+        await tx.signRefreshToken.updateMany({ where: { grant_id: { in: ids }, revoked_at: null }, data: { revoked_at: now } });
+      }
       return true;
     });
   }
@@ -235,7 +255,7 @@ export class SignIntegrationRepository {
   }
 
   // ── Credentials ────────────────────────────────────────────────────────────
-  createCredential(input: { application_id: string; installation_id: string | null; client_id: string; secret_hash: string; created_by: string | null; expires_at?: Date | null }): Promise<SignCredentialRow> {
+  createCredential(input: { application_id: string; installation_id: string | null; client_id: string; secret_hash: string; created_by: string | null; expires_at?: Date | null; client_type?: 'CONFIDENTIAL' | 'PUBLIC' }): Promise<SignCredentialRow> {
     return this.prisma.signCredential.create({
       data: { id: randomUUID(), ...input, expires_at: input.expires_at ?? null },
     });
@@ -294,8 +314,14 @@ export class SignIntegrationRepository {
     grant_kind?: 'STANDARD' | 'EVENT_ARTIFACT';
     envelope_id?: string | null;
     event_id?: string | null;
+    // Public API Phase 1 (R-2) — tokens issued under a user grant.
+    grant_id?: string | null;
   }): Promise<SignAccessTokenRow> {
     return this.prisma.signAccessToken.create({ data: { id: randomUUID(), ...input } });
+  }
+
+  async revokeAccessToken(id: string): Promise<void> {
+    await this.prisma.signAccessToken.updateMany({ where: { id, revoked_at: null }, data: { revoked_at: new Date() } });
   }
 
   findTokenByHash(token_hash: string): Promise<(SignAccessTokenRow & { credential: SignCredentialRow; installation: InstallationWithApp }) | null> {
@@ -303,6 +329,164 @@ export class SignIntegrationRepository {
       where: { token_hash },
       include: { credential: true, installation: { include: { application: true } } },
     });
+  }
+}
+
+// ── Public API Phase 1 (R-2) — user grants, authorization codes, refresh tokens ──
+
+export interface SignUserGrantRow {
+  id: string;
+  tenant_id: string;
+  user_id: string;
+  application_id: string;
+  installation_id: string;
+  scopes: string[];
+  created_at: Date;
+  updated_at: Date;
+  last_used_at: Date | null;
+  revoked_at: Date | null;
+}
+export type UserGrantWithApp = SignUserGrantRow & { application: SignApplicationRow; installation: SignInstallationRow };
+
+export interface SignAuthorizationCodeRow {
+  id: string;
+  code_hash: string;
+  grant_id: string;
+  credential_id: string;
+  redirect_uri: string;
+  code_challenge: string;
+  scopes: string[];
+  expires_at: Date;
+  used_at: Date | null;
+  created_at: Date;
+}
+
+export interface SignRefreshTokenRow {
+  id: string;
+  token_hash: string;
+  grant_id: string;
+  credential_id: string;
+  scopes: string[];
+  expires_at: Date;
+  used_at: Date | null;
+  revoked_at: Date | null;
+  created_at: Date;
+}
+
+export type CodeRedemption =
+  | { ok: true; code: SignAuthorizationCodeRow; grant: UserGrantWithApp }
+  | { ok: false; reason: 'unknown' | 'expired' | 'used' };
+
+export type RefreshRotation =
+  | { ok: true; previous: SignRefreshTokenRow; grant: UserGrantWithApp }
+  | { ok: false; reason: 'unknown' | 'expired' | 'revoked' | 'reused' };
+
+@Injectable()
+export class SignUserGrantRepository {
+  constructor(private readonly prisma: PrismaService) {}
+
+  findCredentialWithApplication(client_id: string): Promise<(SignCredentialRow & { application: SignApplicationRow }) | null> {
+    return this.prisma.signCredential.findUnique({ where: { client_id }, include: { application: true } });
+  }
+
+  // One grant per (installation, user): a new consent replaces the scopes and re-activates it.
+  upsertGrant(input: { tenant_id: string; user_id: string; application_id: string; installation_id: string; scopes: string[] }): Promise<SignUserGrantRow> {
+    const now = new Date();
+    return this.prisma.signUserGrant.upsert({
+      where: { installation_id_user_id: { installation_id: input.installation_id, user_id: input.user_id } },
+      create: { id: randomUUID(), ...input },
+      update: { scopes: input.scopes, revoked_at: null, updated_at: now },
+    });
+  }
+
+  async createCode(input: { code_hash: string; grant_id: string; credential_id: string; redirect_uri: string; code_challenge: string; scopes: string[]; expires_at: Date }): Promise<void> {
+    await this.prisma.signAuthorizationCode.create({ data: { id: randomUUID(), ...input } });
+  }
+
+  // Single use: the code is marked used in the same statement that reads it, so two
+  // concurrent redemptions cannot both succeed.
+  async redeemCode(code_hash: string, now: Date): Promise<CodeRedemption> {
+    const claimed = await this.prisma.signAuthorizationCode.updateMany({ where: { code_hash, used_at: null, expires_at: { gt: now } }, data: { used_at: now } });
+    const code = await this.prisma.signAuthorizationCode.findUnique({ where: { code_hash }, include: { grant: { include: { application: true, installation: true } } } });
+    if (code === null) return { ok: false, reason: 'unknown' };
+    if (claimed.count === 0) {
+      if (code.used_at !== null && code.used_at.getTime() !== now.getTime()) {
+        // RFC 6749 §4.1.2 — a reused code revokes what it issued.
+        await this.revokeGrantById(code.grant_id, now);
+        return { ok: false, reason: 'used' };
+      }
+      return { ok: false, reason: 'expired' };
+    }
+    const { grant, ...row } = code;
+    return { ok: true, code: row, grant };
+  }
+
+  async createRefreshToken(input: { token_hash: string; grant_id: string; credential_id: string; scopes: string[]; expires_at: Date }): Promise<void> {
+    await this.prisma.signRefreshToken.create({ data: { id: randomUUID(), ...input } });
+  }
+
+  // Rotation: the presented token is marked used atomically. Presenting a token that was
+  // already rotated is treated as theft and revokes the whole grant.
+  async rotateRefreshToken(token_hash: string, now: Date): Promise<RefreshRotation> {
+    const claimed = await this.prisma.signRefreshToken.updateMany({ where: { token_hash, used_at: null, revoked_at: null, expires_at: { gt: now } }, data: { used_at: now } });
+    const row = await this.prisma.signRefreshToken.findUnique({ where: { token_hash }, include: { grant: { include: { application: true, installation: true } } } });
+    if (row === null) return { ok: false, reason: 'unknown' };
+    if (claimed.count === 0) {
+      if (row.revoked_at !== null) return { ok: false, reason: 'revoked' };
+      if (row.used_at !== null) {
+        await this.revokeGrantById(row.grant_id, now);
+        return { ok: false, reason: 'reused' };
+      }
+      return { ok: false, reason: 'expired' };
+    }
+    const { grant, ...previous } = row;
+    return { ok: true, previous, grant };
+  }
+
+  findRefreshToken(token_hash: string): Promise<(SignRefreshTokenRow & { credential: SignCredentialRow }) | null> {
+    return this.prisma.signRefreshToken.findUnique({ where: { token_hash }, include: { credential: true } });
+  }
+
+  async touchGrant(id: string): Promise<void> {
+    await this.prisma.signUserGrant.update({ where: { id }, data: { last_used_at: new Date() } });
+  }
+
+  // Revoking a grant revokes its refresh tokens and every access token issued under it.
+  async revokeGrantById(id: string, now: Date = new Date()): Promise<void> {
+    await this.prisma.$transaction(async (tx) => {
+      await tx.signUserGrant.updateMany({ where: { id, revoked_at: null }, data: { revoked_at: now, updated_at: now } });
+      await tx.signRefreshToken.updateMany({ where: { grant_id: id, revoked_at: null }, data: { revoked_at: now } });
+      await tx.signAccessToken.updateMany({ where: { grant_id: id, revoked_at: null }, data: { revoked_at: now } });
+    });
+  }
+
+  // Connected apps — the signed-in user's own grants in their organization.
+  listForUser(tenant_id: string, user_id: string): Promise<UserGrantWithApp[]> {
+    return this.prisma.signUserGrant.findMany({
+      where: { tenant_id, user_id, revoked_at: null },
+      include: { application: true, installation: true },
+      orderBy: { created_at: 'asc' },
+    });
+  }
+
+  async revokeForUser(tenant_id: string, user_id: string, id: string): Promise<boolean> {
+    const g = await this.prisma.signUserGrant.findFirst({ where: { id, tenant_id, user_id, revoked_at: null }, select: { id: true } });
+    if (g === null) return false;
+    await this.revokeGrantById(g.id);
+    return true;
+  }
+
+  // Revoking an installation ends every user's grant to it.
+  async revokeGrantsOfInstallation(installation_id: string, now: Date = new Date()): Promise<void> {
+    const grants = await this.prisma.signUserGrant.findMany({ where: { installation_id, revoked_at: null }, select: { id: true } });
+    for (const g of grants) await this.revokeGrantById(g.id, now);
+  }
+
+  // Housekeeping: expired codes and refresh tokens are deleted (digests only; nothing to keep).
+  async deleteExpired(now: Date): Promise<number> {
+    const a = await this.prisma.signAuthorizationCode.deleteMany({ where: { expires_at: { lt: new Date(now.getTime() - 3_600_000) } } });
+    const b = await this.prisma.signRefreshToken.deleteMany({ where: { expires_at: { lt: now } } });
+    return a.count + b.count;
   }
 }
 

@@ -2,11 +2,12 @@ import { applyDecorators, CanActivate, ExecutionContext, Injectable, UseGuards }
 import { AramoError } from '@aramo/common';
 import type { AuthContextType } from '@aramo/auth';
 import { RequireScopes, RolesGuard } from '@aramo/authorization';
-import { SignIntegrationRepository } from '@aramo/sign';
+import { SignIntegrationRepository, SignUserGrantRepository } from '@aramo/sign';
 import { TenantEntitlementReader } from '@aramo/identity';
 import type { Request } from 'express';
 
 import { SIGN_API_AUDIENCE, digest } from './credentials.js';
+import { SIGN_API_FEATURE, SignPublicApiGate } from './public-api.gate.js';
 
 // Sign Unified Product S-4 — the guard of the Sign API (/v1/sign/api/*). It
 // accepts ONLY an integration access token issued by the Sign token endpoint
@@ -26,6 +27,8 @@ export interface SignIntegrationContext {
   // Addendum S6 — an EVENT_ARTIFACT grant is bound to ONE envelope's executed artifacts.
   grant_kind: 'STANDARD' | 'EVENT_ARTIFACT';
   bound_envelope_id: string | null;
+  // Public API Phase 1 (R-6) — recorded on the audit events the call produces.
+  application_id: string;
 }
 
 export type SignApiRequest = Request & { authContext?: AuthContextType; signIntegration?: SignIntegrationContext; requestId?: string };
@@ -39,6 +42,8 @@ export class SignApiGuard implements CanActivate {
   constructor(
     private readonly repo: SignIntegrationRepository,
     private readonly entitlements: TenantEntitlementReader,
+    private readonly gate: SignPublicApiGate,
+    private readonly grants: SignUserGrantRepository,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -62,6 +67,10 @@ export class SignApiGuard implements CanActivate {
     if (!caps.has('sign')) {
       throw new AramoError('TENANT_CAPABILITY_NOT_ENTITLED', 'Aramo Sign is not part of this organization’s plan', 403, { requestId, details: { capability: 'sign' } });
     }
+    // Public API Phase 1 (R-7, R-9) — a third-party application needs the switch and the plan
+    // on every call, so a plan change or switching off takes effect at once.
+    await this.gate.assertThirdParty(inst.application.kind, row.tenant_id, SIGN_API_FEATURE, requestId);
+    if (row.grant_id !== null) void this.grants.touchGrant(row.grant_id).catch(() => undefined);
     req.authContext = {
       sub: row.subject_id,
       consumer_type: 'sign',
@@ -80,6 +89,7 @@ export class SignApiGuard implements CanActivate {
       external_role: row.external_role,
       grant_kind: row.grant_kind === 'EVENT_ARTIFACT' ? 'EVENT_ARTIFACT' : 'STANDARD',
       bound_envelope_id: row.envelope_id,
+      application_id: inst.application.id,
     };
     return true;
   }

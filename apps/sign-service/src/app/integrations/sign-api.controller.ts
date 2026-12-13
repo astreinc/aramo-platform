@@ -8,6 +8,7 @@ import { toHttp } from '../esign-http.controller.js';
 import { type CreateBody, SignApiService } from './sign-api.service.js';
 import { SignApiBoundary, type SignApiRequest, type SignIntegrationContext } from './sign-api.guard.js';
 import { SignTokenService, type TokenRequest } from './sign-token.service.js';
+import { SignUserGrantTokenService } from './user-grant-token.service.js';
 
 // Sign Unified Product S-4 (directive §4.4) — the Sign token endpoint and the Sign
 // API. First-party exposure first (D-13): these routes are served by sign-service
@@ -31,12 +32,22 @@ function withBasicAuth(body: TokenRequest, authorization: string | undefined): T
 @Controller('v1/sign/oauth')
 @UseFilters(AramoExceptionFilter)
 export class SignOAuthController {
-  constructor(private readonly tokens: SignTokenService) {}
+  constructor(
+    private readonly tokens: SignTokenService,
+    private readonly userGrants: SignUserGrantTokenService,
+  ) {}
 
   @Post('token')
   @HttpCode(HttpStatus.OK)
   token(@Body() body: TokenRequest, @Headers('authorization') authorization: string | undefined, @RequestId() requestId: string) {
     return this.tokens.issue(withBasicAuth(body ?? {}, authorization), requestId);
+  }
+
+  // Public API Phase 1 (R-2) — RFC 7009 token revocation.
+  @Post('revoke')
+  @HttpCode(HttpStatus.OK)
+  revoke(@Body() body: TokenRequest & { token?: unknown }, @Headers('authorization') authorization: string | undefined, @RequestId() requestId: string) {
+    return this.userGrants.revoke(withBasicAuth(body ?? {}, authorization), requestId);
   }
 }
 

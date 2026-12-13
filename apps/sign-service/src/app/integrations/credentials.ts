@@ -25,3 +25,21 @@ export function secretMatches(presented: string, storedDigest: string): boolean 
   const b = Buffer.from(storedDigest, 'utf8');
   return a.length === b.length && timingSafeEqual(a, b);
 }
+
+// Public API Phase 1 (R-2) — authorization codes (single use, 60 s) and rotating refresh
+// tokens (30 days without use). Both are stored as digests only.
+export const SIGN_AUTHORIZATION_CODE_TTL_SECONDS = 60;
+export const SIGN_REFRESH_TOKEN_IDLE_SECONDS = 30 * 24 * 60 * 60;
+export const newAuthorizationCode = (): string => material('sgz_');
+export const newRefreshToken = (): string => material('sgr_');
+
+// RFC 7636 — S256 only. A verifier is 43–128 characters of [A-Za-z0-9-._~].
+const VERIFIER_RE = /^[A-Za-z0-9\-._~]{43,128}$/;
+const CHALLENGE_RE = /^[A-Za-z0-9_-]{43}$/;
+export const isCodeChallenge = (v: unknown): v is string => typeof v === 'string' && CHALLENGE_RE.test(v);
+export function pkceMatches(verifier: unknown, challenge: string): boolean {
+  if (typeof verifier !== 'string' || !VERIFIER_RE.test(verifier)) return false;
+  const a = Buffer.from(createHash('sha256').update(verifier, 'ascii').digest('base64url'), 'utf8');
+  const b = Buffer.from(challenge, 'utf8');
+  return a.length === b.length && timingSafeEqual(a, b);
+}
