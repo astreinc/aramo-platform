@@ -9,11 +9,16 @@
 // This guard fails loudly, naming every offender, so a co-located spec cannot
 // slip in unnoticed again. The truth is derived from the file system on every
 // run (never a frozen count).
+//
+// Aramo-Org-Microsoft-SharePoint-Phase-3-Directive-v1_0-LOCKED M-9 — apps/org-service has
+// the same vitest include (src/tests/**/*.spec.ts) and now carries the organization specs
+// that moved from apps/ats-service, so the same rule covers it.
 import { readdirSync, statSync } from 'node:fs';
 import { relative, resolve, sep } from 'node:path';
 
 const REPO_ROOT = process.cwd();
-const API_SRC = resolve(REPO_ROOT, 'apps/ats-service/src');
+// Each app whose vitest include is `src/tests/**/*.spec.ts`.
+const GUARDED_APPS = ['apps/ats-service', 'apps/org-service'] as const;
 const SKIP_DIRS = new Set([
   'node_modules',
   'dist',
@@ -27,11 +32,13 @@ const SKIP_DIRS = new Set([
 const SPEC_RE = /\.(spec|test)\.ts$/;
 
 // PURE classifier (self-testable): a repo-relative POSIX path is an offender iff
-// it is an apps/ats-service/src spec/test file NOT under apps/ats-service/src/tests/.
+// it is a <guarded app>/src spec/test file NOT under <guarded app>/src/tests/.
 export function isApiSpecOffender(relPosix: string): boolean {
-  if (!relPosix.startsWith('apps/ats-service/src/')) return false;
   if (!SPEC_RE.test(relPosix)) return false;
-  return !relPosix.startsWith('apps/ats-service/src/tests/');
+  for (const app of GUARDED_APPS) {
+    if (relPosix.startsWith(`${app}/src/`)) return !relPosix.startsWith(`${app}/src/tests/`);
+  }
+  return false;
 }
 
 function walk(dir: string, out: string[]): void {
@@ -54,7 +61,11 @@ if (process.env['SELF_TEST'] === '1') {
     ['apps/ats-service/src/tests/my-desk.service.spec.ts', false],
     ['apps/ats-service/src/tests/sub/x.integration.spec.ts', false],
     ['apps/ats-service/src/my-desk/my-desk.service.ts', false], // not a spec
-    ['libs/x/src/y.spec.ts', false], // not apps/ats-service
+    ['libs/x/src/y.spec.ts', false], // not a guarded app
+    ['apps/org-service/src/app/organization/x.spec.ts', true],
+    ['apps/org-service/src/tests/x.spec.ts', false],
+    ['apps/org-service/src/tests/x.integration.spec.ts', false],
+    ['apps/sign-service/src/app/x.spec.ts', false], // not a guarded app
   ];
   let ok = true;
   for (const [p, want] of cases) {
@@ -69,26 +80,26 @@ if (process.env['SELF_TEST'] === '1') {
     process.exit(1);
   }
   console.log(
-    'api-spec-location self-test ok: flags apps/ats-service specs outside src/tests; allows src/tests + non-spec + non-api.',
+    'api-spec-location self-test ok: flags apps/ats-service + apps/org-service specs outside src/tests; allows src/tests + non-spec + unguarded paths.',
   );
   process.exit(0);
 }
 
 const found: string[] = [];
-walk(API_SRC, found);
+for (const app of GUARDED_APPS) walk(resolve(REPO_ROOT, app, 'src'), found);
 const offenders = found.map(toPosixRel).filter(isApiSpecOffender).sort();
 
 if (offenders.length > 0) {
   console.error(
-    `api-spec-location: ${offenders.length} apps/ats-service spec file(s) live OUTSIDE apps/ats-service/src/tests/ and are NEVER discovered by vitest (dead coverage):`,
+    `api-spec-location: ${offenders.length} spec file(s) live OUTSIDE their app's src/tests/ (${GUARDED_APPS.join(', ')}) and are NEVER discovered by vitest (dead coverage):`,
   );
   for (const o of offenders) console.error(`  - ${o}`);
   console.error(
-    'Fix: move each into apps/ats-service/src/tests/ (adjust relative imports) so vitest (include: src/tests/**) runs it.',
+    "Fix: move each into its app's src/tests/ (adjust relative imports) so vitest (include: src/tests/**) runs it.",
   );
   process.exit(1);
 }
 
 console.log(
-  'api-spec-location ok: every apps/ats-service *.spec.ts/*.test.ts lives under src/tests/ (discoverable).',
+  `api-spec-location ok: every *.spec.ts/*.test.ts in ${GUARDED_APPS.join(', ')} lives under src/tests/ (discoverable).`,
 );
