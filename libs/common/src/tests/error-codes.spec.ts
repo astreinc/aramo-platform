@@ -395,6 +395,9 @@ describe('ErrorCode catalog parity (TS tuple ↔ openapi/common.yaml)', () => {
       // SUBDOMAIN-1 — an organization's Aramo address not available (409).
       'TENANT_SUBDOMAIN_UNAVAILABLE',
       'ORG_SERVICE_UNAVAILABLE',
+      // Phase 3 (LOCKED) R-8 / R-2…R-4 — the organization Microsoft 365 connection (503 / 409).
+      'ORG_MICROSOFT_NOT_AVAILABLE',
+      'ORG_MICROSOFT_CONFLICT',
     ]);
   });
 });

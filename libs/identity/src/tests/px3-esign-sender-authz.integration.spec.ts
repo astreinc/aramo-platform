@@ -149,7 +149,9 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('PX-V1 PX-3 sign_s
     expect(esign.status).toBe('ok');
     if (esign.status === 'ok') {
       // DOC-TEMPLATE-LIB-1 T-4 (§6.2) — + document_template:read on the sign session.
-      expect(esign.scopes.every((s) => s.startsWith('sign:') || (ORG_ADMIN_SCOPE_KEYS as readonly string[]).includes(s) || s === 'document_template:read')).toBe(true);
+      // Phase 3 R-1 — + tenant:admin:integrations (Sign Settings manages the Microsoft 365 connection).
+      expect(esign.scopes.every((s) => s.startsWith('sign:') || (ORG_ADMIN_SCOPE_KEYS as readonly string[]).includes(s) || s === 'document_template:read' || s === 'tenant:admin:integrations')).toBe(true);
+      expect(esign.scopes).toContain('tenant:admin:integrations');
       expect(esign.scopes).toContain('document_template:read');
       expect(esign.scopes).not.toContain('document_template:manage');
       expect(esign.scopes).toContain('sign:envelope:send');
@@ -164,7 +166,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('PX-V1 PX-3 sign_s
     const org = await resolver.resolve(input('org'));
     // DOC-TEMPLATE-LIB-1 T-4 (§6.2) + ORG-UX-1 §4.1 — the org session = the org set +
     // document_template:{author,manage} (+ read alongside them).
-    if (org.status === 'ok') expect([...org.scopes].sort()).toEqual([...ORG_ADMIN_SCOPE_KEYS, 'document_template:author', 'document_template:manage', 'document_template:read'].sort());
+    // Phase 3 R-1 — + tenant:admin:integrations (Org Home manages the Microsoft 365 connection).
+    if (org.status === 'ok') expect([...org.scopes].sort()).toEqual([...ORG_ADMIN_SCOPE_KEYS, 'document_template:author', 'document_template:manage', 'document_template:read', 'tenant:admin:integrations'].sort());
     expect(await resolver.resolve(input('platform'))).toEqual({ status: 'ok', scopes: [] });
     // Sign capability revoked → the esign consumer resolves nothing (no admin via a dead product).
     caps.current = new Set(['core']);

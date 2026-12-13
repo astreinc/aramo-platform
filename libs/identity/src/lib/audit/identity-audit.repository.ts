@@ -267,6 +267,19 @@ export const EVENT_TYPES = [
   // contact id; payload { company_id } (no name, email or phone).
   'identity.contact.deleted',
   'identity.contact.restored',
+  // Aramo-Org-Microsoft-SharePoint-Phase-3-Directive-v1_0-LOCKED R-3 — the organization Microsoft 365
+  // connection (org-service). Tenant-scoped; subject_id = the tenant id (connection events) or the
+  // Graph site id (site events). payload carries ids and names only — never a token or a code.
+  //   connected          { ms_tenant_id, app }
+  //   disconnected       { ms_tenant_id }
+  //   products_updated   { sign_enabled, changed: ['sign_enabled'] }
+  //   site_granted       { site_id, site_url, display_name, role: 'write' }
+  //   site_revoked       { site_id, site_url, removed_in_microsoft: boolean }
+  'identity.org_microsoft.connected',
+  'identity.org_microsoft.disconnected',
+  'identity.org_microsoft.products_updated',
+  'identity.org_microsoft.site_granted',
+  'identity.org_microsoft.site_revoked',
   // Apple Go-Live Amendment A1 L-5 — a sign-in method removed by its user
   // (DELETE /auth/me/sign-in-methods/{idp}). GLOBAL like
   // identity.external_identity.linked; subject_id = the user; payload
@@ -400,6 +413,12 @@ export const TENANT_SCOPED_EVENT_TYPES: ReadonlySet<EventType> = new Set([
   // CONTACTS-1 SD-11 — contact soft delete / restore carry the tenant id.
   'identity.contact.deleted',
   'identity.contact.restored',
+  // Phase 3 R-3 — the organization Microsoft 365 connection rows carry the tenant id.
+  'identity.org_microsoft.connected',
+  'identity.org_microsoft.disconnected',
+  'identity.org_microsoft.products_updated',
+  'identity.org_microsoft.site_granted',
+  'identity.org_microsoft.site_revoked',
 ]);
 
 export interface WriteAuditEventInput {

@@ -246,6 +246,10 @@ export const SEED_IDS = {
     'platform:billing:amount:read': '01900000-0000-7000-8000-000000000335',
     // CCP-A1 Amendment A2 (Payment request scope, LOCKED 2026-10-25) — PS-1 / PS-2.
     'platform:payment:request': '01900000-0000-7000-8000-000000000336',
+    // Aramo-Org-Microsoft-SharePoint-Phase-3-Directive-v1_0-LOCKED R-1 — the organization
+    // integrations scope (tenant tier). Next clear id after 0x336 (append-don't-renumber): 0x337.
+    // Granted to tenant_owner + tenant_admin (ORG_INTEGRATIONS_HOLDERS, md5 org-ms-1 ids).
+    'tenant:admin:integrations': '01900000-0000-7000-8000-000000000337',
     // AUTHZ-D4a — 4 team-model scopes (Amendment §4/§6; Lead Gate-5 ruling 2
     // narrows company:read:all to TA+TO only — mirrors requisition:read:all).
     'company:assign': '01900000-0000-7000-8000-00000000008c',
@@ -3323,6 +3327,15 @@ export const CCP_A1A2_PAYMENT_REQUEST_SCOPE_DESCRIPTION =
   'Platform-tier CCP: request the PAYMENT_RECORD action (record an enterprise payment received outside Aramo); authorizes no other action, read or approval (CCP-A1 Amendment A2)';
 export const CCP_A1A2_PAYMENT_REQUEST_HOLDERS = ['commercial_ops', 'finance_admin'] as const;
 
+// Aramo-Org-Microsoft-SharePoint-Phase-3-Directive-v1_0-LOCKED R-1 — tenant:admin:integrations, the
+// scope that manages the organization's Microsoft 365 connection (org-service /v1/org/microsoft writes).
+// Granted to exactly tenant_owner and tenant_admin (2 rows). Ids: orgMs1RoleScopeId (identical to
+// 20261214120100_org_integrations_scope).
+export const ORG_INTEGRATIONS_SCOPE_KEY = 'tenant:admin:integrations';
+export const ORG_INTEGRATIONS_SCOPE_DESCRIPTION =
+  'Organization: manage the Microsoft 365 connection, connect or disconnect it, grant or remove SharePoint sites and choose the Aramo products that may use it (org-service /v1/org/microsoft). Granted to tenant_owner and tenant_admin (Phase 3 R-1)';
+export const ORG_INTEGRATIONS_HOLDERS = ['tenant_owner', 'tenant_admin'] as const;
+
 // CCP A1 §6.8 — role descriptions. Written by the seed on a fresh database and by the
 // 20261024120000 migration on an existing one (byte-equal).
 export const CCP_A1_ROLE_DESCRIPTIONS = {
@@ -3418,6 +3431,13 @@ export function ccpA1A1RoleScopeId(role_id: string, scope_id: string): string {
 // `md5(...)::uuid` cast in 20261028070000_ccp_a1a2_payment_request_scope.
 export function ccpA1A2RoleScopeId(role_id: string, scope_id: string): string {
   const h = createHash('md5').update(`ccp-a1a2:${role_id}:${scope_id}`).digest('hex');
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
+
+// Phase 3 R-1 — md5('org-ms-1:' || role_id || ':' || scope_id) as a uuid, the SQL `md5(...)::uuid`
+// cast in 20261214120100_org_integrations_scope.
+export function orgMs1RoleScopeId(role_id: string, scope_id: string): string {
+  const h = createHash('md5').update(`org-ms-1:${role_id}:${scope_id}`).digest('hex');
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
 }
 
@@ -3711,6 +3731,8 @@ export async function runIdentitySeed(
   await upsertScope(prisma, SEED_IDS.scopes[CCP_A1A1_FINANCE_AMOUNT_SCOPE], CCP_A1A1_FINANCE_AMOUNT_SCOPE, CCP_A1A1_FINANCE_AMOUNT_SCOPE_DESCRIPTION);
   // CCP-A1 Amendment A2 — the payment request scope (PS-1). NO scope.created (scope-seed precedent).
   await upsertScope(prisma, SEED_IDS.scopes[CCP_A1A2_PAYMENT_REQUEST_SCOPE], CCP_A1A2_PAYMENT_REQUEST_SCOPE, CCP_A1A2_PAYMENT_REQUEST_SCOPE_DESCRIPTION);
+  // Phase 3 R-1 — the organization integrations scope. NO scope.created (scope-seed precedent).
+  await upsertScope(prisma, SEED_IDS.scopes[ORG_INTEGRATIONS_SCOPE_KEY], ORG_INTEGRATIONS_SCOPE_KEY, ORG_INTEGRATIONS_SCOPE_DESCRIPTION);
   // AUTHZ-D4a — 4 team-model scopes (Amendment §4/§6). Lead Gate-5 ruling 2
   // narrowed company:read:all to TA+TO only (mirrors requisition:read:all).
   await upsertScope(prisma, SEED_IDS.scopes['company:assign'], 'company:assign', 'Assign / unassign a user to a client (account_manager + tenant_admin + tenant_owner; mirrors requisition:assign as the AM act)');
@@ -5029,6 +5051,16 @@ export async function runIdentitySeed(
       where: { role_id_scope_id: { role_id, scope_id } },
       update: {},
       create: { id: ccpA1A2RoleScopeId(role_id, scope_id), role_id, scope_id },
+    });
+  }
+  // Phase 3 R-1 — the 2 organization integrations grants. Ids: orgMs1RoleScopeId.
+  for (const roleKey of ORG_INTEGRATIONS_HOLDERS) {
+    const role_id = roleIdForKey(roleKey);
+    const scope_id = scopeIdForKey(ORG_INTEGRATIONS_SCOPE_KEY);
+    await prisma.roleScope.upsert({
+      where: { role_id_scope_id: { role_id, scope_id } },
+      update: {},
+      create: { id: orgMs1RoleScopeId(role_id, scope_id), role_id, scope_id },
     });
   }
 

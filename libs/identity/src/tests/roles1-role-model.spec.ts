@@ -130,8 +130,8 @@ describe('ROLES-1 PR-2 §3.2 — the seeded bundles', () => {
     // Exactly: org set ∪ ats_admin ∪ Sign admin set ∪ the organization template pair
     // (DOC-TEMPLATE-LIB-1 T-4 §6.3: document_template:manage left ats_admin, kept here).
     expect([...admin].sort()).toEqual(
-      // ORG-UX-1 §4.1 — + document_template:author.
-      [...new Set([...ORG_ADMIN_SCOPE_KEYS, ...ats, ...ROLES1_ADMIN_SIGN_SCOPES, 'document_template:read', 'document_template:manage', 'document_template:author'])].sort(),
+      // ORG-UX-1 §4.1 — + document_template:author. Phase 3 R-1 — + tenant:admin:integrations.
+      [...new Set([...ORG_ADMIN_SCOPE_KEYS, ...ats, ...ROLES1_ADMIN_SIGN_SCOPES, 'document_template:read', 'document_template:manage', 'document_template:author', 'tenant:admin:integrations'])].sort(),
     );
   });
 
@@ -167,8 +167,8 @@ describe('ROLES-1 PR-2 §3.2 — the seeded bundles', () => {
     // (sign_admin, sign_sender × document_template:read) → 942. tenant_owner/tenant_admin
     // already held both template scopes (sizes unchanged). ROLES-1 PR-3: −13 (the retired
     // sign_owner's 3 sender + 10 contract grants are no longer seeded) = 929.
-    expect(bundles.get('tenant_owner')?.size).toBe(159); // Remediation v1.0 R3 +1 pipeline:re-add → 158; ORG-UX-1 +1 document_template:author → 159.
-    expect(bundles.get('tenant_admin')?.size).toBe(158); // Remediation v1.0 R3 +1 pipeline:re-add (derived from ats_admin) → 157; ORG-UX-1 +1 author → 158.
+    expect(bundles.get('tenant_owner')?.size).toBe(160); // Phase 3 R-1 +1 tenant:admin:integrations → 160. Remediation v1.0 R3 +1 pipeline:re-add → 158; ORG-UX-1 +1 document_template:author → 159.
+    expect(bundles.get('tenant_admin')?.size).toBe(159); // Phase 3 R-1 +1 tenant:admin:integrations → 159. Remediation v1.0 R3 +1 pipeline:re-add (derived from ats_admin) → 157; ORG-UX-1 +1 author → 158.
     expect(bundles.get('ats_admin')?.size).toBe(140); // Remediation v1.0 R3 +1 pipeline:re-add → 140.
     // DOC-TEMPLATE-LIB-1 T-5: −3 (sign_admin × sign:template:{use,manage}, sign_sender ×
     // sign:template:use) → 926. Remediation v1.0 R3: +5 pipeline:re-add (ats_admin, lead_recruiter,
@@ -180,7 +180,8 @@ describe('ROLES-1 PR-2 §3.2 — the seeded bundles', () => {
     // CCP A1 +6 roles / +15 scopes / +45 grants → 25 / 205 / 984 (39 commercial + 6 × platform:tenant:read) → 939+45=984.
     // CCP-A1-A1 +1 scope / +3 grants → 25 / 206 / 987 (platform:billing:amount:read × platform_owner/finance_admin/read_only_auditor, md5 ccp-a1a1 ids) → 984+3=987.
     // CCP-A1-A2 +1 scope / +2 grants → 25 / 207 / 989 (platform:payment:request × commercial_ops/finance_admin, md5 ccp-a1a2 ids) → 987+2=989.
-    expect(pairs).toBe(989);
+    // Phase 3 R-1 +1 scope / +2 grants → 25 / 208 / 991 (tenant:admin:integrations × tenant_owner/tenant_admin) → 989+2=991.
+    expect(pairs).toBe(991);
   });
 
   it('the ROLES-1 RoleScope rows carry the migration-identical deterministic id', async () => {

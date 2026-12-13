@@ -324,6 +324,9 @@ export const SEED_SCOPE_KEYS = [
   // Domain-Enforcement P2b — the DNS-TXT domain-verification admin scope
   // (GET/POST /v1/tenant/domain-verification + /check).
   'tenant:admin:domain',                // tenant_admin + tenant_owner (DEDICATED; prove DNS ownership of the locked domain — informational, gates nothing)
+  // Aramo-Org-Microsoft-SharePoint-Phase-3-Directive-v1_0-LOCKED R-1 — manage the organization's
+  // Microsoft 365 connection and its SharePoint site grants (org-service /v1/org/microsoft writes).
+  'tenant:admin:integrations',          // tenant_admin + tenant_owner (DEDICATED; connect / disconnect Microsoft 365, grant / remove SharePoint sites, choose the products that may use it)
   // TR-2a-3 — privileged within-tenant identity-resolution (same-human advisory
   // merge / dismiss / un-merge). tenant_admin + tenant_owner ONLY (NOT recruiters).
   'identity:resolve',                   // tenant_admin + tenant_owner (DEDICATED; approve/dismiss/reverse a same-human match advisory — the merge action)

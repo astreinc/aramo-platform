@@ -46,12 +46,21 @@ export const ORG_SESSION_DOCUMENT_TEMPLATE_SCOPE_KEYS = [
 export const ORG_SESSION_TEMPLATE_READ_SCOPE_KEY = 'document_template:read';
 export const SIGN_SESSION_DOCUMENT_TEMPLATE_SCOPE_KEYS = ['document_template:read'] as const;
 
+// Aramo-Org-Microsoft-SharePoint-Phase-3-Directive-v1_0-LOCKED R-1 — the organization's Microsoft 365
+// connection is managed from Org Home (the `org` consumer) AND from Sign Settings (the `sign`
+// consumer: Sign-only Business organizations have no Org Home, S-11), so both sessions carry
+// tenant:admin:integrations when the principal holds it (owners and admins). Kept apart from
+// ORG_ADMIN_SCOPE_KEYS (the ROLES-1 organization bundle, unchanged).
+export const ORG_SESSION_INTEGRATIONS_SCOPE_KEYS = ['tenant:admin:integrations'] as const;
+
 const ORG_SESSION_SCOPES: ReadonlySet<string> = new Set<string>([
   ...ORG_ADMIN_SCOPE_KEYS,
+  ...ORG_SESSION_INTEGRATIONS_SCOPE_KEYS,
   ...ORG_SESSION_DOCUMENT_TEMPLATE_SCOPE_KEYS,
 ]);
 const SIGN_SESSION_NON_SIGN_SCOPES: ReadonlySet<string> = new Set<string>([
   ...ORG_ADMIN_SCOPE_KEYS,
+  ...ORG_SESSION_INTEGRATIONS_SCOPE_KEYS,
   ...SIGN_SESSION_DOCUMENT_TEMPLATE_SCOPE_KEYS,
 ]);
 
