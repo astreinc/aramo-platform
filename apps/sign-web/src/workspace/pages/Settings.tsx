@@ -105,7 +105,7 @@ export function SettingsPage({ scopes = [] }: { scopes?: readonly string[] } = {
   const smsOffered = smsStatus !== null;
   const allowed = (
     personalWs
-      ? ['personal', 'profile', 'billing', 'devices', 'storage', 'retention']
+      ? ['personal', 'profile', 'billing', 'devices', 'storage', 'retention', 'connected']
       : SECTIONS.map((s) => s.key)
           .filter((k) => k !== 'members' || ctx.permissions.members === true)
           .filter((k) => k !== 'domain' || scopes.includes('tenant:admin:domain'))

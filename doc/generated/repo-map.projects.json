@@ -2650,6 +2650,7 @@
       "STRIPE_IDENTITY_API_VERSION",
       "SenderFieldPassthroughRefusedError",
       "SessionIssueRefusedError",
+      "SignAgentRepository",
       "SignApiRateRepository",
       "SignArtifactCustodyRepository",
       "SignBrandingRepository",
@@ -5782,6 +5783,12 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/m-a14-signing-stats.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/mcp-phase-2.spec.ts",
         "project": "sign-service",
         "status": "excluded"
       },
@@ -9932,6 +9939,12 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/m-a8-personal-deletion.integration.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/mcp-phase-2.spec.ts",
         "project": "sign-service",
         "status": "excluded"
       },

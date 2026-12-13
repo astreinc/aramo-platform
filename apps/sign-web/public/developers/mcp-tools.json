@@ -1,0 +1,62 @@
+[
+  {
+    "name": "list_agreements",
+    "title": "List agreements",
+    "description": "Lists the agreements you sent and the ones sent to you, newest first. Filter by status, or ask for the ones waiting for others to sign.",
+    "asks_first": false
+  },
+  {
+    "name": "get_agreement",
+    "title": "Get an agreement",
+    "description": "The status of one agreement: its documents and each recipient’s progress.",
+    "asks_first": false
+  },
+  {
+    "name": "list_templates",
+    "title": "List templates",
+    "description": "The templates you may start an agreement from, with the roles each one needs.",
+    "asks_first": false
+  },
+  {
+    "name": "create_draft_from_template",
+    "title": "Create a draft from a template",
+    "description": "Creates a draft agreement from a template, with a recipient for each role. Nothing is sent: the draft stays yours to check, change or send in Aramo Sign.",
+    "asks_first": false
+  },
+  {
+    "name": "prepare_send",
+    "title": "Prepare to send",
+    "description": "Checks that a draft is ready and returns what will be sent (subject, recipients, documents) with a confirmation code. Show the summary to the person and send only after they agree.",
+    "asks_first": false
+  },
+  {
+    "name": "send_agreement",
+    "title": "Send an agreement",
+    "description": "Sends the draft for signature, using the confirmation code from prepare_send (valid for 10 minutes, once). Recipients are emailed.",
+    "asks_first": true
+  },
+  {
+    "name": "remind_signers",
+    "title": "Remind signers",
+    "description": "Emails a reminder to the recipients who have not signed yet (Aramo Sign’s reminder limits apply).",
+    "asks_first": false
+  },
+  {
+    "name": "prepare_void",
+    "title": "Prepare to void",
+    "description": "Returns what voiding would do, with a confirmation code. Show it to the person and void only after they agree.",
+    "asks_first": false
+  },
+  {
+    "name": "void_agreement",
+    "title": "Void an agreement",
+    "description": "Voids a sent agreement so it can no longer be signed, using the confirmation code from prepare_void (valid for 10 minutes, once).",
+    "asks_first": true
+  },
+  {
+    "name": "get_signed_copy_link",
+    "title": "Get the signed copy",
+    "description": "Links to download the signed documents of a completed agreement. Each link works for 10 minutes.",
+    "asks_first": false
+  }
+]

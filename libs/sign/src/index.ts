@@ -277,6 +277,9 @@ export {
   // Public API Phase 1 (R-2) — user grants, authorization codes, refresh tokens.
   SignUserGrantRepository,
   SignApiRateRepository,
+  SignAgentRepository,
+  type SignAgentConfirmationRow,
+  type SignAgentDownloadLinkRow,
   deleteUserGrantsIn,
   type SignUserGrantRow,
   type UserGrantWithApp,

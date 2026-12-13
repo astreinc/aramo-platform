@@ -336,8 +336,8 @@ export function AccountScreen() {
         {/* SIGN-FREE-PARITY-1 S6 — connected cloud storage (only while a provider is offered). */}
         <CloudStorageSection online={online} />
 
-        {/* Public API Phase 1 (R-11) — apps allowed to act as this user (Business; only when any). */}
-        <ConnectedAppsSection online={online} enabled={ctx.data !== undefined && !personal} />
+        {/* Public API Phase 1 (R-11) / MCP Phase 2 (R-10) — apps allowed to act as this user (only when any). */}
+        <ConnectedAppsSection online={online} enabled={ctx.data !== undefined} />
 
         <SectionTitle>Account</SectionTitle>
         <Card style={styles.card0}>

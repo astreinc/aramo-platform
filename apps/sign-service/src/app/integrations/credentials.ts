@@ -43,3 +43,13 @@ export function pkceMatches(verifier: unknown, challenge: string): boolean {
   const b = Buffer.from(challenge, 'utf8');
   return a.length === b.length && timingSafeEqual(a, b);
 }
+
+// Aramo-Sign-MCP-Phase-2-Directive-v1_0-LOCKED R-3 — the MCP resource and its token audience
+// (RFC 8707). A token for the MCP resource is accepted only at /mcp; an API token only at
+// /v1/sign/api. The resource URL is the Sign web base + /mcp.
+export const SIGN_MCP_AUDIENCE = 'aramo-sign-mcp';
+export const MCP_APPLICATION_KEY = 'aramo-sign-mcp';
+export const DEFAULT_SIGN_PUBLIC_URL = 'https://sign.aramo.ai';
+export function mcpResourceUrl(base: string | null): string {
+  return `${(base ?? DEFAULT_SIGN_PUBLIC_URL).replace(/\/+$/, '')}/mcp`;
+}

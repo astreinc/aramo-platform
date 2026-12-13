@@ -398,6 +398,9 @@ limit_req_zone $binary_remote_addr zone=sign_native_auth:10m rate=30r/m;
 # Aramo-Sign-Public-API-Phase-1-Directive-v1_0-LOCKED R-5 — the per-address edge limit of the
 # public Sign API and its OAuth endpoints (sign-service also limits per installation and client).
 limit_req_zone $binary_remote_addr zone=sign_api:10m         rate=20r/s;
+# Aramo-Sign-MCP-Phase-2-Directive-v1_0-LOCKED R-12 — the MCP endpoint. Assistant platforms send
+# from few addresses, so a generous per-address edge budget; sign-service limits per user grant.
+limit_req_zone $binary_remote_addr zone=sign_mcp:10m         rate=30r/s;
 limit_req_status 429;
 
 # ── sign.aramo.ai — the ONE Aramo Sign application (Sign Unified Product S-2) ──
@@ -476,6 +479,32 @@ server {
     limit_req zone=sign_api burst=100 nodelay;
     client_max_body_size 40m;
     gzip off;
+    proxy_pass http://aramo_sign;
+  }
+  # Aramo-Sign-MCP-Phase-2-Directive-v1_0-LOCKED R-1, R-3 — the MCP endpoint (Streamable HTTP,
+  # stateless; no buffering so a streamed answer is not held back) and the OAuth discovery
+  # documents (RFC 9728 protected resource, RFC 8414 authorization server), served by sign-service.
+  location = /mcp {
+    limit_req zone=sign_mcp burst=200 nodelay;
+    # Stateless server: no GET event stream (MCP Streamable HTTP answers 405).
+    if ($request_method = GET) { return 405; }
+    client_max_body_size 1m;
+    proxy_buffering off;
+    proxy_pass http://aramo_sign;
+  }
+  location = /.well-known/oauth-protected-resource {
+    limit_req zone=sign_api burst=20 nodelay;
+    client_max_body_size 1k;
+    proxy_pass http://aramo_sign;
+  }
+  location = /.well-known/oauth-protected-resource/mcp {
+    limit_req zone=sign_api burst=20 nodelay;
+    client_max_body_size 1k;
+    proxy_pass http://aramo_sign;
+  }
+  location = /.well-known/oauth-authorization-server {
+    limit_req zone=sign_api burst=20 nodelay;
+    client_max_body_size 1k;
     proxy_pass http://aramo_sign;
   }
   # Workspace — self-service billing (plans, account, checkout, portal) and the

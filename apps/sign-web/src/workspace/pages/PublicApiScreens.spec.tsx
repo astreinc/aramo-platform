@@ -25,7 +25,7 @@ import { OAuthConsentPage } from './OAuthConsent';
 
 afterEach(() => vi.clearAllMocks());
 
-const QUERY = '?response_type=code&client_id=sgc_x&redirect_uri=https%3A%2F%2Fapp.example%2Fcb&scope=sign%3Aenvelope%3Aread&state=s1&code_challenge=abc&code_challenge_method=S256';
+const QUERY = '?response_type=code&client_id=sgc_x&redirect_uri=https%3A%2F%2Fapp.example%2Fcb&scope=sign%3Aenvelope%3Aread&state=s1&code_challenge=abc&code_challenge_method=S256&resource=https%3A%2F%2Fsign.aramo.ai%2Fmcp';
 
 describe('consent page', () => {
   it('shows the app, the organization, the permissions in plain words and that it never signs; Allow follows the server', async () => {
@@ -38,6 +38,8 @@ describe('consent page', () => {
     );
     expect(await screen.findByText('Allow Example CRM to use Aramo Sign?')).toBeTruthy();
     expect(describeFn.mock.calls[0]?.[0]).toContain('client_id=sgc_x');
+    // MCP Phase 2 (R-3) — the resource reaches the server.
+    expect(describeFn.mock.calls[0]?.[0]).toContain('resource=https%3A%2F%2Fsign.aramo.ai%2Fmcp');
     expect(screen.getByTestId('oauth-consent-publisher').textContent).toBe('From Example Inc');
     expect(screen.getByText('See your agreements and their status')).toBeTruthy();
     expect(screen.getByText('Send, remind and void agreements')).toBeTruthy();

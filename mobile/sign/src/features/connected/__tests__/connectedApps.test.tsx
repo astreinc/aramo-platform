@@ -37,7 +37,7 @@ describe('Connected apps (app)', () => {
     await act(async () => fireEvent.press(screen.getByTestId('connected-app-disconnect-confirm')));
     expect(request).toHaveBeenCalledWith(expect.objectContaining({ method: 'POST', path: '/v1/sign/me/connected-apps/g1/disconnect' }));
   });
-  it('hidden for Personal accounts and when nothing is connected', async () => {
+  it('hidden when the section is not enabled', async () => {
     const personal = renderWith(false, [APP]);
     expect(screen.queryByTestId('connected-apps-section')).toBeNull();
     expect(personal.request).not.toHaveBeenCalled();

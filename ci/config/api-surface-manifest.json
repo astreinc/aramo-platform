@@ -119,6 +119,7 @@
     "apps/sign-service/src/app/integrations/integration-admin.controller.ts": "AP",
     "apps/sign-service/src/app/integrations/oauth-authorize.controller.ts": "AP",
     "apps/sign-service/src/app/integrations/sign-api.controller.ts": "XP",
+    "apps/sign-service/src/app/mcp/mcp.controller.ts": "XP",
     "apps/sign-service/src/app/inbox/recipient-inbox.controller.ts": "AP",
     "apps/sign-service/src/app/personal/sign-report.controller.ts": "PZ",
     "apps/sign-service/src/app/legal/sign-legal.controller.ts": "AP",

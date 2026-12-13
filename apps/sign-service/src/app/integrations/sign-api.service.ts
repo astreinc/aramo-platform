@@ -26,6 +26,7 @@ import { AramoSignStorageGate } from '../billing/aramo-sign-storage.gate.js';
 import { type CreatedDocumentRef, type CreatedSignerRef, resolveAndValidateFields } from '../envelope-field-mapper.js';
 import { NativeAramoSignatureProvider } from '../native-aramo-signature.provider.js';
 import { SignPurgeService } from '../retention/sign-purge.service.js';
+import { SenderEnvelopeService } from '../sender/sender-envelope.service.js';
 import { SenderTemplatesService, type FromTemplateBody } from '../sender/sender-templates.service.js';
 
 import type { SignIntegrationContext } from './sign-api.guard.js';
@@ -115,6 +116,8 @@ export class SignApiService {
     // Public API Phase 1 (R-3) — templates and draft editing reuse the Sign rules in place.
     @Optional() private readonly templates?: SenderTemplatesService,
     @Optional() private readonly drafts?: EsignSenderRepository,
+    // Aramo-Sign-MCP-Phase-2-Directive-v1_0-LOCKED R-9 — the person's sending conditions.
+    @Optional() private readonly senders?: SenderEnvelopeService,
   ) {}
 
   // D-12 — the Sign-owned availability contract (replaces direct subscription reads).
@@ -258,6 +261,10 @@ export class SignApiService {
 
   async send(auth: AuthContextType, integ: SignIntegrationContext, id: string, requestId: string) {
     await this.changeable(auth, integ, id, requestId);
+    // Aramo-Sign-MCP-Phase-2-Directive-v1_0-LOCKED R-9 — an application acting AS a person sends under
+    // that person's own sending conditions (one rule, one place: SenderEnvelopeService). An
+    // application acting alone (APPLICATION mode, e.g. the ATS) is unchanged.
+    if (integ.mode === 'USER') await this.senders?.assertPersonMaySendViaApi(auth, requestId);
     return this.provider.sendEnvelope(auth.tenant_id, id, auth.sub);
   }
 
@@ -283,6 +290,9 @@ export class SignApiService {
     if (body.send === true && !auth.scopes.includes(ESIGN_SCOPE.ENVELOPE_SEND)) {
       throw new AramoError('INSUFFICIENT_PERMISSIONS', 'Sending needs sign:envelope:send', 403, { requestId, details: { missing_scopes: [ESIGN_SCOPE.ENVELOPE_SEND] } });
     }
+    // Aramo-Sign-MCP-Phase-2-Directive-v1_0-LOCKED R-9 — create-and-send acting as a person: the
+    // person's sending conditions are checked before anything is written.
+    if (body.send === true && integ.mode === 'USER') await this.senders?.assertPersonMaySendViaApi(auth, requestId);
 
     const signers = normalizeSigners(body.signers, requestId);
     if (body.routing_mode !== undefined && body.routing_mode !== 'PARALLEL' && body.routing_mode !== 'SEQUENTIAL') {
@@ -557,7 +567,7 @@ export class SignApiService {
 
 // R-3 — a token with sign:envelope:create may use the organization's templates (the workspace
 // expresses the same permission as document_template:read).
-function withTemplateUse(auth: AuthContextType): AuthContextType {
+export function withTemplateUse(auth: AuthContextType): AuthContextType {
   return auth.scopes.includes(ESIGN_SCOPE.ENVELOPE_CREATE) && !auth.scopes.includes('document_template:read')
     ? { ...auth, scopes: [...auth.scopes, 'document_template:read'] }
     : auth;

@@ -659,6 +659,8 @@ model SignInstallation {
   integration_role       String? // CHECK: sign_admin|sign_sender|sign_viewer
   role_assertion_enabled Boolean   @default(false)
   first_party_auto       Boolean   @default(false)
+  // MCP Phase 2 (R-10) — installed by a Personal user's consent (recorded, revocable).
+  auto_installed         Boolean   @default(false)
   approved_by            String?   @db.Uuid
   approved_at            DateTime  @default(now()) @db.Timestamptz
   revoked_by             String?   @db.Uuid
@@ -688,6 +690,9 @@ model SignCredential {
   status          String    @default("ACTIVE") // CHECK: ACTIVE|REVOKED
   // Public API Phase 1 (R-2) — PUBLIC clients (native, CLI, MCP) authenticate with PKCE only.
   client_type     String    @default("CONFIDENTIAL") // CHECK: CONFIDENTIAL|PUBLIC
+  // MCP Phase 2 (R-2) — this client's own redirect URIs (added to the application's) and a name.
+  redirect_uris   String[]  @default([])
+  label           String?
   created_by      String?   @db.Uuid
   created_at      DateTime  @default(now()) @db.Timestamptz
   expires_at      DateTime? @db.Timestamptz
@@ -841,6 +846,8 @@ model SignAuthorizationCode {
   redirect_uri   String
   code_challenge String
   scopes         String[]  @default([])
+  // MCP Phase 2 (R-3) — the audience the tokens of this code are for (RFC 8707 resource).
+  audience       String    @default("aramo-sign-api") // CHECK: aramo-sign-api|aramo-sign-mcp
   expires_at     DateTime  @db.Timestamptz
   used_at        DateTime? @db.Timestamptz
   created_at     DateTime  @default(now()) @db.Timestamptz
@@ -859,6 +866,8 @@ model SignRefreshToken {
   grant_id      String    @db.Uuid
   credential_id String    @db.Uuid
   scopes        String[]  @default([])
+  // MCP Phase 2 (R-3) — the audience of the access tokens this refresh token issues.
+  audience      String    @default("aramo-sign-api") // CHECK: aramo-sign-api|aramo-sign-mcp
   expires_at    DateTime  @db.Timestamptz
   used_at       DateTime? @db.Timestamptz
   revoked_at    DateTime? @db.Timestamptz
@@ -868,6 +877,38 @@ model SignRefreshToken {
   credential SignCredential @relation(fields: [credential_id], references: [id])
 
   @@index([grant_id], map: "SignRefreshToken_grant_idx")
+  @@schema("sign")
+}
+
+/// MCP Phase 2 (R-7) — a single-use confirmation for an agent's send / void (digest only, 10 minutes).
+model SignAgentConfirmation {
+  id          String    @id @db.Uuid
+  token_hash  String    @unique(map: "SignAgentConfirmation_token_hash_key")
+  tenant_id   String    @db.Uuid
+  user_id     String    @db.Uuid
+  envelope_id String    @db.Uuid
+  action      String // CHECK: SEND|VOID
+  revision    Int
+  reason      String?
+  expires_at  DateTime  @db.Timestamptz
+  used_at     DateTime? @db.Timestamptz
+  created_at  DateTime  @default(now()) @db.Timestamptz
+
+  @@index([expires_at], map: "SignAgentConfirmation_expires_idx")
+  @@schema("sign")
+}
+
+/// MCP Phase 2 (R-8) — a 10-minute link to one envelope's signed copy (digest only).
+model SignAgentDownloadLink {
+  id          String   @id @db.Uuid
+  token_hash  String   @unique(map: "SignAgentDownloadLink_token_hash_key")
+  tenant_id   String   @db.Uuid
+  user_id     String   @db.Uuid
+  envelope_id String   @db.Uuid
+  expires_at  DateTime @db.Timestamptz
+  created_at  DateTime @default(now()) @db.Timestamptz
+
+  @@index([expires_at], map: "SignAgentDownloadLink_expires_idx")
   @@schema("sign")
 }
 

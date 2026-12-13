@@ -50,13 +50,29 @@ export class SignApiGuard implements CanActivate {
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const req = context.switchToHttp().getRequest<SignApiRequest>();
-    const requestId = req.requestId ?? 'unknown';
-    const m = /^Bearer\s+(sgt_[A-Za-z0-9_-]{20,})$/.exec(req.header('authorization') ?? '');
+    const http = context.switchToHttp();
+    const res = typeof http.getResponse === 'function' ? http.getResponse<Response>() : undefined;
+    const resolved = await this.resolve(req.header('authorization'), req.requestId ?? 'unknown', { audience: SIGN_API_AUDIENCE, feature: SIGN_API_FEATURE, res });
+    req.authContext = resolved.authContext;
+    req.signIntegration = resolved.integration;
+    return true;
+  }
+
+  // The ONE token rule (Public API Phase 1; MCP Phase 2 R-3): an opaque Sign token for ONE
+  // audience, its credential / installation / application ACTIVE, the tenant holding `sign`,
+  // a third-party application switched on and in the plan for `feature`, and the limits.
+  // /v1/sign/api uses the API audience; /mcp the MCP audience (the same rule, never both).
+  async resolve(
+    authorization: string | undefined,
+    requestId: string,
+    opts: { audience: string; feature: string; res?: Response | undefined; perGrantLimit?: number },
+  ): Promise<{ authContext: AuthContextType; integration: SignIntegrationContext; grant_id: string | null }> {
+    const m = /^Bearer\s+(sgt_[A-Za-z0-9_-]{20,})$/.exec(authorization ?? '');
     if (m === null || m[1] === undefined) throw unauthorized(requestId, 'missing_or_malformed_token');
     const row = await this.repo.findTokenByHash(digest(m[1]));
     const now = new Date();
     if (row === null) throw unauthorized(requestId, 'unknown_token');
-    if (row.audience !== SIGN_API_AUDIENCE) throw unauthorized(requestId, 'wrong_audience');
+    if (row.audience !== opts.audience) throw unauthorized(requestId, 'wrong_audience');
     if (row.revoked_at !== null) throw unauthorized(requestId, 'token_revoked');
     if (row.expires_at <= now) throw unauthorized(requestId, 'token_expired');
     if (row.credential.status !== 'ACTIVE' || (row.credential.expires_at !== null && row.credential.expires_at <= now)) {
@@ -71,32 +87,34 @@ export class SignApiGuard implements CanActivate {
     }
     // Public API Phase 1 (R-7, R-9) — a third-party application needs the switch and the plan
     // on every call, so a plan change or switching off takes effect at once.
-    await this.gate.assertThirdParty(inst.application.kind, row.tenant_id, SIGN_API_FEATURE, requestId);
-    // Public API Phase 1 (R-5) — per-installation limit.
-    const http = context.switchToHttp();
-    await this.limiter.consume(`inst:${inst.id}`, SIGN_API_LIMIT_PER_MINUTE, requestId, typeof http.getResponse === 'function' ? http.getResponse<Response>() : undefined);
+    await this.gate.assertThirdParty(inst.application.kind, row.tenant_id, opts.feature, requestId);
+    // Public API Phase 1 (R-5) — per-installation limit; MCP Phase 2 (R-12) — and per user grant.
+    await this.limiter.consume(`inst:${inst.id}`, SIGN_API_LIMIT_PER_MINUTE, requestId, opts.res);
+    if (opts.perGrantLimit !== undefined && row.grant_id !== null) await this.limiter.consume(`grant:${row.grant_id}`, opts.perGrantLimit, requestId, opts.res);
     if (row.grant_id !== null) void this.grants.touchGrant(row.grant_id).catch(() => undefined);
-    req.authContext = {
-      sub: row.subject_id,
-      consumer_type: 'sign',
-      actor_kind: row.mode === 'USER' ? 'user' : 'service_account',
-      tenant_id: row.tenant_id,
-      scopes: [...row.scopes],
-      iat: Math.floor(row.created_at.getTime() / 1000),
-      exp: Math.floor(row.expires_at.getTime() / 1000),
+    return {
+      grant_id: row.grant_id ?? null,
+      authContext: {
+        sub: row.subject_id,
+        consumer_type: 'sign',
+        actor_kind: row.mode === 'USER' ? 'user' : 'service_account',
+        tenant_id: row.tenant_id,
+        scopes: [...row.scopes],
+        iat: Math.floor(row.created_at.getTime() / 1000),
+        exp: Math.floor(row.expires_at.getTime() / 1000),
+      },
+      integration: {
+        application_key: inst.application.key,
+        application_kind: inst.application.kind,
+        installation_id: inst.id,
+        mode: row.mode as 'USER' | 'APPLICATION',
+        external_actor: row.external_actor,
+        external_role: row.external_role,
+        grant_kind: row.grant_kind === 'EVENT_ARTIFACT' ? 'EVENT_ARTIFACT' : 'STANDARD',
+        bound_envelope_id: row.envelope_id,
+        application_id: inst.application.id,
+      },
     };
-    req.signIntegration = {
-      application_key: inst.application.key,
-      application_kind: inst.application.kind,
-      installation_id: inst.id,
-      mode: row.mode as 'USER' | 'APPLICATION',
-      external_actor: row.external_actor,
-      external_role: row.external_role,
-      grant_kind: row.grant_kind === 'EVENT_ARTIFACT' ? 'EVENT_ARTIFACT' : 'STANDARD',
-      bound_envelope_id: row.envelope_id,
-      application_id: inst.application.id,
-    };
-    return true;
   }
 }
 

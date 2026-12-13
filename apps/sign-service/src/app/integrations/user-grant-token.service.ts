@@ -1,12 +1,15 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { AramoError } from '@aramo/common';
 import { JwtAuthGuard, type AuthContextType } from '@aramo/auth';
 import { AuthorizationVersionService } from '@aramo/identity';
 import { SignIntegrationRepository, SignUserGrantRepository, type UserGrantWithApp } from '@aramo/sign';
 
+import { SignClientMetadataResolver } from '../mcp/client-metadata.js';
+
 import {
   SIGN_ACCESS_TOKEN_TTL_SECONDS,
   SIGN_API_AUDIENCE,
+  SIGN_MCP_AUDIENCE,
   SIGN_REFRESH_TOKEN_IDLE_SECONDS,
   digest,
   newAccessToken,
@@ -15,7 +18,7 @@ import {
   secretMatches,
 } from './credentials.js';
 import { effectiveAuthority } from './effective-authority.js';
-import { SIGN_API_FEATURE, SignPublicApiGate } from './public-api.gate.js';
+import { SIGN_API_FEATURE, SIGN_MCP_FEATURE, SignPublicApiGate } from './public-api.gate.js';
 
 // Aramo-Sign-Public-API-Phase-1-Directive-v1_0-LOCKED R-2 — the token-endpoint grants that
 // act for a user who allowed an application on the consent page:
@@ -72,11 +75,14 @@ export class SignUserGrantTokenService {
     private readonly gate: SignPublicApiGate,
     private readonly jwt: JwtAuthGuard,
     private readonly versions: AuthorizationVersionService,
+    // MCP Phase 2 (R-2) — Client ID Metadata Documents (allowlisted hosts only).
+    @Optional() private readonly clientMetadata?: SignClientMetadataResolver,
   ) {}
 
   private async client(req: UserGrantTokenRequest, requestId: string) {
     const client_id = str(req.client_id, 200);
     if (client_id === undefined) throw invalidClient(requestId);
+    await this.clientMetadata?.ensure(client_id);
     const cred = await this.grants.findCredentialWithApplication(client_id);
     const now = new Date();
     if (cred === null || cred.status !== 'ACTIVE' || (cred.expires_at !== null && cred.expires_at <= now) || cred.application.status !== 'ACTIVE') {
@@ -96,6 +102,8 @@ export class SignUserGrantTokenService {
     const now = new Date();
     let grant: UserGrantWithApp;
     let scopes: string[];
+    // MCP Phase 2 (R-3) — the audience follows the grant's resource (code → refresh → access).
+    let audience: string = SIGN_API_AUDIENCE;
 
     if (req.grant_type === GRANT_AUTHORIZATION_CODE) {
       const code = str(req.code, 200);
@@ -110,6 +118,7 @@ export class SignUserGrantTokenService {
       }
       grant = r.grant;
       scopes = r.code.scopes;
+      audience = r.code.audience ?? SIGN_API_AUDIENCE;
     } else if (req.grant_type === GRANT_REFRESH_TOKEN) {
       const token = str(req.refresh_token, 200);
       if (token === undefined) throw refuse('VALIDATION_ERROR', 400, 'invalid_request', requestId, 'refresh_token is required');
@@ -121,6 +130,7 @@ export class SignUserGrantTokenService {
       if (r.previous.credential_id !== cred.id) throw invalidGrant(requestId);
       grant = r.grant;
       scopes = r.previous.scopes;
+      audience = r.previous.audience ?? SIGN_API_AUDIENCE;
       if (req.scope !== undefined) {
         if (typeof req.scope !== 'string' || req.scope.length > 1000) throw refuse('VALIDATION_ERROR', 400, 'invalid_scope', requestId, 'scope must be a space-separated string');
         const narrowed = req.scope.trim().split(/\s+/).filter((s) => s !== '');
@@ -135,7 +145,7 @@ export class SignUserGrantTokenService {
     if (cred.installation_id !== null && cred.installation_id !== grant.installation_id) throw invalidGrant(requestId);
     const installation = await this.integrations.findInstallationById(grant.installation_id);
     if (installation === null || installation.status !== 'ACTIVE' || installation.tenant_id !== grant.tenant_id) throw invalidGrant(requestId);
-    await this.gate.assertThirdParty(cred.application.kind, grant.tenant_id, SIGN_API_FEATURE, requestId);
+    await this.gate.assertThirdParty(cred.application.kind, grant.tenant_id, audience === SIGN_MCP_AUDIENCE ? SIGN_MCP_FEATURE : SIGN_API_FEATURE, requestId);
 
     // The user's CURRENT Sign authority: a removed role narrows (or ends) the application's access.
     const current = await this.currentUserSignScopes(grant.tenant_id, grant.user_id, requestId);
@@ -157,7 +167,7 @@ export class SignUserGrantTokenService {
       external_actor: null,
       external_role: null,
       scopes: effective,
-      audience: SIGN_API_AUDIENCE,
+      audience,
       expires_at: new Date(now.getTime() + SIGN_ACCESS_TOKEN_TTL_SECONDS * 1000),
       grant_id: grant.id,
     });
@@ -168,6 +178,7 @@ export class SignUserGrantTokenService {
       credential_id: cred.id,
       scopes: effective,
       expires_at: new Date(now.getTime() + SIGN_REFRESH_TOKEN_IDLE_SECONDS * 1000),
+      audience,
     });
     await this.grants.touchGrant(grant.id).catch(() => undefined);
     await this.integrations.touchCredential(cred.id).catch(() => undefined);

@@ -99,9 +99,13 @@ export const FEATURE_AVAILABILITY: Readonly<Record<string, FeatureAvailability>>
   // Aramo-Sign-Public-API-Phase-1-Directive-v1_0-LOCKED R-7 — the public API and webhooks for
   // other applications. AVAILABLE as built; no plan includes them until the PO entitles plans
   // in the CCP console, and third-party use also needs SIGN_PUBLIC_API_ENABLED=1 (R-9).
-  // Aramo's own applications are exempt. `sign.mcp` is reserved for Phase 2.
+  // Aramo's own applications are exempt.
   'sign.api': 'AVAILABLE',
   'sign.webhooks': 'AVAILABLE',
+  // Aramo-Sign-MCP-Phase-2-Directive-v1_0-LOCKED R-12 — AI assistants over MCP (Personal and Business).
+  // No plan includes it until the PO entitles plans in the CCP console; it also needs
+  // SIGN_PUBLIC_API_ENABLED=1.
+  'sign.mcp': 'AVAILABLE',
 };
 
 // SIGN-FREE-PARITY-1 Amendment A1 (LOCKED ce3c3eff) — PREVIEW. A key listed here stays

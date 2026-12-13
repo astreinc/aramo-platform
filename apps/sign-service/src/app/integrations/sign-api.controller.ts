@@ -13,7 +13,7 @@ import { type CreateBody, type ListQuery, SignApiService } from './sign-api.serv
 import { SignApiBoundary, type SignApiRequest, type SignIntegrationContext } from './sign-api.guard.js';
 import { SignTokenService, type TokenRequest } from './sign-token.service.js';
 import { SIGN_TOKEN_LIMIT_PER_MINUTE, SignApiRateLimiter } from './rate-limit.js';
-import { SignUserGrantTokenService } from './user-grant-token.service.js';
+import { GRANT_AUTHORIZATION_CODE, GRANT_REFRESH_TOKEN, SignUserGrantTokenService } from './user-grant-token.service.js';
 
 // Sign Unified Product S-4 (directive §4.4) — the Sign token endpoint and the Sign
 // API. First-party exposure first (D-13): these routes are served by sign-service
@@ -32,6 +32,19 @@ function withBasicAuth(body: TokenRequest, authorization: string | undefined): T
   const i = decoded.indexOf(':');
   if (i <= 0) return body;
   return { ...body, client_id: decodeURIComponent(decoded.slice(0, i)), client_secret: decodeURIComponent(decoded.slice(i + 1)) };
+}
+
+// RFC 6749 §5.2 — { error, error_description } with the HTTP status of the refusal.
+async function oauthErrors<T>(res: Response, fn: () => Promise<T>): Promise<T | Record<string, unknown>> {
+  try {
+    return await fn();
+  } catch (e) {
+    if (!(e instanceof AramoError)) throw e;
+    const reason = typeof e.context.details?.['reason'] === 'string' ? (e.context.details['reason'] as string) : 'invalid_request';
+    res.status(e.statusCode);
+    if (e.statusCode === 401) res.setHeader('WWW-Authenticate', 'Basic realm="aramo-sign"');
+    return { error: reason, error_description: e.message, details: { reason }, request_id: e.context.requestId };
+  }
 }
 
 @Controller('v1/sign/oauth')
@@ -56,14 +69,22 @@ export class SignOAuthController {
     if (typeof req.client_id === 'string' && req.client_id.length > 0 && req.client_id.length <= 200) {
       await this.limiter.consume(`client:${req.client_id}`, SIGN_TOKEN_LIMIT_PER_MINUTE, requestId, res);
     }
+    // MCP Phase 2 (R-3) — the user-grant flows answer errors in RFC 6749 §5.2 form (OAuth clients
+    // read `error` as a string), keeping details.reason. Other grants keep the Aramo envelope.
+    if (req.grant_type === GRANT_AUTHORIZATION_CODE || req.grant_type === GRANT_REFRESH_TOKEN) return oauthErrors(res, () => this.tokens.issue(req, requestId));
     return this.tokens.issue(req, requestId);
   }
 
   // Public API Phase 1 (R-2) — RFC 7009 token revocation.
   @Post('revoke')
   @HttpCode(HttpStatus.OK)
-  revoke(@Body() body: TokenRequest & { token?: unknown }, @Headers('authorization') authorization: string | undefined, @RequestId() requestId: string) {
-    return this.userGrants.revoke(withBasicAuth(body ?? {}, authorization), requestId);
+  revoke(
+    @Body() body: TokenRequest & { token?: unknown },
+    @Headers('authorization') authorization: string | undefined,
+    @RequestId() requestId: string,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    return oauthErrors(res, () => this.userGrants.revoke(withBasicAuth(body ?? {}, authorization), requestId));
   }
 }
 

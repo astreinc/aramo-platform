@@ -13,7 +13,8 @@ import { Btn, ErrorBox, Loading } from '../ui';
 // chooses Allow or Cancel. The server re-checks everything on the decision and says where the
 // browser goes next (the application's redirect URI with a code, or access_denied).
 
-const PARAMS = ['response_type', 'client_id', 'redirect_uri', 'scope', 'state', 'code_challenge', 'code_challenge_method'] as const;
+// MCP Phase 2 (R-3) — `resource` (RFC 8707) is carried too: it decides the tokens' audience.
+const PARAMS = ['response_type', 'client_id', 'redirect_uri', 'scope', 'state', 'code_challenge', 'code_challenge_method', 'resource'] as const;
 
 export function OAuthConsentPage() {
   const { search } = useLocation();

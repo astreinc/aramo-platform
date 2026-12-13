@@ -20,6 +20,8 @@ const TARGET = resolve(ROOT, 'openapi', 'sign-public.yaml');
 // R-8 — the same reference served by the web app at sign.aramo.ai/developers/.
 const WEB_YAML = resolve(ROOT, 'apps', 'sign-web', 'public', 'developers', 'openapi.yaml');
 const WEB_OPERATIONS = resolve(ROOT, 'apps', 'sign-web', 'public', 'developers', 'operations.json');
+// MCP Phase 2 (R-14) — the MCP tools, generated from the one tool module.
+const WEB_MCP_TOOLS = resolve(ROOT, 'apps', 'sign-web', 'public', 'developers', 'mcp-tools.json');
 const PUBLIC_TAG = 'platform';
 const METHODS = ['get', 'put', 'post', 'patch', 'delete'] as const;
 
@@ -108,6 +110,14 @@ export function operations(doc: Json): { method: string; path: string; summary: 
   return out;
 }
 
+async function mcpTools(): Promise<string> {
+  const mod = (await import(resolve(ROOT, 'apps', 'sign-service', 'src', 'app', 'mcp', 'mcp-tools.ts'))) as {
+    MCP_TOOLS: readonly { name: string; title: string; description: string; destructive: boolean }[];
+  };
+  const tools = mod.MCP_TOOLS.map((t) => ({ name: t.name, title: t.title, description: t.description, asks_first: t.destructive }));
+  return `${JSON.stringify(tools, null, 2)}\n`;
+}
+
 function render(): { yaml: string; ops: string } {
   const source = parseYaml(readFileSync(SOURCE, 'utf8')) as Json;
   const doc = derive(source);
@@ -131,6 +141,7 @@ if ((process.argv[1] ?? '').endsWith('generate-sign-public-openapi.ts')) {
     [TARGET, out.yaml],
     [WEB_YAML, out.yaml],
     [WEB_OPERATIONS, out.ops],
+    [WEB_MCP_TOOLS, await mcpTools()],
   ];
   if (process.argv.includes('--check')) {
     const stale = files.filter(([p, body]) => read(p) !== body).map(([p]) => p.slice(ROOT.length + 1));
@@ -138,7 +149,7 @@ if ((process.argv[1] ?? '').endsWith('generate-sign-public-openapi.ts')) {
       console.error(`out of date: ${stale.join(', ')} — run npm run openapi:sign-public`);
       process.exit(1);
     }
-    console.log('sign-public openapi: current (3 files)');
+    console.log(`sign-public openapi: current (${files.length} files)`);
   } else {
     mkdirSync(dirname(WEB_YAML), { recursive: true });
     for (const [p, body] of files) writeFileSync(p, body);

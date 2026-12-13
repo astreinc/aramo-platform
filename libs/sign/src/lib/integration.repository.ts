@@ -22,8 +22,11 @@ export interface InstallationGrant {
 // they go on account close, privacy deletion and user removal, with their codes and refresh
 // tokens (cascade); the access tokens issued under them are revoked. One rule, used by the
 // account-close and the convenience-purge paths.
-type GrantTx = Pick<PrismaService, 'signUserGrant' | 'signAccessToken'>;
+type GrantTx = Pick<PrismaService, 'signUserGrant' | 'signAccessToken' | 'signAgentConfirmation' | 'signAgentDownloadLink'>;
 export async function deleteUserGrantsIn(tx: GrantTx, owner: { tenant_id: string; user_id: string }, now: Date): Promise<number> {
+  // MCP Phase 2 (R-7, R-8) — the owner's pending agent confirmations and signed-copy links go too.
+  await tx.signAgentConfirmation.deleteMany({ where: owner });
+  await tx.signAgentDownloadLink.deleteMany({ where: owner });
   const grants = await tx.signUserGrant.findMany({ where: owner, select: { id: true } });
   if (grants.length === 0) return 0;
   await tx.signAccessToken.updateMany({ where: { grant_id: { in: grants.map((g) => g.id) }, revoked_at: null }, data: { revoked_at: now } });
@@ -68,6 +71,8 @@ export interface SignInstallationRow {
   integration_role: string | null;
   role_assertion_enabled: boolean;
   first_party_auto: boolean;
+  // MCP Phase 2 (R-10).
+  auto_installed: boolean;
   approved_by: string | null;
   approved_at: Date;
   revoked_by: string | null;
@@ -84,6 +89,9 @@ export interface SignCredentialRow {
   status: string;
   // Public API Phase 1 (R-2) — CONFIDENTIAL (has a secret) or PUBLIC (PKCE only).
   client_type: string;
+  // MCP Phase 2 (R-2) — this client's own redirect URIs and name.
+  redirect_uris: string[];
+  label: string | null;
   created_by: string | null;
   created_at: Date;
   expires_at: Date | null;
@@ -214,6 +222,21 @@ export class SignIntegrationRepository {
     });
   }
 
+  // MCP Phase 2 (R-10) — a Personal user's consent installs the application in their own tenant
+  // (USER mode, the application's requested permissions; recorded, revocable). A revoked
+  // installation stays revoked (null).
+  async autoInstallIfAbsent(input: { tenant_id: string; application_id: string; grants: string[] }): Promise<InstallationFull | null> {
+    const existing = await this.prisma.signInstallation.findUnique({
+      where: { tenant_id_application_id: { tenant_id: input.tenant_id, application_id: input.application_id } },
+      include: { application: true, role_mappings: true },
+    });
+    if (existing !== null) return existing.status === 'ACTIVE' ? existing : null;
+    return this.prisma.signInstallation.create({
+      data: { id: randomUUID(), tenant_id: input.tenant_id, application_id: input.application_id, status: 'ACTIVE', granted_permissions: input.grants, modes: ['USER'], auto_installed: true },
+      include: { application: true, role_mappings: true },
+    });
+  }
+
   // Creates the first-party installation only if none exists (a revoked one stays revoked).
   async createFirstPartyIfAbsent(input: { tenant_id: string; application_id: string; grants: string[]; modes: string[] }): Promise<InstallationWithApp | null> {
     const existing = await this.findInstallation(input.tenant_id, input.application_id);
@@ -272,7 +295,18 @@ export class SignIntegrationRepository {
   }
 
   // ── Credentials ────────────────────────────────────────────────────────────
-  createCredential(input: { application_id: string; installation_id: string | null; client_id: string; secret_hash: string; created_by: string | null; expires_at?: Date | null; client_type?: 'CONFIDENTIAL' | 'PUBLIC' }): Promise<SignCredentialRow> {
+  createCredential(input: {
+    application_id: string;
+    installation_id: string | null;
+    client_id: string;
+    secret_hash: string;
+    created_by: string | null;
+    expires_at?: Date | null;
+    client_type?: 'CONFIDENTIAL' | 'PUBLIC';
+    // MCP Phase 2 (R-2) — an assistant platform's own redirect URIs and name.
+    redirect_uris?: string[];
+    label?: string | null;
+  }): Promise<SignCredentialRow> {
     return this.prisma.signCredential.create({
       data: { id: randomUUID(), ...input, expires_at: input.expires_at ?? null },
     });
@@ -280,6 +314,11 @@ export class SignIntegrationRepository {
 
   findCredentialByClientId(client_id: string): Promise<(SignCredentialRow & { application: SignApplicationRow }) | null> {
     return this.prisma.signCredential.findUnique({ where: { client_id }, include: { application: true } });
+  }
+
+  // MCP Phase 2 (R-2) — a client described by its own metadata document: its redirect URIs and name.
+  async updateCredentialProfile(id: string, input: { redirect_uris: string[]; label: string | null }): Promise<void> {
+    await this.prisma.signCredential.update({ where: { id }, data: input });
   }
 
   async touchCredential(id: string): Promise<void> {
@@ -373,6 +412,7 @@ export interface SignAuthorizationCodeRow {
   redirect_uri: string;
   code_challenge: string;
   scopes: string[];
+  audience: string;
   expires_at: Date;
   used_at: Date | null;
   created_at: Date;
@@ -384,6 +424,7 @@ export interface SignRefreshTokenRow {
   grant_id: string;
   credential_id: string;
   scopes: string[];
+  audience: string;
   expires_at: Date;
   used_at: Date | null;
   revoked_at: Date | null;
@@ -416,7 +457,7 @@ export class SignUserGrantRepository {
     });
   }
 
-  async createCode(input: { code_hash: string; grant_id: string; credential_id: string; redirect_uri: string; code_challenge: string; scopes: string[]; expires_at: Date }): Promise<void> {
+  async createCode(input: { code_hash: string; grant_id: string; credential_id: string; redirect_uri: string; code_challenge: string; scopes: string[]; expires_at: Date; audience?: string }): Promise<void> {
     await this.prisma.signAuthorizationCode.create({ data: { id: randomUUID(), ...input } });
   }
 
@@ -438,7 +479,7 @@ export class SignUserGrantRepository {
     return { ok: true, code: row, grant };
   }
 
-  async createRefreshToken(input: { token_hash: string; grant_id: string; credential_id: string; scopes: string[]; expires_at: Date }): Promise<void> {
+  async createRefreshToken(input: { token_hash: string; grant_id: string; credential_id: string; scopes: string[]; expires_at: Date; audience?: string }): Promise<void> {
     await this.prisma.signRefreshToken.create({ data: { id: randomUUID(), ...input } });
   }
 
@@ -503,6 +544,62 @@ export class SignUserGrantRepository {
   async deleteExpired(now: Date): Promise<number> {
     const a = await this.prisma.signAuthorizationCode.deleteMany({ where: { expires_at: { lt: new Date(now.getTime() - 3_600_000) } } });
     const b = await this.prisma.signRefreshToken.deleteMany({ where: { expires_at: { lt: now } } });
+    return a.count + b.count;
+  }
+}
+
+// ── MCP Phase 2 (R-7, R-8) — agent confirmations and signed-copy links (digests only) ──
+
+export interface SignAgentConfirmationRow {
+  id: string;
+  token_hash: string;
+  tenant_id: string;
+  user_id: string;
+  envelope_id: string;
+  action: string;
+  revision: number;
+  reason: string | null;
+  expires_at: Date;
+  used_at: Date | null;
+  created_at: Date;
+}
+
+export interface SignAgentDownloadLinkRow {
+  id: string;
+  token_hash: string;
+  tenant_id: string;
+  user_id: string;
+  envelope_id: string;
+  expires_at: Date;
+  created_at: Date;
+}
+
+@Injectable()
+export class SignAgentRepository {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async createConfirmation(input: Omit<SignAgentConfirmationRow, 'id' | 'used_at' | 'created_at'>): Promise<void> {
+    await this.prisma.signAgentConfirmation.create({ data: { id: randomUUID(), ...input } });
+  }
+
+  // Single use: marked used in the statement that claims it.
+  async useConfirmation(token_hash: string, now: Date): Promise<SignAgentConfirmationRow | null> {
+    const claimed = await this.prisma.signAgentConfirmation.updateMany({ where: { token_hash, used_at: null, expires_at: { gt: now } }, data: { used_at: now } });
+    if (claimed.count === 0) return null;
+    return this.prisma.signAgentConfirmation.findUnique({ where: { token_hash } });
+  }
+
+  async createDownloadLink(input: Omit<SignAgentDownloadLinkRow, 'id' | 'created_at'>): Promise<void> {
+    await this.prisma.signAgentDownloadLink.create({ data: { id: randomUUID(), ...input } });
+  }
+
+  findDownloadLink(token_hash: string): Promise<SignAgentDownloadLinkRow | null> {
+    return this.prisma.signAgentDownloadLink.findUnique({ where: { token_hash } });
+  }
+
+  async deleteExpired(now: Date): Promise<number> {
+    const a = await this.prisma.signAgentConfirmation.deleteMany({ where: { expires_at: { lt: new Date(now.getTime() - 3_600_000) } } });
+    const b = await this.prisma.signAgentDownloadLink.deleteMany({ where: { expires_at: { lt: new Date(now.getTime() - 3_600_000) } } });
     return a.count + b.count;
   }
 }

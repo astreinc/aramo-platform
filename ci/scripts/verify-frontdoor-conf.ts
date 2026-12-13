@@ -106,6 +106,11 @@ const SIGN_LIMITS = new Map<string, string>([
   // Aramo-Sign-Public-API-Phase-1-Directive-v1_0-LOCKED R-5 / R-9 — the public Sign API.
   ['/v1/sign/oauth/', 'sign_api'],
   ['/v1/sign/api/', 'sign_api'],
+  // Aramo-Sign-MCP-Phase-2-Directive-v1_0-LOCKED R-1, R-3, R-12 — the MCP endpoint and OAuth discovery.
+  ['= /mcp', 'sign_mcp'],
+  ['= /.well-known/oauth-protected-resource', 'sign_api'],
+  ['= /.well-known/oauth-protected-resource/mcp', 'sign_api'],
+  ['= /.well-known/oauth-authorization-server', 'sign_api'],
   ['/auth/', 'sign_auth'],
   ['/auth/native/', 'sign_native_auth'],
 ]);
