@@ -568,6 +568,313 @@ paths:
           $ref: 'common.yaml#/components/responses/NotFound'
       security: []
 
+  # ── Aramo-Org-Microsoft-SharePoint-Phase-3-Directive-v1_0-LOCKED R-1 … R-4 (Phase 3b) ──
+  # The organization's Microsoft 365 connection (org-service). Consumers `org` (Org Home) or
+  # `sign` (Sign Settings); BUSINESS organizations only (403 INSUFFICIENT_PERMISSIONS
+  # `not_business`); every write needs `tenant:admin:integrations` and ORG_MICROSOFT_ENABLED=1
+  # (503 ORG_MICROSOFT_NOT_AVAILABLE `not_available`). The tenant is always the caller's own.
+  /v1/org/microsoft:
+    get:
+      operationId: getOrgMicrosoftStatus
+      summary: The organization's Microsoft 365 connection, whether it is available, and whether the caller may manage it.
+      description: |
+        Readable by any member of a BUSINESS organization. `available` is false while
+        ORG_MICROSOFT_ENABLED is unset ("Not available yet"); `can_manage` is true when the caller
+        holds `tenant:admin:integrations` (owners and admins).
+      responses:
+        '200':
+          description: The status.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgMicrosoftStatusResponse'
+        '401':
+          $ref: 'common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: 'common.yaml#/components/responses/Forbidden'
+      security:
+        - BearerAuth: []
+  /v1/org/microsoft/connect:
+    post:
+      operationId: connectOrgMicrosoft
+      summary: Start the Microsoft admin consent for the "Aramo" app (Sites.Selected).
+      description: |
+        Returns the admin consent URL
+        (`https://login.microsoftonline.com/organizations/v2.0/adminconsent?client_id=…&scope=https://graph.microsoft.com/Sites.Selected&redirect_uri=…&state=…`).
+        The state is single-use, bound to the organization and the admin, and lasts 10 minutes.
+        Requires `tenant:admin:integrations`.
+      responses:
+        '200':
+          description: The consent URL to open.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgMicrosoftConnectResponse'
+        '401':
+          $ref: 'common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: 'common.yaml#/components/responses/Forbidden'
+        '409':
+          description: '`ORG_MICROSOFT_CONFLICT` with `details.reason` `already_connected`.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/OrgMicrosoftNotAvailable'
+      security:
+        - BearerAuth: []
+  /v1/org/microsoft/callback:
+    get:
+      operationId: orgMicrosoftCallback
+      security: []
+      summary: The ONE fixed Microsoft redirect URI (admin consent and the one-time delegated site grant / removal).
+      description: |
+        `https://sign.aramo.ai/v1/org/microsoft/callback`. Not authenticated by a session: Microsoft
+        redirects the browser here and the single-use state authenticates the request. Always
+        answers 302 to the panel page the admin started from (Sign Settings → Integrations, or Org
+        Home on the organization's Aramo address) with
+        `?microsoft=connected|site_granted|site_removed|cancelled|error` and, on failure,
+        `&reason=consent_denied|state_invalid|state_expired|tenant_mismatch|not_business|not_available|not_connected|site_not_found|site_not_in_tenant|grant_failed|ms_tenant_already_connected`.
+        No token and no state is ever put in the redirect.
+      parameters:
+        - name: state
+          in: query
+          required: false
+          schema: { type: string }
+        - name: admin_consent
+          in: query
+          required: false
+          schema: { type: string }
+        - name: tenant
+          in: query
+          required: false
+          schema: { type: string }
+        - name: code
+          in: query
+          required: false
+          schema: { type: string }
+        - name: error
+          in: query
+          required: false
+          schema: { type: string }
+      responses:
+        '302':
+          description: Redirect to the panel page with the outcome.
+          headers:
+            Location:
+              schema: { type: string, format: uri }
+  /v1/org/microsoft/products:
+    patch:
+      operationId: setOrgMicrosoftProducts
+      summary: Choose the Aramo products that may use the connection (Sign; the ATS is "Coming later").
+      description: Requires `tenant:admin:integrations` and a CONNECTED connection. Answers the status after the change.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrgMicrosoftProductsRequest'
+      responses:
+        '200':
+          description: The status after the change.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgMicrosoftStatusResponse'
+        '400':
+          $ref: 'common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: 'common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: 'common.yaml#/components/responses/Forbidden'
+        '409':
+          description: '`ORG_MICROSOFT_CONFLICT` with `details.reason` `not_connected`.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/OrgMicrosoftNotAvailable'
+      security:
+        - BearerAuth: []
+  /v1/org/microsoft/sites:
+    post:
+      operationId: addOrgMicrosoftSite
+      summary: Add a SharePoint site — returns the admin's one-time delegated sign-in that makes the per-site grant.
+      description: |
+        The URL must be an https `*.sharepoint.com` site address (400 `VALIDATION_ERROR`
+        `site_not_found` otherwise). After the sign-in (delegated Sites.FullControl.All, PKCE) Aramo
+        resolves the site, grants the "Aramo" app `write` on it (Sites.Selected) and discards the
+        delegated token — it is never stored. `site.site_id` is empty until that resolution.
+        Requires `tenant:admin:integrations` and a CONNECTED connection.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrgMicrosoftAddSiteRequest'
+      responses:
+        '200':
+          description: The sign-in URL and the site as pasted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgMicrosoftSiteSignInResponse'
+        '400':
+          $ref: 'common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: 'common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: 'common.yaml#/components/responses/Forbidden'
+        '409':
+          description: '`ORG_MICROSOFT_CONFLICT` with `details.reason` `not_connected`.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/OrgMicrosoftNotAvailable'
+      security:
+        - BearerAuth: []
+  /v1/org/microsoft/sites/{site_id}:
+    delete:
+      operationId: removeOrgMicrosoftSite
+      summary: Remove a SharePoint site — revoked in Aramo at once; the one-time sign-in removes the grant in Microsoft too.
+      description: |
+        Aramo stops using the site immediately. `sign_in_url` removes the "Aramo" app permission in
+        Microsoft; if the admin skips it, `manual_removal` tells them how to remove it themselves.
+        Requires `tenant:admin:integrations`.
+      parameters:
+        - name: site_id
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '^[A-Za-z0-9.,_-]{1,400}$'
+      responses:
+        '200':
+          description: Revoked in Aramo.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgMicrosoftRemoveSiteResponse'
+        '400':
+          $ref: 'common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: 'common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: 'common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: 'common.yaml#/components/responses/NotFound'
+        '409':
+          description: '`ORG_MICROSOFT_CONFLICT` with `details.reason` `not_connected`.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/OrgMicrosoftNotAvailable'
+      security:
+        - BearerAuth: []
+  /v1/org/microsoft/disconnect:
+    post:
+      operationId: disconnectOrgMicrosoft
+      summary: Disconnect Microsoft 365 — REVOKED, all use stops; Aramo cannot remove the Entra consent itself.
+      description: Requires `tenant:admin:integrations` and a CONNECTED connection.
+      responses:
+        '200':
+          description: Disconnected, with the manual Entra steps.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgMicrosoftDisconnectResponse'
+        '401':
+          $ref: 'common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: 'common.yaml#/components/responses/Forbidden'
+        '409':
+          description: '`ORG_MICROSOFT_CONFLICT` with `details.reason` `not_connected`.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/OrgMicrosoftNotAvailable'
+      security:
+        - BearerAuth: []
+  /internal/org/microsoft/token:
+    post:
+      operationId: mintOrgMicrosoftToken
+      security: []
+      summary: An app-only Microsoft Graph token for an organization — called by sign-service only (Phase 3 LOCKED R-4).
+      description: >
+        Private-network service-to-service call; nginx exposes no /internal/ location. Every request
+        carries `X-Aramo-Org-S2S-Timestamp` (unix seconds) and `X-Aramo-Org-S2S-Signature`: base64
+        HMAC-SHA256, keyed by ORG_S2S_SIGNING_SECRET, over the newline-joined canonical string
+        `aramo-org-s2s-v1`, the upper-case method, the exact path, the normalized query and the
+        timestamp, verified in constant time within ±300s. The JSON body is bound by the signed
+        `body_sha256` query parameter (sha256 hex of the key-sorted canonical JSON body); a body
+        that does not match is refused (401). The token is minted with client credentials and the
+        "Aramo" app certificate, only for a CONNECTED connection with `sign_enabled`, and cached in
+        org-service memory until a minute before it expires. Never logged, never stored.
+      parameters:
+        - name: body_sha256
+          in: query
+          required: true
+          schema:
+            type: string
+            pattern: '^[0-9a-f]{64}$'
+        - name: X-Aramo-Org-S2S-Timestamp
+          in: header
+          required: true
+          description: Unix epoch seconds when the request was signed. Rejected if outside ±300s of now.
+          schema:
+            type: string
+        - name: X-Aramo-Org-S2S-Signature
+          in: header
+          required: true
+          description: base64(HMAC-SHA256(secret, canonical aramo-org-s2s-v1 string)).
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrgMicrosoftTokenRequest'
+      responses:
+        '200':
+          description: 'The app-only token (Cache-Control no-store).'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgMicrosoftTokenResponse'
+        '400':
+          description: "body_sha256 missing, or the body is not { tenant_id, product: sign } (VALIDATION_ERROR)."
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing, malformed, stale or invalid signature, or a body that does not match body_sha256 (AUTH_REQUIRED).
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '409':
+          description: '`ORG_MICROSOFT_CONFLICT` with `details.reason` `not_connected` or `product_not_enabled`.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '503':
+          description: '`ORG_MICROSOFT_NOT_AVAILABLE` (`not_available`), or `ORG_SERVICE_UNAVAILABLE` (request authentication not configured, or Microsoft did not issue a token: `microsoft_unreachable`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+
   # ── CONTACTS-1 (C-1) — ATS Contacts ──
   # Contact authority is ATS (`contact` schema, libs/contact). Every route is
   # tenant-scoped and D4b visibility-scoped: a contact whose company is outside
@@ -583,6 +890,109 @@ components:
       scheme: bearer
       bearerFormat: JWT
   schemas:
+    # ── Phase 3b — the organization Microsoft 365 connection (v1 contracts, libs/org-connections) ──
+    OrgSharePointSite:
+      type: object
+      additionalProperties: false
+      required: [site_id, site_url, display_name, granted, granted_at, revoked_at]
+      properties:
+        site_id: { type: string }
+        site_url: { type: string }
+        display_name: { type: string }
+        granted:
+          type: boolean
+          description: True while the per-site Sites.Selected grant stands (revoked_at is null).
+        granted_at: { type: [string, 'null'], format: date-time }
+        revoked_at: { type: [string, 'null'], format: date-time }
+    OrgMicrosoftConnection:
+      type: object
+      additionalProperties: false
+      required: [status, ms_tenant_id, sign_enabled, ats_enabled, sites]
+      properties:
+        status:
+          type: string
+          enum: [PENDING, CONNECTED, REVOKED]
+        ms_tenant_id: { type: [string, 'null'] }
+        sign_enabled: { type: boolean }
+        ats_enabled:
+          type: boolean
+          description: Stored, not read in Phase 3 (D-8).
+        sites:
+          type: array
+          items:
+            $ref: '#/components/schemas/OrgSharePointSite'
+    OrgMicrosoftStatusResponse:
+      type: object
+      additionalProperties: false
+      required: [available, can_manage, connection]
+      properties:
+        available: { type: boolean }
+        can_manage: { type: boolean }
+        connection:
+          oneOf:
+            - $ref: '#/components/schemas/OrgMicrosoftConnection'
+            - type: 'null'
+    OrgMicrosoftConnectResponse:
+      type: object
+      additionalProperties: false
+      required: [consent_url]
+      properties:
+        consent_url: { type: string, format: uri }
+    OrgMicrosoftProductsRequest:
+      type: object
+      additionalProperties: false
+      required: [sign_enabled]
+      properties:
+        sign_enabled: { type: boolean }
+    OrgMicrosoftAddSiteRequest:
+      type: object
+      additionalProperties: false
+      required: [site_url]
+      properties:
+        site_url: { type: string, maxLength: 2000 }
+    OrgMicrosoftSiteSignInResponse:
+      type: object
+      additionalProperties: false
+      required: [sign_in_url, site]
+      properties:
+        sign_in_url: { type: string, format: uri }
+        site:
+          type: object
+          additionalProperties: false
+          required: [site_id, site_url, display_name]
+          properties:
+            site_id: { type: string }
+            site_url: { type: string }
+            display_name: { type: string }
+    OrgMicrosoftRemoveSiteResponse:
+      type: object
+      additionalProperties: false
+      required: [revoked, sign_in_url, manual_removal]
+      properties:
+        revoked: { type: boolean, enum: [true] }
+        sign_in_url: { type: string, format: uri }
+        manual_removal: { type: string }
+    OrgMicrosoftDisconnectResponse:
+      type: object
+      additionalProperties: false
+      required: [status, manual_removal]
+      properties:
+        status: { type: string, enum: [REVOKED] }
+        manual_removal: { type: string }
+    OrgMicrosoftTokenRequest:
+      type: object
+      additionalProperties: false
+      required: [tenant_id, product]
+      properties:
+        tenant_id: { type: string, format: uuid }
+        product: { type: string, enum: [sign] }
+    OrgMicrosoftTokenResponse:
+      type: object
+      additionalProperties: false
+      required: [access_token, expires_at]
+      properties:
+        access_token: { type: string }
+        expires_at: { type: string, format: date-time }
     # Domain-Enforcement P2b + P3 — domain verification views.
     SubdomainAvailability:
       type: object
@@ -693,3 +1103,10 @@ components:
         domain_claim_conflict:
           type: boolean
     # ── TIP-E2E INC-3 — Manual Technical Screening (ARAMO-TIP-E2E-INC-3-v1.0-LOCKED §4/§9) ──
+  responses:
+    OrgMicrosoftNotAvailable:
+      description: '`ORG_MICROSOFT_NOT_AVAILABLE` (`not_available`) — ORG_MICROSOFT_ENABLED is unset on org-service.'
+      content:
+        application/json:
+          schema:
+            $ref: 'common.yaml#/components/schemas/ErrorResponse'
