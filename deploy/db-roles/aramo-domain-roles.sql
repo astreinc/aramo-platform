@@ -26,8 +26,13 @@
 --                      M-2 / D-c): the schemas the organization administration used under the
 --                      ATS login — identity (organization data it now writes), auth_storage
 --                      (session revoke on user removal), entitlement, subscription and metering
---                      (seat limit, product availability). No sign, no ATS schemas. Phase 3b adds
---                      its own schema org_integration to this list.
+--                      (seat limit, product availability). No sign, no ATS schemas. Phase 3b (R-1,
+--                      D-c): plus its OWN schema org_integration, read-write (the only writer).
+--
+-- org_integration (Phase 3 R-1 / R-4): aramo_org_rw read-write; aramo_sign_rw SELECT ONLY (the
+-- in-process read port OrgMicrosoftReaderV1), granted by the separate $sign_org_read$ block below, so
+-- the plan's full-DML grant never reaches it; NO other role (it is in every all_except list, and no
+-- PUBLIC privilege). The postcondition block verifies all of this.
 --
 -- The migration owner keeps ownership of every object; no group role owns or can ALTER/DROP
 -- anything. Table privileges are SELECT, INSERT, UPDATE, DELETE (no TRUNCATE, REFERENCES or
@@ -52,11 +57,11 @@ DECLARE
   app_schemas TEXT[];
   s TEXT;
   plan JSONB := jsonb_build_object(
-    'aramo_ats_rw',      jsonb_build_object('mode', 'all_except', 'schemas', jsonb_build_array('sign', 'intelligence')),
+    'aramo_ats_rw',      jsonb_build_object('mode', 'all_except', 'schemas', jsonb_build_array('sign', 'intelligence', 'org_integration')),
     'aramo_sign_rw',     jsonb_build_object('mode', 'only',       'schemas', jsonb_build_array('sign', 'identity', 'auth_storage', 'entitlement', 'subscription', 'metering')),
-    'aramo_auth_rw',     jsonb_build_object('mode', 'all_except', 'schemas', jsonb_build_array('sign', 'intelligence')),
-    'aramo_platform_rw', jsonb_build_object('mode', 'all_except', 'schemas', jsonb_build_array('intelligence')),
-    'aramo_org_rw',      jsonb_build_object('mode', 'only',       'schemas', jsonb_build_array('identity', 'auth_storage', 'entitlement', 'subscription', 'metering'))
+    'aramo_auth_rw',     jsonb_build_object('mode', 'all_except', 'schemas', jsonb_build_array('sign', 'intelligence', 'org_integration')),
+    'aramo_platform_rw', jsonb_build_object('mode', 'all_except', 'schemas', jsonb_build_array('intelligence', 'org_integration')),
+    'aramo_org_rw',      jsonb_build_object('mode', 'only',       'schemas', jsonb_build_array('identity', 'auth_storage', 'entitlement', 'subscription', 'metering', 'org_integration'))
   );
   role TEXT;
   listed TEXT[];
@@ -102,8 +107,27 @@ BEGIN
     REVOKE ALL ON SCHEMA sign FROM PUBLIC;
     REVOKE ALL ON ALL TABLES IN SCHEMA sign FROM PUBLIC;
   END IF;
+  -- Phase 3 R-1 — likewise org_integration (org-service's own schema).
+  IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'org_integration') THEN
+    REVOKE ALL ON SCHEMA org_integration FROM PUBLIC;
+    REVOKE ALL ON ALL TABLES IN SCHEMA org_integration FROM PUBLIC;
+  END IF;
 END
 $public$;
+
+-- Phase 3 R-4 — sign-service reads the organization's Microsoft connection in-process: SELECT ONLY
+-- on org_integration (never INSERT / UPDATE / DELETE, no sequences). The plan above revoked every
+-- privilege of aramo_sign_rw there (org_integration is not in its list), so this block re-grants
+-- exactly USAGE + SELECT on each run: idempotent, converging.
+DO $sign_org_read$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'org_integration') THEN
+    GRANT USAGE ON SCHEMA org_integration TO aramo_sign_rw;
+    GRANT SELECT ON ALL TABLES IN SCHEMA org_integration TO aramo_sign_rw;
+    EXECUTE format('ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA org_integration GRANT SELECT ON TABLES TO aramo_sign_rw', current_user);
+  END IF;
+END
+$sign_org_read$;
 
 -- Postcondition (fail loudly, never a silent partial grant): the ATS role reaches no Sign
 -- table, and the Sign role reaches every one of them.
@@ -125,6 +149,35 @@ BEGIN
      LIMIT 1;
     IF v_hit IS NOT NULL THEN
       RAISE EXCEPTION 'domain roles: wrong privileges on %', v_hit;
+    END IF;
+  END IF;
+  -- Phase 3 R-1 / R-4 — org_integration: org-service read-write on every table, Sign SELECT ONLY,
+  -- and no other role reaches the schema at all.
+  IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'org_integration') THEN
+    IF has_schema_privilege('aramo_ats_rw', 'org_integration', 'USAGE')
+       OR has_schema_privilege('aramo_auth_rw', 'org_integration', 'USAGE')
+       OR has_schema_privilege('aramo_platform_rw', 'org_integration', 'USAGE') THEN
+      RAISE EXCEPTION 'domain roles: a role other than aramo_org_rw / aramo_sign_rw has USAGE on schema org_integration';
+    END IF;
+    IF NOT has_schema_privilege('aramo_org_rw', 'org_integration', 'USAGE')
+       OR NOT has_schema_privilege('aramo_sign_rw', 'org_integration', 'USAGE') THEN
+      RAISE EXCEPTION 'domain roles: aramo_org_rw and aramo_sign_rw need USAGE on schema org_integration';
+    END IF;
+    v_hit := NULL;
+    SELECT format('%I.%I', schemaname, tablename) INTO v_hit FROM pg_tables
+     WHERE schemaname = 'org_integration'
+       AND (NOT has_table_privilege('aramo_org_rw', format('%I.%I', schemaname, tablename), 'SELECT')
+            OR NOT has_table_privilege('aramo_org_rw', format('%I.%I', schemaname, tablename), 'INSERT')
+            OR NOT has_table_privilege('aramo_org_rw', format('%I.%I', schemaname, tablename), 'UPDATE')
+            OR NOT has_table_privilege('aramo_org_rw', format('%I.%I', schemaname, tablename), 'DELETE')
+            OR NOT has_table_privilege('aramo_sign_rw', format('%I.%I', schemaname, tablename), 'SELECT')
+            OR has_table_privilege('aramo_sign_rw', format('%I.%I', schemaname, tablename), 'INSERT,UPDATE,DELETE,TRUNCATE')
+            OR has_table_privilege('aramo_ats_rw', format('%I.%I', schemaname, tablename), 'SELECT,INSERT,UPDATE,DELETE')
+            OR has_table_privilege('aramo_auth_rw', format('%I.%I', schemaname, tablename), 'SELECT,INSERT,UPDATE,DELETE')
+            OR has_table_privilege('aramo_platform_rw', format('%I.%I', schemaname, tablename), 'SELECT,INSERT,UPDATE,DELETE'))
+     LIMIT 1;
+    IF v_hit IS NOT NULL THEN
+      RAISE EXCEPTION 'domain roles: wrong org_integration privileges on %', v_hit;
     END IF;
   END IF;
 END

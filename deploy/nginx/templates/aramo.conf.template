@@ -78,6 +78,10 @@ upstream aramo_org {
   zone aramo_org 64k;
   server org-service:3005 resolve;
 }
+# Phase 3 (LOCKED) R-1 — the edge zone of the organization Microsoft 365 connection
+# (/v1/org/microsoft on the tenant and Sign hosts): an admin's panel makes a handful of calls per
+# visit; org-service decides everything else.
+limit_req_zone $binary_remote_addr zone=org_admin:10m rate=10r/s;
 
 # ── Tenant / wildcard host (tenant / wildcard host) ──────────────
 server {
@@ -184,6 +188,19 @@ server {
     proxy_pass http://aramo_org;
   }
   location = /v1/invitations/accept {
+    proxy_pass http://aramo_org;
+  }
+  # Phase 3 (LOCKED) R-1 / R-3 — the organization Microsoft 365 connection (org-service): the status
+  # read (exact) and its sub-routes (connect, products, sites, disconnect). Edge zone org_admin.
+  # The Microsoft callback is fixed on the Sign host (R-3); /internal/ is never proxied.
+  location = /v1/org/microsoft {
+    limit_req zone=org_admin burst=20 nodelay;
+    client_max_body_size 16k;
+    proxy_pass http://aramo_org;
+  }
+  location /v1/org/microsoft/ {
+    limit_req zone=org_admin burst=20 nodelay;
+    client_max_body_size 16k;
     proxy_pass http://aramo_org;
   }
   location /v1/ {
@@ -687,6 +704,26 @@ server {
   # owner chooses it from Sign Settings. EXACTLY this prefix (GET, POST, /check;
   # Aramo SSO `sign` session; tenant:admin:profile, set = owner only).
   location /v1/tenant/subdomain {
+    client_max_body_size 16k;
+    proxy_pass http://aramo_org;
+  }
+  # Phase 3 (LOCKED) R-1 / R-3 / R-9 — (k) the organization Microsoft 365 connection: Sign-only
+  # Business organizations have no Org Home, so Sign Settings manages it here (org-service, edge zone
+  # org_admin). The ONE fixed Microsoft redirect URI (admin consent and the one-time delegated site
+  # grant) is the exact callback below: ?code= is a credential, so its error lines stay out of the log.
+  location = /v1/org/microsoft {
+    limit_req zone=org_admin burst=20 nodelay;
+    client_max_body_size 16k;
+    proxy_pass http://aramo_org;
+  }
+  location /v1/org/microsoft/ {
+    limit_req zone=org_admin burst=20 nodelay;
+    client_max_body_size 16k;
+    proxy_pass http://aramo_org;
+  }
+  location = /v1/org/microsoft/callback {
+    error_log /var/log/nginx/error.log crit;  # callbacks carry ?code= (M-A7 §1)
+    limit_req zone=org_admin burst=20 nodelay;
     client_max_body_size 16k;
     proxy_pass http://aramo_org;
   }

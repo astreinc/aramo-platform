@@ -43,6 +43,10 @@
 //       associate-nothing JSON; valid input ⇒ exactly the three M-A2 §3.1 paths.
 //   (t) `/v1/sign/sender/` sets `gzip off`: nginx turns a compressed response's strong
 //       ETag into a weak W/"..." one, which sign-service refuses as If-Match (M-A3 §6).
+//   (y) Phase 3 (LOCKED) R-1 / R-3 — the organization Microsoft 365 connection: on the tenant AND
+//       the Sign host, `= /v1/org/microsoft` and `/v1/org/microsoft/` proxy to aramo_org in the
+//       org_admin edge zone; on the Sign host the fixed callback `= /v1/org/microsoft/callback`
+//       proxies to aramo_org with `error_log … crit`; no location ever proxies /internal/.
 //   (u) the session-less vendor webhooks (SIGN_VENDOR_WEBHOOKS) are proxied with the body
 //       untouched — no proxy_set_body, no sub_filter, no rewrite — because sign-service checks
 //       each vendor's signature over the raw bytes (Remaining-Work Directive §3 B1, B5).
@@ -108,6 +112,10 @@ const SIGN_LIMITS = new Map<string, string>([
   ['/v1/sign/api/', 'sign_api'],
   // Aramo-Sign-MCP-Phase-2-Directive-v1_0-LOCKED R-1, R-3, R-12 — the MCP endpoint and OAuth discovery.
   ['= /mcp', 'sign_mcp'],
+  // Phase 3 (LOCKED) R-1 — the organization Microsoft 365 connection (org-service).
+  ['= /v1/org/microsoft', 'org_admin'],
+  ['/v1/org/microsoft/', 'org_admin'],
+  ['= /v1/org/microsoft/callback', 'org_admin'],
   ['= /.well-known/oauth-protected-resource', 'sign_api'],
   ['= /.well-known/oauth-protected-resource/mcp', 'sign_api'],
   ['= /.well-known/oauth-authorization-server', 'sign_api'],
@@ -189,6 +197,9 @@ const TENANT_ORG_LOCATIONS: readonly string[] = [
   '~ ^/v1/teams/[^/]+/members(/[^/]+)?$',
   '/v1/management/edges',
   '= /v1/invitations/accept',
+  // Phase 3 (LOCKED) R-1 — the organization Microsoft 365 connection.
+  '= /v1/org/microsoft',
+  '/v1/org/microsoft/',
 ];
 
 function exactLocationBody(blockBody: string, spec: string): string | null {
@@ -293,6 +304,22 @@ function checkRepo(inputs: Inputs = readRepoInputs()): Issue[] {
     else if (!loc.includes('proxy_pass http://aramo_org;')) issues.push({ where: TEMPLATE, reason: `(x) tenant host ${path} must proxy_pass to aramo_org` });
   }
   if (/location\s+\/v1\/tenant\/settings\b[^{]*\{[^}]*aramo_org/.test(tenant.body)) issues.push({ where: TEMPLATE, reason: '(x) /v1/tenant/settings stays with ats-service' });
+
+  // (y) Phase 3 (LOCKED) R-1 / R-3 — the organization Microsoft 365 connection.
+  for (const [host, body] of [['tenant', tenant.body], ['sign', sign.body]] as const) {
+    for (const spec of ['= /v1/org/microsoft', '/v1/org/microsoft/']) {
+      const loc = exactLocationBody(body, spec) ?? '';
+      if (!loc.includes('proxy_pass http://aramo_org;')) issues.push({ where: TEMPLATE, reason: `(y) ${host} host ${spec} must proxy_pass to aramo_org` });
+      if (!/limit_req\s+zone=org_admin\s+burst=\d+\s+nodelay;/.test(loc)) issues.push({ where: TEMPLATE, reason: `(y) ${host} host ${spec} must be rate-limited in zone org_admin` });
+    }
+  }
+  {
+    const cb = exactLocationBody(sign.body, '= /v1/org/microsoft/callback') ?? '';
+    if (!cb.includes('proxy_pass http://aramo_org;')) issues.push({ where: TEMPLATE, reason: '(y) sign host = /v1/org/microsoft/callback must proxy_pass to aramo_org' });
+    if (!/error_log\s+\S+\s+crit;/.test(cb)) issues.push({ where: TEMPLATE, reason: '(y) the Microsoft callback must log at crit only (?code= is a credential)' });
+  }
+  if (!/limit_req_zone\s+\$binary_remote_addr\s+zone=org_admin:/.test(template)) issues.push({ where: TEMPLATE, reason: '(y) the org_admin limit_req_zone definition is missing' });
+  if (/location\s+[=~^]*\s*\/internal\b/.test(template)) issues.push({ where: TEMPLATE, reason: '(y) no location may expose /internal/' });
   // /v1/teams/{id}/clients is ATS (libs/company D4a): a /v1/teams PREFIX to org-service would take it.
   if (/location\s+\/v1\/teams\s*\{/.test(tenant.body)) issues.push({ where: TEMPLATE, reason: '(x) no /v1/teams prefix location: /v1/teams/{id}/clients stays with ats-service' });
 
@@ -359,6 +386,11 @@ function checkRepo(inputs: Inputs = readRepoInputs()): Issue[] {
     ['/v1/tenant/domain-verification', 'aramo_org'],
     ['/v1/domain-verification/delegate', 'aramo_org'],
     ['/v1/tenant/subdomain', 'aramo_org'],
+    // Phase 3 (LOCKED) R-1 / R-3 — the organization Microsoft 365 connection and its fixed callback
+    // (exact locations are keyed by path; the check below looks them up as `= <path>`).
+    ['/v1/org/microsoft', 'aramo_org'],
+    ['/v1/org/microsoft/', 'aramo_org'],
+    ['/v1/org/microsoft/callback', 'aramo_org'],
   ]);
   const signV1 = [...sign.body.matchAll(/location\s+[=~^]*\s*(\/v1[^\s{]*)/g)].map((m) => m[1] ?? '');
   const expected = [...SIGN_V1.keys()];
@@ -366,7 +398,7 @@ function checkRepo(inputs: Inputs = readRepoInputs()): Issue[] {
     issues.push({ where: TEMPLATE, reason: `(k) sign block must expose exactly the /v1 locations ${expected.join(', ')} (found: ${signV1.join(', ') || 'none'})` });
   } else {
     for (const [path, upstream] of SIGN_V1) {
-      const loc = exactLocationBody(sign.body, path) ?? '';
+      const loc = exactLocationBody(sign.body, path) ?? exactLocationBody(sign.body, `= ${path}`) ?? '';
       if (!loc.includes(`proxy_pass http://${upstream};`)) issues.push({ where: TEMPLATE, reason: `(k) ${path} must proxy_pass to ${upstream}` });
       if (!/client_max_body_size\s+\d+[mk];/.test(loc)) issues.push({ where: TEMPLATE, reason: `(k) ${path} must set client_max_body_size` });
     }
@@ -812,6 +844,14 @@ function mutations(): Mutation[] {
   // (x) — an organization route sent back to ats-service, or missing, must fail.
   out.push(T('org users back to ats', '(x) tenant host /v1/tenant/users must proxy_pass to aramo_org', (t) => swap(t, 'location /v1/tenant/users {\n    proxy_pass http://aramo_org;', 'location /v1/tenant/users {\n    proxy_pass http://aramo_ats;', 'users upstream')));
   out.push(T('org teams missing', '(x) tenant host must route = /v1/teams', (t) => swap(t, 'location = /v1/teams {', 'location = /v1/teamz {', 'teams location')));
+  // (y) — the organization Microsoft 365 connection.
+  out.push(T('org microsoft to ats on the tenant host', '(y) tenant host /v1/org/microsoft/ must proxy_pass to aramo_org', (t) => swap(t, 'location /v1/org/microsoft/ {\n    limit_req zone=org_admin burst=20 nodelay;\n    client_max_body_size 16k;\n    proxy_pass http://aramo_org;', 'location /v1/org/microsoft/ {\n    limit_req zone=org_admin burst=20 nodelay;\n    client_max_body_size 16k;\n    proxy_pass http://aramo_ats;', 'tenant org microsoft')));
+  out.push(T('org microsoft status unlimited on the tenant host', '(y) tenant host = /v1/org/microsoft must be rate-limited', (t) => swap(t, 'location = /v1/org/microsoft {\n    limit_req zone=org_admin burst=20 nodelay;', 'location = /v1/org/microsoft {\n    #nolimit', 'tenant status limit')));
+  out.push(T('callback logged at error level', '(y) the Microsoft callback must log at crit only', (t) => swapInLocation(t, '= /v1/org/microsoft/callback', 'error_log /var/log/nginx/error.log crit;', '#error_log default', 'callback crit')));
+  out.push(T('callback to ats', '(y) sign host = /v1/org/microsoft/callback must proxy_pass to aramo_org', (t) => swapInLocation(t, '= /v1/org/microsoft/callback', 'proxy_pass http://aramo_org;', 'proxy_pass http://aramo_ats;', 'callback upstream')));
+  out.push(T('no org_admin zone', '(y) the org_admin limit_req_zone definition is missing', (t) => swap(t, 'zone=org_admin:10m', 'zone=org_admin_gone:10m', 'org zone')));
+  out.push(T('internal exposed', '(y) no location may expose /internal/', (t) => swap(t, '  location /v1/ {\n    proxy_pass http://aramo_ats;\n  }', '  location /internal/ {\n    proxy_pass http://aramo_org;\n  }\n  location /v1/ {\n    proxy_pass http://aramo_ats;\n  }', 'internal')));
+  out.push(T('no sign callback', '(k) sign block must expose exactly', (t) => swap(t, 'location = /v1/org/microsoft/callback {', 'location = /v1/org/microsoft/callbacc {', 'sign callback')));
   out.push(T('teams prefix swallows clients', '(x) no /v1/teams prefix location', (t) => swap(t, 'location = /v1/teams {', 'location /v1/teams {', 'teams prefix')));
   // (n) — one negative per rate-limited location: drop its limit_req line.
   for (const [path, zone] of SIGN_LIMITS) {
