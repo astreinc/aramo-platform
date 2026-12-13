@@ -14,7 +14,7 @@
 // list, then joins the documents with "From Google Drive · 1.2 MB"; a refused file keeps its
 // row with the server's words and Remove, and the others still import. When every file was
 // added the flow moves on, as for any other source.
-import { CLOUD_PICKER_COPY, CLOUD_STORAGE_COPY, GOOGLE_PICKER_COPY, splitPickedFiles, type CloudPick, type CloudProviderId } from '@aramo/sign-client';
+import { CLOUD_PICKER_COPY, CLOUD_STORAGE_COPY, GOOGLE_PICKER_COPY, splitPickedFiles, type CloudPick, type CloudProviderId, type SharePointLibraryView } from '@aramo/sign-client';
 import { useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, TextInput, View } from 'react-native';
 
@@ -24,7 +24,8 @@ import { Card } from '../../components/Card';
 import { Sheet } from '../../components/Sheet';
 import type { LimitBanner } from '../../features/inbox/allowance';
 import { CloudPicker } from '../../features/cloud/CloudPicker';
-import { importCloudPicks, type CloudImportRow } from '../../features/cloud/cloudPickerModel';
+import { cloudImportAddingLabel, importCloudPicks, type CloudImportRow, type CloudImportSourceKey } from '../../features/cloud/cloudPickerModel';
+import { SharePointPicker } from '../../features/cloud/SharePointPicker';
 import { pickFromGoogleDrive, type OpenAuthSession } from '../../features/cloud/cloudStorage';
 import { isApiError } from '../../api/errors';
 import { refusalMessage } from '../../api/refusalMessages';
@@ -33,7 +34,7 @@ import { defaultOpenAuth } from '../../features/cloud/CloudStorageViews';
 import { useSenderContext } from '../../features/inbox/queries';
 import { AddDocumentsSheet } from '../../features/send/AddDocumentsSheet';
 import { wordUploadEnabled } from '../../features/send/fileValidation';
-import type { SendFlowController, SendFlowState } from '../../features/send/sendFlowController';
+import type { CloudImportOutcome, SendFlowController, SendFlowState } from '../../features/send/sendFlowController';
 import { ErrorText, StepTitle } from '../../features/send/ui';
 import type { SendStep } from '../../state/draftStore';
 import { useTheme } from '../../theme';
@@ -61,6 +62,8 @@ export function DocumentsStep({
   // A3 §5 — the cloud picker (one provider at a time), the files being added, and the
   // "From Google Drive · 1.2 MB" line of each document added from cloud storage.
   const [picker, setPicker] = useState<CloudProviderId | null>(null);
+  // Org Microsoft SharePoint Phase 3 R-7 — the organization's granted libraries, when picking from SharePoint.
+  const [sharePointLibraries, setSharePointLibraries] = useState<readonly SharePointLibraryView[] | null>(null);
   const [cloudRows, setCloudRows] = useState<readonly CloudImportRow[]>([]);
   const [cloudMeta, setCloudMeta] = useState<Readonly<Record<string, string>>>({});
   const importing = useRef(false);
@@ -68,23 +71,19 @@ export function DocumentsStep({
   const [cloudError, setCloudError] = useState<string | null>(null);
   const includeWord = wordUploadEnabled(useSenderContext().data);
 
-  const addFromCloud = async (provider: CloudProviderId, picks: readonly CloudPick[]) => {
-    setPicker(null);
+  /** A3 §5.4 — the chosen files, imported one call each in order (a refusal marks that row only). */
+  const runImports = async (source: CloudImportSourceKey, picks: readonly CloudPick[], importOne: (p: CloudPick) => Promise<CloudImportOutcome>) => {
     if (picks.length === 0 || importing.current) return;
     importing.current = true;
     try {
-      const report = await importCloudPicks(
-        provider,
-        picks,
-        (p) => controller.addCloudDocument({ provider, fileId: p.id, filename: p.name }),
-        (row) =>
-          setCloudRows((rows) =>
-            row.status === 'done'
-              ? rows.filter((r) => r.id !== row.id)
-              : rows.some((r) => r.id === row.id)
-                ? rows.map((r) => (r.id === row.id ? row : r))
-                : [...rows, row],
-          ),
+      const report = await importCloudPicks(source, picks, importOne, (row) =>
+        setCloudRows((rows) =>
+          row.status === 'done'
+            ? rows.filter((r) => r.id !== row.id)
+            : rows.some((r) => r.id === row.id)
+              ? rows.map((r) => (r.id === row.id ? row : r))
+              : [...rows, row],
+        ),
       );
       if (report.added.length > 0) {
         setCloudMeta((m) => ({ ...m, ...Object.fromEntries(report.added.map((a) => [a.docKey, a.meta])) }));
@@ -93,6 +92,17 @@ export function DocumentsStep({
     } finally {
       importing.current = false;
     }
+  };
+
+  const addFromCloud = async (provider: CloudProviderId, picks: readonly CloudPick[]) => {
+    setPicker(null);
+    await runImports(provider, picks, (p) => controller.addCloudDocument({ provider, fileId: p.id, filename: p.name }));
+  };
+
+  /** Org Microsoft SharePoint Phase 3 R-7 — files of one granted SharePoint library, the same import path. */
+  const addFromSharePoint = async (lib: SharePointLibraryView, picks: readonly CloudPick[]) => {
+    setSharePointLibraries(null);
+    await runImports('sharepoint', picks, (p) => controller.addCloudDocument({ sharepoint: { site_id: lib.site_id, drive_id: lib.drive_id }, fileId: p.id, filename: p.name }));
   };
 
   /** A4 G-4 — Google Drive: Google's own picker in the in-app browser, then the same import. */
@@ -176,7 +186,7 @@ export function DocumentsStep({
                 key={`cloud-${r.id}`}
                 testID={`cloud-row-${r.id}`}
                 accessible
-                accessibilityLabel={`${r.name}, ${r.status === 'adding' ? CLOUD_PICKER_COPY.adding(r.provider) : (r.message ?? '')}`}
+                accessibilityLabel={`${r.name}, ${r.status === 'adding' ? cloudImportAddingLabel(r.provider) : (r.message ?? '')}`}
                 style={[
                   styles.docRow,
                   docs.length > 0 || i > 0 ? { borderTopWidth: t.size.separatorWidth, borderTopColor: t.color.separator } : null,
@@ -190,7 +200,7 @@ export function DocumentsStep({
                     accessibilityRole={r.status === 'failed' ? 'alert' : undefined}
                     style={{ color: r.status === 'failed' ? t.color.destructive : t.color.textSecondary, fontSize: 13, fontFamily: t.font.family }}
                   >
-                    {r.status === 'adding' ? CLOUD_PICKER_COPY.adding(r.provider) : r.message}
+                    {r.status === 'adding' ? cloudImportAddingLabel(r.provider) : r.message}
                   </Text>
                 </View>
                 {r.status === 'adding' ? (
@@ -308,6 +318,7 @@ export function DocumentsStep({
         templatesEnabled={canUseTemplate}
         onAdded={onPicked}
         onCloud={(p) => (p === 'google_drive' ? void addFromGoogle() : setPicker(p))}
+        onSharePoint={(libs) => setSharePointLibraries(libs)}
         openAuth={openAuth}
       />
       {picker !== null ? (
@@ -317,6 +328,14 @@ export function DocumentsStep({
           openAuth={openAuth}
           onClose={() => setPicker(null)}
           onAdd={(picks) => void addFromCloud(picker, picks)}
+        />
+      ) : null}
+      {sharePointLibraries !== null ? (
+        <SharePointPicker
+          libraries={sharePointLibraries}
+          includeWord={includeWord}
+          onClose={() => setSharePointLibraries(null)}
+          onAdd={(lib, picks) => void addFromSharePoint(lib, picks)}
         />
       ) : null}
     </View>

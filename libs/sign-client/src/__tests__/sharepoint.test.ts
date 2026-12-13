@@ -11,6 +11,7 @@ import {
   sharePointFiledLine,
   sharePointFilingSegments,
   sharePointLibraryLabel,
+  sharePointAddedMeta,
 } from '../index.js';
 
 // Aramo-Org-Microsoft-SharePoint-Phase-3-Directive-v1_0-LOCKED R-7 / R-8 — the shared SharePoint words
@@ -45,6 +46,8 @@ describe('Filed in SharePoint line (R-7)', () => {
   it('labels a library "Site › Library" and the source "SharePoint"', () => {
     expect(SHAREPOINT_LABEL).toBe('SharePoint');
     expect(sharePointLibraryLabel({ site_name: 'Legal', name: 'Contracts' })).toBe('Legal › Contracts');
+    expect(sharePointAddedMeta(1024 * 1024, true)).toBe('From SharePoint · 1.0 MB · Converted from Word');
+    expect(sharePointAddedMeta(null, false)).toMatch(/^From SharePoint · /);
   });
 
   it('never says "Sites" alone (S-12)', () => {

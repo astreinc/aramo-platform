@@ -584,6 +584,7 @@ export {
   cloudSizeLabel,
   cloudRowLabel,
   spokenAge,
+  sharePointAddedMeta,
   type CloudView,
   type CloudPickerItem,
   type CloudItemState,

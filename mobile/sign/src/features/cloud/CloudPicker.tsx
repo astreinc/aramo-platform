@@ -43,7 +43,7 @@ import { cloudKeys, connectCloudProvider, loadCloudProviders, type OpenAuthSessi
 /** How long typing pauses before the search runs. */
 export const CLOUD_SEARCH_DEBOUNCE_MS = 350;
 
-const ICONS = {
+export const CLOUD_PICKER_ICONS = {
   folder: 'M3 7a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z',
   file: 'M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8zM14 3v5h5',
   word: 'M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8zM14 3v5h5M8 12l1.5 5 2.5-4 2.5 4 1.5-5',
@@ -53,7 +53,7 @@ const ICONS = {
   clear: 'M18 6 6 18M6 6l12 12',
 } as const;
 
-function Glyph({ d, size = 22, color, width = 1.8 }: { d: string; size?: number; color: string; width?: number }) {
+export function Glyph({ d, size = 22, color, width = 1.8 }: { d: string; size?: number; color: string; width?: number }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={width} strokeLinecap="round" strokeLinejoin="round">
       <Path d={d} />
@@ -205,7 +205,7 @@ export function CloudPicker({
         ) : null}
 
         <View style={[styles.search, { backgroundColor: t.color.fill }]}>
-          <Glyph d={ICONS.search} size={18} color={t.color.textSecondary} />
+          <Glyph d={CLOUD_PICKER_ICONS.search} size={18} color={t.color.textSecondary} />
           <TextInput
             testID="cloud-search"
             value={typed}
@@ -220,7 +220,7 @@ export function CloudPicker({
           />
           {typed ? (
             <Pressable testID="cloud-search-clear" accessibilityRole="button" accessibilityLabel={CLOUD_PICKER_COPY.clear_search} onPress={() => go(place)} style={styles.iconButton}>
-              <Glyph d={ICONS.clear} size={18} color={t.color.textSecondary} />
+              <Glyph d={CLOUD_PICKER_ICONS.clear} size={18} color={t.color.textSecondary} />
             </Pressable>
           ) : null}
         </View>
@@ -228,7 +228,7 @@ export function CloudPicker({
         <View accessibilityLabel={CLOUD_PICKER_COPY.folder_path} style={styles.crumbs}>
           {crumbs.map((c, i) => (
             <View key={`${i}-${c.label}`} style={styles.crumbItem}>
-              {i > 0 ? <Glyph d={ICONS.chevron} size={14} color={t.color.textSecondary} /> : null}
+              {i > 0 ? <Glyph d={CLOUD_PICKER_ICONS.chevron} size={14} color={t.color.textSecondary} /> : null}
               {c.onPress ? (
                 <Pressable testID={`cloud-crumb-${i}`} accessibilityRole="button" onPress={c.onPress} style={styles.crumbButton}>
                   <Text style={{ color: t.color.accent, fontSize: 14, fontFamily: t.font.family }}>{c.label}</Text>
@@ -271,7 +271,7 @@ export function CloudPicker({
             ) : null
           }
           ListFooterComponent={list.isFetchingNextPage ? <ActivityIndicator color={t.color.accent} style={{ margin: 16 }} /> : null}
-          renderItem={({ item }) => <Row item={item} selected={ids.has(item.id)} onPress={() => tap(item)} />}
+          renderItem={({ item }) => <CloudItemRow item={item} selected={ids.has(item.id)} onPress={() => tap(item)} />}
         />
 
         <View style={[styles.bar, { borderTopColor: t.color.separator, backgroundColor: t.color.surface, paddingBottom: Math.max(insets.bottom, 12) }]}>
@@ -292,7 +292,8 @@ export function CloudPicker({
   );
 }
 
-function Row({ item, selected, onPress }: { readonly item: CloudPickerItem; readonly selected: boolean; readonly onPress: () => void }) {
+/** One listing row (also the SharePoint picker's, Phase 3 R-7). */
+export function CloudItemRow({ item, selected, onPress }: { readonly item: CloudPickerItem; readonly selected: boolean; readonly onPress: () => void }) {
   const t = useTheme();
   const folder = item.kind === 'folder';
   const state = cloudItemState(item);
@@ -310,7 +311,7 @@ function Row({ item, selected, onPress }: { readonly item: CloudPickerItem; read
       style={[styles.row, { borderBottomColor: t.color.separator, borderBottomWidth: t.size.separatorWidth, minHeight: Math.max(56, t.size.minTouch) }]}
     >
       <View style={{ opacity: dim }}>
-        <Glyph d={folder ? ICONS.folder : state.converted ? ICONS.word : ICONS.file} color={folder ? t.color.accent : t.color.text} />
+        <Glyph d={folder ? CLOUD_PICKER_ICONS.folder : state.converted ? CLOUD_PICKER_ICONS.word : CLOUD_PICKER_ICONS.file} color={folder ? t.color.accent : t.color.text} />
       </View>
       <View style={[styles.rowText, { opacity: dim }]}>
         <Text style={{ color: t.color.text, fontSize: 16, fontFamily: t.font.family }}>{item.name}</Text>
@@ -323,7 +324,7 @@ function Row({ item, selected, onPress }: { readonly item: CloudPickerItem; read
         ) : null}
       </View>
       {folder ? (
-        <Glyph d={ICONS.chevron} size={18} color={t.color.textSecondary} />
+        <Glyph d={CLOUD_PICKER_ICONS.chevron} size={18} color={t.color.textSecondary} />
       ) : (
         <View
           testID={selected ? `cloud-checked-${item.id}` : undefined}
@@ -332,7 +333,7 @@ function Row({ item, selected, onPress }: { readonly item: CloudPickerItem; read
             { borderColor: selected ? t.color.accent : t.color.textSecondary, backgroundColor: selected ? t.color.accent : 'transparent', opacity: dim },
           ]}
         >
-          {selected ? <Glyph d={ICONS.check} size={16} color={t.color.white} width={2.4} /> : null}
+          {selected ? <Glyph d={CLOUD_PICKER_ICONS.check} size={16} color={t.color.white} width={2.4} /> : null}
         </View>
       )}
     </Pressable>
