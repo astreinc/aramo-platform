@@ -60,6 +60,7 @@ import { ReportIssueSheet } from '../../features/support/ReportIssueSheet';
 import { appleLinked } from '../../features/account/appleRevoke';
 import { DeleteAccountSection } from '../../features/account/DeleteAccountSection';
 import { CloudStorageSection } from '../../features/cloud/CloudStorageViews';
+import { ConnectedAppsSection } from '../../features/connected/ConnectedAppsSection';
 import {
   SignInMethodsSection,
   useSignInMethods,
@@ -334,6 +335,9 @@ export function AccountScreen() {
 
         {/* SIGN-FREE-PARITY-1 S6 — connected cloud storage (only while a provider is offered). */}
         <CloudStorageSection online={online} />
+
+        {/* Public API Phase 1 (R-11) — apps allowed to act as this user (Business; only when any). */}
+        <ConnectedAppsSection online={online} enabled={ctx.data !== undefined && !personal} />
 
         <SectionTitle>Account</SectionTitle>
         <Card style={styles.card0}>
