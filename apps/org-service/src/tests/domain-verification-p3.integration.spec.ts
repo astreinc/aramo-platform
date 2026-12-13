@@ -23,11 +23,11 @@ import { DNS_RESOLVER_PORT, StubDnsAdapter } from '@aramo/identity';
 import { EFFECTIVE_AUTHORIZATION_RESOLVER } from '@aramo/auth';
 import { MAILER_PORT, type MailerPort, type SendEmailInput } from '@aramo/mailer';
 
-import { AppModule } from '../app.module.js';
+import { AppModule } from '../app/app.module.js';
 
 import { ConfigurableTestResolver } from './support/test-auth-harness.js';
 
-// Domain-Enforcement P3 (LOCKED) §7 items 12–14, through the REAL apps/ats-service module
+// Domain-Enforcement P3 (LOCKED) §7 items 12–14, through the REAL apps/org-service module
 // graph + real PostgreSQL + the STUB DNS resolver:
 //   12  P2b VERIFIED promotes the claim to AUTHORITATIVE; a promotion while another
 //       organization holds the domain is refused (tenant stays VERIFIED, claim not
@@ -188,7 +188,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       jwt['B'] = await signJwt(key, ADMIN_B, TENANT_B, ['tenant:admin:domain']);
       jwt['C'] = await signJwt(key, ADMIN_C, TENANT_C, ['tenant:admin:domain']);
       // P3 §4 — the Aramo Sign workspace calls these routes with its `sign`
-      // consumer session (sign host → nginx exception → apps/ats-service).
+      // consumer session (sign host → nginx exception → apps/org-service; Phase 3 M-6).
       jwt['B_SIGN'] = await signJwt(key, ADMIN_B, TENANT_B, ['tenant:admin:domain'], 'sign');
 
       module = await Test.createTestingModule({ imports: [AppModule] })

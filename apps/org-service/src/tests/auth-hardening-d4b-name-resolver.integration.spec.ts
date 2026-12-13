@@ -22,7 +22,7 @@ import {
 import { v7 as uuidv7 } from 'uuid';
 import { EFFECTIVE_AUTHORIZATION_RESOLVER } from '@aramo/auth';
 
-import { AppModule } from '../app.module.js';
+import { AppModule } from '../app/app.module.js';
 
 import { ConfigurableTestResolver } from './support/test-auth-harness.js';
 
@@ -292,6 +292,21 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       const res = await get('/v1/tenant/users/directory', noScope);
       expect(res.status).toBe(403);
       expect(((await res.json()) as { error?: { code?: string } }).error?.code).toBe(
+        'INSUFFICIENT_PERMISSIONS',
+      );
+    });
+
+    // §5 Auth-Hardening D4 F6 (second half) — RELOCATED here from
+    // apps/ats-service/src/tests/auth-hardening-d4-assignable-users.integration.spec.ts
+    // (Phase 3 M-9): the admin roster GET /v1/tenant/users is served by org-service now, so
+    // the "minimal assignable-roster scope is NOT a backdoor to the admin surface" proof runs
+    // against org-service. Same principal shape as the original: an active tenant member
+    // holding ONLY tenant:user:read:assignable → 403 INSUFFICIENT_PERMISSIONS.
+    it('D4 F6 — tenant:user:read:assignable alone is still denied at admin GET /v1/tenant/users', async () => {
+      const assignableOnly = await signJwt({ sub: ANNA, tenant_id: TENANT_A, scopes: ['tenant:user:read:assignable'] });
+      const admin = await get('/v1/tenant/users', assignableOnly);
+      expect(admin.status).toBe(403);
+      expect(((await admin.json()) as { error?: { code?: string } }).error?.code).toBe(
         'INSUFFICIENT_PERMISSIONS',
       );
     });

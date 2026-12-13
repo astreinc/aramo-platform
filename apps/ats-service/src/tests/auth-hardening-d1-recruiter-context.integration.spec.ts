@@ -20,10 +20,22 @@ import {
   type KeyObject,
 } from 'jose';
 import { v7 as uuidv7 } from 'uuid';
-import { TENANT_COGNITO_PORT, type TenantCognitoPort } from '@aramo/identity';
+import { IdentityService } from '@aramo/identity';
 
 import { AppModule } from '../app.module.js';
 
+// Phase 3 (Aramo-Org-Microsoft-SharePoint-Phase-3-Directive-v1_0-LOCKED M-9) — the invite
+// route (POST /v1/tenant/users/invitations), the organization audit read and the admin
+// endpoints tenant/users, profile, sites, audit-events are served by org-service now. The
+// proofs that drive those routes — A (the invite saga), IC-1 PR-1 (cross-tenant refusal) and
+// the B2 deny/control at those four endpoints — run unchanged in
+// apps/org-service/src/tests/auth-hardening-d1-recruiter-context.integration.spec.ts. This
+// ats-service half keeps B1/B3, B4 and B2 at tenant/settings. Its recruiters are provisioned
+// through IdentityService.createInvitedUserNoSub — the SAME identity write the invite saga
+// performs (step 2: no-sub User ↔ Membership[INVITED] ↔ roles + Invitation token), from
+// IdentityCoreModule which ats-service imports — so B4 still derives the bundle from a real
+// saga-shaped membership chain.
+//
 // HF-AUTH-1 — MODE B. This is the flagship RBAC-DERIVATION proof: it must run the
 // REAL identity-backed EffectiveAuthorizationResolver (bound by AppModule) against
 // SEEDED RBAC, NOT the ConfigurableTestResolver. The compact token carries only an
@@ -403,8 +415,6 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
 
     // The provisioned recruiter (filled by the invite saga in beforeAll).
     let recruiterUserId = '';
-    let recruiterMembershipId = '';
-    let recruiterInvitationId = '';
     let recruiterScopes: string[] = [];
     let recruiterJwt = '';
 
@@ -556,36 +566,33 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       return res.rows.map((r) => r.key);
     }
 
-    // POST the real invite saga. Invite-S2 (Pattern-2): no Cognito user is
-    // minted at invite time — the response carries invite_status (INVITED) +
-    // invitation_id, NOT cognito_sub.
+    // Provision a recruiter through the invite saga's identity write
+    // (IdentityService.createInvitedUserNoSub — role keys resolved exactly as the
+    // saga resolves them; the admin is the actor). The invite ROUTE itself is
+    // org-service's and is proven there (proof A). Invite-S2 (Pattern-2): no
+    // Cognito user is minted at invite time.
     async function inviteRecruiter(email: string): Promise<{
       user_id: string;
       membership_id: string;
-      invite_status: string;
       invitation_id: string;
     }> {
-      const res = await fetch(
-        `http://127.0.0.1:${port}/v1/tenant/users/invitations`,
-        {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${adminJwt}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            email,
-            display_name: email,
-            role_keys: ['recruiter'],
-          }),
-        },
-      );
-      expect(res.status).toBe(201);
-      return (await res.json()) as {
-        user_id: string;
-        membership_id: string;
-        invite_status: string;
-        invitation_id: string;
+      const identity = module.get(IdentityService, { strict: false });
+      const role_keys = ['recruiter'];
+      const role_ids = await identity.resolveRoleIdsByKeys(role_keys);
+      const created = await identity.createInvitedUserNoSub({
+        email,
+        display_name: email,
+        tenant_id: TENANT_ATS,
+        role_keys,
+        role_ids,
+        actor_user_id: TENANT_ADMIN,
+        request_id: 'auth-hardening-d1-seed',
+        owner_role_authority: { actor_user_id: TENANT_ADMIN },
+      });
+      return {
+        user_id: created.user.id,
+        membership_id: created.membership_id,
+        invitation_id: created.invitation_id,
       };
     }
 
@@ -769,26 +776,10 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
 
       adminJwt = await signJwt({ sub: TENANT_ADMIN });
 
-      // Bind the TENANT_COGNITO_PORT (required by IdentityModule.forRoot).
-      // Invite-S2 (Pattern-2): the invite saga NO LONGER calls Cognito — no
-      // sub is minted at invite time (it links at first federated login). The
-      // mock's adminCreateUser is RETAINED for the dormant native path but is
-      // never reached by this spec's invite flow; the other verbs serve the
-      // disable lifecycle (not exercised here). No AWS, no SSO.
-      const cognitoMock: TenantCognitoPort = {
-        adminCreateUser: async ({ email }) => ({ cognito_sub: `unused-${email}` }),
-        adminDeleteUser: async () => undefined,
-        adminDisableUser: async () => undefined,
-        adminEnableUser: async () => undefined,
-      };
-
       // MODE B — NO resolver override. AppModule binds the real
-      // IdentityEffectiveAuthorizationResolver; only the Cognito port is mocked
-      // (no AWS/SSO), exactly as the invite saga requires.
-      module = await Test.createTestingModule({ imports: [AppModule] })
-        .overrideProvider(TENANT_COGNITO_PORT)
-        .useValue(cognitoMock)
-        .compile();
+      // IdentityEffectiveAuthorizationResolver. (No Cognito port: ats-service no
+      // longer hosts the invite saga — Phase 3 M-2.)
+      module = await Test.createTestingModule({ imports: [AppModule] }).compile();
       app = module.createNestApplication();
       app.use(cookieParser());
       app.useGlobalPipes(
@@ -802,11 +793,9 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       const server = await app.listen(0);
       port = (server.address() as AddressInfo).port;
 
-      // --- A: provision the recruiter (and a second one) via the real saga ---
+      // --- provision the recruiter (and a second one) via the saga's identity write ---
       const primary = await inviteRecruiter('recruiter.d1@aramo.dev');
       recruiterUserId = primary.user_id;
-      recruiterMembershipId = primary.membership_id;
-      recruiterInvitationId = primary.invitation_id;
 
       const other = await inviteRecruiter('recruiter.d1.other@aramo.dev');
       otherUserId = other.user_id;
@@ -840,187 +829,9 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       }
     }, 60_000);
 
-    // ======================================================================
-    // A — the saga produced a complete, consistent, login-capable identity
-    // ======================================================================
-    it('A — invite saga provisions a NO-SUB recruiter identity (User ↔ Membership[INVITED] ↔ roles + Invitation token; NO ExternalIdentity yet)', async () => {
-      // Invite-S2 (Pattern-2): the response carries the INVITED state + the
-      // issued invitation id — NOT a cognito sub.
-      expect(recruiterInvitationId).toMatch(/^[0-9a-f-]{36}$/);
-
-      // User row.
-      const user = await db.query<{ email: string; is_active: boolean }>(
-        `SELECT email, is_active FROM identity."User" WHERE id = $1::uuid`,
-        [recruiterUserId],
-      );
-      expect(user.rows).toHaveLength(1);
-      expect(user.rows[0]?.email).toBe('recruiter.d1@aramo.dev');
-      expect(user.rows[0]?.is_active).toBe(true);
-
-      // NO ExternalIdentity at invite time — the federated sub is minted by
-      // Cognito and linked by the reconcile spine at FIRST login (which also
-      // flips the membership to ACTIVE). The pending invitee has none yet.
-      const ext = await db.query(
-        `SELECT 1 FROM identity."ExternalIdentity"
-          WHERE user_id = $1::uuid AND provider = 'cognito'`,
-        [recruiterUserId],
-      );
-      expect(ext.rows).toHaveLength(0);
-
-      // The Invitation token row exists for this membership (hash-stored,
-      // not yet accepted or revoked).
-      const inv = await db.query<{
-        id: string;
-        accepted_at: string | null;
-        revoked_at: string | null;
-        token_hash: string;
-      }>(
-        `SELECT id, accepted_at, revoked_at, token_hash
-           FROM identity."Invitation" WHERE membership_id = $1::uuid`,
-        [recruiterMembershipId],
-      );
-      expect(inv.rows).toHaveLength(1);
-      expect(inv.rows[0]?.id).toBe(recruiterInvitationId);
-      expect(inv.rows[0]?.accepted_at).toBeNull();
-      expect(inv.rows[0]?.revoked_at).toBeNull();
-      expect(inv.rows[0]?.token_hash.length).toBeGreaterThan(0);
-
-      // Membership — active, INVITED, in this tenant, id matches the response.
-      const membership = await db.query<{
-        id: string;
-        tenant_id: string;
-        is_active: boolean;
-        invite_status: string;
-      }>(
-        `SELECT id, tenant_id, is_active, invite_status
-           FROM identity."UserTenantMembership"
-          WHERE user_id = $1::uuid AND tenant_id = $2::uuid`,
-        [recruiterUserId, TENANT_ATS],
-      );
-      expect(membership.rows).toHaveLength(1);
-      expect(membership.rows[0]?.id).toBe(recruiterMembershipId);
-      expect(membership.rows[0]?.is_active).toBe(true);
-      expect(membership.rows[0]?.invite_status).toBe('INVITED');
-
-      // Exactly the recruiter role is attached to the membership.
-      const roles = await db.query<{ key: string }>(
-        `SELECT r.key
-           FROM identity."UserTenantMembershipRole" mr
-           JOIN identity."Role" r ON r.id = mr.role_id
-          WHERE mr.membership_id = $1::uuid`,
-        [recruiterMembershipId],
-      );
-      expect(roles.rows.map((r) => r.key)).toEqual(['recruiter']);
-    });
-
-    // ======================================================================
-    // IC-1 PR-1 — D-AUTHZ-PLATFORM-INVITE-1 Amendment A1 §4 at the REAL
-    // tenant-tier HTTP surface (apps/ats-service, real Postgres): an email already
-    // owned by ANOTHER tenant is refused with the governed 409
-    // EMAIL_UNAVAILABLE and EXACTLY `details: {}`; nothing persists.
-    // ======================================================================
-    it('IC-1 PR-1 — POST /v1/tenant/users/invitations for an email owned by another tenant → 409 EMAIL_UNAVAILABLE, details {}, no new rows', async () => {
-      const OTHER_TENANT = '01900000-0000-7000-8000-00000000ab01';
-      const ownedUserId = uuidv7();
-      await db.query(
-        `INSERT INTO identity."Tenant" (id, name, updated_at)
-         VALUES ($1::uuid, 'IC-1 Other Tenant', CURRENT_TIMESTAMP)
-         ON CONFLICT (id) DO NOTHING`,
-        [OTHER_TENANT],
-      );
-      await db.query(
-        `INSERT INTO identity."User" (id, email, display_name, is_active, tenant_id, updated_at)
-         VALUES ($1::uuid, $2, $3, true, $4::uuid, CURRENT_TIMESTAMP)`,
-        [ownedUserId, 'owned.elsewhere@aramo.dev', 'Owned Elsewhere', OTHER_TENANT],
-      );
-      await db.query(
-        `INSERT INTO identity."UserTenantMembership"
-           (id, user_id, tenant_id, site_id, is_active, invite_status, updated_at)
-         VALUES ($1::uuid, $2::uuid, $3::uuid, NULL, true, 'ACTIVE', CURRENT_TIMESTAMP)`,
-        [uuidv7(), ownedUserId, OTHER_TENANT],
-      );
-      const before = await db.query<{ users: string; memberships: string; invitations: string }>(
-        `SELECT (SELECT count(*) FROM identity."User") AS users,
-                (SELECT count(*) FROM identity."UserTenantMembership") AS memberships,
-                (SELECT count(*) FROM identity."Invitation") AS invitations`,
-      );
-
-      const res = await fetch(
-        `http://127.0.0.1:${port}/v1/tenant/users/invitations`,
-        {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${adminJwt}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            email: 'Owned.Elsewhere@Aramo.DEV',
-            display_name: 'Owned Elsewhere',
-            role_keys: ['recruiter'],
-          }),
-        },
-      );
-      expect(res.status).toBe(409);
-      const body = (await res.json()) as {
-        error: { code: string; request_id: string; details: Record<string, unknown> };
-      };
-      expect(body.error.code).toBe('EMAIL_UNAVAILABLE');
-      expect(body.error.details).toEqual({});
-      expect(typeof body.error.request_id).toBe('string');
-      const serialized = JSON.stringify(body);
-      expect(serialized).not.toContain(OTHER_TENANT);
-      expect(serialized).not.toContain(ownedUserId);
-
-      const after = await db.query<{ users: string; memberships: string; invitations: string }>(
-        `SELECT (SELECT count(*) FROM identity."User") AS users,
-                (SELECT count(*) FROM identity."UserTenantMembership") AS memberships,
-                (SELECT count(*) FROM identity."Invitation") AS invitations`,
-      );
-      expect(after.rows[0]).toEqual(before.rows[0]);
-      // The owner still has exactly ONE membership, in the other tenant.
-      const owned = await db.query<{ tenant_id: string }>(
-        `SELECT tenant_id FROM identity."UserTenantMembership" WHERE user_id = $1::uuid`,
-        [ownedUserId],
-      );
-      expect(owned.rows.map((r) => r.tenant_id)).toEqual([OTHER_TENANT]);
-      // The tenant-scoped audit entry (scoped to THIS tenant) retains the reason.
-      const audit = await db.query<{ event_payload: { reason: string; tier: string } }>(
-        `SELECT event_payload FROM identity."IdentityAuditEvent"
-          WHERE tenant_id = $1::uuid AND event_type = 'identity.invitation.rejected_cross_tenant'`,
-        [TENANT_ATS],
-      );
-      expect(audit.rows).toHaveLength(1);
-      expect(audit.rows[0]?.event_payload).toMatchObject({
-        reason: 'existing_user_owned_by_other_tenant',
-        tier: 'tenant',
-      });
-
-      // Gate-5 G5-08 — the tenant admin's OWN audit read (the real GET
-      // /v1/tenant/audit-events, audit:read scope) must expose NO foreign
-      // identifier: neither the other tenant's id, nor the owned user's id,
-      // nor the email; and the subject is this tenant, not the foreign user.
-      const auditRes = await fetch(
-        `http://127.0.0.1:${port}/v1/tenant/audit-events?event_type=identity.invitation.rejected_cross_tenant`,
-        { headers: { Authorization: `Bearer ${adminJwt}` } },
-      );
-      expect(auditRes.status).toBe(200);
-      const auditBody = (await auditRes.json()) as {
-        items: Array<{ subject_id: string; detail: string }>;
-      };
-      expect(auditBody.items).toHaveLength(1);
-      expect(auditBody.items[0]?.subject_id).toBe(TENANT_ATS);
-      const auditSerialized = JSON.stringify(auditBody);
-      expect(auditSerialized).not.toContain(OTHER_TENANT);
-      expect(auditSerialized).not.toContain(ownedUserId);
-      expect(auditSerialized).not.toContain('owned.elsewhere');
-      // A subject_id probe for the foreign user id returns nothing.
-      const probeRes = await fetch(
-        `http://127.0.0.1:${port}/v1/tenant/audit-events?subject_id=${ownedUserId}`,
-        { headers: { Authorization: `Bearer ${adminJwt}` } },
-      );
-      expect(probeRes.status).toBe(200);
-      expect(((await probeRes.json()) as { items: unknown[] }).items).toEqual([]);
-    });
+    // A (the invite saga's provisioned identity) and IC-1 PR-1 (the cross-tenant
+    // invitation refusal + the organization audit read) drive org-service routes:
+    // see apps/org-service/src/tests/auth-hardening-d1-recruiter-context.integration.spec.ts.
 
     // ======================================================================
     // B4 — no over-grant / no under-grant (assert the real recruiter bundle)
@@ -1087,12 +898,11 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
     // B2 — the admin section is server-DENIED (403 INSUFFICIENT_PERMISSIONS,
     //      the scope gate — the tenant IS entitled to `core`)
     // ======================================================================
+    // Phase 3 M-9 — tenant/users, profile, sites and audit-events are org-service
+    // routes; their B2 deny + control run in the org-service half. tenant/settings
+    // (ATS settings, libs/settings) stays here.
     const ADMIN_ENDPOINTS: ReadonlyArray<{ label: string; path: string }> = [
-      { label: 'tenant/users', path: '/v1/tenant/users' },
       { label: 'tenant/settings', path: '/v1/tenant/settings' },
-      { label: 'tenant/profile', path: '/v1/tenant/profile' },
-      { label: 'tenant/sites', path: '/v1/tenant/sites' },
-      { label: 'tenant/audit-events', path: '/v1/tenant/audit-events' },
     ];
 
     it.each(ADMIN_ENDPOINTS)(
@@ -1113,8 +923,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         const res = await fetch(`http://127.0.0.1:${port}${path}`, {
           headers: { Authorization: `Bearer ${adminJwt}` },
         });
-        // tenant/users, audit-events resolve 200; the others may 200 with the
-        // admin's scopes. The point: NOT a 403 scope-deny for the admin.
+        // tenant/settings may 200 with the admin's scopes. The point: NOT a 403
+        // scope-deny for the admin.
         expect(res.status).not.toBe(403);
       }
     });

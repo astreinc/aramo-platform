@@ -32,6 +32,13 @@ const __authzTestResolver = new ConfigurableTestResolver();
 
 // AUTHZ-D4a — the team-model substrate integration proofs (WRITE-SIDE only).
 //
+// Phase 3 (Aramo-Org-Microsoft-SharePoint-Phase-3-Directive-v1_0-LOCKED M-9): the
+// organization-route proofs (3, 4, the pod/membership half of 5, and the
+// /v1/management/edges + /v1/teams refusals of 6) moved with those routes to
+// apps/org-service/src/tests/authz-d4a-team-models.integration.spec.ts. This
+// ats-service half keeps proofs 1, 2, 7, the /v1/teams/:id/clients half of 5 and
+// the company:assign refusals of 6.
+//
 // The 10 proofs per the D4a directive §8 + the commit plan §5:
 //   1. Migration applies + the 5 new tables exist with the approved shapes
 //      (implicit — beforeAll applies the 2 new migrations).
@@ -447,197 +454,52 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       expect(rows.rowCount).toBe(0);
     });
 
+    // Proofs 3 + 4 (org:manage many-to-many; cycle prevention) drive the
+    // management-line route POST /v1/management/edges, which org-service serves
+    // since Phase 3 (Aramo-Org-Microsoft-SharePoint-Phase-3-Directive-v1_0-LOCKED
+    // M-9): they run unchanged in
+    // apps/org-service/src/tests/authz-d4a-team-models.integration.spec.ts.
+
     // -----------------------------------------------------------------------
-    // Proof 3 — org:manage many-to-many + transitive walk.
+    // Proof 5 — multi-client ownership (the libs/company half of team:manage).
+    //
+    // Pod creation + membership (POST /v1/teams, /v1/teams/:id/members) are
+    // organization routes — proven in the org-service half. Here the two pods
+    // and the recruiter's memberships are seeded as identity rows (the same rows
+    // those routes write, AM as owner/creator), and the ATS route
+    // POST /v1/teams/:id/clients is driven over HTTP with the AM token, exactly
+    // as before.
     // -----------------------------------------------------------------------
 
-    it('proof 3 — org:manage many-to-many: a user reports to 2 managers; both edges stored', async () => {
-      // RECRUITER_B reports to BOTH RECRUITING_MANAGER and LEAD_RECRUITER.
-      for (const manager of [RECRUITING_MANAGER, LEAD_RECRUITER]) {
-        const res = await fetch(
-          `http://127.0.0.1:${port}/v1/management/edges?site_id=${SITE_A}`,
-          {
-            method: 'POST',
-            headers: {
-              Authorization: `Bearer ${recruitingManagerJwt}`,
-              'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({
-              manager_user_id: manager,
-              report_user_id: RECRUITER_B,
-            }),
-          },
+    async function seedPod(name: string, owner_user_id: string, member_user_ids: string[]): Promise<string> {
+      const team = await setupClient.query<{ id: string }>(
+        `INSERT INTO identity."Team" (tenant_id, name, owner_user_id, is_active, updated_at)
+         VALUES ($1::uuid, $2, $3::uuid, true, CURRENT_TIMESTAMP)
+         RETURNING id`,
+        [TENANT_ATS, name, owner_user_id],
+      );
+      const team_id = team.rows[0]?.id;
+      if (team_id === undefined) throw new Error('team insert returned no id');
+      for (const user_id of member_user_ids) {
+        await setupClient.query(
+          `INSERT INTO identity."TeamMembership" (tenant_id, team_id, user_id, added_by_id)
+           VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid)`,
+          [TENANT_ATS, team_id, user_id, owner_user_id],
         );
-        expect(res.status).toBe(201);
       }
+      return team_id;
+    }
 
-      // Both edges should now exist; the unique constraint is on
-      // (manager_user_id, report_user_id) so two managers managing the
-      // same report is allowed.
-      const rows = await setupClient.query(
-        `SELECT manager_user_id FROM identity."ManagementEdge"
-         WHERE tenant_id = $1::uuid AND report_user_id = $2::uuid
-         ORDER BY manager_user_id`,
-        [TENANT_ATS, RECRUITER_B],
-      );
-      expect(rows.rowCount).toBe(2);
-      const managers = rows.rows.map((r) => r.manager_user_id as string).sort();
-      expect(managers).toContain(RECRUITING_MANAGER);
-      expect(managers).toContain(LEAD_RECRUITER);
-    });
-
-    // -----------------------------------------------------------------------
-    // Proof 4 — cycle prevention (the load-bearing graph check).
-    // -----------------------------------------------------------------------
-
-    it('proof 4 — cycle prevention: self-loop / simple cycle / transitive cycle all rejected', async () => {
-      const userA = uuidv7();
-      const userB = uuidv7();
-      const userC = uuidv7();
-      for (const u of [userA, userB, userC]) await seedIdentityUser(u);
-
-      // Case 1: self-loop A → A (degenerate cycle).
-      const r1 = await fetch(
-        `http://127.0.0.1:${port}/v1/management/edges?site_id=${SITE_A}`,
-        {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${tenantAdminJwt}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({ manager_user_id: userA, report_user_id: userA }),
-        },
-      );
-      expect(r1.status).toBe(409);
-      const e1 = (await r1.json()) as { error: { code: string; details: { reason: string } } };
-      expect(e1.error.code).toBe('MANAGEMENT_CYCLE_REJECTED');
-      expect(e1.error.details.reason).toBe('self_loop');
-
-      // Case 2: simple cycle A → B, then attempt B → A.
-      const r2a = await fetch(
-        `http://127.0.0.1:${port}/v1/management/edges?site_id=${SITE_A}`,
-        {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${tenantAdminJwt}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({ manager_user_id: userA, report_user_id: userB }),
-        },
-      );
-      expect(r2a.status).toBe(201);
-
-      const r2b = await fetch(
-        `http://127.0.0.1:${port}/v1/management/edges?site_id=${SITE_A}`,
-        {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${tenantAdminJwt}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({ manager_user_id: userB, report_user_id: userA }),
-        },
-      );
-      expect(r2b.status).toBe(409);
-      const e2 = (await r2b.json()) as { error: { code: string; details: { reason: string } } };
-      expect(e2.error.code).toBe('MANAGEMENT_CYCLE_REJECTED');
-      expect(e2.error.details.reason).toBe('cycle');
-
-      // Case 3: transitive cycle A → B → C, then attempt C → A.
-      const r3a = await fetch(
-        `http://127.0.0.1:${port}/v1/management/edges?site_id=${SITE_A}`,
-        {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${tenantAdminJwt}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({ manager_user_id: userB, report_user_id: userC }),
-        },
-      );
-      expect(r3a.status).toBe(201);
-
-      // Now A → B → C exists. Attempt C → A: would close the loop.
-      const r3b = await fetch(
-        `http://127.0.0.1:${port}/v1/management/edges?site_id=${SITE_A}`,
-        {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${tenantAdminJwt}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({ manager_user_id: userC, report_user_id: userA }),
-        },
-      );
-      expect(r3b.status).toBe(409);
-      const e3 = (await r3b.json()) as { error: { code: string } };
-      expect(e3.error.code).toBe('MANAGEMENT_CYCLE_REJECTED');
-    });
-
-    // -----------------------------------------------------------------------
-    // Proof 5 — team:manage: create team + 2 pods per user + multi-client
-    //                       ownership + AM-anchor.
-    // -----------------------------------------------------------------------
-
-    it('proof 5 — team:manage: AM creates 2 pods; a user belongs to both; pods own multiple clients', async () => {
-      // AM creates two pods, AM-anchored via owner_user_id.
-      const podAlphaRes = await fetch(
-        `http://127.0.0.1:${port}/v1/teams?site_id=${SITE_A}`,
-        {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${accountManagerJwt}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({ name: 'Pod Alpha', owner_user_id: ACCOUNT_MANAGER }),
-        },
-      );
-      expect(podAlphaRes.status).toBe(201);
-      const podAlpha = (await podAlphaRes.json()) as { id: string; owner_user_id: string };
-      expect(podAlpha.owner_user_id).toBe(ACCOUNT_MANAGER);
-
-      const podBetaRes = await fetch(
-        `http://127.0.0.1:${port}/v1/teams?site_id=${SITE_A}`,
-        {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${accountManagerJwt}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({ name: 'Pod Beta', owner_user_id: ACCOUNT_MANAGER }),
-        },
-      );
-      expect(podBetaRes.status).toBe(201);
-      const podBeta = (await podBetaRes.json()) as { id: string };
-
-      // RECRUITER joins BOTH pods (many-to-many membership).
-      for (const podId of [podAlpha.id, podBeta.id]) {
-        const res = await fetch(
-          `http://127.0.0.1:${port}/v1/teams/${podId}/members?site_id=${SITE_A}`,
-          {
-            method: 'POST',
-            headers: {
-              Authorization: `Bearer ${accountManagerJwt}`,
-              'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({ user_id: RECRUITER }),
-          },
-        );
-        expect(res.status).toBe(201);
-      }
-      const memberships = await setupClient.query(
-        `SELECT team_id FROM identity."TeamMembership"
-         WHERE tenant_id = $1::uuid AND user_id = $2::uuid`,
-        [TENANT_ATS, RECRUITER],
-      );
-      expect(memberships.rowCount).toBe(2);
+    it('proof 5 — team:manage: a pod owns multiple clients (pods seeded; /v1/teams/:id/clients over HTTP)', async () => {
+      const podAlphaId = await seedPod('Pod Alpha', ACCOUNT_MANAGER, [RECRUITER]);
+      await seedPod('Pod Beta', ACCOUNT_MANAGER, [RECRUITER]);
 
       // Pod Alpha owns 2 client companies (multi-client ownership).
       const companyX = await createCompany(tenantAdminJwt, 'Client X (D4a pod test)');
       const companyY = await createCompany(tenantAdminJwt, 'Client Y (D4a pod test)');
       for (const companyId of [companyX, companyY]) {
         const res = await fetch(
-          `http://127.0.0.1:${port}/v1/teams/${podAlpha.id}/clients?site_id=${SITE_A}`,
+          `http://127.0.0.1:${port}/v1/teams/${podAlphaId}/clients?site_id=${SITE_A}`,
           {
             method: 'POST',
             headers: {
@@ -652,34 +514,28 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       const ownerships = await setupClient.query(
         `SELECT company_id FROM company."TeamClientOwnership"
          WHERE tenant_id = $1::uuid AND team_id = $2::uuid`,
-        [TENANT_ATS, podAlpha.id],
+        [TENANT_ATS, podAlphaId],
       );
       expect(ownerships.rowCount).toBe(2);
     });
 
     // -----------------------------------------------------------------------
-    // Proof 6 — mechanism guard sweep.
+    // Proof 6 — mechanism guard sweep (ATS route: company:assign).
+    //
+    // The refusals on the organization routes (/v1/management/edges,
+    // /v1/teams — recruiter 403; AM without org:manage 403) run in the
+    // org-service half.
     // -----------------------------------------------------------------------
 
-    it('proof 6 — mechanism guard sweep: each scope gates its mechanism; unauthorized rejected', async () => {
-      // Recruiter (no company:assign / org:manage / team:manage) is
-      // rejected on each mechanism endpoint.
+    it('proof 6 — mechanism guard sweep: company:assign gates its mechanism; unauthorized rejected', async () => {
+      // Recruiter (no company:assign) is rejected on the company-assignment
+      // mechanism endpoint.
       const companyId = await createCompany(tenantAdminJwt, 'Guard Sweep Co');
       const refusals = [
         {
           method: 'POST',
           path: `/v1/companies/${companyId}/assignments`,
           body: { user_id: RECRUITER_B },
-        },
-        {
-          method: 'POST',
-          path: `/v1/management/edges`,
-          body: { manager_user_id: RECRUITING_MANAGER, report_user_id: RECRUITER_B },
-        },
-        {
-          method: 'POST',
-          path: `/v1/teams`,
-          body: { name: 'Recruiter-Created Pod', owner_user_id: RECRUITER },
         },
       ];
       for (const r of refusals) {
@@ -696,23 +552,6 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         );
         expect(res.status, `recruiter expected 403 on ${r.method} ${r.path}`).toBe(403);
       }
-
-      // AM has company:assign + team:manage (not org:manage).
-      const r2 = await fetch(
-        `http://127.0.0.1:${port}/v1/management/edges?site_id=${SITE_A}`,
-        {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${accountManagerJwt}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            manager_user_id: RECRUITING_MANAGER,
-            report_user_id: RECRUITER,
-          }),
-        },
-      );
-      expect(r2.status).toBe(403); // AM does NOT have org:manage.
 
       // RM has org:manage (not company:assign / team:manage).
       const r3 = await fetch(

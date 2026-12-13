@@ -59,9 +59,9 @@ const __authzTestResolver = new ConfigurableTestResolver();
 //   F5 tenant-scoping — a tenant-B principal sees only tenant-B (broad), and a
 //      tenant-B principal filtering on a tenant-A company gets [] (the mapped
 //      set is scoped to the caller's tenant). Cross-tenant impossible.
-//   F6 the gate — no tenant:user:read:assignable → 403 INSUFFICIENT_PERMISSIONS;
-//      and the same minimal-scope principal is STILL denied at admin
-//      /v1/tenant/users (not a backdoor to the admin surface).
+//   F6 the gate — no tenant:user:read:assignable → 403 INSUFFICIENT_PERMISSIONS.
+//      (The "STILL denied at admin /v1/tenant/users" half runs in org-service,
+//      which serves that route since Phase 3 — see the F6 note below.)
 
 type SignKey = CryptoKey | KeyObject;
 
@@ -396,17 +396,15 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
     });
 
     // F6 — the gate.
-    it('F6 — without tenant:user:read:assignable → 403; admin roster still denied', async () => {
+    // The second half of F6 ("the minimal-scope principal is STILL denied at admin
+    // /v1/tenant/users") moved with that route to org-service (Phase 3 M-9):
+    // apps/org-service/src/tests/auth-hardening-d4b-name-resolver.integration.spec.ts
+    // "D4 F6 — tenant:user:read:assignable alone is still denied at admin GET /v1/tenant/users".
+    it('F6 — without tenant:user:read:assignable → 403', async () => {
       const noScope = await signJwt({ sub: ALICE, tenant_id: TENANT_A, scopes: [] });
       const denied = await get('/v1/tenant/assignable-users', noScope);
       expect(denied.status).toBe(403);
       expect(((await denied.json()) as { error?: { code?: string } }).error?.code).toBe(
-        'INSUFFICIENT_PERMISSIONS',
-      );
-
-      const admin = await get('/v1/tenant/users', await aliceJwt());
-      expect(admin.status).toBe(403);
-      expect(((await admin.json()) as { error?: { code?: string } }).error?.code).toBe(
         'INSUFFICIENT_PERMISSIONS',
       );
     });

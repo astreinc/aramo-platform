@@ -22,7 +22,7 @@ import {
 import { DNS_RESOLVER_PORT, StubDnsAdapter } from '@aramo/identity';
 import { EFFECTIVE_AUTHORIZATION_RESOLVER } from '@aramo/auth';
 
-import { AppModule } from '../app.module.js';
+import { AppModule } from '../app/app.module.js';
 
 import { ConfigurableTestResolver } from './support/test-auth-harness.js';
 

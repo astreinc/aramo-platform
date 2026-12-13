@@ -16,7 +16,7 @@ import { v7 as uuidv7 } from 'uuid';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { MAILER_PORT } from '@aramo/mailer';
 
-import { AppModule } from '../app.module.js';
+import { AppModule } from '../app/app.module.js';
 
 // Invite-S2 (Pattern-2) — the PUBLIC acceptance endpoint over HTTP (§3).
 //

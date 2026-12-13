@@ -488,7 +488,7 @@ export default [
       // scripts/verify-vocabulary.sh TIER2_EXCLUDES entries.
       'libs/identity/src/lib/role-catalog/role-catalog.view.ts',
       'libs/identity/src/tests/role-catalog.spec.ts',
-      'apps/ats-service/src/tests/settings-d5-roles-catalog.integration.spec.ts',
+      'apps/org-service/src/tests/settings-d5-roles-catalog.integration.spec.ts',
       'libs/org-admin-web/src/users/roles.fixture.ts',
       'libs/org-admin-web/src/users/RolePicker.spec.tsx',
       // PR-A8-2: the import-seam INBOUND-vocabulary synonym table. The

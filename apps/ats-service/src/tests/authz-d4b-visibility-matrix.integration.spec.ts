@@ -372,22 +372,25 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       expect([200, 201]).toContain(res.status);
     }
 
+    // Phase 3 (Aramo-Org-Microsoft-SharePoint-Phase-3-Directive-v1_0-LOCKED M-9) — the
+    // management-line and team ROUTES (/v1/management/edges, /v1/teams, /v1/teams/:id/members)
+    // are served by org-service now, so this ats-service spec seeds the D4a substrate rows
+    // (identity."ManagementEdge", identity."Team", identity."TeamMembership") directly, with
+    // the tenant admin as creator — the same rows those routes write. The route-level proofs
+    // (scopes, cycle refusal, 201s) run in
+    // apps/org-service/src/tests/authz-d4a-team-models.integration.spec.ts. The read-side
+    // visibility assertions below are unchanged.
     async function setManagementEdge(
       manager_user_id: string,
       report_user_id: string,
     ): Promise<void> {
-      const res = await fetch(
-        `http://127.0.0.1:${port}/v1/management/edges?site_id=${SITE_A}`,
-        {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${taJwt}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({ manager_user_id, report_user_id }),
-        },
+      const res = await setupClient.query(
+        `INSERT INTO identity."ManagementEdge" (tenant_id, manager_user_id, report_user_id, created_by_id)
+         VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid)
+         ON CONFLICT (manager_user_id, report_user_id) DO NOTHING`,
+        [TENANT_ATS, manager_user_id, report_user_id, TENANT_ADMIN_U],
       );
-      expect([200, 201]).toContain(res.status);
+      expect([0, 1]).toContain(res.rowCount);
     }
 
     async function createPodWithOwnerAndMember(
@@ -395,31 +398,19 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       member_user_id: string,
       name: string,
     ): Promise<string> {
-      const create = await fetch(
-        `http://127.0.0.1:${port}/v1/teams?site_id=${SITE_A}`,
-        {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${taJwt}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({ name, owner_user_id }),
-        },
+      const team = await setupClient.query<{ id: string }>(
+        `INSERT INTO identity."Team" (tenant_id, name, owner_user_id, is_active, updated_at)
+         VALUES ($1::uuid, $2, $3::uuid, true, CURRENT_TIMESTAMP)
+         RETURNING id`,
+        [TENANT_ATS, name, owner_user_id],
       );
-      expect([200, 201]).toContain(create.status);
-      const team_id = ((await create.json()) as { id: string }).id;
-      const add = await fetch(
-        `http://127.0.0.1:${port}/v1/teams/${team_id}/members?site_id=${SITE_A}`,
-        {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${taJwt}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({ user_id: member_user_id }),
-        },
+      const team_id = team.rows[0]?.id;
+      if (team_id === undefined) throw new Error('team insert returned no id');
+      await setupClient.query(
+        `INSERT INTO identity."TeamMembership" (tenant_id, team_id, user_id, added_by_id)
+         VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid)`,
+        [TENANT_ATS, team_id, member_user_id, TENANT_ADMIN_U],
       );
-      expect([200, 201]).toContain(add.status);
       return team_id;
     }
 
