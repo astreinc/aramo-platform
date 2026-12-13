@@ -5,6 +5,13 @@ import { useEffect, useState } from 'react';
 // openapi/sign.yaml (ci/scripts/generate-sign-public-openapi.ts); nothing here is hand-written API
 // detail. Public page: no session.
 
+interface McpTool {
+  name: string;
+  title: string;
+  description: string;
+  asks_first: boolean;
+}
+
 interface Operation {
   method: string;
   path: string;
@@ -13,8 +20,16 @@ interface Operation {
 
 export function DevelopersPage() {
   const [ops, setOps] = useState<Operation[] | null>(null);
+  const [tools, setTools] = useState<McpTool[]>([]);
   useEffect(() => {
     let live = true;
+    // MCP Phase 2 (R-14) — the tool list is generated from the server's one tool module.
+    fetch('/developers/mcp-tools.json')
+      .then((r) => (r.ok ? (r.json() as Promise<McpTool[]>) : []))
+      .then((t) => {
+        if (live) setTools(t);
+      })
+      .catch(() => undefined);
     fetch('/developers/operations.json')
       .then((r) => (r.ok ? (r.json() as Promise<Operation[]>) : []))
       .then((o) => {
@@ -60,6 +75,28 @@ export function DevelopersPage() {
           <code>x-aramo-sign-signature</code>). Deduplicate on <code>x-aramo-sign-event-id</code>.
         </li>
       </ul>
+      <h2>AI assistants (MCP)</h2>
+      <p>
+        Connect an AI assistant that supports the Model Context Protocol to <code>https://sign.aramo.ai/mcp</code>. The assistant signs in as the person, who allows it
+        on the Aramo Sign consent page; it then acts only as that person. It can never sign for anyone, and before sending or voiding it shows a summary and asks.
+      </p>
+      {tools.length > 0 ? (
+        <table className="sg-table" data-testid="developers-mcp-tools">
+          <tbody>
+            {tools.map((t) => (
+              <tr key={t.name}>
+                <td>
+                  <code>{t.name}</code>
+                </td>
+                <td>
+                  {t.description}
+                  {t.asks_first ? ' (asks the person first)' : ''}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : null}
       <h2>Operations</h2>
       {ops === null ? (
         <p>Loading…</p>

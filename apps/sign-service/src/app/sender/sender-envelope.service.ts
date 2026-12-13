@@ -2022,6 +2022,8 @@ export class SenderEnvelopeService {
 function viaApp(base: string, e: { actor_type: string; application_id?: string | null; via?: string | null }, apps: Map<string, string>): string {
   const app = e.application_id != null ? apps.get(e.application_id) : undefined;
   if (e.actor_type === 'APPLICATION') return app ?? 'Connected app';
+  // MCP Phase 2 (R-13) — an AI assistant acting for a person says so.
+  if (app !== undefined && e.via === 'AGENT') return `${base} via ${app} (AI assistant)`;
   return app !== undefined && e.via != null ? `${base} via ${app}` : base;
 }
 

@@ -295,7 +295,18 @@ export class SignIntegrationRepository {
   }
 
   // ── Credentials ────────────────────────────────────────────────────────────
-  createCredential(input: { application_id: string; installation_id: string | null; client_id: string; secret_hash: string; created_by: string | null; expires_at?: Date | null; client_type?: 'CONFIDENTIAL' | 'PUBLIC' }): Promise<SignCredentialRow> {
+  createCredential(input: {
+    application_id: string;
+    installation_id: string | null;
+    client_id: string;
+    secret_hash: string;
+    created_by: string | null;
+    expires_at?: Date | null;
+    client_type?: 'CONFIDENTIAL' | 'PUBLIC';
+    // MCP Phase 2 (R-2) — an assistant platform's own redirect URIs and name.
+    redirect_uris?: string[];
+    label?: string | null;
+  }): Promise<SignCredentialRow> {
     return this.prisma.signCredential.create({
       data: { id: randomUUID(), ...input, expires_at: input.expires_at ?? null },
     });

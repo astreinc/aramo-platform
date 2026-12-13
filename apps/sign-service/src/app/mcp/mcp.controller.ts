@@ -1,4 +1,4 @@
-import { All, Controller, Get, Param, Post, Req, Res } from '@nestjs/common';
+import { Controller, Get, Param, Post, Req, Res } from '@nestjs/common';
 import { AramoError } from '@aramo/common';
 import type { AuthContextType } from '@aramo/auth';
 import { SignAgentRepository, runAsIntegration, signBaseUrl } from '@aramo/sign';
@@ -60,13 +60,6 @@ export class SignMcpController {
       await server.connect(transport);
       await transport.handleRequest(req, res, req.body);
     });
-  }
-
-  // Stateless server: no GET stream and no session to delete.
-  @All()
-  notAllowed(@Res() res: Response): void {
-    res.setHeader('Allow', 'POST');
-    res.status(405).json({ error: 'method_not_allowed', error_description: 'Use POST (Streamable HTTP, stateless).' });
   }
 
   private serverFor(auth: AuthContextType, requestId: string): McpServer {

@@ -23,6 +23,7 @@ import { encryptWebhookSecret, newWebhookSecret } from './webhook-secrets.js';
 //   node …/sign-integration.command.js revoke-credential <client_id>
 //   node …/sign-integration.command.js set-public-profile <key> "<publisher>" <redirect,redirect,…> ["<description>"]
 //   node …/sign-integration.command.js application-credential <key> [public]
+//   node …/sign-integration.command.js assistant-client "<platform>" <redirect,redirect,…>
 
 async function main(argv: string[]): Promise<number> {
   const [cmd, ...args] = argv;
@@ -105,6 +106,20 @@ async function main(argv: string[]): Promise<number> {
       }
       return 0;
     }
+    // MCP Phase 2 (R-2) — one PUBLIC client per AI assistant platform, with its own redirect URIs.
+    if (cmd === 'assistant-client') {
+      const [label, redirects] = args;
+      if (label === undefined || redirects === undefined) return usage();
+      const app = await repo.findApplicationByKey('aramo-sign-mcp');
+      if (app === null || app.status !== 'ACTIVE') {
+        console.error('register the aramo-sign-mcp application first (register-application aramo-sign-mcp "Aramo for AI assistants" sign:envelope:read,sign:envelope:create,sign:envelope:send USER, then set-public-profile)');
+        return 1;
+      }
+      const client_id = newClientId();
+      await repo.createCredential({ application_id: app.id, installation_id: null, client_id, secret_hash: digest(newClientSecret()), created_by: null, client_type: 'PUBLIC', redirect_uris: redirects.split(',').filter(Boolean), label });
+      console.log(`client_id=${client_id} (${label}; PUBLIC, PKCE, no secret)`);
+      return 0;
+    }
     if (cmd === 'register-application') {
       const [key, name, perms, modes, roles] = args;
       if (key === undefined || name === undefined || perms === undefined || modes === undefined) return usage();
@@ -136,7 +151,7 @@ async function main(argv: string[]): Promise<number> {
 }
 
 function usage(): number {
-  console.error('usage: sign-integration.command.js first-party-credential <app-key> | first-party-webhook <app-key> <url> [events] | register-application <key> <name> <perms> <modes> [roles] | revoke-credential <client_id> | set-public-profile <key> <publisher> <redirects> [description] | application-credential <key> [public]');
+  console.error('usage: sign-integration.command.js first-party-credential <app-key> | first-party-webhook <app-key> <url> [events] | register-application <key> <name> <perms> <modes> [roles] | revoke-credential <client_id> | set-public-profile <key> <publisher> <redirects> [description] | application-credential <key> [public] | assistant-client <label> <redirect,redirect,…>');
   return 1;
 }
 

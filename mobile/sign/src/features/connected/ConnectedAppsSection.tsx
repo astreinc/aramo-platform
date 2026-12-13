@@ -17,7 +17,7 @@ import { SectionTitle, SettingRow } from '../inbox/ui';
 
 // Aramo-Sign-Public-API-Phase-1-Directive-v1_0-LOCKED R-11 — Account → Connected apps: the apps the
 // user allowed to use Aramo Sign as them, with Disconnect (the grant ends at once). Business
-// accounts; shown only while at least one app is connected. The words are the web's
+// and (MCP Phase 2 R-10) Personal accounts; shown only while at least one app is connected. The words are the web's
 // (@aramo/sign-client); the server decides.
 
 export type ConnectedApp = components['schemas']['SignConnectedAppList']['items'][number];

@@ -62,6 +62,107 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
+  /mcp:
+    post:
+      operationId: signMcp
+      summary: The MCP server for AI assistants (Streamable HTTP, stateless JSON).
+      description: |
+        MCP Phase 2 (R-1, R-3). JSON-RPC 2.0 over HTTP POST (initialize, tools/list, tools/call). A Sign token for the aramo-sign-mcp audience (resource https://sign.aramo.ai/mcp, RFC 8707), USER mode only; 401 carries WWW-Authenticate resource_metadata (RFC 9728). Tools act as the signed-in person and never sign.
+      tags:
+        - platform
+      security:
+        - signApiToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: The JSON-RPC response.
+          content:
+            application/json:
+              schema:
+                type: object
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/SenderForbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /.well-known/oauth-protected-resource:
+    get:
+      operationId: signOAuthProtectedResource
+      summary: OAuth protected-resource metadata for the MCP server (RFC 9728).
+      description: MCP Phase 2 (R-3). Names the MCP resource and Aramo Sign as its authorization server.
+      tags:
+        - platform
+      responses:
+        "200":
+          description: The metadata.
+          content:
+            application/json:
+              schema:
+                type: object
+  /.well-known/oauth-protected-resource/mcp:
+    get:
+      operationId: signOAuthProtectedResourceMcp
+      summary: The same metadata at the path-specific location.
+      description: MCP Phase 2 (R-3). Identical to /.well-known/oauth-protected-resource.
+      tags:
+        - platform
+      responses:
+        "200":
+          description: The metadata.
+          content:
+            application/json:
+              schema:
+                type: object
+  /.well-known/oauth-authorization-server:
+    get:
+      operationId: signOAuthAuthorizationServer
+      summary: OAuth authorization-server metadata (RFC 8414).
+      description: MCP Phase 2 (R-3). The authorize, token and revocation endpoints; PKCE S256; public clients.
+      tags:
+        - platform
+      responses:
+        "200":
+          description: The metadata.
+          content:
+            application/json:
+              schema:
+                type: object
+  /v1/sign/api/copies/{token}/{index}:
+    get:
+      operationId: downloadSignAgentCopy
+      summary: Download one signed document through a 10-minute link.
+      description: |
+        MCP Phase 2 (R-8). The link from the get_signed_copy_link tool is the authority (one envelope, the person who asked, 10 minutes). 404 when expired, unknown or no longer available.
+      tags:
+        - platform
+      parameters:
+        - name: token
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: index
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 0
+      responses:
+        "200":
+          description: The signed PDF.
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        "404":
+          $ref: "#/components/responses/NotFound"
   /v1/sign/api/availability:
     get:
       operationId: getSignAvailability

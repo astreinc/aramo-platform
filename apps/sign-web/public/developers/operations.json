@@ -10,6 +10,31 @@
     "summary": "Revoke a refresh token (and its grant) or an access token (RFC 7009)."
   },
   {
+    "method": "POST",
+    "path": "/mcp",
+    "summary": "The MCP server for AI assistants (Streamable HTTP, stateless JSON)."
+  },
+  {
+    "method": "GET",
+    "path": "/.well-known/oauth-protected-resource",
+    "summary": "OAuth protected-resource metadata for the MCP server (RFC 9728)."
+  },
+  {
+    "method": "GET",
+    "path": "/.well-known/oauth-protected-resource/mcp",
+    "summary": "The same metadata at the path-specific location."
+  },
+  {
+    "method": "GET",
+    "path": "/.well-known/oauth-authorization-server",
+    "summary": "OAuth authorization-server metadata (RFC 8414)."
+  },
+  {
+    "method": "GET",
+    "path": "/v1/sign/api/copies/{token}/{index}",
+    "summary": "Download one signed document through a 10-minute link."
+  },
+  {
     "method": "GET",
     "path": "/v1/sign/api/availability",
     "summary": "Whether the tenant can send now, and its allowance (Sign-owned availability, D-12)."
