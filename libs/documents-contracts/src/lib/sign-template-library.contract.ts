@@ -3,11 +3,17 @@ import { createHash } from 'node:crypto';
 // DOC-TEMPLATE-LIB-1 T-5 (Implementation Directive v1.0 LOCKED §7; ADR-0034 D12) — the
 // wire contract of the Documents template-library endpoints sign-service calls over the
 // signed service-to-service channel (scheme aramo-sign-s2s-v1). ONE definition shared by
-// the caller (apps/sign-service) and the server (apps/ats-service), so the two sides cannot drift.
+// the caller (apps/sign-service) and the server (apps/documents-service), so the two sides cannot drift.
 //
 //   GET  /v1/documents/esign/templates?tenant_id=                 resolved templates
-//   POST /v1/documents/esign/templates/:id/preview?tenant_id=&body_sha256=
-//   POST /v1/documents/esign/templates/:id/render?tenant_id=&idempotency_key=&body_sha256=
+//
+// Aramo-Documents-Service-Amendment-A2-Sign-Fills-Its-Own-Templates-v1_0-LOCKED A2-6 — the former
+// POST …/:id/preview and …/:id/render are removed: Sign gets its chosen template through the ONE
+// approved-template contract (approved-template.contract.ts) and fills, renders and stores the
+// document itself. The preview shape and the field / placement shapes below are what Sign's own
+// fill-in produces (@aramo/template-fill); the render request / response shapes went with the route.
+// A2-5 — in the list, SignTemplateVariable.value is null (`source` is the catalog classification);
+// Sign fills organization values from org-service.
 //
 // Body binding. The aramo-sign-s2s-v1 signature covers method, exact path, every query
 // parameter and the timestamp — not the body. A POST here carries the sender's variable
@@ -112,13 +118,6 @@ export interface SignTemplateListResponse {
   readonly unavailable: ReadonlyArray<{ readonly document_type_id: string; readonly reason: string }>;
 }
 
-export interface SignTemplatePreviewRequest {
-  // Sender-entered values (SENDER variables only); missing ones preview with samples.
-  readonly values?: Readonly<Record<string, string>>;
-  // FIXED-PREVIEW-1 A1-1 — an editable template also returns pdf_base64 (the app's preview).
-  readonly include_pdf?: boolean;
-}
-
 export interface SignTemplatePreviewResponse {
   readonly template_id: string;
   readonly version_id: string;
@@ -136,16 +135,7 @@ export interface SignTemplatePreviewResponse {
   readonly pdf_base64?: string | null;
 }
 
-export interface SignTemplateRenderRequest {
-  // Every SENDER variable the template uses, keyed by catalog key.
-  readonly values: Readonly<Record<string, string>>;
-  // The Sign user creating the envelope (the Document's created_by).
-  readonly created_by: string;
-  // The client the document is for, when the sender names one (selection precedence).
-  readonly client_id?: string | null;
-}
-
-// A signature-area placement the renderer drew on the frozen revision (PDF-native frame:
+// A signature-area placement the renderer drew on the PDF (PDF-native frame:
 // page_number 0-based, points, origin bottom-left). M-A6 §3.3 — for a template with
 // `signing` there is one block per SIGNER role: SIGNATURE, SIGNER_NAME (the printed name
 // Sign fills) and SIGN_DATE, each carrying its role_key. Without `signing`: SIGNATURE and
@@ -199,27 +189,6 @@ export interface SignTemplateFieldDefinition {
   // FieldCondition); trigger_key is another field's field_key of the same signer role. Same rule:
   // absent = NULL = always shown.
   readonly condition?: { readonly trigger_key: string; readonly when: string; readonly values?: readonly string[] } | null;
-}
-
-export interface SignTemplateRenderResponse {
-  readonly document_id: string;
-  // CORE_REF — the frozen DocumentRevision an envelope document references.
-  readonly document_revision_ref: string;
-  readonly source_sha256: string;
-  readonly byte_size: number;
-  readonly title: string;
-  readonly template_id: string;
-  readonly template_version_id: string;
-  readonly version_number: number;
-  readonly signature_fields: readonly SignTemplateSignatureField[];
-  readonly field_definitions: readonly SignTemplateFieldDefinition[];
-  // M-A6 §3.2 — the pinned version's roles (null without `signing`).
-  readonly signing: SignTemplateSigning | null;
-  readonly template_kind?: SignTemplateKind;
-  // TEMPLATE-FIELDS-1 F-10 / F-18 — the fields placed INSIDE the text of an editable template:
-  // where this render drew each one (0-based page, PDF points, bottom-left origin). Their
-  // field_definitions carry the same positions. Absent when the template has none.
-  readonly inline_fields?: readonly SignTemplateInlineField[];
 }
 
 // TEMPLATE-FIELDS-1 F-10 — one inline field's render position.

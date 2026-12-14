@@ -7,8 +7,9 @@ import { Test, type TestingModule } from '@nestjs/testing';
 import { ValidationPipe } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
-import { type SignTemplateRenderResponse, type SignTemplateSigning } from '@aramo/documents-contracts';
-import { DOCUMENT_SOURCE_PROVIDER_PORT, generateSigningToken, signingSessionExpiresAt } from '@aramo/sign';
+import { type SignTemplateSigning } from '@aramo/documents-contracts';
+import { DOCUMENT_SOURCE_PROVIDER_PORT, DOCUMENT_STORAGE_PORT, generateSigningToken, signingSessionExpiresAt, type DocumentStoragePort, type PutOwnedSourceInput } from '@aramo/sign';
+import { type FilledTemplateDocument } from '@aramo/template-fill';
 import { ESIGN_ROLE_PERMISSIONS } from '@aramo/identity';
 import cookieParser from 'cookie-parser';
 import { SignJWT, exportSPKI, generateKeyPair, type KeyLike } from 'jose';
@@ -24,9 +25,9 @@ import { SIGN_TEMPLATES_FEATURE, SignFeatureGate } from '../app/sign-feature.gat
 import { acceptTosV20 } from './fixtures/tos-v20-acceptance.js';
 
 // Amendment M-A6 (LOCKED) §3.5–§3.6 — from-template with role binding, END TO END over
-// HTTP (real AppModule, real sign migrations, real RBAC). The Documents side (apps/ats-service)
-// is a separate service: its signed template-library channel is replaced by a fake that
-// answers like the real one. Proves:
+// HTTP (real AppModule, real sign migrations, real RBAC). The template fill-in (Documents Amendment
+// A2-3: Sign's own fill of the approved template, DOCUMENT_TEMPLATES_PORT) is replaced by a fake
+// that answers like the real one, and Sign's object storage by an in-memory one. Proves:
 //   - each SIGNER role is bound exactly once (Signer.signer_role = role_key, signing_order
 //     = role order), fields are assigned through the internal path (SIGNER_NAME included),
 //     routing mode / message / subject default from the template, MULTI_SIGNATURE;
@@ -34,7 +35,9 @@ import { acceptTosV20 } from './fixtures/tos-v20-acceptance.js';
 //   - refusals happen before any write; cross-tenant templates and envelopes are not found;
 //   - CC roles (real M-A5 migration 20261028100000_sign_recipient_kinds): bound as
 //     RECEIVES_COPY / ON_COMPLETION with no fields; they never take a SEQUENTIAL turn and
-//     never block completion.
+//     never block completion;
+//   - Documents Amendment A2-4 — the template-made PDF is stored like an upload: an OWNED
+//     sign."EnvelopeDocument" with the rendered bytes' sha256, no Documents reference.
 
 const ROOT = resolve(__dirname, '../../../..');
 const migrationsOf = (lib: string): string[] => {
@@ -70,11 +73,28 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('M-A6 from-templat
   let pdf: Uint8Array = new Uint8Array();
   let renders = 0;
   // FIELD-PARITY-1 P1-4 — the placed field definitions the next render returns (default none).
-  let nextDefs: SignTemplateRenderResponse['field_definitions'] = [];
+  let nextDefs: FilledTemplateDocument['field_definitions'] = [];
+  // A2-4 — Sign's own object storage (in memory): the OWNED template-made PDFs.
+  const owned = new Map<string, Uint8Array>();
+  const storage: DocumentStoragePort = {
+    async putOwnedSource(i: PutOwnedSourceInput) {
+      const k = `esign/source/${i.tenant_id}/${i.envelope_id}/${i.object_id ?? randomUUID()}`;
+      owned.set(k, new Uint8Array(i.bytes));
+      return { source_object_key: k, byte_size: i.bytes.byteLength, source_sha256: createHash('sha256').update(i.bytes).digest('hex') };
+    },
+    async getOwnedSource(k: string) {
+      const b = owned.get(k);
+      if (b === undefined) throw new Error('missing');
+      return b;
+    },
+    async deleteOwnedSource(k: string) {
+      owned.delete(k);
+    },
+  };
   const saved: Record<string, string | undefined> = {};
 
-  // The Documents template library, as apps/ats-service answers it: the template is usable only by
-  // TENANT; every render freezes a new revision with one block per SIGNER role.
+  // Sign's template fill-in, as SignTemplateFillService answers it: the template is usable only by
+  // TENANT; every render makes the PDF with one block per SIGNER role.
   const documents: DocumentTemplatesPort = {
     async list(i) {
       return {
@@ -85,14 +105,12 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('M-A6 from-templat
     async preview() {
       throw new Error('not used');
     },
-    async render(i): Promise<SignTemplateRenderResponse> {
+    async render(i): Promise<FilledTemplateDocument> {
       if (i.tenant_id !== TENANT) throw new Error('foreign render must never be attempted');
       renders += 1;
       return {
-        document_id: randomUUID(),
-        document_revision_ref: randomUUID(),
-        source_sha256: createHash('sha256').update(pdf).digest('hex'),
-        byte_size: pdf.byteLength,
+        bytes: pdf,
+        sha256: createHash('sha256').update(pdf).digest('hex'),
         title: 'Mutual Agreement',
         template_id: TEMPLATE,
         template_version_id: VERSION,
@@ -175,6 +193,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('M-A6 from-templat
     module = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(DOCUMENT_TEMPLATES_PORT)
       .useValue(documents)
+      .overrideProvider(DOCUMENT_STORAGE_PORT)
+      .useValue(storage)
       .overrideProvider(DOCUMENT_SOURCE_PROVIDER_PORT)
       .useValue({ getSourcePdf: async () => pdf })
       .overrideProvider(SignFeatureGate)
@@ -233,6 +253,11 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('M-A6 from-templat
     ]);
     expect(res.body.signing).toEqual(SIGNING);
     expect(res.body.envelope.recipients).toHaveLength(2);
+    // A2-4 — the template-made PDF is an OWNED source with the rendered bytes; no Documents reference.
+    const docs = await db.query(`SELECT source_mode, source_sha256, document_ref, document_revision_ref, source_object_key FROM "sign"."EnvelopeDocument" WHERE envelope_id = $1`, [id]);
+    expect(docs.rows).toHaveLength(1);
+    expect(docs.rows[0]).toMatchObject({ source_mode: 'OWNED', source_sha256: createHash('sha256').update(pdf).digest('hex'), document_ref: null, document_revision_ref: null });
+    expect(owned.get(docs.rows[0].source_object_key as string)).toEqual(pdf);
   });
 
   it('provenance is written once and paired (CHECK + trigger)', async () => {

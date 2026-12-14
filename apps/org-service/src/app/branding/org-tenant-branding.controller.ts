@@ -11,7 +11,8 @@ import { OrgTenantBrandingService } from './org-tenant-branding.service.js';
 // ORG_TENANT_BRANDING_PATH), private network only, never proxied by nginx. Authenticated by
 // `aramo-org-s2s-v1` (OrgS2sRequestGuard: method, exact path, the tenant_id query and the timestamp
 // are signed, so a captured request cannot be re-targeted to another tenant). Callers: ats-service
-// (RTR organization name and letterhead) and documents-service (tenant logo capture at authoring and
+// (RTR organization name and letterhead), sign-service (Documents Amendment A2-5: Sign's own template
+// fill-in — organization values, letterhead name, the Personal label) and documents-service (tenant logo capture at authoring and
 // its previews). 404 NOT_FOUND (details.reason tenant_not_found) when the tenant is unknown.
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

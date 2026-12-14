@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AuthContextType } from '@aramo/auth';
 import { type SignTemplateEntitlement } from '@aramo/subscription';
-import { type SignTemplateRenderResponse } from '@aramo/documents-contracts';
+import { type FilledTemplateDocument } from '@aramo/template-fill';
 
 import { type DocumentTemplatesPort } from '../app/document-templates-http.adapter.js';
 import { SIGN_TEMPLATES_FEATURE, SignFeatureGate } from '../app/sign-feature.gate.js';
@@ -19,7 +19,7 @@ const TEMPLATE = '33333333-3333-7333-8333-333333333333';
 const AVAILABLE = { [SIGN_TEMPLATES_FEATURE]: 'AVAILABLE' as const };
 const a = { sub: USER, tenant_id: TENANT, scopes: ['sign:envelope:read', 'sign:envelope:create', 'sign:envelope:send', 'sign:contact:read', 'document_template:read'], consumer_type: 'sign' } as unknown as AuthContextType;
 
-const SIGNING: NonNullable<SignTemplateRenderResponse['signing']> = {
+const SIGNING: NonNullable<FilledTemplateDocument['signing']> = {
   roles: [
     { role_key: 'employee', label: 'Employee', kind: 'SIGNER', order: 1 },
     { role_key: 'manager', label: 'Manager', kind: 'SIGNER', order: 2 },
@@ -35,11 +35,10 @@ const def = (field_key: string, field_type: string, signer_role: string | null, 
   const p = INLINE.find((f) => f.field_key === field_key);
   return { field_key, field_type, signer_role, required: true, page_number: p?.page_number ?? null, x: p?.x ?? null, y: p?.y ?? null, width: p?.width ?? null, height: p?.height ?? null, ...over };
 };
-const RENDERED: SignTemplateRenderResponse = {
-  document_id: '44444444-4444-7444-8444-444444444444',
-  document_revision_ref: '55555555-5555-7555-8555-555555555555',
-  source_sha256: 'a'.repeat(64),
-  byte_size: 2048,
+// Documents Amendment A2-3 — Sign's own render of the template (bytes stored OWNED, A2-4).
+const RENDERED: FilledTemplateDocument = {
+  bytes: new Uint8Array(Buffer.from('%PDF-1.7 handbook')),
+  sha256: 'a'.repeat(64),
   title: 'Employee Handbook',
   template_id: TEMPLATE,
   template_version_id: '66666666-6666-7666-8666-666666666666',
@@ -55,7 +54,7 @@ const RENDERED: SignTemplateRenderResponse = {
   inline_fields: INLINE,
 };
 
-function harness(rendered: SignTemplateRenderResponse) {
+function harness(rendered: FilledTemplateDocument) {
   const documents: DocumentTemplatesPort = {
     list: vi.fn(async () => ({ items: [{ template_id: TEMPLATE, signing: SIGNING } as never], unavailable: [] })),
     preview: vi.fn(async () => ({}) as never),
@@ -68,6 +67,8 @@ function harness(rendered: SignTemplateRenderResponse) {
     replaceDraftRecipients: vi.fn(async () => [{ id: 'signer-1' }]),
   };
   const envelopes = {
+    // A2-4 — the template-made PDF stored like an upload (OWNED).
+    attachTemplateDocument: vi.fn(async () => ({ id: 'edoc-1' })),
     replaceRecipients: vi.fn(async () => ({ recipients: [{ id: 'signer-1' }] })),
     replaceFields: vi.fn(async () => ({})),
     detail: vi.fn(async () => ({ id: 'env-1', status: 'DRAFT' })),
@@ -124,7 +125,7 @@ describe('TEMPLATE-FIELDS-1 F-12 — inline fields carried to Sign', () => {
   });
 
   it('self mode: the inline fields of the one signing role arrive at their positions', async () => {
-    const one: SignTemplateRenderResponse = {
+    const one: FilledTemplateDocument = {
       ...RENDERED,
       signature_fields: [],
       signing: { ...SIGNING, roles: [SIGNING.roles[0]!] },

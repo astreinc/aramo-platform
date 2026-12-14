@@ -100,7 +100,8 @@ describe('FIELD-PARITY-1 P1-2 — catalog parity: OpenAPI enums', () => {
     { where: 'documents.yaml', schemas: DOCUMENTS, schema: 'AddFieldRequest', path: ['field_type'], surface: 'template_documents_authoring' },
     // TEMPLATE-FIELDS-1 F-5 — the fields placed in the text of editable content.
     { where: 'documents.yaml', schemas: DOCUMENTS, schema: 'InlineTemplateFieldInput', path: ['field_type'], surface: 'template_inline' },
-    { where: 'documents.yaml', schemas: DOCUMENTS, schema: 'SignTemplateSignatureField', path: ['field_type'], surface: 'signature_block' },
+    // Documents Amendment A2-6 — documents.yaml's SignTemplateSignatureField went with the removed render
+    // route (Sign draws the block itself); the surface stays held by sign.yaml SenderTemplateSignatureField.
     { where: 'platform.yaml', schemas: PLATFORM, schema: 'FixedFormField', path: ['field_type'], surface: 'template_fixed_form' },
     // FIELD-PARITY-1 P2-5 / P2-6 — the fields an opted-in upload imports (never PAYMENT: imports are not gated).
     { where: 'platform.yaml', schemas: PLATFORM, schema: 'FixedFormImportedField', path: ['field_type'], surface: 'template_fixed_form' },
@@ -277,7 +278,8 @@ describe('FIELD-PARITY-2 B-1 / B-2 — field key and condition parity', () => {
     ['sign.yaml', SIGN, 'SenderEnvelopeField', []],
     ['documents.yaml', DOCUMENTS, 'TemplateFieldDefinition', []],
     ['documents.yaml', DOCUMENTS, 'AddFieldRequest', []],
-    ['documents.yaml', DOCUMENTS, 'SignTemplateRenderResponse', ['field_definitions', '[]']],
+    // Documents Amendment A2-1 — the settings reach Sign in the approved-template answer's details.
+    ['documents.yaml', DOCUMENTS, 'ApprovedTemplateDetails', ['field_definitions', '[]']],
     ['platform.yaml', PLATFORM, 'FixedFormField', []],
   ] as const)('%s %s carries condition', (_w, schemas, schema, path) => {
     expect(propertyAt(schemas, schema, path, 'condition')).toBeDefined();

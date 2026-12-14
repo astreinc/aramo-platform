@@ -7,21 +7,16 @@
 // held to); the content side (markers, places, fit) is the document type's capability
 // (libs/template-html rtr-inline-fields.ts).
 
-import { fieldTypesFor, parseTemplateFieldSettings, type TemplateFieldSettings } from '@aramo/sign-fields';
+import { fieldTypesFor, parseTemplateFieldSettings } from '@aramo/sign-fields';
 import { isInlineFieldKey } from '@aramo/template-content';
+import { inlineRowOf, type InlineFieldRowInput, type StoredFieldRow } from '@aramo/documents-contracts';
+
+// Aramo-Documents-Service-Amendment-A2 A2-3 (D-9) — the row shapes and inlineRowOf live in
+// @aramo/documents-contracts (Prisma-free, so Aramo Sign reads them); re-exported here unchanged.
+export { inlineRowOf, type InlineFieldRowInput, type StoredFieldRow };
 
 /** The types a field placed in the text may have (F-5: the template_inline catalog surface). */
 export const INLINE_FIELD_TYPES: ReadonlySet<string> = new Set(fieldTypesFor('template_inline'));
-
-/** One inline field row as a draft save writes it (no geometry). */
-export interface InlineFieldRowInput {
-  readonly field_key: string;
-  readonly field_type: string;
-  readonly signer_role: string | null;
-  readonly required: boolean;
-  readonly ordinal: number;
-  readonly settings: TemplateFieldSettings;
-}
 
 export type InlineFieldRowsParse =
   | { readonly ok: true; readonly rows: InlineFieldRowInput[] }
@@ -95,61 +90,6 @@ export function parseInlineFieldRows(raw: unknown, opts: { sender_filled_enabled
     });
   }
   return { ok: true, rows };
-}
-
-/** A stored TemplateFieldDefinition row, as far as the inline rules read it. */
-export interface StoredFieldRow {
-  readonly field_key: string;
-  readonly field_type: string;
-  readonly signer_role: string | null;
-  readonly required: boolean;
-  readonly ordinal: number;
-  readonly page_number?: number | null;
-  readonly x?: number | null;
-  readonly y?: number | null;
-  readonly width?: number | null;
-  readonly height?: number | null;
-  readonly label?: string | null;
-  readonly group_key?: string | null;
-  readonly group_rule?: string | null;
-  readonly min_selected?: number | null;
-  readonly name_mode?: string | null;
-  readonly tooltip?: string | null;
-  readonly placeholder?: string | null;
-  readonly read_only?: boolean;
-  readonly sender_filled?: boolean;
-  readonly validation?: string | null;
-  readonly font_size?: number | null;
-  readonly data_name?: string | null;
-  readonly options?: unknown;
-  readonly condition?: unknown;
-}
-
-/** A stored row as an inline row input (its settings as stored). */
-export function inlineRowOf(r: StoredFieldRow): InlineFieldRowInput {
-  return {
-    field_key: r.field_key,
-    field_type: r.field_type,
-    signer_role: r.signer_role,
-    required: r.required,
-    ordinal: r.ordinal,
-    settings: {
-      label: r.label ?? null,
-      group_key: r.group_key ?? null,
-      group_rule: (r.group_rule ?? null) as TemplateFieldSettings['group_rule'],
-      min_selected: r.min_selected ?? null,
-      name_mode: (r.name_mode ?? null) as TemplateFieldSettings['name_mode'],
-      tooltip: r.tooltip ?? null,
-      placeholder: r.placeholder ?? null,
-      read_only: r.read_only === true,
-      sender_filled: r.sender_filled === true,
-      validation: (r.validation ?? null) as TemplateFieldSettings['validation'],
-      font_size: r.font_size ?? null,
-      data_name: r.data_name ?? null,
-      options: (r.options ?? null) as TemplateFieldSettings['options'],
-      condition: (r.condition ?? null) as TemplateFieldSettings['condition'],
-    },
-  };
 }
 
 function stable(value: unknown): string {

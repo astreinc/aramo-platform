@@ -1,19 +1,13 @@
 import { Module } from '@nestjs/common';
 import {
-  DocumentIdempotencyService,
-  DocumentsRepository,
   FixedFormsRepository,
   PrismaService as DocumentsPrismaService,
-  RenderService,
   TEMPLATE_CAPABILITIES,
-  TEMPLATE_TENANT_LOGO,
   TemplateVariablesRepository,
   TemplatesRepository,
   type DocumentStoragePort,
   type TemplateCapabilitiesPort,
-  type TemplateTenantLogoPort,
 } from '@aramo/documents';
-import { PdfLibDocumentRenderingAdapter, type DocumentRenderingPort } from '@aramo/documents-rendering';
 import { ObjectStorageModule, ObjectStorageService } from '@aramo/object-storage';
 import { IdentityCoreModule, TenantRepository } from '@aramo/identity';
 import {
@@ -23,8 +17,7 @@ import {
   AramoS3DocumentStorageAdapter,
   type OrgBrandingReader,
 } from '@aramo/documents-runtime';
-
-import { TemplateProvidedBindingService } from '../template-engine/template-provided-binding.service.js';
+import { TemplateProvidedBindingService } from '@aramo/template-fill';
 
 import { DocumentsEsignTemplatesController } from './documents-esign-templates.controller.js';
 import { SignTemplateLibraryService } from './sign-template-library.service.js';
@@ -43,6 +36,10 @@ import { SignFixedFormsService } from './sign-fixed-forms.service.js';
 // Documents-Service Amendment A1 (LOCKED) A1-3 — the tenant branding comes from org-service
 // (ORG_BRANDING_READER, @Global TemplateCapabilitiesModule); TenantRepository stays for the tenant
 // existence check only.
+// Aramo-Documents-Service-Amendment-A2-Sign-Fills-Its-Own-Templates-v1_0-LOCKED A2-6 — the fill routes
+// are gone: no Document / revision / render / idempotency writes here. SignTemplateLibraryService is
+// exported for the approved-template contract's extension (A2-1: Sign's chosen template, its details,
+// a fixed form's PDF). The binding is the closed-catalog used-key rule only.
 const T5_PRISMA = 'DOCLIB_T5_DOCS_PRISMA';
 const T5_STORAGE = 'DOCLIB_T5_DOCS_STORAGE';
 const T5_TEMPLATES = 'DOCLIB_T5_TEMPLATES_REPO';
@@ -71,49 +68,27 @@ const T5_TEMPLATES = 'DOCLIB_T5_TEMPLATES_REPO';
         tenants: TenantRepository,
         branding: OrgBrandingReader,
         caps: TemplateCapabilitiesPort | undefined,
-        tenantLogo: TemplateTenantLogoPort | undefined,
       ): SignTemplateLibraryService => {
-        const idempotency = new DocumentIdempotencyService(prisma);
-        const rendering: DocumentRenderingPort = new PdfLibDocumentRenderingAdapter();
-        const documents = new DocumentsRepository(prisma, idempotency);
-        const binding = new TemplateProvidedBindingService(branding);
-        // TEMPLATE-PRODUCT-1 §7.4 — Aramo fixed forms tagged `sign` (own PDF path).
+        // TEMPLATE-PRODUCT-1 §7.4 — Aramo fixed forms tagged `sign` (own PDF path, read-only).
         const forms = new FixedFormsRepository(prisma);
         const fixedForms = new SignFixedFormsService({
           forms,
           service: new FixedFormService(forms, templates, new TemplateVariablesRepository(prisma), storage),
           templates,
-          documents,
-          idempotency,
-          storage,
-          organizationValues: (tenant_id) => binding.organizationValues(tenant_id),
         });
         return new SignTemplateLibraryService({
           templates,
-          documents,
-          render: new RenderService(prisma, rendering, storage),
-          idempotency,
-          storage,
           resolver: new RtrTemplateResolverService(templates),
-          binding,
+          binding: new TemplateProvidedBindingService(branding),
           tenants,
-          branding,
           fixedForms,
           ...(caps !== undefined && caps !== null ? { caps } : {}),
-          ...(tenantLogo !== undefined && tenantLogo !== null ? { tenantLogo } : {}),
         });
       },
-      inject: [
-        T5_PRISMA,
-        T5_STORAGE,
-        T5_TEMPLATES,
-        TenantRepository,
-        ORG_BRANDING_READER,
-        { token: TEMPLATE_CAPABILITIES, optional: true },
-        { token: TEMPLATE_TENANT_LOGO, optional: true },
-      ],
+      inject: [T5_PRISMA, T5_STORAGE, T5_TEMPLATES, TenantRepository, ORG_BRANDING_READER, { token: TEMPLATE_CAPABILITIES, optional: true }],
     },
     EsignServiceRequestGuard,
   ],
+  exports: [SignTemplateLibraryService],
 })
 export class DocumentsEsignTemplatesModule {}

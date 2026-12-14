@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { type ApprovedTemplateResponseV1 } from '@aramo/documents-contracts';
 import { type LetterheadModel } from '@aramo/documents-rendering';
 
-import { parseTemplateContent, type ResolvedRtrTemplate } from './rtr-template-resolver.service.js';
+import { parseTemplateContent, type ResolvedRtrTemplate } from './template-content-parse.js';
 
 // Aramo-Documents-Service-Amendment-A1-Template-And-Org-Contracts-v1_0-LOCKED A1-2 — what a product
 // makes of the approved-template contract's answer: the SAME ResolvedRtrTemplate + LetterheadModel the

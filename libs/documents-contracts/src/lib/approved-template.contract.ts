@@ -3,6 +3,8 @@ import {
   documentsS2sBodyDigest,
   signDocumentsServiceRequest,
 } from './documents-s2s.js';
+import { signEsignServiceRequest } from './esign-service-request-auth.js';
+import { type SignTemplateSigning } from './sign-template-library.contract.js';
 
 // Aramo-Documents-Service-Amendment-A1-Template-And-Org-Contracts-v1_0-LOCKED A1-2 — the ONE
 // approved-template contract. documents-service owns templates; a product that sends a document gets
@@ -32,6 +34,21 @@ import {
 //   - otherwise none.
 // The letterhead `name` is NOT carried: the product names it from the organization-branding contract
 // (A1-3) through the shared fill-in library.
+//
+// Aramo-Documents-Service-Amendment-A2-Sign-Fills-Its-Own-Templates-v1_0-LOCKED A2-1 / A2-2 — the SAME
+// one contract, extended (no Sign-only copy):
+//   - `template_id` (optional): the user's chosen ACTIVE template for the product (one the product's
+//     template list offers now; anything else ⇒ 404 TEMPLATE_NOT_FOUND). With it, `document_type_id`
+//     may be null (the template names its type) or must name the template's type. Without it, the
+//     automatic per-type choice applies, as before (the ATS body is unchanged).
+//   - `details` in the answer: the template kind, its document type, the version's field definitions
+//     (placement, inline fields, box sizes, settings), the variable catalog of the type (labels,
+//     groups, preview samples and the SENDER / ORGANIZATION classification) and, for a fixed form, the
+//     official PDF bytes (sha-verified) with its title and signing roles. Fields are read from the
+//     catalog the field map names (binding_key).
+//   - READ-ONLY (A2-2): the call writes nothing. An Aramo default's letterhead is the tenant's CURRENT
+//     profile logo returned WITHOUT storing it (no per-render TemplateAsset, no S3 object); the product
+//     keeps it inside its own document. `actor_id` stays required with `letterhead` (unchanged shape).
 
 export const DOCUMENTS_APPROVED_TEMPLATE_PATH = '/internal/documents/templates/approved';
 export const DOCUMENTS_TEMPLATE_VERSIONS_PATH = '/internal/documents/templates/versions';
@@ -41,12 +58,80 @@ export type ApprovedTemplateSource = 'CLIENT_SELECTION' | 'TENANT_SELECTION' | '
 
 export interface ApprovedTemplateRequestV1 {
   tenant_id: string;
-  document_type_id: string;
+  // A2-1 — null only together with `template_id` (the chosen template names its type).
+  document_type_id: string | null;
   product: ApprovedTemplateProduct;
   client_id: string | null;
   letterhead: boolean;
-  // Required when `letterhead` is true (the creator of a per-render captured logo asset).
+  // Required when `letterhead` is true (the acting user; A2-2: nothing is created on their behalf).
   actor_id: string | null;
+  // A2-1 — the user's chosen ACTIVE template for the product; absent ⇒ the automatic choice.
+  template_id?: string;
+}
+
+export type ApprovedTemplateKind = 'EDITABLE' | 'FIXED_FORM';
+export type ApprovedTemplateVariableClass = 'SENDER' | 'ORGANIZATION';
+
+// A2-1 — one binding of the document type's variable catalog (resolver order for an editable type).
+export interface ApprovedTemplateCatalogEntryV1 {
+  key: string;
+  label: string;
+  group: string;
+  // The preview sample ('' when the catalog has none).
+  sample: string;
+  // ORGANIZATION: the tenant profile supplies it when on record (organization-branding contract);
+  // SENDER: the sender fills it.
+  classification: ApprovedTemplateVariableClass;
+}
+
+// A2-1 — one TemplateFieldDefinition row of the version (ordinal order). Geometry is null for a field
+// placed in the text (positions come from the product's own render); binding_key names the catalog
+// variable a fixed form's prefilled text field prints.
+export interface ApprovedTemplateFieldV1 {
+  field_key: string;
+  field_type: string;
+  binding_key: string | null;
+  signer_role: string | null;
+  required: boolean;
+  ordinal: number;
+  page_number: number | null;
+  x: number | null;
+  y: number | null;
+  width: number | null;
+  height: number | null;
+  label: string | null;
+  group_key: string | null;
+  group_rule: string | null;
+  min_selected: number | null;
+  name_mode: string | null;
+  tooltip: string | null;
+  placeholder: string | null;
+  read_only: boolean;
+  sender_filled: boolean;
+  validation: string | null;
+  font_size: number | null;
+  data_name: string | null;
+  options: Record<string, unknown> | null;
+  condition: Record<string, unknown> | null;
+}
+
+// A2-1 — a fixed-form version: the official PDF (base64, its sha256 verified by documents-service on
+// read), the form title and its signing roles.
+export interface ApprovedTemplateFixedFormV1 {
+  title: string;
+  pdf_base64: string;
+  pdf_sha256: string;
+  signing: SignTemplateSigning | null;
+}
+
+export interface ApprovedTemplateDetailsV1 {
+  template_kind: ApprovedTemplateKind;
+  document_type: { id: string; key: string; name: string };
+  variable_catalog: ApprovedTemplateCatalogEntryV1[];
+  // Catalog keys of the type that have no resolver (the sample preview names them no_resolver).
+  unresolvable_keys: string[];
+  field_definitions: ApprovedTemplateFieldV1[];
+  fixed_form: ApprovedTemplateFixedFormV1 | null;
 }
 
 export interface ApprovedTemplateLetterheadV1 {
@@ -67,6 +152,8 @@ export interface ApprovedTemplateResponseV1 {
   owner_scope: 'PLATFORM' | 'TENANT';
   source: ApprovedTemplateSource;
   letterhead: ApprovedTemplateLetterheadV1 | null;
+  // A2-1 — the version's details (documents-service always answers them; an older stand-in may not).
+  details?: ApprovedTemplateDetailsV1;
 }
 
 export interface TemplateVersionProvenanceV1 {
@@ -77,16 +164,24 @@ export interface TemplateVersionProvenanceV1 {
 
 const SOURCES: readonly string[] = ['CLIENT_SELECTION', 'TENANT_SELECTION', 'PLATFORM_DEFAULT', 'WITHDRAWAL_FALLBACK'];
 
-/** Builds the signed approved-template request (the ATS client and the Pact consumer use this). */
+/**
+ * Builds the signed approved-template request (the ATS client, Aramo Sign and the Pact consumers use
+ * this). `scheme` 'sign' signs with Aramo Sign's existing aramo-sign-s2s-v1 (A2-1, D-10); default
+ * 'documents' = aramo-documents-s2s-v1 (the ATS).
+ */
 export function buildApprovedTemplateRequest(input: {
   baseUrl: string;
   body: ApprovedTemplateRequestV1;
   secret: string;
   nowSec: number;
+  scheme?: 'documents' | 'sign';
 }): { url: string; method: 'POST'; headers: Record<string, string>; body: string } {
   const base = input.baseUrl.replace(/\/+$/, '');
   const url = `${base}${DOCUMENTS_APPROVED_TEMPLATE_PATH}?${DOCUMENTS_S2S_BODY_DIGEST_PARAM}=${documentsS2sBodyDigest(input.body)}`;
-  const signed = signDocumentsServiceRequest({ method: 'POST', url, secret: input.secret, nowSec: input.nowSec });
+  const signed =
+    input.scheme === 'sign'
+      ? signEsignServiceRequest({ method: 'POST', url, secret: input.secret, nowSec: input.nowSec })
+      : signDocumentsServiceRequest({ method: 'POST', url, secret: input.secret, nowSec: input.nowSec });
   return {
     url,
     method: 'POST',
@@ -119,6 +214,7 @@ export function isApprovedTemplateResponseV1(v: unknown): v is ApprovedTemplateR
   if (typeof o['content'] !== 'object' || o['content'] === null || Array.isArray(o['content'])) return false;
   if (o['owner_scope'] !== 'PLATFORM' && o['owner_scope'] !== 'TENANT') return false;
   if (typeof o['source'] !== 'string' || !SOURCES.includes(o['source'])) return false;
+  if (o['details'] !== undefined && !isApprovedTemplateDetailsV1(o['details'])) return false;
   const l = o['letterhead'];
   if (l === null) return true;
   if (typeof l !== 'object' || Array.isArray(l)) return false;
@@ -129,6 +225,59 @@ export function isApprovedTemplateResponseV1(v: unknown): v is ApprovedTemplateR
     (lh['image_format'] === 'PNG' || lh['image_format'] === 'JPG') &&
     typeof lh['image_sha256'] === 'string' &&
     /^[0-9a-f]{64}$/.test(lh['image_sha256'])
+  );
+}
+
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const strOrNull = (v: unknown): boolean => v === null || typeof v === 'string';
+const numOrNull = (v: unknown): boolean => v === null || (typeof v === 'number' && Number.isFinite(v));
+
+function isFieldV1(v: unknown): boolean {
+  if (!isObj(v)) return false;
+  for (const f of ['field_key', 'field_type'] as const) if (typeof v[f] !== 'string') return false;
+  for (const f of ['binding_key', 'signer_role', 'label', 'group_key', 'group_rule', 'name_mode', 'tooltip', 'placeholder', 'validation', 'data_name'] as const) {
+    if (!strOrNull(v[f])) return false;
+  }
+  for (const f of ['page_number', 'x', 'y', 'width', 'height', 'min_selected', 'font_size'] as const) if (!numOrNull(v[f])) return false;
+  if (typeof v['ordinal'] !== 'number') return false;
+  for (const f of ['required', 'read_only', 'sender_filled'] as const) if (typeof v[f] !== 'boolean') return false;
+  return (v['options'] === null || isObj(v['options'])) && (v['condition'] === null || isObj(v['condition']));
+}
+
+/** A2-1 — the details block of an approved-template answer (shape only; the product re-validates content). */
+export function isApprovedTemplateDetailsV1(v: unknown): v is ApprovedTemplateDetailsV1 {
+  if (!isObj(v)) return false;
+  if (v['template_kind'] !== 'EDITABLE' && v['template_kind'] !== 'FIXED_FORM') return false;
+  const t = v['document_type'];
+  if (!isObj(t) || typeof t['id'] !== 'string' || typeof t['key'] !== 'string' || typeof t['name'] !== 'string') return false;
+  const cat = v['variable_catalog'];
+  if (
+    !Array.isArray(cat) ||
+    !cat.every(
+      (c) =>
+        isObj(c) &&
+        typeof c['key'] === 'string' &&
+        typeof c['label'] === 'string' &&
+        typeof c['group'] === 'string' &&
+        typeof c['sample'] === 'string' &&
+        (c['classification'] === 'SENDER' || c['classification'] === 'ORGANIZATION'),
+    )
+  ) {
+    return false;
+  }
+  if (!Array.isArray(v['unresolvable_keys']) || !v['unresolvable_keys'].every((k) => typeof k === 'string')) return false;
+  if (!Array.isArray(v['field_definitions']) || !v['field_definitions'].every(isFieldV1)) return false;
+  const ff = v['fixed_form'];
+  if (ff === null) return v['template_kind'] === 'EDITABLE';
+  return (
+    v['template_kind'] === 'FIXED_FORM' &&
+    isObj(ff) &&
+    typeof ff['title'] === 'string' &&
+    typeof ff['pdf_base64'] === 'string' &&
+    ff['pdf_base64'].length > 0 &&
+    typeof ff['pdf_sha256'] === 'string' &&
+    /^[0-9a-f]{64}$/.test(ff['pdf_sha256']) &&
+    (ff['signing'] === null || isObj(ff['signing']))
   );
 }
 

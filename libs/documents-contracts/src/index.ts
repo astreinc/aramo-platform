@@ -35,10 +35,7 @@ export {
   type SignTemplateSummary,
   type SignTemplateMaster,
   type SignTemplateListResponse,
-  type SignTemplatePreviewRequest,
   type SignTemplatePreviewResponse,
-  type SignTemplateRenderRequest,
-  type SignTemplateRenderResponse,
   type SignTemplateInlineField,
   type SignTemplateSignatureField,
   type SignTemplateSignatureFieldType,
@@ -74,6 +71,13 @@ export {
   buildTemplateVersionRequest,
   isApprovedTemplateResponseV1,
   isTemplateVersionProvenanceV1,
+  isApprovedTemplateDetailsV1,
+  type ApprovedTemplateKind,
+  type ApprovedTemplateVariableClass,
+  type ApprovedTemplateCatalogEntryV1,
+  type ApprovedTemplateFieldV1,
+  type ApprovedTemplateFixedFormV1,
+  type ApprovedTemplateDetailsV1,
   type ApprovedTemplateProduct,
   type ApprovedTemplateSource,
   type ApprovedTemplateRequestV1,
@@ -81,3 +85,7 @@ export {
   type ApprovedTemplateResponseV1,
   type TemplateVersionProvenanceV1,
 } from './lib/approved-template.contract.js';
+// Aramo-Documents-Service-Amendment-A2-Sign-Fills-Its-Own-Templates-v1_0-LOCKED A2-3 (D-9) — the
+// inline field row shapes the shared fill-in code reads (moved from libs/documents, which re-exports
+// them), so Aramo Sign never imports the `documents` Prisma library.
+export { inlineRowOf, type InlineFieldRowInput, type StoredFieldRow } from './lib/inline-field-row.js';

@@ -482,9 +482,9 @@ describe('M-A12 W1-A — "Sign a document" from a template (mode self)', () => {
         template_version_id: 'v1',
         version_number: 1,
         title: 'NDA',
-        document_id: 'doc',
-        document_revision_ref: 'rev',
-        source_sha256: 'sha',
+        // Documents Amendment A2-3 — Sign's own render: the PDF bytes (stored OWNED, A2-4).
+        bytes: new Uint8Array([37, 80, 68, 70]),
+        sha256: 'a'.repeat(64),
         signing,
         signature_fields: (opts.fields ?? [{}]).map((f, i) => ({ field_type: 'SIGNATURE', page_number: 0, x: 72, y: 100 + i * 50, width: 200, height: 40, ...f })),
         field_definitions: (opts.defs ?? []).map((d) => ({ field_key: 'k', page_number: 0, x: 72, y: 400, width: 100, height: 20, required: true, ...d })),
@@ -497,6 +497,8 @@ describe('M-A12 W1-A — "Sign a document" from a template (mode self)', () => {
     };
     const envelopes = {
       selfRecipient: vi.fn(async () => ({ name: 'Me', email: 'me@x.test' })),
+      // A2-4 — the template-made PDF stored like an upload (OWNED).
+      attachTemplateDocument: vi.fn(async () => ({ id: 'd1' })),
       replaceFields: vi.fn(async () => ({})),
       detail: vi.fn(async () => ({ id: 'e1', mode: 'self' })),
     };
@@ -512,6 +514,8 @@ describe('M-A12 W1-A — "Sign a document" from a template (mode self)', () => {
     const out = await t.svc.createEnvelope(t.auth, { template_id: TPL, mode: 'self' }, 'r');
     expect(out).toMatchObject({ mode: 'self', bound_role_key: 'client' });
     expect(t.repo.createDraft).toHaveBeenCalledWith(expect.objectContaining({ envelope_mode: 'SELF', template_ref: TPL }));
+    expect(t.envelopes.attachTemplateDocument).toHaveBeenCalledWith(t.auth, { envelope_id: 'e1', title: 'NDA', bytes: new Uint8Array([37, 80, 68, 70]) }, 'r');
+    expect(t.repo.addDraftCoreRefDocument).not.toHaveBeenCalled();
     expect(t.repo.replaceDraftRecipients).toHaveBeenCalledWith(expect.objectContaining({ recipients: [{ name: 'Me', email: 'me@x.test', recipient_kind: 'SIGNER', copy_delivery: null, bound_user_id: AUTH.sub, witness_for_index: null }] }));
     const fields = (t.envelopes.replaceFields.mock.calls[0] as unknown as [unknown, unknown, { fields: Array<{ field_type: string; signer_id: string }> }])[2].fields;
     expect(fields.map((f) => [f.field_type, f.signer_id])).toEqual([['SIGNATURE', 's1'], ['SIGN_DATE', 's1']]);

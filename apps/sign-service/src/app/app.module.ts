@@ -46,6 +46,7 @@ import {
   kbaProviderFromEnv,
 } from '@aramo/sign';
 import { DOCUMENT_RENDERING_PORT, PdfLibDocumentRenderingAdapter } from '@aramo/documents-rendering';
+import { ORG_BRANDING_READER, OrgBrandingHttpClient, type OrgBrandingReader } from '@aramo/template-fill';
 import { MailerModule } from '@aramo/mailer';
 import { ObjectStorageModule } from '@aramo/object-storage';
 import { BILLING_COUNTRY_PORT, ORGANIZATION_BILLING_PROFILE_PORT, PLAN_ELIGIBILITY_PORT, RegistryUpcomingLegalChangeSource, SubscriptionModule, TENANT_MEMBERSHIP_PORT, UPCOMING_LEGAL_CHANGE_SOURCE } from '@aramo/subscription';
@@ -127,7 +128,7 @@ import { SignApiRateLimiter } from './integrations/rate-limit.js';
 import { SignWebhookDisabledNotice } from './integrations/webhook-disabled-notice.js';
 import { SignUserGrantTokenService } from './integrations/user-grant-token.service.js';
 import { SignWebhookDeliveryService } from './integrations/webhook-delivery.service.js';
-import { DOCUMENT_TEMPLATES_PORT, DocumentTemplatesHttpAdapter } from './document-templates-http.adapter.js';
+import { DOCUMENT_TEMPLATES_CONTRACT, DOCUMENT_TEMPLATES_PORT, DocumentTemplatesHttpAdapter } from './document-templates-http.adapter.js';
 // TEMPLATE-PRODUCT-1 §8.3 / §8.5 — the Studio + "Use as it is" calls (signed S2S to apps/ats-service).
 import { DOCUMENT_TEMPLATE_STUDIO_PORT, DocumentTemplateStudioHttpAdapter } from './document-template-studio-http.adapter.js';
 import { EsignSenderTemplateStudioController } from './sender/esign-sender-template-studio.controller.js';
@@ -148,6 +149,7 @@ import { RegulatedSigningService } from './regulated/regulated-signing.service.j
 import { EsignSenderRegulatedController } from './regulated/esign-sender-regulated.controller.js';
 import { EsignSignerQesController } from './regulated/esign-signer-qes.controller.js';
 import { SenderTemplatesService } from './sender/sender-templates.service.js';
+import { SignTemplateFillService } from './sender/sign-template-fill.service.js';
 import { EsignSenderReportsController } from './sender/esign-sender-reports.controller.js';
 import { SenderReportsService } from './sender/sender-reports.service.js';
 import { PersonalSendGate } from './personal/personal-send.gate.js';
@@ -280,7 +282,8 @@ import { StripeConnectPaymentProvider } from './payments/stripe-connect-payment.
       // (an AppModule provider) @Optional-injects it, and while it was unexported the
       // notifier resolved to undefined — envelopes went SENT but the signer
       // invitation email was silently never sent (prod RTR, 2026-10-16).
-      extraExports: [DOCUMENT_SOURCE_PROVIDER_PORT, SIGNING_NOTIFICATION_PORT, DOCUMENT_STORAGE_PORT, ENVELOPE_NOTIFICATION_SERVICE, SignPurgeRepository, SignPurgeService, SignBrandingRepository, SignBrandingService, SignMessagingRepository, SignMessagingService, SIGNER_LINK_MESSAGING_PORT, IdentityVerificationService, OUTBOUND_MESSAGING_PORT, SignSmsConsentRepository, SmsConsentFacts],
+      // Documents Amendment A2-3 — DOCUMENT_RENDERING_PORT too: Sign renders its template documents itself.
+      extraExports: [DOCUMENT_SOURCE_PROVIDER_PORT, SIGNING_NOTIFICATION_PORT, DOCUMENT_STORAGE_PORT, DOCUMENT_RENDERING_PORT, ENVELOPE_NOTIFICATION_SERVICE, SignPurgeRepository, SignPurgeService, SignBrandingRepository, SignBrandingService, SignMessagingRepository, SignMessagingService, SIGNER_LINK_MESSAGING_PORT, IdentityVerificationService, OUTBOUND_MESSAGING_PORT, SignSmsConsentRepository, SmsConsentFacts],
       evidenceSigner: {
         provide: EVIDENCE_MANIFEST_SIGNER_PORT,
         // SX-1 item 4 — production refuses to boot without an asymmetric KMS
@@ -433,7 +436,12 @@ import { StripeConnectPaymentProvider } from './payments/stripe-connect-payment.
     SignFeatureGate,
     // Feature-Parity §1.16 / §1.19 (Amendment A1) — QES and India e-stamp (dark).
     RegulatedSigningService,
-    { provide: DOCUMENT_TEMPLATES_PORT, useClass: DocumentTemplatesHttpAdapter },
+    // Aramo-Documents-Service-Amendment-A2 A2-1 / A2-3 / A2-5 — the documents-service reads (template
+    // list + the ONE approved-template contract), the organization-branding contract (org-service),
+    // and Sign's own fill-in behind DOCUMENT_TEMPLATES_PORT.
+    { provide: DOCUMENT_TEMPLATES_CONTRACT, useClass: DocumentTemplatesHttpAdapter },
+    { provide: ORG_BRANDING_READER, useFactory: (): OrgBrandingReader => new OrgBrandingHttpClient() },
+    { provide: DOCUMENT_TEMPLATES_PORT, useClass: SignTemplateFillService },
     SenderTemplatesService,
     { provide: DOCUMENT_TEMPLATE_STUDIO_PORT, useClass: DocumentTemplateStudioHttpAdapter },
     SenderTemplateStudioService,

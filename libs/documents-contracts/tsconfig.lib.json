@@ -8,7 +8,9 @@
     "declaration": true,
     "tsBuildInfoFile": "../../dist/libs/documents-contracts/.tsbuildinfo",
     "types": ["node"],
-    "paths": {}
+    "paths": {
+      "@aramo/sign-fields": ["../../dist/libs/sign-fields/src/index.d.ts"]
+    }
   },
   "include": ["src/**/*.ts"],
   "exclude": ["src/tests/**/*", "**/*.spec.ts"]

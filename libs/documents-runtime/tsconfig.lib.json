@@ -9,6 +9,7 @@
     "tsBuildInfoFile": "../../dist/libs/documents-runtime/.tsbuildinfo",
     "types": ["node"],
     "paths": {
+      "@aramo/template-fill": ["../../dist/libs/template-fill/src/index.d.ts"],
       "@aramo/common": ["../../dist/libs/common/src/index.d.ts"],
       "@aramo/documents": ["../../dist/libs/documents/src/index.d.ts"],
       "@aramo/documents-contracts": ["../../dist/libs/documents-contracts/src/index.d.ts"],

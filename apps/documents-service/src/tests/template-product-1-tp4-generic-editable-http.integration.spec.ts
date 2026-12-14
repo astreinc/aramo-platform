@@ -6,7 +6,8 @@ import type { AddressInfo } from 'node:net';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import { ARAMO_POSTGRES_TEST_IMAGE, resolveIdentityMigrations, resolveEntitlementMigrations } from '@aramo/common';
 import { TEMPLATE_CAPABILITIES, type TemplateCapabilitiesPort } from '@aramo/documents';
-import { signEsignServiceRequest, signTemplateBodyDigest } from '@aramo/documents-contracts';
+import { signEsignServiceRequest } from '@aramo/documents-contracts';
+import { ORG_BRANDING_READER, type OrgBrandingReader } from '@aramo/template-fill';
 import { ObjectStorageService } from '@aramo/object-storage';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { ValidationPipe, type INestApplication } from '@nestjs/common';
@@ -17,6 +18,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AppModule } from '../app/app.module.js';
 
 import { withInProcessOrgBranding } from './helpers/in-process-org-branding.js';
+import { signFillOverContract } from './helpers/sign-fill-over-contract.js';
 import { ensureWriteFreezeTenant } from './write-freeze-tenant.js';
 
 // TEMPLATE-PRODUCT-1 (Implementation Directive v1.0 LOCKED) §5 — the generic editable contract
@@ -28,6 +30,8 @@ import { ensureWriteFreezeTenant } from './write-freeze-tenant.js';
 //        tagged only `ats`, or not configured, is never offered) through the shared RTR modules,
 //        resolved per document type;
 //   §5.6 ATS RTR is unchanged (its catalog result is the seeded 15 rows).
+// Documents Amendment A2 (LOCKED) — Sign previews and renders through the approved-template contract
+// and its own fill-in (helpers/sign-fill-over-contract.ts); the list carries keys only (A2-5).
 // Object storage is overridden with an in-memory store. Skipped unless ARAMO_RUN_INTEGRATION=1.
 const ROOT = resolve(__dirname, '../../../..');
 const ENTITLEMENT_MIGRATIONS = resolveEntitlementMigrations(ROOT);
@@ -68,9 +72,10 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('TEMPLATE-PRODUCT-
     const text = await res.text();
     return { status: res.status, body: text.length > 0 ? (JSON.parse(text) as Record<string, unknown>) : {} };
   }
-  function post(op: 'preview' | 'render', template: string, body: unknown, extra: Record<string, string> = {}) {
-    const q = new URLSearchParams({ tenant_id: TENANT, body_sha256: signTemplateBodyDigest(body), ...extra });
-    return call('POST', `${PATH}/${template}/${op}?${q.toString()}`, body);
+  // A2-3 — Sign's own preview / "Use" over the approved-template contract (was POST …/:id/preview|render).
+  const sign = signFillOverContract({ baseUrl: () => url(''), secret: SECRET, branding: () => module.get<OrgBrandingReader>(ORG_BRANDING_READER, { strict: false }) });
+  function post(op: 'preview' | 'render', template: string, body: { values?: Record<string, string>; created_by?: string }) {
+    return op === 'preview' ? sign.preview(TENANT, template, body.values ?? {}) : sign.render(TENANT, template, body.values ?? {}, body.created_by ?? SENDER);
   }
 
   async function documentType(id: string, key: string, kind: string | null, products: string[]): Promise<void> {
@@ -184,10 +189,11 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('TEMPLATE-PRODUCT-
       version_id: ndaVersion,
       document_type: { id: NDA, key: 'TP4_MUTUAL_NDA' },
     });
+    // A2-5 — keys and classification only; Sign fills the value from the organization-branding contract.
     expect((items[0]?.['variables'] as Array<{ key: string; source: string; value: string | null }>)[0]).toMatchObject({
       key: 'organization.name',
       source: 'ORGANIZATION',
-      value: 'Nimbus Leasing',
+      value: null,
     });
     expect(items.some((i) => i['template_id'] === atsTemplate || i['template_id'] === unsetTemplate)).toBe(false);
   });
@@ -200,15 +206,18 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('TEMPLATE-PRODUCT-
     // A single-signer template (no SIGNER roles) always binds the printed signer name
     // talent.full_name (M-A6 §3.3, RtrTemplateBindingService.usedKeys) — a SENDER value. Without
     // it the render refuses (422) before any write; with it the new type renders.
-    const unfilled = await post('render', ndaTemplate, { values: {}, created_by: SENDER, client_id: null }, { idempotency_key: 'tp4-render-0000' });
+    const unfilled = await post('render', ndaTemplate, { values: {}, created_by: SENDER });
     expect(unfilled.status).toBe(422);
     expect(unfilled.body['error']).toMatchObject({ code: 'RTR_TEMPLATE_BINDING_MISSING', details: { missing_keys: ['talent.full_name'] } });
 
-    const render = await post('render', ndaTemplate, { values: { 'talent.full_name': 'Jordan Signer' }, created_by: SENDER, client_id: null }, { idempotency_key: 'tp4-render-0001' });
+    const render = await post('render', ndaTemplate, { values: { 'talent.full_name': 'Jordan Signer' }, created_by: SENDER });
     expect(render.status).toBe(201);
-    expect(render.body).toMatchObject({ template_id: ndaTemplate, template_version_id: ndaVersion });
-    const doc = await db.query(`SELECT document_type_id::text, execution_mode FROM documents."Document" WHERE id = $1`, [render.body['document_id']]);
-    expect(doc.rows[0]).toEqual({ document_type_id: NDA, execution_mode: 'SINGLE_SIGNATURE' });
+    expect(render.body).toMatchObject({ template_id: ndaTemplate, template_version_id: ndaVersion, signing: null });
+    expect(JSON.stringify(render.model)).toContain('Nimbus Leasing');
+    // A2-4 — Sign keeps the PDF; documents-service writes no Document (was: a SINGLE_SIGNATURE NDA Document).
+    expect((await db.query(`SELECT count(*)::int AS n FROM documents."Document"`)).rows[0].n).toBe(0);
+    // A2-1 — the approved answer names the type the template belongs to.
+    expect((await sign.approvedRaw(TENANT, ndaTemplate)).body['details']).toMatchObject({ template_kind: 'EDITABLE', document_type: { id: NDA, key: 'TP4_MUTUAL_NDA' } });
 
     const ats = await post('preview', atsTemplate, { values: {} });
     expect(ats.status).toBe(404);

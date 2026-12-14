@@ -3,8 +3,7 @@ import { isIP } from 'node:net';
 
 import { AramoError } from '@aramo/common';
 import type { CapturedTenantLogo, DocumentStoragePort, TemplateTenantLogoPort, TenantLogoInfo } from '@aramo/documents';
-
-import { type OrgBrandingReader } from './org-branding.client.js';
+import { type OrgBrandingReader } from '@aramo/template-fill';
 
 // DOC-TEMPLATE-ADMIN-RTR-1 Amendment A1 §2.4 — the tenant-profile logo seam.
 //

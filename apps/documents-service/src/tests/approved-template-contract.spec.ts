@@ -22,9 +22,12 @@ import { TEMPLATE_CONTRACT_CALLER, TemplateContractGuard } from '../app/approved
 // Documents-Service Amendment A1 (LOCKED) A1-2 — the ONE approved-template contract, documents-service
 // side: who may call it (aramo-documents-s2s-v1 ⇒ ats, aramo-sign-s2s-v1 ⇒ sign, a product reads only
 // its own templates), the signed body, and what it answers — the resolved version, its content and the
-// letterhead built exactly as the send path built it in-process (PLATFORM default ⇒ current profile
-// logo captured into a per-render asset; TENANT ⇒ frozen logo; none otherwise). The decode a product
-// applies returns the SAME template + letterhead the in-process path produced (A1-7 parity).
+// letterhead (PLATFORM default ⇒ current profile logo; TENANT ⇒ frozen logo; none otherwise). The
+// decode a product applies returns the SAME template + letterhead the in-process path produced (A1-7
+// parity).
+// Amendment A2 (LOCKED) A2-1 / A2-2 — the optional chosen `template_id` (document_type_id may then be
+// null) and the call is READ-ONLY: an Aramo default's profile logo is read and returned without a
+// per-render asset or object (the same bytes the capture stored and read back).
 
 const SAVED = { ...process.env };
 const DOCS_SECRET = 'documents-s2s-test-secret';
@@ -112,6 +115,16 @@ describe('ApprovedTemplateController — signed body, closed shape, product boun
     }
   });
 
+  // A2-1 — the chosen template: template_id a uuid; document_type_id may be null only with it.
+  it('accepts template_id (document_type_id null or a uuid) and refuses a null type without it or a bad id', () => {
+    const chosen = { ...BODY, product: 'sign' as const, document_type_id: null, template_id: VERSION };
+    expect(parseApprovedTemplateBody(chosen, 'r')).toEqual(chosen);
+    expect(parseApprovedTemplateBody({ ...chosen, document_type_id: TYPE }, 'r')).toEqual({ ...chosen, document_type_id: TYPE });
+    for (const bad of [{ ...BODY, document_type_id: null }, { ...chosen, template_id: 'x' }, { ...chosen, template_id: null }]) {
+      expect(() => parseApprovedTemplateBody(bad, 'r')).toThrow(expect.objectContaining({ code: 'VALIDATION_ERROR', context: expect.objectContaining({ details: { reason: 'invalid_body' } }) }));
+    }
+  });
+
   it('version provenance: found ⇒ name and number; unknown ⇒ 404 TEMPLATE_NOT_FOUND; bad ids ⇒ 400', async () => {
     await expect(ctl.version(VERSION, T, 'r')).resolves.toEqual({ template_id: 'tpl', template_name: 'RTR', version_number: 3 });
     await expect(ctl.version(ACTOR, T, 'r')).rejects.toMatchObject({ code: 'TEMPLATE_NOT_FOUND', statusCode: 404 });
@@ -145,6 +158,7 @@ function svcWith(r: ResolvedRtrTemplate | Error, logo: 'ok' | 'none' | 'org_down
       return { available: logo === 'ok', tenant_name: 'Astre' };
     }),
     capture: vi.fn(async () => ({ sha256: PNG_SHA, mime: 'image/png' as const, storage_provider: 'aramo-s3', storage_locator: 'k', byte_size: PNG.byteLength })),
+    fetchForPreview: vi.fn(async () => ({ bytes: PNG, sha256: PNG_SHA, mime: 'image/png' as const })),
     read: vi.fn(),
   };
   const svc = new ApprovedTemplateService({ templates: templates as never, storage: storage as never, tenantLogo: tenantLogo as never, logger: new Logger('spec') });
@@ -158,12 +172,17 @@ function svcWith(r: ResolvedRtrTemplate | Error, logo: 'ok' | 'none' | 'org_down
 }
 
 describe('ApprovedTemplateService — the approved version and the letterhead the send path built', () => {
-  it('PLATFORM default + letterhead ⇒ the current profile logo captured into a per-render asset by actor_id', async () => {
-    const { svc, templates } = svcWith(resolved('PLATFORM', false));
+  // A2-2 (D-2) — was: captured into a per-render TemplateAsset + S3 object. Now read and returned
+  // unstored; the bytes (and so the PDF) are the ones the capture stored and read back.
+  it('PLATFORM default + letterhead ⇒ the current profile logo, read and returned WITHOUT storing it (no asset, no object)', async () => {
+    const { svc, templates, storage, tenantLogo } = svcWith(resolved('PLATFORM', false));
     const out = await svc.approved(BODY, 'r');
     expect(isApprovedTemplateResponseV1(out)).toBe(true);
     expect(out.letterhead).toEqual({ image_base64: PNG.toString('base64'), image_format: 'PNG', image_sha256: PNG_SHA });
-    expect(templates.createAsset).toHaveBeenCalledWith(expect.objectContaining({ tenant_id: T, asset_kind: 'LOGO', sha256: PNG_SHA, created_by: ACTOR }));
+    expect(tenantLogo.fetchForPreview).toHaveBeenCalledWith({ tenant_id: T, requestId: 'r' });
+    expect(tenantLogo.capture).not.toHaveBeenCalled();
+    expect(templates.createAsset).not.toHaveBeenCalled();
+    expect(storage.putArtifact).not.toHaveBeenCalled();
     expect(out).toMatchObject({ owner_scope: 'PLATFORM', source: 'PLATFORM_DEFAULT', template_version_id: VERSION, version_number: 2 });
   });
 
@@ -217,5 +236,46 @@ describe('ApprovedTemplateService — the approved version and the letterhead th
     const svc = new ApprovedTemplateService({ templates: templates as never, storage: {} as never, logger: new Logger('spec') });
     expect(await svc.versionProvenance(T, VERSION)).toEqual({ template_id: 'tpl', template_name: 'Aramo RTR', version_number: 4 });
     expect(await svc.versionProvenance(T, ACTOR)).toBeNull();
+  });
+});
+
+// A2-1 — the chosen template and the answer's details come from the documents-service extension
+// (SignTemplateLibraryService in production); without it a chosen template is not found.
+describe('ApprovedTemplateService — A2-1 chosen template and details', () => {
+  const CHOSEN: ApprovedTemplateRequestV1 = { tenant_id: T, document_type_id: null, product: 'sign', client_id: null, letterhead: true, actor_id: ACTOR, template_id: VERSION };
+  const DETAILS = { template_kind: 'EDITABLE' as const, document_type: { id: TYPE, key: 'RTR', name: 'Right to Represent' }, variable_catalog: [], unresolvable_keys: [], field_definitions: [], fixed_form: null };
+
+  function withExtension(chosen: Awaited<ReturnType<NonNullable<ConstructorParameters<typeof ApprovedTemplateService>[0]['extension']>['choose']>>) {
+    const base = svcWith(resolved('TENANT', true));
+    const extension = { choose: vi.fn(async () => chosen), editableDetails: vi.fn(async () => DETAILS) };
+    const svc = new ApprovedTemplateService({ templates: base.templates as never, storage: base.storage as never, tenantLogo: base.tenantLogo as never, logger: new Logger('spec'), extension });
+    return { ...base, svc, extension };
+  }
+
+  it('an editable chosen template: the extension picks it (its type), the letterhead as for any template, the details attached', async () => {
+    const r = resolved('TENANT', true);
+    const h = withExtension({ kind: 'EDITABLE', resolved: r, document_type: DETAILS.document_type });
+    const out = await h.svc.approved(CHOSEN, 'r');
+    expect(h.extension.choose).toHaveBeenCalledWith({ tenant_id: T, template_id: VERSION, document_type_id: null, client_id: null, product: 'sign', requestId: 'r' });
+    expect(h.extension.editableDetails).toHaveBeenCalledWith({ tenant_id: T, resolved: r, document_type_id: TYPE, requestId: 'r' });
+    expect(out).toMatchObject({ template_id: 'tpl', template_version_id: VERSION, details: DETAILS });
+    expect(out.letterhead?.image_sha256).toBe(PNG_SHA);
+    expect(isApprovedTemplateResponseV1(JSON.parse(JSON.stringify(out)))).toBe(true);
+  });
+
+  it('a chosen fixed form answers with the extension\'s answer as is (the official PDF, no letterhead)', async () => {
+    const response = { template_id: 'form' } as never;
+    const h = withExtension({ kind: 'FIXED_FORM', response });
+    expect(await h.svc.approved(CHOSEN, 'r')).toBe(response);
+    expect(h.extension.editableDetails).not.toHaveBeenCalled();
+    expect(h.tenantLogo.info).not.toHaveBeenCalled();
+  });
+
+  it('without the extension a chosen template is not found; without template_id a null type is refused', async () => {
+    const { svc } = svcWith(resolved('TENANT', false));
+    await expect(svc.approved(CHOSEN, 'r')).rejects.toMatchObject({ code: 'TEMPLATE_NOT_FOUND', statusCode: 404 });
+    const { template_id: _t, ...auto } = CHOSEN;
+    void _t;
+    await expect(svc.approved({ ...auto, product: 'ats' }, 'r')).rejects.toMatchObject({ code: 'VALIDATION_ERROR', context: { details: { reason: 'document_type_required' } } });
   });
 });

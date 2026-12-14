@@ -15,7 +15,7 @@
 
 import { FIELD_CATALOG, fieldConditionIssues, isFieldTypeKey, type FieldCondition } from '@aramo/sign-fields';
 import { inlineFieldMaxWidth, type InlineFieldPlace } from '@aramo/documents-rendering';
-import type { InlineFieldRowInput } from '@aramo/documents';
+import type { InlineFieldRowInput } from '@aramo/documents-contracts';
 
 import { collectInlineFieldMarkers, type HtmlNode, type InlineFieldMarker, type InlineFieldBox, type RtrSigningConfig } from './rtr-html-content.js';
 

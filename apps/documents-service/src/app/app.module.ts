@@ -26,10 +26,11 @@ import { TemplateCapabilitiesModule } from './template-engine/rtr-template-capab
 //     templates (adopt / create / sync) (DocumentTemplatesModule) and the tenant fixed forms
 //     (FixedFormsModule);
 //   - private network only (aramo-sign-s2s-v1, no public location): the Aramo Sign template
-//     library, preview and render, Template Studio and "Use as it is"
-//     (DocumentsEsignTemplatesModule, DocumentsEsignTemplateStudioModule);
+//     library list, Template Studio and "Use as it is" (DocumentsEsignTemplatesModule,
+//     DocumentsEsignTemplateStudioModule) — Amendment A2-6: the preview / render routes are removed;
 //   - private network only (Amendment A1-2): the ONE approved-template contract every product uses
-//     (ApprovedTemplateModule, aramo-documents-s2s-v1 for the ATS / aramo-sign-s2s-v1 for Sign).
+//     (ApprovedTemplateModule, aramo-documents-s2s-v1 for the ATS / aramo-sign-s2s-v1 for Sign;
+//     Amendment A2-1 / A2-2: Sign's chosen template and the version's details, read-only).
 // Amendment A1-3 / A1-4: tenant branding is read only through org-service's organization-branding
 // contract (ORG_BRANDING_READER), never from identity tables.
 // No other service registers these controllers (ats-service keeps /v1/documents*, requirements,

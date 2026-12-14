@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { TemplateBranding } from '@aramo/documents-runtime';
+import { TemplateProvidedBindingService } from '@aramo/template-fill';
 
 import { RtrTemplateTenantBrandingService } from '../app/template-engine/rtr-template-tenant-branding.service.js';
-import { TemplateProvidedBindingService } from '../app/template-engine/template-provided-binding.service.js';
 
 // TEMPLATES-PARITY-1 (LOCKED 37fbdc95) item 5, ruling L-2 — for a PERSONAL tenant the value
 // api binds, stamps or prints as organization.name is the account holder's plain name, never

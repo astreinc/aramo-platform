@@ -108,6 +108,7 @@ export default defineConfig({
       '@aramo/sign-fields': resolve(root, 'libs/sign-fields/src/index.ts'),
       '@aramo/template-content': resolve(root, 'libs/template-content/src/index.ts'),
       '@aramo/template-html': resolve(root, 'libs/template-html/src/index.ts'),
+      '@aramo/template-fill': resolve(root, 'libs/template-fill/src/index.ts'),
       // SUBDOMAIN-1 S-1 — the one address rule (scope:shared, type:client-shared). Mirrors tsconfig.base.json.
       '@aramo/tenant-address': resolve(root, 'libs/tenant-address/src/index.ts'),
       '@aramo/org-connections': resolve(root, 'libs/org-connections/src/index.ts'),

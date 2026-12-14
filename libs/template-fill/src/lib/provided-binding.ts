@@ -1,6 +1,5 @@
 import { type LetterheadModel, type RenderModel } from '@aramo/documents-rendering';
-import { type InlineFieldRowInput } from '@aramo/documents';
-import { TemplateContentBinder, organizationNameOf, type OrgBrandingReader, type TemplateBranding } from '@aramo/documents-runtime';
+import { type InlineFieldRowInput } from '@aramo/documents-contracts';
 import {
   collectFieldKeys,
   inlineFieldBoxes,
@@ -13,6 +12,9 @@ import {
 } from '@aramo/template-html';
 import { AramoError } from '@aramo/common';
 
+import { type OrgBrandingReader } from './org-branding.client.js';
+import { TemplateContentBinder, organizationNameOf, type TemplateBranding } from './template-content-binder.js';
+
 // Aramo-Documents-Service-Directive-v1_0-LOCKED R-2 (Phase 4a) — the Aramo Sign / organization half
 // of the former apps/ats-service RtrTemplateBindingService, moved unchanged. It reads ONLY the
 // tenant profile and identity (organization values, the Personal holder's name) — never ATS data;
@@ -22,6 +24,11 @@ import { AramoError } from '@aramo/common';
 // Aramo-Documents-Service-Amendment-A1-Template-And-Org-Contracts-v1_0-LOCKED A1-3 / A1-4 — the
 // tenant-profile values and the letterhead name come from org-service's organization-branding
 // contract (OrgBrandingReader), never from identity tables; the binding core takes them as input.
+//
+// Aramo-Documents-Service-Amendment-A2-Sign-Fills-Its-Own-Templates-v1_0-LOCKED A2-3 — moved
+// unchanged from apps/documents-service (template-engine/template-provided-binding.service.ts) into
+// this shared, Prisma-free library: Aramo Sign fills its own templates (preview and "Use") with this
+// SAME code, and documents-service keeps using it for its authoring previews.
 export class TemplateProvidedBindingService {
   private readonly core = new TemplateContentBinder();
 

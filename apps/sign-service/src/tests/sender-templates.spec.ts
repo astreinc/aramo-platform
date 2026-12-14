@@ -4,10 +4,10 @@ import { FEATURE_AVAILABILITY, type SignTemplateEntitlement } from '@aramo/subsc
 import {
   ESIGN_S2S_SIGNATURE_HEADER,
   ESIGN_S2S_TIMESTAMP_HEADER,
-  signTemplateBodyDigest,
+  documentsS2sBodyDigest,
   verifyEsignServiceRequest,
-  type SignTemplateRenderResponse,
 } from '@aramo/documents-contracts';
+import { type FilledTemplateDocument } from '@aramo/template-fill';
 
 import { DocumentTemplatesHttpAdapter, type DocumentTemplatesPort } from '../app/document-templates-http.adapter.js';
 import { SIGN_TEMPLATES_FEATURE, SignFeatureGate } from '../app/sign-feature.gate.js';
@@ -19,8 +19,9 @@ import { SenderTemplatesService } from '../app/sender/sender-templates.service.j
 //     AVAILABLE since the PO authorization of 2026-11-01; DARK test registry = NOT_AVAILABLE)
 //   - the session must hold document_template:read (and sign:envelope:create for an
 //     envelope) BEFORE any Documents call
-//   - the envelope is a Sign console draft whose document is the CORE_REF revision
-//     apps/ats-service rendered; sign-service writes nothing to Documents
+//   - the envelope is a Sign console draft whose document is the template-made PDF Sign rendered
+//     itself, stored OWNED like an upload (Documents Amendment A2-4); sign-service writes nothing
+//     to Documents and never references a Documents revision (no CORE_REF)
 //   - the S2S adapter signs every call, binds the POST body digest, fails closed.
 
 const TENANT = '11111111-1111-7111-8111-111111111111';
@@ -33,11 +34,11 @@ function auth(scopes: string[]): AuthContextType {
 }
 const SENDER_SCOPES = ['sign:envelope:read', 'sign:envelope:create', 'sign:envelope:send', 'sign:contact:read', 'document_template:read'];
 
-const RENDERED: SignTemplateRenderResponse = {
-  document_id: '44444444-4444-7444-8444-444444444444',
-  document_revision_ref: '55555555-5555-7555-8555-555555555555',
-  source_sha256: 'a'.repeat(64),
-  byte_size: 2048,
+// A2-3 / A2-4 — what Sign's own fill-in returns for "Use": the PDF bytes (stored OWNED) and the
+// envelope inputs (formerly the documents-service render answer with its CORE_REF revision).
+const RENDERED: FilledTemplateDocument = {
+  bytes: new Uint8Array(Buffer.from('%PDF-1.7 template-made')),
+  sha256: 'a'.repeat(64),
   title: 'Right to Represent',
   template_id: TEMPLATE,
   template_version_id: '66666666-6666-7666-8666-666666666666',
@@ -51,7 +52,7 @@ const RENDERED: SignTemplateRenderResponse = {
 };
 
 // Amendment M-A6 §3.2 — a template with two SIGNER roles and one CC role.
-const SIGNING: NonNullable<SignTemplateRenderResponse['signing']> = {
+const SIGNING: NonNullable<FilledTemplateDocument['signing']> = {
   roles: [
     { role_key: 'client', label: 'Client', kind: 'SIGNER', order: 1 },
     { role_key: 'agency', label: 'Agency', kind: 'SIGNER', order: 2 },
@@ -64,7 +65,7 @@ const SIGNING: NonNullable<SignTemplateRenderResponse['signing']> = {
 const ROLE_FIELDS = (['client', 'agency'] as const).flatMap((role_key, i) =>
   (['SIGNATURE', 'SIGNER_NAME', 'SIGN_DATE'] as const).map((field_type, j) => ({ field_type, page_number: 0, x: 60 + j * 170, y: 300 - i * 90, width: 160, height: 20, role_key })),
 );
-const RENDERED_ROLES: SignTemplateRenderResponse = {
+const RENDERED_ROLES: FilledTemplateDocument = {
   ...RENDERED,
   signature_fields: ROLE_FIELDS,
   field_definitions: [
@@ -92,10 +93,12 @@ function harness(opts: { registry?: Record<string, 'AVAILABLE' | 'NOT_AVAILABLE'
   };
   const repo = {
     createDraft: vi.fn(async () => ({ id: 'env-1', status: 'DRAFT', subject: 'Right to Represent' })),
-    addDraftCoreRefDocument: vi.fn(async () => ({ id: 'edoc-1', title: 'Right to Represent', ordinal: 0 })),
+    addDraftCoreRefDocument: vi.fn(async () => ({ id: 'edoc-core-ref', title: 'Right to Represent', ordinal: 0 })),
     bindTemplateDraft: vi.fn(async () => []),
   };
   const envelopes = {
+    // A2-4 — the template-made PDF is stored like an upload (OWNED).
+    attachTemplateDocument: vi.fn(async () => ({ id: 'edoc-1' })),
     replaceRecipients: vi.fn(async () => ({ recipients: [{ id: 'signer-1' }] })),
     replaceFields: vi.fn(async () => ({})),
     detail: vi.fn(async () => ({ id: 'env-1', status: 'DRAFT' })),
@@ -193,26 +196,24 @@ describe('plan capability sign.templates — AVAILABLE (test registry)', () => {
   it('forwards include_pdf only when true and refuses a non-boolean before any Documents call', async () => {
     const h = harness({ registry: AVAILABLE });
     await h.svc.preview(auth(SENDER_SCOPES), TEMPLATE, { values: {}, include_pdf: true }, 'r');
-    expect(h.documents.preview).toHaveBeenLastCalledWith(expect.objectContaining({ body: { values: {}, include_pdf: true } }));
+    expect(h.documents.preview).toHaveBeenLastCalledWith({ tenant_id: TENANT, template_id: TEMPLATE, values: {}, include_pdf: true, actor_id: USER, requestId: 'r' });
     await h.svc.preview(auth(SENDER_SCOPES), TEMPLATE, { values: {}, include_pdf: false }, 'r');
-    expect(h.documents.preview).toHaveBeenLastCalledWith(expect.objectContaining({ body: { values: {} } }));
+    expect(h.documents.preview).toHaveBeenLastCalledWith({ tenant_id: TENANT, template_id: TEMPLATE, values: {}, include_pdf: false, actor_id: USER, requestId: 'r' });
     const calls = h.documents.preview.mock.calls.length;
     await expect(h.svc.preview(auth(SENDER_SCOPES), TEMPLATE, { include_pdf: 'yes' }, 'r')).rejects.toMatchObject({ statusCode: 400, context: { details: { field: 'include_pdf' } } });
     expect(h.documents.preview.mock.calls.length).toBe(calls);
   });
 
   // TEMPLATES-PARITY-1 (LOCKED 37fbdc95) item 5, L-2 — no internal account label in previews.
-  it('a PERSONAL preview header is the Personal workspace label, never the stored handle', async () => {
-    const LETTERHEAD = { organization_name: 'Deepika (Personal 88df9551)', logo_available: false };
+  // Documents Amendment A2-5 — the header is made by Sign's fill-in from the organization-branding
+  // contract (a2-sign-template-fill.spec.ts proves the Personal label); the preview is returned as
+  // the fill-in made it, with no identity read here.
+  it('the preview is Sign\'s own fill-in, returned unchanged (no identity read for the header)', async () => {
     const personal = harness({ registry: AVAILABLE, kind: 'PERSONAL' });
-    vi.mocked(personal.documents.preview).mockResolvedValue({ title: 'T', letterhead: LETTERHEAD } as never);
-    const out = (await personal.svc.preview(auth(SENDER_SCOPES), TEMPLATE, {}, 'r')) as { letterhead: { organization_name: string | null; logo_available: boolean } };
-    expect(out.letterhead).toEqual({ organization_name: 'Deepika — Personal', logo_available: false });
-    expect(personal.context.personalLabelOf).toHaveBeenCalledWith(auth(SENDER_SCOPES).sub);
-    const business = harness({ registry: AVAILABLE });
-    vi.mocked(business.documents.preview).mockResolvedValue({ title: 'T', letterhead: { organization_name: 'Acme', logo_available: true } } as never);
-    expect(((await business.svc.preview(auth(SENDER_SCOPES), TEMPLATE, {}, 'r')) as { letterhead: unknown }).letterhead).toEqual({ organization_name: 'Acme', logo_available: true });
-    expect(business.context.personalLabelOf).not.toHaveBeenCalled();
+    const filled = { title: 'T', letterhead: { organization_name: 'Deepika — Personal', logo_available: false } };
+    vi.mocked(personal.documents.preview).mockResolvedValue(filled as never);
+    expect(await personal.svc.preview(auth(SENDER_SCOPES), TEMPLATE, {}, 'r')).toBe(filled);
+    expect(personal.context.personalLabelOf).not.toHaveBeenCalled();
   });
 
   it('refuses an envelope without sign:envelope:create (template read alone is not enough)', async () => {
@@ -240,7 +241,7 @@ describe('plan capability sign.templates — AVAILABLE (test registry)', () => {
     expect(h.documents.render).not.toHaveBeenCalled();
   });
 
-  it('happy path — Documents renders; the draft holds the CORE_REF revision; the signer gets the signature area', async () => {
+  it('happy path — Sign renders; the draft holds the OWNED template-made PDF; the signer gets the signature area', async () => {
     const h = harness({ registry: AVAILABLE });
     const out = await h.svc.createEnvelope(
       auth(SENDER_SCOPES),
@@ -250,8 +251,8 @@ describe('plan capability sign.templates — AVAILABLE (test registry)', () => {
     expect(h.documents.render).toHaveBeenCalledWith({
       tenant_id: TENANT,
       template_id: TEMPLATE,
-      idempotency_key: 'client-key-0001',
-      body: { values: { 'talent.full_name': 'Jordan Signer' }, created_by: USER, client_id: null },
+      values: { 'talent.full_name': 'Jordan Signer' },
+      actor_id: USER,
       requestId: 'r',
     });
     // M-A6 §3.6 — template provenance is recorded on every from-template draft.
@@ -262,15 +263,9 @@ describe('plan capability sign.templates — AVAILABLE (test registry)', () => {
       template_ref: TEMPLATE,
       template_version_ref: RENDERED.template_version_id,
     });
-    expect(h.repo.addDraftCoreRefDocument).toHaveBeenCalledWith({
-      tenant_id: TENANT,
-      envelope_id: 'env-1',
-      actor_ref: USER,
-      title: 'Right to Represent',
-      document_ref: RENDERED.document_id,
-      document_revision_ref: RENDERED.document_revision_ref,
-      source_sha256: RENDERED.source_sha256,
-    });
+    // A2-4 — stored like an upload (OWNED, the exact rendered bytes); never a CORE_REF reference.
+    expect(h.envelopes.attachTemplateDocument).toHaveBeenCalledWith(auth(SENDER_SCOPES), { envelope_id: 'env-1', title: 'Right to Represent', bytes: RENDERED.bytes }, 'r');
+    expect(h.repo.addDraftCoreRefDocument).not.toHaveBeenCalled();
     const fields = (h.envelopes.replaceFields.mock.calls[0] as unknown[])[2] as { fields: Array<Record<string, unknown>> };
     expect(fields.fields).toEqual([
       { envelope_document_id: 'edoc-1', signer_id: 'signer-1', field_type: 'SIGNATURE', page_number: 0, x: 72, y: 120, width: 200, height: 40, required: true },
@@ -280,11 +275,11 @@ describe('plan capability sign.templates — AVAILABLE (test registry)', () => {
     expect(out.suggested_fields).toHaveLength(2);
   });
 
-  it('without a signer — no recipients or fields are written; a generated idempotency key is used', async () => {
+  it('without a signer — no recipients or fields are written; the render gets the values and the actor only', async () => {
     const h = harness({ registry: AVAILABLE });
     await h.svc.createEnvelope(auth(SENDER_SCOPES), { template_id: TEMPLATE, subject: 'Custom subject' }, 'r');
-    const call = (h.documents.render as ReturnType<typeof vi.fn>).mock.calls[0]?.[0] as { idempotency_key: string };
-    expect(call.idempotency_key).toMatch(/^[0-9a-f-]{36}$/);
+    // A2-4 — no Documents row is written, so no idempotency key is sent anywhere.
+    expect(h.documents.render).toHaveBeenCalledWith({ tenant_id: TENANT, template_id: TEMPLATE, values: {}, actor_id: USER, requestId: 'r' });
     expect(h.repo.createDraft).toHaveBeenCalledWith({
       tenant_id: TENANT,
       subject: 'Custom subject',
@@ -329,6 +324,28 @@ describe('sender context — templates permission + feature availability', () =>
   });
 });
 
+// Documents Amendment A2-1 — the approved-template answer for Sign's chosen template (an editable
+// rtr-generated-v1 version without a letterhead).
+const APPROVED = {
+  template_id: TEMPLATE,
+  template_version_id: '66666666-6666-7666-8666-666666666666',
+  template_name: 'Right to Represent',
+  version_number: 3,
+  render_schema_version: 'rtr-generated-v1',
+  content: { render_schema_version: 'rtr-generated-v1', title: 'Right to Represent', blocks: [{ type: 'TEXT', text: 'I, {{talent.full_name}}, agree.' }] },
+  owner_scope: 'PLATFORM',
+  source: 'PLATFORM_DEFAULT',
+  letterhead: null,
+  details: {
+    template_kind: 'EDITABLE',
+    document_type: { id: 'd0c50005-0000-7000-8000-000000000001', key: 'RIGHT_TO_REPRESENT', name: 'Right to Represent' },
+    variable_catalog: [{ key: 'talent.full_name', label: 'Talent full name', group: 'Talent', sample: 'Jordan Sample', classification: 'SENDER' }],
+    unresolvable_keys: [],
+    field_definitions: [],
+    fixed_form: null,
+  },
+};
+
 describe('DocumentTemplatesHttpAdapter — the signed Documents channel', () => {
   const saved = { ...process.env };
   let fetchMock: ReturnType<typeof vi.fn>;
@@ -336,7 +353,7 @@ describe('DocumentTemplatesHttpAdapter — the signed Documents channel', () => 
     process.env['SIGN_WEBHOOK_SIGNING_SECRET'] = 'unit-secret';
     // Phase 4a R-5 — the template adapters read DOCUMENTS_SERVICE_URL (documents-service).
     process.env['DOCUMENTS_SERVICE_URL'] = 'http://core.test';
-    fetchMock = vi.fn(async () => new Response(JSON.stringify(RENDERED), { status: 201 }));
+    fetchMock = vi.fn(async () => new Response(JSON.stringify(APPROVED), { status: 200 }));
     vi.stubGlobal('fetch', fetchMock);
   });
   afterEach(() => {
@@ -347,19 +364,22 @@ describe('DocumentTemplatesHttpAdapter — the signed Documents channel', () => 
   it('fails closed without the secret — no request is sent', async () => {
     delete process.env['SIGN_WEBHOOK_SIGNING_SECRET'];
     await expect(new DocumentTemplatesHttpAdapter().list({ tenant_id: TENANT, requestId: 'r' })).rejects.toMatchObject({ code: 'ESIGN_SERVICE_AUTH_UNAVAILABLE', statusCode: 503 });
+    await expect(new DocumentTemplatesHttpAdapter().approved({ tenant_id: TENANT, template_id: TEMPLATE, letterhead: true, actor_id: USER, requestId: 'r' })).rejects.toMatchObject({
+      code: 'ESIGN_SERVICE_AUTH_UNAVAILABLE',
+      statusCode: 503,
+    });
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('render — signed (aramo-sign-s2s-v1) over the exact path + query, with the body bound by body_sha256', async () => {
-    const body = { values: { 'talent.full_name': 'Jordan' }, created_by: USER, client_id: null };
-    await new DocumentTemplatesHttpAdapter().render({ tenant_id: TENANT, template_id: TEMPLATE, idempotency_key: 'k-00000001', body, requestId: 'r' });
+  // A2-1 (D-1, D-10) — the ONE approved-template contract, product sign, Sign's existing signature.
+  it('approved — signed (aramo-sign-s2s-v1) over the exact path + query, with the body bound by body_sha256', async () => {
+    const out = await new DocumentTemplatesHttpAdapter().approved({ tenant_id: TENANT, template_id: TEMPLATE, letterhead: true, actor_id: USER, requestId: 'r' });
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit & { headers: Record<string, string> }];
     const u = new URL(url);
-    expect(u.pathname).toBe(`/v1/documents/esign/templates/${TEMPLATE}/render`);
-    expect(u.searchParams.get('tenant_id')).toBe(TENANT);
-    expect(u.searchParams.get('idempotency_key')).toBe('k-00000001');
-    expect(u.searchParams.get('body_sha256')).toBe(signTemplateBodyDigest(body));
-    expect(signTemplateBodyDigest(JSON.parse(init.body as string))).toBe(u.searchParams.get('body_sha256'));
+    expect(u.pathname).toBe('/internal/documents/templates/approved');
+    const body = JSON.parse(init.body as string) as Record<string, unknown>;
+    expect(body).toEqual({ tenant_id: TENANT, document_type_id: null, product: 'sign', client_id: null, letterhead: true, actor_id: USER, template_id: TEMPLATE });
+    expect(u.searchParams.get('body_sha256')).toBe(documentsS2sBodyDigest(body));
     const verdict = verifyEsignServiceRequest({
       method: 'POST',
       path: u.pathname,
@@ -370,6 +390,8 @@ describe('DocumentTemplatesHttpAdapter — the signed Documents channel', () => 
       nowSec: Math.floor(Date.now() / 1000),
     });
     expect(verdict).toEqual({ ok: true });
+    // Decoded with the shared fill-in library (content re-validated).
+    expect(out).toMatchObject({ kind: 'EDITABLE', template: { template_id: TEMPLATE, version_number: 3 } });
   });
 
   it('passes a typed refusal through with its status', async () => {
@@ -381,11 +403,33 @@ describe('DocumentTemplatesHttpAdapter — the signed Documents channel', () => 
       statusCode: 422,
       context: { details: { binding_key: 'talent.full_name' } },
     });
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ error: { code: 'TEMPLATE_NOT_FOUND', message: 'not available' } }), { status: 404 }));
+    await expect(new DocumentTemplatesHttpAdapter().approved({ tenant_id: TENANT, template_id: TEMPLATE, letterhead: false, actor_id: USER, requestId: 'r' })).rejects.toMatchObject({
+      code: 'TEMPLATE_NOT_FOUND',
+      statusCode: 404,
+    });
   });
 
   it('a refusal of sign-service itself (401/403) never reaches the browser as a session error', async () => {
     fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ error: { code: 'AUTH_REQUIRED', message: 'x' } }), { status: 401 }));
     await expect(new DocumentTemplatesHttpAdapter().list({ tenant_id: TENANT, requestId: 'r' })).rejects.toMatchObject({ code: 'INTERNAL_ERROR', statusCode: 502 });
+  });
+
+  // A2 acceptance 5 — documents-service down or answering something malformed: a clear 503, nothing made.
+  it('documents-service unreachable or malformed ⇒ 503 DOCUMENTS_SERVICE_UNAVAILABLE', async () => {
+    fetchMock.mockRejectedValueOnce(new Error('ECONNREFUSED'));
+    await expect(new DocumentTemplatesHttpAdapter().approved({ tenant_id: TENANT, template_id: TEMPLATE, letterhead: true, actor_id: USER, requestId: 'r' })).rejects.toMatchObject({
+      code: 'DOCUMENTS_SERVICE_UNAVAILABLE',
+      statusCode: 503,
+      context: { details: { reason: 'documents_unreachable' } },
+    });
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ ...APPROVED, details: { ...APPROVED.details, template_kind: 'FIXED_FORM' } }), { status: 200 }));
+    await expect(new DocumentTemplatesHttpAdapter().approved({ tenant_id: TENANT, template_id: TEMPLATE, letterhead: true, actor_id: USER, requestId: 'r' })).rejects.toMatchObject({
+      code: 'DOCUMENTS_SERVICE_UNAVAILABLE',
+      context: { details: { reason: 'documents_malformed' } },
+    });
+    fetchMock.mockResolvedValueOnce(new Response('upstream', { status: 502 }));
+    await expect(new DocumentTemplatesHttpAdapter().list({ tenant_id: TENANT, requestId: 'r' })).rejects.toMatchObject({ code: 'DOCUMENTS_SERVICE_UNAVAILABLE', statusCode: 503 });
   });
 });
 
@@ -514,7 +558,7 @@ describe('from-template — Aramo fixed form (TEMPLATE-PRODUCT-1 §7.4)', () => 
     height: 24,
     ...over,
   });
-  const FIXED: SignTemplateRenderResponse = {
+  const FIXED: FilledTemplateDocument = {
     ...RENDERED_ROLES,
     signature_fields: [],
     field_definitions: [def('client_sig', 'SIGNATURE', 'client'), def('client_date', 'SIGN_DATE', 'client'), def('agency_sig', 'SIGNATURE', 'agency'), def('agency_box', 'CHECKBOX', 'agency', { required: false })],
@@ -572,7 +616,7 @@ describe('from-template — FIELD-PARITY-1 P1-4: settings carried, no silent dro
   });
   const box = (field_key: string, over: Record<string, unknown> = {}) =>
     def(field_key, 'CHECKBOX', 'client', { required: false, label: `Option ${field_key}`, group_key: 'colour', group_rule: 'SELECT_ONE', min_selected: 1, ...over });
-  const WITH_SETTINGS: SignTemplateRenderResponse = {
+  const WITH_SETTINGS: FilledTemplateDocument = {
     ...RENDERED_ROLES,
     signature_fields: ROLE_FIELDS,
     field_definitions: [
@@ -703,14 +747,14 @@ describe('from-template — FIELD-PARITY-1 P1-4: settings carried, no silent dro
   });
 
   describe('self mode (M-A12 W1-A)', () => {
-    function selfHarness(rendered: SignTemplateRenderResponse) {
+    function selfHarness(rendered: FilledTemplateDocument) {
       const h = harness({ registry: AVAILABLE, roles: true });
       (h.documents.render as ReturnType<typeof vi.fn>).mockResolvedValueOnce(rendered);
       Object.assign(h.envelopes, { selfRecipient: vi.fn(async () => ({ name: 'Me', email: 'me@x.test' })) });
       Object.assign(h.repo, { replaceDraftRecipients: vi.fn(async () => [{ id: 'signer-1' }]) });
       return h;
     }
-    const ONE_ROLE: SignTemplateRenderResponse = {
+    const ONE_ROLE: FilledTemplateDocument = {
       ...RENDERED_ROLES,
       signature_fields: [],
       field_definitions: [def('sig', 'SIGNATURE', 'client'), def('name', 'SIGNER_NAME', 'client', { name_mode: 'SIGNER_ENTERED' }), box('red'), box('blue'), def('plain', 'SIGNER_NAME', 'client')],

@@ -1,6 +1,7 @@
 // Aramo-Documents-Service-Directive-v1_0-LOCKED R-5 (Phase 4a) — the private origin Aramo Sign reads
-// templates from: documents-service (templates and rendering), over the SAME aramo-sign-s2s-v1
-// signed channel and routes as before. Used by the TEMPLATE adapters only
+// templates from: documents-service, over the SAME aramo-sign-s2s-v1 signed channel. Amendment A2:
+// the template list and the ONE approved-template contract — Sign fills, renders and stores template
+// documents itself. Used by the TEMPLATE adapters only
 // (DocumentTemplatesHttpAdapter, DocumentTemplateStudioHttpAdapter). The document-source pull
 // (DocumentSourceHttpAdapter) and the Sign events webhook target stay on ats-service
 // (DOCUMENTS_API_URL) in Phase 4a: signed and executed documents remain ATS data until 4b / 4c.
