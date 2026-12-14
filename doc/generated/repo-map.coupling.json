@@ -11420,6 +11420,24 @@
     },
     {
       "excludedBy": "src/tests/**/*",
+      "from": "apps/sign-service/src/tests/a4-legacy-render-archive.spec.ts",
+      "status": "excluded",
+      "to": "deploy/db-roles/aramo-domain-roles.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/sign-service/src/tests/a4-legacy-render-archive.spec.ts",
+      "status": "excluded",
+      "to": "libs/sign/prisma/migrations/20261214190000_sign_a4_legacy_render_record/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/sign-service/src/tests/a4-legacy-render-archive.spec.ts",
+      "status": "excluded",
+      "to": "libs/sign/src/lib/privacy/sign-talent-erasure.repository.ts"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
       "from": "apps/sign-service/src/tests/ccp-a4-ats-sign-consumption.integration.spec.ts",
       "status": "excluded",
       "to": "libs/metering/prisma/migrations/20260601150000_init_metering_model/migration.sql"
@@ -33824,6 +33842,16 @@
       "from": "libs/sign-fields/src/lib/text-layout.ts",
       "status": "production",
       "to": "libs/documents-rendering/src/lib/pdf-lib-document-rendering.adapter.ts"
+    },
+    {
+      "from": "libs/sign/prisma/migrations/20261214190000_sign_a4_legacy_render_record/migration.sql",
+      "status": "unscoped",
+      "to": "deploy/db-roles/aramo-domain-roles.sql"
+    },
+    {
+      "from": "libs/sign/prisma/migrations/20261214190000_sign_a4_legacy_render_record/migration.sql",
+      "status": "unscoped",
+      "to": "tools/documents-a3-cutover/cutover.lib.ts"
     },
     { "from": "libs/sign/project.json", "status": "unscoped", "to": "libs/sign/src/index.ts" },
     { "from": "libs/sign/project.json", "status": "unscoped", "to": "libs/sign/tsconfig.lib.json" },

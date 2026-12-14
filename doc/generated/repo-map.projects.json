@@ -10302,6 +10302,12 @@
       },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "libs/sign/src/tests/legacy-render-record.integration.spec.ts",
+        "project": "sign",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "libs/sign/src/tests/m-a13-executed-reissue.integration.spec.ts",
         "project": "sign",
         "status": "excluded"
@@ -14332,6 +14338,12 @@
       { "project": "portal", "status": "production" },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/a4-legacy-render-archive.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/apple-go-live-r8-revoke.spec.ts",
         "project": "sign-service",
         "status": "excluded"
@@ -16455,6 +16467,12 @@
         "status": "excluded"
       },
       { "project": "platform-admin", "status": "production" },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/a4-legacy-render-archive.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/app-module-boot.spec.ts",
