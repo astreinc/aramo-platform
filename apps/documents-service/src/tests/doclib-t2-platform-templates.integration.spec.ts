@@ -11,14 +11,14 @@ import {
   TemplateVariablesRepository,
   TemplatesRepository,
   type TemplateAuditPort,
+  RIGHT_TO_REPRESENT_TYPE_ID,
 } from '@aramo/documents';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { RTR_BINDING_CATALOG } from '@aramo/template-html';
 
-import { PlatformDocumentTemplatesController } from '../document-templates-platform/platform-document-templates.controller.js';
-import { RtrTemplateCapabilities } from '../rtr/rtr-template-capabilities.service.js';
-import { RIGHT_TO_REPRESENT_TYPE_ID } from '../rtr/rtr-constants.js';
-import { RTR_BINDING_CATALOG } from '../rtr/rtr-template-content.js';
+import { PlatformDocumentTemplatesController } from '../app/document-templates-platform/platform-document-templates.controller.js';
+import { RtrTemplateCapabilities } from '../app/template-engine/rtr-template-capabilities.service.js';
 
 // DOC-TEMPLATE-LIB-1 T-2 (§6.1, §8.1, §2 F-7) on real Postgres 17 — the platform-tier
 // authoring surface over the REAL repositories + the REAL catalog-driven capability:

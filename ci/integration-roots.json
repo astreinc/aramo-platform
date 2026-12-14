@@ -3,6 +3,7 @@
   "roots": [
     "apps/ats-service",
     "apps/auth-service",
+    "apps/documents-service",
     "apps/org-service",
     "apps/platform-admin",
     "apps/sign-service",

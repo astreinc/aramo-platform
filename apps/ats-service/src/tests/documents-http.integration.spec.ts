@@ -8,7 +8,7 @@ import {
   ARAMO_POSTGRES_TEST_IMAGE, AramoExceptionFilter } from '@aramo/common';
 import { JwtAuthGuard } from '@aramo/auth';
 import { EntitlementGuard } from '@aramo/entitlement';
-import { DocumentsModule } from '@aramo/documents';
+import { DocumentTemplatesModule, DocumentsModule } from '@aramo/documents';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import { Client } from 'pg';
 import request from 'supertest';
@@ -45,7 +45,10 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('DOC-1a documents 
     await db.connect();
     for (const p of documentsMigrations()) await db.query(readFileSync(p, 'utf8'));
 
-    const moduleRef = await Test.createTestingModule({ imports: [DocumentsModule] })
+    // Aramo-Documents-Service-Directive-v1_0-LOCKED R-7 (Phase 4a) — /v1/document-types is a template
+    // route registered by DocumentTemplatesModule (documents-service); /v1/documents stays in
+    // DocumentsModule (ats-service). Both lib modules are composed here, as before the split.
+    const moduleRef = await Test.createTestingModule({ imports: [DocumentsModule, DocumentTemplatesModule] })
       .overrideGuard(JwtAuthGuard)
       .useValue({
         canActivate: (ctx: { switchToHttp(): { getRequest(): Record<string, unknown> } }) => {

@@ -13,7 +13,7 @@ import { exportSPKI, generateKeyPair, SignJWT } from 'jose';
 import { EFFECTIVE_AUTHORIZATION_RESOLVER } from '@aramo/auth';
 import { TEMPLATE_TENANT_LOGO, type CapturedTenantLogo, type TemplateTenantLogoPort } from '@aramo/documents';
 
-import { AppModule } from '../app.module.js';
+import { AppModule } from '../app/app.module.js';
 
 import { ConfigurableTestResolver } from './support/test-auth-harness.js';
 import { ensureWriteFreezeTenant } from './write-freeze-tenant.js';

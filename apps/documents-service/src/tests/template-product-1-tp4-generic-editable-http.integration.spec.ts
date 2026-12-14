@@ -14,7 +14,7 @@ import express from 'express';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { AppModule } from '../app.module.js';
+import { AppModule } from '../app/app.module.js';
 
 import { ensureWriteFreezeTenant } from './write-freeze-tenant.js';
 

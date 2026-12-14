@@ -14,9 +14,9 @@ import cookieParser from 'cookie-parser';
 import { exportSPKI, generateKeyPair, SignJWT } from 'jose';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { RtrTemplateResolverService } from '@aramo/documents-runtime';
 
-import { AppModule } from '../app.module.js';
-import { RtrTemplateResolverService } from '../rtr/rtr-template-resolver.service.js';
+import { AppModule } from '../app/app.module.js';
 
 import { grantLegacyPlatformSelection } from './helpers/legacy-template-selection.js';
 import { grantTemplateProductEntitlements } from './helpers/template-product-entitlements.js';

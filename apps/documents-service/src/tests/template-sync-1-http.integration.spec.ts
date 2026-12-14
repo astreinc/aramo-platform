@@ -12,7 +12,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { exportSPKI, generateKeyPair, SignJWT } from 'jose';
 import { EFFECTIVE_AUTHORIZATION_RESOLVER, PLATFORM_TENANT_SENTINEL_ID } from '@aramo/auth';
 
-import { AppModule } from '../app.module.js';
+import { AppModule } from '../app/app.module.js';
 
 import { ConfigurableTestResolver } from './support/test-auth-harness.js';
 import { ensureWriteFreezeTenant } from './write-freeze-tenant.js';
@@ -208,7 +208,10 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('TEMPLATE-SYNC-1 â
     const lib = (await get(jwtA, '/v1/document-templates/library')).body['items'] as Array<{ id: string; owner_scope: string; master: MasterView | null }>;
     expect(lib.find((i) => i.id === copyA)?.master?.newer_available).toBe(true);
     expect(lib.filter((i) => i.owner_scope === 'PLATFORM').every((i) => i.master === null)).toBe(true);
-    const ev = await db.query(`SELECT tenant_id, subject_id::text, event_payload FROM identity."IdentityAuditEvent" WHERE event_type = 'identity.document_template.platform_published' ORDER BY created_at`);
+    // Aramo-Documents-Service-Directive-v1_0-LOCKED R-2 (Phase 4a) â€” a global publish event lands in
+    // documents-service's own audit table; the organization-visible sync events below keep their
+    // identity ledger row (the listed Phase 4a exception).
+    const ev = await db.query(`SELECT tenant_id, subject_id::text, event_payload FROM documents."TemplateAuditEvent" WHERE event_type = 'identity.document_template.platform_published' ORDER BY created_at`);
     expect(ev.rows).toHaveLength(2);
     expect(ev.rows[1]).toMatchObject({ tenant_id: null, subject_id: masterV2 });
     expect(ev.rows[1].event_payload).toMatchObject({ template_id: masterId, version_id: masterV2, version_number: 2 });

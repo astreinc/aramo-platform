@@ -13,7 +13,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { exportSPKI, generateKeyPair, SignJWT } from 'jose';
 import { EFFECTIVE_AUTHORIZATION_RESOLVER, PLATFORM_TENANT_SENTINEL_ID } from '@aramo/auth';
 
-import { AppModule } from '../app.module.js';
+import { AppModule } from '../app/app.module.js';
 
 import { ConfigurableTestResolver } from './support/test-auth-harness.js';
 import { ensureWriteFreezeTenant } from './write-freeze-tenant.js';
@@ -173,9 +173,13 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('TEMPLATE-IMPORT-1
       warnings: [],
       unknown_placeholders: [{ key: 'hr_contact', count: 1 }],
     });
+    // Aramo-Documents-Service-Directive-v1_0-LOCKED R-2 (Phase 4a) — the global import event is written
+    // to documents-service's own audit table, no longer the identity ledger.
     const ev = await db.query(
-      `SELECT tenant_id, actor_id::text, subject_id::text, event_payload FROM identity."IdentityAuditEvent" WHERE event_type = 'identity.document_template.platform_imported'`,
+      `SELECT tenant_id, actor_id::text, subject_id::text, event_payload FROM documents."TemplateAuditEvent" WHERE event_type = 'identity.document_template.platform_imported'`,
     );
+    const ledger = await db.query(`SELECT 1 FROM identity."IdentityAuditEvent" WHERE event_type = 'identity.document_template.platform_imported'`);
+    expect(ledger.rows).toHaveLength(0);
     expect(ev.rows).toHaveLength(1);
     expect(ev.rows[0]).toMatchObject({ tenant_id: null, actor_id: OPERATOR, subject_id: draftId });
     expect(ev.rows[0].event_payload).toMatchObject({ template_id: templateId, source_filename: 'Handbook.docx' });

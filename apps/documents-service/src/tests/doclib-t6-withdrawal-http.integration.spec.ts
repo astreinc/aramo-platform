@@ -13,7 +13,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { exportSPKI, generateKeyPair, SignJWT } from 'jose';
 import { EFFECTIVE_AUTHORIZATION_RESOLVER, PLATFORM_TENANT_SENTINEL_ID } from '@aramo/auth';
 
-import { AppModule } from '../app.module.js';
+import { AppModule } from '../app/app.module.js';
 
 import { ConfigurableTestResolver } from './support/test-auth-harness.js';
 import { ensureWriteFreezeTenant } from './write-freeze-tenant.js';
@@ -88,7 +88,9 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
     const auditRows = async (eventType: string) =>
       (
         await db.query(
-          `SELECT tenant_id::text, actor_id::text, subject_id::text, event_payload FROM identity."IdentityAuditEvent" WHERE event_type = $1 ORDER BY created_at`,
+          // Aramo-Documents-Service-Directive-v1_0-LOCKED R-2 (Phase 4a) — a global template event is
+          // written to documents-service's own audit table (no longer the identity ledger).
+          `SELECT tenant_id::text, actor_id::text, subject_id::text, event_payload FROM documents."TemplateAuditEvent" WHERE event_type = $1 ORDER BY created_at`,
           [eventType],
         )
       ).rows as Array<{ tenant_id: string | null; actor_id: string; subject_id: string; event_payload: Record<string, unknown> }>;
