@@ -33,8 +33,8 @@ import { inProcessOrgBranding, inProcessTemplateSource } from './helpers/templat
 //   (a) a tenant with its own selected RTR template renders ITS wording, byte-identical to
 //       the pre-T-3 render (no letterhead), and the logo is never fetched
 //   (b) a grandfathered (ORG-UX-1 T-A) tenant renders the Aramo default, pinned to the PLATFORM
-//       version, branded with the tenant's organisation name + logo captured at render into
-//       a per-render tenant TemplateAsset, and its provenance resolves owner-aware
+//       version, branded with the tenant's organisation name + its current profile logo (A2-2:
+//       read at render, no per-render TemplateAsset written), and its provenance resolves owner-aware
 //   (c) a grandfathered (ORG-UX-1 T-A) tenant without a profile logo renders the Aramo default byte-identical to the
 //       retired provisioning copy's output (same content, no letterhead)
 //   (d) the requisition's CLIENT company is consulted: a client selection wins
@@ -271,9 +271,11 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       expect(model.letterhead).toEqual({ image_format: 'PNG', image_sha256: PNG_SHA, name: 'Acme Branding' });
       expect(JSON.stringify(model.blocks)).toContain(`This authorizes representation of ${TALENT_NAME}`);
       expect(fetcher).toHaveBeenCalledTimes(1);
-      // The per-render tenant TemplateAsset (the PLATFORM content carries none).
+      // Documents Amendment A2-2 (LOCKED): the approved-template call is read-only — the profile logo is
+      // read and returned, and NO per-render tenant TemplateAsset (or logo object) is written. The frozen
+      // revision records the logo by image_sha256 / format / name (asserted above), so the output is unchanged.
       const assets = await db.query(`SELECT asset_kind, sha256, created_by::text FROM "documents"."TemplateAsset" WHERE tenant_id = $1`, [tenant]);
-      expect(assets.rows).toEqual([{ asset_kind: 'LOGO', sha256: PNG_SHA, created_by: ACTOR }]);
+      expect(assets.rows).toEqual([]);
       // Branded output differs from the plain render (the letterhead is in the frozen bytes).
       expect(rev?.content_sha256).not.toBe(
         await plainSha(platformVersionId, DEFAULT_RTR_TEMPLATE_CONTENT_V1.title, [

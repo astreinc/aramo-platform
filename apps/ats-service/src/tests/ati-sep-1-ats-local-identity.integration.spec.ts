@@ -6,7 +6,7 @@ import {
   PostgreSqlContainer,
   type StartedPostgreSqlContainer,
 } from '@testcontainers/postgresql';
-import { ARAMO_POSTGRES_TEST_IMAGE, TALENT_EVIDENCE_LATE_COLUMN_MIGRATIONS, resolveEntitlementMigrations } from '@aramo/common';
+import { ARAMO_POSTGRES_TEST_IMAGE, TALENT_EVIDENCE_LATE_COLUMN_MIGRATIONS, resolveAtsDocumentsMigrations, resolveEntitlementMigrations } from '@aramo/common';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { ValidationPipe, type INestApplication } from '@nestjs/common';
 import cookieParser from 'cookie-parser';
@@ -111,7 +111,10 @@ const MIGRATIONS = [
       'libs/submittal/prisma/migrations/20261002120000_sw2_submitted_to_client_provenance/migration.sql',
       'libs/evidence/prisma/migrations/20260706240000_tr2a_b3b_reconcile_rekey_exemption/migration.sql',
     ].map(M),
-  );
+  )
+  // Documents Amendment A3-1 — the re-home sweep re-points the talent's document associations in
+  // ats_documents (record-reconcile); consent is already applied above.
+  .concat(resolveAtsDocumentsMigrations(ROOT, { consent: false }));
 
 const ISSUER = 'Aramo Core Auth';
 const AUDIENCE = 'aramo-ati-sep-1-wp2-spec';
