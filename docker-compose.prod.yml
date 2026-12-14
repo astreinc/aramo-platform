@@ -123,6 +123,8 @@ services:
       - platform-admin
       # Phase 3 (LOCKED) M-6 — the organization routes proxy to org-service.
       - org-service
+      # Aramo-Documents-Service-Directive-v1_0-LOCKED R-7 — the template routes proxy to documents-service.
+      - documents-service
       # E-Sign OC v2 (OC-4) — nginx bakes the sign.aramo.ai block with
       # `proxy_pass http://sign-service:3003` and resolves that upstream at
       # config-load, so sign-service must be started before nginx or the front
@@ -614,6 +616,10 @@ services:
       - DOCUMENTS_API_URL
       - SIGN_WEBHOOK_TARGET_URL
       - SIGN_WEBHOOK_SIGNING_SECRET
+      # Aramo-Documents-Service-Directive-v1_0-LOCKED R-5 — the template library / Studio origin
+      # (documents-service, compose-internal). DOCUMENTS_API_URL above stays the ats-service origin
+      # for the document-source pull and the lifecycle webhook target in Phase 4a.
+      - DOCUMENTS_SERVICE_URL=${DOCUMENTS_SERVICE_URL:-http://documents-service:3006}
       # PX-1 — the authenticated sender zone (/v1/sign/sender/*, sign.aramo.ai).
       # JwtAuthGuard verifies the shared auth-service JWT; OWNED source PDFs live in
       # the platform document bucket. The console's links back to the tenant host use
@@ -1132,6 +1138,48 @@ services:
       - ORG_MICROSOFT_ENABLED
       - ORG_MICROSOFT_CLIENT_ID
       - ORG_MICROSOFT_PUBLIC_BASE_URL=${ORG_MICROSOFT_PUBLIC_BASE_URL:-https://sign.aramo.ai}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+
+  # Aramo-Documents-Service-Directive-v1_0-LOCKED R-1 / D-3 — the documents service: templates and
+  # rendering only (DS-1). Phase 4a: the template routes moved from ats-service, behaviour-identical
+  # (same env values as ats-service had for them). Container-internal only: nginx's aramo_documents
+  # upstream (admin-host template locations, tenant-host template prefixes) and sign-service
+  # (DOCUMENTS_SERVICE_URL, the private aramo-sign-s2s-v1 template routes) reach documents-service:3006.
+  documents-service:
+    logging: *aramo-logging
+    image: ${ARAMO_DOCUMENTS_IMAGE:-aramo/documents-service:local}
+    container_name: aramo-prod-documents
+    restart: unless-stopped
+    environment:
+      - PORT=3006
+      - NODE_ENV=production
+      # Own login role (aramo_documents_rw, deploy/db-roles/aramo-domain-roles.sql) — never the owner.
+      - DATABASE_URL=postgresql://${DOCUMENTS_DB_USER:?DOCUMENTS_DB_USER must be set}:${DOCUMENTS_DB_PASSWORD:?DOCUMENTS_DB_PASSWORD must be set}@postgres:5432/${POSTGRES_DB:-aramo}?schema=public
+      # The compact-token authorization cache (same Redis as ats-service).
+      - REDIS_URL=redis://redis:6379
+      # JWT verification (JwtAuthGuard) for the admin-host and tenant-host template routes.
+      - AUTH_AUDIENCE
+      - AUTH_PUBLIC_KEY
+      # The documents object storage (template assets, tenant logos, fixed-form PDFs, the Aramo Sign
+      # template render) — the same bucket ats-service uses (the bucket / IAM split is a later
+      # Terraform step, directive §3).
+      - S3_RESUME_BUCKET
+      - S3_ENDPOINT
+      - ARAMO_ENV
+      - AWS_REGION
+      - AWS_ACCESS_KEY_ID
+      - AWS_SECRET_ACCESS_KEY
+      # R-5 — the aramo-sign-s2s-v1 key the Sign template routes verify (EsignServiceRequestGuard);
+      # same value as sign-service and ats-service. Unset ⇒ those routes answer 503 (fail closed).
+      - SIGN_WEBHOOK_SIGNING_SECRET
+      - SIGN_S2S_AUTH_MODE
+      - SIGN_S2S_AUTH_LOG_UNTIL
+      # FIELD-PARITY-2 — sender-filled template fields (platform + tenant template routes, fixed forms).
+      - SIGN_SENDER_FILLED_FIELDS_ENABLED
     depends_on:
       postgres:
         condition: service_healthy

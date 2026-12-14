@@ -47,6 +47,14 @@
 //       the Sign host, `= /v1/org/microsoft` and `/v1/org/microsoft/` proxy to aramo_org in the
 //       org_admin edge zone; on the Sign host the fixed callback `= /v1/org/microsoft/callback`
 //       proxies to aramo_org with `error_log … crit`; no location ever proxies /internal/.
+//   (z) Aramo-Documents-Service-Directive-v1_0-LOCKED R-7 (Phase 4a) — the template routes go to
+//       documents-service: the tenant host's `/v1/document-templates`, `/v1/document-types` and
+//       the template version-write regex (2m), and the admin host's six template locations (the
+//       fixed-form PDF and Word import regexes at 15m, the version-write regex at 2m, the
+//       document-templates / template-variables / document-types prefixes) proxy to
+//       aramo_documents with the SAME limits they had; the Aramo Sign template S2S family
+//       (`/v1/documents/esign/`) has no public location (the tenant host refuses it, 404); no
+//       other location (and no other host) proxies aramo_documents — /v1/documents* stays ATS.
 //   (u) the session-less vendor webhooks (SIGN_VENDOR_WEBHOOKS) are proxied with the body
 //       untouched — no proxy_set_body, no sub_filter, no rewrite — because sign-service checks
 //       each vendor's signature over the raw bytes (Remaining-Work Directive §3 B1, B5).
@@ -202,6 +210,22 @@ const TENANT_ORG_LOCATIONS: readonly string[] = [
   '/v1/org/microsoft/',
 ];
 
+// Aramo-Documents-Service-Directive-v1_0-LOCKED R-7 (Phase 4a) — the template locations documents-service
+// serves, with the body cap each carried before the move (null = the server default /v1/ gave it).
+const TENANT_DOCUMENTS_LOCATIONS: ReadonlyArray<readonly [string, string | null]> = [
+  ['~ ^/v1/document-templates/([^/]+/versions|versions/[^/]+)/?$', '2m'],
+  ['/v1/document-templates', null],
+  ['/v1/document-types', null],
+];
+const ADMIN_DOCUMENTS_LOCATIONS: ReadonlyArray<readonly [string, string | null]> = [
+  ['~ ^/platform/document-templates/versions/[^/]+/fixed-form/pdf$', '15m'],
+  ['~ ^/platform/document-templates/[^/]+/versions/import$', '15m'],
+  ['~ ^/platform/document-templates/([^/]+/versions|versions/[^/]+)/?$', '2m'],
+  ['/platform/document-templates', null],
+  ['/platform/template-variables', null],
+  ['/platform/document-types', null],
+];
+
 function exactLocationBody(blockBody: string, spec: string): string | null {
   const esc = spec.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const m = new RegExp(`location\\s+${esc}\\s*\\{`).exec(blockBody);
@@ -243,7 +267,7 @@ function checkRepo(inputs: Inputs = readRepoInputs()): Issue[] {
   const { constantsSrc, template, compose, nginxConf } = inputs;
   // (w) FRONTDOOR-RESOLVE-1 (LOCKED 7e086818) — nginx re-resolves every backend through
   // Docker DNS, so a recreated container's new IP is picked up without a reload: exactly
-  // the five upstream groups (Phase 3 LOCKED R-1 adds aramo_org), each `zone` +
+  // the six upstream groups (Phase 3 LOCKED R-1 adds aramo_org, documents R-1 aramo_documents), each `zone` +
   // `server <svc>:<port> resolve;`, the Docker DNS
   // resolver at http level, every proxy_pass targeting a group (no literal host:port, no
   // URI part), and the exact nginx image pin (`resolve` needs open-source nginx >= 1.27.3).
@@ -254,6 +278,8 @@ function checkRepo(inputs: Inputs = readRepoInputs()): Issue[] {
       ['aramo_platform_admin', 'platform-admin:3002'],
       ['aramo_sign', 'sign-service:3003'],
       ['aramo_org', 'org-service:3005'],
+      // Aramo-Documents-Service-Directive-v1_0-LOCKED R-1 / R-7 — the sixth group.
+      ['aramo_documents', 'documents-service:3006'],
     ];
     const declared = [...template.matchAll(/^upstream\s+([A-Za-z0-9_]+)\s*\{([^}]*)\}/gm)];
     const names = declared.map((m) => m[1]).sort();
@@ -305,6 +331,33 @@ function checkRepo(inputs: Inputs = readRepoInputs()): Issue[] {
   }
   if (/location\s+\/v1\/tenant\/settings\b[^{]*\{[^}]*aramo_org/.test(tenant.body)) issues.push({ where: TEMPLATE, reason: '(x) /v1/tenant/settings stays with ats-service' });
 
+  // (z) Aramo-Documents-Service-Directive-v1_0-LOCKED R-7 (Phase 4a) — the template routes.
+  for (const [host, body, specs] of [['tenant', tenant.body, TENANT_DOCUMENTS_LOCATIONS], ['admin', admin.body, ADMIN_DOCUMENTS_LOCATIONS]] as const) {
+    for (const [spec, cap] of specs) {
+      const loc = exactLocationBody(body, spec);
+      if (loc === null) {
+        issues.push({ where: TEMPLATE, reason: `(z) ${host} host must route ${spec} to documents-service (location missing)` });
+        continue;
+      }
+      if (!loc.includes('proxy_pass http://aramo_documents;')) issues.push({ where: TEMPLATE, reason: `(z) ${host} host ${spec} must proxy_pass to aramo_documents` });
+      const found = /client_max_body_size\s+(\S+);/.exec(loc)?.[1] ?? null;
+      if (found !== cap) issues.push({ where: TEMPLATE, reason: `(z) ${host} host ${spec} must keep client_max_body_size ${cap ?? '(server default)'} (found: ${found ?? '(server default)'})` });
+    }
+    const routed = [...body.matchAll(/^\s*location\s+([^{\n]+?)\s*\{[^}]*proxy_pass\s+http:\/\/aramo_documents;/gm)].map((m) => (m[1] ?? '').trim());
+    for (const r of routed) {
+      if (!specs.some(([spec]) => spec === r)) issues.push({ where: TEMPLATE, reason: `(z) ${host} host proxies an unlisted location to aramo_documents: ${r}` });
+    }
+  }
+  {
+    const s2s = exactLocationBody(tenant.body, '^~ /v1/documents/esign/');
+    if (s2s === null || !/return\s+404;/.test(s2s) || /proxy_pass/.test(s2s)) {
+      issues.push({ where: TEMPLATE, reason: '(z) the Aramo Sign template S2S routes (/v1/documents/esign/) must have no public location: the tenant host returns 404 for ^~ /v1/documents/esign/' });
+    }
+    for (const b of blocks.filter((x) => x.tag !== 'tenant' && x.tag !== 'admin')) {
+      if (/proxy_pass\s+http:\/\/aramo_documents;/.test(b.body)) issues.push({ where: TEMPLATE, reason: `(z) the ${b.tag} host must not proxy aramo_documents (documents-service is reached on the tenant / admin hosts and the private network only)` });
+    }
+  }
+
   // (y) Phase 3 (LOCKED) R-1 / R-3 — the organization Microsoft 365 connection.
   for (const [host, body] of [['tenant', tenant.body], ['sign', sign.body]] as const) {
     for (const spec of ['= /v1/org/microsoft', '/v1/org/microsoft/']) {
@@ -337,7 +390,7 @@ function checkRepo(inputs: Inputs = readRepoInputs()): Issue[] {
     if (!relayAuth.includes('proxy_pass http://aramo_auth;')) issues.push({ where: TEMPLATE, reason: '(v) the relay /auth/ must proxy_pass to aramo_auth' });
     if (!/limit_req\s+zone=sign_auth\s+burst=\d+\s+nodelay;/.test(relayAuth)) issues.push({ where: TEMPLATE, reason: '(v) the relay /auth/ must be rate-limited (zone=sign_auth)' });
     if (!/return\s+404;/.test(exactLocationBody(relay.body, '/') ?? '')) issues.push({ where: TEMPLATE, reason: '(v) the relay root must return 404' });
-    if (/proxy_pass\s+http:\/\/(aramo_ats|aramo_sign|aramo_platform_admin|aramo_org)\b/.test(relay.body) || /\broot\s+\/srv\//.test(relay.body)) {
+    if (/proxy_pass\s+http:\/\/(aramo_ats|aramo_sign|aramo_platform_admin|aramo_org|aramo_documents)\b/.test(relay.body) || /\broot\s+\/srv\//.test(relay.body)) {
       issues.push({ where: TEMPLATE, reason: '(v) the relay block must not proxy an app API or serve an SPA' });
     }
   }
@@ -853,6 +906,14 @@ function mutations(): Mutation[] {
   out.push(T('internal exposed', '(y) no location may expose /internal/', (t) => swap(t, '  location /v1/ {\n    proxy_pass http://aramo_ats;\n  }', '  location /internal/ {\n    proxy_pass http://aramo_org;\n  }\n  location /v1/ {\n    proxy_pass http://aramo_ats;\n  }', 'internal')));
   out.push(T('no sign callback', '(k) sign block must expose exactly', (t) => swap(t, 'location = /v1/org/microsoft/callback {', 'location = /v1/org/microsoft/callbacc {', 'sign callback')));
   out.push(T('teams prefix swallows clients', '(x) no /v1/teams prefix location', (t) => swap(t, 'location = /v1/teams {', 'location /v1/teams {', 'teams prefix')));
+  // (z) — a documents template route sent back to ats-service, missing, uncapped, or the Sign
+  // template S2S family exposed at the edge, must fail.
+  out.push(T('tenant templates back to ats', '(z) tenant host /v1/document-templates must proxy_pass to aramo_documents', (t) => swap(t, 'location /v1/document-templates {\n    proxy_pass http://aramo_documents;', 'location /v1/document-templates {\n    proxy_pass http://aramo_ats;', 'tenant templates upstream')));
+  out.push(T('tenant document-types missing', '(z) tenant host must route /v1/document-types', (t) => swap(t, 'location /v1/document-types {', 'location /v1/document-typez {', 'document-types location')));
+  out.push(T('admin document-types back to ats', '(z) admin host /platform/document-types must proxy_pass to aramo_documents', (t) => swap(t, 'location /platform/document-types {\n    proxy_pass http://aramo_documents;', 'location /platform/document-types {\n    proxy_pass http://aramo_ats;', 'admin document-types upstream')));
+  out.push(T('fixed-form PDF cap lost', '(z) admin host ~ ^/platform/document-templates/versions/[^/]+/fixed-form/pdf$ must keep client_max_body_size 15m', (t) => swap(t, 'fixed-form/pdf$ {\n    client_max_body_size 15m;', 'fixed-form/pdf$ {\n    client_max_body_size 1m;', 'fixed-form cap')));
+  out.push(T('sign template S2S exposed', '(z) the Aramo Sign template S2S routes (/v1/documents/esign/) must have no public location', (t) => swap(t, 'location ^~ /v1/documents/esign/ {\n    return 404;', 'location ^~ /v1/documents/esign/ {\n    proxy_pass http://aramo_documents;', 'esign s2s')));
+  out.push(T('ats documents to documents-service', '(z) tenant host proxies an unlisted location to aramo_documents', (t) => swap(t, '  location /v1/ {\n    proxy_pass http://aramo_ats;\n  }', '  location /v1/documents {\n    proxy_pass http://aramo_documents;\n  }\n  location /v1/ {\n    proxy_pass http://aramo_ats;\n  }', 'ats documents')));
   // (n) — one negative per rate-limited location: drop its limit_req line.
   for (const [path, zone] of SIGN_LIMITS) {
     out.push(T(`unlimited ${path}`, `(n) ${path}`, (t) => swapInLocation(t, path, `limit_req zone=${zone}`, '#limit_req_removed', path)));

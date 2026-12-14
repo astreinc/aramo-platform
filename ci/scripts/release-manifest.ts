@@ -36,6 +36,8 @@ export const REQUIRED_COMPONENTS = [
   'nginx',
   // Phase 3 (LOCKED) R-1 / D-b — the organization service image.
   'org-service',
+  // Aramo-Documents-Service-Directive-v1_0-LOCKED R-1 — the documents service image.
+  'documents-service',
   'platform-admin',
   'sign-service',
   'talent-intelligence-service',

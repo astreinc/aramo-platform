@@ -25,8 +25,9 @@ function reaches(role: { mode: string; schemas: string[] }, schema: string): boo
 describe('org_integration grants (aramo-domain-roles.sql)', () => {
   const p = plan();
 
-  it('the plan names the 5 roles', () => {
-    expect([...p.keys()].sort()).toEqual(['aramo_ats_rw', 'aramo_auth_rw', 'aramo_org_rw', 'aramo_platform_rw', 'aramo_sign_rw']);
+  // Aramo-Documents-Service-Directive-v1_0-LOCKED R-1 adds aramo_documents_rw (documents only).
+  it('the plan names the 6 roles', () => {
+    expect([...p.keys()].sort()).toEqual(['aramo_ats_rw', 'aramo_auth_rw', 'aramo_documents_rw', 'aramo_org_rw', 'aramo_platform_rw', 'aramo_sign_rw']);
   });
 
   it('only aramo_org_rw gets the plan grant (full DML) on org_integration', () => {

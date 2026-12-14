@@ -52,7 +52,7 @@ access_log /var/log/nginx/access.log aramo_redacted;
 # reload — the 2026-11-02 and 2026-12-01 incidents. Each service is now an upstream
 # group whose server is re-resolved by nginx (open-source >= 1.27.3; the image pins
 # 1.30.8) against Docker's embedded DNS every 10 s; the last good address is kept if a
-# lookup fails. Every proxy_pass below targets one of these five groups and carries
+# lookup fails. Every proxy_pass below targets one of these six groups and carries
 # NO URI part, so request paths reach the backends unchanged.
 resolver 127.0.0.11 valid=10s ipv6=off;
 resolver_timeout 5s;
@@ -77,6 +77,12 @@ upstream aramo_sign {
 upstream aramo_org {
   zone aramo_org 64k;
   server org-service:3005 resolve;
+}
+# Aramo-Documents-Service-Directive-v1_0-LOCKED R-1 / R-7 — the documents service (templates and
+# rendering): the admin-host template locations and the tenant-host template prefixes.
+upstream aramo_documents {
+  zone aramo_documents 64k;
+  server documents-service:3006 resolve;
 }
 # Phase 3 (LOCKED) R-1 — the edge zone of the organization Microsoft 365 connection
 # (/v1/org/microsoft on the tenant and Sign hosts): an admin's panel makes a handful of calls per
@@ -144,9 +150,26 @@ server {
     proxy_pass http://aramo_ats;
   }
   # TEMPLATE-CONTENT-2 C-7 — tenant (Org Home) template version writes, up to 256 KiB of content.
+  # Aramo-Documents-Service-Directive-v1_0-LOCKED R-7 (Phase 4a) — served by documents-service.
   location ~ ^/v1/document-templates/([^/]+/versions|versions/[^/]+)/?$ {
     client_max_body_size 2m;
-    proxy_pass http://aramo_ats;
+    proxy_pass http://aramo_documents;
+  }
+  # Aramo-Documents-Service-Directive-v1_0-LOCKED R-7 (Phase 4a) — the tenant template routes are
+  # served by documents-service: exactly these prefixes (more specific than /v1/), with the same
+  # defaults /v1/ gave them (no new limits: behaviour-identical). /v1/documents*, the RTR and offer
+  # routes and everything else under /v1/ stay with ats-service.
+  location /v1/document-templates {
+    proxy_pass http://aramo_documents;
+  }
+  location /v1/document-types {
+    proxy_pass http://aramo_documents;
+  }
+  # R-5 / R-7 — the Aramo Sign template S2S routes (/v1/documents/esign/templates*) answer only on
+  # the private network (sign-service → documents-service:3006). No public location: the edge
+  # refuses them outright (closing the recon §7 item 7 exposure through /v1/).
+  location ^~ /v1/documents/esign/ {
+    return 404;
   }
   # Phase 3 (LOCKED) M-6 — the organization administration is served by org-service. Exactly
   # these prefixes (more specific than /v1/), with the same defaults /v1/ gave them (no new
@@ -303,41 +326,42 @@ server {
     proxy_pass http://aramo_ats;
   }
   # DOC-TEMPLATE-LIB-1 T-2 (§6.1) — the platform-tier Aramo default document templates
-  # and the template variable catalog are owned by apps/ats-service (they share the Documents
-  # domain + the template capability port with the tenant template routes). Same
-  # edge-owned provider map as the skills blocks: exactly these two governed prefixes
-  # go to ats-service:3000; every other /platform/* still falls to platform-admin.
+  # and the template variable catalog are owned by apps/documents-service since
+  # Aramo-Documents-Service-Directive-v1_0-LOCKED R-7 (Phase 4a; formerly apps/ats-service — they share
+  # the Documents domain + the template capability port with the tenant template routes). Same
+  # edge-owned provider map as the skills blocks: exactly these governed prefixes go to
+  # documents-service:3006; every other /platform/* still falls to platform-admin.
   # TEMPLATE-PRODUCT-1 §7.1 — the official PDF of an Aramo fixed form is uploaded as JSON
   # { content_base64 } (a PDF of up to 10 MB, ~13.4 MB as base64). Regex location so it wins
   # over the /platform/document-templates prefix; the larger body cap is scoped to this one
-  # route (apps/ats-service FIXED_FORM_PDF_UPLOAD_ROUTE carries the same 15 MB parser limit).
+  # route (apps/documents-service FIXED_FORM_PDF_UPLOAD_ROUTE carries the same 15 MB parser limit).
   location ~ ^/platform/document-templates/versions/[^/]+/fixed-form/pdf$ {
     client_max_body_size 15m;
-    proxy_pass http://aramo_ats;
+    proxy_pass http://aramo_documents;
   }
   # TEMPLATE-IMPORT-1 W-1 — a Word (.docx) file imported as a template draft, JSON
-  # { filename, content_base64 } (up to 10 MB, ~13.4 MB as base64); apps/ats-service WORD_IMPORT_ROUTE
+  # { filename, content_base64 } (up to 10 MB, ~13.4 MB as base64); apps/documents-service WORD_IMPORT_ROUTE
   # carries the same 15 MB parser limit. Regex location, so it wins over the prefix below.
   location ~ ^/platform/document-templates/[^/]+/versions/import$ {
     client_max_body_size 15m;
-    proxy_pass http://aramo_ats;
+    proxy_pass http://aramo_documents;
   }
   # TEMPLATE-CONTENT-2 C-7 — template version content may be up to 256 KiB (rtr-html-v2);
-  # apps/ats-service parses these two write routes with a 1 MB limit (template-content-upload.constants).
+  # apps/documents-service parses these two write routes with a 1 MB limit (template-content-upload.constants).
   location ~ ^/platform/document-templates/([^/]+/versions|versions/[^/]+)/?$ {
     client_max_body_size 2m;
-    proxy_pass http://aramo_ats;
+    proxy_pass http://aramo_documents;
   }
   location /platform/document-templates {
-    proxy_pass http://aramo_ats;
+    proxy_pass http://aramo_documents;
   }
   location /platform/template-variables {
-    proxy_pass http://aramo_ats;
+    proxy_pass http://aramo_documents;
   }
   # TEMPLATE-PRODUCT-1 §4.3 — Platform Admin document types (/platform/document-types*) are
-  # served by apps/ats-service with the template routes. Same edge-owned provider map.
+  # served by apps/documents-service with the template routes (Phase 4a R-7). Same edge-owned provider map.
   location /platform/document-types {
-    proxy_pass http://aramo_ats;
+    proxy_pass http://aramo_documents;
   }
   # ATI-SEP-1 A2 A-c (P1) — the platform-owned MatchingPolicy (/platform/matching-policy*)
   # is served by apps/ats-service (its store + the matching engine's port live there). Same
