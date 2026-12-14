@@ -32,8 +32,11 @@
 --                      on documents (its templates; the documents schema is still shared with the
 --                      ATS until Phase 4b moves the signed RTR / offer data to ats_documents) and,
 --                      from the separate $documents_reads$ block below, READ ONLY on identity,
---                      entitlement and subscription (authorization, write freeze, tenant profile and
---                      logo, the Studio's role grants, entitlement filters) plus INSERT on
+--                      entitlement and subscription (authorization, write freeze, tenant existence,
+--                      the Studio's role grants, entitlement filters) EXCEPT identity."User" —
+--                      Documents-Service Amendment A1-4: tenant branding and the tenant owner's
+--                      name are read only through org-service's organization-branding contract, so
+--                      the one identity table read only for branding is not granted — plus INSERT on
 --                      identity."IdentityAuditEvent" (the organization-visible template audit rows —
 --                      a listed Phase 4a exception) and the consent reads the S2 trigger it fires on
 --                      documents."DocumentAssociation" needs (USAGE on consent, SELECT on
@@ -145,6 +148,9 @@ $sign_org_read$;
 -- aramo_documents_rw full DML on documents only and revoked everything else, so this block re-grants
 -- exactly, on each run (idempotent, converging):
 --   identity, entitlement, subscription  USAGE + SELECT (and SELECT on tables a later migration adds);
+--   identity."User"                      NO SELECT (Documents-Service Amendment A1-4: it was read only for
+--                                        the Personal account holder's name, now org-service's branding
+--                                        contract; revoked on every run, so the grant above never sticks);
 --   identity."IdentityAuditEvent"        INSERT (organization-visible template audit, listed exception);
 --   consent                              USAGE + SELECT on "TalentErasureRun" only — the SECURITY
 --                                        INVOKER trigger consent.s2_guard_talent_write fires on a
@@ -160,6 +166,10 @@ BEGIN
       EXECUTE format('ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA %I GRANT SELECT ON TABLES TO aramo_documents_rw', current_user, s);
     END IF;
   END LOOP;
+  -- Documents-Service Amendment A1-4 — the identity read that existed only for branding.
+  IF to_regclass('identity."User"') IS NOT NULL THEN
+    REVOKE ALL ON identity."User" FROM aramo_documents_rw;
+  END IF;
   IF to_regclass('identity."IdentityAuditEvent"') IS NOT NULL THEN
     GRANT INSERT ON identity."IdentityAuditEvent" TO aramo_documents_rw;
   END IF;
@@ -242,6 +252,7 @@ BEGIN
   v_hit := NULL;
   SELECT format('%I.%I', schemaname, tablename) INTO v_hit FROM pg_tables
    WHERE schemaname IN ('identity', 'entitlement', 'subscription')
+     AND NOT (schemaname = 'identity' AND tablename = 'User')
      AND (NOT has_table_privilege('aramo_documents_rw', format('%I.%I', schemaname, tablename), 'SELECT')
           OR has_table_privilege('aramo_documents_rw', format('%I.%I', schemaname, tablename), 'UPDATE,DELETE,TRUNCATE')
           OR (has_table_privilege('aramo_documents_rw', format('%I.%I', schemaname, tablename), 'INSERT')
@@ -253,6 +264,11 @@ BEGIN
   IF to_regclass('identity."IdentityAuditEvent"') IS NOT NULL
      AND NOT has_table_privilege('aramo_documents_rw', 'identity."IdentityAuditEvent"', 'INSERT') THEN
     RAISE EXCEPTION 'domain roles: aramo_documents_rw needs INSERT on identity.IdentityAuditEvent';
+  END IF;
+  -- Documents-Service Amendment A1-4 — no branding read from identity: identity."User" is not readable.
+  IF to_regclass('identity."User"') IS NOT NULL
+     AND has_table_privilege('aramo_documents_rw', 'identity."User"', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE') THEN
+    RAISE EXCEPTION 'domain roles: aramo_documents_rw must not read identity.User (branding is read through org-service, Documents-Service Amendment A1-4)';
   END IF;
   IF to_regclass('consent."TalentErasureRun"') IS NOT NULL THEN
     IF NOT has_schema_privilege('aramo_documents_rw', 'consent', 'USAGE')

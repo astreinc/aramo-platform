@@ -38,6 +38,14 @@ describe('aramo_documents_rw (aramo-domain-roles.sql)', () => {
     expect(reads).not.toMatch(/SEQUENCES/);
   });
 
+  it('Amendment A1-4 — identity."User" (read only for branding) is revoked on every run and checked by the postcondition', () => {
+    expect(reads).toContain('REVOKE ALL ON identity."User" FROM aramo_documents_rw');
+    // The revoke runs AFTER the schema-wide SELECT grant, so a re-run converges to "not granted".
+    expect(reads.indexOf('REVOKE ALL ON identity."User"')).toBeGreaterThan(reads.indexOf('GRANT SELECT ON ALL TABLES IN SCHEMA %I TO aramo_documents_rw'));
+    expect(verify).toContain("AND NOT (schemaname = 'identity' AND tablename = 'User')");
+    expect(verify).toContain(`has_table_privilege('aramo_documents_rw', 'identity."User"', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE')`);
+  });
+
   it('INSERT only on identity."IdentityAuditEvent" (organization-visible template audit, listed exception)', () => {
     expect([...reads.matchAll(/GRANT INSERT ON ([^ ]+) TO aramo_documents_rw/g)].map((m) => m[1])).toEqual(['identity."IdentityAuditEvent"']);
   });

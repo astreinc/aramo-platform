@@ -14,8 +14,9 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 //   (1) reads and writes the documents tables, including its own template audit table;
 //   (2) writes a TALENT documents."DocumentAssociation" row — the consent S2 guard trigger fires as
 //       this role and reads consent."TalentErasureRun" (the consent privileges recon §6 lists);
-//   (3) reads identity, entitlement and subscription, and inserts ONLY identity."IdentityAuditEvent"
-//       there (the listed organization-visible audit exception) — no other identity write;
+//   (3) reads identity (except identity."User", Amendment A1-4), entitlement and subscription, and
+//       inserts ONLY identity."IdentityAuditEvent" there (the listed organization-visible audit
+//       exception) — no other identity write;
 //   (4) reaches no ATS, Sign or org_integration table and writes nothing in consent;
 //   (5) the script is idempotent (a second run converges with the same postcondition).
 // The production rollout of this role is a separately authorized PO step (RELEASE-box).
@@ -131,6 +132,9 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('documents-service
       ),
     ).toBe('ok');
     expect(await code(docs.query(`UPDATE identity."Tenant" SET name = name WHERE id = $1`, [TENANT]))).toBe('42501');
+    // Documents-Service Amendment A1-4 — no branding read from identity: the tenant owner's display name
+    // (identity."User") comes from org-service's organization-branding contract, so it is not readable.
+    expect(await code(docs.query(`SELECT 1 FROM identity."User" LIMIT 1`))).toBe('42501');
     expect(await code(docs.query(`DELETE FROM identity."IdentityAuditEvent" WHERE tenant_id = $1`, [TENANT]))).toBe('42501');
     expect(await code(docs.query(`DELETE FROM entitlement."TenantEntitlement" WHERE tenant_id = $1`, [TENANT]))).toBe('42501');
   });

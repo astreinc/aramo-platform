@@ -277,7 +277,17 @@ services:
       - DNS_PROVIDER
       # Phase 3 (LOCKED) M-4 — verifies org-service's signed read of the financials-audit setting
       # (GET /internal/ats/settings/audit-financials). Same value as org-service's.
+      # Documents-Service Amendment A1-3 (LOCKED) — also signs the ATS's organization-branding read
+      # (GET /internal/org/tenants/branding at ORG_SERVICE_URL) for the RTR organization name and
+      # letterhead. Unset ⇒ an RTR request / compose answers 503 ORG_SERVICE_UNAVAILABLE (fail closed).
       - ORG_S2S_SIGNING_SECRET
+      - ORG_SERVICE_URL=${ORG_SERVICE_URL:-http://org-service:3005}
+      # Documents-Service Amendment A1-2 (LOCKED) — the ATS gets the approved RTR template ONLY through
+      # documents-service's approved-template contract (private network, DOCUMENTS_SERVICE_URL), signed
+      # aramo-documents-s2s-v1 with DOCUMENTS_S2S_SIGNING_SECRET (same value as documents-service).
+      # Unset ⇒ an RTR request / compose answers 503 DOCUMENTS_SERVICE_UNAVAILABLE (fail closed).
+      - DOCUMENTS_SERVICE_URL=${DOCUMENTS_SERVICE_URL:-http://documents-service:3006}
+      - DOCUMENTS_S2S_SIGNING_SECRET
       # invite links (Invite-S2 / Pattern-2): accept-page + sign-in-page bases
       - INVITE_ACCEPT_URL
       - INVITE_SIGNIN_URL
@@ -1180,6 +1190,15 @@ services:
       - SIGN_S2S_AUTH_LOG_UNTIL
       # FIELD-PARITY-2 — sender-filled template fields (platform + tenant template routes, fixed forms).
       - SIGN_SENDER_FILLED_FIELDS_ENABLED
+      # Documents-Service Amendment A1-2 (LOCKED) — the aramo-documents-s2s-v1 key the approved-template
+      # contract verifies the ATS with (same value as ats-service). Unset ⇒ 503 (fail closed).
+      - DOCUMENTS_S2S_SIGNING_SECRET
+      # Documents-Service Amendment A1-3 (LOCKED) — tenant branding (logo URL, names, address, the
+      # Personal holder's name) is read ONLY from org-service's organization-branding contract,
+      # signed aramo-org-s2s-v1 (same value as org-service). Unset ⇒ 503 ORG_SERVICE_UNAVAILABLE where
+      # branding is needed (logo capture, previews, the Sign render letterhead) — fail closed.
+      - ORG_SERVICE_URL=${ORG_SERVICE_URL:-http://org-service:3005}
+      - ORG_S2S_SIGNING_SECRET
     depends_on:
       postgres:
         condition: service_healthy

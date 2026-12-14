@@ -449,22 +449,40 @@ authorization.
    - add `DOCUMENTS_DB_USER` and `DOCUMENTS_DB_PASSWORD` to `.env` (`DOCUMENTS_SERVICE_URL` is
      optional; compose defaults it to `http://documents-service:3006`).
      Check by key name only: `grep -c '^DOCUMENTS_DB_USER=\|^DOCUMENTS_DB_PASSWORD=' .env` → 2.
+   - Documents-Service Amendment A1 (LOCKED): add `DOCUMENTS_S2S_SIGNING_SECRET` to `.env`
+     (`openssl rand -base64 48`; ats-service signs and documents-service verifies the
+     approved-template contract with it). `ORG_S2S_SIGNING_SECRET` (Phase 3) must already be set:
+     ats-service and documents-service now also sign their organization-branding reads to
+     org-service with it. `ORG_SERVICE_URL` is optional (compose default
+     `http://org-service:3005`). Unset ⇒ every RTR request answers 503 (nothing sent, nothing
+     stored) and template logo capture / previews answer 503.
+     Check by key name only: `grep -c '^DOCUMENTS_S2S_SIGNING_SECRET=.\|^ORG_S2S_SIGNING_SECRET=.' .env` → 2.
+   - The role script's A1-4 change: `aramo_documents_rw` no longer reads `identity."User"` (the
+     tenant owner's name now comes from org-service); its postcondition checks this.
 2. STEP 5 builds `documents-service` with the others
    (`build-images.sh <sha> ats-service documents-service sign-service nginx`).
-3. Order: `up -d --no-deps --no-build documents-service` first (routes live, unused) → check it is
+3. Order: recreate `org-service` FIRST (Amendment A1-3: the private organization-branding route
+   `GET /internal/org/tenants/branding` that documents-service and ats-service now read) →
+   `up -d --no-deps --no-build documents-service` (routes live, unused) → check it is
    healthy → recreate `sign-service` (reads templates from `DOCUMENTS_SERVICE_URL`; the source pull
    and the webhook target stay on `DOCUMENTS_API_URL` = ats-service) → recreate `ats-service` (now
-   without the template routes) and `nginx` (upstream `aramo_documents`), then
-   `docker exec aramo-prod-nginx nginx -s reload`. sign-service goes BEFORE ats-service: the previous
-   sign-service image still calls ats-service for templates.
+   without the template routes; Amendment A1-2: its RTR path reads the approved template from
+   documents-service and the branding from org-service) and `nginx` (upstream `aramo_documents`),
+   then `docker exec aramo-prod-nginx nginx -s reload`. sign-service goes BEFORE ats-service: the
+   previous sign-service image still calls ats-service for templates.
 4. Verify: `https://admin.aramo.ai/platform/document-templates` and
    `https://astre.aramo.ai/v1/document-templates/library` answer 401 (reached documents-service);
    `https://astre.aramo.ai/v1/documents/esign/templates` answers 404 at the edge;
    `/v1/tenant/settings` still 401 from ats-service; a Sign sender can open Templates and use one; an
-   Org Home owner can open Templates and adopt a default; an RTR request still renders.
+   Org Home owner can open Templates and adopt a default; an RTR request still renders (with the
+   organization name and letterhead — proof the A1 contracts answer); neither
+   `/internal/documents/templates/approved` nor `/internal/org/tenants/branding` answers at the edge
+   (404).
 5. Rollback: previous `nginx`, `ats-service` and `sign-service` images (the prior ats image still
    serves the template routes; the prior sign image calls it), then stop `aramo-prod-documents`.
-   The audit table and the role are additive and can stay.
+   The audit table and the role are additive and can stay. The org-service branding route is
+   additive and can stay; the prior ats image reads branding in-process (its own login still reads
+   identity).
 
 ## ROLLBACK (if STEP 7 shows recreated services crash-looping and they won't recover)
 
