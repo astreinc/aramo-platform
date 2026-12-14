@@ -97,5 +97,7 @@ describe('decorator metadata — no parameter type resolves to a NestJS param de
       .map((f) => ({ file: relative(ROOT, f), decorators: offenders(f) }))
       .filter((r) => r.decorators.length > 0);
     expect(bad).toEqual([]);
-  });
+    // A repo-wide transpile of every controller: its cost grows with the number of
+    // controllers (6.9 s on CI after documents-service landed), so it gets its own limit.
+  }, 60_000);
 });

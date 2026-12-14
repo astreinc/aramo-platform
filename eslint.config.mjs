@@ -75,6 +75,7 @@ const RAW_ELEMENT_RESTRICTED = Object.entries(RAW_ELEMENT_COMPONENT).map(([el, c
 // apps/platform-admin/src/tests/platform-negative-control.spec.ts (PLATFORM⊥ATS),
 // apps/portal-web/src/tests/portal-web-negative-control.spec.ts (PORTAL⊥ATS),
 // apps/org-service/src/tests/org-negative-control.spec.ts (ORG⊥ATS, Phase 3 D-a),
+// apps/documents-service/src/tests/documents-negative-control.spec.ts (DOCUMENTS⊥ATS, documents R-1),
 // apps/sign-service/src/tests/sign-negative-control.spec.ts (SIGN⊥ATS: sign-service is
 // tagged scope:sign by Aramo-Sign-Domain-Isolation-Reconciliation-V1 §3 H-1), and
 // libs/intelligence-core/src/tests/intelligence-boundary-negative-control.spec.ts
@@ -112,6 +113,11 @@ const SCOPE_DEP_CONSTRAINTS = [
   // API-RENAME-1 (LOCKED) R-6 — the organization layer (Org Home today; org-service in
   // Phase 3): organization code reaches only its own scope plus the boundary and shared libs.
   { sourceTag: 'scope:org', onlyDependOnLibsWithTags: ['scope:org', 'scope:boundary', 'scope:shared'], notDependOnLibsWithTags: ['scope:intelligence'] },
+  // Aramo-Documents-Service-Directive-v1_0-LOCKED R-1 — the documents service (templates and
+  // rendering, apps/documents-service): its own scope plus the boundary and shared libs only — never
+  // an ATS, Sign, organization or Talent Intelligence lib. Proven by
+  // apps/documents-service/src/tests/documents-negative-control.spec.ts.
+  { sourceTag: 'scope:documents', onlyDependOnLibsWithTags: ['scope:documents', 'scope:boundary', 'scope:shared'], notDependOnLibsWithTags: ['scope:intelligence'] },
   // Client Rule Consolidation C2-4 — libs/sign (scope:boundary) imports the pure Sign client
   // rules from libs/sign-client (type:client-shared), so the server uses the same copy.
   { sourceTag: 'scope:boundary', onlyDependOnLibsWithTags: ['scope:boundary', 'scope:shared', 'type:client-shared'] },
@@ -181,6 +187,10 @@ export default [
       // Phase 3 (LOCKED) D-a — the ORG⊥ATS negative-control fixture; its wall-fires spec
       // (apps/org-service/src/tests/org-negative-control.spec.ts) lints it with --no-ignore.
       '**/org-negative-control/**',
+      // Aramo-Documents-Service-Directive-v1_0-LOCKED R-1 — the DOCUMENTS⊥ATS negative-control fixture;
+      // its wall-fires spec (apps/documents-service/src/tests/documents-negative-control.spec.ts)
+      // lints it with --no-ignore.
+      '**/documents-negative-control/**',
     ],
   },
   ...nx.configs['flat/base'],
@@ -320,6 +330,10 @@ export default [
             // re-points those consumers to an org-service provider verification). Production services
             // reach org-service ONLY over HTTP.
             '@aramo/org-service',
+            // Aramo-Documents-Service-Directive-v1_0-LOCKED R-8: verify-documents.ts test-bootstraps
+            // apps/documents-service's AppModule to verify the sign-service template interactions
+            // (provider aramo-documents-service). Production services reach documents-service ONLY over HTTP.
+            '@aramo/documents-service',
           ],
           depConstraints: SCOPE_DEP_CONSTRAINTS,
         },

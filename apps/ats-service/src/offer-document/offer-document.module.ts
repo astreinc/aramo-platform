@@ -13,8 +13,8 @@ import {
 import { ObjectStorageModule, ObjectStorageService } from '@aramo/object-storage';
 import { OfferRepository } from '@aramo/placement';
 import { TalentRecordModule, TalentRecordRepository } from '@aramo/talent-record';
+import { AramoS3DocumentStorageAdapter } from '@aramo/documents-runtime';
 
-import { AramoS3DocumentStorageAdapter } from '../documents/aramo-s3-document-storage.adapter.js';
 import { GovernedDocumentSigningService } from '../document-signing/governed-document-signing.service.js';
 import { SignatureRoutingModule } from '../document-signing/signature-routing.module.js';
 import { SignatureRoutingService } from '../document-signing/signature-routing.service.js';

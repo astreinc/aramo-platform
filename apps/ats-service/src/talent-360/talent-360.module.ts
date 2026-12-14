@@ -16,8 +16,8 @@ import { TalentEvidenceModule } from '@aramo/talent-evidence';
 import { TalentExtractionModule } from '@aramo/talent-extraction';
 import { TalentRecordModule } from '@aramo/talent-record';
 import { TaskModule } from '@aramo/task';
+import { AramoS3DocumentStorageAdapter } from '@aramo/documents-runtime';
 
-import { AramoS3DocumentStorageAdapter } from '../documents/aramo-s3-document-storage.adapter.js';
 import { TalentIdentityModule } from '../talent-identity/talent-identity.module.js';
 import { TalentJourneyModule } from '../talent-journey/talent-journey.module.js';
 

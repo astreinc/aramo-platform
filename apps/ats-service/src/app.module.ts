@@ -67,14 +67,11 @@ import {
 import { TaskModule } from '@aramo/task';
 import { SubscriptionModule } from '@aramo/subscription';
 import { TenantWriteFreezeInterceptor } from '@aramo/identity';
+import { AramoS3DocumentStorageAdapter } from '@aramo/documents-runtime';
 
-import { AramoS3DocumentStorageAdapter } from './documents/aramo-s3-document-storage.adapter.js';
 import { DocumentsEsignModule } from './documents/documents-esign.module.js';
-import { DocumentsEsignTemplatesModule } from './documents/documents-esign-templates.module.js';
-import { DocumentsEsignTemplateStudioModule } from './documents/documents-esign-template-studio.module.js';
 import { TalentIntakePublisherModule } from './talent-intake-consumer/talent-intake-publisher.module.js';
 import { RtrModule } from './rtr/rtr.module.js';
-import { TemplateCapabilitiesModule } from './rtr/rtr-template-capabilities.module.js';
 import { RtrQualifiedTransitionGuardModule } from './rtr/rtr-qualified-transition-guard.module.js';
 // Talent Lifecycle R1–R5 Impl Directive v1.2 §7.2 (S4) — the evidence-reference verifier.
 import { EvidenceReferenceVerifierModule } from './pipeline-evidence/evidence-reference-verifier.module.js';
@@ -137,9 +134,7 @@ import { CanonicalReconciliationModule } from './canonical-reconciliation/canoni
 import { SkillGovernanceModule } from './skill-governance/skill-governance.module.js';
 import { MatchingPolicyModule } from './matching-policy/matching-policy.module.js';
 // DOC-TEMPLATE-LIB-1 T-2 — platform-tier Aramo default templates + variable catalog.
-import { PlatformDocumentTemplatesModule } from './document-templates-platform/platform-document-templates.module.js';
 // TEMPLATE-PRODUCT-1 §7 — Aramo fixed legal forms (platform authoring + tenant read-only).
-import { FixedFormsModule } from './documents/fixed-forms.module.js';
 import { ReconciliationDrainModule } from './requisition-integration/reconciliation-drain.module.js';
 import { PlacementLifecycleOrchestratorModule } from './placement-pipeline-orchestration/placement-lifecycle-orchestrator.module.js';
 import { PreStartOrchestratorModule } from './pre-start-requirement/pre-start-orchestrator.module.js';
@@ -604,26 +599,21 @@ import { PolicyStartupModule } from './policy/policy-startup.module.js';
     // the cross-lib boundary.
     ObjectStorageModule,
     // DOC-1a — canonical Documents domain (scope:boundary). The
-    // DOCUMENT_STORAGE_PORT binding is provided below at the composition root.
+    // DOCUMENT_STORAGE_PORT binding is provided below at the composition root. Phase 4a (R-7):
+    // /v1/documents, /v1/document-requirements and /v1/document-packets only.
     DocumentsModule,
     // DOC-4 (R-4-7) — the executed-artifact write-back seam (source-bytes read +
     // idempotent write-back). Self-contained module (own storage + prisma).
     DocumentsEsignModule,
-    // DOC-TEMPLATE-LIB-1 T-5 — the signed Documents template-library endpoints for Aramo
-    // Sign (list / preview / render). Self-contained module.
-    DocumentsEsignTemplatesModule,
-    // TEMPLATE-PRODUCT-1 §8.3 / §8.5 — the signed Studio + "Use as it is" endpoints for Aramo
-    // Sign (Personal Studio; adopt-and-use). Self-contained module.
-    DocumentsEsignTemplateStudioModule,
+    // Aramo-Documents-Service-Directive-v1_0-LOCKED R-2 (Phase 4a) — the signed template-library,
+    // Studio and "Use as it is" endpoints for Aramo Sign moved to apps/documents-service.
     // DOC-5 (R-5-5) — the RTR orchestrator (request/prepare/send; first
     // SIGNATURE_PROVIDER_PORT consumer). Self-contained composition module.
     RtrModule,
-    // DOC-TEMPLATE-ADMIN-RTR-1 — @Global RTR template-content capability (catalog +
-    // validation + sample preview) behind the generic TEMPLATE_CAPABILITIES token.
-    TemplateCapabilitiesModule,
-    // DOC-TEMPLATE-LIB-1 T-2 — /platform/document-templates + /platform/template-variables.
-    PlatformDocumentTemplatesModule,
-    FixedFormsModule,
+    // Aramo-Documents-Service-Directive-v1_0-LOCKED R-2 (Phase 4a) — the @Global template capability
+    // module (TEMPLATE_CAPABILITIES / _AUDIT / _TENANT_LOGO / _TENANT_BRANDING), the platform
+    // templates / types / fixed forms and the tenant fixed forms moved to apps/documents-service;
+    // DocumentsModule (above) no longer registers the template controllers either.
     RtrQualifiedTransitionGuardModule,
     EvidenceReferenceVerifierModule,
     // Lane2-DDR §0/§6 — @Global TALENT_RECORD_EXISTENCE_READER for the Pipeline Add-Talent

@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { RTR_GENERATED_SCHEMA_V1, type RtrTemplateContentV1 } from '@aramo/template-html';
 
 import { RtrTemplateBindingService, flattenToPlainText, formatDesiredPayRate } from '../rtr/rtr-template-binding.service.js';
-import { RTR_GENERATED_SCHEMA_V1, type RtrTemplateContentV1 } from '../rtr/rtr-template-content.js';
+
+import { brandingReader } from './helpers/template-contract-fakes.js';
 
 // DOC-TEMPLATE-ADMIN-RTR-1 T2b (§53) — authoritative RTR binding resolvers. Each shipped
 // binding resolves from its authoritative source; a missing value fails CLOSED
@@ -41,16 +43,16 @@ function svc(over: {
     findNamesByIds: async (a: { ids: readonly string[] }) =>
       new Map<string, string>(over.companyName === null ? [] : [[a.ids[0] as string, over.companyName ?? 'Mindlance']]),
   };
-  // PO ruling 2026-10-16 — recruiting_company.name reads Tenant.legal_name only.
-  // findNamesByIds (the workspace name) is present but must NEVER be consulted.
-  const tenants = {
-    findLegalNameById: async () => (over.tenantName === null ? null : (over.tenantName ?? 'Astre Consulting Services Inc.')),
-    findNamesByIds: async () => {
-      throw new Error('workspace Tenant.name must not be read for recruiting_company.name');
-    },
-  };
+  // PO ruling 2026-10-16 — recruiting_company.name reads Tenant.legal_name only (Amendment A1-3:
+  // the legal_name of org-service's branding contract). The workspace name and display name are on
+  // record and must NEVER be printed for it.
+  const tenants = brandingReader({
+    name: 'astre-workspace',
+    display_name: 'Astre Branding',
+    legal_name: over.tenantName === null ? null : (over.tenantName ?? 'Astre Consulting Services Inc.'),
+  });
   const identity = { findUserById: async () => (over.senderDisplayName === null ? null : { display_name: over.senderDisplayName ?? 'Deepika Rao' }) };
-  return new RtrTemplateBindingService(talent as never, requisitions as never, companies as never, tenants as never, identity as never);
+  return new RtrTemplateBindingService(talent as never, requisitions as never, companies as never, tenants, identity as never);
 }
 
 function content(token: string): RtrTemplateContentV1 {
@@ -107,7 +109,7 @@ describe('RTR binding resolvers (T2b, §53)', () => {
       { findById: async () => ({ first_name: 'R', last_name: 'S' }) } as never,
       { findByIdAdmin: async () => ({ title: 'T', requisition_number: 1, company_id: COMPANY }) } as never,
       { findNamesByIds: async () => new Map() } as never,
-      { findLegalNameById: async () => null } as never,
+      brandingReader({ name: 'ws' }),
       identity as never,
     );
     await b.bind({

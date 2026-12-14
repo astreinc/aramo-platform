@@ -17,16 +17,17 @@ import { type SignatureProviderPort } from '@aramo/documents-contracts';
 import { type TalentRecordRepository } from '@aramo/talent-record';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { DEFAULT_RTR_TEMPLATE_CONTENT_V1, RTR_GENERATED_SCHEMA_V1 } from '@aramo/template-html';
 
 import { RIGHT_TO_REPRESENT_TYPE_ID } from '../rtr/rtr-constants.js';
 import { GovernedDocumentSigningService } from '../document-signing/governed-document-signing.service.js';
 import { staticSignatureRouter } from '../document-signing/signature-router.js';
 import { RtrOrchestratorService } from '../rtr/rtr-orchestrator.service.js';
-import { RtrTemplateResolverService } from '../rtr/rtr-template-resolver.service.js';
 import { RtrTemplateBindingService } from '../rtr/rtr-template-binding.service.js';
-import { DEFAULT_RTR_TEMPLATE_CONTENT_V1, RTR_GENERATED_SCHEMA_V1 } from '../rtr/rtr-template-content.js';
+
 
 import { episodeReaderAt } from './helpers/rtr-stage-fixture.js';
+import { inProcessTemplateSource } from './helpers/template-contract-fakes.js';
 
 // RTR-TEMPLATE-1 (§13, §14, §15, §16) — reconciliation + preview on real Postgres.
 // Proves the FE can reconstruct the exact current RTR state and preview the exact
@@ -126,7 +127,9 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       } as unknown as DocumentStoragePort;
 
       const render = new RenderService(prisma, new PdfLibDocumentRenderingAdapter(), storageStub);
-      const resolver = new RtrTemplateResolverService(templates);
+      // Documents-Service Amendment A1-2 (LOCKED) — the approved template (and a pinned version's
+      // provenance) through documents-service's contract, answered in-process over this database.
+      const resolver = inProcessTemplateSource(templates, storageStub);
       const fakeTalent = {
         findById: async () => ({ first_name: 'Jordan', last_name: 'Lee', email1: 'jordan.lee@example.com' }),
       } as unknown as TalentRecordRepository;
@@ -142,7 +145,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       // supplied company_id must match it.
       // v1.2 §5.6 — the pre-send CONTACT_SEND gate reads the requisition status (open here).
       const fakeRequisitions = { findCompanyId: async () => CLIENT_COMPANY, findStatusById: async () => 'open' } as never;
-      orchestrator = new RtrOrchestratorService(docsRepo, new GovernedDocumentSigningService(docsRepo, render, staticSignatureRouter(fakeSignature)), fakeTalent, resolver, binding, templates, storageStub, fakeRequisitions, episodeReaderAt());
+      orchestrator = new RtrOrchestratorService(docsRepo, new GovernedDocumentSigningService(docsRepo, render, staticSignatureRouter(fakeSignature)), fakeTalent, resolver, binding, storageStub, fakeRequisitions, episodeReaderAt());
     }, 180_000);
 
     afterAll(async () => {

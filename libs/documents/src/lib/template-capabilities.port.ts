@@ -3,7 +3,7 @@ import { type InlineFieldRowInput } from './inline-fields.js';
 // seam. The generic Documents template-admin surface (DocumentTemplatesController) owns
 // the ROUTES; the document-type-specific content knowledge (governed binding catalog,
 // closed-binding validation, and the fixed-sample preview) is delegated to this port,
-// implemented at the composition root (apps/ats-service) per document type. TEMPLATE-PRODUCT-1 §5:
+// implemented at the composition root (apps/documents-service since Phase 4a) per document type. TEMPLATE-PRODUCT-1 §5:
 // every configured EDITABLE type is configurable (one content contract, rtr-html-v1); any
 // other type is non-configurable (the port reports isConfigurable=false and the routes
 // refuse / omit it honestly).
@@ -140,7 +140,7 @@ export interface TemplateCapabilitiesPort {
   withLogo(field_schema: unknown, logo: TemplateLogoRef | null, requestId: string): unknown;
 }
 
-// A1 §2.4 — the tenant-profile logo seam (bound at the composition root, apps/ats-service): reads
+// A1 §2.4 — the tenant-profile logo seam (bound at the composition root, apps/documents-service): reads
 // Tenant.logo_url, fetches it ONCE at the admin capture action (https only, timeout,
 // size cap, PNG/JPEG magic bytes), stores the bytes in the documents object storage, and
 // reads frozen bytes back. libs/documents never imports identity or object storage.
@@ -171,7 +171,7 @@ export interface TemplateTenantLogoPort {
 }
 
 // DOC-TEMPLATE-LIB-1 T-4 (§8.2, ADR-0034 D8) — the tenant branding seam for the Org Home
-// gallery preview of an Aramo default (bound at the composition root, apps/ats-service, from the
+// gallery preview of an Aramo default (bound at the composition root, apps/documents-service, from the
 // tenant profile). Read-only: no logo capture, no asset, no Document. `values` holds the
 // organization.* catalog keys the tenant has on record (non-empty only).
 export const TEMPLATE_TENANT_BRANDING = 'TEMPLATE_TENANT_BRANDING';

@@ -9,12 +9,9 @@ import { v7 as uuidv7 } from 'uuid';
 import { AramoExceptionFilter, RequestIdMiddleware } from '@aramo/common';
 import { AuthModule, EFFECTIVE_AUTHORIZATION_RESOLVER, PLATFORM_TENANT_SENTINEL_ID } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
-import { PlatformDocumentTypesRepository, TemplateVariablesRepository, TemplatesRepository } from '@aramo/documents';
 import { filterScopesForConsumer } from '@aramo/identity';
 import { MatchingPolicyRepository, SkillGovernanceService, SkillRegistryService } from '@aramo/skills-taxonomy';
 
-import { PlatformDocumentTemplatesController } from '../document-templates-platform/platform-document-templates.controller.js';
-import { PlatformDocumentTypesController } from '../document-templates-platform/platform-document-types.controller.js';
 import { MatchingPolicyController } from '../matching-policy/matching-policy.controller.js';
 import { SkillGovernanceController } from '../skill-governance/skill-governance.controller.js';
 import { SkillReviewQueueService } from '../skill-governance/skill-review-queue.service.js';
@@ -30,6 +27,9 @@ import { ConfigurableTestResolver, generateTestKeyPair, signCompactAccessToken }
 // passed through the production platform-consumer filter. The platform-admin routes
 // (R-1…R-6 allowed; provision / lifecycle / admin invite refused) are in
 // apps/platform-admin/src/tests/ccp-a1-platform-role-authorization.spec.ts.
+// Aramo-Documents-Service-Directive-v1_0-LOCKED R-2 (Phase 4a) — the two document template routes
+// moved with their controllers to apps/documents-service; their half of this test (same bundles,
+// same assertions) is apps/documents-service/src/tests/ccp-a1-platform-governance-authorization.spec.ts.
 
 const ENTRY = 'platform:tenant:read';
 const BUNDLES: Record<string, readonly string[]> = {
@@ -44,9 +44,6 @@ const BUNDLES: Record<string, readonly string[]> = {
 const CCP_ROLES = ['platform_owner', 'finance_admin', 'commercial_ops', 'catalog_manager', 'support_admin', 'read_only_auditor'] as const;
 const ROUTES = [
   { path: '/platform/skills', scope: 'platform:skill:read' },
-  { path: '/platform/document-templates/document-types', scope: 'platform:document_template:read' },
-  // TEMPLATE-PRODUCT-1 §4.3 — the Platform Admin document types read.
-  { path: '/platform/document-types', scope: 'platform:document_template:read' },
   { path: '/platform/matching-policy', scope: 'platform:matching_policy:read' },
 ] as const;
 
@@ -60,12 +57,9 @@ describe('CCP A1 §4.2.1 — per-role authorization on the apps/ats-service plat
     registry: { listSkills: vi.fn(async () => []) },
     governance: {},
     reviewQueue: {},
-    templates: { listTemplateDocumentTypes: vi.fn(async () => []) },
-    types: { listWithUsage: vi.fn(async () => []), listRetentionClasses: vi.fn(async () => []) },
-    variables: {},
     store: { listVersions: vi.fn(async () => []) },
   };
-  const handlers = [svc.registry.listSkills, svc.templates.listTemplateDocumentTypes, svc.types.listWithUsage, svc.store.listVersions];
+  const handlers = [svc.registry.listSkills, svc.store.listVersions];
 
   async function tokenFor(role: string): Promise<string> {
     const sub = uuidv7();
@@ -82,16 +76,13 @@ describe('CCP A1 §4.2.1 — per-role authorization on the apps/ats-service plat
     process.env['AUTH_PUBLIC_KEY'] = keys.publicPem;
     const moduleRef = await Test.createTestingModule({
       imports: [AuthModule, AuthorizationModule],
-      controllers: [SkillGovernanceController, PlatformDocumentTemplatesController, PlatformDocumentTypesController, MatchingPolicyController],
+      controllers: [SkillGovernanceController, MatchingPolicyController],
       providers: [
         { provide: EFFECTIVE_AUTHORIZATION_RESOLVER, useValue: resolver },
         { provide: APP_FILTER, useClass: AramoExceptionFilter },
         { provide: SkillRegistryService, useValue: svc.registry },
         { provide: SkillGovernanceService, useValue: svc.governance },
         { provide: SkillReviewQueueService, useValue: svc.reviewQueue },
-        { provide: TemplatesRepository, useValue: svc.templates },
-        { provide: TemplateVariablesRepository, useValue: svc.variables },
-        { provide: PlatformDocumentTypesRepository, useValue: svc.types },
         { provide: MatchingPolicyRepository, useValue: svc.store },
       ],
     }).compile();

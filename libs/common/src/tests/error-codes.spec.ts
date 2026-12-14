@@ -398,6 +398,8 @@ describe('ErrorCode catalog parity (TS tuple ↔ openapi/common.yaml)', () => {
       // Phase 3 (LOCKED) R-8 / R-2…R-4 — the organization Microsoft 365 connection (503 / 409).
       'ORG_MICROSOFT_NOT_AVAILABLE',
       'ORG_MICROSOFT_CONFLICT',
+      // Documents-Service Amendment A1 (LOCKED) A1-2 — the approved-template contract is unavailable (503).
+      'DOCUMENTS_SERVICE_UNAVAILABLE',
     ]);
   });
 });

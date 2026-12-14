@@ -12,12 +12,14 @@ import {
   type SignTemplateRenderResponse,
 } from '@aramo/documents-contracts';
 
+import { documentsServiceBaseUrl } from './documents-service-url.js';
+
 // DOC-TEMPLATE-LIB-1 T-5 — Implementation Directive v1.0 (LOCKED) §7 (ADR-0034 D12). The
 // ONLY way Aramo Sign reaches the shared template library: the Documents API over the
 // signed service-to-service channel (aramo-sign-s2s-v1, keyed by
 // SIGN_WEBHOOK_SIGNING_SECRET — the same channel as DocumentSourceHttpAdapter). Sign never
 // reads or writes the documents schema; the render (a Document + frozen DocumentRevision)
-// is performed by apps/ats-service. A POST body is bound through the signed `body_sha256` query
+// is performed by apps/documents-service (Phase 4a R-5: DOCUMENTS_SERVICE_URL; formerly apps/ats-service). A POST body is bound through the signed `body_sha256` query
 // parameter. Fail closed: without the secret no request is sent.
 //
 // A typed refusal from apps/ats-service ({ error: { code, message, details } }) is passed through
@@ -40,7 +42,7 @@ export interface DocumentTemplatesPort {
 @Injectable()
 export class DocumentTemplatesHttpAdapter implements DocumentTemplatesPort {
   private baseUrl(): string {
-    return process.env['DOCUMENTS_API_URL'] ?? 'http://localhost:3000';
+    return documentsServiceBaseUrl();
   }
 
   async list(input: { tenant_id: string; requestId: string }): Promise<SignTemplateListResponse> {

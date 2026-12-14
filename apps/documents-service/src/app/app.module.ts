@@ -1,0 +1,87 @@
+import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
+import { APP_FILTER, APP_INTERCEPTOR } from '@nestjs/core';
+import { AuthModule, PORTAL_SESSION_SCOPES } from '@aramo/auth';
+import { AuthorizationModule } from '@aramo/authorization';
+import { AramoExceptionFilter, CommonModule, RequestIdMiddleware } from '@aramo/common';
+import { DocumentTemplatesModule } from '@aramo/documents';
+import { EntitlementModule } from '@aramo/entitlement';
+import { AuthorizationResolverModule, IdentityCoreModule, TenantWriteFreezeInterceptor } from '@aramo/identity';
+import { ObjectStorageModule } from '@aramo/object-storage';
+
+import { ApprovedTemplateModule } from './approved-template/approved-template.module.js';
+import { PlatformDocumentTemplatesModule } from './document-templates-platform/platform-document-templates.module.js';
+import { DocumentsEsignTemplateStudioModule } from './documents/documents-esign-template-studio.module.js';
+import { DocumentsEsignTemplatesModule } from './documents/documents-esign-templates.module.js';
+import { FixedFormsModule } from './documents/fixed-forms.module.js';
+import { TemplateCapabilitiesModule } from './template-engine/rtr-template-capabilities.module.js';
+
+// Aramo-Documents-Service-Directive-v1_0-LOCKED — the documents service: templates and rendering
+// only (DS-1). It never holds signed documents and never runs signing.
+//
+// Phase 4a (R-1 / R-2 / R-5 / R-7): the template routes moved here from ats-service,
+// behaviour-identical — paths, shapes, guards, scopes and error codes unchanged:
+//   - admin host: the Aramo default templates, the template variable catalog, the Platform Admin
+//     document types and the Aramo fixed forms (PlatformDocumentTemplatesModule, FixedFormsModule);
+//   - tenant host: /v1/document-types, the Org Home template library and selections, the tenant
+//     templates (adopt / create / sync) (DocumentTemplatesModule) and the tenant fixed forms
+//     (FixedFormsModule);
+//   - private network only (aramo-sign-s2s-v1, no public location): the Aramo Sign template
+//     library, preview and render, Template Studio and "Use as it is"
+//     (DocumentsEsignTemplatesModule, DocumentsEsignTemplateStudioModule);
+//   - private network only (Amendment A1-2): the ONE approved-template contract every product uses
+//     (ApprovedTemplateModule, aramo-documents-s2s-v1 for the ATS / aramo-sign-s2s-v1 for Sign).
+// Amendment A1-3 / A1-4: tenant branding is read only through org-service's organization-branding
+// contract (ORG_BRANDING_READER), never from identity tables.
+// No other service registers these controllers (ats-service keeps /v1/documents*, requirements,
+// packets, the revision source pull and every signing route until 4b / 4c).
+//
+// Global request behaviour copied from ats-service for these routes (each decided explicitly):
+//   - AramoExceptionFilter (APP_FILTER) — ats-service gets it through ConsentModule; without it an
+//     AramoError would surface as a 500 (the Phase 3a lesson);
+//   - AuthorizationResolverModule.forRoot — the same @Global compact-token resolver config, so
+//     JwtAuthGuard hydrates AuthContext.scopes identically; AuthModule / AuthorizationModule /
+//     EntitlementModule supply JwtAuthGuard, RolesGuard and EntitlementGuard;
+//   - TenantWriteFreezeInterceptor (APP_INTERCEPTOR, first) — a SUSPENDED / CLOSED tenant's write
+//     is refused 403 before the handler, exactly as in ats-service;
+//   - RequestIdMiddleware on every route;
+//   - TemplateCapabilitiesModule (@Global) — TEMPLATE_CAPABILITIES / _AUDIT / _TENANT_LOGO /
+//     _TENANT_BRANDING for the template controllers;
+//   - NOT copied: VisibilityInterceptor, CompensationFieldMaskInterceptor and the talent / pipeline
+//     enrichment and preset interceptors — they act only on ATS records (route-guarded to talent
+//     and pipeline lists, or keyed by compensation / commercial / financial field names that no
+//     template response carries), so they never changed a template response.
+// main.ts carries the same trust-proxy hop, cookie parser, ValidationPipe options and the
+// template body-parser limits.
+@Module({
+  imports: [
+    CommonModule,
+    AuthModule,
+    AuthorizationResolverModule.forRoot({
+      portalScopes: PORTAL_SESSION_SCOPES,
+      scopeCacheTtlSeconds: 300,
+    }),
+    AuthorizationModule,
+    EntitlementModule,
+    IdentityCoreModule,
+    ObjectStorageModule,
+    DocumentTemplatesModule,
+    TemplateCapabilitiesModule,
+    PlatformDocumentTemplatesModule,
+    FixedFormsModule,
+    DocumentsEsignTemplatesModule,
+    DocumentsEsignTemplateStudioModule,
+    ApprovedTemplateModule,
+  ],
+  providers: [
+    { provide: APP_FILTER, useClass: AramoExceptionFilter },
+    {
+      provide: APP_INTERCEPTOR,
+      useClass: TenantWriteFreezeInterceptor,
+    },
+  ],
+})
+export class AppModule implements NestModule {
+  configure(consumer: MiddlewareConsumer): void {
+    consumer.apply(RequestIdMiddleware).forRoutes('*');
+  }
+}

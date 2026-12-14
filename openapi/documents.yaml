@@ -1988,6 +1988,128 @@ paths:
           $ref: '#/components/responses/UnprocessableEntity'
         '503':
           $ref: '#/components/responses/EsignS2sUnavailable'
+  # Aramo-Documents-Service-Amendment-A1-Template-And-Org-Contracts-v1_0-LOCKED A1-2 — the ONE
+  # approved-template contract every product uses (private network only; no render operation, A1-1).
+  /internal/documents/templates/approved:
+    post:
+      operationId: getApprovedTemplate
+      security: []
+      summary: The approved template for a tenant, document type and product — called by ats-service (and usable by sign-service) only.
+      description: >
+        Private-network service-to-service call; nginx exposes no /internal/ location. The ATS signs
+        with `aramo-documents-s2s-v1` (`X-Aramo-Documents-S2S-Timestamp` / `-Signature`, base64
+        HMAC-SHA256 keyed by DOCUMENTS_S2S_SIGNING_SECRET over the newline-joined scheme, upper-case
+        method, exact path, normalized query and timestamp, ±300s); Aramo Sign may call with its
+        existing `aramo-sign-s2s-v1` signature. A caller reads only templates tagged for its own
+        product. The JSON body is bound by the signed `body_sha256` query parameter. documents-service
+        resolves the approved version (client selection → tenant selection → grandfathered Aramo
+        default, unchanged) and, when `letterhead` is true, builds the letterhead exactly as the send
+        path always did (an Aramo default: the tenant's current profile logo, read through org-service
+        and captured into a per-render asset created by `actor_id`; a tenant template: its frozen
+        logo). It never receives product data and fills nothing; the product fills, renders and
+        stores the document itself.
+      parameters:
+        - name: body_sha256
+          in: query
+          required: true
+          schema:
+            type: string
+            pattern: '^[0-9a-f]{64}$'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApprovedTemplateRequest'
+      responses:
+        '200':
+          description: The resolved approved version, its content, the resolution source and the letterhead (Cache-Control no-store).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApprovedTemplate'
+        '400':
+          description: body_sha256 missing, the body is not the closed request shape, or the product is not the caller's (VALIDATION_ERROR).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing, malformed, stale or invalid signature, or a body that does not match body_sha256 (AUTH_REQUIRED).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: RTR_TEMPLATE_NOT_CONFIGURED or TEMPLATE_SELECTION_REQUIRED (the typed resolution refusals, unchanged).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: RTR_TEMPLATE_CONFIGURATION_INVALID (the approved template or its frozen logo is not usable).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: DOCUMENTS_SERVICE_UNAVAILABLE (request authentication not configured), ESIGN_SERVICE_AUTH_UNAVAILABLE (Sign scheme not configured) or ORG_SERVICE_UNAVAILABLE (the tenant logo could not be read from org-service).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /internal/documents/templates/versions/{versionId}:
+    get:
+      operationId: getTemplateVersionProvenance
+      security: []
+      summary: The name and version number of a template version a product pinned (owner-aware) — private network only (Amendment A1-2).
+      description: >
+        Same authentication as the approved-template operation (no body). A tenant may have pinned an
+        Aramo default version; the read is owner-aware.
+      parameters:
+        - name: versionId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: tenant_id
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: The pinned version's provenance (Cache-Control no-store).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TemplateVersionProvenance'
+        '400':
+          description: tenant_id or versionId is not a uuid (VALIDATION_ERROR).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing, malformed, stale or invalid signature (AUTH_REQUIRED).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: TEMPLATE_NOT_FOUND — the version (or its template) is not on record for the tenant.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: DOCUMENTS_SERVICE_UNAVAILABLE or ESIGN_SERVICE_AUTH_UNAVAILABLE — request authentication is not configured.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /v1/integrations/sign/events:
     post:
       operationId: receiveEsignLifecycleEvent
@@ -2165,6 +2287,52 @@ components:
           schema:
             $ref: '#/components/schemas/ErrorResponse'
   schemas:
+    # Documents-Service Amendment A1-2 (LOCKED) — the approved-template contract.
+    ApprovedTemplateRequest:
+      type: object
+      additionalProperties: false
+      required: [tenant_id, document_type_id, product, client_id, letterhead, actor_id]
+      properties:
+        tenant_id: { type: string, format: uuid }
+        document_type_id: { type: string, format: uuid }
+        product: { type: string, enum: [ats, sign] }
+        client_id: { type: [string, 'null'], format: uuid }
+        letterhead: { type: boolean }
+        actor_id: { type: [string, 'null'], format: uuid, description: 'Required when letterhead is true (the creator of a per-render captured logo asset).' }
+    ApprovedTemplate:
+      type: object
+      additionalProperties: false
+      required: [template_id, template_version_id, template_name, version_number, render_schema_version, content, owner_scope, source, letterhead]
+      properties:
+        template_id: { type: string, format: uuid }
+        template_version_id: { type: string, format: uuid }
+        template_name: { type: string }
+        version_number: { type: integer }
+        render_schema_version: { type: string, description: 'rtr-generated-v1 or rtr-html-v1/v2/v3.' }
+        content:
+          type: object
+          additionalProperties: true
+          description: The version's parsed content contract (the product re-validates it with the shared library).
+        owner_scope: { type: string, enum: [PLATFORM, TENANT] }
+        source: { type: string, enum: [CLIENT_SELECTION, TENANT_SELECTION, PLATFORM_DEFAULT, WITHDRAWAL_FALLBACK] }
+        letterhead:
+          oneOf:
+            - type: 'null'
+            - type: object
+              additionalProperties: false
+              required: [image_base64, image_format, image_sha256]
+              properties:
+                image_base64: { type: string }
+                image_format: { type: string, enum: [PNG, JPG] }
+                image_sha256: { type: string, pattern: '^[0-9a-f]{64}$' }
+    TemplateVersionProvenance:
+      type: object
+      additionalProperties: false
+      required: [template_id, template_name, version_number]
+      properties:
+        template_id: { type: string, format: uuid }
+        template_name: { type: string }
+        version_number: { type: integer }
     # TEMPLATE-PRODUCT-1 §7.3 — Aramo fixed legal forms, tenant read-only.
     TenantFixedForm:
       type: object

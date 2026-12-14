@@ -5,18 +5,24 @@ import { type TemplatesRepository } from '@aramo/documents';
 import { type RequisitionRepository } from '@aramo/requisition';
 import { type TalentRecordRepository } from '@aramo/talent-record';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { RTR_HTML_SCHEMA_V1 } from '@aramo/template-html';
+import { RtrTemplateResolverService } from '@aramo/documents-runtime';
 
-import { RTR_HTML_SCHEMA_V1 } from '../rtr/rtr-html-content.js';
 import { RtrOrchestratorService } from '../rtr/rtr-orchestrator.service.js';
 import { RtrTemplateBindingService } from '../rtr/rtr-template-binding.service.js';
-import { RtrTemplateResolverService } from '../rtr/rtr-template-resolver.service.js';
 
 import { episodeReaderAt } from './helpers/rtr-stage-fixture.js';
+import { brandingReader, inProcessTemplateSource } from './helpers/template-contract-fakes.js';
 
 // Amendment A1 — rtr-html-v1 through the RTR request path: the resolver accepts exactly
 // rtr-generated-v1 + rtr-html-v1, the binding service binds field nodes from the closed
 // catalog (same fail-closed rules), the orchestrator reads the FROZEN logo asset (sha
 // verified) for the letterhead, and the compose preview returns the real-bound html.
+// Aramo-Documents-Service-Amendment-A1-Template-And-Org-Contracts-v1_0-LOCKED A1-2 / A1-3 — the
+// orchestrator now gets the approved template (and the frozen logo) through the approved-template
+// contract — answered in-process by documents-service's own ApprovedTemplateService over the same
+// templates / storage fakes, then decoded exactly as the HTTP client decodes it — and the branding
+// through the organization-branding contract. Every assertion below is unchanged.
 
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+M8AAAMBAQDJ/pLvAAAAAElFTkSuQmCC', 'base64');
 const PNG_SHA = createHash('sha256').update(PNG).digest('hex');
@@ -79,7 +85,7 @@ describe('A1 — rtr-html-v1 request path', () => {
       talent,
       requisitions,
       { findNamesByIds: async () => new Map([[REQ_COMPANY, 'Mindlance']]) } as never,
-      { findLegalNameById: async () => 'Astre Consulting Services Inc.', findBrandingById: async () => branding } as never,
+      { read: async (tenant_id: string) => brandingReader(branding).read(tenant_id) },
       { findUserById: async () => ({ display_name: 'Deepika' }) } as never,
     );
     resolver = new RtrTemplateResolverService(templates);
@@ -89,9 +95,8 @@ describe('A1 — rtr-html-v1 request path', () => {
       { ensureRequirement: vi.fn(async () => undefined), getDocument: vi.fn() } as never,
       signing as never,
       talent,
-      resolver,
+      inProcessTemplateSource(templates, storage as never),
       binding,
-      templates,
       storage as never,
       requisitions,
       episodeReaderAt(), // Remediation v1.0 R2 (DEF-7) — the Talent has responded

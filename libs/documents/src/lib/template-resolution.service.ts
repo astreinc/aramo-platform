@@ -3,7 +3,7 @@ import { Injectable } from '@nestjs/common';
 import { TemplatesRepository } from './templates.repository.js';
 
 // DOC-TEMPLATE-LIB-1 T-3 (§4.2; ADR-0034 D3/D6/D10) — the generic, workflow-neutral
-// template resolver. Generalised from the RTR resolver (apps/ats-service rtr-template-resolver):
+// template resolver. Generalised from the RTR resolver (libs/documents-runtime rtr-template-resolver):
 //
 //   1. the tenant's selection for (type, client)      — when a client is known
 //   2. the tenant's selection for (type, tenant-wide)

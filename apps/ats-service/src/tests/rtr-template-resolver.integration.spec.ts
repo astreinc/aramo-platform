@@ -8,10 +8,10 @@ import { ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
 import { PrismaService, TemplatesRepository } from '@aramo/documents';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { RtrTemplateResolverService } from '@aramo/documents-runtime';
+import { DEFAULT_RTR_TEMPLATE_CONTENT_V1, RTR_GENERATED_SCHEMA_V1 } from '@aramo/template-html';
 
 import { RIGHT_TO_REPRESENT_TYPE_ID } from '../rtr/rtr-constants.js';
-import { RtrTemplateResolverService } from '../rtr/rtr-template-resolver.service.js';
-import { DEFAULT_RTR_TEMPLATE_CONTENT_V1, RTR_GENERATED_SCHEMA_V1 } from '../rtr/rtr-template-content.js';
 
 // RTR-TEMPLATE-1 (§32) — template resolution on real Postgres 17. Proves the
 // backend-authoritative resolver: the one tenant-wide ACTIVE RIGHT_TO_REPRESENT

@@ -88,6 +88,8 @@ jobs:
               - 'apps/talent-intelligence-service/Dockerfile'
             org_dockerfile:
               - 'apps/org-service/Dockerfile'
+            documents_dockerfile:
+              - 'apps/documents-service/Dockerfile'
             nginx:
               - 'deploy/nginx/**'
       - name: Install (PR lane only — nx affected needs the project graph)
@@ -100,13 +102,13 @@ jobs:
           set -euo pipefail
           if [ "${{ github.event_name }}" != "pull_request" ]; then
             # merge_group / push / schedule — ALL images build (full release set).
-            echo 'json={"ats-service":"true","auth-service":"true","platform-admin":"true","sign-service":"true","talent-intelligence-service":"true","org-service":"true","nginx":"true"}' >> "$GITHUB_OUTPUT"
+            echo 'json={"ats-service":"true","auth-service":"true","platform-admin":"true","sign-service":"true","talent-intelligence-service":"true","org-service":"true","documents-service":"true","nginx":"true"}' >> "$GITHUB_OUTPUT"
             exit 0
           fi
           # PR fast lane — sound, dependency-aware affected detection.
           if [ "${{ steps.filter.outputs.global }}" = "true" ]; then
             # A global dependency changed → conservatively rebuild every app image.
-            api=true; auth=true; padmin=true; sign=true; ti=true; org=true
+            api=true; auth=true; padmin=true; sign=true; ti=true; org=true; documents=true
             echo "::notice::global dependency changed — all app images affected."
           else
             AFFECTED_JSON=$(npx nx show projects --affected --type app --base="$NX_BASE" --head="$NX_HEAD" --json)
@@ -119,10 +121,11 @@ jobs:
             if aff sign-service || [ "${{ steps.filter.outputs.sign_dockerfile }}" = "true" ]; then sign=true; else sign=false; fi
             if aff talent-intelligence-service || [ "${{ steps.filter.outputs.ti_dockerfile }}" = "true" ]; then ti=true; else ti=false; fi
             if aff org-service || [ "${{ steps.filter.outputs.org_dockerfile }}" = "true" ]; then org=true; else org=false; fi
+            if aff documents-service || [ "${{ steps.filter.outputs.documents_dockerfile }}" = "true" ]; then documents=true; else documents=false; fi
           fi
           nginx="${{ steps.filter.outputs.nginx }}"; nginx="${nginx:-false}"
-          printf 'json={"ats-service":"%s","auth-service":"%s","platform-admin":"%s","sign-service":"%s","talent-intelligence-service":"%s","org-service":"%s","nginx":"%s"}\n' \
-            "$api" "$auth" "$padmin" "$sign" "$ti" "$org" "$nginx" >> "$GITHUB_OUTPUT"
+          printf 'json={"ats-service":"%s","auth-service":"%s","platform-admin":"%s","sign-service":"%s","talent-intelligence-service":"%s","org-service":"%s","documents-service":"%s","nginx":"%s"}\n' \
+            "$api" "$auth" "$padmin" "$sign" "$ti" "$org" "$documents" "$nginx" >> "$GITHUB_OUTPUT"
 
   install:
     name: install
@@ -233,6 +236,7 @@ jobs:
           - { name: sign-service, dockerfile: apps/sign-service/Dockerfile }
           - { name: talent-intelligence-service, dockerfile: apps/talent-intelligence-service/Dockerfile }
           - { name: org-service, dockerfile: apps/org-service/Dockerfile }
+          - { name: documents-service, dockerfile: apps/documents-service/Dockerfile }
           - { name: nginx, dockerfile: deploy/nginx/Dockerfile }
     steps:
       - uses: actions/checkout@v4

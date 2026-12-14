@@ -69,9 +69,8 @@ function makeOrchestrator(opts: {
     documents as never,
     signing,
     talent as never,
-    {} as never, // resolver
+    {} as never, // approved-template contract (Documents-Service Amendment A1-2)
     {} as never, // binding
-    {} as never, // templates
     {} as never, // storage
     { findStatusById: async () => 'open' } as never, // v1.2 §5.6 — requisition status (open)
     episodeReaderAt(), // Remediation v1.0 R2 (DEF-7) — the Talent has responded

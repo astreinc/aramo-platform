@@ -551,3 +551,24 @@ model DocumentPacketItem {
   @@index([packet_id])
   @@schema("documents")
 }
+
+/// Aramo-Documents-Service-Directive-v1_0-LOCKED R-2 (Phase 4a) — documents-service's OWN template
+/// audit (migration 20261214150000_documents_template_audit). Every template audit event, with its
+/// unchanged `identity.document_template.*` / `identity.document_type.*` name. Append-only (trigger).
+/// Organization-visible events are ALSO written to the identity ledger until org-service exposes an
+/// audit write contract (listed Phase 4a exception).
+model TemplateAuditEvent {
+  id            String   @id @db.Uuid
+  tenant_id     String?  @db.Uuid
+  actor_id      String?  @db.Uuid
+  actor_type    String
+  event_type    String
+  subject_id    String   @db.Uuid
+  event_payload Json
+  request_id    String?
+  created_at    DateTime @default(now()) @db.Timestamptz
+
+  @@index([tenant_id, created_at(sort: Desc), id(sort: Desc)], map: "TemplateAuditEvent_tenant_created_idx")
+  @@index([created_at(sort: Desc), id(sort: Desc)], map: "TemplateAuditEvent_created_idx")
+  @@schema("documents")
+}

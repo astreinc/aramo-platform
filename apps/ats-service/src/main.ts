@@ -29,12 +29,6 @@ import {
   INTELLIGENCE_EVENTS_MAX_BODY_BYTES,
   INTELLIGENCE_EVENTS_WEBHOOK_ROUTE,
 } from './integrations/intelligence/intelligence-webhook.constants.js';
-import {
-  FIXED_FORM_PDF_UPLOAD_MAX_BODY,
-  FIXED_FORM_PDF_UPLOAD_ROUTE,
-} from './document-templates-platform/fixed-form-upload.constants.js';
-import { TEMPLATE_CONTENT_WRITE_MAX_BODY, isTemplateContentWrite } from './document-templates-platform/template-content-upload.constants.js';
-import { WORD_IMPORT_MAX_BODY, WORD_IMPORT_ROUTE } from './document-templates-platform/word-import/word-import.constants.js';
 
 async function bootstrap(): Promise<void> {
   const port = process.env['PORT'] ?? 3000;
@@ -90,19 +84,9 @@ async function bootstrap(): Promise<void> {
     INTELLIGENCE_EVENTS_WEBHOOK_ROUTE,
     express.raw({ type: () => true, limit: INTELLIGENCE_EVENTS_MAX_BODY_BYTES }),
   );
-  // TEMPLATE-PRODUCT-1 §7.1 — the fixed-form PDF upload (JSON { content_base64 }, a PDF of up
-  // to 10 MB) gets a route-scoped JSON parser with a larger limit, mounted BEFORE the global
-  // one (which then skips the already-parsed body). Every other route keeps the default.
-  app.use(FIXED_FORM_PDF_UPLOAD_ROUTE, express.json({ limit: FIXED_FORM_PDF_UPLOAD_MAX_BODY }));
-  // TEMPLATE-IMPORT-1 W-1 — the Word import (JSON { filename, content_base64 }, a .docx of up to
-  // 10 MB) gets the same route-scoped 15 MB parser, also before the global one.
-  app.use(WORD_IMPORT_ROUTE, express.json({ limit: WORD_IMPORT_MAX_BODY }));
-  // TEMPLATE-CONTENT-2 C-7 — template version content (up to 256 KiB) on the version WRITE
-  // routes only, also before the global parser.
-  const templateContentJson = express.json({ limit: TEMPLATE_CONTENT_WRITE_MAX_BODY });
-  app.use((req: express.Request, res: express.Response, next: express.NextFunction) =>
-    isTemplateContentWrite(req.method, req.path) ? templateContentJson(req, res, next) : next(),
-  );
+  // Aramo-Documents-Service-Directive-v1_0-LOCKED R-2 (Phase 4a) — the template body-parser limits
+  // (fixed-form PDF upload 15 MB, Word import 15 MB, template version content 1 MB) moved with
+  // their routes to apps/documents-service/src/main.ts.
   // Restore Nest's default global parsers for every other route (behaviour-
   // preserving — Nest uses express json+urlencoded under the hood).
   app.use(express.json());

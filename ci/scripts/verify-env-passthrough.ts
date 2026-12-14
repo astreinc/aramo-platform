@@ -50,6 +50,18 @@ export const REQUIRED_PASSTHROUGH: Record<string, string[]> = {
     // E-Sign call targets its own localhost / every sign-service request is refused.
     'SIGN_SERVICE_URL', // api → sign-service origin (http://sign-service:3003)
     'SIGN_WEBHOOK_SIGNING_SECRET', // verifies the webhook + ES-2 source requests
+    // Documents-Service Amendment A1-2 / A1-3 — failure mode (1) "silently dark": without these every
+    // RTR request / compose fails closed (503) — the approved template and the tenant branding are
+    // read only through the documents-service and org-service contracts.
+    'DOCUMENTS_S2S_SIGNING_SECRET', // signs the approved-template contract (aramo-documents-s2s-v1)
+    'ORG_S2S_SIGNING_SECRET', // signs the organization-branding read (aramo-org-s2s-v1)
+  ],
+  // Documents-Service Amendment A1-2 / A1-3 — the approved-template contract refuses the ATS without
+  // its key, and every branding read (logo capture, previews, the Sign render letterhead) needs the
+  // org key.
+  'documents-service': [
+    'DOCUMENTS_S2S_SIGNING_SECRET', // verifies the ATS's approved-template requests
+    'ORG_S2S_SIGNING_SECRET', // signs the organization-branding read
   ],
   'sign-service': [
     'DOCUMENTS_API_URL', // sign-service → api origin (http://ats-service:3000): source pull + webhook

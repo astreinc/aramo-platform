@@ -5,7 +5,7 @@
 //
 // This module owns the row side (the request shape, its parse, the comparison a tenant save is
 // held to); the content side (markers, places, fit) is the document type's capability
-// (apps/ats-service rtr-inline-fields.ts).
+// (libs/template-html rtr-inline-fields.ts).
 
 import { fieldTypesFor, parseTemplateFieldSettings, type TemplateFieldSettings } from '@aramo/sign-fields';
 import { isInlineFieldKey } from '@aramo/template-content';

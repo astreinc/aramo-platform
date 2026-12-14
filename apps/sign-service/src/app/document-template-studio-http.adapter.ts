@@ -2,14 +2,17 @@ import { Injectable } from '@nestjs/common';
 import { AramoError, type ErrorCode } from '@aramo/common';
 import { SIGN_TEMPLATE_BODY_DIGEST_PARAM, SIGN_TEMPLATE_LIBRARY_PATH, signEsignServiceRequest, signTemplateBodyDigest } from '@aramo/documents-contracts';
 
+import { documentsServiceBaseUrl } from './documents-service-url.js';
+
 // Aramo-TEMPLATE-PRODUCT-1 Implementation Directive v1.0 (LOCKED) §8.3 / §8.5 — the Documents
 // template Studio + "Use as it is" calls of Aramo Sign, over the SAME signed service-to-service
 // channel as DocumentTemplatesHttpAdapter (aramo-sign-s2s-v1, SIGN_WEBHOOK_SIGNING_SECRET). Sign
-// never reads or writes the documents schema: every row is written by apps/ats-service. tenant_id and the
+// never reads or writes the documents schema: every row is written by apps/documents-service
+// (Phase 4a R-5: DOCUMENTS_SERVICE_URL; formerly apps/ats-service). tenant_id and the
 // acting person (actor_id) are signed query parameters; a body is bound by the signed
 // `body_sha256`. Fail closed: without the secret no request is sent.
 //
-// A typed refusal from apps/ats-service is passed through with its status. A 401/403 is a refusal of
+// A typed refusal from apps/documents-service is passed through with its status. A 401/403 is a refusal of
 // sign-service ITSELF (signature) and becomes a 502 — EXCEPT the Studio's own person-level
 // refusals (details.reason below), which are the user's answer and pass through as 403.
 
@@ -18,7 +21,7 @@ export const DOCUMENT_TEMPLATE_STUDIO_PORT = 'DOCUMENT_TEMPLATE_STUDIO_PORT';
 export const TEMPLATE_GALLERY_PATH = `${SIGN_TEMPLATE_LIBRARY_PATH}/library`;
 export const TEMPLATE_STUDIO_PATH = `${SIGN_TEMPLATE_LIBRARY_PATH}/studio`;
 
-/** The person-level refusals apps/ats-service answers 403 with (SignTemplateStudioService). */
+/** The person-level refusals apps/documents-service answers 403 with (SignTemplateStudioService). */
 export const PASS_THROUGH_REFUSALS: ReadonlySet<string> = new Set([
   'organization_templates_in_org_home',
   'template_authoring_required',
@@ -38,7 +41,7 @@ export interface DocumentTemplateStudioPort {
 @Injectable()
 export class DocumentTemplateStudioHttpAdapter implements DocumentTemplateStudioPort {
   private baseUrl(): string {
-    return process.env['DOCUMENTS_API_URL'] ?? 'http://localhost:3000';
+    return documentsServiceBaseUrl();
   }
 
   async call<T>(input: { method: StudioMethod; path: string; query: Record<string, string>; body?: unknown; requestId: string }): Promise<T> {

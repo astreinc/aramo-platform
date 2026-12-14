@@ -196,7 +196,8 @@ check "run 3: recovery alert" "$(tr '\n' ',' <"$TMP/aws-calls")" "cloudwatch put
 check "run 3: state empty" "$(cat "$TMP/state/failing.tsv")" ""
 check "status file: no FAIL" "$(cut -f2 "$TMP/state/last-status.tsv" | grep -c FAIL)" "0"
 # Phase 3 (LOCKED) — +1 row: the org-service container (aramo-prod-org).
-check "status file: rows" "$(wc -l <"$TMP/state/last-status.tsv" | tr -d ' ')" "21"
+# Aramo-Documents-Service-Directive-v1_0-LOCKED R-1 — +1 row: the documents-service container (aramo-prod-documents).
+check "status file: rows" "$(wc -l <"$TMP/state/last-status.tsv" | tr -d ' ')" "22"
 
 echo "aramo-health-probe.test.sh — ${pass} passed, ${fail} failed"
 [ "$fail" -eq 0 ]

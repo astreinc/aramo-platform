@@ -1128,6 +1128,12 @@ export const ERROR_CODES = [
   // that allows the request. HTTP 409. details.reason = ms_tenant_already_connected |
   // already_connected | not_connected | product_not_enabled | site_not_granted.
   'ORG_MICROSOFT_CONFLICT',
+  // Aramo-Documents-Service-Amendment-A1-Template-And-Org-Contracts-v1_0-LOCKED A1-2 — documents-
+  // service's approved-template contract is unreachable, not configured or answered malformed (or its
+  // aramo-documents-s2s-v1 authentication is not configured); the send fails closed — nothing is sent
+  // and nothing is stored. HTTP 503. details.reason = not_configured | documents_unreachable |
+  // documents_malformed.
+  'DOCUMENTS_SERVICE_UNAVAILABLE',
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];

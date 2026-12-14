@@ -2,25 +2,22 @@ import { Injectable, Logger } from '@nestjs/common';
 import { AramoError } from '@aramo/common';
 import {
   DocumentsRepository,
-  TemplatesRepository,
   DocumentNotFoundError,
   type DocumentStoragePort,
-  type TemplateTenantLogoPort,
 } from '@aramo/documents';
 import { TalentRecordRepository } from '@aramo/talent-record';
 import { RequisitionRepository } from '@aramo/requisition';
 import { PipelineRepository } from '@aramo/pipeline';
-import { type LetterheadModel, type RenderBlock } from '@aramo/documents-rendering';
+import { type RenderBlock } from '@aramo/documents-rendering';
 import type { SignatureActor } from '@aramo/documents-contracts';
 
 import { GovernedDocumentSigningService } from '../document-signing/governed-document-signing.service.js';
 import { assertRequisitionPermitsContactSend } from '../requisition-lifecycle/requisition-contact.gate.js';
 
+import { type ApprovedTemplateSource } from './documents-template.client.js';
 import { RIGHT_TO_REPRESENT_KEY, RIGHT_TO_REPRESENT_TYPE_ID } from './rtr-constants.js';
-import { RtrTemplateResolverService } from './rtr-template-resolver.service.js';
 import { RtrTemplateBindingService } from './rtr-template-binding.service.js';
-import { isHtmlContent, type RtrHtmlLogoRef } from './rtr-html-content.js';
-import { captureTenantLetterhead, loadLetterhead } from './rtr-template-letterhead.js';
+
 
 // DOC-5 / RTR-TEMPLATE-1 — the dedicated apps/ats-service RTR orchestrator. The ONLY layer
 // that may touch both scope:boundary Documents/E-Sign AND scope:ats TalentRecord.
@@ -113,10 +110,15 @@ export class RtrOrchestratorService {
     // e-sign execution layer. RTR keeps only RTR-specific template/provenance/preview logic.
     private readonly signing: GovernedDocumentSigningService,
     private readonly talent: TalentRecordRepository,
-    private readonly resolver: RtrTemplateResolverService,
+    // Aramo-Documents-Service-Amendment-A1-Template-And-Org-Contracts-v1_0-LOCKED A1-2 / A1-4 — the
+    // approved RTR template (resolved version, content, source, letterhead with its frozen logo) and
+    // a pinned version's provenance come ONLY from documents-service's approved-template contract.
+    // The ATS reads no template data from `documents` tables or template storage; it fills, renders
+    // and stores the RTR itself (A1-1). Unavailable ⇒ 503 DOCUMENTS_SERVICE_UNAVAILABLE before any write.
+    private readonly templates: ApprovedTemplateSource,
     private readonly binding: RtrTemplateBindingService,
-    private readonly templates: TemplatesRepository,
-    // Supplied positionally by the RtrModule factory (RTR_DOCS_STORAGE token).
+    // Supplied positionally by the RtrModule factory (RTR_DOCS_STORAGE token). The frozen RTR
+    // preview read only (ATS RTR data in `documents` until 4b, Amendment A1-5 T-1).
     private readonly storage: DocumentStoragePort,
     // SEAM 4 — authoritative source for the requisition's CLIENT company (client.name
     // binding). A compose has no request body, so company is derived from the
@@ -127,11 +129,6 @@ export class RtrOrchestratorService {
     // requisition (RTR starts at Talent responded, RTR-1 AC-21). apps/ats-service already depends on
     // @aramo/pipeline; no new nx edge.
     private readonly pipelines: PipelineRepository,
-    // DOC-TEMPLATE-LIB-1 T-3 (§4.3) — the tenant-profile logo seam (TEMPLATE_TENANT_LOGO),
-    // used ONLY when the resolved template is an Aramo (PLATFORM) default: the tenant's
-    // logo is captured at render into a per-render tenant TemplateAsset. Absent ⇒ an Aramo
-    // default renders without a letterhead (its content is unchanged).
-    private readonly tenantLogo?: TemplateTenantLogoPort,
   ) {}
 
   // R2 (DEF-7; RTR-1 AC-21 / §23 / §29) — an RTR is requested and sent only for a Talent whose
@@ -171,38 +168,33 @@ export class RtrOrchestratorService {
     // Remediation Directive v1.0 R2 (DEF-7) — the Talent must be on the requisition, at Talent
     // responded or later, before any persistence.
     await this.assertRtrStage(input.tenant_id, input.talent_id, input.requisition_id, input.requestId);
-    // 1. Resolve the tenant's RTR template and PIN its exact version. DOC-TEMPLATE-LIB-1
-    //    T-3: selection (tenant, RTR, the requisition's CLIENT company) → selection
-    //    (tenant, RTR, tenant-wide) → the Aramo RTR default. Throws
-    //    RTR_TEMPLATE_NOT_CONFIGURED / _CONFIGURATION_INVALID — no fallback. T-6: a
-    //    withdrawn Aramo default falls to the tenant's own approved RTR template, else
-    //    TEMPLATE_SELECTION_REQUIRED (409).
+    // 1. The CLIENT company is the requisition's (the authority for client.name, the COMPANY/CLIENT
+    //    association and, DOC-TEMPLATE-LIB-1 T-3, the client the template selection is looked up
+    //    for). A caller-supplied company_id that differs is refused — the preview (compose) and the
+    //    frozen document must name the same client. Fails closed before any write.
+    //    Amendment A1-2 — checked BEFORE the template is asked for, because asking for the letterhead
+    //    of an Aramo default writes a per-render logo asset in documents-service: a refused request
+    //    must store nothing.
     const derived_company_id = await this.requisitions.findCompanyId({ tenant_id: input.tenant_id, id: input.requisition_id });
-    const template = await this.resolver.resolveActive({
-      tenant_id: input.tenant_id,
-      client_id: derived_company_id,
-      requestId: input.requestId,
-    });
-
-    // 1b. The CLIENT company is the requisition's (the authority for client.name and the
-    //     COMPANY/CLIENT association). A caller-supplied company_id that differs is
-    //     refused — the preview (compose) and the frozen document must name the same
-    //     client. Fails closed before any write.
     const company_id = this.checkRequestCompany(input, derived_company_id);
 
-    // 1c. The letterhead.
-    //     - TENANT template (A1 §2.4): the version's FROZEN logo (rtr-html-v1 only): bytes
-    //       read from the TemplateAsset's storage and sha-verified.
-    //     - Aramo (PLATFORM) default (DOC-TEMPLATE-LIB-1 §4.3): the tenant's CURRENT profile
-    //       logo, captured now into a per-render tenant TemplateAsset; the frozen revision
-    //       keeps the rendered bytes. A PLATFORM version's own content carries no tenant asset.
+    // 1b. The tenant's RTR template, its PINNED exact version and the letterhead — from documents-
+    //     service's approved-template contract (A1-2). Resolution order unchanged (selection for the
+    //     requisition's CLIENT → tenant-wide selection → the Aramo RTR default); its typed refusals
+    //     pass through (RTR_TEMPLATE_NOT_CONFIGURED / _CONFIGURATION_INVALID, TEMPLATE_SELECTION_
+    //     REQUIRED); documents-service unavailable ⇒ 503 DOCUMENTS_SERVICE_UNAVAILABLE. The letterhead:
+    //     - TENANT template (A1 §2.4): the version's FROZEN logo, sha-verified;
+    //     - Aramo (PLATFORM) default (DOC-TEMPLATE-LIB-1 §4.3): the tenant's CURRENT profile logo,
+    //       captured now into a per-render tenant TemplateAsset by documents-service; the frozen
+    //       revision keeps the rendered bytes.
     //     The renderer never fetches.
-    const letterhead =
-      template.owner_scope === 'PLATFORM'
-        ? await this.captureTenantLetterhead(input.tenant_id, input.created_by, input.requestId)
-        : isHtmlContent(template.content) && template.content.logo
-          ? await this.loadLetterhead(input.tenant_id, template.content.logo, input.requestId)
-          : undefined;
+    const { template, letterhead } = await this.templates.approvedRtr({
+      tenant_id: input.tenant_id,
+      client_id: derived_company_id,
+      letterhead: true,
+      actor_id: input.created_by,
+      requestId: input.requestId,
+    });
 
     // 2. Resolve the closed binding catalog → a fully-resolved RenderModel pinned
     //    to the exact template version. Throws RTR_TEMPLATE_BINDING_MISSING /
@@ -389,7 +381,7 @@ export class RtrOrchestratorService {
     // pinned-template provenance (§13). Collapses the duplicated artifact-availability derivation.
     const [state, template] = await Promise.all([
       this.signing.getSigningState(input.tenant_id, selected.id),
-      this.resolveProvenance(input.tenant_id, selected.id),
+      this.resolveProvenance(input.tenant_id, selected.id, input.requestId),
     ]);
 
     return {
@@ -431,9 +423,13 @@ export class RtrOrchestratorService {
     //    read; null ⇒ empty, which fails closed in bind() IFF the resolved template actually
     //    references {{client.name}} (RTR_TEMPLATE_BINDING_MISSING).
     const derived_company_id = await this.requisitions.findCompanyId({ tenant_id: input.tenant_id, id: input.requisition_id });
-    const template = await this.resolver.resolveActive({
+    // Amendment A1-2 — the approved template from documents-service; no letterhead for the compose
+    // preview (as before), so nothing is captured or stored.
+    const { template } = await this.templates.approvedRtr({
       tenant_id: input.tenant_id,
       client_id: derived_company_id,
+      letterhead: false,
+      actor_id: null,
       requestId: input.requestId,
     });
     const company_id = derived_company_id ?? '';
@@ -517,21 +513,6 @@ export class RtrOrchestratorService {
     return derived;
   }
 
-  // DOC-TEMPLATE-LIB-1 T-3 (§4.3) — brand an Aramo default with the tenant's logo (shared
-  // with the Aramo Sign template render, T-5: rtr-template-letterhead.ts).
-  private async captureTenantLetterhead(tenant_id: string, actor_id: string, requestId: string): Promise<LetterheadModel | undefined> {
-    return captureTenantLetterhead(
-      { templates: this.templates, storage: this.storage, logger: this.logger, ...(this.tenantLogo !== undefined ? { tenantLogo: this.tenantLogo } : {}) },
-      tenant_id,
-      actor_id,
-      requestId,
-    );
-  }
-
-  private async loadLetterhead(tenant_id: string, logo: RtrHtmlLogoRef, requestId: string): Promise<LetterheadModel> {
-    return loadLetterhead({ templates: this.templates, storage: this.storage }, tenant_id, logo, requestId);
-  }
-
   private async frozenTitle(tenant_id: string, document_id: string): Promise<string> {
     try {
       const doc = await this.documents.getDocument(tenant_id, document_id);
@@ -556,16 +537,14 @@ export class RtrOrchestratorService {
   // Provenance from the PINNED version on the document's current revision — NOT
   // DocumentTemplate.current_version_id (§13). Null when the document carries no
   // pinned version (legacy/pre-template RTRs) or the rows are unresolvable.
-  private async resolveProvenance(tenant_id: string, document_id: string): Promise<RtrProvenanceView | null> {
+  private async resolveProvenance(tenant_id: string, document_id: string, requestId: string): Promise<RtrProvenanceView | null> {
     const revision = await this.documents.getCurrentRevision(tenant_id, document_id);
     if (revision === null || revision.template_version_id === null) return null;
     // DOC-TEMPLATE-LIB-1 §4.4 — owner-aware: a tenant Document may pin a PLATFORM
     // (Aramo default) version. Tenant-owned results are unchanged.
-    const version = await this.templates.findVersionByIdOwnerAware(tenant_id, revision.template_version_id);
-    if (version === null) return null;
-    const template = await this.templates.findTemplateByIdOwnerAware(tenant_id, version.template_id);
-    if (template === null) return null;
-    return { name: template.name, version_number: version.version_number };
+    // Amendment A1-2 — read through documents-service's approved-template contract (the pinned
+    // version's name and number), never from documents tables; unavailable ⇒ 503 (fail closed).
+    return this.templates.versionProvenance({ tenant_id, template_version_id: revision.template_version_id, requestId });
   }
 }
 

@@ -11,6 +11,7 @@ import {
 } from '@aramo/identity';
 import { SubscriptionModule } from '@aramo/subscription';
 
+import { OrgTenantBrandingModule } from './branding/org-tenant-branding.module.js';
 import { OrgMicrosoftModule } from './microsoft/microsoft.module.js';
 import { AtsAuditFinancialsGateClient } from './organization/ats-audit-financials-gate.client.js';
 import { PublicInvitationController } from './organization/public-invitation.controller.js';
@@ -46,6 +47,8 @@ import { SignSeatLimitAdapter } from './organization/sign-seat-limit.adapter.js'
     }),
     // Phase 3b (R-1 … R-5) — the organization Microsoft 365 connection.
     OrgMicrosoftModule,
+    // Documents-Service Amendment A1 (LOCKED) A1-3 — the private organization-branding read.
+    OrgTenantBrandingModule,
   ],
   controllers: [PublicInvitationController],
   providers: [

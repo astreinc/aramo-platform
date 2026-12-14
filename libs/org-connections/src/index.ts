@@ -49,3 +49,11 @@ export {
   buildOrgMicrosoftTokenRequest,
   isOrgMicrosoftTokenResponseV1,
 } from './lib/microsoft-token-request.js';
+// Aramo-Documents-Service-Amendment-A1-Template-And-Org-Contracts-v1_0-LOCKED A1-3 — the private
+// organization-branding read (ATS and documents-service fill templates from it).
+export {
+  ORG_TENANT_BRANDING_PATH,
+  buildOrgTenantBrandingRequest,
+  isOrgTenantBrandingV1,
+  type OrgTenantBrandingV1,
+} from './lib/tenant-branding-contract.js';

@@ -29,6 +29,8 @@
       "@aramo/template-content": ["../../dist/libs/template-content/src/index.d.ts"],
       "@aramo/documents-contracts": ["../../dist/libs/documents-contracts/src/index.d.ts"],
       "@aramo/documents-rendering": ["../../dist/libs/documents-rendering/src/index.d.ts"],
+      "@aramo/documents-runtime": ["../../dist/libs/documents-runtime/src/index.d.ts"],
+      "@aramo/template-html": ["../../dist/libs/template-html/src/index.d.ts"],
       "@aramo/conversation-intelligence": ["../../dist/libs/conversation-intelligence/src/index.d.ts"],
       "@aramo/intelligence-contracts": ["../../dist/libs/intelligence-contracts/src/index.d.ts"],
       "@aramo/intelligence-integration": ["../../dist/libs/intelligence-integration/src/index.d.ts"],

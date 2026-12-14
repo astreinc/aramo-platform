@@ -1,8 +1,7 @@
 import { readFileSync } from 'node:fs';
 
 import { describe, it, expect } from 'vitest';
-
-import { DEFAULT_RTR_TEMPLATE_CONTENT_V1 } from '../rtr/rtr-template-content.js';
+import { DEFAULT_RTR_TEMPLATE_CONTENT_V1 } from '@aramo/template-html';
 
 // RTR-TEMPLATE-1 (§28) — the RTR default content exists in exactly two places:
 // the TS constant (consumed by the resolver/binding) and the backfill migration

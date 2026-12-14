@@ -1,8 +1,7 @@
 import { Controller, Get, HttpCode, HttpStatus, Param, Query, UseGuards } from '@nestjs/common';
 import { AramoError, RequestId } from '@aramo/common';
 import { RevisionSourceService } from '@aramo/documents';
-
-import { EsignServiceRequestGuard } from '../integrations/sign/esign-service-request.guard.js';
+import { EsignServiceRequestGuard } from '@aramo/documents-runtime';
 
 // DOC-4 (R-4-7) — the apps/ats-service source-document seam for sign-service.
 //   GET /v1/documents/revisions/:id/source — source PDF bytes sign-service pulls
