@@ -55,6 +55,7 @@ import {
   seedAtsWebInvitation,
   seedAtsWebManagementEdge,
   seedAtsWebMembership,
+  seedAtsWebMembershipRole,
   seedAtsWebRole,
   seedAtsWebSite,
   seedAtsWebTeamMembership,
@@ -129,6 +130,14 @@ const ORG_SERVICE_MIGRATIONS = [
 ].map((p) => resolve(ROOT, p));
 
 const ATS_WEB_ORG_PACT = resolve(ROOT, 'pact/pacts/ats-web-aramo-org-service.json');
+// Documents-Service Amendment A1-3 (LOCKED) — consumers ats-service (pact/consumers/ats-org-branding)
+// and documents-service (pact/consumers/documents-org-branding) → GET /internal/org/tenants/branding.
+const ATS_ORG_BRANDING_PACT = resolve(ROOT, 'pact/pacts/ats-service-aramo-org-service.json');
+const DOCUMENTS_ORG_BRANDING_PACT = resolve(ROOT, 'pact/pacts/documents-service-aramo-org-service.json');
+const BRANDING_OWNER_ID = '00000000-0000-7000-8000-0b0a00000001';
+const BRANDING_OWNER_MEMBERSHIP_ID = '00000000-0000-7000-8000-0b0a00000002';
+const BRANDING_OWNER_ROLE_LINK_ID = '00000000-0000-7000-8000-0b0a00000003';
+const TENANT_OWNER_ROLE_ID = '00000000-0000-7000-8000-0b0a00000004';
 // Phase 3b R-4 — consumer sign-service (pact/consumers/sign-org-token) → POST
 // /internal/org/microsoft/token. The tenants the consumer addresses (its SIGN_ORG_TOKEN_TENANTS).
 const SIGN_ORG_TOKEN_PACT = resolve(ROOT, 'pact/pacts/sign-service-aramo-org-service.json');
@@ -372,6 +381,38 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
       },
       'an organization has no Microsoft 365 connection': async () => {
         await withClient((c) => resetOrgIntegration(c));
+      },
+
+      // ===============================================================
+      // Documents-Service Amendment A1-3 — ats-org-branding + documents-org-branding
+      // (GET /internal/org/tenants/branding, aramo-org-s2s-v1).
+      // ===============================================================
+      'an organization with branding and an owner exists': async () => {
+        await withClient(async (c) => {
+          await resetAllRows(c);
+          await seedAtsWebTenant(c);
+          await c.query(
+            `UPDATE identity."Tenant"
+                SET display_name = 'Astre', legal_name = 'Astre Consulting Services Inc.',
+                    logo_url = 'https://cdn.astre.example/logo.png', address_line1 = '1 Main St',
+                    address_line2 = NULL, city = 'Iselin', state_province = 'NJ', postal_code = '08830',
+                    country_code = 'US'
+              WHERE id = $1`,
+            [PACT_TENANT_ID],
+          );
+          await seedAtsWebUser(c, { id: BRANDING_OWNER_ID, email: 'ada.owner@astre.example', displayName: 'Ada Lovelace' });
+          await seedAtsWebMembership(c, { id: BRANDING_OWNER_MEMBERSHIP_ID, userId: BRANDING_OWNER_ID });
+          await c.query(
+            `INSERT INTO identity."Role" (id, key, is_active, updated_at) VALUES ($1, 'tenant_owner', true, NOW())
+             ON CONFLICT (key) DO UPDATE SET is_active = true`,
+            [TENANT_OWNER_ROLE_ID],
+          );
+          const role = await c.query<{ id: string }>(`SELECT id::text FROM identity."Role" WHERE key = 'tenant_owner'`);
+          await seedAtsWebMembershipRole(c, { id: BRANDING_OWNER_ROLE_LINK_ID, membershipId: BRANDING_OWNER_MEMBERSHIP_ID, roleId: role.rows[0]?.id ?? TENANT_OWNER_ROLE_ID });
+        });
+      },
+      'no organization exists for the tenant': async () => {
+        await withClient((c) => resetAllRows(c));
       },
 
       // ===============================================================
@@ -658,11 +699,11 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
     }
 
     it(
-      'verifies all interactions from the 2 aramo-org-service pacts (ats-web, sign-org-token)',
+      'verifies all interactions from the 4 aramo-org-service pacts (ats-web, sign-org-token, ats-org-branding, documents-org-branding)',
       async () => {
         const verifier = new Verifier({
           providerBaseUrl: `http://127.0.0.1:${port}`,
-          pactUrls: [ATS_WEB_ORG_PACT, SIGN_ORG_TOKEN_PACT],
+          pactUrls: [ATS_WEB_ORG_PACT, SIGN_ORG_TOKEN_PACT, ATS_ORG_BRANDING_PACT, DOCUMENTS_ORG_BRANDING_PACT],
           stateHandlers,
           requestFilter: requestFilter as never,
           logLevel: 'warn',

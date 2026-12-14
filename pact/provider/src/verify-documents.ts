@@ -17,15 +17,22 @@ import { exportSPKI, generateKeyPair } from 'jose';
 import { AppModule } from '@aramo/documents-service';
 import { EFFECTIVE_AUTHORIZATION_RESOLVER } from '@aramo/auth';
 import {
+  DOCUMENTS_S2S_SECRET_ENV,
+  DOCUMENTS_S2S_SIGNATURE_HEADER,
+  DOCUMENTS_S2S_TIMESTAMP_HEADER,
   ESIGN_S2S_SIGNATURE_HEADER,
   ESIGN_S2S_TIMESTAMP_HEADER,
+  signDocumentsServiceRequest,
   signEsignServiceRequest,
 } from '@aramo/documents-contracts';
+import { ORG_BRANDING_READER, type OrgBrandingReader } from '@aramo/documents-runtime';
+import { IdentityRepository, TenantRepository } from '@aramo/identity';
 import { ObjectStorageService } from '@aramo/object-storage';
 
 import { PactConfigurableResolver } from './auth-helpers.js';
 import { backfillActiveTenant } from './support/org-admin-fixtures.js';
 import { SIGN_TEMPLATE_TENANT_ID, signTemplateStateHandlers } from './support/sign-template-states.js';
+import { atsTemplateStateHandlers } from './support/ats-template-states.js';
 
 // Aramo-Documents-Service-Directive-v1_0-LOCKED R-5 / R-8 (Phase 4a) — provider verification for
 // apps/documents-service (provider name `aramo-documents-service`).
@@ -47,6 +54,16 @@ import { SIGN_TEMPLATE_TENANT_ID, signTemplateStateHandlers } from './support/si
 // write hashed in memory), the same tenant entitlements, and the same requestFilter re-signing of
 // the recorded (dynamic) aramo-sign-s2s-v1 signature against the STRICT production guard. The
 // state handlers moved verbatim to ./support/sign-template-states.ts.
+//
+// Aramo-Documents-Service-Amendment-A1-Template-And-Org-Contracts-v1_0-LOCKED A1-2 / A1-3 — plus the
+// ats-service consumer `ats-documents-template` (pact/consumers/ats-documents-template: the ONE
+// approved-template contract, POST /internal/documents/templates/approved and GET …/versions/{id},
+// signed aramo-documents-s2s-v1 — re-signed here with the TEST-ONLY DOCUMENTS_S2S_SIGNING_SECRET
+// against the STRICT production TemplateContractGuard). documents-service reads tenant branding only
+// through org-service's organization-branding contract (ORG_BRANDING_READER); there is no org-service
+// in this verification, so ORG_BRANDING_READER is bound to a stand-in that answers the contract from
+// this database's identity rows exactly as org-service answers it (OrgTenantBrandingService) — the
+// Sign interactions' organization values are therefore unchanged.
 
 const ROOT = resolve(__dirname, '../../..');
 
@@ -108,8 +125,12 @@ const DOCUMENTS_SERVICE_MIGRATIONS = [
 
 // Consumer sign-service (pact/consumers/sign-source-consumer: template-library + template-studio).
 const SIGN_TEMPLATES_PACT = resolve(ROOT, 'pact/pacts/sign-service-aramo-documents-service.json');
+// Amendment A1-2 — consumer ats-service (pact/consumers/ats-documents-template).
+const ATS_TEMPLATE_PACT = resolve(ROOT, 'pact/pacts/ats-service-aramo-documents-service.json');
 // TEST-ONLY aramo-sign-s2s-v1 key — matches the consumer's signing secret (and verify-api.ts).
 const PACT_SIGN_S2S_SECRET = 'pact-test-esign-webhook-secret';
+// TEST-ONLY aramo-documents-s2s-v1 key — matches the ats-documents-template consumer's signing secret.
+const PACT_DOCUMENTS_S2S_SECRET = 'pact-test-documents-s2s-secret';
 
 describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
   'pact provider verification — aramo-documents-service (apps/documents-service)',
@@ -167,12 +188,15 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
         AUTH_AUDIENCE: process.env['AUTH_AUDIENCE'],
         AUTH_PUBLIC_KEY: process.env['AUTH_PUBLIC_KEY'],
         SIGN_WEBHOOK_SIGNING_SECRET: process.env['SIGN_WEBHOOK_SIGNING_SECRET'],
+        [DOCUMENTS_S2S_SECRET_ENV]: process.env[DOCUMENTS_S2S_SECRET_ENV],
       };
       process.env['DATABASE_URL'] = url;
       process.env['AUTH_AUDIENCE'] = 'aramo-pact-provider-api-audience';
       process.env['AUTH_PUBLIC_KEY'] = publicPem;
       // The aramo-sign-s2s-v1 key the STRICT EsignServiceRequestGuard verifies with.
       process.env['SIGN_WEBHOOK_SIGNING_SECRET'] = PACT_SIGN_S2S_SECRET;
+      // Amendment A1-2 — the aramo-documents-s2s-v1 key the STRICT TemplateContractGuard verifies with.
+      process.env[DOCUMENTS_S2S_SECRET_ENV] = PACT_DOCUMENTS_S2S_SECRET;
 
       // Object storage is external infra — the same fake verify-api.ts used for these
       // interactions: the fixed-form PDF read returns fixed bytes; the frozen-revision write of
@@ -192,6 +216,21 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
         .useValue(mockObjectStorage)
         .overrideProvider(EFFECTIVE_AUTHORIZATION_RESOLVER)
         .useValue(pactAuthzResolver)
+        // Amendment A1-3 — org-service's organization-branding contract answered from this database
+        // (the same reads org-service's OrgTenantBrandingService answers it with).
+        .overrideProvider(ORG_BRANDING_READER)
+        .useFactory({
+          factory: (tenants: TenantRepository, identity: IdentityRepository): OrgBrandingReader => ({
+            async read(tenant_id: string) {
+              const b = await tenants.findBrandingById(tenant_id);
+              if (b === null) return null;
+              const owner = await identity.findTenantOwner(tenant_id);
+              const user = owner === null ? null : await identity.findUserById(owner.user_id);
+              return { tenant_id, ...b, owner_display_name: user?.display_name ?? null };
+            },
+          }),
+          inject: [TenantRepository, IdentityRepository],
+        })
         .compile();
 
       app = module.createNestApplication();
@@ -220,8 +259,9 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
       }
     }, 60_000);
 
-    // State handlers for sign-service-aramo-documents-service.json (moved from verify-api.ts).
-    const stateHandlers = signTemplateStateHandlers(withClient);
+    // State handlers for sign-service-aramo-documents-service.json (moved from verify-api.ts) and,
+    // Amendment A1-2, ats-service-aramo-documents-service.json.
+    const stateHandlers = { ...signTemplateStateHandlers(withClient), ...atsTemplateStateHandlers(withClient) };
 
     async function requestFilter(
       req: { headers: Record<string, string | string[] | undefined> },
@@ -250,15 +290,26 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
         req.headers[ESIGN_S2S_TIMESTAMP_HEADER] = resigned[ESIGN_S2S_TIMESTAMP_HEADER];
         req.headers[ESIGN_S2S_SIGNATURE_HEADER] = resigned[ESIGN_S2S_SIGNATURE_HEADER];
       }
+      // Amendment A1-2 — the same for the ats-service consumer's aramo-documents-s2s-v1 signature.
+      if (req.headers[DOCUMENTS_S2S_SIGNATURE_HEADER] !== undefined) {
+        const resigned = signDocumentsServiceRequest({
+          method: r.method,
+          url: `http://pact-provider${r.url}`,
+          secret: PACT_DOCUMENTS_S2S_SECRET,
+          nowSec: Math.floor(Date.now() / 1000),
+        });
+        req.headers[DOCUMENTS_S2S_TIMESTAMP_HEADER] = resigned[DOCUMENTS_S2S_TIMESTAMP_HEADER];
+        req.headers[DOCUMENTS_S2S_SIGNATURE_HEADER] = resigned[DOCUMENTS_S2S_SIGNATURE_HEADER];
+      }
       next();
     }
 
     it(
-      'verifies all interactions from the 1 aramo-documents-service pact (sign-service templates)',
+      'verifies all interactions from the 2 aramo-documents-service pacts (sign-service templates, ats-documents-template)',
       async () => {
         const verifier = new Verifier({
           providerBaseUrl: `http://127.0.0.1:${port}`,
-          pactUrls: [SIGN_TEMPLATES_PACT],
+          pactUrls: [SIGN_TEMPLATES_PACT, ATS_TEMPLATE_PACT],
           stateHandlers,
           requestFilter: requestFilter as never,
           logLevel: 'warn',
