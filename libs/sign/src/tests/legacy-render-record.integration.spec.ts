@@ -73,7 +73,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('A4-1 sign."Legacy
     const row = { id, tenant_id: o.tenant, created_by: AUTHOR, ...(o.extra ?? {}) };
     await db.query(
       `INSERT INTO "sign"."LegacyRenderRecord" (id, tenant_id, legacy_table, legacy_document_id, envelope_document_id, sign_object_key, occurred_at, "row", row_md5)
-       SELECT $1, $2, $3, $4, $5, $6, now(), j, md5(j::text) FROM (SELECT $7::jsonb AS j) x`,
+       SELECT $1::uuid, $2::uuid, $3, $4::uuid, $5::uuid, $6, now(), j, md5(j::text) FROM (SELECT $7::jsonb AS j) x`,
       [id, o.tenant, o.table, o.doc === undefined ? id : o.doc, o.envelopeDoc ?? null, o.key ?? null, JSON.stringify(row)],
     );
     return id;
@@ -123,7 +123,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('A4-1 sign."Legacy
     await put({ tenant: PERSONAL, table: 'DocumentEvent', doc });
     await db.query(
       `INSERT INTO "sign"."LegacyRenderRecord" (id, tenant_id, legacy_table, legacy_document_id, sign_object_key, occurred_at, "row", row_md5)
-       SELECT $1, $2, 'DocumentArtifact', $3, $4, now(), j, md5(j::text) FROM (SELECT jsonb_build_object('id', $1::text, 'tenant_id', $2::text) AS j) x`,
+       SELECT $1::uuid, $2::uuid, 'DocumentArtifact', $3::uuid, $4, now(), j, md5(j::text) FROM (SELECT jsonb_build_object('id', $1::text, 'tenant_id', $2::text) AS j) x`,
       [artifact, PERSONAL, doc, `tenants/${PERSONAL}/legacy-renders/${doc}/${artifact}`],
     );
     const linked = await put({ tenant: PERSONAL, table: 'Document', envelopeDoc: randomUUID() });

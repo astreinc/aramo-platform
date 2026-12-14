@@ -167,7 +167,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign retention an
       const id = randomUUID();
       await db.query(
         `INSERT INTO "sign"."LegacyRenderRecord" (id, tenant_id, legacy_table, legacy_document_id, envelope_document_id, occurred_at, "row", row_md5)
-         SELECT $1, $2, 'Document', $1, $3, now(), j, md5(j::text) FROM (SELECT jsonb_build_object('id', $1::text, 'tenant_id', $2::text, 'title', 'Jane offer') AS j) x`,
+         SELECT $1::uuid, $2::uuid, 'Document', $1::uuid, $3::uuid, now(), j, md5(j::text) FROM (SELECT jsonb_build_object('id', $1::text, 'tenant_id', $2::text, 'title', 'Jane offer') AS j) x`,
         [id, TENANT, ed],
       );
       return id;
@@ -203,7 +203,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign retention an
     const key = `tenants/${TENANT}/legacy-renders/${doc}/${artifact}`;
     await db.query(
       `INSERT INTO "sign"."LegacyRenderRecord" (id, tenant_id, legacy_table, legacy_document_id, envelope_document_id, sign_object_key, occurred_at, "row", row_md5)
-       SELECT $1, $2, 'DocumentArtifact', $3, $4, $5, now(), j, md5(j::text) FROM (SELECT jsonb_build_object('id', $1::text, 'tenant_id', $2::text, 'artifact_role', 'PREVIEW') AS j) x`,
+       SELECT $1::uuid, $2::uuid, 'DocumentArtifact', $3::uuid, $4::uuid, $5, now(), j, md5(j::text) FROM (SELECT jsonb_build_object('id', $1::text, 'tenant_id', $2::text, 'artifact_role', 'PREVIEW') AS j) x`,
       [artifact, TENANT, doc, ed, key],
     );
     expect(await archive.envelopeObjectKeys(TENANT, envelope_id)).toEqual([key]);

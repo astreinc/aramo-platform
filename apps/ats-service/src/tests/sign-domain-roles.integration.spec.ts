@@ -341,7 +341,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign domain roles
     const id = uuidv7();
     await owner.query(
       `INSERT INTO ${table} (id, tenant_id, legacy_table, legacy_document_id, occurred_at, "row", row_md5)
-       SELECT $1, $2, 'Document', $1, now(), j, md5(j::text) FROM (SELECT jsonb_build_object('id', $1::text, 'tenant_id', $2::text) AS j) x`,
+       SELECT $1::uuid, $2::uuid, 'Document', $1::uuid, now(), j, md5(j::text) FROM (SELECT jsonb_build_object('id', $1::text, 'tenant_id', $2::text) AS j) x`,
       [id, TENANT],
     );
     expect(await code(sign.query(`UPDATE ${table} SET archived_at = now() WHERE id = $1`, [id]))).toBe('23514');
