@@ -410,6 +410,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         'task:write',
         'team:manage',
         'tenant:admin:domain',
+        'tenant:admin:integrations', // Phase 3 (LOCKED) R-1 (granted to tenant_owner + tenant_admin).
         'tenant:admin:profile',
         'tenant:admin:settings',
         'tenant:admin:sites',
@@ -623,7 +624,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       // Track 3 / E2: +7 pre_start_requirement (all non-platform). Re-derived
       // actual 96 (prior literal 85 was pre-existingly understated by 4 — F-2).
       // Track 3 / E2 v1.2.2: +1 pre_start_requirement:reopen (non-platform) → 97.
-      expect(tenantScopes.length).toBe(180); // CCP A1: unchanged (the 15 new scopes are all platform:*). // ORG-UX-1 +1 document_template:author → 180. // Remediation v1.0 R3 +1 pipeline:re-add → 178+1=179. // DOC-TEMPLATE-LIB-1 T-5 −2 (sign:template:{use,manage}) → 180−2=178. // Sign S-1 +10 non-platform esign:* permission-contract scopes → 170+10=180. // TIP-E2E INC-3 A1 +1 screening:transcript:read → 169+1=170. // TIP-E2E INC-3 +4 non-platform screening:{read,create,edit,confirm} → 165+4=169. // TIP-E2E INC-1a +1 examination:create (non-platform tenant scope) → 164+1=165. // M365-SCHED-1 A1 +3 non-platform communication:meeting:{read,edit,cancel} → 161+3=164. // CRM-1 (SavedList activation) +4 saved-list:{read,create,edit,delete} (all non-platform tenant scopes) → 157+4=161. // R-SYNC union: D-EMAIL-TPL-1 (ET-4) +2 communication:template:{read,manage} + PX-V1 PX-3 +3 sign:envelope:{create,send,read} (all non-platform tenant-namespace scopes) → 152+3+2=157. // CSP PR-2: +3 client-submittal-policy:{read,write,override} (non-platform tenant scopes) → 149+3=152. DOC-3: +1 document:execute (non-platform tenant scope) → 148+1=149. // DOC-2: +4 non-platform tenant scopes (document_template:{read,manage}, document_requirement:{read,manage}); document_type:manage→document:manage rename count-neutral → 144+4=148. // DOC-1a: +3 document scopes (document:read, document:create, document_type:manage→document:manage — all non-platform tenant scopes) → 141+3=144. // TI-1D-D: +1 pipeline:resume:set (non-platform tenant scope) → 140+1=141. talent:edit:contact: +1 (non-platform tenant scope) → 139+1=140. WL-B2: +1 address:lookup (non-platform tenant scope) → 138+1=139. COMM PART A: +1 engagement:policy:override (non-platform tenant scope) → 137+1=138. COMM-C2B: +2 communication:email:send + communication:meeting:create (both non-platform) → 135+2=137. COMM-C3: +2 engagement:policy:read + engagement:policy:write (both non-platform tenant scopes) → 133+2=135. L5-P6: +1 pre_start_requirement:verify (non-platform tenant scope) → 133. L6-0: −2 assignment:create + assignment:update (both non-platform, grounded-dead) → 134−2=132. L4/P5: +2 offer:read + offer:read:financial (both non-platform) → 132+2=134. L2-I (D1): +1 integration:pipeline-mapping:write (non-platform) → 131+1=132. L2-F: +3 client-selection:create/read/transition (all non-platform) → 126+3. HYG-1: 128 − 3 removed tenant scopes (pipeline:remove, pipeline:add-activity, submittal-policy:write)
+      expect(tenantScopes.length).toBe(181); // Phase 3 R-1 +1 tenant:admin:integrations → 181. // CCP A1: unchanged (the 15 new scopes are all platform:*). // ORG-UX-1 +1 document_template:author → 180. // Remediation v1.0 R3 +1 pipeline:re-add → 178+1=179. // DOC-TEMPLATE-LIB-1 T-5 −2 (sign:template:{use,manage}) → 180−2=178. // Sign S-1 +10 non-platform esign:* permission-contract scopes → 170+10=180. // TIP-E2E INC-3 A1 +1 screening:transcript:read → 169+1=170. // TIP-E2E INC-3 +4 non-platform screening:{read,create,edit,confirm} → 165+4=169. // TIP-E2E INC-1a +1 examination:create (non-platform tenant scope) → 164+1=165. // M365-SCHED-1 A1 +3 non-platform communication:meeting:{read,edit,cancel} → 161+3=164. // CRM-1 (SavedList activation) +4 saved-list:{read,create,edit,delete} (all non-platform tenant scopes) → 157+4=161. // R-SYNC union: D-EMAIL-TPL-1 (ET-4) +2 communication:template:{read,manage} + PX-V1 PX-3 +3 sign:envelope:{create,send,read} (all non-platform tenant-namespace scopes) → 152+3+2=157. // CSP PR-2: +3 client-submittal-policy:{read,write,override} (non-platform tenant scopes) → 149+3=152. DOC-3: +1 document:execute (non-platform tenant scope) → 148+1=149. // DOC-2: +4 non-platform tenant scopes (document_template:{read,manage}, document_requirement:{read,manage}); document_type:manage→document:manage rename count-neutral → 144+4=148. // DOC-1a: +3 document scopes (document:read, document:create, document_type:manage→document:manage — all non-platform tenant scopes) → 141+3=144. // TI-1D-D: +1 pipeline:resume:set (non-platform tenant scope) → 140+1=141. talent:edit:contact: +1 (non-platform tenant scope) → 139+1=140. WL-B2: +1 address:lookup (non-platform tenant scope) → 138+1=139. COMM PART A: +1 engagement:policy:override (non-platform tenant scope) → 137+1=138. COMM-C2B: +2 communication:email:send + communication:meeting:create (both non-platform) → 135+2=137. COMM-C3: +2 engagement:policy:read + engagement:policy:write (both non-platform tenant scopes) → 133+2=135. L5-P6: +1 pre_start_requirement:verify (non-platform tenant scope) → 133. L6-0: −2 assignment:create + assignment:update (both non-platform, grounded-dead) → 134−2=132. L4/P5: +2 offer:read + offer:read:financial (both non-platform) → 132+2=134. L2-I (D1): +1 integration:pipeline-mapping:write (non-platform) → 131+1=132. L2-F: +3 client-selection:create/read/transition (all non-platform) → 126+3. HYG-1: 128 − 3 removed tenant scopes (pipeline:remove, pipeline:add-activity, submittal-policy:write)
       for (const s of tenantScopes) {
         expect(s.key.startsWith('platform:')).toBe(false);
       }
@@ -1055,6 +1056,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         'task:write',
         'team:manage',
         'tenant:admin:domain',
+        'tenant:admin:integrations', // Phase 3 (LOCKED) R-1 — tenant_owner + tenant_admin.
         'tenant:admin:profile',
         'tenant:admin:settings',
         'tenant:admin:sites',
@@ -1353,6 +1355,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         'task:write',
         'team:manage',
         'tenant:admin:domain',
+        'tenant:admin:integrations', // Phase 3 (LOCKED) R-1 — tenant_owner + tenant_admin.
         'tenant:admin:profile',
         'tenant:admin:settings',
         'tenant:admin:sites',
@@ -1701,6 +1704,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         'task:write',
         'team:manage',
         'tenant:admin:domain',
+        'tenant:admin:integrations', // Phase 3 (LOCKED) R-1 — tenant_owner + tenant_admin.
         'tenant:admin:profile',
         'tenant:admin:settings',
         'tenant:admin:sites',

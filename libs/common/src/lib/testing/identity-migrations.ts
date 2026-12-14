@@ -170,6 +170,9 @@ export const IDENTITY_MIGRATIONS: readonly string[] = [
   // fields (no raw User row is returned), so no pact verify-api registration.
   'libs/identity/prisma/migrations/20261210120000_phone_at_signup/migration.sql',
   'libs/identity/prisma/migrations/20261210120100_signup_request_owner_phone/migration.sql',
+  // Phase 3 (LOCKED) R-1 — tenant:admin:integrations (0x337) for tenant_owner + tenant_admin. A guarded
+  // no-op on a database with no role catalog yet (the seed then writes the model).
+  'libs/identity/prisma/migrations/20261214120100_org_integrations_scope/migration.sql',
 ];
 
 // Resolve the ordered identity migration .sql paths against a repo root. Each
