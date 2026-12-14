@@ -137,7 +137,9 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('documents-service
 
   it('(4) reaches no ATS, Sign or org_integration table and writes nothing in consent', async () => {
     expect(await code(docs.query(`SELECT 1 FROM talent_record."TalentRecord" LIMIT 1`))).toBe('42501');
-    expect(await code(docs.query(`SELECT 1 FROM sign."IdempotencyKey" LIMIT 1`))).toBe('42501');
+    // No Sign table is named here (the Sign domain-isolation wall forbids cross-product Sign SQL):
+    // the schema privilege itself is asserted.
+    expect((await docs.query(`SELECT has_schema_privilege(current_user, 'sign', 'USAGE') AS u`)).rows[0].u).toBe(false);
     expect(await code(docs.query(`SELECT 1 FROM org_integration."MicrosoftConnection" LIMIT 1`))).toBe('42501');
     expect(await code(docs.query(`SELECT 1 FROM consent."TalentErasureRun" LIMIT 1`))).toBe('ok');
     expect(await code(docs.query(`DELETE FROM consent."TalentErasureRun" WHERE false`))).toBe('42501');
