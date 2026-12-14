@@ -104,6 +104,17 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('A4-1 sign."Legacy
     await expect(ins(id, md5, `tenants/${PERSONAL}/legacy-renders/${randomUUID()}/${id}`, 'DocumentArtifact')).rejects.toThrow(/object_key_check/);
     await expect(ins(id, md5, `tenants/${PERSONAL}/legacy-renders/${id}/${id}`, 'Document')).rejects.toThrow(/object_key_check/);
     await expect(ins(id, md5, `tenants/${PERSONAL}/legacy-renders/${id}/${id}`, 'DocumentArtifact')).resolves.toBeDefined();
+    // A4-3a (v1.1): an enveloped document's file is copied too, so the key is admitted with an envelope link.
+    const enveloped = randomUUID();
+    const elsewhere = randomUUID(); // a tenant no other case counts
+    const ej = JSON.stringify({ id: enveloped, tenant_id: elsewhere });
+    await expect(
+      db.query(
+        `INSERT INTO "sign"."LegacyRenderRecord" (id, tenant_id, legacy_table, legacy_document_id, envelope_document_id, sign_object_key, occurred_at, "row", row_md5)
+         VALUES ($1, $2, 'DocumentArtifact', $1, $3, $4, now(), $5::jsonb, md5($5::jsonb::text))`,
+        [enveloped, elsewhere, randomUUID(), `tenants/${elsewhere}/legacy-renders/${enveloped}/${enveloped}`, ej],
+      ),
+    ).resolves.toBeDefined();
   });
 
   it('account deletion: a PERSONAL tenant with an EXECUTING Sign DELETION request loses its never-sent rows only', async () => {

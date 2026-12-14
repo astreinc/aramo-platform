@@ -10,6 +10,9 @@ import { PrismaService } from '../prisma/prisma.service.js';
 //   countForSubject       the privacy data inventory (counts only)
 //   unenvelopedObjectKeys account deletion: the Sign-bucket keys of the tenant's never-sent
 //                         legacy renders (D-2), deleted by the caller BEFORE the rows
+//   envelopeObjectKeys    retention purge (A4-3a, v1.1): the Sign-bucket keys of the copied
+//                         files of the envelope's legacy documents, deleted by SignPurgeService
+//                         with the envelope's other objects BEFORE its database transaction
 //   eraseUnenveloped      account deletion: every never-sent (no envelope) archive row of the
 //                         tenant. The table's guard admits this DELETE only while the PERSONAL
 //                         tenant's Aramo Sign DELETION request is EXECUTING (migration
@@ -51,6 +54,19 @@ export class SignLegacyRenderArchiveRepository {
       SELECT sign_object_key AS k FROM "sign"."LegacyRenderRecord"
        WHERE tenant_id = ${tenant_id}::uuid AND envelope_document_id IS NULL AND sign_object_key IS NOT NULL
        ORDER BY sign_object_key`;
+    return rows.map((r) => r.k);
+  }
+
+  /**
+   * Documents Amendment A4-3a (v1.1) — the Sign-bucket keys of the copied files of every legacy
+   * document linked to one of the envelope's documents (the copies its retention purge removes).
+   */
+  async envelopeObjectKeys(tenant_id: string, envelope_id: string): Promise<string[]> {
+    const rows = await this.prisma.$queryRaw<Array<{ k: string }>>`
+      SELECT r.sign_object_key AS k FROM "sign"."LegacyRenderRecord" r
+        JOIN "sign"."EnvelopeDocument" d ON d.id = r.envelope_document_id AND d.tenant_id = r.tenant_id
+       WHERE r.tenant_id = ${tenant_id}::uuid AND d.envelope_id = ${envelope_id}::uuid AND r.sign_object_key IS NOT NULL
+       ORDER BY r.sign_object_key`;
     return rows.map((r) => r.k);
   }
 

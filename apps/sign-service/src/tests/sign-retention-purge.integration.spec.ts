@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import { ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
-import { EsignRepository, OutboxService, PrismaService, SignPurgeRepository, verifyEventChain } from '@aramo/sign';
+import { EsignRepository, OutboxService, PrismaService, SignLegacyRenderArchiveRepository, SignPurgeRepository, verifyEventChain } from '@aramo/sign';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
@@ -189,6 +189,26 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign retention an
     expect(await purge.execute(TENANT, meta.envelope_id, NO_OBJECTS)).toMatchObject({ status: 'executed', level: 'DOCUMENTS_AND_METADATA' });
     expect(await present(goneId)).toBe(0);
     await expect(db.query(`UPDATE "sign"."LegacyRenderRecord" SET archived_at = now() WHERE id = $1`, [keptId])).rejects.toThrow(/UPDATE is rejected/);
+  });
+
+  // Documents Amendment A4-3a (v1.1) — every Sign-group file has a Sign copy, an enveloped
+  // document's too: the archive row references it, and the purge finds it by the envelope.
+  it('A4-3a: an enveloped legacy file\'s copy is referenced by its archive row and listed for its envelope\'s purge', async () => {
+    const archive = new SignLegacyRenderArchiveRepository(prisma);
+    const { envelope_id } = await completed();
+    const other = await completed();
+    const ed = (await db.query(`SELECT id FROM "sign"."EnvelopeDocument" WHERE envelope_id = $1 LIMIT 1`, [envelope_id])).rows[0].id as string;
+    const doc = randomUUID();
+    const artifact = randomUUID();
+    const key = `tenants/${TENANT}/legacy-renders/${doc}/${artifact}`;
+    await db.query(
+      `INSERT INTO "sign"."LegacyRenderRecord" (id, tenant_id, legacy_table, legacy_document_id, envelope_document_id, sign_object_key, occurred_at, "row", row_md5)
+       SELECT $1, $2, 'DocumentArtifact', $3, $4, $5, now(), j, md5(j::text) FROM (SELECT jsonb_build_object('id', $1::text, 'tenant_id', $2::text, 'artifact_role', 'PREVIEW') AS j) x`,
+      [artifact, TENANT, doc, ed, key],
+    );
+    expect(await archive.envelopeObjectKeys(TENANT, envelope_id)).toEqual([key]);
+    expect(await archive.envelopeObjectKeys(TENANT, other.envelope_id)).toEqual([]);
+    expect(await archive.envelopeObjectKeys(randomUUID(), envelope_id)).toEqual([]);
   });
 
   it('a tampered event is never reported VERIFIED', async () => {

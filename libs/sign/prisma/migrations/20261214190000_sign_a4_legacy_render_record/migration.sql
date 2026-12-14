@@ -1,5 +1,7 @@
 -- Aramo-Documents-Service-Amendment-A4-Sign-Render-History-Moves-Into-Sign-v1_0-LOCKED A4-1 / A4-5
 -- (D-1 to D-4 = a) — sign."LegacyRenderRecord", Sign's archive of the pre-A2 render records.
+-- v1.1 (A4-3a) — every Sign-group file is copied into the Sign bucket, not only the never-enveloped
+-- renders: sign_object_key is set on any DocumentArtifact row whose file was copied.
 -- ADDITIVE ONLY: one new table, its guard function and triggers, and its grants. No existing
 -- object is changed and no existing row is touched.
 -- splitDdl-safe: no semicolons in comment lines, plain double-dollar quotes only.
@@ -15,9 +17,10 @@
 --                        document link, e.g. a prefixed idempotency key whose response names none)
 --   envelope_document_id the sign."EnvelopeDocument" that referenced the document or its revision
 --                        (the classifier's refDocs rule), else NULL
---   sign_object_key      D-2: for a DocumentArtifact of a document that NEVER became an envelope,
---                        the Sign-bucket key its PDF was copied to
---                        (tenants/<tenant>/legacy-renders/<legacy_document_id>/<artifact_id>)
+--   sign_object_key      D-2 / A4-3a: for a DocumentArtifact, the Sign-bucket key its file was
+--                        copied to (tenants/<tenant>/legacy-renders/<legacy_document_id>/<artifact_id>)
+--                        NULL when the file was not copied because Sign's retention had already
+--                        purged the envelope's documents (never re-introduced, A3 rule)
 --   occurred_at          the legacy row's own time (occurred_at, else created_at)
 --   row                  the full legacy row, every column, unchanged (to_jsonb)
 --   row_md5              md5 of the row's canonical text (jsonb text output), proven by verify
@@ -66,7 +69,7 @@ CREATE TABLE "sign"."LegacyRenderRecord" (
       jsonb_typeof("row") = 'object' AND ("row" ->> 'id') = "id"::text AND ("row" ->> 'tenant_id') = "tenant_id"::text),
     CONSTRAINT "LegacyRenderRecord_object_key_check" CHECK (
       "sign_object_key" IS NULL
-      OR ("legacy_table" = 'DocumentArtifact' AND "envelope_document_id" IS NULL
+      OR ("legacy_table" = 'DocumentArtifact' AND "legacy_document_id" IS NOT NULL
           AND "sign_object_key" = 'tenants/' || "tenant_id"::text || '/legacy-renders/' || "legacy_document_id"::text || '/' || "id"::text))
 );
 

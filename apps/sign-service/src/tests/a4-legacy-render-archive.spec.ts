@@ -8,6 +8,9 @@ import { SignTalentErasureRepository } from '@aramo/sign';
 import { isSignBucketKey, isSignLegacyRenderKey, isSignSourceKey, signLegacyRenderKey } from '../app/custody/sign-artifact-storage.config.js';
 import { EsignObjectStorageDocumentAdapter } from '../app/esign-object-storage-document.adapter.js';
 import { SignPrivacyExecutionService } from '../app/privacy/sign-privacy-execution.service.js';
+import { SignPurgeService } from '../app/retention/sign-purge.service.js';
+
+import { FakeSignS3, fakeStore } from './fixtures/fake-sign-s3.js';
 
 // Aramo-Documents-Service-Amendment-A4-Sign-Render-History-Moves-Into-Sign-v1_0-LOCKED — the Sign
 // side, without a database (the guard, the erasure deletes and the purge path run on real Postgres
@@ -18,6 +21,9 @@ import { SignPrivacyExecutionService } from '../app/privacy/sign-privacy-executi
 //               a Business member's request never touches the archive;
 //   A4-1        the talent-erasure contract erases the archived replay caches / outbox events in
 //               the same transaction (under its tenant lock), counted in the existing counters;
+//   A4-3a       (v1.1) every Sign-group file has a Sign copy, an enveloped document's too: the
+//               retention purge removes those copies with the envelope's own objects (every
+//               version, Object Lock honoured);
 //   A4-5        the one migration: additive, UPDATE / TRUNCATE rejected, DELETE only on the three
 //               existing paths, aramo_sign_rw the only group role.
 
@@ -229,5 +235,122 @@ describe('A4-5 — the one sign migration and the role script', () => {
     expect(verify).toContain(`unnest(ARRAY['aramo_ats_rw', 'aramo_auth_rw', 'aramo_platform_rw', 'aramo_org_rw', 'aramo_documents_rw', 'public'])`);
     expect(verify).toContain(`has_table_privilege(r, 'sign."LegacyRenderRecord"', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')`);
     expect(verify).toContain(`NOT has_table_privilege('aramo_sign_rw', 'sign."LegacyRenderRecord"', 'DELETE')`);
+  });
+});
+
+describe('A4-3a (v1.1) — the retention purge removes the copies of an envelope\'s legacy files', () => {
+  const NOW_P = new Date('2026-12-14T10:00:00.000Z');
+  const E = '00000000-0000-4000-8000-000000000004';
+  const A2 = '00000000-0000-4000-8000-000000000005';
+
+  it('the store deletes every version of each exact legacy key only, and refuses any other key', async () => {
+    const fake = new FakeSignS3();
+    const k1 = signLegacyRenderKey(T, D, A);
+    const sibling = signLegacyRenderKey(T, D, A2);
+    fake.seed(k1, Buffer.from('preview v1'));
+    fake.seed(k1, Buffer.from('preview v2'));
+    fake.seed(sibling, Buffer.from('other file'));
+    fake.seed(`${k1}0`, Buffer.from('a longer key sharing the prefix'));
+    const res = await fakeStore(fake).purgeLegacyRenderObjects([k1], { now: NOW_P });
+    expect(res).toMatchObject({ locked: [] });
+    expect(res.deleted.map((d) => d.key)).toEqual([k1, k1]);
+    expect(fake.current(k1)).toBeUndefined();
+    expect(fake.current(sibling)?.body.toString()).toBe('other file');
+    expect(fake.current(`${k1}0`)).toBeDefined();
+    for (const d of fake.callsOf('DeleteObjectCommand')) expect(d).not.toHaveProperty('BypassGovernanceRetention');
+    await expect(fakeStore(fake).purgeLegacyRenderObjects([`tenants/${T}/envelopes/${E}/source/${A}`])).rejects.toThrow(/not a Sign legacy render object key/);
+  });
+
+  it('a copy under an unexpired Object Lock is skipped and reported (R-16)', async () => {
+    const fake = new FakeSignS3();
+    const k1 = signLegacyRenderKey(T, D, A);
+    fake.seed(k1, Buffer.from('locked'), { retain_until: new Date('2030-01-01T00:00:00Z') });
+    const res = await fakeStore(fake).purgeLegacyRenderObjects([k1], { now: NOW_P });
+    expect(res.deleted).toEqual([]);
+    expect(res.locked.map((l) => l.key)).toEqual([k1]);
+  });
+
+  function engine(keys: string[], locked = false) {
+    const prev = process.env['SIGN_PURGE_ENABLED'];
+    process.env['SIGN_PURGE_ENABLED'] = '1';
+    const order: string[] = [];
+    const repo = {
+      retentionDue: vi.fn(async () => []),
+      allPartiesDeletedDue: vi.fn(async () => []),
+      dueForExecution: vi.fn(async () => [{ tenant_id: T, envelope_id: E, level: 'DOCUMENTS', reason: 'retention' }]),
+      execute: vi.fn(async (_t: string, _e: string, objects: { deleted: number }) => {
+        order.push(`execute:${objects.deleted}`);
+        return { status: 'executed' };
+      }),
+      markWaiting: vi.fn(async () => undefined),
+      integrationCopyDelivered: vi.fn(async () => null),
+    };
+    const store = {
+      enabled: true,
+      purgeEnvelopeObjects: vi.fn(async () => {
+        order.push('envelope_objects');
+        return { deleted: [{ key: 'source', version_id: 'v' }], locked: [] as Array<{ key: string; version_id: string; retain_until: Date }> };
+      }),
+      purgeLegacyRenderObjects: vi.fn(async (ks: string[]) => {
+        order.push('legacy_objects');
+        return locked
+          ? { deleted: [], locked: ks.map((key) => ({ key, version_id: 'v', retain_until: new Date('2030-01-01T00:00:00Z') })) }
+          : { deleted: ks.map((key) => ({ key, version_id: 'v' })), locked: [] };
+      }),
+    };
+    const archive = { envelopeObjectKeys: vi.fn(async () => keys) };
+    const svc = new SignPurgeService(repo as never, store as never, undefined, archive as never);
+    const restore = (): void => {
+      if (prev === undefined) delete process.env['SIGN_PURGE_ENABLED'];
+      else process.env['SIGN_PURGE_ENABLED'] = prev;
+    };
+    return { svc, repo, store, archive, order, restore };
+  }
+
+  it('at every level: the envelope\'s legacy copies go with its objects, before the database transaction', async () => {
+    const keys = [signLegacyRenderKey(T, D, A), signLegacyRenderKey(T, D, A2)];
+    const { svc, repo, store, archive, order, restore } = engine(keys);
+    try {
+      const r = await svc.run(NOW_P);
+      expect(r.executed).toBe(1);
+      expect(archive.envelopeObjectKeys).toHaveBeenCalledWith(T, E);
+      expect(store.purgeLegacyRenderObjects).toHaveBeenCalledWith(keys, { now: NOW_P });
+      expect(order).toEqual(['envelope_objects', 'legacy_objects', 'execute:3']);
+      expect(repo.markWaiting).not.toHaveBeenCalled();
+    } finally {
+      restore();
+    }
+  });
+
+  it('a locked copy makes the envelope wait like any locked object; no copies: no legacy call', async () => {
+    const locked = engine([signLegacyRenderKey(T, D, A)], true);
+    try {
+      const r = await locked.svc.run(NOW_P);
+      expect(r.waiting_lock).toBe(1);
+      expect(locked.repo.execute).not.toHaveBeenCalled();
+      expect(locked.repo.markWaiting).toHaveBeenCalledTimes(1);
+    } finally {
+      locked.restore();
+    }
+    const none = engine([]);
+    try {
+      await none.svc.run(NOW_P);
+      expect(none.store.purgeLegacyRenderObjects).not.toHaveBeenCalled();
+      expect(none.order).toEqual(['envelope_objects', 'execute:1']);
+    } finally {
+      none.restore();
+    }
+  });
+
+  it('the archive repository resolves inside the module that hosts SignPurgeService', () => {
+    const mod = readFileSync(resolve(ROOT, 'apps/sign-service/src/app/app.module.ts'), 'utf8');
+    const extra = /extraProviders: \[([\s\S]*?)\n {6}\],/.exec(mod)?.[1] ?? '';
+    expect(extra).toMatch(/SignLegacyRenderArchiveRepository,\s+SignPurgeService,/);
+  });
+
+  it('the migration admits a copied file\'s key on an enveloped document\'s artifact row too', () => {
+    const check = /CONSTRAINT "LegacyRenderRecord_object_key_check" CHECK \(([\s\S]*?)\n\);/.exec(MIGRATION)?.[1] ?? '';
+    expect(check).toContain(`"legacy_table" = 'DocumentArtifact' AND "legacy_document_id" IS NOT NULL`);
+    expect(check).not.toContain('envelope_document_id');
   });
 });

@@ -32,7 +32,8 @@ import {
 // Aramo-Sign-Retention-and-Purge-DocuSign-Parity-Directive-v0_1-LOCKED (ebd41d99) W3/W4 —
 // purgeEnvelopeObjects() is the ONLY call that names a version id on delete: it removes
 // every version (and delete marker) of one envelope's source/, executed/ and certificate/
-// objects. It never touches evidence/ (LD-3: the evidence snapshot is kept), never sends
+// objects. (Documents Amendment A4-3a: purgeLegacyRenderObjects() does the same, for the same
+// purge, to the envelope's pre-A2 render copies under legacy-renders/.) It never touches evidence/ (LD-3: the evidence snapshot is kept), never sends
 // BypassGovernanceRetention, and skips a version whose Object Lock retain-until is still
 // in the future (reported as locked; R-16).
 
@@ -239,47 +240,68 @@ export class SignArtifactStore {
     envelope_id: string,
     opts: { kinds: PurgeObjectKind[]; now?: Date },
   ): Promise<EnvelopeObjectPurgeResult> {
-    const config = this.requireConfig();
+    this.requireConfig();
     const now = opts.now ?? new Date();
     const base = signEnvelopeKeyPrefix(tenant_id, envelope_id);
     const result: EnvelopeObjectPurgeResult = { deleted: [], locked: [] };
     for (const kind of opts.kinds) {
       if (!PURGE_KINDS.includes(kind)) throw new Error(`not a purgeable Sign object kind: ${String(kind)}`);
-      const prefix = `${base}${kind}/`;
-      let keyMarker: string | undefined;
-      let versionMarker: string | undefined;
-      do {
-        const page = await this.client().send(
-          new ListObjectVersionsCommand({
-            Bucket: config.bucket,
-            Prefix: prefix,
-            ...(keyMarker !== undefined ? { KeyMarker: keyMarker } : {}),
-            ...(versionMarker !== undefined ? { VersionIdMarker: versionMarker } : {}),
-          }),
-        );
-        const entries = [
-          ...(page.Versions ?? []).map((v) => ({ key: v.Key, version_id: v.VersionId, marker: false })),
-          ...(page.DeleteMarkers ?? []).map((m) => ({ key: m.Key, version_id: m.VersionId, marker: true })),
-        ];
-        for (const e of entries) {
-          if (e.key === undefined || e.version_id === undefined || !e.key.startsWith(prefix)) continue;
-          if (!e.marker) {
-            const retain_until = await this.versionRetainUntil(e.key, e.version_id);
-            if (retain_until !== null && retain_until.getTime() > now.getTime()) {
-              result.locked.push({ key: e.key, version_id: e.version_id, retain_until });
-              continue;
-            }
-          }
-          await this.client().send(new DeleteObjectCommand({ Bucket: config.bucket, Key: e.key, VersionId: e.version_id }));
-          result.deleted.push({ key: e.key, version_id: e.version_id });
-        }
-        const truncated = page.IsTruncated === true;
-        keyMarker = truncated ? page.NextKeyMarker : undefined;
-        versionMarker = truncated ? page.NextVersionIdMarker : undefined;
-        if (truncated && keyMarker === undefined) throw new Error('sign artifact listing truncated without a continuation marker');
-      } while (keyMarker !== undefined);
+      await this.purgeVersions(`${base}${kind}/`, (key) => key.startsWith(`${base}${kind}/`), now, result);
     }
     return result;
+  }
+
+  /**
+   * Documents Amendment A4-3a (v1.1) — the Sign-bucket copies of an envelope's pre-A2 render files
+   * (tenants/<t>/legacy-renders/<doc>/<artifact>, referenced by its sign."LegacyRenderRecord" rows)
+   * go with the envelope's documents, exactly like its source/executed/certificate objects: every
+   * version and delete marker of each EXACT key, by version id, never a bypass, a version under an
+   * unexpired Object Lock skipped and reported (R-16). Idempotent.
+   */
+  async purgeLegacyRenderObjects(keys: string[], opts: { now?: Date } = {}): Promise<EnvelopeObjectPurgeResult> {
+    const now = opts.now ?? new Date();
+    const result: EnvelopeObjectPurgeResult = { deleted: [], locked: [] };
+    for (const key of keys) {
+      if (!isSignLegacyRenderKey(key)) throw new Error('not a Sign legacy render object key');
+      await this.purgeVersions(key, (k) => k === key, now, result);
+    }
+    return result;
+  }
+
+  private async purgeVersions(prefix: string, owns: (key: string) => boolean, now: Date, result: EnvelopeObjectPurgeResult): Promise<void> {
+    const config = this.requireConfig();
+    let keyMarker: string | undefined;
+    let versionMarker: string | undefined;
+    do {
+      const page = await this.client().send(
+        new ListObjectVersionsCommand({
+          Bucket: config.bucket,
+          Prefix: prefix,
+          ...(keyMarker !== undefined ? { KeyMarker: keyMarker } : {}),
+          ...(versionMarker !== undefined ? { VersionIdMarker: versionMarker } : {}),
+        }),
+      );
+      const entries = [
+        ...(page.Versions ?? []).map((v) => ({ key: v.Key, version_id: v.VersionId, marker: false })),
+        ...(page.DeleteMarkers ?? []).map((m) => ({ key: m.Key, version_id: m.VersionId, marker: true })),
+      ];
+      for (const e of entries) {
+        if (e.key === undefined || e.version_id === undefined || !owns(e.key)) continue;
+        if (!e.marker) {
+          const retain_until = await this.versionRetainUntil(e.key, e.version_id);
+          if (retain_until !== null && retain_until.getTime() > now.getTime()) {
+            result.locked.push({ key: e.key, version_id: e.version_id, retain_until });
+            continue;
+          }
+        }
+        await this.client().send(new DeleteObjectCommand({ Bucket: config.bucket, Key: e.key, VersionId: e.version_id }));
+        result.deleted.push({ key: e.key, version_id: e.version_id });
+      }
+      const truncated = page.IsTruncated === true;
+      keyMarker = truncated ? page.NextKeyMarker : undefined;
+      versionMarker = truncated ? page.NextVersionIdMarker : undefined;
+      if (truncated && keyMarker === undefined) throw new Error('sign artifact listing truncated without a continuation marker');
+    } while (keyMarker !== undefined);
   }
 
   /** The version's Object Lock retain-until, or null when it carries none. */

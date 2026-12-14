@@ -319,6 +319,9 @@ import { StripeConnectPaymentProvider } from './payments/stripe-connect-payment.
         // Retention and Purge directive (ebd41d99) — DocuSign-parity retention and purge.
         // DARK unless SIGN_PURGE_ENABLED=1 (writes refused, worker not scheduled).
         SignPurgeRepository,
+        // Documents Amendment A4-3a (v1.1) — SignPurgeService (this module) purges the copies of an
+        // envelope's pre-A2 render files: the archive repository must resolve HERE (it is @Optional).
+        SignLegacyRenderArchiveRepository,
         SignPurgeService,
         SignPurgeWorker,
         // Feature-Parity §1.10 — branding store + the applied-branding service (signing pages,

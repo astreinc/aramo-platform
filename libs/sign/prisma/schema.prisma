@@ -1995,7 +1995,7 @@ model SignSharePointFiledCopy {
 /// written once by the A3-6 cut-over copy job (tools/documents-a3-cutover). Append-only: a DB trigger
 /// rejects UPDATE / TRUNCATE, and admits DELETE only inside Sign's retention purge, account deletion
 /// or talent-erasure contract (migration 20261214190000_sign_a4_legacy_render_record). No UI or API
-/// reads it (D-3). sign_object_key (D-2): the Sign-bucket copy of a never-enveloped render's PDF.
+/// reads it (D-3). sign_object_key (D-2 / A4-3a v1.1): the Sign-bucket copy of the artifact's file.
 model LegacyRenderRecord {
   id                   String   @db.Uuid
   tenant_id            String   @db.Uuid
