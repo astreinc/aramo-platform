@@ -296,8 +296,22 @@ export function signTemplateStateHandlers(withClient: WithClient): Record<string
         );
         await c.query(`DELETE FROM documents."TenantTemplateSelection" WHERE "tenant_id" = $1::uuid`, [PERSONAL]);
         await c.query(`UPDATE documents."DocumentTemplate" SET "current_version_id" = NULL WHERE "tenant_id" = $1::uuid`, [PERSONAL]);
-        await c.query(`DELETE FROM documents."TemplateVersion" WHERE "tenant_id" = $1::uuid`, [PERSONAL]);
-        await c.query(`DELETE FROM documents."DocumentTemplate" WHERE "tenant_id" = $1::uuid`, [PERSONAL]);
+        // Documents A3-2 — an activated TemplateVersion is never deleted (template_version_never_delete_activated).
+        // This reset is test-fixture teardown, not a product path: the Personal account's adopted copies
+        // (and the copy the state below seeds) must go so every interaction starts with nothing adopted.
+        // Only that one trigger is set aside, inside one transaction (ALTER TABLE is transactional), so
+        // every FK and every other trigger still applies and the guard is back before COMMIT.
+        await c.query('BEGIN');
+        try {
+          await c.query(`ALTER TABLE documents."TemplateVersion" DISABLE TRIGGER template_version_never_delete_activated`);
+          await c.query(`DELETE FROM documents."TemplateVersion" WHERE "tenant_id" = $1::uuid`, [PERSONAL]);
+          await c.query(`ALTER TABLE documents."TemplateVersion" ENABLE TRIGGER template_version_never_delete_activated`);
+          await c.query(`DELETE FROM documents."DocumentTemplate" WHERE "tenant_id" = $1::uuid`, [PERSONAL]);
+          await c.query('COMMIT');
+        } catch (e) {
+          await c.query('ROLLBACK');
+          throw e;
+        }
         await c.query(
           `INSERT INTO identity."User" (id, email, display_name, tenant_id, updated_at) VALUES ($1::uuid, 'pact-tp7-owner@example.test', 'Pat Pact', $2::uuid, now()) ON CONFLICT (id) DO NOTHING`,
           [OWNER, PERSONAL],
