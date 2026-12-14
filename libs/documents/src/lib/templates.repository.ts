@@ -237,7 +237,9 @@ export interface CreateVersionInput {
   render_schema_version: string;
   field_schema?: unknown;
   binding_schema?: unknown;
-  source_artifact_id?: string;
+  // A3-2 — an UPLOADED_PDF source is a SOURCE_PDF TemplateAsset of the tenant (documents bucket), never
+  // an ATS artifact.
+  source_template_asset_id?: string;
   effective_from?: Date;
   // Slice 1 B1 — admin-only notes (≤500; never rendered). Caller validates.
   internal_notes?: string | null;
@@ -842,6 +844,12 @@ export class TemplatesRepository {
   }
 
   // ── Versions ─────────────────────────────────────────────────────────────
+  // A3-2 — true when `asset_id` is one of this tenant's SOURCE_PDF template assets.
+  async isTenantSourceAsset(tenant_id: string, asset_id: string): Promise<boolean> {
+    const row = await this.prisma.templateAsset.findFirst({ where: { id: asset_id, tenant_id, asset_kind: 'SOURCE_PDF' }, select: { id: true } });
+    return row !== null;
+  }
+
   async createVersion(input: CreateVersionInput) {
     const { tenant_id, ...rest } = input;
     return this.createVersionFor(tenantOwner(tenant_id), rest);
@@ -876,7 +884,7 @@ export class TemplatesRepository {
           render_schema_version: input.render_schema_version,
           field_schema: (input.field_schema ?? undefined) as never,
           binding_schema: (input.binding_schema ?? undefined) as never,
-          source_artifact_id: input.source_artifact_id ?? null,
+          source_template_asset_id: input.source_template_asset_id ?? null,
           effective_from: input.effective_from ?? null,
           internal_notes: input.internal_notes ?? null,
           based_on_platform_version_id: input.based_on_platform_version_id ?? null,
@@ -910,7 +918,7 @@ export class TemplatesRepository {
           render_schema_version: input.render_schema_version,
           field_schema: (input.field_schema ?? undefined) as never,
           binding_schema: (input.binding_schema ?? undefined) as never,
-          source_artifact_id: input.source_artifact_id ?? null,
+          source_template_asset_id: input.source_template_asset_id ?? null,
           effective_from: input.effective_from ?? null,
           internal_notes: input.internal_notes ?? null,
           // TEMPLATE-SYNC-1 S-2 — a draft with copied field rows keeps its master lineage too.
@@ -1524,11 +1532,9 @@ export class TemplatesRepository {
       const reasons: TemplateInUseReason[] = [];
       if (t.status !== 'DRAFT' || t.current_version_id !== null || versions.some((v) => v.status !== 'DRAFT')) reasons.push('published');
       if ((await tx.tenantTemplateSelection.count({ where: { template_id: t.id } })) > 0) reasons.push('selection');
-      if (versionIds.length > 0) {
-        const docs = await tx.document.count({ where: { template_version_id: { in: versionIds } } });
-        const revisions = await tx.documentRevision.count({ where: { template_version_id: { in: versionIds } } });
-        if (docs + revisions > 0) reasons.push('documents');
-      }
+      // A3-2 — no ATS row is counted here (documents-service reads no ATS data). A document can only
+      // be made from an ACTIVE version, and a version that was ever activated makes the template
+      // 'published' above; the DB refuses deleting such a version (template_version_never_delete_activated).
       const adopted = await tx.documentTemplate.count({
         where: {
           OR: [

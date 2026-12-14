@@ -1174,10 +1174,11 @@ services:
       # JWT verification (JwtAuthGuard) for the admin-host and tenant-host template routes.
       - AUTH_AUDIENCE
       - AUTH_PUBLIC_KEY
-      # The documents object storage (template assets, tenant logos, fixed-form PDFs, the Aramo Sign
-      # template render) — the same bucket ats-service uses (the bucket / IAM split is a later
-      # Terraform step, directive §3).
-      - S3_RESUME_BUCKET
+      # Documents-Service Amendment A3-2 / D-4 (LOCKED) — documents-service's OWN bucket (template
+      # assets, tenant logos, fixed-form PDFs), never the ATS bucket. The object-storage lib reads its
+      # bucket name from S3_RESUME_BUCKET, so inside THIS container that name carries DOCUMENTS_BUCKET.
+      # Unset ⇒ compose refuses to start the service (no silent fallback to the ATS bucket).
+      - S3_RESUME_BUCKET=${DOCUMENTS_BUCKET:?DOCUMENTS_BUCKET must be set (A3-2, documents-service bucket)}
       - S3_ENDPOINT
       - ARAMO_ENV
       - AWS_REGION

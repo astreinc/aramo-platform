@@ -6,7 +6,6 @@ import { PrismaService } from './prisma/prisma.service.js';
 import { FIXED_FORM_SCHEMA_V1, type FixedFormField } from './fixed-forms.js';
 import { templateContentFingerprint, templateFieldSettingColumns } from './templates.repository.js';
 import {
-  DocumentNotFoundError,
   TemplateDraftAlreadyExistsError,
   TemplateImmutableError,
   TemplateNotFoundError,
@@ -320,67 +319,5 @@ export class FixedFormsRepository {
       update: { hidden: input.hidden, updated_by: input.updated_by, updated_at: new Date() },
     });
     return prior?.hidden ?? false;
-  }
-
-  // ── Sign (§7.4) ─────────────────────────────────────────────────────────────
-
-  /**
-   * Freeze the stored PDF (with any prefilled values printed) as the Document's FROZEN
-   * revision + RENDERED_UNSIGNED artifact, pinned to the exact template version. The bytes
-   * are already stored (storage_key) — one transaction, like RenderService.generateRevision.
-   */
-  async writeFrozenRevision(input: {
-    tenant_id: string;
-    document_id: string;
-    template_version_id: string;
-    storage_key: string;
-    sha256: string;
-    byte_size: number;
-    render_manifest: unknown;
-    actor_id: string;
-  }) {
-    const doc = await this.prisma.document.findFirst({ where: { tenant_id: input.tenant_id, id: input.document_id } });
-    if (doc === null) throw new DocumentNotFoundError(input.document_id);
-    return this.prisma.$transaction(async (tx) => {
-      const last = await tx.documentRevision.findFirst({
-        where: { tenant_id: input.tenant_id, document_id: input.document_id },
-        orderBy: { revision_number: 'desc' },
-      });
-      const revisionId = randomUUID();
-      await tx.documentRevision.create({
-        data: {
-          id: revisionId,
-          tenant_id: input.tenant_id,
-          document_id: input.document_id,
-          revision_number: (last?.revision_number ?? 0) + 1,
-          template_version_id: input.template_version_id,
-          render_manifest: JSON.parse(JSON.stringify(input.render_manifest ?? null)) as never,
-          content_sha256: input.sha256,
-          mime_type: 'application/pdf',
-          byte_size: input.byte_size,
-          status: 'FROZEN',
-          created_by: input.actor_id,
-          frozen_at: new Date(),
-        },
-      });
-      await tx.documentArtifact.create({
-        data: {
-          id: randomUUID(),
-          tenant_id: input.tenant_id,
-          revision_id: revisionId,
-          document_id: input.document_id,
-          artifact_role: 'RENDERED_UNSIGNED',
-          storage_provider: 'aramo-s3',
-          storage_locator: input.storage_key,
-          mime_type: 'application/pdf',
-          byte_size: input.byte_size,
-          sha256: input.sha256,
-          immutability_state: 'FROZEN',
-          retention_class: 'DOCUMENT_RENDER',
-          created_by: input.actor_id,
-        },
-      });
-      return { revision_id: revisionId };
-    });
   }
 }

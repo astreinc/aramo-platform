@@ -58,7 +58,7 @@ export function documentTypeErrorText(e: unknown, fallback: string): string {
     case 'live_default':
       return 'A published Aramo default of this type is live. Withdraw it before retiring the type.';
     case 'in_use':
-      return 'Templates or documents use this type, so it can’t be deleted. Retire it instead.';
+      return 'Templates use this type, so it can’t be deleted. Retire it instead.';
     case 'seeded':
       return 'Seeded document types can’t be deleted. Retire it instead.';
     case 'products_required':

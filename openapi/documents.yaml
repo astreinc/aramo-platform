@@ -2304,6 +2304,11 @@ components:
         source_artifact_id:
           type: [string, 'null']
           format: uuid
+          description: Legacy pointer (A3-2); never written. See source_template_asset_id.
+        source_template_asset_id:
+          type: [string, 'null']
+          format: uuid
+          description: The UPLOADED_PDF source, a SOURCE_PDF template asset in the documents bucket (A3-2).
         activated_at:
           type: [string, 'null']
           format: date-time
@@ -2919,9 +2924,10 @@ components:
         binding_schema:
           type: object
           additionalProperties: true
-        source_artifact_id:
+        source_template_asset_id:
           type: string
           format: uuid
+          description: One of the tenant's SOURCE_PDF template assets (A3-2; replaces source_artifact_id).
     AddFieldRequest:
       type: object
       required:

@@ -197,9 +197,8 @@ export class PlatformDocumentTypesRepository {
     });
   }
 
-  // DELETE :id — only a type created in Platform Admin (system_defined false) that nothing
-  // references: no template of any owner (§4.3), and — because the foreign keys RESTRICT —
-  // no Document, requirement or selection either.
+  // DELETE :id — only a type created in Platform Admin (system_defined false) that no template
+  // of any owner (§4.3) and no selection references.
   async delete(id: string, beforeWrite?: Hook<{ type: PlatformDocumentTypeRow }>): Promise<void> {
     await this.prisma.$transaction(async (tx) => {
       await this.lock(tx, id);
@@ -207,11 +206,12 @@ export class PlatformDocumentTypesRepository {
       if (isSystemLockedType(id)) throw new DocumentTypeConflictError(id, 'system_locked');
       if (t.system_defined) throw new DocumentTypeConflictError(id, 'seeded');
       const templates = await tx.documentTemplate.count({ where: { document_type_id: id } });
-      const documents = await tx.document.count({ where: { document_type_id: id } });
-      const requirements = await tx.documentRequirement.count({ where: { document_type_id: id } });
+      // A3-2 — ATS documents and requirements are not counted (documents-service reads no ATS row).
+      // A type with any template is refused here and by DocumentTemplate_document_type_id_fkey (RESTRICT),
+      // and a template whose version was ever activated is never deleted.
       const selections = await tx.tenantTemplateSelection.count({ where: { document_type_id: id } });
-      if (templates + documents + requirements + selections > 0) {
-        throw new DocumentTypeConflictError(id, 'in_use', { templates, documents, requirements, selections });
+      if (templates + selections > 0) {
+        throw new DocumentTypeConflictError(id, 'in_use', { templates, selections });
       }
       if (beforeWrite !== undefined) await beforeWrite({ type: t });
       await tx.documentType.delete({ where: { id } });

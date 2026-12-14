@@ -158,7 +158,8 @@ interface CreateVersionBody {
   render_schema_version: string;
   field_schema?: unknown;
   binding_schema?: unknown;
-  source_artifact_id?: string;
+  // A3-2 — one of the tenant's SOURCE_PDF template assets (replaces source_artifact_id, an ATS artifact id).
+  source_template_asset_id?: string;
 }
 
 // DOC-TEMPLATE-ADMIN-RTR-1 (§9) — DRAFT content update. Only the editable content is
@@ -482,13 +483,20 @@ export class DocumentTemplatesController {
           });
         }
       }
+      if (body.source_template_asset_id !== undefined) {
+        validate(
+          typeof body.source_template_asset_id === 'string' && (await this.repo.isTenantSourceAsset(auth.tenant_id, body.source_template_asset_id)),
+          'source_template_asset_id must be one of your source PDF template assets',
+          requestId,
+        );
+      }
       return await this.repo.createVersion({
         tenant_id: auth.tenant_id,
         template_id: templateId,
         render_schema_version: body.render_schema_version,
         field_schema,
         binding_schema: body.binding_schema,
-        source_artifact_id: body.source_artifact_id,
+        source_template_asset_id: body.source_template_asset_id,
         based_on_platform_version_id: current?.based_on_platform_version_id ?? null,
         created_by: auth.sub,
       });

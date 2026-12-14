@@ -117,7 +117,9 @@ export class TemplateProductRequiredError extends Error {
 // TEMPLATE-PRODUCT-1 §3.2 — an Aramo (PLATFORM) template can be deleted only while it has
 // never been published and nothing references it. reasons names every failed condition
 // (published | selection | documents | adopted). Mapped to 409 TEMPLATE_IN_USE.
-export type TemplateInUseReason = 'published' | 'selection' | 'documents' | 'adopted';
+// A3-2 — 'documents' (ATS rows made from the template) is no longer a reason: a version that was ever
+// activated is never deleted, which 'published' already refuses.
+export type TemplateInUseReason = 'published' | 'selection' | 'adopted';
 
 export class TemplateInUseError extends Error {
   constructor(

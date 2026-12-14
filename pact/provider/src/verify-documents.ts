@@ -127,6 +127,9 @@ const DOCUMENTS_SERVICE_MIGRATIONS = [
   'libs/documents/prisma/migrations/20261125120000_template_sync_1_master_lineage/migration.sql',
   // R-2 — documents-service's own template audit table (Studio adopt / create write it).
   'libs/documents/prisma/migrations/20261214150000_documents_template_audit/migration.sql',
+  // Amendment A3-2 — TemplateVersion.source_template_asset_id (a new returned column), the dropped FK
+  // into the ATS's DocumentArtifact and the never-delete-activated guard.
+  'libs/documents/prisma/migrations/20261214170000_documents_a3_templates_only/migration.sql',
 ].map((p) => resolve(ROOT, p));
 
 // Consumer sign-service (pact/consumers/sign-source-consumer: template-library + template-studio).

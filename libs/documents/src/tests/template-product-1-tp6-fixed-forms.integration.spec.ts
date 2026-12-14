@@ -25,7 +25,7 @@ import {
 //        the shared activatePlatformVersion (preview gate + TP-1 tag check);
 //   §7.3 a fixed form is never adopted; the published forms a tenant sees (product filter,
 //        withdrawal in effect excluded); TenantTemplateVisibility Hide / Show (default shown);
-//   §7.4 the frozen revision of a Sign "Use", pinned to the exact version;
+//   A3-2 an activated version is never deleted (the §7.4 ATS-table writer is retired);
 // and an idempotent re-run of both migrations. Skipped unless ARAMO_RUN_INTEGRATION=1.
 
 const ROOT = resolve(__dirname, '../../../..');
@@ -222,30 +222,14 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('TEMPLATE-PRODUCT-
     expect(await forms.listPublishedFixedForms({ now: new Date(), products: ['ats'] })).toEqual([]);
   });
 
-  it('§7.4 the frozen revision of a Sign "Use" is pinned to the exact version', async () => {
+  // A3-2 — the §7.4 frozen-revision writer (an ATS-table write) is gone: Sign stores its own copy
+  // (A2). What documents-service guarantees instead: a version that was ever activated is never deleted.
+  it('A3-2 — an activated fixed-form version is never deleted (DB guard)', async () => {
     const [form] = await forms.listPublishedFixedForms({ now: new Date(), products: ['sign'] });
     expect(form).toBeDefined();
-    const docId = randomUUID();
-    await db.query(
-      `INSERT INTO "documents"."Document" (id, tenant_id, document_type_id, template_version_id, title, status, execution_mode, source_kind, created_by)
-       VALUES ($1, $2, $3, NULL, 'Form I-9', 'DRAFT', 'SINGLE_SIGNATURE', 'TEMPLATE_GENERATED', $4)`,
-      [docId, TENANT, form!.type.id, ACTOR],
-    );
-    await forms.writeFrozenRevision({
-      tenant_id: TENANT,
-      document_id: docId,
-      template_version_id: form!.version.id,
-      storage_key: `documents/${TENANT}/${docId}/rendered/${SHA}.pdf`,
-      sha256: SHA,
-      byte_size: 1024,
-      render_manifest: { fixed_form: { template_id: form!.template.id, source_sha256: SHA, prefilled_keys: [] } },
-      actor_id: ACTOR,
-    });
-    const rev = await db.query(`SELECT status, template_version_id, content_sha256, frozen_at FROM "documents"."DocumentRevision" WHERE document_id = $1`, [docId]);
-    expect(rev.rows).toEqual([expect.objectContaining({ status: 'FROZEN', template_version_id: form!.version.id, content_sha256: SHA })]);
-    expect(rev.rows[0].frozen_at).not.toBeNull();
-    const art = await db.query(`SELECT artifact_role, immutability_state FROM "documents"."DocumentArtifact" WHERE document_id = $1`, [docId]);
-    expect(art.rows).toEqual([{ artifact_role: 'RENDERED_UNSIGNED', immutability_state: 'FROZEN' }]);
+    await expect(db.query(`DELETE FROM "documents"."TemplateVersion" WHERE id = $1`, [form!.version.id])).rejects.toThrow(/never deleted/);
+    const still = await db.query(`SELECT 1 FROM "documents"."TemplateVersion" WHERE id = $1`, [form!.version.id]);
+    expect(still.rowCount).toBe(1);
   });
 
   // FIELD-PARITY-1 P1-3 — the Sign field settings are written with a DRAFT's layout, and a new
