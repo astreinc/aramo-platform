@@ -334,7 +334,8 @@ describe('DocumentTemplatesHttpAdapter — the signed Documents channel', () => 
   let fetchMock: ReturnType<typeof vi.fn>;
   beforeEach(() => {
     process.env['SIGN_WEBHOOK_SIGNING_SECRET'] = 'unit-secret';
-    process.env['DOCUMENTS_API_URL'] = 'http://core.test';
+    // Phase 4a R-5 — the template adapters read DOCUMENTS_SERVICE_URL (documents-service).
+    process.env['DOCUMENTS_SERVICE_URL'] = 'http://core.test';
     fetchMock = vi.fn(async () => new Response(JSON.stringify(RENDERED), { status: 201 }));
     vi.stubGlobal('fetch', fetchMock);
   });
