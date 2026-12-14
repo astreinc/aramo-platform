@@ -10,14 +10,15 @@
 //                assets, pending source_artifact_id conversions, objects and bytes per destination
 //                bucket, missing ATS routes, blockers (classification conflicts, erased-talent refs),
 //                and (Amendment A4-2) sign_group_archive: the Sign-group rows per table, the archive
-//                rows already written / still to write, the never-enveloped render objects and bytes.
+//                rows already written / still to write, the Sign-group file objects and bytes (A4-3a: an
+//                enveloped document's files too; a purged envelope's counted, never copied).
 //   --dry-run    the whole row copy (ATS rows, template-asset conversions, Sign row conversions,
 //                routes) inside ONE transaction, then ROLLBACK; prints the object plan (source
 //                bucket/key -> destination bucket/key, size, expected SHA-256). No object is read
 //                or written; no bucket setting is needed.
 //   --copy       idempotent and resumable (see cutover.lib.ts "Resume store"). Order: ATS rows (FK
 //                order) -> Sign-group rows into sign."LegacyRenderRecord" (A4-2, FK order) -> the
-//                never-enveloped Sign render PDFs into the Sign bucket (A4-3) -> template assets +
+//                Sign-group files into the Sign bucket (A4-3 / A4-3a) -> template assets +
 //                source_artifact_id conversions -> Sign objects + row conversion -> missing routes.
 //                Exit 1 when any item failed (re-run is safe).
 //   --verify     row counts + ordered md5 per table, every Sign and template object downloaded and
@@ -27,13 +28,13 @@
 //                "EnvelopeDocument_owned_only_check". Writes the verify record (--record, 0600):
 //                its run_id, the source-side inventory digest and the delete plan. Exit 1 if any
 //                check failed.
-//   --delete     refuses unless --record is a PASSED version-2 verify record carrying a passed
+//   --delete     refuses unless --record is a PASSED version-3 verify record carrying a passed
 //                sign_group_archived and sign_legacy_render_objects (A4-4), whose inventory digest
 //                equals the live one AND env DOCUMENTS_A3_DELETE_AUTHORIZED=<the record's run_id> (PO
 //                authorization). Under its locks it re-proves the archive (STALE_ARCHIVE otherwise),
 //                deletes every row of the 10 moving `documents` tables in one transaction, then the
-//                moved objects in the ATS bucket (Sign-class renders, a never-enveloped one only once
-//                its Sign copy hashes right, template assets, legacy esign/source sources; never an
+//                moved objects in the ATS bucket (every Sign-group file only once its Sign copy
+//                hashes right, a purged envelope's without a copy, template assets, legacy esign/source sources; never an
 //                ATS-class artifact).
 //
 // Environment: DATABASE_URL (operator/owner login: reaches documents, ats_documents, sign,

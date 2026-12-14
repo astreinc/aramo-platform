@@ -25,6 +25,11 @@
 // an envelope is copied into the Sign bucket under the tenant (D-2, signLegacyRenderKey) and referenced
 // from its archive row. --verify proves both (sign_group_archived, sign_legacy_render_objects); --delete
 // refuses without them and re-proves the archive under its locks before the append-only switch (A4-4).
+// A4 v1.1 (A4-3a): EVERY Sign-group DocumentArtifact file is copied into the Sign bucket under the same
+// key layout, an enveloped document's too (previews, attachments, every role), and referenced from its
+// archive row; --delete removes no Sign-group object without its verified copy. The one exception is a
+// file whose linked envelope Sign's retention already purged (purge_state EXECUTED): never re-introduced,
+// counted as purged, and deleted without a copy (the A3 rule).
 //
 // Resume store: none of its own. The destination tables are the cursor: every row insert is
 // INSERT … ON CONFLICT DO NOTHING, every conversion is an UPDATE guarded by the row's old state,
@@ -47,8 +52,11 @@ export const RECORD_KIND = 'aramo.documents-a3-cutover.verify-record';
 export const SOURCE_ARTIFACT_ROLES = ['RENDERED_UNSIGNED', 'SOURCE_UPLOAD'] as const;
 export const OWNED_ONLY_CONSTRAINT = 'EnvelopeDocument_owned_only_check';
 export const VALIDATE_CONSTRAINT_SQL = `ALTER TABLE "sign"."EnvelopeDocument" VALIDATE CONSTRAINT "${OWNED_ONLY_CONSTRAINT}"`;
-/** A4: the verify record version --delete accepts (A3 records carry no sign_group_archived proof). */
-export const RECORD_VERSION = 2;
+/**
+ * A4: the verify record version --delete accepts (A3 records carry no sign_group_archived proof;
+ * A4 v1.0 records (2) no copy of an enveloped document's files, A4-3a).
+ */
+export const RECORD_VERSION = 3;
 /** A4-2 / A4-3: the checks --delete requires, present and passed, in the verify record. */
 export const SIGN_GROUP_ARCHIVED_CHECK = 'sign_group_archived';
 export const SIGN_LEGACY_RENDER_OBJECTS_CHECK = 'sign_legacy_render_objects';
@@ -443,15 +451,20 @@ export function routePlan(s: SourceSnapshot, c: Classification): RouteItem[] {
   return [...best.values()].map((b) => b.item).sort((a, b) => a.envelope_id.localeCompare(b.envelope_id));
 }
 
-// ── A4: the Sign group's archive (sign."LegacyRenderRecord") and its never-enveloped renders ──
+// ── A4: the Sign group's archive (sign."LegacyRenderRecord") and the copies of its files (A4-3, A4-3a) ──
 
 export interface ArchiveItem {
   table: MovingTable;
   id: string;
   legacy_document_id: string | null;
   envelope_document_id: string | null;
-  /** D-2: the Sign-bucket copy of a never-enveloped render (DocumentArtifact rows only). */
+  /** D-2 / A4-3a: the Sign-bucket copy of the artifact's file (DocumentArtifact rows only; null when purged). */
   sign_object_key: string | null;
+  /**
+   * A4-3a: a file whose envelope Sign purged AFTER the copy keeps the key its archive row was
+   * written with (the row is append-only); verify accepts it as well as null.
+   */
+  purged_sign_object_key?: string;
 }
 
 /**
@@ -473,9 +486,22 @@ export function envelopeDocumentByDocument(s: SourceSnapshot): Map<string, strin
   return out;
 }
 
+/**
+ * A4-3a: the documents whose linked EnvelopeDocument (envelopeDocumentByDocument, the archive row's
+ * envelope_document_id) belongs to an envelope Sign's retention purged (purge_state EXECUTED): their
+ * files are gone from Sign by design and are never re-introduced.
+ */
+export function purgedDocuments(s: SourceSnapshot): Set<string> {
+  const purgedEd = new Set(s.envelopeDocuments.filter((e) => e.purged).map((e) => e.id));
+  const out = new Set<string>();
+  for (const [doc, ed] of envelopeDocumentByDocument(s)) if (purgedEd.has(ed)) out.add(doc);
+  return out;
+}
+
 /** A4-2 (D-1, D-4): one archive row per Sign-group row of every moving table, in copy (FK) order. */
 export function archivePlan(s: SourceSnapshot, c: Classification): ArchiveItem[] {
   const env = envelopeDocumentByDocument(s);
+  const purged = purgedDocuments(s);
   const docOf = new Map<string, string | null>();
   const tenantOfDoc = new Map(s.documents.map((d) => [d.id, d.tenant_id]));
   const signDoc = (d: string | null): string | null => (d !== null && c.signDocuments.has(d) ? d : null);
@@ -494,12 +520,18 @@ export function archivePlan(s: SourceSnapshot, c: Classification): ArchiveItem[]
       const legacy_document_id = docOf.get(`${table}:${id}`) ?? null;
       const envelope_document_id = legacy_document_id !== null ? (env.get(legacy_document_id) ?? null) : null;
       let sign_object_key: string | null = null;
-      if (table === 'DocumentArtifact' && legacy_document_id !== null && envelope_document_id === null) {
+      let purged_sign_object_key: string | undefined;
+      if (table === 'DocumentArtifact' && legacy_document_id !== null) {
+        // A4-3a: every Sign-group file, enveloped or not; a purged envelope's file gets no copy.
         const a = artifacts.get(id);
         const tenant = a?.tenant_id ?? tenantOfDoc.get(legacy_document_id);
-        if (tenant !== undefined) sign_object_key = signLegacyRenderKey(tenant, legacy_document_id, id);
+        if (tenant !== undefined) {
+          const key = signLegacyRenderKey(tenant, legacy_document_id, id);
+          if (purged.has(legacy_document_id)) purged_sign_object_key = key;
+          else sign_object_key = key;
+        }
       }
-      out.push({ table, id, legacy_document_id, envelope_document_id, sign_object_key });
+      out.push({ table, id, legacy_document_id, envelope_document_id, sign_object_key, ...(purged_sign_object_key !== undefined ? { purged_sign_object_key } : {}) });
     }
   }
   return out;
@@ -507,6 +539,8 @@ export function archivePlan(s: SourceSnapshot, c: Classification): ArchiveItem[]
 
 export interface LegacyRenderItem {
   artifact_id: string;
+  /** A4-3a: the archive row's envelope link (null for a never-enveloped render, D-2). */
+  envelope_document_id: string | null;
   tenant_id: string;
   document_id: string;
   from: ObjectRef;
@@ -517,17 +551,20 @@ export interface LegacyRenderItem {
 }
 
 /**
- * A4-3 (D-2): every artifact of a Sign-group document that NEVER became an envelope is copied, same
- * bytes, from the ATS bucket into the Sign bucket at signLegacyRenderKey. (Renders that became an
- * envelope are A3-3's: their source is already the envelope's OWNED source in the Sign bucket.)
+ * A4-3 (D-2) + A4-3a (v1.1): every artifact of a Sign-group document is copied, same bytes, from the
+ * ATS bucket into the Sign bucket at signLegacyRenderKey: a never-enveloped render's PDF, and every
+ * file (any role) of a document that became an envelope. A file whose linked envelope Sign already
+ * purged is not copied (legacyRenderPurged).
  */
 export function legacyRenderPlan(s: SourceSnapshot, c: Classification): LegacyRenderItem[] {
   const env = envelopeDocumentByDocument(s);
+  const purged = purgedDocuments(s);
   return s.artifacts
-    .filter((a) => c.signDocuments.has(a.document_id) && !env.has(a.document_id))
+    .filter((a) => c.signDocuments.has(a.document_id) && !purged.has(a.document_id))
     .sort((a, b) => a.id.localeCompare(b.id))
     .map((a) => ({
       artifact_id: a.id,
+      envelope_document_id: env.get(a.document_id) ?? null,
       tenant_id: a.tenant_id,
       document_id: a.document_id,
       from: { bucket: 'ats' as const, key: a.storage_locator },
@@ -536,6 +573,12 @@ export function legacyRenderPlan(s: SourceSnapshot, c: Classification): LegacyRe
       content_type: a.mime_type,
       expected_sha256: a.sha256,
     }));
+}
+
+/** A4-3a: the Sign-group artifacts of a purged envelope (no copy; recorded as purged), sorted. */
+export function legacyRenderPurged(s: SourceSnapshot, c: Classification): ArtifactRow[] {
+  const purged = purgedDocuments(s);
+  return s.artifacts.filter((a) => c.signDocuments.has(a.document_id) && purged.has(a.document_id)).sort((a, b) => a.id.localeCompare(b.id));
 }
 
 /** The live state of one Sign-group row and its archive copy (CutoverStore.compareArchived). */
@@ -575,7 +618,7 @@ export function compareArchive(plan: ArchiveItem[], states: ArchiveRowState[]): 
       x.stored_md5 !== x.row_md5 ||
       x.legacy_document_id !== p.legacy_document_id ||
       x.envelope_document_id !== p.envelope_document_id ||
-      x.sign_object_key !== p.sign_object_key
+      (x.sign_object_key !== p.sign_object_key && !(p.purged_sign_object_key !== undefined && x.sign_object_key === p.purged_sign_object_key))
     ) {
       mismatched.push(p.id);
     }
@@ -630,7 +673,8 @@ export interface Inventory {
   /**
    * A4-2: the Sign group's archive. rows = Sign-group rows per table (each gets one archive row,
    * D-4), already_archived / to_write = what --copy finds present / still writes; legacy_render_objects
-   * / legacy_render_bytes = the never-enveloped render PDFs copied into the Sign bucket (D-2).
+   * / legacy_render_bytes = the Sign-group files copied into the Sign bucket (D-2, and A4-3a: an
+   * enveloped document's files too).
    */
   sign_group_archive: {
     rows: Record<MovingTable, number>;
@@ -639,6 +683,10 @@ export interface Inventory {
     to_write: number;
     legacy_render_objects: number;
     legacy_render_bytes: number;
+    /** A4-3a: of legacy_render_objects, the files of documents that became an envelope. */
+    legacy_render_objects_enveloped: number;
+    /** A4-3a: Sign-group files of an envelope Sign already purged (no copy, never re-introduced). */
+    legacy_render_purged_no_copy: number;
   };
   destination: Record<BucketRole, { objects: number; bytes: number; bytes_unknown: number }>;
   /** The stable source-side digest `--delete` re-derives (see deletePlanRows). */
@@ -703,6 +751,8 @@ export function buildInventory(s: SourceSnapshot): Inventory {
       to_write: ap.length - alreadyArchived,
       legacy_render_objects: lp.length,
       legacy_render_bytes: lp.reduce((n, i) => n + i.byte_size, 0),
+      legacy_render_objects_enveloped: lp.filter((i) => i.envelope_document_id !== null).length,
+      legacy_render_purged_no_copy: legacyRenderPurged(s, c).length,
     },
     destination: dest,
     inventory_digest: digest(sourceSideState(s)),
@@ -841,7 +891,7 @@ export interface CopySummary {
   /** A4-2: Sign-group rows written into sign."LegacyRenderRecord" / found already there, per table. */
   archive_rows_inserted: Record<MovingTable, number>;
   archive_rows_already_present: Record<MovingTable, number>;
-  /** A4-3: never-enveloped render PDFs into the Sign bucket, by outcome. */
+  /** A4-3 / A4-3a: every Sign-group file (purged envelopes' excepted) into the Sign bucket, by outcome. */
   legacy_renders: Record<string, number>;
   failures: { kind: string; id: string; outcome: string }[];
   object_plan?: { from: ObjectRef | null; to: ObjectRef | null; byte_size: number | null; expected_sha256: string | null; kind: string; id: string }[];
@@ -934,7 +984,7 @@ export async function runCopy(store: CutoverStore, objects: ObjectPort | null, o
     }
   }
 
-  // 1c. A4-3 (D-2) — the PDFs of Sign renders that never became an envelope, into the Sign bucket.
+  // 1c. A4-3 (D-2) + A4-3a — every Sign-group file into the Sign bucket (a purged envelope's excepted).
   for (const r of legacyRenderPlan(s, c)) {
     if (opts.dryRun || objects === null) {
       summary.object_plan?.push({ kind: 'sign_legacy_render', id: r.artifact_id, from: r.from, to: r.to, byte_size: r.byte_size, expected_sha256: r.expected_sha256 });
@@ -1033,8 +1083,12 @@ export interface VerifyCheck {
 
 export interface DeleteObjectItem {
   key: string;
-  /** SIGN_LEGACY_RENDER (A4-3): a never-enveloped Sign render, deleted only once its Sign-bucket copy hashes to copy_sha256. */
-  reason: 'SIGN_RENDER' | 'SIGN_LEGACY_RENDER' | 'TEMPLATE_ASSET' | 'LEGACY_SIGN_SOURCE';
+  /**
+   * SIGN_LEGACY_RENDER (A4-3 / A4-3a): a Sign-group file, deleted only once its Sign-bucket copy hashes
+   * to copy_sha256. SIGN_PURGED (A4-3a): a Sign-group file of an envelope Sign's retention already
+   * purged: no copy by design (never re-introduced), deleted as A3 did.
+   */
+  reason: 'SIGN_LEGACY_RENDER' | 'SIGN_PURGED' | 'TEMPLATE_ASSET' | 'LEGACY_SIGN_SOURCE';
   /** Where the copy lives (checked again, by HEAD, right before the delete). */
   copy: ObjectRef | null;
   copy_sha256: string | null;
@@ -1136,32 +1190,32 @@ export async function runVerify(store: CutoverStore, objects: ObjectPort, now: D
     detail: archiveByTable,
   });
 
-  // A4-3 (D-2) — every never-enveloped Sign render's PDF in the Sign bucket, hashing to its recorded sha256.
+  // A4-3 (D-2) + A4-3a — every Sign-group file's copy in the Sign bucket, hashing to its recorded sha256
+  // (a purged envelope's files are expected absent: counted, never checked or re-introduced).
   const lp = legacyRenderPlan(s, c);
+  const lpPurged = legacyRenderPurged(s, c);
   const renderBad: { id: string; outcome: string }[] = [];
   for (const r of lp) {
     const body = await objects.get('sign', r.to.key);
     if (body === null) renderBad.push({ id: r.artifact_id, outcome: 'missing' });
     else if (sha256Hex(body) !== r.expected_sha256) renderBad.push({ id: r.artifact_id, outcome: 'sha_mismatch' });
   }
-  checks.push({ name: SIGN_LEGACY_RENDER_OBJECTS_CHECK, ok: renderBad.length === 0, detail: { checked: lp.length, bad: renderBad } });
+  checks.push({
+    name: SIGN_LEGACY_RENDER_OBJECTS_CHECK,
+    ok: renderBad.length === 0,
+    detail: { checked: lp.length, enveloped: lp.filter((r) => r.envelope_document_id !== null).length, purged_no_copy: lpPurged.length, bad: renderBad },
+  });
 
-  // The delete plan's objects (ATS bucket): Sign-class render objects, template asset objects, and
-  // the legacy esign/source objects whose copy is in the Sign bucket. ATS-class artifacts STAY (A3-1).
+  // The delete plan's objects (ATS bucket): Sign-group files, template asset objects, and the legacy
+  // esign/source objects whose copy is in the Sign bucket. ATS-class artifacts STAY (A3-1).
   const objectsToDelete: DeleteObjectItem[] = [];
-  const signDocs = c.signDocuments;
-  const enveloped = envelopeDocumentByDocument(s);
-  for (const a of s.artifacts) {
-    if (signDocs.has(a.document_id) && !enveloped.has(a.document_id)) {
-      // A4-3 / A4-4 — a never-enveloped render: deleted only once its Sign-bucket copy is verified.
-      const key = signLegacyRenderKey(a.tenant_id, a.document_id, a.id);
-      objectsToDelete.push({ key: a.storage_locator, reason: 'SIGN_LEGACY_RENDER', copy: { bucket: 'sign', key }, copy_sha256: a.sha256 });
-    } else if (signDocs.has(a.document_id)) {
-      const conv = s.envelopeDocuments.find((e) => e.document_revision_ref === a.revision_id && e.source_mode === 'OWNED' && e.source_sha256 === a.sha256);
-      // A purged envelope's bytes are not in the Sign bucket by design (never re-introduced).
-      const copyKey = conv !== undefined && !conv.purged ? conv.source_object_key : null;
-      objectsToDelete.push({ key: a.storage_locator, reason: 'SIGN_RENDER', copy: copyKey !== null ? { bucket: 'sign', key: copyKey } : null, copy_sha256: copyKey !== null ? a.sha256 : null });
-    }
+  for (const r of lp) {
+    // A4-3 / A4-3a / A4-4 — every Sign-group file: deleted only once its Sign-bucket copy is verified.
+    objectsToDelete.push({ key: r.from.key, reason: 'SIGN_LEGACY_RENDER', copy: r.to, copy_sha256: r.expected_sha256 });
+  }
+  for (const a of lpPurged) {
+    // A purged envelope's file: not in the Sign bucket by design (never re-introduced), no copy.
+    objectsToDelete.push({ key: a.storage_locator, reason: 'SIGN_PURGED', copy: null, copy_sha256: null });
   }
   // Template assets: only those whose documents-bucket copy THIS job made from the same ATS-bucket
   // key (provenance metadata). An asset without that tag (a SOURCE_PDF asset this job created, or an
@@ -1226,7 +1280,7 @@ export function requiredDeleteChecks(): string[] {
 }
 
 /**
- * The --delete gate: a PASSED, untampered verify record of this version, carrying a passed
+ * The --delete gate: a PASSED, untampered verify record of this version (3: A4 v1.1), carrying a passed
  * `sign_group_archived` and `sign_legacy_render_objects` and every `rows:<table>` check (A4-2 / A4-4:
  * every row about to be deleted has a verified copy, ATS-group in ats_documents, Sign-group in
  * sign."LegacyRenderRecord"); the live source-side digest equal to the verified one (or, on a re-run
@@ -1304,7 +1358,7 @@ export async function runDelete(store: CutoverStore, objects: ObjectPort, record
       const h = await objects.head(o.copy.bucket, o.copy.key);
       let present = h !== null && !(o.copy_sha256 !== null && h.sha256 !== null && h.sha256 !== o.copy_sha256);
       if (present && o.reason === 'SIGN_LEGACY_RENDER' && (o.copy_sha256 === null || (h?.sha256 ?? null) === null)) {
-        // A4-4 — a never-enveloped render goes only once its Sign copy is verified by sha256: with no
+        // A4-4 / A4-3a — a Sign-group file goes only once its Sign copy is verified by sha256: with no
         // stored checksum the copy is downloaded and hashed.
         const body = o.copy_sha256 === null ? null : await objects.get(o.copy.bucket, o.copy.key);
         present = body !== null && sha256Hex(body) === o.copy_sha256;
