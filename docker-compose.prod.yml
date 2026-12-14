@@ -1183,8 +1183,12 @@ services:
       - S3_ENDPOINT
       - ARAMO_ENV
       - AWS_REGION
-      - AWS_ACCESS_KEY_ID
-      - AWS_SECRET_ACCESS_KEY
+      # Documents Amendment A3 D-4 / A3-6 infra — documents-service's OWN principal (IAM user
+      # aramo-documents-prod, infrastructure-lightsail/documents-bucket.tf): it reaches the documents
+      # bucket only. Never the box-wide AWS_* key (that principal reaches the ATS bucket). Unset ⇒
+      # compose refuses to start the service.
+      - AWS_ACCESS_KEY_ID=${DOCUMENTS_AWS_ACCESS_KEY_ID:?DOCUMENTS_AWS_ACCESS_KEY_ID must be set (A3 D-4, documents-service principal)}
+      - AWS_SECRET_ACCESS_KEY=${DOCUMENTS_AWS_SECRET_ACCESS_KEY:?DOCUMENTS_AWS_SECRET_ACCESS_KEY must be set (A3 D-4, documents-service principal)}
       # R-5 — the aramo-sign-s2s-v1 key the Sign template routes verify (EsignServiceRequestGuard);
       # same value as sign-service and ats-service. Unset ⇒ those routes answer 503 (fail closed).
       - SIGN_WEBHOOK_SIGNING_SECRET

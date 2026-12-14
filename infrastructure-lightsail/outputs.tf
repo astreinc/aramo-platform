@@ -52,3 +52,13 @@ output "sign_audit_trail_arn" {
   description = "ARN of the Sign audit CloudTrail trail."
   value       = aws_cloudtrail.sign_audit.arn
 }
+
+output "documents_bucket" {
+  description = "documents-service's bucket name (box .env DOCUMENTS_BUCKET) — Documents Amendment A3 D-4."
+  value       = aws_s3_bucket.documents.id
+}
+
+output "documents_iam_user_name" {
+  description = "The documents-service IAM user. Create its access key out-of-band; stage it as DOCUMENTS_AWS_ACCESS_KEY_ID / DOCUMENTS_AWS_SECRET_ACCESS_KEY."
+  value       = aws_iam_user.documents.name
+}
