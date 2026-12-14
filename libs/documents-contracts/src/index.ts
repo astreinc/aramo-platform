@@ -51,3 +51,33 @@ export {
   type SignTemplateKind,
   signTemplateBodyDigest,
 } from './lib/sign-template-library.contract.js';
+// Aramo-Documents-Service-Amendment-A1-Template-And-Org-Contracts-v1_0-LOCKED A1-2 — the
+// aramo-documents-s2s-v1 scheme and the ONE approved-template contract every product uses.
+export {
+  DOCUMENTS_S2S_SCHEME,
+  DOCUMENTS_S2S_TIMESTAMP_HEADER,
+  DOCUMENTS_S2S_SIGNATURE_HEADER,
+  DOCUMENTS_S2S_TIMESTAMP_TOLERANCE_SEC,
+  DOCUMENTS_S2S_SECRET_ENV,
+  DOCUMENTS_S2S_BODY_DIGEST_PARAM,
+  normalizeDocumentsS2sQuery,
+  signDocumentsServiceRequest,
+  verifyDocumentsServiceRequest,
+  documentsS2sBodyDigest,
+  type DocumentsS2sVerifyReason,
+  type DocumentsS2sVerifyResult,
+} from './lib/documents-s2s.js';
+export {
+  DOCUMENTS_APPROVED_TEMPLATE_PATH,
+  DOCUMENTS_TEMPLATE_VERSIONS_PATH,
+  buildApprovedTemplateRequest,
+  buildTemplateVersionRequest,
+  isApprovedTemplateResponseV1,
+  isTemplateVersionProvenanceV1,
+  type ApprovedTemplateProduct,
+  type ApprovedTemplateSource,
+  type ApprovedTemplateRequestV1,
+  type ApprovedTemplateLetterheadV1,
+  type ApprovedTemplateResponseV1,
+  type TemplateVersionProvenanceV1,
+} from './lib/approved-template.contract.js';

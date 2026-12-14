@@ -2083,6 +2083,7 @@ components:
         - ORG_SERVICE_UNAVAILABLE
         - ORG_MICROSOFT_NOT_AVAILABLE
         - ORG_MICROSOFT_CONFLICT
+        - DOCUMENTS_SERVICE_UNAVAILABLE
 
     ErrorObject:
       type: object

@@ -387,6 +387,8 @@ export const ERROR_CODE_TO_HTTP_STATUS: Readonly<Record<ErrorCode, number>> = {
   ORG_MICROSOFT_NOT_AVAILABLE: 503,
   // Phase 3 (LOCKED) R-2 / R-3 / R-4 — the connection state refuses the request.
   ORG_MICROSOFT_CONFLICT: 409,
+  // Documents-Service Amendment A1 (LOCKED) A1-2 — the approved-template contract is unavailable (fail closed).
+  DOCUMENTS_SERVICE_UNAVAILABLE: 503,
 };
 
 // Base error class. Thrown anywhere in the app where a structured response
