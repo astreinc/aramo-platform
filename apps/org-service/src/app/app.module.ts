@@ -1,7 +1,7 @@
 import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
-import { APP_INTERCEPTOR } from '@nestjs/core';
+import { APP_FILTER, APP_INTERCEPTOR } from '@nestjs/core';
 import { AuthModule, PORTAL_SESSION_SCOPES } from '@aramo/auth';
-import { CommonModule, RequestIdMiddleware } from '@aramo/common';
+import { AramoExceptionFilter, CommonModule, RequestIdMiddleware } from '@aramo/common';
 import {
   AuthorizationResolverModule,
   IdentityCoreModule,
@@ -49,6 +49,11 @@ import { SignSeatLimitAdapter } from './organization/sign-seat-limit.adapter.js'
   ],
   controllers: [PublicInvitationController],
   providers: [
+    // The AramoError → error-envelope mapping every service applies (ats-service gets it through
+    // ConsentModule; auth-service and platform-admin register it the same way). Without it an
+    // AramoError (403 INSUFFICIENT_PERMISSIONS, 409 EMAIL_UNAVAILABLE …) would surface as a 500 —
+    // not behaviour-identical (M-1). Caught by the moved integration specs in CI.
+    { provide: APP_FILTER, useClass: AramoExceptionFilter },
     {
       provide: APP_INTERCEPTOR,
       useClass: TenantWriteFreezeInterceptor,
