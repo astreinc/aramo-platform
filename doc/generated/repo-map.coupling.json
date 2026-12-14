@@ -7785,7 +7785,19 @@
       "excludedBy": "src/tests/**/*",
       "from": "apps/ats-service/src/tests/sign-domain-isolation-guard.spec.ts",
       "status": "excluded",
+      "to": "apps/documents-service/src/tests/documents-db-roles.spec.ts"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/ats-service/src/tests/sign-domain-isolation-guard.spec.ts",
+      "status": "excluded",
       "to": "deploy/backup/aramo-backup.test.sh"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/ats-service/src/tests/sign-domain-isolation-guard.spec.ts",
+      "status": "excluded",
+      "to": "deploy/db-roles/aramo-domain-roles.sql"
     },
     {
       "excludedBy": "src/tests/**/*",
@@ -7846,6 +7858,18 @@
       "from": "apps/ats-service/src/tests/sign-domain-isolation-guard.spec.ts",
       "status": "excluded",
       "to": "tools/documents-a3-cutover/cutover.pg.ts"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/ats-service/src/tests/sign-domain-isolation-guard.spec.ts",
+      "status": "excluded",
+      "to": "tools/documents-a3-cutover/cutover.spec.ts"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/ats-service/src/tests/sign-domain-isolation-guard.spec.ts",
+      "status": "excluded",
+      "to": "tools/documents-a3-cutover/cutover.ts"
     },
     {
       "excludedBy": "src/tests/**/*",
