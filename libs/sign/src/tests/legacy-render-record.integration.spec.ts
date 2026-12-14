@@ -103,7 +103,17 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('A4-1 sign."Legacy
     await expect(ins(randomUUID(), md5)).rejects.toThrow(/row_identity_check/);
     await expect(ins(id, md5, `tenants/${PERSONAL}/legacy-renders/${randomUUID()}/${id}`, 'DocumentArtifact')).rejects.toThrow(/object_key_check/);
     await expect(ins(id, md5, `tenants/${PERSONAL}/legacy-renders/${id}/${id}`, 'Document')).rejects.toThrow(/object_key_check/);
-    await expect(ins(id, md5, `tenants/${PERSONAL}/legacy-renders/${id}/${id}`, 'DocumentArtifact')).resolves.toBeDefined();
+    // The admitted insert uses a tenant no other case counts, so the account-deletion case's
+    // PERSONAL key list is not polluted by this row.
+    const own = randomUUID();
+    const oj = JSON.stringify({ id, tenant_id: own });
+    await expect(
+      db.query(
+        `INSERT INTO "sign"."LegacyRenderRecord" (id, tenant_id, legacy_table, legacy_document_id, sign_object_key, occurred_at, "row", row_md5)
+         VALUES ($1, $2, 'DocumentArtifact', $1, $3, now(), $4::jsonb, md5($4::jsonb::text))`,
+        [id, own, `tenants/${own}/legacy-renders/${id}/${id}`, oj],
+      ),
+    ).resolves.toBeDefined();
     // A4-3a (v1.1): an enveloped document's file is copied too, so the key is admitted with an envelope link.
     const enveloped = randomUUID();
     const elsewhere = randomUUID(); // a tenant no other case counts
