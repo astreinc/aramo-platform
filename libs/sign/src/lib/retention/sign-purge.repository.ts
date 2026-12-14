@@ -389,6 +389,16 @@ export class SignPurgeRepository {
         await tx.signatureEnvelope.update({ where: { id: envelope_id }, data: { subject: PURGED_TEXT, message: null } });
         await tx.envelopeDocument.updateMany({ where: { tenant_id, envelope_id }, data: { title: PURGED_TEXT } });
         if (docIds.length > 0) await tx.signatureField.updateMany({ where: { tenant_id, envelope_document_id: { in: docIds } }, data: { value: null } });
+        // Documents Amendment A4-1 — the envelope's pre-A2 render records (title, author, render
+        // history) go with its metadata. The archive's guard admits this DELETE only while this
+        // purge is QUEUED and due at a metadata level (the window this transaction holds).
+        if (docIds.length > 0) {
+          await tx.$executeRawUnsafe(
+            `DELETE FROM "sign"."LegacyRenderRecord" WHERE tenant_id = $1::uuid AND envelope_document_id = ANY($2::uuid[])`,
+            tenant_id,
+            docIds,
+          );
+        }
       }
       if (LEVEL_RANK[level] >= LEVEL_RANK.DOCUMENTS_AND_METADATA_AND_REDACT) {
         const signerIds = (await tx.signer.findMany({ where: { tenant_id, envelope_id }, select: { id: true } })).map((s) => s.id);

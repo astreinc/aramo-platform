@@ -21,6 +21,7 @@ import {
   DOCUMENT_STORAGE_PORT,
   EsignSenderRepository,
   SignContactRepository,
+  SignLegacyRenderArchiveRepository,
   SignNotificationRepository,
   SignPrivacyRepository,
   SignSavedSignatureRepository,
@@ -134,6 +135,8 @@ export class SignPrivacyExecutionService {
     @Optional() private readonly storageGate?: AramoSignStorageGate,
     // M-A12 W1-E — the user's Sign profile data (deletion scope).
     @Optional() private readonly userData?: SignUserProfileRepository,
+    // Documents Amendment A4-1 — the tenant's never-sent pre-A2 render records (deletion scope).
+    @Optional() private readonly legacyRenders?: SignLegacyRenderArchiveRepository,
   ) {}
 
   enabled(env: NodeJS.ProcessEnv = process.env): boolean {
@@ -239,8 +242,35 @@ export class SignPrivacyExecutionService {
         await this.storageGate?.release(ctx.tenant_id, key).catch(() => undefined);
       }
     }
+    const legacy = await this.deleteLegacyRenders(ctx.tenant_id);
     // OD-13 (C-4) — `sessions` keeps null for a store that could not be read.
-    return { ...sessions, ...convenience, recipient_bindings_deleted, drafts_deleted, draft_documents_deleted, stored_objects_deleted, stored_objects_not_deleted };
+    return { ...sessions, ...convenience, recipient_bindings_deleted, drafts_deleted, draft_documents_deleted, stored_objects_deleted, stored_objects_not_deleted, ...legacy };
+  }
+
+  // Documents Amendment A4-1 / A4-3 — the Personal tenant's pre-A2 Sign renders that never became
+  // an envelope are never-sent documents: their Sign-bucket PDFs (D-2) are deleted first, then their
+  // archive rows (sign."LegacyRenderRecord"), whose guard admits the DELETE only while this
+  // request is EXECUTING. Rows of renders that became an envelope follow that envelope's retention
+  // (the purge removes them with its metadata). Idempotent; counts only (OD-13: an object is
+  // counted only when the storage port deleted it).
+  private async deleteLegacyRenders(tenant_id: string): Promise<Record<string, number>> {
+    if (this.legacyRenders === undefined) return {};
+    let legacy_render_objects_deleted = 0;
+    let legacy_render_objects_not_deleted = 0;
+    for (const key of await this.legacyRenders.unenvelopedObjectKeys(tenant_id)) {
+      if (this.storage?.deleteLegacyRender !== undefined) {
+        await this.storage.deleteLegacyRender(key);
+        legacy_render_objects_deleted += 1;
+      } else {
+        legacy_render_objects_not_deleted += 1;
+      }
+    }
+    // An object that could not be deleted keeps its row (and so its key) for the retry.
+    if (legacy_render_objects_not_deleted > 0) {
+      throw Object.assign(new Error('legacy render objects not deleted'), { name: 'LegacyRenderStorageUnavailable' });
+    }
+    const legacy_render_records_deleted = await this.legacyRenders.eraseUnenveloped(tenant_id);
+    return { legacy_render_records_deleted, legacy_render_objects_deleted };
   }
 
   /** Risk state closed (sending ends) and the tenant lifecycle CLOSED (sign-in ends). */

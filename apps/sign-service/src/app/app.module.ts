@@ -35,6 +35,7 @@ import {
   SignPurgeRepository,
   SignBrandingRepository,
   SIGN_BRANDING_PORT,
+  SignLegacyRenderArchiveRepository,
   SignTalentErasureRepository,
   SignRetentionRepository,
   WEBHOOK_DELIVERY_PORT,
@@ -521,6 +522,8 @@ import { StripeConnectPaymentProvider } from './payments/stripe-connect-payment.
     SignRetentionWorker,
     // Aramo-Sign-Mobile-Amendment-M-A7 §3 — privacy requests + staged deletion execution.
     SignPrivacyRepository,
+    // Documents Amendment A4-1 — the archive of the pre-A2 render records (account deletion).
+    SignLegacyRenderArchiveRepository,
     SignTalentErasureRepository,
     SignTalentErasureService,
     PrivacyWebBudget,

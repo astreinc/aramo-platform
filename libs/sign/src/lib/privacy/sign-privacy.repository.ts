@@ -2,6 +2,8 @@ import { Injectable } from '@nestjs/common';
 
 import { PrismaService } from '../prisma/prisma.service.js';
 
+import { SignLegacyRenderArchiveRepository } from './sign-legacy-render-archive.repository.js';
+
 // Aramo-Sign-Mobile-Amendment-M-A7 §3.2 — the Sign data of one privacy-request
 // subject: the counts-only inventory and the two Sign-side reads/writes the
 // execution needs beyond the existing purges.
@@ -42,6 +44,9 @@ export interface SignPrivacyInventory {
   draft_envelopes: number;
   sent_envelopes: number;
   completed_envelopes: number;
+  // Documents Amendment A4-1 — the subject's rows in Sign's archive of the pre-A2 render records
+  // (sign."LegacyRenderRecord"): rows of legacy documents the subject created. Counts only.
+  legacy_render_records: number;
   signer_records: number;
   signer_sender_organizations: number;
 }
@@ -74,7 +79,7 @@ export class SignPrivacyRepository {
         ])
       : [null, null];
     const owned = s === null
-      ? { saved_signatures: zero, contacts: zero, push_devices: zero, notifications: zero, notification_preferences: zero, sign_profiles: zero, sign_settings: zero, app_issue_reports: zero, template_favorites: zero, folders: zero, cloud_connections: zero, draft_envelopes: zero, sent_envelopes: zero, completed_envelopes: zero }
+      ? { saved_signatures: zero, contacts: zero, push_devices: zero, notifications: zero, notification_preferences: zero, sign_profiles: zero, sign_settings: zero, app_issue_reports: zero, template_favorites: zero, folders: zero, cloud_connections: zero, draft_envelopes: zero, sent_envelopes: zero, completed_envelopes: zero, legacy_render_records: zero }
       : {
           saved_signatures: await this.prisma.signSavedSignature.count({ where: { tenant_id: s.tenant_id, user_id: s.user_id } }),
           contacts: await this.prisma.signContact.count({ where: { tenant_id: s.tenant_id, owner_user_id: s.user_id } }),
@@ -90,6 +95,7 @@ export class SignPrivacyRepository {
           draft_envelopes: await this.prisma.signatureEnvelope.count({ where: { tenant_id: s.tenant_id, created_by: s.user_id, status: 'DRAFT', deleted_at: null } }),
           sent_envelopes: await this.prisma.signatureEnvelope.count({ where: { tenant_id: s.tenant_id, created_by: s.user_id, status: { notIn: ['DRAFT', 'COMPLETED'] } } }),
           completed_envelopes: await this.prisma.signatureEnvelope.count({ where: { tenant_id: s.tenant_id, created_by: s.user_id, status: 'COMPLETED' } }),
+          legacy_render_records: await new SignLegacyRenderArchiveRepository(this.prisma).countForSubject(s),
         };
     let signer_records = 0;
     let signer_sender_organizations = 0;

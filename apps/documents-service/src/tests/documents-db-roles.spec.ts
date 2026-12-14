@@ -130,4 +130,23 @@ describe('aramo_documents_rw (aramo-domain-roles.sql)', () => {
       expect(verify).toContain(`NOT has_table_privilege('aramo_ats_rw', format('%I.%I', schemaname, tablename), '${priv}')`);
     }
   });
+
+  // Documents Amendment A4-1 — sign."LegacyRenderRecord" (Sign's archive of the pre-A2 render records):
+  // aramo_sign_rw is the ONLY group role that reaches it. aramo_platform_rw reaches every other sign
+  // table by design (all_except), so the archive is revoked from it explicitly, after the plan.
+  it('Amendment A4-1 — sign."LegacyRenderRecord" is reached by aramo_sign_rw only; the postcondition proves it', () => {
+    const archive = /DO \$sign_legacy_archive\$([\s\S]*?)\$sign_legacy_archive\$;/.exec(SQL)?.[1] ?? '';
+    expect(SQL.indexOf('DO $sign_legacy_archive$')).toBeGreaterThan(SQL.indexOf('$grants$;'));
+    expect(SQL.indexOf('DO $sign_legacy_archive$')).toBeLessThan(SQL.indexOf('DO $verify$'));
+    expect(p.get('aramo_platform_rw')?.schemas).not.toContain('sign');
+    expect(archive).toContain("FOREACH r IN ARRAY ARRAY['aramo_ats_rw', 'aramo_auth_rw', 'aramo_platform_rw', 'aramo_org_rw', 'aramo_documents_rw'] LOOP");
+    expect(archive).toContain("EXECUTE format('REVOKE ALL ON TABLE sign.\"LegacyRenderRecord\" FROM %I', r)");
+    expect(archive).toContain('REVOKE ALL ON TABLE sign."LegacyRenderRecord" FROM PUBLIC');
+    expect(archive).toContain('GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE sign."LegacyRenderRecord" TO aramo_sign_rw');
+    expect(archive).not.toMatch(/GRANT[^;]*TO aramo_(ats|auth|platform|org|documents)_rw/);
+    expect(verify).toContain("FROM unnest(ARRAY['aramo_ats_rw', 'aramo_auth_rw', 'aramo_platform_rw', 'aramo_org_rw', 'aramo_documents_rw', 'public']) AS r");
+    expect(verify).toContain(`WHERE has_table_privilege(r, 'sign."LegacyRenderRecord"', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')`);
+    expect(verify).toContain(`NOT has_table_privilege('aramo_sign_rw', 'sign."LegacyRenderRecord"', 'SELECT')`);
+    expect(verify).toContain(`NOT has_table_privilege('aramo_sign_rw', 'sign."LegacyRenderRecord"', 'DELETE')`);
+  });
 });

@@ -25,6 +25,8 @@ import { fakeSignErasure } from './helpers/fake-sign-erasure.js';
 //   (6) the platform operator role reaches Sign (by design) and the auth role does not;
 //   (6b) Documents Amendment A3-5 — documents and ats_documents: the ATS role reaches ats_documents only
 //       (no documents table); the auth and platform roles reach neither (all_except, excluded explicitly);
+//   (6c) Documents Amendment A4-1 — sign."LegacyRenderRecord": the Sign role only (not even the platform
+//       role, which reaches every other Sign table), and its guard rejects UPDATE / unauthorised DELETE;
 //   (7) the engine ↔ Sign contract is fail-closed: Sign unreachable or reporting a holder
 //       BLOCKS with nothing deleted; a holder appearing before COMMIT rolls the pass back;
 //       a failed Sign erase leaves the run STORAGE_PENDING (no marker) until --resume.
@@ -315,6 +317,38 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign domain roles
       if (ats !== 'ok') reached.push(`iso_ats cannot read ${t} → ${ats}`);
     }
     expect(reached).toEqual([]);
+  });
+
+  it('(6c) A4-1 — sign."LegacyRenderRecord" is reached by the Sign role only; its guard rejects UPDATE and an unauthorised DELETE', async () => {
+    const table = 'sign."LegacyRenderRecord"';
+    const reached: string[] = [];
+    for (const login of ['iso_ats', 'iso_auth', 'iso_platform']) {
+      for (const [op, sql] of [
+        ['select', `SELECT 1 FROM ${table} LIMIT 1`],
+        ['insert', `INSERT INTO ${table} DEFAULT VALUES`],
+        ['update', `UPDATE ${table} SET archived_at = archived_at WHERE false`],
+        ['delete', `DELETE FROM ${table} WHERE false`],
+      ] as const) {
+        const c = await code(logins[login]!.query(sql));
+        if (c !== '42501') reached.push(`${login} ${op} → ${c}`);
+      }
+    }
+    expect(reached, 'only aramo_sign_rw reaches the archive (the platform role reaches every other Sign table)').toEqual([]);
+    expect(await code(logins['iso_platform']!.query(`SELECT 1 FROM sign."AbuseReport" LIMIT 1`))).toBe('ok');
+    // The Sign role reads it; a written row (as the cut-over writes it: the owner) is append-only for it.
+    const sign = logins['iso_sign']!;
+    expect(await code(sign.query(`SELECT 1 FROM ${table} LIMIT 1`))).toBe('ok');
+    const id = uuidv7();
+    await owner.query(
+      `INSERT INTO ${table} (id, tenant_id, legacy_table, legacy_document_id, occurred_at, "row", row_md5)
+       SELECT $1, $2, 'Document', $1, now(), j, md5(j::text) FROM (SELECT jsonb_build_object('id', $1::text, 'tenant_id', $2::text) AS j) x`,
+      [id, TENANT],
+    );
+    expect(await code(sign.query(`UPDATE ${table} SET archived_at = now() WHERE id = $1`, [id]))).toBe('23514');
+    expect(await code(sign.query(`DELETE FROM ${table} WHERE id = $1`, [id]))).toBe('23514');
+    // Re-running the role script keeps the archive Sign-only (the plan re-grants every sign table to the platform role first).
+    await owner.query(ROLES_SQL);
+    expect(await code(logins['iso_platform']!.query(`SELECT 1 FROM ${table} LIMIT 1`))).toBe('42501');
   });
 
   describe('(7) engine ↔ Sign contract (fail closed)', () => {

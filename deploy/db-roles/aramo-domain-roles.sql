@@ -60,6 +60,10 @@
 -- the plan's full-DML grant never reaches it; NO other role (it is in every all_except list, and no
 -- PUBLIC privilege). The postcondition block verifies all of this.
 --
+-- sign."LegacyRenderRecord" (Documents Amendment A4-1): aramo_sign_rw ONLY, of the group roles; the
+-- separate $sign_legacy_archive$ block below revokes it from aramo_platform_rw (which otherwise reaches
+-- every sign table) and every other role, and the postcondition proves it.
+--
 -- The migration owner keeps ownership of every object; no group role owns or can ALTER/DROP
 -- anything. Table privileges are SELECT, INSERT, UPDATE, DELETE (no TRUNCATE, REFERENCES or
 -- TRIGGER); sequences USAGE, SELECT, UPDATE. EXECUTE stays as each migration set it (PUBLIC by
@@ -150,6 +154,26 @@ BEGIN
   END IF;
 END
 $public$;
+
+-- Documents Amendment A4-1 — sign."LegacyRenderRecord" (Sign's archive of the pre-A2 render records)
+-- is reached by aramo_sign_rw ONLY, of the group roles (the cut-over copy job writes it as the
+-- migration owner, which owns it). The plan above grants aramo_platform_rw every sign table by design,
+-- so this block revokes the archive from every other group role and from PUBLIC on each run
+-- (idempotent, converging), and re-grants aramo_sign_rw its four table privileges. The postcondition
+-- proves it.
+DO $sign_legacy_archive$
+DECLARE
+  r TEXT;
+BEGIN
+  IF to_regclass('sign."LegacyRenderRecord"') IS NOT NULL THEN
+    REVOKE ALL ON TABLE sign."LegacyRenderRecord" FROM PUBLIC;
+    FOREACH r IN ARRAY ARRAY['aramo_ats_rw', 'aramo_auth_rw', 'aramo_platform_rw', 'aramo_org_rw', 'aramo_documents_rw'] LOOP
+      EXECUTE format('REVOKE ALL ON TABLE sign."LegacyRenderRecord" FROM %I', r);
+    END LOOP;
+    GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE sign."LegacyRenderRecord" TO aramo_sign_rw;
+  END IF;
+END
+$sign_legacy_archive$;
 
 -- Phase 3 R-4 — sign-service reads the organization's Microsoft connection in-process: SELECT ONLY
 -- on org_integration (never INSERT / UPDATE / DELETE, no sequences). The plan above revoked every
@@ -382,6 +406,20 @@ BEGIN
     IF to_regprocedure('consent.s2_authorized_record_ids(uuid)') IS NOT NULL
        AND NOT has_function_privilege('aramo_ats_rw', 'consent.s2_authorized_record_ids(uuid)', 'EXECUTE') THEN
       RAISE EXCEPTION 'domain roles: aramo_ats_rw needs EXECUTE on consent.s2_authorized_record_ids';
+    END IF;
+  END IF;
+  -- Documents Amendment A4-1 — sign."LegacyRenderRecord": aramo_sign_rw only (no other group role, no PUBLIC).
+  IF to_regclass('sign."LegacyRenderRecord"') IS NOT NULL THEN
+    SELECT r INTO v_hit
+      FROM unnest(ARRAY['aramo_ats_rw', 'aramo_auth_rw', 'aramo_platform_rw', 'aramo_org_rw', 'aramo_documents_rw', 'public']) AS r
+     WHERE has_table_privilege(r, 'sign."LegacyRenderRecord"', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+     LIMIT 1;
+    IF v_hit IS NOT NULL THEN
+      RAISE EXCEPTION 'domain roles: % reaches sign."LegacyRenderRecord" (Documents Amendment A4-1: aramo_sign_rw only)', v_hit;
+    END IF;
+    IF NOT has_table_privilege('aramo_sign_rw', 'sign."LegacyRenderRecord"', 'SELECT')
+       OR NOT has_table_privilege('aramo_sign_rw', 'sign."LegacyRenderRecord"', 'DELETE') THEN
+      RAISE EXCEPTION 'domain roles: aramo_sign_rw needs SELECT and DELETE on sign."LegacyRenderRecord" (its erasure and purge paths)';
     END IF;
   END IF;
   IF (EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'sign') AND has_schema_privilege('aramo_documents_rw', 'sign', 'USAGE'))

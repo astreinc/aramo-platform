@@ -33,6 +33,10 @@ export interface DocumentStoragePort {
   // deleted (never of a sent envelope). Idempotent. Optional so existing bindings
   // keep compiling; without it the bytes stay until storage lifecycle removes them.
   deleteOwnedSource?(source_object_key: string): Promise<void>;
+  // Documents Amendment A4-3 — remove the Sign-bucket copy of a pre-A2 render that never became
+  // an envelope (tenants/<t>/legacy-renders/<document>/<artifact>), with the account that owned
+  // it. Idempotent, current object only. Optional, like deleteOwnedSource.
+  deleteLegacyRender?(object_key: string): Promise<void>;
   // SX-2 — the key putOwnedSource will use for this object id, so a caller can key the
   // storage ledger before the write and release it by the stored key later. Optional:
   // callers fall back to the same Sign-bucket layout (tenants/<t>/envelopes/<e>/source/<id>)

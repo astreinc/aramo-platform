@@ -152,6 +152,25 @@ export function isSignSourceKey(key: string): boolean {
   return SOURCE_KEY.test(key);
 }
 
+// Documents Amendment A4-3 / D-2 — a pre-A2 Sign template render that never became an envelope
+// (made and never sent) has no envelope to live under. The cut-over copies its PDF into the Sign
+// bucket, tenant first like every Sign key, under the legacy document and artifact ids it already
+// had: tenants/<tenant>/legacy-renders/<legacy_document_id>/<artifact_id>. The archive row
+// (sign."LegacyRenderRecord", legacy_table DocumentArtifact) references the key.
+const LEGACY_RENDER_KEY = /^tenants\/[0-9a-f-]{36}\/legacy-renders\/[0-9a-f-]{36}\/[0-9a-f-]{36}$/i;
+
+export function signLegacyRenderKey(tenant_id: string, legacy_document_id: string, artifact_id: string): string {
+  assertUuid('tenant_id', tenant_id);
+  assertUuid('legacy_document_id', legacy_document_id);
+  assertUuid('artifact_id', artifact_id);
+  return `${SIGN_ARTIFACT_KEY_ROOT}${tenant_id}/legacy-renders/${legacy_document_id}/${artifact_id}`;
+}
+
+/** True only for a never-enveloped legacy render key (Documents Amendment A4-3). */
+export function isSignLegacyRenderKey(key: string): boolean {
+  return LEGACY_RENDER_KEY.test(key);
+}
+
 /** True for any key in the Sign bucket layout (reads route to the Sign bucket). */
 export function isSignBucketKey(key: string): boolean {
   return key.startsWith(SIGN_ARTIFACT_KEY_ROOT);

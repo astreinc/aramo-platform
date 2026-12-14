@@ -14,6 +14,7 @@ import {
 import {
   SIGN_ARTIFACT_RETENTION_MODE,
   SignArtifactConfigError,
+  isSignLegacyRenderKey,
   isSignSourceKey,
   loadSignArtifactStorageConfig,
   signCertificateKey,
@@ -297,6 +298,16 @@ export class SignArtifactStore {
   /** Draft source delete: current object only (delete marker). Never a version delete. */
   async deleteSource(key: string): Promise<void> {
     if (!isSignSourceKey(key)) throw new Error('not a Sign source object key');
+    const config = this.requireConfig();
+    await this.client().send(new DeleteObjectCommand({ Bucket: config.bucket, Key: key }));
+  }
+
+  /**
+   * Documents Amendment A4-3 — a never-sent legacy render's PDF, deleted with the account that
+   * owned it exactly like a never-sent draft's source: current object only (delete marker).
+   */
+  async deleteLegacyRender(key: string): Promise<void> {
+    if (!isSignLegacyRenderKey(key)) throw new Error('not a Sign legacy render object key');
     const config = this.requireConfig();
     await this.client().send(new DeleteObjectCommand({ Bucket: config.bucket, Key: key }));
   }

@@ -8,7 +8,7 @@ import {
   type PutOwnedSourceResult,
 } from '@aramo/sign';
 
-import { isSignBucketKey, isSignSourceKey, signSourceKey } from './custody/sign-artifact-storage.config.js';
+import { isSignBucketKey, isSignLegacyRenderKey, isSignSourceKey, signSourceKey } from './custody/sign-artifact-storage.config.js';
 import { SignArtifactStore } from './custody/sign-artifact-store.js';
 
 // PX-V1 F1 (D-1) — the E-Sign DocumentStoragePort. OWNED source PDFs live in Sign's OWN
@@ -65,5 +65,11 @@ export class EsignObjectStorageDocumentAdapter implements DocumentStoragePort {
     if (!isSignBucketKey(source_object_key)) throw new NotASignBucketKeyError();
     if (!isSignSourceKey(source_object_key)) throw new Error('not an E-Sign source object key');
     await this.store().deleteSource(source_object_key);
+  }
+
+  // Documents Amendment A4-3 — a never-sent legacy render's PDF (account deletion).
+  async deleteLegacyRender(object_key: string): Promise<void> {
+    if (!isSignLegacyRenderKey(object_key)) throw new Error('not a Sign legacy render object key');
+    await this.store().deleteLegacyRender(object_key);
   }
 }

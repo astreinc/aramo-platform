@@ -159,6 +159,38 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign retention an
     await expect(db.query(`UPDATE "sign"."SignatureEvent" SET user_agent = NULL WHERE envelope_id = $1`, [envelope_id])).rejects.toThrow(/append-only/);
   });
 
+  // Documents Amendment A4-1 — sign."LegacyRenderRecord": an envelope's pre-A2 render records go
+  // with its metadata, inside the purge's due window only (the archive's guard, path 1).
+  it('A4-1: a metadata purge removes the envelope\'s archived render records; a DOCUMENTS purge and any DELETE outside the window do not', async () => {
+    const archived = async (envelope_id: string): Promise<string> => {
+      const ed = (await db.query(`SELECT id FROM "sign"."EnvelopeDocument" WHERE envelope_id = $1 LIMIT 1`, [envelope_id])).rows[0].id as string;
+      const id = randomUUID();
+      await db.query(
+        `INSERT INTO "sign"."LegacyRenderRecord" (id, tenant_id, legacy_table, legacy_document_id, envelope_document_id, occurred_at, "row", row_md5)
+         SELECT $1, $2, 'Document', $1, $3, now(), j, md5(j::text) FROM (SELECT jsonb_build_object('id', $1::text, 'tenant_id', $2::text, 'title', 'Jane offer') AS j) x`,
+        [id, TENANT, ed],
+      );
+      return id;
+    };
+    const present = async (id: string): Promise<number> => Number((await db.query(`SELECT count(*)::int AS n FROM "sign"."LegacyRenderRecord" WHERE id = $1`, [id])).rows[0].n);
+
+    const docsOnly = await completed();
+    const keptId = await archived(docsOnly.envelope_id);
+    await expect(db.query(`DELETE FROM "sign"."LegacyRenderRecord" WHERE id = $1`, [keptId])).rejects.toThrow(/DELETE only through/);
+    await purge.queue(TENANT, docsOnly.envelope_id, { level: 'DOCUMENTS', reason: 'manual', actor_user_id: ACTOR, now: past(15) });
+    // DOCUMENTS level is due, but below the metadata level the archive needs: still refused, and kept by execute().
+    await expect(db.query(`DELETE FROM "sign"."LegacyRenderRecord" WHERE id = $1`, [keptId])).rejects.toThrow(/DELETE only through/);
+    expect(await purge.execute(TENANT, docsOnly.envelope_id, NO_OBJECTS)).toMatchObject({ status: 'executed', level: 'DOCUMENTS' });
+    expect(await present(keptId)).toBe(1);
+
+    const meta = await completed();
+    const goneId = await archived(meta.envelope_id);
+    await purge.queue(TENANT, meta.envelope_id, { level: 'DOCUMENTS_AND_METADATA', reason: 'manual', actor_user_id: ACTOR, now: past(15) });
+    expect(await purge.execute(TENANT, meta.envelope_id, NO_OBJECTS)).toMatchObject({ status: 'executed', level: 'DOCUMENTS_AND_METADATA' });
+    expect(await present(goneId)).toBe(0);
+    await expect(db.query(`UPDATE "sign"."LegacyRenderRecord" SET archived_at = now() WHERE id = $1`, [keptId])).rejects.toThrow(/UPDATE is rejected/);
+  });
+
   it('a tampered event is never reported VERIFIED', async () => {
     const { envelope_id } = await completed();
     const events = await prisma.signatureEvent.findMany({ where: { envelope_id }, orderBy: [{ occurred_at: 'asc' }, { id: 'asc' }] });

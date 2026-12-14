@@ -1989,3 +1989,27 @@ model SignSharePointFiledCopy {
   @@index([tenant_id, envelope_id], map: "SignSharePointFiledCopy_envelope_idx")
   @@schema("sign")
 }
+
+/// Documents Amendment A4-1 (D-1 to D-4 = a) — Sign's archive of the pre-A2 render records: every
+/// Sign-group row of the 10 moving `documents` tables, whole (row JSONB) with its id and md5,
+/// written once by the A3-6 cut-over copy job (tools/documents-a3-cutover). Append-only: a DB trigger
+/// rejects UPDATE / TRUNCATE, and admits DELETE only inside Sign's retention purge, account deletion
+/// or talent-erasure contract (migration 20261214190000_sign_a4_legacy_render_record). No UI or API
+/// reads it (D-3). sign_object_key (D-2): the Sign-bucket copy of a never-enveloped render's PDF.
+model LegacyRenderRecord {
+  id                   String   @db.Uuid
+  tenant_id            String   @db.Uuid
+  legacy_table         String
+  legacy_document_id   String?  @db.Uuid
+  envelope_document_id String?  @db.Uuid
+  sign_object_key      String?
+  occurred_at          DateTime @db.Timestamptz
+  row                  Json
+  row_md5              String
+  archived_at          DateTime @default(now()) @db.Timestamptz
+
+  @@id([legacy_table, id])
+  @@index([tenant_id, legacy_document_id], map: "LegacyRenderRecord_tenant_document_idx")
+  @@index([envelope_document_id], map: "LegacyRenderRecord_envelope_document_idx")
+  @@schema("sign")
+}

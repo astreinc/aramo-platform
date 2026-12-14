@@ -2,6 +2,8 @@ import { Injectable } from '@nestjs/common';
 
 import { PrismaService } from '../prisma/prisma.service.js';
 
+import { LEGACY_RENDER_ERASABLE_TABLES, LEGACY_RENDER_RECORD_TABLE } from './sign-legacy-render-archive.repository.js';
+
 // Aramo-Sign-Domain-Isolation-Reconciliation-V1-Directive-v1_0-LOCKED §2 R-3 / §4 D-2 —
 // the Sign-owned half of an ATS talent erasure. The ATS erasure engine never reads or
 // writes the sign schema; it asks Sign, through this contract, what Sign holds about
@@ -15,6 +17,13 @@ import { PrismaService } from '../prisma/prisma.service.js';
 //   sign."IdempotencyKey"      (provider-seam replay cache)
 //   sign."SignIdempotencyKey"  (Sign API replay cache)
 //   sign."OutboxEvent"         (published rows only)
+// Documents Amendment A4-1 — plus their archived pre-A2 counterparts in sign."LegacyRenderRecord"
+// (legacy_table IdempotencyKey / OutboxEvent, the row JSON naming a record), counted in the same
+// two counters (the contract's answer shape is unchanged). An archived outbox row is never
+// delivered again, so it is erasable whether or not it was published. The archive's guard admits
+// this DELETE only while the transaction holds this contract's tenant erasure lock. A Sign-group
+// legacy document never carries an ATS talent link (the cut-over refuses such a row as a
+// classification conflict), so the archive holds no other talent-bound row.
 //
 // HOLDS: identity."Tenant".legal_hold (TM-L12), the same hold the retention sweeps honour.
 // Every statement is tenant-scoped.
@@ -56,6 +65,9 @@ export type SignTalentErasureOutcome =
   | { status: 'erased'; counts: SignTalentErasureCounts }
   | { status: 'blocked'; holders: SignErasureHolder[] };
 
+// Documents Amendment A4-1 — the archived rows of one erasable legacy table.
+const ARCHIVED = (legacy_table: (typeof LEGACY_RENDER_ERASABLE_TABLES)[number]): string => `AND legacy_table = '${legacy_table}'`;
+
 // A JSON payload (read as text) that names any of the record ids ($2).
 const NAMES_A_RECORD = (col: string): string =>
   `${col}::text LIKE ANY (ARRAY(SELECT '%' || r::text || '%' FROM unnest($2::uuid[]) r))`;
@@ -82,9 +94,9 @@ export class SignTalentErasureRepository {
     return {
       holders,
       erasable: {
-        idempotency_keys: await n('sign."IdempotencyKey"', 'response_body'),
+        idempotency_keys: (await n('sign."IdempotencyKey"', 'response_body')) + (await n(LEGACY_RENDER_RECORD_TABLE, '"row"', ARCHIVED('IdempotencyKey'))),
         api_idempotency_keys: await n('sign."SignIdempotencyKey"', 'response_body'),
-        outbox_events: await n('sign."OutboxEvent"', 'event_payload', 'AND published_at IS NOT NULL'),
+        outbox_events: (await n('sign."OutboxEvent"', 'event_payload', 'AND published_at IS NOT NULL')) + (await n(LEGACY_RENDER_RECORD_TABLE, '"row"', ARCHIVED('OutboxEvent'))),
       },
     };
   }
@@ -112,9 +124,9 @@ export class SignTalentErasureRepository {
       return {
         status: 'erased',
         counts: {
-          idempotency_keys: await del('sign."IdempotencyKey"', 'response_body'),
+          idempotency_keys: (await del('sign."IdempotencyKey"', 'response_body')) + (await del(LEGACY_RENDER_RECORD_TABLE, '"row"', ARCHIVED('IdempotencyKey'))),
           api_idempotency_keys: await del('sign."SignIdempotencyKey"', 'response_body'),
-          outbox_events: await del('sign."OutboxEvent"', 'event_payload', 'AND published_at IS NOT NULL'),
+          outbox_events: (await del('sign."OutboxEvent"', 'event_payload', 'AND published_at IS NOT NULL')) + (await del(LEGACY_RENDER_RECORD_TABLE, '"row"', ARCHIVED('OutboxEvent'))),
         },
       };
     });

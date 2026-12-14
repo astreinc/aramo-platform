@@ -41,6 +41,9 @@ const ROOT = resolve(__dirname, '../../..');
 // Documents Amendment A3-3 (20261214180000_sign_a3_owned_only: EnvelopeDocument.source_mode
 // defaults to OWNED + the NOT VALID owned-only CHECK) is applied by this scan; every seeded
 // EnvelopeDocument row below therefore carries a source_object_key.
+// Documents Amendment A4-1 (20261214190000_sign_a4_legacy_render_record: the append-only archive
+// sign."LegacyRenderRecord", its guard trigger and grants) is applied by this scan too. No returned
+// shape changes (no UI or API reads the archive, A4 D-3), so no interaction changes.
 function esignMigrations(): string[] {
   const dir = resolve(ROOT, 'libs/sign/prisma/migrations');
   return readdirSync(dir)
