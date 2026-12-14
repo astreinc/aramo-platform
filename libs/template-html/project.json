@@ -1,0 +1,30 @@
+{
+  "name": "template-html",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/template-html/src",
+  "projectType": "library",
+  "tags": ["scope:boundary"],
+  "targets": {
+    "build": {
+      "executor": "@nx/js:tsc",
+      "outputs": ["{options.outputPath}"],
+      "options": {
+        "outputPath": "dist/libs/template-html",
+        "main": "libs/template-html/src/index.ts",
+        "tsConfig": "libs/template-html/tsconfig.lib.json"
+      }
+    },
+    "lint": {
+      "executor": "@nx/eslint:lint",
+      "options": {
+        "lintFilePatterns": ["libs/template-html/**/*.ts"]
+      }
+    },
+    "test": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "vitest run --passWithNoTests --root libs/template-html"
+      }
+    }
+  }
+}

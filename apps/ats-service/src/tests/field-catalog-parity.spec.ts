@@ -124,9 +124,9 @@ describe('FIELD-PARITY-1 P1-2 — catalog parity: TypeScript literals kept outsi
     expect(sorted(SIGN_TEMPLATE_SIGNATURE_FIELD_TYPES)).toEqual(projection('signature_block'));
   });
 
-  it('the fixed-form field_type refusal message (apps/ats-service fixed-form.service.ts) is the catalog projection, never a literal list', () => {
+  it('the fixed-form field_type refusal message (apps/documents-service fixed-form.service.ts) is the catalog projection, never a literal list', () => {
     // FIELD-PARITY-1 P3 — the message is built from fieldTypesFor('template_fixed_form').
-    const src = read('apps/ats-service/src/documents/fixed-form.service.ts');
+    const src = read('apps/documents-service/src/app/documents/fixed-form.service.ts');
     expect(src).toContain("fieldTypesFor('template_fixed_form').join(', ')");
     expect(src).not.toMatch(/'field_type must be [A-Z_, ]+ or [A-Z_]+'/);
   });

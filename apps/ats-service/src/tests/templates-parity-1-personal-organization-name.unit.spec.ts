@@ -1,12 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
+import { RTR_GENERATED_SCHEMA_V1 } from '@aramo/template-html';
 
 import { RtrTemplateBindingService, organizationNameOf, personalHandleName } from '../rtr/rtr-template-binding.service.js';
-import { RTR_GENERATED_SCHEMA_V1 } from '../rtr/rtr-template-content.js';
-import { RtrTemplateTenantBrandingService } from '../rtr/rtr-template-tenant-branding.service.js';
 
 // TEMPLATES-PARITY-1 (LOCKED 37fbdc95) item 5, ruling L-2 — for a PERSONAL tenant the value
 // api binds, stamps or prints as organization.name is the account holder's plain name, never
 // the stored handle "<name> (Personal <id8>)". A BUSINESS tenant is unchanged.
+// Aramo-Documents-Service-Directive-v1_0-LOCKED R-2 (Phase 4a) — the organizationValues and gallery
+// branding cases moved with that code to apps/documents-service (same file name there); the ATS
+// binding case and the shared name rule stay here.
 
 const HANDLE = 'Deepika Rao (Personal 88df9551)';
 const PERSONAL = {
@@ -64,12 +66,6 @@ describe('organizationNameOf', () => {
 });
 
 describe('RtrTemplateBindingService — PERSONAL organization.name', () => {
-  it('organizationValues (fixed-form stamps, previews and variables) carry the plain name', async () => {
-    const values = await binding(PERSONAL, identity('Deepika Rao')).organizationValues('t-1');
-    expect(values.get('organization.name')).toBe('Deepika Rao');
-    expect([...values.values()].some((v) => v.includes('(Personal'))).toBe(false);
-  });
-
   it('a bound {{organization.name}} in an editable template is the plain name', async () => {
     const m = await binding(PERSONAL, identity('Deepika Rao')).bind({
       content: { render_schema_version: RTR_GENERATED_SCHEMA_V1, title: 'Agreement', blocks: [{ type: 'TEXT', text: 'Between {{organization.name}} and you.' }] },
@@ -82,19 +78,5 @@ describe('RtrTemplateBindingService — PERSONAL organization.name', () => {
       requestId: 'rq-1',
     });
     expect(m.blocks[0]?.text).toBe('Between Deepika Rao and you.');
-  });
-
-  it('BUSINESS values are unchanged', async () => {
-    const values = await binding(BUSINESS, identity('Someone')).organizationValues('t-1');
-    expect(values.get('organization.name')).toBe('Acme Branding');
-  });
-});
-
-describe('RtrTemplateTenantBrandingService — PERSONAL gallery preview values', () => {
-  it('names the account holder, never the handle', async () => {
-    const tenants = { findBrandingById: vi.fn(async () => PERSONAL) };
-    const view = await new RtrTemplateTenantBrandingService(tenants as never, identity('Deepika Rao')).forTenant('t-1');
-    expect(view.organization_name).toBe('Deepika Rao');
-    expect(view.values['organization.name']).toBe('Deepika Rao');
   });
 });

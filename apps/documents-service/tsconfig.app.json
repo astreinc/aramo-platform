@@ -1,0 +1,34 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "outDir": "../../dist/apps/documents-service",
+    "rootDir": "src",
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "declaration": false,
+    "tsBuildInfoFile": "../../dist/apps/documents-service/.tsbuildinfo",
+    "types": ["node"],
+    "paths": {
+      "@aramo/common": ["../../dist/libs/common/src/index.d.ts"],
+      "@aramo/auth": ["../../dist/libs/auth/src/index.d.ts"],
+      "@aramo/authorization": ["../../dist/libs/authorization/src/index.d.ts"],
+      "@aramo/documents": ["../../dist/libs/documents/src/index.d.ts"],
+      "@aramo/documents-contracts": ["../../dist/libs/documents-contracts/src/index.d.ts"],
+      "@aramo/documents-rendering": ["../../dist/libs/documents-rendering/src/index.d.ts"],
+      "@aramo/documents-runtime": ["../../dist/libs/documents-runtime/src/index.d.ts"],
+      "@aramo/entitlement": ["../../dist/libs/entitlement/src/index.d.ts"],
+      "@aramo/field-masking": ["../../dist/libs/field-masking/src/index.d.ts"],
+      "@aramo/identity": ["../../dist/libs/identity/src/index.d.ts"],
+      "@aramo/mailer": ["../../dist/libs/mailer/src/index.d.ts"],
+      "@aramo/metering": ["../../dist/libs/metering/src/index.d.ts"],
+      "@aramo/object-storage": ["../../dist/libs/object-storage/src/index.d.ts"],
+      "@aramo/sign-fields": ["../../dist/libs/sign-fields/src/index.d.ts"],
+      "@aramo/subscription": ["../../dist/libs/subscription/src/index.d.ts"],
+      "@aramo/template-content": ["../../dist/libs/template-content/src/index.d.ts"],
+      "@aramo/template-html": ["../../dist/libs/template-html/src/index.d.ts"],
+      "@aramo/tenant-address": ["../../dist/libs/tenant-address/src/index.d.ts"]
+    }
+  },
+  "include": ["src/**/*.ts"],
+  "exclude": ["src/tests/**/*", "**/*.spec.ts", "src/documents-negative-control/**"]
+}

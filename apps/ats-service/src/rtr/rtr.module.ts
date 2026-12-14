@@ -3,7 +3,6 @@ import {
   DocumentIdempotencyService,
   DocumentsRepository,
   RenderService,
-  TEMPLATE_TENANT_LOGO,
   TemplatesRepository,
   PrismaService as DocumentsPrismaService,
   type DocumentStoragePort,
@@ -24,15 +23,14 @@ import { RequisitionModule, RequisitionRepository } from '@aramo/requisition';
 import { PipelineModule, PipelineRepository } from '@aramo/pipeline';
 import { CompanyModule, CompanyRepository } from '@aramo/company';
 import { IdentityCoreModule, IdentityRepository, TenantRepository } from '@aramo/identity';
+import { AramoS3DocumentStorageAdapter, RtrTemplateResolverService, RtrTemplateTenantLogoService } from '@aramo/documents-runtime';
 
-import { AramoS3DocumentStorageAdapter } from '../documents/aramo-s3-document-storage.adapter.js';
 import { GovernedDocumentSigningService } from '../document-signing/governed-document-signing.service.js';
 import { SignatureRoutingModule } from '../document-signing/signature-routing.module.js';
 import { SignatureRoutingService } from '../document-signing/signature-routing.service.js';
 
 import { RtrController } from './rtr.controller.js';
 import { RtrOrchestratorService } from './rtr-orchestrator.service.js';
-import { RtrTemplateResolverService } from './rtr-template-resolver.service.js';
 import { RtrTemplateBindingService } from './rtr-template-binding.service.js';
 
 // DOC-5 (R-5-5) — the RTR composition module. SELF-CONTAINED (own documents
@@ -50,6 +48,11 @@ const RTR_TEMPLATES_REPO = 'RTR_TEMPLATES_REPO';
 // Shared governed-document signing capability, wired module-locally from the SAME documents repo
 // + render + signature instances (explicit STRING token — avoids the bare-class-token collision).
 const RTR_SIGNING = 'RTR_SIGNING';
+// Aramo-Documents-Service-Directive-v1_0-LOCKED R-2 (Phase 4a) — the tenant-profile logo seam the
+// RTR request brands an Aramo default with. It came from the @Global TemplateCapabilitiesModule,
+// which moved to documents-service; the SAME service over the SAME documents storage is bound here
+// for the in-process RTR path (listed Phase 4a divergence until the R-4 render call).
+const RTR_TENANT_LOGO = 'RTR_TENANT_LOGO';
 
 @Module({
   // EntitlementModule — EntitlementGuard for the RTR controller's `sign` capability
@@ -113,6 +116,12 @@ const RTR_SIGNING = 'RTR_SIGNING';
       inject: [RTR_DOCS_REPO, RTR_RENDER_SERVICE, SignatureRoutingService],
     },
     {
+      provide: RTR_TENANT_LOGO,
+      useFactory: (tenants: TenantRepository, storage: DocumentStoragePort): TemplateTenantLogoPort =>
+        new RtrTemplateTenantLogoService(tenants, storage),
+      inject: [TenantRepository, RTR_DOCS_STORAGE],
+    },
+    {
       provide: RtrOrchestratorService,
       useFactory: (
         documents: DocumentsRepository,
@@ -138,10 +147,9 @@ const RTR_SIGNING = 'RTR_SIGNING';
         RequisitionRepository,
         // Remediation Directive v1.0 R2 (DEF-7) — the RTR stage check reads the live episode.
         PipelineRepository,
-        // DOC-TEMPLATE-LIB-1 T-3 (§4.3) — the @Global TemplateCapabilitiesModule's tenant-logo
-        // seam, for branding an Aramo default at render. Optional: a composition without
-        // that module renders Aramo defaults without a letterhead.
-        { token: TEMPLATE_TENANT_LOGO, optional: true },
+        // DOC-TEMPLATE-LIB-1 T-3 (§4.3) — the tenant-logo seam, for branding an Aramo default at
+        // render (bound above since Phase 4a; formerly the @Global TemplateCapabilitiesModule).
+        RTR_TENANT_LOGO,
       ],
     },
   ],

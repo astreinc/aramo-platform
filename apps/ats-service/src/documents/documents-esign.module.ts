@@ -10,12 +10,11 @@ import {
 } from '@aramo/documents';
 import { ObjectStorageModule, ObjectStorageService } from '@aramo/object-storage';
 import { SignatureRoutingStoreModule } from '@aramo/signature-routing';
+import { EsignServiceRequestGuard, AramoS3DocumentStorageAdapter } from '@aramo/documents-runtime';
 
 import { SignApiClient } from '../sign/sign-api.client.js';
 import { EsignEventsController } from '../integrations/sign/esign-events.controller.js';
-import { EsignServiceRequestGuard } from '../integrations/sign/esign-service-request.guard.js';
 
-import { AramoS3DocumentStorageAdapter } from './aramo-s3-document-storage.adapter.js';
 import {
   DOCUMENTS_ESIGN_PRISMA,
   EsignExecutedArtifactsClient,

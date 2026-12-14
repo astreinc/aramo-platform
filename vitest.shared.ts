@@ -60,6 +60,9 @@ export default defineConfig({
       // Phase-3 M-8 (Aramo-Org-Microsoft-SharePoint-Phase-3-Directive-v1_0-LOCKED) — pact/provider/src/verify-org.ts
       // test-bootstraps the org-service AppModule (test-environment exception only).
       '@aramo/org-service': resolve(root, 'apps/org-service/src/app/app.module.ts'),
+      // Aramo-Documents-Service-Directive-v1_0-LOCKED R-8 — pact/provider/src/verify-documents.ts
+      // test-bootstraps the documents-service AppModule (test-environment exception only).
+      '@aramo/documents-service': resolve(root, 'apps/documents-service/src/app/app.module.ts'),
       '@aramo/auth-storage': resolve(root, 'libs/auth-storage/src/index.ts'),
       // PR-A1a §3 — new leaf lib hosting RolesGuard + @RequireScopes /
       // @RequireSiteMatch decorators. Mirrors tsconfig.base.json
@@ -91,6 +94,7 @@ export default defineConfig({
       '@aramo/documents': resolve(root, 'libs/documents/src/index.ts'),
       '@aramo/documents-contracts': resolve(root, 'libs/documents-contracts/src/index.ts'),
       '@aramo/documents-rendering': resolve(root, 'libs/documents-rendering/src/index.ts'),
+      '@aramo/documents-runtime': resolve(root, 'libs/documents-runtime/src/index.ts'),
       '@aramo/sign': resolve(root, 'libs/sign/src/index.ts'),
       // Client Rule Consolidation C2 — the pure Sign client rules (scope:sign,
       // type:client-shared), imported by libs/sign, apps/sign-web and mobile/sign.
@@ -103,6 +107,7 @@ export default defineConfig({
       // type:client-shared). Mirrors tsconfig.base.json.
       '@aramo/sign-fields': resolve(root, 'libs/sign-fields/src/index.ts'),
       '@aramo/template-content': resolve(root, 'libs/template-content/src/index.ts'),
+      '@aramo/template-html': resolve(root, 'libs/template-html/src/index.ts'),
       // SUBDOMAIN-1 S-1 — the one address rule (scope:shared, type:client-shared). Mirrors tsconfig.base.json.
       '@aramo/tenant-address': resolve(root, 'libs/tenant-address/src/index.ts'),
       '@aramo/org-connections': resolve(root, 'libs/org-connections/src/index.ts'),

@@ -9,8 +9,7 @@ import {
 import { IntegrationModule } from '@aramo/integration';
 import { ObjectStorageModule, ObjectStorageService } from '@aramo/object-storage';
 import { SignatureRoutingRepository, SignatureRoutingStoreModule } from '@aramo/signature-routing';
-
-import { AramoS3DocumentStorageAdapter } from '../documents/aramo-s3-document-storage.adapter.js';
+import { AramoS3DocumentStorageAdapter } from '@aramo/documents-runtime';
 
 import { AdobeSignAdapter } from './adobe-sign/adobe-sign.adapter.js';
 import { adobeSignConfigFromEnv, type AdobeSignConfig } from './adobe-sign/adobe-sign.config.js';

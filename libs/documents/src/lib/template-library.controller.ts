@@ -148,7 +148,7 @@ export class DocumentTemplateLibraryController {
     const entitled = await this.entitled(auth.tenant_id);
     const systemTypes = await this.repo.listSystemDocumentTypes();
     // TEMPLATE-PRODUCT-1 §7.3 — an Aramo fixed form is never adopted, so it is not a gallery
-    // item: it is listed read-only under Our templates (GET library/fixed-forms, apps/ats-service).
+    // item: it is listed read-only under Our templates (GET library/fixed-forms, apps/documents-service).
     const fixedFormTypes = new Set(systemTypes.filter((d) => d.template_kind === 'FIXED_FORM').map((d) => d.id));
     const rows = (await this.repo.listTemplatesForTenantIncludingPlatform(auth.tenant_id)).filter((t) =>
       t.owner_scope === 'PLATFORM'

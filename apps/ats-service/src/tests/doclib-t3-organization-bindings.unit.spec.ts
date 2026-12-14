@@ -2,15 +2,15 @@ import { readFileSync } from 'node:fs';
 
 import { AramoError } from '@aramo/common';
 import { describe, expect, it } from 'vitest';
-
-import { RIGHT_TO_REPRESENT_TYPE_ID } from '../rtr/rtr-constants.js';
-import { RtrTemplateBindingService, organizationName } from '../rtr/rtr-template-binding.service.js';
 import {
   DEFAULT_RTR_TEMPLATE_CONTENT_V1,
   RTR_BINDING_CATALOG,
   RTR_GENERATED_SCHEMA_V1,
   isRtrBindingKey,
-} from '../rtr/rtr-template-content.js';
+} from '@aramo/template-html';
+
+import { RIGHT_TO_REPRESENT_TYPE_ID } from '../rtr/rtr-constants.js';
+import { RtrTemplateBindingService, organizationName } from '../rtr/rtr-template-binding.service.js';
 
 // DOC-TEMPLATE-LIB-1 T-3 (§4.3) — the organization.* catalog variables: resolved from the
 // tenant profile (TenantRepository.findBrandingById), fail closed when blank, and kept in

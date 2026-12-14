@@ -17,14 +17,14 @@ import { type SignatureProviderPort } from '@aramo/documents-contracts';
 import { type TalentRecordRepository } from '@aramo/talent-record';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { RtrTemplateResolverService } from '@aramo/documents-runtime';
+import { DEFAULT_RTR_TEMPLATE_CONTENT_V1, RTR_GENERATED_SCHEMA_V1 } from '@aramo/template-html';
 
 import { RIGHT_TO_REPRESENT_TYPE_ID } from '../rtr/rtr-constants.js';
 import { GovernedDocumentSigningService } from '../document-signing/governed-document-signing.service.js';
 import { staticSignatureRouter } from '../document-signing/signature-router.js';
 import { RtrOrchestratorService } from '../rtr/rtr-orchestrator.service.js';
-import { RtrTemplateResolverService } from '../rtr/rtr-template-resolver.service.js';
 import { RtrTemplateBindingService } from '../rtr/rtr-template-binding.service.js';
-import { DEFAULT_RTR_TEMPLATE_CONTENT_V1, RTR_GENERATED_SCHEMA_V1 } from '../rtr/rtr-template-content.js';
 import { EsignSigningEndedRecorder, signingEndedStatusFor } from '../documents/esign-signing-ended.js';
 
 import { episodeReaderAt } from './helpers/rtr-stage-fixture.js';

@@ -1,7 +1,7 @@
 // TEMPLATE-STUDIO-1 — the mocked tenant API behind the Org Template Studio + Template
 // gallery visual suite (org-template-studio.spec.ts). Every /auth and /v1 call is answered
 // by page.route: no backend, no Cognito. The variable catalog is the REAL RTR binding
-// catalog's keys, labels, groups and samples (apps/ats-service/src/rtr/rtr-template-content.ts
+// catalog's keys, labels, groups and samples (libs/template-html/src/lib/rtr-template-content.ts
 // RTR_BINDING_CATALOG), so the Outline and Variables panels show what production shows.
 
 import type { Page, Route } from '@playwright/test';
@@ -27,7 +27,7 @@ interface CatalogEntry {
   readonly sample: string;
 }
 
-/** RTR_BINDING_CATALOG (apps/ats-service/src/rtr/rtr-template-content.ts) — the RTR's bindable set. */
+/** RTR_BINDING_CATALOG (libs/template-html/src/lib/rtr-template-content.ts) — the RTR's bindable set. */
 const CATALOG: readonly CatalogEntry[] = [
   { key: 'talent.full_name', label: 'Talent full name', group: 'Talent', sample: 'Ravi Shankar' },
   { key: 'talent.desired_pay_rate', label: 'Desired pay rate', group: 'Talent', sample: '$70/hr' },

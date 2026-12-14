@@ -5,11 +5,11 @@ import { type TemplatesRepository } from '@aramo/documents';
 import { type TalentRecordRepository } from '@aramo/talent-record';
 import { type RequisitionRepository } from '@aramo/requisition';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { RtrTemplateResolverService } from '@aramo/documents-runtime';
+import { RTR_GENERATED_SCHEMA_V1 } from '@aramo/template-html';
 
 import { RtrOrchestratorService } from '../rtr/rtr-orchestrator.service.js';
-import { RtrTemplateResolverService } from '../rtr/rtr-template-resolver.service.js';
 import { RtrTemplateBindingService } from '../rtr/rtr-template-binding.service.js';
-import { RTR_GENERATED_SCHEMA_V1 } from '../rtr/rtr-template-content.js';
 import { RIGHT_TO_REPRESENT_TYPE_ID } from '../rtr/rtr-constants.js';
 
 import { episodeReaderAt } from './helpers/rtr-stage-fixture.js';

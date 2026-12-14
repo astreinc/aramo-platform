@@ -112,7 +112,7 @@ function toHttp(e: unknown, requestId: string): AramoError {
 }
 
 // DOC-TEMPLATE-LIB-1 T-2 — the same domain→HTTP mapping for the platform-tier template
-// routes (apps/ats-service), so both surfaces return identical error codes.
+// routes (apps/documents-service), so both surfaces return identical error codes.
 export const templateErrorToHttp = toHttp;
 
 // TEMPLATE-FIELDS-1 F-15 (ruling R-5) — fields inside editable content are placed by Aramo: a
@@ -230,13 +230,13 @@ export class DocumentTemplatesController {
   constructor(
     private readonly repo: TemplatesRepository,
     // DOC-TEMPLATE-ADMIN-RTR-1 — document-type content capability (catalog + validation +
-    // sample preview). Provided globally by apps/ats-service (RTR impl); @Optional so the generic
+    // sample preview). Provided globally by apps/documents-service (RTR impl); @Optional so the generic
     // CRUD still works where no capability is wired.
     @Optional() @Inject(TEMPLATE_CAPABILITIES) private readonly caps?: TemplateCapabilitiesPort,
-    // Amendment A1 §1 — the template audit seam (bound in apps/ats-service). @Optional so generic
+    // Amendment A1 §1 — the template audit seam (bound in apps/documents-service). @Optional so generic
     // CRUD works without it, but Discard draft REFUSES when it is absent (audit is a MUST).
     @Optional() @Inject(TEMPLATE_AUDIT) private readonly audit?: TemplateAuditPort,
-    // A1 §2.4 — tenant-profile logo capture/read (bound in apps/ats-service).
+    // A1 §2.4 — tenant-profile logo capture/read (bound in apps/documents-service).
     @Optional() @Inject(TEMPLATE_TENANT_LOGO) private readonly tenantLogo?: TemplateTenantLogoPort,
     // TEMPLATE-PRODUCT-1 §6.3 — E (EntitlementModule, imported by DocumentsModule: always
     // injected). Absent only when the controller is constructed directly (unit specs).
@@ -251,7 +251,7 @@ export class DocumentTemplatesController {
 
   // ORG-UX-1 §5.4 — Org template governance audit (adopt / create / approve). Written
   // after the change; the seam is non-swallowing, so a failed write is an error, never
-  // silent. Absent only where no audit seam is wired (generic CRUD outside apps/ats-service).
+  // silent. Absent only where no audit seam is wired (generic CRUD outside apps/documents-service).
   private async governance(
     auth: AuthContextType,
     action: 'adopted' | 'created' | 'version_activated' | 'draft_from_master' | 'master_version_kept',

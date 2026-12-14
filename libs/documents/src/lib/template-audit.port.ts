@@ -1,9 +1,10 @@
 // DOC-TEMPLATE-ADMIN-RTR-1 Amendment A1 §1 — Discard draft MUST write a template audit
-// event (actor, version, time). Documents owns no template audit store and must not
-// invent a parallel audit subsystem (parent §43), so the write is delegated through this
-// port to the tenant audit ledger at the composition root (apps/ats-service binds it to the
-// identity audit repository — the same app-layer audit seam TenantSettingsController
-// uses). Keeps libs/documents free of an @aramo/identity edge.
+// event (actor, version, time). The write is delegated through this port to the composition
+// root. Aramo-Documents-Service-Directive-v1_0-LOCKED R-2 (Phase 4a): apps/documents-service binds it
+// to its OWN store (documents."TemplateAuditEvent", TemplateAuditRepository) and, for the
+// organization-visible (tenant-scoped) events only, ALSO to the identity audit ledger Org Home
+// reads (a listed exception until org-service exposes an audit write contract). Keeps
+// libs/documents free of an @aramo/identity edge.
 //
 // recordDraftDiscarded MUST throw if the event cannot be written: the controller writes
 // the audit event BEFORE deleting, so a discard never happens without its audit record.

@@ -12,15 +12,15 @@ import { RequisitionRepository } from '@aramo/requisition';
 import { PipelineRepository } from '@aramo/pipeline';
 import { type LetterheadModel, type RenderBlock } from '@aramo/documents-rendering';
 import type { SignatureActor } from '@aramo/documents-contracts';
+import { RtrTemplateResolverService, captureTenantLetterhead, loadLetterhead } from '@aramo/documents-runtime';
+import { isHtmlContent, type RtrHtmlLogoRef } from '@aramo/template-html';
 
 import { GovernedDocumentSigningService } from '../document-signing/governed-document-signing.service.js';
 import { assertRequisitionPermitsContactSend } from '../requisition-lifecycle/requisition-contact.gate.js';
 
 import { RIGHT_TO_REPRESENT_KEY, RIGHT_TO_REPRESENT_TYPE_ID } from './rtr-constants.js';
-import { RtrTemplateResolverService } from './rtr-template-resolver.service.js';
 import { RtrTemplateBindingService } from './rtr-template-binding.service.js';
-import { isHtmlContent, type RtrHtmlLogoRef } from './rtr-html-content.js';
-import { captureTenantLetterhead, loadLetterhead } from './rtr-template-letterhead.js';
+
 
 // DOC-5 / RTR-TEMPLATE-1 — the dedicated apps/ats-service RTR orchestrator. The ONLY layer
 // that may touch both scope:boundary Documents/E-Sign AND scope:ats TalentRecord.

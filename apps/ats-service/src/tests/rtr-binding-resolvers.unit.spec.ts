@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { RTR_GENERATED_SCHEMA_V1, type RtrTemplateContentV1 } from '@aramo/template-html';
 
 import { RtrTemplateBindingService, flattenToPlainText, formatDesiredPayRate } from '../rtr/rtr-template-binding.service.js';
-import { RTR_GENERATED_SCHEMA_V1, type RtrTemplateContentV1 } from '../rtr/rtr-template-content.js';
 
 // DOC-TEMPLATE-ADMIN-RTR-1 T2b (§53) — authoritative RTR binding resolvers. Each shipped
 // binding resolves from its authoritative source; a missing value fails CLOSED

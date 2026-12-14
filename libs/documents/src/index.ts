@@ -3,6 +3,14 @@
 export const DOCUMENTS_SCHEMA = 'documents' as const;
 
 export { DocumentsModule } from './lib/documents.module.js';
+// Aramo-Documents-Service-Directive-v1_0-LOCKED R-2 / R-7 (Phase 4a) — the template routes'
+// module (registered by apps/documents-service only) and its own template audit store.
+export { DocumentTemplatesModule } from './lib/documents-templates.module.js';
+export {
+  TemplateAuditRepository,
+  type TemplateAuditEventInput,
+  type TemplateAuditEventRow,
+} from './lib/template-audit.repository.js';
 export { DocumentsController, DocumentTypesController } from './lib/documents.controller.js';
 export {
   DocumentTemplatesController,

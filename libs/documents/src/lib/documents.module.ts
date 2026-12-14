@@ -3,13 +3,8 @@ import { AuthModule } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
 import { EntitlementModule } from '@aramo/entitlement';
 
-import { DocumentsController, DocumentTypesController } from './documents.controller.js';
-import {
-  DocumentPacketsController,
-  DocumentRequirementsController,
-  DocumentTemplatesController,
-} from './templates.controller.js';
-import { DocumentTemplateLibraryController } from './template-library.controller.js';
+import { DocumentsController } from './documents.controller.js';
+import { DocumentPacketsController, DocumentRequirementsController } from './templates.controller.js';
 import { DocumentsRepository } from './documents.repository.js';
 import { TemplatesRepository } from './templates.repository.js';
 import { TemplateVariablesRepository } from './template-variables.repository.js';
@@ -25,18 +20,16 @@ import { PrismaService } from './prisma/prisma.service.js';
 // (DOCUMENT_STORAGE_PORT -> AramoS3DocumentStorageAdapter) is provided at the
 // apps/ats-service composition root, keeping this lib free of any object-storage / AWS
 // dependency (scope:boundary neutrality).
+//
+// Aramo-Documents-Service-Directive-v1_0-LOCKED R-2 / R-7 (Phase 4a) — the TEMPLATE controllers
+// (document types, the template library and the tenant templates) are no longer registered here:
+// DocumentTemplatesModule (documents-templates.module.ts) registers them, and only
+// apps/documents-service imports it. This module keeps the ATS document routes — /v1/documents,
+// /v1/document-requirements and /v1/document-packets — which ats-service serves (R-7: /v1/documents*
+// stays with the ATS; requirements and packets group the ATS's documents).
 @Module({
   imports: [AuthModule, AuthorizationModule, EntitlementModule],
-  controllers: [
-    DocumentTypesController,
-    DocumentsController,
-    // DOC-TEMPLATE-LIB-1 T-4 — BEFORE DocumentTemplatesController: its static paths
-    // (library, selections) must be registered ahead of that controller's `:id` route.
-    DocumentTemplateLibraryController,
-    DocumentTemplatesController,
-    DocumentRequirementsController,
-    DocumentPacketsController,
-  ],
+  controllers: [DocumentsController, DocumentRequirementsController, DocumentPacketsController],
   providers: [
     PrismaService,
     DocumentIdempotencyService,
