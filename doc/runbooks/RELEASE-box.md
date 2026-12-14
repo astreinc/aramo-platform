@@ -18,10 +18,11 @@ declaration.]*
   the ATS ↔ Sign credentials and public-v1 webhook, the start order (org-service first), smoke,
   the separately authorized delete, and rollback.
 - **Documents Amendment A4** (same window, same v2.8): the copy job also archives every Sign-group
-  row into `sign."LegacyRenderRecord"` and copies the never-enveloped Sign render PDFs into the Sign
-  bucket; A3-5 records `sign_group_archive`, verify adds `sign_group_archived` and
-  `sign_legacy_render_objects`, A3-8 checks the archive counts, and A3-9's delete needs a version 2
-  verify record (refusals `RECORD_VERSION`, `SIGN_GROUP_NOT_ARCHIVED`, `STALE_ARCHIVE`).
+  row into `sign."LegacyRenderRecord"` and copies every Sign-group file into the Sign bucket (A4
+  v1.1, A4-3a: an enveloped document's previews and other files too, not only the never-enveloped
+  render PDFs; a purged envelope's files are counted, never copied); A3-5 records
+  `sign_group_archive`, verify adds `sign_group_archived` and `sign_legacy_render_objects`, A3-8
+  checks the archive counts, and A3-9's delete needs a version 3 verify record (refusals `RECORD_VERSION`, `SIGN_GROUP_NOT_ARCHIVED`, `STALE_ARCHIVE`).
 
 **Changelog v2.5 → v2.6** (2026-11-01, Sign production operations)
 - **Per-service database logins (CP-10 / Sign Domain Isolation LC-4).** Every application service connects
@@ -499,9 +500,10 @@ authorization.
 ## ONE-TIME: Documents Amendment A3 cut-over (A2 + A3, one window)
 
 Governing: `Aramo-Documents-Service-Amendment-A3-Complete-Separation-v1_0-LOCKED` A3-6 (D-1 to D-6),
-as amended by `Aramo-Documents-Service-Amendment-A4-Sign-Render-History-Moves-Into-Sign-v1_0-LOCKED`
+as amended by `Aramo-Documents-Service-Amendment-A4-Sign-Render-History-Moves-Into-Sign-v1_1-LOCKED`
 (A4: the Sign group's rows are archived whole into `sign."LegacyRenderRecord"` (migration
-`20261214190000_sign_a4_legacy_render_record`) and the never-enveloped Sign render PDFs are copied
+`20261214190000_sign_a4_legacy_render_record`) and every Sign-group file (A4-3a: any role, enveloped
+or not, except a file of an envelope Sign's retention already purged) is copied
 into the Sign bucket under `tenants/<tenant>/legacy-renders/<document>/<artifact>`, before anything
 is deleted).
 The release that carries A2 and A3-1 to A3-9 moves the ATS's document rows into `ats_documents`,
@@ -603,7 +605,8 @@ a3 --verify    --record /out/verify-record.json --out /out/verify.json
   `sign:object:esign/source/…` ref). Any `UNRESOLVED_*` action, or
   `source_artifact_conversions_unresolved` > 0: **STOP** and report (the copy cannot convert those rows).
   A4: record `sign_group_archive` (`rows` per table, `rows_total`, `already_archived`, `to_write`,
-  `legacy_render_objects`, `legacy_render_bytes`); on a first run `already_archived` = 0.
+  `legacy_render_objects`, `legacy_render_bytes`, and A4-3a's `legacy_render_objects_enveloped` and
+  `legacy_render_purged_no_copy`); on a first run `already_archived` = 0.
 - `--dry-run`: `rolled_back: true`, `failures` only the `UNRESOLVED_*` items already accepted, and the
   inserted counts equal the inventory's ATS counts. A4: `archive_rows_inserted` per table equals the
   inventory's `sign_group_archive.rows`, and the `object_plan` lists `legacy_render_objects` items of
@@ -619,12 +622,12 @@ a3 --verify    --record /out/verify-record.json --out /out/verify.json
   downloaded and hashed; a purged envelope's bytes are expected absent and counted
   `purged_absent`), `template_assets_sha256`, `source_artifact_conversions_pending` = 0,
   `routes_missing` = 0, A4's `sign_group_archived` (every Sign-group row has its archive row with
-  the same md5; per-table detail) and `sign_legacy_render_objects` (every never-enveloped render's
-  Sign copy present with the source's sha256), and last `validate_owned_only_constraint`: the job runs
+  the same md5; per-table detail) and `sign_legacy_render_objects` (every Sign-group file's
+  Sign copy present with the source's sha256; detail `checked`, `enveloped`, `purged_no_copy`, `bad`), and last `validate_owned_only_constraint`: the job runs
   `ALTER TABLE "sign"."EnvelopeDocument" VALIDATE CONSTRAINT "EnvelopeDocument_owned_only_check"`
   itself once every other check passed (the in-Postgres proof that no CORE_REF row is left; if it
   must be re-run by hand, that is the exact statement, as the owner). Keep `verify-record.json`
-  (0600): its `run_id` is what the delete authorization names. The record is `version` 2 and carries
+  (0600): its `run_id` is what the delete authorization names. The record is `version` 3 and carries
   `archive_digest` (A4); `verify.json` prints it.
 
 ### A3-6. ATS ↔ Sign credentials (new sign-service image, database migrated)
@@ -674,7 +677,7 @@ seven containers.
 - A4 archive (read-only, as the owner): `SELECT legacy_table, count(*) FROM sign."LegacyRenderRecord"
   GROUP BY 1` equals the inventory's `sign_group_archive.rows` per table, and
   `SELECT count(*) FROM sign."LegacyRenderRecord" WHERE sign_object_key IS NOT NULL` equals its
-  `legacy_render_objects`. No UI or API reads the archive (A4 D-3).
+  `legacy_render_objects` (A4-3a: the enveloped documents' files included). No UI or API reads the archive (A4 D-3).
 
 **Rollback decision point** (end of A3-8). Outage ends here.
 
@@ -686,7 +689,7 @@ seven containers.
 2. On the box: `DOCUMENTS_A3_DELETE_AUTHORIZED=<run_id> a3 --delete --record /out/verify-record.json --out /out/delete.json`.
    It refuses (nothing changed) without a passed, untampered record, when the live `documents`
    rows or the Sign state differ from the verified ones (`STALE_INVENTORY`: run `--verify` again), or
-   without the authorization. A4: it also refuses a verify record that is not `version` 2
+   without the authorization. A4: it also refuses a verify record that is not `version` 3
    (`RECORD_VERSION`: run `--verify` again), one whose `sign_group_archived` or
    `sign_legacy_render_objects` check did not pass (`SIGN_GROUP_NOT_ARCHIVED`), and, re-checked under
    the lock, any Sign-group row without its identical archive row (`SIGN_GROUP_NOT_ARCHIVED`) or an
@@ -697,10 +700,11 @@ seven containers.
    in `documents` and asserts they are empty. `DocumentEvent`'s append-only rule admits deletes only
    under the S2 erasure authorization, so the transaction disables `document_event_append_only` for
    itself only, re-enables it and asserts it is enabled before COMMIT (the SX-0 precedent). Then it
-   deletes the moved objects from the ATS bucket: Sign-class render objects, the template assets it
-   copied, the legacy `esign/source/` sources whose Sign copy is present with the verified hash, and
-   (A4, reason `SIGN_LEGACY_RENDER`) each never-enveloped render only after its Sign copy's sha256 is
-   verified (downloaded and hashed when the object carries none).
+   deletes the moved objects from the ATS bucket: the template assets it copied, the legacy
+   `esign/source/` sources whose Sign copy is present with the verified hash, and (A4 / A4-3a, reason
+   `SIGN_LEGACY_RENDER`) every Sign-group file only after its Sign copy's sha256 is verified
+   (downloaded and hashed when the object carries none); a file of an envelope Sign's retention had
+   already purged (reason `SIGN_PURGED`) has no copy by design and is deleted as A3 did.
    **ATS-class artifacts stay in the ATS bucket under the same key** (A3-1). An interrupted run is
    re-run with the same command: it resumes the object half only.
 3. From the Mac: `terraform apply` with `a3_cutover_ats_delete_enabled=false` (the default).
