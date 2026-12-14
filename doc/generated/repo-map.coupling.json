@@ -238,14 +238,9 @@
       "to": "ci/config/api-surface-manifest.json"
     },
     {
-      "from": "apps/ats-service/src/document-templates-platform/fixed-form-upload.constants.ts",
+      "from": "apps/ats-service/src/main.ts",
       "status": "production",
-      "to": "deploy/nginx/templates/aramo.conf.template"
-    },
-    {
-      "from": "apps/ats-service/src/document-templates-platform/template-content-upload.constants.ts",
-      "status": "production",
-      "to": "deploy/nginx/templates/aramo.conf.template"
+      "to": "apps/documents-service/src/main.ts"
     },
     {
       "from": "apps/ats-service/src/my-desk/dto/my-desk.view.ts",
@@ -271,11 +266,6 @@
       "from": "apps/ats-service/src/requisition-talent-board/TB-7-visual-acceptance.md",
       "status": "unscoped",
       "to": "apps/ats-web/src/ui/ui.css"
-    },
-    {
-      "from": "apps/ats-service/src/rtr/rtr-template-content.ts",
-      "status": "production",
-      "to": "apps/ats-service/src/rtr/rtr-orchestrator.service.ts"
     },
     {
       "from": "apps/ats-service/src/search/enterprise-search.port.ts",
@@ -3146,6 +3136,12 @@
       "excludedBy": "src/tests/**/*",
       "from": "apps/ats-service/src/tests/ccp-a1-platform-governance-authorization.spec.ts",
       "status": "excluded",
+      "to": "apps/documents-service/src/tests/ccp-a1-platform-governance-authorization.spec.ts"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/ats-service/src/tests/ccp-a1-platform-governance-authorization.spec.ts",
+      "status": "excluded",
       "to": "apps/platform-admin/src/tests/ccp-a1-platform-role-authorization.spec.ts"
     },
     {
@@ -4080,18 +4076,6 @@
     },
     {
       "excludedBy": "src/tests/**/*",
-      "from": "apps/ats-service/src/tests/doclib-t2-platform-templates-http.integration.spec.ts",
-      "status": "excluded",
-      "to": "libs/identity/prisma/migrations/20260512000000_init_identity_model/migration.sql"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
-      "from": "apps/ats-service/src/tests/doclib-t6-withdrawal-http.integration.spec.ts",
-      "status": "excluded",
-      "to": "libs/identity/prisma/migrations/20260512000000_init_identity_model/migration.sql"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
       "from": "apps/ats-service/src/tests/email-template-authz.integration.spec.ts",
       "status": "excluded",
       "to": "libs/communications/prisma/migrations/20260825120000_init_communications/migration.sql"
@@ -4448,7 +4432,7 @@
       "excludedBy": "src/tests/**/*",
       "from": "apps/ats-service/src/tests/field-catalog-parity.spec.ts",
       "status": "excluded",
-      "to": "apps/ats-service/src/documents/fixed-form.service.ts"
+      "to": "apps/documents-service/src/app/documents/fixed-form.service.ts"
     },
     {
       "excludedBy": "src/tests/**/*",
@@ -9384,24 +9368,6 @@
     },
     {
       "excludedBy": "src/tests/**/*",
-      "from": "apps/ats-service/src/tests/template-fields-1-server.unit.spec.ts",
-      "status": "excluded",
-      "to": "libs/template-content/test-fixtures/inline-fields.json"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
-      "from": "apps/ats-service/src/tests/template-import-1-word-http.integration.spec.ts",
-      "status": "excluded",
-      "to": "libs/identity/prisma/migrations/20260512000000_init_identity_model/migration.sql"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
-      "from": "apps/ats-service/src/tests/template-sync-1-http.integration.spec.ts",
-      "status": "excluded",
-      "to": "libs/identity/prisma/migrations/20260512000000_init_identity_model/migration.sql"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
       "from": "apps/ats-service/src/tests/tr14-b2-dossier-wire.spec.ts",
       "status": "excluded",
       "to": "openapi/ats.yaml"
@@ -9996,9 +9962,140 @@
       "to": "libs/identity/src/tests/tenant-lifecycle.spec.ts"
     },
     {
+      "from": "apps/documents-service/Dockerfile",
+      "status": "unscoped",
+      "to": "doc/runbooks/run-layer.md"
+    },
+    {
+      "from": "apps/documents-service/project.json",
+      "status": "unscoped",
+      "to": "apps/documents-service/src/main.ts"
+    },
+    {
+      "from": "apps/documents-service/project.json",
+      "status": "unscoped",
+      "to": "apps/documents-service/tsconfig.app.json"
+    },
+    {
+      "from": "apps/documents-service/project.json",
+      "status": "unscoped",
+      "to": "deploy/db-roles/aramo-domain-roles.sql"
+    },
+    {
+      "from": "apps/documents-service/src/app/document-templates-platform/fixed-form-upload.constants.ts",
+      "status": "production",
+      "to": "deploy/nginx/templates/aramo.conf.template"
+    },
+    {
+      "from": "apps/documents-service/src/app/document-templates-platform/template-content-upload.constants.ts",
+      "status": "production",
+      "to": "deploy/nginx/templates/aramo.conf.template"
+    },
+    {
+      "excludedBy": "src/documents-negative-control/**",
+      "from": "apps/documents-service/src/documents-negative-control/documents-imports-ats.fixture.ts",
+      "status": "excluded",
+      "to": "apps/documents-service/tsconfig.app.json"
+    },
+    {
+      "from": "apps/documents-service/src/main.ts",
+      "status": "production",
+      "to": "apps/ats-service/src/main.ts"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/documents-service/src/tests/ccp-a1-platform-governance-authorization.spec.ts",
+      "status": "excluded",
+      "to": "apps/ats-service/src/tests/ccp-a1-platform-governance-authorization.spec.ts"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/documents-service/src/tests/ccp-a1-platform-governance-authorization.spec.ts",
+      "status": "excluded",
+      "to": "apps/platform-admin/src/tests/ccp-a1-platform-role-authorization.spec.ts"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/documents-service/src/tests/doclib-t2-platform-templates-http.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20260512000000_init_identity_model/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/documents-service/src/tests/doclib-t6-withdrawal-http.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20260512000000_init_identity_model/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/documents-service/src/tests/documents-db-roles.integration.spec.ts",
+      "status": "excluded",
+      "to": "deploy/db-roles/aramo-domain-roles.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/documents-service/src/tests/documents-db-roles.spec.ts",
+      "status": "excluded",
+      "to": "deploy/db-roles/aramo-domain-roles.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/documents-service/src/tests/documents-db-roles.spec.ts",
+      "status": "excluded",
+      "to": "libs/consent/prisma/migrations/20261016190000_s2_erasure_write_serialization/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/documents-service/src/tests/documents-negative-control.spec.ts",
+      "status": "excluded",
+      "to": "apps/documents-service/src/documents-negative-control/documents-imports-ats.fixture.ts"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/documents-service/src/tests/documents-service-controllers.di.spec.ts",
+      "status": "excluded",
+      "to": "apps/ats-service/src/tests/ats-no-template-controllers.di.spec.ts"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/documents-service/src/tests/support/test-auth-harness.ts",
+      "status": "excluded",
+      "to": "apps/ats-service/src/tests/support/test-auth-harness.ts"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/documents-service/src/tests/template-fields-1-server.unit.spec.ts",
+      "status": "excluded",
+      "to": "apps/ats-service/src/tests/template-fields-1-ats-binding.unit.spec.ts"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/documents-service/src/tests/template-fields-1-server.unit.spec.ts",
+      "status": "excluded",
+      "to": "libs/template-content/test-fixtures/inline-fields.json"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/documents-service/src/tests/template-import-1-word-http.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20260512000000_init_identity_model/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/documents-service/src/tests/template-sync-1-http.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20260512000000_init_identity_model/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/documents-service/src/tests/write-freeze-tenant.ts",
+      "status": "excluded",
+      "to": "apps/ats-service/src/tests/write-freeze-tenant.ts"
+    },
+    {
       "from": "apps/home-web/e2e/visual/org-studio-fixtures.ts",
       "status": "unscoped",
-      "to": "apps/ats-service/src/rtr/rtr-template-content.ts"
+      "to": "libs/template-html/src/lib/rtr-template-content.ts"
     },
     {
       "from": "apps/home-web/playwright.topology.config.ts",
@@ -11581,37 +11678,7 @@
     {
       "from": "ci/config/api-surface-manifest.json",
       "status": "unscoped",
-      "to": "apps/ats-service/src/document-templates-platform/platform-document-templates.controller.ts"
-    },
-    {
-      "from": "ci/config/api-surface-manifest.json",
-      "status": "unscoped",
-      "to": "apps/ats-service/src/document-templates-platform/platform-document-types.controller.ts"
-    },
-    {
-      "from": "ci/config/api-surface-manifest.json",
-      "status": "unscoped",
-      "to": "apps/ats-service/src/document-templates-platform/platform-fixed-forms.controller.ts"
-    },
-    {
-      "from": "ci/config/api-surface-manifest.json",
-      "status": "unscoped",
-      "to": "apps/ats-service/src/documents/documents-esign-template-studio.controller.ts"
-    },
-    {
-      "from": "ci/config/api-surface-manifest.json",
-      "status": "unscoped",
-      "to": "apps/ats-service/src/documents/documents-esign-templates.controller.ts"
-    },
-    {
-      "from": "ci/config/api-surface-manifest.json",
-      "status": "unscoped",
       "to": "apps/ats-service/src/documents/documents-esign.controller.ts"
-    },
-    {
-      "from": "ci/config/api-surface-manifest.json",
-      "status": "unscoped",
-      "to": "apps/ats-service/src/documents/tenant-fixed-forms.controller.ts"
     },
     {
       "from": "ci/config/api-surface-manifest.json",
@@ -11817,6 +11884,36 @@
       "from": "ci/config/api-surface-manifest.json",
       "status": "unscoped",
       "to": "apps/ats-service/src/webhooks/indeed-apply.controller.ts"
+    },
+    {
+      "from": "ci/config/api-surface-manifest.json",
+      "status": "unscoped",
+      "to": "apps/documents-service/src/app/document-templates-platform/platform-document-templates.controller.ts"
+    },
+    {
+      "from": "ci/config/api-surface-manifest.json",
+      "status": "unscoped",
+      "to": "apps/documents-service/src/app/document-templates-platform/platform-document-types.controller.ts"
+    },
+    {
+      "from": "ci/config/api-surface-manifest.json",
+      "status": "unscoped",
+      "to": "apps/documents-service/src/app/document-templates-platform/platform-fixed-forms.controller.ts"
+    },
+    {
+      "from": "ci/config/api-surface-manifest.json",
+      "status": "unscoped",
+      "to": "apps/documents-service/src/app/documents/documents-esign-template-studio.controller.ts"
+    },
+    {
+      "from": "ci/config/api-surface-manifest.json",
+      "status": "unscoped",
+      "to": "apps/documents-service/src/app/documents/documents-esign-templates.controller.ts"
+    },
+    {
+      "from": "ci/config/api-surface-manifest.json",
+      "status": "unscoped",
+      "to": "apps/documents-service/src/app/documents/tenant-fixed-forms.controller.ts"
     },
     {
       "from": "ci/config/api-surface-manifest.json",
@@ -29967,6 +30064,11 @@
     {
       "from": "eslint.config.mjs",
       "status": "unscoped",
+      "to": "apps/documents-service/src/tests/documents-negative-control.spec.ts"
+    },
+    {
+      "from": "eslint.config.mjs",
+      "status": "unscoped",
       "to": "apps/org-service/src/tests/org-negative-control.spec.ts"
     },
     {
@@ -31312,6 +31414,21 @@
       "from": "libs/documents-rendering/project.json",
       "status": "unscoped",
       "to": "libs/documents-rendering/tsconfig.lib.json"
+    },
+    {
+      "from": "libs/documents-runtime/project.json",
+      "status": "unscoped",
+      "to": "libs/documents-runtime/src/index.ts"
+    },
+    {
+      "from": "libs/documents-runtime/project.json",
+      "status": "unscoped",
+      "to": "libs/documents-runtime/tsconfig.lib.json"
+    },
+    {
+      "from": "libs/documents-runtime/src/lib/template-content-binder.ts",
+      "status": "production",
+      "to": "apps/ats-service/src/rtr/rtr-template-binding.service.ts"
     },
     {
       "from": "libs/documents/prisma/schema.prisma",
@@ -34895,6 +35012,21 @@
       "to": "libs/template-content/tsconfig.lib.json"
     },
     {
+      "from": "libs/template-html/project.json",
+      "status": "unscoped",
+      "to": "libs/template-html/src/index.ts"
+    },
+    {
+      "from": "libs/template-html/project.json",
+      "status": "unscoped",
+      "to": "libs/template-html/tsconfig.lib.json"
+    },
+    {
+      "from": "libs/template-html/src/lib/rtr-template-content.ts",
+      "status": "production",
+      "to": "apps/ats-service/src/rtr/rtr-orchestrator.service.ts"
+    },
+    {
       "from": "libs/tenant-address/project.json",
       "status": "unscoped",
       "to": "libs/tenant-address/src/index.ts"
@@ -36927,7 +37059,242 @@
     {
       "from": "pact/provider/src/verify-api.ts",
       "status": "unscoped",
+      "to": "pact/provider/src/verify-documents.ts"
+    },
+    {
+      "from": "pact/provider/src/verify-api.ts",
+      "status": "unscoped",
       "to": "pact/provider/src/verify-org.ts"
+    },
+    {
+      "from": "pact/provider/src/verify-documents.ts",
+      "status": "unscoped",
+      "to": "apps/documents-service/src/main.ts"
+    },
+    {
+      "from": "pact/provider/src/verify-documents.ts",
+      "status": "unscoped",
+      "to": "libs/documents/prisma/migrations/20260921180000_init_documents_model/migration.sql"
+    },
+    {
+      "from": "pact/provider/src/verify-documents.ts",
+      "status": "unscoped",
+      "to": "libs/documents/prisma/migrations/20260922130000_doc2_templates_rendering_requirements/migration.sql"
+    },
+    {
+      "from": "pact/provider/src/verify-documents.ts",
+      "status": "unscoped",
+      "to": "libs/documents/prisma/migrations/20261009120000_doc_template_admin_rtr_1_version_admin/migration.sql"
+    },
+    {
+      "from": "pact/provider/src/verify-documents.ts",
+      "status": "unscoped",
+      "to": "libs/documents/prisma/migrations/20261016160000_doc_template_version_internal_notes/migration.sql"
+    },
+    {
+      "from": "pact/provider/src/verify-documents.ts",
+      "status": "unscoped",
+      "to": "libs/documents/prisma/migrations/20261018140000_provider_completion_evidence_role/migration.sql"
+    },
+    {
+      "from": "pact/provider/src/verify-documents.ts",
+      "status": "unscoped",
+      "to": "libs/documents/prisma/migrations/20261021120000_doclib_t1_template_ownership_foundation/migration.sql"
+    },
+    {
+      "from": "pact/provider/src/verify-documents.ts",
+      "status": "unscoped",
+      "to": "libs/documents/prisma/migrations/20261021140000_doclib_t3_organization_template_variables/migration.sql"
+    },
+    {
+      "from": "pact/provider/src/verify-documents.ts",
+      "status": "unscoped",
+      "to": "libs/documents/prisma/migrations/20261021170000_r2_document_status_declined/migration.sql"
+    },
+    {
+      "from": "pact/provider/src/verify-documents.ts",
+      "status": "unscoped",
+      "to": "libs/documents/prisma/migrations/20261022130000_org_ux_1_template_adoption_and_legacy_selection/migration.sql"
+    },
+    {
+      "from": "pact/provider/src/verify-documents.ts",
+      "status": "unscoped",
+      "to": "libs/documents/prisma/migrations/20261028110000_doc_template_field_definition_immutability/migration.sql"
+    },
+    {
+      "from": "pact/provider/src/verify-documents.ts",
+      "status": "unscoped",
+      "to": "libs/documents/prisma/migrations/20261103100000_template_product_1_lowercase_product_keys/migration.sql"
+    },
+    {
+      "from": "pact/provider/src/verify-documents.ts",
+      "status": "unscoped",
+      "to": "libs/documents/prisma/migrations/20261103110000_template_product_1_document_type_classes/migration.sql"
+    },
+    {
+      "from": "pact/provider/src/verify-documents.ts",
+      "status": "unscoped",
+      "to": "libs/documents/prisma/migrations/20261103120000_template_product_1_tenant_product_tags/migration.sql"
+    },
+    {
+      "from": "pact/provider/src/verify-documents.ts",
+      "status": "unscoped",
+      "to": "libs/documents/prisma/migrations/20261103140000_template_product_1_platform_template_asset/migration.sql"
+    },
+    {
+      "from": "pact/provider/src/verify-documents.ts",
+      "status": "unscoped",
+      "to": "libs/documents/prisma/migrations/20261103140100_template_product_1_tenant_template_visibility/migration.sql"
+    },
+    {
+      "from": "pact/provider/src/verify-documents.ts",
+      "status": "unscoped",
+      "to": "libs/documents/prisma/migrations/20261122100000_field_parity_1_template_field_settings/migration.sql"
+    },
+    {
+      "from": "pact/provider/src/verify-documents.ts",
+      "status": "unscoped",
+      "to": "libs/documents/prisma/migrations/20261122200000_field_parity_1_p3_template_field_types_settings/migration.sql"
+    },
+    {
+      "from": "pact/provider/src/verify-documents.ts",
+      "status": "unscoped",
+      "to": "libs/documents/prisma/migrations/20261123100100_field_parity_2_template_field_condition/migration.sql"
+    },
+    {
+      "from": "pact/provider/src/verify-documents.ts",
+      "status": "unscoped",
+      "to": "libs/documents/prisma/migrations/20261125120000_template_sync_1_master_lineage/migration.sql"
+    },
+    {
+      "from": "pact/provider/src/verify-documents.ts",
+      "status": "unscoped",
+      "to": "libs/documents/prisma/migrations/20261214150000_documents_template_audit/migration.sql"
+    },
+    {
+      "from": "pact/provider/src/verify-documents.ts",
+      "status": "unscoped",
+      "to": "libs/entitlement/prisma/migrations/20260601120000_init_entitlement_model/migration.sql"
+    },
+    {
+      "from": "pact/provider/src/verify-documents.ts",
+      "status": "unscoped",
+      "to": "libs/entitlement/prisma/migrations/20260923173000_add_esign_capability/migration.sql"
+    },
+    {
+      "from": "pact/provider/src/verify-documents.ts",
+      "status": "unscoped",
+      "to": "libs/entitlement/prisma/migrations/20261020130000_sign_naming_capability/migration.sql"
+    },
+    {
+      "from": "pact/provider/src/verify-documents.ts",
+      "status": "unscoped",
+      "to": "libs/entitlement/prisma/migrations/20261024150000_add_intelligence_capability/migration.sql"
+    },
+    {
+      "from": "pact/provider/src/verify-documents.ts",
+      "status": "unscoped",
+      "to": "libs/entitlement/prisma/migrations/20261026000000_ccp_a7_entitlement_revoke_provenance/migration.sql"
+    },
+    {
+      "from": "pact/provider/src/verify-documents.ts",
+      "status": "unscoped",
+      "to": "libs/identity/prisma/migrations/20260512000000_init_identity_model/migration.sql"
+    },
+    {
+      "from": "pact/provider/src/verify-documents.ts",
+      "status": "unscoped",
+      "to": "libs/identity/prisma/migrations/20260601000000_add_site_axis/migration.sql"
+    },
+    {
+      "from": "pact/provider/src/verify-documents.ts",
+      "status": "unscoped",
+      "to": "libs/identity/prisma/migrations/20260604000000_add_authz_team_models/migration.sql"
+    },
+    {
+      "from": "pact/provider/src/verify-documents.ts",
+      "status": "unscoped",
+      "to": "libs/identity/prisma/migrations/20260619000000_add_tenant_profile/migration.sql"
+    },
+    {
+      "from": "pact/provider/src/verify-documents.ts",
+      "status": "unscoped",
+      "to": "libs/identity/prisma/migrations/20260620000000_add_site_hierarchy/migration.sql"
+    },
+    {
+      "from": "pact/provider/src/verify-documents.ts",
+      "status": "unscoped",
+      "to": "libs/identity/prisma/migrations/20260624000000_add_invitation_and_invite_status/migration.sql"
+    },
+    {
+      "from": "pact/provider/src/verify-documents.ts",
+      "status": "unscoped",
+      "to": "libs/identity/prisma/migrations/20260625000000_add_tenant_allowed_domain/migration.sql"
+    },
+    {
+      "from": "pact/provider/src/verify-documents.ts",
+      "status": "unscoped",
+      "to": "libs/identity/prisma/migrations/20260626000000_add_tenant_domain_verification/migration.sql"
+    },
+    {
+      "from": "pact/provider/src/verify-documents.ts",
+      "status": "unscoped",
+      "to": "libs/identity/prisma/migrations/20260626120000_add_tenant_slug/migration.sql"
+    },
+    {
+      "from": "pact/provider/src/verify-documents.ts",
+      "status": "unscoped",
+      "to": "libs/identity/prisma/migrations/20260627000000_add_tenant_identity_provider/migration.sql"
+    },
+    {
+      "from": "pact/provider/src/verify-documents.ts",
+      "status": "unscoped",
+      "to": "libs/identity/prisma/migrations/20260709130000_add_tenant_lifecycle_status/migration.sql"
+    },
+    {
+      "from": "pact/provider/src/verify-documents.ts",
+      "status": "unscoped",
+      "to": "libs/identity/prisma/migrations/20260901000000_hf_auth_1_authorization_version/migration.sql"
+    },
+    {
+      "from": "pact/provider/src/verify-documents.ts",
+      "status": "unscoped",
+      "to": "libs/identity/prisma/migrations/20261015000000_ic1_user_tenant_owner_expand/migration.sql"
+    },
+    {
+      "from": "pact/provider/src/verify-documents.ts",
+      "status": "unscoped",
+      "to": "libs/identity/prisma/migrations/20261015000001_ic1_user_tenant_owner_backfill/migration.sql"
+    },
+    {
+      "from": "pact/provider/src/verify-documents.ts",
+      "status": "unscoped",
+      "to": "libs/identity/prisma/migrations/20261015000002_ic4_tenant_kind/migration.sql"
+    },
+    {
+      "from": "pact/provider/src/verify-documents.ts",
+      "status": "unscoped",
+      "to": "libs/identity/prisma/migrations/20261016000000_ic1_user_tenant_cardinality/migration.sql"
+    },
+    {
+      "from": "pact/provider/src/verify-documents.ts",
+      "status": "unscoped",
+      "to": "libs/identity/prisma/migrations/20261016000001_ic1_user_tenant_immutable/migration.sql"
+    },
+    {
+      "from": "pact/provider/src/verify-documents.ts",
+      "status": "unscoped",
+      "to": "libs/identity/prisma/migrations/20261022100000_sign_signup_org_details/migration.sql"
+    },
+    {
+      "from": "pact/provider/src/verify-documents.ts",
+      "status": "unscoped",
+      "to": "libs/identity/prisma/migrations/20261022110000_domain_enforcement_p3/migration.sql"
+    },
+    {
+      "from": "pact/provider/src/verify-documents.ts",
+      "status": "unscoped",
+      "to": "libs/identity/prisma/migrations/20261210120000_phone_at_signup/migration.sql"
     },
     {
       "from": "pact/provider/src/verify-org.ts",
@@ -38079,6 +38446,11 @@
     {
       "from": "tsconfig.base.json",
       "status": "unscoped",
+      "to": "apps/documents-service/src/app/app.module.ts"
+    },
+    {
+      "from": "tsconfig.base.json",
+      "status": "unscoped",
       "to": "apps/org-service/src/app/app.module.ts"
     },
     {
@@ -38178,6 +38550,11 @@
       "from": "tsconfig.base.json",
       "status": "unscoped",
       "to": "libs/documents-rendering/src/index.ts"
+    },
+    {
+      "from": "tsconfig.base.json",
+      "status": "unscoped",
+      "to": "libs/documents-runtime/src/index.ts"
     },
     { "from": "tsconfig.base.json", "status": "unscoped", "to": "libs/documents/src/index.ts" },
     { "from": "tsconfig.base.json", "status": "unscoped", "to": "libs/engagement/src/index.ts" },
@@ -38340,6 +38717,7 @@
       "status": "unscoped",
       "to": "libs/template-content/src/index.ts"
     },
+    { "from": "tsconfig.base.json", "status": "unscoped", "to": "libs/template-html/src/index.ts" },
     {
       "from": "tsconfig.base.json",
       "status": "unscoped",
@@ -38356,6 +38734,11 @@
       "from": "vitest.shared.ts",
       "status": "unscoped",
       "to": "apps/auth-service/src/app/auth/auth.module.ts"
+    },
+    {
+      "from": "vitest.shared.ts",
+      "status": "unscoped",
+      "to": "apps/documents-service/src/app/app.module.ts"
     },
     {
       "from": "vitest.shared.ts",
@@ -38455,6 +38838,11 @@
       "from": "vitest.shared.ts",
       "status": "unscoped",
       "to": "libs/documents-rendering/src/index.ts"
+    },
+    {
+      "from": "vitest.shared.ts",
+      "status": "unscoped",
+      "to": "libs/documents-runtime/src/index.ts"
     },
     { "from": "vitest.shared.ts", "status": "unscoped", "to": "libs/documents/src/index.ts" },
     { "from": "vitest.shared.ts", "status": "unscoped", "to": "libs/engagement/src/index.ts" },
@@ -38589,10 +38977,16 @@
       "status": "unscoped",
       "to": "libs/template-content/src/index.ts"
     },
+    { "from": "vitest.shared.ts", "status": "unscoped", "to": "libs/template-html/src/index.ts" },
     { "from": "vitest.shared.ts", "status": "unscoped", "to": "libs/tenant-address/src/index.ts" },
     { "from": "vitest.shared.ts", "status": "unscoped", "to": "libs/tenant-reset/src/index.ts" },
     { "from": "vitest.shared.ts", "status": "unscoped", "to": "libs/visibility/src/index.ts" },
     { "from": "vitest.shared.ts", "status": "unscoped", "to": "pact/provider/src/verify-api.ts" },
+    {
+      "from": "vitest.shared.ts",
+      "status": "unscoped",
+      "to": "pact/provider/src/verify-documents.ts"
+    },
     { "from": "vitest.shared.ts", "status": "unscoped", "to": "pact/provider/src/verify-org.ts" },
     {
       "from": "vitest.shared.ts",
