@@ -7,7 +7,7 @@ import { HttpWebhookEventPublisher } from '../app/webhook-event-publisher.js';
 
 // Retention and Purge directive (ebd41d99) R-14 / LD-6 / LD-8 — sign.envelope.purge.v1:
 // subscribable, carries the DocuSign-parity purge fields end to end (outbox row → wire
-// event → subscription delivery row and the legacy ATS webhook body), and never grants
+// event → subscription delivery rows, including the ATS's public-v1 subscription), and never grants
 // executed-artifact access.
 
 const PURGE = { purge_state: 'documents_queued', purge_due_at: '2026-11-14T00:00:00.000Z', reason: 'retention' } as const;
@@ -63,16 +63,17 @@ describe('sign.envelope.purge.v1', () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  it('the legacy ATS webhook body carries the purge fields (signed exact body)', async () => {
-    process.env['SIGN_WEBHOOK_SIGNING_SECRET'] = 'legacy';
-    process.env['SIGN_WEBHOOK_TARGET_URL'] = 'http://core.local/v1/integrations/sign/events';
-    const fetchMock = vi.fn(async () => ({ ok: true, status: 200 }) as unknown as Response);
-    vi.stubGlobal('fetch', fetchMock);
-    const repo = { subscriptionsForEnvelope: vi.fn(async () => ({ envelope: { source_application: 'aramo-ats', installation_id: null }, subscriptions: [] })), enqueue: vi.fn() };
+  it('the ATS public-v1 subscription payload carries the purge fields (the legacy ATS target is retired — A3-4)', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    const repo = {
+      subscriptionsForEnvelope: vi.fn(async () => ({ envelope: { source_application: 'aramo-ats', installation_id: null }, subscriptions: [{ id: 's-ats', event_types: [], payload_version: 'public-v1' }] })),
+      enqueue: vi.fn(async () => undefined),
+    };
     expect(await new HttpWebhookEventPublisher(repo as never).deliver(toLifecycleEvent({ ...ROW, event_payload: { ...ROW.event_payload, purge: { purge_state: 'executed', purge_due_at: null, reason: 'retention' } } }))).toEqual({ ok: true });
-    const body = JSON.parse((fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].body as string);
-    expect(body.event_type).toBe('sign.envelope.purge.v1');
-    expect(body.purge).toEqual({ purge_state: 'executed', purge_due_at: null, reason: 'retention' });
-    vi.unstubAllGlobals();
+    const rows = (repo.enqueue.mock.calls[0] as unknown as [{ subscription_id: string; payload: { type: string; data: { purge?: unknown } } }[]])[0];
+    expect(rows.map((r) => r.subscription_id)).toEqual(['s-ats']);
+    expect(rows[0]!.payload.type).toBe('sign.envelope.purge.v1');
+    expect(rows[0]!.payload.data.purge).toEqual({ purge_state: 'executed', purge_due_at: null, reason: 'retention' });
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 });

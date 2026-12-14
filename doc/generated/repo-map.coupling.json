@@ -11727,7 +11727,7 @@
     {
       "from": "ci/config/api-surface-manifest.json",
       "status": "unscoped",
-      "to": "apps/ats-service/src/integrations/sign/esign-events.controller.ts"
+      "to": "apps/ats-service/src/integrations/sign/sign-public-webhook.controller.ts"
     },
     {
       "from": "ci/config/api-surface-manifest.json",
@@ -35702,6 +35702,11 @@
       "to": "pact/provider/src/verify-org.ts"
     },
     {
+      "from": "pact/consumers/ats-sign-public-api/src/ats-sign-public-api.consumer.test.ts",
+      "status": "unscoped",
+      "to": "pact/provider/src/verify-sign.ts"
+    },
+    {
       "from": "pact/consumers/ats-web/src/contract-conversion.consumer.test.ts",
       "status": "unscoped",
       "to": "apps/ats-web/src/placement/placement-api.ts"
@@ -35855,11 +35860,6 @@
       "from": "pact/consumers/requisition-import-consumer/src/requisition-import.consumer.test.ts",
       "status": "unscoped",
       "to": "openapi/ats.yaml"
-    },
-    {
-      "from": "pact/consumers/sign-consumer/src/esign.consumer.test.ts",
-      "status": "unscoped",
-      "to": "apps/sign-service/src/tests/sign-api.integration.spec.ts"
     },
     {
       "from": "pact/consumers/sign-consumer/src/esign.consumer.test.ts",
@@ -37617,6 +37617,11 @@
       "to": "apps/sign-service/src/main.ts"
     },
     { "from": "pact/provider/src/verify-sign.ts", "status": "unscoped", "to": "openapi/sign.yaml" },
+    {
+      "from": "pact/provider/src/verify-sign.ts",
+      "status": "unscoped",
+      "to": "pact/consumers/ats-sign-public-api/src/ats-sign-public-api.consumer.test.ts"
+    },
     {
       "from": "pact/provider/src/verify-sign.ts",
       "status": "unscoped",

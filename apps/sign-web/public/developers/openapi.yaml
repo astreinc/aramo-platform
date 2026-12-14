@@ -317,37 +317,6 @@ paths:
           $ref: "#/components/responses/SenderForbidden"
         "409":
           $ref: "#/components/responses/Conflict"
-  /v1/sign/api/envelopes/for-document:
-    get:
-      operationId: findSignApiEnvelopeForDocument
-      summary: The integration's non-terminal envelope for an Aramo Core document revision, or null.
-      description: Requires sign:envelope:read. Envelopes outside the integration's isolation read as null.
-      tags:
-        - platform
-      security:
-        - signApiToken: []
-      parameters:
-        - name: document_ref
-          in: query
-          required: true
-          schema:
-            type: string
-            format: uuid
-        - name: document_revision_ref
-          in: query
-          required: true
-          schema:
-            type: string
-            format: uuid
-      responses:
-        "200":
-          description: "{ envelope } or { envelope: null }."
-          content:
-            application/json:
-              schema:
-                type: object
-        "401":
-          $ref: "#/components/responses/Unauthorized"
   /v1/sign/api/envelopes/{id}:
     get:
       operationId: getSignApiEnvelope

@@ -32,6 +32,12 @@ export interface SignTalentErasureScope {
   tenant_id: string;
   record_ids: string[];
   document_refs: string[];
+  /**
+   * Documents Amendment A3-4 (ADDITIVE) — the Sign envelopes the ATS routed for the talent's
+   * documents (its own SignatureRequestRoute). Envelopes the ATS creates now carry an uploaded
+   * file and no document reference, so the ATS names them by envelope id.
+   */
+  envelope_refs: string[];
 }
 
 export interface SignTalentErasureCounts {
@@ -122,11 +128,12 @@ export class SignTalentErasureRepository {
     const out: SignErasureHolder[] = [];
     const held = await count(`SELECT count(*)::int AS n FROM identity."Tenant" WHERE id = $1::uuid AND legal_hold = true`, scope.tenant_id);
     if (held > 0) out.push({ holder: 'identity."Tenant".legal_hold', classification: 'LEGAL_HOLD', count: held, reason: 'the tenant is under legal hold' });
-    if (scope.document_refs.length > 0) {
+    if (scope.document_refs.length > 0 || scope.envelope_refs.length > 0) {
       const envelopes = await count(
-        `SELECT count(*)::int AS n FROM sign."EnvelopeDocument" WHERE tenant_id = $1::uuid AND document_ref = ANY($2::uuid[])`,
+        `SELECT count(*)::int AS n FROM sign."EnvelopeDocument" WHERE tenant_id = $1::uuid AND (document_ref = ANY($2::uuid[]) OR envelope_id = ANY($3::uuid[]))`,
         scope.tenant_id,
         scope.document_refs,
+        scope.envelope_refs,
       );
       if (envelopes > 0) {
         out.push({

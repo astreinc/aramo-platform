@@ -783,7 +783,6 @@ export {
   PROGRESS_WEBHOOK_EVENT_TYPES,
   ALL_WEBHOOK_EVENT_TYPES,
   subscriptionWants,
-  isLegacyWebhookEventType,
   writeProgressEvent,
   toPublicWebhookPayload,
   type PublicWebhookPayloadV1,

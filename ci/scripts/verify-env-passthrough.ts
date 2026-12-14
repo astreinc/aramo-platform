@@ -49,7 +49,11 @@ export const REQUIRED_PASSTHROUGH: Record<string, string[]> = {
     // — failure mode (1) "silently degraded/dark": without these the api boots but every
     // E-Sign call targets its own localhost / every sign-service request is refused.
     'SIGN_SERVICE_URL', // api → sign-service origin (http://sign-service:3003)
-    'SIGN_WEBHOOK_SIGNING_SECRET', // verifies the webhook + ES-2 source requests
+    // Documents Amendment A3-4 — the ATS reaches Aramo Sign only through its public API as the
+    // first-party aramo-ats application, and verifies Sign's webhook with its subscription secret.
+    'SIGN_ATS_CLIENT_ID', // the aramo-ats application credential (token exchange + event grant)
+    'SIGN_ATS_CLIENT_SECRET',
+    'SIGN_EVENTS_SUBSCRIPTION_SECRET', // verifies POST /v1/integrations/sign/webhooks
     // Documents-Service Amendment A1-2 / A1-3 — failure mode (1) "silently dark": without these every
     // RTR request / compose fails closed (503) — the approved template and the tenant branding are
     // read only through the documents-service and org-service contracts.

@@ -17,6 +17,36 @@ import type { SignatureActor } from '@aramo/documents-contracts';
 // every bearer value stay server-side and are never logged. Tokens are cached in
 // memory until shortly before they expire, keyed by a DIGEST of the subject token
 // (never the token itself).
+//
+// Documents Amendment A3-4 — this client is the ONLY ATS → Sign path (the private
+// SIGN_ATS_TRANSPORT switch and the internal seam are retired for the ATS). The
+// complete credential and grant flow:
+//
+//   1. Credential. The ATS is the first-party Sign API application `aramo-ats`;
+//      SIGN_ATS_CLIENT_ID / SIGN_ATS_CLIENT_SECRET are its public-API client
+//      credential (POST /v1/sign/oauth/token). Missing → 409 ESIGN_SEND_UNAVAILABLE
+//      reason ats_client_unconfigured; nothing is sent.
+//   2. Send (USER mode, token exchange). Every send is user-initiated through an ATS
+//      controller that carries the recruiter's own Aramo access token
+//      (SignatureActor.access_token). Sign verifies that token, requires the
+//      recruiter's platform scope `document:execute` (the application's delegation
+//      scope), and issues a token for the recruiter's tenant; a different tenant is
+//      refused here (tenant_mismatch). No send runs without a recruiter token.
+//      With it the ATS: checks availability, creates the envelope by UPLOADING the
+//      revision PDF (content_base64 after the sha256 matched the revision hash —
+//      Sign stores it OWNED; references are refused), sends it, and reads it.
+//   3. Correlation. The ATS records (tenant, document, revision, provider,
+//      envelope) in its own signature-routing store; it never asks Sign which
+//      envelope belongs to a document.
+//   4. Events. Sign delivers lifecycle events to the ATS's public-API webhook
+//      subscription (payload public-v1) at POST /v1/integrations/sign/webhooks,
+//      HMAC-signed with that subscription's secret (SIGN_EVENTS_SUBSCRIPTION_SECRET
+//      on the ATS). The payload carries no tenant; the ATS resolves the tenant and
+//      Document from its routing store.
+//   5. Executed artifact (APPLICATION mode, event grant). On a completion event the
+//      ATS presents the delivered event id (grant sign-event); Sign scopes the token
+//      to that event's tenant and envelope from its own records, and the ATS reads
+//      GET /v1/sign/api/envelopes/{id}/executed with it.
 
 export const SIGN_GRANT_TOKEN_EXCHANGE = 'urn:ietf:params:oauth:grant-type:token-exchange';
 export const SIGN_GRANT_EVENT = 'urn:aramo:params:oauth:grant-type:sign-event';

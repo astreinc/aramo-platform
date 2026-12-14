@@ -61,11 +61,6 @@
   },
   {
     "method": "GET",
-    "path": "/v1/sign/api/envelopes/for-document",
-    "summary": "The integration's non-terminal envelope for an Aramo Core document revision, or null."
-  },
-  {
-    "method": "GET",
     "path": "/v1/sign/api/envelopes/{id}",
     "summary": "Envelope status and signers."
   },

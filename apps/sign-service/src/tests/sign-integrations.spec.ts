@@ -457,10 +457,15 @@ describe('installation administration (sign:integration:manage)', () => {
 
 describe('route metadata', () => {
   const api = (n: string): object => (SignApiController.prototype as unknown as Record<string, object>)[n] ?? {};
+  // Documents Amendment A3-4 — the ATS correlates envelopes from its own routing store, so the
+  // document-reference lookup is gone from the public Sign API.
+  it('has no document-reference lookup (GET envelopes/for-document removed)', () => {
+    expect((SignApiController.prototype as unknown as Record<string, unknown>)['forDocument']).toBeUndefined();
+    expect((SignApiService.prototype as unknown as Record<string, unknown>)['forDocument']).toBeUndefined();
+  });
   it.each([
     ['availability', S.ENVELOPE_READ],
     ['create', S.ENVELOPE_CREATE],
-    ['forDocument', S.ENVELOPE_READ],
     ['get', S.ENVELOPE_READ],
     ['evidence', S.ENVELOPE_READ],
     ['executed', S.ENVELOPE_READ],
@@ -568,7 +573,7 @@ describe('event-bound executed-artifact grant (Addendum S6)', () => {
     await expect(svc.executed(a, restricted, 'e1', 'r')).resolves.toMatchObject({ envelope_id: 'e1' });
     await expect(svc.evidence(a, restricted, 'e1', 'r')).resolves.toMatchObject({ envelope_id: 'e1' });
     await expect(svc.executed(a, restricted, 'e2', 'r')).rejects.toMatchObject({ statusCode: 404 });
-    for (const call of [() => svc.get(a, restricted, 'e1', 'r'), () => svc.forDocument(a, restricted, 'd', 'v', 'r'), () => svc.availability(a, restricted, 'r'), () => svc.create(a, restricted, {}, 'r'), () => svc.void(a, restricted, 'e1', 'x', 'r')]) {
+    for (const call of [() => svc.get(a, restricted, 'e1', 'r'), () => svc.availability(a, restricted, 'r'), () => svc.create(a, restricted, {}, 'r'), () => svc.void(a, restricted, 'e1', 'x', 'r')]) {
       await expect(call()).rejects.toMatchObject({ statusCode: 403, context: { details: { reason: 'grant_restricted' } } });
     }
   });

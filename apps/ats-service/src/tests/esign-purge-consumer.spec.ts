@@ -4,15 +4,17 @@ import { DocumentsRepository } from '@aramo/ats-documents';
 
 import { EsignExecutedArtifactsClient } from '../documents/esign-writeback.js';
 import { EsignEnvelopePurgedError, EsignPurgeRecorder, isPurgeEvent, purgeFieldsOf } from '../documents/esign-purge.js';
-import { EsignEventsController } from '../integrations/sign/esign-events.controller.js';
+import { SignPublicWebhookController } from '../integrations/sign/sign-public-webhook.controller.js';
 import { computeEsignWebhookSignature } from '../integrations/sign/esign-webhook-signature.js';
 
 // Aramo Sign Retention and Purge directive (ebd41d99) W11 — the ATS consumer of
 // sign.envelope.purge.v1 and of a 410 ENVELOPE_PURGED executed-artifact pull. A purge
 // concerns Sign's copy only: it is recorded on the routed Document (idempotent per event),
 // the ATS's own stored copy is never touched, and a purged pull is terminal (no retry storm).
+// Documents Amendment A3-4 — received on the public-webhook receiver (payload public-v1, the
+// ATS subscription's own secret); the tenant comes from the ATS's routing record.
 
-const SECRET = 'legacy-shared';
+const SECRET = 'whs_ats_subscription';
 
 function harness(body: object, opts: { recorder?: Partial<EsignPurgeRecorder>; orchestrator?: object } = {}) {
   const raw = Buffer.from(JSON.stringify(body));
@@ -21,29 +23,28 @@ function harness(body: object, opts: { recorder?: Partial<EsignPurgeRecorder>; o
   const orchestrator = opts.orchestrator ?? { writeBackEnvelope: vi.fn(async () => ({ envelope_id: 'E1', documents_written: 1 })) };
   const signingEnded = { record: vi.fn() };
   const recorder = { record: vi.fn(async () => 'recorded' as const), ...opts.recorder };
-  const ctl = new EsignEventsController(orchestrator as never, signingEnded as never, recorder as never);
+  const routing = { findRouteByEnvelope: vi.fn(async () => ({ tenant_id: 't1', document_id: 'doc-1', document_revision_id: 'rev-1' })) };
+  const ctl = new SignPublicWebhookController(routing as never, orchestrator as never, signingEnded as never, recorder as never);
   const res = { statusCode: 0, status(c: number) { this.statusCode = c; return this; } };
-  return { run: () => ctl.events({ body: raw, headers } as never, res as never, 'req-1'), res, recorder, orchestrator, signingEnded };
+  return { run: () => ctl.receive({ body: raw, headers } as never, res as never, 'req-1'), res, recorder, orchestrator, signingEnded };
 }
 
 const PURGE_EVENT = {
-  event_id: 'ev-purge-1',
-  event_type: 'sign.envelope.purge.v1',
-  tenant_id: 't1',
-  envelope_id: 'E1',
-  correlation_id: '11111111-1111-4111-8111-111111111111',
-  artifact_refs: { executed_document_ids: [], has_certificate: false },
-  purge: { purge_state: 'executed', purge_due_at: null, reason: 'retention' },
+  id: 'ev-purge-1',
+  type: 'sign.envelope.purge.v1',
+  occurred_at: '2026-12-14T00:00:00.000Z',
+  data: { envelope_id: 'E1', purge: { purge_state: 'executed', purge_due_at: null, reason: 'retention' } },
 };
+const purgeEvent = (purge: object) => ({ ...PURGE_EVENT, data: { envelope_id: 'E1', purge } });
 
 let keep: string | undefined;
 beforeEach(() => {
-  keep = process.env['SIGN_WEBHOOK_SIGNING_SECRET'];
-  process.env['SIGN_WEBHOOK_SIGNING_SECRET'] = SECRET;
+  keep = process.env['SIGN_EVENTS_SUBSCRIPTION_SECRET'];
+  process.env['SIGN_EVENTS_SUBSCRIPTION_SECRET'] = SECRET;
 });
 afterEach(() => {
-  if (keep === undefined) delete process.env['SIGN_WEBHOOK_SIGNING_SECRET'];
-  else process.env['SIGN_WEBHOOK_SIGNING_SECRET'] = keep;
+  if (keep === undefined) delete process.env['SIGN_EVENTS_SUBSCRIPTION_SECRET'];
+  else process.env['SIGN_EVENTS_SUBSCRIPTION_SECRET'] = keep;
 });
 
 describe('purge event parsing', () => {
@@ -60,7 +61,7 @@ describe('purge event parsing', () => {
   });
 });
 
-describe('EsignEventsController — sign.envelope.purge.v1', () => {
+describe('SignPublicWebhookController — sign.envelope.purge.v1', () => {
   it('records the executed purge on the routed document keyed by event_id, 200, never touching the write-back', async () => {
     const h = harness(PURGE_EVENT);
     expect(await h.run()).toEqual({ received: true, event_id: 'ev-purge-1' });
@@ -72,7 +73,7 @@ describe('EsignEventsController — sign.envelope.purge.v1', () => {
 
   it('acknowledges queued and dequeued states the same way, with their state', async () => {
     for (const purge_state of ['documents_queued', 'documents_dequeued']) {
-      const h = harness({ ...PURGE_EVENT, purge: { purge_state, purge_due_at: '2026-11-14T00:00:00.000Z', reason: 'manual' } });
+      const h = harness(purgeEvent({ purge_state, purge_due_at: '2026-11-14T00:00:00.000Z', reason: 'manual' }));
       await h.run();
       expect(h.res.statusCode).toBe(200);
       expect(h.recorder.record).toHaveBeenCalledWith(expect.objectContaining({ purge_state, reason: 'manual' }));
@@ -91,7 +92,7 @@ describe('EsignEventsController — sign.envelope.purge.v1', () => {
   });
 
   it('a purge event without valid purge fields is 400; a transient recorder failure is 502 (Sign redelivers)', async () => {
-    const bad = harness({ ...PURGE_EVENT, purge: { purge_state: 'gone' } });
+    const bad = harness(purgeEvent({ purge_state: 'gone' }));
     await bad.run();
     expect(bad.res.statusCode).toBe(400);
     const flaky = harness(PURGE_EVENT, { recorder: { record: vi.fn(async () => { throw new Error('db'); }) } });
@@ -113,7 +114,7 @@ describe('executed-artifact pull answered 410 ENVELOPE_PURGED', () => {
 
   it('a completion event whose pull is purged is recorded and acknowledged 200 (no retry storm)', async () => {
     const orchestrator = { writeBackEnvelope: vi.fn(async () => { throw new EsignEnvelopePurgedError('E1'); }) };
-    const h = harness({ event_id: 'ev-exec-1', event_type: 'sign.envelope.executed.v1', tenant_id: 't1', envelope_id: 'E1' }, { orchestrator });
+    const h = harness({ id: 'ev-exec-1', type: 'sign.envelope.executed.v1', data: { envelope_id: 'E1' } }, { orchestrator });
     expect(await h.run()).toEqual({ received: true, event_id: 'ev-exec-1', ignored: true });
     expect(h.res.statusCode).toBe(200);
     expect(h.recorder.record).toHaveBeenCalledWith(expect.objectContaining({ fact_key: 'executed-pull-410:ev-exec-1', purge_state: 'executed', reason: null }));
@@ -121,7 +122,7 @@ describe('executed-artifact pull answered 410 ENVELOPE_PURGED', () => {
 
   it('if recording the 410 fact fails, the event is NOT acknowledged (502)', async () => {
     const orchestrator = { writeBackEnvelope: vi.fn(async () => { throw new EsignEnvelopePurgedError('E1'); }) };
-    const h = harness({ event_id: 'ev-exec-2', event_type: 'sign.envelope.executed.v1', tenant_id: 't1', envelope_id: 'E1' }, { orchestrator, recorder: { record: vi.fn(async () => { throw new Error('db'); }) } });
+    const h = harness({ id: 'ev-exec-2', type: 'sign.envelope.executed.v1', data: { envelope_id: 'E1' } }, { orchestrator, recorder: { record: vi.fn(async () => { throw new Error('db'); }) } });
     await h.run();
     expect(h.res.statusCode).toBe(502);
   });

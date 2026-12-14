@@ -192,6 +192,13 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign domain roles
       [uuidv7(), TENANT, doc, rec, uuidv7()],
     );
     await ats.query(`INSERT INTO ats_documents."DocumentEvent"(id,tenant_id,document_id,event_type,actor_type) VALUES ($1,$2,$3,'CREATED','USER')`, [uuidv7(), TENANT, doc]);
+    // Documents Amendment A3-4 — the envelope the ATS routed to Aramo Sign for the document (its own
+    // routing record) is named to Sign by envelope id; another provider's envelope is not.
+    const routedEnvelope = uuidv7();
+    await ats.query(
+      `INSERT INTO signature_routing."SignatureRequestRoute"(id,tenant_id,document_id,document_revision_id,provider,provider_envelope_ref) VALUES ($1,$2,$3,$4,'aramo_sign',$5),($6,$2,$3,$4,'docusign','ds-envelope-1')`,
+      [uuidv7(), TENANT, doc, uuidv7(), routedEnvelope, uuidv7()],
+    );
 
     const pg: PgExec = {
       async query<T>(sql: string, ps?: unknown[]) {
@@ -207,6 +214,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign domain roles
     // Sign was asked through its contract (preflight + the pre-COMMIT recheck), with the talent's document.
     expect(sign.preflights.length).toBe(2);
     expect(sign.preflights[0]!.document_refs).toEqual([doc]);
+    expect(sign.preflights[0]!.envelope_refs).toEqual([routedEnvelope]);
     expect(sign.erasures.map((e) => [e.tenant_id, e.record_ids])).toEqual([[TENANT, [rec]]]);
     expect((await owner.query(`SELECT count(*)::int AS n FROM ats_documents."DocumentEvent" WHERE document_id = $1`, [doc])).rows[0].n).toBe(0);
     expect((await owner.query(`SELECT sign_erased_at IS NOT NULL AS ok FROM consent."TalentErasureRun" WHERE record_id = $1`, [rec])).rows[0].ok).toBe(true);

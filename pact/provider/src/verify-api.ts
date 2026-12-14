@@ -1353,6 +1353,10 @@ const PLATFORM_GOVERNANCE_PACT = resolve(
 );
 // sign-service → apps/ats-service: the E-Sign lifecycle webhook. Documents Amendment A3-3 — the
 // source-document pull interactions (DOC-4C seam C) are removed: Sign pulls no file from the ATS.
+// Amendment A3-4 — the webhook is the ATS's public-API subscription: POST
+// /v1/integrations/sign/webhooks, payload public-v1, verified with SIGN_EVENTS_SUBSCRIPTION_SECRET.
+// TEST-ONLY secret; matches pact/consumers/sign-source-consumer PACT_SIGN_SUBSCRIPTION_SECRET.
+const PACT_SIGN_SUBSCRIPTION_SECRET = 'pact-test-sign-subscription-secret';
 // Aramo-Documents-Service-Directive-v1_0-LOCKED R-8 (Phase 4a): the sign-service TEMPLATE
 // interactions (library + Studio) verify against apps/documents-service instead
 // (sign-service-aramo-documents-service.json, pact/provider/src/verify-documents.ts).
@@ -4070,13 +4074,14 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
       // MAILER_PORT at binding; AppModule already imports it (via IdentityModule
       // and now directly for the verification flow), so this env must resolve.
       process.env['MAILER_PROVIDER'] = 'stub';
-      // E-Sign OC v2 (B8) — the generic lifecycle webhook contract. The provider
-      // (EsignEventsController) verifies HMAC over `${timestamp}.${raw body}` within
-      // a STRICT (unchanged) window; the requestFilter below re-signs each replayed
-      // webhook with a FRESH timestamp over the exact forwarded bytes, so production
-      // tolerance is never weakened for Pact. TEST-ONLY secret; matches the value the
+      // Documents Amendment A3-4 — the Sign lifecycle webhook is the ATS's public-API
+      // subscription. The provider (SignPublicWebhookController) verifies HMAC over
+      // `${timestamp}.${raw body}` with SIGN_EVENTS_SUBSCRIPTION_SECRET ONLY, within a
+      // STRICT (unchanged) window; the requestFilter below re-signs each replayed webhook
+      // with a FRESH timestamp over the exact forwarded bytes, so production tolerance is
+      // never weakened for Pact. TEST-ONLY secret; matches the value the
       // consumer/requestFilter sign with.
-      process.env['SIGN_WEBHOOK_SIGNING_SECRET'] = 'pact-test-esign-webhook-secret';
+      process.env['SIGN_EVENTS_SUBSCRIPTION_SECRET'] = PACT_SIGN_SUBSCRIPTION_SECRET;
       // Phase-3 M-4 — the org-service S2S read (OrgServiceRequestGuard, aramo-org-s2s-v1).
       // The requestFilter re-signs each replayed request with this TEST-ONLY secret.
       process.env[ORG_S2S_SECRET_ENV] = PACT_ORG_S2S_SECRET;
@@ -4700,13 +4705,13 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
       // the controller boundary with the same whitelist + transform
       // settings as production.
       app.use(cookieParser());
-      // E-Sign OC v2 (B8) — mirror apps/ats-service/src/main.ts's route-scoped RAW body for
-      // the E-Sign lifecycle webhook so the provider reads the EXACT signed bytes
+      // E-Sign OC v2 (B8) / A3-4 — mirror apps/ats-service/src/main.ts's route-scoped RAW body for
+      // the Sign public webhook receiver so the provider reads the EXACT signed bytes
       // (production parses this one route as a raw Buffer, not JSON). Registered
       // BEFORE app.init() so it precedes Nest's default json parser; scoped to the
       // one path, so no other pact interaction's body parsing changes.
       const expressForEsignRaw = require('express') as typeof import('express');
-      app.use('/v1/integrations/sign/events', expressForEsignRaw.raw({ type: () => true }));
+      app.use('/v1/integrations/sign/webhooks', expressForEsignRaw.raw({ type: () => true }));
       // ATI-SEP-1 T8 — mirror main.ts's route-scoped RAW body for the TI webhook
       // (the HMAC covers the exact bytes).
       app.use('/v1/integrations/intelligence/events', expressForEsignRaw.raw({ type: () => true }));
@@ -9288,7 +9293,7 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
           ? esignReq.body
           : Buffer.from(JSON.stringify(esignReq.body));
         const ts = String(Math.floor(Date.now() / 1000));
-        const sig = createHmac('sha256', 'pact-test-esign-webhook-secret')
+        const sig = createHmac('sha256', PACT_SIGN_SUBSCRIPTION_SECRET)
           .update(`${ts}.${forwarded.toString('utf8')}`)
           .digest('base64');
         req.headers['x-aramo-sign-timestamp'] = ts;

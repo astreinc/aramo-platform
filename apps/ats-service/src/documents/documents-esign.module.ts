@@ -12,7 +12,7 @@ import { SignatureRoutingStoreModule } from '@aramo/signature-routing';
 import { AramoS3DocumentStorageAdapter } from '@aramo/documents-runtime';
 
 import { SignApiClient } from '../sign/sign-api.client.js';
-import { EsignEventsController } from '../integrations/sign/esign-events.controller.js';
+import { SignPublicWebhookController } from '../integrations/sign/sign-public-webhook.controller.js';
 
 import {
   DOCUMENTS_ESIGN_PRISMA,
@@ -32,7 +32,9 @@ const DOCUMENTS_ESIGN_STORAGE = 'DOCUMENTS_ESIGN_STORAGE';
 
 @Module({
   imports: [ObjectStorageModule, SignatureRoutingStoreModule],
-  controllers: [EsignEventsController],
+  // Documents Amendment A3-4 — the Aramo Sign public-webhook receiver (POST
+  // /v1/integrations/sign/webhooks); the private /v1/integrations/sign/events is retired.
+  controllers: [SignPublicWebhookController],
   providers: [
     { provide: DOCUMENTS_ESIGN_PRISMA, useFactory: (): DocumentsPrismaService => new DocumentsPrismaService() },
     {

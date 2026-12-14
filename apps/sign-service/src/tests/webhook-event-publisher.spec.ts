@@ -14,11 +14,12 @@ const EVENT: EsignLifecycleEvent = {
   artifact_refs: { executed_document_ids: ['d1'], has_certificate: true },
 };
 
-describe('HttpWebhookEventPublisher (HMAC + timestamp signed webhook)', () => {
+describe('HttpWebhookEventPublisher (subscriptions only — Documents Amendment A3-4)', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     delete process.env['SIGN_WEBHOOK_SIGNING_SECRET'];
     delete process.env['SIGN_WEBHOOK_TARGET_URL'];
+    delete process.env['DOCUMENTS_API_URL'];
   });
 
   it('computeEsignWebhookSignature signs `timestamp.rawBody` deterministically', () => {
@@ -30,39 +31,40 @@ describe('HttpWebhookEventPublisher (HMAC + timestamp signed webhook)', () => {
     expect(computeEsignWebhookSignature('1790550123', '{"x":2}', 'secret')).not.toBe(a);
   });
 
-  it('signs the EXACT posted body with the sent timestamp and posts to the receiver', async () => {
+  it('an ATS envelope with no subscription is delivered nowhere — the retired legacy target is never posted to', async () => {
     process.env['SIGN_WEBHOOK_SIGNING_SECRET'] = 'shhh';
     process.env['SIGN_WEBHOOK_TARGET_URL'] = 'http://core.local/v1/integrations/sign/events';
-    const fetchMock = vi.fn(async () => ({ ok: true, status: 200 }) as unknown as Response);
-    vi.stubGlobal('fetch', fetchMock);
-
-    const res = await new HttpWebhookEventPublisher().deliver(EVENT);
-    expect(res).toEqual({ ok: true });
-
-    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit & { headers: Record<string, string> }];
-    expect(url).toBe('http://core.local/v1/integrations/sign/events');
-    const ts = init.headers['x-aramo-sign-timestamp'];
-    const sig = init.headers['x-aramo-sign-signature'];
-    const body = init.body as string;
-    // Signature is over the exact bytes sent — recomputing from the captured
-    // timestamp + captured body must match.
-    expect(sig).toBe(computeEsignWebhookSignature(ts, body, 'shhh'));
-    expect(body).toBe(JSON.stringify(EVENT));
-  });
-
-  it('fails closed (never delivers unsigned) when no signing secret is configured', async () => {
+    process.env['DOCUMENTS_API_URL'] = 'http://core.local';
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
-    const res = await new HttpWebhookEventPublisher().deliver(EVENT);
-    expect(res).toEqual({ ok: false, error_code: 'NO_SIGNING_SECRET' });
+    const webhooks = { subscriptionsForEnvelope: vi.fn(async () => ({ envelope: { source_application: 'aramo-ats', installation_id: null }, subscriptions: [] })), enqueue: vi.fn() };
+    await expect(new HttpWebhookEventPublisher(webhooks as never).deliver(EVENT)).resolves.toEqual({ ok: true });
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(webhooks.enqueue).not.toHaveBeenCalled();
+  });
+
+  it('without the webhook repository nothing is posted anywhere', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(new HttpWebhookEventPublisher().deliver(EVENT)).resolves.toEqual({ ok: true });
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('reports a bounded error code on a non-2xx response', async () => {
-    process.env['SIGN_WEBHOOK_SIGNING_SECRET'] = 'shhh';
-    process.env['SIGN_WEBHOOK_TARGET_URL'] = 'http://core.local/hook';
-    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 503 }) as unknown as Response));
-    const res = await new HttpWebhookEventPublisher().deliver(EVENT);
-    expect(res).toEqual({ ok: false, error_code: 'HTTP_503' });
+  it('the ATS public-v1 subscription gets the documented public payload', async () => {
+    const webhooks = {
+      subscriptionsForEnvelope: vi.fn(async () => ({
+        envelope: { source_application: 'aramo-ats', installation_id: null },
+        subscriptions: [{ id: 'sub-ats', event_types: [], payload_version: 'public-v1' }],
+      })),
+      enqueue: vi.fn(async () => undefined),
+    };
+    await expect(new HttpWebhookEventPublisher(webhooks as never).deliver(EVENT)).resolves.toEqual({ ok: true });
+    expect(webhooks.enqueue).toHaveBeenCalledWith([
+      expect.objectContaining({
+        subscription_id: 'sub-ats',
+        event_id: 'outbox-1',
+        payload: { id: 'outbox-1', type: 'sign.envelope.executed.v1', occurred_at: '2026-09-27T12:00:00.000Z', data: { envelope_id: 'env-1', executed_document_ids: ['d1'], has_certificate: true } },
+      }),
+    ]);
   });
 });

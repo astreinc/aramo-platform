@@ -18,8 +18,8 @@ import {
   ZOOM_WEBHOOK_ROUTE,
 } from './communications/zoom-webhook.constants.js';
 import {
-  ESIGN_EVENTS_MAX_BODY_BYTES,
-  ESIGN_EVENTS_WEBHOOK_ROUTE,
+  SIGN_PUBLIC_WEBHOOK_MAX_BODY_BYTES,
+  SIGN_PUBLIC_WEBHOOK_ROUTE,
 } from './integrations/sign/esign-webhook.constants.js';
 import {
   DOCUSIGN_WEBHOOK_MAX_BODY_BYTES,
@@ -64,13 +64,13 @@ async function bootstrap(): Promise<void> {
     ZOOM_WEBHOOK_ROUTE,
     express.raw({ type: () => true, limit: ZOOM_WEBHOOK_MAX_BODY_BYTES }),
   );
-  // E-Sign OC v2 — route-scoped RAW body for the canonical E-Sign lifecycle-event
+  // Documents Amendment A3-4 — route-scoped RAW body for the Aramo Sign public-webhook
   // receiver ONLY: the x-aramo-sign-signature HMAC covers `${timestamp}.${raw
   // body}`, so the exact signed bytes must survive to the verifier (never the
   // re-serialized JSON).
   app.use(
-    ESIGN_EVENTS_WEBHOOK_ROUTE,
-    express.raw({ type: () => true, limit: ESIGN_EVENTS_MAX_BODY_BYTES }),
+    SIGN_PUBLIC_WEBHOOK_ROUTE,
+    express.raw({ type: () => true, limit: SIGN_PUBLIC_WEBHOOK_MAX_BODY_BYTES }),
   );
   // Multi-Provider E-Sign §G — route-scoped RAW body for the DocuSign Connect
   // webhook ONLY: the X-DocuSign-Signature-N HMAC covers the exact raw bytes.

@@ -8,9 +8,9 @@ import { secretMatches } from '../integrations/credentials.js';
 // the Sign-owned talent-erasure contract the ATS erasure engine calls instead of
 // reading or writing the sign schema.
 //
-//   POST /v1/sign/s2s/talent-erasure/preflight  { tenant_id, record_ids[], document_refs[] }
+//   POST /v1/sign/s2s/talent-erasure/preflight  { tenant_id, record_ids[], document_refs[], envelope_refs[]? }
 //        → { holders[], erasable }  (read-only; any holder blocks the erasure)
-//   POST /v1/sign/s2s/talent-erasure/erase      { tenant_id, run_id, record_ids[], document_refs[] }
+//   POST /v1/sign/s2s/talent-erasure/erase      { tenant_id, run_id, record_ids[], document_refs[], envelope_refs[]? }
 //        → { status: 'erased', counts } | { status: 'blocked', holders[] } (nothing deleted)
 //
 // Internal only: nginx routes no /v1/sign/s2s path. The caller authenticates as the
@@ -18,6 +18,9 @@ import { secretMatches } from '../integrations/credentials.js';
 // ATS transport already holds); any other application's credential is refused. No
 // token is minted, and the obligation does not depend on the tenant's Sign plan or
 // installation. Logs carry counts and the run id only, never a record id.
+// Documents Amendment A3-4 (ADDITIVE) — envelope_refs: the envelopes the ATS routed for the
+// talent's documents. ATS envelopes now carry an uploaded file and no document reference, so
+// the envelope hold is found by envelope id; omitted ⇒ [] (an older caller is unchanged).
 
 export const ATS_SIGN_APPLICATION_KEY = 'aramo-ats';
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -28,6 +31,7 @@ interface ErasureBody {
   run_id?: unknown;
   record_ids?: unknown;
   document_refs?: unknown;
+  envelope_refs?: unknown;
 }
 
 function basicCredentials(authorization: string | undefined): { client_id: string; client_secret: string } | null {
@@ -83,6 +87,7 @@ export class SignTalentErasureService {
       tenant_id: body.tenant_id.toLowerCase(),
       record_ids: uuids(body.record_ids, 'record_ids', requestId),
       document_refs: uuids(body.document_refs ?? [], 'document_refs', requestId),
+      envelope_refs: uuids(body.envelope_refs ?? [], 'envelope_refs', requestId),
     };
   }
 

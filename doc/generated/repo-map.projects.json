@@ -2885,7 +2885,6 @@
       "isAtsEnvelope",
       "isCopyRecipient",
       "isKmsEvidenceSigningAlgorithm",
-      "isLegacyWebhookEventType",
       "isLinkSigner",
       "isParsableChain",
       "isPaymentField",
@@ -17483,6 +17482,12 @@
       },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/ats-service/src/tests/oc6-rtr-webhook-e2e.integration.spec.ts",
+        "project": "ats-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/ats-service/src/tests/signature-availability.spec.ts",
         "project": "ats-service",
         "status": "excluded"
@@ -18987,6 +18992,13 @@
       "sourceRoot": "apps/ats-service/src",
       "tags": ["scope:ats"],
       "targets": ["build", "lint", "test"]
+    },
+    {
+      "name": "ats-sign-public-api-pact",
+      "root": "pact/consumers/ats-sign-public-api",
+      "sourceRoot": "pact/consumers/ats-sign-public-api/src",
+      "tags": ["pact-consumer"],
+      "targets": ["lint", "pact-test", "test"]
     },
     {
       "name": "ats-web-pact",

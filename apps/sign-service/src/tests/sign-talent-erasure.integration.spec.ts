@@ -158,6 +158,32 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('sign-service — 
     expect([bad.status, badIds.status, noRun.status]).toEqual([400, 400, 400]);
   });
 
+  it('A3-4: an uploaded (OWNED) ATS envelope with no document reference blocks when the ATS names it in envelope_refs; other tenants never count', async () => {
+    const t = await tenant();
+    const elsewhere = await tenant();
+    const rec = randomUUID();
+    const owned = async (tenant_id: string): Promise<string> => {
+      const env = randomUUID();
+      await db.query(
+        `INSERT INTO "sign"."SignatureEnvelope" (id, tenant_id, subject, status, execution_mode, created_by, source_application) VALUES ($1,$2,'Right to Represent','SENT','SINGLE_SIGNATURE',$3,'aramo-ats')`,
+        [env, tenant_id, randomUUID()],
+      );
+      await db.query(
+        `INSERT INTO "sign"."EnvelopeDocument" (id, tenant_id, envelope_id, source_object_key, title, source_sha256, ordinal) VALUES ($1,$2,$3,$4,'RTR',$5,1)`,
+        [randomUUID(), tenant_id, env, `tenants/${tenant_id}/envelopes/${env}/source/${randomUUID()}`, 'a'.repeat(64)],
+      );
+      return env;
+    };
+    const foreign = await owned(elsewhere);
+    expect((await http().post('/v1/sign/s2s/talent-erasure/preflight').set('Authorization', ATS).send({ tenant_id: t, record_ids: [rec], document_refs: [], envelope_refs: [foreign] })).body.holders).toEqual([]);
+    const env = await owned(t);
+    const blocked = await http().post('/v1/sign/s2s/talent-erasure/preflight').set('Authorization', ATS).send({ tenant_id: t, record_ids: [rec], document_refs: [], envelope_refs: [env] });
+    expect(blocked.status).toBe(200);
+    expect(blocked.body.holders.map((h: { holder: string; classification: string; count: number }) => [h.holder, h.classification, h.count])).toEqual([['sign."EnvelopeDocument"', 'PENDING_PO_LEGAL', 1]]);
+    const bad = await http().post('/v1/sign/s2s/talent-erasure/preflight').set('Authorization', ATS).send({ tenant_id: t, record_ids: [rec], document_refs: [], envelope_refs: ['not-a-uuid'] });
+    expect(bad.status).toBe(400);
+  });
+
   it('preflight: envelope over a talent document, undelivered outbox and legal hold block; other tenants never count', async () => {
     const t = await tenant();
     const elsewhere = await tenant();

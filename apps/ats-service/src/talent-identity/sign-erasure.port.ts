@@ -9,6 +9,12 @@ export interface SignErasureScope {
   record_ids: string[];
   /** The talent's documents (ats_documents."DocumentAssociation"): Sign blocks when an envelope covers one. */
   document_refs: string[];
+  /**
+   * Documents Amendment A3-4 — the Aramo Sign envelopes the ATS routed for those documents
+   * (signature_routing."SignatureRequestRoute"). ATS envelopes now carry an uploaded file and
+   * no document reference, so Sign finds the envelope hold by envelope id.
+   */
+  envelope_refs: string[];
 }
 
 export interface SignErasureHolder {

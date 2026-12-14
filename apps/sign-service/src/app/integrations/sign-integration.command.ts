@@ -15,7 +15,9 @@ import { encryptWebhookSecret, newWebhookSecret } from './webhook-secrets.js';
 //   revoke-credential      revoke a credential by client id
 //   first-party-webhook    an application-level webhook subscription for a
 //                         FIRST_PARTY application (may target the private
-//                         network); its signing secret is printed ONCE
+//                         network; payload public-v1); its signing secret is
+//                         printed ONCE. The ATS: first-party-webhook aramo-ats
+//                         http://ats-service:3000/v1/integrations/sign/webhooks
 //
 // Usage (after build):
 //   node dist/apps/sign-service/src/app/integrations/sign-integration.command.js first-party-credential aramo-ats
@@ -63,6 +65,9 @@ async function main(argv: string[]): Promise<number> {
         event_types: (events ?? '').split(',').filter(Boolean),
         secret_ciphertext: encryptWebhookSecret(secret),
         internal: true,
+        // Documents Amendment A3-4 — a first-party application receives the documented
+        // public payload (public-v1), exactly like any other application.
+        payload_version: 'public-v1',
         created_by: null,
       });
       console.log(`webhook_id=${w.id}`);

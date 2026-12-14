@@ -46,7 +46,7 @@
     "apps/documents-service/src/app/approved-template/document-type-contract.controller.ts": "SS",
     "apps/documents-service/src/app/documents/documents-esign-template-studio.controller.ts": "SS",
     "apps/documents-service/src/app/documents/tenant-fixed-forms.controller.ts": "AP",
-    "apps/ats-service/src/integrations/sign/esign-events.controller.ts": "SS",
+    "apps/ats-service/src/integrations/sign/sign-public-webhook.controller.ts": "SS",
     "apps/ats-service/src/integrations/intelligence/intelligence-events.controller.ts": "SS",
     "apps/ats-service/src/integrations/intelligence/portal-identifier-verification.controller.ts": "AP",
     "apps/talent-intelligence-service/src/app/health.controller.ts": "IZ",

@@ -72,6 +72,8 @@ const EXT_DOCS_STORAGE = 'EXT_SIGN_DOCS_STORAGE';
     },
     ProviderCompletionService,
   ],
-  exports: [EXTERNAL_SIGNATURE_ADAPTERS, ProviderCredentialStore],
+  // Documents Amendment A3-4 — RevisionSourceService is also exported for the Aramo Sign
+  // adapter, which uploads the same frozen revision bytes to Sign's public API.
+  exports: [EXTERNAL_SIGNATURE_ADAPTERS, ProviderCredentialStore, RevisionSourceService],
 })
 export class ExternalSignatureProvidersModule {}

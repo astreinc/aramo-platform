@@ -246,31 +246,25 @@ services:
       # transactional mailer (Email-S1): ses|stub + the fixed SES sender
       - MAILER_PROVIDER
       - SES_FROM_ADDRESS
-      # E-Sign OC v2 — shared HMAC secret Core uses to VERIFY the E-Sign lifecycle
-      # webhook (POST /v1/integrations/sign/events). Same value as sign-service's
-      # SIGN_WEBHOOK_SIGNING_SECRET; unset ⇒ the receiver returns 503 (dark).
-      # ES-2: the same secret verifies sign-service → Core source requests.
-      - SIGN_WEBHOOK_SIGNING_SECRET
-      # E-Sign production wiring — the sign-service origin Core calls (envelope
-      # create/send/remind/void for RTR + Offer, executed-artifact pull for the
-      # completion write-back). Box value: http://sign-service:3003 (compose service
-      # name + its PORT). Unset ⇒ the api defaults to its OWN localhost:3003 (dark).
-      # Aramo Sign Unified Product — Addendum S6: the ATS as a client of the Sign API.
-      # The authenticated Sign API is the ONLY transport (Aramo-Sign-Domain-Isolation-
-      # Reconciliation-V1 §3 H-2 retired the internal path): SIGN_ATS_TRANSPORT may only
-      # be `api` — any other value refuses to boot. The client credential is the
-      # operator-issued first-party aramo-ats credential (also used by the erase-talent
-      # CLI for the Sign talent-erasure contract); the subscription secret verifies
-      # completion webhooks from the ATS subscription.
-      - SIGN_ATS_TRANSPORT=${SIGN_ATS_TRANSPORT:-api}
+      # E-Sign production wiring — the sign-service origin the ATS calls (the Sign public
+      # API /v1/sign/api/*: envelope create/send/remind/void for RTR + Offer, the
+      # executed-artifact pull for the completion write-back). Box value:
+      # http://sign-service:3003 (compose service name + its PORT).
+      # Documents Amendment A3-4 — the ATS signs ONLY through Sign's public API, as an
+      # application: SIGN_ATS_CLIENT_ID / SIGN_ATS_CLIENT_SECRET are the operator-issued
+      # first-party aramo-ats application credential (token exchange of the recruiter's
+      # token for user-initiated sends; the event-bound grant for the completion pull;
+      # also the erase-talent CLI's credential for the Sign talent-erasure contract).
+      # SIGN_EVENTS_SUBSCRIPTION_SECRET is the signing secret of the ATS's own public-v1
+      # webhook subscription and the ONLY key the receiver (POST
+      # /v1/integrations/sign/webhooks) verifies with; unset ⇒ the receiver returns 503.
+      # The private SIGN_ATS_TRANSPORT switch, the shared SIGN_WEBHOOK_SIGNING_SECRET
+      # verification and the ES-2 source-route settings (SIGN_S2S_AUTH_MODE /
+      # SIGN_S2S_AUTH_LOG_UNTIL) are retired from the ATS.
       - SIGN_ATS_CLIENT_ID
       - SIGN_ATS_CLIENT_SECRET
       - SIGN_EVENTS_SUBSCRIPTION_SECRET
       - SIGN_SERVICE_URL
-      # ES-2 — source-route authentication mode: enforce (default) | log (temporary,
-      # only with a future SIGN_S2S_AUTH_LOG_UNTIL ≤ 7 days ahead).
-      - SIGN_S2S_AUTH_MODE
-      - SIGN_S2S_AUTH_LOG_UNTIL
       # DNS resolver for domain verification (Domain-Enforcement P2b): node|stub.
       # REQUIRED — loadDnsConfig fails LOUD if unset (api crash-loops). api-only;
       # auth-service does not load the DNS module.
@@ -620,10 +614,9 @@ services:
       # cancellation settings match the approved terms (unset ⇒ portal refused).
       - SIGN_PROFESSIONAL_ELIGIBILITY
       - STRIPE_PORTAL_CONFIGURATION
-      # E-Sign OC v2 — outbound lifecycle webhook to Aramo Core (legacy single target; retired by
-      # Documents Amendment A3-4). The shared secret is also the aramo-sign-s2s-v1 key of the
-      # documents-service template routes.
-      - SIGN_WEBHOOK_TARGET_URL
+      # The aramo-sign-s2s-v1 key of the documents-service template routes. Documents Amendment
+      # A3-4 — the legacy single webhook target to the ATS (SIGN_WEBHOOK_TARGET_URL) is retired:
+      # the ATS receives Sign events through its own public-v1 webhook subscription.
       - SIGN_WEBHOOK_SIGNING_SECRET
       # Aramo-Documents-Service-Directive-v1_0-LOCKED R-5 — the template library / Studio origin
       # (documents-service, compose-internal). Documents Amendment A3-3 — Sign's only private origin:

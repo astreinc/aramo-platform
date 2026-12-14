@@ -247,17 +247,6 @@ export class SignApiService {
     return this.provider.getExecutedArtifacts(auth.tenant_id, id);
   }
 
-  async forDocument(auth: AuthContextType, integ: SignIntegrationContext, document_ref: string, revision_ref: string, requestId: string) {
-    this.assertNotEventGrant(integ, requestId);
-    const envelope = await this.provider.findEnvelopeForDocument(auth.tenant_id, document_ref, revision_ref);
-    if (envelope === null) return { envelope: null };
-    try {
-      await this.visible(auth, integ, envelope.envelope_id, requestId);
-    } catch {
-      return { envelope: null };
-    }
-    return { envelope };
-  }
 
   async send(auth: AuthContextType, integ: SignIntegrationContext, id: string, requestId: string) {
     await this.changeable(auth, integ, id, requestId);

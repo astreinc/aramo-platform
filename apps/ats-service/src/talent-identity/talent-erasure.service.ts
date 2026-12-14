@@ -602,7 +602,19 @@ export class TalentErasureService {
       `SELECT DISTINCT document_id::text AS id FROM ats_documents."DocumentAssociation" WHERE resource_type = 'TALENT' AND resource_id = ANY($1::uuid[])`,
       [scope.record_ids],
     );
-    return { tenant_id: tenantId, record_ids: scope.record_ids, document_refs: docs.rows.map((r) => r.id) };
+    const document_refs = docs.rows.map((r) => r.id);
+    // Documents Amendment A3-4 — the envelopes this ATS routed to Aramo Sign for those documents
+    // (its own routing record); Sign holds an envelope over a talent document by envelope id.
+    const routes =
+      document_refs.length === 0
+        ? { rows: [] as { id: string }[] }
+        : await pg.query<{ id: string }>(
+            `SELECT DISTINCT provider_envelope_ref AS id FROM signature_routing."SignatureRequestRoute"
+              WHERE tenant_id = $1::uuid AND provider = 'aramo_sign' AND document_id = ANY($2::uuid[])
+                AND provider_envelope_ref ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'`,
+            [tenantId, document_refs],
+          );
+    return { tenant_id: tenantId, record_ids: scope.record_ids, document_refs, envelope_refs: routes.rows.map((r) => r.id) };
   }
 
   // `asked` reuses a scope captured earlier (the pre-COMMIT recheck runs after the talent's
@@ -930,7 +942,7 @@ export class TalentErasureService {
     try {
       // The talent's documents are gone with the database pass; the envelope check ran in the
       // preflight and again before COMMIT. Sign still re-checks its legal hold and outbox.
-      const out = await this.sign.erase({ tenant_id: report.tenant_id, record_ids: report.scope.record_ids, document_refs: [], run_id: runId });
+      const out = await this.sign.erase({ tenant_id: report.tenant_id, record_ids: report.scope.record_ids, document_refs: [], envelope_refs: [], run_id: runId });
       if (out.status === 'blocked') {
         report.sign.error = `Aramo Sign reported ${out.holders.map((h) => `${h.holder} (${h.classification})`).join(', ')}`;
         return;
