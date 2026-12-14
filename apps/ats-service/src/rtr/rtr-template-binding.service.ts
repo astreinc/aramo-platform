@@ -4,8 +4,14 @@ import { type LetterheadModel, type RenderModel } from '@aramo/documents-renderi
 import { TalentRecordRepository } from '@aramo/talent-record';
 import { RequisitionRepository } from '@aramo/requisition';
 import { CompanyRepository } from '@aramo/company';
-import { IdentityRepository, TenantRepository } from '@aramo/identity';
-import { TemplateContentBinder, organizationNameOf } from '@aramo/documents-runtime';
+import { type IdentityRepository } from '@aramo/identity';
+import {
+  TemplateContentBinder,
+  memoizedBranding,
+  organizationNameOf,
+  type OrgBrandingReader,
+  type TemplateBranding,
+} from '@aramo/documents-runtime';
 import { hasInlineFields, isHtmlContent, sanitizeRtrHtml, type RtrBindingKey, type RtrTemplateContent } from '@aramo/template-html';
 
 // RTR-TEMPLATE-1 (§9, §10, INV-8/INV-9) — the server-owned RTR binding resolver.
@@ -18,6 +24,13 @@ import { hasInlineFields, isHtmlContent, sanitizeRtrHtml, type RtrBindingKey, ty
 // traversal (INV-9) — a token outside the closed catalog is a configuration
 // error; a required value that cannot be resolved fails closed BEFORE rendering,
 // so a raw {{token}} or empty value can never reach the PDF (§9).
+//
+// Aramo-Documents-Service-Amendment-A1-Template-And-Org-Contracts-v1_0-LOCKED A1-3 / A1-4 — the tenant's
+// branding (organization.*, recruiting_company.name = the legal name, the letterhead name, a Personal
+// tenant's holder name) is read ONLY through org-service's organization-branding contract
+// (OrgBrandingReader), at most once per document and only when the template needs it — never from
+// identity tables. The recruiter's display name (recruiter.display_name) is the sending USER's, not
+// branding, and stays the ATS's own identity read.
 
 export interface RtrBindingInput {
   // A1 §2.1 — rtr-generated-v1 (title + HEADING/TEXT) or rtr-html-v1 (title + allowlisted html).
@@ -42,17 +55,15 @@ export class RtrTemplateBindingService {
   // with documents-service (@aramo/documents-runtime); this service keeps only the ATS VALUE
   // resolution (talent, requisition, client, recruiter). The Aramo Sign path (bindProvided,
   // usedKeys, organizationValues) moved to documents-service.
-  private readonly core: TemplateContentBinder;
+  private readonly core = new TemplateContentBinder();
 
   constructor(
     private readonly talent: TalentRecordRepository,
     private readonly requisitions: RequisitionRepository,
     private readonly companies: CompanyRepository,
-    private readonly tenants: TenantRepository,
-    private readonly identity: IdentityRepository,
-  ) {
-    this.core = new TemplateContentBinder(tenants, identity);
-  }
+    private readonly branding: OrgBrandingReader,
+    private readonly identity: Pick<IdentityRepository, 'findUserById'>,
+  ) {}
 
   async bind(input: RtrBindingInput): Promise<RenderModel & { signature_block: { printed_name: string }; bound_html?: string }> {
     // TEMPLATE-FIELDS-1 F-17 (ruling R-9) — ATS never carries inline fields: content with them is
@@ -66,9 +77,12 @@ export class RtrTemplateBindingService {
         });
       }
     }
+    // A1-3 — one organization-branding read per document, only if a value or the letterhead needs it.
+    const getBranding = memoizedBranding(this.branding, input.tenant_id, input.requestId);
+    const branding = input.letterhead !== undefined ? await getBranding() : null;
     return this.core.bindContent(
-      { content: input.content, template_version_id: input.template_version_id, tenant_id: input.tenant_id, letterhead: input.letterhead, requestId: input.requestId },
-      (used) => this.resolveValues(used, input),
+      { content: input.content, template_version_id: input.template_version_id, tenant_id: input.tenant_id, letterhead: input.letterhead, branding, requestId: input.requestId },
+      (used) => this.resolveValues(used, input, getBranding),
     );
   }
 
@@ -76,7 +90,7 @@ export class RtrTemplateBindingService {
   // required value fails closed (RTR_TEMPLATE_BINDING_MISSING). The switch is
   // exhaustive over the closed catalog — a catalog key with no branch is a
   // configuration error, never a silent empty value.
-  private async resolveValues(used: Set<RtrBindingKey>, input: RtrBindingInput): Promise<Map<string, string>> {
+  private async resolveValues(used: Set<RtrBindingKey>, input: RtrBindingInput, getBranding: () => Promise<TemplateBranding | null>): Promise<Map<string, string>> {
     const values = new Map<string, string>();
     // Memoize the requisition read — title + reference both derive from it (one query).
     type ReqFacts = { title: string; requisition_number: number; description: string | null };
@@ -93,14 +107,8 @@ export class RtrTemplateBindingService {
       }
       return reqPromise;
     };
-    // DOC-TEMPLATE-LIB-1 T-3 — memoize the tenant-profile read (organization.* keys).
-    type Branding = Awaited<ReturnType<TenantRepository['findBrandingById']>>;
-    let brandingPromise: Promise<Branding> | undefined;
-    const getBranding = (): Promise<Branding> => {
-      if (brandingPromise === undefined) brandingPromise = this.tenants.findBrandingById(input.tenant_id);
-      return brandingPromise;
-    };
-    const setOrganization = async (key: RtrBindingKey, pick: (b: NonNullable<Branding>) => string | null): Promise<void> => {
+    // DOC-TEMPLATE-LIB-1 T-3 — the tenant-profile values (organization.* keys), memoized by the caller.
+    const setOrganization = async (key: RtrBindingKey, pick: (b: TemplateBranding) => string | null): Promise<void> => {
       const b = await getBranding();
       const v = (b === null ? '' : (pick(b) ?? '')).trim();
       if (v.length === 0) throw this.core.missing(key, input.requestId);
@@ -167,7 +175,7 @@ export class RtrTemplateBindingService {
         case 'recruiting_company.name': {
           // PO ruling 2026-10-16 — the tenant's LEGAL name (Tenant.legal_name). Null ⇒
           // MISSING (fail closed); never the workspace name or display_name.
-          const legal = ((await this.tenants.findLegalNameById(input.tenant_id)) ?? '').trim();
+          const legal = ((await getBranding())?.legal_name ?? '').trim();
           if (legal.length === 0) throw this.core.missing(key, input.requestId);
           values.set(key, legal);
           break;
@@ -182,7 +190,7 @@ export class RtrTemplateBindingService {
         }
         // DOC-TEMPLATE-LIB-1 T-3 (§4.3) — organization (tenant profile) variables.
         case 'organization.name': {
-          const name = await organizationNameOf(this.identity, input.tenant_id, await getBranding());
+          const name = organizationNameOf(await getBranding());
           if (name === null) throw this.core.missing(key, input.requestId);
           values.set(key, name);
           break;
@@ -224,7 +232,7 @@ export class RtrTemplateBindingService {
 // TEMPLATES-PARITY-1 item 5 (ruling L-2) — organizationNameOf / personalHandleName /
 // organizationName moved with the binding core to @aramo/documents-runtime (Phase 4a R-2);
 // re-exported here so the ATS RTR callers keep one import.
-export { organizationName, organizationNameOf, personalHandleName, type OrganizationNameSources } from '@aramo/documents-runtime';
+export { organizationName, organizationNameOf, personalHandleName, type OrganizationNameSource } from '@aramo/documents-runtime';
 
 // Slice 1 B3 — flatten a (possibly HTML / rich-text) description to plain text for the
 // PDF: block-level tags and <br> become line breaks, every other tag is dropped, the

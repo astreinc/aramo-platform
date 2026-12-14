@@ -17,7 +17,6 @@ import { type SignatureProviderPort } from '@aramo/documents-contracts';
 import { type TalentRecordRepository } from '@aramo/talent-record';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { RtrTemplateResolverService } from '@aramo/documents-runtime';
 import { DEFAULT_RTR_TEMPLATE_CONTENT_V1, RTR_GENERATED_SCHEMA_V1 } from '@aramo/template-html';
 
 import { RIGHT_TO_REPRESENT_TYPE_ID } from '../rtr/rtr-constants.js';
@@ -28,6 +27,7 @@ import { RtrTemplateBindingService } from '../rtr/rtr-template-binding.service.j
 
 
 import { episodeReaderAt } from './helpers/rtr-stage-fixture.js';
+import { inProcessTemplateSource, type CountingTemplateSource } from './helpers/template-contract-fakes.js';
 
 // RTR-TEMPLATE-1 (§12, §34, INV-3) — the SEND INVARIANT, with guard assertions.
 // send() consumes the already-frozen RTR revision. A template version activated
@@ -52,7 +52,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
     let prisma: DocumentsPrismaService;
     let docsRepo: DocumentsRepository;
     let templates: TemplatesRepository;
-    let resolver: RtrTemplateResolverService;
+    let resolver: CountingTemplateSource;
     let binding: RtrTemplateBindingService;
     let render: RenderService;
     let orchestrator: RtrOrchestratorService;
@@ -100,7 +100,9 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       } as unknown as DocumentStoragePort;
 
       render = new RenderService(prisma, new PdfLibDocumentRenderingAdapter(), storageStub);
-      resolver = new RtrTemplateResolverService(templates);
+      // Documents-Service Amendment A1-2 (LOCKED) — the approved template through documents-service's
+      // contract, answered in-process over this database.
+      resolver = inProcessTemplateSource(templates, storageStub);
       const fakeTalent = {
         findById: async () => ({ first_name: 'Jordan', last_name: 'Lee', email1: 'jordan.lee@example.com' }),
       } as unknown as TalentRecordRepository;
@@ -121,7 +123,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       // supplied company_id must match it.
       // v1.2 §5.6 — the pre-send CONTACT_SEND gate reads the requisition status (open here).
       const fakeRequisitions = { findCompanyId: async () => CLIENT_COMPANY, findStatusById: async () => 'open' } as never;
-      orchestrator = new RtrOrchestratorService(docsRepo, new GovernedDocumentSigningService(docsRepo, render, staticSignatureRouter(fakeSignature)), fakeTalent, resolver, binding, templates, storageStub, fakeRequisitions, episodeReaderAt());
+      orchestrator = new RtrOrchestratorService(docsRepo, new GovernedDocumentSigningService(docsRepo, render, staticSignatureRouter(fakeSignature)), fakeTalent, resolver, binding, storageStub, fakeRequisitions, episodeReaderAt());
     }, 180_000);
 
     afterAll(async () => {
@@ -135,7 +137,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       const talent = randomUUID();
       const { templateId, v1 } = await activeRtrTemplate(tenant);
 
-      const spyResolve = vi.spyOn(resolver, 'resolveActive');
+      const spyResolve = vi.spyOn(resolver, 'approvedRtr');
       const spyBind = vi.spyOn(binding, 'bind');
       const spyRender = vi.spyOn(render, 'generateRevision');
 

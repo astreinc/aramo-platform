@@ -17,7 +17,7 @@ import { type SignatureProviderPort } from '@aramo/documents-contracts';
 import { type TalentRecordRepository } from '@aramo/talent-record';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { RtrTemplateResolverService, RtrTemplateTenantLogoService } from '@aramo/documents-runtime';
+import { RtrTemplateTenantLogoService } from '@aramo/documents-runtime';
 import { DEFAULT_RTR_TEMPLATE_CONTENT_V1, RTR_GENERATED_SCHEMA_V1 } from '@aramo/template-html';
 
 import { RIGHT_TO_REPRESENT_TYPE_ID } from '../rtr/rtr-constants.js';
@@ -26,9 +26,9 @@ import { staticSignatureRouter } from '../document-signing/signature-router.js';
 import { RtrOrchestratorService } from '../rtr/rtr-orchestrator.service.js';
 import { RtrTemplateBindingService } from '../rtr/rtr-template-binding.service.js';
 
-
 import { episodeReaderAt } from './helpers/rtr-stage-fixture.js';
 import { grantLegacyPlatformSelection } from './helpers/legacy-template-selection.js';
+import { inProcessOrgBranding, inProcessTemplateSource } from './helpers/template-contract-fakes.js';
 
 // DOC-TEMPLATE-LIB-1 T-3 (§4.2, §4.3, §5) — the RTR request path against the Aramo RTR
 // default on real Postgres 17. Skipped unless ARAMO_RUN_INTEGRATION=1.
@@ -46,6 +46,11 @@ import { grantLegacyPlatformSelection } from './helpers/legacy-template-selectio
 //   (d) the requisition's CLIENT company is consulted: a client selection wins
 //   (e) a withdrawn Aramo default is skipped → RTR_TEMPLATE_NOT_CONFIGURED for a tenant
 //       relying on it, while a tenant with its own selection is unaffected
+// Aramo-Documents-Service-Amendment-A1-Template-And-Org-Contracts-v1_0-LOCKED A1-2 / A1-3 — the ATS
+// reads the approved template through documents-service's contract and the branding through
+// org-service's: here both are answered in-process (documents-service's own ApprovedTemplateService
+// and tenant-logo seam over this database; the branding fake) and decoded as the HTTP clients decode
+// them. Every assertion is unchanged.
 
 const ROOT = resolve(__dirname, '../../../..');
 const ACTOR = randomUUID();
@@ -209,7 +214,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       const fakeTalent = {
         findById: async () => ({ first_name: 'Jordan', last_name: 'Lee', email1: 'jordan.lee@example.com' }),
       } as unknown as TalentRecordRepository;
-      const binding = new RtrTemplateBindingService(fakeTalent, {} as never, {} as never, tenantsFake as never, {} as never);
+      const branding = inProcessOrgBranding(tenantsFake as never);
+      const binding = new RtrTemplateBindingService(fakeTalent, {} as never, {} as never, branding, {} as never);
       const fakeSignature = {
         createEnvelope: async () => ({ envelope_id: 'env-1' }),
         sendEnvelope: async () => ({ status: 'SENT' }),
@@ -217,18 +223,16 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       } as unknown as SignatureProviderPort;
       const fakeRequisitions = { findCompanyId: async () => CLIENT_COMPANY, findStatusById: async () => 'open' } as never;
       const render = new RenderService(prisma, renderer, storage);
-      const logo = new RtrTemplateTenantLogoService(tenantsFake as never, storage, fetcher as never);
+      const logo = new RtrTemplateTenantLogoService(branding, storage, fetcher as never);
       orchestrator = new RtrOrchestratorService(
         docsRepo,
         new GovernedDocumentSigningService(docsRepo, render, staticSignatureRouter(fakeSignature)),
         fakeTalent,
-        new RtrTemplateResolverService(templates),
+        inProcessTemplateSource(templates, storage, logo),
         binding,
-        templates,
         storage,
         fakeRequisitions,
         episodeReaderAt(), // Remediation v1.0 R2 (DEF-7) — the Talent has responded
-        logo,
       );
     }, 300_000);
 
@@ -287,8 +291,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       );
       // Owner-aware provenance: the tenant Document pins a PLATFORM version.
       const provenance = await (orchestrator as unknown as {
-        resolveProvenance(t: string, d: string): Promise<{ name: string; version_number: number } | null>;
-      }).resolveProvenance(tenant, docId);
+        resolveProvenance(t: string, d: string, requestId: string): Promise<{ name: string; version_number: number } | null>;
+      }).resolveProvenance(tenant, docId, 'rq');
       expect(provenance).toEqual({ name: 'Standard Right to Represent', version_number: 1 });
       // No tenant row was created for the default (D4).
       const own = await db.query(`SELECT count(*)::int AS n FROM "documents"."DocumentTemplate" WHERE tenant_id = $1`, [tenant]);

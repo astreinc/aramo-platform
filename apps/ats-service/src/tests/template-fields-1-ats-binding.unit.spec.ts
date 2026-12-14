@@ -31,8 +31,7 @@ async function reasonOfCall(p: Promise<unknown>): Promise<{ reason: unknown; det
 }
 
 describe('F-17 — the ATS binding', () => {
-  const tenants = { findBrandingById: async () => null };
-  const binding = new RtrTemplateBindingService({} as never, {} as never, {} as never, tenants as never, {} as never);
+  const binding = new RtrTemplateBindingService({} as never, {} as never, {} as never, { read: async () => null }, {} as never);
   const html = '<p>I, <span data-field="talent.full_name"></span>, accept. Signed: <span data-sign-field="employee_signature"></span></p><p>Manager initials <span data-sign-field="manager_initials"></span></p>';
   const content = parseHtmlContent({ render_schema_version: RTR_HTML_V3, title: 'Offer', html, signing: SIGNING }) as RtrTemplateContentHtmlV1;
 

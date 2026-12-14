@@ -5,7 +5,6 @@ import { type TemplatesRepository } from '@aramo/documents';
 import { type TalentRecordRepository } from '@aramo/talent-record';
 import { type RequisitionRepository } from '@aramo/requisition';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { RtrTemplateResolverService } from '@aramo/documents-runtime';
 import { RTR_GENERATED_SCHEMA_V1 } from '@aramo/template-html';
 
 import { RtrOrchestratorService } from '../rtr/rtr-orchestrator.service.js';
@@ -13,6 +12,7 @@ import { RtrTemplateBindingService } from '../rtr/rtr-template-binding.service.j
 import { RIGHT_TO_REPRESENT_TYPE_ID } from '../rtr/rtr-constants.js';
 
 import { episodeReaderAt } from './helpers/rtr-stage-fixture.js';
+import { brandingReader, inProcessTemplateSource } from './helpers/template-contract-fakes.js';
 
 // SEAM 4 (Requisition Talent in play) — unit proof for the READ-ONLY
 // RtrOrchestratorService.composeForPair. It opens the recruiter "Send RTR" panel
@@ -26,6 +26,9 @@ import { episodeReaderAt } from './helpers/rtr-stage-fixture.js';
 // Pure fakes (no testcontainers): the real resolver + binding services over
 // in-memory repositories, so the substitution/fail-closed behaviour is exercised
 // exactly as the send path exercises it.
+// Amendment A1-2 (Documents-Service, LOCKED) — the template arrives through the approved-template
+// contract, answered in-process by documents-service's own ApprovedTemplateService over the same
+// fakes and decoded as the HTTP client decodes it.
 
 // A content that uses TWO bindings so the preview visibly reflects both the talent
 // and the requisition: {{talent.full_name}} and {{requisition.reference}} (REQ-N).
@@ -136,7 +139,7 @@ describe('SEAM 4 — RtrOrchestratorService.composeForPair (read-only Send RTR p
     // Only talent.full_name + requisition.reference are referenced by CONTENT, so these
     // three repos are never touched — provided as inert stubs for completeness.
     const companiesFake = { findNamesByIds: async () => new Map<string, string>() };
-    const tenantsFake = { findLegalNameById: async () => null };
+    const tenantsFake = brandingReader(null);
     const identityFake = { findUserById: async () => null };
 
     documents = {
@@ -150,12 +153,11 @@ describe('SEAM 4 — RtrOrchestratorService.composeForPair (read-only Send RTR p
     signing = { prepare: vi.fn(), send: vi.fn(), remind: vi.fn() };
     storage = { putArtifact: vi.fn(), createReadAccess: vi.fn(), createWriteAccess: vi.fn() };
 
-    const resolver = new RtrTemplateResolverService(templatesFake);
     const binding = new RtrTemplateBindingService(
       talentFake,
       requisitionsFake,
       companiesFake as never,
-      tenantsFake as never,
+      tenantsFake,
       identityFake as never,
     );
 
@@ -163,9 +165,8 @@ describe('SEAM 4 — RtrOrchestratorService.composeForPair (read-only Send RTR p
       documents as never,
       signing as never,
       talentFake,
-      resolver,
+      inProcessTemplateSource(templatesFake, storage as never),
       binding,
-      templatesFake,
       storage as never,
       requisitionsFake,
       episodeReaderAt(), // Remediation v1.0 R2 (DEF-7) — the Talent has responded

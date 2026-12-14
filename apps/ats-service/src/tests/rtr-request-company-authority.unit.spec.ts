@@ -5,14 +5,13 @@ import { DocumentNotFoundError, type TemplatesRepository } from '@aramo/document
 import { type TalentRecordRepository } from '@aramo/talent-record';
 import { type RequisitionRepository } from '@aramo/requisition';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { RtrTemplateResolverService } from '@aramo/documents-runtime';
 import { RTR_GENERATED_SCHEMA_V1 } from '@aramo/template-html';
 
 import { RTR_FALLBACK_TITLE, RtrOrchestratorService } from '../rtr/rtr-orchestrator.service.js';
 import { RtrTemplateBindingService } from '../rtr/rtr-template-binding.service.js';
 
-
 import { episodeReaderAt } from './helpers/rtr-stage-fixture.js';
+import { brandingReader, inProcessTemplateSource, type CountingTemplateSource } from './helpers/template-contract-fakes.js';
 
 // Document Templates slice 1 — RtrOrchestratorService.request()/send() authority proofs.
 //   (C) the CLIENT company is derived from the REQUISITION (requisitions.findCompanyId),
@@ -59,6 +58,7 @@ describe('RTR request() company authority (C) + document title / subject (E)', (
     findRegardingRequisitionId: ReturnType<typeof vi.fn>;
   };
   let orch: RtrOrchestratorService;
+  let source: CountingTemplateSource;
 
   beforeEach(() => {
     versionContent = content('Exclusive Right to Represent Agreement');
@@ -117,16 +117,17 @@ describe('RTR request() company authority (C) + document title / subject (E)', (
       talentFake,
       requisitionsFake,
       companiesFake as never,
-      { findLegalNameById: async () => null } as never,
+      brandingReader(null),
       { findUserById: async () => null } as never,
     );
+    // Amendment A1-2 (Documents-Service, LOCKED) — the approved-template contract, answered in-process.
+    source = inProcessTemplateSource(templatesFake, {} as never);
     orch = new RtrOrchestratorService(
       documents as never,
       signing as never,
       talentFake,
-      new RtrTemplateResolverService(templatesFake),
+      source,
       binding,
-      templatesFake,
       {} as never,
       requisitionsFake,
       episodeReaderAt(), // Remediation v1.0 R2 (DEF-7) — the Talent has responded
@@ -153,12 +154,15 @@ describe('RTR request() company authority (C) + document title / subject (E)', (
     await expectRefusal(orch.request({ ...base, company_id: OTHER_COMPANY }), 'VALIDATION_ERROR', 'company_requisition_mismatch');
     expect(signing.prepare).not.toHaveBeenCalled();
     expect(documents.ensureRequirement).not.toHaveBeenCalled();
+    // Amendment A1-2 — refused before the template (and an Aramo default's logo capture) is asked for.
+    expect(source.calls.approvedRtr).toBe(0);
   });
 
   it('requisition with no client company (or unknown) → 422 requisition_company_unresolved, no write', async () => {
     reqCompany = null;
     await expectRefusal(orch.request(base), 'VALIDATION_ERROR', 'requisition_company_unresolved');
     expect(signing.prepare).not.toHaveBeenCalled();
+    expect(source.calls.approvedRtr).toBe(0);
   });
 
   it('Document.title is the pinned version content title (not the hard-coded literal)', async () => {

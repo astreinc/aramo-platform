@@ -12,8 +12,10 @@ import {
 import { RIGHT_TO_REPRESENT_TYPE_ID } from '../rtr/rtr-constants.js';
 import { RtrTemplateBindingService, organizationName } from '../rtr/rtr-template-binding.service.js';
 
+import { brandingReader } from './helpers/template-contract-fakes.js';
+
 // DOC-TEMPLATE-LIB-1 T-3 (§4.3) — the organization.* catalog variables: resolved from the
-// tenant profile (TenantRepository.findBrandingById), fail closed when blank, and kept in
+// tenant profile (Amendment A1-3: org-service's organization-branding contract), fail closed when blank, and kept in
 // parity with the TemplateVariable seed migration. Also carries the RTR-TEMPLATE-1
 // type-id hand-sync guard formerly in platform-admin (rtr-template-type-id-drift), now
 // pointed at the Aramo RTR default: the T-3 conversion migration's RTR type id must equal
@@ -37,8 +39,7 @@ const PROFILE = {
 
 function svc(profile: Record<string, unknown> | null): RtrTemplateBindingService {
   const talent = { findById: async () => ({ first_name: 'Ravi', last_name: 'Shankar' }) };
-  const tenants = { findBrandingById: async () => profile, findLegalNameById: async () => null };
-  return new RtrTemplateBindingService(talent as never, {} as never, {} as never, tenants as never, {} as never);
+  return new RtrTemplateBindingService(talent as never, {} as never, {} as never, brandingReader(profile as { name: string } | null), {} as never);
 }
 
 async function bindText(binding: RtrTemplateBindingService, text: string): Promise<string> {
@@ -83,17 +84,19 @@ describe('DOC-TEMPLATE-LIB-1 T-3 — organization.* bindings', () => {
     await expect(bindText(svc(null), '{{organization.name}}')).rejects.toMatchObject({ code: 'RTR_TEMPLATE_BINDING_MISSING' });
   });
 
-  it('the tenant-profile read is memoized (one read for many organization keys)', async () => {
+  it('the organization-branding read is memoized (one read for many organization keys) and skipped when unused', async () => {
     let reads = 0;
-    const tenants = { findBrandingById: async () => (reads++, PROFILE), findLegalNameById: async () => null };
     const b = new RtrTemplateBindingService(
       { findById: async () => ({ first_name: 'R', last_name: 'S' }) } as never,
       {} as never,
       {} as never,
-      tenants as never,
+      brandingReader(PROFILE, { onRead: () => (reads += 1) }),
       {} as never,
     );
     await bindText(b, '{{organization.city}} {{organization.region}} {{organization.country}}');
+    expect(reads).toBe(1);
+    // Amendment A1-3 — a template using no organization value and no letterhead never reads it.
+    await bindText(b, 'plain text');
     expect(reads).toBe(1);
   });
 

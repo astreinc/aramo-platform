@@ -17,7 +17,6 @@ import { type SignatureProviderPort } from '@aramo/documents-contracts';
 import { type TalentRecordRepository } from '@aramo/talent-record';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { RtrTemplateResolverService } from '@aramo/documents-runtime';
 import { DEFAULT_RTR_TEMPLATE_CONTENT_V1, RTR_GENERATED_SCHEMA_V1 } from '@aramo/template-html';
 
 import { RIGHT_TO_REPRESENT_TYPE_ID } from '../rtr/rtr-constants.js';
@@ -28,6 +27,7 @@ import { RtrTemplateBindingService } from '../rtr/rtr-template-binding.service.j
 
 
 import { episodeReaderAt } from './helpers/rtr-stage-fixture.js';
+import { inProcessTemplateSource } from './helpers/template-contract-fakes.js';
 
 // RTR-TEMPLATE-1 (§11, §12, §34, INV-2/INV-3/INV-12) — the architectural cutover
 // proof. RTR is now TEMPLATE-DRIVEN end to end:
@@ -119,7 +119,9 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       } as unknown as DocumentStoragePort;
 
       const render = new RenderService(prisma, new PdfLibDocumentRenderingAdapter(), storageStub);
-      const resolver = new RtrTemplateResolverService(templates);
+      // Documents-Service Amendment A1-2 (LOCKED) — the approved template through documents-service's
+      // contract, answered in-process over this database.
+      const resolver = inProcessTemplateSource(templates, storageStub);
 
       const fakeTalent = {
         findById: async ({ id }: { tenant_id: string; id: string }) =>
@@ -141,7 +143,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       // supplied company_id must match it.
       // v1.2 §5.6 — the pre-send CONTACT_SEND gate reads the requisition status (open here).
       const fakeRequisitions = { findCompanyId: async () => CLIENT_COMPANY, findStatusById: async () => 'open' } as never;
-      orchestrator = new RtrOrchestratorService(docsRepo, new GovernedDocumentSigningService(docsRepo, render, staticSignatureRouter(fakeSignature)), fakeTalent, resolver, binding, {} as never, {} as never, fakeRequisitions, episodeReaderAt());
+      orchestrator = new RtrOrchestratorService(docsRepo, new GovernedDocumentSigningService(docsRepo, render, staticSignatureRouter(fakeSignature)), fakeTalent, resolver, binding, {} as never, fakeRequisitions, episodeReaderAt());
     }, 180_000);
 
     afterAll(async () => {
