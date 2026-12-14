@@ -7,6 +7,7 @@ import {
   PostgreSqlContainer,
   type StartedPostgreSqlContainer,
 } from '@testcontainers/postgresql';
+import { ModuleRef } from '@nestjs/core';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { ValidationPipe, type INestApplication } from '@nestjs/common';
 import cookieParser from 'cookie-parser';
@@ -25,8 +26,20 @@ import {
   signDocumentsServiceRequest,
   signEsignServiceRequest,
 } from '@aramo/documents-contracts';
-import { ORG_BRANDING_READER, type OrgBrandingReader } from '@aramo/documents-runtime';
-import { IdentityRepository, TenantRepository } from '@aramo/identity';
+import {
+  ORG_AUDIT_EVENT_WRITER,
+  ORG_BRANDING_READER,
+  ORG_TENANT_STATUS_READER,
+  type OrgAuditEventWriter,
+  type OrgBrandingReader,
+} from '@aramo/documents-runtime';
+import {
+  IdentityAuditRepository,
+  IdentityRepository,
+  TenantRepository,
+  type ActorType,
+  type EventType,
+} from '@aramo/identity';
 import { ObjectStorageService } from '@aramo/object-storage';
 
 import { PactConfigurableResolver } from './auth-helpers.js';
@@ -229,8 +242,13 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
         // (the same reads org-service's OrgTenantBrandingService answers it with).
         .overrideProvider(ORG_BRANDING_READER)
         .useFactory({
-          factory: (tenants: TenantRepository, identity: IdentityRepository): OrgBrandingReader => ({
+          // Documents A3-9 — TemplateCapabilitiesModule no longer imports the identity store, so the
+          // stand-ins resolve the app's identity repositories (IdentityCoreModule, kept for the D-7
+          // authorization resolver) across modules when called, not by constructor injection.
+          factory: (refs: ModuleRef): OrgBrandingReader => ({
             async read(tenant_id: string) {
+              const tenants = refs.get(TenantRepository, { strict: false });
+              const identity = refs.get(IdentityRepository, { strict: false });
               const b = await tenants.findBrandingById(tenant_id);
               if (b === null) return null;
               const owner = await identity.findTenantOwner(tenant_id);
@@ -238,7 +256,35 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
               return { tenant_id, ...b, owner_display_name: user?.display_name ?? null };
             },
           }),
-          inject: [TenantRepository, IdentityRepository],
+          inject: [ModuleRef],
+        })
+        // Documents A3-9 / D-8 — org-service's tenant-status and organization audit-event operations,
+        // answered from the same stores org-service's OrgDirectoryService uses.
+        .overrideProvider(ORG_TENANT_STATUS_READER)
+        .useFactory({
+          factory: (refs: ModuleRef) => ({
+            async read(tenant_id: string) {
+              const t = await refs.get(TenantRepository, { strict: false }).findById(tenant_id);
+              return t === null ? null : { tenant_id, kind: t.kind, status: t.status, is_active: t.is_active };
+            },
+            findLifecycleById: (tenant_id: string) =>
+              refs.get(TenantRepository, { strict: false }).findLifecycleById(tenant_id),
+          }),
+          inject: [ModuleRef],
+        })
+        .overrideProvider(ORG_AUDIT_EVENT_WRITER)
+        .useFactory({
+          factory: (refs: ModuleRef): OrgAuditEventWriter => ({
+            async write(e, requestId) {
+              await refs.get(IdentityAuditRepository, { strict: false }).writeEvent({
+                ...e,
+                actor_type: e.actor_type as ActorType,
+                event_type: e.event_type as EventType,
+                ...(requestId !== undefined ? { requestId } : {}),
+              });
+            },
+          }),
+          inject: [ModuleRef],
         })
         .compile();
 

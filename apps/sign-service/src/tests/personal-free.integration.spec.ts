@@ -10,6 +10,7 @@ import { ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
 import type { AuthContextType } from '@aramo/auth';
 import { GEO_IP_PORT, PersonalRiskService, SMS_VERIFICATION_PORT } from '@aramo/identity';
 import { MAILER_PORT } from '@aramo/mailer';
+import { ORG_USER_DISPLAY_NAME_READER } from '@aramo/template-fill';
 import { AbuseReportService, DOCUMENT_STORAGE_PORT, hashSigningToken, type DocumentStoragePort, type PutOwnedSourceInput } from '@aramo/sign';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
 import { Client } from 'pg';
@@ -22,6 +23,8 @@ import { PersonalLegalStatusService } from '../app/legal/personal-legal-status.s
 import { ReportBudget, SignReportService } from '../app/personal/sign-report.service.js';
 import { SenderContextService } from '../app/sender/sender-context.service.js';
 import { SenderEnvelopeService } from '../app/sender/sender-envelope.service.js';
+
+import { orgDisplayNamesFromDb } from './helpers/org-display-names.js';
 
 // Aramo-Sign-Personal-Free-Launch-Directive-v1_1-LOCKED §4 / §6 — END TO END on real
 // Postgres 17 with the real AppModule and every module's real migrations:
@@ -193,6 +196,10 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('sign-service — 
       // sender owes nothing unless a test says so.
       .overrideProvider(PersonalLegalStatusService)
       .useValue(legalStub)
+      // Documents Amendment A3-9 — the Personal workspace label's name comes from org-service's user
+      // display-name operation; this spec has no org-service, so it reads the same identity row.
+      .overrideProvider(ORG_USER_DISPLAY_NAME_READER)
+      .useValue(orgDisplayNamesFromDb(db))
       .compile();
     app = module.createNestApplication<NestExpressApplication>();
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));

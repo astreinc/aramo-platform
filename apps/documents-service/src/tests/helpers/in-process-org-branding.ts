@@ -1,3 +1,4 @@
+import { ModuleRef } from '@nestjs/core';
 import type { TestingModuleBuilder } from '@nestjs/testing';
 import {
   ORG_AUDIT_EVENT_WRITER,
@@ -57,16 +58,36 @@ export function inProcessOrgAudit(audit: IdentityAuditRepository): OrgAuditEvent
   };
 }
 
-/** Binds ORG_BRANDING_READER (and, A3-9, the tenant-status reader and audit-event writer) to the in-process stand-ins on an AppModule testing builder. */
+/**
+ * Binds ORG_BRANDING_READER (and, A3-9, the tenant-status reader and audit-event writer) to the in-process
+ * stand-ins on an AppModule testing builder. The three tokens are declared in TemplateCapabilitiesModule,
+ * which (A3-9) no longer imports the identity store; each stand-in resolves the app's identity repositories
+ * (IdentityCoreModule, kept for the D-7 authorization resolver) across modules when called, not by
+ * constructor injection.
+ */
 export function withInProcessOrgBranding(builder: TestingModuleBuilder): TestingModuleBuilder {
+  const get = <T>(refs: ModuleRef, type: new (...args: never[]) => T): T => refs.get(type, { strict: false });
   return builder
     .overrideProvider(ORG_BRANDING_READER)
     .useFactory({
-      factory: (tenants: TenantRepository, identity: IdentityRepository) => inProcessOrgBranding(tenants, identity),
-      inject: [TenantRepository, IdentityRepository],
+      factory: (refs: ModuleRef): OrgBrandingReader => ({
+        read: (tenant_id) => inProcessOrgBranding(get(refs, TenantRepository), get(refs, IdentityRepository)).read(tenant_id),
+      }),
+      inject: [ModuleRef],
     })
     .overrideProvider(ORG_TENANT_STATUS_READER)
-    .useFactory({ factory: (tenants: TenantRepository) => inProcessOrgTenantStatus(tenants), inject: [TenantRepository] })
+    .useFactory({
+      factory: (refs: ModuleRef) => ({
+        read: (tenant_id: string) => inProcessOrgTenantStatus(get(refs, TenantRepository)).read(tenant_id),
+        findLifecycleById: (tenant_id: string) => get(refs, TenantRepository).findLifecycleById(tenant_id),
+      }),
+      inject: [ModuleRef],
+    })
     .overrideProvider(ORG_AUDIT_EVENT_WRITER)
-    .useFactory({ factory: (audit: IdentityAuditRepository) => inProcessOrgAudit(audit), inject: [IdentityAuditRepository] });
+    .useFactory({
+      factory: (refs: ModuleRef): OrgAuditEventWriter => ({
+        write: (e, requestId) => inProcessOrgAudit(get(refs, IdentityAuditRepository)).write(e, requestId),
+      }),
+      inject: [ModuleRef],
+    });
 }

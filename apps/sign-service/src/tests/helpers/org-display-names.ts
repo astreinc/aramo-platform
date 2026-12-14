@@ -15,3 +15,15 @@ export function orgDisplayNamesFrom(identity: unknown): OrgUserDisplayNameReader
     },
   };
 }
+
+// The same stand-in for an AppModule integration spec on a real database: it answers from the
+// identity "User" row, the store org-service's OrgDirectoryService answers the operation from
+// (IdentityRepository.findUserById(..).display_name). Override ORG_USER_DISPLAY_NAME_READER with it.
+export function orgDisplayNamesFromDb(db: { query(sql: string, params: unknown[]): Promise<{ rows: Array<{ display_name: string | null }> }> }): OrgUserDisplayNameReader {
+  return {
+    async displayName(user_id: string): Promise<string | null> {
+      const r = await db.query(`SELECT display_name FROM identity."User" WHERE id = $1::uuid`, [user_id]);
+      return r.rows[0]?.display_name ?? null;
+    },
+  };
+}
