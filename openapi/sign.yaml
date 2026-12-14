@@ -44,7 +44,10 @@ paths:
     post:
       operationId: createSignatureEnvelope
       summary: Create a signature envelope (DRAFT) with documents + signers.
-      description: Trusted service-to-service; the authoritative tenant_id is supplied by the caller.
+      description: >
+        Trusted service-to-service; the authoritative tenant_id is supplied by the caller. Since Documents
+        Amendment A3-3 Sign owns every envelope file, so a create carrying referenced documents is refused with
+        400 VALIDATION_ERROR reason reference_not_allowed; files enter Sign only as uploads through the Sign API.
       requestBody:
         required: true
         content:
@@ -5287,7 +5290,8 @@ paths:
       summary: Create an envelope (and optionally send it).
       description: >
         Requires sign:envelope:create (and sign:envelope:send with send=true). Documents are uploaded PDFs
-        (content_base64) or — for Aramo applications only — Aramo Core document references. The envelope records its
+        (content_base64); Sign stores every envelope file itself, and a referenced document (document_ref /
+        document_revision_ref) is refused with 400 reason reference_not_allowed. The envelope records its
         owner (the token principal), source application, installation and actor kind. Every send is metered.
       tags: [platform]
       security:
@@ -13410,7 +13414,7 @@ components:
           type: array
           items:
             type: object
-            description: Either content_base64 (+ title, filename) or, for Aramo applications, document_ref + document_revision_ref + source_sha256.
+            description: An uploaded PDF - content_base64 (+ title, filename, ordinal). Referenced documents are refused (reason reference_not_allowed).
         signers:
           type: array
           minItems: 1

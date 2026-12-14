@@ -59,7 +59,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('§1.18 SignTruste
   async function envelopeWithDocument(): Promise<{ envelope_id: string; document_id: string }> {
     const env = await repo.createEnvelope({ tenant_id: TENANT, subject: 'Timestamped', execution_mode: 'SINGLE_SIGNATURE', created_by: ACTOR });
     const doc = await repo.addDocument({
-      tenant_id: TENANT, envelope_id: env.id, document_ref: randomUUID(), document_revision_ref: randomUUID(), title: 'a.pdf', source_sha256: 'seed', ordinal: 1,
+      tenant_id: TENANT, envelope_id: env.id, source_object_key: randomUUID(), title: 'a.pdf', source_sha256: 'seed', ordinal: 1,
     });
     return { envelope_id: env.id, document_id: doc.id };
   }

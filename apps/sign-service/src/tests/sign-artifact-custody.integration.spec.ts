@@ -67,7 +67,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('SX-2 artifact cus
 
   async function envelope(): Promise<string> {
     const env = await repo.createEnvelope({ tenant_id: TENANT, subject: 'Agreement', execution_mode: 'SINGLE_SIGNATURE', created_by: ACTOR });
-    await repo.addDocument({ tenant_id: TENANT, envelope_id: env.id, document_ref: randomUUID(), document_revision_ref: randomUUID(), title: 'a.pdf', source_sha256: 'seed', ordinal: 1 });
+    await repo.addDocument({ tenant_id: TENANT, envelope_id: env.id, source_object_key: randomUUID(), title: 'a.pdf', source_sha256: 'seed', ordinal: 1 });
     await repo.addSigner({ tenant_id: TENANT, envelope_id: env.id, email: 'jane@x.com', name: 'Jane', signing_order: 1 });
     return env.id;
   }

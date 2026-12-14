@@ -301,42 +301,36 @@ export class SignApiService {
     const routing_mode = (body.routing_mode ?? 'PARALLEL') as 'PARALLEL' | 'SEQUENTIAL';
 
     // Validate every document BEFORE any write (uploads are accepted into memory).
-    type Doc =
-      | { kind: 'reference'; document_ref: string; document_revision_ref: string; title: string; source_sha256: string; ordinal: number }
-      | { kind: 'upload'; bytes: Uint8Array; title: string; filename: string; ordinal: number; pages: { width: number; height: number }[] };
+    // Documents Amendment A3-3 — uploads only: Sign stores every document OWNED. Referenced
+    // documents (document_ref / document_revision_ref, once open to Aramo applications) are
+    // retired for every application, first-party included: Sign pulls no file from the ATS.
+    type Doc = { kind: 'upload'; bytes: Uint8Array; title: string; filename: string; ordinal: number; pages: { width: number; height: number }[] };
     const docs: Doc[] = [];
     let attachmentsRemoved = 0;
     for (const [i, raw] of (body.documents as unknown[]).entries()) {
       const o = (raw ?? {}) as Record<string, unknown>;
       const title = (typeof o['title'] === 'string' && o['title'].trim() !== '' ? o['title'].trim() : `Document ${i + 1}`).slice(0, MAX_TITLE);
       const ordinal = typeof o['ordinal'] === 'number' && Number.isInteger(o['ordinal']) ? (o['ordinal'] as number) : i;
-      if (typeof o['document_ref'] === 'string' || typeof o['document_revision_ref'] === 'string') {
-        if (integ.application_kind !== 'FIRST_PARTY') {
-          throw bad(requestId, `document ${i + 1}: referenced documents are available to Aramo applications only; upload the PDF instead`, { index: i, reason: 'reference_not_allowed' });
-        }
-        if (typeof o['document_ref'] !== 'string' || typeof o['document_revision_ref'] !== 'string' || typeof o['source_sha256'] !== 'string') {
-          throw bad(requestId, `document ${i + 1}: document_ref, document_revision_ref and source_sha256 are required`, { index: i });
-        }
-        docs.push({ kind: 'reference', document_ref: o['document_ref'], document_revision_ref: o['document_revision_ref'], title, source_sha256: o['source_sha256'], ordinal });
-      } else {
-        if (typeof o['content_base64'] !== 'string' || o['content_base64'].length === 0) throw bad(requestId, `document ${i + 1}: content_base64 (a PDF) is required`, { index: i });
-        let accepted: Uint8Array;
-        try {
-          // PDF-ATTACH-1 ATT-2 — attached files are removed before the gate.
-          const out = await this.safePdf.acceptRemovingAttachments(new Uint8Array(Buffer.from(o['content_base64'], 'base64')));
-          accepted = out.bytes;
-          attachmentsRemoved += out.attachments_removed;
-        } catch (e) {
-          if (e instanceof UnsafePdfError) throw bad(requestId, `document ${i + 1} can't be used: ${e.message}`, { index: i, reason: 'unsafe_pdf', pdf_problem: e.problem });
-          throw e;
-        }
-        // FORM-FLATTEN-1 FF-3 — after the gate accepts: a fillable PDF's live form is drawn
-        // into its pages (a digitally signed form is kept as it is).
-        accepted = (await flattenPdfForm(accepted, { keepSigned: true })).bytes;
-        const pdf = await PDFDocument.load(accepted);
-        const filename = typeof o['filename'] === 'string' && o['filename'] !== '' ? o['filename'].slice(0, 200) : 'document.pdf';
-        docs.push({ kind: 'upload', bytes: accepted, title, filename, ordinal, pages: pdf.getPages().map((p) => ({ width: p.getWidth(), height: p.getHeight() })) });
+      if (o['document_ref'] !== undefined || o['document_revision_ref'] !== undefined) {
+        throw bad(requestId, `document ${i + 1}: referenced documents are not accepted; upload the PDF (content_base64)`, { index: i, reason: 'reference_not_allowed' });
       }
+      if (typeof o['content_base64'] !== 'string' || o['content_base64'].length === 0) throw bad(requestId, `document ${i + 1}: content_base64 (a PDF) is required`, { index: i });
+      let accepted: Uint8Array;
+      try {
+        // PDF-ATTACH-1 ATT-2 — attached files are removed before the gate.
+        const out = await this.safePdf.acceptRemovingAttachments(new Uint8Array(Buffer.from(o['content_base64'], 'base64')));
+        accepted = out.bytes;
+        attachmentsRemoved += out.attachments_removed;
+      } catch (e) {
+        if (e instanceof UnsafePdfError) throw bad(requestId, `document ${i + 1} can't be used: ${e.message}`, { index: i, reason: 'unsafe_pdf', pdf_problem: e.problem });
+        throw e;
+      }
+      // FORM-FLATTEN-1 FF-3 — after the gate accepts: a fillable PDF's live form is drawn
+      // into its pages (a digitally signed form is kept as it is).
+      accepted = (await flattenPdfForm(accepted, { keepSigned: true })).bytes;
+      const pdf = await PDFDocument.load(accepted);
+      const filename = typeof o['filename'] === 'string' && o['filename'] !== '' ? o['filename'].slice(0, 200) : 'document.pdf';
+      docs.push({ kind: 'upload', bytes: accepted, title, filename, ordinal, pages: pdf.getPages().map((p) => ({ width: p.getWidth(), height: p.getHeight() })) });
     }
     if (new Set(docs.map((d) => d.ordinal)).size !== docs.length) throw bad(requestId, 'document ordinals must be unique');
 
@@ -379,36 +373,22 @@ export class SignApiService {
     const reserved: string[] = [];
     try {
       for (const d of docs) {
-        if (d.kind === 'reference') {
-          const row = await this.repo.addDocument({
-            tenant_id: auth.tenant_id,
-            envelope_id: env.id,
-            document_ref: d.document_ref,
-            document_revision_ref: d.document_revision_ref,
-            title: d.title,
-            source_sha256: d.source_sha256,
-            ordinal: d.ordinal,
-          });
-          createdDocs.push({ id: row.id, ordinal: d.ordinal });
-        } else {
-          const object_id = randomUUID();
-          const key = this.storage.plannedSourceKey?.(auth.tenant_id, env.id, object_id) ?? `esign/source/${auth.tenant_id}/${env.id}/${object_id}`;
-          await this.storageGate.reserveUpload(auth.tenant_id, key, d.bytes.byteLength, requestId);
-          reserved.push(key);
-          const stored = await this.storage.putOwnedSource({ tenant_id: auth.tenant_id, envelope_id: env.id, filename: d.filename, content_type: 'application/pdf', bytes: d.bytes, object_id });
-          const row = await this.repo.addDocument({
-            tenant_id: auth.tenant_id,
-            envelope_id: env.id,
-            source_mode: 'OWNED',
-            source_object_key: stored.source_object_key,
-            content_type: 'application/pdf',
-            byte_size: stored.byte_size,
-            title: d.title,
-            source_sha256: stored.source_sha256,
-            ordinal: d.ordinal,
-          });
-          createdDocs.push({ id: row.id, ordinal: d.ordinal });
-        }
+        const object_id = randomUUID();
+        const key = this.storage.plannedSourceKey?.(auth.tenant_id, env.id, object_id) ?? `tenants/${auth.tenant_id}/envelopes/${env.id}/source/${object_id}`;
+        await this.storageGate.reserveUpload(auth.tenant_id, key, d.bytes.byteLength, requestId);
+        reserved.push(key);
+        const stored = await this.storage.putOwnedSource({ tenant_id: auth.tenant_id, envelope_id: env.id, filename: d.filename, content_type: 'application/pdf', bytes: d.bytes, object_id });
+        const row = await this.repo.addDocument({
+          tenant_id: auth.tenant_id,
+          envelope_id: env.id,
+          source_object_key: stored.source_object_key,
+          content_type: 'application/pdf',
+          byte_size: stored.byte_size,
+          title: d.title,
+          source_sha256: stored.source_sha256,
+          ordinal: d.ordinal,
+        });
+        createdDocs.push({ id: row.id, ordinal: d.ordinal });
       }
     } catch (e) {
       for (const key of reserved) await this.storageGate.release(auth.tenant_id, key).catch(() => undefined);
@@ -531,7 +511,7 @@ export class SignApiService {
     const title = (typeof body.title === 'string' && body.title.trim() !== '' ? body.title.trim() : 'Document').slice(0, MAX_TITLE);
     const filename = typeof body.filename === 'string' && body.filename !== '' ? body.filename.slice(0, 200) : 'document.pdf';
     const object_id = randomUUID();
-    const key = this.storage.plannedSourceKey?.(auth.tenant_id, id, object_id) ?? `esign/source/${auth.tenant_id}/${id}/${object_id}`;
+    const key = this.storage.plannedSourceKey?.(auth.tenant_id, id, object_id) ?? `tenants/${auth.tenant_id}/envelopes/${id}/source/${object_id}`;
     await this.storageGate.reserveUpload(auth.tenant_id, key, accepted.byteLength, requestId);
     try {
       const stored = await this.storage.putOwnedSource({ tenant_id: auth.tenant_id, envelope_id: id, filename, content_type: 'application/pdf', bytes: accepted, object_id });

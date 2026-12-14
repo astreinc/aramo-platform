@@ -114,7 +114,7 @@ export class RegulatedSigningService {
     const pdf = await PDFDocument.load(accepted);
     const pages = pdf.getPages().map((p) => ({ width: p.getWidth(), height: p.getHeight() }));
     const object_id = randomUUID();
-    const plannedKey = this.storage.plannedSourceKey?.(auth.tenant_id, envelope_id, object_id) ?? `esign/source/${auth.tenant_id}/${envelope_id}/${object_id}`;
+    const plannedKey = this.storage.plannedSourceKey?.(auth.tenant_id, envelope_id, object_id) ?? `tenants/${auth.tenant_id}/envelopes/${envelope_id}/source/${object_id}`;
     await this.storageGate.reserveUpload(auth.tenant_id, plannedKey, accepted.byteLength, requestId);
     try {
       const stored = await this.storage.putOwnedSource({ tenant_id: auth.tenant_id, envelope_id, filename: 'estamp-certificate.pdf', content_type: 'application/pdf', bytes: accepted, object_id });

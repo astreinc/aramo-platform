@@ -48,7 +48,6 @@ import {
 import { DOCUMENT_RENDERING_PORT, PdfLibDocumentRenderingAdapter } from '@aramo/documents-rendering';
 import { ORG_BRANDING_READER, OrgBrandingHttpClient, type OrgBrandingReader } from '@aramo/template-fill';
 import { MailerModule } from '@aramo/mailer';
-import { ObjectStorageModule } from '@aramo/object-storage';
 import { BILLING_COUNTRY_PORT, ORGANIZATION_BILLING_PROFILE_PORT, PLAN_ELIGIBILITY_PORT, RegistryUpcomingLegalChangeSource, SubscriptionModule, TENANT_MEMBERSHIP_PORT, UPCOMING_LEGAL_CHANGE_SOURCE } from '@aramo/subscription';
 import { AuthModule } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
@@ -61,11 +60,11 @@ import { NativeAramoSignatureProvider } from './native-aramo-signature.provider.
 import { AramoSignAllowanceGate } from './aramo-sign-allowance.gate.js';
 import { MailerSigningNotificationAdapter } from './mailer-signing-notification.adapter.js';
 import { resolveEvidenceManifestSigner } from './kms-evidence-manifest-signer.js';
-import { DocumentSourceHttpAdapter } from './document-source-http.adapter.js';
 import { EnvelopeDocumentSourceResolver } from './envelope-document-source.resolver.js';
 import { EsignObjectStorageDocumentAdapter } from './esign-object-storage-document.adapter.js';
 // Aramo-Sign-Executed-Artifact-Custody-and-Isolation-Directive-v1_0-LOCKED, SX-2 — the
-// dedicated Sign artifact bucket (dark unless SIGN_ARTIFACT_BUCKET is set).
+// dedicated Sign artifact bucket. Documents Amendment A3-3 — required: sign-service refuses to
+// boot without SIGN_ARTIFACT_BUCKET (every envelope file lives in the Sign bucket).
 import { SignArtifactStore } from './custody/sign-artifact-store.js';
 import { ExecutedArtifactCustodyService } from './custody/executed-artifact-custody.service.js';
 import { SignArtifactReconcileWorker } from './custody/sign-artifact-reconcile.worker.js';
@@ -275,7 +274,8 @@ import { StripeConnectPaymentProvider } from './payments/stripe-connect-payment.
     EsignModule.forRoot({
       // IdentityCoreModule: the sender directory resolves console senders' contacts.
       // SubscriptionModule: A1 storage measurement of signed copies / certificates.
-      imports: [MailerModule, ObjectStorageModule, IdentityCoreModule, SubscriptionModule],
+      // Documents Amendment A3-3 — no platform object storage: every envelope file is in the Sign bucket.
+      imports: [MailerModule, IdentityCoreModule, SubscriptionModule],
       // PX-V1 F3 — EsignSignerController (declared at AppModule level) injects the
       // source resolver; export the token so Nest can resolve it at app boot.
       // SIGNING_NOTIFICATION_PORT must cross the boundary too: NativeAramoSignatureProvider
@@ -292,13 +292,11 @@ import { StripeConnectPaymentProvider } from './payments/stripe-connect-payment.
       },
       extraProviders: [
         { provide: DOCUMENT_RENDERING_PORT, useClass: PdfLibDocumentRenderingAdapter },
-        // PX-V1 F1 — source resolution dispatches on source_mode: CORE_REF via the
-        // HTTP adapter (legacy ATS pull), OWNED via E-Sign's own object storage.
-        DocumentSourceHttpAdapter,
         // SX-2 — the Sign artifact bucket. Built at boot from SIGN_ARTIFACT_*: an invalid
-        // setting (e.g. a non-integer SIGN_ARTIFACT_RETENTION_DAYS) refuses to boot;
-        // SIGN_ARTIFACT_BUCKET unset = dark (sources stay in the platform bucket).
-        { provide: SignArtifactStore, useFactory: () => SignArtifactStore.fromEnv(process.env) },
+        // setting (e.g. a non-integer SIGN_ARTIFACT_RETENTION_DAYS) refuses to boot.
+        // Documents Amendment A3-3 (D-4) — SIGN_ARTIFACT_BUCKET unset refuses to boot too: every
+        // envelope file is written to and read from the Sign bucket only.
+        { provide: SignArtifactStore, useFactory: () => SignArtifactStore.requiredFromEnv(process.env) },
         { provide: DOCUMENT_STORAGE_PORT, useClass: EsignObjectStorageDocumentAdapter },
         // SX-2 item 7 — completion custody (called by ExecutionService) + its reconcile job.
         SignArtifactCustodyRepository,

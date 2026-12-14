@@ -15,18 +15,14 @@
 // read-only inventory count has been reported (directive R-1b).
 //
 // Usage (env: DATABASE_URL; reissue also needs the source-storage settings of the
-// sign-service: SIGN_ARTIFACT_*, the platform object-storage env, DOCUMENTS_API_URL +
-// SIGN_WEBHOOK_SIGNING_SECRET for CORE_REF sources):
+// sign-service: SIGN_ARTIFACT_* — Documents Amendment A3-3: every source is in the Sign bucket):
 //   npm run sign:executed-reissue -- inventory [--tenant <uuid>] [--envelope <uuid> ...]
 //   npm run sign:executed-reissue -- reissue --tenant <uuid> --envelope <uuid> [...] --reason "<text>" [--apply]
 // In the sign-service image:
 //   node dist/apps/sign-service/src/ops/executed-document-reissue.js inventory
-import { createAramoLogger } from '@aramo/common';
 import { PdfLibDocumentRenderingAdapter } from '@aramo/documents-rendering';
-import { ObjectStorageService, S3ClientFactory } from '@aramo/object-storage';
 import { EsignRepository, ExecutionService, PrismaService, findReissueInventory } from '@aramo/sign';
 
-import { DocumentSourceHttpAdapter } from '../app/document-source-http.adapter.js';
 import { EnvelopeDocumentSourceResolver } from '../app/envelope-document-source.resolver.js';
 import { EsignObjectStorageDocumentAdapter } from '../app/esign-object-storage-document.adapter.js';
 import { SignArtifactStore } from '../app/custody/sign-artifact-store.js';
@@ -53,11 +49,7 @@ async function inventory(prisma: PrismaService, cmd: Extract<ReissueCommand, { m
 
 async function reissue(prisma: PrismaService, cmd: Extract<ReissueCommand, { mode: 'reissue' }>): Promise<number> {
   const env = process.env;
-  const objectStorage = new ObjectStorageService(new S3ClientFactory(), createAramoLogger(ObjectStorageService.name));
-  const source = new EnvelopeDocumentSourceResolver(
-    new DocumentSourceHttpAdapter(),
-    new EsignObjectStorageDocumentAdapter(objectStorage, SignArtifactStore.fromEnv(env)),
-  );
+  const source = new EnvelopeDocumentSourceResolver(new EsignObjectStorageDocumentAdapter(SignArtifactStore.requiredFromEnv(env)));
   const repo = new EsignRepository(prisma);
   const execution = new ExecutionService(prisma, repo, new PdfLibDocumentRenderingAdapter(), source);
   let failures = 0;

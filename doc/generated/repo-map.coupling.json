@@ -4178,24 +4178,6 @@
     },
     {
       "excludedBy": "src/tests/**/*",
-      "from": "apps/ats-service/src/tests/es2-esign-service-source-auth.integration.spec.ts",
-      "status": "excluded",
-      "to": "libs/documents/prisma/migrations/20260921180000_init_documents_model/migration.sql"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
-      "from": "apps/ats-service/src/tests/es2-esign-service-source-auth.integration.spec.ts",
-      "status": "excluded",
-      "to": "libs/documents/prisma/migrations/20260922130000_doc2_templates_rendering_requirements/migration.sql"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
-      "from": "apps/ats-service/src/tests/es2-esign-service-source-auth.integration.spec.ts",
-      "status": "excluded",
-      "to": "libs/documents/prisma/migrations/20260923170000_doc5_seed_rtr_document_type/migration.sql"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
       "from": "apps/ats-service/src/tests/examine-live-list.integration.spec.ts",
       "status": "excluded",
       "to": "libs/documents/prisma/migrations/20260921180000_init_documents_model/migration.sql"
@@ -7109,6 +7091,12 @@
       "from": "apps/ats-service/src/tests/s2-erasure-authorization-confinement.spec.ts",
       "status": "excluded",
       "to": "libs/activity/prisma/migrations/20261016180100_s2_activity_note_event_erasure_delete/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/ats-service/src/tests/s2-erasure-authorization-confinement.spec.ts",
+      "status": "excluded",
+      "to": "libs/ats-documents/prisma/migrations/20261214160000_ats_documents_init/migration.sql"
     },
     {
       "excludedBy": "src/tests/**/*",
@@ -11710,11 +11698,6 @@
       "from": "ci/config/api-surface-manifest.json",
       "status": "unscoped",
       "to": "apps/ats-service/src/document-signing/signature-availability.controller.ts"
-    },
-    {
-      "from": "ci/config/api-surface-manifest.json",
-      "status": "unscoped",
-      "to": "apps/ats-service/src/documents/documents-esign.controller.ts"
     },
     {
       "from": "ci/config/api-surface-manifest.json",
@@ -23730,11 +23713,6 @@
       "from": "doc/recon/as-built/D10-documents-esignature.md",
       "status": "unscoped",
       "to": "apps/sign-service/src/app/billing/esign-billing.controller.ts"
-    },
-    {
-      "from": "doc/recon/as-built/D10-documents-esignature.md",
-      "status": "unscoped",
-      "to": "apps/sign-service/src/app/document-source-http.adapter.ts"
     },
     {
       "from": "doc/recon/as-built/D10-documents-esignature.md",
@@ -37337,6 +37315,11 @@
       "from": "pact/provider/src/verify-documents.ts",
       "status": "unscoped",
       "to": "libs/documents/prisma/migrations/20261214150000_documents_template_audit/migration.sql"
+    },
+    {
+      "from": "pact/provider/src/verify-documents.ts",
+      "status": "unscoped",
+      "to": "libs/documents/prisma/migrations/20261214170000_documents_a3_templates_only/migration.sql"
     },
     {
       "from": "pact/provider/src/verify-documents.ts",

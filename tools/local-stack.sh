@@ -44,15 +44,18 @@ load_env() {
   [ -f .env ] || die "no .env — copy .env.example to .env and fill it (doc/runbooks/local-run.md)"
   set -a; . ./.env; set +a
   # E-Sign local wiring: api ⇄ sign-service share ONE HMAC secret (the api's
-  # sign-service request guard enforces it; sign-service signs its webhooks +
-  # source fetches with it). A fixed LOCAL-ONLY default unless .env sets one —
+  # sign-service request guard enforces it; sign-service signs its template
+  # requests to documents-service with it). A fixed LOCAL-ONLY default unless .env sets one —
   # never a production value. Signing links point at the local sign-web.
   export SIGN_WEBHOOK_SIGNING_SECRET="${SIGN_WEBHOOK_SIGNING_SECRET:-local-dev-esign-webhook-secret}"
   export SIGN_SERVICE_URL="${SIGN_SERVICE_URL:-http://localhost:3003}"
   # Sign Unified Product S-2 — the ONE Aramo Sign app (workspace + guest signing)
   # is the sign-web dev server on :4206 (the registered local Cognito callback).
   export ARAMO_SIGN_BASE_URL="${ARAMO_SIGN_BASE_URL:-http://localhost:4206}"
-  export DOCUMENTS_API_URL="${DOCUMENTS_API_URL:-http://localhost:3000}"
+  # Documents Amendment A3-3 — sign-service stores every envelope file in its own bucket and
+  # refuses to boot without one: locally a LocalStack bucket (created in step 1b).
+  export SIGN_ARTIFACT_BUCKET="${SIGN_ARTIFACT_BUCKET:-aramo-local-sign-artifacts}"
+  export SIGN_ARTIFACT_S3_ENDPOINT="${SIGN_ARTIFACT_S3_ENDPOINT:-http://localhost:4566}"
   # PX-1 — the Sign workspace (sign-web :4206) links back to the tenant host's
   # App Home / Organization administration; locally that host is the App Home dev
   # server (:4205).
@@ -136,6 +139,8 @@ cmd_up() {
   # dev consumer. Needs only @aws-sdk (node_modules) + the sourced TALENT_INTAKE_* env.
   log "1b/7 aws: provision LocalStack Talent Intake transport (idempotent)"
   node tools/talent-intake-localstack-provision.cjs
+  # Documents Amendment A3-3 — the local Sign bucket (idempotent: an existing bucket is kept).
+  curl -sf -X PUT "$SIGN_ARTIFACT_S3_ENDPOINT/$SIGN_ARTIFACT_BUCKET" >/dev/null 2>&1 || true
 
   log "2/7 db: apply migrations (tools/db-sync-local.sh)"
   bash tools/db-sync-local.sh

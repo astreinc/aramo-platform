@@ -17,7 +17,6 @@ import {
   predecessorsOf,
 } from './domain/envelope-lifecycle.js';
 import { EnvelopeRevisionMismatchError } from './domain/envelope-contract-errors.js';
-import { type EnvelopeDocumentSourceMode } from './ports/document-source-provider.port.js';
 import { recordNotificationFact } from './notifications/notification-outbox.js';
 import { currentIntegrationActor } from './integration-actor.js';
 import { writeProgressEvent } from './public-events.js';
@@ -61,16 +60,14 @@ export interface CreateEnvelopeInput {
   envelope_mode?: 'STANDARD' | 'SELF';
 }
 
-// PX-V1 F1 — CORE_REF (legacy ATS: document_ref/document_revision_ref) OR OWNED
-// (standalone: source_object_key + content_type/byte_size). source_mode defaults
-// to CORE_REF so every existing caller is unchanged.
+// PX-V1 F1 / Documents Amendment A3-3 — every envelope document is OWNED: a PDF Sign
+// stores in its own bucket (source_object_key + content_type/byte_size). The reference
+// mode (CORE_REF: a revision pulled from the ATS) is retired, so this input carries no
+// document references and the row is always written OWNED.
 export interface AddDocumentInput {
   tenant_id: string;
   envelope_id: string;
-  source_mode?: EnvelopeDocumentSourceMode;
-  document_ref?: string | null;
-  document_revision_ref?: string | null;
-  source_object_key?: string | null;
+  source_object_key: string;
   content_type?: string | null;
   byte_size?: number | null;
   title: string;
@@ -249,7 +246,7 @@ export class EsignRepository {
 
   async addDocument(input: AddDocumentInput) {
     await this.getEnvelope(input.tenant_id, input.envelope_id);
-    return this.prisma.envelopeDocument.create({ data: { id: randomUUID(), ...input } });
+    return this.prisma.envelopeDocument.create({ data: { id: randomUUID(), ...input, source_mode: 'OWNED' } });
   }
 
   async addSigner(input: AddSignerInput) {

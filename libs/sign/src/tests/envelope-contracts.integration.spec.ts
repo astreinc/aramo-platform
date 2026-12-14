@@ -147,8 +147,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign Mobile envel
       steps.push(['document upload', async () => {
         doc1 = (await sender.addDraftDocument({ tenant_id: TENANT, envelope_id: env.id, actor_ref: USER, title: 'One', source_object_key: 'k1', content_type: 'application/pdf', byte_size: 1, source_sha256: 'a'.repeat(64) })).id;
       }]);
-      steps.push(['template (CORE_REF) document', async () => {
-        doc2 = (await sender.addDraftCoreRefDocument({ tenant_id: TENANT, envelope_id: env.id, actor_ref: USER, title: 'Two', document_ref: randomUUID(), document_revision_ref: randomUUID(), source_sha256: 'b'.repeat(64) })).id;
+      steps.push(['second document upload', async () => {
+        doc2 = (await sender.addDraftDocument({ tenant_id: TENANT, envelope_id: env.id, actor_ref: USER, title: 'Two', source_object_key: randomUUID(), content_type: 'application/pdf', byte_size: 1, source_sha256: 'b'.repeat(64) })).id;
       }]);
       steps.push(['rename', () => sender.renameDraftDocument({ tenant_id: TENANT, envelope_id: env.id, document_id: doc1, title: 'One!' })]);
       steps.push(['reorder (4 row updates)', () => sender.reorderDraftDocuments({ tenant_id: TENANT, envelope_id: env.id, order: [doc2, doc1] })]);
@@ -209,7 +209,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign Mobile envel
       let atsDoc = '';
       let atsSigner = '';
       await bump('ATS add document', ats.id, async () => {
-        atsDoc = (await repo.addDocument({ tenant_id: TENANT, envelope_id: ats.id, document_ref: randomUUID(), document_revision_ref: randomUUID(), title: 'rtr', source_sha256: 'c'.repeat(64), ordinal: 1 })).id;
+        atsDoc = (await repo.addDocument({ tenant_id: TENANT, envelope_id: ats.id, source_object_key: randomUUID(), title: 'rtr', source_sha256: 'c'.repeat(64), ordinal: 1 })).id;
       });
       await bump('ATS add signer', ats.id, async () => {
         atsSigner = (await repo.addSigner({ tenant_id: TENANT, envelope_id: ats.id, email: 'r@x.test', name: 'R', signing_order: 1 })).id;

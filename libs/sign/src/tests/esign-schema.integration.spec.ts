@@ -212,7 +212,22 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('DOC-3 esign schem
     // CORE_REF without revision refs violates the shape CHECK (legacy path stays strict).
     await expect(
       insertDoc({ source_mode: 'CORE_REF', document_ref: null, document_revision_ref: null, source_object_key: null }),
-    ).rejects.toThrow(/source_shape_check|violates check/i);
+    ).rejects.toThrow(/source_shape_check|owned_only_check|violates check/i);
+
+    // Documents Amendment A3-3 — CORE_REF is retired: even a well-formed CORE_REF row is refused by
+    // EnvelopeDocument_owned_only_check, and a document inserted without a mode is OWNED.
+    await expect(
+      insertDoc({ source_mode: 'CORE_REF', document_ref: randomUUID(), document_revision_ref: randomUUID(), source_object_key: null }),
+    ).rejects.toThrow(/EnvelopeDocument_owned_only_check/);
+    const defaulted = randomUUID();
+    await db.query(
+      `INSERT INTO "sign"."EnvelopeDocument" (id, tenant_id, envelope_id, source_object_key, title, source_sha256, ordinal) VALUES ($1,$2,$3,'k','a.pdf','sha',2)`,
+      [defaulted, TENANT, env],
+    );
+    expect((await db.query(`SELECT source_mode FROM "sign"."EnvelopeDocument" WHERE id = $1`, [defaulted])).rows[0]).toEqual({ source_mode: 'OWNED' });
+    // A converted row (the A3-6 copy job's single UPDATE: CORE_REF → OWNED with its Sign-bucket key)
+    // passes the constraint, and VALIDATE CONSTRAINT then proves no CORE_REF row is left.
+    await db.query(`ALTER TABLE "sign"."EnvelopeDocument" VALIDATE CONSTRAINT "EnvelopeDocument_owned_only_check"`);
 
     // An unknown mode is rejected by the mode CHECK.
     await expect(

@@ -385,7 +385,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign retention cl
       envelope,
       `${sender}@example.test`,
     ]);
-    await db.query(`INSERT INTO "sign"."EnvelopeDocument" (id, tenant_id, envelope_id, document_ref, document_revision_ref, title, source_sha256, ordinal) VALUES ($1,$2,$3,$4,$5,'Offer',$6,1)`, [
+    await db.query(`INSERT INTO "sign"."EnvelopeDocument" (id, tenant_id, envelope_id, document_ref, document_revision_ref, source_object_key, title, source_sha256, ordinal) VALUES ($1,$2,$3,$4,$5,'a3-owned-seed','Offer',$6,1)`, [
       doc,
       t,
       envelope,

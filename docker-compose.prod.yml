@@ -620,28 +620,26 @@ services:
       # cancellation settings match the approved terms (unset ⇒ portal refused).
       - SIGN_PROFESSIONAL_ELIGIBILITY
       - STRIPE_PORTAL_CONFIGURATION
-      # E-Sign OC v2 — canonical outbound lifecycle webhook to Aramo Core. Target
-      # defaults to the api origin; the shared secret signs the HMAC (empty ⇒ the
-      # delivery worker fails closed and the outbox retries).
-      - DOCUMENTS_API_URL
+      # E-Sign OC v2 — outbound lifecycle webhook to Aramo Core (legacy single target; retired by
+      # Documents Amendment A3-4). The shared secret is also the aramo-sign-s2s-v1 key of the
+      # documents-service template routes.
       - SIGN_WEBHOOK_TARGET_URL
       - SIGN_WEBHOOK_SIGNING_SECRET
       # Aramo-Documents-Service-Directive-v1_0-LOCKED R-5 — the template library / Studio origin
-      # (documents-service, compose-internal). DOCUMENTS_API_URL above stays the ats-service origin
-      # for the document-source pull and the lifecycle webhook target in Phase 4a.
+      # (documents-service, compose-internal). Documents Amendment A3-3 — Sign's only private origin:
+      # the ats-service origin (DOCUMENTS_API_URL, the document-source pull) is removed.
       - DOCUMENTS_SERVICE_URL=${DOCUMENTS_SERVICE_URL:-http://documents-service:3006}
       # PX-1 — the authenticated sender zone (/v1/sign/sender/*, sign.aramo.ai).
-      # JwtAuthGuard verifies the shared auth-service JWT; OWNED source PDFs live in
-      # the platform document bucket. The console's links back to the tenant host use
-      # the code default https://{slug}.aramo.ai (SIGN_TENANT_HOST_URL_TEMPLATE).
+      # JwtAuthGuard verifies the shared auth-service JWT. The console's links back to the
+      # tenant host use the code default https://{slug}.aramo.ai (SIGN_TENANT_HOST_URL_TEMPLATE).
+      # Documents Amendment A3-3 (D-4 per-service bucket access) — sign-service receives NO
+      # platform (ATS) bucket setting: every envelope file is in the Sign bucket below.
       - AUTH_AUDIENCE
       - AUTH_PUBLIC_KEY
-      - S3_RESUME_BUCKET
-      - S3_ENDPOINT
       # Aramo-Sign-Executed-Artifact-Custody-and-Isolation-Directive-v1_0 SX-2 — the
       # dedicated Sign artifact bucket, sign-service ONLY (recon gate R-2: no other service
-      # receives these). Unset SIGN_ARTIFACT_BUCKET ⇒ dark (sources stay in the platform
-      # bucket; no custody upload or reconcile). The key pair is the Sign-only IAM user
+      # receives these). Documents Amendment A3-3 — REQUIRED: unset SIGN_ARTIFACT_BUCKET refuses
+      # to boot (every envelope file, old and new, lives here). The key pair is the Sign-only IAM user
       # (unset ⇒ SDK default chain). SIGN_ARTIFACT_RETENTION_DAYS has NO default (LC-1):
       # unset ⇒ no Object Lock retention; a non-integer refuses boot. Mode is GOVERNANCE.
       - SIGN_ARTIFACT_BUCKET

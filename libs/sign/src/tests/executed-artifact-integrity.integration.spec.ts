@@ -79,7 +79,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('SX-1 executed-art
     const document_ids: string[] = [];
     for (const ordinal of [1, 2]) {
       const d = await repo.addDocument({
-        tenant_id: TENANT, envelope_id: env.id, document_ref: randomUUID(), document_revision_ref: randomUUID(),
+        tenant_id: TENANT, envelope_id: env.id, source_object_key: randomUUID(),
         title: `doc-${ordinal}.pdf`, source_sha256: 'seed', ordinal,
       });
       await db.query(`UPDATE "sign"."EnvelopeDocument" SET document_revision_ref = id WHERE id = $1`, [d.id]);

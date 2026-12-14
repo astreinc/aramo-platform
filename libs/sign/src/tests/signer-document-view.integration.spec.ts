@@ -41,7 +41,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('PX-V1 F3 signer d
   async function buildSentEnvelope(): Promise<{ envelopeId: string; docId: string; rawToken: string }> {
     const env = await repo.createEnvelope({ tenant_id: TENANT, subject: 'Agreement', execution_mode: 'SINGLE_SIGNATURE', created_by: ACTOR });
     const doc = await repo.addDocument({
-      tenant_id: TENANT, envelope_id: env.id, document_ref: randomUUID(), document_revision_ref: randomUUID(),
+      tenant_id: TENANT, envelope_id: env.id, source_object_key: randomUUID(),
       title: 'agreement.pdf', source_sha256: 'seed', ordinal: 1,
     });
     const signer = await repo.addSigner({ tenant_id: TENANT, envelope_id: env.id, email: 'jane@x.com', name: 'Jane', signing_order: 1 });
@@ -100,13 +100,13 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('PX-V1 F3 signer d
     await expect(service.getSignerDocumentView(ctx)).rejects.toBeInstanceOf(DisclosureNotAcceptedError);
   });
 
-  it('resolves a server-side source descriptor (CORE_REF) and rejects an unknown document', async () => {
+  it('resolves a server-side source descriptor (OWNED, Documents Amendment A3-3) and rejects an unknown document', async () => {
     const { docId, rawToken } = await buildSentEnvelope();
     const ctx = await service.exchangeToken(rawToken);
     await service.acceptDisclosure(ctx, { disclosure_version: DISCLOSURE.version, disclosure_text_hash: DISCLOSURE.text_sha256 });
 
     const desc = await service.resolveSignerSource(ctx, docId);
-    expect(desc).toMatchObject({ tenant_id: TENANT, source_mode: 'CORE_REF', content_type: 'application/pdf' });
+    expect(desc).toMatchObject({ tenant_id: TENANT, source_mode: 'OWNED', content_type: 'application/pdf' });
     await expect(service.resolveSignerSource(ctx, randomUUID())).rejects.toBeInstanceOf(SigningSessionInvalidError);
   });
 

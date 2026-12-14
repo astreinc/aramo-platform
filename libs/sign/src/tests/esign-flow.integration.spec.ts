@@ -51,7 +51,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('DOC-3 E-Sign life
   async function buildDraftEnvelope(): Promise<{ envelopeId: string; signerId: string; fieldId: string }> {
     const env = await repo.createEnvelope({ tenant_id: TENANT, subject: 'Offer', execution_mode: 'SINGLE_SIGNATURE', created_by: ACTOR });
     const doc = await repo.addDocument({
-      tenant_id: TENANT, envelope_id: env.id, document_ref: randomUUID(), document_revision_ref: randomUUID(),
+      tenant_id: TENANT, envelope_id: env.id, source_object_key: randomUUID(),
       title: 'offer.pdf', source_sha256: 'abc', ordinal: 1,
     });
     const signer = await repo.addSigner({ tenant_id: TENANT, envelope_id: env.id, email: 'jane@x.com', name: 'Jane', signing_order: 1 });

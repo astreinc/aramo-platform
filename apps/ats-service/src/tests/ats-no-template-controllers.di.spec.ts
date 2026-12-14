@@ -12,8 +12,10 @@ import { AppModule } from '../app.module.js';
 // stubs as app-module-di.spec.ts) and walks every module instance in the graph: none of the 10 may
 // be registered, and the @Global template capability module and the template routes' lib module
 // must not be in the graph. Positive control: the ATS documents routes that stay (R-7 —
-// /v1/documents, requirements, packets, the revision source pull) ARE present, so an empty walk
-// cannot pass vacuously.
+// /v1/documents, requirements, packets, the Sign events receiver) ARE present, so an empty walk
+// cannot pass vacuously. Documents Amendment A3-3 — the revision source pull
+// (DocumentsEsignController, GET /v1/documents/revisions/:id/source) is removed: Sign pulls no file
+// from the ATS.
 
 const TEMPLATE_CONTROLLERS = [
   'PlatformDocumentTemplatesController',
@@ -28,7 +30,7 @@ const TEMPLATE_CONTROLLERS = [
   'DocumentsEsignTemplateStudioController',
 ] as const;
 
-const STAYING = ['DocumentsController', 'DocumentRequirementsController', 'DocumentPacketsController', 'DocumentsEsignController', 'RtrController', 'OfferDocumentController'] as const;
+const STAYING = ['DocumentsController', 'DocumentRequirementsController', 'DocumentPacketsController', 'EsignEventsController', 'RtrController', 'OfferDocumentController'] as const;
 
 type Graph = { container: { getModules(): Map<unknown, unknown> } };
 
@@ -68,6 +70,10 @@ describe('apps/ats-service AppModule — registers NONE of the 10 template contr
 
   it.each(STAYING)('positive control — %s (stays with the ATS) IS registered', (name) => {
     expect(g.controllers).toContain(name);
+  });
+
+  it('A3-3: the revision source pull controller (DocumentsEsignController) is NOT registered', () => {
+    expect(g.controllers.filter((c) => c === 'DocumentsEsignController')).toEqual([]);
   });
 
   it.each(TEMPLATE_CONTROLLERS)('%s is NOT registered by any module in the ats-service graph', (name) => {

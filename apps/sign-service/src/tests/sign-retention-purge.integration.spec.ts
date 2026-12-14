@@ -57,7 +57,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign retention an
   // disclosure, and ledger events carrying a title, an IP address and a user agent.
   async function completed(opts: { completedDaysAgo?: number } = {}): Promise<{ envelope_id: string; signer_id: string }> {
     const env = await repo.createEnvelope({ tenant_id: TENANT, subject: 'Offer for Jane', execution_mode: 'SINGLE_SIGNATURE', created_by: ACTOR });
-    const doc = await repo.addDocument({ tenant_id: TENANT, envelope_id: env.id, document_ref: randomUUID(), document_revision_ref: randomUUID(), title: 'Jane offer.pdf', source_sha256: 'src', ordinal: 1 });
+    const doc = await repo.addDocument({ tenant_id: TENANT, envelope_id: env.id, source_object_key: randomUUID(), title: 'Jane offer.pdf', source_sha256: 'src', ordinal: 1 });
     const signer = await repo.addSigner({ tenant_id: TENANT, envelope_id: env.id, email: 'jane@example.test', name: 'Jane Doe', signing_order: 1 });
     await prisma.$transaction((tx) =>
       repo.appendEvent(tx as never, { tenant_id: TENANT, envelope_id: env.id, signer_id: signer.id, event_type: 'SIGNER_SIGNED', actor_type: 'SIGNER', payload: { name: 'Jane Doe' }, ip_address: '203.0.113.7', user_agent: 'Mozilla/5.0' }),

@@ -52,7 +52,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('FIELD-PARITY-2 Ph
   // (300, 300); A's fields run down x = 72 from y = 90, 30 points apart (no overlap).
   async function signer(fields: FieldSpec[]): Promise<{ ctx: SessionContext; ids: Map<string, string> }> {
     const env = await repo.createEnvelope({ tenant_id: TENANT, subject: 'FP2', execution_mode: 'MULTI_SIGNATURE', created_by: ACTOR });
-    const doc = await repo.addDocument({ tenant_id: TENANT, envelope_id: env.id, document_ref: randomUUID(), document_revision_ref: randomUUID(), title: 'fp2.pdf', source_sha256: 'seed', ordinal: 1 });
+    const doc = await repo.addDocument({ tenant_id: TENANT, envelope_id: env.id, source_object_key: randomUUID(), title: 'fp2.pdf', source_sha256: 'seed', ordinal: 1 });
     const a = await repo.addSigner({ tenant_id: TENANT, envelope_id: env.id, email: 'alex@x.com', name: 'Alex Rivera', signing_order: 1 });
     const b = await repo.addSigner({ tenant_id: TENANT, envelope_id: env.id, email: 'blake@x.com', name: 'Blake', signing_order: 2 });
     await repo.addField({ tenant_id: TENANT, envelope_document_id: doc.id, signer_id: b.id, field_type: 'SIGNATURE', page_number: 0, x: 300, y: 300, required: true });
@@ -101,8 +101,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('FIELD-PARITY-2 Ph
 
   it('the migrations: field_key length CHECK and per-document uniqueness; the condition shape CHECK', async () => {
     const env = await repo.createEnvelope({ tenant_id: TENANT, subject: 'Checks', execution_mode: 'SINGLE_SIGNATURE', created_by: ACTOR });
-    const doc = await repo.addDocument({ tenant_id: TENANT, envelope_id: env.id, document_ref: randomUUID(), document_revision_ref: randomUUID(), title: 'c.pdf', source_sha256: 'seed', ordinal: 1 });
-    const doc2 = await repo.addDocument({ tenant_id: TENANT, envelope_id: env.id, document_ref: randomUUID(), document_revision_ref: randomUUID(), title: 'd.pdf', source_sha256: 'seed', ordinal: 2 });
+    const doc = await repo.addDocument({ tenant_id: TENANT, envelope_id: env.id, source_object_key: randomUUID(), title: 'c.pdf', source_sha256: 'seed', ordinal: 1 });
+    const doc2 = await repo.addDocument({ tenant_id: TENANT, envelope_id: env.id, source_object_key: randomUUID(), title: 'd.pdf', source_sha256: 'seed', ordinal: 2 });
     const insert = (docId: string, key: string | null, condition: unknown) =>
       db.query(
         `INSERT INTO "sign"."SignatureField" (id, tenant_id, envelope_document_id, field_type, page_number, x, y, field_key, condition) VALUES ($1, $2, $3, 'TEXT', 0, 1, 1, $4, $5::jsonb)`,
@@ -154,7 +154,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('FIELD-PARITY-2 Ph
   it('sender save: the key and the condition survive re-saves; the row ids do not', async () => {
     const d = await sender.createDraft({ tenant_id: TENANT, subject: 'Keys', created_by: ACTOR });
     const [s1] = await sender.replaceDraftRecipients({ tenant_id: TENANT, envelope_id: d.id, recipients: [{ name: 'Alex', email: 'alex@x.com' }] });
-    const doc = await sender.addDraftCoreRefDocument({ tenant_id: TENANT, envelope_id: d.id, actor_ref: ACTOR, title: 'f.pdf', document_ref: randomUUID(), document_revision_ref: randomUUID(), source_sha256: 'seed' });
+    const doc = await sender.addDraftDocument({ tenant_id: TENANT, envelope_id: d.id, actor_ref: ACTOR, title: 'f.pdf', source_object_key: randomUUID(), content_type: 'application/pdf', byte_size: 1, source_sha256: 'seed' });
     const base = { envelope_document_id: doc.id, signer_id: s1!.id, page_number: 0, x: 10, width: 120, height: 22, required: true };
     const fields = [
       { ...base, y: 10, field_type: 'SIGNATURE', field_key: 'sig' },
@@ -172,7 +172,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('FIELD-PARITY-2 Ph
 
   it('template carry: the template field_key is the envelope key, with its condition', async () => {
     const d = await sender.createDraft({ tenant_id: TENANT, subject: 'Carry', created_by: ACTOR });
-    const doc = await sender.addDraftCoreRefDocument({ tenant_id: TENANT, envelope_id: d.id, actor_ref: ACTOR, title: 't.pdf', document_ref: randomUUID(), document_revision_ref: randomUUID(), source_sha256: 'seed' });
+    const doc = await sender.addDraftDocument({ tenant_id: TENANT, envelope_id: d.id, actor_ref: ACTOR, title: 't.pdf', source_object_key: randomUUID(), content_type: 'application/pdf', byte_size: 1, source_sha256: 'seed' });
     const base = { envelope_document_id: doc.id, role_key: 'client', page_number: 0, x: 10, width: 120, height: 22, required: false };
     await sender.bindTemplateDraft({
       tenant_id: TENANT,

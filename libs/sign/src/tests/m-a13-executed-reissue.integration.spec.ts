@@ -78,7 +78,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('M-A13 R-1b correc
   // A COMPLETED envelope whose SIGNATURE was stored TYPED + image and executed as text.
   async function defectiveEnvelope(): Promise<{ envelope_id: string; document_id: string }> {
     const env = await repo.createEnvelope({ tenant_id: TENANT, subject: 'Lease', execution_mode: 'SINGLE_SIGNATURE', created_by: ACTOR });
-    const doc = await repo.addDocument({ tenant_id: TENANT, envelope_id: env.id, document_ref: randomUUID(), document_revision_ref: randomUUID(), title: 'lease.pdf', source_sha256: 'seed', ordinal: 1 });
+    const doc = await repo.addDocument({ tenant_id: TENANT, envelope_id: env.id, source_object_key: randomUUID(), title: 'lease.pdf', source_sha256: 'seed', ordinal: 1 });
     const signer = await repo.addSigner({ tenant_id: TENANT, envelope_id: env.id, email: 'jane@x.com', name: 'Jane', signing_order: 1 });
     const field = await repo.addField({ tenant_id: TENANT, envelope_document_id: doc.id, signer_id: signer.id, field_type: 'SIGNATURE', page_number: 0, x: 72, y: 120, width: 180, height: 40, required: true });
     await prisma.signatureField.update({ where: { id: field.id }, data: { value: PNG, signature_method: 'TYPED', filled_at: new Date() } });
@@ -200,7 +200,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('M-A13 R-1b correc
     await expect(fixed().reissueCorrected(TENANT, env.id, { reason: REASON, apply: true })).rejects.toBeInstanceOf(ExecutedDocumentReissueRefusedError);
 
     const ok = await repo.createEnvelope({ tenant_id: TENANT, subject: 'Typed', execution_mode: 'SINGLE_SIGNATURE', created_by: ACTOR });
-    const doc = await repo.addDocument({ tenant_id: TENANT, envelope_id: ok.id, document_ref: randomUUID(), document_revision_ref: randomUUID(), title: 'a.pdf', source_sha256: 'seed', ordinal: 1 });
+    const doc = await repo.addDocument({ tenant_id: TENANT, envelope_id: ok.id, source_object_key: randomUUID(), title: 'a.pdf', source_sha256: 'seed', ordinal: 1 });
     const signer = await repo.addSigner({ tenant_id: TENANT, envelope_id: ok.id, email: 'j@x.com', name: 'J', signing_order: 1 });
     const f = await repo.addField({ tenant_id: TENANT, envelope_document_id: doc.id, signer_id: signer.id, field_type: 'SIGNATURE', page_number: 0, x: 72, y: 120, required: true });
     await prisma.signatureField.update({ where: { id: f.id }, data: { value: 'Jane Doe', signature_method: 'TYPED', filled_at: new Date() } });

@@ -19,6 +19,9 @@ export {
   // FIELD-PARITY-1 P3 S-5 — the ledger event of the sender's values; the setting columns.
   SENDER_FIELD_VALUES_SET_EVENT,
   fieldSettingColumns,
+  // Documents Amendment A3-4 — an ATS envelope is recognised by its provenance.
+  ATS_APPLICATION,
+  isAtsEnvelope,
 } from './lib/sender-workspace.repository.js';
 // Feature-Parity Program §1.13 — read-only organization reports.
 export {

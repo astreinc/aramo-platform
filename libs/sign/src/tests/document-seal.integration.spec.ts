@@ -66,7 +66,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('§1.15 document s
   async function completedEnvelope(): Promise<{ envelope_id: string; document_id: string }> {
     const env = await repo.createEnvelope({ tenant_id: TENANT, subject: 'Agreement', execution_mode: 'SINGLE_SIGNATURE', created_by: ACTOR });
     const signer = await repo.addSigner({ tenant_id: TENANT, envelope_id: env.id, email: 'jane@x.com', name: 'Jane', signing_order: 1 });
-    const d = await repo.addDocument({ tenant_id: TENANT, envelope_id: env.id, document_ref: randomUUID(), document_revision_ref: randomUUID(), title: 'doc.pdf', source_sha256: 'seed', ordinal: 1 });
+    const d = await repo.addDocument({ tenant_id: TENANT, envelope_id: env.id, source_object_key: randomUUID(), title: 'doc.pdf', source_sha256: 'seed', ordinal: 1 });
     const f = await repo.addField({ tenant_id: TENANT, envelope_document_id: d.id, signer_id: signer.id, field_type: 'SIGNATURE', page_number: 0, x: 72, y: 160, required: true });
     await prisma.signatureField.update({ where: { id: f.id }, data: { value: 'Jane', signature_method: 'TYPED', filled_at: new Date() } });
     return { envelope_id: env.id, document_id: d.id };

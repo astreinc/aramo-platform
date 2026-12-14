@@ -41,7 +41,6 @@
     "apps/ats-service/src/requisition-talent-board/requisition-talent-board.controller.ts": "AP",
     "apps/ats-service/src/search/enterprise-search.controller.ts": "AP",
     "apps/ats-service/src/pipeline-void/pipeline-void.controller.ts": "AP",
-    "apps/ats-service/src/documents/documents-esign.controller.ts": "SS",
     "apps/documents-service/src/app/documents/documents-esign-templates.controller.ts": "SS",
     "apps/documents-service/src/app/approved-template/approved-template.controller.ts": "SS",
     "apps/documents-service/src/app/approved-template/document-type-contract.controller.ts": "SS",

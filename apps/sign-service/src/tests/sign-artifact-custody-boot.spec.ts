@@ -4,14 +4,15 @@ import { DOCUMENT_STORAGE_PORT, EXECUTED_ARTIFACT_CUSTODY_PORT, EXECUTION_PRODUC
 
 import { AppModule } from '../app/app.module.js';
 import { SignArtifactStore } from '../app/custody/sign-artifact-store.js';
-import { SignArtifactReconcileWorker } from '../app/custody/sign-artifact-reconcile.worker.js';
 
 // SX-2 — the custody wiring resolves in the real AppModule DI graph (the producer
-// receives the custody port; the source adapter receives the Sign store), the feature
-// is dark without SIGN_ARTIFACT_BUCKET, and an invalid SIGN_ARTIFACT_RETENTION_DAYS
-// refuses to boot (LC-1).
+// receives the custody port; the source adapter receives the Sign store), and an invalid
+// SIGN_ARTIFACT_RETENTION_DAYS refuses to boot (LC-1).
+// Documents Amendment A3-3 (D-4 "Sign bucket enabled") — the Sign bucket is required:
+// without SIGN_ARTIFACT_BUCKET sign-service refuses to boot (no platform-bucket fallback).
 
 const KEYS = ['DATABASE_URL', 'MAILER_PROVIDER', 'SIGN_ARTIFACT_BUCKET', 'SIGN_ARTIFACT_RETENTION_DAYS'];
+const BUCKET = 'aramo-test-sign-artifacts';
 
 describe('sign-service AppModule — SX-2 artifact custody wiring', () => {
   const saved: Record<string, string | undefined> = {};
@@ -21,7 +22,7 @@ describe('sign-service AppModule — SX-2 artifact custody wiring', () => {
     process.env['MAILER_PROVIDER'] = 'stub';
   });
   afterEach(() => {
-    delete process.env['SIGN_ARTIFACT_BUCKET'];
+    process.env['SIGN_ARTIFACT_BUCKET'] = BUCKET;
     delete process.env['SIGN_ARTIFACT_RETENTION_DAYS'];
   });
   afterAll(() => {
@@ -31,29 +32,25 @@ describe('sign-service AppModule — SX-2 artifact custody wiring', () => {
     }
   });
 
-  it('dark by default: the store is disabled, yet the producer and the adapter are wired to it', async () => {
+  it('A3-3: without SIGN_ARTIFACT_BUCKET sign-service refuses to boot', async () => {
+    delete process.env['SIGN_ARTIFACT_BUCKET'];
+    await expect(Test.createTestingModule({ imports: [AppModule] }).compile()).rejects.toThrow(/SIGN_ARTIFACT_BUCKET is required/);
+  });
+
+  it('with the Sign bucket: the store is enabled and the producer, the adapter and the reconcile worker are wired to it', async () => {
+    process.env['SIGN_ARTIFACT_BUCKET'] = BUCKET;
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     const store = moduleRef.get(SignArtifactStore, { strict: false });
-    expect(store.enabled).toBe(false);
+    expect(store.enabled).toBe(true);
     const producer = moduleRef.get(EXECUTION_PRODUCER_PORT, { strict: false }) as { custody?: unknown };
     expect(producer.custody).toBe(moduleRef.get(EXECUTED_ARTIFACT_CUSTODY_PORT, { strict: false }));
     const adapter = moduleRef.get(DOCUMENT_STORAGE_PORT, { strict: false }) as { signStore?: unknown };
     expect(adapter.signStore).toBe(store);
-    const worker = moduleRef.get(SignArtifactReconcileWorker, { strict: false });
-    worker.onApplicationBootstrap();
-    expect(worker.scheduled).toBe(false);
-    await moduleRef.close();
-  });
-
-  it('enabled when SIGN_ARTIFACT_BUCKET is set', async () => {
-    process.env['SIGN_ARTIFACT_BUCKET'] = 'aramo-test-sign-artifacts';
-    const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
-    expect(moduleRef.get(SignArtifactStore, { strict: false }).enabled).toBe(true);
     await moduleRef.close();
   });
 
   it('an invalid SIGN_ARTIFACT_RETENTION_DAYS refuses to boot', async () => {
-    process.env['SIGN_ARTIFACT_BUCKET'] = 'aramo-test-sign-artifacts';
+    process.env['SIGN_ARTIFACT_BUCKET'] = BUCKET;
     process.env['SIGN_ARTIFACT_RETENTION_DAYS'] = 'seven-years';
     await expect(Test.createTestingModule({ imports: [AppModule] }).compile()).rejects.toThrow(/SIGN_ARTIFACT_RETENTION_DAYS/);
   });

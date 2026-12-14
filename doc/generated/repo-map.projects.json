@@ -2882,6 +2882,7 @@
       "inboxHandleKey",
       "invitedAtSend",
       "isAbuseReportReason",
+      "isAtsEnvelope",
       "isCopyRecipient",
       "isKmsEvidenceSigningAlgorithm",
       "isLegacyWebhookEventType",
@@ -4751,12 +4752,6 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/ats-service/src/tests/documents-http.integration.spec.ts",
-        "project": "ats-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/ats-service/src/tests/es2-esign-service-source-auth.integration.spec.ts",
         "project": "ats-service",
         "status": "excluded"
       },
@@ -7730,12 +7725,6 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/ats-service/src/tests/enterprise-search.e2e.integration.spec.ts",
-        "project": "ats-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/ats-service/src/tests/es2-esign-service-source-auth.integration.spec.ts",
         "project": "ats-service",
         "status": "excluded"
       },
@@ -11701,11 +11690,6 @@
     ],
     "@aramo/documents-contracts": [
       {
-        "from": "pact/provider/src/verify-api.ts",
-        "project": "aramo-pact-provider",
-        "status": "unscoped"
-      },
-      {
         "from": "pact/provider/src/verify-documents.ts",
         "project": "aramo-pact-provider",
         "status": "unscoped"
@@ -11731,12 +11715,6 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/ats-service/src/tests/doclib-t3-rtr-platform-default.integration.spec.ts",
-        "project": "ats-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/ats-service/src/tests/es2-esign-service-source-auth.integration.spec.ts",
         "project": "ats-service",
         "status": "excluded"
       },
@@ -11861,12 +11839,6 @@
       { "project": "platform-admin", "status": "production" },
       {
         "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/document-source-http.adapter.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/envelope-field-mapper.spec.ts",
         "project": "sign-service",
         "status": "excluded"
@@ -11904,11 +11876,6 @@
       { "project": "sign-service", "status": "production" },
       {
         "from": "pact/consumers/sign-source-consumer/src/approved-template.consumer.test.ts",
-        "project": "sign-source-consumer-pact",
-        "status": "unscoped"
-      },
-      {
-        "from": "pact/consumers/sign-source-consumer/src/source-pull.consumer.test.ts",
         "project": "sign-source-consumer-pact",
         "status": "unscoped"
       },
@@ -15249,7 +15216,6 @@
         "status": "excluded"
       },
       { "project": "resume-parse", "status": "production" },
-      { "project": "sign-service", "status": "production" },
       { "project": "talent-record", "status": "production" }
     ],
     "@aramo/org-admin-web": [

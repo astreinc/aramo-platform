@@ -1315,7 +1315,7 @@ export class SenderEnvelopeService {
     // A1 — the plan's storage allocation: reserve the bytes before writing the
     // object (the object id fixes the ledger reference), release on failure.
     const object_id = randomUUID();
-    const plannedKey = this.storage.plannedSourceKey?.(auth.tenant_id, envelope_id, object_id) ?? `esign/source/${auth.tenant_id}/${envelope_id}/${object_id}`;
+    const plannedKey = this.storage.plannedSourceKey?.(auth.tenant_id, envelope_id, object_id) ?? `tenants/${auth.tenant_id}/envelopes/${envelope_id}/source/${object_id}`;
     await this.storageGate.reserveUpload(auth.tenant_id, plannedKey, accepted.byteLength, requestId);
     let row: Awaited<ReturnType<EsignSenderRepository['addDraftDocument']>>;
     try {
@@ -1405,7 +1405,7 @@ export class SenderEnvelopeService {
   async attachTemplateDocument(auth: AuthContextType, input: { envelope_id: string; title: string; bytes: Uint8Array }, requestId: string): Promise<{ id: string }> {
     const pages = await measurePages(input.bytes);
     const object_id = randomUUID();
-    const plannedKey = this.storage.plannedSourceKey?.(auth.tenant_id, input.envelope_id, object_id) ?? `esign/source/${auth.tenant_id}/${input.envelope_id}/${object_id}`;
+    const plannedKey = this.storage.plannedSourceKey?.(auth.tenant_id, input.envelope_id, object_id) ?? `tenants/${auth.tenant_id}/envelopes/${input.envelope_id}/source/${object_id}`;
     await this.storageGate.reserveUpload(auth.tenant_id, plannedKey, input.bytes.byteLength, requestId);
     try {
       const stored = await this.storage.putOwnedSource({

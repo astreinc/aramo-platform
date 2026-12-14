@@ -49,11 +49,6 @@ import { MICROSOFT_CALENDAR_PORT, MICROSOFT_GRAPH_PORT, DelegatedAuthorizationSe
 // different hash. Single source of truth keeps the hash semantics
 // aligned between seed + lookup.
 import { hashCanonicalizedBody, resolveAtsDocumentsMigrations } from '@aramo/common';
-import {
-  ESIGN_S2S_SIGNATURE_HEADER,
-  ESIGN_S2S_TIMESTAMP_HEADER,
-  signEsignServiceRequest,
-} from '@aramo/documents-contracts';
 // Phase-3 M-4 / M-8 — the org-service → ats-service S2S read (aramo-org-s2s-v1).
 import {
   ORG_S2S_SECRET_ENV,
@@ -1356,8 +1351,9 @@ const PLATFORM_GOVERNANCE_PACT = resolve(
   ROOT,
   'pact/pacts/platform-governance-consumer-aramo-core.json',
 );
-// DOC-4C (R1 seam C) — sign-service → apps/ats-service source-document pull (+ the E-Sign lifecycle
-// webhook). Aramo-Documents-Service-Directive-v1_0-LOCKED R-8 (Phase 4a): the sign-service TEMPLATE
+// sign-service → apps/ats-service: the E-Sign lifecycle webhook. Documents Amendment A3-3 — the
+// source-document pull interactions (DOC-4C seam C) are removed: Sign pulls no file from the ATS.
+// Aramo-Documents-Service-Directive-v1_0-LOCKED R-8 (Phase 4a): the sign-service TEMPLATE
 // interactions (library + Studio) verify against apps/documents-service instead
 // (sign-service-aramo-documents-service.json, pact/provider/src/verify-documents.ts).
 const ESIGN_SOURCE_PACT = resolve(ROOT, 'pact/pacts/sign-service-aramo-core.json');
@@ -5111,38 +5107,6 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
             );
           });
         },
-      // ===== DOC-4C seam C — sign-service → apps/ats-service source-document pull =====
-      // Seed a frozen Document + revision + SOURCE_UPLOAD artifact so
-      // RevisionSourceService.getSourceBase64 resolves (object storage is the mock
-      // above, returning fixed bytes). Fixed ids + ON CONFLICT ⇒ idempotent.
-      'a frozen document revision with a source artifact exists': async () => {
-        await withClient(async (c) => {
-          const TENANT = '11111111-1111-7111-8111-111111111111';
-          const DOC_ID = 'd0c4c000-0000-7000-8000-000000000010';
-          const REV_ID = 'd0c4c000-0000-7000-8000-000000000001';
-          const ART_ID = 'd0c4c000-0000-7000-8000-000000000020';
-          const ACTOR = 'd0c4c000-0000-7000-8000-0000000000ac';
-          const TYPE_ID = '01900000-0000-7000-8000-0000000002d6'; // DOC-1b-seeded 'other'
-          const NOW = '2026-05-25T00:00:00.000Z';
-          await c.query(
-            `INSERT INTO ats_documents."Document" ("id","tenant_id","document_type_id","document_type_key","document_type_name","title","status","execution_mode","source_kind","created_by","created_at")
-             VALUES ($1::uuid,$2::uuid,$3::uuid,'TALENT_OTHER','Talent Document','Offer Letter','EXECUTED','NO_SIGNATURE','UPLOADED',$4::uuid,$5::timestamptz) ON CONFLICT ("id") DO NOTHING`,
-            [DOC_ID, TENANT, TYPE_ID, ACTOR, NOW],
-          );
-          await c.query(
-            `INSERT INTO ats_documents."DocumentRevision" ("id","tenant_id","document_id","revision_number","mime_type","byte_size","content_sha256","status","created_by","created_at","frozen_at")
-             VALUES ($1::uuid,$2::uuid,$3::uuid,1,'application/pdf',26,'unknown','FROZEN',$4::uuid,$5::timestamptz,$5::timestamptz) ON CONFLICT ("id") DO NOTHING`,
-            [REV_ID, TENANT, DOC_ID, ACTOR, NOW],
-          );
-          await c.query(
-            `INSERT INTO ats_documents."DocumentArtifact" ("id","tenant_id","revision_id","document_id","artifact_role","storage_provider","storage_locator","mime_type","byte_size","sha256","immutability_state","retention_class","created_at","created_by")
-             VALUES ($1::uuid,$2::uuid,$3::uuid,$4::uuid,'SOURCE_UPLOAD','aramo-s3','pact/doc4c-source.pdf','application/pdf',26,'unknown','FROZEN','CONTRACT_RECORD',$5::timestamptz,$6::uuid) ON CONFLICT ("id") DO NOTHING`,
-            [ART_ID, TENANT, REV_ID, DOC_ID, NOW, ACTOR],
-          );
-        });
-      },
-      // A revision id with no source artifact ⇒ getSourceBase64 → null → 404. No seed.
-      'a document revision without a source artifact exists': async () => undefined,
       // ===== DOC-TEMPLATE-LIB-1 T-5 / TEMPLATE-PRODUCT-1 §8.3 — sign-service template library + Studio =====
       // Aramo-Documents-Service-Directive-v1_0-LOCKED R-5 / R-8 (Phase 4a) — these interactions moved
       // to provider aramo-documents-service (sign-service-aramo-documents-service.json); their states
@@ -9292,20 +9256,6 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
         // 'Bearer eyJfake.token' (recruiter → accessJwt) so the controller's
         // consumer_type==='platform' assertion returns 403.
         req.headers['authorization'] = `Bearer ${platformJwt}`;
-      }
-      // ES-2 — re-sign the sign-service source pull (aramo-sign-s2s-v1) with a
-      // FRESH timestamp over the replayed method + path + query, so the recorded
-      // (dynamic) signature is verified by the STRICT, unchanged production guard
-      // (EsignServiceRequestGuard) — no tolerance weakening, no mode downgrade.
-      if (req.headers[ESIGN_S2S_SIGNATURE_HEADER] !== undefined) {
-        const resigned = signEsignServiceRequest({
-          method: req.method,
-          url: `http://pact-provider${req.url}`,
-          secret: 'pact-test-esign-webhook-secret',
-          nowSec: Math.floor(Date.now() / 1000),
-        });
-        req.headers[ESIGN_S2S_TIMESTAMP_HEADER] = resigned[ESIGN_S2S_TIMESTAMP_HEADER];
-        req.headers[ESIGN_S2S_SIGNATURE_HEADER] = resigned[ESIGN_S2S_SIGNATURE_HEADER];
       }
       // Phase-3 M-4 / M-8 — re-sign the org-service financials-audit read
       // (aramo-org-s2s-v1) the same way: a FRESH timestamp over the replayed

@@ -6,11 +6,10 @@ import {
   DOCUMENT_STORAGE_PORT,
   type DocumentStoragePort,
   PrismaService as DocumentsPrismaService,
-  RevisionSourceService,
 } from '@aramo/ats-documents';
 import { ObjectStorageModule, ObjectStorageService } from '@aramo/object-storage';
 import { SignatureRoutingStoreModule } from '@aramo/signature-routing';
-import { EsignServiceRequestGuard, AramoS3DocumentStorageAdapter } from '@aramo/documents-runtime';
+import { AramoS3DocumentStorageAdapter } from '@aramo/documents-runtime';
 
 import { SignApiClient } from '../sign/sign-api.client.js';
 import { EsignEventsController } from '../integrations/sign/esign-events.controller.js';
@@ -20,11 +19,12 @@ import {
   EsignExecutedArtifactsClient,
   EsignWriteBackOrchestrator,
 } from './esign-writeback.js';
-import { DocumentsEsignController } from './documents-esign.controller.js';
 import { EsignSigningEndedRecorder } from './esign-signing-ended.js';
 import { EsignPurgeRecorder } from './esign-purge.js';
 
-// DOC-4 (R-4-7) — the apps/ats-service executed-artifact seam module. SELF-CONTAINED: it
+// DOC-4 (R-4-7) — the apps/ats-service executed-artifact seam module. Documents Amendment A3-3 —
+// the source route (GET /v1/documents/revisions/:id/source) is removed: Sign pulls no file from
+// the ATS. SELF-CONTAINED: it
 // builds its own documents Prisma + storage adapter via factories (mirroring the
 // root DOCUMENT_STORAGE_PORT binding) rather than depending on root-only
 // providers, so it wires cleanly without disturbing the existing composition.
@@ -32,7 +32,7 @@ const DOCUMENTS_ESIGN_STORAGE = 'DOCUMENTS_ESIGN_STORAGE';
 
 @Module({
   imports: [ObjectStorageModule, SignatureRoutingStoreModule],
-  controllers: [DocumentsEsignController, EsignEventsController],
+  controllers: [EsignEventsController],
   providers: [
     { provide: DOCUMENTS_ESIGN_PRISMA, useFactory: (): DocumentsPrismaService => new DocumentsPrismaService() },
     {
@@ -43,12 +43,6 @@ const DOCUMENTS_ESIGN_STORAGE = 'DOCUMENTS_ESIGN_STORAGE';
     // Bind DOCUMENT_STORAGE_PORT locally so the injected services resolve it in
     // this module's scope (the root binding is not exported to sub-modules).
     { provide: DOCUMENT_STORAGE_PORT, useExisting: DOCUMENTS_ESIGN_STORAGE },
-    {
-      provide: RevisionSourceService,
-      useFactory: (prisma: DocumentsPrismaService, storage: DocumentStoragePort): RevisionSourceService =>
-        new RevisionSourceService(prisma, storage),
-      inject: [DOCUMENTS_ESIGN_PRISMA, DOCUMENTS_ESIGN_STORAGE],
-    },
     // Addendum S6 — the ATS client of the Sign API (event-bound artifact grants).
     SignApiClient,
     EsignExecutedArtifactsClient,
@@ -70,8 +64,6 @@ const DOCUMENTS_ESIGN_STORAGE = 'DOCUMENTS_ESIGN_STORAGE';
     EsignSigningEndedRecorder,
     // Retention and Purge directive (ebd41d99) W11 — Sign's copy queued / dequeued / purged.
     EsignPurgeRecorder,
-    // ES-2 — authenticates sign-service requests on the source route.
-    EsignServiceRequestGuard,
   ],
 })
 export class DocumentsEsignModule {}

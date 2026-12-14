@@ -156,3 +156,23 @@ export function isSignSourceKey(key: string): boolean {
 export function isSignBucketKey(key: string): boolean {
   return key.startsWith(SIGN_ARTIFACT_KEY_ROOT);
 }
+
+// Documents Amendment A3-3 / A3-6 — the copy job's key mapping (pure). Before A3 an OWNED source
+// could live in the platform document bucket under `esign/source/<tenant>/<envelope>/<object_id>`.
+// The copy job copies each such object into the Sign bucket at the Sign source key of the SAME
+// object id and updates the row's source_object_key. After the cut-over Sign never reads the
+// platform bucket: a legacy key is refused (EsignObjectStorageDocumentAdapter).
+export const LEGACY_PLATFORM_SOURCE_PREFIX = 'esign/source/';
+const LEGACY_SOURCE_KEY = /^esign\/source\/([0-9a-f-]{36})\/([0-9a-f-]{36})\/([0-9a-f-]{36})$/i;
+
+/** True for a pre-A3 source key in the platform bucket (`esign/source/…`). */
+export function isLegacyPlatformSourceKey(key: string): boolean {
+  return key.startsWith(LEGACY_PLATFORM_SOURCE_PREFIX);
+}
+
+/** The Sign-bucket key a legacy `esign/source/<tenant>/<envelope>/<object_id>` key is copied to. Throws on any other shape. */
+export function legacySourceKeyToSignKey(key: string): string {
+  const m = LEGACY_SOURCE_KEY.exec(key);
+  if (m === null) throw new Error('not a legacy esign/source/<tenant>/<envelope>/<object_id> key');
+  return signSourceKey(m[1] as string, m[2] as string, m[3] as string);
+}

@@ -13,6 +13,7 @@ import {
 
 import {
   SIGN_ARTIFACT_RETENTION_MODE,
+  SignArtifactConfigError,
   isSignSourceKey,
   loadSignArtifactStorageConfig,
   signCertificateKey,
@@ -98,6 +99,18 @@ export class SignArtifactStore {
   /** Boot-time construction: refuses (throws) on an invalid SIGN_ARTIFACT_* setting. */
   static fromEnv(env: NodeJS.ProcessEnv): SignArtifactStore {
     return new SignArtifactStore(loadSignArtifactStorageConfig(env));
+  }
+
+  /**
+   * Documents Amendment A3-3 (D-4 "Sign bucket enabled") — the sign-service boot store: every
+   * envelope file lives in the Sign bucket, so SIGN_ARTIFACT_BUCKET unset refuses to boot.
+   */
+  static requiredFromEnv(env: NodeJS.ProcessEnv): SignArtifactStore {
+    const store = SignArtifactStore.fromEnv(env);
+    if (!store.enabled) {
+      throw new SignArtifactConfigError('SIGN_ARTIFACT_BUCKET is required: every envelope file is stored in the Sign bucket (Documents Amendment A3-3)');
+    }
+    return store;
   }
 
   get enabled(): boolean {

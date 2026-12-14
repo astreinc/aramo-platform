@@ -38,6 +38,9 @@ const ROOT = resolve(__dirname, '../../..');
 // additive response members on the sender detail and the signer view) is applied by this scan.
 // SIGN-FREE-PARITY-1 S4 (20261127110000_sign_free_parity_1_auto_reminders: automatic reminder
 // columns; the additive `auto_reminders` member on the sender detail) is applied by this scan too.
+// Documents Amendment A3-3 (20261214180000_sign_a3_owned_only: EnvelopeDocument.source_mode
+// defaults to OWNED + the NOT VALID owned-only CHECK) is applied by this scan; every seeded
+// EnvelopeDocument row below therefore carries a source_object_key.
 function esignMigrations(): string[] {
   const dir = resolve(ROOT, 'libs/sign/prisma/migrations');
   return readdirSync(dir)
@@ -295,7 +298,7 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
     const ownedSources = new Map<string, Uint8Array>();
     const inMemoryStorage: DocumentStoragePort = {
       async putOwnedSource(input: PutOwnedSourceInput) {
-        const source_object_key = `esign/source/${input.tenant_id}/${input.envelope_id}/${randomUUID()}`;
+        const source_object_key = `tenants/${input.tenant_id}/envelopes/${input.envelope_id}/source/${randomUUID()}`;
         ownedSources.set(source_object_key, new Uint8Array(input.bytes));
         return {
           source_object_key,
@@ -494,7 +497,7 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
       const docId = childId(f.envelopeId, 2);
       const signerId = childId(f.envelopeId, 3);
       if (f.document === true) {
-        const key = `esign/source/${SENDER_TENANT_ID}/${f.envelopeId}/pact-seed`;
+        const key = `tenants/${SENDER_TENANT_ID}/envelopes/${f.envelopeId}/source/pact-seed`;
         ownedSources.set(key, letterPdf);
         await db.query(
           `INSERT INTO "sign"."EnvelopeDocument"
@@ -768,8 +771,8 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
         [ENVELOPE_ID, TENANT_ID, CREATED_BY],
       );
       await db.query(
-        `INSERT INTO "sign"."EnvelopeDocument" (id, tenant_id, envelope_id, document_ref, document_revision_ref, title, source_sha256, ordinal)
-         VALUES (gen_random_uuid(),$1,$2,$3,$4,'offer.pdf',$5,1)`,
+        `INSERT INTO "sign"."EnvelopeDocument" (id, tenant_id, envelope_id, document_ref, document_revision_ref, source_object_key, title, source_sha256, ordinal)
+         VALUES (gen_random_uuid(),$1,$2,$3,$4,'a3-owned-seed','offer.pdf',$5,1)`,
         [TENANT_ID, ENVELOPE_ID, DOC_REF, REV_REF, SHA256],
       );
       await db.query(
@@ -798,8 +801,8 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
         [RTR_ENVELOPE_ID, TENANT_ID, CREATED_BY],
       );
       await db.query(
-        `INSERT INTO "sign"."EnvelopeDocument" (id, tenant_id, envelope_id, document_ref, document_revision_ref, title, source_sha256, ordinal)
-         VALUES (gen_random_uuid(),$1,$2,$3,$4,'rtr.pdf',$5,1)`,
+        `INSERT INTO "sign"."EnvelopeDocument" (id, tenant_id, envelope_id, document_ref, document_revision_ref, source_object_key, title, source_sha256, ordinal)
+         VALUES (gen_random_uuid(),$1,$2,$3,$4,'a3-owned-seed','rtr.pdf',$5,1)`,
         [TENANT_ID, RTR_ENVELOPE_ID, RTR_DOC_REF, RTR_REV_REF, SHA256],
       );
       await db.query(
@@ -849,8 +852,8 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
         [f.envelopeId, TENANT_ID, CREATED_BY],
       );
       await db.query(
-        `INSERT INTO "sign"."EnvelopeDocument" (id, tenant_id, envelope_id, document_ref, document_revision_ref, title, source_sha256, ordinal)
-         VALUES ($1,$2,$3,$4,$5,'offer.pdf',$6,1)`,
+        `INSERT INTO "sign"."EnvelopeDocument" (id, tenant_id, envelope_id, document_ref, document_revision_ref, source_object_key, title, source_sha256, ordinal)
+         VALUES ($1,$2,$3,$4,$5,'a3-owned-seed','offer.pdf',$6,1)`,
         [f.envDocId, TENANT_ID, f.envelopeId, DOC_REF, REV_REF, SHA256],
       );
       await db.query(
@@ -923,8 +926,8 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
         [X_ENVELOPE_ID, TENANT_ID, CREATED_BY],
       );
       await db.query(
-        `INSERT INTO "sign"."EnvelopeDocument" (id, tenant_id, envelope_id, document_ref, document_revision_ref, title, source_sha256, ordinal)
-         VALUES ($1,$2,$3,$4,$5,'offer.pdf',$6,1)`,
+        `INSERT INTO "sign"."EnvelopeDocument" (id, tenant_id, envelope_id, document_ref, document_revision_ref, source_object_key, title, source_sha256, ordinal)
+         VALUES ($1,$2,$3,$4,$5,'a3-owned-seed','offer.pdf',$6,1)`,
         [X_ENV_DOC_ID, TENANT_ID, X_ENVELOPE_ID, DOC_REF, REV_REF, SHA256],
       );
       await db.query(
@@ -947,7 +950,7 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
     // M-A5 §2.2 — a SENT envelope (OWNED source) with an ON_SEND copy recipient holding
     // a COPY_VIEW grant (only the token hash is stored). Fresh ids; idempotent.
     async function seedCopyGrant(): Promise<void> {
-      const key = `esign/source/${TENANT_ID}/${CP_ENVELOPE_ID}/pact-copy`;
+      const key = `tenants/${TENANT_ID}/envelopes/${CP_ENVELOPE_ID}/source/pact-copy`;
       ownedSources.set(key, letterPdf);
       await db.query(
         `INSERT INTO "sign"."SignatureEnvelope" (id, tenant_id, subject, status, execution_mode, created_by, sent_at)
@@ -981,8 +984,8 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
         [EXEC_ENVELOPE_ID, TENANT_ID, CREATED_BY],
       );
       await db.query(
-        `INSERT INTO "sign"."EnvelopeDocument" (id, tenant_id, envelope_id, document_ref, document_revision_ref, title, source_sha256, ordinal)
-         VALUES ($1,$2,$3,$4,$5,'offer.pdf',$6,1)`,
+        `INSERT INTO "sign"."EnvelopeDocument" (id, tenant_id, envelope_id, document_ref, document_revision_ref, source_object_key, title, source_sha256, ordinal)
+         VALUES ($1,$2,$3,$4,$5,'a3-owned-seed','offer.pdf',$6,1)`,
         [EXEC_ENV_DOC_ID, TENANT_ID, EXEC_ENVELOPE_ID, DOC_REF, REV_REF, SHA256],
       );
       await db.query(
@@ -1060,8 +1063,8 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
         [ATS_EXEC_ENVELOPE_ID, ATS_TENANT_ID, ATS_RECRUITER_ID, ATS_INSTALLATION_ID],
       );
       await db.query(
-        `INSERT INTO "sign"."EnvelopeDocument" (id, tenant_id, envelope_id, document_ref, document_revision_ref, title, source_sha256, ordinal)
-         VALUES ($1,$2,$3,'a7500000-0000-7000-8000-0000000000d1','a7500000-0000-7000-8000-0000000000d2','RTR',$4,1) ON CONFLICT (id) DO NOTHING`,
+        `INSERT INTO "sign"."EnvelopeDocument" (id, tenant_id, envelope_id, document_ref, document_revision_ref, source_object_key, title, source_sha256, ordinal)
+         VALUES ($1,$2,$3,'a7500000-0000-7000-8000-0000000000d1','a7500000-0000-7000-8000-0000000000d2','a3-owned-seed','RTR',$4,1) ON CONFLICT (id) DO NOTHING`,
         [doc, ATS_TENANT_ID, ATS_EXEC_ENVELOPE_ID, SHA256],
       );
       await db.query(
@@ -1104,8 +1107,8 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
         [ATS_PURGED_ENVELOPE_ID, ATS_TENANT_ID, ATS_RECRUITER_ID, ATS_INSTALLATION_ID],
       );
       await db.query(
-        `INSERT INTO "sign"."EnvelopeDocument" (id, tenant_id, envelope_id, document_ref, document_revision_ref, title, source_sha256, ordinal)
-         VALUES ($1,$2,$3,'a7500000-0000-7000-8000-0000000000d3','a7500000-0000-7000-8000-0000000000d4','RTR',$4,1) ON CONFLICT (id) DO NOTHING`,
+        `INSERT INTO "sign"."EnvelopeDocument" (id, tenant_id, envelope_id, document_ref, document_revision_ref, source_object_key, title, source_sha256, ordinal)
+         VALUES ($1,$2,$3,'a7500000-0000-7000-8000-0000000000d3','a7500000-0000-7000-8000-0000000000d4','a3-owned-seed','RTR',$4,1) ON CONFLICT (id) DO NOTHING`,
         [doc, ATS_TENANT_ID, ATS_PURGED_ENVELOPE_ID, SHA256],
       );
       await db.query(
@@ -1172,7 +1175,12 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
         SIGN_PUSH_TOKEN_KEY: process.env['SIGN_PUSH_TOKEN_KEY'],
         [INBOX_HANDLE_KEY_ENV]: process.env[INBOX_HANDLE_KEY_ENV],
         ARAMO_SIGN_BASE_URL: process.env['ARAMO_SIGN_BASE_URL'],
+        SIGN_ARTIFACT_BUCKET: process.env['SIGN_ARTIFACT_BUCKET'],
       };
+      // Amendment A3-3 — the Sign bucket is required at boot (Sign owns every envelope
+      // file). The harness overrides DOCUMENT_STORAGE_PORT with in-memory storage, so
+      // the name only satisfies the boot check; no S3 is touched.
+      process.env['SIGN_ARTIFACT_BUCKET'] = 'aramo-pact-sign-artifacts';
       // Aramo Sign W2 — inbox discovery is on (a fixed test key).
       process.env[INBOX_HANDLE_KEY_ENV] = W2_HANDLE_KEY.toString('base64');
       // Inbox signing mints a signing link (POST /v1/sign/inbox/{id}/sign); the W2 interactions are the

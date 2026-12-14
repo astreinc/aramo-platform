@@ -3,10 +3,12 @@ import { DOCUMENT_STORAGE_PORT, type DocumentStoragePort } from '@aramo/document
 
 import { PrismaService } from './prisma/prisma.service.js';
 
-// DOC-4 (R-4-7) — serves the frozen source PDF bytes that sign-service pulls for
-// executed-document production. Reads the revision's prepared artifact (prefers
-// RENDERED_UNSIGNED, else SOURCE_UPLOAD) via the DocumentStoragePort. Lives in
-// libs/documents so the documents Prisma client model types resolve.
+// DOC-4 (R-4-7), re-scoped by Documents Amendment A3-3/A3-4 — reads the frozen
+// source PDF bytes of a revision (prefers RENDERED_UNSIGNED, else SOURCE_UPLOAD)
+// via the DocumentStoragePort, so the ATS can UPLOAD them to a signature
+// provider (Aramo Sign public API, DocuSign, Adobe). Sign no longer pulls from
+// the ATS: the source route was removed in A3-3. Lives in libs/ats-documents so
+// the documents Prisma client model types resolve.
 
 @Injectable()
 export class RevisionSourceService {

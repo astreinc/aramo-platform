@@ -64,8 +64,9 @@ export const REQUIRED_PASSTHROUGH: Record<string, string[]> = {
     'ORG_S2S_SIGNING_SECRET', // signs the organization-branding read
   ],
   'sign-service': [
-    'DOCUMENTS_API_URL', // sign-service → api origin (http://ats-service:3000): source pull + webhook
-    'SIGN_WEBHOOK_SIGNING_SECRET', // signs the webhook + ES-2 source requests (same value as api)
+    // Documents Amendment A3-3 (D-4) — sign-service refuses to boot without the Sign bucket.
+    'SIGN_ARTIFACT_BUCKET',
+    'SIGN_WEBHOOK_SIGNING_SECRET', // signs the aramo-sign-s2s-v1 template requests to documents-service
     'SIGN_WEB_BASE_URL', // signer link base (https://sign.aramo.ai); unset ⇒ no invitation sent
     // SES credentials — without them the SDK uses the Lightsail instance role (no ses:SendEmail)
     // and every signer invitation/reminder is dropped.

@@ -61,7 +61,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Addendum S6 — e
       [env, tenant, randomUUID(), source, installation],
     );
     await db.query(
-      `INSERT INTO "sign"."EnvelopeDocument" (id, tenant_id, envelope_id, document_ref, document_revision_ref, title, source_sha256, ordinal) VALUES ($1,$2,$3,$4,$5,'RTR',$6,1)`,
+      `INSERT INTO "sign"."EnvelopeDocument" (id, tenant_id, envelope_id, document_ref, document_revision_ref, source_object_key, title, source_sha256, ordinal) VALUES ($1,$2,$3,$4,$5,'a3-owned-seed','RTR',$6,1)`,
       [doc, tenant, env, randomUUID(), randomUUID(), 'a'.repeat(64)],
     );
     await db.query(

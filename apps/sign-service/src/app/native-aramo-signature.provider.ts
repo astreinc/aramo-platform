@@ -25,11 +25,6 @@ import {
 } from '@aramo/sign';
 
 import { AramoSignAllowanceGate } from './aramo-sign-allowance.gate.js';
-import {
-  type CreatedDocumentRef,
-  type CreatedSignerRef,
-  resolveAndValidateFields,
-} from './envelope-field-mapper.js';
 
 // DOC-3 §229 — the NATIVE (non-third-party) implementation of the provider-neutral
 // SignatureProviderPort, backed by the E-Sign domain (libs/sign). A future
@@ -67,36 +62,16 @@ export class NativeAramoSignatureProvider implements SignatureProviderPort {
     };
   }
 
+  // Documents Amendment A3-3 — the reference-document create is retired: Sign stores every
+  // document OWNED and pulls no file from the ATS. CreateEnvelopeRequest carries document
+  // references only, so this create (reachable only through the fail-closed internal provider
+  // seam) refuses before anything is written. Every envelope is created through a path that
+  // uploads its PDF (the Sign API, the sender workspace, Sign's own templates).
   async createEnvelope(req: CreateEnvelopeRequest): Promise<EnvelopeSummary> {
-    const env = await this.repo.createEnvelope({
-      tenant_id: req.tenant_id,
-      subject: req.subject,
-      execution_mode: req.execution_mode,
-      created_by: req.created_by,
-      // Sign Unified Product S-1 — the internal command zone's only caller is the
-      // ATS (S-6 replaces it with the authenticated, installation-scoped API).
-      source_application: 'aramo-ats',
+    throw new AramoError('VALIDATION_ERROR', 'referenced documents are not accepted; upload the PDF through the Sign API', 400, {
+      requestId: '',
+      details: { reason: 'reference_not_allowed', document_count: req.documents.length },
     });
-    const createdDocs: CreatedDocumentRef[] = [];
-    for (const doc of req.documents) {
-      const row = await this.repo.addDocument({ tenant_id: req.tenant_id, envelope_id: env.id, ...doc });
-      createdDocs.push({ id: row.id, ordinal: doc.ordinal });
-    }
-    const createdSigners: CreatedSignerRef[] = [];
-    for (const signer of req.signers) {
-      const row = await this.repo.addSigner({ tenant_id: req.tenant_id, envelope_id: env.id, ...signer });
-      createdSigners.push({ id: row.id, signing_order: signer.signing_order });
-    }
-    // PX-V1 F2 — activate the SignatureField model through the create path. Fields
-    // are OPTIONAL: existing ATS callers (RTR/Offer) supply none and are unchanged.
-    // resolveAndValidateFields fails closed before any field row is written.
-    if (req.fields !== undefined && req.fields.length > 0) {
-      const toAdd = resolveAndValidateFields(req.tenant_id, req.fields, createdDocs, createdSigners);
-      for (const field of toAdd) {
-        await this.repo.addField(field);
-      }
-    }
-    return this.summarize(req.tenant_id, env.id);
   }
 
   // OC-1 — send mints one signer session per signer; we dispatch the initial

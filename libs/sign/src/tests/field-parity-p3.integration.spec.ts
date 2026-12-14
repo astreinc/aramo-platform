@@ -50,7 +50,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('FIELD-PARITY-1 P3
   async function signer(fields: FieldSpec[]): Promise<{ ctx: SessionContext; ids: Map<string, string> }> {
     // Two signers (as the M-A6 spec does), so A's completion leaves the envelope IN_PROGRESS.
     const env = await repo.createEnvelope({ tenant_id: TENANT, subject: 'P3', execution_mode: 'MULTI_SIGNATURE', created_by: ACTOR });
-    const doc = await repo.addDocument({ tenant_id: TENANT, envelope_id: env.id, document_ref: randomUUID(), document_revision_ref: randomUUID(), title: 'p3.pdf', source_sha256: 'seed', ordinal: 1 });
+    const doc = await repo.addDocument({ tenant_id: TENANT, envelope_id: env.id, source_object_key: randomUUID(), title: 'p3.pdf', source_sha256: 'seed', ordinal: 1 });
     const a = await repo.addSigner({ tenant_id: TENANT, envelope_id: env.id, email: 'alex@x.com', name: 'Alex Rivera', signing_order: 1 });
     const b = await repo.addSigner({ tenant_id: TENANT, envelope_id: env.id, email: 'blake@x.com', name: 'Blake', signing_order: 2 });
     await repo.addField({ tenant_id: TENANT, envelope_document_id: doc.id, signer_id: b.id, field_type: 'SIGNATURE', page_number: 0, x: 300, y: 300, required: true });
@@ -98,7 +98,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('FIELD-PARITY-1 P3
 
   it('the migration CHECKs: new types and settings accepted where they apply, refused elsewhere', async () => {
     const env = await repo.createEnvelope({ tenant_id: TENANT, subject: 'Checks', execution_mode: 'SINGLE_SIGNATURE', created_by: ACTOR });
-    const doc = await repo.addDocument({ tenant_id: TENANT, envelope_id: env.id, document_ref: randomUUID(), document_revision_ref: randomUUID(), title: 'c.pdf', source_sha256: 'seed', ordinal: 1 });
+    const doc = await repo.addDocument({ tenant_id: TENANT, envelope_id: env.id, source_object_key: randomUUID(), title: 'c.pdf', source_sha256: 'seed', ordinal: 1 });
     const insert = (field_type: string, cols: string, vals: unknown[]) =>
       db.query(
         `INSERT INTO "sign"."SignatureField" (id, tenant_id, envelope_document_id, field_type, page_number, x, y${cols}) VALUES ($1, $2, $3, $4, 0, 1, 1${vals.map((_, i) => `, $${i + 5}`).join('')})`,
@@ -198,7 +198,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('FIELD-PARITY-1 P3
   it('S-5 — replaceDraftFields stores the sender’s value and records it in the ledger as the sender’s (hash only)', async () => {
     const d = await sender.createDraft({ tenant_id: TENANT, subject: 'Sender values', created_by: ACTOR });
     const [s1] = await sender.replaceDraftRecipients({ tenant_id: TENANT, envelope_id: d.id, recipients: [{ name: 'Alex', email: 'alex@x.com' }] });
-    const doc = await sender.addDraftCoreRefDocument({ tenant_id: TENANT, envelope_id: d.id, actor_ref: ACTOR, title: 'f.pdf', document_ref: randomUUID(), document_revision_ref: randomUUID(), source_sha256: 'seed' });
+    const doc = await sender.addDraftDocument({ tenant_id: TENANT, envelope_id: d.id, actor_ref: ACTOR, title: 'f.pdf', source_object_key: randomUUID(), content_type: 'application/pdf', byte_size: 1, source_sha256: 'seed' });
     const base = { envelope_document_id: doc.id, signer_id: s1!.id, page_number: 0, x: 10, y: 10, width: 120, height: 22, required: true };
     await sender.replaceDraftFields({
       tenant_id: TENANT,
