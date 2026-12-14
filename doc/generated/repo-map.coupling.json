@@ -284,6 +284,12 @@
     },
     {
       "excludedBy": "src/tests/**/*",
+      "from": "apps/ats-service/src/tests/a1-no-direct-template-branding-reads.guard.spec.ts",
+      "status": "excluded",
+      "to": "apps/documents-service/src/tests/a1-no-direct-branding-reads.guard.spec.ts"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
       "from": "apps/ats-service/src/tests/activity-redaction.integration.spec.ts",
       "status": "excluded",
       "to": "libs/activity/prisma/migrations/20260602140000_init_activity_model/migration.sql"
@@ -10004,6 +10010,24 @@
     },
     {
       "excludedBy": "src/tests/**/*",
+      "from": "apps/documents-service/src/tests/a1-no-direct-branding-reads.guard.spec.ts",
+      "status": "excluded",
+      "to": "apps/ats-service/src/tests/a1-no-direct-template-branding-reads.guard.spec.ts"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/documents-service/src/tests/a1-no-direct-branding-reads.guard.spec.ts",
+      "status": "excluded",
+      "to": "apps/documents-service/src/app/template-engine/rtr-template-capabilities.module.ts"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/documents-service/src/tests/a1-no-direct-branding-reads.guard.spec.ts",
+      "status": "excluded",
+      "to": "libs/documents-runtime/src/lib/template-content-binder.ts"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
       "from": "apps/documents-service/src/tests/ccp-a1-platform-governance-authorization.spec.ts",
       "status": "excluded",
       "to": "apps/ats-service/src/tests/ccp-a1-platform-governance-authorization.spec.ts"
@@ -11888,6 +11912,11 @@
     {
       "from": "ci/config/api-surface-manifest.json",
       "status": "unscoped",
+      "to": "apps/documents-service/src/app/approved-template/approved-template.controller.ts"
+    },
+    {
+      "from": "ci/config/api-surface-manifest.json",
+      "status": "unscoped",
       "to": "apps/documents-service/src/app/document-templates-platform/platform-document-templates.controller.ts"
     },
     {
@@ -11914,6 +11943,11 @@
       "from": "ci/config/api-surface-manifest.json",
       "status": "unscoped",
       "to": "apps/documents-service/src/app/documents/tenant-fixed-forms.controller.ts"
+    },
+    {
+      "from": "ci/config/api-surface-manifest.json",
+      "status": "unscoped",
+      "to": "apps/org-service/src/app/branding/org-tenant-branding.controller.ts"
     },
     {
       "from": "ci/config/api-surface-manifest.json",
@@ -31401,6 +31435,11 @@
       "to": "libs/documents-contracts/tsconfig.lib.json"
     },
     {
+      "from": "libs/documents-contracts/src/lib/approved-template.contract.ts",
+      "status": "production",
+      "to": "pact/provider/src/verify-documents.ts"
+    },
+    {
       "from": "libs/documents-contracts/src/lib/sign-template-library.contract.ts",
       "status": "production",
       "to": "apps/ats-service/src/tests/field-catalog-parity.spec.ts"
@@ -32696,6 +32735,11 @@
       "from": "libs/org-connections/project.json",
       "status": "unscoped",
       "to": "libs/org-connections/tsconfig.lib.json"
+    },
+    {
+      "from": "libs/org-connections/src/lib/tenant-branding-contract.ts",
+      "status": "production",
+      "to": "pact/provider/src/verify-org.ts"
     },
     {
       "from": "libs/outbox-publisher/project.json",
@@ -35577,6 +35621,21 @@
       "to": "vendor/npm/free-email-domains-1.9.47-aramo.1.tgz"
     },
     {
+      "from": "pact/consumers/ats-documents-template/src/approved-template.consumer.test.ts",
+      "status": "unscoped",
+      "to": "pact/provider/src/support/sign-template-states.ts"
+    },
+    {
+      "from": "pact/consumers/ats-documents-template/src/approved-template.consumer.test.ts",
+      "status": "unscoped",
+      "to": "pact/provider/src/verify-documents.ts"
+    },
+    {
+      "from": "pact/consumers/ats-org-branding/src/org-tenant-branding.consumer.test.ts",
+      "status": "unscoped",
+      "to": "pact/provider/src/verify-org.ts"
+    },
+    {
       "from": "pact/consumers/ats-web/src/contract-conversion.consumer.test.ts",
       "status": "unscoped",
       "to": "apps/ats-web/src/placement/placement-api.ts"
@@ -35665,6 +35724,11 @@
       "from": "pact/consumers/auth-service-consumer/src/auth.consumer.test.ts",
       "status": "unscoped",
       "to": "pact/provider/src/verify.ts"
+    },
+    {
+      "from": "pact/consumers/documents-org-branding/src/org-tenant-branding.consumer.test.ts",
+      "status": "unscoped",
+      "to": "pact/provider/src/verify-org.ts"
     },
     {
       "from": "pact/consumers/ingestion-consumer/src/ingestion.consumer.test.ts",
