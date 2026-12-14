@@ -8,7 +8,6 @@ import { type DocumentTypeTemplateConfig, type DocumentTypeTemplateKind } from '
 import { templateMasterView, type TemplateMasterRow, type TemplateMasterView } from './template-master.js';
 import { inlineRowColumns, type InlineFieldRowInput } from './inline-fields.js';
 import {
-  DocumentNotFoundError,
   TemplateDraftAlreadyExistsError,
   TemplateImmutableError,
   TemplateInUseError,
@@ -1787,69 +1786,5 @@ export class TemplatesRepository {
   // read of an asset IS this tenant-scoped read.
   async findAssetById(tenant_id: string, id: string) {
     return this.prisma.templateAsset.findFirst({ where: { tenant_id, id } });
-  }
-
-  // ── Packets (generic grouping; does NOT own document business state) ──────
-  async createPacket(input: {
-    tenant_id: string;
-    packet_type: string;
-    title: string;
-    created_by: string;
-  }) {
-    return this.prisma.documentPacket.create({
-      data: {
-        id: randomUUID(),
-        tenant_id: input.tenant_id,
-        packet_type: input.packet_type,
-        title: input.title,
-        status: 'OPEN',
-        created_by: input.created_by,
-      },
-    });
-  }
-
-  async addPacketItem(input: {
-    tenant_id: string;
-    packet_id: string;
-    document_id: string;
-    sequence: number;
-    required?: boolean;
-  }) {
-    // Tenant-scoped existence checks (cross-tenant packet/document => NOT FOUND).
-    const packet = await this.prisma.documentPacket.findFirst({
-      where: { tenant_id: input.tenant_id, id: input.packet_id },
-    });
-    if (packet === null) throw new TemplateNotFoundError(input.packet_id);
-    const doc = await this.prisma.document.findFirst({
-      where: { tenant_id: input.tenant_id, id: input.document_id },
-    });
-    if (doc === null) throw new DocumentNotFoundError(input.document_id);
-    return this.prisma.documentPacketItem.create({
-      data: {
-        id: randomUUID(),
-        tenant_id: input.tenant_id,
-        packet_id: input.packet_id,
-        document_id: input.document_id,
-        sequence: input.sequence,
-        required: input.required ?? true,
-      },
-    });
-  }
-
-  async listPackets(tenant_id: string) {
-    return this.prisma.documentPacket.findMany({
-      where: { tenant_id },
-      orderBy: { created_at: 'desc' },
-      include: { items: { orderBy: { sequence: 'asc' } } },
-    });
-  }
-
-  async getPacket(tenant_id: string, id: string) {
-    const p = await this.prisma.documentPacket.findFirst({
-      where: { tenant_id, id },
-      include: { items: { orderBy: { sequence: 'asc' } } },
-    });
-    if (p === null) throw new TemplateNotFoundError(id);
-    return p;
   }
 }

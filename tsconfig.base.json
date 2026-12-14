@@ -52,6 +52,7 @@
       "@aramo/company": ["./libs/company/src/index.ts"],
       "@aramo/consent": ["./libs/consent/src/index.ts"],
       "@aramo/documents": ["./libs/documents/src/index.ts"],
+      "@aramo/ats-documents": ["./libs/ats-documents/src/index.ts"],
       "@aramo/documents-contracts": ["./libs/documents-contracts/src/index.ts"],
       "@aramo/documents-rendering": ["./libs/documents-rendering/src/index.ts"],
       "@aramo/documents-runtime": ["./libs/documents-runtime/src/index.ts"],

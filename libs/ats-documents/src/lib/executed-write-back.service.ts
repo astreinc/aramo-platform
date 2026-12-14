@@ -1,9 +1,9 @@
 import { createHash, randomUUID } from 'node:crypto';
 
 import { Inject, Injectable } from '@nestjs/common';
+import { DOCUMENT_STORAGE_PORT, type DocumentStoragePort } from '@aramo/documents-contracts';
 
 import { PrismaService } from './prisma/prisma.service.js';
-import { DOCUMENT_STORAGE_PORT, type DocumentStoragePort } from './storage/document-storage.port.js';
 import { DocumentIdempotencyService } from './idempotency.service.js';
 import { DocumentNotFoundError, ExecutedArtifactHashMismatchError } from './domain/errors.js';
 

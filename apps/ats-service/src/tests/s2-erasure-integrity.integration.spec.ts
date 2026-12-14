@@ -143,12 +143,12 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('S2 — talent era
     await db.query(`INSERT INTO activity."ActivityNoteEvent"(id,tenant_id,activity_id,event_type,actor_user_id) VALUES ($1,$2,$3,'CREATED',$4)`, [uuidv7(), TENANT, act, uuidv7()]);
     const doc = uuidv7();
     await db.query(
-      `INSERT INTO documents."Document"(id,tenant_id,document_type_id,title,status,execution_mode,source_kind,created_by)
-       SELECT $1,$2,id,'doc','DRAFT','NO_SIGNATURE','UPLOADED',$3 FROM documents."DocumentType" LIMIT 1`,
+      `INSERT INTO ats_documents."Document"(id,tenant_id,document_type_id,document_type_key,document_type_name,title,status,execution_mode,source_kind,created_by)
+       SELECT $1,$2,id,key,name,'doc','DRAFT','NO_SIGNATURE','UPLOADED',$3 FROM documents."DocumentType" LIMIT 1`,
       [doc, TENANT, uuidv7()],
     );
-    await db.query(`INSERT INTO documents."DocumentAssociation"(id,tenant_id,document_id,resource_type,resource_id,relationship,created_by) VALUES ($1,$2,$3,'TALENT',$4,'SUBJECT',$5)`, [uuidv7(), TENANT, doc, rec, uuidv7()]);
-    await db.query(`INSERT INTO documents."DocumentEvent"(id,tenant_id,document_id,event_type,actor_type) VALUES ($1,$2,$3,'CREATED','USER')`, [uuidv7(), TENANT, doc]);
+    await db.query(`INSERT INTO ats_documents."DocumentAssociation"(id,tenant_id,document_id,resource_type,resource_id,relationship,created_by) VALUES ($1,$2,$3,'TALENT',$4,'SUBJECT',$5)`, [uuidv7(), TENANT, doc, rec, uuidv7()]);
+    await db.query(`INSERT INTO ats_documents."DocumentEvent"(id,tenant_id,document_id,event_type,actor_type) VALUES ($1,$2,$3,'CREATED','USER')`, [uuidv7(), TENANT, doc]);
 
     const dry = await erasure.dryRun(pg, TENANT, rec);
     expect(dry.blockers).toEqual([]);
@@ -164,8 +164,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('S2 — talent era
     expect(await count('talent_record."TalentRecord"', 'id = $1', [rec])).toBe(0);
     expect(await count('activity."Activity"', 'id = $1', [act])).toBe(0);
     expect(await count('activity."ActivityNoteEvent"', 'activity_id = $1', [act])).toBe(0);
-    expect(await count('documents."Document"', 'id = $1', [doc])).toBe(0);
-    expect(await count('documents."DocumentEvent"', 'document_id = $1', [doc])).toBe(0);
+    expect(await count('ats_documents."Document"', 'id = $1', [doc])).toBe(0);
+    expect(await count('ats_documents."DocumentEvent"', 'document_id = $1', [doc])).toBe(0);
     const kept = await db.query<{ talent_record_id: string }>(`SELECT talent_record_id FROM pipeline."Pipeline" WHERE id = $1`, [pipe]);
     expect(kept.rows).toHaveLength(1);
     expect(kept.rows[0]!.talent_record_id).not.toBe(rec);
@@ -458,18 +458,18 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('S2 — talent era
     const doc = async (owners: string[], hold = false) => {
       const d = uuidv7();
       await db.query(
-        `INSERT INTO documents."Document"(id,tenant_id,document_type_id,title,status,execution_mode,source_kind,created_by)
-         SELECT $1,$2,id,'doc','DRAFT','NO_SIGNATURE','UPLOADED',$3 FROM documents."DocumentType" LIMIT 1`,
+        `INSERT INTO ats_documents."Document"(id,tenant_id,document_type_id,document_type_key,document_type_name,title,status,execution_mode,source_kind,created_by)
+         SELECT $1,$2,id,key,name,'doc','DRAFT','NO_SIGNATURE','UPLOADED',$3 FROM documents."DocumentType" LIMIT 1`,
         [d, TENANT, uuidv7()],
       );
       for (const o of owners) {
-        await db.query(`INSERT INTO documents."DocumentAssociation"(id,tenant_id,document_id,resource_type,resource_id,relationship,created_by) VALUES ($1,$2,$3,'TALENT',$4,'SUBJECT',$5)`, [uuidv7(), TENANT, d, o, uuidv7()]);
+        await db.query(`INSERT INTO ats_documents."DocumentAssociation"(id,tenant_id,document_id,resource_type,resource_id,relationship,created_by) VALUES ($1,$2,$3,'TALENT',$4,'SUBJECT',$5)`, [uuidv7(), TENANT, d, o, uuidv7()]);
       }
-      await db.query(`INSERT INTO documents."DocumentEvent"(id,tenant_id,document_id,event_type,actor_type,payload) VALUES ($1,$2,$3,'CREATED','USER',$4)`, [uuidv7(), TENANT, d, JSON.stringify({ title: `Ada Lovelace ${tag}` })]);
+      await db.query(`INSERT INTO ats_documents."DocumentEvent"(id,tenant_id,document_id,event_type,actor_type,payload) VALUES ($1,$2,$3,'CREATED','USER',$4)`, [uuidv7(), TENANT, d, JSON.stringify({ title: `Ada Lovelace ${tag}` })]);
       if (hold) {
         const rev = uuidv7();
-        await seed('documents."DocumentRevision"', { id: rev, tenant_id: TENANT, document_id: d });
-        await seed('documents."DocumentArtifact"', { id: uuidv7(), tenant_id: TENANT, document_id: d, revision_id: rev, legal_hold: true, immutability_state: 'MUTABLE', artifact_role: 'SOURCE_UPLOAD', storage_locator: `${TENANT}/doc/${d}` });
+        await seed('ats_documents."DocumentRevision"', { id: rev, tenant_id: TENANT, document_id: d });
+        await seed('ats_documents."DocumentArtifact"', { id: uuidv7(), tenant_id: TENANT, document_id: d, revision_id: rev, legal_hold: true, immutability_state: 'MUTABLE', artifact_role: 'SOURCE_UPLOAD', storage_locator: `${TENANT}/doc/${d}` });
       }
       return d;
     };
@@ -513,8 +513,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('S2 — talent era
     await refused("the bystander's row in an authorized transaction", async () => { await begin(TENANT, f.ada); await db.query(`UPDATE pipeline."PipelineStatusHistory" SET note = NULL WHERE pipeline_id = $1`, [f.pb]); }, /append-only/);
     await refused('a restriction left linkable', async () => { await begin(TENANT, f.ada); await db.query(`UPDATE client_talent_restriction."ClientTalentRestriction" SET talent_record_id = gen_random_uuid(), source_reference = $2 WHERE talent_record_id = $1`, [f.ada, `ATS-ADA-${tag}`]); }, /append-and-close-only/);
     await refused('a restriction re-pointed at another real talent', async () => { await begin(TENANT, f.ada); await db.query(`UPDATE client_talent_restriction."ClientTalentRestriction" SET talent_record_id = $2, source_reference = 'erased:' || gen_random_uuid(), raw_source_value = NULL WHERE talent_record_id = $1`, [f.ada, f.bob]); }, /append-and-close-only/);
-    await refused('a document also associated with another talent', async () => { await begin(TENANT, f.ada); await db.query(`DELETE FROM documents."DocumentEvent" WHERE document_id = $1`, [sharedDoc]); }, /append-only/);
-    await refused('a document under legal hold', async () => { await begin(TENANT, f.ada); await db.query(`DELETE FROM documents."DocumentEvent" WHERE document_id = $1`, [heldDoc]); }, /append-only/);
+    await refused('a document also associated with another talent', async () => { await begin(TENANT, f.ada); await db.query(`DELETE FROM ats_documents."DocumentEvent" WHERE document_id = $1`, [sharedDoc]); }, /append-only/);
+    await refused('a document under legal hold', async () => { await begin(TENANT, f.ada); await db.query(`DELETE FROM ats_documents."DocumentEvent" WHERE document_id = $1`, [heldDoc]); }, /append-only/);
     await refused('no setting at all', delNotes, /append-only/);
     // Safeguard 1 — a run cannot be forged, revived, doubled or pointed at a missing record.
     await refused('a directly inserted run', () => db.query(`INSERT INTO consent."TalentErasureRun"(id,tenant_id,record_id,record_ids,subject_ids,state,artifact_count) VALUES ($1,$2,$3,ARRAY[$3]::uuid[],'{}','DB_PASS_IN_PROGRESS',0)`, [uuidv7(), TENANT, f.ada]), /created only by/);
@@ -538,7 +538,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('S2 — talent era
       expect([...ids].sort()).toEqual([f.ada, husk].sort());
       expect((await delNotes()).rowCount).toBe(1);
       expect((await db.query(`DELETE FROM pipeline."TalentRequisitionResume" WHERE talent_record_id = $1 AND tenant_id = $2`, [f.ada, TENANT])).rowCount).toBe(1);
-      expect((await db.query(`DELETE FROM documents."DocumentEvent" WHERE document_id = $1`, [ownDoc])).rowCount).toBe(1);
+      expect((await db.query(`DELETE FROM ats_documents."DocumentEvent" WHERE document_id = $1`, [ownDoc])).rowCount).toBe(1);
       expect((await db.query(`UPDATE pipeline."PipelineStatusHistory" SET note = NULL WHERE pipeline_id IN ($1, $2)`, [f.p1, f.p2])).rowCount).toBe(2);
       expect((await db.query(`UPDATE pipeline."PipelineDisposition" SET reason = 'REDACTED', note = NULL, source_provenance = NULL WHERE pipeline_id = $1`, [f.p2])).rowCount).toBe(1);
       expect((await db.query(`UPDATE client_selection."ClientSelectionEvent" SET event_payload = '{}' WHERE subject_id IN ($1, $2)`, [f.csp, f.iv])).rowCount).toBe(2);
@@ -562,11 +562,11 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('S2 — talent era
     // event, a contact method, and a placement for the BYSTANDER only (commercial records block).
     const ownDoc = await f.doc([f.ada]);
     const packet = uuidv7();
-    await seed('documents."DocumentPacket"', { id: packet, tenant_id: TENANT, status: 'OPEN' });
-    await seed('documents."DocumentPacketItem"', { id: uuidv7(), tenant_id: TENANT, packet_id: packet, document_id: ownDoc });
+    await seed('ats_documents."DocumentPacket"', { id: packet, tenant_id: TENANT, status: 'OPEN' });
+    await seed('ats_documents."DocumentPacketItem"', { id: uuidv7(), tenant_id: TENANT, packet_id: packet, document_id: ownDoc });
     await db.query(
-      `INSERT INTO documents."DocumentRequirement"(id,tenant_id,document_type_id,resource_type,resource_id,status,waived_reason,created_by)
-       SELECT $1,$2,id,'TALENT',$3,'WAIVED',$4,$5 FROM documents."DocumentType" LIMIT 1`,
+      `INSERT INTO ats_documents."DocumentRequirement"(id,tenant_id,document_type_id,document_type_key,resource_type,resource_id,status,waived_reason,created_by)
+       SELECT $1,$2,id,key,'TALENT',$3,'WAIVED',$4,$5 FROM documents."DocumentType" LIMIT 1`,
       [uuidv7(), TENANT, f.ada, `Ada Lovelace ${tag} waiver`, uuidv7()],
     );
     await db.query(`INSERT INTO activity."Activity"(id,tenant_id,type,subject_type,subject_id,notes) VALUES ($1,$2,'note','pipeline',$3,$4)`, [uuidv7(), TENANT, f.p1, `spoke with Ada about salary ${tag}`]);
@@ -709,16 +709,16 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('S2 — talent era
     const d = await talent();
     const doc = uuidv7();
     await db.query(
-      `INSERT INTO documents."Document"(id,tenant_id,document_type_id,title,status,execution_mode,source_kind,created_by)
-       SELECT $1,$2,id,'doc','DRAFT','NO_SIGNATURE','UPLOADED',$3 FROM documents."DocumentType" LIMIT 1`,
+      `INSERT INTO ats_documents."Document"(id,tenant_id,document_type_id,document_type_key,document_type_name,title,status,execution_mode,source_kind,created_by)
+       SELECT $1,$2,id,key,name,'doc','DRAFT','NO_SIGNATURE','UPLOADED',$3 FROM documents."DocumentType" LIMIT 1`,
       [doc, TENANT, uuidv7()],
     );
     for (const o of [c, d]) {
-      await db.query(`INSERT INTO documents."DocumentAssociation"(id,tenant_id,document_id,resource_type,resource_id,relationship,created_by) VALUES ($1,$2,$3,'TALENT',$4,'SUBJECT',$5)`, [uuidv7(), TENANT, doc, o, uuidv7()]);
+      await db.query(`INSERT INTO ats_documents."DocumentAssociation"(id,tenant_id,document_id,resource_type,resource_id,relationship,created_by) VALUES ($1,$2,$3,'TALENT',$4,'SUBJECT',$5)`, [uuidv7(), TENANT, doc, o, uuidv7()]);
     }
     const s2 = await erasure.execute(pg, TENANT, c, okStore());
-    expect([s2.outcome, s2.blockers.map((x) => x.holder)]).toEqual(['BLOCKED', ['documents."Document" (shared)']]);
-    expect(await count('documents."Document"', 'id = $1', [doc])).toBe(1);
+    expect([s2.outcome, s2.blockers.map((x) => x.holder)]).toEqual(['BLOCKED', ['ats_documents."Document" (shared)']]);
+    expect(await count('ats_documents."Document"', 'id = $1', [doc])).toBe(1);
   });
 
   it('(11) safeguard 1: an ordinary database role can neither create nor arm a run; only an operator member can', async () => {
@@ -755,17 +755,20 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('S2 — talent era
         -- Aramo-Sign-Domain-Isolation-Reconciliation-V1 §2 R-1: the sign schema is Aramo Sign's;
         -- this pass never reads it — Sign answers for and erases its own rows through its
         -- talent-erasure contract (proven in sign-service's talent-erasure integration spec).
-        WHERE c.table_schema NOT IN ('pg_catalog', 'information_schema', 'intelligence', 'sign')
+        -- Documents Amendment A3-1 / A3-5: the documents schema is documents-service's (templates
+        -- only); the ATS's document rows live in ats_documents, and this pass never reads documents
+        -- (the copy job leaves zero ATS rows there, verified before delete).
+        WHERE c.table_schema NOT IN ('pg_catalog', 'information_schema', 'intelligence', 'sign', 'documents')
           AND (c.column_name ~ 'talent' OR c.table_name IN ('OutboxEvent', 'IdempotencyKey')
             OR (c.table_schema, c.table_name, c.column_name) IN (
               ('activity', 'Activity', 'subject_id'), ('attachment', 'Attachment', 'owner_id'), ('communications', 'CommunicationAssociation', 'subject_id'),
-              ('documents', 'DocumentAssociation', 'resource_id'), ('documents', 'DocumentRequirement', 'resource_id'),
+              ('ats_documents', 'DocumentAssociation', 'resource_id'), ('ats_documents', 'DocumentRequirement', 'resource_id'),
               ('saved_list', 'SavedListEntry', 'item_id'), ('task', 'Task', 'owner_id'), ('talent_evidence', 'TalentIntakeOutboxEvent', 'subject_id')))`,
     );
     // Reached by an ON DELETE CASCADE from a reached parent (TalentRecord / Document), and
     // the erasure ledger itself.
     const notReachedDirectly = new Set([
-      'documents."DocumentAssociation"',
+      'ats_documents."DocumentAssociation"',
       'talent_record."talent_profile_field_state"',
       'talent_record."talent_record_field_provenance"',
       'talent_record."talent_record_reconcile_contradiction"',
@@ -795,6 +798,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('S2 — talent era
            OR (c.table_schema, c.table_name, c.column_name) IN (
                 ('activity', 'Activity', 'subject_id'), ('attachment', 'Attachment', 'owner_id'), ('communications', 'CommunicationAssociation', 'subject_id'),
                 ('documents', 'DocumentAssociation', 'resource_id'), ('documents', 'DocumentRequirement', 'resource_id'),
+                ('ats_documents', 'DocumentAssociation', 'resource_id'), ('ats_documents', 'DocumentRequirement', 'resource_id'),
                 ('saved_list', 'SavedListEntry', 'item_id'), ('task', 'Task', 'owner_id'))`,
     );
     // ATI-SEP-1 T10 WP2/WP4 — talent_record_sourced_arrival is a same-schema FK child of

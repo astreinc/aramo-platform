@@ -6,7 +6,7 @@ import { resolve } from 'node:path';
 import { ValidationPipe, type INestApplication } from '@nestjs/common';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
-import { ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
+import { ARAMO_POSTGRES_TEST_IMAGE, resolveAtsDocumentsMigrations } from '@aramo/common';
 import cookieParser from 'cookie-parser';
 import { SignJWT, exportSPKI, generateKeyPair, type CryptoKey, type KeyObject } from 'jose';
 import { Client } from 'pg';
@@ -55,6 +55,9 @@ const MIGRATION_FILES: string[] = [
   ...migrationsFor('client-talent-restriction'),
   ...migrationsFor('communications'),
   ...migrationsFor('conversation-intelligence'),
+  // Documents Amendment A3-1 — the ATS's own document tables (ats_documents), from the ONE shared set
+  // (the consent migrations are applied above).
+  ...resolveAtsDocumentsMigrations(ROOT, { consent: false }),
 ];
 
 // node-pg executes multi-statement + dollar-quoted bodies natively; apply whole files.

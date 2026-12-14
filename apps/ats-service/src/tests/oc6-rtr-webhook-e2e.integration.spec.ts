@@ -7,7 +7,7 @@ import express from 'express';
 import { Test } from '@nestjs/testing';
 import type { INestApplication } from '@nestjs/common';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
-import { ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
+import { ARAMO_POSTGRES_TEST_IMAGE, resolveAtsDocumentsMigrations } from '@aramo/common';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
@@ -15,8 +15,9 @@ import {
   DocumentIdempotencyService,
   DocumentExecutedWriteBackService,
   PrismaService as DocumentsPrismaService,
+  RIGHT_TO_REPRESENT_DOCUMENT_TYPE,
   type DocumentStoragePort,
-} from '@aramo/documents';
+} from '@aramo/ats-documents';
 
 import { EsignEventsController } from '../integrations/sign/esign-events.controller.js';
 import { EsignWriteBackOrchestrator, EsignExecutedArtifactsClient } from '../documents/esign-writeback.js';
@@ -46,7 +47,11 @@ const MIGRATIONS = [
   'libs/documents/prisma/migrations/20260921180000_init_documents_model/migration.sql',
   'libs/documents/prisma/migrations/20260922130000_doc2_templates_rendering_requirements/migration.sql',
   'libs/documents/prisma/migrations/20260923170000_doc5_seed_rtr_document_type/migration.sql',
-].map(mig);
+]
+  .map(mig)
+  // Documents Amendment A3-1 — the ATS's own document tables (ats_documents) + their consent
+  // prerequisites, from the ONE shared set.
+  .concat(resolveAtsDocumentsMigrations(ROOT));
 
 // The DOC-5-seeded RIGHT_TO_REPRESENT SYSTEM DocumentType (fixed id + key).
 const RTR_TYPE_ID = 'd0c50005-0000-7000-8000-000000000001';
@@ -100,17 +105,17 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       // client-submittal-policy (the gate's rtrPolicyStub below), NOT a DocumentRequirement
       // row; the executed doc is associated to REQUISITION only.
       await sql.query(
-        `INSERT INTO documents."Document" (id, tenant_id, document_type_id, title, status, execution_mode, source_kind, created_by, prepared_at)
-         VALUES ($1,$2,$3,'Right to Represent','PREPARED','SINGLE_SIGNATURE','TEMPLATE_GENERATED',$4, now())`,
-        [DOC_ID, TENANT, RTR_TYPE_ID, ACTOR],
+        `INSERT INTO ats_documents."Document" (id, tenant_id, document_type_id, document_type_key, document_type_name, title, status, execution_mode, source_kind, created_by, prepared_at)
+         VALUES ($1,$2,$3,$5,$6,'Right to Represent','PREPARED','SINGLE_SIGNATURE','TEMPLATE_GENERATED',$4, now())`,
+        [DOC_ID, TENANT, RTR_TYPE_ID, ACTOR, RIGHT_TO_REPRESENT_DOCUMENT_TYPE.key, RIGHT_TO_REPRESENT_DOCUMENT_TYPE.name],
       );
       await sql.query(
-        `INSERT INTO documents."DocumentRevision" (id, tenant_id, document_id, revision_number, mime_type, byte_size, status, created_by, frozen_at)
+        `INSERT INTO ats_documents."DocumentRevision" (id, tenant_id, document_id, revision_number, mime_type, byte_size, status, created_by, frozen_at)
          VALUES ($1,$2,$3,1,'application/pdf',100,'FROZEN',$4, now())`,
         [REV_ID, TENANT, DOC_ID, ACTOR],
       );
       await sql.query(
-        `INSERT INTO documents."DocumentAssociation" (id, tenant_id, document_id, resource_type, resource_id, relationship, created_by)
+        `INSERT INTO ats_documents."DocumentAssociation" (id, tenant_id, document_id, resource_type, resource_id, relationship, created_by)
          VALUES ($1,$2,$3,'TALENT',$4,'SUBJECT',$5), ($6,$2,$3,'REQUISITION',$7,'REGARDING',$5)`,
         [randomUUID(), TENANT, DOC_ID, TALENT, ACTOR, randomUUID(), REQUISITION],
       );

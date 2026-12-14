@@ -1,5 +1,6 @@
 import { Logger } from '@nestjs/common';
-import type { DocumentStoragePort, TemplatesRepository, TemplateTenantLogoPort } from '@aramo/documents';
+import type { DocumentStoragePort } from '@aramo/ats-documents';
+import type { TemplatesRepository, TemplateTenantLogoPort } from '@aramo/documents';
 import type { LetterheadModel } from '@aramo/documents-rendering';
 import {
   ApprovedTemplateService,

@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
-import { ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
+import { ARAMO_POSTGRES_TEST_IMAGE, resolveDocumentsWithAtsDocumentsMigrations } from '@aramo/common';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
@@ -16,18 +16,16 @@ import {
 } from '../index.js';
 
 // DOC-1a boundary 1+2 — schema/migration proofs against real Postgres 17.
-// Skipped unless ARAMO_RUN_INTEGRATION=1. The documents schema is
-// self-contained (cross-schema refs are opaque UUIDs, no FK), so this spec
-// globs ONLY the module's own migrations — no curated cross-lib list (D7).
+// Skipped unless ARAMO_RUN_INTEGRATION=1. Documents Amendment A3-1: the proofs run
+// on the ATS's own schema, ats_documents (cross-schema refs are opaque UUIDs, no FK);
+// the documents schema supplies only the DocumentType rows the fixtures seed.
 
 const ROOT = resolve(__dirname, '../../../..');
 
+// Documents Amendment A3-1 — the documents schema + the ATS's ats_documents schema (with its consent
+// prerequisites), from the ONE shared set.
 function documentsMigrations(): string[] {
-  const dir = resolve(ROOT, 'libs/documents/prisma/migrations');
-  return readdirSync(dir)
-    .filter((n) => /^\d/.test(n))
-    .sort()
-    .map((n) => resolve(dir, n, 'migration.sql'));
+  return resolveDocumentsWithAtsDocumentsMigrations(ROOT);
 }
 
 describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
@@ -42,18 +40,20 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
     const TENANT_B = randomUUID();
     const ACTOR = randomUUID();
 
-    async function newDocumentType(): Promise<string> {
+    // A3-1 — a seeded documents.DocumentType row and the key + name the ATS stores with its documents.
+    async function newDocumentType(): Promise<{ id: string; key: string; name: string }> {
       const typeId = randomUUID();
+      const key = `RIGHT_TO_REPRESENT_${typeId.slice(0, 8)}`;
       await db.query(
         `INSERT INTO "documents"."DocumentType" (id, tenant_id, key, name, scope, execution_mode_default, retention_class)
          VALUES ($1, NULL, $2, 'RTR', 'SYSTEM', 'SINGLE_SIGNATURE', 'CONTRACT_RECORD')`,
-        [typeId, `RIGHT_TO_REPRESENT_${typeId.slice(0, 8)}`],
+        [typeId, key],
       );
-      return typeId;
+      return { id: typeId, key, name: 'RTR' };
     }
 
     async function eventCount(docId: string): Promise<number> {
-      const r = await db.query(`SELECT count(*)::int AS n FROM "documents"."DocumentEvent" WHERE document_id = $1`, [
+      const r = await db.query(`SELECT count(*)::int AS n FROM "ats_documents"."DocumentEvent" WHERE document_id = $1`, [
         docId,
       ]);
       return r.rows[0].n as number;
@@ -61,7 +61,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
 
     async function outboxCount(docId: string): Promise<number> {
       const r = await db.query(
-        `SELECT count(*)::int AS n FROM "documents"."OutboxEvent" WHERE event_payload->>'document_id' = $1`,
+        `SELECT count(*)::int AS n FROM "ats_documents"."OutboxEvent" WHERE event_payload->>'document_id' = $1`,
         [docId],
       );
       return r.rows[0].n as number;
@@ -69,16 +69,17 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
 
     async function newDocument(tenant: string): Promise<{ typeId: string; docId: string }> {
       const typeId = randomUUID();
+      const typeKey = `RIGHT_TO_REPRESENT_${typeId.slice(0, 8)}`;
       const docId = randomUUID();
       await db.query(
         `INSERT INTO "documents"."DocumentType" (id, tenant_id, key, name, scope, execution_mode_default, retention_class)
          VALUES ($1, NULL, $2, 'RTR', 'SYSTEM', 'SINGLE_SIGNATURE', 'CONTRACT_RECORD')`,
-        [typeId, `RIGHT_TO_REPRESENT_${typeId.slice(0, 8)}`],
+        [typeId, typeKey],
       );
       await db.query(
-        `INSERT INTO "documents"."Document" (id, tenant_id, document_type_id, title, status, execution_mode, source_kind, created_by)
-         VALUES ($1, $2, $3, 'RTR for Jane', 'DRAFT', 'SINGLE_SIGNATURE', 'TEMPLATE_GENERATED', $4)`,
-        [docId, tenant, typeId, ACTOR],
+        `INSERT INTO "ats_documents"."Document" (id, tenant_id, document_type_id, document_type_key, document_type_name, title, status, execution_mode, source_kind, created_by)
+         VALUES ($1, $2, $3, $5, 'RTR', 'RTR for Jane', 'DRAFT', 'SINGLE_SIGNATURE', 'TEMPLATE_GENERATED', $4)`,
+        [docId, tenant, typeId, ACTOR, typeKey],
       );
       return { typeId, docId };
     }
@@ -86,7 +87,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
     async function newRevision(tenant: string, docId: string, n: number): Promise<string> {
       const revId = randomUUID();
       await db.query(
-        `INSERT INTO "documents"."DocumentRevision" (id, tenant_id, document_id, revision_number, status, created_by)
+        `INSERT INTO "ats_documents"."DocumentRevision" (id, tenant_id, document_id, revision_number, status, created_by)
          VALUES ($1, $2, $3, $4, 'DRAFT', $5)`,
         [revId, tenant, docId, n, ACTOR],
       );
@@ -112,12 +113,12 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
 
     it('creates a canonical Document readable only within its tenant', async () => {
       const { docId } = await newDocument(TENANT_A);
-      const own = await db.query(`SELECT id FROM "documents"."Document" WHERE tenant_id = $1 AND id = $2`, [
+      const own = await db.query(`SELECT id FROM "ats_documents"."Document" WHERE tenant_id = $1 AND id = $2`, [
         TENANT_A,
         docId,
       ]);
       expect(own.rowCount).toBe(1);
-      const cross = await db.query(`SELECT id FROM "documents"."Document" WHERE tenant_id = $1 AND id = $2`, [
+      const cross = await db.query(`SELECT id FROM "ats_documents"."Document" WHERE tenant_id = $1 AND id = $2`, [
         TENANT_B,
         docId,
       ]);
@@ -129,7 +130,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       // Valid: client context is COMPANY + CLIENT (there is no resource_type=CLIENT).
       await expect(
         db.query(
-          `INSERT INTO "documents"."DocumentAssociation" (id, tenant_id, document_id, resource_type, resource_id, relationship, created_by)
+          `INSERT INTO "ats_documents"."DocumentAssociation" (id, tenant_id, document_id, resource_type, resource_id, relationship, created_by)
            VALUES ($1,$2,$3,'COMPANY',$4,'CLIENT',$5)`,
           [randomUUID(), TENANT_A, docId, randomUUID(), ACTOR],
         ),
@@ -137,7 +138,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       // Rejected: CLIENT is not a resource_type.
       await expect(
         db.query(
-          `INSERT INTO "documents"."DocumentAssociation" (id, tenant_id, document_id, resource_type, resource_id, relationship, created_by)
+          `INSERT INTO "ats_documents"."DocumentAssociation" (id, tenant_id, document_id, resource_type, resource_id, relationship, created_by)
            VALUES ($1,$2,$3,'CLIENT',$4,'SUBJECT',$5)`,
           [randomUUID(), TENANT_A, docId, randomUUID(), ACTOR],
         ),
@@ -145,7 +146,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       // Rejected: out-of-vocabulary relationship.
       await expect(
         db.query(
-          `INSERT INTO "documents"."DocumentAssociation" (id, tenant_id, document_id, resource_type, resource_id, relationship, created_by)
+          `INSERT INTO "ats_documents"."DocumentAssociation" (id, tenant_id, document_id, resource_type, resource_id, relationship, created_by)
            VALUES ($1,$2,$3,'TALENT',$4,'WHATEVER',$5)`,
           [randomUUID(), TENANT_A, docId, randomUUID(), ACTOR],
         ),
@@ -156,13 +157,13 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       const { docId } = await newDocument(TENANT_A);
       const rid = randomUUID();
       await db.query(
-        `INSERT INTO "documents"."DocumentAssociation" (id, tenant_id, document_id, resource_type, resource_id, relationship, created_by)
+        `INSERT INTO "ats_documents"."DocumentAssociation" (id, tenant_id, document_id, resource_type, resource_id, relationship, created_by)
          VALUES ($1,$2,$3,'TALENT',$4,'SUBJECT',$5)`,
         [randomUUID(), TENANT_A, docId, rid, ACTOR],
       );
       await expect(
         db.query(
-          `INSERT INTO "documents"."DocumentAssociation" (id, tenant_id, document_id, resource_type, resource_id, relationship, created_by)
+          `INSERT INTO "ats_documents"."DocumentAssociation" (id, tenant_id, document_id, resource_type, resource_id, relationship, created_by)
            VALUES ($1,$2,$3,'TALENT',$4,'SUBJECT',$5)`,
           [randomUUID(), TENANT_A, docId, rid, ACTOR],
         ),
@@ -176,7 +177,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       // Matching document_id: accepted.
       await expect(
         db.query(
-          `INSERT INTO "documents"."DocumentArtifact" (id, tenant_id, revision_id, document_id, artifact_role, storage_provider, storage_locator, mime_type, byte_size, sha256, immutability_state, retention_class, created_by)
+          `INSERT INTO "ats_documents"."DocumentArtifact" (id, tenant_id, revision_id, document_id, artifact_role, storage_provider, storage_locator, mime_type, byte_size, sha256, immutability_state, retention_class, created_by)
            VALUES ($1,$2,$3,$4,'RENDERED_UNSIGNED','aramo-s3','k/1','application/pdf',10,'abc','FROZEN','CONTRACT_RECORD',$5)`,
           [randomUUID(), TENANT_A, revId, docId, ACTOR],
         ),
@@ -184,7 +185,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       // Mismatched document_id (points at another document): rejected by trigger.
       await expect(
         db.query(
-          `INSERT INTO "documents"."DocumentArtifact" (id, tenant_id, revision_id, document_id, artifact_role, storage_provider, storage_locator, mime_type, byte_size, sha256, immutability_state, retention_class, created_by)
+          `INSERT INTO "ats_documents"."DocumentArtifact" (id, tenant_id, revision_id, document_id, artifact_role, storage_provider, storage_locator, mime_type, byte_size, sha256, immutability_state, retention_class, created_by)
            VALUES ($1,$2,$3,$4,'RENDERED_UNSIGNED','aramo-s3','k/2','application/pdf',10,'abc','FROZEN','CONTRACT_RECORD',$5)`,
           [randomUUID(), TENANT_A, revId, other.docId, ACTOR],
         ),
@@ -195,24 +196,26 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       const { docId } = await newDocument(TENANT_A);
       const evId = randomUUID();
       await db.query(
-        `INSERT INTO "documents"."DocumentEvent" (id, tenant_id, document_id, event_type, actor_type, actor_id)
+        `INSERT INTO "ats_documents"."DocumentEvent" (id, tenant_id, document_id, event_type, actor_type, actor_id)
          VALUES ($1,$2,$3,'DOCUMENT_CREATED','USER',$4)`,
         [evId, TENANT_A, docId, ACTOR],
       );
       await expect(
-        db.query(`UPDATE "documents"."DocumentEvent" SET event_type = 'X' WHERE id = $1`, [evId]),
+        db.query(`UPDATE "ats_documents"."DocumentEvent" SET event_type = 'X' WHERE id = $1`, [evId]),
       ).rejects.toThrow(/append-only/);
       await expect(
-        db.query(`DELETE FROM "documents"."DocumentEvent" WHERE id = $1`, [evId]),
+        db.query(`DELETE FROM "ats_documents"."DocumentEvent" WHERE id = $1`, [evId]),
       ).rejects.toThrow(/append-only/);
     });
 
     it('createDocument writes the Document + exactly one DocumentEvent + one OutboxEvent in one transaction', async () => {
-      const typeId = await newDocumentType();
+      const type = await newDocumentType();
       const clientCompany = randomUUID();
       const created = await repo.createDocument({
         tenant_id: TENANT_A,
-        document_type_id: typeId,
+        document_type_id: type.id,
+        document_type_key: type.key,
+        document_type_name: type.name,
         title: 'RTR for Jane',
         execution_mode: 'SINGLE_SIGNATURE',
         source_kind: 'TEMPLATE_GENERATED',
@@ -223,17 +226,19 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       expect(await eventCount(created.id)).toBe(1);
       expect(await outboxCount(created.id)).toBe(1);
       const assoc = await db.query(
-        `SELECT count(*)::int AS n FROM "documents"."DocumentAssociation" WHERE document_id = $1`,
+        `SELECT count(*)::int AS n FROM "ats_documents"."DocumentAssociation" WHERE document_id = $1`,
         [created.id],
       );
       expect(assoc.rows[0].n).toBe(1);
     });
 
     it('prepareDocument transitions DRAFT -> PREPARED and appends exactly one more event + outbox', async () => {
-      const typeId = await newDocumentType();
+      const type = await newDocumentType();
       const created = await repo.createDocument({
         tenant_id: TENANT_A,
-        document_type_id: typeId,
+        document_type_id: type.id,
+        document_type_key: type.key,
+        document_type_name: type.name,
         title: 'RTR',
         execution_mode: 'SINGLE_SIGNATURE',
         source_kind: 'TEMPLATE_GENERATED',
@@ -251,10 +256,12 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
     });
 
     it('no-op transition appends NEITHER a domain event nor an outbox event', async () => {
-      const typeId = await newDocumentType();
+      const type = await newDocumentType();
       const created = await repo.createDocument({
         tenant_id: TENANT_A,
-        document_type_id: typeId,
+        document_type_id: type.id,
+        document_type_key: type.key,
+        document_type_name: type.name,
         title: 'RTR',
         execution_mode: 'SINGLE_SIGNATURE',
         source_kind: 'TEMPLATE_GENERATED',
@@ -271,10 +278,12 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
     });
 
     it('prepareDocument on an unknown/cross-tenant document throws DocumentNotFoundError (tenant-scoped)', async () => {
-      const typeId = await newDocumentType();
+      const type = await newDocumentType();
       const created = await repo.createDocument({
         tenant_id: TENANT_A,
-        document_type_id: typeId,
+        document_type_id: type.id,
+        document_type_key: type.key,
+        document_type_name: type.name,
         title: 'RTR',
         execution_mode: 'SINGLE_SIGNATURE',
         source_kind: 'TEMPLATE_GENERATED',
@@ -289,10 +298,12 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       ).rejects.toBeInstanceOf(DocumentNotFoundError);
     });
 
-    function createInput(typeId: string) {
+    function createInput(type: { id: string; key: string; name: string }) {
       return {
         tenant_id: TENANT_A,
-        document_type_id: typeId,
+        document_type_id: type.id,
+        document_type_key: type.key,
+        document_type_name: type.name,
         title: 'RTR',
         execution_mode: 'SINGLE_SIGNATURE',
         source_kind: 'TEMPLATE_GENERATED',
@@ -301,31 +312,31 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
     }
 
     it('idempotency: unseen key proceeds and creates a new document', async () => {
-      const typeId = await newDocumentType();
-      const doc = await repo.createDocument(createInput(typeId), { key: randomUUID(), request_hash: 'h1' });
+      const type = await newDocumentType();
+      const doc = await repo.createDocument(createInput(type), { key: randomUUID(), request_hash: 'h1' });
       expect(doc.status).toBe('DRAFT');
       expect(await eventCount(doc.id)).toBe(1);
       expect(await outboxCount(doc.id)).toBe(1);
     });
 
     it('idempotency: same key + same request hash replays the original result, appending nothing', async () => {
-      const typeId = await newDocumentType();
+      const type = await newDocumentType();
       const key = randomUUID();
-      const first = await repo.createDocument(createInput(typeId), { key, request_hash: 'h1' });
+      const first = await repo.createDocument(createInput(type), { key, request_hash: 'h1' });
       const events1 = await eventCount(first.id);
       const outbox1 = await outboxCount(first.id);
-      const second = await repo.createDocument(createInput(typeId), { key, request_hash: 'h1' });
+      const second = await repo.createDocument(createInput(type), { key, request_hash: 'h1' });
       expect(second.id).toBe(first.id);
       expect(await eventCount(first.id)).toBe(events1);
       expect(await outboxCount(first.id)).toBe(outbox1);
     });
 
     it('idempotency: same key + different request hash -> conflict', async () => {
-      const typeId = await newDocumentType();
+      const type = await newDocumentType();
       const key = randomUUID();
-      await repo.createDocument(createInput(typeId), { key, request_hash: 'h1' });
+      await repo.createDocument(createInput(type), { key, request_hash: 'h1' });
       await expect(
-        repo.createDocument(createInput(typeId), { key, request_hash: 'h2' }),
+        repo.createDocument(createInput(type), { key, request_hash: 'h2' }),
       ).rejects.toBeInstanceOf(DocumentIdempotencyConflictError);
     });
 

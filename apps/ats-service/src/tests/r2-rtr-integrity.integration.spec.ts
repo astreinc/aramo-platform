@@ -1,17 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
-import { ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
-import {
-  DocumentsRepository,
-  RenderService,
-  TemplatesRepository,
-  DocumentIdempotencyService,
-  PrismaService as DocumentsPrismaService,
-  type DocumentStoragePort,
-} from '@aramo/documents';
+import { ARAMO_POSTGRES_TEST_IMAGE, resolveDocumentsWithAtsDocumentsMigrations } from '@aramo/common';
+import { DocumentsRepository, RenderService, DocumentIdempotencyService, PrismaService as DocumentsPrismaService, type DocumentStoragePort } from '@aramo/ats-documents';
+import { PrismaService as TemplatesPrismaService, TemplatesRepository } from '@aramo/documents';
 import { PdfLibDocumentRenderingAdapter } from '@aramo/documents-rendering';
 import { type SignatureProviderPort } from '@aramo/documents-contracts';
 import { type TalentRecordRepository } from '@aramo/talent-record';
@@ -43,9 +37,10 @@ const ROOT = resolve(__dirname, '../../../..');
 const ACTOR = randomUUID();
 const CLIENT_COMPANY = randomUUID();
 
+// Documents Amendment A3-1 — the documents schema + the ATS's ats_documents schema (with its consent
+// prerequisites), from the ONE shared set.
 function documentsMigrations(): string[] {
-  const dir = resolve(ROOT, 'libs/documents/prisma/migrations');
-  return readdirSync(dir).filter((n) => /^\d/.test(n)).sort().map((n) => resolve(dir, n, 'migration.sql'));
+  return resolveDocumentsWithAtsDocumentsMigrations(ROOT);
 }
 
 describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('R2 — RTR integrity (Remediation v1.0; real Postgres 17)', () => {
@@ -85,16 +80,16 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('R2 — RTR integr
 
   async function rtrDocCount(tenant: string, talent: string): Promise<number> {
     const r = await db.query(
-      `SELECT count(*)::int AS c FROM documents."Document" d
+      `SELECT count(*)::int AS c FROM ats_documents."Document" d
         WHERE d.tenant_id = $1 AND d.document_type_id = $2
-          AND EXISTS (SELECT 1 FROM documents."DocumentAssociation" a
+          AND EXISTS (SELECT 1 FROM ats_documents."DocumentAssociation" a
                        WHERE a.document_id = d.id AND a.resource_type = 'TALENT' AND a.resource_id = $3)`,
       [tenant, RIGHT_TO_REPRESENT_TYPE_ID, talent],
     );
     return Number((r.rows[0] as { c: number }).c);
   }
   async function statusOf(documentId: string): Promise<string> {
-    return ((await db.query(`SELECT status FROM documents."Document" WHERE id = $1`, [documentId])).rows[0] as { status: string }).status;
+    return ((await db.query(`SELECT status FROM ats_documents."Document" WHERE id = $1`, [documentId])).rows[0] as { status: string }).status;
   }
   async function refusal(p: Promise<unknown>): Promise<{ code?: string; status?: number; stage?: unknown }> {
     try {
@@ -117,7 +112,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('R2 — RTR integr
     prisma = new DocumentsPrismaService(url);
     await prisma.$connect();
     docsRepo = new DocumentsRepository(prisma, new DocumentIdempotencyService(prisma));
-    templates = new TemplatesRepository(prisma);
+    templates = new TemplatesRepository(new TemplatesPrismaService(url));
     storageStub = {
       putArtifact: async () => ({ storage_key: 'stub', sha256: 'stub', byte_size: 0 }),
       getArtifact: async () => Buffer.alloc(0),
@@ -205,7 +200,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('R2 — RTR integr
     expect(second.document_id).toBe(first.document_id);
     expect(await rtrDocCount(tenant, talent)).toBe(1);
     // The reused draft keeps exactly one frozen revision (no re-render).
-    const revs = await db.query(`SELECT count(*)::int AS c FROM documents."DocumentRevision" WHERE document_id = $1`, [first.document_id]);
+    const revs = await db.query(`SELECT count(*)::int AS c FROM ats_documents."DocumentRevision" WHERE document_id = $1`, [first.document_id]);
     expect(Number((revs.rows[0] as { c: number }).c)).toBe(1);
   });
 
@@ -251,14 +246,14 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('R2 — RTR integr
       expect(await recorder.record({ tenant_id: tenant, envelope_id: 'env', status, requestId: 'r2-ended' })).toBe('recorded');
       expect(await statusOf(documentId)).toBe(status);
       expect(await recorder.record({ tenant_id: tenant, envelope_id: 'env', status, requestId: 'r2-ended-2' })).toBe('already_final');
-      const ev = await db.query(`SELECT count(*)::int AS c FROM documents."DocumentEvent" WHERE document_id = $1 AND event_type = $2`, [documentId, `DOCUMENT_${status}`]);
+      const ev = await db.query(`SELECT count(*)::int AS c FROM ats_documents."DocumentEvent" WHERE document_id = $1 AND event_type = $2`, [documentId, `DOCUMENT_${status}`]);
       expect(Number((ev.rows[0] as { c: number }).c)).toBe(1);
     });
   }
 
   it('DEF-12: an EXECUTED document is never overwritten by a late decline', async () => {
     const { tenant, documentId } = await sentRtr();
-    await db.query(`UPDATE documents."Document" SET status = 'EXECUTED' WHERE id = $1`, [documentId]);
+    await db.query(`UPDATE ats_documents."Document" SET status = 'EXECUTED' WHERE id = $1`, [documentId]);
     const recorder = new EsignSigningEndedRecorder(docsRepo, {
       findRouteByEnvelope: async () => ({ tenant_id: tenant, document_id: documentId, document_revision_id: 'rev' }),
     } as never);
@@ -294,8 +289,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('R2 — RTR integr
 
   it('DEF-12: the DB CHECK admits DECLINED (additive migration)', async () => {
     const { documentId } = await sentRtr();
-    await expect(db.query(`UPDATE documents."Document" SET status = 'DECLINED' WHERE id = $1`, [documentId])).resolves.toBeDefined();
-    await expect(db.query(`UPDATE documents."Document" SET status = 'REJECTED' WHERE id = $1`, [documentId])).rejects.toThrow(/Document_status_check/);
+    await expect(db.query(`UPDATE ats_documents."Document" SET status = 'DECLINED' WHERE id = $1`, [documentId])).resolves.toBeDefined();
+    await expect(db.query(`UPDATE ats_documents."Document" SET status = 'REJECTED' WHERE id = $1`, [documentId])).rejects.toThrow(/Document_status_check/);
   });
 
   it('DEF-12: event-type routing (sign.* and legacy esign.* prefixes)', () => {

@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 
 import { AramoError } from '@aramo/common';
-import { DocumentNotFoundError, type TemplatesRepository } from '@aramo/documents';
+import { DocumentNotFoundError } from '@aramo/ats-documents';
+import { type TemplatesRepository } from '@aramo/documents';
 import { type TalentRecordRepository } from '@aramo/talent-record';
 import { type RequisitionRepository } from '@aramo/requisition';
 import { beforeEach, describe, expect, it, vi } from 'vitest';

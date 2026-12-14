@@ -4,7 +4,7 @@ import { InterviewSessionRepository } from '@aramo/client-selection';
 import { CommunicationsRepository } from '@aramo/communications';
 import { ActivityRepository } from '@aramo/activity';
 import { ConsentRepository } from '@aramo/consent';
-import { DocumentsRepository, type DocumentStoragePort } from '@aramo/documents';
+import { DocumentsRepository, type DocumentStoragePort } from '@aramo/ats-documents';
 import { IdentityService } from '@aramo/identity';
 import { PipelineRepository } from '@aramo/pipeline';
 import { TalentEducationRepository } from '@aramo/talent-evidence';

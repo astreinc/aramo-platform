@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { createAramoLogger } from '@aramo/common';
-import { DocumentExecutedWriteBackService } from '@aramo/documents';
+import { DocumentExecutedWriteBackService } from '@aramo/ats-documents';
 import { SignatureRoutingRepository } from '@aramo/signature-routing';
 
 import type { ExternalProviderKey, ExternalSignatureAdapter } from './external-signature-adapter.js';

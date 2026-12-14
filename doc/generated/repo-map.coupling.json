@@ -11929,6 +11929,11 @@
     {
       "from": "ci/config/api-surface-manifest.json",
       "status": "unscoped",
+      "to": "apps/documents-service/src/app/approved-template/document-type-contract.controller.ts"
+    },
+    {
+      "from": "ci/config/api-surface-manifest.json",
+      "status": "unscoped",
       "to": "apps/documents-service/src/app/document-templates-platform/platform-document-templates.controller.ts"
     },
     {
@@ -12335,6 +12340,16 @@
       "from": "ci/config/api-surface-manifest.json",
       "status": "unscoped",
       "to": "libs/activity/src/lib/activity.controller.ts"
+    },
+    {
+      "from": "ci/config/api-surface-manifest.json",
+      "status": "unscoped",
+      "to": "libs/ats-documents/src/lib/document-requirements-packets.controller.ts"
+    },
+    {
+      "from": "ci/config/api-surface-manifest.json",
+      "status": "unscoped",
+      "to": "libs/ats-documents/src/lib/documents.controller.ts"
     },
     {
       "from": "ci/config/api-surface-manifest.json",
@@ -23899,16 +23914,6 @@
     {
       "from": "doc/recon/as-built/D10-documents-esignature.md",
       "status": "unscoped",
-      "to": "libs/documents/src/lib/executed-write-back.service.ts"
-    },
-    {
-      "from": "doc/recon/as-built/D10-documents-esignature.md",
-      "status": "unscoped",
-      "to": "libs/documents/src/lib/revision-source.service.ts"
-    },
-    {
-      "from": "doc/recon/as-built/D10-documents-esignature.md",
-      "status": "unscoped",
       "to": "libs/documents/src/lib/template-library.controller.ts"
     },
     {
@@ -30581,6 +30586,21 @@
       "to": "libs/common/src/lib/errors/aramo-error.ts"
     },
     {
+      "from": "libs/ats-documents/project.json",
+      "status": "unscoped",
+      "to": "libs/ats-documents/src/index.ts"
+    },
+    {
+      "from": "libs/ats-documents/project.json",
+      "status": "unscoped",
+      "to": "libs/ats-documents/tsconfig.lib.json"
+    },
+    {
+      "from": "libs/ats-documents/src/lib/document-type-ref.http-client.ts",
+      "status": "production",
+      "to": "apps/ats-service/src/rtr/documents-template.client.ts"
+    },
+    {
       "from": "libs/attachment/prisma/schema.prisma",
       "status": "unscoped",
       "to": "doc/05-conventions.md"
@@ -30845,6 +30865,41 @@
       "from": "libs/common/src/lib/errors/error-codes.ts",
       "status": "production",
       "to": "openapi/common.yaml"
+    },
+    {
+      "from": "libs/common/src/lib/testing/ats-documents-migrations.ts",
+      "status": "production",
+      "to": "libs/ats-documents/prisma/migrations/20261214160000_ats_documents_init/migration.sql"
+    },
+    {
+      "from": "libs/common/src/lib/testing/ats-documents-migrations.ts",
+      "status": "production",
+      "to": "libs/consent/prisma/migrations/20260429164414_initial_consent_schema/migration.sql"
+    },
+    {
+      "from": "libs/common/src/lib/testing/ats-documents-migrations.ts",
+      "status": "production",
+      "to": "libs/consent/prisma/migrations/20260630170000_rekey_consent_to_talent_record/migration.sql"
+    },
+    {
+      "from": "libs/common/src/lib/testing/ats-documents-migrations.ts",
+      "status": "production",
+      "to": "libs/consent/prisma/migrations/20261016160000_s2_talent_erasure_run/migration.sql"
+    },
+    {
+      "from": "libs/common/src/lib/testing/ats-documents-migrations.ts",
+      "status": "production",
+      "to": "libs/consent/prisma/migrations/20261016180000_s2_erasure_run_authorization/migration.sql"
+    },
+    {
+      "from": "libs/common/src/lib/testing/ats-documents-migrations.ts",
+      "status": "production",
+      "to": "libs/consent/prisma/migrations/20261016190000_s2_erasure_write_serialization/migration.sql"
+    },
+    {
+      "from": "libs/common/src/lib/testing/ats-documents-migrations.ts",
+      "status": "production",
+      "to": "tools/db-sync-local.sh"
     },
     {
       "from": "libs/common/src/lib/testing/entitlement-migrations.ts",
@@ -31500,6 +31555,12 @@
       "from": "libs/documents/src/lib/templates.controller.ts",
       "status": "production",
       "to": "openapi/documents.yaml"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "libs/documents/src/tests/doc2-templates-requirements-repo.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/ats-documents/src/tests/doc2-requirements-packets-repo.integration.spec.ts"
     },
     {
       "excludedBy": "src/tests/**/*",
@@ -35428,6 +35489,11 @@
     { "from": "package.json", "status": "unscoped", "to": "doc/00-README.md" },
     { "from": "package.json", "status": "unscoped", "to": "libs/activity/prisma/schema.prisma" },
     { "from": "package.json", "status": "unscoped", "to": "libs/ai-draft/prisma/schema.prisma" },
+    {
+      "from": "package.json",
+      "status": "unscoped",
+      "to": "libs/ats-documents/prisma/schema.prisma"
+    },
     { "from": "package.json", "status": "unscoped", "to": "libs/attachment/prisma/schema.prisma" },
     { "from": "package.json", "status": "unscoped", "to": "libs/audit/prisma/schema.prisma" },
     {
@@ -38576,6 +38642,7 @@
     },
     { "from": "tsconfig.base.json", "status": "unscoped", "to": "libs/activity/src/index.ts" },
     { "from": "tsconfig.base.json", "status": "unscoped", "to": "libs/ai-draft/src/index.ts" },
+    { "from": "tsconfig.base.json", "status": "unscoped", "to": "libs/ats-documents/src/index.ts" },
     { "from": "tsconfig.base.json", "status": "unscoped", "to": "libs/attachment/src/index.ts" },
     { "from": "tsconfig.base.json", "status": "unscoped", "to": "libs/audit/src/index.ts" },
     { "from": "tsconfig.base.json", "status": "unscoped", "to": "libs/auth-core/src/index.ts" },
@@ -38869,6 +38936,7 @@
     },
     { "from": "vitest.shared.ts", "status": "unscoped", "to": "libs/activity/src/index.ts" },
     { "from": "vitest.shared.ts", "status": "unscoped", "to": "libs/ai-draft/src/index.ts" },
+    { "from": "vitest.shared.ts", "status": "unscoped", "to": "libs/ats-documents/src/index.ts" },
     { "from": "vitest.shared.ts", "status": "unscoped", "to": "libs/attachment/src/index.ts" },
     { "from": "vitest.shared.ts", "status": "unscoped", "to": "libs/audit/src/index.ts" },
     { "from": "vitest.shared.ts", "status": "unscoped", "to": "libs/auth-core/src/index.ts" },

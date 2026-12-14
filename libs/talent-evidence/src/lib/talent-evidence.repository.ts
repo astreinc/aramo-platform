@@ -1655,7 +1655,19 @@ export class TalentEvidenceRepository {
     other: '01900000-0000-7000-8000-0000000002d6',
   };
 
-  // DOC-1b — mint the canonical documents.Document quartet (Document +
+  // Documents Amendment A3-1 — the key and name of each of those six types (the DOC-1b seed rows),
+  // stored with the minted ats_documents.Document (no FK into documents; the ATS never reads it).
+  private static readonly TALENT_DOCUMENT_TYPES: Record<TalentDocumentTypeValue, { key: string; name: string }> = {
+    resume: { key: 'TALENT_RESUME', name: 'Talent Resume' },
+    cover_letter: { key: 'TALENT_COVER_LETTER', name: 'Talent Cover Letter' },
+    certification: { key: 'TALENT_CERTIFICATION', name: 'Talent Certification' },
+    work_sample: { key: 'TALENT_WORK_SAMPLE', name: 'Talent Work Sample' },
+    reference_letter: { key: 'TALENT_REFERENCE_LETTER', name: 'Talent Reference Letter' },
+    other: { key: 'TALENT_OTHER', name: 'Talent Document' },
+  };
+
+  // DOC-1b — mint the canonical ats_documents.Document quartet (Documents Amendment A3-1: the ATS's
+  // own schema) (Document +
   // DocumentRevision + DocumentArtifact + DocumentAssociation(TALENT)) for a
   // talent-uploaded document, INSIDE the caller's talent_evidence transaction.
   // Same Prisma client / same connection → atomic with the TalentDocument write;
@@ -1686,22 +1698,23 @@ export class TalentEvidenceRepository {
     const artifactId = randomUUID();
     const associationId = randomUUID();
     const typeId = TalentEvidenceRepository.TALENT_DOCUMENT_TYPE_IDS[input.document_type];
+    const type = TalentEvidenceRepository.TALENT_DOCUMENT_TYPES[input.document_type];
     const status = input.is_active ? 'EXECUTED' : 'VOIDED';
     const sha256 = input.artifact_sha256 ?? 'unknown';
     await tx.$executeRawUnsafe(
-      `INSERT INTO "documents"."Document" ("id","tenant_id","document_type_id","title","status","execution_mode","source_kind","created_by","created_at") VALUES ($1,$2,$3,$4,$5,'NO_SIGNATURE','UPLOADED',$6,$7)`,
-      documentId, input.tenant_id, typeId, input.filename, status, input.uploaded_by_actor_id, input.uploaded_at,
+      `INSERT INTO "ats_documents"."Document" ("id","tenant_id","document_type_id","document_type_key","document_type_name","title","status","execution_mode","source_kind","created_by","created_at") VALUES ($1,$2,$3,$8,$9,$4,$5,'NO_SIGNATURE','UPLOADED',$6,$7)`,
+      documentId, input.tenant_id, typeId, input.filename, status, input.uploaded_by_actor_id, input.uploaded_at, type.key, type.name,
     );
     await tx.$executeRawUnsafe(
-      `INSERT INTO "documents"."DocumentRevision" ("id","tenant_id","document_id","revision_number","mime_type","byte_size","content_sha256","status","created_by","created_at","frozen_at") VALUES ($1,$2,$3,1,$4,$5,$6,'FROZEN',$7,$8,$8)`,
+      `INSERT INTO "ats_documents"."DocumentRevision" ("id","tenant_id","document_id","revision_number","mime_type","byte_size","content_sha256","status","created_by","created_at","frozen_at") VALUES ($1,$2,$3,1,$4,$5,$6,'FROZEN',$7,$8,$8)`,
       revisionId, input.tenant_id, documentId, input.mime_type, input.size_bytes, sha256, input.uploaded_by_actor_id, input.uploaded_at,
     );
     await tx.$executeRawUnsafe(
-      `INSERT INTO "documents"."DocumentArtifact" ("id","tenant_id","revision_id","document_id","artifact_role","storage_provider","storage_locator","mime_type","byte_size","sha256","immutability_state","retention_class","created_at","created_by") VALUES ($1,$2,$3,$4,'SOURCE_UPLOAD','aramo-s3',$5,$6,$7,$8,'FROZEN','TALENT_DOCUMENT',$9,$10)`,
+      `INSERT INTO "ats_documents"."DocumentArtifact" ("id","tenant_id","revision_id","document_id","artifact_role","storage_provider","storage_locator","mime_type","byte_size","sha256","immutability_state","retention_class","created_at","created_by") VALUES ($1,$2,$3,$4,'SOURCE_UPLOAD','aramo-s3',$5,$6,$7,$8,'FROZEN','TALENT_DOCUMENT',$9,$10)`,
       artifactId, input.tenant_id, revisionId, documentId, input.file_storage_ref, input.mime_type, input.size_bytes, sha256, input.uploaded_at, input.uploaded_by_actor_id,
     );
     await tx.$executeRawUnsafe(
-      `INSERT INTO "documents"."DocumentAssociation" ("id","tenant_id","document_id","resource_type","resource_id","relationship","created_at","created_by") VALUES ($1,$2,$3,'TALENT',$4,'SUBJECT',$5,$6)`,
+      `INSERT INTO "ats_documents"."DocumentAssociation" ("id","tenant_id","document_id","resource_type","resource_id","relationship","created_at","created_by") VALUES ($1,$2,$3,'TALENT',$4,'SUBJECT',$5,$6)`,
       associationId, input.tenant_id, documentId, input.talent_id, input.uploaded_at, input.uploaded_by_actor_id,
     );
     return documentId;
@@ -3399,8 +3412,8 @@ export class TalentEvidenceRepository {
               dr.status AS processing_status
          FROM "talent_evidence"."TalentResumeEdition" e
          JOIN "talent_evidence"."TalentDocument" td ON td.id = e.talent_document_id
-         JOIN "documents"."Document" doc ON doc.id = td.document_id
-         JOIN "documents"."DocumentRevision" rev
+         JOIN "ats_documents"."Document" doc ON doc.id = td.document_id
+         JOIN "ats_documents"."DocumentRevision" rev
            ON rev.document_id = doc.id AND rev.revision_number = 1
          LEFT JOIN "talent_evidence"."TalentResumeDefault" df
            ON df.tenant_id = e.tenant_id AND df.talent_id = e.talent_id
@@ -3465,8 +3478,8 @@ export class TalentEvidenceRepository {
               dr.status AS processing_status
          FROM "talent_evidence"."TalentResumeEdition" e
          JOIN "talent_evidence"."TalentDocument" td ON td.id = e.talent_document_id
-         JOIN "documents"."Document" doc ON doc.id = td.document_id
-         JOIN "documents"."DocumentRevision" rev
+         JOIN "ats_documents"."Document" doc ON doc.id = td.document_id
+         JOIN "ats_documents"."DocumentRevision" rev
            ON rev.document_id = doc.id AND rev.revision_number = 1
          LEFT JOIN "talent_evidence"."TalentResumeDefault" df
            ON df.tenant_id = e.tenant_id AND df.talent_id = e.talent_id
@@ -3611,12 +3624,12 @@ export class TalentEvidenceRepository {
       );
       ids.push(...rows.map((r) => r.id));
     }
-    // DOC-1b — the documents.DocumentAssociation talent link uses resource_id
+    // DOC-1b — the ats_documents.DocumentAssociation talent link uses resource_id
     // (there is no talent_id column), so the generic loop above misses it. This
     // is exactly the omission class the education/certification erasure gap
     // flagged; re-point it explicitly (resource_type='TALENT', loser→survivor).
     await this.prisma.$executeRawUnsafe(
-      `UPDATE "documents"."DocumentAssociation" SET "resource_id" = $1::uuid
+      `UPDATE "ats_documents"."DocumentAssociation" SET "resource_id" = $1::uuid
          WHERE "resource_id" = $2::uuid AND "tenant_id" = $3::uuid AND "resource_type" = 'TALENT'`,
       args.to_record_id,
       args.from_record_id,

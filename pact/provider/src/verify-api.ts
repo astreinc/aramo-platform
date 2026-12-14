@@ -48,7 +48,7 @@ import { MICROSOFT_CALENDAR_PORT, MICROSOFT_GRAPH_PORT, DelegatedAuthorizationSe
 // match for replay; the conflict state-handler seeds an intentionally
 // different hash. Single source of truth keeps the hash semantics
 // aligned between seed + lookup.
-import { hashCanonicalizedBody } from '@aramo/common';
+import { hashCanonicalizedBody, resolveAtsDocumentsMigrations } from '@aramo/common';
 import {
   ESIGN_S2S_SIGNATURE_HEADER,
   ESIGN_S2S_TIMESTAMP_HEADER,
@@ -693,6 +693,15 @@ const SIGNATURE_ROUTING_OAUTH_STATE_MIGRATION = resolve(
 const TALENT_EVIDENCE_DOC1B_MIGRATION = resolve(
   ROOT,
   'libs/talent-evidence/prisma/migrations/20260922120000_doc1b_talentdocument_reconciliation/migration.sql',
+);
+// Aramo-Documents-Service-Amendment-A3-Complete-Separation-v1_0-LOCKED A3-1 — the ATS's own document
+// schema, ats_documents (a NEW returned-shape source: the talent-360 / résumé-edition reads and the
+// DOC-1b mint now read and write it; Document gains document_type_key / document_type_name) →
+// registered (CLAUDE.md law). From the ONE shared set (@aramo/common resolveAtsDocumentsMigrations):
+// the S2 consent prerequisites its triggers call (the two consent migrations this verifier already
+// applies above are skipped) + 20261214160000_ats_documents_init.
+const ATS_DOCUMENTS_MIGRATIONS = resolveAtsDocumentsMigrations(ROOT).filter(
+  (p) => !p.endsWith('20260429164414_initial_consent_schema/migration.sql') && !p.endsWith('20260630170000_rekey_consent_to_talent_record/migration.sql'),
 );
 // Durable Async Résumé-First Talent Intake — the TalentIntakeDraft parent
 // aggregate + TalentIntakeOutboxEvent (additive). Registered so the intake
@@ -1716,6 +1725,15 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
     // DocumentTypes are seeded by the DOC-1b migration; the reduced TalentDocument
     // is linked by document_id. The edition-read projection reads the generic
     // metadata (filename/mime/uploaded_at) back out of documents.
+    // A3-1 — the key / name stored with each ats_documents.Document (the DOC-1b seed rows).
+    const TALENT_DOC_TYPE_KEYS: Record<string, [string, string]> = {
+      resume: ['TALENT_RESUME', 'Talent Resume'],
+      cover_letter: ['TALENT_COVER_LETTER', 'Talent Cover Letter'],
+      certification: ['TALENT_CERTIFICATION', 'Talent Certification'],
+      work_sample: ['TALENT_WORK_SAMPLE', 'Talent Work Sample'],
+      reference_letter: ['TALENT_REFERENCE_LETTER', 'Talent Reference Letter'],
+      other: ['TALENT_OTHER', 'Talent Document'],
+    };
     const TALENT_DOC_TYPE_IDS: Record<string, string> = {
       resume: '01900000-0000-7000-8000-0000000002d1',
       cover_letter: '01900000-0000-7000-8000-0000000002d2',
@@ -1747,22 +1765,22 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
       const assocId = randomUUID();
       const active = a.isActive ?? true;
       await c.query(
-        `INSERT INTO documents."Document" ("id","tenant_id","document_type_id","title","status","execution_mode","source_kind","created_by","created_at")
-         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,'NO_SIGNATURE','UPLOADED',$6::uuid,$7::timestamptz)`,
-        [docId, a.tenantId, TALENT_DOC_TYPE_IDS[a.documentType], a.filename, active ? 'EXECUTED' : 'VOIDED', a.actorId, a.uploadedAt],
+        `INSERT INTO ats_documents."Document" ("id","tenant_id","document_type_id","document_type_key","document_type_name","title","status","execution_mode","source_kind","created_by","created_at")
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$8,$9,$4,$5,'NO_SIGNATURE','UPLOADED',$6::uuid,$7::timestamptz)`,
+        [docId, a.tenantId, TALENT_DOC_TYPE_IDS[a.documentType], a.filename, active ? 'EXECUTED' : 'VOIDED', a.actorId, a.uploadedAt, ...(TALENT_DOC_TYPE_KEYS[a.documentType] ?? ['TALENT_OTHER', 'Talent Document'])],
       );
       await c.query(
-        `INSERT INTO documents."DocumentRevision" ("id","tenant_id","document_id","revision_number","mime_type","byte_size","content_sha256","status","created_by","created_at","frozen_at")
+        `INSERT INTO ats_documents."DocumentRevision" ("id","tenant_id","document_id","revision_number","mime_type","byte_size","content_sha256","status","created_by","created_at","frozen_at")
          VALUES ($1::uuid,$2::uuid,$3::uuid,1,$4,$5,'unknown','FROZEN',$6::uuid,$7::timestamptz,$7::timestamptz)`,
         [revId, a.tenantId, docId, a.mimeType, a.sizeBytes, a.actorId, a.uploadedAt],
       );
       await c.query(
-        `INSERT INTO documents."DocumentArtifact" ("id","tenant_id","revision_id","document_id","artifact_role","storage_provider","storage_locator","mime_type","byte_size","sha256","immutability_state","retention_class","created_at","created_by")
+        `INSERT INTO ats_documents."DocumentArtifact" ("id","tenant_id","revision_id","document_id","artifact_role","storage_provider","storage_locator","mime_type","byte_size","sha256","immutability_state","retention_class","created_at","created_by")
          VALUES ($1::uuid,$2::uuid,$3::uuid,$4::uuid,'SOURCE_UPLOAD','aramo-s3',$5,$6,$7,'unknown','FROZEN','TALENT_DOCUMENT',$8::timestamptz,$9::uuid)`,
         [artId, a.tenantId, revId, docId, a.storageRef, a.mimeType, a.sizeBytes, a.uploadedAt, a.actorId],
       );
       await c.query(
-        `INSERT INTO documents."DocumentAssociation" ("id","tenant_id","document_id","resource_type","resource_id","relationship","created_at","created_by")
+        `INSERT INTO ats_documents."DocumentAssociation" ("id","tenant_id","document_id","resource_type","resource_id","relationship","created_at","created_by")
          VALUES ($1::uuid,$2::uuid,$3::uuid,'TALENT',$4::uuid,'SUBJECT',$5::timestamptz,$6::uuid)`,
         [assocId, a.tenantId, docId, a.talentId, a.uploadedAt, a.actorId],
       );
@@ -1833,7 +1851,7 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
       // DOC-1b — the canonical documents backing TalentDocument (CASCADE clears
       // Revision/Artifact/Association/Event; the SYSTEM DocumentTypes seeded by
       // the DOC-1b migration are NOT truncated — the seeds reference them by id).
-      await c.query('TRUNCATE TABLE documents."Document" CASCADE');
+      await c.query('TRUNCATE TABLE ats_documents."Document" CASCADE');
       // TI-1H — per-edition resume-text rows (the edition-text read state seeds a
       // fixed-id row; truncate so it does not collide across interactions).
       await c.query('TRUNCATE TABLE talent_record."talent_resume_text" CASCADE');
@@ -3674,6 +3692,8 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
         TALENT_EVIDENCE_TI1FA_MIGRATION,
         TALENT_EVIDENCE_TI1G_MIGRATION,
         TALENT_EVIDENCE_DOC1B_MIGRATION,
+        // A3-1 — ats_documents (+ its S2 consent prerequisites); the talent documents live here.
+        ...ATS_DOCUMENTS_MIGRATIONS,
         TALENT_EVIDENCE_RESUME_SHA256_MIGRATION,
         TALENT_EVIDENCE_INTAKE_MIGRATION,
         TALENT_EVIDENCE_INTAKE_ENVELOPE_LEASE_MIGRATION,
@@ -5105,17 +5125,17 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
           const TYPE_ID = '01900000-0000-7000-8000-0000000002d6'; // DOC-1b-seeded 'other'
           const NOW = '2026-05-25T00:00:00.000Z';
           await c.query(
-            `INSERT INTO documents."Document" ("id","tenant_id","document_type_id","title","status","execution_mode","source_kind","created_by","created_at")
-             VALUES ($1::uuid,$2::uuid,$3::uuid,'Offer Letter','EXECUTED','NO_SIGNATURE','UPLOADED',$4::uuid,$5::timestamptz) ON CONFLICT ("id") DO NOTHING`,
+            `INSERT INTO ats_documents."Document" ("id","tenant_id","document_type_id","document_type_key","document_type_name","title","status","execution_mode","source_kind","created_by","created_at")
+             VALUES ($1::uuid,$2::uuid,$3::uuid,'TALENT_OTHER','Talent Document','Offer Letter','EXECUTED','NO_SIGNATURE','UPLOADED',$4::uuid,$5::timestamptz) ON CONFLICT ("id") DO NOTHING`,
             [DOC_ID, TENANT, TYPE_ID, ACTOR, NOW],
           );
           await c.query(
-            `INSERT INTO documents."DocumentRevision" ("id","tenant_id","document_id","revision_number","mime_type","byte_size","content_sha256","status","created_by","created_at","frozen_at")
+            `INSERT INTO ats_documents."DocumentRevision" ("id","tenant_id","document_id","revision_number","mime_type","byte_size","content_sha256","status","created_by","created_at","frozen_at")
              VALUES ($1::uuid,$2::uuid,$3::uuid,1,'application/pdf',26,'unknown','FROZEN',$4::uuid,$5::timestamptz,$5::timestamptz) ON CONFLICT ("id") DO NOTHING`,
             [REV_ID, TENANT, DOC_ID, ACTOR, NOW],
           );
           await c.query(
-            `INSERT INTO documents."DocumentArtifact" ("id","tenant_id","revision_id","document_id","artifact_role","storage_provider","storage_locator","mime_type","byte_size","sha256","immutability_state","retention_class","created_at","created_by")
+            `INSERT INTO ats_documents."DocumentArtifact" ("id","tenant_id","revision_id","document_id","artifact_role","storage_provider","storage_locator","mime_type","byte_size","sha256","immutability_state","retention_class","created_at","created_by")
              VALUES ($1::uuid,$2::uuid,$3::uuid,$4::uuid,'SOURCE_UPLOAD','aramo-s3','pact/doc4c-source.pdf','application/pdf',26,'unknown','FROZEN','CONTRACT_RECORD',$5::timestamptz,$6::uuid) ON CONFLICT ("id") DO NOTHING`,
             [ART_ID, TENANT, REV_ID, DOC_ID, NOW, ACTOR],
           );

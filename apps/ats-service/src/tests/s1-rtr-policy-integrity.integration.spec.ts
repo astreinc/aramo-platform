@@ -5,9 +5,9 @@ import { resolve } from 'node:path';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
+import { ARAMO_POSTGRES_TEST_IMAGE, resolveAtsDocumentsMigrations } from '@aramo/common';
 import { PipelinePrismaService, PipelineRepository } from '@aramo/pipeline';
-import { DocumentIdempotencyService, DocumentsRepository, PrismaService as DocumentsPrismaService } from '@aramo/documents';
+import { DocumentIdempotencyService, DocumentsRepository, PrismaService as DocumentsPrismaService } from '@aramo/ats-documents';
 import { ClientSubmittalPolicyService, checksumDefinition } from '@aramo/client-submittal-policy';
 import { PolicyStore, PrismaService as PolicyStorePrismaService } from '@aramo/policy-store';
 
@@ -40,6 +40,9 @@ const MIGRATIONS = [
   ...migrationsFor('pipeline'),
   ...migrationsFor('policy-store'),
   ...migrationsFor('documents'),
+  // Documents Amendment A3-1 — the ATS's own document tables (ats_documents), from the ONE shared set
+  // (their consent prerequisites).
+  ...resolveAtsDocumentsMigrations(ROOT),
 ];
 
 const ACTOR = '01900000-0000-7000-8000-00000000a001';
@@ -118,14 +121,14 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
     async function seedExecutedRtr(tenant: string, req: string, talent: string): Promise<string> {
       const docId = randomUUID();
       await db.query(
-        `INSERT INTO documents."Document"
-           (id, tenant_id, document_type_id, title, status, execution_mode, source_kind, created_by, executed_at)
-         VALUES ($1,$2,$3,'RTR','EXECUTED','SINGLE_SIGNATURE','TEMPLATE_GENERATED',$4,now())`,
+        `INSERT INTO ats_documents."Document"
+           (id, tenant_id, document_type_id, document_type_key, document_type_name, title, status, execution_mode, source_kind, created_by, executed_at)
+         VALUES ($1,$2,$3,'RIGHT_TO_REPRESENT','Right to Represent','RTR','EXECUTED','SINGLE_SIGNATURE','TEMPLATE_GENERATED',$4,now())`,
         [docId, tenant, RIGHT_TO_REPRESENT_TYPE_ID, randomUUID()],
       );
       for (const [rtype, rid, rel] of [['REQUISITION', req, 'REGARDING'], ['TALENT', talent, 'SUBJECT']] as const) {
         await db.query(
-          `INSERT INTO documents."DocumentAssociation" (id, tenant_id, document_id, resource_type, resource_id, relationship, created_by)
+          `INSERT INTO ats_documents."DocumentAssociation" (id, tenant_id, document_id, resource_type, resource_id, relationship, created_by)
            VALUES ($1,$2,$3,$4,$5,$6,$7)`,
           [randomUUID(), tenant, docId, rtype, rid, rel, randomUUID()],
         );
@@ -424,7 +427,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
           await voider.query('BEGIN');
           await voider.query(`SET LOCAL lock_timeout = '1500ms'`);
           await expect(
-            voider.query(`UPDATE documents."Document" SET status='VOIDED' WHERE id=$1`, [doc]),
+            voider.query(`UPDATE ats_documents."Document" SET status='VOIDED' WHERE id=$1`, [doc]),
           ).rejects.toMatchObject({ code: '55P03' });
           await voider.query('ROLLBACK');
           await pauser.query('COMMIT');
@@ -444,7 +447,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         await voider.connect();
         try {
           await voider.query('BEGIN');
-          await voider.query(`UPDATE documents."Document" SET status='VOIDED' WHERE id=$1`, [doc]);
+          await voider.query(`UPDATE ats_documents."Document" SET status='VOIDED' WHERE id=$1`, [doc]);
           const q = errorOf(qualify(f));
           await waitUntilBlocked(ANY_UNGRANTED); // Qualified waits on the row
           await voider.query('COMMIT');

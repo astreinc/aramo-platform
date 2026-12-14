@@ -6,12 +6,13 @@ import type { AddressInfo } from 'node:net';
 import { Test } from '@nestjs/testing';
 import type { INestApplication } from '@nestjs/common';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
-import { ARAMO_POSTGRES_TEST_IMAGE, AramoExceptionFilter } from '@aramo/common';
+import { ARAMO_POSTGRES_TEST_IMAGE, AramoExceptionFilter, resolveAtsDocumentsMigrations } from '@aramo/common';
 import {
   PrismaService as DocumentsPrismaService,
   RevisionSourceService,
+  RIGHT_TO_REPRESENT_DOCUMENT_TYPE,
   type DocumentStoragePort,
-} from '@aramo/documents';
+} from '@aramo/ats-documents';
 import {
   ESIGN_S2S_SIGNATURE_HEADER,
   ESIGN_S2S_TIMESTAMP_HEADER,
@@ -41,7 +42,10 @@ const MIGRATIONS = [
   'libs/documents/prisma/migrations/20260921180000_init_documents_model/migration.sql',
   'libs/documents/prisma/migrations/20260922130000_doc2_templates_rendering_requirements/migration.sql',
   'libs/documents/prisma/migrations/20260923170000_doc5_seed_rtr_document_type/migration.sql',
-].map((p) => resolve(ROOT, p));
+].map((p) => resolve(ROOT, p))
+  // Documents Amendment A3-1 — the ATS's own document tables (ats_documents) + their consent
+  // prerequisites, from the ONE shared set.
+  .concat(resolveAtsDocumentsMigrations(ROOT));
 
 const RTR_TYPE_ID = 'd0c50005-0000-7000-8000-000000000001';
 const SECRET = 'es2-integration-esign-secret';
@@ -106,17 +110,17 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('ES-2 sign-service
 
     // Controlled fixture: one frozen revision with a SOURCE_UPLOAD artifact.
     await sql.query(
-      `INSERT INTO documents."Document" (id, tenant_id, document_type_id, title, status, execution_mode, source_kind, created_by, prepared_at)
-       VALUES ($1,$2,$3,'Right to Represent','PREPARED','SINGLE_SIGNATURE','TEMPLATE_GENERATED',$4, now())`,
-      [DOC_ID, TENANT, RTR_TYPE_ID, ACTOR],
+      `INSERT INTO ats_documents."Document" (id, tenant_id, document_type_id, document_type_key, document_type_name, title, status, execution_mode, source_kind, created_by, prepared_at)
+       VALUES ($1,$2,$3,$5,$6,'Right to Represent','PREPARED','SINGLE_SIGNATURE','TEMPLATE_GENERATED',$4, now())`,
+      [DOC_ID, TENANT, RTR_TYPE_ID, ACTOR, RIGHT_TO_REPRESENT_DOCUMENT_TYPE.key, RIGHT_TO_REPRESENT_DOCUMENT_TYPE.name],
     );
     await sql.query(
-      `INSERT INTO documents."DocumentRevision" (id, tenant_id, document_id, revision_number, mime_type, byte_size, status, created_by, frozen_at)
+      `INSERT INTO ats_documents."DocumentRevision" (id, tenant_id, document_id, revision_number, mime_type, byte_size, status, created_by, frozen_at)
        VALUES ($1,$2,$3,1,'application/pdf',$4,'FROZEN',$5, now())`,
       [REV_ID, TENANT, DOC_ID, SOURCE_BYTES.byteLength, ACTOR],
     );
     await sql.query(
-      `INSERT INTO documents."DocumentArtifact" (id, tenant_id, revision_id, document_id, artifact_role, storage_provider, storage_locator, mime_type, byte_size, sha256, immutability_state, retention_class, created_by)
+      `INSERT INTO ats_documents."DocumentArtifact" (id, tenant_id, revision_id, document_id, artifact_role, storage_provider, storage_locator, mime_type, byte_size, sha256, immutability_state, retention_class, created_by)
        VALUES ($1,$2,$3,$4,'SOURCE_UPLOAD','aramo-s3',$5,'application/pdf',$6,$7,'FROZEN','CONTRACT_RECORD',$8)`,
       [randomUUID(), TENANT, REV_ID, DOC_ID, STORAGE_KEY, SOURCE_BYTES.byteLength, sha256(SOURCE_BYTES), ACTOR],
     );

@@ -6,7 +6,7 @@ import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testconta
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
-  ARAMO_POSTGRES_TEST_IMAGE, AramoError } from '@aramo/common';
+  ARAMO_POSTGRES_TEST_IMAGE, AramoError, resolveAtsDocumentsMigrations } from '@aramo/common';
 import { PipelineRepository, PipelinePrismaService } from '@aramo/pipeline';
 import { SubmittalRepository, PrismaService as SubmittalPrismaService } from '@aramo/submittal';
 import {
@@ -17,7 +17,7 @@ import {
 } from '@aramo/client-selection';
 import { OfferRepository, PlacementRepository, PrismaService as PlacementPrismaService } from '@aramo/placement';
 import { RequirementInstanceRepository, PrismaService as PreStartPrismaService } from '@aramo/pre-start-requirement';
-import { DocumentsRepository, DocumentIdempotencyService, PrismaService as DocumentsPrismaService } from '@aramo/documents';
+import { DocumentsRepository, DocumentIdempotencyService, PrismaService as DocumentsPrismaService } from '@aramo/ats-documents';
 
 import { TalentJourneyReadService } from '../talent-journey/talent-journey-read.service.js';
 
@@ -45,6 +45,9 @@ const MIGRATIONS = [
   ...migrationsFor('placement'),
   ...migrationsFor('pre-start-requirement'),
   ...migrationsFor('documents'),
+  // Documents Amendment A3-1 — the ATS's own document tables (ats_documents), from the ONE shared set
+  // (their consent prerequisites).
+  ...resolveAtsDocumentsMigrations(ROOT),
 ];
 
 // Dollar-quote-, line-comment- AND single-quote-string-aware DDL splitter. A `;` inside a
@@ -198,12 +201,12 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
     async function seedOfferLetterDocument(tenant: string, offerId: string, status: string): Promise<string> {
       const docId = randomUUID();
       await db.query(
-        `INSERT INTO documents."Document" (id, tenant_id, document_type_id, title, status, execution_mode, source_kind, created_by)
-         VALUES ($1,$2,'d0c50006-0000-7000-8000-000000000001','Offer Letter',$3,'SINGLE_SIGNATURE','TEMPLATE_GENERATED',$4)`,
+        `INSERT INTO ats_documents."Document" (id, tenant_id, document_type_id, document_type_key, document_type_name, title, status, execution_mode, source_kind, created_by)
+         VALUES ($1,$2,'d0c50006-0000-7000-8000-000000000001','OFFER_LETTER','Offer Letter','Offer Letter',$3,'SINGLE_SIGNATURE','TEMPLATE_GENERATED',$4)`,
         [docId, tenant, status, randomUUID()],
       );
       await db.query(
-        `INSERT INTO documents."DocumentAssociation" (id, tenant_id, document_id, resource_type, resource_id, relationship, created_by)
+        `INSERT INTO ats_documents."DocumentAssociation" (id, tenant_id, document_id, resource_type, resource_id, relationship, created_by)
          VALUES ($1,$2,$3,'OFFER',$4,'REGARDING',$5)`,
         [randomUUID(), tenant, docId, offerId, randomUUID()],
       );

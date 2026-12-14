@@ -33,7 +33,7 @@ import { JobDomainModule } from '@aramo/job-domain';
 import { MailerModule } from '@aramo/mailer';
 import { MatchingModule } from '@aramo/matching';
 import { ObjectStorageModule, ObjectStorageService } from '@aramo/object-storage';
-import { DocumentsModule, DOCUMENT_STORAGE_PORT } from '@aramo/documents';
+import { AtsDocumentsModule, DOCUMENT_STORAGE_PORT } from '@aramo/ats-documents';
 import { SourcedTalentModule } from '@aramo/sourced-talent';
 import { OutboxPublisherModule } from '@aramo/outbox-publisher';
 import { PipelineModule } from '@aramo/pipeline';
@@ -601,7 +601,7 @@ import { PolicyStartupModule } from './policy/policy-startup.module.js';
     // DOC-1a — canonical Documents domain (scope:boundary). The
     // DOCUMENT_STORAGE_PORT binding is provided below at the composition root. Phase 4a (R-7):
     // /v1/documents, /v1/document-requirements and /v1/document-packets only.
-    DocumentsModule,
+    AtsDocumentsModule,
     // DOC-4 (R-4-7) — the executed-artifact write-back seam (source-bytes read +
     // idempotent write-back). Self-contained module (own storage + prisma).
     DocumentsEsignModule,
@@ -613,7 +613,7 @@ import { PolicyStartupModule } from './policy/policy-startup.module.js';
     // Aramo-Documents-Service-Directive-v1_0-LOCKED R-2 (Phase 4a) — the @Global template capability
     // module (TEMPLATE_CAPABILITIES / _AUDIT / _TENANT_LOGO / _TENANT_BRANDING), the platform
     // templates / types / fixed forms and the tenant fixed forms moved to apps/documents-service;
-    // DocumentsModule (above) no longer registers the template controllers either.
+    // AtsDocumentsModule (above) no longer registers the template controllers either.
     RtrQualifiedTransitionGuardModule,
     EvidenceReferenceVerifierModule,
     // Lane2-DDR §0/§6 — @Global TALENT_RECORD_EXISTENCE_READER for the Pipeline Add-Talent

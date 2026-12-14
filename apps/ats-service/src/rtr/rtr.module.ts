@@ -5,7 +5,7 @@ import {
   RenderService,
   PrismaService as DocumentsPrismaService,
   type DocumentStoragePort,
-} from '@aramo/documents';
+} from '@aramo/ats-documents';
 import {
   PdfLibDocumentRenderingAdapter,
   type DocumentRenderingPort,

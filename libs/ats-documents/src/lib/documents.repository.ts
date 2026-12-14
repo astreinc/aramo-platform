@@ -10,6 +10,11 @@ import {
   DocumentNotFoundError,
 } from './domain/errors.js';
 
+// Aramo-Documents-Service-Amendment-A3-Complete-Separation-v1_0-LOCKED A3-1 — moved from libs/documents
+// to libs/ats-documents: every read and write below is on the ATS's own schema, ats_documents. The
+// document-type catalog methods (createDocumentType / listDocumentTypes) stayed with documents-service
+// (libs/documents DocumentTypeCatalogRepository).
+//
 // DOC-1a boundary 3 — transactional write semantics.
 //
 // PO rule (2026-09-21): a real state change writes the Document row + EXACTLY
@@ -27,6 +32,12 @@ export interface DocumentAssociationInput {
 export interface CreateDocumentInput {
   tenant_id: string;
   document_type_id: string;
+  // Aramo-Documents-Service-Amendment-A3-Complete-Separation-v1_0-LOCKED A3-1 — the type is stored with
+  // the document (no FK into documents): its key (the readiness check filters on it) and its name (the
+  // Talent 360 documents card label). The caller knows them (RTR / offer constants) or resolved them
+  // through documents-service's document-type contract (the generic route).
+  document_type_key: string;
+  document_type_name: string;
   title: string;
   execution_mode: string;
   source_kind: string;
@@ -70,6 +81,8 @@ export class DocumentsRepository {
             id: documentId,
             tenant_id: input.tenant_id,
             document_type_id: input.document_type_id,
+            document_type_key: input.document_type_key,
+            document_type_name: input.document_type_name,
             title: input.title,
             status: 'DRAFT',
             execution_mode: input.execution_mode,
@@ -175,6 +188,8 @@ export class DocumentsRepository {
           id: documentId,
           tenant_id: input.tenant_id,
           document_type_id: input.document_type_id,
+          document_type_key: input.document_type_key,
+          document_type_name: input.document_type_name,
           title: input.title,
           status: 'DRAFT',
           execution_mode: input.execution_mode,
@@ -217,38 +232,6 @@ export class DocumentsRepository {
         },
       });
       return { document: await tx.document.findFirstOrThrow({ where: { id: documentId } }), reused: false };
-    });
-  }
-
-  async createDocumentType(input: {
-    tenant_id: string;
-    key: string;
-    name: string;
-    description?: string;
-    scope: string;
-    execution_mode_default: string;
-    retention_class: string;
-  }) {
-    return this.prisma.documentType.create({
-      data: {
-        id: randomUUID(),
-        tenant_id: input.tenant_id,
-        key: input.key,
-        name: input.name,
-        description: input.description ?? null,
-        scope: input.scope,
-        execution_mode_default: input.execution_mode_default,
-        retention_class: input.retention_class,
-        system_defined: false,
-      },
-    });
-  }
-
-  async listDocumentTypes(tenant_id: string) {
-    // Tenant's own types plus SYSTEM types (tenant_id IS NULL).
-    return this.prisma.documentType.findMany({
-      where: { OR: [{ tenant_id }, { tenant_id: null }], active: true },
-      orderBy: { key: 'asc' },
     });
   }
 
@@ -339,7 +322,7 @@ export class DocumentsRepository {
       where: {
         tenant_id: input.tenant_id,
         status: 'EXECUTED',
-        document_type: { key: input.document_type_key },
+        document_type_key: input.document_type_key,
         AND: input.associations.map((a) => ({
           associations: { some: { resource_type: a.resource_type, resource_id: a.resource_id, relationship: a.relationship } },
         })),
@@ -359,7 +342,7 @@ export class DocumentsRepository {
     return this.prisma.document.findMany({
       where: {
         tenant_id: input.tenant_id,
-        document_type: { key: input.document_type_key },
+        document_type_key: input.document_type_key,
         AND: input.associations.map((a) => ({
           associations: { some: { resource_type: a.resource_type, resource_id: a.resource_id, relationship: a.relationship } },
         })),
@@ -386,7 +369,7 @@ export class DocumentsRepository {
       where: {
         tenant_id: input.tenant_id,
         status: 'EXECUTED',
-        document_type: { key: input.document_type_key },
+        document_type_key: input.document_type_key,
         AND: [
           { associations: { some: { resource_type: 'REQUISITION', resource_id: input.requisition_id, relationship: 'REGARDING' } } },
           { associations: { some: { resource_type: 'TALENT', resource_id: { in: Array.from(wanted) }, relationship: 'SUBJECT' } } },
@@ -426,7 +409,7 @@ export class DocumentsRepository {
     const docs = await this.prisma.document.findMany({
       where: {
         tenant_id: input.tenant_id,
-        document_type: { key: input.document_type_key },
+        document_type_key: input.document_type_key,
         AND: [
           { associations: { some: { resource_type: 'REQUISITION', resource_id: input.requisition_id, relationship: 'REGARDING' } } },
           { associations: { some: { resource_type: 'TALENT', resource_id: { in: Array.from(wanted) }, relationship: 'SUBJECT' } } },
@@ -501,7 +484,8 @@ export class DocumentsRepository {
         status: true,
         executed_at: true,
         created_at: true,
-        document_type: { select: { key: true, name: true } },
+        document_type_key: true,
+        document_type_name: true,
         associations: {
           where: { resource_type: 'REQUISITION', relationship: 'REGARDING' },
           select: { resource_id: true },
@@ -514,8 +498,8 @@ export class DocumentsRepository {
     return docs.map((d) => ({
       id: d.id,
       title: d.title,
-      document_type_key: d.document_type.key,
-      document_type_name: d.document_type.name,
+      document_type_key: d.document_type_key,
+      document_type_name: d.document_type_name,
       status: d.status,
       executed_at: d.executed_at === null ? null : d.executed_at.toISOString(),
       created_at: d.created_at.toISOString(),
@@ -650,6 +634,7 @@ export class DocumentsRepository {
   async ensureRequirement(input: {
     tenant_id: string;
     document_type_id: string;
+    document_type_key: string;
     resource_type: string;
     resource_id: string;
     created_by: string;
@@ -661,6 +646,7 @@ export class DocumentsRepository {
         id: randomUUID(),
         tenant_id: input.tenant_id,
         document_type_id: input.document_type_id,
+        document_type_key: input.document_type_key,
         resource_type: input.resource_type,
         resource_id: input.resource_id,
         status: 'UNSATISFIED',

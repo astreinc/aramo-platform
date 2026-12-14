@@ -10266,6 +10266,478 @@ paths:
           $ref: 'common.yaml#/components/responses/NotFound'
       security:
         - BearerAuth: []
+  /v1/documents:
+    post:
+      operationId: createDocument
+      summary: Create a document.
+      description: |
+        Creates a canonical document (status DRAFT) with optional business
+        associations. Supports the canonical idempotency pattern via the
+        optional `Idempotency-Key` header. Requires `document:create`.
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: false
+          description: Optional idempotency key. A replay with a different body is a 409.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateDocumentRequest'
+      responses:
+        '201':
+          description: The created (or idempotently replayed) document.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Document'
+        '400':
+          $ref: '#/components/responses/DocumentsBadRequest'
+        '409':
+          $ref: '#/components/responses/DocumentsConflict'
+    get:
+      operationId: listDocuments
+      summary: List documents for the tenant.
+      description: Returns the tenant's documents, newest first. Requires `document:read`.
+      responses:
+        '200':
+          description: The list of documents.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Document'
+  /v1/documents/{id}:
+    get:
+      operationId: getDocument
+      summary: Get a document by id.
+      description: Returns a tenant-scoped document. A cross-tenant id is a 404. Requires `document:read`.
+      parameters:
+        - $ref: '#/components/parameters/DocumentId'
+      responses:
+        '200':
+          description: The document.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Document'
+        '404':
+          $ref: '#/components/responses/DocumentsNotFound'
+  /v1/documents/{id}/prepare:
+    post:
+      operationId: prepareDocument
+      summary: Prepare a document (DRAFT to PREPARED).
+      description: |
+        Transitions a DRAFT document to PREPARED. A no-op on an already-PREPARED
+        document. Any other source state is a 409. Requires `document:create`.
+      parameters:
+        - $ref: '#/components/parameters/DocumentId'
+      responses:
+        '200':
+          description: The prepared document.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Document'
+        '404':
+          $ref: '#/components/responses/DocumentsNotFound'
+        '409':
+          $ref: '#/components/responses/DocumentsConflict'
+  /v1/documents/{id}/associations:
+    post:
+      operationId: addDocumentAssociation
+      summary: Associate a document with a business resource.
+      description: Adds a controlled-vocabulary association. Requires `document:create`.
+      parameters:
+        - $ref: '#/components/parameters/DocumentId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateAssociationRequest'
+      responses:
+        '201':
+          description: The created association.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DocumentAssociation'
+        '400':
+          $ref: '#/components/responses/DocumentsBadRequest'
+        '404':
+          $ref: '#/components/responses/DocumentsNotFound'
+  /v1/documents/{id}/events:
+    get:
+      operationId: listDocumentEvents
+      summary: List a document's append-only lifecycle events.
+      description: Returns the document's events in chronological order. Requires `document:read`.
+      parameters:
+        - $ref: '#/components/parameters/DocumentId'
+      responses:
+        '200':
+          description: The document's events.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/DocumentEvent'
+        '404':
+          $ref: '#/components/responses/DocumentsNotFound'
+  /v1/documents/{id}/artifacts:
+    get:
+      operationId: listDocumentArtifacts
+      summary: List a document's artifacts (optionally filtered to a specific role).
+      description: >
+        Returns the document's stored artifacts. Requires `document:read`. The optional
+        `role` query filter resolves a SPECIFIC artifact role (e.g. EXECUTED vs
+        EXECUTION_CERTIFICATE) rather than the undifferentiated collection.
+      parameters:
+        - $ref: '#/components/parameters/DocumentId'
+        - name: role
+          in: query
+          required: false
+          description: Filter to a single artifact role.
+          schema:
+            type: string
+            enum: [TEMPLATE_SOURCE, SOURCE_UPLOAD, RENDERED_UNSIGNED, EXECUTED, EXECUTION_CERTIFICATE, PREVIEW, ATTACHMENT]
+      responses:
+        '200':
+          description: The document's artifacts.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/DocumentArtifact'
+        '404':
+          $ref: '#/components/responses/DocumentsNotFound'
+  /v1/document-requirements:
+    post:
+      operationId: createDocumentRequirement
+      summary: Create a document requirement.
+      description: Creates an UNSATISFIED requirement bound to a business resource. Requires `document_requirement:manage`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateRequirementRequest'
+      responses:
+        '201':
+          description: The created requirement.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DocumentRequirement'
+        '400':
+          $ref: '#/components/responses/DocumentsBadRequest'
+    get:
+      operationId: listDocumentRequirements
+      summary: List document requirements (optionally filtered by resource).
+      description: Requires `document_requirement:read`.
+      parameters:
+        - name: resource_type
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: resource_id
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: The requirements.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/DocumentRequirement'
+  /v1/document-requirements/{id}/check:
+    get:
+      operationId: checkDocumentRequirement
+      summary: Read a requirement's satisfaction verdict.
+      description: |
+        Read-only verdict, determined INDEPENDENTLY of any business transition.
+        Requires `document_requirement:read`.
+      parameters:
+        - $ref: '#/components/parameters/DocumentId'
+      responses:
+        '200':
+          description: The verdict.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RequirementVerdict'
+        '404':
+          $ref: '#/components/responses/DocumentsNotFound'
+  /v1/document-requirements/{id}/satisfy:
+    post:
+      operationId: satisfyDocumentRequirement
+      summary: Satisfy a requirement by linking a document.
+      description: Requires `document_requirement:manage`.
+      parameters:
+        - $ref: '#/components/parameters/DocumentId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SatisfyRequirementRequest'
+      responses:
+        '200':
+          description: The satisfied requirement.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DocumentRequirement'
+        '404':
+          $ref: '#/components/responses/DocumentsNotFound'
+        '409':
+          $ref: '#/components/responses/DocumentsConflict'
+  /v1/document-requirements/{id}/waive:
+    post:
+      operationId: waiveDocumentRequirement
+      summary: Waive a requirement.
+      description: The waiver authority. Requires `document_requirement:manage`.
+      parameters:
+        - $ref: '#/components/parameters/DocumentId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WaiveRequirementRequest'
+      responses:
+        '200':
+          description: The waived requirement.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DocumentRequirement'
+        '404':
+          $ref: '#/components/responses/DocumentsNotFound'
+        '409':
+          $ref: '#/components/responses/DocumentsConflict'
+  /v1/document-packets:
+    post:
+      operationId: createDocumentPacket
+      summary: Create a document packet (a grouping of documents).
+      description: A packet groups documents; it does not own their business state. Requires `document:create`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreatePacketRequest'
+      responses:
+        '201':
+          description: The created packet.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DocumentPacket'
+        '400':
+          $ref: '#/components/responses/DocumentsBadRequest'
+    get:
+      operationId: listDocumentPackets
+      summary: List document packets for the tenant.
+      description: Requires `document:read`.
+      responses:
+        '200':
+          description: The packets with their items.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/DocumentPacket'
+  /v1/document-packets/{id}:
+    get:
+      operationId: getDocumentPacket
+      summary: Get a document packet with its items.
+      description: Requires `document:read`.
+      parameters:
+        - $ref: '#/components/parameters/DocumentId'
+      responses:
+        '200':
+          description: The packet.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DocumentPacket'
+        '404':
+          $ref: '#/components/responses/DocumentsNotFound'
+  /v1/document-packets/{id}/items:
+    post:
+      operationId: addDocumentPacketItem
+      summary: Add a document to a packet.
+      description: Requires `document:create`.
+      parameters:
+        - $ref: '#/components/parameters/DocumentId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddPacketItemRequest'
+      responses:
+        '201':
+          description: The created packet item.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DocumentPacketItem'
+        '400':
+          $ref: '#/components/responses/DocumentsBadRequest'
+        '404':
+          $ref: '#/components/responses/DocumentsNotFound'
+  /v1/documents/revisions/{id}/source:
+    get:
+      operationId: getRevisionSource
+      summary: Source PDF bytes (base64) for a frozen revision — pulled by sign-service for executed-document production and the signer document view (DOC-4).
+      description: >
+        Service-to-service read callable ONLY by sign-service (ES-2). Every request carries
+        `X-Aramo-Esign-S2S-Timestamp` (unix seconds) and `X-Aramo-Esign-S2S-Signature`:
+        base64 HMAC-SHA256, keyed by the shared E-Sign secret, over the newline-joined
+        canonical string `aramo-sign-s2s-v1`, the upper-case method, the exact request path,
+        the normalized query (pairs sorted by key, each component percent-encoded, joined by
+        `&`; a repeated key is rejected) and the timestamp. The tag domain-separates it from
+        the lifecycle-webhook signature. Core verifies it in constant time within ±300s. It
+        authenticates the caller only; it is not a signer authorization. Residual: an
+        identical captured request is replayable inside the window (no nonce store).
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: tenant_id
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: X-Aramo-Esign-S2S-Timestamp
+          in: header
+          required: true
+          description: Unix epoch seconds when the request was signed. Rejected if outside ±300s of now.
+          schema:
+            type: string
+        - name: X-Aramo-Esign-S2S-Signature
+          in: header
+          required: true
+          description: base64(HMAC-SHA256(secret, canonical aramo-sign-s2s-v1 string)).
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The base64 source PDF.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [revision_id, source_base64]
+                properties:
+                  revision_id: { type: string, format: uuid }
+                  source_base64: { type: string }
+        '400':
+          $ref: '#/components/responses/DocumentsBadRequest'
+        '401':
+          description: Missing, malformed, stale or invalid sign-service request signature (AUTH_REQUIRED).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DocumentsErrorResponse'
+        '404':
+          $ref: '#/components/responses/DocumentsNotFound'
+        '503':
+          description: sign-service request authentication is not configured (ESIGN_SERVICE_AUTH_UNAVAILABLE); fails closed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DocumentsErrorResponse'
+  /v1/integrations/sign/events:
+    post:
+      operationId: receiveEsignLifecycleEvent
+      summary: Canonical E-Sign → Core lifecycle-event webhook receiver (Independent-Digital-Signature-Platform Directive §9).
+      description: >
+        Consumer-owned, authenticated receiver for GENERIC E-Sign lifecycle events. The E-Sign
+        platform delivers each event with two headers: `X-Aramo-Esign-Timestamp` (unix seconds)
+        and `X-Aramo-Esign-Signature` (base64 HMAC-SHA256 over the string `{timestamp}.{raw
+        request body}`, keyed by the shared webhook secret). Core verifies the signature and a
+        bounded timestamp window (±300s) before processing, then interprets the event
+        idempotently (dedup by `event_id`). Delivery is at-least-once; a 2xx is returned ONLY
+        after durable acceptance. This is the canonical (and only) E-Sign → Core callback; the
+        transitional `/v1/documents/esign-writeback` HTTP endpoint was retired in ES-2.
+      parameters:
+        - name: X-Aramo-Esign-Timestamp
+          in: header
+          required: true
+          description: Unix epoch seconds when the event was signed. Rejected if outside ±300s of now.
+          schema:
+            type: string
+        - name: X-Aramo-Esign-Signature
+          in: header
+          required: true
+          description: base64(HMAC-SHA256(secret, "{timestamp}.{raw body}")).
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [event_id, event_type, event_version, occurred_at, tenant_id, envelope_id, correlation_id]
+              properties:
+                event_id: { type: string, description: Stable across every delivery retry (the durable outbox row id). }
+                event_type: { type: string, description: 'Generic signing fact, e.g. sign.envelope.executed.v1.' }
+                event_version: { type: integer }
+                occurred_at: { type: string, format: date-time }
+                tenant_id: { type: string, format: uuid }
+                envelope_id: { type: string, format: uuid }
+                correlation_id: { type: string }
+                artifact_refs:
+                  type: object
+                  description: Identifier-only references (no bytes/PII).
+                  properties:
+                    executed_document_ids:
+                      type: array
+                      items: { type: string, format: uuid }
+                    has_certificate: { type: boolean }
+      responses:
+        '200':
+          description: Event durably accepted (or acknowledged-and-ignored for a non-completion event).
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [received]
+                properties:
+                  received: { type: boolean }
+                  event_id: { type: string }
+                  ignored: { type: boolean }
+        '400':
+          $ref: '#/components/responses/DocumentsBadRequest'
+        '401':
+          description: Missing, stale, or invalid signature.
+        '422':
+          $ref: '#/components/responses/DocumentsBadRequest'
+        '503':
+          description: Webhook verification is not provisioned (signing secret unset).
 
 components:
   securitySchemes:
@@ -10326,6 +10798,38 @@ components:
         HMAC-SHA256 signature (format `v0=<hex>`) over `v0:{timestamp}:{raw body}`, computed
         and sent by Zoom. Not a secret — the signing secret is resolved server-side from an
         opaque reference and never documented. Paired with the `x-zm-request-timestamp` header.
+
+  # Documents Amendment A3-8 — the ATS-owned Documents operations (moved from documents.yaml) use
+  # these local copies; documents.yaml keeps its own. Prefixed so they never shadow the
+  # common.yaml responses/ErrorResponse that the rest of this spec references.
+  parameters:
+    DocumentId:
+      name: id
+      in: path
+      required: true
+      description: The document id (UUID).
+      schema:
+        type: string
+        format: uuid
+  responses:
+    DocumentsBadRequest:
+      description: The request failed validation.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/DocumentsErrorResponse'
+    DocumentsNotFound:
+      description: The document was not found in the caller's tenant.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/DocumentsErrorResponse'
+    DocumentsConflict:
+      description: An illegal transition or an idempotency-key conflict.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/DocumentsErrorResponse'
 
   schemas:
     CreateScreeningSessionRequest:
@@ -16332,3 +16836,340 @@ components:
         contact_kind:
           type: [string, 'null']
           enum: [PERSON, FUNCTIONAL_MAILBOX, null]
+
+    # Documents Amendment A3-8 — ATS-owned Documents schemas (moved from documents.yaml).
+    DocumentsErrorResponse:
+      type: object
+      additionalProperties: false
+      description: The canonical Aramo error envelope.
+      required:
+        - code
+        - message
+      properties:
+        code:
+          type: string
+          description: The stable error code.
+        message:
+          type: string
+          description: A human-readable message.
+    AddPacketItemRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - document_id
+        - sequence
+      properties:
+        document_id:
+          type: string
+          format: uuid
+        sequence:
+          type: integer
+        required:
+          type: boolean
+    CreateAssociationRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - resource_type
+        - resource_id
+        - relationship
+      properties:
+        resource_type:
+          type: string
+          enum: [TALENT, REQUISITION, COMPANY, SUBMITTAL, OFFER, PLACEMENT, PURCHASE_ORDER, TENANT_ORGANIZATION, CONTACT]
+        resource_id:
+          type: string
+          format: uuid
+        relationship:
+          type: string
+          enum: [SUBJECT, REGARDING, CLIENT, SUPPORTS, OWNER, ISSUER, COUNTERPARTY]
+    CreateDocumentRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - document_type_id
+        - title
+        - execution_mode
+        - source_kind
+      properties:
+        document_type_id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        execution_mode:
+          type: string
+          enum: [NO_SIGNATURE, ACKNOWLEDGEMENT, SINGLE_SIGNATURE, MULTI_SIGNATURE]
+        source_kind:
+          type: string
+          enum: [TEMPLATE_GENERATED, UPLOADED, EXTERNAL_IMPORT]
+        associations:
+          type: array
+          items:
+            $ref: '#/components/schemas/CreateAssociationRequest'
+    CreatePacketRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - packet_type
+        - title
+      properties:
+        packet_type:
+          type: string
+        title:
+          type: string
+    CreateRequirementRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - document_type_id
+        - resource_type
+        - resource_id
+      properties:
+        document_type_id:
+          type: string
+          format: uuid
+        resource_type:
+          type: string
+        resource_id:
+          type: string
+          format: uuid
+        relationship:
+          type: string
+    Document:
+      type: object
+      additionalProperties: false
+      description: The canonical business document aggregate.
+      required:
+        - id
+        - tenant_id
+        - document_type_id
+        - title
+        - status
+        - execution_mode
+        - source_kind
+      properties:
+        id:
+          type: string
+          format: uuid
+        tenant_id:
+          type: string
+          format: uuid
+        document_type_id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        status:
+          type: string
+          enum: [DRAFT, PREPARED, EXECUTION_PENDING, EXECUTED, VOIDED, EXPIRED, ARCHIVED]
+        execution_mode:
+          type: string
+          enum: [NO_SIGNATURE, ACKNOWLEDGEMENT, SINGLE_SIGNATURE, MULTI_SIGNATURE]
+        source_kind:
+          type: string
+          enum: [TEMPLATE_GENERATED, UPLOADED, EXTERNAL_IMPORT]
+        current_revision_id:
+          type: [string, 'null']
+          format: uuid
+        prepared_at:
+          type: [string, 'null']
+          format: date-time
+    DocumentArtifact:
+      type: object
+      additionalProperties: false
+      description: An immutable stored document artifact.
+      required:
+        - id
+        - revision_id
+        - document_id
+        - artifact_role
+        - sha256
+      properties:
+        id:
+          type: string
+          format: uuid
+        revision_id:
+          type: string
+          format: uuid
+        document_id:
+          type: string
+          format: uuid
+        artifact_role:
+          type: string
+        sha256:
+          type: string
+    DocumentAssociation:
+      type: object
+      additionalProperties: false
+      description: A polymorphic link from a document to a business resource.
+      required:
+        - id
+        - document_id
+        - resource_type
+        - resource_id
+        - relationship
+      properties:
+        id:
+          type: string
+          format: uuid
+        document_id:
+          type: string
+          format: uuid
+        resource_type:
+          type: string
+        resource_id:
+          type: string
+          format: uuid
+        relationship:
+          type: string
+    DocumentEvent:
+      type: object
+      additionalProperties: false
+      description: An append-only document lifecycle event.
+      required:
+        - id
+        - document_id
+        - event_type
+        - actor_type
+        - occurred_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        document_id:
+          type: string
+          format: uuid
+        event_type:
+          type: string
+        actor_type:
+          type: string
+          enum: [USER, SYSTEM]
+        occurred_at:
+          type: string
+          format: date-time
+    DocumentPacket:
+      type: object
+      additionalProperties: false
+      description: A grouping of documents into one logical business package (DOC-2).
+      required:
+        - id
+        - tenant_id
+        - packet_type
+        - title
+        - status
+      properties:
+        id:
+          type: string
+          format: uuid
+        tenant_id:
+          type: string
+          format: uuid
+        packet_type:
+          type: string
+        title:
+          type: string
+        status:
+          type: string
+          enum: [OPEN, COMPLETED, CANCELLED]
+        completed_at:
+          type: [string, 'null']
+          format: date-time
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/DocumentPacketItem'
+    DocumentPacketItem:
+      type: object
+      additionalProperties: false
+      description: A document's membership in a packet (grouping only).
+      required:
+        - id
+        - packet_id
+        - document_id
+        - sequence
+      properties:
+        id:
+          type: string
+          format: uuid
+        packet_id:
+          type: string
+          format: uuid
+        document_id:
+          type: string
+          format: uuid
+        sequence:
+          type: integer
+        required:
+          type: boolean
+    DocumentRequirement:
+      type: object
+      additionalProperties: false
+      description: The generic requirement bridge (R12). Satisfaction is independent of business transitions.
+      required:
+        - id
+        - tenant_id
+        - document_type_id
+        - resource_type
+        - resource_id
+        - status
+      properties:
+        id:
+          type: string
+          format: uuid
+        tenant_id:
+          type: string
+          format: uuid
+        document_type_id:
+          type: string
+          format: uuid
+        resource_type:
+          type: string
+        resource_id:
+          type: string
+          format: uuid
+        relationship:
+          type: [string, 'null']
+        status:
+          type: string
+          enum: [UNSATISFIED, SATISFIED, WAIVED]
+        satisfied_by_document_id:
+          type: [string, 'null']
+          format: uuid
+    RequirementVerdict:
+      type: object
+      additionalProperties: false
+      description: A read-only requirement satisfaction verdict.
+      required:
+        - requirement_id
+        - satisfied
+        - status
+      properties:
+        requirement_id:
+          type: string
+          format: uuid
+        satisfied:
+          type: boolean
+        status:
+          type: string
+          enum: [UNSATISFIED, SATISFIED, WAIVED]
+        satisfied_by_document_id:
+          type: [string, 'null']
+          format: uuid
+    SatisfyRequirementRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - document_id
+      properties:
+        document_id:
+          type: string
+          format: uuid
+    WaiveRequirementRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - reason
+      properties:
+        reason:
+          type: string

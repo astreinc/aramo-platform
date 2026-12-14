@@ -1,16 +1,11 @@
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
-import { ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
+import { ARAMO_POSTGRES_TEST_IMAGE, resolveDocumentsWithAtsDocumentsMigrations } from '@aramo/common';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import {
-  DocumentsRepository,
-  DocumentIdempotencyService,
-  RenderService,
-  PrismaService as DocumentsPrismaService,
-} from '@aramo/documents';
+import { DocumentsRepository, DocumentIdempotencyService, RenderService, PrismaService as DocumentsPrismaService } from '@aramo/ats-documents';
 import { type SignatureProviderPort } from '@aramo/documents-contracts';
 import {
   OfferRepository,
@@ -44,9 +39,10 @@ const SCOPES = ['offer:create', 'offer:transition'];
 let ctr = 0;
 const uuid = (): string => `00000000-0000-7000-8000-${(++ctr).toString(16).padStart(12, '0')}`;
 
+// Documents Amendment A3-1 — the documents schema + the ATS's ats_documents schema (with its consent
+// prerequisites), from the ONE shared set.
 function documentsMigrations(): string[] {
-  const dir = resolve(ROOT, 'libs/documents/prisma/migrations');
-  return readdirSync(dir).filter((n) => /^\d/.test(n)).sort().map((n) => resolve(dir, n, 'migration.sql'));
+  return resolveDocumentsWithAtsDocumentsMigrations(ROOT);
 }
 const OFFER_MIGS = [
   'libs/placement/prisma/migrations/20260824120000_init_offer_model/migration.sql',
@@ -98,7 +94,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('DOC-6 offer-docum
           ? {}
           : { signature_fields: [{ field_type: 'SIGNATURE', page_number: 0, x: 72, y: 100, width: 150, height: 30 }, { field_type: 'SIGN_DATE', page_number: 0, x: 408, y: 100, width: 120, height: 30 }] };
       await admin.query(
-        `INSERT INTO "documents"."DocumentRevision" (id, tenant_id, document_id, revision_number, status, content_sha256, created_by, frozen_at, render_manifest)
+        `INSERT INTO "ats_documents"."DocumentRevision" (id, tenant_id, document_id, revision_number, status, content_sha256, created_by, frozen_at, render_manifest)
          VALUES ($1,$2,$3,1,'FROZEN',$4,$5,now(),$6::jsonb)`,
         [revisionId, args.tenant_id, args.document_id, sha, args.actor_id, JSON.stringify(manifest)],
       );
@@ -156,7 +152,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('DOC-6 offer-docum
     // request → the OFFER_LETTER Document + the three associations.
     const { document_id } = await orchestrator.request({ tenant_id: TENANT, offer_id: offer.id, created_by: ACTOR, requestId: uuid() });
     const doc = await admin.query(
-      `SELECT document_type_id, status FROM "documents"."Document" WHERE id=$1 AND tenant_id=$2`,
+      `SELECT document_type_id, status FROM "ats_documents"."Document" WHERE id=$1 AND tenant_id=$2`,
       [document_id, TENANT],
     );
     expect(doc.rows).toHaveLength(1);
@@ -164,7 +160,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('DOC-6 offer-docum
     expect(doc.rows[0].status).toBe('DRAFT');
 
     const assoc = await admin.query(
-      `SELECT resource_type, resource_id, relationship FROM "documents"."DocumentAssociation" WHERE document_id=$1 ORDER BY resource_type`,
+      `SELECT resource_type, resource_id, relationship FROM "ats_documents"."DocumentAssociation" WHERE document_id=$1 ORDER BY resource_type`,
       [document_id],
     );
     const set = assoc.rows.map((r) => `${r.resource_type}/${r.relationship}:${r.resource_id}`);
@@ -186,7 +182,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('DOC-6 offer-docum
     // The signer was resolved server-side from the Offer's talent (never client-supplied).
     expect(talent.findById).toHaveBeenCalledWith({ tenant_id: TENANT, id: offer.talent_record_id });
 
-    const prepared = await admin.query(`SELECT status FROM "documents"."Document" WHERE id=$1`, [document_id]);
+    const prepared = await admin.query(`SELECT status FROM "ats_documents"."Document" WHERE id=$1`, [document_id]);
     expect(prepared.rows[0].status).toBe('PREPARED');
 
     // PL-1 — the Offer's governed state is BYTE-UNCHANGED across request→send.

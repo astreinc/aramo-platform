@@ -7,9 +7,9 @@ import {
   type DocumentRenderingPort,
   type RenderModel,
 } from '@aramo/documents-rendering';
+import { DOCUMENT_STORAGE_PORT, type DocumentStoragePort } from '@aramo/documents-contracts';
 
 import { PrismaService } from './prisma/prisma.service.js';
-import { DOCUMENT_STORAGE_PORT, type DocumentStoragePort } from './storage/document-storage.port.js';
 import { DocumentNotFoundError } from './domain/errors.js';
 
 // DOC-2 boundary 5 — render orchestration. Ties the DocumentRenderingPort

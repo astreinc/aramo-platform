@@ -1,7 +1,7 @@
 import { Controller, Post, Req, Res } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { RequestId } from '@aramo/common';
-import { ExecutedArtifactHashMismatchError } from '@aramo/documents';
+import { ExecutedArtifactHashMismatchError } from '@aramo/ats-documents';
 
 import { EsignWriteBackOrchestrator } from '../../documents/esign-writeback.js';
 import { EsignSigningEndedRecorder, signingEndedStatusFor } from '../../documents/esign-signing-ended.js';

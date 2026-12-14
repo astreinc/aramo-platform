@@ -1,13 +1,13 @@
 import { randomUUID } from 'node:crypto';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
-import { ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
+import { ARAMO_POSTGRES_TEST_IMAGE, resolveDocumentsWithAtsDocumentsMigrations } from '@aramo/common';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { DocumentsRepository, DocumentIdempotencyService, PrismaService } from '../index.js';
+import { DocumentsRepository, DocumentIdempotencyService, PrismaService, RIGHT_TO_REPRESENT_DOCUMENT_TYPE } from '../index.js';
 
 // DOC-5 B1 — the RIGHT_TO_REPRESENT SYSTEM-type seed + the PL-1 same-document
 // executed-RTR readiness predicate on real Postgres 17.
@@ -15,9 +15,10 @@ import { DocumentsRepository, DocumentIdempotencyService, PrismaService } from '
 const ROOT = resolve(__dirname, '../../../..');
 const RTR_TYPE_ID = 'd0c50005-0000-7000-8000-000000000001';
 
+// Documents Amendment A3-1 — the documents schema + the ATS's ats_documents schema (with its consent
+// prerequisites), from the ONE shared set.
 function documentsMigrations(): string[] {
-  const dir = resolve(ROOT, 'libs/documents/prisma/migrations');
-  return readdirSync(dir).filter((n) => /^\d/.test(n)).sort().map((n) => resolve(dir, n, 'migration.sql'));
+  return resolveDocumentsWithAtsDocumentsMigrations(ROOT);
 }
 
 describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('DOC-5 RTR readiness — real Postgres 17', () => {
@@ -34,15 +35,15 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('DOC-5 RTR readine
   async function makeDoc(status: string): Promise<string> {
     const id = randomUUID();
     await db.query(
-      `INSERT INTO "documents"."Document" (id, tenant_id, document_type_id, title, created_by, status, execution_mode, source_kind)
-       VALUES ($1,$2,$3,'RTR',$4,$5,'SINGLE_SIGNATURE','TEMPLATE_GENERATED')`,
-      [id, TENANT, RTR_TYPE_ID, ACTOR, status],
+      `INSERT INTO "ats_documents"."Document" (id, tenant_id, document_type_id, document_type_key, document_type_name, title, created_by, status, execution_mode, source_kind)
+       VALUES ($1,$2,$3,$6,$7,'RTR',$4,$5,'SINGLE_SIGNATURE','TEMPLATE_GENERATED')`,
+      [id, TENANT, RTR_TYPE_ID, ACTOR, status, RIGHT_TO_REPRESENT_DOCUMENT_TYPE.key, RIGHT_TO_REPRESENT_DOCUMENT_TYPE.name],
     );
     return id;
   }
   async function assoc(documentId: string, resource_type: string, resource_id: string, relationship: string): Promise<void> {
     await db.query(
-      `INSERT INTO "documents"."DocumentAssociation" (id, tenant_id, document_id, resource_type, resource_id, relationship, created_by)
+      `INSERT INTO "ats_documents"."DocumentAssociation" (id, tenant_id, document_id, resource_type, resource_id, relationship, created_by)
        VALUES ($1,$2,$3,$4,$5,$6,$7)`,
       [randomUUID(), TENANT, documentId, resource_type, resource_id, relationship, ACTOR],
     );
@@ -83,6 +84,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('DOC-5 RTR readine
     expect(r.rows[0].scope).toBe('SYSTEM');
     expect(r.rows[0].system_defined).toBe(true);
     expect(r.rows[0].execution_mode_default).toBe('SINGLE_SIGNATURE');
+    // A3-1 — the id the ATS stores with each RTR is the seeded row's id.
+    expect(RIGHT_TO_REPRESENT_DOCUMENT_TYPE.id).toBe(RTR_TYPE_ID);
   });
 
   it('PL-1: satisfied only when ONE executed RTR carries BOTH the talent + requisition associations', async () => {
@@ -137,9 +140,9 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('DOC-5 RTR readine
 
   it('ensureRequirement creates an UNSATISFIED RTR requirement, idempotently', async () => {
     const reqId = randomUUID();
-    const a = await repo.ensureRequirement({ tenant_id: TENANT, document_type_id: RTR_TYPE_ID, resource_type: 'REQUISITION', resource_id: reqId, created_by: ACTOR });
+    const a = await repo.ensureRequirement({ tenant_id: TENANT, document_type_id: RTR_TYPE_ID, document_type_key: RIGHT_TO_REPRESENT_DOCUMENT_TYPE.key, resource_type: 'REQUISITION', resource_id: reqId, created_by: ACTOR });
     expect(a.status).toBe('UNSATISFIED');
-    const b = await repo.ensureRequirement({ tenant_id: TENANT, document_type_id: RTR_TYPE_ID, resource_type: 'REQUISITION', resource_id: reqId, created_by: ACTOR });
+    const b = await repo.ensureRequirement({ tenant_id: TENANT, document_type_id: RTR_TYPE_ID, document_type_key: RIGHT_TO_REPRESENT_DOCUMENT_TYPE.key, resource_type: 'REQUISITION', resource_id: reqId, created_by: ACTOR });
     expect(b.id).toBe(a.id); // idempotent — no duplicate
     const found = await repo.findRequirement({ tenant_id: TENANT, document_type_id: RTR_TYPE_ID, resource_type: 'REQUISITION', resource_id: reqId });
     expect(found?.id).toBe(a.id);

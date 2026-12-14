@@ -3,8 +3,9 @@ import { AramoError } from '@aramo/common';
 import {
   DocumentsRepository,
   DocumentNotFoundError,
+  RIGHT_TO_REPRESENT_DOCUMENT_TYPE,
   type DocumentStoragePort,
-} from '@aramo/documents';
+} from '@aramo/ats-documents';
 import { TalentRecordRepository } from '@aramo/talent-record';
 import { RequisitionRepository } from '@aramo/requisition';
 import { PipelineRepository } from '@aramo/pipeline';
@@ -223,6 +224,9 @@ export class RtrOrchestratorService {
     const { document_id } = await this.signing.prepare({
       tenant_id: input.tenant_id,
       document_type_id: RIGHT_TO_REPRESENT_TYPE_ID,
+      // Documents Amendment A3-1 — the RTR type's key and name, stored with the document.
+      document_type_key: RIGHT_TO_REPRESENT_DOCUMENT_TYPE.key,
+      document_type_name: RIGHT_TO_REPRESENT_DOCUMENT_TYPE.name,
       // PO ruling 3 — the admin's (bound) document title; fallback only when blank.
       title: rtrTitleOrFallback(model.title),
       execution_mode: 'SINGLE_SIGNATURE',
@@ -245,6 +249,7 @@ export class RtrOrchestratorService {
     await this.documents.ensureRequirement({
       tenant_id: input.tenant_id,
       document_type_id: RIGHT_TO_REPRESENT_TYPE_ID,
+      document_type_key: RIGHT_TO_REPRESENT_DOCUMENT_TYPE.key,
       resource_type: 'REQUISITION',
       resource_id: input.requisition_id,
       created_by: input.created_by,

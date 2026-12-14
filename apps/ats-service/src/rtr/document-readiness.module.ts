@@ -3,7 +3,7 @@ import {
   DocumentIdempotencyService,
   DocumentsRepository,
   PrismaService as DocumentsPrismaService,
-} from '@aramo/documents';
+} from '@aramo/ats-documents';
 import { RequisitionModule, RequisitionRepository } from '@aramo/requisition';
 
 import { ClientSubmittalPolicyModule } from '../client-submittal-policy/client-submittal-policy.module.js';

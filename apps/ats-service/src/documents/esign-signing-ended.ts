@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { DocumentsRepository } from '@aramo/documents';
+import { DocumentsRepository } from '@aramo/ats-documents';
 import { SignatureRoutingRepository } from '@aramo/signature-routing';
 
 // Pipeline & RTR Recon Remediation Directive v1.0 §2 R2 (DEF-12; RTR-TEMPLATE-1 §18) — Aramo Sign

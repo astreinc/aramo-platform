@@ -6,7 +6,7 @@ import { ClientSelectionModule } from '@aramo/client-selection';
 import { CommunicationsModule } from '@aramo/communications';
 import { CompanyModule } from '@aramo/company';
 import { ConsentModule } from '@aramo/consent';
-import { DocumentsModule } from '@aramo/documents';
+import { AtsDocumentsModule } from '@aramo/ats-documents';
 import { EntitlementModule } from '@aramo/entitlement';
 import { IdentityCoreModule } from '@aramo/identity';
 import { ObjectStorageModule, ObjectStorageService } from '@aramo/object-storage';
@@ -50,7 +50,7 @@ import { TalentEducationModule } from './talent-education.module.js';
     CommunicationsModule,
     ActivityModule,
     TaskModule,
-    DocumentsModule,
+    AtsDocumentsModule,
     ConsentModule,
     IdentityCoreModule,
     TalentExtractionModule,

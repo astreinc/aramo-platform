@@ -6,7 +6,7 @@ import { EntitlementModule } from '@aramo/entitlement';
 import { PipelineModule } from '@aramo/pipeline';
 import { ClientSelectionModule } from '@aramo/client-selection';
 import { SubmittalModule } from '@aramo/submittal';
-import { DocumentsModule } from '@aramo/documents';
+import { AtsDocumentsModule } from '@aramo/ats-documents';
 
 import { DocumentReadinessModule } from '../rtr/document-readiness.module.js';
 import { OfferModule } from '../offer/offer.module.js';
@@ -35,7 +35,7 @@ import { TalentJourneyReadService } from './talent-journey-read.service.js';
     PreStartRequirementModule,
     // §6.7 — exports DocumentsRepository; the composer reads the offer-letter Document.status
     // (write-back authoritative) for the opt-in offer_document signal. Read-only; no write model.
-    DocumentsModule,
+    AtsDocumentsModule,
     // DOC-TEMPLATE-ADMIN-RTR-1 (§31-32) — exports DocumentReadinessGate; the composer
     // reuses it to gate `mark_qualified` availability against the one RTR predicate.
     DocumentReadinessModule,

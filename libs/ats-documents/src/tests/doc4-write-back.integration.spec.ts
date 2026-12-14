@@ -1,9 +1,9 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
-import { ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
+import { ARAMO_POSTGRES_TEST_IMAGE, resolveDocumentsWithAtsDocumentsMigrations } from '@aramo/common';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
@@ -23,9 +23,10 @@ import {
 
 const ROOT = resolve(__dirname, '../../../..');
 
+// Documents Amendment A3-1 — the documents schema + the ATS's ats_documents schema (with its consent
+// prerequisites), from the ONE shared set.
 function documentsMigrations(): string[] {
-  const dir = resolve(ROOT, 'libs/documents/prisma/migrations');
-  return readdirSync(dir).filter((n) => /^\d/.test(n)).sort().map((n) => resolve(dir, n, 'migration.sql'));
+  return resolveDocumentsWithAtsDocumentsMigrations(ROOT);
 }
 
 class FakeStorage implements DocumentStoragePort {
@@ -55,20 +56,21 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('DOC-4 Documents w
 
   async function seedDocument(): Promise<{ documentId: string; revisionId: string }> {
     const typeId = randomUUID();
+    const typeKey = `RTR_${typeId.slice(0, 8)}`;
     await db.query(
       `INSERT INTO "documents"."DocumentType" (id, tenant_id, key, name, scope, execution_mode_default, retention_class)
        VALUES ($1, NULL, $2, 'RTR', 'SYSTEM', 'SINGLE_SIGNATURE', 'CONTRACT_RECORD')`,
-      [typeId, `RTR_${typeId.slice(0, 8)}`],
+      [typeId, typeKey],
     );
     const documentId = randomUUID();
     await db.query(
-      `INSERT INTO "documents"."Document" (id, tenant_id, document_type_id, title, created_by, status, execution_mode, source_kind)
-       VALUES ($1,$2,$3,'Offer',$4,'EXECUTION_PENDING','SINGLE_SIGNATURE','TEMPLATE_GENERATED')`,
-      [documentId, TENANT, typeId, ACTOR],
+      `INSERT INTO "ats_documents"."Document" (id, tenant_id, document_type_id, document_type_key, document_type_name, title, created_by, status, execution_mode, source_kind)
+       VALUES ($1,$2,$3,$5,'RTR','Offer',$4,'EXECUTION_PENDING','SINGLE_SIGNATURE','TEMPLATE_GENERATED')`,
+      [documentId, TENANT, typeId, ACTOR, typeKey],
     );
     const revisionId = randomUUID();
     await db.query(
-      `INSERT INTO "documents"."DocumentRevision" (id, tenant_id, document_id, revision_number, status, created_by)
+      `INSERT INTO "ats_documents"."DocumentRevision" (id, tenant_id, document_id, revision_number, status, created_by)
        VALUES ($1,$2,$3,1,'FROZEN',$4)`,
       [revisionId, TENANT, documentId, ACTOR],
     );
@@ -109,10 +111,10 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('DOC-4 Documents w
     const r1 = await service.storeExecuted(input);
     expect(r1.document_status).toBe('EXECUTED');
 
-    const arts = await db.query(`SELECT artifact_role, immutability_state, sha256 FROM "documents"."DocumentArtifact" WHERE document_id=$1 ORDER BY artifact_role`, [documentId]);
+    const arts = await db.query(`SELECT artifact_role, immutability_state, sha256 FROM "ats_documents"."DocumentArtifact" WHERE document_id=$1 ORDER BY artifact_role`, [documentId]);
     expect(arts.rows.map((x) => x.artifact_role)).toEqual(['EXECUTED', 'EXECUTION_CERTIFICATE']);
     expect(arts.rows.every((x) => x.immutability_state === 'FROZEN')).toBe(true);
-    const docRow = await db.query(`SELECT status, current_revision_id FROM "documents"."Document" WHERE id=$1`, [documentId]);
+    const docRow = await db.query(`SELECT status, current_revision_id FROM "ats_documents"."Document" WHERE id=$1`, [documentId]);
     expect(docRow.rows[0].status).toBe('EXECUTED');
     expect(docRow.rows[0].current_revision_id).toBe(revisionId);
 
@@ -120,7 +122,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('DOC-4 Documents w
     // creates NO duplicate artifacts.
     const r2 = await service.storeExecuted(input);
     expect(r2.executed_artifact_id).toBe(r1.executed_artifact_id);
-    const artCount = await db.query(`SELECT count(*)::int AS n FROM "documents"."DocumentArtifact" WHERE document_id=$1`, [documentId]);
+    const artCount = await db.query(`SELECT count(*)::int AS n FROM "ats_documents"."DocumentArtifact" WHERE document_id=$1`, [documentId]);
     expect(artCount.rows[0].n).toBe(2);
   });
 
@@ -150,14 +152,14 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('DOC-4 Documents w
     };
     const r1 = await service.storeProviderExecuted(input);
     expect(r1.document_status).toBe('EXECUTED');
-    const arts = await db.query(`SELECT artifact_role, sha256 FROM "documents"."DocumentArtifact" WHERE document_id=$1 ORDER BY artifact_role`, [documentId]);
+    const arts = await db.query(`SELECT artifact_role, sha256 FROM "ats_documents"."DocumentArtifact" WHERE document_id=$1 ORDER BY artifact_role`, [documentId]);
     expect(arts.rows.map((x) => x.artifact_role)).toEqual(['EXECUTED', 'PROVIDER_COMPLETION_EVIDENCE']);
     expect(arts.rows.map((x) => x.sha256)).toEqual([hex(executed), hex(evidence)]);
-    const ev = await db.query(`SELECT payload FROM "documents"."DocumentEvent" WHERE document_id=$1 AND event_type='DOCUMENT_EXECUTED'`, [documentId]);
+    const ev = await db.query(`SELECT payload FROM "ats_documents"."DocumentEvent" WHERE document_id=$1 AND event_type='DOCUMENT_EXECUTED'`, [documentId]);
     expect(ev.rows[0].payload).toMatchObject({ provider: 'docusign', provider_envelope_ref: 'ds-env-1', evidence_kind: 'DOCUSIGN_CERTIFICATE_OF_COMPLETION', executed_sha256: hex(executed) });
     const r2 = await service.storeProviderExecuted(input);
     expect(r2.executed_artifact_id).toBe(r1.executed_artifact_id);
-    const n = await db.query(`SELECT count(*)::int AS n FROM "documents"."DocumentArtifact" WHERE document_id=$1`, [documentId]);
+    const n = await db.query(`SELECT count(*)::int AS n FROM "ats_documents"."DocumentArtifact" WHERE document_id=$1`, [documentId]);
     expect(n.rows[0].n).toBe(2);
   });
 });

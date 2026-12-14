@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AramoError } from '@aramo/common';
-import { DocumentsRepository } from '@aramo/documents';
+import { DocumentsRepository } from '@aramo/ats-documents';
 
 import { EsignExecutedArtifactsClient } from '../documents/esign-writeback.js';
 import { EsignEnvelopePurgedError, EsignPurgeRecorder, isPurgeEvent, purgeFieldsOf } from '../documents/esign-purge.js';

@@ -6,14 +6,14 @@ import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testconta
 import { Client } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  ARAMO_POSTGRES_TEST_IMAGE, AramoError } from '@aramo/common';
+  ARAMO_POSTGRES_TEST_IMAGE, AramoError, resolveAtsDocumentsMigrations } from '@aramo/common';
 import { PipelineRepository, PipelinePrismaService } from '@aramo/pipeline';
 import { SubmittalRepository, PrismaService as SubmittalPrismaService } from '@aramo/submittal';
 import { ClientSelectionProcessRepository, ClientSelectionPrismaService } from '@aramo/client-selection';
 import { OfferRepository, PlacementRepository, PrismaService as PlacementPrismaService } from '@aramo/placement';
 import { RequisitionSubmittalEligibilityReader, PrismaService as EligibilityPrismaService } from '@aramo/submittal-eligibility';
 import { RequisitionAssignmentRepository, RequisitionPrismaService } from '@aramo/requisition';
-import { DocumentsRepository, DocumentIdempotencyService, PrismaService as DocumentsPrismaService } from '@aramo/documents';
+import { DocumentsRepository, DocumentIdempotencyService, PrismaService as DocumentsPrismaService } from '@aramo/ats-documents';
 import { ClientTalentRestrictionRepository, PrismaService as CtrPrismaService } from '@aramo/client-talent-restriction';
 
 import { RequisitionTalentBoardReadService } from '../requisition-talent-board/requisition-talent-board-read.service.js';
@@ -48,6 +48,9 @@ const MIGRATIONS = [
   ...migrationsFor('submittal-eligibility'),
   ...migrationsFor('documents'),
   ...migrationsFor('client-talent-restriction'),
+  // Documents Amendment A3-1 — the ATS's own document tables (ats_documents), from the ONE shared set
+  // (their consent prerequisites).
+  ...resolveAtsDocumentsMigrations(ROOT),
 ];
 
 // Dollar-quote-, single-quote- AND line-comment-aware DDL splitter (the comment-blind-splitter
@@ -355,14 +358,14 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
     async function seedExecutedRtr(tenant: string, req: string, talent: string): Promise<void> {
       const docId = randomUUID();
       await db.query(
-        `INSERT INTO documents."Document"
-           (id, tenant_id, document_type_id, title, status, execution_mode, source_kind, created_by, executed_at)
-         VALUES ($1,$2,$3,'RTR','EXECUTED','SINGLE_SIGNATURE','TEMPLATE_GENERATED',$4,now())`,
+        `INSERT INTO ats_documents."Document"
+           (id, tenant_id, document_type_id, document_type_key, document_type_name, title, status, execution_mode, source_kind, created_by, executed_at)
+         VALUES ($1,$2,$3,'RIGHT_TO_REPRESENT','Right to Represent','RTR','EXECUTED','SINGLE_SIGNATURE','TEMPLATE_GENERATED',$4,now())`,
         [docId, tenant, RIGHT_TO_REPRESENT_TYPE_ID, randomUUID()],
       );
       for (const [rtype, rid, rel] of [['REQUISITION', req, 'REGARDING'], ['TALENT', talent, 'SUBJECT']] as const) {
         await db.query(
-          `INSERT INTO documents."DocumentAssociation" (id, tenant_id, document_id, resource_type, resource_id, relationship, created_by)
+          `INSERT INTO ats_documents."DocumentAssociation" (id, tenant_id, document_id, resource_type, resource_id, relationship, created_by)
            VALUES ($1,$2,$3,$4,$5,$6,$7)`,
           [randomUUID(), tenant, docId, rtype, rid, rel, randomUUID()],
         );
@@ -375,14 +378,14 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
     async function seedRtrDoc(tenant: string, req: string, talent: string, status: string): Promise<void> {
       const docId = randomUUID();
       await db.query(
-        `INSERT INTO documents."Document"
-           (id, tenant_id, document_type_id, title, status, execution_mode, source_kind, created_by)
-         VALUES ($1,$2,$3,'RTR',$4,'SINGLE_SIGNATURE','TEMPLATE_GENERATED',$5)`,
+        `INSERT INTO ats_documents."Document"
+           (id, tenant_id, document_type_id, document_type_key, document_type_name, title, status, execution_mode, source_kind, created_by)
+         VALUES ($1,$2,$3,'RIGHT_TO_REPRESENT','Right to Represent','RTR',$4,'SINGLE_SIGNATURE','TEMPLATE_GENERATED',$5)`,
         [docId, tenant, RIGHT_TO_REPRESENT_TYPE_ID, status, randomUUID()],
       );
       for (const [rtype, rid, rel] of [['REQUISITION', req, 'REGARDING'], ['TALENT', talent, 'SUBJECT']] as const) {
         await db.query(
-          `INSERT INTO documents."DocumentAssociation" (id, tenant_id, document_id, resource_type, resource_id, relationship, created_by)
+          `INSERT INTO ats_documents."DocumentAssociation" (id, tenant_id, document_id, resource_type, resource_id, relationship, created_by)
            VALUES ($1,$2,$3,$4,$5,$6,$7)`,
           [randomUUID(), tenant, docId, rtype, rid, rel, randomUUID()],
         );

@@ -1,15 +1,14 @@
 import { randomUUID } from 'node:crypto';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
-import { ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
+import { ARAMO_POSTGRES_TEST_IMAGE, resolveDocumentsWithAtsDocumentsMigrations } from '@aramo/common';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PdfLibDocumentRenderingAdapter, type RenderModel } from '@aramo/documents-rendering';
 
-import { PrismaService, RenderService } from '../index.js';
-import { type DocumentStoragePort, type PutArtifactInput, type PutArtifactResult } from '../lib/storage/document-storage.port.js';
+import { PrismaService, RenderService, type DocumentStoragePort, type PutArtifactInput, type PutArtifactResult } from '../index.js';
 
 // DOC-2 boundary 5 — RenderService orchestration on real Postgres 17 with a fake
 // storage port and the real pdf-lib adapter. Proves a generated document yields a
@@ -18,12 +17,10 @@ import { type DocumentStoragePort, type PutArtifactInput, type PutArtifactResult
 
 const ROOT = resolve(__dirname, '../../../..');
 
+// Documents Amendment A3-1 — the documents schema (template rows) + the ATS's ats_documents schema,
+// from the ONE shared set.
 function documentsMigrations(): string[] {
-  const dir = resolve(ROOT, 'libs/documents/prisma/migrations');
-  return readdirSync(dir)
-    .filter((n) => /^\d/.test(n))
-    .sort()
-    .map((n) => resolve(dir, n, 'migration.sql'));
+  return resolveDocumentsWithAtsDocumentsMigrations(ROOT);
 }
 
 // Minimal in-memory storage port — records puts, never touches S3.
@@ -68,23 +65,24 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
     const TENANT = randomUUID();
     const ACTOR = randomUUID();
 
-    // A real TemplateVersion so the DocumentRevision.template_version_id FK
-    // (added in B1) is satisfied — a generated document renders from a real version.
+    // A real TemplateVersion — a generated document renders from a real version (in ats_documents
+    // DocumentRevision.template_version_id is a plain uuid, no FK into documents: A3-1).
     let VERSION_ID: string;
     let MODEL: RenderModel;
 
     async function newDocument(): Promise<string> {
       const typeId = randomUUID();
+      const typeKey = `OFFER_${typeId.slice(0, 8)}`;
       await db.query(
         `INSERT INTO "documents"."DocumentType" (id, tenant_id, key, name, scope, execution_mode_default, retention_class)
          VALUES ($1, NULL, $2, 'OFFER', 'SYSTEM', 'SINGLE_SIGNATURE', 'CONTRACT_RECORD')`,
-        [typeId, `OFFER_${typeId.slice(0, 8)}`],
+        [typeId, typeKey],
       );
       const docId = randomUUID();
       await db.query(
-        `INSERT INTO "documents"."Document" (id, tenant_id, document_type_id, title, status, execution_mode, source_kind, created_by)
-         VALUES ($1,$2,$3,'Offer','DRAFT','SINGLE_SIGNATURE','TEMPLATE_GENERATED',$4)`,
-        [docId, TENANT, typeId, ACTOR],
+        `INSERT INTO "ats_documents"."Document" (id, tenant_id, document_type_id, document_type_key, document_type_name, title, status, execution_mode, source_kind, created_by)
+         VALUES ($1,$2,$3,$5,'OFFER','Offer','DRAFT','SINGLE_SIGNATURE','TEMPLATE_GENERATED',$4)`,
+        [docId, TENANT, typeId, ACTOR, typeKey],
       );
       return docId;
     }
@@ -152,7 +150,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       expect(storage.puts.some((p) => p.storage_key === result.storage_locator)).toBe(true);
 
       const rev = await db.query(
-        `SELECT status, content_sha256, mime_type, template_version_id, render_manifest FROM "documents"."DocumentRevision" WHERE id = $1`,
+        `SELECT status, content_sha256, mime_type, template_version_id, render_manifest FROM "ats_documents"."DocumentRevision" WHERE id = $1`,
         [result.revision_id],
       );
       expect(rev.rows[0]).toMatchObject({
@@ -165,7 +163,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       expect(rev.rows[0].render_manifest.provenance.output_sha256).toBe(result.sha256);
 
       const art = await db.query(
-        `SELECT artifact_role, storage_locator, sha256, immutability_state FROM "documents"."DocumentArtifact" WHERE id = $1`,
+        `SELECT artifact_role, storage_locator, sha256, immutability_state FROM "ats_documents"."DocumentArtifact" WHERE id = $1`,
         [result.artifact_id],
       );
       expect(art.rows[0]).toMatchObject({

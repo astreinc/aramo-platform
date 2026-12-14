@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { AramoError } from '@aramo/common';
-import { DocumentExecutedWriteBackService } from '@aramo/documents';
+import { DocumentExecutedWriteBackService } from '@aramo/ats-documents';
 
 import { SignApiClient } from '../sign/sign-api.client.js';
 

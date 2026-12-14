@@ -9,6 +9,7 @@ import {
   DocumentRequirementNotFoundError,
 } from './domain/errors.js';
 
+// A3-1 — moved from libs/documents: ats_documents.DocumentRequirement.
 // DOC-2 boundary 4 — DocumentRequirement, the generic requirement bridge (R12).
 // Documents-owned; satisfaction is determined INDEPENDENTLY of any business
 // transition. A requirement exists before any document (satisfied_by_document_id
@@ -18,6 +19,8 @@ import {
 export interface CreateRequirementInput {
   tenant_id: string;
   document_type_id: string;
+  // A3-1 — the type key stored with the requirement (resolved by the caller; no FK into documents).
+  document_type_key: string;
   resource_type: string;
   resource_id: string;
   relationship?: string;
@@ -41,6 +44,7 @@ export class RequirementsRepository {
         id: randomUUID(),
         tenant_id: input.tenant_id,
         document_type_id: input.document_type_id,
+        document_type_key: input.document_type_key,
         resource_type: input.resource_type,
         resource_id: input.resource_id,
         relationship: input.relationship ?? null,

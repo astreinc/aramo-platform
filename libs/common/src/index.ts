@@ -126,6 +126,14 @@ export {
 } from './lib/testing/entitlement-migrations.js';
 export type { FixtureGrantedSource } from './lib/testing/entitlement-migrations.js';
 export { TALENT_EVIDENCE_LATE_COLUMN_MIGRATIONS } from './lib/testing/talent-evidence-migrations.js';
+// Documents Amendment A3-1 — the ONE shared migration set for the ATS document tables (ats_documents).
+export {
+  ATS_DOCUMENTS_CONSENT_PREREQUISITE_MIGRATIONS,
+  ATS_DOCUMENTS_MIGRATIONS,
+  resolveAtsDocumentsMigrations,
+  resolveDocumentsWithAtsDocumentsMigrations,
+} from './lib/testing/ats-documents-migrations.js';
+export type { AtsDocumentsMigrationOptions } from './lib/testing/ats-documents-migrations.js';
 export {
   SKILLS_TAXONOMY_MIGRATIONS,
   resolveSkillsTaxonomyMigrations,

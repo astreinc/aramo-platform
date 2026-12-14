@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { AramoError } from '@aramo/common';
-import { DocumentsRepository, RenderService } from '@aramo/documents';
+import { DocumentsRepository, RenderService } from '@aramo/ats-documents';
 import { type RenderModel } from '@aramo/documents-rendering';
 import type { ProviderFieldInput, SignatureActor } from '@aramo/documents-contracts';
 
@@ -70,6 +70,9 @@ export class GovernedDocumentSigningService {
   async prepare(input: {
     tenant_id: string;
     document_type_id: string;
+    // Documents Amendment A3-1 — the type's key and name, stored with the document (ats_documents).
+    document_type_key: string;
+    document_type_name: string;
     title: string;
     execution_mode: string;
     source_kind: string;
@@ -89,6 +92,8 @@ export class GovernedDocumentSigningService {
       const { document, reused } = await this.documents.createDocumentReusingDraft({
         tenant_id: input.tenant_id,
         document_type_id: input.document_type_id,
+        document_type_key: input.document_type_key,
+        document_type_name: input.document_type_name,
         title: input.title,
         execution_mode: input.execution_mode,
         source_kind: input.source_kind,
@@ -123,6 +128,8 @@ export class GovernedDocumentSigningService {
     const doc = await this.documents.createDocument({
       tenant_id: input.tenant_id,
       document_type_id: input.document_type_id,
+      document_type_key: input.document_type_key,
+      document_type_name: input.document_type_name,
       title: input.title,
       execution_mode: input.execution_mode,
       source_kind: input.source_kind,

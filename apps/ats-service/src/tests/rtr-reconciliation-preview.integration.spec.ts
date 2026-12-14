@@ -1,17 +1,19 @@
 import { randomUUID } from 'node:crypto';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
-import { AramoError, ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
+import { AramoError, ARAMO_POSTGRES_TEST_IMAGE, resolveDocumentsWithAtsDocumentsMigrations } from '@aramo/common';
 import {
   DocumentsRepository,
   RenderService,
-  TemplatesRepository,
   DocumentIdempotencyService,
   PrismaService as DocumentsPrismaService,
+  OFFER_LETTER_DOCUMENT_TYPE,
+  RIGHT_TO_REPRESENT_DOCUMENT_TYPE,
   type DocumentStoragePort,
-} from '@aramo/documents';
+} from '@aramo/ats-documents';
+import { PrismaService as TemplatesPrismaService, TemplatesRepository } from '@aramo/documents';
 import { PdfLibDocumentRenderingAdapter } from '@aramo/documents-rendering';
 import { type SignatureProviderPort } from '@aramo/documents-contracts';
 import { type TalentRecordRepository } from '@aramo/talent-record';
@@ -41,9 +43,10 @@ const CLIENT_COMPANY = randomUUID();
 const OFFER_LETTER_TYPE_ID = 'd0c50006-0000-7000-8000-000000000001';
 const PRESIGNED_PREFIX = 'https://presigned.example/rtr/';
 
+// Documents Amendment A3-1 — the documents schema + the ATS's ats_documents schema (with its consent
+// prerequisites), from the ONE shared set.
 function documentsMigrations(): string[] {
-  const dir = resolve(ROOT, 'libs/documents/prisma/migrations');
-  return readdirSync(dir).filter((n) => /^\d/.test(n)).sort().map((n) => resolve(dir, n, 'migration.sql'));
+  return resolveDocumentsWithAtsDocumentsMigrations(ROOT);
 }
 
 async function expectCode(p: Promise<unknown>, code: string): Promise<void> {
@@ -109,7 +112,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       prisma = new DocumentsPrismaService(url);
       await prisma.$connect();
       docsRepo = new DocumentsRepository(prisma, new DocumentIdempotencyService(prisma));
-      templates = new TemplatesRepository(prisma);
+      templates = new TemplatesRepository(new TemplatesPrismaService(url));
 
       const storageStub = {
         putArtifact: async () => ({ storage_key: 'stub', sha256: 'stub', byte_size: 0 }),
@@ -219,6 +222,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       const offerDoc = await docsRepo.createDocument({
         tenant_id: tenant,
         document_type_id: OFFER_LETTER_TYPE_ID,
+        document_type_key: OFFER_LETTER_DOCUMENT_TYPE.key,
+        document_type_name: OFFER_LETTER_DOCUMENT_TYPE.name,
         title: 'Offer',
         execution_mode: 'SINGLE_SIGNATURE',
         source_kind: 'TEMPLATE_GENERATED',
@@ -234,6 +239,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       const bare = await docsRepo.createDocument({
         tenant_id: tenant,
         document_type_id: RIGHT_TO_REPRESENT_TYPE_ID,
+        document_type_key: RIGHT_TO_REPRESENT_DOCUMENT_TYPE.key,
+        document_type_name: RIGHT_TO_REPRESENT_DOCUMENT_TYPE.name,
         title: 'Right to Represent',
         execution_mode: 'SINGLE_SIGNATURE',
         source_kind: 'TEMPLATE_GENERATED',

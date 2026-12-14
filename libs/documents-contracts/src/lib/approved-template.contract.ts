@@ -291,3 +291,39 @@ export function isTemplateVersionProvenanceV1(v: unknown): v is TemplateVersionP
     Number.isInteger(o['version_number'])
   );
 }
+
+// Aramo-Documents-Service-Amendment-A3-Complete-Separation-v1_0-LOCKED A3-1 — the ONE added read of this
+// internal contract. The ATS stores a document's type KEY (and name) with the document instead of an FK
+// into `documents`; a write that only carries a document_type_id (the generic POST /v1/documents and
+// POST /v1/document-requirements) learns them here, never from `documents` tables.
+//   GET /internal/documents/document-types/{id}
+//     → { id, key, name } of that document type (by id, as the old FK accepted any existing id).
+//       404 DOCUMENT_TYPE_NOT_FOUND when documents-service does not know it.
+// Signed aramo-documents-s2s-v1 (DOCUMENTS_S2S_SIGNING_SECRET), private network only. Pact consumer
+// `ats-documents-template`, verified by pact/provider/src/verify-documents.ts.
+export const DOCUMENTS_DOCUMENT_TYPES_PATH = '/internal/documents/document-types';
+
+export interface DocumentTypeRefV1 {
+  id: string;
+  key: string;
+  name: string;
+}
+
+/** Builds the signed document-type read. */
+export function buildDocumentTypeRequest(input: {
+  baseUrl: string;
+  document_type_id: string;
+  secret: string;
+  nowSec: number;
+}): { url: string; method: 'GET'; headers: Record<string, string> } {
+  const base = input.baseUrl.replace(/\/+$/, '');
+  const url = `${base}${DOCUMENTS_DOCUMENT_TYPES_PATH}/${encodeURIComponent(input.document_type_id)}`;
+  const signed = signDocumentsServiceRequest({ method: 'GET', url, secret: input.secret, nowSec: input.nowSec });
+  return { url, method: 'GET', headers: { ...signed, accept: 'application/json' } };
+}
+
+export function isDocumentTypeRefV1(v: unknown): v is DocumentTypeRefV1 {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return false;
+  const o = v as Record<string, unknown>;
+  return typeof o['id'] === 'string' && typeof o['key'] === 'string' && o['key'].length > 0 && typeof o['name'] === 'string';
+}

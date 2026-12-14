@@ -1,17 +1,11 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
-import { AramoError, ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
-import {
-  DocumentsRepository,
-  RenderService,
-  TemplatesRepository,
-  DocumentIdempotencyService,
-  PrismaService as DocumentsPrismaService,
-  type DocumentStoragePort,
-} from '@aramo/documents';
+import { AramoError, ARAMO_POSTGRES_TEST_IMAGE, resolveDocumentsWithAtsDocumentsMigrations } from '@aramo/common';
+import { DocumentsRepository, RenderService, DocumentIdempotencyService, PrismaService as DocumentsPrismaService, type DocumentStoragePort } from '@aramo/ats-documents';
+import { PrismaService as TemplatesPrismaService, TemplatesRepository } from '@aramo/documents';
 import { PdfLibDocumentRenderingAdapter, type RenderModel } from '@aramo/documents-rendering';
 import { type SignatureProviderPort } from '@aramo/documents-contracts';
 import { type TalentRecordRepository } from '@aramo/talent-record';
@@ -63,12 +57,10 @@ const PNG = Buffer.from(
 );
 const PNG_SHA = createHash('sha256').update(PNG).digest('hex');
 
+// Documents Amendment A3-1 — the documents schema + the ATS's ats_documents schema (with its consent
+// prerequisites), from the ONE shared set.
 function documentsMigrations(): string[] {
-  const dir = resolve(ROOT, 'libs/documents/prisma/migrations');
-  return readdirSync(dir)
-    .filter((n) => /^\d/.test(n))
-    .sort()
-    .map((n) => resolve(dir, n, 'migration.sql'));
+  return resolveDocumentsWithAtsDocumentsMigrations(ROOT);
 }
 
 async function expectCode(p: Promise<unknown>, code: string): Promise<void> {
@@ -190,7 +182,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       prisma = new DocumentsPrismaService(url);
       await prisma.$connect();
       docsRepo = new DocumentsRepository(prisma, new DocumentIdempotencyService(prisma));
-      templates = new TemplatesRepository(prisma);
+      templates = new TemplatesRepository(new TemplatesPrismaService(url));
 
       const storage = {
         putArtifact: async (i: { storage_key: string; body: Buffer | Uint8Array }) => {

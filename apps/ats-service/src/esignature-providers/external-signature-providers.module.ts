@@ -5,7 +5,7 @@ import {
   type DocumentStoragePort,
   PrismaService as DocumentsPrismaService,
   RevisionSourceService,
-} from '@aramo/documents';
+} from '@aramo/ats-documents';
 import { IntegrationModule } from '@aramo/integration';
 import { ObjectStorageModule, ObjectStorageService } from '@aramo/object-storage';
 import { SignatureRoutingRepository, SignatureRoutingStoreModule } from '@aramo/signature-routing';

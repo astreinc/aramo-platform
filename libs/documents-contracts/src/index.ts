@@ -84,8 +84,26 @@ export {
   type ApprovedTemplateLetterheadV1,
   type ApprovedTemplateResponseV1,
   type TemplateVersionProvenanceV1,
+  // A3-1 — the document-type read (id → key / name).
+  DOCUMENTS_DOCUMENT_TYPES_PATH,
+  buildDocumentTypeRequest,
+  isDocumentTypeRefV1,
+  type DocumentTypeRefV1,
 } from './lib/approved-template.contract.js';
 // Aramo-Documents-Service-Amendment-A2-Sign-Fills-Its-Own-Templates-v1_0-LOCKED A2-3 (D-9) — the
 // inline field row shapes the shared fill-in code reads (moved from libs/documents, which re-exports
 // them), so Aramo Sign never imports the `documents` Prisma library.
 export { inlineRowOf, type InlineFieldRowInput, type StoredFieldRow } from './lib/inline-field-row.js';
+// Aramo-Documents-Service-Amendment-A3-Complete-Separation-v1_0-LOCKED A3-1 — the storage port and the
+// two document errors both documents-service and the ATS use (moved from libs/documents, which
+// re-exports them unchanged).
+export {
+  DOCUMENT_STORAGE_PORT,
+  type DocumentStoragePort,
+  type PutArtifactInput,
+  type PutArtifactResult,
+  type ReadAccess,
+  type RetentionInput,
+  type LegalHoldInput,
+} from './lib/document-storage.port.js';
+export { DocumentNotFoundError, DocumentStorageNotSupportedError } from './lib/document-errors.js';

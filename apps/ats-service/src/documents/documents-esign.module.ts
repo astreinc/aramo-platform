@@ -7,7 +7,7 @@ import {
   type DocumentStoragePort,
   PrismaService as DocumentsPrismaService,
   RevisionSourceService,
-} from '@aramo/documents';
+} from '@aramo/ats-documents';
 import { ObjectStorageModule, ObjectStorageService } from '@aramo/object-storage';
 import { SignatureRoutingStoreModule } from '@aramo/signature-routing';
 import { EsignServiceRequestGuard, AramoS3DocumentStorageAdapter } from '@aramo/documents-runtime';

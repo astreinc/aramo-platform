@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { AramoError } from '@aramo/common';
 import type { EnvelopeSummary, SignatureProviderPort } from '@aramo/documents-contracts';
-import type { DocumentsRepository, RenderService } from '@aramo/documents';
+import type { DocumentsRepository, RenderService } from '@aramo/ats-documents';
 
 import { GovernedDocumentSigningService } from '../document-signing/governed-document-signing.service.js';
 import type { SignatureRouter } from '../document-signing/signature-router.js';

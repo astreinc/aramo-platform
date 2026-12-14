@@ -34,6 +34,8 @@ const EXPECTED: Record<string, number> = {
   DocumentsEsignTemplateStudioController: 16,
   // Amendment A1-2 — private network, aramo-documents-s2s-v1 / aramo-sign-s2s-v1 (2)
   ApprovedTemplateController: 2,
+  // Amendment A3-1 — the document-type read of the same contract (id → key / name), private network.
+  DocumentTypeContractController: 1,
 };
 
 type Graph = { container: { getModules(): Map<unknown, unknown> } };
@@ -88,8 +90,9 @@ describe('apps/documents-service AppModule — the moved template controllers, e
     expect(routeCount(c!.metatype)).toBe(n);
   });
 
-  it('90 routes in total (33 platform + 35 tenant core + 20 Sign S2S + 2 approved-template contract)', () => {
-    expect(controllers.reduce((sum, c) => sum + routeCount(c.metatype), 0)).toBe(90);
+  // Amendment A3-1 — + 1 document-type read on the same private contract (90 → 91).
+  it('91 routes in total (33 platform + 35 tenant core + 20 Sign S2S + 3 approved-template contract)', () => {
+    expect(controllers.reduce((sum, c) => sum + routeCount(c.metatype), 0)).toBe(91);
   });
 
   it('applies the same global request behaviour ats-service gave these routes', () => {

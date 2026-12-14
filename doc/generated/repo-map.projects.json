@@ -1,8 +1,9 @@
 {
-  "aliasTotals": { "apps": 0, "libs": 0, "total": 101 },
+  "aliasTotals": { "apps": 0, "libs": 0, "total": 102 },
   "aliases": {
     "@aramo/activity": "./libs/activity/src/index.ts",
     "@aramo/ai-draft": "./libs/ai-draft/src/index.ts",
+    "@aramo/ats-documents": "./libs/ats-documents/src/index.ts",
     "@aramo/ats-service": "./apps/ats-service/src/app.module.ts",
     "@aramo/attachment": "./libs/attachment/src/index.ts",
     "@aramo/audit": "./libs/audit/src/index.ts",
@@ -157,6 +158,34 @@
       "redactPii",
       "resolveEmbeddingModel",
       "resolveProviderModel"
+    ],
+    "@aramo/ats-documents": [
+      "ATS_DOCUMENTS_SCHEMA",
+      "AtsDocumentsModule",
+      "DOCUMENT_STORAGE_PORT",
+      "DOCUMENT_TYPE_REF_READER",
+      "DocumentExecutedWriteBackService",
+      "DocumentIdempotencyConflictError",
+      "DocumentIdempotencyService",
+      "DocumentIllegalTransitionError",
+      "DocumentNotFoundError",
+      "DocumentPacketNotFoundError",
+      "DocumentPacketsController",
+      "DocumentPacketsRepository",
+      "DocumentRequirementAlreadySatisfiedError",
+      "DocumentRequirementNotFoundError",
+      "DocumentRequirementsController",
+      "DocumentTypeRefHttpClient",
+      "DocumentTypeUnknownError",
+      "DocumentsController",
+      "DocumentsRepository",
+      "ExecutedArtifactHashMismatchError",
+      "OFFER_LETTER_DOCUMENT_TYPE",
+      "PrismaService",
+      "RIGHT_TO_REPRESENT_DOCUMENT_TYPE",
+      "RenderService",
+      "RequirementsRepository",
+      "RevisionSourceService"
     ],
     "@aramo/ats-service": ["AppModule"],
     "@aramo/attachment": [
@@ -423,6 +452,8 @@
     ],
     "@aramo/common": [
       "ARAMO_POSTGRES_TEST_IMAGE",
+      "ATS_DOCUMENTS_CONSENT_PREREQUISITE_MIGRATIONS",
+      "ATS_DOCUMENTS_MIGRATIONS",
       "AUTH_STORAGE_MIGRATIONS",
       "AramoError",
       "AramoExceptionFilter",
@@ -473,7 +504,9 @@
       "normalizePhone",
       "normalizeToE164",
       "resolveAppTimeZone",
+      "resolveAtsDocumentsMigrations",
       "resolveAuthStorageMigrations",
+      "resolveDocumentsWithAtsDocumentsMigrations",
       "resolveEntitlementMigrations",
       "resolveIdentityMigrations",
       "resolveReleaseRevision",
@@ -884,25 +917,14 @@
       "DOCUMENT_STORAGE_PORT",
       "DOCUMENT_TYPE_CLASSES",
       "DOCUMENT_TYPE_TEMPLATE_KINDS",
-      "DocumentExecutedWriteBackService",
-      "DocumentIdempotencyConflictError",
-      "DocumentIdempotencyService",
-      "DocumentIllegalTransitionError",
       "DocumentNotFoundError",
-      "DocumentPacketsController",
-      "DocumentRequirementAlreadySatisfiedError",
-      "DocumentRequirementNotFoundError",
-      "DocumentRequirementsController",
       "DocumentStorageNotSupportedError",
       "DocumentTemplateLibraryController",
       "DocumentTemplatesController",
       "DocumentTemplatesModule",
+      "DocumentTypeCatalogRepository",
       "DocumentTypeConflictError",
       "DocumentTypesController",
-      "DocumentsController",
-      "DocumentsModule",
-      "DocumentsRepository",
-      "ExecutedArtifactHashMismatchError",
       "FIXED_FORM_FIELD_TYPES",
       "FIXED_FORM_MAX_BYTES",
       "FIXED_FORM_MAX_FIELDS",
@@ -916,9 +938,6 @@
       "PlatformDocumentTypesRepository",
       "PrismaService",
       "RIGHT_TO_REPRESENT_TYPE_ID",
-      "RenderService",
-      "RequirementsRepository",
-      "RevisionSourceService",
       "SYSTEM_LOCKED_EDITABLE_FIELDS",
       "SYSTEM_LOCKED_TYPE_IDS",
       "TEMPLATE_AUDIT",
@@ -966,6 +985,9 @@
       "DOCUMENTS_S2S_TIMESTAMP_HEADER",
       "DOCUMENTS_S2S_TIMESTAMP_TOLERANCE_SEC",
       "DOCUMENTS_TEMPLATE_VERSIONS_PATH",
+      "DOCUMENT_STORAGE_PORT",
+      "DocumentNotFoundError",
+      "DocumentStorageNotSupportedError",
       "ESIGN_S2S_SCHEME",
       "ESIGN_S2S_SIGNATURE_HEADER",
       "ESIGN_S2S_TIMESTAMP_HEADER",
@@ -975,6 +997,7 @@
       "SIGN_TEMPLATE_LIBRARY_PATH",
       "SIGN_TEMPLATE_SIGNATURE_FIELD_TYPES",
       "buildApprovedTemplateRequest",
+      "buildDocumentTypeRequest",
       "buildTemplateVersionRequest",
       "canonicalEsignS2sRequest",
       "computeEsignS2sSignature",
@@ -982,6 +1005,7 @@
       "inlineRowOf",
       "isApprovedTemplateDetailsV1",
       "isApprovedTemplateResponseV1",
+      "isDocumentTypeRefV1",
       "isTemplateVersionProvenanceV1",
       "normalizeDocumentsS2sQuery",
       "normalizeEsignS2sQuery",
@@ -4711,6 +4735,129 @@
       },
       { "project": "technical-screening", "status": "production" }
     ],
+    "@aramo/ats-documents": [
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/ats-service/src/tests/doc6-offer-document.integration.spec.ts",
+        "project": "ats-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/ats-service/src/tests/doclib-t3-rtr-platform-default.integration.spec.ts",
+        "project": "ats-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/ats-service/src/tests/documents-http.integration.spec.ts",
+        "project": "ats-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/ats-service/src/tests/es2-esign-service-source-auth.integration.spec.ts",
+        "project": "ats-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/ats-service/src/tests/esign-purge-consumer.spec.ts",
+        "project": "ats-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/ats-service/src/tests/external-signature-providers.spec.ts",
+        "project": "ats-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/ats-service/src/tests/governed-signing-allowance.spec.ts",
+        "project": "ats-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/ats-service/src/tests/helpers/rtr-readiness-harness.ts",
+        "project": "ats-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/ats-service/src/tests/helpers/template-contract-fakes.ts",
+        "project": "ats-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/ats-service/src/tests/l2h-talent-journey.integration.spec.ts",
+        "project": "ats-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/ats-service/src/tests/oc6-rtr-webhook-e2e.integration.spec.ts",
+        "project": "ats-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/ats-service/src/tests/r2-rtr-integrity.integration.spec.ts",
+        "project": "ats-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/ats-service/src/tests/rtr-reconciliation-preview.integration.spec.ts",
+        "project": "ats-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/ats-service/src/tests/rtr-request-company-authority.unit.spec.ts",
+        "project": "ats-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/ats-service/src/tests/rtr-send-invariant.integration.spec.ts",
+        "project": "ats-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/ats-service/src/tests/rtr-template-cutover.integration.spec.ts",
+        "project": "ats-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/ats-service/src/tests/s1-rtr-policy-integrity.integration.spec.ts",
+        "project": "ats-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/ats-service/src/tests/sign-s6-ats-transport.spec.ts",
+        "project": "ats-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/ats-service/src/tests/submit-talent.integration.spec.ts",
+        "project": "ats-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/ats-service/src/tests/tb1-requisition-talent-board.integration.spec.ts",
+        "project": "ats-service",
+        "status": "excluded"
+      },
+      { "project": "ats-service", "status": "production" }
+    ],
     "@aramo/ats-service": [
       {
         "from": "pact/provider/src/verify-api.ts",
@@ -4748,6 +4895,7 @@
         "project": "aramo-pact-provider",
         "status": "unscoped"
       },
+      { "project": "ats-documents", "status": "production" },
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/ats-service/src/tests/activity-redaction.integration.spec.ts",
@@ -6585,6 +6733,7 @@
     ],
     "@aramo/authorization": [
       { "project": "activity", "status": "production" },
+      { "project": "ats-documents", "status": "production" },
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/ats-service/src/tests/ccp-a1-platform-governance-authorization.spec.ts",
@@ -7211,6 +7360,37 @@
         "project": "aramo-pact-provider",
         "status": "unscoped"
       },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/ats-documents/src/tests/doc2-render-service.integration.spec.ts",
+        "project": "ats-documents",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/ats-documents/src/tests/doc2-requirements-packets-repo.integration.spec.ts",
+        "project": "ats-documents",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/ats-documents/src/tests/doc4-write-back.integration.spec.ts",
+        "project": "ats-documents",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/ats-documents/src/tests/doc5-rtr-readiness.integration.spec.ts",
+        "project": "ats-documents",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/ats-documents/src/tests/documents-core.integration.spec.ts",
+        "project": "ats-documents",
+        "status": "excluded"
+      },
+      { "project": "ats-documents", "status": "production" },
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/ats-service/src/tests/activity-redaction.integration.spec.ts",
@@ -8557,12 +8737,6 @@
       },
       {
         "excludedBy": "src/tests/**/*",
-        "from": "libs/documents/src/tests/doc2-render-service.integration.spec.ts",
-        "project": "documents",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
         "from": "libs/documents/src/tests/doc2-templates-requirements-repo.integration.spec.ts",
         "project": "documents",
         "status": "excluded"
@@ -8570,18 +8744,6 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "libs/documents/src/tests/doc2-templates-requirements.integration.spec.ts",
-        "project": "documents",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "libs/documents/src/tests/doc4-write-back.integration.spec.ts",
-        "project": "documents",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "libs/documents/src/tests/doc5-rtr-readiness.integration.spec.ts",
         "project": "documents",
         "status": "excluded"
       },
@@ -8618,12 +8780,6 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "libs/documents/src/tests/doclib-t6-withdrawal.integration.spec.ts",
-        "project": "documents",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "libs/documents/src/tests/documents-core.integration.spec.ts",
         "project": "documents",
         "status": "excluded"
       },
@@ -11350,12 +11506,6 @@
     "@aramo/documents": [
       {
         "excludedBy": "src/tests/**/*",
-        "from": "apps/ats-service/src/tests/doc6-offer-document.integration.spec.ts",
-        "project": "ats-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
         "from": "apps/ats-service/src/tests/doclib-t3-rtr-platform-default.integration.spec.ts",
         "project": "ats-service",
         "status": "excluded"
@@ -11368,49 +11518,7 @@
       },
       {
         "excludedBy": "src/tests/**/*",
-        "from": "apps/ats-service/src/tests/es2-esign-service-source-auth.integration.spec.ts",
-        "project": "ats-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/ats-service/src/tests/esign-purge-consumer.spec.ts",
-        "project": "ats-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/ats-service/src/tests/external-signature-providers.spec.ts",
-        "project": "ats-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/ats-service/src/tests/governed-signing-allowance.spec.ts",
-        "project": "ats-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/ats-service/src/tests/helpers/rtr-readiness-harness.ts",
-        "project": "ats-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
         "from": "apps/ats-service/src/tests/helpers/template-contract-fakes.ts",
-        "project": "ats-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/ats-service/src/tests/l2h-talent-journey.integration.spec.ts",
-        "project": "ats-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/ats-service/src/tests/oc6-rtr-webhook-e2e.integration.spec.ts",
         "project": "ats-service",
         "status": "excluded"
       },
@@ -11462,31 +11570,6 @@
         "project": "ats-service",
         "status": "excluded"
       },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/ats-service/src/tests/s1-rtr-policy-integrity.integration.spec.ts",
-        "project": "ats-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/ats-service/src/tests/sign-s6-ats-transport.spec.ts",
-        "project": "ats-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/ats-service/src/tests/submit-talent.integration.spec.ts",
-        "project": "ats-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/ats-service/src/tests/tb1-requisition-talent-board.integration.spec.ts",
-        "project": "ats-service",
-        "status": "excluded"
-      },
-      { "project": "ats-service", "status": "production" },
       {
         "excludedBy": "src/tests/**/*",
         "from": "libs/documents-runtime/src/tests/documents-storage-adapter.spec.ts",
@@ -11627,6 +11710,7 @@
         "project": "aramo-pact-provider",
         "status": "unscoped"
       },
+      { "project": "ats-documents", "status": "production" },
       {
         "from": "pact/consumers/ats-documents-template/src/approved-template.consumer.test.ts",
         "project": "ats-documents-template-pact",
@@ -11844,6 +11928,13 @@
     "@aramo/documents-rendering": [
       {
         "excludedBy": "src/tests/**/*",
+        "from": "libs/ats-documents/src/tests/doc2-render-service.integration.spec.ts",
+        "project": "ats-documents",
+        "status": "excluded"
+      },
+      { "project": "ats-documents", "status": "production" },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/ats-service/src/tests/doclib-t3-rtr-platform-default.integration.spec.ts",
         "project": "ats-service",
         "status": "excluded"
@@ -11879,13 +11970,6 @@
         "status": "excluded"
       },
       { "project": "ats-service", "status": "production" },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "libs/documents/src/tests/doc2-render-service.integration.spec.ts",
-        "project": "documents",
-        "status": "excluded"
-      },
-      { "project": "documents", "status": "production" },
       { "project": "documents-runtime", "status": "production" },
       {
         "excludedBy": "src/tests/**/*",
@@ -12124,6 +12208,7 @@
     ],
     "@aramo/entitlement": [
       { "project": "activity", "status": "production" },
+      { "project": "ats-documents", "status": "production" },
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/ats-service/src/tests/ati-sep-1-t10-trust-surfaces.integration.spec.ts",
@@ -18908,6 +18993,13 @@
       "sourceRoot": "apps/sign-web/src",
       "tags": ["scope:sign"],
       "targets": ["build", "lint", "preview", "serve", "test"]
+    },
+    {
+      "name": "ats-documents",
+      "root": "libs/ats-documents",
+      "sourceRoot": "libs/ats-documents/src",
+      "tags": ["scope:ats"],
+      "targets": ["build", "lint", "test"]
     },
     {
       "name": "ats-documents-template-pact",

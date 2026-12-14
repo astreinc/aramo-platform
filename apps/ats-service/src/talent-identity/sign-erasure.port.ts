@@ -7,7 +7,7 @@
 export interface SignErasureScope {
   tenant_id: string;
   record_ids: string[];
-  /** The talent's documents (documents."DocumentAssociation"): Sign blocks when an envelope covers one. */
+  /** The talent's documents (ats_documents."DocumentAssociation"): Sign blocks when an envelope covers one. */
   document_refs: string[];
 }
 
