@@ -1,6 +1,7 @@
 import { createHash, createSign, randomUUID } from 'node:crypto';
 
 import { Inject, Injectable, Logger } from '@nestjs/common';
+import { createLocalJWKSet, jwtVerify, type JSONWebKeySet } from 'jose';
 
 import {
   ORG_MICROSOFT_APP_CREDENTIAL_SOURCE,
@@ -24,7 +25,19 @@ export const MICROSOFT_GRAPH_BASE = 'https://graph.microsoft.com/v1.0';
 export const GRAPH_SITES_SELECTED_SCOPE = 'https://graph.microsoft.com/Sites.Selected';
 export const GRAPH_DEFAULT_SCOPE = 'https://graph.microsoft.com/.default';
 export const GRAPH_SITES_FULL_CONTROL_SCOPE = 'https://graph.microsoft.com/Sites.FullControl.All';
+/** A1-1 — the proof-of-tenant sign-in asks only for an ID token. */
+export const PROOF_SCOPE = 'openid profile';
+/** Microsoft signing keys are cached in memory this long (refetched once on an unknown key id). */
+export const JWKS_CACHE_MS = 24 * 60 * 60_000;
+const ID_TOKEN_CLOCK_TOLERANCE_SEC = 300;
 const TIMEOUT_MS = 10_000;
+
+/** A1-1 — an ID token that failed validation. `reason` names the rule; never carries the token. */
+export class OrgMicrosoftIdTokenError extends Error {
+  constructor(readonly reason: 'malformed' | 'signature' | 'issuer' | 'audience' | 'expired' | 'nonce' | 'no_tid' | 'keys_unavailable') {
+    super(`microsoft id token refused (${reason})`);
+  }
+}
 const ASSERTION_LIFETIME_SEC = 600;
 
 /** A Graph / login failure. `status` is the HTTP status (0 = network). Never carries a token. */
@@ -65,6 +78,7 @@ export function pkceChallenge(verifier: string): string {
 @Injectable()
 export class OrgMicrosoftGraphClient {
   private readonly logger = new Logger(OrgMicrosoftGraphClient.name);
+  private readonly jwks = new Map<string, { keys: JSONWebKeySet; fetched_at_ms: number }>();
 
   constructor(
     @Inject(ORG_MICROSOFT_FETCH) private readonly fetchFn: OrgMicrosoftFetch,
@@ -100,6 +114,104 @@ export class OrgMicrosoftGraphClient {
       prompt: 'select_account',
     });
     return `${MICROSOFT_LOGIN_BASE}/${encodeURIComponent(msTenantId)}/oauth2/v2.0/authorize?${q.toString()}`;
+  }
+
+  /** A1-1 — the proof-of-tenant sign-in for the admin who just consented: authorization code +
+   *  PKCE, scope `openid profile`, a nonce, `prompt=select_account` and `login_hint` when known. */
+  proofSignInUrl(msTenantId: string, state: string, codeChallenge: string, nonce: string, loginHint?: string | null): string {
+    const c = orgMicrosoftConfigFromEnv();
+    const q = new URLSearchParams({
+      client_id: c.clientId,
+      response_type: 'code',
+      redirect_uri: c.callbackUrl,
+      response_mode: 'query',
+      scope: PROOF_SCOPE,
+      state,
+      nonce,
+      code_challenge: codeChallenge,
+      code_challenge_method: 'S256',
+      prompt: 'select_account',
+    });
+    if (typeof loginHint === 'string' && loginHint.length > 0) q.set('login_hint', loginHint);
+    return `${MICROSOFT_LOGIN_BASE}/${encodeURIComponent(msTenantId)}/oauth2/v2.0/authorize?${q.toString()}`;
+  }
+
+  /** A1-1 — redeem the proof sign-in's code (PKCE + certificate assertion) for its ID token. The
+   *  caller validates it and drops it (and the access token is never even read). */
+  async redeemProofCode(msTenantId: string, code: string, codeVerifier: string): Promise<string> {
+    const c = orgMicrosoftConfigFromEnv();
+    const tokenUrl = this.tokenUrl(msTenantId);
+    const form = new URLSearchParams({
+      client_id: c.clientId,
+      grant_type: 'authorization_code',
+      code,
+      redirect_uri: c.callbackUrl,
+      code_verifier: codeVerifier,
+      scope: PROOF_SCOPE,
+      client_assertion_type: 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer',
+      client_assertion: await this.clientAssertion(tokenUrl),
+    });
+    const body = (await this.call('proof_token', tokenUrl, 'POST', { 'content-type': 'application/x-www-form-urlencoded' }, form.toString())) as Record<string, unknown>;
+    const idToken = body['id_token'];
+    if (typeof idToken !== 'string' || idToken.length === 0) throw new OrgMicrosoftGraphError('proof_token', 502);
+    return idToken;
+  }
+
+  /** A1-1 — validates an ID token: RS256 signature against Microsoft's published keys (fetched
+   *  through the injectable fetch, cached in memory), issuer https://login.microsoftonline.com/{tid}/v2.0,
+   *  audience = the "Aramo" client id, not expired, and the nonce bound to the state. Returns its tid. */
+  async verifyIdToken(idToken: string, keysTenantId: string, nonceDigest: string): Promise<{ tid: string }> {
+    const clientId = orgMicrosoftConfigFromEnv().clientId;
+    const verifyWith = async (keys: JSONWebKeySet) =>
+      jwtVerify(idToken, createLocalJWKSet(keys), { audience: clientId, algorithms: ['RS256'], clockTolerance: ID_TOKEN_CLOCK_TOLERANCE_SEC });
+    let result;
+    try {
+      result = await verifyWith(await this.signingKeys(keysTenantId, false));
+    } catch (e) {
+      const code = (e as { code?: string }).code;
+      if (code === 'ERR_JWKS_NO_MATCHING_KEY') {
+        try {
+          result = await verifyWith(await this.signingKeys(keysTenantId, true));
+        } catch (e2) {
+          throw this.idTokenError(e2);
+        }
+      } else {
+        throw this.idTokenError(e);
+      }
+    }
+    const claims = result.payload as Record<string, unknown>;
+    const tid = claims['tid'];
+    if (typeof tid !== 'string' || !/^[0-9a-f-]{36}$/i.test(tid)) throw new OrgMicrosoftIdTokenError('no_tid');
+    if (claims['iss'] !== `${MICROSOFT_LOGIN_BASE}/${tid}/v2.0`) throw new OrgMicrosoftIdTokenError('issuer');
+    const nonce = claims['nonce'];
+    if (typeof nonce !== 'string' || createHash('sha256').update(nonce, 'utf8').digest('hex') !== nonceDigest) {
+      throw new OrgMicrosoftIdTokenError('nonce');
+    }
+    return { tid: tid.toLowerCase() };
+  }
+
+  private idTokenError(e: unknown): OrgMicrosoftIdTokenError {
+    if (e instanceof OrgMicrosoftIdTokenError) return e;
+    const code = (e as { code?: string }).code;
+    if (code === 'ERR_JWT_EXPIRED') return new OrgMicrosoftIdTokenError('expired');
+    if (code === 'ERR_JWT_CLAIM_VALIDATION_FAILED') return new OrgMicrosoftIdTokenError('audience');
+    if (code === 'ERR_JWS_SIGNATURE_VERIFICATION_FAILED' || code === 'ERR_JWKS_NO_MATCHING_KEY') return new OrgMicrosoftIdTokenError('signature');
+    return new OrgMicrosoftIdTokenError('malformed');
+  }
+
+  private async signingKeys(tenantId: string, refresh: boolean): Promise<JSONWebKeySet> {
+    const hit = this.jwks.get(tenantId);
+    if (!refresh && hit !== undefined && Date.now() - hit.fetched_at_ms < JWKS_CACHE_MS) return hit.keys;
+    let body: unknown;
+    try {
+      body = await this.call('signing_keys', `${MICROSOFT_LOGIN_BASE}/${encodeURIComponent(tenantId)}/discovery/v2.0/keys`, 'GET', { accept: 'application/json' });
+    } catch {
+      throw new OrgMicrosoftIdTokenError('keys_unavailable');
+    }
+    const keys = body as JSONWebKeySet;
+    if (typeof keys !== 'object' || keys === null || !Array.isArray(keys.keys)) throw new OrgMicrosoftIdTokenError('keys_unavailable');
+    this.jwks.set(tenantId, { keys, fetched_at_ms: Date.now() });
+    return keys;
   }
 
   // ── Tokens ──

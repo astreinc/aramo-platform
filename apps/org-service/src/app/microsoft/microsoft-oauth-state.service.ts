@@ -15,7 +15,8 @@ import { v7 as uuidv7 } from 'uuid';
 
 export const ORG_MICROSOFT_STATE_TTL_MS = 10 * 60_000;
 
-export type OrgMicrosoftStateKind = 'CONSENT' | 'SITE_GRANT' | 'SITE_REMOVE';
+// Amendment A1-1 — CONSENT_PROOF: the one-time sign-in after the admin consent that proves the tenant.
+export type OrgMicrosoftStateKind = 'CONSENT' | 'CONSENT_PROOF' | 'SITE_GRANT' | 'SITE_REMOVE';
 export type OrgMicrosoftReturnTo = 'org' | 'sign';
 
 export interface OrgMicrosoftStateRow {
@@ -28,6 +29,8 @@ export interface OrgMicrosoftStateRow {
   site_id: string | null;
   site_display_name: string | null;
   pkce_verifier_enc: string | null;
+  nonce_digest?: string | null;
+  consent_ms_tenant_id?: string | null;
   expires_at: Date;
   used_at: Date | null;
 }
@@ -82,10 +85,13 @@ export class OrgMicrosoftOAuthStateService {
     site_id?: string | null;
     site_display_name?: string | null;
     pkce: boolean;
+    /** A1-1 — CONSENT_PROOF: the tenant the consent returned; a nonce is generated and only its digest stored. */
+    consent_ms_tenant_id?: string | null;
     nowMs?: number;
-  }): Promise<{ state: string; code_verifier: string | null }> {
+  }): Promise<{ state: string; code_verifier: string | null; nonce: string | null }> {
     const state = randomBytes(32).toString('base64url');
     const code_verifier = input.pkce ? randomBytes(48).toString('base64url') : null;
+    const nonce = input.kind === 'CONSENT_PROOF' ? randomBytes(32).toString('base64url') : null;
     const now = input.nowMs ?? Date.now();
     await this.db.microsoftOAuthState.create({
       data: {
@@ -99,10 +105,13 @@ export class OrgMicrosoftOAuthStateService {
         site_id: input.site_id ?? null,
         site_display_name: input.site_display_name ?? null,
         pkce_verifier_enc: code_verifier === null ? null : encryptVerifier(state, code_verifier),
+        ...(input.kind === 'CONSENT_PROOF'
+          ? { nonce_digest: nonce === null ? null : stateDigest(nonce), consent_ms_tenant_id: input.consent_ms_tenant_id ?? null }
+          : {}),
         expires_at: new Date(now + ORG_MICROSOFT_STATE_TTL_MS),
       },
     });
-    return { state, code_verifier };
+    return { state, code_verifier, nonce };
   }
 
   /** Consumes the state once. Throws OrgMicrosoftStateError when unknown, used or expired. */

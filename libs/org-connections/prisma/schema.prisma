@@ -76,23 +76,26 @@ model SharePointSite {
 /// the Aramo tenant and the admin who started it; expires 10 minutes after creation; used_at set on
 /// first use (a replay is refused).
 model MicrosoftOAuthState {
-  id                 String    @id @db.Uuid
-  state_digest       String    @unique
-  tenant_id          String    @db.Uuid
-  user_id            String    @db.Uuid
-  /// CHECK: CONSENT | SITE_GRANT | SITE_REMOVE.
-  kind               String
+  id                   String    @id @db.Uuid
+  state_digest         String    @unique
+  tenant_id            String    @db.Uuid
+  user_id              String    @db.Uuid
+  /// CHECK: CONSENT | CONSENT_PROOF | SITE_GRANT | SITE_REMOVE (CONSENT_PROOF: Amendment A1-1).
+  kind                 String
   /// CHECK: org | sign — where the browser returns after the callback.
-  return_to          String
+  return_to            String
   /// SITE_GRANT: the pasted URL (and the resolved id when known). SITE_REMOVE: the site id.
-  site_url           String?
-  site_id            String?
-  site_display_name  String?
+  site_url             String?
+  site_id              String?
+  site_display_name    String?
   /// SITE_GRANT / SITE_REMOVE: the encrypted PKCE verifier (null for CONSENT).
-  pkce_verifier_enc  String?
-  expires_at         DateTime  @db.Timestamptz
-  used_at            DateTime? @db.Timestamptz
-  created_at         DateTime  @default(now()) @db.Timestamptz
+  pkce_verifier_enc    String?
+  /// CONSENT_PROOF (A1-1): SHA-256 (hex) of the sign-in nonce, and the tenant the consent returned.
+  nonce_digest         String?
+  consent_ms_tenant_id String?
+  expires_at           DateTime  @db.Timestamptz
+  used_at              DateTime? @db.Timestamptz
+  created_at           DateTime  @default(now()) @db.Timestamptz
 
   @@index([tenant_id])
   @@index([expires_at])

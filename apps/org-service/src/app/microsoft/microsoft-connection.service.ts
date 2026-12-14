@@ -21,7 +21,7 @@ import {
   orgMicrosoftConfigFromEnv,
   type OrgMicrosoftConfig,
 } from './microsoft-config.js';
-import { OrgMicrosoftGraphClient, OrgMicrosoftGraphError, pkceChallenge } from './microsoft-graph.client.js';
+import { OrgMicrosoftGraphClient, OrgMicrosoftGraphError, OrgMicrosoftIdTokenError, pkceChallenge } from './microsoft-graph.client.js';
 import {
   OrgMicrosoftOAuthStateService,
   OrgMicrosoftStateError,
@@ -38,7 +38,13 @@ import { OrgMicrosoftTokenCache } from './microsoft-token-cache.js';
 //   - ORG_MICROSOFT_ENABLED=1 or every write and the token endpoint are refused 503 (not_available);
 //     the status read still answers, with available:false.
 //   - One Microsoft tenant per Aramo organization (ms_tenant_id UNIQUE → ms_tenant_already_connected).
-//   - Connect: the Microsoft admin consent for the "Aramo" app (Sites.Selected), single-use state.
+//   - Connect (Amendment A1-1): (1) the Microsoft admin consent for the "Aramo" app (Sites.Selected);
+//     (2) at its callback, a one-time delegated sign-in for the same admin (openid profile, PKCE,
+//     nonce) whose validated ID token `tid` must equal the consent's tenant. CONNECTED only then;
+//     a mismatch (tenant_mismatch) or a cancelled proof leaves the connection PENDING. Each step has
+//     its own single-use state (CONSENT, CONSENT_PROOF). The ID token and code are dropped.
+//   - A1-2: the FIRST transition to CONNECTED turns sign_enabled on; a reconnect after REVOKED keeps
+//     the last saved value; ats_enabled stays false.
 //   - Add a site: the admin signs in once (delegated Sites.FullControl.All, PKCE); on return Aramo
 //     resolves the site, makes the per-site grant (role write, the "Aramo" app) and DROPS the
 //     delegated token — never stored, never logged, never returned.
@@ -71,6 +77,7 @@ interface ConnectionRecord {
   ms_tenant_id: string | null;
   status: string;
   sign_enabled: boolean;
+  consented_at?: Date | null;
 }
 
 interface SiteRecord {
@@ -349,7 +356,11 @@ export class OrgMicrosoftConnectionService {
       const c = this.config();
       if (!c.enabled || c.clientId.length === 0) return done('error', 'not_available');
       if (q('error') !== undefined) return done(q('error') === 'access_denied' ? 'cancelled' : 'error', 'consent_denied');
-      if (row.kind === 'CONSENT') return done(...(await this.completeConsent(row, q('admin_consent'), q('tenant'))));
+      if (row.kind === 'CONSENT') {
+        const next = await this.completeConsent(row, q('admin_consent'), q('tenant'));
+        return typeof next === 'string' ? next : done(...next);
+      }
+      if (row.kind === 'CONSENT_PROOF') return done(...(await this.completeProof(row, q('code'), consumed.code_verifier)));
       if (row.kind === 'SITE_GRANT' || row.kind === 'SITE_REMOVE') return done(...(await this.completeSite(row, q('code'), consumed.code_verifier)));
       return done('error', 'state_invalid');
     } catch (e) {
@@ -358,25 +369,75 @@ export class OrgMicrosoftConnectionService {
     }
   }
 
-  private async completeConsent(row: OrgMicrosoftStateRow, adminConsent: string | undefined, msTenant: string | undefined): Promise<[OrgMicrosoftReturnOutcome, string | null]> {
+  /** Step 1 (consent) done → returns the proof sign-in URL (A1-1), or a refusal. Nothing is connected yet. */
+  private async completeConsent(row: OrgMicrosoftStateRow, adminConsent: string | undefined, msTenant: string | undefined): Promise<string | [OrgMicrosoftReturnOutcome, string | null]> {
     if (adminConsent?.toLowerCase() !== 'true' || msTenant === undefined || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(msTenant)) {
       return ['error', 'consent_denied'];
     }
     const msTenantId = msTenant.toLowerCase();
     const holder = (await this.db.microsoftConnection.findUnique({ where: { ms_tenant_id: msTenantId } })) as ConnectionRecord | null;
     if (holder !== null && holder.tenant_id !== row.tenant_id) return ['error', 'ms_tenant_already_connected'];
+    const { state, code_verifier, nonce } = await this.states.create({
+      tenant_id: row.tenant_id,
+      user_id: row.user_id,
+      kind: 'CONSENT_PROOF',
+      return_to: row.return_to === 'org' ? 'org' : 'sign',
+      consent_ms_tenant_id: msTenantId,
+      pkce: true,
+    });
+    // login_hint is not sent: org-service does not hold the admin's Microsoft sign-in name.
+    return this.graph.proofSignInUrl(msTenantId, state, pkceChallenge(code_verifier ?? ''), nonce ?? '');
+  }
+
+  /** Step 2 (proof of tenant, A1-1): the ID token's tid must equal the consent's tenant. */
+  private async completeProof(row: OrgMicrosoftStateRow, code: string | undefined, verifier: string | null): Promise<[OrgMicrosoftReturnOutcome, string | null]> {
+    const consentTenant = row.consent_ms_tenant_id ?? null;
+    const nonceDigest = row.nonce_digest ?? null;
+    if (code === undefined || code.length === 0 || code.length > 4096 || verifier === null || consentTenant === null || nonceDigest === null) return ['error', 'state_invalid'];
+    let idToken: string | null = null;
+    try {
+      try {
+        idToken = await this.graph.redeemProofCode(consentTenant, code, verifier);
+      } catch {
+        return ['error', 'consent_denied'];
+      }
+      let tid: string;
+      try {
+        ({ tid } = await this.graph.verifyIdToken(idToken, consentTenant, nonceDigest));
+      } catch (e) {
+        const reason = e instanceof OrgMicrosoftIdTokenError ? e.reason : 'malformed';
+        this.logger.warn(`consent proof refused: id token ${reason}`);
+        return ['error', reason === 'nonce' ? 'state_invalid' : 'consent_denied'];
+      }
+      if (tid !== consentTenant.toLowerCase()) return ['error', 'tenant_mismatch'];
+      return await this.connectTenant(row, consentTenant.toLowerCase());
+    } finally {
+      // A1-1 — the ID token and the code are used for this proof only: never stored, never logged.
+      idToken = null;
+    }
+  }
+
+  /** Records the proven Microsoft tenant and sets CONNECTED (A1-2: Sign on at the first connect). */
+  private async connectTenant(row: OrgMicrosoftStateRow, msTenantId: string): Promise<[OrgMicrosoftReturnOutcome, string | null]> {
+    const holder = (await this.db.microsoftConnection.findUnique({ where: { ms_tenant_id: msTenantId } })) as ConnectionRecord | null;
+    if (holder !== null && holder.tenant_id !== row.tenant_id) return ['error', 'ms_tenant_already_connected'];
     let conn = await this.findConnection(row.tenant_id);
     const now = new Date();
     try {
       if (conn === null) {
-        await this.db.microsoftConnection.create({ data: { id: uuidv7(), tenant_id: row.tenant_id, status: 'CONNECTED', app: 'aramo', ms_tenant_id: msTenantId, consented_by: row.user_id, consented_at: now } });
+        await this.db.microsoftConnection.create({ data: { id: uuidv7(), tenant_id: row.tenant_id, status: 'CONNECTED', app: 'aramo', ms_tenant_id: msTenantId, consented_by: row.user_id, consented_at: now, sign_enabled: true, ats_enabled: false } });
         conn = await this.findConnection(row.tenant_id);
       } else {
         if (conn.ms_tenant_id !== null && conn.ms_tenant_id !== msTenantId) {
           // A different Microsoft tenant: the old tenant's site grants are not this tenant's.
           await this.db.sharePointSite.updateMany({ where: { connection_id: conn.id, revoked_at: null }, data: { revoked_at: now } });
         }
-        await this.db.microsoftConnection.update({ where: { id: conn.id }, data: { status: 'CONNECTED', ms_tenant_id: msTenantId, consented_by: row.user_id, consented_at: now } });
+        // A1-2 — never connected before (no consented_at) ⇒ Sign on; a reconnect keeps the saved value.
+        const firstConnect = conn.consented_at === null || conn.consented_at === undefined;
+        await this.db.microsoftConnection.update({
+          where: { id: conn.id },
+          data: { status: 'CONNECTED', ms_tenant_id: msTenantId, consented_by: row.user_id, consented_at: now, ...(firstConnect ? { sign_enabled: true } : {}) },
+        });
       }
     } catch (e) {
       if ((e as { code?: string }).code === 'P2002') return ['error', 'ms_tenant_already_connected'];

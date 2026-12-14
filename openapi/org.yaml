@@ -602,6 +602,11 @@ paths:
         Returns the admin consent URL
         (`https://login.microsoftonline.com/organizations/v2.0/adminconsent?client_id=…&scope=https://graph.microsoft.com/Sites.Selected&redirect_uri=…&state=…`).
         The state is single-use, bound to the organization and the admin, and lasts 10 minutes.
+        Amendment A1-1: after the consent, the callback sends the same admin through a one-time
+        delegated sign-in (authorization code + PKCE, `openid profile`, nonce,
+        `prompt=select_account`); the connection becomes CONNECTED only when the validated ID
+        token's `tid` equals the consent's tenant (otherwise `tenant_mismatch`, still PENDING).
+        A1-2: the first connect turns `sign_enabled` on; a reconnect keeps the saved value.
         Requires `tenant:admin:integrations`.
       responses:
         '200':
@@ -630,7 +635,11 @@ paths:
       security: []
       summary: The ONE fixed Microsoft redirect URI (admin consent and the one-time delegated site grant / removal).
       description: |
-        `https://sign.aramo.ai/v1/org/microsoft/callback`. Not authenticated by a session: Microsoft
+        `https://sign.aramo.ai/v1/org/microsoft/callback`. It serves four single-use state kinds:
+        CONSENT (the admin consent — answers 302 to the Microsoft proof sign-in, Amendment A1-1),
+        CONSENT_PROOF (the proof of tenant — ID token validated: signature, issuer, audience,
+        nonce; `tid` must equal the consent's tenant), SITE_GRANT and SITE_REMOVE. Not
+        authenticated by a session: Microsoft
         redirects the browser here and the single-use state authenticates the request. Always
         answers 302 to the panel page the admin started from (Sign Settings → Integrations, or Org
         Home on the organization's Aramo address) with

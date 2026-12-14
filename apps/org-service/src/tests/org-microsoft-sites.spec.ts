@@ -9,6 +9,7 @@ import {
   ADMIN_AUTH,
   CLIENT_ID,
   MS_TENANT,
+  connectRoundTrip,
   fakeMsToken,
   harness,
   setMicrosoftEnv,
@@ -44,9 +45,9 @@ const deleteRoute = (status = 204): FetchRoute => (c) =>
 
 async function connectedHarness(routes: FetchRoute[]): Promise<Harness> {
   const h = harness(routes);
-  const { consent_url } = await h.service.connect(ADMIN_AUTH, 'sign.aramo.ai', 'r');
-  await h.service.completeCallback({ admin_consent: 'True', tenant: MS_TENANT, state: new URL(consent_url).searchParams.get('state') });
+  await connectRoundTrip(h);
   h.audit.length = 0;
+  h.calls.length = 0;
   return h;
 }
 

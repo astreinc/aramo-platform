@@ -1,5 +1,7 @@
 import { generateKeyPairSync } from 'node:crypto';
 
+import { SignJWT, exportJWK, importPKCS8, importSPKI } from 'jose';
+
 import type { OrgMicrosoftAppCredential, OrgMicrosoftAppCredentialSource } from '../../app/microsoft/microsoft-app-credential.source.js';
 import { OrgMicrosoftConnectionService } from '../../app/microsoft/microsoft-connection.service.js';
 import { OrgMicrosoftGraphClient } from '../../app/microsoft/microsoft-graph.client.js';
@@ -127,7 +129,7 @@ export interface FetchCall {
   body?: string;
 }
 
-export type FetchRoute = (call: FetchCall) => { status: number; body?: unknown } | undefined;
+export type FetchRoute = (call: FetchCall) => { status: number; body?: unknown } | undefined | Promise<{ status: number; body?: unknown } | undefined>;
 
 export function recordingFetch(routes: FetchRoute[]): { fetch: OrgMicrosoftFetch; calls: FetchCall[] } {
   const calls: FetchCall[] = [];
@@ -135,7 +137,7 @@ export function recordingFetch(routes: FetchRoute[]): { fetch: OrgMicrosoftFetch
     const call: FetchCall = { url, method: init.method, headers: init.headers, ...(init.body === undefined ? {} : { body: init.body }) };
     calls.push(call);
     for (const r of routes) {
-      const out = r(call);
+      const out = await r(call);
       if (out !== undefined) return { ok: out.status >= 200 && out.status < 300, status: out.status, json: async () => out.body ?? {} };
     }
     return { ok: false, status: 599, json: async () => ({}) };
@@ -168,6 +170,71 @@ export function fakeMsToken(tid: string, marker: string): string {
   return `${b({ alg: 'none' })}.${b({ tid, marker })}.sig-${marker}`;
 }
 
+// ── Amendment A1-1 — the proof-of-tenant sign-in (ID token signed by a runtime key, JWKS served) ──
+
+export const PROOF_KID = 'pact-test-kid';
+export const PROOF_CODE = 'proof-code-secret-marker';
+
+export interface ProofScript {
+  /** tid / iss tenant of the ID token Microsoft "returns". */
+  tid: string;
+  /** The nonce the ID token carries; '' ⇒ the one in the last proof sign-in URL. */
+  nonce: string;
+  aud?: string;
+  iss?: string;
+  expSec?: number;
+  /** Sign with a different key than the JWKS publishes. */
+  wrongKey?: boolean;
+  lastNonce: string;
+  idTokens: string[];
+  jwksFetches: number;
+}
+
+let otherKey: string | null = null;
+
+export async function signIdToken(p: ProofScript): Promise<string> {
+  otherKey ??= generateKeyPairSync('rsa', { modulusLength: 2048, privateKeyEncoding: { type: 'pkcs8', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } }).privateKey;
+  const key = await importPKCS8(p.wrongKey === true ? otherKey : testKeys().privateKey, 'RS256');
+  const now = Math.floor(Date.now() / 1000);
+  const token = await new SignJWT({ tid: p.tid, nonce: p.nonce === '' ? p.lastNonce : p.nonce, name: 'Admin', marker: 'id-token-secret-marker' })
+    .setProtectedHeader({ alg: 'RS256', kid: PROOF_KID, typ: 'JWT' })
+    .setIssuer(p.iss ?? `https://login.microsoftonline.com/${p.tid}/v2.0`)
+    .setAudience(p.aud ?? CLIENT_ID)
+    .setIssuedAt(now)
+    .setExpirationTime(p.expSec ?? now + 3600)
+    .sign(key);
+  p.idTokens.push(token);
+  return token;
+}
+
+export async function testJwks(): Promise<{ keys: Array<Record<string, unknown>> }> {
+  const jwk = await exportJWK(await importSPKI(testKeys().publicKey, 'RS256'));
+  return { keys: [{ ...jwk, kid: PROOF_KID, use: 'sig', alg: 'RS256' }] };
+}
+
+/** Async routes for the proof: the token endpoint (for the consent tenant) and the JWKS. */
+export function proofRoutes(p: ProofScript, consentTenant: string = MS_TENANT): AsyncFetchRoute[] {
+  return [
+    async (c) => {
+      if (c.url !== `https://login.microsoftonline.com/${consentTenant}/oauth2/v2.0/token`) return undefined;
+      const form = new URLSearchParams(c.body);
+      if (form.get('scope') !== 'openid profile') return undefined;
+      return { status: 200, body: { id_token: await signIdToken(p), access_token: 'proof-access-secret-marker', token_type: 'Bearer', expires_in: 3599 } };
+    },
+    async (c) => {
+      if (c.url !== `https://login.microsoftonline.com/${consentTenant}/discovery/v2.0/keys`) return undefined;
+      p.jwksFetches++;
+      return { status: 200, body: await testJwks() };
+    },
+  ];
+}
+
+export function proofScript(over: Partial<ProofScript> = {}): ProofScript {
+  return { tid: MS_TENANT, nonce: '', lastNonce: '', idTokens: [], jwksFetches: 0, ...over };
+}
+
+export type AsyncFetchRoute = (call: FetchCall) => Promise<{ status: number; body?: unknown } | undefined>;
+
 export interface Harness {
   db: FakeOrgIntegrationDb;
   calls: FetchCall[];
@@ -177,11 +244,12 @@ export interface Harness {
   graph: OrgMicrosoftGraphClient;
   states: OrgMicrosoftOAuthStateService;
   tenantKind: { value: string; slug: string | null };
+  proof: ProofScript;
 }
 
-export function harness(routes: FetchRoute[] = []): Harness {
+export function harness(routes: FetchRoute[] = [], proof: ProofScript = proofScript()): Harness {
   const db = new FakeOrgIntegrationDb();
-  const { fetch, calls } = recordingFetch(routes);
+  const { fetch, calls } = recordingFetch([...proofRoutes(proof), ...routes]);
   const audit: Array<Record<string, unknown>> = [];
   const tenantKind = { value: 'BUSINESS', slug: 'acme' as string | null };
   const graph = new OrgMicrosoftGraphClient(fetch, testCredentialSource());
@@ -190,7 +258,7 @@ export function harness(routes: FetchRoute[] = []): Harness {
   const tenants = { findSubdomainState: async () => ({ slug: tenantKind.slug, kind: tenantKind.value, allowed_domain: null }) };
   const auditWriter = { writeEvent: async (p: Record<string, unknown>) => void audit.push(p) };
   const service = new OrgMicrosoftConnectionService(db, tenants, auditWriter as never, graph, states, cache);
-  return { db, calls, audit, service, cache, graph, states, tenantKind };
+  return { db, calls, audit, service, cache, graph, states, tenantKind, proof };
 }
 
 export function setMicrosoftEnv(over: Record<string, string | undefined> = {}): void {
@@ -209,3 +277,19 @@ export function setMicrosoftEnv(over: Record<string, string | undefined> = {}): 
 
 export const ADMIN_AUTH = { sub: ADMIN, tenant_id: TENANT, scopes: ['tenant:admin:integrations', 'auth:session:read'] };
 export const MEMBER_AUTH = { sub: ADMIN, tenant_id: TENANT, scopes: ['auth:session:read'] };
+
+/**
+ * A1-1 — the whole connect round trip: connect → admin consent callback (returns the proof sign-in)
+ * → proof callback. Returns both redirect URLs. `consentTenant` is what the consent returns.
+ */
+export async function connectRoundTrip(
+  h: Harness,
+  opts: { origin?: string; consentTenant?: string; proofQuery?: Record<string, unknown> } = {},
+): Promise<{ proofUrl: string; back: string }> {
+  const { consent_url } = await h.service.connect(ADMIN_AUTH, opts.origin ?? 'sign.aramo.ai', 'r');
+  const proofUrl = await h.service.completeCallback({ admin_consent: 'True', tenant: opts.consentTenant ?? MS_TENANT, state: new URL(consent_url).searchParams.get('state') });
+  const u = new URL(proofUrl);
+  h.proof.lastNonce = u.searchParams.get('nonce') ?? '';
+  const back = await h.service.completeCallback(opts.proofQuery ?? { code: PROOF_CODE, state: u.searchParams.get('state'), session_state: 's' });
+  return { proofUrl, back };
+}
