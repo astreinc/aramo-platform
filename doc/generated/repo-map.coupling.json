@@ -10493,7 +10493,7 @@
       "excludedBy": "src/tests/**/*",
       "from": "apps/org-service/src/tests/org-integration-db-roles.spec.ts",
       "status": "excluded",
-      "to": "libs/org-connections/prisma/migrations/20261214120000_org_integration_microsoft/migration.sql"
+      "to": "libs/org-connections-store/prisma/migrations/20261214120000_org_integration_microsoft/migration.sql"
     },
     {
       "excludedBy": "src/tests/**/*",
@@ -30954,6 +30954,11 @@
       "to": "libs/identity/prisma/migrations/20261210120100_signup_request_owner_phone/migration.sql"
     },
     {
+      "from": "libs/common/src/lib/testing/identity-migrations.ts",
+      "status": "production",
+      "to": "libs/identity/prisma/migrations/20261214120100_org_integrations_scope/migration.sql"
+    },
+    {
       "from": "libs/common/src/lib/testing/skills-taxonomy-migrations.ts",
       "status": "production",
       "to": "libs/skills-taxonomy/prisma/migrations/20260915140000_init_skill_registry/migration.sql"
@@ -31944,6 +31949,12 @@
     },
     {
       "excludedBy": "src/tests/**/*",
+      "from": "libs/identity/src/tests/ccp-a1-commercial-role-catalog-migration.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20261214120100_org_integrations_scope/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
       "from": "libs/identity/src/tests/ccp-a1-commercial-role-catalog.spec.ts",
       "status": "excluded",
       "to": "libs/identity/src/tests/org-integrations-scope.spec.ts"
@@ -32082,6 +32093,12 @@
     },
     {
       "excludedBy": "src/tests/**/*",
+      "from": "libs/identity/src/tests/ccp-a9-platform-last-owner.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20261214120100_org_integrations_scope/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
       "from": "libs/identity/src/tests/doclib-t4-document-template-grants-migration.integration.spec.ts",
       "status": "excluded",
       "to": "libs/identity/prisma/migrations/20261021130000_roles1_role_model/migration.sql"
@@ -32205,6 +32222,12 @@
       "from": "libs/identity/src/tests/roles1-role-model-migration.integration.spec.ts",
       "status": "excluded",
       "to": "libs/identity/prisma/migrations/20261022140000_org_ux_1_template_author_grants/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "libs/identity/src/tests/roles1-role-model-migration.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/prisma/migrations/20261214120100_org_integrations_scope/migration.sql"
     },
     {
       "from": "libs/import/prisma/schema.prisma",
@@ -32533,9 +32556,19 @@
       "to": "apps/ats-web/src/users/users-api.ts"
     },
     {
-      "from": "libs/org-connections/prisma/migrations/20261214120000_org_integration_microsoft/migration.sql",
+      "from": "libs/org-connections-store/prisma/migrations/20261214120000_org_integration_microsoft/migration.sql",
       "status": "unscoped",
       "to": "deploy/db-roles/aramo-domain-roles.sql"
+    },
+    {
+      "from": "libs/org-connections-store/project.json",
+      "status": "unscoped",
+      "to": "libs/org-connections-store/src/index.ts"
+    },
+    {
+      "from": "libs/org-connections-store/project.json",
+      "status": "unscoped",
+      "to": "libs/org-connections-store/tsconfig.lib.json"
     },
     {
       "from": "libs/org-connections/project.json",
@@ -35273,7 +35306,7 @@
     {
       "from": "package.json",
       "status": "unscoped",
-      "to": "libs/org-connections/prisma/schema.prisma"
+      "to": "libs/org-connections-store/prisma/schema.prisma"
     },
     { "from": "package.json", "status": "unscoped", "to": "libs/pipeline/prisma/schema.prisma" },
     {
@@ -37029,7 +37062,12 @@
     {
       "from": "pact/provider/src/verify-org.ts",
       "status": "unscoped",
-      "to": "libs/org-connections/prisma/migrations/20261214120000_org_integration_microsoft/migration.sql"
+      "to": "libs/org-connections-store/prisma/migrations/20261214120000_org_integration_microsoft/migration.sql"
+    },
+    {
+      "from": "pact/provider/src/verify-org.ts",
+      "status": "unscoped",
+      "to": "libs/org-connections-store/prisma/migrations/20261214130000_org_integration_consent_proof/migration.sql"
     },
     {
       "from": "pact/provider/src/verify-platform-admin.ts",
@@ -38202,6 +38240,11 @@
     {
       "from": "tsconfig.base.json",
       "status": "unscoped",
+      "to": "libs/org-connections-store/src/index.ts"
+    },
+    {
+      "from": "tsconfig.base.json",
+      "status": "unscoped",
       "to": "libs/org-connections/src/index.ts"
     },
     {
@@ -38462,6 +38505,11 @@
       "from": "vitest.shared.ts",
       "status": "unscoped",
       "to": "libs/org-admin-web/src/microsoft/index.ts"
+    },
+    {
+      "from": "vitest.shared.ts",
+      "status": "unscoped",
+      "to": "libs/org-connections-store/src/index.ts"
     },
     { "from": "vitest.shared.ts", "status": "unscoped", "to": "libs/org-connections/src/index.ts" },
     {

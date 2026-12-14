@@ -1,5 +1,5 @@
 {
-  "aliasTotals": { "apps": 0, "libs": 0, "total": 96 },
+  "aliasTotals": { "apps": 0, "libs": 0, "total": 97 },
   "aliases": {
     "@aramo/activity": "./libs/activity/src/index.ts",
     "@aramo/ai-draft": "./libs/ai-draft/src/index.ts",
@@ -57,6 +57,7 @@
     "@aramo/org-admin-web": "./libs/org-admin-web/src/index.ts",
     "@aramo/org-admin-web/microsoft": "./libs/org-admin-web/src/microsoft/index.ts",
     "@aramo/org-connections": "./libs/org-connections/src/index.ts",
+    "@aramo/org-connections-store": "./libs/org-connections-store/src/index.ts",
     "@aramo/org-service": "./apps/org-service/src/app/app.module.ts",
     "@aramo/outbox-publisher": "./libs/outbox-publisher/src/index.ts",
     "@aramo/pipeline": "./libs/pipeline/src/index.ts",
@@ -2128,7 +2129,6 @@
       "ORG_INTEGRATIONS_SCOPE",
       "ORG_MICROSOFT_BASE_PATH",
       "ORG_MICROSOFT_CALLBACK_PATH",
-      "ORG_MICROSOFT_CONNECTION_SELECT",
       "ORG_MICROSOFT_ENABLED_ENV",
       "ORG_MICROSOFT_READER_V1",
       "ORG_MICROSOFT_TOKEN_PATH",
@@ -2138,9 +2138,6 @@
       "ORG_S2S_SIGNATURE_HEADER",
       "ORG_S2S_TIMESTAMP_HEADER",
       "ORG_S2S_TIMESTAMP_TOLERANCE_SEC",
-      "OrgIntegrationPrismaService",
-      "OrgMicrosoftReaderModule",
-      "OrgMicrosoftReaderV1Impl",
       "SIGN_CLOUD_SHAREPOINT_FEATURE",
       "buildOrgMicrosoftTokenRequest",
       "isAtsAuditFinancialsResponseV1",
@@ -2148,8 +2145,14 @@
       "normalizeOrgS2sQuery",
       "orgS2sBodyDigest",
       "signOrgServiceRequest",
-      "toOrgMicrosoftConnectionV1",
       "verifyOrgServiceRequest"
+    ],
+    "@aramo/org-connections-store": [
+      "ORG_MICROSOFT_CONNECTION_SELECT",
+      "OrgIntegrationPrismaService",
+      "OrgMicrosoftReaderModule",
+      "OrgMicrosoftReaderV1Impl",
+      "toOrgMicrosoftConnectionV1"
     ],
     "@aramo/org-service": [
       "AppModule",
@@ -9102,6 +9105,12 @@
       },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/org-service/src/tests/org-service-error-filter.spec.ts",
+        "project": "org-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/org-service/src/tests/settings-d2-audit-events.integration.spec.ts",
         "project": "org-service",
         "status": "excluded"
@@ -14802,6 +14811,13 @@
       },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "libs/org-connections-store/src/tests/org-microsoft-reader-v1.shape.spec.ts",
+        "project": "org-connections-store",
+        "status": "excluded"
+      },
+      { "project": "org-connections-store", "status": "production" },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/org-service/src/tests/ats-audit-financials-gate.client.spec.ts",
         "project": "org-service",
         "status": "excluded"
@@ -14824,6 +14840,10 @@
         "project": "sign-service",
         "status": "excluded"
       },
+      { "project": "sign-service", "status": "production" }
+    ],
+    "@aramo/org-connections-store": [
+      { "project": "org-service", "status": "production" },
       { "project": "sign-service", "status": "production" }
     ],
     "@aramo/org-service": [
@@ -18557,6 +18577,13 @@
       "name": "org-connections",
       "root": "libs/org-connections",
       "sourceRoot": "libs/org-connections/src",
+      "tags": ["scope:shared"],
+      "targets": ["build", "lint", "test"]
+    },
+    {
+      "name": "org-connections-store",
+      "root": "libs/org-connections-store",
+      "sourceRoot": "libs/org-connections-store/src",
       "tags": ["scope:shared"],
       "targets": ["build", "lint", "test"]
     },
