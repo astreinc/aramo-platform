@@ -7839,6 +7839,18 @@
       "excludedBy": "src/tests/**/*",
       "from": "apps/ats-service/src/tests/sign-domain-isolation-guard.spec.ts",
       "status": "excluded",
+      "to": "tools/documents-a3-cutover/cutover.lib.ts"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/ats-service/src/tests/sign-domain-isolation-guard.spec.ts",
+      "status": "excluded",
+      "to": "tools/documents-a3-cutover/cutover.pg.ts"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/ats-service/src/tests/sign-domain-isolation-guard.spec.ts",
+      "status": "excluded",
       "to": "tools/sign-naming/reverse.sql"
     },
     {
