@@ -24,7 +24,7 @@ import { SIGN_TEMPLATES_FEATURE, SignFeatureGate } from '../app/sign-feature.gat
 import { acceptTosV20 } from './fixtures/tos-v20-acceptance.js';
 
 // Amendment M-A6 (LOCKED) §3.5–§3.6 — from-template with role binding, END TO END over
-// HTTP (real AppModule, real sign migrations, real RBAC). The Documents side (apps/api)
+// HTTP (real AppModule, real sign migrations, real RBAC). The Documents side (apps/ats-service)
 // is a separate service: its signed template-library channel is replaced by a fake that
 // answers like the real one. Proves:
 //   - each SIGNER role is bound exactly once (Signer.signer_role = role_key, signing_order
@@ -73,7 +73,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('M-A6 from-templat
   let nextDefs: SignTemplateRenderResponse['field_definitions'] = [];
   const saved: Record<string, string | undefined> = {};
 
-  // The Documents template library, as apps/api answers it: the template is usable only by
+  // The Documents template library, as apps/ats-service answers it: the template is usable only by
   // TENANT; every render freezes a new revision with one block per SIGNER role.
   const documents: DocumentTemplatesPort = {
     async list(i) {

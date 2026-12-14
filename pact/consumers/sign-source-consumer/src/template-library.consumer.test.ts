@@ -13,14 +13,14 @@ import {
 const { like, eachLike, regex } = MatchersV3;
 
 // DOC-TEMPLATE-LIB-1 T-5 (Implementation Directive v1.0 LOCKED §7.5; ADR-0034 D12) — the
-// template-library calls sign-service makes against apps/api over the signed
+// template-library calls sign-service makes against apps/ats-service over the signed
 // service-to-service channel.
 //
 // Consumer:  sign-service   (apps/sign-service DocumentTemplatesHttpAdapter →
 //                             GET  /v1/documents/esign/templates
 //                             POST /v1/documents/esign/templates/:id/preview
 //                             POST /v1/documents/esign/templates/:id/render)
-// Provider:  aramo-core      (apps/api DocumentsEsignTemplatesController).
+// Provider:  aramo-core      (apps/ats-service DocumentsEsignTemplatesController).
 //
 // Mirrors the EXACT requests the adapter issues: tenant_id (+ idempotency_key) and, for a
 // POST, the body digest `body_sha256` in the query, all signed with aramo-sign-s2s-v1

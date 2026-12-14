@@ -6,6 +6,7 @@
 import { pdfProblemText } from '@aramo/sign-fields';
 
 import { CLOUD_FEATURE_COPY, CLOUD_STORAGE_REFUSAL_COPY } from './cloud-storage.js';
+import { SHAREPOINT_REFUSAL_COPY } from './sharepoint.js';
 import { WORD_COPY } from './file-rules.js';
 import { FOLDER_COPY } from './folders.js';
 import { isDailyAllowance, limitReachedCopy } from './plan.js';
@@ -59,6 +60,7 @@ export const REFUSAL_COPY: Readonly<Record<string, string>> = {
   ...RECIPIENT_COPY,
   // SIGN-FREE-PARITY-1 S6 — cloud storage import and export.
   ...CLOUD_STORAGE_REFUSAL_COPY,
+  ...SHAREPOINT_REFUSAL_COPY,
   // FIELD-PARITY-1 P3 §6 — a field value the server refused (fill: VALIDATION_ERROR details.reason).
   ...SIGNER_FIELD_VALUE_COPY,
   // SIGN-FREE-PARITY-1 S7 — a folder name or the folder cap the server refused.

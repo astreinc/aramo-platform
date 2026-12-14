@@ -552,6 +552,19 @@ export {
   type CloudConnectResult,
   type CloudCopyView,
 } from './lib/cloud-storage.js';
+// Org Microsoft SharePoint Phase 3 R-7 / R-8 — SharePoint in Sign (organization source, filing, words).
+export {
+  SHAREPOINT_FEATURE_KEY,
+  SHAREPOINT_LABEL,
+  SHAREPOINT_COPY,
+  SHAREPOINT_REFUSAL_COPY,
+  normalizeSharePointFolderPath,
+  sharePointFilingSegments,
+  sharePointFiledLine,
+  sharePointLibraryLabel,
+  type SharePointLibraryView,
+  type SharePointCopyView,
+} from './lib/sharepoint.js';
 // SIGN-FREE-PARITY-1 A3 — the cloud picker's rules (selectable files, order, selection cap, views, copy).
 export {
   CLOUD_PICKER_MAX_FILES,
@@ -571,6 +584,7 @@ export {
   cloudSizeLabel,
   cloudRowLabel,
   spokenAge,
+  sharePointAddedMeta,
   type CloudView,
   type CloudPickerItem,
   type CloudItemState,

@@ -108,9 +108,9 @@ assumed; everything is verified.
 ```
 ═══ FILL IN BEFORE RUNNING ═══
 TARGET_SHA   = <exact 40-hex commit to deploy>   ← what main should be at; build-images.sh refuses a short SHA
-SERVICES     = <compose services to recreate, e.g. api talent-intake-worker auth-service>   ← NOT nginx
+SERVICES     = <compose services to recreate, e.g. ats-service talent-intake-worker auth-service>   ← NOT nginx
                  unless a UI/SPA change requires it (the SPAs are baked into the nginx image — STEP 5 note).
-                 ← api ⇒ also talent-intake-worker (same image, ARAMO_API_IMAGE).
+                 ← ats-service ⇒ also talent-intake-worker (same image, ARAMO_ATS_IMAGE).
                  ← If SERVICES includes nginx, sign-service must be built AND running first (nginx resolves
                    the sign-service upstream at config-load; recreating nginx without it crash-loops the
                    front door — see HARD STOPS).
@@ -125,8 +125,8 @@ Production topology (`docker-compose.prod.yml`; verify with `docker ps` in PRE-F
 | Compose service | Container | Image (built by `deploy/build-images.sh`) | DB login |
 |---|---|---|---|
 | `nginx` | `aramo-prod-nginx` | `aramo/nginx:local` (SPAs baked in) | — |
-| `api` | `aramo-prod-api` | `aramo/api:local` | `ATS_DB_*` (`aramo_api`) |
-| `talent-intake-worker` | `aramo-prod-talent-intake-worker` | `aramo/api:local` (same image) | `ATS_DB_*` |
+| `ats-service` | `aramo-prod-ats-service` | `aramo/ats-service:local` | `ATS_DB_*` (`aramo_api`) |
+| `talent-intake-worker` | `aramo-prod-talent-intake-worker` | `aramo/ats-service:local` (same image) | `ATS_DB_*` |
 | `auth-service` | `aramo-prod-auth` | `aramo/auth-service:local` | `AUTH_DB_*` (`aramo_auth`) |
 | `platform-admin` | `aramo-prod-platform-admin` | `aramo/platform-admin:local` | `PLATFORM_DB_*` (`aramo_platform`) |
 | `sign-service` | `aramo-prod-sign` | `aramo/sign-service:local` | `SIGN_DB_*` (`aramo_sign`) |
@@ -281,7 +281,7 @@ finish or run it backgrounded and poll, but DO confirm the actual exit status be
 # --build-arg GIT_REVISION (an unstamped governed image crash-loops at api boot).
 # The SHA argument is REQUIRED and must be the full 40-hex commit:
 #   exit 2 = missing / not 40-hex, exit 3 = HEAD != SHA, exit 4 = dirty tree.
-# Builds 6 images, all --no-cache: api, auth-service, platform-admin, sign-service,
+# Builds 6 images, all --no-cache: ats-service, auth-service, platform-admin, sign-service,
 # talent-intelligence-service, nginx (SERVICES only limits what STEP 6 recreates).
 AUTHORIZED_SHA="$(git rev-parse HEAD)"   # after STEP 1 proved HEAD = TARGET_SHA
 deploy/build-images.sh "$AUTHORIZED_SHA"            # all 6 images; or append only the images this release recreates
@@ -294,7 +294,7 @@ would fall back to a weeks-old tag). Before building, pin the running images to 
 SHA so they survive the rebuild:
 ```
 CURRENT_SHA=$(git rev-parse --short HEAD)   # run BEFORE STEP 1's checkout, or use the pre-flight HEAD
-for svc in api auth-service platform-admin sign-service talent-intelligence-service nginx; do
+for svc in ats-service auth-service platform-admin sign-service talent-intelligence-service nginx; do
   docker tag "aramo/$svc:local" "aramo/$svc:$CURRENT_SHA" 2>/dev/null || true
 done
 docker images 'aramo/*' | grep "$CURRENT_SHA"   # confirm the prior images are now SHA-pinned
@@ -355,7 +355,7 @@ was built from (`deploy/build-images.sh` passes `GIT_REVISION`; each `apps/<serv
 `deploy/nginx/Dockerfile` set the label `org.opencontainers.image.revision`, and the five Node images also
 set `ARAMO_RELEASE_REVISION`). Check every recreated container:
 ```
-for c in aramo-prod-api aramo-prod-talent-intake-worker aramo-prod-auth aramo-prod-platform-admin \
+for c in aramo-prod-ats-service aramo-prod-talent-intake-worker aramo-prod-auth aramo-prod-platform-admin \
          aramo-prod-sign aramo-prod-intelligence aramo-prod-nginx; do
   printf '%-34s %s\n' "$c" "$(docker inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$c")"
 done
@@ -376,6 +376,56 @@ Plus the deploy-specific proof from NOTES — verify the thing this batch actual
 endpoint, a routing change, a UI element). Prove the *change*, not just that the app is up.
 
 ---
+
+## ONE-TIME CUT-OVER: `api` → `ats-service` (API-RENAME-1, LOCKED, R-4)
+
+The first release that contains API-RENAME-1 renames the ATS compose service and its container.
+`docker compose up` will not replace a container whose service name changed, so do this once,
+in place of the normal STEP 6 for that service. It needs separate PO authorization.
+
+1. Before STEP 5, pin the rollback image: `docker tag aramo/api:local aramo/api:rollback-pre-<TARGET_SHA8>`.
+2. STEP 5 builds `ats-service` (image `aramo/ats-service:local`). **Trap:** the compose image is
+   `${ARAMO_ATS_IMAGE:-${ARAMO_API_IMAGE:-aramo/ats-service:local}}`, so a box `.env` that still sets
+   `ARAMO_API_IMAGE=aramo/api:local` would keep running the OLD image. Check the key name only
+   (never print values): `grep -c '^ARAMO_API_IMAGE=' .env`. If it is set, add
+   `ARAMO_ATS_IMAGE=aramo/ats-service:local` to `.env` before step 3.
+3. Cut over (a few seconds of ATS downtime):
+   ```
+   docker stop aramo-prod-api && docker rm aramo-prod-api
+   docker compose -p aramo-singlebox -f docker-compose.prod.yml up -d --no-deps --no-build ats-service talent-intake-worker
+   docker compose -p aramo-singlebox -f docker-compose.prod.yml up -d --no-deps --no-build nginx   # new upstream aramo_ats
+   docker exec aramo-prod-nginx nginx -s reload
+   ```
+4. Verify: `aramo-prod-ats-service` healthy with the new revision label;
+   `docker exec aramo-prod-sign getent hosts api` resolves (the one-release `api` alias);
+   `https://astre.aramo.ai/v1/tenant/settings` answers 401; the monitoring probe lists the new name.
+5. Rollback: `git checkout` the previous SHA, `docker stop aramo-prod-ats-service && docker rm aramo-prod-ats-service`,
+   re-tag `aramo/api:rollback-pre-<TARGET_SHA8>` as `aramo/api:local`, `up -d --no-deps --no-build api talent-intake-worker nginx`, reload nginx.
+
+The `api` alias is removed by a later release (R-5), after `sign."SignWebhookSubscription".target_url`
+and the box `.env` (`DOCUMENTS_API_URL`, `INTELLIGENCE_ATS_WEBHOOK_URL`) no longer say `http://api:3000`.
+
+## ONE-TIME: first `org-service` release (Phase 3 LOCKED, Phase 3a M-6 / M-7)
+
+The first release containing Phase 3a adds the `org-service` container and moves the
+organization routes (tenant users and invitations, invitation accept, teams and management
+lines, sites, domain verification and delegate, Aramo address, profile, role catalog,
+organization audit) from ats-service to it. Separate PO authorization.
+
+1. Before STEP 2: create org-service's login and secret (never print values):
+   - run `deploy/db-roles/aramo-domain-roles.sql` (adds the `aramo_org_rw` group role) — `migrate-prod.sh` re-runs it after migrations;
+   - create the login role named by `ORG_DB_USER` with a URL-safe password and `GRANT aramo_org_rw` to it;
+   - add `ORG_DB_USER`, `ORG_DB_PASSWORD` and `ORG_S2S_SIGNING_SECRET` (`openssl rand -base64 48`) to `.env`.
+     Check by key name only: `grep -c '^ORG_DB_USER=\|^ORG_DB_PASSWORD=\|^ORG_S2S_SIGNING_SECRET=' .env` → 3.
+2. STEP 5 builds `org-service` with the others (`build-images.sh <sha> ats-service org-service nginx`).
+3. Order (M-7): `up -d --no-deps --no-build org-service` first (routes live, unused) → check it is
+   healthy → recreate `ats-service` (now without the routes, with `ORG_S2S_SIGNING_SECRET`) and
+   `nginx` (upstream `aramo_org`), then `docker exec aramo-prod-nginx nginx -s reload`.
+4. Verify: `https://astre.aramo.ai/v1/tenant/profile` and `https://sign.aramo.ai/v1/tenant/subdomain`
+   answer 401 (reached org-service); `/v1/tenant/settings` still 401 from ats-service; an owner can
+   open Org Home → Users and invite.
+5. Rollback: previous `nginx` and `ats-service` images (the prior ats image still serves the
+   routes), then stop `aramo-prod-org`.
 
 ## ROLLBACK (if STEP 7 shows recreated services crash-looping and they won't recover)
 

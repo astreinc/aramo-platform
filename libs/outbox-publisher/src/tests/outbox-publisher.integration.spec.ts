@@ -88,8 +88,8 @@ const TENANT_A = '11111111-1111-7111-8111-111111111111';
 // The multi-schema publisher graph transitively pulls in ExaminationModule
 // (SubmittalModule + SelectionModule both import it). ExaminationRepository
 // injects the REQUISITION_STATE_READER port, which — by design (T1-a, the
-// CIP⊥ATS wall) — is bound ONLY at the apps/api composition root via a @Global
-// module. This spec composes the publisher without apps/api, so it must supply
+// CIP⊥ATS wall) — is bound ONLY at the apps/ats-service composition root via a @Global
+// module. This spec composes the publisher without apps/ats-service, so it must supply
 // its own binding or the graph cannot boot. The publisher never touches
 // examination, so a trivial always-active stub suffices. Bound by the bare
 // string token so this leaf lib does not grow an @aramo/examination edge.
@@ -98,7 +98,7 @@ const TENANT_A = '11111111-1111-7111-8111-111111111111';
 // registered as an E1-c finding.)
 //
 // COMPANY_CLIENT_CHECK_PORT (ADR-0032, R7) is the SAME shape of gap: the
-// requisition-create CLIENT-workflow guard binds this port ONLY at the apps/api
+// requisition-create CLIENT-workflow guard binds this port ONLY at the apps/ats-service
 // composition root via a @Global adapter. RequisitionController is pulled into
 // this graph transitively (OutboxPublisherModule → RequisitionModule), so the
 // publisher spec must supply its own stub or the graph cannot boot. Bound by the

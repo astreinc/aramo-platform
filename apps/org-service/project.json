@@ -1,0 +1,36 @@
+{
+  "name": "org-service",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "apps/org-service/src",
+  "projectType": "application",
+  "tags": ["scope:org"],
+  "targets": {
+    "build": {
+      "executor": "@nx/js:tsc",
+      "outputs": ["{options.outputPath}"],
+      "options": {
+        "outputPath": "dist/apps/org-service",
+        "main": "apps/org-service/src/main.ts",
+        "tsConfig": "apps/org-service/tsconfig.app.json"
+      }
+    },
+    "lint": {
+      "executor": "@nx/eslint:lint",
+      "options": {
+        "lintFilePatterns": ["apps/org-service/**/*.ts"]
+      }
+    },
+    "test": {
+      "executor": "nx:run-commands",
+      "inputs": [
+        "default",
+        "^production",
+        "{workspaceRoot}/deploy/db-roles/aramo-domain-roles.sql",
+        "{workspaceRoot}/libs/org-connections-store/prisma/migrations/**/*"
+      ],
+      "options": {
+        "command": "vitest run --passWithNoTests --root apps/org-service"
+      }
+    }
+  }
+}

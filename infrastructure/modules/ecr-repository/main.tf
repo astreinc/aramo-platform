@@ -1,7 +1,7 @@
 # Aramo Step-4 Directive 2 (compute IaC) — ECR repository module.
 #
 # One container registry repository per backend image (the D1 Dockerfiles
-# push here: apps/api/Dockerfile → aramo-<env>-api, apps/auth-service/
+# push here: apps/ats-service/Dockerfile → aramo-<env>-api, apps/auth-service/
 # Dockerfile → aramo-<env>-auth). Instantiated once per image, mirroring
 # the cloudwatch-log-group per-instance precedent.
 #

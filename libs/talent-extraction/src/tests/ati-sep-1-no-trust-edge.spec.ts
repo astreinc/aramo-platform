@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 // ATI-SEP-1 A1 — STRUCTURAL: the ATS-owned résumé extraction lib carries NO
 // trust-ledger edge. The typed-row → ledger projection moved to the TEMPORARY
-// apps/api LegacyTrustProjectionService; this lib persists ATS typed rows only.
+// apps/ats-service LegacyTrustProjectionService; this lib persists ATS typed rows only.
 // Comments are stripped before matching (prose may name the moved surface).
 
 const strip = (raw: string): string =>

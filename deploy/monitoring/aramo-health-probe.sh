@@ -50,7 +50,7 @@ MON_METRIC_NAMESPACE="${MON_METRIC_NAMESPACE:-Aramo/Prod}"
 MON_PUBLISH_METRICS="${MON_PUBLISH_METRICS:-1}"
 MON_AWS_CLI_IMAGE="${MON_AWS_CLI_IMAGE:-amazon/aws-cli:2.17.0}"
 # Container names: docker-compose.prod.yml container_name values.
-MON_CONTAINERS="${MON_CONTAINERS:-aramo-prod-nginx aramo-prod-api aramo-prod-auth aramo-prod-sign aramo-prod-platform-admin aramo-prod-intelligence aramo-prod-talent-intake-worker aramo-prod-postgres aramo-prod-redis aramo-prod-certbot}"
+MON_CONTAINERS="${MON_CONTAINERS:-aramo-prod-nginx aramo-prod-ats-service aramo-prod-auth aramo-prod-sign aramo-prod-platform-admin aramo-prod-org aramo-prod-intelligence aramo-prod-talent-intake-worker aramo-prod-postgres aramo-prod-redis aramo-prod-certbot}"
 # The worker image inherits a TCP healthcheck it cannot pass (no HTTP port): its health
 # state is ignored; running + restarts still count.
 MON_HEALTH_IGNORE="${MON_HEALTH_IGNORE-aramo-prod-talent-intake-worker}"
@@ -63,9 +63,10 @@ MON_ADMIN_HOST="${MON_ADMIN_HOST:-admin.aramo.ai}"
 # request reached the service behind nginx (502/503/504/000 = it did not).
 MON_ENDPOINTS="${MON_ENDPOINTS:-tenant-spa|${MON_TENANT_HOST}|/|200
 auth-jwks|${MON_TENANT_HOST}|/.well-known/jwks.json|200
-api|${MON_TENANT_HOST}|/v1/tenant/settings|401
+ats-service|${MON_TENANT_HOST}|/v1/tenant/settings|401
 sign|${MON_SIGN_HOST}|/v1/sign/legal/status|401
-platform-admin|${MON_ADMIN_HOST}|/platform/me|401}"
+platform-admin|${MON_ADMIN_HOST}|/platform/me|401
+org-service|${MON_TENANT_HOST}|/v1/tenant/profile|401}"
 MON_TLS_HOSTS="${MON_TLS_HOSTS-${MON_TENANT_HOST} ${MON_SIGN_HOST} ${MON_ADMIN_HOST}}"
 MON_TLS_MIN_DAYS="${MON_TLS_MIN_DAYS:-14}"
 MON_DISK_PATHS="${MON_DISK_PATHS:-/ /var/lib/docker}"

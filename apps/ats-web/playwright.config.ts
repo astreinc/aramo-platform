@@ -3,7 +3,7 @@ import { defineConfig, devices } from '@playwright/test';
 // Recruiter Console — LIVE integration e2e (the project's first).
 //
 // Drives the REAL Cognito hosted-UI session flow against the local stack
-// (apps/api :3000 + auth-service :3001) through the ats-web dev
+// (apps/ats-service :3000 + auth-service :3001) through the ats-web dev
 // server on :4201 (the Cognito redirect URIs are pinned to :4201). This is the
 // real session flow — NOT interception/mocking and NOT a minted token.
 //

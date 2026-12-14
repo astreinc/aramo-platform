@@ -1,7 +1,7 @@
 // Tasks backend — the requisition-CONTEXT validation PORT (CRM-6, §10 PO
 // ruling rule 3). Same precedent as TASK_ASSIGNEE_VALIDATOR: a lib-defined
-// interface + token bound to a live adapter in apps/api. Keeps libs/task
-// LEAF-clean — no @aramo/pipeline edge from the task lib; apps/api binds the
+// interface + token bound to a live adapter in apps/ats-service. Keeps libs/task
+// LEAF-clean — no @aramo/pipeline edge from the task lib; apps/ats-service binds the
 // adapter that reads the Pipeline substrate.
 //
 // Rule: a Talent-owned task's OPTIONAL requisition_id must reference a

@@ -1,0 +1,37 @@
+{
+  "name": "ats-service",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "apps/ats-service/src",
+  "projectType": "application",
+  "tags": ["scope:ats"],
+  "targets": {
+    "build": {
+      "executor": "@nx/js:tsc",
+      "outputs": ["{options.outputPath}"],
+      "options": {
+        "outputPath": "dist/apps/ats-service",
+        "main": "apps/ats-service/src/main.ts",
+        "tsConfig": "apps/ats-service/tsconfig.app.json"
+      }
+    },
+    "lint": {
+      "executor": "@nx/eslint:lint",
+      "options": {
+        "lintFilePatterns": ["apps/ats-service/**/*.ts"]
+      }
+    },
+    "test": {
+      "executor": "nx:run-commands",
+      "inputs": [
+        "default",
+        "^production",
+        "{workspaceRoot}/openapi/*.yaml",
+        "{workspaceRoot}/libs/sign/prisma/migrations/**/*",
+        "{workspaceRoot}/libs/documents/prisma/migrations/**/*"
+      ],
+      "options": {
+        "command": "vitest run --passWithNoTests --root apps/ats-service"
+      }
+    }
+  }
+}

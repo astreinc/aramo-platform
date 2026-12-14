@@ -53,7 +53,7 @@ export type {
 } from './lib/submittal-eligibility.port.js';
 
 // Serialized slot consumption (§6 Approach A) — the connection-agnostic raw-SQL
-// the apps/api orchestrator reuses inside its one interactive transaction.
+// the apps/ats-service orchestrator reuses inside its one interactive transaction.
 export { consumeSlot } from './lib/submittal-consumption.js';
 export type {
   RawTx,

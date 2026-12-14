@@ -3,7 +3,7 @@
 // ../providers/llm-provider.ts (directive §P2 / ruling 5): embedding-provider selection is
 // independent from `llm.active_provider`. Self-contained (no @aramo/settings import) so
 // ai-draft stays a settings leaf — the tenant's active-embedding-provider SELECTION is read
-// via ActiveEmbeddingProviderResolver (apps/api provides the settings-backed impl).
+// via ActiveEmbeddingProviderResolver (apps/ats-service provides the settings-backed impl).
 //
 // §4.5 no-dead-knobs: a provider appears here EXACTLY when its adapter is shipped + bound.
 // Phase A embedding = OpenAI only (Anthropic ships no embedding API). The default model is

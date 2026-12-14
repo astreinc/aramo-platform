@@ -56,7 +56,7 @@ export class ActivityController {
 
   constructor(
     private readonly activityRepository: ActivityRepository,
-    // CONTACTS-1 §8 — contact-subject checks + recency, bound by apps/api.
+    // CONTACTS-1 §8 — contact-subject checks + recency, bound by apps/ats-service.
     // Optional so the lib stays standalone; when it is absent every
     // subject_type='contact' write is refused and contact rows stay hidden.
     @Optional()

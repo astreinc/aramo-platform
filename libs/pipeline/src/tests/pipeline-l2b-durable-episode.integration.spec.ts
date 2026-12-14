@@ -18,7 +18,7 @@ import { ACCEPTING_EVIDENCE_VERIFIER } from './helpers/evidence-verifier.stub.js
 // flip, the create() birth history row (NULL -> no_contact), the in-tx canonical
 // OutboxEvent emissions, and the reconcile-leaves-history-untouched structural
 // invariant. Idempotency (AC-8) and the withdrawn DELETE route (AC-4) are
-// HTTP-boundary behaviours proven in apps/api (ats-batch4a); the outbox DRAIN
+// HTTP-boundary behaviours proven in apps/ats-service (ats-batch4a); the outbox DRAIN
 // (AC-7, publisher side) is proven in the outbox-publisher lane. Every criterion
 // carries the directive's negative control (Rule F).
 //

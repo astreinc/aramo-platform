@@ -2,7 +2,7 @@ import { apiClient } from '@aramo/fe-foundation';
 import type { TemplateProductKey } from '@aramo/document-templates-web';
 
 // TEMPLATE-PRODUCT-1 (Implementation Directive v1.0 LOCKED) §4.3 — typed client for the
-// Platform Admin document types (/platform/document-types*). Edge-routed to apps/api (vite
+// Platform Admin document types (/platform/document-types*). Edge-routed to apps/ats-service (vite
 // proxy / nginx), on the shared platform session cookie. Reads need
 // platform:document_template:read, writes :manage; the server is authoritative.
 

@@ -6,8 +6,10 @@
 // copied here.
 import {
   CLOUD_PICKER_COPY,
+  SHAREPOINT_COPY,
   cloudPickerFirstView,
   isCloudWordFile,
+  sharePointAddedMeta,
   type CloudPick,
   type CloudProviderId,
   type CloudView,
@@ -92,9 +94,17 @@ export { cloudRowLabel, spokenAge } from '@aramo/sign-client';
 // ── adding (A3 §4.8, §5.4) ──
 
 /** A chosen file on the Documents list while it is added, or after it failed. */
+/** Where an import comes from: a provider, or the organization's SharePoint (Phase 3 R-7). */
+export type CloudImportSourceKey = CloudProviderId | 'sharepoint';
+
+/** "Adding from Google Drive…" / "Adding from SharePoint…" (shared words). */
+export function cloudImportAddingLabel(source: CloudImportSourceKey): string {
+  return source === 'sharepoint' ? SHAREPOINT_COPY.adding : CLOUD_PICKER_COPY.adding(source);
+}
+
 export interface CloudImportRow {
   readonly id: string;
-  readonly provider: CloudProviderId;
+  readonly provider: CloudImportSourceKey;
   readonly name: string;
   readonly size: number | null;
   readonly status: 'adding' | 'failed';
@@ -112,7 +122,7 @@ export interface CloudImportReport {
  * a refusal marks that file's row and the others still import.
  */
 export async function importCloudPicks(
-  provider: CloudProviderId,
+  provider: CloudImportSourceKey,
   picks: readonly CloudPick[],
   importOne: (pick: CloudPick) => Promise<CloudImportOutcome>,
   onRow: (row: CloudImportRow | { readonly id: string; readonly status: 'done' }) => void,
@@ -128,7 +138,8 @@ export async function importCloudPicks(
       out = { ok: false, message: 'Something went wrong. Try again.' };
     }
     if (out.ok) {
-      added.push({ docKey: out.docKey, meta: CLOUD_PICKER_COPY.added_meta(provider, p.size, isCloudWordFile({ kind: 'file', name: p.name })) });
+      const word = isCloudWordFile({ kind: 'file', name: p.name });
+      added.push({ docKey: out.docKey, meta: provider === 'sharepoint' ? sharePointAddedMeta(p.size, word) : CLOUD_PICKER_COPY.added_meta(provider, p.size, word) });
       onRow({ id: p.id, status: 'done' });
     } else {
       failed += 1;

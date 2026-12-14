@@ -1785,7 +1785,7 @@ components:
         the auth-service mint gate) become CROSS-CUTTING write-freeze codes: a
         still-valid session (within the ≤15-min access-token TTL) that attempts a
         MUTATION (non-GET/HEAD/OPTIONS) against a SUSPENDED or CLOSED tenant is
-        refused 403 by the apps/api TenantWriteFreezeInterceptor (global, first).
+        refused 403 by the apps/ats-service TenantWriteFreezeInterceptor (global, first).
         Reads (GET) and the platform consumer are exempt; PROVISIONED/ACTIVE/
         OFFBOARDING write normally. This is a policy applied uniformly across every
         authenticated tenant mutation, so it is documented here rather than on each
@@ -2080,6 +2080,9 @@ components:
         - ESIGN_IDENTITY_VERIFICATION_UNAVAILABLE
         - CONTACT_DELETED
         - TENANT_SUBDOMAIN_UNAVAILABLE
+        - ORG_SERVICE_UNAVAILABLE
+        - ORG_MICROSOFT_NOT_AVAILABLE
+        - ORG_MICROSOFT_CONFLICT
 
     ErrorObject:
       type: object

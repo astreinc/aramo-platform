@@ -1932,3 +1932,59 @@ model SignCloudOAuthState {
   @@index([expires_at], map: "SignCloudOAuthState_expires_at_idx")
   @@schema("sign")
 }
+
+// Aramo-Org-Microsoft-SharePoint-Phase-3-Directive-v1_0-LOCKED R-7 — the ONE SharePoint filing
+// library a Sign admin chose for the organization (tenant level; not a per-user provider, S-6).
+// Agreements completed after configured_at are filed under folder_path/<year>/<month>.
+model SignSharePointFiling {
+  tenant_id     String   @id @db.Uuid
+  enabled       Boolean  @default(true)
+  site_id       String
+  site_name     String
+  drive_id      String
+  drive_name    String
+  folder_path   String   @default("")
+  configured_by String   @db.Uuid
+  configured_at DateTime @default(now()) @db.Timestamptz
+  updated_at    DateTime @default(now()) @db.Timestamptz
+
+  @@schema("sign")
+}
+
+// R-7 — one filing job per (tenant, envelope). Row lease; at most 8 attempts with backoff.
+// CHECK status: PENDING|DONE|SKIPPED|FAILED (SKIPPED and FAILED are terminal).
+model SignSharePointFilingJob {
+  id              String    @id @db.Uuid
+  tenant_id       String    @db.Uuid
+  envelope_id     String    @db.Uuid
+  status          String    @default("PENDING")
+  attempts        Int       @default(0)
+  next_attempt_at DateTime  @default(now()) @db.Timestamptz
+  leased_until    DateTime? @db.Timestamptz
+  reason          String?
+  created_at      DateTime  @default(now()) @db.Timestamptz
+  updated_at      DateTime  @default(now()) @db.Timestamptz
+
+  @@unique([tenant_id, envelope_id], map: "SignSharePointFilingJob_envelope_key")
+  @@index([status, next_attempt_at], map: "SignSharePointFilingJob_due_idx")
+  @@schema("sign")
+}
+
+// R-7 — what was filed per (tenant, envelope, envelope document); filing again replaces the item.
+model SignSharePointFiledCopy {
+  id          String   @id @db.Uuid
+  tenant_id   String   @db.Uuid
+  envelope_id String   @db.Uuid
+  document_id String   @db.Uuid
+  site_id     String
+  drive_id    String
+  item_id     String
+  folder_id   String
+  name        String
+  web_url     String?
+  filed_at    DateTime @default(now()) @db.Timestamptz
+
+  @@unique([tenant_id, envelope_id, document_id], map: "SignSharePointFiledCopy_document_key")
+  @@index([tenant_id, envelope_id], map: "SignSharePointFiledCopy_envelope_idx")
+  @@schema("sign")
+}

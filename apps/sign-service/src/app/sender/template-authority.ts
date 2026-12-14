@@ -3,7 +3,7 @@ import type { SignTemplateEntitlement } from '@aramo/subscription';
 
 // Aramo-TEMPLATE-PRODUCT-1 Implementation Directive v1.0 (LOCKED) §8.1 / §8.5 — what the person
 // may do with templates in Aramo Sign, for the sender context (the UI only reflects it; every
-// route re-checks server-side, and apps/api re-checks the person's grants again).
+// route re-checks server-side, and apps/ats-service re-checks the person's grants again).
 //
 // The `sign` session carries document_template:read only (consumer-scope-policy), so author /
 // approve are read from the person's LIVE role grants in the tenant (RoleService — the canonical

@@ -1,6 +1,6 @@
 import { apiClient } from '@aramo/fe-foundation';
 
-// DOC-6 (R-6-8) — the recruiter-facing offer-letter client. Consumes the apps/api
+// DOC-6 (R-6-8) — the recruiter-facing offer-letter client. Consumes the apps/ats-service
 // offer-document orchestrator (request/send) + the DERIVED status read-model. No
 // offer-letter business truth lives here; the backend stays authoritative for status.
 // The signer identity is resolved server-side from the Offer — never supplied here (PL-2).

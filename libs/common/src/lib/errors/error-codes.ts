@@ -702,7 +702,7 @@ export const ERROR_CODES = [
   // DOC-TEMPLATE-ADMIN-RTR-1 (§29-32, 422): the Pipeline `qualified` transition was
   // refused because the client policy requires an RTR for this requisition and no
   // EXECUTED RIGHT_TO_REPRESENT exists for the exact (talent, requisition). Composed
-  // at apps/api (ADR-0029 wall) via DocumentReadinessGate; reuses the same
+  // at apps/ats-service (ADR-0029 wall) via DocumentReadinessGate; reuses the same
   // same-document predicate as SUBMITTAL_RTR_NOT_EXECUTED but gates the recruiting
   // `qualified` milestone (not the ATS submit). `qualifying` entry is NEVER gated.
   'PIPELINE_QUALIFY_REQUIRES_RTR',
@@ -1117,6 +1117,17 @@ export const ERROR_CODES = [
   // details.reason = subdomain_taken | subdomain_held_by_domain | subdomain_already_set |
   // subdomain_not_applicable.
   'TENANT_SUBDOMAIN_UNAVAILABLE',
+  // Phase 3 (LOCKED) M-4 — an organization-service dependency (the ATS financials-audit read, or
+  // the org S2S authentication) is unreachable or not configured; the change fails closed. HTTP 503.
+  'ORG_SERVICE_UNAVAILABLE',
+  // Phase 3 (LOCKED) R-8 — the organization Microsoft 365 connection is switched off on org-service
+  // (ORG_MICROSOFT_ENABLED unset); every write and the token endpoint are refused. HTTP 503.
+  // details.reason = not_available.
+  'ORG_MICROSOFT_NOT_AVAILABLE',
+  // Phase 3 (LOCKED) R-2 / R-3 / R-4 — the organization Microsoft 365 connection is not in a state
+  // that allows the request. HTTP 409. details.reason = ms_tenant_already_connected |
+  // already_connected | not_connected | product_not_enabled | site_not_granted.
+  'ORG_MICROSOFT_CONFLICT',
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];

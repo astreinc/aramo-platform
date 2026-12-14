@@ -9,7 +9,7 @@ import type { RecruitingStatus } from './types';
 // (current status × actor scopes × submitter-context).
 //
 // It MIRRORS the BE authority and is COSMETIC — the backend policy engine
-// (apps/api/src/policy/requisition-lifecycle.package.ts TRANSITION_MATRIX) plus
+// (apps/ats-service/src/policy/requisition-lifecycle.package.ts TRANSITION_MATRIX) plus
 // the in-service SoD gate (approval-authorization-gate.ts) are authoritative: a
 // scope-less action, an illegal-from-status transition, or a self-approval is
 // refused by the BE regardless of what the UI shows. This table exists to guide

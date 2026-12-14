@@ -50,7 +50,7 @@ export interface CanonicalUpdateInput {
 
 // SKILL-TAX-1F-B2 — one UNRESOLVED requirement surface form aggregated within the
 // requisition domain, carrying its INTERNAL distinct tenant membership. The platform
-// review queue (apps/api) unions this membership with the talent domain's to compute
+// review queue (apps/ats-service) unions this membership with the talent domain's to compute
 // an exact, counts-only cross-domain tenant_count; the tenant ids NEVER leave the
 // service. Raw raw_surface_form (never normalized here — the governance service
 // applies the authoritative normalizer to merge across domains).

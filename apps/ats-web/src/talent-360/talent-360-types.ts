@@ -1,4 +1,4 @@
-// Hand-mirror of apps/api/src/talent-360/dto/talent-360.view.ts (Talent360View).
+// Hand-mirror of apps/ats-service/src/talent-360/dto/talent-360.view.ts (Talent360View).
 //
 // ats-web HAND-MIRRORS backend read DTOs — it never imports @aramo/* domain libs
 // (the FROZEN fe-foundation discipline; same pattern as dashboard/my-desk-types).
@@ -222,7 +222,7 @@ export interface WorkHistoryEntryView {
 }
 
 // ATS-QA-1 I-4 — one CURRENT declared education entry (hand-mirrored from
-// apps/api EducationEntryView). Corrected and removed entries are retired and not
+// apps/ats-service EducationEntryView). Corrected and removed entries are retired and not
 // listed. Certifications are separate.
 export interface EducationEntryView {
   readonly id: string;

@@ -16,7 +16,7 @@ import {
 // education[] }: the added entry is source `manual` with no resume provenance.
 // Cookie-authed; guard chain @RequireCapability('ats') + @RequireScopes
 // ('talent:edit'). Correct (PUT) and remove (DELETE) return the same shape and
-// are proven over HTTP in apps/api (ats-qa-1-talent-education.integration.spec.ts).
+// are proven over HTTP in apps/ats-service (ats-qa-1-talent-education.integration.spec.ts).
 // Merges into ats-web-aramo-core.json.
 
 const provider = makeAtsWebProvider();

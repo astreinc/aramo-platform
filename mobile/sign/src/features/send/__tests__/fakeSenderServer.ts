@@ -282,7 +282,8 @@ export function fakeSenderServer(
       return { status: 201, body: doc };
     }
     // SIGN-FREE-PARITY-1 A3 — the server fetches the file and runs the same upload (If-Match).
-    if (rest === '/documents/cloud-import' && r.method === 'POST') {
+    // Org Microsoft SharePoint Phase 3 R-7 — a SharePoint library file takes the same path.
+    if ((rest === '/documents/cloud-import' || rest === '/documents/sharepoint-import') && r.method === 'POST') {
       if (pre) return pre;
       const fileId = String(r.body?.['file_id']);
       const refused = opts.refuseCloudFiles?.[fileId];

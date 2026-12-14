@@ -210,7 +210,9 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('IC-4 PR-9 — PER
       expect(signed.scopes).toContain('sign:billing:manage');
       for (const k of ORG_ADMIN_SCOPE_KEYS) expect(signed.scopes).toContain(k);
       // DOC-TEMPLATE-LIB-1 T-4 (§6.2) — the sign session also carries document_template:read.
-      expect(signed.scopes.every((s) => s.startsWith('sign:') || (ORG_ADMIN_SCOPE_KEYS as readonly string[]).includes(s) || s === 'document_template:read')).toBe(true);
+      // Phase 3 R-1 — and tenant:admin:integrations when held (the personal tenant's owner holds it;
+      // org-service refuses every Microsoft 365 route for a PERSONAL tenant, R-9).
+      expect(signed.scopes.every((s) => s.startsWith('sign:') || (ORG_ADMIN_SCOPE_KEYS as readonly string[]).includes(s) || s === 'document_template:read' || s === 'tenant:admin:integrations')).toBe(true);
     }
     const recruiter = await resolver.resolve(await input('recruiter'));
     expect(recruiter.status).toBe('ok');

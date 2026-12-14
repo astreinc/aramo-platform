@@ -15,7 +15,7 @@
 // non-invertibility invariant (a single all-or-nothing group cannot be
 // inverted from a partial held set).
 //
-// Terminal-lib discipline preserved: no entity lib imports this; the apps/api
+// Terminal-lib discipline preserved: no entity lib imports this; the apps/ats-service
 // interceptor calls it, exactly as for compensation.
 
 import { omitFieldsByScopeMap } from './omit-by-scope.js';

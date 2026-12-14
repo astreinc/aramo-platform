@@ -10,7 +10,7 @@ import { CANONICAL_RECONCILE_QUEUE_NAME } from './canonical-reconcile.queue.cons
 // Imported by the two triggering libs (talent-record CREATE, requisition
 // confirmProfile) — both scope:ats, legally importing this scope:cip lib. It
 // imports NO reconcile worker (no talent-evidence/requisition edge) so no nx
-// cycle: the PROCESSOR that consumes this queue lives in apps/api.
+// cycle: the PROCESSOR that consumes this queue lives in apps/ats-service.
 //
 // BullModule.forRootAsync mirrors the ci-processing / skills-taxonomy pattern
 // (manualRegistration; Redis-tolerant factory so module init completes without

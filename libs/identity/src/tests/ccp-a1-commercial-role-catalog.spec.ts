@@ -155,7 +155,10 @@ async function seeded(includeDevFixtures = false) {
 }
 const AMOUNT_SCOPE_ID = SEED_IDS.scopes['platform:billing:amount:read'];
 const PAYMENT_REQUEST_SCOPE_ID = SEED_IDS.scopes['platform:payment:request'];
-const AMENDMENT_SCOPE_IDS: ReadonlySet<string> = new Set([AMOUNT_SCOPE_ID, PAYMENT_REQUEST_SCOPE_ID]);
+// Phase 3 R-1 (Org Microsoft 365): likewise tenant:admin:integrations (0x337, 2 grants) — a tenant-tier
+// successor, proven by libs/identity/src/tests/org-integrations-scope.spec.ts.
+const ORG_INTEGRATIONS_SCOPE_ID = SEED_IDS.scopes['tenant:admin:integrations'];
+const AMENDMENT_SCOPE_IDS: ReadonlySet<string> = new Set([AMOUNT_SCOPE_ID, PAYMENT_REQUEST_SCOPE_ID, ORG_INTEGRATIONS_SCOPE_ID]);
 const sha = (lines: string[]): string => createHash('sha256').update([...lines].sort().join('\n')).digest('hex');
 const ccpRoleIds = new Set(CCP_ROLES.map((k) => SEED_IDS.roles[k]));
 
@@ -239,7 +242,7 @@ describe('CCP A1 §4.3 — bundle invariants', () => {
 });
 
 describe('CCP A1 §5 / §7.1 — partitions and totals', () => {
-  it('measured: 25 role rows / 24 / 7 / 17 / 11 / 13 / 207 / 27 / 180 / 989 / 10 (CCP-A1-A1 +1 scope / +3 grants; CCP-A1-A2 +1 scope / +2 grants)', async () => {
+  it('measured: 25 role rows / 24 / 7 / 17 / 11 / 13 / 208 / 27 / 181 / 991 / 10 (CCP-A1-A1 +1 scope / +3 grants; CCP-A1-A2 +1 scope / +2 grants; Phase 3 R-1 +1 scope / +2 grants)', async () => {
     // CCP-A1-A2 +1 scope / +2 grants → 25 / 207 / 989 (platform:payment:request, 0x336).
     // CCP-A1-A1 +1 scope / +3 grants → 25 / 206 / 987 (platform:billing:amount:read, 0x335).
     const { roles, uniqueAll: unique, allScopes: scopes, bundles } = await seeded();
@@ -249,11 +252,12 @@ describe('CCP A1 §5 / §7.1 — partitions and totals', () => {
     expect(TENANT_ASSIGNABLE_ROLE_KEYS).toHaveLength(17);
     expect(ATS_PRODUCT_ROLE_KEYS).toHaveLength(11);
     expect(SEED_ROLE_KEYS.filter((k) => !ATS_PRODUCT_ROLE_KEYS.includes(k))).toHaveLength(13);
-    expect(SEED_SCOPE_KEYS).toHaveLength(207);
-    expect(new Set(scopes.map((s) => s['id'])).size).toBe(207);
+    // Phase 3 R-1 +1 scope / +2 grants → 25 / 208 / 991 (tenant:admin:integrations, 0x337; 181 tenant-tier).
+    expect(SEED_SCOPE_KEYS).toHaveLength(208);
+    expect(new Set(scopes.map((s) => s['id'])).size).toBe(208);
     expect(PLATFORM_SCOPE_KEYS).toHaveLength(27);
-    expect(SEED_SCOPE_KEYS.filter((k) => !k.startsWith('platform:'))).toHaveLength(180);
-    expect(unique.size).toBe(989);
+    expect(SEED_SCOPE_KEYS.filter((k) => !k.startsWith('platform:'))).toHaveLength(181);
+    expect(unique.size).toBe(991);
     expect(bundles.get('super_admin')?.size).toBe(10);
   });
 

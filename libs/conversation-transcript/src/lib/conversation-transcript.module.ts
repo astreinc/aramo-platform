@@ -13,7 +13,7 @@ import { TranscriptSourceParserRegistry } from './normalization/transcript-sourc
 // ONCE. The ConversationTranscriptProviderRegistry ships EMPTY (no adapter
 // registered in B3; Zoom = CI-B5Z, Teams = CI-B5M). The InteractionReferencePort
 // (INTERACTION_REFERENCE_PORT) is intentionally NOT bound here — it is a
-// composition-root concern (apps/api reads communications legally). This module
+// composition-root concern (apps/ats-service reads communications legally). This module
 // exposes NO controller/route (internal substrate; no API surface in B3) and is
 // NOT imported into the api composition root yet (deferred to the seam that
 // wires the reader + a real provider adapter). CI-B4 adds the normalization

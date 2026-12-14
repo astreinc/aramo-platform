@@ -1,10 +1,10 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 
 // ES-2 (Aramo-E-Sign-ES-2-Core-Service-Trust-Implementation-Authorization-v1_0)
-// — authentication of sign-service → Core (apps/api) service requests.
+// — authentication of sign-service → Core (apps/ats-service) service requests.
 //
 // ONE definition shared by the signer (apps/sign-service) and the verifier
-// (apps/api), so the canonical form cannot drift between the two sides.
+// (apps/ats-service), so the canonical form cannot drift between the two sides.
 //
 // Scheme `aramo-sign-s2s-v1`: HMAC-SHA256 (base64) over the canonical string
 //

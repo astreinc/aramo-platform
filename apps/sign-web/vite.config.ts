@@ -48,6 +48,9 @@ export default defineConfig({
       // FIELD-PARITY-1 P1-5 — the one web placement editor (scope:shared), imported by
       // @aramo/document-templates-web (the console form Studio) and sign-web Prepare.
       '@aramo/field-placement-web': resolve(root, '../../libs/field-placement-web/src/index.ts'),
+      // Org Microsoft Phase 3 R-6 / R-9 — the ONE organization Microsoft 365 panel (Settings →
+      // Integrations, Business). The SUBPATH only: never the Organization route tree.
+      '@aramo/org-admin-web/microsoft': resolve(root, '../../libs/org-admin-web/src/microsoft/index.ts'),
     },
   },
   server: {

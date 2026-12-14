@@ -56,6 +56,9 @@ const A1A1_MIGRATION = 'libs/identity/prisma/migrations/20261028060000_ccp_a1a1_
 // ccp-a1a2-payment-request-scope-migration.integration.spec.ts and re-applied after A1-A1.
 const PAYMENT_SCOPE_ID = SEED_IDS.scopes['platform:payment:request'];
 const A1A2_MIGRATION = 'libs/identity/prisma/migrations/20261028070000_ccp_a1a2_payment_request_scope/migration.sql';
+// Phase 3 R-1 — tenant:admin:integrations (0x337, tenant_owner + tenant_admin), a later tenant-tier
+// scope; proven by org-integrations-scope.spec.ts. Not a pre-A1 row.
+const ORG_INTEGRATIONS_SCOPE_ID = SEED_IDS.scopes['tenant:admin:integrations'];
 
 // The two splitter shapes used by identity migration consumers (ic1-migration spec): the
 // regex form and the quote-aware scanner. The file must be ONE statement under both.
@@ -203,6 +206,8 @@ describe('CCP A1 — commercial role catalog migration (real PG)', () => {
       // PHONE-AT-SIGNUP-1 — User phone + Business signup owner phone columns.
       'libs/identity/prisma/migrations/20261210120000_phone_at_signup/migration.sql',
       'libs/identity/prisma/migrations/20261210120100_signup_request_owner_phone/migration.sql',
+      // Phase 3 (LOCKED) R-1 — tenant:admin:integrations (unrelated to CCP).
+      'libs/identity/prisma/migrations/20261214120100_org_integrations_scope/migration.sql',
     ]);
     for (const dep of [
       'libs/identity/prisma/migrations/20261022150000_ats_qa_1_resume_select_grants/migration.sql',
@@ -355,7 +360,9 @@ describe('CCP A1 — commercial role catalog migration (real PG)', () => {
   });
 
   it('the 939 pre-A1 RoleScope rows and the 19 pre-A1 role rows are untouched by every run above', async () => {
-    const rs = await run(`SELECT count(*)::int AS n FROM identity."RoleScope" WHERE NOT (role_id = ANY($1::uuid[]))`, [ROLE_IDS]);
+    // Phase 3 R-1 — the 2 later tenant:admin:integrations grants (tenant_owner, tenant_admin; 0x337,
+    // 20261214120100_org_integrations_scope) are not pre-A1 rows: left out of the pre-A1 count.
+    const rs = await run(`SELECT count(*)::int AS n FROM identity."RoleScope" WHERE NOT (role_id = ANY($1::uuid[])) AND scope_id <> $2::uuid`, [ROLE_IDS, ORG_INTEGRATIONS_SCOPE_ID]);
     expect(rs.rows[0].n).toBe(939);
     const roles = await run(`SELECT count(*)::int AS n FROM identity."Role" WHERE NOT (id = ANY($1::uuid[]))`, [ROLE_IDS]);
     expect(roles.rows[0].n).toBe(19);

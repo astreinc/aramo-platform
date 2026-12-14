@@ -19,27 +19,23 @@ import {
   type CryptoKey,
   type KeyObject,
 } from 'jose';
-import { AppModule } from '@aramo/api';
+import { AppModule } from '@aramo/ats-service';
 import { EFFECTIVE_AUTHORIZATION_RESOLVER } from '@aramo/auth';
 import { SECRETS_MANAGER_PORT, SECRETS_MANAGER_WRITER } from '@aramo/integration';
 // ADR-0024 PR-4a — the /v1/pipelines + /v1/sourcing/pipeline replays now RETRIEVE
 // the lifecycle package and fail closed without it, so the verifier publishes one
-// for its tenant. The module-boundary wall forbids importing the apps/api test
+// for its tenant. The module-boundary wall forbids importing the apps/ats-service test
 // helper across projects, so this uses @aramo-scope imports + an inline publish;
 // a default-ALLOW package suffices (the interactions assert the view, not the
-// provenance record) — the six-state matrix is the apps/api seed DATA.
+// provenance record) — the six-state matrix is the apps/ats-service seed DATA.
 import { PolicyStore, PrismaService as PolicyStorePrismaService } from '@aramo/policy-store';
 import { checksumDefinition } from '@aramo/client-submittal-policy';
 // PC-6 — resume mock-infra: overrideProvider(Class) needs the concrete class
 // (Gate-5 eslint amendment). Backends only; controllers stay live-verified.
 import { ObjectStorageService } from '@aramo/object-storage';
 import { ResumeParserService } from '@aramo/resume-parse';
-// PC-7c — Symbol()-keyed ports the tenant-user lifecycle injects. Overriding a
-// Symbol token requires the token itself (Gate-5 eslint amendment). MAILER_PORT
-// is a plain string ('MAILER_PORT'), overridden by string literal below.
-import { TENANT_COGNITO_PORT, AUDIT_FINANCIALS_GATE } from '@aramo/identity';
 // Recruiting-Journey §5/§27 (email→CONTACT) — the recruiter email send replays the REAL
-// provider-backed path. Both overridable symbols are LIB exports (no apps/api-internal
+// provider-backed path. Both overridable symbols are LIB exports (no apps/ats-service-internal
 // import; the module-boundary wall is honoured): MICROSOFT_GRAPH_PORT (string token) fakes
 // the network Graph calls and DelegatedAuthorizationService (concrete lib class) fakes the
 // bound-recruiter token resolution so no OAuth/token-store/provider-identity fixture is
@@ -58,8 +54,26 @@ import {
   ESIGN_S2S_TIMESTAMP_HEADER,
   signEsignServiceRequest,
 } from '@aramo/documents-contracts';
+// Phase-3 M-4 / M-8 — the org-service → ats-service S2S read (aramo-org-s2s-v1).
+import {
+  ORG_S2S_SECRET_ENV,
+  ORG_S2S_SIGNATURE_HEADER,
+  ORG_S2S_TIMESTAMP_HEADER,
+  signOrgServiceRequest,
+} from '@aramo/org-connections';
 
 import { PactConfigurableResolver } from './auth-helpers.js';
+import {
+  ATSW_ROLE_ID,
+  backfillActiveTenant,
+  orgAdminSharedStateHandlers,
+  resetOrgAdminRows,
+  seedAtsWebMembership,
+  seedAtsWebMembershipRole,
+  seedAtsWebRole,
+  seedAtsWebTenant,
+  seedAtsWebUser,
+} from './support/org-admin-fixtures.js';
 import { TI_STUB_CLIENT_ID, TI_STUB_CLIENT_SECRET, TiStub, tiReferencePath, tiRefusal } from './support/ti-stub.js';
 
 // M5 PR-6 §4.14 — string-DI-token literals overridden so the verify
@@ -73,7 +87,7 @@ const PACT_DRAFT_PROVIDER_TOKEN = 'DRAFT_PROVIDER_TOKEN';
 const PACT_DELIVERY_PROVIDER_TOKEN = 'DELIVERY_PROVIDER_TOKEN';
 
 // PR-14 §4.7 + Amendment v1.0 §2 + PR-15 §4.2/§4.3 + M3 PR-8 §4.7 —
-// Pact provider verifier for apps/api.
+// Pact provider verifier for apps/ats-service.
 //
 // Scope:
 //   - PR-14: ingestion-consumer (2 interactions) + prohibited-source-type
@@ -346,14 +360,14 @@ const COMMUNICATIONS_TEMPLATE_PROVENANCE_MIGRATION = resolve(
 // (nullable integration_connection_id, evidence_authority enum, `recorded` status,
 // `other` channel). SEPARATE const (single resolve() arg — a 2nd arg to the const
 // above concatenated the two relative paths into one nested path → ENOTDIR, which
-// crashed the whole apps/api provider verification before any interaction ran).
+// crashed the whole apps/ats-service provider verification before any interaction ran).
 const COMMUNICATIONS_ATTESTED_RESPONSE_MIGRATION = resolve(
   ROOT,
   'libs/communications/prisma/migrations/20261006160000_recruiting_journey_attested_response_evidence/migration.sql',
 );
 // M365-SCHED-1 A1 — Outlook scheduling persistence. SEPARATE const (single resolve()
 // arg — a 2nd arg concatenates the two relative paths into one nested path → ENOTDIR,
-// which crashed the whole apps/api provider verification before any interaction ran).
+// which crashed the whole apps/ats-service provider verification before any interaction ran).
 const COMMUNICATIONS_SCHEDULING_MIGRATION = resolve(
   ROOT,
   'libs/communications/prisma/migrations/20261010120000_m365_sched_1_scheduling_persistence/migration.sql',
@@ -905,7 +919,7 @@ const IDENTITY_DOMAIN_ENFORCEMENT_P3_MIGRATION = resolve(ROOT, 'libs/identity/pr
 // is a separate migration; not read here; additive, nullable). The Prisma client SELECTs every User column.
 const IDENTITY_PHONE_AT_SIGNUP_MIGRATION = resolve(ROOT, 'libs/identity/prisma/migrations/20261210120000_phone_at_signup/migration.sql');
 // PC-4 — activity + pipeline schemas. GET /v1/talent-records runs the
-// apps/api TalentRecordEnrichmentInterceptor, which reads activity
+// apps/ats-service TalentRecordEnrichmentInterceptor, which reads activity
 // (last_activity_at) + pipeline (current_stage) + consent (consent_summary).
 // consent is already applied; without activity + pipeline the enrichment
 // SELECTs hit missing tables → 500 INTERNAL_ERROR on list/search. Both init
@@ -1333,10 +1347,17 @@ const PLATFORM_GOVERNANCE_PACT = resolve(
   ROOT,
   'pact/pacts/platform-governance-consumer-aramo-core.json',
 );
-// DOC-4C (R1 seam C) — sign-service → apps/api source-document pull.
+// DOC-4C (R1 seam C) — sign-service → apps/ats-service source-document pull.
 const ESIGN_SOURCE_PACT = resolve(ROOT, 'pact/pacts/sign-service-aramo-core.json');
 // ATI-SEP-1 T8 — the TI webhook publisher (consumer intelligence-webhook).
 const INTELLIGENCE_WEBHOOK_PACT = resolve(ROOT, 'pact/pacts/intelligence-webhook-aramo-core.json');
+// Phase-3 M-4 / M-8 — org-service → ats-service financials-audit read (consumer org-service,
+// pact/consumers/org-ats-settings). The ats-web organization-route interactions verify against
+// org-service instead (ats-web-aramo-org-service.json, pact/provider/src/verify-org.ts).
+const ORG_ATS_SETTINGS_PACT = resolve(ROOT, 'pact/pacts/org-service-aramo-core.json');
+// TEST-ONLY aramo-org-s2s-v1 key — matches the consumer's signing secret; set as
+// ORG_S2S_SIGNING_SECRET below and used by the requestFilter re-sign.
+const PACT_ORG_S2S_SECRET = 'pact-test-org-s2s-secret';
 
 const ISSUER = 'Aramo Core Auth';
 const AUDIENCE = 'aramo-pact-provider-api-audience';
@@ -1604,7 +1625,7 @@ const PACT_RECRUITER_ACTOR_ID = '00000000-0000-7000-8000-000000000bb1';
 // hand each migration file in whole, which preserves the dollar quotes.
 
 describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
-  'pact provider verification — aramo-core (apps/api)',
+  'pact provider verification — aramo-core (apps/ats-service)',
   () => {
     let container: StartedPostgreSqlContainer;
     let app: INestApplication;
@@ -1925,28 +1946,12 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
       // cluster ref, no FK dependents.
       await c.query('TRUNCATE TABLE portal_identity."PortalUser" CASCADE');
       await c.query('TRUNCATE TABLE saved_list."SavedList" CASCADE');
-      // PC-7b — identity + settings. TRUNCATE Tenant CASCADE clears Site (FK) +
-      // memberships/teams; IdentityAuditEvent (nullable tenant_id, no FK) and
-      // settings.TenantSetting are standalone.
-      await c.query('TRUNCATE TABLE identity."Tenant" CASCADE');
-      // Inc-3 PR-3.7 (Lead scope amendment — the write-freeze retrofit extends to
-      // the pact provider harness) — the global TenantWriteFreezeInterceptor reads
-      // identity.Tenant.status on EVERY authenticated mutation. Ensure the status
-      // column exists (no-op once the pre-lifecycle-status list carries it) so
-      // findLifecycleById can read it; a state handler's own tenant seed then
-      // defaults to PROVISIONED (which writes normally), and the requestFilter
-      // backfills an ACTIVE tenant for interactions that seed none. NOT seeded
-      // here — seeding in resetAllRows would pre-empt a state handler's tenant
-      // row (its ON CONFLICT DO NOTHING would skip, dropping e.g. allowed_domain).
-      await c.query(
-        `ALTER TABLE identity."Tenant" ADD COLUMN IF NOT EXISTS status text NOT NULL DEFAULT 'PROVISIONED'`,
-      );
-      await c.query('TRUNCATE TABLE identity."IdentityAuditEvent" CASCADE');
+      // PC-7b/PC-7c — identity (Tenant/Site/memberships/teams/edges/invitations,
+      // IdentityAuditEvent, User, Role + the write-freeze status column) via the
+      // shared reset (./support/org-admin-fixtures.ts, also used by verify-org.ts);
+      // settings.TenantSetting is standalone.
+      await resetOrgAdminRows(c);
       await c.query('TRUNCATE TABLE settings."TenantSetting" CASCADE');
-      // PC-7c — User + Role are global (no tenant FK); CASCADE clears
-      // memberships, membership-roles, team-memberships, edges, invitations.
-      await c.query('TRUNCATE TABLE identity."User" CASCADE');
-      await c.query('TRUNCATE TABLE identity."Role" CASCADE');
       // PC-7d — import model. TRUNCATE ImportBatch CASCADE; ImportFailure is
       // truncated explicitly (its import_batch_id FK is not declared ON DELETE
       // CASCADE) so a prior failures interaction's rows do not leak.
@@ -2961,67 +2966,8 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
       );
     }
 
-    // PC-7b — settings-surface fixture ids + seed helpers (identity + settings).
-    const ATSW_SITE_ID = '00000000-0000-7000-8000-51e000000001';
-    const ATSW_SITE_CHILD_ID = '00000000-0000-7000-8000-51e000000002';
-    const ATSW_SITE_INACTIVE_ID = '00000000-0000-7000-8000-51e000000003';
-
-    // The tenant row every settings/profile/domain endpoint scopes to. Only
-    // id+name are required; later Tenant columns are nullable/defaulted.
-    async function seedAtsWebTenant(
-      c: Client,
-      params: {
-        domainStatus?: string;
-        token?: string | null;
-        tokenIssuedAt?: string | null;
-        allowedDomain?: string | null;
-      } = {},
-    ): Promise<void> {
-      await c.query(
-        `INSERT INTO identity."Tenant"
-           (id, name, domain_verification_status, domain_verification_token,
-            domain_token_issued_at, allowed_domain, updated_at)
-         VALUES ($1,'Astre Consulting',$2,$3,$4,$5,NOW()) ON CONFLICT (id) DO NOTHING`,
-        [
-          TENANT_ID,
-          params.domainStatus ?? 'UNVERIFIED',
-          params.token ?? null,
-          params.tokenIssuedAt ?? null,
-          params.allowedDomain ?? null,
-        ],
-      );
-    }
-
-    async function seedAtsWebSite(
-      c: Client,
-      params: { id: string; name: string; isActive?: boolean; parentSiteId?: string | null },
-    ): Promise<void> {
-      await c.query(
-        `INSERT INTO identity."Site" (id, tenant_id, name, is_active, parent_site_id, updated_at)
-         VALUES ($1,$2,$3,$4,$5,NOW()) ON CONFLICT (id) DO NOTHING`,
-        [params.id, TENANT_ID, params.name, params.isActive ?? true, params.parentSiteId ?? null],
-      );
-    }
-
-    async function seedAtsWebIdentityAuditEvent(
-      c: Client,
-      params: { id: string; eventType: string; subjectId: string; createdAt?: string },
-    ): Promise<void> {
-      await c.query(
-        `INSERT INTO identity."IdentityAuditEvent"
-           (id, tenant_id, actor_type, actor_id, event_type, subject_id, event_payload, created_at)
-         VALUES ($1,$2,'user',$3,$4,$5,'{}'::jsonb,$6) ON CONFLICT (id) DO NOTHING`,
-        [
-          params.id,
-          TENANT_ID,
-          PACT_RECRUITER_ACTOR_ID,
-          params.eventType,
-          params.subjectId,
-          params.createdAt ?? '2026-05-01T00:00:00.000Z',
-        ],
-      );
-    }
-
+    // PC-7b — settings fixture helper (the identity seed helpers + ids moved to
+    // ./support/org-admin-fixtures.ts, shared with verify-org.ts — Phase-3 M-8).
     async function seedAtsWebTenantSetting(
       c: Client,
       params: { key: string; value: unknown },
@@ -3033,116 +2979,9 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
       );
     }
 
-    // PC-7c — identity-admin fixture ids + seed helpers. Tables with @updatedAt
-    // (User/Role/Membership/Team/Invitation) must supply updated_at.
-    const ATSW_USER_A = '00000000-0000-7000-8000-05e100000001';
-    const ATSW_USER_B = '00000000-0000-7000-8000-05e100000002';
-    // IC-1 PR-1 — a second tenant that OWNS a user (cross-tenant invite refusal).
-    const ATSW_OTHER_TENANT_ID = '22222222-2222-7222-8222-222222222222';
-    const ATSW_MEMBERSHIP_ID = '00000000-0000-7000-8000-33b000000001';
-    const ATSW_ROLE_ID = '00000000-0000-7000-8000-401e00000001';
-    const ATSW_ITEAM_ID = '00000000-0000-7000-8000-77ea00000001';
-    const ATSW_TMEMBER_ID = '00000000-0000-7000-8000-77ee00000001';
     // PC-7d — import batch fixture id (list + failures target).
     const ATSW_IMPORT_BATCH_ID = '00000000-0000-7000-8000-1ba700000001';
-    const ATSW_EDGE_ID = '00000000-0000-7000-8000-ed6e00000001';
 
-    // IC-1 PR-3: every User is born OWNED (NOT NULL tenant_id); the owner defaults to
-    // the pact tenant and must equal the tenant of the user's (single) membership.
-    async function seedAtsWebUser(
-      c: Client,
-      params: { id: string; email: string; displayName?: string; tenantId?: string },
-    ): Promise<void> {
-      await c.query(
-        `INSERT INTO identity."User" (id, email, display_name, tenant_id, updated_at)
-         VALUES ($1,$2,$3,$4,NOW()) ON CONFLICT (id) DO NOTHING`,
-        [params.id, params.email, params.displayName ?? null, params.tenantId ?? TENANT_ID],
-      );
-    }
-    async function seedAtsWebMembership(
-      c: Client,
-      params: { id: string; userId: string; isActive?: boolean; inviteStatus?: string },
-    ): Promise<void> {
-      await c.query(
-        `INSERT INTO identity."UserTenantMembership"
-           (id, user_id, tenant_id, is_active, invite_status, updated_at)
-         VALUES ($1,$2,$3,$4,$5,NOW()) ON CONFLICT (id) DO NOTHING`,
-        [params.id, params.userId, TENANT_ID, params.isActive ?? true, params.inviteStatus ?? 'ACTIVE'],
-      );
-    }
-    async function seedAtsWebRole(
-      c: Client,
-      params: { id: string; key: string },
-    ): Promise<void> {
-      await c.query(
-        `INSERT INTO identity."Role" (id, key, updated_at)
-         VALUES ($1,$2,NOW()) ON CONFLICT (id) DO NOTHING`,
-        [params.id, params.key],
-      );
-    }
-    async function seedAtsWebMembershipRole(
-      c: Client,
-      params: { id: string; membershipId: string; roleId: string },
-    ): Promise<void> {
-      await c.query(
-        `INSERT INTO identity."UserTenantMembershipRole" (id, membership_id, role_id)
-         VALUES ($1,$2,$3) ON CONFLICT (id) DO NOTHING`,
-        [params.id, params.membershipId, params.roleId],
-      );
-    }
-    async function seedAtsWebIdentityTeam(
-      c: Client,
-      params: { id: string; name: string; ownerUserId: string },
-    ): Promise<void> {
-      await c.query(
-        `INSERT INTO identity."Team" (id, tenant_id, name, owner_user_id, updated_at)
-         VALUES ($1,$2,$3,$4,NOW()) ON CONFLICT (id) DO NOTHING`,
-        [params.id, TENANT_ID, params.name, params.ownerUserId],
-      );
-    }
-    async function seedAtsWebTeamMembership(
-      c: Client,
-      params: { id: string; teamId: string; userId: string },
-    ): Promise<void> {
-      await c.query(
-        `INSERT INTO identity."TeamMembership" (id, tenant_id, team_id, user_id)
-         VALUES ($1,$2,$3,$4) ON CONFLICT (id) DO NOTHING`,
-        [params.id, TENANT_ID, params.teamId, params.userId],
-      );
-    }
-    async function seedAtsWebManagementEdge(
-      c: Client,
-      params: { id: string; managerUserId: string; reportUserId: string },
-    ): Promise<void> {
-      await c.query(
-        `INSERT INTO identity."ManagementEdge" (id, tenant_id, manager_user_id, report_user_id)
-         VALUES ($1,$2,$3,$4) ON CONFLICT (id) DO NOTHING`,
-        [params.id, TENANT_ID, params.managerUserId, params.reportUserId],
-      );
-    }
-    async function seedAtsWebInvitation(
-      c: Client,
-      params: {
-        id: string;
-        userId: string;
-        membershipId: string;
-        tokenHash: string;
-        // PC-7d — accept token-reason machine: `expired` stamps expires_at in
-        // the past (→ 'expired'); revoked_at/accepted_at drive the other
-        // reasons. All default to a valid, unconsumed invite.
-        expired?: boolean;
-      },
-    ): Promise<void> {
-      const expiresExpr = params.expired
-        ? `NOW() - INTERVAL '1 day'`
-        : `NOW() + INTERVAL '7 days'`;
-      await c.query(
-        `INSERT INTO identity."Invitation"
-           (id, user_id, tenant_id, membership_id, token_hash, expires_at, updated_at)
-         VALUES ($1,$2,$3,$4,$5,${expiresExpr},NOW()) ON CONFLICT (id) DO NOTHING`,
-        [params.id, params.userId, TENANT_ID, params.membershipId, params.tokenHash],
-      );
-    }
     // PC-7d — import batch/failure seeds (GET /v1/imports + :id/failures reads).
     async function seedAtsWebImportBatch(
       c: Client,
@@ -4139,7 +3978,7 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
       // ADR-0024 PR-4a — publish a default-ALLOW lifecycle package for the
       // verifier tenant so the retrieval-based add-talent policy resolves ALLOW
       // instead of failing closed on the /v1/pipelines + /v1/sourcing/pipeline
-      // replays. Inline (module-boundary wall forbids the apps/api helper here).
+      // replays. Inline (module-boundary wall forbids the apps/ats-service helper here).
       // PR-7 — the requisition-update pact sets is_hot=true, which the write
       // floor now routes through REQUISITION·SET_PRIORITY; the registry must
       // declare that pair or evaluate() throws UNREGISTERED_RESOURCE (500).
@@ -4200,6 +4039,7 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
         AUTH_AUDIENCE: process.env['AUTH_AUDIENCE'],
         AUTH_PUBLIC_KEY: process.env['AUTH_PUBLIC_KEY'],
         MAILER_PROVIDER: process.env['MAILER_PROVIDER'],
+        [ORG_S2S_SECRET_ENV]: process.env[ORG_S2S_SECRET_ENV],
       };
       process.env['DATABASE_URL'] = url;
       process.env['AUTH_AUDIENCE'] = AUDIENCE;
@@ -4218,6 +4058,9 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
       // tolerance is never weakened for Pact. TEST-ONLY secret; matches the value the
       // consumer/requestFilter sign with.
       process.env['SIGN_WEBHOOK_SIGNING_SECRET'] = 'pact-test-esign-webhook-secret';
+      // Phase-3 M-4 — the org-service S2S read (OrgServiceRequestGuard, aramo-org-s2s-v1).
+      // The requestFilter re-signs each replayed request with this TEST-ONLY secret.
+      process.env[ORG_S2S_SECRET_ENV] = PACT_ORG_S2S_SECRET;
       // ATI-SEP-1 T8 — the TI → ATS webhook (aramo-intelligence-webhook-v1). The
       // requestFilter re-signs the recorded valid delivery with a FRESH timestamp
       // over the exact forwarded bytes; the bad-signature delivery keeps its bogus
@@ -4686,22 +4529,10 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
           delivery_channel: 'email',
         }),
       };
-      // PC-7c — tenant-user lifecycle backends (deterministic; controllers +
-      // DB stay live-verified). Cognito adminCreateUser returns a fixed sub;
-      // disable/enable/delete are void. audit-gate pins the gated-ON shapes
-      // (isFinancialsAuditEnabled → true). MAILER_PORT (string token) send
-      // returns a fixed message_id.
-      const mockTenantCognito = {
-        adminCreateUser: async () => ({
-          cognito_sub: '00000000-0000-7000-8000-c09000000001',
-        }),
-        adminDeleteUser: async () => undefined,
-        adminDisableUser: async () => undefined,
-        adminEnableUser: async () => undefined,
-      };
-      const mockAuditFinancialsGate = {
-        isFinancialsAuditEnabled: async () => true,
-      };
+      // MAILER_PORT (string token) send returns a fixed message_id (TR-3 email
+      // verification). Phase-3 M-8 — the PC-7c tenant-user lifecycle backends
+      // (TENANT_COGNITO_PORT + AUDIT_FINANCIALS_GATE) left this graph with the
+      // organization routes; their fakes live in verify-org.ts.
       const mockMailer = {
         send: async () => ({ message_id: 'pact-mock-message-id' }),
       };
@@ -4744,7 +4575,7 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
         getCalendarEvent: async () => null,
       };
       // Calendar-invitation consent gate (string token): allow — the pact exercises
-      // the permitted scheduling path; denial behaviour is proven in the apps/api suite.
+      // the permitted scheduling path; denial behaviour is proven in the apps/ats-service suite.
       const mockCalendarInviteConsentGate = {
         assertInvitationAllowed: async () => undefined,
       };
@@ -4759,7 +4590,7 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
         }),
       };
       // Email consent gate (EMAIL_CONSENT_GATE string token): allow — the pact exercises
-      // the permitted send; consent-denial behaviour is proven in the apps/api suite.
+      // the permitted send; consent-denial behaviour is proven in the apps/ats-service suite.
       const mockEmailConsentGate = {
         assertEmailContactAllowed: async () => undefined,
       };
@@ -4776,11 +4607,6 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
         .useValue(mockObjectStorage)
         .overrideProvider(ResumeParserService)
         .useValue(mockResumeParser)
-        // PC-7c — tenant-user lifecycle backends (Symbol + string tokens).
-        .overrideProvider(TENANT_COGNITO_PORT)
-        .useValue(mockTenantCognito)
-        .overrideProvider(AUDIT_FINANCIALS_GATE)
-        .useValue(mockAuditFinancialsGate)
         .overrideProvider('MAILER_PORT')
         .useValue(mockMailer)
         // T8-CONNECTOR-A — the write-only credential set must not hit AWS SM.
@@ -4850,12 +4676,12 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
         .compile();
 
       app = module.createNestApplication();
-      // Mirror apps/api/src/main.ts: cookieParser() before ValidationPipe
+      // Mirror apps/ats-service/src/main.ts: cookieParser() before ValidationPipe
       // so JwtAuthGuard sees request.cookies and class-validator runs at
       // the controller boundary with the same whitelist + transform
       // settings as production.
       app.use(cookieParser());
-      // E-Sign OC v2 (B8) — mirror apps/api/src/main.ts's route-scoped RAW body for
+      // E-Sign OC v2 (B8) — mirror apps/ats-service/src/main.ts's route-scoped RAW body for
       // the E-Sign lifecycle webhook so the provider reads the EXACT signed bytes
       // (production parses this one route as a raw Buffer, not JSON). Registered
       // BEFORE app.init() so it precedes Nest's default json parser; scoped to the
@@ -5262,7 +5088,7 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
             );
           });
         },
-      // ===== DOC-4C seam C — sign-service → apps/api source-document pull =====
+      // ===== DOC-4C seam C — sign-service → apps/ats-service source-document pull =====
       // Seed a frozen Document + revision + SOURCE_UPLOAD artifact so
       // RevisionSourceService.getSourceBase64 resolves (object storage is the mock
       // above, returning fixed bytes). Fixed ids + ON CONFLICT ⇒ idempotent.
@@ -5294,7 +5120,7 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
       },
       // A revision id with no source artifact ⇒ getSourceBase64 → null → 404. No seed.
       'a document revision without a source artifact exists': async () => undefined,
-      // ===== DOC-TEMPLATE-LIB-1 T-5 — sign-service → apps/api template library =====
+      // ===== DOC-TEMPLATE-LIB-1 T-5 — sign-service → apps/ats-service template library =====
       // Seed the SYSTEM Right to Represent DocumentType (the DOC-5 seed is not registered
       // here) and an Aramo (PLATFORM) RTR default with one ACTIVE rtr-generated-v1 version
       // (the RTR-TEMPLATE-1 default content: only {{talent.full_name}}). The tenant has no
@@ -5543,7 +5369,7 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
           }
         });
       },
-      // ===== TEMPLATE-PRODUCT-1 §8.3 / §8.5 — sign-service → apps/api Studio + "Use as it is" =====
+      // ===== TEMPLATE-PRODUCT-1 §8.3 / §8.5 — sign-service → apps/ats-service Studio + "Use as it is" =====
       // The T-5 Aramo RTR default (tagged {ats,sign}) + a PERSONAL tenant whose owner holds
       // document_template:author + :manage through a live role grant (the Studio reads the
       // person's grants, never a token). The tenant's own templates are cleared first, so every
@@ -9381,12 +9207,6 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
       // PC-7b — settings surface (tenant settings/profile/roles/audit/
       // domain/sites). @RequireCapability('core') + tenant:admin:* scopes.
       // ===============================================================
-      'an ats-web admin and a tenant exist': async () => {
-        await withClient(async (c) => {
-          await resetAllRows(c);
-          await seedAtsWebTenant(c);
-        });
-      },
       'an ats-web admin and tenant settings exist': async () => {
         await withClient(async (c) => {
           await resetAllRows(c);
@@ -9401,194 +9221,15 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
           });
         });
       },
-      'an ats-web admin and an allowed domain exist': async () => {
-        await withClient(async (c) => {
-          await resetAllRows(c);
-          await seedAtsWebTenant(c, { allowedDomain: 'astre.example' });
-        });
-      },
-      'an ats-web admin and audit events exist': async () => {
-        await withClient(async (c) => {
-          await resetAllRows(c);
-          await seedAtsWebTenant(c);
-          await seedAtsWebIdentityAuditEvent(c, {
-            id: '00000000-0000-7000-8000-a0d100000001',
-            eventType: 'tenant.setting.updated',
-            subjectId: '00000000-0000-7000-8000-000000000abc',
-            createdAt: '2026-05-01T00:00:00.000Z',
-          });
-          await seedAtsWebIdentityAuditEvent(c, {
-            id: '00000000-0000-7000-8000-a0d100000002',
-            eventType: 'tenant.site.created',
-            subjectId: ATSW_SITE_ID,
-            createdAt: '2026-05-02T00:00:00.000Z',
-          });
-        });
-      },
-      'an ats-web admin and a site exist': async () => {
-        await withClient(async (c) => {
-          await resetAllRows(c);
-          await seedAtsWebTenant(c);
-          await seedAtsWebSite(c, { id: ATSW_SITE_ID, name: 'Headquarters' });
-        });
-      },
-      'an ats-web admin and an inactive site exist': async () => {
-        await withClient(async (c) => {
-          await resetAllRows(c);
-          await seedAtsWebTenant(c);
-          await seedAtsWebSite(c, {
-            id: ATSW_SITE_INACTIVE_ID,
-            name: 'Closed Office',
-            isActive: false,
-          });
-        });
-      },
-      'an ats-web admin and a site with a child exist': async () => {
-        await withClient(async (c) => {
-          await resetAllRows(c);
-          await seedAtsWebTenant(c);
-          await seedAtsWebSite(c, { id: ATSW_SITE_ID, name: 'Headquarters' });
-          await seedAtsWebSite(c, {
-            id: ATSW_SITE_CHILD_ID,
-            name: 'West Wing',
-            parentSiteId: ATSW_SITE_ID,
-          });
-        });
-      },
 
       // ===============================================================
-      // PC-7c — identity-admin (tenant-users / teams / management-edges).
+      // Phase-3 M-8 — the PC-7b/PC-7c states for the organization routes
+      // (tenant profile/roles/audit/domain/sites, tenant users, teams,
+      // management edges, invitation accept) moved with those routes to
+      // pact/provider/src/verify-org.ts (provider aramo-org-service). The two
+      // states interactions in BOTH pacts use come from the shared module.
       // ===============================================================
-      'an ats-web admin and a tenant user with a role exist': async () => {
-        await withClient(async (c) => {
-          await resetAllRows(c);
-          await seedAtsWebTenant(c);
-          await seedAtsWebUser(c, { id: ATSW_USER_A, email: 'ada@astre.example', displayName: 'Ada Lovelace' });
-          await seedAtsWebMembership(c, { id: ATSW_MEMBERSHIP_ID, userId: ATSW_USER_A });
-          await seedAtsWebRole(c, { id: ATSW_ROLE_ID, key: 'recruiter' });
-          await seedAtsWebMembershipRole(c, {
-            id: '00000000-0000-7000-8000-401e0000000a',
-            membershipId: ATSW_MEMBERSHIP_ID,
-            roleId: ATSW_ROLE_ID,
-          });
-        });
-      },
-      'an ats-web admin can invite a tenant user': async () => {
-        await withClient(async (c) => {
-          await resetAllRows(c);
-          await seedAtsWebTenant(c);
-          await seedAtsWebRole(c, { id: ATSW_ROLE_ID, key: 'recruiter' });
-        });
-      },
-      // IC-1 PR-1 (Amendment A1 §4) — the invited email already belongs to a
-      // User whose single membership is in a DIFFERENT tenant. The provider
-      // must refuse with the governed 409 EMAIL_UNAVAILABLE (details {}).
-      'an ats-web admin and a user owned by another tenant exist': async () => {
-        await withClient(async (c) => {
-          await resetAllRows(c);
-          await seedAtsWebTenant(c);
-          await seedAtsWebRole(c, { id: ATSW_ROLE_ID, key: 'recruiter' });
-          await c.query(
-            `INSERT INTO identity."Tenant" (id, name, updated_at)
-             VALUES ($1,'Other Co',NOW()) ON CONFLICT (id) DO NOTHING`,
-            [ATSW_OTHER_TENANT_ID],
-          );
-          await seedAtsWebUser(c, {
-            id: ATSW_USER_B,
-            email: 'owned.elsewhere@other.example',
-            displayName: 'Owned Elsewhere',
-            tenantId: ATSW_OTHER_TENANT_ID,
-          });
-          await c.query(
-            `INSERT INTO identity."UserTenantMembership"
-               (id, user_id, tenant_id, is_active, invite_status, updated_at)
-             VALUES ($1,$2,$3,true,'ACTIVE',NOW()) ON CONFLICT (id) DO NOTHING`,
-            ['00000000-0000-7000-8000-33b000000002', ATSW_USER_B, ATSW_OTHER_TENANT_ID],
-          );
-        });
-      },
-      'an ats-web admin and an inactive tenant user exist': async () => {
-        await withClient(async (c) => {
-          await resetAllRows(c);
-          await seedAtsWebTenant(c);
-          await seedAtsWebUser(c, { id: ATSW_USER_A, email: 'ada@astre.example', displayName: 'Ada Lovelace' });
-          await seedAtsWebMembership(c, { id: ATSW_MEMBERSHIP_ID, userId: ATSW_USER_A, isActive: false });
-        });
-      },
-      'an ats-web admin and a pending-invite tenant user exist': async () => {
-        await withClient(async (c) => {
-          await resetAllRows(c);
-          await seedAtsWebTenant(c);
-          await seedAtsWebUser(c, { id: ATSW_USER_A, email: 'ada@astre.example', displayName: 'Ada Lovelace' });
-          await seedAtsWebMembership(c, {
-            id: ATSW_MEMBERSHIP_ID,
-            userId: ATSW_USER_A,
-            isActive: true,
-            inviteStatus: 'INVITED',
-          });
-          await seedAtsWebInvitation(c, {
-            id: '00000000-0000-7000-8000-19f100000001',
-            userId: ATSW_USER_A,
-            membershipId: ATSW_MEMBERSHIP_ID,
-            tokenHash: 'pact-invite-token-hash-pending',
-          });
-        });
-      },
-      'an ats-web admin and a failed-invite tenant user exist': async () => {
-        await withClient(async (c) => {
-          await resetAllRows(c);
-          await seedAtsWebTenant(c);
-          await seedAtsWebUser(c, { id: ATSW_USER_A, email: 'ada@astre.example', displayName: 'Ada Lovelace' });
-          await seedAtsWebMembership(c, {
-            id: ATSW_MEMBERSHIP_ID,
-            userId: ATSW_USER_A,
-            isActive: true,
-            inviteStatus: 'FAILED',
-          });
-          await seedAtsWebInvitation(c, {
-            id: '00000000-0000-7000-8000-19f100000002',
-            userId: ATSW_USER_A,
-            membershipId: ATSW_MEMBERSHIP_ID,
-            tokenHash: 'pact-invite-token-hash-failed',
-          });
-        });
-      },
-      'an ats-web admin and two users exist': async () => {
-        await withClient(async (c) => {
-          await resetAllRows(c);
-          await seedAtsWebTenant(c);
-          await seedAtsWebUser(c, { id: ATSW_USER_A, email: 'ada@astre.example', displayName: 'Ada Lovelace' });
-          await seedAtsWebUser(c, { id: ATSW_USER_B, email: 'grace@astre.example', displayName: 'Grace Hopper' });
-        });
-      },
-      'an ats-web admin and a management edge exist': async () => {
-        await withClient(async (c) => {
-          await resetAllRows(c);
-          await seedAtsWebTenant(c);
-          await seedAtsWebUser(c, { id: ATSW_USER_A, email: 'ada@astre.example', displayName: 'Ada Lovelace' });
-          await seedAtsWebUser(c, { id: ATSW_USER_B, email: 'grace@astre.example', displayName: 'Grace Hopper' });
-          await seedAtsWebManagementEdge(c, { id: ATSW_EDGE_ID, managerUserId: ATSW_USER_A, reportUserId: ATSW_USER_B });
-        });
-      },
-      'an ats-web admin and a team exist': async () => {
-        await withClient(async (c) => {
-          await resetAllRows(c);
-          await seedAtsWebTenant(c);
-          await seedAtsWebUser(c, { id: ATSW_USER_A, email: 'ada@astre.example', displayName: 'Ada Lovelace' });
-          await seedAtsWebUser(c, { id: ATSW_USER_B, email: 'grace@astre.example', displayName: 'Grace Hopper' });
-          await seedAtsWebIdentityTeam(c, { id: ATSW_ITEAM_ID, name: 'Alpha Pod', ownerUserId: ATSW_USER_A });
-        });
-      },
-      'an ats-web admin and a team with a member exist': async () => {
-        await withClient(async (c) => {
-          await resetAllRows(c);
-          await seedAtsWebTenant(c);
-          await seedAtsWebUser(c, { id: ATSW_USER_A, email: 'ada@astre.example', displayName: 'Ada Lovelace' });
-          await seedAtsWebUser(c, { id: ATSW_USER_B, email: 'grace@astre.example', displayName: 'Grace Hopper' });
-          await seedAtsWebIdentityTeam(c, { id: ATSW_ITEAM_ID, name: 'Alpha Pod', ownerUserId: ATSW_USER_A });
-          await seedAtsWebTeamMembership(c, { id: ATSW_TMEMBER_ID, teamId: ATSW_ITEAM_ID, userId: ATSW_USER_B });
-        });
-      },
+      ...orgAdminSharedStateHandlers({ withClient, resetAllRows }),
 
       // ===============================================================
       // PC-7d — reporting + me + export + import + public invitation-accept.
@@ -9883,61 +9524,26 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
         });
       },
 
-      // Invitation-accept happy — a pending INVITED membership + an unconsumed
-      // invitation whose token_hash = sha256(the consumer's raw token).base64url.
-      'an ats-web pending invitation with a known token exists': async () => {
+      // ===============================================================
+      // Phase-3 M-4 / M-8 — org-service → ats-service S2S read
+      // (pact/consumers/org-ats-settings, consumer org-service):
+      // GET /internal/ats/settings/audit-financials?tenant_id=… → { enabled }.
+      // The setting on → true; no row → the KNOWN_SETTINGS default (false).
+      // ===============================================================
+      'an organization tenant has the financials audit enabled': async () => {
         await withClient(async (c) => {
           await resetAllRows(c);
           await seedAtsWebTenant(c);
-          await seedAtsWebUser(c, { id: ATSW_USER_A, email: 'newhire@astre.example', displayName: 'New Hire' });
-          await seedAtsWebMembership(c, {
-            id: ATSW_MEMBERSHIP_ID,
-            userId: ATSW_USER_A,
-            isActive: true,
-            inviteStatus: 'INVITED',
-          });
-          const { createHash } =
-            require('node:crypto') as typeof import('node:crypto');
-          await seedAtsWebInvitation(c, {
-            id: '00000000-0000-7000-8000-19f100000010',
-            userId: ATSW_USER_A,
-            membershipId: ATSW_MEMBERSHIP_ID,
-            tokenHash: createHash('sha256').update('pact-accept-raw-token').digest('base64url'),
+          await seedAtsWebTenantSetting(c, {
+            key: 'audit.financials_enabled',
+            value: true,
           });
         });
       },
-
-      // Invitation-accept invalid — an empty Invitation table: any token misses
-      // the hash lookup → 400 VALIDATION_ERROR details.reason = 'invalid_token'.
-      'no ats-web invitation matches the token': async () => {
+      'an organization tenant has no financials audit setting': async () => {
         await withClient(async (c) => {
           await resetAllRows(c);
           await seedAtsWebTenant(c);
-        });
-      },
-
-      // Invitation-accept expired — an unconsumed invitation past expires_at →
-      // 400 VALIDATION_ERROR details.reason = 'expired'.
-      'an ats-web expired invitation with a known token exists': async () => {
-        await withClient(async (c) => {
-          await resetAllRows(c);
-          await seedAtsWebTenant(c);
-          await seedAtsWebUser(c, { id: ATSW_USER_A, email: 'newhire@astre.example', displayName: 'New Hire' });
-          await seedAtsWebMembership(c, {
-            id: ATSW_MEMBERSHIP_ID,
-            userId: ATSW_USER_A,
-            isActive: true,
-            inviteStatus: 'INVITED',
-          });
-          const { createHash } =
-            require('node:crypto') as typeof import('node:crypto');
-          await seedAtsWebInvitation(c, {
-            id: '00000000-0000-7000-8000-19f100000011',
-            userId: ATSW_USER_A,
-            membershipId: ATSW_MEMBERSHIP_ID,
-            tokenHash: createHash('sha256').update('pact-expired-raw-token').digest('base64url'),
-            expired: true,
-          });
         });
       },
     };
@@ -9972,17 +9578,7 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
       // TENANT_CLOSED) on mutation interactions with no tenant. The ALTER guards
       // interactions with no `given` state (resetAllRows never ran).
       try {
-        await withClient(async (client) => {
-          await client.query(
-            `ALTER TABLE identity."Tenant" ADD COLUMN IF NOT EXISTS status text NOT NULL DEFAULT 'PROVISIONED'`,
-          );
-          await client.query(
-            `INSERT INTO identity."Tenant" (id, name, status, is_active, updated_at)
-               VALUES ($1, 'pact-write-freeze', 'ACTIVE', true, now())
-             ON CONFLICT (id) DO NOTHING`,
-            [TENANT_ID],
-          );
-        });
+        await withClient((client) => backfillActiveTenant(client));
       } catch {
         // best-effort; a read interaction that never touches identity.Tenant is
         // unaffected either way.
@@ -10070,6 +9666,20 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
         req.headers[ESIGN_S2S_TIMESTAMP_HEADER] = resigned[ESIGN_S2S_TIMESTAMP_HEADER];
         req.headers[ESIGN_S2S_SIGNATURE_HEADER] = resigned[ESIGN_S2S_SIGNATURE_HEADER];
       }
+      // Phase-3 M-4 / M-8 — re-sign the org-service financials-audit read
+      // (aramo-org-s2s-v1) the same way: a FRESH timestamp over the replayed
+      // method + path + query with the test ORG_S2S_SIGNING_SECRET, verified by
+      // the STRICT, unchanged production OrgServiceRequestGuard.
+      if (req.headers[ORG_S2S_SIGNATURE_HEADER] !== undefined) {
+        const resigned = signOrgServiceRequest({
+          method: req.method,
+          url: `http://pact-provider${req.url}`,
+          secret: PACT_ORG_S2S_SECRET,
+          nowSec: Math.floor(Date.now() / 1000),
+        });
+        req.headers[ORG_S2S_TIMESTAMP_HEADER] = resigned[ORG_S2S_TIMESTAMP_HEADER];
+        req.headers[ORG_S2S_SIGNATURE_HEADER] = resigned[ORG_S2S_SIGNATURE_HEADER];
+      }
       // E-Sign OC v2 (B8) — re-sign the generic lifecycle webhook with a FRESH
       // timestamp over the EXACT bytes the proxy forwards to the provider
       // (Buffer.from(JSON.stringify(req.body)) — see pact proxyRequest/parseBody).
@@ -10116,7 +9726,7 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
     }
 
     it(
-      'verifies all interactions from the 8 aramo-core pacts',
+      'verifies all interactions from the 9 aramo-core pacts',
       async () => {
         const verifier = new Verifier({
           providerBaseUrl: `http://127.0.0.1:${port}`,
@@ -10129,6 +9739,7 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
             PLATFORM_GOVERNANCE_PACT,
             ESIGN_SOURCE_PACT,
             INTELLIGENCE_WEBHOOK_PACT,
+            ORG_ATS_SETTINGS_PACT,
           ],
           stateHandlers,
           requestFilter: requestFilter as never,

@@ -7,7 +7,7 @@ import { PrismaClient } from '../../../prisma/generated/client/client.js';
 // lazy-validation pattern as the requisition/workspace norm. Extends this lib's
 // OWN generated client (relative import — NOT an @aramo edge), so the lib stays
 // buildable-import-free. Exported as JobDistributionPrismaService from index.ts to
-// avoid colliding with the other modules' PrismaService at apps/api import sites.
+// avoid colliding with the other modules' PrismaService at apps/ats-service import sites.
 @Injectable()
 export class PrismaService extends PrismaClient implements OnModuleDestroy {
   private readonly logger = new Logger('PrismaService (job-distribution)');

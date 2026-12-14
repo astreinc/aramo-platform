@@ -1,5 +1,5 @@
 // SW-5 — the Submittal Workspace view, hand-mirrored from the backend projection
-// apps/api/src/submittal-workspace/submittal-workspace.view.ts (SW-4) + the SW-3
+// apps/ats-service/src/submittal-workspace/submittal-workspace.view.ts (SW-4) + the SW-3
 // readiness shape. Per the FE-foundation discipline we hand-mirror the DTO rather
 // than import an @aramo/* domain type. This file carries NO business rule: every
 // field is a fact the server already decided; the FE only renders it. Drift is
@@ -170,7 +170,7 @@ export interface SubmittalWorkspaceView {
 
 // The delivery channels offered in V1 (manual only). Values map EXACTLY to the SW-2
 // submittal.SubmittalDeliveryChannel enum (ALL_DELIVERY_CHANNELS in
-// apps/api/src/submit-talent/submit-talent.service.ts). `aramo_connector` is
+// apps/ats-service/src/submit-talent/submit-talent.service.ts). `aramo_connector` is
 // intentionally NOT offered (no outbound connector exists; the server refuses it).
 // The server validates the chosen channel authoritatively at submit.
 export const V1_MANUAL_DELIVERY_CHANNELS = [

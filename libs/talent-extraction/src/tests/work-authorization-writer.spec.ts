@@ -7,7 +7,7 @@ import { TalentExtractionService } from '../lib/talent-extraction.service.js';
 // carrying ONLY the coarse status (NO inference of authorized_to_work_in / visa_type
 // / requires_sponsorship). ATI-SEP-1 A1 — the writer is an ATS typed-row write
 // ONLY: it no longer routes into the ledger (that projection moved to the
-// TEMPORARY apps/api LegacyTrustProjectionService, never on the create path).
+// TEMPORARY apps/ats-service LegacyTrustProjectionService, never on the create path).
 
 const TENANT = '01900000-0000-7000-8000-000000000001';
 const TALENT = '01900000-0000-7000-8000-0000000000aa';

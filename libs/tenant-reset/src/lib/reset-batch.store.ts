@@ -19,7 +19,7 @@ import type {
 // time), so no row is ever mutated.
 //
 // @Injectable so a consumer can wire it via DI; Track-0 ships the CLI
-// (apps/api) that constructs it directly. Mirrors the
+// (apps/ats-service) that constructs it directly. Mirrors the
 // RequisitionLifecycleEventStore append-only pattern (PR-0c).
 
 /** The re-run refusal reads (§4). */

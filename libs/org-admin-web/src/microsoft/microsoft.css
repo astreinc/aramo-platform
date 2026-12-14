@@ -1,0 +1,25 @@
+/* Aramo-Org-Microsoft-SharePoint-Phase-3 R-6 — the Microsoft 365 panel's layout (built on the
+ * `ox-` kit in ui/org-ui.css; the same look in Org Home and Sign Settings). Prefix: `oxm-`. */
+.oxm-stack { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.oxm-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; }
+.oxm-product,
+.oxm-site { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; min-width: 0; }
+.oxm-product__text { display: flex; flex-direction: column; gap: 2px; flex: 1 1 220px; min-width: 0; }
+.oxm-sites { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.oxm-site { padding: 10px 0; border-bottom: 1px solid var(--ox-line-soft); }
+.oxm-site:last-child { border-bottom: 0; }
+.oxm-add { display: flex; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
+.oxm-add .ox-btn { margin-top: 21px; }
+
+.oxm-switch {
+  position: relative; width: 38px; height: 22px; border-radius: 11px; border: 0; padding: 0; flex: none; cursor: pointer;
+  background: var(--ox-input-line);
+}
+.oxm-switch[aria-checked='true'] { background: var(--ox-blue); }
+.oxm-switch__knob {
+  position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff;
+  box-shadow: 0 1px 2px rgba(15, 25, 40, 0.2); transition: left 0.15s ease;
+}
+.oxm-switch[aria-checked='true'] .oxm-switch__knob { left: 19px; }
+.oxm-switch:focus-visible { outline: 2px solid var(--ox-blue); outline-offset: 2px; }
+.oxm-switch:disabled { opacity: 0.5; cursor: not-allowed; }

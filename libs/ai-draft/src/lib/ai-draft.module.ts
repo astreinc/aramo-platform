@@ -59,7 +59,7 @@ import { STRUCTURED_GENERATION_PROVIDER } from './structured-generation/structur
     },
   ],
   // TENANT-LLM-1 — SecretCacheService is exported so the admin set/rotate/clear
-  // path (apps/api tenant-llm) can invalidate THIS singleton's per-tenant cache
+  // path (apps/ats-service tenant-llm) can invalidate THIS singleton's per-tenant cache
   // immediately after a key write (rotation-correctness). It remains internal to
   // the LLM call path otherwise.
   exports: [AiDraftService, STRUCTURED_GENERATION_PROVIDER, SecretCacheService],

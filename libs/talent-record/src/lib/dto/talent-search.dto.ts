@@ -3,7 +3,7 @@ import type { TalentRecordView } from './talent-record.view.js';
 // Segment 4 — the native server-side faceted-search contract (single-schema).
 // Filter + sort + KEYSET cursor pagination + full-set facet counts all run
 // inside libs/talent-record against TalentRecord columns ONLY. Cross-schema
-// fields (last_activity / consent / stage) are composed in apps/api (Seg 3
+// fields (last_activity / consent / stage) are composed in apps/ats-service (Seg 3
 // accessors) — never joined here.
 
 export type TalentSortKey =

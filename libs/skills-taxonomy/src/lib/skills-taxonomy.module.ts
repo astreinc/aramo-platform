@@ -32,7 +32,7 @@ import { MatchingPolicyRepository } from './matching-policy.repository.js';
 //
 // BullModule.forRootAsync mirrors libs/matching pattern (ADR-0018
 // Decision 1). Mirrors libs/consent's PR-11 wiring (consent.module.ts
-// PR-11 §4.2/§4.3) for cross-lib parity. At apps/api level, multiple
+// PR-11 §4.2/§4.3) for cross-lib parity. At apps/ats-service level, multiple
 // forRootAsync registrations from matching + consent + skills-taxonomy
 // resolve to the same RedisConnectionConfig source (provided in libs/common
 // + duplicated via extraProviders here following the M3-era libs/matching

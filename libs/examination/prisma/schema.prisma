@@ -211,7 +211,7 @@ model ExaminationOverride {
 // CanonicalMatchShadowObservation — SKILL-TAX-1E.
 //
 // Append-only, DARK telemetry: written ONLY when the shadow flag is on
-// (SKILL_CANONICAL_SHADOW_ENABLED), by the apps/api comparator AFTER the
+// (SKILL_CANONICAL_SHADOW_ENABLED), by the apps/ats-service comparator AFTER the
 // authoritative examine has persisted. It records the parallel CANONICAL view of
 // the critical-skill match (match_class = the PO-accepted §45-v1 7-class taxonomy)
 // so we can observe canonical-vs-name divergence WITHOUT changing the authoritative

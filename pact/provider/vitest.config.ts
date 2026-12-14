@@ -9,11 +9,12 @@ export default mergeConfig(
     test: {
       // Directive §4 names `verify.ts` as the main verifier entry point.
       // PR-14 Amendment v1.0 §2.1 adds `verify-api.ts` as a parallel
-      // entry point for the apps/api provider target. auth-helpers.ts
+      // entry point for the apps/ats-service provider target. auth-helpers.ts
       // and state-handlers.ts are imported by verify.ts; they are not
       // test files and are excluded from discovery.
       // CCP-A10 adds `verify-platform-admin.ts` (apps/platform-admin provider, D11).
-      include: ['src/verify.ts', 'src/verify-api.ts', 'src/verify-sign.ts', 'src/verify-ti.ts', 'src/verify-platform-admin.ts'],
+      // Phase-3 M-8 adds `verify-org.ts` (apps/org-service provider, aramo-org-service).
+      include: ['src/verify.ts', 'src/verify-api.ts', 'src/verify-sign.ts', 'src/verify-ti.ts', 'src/verify-platform-admin.ts', 'src/verify-org.ts'],
       // Provider verification starts a real Nest app + Postgres container.
       // Match the auth-service integration suite's wall-clock budget.
       testTimeout: 180_000,

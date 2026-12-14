@@ -1,7 +1,7 @@
 // Tasks backend — the assignee-validation PORT (the S3a TenantCognitoPort /
 // S4 AuditFinancialsGate precedent: a lib-defined interface + token, bound to
-// a live adapter in apps/api). Keeps libs/task LEAF-clean — no @aramo/identity
-// edge from the task lib; apps/api binds the adapter that reads
+// a live adapter in apps/ats-service). Keeps libs/task LEAF-clean — no @aramo/identity
+// edge from the task lib; apps/ats-service binds the adapter that reads
 // IdentityService.findMembership (the GET /v1/tenant/users roster's substrate).
 //
 // Ruling R5: an assignee must be an ACTIVE within-tenant member. Cross-tenant
@@ -33,7 +33,7 @@ export class StubTaskAssigneeValidator implements TaskAssigneeValidator {
 
 // Fail-CLOSED plain-import default (Task-Assignee Binding-Fix v1.0). Bound in
 // TaskModule's @Module providers so an accidental plain `TaskModule` import
-// (there are none today — apps/api is the sole importer and uses forRoot)
+// (there are none today — apps/ats-service is the sole importer and uses forRoot)
 // fails SAFE rather than open: it throws on first call instead of silently
 // approving any assignee. The cognito StubTenantCognitoAdapter fail-loud
 // precedent — never fake-succeed. The Lead-sanctioned defense-in-depth

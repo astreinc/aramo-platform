@@ -5,7 +5,7 @@ import type { MeContextRow } from '../lib/identity.repository.js';
 
 // Aramo-Identity-Me-Endpoint-UserMenu-Directive-v1_0 — GET /v1/me self-read.
 //
-// Proves the service-layer resolution that the (apps/api) MeController exposes:
+// Proves the service-layer resolution that the (apps/ats-service) MeController exposes:
 //   - own-membership only (no membership → null → the controller's 404);
 //   - ALL the caller's roles returned, as human display names, tier-ordered;
 //   - display_name null is preserved alongside email (the FE name fallback);

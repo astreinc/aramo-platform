@@ -2,7 +2,7 @@
 // (R-COMM-REQ-BOUNDARY). Communications may associate a call with a requisition
 // (`regarding`) by UUID reference ONLY; it must NEVER import @aramo/requisition
 // (that would create the forbidden nx edge). This port is the contract the
-// composition root binds to a concrete reader living in apps/api, where the
+// composition root binds to a concrete reader living in apps/ats-service, where the
 // requisition read is a legal composition-root import. The check is tenant-safe:
 // a requisition from another tenant is "does not exist" for this caller.
 

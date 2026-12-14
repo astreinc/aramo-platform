@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 // DOC-TEMPLATE-LIB-1 T-5 (Implementation Directive v1.0 LOCKED §7; ADR-0034 D12) — the
 // wire contract of the Documents template-library endpoints sign-service calls over the
 // signed service-to-service channel (scheme aramo-sign-s2s-v1). ONE definition shared by
-// the caller (apps/sign-service) and the server (apps/api), so the two sides cannot drift.
+// the caller (apps/sign-service) and the server (apps/ats-service), so the two sides cannot drift.
 //
 //   GET  /v1/documents/esign/templates?tenant_id=                 resolved templates
 //   POST /v1/documents/esign/templates/:id/preview?tenant_id=&body_sha256=
@@ -152,7 +152,7 @@ export interface SignTemplateRenderRequest {
 // SIGN_DATE of the single block, no role_key (unchanged).
 // FIELD-PARITY-1 P1-2 — the signature-block field types. Kept literal here (a scope:boundary
 // contract every Sign / documents consumer reads through its dist typings); held equal to the
-// catalog's `signature_block` projection by apps/api/src/tests/field-catalog-parity.spec.ts.
+// catalog's `signature_block` projection by apps/ats-service/src/tests/field-catalog-parity.spec.ts.
 export const SIGN_TEMPLATE_SIGNATURE_FIELD_TYPES = ['SIGNATURE', 'SIGNER_NAME', 'SIGN_DATE'] as const;
 export type SignTemplateSignatureFieldType = (typeof SIGN_TEMPLATE_SIGNATURE_FIELD_TYPES)[number];
 

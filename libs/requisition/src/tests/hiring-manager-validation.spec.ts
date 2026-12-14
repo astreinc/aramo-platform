@@ -7,7 +7,7 @@ import { RequisitionRepository } from '../lib/requisition.repository.js';
 
 // CONTACTS-1 HM-1 / HM-2 / SD-6 — the hiring manager (Requisition.contact_id)
 // is validated through the REQUISITION_HIRING_MANAGER_VALIDATOR port on create,
-// createForImport and update. The fake validator below plays the apps/api
+// createForImport and update. The fake validator below plays the apps/ats-service
 // adapter: it refuses with the same codes ContactRepository.assertLinkable
 // raises (not found / company mismatch → VALIDATION_ERROR 422, deleted →
 // CONTACT_DELETED 422). The repository must propagate the refusal BEFORE any

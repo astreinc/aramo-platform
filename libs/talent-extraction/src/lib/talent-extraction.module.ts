@@ -15,7 +15,7 @@ import { TalentExtractionService } from './talent-extraction.service.js';
 //
 // ATI-SEP-1 A1 — the TR-4 B2 edge talent-extraction → talent-trust lib is
 // REMOVED: this lib (scope:ats) persists ATS typed rows only. The typed-row →
-// ledger projection lives in the TEMPORARY apps/api LegacyTrustProjectionService
+// ledger projection lives in the TEMPORARY apps/ats-service LegacyTrustProjectionService
 // (deleted at T10), reached only from non-create callers (examine, backfill).
 @Module({
   imports: [AiDraftModule, TalentEvidenceModule],

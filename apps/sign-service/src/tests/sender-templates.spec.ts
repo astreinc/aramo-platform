@@ -20,7 +20,7 @@ import { SenderTemplatesService } from '../app/sender/sender-templates.service.j
 //   - the session must hold document_template:read (and sign:envelope:create for an
 //     envelope) BEFORE any Documents call
 //   - the envelope is a Sign console draft whose document is the CORE_REF revision
-//     apps/api rendered; sign-service writes nothing to Documents
+//     apps/ats-service rendered; sign-service writes nothing to Documents
 //   - the S2S adapter signs every call, binds the POST body digest, fails closed.
 
 const TENANT = '11111111-1111-7111-8111-111111111111';

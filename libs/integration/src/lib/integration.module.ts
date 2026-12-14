@@ -69,12 +69,12 @@ import { RequisitionLifecycleMappingAdminController } from './lifecycle/mapping-
     ConnectorExecutionService,
     // L1-D1 (ADR-0030) — external-lifecycle-authority substrate. Pure data-access
     // seams; the governed transition runs through @aramo/requisition, composed by
-    // the apps/api reconciler (no requisition write here — HARD PROHIBITION).
+    // the apps/ats-service reconciler (no requisition write here — HARD PROHIBITION).
     RequisitionLifecycleMappingRepository,
     RequisitionExternalReconciliationRepository,
     RequisitionExternalTransitionProvenanceRepository,
     // L2-I (D1) — Pipeline provider-disposition mapping seam (pure data-access; the
-    // governed Pipeline command runs through apps/api, no @aramo/pipeline here — SB-7).
+    // governed Pipeline command runs through apps/ats-service, no @aramo/pipeline here — SB-7).
     PipelineProviderDispositionMappingRepository,
     ExternalPipelineEpisodeIdentityRepository,
     PipelineExternalReconciliationRepository,
@@ -88,7 +88,7 @@ import { RequisitionLifecycleMappingAdminController } from './lifecycle/mapping-
     ExternalRequisitionIdentityRepository,
     // L1-D3-A (R1) — mapping-set administration (data-access + application service).
     // Pure config administration; no requisition write. The runtime reconciler
-    // consumes the ACTIVE set separately (apps/api composition).
+    // consumes the ACTIVE set separately (apps/ats-service composition).
     RequisitionLifecycleMappingAdminRepository,
     RequisitionLifecycleMappingAdminService,
     // Port → impl bindings (bound once; no duplicate instances).
@@ -111,24 +111,24 @@ import { RequisitionLifecycleMappingAdminController } from './lifecycle/mapping-
     // the delegated-token custody adapter (Microsoft token bundles → secret store,
     // off Postgres). Server-derived secret ids only; never client input.
     SECRETS_MANAGER_WRITER,
-    // CB-D2-FG (R-CREDENTIAL) — exported so the apps/api lifecycle-poll producer
+    // CB-D2-FG (R-CREDENTIAL) — exported so the apps/ats-service lifecycle-poll producer
     // can resolve + inject the tenant-bound ephemeral credential per connection.
     ConnectorSecretResolver,
-    // L1-D1 — exported so the apps/api reconciler can compose them.
+    // L1-D1 — exported so the apps/ats-service reconciler can compose them.
     RequisitionLifecycleMappingRepository,
     RequisitionExternalReconciliationRepository,
     RequisitionExternalTransitionProvenanceRepository,
-    // L2-I (D1) — exported so the apps/api Pipeline reconciler-analog + mapping-admin compose them.
+    // L2-I (D1) — exported so the apps/ats-service Pipeline reconciler-analog + mapping-admin compose them.
     PipelineProviderDispositionMappingRepository,
     ExternalPipelineEpisodeIdentityRepository,
     PipelineExternalReconciliationRepository,
     PipelineExternalTransitionProvenanceRepository,
-    // CB-D2-A1 — exported so the apps/api ingress/establishment/producer compose them.
+    // CB-D2-A1 — exported so the apps/ats-service ingress/establishment/producer compose them.
     LifecycleSourceAdapterRegistry,
     LifecycleObservationLedgerRepository,
     ExternalRequisitionIdentityRepository,
     IntegrationConnectionRepository,
-    // L1-D3-A — exported so apps/api can compose the admin service (drift test,
+    // L1-D3-A — exported so apps/ats-service can compose the admin service (drift test,
     // future composition) and so lib-local specs can resolve it.
     RequisitionLifecycleMappingAdminService,
     RequisitionLifecycleMappingAdminRepository,

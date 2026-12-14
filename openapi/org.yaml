@@ -1,0 +1,1121 @@
+openapi: 3.1.0
+info:
+  title: Aramo Organization API
+  version: 0.0.0
+  description: |
+    The organization administration served by org-service
+    (Aramo-Org-Microsoft-SharePoint-Phase-3-Directive-v1_0-LOCKED M-1): these operations moved
+    unchanged from openapi/ats.yaml when the routes moved from ats-service to org-service.
+    The remaining organization routes are listed in ci/config/api-surface-manifest.json
+    transitionalUndocumented, exactly as before the move.
+paths:
+  # ── IC-1 PR-1 — D-AUTHZ-PLATFORM-INVITE-1 Amendment A1 §5 (one User, one tenant) ──
+  # Minimum truthful contract for the tenant-admin invite surface this PR
+  # changed: the governed 409 outcomes. The request/response shapes mirror the
+  # controller (libs/identity TenantUserManagementController.invite).
+  /v1/tenant/users/invitations:
+    post:
+      operationId: inviteTenantUser
+      summary: Invite a user into the caller's tenant (tenant-admin tier).
+      description: |
+        Pattern-2 (no-sub) invite: creates the User + a single membership
+        (invite_status INVITED) + the invitation token, and sends the invite
+        email. The tenant is the caller's own (never body-supplied). The email
+        is normalized (trim + lowercase) before the identity lookup, the store
+        and the send. Requires scope `tenant:admin:user-manage`.
+
+        One User, one tenant (IC-1 PR-1): an email already registered to a user
+        who is a member of THIS tenant → 409 `INVITATION_ALREADY_EXISTS`; an
+        email already registered to a user owned by ANOTHER tenant → 409
+        `EMAIL_UNAVAILABLE` with exactly `details: {}` (no tenant, user, role
+        or identity-provider ownership detail is disclosed; a tenant-scoped
+        internal audit event retains the reason). A refused invite persists
+        nothing and sends no email. A uniqueness race lost between the
+        pre-check and the insert maps to the same governed 409, never a 500.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email, role_keys]
+              properties:
+                email:
+                  type: string
+                  format: email
+                display_name:
+                  type: [string, 'null']
+                role_keys:
+                  type: array
+                  minItems: 1
+                  items:
+                    type: string
+      responses:
+        '201':
+          description: The invited user, its single membership and the issued invitation.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [user_id, membership_id, invite_status, invitation_id]
+                properties:
+                  user_id:
+                    type: string
+                    format: uuid
+                  membership_id:
+                    type: string
+                    format: uuid
+                  invite_status:
+                    type: string
+                    enum: [INVITED]
+                  invitation_id:
+                    type: string
+                    format: uuid
+        '400':
+          description: |
+            `VALIDATION_ERROR` — empty or unknown `role_keys`, invalid email,
+            email not on the tenant's locked domain (`details.reason`
+            `email_domain_mismatch`), an invertible role union
+            (`details.reason` `invertible_role_union`), a platform-tier role
+            (`details.reason` `platform_role_not_assignable`), or an E-Sign
+            product role (`esign_*`) in a tenant that does not hold the `sign`
+            capability (`details.reason` `esign_role_not_entitled`,
+            `details.missing_capabilities` `["sign"]` — IC-3 PR-8).
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '401':
+          $ref: 'common.yaml#/components/responses/Unauthorized'
+        '403':
+          description: |
+            `INSUFFICIENT_PERMISSIONS` — the caller lacks `tenant:admin:user-manage`;
+            or `role_keys` contains `tenant_owner` and the caller does not hold
+            `tenant_owner` in this tenant (`details.reason`
+            `owner_role_requires_owner`, ROLES-1 §4.2 — only an owner may grant
+            the owner role); or `role_keys` contains `tenant_admin` (the
+            organization administrator) and the caller holds neither
+            `tenant_owner` nor `tenant_admin` in this tenant (`details.reason`
+            `org_role_requires_org_admin`, ROLES-1 PR-3 — only an organization
+            owner or administrator may grant organization administration).
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '409':
+          description: |
+            `INVITATION_ALREADY_EXISTS` — the email is already a member of this
+            tenant; or `EMAIL_UNAVAILABLE` — the email is already registered to
+            a user owned by another tenant (`details` is exactly `{}`).
+            Or `ESIGN_BILLING_CONFLICT` with `details.reason` `seat_limit_reached`
+            and `details.used` / `details.purchased` (integers) — Sign Business
+            per-seat pricing (directive v1.0 §3.2): the tenant's subscription is
+            priced per seat and every purchased seat is in use, so a person with
+            Sign send access (sign_admin, sign_sender, tenant_owner, tenant_admin)
+            cannot be added until a seat is added in Sign Billing. The same 409
+            is answered by `PATCH /v1/tenant/users/{user_id}/roles` (granting
+            Sign send access) and `POST /v1/tenant/users/{user_id}/enable`
+            (re-enabling a member who holds it).
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+      security:
+        - BearerAuth: []
+  # ── Aramo-Sign-Mobile-Amendment-M-A8 §2.3 — organization-administered Sign access removal ──
+  /v1/tenant/users/{user_id}/products/sign:
+    delete:
+      operationId: removeTenantUserSignAccess
+      summary: Remove a member's Aramo Sign access (tenant-admin tier).
+      description: |
+        Organization-administered deprovisioning of one product — never account
+        deletion. Removes ONLY the Sign product role keys (`sign_admin`,
+        `sign_sender`, `sign_viewer`) from the member's membership in the caller's
+        tenant; allowed when no role remains (the membership stays). In the same
+        transaction the member's Sign refresh tokens (`sign`, `sign_native`) and
+        Sign native device sessions in this tenant are revoked, the principal's
+        authorization version is bumped and the audit event
+        `identity.tenant_user.product_access_removed` (`product` = `sign`) is
+        written. The shared sign-in identity, ATS and other roles, the
+        membership, envelopes, agreements, certificates, signing history and
+        audit records are preserved; no identity-provider call is made.
+        Organization roles (`tenant_owner`, `tenant_admin`) are never touched.
+        Idempotent: a repeat removes and revokes nothing (`changed` false) and
+        writes no audit event. Requires scope `tenant:admin:user-manage`.
+      parameters:
+        - name: user_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Sign access removed (counts only; never a token or session id).
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                  - membership_id
+                  - product
+                  - removed_role_keys
+                  - after_role_keys
+                  - refresh_tokens_revoked
+                  - device_sessions_revoked
+                  - changed
+                properties:
+                  membership_id:
+                    type: string
+                    format: uuid
+                  product:
+                    type: string
+                    enum: [sign]
+                  removed_role_keys:
+                    type: array
+                    items:
+                      type: string
+                  after_role_keys:
+                    type: array
+                    items:
+                      type: string
+                  refresh_tokens_revoked:
+                    type: integer
+                    minimum: 0
+                  device_sessions_revoked:
+                    type: integer
+                    minimum: 0
+                  changed:
+                    type: boolean
+        '400':
+          description: |
+            `VALIDATION_ERROR` — the member holds an organization role
+            (`tenant_owner` or `tenant_admin`), which carries Sign authority of its
+            own and is never changed here (`details.reason`
+            `sign_access_via_organization_role`, `details.role_keys`).
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '401':
+          $ref: 'common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: 'common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: 'common.yaml#/components/responses/NotFound'
+      security:
+        - BearerAuth: []
+  # Domain-Enforcement P2b (LOCKED) + P3 (LOCKED §4/§5) — tenant domain verification.
+  # Served by apps/ats-service; on the Aramo Sign host these two prefixes are the named nginx
+  # exception (P3 §4) so Sign-only organizations reach them.
+  /v1/tenant/subdomain:
+    get:
+      operationId: getTenantSubdomain
+      summary: The organization's Aramo address, a suggestion while it has none, and whether the caller may set it.
+      description: |
+        SUBDOMAIN-1 (LOCKED) S-3. `tenant:admin:profile`. The suggestion is the registrable
+        name of the organization's email domain (`manjal.co.in` → `manjal`) when it is
+        available; never the organization name. Also reached on the Sign host (narrow
+        nginx exception) for organizations that have no tenant host yet.
+      responses:
+        '200':
+          description: The address state.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [subdomain, host, suggestion, can_set, owner]
+                properties:
+                  subdomain:
+                    type: [string, 'null']
+                  host:
+                    type: [string, 'null']
+                    description: '`<subdomain>.aramo.ai`, or null.'
+                  suggestion:
+                    type: [string, 'null']
+                  can_set:
+                    type: boolean
+                    description: A BUSINESS organization without an address.
+                  owner:
+                    type: boolean
+                    description: The caller holds tenant_owner (read live).
+        '401':
+          $ref: 'common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: 'common.yaml#/components/responses/Forbidden'
+      security:
+        - BearerAuth: []
+    post:
+      operationId: setTenantSubdomain
+      summary: Choose the organization's Aramo address (once; owner only).
+      description: |
+        SUBDOMAIN-1 (LOCKED) S-3. Set-once; renames are not supported. Only the
+        organization owner (tenant_owner, read live). Audited as
+        identity.tenant.subdomain.set. After it is set, Organization (users and product
+        access) is served at `https://<subdomain>.aramo.ai`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [subdomain]
+              properties:
+                subdomain:
+                  type: string
+                  maxLength: 100
+      responses:
+        '200':
+          description: The address was set.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TenantSubdomainStatus'
+        '400':
+          description: '`VALIDATION_ERROR` — the format rule (details.reason invalid_slug | reserved_slug; details.subdomain_reason).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '401':
+          $ref: 'common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: 'common.yaml#/components/responses/Forbidden'
+        '409':
+          description: '`TENANT_SUBDOMAIN_UNAVAILABLE` — details.reason subdomain_taken | subdomain_held_by_domain | subdomain_already_set | subdomain_not_applicable.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+      security:
+        - BearerAuth: []
+  /v1/tenant/subdomain/check:
+    post:
+      operationId: checkTenantSubdomain
+      summary: Is this Aramo address available to the organization?
+      description: SUBDOMAIN-1 (LOCKED) S-3. `tenant:admin:profile`. No state change.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [subdomain]
+              properties:
+                subdomain:
+                  type: string
+                  maxLength: 100
+      responses:
+        '200':
+          description: The availability.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubdomainAvailability'
+        '400':
+          description: '`VALIDATION_ERROR` — no subdomain in the body.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '401':
+          $ref: 'common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: 'common.yaml#/components/responses/Forbidden'
+      security:
+        - BearerAuth: []
+  /v1/tenant/domain-verification:
+    get:
+      operationId: getTenantDomainVerification
+      summary: The caller's tenant domain-verification status and the DNS record to publish.
+      description: |
+        P2b — status (UNVERIFIED | PENDING | VERIFIED), the TXT record name and value
+        to publish. P3 (additive) — `domain_claim` (the tenant's claim on its email
+        domain) and `domain_claim_conflict` (VERIFIED, but another Aramo organization
+        holds the domain; resolved by Aramo support). Requires `tenant:admin:domain`
+        and the `core` capability; the tenant is always the caller's own.
+      responses:
+        '200':
+          description: The verification view.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DomainVerificationView'
+        '400':
+          $ref: 'common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: 'common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: 'common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: 'common.yaml#/components/responses/NotFound'
+      security:
+        - BearerAuth: []
+    post:
+      operationId: requestTenantDomainVerification
+      summary: Issue (or re-issue) the DNS verification token → PENDING.
+      description: |
+        Mints a fresh token and moves the status to PENDING (an earlier record becomes
+        inert). P3 §4 — refused while VERIFIED (VERIFIED is sticky): 409 with
+        `details.reason` `already_verified`; nothing changes.
+      responses:
+        '200':
+          description: The verification view (PENDING, with the record value).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DomainVerificationView'
+        '400':
+          description: '`VALIDATION_ERROR` — the tenant has no locked domain (`details.reason` `no_allowed_domain`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '401':
+          $ref: 'common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: 'common.yaml#/components/responses/Forbidden'
+        '409':
+          description: '`DOMAIN_ALREADY_VERIFIED` with `details.reason` `already_verified` — the domain is already verified.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+      security:
+        - BearerAuth: []
+  /v1/tenant/domain-verification/check:
+    post:
+      operationId: checkTenantDomainVerification
+      summary: Resolve the TXT record and match it → VERIFIED, or stay PENDING.
+      description: |
+        A match moves the status to VERIFIED and (P3 §4) promotes the tenant's domain
+        claim to AUTHORITATIVE. If another organization holds the domain the promotion
+        is refused: the status stays VERIFIED, `domain_claim` is not AUTHORITATIVE and
+        `domain_claim_conflict` is true. No match stays PENDING (not an error). A check
+        of an already VERIFIED tenant does not re-resolve DNS; it retries the claim
+        promotion when the claim is not yet AUTHORITATIVE.
+      responses:
+        '200':
+          description: The verification view after the check.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DomainVerificationView'
+        '400':
+          description: '`VALIDATION_ERROR` — no token issued yet (`no_token_issued`) or no locked domain (`no_allowed_domain`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '401':
+          $ref: 'common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: 'common.yaml#/components/responses/Forbidden'
+      security:
+        - BearerAuth: []
+  /v1/tenant/domain-verification/delegations:
+    get:
+      operationId: listTenantDomainVerificationDelegations
+      summary: Active (unexpired, unrevoked) delegations of the domain verification.
+      description: Lists the caller's tenant's active delegations (P3 §5) so the owner sees "assigned to {email}". Requires `tenant:admin:domain`.
+      responses:
+        '200':
+          description: The active delegations, newest first.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/DomainVerificationDelegation'
+        '401':
+          $ref: 'common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: 'common.yaml#/components/responses/Forbidden'
+      security:
+        - BearerAuth: []
+    post:
+      operationId: issueTenantDomainVerificationDelegation
+      summary: Assign the domain verification to an IT / domain administrator (P3 §5).
+      description: |
+        Creates a 7-day, session-less grant and emails the delegate a link carrying a
+        secret token in the URL fragment (only its SHA-256 is stored). The delegate gets
+        no membership, scope, billing, Sign or administrative access. At most 5 active
+        links per tenant. Audited (`identity.domain.verification.delegation.issued`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [delegate_email]
+              properties:
+                delegate_email:
+                  type: string
+                  format: email
+                  maxLength: 254
+      responses:
+        '201':
+          description: The delegation (never the token).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DomainVerificationDelegation'
+        '400':
+          description: '`VALIDATION_ERROR` — invalid email (`invalid_delegate_email`), no locked domain (`no_allowed_domain`) or too many active links (`too_many_active_delegations`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '401':
+          $ref: 'common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: 'common.yaml#/components/responses/Forbidden'
+        '409':
+          description: '`DOMAIN_ALREADY_VERIFIED` with `details.reason` `already_verified` — the domain is already verified.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+      security:
+        - BearerAuth: []
+  /v1/tenant/domain-verification/delegations/{id}:
+    delete:
+      operationId: revokeTenantDomainVerificationDelegation
+      summary: Revoke a delegation (idempotent; audited once).
+      description: Revokes the caller's tenant's delegation; the link stops working at once. Another tenant's id is 404. Audited (`identity.domain.verification.delegation.revoked`).
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: The delegation, with `revoked_at` set.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DomainVerificationDelegation'
+        '401':
+          $ref: 'common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: 'common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: 'common.yaml#/components/responses/NotFound'
+      security:
+        - BearerAuth: []
+  /v1/domain-verification/delegate:
+    post:
+      operationId: viewDomainVerificationDelegate
+      summary: Session-less — the DNS record the delegate must publish (P3 §5).
+      description: |
+        The token from the link's URL fragment is posted in the body (never a URL path
+        or query). If the tenant has no verification token yet, the first one is minted
+        (an existing token is never rotated). Unknown, expired, revoked, malformed or
+        rate-limited requests all return the same 404. Rate-limited per address and per
+        token. Audited (`identity.domain.verification.delegation.used`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DomainVerificationDelegateRequest'
+      responses:
+        '200':
+          description: The domain, the record and the status — nothing else.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DomainVerificationDelegateView'
+        '404':
+          $ref: 'common.yaml#/components/responses/NotFound'
+      security: []
+  /v1/domain-verification/delegate/check:
+    post:
+      operationId: checkDomainVerificationDelegate
+      summary: Session-less — run the DNS check (and the claim promotion) for the delegating tenant.
+      description: |
+        The same P2b check (and P3 §4 promotion) as `POST /v1/tenant/domain-verification/check`,
+        for the delegating tenant only. Same token rules, same constant 404 and rate limit as
+        `POST /v1/domain-verification/delegate`. Audited.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DomainVerificationDelegateRequest'
+      responses:
+        '200':
+          description: The status after the check.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DomainVerificationDelegateView'
+        '400':
+          $ref: 'common.yaml#/components/responses/BadRequest'
+        '404':
+          $ref: 'common.yaml#/components/responses/NotFound'
+      security: []
+
+  # ── Aramo-Org-Microsoft-SharePoint-Phase-3-Directive-v1_0-LOCKED R-1 … R-4 (Phase 3b) ──
+  # The organization's Microsoft 365 connection (org-service). Consumers `org` (Org Home) or
+  # `sign` (Sign Settings); BUSINESS organizations only (403 INSUFFICIENT_PERMISSIONS
+  # `not_business`); every write needs `tenant:admin:integrations` and ORG_MICROSOFT_ENABLED=1
+  # (503 ORG_MICROSOFT_NOT_AVAILABLE `not_available`). The tenant is always the caller's own.
+  /v1/org/microsoft:
+    get:
+      operationId: getOrgMicrosoftStatus
+      summary: The organization's Microsoft 365 connection, whether it is available, and whether the caller may manage it.
+      description: |
+        Readable by any member of a BUSINESS organization. `available` is false while
+        ORG_MICROSOFT_ENABLED is unset ("Not available yet"); `can_manage` is true when the caller
+        holds `tenant:admin:integrations` (owners and admins).
+      responses:
+        '200':
+          description: The status.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgMicrosoftStatusResponse'
+        '401':
+          $ref: 'common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: 'common.yaml#/components/responses/Forbidden'
+      security:
+        - BearerAuth: []
+  /v1/org/microsoft/connect:
+    post:
+      operationId: connectOrgMicrosoft
+      summary: Start the Microsoft admin consent for the "Aramo" app (Sites.Selected).
+      description: |
+        Returns the admin consent URL
+        (`https://login.microsoftonline.com/organizations/v2.0/adminconsent?client_id=…&scope=https://graph.microsoft.com/Sites.Selected&redirect_uri=…&state=…`).
+        The state is single-use, bound to the organization and the admin, and lasts 10 minutes.
+        Amendment A1-1: after the consent, the callback sends the same admin through a one-time
+        delegated sign-in (authorization code + PKCE, `openid profile`, nonce,
+        `prompt=select_account`); the connection becomes CONNECTED only when the validated ID
+        token's `tid` equals the consent's tenant (otherwise `tenant_mismatch`, still PENDING).
+        A1-2: the first connect turns `sign_enabled` on; a reconnect keeps the saved value.
+        Requires `tenant:admin:integrations`.
+      responses:
+        '200':
+          description: The consent URL to open.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgMicrosoftConnectResponse'
+        '401':
+          $ref: 'common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: 'common.yaml#/components/responses/Forbidden'
+        '409':
+          description: '`ORG_MICROSOFT_CONFLICT` with `details.reason` `already_connected`.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/OrgMicrosoftNotAvailable'
+      security:
+        - BearerAuth: []
+  /v1/org/microsoft/callback:
+    get:
+      operationId: orgMicrosoftCallback
+      security: []
+      summary: The ONE fixed Microsoft redirect URI (admin consent and the one-time delegated site grant / removal).
+      description: |
+        `https://sign.aramo.ai/v1/org/microsoft/callback`. It serves four single-use state kinds:
+        CONSENT (the admin consent — answers 302 to the Microsoft proof sign-in, Amendment A1-1),
+        CONSENT_PROOF (the proof of tenant — ID token validated: signature, issuer, audience,
+        nonce; `tid` must equal the consent's tenant), SITE_GRANT and SITE_REMOVE. Not
+        authenticated by a session: Microsoft
+        redirects the browser here and the single-use state authenticates the request. Always
+        answers 302 to the panel page the admin started from (Sign Settings → Integrations, or Org
+        Home on the organization's Aramo address) with
+        `?microsoft=connected|site_granted|site_removed|cancelled|error` and, on failure,
+        `&reason=consent_denied|state_invalid|state_expired|tenant_mismatch|not_business|not_available|not_connected|site_not_found|site_not_in_tenant|grant_failed|ms_tenant_already_connected`.
+        No token and no state is ever put in the redirect.
+      parameters:
+        - name: state
+          in: query
+          required: false
+          schema: { type: string }
+        - name: admin_consent
+          in: query
+          required: false
+          schema: { type: string }
+        - name: tenant
+          in: query
+          required: false
+          schema: { type: string }
+        - name: code
+          in: query
+          required: false
+          schema: { type: string }
+        - name: error
+          in: query
+          required: false
+          schema: { type: string }
+      responses:
+        '302':
+          description: Redirect to the panel page with the outcome.
+          headers:
+            Location:
+              schema: { type: string, format: uri }
+  /v1/org/microsoft/products:
+    patch:
+      operationId: setOrgMicrosoftProducts
+      summary: Choose the Aramo products that may use the connection (Sign; the ATS is "Coming later").
+      description: Requires `tenant:admin:integrations` and a CONNECTED connection. Answers the status after the change.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrgMicrosoftProductsRequest'
+      responses:
+        '200':
+          description: The status after the change.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgMicrosoftStatusResponse'
+        '400':
+          $ref: 'common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: 'common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: 'common.yaml#/components/responses/Forbidden'
+        '409':
+          description: '`ORG_MICROSOFT_CONFLICT` with `details.reason` `not_connected`.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/OrgMicrosoftNotAvailable'
+      security:
+        - BearerAuth: []
+  /v1/org/microsoft/sites:
+    post:
+      operationId: addOrgMicrosoftSite
+      summary: Add a SharePoint site — returns the admin's one-time delegated sign-in that makes the per-site grant.
+      description: |
+        The URL must be an https `*.sharepoint.com` site address (400 `VALIDATION_ERROR`
+        `site_not_found` otherwise). After the sign-in (delegated Sites.FullControl.All, PKCE) Aramo
+        resolves the site, grants the "Aramo" app `write` on it (Sites.Selected) and discards the
+        delegated token — it is never stored. `site.site_id` is empty until that resolution.
+        Requires `tenant:admin:integrations` and a CONNECTED connection.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrgMicrosoftAddSiteRequest'
+      responses:
+        '200':
+          description: The sign-in URL and the site as pasted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgMicrosoftSiteSignInResponse'
+        '400':
+          $ref: 'common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: 'common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: 'common.yaml#/components/responses/Forbidden'
+        '409':
+          description: '`ORG_MICROSOFT_CONFLICT` with `details.reason` `not_connected`.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/OrgMicrosoftNotAvailable'
+      security:
+        - BearerAuth: []
+  /v1/org/microsoft/sites/{site_id}:
+    delete:
+      operationId: removeOrgMicrosoftSite
+      summary: Remove a SharePoint site — revoked in Aramo at once; the one-time sign-in removes the grant in Microsoft too.
+      description: |
+        Aramo stops using the site immediately. `sign_in_url` removes the "Aramo" app permission in
+        Microsoft; if the admin skips it, `manual_removal` tells them how to remove it themselves.
+        Requires `tenant:admin:integrations`.
+      parameters:
+        - name: site_id
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '^[A-Za-z0-9.,_-]{1,400}$'
+      responses:
+        '200':
+          description: Revoked in Aramo.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgMicrosoftRemoveSiteResponse'
+        '400':
+          $ref: 'common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: 'common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: 'common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: 'common.yaml#/components/responses/NotFound'
+        '409':
+          description: '`ORG_MICROSOFT_CONFLICT` with `details.reason` `not_connected`.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/OrgMicrosoftNotAvailable'
+      security:
+        - BearerAuth: []
+  /v1/org/microsoft/disconnect:
+    post:
+      operationId: disconnectOrgMicrosoft
+      summary: Disconnect Microsoft 365 — REVOKED, all use stops; Aramo cannot remove the Entra consent itself.
+      description: Requires `tenant:admin:integrations` and a CONNECTED connection.
+      responses:
+        '200':
+          description: Disconnected, with the manual Entra steps.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgMicrosoftDisconnectResponse'
+        '401':
+          $ref: 'common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: 'common.yaml#/components/responses/Forbidden'
+        '409':
+          description: '`ORG_MICROSOFT_CONFLICT` with `details.reason` `not_connected`.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/OrgMicrosoftNotAvailable'
+      security:
+        - BearerAuth: []
+  /internal/org/microsoft/token:
+    post:
+      operationId: mintOrgMicrosoftToken
+      security: []
+      summary: An app-only Microsoft Graph token for an organization — called by sign-service only (Phase 3 LOCKED R-4).
+      description: >
+        Private-network service-to-service call; nginx exposes no /internal/ location. Every request
+        carries `X-Aramo-Org-S2S-Timestamp` (unix seconds) and `X-Aramo-Org-S2S-Signature`: base64
+        HMAC-SHA256, keyed by ORG_S2S_SIGNING_SECRET, over the newline-joined canonical string
+        `aramo-org-s2s-v1`, the upper-case method, the exact path, the normalized query and the
+        timestamp, verified in constant time within ±300s. The JSON body is bound by the signed
+        `body_sha256` query parameter (sha256 hex of the key-sorted canonical JSON body); a body
+        that does not match is refused (401). The token is minted with client credentials and the
+        "Aramo" app certificate, only for a CONNECTED connection with `sign_enabled`, and cached in
+        org-service memory until a minute before it expires. Never logged, never stored.
+      parameters:
+        - name: body_sha256
+          in: query
+          required: true
+          schema:
+            type: string
+            pattern: '^[0-9a-f]{64}$'
+        - name: X-Aramo-Org-S2S-Timestamp
+          in: header
+          required: true
+          description: Unix epoch seconds when the request was signed. Rejected if outside ±300s of now.
+          schema:
+            type: string
+        - name: X-Aramo-Org-S2S-Signature
+          in: header
+          required: true
+          description: base64(HMAC-SHA256(secret, canonical aramo-org-s2s-v1 string)).
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrgMicrosoftTokenRequest'
+      responses:
+        '200':
+          description: 'The app-only token (Cache-Control no-store).'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgMicrosoftTokenResponse'
+        '400':
+          description: "body_sha256 missing, or the body is not { tenant_id, product: sign } (VALIDATION_ERROR)."
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing, malformed, stale or invalid signature, or a body that does not match body_sha256 (AUTH_REQUIRED).
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '409':
+          description: '`ORG_MICROSOFT_CONFLICT` with `details.reason` `not_connected` or `product_not_enabled`.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '503':
+          description: '`ORG_MICROSOFT_NOT_AVAILABLE` (`not_available`), or `ORG_SERVICE_UNAVAILABLE` (request authentication not configured, or Microsoft did not issue a token: `microsoft_unreachable`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+
+  # ── CONTACTS-1 (C-1) — ATS Contacts ──
+  # Contact authority is ATS (`contact` schema, libs/contact). Every route is
+  # tenant-scoped and D4b visibility-scoped: a contact whose company is outside
+  # the actor's visible client set returns 404, on reads and on writes alike.
+  # Deleted contacts are tombstones: hidden from every list and refused as a
+  # new link target (422 CONTACT_DELETED); restore brings them back.
+components:
+  securitySchemes:
+    # Duplicated byte-for-byte from openapi/common.yaml per locked invariant
+    # 4 (duplicate-not-$ref — no cross-document $ref for securitySchemes).
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    # ── Phase 3b — the organization Microsoft 365 connection (v1 contracts, libs/org-connections) ──
+    OrgSharePointSite:
+      type: object
+      additionalProperties: false
+      required: [site_id, site_url, display_name, granted, granted_at, revoked_at]
+      properties:
+        site_id: { type: string }
+        site_url: { type: string }
+        display_name: { type: string }
+        granted:
+          type: boolean
+          description: True while the per-site Sites.Selected grant stands (revoked_at is null).
+        granted_at: { type: [string, 'null'], format: date-time }
+        revoked_at: { type: [string, 'null'], format: date-time }
+    OrgMicrosoftConnection:
+      type: object
+      additionalProperties: false
+      required: [status, ms_tenant_id, sign_enabled, ats_enabled, sites]
+      properties:
+        status:
+          type: string
+          enum: [PENDING, CONNECTED, REVOKED]
+        ms_tenant_id: { type: [string, 'null'] }
+        sign_enabled: { type: boolean }
+        ats_enabled:
+          type: boolean
+          description: Stored, not read in Phase 3 (D-8).
+        sites:
+          type: array
+          items:
+            $ref: '#/components/schemas/OrgSharePointSite'
+    OrgMicrosoftStatusResponse:
+      type: object
+      additionalProperties: false
+      required: [available, can_manage, connection]
+      properties:
+        available: { type: boolean }
+        can_manage: { type: boolean }
+        connection:
+          oneOf:
+            - $ref: '#/components/schemas/OrgMicrosoftConnection'
+            - type: 'null'
+    OrgMicrosoftConnectResponse:
+      type: object
+      additionalProperties: false
+      required: [consent_url]
+      properties:
+        consent_url: { type: string, format: uri }
+    OrgMicrosoftProductsRequest:
+      type: object
+      additionalProperties: false
+      required: [sign_enabled]
+      properties:
+        sign_enabled: { type: boolean }
+    OrgMicrosoftAddSiteRequest:
+      type: object
+      additionalProperties: false
+      required: [site_url]
+      properties:
+        site_url: { type: string, maxLength: 2000 }
+    OrgMicrosoftSiteSignInResponse:
+      type: object
+      additionalProperties: false
+      required: [sign_in_url, site]
+      properties:
+        sign_in_url: { type: string, format: uri }
+        site:
+          type: object
+          additionalProperties: false
+          required: [site_id, site_url, display_name]
+          properties:
+            site_id: { type: string }
+            site_url: { type: string }
+            display_name: { type: string }
+    OrgMicrosoftRemoveSiteResponse:
+      type: object
+      additionalProperties: false
+      required: [revoked, sign_in_url, manual_removal]
+      properties:
+        revoked: { type: boolean, enum: [true] }
+        sign_in_url: { type: string, format: uri }
+        manual_removal: { type: string }
+    OrgMicrosoftDisconnectResponse:
+      type: object
+      additionalProperties: false
+      required: [status, manual_removal]
+      properties:
+        status: { type: string, enum: [REVOKED] }
+        manual_removal: { type: string }
+    OrgMicrosoftTokenRequest:
+      type: object
+      additionalProperties: false
+      required: [tenant_id, product]
+      properties:
+        tenant_id: { type: string, format: uuid }
+        product: { type: string, enum: [sign] }
+    OrgMicrosoftTokenResponse:
+      type: object
+      additionalProperties: false
+      required: [access_token, expires_at]
+      properties:
+        access_token: { type: string }
+        expires_at: { type: string, format: date-time }
+    # Domain-Enforcement P2b + P3 — domain verification views.
+    SubdomainAvailability:
+      type: object
+      additionalProperties: false
+      description: SUBDOMAIN-1 (LOCKED) — the availability of an Aramo address (normalized).
+      required: [subdomain, available, reason]
+      properties:
+        subdomain:
+          type: string
+        available:
+          type: boolean
+        reason:
+          type: [string, 'null']
+          enum: [too_short, too_long, invalid_characters, punycode, reserved, subdomain_taken, subdomain_held_by_domain, subdomain_already_set, subdomain_not_applicable, null]
+    TenantSubdomainStatus:
+      type: object
+      additionalProperties: false
+      required: [subdomain, host, suggestion, can_set]
+      properties:
+        subdomain:
+          type: [string, 'null']
+        host:
+          type: [string, 'null']
+        suggestion:
+          type: [string, 'null']
+        can_set:
+          type: boolean
+    DomainVerificationView:
+      type: object
+      additionalProperties: false
+      required: [status, allowed_domain, record_name, record_value, verified_at, token_issued_at, domain_claim, domain_claim_conflict]
+      properties:
+        status:
+          type: string
+          enum: [UNVERIFIED, PENDING, VERIFIED]
+        allowed_domain:
+          type: [string, 'null']
+        record_name:
+          type: [string, 'null']
+          description: TXT record name to publish, e.g. `_aramo-challenge.acme.example`.
+        record_value:
+          type: [string, 'null']
+          description: TXT record value (public by design); null until a token is issued.
+        verified_at:
+          type: [string, 'null']
+          format: date-time
+        token_issued_at:
+          type: [string, 'null']
+          format: date-time
+        domain_claim:
+          type: [string, 'null']
+          enum: [PROVISIONAL, AUTHORITATIVE, LAPSED, RELEASED, null]
+          description: P3 §2 — the tenant's claim on its email domain; null when it has none.
+        domain_claim_conflict:
+          type: boolean
+          description: P3 §4 — VERIFIED, but another Aramo organization holds the domain.
+    DomainVerificationDelegation:
+      type: object
+      additionalProperties: false
+      required: [id, delegate_email, expires_at, created_at, last_used_at, revoked_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        delegate_email:
+          type: string
+          format: email
+        expires_at:
+          type: string
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+        last_used_at:
+          type: [string, 'null']
+          format: date-time
+        revoked_at:
+          type: [string, 'null']
+          format: date-time
+    DomainVerificationDelegateRequest:
+      type: object
+      additionalProperties: false
+      required: [token]
+      properties:
+        token:
+          type: string
+          minLength: 16
+          maxLength: 128
+    DomainVerificationDelegateView:
+      type: object
+      additionalProperties: false
+      required: [domain, record, status, domain_claim_conflict]
+      properties:
+        domain:
+          type: string
+        record:
+          type: object
+          additionalProperties: false
+          required: [name, value]
+          properties:
+            name:
+              type: [string, 'null']
+            value:
+              type: [string, 'null']
+        status:
+          type: string
+          enum: [UNVERIFIED, PENDING, VERIFIED]
+        domain_claim_conflict:
+          type: boolean
+    # ── TIP-E2E INC-3 — Manual Technical Screening (ARAMO-TIP-E2E-INC-3-v1.0-LOCKED §4/§9) ──
+  responses:
+    OrgMicrosoftNotAvailable:
+      description: '`ORG_MICROSOFT_NOT_AVAILABLE` (`not_available`) — ORG_MICROSOFT_ENABLED is unset on org-service.'
+      content:
+        application/json:
+          schema:
+            $ref: 'common.yaml#/components/schemas/ErrorResponse'

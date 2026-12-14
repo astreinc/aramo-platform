@@ -8,7 +8,7 @@ const root = resolve(fileURLToPath(import.meta.url), '..');
 
 // Portal P1 PR-3 — the talent-facing portal SPA. Same @nx/vite setup as
 // platform-web; the proxy follows the ats-web shape instead (the portal reads
-// GET /v1/portal/* from apps/api), plus /auth for the passwordless login flow.
+// GET /v1/portal/* from apps/ats-service), plus /auth for the passwordless login flow.
 // host: 'localhost' matches the auth callback host so the host-only session
 // cookie is present. Ports pick the next free pair (serve 4203 / preview 4303).
 export default defineConfig({
@@ -29,7 +29,7 @@ export default defineConfig({
     host: 'localhost',
     proxy: {
       '/auth': { target: 'http://localhost:3001', changeOrigin: false, secure: false }, // auth-service (changeOrigin:false preserves the 4203 FE-origin Host so the auth-service derives the registered :4203 callback; PR-3.1 host-derived auth base)
-      '/v1': { target: 'http://localhost:3000', changeOrigin: false, secure: false }, // apps/api (portal reads)
+      '/v1': { target: 'http://localhost:3000', changeOrigin: false, secure: false }, // apps/ats-service (portal reads)
     },
   },
   preview: { port: 4303, host: '127.0.0.1' },

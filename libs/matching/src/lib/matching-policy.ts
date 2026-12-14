@@ -8,7 +8,7 @@ import { ROLE_FAMILIES, type RoleFamily } from './dto/matching-analysis-input.dt
 // tenants consume them and can never edit them. Matching EXECUTION stays ATS-side:
 // the engine below remains a pure function — the active policy is handed to it as a
 // parameter by the caller (MatchingService resolves it through the injected
-// MATCHING_POLICY_SOURCE port; apps/api binds that port to the store).
+// MATCHING_POLICY_SOURCE port; apps/ats-service binds that port to the store).
 //
 // Calibration knobs carried by a policy version:
 //   - evidence_thresholds[role_family].count             (§2.5 Threshold Calibration)
@@ -34,7 +34,7 @@ export interface MatchingPolicy {
 // The compiled defaults — §2.5 Threshold Calibration exactly. Architect = 3; every
 // other family = 2. PM/BA do not require ingested evidence. The store's seeded
 // version 1 carries these values byte-for-byte (proved by
-// apps/api/src/tests/matching-policy-seed.spec.ts).
+// apps/ats-service/src/tests/matching-policy-seed.spec.ts).
 export const DEFAULT_EVIDENCE_THRESHOLDS: EvidenceThresholds = Object.freeze({
   backend_engineer:        Object.freeze({ count: 2, requires_ingested: true }),
   frontend_engineer:       Object.freeze({ count: 2, requires_ingested: true }),
@@ -110,7 +110,7 @@ export function parseEvidenceThresholds(raw: unknown): EvidenceThresholdsParseRe
 }
 
 // The port MatchingService reads the ACTIVE policy through. Bound at the composition
-// root (apps/api); libs/matching never imports the store. getActivePolicy returns
+// root (apps/ats-service); libs/matching never imports the store. getActivePolicy returns
 // null when the store holds no ACTIVE version (→ compiled defaults). A store read
 // error or a malformed stored document propagates — matching never silently falls
 // back to defaults when the platform owner's policy cannot be read.

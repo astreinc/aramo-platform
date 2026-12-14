@@ -20,7 +20,7 @@ import {
   planCreatePayloadErrors,
   planRowOf,
 } from '../lib/commercial/commercial-plan-create.js';
-import { FEATURE_AVAILABILITY } from '../lib/feature-availability.js';
+import { FEATURE_AVAILABILITY, FEATURE_PREVIEW } from '../lib/feature-availability.js';
 import { parsePlanVersionContent, planVersionChecksum } from '../lib/plan-version.js';
 
 import { VALID } from './support/ccp-plan-create.js';
@@ -166,6 +166,15 @@ describe('CCP PLAN_CREATE only AVAILABLE capabilities (PC-4)', () => {
     expect(planCreateAvailableKeys('sign')).toEqual(available);
     expect(planCreateAvailableKeys('sign')).not.toContain('sign.branding');
     expect(planCreateAvailableKeys('sign', flipped)).toContain('sign.branding');
+  });
+
+  it('PC-U-11b Org Microsoft SharePoint Phase 3 R-8: sign.cloud_sharepoint is registered NOT_AVAILABLE (preview), so the console cannot offer it until the PO flips it', () => {
+    expect(FEATURE_AVAILABILITY['sign.cloud_sharepoint']).toBe('NOT_AVAILABLE');
+    expect(FEATURE_PREVIEW['sign.cloud_sharepoint']).toBe(true);
+    expect(planCreateAvailableKeys('sign')).not.toContain('sign.cloud_sharepoint');
+    expect(planCreatePayloadErrors(withP({ features: [{ feature_key: 'sign.cloud_sharepoint', enabled: true }] })).join('|')).toMatch(/PLAN_CREATE_FEATURE_NOT_AVAILABLE: .*sign.cloud_sharepoint/);
+    const flipped = { ...FEATURE_AVAILABILITY, 'sign.cloud_sharepoint': 'AVAILABLE' as const };
+    expect(planCreateAvailableKeys('sign', flipped)).toContain('sign.cloud_sharepoint');
   });
 });
 

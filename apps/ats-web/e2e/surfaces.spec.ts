@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-// LIVE surface walk — runs against the REAL stack (apps/api + auth-service) with
+// LIVE surface walk — runs against the REAL stack (apps/ats-service + auth-service) with
 // a genuine recruiter session (auth.setup.ts). Resilient to real-tenant data:
 // lists may be empty, so each surface asserts "content OR honest empty state",
 // never a hard-coded fixture row. The four things harnesses cannot catch

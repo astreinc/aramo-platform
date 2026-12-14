@@ -3,7 +3,7 @@
 // (scope:ats) Pipeline holds talent_record_id as a cross-schema UUID reference (no FK,
 // Architecture §7.3), so the existence fact is talent-record truth. This is the
 // dependency-inversion PORT by which the Pipeline asks for it WITHOUT importing
-// @aramo/talent-record (no new nx edge); the concrete adapter lives at the apps/api
+// @aramo/talent-record (no new nx edge); the concrete adapter lives at the apps/ats-service
 // composition root and is bound to TALENT_RECORD_EXISTENCE_READER @Global — mirroring
 // RESUME_EDITION_READER / QUALIFIED_TRANSITION_GUARD. A STRING token (not the bare
 // interface) avoids the non-strict app.get bare-class provider-collision trap.

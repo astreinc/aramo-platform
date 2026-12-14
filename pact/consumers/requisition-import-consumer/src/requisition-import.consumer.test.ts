@@ -10,7 +10,7 @@ const { like, uuid, regex } = MatchersV3;
 // Consumer:  requisition-import-consumer  (the future T8-CONNECTOR / ingestion
 //                                          adapter that produces canonical
 //                                          requisition records and posts them)
-// Provider:  aramo-core                   (apps/api)
+// Provider:  aramo-core                   (apps/ats-service)
 //
 // Scope: the provider-neutral canonical ingestion contract SHAPE —
 //   POST /v1/requisition-imports  →  201 ImportBatchView

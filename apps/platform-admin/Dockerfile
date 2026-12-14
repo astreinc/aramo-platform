@@ -1,6 +1,6 @@
 # Aramo — apps/platform-admin (NestJS platform-console backend) production image.
 # Inc-3 PR-3.3: containerize platform-admin as a real production service.
-# Mirrors apps/api/Dockerfile's shape 1:1 (multi-stage Nx build → minimal prod
+# Mirrors apps/ats-service/Dockerfile's shape 1:1 (multi-stage Nx build → minimal prod
 # image; built dist + production node_modules only; no dev deps, no source).
 # Config is RUNTIME env-driven — NO secrets are baked in.
 #
@@ -39,7 +39,7 @@ RUN npx nx build platform-admin --skip-nx-cache
 RUN npm prune --omit=dev
 
 # Reproduce the runtime wiring the compiled output expects (same mechanism as
-# apps/api/Dockerfile — materialized into dist so the runtime stage needs
+# apps/ats-service/Dockerfile — materialized into dist so the runtime stage needs
 # neither the lib source tree nor symlinks into it):
 #   - node_modules/@aramo/<lib>  -> /app/dist/libs/<lib>  (TS path-alias runtime)
 #   - dist/libs/<lib>/prisma/generated  (the generated Prisma client)

@@ -13,7 +13,7 @@ import { VisibilityResolverService } from './visibility-resolver.service.js';
 
 // AUTHZ-D4b — VisibilityInterceptor (the Shape-1 wiring per Gate-5 Ruling 1).
 //
-// Global interceptor (registered via APP_INTERCEPTOR in apps/api). On every
+// Global interceptor (registered via APP_INTERCEPTOR in apps/ats-service). On every
 // request that reaches a controller, attach LAZY + MEMOIZED resolver
 // functions to the request object:
 //

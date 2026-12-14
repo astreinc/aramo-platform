@@ -1,6 +1,6 @@
 // Public surface of @aramo/job-distribution (SRC-2). ATS-side requisition-outbound
 // distribution substrate. This lib is buildable-import-free (zero @aramo edges);
-// the sweep orchestration + BullMQ processor live in apps/api (PRIMARY ruling).
+// the sweep orchestration + BullMQ processor live in apps/ats-service (PRIMARY ruling).
 export {
   buildChannelPostingPayload,
   channelPostingContentHash,

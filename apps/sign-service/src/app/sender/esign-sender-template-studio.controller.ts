@@ -12,7 +12,7 @@ import { SenderTemplateStudioService } from './sender-template-studio.service.js
 // template gallery, "Use as it is" and the Personal Studio. Same authenticated SENDER zone as
 // EsignSenderTemplatesController (EsignSenderBoundary: JwtAuthGuard → `sign` consumer → `sign`
 // capability → document_template:read); SenderTemplateStudioService applies the template gate
-// (launch availability, plan) and the tenant-kind rule; apps/api checks the person's grants.
+// (launch availability, plan) and the tenant-kind rule; apps/ats-service checks the person's grants.
 //
 //   GET    v1/sign/sender/templates/library                         gallery (every tenant kind)
 //   GET    v1/sign/sender/templates/library/:id/preview

@@ -1,6 +1,6 @@
 // @aramo/talent-intelligence — TIP-E2E INC-2 Talent Intelligence read-seam contracts.
 // Thin scope:ats contract library: interfaces + DI tokens + neutral read shapes ONLY.
-// Concrete cross-owner composition lives in apps/api adapters (no domain repos here).
+// Concrete cross-owner composition lives in apps/ats-service adapters (no domain repos here).
 export {
   REQUISITION_CONTEXT_READ_PORT,
   type RequisitionContextReadPort,

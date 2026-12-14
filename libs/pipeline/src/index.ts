@@ -55,7 +55,7 @@ export {
   canTransition,
   isLiveStatus,
   legalNextStates,
-  // The active-stage ordinal, consumed by the apps/api current_stage read-model.
+  // The active-stage ordinal, consumed by the apps/ats-service current_stage read-model.
   activeStageOrdinal,
   ACTIVE_FLOW_STAGES,
   type PipelineStatus,

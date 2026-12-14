@@ -16,7 +16,7 @@ import { PrismaService } from './prisma/prisma.service.js';
 // findActiveReqLiveList verifies the requisition is active and tenant-scoped.
 // T1-a retired the job_domain.Requisition mirror this used to read; the check
 // now goes through the RequisitionStateReader port (requisition-state-reader.
-// port.ts), whose ATS-backed adapter apps/api binds at the composition root, so
+// port.ts), whose ATS-backed adapter apps/ats-service binds at the composition root, so
 // examination no longer imports @aramo/job-domain at all (the CIP⊥ATS wall
 // holds by construction — the port is a plain interface in this lib).
 //
@@ -33,7 +33,7 @@ import { PrismaService } from './prisma/prisma.service.js';
   imports: [AuthModule, ConsentModule],
   controllers: [MatchListController, OverrideController],
   // SKILL-TAX-1E — the append-only shadow-observation repo is provided + exported
-  // so the apps/api comparator (the only place that may read requisition scope:ats
+  // so the apps/ats-service comparator (the only place that may read requisition scope:ats
   // alongside talent-evidence scope:cip) can persist dark observations.
   providers: [PrismaService, ExaminationRepository, CanonicalMatchShadowRepository],
   exports: [ExaminationRepository, CanonicalMatchShadowRepository],

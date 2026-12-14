@@ -5,7 +5,7 @@ import { SIGN_PRODUCT_KEY, SeatBillingService } from '@aramo/subscription';
 // Aramo Sign Business Per-Seat Pricing, Implementation Directive v1.0 (LOCKED) §3.2.3 — the platform-admin
 // SeatLimitPort: the limit is the tenant's purchased seats on a per-seat Sign version (libs/subscription),
 // the count is the S-4 seat count read inside the caller's identity transaction (under its tenant-row lock),
-// for platform-console invites into a Business tenant (the same composition as apps/api).
+// for platform-console invites into a Business tenant (the same composition as apps/ats-service).
 // libs/identity and libs/subscription stay unlinked: the composition happens here, in the app.
 @Injectable()
 export class SignSeatLimitAdapter implements SeatLimitPort {

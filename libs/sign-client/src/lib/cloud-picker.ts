@@ -5,6 +5,7 @@
 
 import { CLOUD_PROVIDER_LABELS, type CloudProviderId } from './cloud-storage.js';
 import { MAX_PDF_BYTES, MAX_WORD_BYTES } from './file-rules.js';
+import { SHAREPOINT_LABEL } from './sharepoint.js';
 
 /** A3 C-4 — the most files one "Add" imports (the same as the signer cap). */
 export const CLOUD_PICKER_MAX_FILES = 10;
@@ -237,3 +238,8 @@ export const CLOUD_PICKER_COPY = {
   folder_path: 'Folder path',
   offline: 'Connect to the internet to add a file from cloud storage.',
 } as const;
+
+/** Org Microsoft SharePoint Phase 3 R-7 — "From SharePoint · 1.2 MB" for a document added from a SharePoint library. */
+export function sharePointAddedMeta(size: number | null, word: boolean): string {
+  return `From ${SHAREPOINT_LABEL} · ${cloudSizeLabel(size)}${word ? ' · Converted from Word' : ''}`;
+}

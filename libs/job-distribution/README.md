@@ -12,7 +12,7 @@ Distribution is **requisition-outbound**, not talent-inbound. It reads a tenant'
 requisitions and pushes public postings to channels; it never reaches into the
 talent graph. So it lives on the ATS side (`scope:ats`, may depend on
 `scope:ats`/`scope:cip`/`scope:boundary`/`scope:shared`), reading `libs/requisition`,
-composed in `apps/api`.
+composed in `apps/ats-service`.
 
 The ADR-0019 boundary is unaffected: the sourcing deployable and its
 `sourcing_workspace` (the talent-inbound, per-tenant-credential territory) are not

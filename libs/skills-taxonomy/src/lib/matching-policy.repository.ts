@@ -15,7 +15,7 @@ import type { SkillActor } from './skill.repository.js';
 // race-free. A version's content is immutable at the DB (trigger).
 //
 // The evidence_thresholds document is OPAQUE here (a JSON object): its shape belongs to
-// libs/matching (parseEvidenceThresholds), which the apps/api boundary applies before a
+// libs/matching (parseEvidenceThresholds), which the apps/ats-service boundary applies before a
 // write and after a read. This lib never imports libs/matching.
 
 export type MatchingPolicyStatus = 'DRAFT' | 'ACTIVE' | 'RETIRED';

@@ -76,7 +76,7 @@ export type {
   NativeFacets,
   NativeFacetBucket,
 } from './lib/dto/talent-search.dto.js';
-// Segment 4b — cross-schema facet-counts result shape (composed in apps/api).
+// Segment 4b — cross-schema facet-counts result shape (composed in apps/ats-service).
 export type { CrossFacets } from './lib/dto/talent-cross-facets.port.js';
 
 // Search PR-2 — resume full-text surfaces.
@@ -92,7 +92,7 @@ export {
   RESUME_REINDEX_QUEUE_NAME,
   RESUME_REINDEX_BATCH_SIZE,
 } from './lib/resume-text/resume-reindex.queue.constants.js';
-// TALENT-INTEL-1 (TI-1F-A) — the resume-extraction-draft worker (apps/api-only).
+// TALENT-INTEL-1 (TI-1F-A) — the resume-extraction-draft worker (apps/ats-service-only).
 export { ResumeExtractionDraftWorkerModule } from './lib/resume-extraction-draft/resume-extraction-draft.module.js';
 export { ResumeExtractionDraftProcessor } from './lib/resume-extraction-draft/resume-extraction-draft.processor.js';
 export {
@@ -147,7 +147,7 @@ export {
 } from './lib/resume-extraction/resume-source.types.js';
 
 // CONSENT-RECRUITER-CREATE-DEFAULT-1 — the at-create contact-consent default
-// PORT (string token). apps/api binds it to a ConsentService adapter; talent-record
+// PORT (string token). apps/ats-service binds it to a ConsentService adapter; talent-record
 // never imports @aramo/consent (no new nx edge, Amendment §6).
 export {
   RECRUITER_CREATE_CONSENT_DEFAULT,

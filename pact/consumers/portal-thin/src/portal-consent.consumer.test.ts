@@ -7,7 +7,7 @@ const { like, uuid } = MatchersV3;
 
 // Portal P1 PR-2a → ATI-SEP-1 Addendum A4 (GAP-PORTAL-ID-1) — Pact consumer test
 // for the portal-thin client on the per-record consent surface. Provider:
-// aramo-core (apps/api). With portal identity deferred, every portal caller gets
+// aramo-core (apps/ats-service). With portal identity deferred, every portal caller gets
 // ONE uniform 404 NOT_AVAILABLE (read + grant + revoke); a non-portal consumer
 // still gets 403.
 

@@ -95,7 +95,7 @@ export class RequisitionController {
     // existing construction sites are undisturbed.
     private readonly capacity: CapacityProjectionRepository,
     // Company Party/Role (ADR-0032, R7) — the CLIENT-workflow guard port. The
-    // adapter is supplied by apps/api at composition (a @Global provider),
+    // adapter is supplied by apps/ats-service at composition (a @Global provider),
     // keeping requisition decoupled from @aramo/company. Trailing param so
     // existing DI construction is undisturbed; hand-wired specs provide a fake.
     @Inject(COMPANY_CLIENT_CHECK_PORT)

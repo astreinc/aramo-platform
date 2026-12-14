@@ -111,7 +111,8 @@ async function statusOf(p: Promise<unknown>): Promise<number | 'ok'> {
 describe('A1 — the shipped decision (code)', () => {
   it('Google Drive is NOT_AVAILABLE for everyone and in preview (A2 adds OneDrive: cloud-preview-a2.spec)', () => {
     expect(FEATURE_AVAILABILITY['sign.cloud_google_drive']).toBe('NOT_AVAILABLE');
-    expect(Object.keys(FEATURE_PREVIEW).filter((k) => FEATURE_PREVIEW[k] === true)).toEqual(['sign.cloud_google_drive', 'sign.cloud_onedrive']);
+    // Org Microsoft SharePoint Phase 3 R-8 adds sign.cloud_sharepoint (an organization source, not a per-user provider).
+    expect(Object.keys(FEATURE_PREVIEW).filter((k) => FEATURE_PREVIEW[k] === true)).toEqual(['sign.cloud_google_drive', 'sign.cloud_onedrive', 'sign.cloud_sharepoint']);
   });
 });
 

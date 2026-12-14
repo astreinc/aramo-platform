@@ -8,7 +8,7 @@ import { SYSTEM_LOCKED_EDITABLE_FIELDS, isSystemLockedType, type DocumentTypeTem
 
 // TEMPLATE-PRODUCT-1 (Implementation Directive v1.0 LOCKED) §4.3 — Platform Admin management
 // of the SYSTEM document types (tenant_id NULL, scope SYSTEM). Called ONLY by the platform-tier
-// controller (apps/api, consumer_type=platform + platform:document_template:*). A TENANT /
+// controller (apps/ats-service, consumer_type=platform + platform:document_template:*). A TENANT /
 // CLIENT document type is never reachable here (404).
 //
 // Every write takes a `beforeWrite` hook that runs after every state check and before the

@@ -14,9 +14,9 @@ import { RESUME_REINDEX_QUEUE_NAME } from './resume-reindex.queue.constants.js';
 // Search PR-2 — the resume re-extract worker module.
 //
 // Deliberately SEPARATE from TalentRecordModule (which is imported widely —
-// by AttachmentModule + apps/api). Isolating the BullMQ wiring here keeps the
-// worker out of every TalentRecordModule importer: only apps/api imports this
-// module, so only apps/api stands up the resume-reindex worker. AttachmentModule
+// by AttachmentModule + apps/ats-service). Isolating the BullMQ wiring here keeps the
+// worker out of every TalentRecordModule importer: only apps/ats-service imports this
+// module, so only apps/ats-service stands up the resume-reindex worker. AttachmentModule
 // imports TalentRecordModule (for ResumeTextService.enqueueReindex) WITHOUT
 // pulling in the worker.
 //

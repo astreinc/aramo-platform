@@ -41,7 +41,7 @@ export interface TalentRecordView {
   readonly availability_status: AvailabilityStatus | null;
   readonly engagement_type: EngagementType | null;
   readonly work_authorization: WorkAuthorization | null;
-  // Segment 3 — list-response enrichment (COMPOSED in apps/api, optional).
+  // Segment 3 — list-response enrichment (COMPOSED in apps/ats-service, optional).
   // last_activity_at: ISO timestamp of the most-recent activity, or null.
   // consent_summary: the 3-value contact-consent summary (libs/consent
   //   ConsentSummary); do_not_contact when unlinked/no grant.
@@ -100,7 +100,7 @@ export interface NativeFacets {
   readonly hot: number;
 }
 
-// 4b — full-set counts for the CROSS-SCHEMA facets (composed in apps/api),
+// 4b — full-set counts for the CROSS-SCHEMA facets (composed in apps/ats-service),
 // bounded by the materialize guard. over_guard ⇒ counts not computed (the UI
 // shows the "narrow your filters" message in their place).
 export interface CrossFacets {

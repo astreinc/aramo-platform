@@ -15,7 +15,7 @@ import { NOT_REQUIRED_QUALIFIED_GUARD } from './helpers/qualified-guard.stub.js'
 import { ACCEPTING_EVIDENCE_VERIFIER } from './helpers/evidence-verifier.stub.js';
 
 // Accidental-Add Correction — the governed VOID command, end-to-end against real
-// Postgres 17. Proves the DOMAIN axis (the apps/api engagement + downstream guards are
+// Postgres 17. Proves the DOMAIN axis (the apps/ats-service engagement + downstream guards are
 // proven separately): VOID succeeds ONLY from no_contact; it releases the live-episode
 // slot (a fresh episode can be created after); it writes durable no_contact→voided
 // history carrying ADDED_BY_MISTAKE and writes NO PipelineDisposition; CAS rejects a

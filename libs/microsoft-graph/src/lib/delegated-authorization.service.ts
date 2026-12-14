@@ -29,7 +29,7 @@ import {
 //
 // Port-driven and I/O-free: the OAuth exchange, secret custody, and identity
 // binding are all ports so this logic is unit-testable and the network/secret
-// specifics live in apps/api adapters. Token material flows exchange → custody
+// specifics live in apps/ats-service adapters. Token material flows exchange → custody
 // store only; the returned views carry NO tokens (R3).
 
 /** The recruiter/provider identity must be (re)authorized before Graph actions. */

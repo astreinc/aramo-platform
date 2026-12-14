@@ -8,7 +8,7 @@
 // consume a slot twice.
 //
 // This is CONNECTION-AGNOSTIC parameterized raw SQL against the single
-// `submittal_policy` schema — the SAME function the apps/api orchestrator runs
+// `submittal_policy` schema — the SAME function the apps/ats-service orchestrator runs
 // inside its one interactive cross-schema transaction (TE-9: one consumption
 // authority, no duplicated logic). It never opens its own transaction; the
 // caller owns the tx boundary.

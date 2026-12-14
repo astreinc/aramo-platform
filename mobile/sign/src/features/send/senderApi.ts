@@ -58,11 +58,14 @@ export interface UploadInput {
   readonly applyTextTags?: boolean;
 }
 
-export interface CloudImportInput {
-  readonly provider: CloudProviderId;
+/** Where a cloud import comes from: a connected provider, or (Org Microsoft SharePoint Phase 3 R-7)
+ *  one of the organization's granted SharePoint libraries. */
+export type CloudImportSource = { readonly provider: CloudProviderId } | { readonly sharepoint: { readonly site_id: string; readonly drive_id: string } };
+
+export type CloudImportInput = CloudImportSource & {
   readonly fileId: string;
   readonly idempotencyKey: string;
-}
+};
 
 /** FIELD-PARITY-1 P2-5 / P2-6 — what an opted-in upload created and why anything was skipped. */
 export interface FieldImportResult {
@@ -259,6 +262,15 @@ export function createSenderApi(workspace: WorkspaceClient): SenderApi {
       return uploadedOf(out);
     },
     async cloudImport(id, ifMatch, input) {
+      if ('sharepoint' in input) {
+        const sp = await workspace.call('/v1/sign/sender/envelopes/{id}/documents/sharepoint-import', 'post', {
+          path: { id },
+          body: { site_id: input.sharepoint.site_id, drive_id: input.sharepoint.drive_id, file_id: input.fileId },
+          ifMatch,
+          idempotencyKey: input.idempotencyKey,
+        });
+        return uploadedOf(sp);
+      }
       const out = await workspace.call('/v1/sign/sender/envelopes/{id}/documents/cloud-import', 'post', {
         path: { id },
         body: { provider: input.provider, file_id: input.fileId },

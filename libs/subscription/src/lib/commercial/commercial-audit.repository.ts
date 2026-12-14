@@ -14,7 +14,7 @@ import { canonicalJson } from './commercial-policy.js';
 // Read = live keyset over (created_at DESC, id DESC). created_at is TIMESTAMPTZ(3), so the
 // cursor's Date round-trips exactly. The cursor is opaque, versioned and pins a
 // fingerprint of the filter set: replaying it under different filters is refused
-// (precedent: apps/api skill-review-queue.service.ts).
+// (precedent: apps/ats-service skill-review-queue.service.ts).
 
 export const COMMERCIAL_AUDIT_EVENT_TYPE_PATTERN = /^[A-Z][A-Z0-9_]{2,99}$/;
 export const COMMERCIAL_AUDIT_SUBJECT_PATTERN = /^[a-z][a-z0-9_]*:.+$/;

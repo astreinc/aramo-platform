@@ -18,7 +18,7 @@
 //                       (local/legacy serial PR lane; needs NX_BASE + NX_HEAD).
 //   otherwise         → run ALL roots (merge_group / push / schedule / local full).
 //
-// Every root — including apps/api — runs directly via the canonical command
+// Every root — including apps/ats-service — runs directly via the canonical command
 //   ARAMO_RUN_INTEGRATION=1 vitest run --no-file-parallelism --root <root>
 // Serial + --no-file-parallelism is the harness-hardening invariant (one Postgres
 // container at a time) — preserved WITHIN each runner in every mode: the serial

@@ -5,7 +5,7 @@ import {
   ISO_TIMESTAMP,
   errorBody,
   like,
-  makeAtsWebProvider,
+  makeAtsWebOrgProvider,
   regex,
   uuid,
 } from './support/ats-web-pact.js';
@@ -17,7 +17,7 @@ import {
 //   happy: list, create(201), patch, deactivate, reactivate, delete(204);
 //   refusal: delete-in-use 400, create-duplicate-name 400.
 
-const provider = makeAtsWebProvider();
+const provider = makeAtsWebOrgProvider();
 
 const SITE_ID = '00000000-0000-7000-8000-51e000000001';
 const SITE_INACTIVE_ID = '00000000-0000-7000-8000-51e000000003';

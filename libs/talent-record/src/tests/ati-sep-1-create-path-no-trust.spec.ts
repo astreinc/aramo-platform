@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 // paths make ZERO synchronous calls into the trust, identity-index or reconcile
 // surfaces (Addendum A2 F-1). Their only downstream coupling is the talent.*
 // outbox row the write commits; the trust / reconcile consumers run post-commit
-// off that outbox (apps/api ats-talent-events). Comments are stripped first.
+// off that outbox (apps/ats-service ats-talent-events). Comments are stripped first.
 
 const strip = (raw: string): string =>
   raw

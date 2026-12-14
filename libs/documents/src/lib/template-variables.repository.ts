@@ -7,10 +7,10 @@ import { TemplateVariableKeyConflictError, TemplateVariableNotFoundError } from 
 
 // DOC-TEMPLATE-LIB-1 T-2 (§2 F-7, §6.1; ADR-0034 D7) — the Aramo-maintained template
 // variable catalog (documents.TemplateVariable). Platform-maintained: no tenant_id.
-// Written ONLY through the platform-tier routes (apps/api, platform:document_template:
+// Written ONLY through the platform-tier routes (apps/ats-service, platform:document_template:
 // manage); read by those routes and by the template capability port (the governed
 // Insert-field catalog + closed-binding validation). The binding VALUE resolvers stay
-// in apps/api — this table only says which keys exist, how they are labelled, and the
+// in apps/ats-service — this table only says which keys exist, how they are labelled, and the
 // safe sample used by previews.
 
 // The value-carrying subset of the TemplateFieldDefinition field types (DB CHECK).

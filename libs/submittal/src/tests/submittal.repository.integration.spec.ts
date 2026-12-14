@@ -343,7 +343,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       const view = await repo.createSubmittal(
         makeInput({ examination_id: ENT_EXAM_ID, pipeline_id: pipelineId }),
       );
-      // The create path is the single write surface; the apps/api orchestrator
+      // The create path is the single write surface; the apps/ats-service orchestrator
       // derives pipeline_id server-side and forwards it here. Prove it is durably
       // persisted on the row (the seam that unblocks submit-to-client — a null
       // link is refused with SUBMITTAL_PIPELINE_LINK_INVALID at submit time).

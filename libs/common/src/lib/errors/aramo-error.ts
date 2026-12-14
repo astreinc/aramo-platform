@@ -381,6 +381,12 @@ export const ERROR_CODE_TO_HTTP_STATUS: Readonly<Record<ErrorCode, number>> = {
   CONTACT_DELETED: 422,
   // SUBDOMAIN-1 S-2 — the address is taken, held through a domain, already set, or not applicable.
   TENANT_SUBDOMAIN_UNAVAILABLE: 409,
+  // Phase 3 (LOCKED) M-4 — organization-service dependency unavailable (fail closed).
+  ORG_SERVICE_UNAVAILABLE: 503,
+  // Phase 3 (LOCKED) R-8 — the organization Microsoft 365 switch is off.
+  ORG_MICROSOFT_NOT_AVAILABLE: 503,
+  // Phase 3 (LOCKED) R-2 / R-3 / R-4 — the connection state refuses the request.
+  ORG_MICROSOFT_CONFLICT: 409,
 };
 
 // Base error class. Thrown anywhere in the app where a structured response

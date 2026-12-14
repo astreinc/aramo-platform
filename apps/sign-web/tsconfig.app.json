@@ -19,7 +19,9 @@
       "@aramo/sign-fields": ["../../dist/libs/sign-fields/src/index.d.ts"],
       "@aramo/template-content": ["../../dist/libs/template-content/src/index.d.ts"],
       "@aramo/tenant-address": ["../../dist/libs/tenant-address/src/index.d.ts"],
-      "@aramo/field-placement-web": ["../../dist/libs/field-placement-web/src/index.d.ts"]
+      "@aramo/field-placement-web": ["../../dist/libs/field-placement-web/src/index.d.ts"],
+      "@aramo/org-admin-web/microsoft": ["../../dist/libs/org-admin-web/src/microsoft/index.d.ts"],
+      "@aramo/org-connections": ["../../dist/libs/org-connections/src/index.d.ts"]
     }
   },
   "include": ["src/**/*.ts", "src/**/*.tsx"],

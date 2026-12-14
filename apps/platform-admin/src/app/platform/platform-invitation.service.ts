@@ -457,7 +457,7 @@ export class PlatformInvitationService {
     // tenant would be live but non-functional. On failure -> SOFT-DISABLE (the
     // same compensation class as the entitlement step, Lead ruling 7): a tenant
     // that cannot add talent must be inert, not silently broken. The startup
-    // coverage guard (apps/api) and the add-time fail-closed are the reconciling
+    // coverage guard (apps/ats-service) and the add-time fail-closed are the reconciling
     // safety nets for the non-atomic gap.
     // IC-3 PR-7 — the ATS projection (the default lifecycle policy package) runs
     // ONLY for an ATS-entitled tenant. DOC-TEMPLATE-LIB-1 T-3 (§5.3) retired the

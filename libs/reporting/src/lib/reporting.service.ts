@@ -27,7 +27,7 @@ import {
 import { TalentRecordRepository } from '@aramo/talent-record';
 
 // Lane 2 / L2-E (SB-5) — the reporting-owned submitted-history port + overlay. The
-// IMPLEMENTATION is a @aramo/submittal-backed adapter wired at the apps/api
+// IMPLEMENTATION is a @aramo/submittal-backed adapter wired at the apps/ats-service
 // composition root; libs/reporting imports NEITHER @aramo/submittal NOR its schema
 // (seam-exclusion preserved — see the structural guard spec).
 import {
@@ -35,7 +35,7 @@ import {
   type SubmittedHistoryPort,
 } from './ports/submitted-history.port.js';
 // Lane 2 / L2-I (D4b) — the reporting-owned interview-history port. The IMPLEMENTATION is a
-// @aramo/client-selection-backed adapter wired at the apps/api composition root; libs/reporting
+// @aramo/client-selection-backed adapter wired at the apps/ats-service composition root; libs/reporting
 // imports NEITHER @aramo/client-selection NOR its schema (A7 seam-exclusion preserved).
 import {
   INTERVIEW_HISTORY_PORT,
@@ -84,7 +84,7 @@ import type {
 //   - Lane 2 / L2-E (SB-5 / Q3): the submitted reporting reads DEPEND on
 //     Submittal event DATA, but via a reporting-OWNED SubmittedHistoryPort
 //     (injected) whose @aramo/submittal-backed adapter is wired at the
-//     apps/api composition root — reporting owns the semantic, never the
+//     apps/ats-service composition root — reporting owns the semantic, never the
 //     submittal implementation. Dependency-on-data YES; direct-import NO.
 //   - The dashboard's "placement" metric is the ATS-internal
 //     placed-pipeline view (the A5b-1 terminal state), NOT a
@@ -289,12 +289,12 @@ export class ReportingService {
     // contained). Provided by CommercialMarginReadModule.
     private readonly commercialMarginRepository: CommercialMarginReadRepository,
     // Lane 2 / L2-E (SB-5) — the submitted-history port (reporting-owned interface;
-    // @aramo/submittal-backed adapter injected at the apps/api composition root).
+    // @aramo/submittal-backed adapter injected at the apps/ats-service composition root).
     // Trailing param (ctor-ripple contained).
     @Inject(SUBMITTED_HISTORY_PORT)
     private readonly submittedHistory: SubmittedHistoryPort,
     // Lane 2 / L2-I (D4b) — the interview-history port (reporting-owned interface;
-    // @aramo/client-selection-backed adapter injected at the apps/api composition root).
+    // @aramo/client-selection-backed adapter injected at the apps/ats-service composition root).
     // Trailing param (ctor-ripple contained). Provides the hiring-funnel INTERVIEW stage.
     @Inject(INTERVIEW_HISTORY_PORT)
     private readonly interviewHistory: InterviewHistoryPort,

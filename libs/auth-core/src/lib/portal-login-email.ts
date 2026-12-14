@@ -1,5 +1,5 @@
 // Portal P1 — the passwordless magic-link email renderer + link builder. Modeled
-// on the TR-3 verification-emails renderer (apps/api/.../verification-emails.ts):
+// on the TR-3 verification-emails renderer (apps/ats-service/.../verification-emails.ts):
 // a minimal branded HTML shell + plaintext fallback, one sign-in button. The
 // @aramo/mailer port does NOT template — the caller supplies pre-rendered markup.
 // The raw token is embedded in the link HERE — the only place it is exposed after

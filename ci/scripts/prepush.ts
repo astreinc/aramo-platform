@@ -66,10 +66,10 @@ const affected = new Set<string>(
 const anyTouched = (re: RegExp): boolean => [...touched].some((f) => re.test(f));
 
 const openapiTouched = anyTouched(/^openapi\/.*\.ya?ml$/);
-// The pact provider (aramo-core = the `api` project) replays against the app;
-// any change nx propagates to `api` — or a direct pact/ edit — can break a
+// The pact provider (aramo-core = the `ats-service` project) replays against the app;
+// any change nx propagates to `ats-service` — or a direct pact/ edit — can break a
 // contract. This is the path-computed provider-state-feeding rule.
-const pactFires = anyTouched(/^pact\//) || affected.has('api');
+const pactFires = anyTouched(/^pact\//) || affected.has('ats-service');
 const nginxTouched = anyTouched(/^deploy\/nginx\//);
 
 const integrationRoots = INTEGRATION_ROOTS.filter((r) => affected.has(projectName(r)));

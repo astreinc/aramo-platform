@@ -1,7 +1,7 @@
 // Repository I/O types for the pre-start-requirement module (Track 3 / E2).
 //
 // These are internal function-signature types, NOT HTTP DTOs. The guarded HTTP
-// surface + request/response DTOs live in apps/api (LIB BOUNDARY). They describe
+// surface + request/response DTOs live in apps/ats-service (LIB BOUNDARY). They describe
 // what the repositories consume and return.
 
 import type {

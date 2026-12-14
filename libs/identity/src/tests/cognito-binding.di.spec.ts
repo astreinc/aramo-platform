@@ -23,7 +23,7 @@ import { StubAuditFinancialsGateAdapter } from '../lib/tenant-user/audit-financi
 // THE DEAD-WIRE, CLOSED. TENANT_COGNITO_PORT is bound to the throw-on-call
 // StubTenantCognitoAdapter as a default INSIDE IdentityModule, and the live
 // consumer — TenantUserLifecycleService — resolves it in IdentityModule's OWN
-// scope. The original defect: apps/api overrode the binding at AppModule scope,
+// scope. The original defect: apps/ats-service overrode the binding at AppModule scope,
 // which never propagated to IdentityModule's scope (NestJS DI is per-module
 // hierarchical, not global last-wins; IdentityModule is not @Global). The fix:
 // IdentityModule.forRoot({ cognitoAdapter }) appends a same-token provider to
@@ -49,7 +49,7 @@ import { StubAuditFinancialsGateAdapter } from '../lib/tenant-user/audit-financi
 //      property the COGNITO_PROVISION_FAILED bug exercised: the call reaches
 //      the adapter instead of hitting the throw).
 //
-// No real AWS: the real TenantCognitoAdapter lives in apps/api (it imports
+// No real AWS: the real TenantCognitoAdapter lives in apps/ats-service (it imports
 // @aws-sdk/*), so libs/identity binds a FAKE adapter via forRoot. The proof is
 // pure DI graph-shape + call-routing; no live Cognito is touched. The mailer
 // resolves to the StubMailerAdapter (MAILER_PROVIDER=stub in vitest.shared).

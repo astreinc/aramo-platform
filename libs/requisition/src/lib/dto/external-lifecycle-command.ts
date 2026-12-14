@@ -14,7 +14,7 @@ import type { TransitionAction } from './requisition-transitions.js';
 //
 // This file is the TYPE contract only; the mapping/reconciliation/provenance
 // SUBSTRATE lives in libs/integration, and the reconciler that composes them
-// lives in apps/api (ADR-0030 — connector-in-app composition; no I15 edge).
+// lives in apps/ats-service (ADR-0030 — connector-in-app composition; no I15 edge).
 
 // The structured external-event context an external command carries. It is the
 // provenance the orchestrator persists (libs/integration) AFTER the seam returns
@@ -38,7 +38,7 @@ export interface ExternalLifecycleTransitionCommand {
   // A mapped Aramo lifecycle ACTION (never a target status). The seam resolves
   // the target via ACTION_TARGET_STATUS and re-derives the governing edge.
   readonly action: TransitionAction;
-  // The connector service account (never a human) — bound by the apps/api
+  // The connector service account (never a human) — bound by the apps/ats-service
   // reconciler; stamped honestly into the lifecycle-event audit.
   readonly actor_id: string;
   // MUST be 'integration'. The seam refuses any other origin (the honest-origin

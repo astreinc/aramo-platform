@@ -165,7 +165,7 @@ describe('§8.5 — the gallery and "Use as it is" (every tenant kind)', () => {
     expect(vi.mocked(h.port.call).mock.calls[0]?.[0]).toMatchObject({ method: 'GET', path: '/library', query: { tenant_id: TENANT } });
   });
 
-  it('Use as it is: one POST adopt-and-use carrying the person (BUSINESS allowed; apps/api checks the grant)', async () => {
+  it('Use as it is: one POST adopt-and-use carrying the person (BUSINESS allowed; apps/ats-service checks the grant)', async () => {
     const h = harness({ kind: 'BUSINESS' });
     await h.svc.adoptAndUse(auth(), TEMPLATE, 'r');
     expect(vi.mocked(h.port.call).mock.calls[0]?.[0]).toMatchObject({

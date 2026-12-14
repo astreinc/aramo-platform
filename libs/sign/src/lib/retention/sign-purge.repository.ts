@@ -378,6 +378,11 @@ export class SignPurgeRepository {
       await tx.signCloudDocumentOrigin.deleteMany({ where: { tenant_id, envelope_id } });
       await tx.signCloudAutoSave.deleteMany({ where: { tenant_id, envelope_id } });
       await tx.signCloudSavedCopy.deleteMany({ where: { tenant_id, envelope_id } });
+      // Phase 3 R-7 — the envelope's SharePoint filing job and filed-copy records (Microsoft ids
+      // and the URL, convenience data) go at every level. The organization's filed file stays in
+      // its SharePoint library: that copy is the organization's own record.
+      await tx.signSharePointFilingJob.deleteMany({ where: { tenant_id, envelope_id } });
+      await tx.signSharePointFiledCopy.deleteMany({ where: { tenant_id, envelope_id } });
 
       let events_redacted = 0;
       if (LEVEL_RANK[level] >= LEVEL_RANK.DOCUMENTS_AND_METADATA) {

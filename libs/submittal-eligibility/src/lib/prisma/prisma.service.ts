@@ -13,7 +13,7 @@ import { PrismaClient } from '../../../prisma/generated/client/client.js';
 // token (tests may pass an explicit URL).
 //
 // NOTE (Approach A, §6): the ATOMIC client-submittal command runs at the
-// apps/api orchestration boundary on ONE interactive tx that spans schemas via
+// apps/ats-service orchestration boundary on ONE interactive tx that spans schemas via
 // parameterized raw SQL. This service owns the policy-admin (non-atomic) reads
 // and writes only.
 @Injectable()

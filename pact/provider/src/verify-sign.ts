@@ -19,7 +19,7 @@ import { effectiveLegalDocument } from '@aramo/subscription';
 
 // DOC-3 — Pact provider verifier for apps/sign-service.
 //
-// Consumer:  aramo-core     (apps/api's SignatureProviderPort HTTP adapter)
+// Consumer:  aramo-core     (apps/ats-service's SignatureProviderPort HTTP adapter)
 // Provider:  sign-service  (apps/sign-service)
 //
 // A SEPARATE provider (mirrors pact/provider/src/verify.ts for auth-service):
@@ -1248,7 +1248,7 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
         w2Tokens.set(u.cookie, await sign(claims));
       }
 
-      // Aramo Sign Mobile M-A12 W1-F — the Documents template list (an HTTP port to apps/api in
+      // Aramo Sign Mobile M-A12 W1-F — the Documents template list (an HTTP port to apps/ats-service in
       // production) answers with one tenant template, for the favorite interactions.
       const pactTemplates = {
         list: async () => ({ items: [{ template_id: SIGN_MOBILE_TEMPLATE_ID, owner_scope: 'TENANT', name: 'NDA', signing: null }], unavailable: [] }),

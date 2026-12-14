@@ -25,7 +25,7 @@ export interface TranscriptionAuthorization {
  * Optional DI token for a later composition-root binding that PRODUCES a
  * {@link TranscriptionAuthorization} by calling the Consent authority. Declared
  * here so B3 marks the seam without binding anything (no consent dependency in
- * B3). The concrete resolver lives at apps/api, never inside this lib.
+ * B3). The concrete resolver lives at apps/ats-service, never inside this lib.
  */
 export const TRANSCRIPTION_AUTHORIZATION_RESOLVER =
   'TRANSCRIPTION_AUTHORIZATION_RESOLVER';

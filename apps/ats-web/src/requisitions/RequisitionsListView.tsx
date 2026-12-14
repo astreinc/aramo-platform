@@ -770,7 +770,7 @@ function RequisitionRow({
           </div>
           {entries.length > 0 ? (
             // Talent LIST. Real columns — name (SOR), stage, and the talent
-            // contact/stated fields composed onto PipelineView by apps/api
+            // contact/stated fields composed onto PipelineView by apps/ats-service
             // (Aramo-Requisition-Expander-Talent-Rate-Columns): email/phone/
             // location/work-auth (talent:read; email+phone suppressed on
             // do_not_contact) + desired_rate (talent-stated). Never fabricated —

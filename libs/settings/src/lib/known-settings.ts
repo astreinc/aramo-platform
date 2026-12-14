@@ -169,7 +169,7 @@ export function isMetricGoalMap(value: unknown): value is MetricGoalMap {
 // DEFAULT 'anthropic' — backward-compatible: every existing tenant keeps
 // resolving to the Anthropic adapter (the pre-TENANT-LLM-2 behaviour) until it
 // explicitly selects another provider. Read into libs/ai-draft via a small
-// resolver PORT (apps/api provides the settings-backed implementation) so
+// resolver PORT (apps/ats-service provides the settings-backed implementation) so
 // ai-draft does not import @aramo/settings (no lib→lib nx edge). Selecting a
 // provider does NOT delete other providers' stored keys (kept in custody until
 // cleared) and does NOT require that provider's key to be present — a tenant

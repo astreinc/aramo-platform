@@ -44,7 +44,9 @@ export type AuditCategory =
 export function categoryOf(eventType: EventType): AuditCategory {
   if (
     eventType.startsWith('identity.tenant_setting.') ||
-    eventType === 'identity.tenant_profile.updated'
+    eventType === 'identity.tenant_profile.updated' ||
+    // Phase 3 R-3 — the organization Microsoft 365 connection is an organization setting.
+    eventType.startsWith('identity.org_microsoft.')
   ) {
     return 'setting';
   }
@@ -330,6 +332,21 @@ export function summarizeDetail(
       return 'Deleted a contact';
     case 'identity.contact.restored':
       return 'Restored a contact';
+    // Phase 3 R-3 — the organization Microsoft 365 connection (names and URLs only).
+    case 'identity.org_microsoft.connected':
+      return 'Connected Microsoft 365';
+    case 'identity.org_microsoft.disconnected':
+      return 'Disconnected Microsoft 365';
+    case 'identity.org_microsoft.products_updated':
+      return payload['sign_enabled'] === true ? 'Allowed Aramo Sign to use Microsoft 365' : 'Stopped Aramo Sign from using Microsoft 365';
+    case 'identity.org_microsoft.site_granted': {
+      const n = payload['display_name'];
+      return typeof n === 'string' && n.length > 0 ? `Added the SharePoint site ${n}` : 'Added a SharePoint site';
+    }
+    case 'identity.org_microsoft.site_revoked': {
+      const u = payload['site_url'];
+      return typeof u === 'string' && u.length > 0 ? `Removed the SharePoint site ${u}` : 'Removed a SharePoint site';
+    }
     // Sign Feature-Parity §1.21 — the role name and its Sign permissions (whitelisted fields only).
     case 'identity.sign_custom_role.created':
     case 'identity.sign_custom_role.updated':

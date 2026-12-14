@@ -2,7 +2,7 @@
 // canonical E2 bounded context (the lib does not exist on main).
 //
 // The guarded HTTP and cross-domain orchestration surface for
-// pre-start-requirement lives in apps/api by design. This library is a near-leaf
+// pre-start-requirement lives in apps/ats-service by design. This library is a near-leaf
 // domain module and intentionally contains no controllers.
 //
 // It imports no placement code, performs no PlacementProcess transition, stores
@@ -14,7 +14,7 @@
 // Persistence.
 export { PrismaService } from './lib/prisma/prisma.service.js';
 
-// Repositories (the domain surface apps/api orchestrates over).
+// Repositories (the domain surface apps/ats-service orchestrates over).
 export { DefinitionSetRepository } from './lib/definition-set.repository.js';
 // CSP PA-2 — read-side provenance / raw-layer / history view types (admin FE).
 export type {

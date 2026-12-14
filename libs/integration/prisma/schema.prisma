@@ -280,7 +280,7 @@ model RequisitionLifecycleMappingSet {
 // It translates a provider disposition/status token into a canonical Pipeline
 // TARGET — a recruiter named ACTION or a NON-system disposition REASON — NEVER a
 // raw PipelineStatus and NEVER the system-only COMPLETE / DOWNSTREAM_OUTCOME
-// (author-time-rejected in apps/api, which owns the pipeline vocabulary; SB-7
+// (author-time-rejected in apps/ats-service, which owns the pipeline vocabulary; SB-7
 // keeps @aramo/pipeline out of libs/integration). Target vocabulary is a bounded
 // String (cross-schema enum would couple the domains).
 // ============================================================================
@@ -315,9 +315,9 @@ model PipelineProviderDispositionMappingSet {
 
 // PipelineProviderDispositionMapping — one authored row per (set, provider_token).
 // `disposition` = 'EXECUTE_ACTION' (invoke the mapped canonical target via the
-// governed apps/api command seam) | 'IGNORE' (audited no-op). `mapped_target` is a
+// governed apps/ats-service command seam) | 'IGNORE' (audited no-op). `mapped_target` is a
 // canonical recruiter ACTION token or a NON-system disposition REASON token
-// (validated against @aramo/pipeline at author time in apps/api; NULL iff IGNORE).
+// (validated against @aramo/pipeline at author time in apps/ats-service; NULL iff IGNORE).
 // `target_kind` = 'action' | 'reason' | null so the orchestrator routes to the
 // named-action command vs a DISPOSITION-with-reason. `mapping_version` is stamped
 // from the owning Set for provenance. `authority_mode` is a bounded String
@@ -417,7 +417,7 @@ model PipelineExternalReconciliation {
 }
 
 // PipelineExternalTransitionProvenance — L2-I (D1). Append-only. Links a GOVERNED Pipeline
-// command (executed via the apps/api command seam) to the external event that drove it,
+// command (executed via the apps/ats-service command seam) to the external event that drove it,
 // carrying the resolved `mapping_version` and the target. CRITICAL (AC-4): it records the
 // Aramo `aramo_expected_version` actually used (episode CAS token) SEPARATELY from the
 // provider's `provider_sequence` — proving provider ordering is never the Pipeline CAS field.

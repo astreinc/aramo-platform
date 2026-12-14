@@ -26,7 +26,7 @@ import { DomainVerificationService } from '../lib/domain-verification/domain-ver
 // Uses an in-memory fake repo + a controllable fake resolver — the transitions
 // are exercised deterministically. (The DI binding is proven separately in
 // dns-resolver-binding.di.spec.ts; the endpoints + audit + scope-gate through the
-// real PG graph in apps/api's domain-verification integration spec.)
+// real PG graph in apps/ats-service's domain-verification integration spec.)
 //
 // DNS_PROVIDER is defaulted to 'stub' by vitest.shared.ts, so loadDnsConfig()
 // (read inside the service for the record prefix/value) resolves the defaults

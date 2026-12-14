@@ -34,7 +34,7 @@ import { ResumeParserService } from '../lib/resume-parser.service.js';
 //
 // Proofs #5 (no-Core-Talent boundary), #6 (attachment link), #7 (no
 // TalentDocument materialized), #8 (R10/vocab), #9 (A2 guard chain),
-// and #10 (full sweep) are exercised at apps/api integration scope or
+// and #10 (full sweep) are exercised at apps/ats-service integration scope or
 // at the cascade-gate level -- this spec scopes to libs/resume-parse +
 // libs/object-storage interplay.
 

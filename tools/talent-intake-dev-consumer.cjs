@@ -29,10 +29,10 @@ const { createAramoLogger } = require(ROOT + '/node_modules/@aramo/common');
 const { TalentIntakeMessageHandler } = require(ROOT + '/node_modules/@aramo/talent-record');
 const {
   TalentIntakeConsumerModule,
-} = require(ROOT + '/dist/apps/api/src/talent-intake-consumer/talent-intake-consumer.module.js');
+} = require(ROOT + '/dist/apps/ats-service/src/talent-intake-consumer/talent-intake-consumer.module.js');
 const {
   processTalentIntakeSqsBatch,
-} = require(ROOT + '/dist/apps/api/src/talent-intake-consumer/sqs-lambda.adapter.js');
+} = require(ROOT + '/dist/apps/ats-service/src/talent-intake-consumer/sqs-lambda.adapter.js');
 
 const logger = createAramoLogger('TalentIntakeDevConsumer');
 const REGION = process.env.AWS_REGION || 'us-east-1';

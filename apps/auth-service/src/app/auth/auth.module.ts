@@ -45,7 +45,7 @@ import { IdentityAccountLinkAdapter } from './identity-account-link.adapter.js';
 //
 // Auth-Hardening IdentityModule-Split v1.0 — imports IdentityCoreModule (the
 // shared read surface), NOT IdentityModule. auth-service never invites tenant
-// users (the Cognito invite saga is apps/api's), so it needs none of the
+// users (the Cognito invite saga is apps/ats-service's), so it needs none of the
 // invite-port surface; importing the slim IdentityModule statically would
 // re-create the second stub-bound instance the split removes.
 @Module({

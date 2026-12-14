@@ -14,7 +14,7 @@ import { DocumentSourceHttpAdapter } from './document-source-http.adapter.js';
 //   OWNED    → bytes E-Sign owns in its own object storage (standalone path).
 //   CORE_REF → a frozen Core Documents revision pulled over HTTP (legacy ATS
 //              path), delegated UNCHANGED to DocumentSourceHttpAdapter.
-// A standalone (non-ATS) envelope never triggers a Documents/apps/api fetch.
+// A standalone (non-ATS) envelope never triggers a Documents/apps/ats-service fetch.
 @Injectable()
 export class EnvelopeDocumentSourceResolver implements DocumentSourceProviderPort {
   constructor(

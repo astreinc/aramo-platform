@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 const { like } = MatchersV3;
 
 // Portal P4 P4a (§PR-1.1, D-5) — Pact consumer test for the portal-thin client on
-// the PUBLIC platform-notice read. Provider: aramo-core (apps/api). The endpoint is
+// the PUBLIC platform-notice read. Provider: aramo-core (apps/ats-service). The endpoint is
 // public BY CONSTRUCTION (a guardless sibling controller) — NO Authorization header
 // is sent. Closed { version, text } envelope (the same bytes the email delivers).
 

@@ -20,7 +20,7 @@ import { PrismaService } from '../lib/prisma/prisma.service.js';
 // plus a row for a different job_id (must be excluded).
 //
 // T1-a: the requisition precondition is the RequisitionStateReader port, stubbed
-// here (the ATS-backed adapter is tested in apps/api). The stub reports only
+// here (the ATS-backed adapter is tested in apps/ats-service). The stub reports only
 // REQ_ACTIVE in TENANT_A as active — so inactive / cross-tenant / unknown reqs
 // present as isActive=false. No job_domain.Requisition mirror is seeded.
 //

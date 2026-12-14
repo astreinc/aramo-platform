@@ -10,7 +10,7 @@ import { Injectable, Logger } from '@nestjs/common';
 // edge; matches the directive's "no new edge" invariant).
 //
 // The pattern MIRRORS TenantCognitoPort verbatim — interface + symbol
-// token + Stub default; apps/api binds the live adapter at AppModule
+// token + Stub default; apps/ats-service binds the live adapter at AppModule
 // wiring (the adapter reads via TenantSettingService).
 //
 // The single method `isFinancialsAuditEnabled(tenant_id)` reads ONE
@@ -35,7 +35,7 @@ export const AUDIT_FINANCIALS_GATE = Symbol('AUDIT_FINANCIALS_GATE');
 
 // Default stub adapter — registered in IdentityModule so the lifecycle
 // service can be constructed in the dependency graph. Throws at first
-// call; apps/api overrides this with the TenantSettingService-backed
+// call; apps/ats-service overrides this with the TenantSettingService-backed
 // adapter at AppModule wiring. Tests inject a mock directly. The throw
 // text names the missing wire so a forgotten override is loud, not
 // silent — same precedent as StubTenantCognitoAdapter (S3a).
@@ -46,7 +46,7 @@ export class StubAuditFinancialsGateAdapter implements AuditFinancialsGate {
   async isFinancialsAuditEnabled(): Promise<boolean> {
     const msg =
       `AuditFinancialsGate.isFinancialsAuditEnabled called on the default ` +
-      `stub adapter. Bind a real adapter (e.g. apps/api's ` +
+      `stub adapter. Bind a real adapter (e.g. apps/ats-service's ` +
       `AuditFinancialsGateAdapter, backed by TenantSettingService) to the ` +
       `AUDIT_FINANCIALS_GATE token in the consuming module.`;
     this.logger.error(msg);

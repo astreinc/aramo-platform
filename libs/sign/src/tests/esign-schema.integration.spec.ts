@@ -171,6 +171,10 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('DOC-3 esign schem
         // MCP Phase 2 (R-7, R-8) — agent confirmations and signed-copy links.
         'SignAgentConfirmation',
         'SignAgentDownloadLink',
+        // Org Microsoft SharePoint Phase 3 R-7 — organization filing library, jobs and filed copies.
+        'SignSharePointFiling',
+        'SignSharePointFilingJob',
+        'SignSharePointFiledCopy',
       ].sort(),
     );
   });

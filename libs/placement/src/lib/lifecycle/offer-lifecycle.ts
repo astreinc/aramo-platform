@@ -117,7 +117,7 @@ export function isLegalOfferTransition(from: OfferState, to: OfferState): boolea
 export const OFFER_RESOURCE = 'OFFER';
 
 // The policy-store retrieval key for the offer-lifecycle package (published as
-// DATA from apps/api/src/policy/offer-lifecycle.package.ts).
+// DATA from apps/ats-service/src/policy/offer-lifecycle.package.ts).
 export const OFFER_LIFECYCLE_PACKAGE_NAME = 'offer-lifecycle';
 
 export const OFFER_TRANSITION_ACTIONS = [

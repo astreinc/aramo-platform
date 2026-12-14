@@ -33,9 +33,9 @@ function migrationsFor(lib: string): string[] {
 }
 const MIGRATIONS = migrationsFor('policy-store');
 
-// The six-ALLOW template. This app cannot import the apps/api ATS-layer package
+// The six-ALLOW template. This app cannot import the apps/ats-service ATS-layer package
 // DATA across the scope wall, so the fixture reconstructs it; the copy path is
-// what's under test. Mirrors apps/api/src/policy/requisition-lifecycle.package.ts.
+// what's under test. Mirrors apps/ats-service/src/policy/requisition-lifecycle.package.ts.
 const TEMPLATE: PublishPolicyVersionInput['definition'] = {
   name: PKG_NAME,
   version: '1.0.0',

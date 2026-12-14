@@ -17,7 +17,7 @@ export const TALENT_EVENT_ERASED = 'talent.erased';
 // TalentRecord row (talent:delete). NOT erasure: no governed redaction of the
 // Talent's evidence / identity runs, so it is its own business fact.
 // (@aramo/intelligence-contracts ATS_TALENT_EVENT_TYPES does not list it yet;
-// until it does, the apps/api dispatcher acknowledges it as an unknown no-op.)
+// until it does, the apps/ats-service dispatcher acknowledges it as an unknown no-op.)
 export const TALENT_EVENT_DELETED = 'talent.deleted';
 export const TALENT_EVENT_VERSION = 'v1';
 export const TALENT_EVENT_SOURCE = 'ats-talent-record';

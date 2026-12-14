@@ -6,7 +6,7 @@ import {
   TENANT_ID,
   errorBody,
   like,
-  makeAtsWebProvider,
+  makeAtsWebOrgProvider,
   regex,
   uuid,
 } from './support/ats-web-pact.js';
@@ -17,7 +17,7 @@ import {
 // natural key (dup → existing row, 201). refusal CONTRACT: edge self_loop
 // 409, team duplicate-name 400.
 
-const provider = makeAtsWebProvider();
+const provider = makeAtsWebOrgProvider();
 
 const USER_A = '00000000-0000-7000-8000-05e100000001';
 const USER_B = '00000000-0000-7000-8000-05e100000002';

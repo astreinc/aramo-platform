@@ -1,7 +1,7 @@
 // TIP-E2E INC-2 — AuthorizedTalentRetrievalReadPort (ARAMO-TIP-E2E-INC-2-v1.0-LOCKED §3.2).
 //
 // Tenant-scoped pool-open Talent retrieval (NOT global discovery; DEF-6). The lib
-// owns the interface + token + neutral shape; the apps/api adapter composes
+// owns the interface + token + neutral shape; the apps/ats-service adapter composes
 // TalentRecordRepository and MUST apply the existing authoritative do_not_contact
 // suppression BEFORE returning (Correction A) — contact channels are nulled for
 // do_not_contact; non-contact attributes remain governed by existing authorization

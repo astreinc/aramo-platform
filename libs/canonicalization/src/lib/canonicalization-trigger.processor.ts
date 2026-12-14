@@ -52,7 +52,7 @@ import {
 // Boundary re-frame (T2-3): resolution now lives IN Core canonicalization
 // (the A5b-2 deferral vindicated; T2-1 ruled it belongs here). The ATS
 // adapter STILL has no resolver — the ATS no-resolution tripwire
-// (apps/api/src/tests/ats-batch4b-talent-link.integration.spec.ts) holds.
+// (apps/ats-service/src/tests/ats-batch4b-talent-link.integration.spec.ts) holds.
 //
 // Lifecycle mirrors OutboxPublisherProcessor / MatchingProcessor (ADR-0018
 // Decision 1): manualRegistration + onApplicationBootstrap gate on

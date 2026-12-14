@@ -1,7 +1,7 @@
 import { apiClient } from '@aramo/fe-foundation';
 
 // SKILL-TAX-1F-C1 — typed client for the platform skill-governance surface
-// (/platform/skills*). Edge-routed to apps/api (:3000 dev, api:3000 prod) — see
+// (/platform/skills*). Edge-routed to apps/ats-service (:3000 dev, ats-service:3000 prod) — see
 // vite.config / nginx. Rides the shared HttpOnly platform session cookie via
 // apiClient. This client covers ONLY the Registry contract (B2 mutations + B3 detail
 // reads). The review-queue and proposal surfaces are 1F-C2 and are intentionally

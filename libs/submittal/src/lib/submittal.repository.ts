@@ -30,7 +30,7 @@ import { TalentSubmittalEventRepository } from './talent-submittal-event.reposit
 // cutover; F37 closure):
 //   - 2 new write methods (markReady, confirmAts); the third net-new
 //     mainline transition (ready_for_review -> submitted_to_client) is
-//     written by the apps/api SubmitTalentToClientService, not a repo method.
+//     written by the apps/ats-service SubmitTalentToClientService, not a repo method.
 //   - confirmSubmittal semantic update per Ruling 12: M4's 'draft to
 //     submitted' becomes canonical 'created to handoff_draft'.
 //     confirmed_at NO LONGER populated here (populated at the
@@ -50,7 +50,7 @@ import { TalentSubmittalEventRepository } from './talent-submittal-event.reposit
 //   - confirmSubmittal (M4 PR-4 + rename; state created -> handoff_draft)
 //   - markReady (M5 PR-8b2; state handoff_draft -> ready_for_review)
 //   - (ready_for_review -> submitted_to_client send: re-pointed to the
-//     apps/api SubmitTalentToClientService; confirmed_at populated there)
+//     apps/ats-service SubmitTalentToClientService; confirmed_at populated there)
 //   - confirmAts (M5 PR-8b2; state submitted_to_client -> confirmed)
 //   - revokeSubmittal (M4 PR-7 + Q3 expansion; any non-terminal -> revoked)
 //   - findById / findByTenantAndEvidencePackage (READ; tenant-scoped)
@@ -409,7 +409,7 @@ export class SubmittalRepository {
   // validity at confirm-time.
   //
   // Per Ruling 6: confirmed_at NO LONGER populated here (populated at the
-  // ready_for_review -> submitted_to_client send, written by the apps/api
+  // ready_for_review -> submitted_to_client send, written by the apps/ats-service
   // SubmitTalentToClientService). Preserves M4 confirmed_at column semantic + name.
   //
   // M5 PR-8b2 §4.7 additions:
@@ -656,7 +656,7 @@ export class SubmittalRepository {
     // per selection-side precedent. Per Ruling 12 the transition is
     // 'created' -> 'handoff_draft'; per Ruling 6 confirmed_at is NOT
     // touched here (populated at the submitted_to_client send in the
-    // apps/api SubmitTalentToClientService). M6 PR-2 §3 adds the in-tx
+    // apps/ats-service SubmitTalentToClientService). M6 PR-2 §3 adds the in-tx
     // outbox emission; rollback leaves no orphan outbox row (Cat 5 proof).
     const [updatedRow, eventRow] = await this.prisma.$transaction([
       this.prisma.talentSubmittalRecord.update({

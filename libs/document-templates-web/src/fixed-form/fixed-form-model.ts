@@ -1,6 +1,6 @@
 // TEMPLATE-PRODUCT-1 (Implementation Directive v1.0 LOCKED) §7 — the fixed-form model the
 // Platform Studio's fixed-form mode and the Org Home read-only preview share. The server
-// (apps/api FixedFormService) is authoritative; these are the wire shapes plus the small pure
+// (apps/ats-service FixedFormService) is authoritative; these are the wire shapes plus the small pure
 // helpers the editor needs.
 //
 // Field geometry is PDF-native — exactly what Aramo Sign places: page_number 0-based, points,

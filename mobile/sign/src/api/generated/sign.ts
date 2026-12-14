@@ -1399,6 +1399,134 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/sign/sender/sharepoint/filing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Sign Settings → SharePoint filing (the organization's filing library).
+         * @description Org Microsoft SharePoint Phase 3 R-7 — the organization's ONE SharePoint filing library (site, document library, optional folder) and the SharePoint sites its Microsoft admin granted (never a revoked one). available is false for a Personal account (R-9) and while the plan key sign.cloud_sharepoint does not allow it (R-8); connected is false until the organization's Microsoft 365 connection is CONNECTED with Sign turned on. can_manage is true for a Sign admin (sign:settings:manage). Requires sign:envelope:read.
+         */
+        get: operations["getSenderSharePointFiling"];
+        /**
+         * Choose the organization's SharePoint filing library (Sign admin).
+         * @description Org Microsoft SharePoint Phase 3 R-7 — site_id must be a granted SharePoint site of the organization's Microsoft 365 connection (404 details.reason sharepoint_site_not_granted), drive_id one of that site's document libraries (404 sharepoint_library_not_found), folder_path an optional folder inside it (400 sharepoint_folder_invalid). Turns filing on; agreements completed from now on are filed under folder_path/year/month. Business only (403 sharepoint_business_only); the plan key sign.cloud_sharepoint (403 ESIGN_FEATURE_NOT_AVAILABLE); 409 sharepoint_not_connected without the connection. Requires sign:settings:manage.
+         */
+        put: operations["putSenderSharePointFiling"];
+        post?: never;
+        /**
+         * Turn SharePoint filing off (Sign admin); the chosen library is kept.
+         * @description Org Microsoft SharePoint Phase 3 R-7 — nothing more is filed; the choice stays so it can be turned on again. Business only. Requires sign:settings:manage.
+         */
+        delete: operations["deleteSenderSharePointFiling"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sign/sender/sharepoint/sites/{site_id}/libraries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The document libraries of one granted SharePoint site.
+         * @description Org Microsoft SharePoint Phase 3 R-7 — read from Microsoft Graph with the organization's app-only token (Sign holds no Microsoft credential: org-service issues it). A site that is not granted answers 404 details.reason sharepoint_site_not_granted. Business only; the plan key sign.cloud_sharepoint. Requires sign:envelope:read.
+         */
+        get: operations["listSenderSharePointSiteLibraries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sign/sender/sharepoint/sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The cloud picker's SharePoint source (the organization's granted libraries).
+         * @description Org Microsoft SharePoint Phase 3 R-7 — every document library of every granted SharePoint site, for adding documents to a draft. Never anyone's personal OneDrive. available is false for a Personal account and while the plan key sign.cloud_sharepoint does not allow it; libraries is empty until the organization's Microsoft admin grants a site. Requires sign:envelope:read.
+         */
+        get: operations["listSenderSharePointSources"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sign/sender/sharepoint/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Browse or search one granted SharePoint library (folders and PDF files).
+         * @description Org Microsoft SharePoint Phase 3 R-7 — the same listing as GET …/cloud-storage/{provider}/items, on a document library of a granted SharePoint site (drive_id must belong to site_id: 404 details.reason sharepoint_library_not_found). folders=1 lists folders only (choosing the filing folder); include_word=1 adds Word files while the sender context reports word_conversion_enabled. Requires sign:envelope:read.
+         */
+        get: operations["listSenderSharePointItems"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sign/sender/envelopes/{id}/documents/sharepoint-import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add a document to a DRAFT envelope from a granted SharePoint library.
+         * @description Org Microsoft SharePoint Phase 3 R-7 — the file is fetched server-side with the organization's app-only token and goes through the SAME upload as POST …/envelopes/{id}/documents (author check, If-Match, Idempotency-Key, Word conversion, the safe-PDF pipeline, the page measure, the storage allowance); the response and its ETag are the upload's. A file over 25 MB (Word 20 MB) is refused 413 details.reason cloud_file_too_large before it is downloaded; a folder 400 cloud_not_a_file; a site that is not granted 404 sharepoint_site_not_granted. Requires sign:envelope:create.
+         */
+        post: operations["importSenderSharePointDocument"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sign/sender/envelopes/{id}/sharepoint-copy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The organization's SharePoint filed copy of one envelope ("Filed in SharePoint · Open").
+         * @description Org Microsoft SharePoint Phase 3 R-7 — the sender's view: the caller must be able to see the envelope. filed is the filed copy (when, the first file's link, how many files) or null; status is the filing job's state (pending, failed, skipped) or null. A Personal account always reads filed null. Requires sign:envelope:read.
+         */
+        get: operations["getSenderEnvelopeSharePointCopy"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/sign/sender/envelopes/{id}/evidence": {
         parameters: {
             query?: never;
@@ -1492,7 +1620,7 @@ export interface paths {
         };
         /**
          * The Aramo templates for Aramo Sign the account can adopt or use as it is (TEMPLATE-PRODUCT-1 §8.5).
-         * @description Every account kind (Personal and Business; the mobile app lists them). Live Aramo defaults tagged sign, current version only, each with the account's own adopted copy (adopted_template_id) or null. Refused with ESIGN_FEATURE_NOT_AVAILABLE (403) while sign.templates is not available; then the plan (Catalog v2 P-6): ESIGN_FEATURE_NOT_AVAILABLE (403, details.reason templates_not_in_plan) on the Free plan, details.reason subscription_inactive for a subscription that does not send, ESIGN_NOT_SUBSCRIBED (403) without one. Requires document_template:read. Sign stores nothing: Documents owns every row (signed service-to-service call to apps/api).
+         * @description Every account kind (Personal and Business; the mobile app lists them). Live Aramo defaults tagged sign, current version only, each with the account's own adopted copy (adopted_template_id) or null. Refused with ESIGN_FEATURE_NOT_AVAILABLE (403) while sign.templates is not available; then the plan (Catalog v2 P-6): ESIGN_FEATURE_NOT_AVAILABLE (403, details.reason templates_not_in_plan) on the Free plan, details.reason subscription_inactive for a subscription that does not send, ESIGN_NOT_SUBSCRIBED (403) without one. Requires document_template:read. Sign stores nothing: Documents owns every row (signed service-to-service call to apps/ats-service).
          */
         get: operations["listSenderTemplateGallery"];
         put?: never;
@@ -1512,7 +1640,7 @@ export interface paths {
         };
         /**
          * Preview of an Aramo template for Aramo Sign (TEMPLATE-PRODUCT-1 §8.5).
-         * @description The current version rendered with the account's branding (a Personal account: the person's name as the letterhead). Writes nothing. Refused with ESIGN_FEATURE_NOT_AVAILABLE (403) while sign.templates is not available; then the plan (Catalog v2 P-6): ESIGN_FEATURE_NOT_AVAILABLE (403, details.reason templates_not_in_plan) on the Free plan, details.reason subscription_inactive for a subscription that does not send, ESIGN_NOT_SUBSCRIBED (403) without one. Requires document_template:read. Sign stores nothing: Documents owns every row (signed service-to-service call to apps/api).
+         * @description The current version rendered with the account's branding (a Personal account: the person's name as the letterhead). Writes nothing. Refused with ESIGN_FEATURE_NOT_AVAILABLE (403) while sign.templates is not available; then the plan (Catalog v2 P-6): ESIGN_FEATURE_NOT_AVAILABLE (403, details.reason templates_not_in_plan) on the Free plan, details.reason subscription_inactive for a subscription that does not send, ESIGN_NOT_SUBSCRIBED (403) without one. Requires document_template:read. Sign stores nothing: Documents owns every row (signed service-to-service call to apps/ats-service).
          */
         get: operations["previewSenderTemplateGalleryDefault"];
         put?: never;
@@ -1534,7 +1662,7 @@ export interface paths {
         put?: never;
         /**
          * Use as it is — adopt an Aramo template and approve it unchanged (TEMPLATE-PRODUCT-1 §8.5).
-         * @description One call: the Aramo template is adopted and the unchanged copy approved; it becomes the account's current version for its document type. Allowed for a Personal owner and for Business principals holding document_template:manage (tenant_owner / tenant_admin); anyone else is refused 403 INSUFFICIENT_PERMISSIONS (details.reason template_approval_required — "Ask an admin to approve this template"). Already adopted → 409 VALIDATION_ERROR (details.reason already_adopted). Anything else is done on desktop. Refused with ESIGN_FEATURE_NOT_AVAILABLE (403) while sign.templates is not available; then the plan (Catalog v2 P-6): ESIGN_FEATURE_NOT_AVAILABLE (403, details.reason templates_not_in_plan) on the Free plan, details.reason subscription_inactive for a subscription that does not send, ESIGN_NOT_SUBSCRIBED (403) without one. Requires document_template:read. Sign stores nothing: Documents owns every row (signed service-to-service call to apps/api).
+         * @description One call: the Aramo template is adopted and the unchanged copy approved; it becomes the account's current version for its document type. Allowed for a Personal owner and for Business principals holding document_template:manage (tenant_owner / tenant_admin); anyone else is refused 403 INSUFFICIENT_PERMISSIONS (details.reason template_approval_required — "Ask an admin to approve this template"). Already adopted → 409 VALIDATION_ERROR (details.reason already_adopted). Anything else is done on desktop. Refused with ESIGN_FEATURE_NOT_AVAILABLE (403) while sign.templates is not available; then the plan (Catalog v2 P-6): ESIGN_FEATURE_NOT_AVAILABLE (403, details.reason templates_not_in_plan) on the Free plan, details.reason subscription_inactive for a subscription that does not send, ESIGN_NOT_SUBSCRIBED (403) without one. Requires document_template:read. Sign stores nothing: Documents owns every row (signed service-to-service call to apps/ats-service).
          */
         post: operations["adoptAndUseSenderTemplate"];
         delete?: never;
@@ -1552,7 +1680,7 @@ export interface paths {
         };
         /**
          * A Personal account's templates and the Aramo templates for Aramo Sign (TEMPLATE-PRODUCT-1 §8.3).
-         * @description PERSONAL accounts only: a BUSINESS tenant is refused 403 INSUFFICIENT_PERMISSIONS (details.reason organization_templates_in_org_home; organizations manage templates in Org Home). The Personal owner holds author + approve (re-checked by Documents from their live role grants). Refused with ESIGN_FEATURE_NOT_AVAILABLE (403) while sign.templates is not available; then the plan (Catalog v2 P-6): ESIGN_FEATURE_NOT_AVAILABLE (403, details.reason templates_not_in_plan) on the Free plan, details.reason subscription_inactive for a subscription that does not send, ESIGN_NOT_SUBSCRIBED (403) without one. Requires document_template:read. Sign stores nothing: Documents owns every row (signed service-to-service call to apps/api). TEMPLATE-SYNC-1 S-3 — each of the account's own templates carries the server-computed `master` object (null unless adopted from an Aramo template).
+         * @description PERSONAL accounts only: a BUSINESS tenant is refused 403 INSUFFICIENT_PERMISSIONS (details.reason organization_templates_in_org_home; organizations manage templates in Org Home). The Personal owner holds author + approve (re-checked by Documents from their live role grants). Refused with ESIGN_FEATURE_NOT_AVAILABLE (403) while sign.templates is not available; then the plan (Catalog v2 P-6): ESIGN_FEATURE_NOT_AVAILABLE (403, details.reason templates_not_in_plan) on the Free plan, details.reason subscription_inactive for a subscription that does not send, ESIGN_NOT_SUBSCRIBED (403) without one. Requires document_template:read. Sign stores nothing: Documents owns every row (signed service-to-service call to apps/ats-service). TEMPLATE-SYNC-1 S-3 — each of the account's own templates carries the server-computed `master` object (null unless adopted from an Aramo template).
          */
         get: operations["listSenderStudioTemplates"];
         put?: never;
@@ -1574,7 +1702,7 @@ export interface paths {
         put?: never;
         /**
          * Adopt an Aramo template as a Personal draft (TEMPLATE-PRODUCT-1 §8.3).
-         * @description PERSONAL accounts only: a BUSINESS tenant is refused 403 INSUFFICIENT_PERMISSIONS (details.reason organization_templates_in_org_home; organizations manage templates in Org Home). The Personal owner holds author + approve (re-checked by Documents from their live role grants). Refused with ESIGN_FEATURE_NOT_AVAILABLE (403) while sign.templates is not available; then the plan (Catalog v2 P-6): ESIGN_FEATURE_NOT_AVAILABLE (403, details.reason templates_not_in_plan) on the Free plan, details.reason subscription_inactive for a subscription that does not send, ESIGN_NOT_SUBSCRIBED (403) without one. Requires document_template:read. Sign stores nothing: Documents owns every row (signed service-to-service call to apps/api).
+         * @description PERSONAL accounts only: a BUSINESS tenant is refused 403 INSUFFICIENT_PERMISSIONS (details.reason organization_templates_in_org_home; organizations manage templates in Org Home). The Personal owner holds author + approve (re-checked by Documents from their live role grants). Refused with ESIGN_FEATURE_NOT_AVAILABLE (403) while sign.templates is not available; then the plan (Catalog v2 P-6): ESIGN_FEATURE_NOT_AVAILABLE (403, details.reason templates_not_in_plan) on the Free plan, details.reason subscription_inactive for a subscription that does not send, ESIGN_NOT_SUBSCRIBED (403) without one. Requires document_template:read. Sign stores nothing: Documents owns every row (signed service-to-service call to apps/ats-service).
          */
         post: operations["adoptSenderStudioTemplate"];
         delete?: never;
@@ -1592,7 +1720,7 @@ export interface paths {
         };
         /**
          * One of the Personal account's templates (TEMPLATE-PRODUCT-1 §8.3).
-         * @description PERSONAL accounts only: a BUSINESS tenant is refused 403 INSUFFICIENT_PERMISSIONS (details.reason organization_templates_in_org_home; organizations manage templates in Org Home). The Personal owner holds author + approve (re-checked by Documents from their live role grants). Refused with ESIGN_FEATURE_NOT_AVAILABLE (403) while sign.templates is not available; then the plan (Catalog v2 P-6): ESIGN_FEATURE_NOT_AVAILABLE (403, details.reason templates_not_in_plan) on the Free plan, details.reason subscription_inactive for a subscription that does not send, ESIGN_NOT_SUBSCRIBED (403) without one. Requires document_template:read. Sign stores nothing: Documents owns every row (signed service-to-service call to apps/api). TEMPLATE-SYNC-1 S-3 — carries the server-computed `master` object.
+         * @description PERSONAL accounts only: a BUSINESS tenant is refused 403 INSUFFICIENT_PERMISSIONS (details.reason organization_templates_in_org_home; organizations manage templates in Org Home). The Personal owner holds author + approve (re-checked by Documents from their live role grants). Refused with ESIGN_FEATURE_NOT_AVAILABLE (403) while sign.templates is not available; then the plan (Catalog v2 P-6): ESIGN_FEATURE_NOT_AVAILABLE (403, details.reason templates_not_in_plan) on the Free plan, details.reason subscription_inactive for a subscription that does not send, ESIGN_NOT_SUBSCRIBED (403) without one. Requires document_template:read. Sign stores nothing: Documents owns every row (signed service-to-service call to apps/ats-service). TEMPLATE-SYNC-1 S-3 — carries the server-computed `master` object.
          */
         get: operations["getSenderStudioTemplate"];
         put?: never;
@@ -1602,7 +1730,7 @@ export interface paths {
         head?: never;
         /**
          * Rename a Personal template (TEMPLATE-PRODUCT-1 §8.3).
-         * @description PERSONAL accounts only: a BUSINESS tenant is refused 403 INSUFFICIENT_PERMISSIONS (details.reason organization_templates_in_org_home; organizations manage templates in Org Home). The Personal owner holds author + approve (re-checked by Documents from their live role grants). Refused with ESIGN_FEATURE_NOT_AVAILABLE (403) while sign.templates is not available; then the plan (Catalog v2 P-6): ESIGN_FEATURE_NOT_AVAILABLE (403, details.reason templates_not_in_plan) on the Free plan, details.reason subscription_inactive for a subscription that does not send, ESIGN_NOT_SUBSCRIBED (403) without one. Requires document_template:read. Sign stores nothing: Documents owns every row (signed service-to-service call to apps/api).
+         * @description PERSONAL accounts only: a BUSINESS tenant is refused 403 INSUFFICIENT_PERMISSIONS (details.reason organization_templates_in_org_home; organizations manage templates in Org Home). The Personal owner holds author + approve (re-checked by Documents from their live role grants). Refused with ESIGN_FEATURE_NOT_AVAILABLE (403) while sign.templates is not available; then the plan (Catalog v2 P-6): ESIGN_FEATURE_NOT_AVAILABLE (403, details.reason templates_not_in_plan) on the Free plan, details.reason subscription_inactive for a subscription that does not send, ESIGN_NOT_SUBSCRIBED (403) without one. Requires document_template:read. Sign stores nothing: Documents owns every row (signed service-to-service call to apps/ats-service).
          */
         patch: operations["renameSenderStudioTemplate"];
         trace?: never;
@@ -1616,13 +1744,13 @@ export interface paths {
         };
         /**
          * The versions of a Personal template (TEMPLATE-PRODUCT-1 §8.3).
-         * @description PERSONAL accounts only: a BUSINESS tenant is refused 403 INSUFFICIENT_PERMISSIONS (details.reason organization_templates_in_org_home; organizations manage templates in Org Home). The Personal owner holds author + approve (re-checked by Documents from their live role grants). Refused with ESIGN_FEATURE_NOT_AVAILABLE (403) while sign.templates is not available; then the plan (Catalog v2 P-6): ESIGN_FEATURE_NOT_AVAILABLE (403, details.reason templates_not_in_plan) on the Free plan, details.reason subscription_inactive for a subscription that does not send, ESIGN_NOT_SUBSCRIBED (403) without one. Requires document_template:read. Sign stores nothing: Documents owns every row (signed service-to-service call to apps/api).
+         * @description PERSONAL accounts only: a BUSINESS tenant is refused 403 INSUFFICIENT_PERMISSIONS (details.reason organization_templates_in_org_home; organizations manage templates in Org Home). The Personal owner holds author + approve (re-checked by Documents from their live role grants). Refused with ESIGN_FEATURE_NOT_AVAILABLE (403) while sign.templates is not available; then the plan (Catalog v2 P-6): ESIGN_FEATURE_NOT_AVAILABLE (403, details.reason templates_not_in_plan) on the Free plan, details.reason subscription_inactive for a subscription that does not send, ESIGN_NOT_SUBSCRIBED (403) without one. Requires document_template:read. Sign stores nothing: Documents owns every row (signed service-to-service call to apps/ats-service).
          */
         get: operations["listSenderStudioTemplateVersions"];
         put?: never;
         /**
          * Open a draft with the given content (TEMPLATE-PRODUCT-1 §8.3).
-         * @description PERSONAL accounts only: a BUSINESS tenant is refused 403 INSUFFICIENT_PERMISSIONS (details.reason organization_templates_in_org_home; organizations manage templates in Org Home). The Personal owner holds author + approve (re-checked by Documents from their live role grants). Refused with ESIGN_FEATURE_NOT_AVAILABLE (403) while sign.templates is not available; then the plan (Catalog v2 P-6): ESIGN_FEATURE_NOT_AVAILABLE (403, details.reason templates_not_in_plan) on the Free plan, details.reason subscription_inactive for a subscription that does not send, ESIGN_NOT_SUBSCRIBED (403) without one. Requires document_template:read. Sign stores nothing: Documents owns every row (signed service-to-service call to apps/api).
+         * @description PERSONAL accounts only: a BUSINESS tenant is refused 403 INSUFFICIENT_PERMISSIONS (details.reason organization_templates_in_org_home; organizations manage templates in Org Home). The Personal owner holds author + approve (re-checked by Documents from their live role grants). Refused with ESIGN_FEATURE_NOT_AVAILABLE (403) while sign.templates is not available; then the plan (Catalog v2 P-6): ESIGN_FEATURE_NOT_AVAILABLE (403, details.reason templates_not_in_plan) on the Free plan, details.reason subscription_inactive for a subscription that does not send, ESIGN_NOT_SUBSCRIBED (403) without one. Requires document_template:read. Sign stores nothing: Documents owns every row (signed service-to-service call to apps/ats-service).
          */
         post: operations["createSenderStudioTemplateVersion"];
         delete?: never;
@@ -1642,7 +1770,7 @@ export interface paths {
         put?: never;
         /**
          * Open the next draft from the version in use (TEMPLATE-PRODUCT-1 §8.3).
-         * @description PERSONAL accounts only: a BUSINESS tenant is refused 403 INSUFFICIENT_PERMISSIONS (details.reason organization_templates_in_org_home; organizations manage templates in Org Home). The Personal owner holds author + approve (re-checked by Documents from their live role grants). Refused with ESIGN_FEATURE_NOT_AVAILABLE (403) while sign.templates is not available; then the plan (Catalog v2 P-6): ESIGN_FEATURE_NOT_AVAILABLE (403, details.reason templates_not_in_plan) on the Free plan, details.reason subscription_inactive for a subscription that does not send, ESIGN_NOT_SUBSCRIBED (403) without one. Requires document_template:read. Sign stores nothing: Documents owns every row (signed service-to-service call to apps/api).
+         * @description PERSONAL accounts only: a BUSINESS tenant is refused 403 INSUFFICIENT_PERMISSIONS (details.reason organization_templates_in_org_home; organizations manage templates in Org Home). The Personal owner holds author + approve (re-checked by Documents from their live role grants). Refused with ESIGN_FEATURE_NOT_AVAILABLE (403) while sign.templates is not available; then the plan (Catalog v2 P-6): ESIGN_FEATURE_NOT_AVAILABLE (403, details.reason templates_not_in_plan) on the Free plan, details.reason subscription_inactive for a subscription that does not send, ESIGN_NOT_SUBSCRIBED (403) without one. Requires document_template:read. Sign stores nothing: Documents owns every row (signed service-to-service call to apps/ats-service).
          */
         post: operations["createSenderStudioTemplateDraft"];
         delete?: never;
@@ -1660,7 +1788,7 @@ export interface paths {
         };
         /**
          * Compare with Aramo's new version — the current Aramo version content of an adopted template (TEMPLATE-SYNC-1 S-5).
-         * @description PERSONAL accounts only: a BUSINESS tenant is refused 403 INSUFFICIENT_PERMISSIONS (details.reason organization_templates_in_org_home; organizations manage templates in Org Home). The Personal owner holds author + approve (re-checked by Documents from their live role grants). Refused with ESIGN_FEATURE_NOT_AVAILABLE (403) while sign.templates is not available; then the plan (Catalog v2 P-6): ESIGN_FEATURE_NOT_AVAILABLE (403, details.reason templates_not_in_plan) on the Free plan, details.reason subscription_inactive for a subscription that does not send, ESIGN_NOT_SUBSCRIBED (403) without one. Requires document_template:read. Sign stores nothing: Documents owns every row (signed service-to-service call to apps/api). Returns the stored content (render_schema_version, title, html, signing roles) of the CURRENT version of the Aramo template this one was adopted from; never an earlier version. 404 details.reason not_an_adopted_template / master_not_available.
+         * @description PERSONAL accounts only: a BUSINESS tenant is refused 403 INSUFFICIENT_PERMISSIONS (details.reason organization_templates_in_org_home; organizations manage templates in Org Home). The Personal owner holds author + approve (re-checked by Documents from their live role grants). Refused with ESIGN_FEATURE_NOT_AVAILABLE (403) while sign.templates is not available; then the plan (Catalog v2 P-6): ESIGN_FEATURE_NOT_AVAILABLE (403, details.reason templates_not_in_plan) on the Free plan, details.reason subscription_inactive for a subscription that does not send, ESIGN_NOT_SUBSCRIBED (403) without one. Requires document_template:read. Sign stores nothing: Documents owns every row (signed service-to-service call to apps/ats-service). Returns the stored content (render_schema_version, title, html, signing roles) of the CURRENT version of the Aramo template this one was adopted from; never an earlier version. 404 details.reason not_an_adopted_template / master_not_available.
          */
         get: operations["getSenderStudioTemplateMasterContent"];
         put?: never;
@@ -1682,7 +1810,7 @@ export interface paths {
         put?: never;
         /**
          * Start a draft from Aramo's new version (TEMPLATE-SYNC-1 S-7).
-         * @description PERSONAL accounts only: a BUSINESS tenant is refused 403 INSUFFICIENT_PERMISSIONS (details.reason organization_templates_in_org_home; organizations manage templates in Org Home). The Personal owner holds author + approve (re-checked by Documents from their live role grants). Refused with ESIGN_FEATURE_NOT_AVAILABLE (403) while sign.templates is not available; then the plan (Catalog v2 P-6): ESIGN_FEATURE_NOT_AVAILABLE (403, details.reason templates_not_in_plan) on the Free plan, details.reason subscription_inactive for a subscription that does not send, ESIGN_NOT_SUBSCRIBED (403) without one. Requires document_template:read. Sign stores nothing: Documents owns every row (signed service-to-service call to apps/api). Needs document_template:author (re-checked by Documents). The next draft gets the Aramo template's current content and signing roles, the account's letterhead logo carried over and the Aramo version's fields; it is used only after preview and "Use this version". Refusals (details.reason) not_an_adopted_template (404), master_not_available, already_current, draft_exists (409).
+         * @description PERSONAL accounts only: a BUSINESS tenant is refused 403 INSUFFICIENT_PERMISSIONS (details.reason organization_templates_in_org_home; organizations manage templates in Org Home). The Personal owner holds author + approve (re-checked by Documents from their live role grants). Refused with ESIGN_FEATURE_NOT_AVAILABLE (403) while sign.templates is not available; then the plan (Catalog v2 P-6): ESIGN_FEATURE_NOT_AVAILABLE (403, details.reason templates_not_in_plan) on the Free plan, details.reason subscription_inactive for a subscription that does not send, ESIGN_NOT_SUBSCRIBED (403) without one. Requires document_template:read. Sign stores nothing: Documents owns every row (signed service-to-service call to apps/ats-service). Needs document_template:author (re-checked by Documents). The next draft gets the Aramo template's current content and signing roles, the account's letterhead logo carried over and the Aramo version's fields; it is used only after preview and "Use this version". Refusals (details.reason) not_an_adopted_template (404), master_not_available, already_current, draft_exists (409).
          */
         post: operations["createSenderStudioTemplateDraftFromMaster"];
         delete?: never;
@@ -1702,7 +1830,7 @@ export interface paths {
         put?: never;
         /**
          * Keep my version for Aramo's current version (TEMPLATE-SYNC-1 S-8).
-         * @description PERSONAL accounts only: a BUSINESS tenant is refused 403 INSUFFICIENT_PERMISSIONS (details.reason organization_templates_in_org_home; organizations manage templates in Org Home). The Personal owner holds author + approve (re-checked by Documents from their live role grants). Refused with ESIGN_FEATURE_NOT_AVAILABLE (403) while sign.templates is not available; then the plan (Catalog v2 P-6): ESIGN_FEATURE_NOT_AVAILABLE (403, details.reason templates_not_in_plan) on the Free plan, details.reason subscription_inactive for a subscription that does not send, ESIGN_NOT_SUBSCRIBED (403) without one. Requires document_template:read. Sign stores nothing: Documents owns every row (signed service-to-service call to apps/api). Needs document_template:manage (re-checked by Documents). The notice hides for that Aramo version only and shows again when Aramo publishes a later one. Refusals (details.reason) not_an_adopted_template (404), master_not_available, already_current (409).
+         * @description PERSONAL accounts only: a BUSINESS tenant is refused 403 INSUFFICIENT_PERMISSIONS (details.reason organization_templates_in_org_home; organizations manage templates in Org Home). The Personal owner holds author + approve (re-checked by Documents from their live role grants). Refused with ESIGN_FEATURE_NOT_AVAILABLE (403) while sign.templates is not available; then the plan (Catalog v2 P-6): ESIGN_FEATURE_NOT_AVAILABLE (403, details.reason templates_not_in_plan) on the Free plan, details.reason subscription_inactive for a subscription that does not send, ESIGN_NOT_SUBSCRIBED (403) without one. Requires document_template:read. Sign stores nothing: Documents owns every row (signed service-to-service call to apps/ats-service). Needs document_template:manage (re-checked by Documents). The notice hides for that Aramo version only and shows again when Aramo publishes a later one. Refusals (details.reason) not_an_adopted_template (404), master_not_available, already_current (409).
          */
         post: operations["keepSenderStudioTemplateVersion"];
         delete?: never;
@@ -1720,7 +1848,7 @@ export interface paths {
         };
         /**
          * The governed variables a Personal template may use (TEMPLATE-PRODUCT-1 §8.3).
-         * @description PERSONAL accounts only: a BUSINESS tenant is refused 403 INSUFFICIENT_PERMISSIONS (details.reason organization_templates_in_org_home; organizations manage templates in Org Home). The Personal owner holds author + approve (re-checked by Documents from their live role grants). The letterhead name is the person's own (tenant_logo.tenant_name); a Personal account has no logo to capture. Refused with ESIGN_FEATURE_NOT_AVAILABLE (403) while sign.templates is not available; then the plan (Catalog v2 P-6): ESIGN_FEATURE_NOT_AVAILABLE (403, details.reason templates_not_in_plan) on the Free plan, details.reason subscription_inactive for a subscription that does not send, ESIGN_NOT_SUBSCRIBED (403) without one. Requires document_template:read. Sign stores nothing: Documents owns every row (signed service-to-service call to apps/api).
+         * @description PERSONAL accounts only: a BUSINESS tenant is refused 403 INSUFFICIENT_PERMISSIONS (details.reason organization_templates_in_org_home; organizations manage templates in Org Home). The Personal owner holds author + approve (re-checked by Documents from their live role grants). The letterhead name is the person's own (tenant_logo.tenant_name); a Personal account has no logo to capture. Refused with ESIGN_FEATURE_NOT_AVAILABLE (403) while sign.templates is not available; then the plan (Catalog v2 P-6): ESIGN_FEATURE_NOT_AVAILABLE (403, details.reason templates_not_in_plan) on the Free plan, details.reason subscription_inactive for a subscription that does not send, ESIGN_NOT_SUBSCRIBED (403) without one. Requires document_template:read. Sign stores nothing: Documents owns every row (signed service-to-service call to apps/ats-service).
          */
         get: operations["listSenderStudioAllowedBindings"];
         put?: never;
@@ -1743,14 +1871,14 @@ export interface paths {
         post?: never;
         /**
          * Discard a Personal draft (TEMPLATE-PRODUCT-1 §8.3).
-         * @description PERSONAL accounts only: a BUSINESS tenant is refused 403 INSUFFICIENT_PERMISSIONS (details.reason organization_templates_in_org_home; organizations manage templates in Org Home). The Personal owner holds author + approve (re-checked by Documents from their live role grants). Refused with ESIGN_FEATURE_NOT_AVAILABLE (403) while sign.templates is not available; then the plan (Catalog v2 P-6): ESIGN_FEATURE_NOT_AVAILABLE (403, details.reason templates_not_in_plan) on the Free plan, details.reason subscription_inactive for a subscription that does not send, ESIGN_NOT_SUBSCRIBED (403) without one. Requires document_template:read. Sign stores nothing: Documents owns every row (signed service-to-service call to apps/api).
+         * @description PERSONAL accounts only: a BUSINESS tenant is refused 403 INSUFFICIENT_PERMISSIONS (details.reason organization_templates_in_org_home; organizations manage templates in Org Home). The Personal owner holds author + approve (re-checked by Documents from their live role grants). Refused with ESIGN_FEATURE_NOT_AVAILABLE (403) while sign.templates is not available; then the plan (Catalog v2 P-6): ESIGN_FEATURE_NOT_AVAILABLE (403, details.reason templates_not_in_plan) on the Free plan, details.reason subscription_inactive for a subscription that does not send, ESIGN_NOT_SUBSCRIBED (403) without one. Requires document_template:read. Sign stores nothing: Documents owns every row (signed service-to-service call to apps/ats-service).
          */
         delete: operations["discardSenderStudioTemplateDraft"];
         options?: never;
         head?: never;
         /**
          * Save a Personal draft (TEMPLATE-PRODUCT-1 §8.3).
-         * @description PERSONAL accounts only: a BUSINESS tenant is refused 403 INSUFFICIENT_PERMISSIONS (details.reason organization_templates_in_org_home; organizations manage templates in Org Home). The Personal owner holds author + approve (re-checked by Documents from their live role grants). Only field_schema, render_schema_version and internal_notes are forwarded. Refused with ESIGN_FEATURE_NOT_AVAILABLE (403) while sign.templates is not available; then the plan (Catalog v2 P-6): ESIGN_FEATURE_NOT_AVAILABLE (403, details.reason templates_not_in_plan) on the Free plan, details.reason subscription_inactive for a subscription that does not send, ESIGN_NOT_SUBSCRIBED (403) without one. Requires document_template:read. Sign stores nothing: Documents owns every row (signed service-to-service call to apps/api).
+         * @description PERSONAL accounts only: a BUSINESS tenant is refused 403 INSUFFICIENT_PERMISSIONS (details.reason organization_templates_in_org_home; organizations manage templates in Org Home). The Personal owner holds author + approve (re-checked by Documents from their live role grants). Only field_schema, render_schema_version and internal_notes are forwarded. Refused with ESIGN_FEATURE_NOT_AVAILABLE (403) while sign.templates is not available; then the plan (Catalog v2 P-6): ESIGN_FEATURE_NOT_AVAILABLE (403, details.reason templates_not_in_plan) on the Free plan, details.reason subscription_inactive for a subscription that does not send, ESIGN_NOT_SUBSCRIBED (403) without one. Requires document_template:read. Sign stores nothing: Documents owns every row (signed service-to-service call to apps/ats-service).
          */
         patch: operations["updateSenderStudioTemplateVersion"];
         trace?: never;
@@ -1764,7 +1892,7 @@ export interface paths {
         };
         /**
          * The inline field rows of a Personal template version (Sign Field-Test Batch 1 F15-2).
-         * @description PERSONAL accounts only: a BUSINESS tenant is refused 403 INSUFFICIENT_PERMISSIONS (details.reason organization_templates_in_org_home; organizations manage templates in Org Home). The Personal owner holds author + approve (re-checked by Documents from their live role grants). Refused with ESIGN_FEATURE_NOT_AVAILABLE (403) while sign.templates is not available; then the plan (Catalog v2 P-6): ESIGN_FEATURE_NOT_AVAILABLE (403, details.reason templates_not_in_plan) on the Free plan, details.reason subscription_inactive for a subscription that does not send, ESIGN_NOT_SUBSCRIBED (403) without one. Requires document_template:read. Sign stores nothing: Documents owns every row (signed service-to-service call to apps/api). Returns the version's field rows as a bare array ordered by ordinal; read-only. The Studio uses them to label the locked field chips of an adopted copy (type, label and role); a save of a locked copy never carries fields.
+         * @description PERSONAL accounts only: a BUSINESS tenant is refused 403 INSUFFICIENT_PERMISSIONS (details.reason organization_templates_in_org_home; organizations manage templates in Org Home). The Personal owner holds author + approve (re-checked by Documents from their live role grants). Refused with ESIGN_FEATURE_NOT_AVAILABLE (403) while sign.templates is not available; then the plan (Catalog v2 P-6): ESIGN_FEATURE_NOT_AVAILABLE (403, details.reason templates_not_in_plan) on the Free plan, details.reason subscription_inactive for a subscription that does not send, ESIGN_NOT_SUBSCRIBED (403) without one. Requires document_template:read. Sign stores nothing: Documents owns every row (signed service-to-service call to apps/ats-service). Returns the version's field rows as a bare array ordered by ordinal; read-only. The Studio uses them to label the locked field chips of an adopted copy (type, label and role); a save of a locked copy never carries fields.
          */
         get: operations["listSenderStudioTemplateVersionFields"];
         put?: never;
@@ -1786,7 +1914,7 @@ export interface paths {
         put?: never;
         /**
          * Sample preview of a Personal draft (TEMPLATE-PRODUCT-1 §8.3).
-         * @description PERSONAL accounts only: a BUSINESS tenant is refused 403 INSUFFICIENT_PERMISSIONS (details.reason organization_templates_in_org_home; organizations manage templates in Org Home). The Personal owner holds author + approve (re-checked by Documents from their live role grants). Records the preview that arms "Use this version". Refused with ESIGN_FEATURE_NOT_AVAILABLE (403) while sign.templates is not available; then the plan (Catalog v2 P-6): ESIGN_FEATURE_NOT_AVAILABLE (403, details.reason templates_not_in_plan) on the Free plan, details.reason subscription_inactive for a subscription that does not send, ESIGN_NOT_SUBSCRIBED (403) without one. Requires document_template:read. Sign stores nothing: Documents owns every row (signed service-to-service call to apps/api).
+         * @description PERSONAL accounts only: a BUSINESS tenant is refused 403 INSUFFICIENT_PERMISSIONS (details.reason organization_templates_in_org_home; organizations manage templates in Org Home). The Personal owner holds author + approve (re-checked by Documents from their live role grants). Records the preview that arms "Use this version". Refused with ESIGN_FEATURE_NOT_AVAILABLE (403) while sign.templates is not available; then the plan (Catalog v2 P-6): ESIGN_FEATURE_NOT_AVAILABLE (403, details.reason templates_not_in_plan) on the Free plan, details.reason subscription_inactive for a subscription that does not send, ESIGN_NOT_SUBSCRIBED (403) without one. Requires document_template:read. Sign stores nothing: Documents owns every row (signed service-to-service call to apps/ats-service).
          */
         post: operations["previewSenderStudioTemplateVersion"];
         delete?: never;
@@ -1806,7 +1934,7 @@ export interface paths {
         put?: never;
         /**
          * Use this version — approve a Personal draft (TEMPLATE-PRODUCT-1 §8.3).
-         * @description PERSONAL accounts only: a BUSINESS tenant is refused 403 INSUFFICIENT_PERMISSIONS (details.reason organization_templates_in_org_home; organizations manage templates in Org Home). The Personal owner holds author + approve (re-checked by Documents from their live role grants). The version becomes the account's current one for its document type. Refused with ESIGN_FEATURE_NOT_AVAILABLE (403) while sign.templates is not available; then the plan (Catalog v2 P-6): ESIGN_FEATURE_NOT_AVAILABLE (403, details.reason templates_not_in_plan) on the Free plan, details.reason subscription_inactive for a subscription that does not send, ESIGN_NOT_SUBSCRIBED (403) without one. Requires document_template:read. Sign stores nothing: Documents owns every row (signed service-to-service call to apps/api).
+         * @description PERSONAL accounts only: a BUSINESS tenant is refused 403 INSUFFICIENT_PERMISSIONS (details.reason organization_templates_in_org_home; organizations manage templates in Org Home). The Personal owner holds author + approve (re-checked by Documents from their live role grants). The version becomes the account's current one for its document type. Refused with ESIGN_FEATURE_NOT_AVAILABLE (403) while sign.templates is not available; then the plan (Catalog v2 P-6): ESIGN_FEATURE_NOT_AVAILABLE (403, details.reason templates_not_in_plan) on the Free plan, details.reason subscription_inactive for a subscription that does not send, ESIGN_NOT_SUBSCRIBED (403) without one. Requires document_template:read. Sign stores nothing: Documents owns every row (signed service-to-service call to apps/ats-service).
          */
         post: operations["activateSenderStudioTemplateVersion"];
         delete?: never;
@@ -1956,7 +2084,7 @@ export interface paths {
         put?: never;
         /**
          * Create a DRAFT envelope from a document template (DOC-TEMPLATE-LIB-1 T-5).
-         * @description Requires sign:envelope:create and document_template:read; refused for a PERSONAL tenant and while sign.templates is not available. Feature-Parity 1.1 (Catalog v2 P-6) — then the plan: ESIGN_FEATURE_NOT_AVAILABLE (403, details.reason templates_not_in_plan) on the Free plan, details.reason subscription_inactive for a subscription that does not send, ESIGN_NOT_SUBSCRIBED (403) without one. Templates are adopted and edited in Org Home; Aramo Sign never creates one. Documents (apps/api) renders the template with the organization's branding and the sender's values into a frozen revision pinned to the exact template version; the draft's document references it (CORE_REF) and records the template + version (template provenance, M-A6 §3.6). With `signer`, that first signer is added and the template's signature area is placed for them. Amendment M-A6 §3.5 — with `recipients` (mutually exclusive with `signer`; only for a template with signing roles) each SIGNER role is bound to exactly one recipient (signing order = role order) and its signature blocks are placed for them; `cc` binds CC roles as copy recipients (delivery at completion); emails are distinct across all of them; `routing_mode`, `message` and `subject` default to the template's. Every refusal (details.reason: signer_and_recipients, recipients_required, template_has_roles, template_has_no_roles, unknown_role, role_not_signer, role_not_cc, role_bound_twice, role_unbound, duplicate_email, routing_mode_invalid, too_many_signers, too_many_copy_recipients) happens before the render. Idempotent on idempotency_key for the render.
+         * @description Requires sign:envelope:create and document_template:read; refused for a PERSONAL tenant and while sign.templates is not available. Feature-Parity 1.1 (Catalog v2 P-6) — then the plan: ESIGN_FEATURE_NOT_AVAILABLE (403, details.reason templates_not_in_plan) on the Free plan, details.reason subscription_inactive for a subscription that does not send, ESIGN_NOT_SUBSCRIBED (403) without one. Templates are adopted and edited in Org Home; Aramo Sign never creates one. Documents (apps/ats-service) renders the template with the organization's branding and the sender's values into a frozen revision pinned to the exact template version; the draft's document references it (CORE_REF) and records the template + version (template provenance, M-A6 §3.6). With `signer`, that first signer is added and the template's signature area is placed for them. Amendment M-A6 §3.5 — with `recipients` (mutually exclusive with `signer`; only for a template with signing roles) each SIGNER role is bound to exactly one recipient (signing order = role order) and its signature blocks are placed for them; `cc` binds CC roles as copy recipients (delivery at completion); emails are distinct across all of them; `routing_mode`, `message` and `subject` default to the template's. Every refusal (details.reason: signer_and_recipients, recipients_required, template_has_roles, template_has_no_roles, unknown_role, role_not_signer, role_not_cc, role_bound_twice, role_unbound, duplicate_email, routing_mode_invalid, too_many_signers, too_many_copy_recipients) happens before the render. Idempotent on idempotency_key for the render.
          */
         post: operations["createSenderEnvelopeFromTemplate"];
         delete?: never;
@@ -5716,6 +5844,47 @@ export interface components {
                 /** @description Why the auto-save failed (e.g. cloud_reconnect_required); null otherwise. */
                 reason: string | null;
             }[];
+        };
+        /** @description Org Microsoft SharePoint Phase 3 R-7 — one document library of a granted SharePoint site. */
+        SharePointLibrary: {
+            site_id: string;
+            site_name: string;
+            drive_id: string;
+            name: string;
+        };
+        /** @description Org Microsoft SharePoint Phase 3 R-7 — Sign Settings → SharePoint filing. */
+        SharePointFiling: {
+            available: boolean;
+            can_manage: boolean;
+            connected: boolean;
+            sites: {
+                site_id: string;
+                site_url: string;
+                display_name: string;
+            }[];
+            filing: null | {
+                enabled: boolean;
+                site_id: string;
+                site_name: string;
+                drive_id: string;
+                drive_name: string;
+                folder_path: string;
+                /** Format: date-time */
+                configured_at: string;
+                /** @description false when the chosen site is no longer granted (nothing is filed until another library is chosen). */
+                site_granted: boolean;
+            };
+        };
+        /** @description Org Microsoft SharePoint Phase 3 R-7 — the organization's SharePoint filed copy of one envelope. */
+        SharePointCopy: {
+            filed: null | {
+                /** Format: date-time */
+                filed_at: string;
+                web_url: string | null;
+                files: number;
+            };
+            /** @enum {string|null} */
+            status: "pending" | "failed" | "skipped" | null;
         };
         /** @description TEMPLATE-PRODUCT-1 §8.5 — the Aramo templates for Aramo Sign (live defaults tagged sign). */
         SenderTemplateGallery: {
@@ -10303,6 +10472,245 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CloudCopies"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getSenderSharePointFiling: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The filing setting. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharePointFiling"];
+                };
+            };
+            401: components["responses"]["SenderUnauthorized"];
+            403: components["responses"]["SenderForbidden"];
+        };
+    };
+    putSenderSharePointFiling: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    site_id: string;
+                    drive_id: string;
+                    folder_path?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The filing setting. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharePointFiling"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["SenderUnauthorized"];
+            403: components["responses"]["SenderForbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            502: components["responses"]["CloudProviderUnavailable"];
+        };
+    };
+    deleteSenderSharePointFiling: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The filing setting. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharePointFiling"];
+                };
+            };
+            401: components["responses"]["SenderUnauthorized"];
+            403: components["responses"]["SenderForbidden"];
+        };
+    };
+    listSenderSharePointSiteLibraries: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                site_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The libraries. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        libraries: components["schemas"]["SharePointLibrary"][];
+                    };
+                };
+            };
+            401: components["responses"]["SenderUnauthorized"];
+            403: components["responses"]["SenderForbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            502: components["responses"]["CloudProviderUnavailable"];
+        };
+    };
+    listSenderSharePointSources: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The libraries. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        available: boolean;
+                        libraries: components["schemas"]["SharePointLibrary"][];
+                    };
+                };
+            };
+            401: components["responses"]["SenderUnauthorized"];
+            403: components["responses"]["SenderForbidden"];
+            409: components["responses"]["Conflict"];
+            502: components["responses"]["CloudProviderUnavailable"];
+        };
+    };
+    listSenderSharePointItems: {
+        parameters: {
+            query: {
+                site_id: string;
+                drive_id: string;
+                folder_id?: string;
+                q?: string;
+                cursor?: string;
+                folders?: "1" | "true";
+                include_word?: "1" | "true";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CloudStorageItems"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["SenderUnauthorized"];
+            403: components["responses"]["SenderForbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            502: components["responses"]["CloudProviderUnavailable"];
+        };
+    };
+    importSenderSharePointDocument: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The envelope's last-read ETag "{envelope_id}.{revision}". Required for native (mobile) tokens on draft writes, send and void (428 precondition_required); enforced whenever sent (412 revision_mismatch, details.current_revision). */
+                "If-Match"?: components["parameters"]["IfMatch"];
+                /** @description 1 to 255 printable characters, scoped to (tenant, authenticated user, operation, key) for 24 hours. A replay with the same body returns the first response; a different body is 422 idempotency_key_reuse; 409 idempotency_request_in_progress while the first request runs. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description The signature envelope id (UUID). */
+                id: components["parameters"]["EnvelopeId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    site_id: string;
+                    drive_id: string;
+                    file_id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The attached document with its page geometry and the envelope's new revision. */
+            201: {
+                headers: {
+                    ETag: components["headers"]["EnvelopeETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SenderUploadedDocument"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["SenderUnauthorized"];
+            403: components["responses"]["SenderForbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["RevisionMismatch"];
+            413: components["responses"]["WordTooLarge"];
+            428: components["responses"]["PreconditionRequired"];
+            502: components["responses"]["CloudProviderUnavailable"];
+        };
+    };
+    getSenderEnvelopeSharePointCopy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The signature envelope id (UUID). */
+                id: components["parameters"]["EnvelopeId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The filed copy. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharePointCopy"];
                 };
             };
             401: components["responses"]["Unauthorized"];

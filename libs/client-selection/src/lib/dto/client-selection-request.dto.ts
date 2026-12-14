@@ -12,7 +12,7 @@ export interface TransitionClientSelectionRequestDto {
   readonly reason_code?: string;
 }
 
-// Create is a system/orchestrator command (one process per Submittal). The apps/api
+// Create is a system/orchestrator command (one process per Submittal). The apps/ats-service
 // orchestration resolves the Submittal lineage + validates existence before calling
 // the repository; the HTTP body carries only the submittal id.
 export interface CreateClientSelectionRequestDto {

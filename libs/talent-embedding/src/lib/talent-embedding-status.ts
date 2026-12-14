@@ -2,7 +2,7 @@
 // CI run state-machine idiom). Three states per the directive: pending → ready | failed, with
 // re-drive edges. Consent revocation is NOT a state — it is an INVALIDATION action (the row is
 // removed), so a revoked Talent never lingers as a stale "ready" vector. This lives in the
-// talent-embedding lib (owns the Prisma enum of the same name) so the worker (apps/api) and the
+// talent-embedding lib (owns the Prisma enum of the same name) so the worker (apps/ats-service) and the
 // repository (this lib) share one source of truth.
 //
 //   pending — needs (re)embedding: newly enqueued, source changed, model-version bumped, rebuild,

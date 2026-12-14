@@ -120,5 +120,5 @@ fi
 if [ "$boundary_skipped" -eq 1 ]; then
   echo "stop-gate: empty changed-file union — boundary pass skipped-permissive." >&2
 fi
-echo "Pre-push law: ARAMO_RUN_INTEGRATION=1 nx run api locally before push." >&2
+echo "Pre-push law: unit, lint, typecheck locally; integration suites (nx run ats-service) run in CI." >&2
 exit 0

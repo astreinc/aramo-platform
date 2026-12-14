@@ -1,7 +1,7 @@
 import type { TalentEmbeddingStatus } from './talent-embedding-status.js';
 
 // Enterprise Search GS-2 P5 — the persistence seam for the Talent embedding lifecycle. The worker
-// (apps/api lifecycle service) depends ONLY on this port; the concrete pgvector-backed repository
+// (apps/ats-service lifecycle service) depends ONLY on this port; the concrete pgvector-backed repository
 // implements it in this lib. STRING token per the non-strict-lookup collision rule.
 export const TALENT_EMBEDDING_REPOSITORY_PORT = 'TALENT_EMBEDDING_REPOSITORY_PORT';
 

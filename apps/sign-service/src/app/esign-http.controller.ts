@@ -43,7 +43,7 @@ import { SignerProfilePrefillService } from './signing/signer-profile-prefill.se
 import { SignerReuseValuesService, reuseOfferUnavailable } from './signing/signer-reuse-values.service.js';
 
 // DOC-3 — the E-Sign HTTP API. The /envelopes surface is the provider seam that
-// apps/api's SignatureProviderPort adapter calls (trusted service-to-service:
+// apps/ats-service's SignatureProviderPort adapter calls (trusted service-to-service:
 // authoritative tenant_id is passed by the caller). The /signing surface is the
 // public signer transport (tenant resolved FROM the capability token, never the
 // client). TRANSPORT ONLY — no RTR/Submittal/Offer/recruiter-workflow logic.
@@ -123,7 +123,7 @@ function validate(cond: boolean, message: string, requestId: string): void {
 // adapter receives typed refusals (e.g. the Aramo Sign allowance) rather than a
 // bare 500.
 // Aramo-Sign-Domain-Isolation-Reconciliation-V1-Directive-v1_0-LOCKED §3 H-2 — the legacy
-// unauthenticated provider seam FAILS CLOSED. apps/api no longer has any path to it (the ATS
+// unauthenticated provider seam FAILS CLOSED. apps/ats-service no longer has any path to it (the ATS
 // uses the authenticated Sign API), so every request is refused as not found unless an
 // operator explicitly re-enables it (SIGN_INTERNAL_PROVIDER_SEAM_ENABLED=1, default off;
 // tests and an emergency rollback only).

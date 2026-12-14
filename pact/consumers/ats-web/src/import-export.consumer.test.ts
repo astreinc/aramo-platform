@@ -6,6 +6,7 @@ import {
   TENANT_ID,
   errorBody,
   like,
+  makeAtsWebOrgProvider,
   makeAtsWebProvider,
   regex,
   uuid,
@@ -31,6 +32,9 @@ import {
 // idempotency 0-by-substrate (no Idempotency-Key on any of the 9).
 
 const provider = makeAtsWebProvider();
+// Phase-3 M-8 — POST /v1/invitations/accept moved to apps/org-service (provider
+// aramo-org-service); exports/imports stay on apps/ats-service (aramo-core).
+const orgProvider = makeAtsWebOrgProvider();
 
 const IMPORT_BATCH_ID = '00000000-0000-7000-8000-1ba700000001';
 
@@ -129,7 +133,7 @@ describe('ats-web → imports', () => {
 describe('ats-web → public invitation accept', () => {
   it('POST /v1/invitations/accept with a valid token returns 200 ACCEPTED', async () => {
     const BODY = { token: 'pact-accept-raw-token' };
-    await provider
+    await orgProvider
       .addInteraction()
       .given('an ats-web pending invitation with a known token exists')
       .uponReceiving('a public invitation acceptance')
@@ -149,7 +153,7 @@ describe('ats-web → public invitation accept', () => {
 
   it('POST /v1/invitations/accept with an empty token returns 400 (missing_token)', async () => {
     const BODY = { token: '' };
-    await provider
+    await orgProvider
       .addInteraction()
       .given('no ats-web invitation matches the token')
       .uponReceiving('a public invitation acceptance without a token')
@@ -167,7 +171,7 @@ describe('ats-web → public invitation accept', () => {
 
   it('POST /v1/invitations/accept with an unknown token returns 400 (invalid_token)', async () => {
     const BODY = { token: 'no-such-raw-token' };
-    await provider
+    await orgProvider
       .addInteraction()
       .given('no ats-web invitation matches the token')
       .uponReceiving('a public invitation acceptance with an unknown token')
@@ -185,7 +189,7 @@ describe('ats-web → public invitation accept', () => {
 
   it('POST /v1/invitations/accept with an expired token returns 400 (expired)', async () => {
     const BODY = { token: 'pact-expired-raw-token' };
-    await provider
+    await orgProvider
       .addInteraction()
       .given('an ats-web expired invitation with a known token exists')
       .uponReceiving('a public invitation acceptance with an expired token')

@@ -1,7 +1,7 @@
 // DOC-TEMPLATE-ADMIN-RTR-1 Amendment A1 §1 — Discard draft MUST write a template audit
 // event (actor, version, time). Documents owns no template audit store and must not
 // invent a parallel audit subsystem (parent §43), so the write is delegated through this
-// port to the tenant audit ledger at the composition root (apps/api binds it to the
+// port to the tenant audit ledger at the composition root (apps/ats-service binds it to the
 // identity audit repository — the same app-layer audit seam TenantSettingsController
 // uses). Keeps libs/documents free of an @aramo/identity edge.
 //

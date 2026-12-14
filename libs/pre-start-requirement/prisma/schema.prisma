@@ -7,7 +7,7 @@
 // performs NO PlacementProcess transition, stores NO placement lifecycle state
 // and NO placement-level is_blocked flag. It exposes readiness/blocking
 // assessment only. The guarded HTTP + cross-domain orchestration surface (the
-// readiness gate, the materialize saga) lives in apps/api by design.
+// readiness gate, the materialize saga) lives in apps/ats-service by design.
 //
 //   placement_process_id — Opaque UUID reference to placement.PlacementProcess.
 //     No foreign key. No Prisma relation. No import dependency. Cross-schema per

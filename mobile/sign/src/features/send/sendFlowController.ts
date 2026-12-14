@@ -11,7 +11,7 @@
 //   - A 412 (revision_mismatch) reloads the envelope from the server, shows "This
 //     envelope changed elsewhere", and never overwrites it.
 //   - Send is an explicit user action, online only. Nothing is ever sent silently.
-import { CLOUD_PICKER_COPY, attachmentsRemovedNotice, fieldImportSummary, fieldImportWarningText, type CloudProviderId } from '@aramo/sign-client';
+import { CLOUD_PICKER_COPY, attachmentsRemovedNotice, fieldImportSummary, fieldImportWarningText } from '@aramo/sign-client';
 
 import { ApiError, isApiError } from '../../api/errors';
 import { WORD_COPY, refusalMessage } from '../../api/refusalMessages';
@@ -61,7 +61,7 @@ import {
   validEmail,
   type AddCheck,
 } from './recipientRoles';
-import { isRevisionMismatch, type SenderApi, type Versioned } from './senderApi';
+import { isRevisionMismatch, type CloudImportSource, type SenderApi, type Versioned } from './senderApi';
 import { revisionOf, syncDraft, SendFlowError, type SyncImport, type SyncRemovedAttachments } from './syncDraft';
 
 export const CHANGED_ELSEWHERE = 'This envelope changed elsewhere. Showing the latest version.';
@@ -569,7 +569,7 @@ export class SendFlowController {
    * uploaded document (rendered from the server), and the attached-files notice is the device
    * upload's. A refusal is returned for that file's row; nothing else changes.
    */
-  async addCloudDocument(input: { readonly provider: CloudProviderId; readonly fileId: string; readonly filename: string }): Promise<CloudImportOutcome> {
+  async addCloudDocument(input: CloudImportSource & { readonly fileId: string; readonly filename: string }): Promise<CloudImportOutcome> {
     if (!this.deps.isOnline()) return { ok: false, message: CLOUD_NEEDS_CONNECTION };
     if (!this.state.draft) return { ok: false, message: messageFor(null) };
     const synced = await this.sync();
@@ -583,8 +583,10 @@ export class SendFlowController {
     const before = revisionOf(d.payload.etag);
     this.set({ busy: 'adding', error: null });
     try {
+      // Org Microsoft SharePoint Phase 3 R-7 — a SharePoint library file takes the same path.
+      const source: CloudImportSource = 'sharepoint' in input ? { sharepoint: input.sharepoint } : { provider: input.provider };
       const up = await this.deps.api.cloudImport(envelopeId, d.payload.etag, {
-        provider: input.provider,
+        ...source,
         fileId: input.fileId,
         idempotencyKey: newIdempotencyKey(),
       });

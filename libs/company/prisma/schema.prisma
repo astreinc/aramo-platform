@@ -116,7 +116,7 @@ model Company {
 
   // Company-Fields v1.1 — GATED (🔒) COMMERCIAL columns. Visibility +
   // writability gated by the `company:read_commercial` scope (read: omitted
-  // from CompanyView by the apps/api field-masking interceptor for
+  // from CompanyView by the apps/ats-service field-masking interceptor for
   // non-holders; write: stripped at the repository boundary for non-holders).
   // R3: markup is canonical; margin is DERIVED for display, never stored.
   // Perm fee is a SEPARATE field (not a markup). These are DEFAULTS that

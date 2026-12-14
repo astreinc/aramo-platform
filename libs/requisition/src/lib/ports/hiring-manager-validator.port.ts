@@ -1,7 +1,7 @@
 // CONTACTS-1 HM-1 / SD-6 — the port by which requisition validates its hiring
 // manager (Requisition.contact_id) WITHOUT taking a dependency on @aramo/contact
 // (requisition stays decoupled — see requisition.module.ts "No imports of
-// @aramo/company or @aramo/contact"). apps/api binds the contact-backed adapter
+// @aramo/company or @aramo/contact"). apps/ats-service binds the contact-backed adapter
 // at composition; libs/requisition specs provide a fake. In-process DI seam, not
 // a network connector — the contract is this TypeScript interface.
 //

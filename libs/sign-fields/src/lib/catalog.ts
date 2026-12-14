@@ -3,7 +3,7 @@
 // required default (P1-0), value kind, who fills it, the settings it accepts, and the surfaces
 // that accept it. Every field-type list in the repo is a projection of this table
 // (fieldTypesFor); the database CHECKs and OpenAPI enums stay literal and are held equal to
-// their projection by the catalog-parity test (apps/api/src/tests/field-catalog-parity.spec.ts).
+// their projection by the catalog-parity test (apps/ats-service/src/tests/field-catalog-parity.spec.ts).
 //
 // Phase 1 was a refactor: each surface flag recorded EXACTLY the set that surface accepted.
 // Phase 3 (§6, rulings R-1, R-2, R-9) widens the send and template surfaces here: the profile

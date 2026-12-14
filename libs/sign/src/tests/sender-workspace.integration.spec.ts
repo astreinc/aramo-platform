@@ -200,7 +200,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('PX-1 sender works
   });
 
   // DOC-TEMPLATE-LIB-1 T-5 — a console draft started FROM A TEMPLATE holds a CORE_REF
-  // document (the frozen Documents revision apps/api rendered) and is still Sign-authored:
+  // document (the frozen Documents revision apps/ats-service rendered) and is still Sign-authored:
   // recipients/fields can be authored, its recipients become contacts, and only the UUID
   // refs + hash are stored (no bytes, nothing in any documents schema). ATS CORE_REF
   // envelopes stay outside.

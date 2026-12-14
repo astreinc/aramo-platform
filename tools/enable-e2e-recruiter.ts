@@ -27,7 +27,7 @@ import { PrismaService } from '@aramo/identity';
 import { RequisitionAssignmentRepository } from '@aramo/requisition';
 import { TaskRepository } from '@aramo/task';
 
-import { AppModule } from '../dist/apps/api/src/app.module.js';
+import { AppModule } from '../dist/apps/ats-service/src/app.module.js';
 
 import { assertNonProd } from './seed-e2e-data.lib.js';
 

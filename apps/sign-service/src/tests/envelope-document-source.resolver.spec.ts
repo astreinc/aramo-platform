@@ -5,7 +5,7 @@ import { EnvelopeDocumentSourceResolver } from '../app/envelope-document-source.
 import { type DocumentSourceHttpAdapter } from '../app/document-source-http.adapter.js';
 
 // PX-V1 F1 (D-1) — the mode-dispatching source resolver. Proves the OWNED path
-// (E-Sign owns the bytes; NO Core Documents / apps/api pull) and that the legacy
+// (E-Sign owns the bytes; NO Core Documents / apps/ats-service pull) and that the legacy
 // CORE_REF path is delegated unchanged. This behavior did not exist at baseline
 // 130bfb65: the port was bound directly to DocumentSourceHttpAdapter, so EVERY
 // source read was a Documents HTTP pull and there was no OWNED concept.
@@ -46,7 +46,7 @@ describe('EnvelopeDocumentSourceResolver (PX-V1 F1)', () => {
       document_revision_ref: null,
     });
     expect(bytes).toEqual(OWNED_BYTES);
-    // The decisive standalone invariant: zero Documents/apps/api pulls.
+    // The decisive standalone invariant: zero Documents/apps/ats-service pulls.
     expect(counts()).toEqual({ httpCalls: 0, storageCalls: 1, lastStorageKey: 'esign/source/t1/e1/obj' });
   });
 

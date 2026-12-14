@@ -220,7 +220,7 @@ export class ConsentService {
   // CARVES OUT the "no auto-grant" rule above for THIS method only; the capture
   // endpoint (captureProfileConsent) is unchanged and still records only attested
   // scopes. Server-only: reached from the talent-record create paths through an
-  // apps/api-bound port, never from an HTTP request body.
+  // apps/ats-service-bound port, never from an HTTP request body.
   //
   //   §3.1 scopes profile_storage → matching → contacting (dependency order)
   //   §3.2 contacting carries metadata.permitted_channels ['email','phone']

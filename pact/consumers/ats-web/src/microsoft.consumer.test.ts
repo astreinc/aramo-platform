@@ -15,7 +15,7 @@ import {
 // a durable accepted send converges the bound episode no_contact→contacted through the
 // EVIDENCE-BEARING command recordContactEvidence (never a naked stage write). The send
 // RESPONSE is the EmailSendResultView; the no_contact→contacted convergence is a durable
-// side effect proven by the apps/api integration suite (the provider exercises the legal
+// side effect proven by the apps/ats-service integration suite (the provider exercises the legal
 // provider-backed path through a Graph test-double + a faked delegated token, so the
 // real send/evidence/convergence code runs end-to-end without touching the network).
 

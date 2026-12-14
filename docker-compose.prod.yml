@@ -11,7 +11,7 @@
 #                  path routing. Self-contained image with the ats-web SPA baked
 #                  in (deploy/nginx/Dockerfile).
 #   certbot        the DNS-01 sidecar owning the *.aramo.ai wildcard cert.
-#   api            apps/api — the D1 image, UNCHANGED (referenced, not rebuilt).
+#   ats-service    apps/ats-service — the D1 image, UNCHANGED (referenced, not rebuilt).
 #   auth-service   apps/auth-service — the D1 image, UNCHANGED.
 #   talent-intelligence-service  apps/talent-intelligence-service (ATI-SEP-1 / ADR-0036)
 #                  — internal only (:3004), own database aramo_intelligence.
@@ -24,7 +24,7 @@
 #    same proven pattern as docker-compose.images.yml) ────────────────────────
 #
 #   # 0) Build the D1 backend images + this front-door image (first time / on change):
-#   docker build -f apps/api/Dockerfile          -t aramo/api:local          .
+#   docker build -f apps/ats-service/Dockerfile          -t aramo/ats-service:local  .
 #   docker build -f apps/auth-service/Dockerfile -t aramo/auth-service:local .
 #   docker build -f deploy/nginx/Dockerfile      -t aramo/nginx:local        .
 #
@@ -118,9 +118,11 @@ services:
       retries: 20
     depends_on:
       # FULL set — corrects the grounded gap where the retired front door omitted platform-admin.
-      - api
+      - ats-service
       - auth-service
       - platform-admin
+      # Phase 3 (LOCKED) M-6 — the organization routes proxy to org-service.
+      - org-service
       # E-Sign OC v2 (OC-4) — nginx bakes the sign.aramo.ai block with
       # `proxy_pass http://sign-service:3003` and resolves that upstream at
       # config-load, so sign-service must be started before nginx or the front
@@ -169,13 +171,20 @@ services:
         trap exit TERM
         while :; do certbot renew --non-interactive; sleep 12h & wait $${!}; done
 
-  api:
+  # API-RENAME-1 (LOCKED) R-4 — the ATS service (formerly the `api` service). The old
+  # name `api` stays as a network alias for ONE release, so stored URLs and .env values
+  # that still say http://api:3000 keep resolving; a later release migrates them and
+  # removes the alias (R-5). ARAMO_ATS_IMAGE overrides the image; a box .env that still
+  # sets the old ARAMO_API_IMAGE keeps working.
+  ats-service:
     logging: *aramo-logging
-    # D1 image, UNCHANGED — referenced, not rebuilt. Override ARAMO_API_IMAGE
-    # to point at the ECR tag (D2) on the box; defaults to the local D1 tag.
-    image: ${ARAMO_API_IMAGE:-aramo/api:local}
-    container_name: aramo-prod-api
+    image: ${ARAMO_ATS_IMAGE:-${ARAMO_API_IMAGE:-aramo/ats-service:local}}
+    container_name: aramo-prod-ats-service
     restart: unless-stopped
+    networks:
+      default:
+        aliases:
+          - api
     environment:
       # Domain-Enforcement P3 §5 — delegated domain-verification links point at the
       # Sign host (the delegate page lives in sign-web). Default https://sign.aramo.ai.
@@ -264,6 +273,9 @@ services:
       # REQUIRED — loadDnsConfig fails LOUD if unset (api crash-loops). api-only;
       # auth-service does not load the DNS module.
       - DNS_PROVIDER
+      # Phase 3 (LOCKED) M-4 — verifies org-service's signed read of the financials-audit setting
+      # (GET /internal/ats/settings/audit-financials). Same value as org-service's.
+      - ORG_S2S_SIGNING_SECRET
       # invite links (Invite-S2 / Pattern-2): accept-page + sign-in-page bases
       - INVITE_ACCEPT_URL
       - INVITE_SIGNIN_URL
@@ -274,7 +286,7 @@ services:
       - ADDRESS_AUTOCOMPLETE_PROVIDER
       - GOOGLE_PLACES_API_KEY
       # Microsoft 365 delegated-OAuth "Connect" (D-INT-1): the authorize/START step
-      # reads these two from process.env (apps/api microsoft-config.resolver.ts +
+      # reads these two from process.env (apps/ats-service microsoft-config.resolver.ts +
       # libs/microsoft-graph oauth-state). Bare-name passthrough — a var read by
       # code but ABSENT here never reaches the container → the start step 500s and
       # the recruiter sees "We couldn't start the Microsoft connection". api-only
@@ -341,10 +353,10 @@ services:
   # executes — OFF the API request path — on the single box. No HTTP port.
   talent-intake-worker:
     logging: *aramo-logging
-    image: ${ARAMO_API_IMAGE:-aramo/api:local}
+    image: ${ARAMO_ATS_IMAGE:-${ARAMO_API_IMAGE:-aramo/ats-service:local}}
     container_name: aramo-prod-talent-intake-worker
     restart: unless-stopped
-    command: ["node", "dist/apps/api/src/talent-intake-worker.main.js"]
+    command: ["node", "dist/apps/ats-service/src/talent-intake-worker.main.js"]
     environment:
       - NODE_ENV=production
       # CP-10 Phase 4 (Sign Domain Isolation LC-4): own login role per domain, granted by
@@ -776,6 +788,15 @@ services:
       # OFF unless SIGN_CLOUD_SAVE_BACK_ENABLED=1; SIGN_CLOUD_SAVE_BACK_INTERVAL_MS default 30000.
       - SIGN_CLOUD_SAVE_BACK_ENABLED
       - SIGN_CLOUD_SAVE_BACK_INTERVAL_MS
+      # Aramo-Org-Microsoft-SharePoint-Phase-3-Directive-v1_0-LOCKED R-4 / R-7 — SharePoint for an
+      # organization. sign-service asks org-service (private network) for an app-only Graph token,
+      # signed aramo-org-s2s-v1 with ORG_S2S_SIGNING_SECRET (unset ⇒ no SharePoint use, fail closed).
+      # SharePoint filing is OFF unless SIGN_SHAREPOINT_FILING_ENABLED=1 (PO activation);
+      # SIGN_SHAREPOINT_FILING_INTERVAL_MS default 30000.
+      - ORG_SERVICE_URL=${ORG_SERVICE_URL:-http://org-service:3005}
+      - ORG_S2S_SIGNING_SECRET
+      - SIGN_SHAREPOINT_FILING_ENABLED
+      - SIGN_SHAREPOINT_FILING_INTERVAL_MS
       # Aramo-Sign-Public-API-Phase-1-Directive-v1_0-LOCKED R-9 — third-party applications may use
       # the Sign API only when this is 1 (D-13: a PO action). Unset: Aramo's own applications only.
       - SIGN_PUBLIC_API_ENABLED
@@ -877,7 +898,7 @@ services:
       - INTELLIGENCE_VERIFICATION_CODE_KEY
       # Signs the TI → ATS webhook; same value as the api's. Unset ⇒ no delivery is sent.
       - INTELLIGENCE_WEBHOOK_SIGNING_SECRET
-      - INTELLIGENCE_ATS_WEBHOOK_URL=${INTELLIGENCE_ATS_WEBHOOK_URL:-http://api:3000/v1/integrations/intelligence/events}
+      - INTELLIGENCE_ATS_WEBHOOK_URL=${INTELLIGENCE_ATS_WEBHOOK_URL:-http://ats-service:3000/v1/integrations/intelligence/events}
       - INTELLIGENCE_OUTBOX_MAX_ATTEMPTS=${INTELLIGENCE_OUTBOX_MAX_ATTEMPTS:-10}
       # Read posture: tenant-scoped (own assertions + TI-acquired) until Legal L-1.
       - TI_CROSS_TENANT_READ_ENABLED=${TI_CROSS_TENANT_READ_ENABLED:-false}
@@ -1063,6 +1084,59 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+
+  # Aramo-Org-Microsoft-SharePoint-Phase-3-Directive-v1_0-LOCKED R-1 / D-b — the organization
+  # service: the organization administration moved from ats-service (Phase 3a, behaviour-identical;
+  # same env values as ats-service had for it) and, in Phase 3b, the Microsoft 365 connection.
+  # Container-internal only; nginx's aramo_org upstream is the sole ingress → org-service:3005.
+  org-service:
+    logging: *aramo-logging
+    image: ${ARAMO_ORG_IMAGE:-aramo/org-service:local}
+    container_name: aramo-prod-org
+    restart: unless-stopped
+    environment:
+      - PORT=3005
+      - NODE_ENV=production
+      # Own login role (aramo_org_rw, deploy/db-roles/aramo-domain-roles.sql) — never the owner.
+      - DATABASE_URL=postgresql://${ORG_DB_USER:?ORG_DB_USER must be set}:${ORG_DB_PASSWORD:?ORG_DB_PASSWORD must be set}@postgres:5432/${POSTGRES_DB:-aramo}?schema=public
+      # The compact-token authorization cache (same Redis as ats-service).
+      - REDIS_URL=redis://redis:6379
+      # JWT verification (JwtAuthGuard).
+      - AUTH_AUDIENCE
+      - AUTH_PUBLIC_KEY
+      # Tenant-user invite / disable (TenantCognitoAdapter, tenant pool).
+      - AUTH_COGNITO_TENANT_USER_POOL_ID
+      - AUTH_COGNITO_ENDPOINT
+      - AWS_REGION
+      - AWS_ACCESS_KEY_ID
+      - AWS_SECRET_ACCESS_KEY
+      - ARAMO_ENV
+      # Invitation emails (shared mailer, SES) and their links.
+      - MAILER_PROVIDER
+      - SES_FROM_ADDRESS
+      - INVITE_ACCEPT_URL
+      - INVITE_SIGNIN_URL
+      # Domain verification (loadDnsConfig fails LOUD if unset) and the delegate link host.
+      - DNS_PROVIDER
+      - ARAMO_SIGN_BASE_URL
+      - ARAMO_SIGN_ENTRY_ENABLED=${ARAMO_SIGN_ENTRY_ENABLED:-false}
+      - ARAMO_SIGN_ENTRY_URL=${ARAMO_SIGN_ENTRY_URL:-https://sign.aramo.ai/}
+      # M-4 — the ATS financials-audit read (aramo-org-s2s-v1). Unset secret ⇒ the role grant
+      # that needs it is refused (fail closed, 503).
+      - ATS_SERVICE_URL=${ATS_SERVICE_URL:-http://ats-service:3000}
+      - ORG_S2S_SIGNING_SECRET
+      # Phase 3b R-3 / R-5 / R-8 — the organization Microsoft 365 connection. Unset switch ⇒ dark
+      # (status available:false, writes and the Sign token endpoint 503). The "Aramo" app certificate
+      # is read from Secrets Manager aramo/${ARAMO_ENV}/org/microsoft-app (AWS_REGION + the box-wide
+      # AWS credentials above), never from env or disk.
+      - ORG_MICROSOFT_ENABLED
+      - ORG_MICROSOFT_CLIENT_ID
+      - ORG_MICROSOFT_PUBLIC_BASE_URL=${ORG_MICROSOFT_PUBLIC_BASE_URL:-https://sign.aramo.ai}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
 
   postgres:
     logging: *aramo-logging

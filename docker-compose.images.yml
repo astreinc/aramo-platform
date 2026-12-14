@@ -25,12 +25,12 @@
 # values point at localhost, unreachable from inside the container network).
 
 services:
-  api:
+  ats-service:
     build:
       context: .
-      dockerfile: apps/api/Dockerfile
-    image: aramo/api:local
-    container_name: aramo-api
+      dockerfile: apps/ats-service/Dockerfile
+    image: aramo/ats-service:local
+    container_name: aramo-ats-service
     environment:
       - PORT=3000
       - NODE_ENV=production

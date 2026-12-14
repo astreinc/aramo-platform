@@ -4,7 +4,7 @@
 //
 // It is intentionally self-contained (no @aramo/settings import) so ai-draft
 // stays a leaf of the settings lib — the tenant's active-provider SELECTION is
-// read via the ActiveProviderResolver port (apps/api provides the settings-
+// read via the ActiveProviderResolver port (apps/ats-service provides the settings-
 // backed implementation), never by importing the settings registry here.
 //
 // §4.5 no-dead-knobs: a provider appears here EXACTLY when its adapter is

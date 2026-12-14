@@ -40,8 +40,8 @@ import {
 // Lives in libs/identity (parallel to D4aController) per the Settings
 // charter §4.2 "user-management home = libs/identity". The Cognito
 // cross-store calls reach AWS via TenantCognitoPort — a TS interface
-// declared in libs/identity, with the AWS-SDK adapter wired by apps/api
-// (apps/api owns the @aws-sdk/* dependency; libs/identity does not).
+// declared in libs/identity, with the AWS-SDK adapter wired by apps/ats-service
+// (apps/ats-service owns the @aws-sdk/* dependency; libs/identity does not).
 // At CI / unit-test the port is mocked (the AUTHZ-2 posture); the live
 // adapter is a readiness carry.
 //
@@ -111,7 +111,7 @@ export class TenantUserManagementController {
   }
 
   // §5 Auth-Hardening D4 — the recruiter-scoped ASSIGNABLE roster lives at
-  // apps/api (AssignableUsersController, GET /v1/tenant/assignable-users). It
+  // apps/ats-service (AssignableUsersController, GET /v1/tenant/assignable-users). It
   // is a CROSS-SCHEMA composition (identity active+role ∩ company client-
   // mapping) and so cannot live on this libs/identity controller, which must
   // not import the company schema (Architecture §7.3 / Nx boundary). The
@@ -128,7 +128,7 @@ export class TenantUserManagementController {
   // active-only assignable picker cannot serve this by design.
   //
   // PURE-IDENTITY (identity.User only; NO company schema) → unlike the
-  // assignable picker, this lives cleanly here, no apps/api compose.
+  // assignable picker, this lives cleanly here, no apps/ats-service compose.
   //
   // DATA: { items: DirectoryUserView[] } — {user_id, display_name} ONLY. A name
   // lookup, NOT a roster, NOT the admin view (no email/status/roles/audit). The

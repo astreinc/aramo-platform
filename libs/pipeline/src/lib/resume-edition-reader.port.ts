@@ -1,7 +1,7 @@
 // TALENT-INTEL-1 TI-1D-D — the dependency-inversion PORT by which the (scope:ats)
 // Pipeline reads a Talent's resume editions WITHOUT importing @aramo/talent-evidence
 // (scope:cip) directly (module-boundary wall). The concrete adapter lives in the
-// apps/api composition layer (which may reach talent-evidence) and is bound to
+// apps/ats-service composition layer (which may reach talent-evidence) and is bound to
 // RESUME_EDITION_READER @Global — mirroring RESUME_ATTACHMENT_RESOLVER /
 // COMPANY_CLIENT_CHECK_PORT. A STRING token (not the bare interface) avoids the
 // non-strict app.get bare-class provider-collision trap.

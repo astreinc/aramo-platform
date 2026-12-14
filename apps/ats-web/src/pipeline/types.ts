@@ -82,7 +82,7 @@ export interface PipelineView {
   // the next transition; a stale value is refused with PIPELINE_TRANSITION_CONFLICT.
   readonly version: number;
   // Requisition-expander enrichment (LOCKED Aramo-Requisition-Expander-Talent-
-  // Rate-Columns v1.0) — composed by apps/api on the GET /v1/pipelines list only.
+  // Rate-Columns v1.0) — composed by apps/ats-service on the GET /v1/pipelines list only.
   // Optional: absent on non-enriched reads; null when suppressed (email/phone via
   // do_not_contact) or absent. authz (talent:read) gates existence.
   readonly email?: string | null;

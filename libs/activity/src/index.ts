@@ -35,7 +35,7 @@ export {
   type NoteEventType,
 } from './lib/dto/index.js';
 
-// CONTACTS-1 §8 — contact-subject seam (bound by apps/api over @aramo/contact).
+// CONTACTS-1 §8 — contact-subject seam (bound by apps/ats-service over @aramo/contact).
 export {
   ACTIVITY_CONTACT_SUBJECT,
   CONTACT_SUBJECT_TYPE,

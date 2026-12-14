@@ -17,7 +17,7 @@ Dockerfiles, no registry, no deploy mechanism; the apps ran as plain
 
 | Artifact | What it is |
 |---|---|
-| `apps/api/Dockerfile` | Production image for the `api` NestJS backend |
+| `apps/ats-service/Dockerfile` | Production image for the `api` NestJS backend |
 | `apps/auth-service/Dockerfile` | Production image for the `auth-service` NestJS backend |
 | `.dockerignore` | Lean, secret-free build context for the Nx monorepo |
 | `docker-compose.images.yml` | Overlay that runs the two backend **containers** on the D5 stack |

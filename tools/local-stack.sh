@@ -161,8 +161,8 @@ cmd_up() {
   if [ "${SKIP_BUILD:-0}" = "1" ]; then
     log "4/7 build: skipped (SKIP_BUILD=1) — reusing dist/"
   else
-    log "4/7 build: nx build api auth-service sign-service talent-intelligence-service"
-    npx nx run-many -t build -p api auth-service sign-service talent-intelligence-service
+    log "4/7 build: nx build ats-service auth-service sign-service talent-intelligence-service"
+    npx nx run-many -t build -p ats-service auth-service sign-service talent-intelligence-service
   fi
 
   log "5/7 link: runtime deps for node dist/ (tools/local-run-link.sh)"
@@ -179,11 +179,11 @@ cmd_up() {
   # transition and client-policy publish then 403s.
   if [ "${SKIP_SEED:-0}" = "1" ]; then
     log "6/7 policy+entitlements seed: skipped (SKIP_SEED=1)"
-  elif [ ! -f dist/apps/api/src/policy/seed-lifecycle.js ]; then
-    log "6/7 policy+entitlements seed: SKIPPED — compiled seed missing at dist/apps/api (build first; do NOT SKIP_BUILD on a fresh env)"
+  elif [ ! -f dist/apps/ats-service/src/policy/seed-lifecycle.js ]; then
+    log "6/7 policy+entitlements seed: SKIPPED — compiled seed missing at dist/apps/ats-service (build first; do NOT SKIP_BUILD on a fresh env)"
   else
     log "6/7 seed (compiled): policy-lifecycle + tenant entitlements"
-    node dist/apps/api/src/policy/seed-lifecycle.js
+    node dist/apps/ats-service/src/policy/seed-lifecycle.js
     ARAMO_ENTITLEMENT_TENANT_ID="$ASTRE_TENANT_ID" npm run prisma:seed-entitlements
     # Multi-Provider directive §B — governed development subscription (Aramo Sign
     # included allowance) so local sends work. Refuses production; never in seed-prod.sh.
@@ -192,7 +192,7 @@ cmd_up() {
 
   log "7/7 start: auth-service :3001, api :3000, sign-service :3003, talent-intelligence-service :3004, ats-web :4201, home-web :4205, sign-web :4206, talent-intake-consumer"
   start_app auth-service env PORT=3001 node dist/apps/auth-service/src/main.js
-  start_app api          env PORT=3000 node dist/apps/api/src/main.js
+  start_app api          env PORT=3000 node dist/apps/ats-service/src/main.js
   # E-Sign: without it "Send for signature" fails (api → localhost:3003 refused).
   start_app sign-service env PORT=3003 node dist/apps/sign-service/src/main.js
   # ATI-SEP-1 T0 — Talent Intelligence (own DB via INTELLIGENCE_DATABASE_URL; GET /health).

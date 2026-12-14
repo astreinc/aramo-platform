@@ -25,6 +25,9 @@ export default defineConfig({
       // FIELD-PARITY-1 P1-5 — the one web placement editor (scope:shared), imported by
       // @aramo/document-templates-web (the console form Studio) and sign-web Prepare.
       '@aramo/field-placement-web': resolve(root, '../field-placement-web/src/index.ts'),
+      // Org Microsoft Phase 3 R-6 — the v1 Microsoft contracts (the panel imports TYPES only; the
+      // spec reads the values to pin the mirrored base path).
+      '@aramo/org-connections': resolve(root, '../org-connections/src/index.ts'),
     },
   },
   test: {

@@ -49,7 +49,7 @@ export class ClientSelectionProcessRepository {
 
   constructor(private readonly prisma: PrismaService) {}
 
-  // Create the process at CLIENT_REVIEW. The apps/api orchestration has already
+  // Create the process at CLIENT_REVIEW. The apps/ats-service orchestration has already
   // resolved + validated the Submittal lineage (existence + same tenant) and the
   // denormalized keys (requisition_id/talent_id from the Submittal, site_id from the
   // linked Pipeline). A duplicate Submittal link trips the @@unique →

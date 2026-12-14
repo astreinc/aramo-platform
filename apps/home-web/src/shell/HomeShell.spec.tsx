@@ -53,7 +53,7 @@ const nav = () => screen.getByRole('complementary', { name: 'Main navigation' })
 const navLabels = () => within(nav()).getAllByRole('link').map((a) => a.getAttribute('aria-label'));
 
 describe('HomeShell — main nav by server org_access', () => {
-  it('admin: PLATFORM · ORGANIZATION (6) · SHARED SETUP (4), in handoff order, production paths', async () => {
+  it('admin: PLATFORM · ORGANIZATION (6) · SHARED SETUP (5), in handoff order, production paths', async () => {
     renderShell('admin');
     expect(await within(nav()).findByTestId('org-nav-overview')).toHaveAttribute('href', '/org/overview');
     expect(within(nav()).getByText('Platform')).toBeInTheDocument();
@@ -69,10 +69,13 @@ describe('HomeShell — main nav by server org_access', () => {
       'Sites',
       'Domain',
       'Settings',
+      'Microsoft 365',
       'Our templates',
       'Template gallery',
       'Audit',
     ]);
+    // Phase 3 R-6 — the organization Microsoft 365 connection (group shared).
+    expect(within(nav()).getByTestId('org-nav-microsoft')).toHaveAttribute('href', '/org/microsoft');
     expect(within(nav()).getByTestId('org-nav-templates')).toHaveAttribute('href', '/org/document-templates');
     expect(within(nav()).getByTestId('org-nav-gallery')).toHaveAttribute('href', '/org/document-templates/gallery');
     expect(within(nav()).queryByRole('link', { name: 'Organization' })).toBeNull();

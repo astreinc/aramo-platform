@@ -22,8 +22,8 @@
 // SES must be out of sandbox to send to an arbitrary recipient.
 //
 // ── How to run it ON THE BOX ─────────────────────────────────────────────────
-// The api CONTAINER cannot run this as-is: `nx build api` only builds api's
-// dependency graph, and api does NOT import @aramo/mailer, so dist/libs/mailer
+// The ats-service CONTAINER cannot run this as-is: `nx build ats-service` only builds ats-service's
+// dependency graph, and ats-service does NOT import @aramo/mailer, so dist/libs/mailer
 // (and thus node_modules/@aramo/mailer) is absent from the image; the image
 // also ships no source tree. So run it from the REPO CHECKOUT on the box, where
 // the same .env that feeds compose is sourced into the shell (identical SES env

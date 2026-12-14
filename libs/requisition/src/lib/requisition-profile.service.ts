@@ -55,7 +55,7 @@ export class RequisitionProfileService {
     // successful confirmProfile (Redis-gated + never throws; confirmation is
     // never coupled to canonicalization execution). @Optional so the hand-wired
     // unit-test `new RequisitionProfileService(...)` sites keep compiling;
-    // production wires CanonicalReconcileModule (proven by the apps/api DI-boot).
+    // production wires CanonicalReconcileModule (proven by the apps/ats-service DI-boot).
     @Optional() private readonly canonicalReconcile?: CanonicalReconcileProducer,
   ) {}
 

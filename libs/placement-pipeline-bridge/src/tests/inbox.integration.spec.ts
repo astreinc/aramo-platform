@@ -17,7 +17,7 @@ import { PlacementPipelineInboxRepository } from '../lib/placement-pipeline-inbo
 // event returns {reserved:false} (success no-op), never a second processable reservation.
 // markProcessed flips a pending row to processed with a classified outcome; it is only
 // invoked after the Pipeline command reaches success/recognized-satisfied (proven in the
-// apps/api orchestrator spec — a transient failure leaves the row pending, retry-safe).
+// apps/ats-service orchestrator spec — a transient failure leaves the row pending, retry-safe).
 const MIGRATIONS = [
   '../../prisma/migrations/20260831120000_l2g_init_placement_pipeline_bridge/migration.sql',
 ].map((p) => resolve(__dirname, p));

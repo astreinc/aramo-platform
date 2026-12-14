@@ -1,4 +1,4 @@
-// FE mirror of the sourcing shapes (apps/api/src/talent-identity/
+// FE mirror of the sourcing shapes (apps/ats-service/src/talent-identity/
 // sourcing.service.ts + advisory-resolution.controller.ts). Hand-mirrored, not
 // imported: ats-web is untagged and must not import the api app. Typed to what
 // the wire delivers — Dates arrive as ISO strings over JSON.

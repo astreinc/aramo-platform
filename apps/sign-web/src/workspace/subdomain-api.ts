@@ -1,7 +1,7 @@
 import { apiClient } from '@aramo/fe-foundation';
 import type { SubdomainReason } from '@aramo/tenant-address';
 
-// SUBDOMAIN-1 (LOCKED) S-3 / S-6 — the organization's Aramo address, served by apps/api
+// SUBDOMAIN-1 (LOCKED) S-3 / S-6 — the organization's Aramo address, served by apps/ats-service
 // and reached on the Sign host through the narrow nginx exception
 // (/v1/tenant/subdomain only). Rides the workspace's `sign` session; the backend
 // authorizes by tenant:admin:profile and lets only the owner set it.

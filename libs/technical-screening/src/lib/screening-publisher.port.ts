@@ -1,5 +1,5 @@
 // TIP-E2E INC-3 — the outbound evidence-publication port (directive §3/§7).
-// apps/api binds the adapter. ATI-SEP-1 T10 WP1: the binding is ATS-local
+// apps/ats-service binds the adapter. ATI-SEP-1 T10 WP1: the binding is ATS-local
 // (ScreeningLocalPublisherAdapter — publication state only, no trust-ledger
 // write). Every argument comes from the PINNED publication intent.
 //

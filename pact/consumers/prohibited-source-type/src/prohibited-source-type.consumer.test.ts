@@ -8,7 +8,7 @@ const { like, uuid } = MatchersV3;
 // PR-14 §4.2 — Prohibited-source-type Pact consumer.
 //
 // Consumer:  prohibited-source-type   (R7 Layer-1 closed-enum tripwire)
-// Provider:  aramo-core                (apps/api per Architecture v2.2)
+// Provider:  aramo-core                (apps/ats-service per Architecture v2.2)
 //
 // What this test asserts:
 //   The closed @IsIn(INGESTION_SOURCES) enum on

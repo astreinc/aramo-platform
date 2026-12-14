@@ -7,7 +7,7 @@
 // row. libs/submittal must NOT reach into pipeline's schema directly (no
 // cross-schema SQL here, I1/boundary discipline); instead it depends on this
 // small, explicit, tenant-scoped read contract. The adapter is supplied by the
-// composition root (apps/api) over the authoritative Pipeline domain.
+// composition root (apps/ats-service) over the authoritative Pipeline domain.
 //
 // Fail-closed: a null result (pipeline absent / not in tenant / id mismatch) means
 // the caller MUST refuse the mutation — never a free pass.

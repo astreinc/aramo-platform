@@ -17,7 +17,7 @@ import {
 // shared constants + generic errorBody); domain views/constants stay here.
 //
 // Consumer:  ats-web     (browser/SPA; the only live FE — Lead ruling R1)
-// Provider:  aramo-core  (apps/api)
+// Provider:  aramo-core  (apps/ats-service)
 //
 // Scope (PC-1 Directive §2.3): the selection endpoints ats-web's
 // apiClient wrapper (apps/ats-web/src/selection/selection-api.ts)

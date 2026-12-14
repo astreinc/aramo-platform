@@ -3,7 +3,7 @@
   "$schema": "../../node_modules/nx/schemas/project-schema.json",
   "sourceRoot": "apps/home-web/src",
   "projectType": "application",
-  "tags": [],
+  "tags": ["scope:org"],
   "targets": {
     "build": {
       "executor": "@nx/vite:build",

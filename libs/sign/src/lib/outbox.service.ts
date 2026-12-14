@@ -14,7 +14,7 @@ import {
 // OutboxEvent row (durable, replayable); drain() publishes unpublished rows via
 // the EventPublisherPort and stamps published_at. Republish is idempotent: a
 // published row is never re-emitted, and the downstream consumer is itself
-// idempotent (apps/api DocumentIdempotencyService), so at-least-once delivery
+// idempotent (apps/ats-service DocumentIdempotencyService), so at-least-once delivery
 // never creates duplicate legal/evidence records.
 
 // A Prisma transaction client (or the base client) — the enqueue may run inside

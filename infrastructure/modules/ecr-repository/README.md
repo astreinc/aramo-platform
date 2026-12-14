@@ -8,7 +8,7 @@ precedent.
 ## Purpose
 
 Holds the production images the D1 Dockerfiles build
-(`apps/api/Dockerfile`, `apps/auth-service/Dockerfile`). The ECS task
+(`apps/ats-service/Dockerfile`, `apps/auth-service/Dockerfile`). The ECS task
 definitions reference `${repository_url}:<tag>` for the container image.
 
 - `scan_on_push = true` — CVE scan on every push.
@@ -51,6 +51,6 @@ module "ecr_api" {
 ```sh
 aws ecr get-login-password --region us-east-1 \
   | docker login --username AWS --password-stdin <account>.dkr.ecr.us-east-1.amazonaws.com
-docker build -f apps/api/Dockerfile -t <repository_url>:<tag> .
+docker build -f apps/ats-service/Dockerfile -t <repository_url>:<tag> .
 docker push <repository_url>:<tag>
 ```

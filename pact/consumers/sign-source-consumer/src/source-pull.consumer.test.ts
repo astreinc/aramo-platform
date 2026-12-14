@@ -11,14 +11,14 @@ import {
 const { like, regex } = MatchersV3;
 
 // DOC-4C (R1 seam C) — the source-document PULL sign-service performs against
-// apps/api to produce executed documents.
+// apps/ats-service to produce executed documents.
 //
 // Consumer:  sign-service   (apps/sign-service, DocumentSourceHttpAdapter →
 //                             GET /v1/documents/revisions/:id/source; E-Sign holds
 //                             no DocumentStoragePort and never touches the
 //                             documents schema — this authorized HTTP read is the
 //                             only bytes path).
-// Provider:  aramo-core      (apps/api, DocumentsEsignController).
+// Provider:  aramo-core      (apps/ats-service, DocumentsEsignController).
 //
 // Mirrors the EXACT request DocumentSourceHttpAdapter.getSourcePdf issues: GET
 // with a tenant_id query, signed with the shared ES-2 scheme (aramo-sign-s2s-v1:

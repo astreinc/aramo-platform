@@ -2311,7 +2311,7 @@ paths:
         '409':
           $ref: '#/components/responses/SkillProposalNotPending'
 
-  # ATI-SEP-1 A2 A-c (P1) — the platform-owned MatchingPolicy. Served by apps/api (nginx
+  # ATI-SEP-1 A2 A-c (P1) — the platform-owned MatchingPolicy. Served by apps/ats-service (nginx
   # routes /platform/matching-policy to api:3000).
   /platform/matching-policy:
     get:
@@ -4657,7 +4657,7 @@ paths:
           $ref: '#/components/responses/PlatformForbidden'
 
   # DOC-TEMPLATE-LIB-1 T-2 (§6.1, §8.1) — Aramo default document templates + the template
-  # variable catalog. Served by apps/api (nginx routes these two prefixes to api:3000).
+  # variable catalog. Served by apps/ats-service (nginx routes these two prefixes to api:3000).
   /platform/document-types:
     get:
       operationId: listPlatformDocumentTypes

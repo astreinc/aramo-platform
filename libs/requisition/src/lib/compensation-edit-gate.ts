@@ -34,7 +34,7 @@ import { assertScopedFieldGroupsPresent } from './field-group-edit-gate.js';
 // SCOPE-KEY DUPLICATION (load-bearing): the strings below MUST match
 // libs/field-masking COMPENSATION_EDIT_PAY/BILL constants verbatim.
 // libs/requisition does NOT import @aramo/field-masking — field-masking
-// is the TERMINAL lib, the dependency direction is apps/api →
+// is the TERMINAL lib, the dependency direction is apps/ats-service →
 // field-masking only (per libs/field-masking/src/index.ts). The
 // scope-key duplication mirrors the existing pattern in
 // libs/identity/src/lib/dto/scope.dto.ts (SEED_SCOPE_KEYS lists

@@ -31,9 +31,11 @@ export const DIGEST_REGEX = /^sha256:[0-9a-f]{64}$/;
 // ATI-SEP-1 T0 — sign-service (built by the matrix since DOC-3 deploys, previously missing
 // here) and talent-intelligence-service (ADR-0036) are governed artifacts too.
 export const REQUIRED_COMPONENTS = [
-  'api',
+  'ats-service',
   'auth-service',
   'nginx',
+  // Phase 3 (LOCKED) R-1 / D-b — the organization service image.
+  'org-service',
   'platform-admin',
   'sign-service',
   'talent-intelligence-service',
@@ -213,7 +215,7 @@ function selftest(): void {
   // missing component (drop nginx) → component-set-mismatch.
   const miss = { ...ok, artifacts: ok.artifacts.filter((a) => a.component !== 'nginx') };
   // duplicate component → duplicate-component.
-  const dup = { ...ok, artifacts: [...ok.artifacts, artifact('api')] };
+  const dup = { ...ok, artifacts: [...ok.artifacts, artifact('ats-service')] };
   // malformed digest.
   const badDigest = {
     ...ok,

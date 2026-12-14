@@ -70,7 +70,7 @@ export interface CompanyView {
   readonly address_provider_place_id: string | null;
   readonly address_provider: string | null;
 
-  // Company-Fields v1.1 — GATED commercial fields. The apps/api field-masking
+  // Company-Fields v1.1 — GATED commercial fields. The apps/ats-service field-masking
   // interceptor OMITS these keys (absent from JSON, not null) for actors
   // lacking company:read_commercial — hence optional here.
   readonly fee_model?: string | null;

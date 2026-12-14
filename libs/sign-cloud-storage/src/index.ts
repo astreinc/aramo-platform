@@ -28,7 +28,8 @@ export {
   type TokenSet,
 } from './lib/oauth.js';
 export { GoogleDriveClient, driveLiteral } from './lib/google-drive.client.js';
-export { OneDriveClient } from './lib/onedrive.client.js';
+export { OneDriveClient, ME_DRIVE, driveBaseUrl, type OneDriveBase } from './lib/onedrive.client.js';
+export { listSiteLibraries, sharePointLibraryClient, type SharePointLibrary } from './lib/sharepoint.js';
 export { DropboxClient, dropboxArg } from './lib/dropbox.client.js';
 export { BoxClient, numberedName } from './lib/box.client.js';
 export { extensionOf } from './lib/http.js';

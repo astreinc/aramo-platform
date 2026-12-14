@@ -1,0 +1,675 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import type { AddressInfo } from 'node:net';
+import { generateKeyPairSync } from 'node:crypto';
+
+import {
+  PostgreSqlContainer,
+  type StartedPostgreSqlContainer,
+} from '@testcontainers/postgresql';
+import { Test, type TestingModule } from '@nestjs/testing';
+import { ValidationPipe, type INestApplication } from '@nestjs/common';
+import cookieParser from 'cookie-parser';
+import { Client } from 'pg';
+import { Verifier } from '@pact-foundation/pact';
+import { afterAll, beforeAll, describe, it } from 'vitest';
+import {
+  exportSPKI,
+  generateKeyPair,
+  SignJWT,
+  type CryptoKey,
+  type KeyObject,
+} from 'jose';
+import { AppModule, ORG_MICROSOFT_APP_CREDENTIAL_SOURCE, ORG_MICROSOFT_FETCH } from '@aramo/org-service';
+import { EFFECTIVE_AUTHORIZATION_RESOLVER } from '@aramo/auth';
+// PC-7c — Symbol()-keyed ports the tenant-user lifecycle injects. Overriding a
+// Symbol token requires the token itself (Gate-5 eslint amendment). MAILER_PORT
+// is a plain string ('MAILER_PORT'), overridden by string literal below.
+import { TENANT_COGNITO_PORT, AUDIT_FINANCIALS_GATE } from '@aramo/identity';
+import {
+  ORG_S2S_SECRET_ENV,
+  ORG_S2S_SIGNATURE_HEADER,
+  ORG_S2S_TIMESTAMP_HEADER,
+  signOrgServiceRequest,
+} from '@aramo/org-connections';
+
+import { PactConfigurableResolver } from './auth-helpers.js';
+import {
+  ATSW_EDGE_ID,
+  ATSW_ITEAM_ID,
+  ATSW_MEMBERSHIP_ID,
+  ATSW_OTHER_TENANT_ID,
+  ATSW_ROLE_ID,
+  ATSW_SITE_CHILD_ID,
+  ATSW_SITE_ID,
+  ATSW_SITE_INACTIVE_ID,
+  ATSW_TMEMBER_ID,
+  ATSW_USER_A,
+  ATSW_USER_B,
+  PACT_TENANT_ID,
+  backfillActiveTenant,
+  orgAdminSharedStateHandlers,
+  resetOrgAdminRows,
+  seedAtsWebIdentityAuditEvent,
+  seedAtsWebIdentityTeam,
+  seedAtsWebInvitation,
+  seedAtsWebManagementEdge,
+  seedAtsWebMembership,
+  seedAtsWebRole,
+  seedAtsWebSite,
+  seedAtsWebTeamMembership,
+  seedAtsWebTenant,
+  seedAtsWebUser,
+} from './support/org-admin-fixtures.js';
+
+// Aramo-Org-Microsoft-SharePoint-Phase-3-Directive-v1_0-LOCKED §0A M-8 — provider verification
+// for apps/org-service (provider name `aramo-org-service`).
+//
+// The organization administration routes moved, behaviour-identical, from apps/ats-service to
+// apps/org-service (M-1 … M-7): /v1/tenant/users*, /v1/tenant/domain-verification*,
+// /v1/domain-verification/delegate*, /v1/tenant/subdomain*, /v1/tenant/profile,
+// /v1/tenant/sites*, /v1/tenant/roles-catalog, /v1/tenant/audit-events, /v1/teams (identity teams
+// + members), /v1/management/edges*, POST /v1/invitations/accept. The ats-web interactions for
+// those routes moved from ats-web-aramo-core.json (verify-api.ts) to
+// ats-web-aramo-org-service.json, verified HERE against org-service's AppModule.
+//
+// Booted the SAME way verify-api.ts boots ats-service's AppModule: a Postgres 17 testcontainer,
+// raw-SQL migrations, an inline RS256 recruiter JWT under the production issuer, the version-keyed
+// PactConfigurableResolver over EFFECTIVE_AUTHORIZATION_RESOLVER, the same deterministic
+// tenant-user lifecycle fakes (Cognito, financials-audit gate, mailer), the same requestFilter
+// (cookie → real JWT; write-freeze ACTIVE-tenant backfill). State handlers for these
+// interactions moved here from verify-api.ts; the two states both pacts use and every seed
+// helper live in ./support/org-admin-fixtures.ts (no copy-paste).
+//
+// The financials-audit gate is faked here exactly as verify-api.ts faked it before the move
+// (gated-ON). The real gate is now an HTTP read of ats-service (aramo-org-s2s-v1); that read is
+// its own contract — consumer org-service → provider aramo-core
+// (pact/consumers/org-ats-settings), verified by verify-api.ts.
+
+type SignKey = CryptoKey | KeyObject;
+
+const ROOT = resolve(__dirname, '../../..');
+
+// The org-service schema footprint: the FULL identity chain (the Prisma Tenant/User clients
+// SELECT every column, so every column migration must apply) + the entitlement chain
+// (@RequireCapability('core'/'ats') reads TenantEntitlement). Same files, same order as the
+// identity + entitlement entries verify-api.ts applies (the engineering-law registration point
+// for returned-shape migrations stays verify-api.ts); a new identity/entitlement migration that
+// changes a returned shape is registered in BOTH lists.
+const ORG_SERVICE_MIGRATIONS = [
+  'libs/entitlement/prisma/migrations/20260601120000_init_entitlement_model/migration.sql',
+  'libs/entitlement/prisma/migrations/20260923173000_add_esign_capability/migration.sql',
+  'libs/entitlement/prisma/migrations/20261020130000_sign_naming_capability/migration.sql',
+  'libs/entitlement/prisma/migrations/20261024150000_add_intelligence_capability/migration.sql',
+  'libs/entitlement/prisma/migrations/20261026000000_ccp_a7_entitlement_revoke_provenance/migration.sql',
+  'libs/identity/prisma/migrations/20260512000000_init_identity_model/migration.sql',
+  'libs/identity/prisma/migrations/20260601000000_add_site_axis/migration.sql',
+  'libs/identity/prisma/migrations/20260604000000_add_authz_team_models/migration.sql',
+  'libs/identity/prisma/migrations/20260619000000_add_tenant_profile/migration.sql',
+  'libs/identity/prisma/migrations/20260620000000_add_site_hierarchy/migration.sql',
+  'libs/identity/prisma/migrations/20260624000000_add_invitation_and_invite_status/migration.sql',
+  'libs/identity/prisma/migrations/20260625000000_add_tenant_allowed_domain/migration.sql',
+  'libs/identity/prisma/migrations/20260626000000_add_tenant_domain_verification/migration.sql',
+  'libs/identity/prisma/migrations/20260626120000_add_tenant_slug/migration.sql',
+  'libs/identity/prisma/migrations/20260627000000_add_tenant_identity_provider/migration.sql',
+  'libs/identity/prisma/migrations/20260709130000_add_tenant_lifecycle_status/migration.sql',
+  'libs/identity/prisma/migrations/20260901000000_hf_auth_1_authorization_version/migration.sql',
+  'libs/identity/prisma/migrations/20261015000000_ic1_user_tenant_owner_expand/migration.sql',
+  'libs/identity/prisma/migrations/20261015000001_ic1_user_tenant_owner_backfill/migration.sql',
+  'libs/identity/prisma/migrations/20261016000000_ic1_user_tenant_cardinality/migration.sql',
+  'libs/identity/prisma/migrations/20261016000001_ic1_user_tenant_immutable/migration.sql',
+  'libs/identity/prisma/migrations/20261015000002_ic4_tenant_kind/migration.sql',
+  'libs/identity/prisma/migrations/20261022100000_sign_signup_org_details/migration.sql',
+  'libs/identity/prisma/migrations/20261022110000_domain_enforcement_p3/migration.sql',
+  'libs/identity/prisma/migrations/20261210120000_phone_at_signup/migration.sql',
+  // Phase 3b R-2 — org-service's own schema (the sign-org-token interactions read it).
+  'libs/org-connections-store/prisma/migrations/20261214120000_org_integration_microsoft/migration.sql',
+  // Amendment A1-1 — the CONSENT_PROOF state kind.
+  'libs/org-connections-store/prisma/migrations/20261214130000_org_integration_consent_proof/migration.sql',
+].map((p) => resolve(ROOT, p));
+
+const ATS_WEB_ORG_PACT = resolve(ROOT, 'pact/pacts/ats-web-aramo-org-service.json');
+// Phase 3b R-4 — consumer sign-service (pact/consumers/sign-org-token) → POST
+// /internal/org/microsoft/token. The tenants the consumer addresses (its SIGN_ORG_TOKEN_TENANTS).
+const SIGN_ORG_TOKEN_PACT = resolve(ROOT, 'pact/pacts/sign-service-aramo-org-service.json');
+const SOT_CONNECTED = '22222222-2222-7222-8222-222222222201';
+const SOT_SIGN_OFF = '22222222-2222-7222-8222-222222222202';
+const SOT_MS_TENANT = '72f988bf-86f1-41af-91ab-2d7cd011db47';
+// TEST-ONLY aramo-org-s2s-v1 key — matches the consumer's signing secret; the requestFilter re-signs
+// each replayed token request with it (the verify-api.ts org-ats-settings precedent).
+const PACT_ORG_S2S_SECRET = 'pact-test-org-s2s-secret';
+
+// Same issuer / audience / recruiter principal as verify-api.ts.
+const ISSUER = 'Aramo Core Auth';
+const AUDIENCE = 'aramo-pact-provider-api-audience';
+const ALG = 'RS256';
+const RECRUITER_ID = '00000000-0000-0000-0000-0000000000bb';
+
+describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
+  'pact provider verification — aramo-org-service (apps/org-service)',
+  () => {
+    let container: StartedPostgreSqlContainer;
+    let app: INestApplication;
+    let module: TestingModule;
+    let port = 0;
+    let savedEnv: Partial<Record<string, string | undefined>> = {};
+    let accessJwt: string;
+    // HF-AUTH-1 — the version-keyed configurable resolver bound over AppModule (MODE A).
+    const pactAuthzResolver = new PactConfigurableResolver();
+    // Assigned in beforeAll before any state handler runs.
+    let dbUrl = '';
+
+    async function withClient<T>(fn: (c: Client) => Promise<T>): Promise<T> {
+      const c = new Client({ connectionString: dbUrl });
+      await c.connect();
+      try {
+        return await fn(c);
+      } finally {
+        await c.end();
+      }
+    }
+
+    // Phase 3b — org_integration rows for the sign-org-token interactions.
+    async function resetOrgIntegration(c: Client): Promise<void> {
+      await c.query('DELETE FROM org_integration."SharePointSite"');
+      await c.query('DELETE FROM org_integration."MicrosoftOAuthState"');
+      await c.query('DELETE FROM org_integration."MicrosoftConnection"');
+    }
+    async function seedMicrosoftConnection(c: Client, tenantId: string, signEnabled: boolean): Promise<void> {
+      await c.query(
+        `INSERT INTO org_integration."MicrosoftConnection"
+           (id, tenant_id, ms_tenant_id, status, app, sign_enabled, consented_at, updated_at)
+         VALUES (gen_random_uuid(), $1::uuid, $2, 'CONNECTED', 'aramo', $3, NOW(), NOW())`,
+        [tenantId, SOT_MS_TENANT, signEnabled],
+      );
+    }
+
+    // Every interaction starts from an empty organization floor (the identity rows the states
+    // seed); entitlements seeded in beforeAll persist.
+    async function resetAllRows(c: Client): Promise<void> {
+      await resetOrgAdminRows(c);
+    }
+
+    beforeAll(async () => {
+      container = await new PostgreSqlContainer('postgres:17').start();
+      const url = container.getConnectionUri();
+      dbUrl = url;
+
+      // pg's Client.query() accepts multi-statement strings (simple query protocol), so each
+      // migration file is applied whole (dollar-quoted PL/pgSQL bodies stay intact).
+      const setup = new Client({ connectionString: url });
+      await setup.connect();
+      for (const migrationPath of ORG_SERVICE_MIGRATIONS) {
+        await setup.query(readFileSync(migrationPath, 'utf8'));
+      }
+      // PC-4 / PC-4b — the 'ats' (identity teams, @RequireCapability('ats')) and 'core'
+      // (every other organization controller, @RequireCapability('core')) capabilities so the
+      // verifier tenant traverses EntitlementGuard — the same rows verify-api.ts seeds.
+      for (const capability of ['ats', 'core']) {
+        await setup.query(
+          `INSERT INTO entitlement."TenantEntitlement" (tenant_id, capability, granted_source)
+           VALUES ($1::uuid, $2, 'PROVISIONING') ON CONFLICT DO NOTHING`,
+          [PACT_TENANT_ID, capability],
+        );
+      }
+      await setup.end();
+
+      const kp = await generateKeyPair(ALG);
+      const publicPem = await exportSPKI(kp.publicKey as never);
+      const privateKey: SignKey = kp.privateKey as SignKey;
+
+      savedEnv = {
+        DATABASE_URL: process.env['DATABASE_URL'],
+        AUTH_AUDIENCE: process.env['AUTH_AUDIENCE'],
+        AUTH_PUBLIC_KEY: process.env['AUTH_PUBLIC_KEY'],
+        MAILER_PROVIDER: process.env['MAILER_PROVIDER'],
+        [ORG_S2S_SECRET_ENV]: process.env[ORG_S2S_SECRET_ENV],
+        ORG_MICROSOFT_ENABLED: process.env['ORG_MICROSOFT_ENABLED'],
+        ORG_MICROSOFT_CLIENT_ID: process.env['ORG_MICROSOFT_CLIENT_ID'],
+      };
+      process.env['DATABASE_URL'] = url;
+      process.env['AUTH_AUDIENCE'] = AUDIENCE;
+      process.env['AUTH_PUBLIC_KEY'] = publicPem;
+      // TR-3 B2 — pin the STUB mailer (MailerModule's MAILER_PORT factory reads it at binding;
+      // the value is overridden below anyway).
+      process.env['MAILER_PROVIDER'] = 'stub';
+      // Phase 3b R-4 / R-8 — the token endpoint: switch on, a test client id, the TEST-ONLY S2S key.
+      process.env[ORG_S2S_SECRET_ENV] = PACT_ORG_S2S_SECRET;
+      process.env['ORG_MICROSOFT_ENABLED'] = '1';
+      process.env['ORG_MICROSOFT_CLIENT_ID'] = '11111111-2222-3333-4444-555555555555';
+
+      // The recruiter session carries the organization-route scopes the ats-web recruiter token
+      // carried in verify-api.ts (PC-7b settings surface, PC-7c identity-admin, team:manage) plus
+      // the compensation:view:* set (the audit-events view masks setting values by viewer scope).
+      accessJwt = await new SignJWT({
+        sub: RECRUITER_ID,
+        consumer_type: 'recruiter',
+        actor_kind: 'user',
+        tenant_id: PACT_TENANT_ID,
+        // HF-AUTH-1 — server-resolved scopes; the token carries this grant's version.
+        authz_version: pactAuthzResolver.grant(PACT_TENANT_ID, RECRUITER_ID, [
+          // PC-7b — settings surface (tenant profile/roles/audit/domain/sites).
+          'tenant:admin:settings',
+          'tenant:admin:profile',
+          'tenant:admin:user-manage',
+          'audit:read',
+          'tenant:admin:domain',
+          'tenant:admin:sites',
+          // PC-7c — identity-admin (tenant-users directory + management edges + teams).
+          'tenant:user:read:directory',
+          'tenant:user:read:assignable',
+          'org:manage',
+          'team:manage',
+          'compensation:view:pay',
+          'compensation:view:bill',
+          'compensation:view:revenue',
+          'compensation:view:spread:amount',
+          'compensation:view:spread:percent',
+          'compensation:view:margin:percent',
+        ]),
+      })
+        .setProtectedHeader({ alg: ALG })
+        .setIssuedAt()
+        .setIssuer(ISSUER)
+        .setAudience(AUDIENCE)
+        .setExpirationTime('1h')
+        .sign(privateKey);
+
+      // PC-7c — tenant-user lifecycle backends (deterministic; controllers + DB stay
+      // live-verified). Cognito adminCreateUser returns a fixed sub; disable/enable/delete are
+      // void. audit-gate pins the gated-ON shapes (isFinancialsAuditEnabled → true). MAILER_PORT
+      // (string token) send returns a fixed message_id. Same values as verify-api.ts used.
+      const mockTenantCognito = {
+        adminCreateUser: async () => ({
+          cognito_sub: '00000000-0000-7000-8000-c09000000001',
+        }),
+        adminDeleteUser: async () => undefined,
+        adminDisableUser: async () => undefined,
+        adminEnableUser: async () => undefined,
+      };
+      const mockAuditFinancialsGate = {
+        isFinancialsAuditEnabled: async () => true,
+      };
+      const mockMailer = {
+        send: async () => ({ message_id: 'pact-mock-message-id' }),
+      };
+      // Phase 3b — nothing reaches Microsoft or Secrets Manager: the Graph token endpoint answers a
+      // fixed app-only token, and the "Aramo" app credential is a key generated for this run.
+      const mockMicrosoftFetch = async (url: string) => ({
+        ok: url.startsWith('https://login.microsoftonline.com/'),
+        status: url.startsWith('https://login.microsoftonline.com/') ? 200 : 599,
+        json: async () => ({ access_token: 'eyJ0eXAiOiJKV1QifQ.pact.token', expires_in: 3600, token_type: 'Bearer' }),
+      });
+      const testKey = generateKeyPairSync('rsa', { modulusLength: 2048, privateKeyEncoding: { type: 'pkcs8', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } }).privateKey;
+      const mockMicrosoftCredential = {
+        get: async () => ({ private_key_pem: testKey, x5t: Buffer.from('ab'.repeat(20), 'hex').toString('base64url') }),
+      };
+
+      module = await Test.createTestingModule({
+        imports: [AppModule],
+      })
+        .overrideProvider(TENANT_COGNITO_PORT)
+        .useValue(mockTenantCognito)
+        .overrideProvider(AUDIT_FINANCIALS_GATE)
+        .useValue(mockAuditFinancialsGate)
+        .overrideProvider('MAILER_PORT')
+        .useValue(mockMailer)
+        .overrideProvider(ORG_MICROSOFT_FETCH)
+        .useValue(mockMicrosoftFetch)
+        .overrideProvider(ORG_MICROSOFT_APP_CREDENTIAL_SOURCE)
+        .useValue(mockMicrosoftCredential)
+        // HF-AUTH-1 — bind the version-keyed configurable resolver (MODE A).
+        .overrideProvider(EFFECTIVE_AUTHORIZATION_RESOLVER)
+        .useValue(pactAuthzResolver)
+        .compile();
+
+      app = module.createNestApplication();
+      // Mirror apps/org-service/src/main.ts: cookieParser() before ValidationPipe so
+      // JwtAuthGuard sees request.cookies and class-validator runs with the production
+      // whitelist + transform settings.
+      app.use(cookieParser());
+      app.useGlobalPipes(
+        new ValidationPipe({
+          whitelist: true,
+          forbidNonWhitelisted: true,
+          transform: true,
+        }),
+      );
+      await app.init();
+      const server = await app.listen(0);
+      const address = server.address() as AddressInfo;
+      port = address.port;
+    }, 180_000);
+
+    afterAll(async () => {
+      await app?.close();
+      await container?.stop();
+      for (const [k, v] of Object.entries(savedEnv)) {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      }
+    }, 60_000);
+
+    // State handlers for ats-web-aramo-org-service.json (moved from verify-api.ts).
+    const stateHandlers: Record<string, () => Promise<void>> = {
+      // The two states interactions in both pacts use (shared module).
+      ...orgAdminSharedStateHandlers({ withClient, resetAllRows }),
+
+      // ===============================================================
+      // Phase 3b R-4 — sign-org-token (sign-service → POST /internal/org/microsoft/token).
+      // ===============================================================
+      'an organization has a connected Microsoft 365 with Sign enabled': async () => {
+        await withClient(async (c) => {
+          await resetOrgIntegration(c);
+          await seedMicrosoftConnection(c, SOT_CONNECTED, true);
+        });
+      },
+      'an organization has a connected Microsoft 365 with Sign not enabled': async () => {
+        await withClient(async (c) => {
+          await resetOrgIntegration(c);
+          await seedMicrosoftConnection(c, SOT_SIGN_OFF, false);
+        });
+      },
+      'an organization has no Microsoft 365 connection': async () => {
+        await withClient((c) => resetOrgIntegration(c));
+      },
+
+      // ===============================================================
+      // PC-7b — settings surface (tenant profile/roles/audit/domain/sites).
+      // @RequireCapability('core') + tenant:admin:* scopes.
+      // ===============================================================
+      'an ats-web admin and an allowed domain exist': async () => {
+        await withClient(async (c) => {
+          await resetAllRows(c);
+          await seedAtsWebTenant(c, { allowedDomain: 'astre.example' });
+        });
+      },
+      'an ats-web admin and audit events exist': async () => {
+        await withClient(async (c) => {
+          await resetAllRows(c);
+          await seedAtsWebTenant(c);
+          await seedAtsWebIdentityAuditEvent(c, {
+            id: '00000000-0000-7000-8000-a0d100000001',
+            eventType: 'tenant.setting.updated',
+            subjectId: '00000000-0000-7000-8000-000000000abc',
+            createdAt: '2026-05-01T00:00:00.000Z',
+          });
+          await seedAtsWebIdentityAuditEvent(c, {
+            id: '00000000-0000-7000-8000-a0d100000002',
+            eventType: 'tenant.site.created',
+            subjectId: ATSW_SITE_ID,
+            createdAt: '2026-05-02T00:00:00.000Z',
+          });
+        });
+      },
+      'an ats-web admin and a site exist': async () => {
+        await withClient(async (c) => {
+          await resetAllRows(c);
+          await seedAtsWebTenant(c);
+          await seedAtsWebSite(c, { id: ATSW_SITE_ID, name: 'Headquarters' });
+        });
+      },
+      'an ats-web admin and an inactive site exist': async () => {
+        await withClient(async (c) => {
+          await resetAllRows(c);
+          await seedAtsWebTenant(c);
+          await seedAtsWebSite(c, {
+            id: ATSW_SITE_INACTIVE_ID,
+            name: 'Closed Office',
+            isActive: false,
+          });
+        });
+      },
+      'an ats-web admin and a site with a child exist': async () => {
+        await withClient(async (c) => {
+          await resetAllRows(c);
+          await seedAtsWebTenant(c);
+          await seedAtsWebSite(c, { id: ATSW_SITE_ID, name: 'Headquarters' });
+          await seedAtsWebSite(c, {
+            id: ATSW_SITE_CHILD_ID,
+            name: 'West Wing',
+            parentSiteId: ATSW_SITE_ID,
+          });
+        });
+      },
+
+      // ===============================================================
+      // PC-7c — identity-admin (tenant-users / teams / management-edges).
+      // ===============================================================
+      'an ats-web admin can invite a tenant user': async () => {
+        await withClient(async (c) => {
+          await resetAllRows(c);
+          await seedAtsWebTenant(c);
+          await seedAtsWebRole(c, { id: ATSW_ROLE_ID, key: 'recruiter' });
+        });
+      },
+      // IC-1 PR-1 (Amendment A1 §4) — the invited email already belongs to a
+      // User whose single membership is in a DIFFERENT tenant. The provider
+      // must refuse with the governed 409 EMAIL_UNAVAILABLE (details {}).
+      'an ats-web admin and a user owned by another tenant exist': async () => {
+        await withClient(async (c) => {
+          await resetAllRows(c);
+          await seedAtsWebTenant(c);
+          await seedAtsWebRole(c, { id: ATSW_ROLE_ID, key: 'recruiter' });
+          await c.query(
+            `INSERT INTO identity."Tenant" (id, name, updated_at)
+             VALUES ($1,'Other Co',NOW()) ON CONFLICT (id) DO NOTHING`,
+            [ATSW_OTHER_TENANT_ID],
+          );
+          await seedAtsWebUser(c, {
+            id: ATSW_USER_B,
+            email: 'owned.elsewhere@other.example',
+            displayName: 'Owned Elsewhere',
+            tenantId: ATSW_OTHER_TENANT_ID,
+          });
+          await c.query(
+            `INSERT INTO identity."UserTenantMembership"
+               (id, user_id, tenant_id, is_active, invite_status, updated_at)
+             VALUES ($1,$2,$3,true,'ACTIVE',NOW()) ON CONFLICT (id) DO NOTHING`,
+            ['00000000-0000-7000-8000-33b000000002', ATSW_USER_B, ATSW_OTHER_TENANT_ID],
+          );
+        });
+      },
+      'an ats-web admin and an inactive tenant user exist': async () => {
+        await withClient(async (c) => {
+          await resetAllRows(c);
+          await seedAtsWebTenant(c);
+          await seedAtsWebUser(c, { id: ATSW_USER_A, email: 'ada@astre.example', displayName: 'Ada Lovelace' });
+          await seedAtsWebMembership(c, { id: ATSW_MEMBERSHIP_ID, userId: ATSW_USER_A, isActive: false });
+        });
+      },
+      'an ats-web admin and a pending-invite tenant user exist': async () => {
+        await withClient(async (c) => {
+          await resetAllRows(c);
+          await seedAtsWebTenant(c);
+          await seedAtsWebUser(c, { id: ATSW_USER_A, email: 'ada@astre.example', displayName: 'Ada Lovelace' });
+          await seedAtsWebMembership(c, {
+            id: ATSW_MEMBERSHIP_ID,
+            userId: ATSW_USER_A,
+            isActive: true,
+            inviteStatus: 'INVITED',
+          });
+          await seedAtsWebInvitation(c, {
+            id: '00000000-0000-7000-8000-19f100000001',
+            userId: ATSW_USER_A,
+            membershipId: ATSW_MEMBERSHIP_ID,
+            tokenHash: 'pact-invite-token-hash-pending',
+          });
+        });
+      },
+      'an ats-web admin and a failed-invite tenant user exist': async () => {
+        await withClient(async (c) => {
+          await resetAllRows(c);
+          await seedAtsWebTenant(c);
+          await seedAtsWebUser(c, { id: ATSW_USER_A, email: 'ada@astre.example', displayName: 'Ada Lovelace' });
+          await seedAtsWebMembership(c, {
+            id: ATSW_MEMBERSHIP_ID,
+            userId: ATSW_USER_A,
+            isActive: true,
+            inviteStatus: 'FAILED',
+          });
+          await seedAtsWebInvitation(c, {
+            id: '00000000-0000-7000-8000-19f100000002',
+            userId: ATSW_USER_A,
+            membershipId: ATSW_MEMBERSHIP_ID,
+            tokenHash: 'pact-invite-token-hash-failed',
+          });
+        });
+      },
+      'an ats-web admin and two users exist': async () => {
+        await withClient(async (c) => {
+          await resetAllRows(c);
+          await seedAtsWebTenant(c);
+          await seedAtsWebUser(c, { id: ATSW_USER_A, email: 'ada@astre.example', displayName: 'Ada Lovelace' });
+          await seedAtsWebUser(c, { id: ATSW_USER_B, email: 'grace@astre.example', displayName: 'Grace Hopper' });
+        });
+      },
+      'an ats-web admin and a management edge exist': async () => {
+        await withClient(async (c) => {
+          await resetAllRows(c);
+          await seedAtsWebTenant(c);
+          await seedAtsWebUser(c, { id: ATSW_USER_A, email: 'ada@astre.example', displayName: 'Ada Lovelace' });
+          await seedAtsWebUser(c, { id: ATSW_USER_B, email: 'grace@astre.example', displayName: 'Grace Hopper' });
+          await seedAtsWebManagementEdge(c, { id: ATSW_EDGE_ID, managerUserId: ATSW_USER_A, reportUserId: ATSW_USER_B });
+        });
+      },
+      'an ats-web admin and a team exist': async () => {
+        await withClient(async (c) => {
+          await resetAllRows(c);
+          await seedAtsWebTenant(c);
+          await seedAtsWebUser(c, { id: ATSW_USER_A, email: 'ada@astre.example', displayName: 'Ada Lovelace' });
+          await seedAtsWebUser(c, { id: ATSW_USER_B, email: 'grace@astre.example', displayName: 'Grace Hopper' });
+          await seedAtsWebIdentityTeam(c, { id: ATSW_ITEAM_ID, name: 'Alpha Pod', ownerUserId: ATSW_USER_A });
+        });
+      },
+      'an ats-web admin and a team with a member exist': async () => {
+        await withClient(async (c) => {
+          await resetAllRows(c);
+          await seedAtsWebTenant(c);
+          await seedAtsWebUser(c, { id: ATSW_USER_A, email: 'ada@astre.example', displayName: 'Ada Lovelace' });
+          await seedAtsWebUser(c, { id: ATSW_USER_B, email: 'grace@astre.example', displayName: 'Grace Hopper' });
+          await seedAtsWebIdentityTeam(c, { id: ATSW_ITEAM_ID, name: 'Alpha Pod', ownerUserId: ATSW_USER_A });
+          await seedAtsWebTeamMembership(c, { id: ATSW_TMEMBER_ID, teamId: ATSW_ITEAM_ID, userId: ATSW_USER_B });
+        });
+      },
+
+      // ===============================================================
+      // PC-7d — POST /v1/invitations/accept: PUBLIC (no guard, no cookie).
+      // ===============================================================
+
+      // Invitation-accept happy — a pending INVITED membership + an unconsumed
+      // invitation whose token_hash = sha256(the consumer's raw token).base64url.
+      'an ats-web pending invitation with a known token exists': async () => {
+        await withClient(async (c) => {
+          await resetAllRows(c);
+          await seedAtsWebTenant(c);
+          await seedAtsWebUser(c, { id: ATSW_USER_A, email: 'newhire@astre.example', displayName: 'New Hire' });
+          await seedAtsWebMembership(c, {
+            id: ATSW_MEMBERSHIP_ID,
+            userId: ATSW_USER_A,
+            isActive: true,
+            inviteStatus: 'INVITED',
+          });
+          const { createHash } =
+            require('node:crypto') as typeof import('node:crypto');
+          await seedAtsWebInvitation(c, {
+            id: '00000000-0000-7000-8000-19f100000010',
+            userId: ATSW_USER_A,
+            membershipId: ATSW_MEMBERSHIP_ID,
+            tokenHash: createHash('sha256').update('pact-accept-raw-token').digest('base64url'),
+          });
+        });
+      },
+
+      // Invitation-accept invalid — an empty Invitation table: any token misses
+      // the hash lookup → 400 VALIDATION_ERROR details.reason = 'invalid_token'.
+      'no ats-web invitation matches the token': async () => {
+        await withClient(async (c) => {
+          await resetAllRows(c);
+          await seedAtsWebTenant(c);
+        });
+      },
+
+      // Invitation-accept expired — an unconsumed invitation past expires_at →
+      // 400 VALIDATION_ERROR details.reason = 'expired'.
+      'an ats-web expired invitation with a known token exists': async () => {
+        await withClient(async (c) => {
+          await resetAllRows(c);
+          await seedAtsWebTenant(c);
+          await seedAtsWebUser(c, { id: ATSW_USER_A, email: 'newhire@astre.example', displayName: 'New Hire' });
+          await seedAtsWebMembership(c, {
+            id: ATSW_MEMBERSHIP_ID,
+            userId: ATSW_USER_A,
+            isActive: true,
+            inviteStatus: 'INVITED',
+          });
+          const { createHash } =
+            require('node:crypto') as typeof import('node:crypto');
+          await seedAtsWebInvitation(c, {
+            id: '00000000-0000-7000-8000-19f100000011',
+            userId: ATSW_USER_A,
+            membershipId: ATSW_MEMBERSHIP_ID,
+            tokenHash: createHash('sha256').update('pact-expired-raw-token').digest('base64url'),
+            expired: true,
+          });
+        });
+      },
+    };
+
+    // Request filter — the verify-api.ts ats-web branch: rewrite the literal fake access cookie
+    // ats-web ships (`Cookie: aramo_access_token=eyJfake.access.token`) to the production-issuer
+    // JWT. Interactions with NO Cookie header (the PUBLIC invitation accept) pass through.
+    async function requestFilter(
+      req: { headers: Record<string, string | string[] | undefined> },
+      _res: unknown,
+      next: () => void,
+    ): Promise<void> {
+      // Inc-3 PR-3.7 — runs AFTER the state handler's own seeds: backfills an ACTIVE tenant
+      // ONLY when the interaction seeded none, so the TenantWriteFreezeInterceptor never
+      // fails a mutation closed on a missing tenant.
+      try {
+        await withClient((client) => backfillActiveTenant(client));
+      } catch {
+        // best-effort; a read interaction that never touches identity.Tenant is
+        // unaffected either way.
+      }
+      // Phase 3b R-4 — the recorded aramo-org-s2s-v1 signature is dynamic: re-sign method + path +
+      // query (body_sha256 stays the recorded, deterministic digest) with the TEST-ONLY key, then
+      // the STRICT production OrgS2sRequestGuard and the digest check verify it unchanged.
+      const r = req as unknown as { method: string; url: string };
+      if (req.headers[ORG_S2S_SIGNATURE_HEADER] !== undefined) {
+        const resigned = signOrgServiceRequest({
+          method: r.method,
+          url: `http://pact-provider${r.url}`,
+          secret: PACT_ORG_S2S_SECRET,
+          nowSec: Math.floor(Date.now() / 1000),
+        });
+        req.headers[ORG_S2S_TIMESTAMP_HEADER] = resigned[ORG_S2S_TIMESTAMP_HEADER];
+        req.headers[ORG_S2S_SIGNATURE_HEADER] = resigned[ORG_S2S_SIGNATURE_HEADER];
+      }
+      const cookieHeader = req.headers['cookie'] ?? req.headers['Cookie'];
+      if (
+        typeof cookieHeader === 'string' &&
+        cookieHeader.includes('aramo_access_token=')
+      ) {
+        req.headers['cookie'] = `aramo_access_token=${accessJwt}`;
+      }
+      next();
+    }
+
+    it(
+      'verifies all interactions from the 2 aramo-org-service pacts (ats-web, sign-org-token)',
+      async () => {
+        const verifier = new Verifier({
+          providerBaseUrl: `http://127.0.0.1:${port}`,
+          pactUrls: [ATS_WEB_ORG_PACT, SIGN_ORG_TOKEN_PACT],
+          stateHandlers,
+          requestFilter: requestFilter as never,
+          logLevel: 'warn',
+        });
+        await verifier.verifyProvider();
+      },
+      600_000,
+    );
+  },
+);

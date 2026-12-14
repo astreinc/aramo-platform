@@ -4,7 +4,7 @@ import type { AuthContextType } from '@aramo/auth';
 // CONSENT-RECRUITER-CREATE-DEFAULT-1 (Amendment v1.0 LOCKED) — the dependency-
 // inversion PORT through which the recruiter Talent-create paths record the
 // at-create contact-consent default (email + phone). §6: NO new nx edge —
-// libs/talent-record never imports @aramo/consent; apps/api binds this STRING
+// libs/talent-record never imports @aramo/consent; apps/ats-service binds this STRING
 // token to an adapter over ConsentService (mirrors RESUME_ATTACHMENT_RESOLVER: a
 // string token, not a bare class, avoids the non-strict app.get collision trap).
 //

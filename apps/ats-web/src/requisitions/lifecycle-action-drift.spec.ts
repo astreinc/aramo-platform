@@ -7,9 +7,9 @@ import { lifecycleActionsFor, type LifecycleActionId } from './approval-affordan
 import { RECRUITING_STATUS_VALUES, type RecruitingStatus } from './types';
 
 // L1-E lifecycle-action DRIFT spec (the recruiting-status-drift.spec.ts fs-read
-// precedent — apps/ats-web CANNOT import @aramo/requisition or apps/api, a
+// precedent — apps/ats-web CANNOT import @aramo/requisition or apps/ats-service, a
 // forbidden domain edge). The authoritative per-status legality is the BE
-// TRANSITION_MATRIX (apps/api/src/policy/requisition-lifecycle.package.ts) and
+// TRANSITION_MATRIX (apps/ats-service/src/policy/requisition-lifecycle.package.ts) and
 // the targets are ACTION_TARGET_STATUS (libs/requisition/.../requisition-
 // transitions.ts). This spec reads BOTH as TEXT and asserts the FE named-action
 // table equals them, so a future BE matrix/target change fails HERE, not silently
@@ -17,7 +17,7 @@ import { RECRUITING_STATUS_VALUES, type RecruitingStatus } from './types';
 
 const BE_MATRIX_SOURCE = resolve(
   __dirname,
-  '../../../../apps/api/src/policy/requisition-lifecycle.package.ts',
+  '../../../../apps/ats-service/src/policy/requisition-lifecycle.package.ts',
 );
 const BE_TARGETS_SOURCE = resolve(
   __dirname,

@@ -10,7 +10,7 @@ import { RECRUITING_STATUS_VALUES, type RecruitingStatus } from './requisition-s
 // Requisition Lane 1-A (Create-Governance) — this is the FIRST validated
 // CLASS DTO in libs/requisition. It is imported as a VALUE by the controller
 // so the global ValidationPipe (whitelist + forbidNonWhitelisted + transform,
-// apps/api/src/main.ts) enforces it: `status` must be a member of
+// apps/ats-service/src/main.ts) enforces it: `status` must be a member of
 // RECRUITING_STATUS_VALUES (enum-invalid -> VALIDATION_ERROR 400, distinct
 // from the establishment gate's 403), and unknown props are rejected. Every
 // field carries a validation decorator — an undecorated field would be

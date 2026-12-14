@@ -1,6 +1,6 @@
-// TIP-E2E INC-3 A1-3 — ports the composition root (apps/api) binds for the
+// TIP-E2E INC-3 A1-3 — ports the composition root (apps/ats-service) binds for the
 // screening AI service. The lib never reads Consent, Requisition or Talent data
-// directly (INC-3 :52 as amended: cross-domain composition stays in apps/api).
+// directly (INC-3 :52 as amended: cross-domain composition stays in apps/ats-service).
 
 export const SCREENING_AI_CONSENT = Symbol('SCREENING_AI_CONSENT');
 

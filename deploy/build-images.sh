@@ -2,7 +2,7 @@
 # T2-F1-H2 — governed production image build.
 #
 # The governed runtime (NODE_ENV=production, ARAMO_ENV=prod) requires a valid
-# 40-hex ARAMO_RELEASE_REVISION; apps/api boot-probes it BEFORE listen, so an
+# 40-hex ARAMO_RELEASE_REVISION; apps/ats-service boot-probes it BEFORE listen, so an
 # unstamped image crash-loops. The documented on-box build commands omitted
 # `--build-arg GIT_REVISION`, so this guard is the single build path: it resolves
 # the repo root, validates an explicitly authorized SHA against a clean checkout,
@@ -11,10 +11,10 @@
 # Usage:  deploy/build-images.sh <AUTHORIZED_SHA> [IMAGE ...]   (or AUTHORIZED_SHA=<sha> deploy/build-images.sh)
 #
 #   No IMAGE  → all 6 images (the default; unchanged behaviour).
-#   IMAGE ... → only those images, from: api auth-service platform-admin sign-service
+#   IMAGE ... → only those images, from: ats-service auth-service platform-admin sign-service
 #               talent-intelligence-service nginx. Use it to build just the services a
 #               release recreates (the rest keep their current :local image). Note the
-#               talent-intake-worker container runs the api image, so `api` covers it.
+#               talent-intake-worker container runs the ats-service image, so `ats-service` covers it.
 #               Every image built is stamped with AUTHORIZED_SHA exactly as before.
 #
 # Exit codes: 2 = bad SHA arg; 3 = HEAD != AUTHORIZED_SHA; 4 = dirty tree; 5 = unknown IMAGE.
@@ -36,7 +36,7 @@ shift || true
 
 # The images this script knows, in build order. Optional IMAGE arguments select a subset;
 # every name is checked BEFORE anything is built (fail closed on a typo).
-APP_IMAGES=(api auth-service platform-admin sign-service talent-intelligence-service)
+APP_IMAGES=(ats-service auth-service platform-admin sign-service talent-intelligence-service org-service)
 ALL_IMAGES=("${APP_IMAGES[@]}" nginx)
 SELECTED=("$@")
 if [ "${#SELECTED[@]}" -eq 0 ]; then SELECTED=("${ALL_IMAGES[@]}"); fi
@@ -66,7 +66,7 @@ echo "[build] repo=${ROOT_DIR} revision=${AUTHORIZED_SHA} images=${SELECTED[*]}"
 # `proxy_pass http://sign-service:3003` and nginx resolves that upstream at
 # config-load — so recreating nginx with sign-service absent crash-loops the
 # front door (`[emerg] host not found in upstream "sign-service"`). The prod app
-# topology is 5 containers (api, auth-service, platform-admin, sign-service,
+# topology is 5 containers (ats-service, auth-service, platform-admin, sign-service,
 # nginx); nginx must never be recreated without sign-service built + running.
 # ATI-SEP-1 T0 (ADR-0036) adds talent-intelligence-service (:3004, container-
 # internal; NO nginx upstream, so nginx never depends on it) → 6 images.

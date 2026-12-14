@@ -104,7 +104,7 @@ import { STALE_CONSENT_QUEUE_NAME } from './stale-consent.queue.constants.js';
     OutboxPublisherRepository,
     SourceConsentService,
     // Segment 3 — read-only batch consent summary for the talent-records list
-    // enrichment (apps/api composer). Read accessor only; no write path.
+    // enrichment (apps/ats-service composer). Read accessor only; no write path.
     ConsentRepository,
   ],
 })

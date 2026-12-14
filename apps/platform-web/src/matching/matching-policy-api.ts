@@ -1,7 +1,7 @@
 import { apiClient } from '@aramo/fe-foundation';
 
 // ATI-SEP-1 A2 A-c (P1) — typed client for the platform-owned MatchingPolicy
-// (/platform/matching-policy*). Edge-routed to apps/api (:3000 dev, api:3000 prod) —
+// (/platform/matching-policy*). Edge-routed to apps/ats-service (:3000 dev, ats-service:3000 prod) —
 // see vite.config / nginx. Rides the shared HttpOnly platform session cookie via
 // apiClient. Platform tier only: tenants consume the policy and have no route to it.
 

@@ -217,7 +217,7 @@ describe('Tasks proof — create-time 404 assert (controller)', () => {
 
 // ---------------------------------------------------------------------------
 // PROOF — CONTACTS-1 SD-6: a contact-owned task links only to a live contact.
-// The port (bound in apps/api over ContactRepository.assertLinkable) refuses a
+// The port (bound in apps/ats-service over ContactRepository.assertLinkable) refuses a
 // deleted contact (CONTACT_DELETED 422) or one absent from the tenant
 // (VALIDATION_ERROR 422); the controller propagates the refusal before the
 // write and calls the port ONLY for owner_type 'contact'.

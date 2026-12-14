@@ -632,9 +632,9 @@ export class RequisitionRepository {
     // imported by RequisitionModule, so injection needs no further wiring.
     private readonly clientStatus: RequisitionSubmittalEligibilityReader,
     // CONTACTS-1 HM-1 / SD-6 — the hiring-manager (contact_id) validator port,
-    // bound by apps/api to the contact-backed adapter. @Optional + trailing so
+    // bound by apps/ats-service to the contact-backed adapter. @Optional + trailing so
     // the direct-construction specs are undisturbed; when unbound (lib specs
-    // only) the check is skipped. apps/api always binds it.
+    // only) the check is skipped. apps/ats-service always binds it.
     @Optional()
     @Inject(REQUISITION_HIRING_MANAGER_VALIDATOR)
     private readonly hiringManagerValidator?: RequisitionHiringManagerValidator,
@@ -996,7 +996,7 @@ export class RequisitionRepository {
 
   // CB-D2-A1 (ADR-0030) — the external-identity establishment READ. Given the
   // ImportBatch a connector delivery produced, return each created requisition's
-  // (id, external_req_id) so the apps/api establishment handoff can record the
+  // (id, external_req_id) so the apps/ats-service establishment handoff can record the
   // connection-scoped ExternalRequisitionIdentity. Rows with no external_req_id
   // (non-provenanced) are skipped by the caller. Read-only — this NEVER mutates a
   // requisition (the connector HARD PROHIBITION is preserved). Also serves the
@@ -1712,13 +1712,13 @@ export class RequisitionRepository {
   //
   // Anything that cannot safely proceed (unsupported action, illegal-from-state,
   // policy DENY incl. fail-closed no-package, CAS conflict, not-found) returns a
-  // GOVERNED REFUSAL with a bounded reason and NO partial write; the apps/api
+  // GOVERNED REFUSAL with a bounded reason and NO partial write; the apps/ats-service
   // reconciler routes it to the reconciliation queue.
   //
   // AUTHORITY (ADR-0030 seam #2): the seam is scoped to origin='integration'
   // (rejects any other surface). The connector service-account binding — that
   // ONLY the connector actor reaches this seam, never a human with
-  // requisition:edit — is composed at the apps/api reconciler (the sole caller;
+  // requisition:edit — is composed at the apps/ats-service reconciler (the sole caller;
   // no HTTP route wires this method). Transition rules key on the declared
   // status, never on a capability, so the seam runs with EMPTY scopes — the
   // connector holds NO requisition:edit.

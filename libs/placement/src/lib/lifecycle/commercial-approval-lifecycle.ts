@@ -130,7 +130,7 @@ export function isLegalCommercialProposalTransition(
 export const COMMERCIAL_APPROVAL_RESOURCE = 'COMMERCIAL_REVISION_PROPOSAL';
 
 // The policy-store retrieval key for the commercial-approval package (published
-// as DATA from apps/api/src/policy/commercial-approval-lifecycle.package.ts).
+// as DATA from apps/ats-service/src/policy/commercial-approval-lifecycle.package.ts).
 export const COMMERCIAL_APPROVAL_LIFECYCLE_PACKAGE_NAME = 'commercial-approval-lifecycle';
 
 export const COMMERCIAL_APPROVAL_ACTIONS = [

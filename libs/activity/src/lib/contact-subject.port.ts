@@ -6,7 +6,7 @@ import type { VisibilityContextShape } from '@aramo/common';
 // existing manual route (POST /v1/activities, subject_type='contact'). The
 // activity lib does not import @aramo/contact (no new nx edge), so the three
 // contact-side checks go through THIS port. The concrete adapter is bound by
-// the composition root (apps/api) over ContactRepository.
+// the composition root (apps/ats-service) over ContactRepository.
 //
 //   - assertRecordable: the contact must be visible to the actor (404 when it
 //     is not, the same response as an invisible contact read) and must not be

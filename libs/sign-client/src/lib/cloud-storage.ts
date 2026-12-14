@@ -4,6 +4,8 @@
 // user may use is decided by the server only: the sender context's `cloud_storage` list
 // (launch key AVAILABLE and the provider's OAuth app configured). A client never decides it.
 
+import { SHAREPOINT_COPY, SHAREPOINT_FEATURE_KEY } from './sharepoint.js';
+
 export const CLOUD_PROVIDERS = ['google_drive', 'onedrive', 'dropbox', 'box'] as const;
 export type CloudProviderId = (typeof CLOUD_PROVIDERS)[number];
 
@@ -15,12 +17,18 @@ export const CLOUD_PROVIDER_LABELS: Readonly<Record<CloudProviderId, string>> = 
   box: 'Box',
 };
 
-/** The launch switch of each provider (libs/subscription feature-availability.ts). */
-export const CLOUD_PROVIDER_FEATURE_KEYS: Readonly<Record<CloudProviderId, string>> = {
+/**
+ * The launch switch of each provider (libs/subscription feature-availability.ts), plus the
+ * organization's SharePoint source (Org Microsoft SharePoint Phase 3 R-8). SharePoint is NOT a
+ * per-user provider (it is never in CLOUD_PROVIDERS); its key lives here so every cloud key is
+ * listed in one place.
+ */
+export const CLOUD_PROVIDER_FEATURE_KEYS: Readonly<Record<CloudProviderId | 'sharepoint', string>> = {
   google_drive: 'sign.cloud_google_drive',
   onedrive: 'sign.cloud_onedrive',
   dropbox: 'sign.cloud_dropbox',
   box: 'sign.cloud_box',
+  sharepoint: SHAREPOINT_FEATURE_KEY,
 };
 
 /** The folder a signed copy is saved to when the user does not choose one. */
@@ -146,6 +154,7 @@ export const CLOUD_STORAGE_REFUSAL_COPY = {
 } as const;
 
 /** Copy for a provider's refused launch key (ESIGN_FEATURE_NOT_AVAILABLE details.feature_key). */
-export const CLOUD_FEATURE_COPY: Readonly<Record<string, string>> = Object.fromEntries(
-  CLOUD_PROVIDERS.map((p) => [CLOUD_PROVIDER_FEATURE_KEYS[p], `${CLOUD_PROVIDER_LABELS[p]} isn’t available yet.`]),
-);
+export const CLOUD_FEATURE_COPY: Readonly<Record<string, string>> = {
+  ...Object.fromEntries(CLOUD_PROVIDERS.map((p) => [CLOUD_PROVIDER_FEATURE_KEYS[p], `${CLOUD_PROVIDER_LABELS[p]} isn’t available yet.`])),
+  [SHAREPOINT_FEATURE_KEY]: SHAREPOINT_COPY.not_available,
+};

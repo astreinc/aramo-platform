@@ -28,7 +28,7 @@ import { rethrowTenantLastOwner } from './util/tenant-last-owner.js';
 // resolve path (findUserByExternalIdentity) is untouched and remains the
 // auth-service /callback seam. The §5 step 8 regression proof guards that
 // the resolve consumers (auth-service SessionOrchestrator + the tenant-
-// facing apps/api) see no behavior change.
+// facing apps/ats-service) see no behavior change.
 @Injectable()
 export class IdentityRepository {
   constructor(private readonly prisma: PrismaService) {}
@@ -319,7 +319,7 @@ export class IdentityRepository {
   // §5 Auth-Hardening D4 — the CLIENT-FILTERED assignable roster (the
   // requisition-assignment picker). The identity half of the cross-schema
   // composition: given the set of user_ids mapped to a client (resolved at
-  // apps/api from company.UserClientAssignment — libs/identity must not import
+  // apps/ats-service from company.UserClientAssignment — libs/identity must not import
   // the company schema) and the req-carrying role keys, return the MINIMAL
   // roster of ACTIVE members in this tenant who are BOTH client-mapped AND
   // hold a req-carrying role (Recruiter / Recruiter Lead). Same least-data

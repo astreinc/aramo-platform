@@ -137,7 +137,7 @@ export class TenantUserLifecycleService {
     // (sent at INVITED). MailerModule binds MAILER_PORT in IdentityModule's
     // scope (a clean static leaf import — no forRoot, no multi-instance risk).
     @Inject(MAILER_PORT) private readonly mailer: MailerPort,
-    // Sign Business per-seat pricing (directive v1.0 §3.2) — the seat limit. apps/api binds it
+    // Sign Business per-seat pricing (directive v1.0 §3.2) — the seat limit. apps/ats-service binds it
     // (IdentityModule.forRoot); unbound = no limit.
     @Optional() @Inject(SEAT_LIMIT_PORT) private readonly seatLimit?: SeatLimitPort,
   ) {}

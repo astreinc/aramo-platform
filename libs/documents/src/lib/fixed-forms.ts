@@ -1,7 +1,7 @@
 // TEMPLATE-PRODUCT-1 (Implementation Directive v1.0 LOCKED) §7 — fixed legal forms. The
 // content contract of a FIXED_FORM document type's template version, and the field rules
-// that do not depend on apps/api (the signing roles are parsed with the shared rtr-html-v1
-// signing parser in apps/api, so the role rules are the same everywhere).
+// that do not depend on apps/ats-service (the signing roles are parsed with the shared rtr-html-v1
+// signing parser in apps/ats-service, so the role rules are the same everywhere).
 //
 // A fixed form is the official PDF (PlatformTemplateAsset, uploaded by Platform Admin) with
 // fields placed over it by signer role (TemplateFieldDefinition). It is never adopted and

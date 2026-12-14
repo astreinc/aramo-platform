@@ -13,7 +13,9 @@
       "@aramo/document-templates-web": ["../../libs/document-templates-web/src/index.ts"],
       "@aramo/sign-client": ["../../libs/sign-client/src/index.ts"],
       "@aramo/sign-fields": ["../../libs/sign-fields/src/index.ts"],
-      "@aramo/field-placement-web": ["../../libs/field-placement-web/src/index.ts"]
+      "@aramo/field-placement-web": ["../../libs/field-placement-web/src/index.ts"],
+      "@aramo/org-admin-web/microsoft": ["../../libs/org-admin-web/src/microsoft/index.ts"],
+      "@aramo/org-connections": ["../../libs/org-connections/src/index.ts"]
     }
   },
   "include": ["src/**/*.spec.ts", "src/**/*.spec.tsx", "src/test-setup.ts"]

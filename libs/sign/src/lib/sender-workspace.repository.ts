@@ -42,7 +42,7 @@ import {
 // (assertDraft), the uploaded-documents library and the derived contacts list
 // (an ATS recipient is never offered as a Sign contact).
 // DOC-TEMPLATE-LIB-1 T-5 — an envelope the Sign console started FROM A TEMPLATE holds a
-// CORE_REF document (the frozen Documents revision apps/api rendered) yet is Sign-authored:
+// CORE_REF document (the frozen Documents revision apps/ats-service rendered) yet is Sign-authored:
 // it is recognised by its provenance (source_application 'aramo-sign'). Additive: every
 // envelope the old predicate admitted is still admitted, and ATS envelopes ('aramo-ats',
 // CORE_REF) stay outside.
@@ -791,7 +791,7 @@ export class EsignSenderRepository {
   }
 
   // DOC-TEMPLATE-LIB-1 T-5 — attach a frozen Documents revision (CORE_REF) to a Sign
-  // console draft: the document apps/api rendered from a template. Sign stores only the
+  // console draft: the document apps/ats-service rendered from a template. Sign stores only the
   // UUID references + the source hash; the bytes stay in Documents and are pulled over
   // the signed channel (DocumentSourceHttpAdapter) — never copied into Sign storage.
   async addDraftCoreRefDocument(input: {

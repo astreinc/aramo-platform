@@ -161,7 +161,7 @@ describe('toggleMark (Range-based)', () => {
 });
 
 // TEMPLATE-FIELDS-1 §5.1 — client and server agree on the inline Sign field marker: the SAME
-// fixtures the server sanitiser runs (apps/api template-fields-1-server.unit.spec.ts) give the
+// fixtures the server sanitiser runs (apps/ats-service template-fields-1-server.unit.spec.ts) give the
 // same canonical html here (F-2, F-4: the rules come from @aramo/template-content).
 
 const inlineFieldFixtures = JSON.parse(readFileSync(resolve(__dirname, '../../template-content/test-fixtures/inline-fields.json'), 'utf8')) as {

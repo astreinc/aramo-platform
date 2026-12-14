@@ -77,7 +77,7 @@ jobs:
               - 'package-lock.json'
               - 'tsconfig.base.json'
             api_dockerfile:
-              - 'apps/api/Dockerfile'
+              - 'apps/ats-service/Dockerfile'
             auth_dockerfile:
               - 'apps/auth-service/Dockerfile'
             padmin_dockerfile:
@@ -86,6 +86,8 @@ jobs:
               - 'apps/sign-service/Dockerfile'
             ti_dockerfile:
               - 'apps/talent-intelligence-service/Dockerfile'
+            org_dockerfile:
+              - 'apps/org-service/Dockerfile'
             nginx:
               - 'deploy/nginx/**'
       - name: Install (PR lane only — nx affected needs the project graph)
@@ -98,28 +100,29 @@ jobs:
           set -euo pipefail
           if [ "${{ github.event_name }}" != "pull_request" ]; then
             # merge_group / push / schedule — ALL images build (full release set).
-            echo 'json={"api":"true","auth-service":"true","platform-admin":"true","sign-service":"true","talent-intelligence-service":"true","nginx":"true"}' >> "$GITHUB_OUTPUT"
+            echo 'json={"ats-service":"true","auth-service":"true","platform-admin":"true","sign-service":"true","talent-intelligence-service":"true","org-service":"true","nginx":"true"}' >> "$GITHUB_OUTPUT"
             exit 0
           fi
           # PR fast lane — sound, dependency-aware affected detection.
           if [ "${{ steps.filter.outputs.global }}" = "true" ]; then
             # A global dependency changed → conservatively rebuild every app image.
-            api=true; auth=true; padmin=true; sign=true; ti=true
+            api=true; auth=true; padmin=true; sign=true; ti=true; org=true
             echo "::notice::global dependency changed — all app images affected."
           else
             AFFECTED_JSON=$(npx nx show projects --affected --type app --base="$NX_BASE" --head="$NX_HEAD" --json)
             echo "nx-affected apps: $AFFECTED_JSON"
             aff() { echo "$AFFECTED_JSON" | grep -q "\"$1\""; }
             # image affected = nx-affected (transitive libs included) OR its Dockerfile changed.
-            if aff api || [ "${{ steps.filter.outputs.api_dockerfile }}" = "true" ]; then api=true; else api=false; fi
+            if aff ats-service || [ "${{ steps.filter.outputs.api_dockerfile }}" = "true" ]; then api=true; else api=false; fi
             if aff auth-service || [ "${{ steps.filter.outputs.auth_dockerfile }}" = "true" ]; then auth=true; else auth=false; fi
             if aff platform-admin || [ "${{ steps.filter.outputs.padmin_dockerfile }}" = "true" ]; then padmin=true; else padmin=false; fi
             if aff sign-service || [ "${{ steps.filter.outputs.sign_dockerfile }}" = "true" ]; then sign=true; else sign=false; fi
             if aff talent-intelligence-service || [ "${{ steps.filter.outputs.ti_dockerfile }}" = "true" ]; then ti=true; else ti=false; fi
+            if aff org-service || [ "${{ steps.filter.outputs.org_dockerfile }}" = "true" ]; then org=true; else org=false; fi
           fi
           nginx="${{ steps.filter.outputs.nginx }}"; nginx="${nginx:-false}"
-          printf 'json={"api":"%s","auth-service":"%s","platform-admin":"%s","sign-service":"%s","talent-intelligence-service":"%s","nginx":"%s"}\n' \
-            "$api" "$auth" "$padmin" "$sign" "$ti" "$nginx" >> "$GITHUB_OUTPUT"
+          printf 'json={"ats-service":"%s","auth-service":"%s","platform-admin":"%s","sign-service":"%s","talent-intelligence-service":"%s","org-service":"%s","nginx":"%s"}\n' \
+            "$api" "$auth" "$padmin" "$sign" "$ti" "$org" "$nginx" >> "$GITHUB_OUTPUT"
 
   install:
     name: install
@@ -224,11 +227,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: api, dockerfile: apps/api/Dockerfile }
+          - { name: ats-service, dockerfile: apps/ats-service/Dockerfile }
           - { name: auth-service, dockerfile: apps/auth-service/Dockerfile }
           - { name: platform-admin, dockerfile: apps/platform-admin/Dockerfile }
           - { name: sign-service, dockerfile: apps/sign-service/Dockerfile }
           - { name: talent-intelligence-service, dockerfile: apps/talent-intelligence-service/Dockerfile }
+          - { name: org-service, dockerfile: apps/org-service/Dockerfile }
           - { name: nginx, dockerfile: deploy/nginx/Dockerfile }
     steps:
       - uses: actions/checkout@v4
@@ -237,7 +241,7 @@ jobs:
       # ungated by the docker filter), so the guard's own correctness is always exercised
       # regardless of whether any image is rebuilt. Pure loader logic — no Docker, no deps.
       - name: Boot-smoke guard self-test (RED/GREEN)
-        if: ${{ matrix.name == 'api' }}
+        if: ${{ matrix.name == 'ats-service' }}
         run: bash ci/scripts/service-boot-smoke.sh --self-test
       - uses: docker/setup-buildx-action@v3
         if: ${{ fromJSON(needs.changes.outputs.docker)[matrix.name] == 'true' }}
@@ -691,8 +695,8 @@ jobs:
       fail-fast: false
       # Bounded burst (CI-Velocity-2 R2, Architect-ruled): the full lane otherwise
       # makes every registry leg simultaneously eligible, worsening runner-queue
-      # contention. Measured distribution — apps/api ≈ 659 s dominates, the remaining
-      # leaf legs sum to ≈ 583 s (median ≈ 7.6 s) — makes apps/api the hard floor;
+      # contention. Measured distribution — apps/ats-service ≈ 659 s dominates, the remaining
+      # leaf legs sum to ≈ 583 s (median ≈ 7.6 s) — makes apps/ats-service the hard floor;
       # K=8 lands within ~7% of the unconstrained floor while capping the integration
       # runner burst, leaving headroom for build/test/docker/pact. K=4 is slower than
       # the old serial job (per-leg setup overhead dominates); K>8 buys ~nothing (api-bound).

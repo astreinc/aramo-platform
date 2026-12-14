@@ -11,7 +11,7 @@ import {
 
 // PC-3 — Pact consumer for ats-web, examination domain.
 //
-// Consumer: ats-web · Provider: aramo-core (apps/api). Merges into the same
+// Consumer: ats-web · Provider: aramo-core (apps/ats-service). Merges into the same
 // ats-web-aramo-core.json as selection + submittal (portal-thin precedent;
 // fileParallelism:false + singleFork:true in vitest.config).
 //

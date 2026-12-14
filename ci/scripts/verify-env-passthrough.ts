@@ -40,7 +40,7 @@ const ENV_EXAMPLE = resolve(ROOT, '.env.prod.example');
 // is the runtime-ownership rule; adding a new fail-loud var here forces it into the compose
 // passthrough AND (via assertion 2) the operator contract.
 export const REQUIRED_PASSTHROUGH: Record<string, string[]> = {
-  api: [
+  'ats-service': [
     'ARAMO_IDENTITY_PEPPER', // loadIdentityPepper fails loud (canonicalization stops)
     'ARAMO_IDENTITY_ADMISSION_POLICY', // loadIdentityAdmissionPolicy fails loud on the mint path
     'DNS_PROVIDER', // loadDnsConfig fails loud (api crash-loops)
@@ -52,7 +52,7 @@ export const REQUIRED_PASSTHROUGH: Record<string, string[]> = {
     'SIGN_WEBHOOK_SIGNING_SECRET', // verifies the webhook + ES-2 source requests
   ],
   'sign-service': [
-    'DOCUMENTS_API_URL', // sign-service → api origin (http://api:3000): source pull + webhook
+    'DOCUMENTS_API_URL', // sign-service → api origin (http://ats-service:3000): source pull + webhook
     'SIGN_WEBHOOK_SIGNING_SECRET', // signs the webhook + ES-2 source requests (same value as api)
     'SIGN_WEB_BASE_URL', // signer link base (https://sign.aramo.ai); unset ⇒ no invitation sent
     // SES credentials — without them the SDK uses the Lightsail instance role (no ses:SendEmail)
@@ -82,7 +82,7 @@ export const REQUIRED_GUARDED: Record<string, string[]> = {
 // api that also drained would double-dispatch, a worker that did not would leave every
 // talent.* event undelivered. ASSERTION 1c keeps both pins.
 export const REQUIRED_LITERAL: Record<string, Record<string, string>> = {
-  api: { ATS_TALENT_EVENTS_DRAIN_ENABLED: '0' },
+  'ats-service': { ATS_TALENT_EVENTS_DRAIN_ENABLED: '0' },
   'talent-intake-worker': { ATS_TALENT_EVENTS_DRAIN_ENABLED: '1' },
 };
 
@@ -266,7 +266,7 @@ export function validateLocalOnly(composeText: string): string[] {
 // required — never a `${VAR:?}` guard, never a no-default `${VAR}` interpolation,
 // never a REQUIRED_PASSTHROUGH entry. Bare-name passthroughs and `${VAR:-default}`
 // are fine (unset ⇒ the integration is inert, outcome TI_NOT_CONFIGURED).
-export const TI_ABSENT_SERVICES: readonly string[] = ['api', 'talent-intake-worker'];
+export const TI_ABSENT_SERVICES: readonly string[] = ['ats-service', 'talent-intake-worker'];
 const TI_VAR = /^(INTELLIGENCE_|TI_)/;
 
 export function validateIntelligenceOptional(
@@ -397,7 +397,7 @@ services:
   const tiProblems = validateIntelligenceOptional(
     `
 services:
-  api:
+  ats-service:
     environment:
       - INTELLIGENCE_ATS_CLIENT_ID=\${INTELLIGENCE_ATS_CLIENT_ID:?must be set}
       - INTELLIGENCE_SERVICE_URL=\${INTELLIGENCE_SERVICE_URL:-http://ti:3004}
@@ -406,7 +406,7 @@ services:
     environment:
       - TI_FIXTURE=\${TI_FIXTURE}
 `,
-    { api: ['INTELLIGENCE_WEBHOOK_SIGNING_SECRET'] },
+    { 'ats-service': ['INTELLIGENCE_WEBHOOK_SIGNING_SECRET'] },
   );
   const caughtTi =
     tiProblems.some((x) => x.includes('INTELLIGENCE_ATS_CLIENT_ID')) &&

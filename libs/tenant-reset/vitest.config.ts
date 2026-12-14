@@ -12,7 +12,7 @@ export default mergeConfig(
       // Default test run excludes them; CI's tests:integration job
       // sets ARAMO_RUN_INTEGRATION=1 to include. (This lib ships only
       // unit specs today; the real-DB reset behaviour is covered by the
-      // apps/api integration root — see doc note in the PR.)
+      // apps/ats-service integration root — see doc note in the PR.)
       exclude: process.env['ARAMO_RUN_INTEGRATION'] === '1' ? [] : ['**/*.integration.spec.ts'],
       testTimeout: process.env['ARAMO_RUN_INTEGRATION'] === '1' ? 120_000 : 5_000,
     },

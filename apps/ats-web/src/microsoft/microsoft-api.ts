@@ -137,7 +137,7 @@ export async function createMicrosoftMeeting(input: CreateMeetingInput): Promise
 // a real Outlook calendar event and SENDS invitations. The legacy link-only client
 // (`createMicrosoftMeeting`) and its result type are preserved untouched.
 
-// The backend's ScheduledMeetingView (apps/api/src/microsoft/microsoft-scheduling.service.ts).
+// The backend's ScheduledMeetingView (apps/ats-service/src/microsoft/microsoft-scheduling.service.ts).
 // `status` is intentionally a plain string: the UI handles the known lifecycle
 // {scheduled, rescheduled, cancelled} and treats any other value conservatively.
 export interface ScheduledMeetingView {

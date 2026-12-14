@@ -50,7 +50,7 @@ import { SubmittalRepository } from './submittal.repository.js';
 // get / evidence-package / confirm-ats / revoke.
 //
 // SW-1 (Submittal Workspace, R1-A): POST /v1/submittals (createSubmittal) was
-// RE-POINTED to the apps/api CreateSubmittalController so the authoritative
+// RE-POINTED to the apps/ats-service CreateSubmittalController so the authoritative
 // pipeline_id is derived server-side from the sole live Pipeline episode. The
 // create handler no longer lives here; SubmittalRepository.createSubmittal remains
 // the write surface the orchestrator invokes.
@@ -93,13 +93,13 @@ export class SubmittalController {
     // no controller emit sites in this PR per single-change discipline).
     @Inject('SubmittalControllerLogger')
     private readonly logger: AramoLogger,
-    // INC-1b (TIP-E2E) — PipelineSiteReader port (adapter bound @Global in apps/api
+    // INC-1b (TIP-E2E) — PipelineSiteReader port (adapter bound @Global in apps/ats-service
     // over the Pipeline domain; libs/submittal stays decoupled). Resolves the
     // authoritative tenant-scoped site + requisition context for lifecycle-mutation
     // authorization (confirm / mark-ready / confirm-ats / revoke).
     // @Optional so SubmittalModule remains importable in isolation (e.g. the
     // outbox-publisher drains the submittal outbox via SubmittalModule without the
-    // apps/api @Global adapter). In apps/api the @Global PipelineSiteReaderModule
+    // apps/ats-service @Global adapter). In apps/ats-service the @Global PipelineSiteReaderModule
     // supplies the real adapter; where it is absent the injection is undefined and
     // the lifecycle-authz guard below FAILS CLOSED (a lifecycle mutation can never
     // proceed without the authoritative site/requisition reader).
@@ -125,7 +125,7 @@ export class SubmittalController {
     requestId: string,
   ): Promise<void> {
     // Fail CLOSED when the authoritative site/requisition reader is not wired (only
-    // possible in a misconfigured / isolated context — never apps/api, where it is
+    // possible in a misconfigured / isolated context — never apps/ats-service, where it is
     // @Global). A lifecycle mutation must not proceed without site/visibility checks.
     if (this.pipelineSiteReader === undefined || this.pipelineSiteReader === null) {
       throw new AramoError(
@@ -198,7 +198,7 @@ export class SubmittalController {
   }
 
   // SW-1 (Submittal Workspace, R1-A) — POST /v1/submittals (createSubmittal) was
-  // RE-POINTED to the apps/api CreateSubmittalController. The create command now
+  // RE-POINTED to the apps/ats-service CreateSubmittalController. The create command now
   // derives the authoritative pipeline_id SERVER-SIDE from the sole live Pipeline
   // episode (the composition-root pattern; the submit-to-client re-point precedent).
   // This legacy write path is removed so no parallel path can create a pipeline-less

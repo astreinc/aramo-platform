@@ -6,7 +6,7 @@
 #   (1) STALE CLIENT — when a migration adds a column, the repo's committed
 #       Prisma client is still the pre-column build, so host-side tools (the
 #       seed) fail "Unknown argument <field>" until a manual `prisma generate`.
-#       The api/auth IMAGES regenerate on build (apps/api/Dockerfile), so the
+#       The api/auth IMAGES regenerate on build (apps/ats-service/Dockerfile), so the
 #       running app is fine — this fixes only the HOST-SIDE repo client.
 #   (2) HAND-TYPED SEED — the seed only ran via a hand-typed
 #       `docker run --network … -v … node …` because the box host has no
@@ -58,12 +58,12 @@ ENV_FILE="${ARAMO_ENV_FILE:-${ARAMO_DIR}/.env}"
 COMPOSE_PROJECT="${ARAMO_COMPOSE_PROJECT:-aramo-singlebox}"
 NETWORK="${ARAMO_SEED_NETWORK:-${COMPOSE_PROJECT}_default}"
 # node-22 matches the box host (v22.23.0). NON-SLIM on purpose: slim omits
-# openssl, which Prisma's generator probes (apps/api/Dockerfile apt-gets openssl
+# openssl, which Prisma's generator probes (apps/ats-service/Dockerfile apt-gets openssl
 # for the same reason). Do NOT switch to node:22-slim.
 NODE_IMAGE="${ARAMO_SEED_NODE_IMAGE:-node:22-bookworm}"
 # psql lives in postgres:17 (not the node image) — used only for the assertion.
 ASSERT_IMAGE="${ARAMO_SEED_ASSERT_IMAGE:-postgres:17}"
-# The built api image (deploy/build-images.sh -> aramo/api:local). STAGE C runs
+# The built api image (deploy/build-images.sh -> aramo/ats-service:local). STAGE C runs
 # the COMPILED policy-lifecycle seed from this image instead of host-jiti (see
 # run_seed_policy): the policy seed's import graph pulls the @aramo/requisition
 # NestJS + class-validator surface, which jiti 2.6.1 cannot transform (the repo
@@ -71,7 +71,7 @@ ASSERT_IMAGE="${ARAMO_SEED_ASSERT_IMAGE:-postgres:17}"
 # api image compiles that graph correctly via tsc. THEREFORE build-images.sh MUST
 # precede this script for any release (BUILD before SEED) — the STAGE C guard
 # fails closed if the image is absent.
-API_IMAGE="${ARAMO_API_IMAGE:-aramo/api:local}"
+API_IMAGE="${ARAMO_ATS_IMAGE:-${ARAMO_API_IMAGE:-aramo/ats-service:local}}"
 
 # The Astre tenant identity the seed provisions (seed-astre.ts:33 / :50). The
 # post-seed assertion confirms this exact row exists with the backfilled domain,
@@ -175,7 +175,7 @@ run_seed_policy() {
     --network "$NETWORK" \
     -e DATABASE_URL="$DBURL" \
     "$API_IMAGE" \
-    node dist/apps/api/src/policy/seed-lifecycle.js
+    node dist/apps/ats-service/src/policy/seed-lifecycle.js
 }
 
 # STAGE D — reconcile the tenant entitlement bundle (T2-E1-HF2). Same

@@ -13,7 +13,7 @@ import type { ResumeDate } from '../lib/resume-date.js';
 // the union-based derived-years snapshot (R14/R27). All DETERMINISTIC — no model
 // call is ever made on this path. ATI-SEP-1 A1 — EXPERIENCE_CLAIM assertions are
 // NO LONGER routed to the ledger here (ATS typed rows only; the projection moved
-// to the TEMPORARY apps/api LegacyTrustProjectionService).
+// to the TEMPORARY apps/ats-service LegacyTrustProjectionService).
 
 const TENANT = '01900000-0000-7000-8000-000000000001';
 const TALENT = '01900000-0000-7000-8000-0000000000aa';

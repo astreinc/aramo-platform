@@ -12,7 +12,7 @@
 // SCOPE-KEY DUPLICATION (load-bearing): the literal below MUST match
 // libs/field-masking COMPANY_READ_COMMERCIAL verbatim. libs/company does NOT
 // import @aramo/field-masking — field-masking is the TERMINAL lib (the
-// dependency direction is apps/api → field-masking only). The local literal
+// dependency direction is apps/ats-service → field-masking only). The local literal
 // mirrors the same discipline the requisition compensation-edit-gate uses for
 // the compensation:edit:* constants, and the scope.dto.ts SEED_SCOPE_KEYS
 // literal.

@@ -9,7 +9,7 @@ import type { PrismaClient } from '../../../prisma/generated/client/client.js';
 //               sign_sender) or an organization role (tenant_owner, tenant_admin — ADR-0035 R1). A pending
 //               invite, a viewer and a signer never take a seat. The owner is a seat (O-7).
 //   limit       the purchased seats of a tenant whose current subscription is priced per seat. libs/identity
-//               never reads billing: the limit comes through SeatLimitPort, which the apps (apps/api,
+//               never reads billing: the limit comes through SeatLimitPort, which the apps (apps/ats-service,
 //               platform-admin) implement with libs/subscription. No port bound = no limit.
 //   enforcement adding a person who would hold Sign send access while every purchased seat is in use is
 //               refused 409 seat_limit_reached { used, purchased }: an invite, a role grant, a re-enable

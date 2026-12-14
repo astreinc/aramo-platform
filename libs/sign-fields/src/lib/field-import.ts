@@ -1,7 +1,7 @@
 // FIELD-PARITY-1 (Aramo-Sign-Field-Placement-Enterprise-Parity-Directive-v1_0-LOCKED) §5 —
 // P2-5 fillable-PDF (AcroForm) import and P2-6 text tags (ruling R-5): the ONE set of rules
 // that turns what a PDF carries into catalog fields. Both hosts (the console fixed-form upload
-// in apps/api and the Sign envelope document upload in apps/sign-service) call these; the
+// in apps/ats-service and the Sign envelope document upload in apps/sign-service) call these; the
 // PDF work itself (reading the form, flattening, the text layer, covering a tag) is in
 // @aramo/documents-rendering. Role / recipient binding stays with the host (fixed-form roles
 // vs envelope recipients).

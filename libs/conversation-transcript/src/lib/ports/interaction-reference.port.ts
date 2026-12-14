@@ -3,7 +3,7 @@
 // conversation-transcript references an interaction by UUID ONLY; it must NEVER
 // import @aramo/communications (that would create a forbidden nx edge and would
 // duplicate Communications interaction authority — directive §3.1/§3.3). The
-// composition root (apps/api) binds a concrete reader, where the communications
+// composition root (apps/ats-service) binds a concrete reader, where the communications
 // read is a legal composition-root import.
 //
 // The check is tenant-safe: an interaction from another tenant is "does not

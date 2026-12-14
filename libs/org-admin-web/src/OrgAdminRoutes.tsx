@@ -7,6 +7,7 @@ import { useOrgAccess } from './access';
 import { AuditPage } from './audit/AuditPage';
 import { DocumentTemplatesRoutes } from './document-templates/DocumentTemplatesRoutes';
 import { DomainPage } from './domain/DomainPage';
+import { MicrosoftPage } from './microsoft/MicrosoftPage';
 import { OverviewPage } from './overview/OverviewPage';
 import { ProfilePage } from './profile/ProfilePage';
 import { RolesAccessPage } from './users/RolesAccessPage';
@@ -20,7 +21,7 @@ import './org-admin.css';
 // ORG-UX-1 (Directive v1.0 LOCKED §3, §4.3; handoff rev. Oct 21 §3) — the Organization
 // route tree, mounted by apps/home-web at `/org/*`. Paths (production's, H10/P6):
 //   /org, /org/overview           Overview (the default)
-//   /org/profile · users · roles · sites · domain · settings · audit
+//   /org/profile · users · roles · sites · domain · settings · microsoft · audit
 //   /org/document-templates       Our templates     (+ new, aramo/:id, :id, :id/draft)
 //   /org/document-templates/gallery  Template gallery
 // Who may open what is the SERVER's answer (GET /v1/me/products → org_access, the ADR-0035
@@ -62,6 +63,8 @@ export function OrgAdminRoutes({ session }: OrgAdminRoutesProps) {
           <Route path="sites" element={adminOnly(<SitesPage />)} />
           <Route path="domain" element={adminOnly(<DomainPage />)} />
           <Route path="settings" element={adminOnly(<SettingsPage />)} />
+          {/* Phase 3 R-6 — the organization Microsoft 365 connection (shared panel). */}
+          <Route path="microsoft" element={adminOnly(<MicrosoftPage />)} />
           <Route path="document-templates/*" element={<DocumentTemplatesRoutes session={session} organizationHref={admin ? '/org/overview' : null} admin={admin} />} />
           <Route path="audit" element={adminOnly(<AuditPage />)} />
           {/* D-ORG paths folded into the section set. */}

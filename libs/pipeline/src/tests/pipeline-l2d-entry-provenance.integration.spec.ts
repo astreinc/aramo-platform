@@ -21,7 +21,7 @@ import type { EntryProvenanceInput } from '../lib/pipeline-entry-provenance.js';
 // initiated_by_kind is validated against ACTOR_KINDS at the write boundary.
 //
 // AC-2 (sourcing HTTP), AC-8 (pact no-drift), AC-9 (no regression) are proven in
-// apps/api + pact; this spec proves the repository-level invariants end to end.
+// apps/ats-service + pact; this spec proves the repository-level invariants end to end.
 const MIGRATIONS = [
   '../../../../libs/requisition/prisma/migrations/20260602100000_init_requisition_model/migration.sql',
   '../../../../libs/requisition/prisma/migrations/20260907120000_add_requisition_postal_code/migration.sql',

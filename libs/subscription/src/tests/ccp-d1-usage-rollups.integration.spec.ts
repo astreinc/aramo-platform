@@ -492,7 +492,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-D1 — usage 
         }
       }
     };
-    for (const d of ['libs/subscription/src/lib', 'libs/metering/src', 'libs/entitlement/src', 'apps/sign-service/src', 'apps/api/src']) walk(resolve(ROOT, d));
+    for (const d of ['libs/subscription/src/lib', 'libs/metering/src', 'libs/entitlement/src', 'apps/sign-service/src', 'apps/ats-service/src']) walk(resolve(ROOT, d));
     // Merge train TD-MERGE-34: CCP-D3's alert scanner reads the D1 run log (USAGE_NOT_RECONCILED,
     // TD-D3-1) — an observability read, not an allowance, entitlement or billing reader.
     expect(offenders.sort()).toEqual([

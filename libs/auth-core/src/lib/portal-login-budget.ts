@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 
 // Portal P1 — the passwordless-login rate limiter. Modeled on the TR-3
-// VerificationConfirmBudget (apps/api/.../public-verification.controller.ts) —
+// VerificationConfirmBudget (apps/ats-service/.../public-verification.controller.ts) —
 // the only rate-limit convention in the codebase. A fixed-window counter keyed
 // on the REQUESTER (IP), applied UNIFORMLY at the top of both the request-link
 // and consume handlers BEFORE any eligibility/token branch, so the limiter never

@@ -3,7 +3,7 @@ import { type EsignDomainEvent, type EventPublisherPort, LocalEventPublisher } f
 
 // DOC-4 (R-4-7) — the AWS-SNS operational event publisher. Publishes the
 // refs-only executed-envelope event (no bytes/PII) to the configured topic with
-// tenant + correlation attributes for the idempotent apps/api consumer. Bound by
+// tenant + correlation attributes for the idempotent apps/ats-service consumer. Bound by
 // the composition root ONLY when a topic ARN is configured; otherwise the local
 // no-op publisher is used (DARK default — local/CI/unwired-prod). Real topic +
 // subscription are provisioned in IaC from the Mac (DEPLOY=NO).

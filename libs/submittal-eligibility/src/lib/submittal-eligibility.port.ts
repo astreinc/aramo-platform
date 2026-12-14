@@ -28,13 +28,13 @@ export type EligibilityDenyCode =
   | 'SUBMITTAL_LIMIT_REACHED'
   | 'TALENT_RESTRICTED_AT_CLIENT'
   // COMM-C3 — engagement-gate refusals (all 409, R15). The typed reason is
-  // computed by the Engagement domain and pre-resolved by the apps/api
+  // computed by the Engagement domain and pre-resolved by the apps/ats-service
   // orchestrator into the minimal `EngagementEligibilityInput` below; this pure
   // port never reads Communications/Policy — it only honours what it is passed.
   | 'CLIENT_SUBMITTAL_ENGAGEMENT_POLICY_MISSING'
   | 'CLIENT_SUBMITTAL_ENGAGEMENT_INCOMPLETE'
   | 'CLIENT_SUBMITTAL_ENGAGEMENT_EVIDENCE_UNAVAILABLE'
-  // DOC-5 — document-readiness (RTR) refusal (409). The apps/api orchestrator
+  // DOC-5 — document-readiness (RTR) refusal (409). The apps/ats-service orchestrator
   // pre-resolves the PL-1 same-document executed-RTR verdict; this pure port
   // never reads Documents — it only honours the passed verdict.
   | 'SUBMITTAL_RTR_NOT_EXECUTED'
@@ -67,7 +67,7 @@ export interface EngagementEligibilityInput {
 }
 
 /**
- * DOC-5 (R-5-7) — the minimal typed document-readiness (RTR) verdict. The apps/api
+ * DOC-5 (R-5-7) — the minimal typed document-readiness (RTR) verdict. The apps/ats-service
  * orchestrator resolves the PL-1 predicate (ONE EXECUTED RIGHT_TO_REPRESENT
  * Document jointly associated to the exact Talent SUBJECT + Requisition REGARDING)
  * and passes ONLY this verdict. Absent ⇒ no document gating. This pure port never

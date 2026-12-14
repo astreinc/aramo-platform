@@ -10,7 +10,7 @@ import { PrismaService } from '../lib/prisma/prisma.service.js';
 import { PipelineRepository } from '../lib/pipeline.repository.js';
 
 // SW-1 (Submittal Workspace, R1-A) — PipelineRepository.findLiveEpisode proofs
-// (real Postgres 17). This is the authoritative reader the apps/api
+// (real Postgres 17). This is the authoritative reader the apps/ats-service
 // create-submittal orchestration uses to derive a submittal's pipeline_id
 // server-side. The proofs pin, non-vacuously:
 //

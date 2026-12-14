@@ -5,7 +5,7 @@
 //
 // Per PR-M0R-1 Directive Amendment v1.0 §2.3: state setup happens via test
 // fixtures and auth-helpers.ts test-token issuance — NOT via HTTP calls
-// to apps/api. If a future state handler finds it needs apps/api, halt
+// to apps/ats-service. If a future state handler finds it needs apps/ats-service, halt
 // and surface.
 //
 // For PR-M0R-1's minimum-viable interaction set, the named states are

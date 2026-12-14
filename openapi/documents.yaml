@@ -1291,7 +1291,7 @@ paths:
       summary: Render the resolved template into a frozen Document revision for an Aramo Sign envelope (DOC-TEMPLATE-LIB-1 T-5).
       description: >
         Service-to-service, sign-service only (aramo-sign-s2s-v1); the body is bound by the
-        signed `body_sha256`. The first Sign-initiated Documents write — performed by apps/api
+        signed `body_sha256`. The first Sign-initiated Documents write — performed by apps/ats-service
         (sign-service never writes the documents schema). Binds the tenant-profile values and
         the sender's values (every talent / requisition / client / recruiter variable is
         sender-filled), applies the tenant letterhead to an Aramo default, creates a Document

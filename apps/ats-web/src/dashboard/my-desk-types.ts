@@ -1,4 +1,4 @@
-// Hand-mirror of apps/api/src/my-desk/dto/my-desk.view.ts (MyDeskView).
+// Hand-mirror of apps/ats-service/src/my-desk/dto/my-desk.view.ts (MyDeskView).
 //
 // ats-web HAND-MIRRORS backend read DTOs — it never imports @aramo/* domain
 // libs (the FROZEN fe-foundation discipline; same pattern as dashboard/types.ts).

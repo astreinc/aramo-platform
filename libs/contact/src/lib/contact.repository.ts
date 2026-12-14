@@ -839,7 +839,7 @@ export class ContactRepository {
   // CONTACTS-1 V-3 — in-tenant checks for the cross-row references a contact
   // carries. company_department_id must belong to the contact's company;
   // reports_to_id must be another LIVE contact at the same company; owner_id
-  // must be an assignable tenant member (port, bound in apps/api).
+  // must be an assignable tenant member (port, bound in apps/ats-service).
   private async assertReferences(args: {
     tenant_id: string;
     company_id: string;

@@ -22,8 +22,8 @@
 // Every source adds its document through the Send flow controller, exactly as step 1
 // did before. Templates are picked inside this sheet (rows, then the sender-variable
 // form) and become this flow's draft through the existing from-template route.
-import { CLOUD_PICKER_COPY, type CloudProviderId } from '@aramo/sign-client';
-import { useQueryClient } from '@tanstack/react-query';
+import { CLOUD_PICKER_COPY, SHAREPOINT_COPY, type CloudProviderId, type SharePointLibraryView } from '@aramo/sign-client';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
 import { ActivityIndicator, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -35,6 +35,7 @@ import { Sheet } from '../../components/Sheet';
 import { useTheme } from '../../theme';
 import { cloudKeys, connectForImport, type OpenAuthSession } from '../cloud/cloudStorage';
 import { defaultOpenAuth, useCloudSourceTiles } from '../cloud/CloudStorageViews';
+import { loadSharePointSources, sharePointKeys } from '../cloud/sharePoint';
 import { useSenderContext } from '../inbox/queries';
 import { EmptyState } from '../inbox/ui';
 import { TemplateRows } from '../templates/TemplateRows';
@@ -355,6 +356,7 @@ export function AddDocumentsSheet({
   templatesEnabled,
   onAdded,
   onCloud,
+  onSharePoint,
   openAuth = defaultOpenAuth,
 }: {
   readonly visible: boolean;
@@ -370,12 +372,19 @@ export function AddDocumentsSheet({
   readonly onAdded: (step?: SendStep) => void;
   /** A3 §5.1 — open the cloud picker for a connected provider (no cloud tiles without it). */
   readonly onCloud?: (provider: CloudProviderId) => void;
+  /** Org Microsoft SharePoint Phase 3 R-7 — open the SharePoint picker over these granted libraries. */
+  readonly onSharePoint?: (libraries: readonly SharePointLibraryView[]) => void;
   readonly openAuth?: OpenAuthSession;
 }) {
   const t = useTheme();
   const { workspace } = useServices();
   const qc = useQueryClient();
   const cloudTiles = useCloudSourceTiles(visible && onCloud !== undefined);
+  // Org Microsoft SharePoint Phase 3 R-7 — Business only; the server lists the granted libraries
+  // (none while SharePoint is not available to this user).
+  const business = useSenderContext().data?.tenant?.kind === 'BUSINESS';
+  const sharePoint = useQuery({ queryKey: sharePointKeys.sources, queryFn: () => loadSharePointSources(workspace), enabled: visible && business && onSharePoint !== undefined });
+  const sharePointLibraries = sharePoint.data ?? [];
   const [mode, setMode] = useState<Mode>({ kind: 'sources' });
   const [running, setRunning] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
@@ -462,6 +471,23 @@ export function AddDocumentsSheet({
     ...(c.connected ? {} : { tag: CLOUD_PICKER_COPY.connect }),
     onPress: () => void openCloud(c.provider, c.connected),
   }));
+  const sharePointExtra: readonly AddSourceExtraTile[] =
+    onSharePoint !== undefined && sharePointLibraries.length > 0
+      ? [
+          {
+            key: 'sharepoint',
+            label: SHAREPOINT_COPY.source_button,
+            hint: SHAREPOINT_COPY.picker_title,
+            icon: CLOUD_ICON,
+            testID: 'add-source-sharepoint',
+            accessibilityLabel: SHAREPOINT_COPY.open_source,
+            onPress: () => {
+              close();
+              onSharePoint(sharePointLibraries);
+            },
+          },
+        ]
+      : [];
 
   return (
     <>
@@ -477,7 +503,7 @@ export function AddDocumentsSheet({
         busy={disabled}
         error={refusal ?? error}
         filesNote={wordAllowed ? FILES_NOTE_WORD : FILES_NOTE}
-        extraTiles={cloudExtra}
+        extraTiles={[...cloudExtra, ...sharePointExtra]}
       >
         {photoEditor.element}
       </AddDocumentsSourceSheet>

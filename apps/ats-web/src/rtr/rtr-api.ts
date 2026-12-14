@@ -1,6 +1,6 @@
 import { apiClient } from '@aramo/fe-foundation';
 
-// DOC-5 (R-5-12) — the recruiter-facing RTR client. Consumes the apps/api RTR
+// DOC-5 (R-5-12) — the recruiter-facing RTR client. Consumes the apps/ats-service RTR
 // orchestrator (request/send) + the DERIVED status read-model. No RTR business
 // truth lives here; the backend remains authoritative for status + readiness.
 

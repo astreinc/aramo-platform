@@ -2,7 +2,7 @@ import { apiClient } from '@aramo/fe-foundation';
 
 // Portal P1 PR-3 / P2 P2b — typed client for the talent-facing portal surface.
 // Two backends: the passwordless login request goes to auth-service
-// (/auth/portal/*), the record + consent reads/writes go to apps/api
+// (/auth/portal/*), the record + consent reads/writes go to apps/ats-service
 // (/v1/portal/*, proxied to :3000 in dev). All calls ride the shared HttpOnly
 // session cookie via apiClient (no bearer in JS).
 //

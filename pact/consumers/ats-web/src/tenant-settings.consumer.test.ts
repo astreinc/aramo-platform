@@ -5,6 +5,7 @@ import {
   ISO_TIMESTAMP,
   TENANT_ID,
   like,
+  makeAtsWebOrgProvider,
   makeAtsWebProvider,
   regex,
   uuid,
@@ -17,6 +18,10 @@ import {
 // carries the cursor-opacity pin (?limit=1 → non-null opaque next_cursor).
 
 const provider = makeAtsWebProvider();
+// Phase-3 M-8 — /v1/tenant/profile, /v1/tenant/roles-catalog and
+// /v1/tenant/audit-events moved to apps/org-service (provider aramo-org-service);
+// /v1/tenant/settings stays on apps/ats-service (aramo-core).
+const orgProvider = makeAtsWebOrgProvider();
 
 describe('ats-web → tenant settings', () => {
   it('GET /v1/tenant/settings returns the known-key map', async () => {
@@ -81,7 +86,7 @@ describe('ats-web → tenant profile', () => {
   });
 
   it('GET /v1/tenant/profile returns the profile', async () => {
-    await provider
+    await orgProvider
       .addInteraction()
       .given('an ats-web admin and a tenant exist')
       .uponReceiving('a tenant profile read')
@@ -101,7 +106,7 @@ describe('ats-web → tenant profile', () => {
 
   it('PATCH /v1/tenant/profile updates the profile', async () => {
     const BODY = { legal_name: 'Astre Consulting Services Inc' };
-    await provider
+    await orgProvider
       .addInteraction()
       .given('an ats-web admin and a tenant exist')
       .uponReceiving('a tenant profile update')
@@ -124,7 +129,7 @@ describe('ats-web → tenant profile', () => {
 
 describe('ats-web → GET /v1/tenant/roles-catalog', () => {
   it('returns the role catalog', async () => {
-    await provider
+    await orgProvider
       .addInteraction()
       .given('an ats-web admin and a tenant exist')
       .uponReceiving('a roles-catalog read')
@@ -157,7 +162,7 @@ describe('ats-web → GET /v1/tenant/roles-catalog', () => {
 
 describe('ats-web → GET /v1/tenant/audit-events', () => {
   it('returns a page with an opaque next_cursor', async () => {
-    await provider
+    await orgProvider
       .addInteraction()
       .given('an ats-web admin and audit events exist')
       .uponReceiving('a tenant audit-events read (page 1, more to come)')

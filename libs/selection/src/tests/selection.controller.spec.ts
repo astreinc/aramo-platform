@@ -1138,7 +1138,7 @@ describe('SelectionController.recordConversationStarted (M5 PR-8a unit)', () => 
 // R7 BE-prereq — P1 (LIST) + P3 (D4b visibility) proofs.
 //
 // The P2 scope-gate proofs live at the RolesGuard layer (the @RequireScopes
-// decorators), tested in apps/api integration tests where the guard fires
+// decorators), tested in apps/ats-service integration tests where the guard fires
 // (the unit-level controller spec calls handlers directly, bypassing the
 // guard). The unit-level proofs cover the controller logic:
 //   - listSelections dispatches to the correct repo method by filter shape.

@@ -4,7 +4,7 @@ import { MappingSuggestionService } from '../lib/mapping/mapping-suggestion.serv
 
 // PR-A8-2 — unit proofs for the deterministic mapping-suggestion
 // heuristic. The integration spec
-// (apps/api/src/tests/ats-a8-2-suggest-mapping.integration.spec.ts)
+// (apps/ats-service/src/tests/ats-a8-2-suggest-mapping.integration.spec.ts)
 // covers the A2 three-axis gating + the suggest→confirm→import e2e.
 // These unit specs cover:
 //   - synonym inference (proof §4.2)

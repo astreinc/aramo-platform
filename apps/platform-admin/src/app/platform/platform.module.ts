@@ -63,7 +63,7 @@ import { UsageRollupWorker } from './usage-rollup-worker.service.js';
 //                              runs its OWN platform-pool invitation saga
 //                              (PlatformInvitationService) and never touches the
 //                              tenant invite ports, so it imports the slim core,
-//                              not the apps/api-only IdentityModule.
+//                              not the apps/ats-service-only IdentityModule.
 //   - EntitlementModule     — EntitlementRepository for the
 //                              entitlement-tx step.
 // Local provider: CognitoAdminService (the AWS SDK Cognito-IDP wrapper).
