@@ -26,7 +26,7 @@
         "default",
         "^production",
         "{workspaceRoot}/deploy/db-roles/aramo-domain-roles.sql",
-        "{workspaceRoot}/libs/org-connections/prisma/migrations/**/*"
+        "{workspaceRoot}/libs/org-connections-store/prisma/migrations/**/*"
       ],
       "options": {
         "command": "vitest run --passWithNoTests --root apps/org-service"

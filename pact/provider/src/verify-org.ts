@@ -123,9 +123,9 @@ const ORG_SERVICE_MIGRATIONS = [
   'libs/identity/prisma/migrations/20261022110000_domain_enforcement_p3/migration.sql',
   'libs/identity/prisma/migrations/20261210120000_phone_at_signup/migration.sql',
   // Phase 3b R-2 — org-service's own schema (the sign-org-token interactions read it).
-  'libs/org-connections/prisma/migrations/20261214120000_org_integration_microsoft/migration.sql',
+  'libs/org-connections-store/prisma/migrations/20261214120000_org_integration_microsoft/migration.sql',
   // Amendment A1-1 — the CONSENT_PROOF state kind.
-  'libs/org-connections/prisma/migrations/20261214130000_org_integration_consent_proof/migration.sql',
+  'libs/org-connections-store/prisma/migrations/20261214130000_org_integration_consent_proof/migration.sql',
 ].map((p) => resolve(ROOT, p));
 
 const ATS_WEB_ORG_PACT = resolve(ROOT, 'pact/pacts/ats-web-aramo-org-service.json');

@@ -3,16 +3,18 @@ import { AramoError } from '@aramo/common';
 import { IdentityAuditService, TenantRepository, type EventType } from '@aramo/identity';
 import {
   ORG_INTEGRATIONS_SCOPE,
-  ORG_MICROSOFT_CONNECTION_SELECT,
-  OrgIntegrationPrismaService,
-  toOrgMicrosoftConnectionV1,
-  type OrgMicrosoftConnectionRow,
   type OrgMicrosoftDisconnectResponseV1,
   type OrgMicrosoftRemoveSiteResponseV1,
   type OrgMicrosoftSiteSignInResponseV1,
   type OrgMicrosoftStatusResponseV1,
   type OrgMicrosoftTokenResponseV1,
 } from '@aramo/org-connections';
+import {
+  ORG_MICROSOFT_CONNECTION_SELECT,
+  OrgIntegrationPrismaService,
+  toOrgMicrosoftConnectionV1,
+  type OrgMicrosoftConnectionRow,
+} from '@aramo/org-connections-store';
 import { v7 as uuidv7 } from 'uuid';
 
 import {

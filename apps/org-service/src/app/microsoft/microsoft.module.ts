@@ -4,7 +4,7 @@ import { AuthorizationModule } from '@aramo/authorization';
 import { CommonModule } from '@aramo/common';
 import { EntitlementModule } from '@aramo/entitlement';
 import { IdentityCoreModule } from '@aramo/identity';
-import { OrgIntegrationPrismaService } from '@aramo/org-connections';
+import { OrgIntegrationPrismaService } from '@aramo/org-connections-store';
 
 import {
   ORG_MICROSOFT_APP_CREDENTIAL_SOURCE,

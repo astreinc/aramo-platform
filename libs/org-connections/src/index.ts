@@ -40,17 +40,9 @@ export {
   type OrgMicrosoftRemoveSiteResponseV1,
   type OrgMicrosoftDisconnectResponseV1,
 } from './lib/microsoft-contract.js';
-// Phase 3b (R-2, R-4) — the org_integration Prisma client, the in-process read port and the
-// signed token request (body bound by body_sha256).
-export { OrgIntegrationPrismaService } from './lib/prisma/org-integration-prisma.service.js';
-export {
-  OrgMicrosoftReaderV1Impl,
-  ORG_MICROSOFT_CONNECTION_SELECT,
-  toOrgMicrosoftConnectionV1,
-  type OrgMicrosoftConnectionRow,
-  type OrgMicrosoftReadClient,
-} from './lib/org-microsoft-reader.js';
-export { OrgMicrosoftReaderModule } from './lib/org-microsoft-reader.module.js';
+// Phase 3b (R-4) — the signed token request (body bound by body_sha256). The org_integration Prisma
+// client and the in-process read port live in @aramo/org-connections-store (server-side): this
+// index stays pure (no generated client), so the web panel and the Pact consumers can import it.
 export {
   ORG_S2S_BODY_DIGEST_PARAM,
   orgS2sBodyDigest,

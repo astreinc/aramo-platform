@@ -1,5 +1,5 @@
 import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
-import { OrgMicrosoftReaderModule } from '@aramo/org-connections';
+import { OrgMicrosoftReaderModule } from '@aramo/org-connections-store';
 import { CommonModule, RequestIdMiddleware } from '@aramo/common';
 import {
   DOCUMENT_SEAL_SIGNING_PROVIDER,

@@ -1,7 +1,7 @@
 import { createCipheriv, createDecipheriv, createHash, hkdfSync, randomBytes } from 'node:crypto';
 
 import { Inject, Injectable } from '@nestjs/common';
-import { OrgIntegrationPrismaService } from '@aramo/org-connections';
+import { OrgIntegrationPrismaService } from '@aramo/org-connections-store';
 import { v7 as uuidv7 } from 'uuid';
 
 // Aramo-Org-Microsoft-SharePoint-Phase-3-Directive-v1_0-LOCKED R-3 — the single-use OAuth state of a

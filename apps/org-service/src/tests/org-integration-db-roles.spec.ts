@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 // aramo_org_rw read-write on org_integration, aramo_sign_rw SELECT only, no other role, no PUBLIC.
 
 const SQL = readFileSync(resolve(__dirname, '../../../../deploy/db-roles/aramo-domain-roles.sql'), 'utf8');
-const MIGRATION = readFileSync(resolve(__dirname, '../../../../libs/org-connections/prisma/migrations/20261214120000_org_integration_microsoft/migration.sql'), 'utf8');
+const MIGRATION = readFileSync(resolve(__dirname, '../../../../libs/org-connections-store/prisma/migrations/20261214120000_org_integration_microsoft/migration.sql'), 'utf8');
 
 function plan(): Map<string, { mode: string; schemas: string[] }> {
   const out = new Map<string, { mode: string; schemas: string[] }>();
