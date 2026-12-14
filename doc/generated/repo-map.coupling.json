@@ -10024,7 +10024,19 @@
       "excludedBy": "src/tests/**/*",
       "from": "apps/documents-service/src/tests/a1-no-direct-branding-reads.guard.spec.ts",
       "status": "excluded",
-      "to": "libs/documents-runtime/src/lib/template-content-binder.ts"
+      "to": "libs/template-fill/src/lib/provided-binding.ts"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/documents-service/src/tests/a1-no-direct-branding-reads.guard.spec.ts",
+      "status": "excluded",
+      "to": "libs/template-fill/src/lib/template-content-binder.ts"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/documents-service/src/tests/a1-no-direct-branding-reads.guard.spec.ts",
+      "status": "excluded",
+      "to": "libs/template-fill/src/lib/template-fill.ts"
     },
     {
       "excludedBy": "src/tests/**/*",
@@ -31465,11 +31477,6 @@
       "to": "libs/documents-runtime/tsconfig.lib.json"
     },
     {
-      "from": "libs/documents-runtime/src/lib/template-content-binder.ts",
-      "status": "production",
-      "to": "apps/ats-service/src/rtr/rtr-template-binding.service.ts"
-    },
-    {
       "from": "libs/documents/prisma/schema.prisma",
       "status": "unscoped",
       "to": "doc/05-conventions.md"
@@ -35056,6 +35063,26 @@
       "to": "libs/template-content/tsconfig.lib.json"
     },
     {
+      "from": "libs/template-fill/project.json",
+      "status": "unscoped",
+      "to": "libs/template-fill/src/index.ts"
+    },
+    {
+      "from": "libs/template-fill/project.json",
+      "status": "unscoped",
+      "to": "libs/template-fill/tsconfig.lib.json"
+    },
+    {
+      "from": "libs/template-fill/src/index.ts",
+      "status": "production",
+      "to": "apps/sign-service/src/tests/a2-sign-import-closure.guard.spec.ts"
+    },
+    {
+      "from": "libs/template-fill/src/lib/template-content-binder.ts",
+      "status": "production",
+      "to": "apps/ats-service/src/rtr/rtr-template-binding.service.ts"
+    },
+    {
       "from": "libs/template-html/project.json",
       "status": "unscoped",
       "to": "libs/template-html/src/index.ts"
@@ -35826,6 +35853,11 @@
       "to": "pact/provider/src/verify-sign.ts"
     },
     {
+      "from": "pact/consumers/sign-org-branding/src/org-tenant-branding.consumer.test.ts",
+      "status": "unscoped",
+      "to": "pact/provider/src/verify-org.ts"
+    },
+    {
       "from": "pact/consumers/sign-org-token/src/org-microsoft-token.consumer.test.ts",
       "status": "unscoped",
       "to": "pact/provider/src/verify-org.ts"
@@ -35834,6 +35866,16 @@
       "from": "pact/consumers/sign-public-api/src/sign-public-api.consumer.test.ts",
       "status": "unscoped",
       "to": "pact/provider/src/verify-sign.ts"
+    },
+    {
+      "from": "pact/consumers/sign-source-consumer/src/approved-template.consumer.test.ts",
+      "status": "unscoped",
+      "to": "pact/provider/src/support/sign-template-states.ts"
+    },
+    {
+      "from": "pact/consumers/sign-source-consumer/src/approved-template.consumer.test.ts",
+      "status": "unscoped",
+      "to": "pact/provider/src/verify-documents.ts"
     },
     {
       "from": "pact/consumers/sign-source-consumer/src/webhook.consumer.test.ts",
@@ -38781,6 +38823,7 @@
       "status": "unscoped",
       "to": "libs/template-content/src/index.ts"
     },
+    { "from": "tsconfig.base.json", "status": "unscoped", "to": "libs/template-fill/src/index.ts" },
     { "from": "tsconfig.base.json", "status": "unscoped", "to": "libs/template-html/src/index.ts" },
     {
       "from": "tsconfig.base.json",
@@ -39041,6 +39084,7 @@
       "status": "unscoped",
       "to": "libs/template-content/src/index.ts"
     },
+    { "from": "vitest.shared.ts", "status": "unscoped", "to": "libs/template-fill/src/index.ts" },
     { "from": "vitest.shared.ts", "status": "unscoped", "to": "libs/template-html/src/index.ts" },
     { "from": "vitest.shared.ts", "status": "unscoped", "to": "libs/tenant-address/src/index.ts" },
     { "from": "vitest.shared.ts", "status": "unscoped", "to": "libs/tenant-reset/src/index.ts" },
