@@ -140,6 +140,9 @@ const BRANDING_OWNER_ROLE_LINK_ID = '00000000-0000-7000-8000-0b0a00000003';
 const TENANT_OWNER_ROLE_ID = '00000000-0000-7000-8000-0b0a00000004';
 // Phase 3b R-4 — consumer sign-service (pact/consumers/sign-org-token) → POST
 // /internal/org/microsoft/token. The tenants the consumer addresses (its SIGN_ORG_TOKEN_TENANTS).
+// Documents-Service Amendment A2-5 (LOCKED) — the same pact file also holds consumer sign-service's
+// organization-branding reads (pact/consumers/sign-org-branding → GET /internal/org/tenants/branding,
+// states 'an organization with branding and an owner exists' / 'no organization exists for the tenant').
 const SIGN_ORG_TOKEN_PACT = resolve(ROOT, 'pact/pacts/sign-service-aramo-org-service.json');
 const SOT_CONNECTED = '22222222-2222-7222-8222-222222222201';
 const SOT_SIGN_OFF = '22222222-2222-7222-8222-222222222202';

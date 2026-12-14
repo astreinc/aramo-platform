@@ -1248,8 +1248,9 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
         w2Tokens.set(u.cookie, await sign(claims));
       }
 
-      // Aramo Sign Mobile M-A12 W1-F — the Documents template list (an HTTP port to apps/ats-service in
-      // production) answers with one tenant template, for the favorite interactions.
+      // Aramo Sign Mobile M-A12 W1-F — the template port (in production the documents-service template
+      // list + Sign's own fill-in, Documents Amendment A2) answers with one tenant template, for the
+      // favorite interactions.
       const pactTemplates = {
         list: async () => ({ items: [{ template_id: SIGN_MOBILE_TEMPLATE_ID, owner_scope: 'TENANT', name: 'NDA', signing: null }], unavailable: [] }),
       };

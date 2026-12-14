@@ -37,6 +37,12 @@ import { atsTemplateStateHandlers } from './support/ats-template-states.js';
 // Aramo-Documents-Service-Directive-v1_0-LOCKED R-5 / R-8 (Phase 4a) — provider verification for
 // apps/documents-service (provider name `aramo-documents-service`).
 //
+// Aramo-Documents-Service-Amendment-A2-Sign-Fills-Its-Own-Templates-v1_0-LOCKED A2-6 — the Sign fill
+// routes (POST …/:id/preview, …/:id/render) and their 6 interactions are removed; the sign-service
+// consumer now reads its chosen template through POST /internal/documents/templates/approved (signed
+// aramo-sign-s2s-v1, re-signed below like every Sign interaction; consumer file
+// approved-template.consumer.test.ts), in the same sign-service-aramo-documents-service.json.
+//
 // The Aramo Sign template routes moved, behaviour-identical, from apps/ats-service to
 // apps/documents-service: GET /v1/documents/esign/templates, POST …/:id/preview, POST …/:id/render
 // (DocumentsEsignTemplatesController) and the Studio / "Use as it is" family under
