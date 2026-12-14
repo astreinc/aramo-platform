@@ -19278,6 +19278,13 @@
       "targets": ["build", "lint", "test"]
     },
     {
+      "name": "documents-a3-cutover",
+      "root": "tools/documents-a3-cutover",
+      "sourceRoot": "tools/documents-a3-cutover",
+      "tags": [],
+      "targets": ["lint", "test"]
+    },
+    {
       "name": "documents-contracts",
       "root": "libs/documents-contracts",
       "sourceRoot": "libs/documents-contracts/src",

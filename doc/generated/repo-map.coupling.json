@@ -54,6 +54,11 @@
     {
       "from": ".env.prod.example",
       "status": "unscoped",
+      "to": "infrastructure-lightsail/documents-bucket.tf"
+    },
+    {
+      "from": ".env.prod.example",
+      "status": "unscoped",
       "to": "infrastructure-lightsail/ses-mailer-iam.json"
     },
     {
@@ -30041,6 +30046,11 @@
     {
       "from": "docker-compose.prod.yml",
       "status": "unscoped",
+      "to": "infrastructure-lightsail/documents-bucket.tf"
+    },
+    {
+      "from": "docker-compose.prod.yml",
+      "status": "unscoped",
       "to": "tools/db-sync-intelligence.sh"
     },
     {
@@ -30456,6 +30466,11 @@
       "from": "infrastructure-lightsail/doc4-sign.tf",
       "status": "unscoped",
       "to": "scripts/verify-vocabulary.sh"
+    },
+    {
+      "from": "infrastructure-lightsail/documents-bucket.tf",
+      "status": "unscoped",
+      "to": "doc/runbooks/RELEASE-box.md"
     },
     {
       "from": "infrastructure-lightsail/main.tf",
@@ -35761,6 +35776,7 @@
     { "from": "package.json", "status": "unscoped", "to": "scripts/verify-vocabulary.sh" },
     { "from": "package.json", "status": "unscoped", "to": "tools/db-sync-intelligence.sh" },
     { "from": "package.json", "status": "unscoped", "to": "tools/db-sync-local.sh" },
+    { "from": "package.json", "status": "unscoped", "to": "tools/documents-a3-cutover/cutover.ts" },
     {
       "from": "package.json",
       "status": "unscoped",
@@ -38530,6 +38546,26 @@
     },
     { "from": "tools/db-sync-local.test.sh", "status": "unscoped", "to": "tools/db-sync-local.sh" },
     {
+      "from": "tools/documents-a3-cutover/cutover.spec.ts",
+      "status": "unscoped",
+      "to": "deploy/jiti-tsconfig-runner.mjs"
+    },
+    {
+      "from": "tools/documents-a3-cutover/cutover.spec.ts",
+      "status": "unscoped",
+      "to": "tools/documents-a3-cutover/cutover.ts"
+    },
+    {
+      "from": "tools/documents-a3-cutover/cutover.ts",
+      "status": "unscoped",
+      "to": "doc/runbooks/RELEASE-box.md"
+    },
+    {
+      "from": "tools/documents-a3-cutover/tsconfig.json",
+      "status": "unscoped",
+      "to": "apps/sign-service/src/app/custody/sign-artifact-storage.config.ts"
+    },
+    {
       "from": "tools/ensure-intelligence-db.sh",
       "status": "unscoped",
       "to": "deploy/migrate-prod.sh"
@@ -39236,7 +39272,7 @@
   ],
   "scanScope": {
     "dirs": [".github/workflows", ".husky", "ci/scripts", "deploy", "scripts", "tools"],
-    "files": 128,
+    "files": 136,
     "huskyPresent": false
   },
   "scripts": [
@@ -39365,6 +39401,10 @@
       ]
     },
     {
+      "name": "documents:a3-cutover",
+      "references": [{ "kind": "npm-run", "path": "tools/documents-a3-cutover/cutover.ts" }]
+    },
+    {
       "name": "env:passthrough-check",
       "references": [
         { "kind": "npm-run", "path": ".github/workflows/ci.yml" },
@@ -39429,6 +39469,7 @@
         { "kind": "prose", "path": "ci/scripts/generate-repo-map.ts" },
         { "kind": "prose", "path": "ci/scripts/prepush.ts" },
         { "kind": "script-body", "path": "package.json" },
+        { "kind": "prose", "path": "tools/documents-a3-cutover/project.json" },
         {
           "kind": "prose",
           "path": "tools/intelligence-boundary-probes/ats-probe/intelligence-negative-control/ats-imports-intelligence.fixture.ts"
@@ -39766,6 +39807,10 @@
         { "kind": "prose", "path": "tools/db-sync-local.pg-integration.sh" },
         { "kind": "prose", "path": "tools/db-sync-local.sh" },
         { "kind": "prose", "path": "tools/db-sync-local.test.sh" },
+        { "kind": "prose", "path": "tools/documents-a3-cutover/cutover.spec.ts" },
+        { "kind": "prose", "path": "tools/documents-a3-cutover/cutover.ts" },
+        { "kind": "prose", "path": "tools/documents-a3-cutover/project.json" },
+        { "kind": "prose", "path": "tools/documents-a3-cutover/vitest.config.ts" },
         { "kind": "prose", "path": "tools/ensure-intelligence-db.sh" },
         { "kind": "prose", "path": "tools/link-e2e-recruiter-sub.ts" },
         { "kind": "prose", "path": "tools/provision-e2e-recruiter.lib.ts" },
