@@ -18,11 +18,19 @@
 //     disables `document_event_append_only` on documents.DocumentEvent for that transaction only,
 //     re-enables it before COMMIT and asserts it is enabled (the SX-0 precedent,
 //     tools/sign-sx0-cleanup RUNBOOK "Triggers"); any failure rolls the disable back with the
-//     rest (Postgres DDL is transactional). Typed divergence for the Lead (see the report).
+//     rest (Postgres DDL is transactional). Amendment A4-4 records this ruling and adds its
+//     condition, enforced here: the switch happens only AFTER the check proved, under the locks
+//     (sign."LegacyRenderRecord" included), that every row about to be deleted has its verified copy.
+//   - INSERT into sign."LegacyRenderRecord" (A4-2): the archive's guard fires on UPDATE / DELETE /
+//     TRUNCATE only; the copy only inserts (as the owner login, which owns the table). Each row is
+//     to_jsonb(<the documents row>) with md5(to_jsonb(...)::text); the session runs in UTC so the
+//     JSON text of a timestamptz is the same in --copy, --verify and --delete.
 
 import { Client } from 'pg';
 
 import {
+  type ArchiveItem,
+  type ArchiveRowState,
   type CutoverStore,
   CutoverRefusal,
   DELETE_ORDER,
@@ -84,6 +92,31 @@ function compareSql(schema: 'documents' | 'ats_documents', t: MovingTable): stri
   FROM (SELECT x."id" AS id, ROW(${cols})::text AS t FROM "${schema}"."${t}" x WHERE x."id" = ANY($1::uuid[])) r`;
 }
 
+/** A4-2 — the archive copy of one table's Sign-group rows: the whole row (JSONB), its md5, its references. */
+export function archiveInsertSql(t: MovingTable): string {
+  const time = t === 'DocumentEvent' ? 'occurred_at' : 'created_at';
+  return `INSERT INTO "sign"."LegacyRenderRecord" ("id", "tenant_id", "legacy_table", "legacy_document_id", "envelope_document_id", "sign_object_key", "occurred_at", "row", "row_md5")
+SELECT s."id", s."tenant_id", '${t}', m.legacy_document_id, m.envelope_document_id, m.sign_object_key, s."${time}", to_jsonb(s), md5(to_jsonb(s)::text)
+  FROM ${src(t)} s
+  JOIN unnest($1::uuid[], $2::uuid[], $3::uuid[], $4::text[]) AS m(id, legacy_document_id, envelope_document_id, sign_object_key) ON m.id = s."id"
+ON CONFLICT ("legacy_table", "id") DO NOTHING`;
+}
+
+/** A4-2 — each listed documents row next to its archive copy (verify and the locked delete check). */
+export function archiveCompareSql(t: MovingTable): string {
+  return `SELECT m.id::text AS id,
+       CASE WHEN s."id" IS NULL THEN NULL ELSE md5(to_jsonb(s)::text) END AS live_md5,
+       a."row_md5" AS row_md5,
+       CASE WHEN a."id" IS NULL THEN NULL ELSE md5(a."row"::text) END AS stored_md5,
+       a."legacy_document_id"::text AS legacy_document_id,
+       a."envelope_document_id"::text AS envelope_document_id,
+       a."sign_object_key" AS sign_object_key
+  FROM unnest($1::uuid[]) AS m(id)
+  LEFT JOIN ${src(t)} s ON s."id" = m.id
+  LEFT JOIN "sign"."LegacyRenderRecord" a ON a."legacy_table" = '${t}' AND a."id" = m.id
+ ORDER BY m.id`;
+}
+
 const UUID_RE = `'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'`;
 
 export class PgCutoverStore implements CutoverStore {
@@ -98,6 +131,8 @@ export class PgCutoverStore implements CutoverStore {
   static async connect(url: string, outer: boolean): Promise<PgCutoverStore> {
     const db = new Client({ connectionString: url, application_name: 'aramo-documents-a3-cutover' });
     await db.connect();
+    // A4-2 — the archive's row text (to_jsonb of a timestamptz) depends on the session time zone.
+    await db.query(`SET TIME ZONE 'UTC'`);
     const s = new PgCutoverStore(db, outer);
     if (outer) {
       await db.query('BEGIN');
@@ -217,6 +252,7 @@ export class PgCutoverStore implements CutoverStore {
       ).map((x) => x.r),
       erasedTalentRefs: erased[0]?.n ?? 0,
       capacityRefsOnLegacyKeys: capacity[0]?.n ?? 0,
+      archived: (await this.rows<{ k: string }>(`SELECT legacy_table || ':' || id::text AS k FROM "sign"."LegacyRenderRecord" ORDER BY 1`)).map((x) => x.k),
     };
   }
 
@@ -343,14 +379,38 @@ export class PgCutoverStore implements CutoverStore {
     return new Set(r.map((x) => x.k));
   }
 
-  async lockedDelete(check: (s: SourceSnapshot) => void, rows: Record<MovingTable, string[]>): Promise<Record<MovingTable, number>> {
+  async insertArchiveRows(table: MovingTable, items: ArchiveItem[]): Promise<number> {
+    if (items.length === 0) return 0;
+    const r = await this.db.query(archiveInsertSql(table), [
+      items.map((i) => i.id),
+      items.map((i) => i.legacy_document_id),
+      items.map((i) => i.envelope_document_id),
+      items.map((i) => i.sign_object_key),
+    ]);
+    return r.rowCount ?? 0;
+  }
+
+  async compareArchived(table: MovingTable, ids: string[]): Promise<ArchiveRowState[]> {
+    const out: ArchiveRowState[] = [];
+    for (let i = 0; i < ids.length; i += 5000) {
+      out.push(...(await this.rows<ArchiveRowState>(archiveCompareSql(table), [ids.slice(i, i + 5000)])));
+    }
+    return out;
+  }
+
+  async lockedDelete(
+    check: (s: SourceSnapshot, archived: (table: MovingTable, ids: string[]) => Promise<ArchiveRowState[]>) => Promise<void>,
+    rows: Record<MovingTable, string[]>,
+  ): Promise<Record<MovingTable, number>> {
     if (this.outer) throw new CutoverRefusal('BAD_ARGUMENT', 'delete never runs inside the dry-run transaction');
     const out = Object.fromEntries(MOVING_TABLES.map((t) => [t, 0])) as Record<MovingTable, number>;
     await this.db.query('BEGIN');
     try {
       await this.db.query(`LOCK TABLE ${MOVING_TABLES.map(src).join(', ')} IN EXCLUSIVE MODE`);
       await this.db.query(`LOCK TABLE "sign"."EnvelopeDocument" IN SHARE MODE`);
-      check(await this.snapshot());
+      // A4-4 — no erasure or purge may remove an archive row between the check and COMMIT.
+      await this.db.query(`LOCK TABLE "sign"."LegacyRenderRecord" IN SHARE MODE`);
+      await check(await this.snapshot(), (t, ids) => this.compareArchived(t, ids));
       await this.db.query(`ALTER TABLE "documents"."DocumentEvent" DISABLE TRIGGER document_event_append_only`);
       for (const t of DELETE_ORDER) {
         const ids = rows[t];

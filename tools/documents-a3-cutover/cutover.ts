@@ -8,25 +8,33 @@
 //   --inventory  read-only (one REPEATABLE READ READ ONLY transaction): rows per table per class
 //                (ATS / SIGN), Sign CORE_REF by origin, legacy esign/source OWNED rows, template
 //                assets, pending source_artifact_id conversions, objects and bytes per destination
-//                bucket, missing ATS routes, blockers (classification conflicts, erased-talent refs).
+//                bucket, missing ATS routes, blockers (classification conflicts, erased-talent refs),
+//                and (Amendment A4-2) sign_group_archive: the Sign-group rows per table, the archive
+//                rows already written / still to write, the never-enveloped render objects and bytes.
 //   --dry-run    the whole row copy (ATS rows, template-asset conversions, Sign row conversions,
 //                routes) inside ONE transaction, then ROLLBACK; prints the object plan (source
 //                bucket/key -> destination bucket/key, size, expected SHA-256). No object is read
 //                or written; no bucket setting is needed.
 //   --copy       idempotent and resumable (see cutover.lib.ts "Resume store"). Order: ATS rows (FK
-//                order) -> template assets + source_artifact_id conversions -> Sign objects + row
-//                conversion -> missing routes. Exit 1 when any item failed (re-run is safe).
+//                order) -> Sign-group rows into sign."LegacyRenderRecord" (A4-2, FK order) -> the
+//                never-enveloped Sign render PDFs into the Sign bucket (A4-3) -> template assets +
+//                source_artifact_id conversions -> Sign objects + row conversion -> missing routes.
+//                Exit 1 when any item failed (re-run is safe).
 //   --verify     row counts + ordered md5 per table, every Sign and template object downloaded and
 //                hashed at its new location, zero CORE_REF, zero legacy keys, zero pending
-//                conversions, zero missing routes; then VALIDATE CONSTRAINT
+//                conversions, zero missing routes, sign_group_archived (A4-2: every Sign-group row
+//                archived, md5 equal, per table) and sign_legacy_render_objects (A4-3); then VALIDATE CONSTRAINT
 //                "EnvelopeDocument_owned_only_check". Writes the verify record (--record, 0600):
 //                its run_id, the source-side inventory digest and the delete plan. Exit 1 if any
 //                check failed.
-//   --delete     refuses unless --record is a PASSED verify record whose inventory digest equals
-//                the live one AND env DOCUMENTS_A3_DELETE_AUTHORIZED=<the record's run_id> (PO
-//                authorization). Deletes every row of the 10 moving `documents` tables in one
-//                transaction, then the moved objects in the ATS bucket (Sign-class renders,
-//                template assets, legacy esign/source sources; never an ATS-class artifact).
+//   --delete     refuses unless --record is a PASSED version-2 verify record carrying a passed
+//                sign_group_archived and sign_legacy_render_objects (A4-4), whose inventory digest
+//                equals the live one AND env DOCUMENTS_A3_DELETE_AUTHORIZED=<the record's run_id> (PO
+//                authorization). Under its locks it re-proves the archive (STALE_ARCHIVE otherwise),
+//                deletes every row of the 10 moving `documents` tables in one transaction, then the
+//                moved objects in the ATS bucket (Sign-class renders, a never-enveloped one only once
+//                its Sign copy hashes right, template assets, legacy esign/source sources; never an
+//                ATS-class artifact).
 //
 // Environment: DATABASE_URL (operator/owner login: reaches documents, ats_documents, sign,
 // signature_routing, consent, subscription). --copy / --verify / --delete also need
@@ -136,7 +144,7 @@ export async function main(argv: readonly string[]): Promise<number> {
       try {
         const rec = await runVerify(store, objects);
         writeFileSync(args.record as string, `${JSON.stringify(rec, null, 2)}\n`, { mode: 0o600 });
-        emit(args.out, { mode: 'verify', record_sha256: rec.record_sha256, run_id: rec.body.run_id, passed: rec.body.passed, inventory_digest: rec.body.inventory_digest, checks: rec.body.checks, delete_plan: { rows: rec.body.delete_plan.rows, objects: rec.body.delete_plan.objects.length } });
+        emit(args.out, { mode: 'verify', record_sha256: rec.record_sha256, run_id: rec.body.run_id, passed: rec.body.passed, inventory_digest: rec.body.inventory_digest, archive_digest: rec.body.archive_digest, checks: rec.body.checks, delete_plan: { rows: rec.body.delete_plan.rows, objects: rec.body.delete_plan.objects.length } });
         return rec.body.passed ? 0 : 1;
       } finally {
         await store.close();

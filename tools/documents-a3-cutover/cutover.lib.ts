@@ -18,6 +18,14 @@
 //   packet item, or a reference from a non-'aramo-sign' envelope) is a CONFLICT: the copy refuses
 //   until the Lead rules (never resolved silently).
 //
+// Documents Amendment A4 (Aramo-Documents-Service-Amendment-A4-Sign-Render-History-Moves-Into-Sign-
+// v1_0-LOCKED, D-1 to D-4 = a): the SIGN group is no longer deleted without a copy. Every Sign-group
+// row of every moving table (idempotency keys and outbox rows included, D-4) is written WHOLE into
+// sign."LegacyRenderRecord" (row JSONB + md5, D-1), and the PDF of every Sign render that never became
+// an envelope is copied into the Sign bucket under the tenant (D-2, signLegacyRenderKey) and referenced
+// from its archive row. --verify proves both (sign_group_archived, sign_legacy_render_objects); --delete
+// refuses without them and re-proves the archive under its locks before the append-only switch (A4-4).
+//
 // Resume store: none of its own. The destination tables are the cursor: every row insert is
 // INSERT … ON CONFLICT DO NOTHING, every conversion is an UPDATE guarded by the row's old state,
 // every object copy is skipped when the destination already holds the same SHA-256. A second run
@@ -28,7 +36,7 @@ import { createHash, randomUUID } from 'node:crypto';
 // The Sign bucket key layout and the legacy-key mapping are owned by sign-service (A3-3 exported
 // them for this job). The module has no imports, so the ops tool can use it directly.
 // eslint-disable-next-line @nx/enforce-module-boundaries -- single source of the Sign key layout (A3-3 export for A3-6)
-import { legacySourceKeyToSignKey, signSourceKey } from '../../apps/sign-service/src/app/custody/sign-artifact-storage.config.js';
+import { legacySourceKeyToSignKey, signLegacyRenderKey, signSourceKey } from '../../apps/sign-service/src/app/custody/sign-artifact-storage.config.js';
 
 export const TOOL = 'documents-a3-cutover';
 export const DELETE_ENV = 'DOCUMENTS_A3_DELETE_AUTHORIZED';
@@ -39,6 +47,11 @@ export const RECORD_KIND = 'aramo.documents-a3-cutover.verify-record';
 export const SOURCE_ARTIFACT_ROLES = ['RENDERED_UNSIGNED', 'SOURCE_UPLOAD'] as const;
 export const OWNED_ONLY_CONSTRAINT = 'EnvelopeDocument_owned_only_check';
 export const VALIDATE_CONSTRAINT_SQL = `ALTER TABLE "sign"."EnvelopeDocument" VALIDATE CONSTRAINT "${OWNED_ONLY_CONSTRAINT}"`;
+/** A4: the verify record version --delete accepts (A3 records carry no sign_group_archived proof). */
+export const RECORD_VERSION = 2;
+/** A4-2 / A4-3: the checks --delete requires, present and passed, in the verify record. */
+export const SIGN_GROUP_ARCHIVED_CHECK = 'sign_group_archived';
+export const SIGN_LEGACY_RENDER_OBJECTS_CHECK = 'sign_legacy_render_objects';
 
 /** The moving tables, in copy (FK) order. */
 export const MOVING_TABLES = [
@@ -149,6 +162,8 @@ export interface SourceSnapshot {
   erasedTalentRefs: number;
   /** ACTIVE subscription."CapacityUsage" refs on legacy esign/source keys (reported, not changed). */
   capacityRefsOnLegacyKeys: number;
+  /** A4: the rows already in sign."LegacyRenderRecord", as `${legacy_table}:${id}`. */
+  archived: string[];
 }
 
 // ── Classification ──
@@ -428,6 +443,151 @@ export function routePlan(s: SourceSnapshot, c: Classification): RouteItem[] {
   return [...best.values()].map((b) => b.item).sort((a, b) => a.envelope_id.localeCompare(b.envelope_id));
 }
 
+// ── A4: the Sign group's archive (sign."LegacyRenderRecord") and its never-enveloped renders ──
+
+export interface ArchiveItem {
+  table: MovingTable;
+  id: string;
+  legacy_document_id: string | null;
+  envelope_document_id: string | null;
+  /** D-2: the Sign-bucket copy of a never-enveloped render (DocumentArtifact rows only). */
+  sign_object_key: string | null;
+}
+
+/**
+ * A4-1: the sign."EnvelopeDocument" that referenced each document (document_ref, or
+ * document_revision_ref through the revision: the classifier's refDocs rule). A document referenced
+ * by more than one gets the lowest EnvelopeDocument id (deterministic).
+ */
+export function envelopeDocumentByDocument(s: SourceSnapshot): Map<string, string> {
+  const docIds = new Set(s.documents.map((d) => d.id));
+  const revisionDoc = new Map(s.revisions.map((r) => [r.id, r.document_id]));
+  const out = new Map<string, string>();
+  for (const e of [...s.envelopeDocuments].sort((a, b) => a.id.localeCompare(b.id))) {
+    const docs: string[] = [];
+    if (e.document_ref !== null && docIds.has(e.document_ref)) docs.push(e.document_ref);
+    const viaRevision = e.document_revision_ref !== null ? revisionDoc.get(e.document_revision_ref) : undefined;
+    if (viaRevision !== undefined) docs.push(viaRevision);
+    for (const d of docs) if (!out.has(d)) out.set(d, e.id);
+  }
+  return out;
+}
+
+/** A4-2 (D-1, D-4): one archive row per Sign-group row of every moving table, in copy (FK) order. */
+export function archivePlan(s: SourceSnapshot, c: Classification): ArchiveItem[] {
+  const env = envelopeDocumentByDocument(s);
+  const docOf = new Map<string, string | null>();
+  const tenantOfDoc = new Map(s.documents.map((d) => [d.id, d.tenant_id]));
+  const signDoc = (d: string | null): string | null => (d !== null && c.signDocuments.has(d) ? d : null);
+  for (const d of s.documents) docOf.set(`Document:${d.id}`, d.id);
+  for (const r of s.revisions) docOf.set(`DocumentRevision:${r.id}`, r.document_id);
+  for (const a of s.artifacts) docOf.set(`DocumentArtifact:${a.id}`, a.document_id);
+  for (const e of s.events) docOf.set(`DocumentEvent:${e.id}`, e.document_id);
+  for (const a of s.associations) docOf.set(`DocumentAssociation:${a.id}`, a.document_id);
+  for (const p of s.packetItems) docOf.set(`DocumentPacketItem:${p.id}`, p.document_id);
+  for (const k of s.idempotencyKeys) docOf.set(`IdempotencyKey:${k.id}`, signDoc(k.response_document_id));
+  for (const o of s.outboxEvents) docOf.set(`OutboxEvent:${o.id}`, signDoc(o.document_id));
+  const artifacts = new Map(s.artifacts.map((a) => [a.id, a]));
+  const out: ArchiveItem[] = [];
+  for (const table of MOVING_TABLES) {
+    for (const id of c.rows[table].sign) {
+      const legacy_document_id = docOf.get(`${table}:${id}`) ?? null;
+      const envelope_document_id = legacy_document_id !== null ? (env.get(legacy_document_id) ?? null) : null;
+      let sign_object_key: string | null = null;
+      if (table === 'DocumentArtifact' && legacy_document_id !== null && envelope_document_id === null) {
+        const a = artifacts.get(id);
+        const tenant = a?.tenant_id ?? tenantOfDoc.get(legacy_document_id);
+        if (tenant !== undefined) sign_object_key = signLegacyRenderKey(tenant, legacy_document_id, id);
+      }
+      out.push({ table, id, legacy_document_id, envelope_document_id, sign_object_key });
+    }
+  }
+  return out;
+}
+
+export interface LegacyRenderItem {
+  artifact_id: string;
+  tenant_id: string;
+  document_id: string;
+  from: ObjectRef;
+  to: ObjectRef;
+  byte_size: number;
+  content_type: string;
+  expected_sha256: string;
+}
+
+/**
+ * A4-3 (D-2): every artifact of a Sign-group document that NEVER became an envelope is copied, same
+ * bytes, from the ATS bucket into the Sign bucket at signLegacyRenderKey. (Renders that became an
+ * envelope are A3-3's: their source is already the envelope's OWNED source in the Sign bucket.)
+ */
+export function legacyRenderPlan(s: SourceSnapshot, c: Classification): LegacyRenderItem[] {
+  const env = envelopeDocumentByDocument(s);
+  return s.artifacts
+    .filter((a) => c.signDocuments.has(a.document_id) && !env.has(a.document_id))
+    .sort((a, b) => a.id.localeCompare(b.id))
+    .map((a) => ({
+      artifact_id: a.id,
+      tenant_id: a.tenant_id,
+      document_id: a.document_id,
+      from: { bucket: 'ats' as const, key: a.storage_locator },
+      to: { bucket: 'sign' as const, key: signLegacyRenderKey(a.tenant_id, a.document_id, a.id) },
+      byte_size: a.byte_size,
+      content_type: a.mime_type,
+      expected_sha256: a.sha256,
+    }));
+}
+
+/** The live state of one Sign-group row and its archive copy (CutoverStore.compareArchived). */
+export interface ArchiveRowState {
+  id: string;
+  /** md5 of the live documents row's canonical text; null when the row is gone. */
+  live_md5: string | null;
+  /** The archive row's recorded row_md5; null when there is no archive row. */
+  row_md5: string | null;
+  /** md5 recomputed from the archive row's stored JSONB. */
+  stored_md5: string | null;
+  legacy_document_id: string | null;
+  envelope_document_id: string | null;
+  sign_object_key: string | null;
+}
+
+export interface ArchiveComparison {
+  sign_group: number;
+  archived: number;
+  missing: string[];
+  mismatched: string[];
+}
+
+/** Every planned row archived, its stored and live md5 equal to row_md5, its references as planned. */
+export function compareArchive(plan: ArchiveItem[], states: ArchiveRowState[]): ArchiveComparison {
+  const byId = new Map(states.map((x) => [x.id, x]));
+  const missing: string[] = [];
+  const mismatched: string[] = [];
+  for (const p of plan) {
+    const x = byId.get(p.id);
+    if (x === undefined || x.row_md5 === null) {
+      missing.push(p.id);
+      continue;
+    }
+    if (
+      x.live_md5 !== x.row_md5 ||
+      x.stored_md5 !== x.row_md5 ||
+      x.legacy_document_id !== p.legacy_document_id ||
+      x.envelope_document_id !== p.envelope_document_id ||
+      x.sign_object_key !== p.sign_object_key
+    ) {
+      mismatched.push(p.id);
+    }
+  }
+  return { sign_group: plan.length, archived: plan.length - missing.length, missing: missing.sort(), mismatched: mismatched.sort() };
+}
+
+/** The archive half of the delete gate: (table, id, row_md5) of every Sign-group row, sorted. */
+export function archiveDigest(entries: { table: MovingTable; id: string; row_md5: string | null }[]): string {
+  return digest(entries.map((e) => `${e.table}:${e.id}:${e.row_md5 ?? ''}`).sort());
+}
+
 // ── Canonical digest (sx0 pattern) ──
 
 export function canonicalJson(v: unknown): string {
@@ -467,6 +627,19 @@ export interface Inventory {
   routes_missing: number;
   erased_talent_refs: number;
   capacity_refs_on_legacy_keys: number;
+  /**
+   * A4-2: the Sign group's archive. rows = Sign-group rows per table (each gets one archive row,
+   * D-4), already_archived / to_write = what --copy finds present / still writes; legacy_render_objects
+   * / legacy_render_bytes = the never-enveloped render PDFs copied into the Sign bucket (D-2).
+   */
+  sign_group_archive: {
+    rows: Record<MovingTable, number>;
+    rows_total: number;
+    already_archived: number;
+    to_write: number;
+    legacy_render_objects: number;
+    legacy_render_bytes: number;
+  };
   destination: Record<BucketRole, { objects: number; bytes: number; bytes_unknown: number }>;
   /** The stable source-side digest `--delete` re-derives (see deletePlanRows). */
   inventory_digest: string;
@@ -499,6 +672,11 @@ export function buildInventory(s: SourceSnapshot): Inventory {
   for (const i of sp) if (i.action === 'COPY_CONVERT' || i.action === 'COPY_REKEY') add(i.to, i.byte_size);
   for (const i of tp) add(i.to, i.byte_size);
   for (const i of cp) if (i.status === 'PENDING') add(i.to, i.byte_size);
+  const ap = archivePlan(s, c);
+  const lp = legacyRenderPlan(s, c);
+  for (const i of lp) add(i.to, i.byte_size);
+  const archived = new Set(s.archived);
+  const alreadyArchived = ap.filter((i) => archived.has(`${i.table}:${i.id}`)).length;
   return {
     tables,
     sign_documents: c.signDocuments.size,
@@ -518,6 +696,14 @@ export function buildInventory(s: SourceSnapshot): Inventory {
     routes_missing: routePlan(s, c).length,
     erased_talent_refs: s.erasedTalentRefs,
     capacity_refs_on_legacy_keys: s.capacityRefsOnLegacyKeys,
+    sign_group_archive: {
+      rows: Object.fromEntries(MOVING_TABLES.map((t) => [t, c.rows[t].sign.length])) as Record<MovingTable, number>,
+      rows_total: ap.length,
+      already_archived: alreadyArchived,
+      to_write: ap.length - alreadyArchived,
+      legacy_render_objects: lp.length,
+      legacy_render_bytes: lp.reduce((n, i) => n + i.byte_size, 0),
+    },
     destination: dest,
     inventory_digest: digest(sourceSideState(s)),
   };
@@ -537,7 +723,11 @@ export function sourceSideState(s: SourceSnapshot): unknown {
   };
 }
 
-/** Every row of the 10 moving tables is deleted from `documents` (ATS rows were copied, Sign rows are retired). */
+/**
+ * Every row of the 10 moving tables is deleted from `documents`: ATS-group rows were copied into
+ * ats_documents (A3-1), Sign-group rows into sign."LegacyRenderRecord" (A4-2). Both are proven by
+ * --verify before the delete may run.
+ */
 export function deletePlanRows(s: SourceSnapshot): Record<MovingTable, string[]> {
   return {
     Document: sorted(s.documents.map((r) => r.id)),
@@ -609,10 +799,21 @@ export interface CutoverStore {
   /** Keys among `keys` referenced by an ats_documents.DocumentArtifact (the ATS keeps those objects). */
   atsReferencedKeys(keys: string[]): Promise<Set<string>>;
   /**
-   * The one delete transaction: lock the moving tables, re-read the snapshot and hand it to `check`
-   * (which throws to refuse), then delete exactly `rows` in DELETE_ORDER. Returns rows deleted per table.
+   * A4-2: INSERT INTO sign."LegacyRenderRecord" … SELECT the whole `documents` row (JSONB) and its md5
+   * … ON CONFLICT (legacy_table, id) DO NOTHING. Returns the rows inserted.
    */
-  lockedDelete(check: (s: SourceSnapshot) => void, rows: Record<MovingTable, string[]>): Promise<Record<MovingTable, number>>;
+  insertArchiveRows(table: MovingTable, items: ArchiveItem[]): Promise<number>;
+  /** A4-2: each listed `documents` row next to its archive copy (one state per id). */
+  compareArchived(table: MovingTable, ids: string[]): Promise<ArchiveRowState[]>;
+  /**
+   * The one delete transaction: lock the moving tables and the archive, re-read the snapshot and hand
+   * it, with an archive reader on the same locked transaction, to `check` (which throws to refuse),
+   * then delete exactly `rows` in DELETE_ORDER. Returns rows deleted per table.
+   */
+  lockedDelete(
+    check: (s: SourceSnapshot, archived: (table: MovingTable, ids: string[]) => Promise<ArchiveRowState[]>) => Promise<void>,
+    rows: Record<MovingTable, string[]>,
+  ): Promise<Record<MovingTable, number>>;
 }
 
 // ── Copy / dry run ──
@@ -637,6 +838,11 @@ export interface CopySummary {
   source_conversions: Record<string, number>;
   sign: Record<string, number>;
   routes_inserted: number;
+  /** A4-2: Sign-group rows written into sign."LegacyRenderRecord" / found already there, per table. */
+  archive_rows_inserted: Record<MovingTable, number>;
+  archive_rows_already_present: Record<MovingTable, number>;
+  /** A4-3: never-enveloped render PDFs into the Sign bucket, by outcome. */
+  legacy_renders: Record<string, number>;
   failures: { kind: string; id: string; outcome: string }[];
   object_plan?: { from: ObjectRef | null; to: ObjectRef | null; byte_size: number | null; expected_sha256: string | null; kind: string; id: string }[];
 }
@@ -691,6 +897,9 @@ export async function runCopy(store: CutoverStore, objects: ObjectPort | null, o
     source_conversions: {},
     sign: {},
     routes_inserted: 0,
+    archive_rows_inserted: zeroTables(),
+    archive_rows_already_present: zeroTables(),
+    legacy_renders: {},
     failures: [],
     ...(opts.dryRun ? { object_plan: [] } : {}),
   };
@@ -710,6 +919,31 @@ export async function runCopy(store: CutoverStore, objects: ObjectPort | null, o
         summary.current_revision_links += await store.unit(() => store.linkCurrentRevisions(page));
       }
     }
+  }
+
+  // 1b. A4-2 — the Sign group, every row of every moving table, whole, into sign."LegacyRenderRecord"
+  //     (FK order, resumable: the archive is the cursor, ON CONFLICT DO NOTHING).
+  const archivePlanItems = archivePlan(s, c);
+  const archivedBefore = new Set(s.archived);
+  for (const table of MOVING_TABLES) {
+    const items = archivePlanItems.filter((i) => i.table === table);
+    const pending = items.filter((i) => !archivedBefore.has(`${table}:${i.id}`));
+    summary.archive_rows_already_present[table] = items.length - pending.length;
+    for (const page of chunks(pending, opts.pageSize)) {
+      summary.archive_rows_inserted[table] += await store.unit(() => store.insertArchiveRows(table, page));
+    }
+  }
+
+  // 1c. A4-3 (D-2) — the PDFs of Sign renders that never became an envelope, into the Sign bucket.
+  for (const r of legacyRenderPlan(s, c)) {
+    if (opts.dryRun || objects === null) {
+      summary.object_plan?.push({ kind: 'sign_legacy_render', id: r.artifact_id, from: r.from, to: r.to, byte_size: r.byte_size, expected_sha256: r.expected_sha256 });
+      bump(summary.legacy_renders, 'planned');
+      continue;
+    }
+    const o = await copyObject(objects, r.from, r.to, r.content_type, r.expected_sha256);
+    bump(summary.legacy_renders, o);
+    if (o === 'sha_mismatch' || o === 'source_missing') summary.failures.push({ kind: 'sign_legacy_render', id: r.artifact_id, outcome: o });
   }
 
   // 2. Template assets (same key, ATS bucket -> documents bucket) and the source_artifact_id conversions.
@@ -799,7 +1033,8 @@ export interface VerifyCheck {
 
 export interface DeleteObjectItem {
   key: string;
-  reason: 'SIGN_RENDER' | 'TEMPLATE_ASSET' | 'LEGACY_SIGN_SOURCE';
+  /** SIGN_LEGACY_RENDER (A4-3): a never-enveloped Sign render, deleted only once its Sign-bucket copy hashes to copy_sha256. */
+  reason: 'SIGN_RENDER' | 'SIGN_LEGACY_RENDER' | 'TEMPLATE_ASSET' | 'LEGACY_SIGN_SOURCE';
   /** Where the copy lives (checked again, by HEAD, right before the delete). */
   copy: ObjectRef | null;
   copy_sha256: string | null;
@@ -807,13 +1042,15 @@ export interface DeleteObjectItem {
 
 export interface VerifyRecordBody {
   kind: typeof RECORD_KIND;
-  version: 1;
+  version: typeof RECORD_VERSION;
   run_id: string;
   verified_at: string;
   passed: boolean;
   inventory_digest: string;
   /** The source-side digest after the delete transaction (lets an interrupted --delete resume its object half). */
   post_delete_digest: string;
+  /** A4-4: (table, id, row_md5) of every archived Sign-group row; --delete re-derives it under its locks. */
+  archive_digest: string;
   checks: VerifyCheck[];
   delete_plan: { rows: Record<MovingTable, number>; objects: DeleteObjectItem[]; template_assets_left_in_ats_bucket: number };
 }
@@ -882,12 +1119,44 @@ export async function runVerify(store: CutoverStore, objects: ObjectPort, now: D
   const missingRoutes = routePlan(s, c).length;
   checks.push({ name: 'routes_missing', ok: missingRoutes === 0, detail: missingRoutes });
 
+  // A4-2 — every Sign-group row archived whole in sign."LegacyRenderRecord": present, the live row's
+  // md5 = the stored JSONB's md5 = row_md5, and its document / envelope / object references as planned.
+  const ap = archivePlan(s, c);
+  const archiveByTable = {} as Record<MovingTable, ArchiveComparison>;
+  const archiveEntries: { table: MovingTable; id: string; row_md5: string | null }[] = [];
+  for (const t of MOVING_TABLES) {
+    const items = ap.filter((i) => i.table === t);
+    const states = items.length === 0 ? [] : await store.compareArchived(t, items.map((i) => i.id));
+    archiveByTable[t] = compareArchive(items, states);
+    for (const x of states) archiveEntries.push({ table: t, id: x.id, row_md5: x.row_md5 });
+  }
+  checks.push({
+    name: SIGN_GROUP_ARCHIVED_CHECK,
+    ok: MOVING_TABLES.every((t) => archiveByTable[t].missing.length === 0 && archiveByTable[t].mismatched.length === 0),
+    detail: archiveByTable,
+  });
+
+  // A4-3 (D-2) — every never-enveloped Sign render's PDF in the Sign bucket, hashing to its recorded sha256.
+  const lp = legacyRenderPlan(s, c);
+  const renderBad: { id: string; outcome: string }[] = [];
+  for (const r of lp) {
+    const body = await objects.get('sign', r.to.key);
+    if (body === null) renderBad.push({ id: r.artifact_id, outcome: 'missing' });
+    else if (sha256Hex(body) !== r.expected_sha256) renderBad.push({ id: r.artifact_id, outcome: 'sha_mismatch' });
+  }
+  checks.push({ name: SIGN_LEGACY_RENDER_OBJECTS_CHECK, ok: renderBad.length === 0, detail: { checked: lp.length, bad: renderBad } });
+
   // The delete plan's objects (ATS bucket): Sign-class render objects, template asset objects, and
   // the legacy esign/source objects whose copy is in the Sign bucket. ATS-class artifacts STAY (A3-1).
   const objectsToDelete: DeleteObjectItem[] = [];
   const signDocs = c.signDocuments;
+  const enveloped = envelopeDocumentByDocument(s);
   for (const a of s.artifacts) {
-    if (signDocs.has(a.document_id)) {
+    if (signDocs.has(a.document_id) && !enveloped.has(a.document_id)) {
+      // A4-3 / A4-4 — a never-enveloped render: deleted only once its Sign-bucket copy is verified.
+      const key = signLegacyRenderKey(a.tenant_id, a.document_id, a.id);
+      objectsToDelete.push({ key: a.storage_locator, reason: 'SIGN_LEGACY_RENDER', copy: { bucket: 'sign', key }, copy_sha256: a.sha256 });
+    } else if (signDocs.has(a.document_id)) {
       const conv = s.envelopeDocuments.find((e) => e.document_revision_ref === a.revision_id && e.source_mode === 'OWNED' && e.source_sha256 === a.sha256);
       // A purged envelope's bytes are not in the Sign bucket by design (never re-introduced).
       const copyKey = conv !== undefined && !conv.purged ? conv.source_object_key : null;
@@ -929,12 +1198,13 @@ export async function runVerify(store: CutoverStore, objects: ObjectPort, now: D
   const rows = deletePlanRows(s);
   return makeRecord({
     kind: RECORD_KIND,
-    version: 1,
+    version: RECORD_VERSION,
     run_id: randomUUID(),
     verified_at: now.toISOString(),
     passed: checks.every((k) => k.ok),
     inventory_digest: digest(sourceSideState(s)),
     post_delete_digest: postDeleteDigest(s),
+    archive_digest: archiveDigest(archiveEntries),
     checks,
     delete_plan: { rows: Object.fromEntries(MOVING_TABLES.map((t) => [t, rows[t].length])) as Record<MovingTable, number>, objects: finalObjects, template_assets_left_in_ats_bucket: templateAssetsLeft },
   });
@@ -950,10 +1220,18 @@ export function postDeleteDigest(s: SourceSnapshot): string {
 
 export type DeletePhase = 'rows_and_objects' | 'objects_only';
 
+/** A4-2 / A4-4: the checks a verify record must carry, passed, before --delete runs (besides `passed`). */
+export function requiredDeleteChecks(): string[] {
+  return [...MOVING_TABLES.map((t) => `rows:${t}`), SIGN_GROUP_ARCHIVED_CHECK, SIGN_LEGACY_RENDER_OBJECTS_CHECK];
+}
+
 /**
- * The --delete gate: a PASSED, untampered verify record; the live source-side digest equal to the
- * verified one (or, on a re-run after the row delete committed, to its recorded post-delete digest:
- * only the object half is then resumed); and env DOCUMENTS_A3_DELETE_AUTHORIZED = the record's run_id.
+ * The --delete gate: a PASSED, untampered verify record of this version, carrying a passed
+ * `sign_group_archived` and `sign_legacy_render_objects` and every `rows:<table>` check (A4-2 / A4-4:
+ * every row about to be deleted has a verified copy, ATS-group in ats_documents, Sign-group in
+ * sign."LegacyRenderRecord"); the live source-side digest equal to the verified one (or, on a re-run
+ * after the row delete committed, to its recorded post-delete digest: only the object half is then
+ * resumed); and env DOCUMENTS_A3_DELETE_AUTHORIZED = the record's run_id.
  */
 export function assertDeleteAuthorized(input: { record: VerifyRecord | null; liveInventoryDigest: string; env: Record<string, string | undefined> }): { body: VerifyRecordBody; phase: DeletePhase } {
   const { record } = input;
@@ -962,6 +1240,16 @@ export function assertDeleteAuthorized(input: { record: VerifyRecord | null; liv
     throw new CutoverRefusal('RECORD_INVALID', 'the verify record does not hash to its recorded record_sha256');
   }
   if (record.body.passed !== true) throw new CutoverRefusal('VERIFY_NOT_PASSED', 'the recorded --verify did not pass');
+  if (record.body.version !== RECORD_VERSION) {
+    throw new CutoverRefusal('RECORD_VERSION', `the verify record is version ${String(record.body.version)}; --delete needs a version ${RECORD_VERSION} record (Amendment A4): run --verify again`);
+  }
+  for (const name of requiredDeleteChecks()) {
+    const k = (record.body.checks ?? []).find((x) => x.name === name);
+    if (k === undefined || k.ok !== true) {
+      const code = name === SIGN_GROUP_ARCHIVED_CHECK || name === SIGN_LEGACY_RENDER_OBJECTS_CHECK ? 'SIGN_GROUP_NOT_ARCHIVED' : 'VERIFY_NOT_PASSED';
+      throw new CutoverRefusal(code, `the verify record has no passed ${name} check`);
+    }
+  }
   let phase: DeletePhase;
   if (record.body.inventory_digest === input.liveInventoryDigest) phase = 'rows_and_objects';
   else if (record.body.post_delete_digest === input.liveInventoryDigest) phase = 'objects_only';
@@ -990,10 +1278,13 @@ export async function runDelete(store: CutoverStore, objects: ObjectPort, record
     for (const t of MOVING_TABLES) {
       if (rows[t].length !== body.delete_plan.rows[t]) throw new CutoverRefusal('STALE_INVENTORY', `documents.${t} has ${rows[t].length} row(s), the record ${body.delete_plan.rows[t]}`);
     }
-    deleted = await store.lockedDelete((locked) => {
+    deleted = await store.lockedDelete(async (locked, archived) => {
       if (assertDeleteAuthorized({ record, liveInventoryDigest: digest(sourceSideState(locked)), env }).phase !== 'rows_and_objects') {
         throw new CutoverRefusal('STALE_INVENTORY', 'the source rows changed while the delete took its locks');
       }
+      // A4-4 — under the locks, BEFORE the append-only rule is switched off: every Sign-group row
+      // about to be deleted (DocumentEvent rows included) still has its verified archive copy.
+      await assertArchiveHolds(locked, archived, body.archive_digest);
     }, rows);
   }
 
@@ -1011,10 +1302,20 @@ export async function runDelete(store: CutoverStore, objects: ObjectPort, record
     }
     if (o.copy !== null) {
       const h = await objects.head(o.copy.bucket, o.copy.key);
-      if (h === null || (o.copy_sha256 !== null && h.sha256 !== null && h.sha256 !== o.copy_sha256)) {
+      let present = h !== null && !(o.copy_sha256 !== null && h.sha256 !== null && h.sha256 !== o.copy_sha256);
+      if (present && o.reason === 'SIGN_LEGACY_RENDER' && (o.copy_sha256 === null || (h?.sha256 ?? null) === null)) {
+        // A4-4 — a never-enveloped render goes only once its Sign copy is verified by sha256: with no
+        // stored checksum the copy is downloaded and hashed.
+        const body = o.copy_sha256 === null ? null : await objects.get(o.copy.bucket, o.copy.key);
+        present = body !== null && sha256Hex(body) === o.copy_sha256;
+      }
+      if (!present) {
         skipped.push({ key: o.key, reason: 'COPY_NOT_PRESENT' });
         continue;
       }
+    } else if (o.reason === 'SIGN_LEGACY_RENDER') {
+      skipped.push({ key: o.key, reason: 'COPY_NOT_PRESENT' });
+      continue;
     }
     if ((await objects.head('ats', o.key)) === null) {
       absent += 1; // deleted by an earlier, interrupted run
@@ -1024,4 +1325,32 @@ export async function runDelete(store: CutoverStore, objects: ObjectPort, record
     done += 1;
   }
   return { run_id: body.run_id, phase, rows_deleted: deleted, objects: { requested: keys.length, deleted: done, already_absent: absent, skipped } };
+}
+
+/**
+ * A4-4 — the archive half of the delete gate, run inside the locked delete transaction: every
+ * Sign-group row of the locked snapshot is archived with equal md5s and its planned references, and
+ * the (table, id, row_md5) set equals the verified one (an erasure or a purge that removed an archive
+ * row since --verify refuses the delete: run --verify again).
+ */
+export async function assertArchiveHolds(
+  locked: SourceSnapshot,
+  archived: (table: MovingTable, ids: string[]) => Promise<ArchiveRowState[]>,
+  verifiedDigest: string,
+): Promise<void> {
+  const ap = archivePlan(locked, classify(locked));
+  const entries: { table: MovingTable; id: string; row_md5: string | null }[] = [];
+  for (const t of MOVING_TABLES) {
+    const items = ap.filter((i) => i.table === t);
+    if (items.length === 0) continue;
+    const states = await archived(t, items.map((i) => i.id));
+    const cmp = compareArchive(items, states);
+    if (cmp.missing.length > 0 || cmp.mismatched.length > 0) {
+      throw new CutoverRefusal('SIGN_GROUP_NOT_ARCHIVED', `${t}: ${cmp.missing.length} Sign-group row(s) without an archive copy, ${cmp.mismatched.length} with a different one`);
+    }
+    for (const x of states) entries.push({ table: t, id: x.id, row_md5: x.row_md5 });
+  }
+  if (archiveDigest(entries) !== verifiedDigest) {
+    throw new CutoverRefusal('STALE_ARCHIVE', 'sign."LegacyRenderRecord" differs from the verified archive; run --verify again');
+  }
 }

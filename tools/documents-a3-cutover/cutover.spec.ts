@@ -9,6 +9,8 @@ import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 
 import {
+  type ArchiveItem,
+  type ArchiveRowState,
   type ArtifactRow,
   type BucketRole,
   type CutoverStore,
@@ -22,8 +24,10 @@ import {
   type SourceSnapshot,
   type TemplateAssetRow,
   type VerifyRecord,
+  RECORD_VERSION,
   assertDeleteAuthorized,
   buildInventory,
+  canonicalJson,
   classify,
   digest,
   makeRecord,
@@ -33,12 +37,13 @@ import {
   signPlan,
   sourceSideState,
 } from './cutover.lib.js';
-import { COMMON_COLUMNS, insertSql } from './cutover.pg.js';
+import { COMMON_COLUMNS, archiveCompareSql, archiveInsertSql, insertSql } from './cutover.pg.js';
 import { loadBucketConfigs } from './cutover.s3.js';
 import { parseArgs, scriptArgs } from './cutover.js';
 
 const u = (n: number): string => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const sha = (b: Buffer): string => createHash('sha256').update(b).digest('hex');
+const md5 = (v: unknown): string => createHash('md5').update(canonicalJson(v)).digest('hex');
 const T = u(1);
 type Row = Record<string, unknown> & { id: string };
 
@@ -76,6 +81,8 @@ interface World {
   versions: Map<string, { source_artifact_id: string; source_template_asset_id: string | null }>;
   routes: RouteItem[];
   erased: number;
+  /** A4: sign."LegacyRenderRecord", keyed `${legacy_table}:${id}`. */
+  archive: Map<string, { item: ArchiveItem; row: Row; row_md5: string }>;
 }
 
 function emptyTables(): Record<MovingTable, Map<string, Row>> {
@@ -108,6 +115,7 @@ class FakeStore implements CutoverStore {
       routes: this.w.routes.map((r) => `${r.tenant_id}:${r.envelope_id}`),
       erasedTalentRefs: this.w.erased,
       capacityRefsOnLegacyKeys: 0,
+      archived: [...this.w.archive.keys()].sort(),
     };
   }
 
@@ -200,8 +208,40 @@ class FakeStore implements CutoverStore {
     return new Set(keys.filter((k) => refs.has(k)));
   }
 
-  async lockedDelete(check: (s: SourceSnapshot) => void, rows: Record<MovingTable, string[]>): Promise<Record<MovingTable, number>> {
-    check(await this.snapshot());
+  async insertArchiveRows(t: MovingTable, items: ArchiveItem[]): Promise<number> {
+    let n = 0;
+    for (const item of items) {
+      const r = this.w.source[t].get(item.id);
+      const k = `${t}:${item.id}`;
+      if (r === undefined || this.w.archive.has(k)) continue;
+      const row = structuredClone(r);
+      this.w.archive.set(k, { item: { ...item }, row, row_md5: md5(row) });
+      n += 1;
+    }
+    return n;
+  }
+
+  async compareArchived(t: MovingTable, ids: string[]): Promise<ArchiveRowState[]> {
+    return ids.map((id) => {
+      const live = this.w.source[t].get(id);
+      const a = this.w.archive.get(`${t}:${id}`);
+      return {
+        id,
+        live_md5: live === undefined ? null : md5(live),
+        row_md5: a?.row_md5 ?? null,
+        stored_md5: a === undefined ? null : md5(a.row),
+        legacy_document_id: a?.item.legacy_document_id ?? null,
+        envelope_document_id: a?.item.envelope_document_id ?? null,
+        sign_object_key: a?.item.sign_object_key ?? null,
+      };
+    });
+  }
+
+  async lockedDelete(
+    check: (s: SourceSnapshot, archived: (t: MovingTable, ids: string[]) => Promise<ArchiveRowState[]>) => Promise<void>,
+    rows: Record<MovingTable, string[]>,
+  ): Promise<Record<MovingTable, number>> {
+    await check(await this.snapshot(), (t, ids) => this.compareArchived(t, ids));
     const out = {} as Record<MovingTable, number>;
     for (const t of MOVING_TABLES) {
       out[t] = rows[t].filter((id) => this.w.source[t].delete(id)).length;
@@ -277,6 +317,7 @@ function world(): { w: World; objects: FakeObjects } {
     versions: new Map([[u(81), { source_artifact_id: u(31), source_template_asset_id: null }]]),
     routes: [],
     erased: 0,
+    archive: new Map(),
   };
   const objects = new FakeObjects();
   for (const k of ['A1', 'A2', 'A3', 'L4', 'TA', 'PA'] as const) objects.buckets.ats.set(KEY[k], BYTES[k] as Buffer);
@@ -352,7 +393,8 @@ describe('A3-6 inventory and plans', () => {
     expect(inv.sign_envelope_documents.by_action).toEqual({ COPY_CONVERT: 2, COPY_REKEY: 1, DONE: 1 });
     expect(inv.routes_missing).toBe(1);
     expect(inv.source_artifact_conversions_pending).toBe(1);
-    expect(inv.destination.sign.objects).toBe(3);
+    // A3-3's three envelope sources + A4-3's one never-enveloped render (D2's A2).
+    expect(inv.destination.sign.objects).toBe(4);
     expect(inv.destination.documents).toEqual({ objects: 3, bytes: (BYTES.PA as Buffer).length + (BYTES.A1 as Buffer).length, bytes_unknown: 1 });
   });
 
@@ -381,7 +423,7 @@ describe('A3-6 dry run', () => {
     const r = await runCopy(new FakeStore(w), null, { dryRun: true, pageSize: 500 });
     expect(r.mode).toBe('dry-run');
     expect(r.rows_inserted.Document).toBe(1);
-    expect(r.object_plan?.map((o) => o.kind).sort()).toEqual(['sign_source', 'sign_source', 'sign_source', 'source_conversion', 'template_asset', 'template_asset']);
+    expect(r.object_plan?.map((o) => o.kind).sort()).toEqual(['sign_legacy_render', 'sign_source', 'sign_source', 'sign_source', 'source_conversion', 'template_asset', 'template_asset']);
     expect(r.object_plan?.find((o) => o.id === u(201))).toMatchObject({ from: { bucket: 'ats', key: KEY.A1 }, to: { bucket: 'sign' }, expected_sha256: sha(BYTES.A1 as Buffer) });
   });
 
@@ -421,6 +463,8 @@ describe('A3-6 copy: resumable and idempotent', () => {
     expect(third.sign).toEqual({ already_owned: 4 });
     expect(third.source_conversions).toEqual({ DONE: 1 });
     expect(third.template_assets).toEqual({ skipped_same_sha: 3 });
+    expect(third.legacy_renders).toEqual({ skipped_same_sha: 1 });
+    expect(Object.values(third.archive_rows_inserted).every((n) => n === 0)).toBe(true);
     expect(store.w.templateAssets.length).toBe(assetsAfterSecond);
     expect(third.failures).toEqual([]);
   });
@@ -502,7 +546,9 @@ describe('A3-6 verify record and the delete gate', () => {
     expect(r.objects).toEqual({ requested: 5, deleted: 5, already_absent: 0, skipped: [] });
     expect(objects.buckets.ats.has(KEY.A1)).toBe(true); // ATS-class render stays in the ATS bucket
     for (const k of [KEY.A2, KEY.A3, KEY.TA, KEY.PA, KEY.L4]) expect(objects.buckets.ats.has(k)).toBe(false);
-    expect(objects.buckets.sign.size).toBe(4);
+    // Four envelope sources + the never-enveloped render's copy (A4-3); every Sign-group row is archived.
+    expect(objects.buckets.sign.size).toBe(5);
+    expect(store.w.archive.size).toBe(10);
   });
 
   it('an interrupted delete resumes its object half only (the rows are already gone)', async () => {
@@ -533,6 +579,194 @@ describe('A3-6 verify record and the delete gate', () => {
   });
 });
 
+// ── Amendment A4: the Sign group is archived in sign."LegacyRenderRecord", never deleted without a copy ──
+
+const LEGACY_A2 = `tenants/${T}/legacy-renders/${u(12)}/${u(32)}`;
+
+describe('A4-2 / A4-3 the Sign group is archived (D-1, D-2, D-4)', () => {
+  it('inventory and dry run report the Sign-group rows per table, the archive rows to write and the render objects', async () => {
+    const { w } = world();
+    const inv = buildInventory(await new FakeStore(w).snapshot());
+    expect(inv.sign_group_archive).toEqual({
+      rows: { Document: 2, DocumentRevision: 2, DocumentArtifact: 2, DocumentEvent: 2, DocumentAssociation: 0, DocumentRequirement: 0, DocumentPacket: 0, DocumentPacketItem: 0, IdempotencyKey: 1, OutboxEvent: 1 },
+      rows_total: 10,
+      already_archived: 0,
+      to_write: 10,
+      legacy_render_objects: 1,
+      legacy_render_bytes: (BYTES.A2 as Buffer).length,
+    });
+    const r = await runCopy(new FakeStore(w), null, { dryRun: true, pageSize: 500 });
+    expect(Object.values(r.archive_rows_inserted).reduce((a, b) => a + b, 0)).toBe(10);
+    expect(r.object_plan?.find((o) => o.kind === 'sign_legacy_render')).toEqual({ kind: 'sign_legacy_render', id: u(32), from: { bucket: 'ats', key: KEY.A2 }, to: { bucket: 'sign', key: LEGACY_A2 }, byte_size: (BYTES.A2 as Buffer).length, expected_sha256: sha(BYTES.A2 as Buffer) });
+  });
+
+  it('--copy archives every Sign-group row whole, with its document / envelope references, and copies the never-enveloped render', async () => {
+    const { w, objects } = world();
+    const store = new FakeStore(w);
+    const r = await runCopy(store, objects, COPY);
+    expect(r.failures).toEqual([]);
+    expect(r.legacy_renders).toEqual({ copied: 1 });
+    const a = (t: MovingTable, n: number) => store.w.archive.get(`${t}:${u(n)}`);
+    expect(store.w.archive.size).toBe(10);
+    for (const [k, v] of store.w.archive) {
+      const [t, id] = k.split(':') as [MovingTable, string];
+      expect(v.row).toEqual(store.w.source[t].get(id)); // the whole row, unchanged
+      expect(v.row_md5).toBe(md5(store.w.source[t].get(id)));
+    }
+    // D2: never enveloped (sign-template-render key only); D3: referenced by aramo-sign envelope document 203.
+    expect(a('Document', 12)?.item).toMatchObject({ legacy_document_id: u(12), envelope_document_id: null, sign_object_key: null });
+    expect(a('DocumentArtifact', 32)?.item).toMatchObject({ legacy_document_id: u(12), envelope_document_id: null, sign_object_key: LEGACY_A2 });
+    expect(a('DocumentEvent', 313)?.item).toMatchObject({ legacy_document_id: u(13), envelope_document_id: u(203), sign_object_key: null });
+    expect(a('DocumentArtifact', 33)?.item).toMatchObject({ legacy_document_id: u(13), envelope_document_id: u(203), sign_object_key: null });
+    expect(a('IdempotencyKey', 52)?.item).toMatchObject({ legacy_document_id: u(12), envelope_document_id: null }); // D-4
+    expect(a('OutboxEvent', 62)?.item).toMatchObject({ legacy_document_id: u(12) });
+    // No ATS-group row is archived; no Sign-group row went to ats_documents.
+    expect(store.w.archive.has(`Document:${u(11)}`)).toBe(false);
+    expect(store.w.ats.Document.has(u(12))).toBe(false);
+    expect(objects.buckets.sign.get(LEGACY_A2)).toEqual(BYTES.A2);
+    expect(objects.meta.get(`sign:${LEGACY_A2}`)).toBe(`ats:${KEY.A2}`);
+  });
+
+  it('resume after a partial archive: no duplicate, the rest is written, a further run is a no-op', async () => {
+    const { w, objects } = world();
+    const store = new FakeStore(w);
+    // Units: the ATS rows and current-revision links take the first ones (page size 1); crash inside the archive phase.
+    const s0 = await store.snapshot();
+    const c0 = classify(s0);
+    const atsRowUnits = MOVING_TABLES.reduce((n, t) => n + c0.rows[t].ats.length, 0) + c0.rows.Document.ats.length; // + current-revision links
+    store.crashAtUnit = atsRowUnits + 4;
+    await expect(runCopy(store, objects, COPY)).rejects.toThrow('simulated crash');
+    expect(store.w.archive.size).toBe(3);
+    store.crashAtUnit = null;
+    const second = await runCopy(store, objects, COPY);
+    expect(Object.values(second.archive_rows_already_present).reduce((a, b) => a + b, 0)).toBe(3);
+    expect(Object.values(second.archive_rows_inserted).reduce((a, b) => a + b, 0)).toBe(7);
+    expect(store.w.archive.size).toBe(10);
+    const third = await runCopy(store, objects, COPY);
+    expect(Object.values(third.archive_rows_inserted).every((n) => n === 0)).toBe(true);
+    expect(Object.values(third.archive_rows_already_present).reduce((a, b) => a + b, 0)).toBe(10);
+  });
+});
+
+describe('A4-2 / A4-4 verify and the delete gate', () => {
+  async function copied(): Promise<{ store: FakeStore; objects: FakeObjects }> {
+    const { w, objects } = world();
+    const store = new FakeStore(w);
+    await runCopy(store, objects, COPY);
+    return { store, objects };
+  }
+  const check = (rec: VerifyRecord, name: string) => rec.body.checks.find((k) => k.name === name);
+
+  it('verify passes with sign_group_archived (counts per table) and sign_legacy_render_objects; the record is version 2', async () => {
+    const { store, objects } = await copied();
+    const rec = await runVerify(store, objects);
+    expect(rec.body.passed).toBe(true);
+    expect(rec.body.version).toBe(RECORD_VERSION);
+    expect(check(rec, 'sign_group_archived')).toMatchObject({ ok: true, detail: { DocumentEvent: { sign_group: 2, archived: 2, missing: [], mismatched: [] }, IdempotencyKey: { sign_group: 1, archived: 1 } } });
+    expect(check(rec, 'sign_legacy_render_objects')).toEqual({ name: 'sign_legacy_render_objects', ok: true, detail: { checked: 1, bad: [] } });
+    expect(rec.body.delete_plan.objects.find((o) => o.key === KEY.A2)).toEqual({ key: KEY.A2, reason: 'SIGN_LEGACY_RENDER', copy: { bucket: 'sign', key: LEGACY_A2 }, copy_sha256: sha(BYTES.A2 as Buffer) });
+  });
+
+  it('verify fails on ONE missing archive row', async () => {
+    const { store, objects } = await copied();
+    store.w.archive.delete(`DocumentEvent:${u(312)}`);
+    const rec = await runVerify(store, objects);
+    expect(rec.body.passed).toBe(false);
+    expect(check(rec, 'sign_group_archived')).toMatchObject({ ok: false, detail: { DocumentEvent: { sign_group: 2, archived: 1, missing: [u(312)] } } });
+    expect(check(rec, 'validate_owned_only_constraint')?.ok).toBe(false);
+  });
+
+  it('verify fails on ONE changed archive row (stored row, row_md5, or a reference)', async () => {
+    for (const change of [
+      (st: FakeStore) => void ((st.w.archive.get(`Document:${u(12)}`) as { row: Row }).row['title'] = 'changed'),
+      (st: FakeStore) => void ((st.w.archive.get(`IdempotencyKey:${u(52)}`) as { row_md5: string }).row_md5 = '0'.repeat(32)),
+      (st: FakeStore) => void ((st.w.archive.get(`DocumentArtifact:${u(32)}`) as { item: ArchiveItem }).item.sign_object_key = null),
+      // the live documents row changed after the copy
+      (st: FakeStore) => void ((st.w.source.OutboxEvent.get(u(62)) as Row)['published_at'] = '2026-12-14T00:00:00.000Z'),
+    ]) {
+      const { store, objects } = await copied();
+      change(store);
+      const rec = await runVerify(store, objects);
+      const mismatched = Object.values(check(rec, 'sign_group_archived')?.detail as Record<string, { mismatched: string[] }>).flatMap((d) => d.mismatched);
+      expect([rec.body.passed, mismatched.length]).toEqual([false, 1]);
+    }
+  });
+
+  it('verify fails when the never-enveloped render copy is missing or different in the Sign bucket', async () => {
+    const { store, objects } = await copied();
+    objects.buckets.sign.set(LEGACY_A2, Buffer.from('other'));
+    const rec = await runVerify(store, objects);
+    expect(check(rec, 'sign_legacy_render_objects')).toMatchObject({ ok: false, detail: { checked: 1, bad: [{ id: u(32), outcome: 'sha_mismatch' }] } });
+    objects.buckets.sign.delete(LEGACY_A2);
+    expect(check(await runVerify(store, objects), 'sign_legacy_render_objects')).toMatchObject({ ok: false, detail: { bad: [{ id: u(32), outcome: 'missing' }] } });
+  });
+
+  it('delete refuses a record without a passed sign_group_archived, and an A3 (version 1) record; nothing changes', async () => {
+    const { store, objects } = await copied();
+    const rec = await runVerify(store, objects);
+    const env = { [DELETE_ENV]: rec.body.run_id };
+    const live = digest(sourceSideState(await store.snapshot()));
+    const without = makeRecord({ ...rec.body, checks: rec.body.checks.filter((k) => k.name !== 'sign_group_archived') });
+    expect(() => assertDeleteAuthorized({ record: without, liveInventoryDigest: live, env })).toThrow(/SIGN_GROUP_NOT_ARCHIVED/);
+    const failedCheck = makeRecord({ ...rec.body, checks: rec.body.checks.map((k) => (k.name === 'sign_group_archived' ? { ...k, ok: false } : k)) });
+    await expect(runDelete(store, objects, failedCheck, env)).rejects.toMatchObject({ code: 'SIGN_GROUP_NOT_ARCHIVED' });
+    const noRenders = makeRecord({ ...rec.body, checks: rec.body.checks.filter((k) => k.name !== 'sign_legacy_render_objects') });
+    expect(() => assertDeleteAuthorized({ record: noRenders, liveInventoryDigest: live, env })).toThrow(/SIGN_GROUP_NOT_ARCHIVED/);
+    const v1 = makeRecord({ ...rec.body, version: 1 as never });
+    expect(() => assertDeleteAuthorized({ record: v1, liveInventoryDigest: live, env })).toThrow(/RECORD_VERSION/);
+    expect(store.w.source.Document.size).toBe(3);
+    expect(objects.buckets.ats.has(KEY.A2)).toBe(true);
+  });
+
+  it('delete refuses under its locks when an archive row went after verify (STALE_ARCHIVE); nothing is deleted', async () => {
+    const { store, objects } = await copied();
+    const rec = await runVerify(store, objects);
+    // e.g. a Sign erasure between verify and delete removed one archived replay cache.
+    store.w.archive.delete(`IdempotencyKey:${u(52)}`);
+    await expect(runDelete(store, objects, rec, { [DELETE_ENV]: rec.body.run_id })).rejects.toMatchObject({ code: 'SIGN_GROUP_NOT_ARCHIVED' });
+    expect(store.w.source.IdempotencyKey.size).toBe(2);
+    expect(store.w.source.DocumentEvent.size).toBe(3);
+    expect(objects.buckets.ats.has(KEY.A2)).toBe(true);
+  });
+
+  it('after the delete every deleted row has a verified copy: ATS group in ats_documents, Sign group in the archive', async () => {
+    const { store, objects } = await copied();
+    const before = structuredClone(store.w.source);
+    const rec = await runVerify(store, objects);
+    const r = await runDelete(store, objects, rec, { [DELETE_ENV]: rec.body.run_id });
+    expect(r.objects.skipped).toEqual([]);
+    for (const t of MOVING_TABLES) {
+      expect(store.w.source[t].size).toBe(0);
+      for (const [id, row] of before[t]) {
+        const copy = store.w.ats[t].get(id) ?? store.w.archive.get(`${t}:${id}`)?.row;
+        expect(copy, `${t} ${id}`).toBeDefined();
+        if (store.w.ats[t].has(id)) continue;
+        expect(copy).toEqual(row);
+      }
+    }
+  });
+
+  it('never deletes a never-enveloped render whose Sign copy does not hash to the recorded sha256 (no stored checksum: downloaded and hashed)', async () => {
+    const { store, objects } = await copied();
+    const rec = await runVerify(store, objects);
+    // S3 holds no full-object checksum for the copy: head answers sha256 null.
+    const realHead = objects.head.bind(objects);
+    objects.head = async (b, k) => {
+      const h = await realHead(b, k);
+      return h === null || k !== LEGACY_A2 ? h : { ...h, sha256: null };
+    };
+    objects.buckets.sign.set(LEGACY_A2, Buffer.from('replaced after verify'));
+    const r = await runDelete(store, objects, rec, { [DELETE_ENV]: rec.body.run_id });
+    expect(r.objects.skipped).toEqual([{ key: KEY.A2, reason: 'COPY_NOT_PRESENT' }]);
+    expect(objects.buckets.ats.has(KEY.A2)).toBe(true);
+    // Restored copy (still no stored checksum): the re-run (objects half) deletes it.
+    objects.buckets.sign.set(LEGACY_A2, BYTES.A2 as Buffer);
+    const again = await runDelete(store, objects, rec, { [DELETE_ENV]: rec.body.run_id });
+    expect(again.phase).toBe('objects_only');
+    expect(objects.buckets.ats.has(KEY.A2)).toBe(false);
+  });
+});
+
 describe('A3-6 command line, SQL shape and bucket settings', () => {
   it('parses exactly one mode and requires --record for verify / delete', () => {
     expect(parseArgs(['--inventory'])).toEqual({ mode: '--inventory', pageSize: 500 });
@@ -556,6 +790,17 @@ describe('A3-6 command line, SQL shape and bucket settings', () => {
       expect(inserted).toBe(COMMON_COLUMNS[t].length + (t === 'Document' ? 2 : t === 'DocumentRequirement' ? 1 : 0));
     }
     expect(insertSql('Document')).toContain('NULL::uuid');
+    // A4-2 — the archive copy: the whole documents row as JSONB, its md5, the occurred_at column, resumable.
+    for (const t of MOVING_TABLES) {
+      const sql = archiveInsertSql(t);
+      expect(sql).toContain('INSERT INTO "sign"."LegacyRenderRecord"');
+      expect(sql).toContain(`FROM "documents"."${t}" s`);
+      expect(sql).toContain('to_jsonb(s), md5(to_jsonb(s)::text)');
+      expect(sql).toContain(t === 'DocumentEvent' ? 's."occurred_at"' : 's."created_at"');
+      expect(sql).toMatch(/ON CONFLICT \("legacy_table", "id"\) DO NOTHING$/);
+      expect(archiveCompareSql(t)).toContain(`a."legacy_table" = '${t}'`);
+      expect(archiveCompareSql(t)).toContain('md5(a."row"::text) END AS stored_md5');
+    }
     expect(insertSql('Document')).toContain('ty."key", ty."name"');
   });
 
