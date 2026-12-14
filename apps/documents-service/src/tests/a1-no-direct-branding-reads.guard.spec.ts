@@ -14,8 +14,10 @@ import { describe, expect, it } from 'vitest';
 //     moved from @aramo/documents-runtime / documents-service by Amendment A2-3 — @aramo/template-html,
 //     @aramo/template-content, @aramo/documents-rendering) take the template and the branding as
 //     INPUTS: they import nothing from @aramo/identity, and the binding code imports no repository.
-// Remaining documents-service identity reads are NOT branding (tenant existence / write freeze,
-// authorization and role grants, the organization-visible template audit write) and are not banned.
+// Remaining documents-service identity access was NOT branding; Documents Amendment A3 (LOCKED) A3-9
+// moved tenant existence / the write freeze and the organization-visible template audit write to
+// org-service contracts (guarded by apps/documents-service/src/tests/a3-9-no-direct-identity-reads.guard.spec.ts);
+// only the D-7 authorization reads (role grants) stay.
 
 const ROOT = resolve(__dirname, '../../../..');
 

@@ -119,7 +119,7 @@ describe('RTR request() company authority (C) + document title / subject (E)', (
       requisitionsFake,
       companiesFake as never,
       brandingReader(null),
-      { findUserById: async () => null } as never,
+      { displayName: async () => null },
     );
     // Amendment A1-2 (Documents-Service, LOCKED) — the approved-template contract, answered in-process.
     source = inProcessTemplateSource(templatesFake, {} as never);

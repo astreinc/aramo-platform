@@ -10,6 +10,8 @@ import { RecipientInboxService } from '../app/inbox/recipient-inbox.service.js';
 import { SenderContextService } from '../app/sender/sender-context.service.js';
 import { SenderEnvelopeService } from '../app/sender/sender-envelope.service.js';
 
+import { orgDisplayNamesFrom } from './helpers/org-display-names.js';
+
 // Aramo Sign W2 — Aramo-Sign-W2-Inbox-Discovery-Gate5-Plan-and-Amendment-v1_0-LOCKED §A3, §A5.
 // The service half: actionable vs upcoming (R-1), dedupe, the opaque handle (C3) and its
 // refusals, the key-absent fail-closed mode, and the sender list's awaiting_you. The
@@ -299,7 +301,7 @@ function senderList(envelopes: unknown[], proof: typeof PROOF | null, bindings: 
     findSlugById: vi.fn(async () => 'astre'),
     findOrganizationNameById: vi.fn(async () => 'Astre'),
   };
-  const ctx = new SenderContextService(tenants as never, { findUserById: vi.fn(async () => null), findMembership: vi.fn(async () => null), findRoleKeysForMembership: vi.fn(async () => []) } as never);
+  const ctx = new SenderContextService(tenants as never, { findUserById: vi.fn(async () => null), findMembership: vi.fn(async () => null), findRoleKeysForMembership: vi.fn(async () => []) } as never, orgDisplayNamesFrom(null));
   const inboxRepo = {
     verifiedEmailProof: vi.fn(async () => proof),
     liveBindingIds: vi.fn(async (_u: string, ids: readonly string[]) => new Map(ids.filter((i) => bindings.live?.[i] !== undefined).map((i) => [i, bindings.live![i]!]))),

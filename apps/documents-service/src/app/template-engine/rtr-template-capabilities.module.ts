@@ -8,13 +8,17 @@ import {
   TEMPLATE_TENANT_LOGO,
   type TemplateAuditPort,
 } from '@aramo/documents';
-import { IdentityAuditRepository, IdentityCoreModule, type WriteAuditEventInput } from '@aramo/identity';
 import { ObjectStorageModule, ObjectStorageService } from '@aramo/object-storage';
 import {
   AramoS3DocumentStorageAdapter,
+  ORG_AUDIT_EVENT_WRITER,
   ORG_BRANDING_READER,
+  ORG_TENANT_STATUS_READER,
+  OrgAuditEventHttpClient,
   OrgBrandingHttpClient,
+  OrgTenantStatusHttpClient,
   RtrTemplateTenantLogoService,
+  type OrgAuditEventWriter,
   type OrgBrandingReader,
 } from '@aramo/documents-runtime';
 
@@ -28,28 +32,39 @@ import { RtrTemplateTenantBrandingService } from './rtr-template-tenant-branding
 // DOC-TEMPLATE-LIB-1 T-2: reads the TemplateVariable catalog (one read-only repository).
 //
 // Amendment A1 §1 — also binds TEMPLATE_AUDIT (Discard draft MUST write a template audit
-// event) to the tenant audit ledger via IdentityAuditRepository — the NON-swallowing
-// writer, so a failed audit write fails the discard (the swallowing IdentityAuditService
-// would let a discard proceed un-audited).
+// event) with a NON-swallowing writer, so a failed audit write fails the discard.
 //
 // Aramo-Documents-Service-Directive-v1_0-LOCKED R-2 (Phase 4a) — moved to documents-service with the
 // template routes. Template audit now has its OWN store (documents."TemplateAuditEvent",
 // TemplateAuditRepository): EVERY event below is written there, event names unchanged. An event
 // an ORGANIZATION sees (tenant-scoped: draft discarded, governance, fixed form hide / show) is ALSO
-// written to the identity ledger, which Org Home's audit log reads — a LISTED Phase 4a exception
-// until org-service exposes an audit write contract. Global events (tenant_id NULL: Aramo default
-// withdrawal / import / publish / delete, Platform Admin document types) stop writing the identity
-// ledger (no organization and no console view reads them there). Both writes are non-swallowing;
-// the identity write goes FIRST, so its event-type / tenant-mapping checks refuse exactly as before.
-type TemplateAuditWrite = Omit<WriteAuditEventInput, 'id'> & { requestId: string };
+// recorded in the organization audit ledger Org Home's audit log reads. Documents Amendment A3
+// (LOCKED) A3-9 / D-8 closes the Phase 4a exception: that record goes through org-service's
+// organization audit-event contract (ORG_AUDIT_EVENT_WRITER, POST /internal/org/audit-events,
+// aramo-org-s2s-v1, fail closed) — documents-service writes NO identity table. Global events
+// (tenant_id NULL: Aramo default withdrawal / import / publish / delete, Platform Admin document
+// types) are written to the own store only. Both writes are non-swallowing; the organization write
+// goes FIRST, so org-service's event-type / tenant-mapping checks refuse exactly as before.
+type TemplateAuditWrite = {
+  event_type: string;
+  actor_type: 'user' | 'system';
+  actor_id: string | null;
+  tenant_id: string | null;
+  subject_id: string;
+  event_payload: Record<string, unknown>;
+  requestId: string;
+};
 
 export function templateAuditFromStores(
   own: Pick<TemplateAuditRepository, 'writeEvent'>,
-  identity: Pick<IdentityAuditRepository, 'writeEvent'>,
+  org: OrgAuditEventWriter,
 ): TemplateAuditPort {
   const repo = {
     async writeEvent(e: TemplateAuditWrite): Promise<void> {
-      if (e.tenant_id !== null) await identity.writeEvent(e);
+      if (e.tenant_id !== null) {
+        const { requestId, ...event } = e;
+        await org.write({ ...event, tenant_id: e.tenant_id }, requestId);
+      }
       await own.writeEvent(e);
     },
   };
@@ -189,11 +204,16 @@ export function templateAuditFromStores(
   // DOC-TEMPLATE-LIB-1 T-2 — DocumentTemplatesModule exports TemplateVariablesRepository (the
   // Aramo variable catalog the capability reads its allowed bindings from) and, Phase 4a R-2, the
   // own template audit store.
-  imports: [IdentityCoreModule, ObjectStorageModule, DocumentTemplatesModule],
+  imports: [ObjectStorageModule, DocumentTemplatesModule],
   providers: [
     RtrTemplateCapabilities,
     { provide: TEMPLATE_CAPABILITIES, useExisting: RtrTemplateCapabilities },
-    { provide: TEMPLATE_AUDIT, useFactory: templateAuditFromStores, inject: [TemplateAuditRepository, IdentityAuditRepository] },
+    // A3-9 / D-8 — org-service's organization audit-event contract (ORG_SERVICE_URL, aramo-org-s2s-v1).
+    { provide: ORG_AUDIT_EVENT_WRITER, useFactory: (): OrgAuditEventWriter => new OrgAuditEventHttpClient() },
+    // A3-9 / D-8 — org-service's tenant-status contract: tenant existence and kind (Sign template library /
+    // Studio) and the tenant write freeze (AppModule's TenantWriteFreezeInterceptor). Fail closed.
+    { provide: ORG_TENANT_STATUS_READER, useFactory: (): OrgTenantStatusHttpClient => new OrgTenantStatusHttpClient() },
+    { provide: TEMPLATE_AUDIT, useFactory: templateAuditFromStores, inject: [TemplateAuditRepository, ORG_AUDIT_EVENT_WRITER] },
     // Aramo-Documents-Service-Amendment-A1-Template-And-Org-Contracts-v1_0-LOCKED A1-3 / A1-4 — the
     // tenant branding (names, logo URL, address, the Personal holder's name) is read ONLY through
     // org-service's organization-branding contract (ORG_SERVICE_URL, aramo-org-s2s-v1 with
@@ -213,6 +233,6 @@ export function templateAuditFromStores(
       inject: [ORG_BRANDING_READER],
     },
   ],
-  exports: [TEMPLATE_CAPABILITIES, TEMPLATE_AUDIT, TEMPLATE_TENANT_LOGO, TEMPLATE_TENANT_BRANDING, ORG_BRANDING_READER],
+  exports: [TEMPLATE_CAPABILITIES, TEMPLATE_AUDIT, TEMPLATE_TENANT_LOGO, TEMPLATE_TENANT_BRANDING, ORG_BRANDING_READER, ORG_TENANT_STATUS_READER],
 })
 export class TemplateCapabilitiesModule {}

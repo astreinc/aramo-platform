@@ -1072,9 +1072,14 @@
       "EsignServiceRequestGuard",
       "LOGO_FETCH_TIMEOUT_MS",
       "LOGO_MAX_BYTES",
+      "ORG_AUDIT_EVENT_WRITER",
       "ORG_BRANDING_READER",
       "ORG_SERVICE_URL_ENV",
+      "ORG_TENANT_STATUS_READER",
+      "ORG_USER_DISPLAY_NAME_READER",
+      "OrgAuditEventHttpClient",
       "OrgBrandingHttpClient",
+      "OrgTenantStatusHttpClient",
       "RtrTemplateResolverService",
       "RtrTemplateTenantLogoService",
       "TEMPLATE_TOKEN_RE",
@@ -2213,6 +2218,8 @@
     ],
     "@aramo/org-connections": [
       "ATS_AUDIT_FINANCIALS_PATH",
+      "ORG_AUDIT_EVENTS_PATH",
+      "ORG_AUDIT_EVENT_TYPE_PREFIX",
       "ORG_INTEGRATIONS_SCOPE",
       "ORG_MICROSOFT_BASE_PATH",
       "ORG_MICROSOFT_CALLBACK_PATH",
@@ -2226,13 +2233,22 @@
       "ORG_S2S_TIMESTAMP_HEADER",
       "ORG_S2S_TIMESTAMP_TOLERANCE_SEC",
       "ORG_TENANT_BRANDING_PATH",
+      "ORG_TENANT_STATUS_PATH",
+      "ORG_USER_DISPLAY_NAME_PATH",
       "SIGN_CLOUD_SHAREPOINT_FEATURE",
+      "buildOrgAuditEventRequest",
       "buildOrgMicrosoftTokenRequest",
       "buildOrgTenantBrandingRequest",
+      "buildOrgTenantStatusRequest",
+      "buildOrgUserDisplayNameRequest",
       "isAtsAuditFinancialsResponseV1",
+      "isOrgAuditEventResponseV1",
       "isOrgMicrosoftTokenResponseV1",
       "isOrgTenantBrandingV1",
+      "isOrgTenantStatusV1",
+      "isOrgUserDisplayNameV1",
       "normalizeOrgS2sQuery",
+      "orgAuditEventRequestProblem",
       "orgS2sBodyDigest",
       "signOrgServiceRequest",
       "verifyOrgServiceRequest"
@@ -4568,9 +4584,15 @@
     "@aramo/template-fill": [
       "DEFAULT_ORG_SERVICE_URL",
       "ORGANIZATION_KEYS",
+      "ORG_AUDIT_EVENT_WRITER",
       "ORG_BRANDING_READER",
       "ORG_SERVICE_URL_ENV",
+      "ORG_TENANT_STATUS_READER",
+      "ORG_USER_DISPLAY_NAME_READER",
+      "OrgAuditEventHttpClient",
       "OrgBrandingHttpClient",
+      "OrgTenantStatusHttpClient",
+      "OrgUserDisplayNameHttpClient",
       "TEMPLATE_TOKEN_RE",
       "TemplateContentBinder",
       "TemplateFill",
@@ -12164,6 +12186,12 @@
       },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/documents-service/src/tests/documents-service-controllers.di.spec.ts",
+        "project": "documents-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/documents-service/src/tests/fixed-preview-1-a1-preview-pdf.unit.spec.ts",
         "project": "documents-service",
         "status": "excluded"
@@ -13805,6 +13833,12 @@
       },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/ats-service/src/tests/a3-9-no-direct-identity-reads.guard.spec.ts",
+        "project": "ats-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/ats-service/src/tests/ats-no-organization-controllers.di.spec.ts",
         "project": "ats-service",
         "status": "excluded"
@@ -13977,6 +14011,12 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/documents-service/src/tests/a1-no-direct-branding-reads.guard.spec.ts",
+        "project": "documents-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/documents-service/src/tests/a3-9-no-direct-identity-reads.guard.spec.ts",
         "project": "documents-service",
         "status": "excluded"
       },
@@ -15339,6 +15379,12 @@
       { "project": "org-connections-store", "status": "production" },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/org-service/src/tests/a3-9-org-directory.spec.ts",
+        "project": "org-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/org-service/src/tests/ats-audit-financials-gate.client.spec.ts",
         "project": "org-service",
         "status": "excluded"
@@ -15382,6 +15428,12 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "libs/template-fill/src/tests/org-branding.client.spec.ts",
+        "project": "template-fill",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/template-fill/src/tests/org-directory.client.spec.ts",
         "project": "template-fill",
         "status": "excluded"
       },
@@ -18736,6 +18788,12 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/a2-sign-template-fill.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/helpers/org-display-names.ts",
         "project": "sign-service",
         "status": "excluded"
       },

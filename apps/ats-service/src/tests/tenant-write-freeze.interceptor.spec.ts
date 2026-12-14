@@ -141,7 +141,7 @@ describe('TenantWriteFreezeInterceptor — decision ladder', () => {
       const { interceptor, findLifecycleById } = build({ status });
       const next = makeHandler();
       await interceptor.intercept(makeCtx({ method: 'POST', authContext: authCtx() }), next);
-      expect(findLifecycleById).toHaveBeenCalledWith(TENANT_ID);
+      expect(findLifecycleById).toHaveBeenCalledWith(TENANT_ID, 'req-1');
       expect(next.handle).toHaveBeenCalledOnce();
     },
   );

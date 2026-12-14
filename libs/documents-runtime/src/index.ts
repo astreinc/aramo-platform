@@ -29,6 +29,16 @@ export {
   memoizedBranding,
   type OrgBrandingReader,
   type OrgBrandingFetch,
+  // Documents Amendment A3 (LOCKED) A3-9 — org-service's user display name, tenant status and audit-event clients.
+  OrgUserDisplayNameHttpClient,
+  OrgTenantStatusHttpClient,
+  OrgAuditEventHttpClient,
+  ORG_USER_DISPLAY_NAME_READER,
+  ORG_TENANT_STATUS_READER,
+  ORG_AUDIT_EVENT_WRITER,
+  type OrgUserDisplayNameReader,
+  type OrgTenantStatusReader,
+  type OrgAuditEventWriter,
 } from '@aramo/template-fill';
 export {
   captureTenantLetterhead,

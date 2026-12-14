@@ -11,6 +11,8 @@ import { SenderTemplatesService } from '../app/sender/sender-templates.service.j
 import { templateAuthority, templatePlanOf } from '../app/sender/template-authority.js';
 import { EsignSenderTemplateStudioController } from '../app/sender/esign-sender-template-studio.controller.js';
 
+import { orgDisplayNamesFrom } from './helpers/org-display-names.js';
+
 // Aramo-TEMPLATE-PRODUCT-1 Implementation Directive v1.0 (LOCKED) §8.1–8.3 / §8.5 — sign-service:
 //   - every Studio / gallery / "Use as it is" route passes the SAME template gate as the use
 //     routes (launch availability → document_template:read → the plan; P-6: never Free) BEFORE
@@ -36,9 +38,10 @@ function harness(opts: { kind?: string; registry?: Record<string, 'AVAILABLE' | 
   const entitlements = { of: vi.fn(async (): Promise<SignTemplateEntitlement> => opts.plan ?? { kind: 'INCLUDED', plan_key: 'aramo-sign-standard-personal-v1' }) };
   const templates = new SenderTemplatesService({} as never, new SignFeatureGate(opts.registry ?? AVAILABLE), {} as never, {} as never, {} as never, entitlements as never);
   const context = { tenantKind: vi.fn(async () => opts.kind ?? 'PERSONAL') };
-  const identity = { findUserById: vi.fn(async () => ({ id: USER, display_name: 'Pat Lee', email: 'pat@gmail.com' })) };
-  const svc = new SenderTemplateStudioService(port, templates, context as never, identity as never);
-  return { svc, port, entitlements };
+  // A3-9 — org-service's user display-name operation (OrgUserDisplayNameReader).
+  const users = { displayName: vi.fn(async (_user_id: string, _requestId?: string) => 'Pat Lee') };
+  const svc = new SenderTemplateStudioService(port, templates, context as never, users);
+  return { svc, port, entitlements, users };
 }
 
 describe('§8 — the template gate comes first (never a Documents call when refused)', () => {
@@ -155,6 +158,8 @@ describe('§8.3 — the Studio is PERSONAL-only; Sign stores nothing', () => {
     const h = harness({ answer: { bindings: [{ key: 'organization.name' }], tenant_logo: { available: true, tenant_name: 'Pat Lee (Personal 88df9551)' } } });
     const out = await h.svc.allowedBindings(auth(), TEMPLATE, 'r');
     expect(out).toEqual({ bindings: [{ key: 'organization.name' }], tenant_logo: { available: false, tenant_name: 'Pat Lee — Personal' } });
+    // A3-9 — the name is the signed-in person's, read through org-service's display-name operation.
+    expect(h.users.displayName).toHaveBeenCalledWith(USER, 'r');
   });
 });
 
@@ -222,7 +227,7 @@ describe('§8.1 / §8.5 — the sender context reports the template plan and aut
     };
     const roles = { getScopesByUserAndTenant: vi.fn(async () => held) };
     const plans = { of: vi.fn(async () => plan) };
-    return new SenderContextService(tenants as never, identity as never, new SignFeatureGate(registry), undefined, undefined, undefined, plans as never, roles as never);
+    return new SenderContextService(tenants as never, identity as never, orgDisplayNamesFrom(identity), new SignFeatureGate(registry), undefined, undefined, undefined, plans as never, roles as never);
   }
 
   it('PERSONAL owner on Personal Standard → Studio + Use as it is', async () => {

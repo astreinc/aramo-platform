@@ -1,7 +1,8 @@
 import { AramoError } from '@aramo/common';
 import type { AuthContextType } from '@aramo/auth';
 import type { DocumentTemplateLibraryController, DocumentTemplatesController, TemplateLibraryItem, TemplatesRepository } from '@aramo/documents';
-import type { RoleService, TenantRepository } from '@aramo/identity';
+import type { OrgTenantStatusReader } from '@aramo/documents-runtime';
+import type { RoleService } from '@aramo/identity';
 
 // Aramo-TEMPLATE-PRODUCT-1 Implementation Directive v1.0 (LOCKED) §8.3 / §8.5 (R6, R6-M) — the
 // Documents side of the Aramo Sign template Studio and of "Use as it is", called ONLY by
@@ -41,7 +42,10 @@ export interface SignTemplateStudioDeps {
   templates: TemplatesRepository;
   tenantTemplates: DocumentTemplatesController;
   library: DocumentTemplateLibraryController;
-  tenants: TenantRepository;
+  // Documents Amendment A3 (LOCKED) A3-9 / D-8 — tenant existence and kind from org-service's
+  // tenant-status contract (ORG_TENANT_STATUS_READER), never the identity Tenant table. `roles` is
+  // the D-7 authorization read (the person's live role grants), which stays.
+  tenants: Pick<OrgTenantStatusReader, 'read'>;
   roles: RoleService;
 }
 
@@ -77,7 +81,7 @@ export class SignTemplateStudioService {
   // tenant-kind and live-role checks. scopes = the template scopes they actually hold.
   async principal(input: { tenant_id: string; actor_id: string; need: StudioNeed; personalOnly: boolean; requestId: string }): Promise<AuthContextType> {
     const { requestId } = input;
-    const tenant = await this.d.tenants.findById(input.tenant_id);
+    const tenant = await this.d.tenants.read(input.tenant_id, requestId);
     if (tenant === null) throw refused(STUDIO_REFUSALS.tenant, 'Tenant not found', requestId);
     if (input.personalOnly && tenant.kind !== 'PERSONAL') {
       throw refused(STUDIO_REFUSALS.organization, 'An organization adopts and edits its templates in Org Home', requestId);
@@ -107,7 +111,7 @@ export class SignTemplateStudioService {
   // ── gallery (§8.5 — every tenant kind) ───────────────────────────────────────────────
 
   async gallery(input: { tenant_id: string; requestId: string }): Promise<{ items: SignTemplateGalleryItem[] }> {
-    const tenant = await this.d.tenants.findById(input.tenant_id);
+    const tenant = await this.d.tenants.read(input.tenant_id, input.requestId);
     if (tenant === null) throw refused(STUDIO_REFUSALS.tenant, 'Tenant not found', input.requestId);
     const view = await this.d.library.library(this.reader(input.tenant_id));
     const typeNames = new Map(view.document_types.map((t) => [t.id, t.name]));

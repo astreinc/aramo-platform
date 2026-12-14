@@ -46,7 +46,14 @@ import {
   kbaProviderFromEnv,
 } from '@aramo/sign';
 import { DOCUMENT_RENDERING_PORT, PdfLibDocumentRenderingAdapter } from '@aramo/documents-rendering';
-import { ORG_BRANDING_READER, OrgBrandingHttpClient, type OrgBrandingReader } from '@aramo/template-fill';
+import {
+  ORG_BRANDING_READER,
+  ORG_USER_DISPLAY_NAME_READER,
+  OrgBrandingHttpClient,
+  OrgUserDisplayNameHttpClient,
+  type OrgBrandingReader,
+  type OrgUserDisplayNameReader,
+} from '@aramo/template-fill';
 import { MailerModule } from '@aramo/mailer';
 import { BILLING_COUNTRY_PORT, ORGANIZATION_BILLING_PROFILE_PORT, PLAN_ELIGIBILITY_PORT, RegistryUpcomingLegalChangeSource, SubscriptionModule, TENANT_MEMBERSHIP_PORT, UPCOMING_LEGAL_CHANGE_SOURCE } from '@aramo/subscription';
 import { AuthModule } from '@aramo/auth';
@@ -439,6 +446,9 @@ import { StripeConnectPaymentProvider } from './payments/stripe-connect-payment.
     // and Sign's own fill-in behind DOCUMENT_TEMPLATES_PORT.
     { provide: DOCUMENT_TEMPLATES_CONTRACT, useClass: DocumentTemplatesHttpAdapter },
     { provide: ORG_BRANDING_READER, useFactory: (): OrgBrandingReader => new OrgBrandingHttpClient() },
+    // Documents Amendment A3 (LOCKED) A3-9 / D-8 — the Personal workspace label's display name comes from
+    // org-service's user display-name operation (same contract family, aramo-org-s2s-v1).
+    { provide: ORG_USER_DISPLAY_NAME_READER, useFactory: (): OrgUserDisplayNameReader => new OrgUserDisplayNameHttpClient() },
     { provide: DOCUMENT_TEMPLATES_PORT, useClass: SignTemplateFillService },
     SenderTemplatesService,
     { provide: DOCUMENT_TEMPLATE_STUDIO_PORT, useClass: DocumentTemplateStudioHttpAdapter },

@@ -6,8 +6,11 @@ import {
   ORG_S2S_SIGNATURE_HEADER,
   ORG_S2S_TIMESTAMP_HEADER,
   ORG_TENANT_BRANDING_PATH,
+  ORG_USER_DISPLAY_NAME_PATH,
   buildOrgTenantBrandingRequest,
+  buildOrgUserDisplayNameRequest,
   isOrgTenantBrandingV1,
+  isOrgUserDisplayNameV1,
 } from '@aramo/org-connections';
 
 const { regex, like } = MatchersV3;
@@ -110,6 +113,66 @@ describe('sign-service → GET /internal/org/tenants/branding', () => {
         const { status, body } = await read(mock.url, TENANT_UNKNOWN);
         expect(status).toBe(404);
         expect((body as { error: { details: { reason: string } } }).error.details.reason).toBe('tenant_not_found');
+      });
+  });
+});
+
+// Documents Amendment A3 (LOCKED) A3-9 / D-8 — sign-service reads a user's display name (the Personal workspace label) through
+// org-service's user display-name operation (GET /internal/org/users/display-name, aramo-org-s2s-v1;
+// OrgUserDisplayNameHttpClient), never from identity tables. States seeded by verify-org.ts: the
+// branding state's tenant owner (BRANDING_OWNER_ID, 'Ada Lovelace') and an empty floor.
+const OWNER_USER = '00000000-0000-7000-8000-0b0a00000001';
+const USER_UNKNOWN = '33333333-3333-7333-8333-333333333304';
+
+function nameHeaders(userId: string) {
+  const signed = buildOrgUserDisplayNameRequest({ baseUrl: 'http://org-service:3005', user_id: userId, secret: SECRET, nowSec: Math.floor(Date.now() / 1000) });
+  return {
+    [ORG_S2S_TIMESTAMP_HEADER]: regex(TS_FORMAT, signed.headers[ORG_S2S_TIMESTAMP_HEADER] ?? ''),
+    [ORG_S2S_SIGNATURE_HEADER]: regex(SIG_FORMAT, signed.headers[ORG_S2S_SIGNATURE_HEADER] ?? ''),
+    accept: 'application/json',
+  };
+}
+
+async function readName(mockUrl: string, userId: string): Promise<{ status: number; body: unknown }> {
+  const req = buildOrgUserDisplayNameRequest({ baseUrl: mockUrl, user_id: userId, secret: SECRET, nowSec: Math.floor(Date.now() / 1000) });
+  const res = await fetch(req.url, { method: req.method, headers: req.headers });
+  return { status: res.status, body: await res.json() };
+}
+
+describe('sign-service → GET /internal/org/users/display-name (A3-9)', () => {
+  it('a user on record: the display name as stored', async () => {
+    await provider
+      .addInteraction()
+      .given('an organization with branding and an owner exists')
+      .uponReceiving('a user display-name read from sign-service')
+      .withRequest('GET', ORG_USER_DISPLAY_NAME_PATH, (b) => {
+        b.query({ user_id: OWNER_USER }).headers(nameHeaders(OWNER_USER));
+      })
+      .willRespondWith(200, (b) => {
+        b.jsonBody({ user_id: OWNER_USER, display_name: like('Ada Lovelace') });
+      })
+      .executeTest(async (mock) => {
+        const { status, body } = await readName(mock.url, OWNER_USER);
+        expect(status).toBe(200);
+        expect(isOrgUserDisplayNameV1(body)).toBe(true);
+      });
+  });
+
+  it('no user on record → 404 NOT_FOUND user_not_found', async () => {
+    await provider
+      .addInteraction()
+      .given('no user is on record')
+      .uponReceiving('a user display-name read from sign-service for an unknown user')
+      .withRequest('GET', ORG_USER_DISPLAY_NAME_PATH, (b) => {
+        b.query({ user_id: USER_UNKNOWN }).headers(nameHeaders(USER_UNKNOWN));
+      })
+      .willRespondWith(404, (b) => {
+        b.jsonBody({ error: { code: 'NOT_FOUND', message: like('No user is on record'), request_id: like('req-1'), details: { reason: 'user_not_found' } } });
+      })
+      .executeTest(async (mock) => {
+        const { status, body } = await readName(mock.url, USER_UNKNOWN);
+        expect(status).toBe(404);
+        expect((body as { error: { details: { reason: string } } }).error.details.reason).toBe('user_not_found');
       });
   });
 });

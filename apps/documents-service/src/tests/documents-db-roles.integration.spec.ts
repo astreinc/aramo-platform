@@ -14,9 +14,11 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 //   (1) reads and writes the documents tables, including its own template audit table;
 //   (2) Documents Amendment A3-5 — reaches nothing in consent and no ats_documents table (documents-
 //       service holds templates only and writes no DocumentAssociation, so it never fires the S2 trigger);
-//   (3) reads identity (except identity."User", Amendment A1-4), entitlement and subscription, and
-//       inserts ONLY identity."IdentityAuditEvent" there (the listed organization-visible audit
-//       exception) — no other identity write;
+//   (3) Documents Amendment A3 (LOCKED) A3-9 / D-8 — reads ONLY the D-7 authorization tables
+//       (identity UserTenantMembership, UserTenantMembershipRole, Role, RoleScope, Scope,
+//       SignCustomRoleAssignment, SignCustomRole, AuthorizationVersion; entitlement TenantEntitlement):
+//       no Tenant, User or IdentityAuditEvent privilege and nothing in subscription (tenant status,
+//       branding and the organization audit go through org-service contracts) — and writes none of them;
 //   (4) reaches no ATS, ats_documents, Sign or org_integration table and nothing in consent;
 //   (5) the script is idempotent (a second run converges with the same postcondition).
 // The production rollout of this role is a separately authorized PO step (RELEASE-box).
@@ -100,14 +102,34 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('documents-service
     expect((await docs.query(`SELECT has_schema_privilege(current_user, 'ats_documents', 'USAGE') AS u`)).rows[0].u).toBe(false);
   });
 
-  it('(3) reads identity / entitlement / subscription; inserts only identity.IdentityAuditEvent there', async () => {
-    expect(await code(docs.query(`SELECT 1 FROM identity."Tenant" LIMIT 1`))).toBe('ok');
-    expect(await code(docs.query(`SELECT 1 FROM entitlement."TenantEntitlement" LIMIT 1`))).toBe('ok');
-    const subscriptionTable = (
-      await owner.query<{ t: string }>(`SELECT format('%I.%I', schemaname, tablename) AS t FROM pg_tables WHERE schemaname = 'subscription' ORDER BY 1 LIMIT 1`)
-    ).rows[0]?.t;
-    expect(subscriptionTable, 'the subscription schema must have a table').toBeDefined();
-    expect(await code(docs.query(`SELECT 1 FROM ${subscriptionTable} LIMIT 1`))).toBe('ok');
+  it('(3) A3-9 — reads ONLY the D-7 authorization tables; no Tenant / User / IdentityAuditEvent / subscription', async () => {
+    const d7 = [
+      'identity."UserTenantMembership"',
+      'identity."UserTenantMembershipRole"',
+      'identity."Role"',
+      'identity."RoleScope"',
+      'identity."Scope"',
+      'identity."SignCustomRoleAssignment"',
+      'identity."SignCustomRole"',
+      'identity."AuthorizationVersion"',
+      'entitlement."TenantEntitlement"',
+    ];
+    for (const t of d7) expect(await code(docs.query(`SELECT 1 FROM ${t} LIMIT 1`)), t).toBe('ok');
+    // Every other identity / entitlement / subscription table is unreachable (read or write).
+    const others = (
+      await owner.query<{ t: string }>(
+        `SELECT format('%I.%I', schemaname, tablename) AS t FROM pg_tables
+          WHERE schemaname IN ('identity', 'entitlement', 'subscription') ORDER BY 1`,
+      )
+    ).rows
+      .map((r) => r.t)
+      .filter((t) => !d7.includes(t));
+    expect(others).toContain('identity."Tenant"');
+    expect(others).toContain('identity."User"');
+    expect(others).toContain('identity."IdentityAuditEvent"');
+    expect(others.some((t) => t.startsWith('subscription.')), 'the subscription schema must have a table').toBe(true);
+    for (const t of others) expect(await code(docs.query(`SELECT 1 FROM ${t} LIMIT 1`)), t).toBe('42501');
+    // A3-9 — the organization-visible template audit is written by org-service, not here.
     expect(
       await code(
         docs.query(
@@ -116,13 +138,11 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('documents-service
           [uuidv7(), TENANT, uuidv7(), uuidv7()],
         ),
       ),
-    ).toBe('ok');
+    ).toBe('42501');
     expect(await code(docs.query(`UPDATE identity."Tenant" SET name = name WHERE id = $1`, [TENANT]))).toBe('42501');
-    // Documents-Service Amendment A1-4 — no branding read from identity: the tenant owner's display name
-    // (identity."User") comes from org-service's organization-branding contract, so it is not readable.
-    expect(await code(docs.query(`SELECT 1 FROM identity."User" LIMIT 1`))).toBe('42501');
-    expect(await code(docs.query(`DELETE FROM identity."IdentityAuditEvent" WHERE tenant_id = $1`, [TENANT]))).toBe('42501');
+    expect(await code(docs.query(`DELETE FROM identity."Role" WHERE false`))).toBe('42501');
     expect(await code(docs.query(`DELETE FROM entitlement."TenantEntitlement" WHERE tenant_id = $1`, [TENANT]))).toBe('42501');
+    expect((await docs.query(`SELECT has_schema_privilege(current_user, 'subscription', 'USAGE') AS u`)).rows[0].u).toBe(false);
   });
 
   it('(4) reaches no ATS, Sign or org_integration table and writes nothing in consent', async () => {

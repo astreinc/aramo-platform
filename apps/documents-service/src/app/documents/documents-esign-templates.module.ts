@@ -9,13 +9,14 @@ import {
   type TemplateCapabilitiesPort,
 } from '@aramo/documents';
 import { ObjectStorageModule, ObjectStorageService } from '@aramo/object-storage';
-import { IdentityCoreModule, TenantRepository } from '@aramo/identity';
 import {
   EsignServiceRequestGuard,
   ORG_BRANDING_READER,
+  ORG_TENANT_STATUS_READER,
   RtrTemplateResolverService,
   AramoS3DocumentStorageAdapter,
   type OrgBrandingReader,
+  type OrgTenantStatusReader,
 } from '@aramo/documents-runtime';
 import { TemplateProvidedBindingService } from '@aramo/template-fill';
 
@@ -34,8 +35,9 @@ import { SignFixedFormsService } from './sign-fixed-forms.service.js';
 // talent-record / requisition / company modules the ATS binding constructor needed are gone —
 // the Sign path never read ATS data.
 // Documents-Service Amendment A1 (LOCKED) A1-3 — the tenant branding comes from org-service
-// (ORG_BRANDING_READER, @Global TemplateCapabilitiesModule); TenantRepository stays for the tenant
-// existence check only.
+// (ORG_BRANDING_READER, @Global TemplateCapabilitiesModule). Documents Amendment A3 (LOCKED) A3-9 / D-8 —
+// the tenant existence check reads org-service's tenant-status contract (ORG_TENANT_STATUS_READER,
+// same @Global module); this module reads no identity table.
 // Aramo-Documents-Service-Amendment-A2-Sign-Fills-Its-Own-Templates-v1_0-LOCKED A2-6 — the fill routes
 // are gone: no Document / revision / render / idempotency writes here. SignTemplateLibraryService is
 // exported for the approved-template contract's extension (A2-1: Sign's chosen template, its details,
@@ -45,7 +47,7 @@ const T5_STORAGE = 'DOCLIB_T5_DOCS_STORAGE';
 const T5_TEMPLATES = 'DOCLIB_T5_TEMPLATES_REPO';
 
 @Module({
-  imports: [ObjectStorageModule, IdentityCoreModule],
+  imports: [ObjectStorageModule],
   controllers: [DocumentsEsignTemplatesController],
   providers: [
     { provide: T5_PRISMA, useFactory: (): DocumentsPrismaService => new DocumentsPrismaService() },
@@ -65,7 +67,7 @@ const T5_TEMPLATES = 'DOCLIB_T5_TEMPLATES_REPO';
         prisma: DocumentsPrismaService,
         storage: DocumentStoragePort,
         templates: TemplatesRepository,
-        tenants: TenantRepository,
+        tenants: OrgTenantStatusReader,
         branding: OrgBrandingReader,
         caps: TemplateCapabilitiesPort | undefined,
       ): SignTemplateLibraryService => {
@@ -85,7 +87,7 @@ const T5_TEMPLATES = 'DOCLIB_T5_TEMPLATES_REPO';
           ...(caps !== undefined && caps !== null ? { caps } : {}),
         });
       },
-      inject: [T5_PRISMA, T5_STORAGE, T5_TEMPLATES, TenantRepository, ORG_BRANDING_READER, { token: TEMPLATE_CAPABILITIES, optional: true }],
+      inject: [T5_PRISMA, T5_STORAGE, T5_TEMPLATES, ORG_TENANT_STATUS_READER, ORG_BRANDING_READER, { token: TEMPLATE_CAPABILITIES, optional: true }],
     },
     EsignServiceRequestGuard,
   ],

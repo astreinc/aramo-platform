@@ -13,6 +13,8 @@ import { EsignSenderController } from '../app/sender/esign-sender.controller.js'
 import { SenderContextService, personalWorkspaceLabel, tenantHostBase } from '../app/sender/sender-context.service.js';
 import { SenderEnvelopeService } from '../app/sender/sender-envelope.service.js';
 
+import { orgDisplayNamesFrom } from './helpers/org-display-names.js';
+
 // PX-1 — the authenticated sender zone. Guard metadata per route (the boundary
 // cannot be silently dropped or widened), the backend workspace + Personal rule
 // (Lead Host & Workspace Ruling v1.0), and fail-closed input validation.
@@ -77,7 +79,7 @@ function contextService(kind: string, slug: string | null = 'astre') {
     findMembership: vi.fn(async () => ({ id: 'm1', is_active: true })),
     findRoleKeysForMembership: vi.fn(async () => ['sign_sender', 'tenant_admin']),
   };
-  return new SenderContextService(tenants as never, identity as never);
+  return new SenderContextService(tenants as never, identity as never, orgDisplayNamesFrom(identity));
 }
 
 describe('SenderContextService — workspace and Personal rule from the backend tenant kind', () => {
@@ -110,6 +112,24 @@ describe('SenderContextService — workspace and Personal rule from the backend 
     expect(personalWorkspaceLabel(null)).toBe('Personal');
     expect(personalWorkspaceLabel('   ')).toBe('Personal');
     expect(personalWorkspaceLabel(' Jane Doe ')).toBe('Jane Doe — Personal');
+  });
+
+  // Documents Amendment A3 (LOCKED) A3-9 / D-8 — the label's name is org-service's display-name answer.
+  it('A3-9 — the Personal workspace label is read through org-service\'s user display-name operation', async () => {
+    const tenants = {
+      findById: vi.fn(async () => ({ id: AUTH.tenant_id, name: 'h', kind: 'PERSONAL', is_active: true, status: 'ACTIVE' })),
+      findSlugById: vi.fn(async () => null),
+      findOrganizationNameById: vi.fn(async () => 'h'),
+    };
+    const identity = {
+      findUserById: vi.fn(async () => ({ id: AUTH.sub, email: 'p@astre.test', display_name: 'Not The Label' })),
+      findMembership: vi.fn(async () => null),
+      findRoleKeysForMembership: vi.fn(async () => []),
+    };
+    const users = { displayName: vi.fn(async (_id: string, _requestId?: string) => 'Priya Nair') };
+    const view = await new SenderContextService(tenants as never, identity as never, users).context(AUTH, 'req-a39');
+    expect(view.tenant.name).toBe('Priya Nair — Personal');
+    expect(users.displayName).toHaveBeenCalledWith(AUTH.sub, 'req-a39');
   });
 
   // Aramo-Sign-Mobile-Amendment-M-A8 §2.1 — only the tenant_owner of a PERSONAL tenant is a

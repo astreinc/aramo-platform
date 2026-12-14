@@ -14,6 +14,8 @@ import {
 } from '../app/word-conversion/libreoffice-word-converter.adapter.js';
 import { WORD_MAX_BYTES, WordConversionError, type WordConversionPort } from '../app/word-conversion/word-conversion.port.js';
 
+import { orgDisplayNamesFrom } from './helpers/org-display-names.js';
+
 // Aramo-Sign-Mobile-Amendment-M-A13 (LOCKED) R-4 / #8 — Word uploads are converted to PDF by a
 // LibreOffice-based converter service (Gotenberg-style API), dark by default. The adapter is
 // tested against a stub; one real-container test runs only with SIGN_WORD_CONVERTER_TEST_URL.
@@ -180,9 +182,9 @@ describe('M-A13 R-4 — sender context capability', () => {
   const identity = { findUserById: async () => ({ email: 'u@x.test', display_name: 'U' }), findMembership: async () => null, findRoleKeysForMembership: async () => [] };
   const u = undefined;
   it('word_conversion_enabled follows the converter port (false when absent)', async () => {
-    expect((await new SenderContextService(tenants as never, identity as never).context(AUTH, 'r')).word_conversion_enabled).toBe(false);
+    expect((await new SenderContextService(tenants as never, identity as never, orgDisplayNamesFrom(identity)).context(AUTH, 'r')).word_conversion_enabled).toBe(false);
     const on = { enabled: true, convert: vi.fn() } as WordConversionPort;
-    expect((await new SenderContextService(tenants as never, identity as never, u, u, u, u, u, u, on).context(AUTH, 'r')).word_conversion_enabled).toBe(true);
+    expect((await new SenderContextService(tenants as never, identity as never, orgDisplayNamesFrom(identity), u, u, u, u, u, u, on).context(AUTH, 'r')).word_conversion_enabled).toBe(true);
   });
 });
 

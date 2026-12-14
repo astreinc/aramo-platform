@@ -381,7 +381,8 @@ export async function world(c: ParityCase) {
     read: async () => PNG,
   };
   const brandingReader = { read: async () => brand };
-  const tenants = { findById: async (id: string) => (id === TENANT ? { id } : null) };
+  // A3-9 — org-service's tenant-status contract (OrgTenantStatusReader).
+  const tenants = { read: async (id: string) => (id === TENANT ? { tenant_id: id, kind: 'PERSONAL', status: 'ACTIVE', is_active: true } : null) };
   // No automatic per-type choice (every case is CHOSEN by id, like Sign's "Use"): the shared resolver
   // pins the chosen version; resolveActive reports "not configured".
   const resolver = new RtrTemplateResolverService(templates as never);

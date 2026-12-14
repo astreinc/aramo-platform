@@ -6,6 +6,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { SenderContextService } from '../app/sender/sender-context.service.js';
 import { SenderEnvelopeService } from '../app/sender/sender-envelope.service.js';
 
+import { orgDisplayNamesFrom } from './helpers/org-display-names.js';
+
 // FIELD-PARITY-2 (Aramo-Sign-Field-Placement-Conditional-Fields-Directive-v1_0-LOCKED) §4 Phase B —
 // the sender API's field keys (B-1) and conditions (B-2, B-3, B-10), unit level (the repository
 // is a fake; the integration specs cover the database).
@@ -31,7 +33,7 @@ function setup(envelope_mode: string | null = null) {
     findMembership: vi.fn(async () => ({ id: 'm1', is_active: true })),
     findRoleKeysForMembership: vi.fn(async () => ['sign_sender', 'tenant_admin']),
   };
-  const ctx = new SenderContextService(tenants as never, identity as never);
+  const ctx = new SenderContextService(tenants as never, identity as never, orgDisplayNamesFrom(identity));
   const repo = {
     replaceDraftFields: vi.fn(async () => 0),
     correctionPauseOf: vi.fn(async () => null),

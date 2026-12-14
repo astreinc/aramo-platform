@@ -9,6 +9,8 @@ import { SenderContextService } from '../app/sender/sender-context.service.js';
 import { SenderEnvelopeService } from '../app/sender/sender-envelope.service.js';
 import { EsignSenderController } from '../app/sender/esign-sender.controller.js';
 
+import { orgDisplayNamesFrom } from './helpers/org-display-names.js';
+
 // Sign Unified Product S-1 (Aramo-Sign-Unified-Product-Permission-Contract-
 // Platform-API-Directive-v1_0-LOCKED §4.3) — the role matrix, own-vs-organization
 // visibility and envelope ownership, enforced in sign-service.
@@ -33,7 +35,7 @@ function ctx(kind = 'BUSINESS') {
     findSlugById: vi.fn(async () => 'astre'),
     findOrganizationNameById: vi.fn(async () => 'Astre Consulting Services Inc'),
   };
-  return new SenderContextService(tenants as never, { findUserById: vi.fn(async () => null), findMembership: vi.fn(async () => null), findRoleKeysForMembership: vi.fn(async () => []) } as never);
+  return new SenderContextService(tenants as never, { findUserById: vi.fn(async () => null), findMembership: vi.fn(async () => null), findRoleKeysForMembership: vi.fn(async () => []) } as never, orgDisplayNamesFrom(null));
 }
 
 function envelopeSvc(owner: string, kind = 'BUSINESS', status = 'DRAFT', source_application = 'aramo-sign') {

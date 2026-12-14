@@ -14,6 +14,8 @@ import { SIGN_TEMPLATES_FEATURE, SignFeatureGate } from '../app/sign-feature.gat
 import { SenderContextService } from '../app/sender/sender-context.service.js';
 import { SenderTemplatesService } from '../app/sender/sender-templates.service.js';
 
+import { orgDisplayNamesFrom } from './helpers/org-display-names.js';
+
 // DOC-TEMPLATE-LIB-1 T-5 — Implementation Directive v1.0 (LOCKED) §7.2–7.4.
 //   - plan capability gate (sign.templates) in BOTH states (production registry =
 //     AVAILABLE since the PO authorization of 2026-11-01; DARK test registry = NOT_AVAILABLE)
@@ -300,7 +302,7 @@ describe('sender context — templates permission + feature availability', () =>
   };
   const identity = { findUserById: async () => ({ email: 'u@x.test', display_name: 'U' }), findMembership: async () => null, findRoleKeysForMembership: async () => [] };
   it('production registry → features.templates true (PO 2026-11-01); permission follows document_template:read', async () => {
-    const v = await new SenderContextService(tenants as never, identity as never).context(auth(SENDER_SCOPES), 'r');
+    const v = await new SenderContextService(tenants as never, identity as never, orgDisplayNamesFrom(identity)).context(auth(SENDER_SCOPES), 'r');
     // M-A5 §3.7 — sign.in_person_signing is AVAILABLE in the production registry.
     // Feature-Parity (Amendment A1) — sign.qes and sign.india_estamp stay NOT_AVAILABLE.
     // Sign Feature-Parity §1.21 — sign.custom_roles ships NOT_AVAILABLE (dark).
@@ -312,15 +314,15 @@ describe('sender context — templates permission + feature availability', () =>
     expect(v.permissions.templates).toBe(true);
   });
   it('AVAILABLE → features.templates true; no document_template:read → permission false', async () => {
-    const v = await new SenderContextService(tenants as never, identity as never, new SignFeatureGate(AVAILABLE)).context(auth(['sign:envelope:read']), 'r');
+    const v = await new SenderContextService(tenants as never, identity as never, orgDisplayNamesFrom(identity), new SignFeatureGate(AVAILABLE)).context(auth(['sign:envelope:read']), 'r');
     expect(v.features).toMatchObject({ templates: true });
     expect(v.permissions.templates).toBe(false);
   });
   it('Sign Feature-Parity §1.21 — features.custom_roles follows sign.custom_roles availability, BUSINESS only', async () => {
     const on = new SignFeatureGate({ ...AVAILABLE, 'sign.custom_roles': 'AVAILABLE' });
-    expect((await new SenderContextService(tenants as never, identity as never, on).context(auth(SENDER_SCOPES), 'r')).features.custom_roles).toBe(true);
+    expect((await new SenderContextService(tenants as never, identity as never, orgDisplayNamesFrom(identity), on).context(auth(SENDER_SCOPES), 'r')).features.custom_roles).toBe(true);
     const personal = { ...tenants, findById: async () => ({ id: TENANT, name: 'Me', kind: 'PERSONAL', status: 'ACTIVE' }) };
-    expect((await new SenderContextService(personal as never, identity as never, on).context(auth(SENDER_SCOPES), 'r')).features.custom_roles).toBe(false);
+    expect((await new SenderContextService(personal as never, identity as never, orgDisplayNamesFrom(identity), on).context(auth(SENDER_SCOPES), 'r')).features.custom_roles).toBe(false);
   });
 });
 

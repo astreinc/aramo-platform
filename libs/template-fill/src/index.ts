@@ -30,6 +30,20 @@ export {
   type OrgBrandingReader,
   type OrgBrandingFetch,
 } from './lib/org-branding.client.js';
+// Documents Amendment A3 (LOCKED) A3-9 / D-8 — the user display name, tenant status and organization
+// audit-event clients (org-service, aramo-org-s2s-v1).
+export {
+  OrgUserDisplayNameHttpClient,
+  OrgTenantStatusHttpClient,
+  OrgAuditEventHttpClient,
+  ORG_USER_DISPLAY_NAME_READER,
+  ORG_TENANT_STATUS_READER,
+  ORG_AUDIT_EVENT_WRITER,
+  type OrgUserDisplayNameReader,
+  type OrgTenantStatusReader,
+  type OrgAuditEventWriter,
+  type OrgPostFetch,
+} from './lib/org-directory.client.js';
 export { parseTemplateContent, type ResolvedRtrTemplate } from './lib/template-content-parse.js';
 export { approvedTemplateFromResponse } from './lib/approved-template.decode.js';
 export { TemplateProvidedBindingService, organizationValuesOf } from './lib/provided-binding.js';

@@ -31,24 +31,31 @@ describe('aramo_documents_rw (aramo-domain-roles.sql)', () => {
     expect(p.get('aramo_documents_rw')).toEqual({ mode: 'only', schemas: ['documents'] });
   });
 
-  it('reads identity, entitlement and subscription in its own block, after the plan (SELECT only)', () => {
+  // Documents Amendment A3 (LOCKED) D-7 — the authorization-resolver reads that stay (RoleService,
+  // AuthorizationVersionService, TenantEntitlementReader / EntitlementRepository).
+  const D7_IDENTITY = ['UserTenantMembership', 'UserTenantMembershipRole', 'Role', 'RoleScope', 'Scope', 'SignCustomRoleAssignment', 'SignCustomRole', 'AuthorizationVersion'];
+
+  it('A3-9 — its own reads block, after the plan, grants SELECT on EXACTLY the D-7 authorization tables', () => {
     expect(SQL.indexOf('DO $documents_reads$')).toBeGreaterThan(SQL.indexOf('$grants$;'));
-    expect(reads).toContain("ARRAY['identity', 'entitlement', 'subscription']");
-    expect(reads).toContain('GRANT SELECT ON ALL TABLES IN SCHEMA %I TO aramo_documents_rw');
-    expect(reads).not.toMatch(/GRANT[^;]*(UPDATE|DELETE|TRUNCATE)/);
+    const identityList = /FOREACH t IN ARRAY ARRAY\[([^\]]*)\]/.exec(reads)?.[1] ?? '';
+    expect([...identityList.matchAll(/'([A-Za-z]+)'/g)].map((m) => m[1])).toEqual(D7_IDENTITY);
+    expect(reads).toContain("EXECUTE format('GRANT SELECT ON identity.%I TO aramo_documents_rw', t)");
+    expect(reads).toContain('GRANT SELECT ON entitlement."TenantEntitlement" TO aramo_documents_rw');
+    expect([...reads.matchAll(/GRANT USAGE ON SCHEMA ([a-z_]+) TO aramo_documents_rw/g)].map((m) => m[1])).toEqual(['identity', 'entitlement']);
+    // Nothing schema-wide, no default privilege, no write, no sequence, no subscription.
+    expect(reads).not.toMatch(/ON ALL TABLES/);
+    expect(reads).not.toMatch(/DEFAULT PRIVILEGES/);
+    expect(reads).not.toMatch(/GRANT[^;]*(INSERT|UPDATE|DELETE|TRUNCATE)/);
     expect(reads).not.toMatch(/SEQUENCES/);
+    expect(reads).not.toMatch(/subscription/);
   });
 
-  it('Amendment A1-4 — identity."User" (read only for branding) is revoked on every run and checked by the postcondition', () => {
-    expect(reads).toContain('REVOKE ALL ON identity."User" FROM aramo_documents_rw');
-    // The revoke runs AFTER the schema-wide SELECT grant, so a re-run converges to "not granted".
-    expect(reads.indexOf('REVOKE ALL ON identity."User"')).toBeGreaterThan(reads.indexOf('GRANT SELECT ON ALL TABLES IN SCHEMA %I TO aramo_documents_rw'));
-    expect(verify).toContain("AND NOT (schemaname = 'identity' AND tablename = 'User')");
-    expect(verify).toContain(`has_table_privilege('aramo_documents_rw', 'identity."User"', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE')`);
-  });
-
-  it('INSERT only on identity."IdentityAuditEvent" (organization-visible template audit, listed exception)', () => {
-    expect([...reads.matchAll(/GRANT INSERT ON ([^ ]+) TO aramo_documents_rw/g)].map((m) => m[1])).toEqual(['identity."IdentityAuditEvent"']);
+  it('A3-9 — no Tenant, User or IdentityAuditEvent privilege (tenant status, branding and audit go through org-service)', () => {
+    for (const t of ['Tenant', 'User', 'IdentityAuditEvent']) {
+      expect(D7_IDENTITY).not.toContain(t);
+      expect(reads).not.toContain(`identity."${t}"`);
+    }
+    expect(reads).not.toMatch(/GRANT INSERT/);
   });
 
   it('Amendment A3-5 — no consent privilege: documents-service writes no DocumentAssociation, so the S2 trigger is never its to fire', () => {
@@ -82,8 +89,15 @@ describe('aramo_documents_rw (aramo-domain-roles.sql)', () => {
     for (const priv of ['SELECT', 'INSERT', 'UPDATE', 'DELETE']) {
       expect(verify).toContain(`NOT has_table_privilege('aramo_documents_rw', format('%I.%I', schemaname, tablename), '${priv}')`);
     }
+    // A3-9 — SELECT only on the D-7 tables; nothing on any other identity / entitlement / subscription table.
+    const d7 = "(('identity', 'UserTenantMembership'), ('identity', 'UserTenantMembershipRole'),";
+    expect(verify).toContain(`AND (schemaname::text, tablename::text) IN ${d7}`);
+    expect(verify).toContain(`AND (schemaname::text, tablename::text) NOT IN ${d7}`);
+    for (const t of D7_IDENTITY) expect(verify).toContain(`('identity', '${t}')`);
+    expect(verify).toContain("('entitlement', 'TenantEntitlement')");
     expect(verify).toContain("schemaname IN ('identity', 'entitlement', 'subscription')");
-    expect(verify).toContain("has_table_privilege('aramo_documents_rw', format('%I.%I', schemaname, tablename), 'UPDATE,DELETE,TRUNCATE')");
+    expect(verify).toContain("has_table_privilege('aramo_documents_rw', format('%I.%I', schemaname, tablename), 'INSERT,UPDATE,DELETE,TRUNCATE')");
+    expect(verify).toContain("has_schema_privilege('aramo_documents_rw', 'subscription', 'USAGE')");
     expect(verify).toContain("has_schema_privilege('aramo_documents_rw', 'sign', 'USAGE')");
     expect(verify).toContain("has_schema_privilege('aramo_documents_rw', 'org_integration', 'USAGE')");
   });

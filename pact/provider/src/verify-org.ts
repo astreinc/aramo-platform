@@ -132,6 +132,10 @@ const ORG_SERVICE_MIGRATIONS = [
 const ATS_WEB_ORG_PACT = resolve(ROOT, 'pact/pacts/ats-web-aramo-org-service.json');
 // Documents-Service Amendment A1-3 (LOCKED) — consumers ats-service (pact/consumers/ats-org-branding)
 // and documents-service (pact/consumers/documents-org-branding) → GET /internal/org/tenants/branding.
+// Documents Amendment A3 (LOCKED) A3-9 / D-8 — the same two pact files also hold ats-service's
+// GET /internal/org/users/display-name and documents-service's GET /internal/org/tenants/status +
+// POST /internal/org/audit-events interactions (sign-service's display-name reads are in
+// SIGN_ORG_TOKEN_PACT below).
 const ATS_ORG_BRANDING_PACT = resolve(ROOT, 'pact/pacts/ats-service-aramo-org-service.json');
 const DOCUMENTS_ORG_BRANDING_PACT = resolve(ROOT, 'pact/pacts/documents-service-aramo-org-service.json');
 const BRANDING_OWNER_ID = '00000000-0000-7000-8000-0b0a00000001';
@@ -415,6 +419,14 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
         });
       },
       'no organization exists for the tenant': async () => {
+        await withClient((c) => resetAllRows(c));
+      },
+      // Documents Amendment A3 (LOCKED) A3-9 / D-8 — the user display-name (ats-org-branding,
+      // sign-org-branding), tenant-status and audit-event (documents-org-branding) operations reuse the
+      // two states above ('an organization with branding and an owner exists' seeds the owner
+      // BRANDING_OWNER_ID 'Ada Lovelace' and the tenant the audit event is written for); a display-name
+      // read for a user that is not on record starts from the empty floor.
+      'no user is on record': async () => {
         await withClient((c) => resetAllRows(c));
       },
 

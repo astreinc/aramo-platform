@@ -38,16 +38,18 @@
 --   aramo_documents_rw documents-service (Aramo-Documents-Service-Directive-v1_0-LOCKED R-1): read-write
 --                      on documents (its templates — Documents Amendment A3: documents holds templates
 --                      only; the ATS's document data is ats_documents, reached by aramo_ats_rw only) and,
---                      from the separate $documents_reads$ block below, READ ONLY on identity,
---                      entitlement and subscription (authorization, write freeze, tenant existence,
---                      the Studio's role grants, entitlement filters) EXCEPT identity."User" —
---                      Documents-Service Amendment A1-4: tenant branding and the tenant owner's
---                      name are read only through org-service's organization-branding contract, so
---                      the one identity table read only for branding is not granted — plus INSERT on
---                      identity."IdentityAuditEvent" (the organization-visible template audit rows —
---                      a listed Phase 4a exception). No consent privilege (A3-5: documents-service
---                      writes no DocumentAssociation, so the S2 trigger is never its to fire). No
---                      sign, org_integration, ats_documents, ATS or intelligence schema.
+--                      from the separate $documents_reads$ block below, SELECT ONLY on the D-7
+--                      authorization tables (Documents Amendment A3 D-7: the effective-authorization
+--                      resolver and the Studio's role grants) — identity UserTenantMembership,
+--                      UserTenantMembershipRole, Role, RoleScope, Scope, SignCustomRoleAssignment,
+--                      SignCustomRole, AuthorizationVersion and entitlement TenantEntitlement — and
+--                      nothing else in identity, entitlement or subscription: A1-4 moved branding and
+--                      A3-9 / D-8 moved tenant existence, the write freeze and the organization-visible
+--                      template audit to org-service contracts, so no Tenant / User read, no
+--                      IdentityAuditEvent INSERT and no subscription privilege. No consent privilege
+--                      (A3-5: documents-service writes no DocumentAssociation, so the S2 trigger is
+--                      never its to fire). No sign, org_integration, ats_documents, ATS or
+--                      intelligence schema.
 --
 -- ats_documents (Documents Amendment A3-1 / A3-5): aramo_ats_rw read-write, the ONLY role; documents:
 -- aramo_documents_rw read-write, the ONLY role. Neither has a PUBLIC privilege. The postcondition
@@ -164,33 +166,38 @@ END
 $sign_org_read$;
 
 -- Aramo-Documents-Service-Directive-v1_0-LOCKED R-1 — documents-service's reads. The plan above gave
--- aramo_documents_rw full DML on documents only and revoked everything else, so this block re-grants
--- exactly, on each run (idempotent, converging):
---   identity, entitlement, subscription  USAGE + SELECT (and SELECT on tables a later migration adds);
---   identity."User"                      NO SELECT (Documents-Service Amendment A1-4: it was read only for
---                                        the Personal account holder's name, now org-service's branding
---                                        contract; revoked on every run, so the grant above never sticks);
---   identity."IdentityAuditEvent"        INSERT (organization-visible template audit, listed exception);
---   consent                              NOTHING (Documents Amendment A3-5: documents-service writes no
---                                        DocumentAssociation, so it never fires the S2 trigger; the
---                                        plan above revokes any consent privilege an earlier run granted).
+-- aramo_documents_rw full DML on documents only and revoked everything else (table, sequence, schema
+-- and default privileges), so this block re-grants exactly, on each run (idempotent, converging).
+-- Documents Amendment A3 (LOCKED) A3-9 / D-8 — ONLY the D-7 authorization reads stay:
+--   identity     USAGE + SELECT on UserTenantMembership, UserTenantMembershipRole, Role, RoleScope,
+--                Scope, SignCustomRoleAssignment, SignCustomRole (RoleService — the resolver's and the
+--                Studio's live role grants) and AuthorizationVersion (the resolver's cache version);
+--   entitlement  USAGE + SELECT on TenantEntitlement (the resolver's live capability read and the
+--                EntitlementGuard / template entitlement filter);
+--   NOTHING else: no Tenant (A3-9: tenant existence, kind and the write freeze come from org-service's
+--                tenant-status contract), no User (A1-4: branding through org-service), no
+--                IdentityAuditEvent INSERT (A3-9: org-service's organization audit-event contract), no
+--                subscription privilege (no reader), no default privilege (a table a later migration
+--                adds is not readable until it is listed here);
+--   consent      NOTHING (Documents Amendment A3-5: documents-service writes no DocumentAssociation).
 DO $documents_reads$
 DECLARE
-  s TEXT;
+  t TEXT;
 BEGIN
-  FOREACH s IN ARRAY ARRAY['identity', 'entitlement', 'subscription'] LOOP
-    IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = s) THEN
-      EXECUTE format('GRANT USAGE ON SCHEMA %I TO aramo_documents_rw', s);
-      EXECUTE format('GRANT SELECT ON ALL TABLES IN SCHEMA %I TO aramo_documents_rw', s);
-      EXECUTE format('ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA %I GRANT SELECT ON TABLES TO aramo_documents_rw', current_user, s);
-    END IF;
-  END LOOP;
-  -- Documents-Service Amendment A1-4 — the identity read that existed only for branding.
-  IF to_regclass('identity."User"') IS NOT NULL THEN
-    REVOKE ALL ON identity."User" FROM aramo_documents_rw;
+  IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'identity') THEN
+    GRANT USAGE ON SCHEMA identity TO aramo_documents_rw;
+    FOREACH t IN ARRAY ARRAY['UserTenantMembership', 'UserTenantMembershipRole', 'Role', 'RoleScope', 'Scope',
+                             'SignCustomRoleAssignment', 'SignCustomRole', 'AuthorizationVersion'] LOOP
+      IF to_regclass(format('identity.%I', t)) IS NOT NULL THEN
+        EXECUTE format('GRANT SELECT ON identity.%I TO aramo_documents_rw', t);
+      END IF;
+    END LOOP;
   END IF;
-  IF to_regclass('identity."IdentityAuditEvent"') IS NOT NULL THEN
-    GRANT INSERT ON identity."IdentityAuditEvent" TO aramo_documents_rw;
+  IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'entitlement') THEN
+    GRANT USAGE ON SCHEMA entitlement TO aramo_documents_rw;
+    IF to_regclass('entitlement."TenantEntitlement"') IS NOT NULL THEN
+      GRANT SELECT ON entitlement."TenantEntitlement" TO aramo_documents_rw;
+    END IF;
   END IF;
 END
 $documents_reads$;
@@ -248,9 +255,8 @@ BEGIN
     END IF;
   END IF;
   -- Aramo-Documents-Service-Directive-v1_0-LOCKED R-1 — aramo_documents_rw: full DML on every documents
-  -- table; SELECT (never UPDATE / DELETE / TRUNCATE) on identity, entitlement and subscription, INSERT
-  -- only on identity."IdentityAuditEvent"; nothing in consent (A3-5); no sign, org_integration or
-  -- ats_documents.
+  -- table; SELECT only on the D-7 authorization tables of identity / entitlement and nothing else there
+  -- or in subscription (A3-9); nothing in consent (A3-5); no sign, org_integration or ats_documents.
   IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'documents') THEN
     v_hit := NULL;
     SELECT format('%I.%I', schemaname, tablename) INTO v_hit FROM pg_tables
@@ -264,26 +270,36 @@ BEGIN
       RAISE EXCEPTION 'domain roles: aramo_documents_rw lacks full DML on %', v_hit;
     END IF;
   END IF;
+  -- Documents Amendment A3 (LOCKED) A3-9 / D-8 — in identity, entitlement and subscription the documents
+  -- role holds SELECT on EXACTLY the D-7 authorization tables, and nothing else on any table there.
+  v_hit := NULL;
+  SELECT format('%I.%I', schemaname, tablename) INTO v_hit FROM pg_tables
+   WHERE schemaname IN ('identity', 'entitlement')
+     AND (schemaname::text, tablename::text) IN (('identity', 'UserTenantMembership'), ('identity', 'UserTenantMembershipRole'),
+                                     ('identity', 'Role'), ('identity', 'RoleScope'), ('identity', 'Scope'),
+                                     ('identity', 'SignCustomRoleAssignment'), ('identity', 'SignCustomRole'),
+                                     ('identity', 'AuthorizationVersion'), ('entitlement', 'TenantEntitlement'))
+     AND (NOT has_table_privilege('aramo_documents_rw', format('%I.%I', schemaname, tablename), 'SELECT')
+          OR has_table_privilege('aramo_documents_rw', format('%I.%I', schemaname, tablename), 'INSERT,UPDATE,DELETE,TRUNCATE'))
+   LIMIT 1;
+  IF v_hit IS NOT NULL THEN
+    RAISE EXCEPTION 'domain roles: aramo_documents_rw must hold SELECT only on the D-7 authorization table %', v_hit;
+  END IF;
   v_hit := NULL;
   SELECT format('%I.%I', schemaname, tablename) INTO v_hit FROM pg_tables
    WHERE schemaname IN ('identity', 'entitlement', 'subscription')
-     AND NOT (schemaname = 'identity' AND tablename = 'User')
-     AND (NOT has_table_privilege('aramo_documents_rw', format('%I.%I', schemaname, tablename), 'SELECT')
-          OR has_table_privilege('aramo_documents_rw', format('%I.%I', schemaname, tablename), 'UPDATE,DELETE,TRUNCATE')
-          OR (has_table_privilege('aramo_documents_rw', format('%I.%I', schemaname, tablename), 'INSERT')
-              AND NOT (schemaname = 'identity' AND tablename = 'IdentityAuditEvent')))
+     AND (schemaname::text, tablename::text) NOT IN (('identity', 'UserTenantMembership'), ('identity', 'UserTenantMembershipRole'),
+                                         ('identity', 'Role'), ('identity', 'RoleScope'), ('identity', 'Scope'),
+                                         ('identity', 'SignCustomRoleAssignment'), ('identity', 'SignCustomRole'),
+                                         ('identity', 'AuthorizationVersion'), ('entitlement', 'TenantEntitlement'))
+     AND has_table_privilege('aramo_documents_rw', format('%I.%I', schemaname, tablename), 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE')
    LIMIT 1;
   IF v_hit IS NOT NULL THEN
-    RAISE EXCEPTION 'domain roles: aramo_documents_rw must only read % (INSERT only on identity.IdentityAuditEvent)', v_hit;
+    RAISE EXCEPTION 'domain roles: aramo_documents_rw must not reach % (tenant status, branding and audit go through org-service; Documents Amendment A1-4 / A3-9)', v_hit;
   END IF;
-  IF to_regclass('identity."IdentityAuditEvent"') IS NOT NULL
-     AND NOT has_table_privilege('aramo_documents_rw', 'identity."IdentityAuditEvent"', 'INSERT') THEN
-    RAISE EXCEPTION 'domain roles: aramo_documents_rw needs INSERT on identity.IdentityAuditEvent';
-  END IF;
-  -- Documents-Service Amendment A1-4 — no branding read from identity: identity."User" is not readable.
-  IF to_regclass('identity."User"') IS NOT NULL
-     AND has_table_privilege('aramo_documents_rw', 'identity."User"', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE') THEN
-    RAISE EXCEPTION 'domain roles: aramo_documents_rw must not read identity.User (branding is read through org-service, Documents-Service Amendment A1-4)';
+  IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'subscription')
+     AND has_schema_privilege('aramo_documents_rw', 'subscription', 'USAGE') THEN
+    RAISE EXCEPTION 'domain roles: aramo_documents_rw must not reach schema subscription';
   END IF;
   -- Documents Amendment A3-5 — documents-service reaches nothing in consent.
   IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'consent') THEN

@@ -9,8 +9,7 @@ import {
   type SignTemplateSummary,
   type SignTemplateVariable,
 } from '@aramo/documents-contracts';
-import { type TenantRepository } from '@aramo/identity';
-import { type RtrTemplateResolverService } from '@aramo/documents-runtime';
+import { type OrgTenantStatusReader, type RtrTemplateResolverService } from '@aramo/documents-runtime';
 import {
   editableTemplateKeys,
   signingOf,
@@ -118,8 +117,9 @@ export interface SignTemplateLibraryDeps {
   resolver: RtrTemplateResolverService;
   // The closed-catalog used-key rule only (usedKeys); A2-3 — Sign binds with the same code.
   binding: Pick<TemplateProvidedBindingService, 'usedKeys'>;
-  // The tenant existence check only (assertTenant).
-  tenants: TenantRepository;
+  // The tenant existence check only (assertTenant). Documents Amendment A3 (LOCKED) A3-9 / D-8 —
+  // org-service's tenant-status contract (ORG_TENANT_STATUS_READER), never the identity Tenant table.
+  tenants: Pick<OrgTenantStatusReader, 'read'>;
   caps?: TemplateCapabilitiesPort;
   // TEMPLATE-PRODUCT-1 §7.4 — Aramo fixed forms tagged `sign` (their own PDF path).
   fixedForms?: SignFixedFormsService;
@@ -314,7 +314,7 @@ export class SignTemplateLibraryService {
 
   // Unknown tenant ⇒ 404: a Document is never written for a tenant that does not exist.
   private async assertTenant(tenant_id: string, requestId: string): Promise<void> {
-    if (!UUID_RE.test(tenant_id) || (await this.d.tenants.findById(tenant_id)) === null) {
+    if (!UUID_RE.test(tenant_id) || (await this.d.tenants.read(tenant_id, requestId)) === null) {
       throw new AramoError('NOT_FOUND', 'tenant not found', 404, { requestId, details: { reason: 'tenant_unknown' } });
     }
   }

@@ -1,9 +1,10 @@
 import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
-import { APP_FILTER, APP_INTERCEPTOR } from '@nestjs/core';
+import { APP_FILTER, APP_INTERCEPTOR, Reflector } from '@nestjs/core';
 import { AuthModule, PORTAL_SESSION_SCOPES } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
 import { AramoExceptionFilter, CommonModule, RequestIdMiddleware } from '@aramo/common';
 import { DocumentTemplatesModule } from '@aramo/documents';
+import { ORG_TENANT_STATUS_READER, type OrgTenantStatusHttpClient } from '@aramo/documents-runtime';
 import { EntitlementModule } from '@aramo/entitlement';
 import { AuthorizationResolverModule, IdentityCoreModule, TenantWriteFreezeInterceptor } from '@aramo/identity';
 import { ObjectStorageModule } from '@aramo/object-storage';
@@ -43,7 +44,10 @@ import { TemplateCapabilitiesModule } from './template-engine/rtr-template-capab
 //     JwtAuthGuard hydrates AuthContext.scopes identically; AuthModule / AuthorizationModule /
 //     EntitlementModule supply JwtAuthGuard, RolesGuard and EntitlementGuard;
 //   - TenantWriteFreezeInterceptor (APP_INTERCEPTOR, first) — a SUSPENDED / CLOSED tenant's write
-//     is refused 403 before the handler, exactly as in ats-service;
+//     is refused 403 before the handler, exactly as in ats-service; Documents Amendment A3 (LOCKED)
+//     A3-9 / D-8: the tenant lifecycle comes from org-service's tenant-status contract
+//     (ORG_TENANT_STATUS_READER — OrgTenantStatusHttpClient, fail closed, provided by the @Global
+//     TemplateCapabilitiesModule), never from the identity Tenant table;
 //   - RequestIdMiddleware on every route;
 //   - TemplateCapabilitiesModule (@Global) — TEMPLATE_CAPABILITIES / _AUDIT / _TENANT_LOGO /
 //     _TENANT_BRANDING for the template controllers;
@@ -77,7 +81,9 @@ import { TemplateCapabilitiesModule } from './template-engine/rtr-template-capab
     { provide: APP_FILTER, useClass: AramoExceptionFilter },
     {
       provide: APP_INTERCEPTOR,
-      useClass: TenantWriteFreezeInterceptor,
+      useFactory: (tenantStatus: OrgTenantStatusHttpClient, reflector: Reflector) =>
+        new TenantWriteFreezeInterceptor(tenantStatus, reflector),
+      inject: [ORG_TENANT_STATUS_READER, Reflector],
     },
   ],
 })

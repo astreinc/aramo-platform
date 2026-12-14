@@ -1,0 +1,126 @@
+import { ORG_S2S_BODY_DIGEST_PARAM, orgS2sBodyDigest } from './microsoft-token-request.js';
+import { signOrgServiceRequest } from './org-s2s.js';
+
+// Aramo-Documents-Service-Amendment-A3-Complete-Separation-v1_0-LOCKED A3-9 / D-8 — the last direct
+// `identity` reads of the ATS, documents-service and Sign close through org-service, which owns tenant
+// identity (the same contract family as the A1-3 organization-branding read; same transport, private
+// network only, signed `aramo-org-s2s-v1` with ORG_S2S_SIGNING_SECRET; nginx exposes no /internal/):
+//
+//   GET  /internal/org/users/display-name?user_id=<uuid>      → { user_id, display_name }
+//        the user's display name as stored (the ATS's sending recruiter for an RTR / offer; Sign's
+//        Personal workspace label). 404 NOT_FOUND (user_not_found) when no user is on record.
+//   GET  /internal/org/tenants/status?tenant_id=<uuid>        → { tenant_id, kind, status, is_active }
+//        tenant existence and lifecycle as stored (documents-service's tenant checks and write
+//        freeze). 404 NOT_FOUND (tenant_not_found) when no tenant is on record.
+//   POST /internal/org/audit-events?body_sha256=<hex>         → 201 { id }
+//        an organization-visible audit event (documents-service's tenant-scoped template events),
+//        recorded by org-service in the organization audit ledger Org Home reads. The body is bound by
+//        the signed `body_sha256` (the R-4 token precedent). Only `identity.document_template.*`
+//        events of a tenant are accepted.
+//
+// A caller FAILS CLOSED (503 ORG_SERVICE_UNAVAILABLE) on an unreachable, unconfigured or malformed
+// answer. Pact consumers ats-org-branding (display name), documents-org-branding (tenant status, audit
+// event) and sign-org-branding (display name) pin these shapes; verified by pact/provider/src/verify-org.ts.
+
+export const ORG_USER_DISPLAY_NAME_PATH = '/internal/org/users/display-name';
+export const ORG_TENANT_STATUS_PATH = '/internal/org/tenants/status';
+export const ORG_AUDIT_EVENTS_PATH = '/internal/org/audit-events';
+/** The only organization-visible audit events a product records through org-service (template events). */
+export const ORG_AUDIT_EVENT_TYPE_PREFIX = 'identity.document_template.';
+
+export interface OrgUserDisplayNameV1 {
+  user_id: string;
+  display_name: string | null;
+}
+
+export interface OrgTenantStatusV1 {
+  tenant_id: string;
+  // 'BUSINESS' | 'PERSONAL' as stored.
+  kind: string;
+  // The tenant lifecycle status as stored (PROVISIONED / ACTIVE / SUSPENDED / OFFBOARDING / CLOSED).
+  status: string;
+  is_active: boolean;
+}
+
+export interface OrgAuditEventRequestV1 {
+  tenant_id: string;
+  actor_type: 'user' | 'system';
+  actor_id: string | null;
+  event_type: string;
+  subject_id: string;
+  event_payload: Record<string, unknown>;
+}
+
+export interface OrgAuditEventResponseV1 {
+  id: string;
+}
+
+type SignedGet = { url: string; method: 'GET'; headers: Record<string, string> };
+
+function signedGet(baseUrl: string, path: string, query: string, secret: string, nowSec: number): SignedGet {
+  const base = baseUrl.replace(/\/+$/, '');
+  const url = `${base}${path}?${query}`;
+  const signed = signOrgServiceRequest({ method: 'GET', url, secret, nowSec });
+  return { url, method: 'GET', headers: { ...signed, accept: 'application/json' } };
+}
+
+/** Builds the signed display-name read (the clients and the Pact consumers use this). */
+export function buildOrgUserDisplayNameRequest(input: { baseUrl: string; user_id: string; secret: string; nowSec: number }): SignedGet {
+  return signedGet(input.baseUrl, ORG_USER_DISPLAY_NAME_PATH, `user_id=${encodeURIComponent(input.user_id)}`, input.secret, input.nowSec);
+}
+
+/** Builds the signed tenant-status read (the client and the Pact consumer use this). */
+export function buildOrgTenantStatusRequest(input: { baseUrl: string; tenant_id: string; secret: string; nowSec: number }): SignedGet {
+  return signedGet(input.baseUrl, ORG_TENANT_STATUS_PATH, `tenant_id=${encodeURIComponent(input.tenant_id)}`, input.secret, input.nowSec);
+}
+
+/** Builds the signed audit-event write, the body bound by body_sha256 (the client and the Pact consumer use this). */
+export function buildOrgAuditEventRequest(input: {
+  baseUrl: string;
+  event: OrgAuditEventRequestV1;
+  secret: string;
+  nowSec: number;
+}): { url: string; method: 'POST'; headers: Record<string, string>; body: string } {
+  const base = input.baseUrl.replace(/\/+$/, '');
+  const url = `${base}${ORG_AUDIT_EVENTS_PATH}?${ORG_S2S_BODY_DIGEST_PARAM}=${orgS2sBodyDigest(input.event)}`;
+  const signed = signOrgServiceRequest({ method: 'POST', url, secret: input.secret, nowSec: input.nowSec });
+  return {
+    url,
+    method: 'POST',
+    headers: { ...signed, 'content-type': 'application/json', accept: 'application/json' },
+    body: JSON.stringify(input.event),
+  };
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function isOrgUserDisplayNameV1(v: unknown): v is OrgUserDisplayNameV1 {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return false;
+  const o = v as Record<string, unknown>;
+  return typeof o['user_id'] === 'string' && (o['display_name'] === null || typeof o['display_name'] === 'string');
+}
+
+export function isOrgTenantStatusV1(v: unknown): v is OrgTenantStatusV1 {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return false;
+  const o = v as Record<string, unknown>;
+  return typeof o['tenant_id'] === 'string' && typeof o['kind'] === 'string' && typeof o['status'] === 'string' && typeof o['is_active'] === 'boolean';
+}
+
+export function isOrgAuditEventResponseV1(v: unknown): v is OrgAuditEventResponseV1 {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return false;
+  return typeof (v as Record<string, unknown>)['id'] === 'string';
+}
+
+/** Server-side shape check of an audit-event write (org-service refuses anything else with 400). */
+export function orgAuditEventRequestProblem(v: unknown): string | null {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return 'body';
+  const o = v as Record<string, unknown>;
+  if (typeof o['tenant_id'] !== 'string' || !UUID.test(o['tenant_id'])) return 'tenant_id';
+  if (o['actor_type'] !== 'user' && o['actor_type'] !== 'system') return 'actor_type';
+  if (o['actor_id'] !== null && (typeof o['actor_id'] !== 'string' || !UUID.test(o['actor_id']))) return 'actor_id';
+  if (typeof o['event_type'] !== 'string' || !o['event_type'].startsWith(ORG_AUDIT_EVENT_TYPE_PREFIX)) return 'event_type';
+  if (typeof o['subject_id'] !== 'string' || !UUID.test(o['subject_id'])) return 'subject_id';
+  const p = o['event_payload'];
+  if (typeof p !== 'object' || p === null || Array.isArray(p)) return 'event_payload';
+  return null;
+}

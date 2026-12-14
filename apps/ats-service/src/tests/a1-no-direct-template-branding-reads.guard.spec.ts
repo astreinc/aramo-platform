@@ -18,8 +18,9 @@ import { describe, expect, it } from 'vitest';
 //   T-1 the ATS still writes the frozen RTR / offer copy and the signed records into `documents`
 //       (DocumentsRepository, RenderService, the documents storage adapter) until 4b;
 //   T-2 the ATS document-source route and the other `documents` access listed in the 4a report.
-// recruiter.display_name (the SENDING user's name, IdentityRepository.findUserById) is a user read,
-// not branding, and is not banned here.
+// recruiter.display_name (the SENDING user's name) is a user read, not branding, and is not banned
+// here; Documents Amendment A3 (LOCKED) A3-9 moved it to org-service's user display-name operation
+// (guarded by apps/ats-service/src/tests/a3-9-no-direct-identity-reads.guard.spec.ts).
 
 const ATS_SRC = resolve(__dirname, '..');
 

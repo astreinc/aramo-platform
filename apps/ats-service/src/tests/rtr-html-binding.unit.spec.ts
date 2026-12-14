@@ -86,7 +86,7 @@ describe('A1 — rtr-html-v1 request path', () => {
       requisitions,
       { findNamesByIds: async () => new Map([[REQ_COMPANY, 'Mindlance']]) } as never,
       { read: async (tenant_id: string) => brandingReader(branding).read(tenant_id) },
-      { findUserById: async () => ({ display_name: 'Deepika' }) } as never,
+      { displayName: async () => 'Deepika' },
     );
     resolver = new RtrTemplateResolverService(templates);
     signing = { prepare: vi.fn(async () => ({ document_id: 'd', revision_id: 'r' })), send: vi.fn(), remind: vi.fn() };

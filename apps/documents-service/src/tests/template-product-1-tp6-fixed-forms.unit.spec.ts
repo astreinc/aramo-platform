@@ -547,7 +547,7 @@ describe('TEMPLATE-PRODUCT-1 TP-6 §7.4 — Sign', () => {
       templates: { listConfiguredTemplateTypes: vi.fn(async () => []), masterViewsForTenant: vi.fn(async () => new Map()) } as never,
       resolver: {} as never,
       binding: {} as never,
-      tenants: { findById: vi.fn(async () => ({ id: TENANT })) } as never,
+      tenants: { read: vi.fn(async () => ({ tenant_id: TENANT, kind: 'PERSONAL', status: 'ACTIVE', is_active: true })) } as never,
       caps: { isConfigurable: vi.fn(async () => true) } as never,
       fixedForms: fixedForms as never,
     });

@@ -10,6 +10,8 @@ import { SenderContextService } from '../app/sender/sender-context.service.js';
 import { SenderEnvelopeService } from '../app/sender/sender-envelope.service.js';
 import { SignFeatureGate } from '../app/sign-feature.gate.js';
 
+import { orgDisplayNamesFrom } from './helpers/org-display-names.js';
+
 // Aramo-Sign-Feature-Parity-Program-Directive-v1_0-LOCKED (2bd74ca5) §1.17 witness and
 // delegate signing, §1.9 access code — the sign-service surface: dark by default (R-8),
 // the Business-and-up placement of witness / delegate (B+), the authoring validation,
@@ -40,7 +42,7 @@ function contextService(kind: string, features?: SignFeatureGate) {
   };
   // A PERSONAL tenant with Personal sending switched on (so authoring reaches the feature rules).
   const personal = { authoringOpen: () => true, ensureFreeSubscription: vi.fn(async () => undefined) };
-  return new SenderContextService(tenants as never, identity as never, features, personal as never);
+  return new SenderContextService(tenants as never, identity as never, orgDisplayNamesFrom(identity), features, personal as never);
 }
 
 function envelopeService(kind = 'BUSINESS', features?: SignFeatureGate, detail: Record<string, unknown> = {}) {

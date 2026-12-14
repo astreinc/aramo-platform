@@ -147,7 +147,7 @@ describe('A1-7 (4) — a service down means nothing is sent and nothing is store
   });
 
   function orchestrator(templates: ConstructorParameters<typeof RtrOrchestratorService>[3], branding = brandingReader({ name: 'acme', display_name: 'Acme' })): RtrOrchestratorService {
-    const binding = new RtrTemplateBindingService(talent, requisitions, { findNamesByIds: async () => new Map() } as never, branding, { findUserById: async () => null } as never);
+    const binding = new RtrTemplateBindingService(talent, requisitions, { findNamesByIds: async () => new Map() } as never, branding, { displayName: async () => null });
     return new RtrOrchestratorService(documents as never, signing as never, talent, templates, binding, {} as never, requisitions, episodeReaderAt());
   }
 

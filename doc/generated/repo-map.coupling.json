@@ -286,7 +286,19 @@
       "excludedBy": "src/tests/**/*",
       "from": "apps/ats-service/src/tests/a1-no-direct-template-branding-reads.guard.spec.ts",
       "status": "excluded",
+      "to": "apps/ats-service/src/tests/a3-9-no-direct-identity-reads.guard.spec.ts"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/ats-service/src/tests/a1-no-direct-template-branding-reads.guard.spec.ts",
+      "status": "excluded",
       "to": "apps/documents-service/src/tests/a1-no-direct-branding-reads.guard.spec.ts"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/ats-service/src/tests/a3-9-no-direct-identity-reads.guard.spec.ts",
+      "status": "excluded",
+      "to": "apps/documents-service/src/tests/a3-9-no-direct-identity-reads.guard.spec.ts"
     },
     {
       "excludedBy": "src/tests/**/*",
@@ -10012,6 +10024,12 @@
       "excludedBy": "src/tests/**/*",
       "from": "apps/documents-service/src/tests/a1-no-direct-branding-reads.guard.spec.ts",
       "status": "excluded",
+      "to": "apps/documents-service/src/tests/a3-9-no-direct-identity-reads.guard.spec.ts"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/documents-service/src/tests/a1-no-direct-branding-reads.guard.spec.ts",
+      "status": "excluded",
       "to": "libs/template-fill/src/lib/provided-binding.ts"
     },
     {
@@ -10025,6 +10043,42 @@
       "from": "apps/documents-service/src/tests/a1-no-direct-branding-reads.guard.spec.ts",
       "status": "excluded",
       "to": "libs/template-fill/src/lib/template-fill.ts"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/documents-service/src/tests/a3-9-no-direct-identity-reads.guard.spec.ts",
+      "status": "excluded",
+      "to": "apps/ats-service/src/tests/a3-9-no-direct-identity-reads.guard.spec.ts"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/documents-service/src/tests/a3-9-no-direct-identity-reads.guard.spec.ts",
+      "status": "excluded",
+      "to": "apps/documents-service/src/app/app.module.ts"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/documents-service/src/tests/a3-9-no-direct-identity-reads.guard.spec.ts",
+      "status": "excluded",
+      "to": "apps/documents-service/src/app/documents/documents-esign-template-studio.module.ts"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/documents-service/src/tests/a3-9-no-direct-identity-reads.guard.spec.ts",
+      "status": "excluded",
+      "to": "apps/documents-service/src/app/documents/sign-template-studio.service.ts"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/documents-service/src/tests/a3-9-no-direct-identity-reads.guard.spec.ts",
+      "status": "excluded",
+      "to": "apps/documents-service/src/app/template-engine/rtr-template-capabilities.module.ts"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/documents-service/src/tests/a3-9-no-direct-identity-reads.guard.spec.ts",
+      "status": "excluded",
+      "to": "apps/sign-service/src/tests/a3-9-personal-label-reads.guard.spec.ts"
     },
     {
       "excludedBy": "src/tests/**/*",
@@ -11954,6 +12008,11 @@
       "from": "ci/config/api-surface-manifest.json",
       "status": "unscoped",
       "to": "apps/documents-service/src/app/documents/tenant-fixed-forms.controller.ts"
+    },
+    {
+      "from": "ci/config/api-surface-manifest.json",
+      "status": "unscoped",
+      "to": "apps/org-service/src/app/branding/org-directory.controller.ts"
     },
     {
       "from": "ci/config/api-surface-manifest.json",
@@ -32792,6 +32851,11 @@
       "from": "libs/org-connections/project.json",
       "status": "unscoped",
       "to": "libs/org-connections/tsconfig.lib.json"
+    },
+    {
+      "from": "libs/org-connections/src/lib/org-directory-contract.ts",
+      "status": "production",
+      "to": "pact/provider/src/verify-org.ts"
     },
     {
       "from": "libs/org-connections/src/lib/tenant-branding-contract.ts",

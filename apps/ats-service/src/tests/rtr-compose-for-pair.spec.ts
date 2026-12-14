@@ -140,7 +140,8 @@ describe('SEAM 4 — RtrOrchestratorService.composeForPair (read-only Send RTR p
     // three repos are never touched — provided as inert stubs for completeness.
     const companiesFake = { findNamesByIds: async () => new Map<string, string>() };
     const tenantsFake = brandingReader(null);
-    const identityFake = { findUserById: async () => null };
+    // A3-9 — org-service's user display-name operation (OrgUserDisplayNameReader).
+    const usersFake = { displayName: async () => null };
 
     documents = {
       createDocument: vi.fn(),
@@ -158,7 +159,7 @@ describe('SEAM 4 — RtrOrchestratorService.composeForPair (read-only Send RTR p
       requisitionsFake,
       companiesFake as never,
       tenantsFake,
-      identityFake as never,
+      usersFake,
     );
 
     orch = new RtrOrchestratorService(

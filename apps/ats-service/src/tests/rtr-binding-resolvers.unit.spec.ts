@@ -51,8 +51,9 @@ function svc(over: {
     display_name: 'Astre Branding',
     legal_name: over.tenantName === null ? null : (over.tenantName ?? 'Astre Consulting Services Inc.'),
   });
-  const identity = { findUserById: async () => (over.senderDisplayName === null ? null : { display_name: over.senderDisplayName ?? 'Deepika Rao' }) };
-  return new RtrTemplateBindingService(talent as never, requisitions as never, companies as never, tenants, identity as never);
+  // A3-9 — org-service's user display-name operation (OrgUserDisplayNameReader).
+  const users = { displayName: async () => (over.senderDisplayName === null ? null : (over.senderDisplayName ?? 'Deepika Rao')) };
+  return new RtrTemplateBindingService(talent as never, requisitions as never, companies as never, tenants, users);
 }
 
 function content(token: string): RtrTemplateContentV1 {
@@ -99,10 +100,10 @@ describe('RTR binding resolvers (T2b, §53)', () => {
 
   it('recruiter.display_name resolves the SENDER (the recruiter_user_id passed to the user read)', async () => {
     let seenUserId = '';
-    const identity = {
-      findUserById: async (uid: string) => {
+    const users = {
+      displayName: async (uid: string) => {
         seenUserId = uid;
-        return { display_name: 'Deepika Rao' };
+        return 'Deepika Rao';
       },
     };
     const b = new RtrTemplateBindingService(
@@ -110,7 +111,7 @@ describe('RTR binding resolvers (T2b, §53)', () => {
       { findByIdAdmin: async () => ({ title: 'T', requisition_number: 1, company_id: COMPANY }) } as never,
       { findNamesByIds: async () => new Map() } as never,
       brandingReader({ name: 'ws' }),
-      identity as never,
+      users,
     );
     await b.bind({
       content: content('{{recruiter.display_name}}'),

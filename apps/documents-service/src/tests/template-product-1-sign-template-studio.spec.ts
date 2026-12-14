@@ -70,7 +70,8 @@ function harness(opts: { kind?: string; held?: string[]; adoptedFrom?: string | 
     listTemplates: vi.fn(async () => [{ id: OWN, adopted_from_template_id: opts.adoptedFrom ?? null }]),
     getTemplate: vi.fn(async () => ({ id: 'new-t', status: 'ACTIVE', current_version_id: 'new-v' })),
   };
-  const tenants = { findById: vi.fn(async () => ({ id: TENANT, kind: opts.kind ?? 'PERSONAL' })) };
+  // A3-9 — org-service's tenant-status contract (OrgTenantStatusReader).
+  const tenants = { read: vi.fn(async () => ({ tenant_id: TENANT, kind: opts.kind ?? 'PERSONAL', status: 'ACTIVE', is_active: true })) };
   const roles = { getScopesByUserAndTenant: vi.fn(async () => opts.held ?? ['document_template:read', 'document_template:author', 'document_template:manage']) };
   const svc = new SignTemplateStudioService({
     templates: templates as never,
