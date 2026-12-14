@@ -69,6 +69,69 @@ paths:
             application/json:
               schema:
                 $ref: 'common.yaml#/components/schemas/ErrorResponse'
+  /internal/ats/privacy/legal-holds:
+    get:
+      operationId: getAtsDocumentLegalHoldsForPlatformAdmin
+      security: []
+      summary: How many of a tenant's ATS document artifacts are under legal hold — read by platform-admin only (Documents Amendment A3-5).
+      description: >
+        Private-network service-to-service read callable ONLY by platform-admin's privacy inspector
+        (the ATS privacy read API; the ATS owns its document data in ats_documents, so platform-admin
+        reads no ATS or documents table). nginx exposes no /internal/ location. Every request carries
+        `X-Aramo-Ats-Privacy-S2S-Timestamp` (unix seconds) and `X-Aramo-Ats-Privacy-S2S-Signature`:
+        base64 HMAC-SHA256, keyed by ATS_PRIVACY_S2S_SIGNING_SECRET, over the newline-joined canonical
+        string `aramo-ats-privacy-s2s-v1`, the upper-case method, the exact path, the normalized query and
+        the timestamp, verified in constant time within ±300s. The caller fails closed when it cannot get
+        an answer.
+      parameters:
+        - name: tenant_id
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: X-Aramo-Ats-Privacy-S2S-Timestamp
+          in: header
+          required: true
+          description: Unix epoch seconds when the request was signed. Rejected if outside ±300s of now.
+          schema:
+            type: string
+        - name: X-Aramo-Ats-Privacy-S2S-Signature
+          in: header
+          required: true
+          description: base64(HMAC-SHA256(secret, canonical aramo-ats-privacy-s2s-v1 string)).
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The tenant's ATS document artifacts under legal hold (0 = none).
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [tenant_id, document_artifacts_on_legal_hold]
+                properties:
+                  tenant_id: { type: string, format: uuid }
+                  document_artifacts_on_legal_hold: { type: integer, minimum: 0 }
+        '400':
+          description: tenant_id missing or not a UUID (VALIDATION_ERROR).
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing, malformed, stale or invalid ATS privacy request signature (AUTH_REQUIRED).
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '503':
+          description: ATS privacy request authentication is not configured (ATS_SERVICE_UNAVAILABLE); fails closed.
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
   # ── Requisition Work Location Autocomplete Directive v1.0 (WL-B5) ──
   # Minimum truthful contract for the surfaces this PR changed (R15): the
   # backend-proxied address-lookup endpoints (now gated on the dedicated

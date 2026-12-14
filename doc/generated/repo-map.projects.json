@@ -977,6 +977,12 @@
       "visibleToTenant"
     ],
     "@aramo/documents-contracts": [
+      "ATS_DOCUMENT_LEGAL_HOLDS_PATH",
+      "ATS_PRIVACY_S2S_SCHEME",
+      "ATS_PRIVACY_S2S_SECRET_ENV",
+      "ATS_PRIVACY_S2S_SIGNATURE_HEADER",
+      "ATS_PRIVACY_S2S_TIMESTAMP_HEADER",
+      "ATS_PRIVACY_S2S_TIMESTAMP_TOLERANCE_SEC",
       "DOCUMENTS_APPROVED_TEMPLATE_PATH",
       "DOCUMENTS_S2S_BODY_DIGEST_PARAM",
       "DOCUMENTS_S2S_SCHEME",
@@ -997,6 +1003,7 @@
       "SIGN_TEMPLATE_LIBRARY_PATH",
       "SIGN_TEMPLATE_SIGNATURE_FIELD_TYPES",
       "buildApprovedTemplateRequest",
+      "buildAtsDocumentLegalHoldsRequest",
       "buildDocumentTypeRequest",
       "buildTemplateVersionRequest",
       "canonicalEsignS2sRequest",
@@ -1005,14 +1012,17 @@
       "inlineRowOf",
       "isApprovedTemplateDetailsV1",
       "isApprovedTemplateResponseV1",
+      "isAtsDocumentLegalHoldsV1",
       "isDocumentTypeRefV1",
       "isTemplateVersionProvenanceV1",
       "normalizeDocumentsS2sQuery",
       "normalizeEsignS2sQuery",
+      "signAtsPrivacyRequest",
       "signDocumentsServiceRequest",
       "signEsignServiceRequest",
       "signTemplateBodyDigest",
       "signatureActor",
+      "verifyAtsPrivacyRequest",
       "verifyDocumentsServiceRequest",
       "verifyEsignServiceRequest"
     ],
@@ -4738,6 +4748,12 @@
     "@aramo/ats-documents": [
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/ats-service/src/tests/a3-5-ats-internal-privacy.controller.spec.ts",
+        "project": "ats-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/ats-service/src/tests/doc6-offer-document.integration.spec.ts",
         "project": "ats-service",
         "status": "excluded"
@@ -7385,6 +7401,12 @@
         "status": "excluded"
       },
       { "project": "ats-documents", "status": "production" },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/ats-service/src/tests/a3-5-ats-internal-privacy.controller.spec.ts",
+        "project": "ats-service",
+        "status": "excluded"
+      },
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/ats-service/src/tests/activity-redaction.integration.spec.ts",
@@ -11689,6 +11711,11 @@
     ],
     "@aramo/documents-contracts": [
       {
+        "from": "pact/provider/src/verify-api.ts",
+        "project": "aramo-pact-provider",
+        "status": "unscoped"
+      },
+      {
         "from": "pact/provider/src/verify-documents.ts",
         "project": "aramo-pact-provider",
         "status": "unscoped"
@@ -11698,6 +11725,12 @@
         "from": "pact/consumers/ats-documents-template/src/approved-template.consumer.test.ts",
         "project": "ats-documents-template-pact",
         "status": "unscoped"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/ats-service/src/tests/a3-5-ats-internal-privacy.controller.spec.ts",
+        "project": "ats-service",
+        "status": "excluded"
       },
       {
         "excludedBy": "src/tests/**/*",
@@ -11831,11 +11864,22 @@
       { "project": "documents-service", "status": "production" },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/platform-admin/src/tests/a3-5-ats-document-legal-hold.client.spec.ts",
+        "project": "platform-admin",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/platform-admin/src/tests/phone-at-signup-1-sender.spec.ts",
         "project": "platform-admin",
         "status": "excluded"
       },
       { "project": "platform-admin", "status": "production" },
+      {
+        "from": "pact/consumers/platform-admin-ats-privacy/src/ats-legal-holds.consumer.test.ts",
+        "project": "platform-admin-ats-privacy-pact",
+        "status": "unscoped"
+      },
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/envelope-field-mapper.spec.ts",
@@ -19482,6 +19526,13 @@
       "sourceRoot": "apps/platform-admin/src",
       "tags": ["scope:platform"],
       "targets": ["build", "lint", "test"]
+    },
+    {
+      "name": "platform-admin-ats-privacy-pact",
+      "root": "pact/consumers/platform-admin-ats-privacy",
+      "sourceRoot": "pact/consumers/platform-admin-ats-privacy/src",
+      "tags": ["pact-consumer"],
+      "targets": ["lint", "pact-test", "test"]
     },
     {
       "name": "platform-governance-consumer-pact",

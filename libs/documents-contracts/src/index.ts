@@ -107,3 +107,20 @@ export {
   type LegalHoldInput,
 } from './lib/document-storage.port.js';
 export { DocumentNotFoundError, DocumentStorageNotSupportedError } from './lib/document-errors.js';
+// Aramo-Documents-Service-Amendment-A3-Complete-Separation-v1_0-LOCKED A3-5 — the private ATS privacy
+// read API (platform-admin → ats-service, aramo-ats-privacy-s2s-v1): legal holds on ATS documents.
+export {
+  ATS_PRIVACY_S2S_SCHEME,
+  ATS_PRIVACY_S2S_TIMESTAMP_HEADER,
+  ATS_PRIVACY_S2S_SIGNATURE_HEADER,
+  ATS_PRIVACY_S2S_TIMESTAMP_TOLERANCE_SEC,
+  ATS_PRIVACY_S2S_SECRET_ENV,
+  ATS_DOCUMENT_LEGAL_HOLDS_PATH,
+  signAtsPrivacyRequest,
+  verifyAtsPrivacyRequest,
+  buildAtsDocumentLegalHoldsRequest,
+  isAtsDocumentLegalHoldsV1,
+  type AtsPrivacyS2sVerifyReason,
+  type AtsPrivacyS2sVerifyResult,
+  type AtsDocumentLegalHoldsV1,
+} from './lib/ats-privacy.contract.js';

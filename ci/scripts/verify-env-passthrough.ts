@@ -59,6 +59,13 @@ export const REQUIRED_PASSTHROUGH: Record<string, string[]> = {
     // read only through the documents-service and org-service contracts.
     'DOCUMENTS_S2S_SIGNING_SECRET', // signs the approved-template contract (aramo-documents-s2s-v1)
     'ORG_S2S_SIGNING_SECRET', // signs the organization-branding read (aramo-org-s2s-v1)
+    // Documents Amendment A3-5 — verifies platform-admin's ATS privacy read (aramo-ats-privacy-s2s-v1).
+    'ATS_PRIVACY_S2S_SIGNING_SECRET',
+  ],
+  // Documents Amendment A3-5 — the privacy inspector's ATS document legal holds are read only through
+  // the ATS privacy read API; without its key that read fails closed.
+  'platform-admin': [
+    'ATS_PRIVACY_S2S_SIGNING_SECRET', // signs the ATS privacy read (aramo-ats-privacy-s2s-v1)
   ],
   // Documents-Service Amendment A1-2 / A1-3 — the approved-template contract refuses the ATS without
   // its key, and every branding read (logo capture, previews, the Sign render letterhead) needs the

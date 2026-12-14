@@ -545,6 +545,8 @@ export {
   dependencyEvidence,
   type IdentityDependencyCode,
   type IdentityDependencyReport,
+  type IdentityDependencyInspectOptions,
+  type AtsDocumentLegalHoldReader,
 } from './lib/privacy/identity-dependency-inspector.service.js';
 export {
   CognitoIdentityRetirement,

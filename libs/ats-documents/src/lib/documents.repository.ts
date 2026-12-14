@@ -307,6 +307,12 @@ export class DocumentsRepository {
     });
   }
 
+  // Documents Amendment A3-5 (LOCKED) — the ATS privacy read API: how many of a tenant's document
+  // artifacts are under legal hold (the count the platform-admin privacy inspector read directly before).
+  async countArtifactsOnLegalHold(tenant_id: string): Promise<number> {
+    return this.prisma.documentArtifact.count({ where: { tenant_id, legal_hold: true } });
+  }
+
   // DOC-5 (R-5-11, PL-1) — the same-document executed predicate. Returns the
   // single canonical Document that, in ONE row, is this tenant's, of the given
   // DocumentType key, status=EXECUTED, and simultaneously satisfies EVERY given

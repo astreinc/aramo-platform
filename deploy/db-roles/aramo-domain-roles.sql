@@ -13,15 +13,22 @@
 -- created by the operator per the rollout plan and granted ONE group role each.
 --
 --   aramo_ats_rw       apps/ats-service, talent-intake-worker and the CLIs run from the api image:
---                      every application schema EXCEPT sign (and intelligence, ADR-0036).
---                      No USAGE on sign: the ATS cannot read, insert, update or delete a
---                      Sign table, directly or through a trigger it fires.
+--                      every application schema EXCEPT sign (and intelligence, ADR-0036) and
+--                      documents (Documents Amendment A3-5: the ATS's own document data is
+--                      ats_documents; templates reach it only through documents-service's
+--                      approved-template contract). No USAGE on sign: the ATS cannot read, insert,
+--                      update or delete a Sign table, directly or through a trigger it fires.
 --   aramo_sign_rw      sign-service: sign plus the platform schemas Sign uses (identity,
 --                      auth_storage, entitlement, subscription, metering).
---   aramo_auth_rw      auth-service: every application schema except sign and intelligence.
+--   aramo_auth_rw      auth-service: every application schema except sign, intelligence, documents
+--                      and ats_documents.
 --   aramo_platform_rw  platform-admin, the operator console: every application schema except
---                      intelligence (it decides Sign abuse reports and reads the Sign privacy
---                      inventory by design; narrowing it is a recorded follow-up).
+--                      intelligence, documents and ats_documents (it decides Sign abuse reports and
+--                      reads the Sign privacy inventory by design; narrowing it is a recorded
+--                      follow-up). Documents Amendment A3-5: the privacy inspector's ATS document
+--                      legal holds come from the ATS privacy read API, never from a table.
+--                      auth and platform are all_except roles, so documents and ats_documents are
+--                      excluded EXPLICITLY (otherwise they would reach the schemas automatically).
 --   aramo_org_rw       org-service (Aramo-Org-Microsoft-SharePoint-Phase-3-Directive-v1_0-LOCKED
 --                      M-2 / D-c): the schemas the organization administration used under the
 --                      ATS login — identity (organization data it now writes), auth_storage
@@ -29,8 +36,8 @@
 --                      (seat limit, product availability). No sign, no ATS schemas. Phase 3b (R-1,
 --                      D-c): plus its OWN schema org_integration, read-write (the only writer).
 --   aramo_documents_rw documents-service (Aramo-Documents-Service-Directive-v1_0-LOCKED R-1): read-write
---                      on documents (its templates; the documents schema is still shared with the
---                      ATS until Phase 4b moves the signed RTR / offer data to ats_documents) and,
+--                      on documents (its templates — Documents Amendment A3: documents holds templates
+--                      only; the ATS's document data is ats_documents, reached by aramo_ats_rw only) and,
 --                      from the separate $documents_reads$ block below, READ ONLY on identity,
 --                      entitlement and subscription (authorization, write freeze, tenant existence,
 --                      the Studio's role grants, entitlement filters) EXCEPT identity."User" —
@@ -38,10 +45,13 @@
 --                      name are read only through org-service's organization-branding contract, so
 --                      the one identity table read only for branding is not granted — plus INSERT on
 --                      identity."IdentityAuditEvent" (the organization-visible template audit rows —
---                      a listed Phase 4a exception) and the consent reads the S2 trigger it fires on
---                      documents."DocumentAssociation" needs (USAGE on consent, SELECT on
---                      consent."TalentErasureRun"; the trigger's consent functions keep their
---                      EXECUTE grant). No sign, org_integration, ATS or intelligence schema.
+--                      a listed Phase 4a exception). No consent privilege (A3-5: documents-service
+--                      writes no DocumentAssociation, so the S2 trigger is never its to fire). No
+--                      sign, org_integration, ats_documents, ATS or intelligence schema.
+--
+-- ats_documents (Documents Amendment A3-1 / A3-5): aramo_ats_rw read-write, the ONLY role; documents:
+-- aramo_documents_rw read-write, the ONLY role. Neither has a PUBLIC privilege. The postcondition
+-- verifies both, plus the consent privileges the ats_documents S2 triggers need as aramo_ats_rw.
 --
 -- org_integration (Phase 3 R-1 / R-4): aramo_org_rw read-write; aramo_sign_rw SELECT ONLY (the
 -- in-process read port OrgMicrosoftReaderV1), granted by the separate $sign_org_read$ block below, so
@@ -71,10 +81,10 @@ DECLARE
   app_schemas TEXT[];
   s TEXT;
   plan JSONB := jsonb_build_object(
-    'aramo_ats_rw',      jsonb_build_object('mode', 'all_except', 'schemas', jsonb_build_array('sign', 'intelligence', 'org_integration')),
+    'aramo_ats_rw',      jsonb_build_object('mode', 'all_except', 'schemas', jsonb_build_array('sign', 'intelligence', 'org_integration', 'documents')),
     'aramo_sign_rw',     jsonb_build_object('mode', 'only',       'schemas', jsonb_build_array('sign', 'identity', 'auth_storage', 'entitlement', 'subscription', 'metering')),
-    'aramo_auth_rw',     jsonb_build_object('mode', 'all_except', 'schemas', jsonb_build_array('sign', 'intelligence', 'org_integration')),
-    'aramo_platform_rw', jsonb_build_object('mode', 'all_except', 'schemas', jsonb_build_array('intelligence', 'org_integration')),
+    'aramo_auth_rw',     jsonb_build_object('mode', 'all_except', 'schemas', jsonb_build_array('sign', 'intelligence', 'org_integration', 'documents', 'ats_documents')),
+    'aramo_platform_rw', jsonb_build_object('mode', 'all_except', 'schemas', jsonb_build_array('intelligence', 'org_integration', 'documents', 'ats_documents')),
     'aramo_org_rw',      jsonb_build_object('mode', 'only',       'schemas', jsonb_build_array('identity', 'auth_storage', 'entitlement', 'subscription', 'metering', 'org_integration')),
     'aramo_documents_rw', jsonb_build_object('mode', 'only',      'schemas', jsonb_build_array('documents'))
   );
@@ -127,6 +137,15 @@ BEGIN
     REVOKE ALL ON SCHEMA org_integration FROM PUBLIC;
     REVOKE ALL ON ALL TABLES IN SCHEMA org_integration FROM PUBLIC;
   END IF;
+  -- Documents Amendment A3-5 — documents (documents-service) and ats_documents (ats-service) likewise.
+  IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'documents') THEN
+    REVOKE ALL ON SCHEMA documents FROM PUBLIC;
+    REVOKE ALL ON ALL TABLES IN SCHEMA documents FROM PUBLIC;
+  END IF;
+  IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'ats_documents') THEN
+    REVOKE ALL ON SCHEMA ats_documents FROM PUBLIC;
+    REVOKE ALL ON ALL TABLES IN SCHEMA ats_documents FROM PUBLIC;
+  END IF;
 END
 $public$;
 
@@ -152,9 +171,9 @@ $sign_org_read$;
 --                                        the Personal account holder's name, now org-service's branding
 --                                        contract; revoked on every run, so the grant above never sticks);
 --   identity."IdentityAuditEvent"        INSERT (organization-visible template audit, listed exception);
---   consent                              USAGE + SELECT on "TalentErasureRun" only — the SECURITY
---                                        INVOKER trigger consent.s2_guard_talent_write fires on a
---                                        TALENT documents."DocumentAssociation" write and reads it.
+--   consent                              NOTHING (Documents Amendment A3-5: documents-service writes no
+--                                        DocumentAssociation, so it never fires the S2 trigger; the
+--                                        plan above revokes any consent privilege an earlier run granted).
 DO $documents_reads$
 DECLARE
   s TEXT;
@@ -172,10 +191,6 @@ BEGIN
   END IF;
   IF to_regclass('identity."IdentityAuditEvent"') IS NOT NULL THEN
     GRANT INSERT ON identity."IdentityAuditEvent" TO aramo_documents_rw;
-  END IF;
-  IF to_regclass('consent."TalentErasureRun"') IS NOT NULL THEN
-    GRANT USAGE ON SCHEMA consent TO aramo_documents_rw;
-    GRANT SELECT ON consent."TalentErasureRun" TO aramo_documents_rw;
   END IF;
 END
 $documents_reads$;
@@ -234,8 +249,8 @@ BEGIN
   END IF;
   -- Aramo-Documents-Service-Directive-v1_0-LOCKED R-1 — aramo_documents_rw: full DML on every documents
   -- table; SELECT (never UPDATE / DELETE / TRUNCATE) on identity, entitlement and subscription, INSERT
-  -- only on identity."IdentityAuditEvent"; consent USAGE + SELECT on "TalentErasureRun" and EXECUTE on
-  -- the S2 trigger's functions, nothing else in consent; no sign and no org_integration.
+  -- only on identity."IdentityAuditEvent"; nothing in consent (A3-5); no sign, org_integration or
+  -- ats_documents.
   IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'documents') THEN
     v_hit := NULL;
     SELECT format('%I.%I', schemaname, tablename) INTO v_hit FROM pg_tables
@@ -270,28 +285,88 @@ BEGIN
      AND has_table_privilege('aramo_documents_rw', 'identity."User"', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE') THEN
     RAISE EXCEPTION 'domain roles: aramo_documents_rw must not read identity.User (branding is read through org-service, Documents-Service Amendment A1-4)';
   END IF;
-  IF to_regclass('consent."TalentErasureRun"') IS NOT NULL THEN
-    IF NOT has_schema_privilege('aramo_documents_rw', 'consent', 'USAGE')
-       OR NOT has_table_privilege('aramo_documents_rw', 'consent."TalentErasureRun"', 'SELECT') THEN
-      RAISE EXCEPTION 'domain roles: aramo_documents_rw needs USAGE on consent and SELECT on consent.TalentErasureRun (the S2 trigger it fires)';
+  -- Documents Amendment A3-5 — documents-service reaches nothing in consent.
+  IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'consent') THEN
+    IF has_schema_privilege('aramo_documents_rw', 'consent', 'USAGE') THEN
+      RAISE EXCEPTION 'domain roles: aramo_documents_rw must not reach schema consent';
     END IF;
     v_hit := NULL;
     SELECT format('%I.%I', schemaname, tablename) INTO v_hit FROM pg_tables
      WHERE schemaname = 'consent'
-       AND (has_table_privilege('aramo_documents_rw', format('%I.%I', schemaname, tablename), 'INSERT,UPDATE,DELETE,TRUNCATE')
-            OR (tablename <> 'TalentErasureRun' AND has_table_privilege('aramo_documents_rw', format('%I.%I', schemaname, tablename), 'SELECT')))
+       AND has_table_privilege('aramo_documents_rw', format('%I.%I', schemaname, tablename), 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE')
      LIMIT 1;
     IF v_hit IS NOT NULL THEN
-      RAISE EXCEPTION 'domain roles: aramo_documents_rw must reach only consent.TalentErasureRun (read) in consent, found %', v_hit;
+      RAISE EXCEPTION 'domain roles: aramo_documents_rw must not reach consent table %', v_hit;
     END IF;
   END IF;
-  IF to_regprocedure('consent.s2_talent_lock_key(uuid)') IS NOT NULL
-     AND NOT has_function_privilege('aramo_documents_rw', 'consent.s2_talent_lock_key(uuid)', 'EXECUTE') THEN
-    RAISE EXCEPTION 'domain roles: aramo_documents_rw needs EXECUTE on consent.s2_talent_lock_key';
+  -- Documents Amendment A3-5 — documents is documents-service's alone: no other role has USAGE on the
+  -- schema or any privilege on its tables.
+  IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'documents') THEN
+    IF has_schema_privilege('aramo_ats_rw', 'documents', 'USAGE')
+       OR has_schema_privilege('aramo_sign_rw', 'documents', 'USAGE')
+       OR has_schema_privilege('aramo_auth_rw', 'documents', 'USAGE')
+       OR has_schema_privilege('aramo_platform_rw', 'documents', 'USAGE')
+       OR has_schema_privilege('aramo_org_rw', 'documents', 'USAGE') THEN
+      RAISE EXCEPTION 'domain roles: a role other than aramo_documents_rw has USAGE on schema documents';
+    END IF;
+    v_hit := NULL;
+    SELECT format('%I.%I', schemaname, tablename) INTO v_hit FROM pg_tables
+     WHERE schemaname = 'documents'
+       AND (has_table_privilege('aramo_ats_rw', format('%I.%I', schemaname, tablename), 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE')
+            OR has_table_privilege('aramo_sign_rw', format('%I.%I', schemaname, tablename), 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE')
+            OR has_table_privilege('aramo_auth_rw', format('%I.%I', schemaname, tablename), 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE')
+            OR has_table_privilege('aramo_platform_rw', format('%I.%I', schemaname, tablename), 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE')
+            OR has_table_privilege('aramo_org_rw', format('%I.%I', schemaname, tablename), 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE'))
+     LIMIT 1;
+    IF v_hit IS NOT NULL THEN
+      RAISE EXCEPTION 'domain roles: a role other than aramo_documents_rw reaches documents table %', v_hit;
+    END IF;
   END IF;
-  IF to_regprocedure('consent.s2_authorized_record_ids(uuid)') IS NOT NULL
-     AND NOT has_function_privilege('aramo_documents_rw', 'consent.s2_authorized_record_ids(uuid)', 'EXECUTE') THEN
-    RAISE EXCEPTION 'domain roles: aramo_documents_rw needs EXECUTE on consent.s2_authorized_record_ids';
+  -- Documents Amendment A3-1 / A3-5 — ats_documents is the ATS's alone: aramo_ats_rw full DML on every
+  -- table; no other role has USAGE on the schema or any privilege on its tables.
+  IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'ats_documents') THEN
+    IF NOT has_schema_privilege('aramo_ats_rw', 'ats_documents', 'USAGE') THEN
+      RAISE EXCEPTION 'domain roles: aramo_ats_rw needs USAGE on schema ats_documents';
+    END IF;
+    IF has_schema_privilege('aramo_documents_rw', 'ats_documents', 'USAGE')
+       OR has_schema_privilege('aramo_sign_rw', 'ats_documents', 'USAGE')
+       OR has_schema_privilege('aramo_auth_rw', 'ats_documents', 'USAGE')
+       OR has_schema_privilege('aramo_platform_rw', 'ats_documents', 'USAGE')
+       OR has_schema_privilege('aramo_org_rw', 'ats_documents', 'USAGE') THEN
+      RAISE EXCEPTION 'domain roles: a role other than aramo_ats_rw has USAGE on schema ats_documents';
+    END IF;
+    v_hit := NULL;
+    SELECT format('%I.%I', schemaname, tablename) INTO v_hit FROM pg_tables
+     WHERE schemaname = 'ats_documents'
+       AND (NOT has_table_privilege('aramo_ats_rw', format('%I.%I', schemaname, tablename), 'SELECT')
+            OR NOT has_table_privilege('aramo_ats_rw', format('%I.%I', schemaname, tablename), 'INSERT')
+            OR NOT has_table_privilege('aramo_ats_rw', format('%I.%I', schemaname, tablename), 'UPDATE')
+            OR NOT has_table_privilege('aramo_ats_rw', format('%I.%I', schemaname, tablename), 'DELETE')
+            OR has_table_privilege('aramo_documents_rw', format('%I.%I', schemaname, tablename), 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE')
+            OR has_table_privilege('aramo_sign_rw', format('%I.%I', schemaname, tablename), 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE')
+            OR has_table_privilege('aramo_auth_rw', format('%I.%I', schemaname, tablename), 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE')
+            OR has_table_privilege('aramo_platform_rw', format('%I.%I', schemaname, tablename), 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE')
+            OR has_table_privilege('aramo_org_rw', format('%I.%I', schemaname, tablename), 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE'))
+     LIMIT 1;
+    IF v_hit IS NOT NULL THEN
+      RAISE EXCEPTION 'domain roles: wrong ats_documents privileges on %', v_hit;
+    END IF;
+    -- The S2 triggers on ats_documents."DocumentAssociation" / "DocumentRequirement" fire as aramo_ats_rw
+    -- (SECURITY INVOKER) and read consent."TalentErasureRun"; the append-only rule calls
+    -- consent.s2_authorized_record_ids and the guard consent.s2_talent_lock_key.
+    IF to_regclass('consent."TalentErasureRun"') IS NOT NULL
+       AND (NOT has_schema_privilege('aramo_ats_rw', 'consent', 'USAGE')
+            OR NOT has_table_privilege('aramo_ats_rw', 'consent."TalentErasureRun"', 'SELECT')) THEN
+      RAISE EXCEPTION 'domain roles: aramo_ats_rw needs USAGE on consent and SELECT on consent.TalentErasureRun (the ats_documents S2 triggers)';
+    END IF;
+    IF to_regprocedure('consent.s2_talent_lock_key(uuid)') IS NOT NULL
+       AND NOT has_function_privilege('aramo_ats_rw', 'consent.s2_talent_lock_key(uuid)', 'EXECUTE') THEN
+      RAISE EXCEPTION 'domain roles: aramo_ats_rw needs EXECUTE on consent.s2_talent_lock_key';
+    END IF;
+    IF to_regprocedure('consent.s2_authorized_record_ids(uuid)') IS NOT NULL
+       AND NOT has_function_privilege('aramo_ats_rw', 'consent.s2_authorized_record_ids(uuid)', 'EXECUTE') THEN
+      RAISE EXCEPTION 'domain roles: aramo_ats_rw needs EXECUTE on consent.s2_authorized_record_ids';
+    END IF;
   END IF;
   IF (EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'sign') AND has_schema_privilege('aramo_documents_rw', 'sign', 'USAGE'))
      OR (EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'org_integration') AND has_schema_privilege('aramo_documents_rw', 'org_integration', 'USAGE')) THEN

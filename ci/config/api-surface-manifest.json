@@ -30,6 +30,7 @@
     "apps/org-service/src/app/microsoft/microsoft-internal-token.controller.ts": "SS",
     "apps/org-service/src/app/branding/org-tenant-branding.controller.ts": "SS",
     "apps/ats-service/src/controllers/ats-internal-settings.controller.ts": "SS",
+    "apps/ats-service/src/controllers/ats-internal-privacy.controller.ts": "SS",
     "apps/ats-service/src/controllers/public-verification.controller.ts": "PZ",
     "apps/ats-service/src/controllers/tenant-settings.controller.ts": "AP",
     "apps/ats-service/src/controllers/version.controller.ts": "IZ",

@@ -12,12 +12,12 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 // deploy/db-roles/aramo-domain-roles.sql is run as the migration owner (its $verify$ postcondition
 // raising on any wrong grant), then a login granted aramo_documents_rw:
 //   (1) reads and writes the documents tables, including its own template audit table;
-//   (2) writes a TALENT documents."DocumentAssociation" row — the consent S2 guard trigger fires as
-//       this role and reads consent."TalentErasureRun" (the consent privileges recon §6 lists);
+//   (2) Documents Amendment A3-5 — reaches nothing in consent and no ats_documents table (documents-
+//       service holds templates only and writes no DocumentAssociation, so it never fires the S2 trigger);
 //   (3) reads identity (except identity."User", Amendment A1-4), entitlement and subscription, and
 //       inserts ONLY identity."IdentityAuditEvent" there (the listed organization-visible audit
 //       exception) — no other identity write;
-//   (4) reaches no ATS, Sign or org_integration table and writes nothing in consent;
+//   (4) reaches no ATS, ats_documents, Sign or org_integration table and nothing in consent;
 //   (5) the script is idempotent (a second run converges with the same postcondition).
 // The production rollout of this role is a separately authorized PO step (RELEASE-box).
 
@@ -39,8 +39,6 @@ function allMigrations(): string[] {
 }
 
 const TENANT = '01900000-0000-7000-8000-00000000d0c1';
-// The DOC-1b seeded SYSTEM 'other' document type (talent-evidence migration 20260922120000).
-const TALENT_OTHER_TYPE = '01900000-0000-7000-8000-0000000002d6';
 
 describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('documents-service DB role — PostgreSQL-enforced (real Postgres 17)', () => {
   let container: StartedPostgreSqlContainer;
@@ -91,27 +89,15 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('documents-service
     expect(await code(docs.query(`DELETE FROM documents."TemplateAuditEvent" WHERE id = $1`, [id]))).not.toBe('ok');
   });
 
-  it('(2) a TALENT DocumentAssociation write fires the consent S2 guard as this role and succeeds', async () => {
-    const doc = uuidv7();
-    await docs.query(
-      `INSERT INTO documents."Document" ("id","tenant_id","document_type_id","title","status","execution_mode","source_kind","created_by")
-       VALUES ($1, $2, $3, 'role proof', 'DRAFT', 'NO_SIGNATURE', 'UPLOADED', $4)`,
-      [doc, TENANT, TALENT_OTHER_TYPE, uuidv7()],
-    );
-    const trigger = await owner.query(
-      `SELECT 1 FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid JOIN pg_namespace n ON n.oid = c.relnamespace
-        WHERE n.nspname = 'documents' AND c.relname = 'DocumentAssociation' AND t.tgname = 'trg_s2_guard_talent_write'`,
-    );
-    expect(trigger.rows, 'the consent S2 guard must be installed on documents.DocumentAssociation (no vacuous proof)').toHaveLength(1);
-    expect(
-      await code(
-        docs.query(
-          `INSERT INTO documents."DocumentAssociation" ("id","tenant_id","document_id","resource_type","resource_id","relationship","created_by")
-           VALUES ($1, $2, $3, 'TALENT', $4, 'SUBJECT', $5)`,
-          [uuidv7(), TENANT, doc, uuidv7(), uuidv7()],
-        ),
-      ),
-    ).toBe('ok');
+  it('(2) A3-5 — no consent privilege and no ats_documents table (the ATS is the only ats_documents role)', async () => {
+    const consentTables = (await owner.query<{ t: string }>(`SELECT format('%I.%I', schemaname, tablename) AS t FROM pg_tables WHERE schemaname = 'consent' ORDER BY 1`)).rows;
+    expect(consentTables.length, 'the consent schema must have tables (no vacuous proof)').toBeGreaterThan(0);
+    for (const { t } of consentTables) expect(await code(docs.query(`SELECT 1 FROM ${t} LIMIT 1`)), t).toBe('42501');
+    expect((await docs.query(`SELECT has_schema_privilege(current_user, 'consent', 'USAGE') AS u`)).rows[0].u).toBe(false);
+    const atsTables = (await owner.query<{ t: string }>(`SELECT format('%I.%I', schemaname, tablename) AS t FROM pg_tables WHERE schemaname = 'ats_documents' ORDER BY 1`)).rows;
+    expect(atsTables.length, 'the ats_documents schema must have tables (no vacuous proof)').toBeGreaterThan(5);
+    for (const { t } of atsTables) expect(await code(docs.query(`SELECT 1 FROM ${t} LIMIT 1`)), t).toBe('42501');
+    expect((await docs.query(`SELECT has_schema_privilege(current_user, 'ats_documents', 'USAGE') AS u`)).rows[0].u).toBe(false);
   });
 
   it('(3) reads identity / entitlement / subscription; inserts only identity.IdentityAuditEvent there', async () => {
@@ -145,8 +131,9 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('documents-service
     // the schema privilege itself is asserted.
     expect((await docs.query(`SELECT has_schema_privilege(current_user, 'sign', 'USAGE') AS u`)).rows[0].u).toBe(false);
     expect(await code(docs.query(`SELECT 1 FROM org_integration."MicrosoftConnection" LIMIT 1`))).toBe('42501');
-    expect(await code(docs.query(`SELECT 1 FROM consent."TalentErasureRun" LIMIT 1`))).toBe('ok');
+    expect(await code(docs.query(`SELECT 1 FROM consent."TalentErasureRun" LIMIT 1`))).toBe('42501');
     expect(await code(docs.query(`DELETE FROM consent."TalentErasureRun" WHERE false`))).toBe('42501');
+    expect(await code(docs.query(`SELECT 1 FROM ats_documents."Document" LIMIT 1`))).toBe('42501');
   });
 
   it('(5) the script is idempotent — a second run converges with the same postcondition', async () => {

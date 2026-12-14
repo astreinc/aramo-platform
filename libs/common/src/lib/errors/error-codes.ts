@@ -1134,6 +1134,11 @@ export const ERROR_CODES = [
   // and nothing is stored. HTTP 503. details.reason = not_configured | documents_unreachable |
   // documents_malformed.
   'DOCUMENTS_SERVICE_UNAVAILABLE',
+  // Aramo-Documents-Service-Amendment-A3-Complete-Separation-v1_0-LOCKED A3-5 — the ATS privacy read API
+  // (platform-admin → ats-service, aramo-ats-privacy-s2s-v1) is unreachable, not configured or answered
+  // malformed; the caller fails closed. HTTP 503. details.reason = not_configured | ats_unreachable |
+  // ats_malformed.
+  'ATS_SERVICE_UNAVAILABLE',
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];

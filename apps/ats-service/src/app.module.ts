@@ -157,6 +157,7 @@ import { CanonicalMatchShadowComparator } from './examinations/canonical-match-s
 import { TenantSettingsController } from './controllers/tenant-settings.controller.js';
 import { AssignableUsersController } from './controllers/assignable-users.controller.js';
 import { AtsInternalSettingsController } from './controllers/ats-internal-settings.controller.js';
+import { AtsInternalPrivacyController } from './controllers/ats-internal-privacy.controller.js';
 import { MeController } from './controllers/me.controller.js';
 import { VersionController } from './controllers/version.controller.js';
 import { CompensationFieldMaskInterceptor } from './interceptors/compensation-field-mask.interceptor.js';
@@ -687,6 +688,9 @@ import { PolicyStartupModule } from './policy/policy-startup.module.js';
     // Phase 3 (LOCKED) M-2 — POST /v1/invitations/accept moved to org-service.
     // Phase 3 (LOCKED) M-4 — the one ATS read org-service makes (financials audit), S2S-signed.
     AtsInternalSettingsController,
+    // Documents Amendment A3 (LOCKED) A3-5 — the private ATS privacy read API platform-admin calls
+    // (legal holds on ATS documents), signed aramo-ats-privacy-s2s-v1.
+    AtsInternalPrivacyController,
     // (Front-Door ADR-0023) The public cert-eligibility ask-endpoint was retired
     // with on-demand TLS — the nginx front door uses a single wildcard cert
     // (*.aramo.ai via certbot DNS-01), so no per-host issuance gate exists.

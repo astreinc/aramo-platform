@@ -10066,6 +10066,12 @@
       "excludedBy": "src/tests/**/*",
       "from": "apps/documents-service/src/tests/documents-db-roles.spec.ts",
       "status": "excluded",
+      "to": "libs/ats-documents/prisma/migrations/20261214160000_ats_documents_init/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/documents-service/src/tests/documents-db-roles.spec.ts",
+      "status": "excluded",
       "to": "libs/consent/prisma/migrations/20261016190000_s2_erasure_write_serialization/migration.sql"
     },
     {
@@ -11653,6 +11659,11 @@
       "from": "ci/config/api-surface-manifest.json",
       "status": "unscoped",
       "to": "apps/ats-service/src/controllers/assignable-users.controller.ts"
+    },
+    {
+      "from": "ci/config/api-surface-manifest.json",
+      "status": "unscoped",
+      "to": "apps/ats-service/src/controllers/ats-internal-privacy.controller.ts"
     },
     {
       "from": "ci/config/api-surface-manifest.json",
@@ -31483,6 +31494,11 @@
       "from": "libs/documents-contracts/src/lib/approved-template.contract.ts",
       "status": "production",
       "to": "pact/provider/src/verify-documents.ts"
+    },
+    {
+      "from": "libs/documents-contracts/src/lib/ats-privacy.contract.ts",
+      "status": "production",
+      "to": "pact/provider/src/verify-api.ts"
     },
     {
       "from": "libs/documents-contracts/src/lib/sign-template-library.contract.ts",

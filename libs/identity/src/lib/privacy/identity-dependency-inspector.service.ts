@@ -20,15 +20,21 @@ import { IDENTITY_RETIREMENT_PORT, type IdentityPoolLookup, type IdentityRetirem
 //                              retirement port): a linked provider in `identities`, or
 //                              another pool user with the same email; a pool that cannot
 //                              be read (not configured / failed) is NOT clear (fail closed)
-//   (f) F_LEGAL_HOLD           Tenant.legal_hold or any DocumentArtifact.legal_hold in the
-//                              tenant → the request returns to the queue
+//   (f) F_LEGAL_HOLD           Tenant.legal_hold or any ATS document artifact under legal hold
+//                              in the tenant → the request returns to the queue
 //   (g) G_PRESERVED            agreements awaiting this user and retained evidence — they
 //                              affect what is preserved, never whether the account closes
 //
-// (a)–(e) are dependencies (retain path); (f) holds; (g) is informational. Tables of
-// other schemas (documents, sign) are read by raw SQL when present in the database (an
-// isolated identity test database has none: their counts are 0, the same posture as
-// the Sign privacy repository's auth_storage reads).
+// (a)–(e) are dependencies (retain path); (f) holds; (g) is informational. Sign tables are
+// read by raw SQL when present in the database (an isolated identity test database has none:
+// their counts are 0, the same posture as the Sign privacy repository's auth_storage reads).
+//
+// Aramo-Documents-Service-Amendment-A3-Complete-Separation-v1_0-LOCKED A3-5 — the ATS owns its
+// document data (ats_documents). The (f) ATS document check never reads another service's
+// schema: the 'platform' scope asks the ATS through its private privacy read API — the caller
+// passes that client as `ats_document_legal_holds` (platform-admin: AtsDocumentLegalHoldHttpClient,
+// aramo-ats-privacy-s2s-v1). The 'platform' scope without it fails closed (throws); the 'sign'
+// scope never makes the check (F-P4-1).
 
 export const IDENTITY_DEPENDENCY_CODES = {
   a: 'A_OTHER_PRODUCT',
@@ -74,6 +80,16 @@ export interface IdentityDependencyReport {
  */
 export interface IdentityDependencyInspectOptions {
   scope?: 'platform' | 'sign';
+  /** Documents Amendment A3-5 — the ATS privacy read API client; required by the 'platform' scope. */
+  ats_document_legal_holds?: AtsDocumentLegalHoldReader;
+}
+
+/**
+ * Documents Amendment A3-5 (LOCKED) — the ATS's answer to "how many of this tenant's ATS document
+ * artifacts are under legal hold". Fails closed: an unreachable or unconfigured ATS throws.
+ */
+export interface AtsDocumentLegalHoldReader {
+  countOnLegalHold(tenant_id: string): Promise<number>;
 }
 
 type Count = Array<{ n: bigint | number }>;
@@ -142,10 +158,14 @@ export class IdentityDependencyInspector {
             other_users_same_email: lookup.other_users_same_email,
           };
 
-    // (f) — the ATS document check is skipped entirely in the Sign scope (F-P4-1).
-    const document_artifacts = !signScope && (await this.present('documents."DocumentArtifact"'))
-      ? num(await this.prisma.$queryRaw<Count>`SELECT count(*) AS n FROM "documents"."DocumentArtifact" WHERE tenant_id = ${tenant_id}::uuid AND legal_hold`)
-      : 0;
+    // (f) — the ATS document check is skipped entirely in the Sign scope (F-P4-1); otherwise the
+    // ATS answers it through its privacy read API (A3-5), never a read of its schema.
+    let document_artifacts = 0;
+    if (!signScope) {
+      const ats = opts.ats_document_legal_holds;
+      if (ats === undefined) throw new Error('identity_dependency_ats_legal_hold_reader_missing');
+      document_artifacts = await ats.countOnLegalHold(tenant_id);
+    }
     const legal_hold = tenant.legal_hold || document_artifacts > 0;
 
     // (g)

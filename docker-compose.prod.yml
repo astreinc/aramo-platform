@@ -282,6 +282,10 @@ services:
       # Unset ⇒ an RTR request / compose answers 503 DOCUMENTS_SERVICE_UNAVAILABLE (fail closed).
       - DOCUMENTS_SERVICE_URL=${DOCUMENTS_SERVICE_URL:-http://documents-service:3006}
       - DOCUMENTS_S2S_SIGNING_SECRET
+      # Documents Amendment A3 (LOCKED) A3-5 — verifies platform-admin's signed ATS privacy read
+      # (GET /internal/ats/privacy/legal-holds, aramo-ats-privacy-s2s-v1). Same value as platform-admin's.
+      # Unset ⇒ the route answers 503 ATS_SERVICE_UNAVAILABLE (fail closed).
+      - ATS_PRIVACY_S2S_SIGNING_SECRET
       # invite links (Invite-S2 / Pattern-2): accept-page + sign-in-page bases
       - INVITE_ACCEPT_URL
       - INVITE_SIGNIN_URL
@@ -1034,6 +1038,12 @@ services:
       - SIGN_SIGNUP_PHONE_VERIFY
       - SIGN_SERVICE_URL=${SIGN_SERVICE_URL:-http://sign-service:3003}
       - SIGN_SIGNUP_SMS_SECRET
+      # Documents Amendment A3 (LOCKED) A3-5 — the privacy inspector's ATS document legal holds come
+      # only from the ATS privacy read API (ATS_SERVICE_URL, compose-internal), signed
+      # aramo-ats-privacy-s2s-v1 with ATS_PRIVACY_S2S_SIGNING_SECRET (same value as ats-service's).
+      # Unset ⇒ that read fails closed (503 ATS_SERVICE_UNAVAILABLE).
+      - ATS_SERVICE_URL=${ATS_SERVICE_URL:-http://ats-service:3000}
+      - ATS_PRIVACY_S2S_SIGNING_SECRET
       - SIGN_TURNSTILE_SECRET
       # Aramo-Sign-Mobile-Amendment-M-A11 §2.1 — the Android app's Play Integrity check
       # (replaces Turnstile for client=android). CERT_SHA256 (Play app-signing cert) and

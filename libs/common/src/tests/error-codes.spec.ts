@@ -400,6 +400,8 @@ describe('ErrorCode catalog parity (TS tuple ↔ openapi/common.yaml)', () => {
       'ORG_MICROSOFT_CONFLICT',
       // Documents-Service Amendment A1 (LOCKED) A1-2 — the approved-template contract is unavailable (503).
       'DOCUMENTS_SERVICE_UNAVAILABLE',
+      // Documents Amendment A3 (LOCKED) A3-5 — the ATS privacy read API is unavailable (503).
+      'ATS_SERVICE_UNAVAILABLE',
     ]);
   });
 });

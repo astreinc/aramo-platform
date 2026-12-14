@@ -23,12 +23,18 @@ import { fakeSignErasure } from './helpers/fake-sign-erasure.js';
 //       through its contract instead;
 //   (5) the script is idempotent and converges grants for a table a later migration adds;
 //   (6) the platform operator role reaches Sign (by design) and the auth role does not;
+//   (6b) Documents Amendment A3-5 — documents and ats_documents: the ATS role reaches ats_documents only
+//       (no documents table); the auth and platform roles reach neither (all_except, excluded explicitly);
 //   (7) the engine ↔ Sign contract is fail-closed: Sign unreachable or reporting a holder
 //       BLOCKS with nothing deleted; a holder appearing before COMMIT rolls the pass back;
 //       a failed Sign erase leaves the run STORAGE_PENDING (no marker) until --resume.
 // The production rollout of these roles is separately authorized (rollout plan).
 
 const ROOT = resolve(__dirname, '../../../..');
+// Documents Amendment A3-1 — an ats_documents.Document stores its type id / key / name as plain values (no
+// read of the documents template catalog — the ATS role has no documents privilege, A3-5). The DOC-1b
+// SYSTEM 'other' type id.
+const TALENT_OTHER_TYPE = '01900000-0000-7000-8000-0000000002d6';
 const ROLES_SQL = readFileSync(resolve(ROOT, 'deploy/db-roles/aramo-domain-roles.sql'), 'utf8');
 
 function allMigrations(): string[] {
@@ -184,8 +190,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign domain roles
     const doc = uuidv7();
     await ats.query(
       `INSERT INTO ats_documents."Document"(id,tenant_id,document_type_id,document_type_key,document_type_name,title,status,execution_mode,source_kind,created_by)
-       SELECT $1,$2,id,key,name,'doc','DRAFT','NO_SIGNATURE','UPLOADED',$3 FROM documents."DocumentType" LIMIT 1`,
-      [doc, TENANT, uuidv7()],
+       VALUES ($1,$2,$4,'TALENT_OTHER','Talent Document','doc','DRAFT','NO_SIGNATURE','UPLOADED',$3)`,
+      [doc, TENANT, uuidv7(), TALENT_OTHER_TYPE],
     );
     await ats.query(
       `INSERT INTO ats_documents."DocumentAssociation"(id,tenant_id,document_id,resource_type,resource_id,relationship,created_by) VALUES ($1,$2,$3,'TALENT',$4,'SUBJECT',$5)`,
@@ -240,8 +246,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign domain roles
       const doc = uuidv7();
       await ats.query(
         `INSERT INTO ats_documents."Document"(id,tenant_id,document_type_id,document_type_key,document_type_name,title,status,execution_mode,source_kind,created_by)
-         SELECT $1,$2,id,key,name,'doc','DRAFT','NO_SIGNATURE','UPLOADED',$3 FROM documents."DocumentType" LIMIT 1`,
-        [doc, TENANT, uuidv7()],
+         VALUES ($1,$2,$4,'TALENT_OTHER','Talent Document','doc','DRAFT','NO_SIGNATURE','UPLOADED',$3)`,
+        [doc, TENANT, uuidv7(), TALENT_OTHER_TYPE],
       );
       await ats.query(
         `INSERT INTO ats_documents."DocumentAssociation"(id,tenant_id,document_id,resource_type,resource_id,relationship,created_by) VALUES ($1,$2,$3,'TALENT',$4,'SUBJECT',$5)`,
@@ -284,6 +290,31 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign domain roles
     expect(await code(logins['iso_platform']!.query(`SELECT 1 FROM sign."AbuseReport" LIMIT 1`))).toBe('ok');
     expect(await code(logins['iso_auth']!.query(`SELECT 1 FROM sign."SignatureEnvelope" LIMIT 1`))).toBe('42501');
     expect(await code(logins['iso_auth']!.query(`SELECT 1 FROM auth_storage."RefreshToken" LIMIT 1`))).not.toBe('42501');
+  });
+
+  it('(6b) A3-5 — the ATS role reaches ats_documents and no documents table; auth and platform reach neither', async () => {
+    const tables = async (schema: string): Promise<string[]> =>
+      (await owner.query<{ t: string }>(`SELECT format('%I.%I', schemaname, tablename) AS t FROM pg_tables WHERE schemaname = $1 ORDER BY 1`, [schema])).rows.map((r) => r.t);
+    const documentsTables = await tables('documents');
+    const atsDocumentsTables = await tables('ats_documents');
+    expect(documentsTables.length, 'documents must have tables (no vacuous proof)').toBeGreaterThan(5);
+    expect(atsDocumentsTables.length, 'ats_documents must have tables (no vacuous proof)').toBeGreaterThan(5);
+    const reached: string[] = [];
+    for (const t of documentsTables) {
+      for (const login of ['iso_ats', 'iso_auth', 'iso_platform']) {
+        const c = await code(logins[login]!.query(`SELECT 1 FROM ${t} LIMIT 1`));
+        if (c !== '42501') reached.push(`${login} ${t} → ${c}`);
+      }
+    }
+    for (const t of atsDocumentsTables) {
+      for (const login of ['iso_auth', 'iso_platform']) {
+        const c = await code(logins[login]!.query(`SELECT 1 FROM ${t} LIMIT 1`));
+        if (c !== '42501') reached.push(`${login} ${t} → ${c}`);
+      }
+      const ats = await code(logins['iso_ats']!.query(`SELECT 1 FROM ${t} LIMIT 1`));
+      if (ats !== 'ok') reached.push(`iso_ats cannot read ${t} → ${ats}`);
+    }
+    expect(reached).toEqual([]);
   });
 
   describe('(7) engine ↔ Sign contract (fail closed)', () => {

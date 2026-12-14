@@ -49,7 +49,7 @@ function setup(rec: PrivacyRequestRecord, legal_hold = false) {
     view: vi.fn((r: PrivacyRequestRecord) => ({ reference: r.reference, status: r.status })),
   } as unknown as PrivacyRequestService;
   const subjects = { context: vi.fn(async () => ({ legal_hold })) } as unknown as PrivacySubjectService;
-  const ctl = new PlatformPrivacyRequestsController(requests, subjects, {} as SignPrivacyRepository, {} as IdentityDependencyInspector);
+  const ctl = new PlatformPrivacyRequestsController(requests, subjects, {} as SignPrivacyRepository, {} as IdentityDependencyInspector, { countOnLegalHold: async () => 0 });
   return { ctl, requests };
 }
 
