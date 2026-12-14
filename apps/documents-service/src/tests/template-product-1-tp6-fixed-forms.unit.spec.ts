@@ -560,6 +560,7 @@ describe('TEMPLATE-PRODUCT-1 TP-6 §7.4 — Sign', () => {
       resolver: {} as never,
       binding: {} as never,
       tenants: { findById: vi.fn(async () => ({ id: TENANT })) } as never,
+      branding: {} as never,
       caps: { isConfigurable: vi.fn(async () => true) } as never,
       fixedForms: fixedForms as never,
     });

@@ -15,6 +15,7 @@ import { TEMPLATE_TENANT_LOGO, type CapturedTenantLogo, type TemplateTenantLogoP
 
 import { AppModule } from '../app/app.module.js';
 
+import { withInProcessOrgBranding } from './helpers/in-process-org-branding.js';
 import { ConfigurableTestResolver } from './support/test-auth-harness.js';
 import { ensureWriteFreezeTenant } from './write-freeze-tenant.js';
 
@@ -149,7 +150,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       process.env['DATABASE_URL'] = dburl; process.env['AUTH_AUDIENCE'] = AUDIENCE; process.env['AUTH_PUBLIC_KEY'] = publicPem; process.env['ARAMO_ENV'] = 'itest';
       adminA = await signJwt(kp.privateKey, { sub: ADMIN_A, tenant: TENANT_A, scopes: ['auth:session:read', 'document_template:read', 'document_template:author', 'document_template:manage'] });
 
-      module = await Test.createTestingModule({ imports: [AppModule] })
+      module = await withInProcessOrgBranding(Test.createTestingModule({ imports: [AppModule] }))
         .overrideProvider(EFFECTIVE_AUTHORIZATION_RESOLVER)
         .useValue(__authzTestResolver)
         .overrideProvider(TEMPLATE_TENANT_LOGO)

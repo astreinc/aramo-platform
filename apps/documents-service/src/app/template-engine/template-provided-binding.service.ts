@@ -1,7 +1,6 @@
 import { type LetterheadModel, type RenderModel } from '@aramo/documents-rendering';
 import { type InlineFieldRowInput } from '@aramo/documents';
-import { TemplateContentBinder, organizationNameOf } from '@aramo/documents-runtime';
-import type { IdentityRepository, TenantRepository } from '@aramo/identity';
+import { TemplateContentBinder, organizationNameOf, type OrgBrandingReader, type TemplateBranding } from '@aramo/documents-runtime';
 import {
   collectFieldKeys,
   inlineFieldBoxes,
@@ -19,15 +18,14 @@ import { AramoError } from '@aramo/common';
 // tenant profile and identity (organization values, the Personal holder's name) — never ATS data;
 // the ATS value resolution (talent, requisition, client, recruiter) stays in ats-service. Both
 // halves share the closed-catalog binding core (@aramo/documents-runtime TemplateContentBinder).
+//
+// Aramo-Documents-Service-Amendment-A1-Template-And-Org-Contracts-v1_0-LOCKED A1-3 / A1-4 — the
+// tenant-profile values and the letterhead name come from org-service's organization-branding
+// contract (OrgBrandingReader), never from identity tables; the binding core takes them as input.
 export class TemplateProvidedBindingService {
-  private readonly core: TemplateContentBinder;
+  private readonly core = new TemplateContentBinder();
 
-  constructor(
-    private readonly tenants: TenantRepository,
-    private readonly identity: IdentityRepository,
-  ) {
-    this.core = new TemplateContentBinder(tenants, identity);
-  }
+  constructor(private readonly branding: OrgBrandingReader) {}
 
   // DOC-TEMPLATE-LIB-1 T-5 (§7; ADR-0034 D7) — Aramo Sign has no ATS context: the same
   // closed-catalog binding, but every value is SUPPLIED (the tenant-profile values the
@@ -48,9 +46,11 @@ export class TemplateProvidedBindingService {
     // role (the printed name is a SIGNER_NAME placement Sign fills), so talent.full_name
     // is not bound for it. Without `signing` this is exactly the single talent block.
     const roles = isHtmlContent(input.content) ? signerRoles(input.content) : [];
+    // The branding names the letterhead only — read only when there is one (as before A1).
+    const branding = input.letterhead !== undefined ? await this.branding.read(input.tenant_id, input.requestId) : null;
     if (roles.length > 0 && isHtmlContent(input.content)) {
       const rows = input.inline_fields ?? [];
-      const model = await this.core.bindHtml(input, input.content, async (used) => this.supplied(used, input.values, input.requestId), false, inlineFieldBoxes(rows));
+      const model = await this.core.bindHtml({ ...input, branding }, input.content, async (used) => this.supplied(used, input.values, input.requestId), false, inlineFieldBoxes(rows));
       const { signature_block: _single, ...rest } = model;
       void _single;
       // TEMPLATE-FIELDS-1 F-6 (ruling R-4) — a role with an inline SIGNATURE does not get the
@@ -59,7 +59,7 @@ export class TemplateProvidedBindingService {
       const blocks = roles.filter((r) => !inlineSigners.has(r.role_key)).map((r) => ({ role_key: r.role_key, label: r.label }));
       return { ...rest, ...(blocks.length > 0 ? { signature_blocks: blocks } : {}) };
     }
-    return this.core.bindContent(input, async (used) => {
+    return this.core.bindContent({ ...input, branding }, async (used) => {
       const out = new Map<string, string>();
       for (const key of used) {
         const v = (input.values.get(key) ?? '').trim();
@@ -112,25 +112,29 @@ export class TemplateProvidedBindingService {
   }
 
   // DOC-TEMPLATE-LIB-1 T-5 — the tenant-profile values (the SAME sources the ATS resolvers
-  // read: organization.* from findBrandingById, recruiting_company.name = the legal name).
+  // read: organization.* from the tenant branding, recruiting_company.name = the legal name).
   // Only non-blank values; a key the profile lacks is absent (the sender fills it).
-  async organizationValues(tenant_id: string): Promise<Map<string, string>> {
-    const b = await this.tenants.findBrandingById(tenant_id);
-    const legal = await this.tenants.findLegalNameById(tenant_id);
-    const out = new Map<string, string>();
-    const put = (key: RtrBindingKey, v: string | null | undefined): void => {
-      const t = (v ?? '').trim();
-      if (t.length > 0) out.set(key, t);
-    };
-    // TEMPLATES-PARITY-1 item 5 (L-2) — a PERSONAL tenant's name is the account holder's.
-    put('organization.name', await organizationNameOf(this.identity, tenant_id, b));
-    put('organization.address_line1', b?.address_line1);
-    put('organization.address_line2', b?.address_line2);
-    put('organization.city', b?.city);
-    put('organization.region', b?.state_province);
-    put('organization.postal_code', b?.postal_code);
-    put('organization.country', b?.country_code);
-    put('recruiting_company.name', legal);
-    return out;
+  // A1-3 — one organization-branding read (org-service) per call.
+  async organizationValues(tenant_id: string, requestId?: string): Promise<Map<string, string>> {
+    return organizationValuesOf(await this.branding.read(tenant_id, requestId));
   }
+}
+
+/** The organization.* / recruiting_company.name template values a tenant's branding supplies (pure). */
+export function organizationValuesOf(b: TemplateBranding | null): Map<string, string> {
+  const out = new Map<string, string>();
+  const put = (key: RtrBindingKey, v: string | null | undefined): void => {
+    const t = (v ?? '').trim();
+    if (t.length > 0) out.set(key, t);
+  };
+  // TEMPLATES-PARITY-1 item 5 (L-2) — a PERSONAL tenant's name is the account holder's.
+  put('organization.name', organizationNameOf(b));
+  put('organization.address_line1', b?.address_line1);
+  put('organization.address_line2', b?.address_line2);
+  put('organization.city', b?.city);
+  put('organization.region', b?.state_province);
+  put('organization.postal_code', b?.postal_code);
+  put('organization.country', b?.country_code);
+  put('recruiting_company.name', b?.legal_name);
+  return out;
 }

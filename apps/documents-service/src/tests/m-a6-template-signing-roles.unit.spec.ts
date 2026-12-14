@@ -126,8 +126,7 @@ describe('normalizeDraftContent keeps and validates `signing` (M-A6 §3.2)', () 
 });
 
 describe('binding (M-A6 §3.3) — Sign renders one block per SIGNER role; ATS unchanged', () => {
-  const tenants = { findBrandingById: async () => null, findLegalNameById: async () => null };
-  const binding = new TemplateProvidedBindingService(tenants as never, {} as never);
+  const binding = new TemplateProvidedBindingService({ read: async () => null });
   const withRoles = parseHtmlContent({ render_schema_version: RTR_HTML_SCHEMA_V1, title: 'Agreement', html: HTML, signing: SIGNING }) as RtrTemplateContentHtmlV1;
   const plain = parseHtmlContent({ render_schema_version: RTR_HTML_SCHEMA_V1, title: 'Agreement', html: HTML }) as RtrTemplateContentHtmlV1;
 

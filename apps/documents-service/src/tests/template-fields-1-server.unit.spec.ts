@@ -191,8 +191,7 @@ describe('F-17 / F-13 — publish and preview', () => {
 });
 
 describe('F-6 / F-8 / F-10 — the Sign binding, render and "Use"', () => {
-  const tenants = { findBrandingById: async () => null };
-  const binding = new TemplateProvidedBindingService(tenants as never, {} as never);
+  const binding = new TemplateProvidedBindingService({ read: async () => null });
   const html = '<p>I, <span data-field="talent.full_name"></span>, accept. Signed: <span data-sign-field="employee_signature"></span></p><p>Manager initials <span data-sign-field="manager_initials"></span></p>';
   const content = parseHtmlContent({ render_schema_version: RTR_HTML_V3, title: 'Offer', html, signing: SIGNING }) as RtrTemplateContentHtmlV1;
   const fieldRows = rows([SIG, { field_key: 'manager_initials', field_type: 'INITIALS', signer_role: 'manager' }]);

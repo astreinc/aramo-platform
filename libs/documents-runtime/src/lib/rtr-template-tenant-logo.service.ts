@@ -3,7 +3,8 @@ import { isIP } from 'node:net';
 
 import { AramoError } from '@aramo/common';
 import type { CapturedTenantLogo, DocumentStoragePort, TemplateTenantLogoPort, TenantLogoInfo } from '@aramo/documents';
-import { type TenantRepository } from '@aramo/identity';
+
+import { type OrgBrandingReader } from './org-branding.client.js';
 
 // DOC-TEMPLATE-ADMIN-RTR-1 Amendment A1 §2.4 — the tenant-profile logo seam.
 //
@@ -16,6 +17,11 @@ import { type TenantRepository } from '@aramo/identity';
 // Fetch guardrails: https only; IP-literal / localhost / private-range hosts refused;
 // no redirects; 5 s timeout; 1 MB cap (header AND streamed); declared content-type must
 // be image/png or image/jpeg AND match the magic bytes.
+//
+// Aramo-Documents-Service-Amendment-A1-Template-And-Org-Contracts-v1_0-LOCKED A1-3 / A1-4 — the
+// tenant-profile logo URL and name come from org-service's organization-branding contract
+// (OrgBrandingReader), never from identity tables. org-service unavailable ⇒ 503
+// ORG_SERVICE_UNAVAILABLE (fail closed; never read as "no logo").
 
 export const LOGO_MAX_BYTES = 1024 * 1024;
 export const LOGO_FETCH_TIMEOUT_MS = 5000;
@@ -43,13 +49,13 @@ export function sniffImageMime(bytes: Uint8Array): 'image/png' | 'image/jpeg' | 
 
 export class RtrTemplateTenantLogoService implements TemplateTenantLogoPort {
   constructor(
-    private readonly tenants: TenantRepository,
+    private readonly branding: OrgBrandingReader,
     private readonly storage: DocumentStoragePort,
     private readonly fetcher: Fetcher = (url, init) => fetch(url, init),
   ) {}
 
   async info(tenant_id: string): Promise<TenantLogoInfo> {
-    const b = await this.tenants.findBrandingById(tenant_id);
+    const b = await this.branding.read(tenant_id);
     const name = (b?.display_name ?? '').trim() || (b?.legal_name ?? '').trim() || (b?.name ?? '').trim();
     return { available: (b?.logo_url ?? '').trim().length > 0, tenant_name: name.length > 0 ? name : null };
   }
@@ -65,7 +71,7 @@ export class RtrTemplateTenantLogoService implements TemplateTenantLogoPort {
   // FIXED-PREVIEW-1 A1-1 — the fetch + checks of capture with nothing stored (preview).
   async fetchForPreview(input: { tenant_id: string; requestId: string }): Promise<{ bytes: Buffer; sha256: string; mime: 'image/png' | 'image/jpeg' }> {
     const { requestId } = input;
-    const b = await this.tenants.findBrandingById(input.tenant_id);
+    const b = await this.branding.read(input.tenant_id, requestId);
     const raw = (b?.logo_url ?? '').trim();
     if (raw.length === 0) throw logoError(409, 'no_tenant_logo', requestId, 'The Tenant profile has no logo to add');
     let url: URL;

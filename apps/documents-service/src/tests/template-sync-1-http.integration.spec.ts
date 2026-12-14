@@ -14,6 +14,7 @@ import { EFFECTIVE_AUTHORIZATION_RESOLVER, PLATFORM_TENANT_SENTINEL_ID } from '@
 
 import { AppModule } from '../app/app.module.js';
 
+import { withInProcessOrgBranding } from './helpers/in-process-org-branding.js';
 import { ConfigurableTestResolver } from './support/test-auth-harness.js';
 import { ensureWriteFreezeTenant } from './write-freeze-tenant.js';
 import { grantTemplateProductEntitlements } from './helpers/template-product-entitlements.js';
@@ -172,7 +173,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('TEMPLATE-SYNC-1 â
     jwtA = await signJwt(kp.privateKey, { sub: ADMIN_A, consumer: 'recruiter', tenant: TENANT_A, scopes: TENANT_SCOPES });
     jwtB = await signJwt(kp.privateKey, { sub: ADMIN_B, consumer: 'recruiter', tenant: TENANT_B, scopes: TENANT_SCOPES });
 
-    module = await Test.createTestingModule({ imports: [AppModule] }).overrideProvider(EFFECTIVE_AUTHORIZATION_RESOLVER).useValue(__authzTestResolver).compile();
+    module = await withInProcessOrgBranding(Test.createTestingModule({ imports: [AppModule] })).overrideProvider(EFFECTIVE_AUTHORIZATION_RESOLVER).useValue(__authzTestResolver).compile();
     app = module.createNestApplication();
     app.use(cookieParser());
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: false, transform: true }));

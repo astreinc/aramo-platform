@@ -14,6 +14,7 @@ import { EFFECTIVE_AUTHORIZATION_RESOLVER } from '@aramo/auth';
 
 import { AppModule } from '../app/app.module.js';
 
+import { withInProcessOrgBranding } from './helpers/in-process-org-branding.js';
 import { ConfigurableTestResolver } from './support/test-auth-harness.js';
 import { ensureWriteFreezeTenant } from './write-freeze-tenant.js';
 import { grantTemplateProductEntitlements } from './helpers/template-product-entitlements.js';
@@ -138,7 +139,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       readerA = await signJwt(kp.privateKey, { sub: READER_A, tenant: TENANT_A, scopes: ['auth:session:read', 'document_template:read'] });
       adminB = await signJwt(kp.privateKey, { sub: ADMIN_B, tenant: TENANT_B, scopes: ['auth:session:read', 'document_template:read', 'document_template:author', 'document_template:manage'] });
 
-      module = await Test.createTestingModule({ imports: [AppModule] })
+      module = await withInProcessOrgBranding(Test.createTestingModule({ imports: [AppModule] }))
         .overrideProvider(EFFECTIVE_AUTHORIZATION_RESOLVER)
         .useValue(__authzTestResolver).compile();
       app = module.createNestApplication();

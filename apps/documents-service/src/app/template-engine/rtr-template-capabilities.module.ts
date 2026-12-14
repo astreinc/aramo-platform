@@ -8,9 +8,15 @@ import {
   TEMPLATE_TENANT_LOGO,
   type TemplateAuditPort,
 } from '@aramo/documents';
-import { IdentityAuditRepository, IdentityCoreModule, IdentityRepository, TenantRepository, type WriteAuditEventInput } from '@aramo/identity';
+import { IdentityAuditRepository, IdentityCoreModule, type WriteAuditEventInput } from '@aramo/identity';
 import { ObjectStorageModule, ObjectStorageService } from '@aramo/object-storage';
-import { AramoS3DocumentStorageAdapter, RtrTemplateTenantLogoService } from '@aramo/documents-runtime';
+import {
+  AramoS3DocumentStorageAdapter,
+  ORG_BRANDING_READER,
+  OrgBrandingHttpClient,
+  RtrTemplateTenantLogoService,
+  type OrgBrandingReader,
+} from '@aramo/documents-runtime';
 
 import { RtrTemplateCapabilities } from './rtr-template-capabilities.service.js';
 import { RtrTemplateTenantBrandingService } from './rtr-template-tenant-branding.service.js';
@@ -188,20 +194,25 @@ export function templateAuditFromStores(
     RtrTemplateCapabilities,
     { provide: TEMPLATE_CAPABILITIES, useExisting: RtrTemplateCapabilities },
     { provide: TEMPLATE_AUDIT, useFactory: templateAuditFromStores, inject: [TemplateAuditRepository, IdentityAuditRepository] },
+    // Aramo-Documents-Service-Amendment-A1-Template-And-Org-Contracts-v1_0-LOCKED A1-3 / A1-4 — the
+    // tenant branding (names, logo URL, address, the Personal holder's name) is read ONLY through
+    // org-service's organization-branding contract (ORG_SERVICE_URL, aramo-org-s2s-v1 with
+    // ORG_S2S_SIGNING_SECRET), never from identity tables. Fails closed (ORG_SERVICE_UNAVAILABLE).
+    { provide: ORG_BRANDING_READER, useFactory: (): OrgBrandingReader => new OrgBrandingHttpClient() },
     // A1 §2.4 — tenant-profile logo capture/read over the documents object storage.
     {
       provide: TEMPLATE_TENANT_LOGO,
-      useFactory: (tenants: TenantRepository, storage: ObjectStorageService) =>
-        new RtrTemplateTenantLogoService(tenants, new AramoS3DocumentStorageAdapter(storage)),
-      inject: [TenantRepository, ObjectStorageService],
+      useFactory: (branding: OrgBrandingReader, storage: ObjectStorageService) =>
+        new RtrTemplateTenantLogoService(branding, new AramoS3DocumentStorageAdapter(storage)),
+      inject: [ORG_BRANDING_READER, ObjectStorageService],
     },
     // DOC-TEMPLATE-LIB-1 T-4 — tenant branding for the Org Home Aramo-default preview.
     {
       provide: TEMPLATE_TENANT_BRANDING,
-      useFactory: (tenants: TenantRepository, identity: IdentityRepository) => new RtrTemplateTenantBrandingService(tenants, identity),
-      inject: [TenantRepository, IdentityRepository],
+      useFactory: (branding: OrgBrandingReader) => new RtrTemplateTenantBrandingService(branding),
+      inject: [ORG_BRANDING_READER],
     },
   ],
-  exports: [TEMPLATE_CAPABILITIES, TEMPLATE_AUDIT, TEMPLATE_TENANT_LOGO, TEMPLATE_TENANT_BRANDING],
+  exports: [TEMPLATE_CAPABILITIES, TEMPLATE_AUDIT, TEMPLATE_TENANT_LOGO, TEMPLATE_TENANT_BRANDING, ORG_BRANDING_READER],
 })
 export class TemplateCapabilitiesModule {}

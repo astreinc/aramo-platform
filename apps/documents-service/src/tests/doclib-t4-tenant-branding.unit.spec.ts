@@ -1,13 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { TenantRepository } from '@aramo/identity';
+import type { OrgBrandingReader, TemplateBranding } from '@aramo/documents-runtime';
 
 import { RtrTemplateTenantBrandingService } from '../app/template-engine/rtr-template-tenant-branding.service.js';
 
 // DOC-TEMPLATE-LIB-1 T-4 (§8.2, ADR-0034 D8) — the tenant branding an Aramo default is
 // previewed with in Org Home: the organization.* values the profile holds (display_name →
 // legal_name → name), blanks omitted, logo availability only (no fetch, no capture).
-function repo(b: Awaited<ReturnType<TenantRepository['findBrandingById']>>): TenantRepository {
-  return { findBrandingById: vi.fn().mockResolvedValue(b) } as unknown as TenantRepository;
+// Documents-Service Amendment A1 (LOCKED) A1-3 — the profile arrives through the organization-
+// branding contract (an OrgBrandingReader fake here), never an identity read.
+function repo(b: Omit<TemplateBranding, 'tenant_id' | 'kind' | 'owner_display_name'> | null): OrgBrandingReader {
+  return { read: vi.fn().mockResolvedValue(b === null ? null : { tenant_id: 't', kind: 'BUSINESS', owner_display_name: null, ...b }) };
 }
 
 describe('RtrTemplateTenantBrandingService', () => {

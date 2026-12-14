@@ -18,6 +18,7 @@ import { RtrTemplateResolverService } from '@aramo/documents-runtime';
 
 import { AppModule } from '../app/app.module.js';
 
+import { withInProcessOrgBranding } from './helpers/in-process-org-branding.js';
 import { grantLegacyPlatformSelection } from './helpers/legacy-template-selection.js';
 import { grantTemplateProductEntitlements } from './helpers/template-product-entitlements.js';
 import { ConfigurableTestResolver } from './support/test-auth-harness.js';
@@ -168,7 +169,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('TEMPLATE-PRODUCT-
     process.env['ARAMO_ENV'] = 'itest';
     process.env['SIGN_WEBHOOK_SIGNING_SECRET'] = SECRET;
     delete process.env['SIGN_S2S_AUTH_MODE'];
-    module = await Test.createTestingModule({ imports: [AppModule] }).overrideProvider(EFFECTIVE_AUTHORIZATION_RESOLVER).useValue(__authzTestResolver).compile();
+    module = await withInProcessOrgBranding(Test.createTestingModule({ imports: [AppModule] })).overrideProvider(EFFECTIVE_AUTHORIZATION_RESOLVER).useValue(__authzTestResolver).compile();
     app = module.createNestApplication();
     app.use(cookieParser());
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: false, transform: true }));

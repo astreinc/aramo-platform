@@ -8,6 +8,7 @@ import { EntitlementModule } from '@aramo/entitlement';
 import { AuthorizationResolverModule, IdentityCoreModule, TenantWriteFreezeInterceptor } from '@aramo/identity';
 import { ObjectStorageModule } from '@aramo/object-storage';
 
+import { ApprovedTemplateModule } from './approved-template/approved-template.module.js';
 import { PlatformDocumentTemplatesModule } from './document-templates-platform/platform-document-templates.module.js';
 import { DocumentsEsignTemplateStudioModule } from './documents/documents-esign-template-studio.module.js';
 import { DocumentsEsignTemplatesModule } from './documents/documents-esign-templates.module.js';
@@ -26,7 +27,11 @@ import { TemplateCapabilitiesModule } from './template-engine/rtr-template-capab
 //     (FixedFormsModule);
 //   - private network only (aramo-sign-s2s-v1, no public location): the Aramo Sign template
 //     library, preview and render, Template Studio and "Use as it is"
-//     (DocumentsEsignTemplatesModule, DocumentsEsignTemplateStudioModule).
+//     (DocumentsEsignTemplatesModule, DocumentsEsignTemplateStudioModule);
+//   - private network only (Amendment A1-2): the ONE approved-template contract every product uses
+//     (ApprovedTemplateModule, aramo-documents-s2s-v1 for the ATS / aramo-sign-s2s-v1 for Sign).
+// Amendment A1-3 / A1-4: tenant branding is read only through org-service's organization-branding
+// contract (ORG_BRANDING_READER), never from identity tables.
 // No other service registers these controllers (ats-service keeps /v1/documents*, requirements,
 // packets, the revision source pull and every signing route until 4b / 4c).
 //
@@ -65,6 +70,7 @@ import { TemplateCapabilitiesModule } from './template-engine/rtr-template-capab
     FixedFormsModule,
     DocumentsEsignTemplatesModule,
     DocumentsEsignTemplateStudioModule,
+    ApprovedTemplateModule,
   ],
   providers: [
     { provide: APP_FILTER, useClass: AramoExceptionFilter },

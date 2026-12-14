@@ -27,6 +27,8 @@ export interface LetterheadDeps {
 // that cannot be captured (bad URL, fetch failure, wrong type) degrades to no letterhead
 // rather than blocking the document: branding is presentation, the legal content is the
 // Aramo default's own, and the frozen revision records exactly what was rendered.
+// Amendment A1-3 — org-service being unavailable is NOT a logo that cannot be captured: it
+// fails closed (ORG_SERVICE_UNAVAILABLE rethrown), never a silently different document.
 export async function captureTenantLetterhead(
   deps: LetterheadDeps,
   tenant_id: string,
@@ -40,7 +42,7 @@ export async function captureTenantLetterhead(
   try {
     captured = await deps.tenantLogo.capture({ tenant_id, requestId });
   } catch (e) {
-    if (!(e instanceof AramoError)) throw e;
+    if (!(e instanceof AramoError) || e.code === 'ORG_SERVICE_UNAVAILABLE') throw e;
     const reason = (e.context.details as { reason?: unknown } | undefined)?.reason;
     deps.logger.warn(`tenant logo not captured for an Aramo default (request ${requestId}): ${String(reason ?? e.code)}`);
     return undefined;
@@ -73,7 +75,7 @@ export async function previewTenantLetterhead(
     const logo = await port.fetchForPreview({ tenant_id, requestId });
     return { image_bytes: new Uint8Array(logo.bytes), image_format: logo.mime === 'image/png' ? 'PNG' : 'JPG', image_sha256: logo.sha256, name: null };
   } catch (e) {
-    if (!(e instanceof AramoError)) throw e;
+    if (!(e instanceof AramoError) || e.code === 'ORG_SERVICE_UNAVAILABLE') throw e;
     deps.logger.warn(`tenant logo not read for a preview (request ${requestId}): ${String((e.context.details as { reason?: unknown } | undefined)?.reason ?? e.code)}`);
     return undefined;
   }

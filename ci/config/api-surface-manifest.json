@@ -43,6 +43,7 @@
     "apps/ats-service/src/pipeline-void/pipeline-void.controller.ts": "AP",
     "apps/ats-service/src/documents/documents-esign.controller.ts": "SS",
     "apps/documents-service/src/app/documents/documents-esign-templates.controller.ts": "SS",
+    "apps/documents-service/src/app/approved-template/approved-template.controller.ts": "SS",
     "apps/documents-service/src/app/documents/documents-esign-template-studio.controller.ts": "SS",
     "apps/documents-service/src/app/documents/tenant-fixed-forms.controller.ts": "AP",
     "apps/ats-service/src/integrations/sign/esign-events.controller.ts": "SS",

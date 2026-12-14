@@ -13,9 +13,11 @@ import { LOGO_MAX_BYTES, RtrTemplateTenantLogoService, sniffImageMime } from '..
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+M8AAAMBAQDJ/pLvAAAAAElFTkSuQmCC', 'base64');
 const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46]);
 
+// Documents-Service Amendment A1 (LOCKED) A1-3 — the logo URL and name come from the organization-
+// branding contract (an OrgBrandingReader fake here), never from identity tables.
 function service(opts: { logo_url?: string | null; response?: () => Response | Promise<Response> }) {
   const tenants = {
-    findBrandingById: async () => ({ name: 'ws', display_name: 'Astre', legal_name: 'Astre Inc.', logo_url: opts.logo_url === undefined ? 'https://cdn.example.com/logo.png' : opts.logo_url }),
+    read: async () => ({ name: 'ws', display_name: 'Astre', legal_name: 'Astre Inc.', logo_url: opts.logo_url === undefined ? 'https://cdn.example.com/logo.png' : opts.logo_url }),
   };
   const storage = { putArtifact: vi.fn(async () => ({ storage_key: 'k', sha256: 's' })), getArtifact: vi.fn(async () => PNG) };
   const fetcher = vi.fn(async () => (opts.response ?? (() => new Response(PNG, { headers: { 'content-type': 'image/png' } })))());
@@ -101,6 +103,17 @@ describe('RtrTemplateTenantLogoService (A1 §2.4)', () => {
   it('info: available iff Tenant.logo_url is set; tenant_name = display → legal → workspace', async () => {
     expect(await service({}).svc.info('t')).toEqual({ available: true, tenant_name: 'Astre' });
     expect(await service({ logo_url: '  ' }).svc.info('t')).toEqual({ available: false, tenant_name: 'Astre' });
+  });
+
+  it('org-service unavailable ⇒ the 503 ORG_SERVICE_UNAVAILABLE propagates (never read as "no logo"); nothing fetched or stored', async () => {
+    const down = new AramoError('ORG_SERVICE_UNAVAILABLE', 'down', 503, { requestId: 'r', details: { reason: 'org_unreachable' } });
+    const storage = { putArtifact: vi.fn(), getArtifact: vi.fn() };
+    const fetcher = vi.fn();
+    const svc = new RtrTemplateTenantLogoService({ read: async () => Promise.reject(down) } as never, storage as never, fetcher as never);
+    await expect(svc.info('t')).rejects.toMatchObject({ code: 'ORG_SERVICE_UNAVAILABLE', statusCode: 503 });
+    await expect(svc.capture({ tenant_id: 't', requestId: 'r' })).rejects.toMatchObject({ code: 'ORG_SERVICE_UNAVAILABLE' });
+    expect(fetcher).not.toHaveBeenCalled();
+    expect(storage.putArtifact).not.toHaveBeenCalled();
   });
 
   it('sniffImageMime recognises PNG / JPEG only', () => {

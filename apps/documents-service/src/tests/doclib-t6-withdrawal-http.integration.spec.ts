@@ -15,6 +15,7 @@ import { EFFECTIVE_AUTHORIZATION_RESOLVER, PLATFORM_TENANT_SENTINEL_ID } from '@
 
 import { AppModule } from '../app/app.module.js';
 
+import { withInProcessOrgBranding } from './helpers/in-process-org-branding.js';
 import { ConfigurableTestResolver } from './support/test-auth-harness.js';
 import { ensureWriteFreezeTenant } from './write-freeze-tenant.js';
 import { grantLegacyPlatformSelection } from './helpers/legacy-template-selection.js';
@@ -167,7 +168,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       relyingJwt = await signJwt(kp.privateKey, { sub: TENANT_USER, consumer: 'recruiter', tenant: RELYING_TENANT, scopes: ['document_template:read', 'document_template:manage', READ, MANAGE] });
       ownChoiceJwt = await signJwt(kp.privateKey, { sub: '00000000-0000-7000-8000-0000000006b4', consumer: 'recruiter', tenant: OWN_CHOICE_TENANT, scopes: ['document_template:read'] });
 
-      module = await Test.createTestingModule({ imports: [AppModule] })
+      module = await withInProcessOrgBranding(Test.createTestingModule({ imports: [AppModule] }))
         .overrideProvider(EFFECTIVE_AUTHORIZATION_RESOLVER)
         .useValue(__authzTestResolver).compile();
       app = module.createNestApplication();

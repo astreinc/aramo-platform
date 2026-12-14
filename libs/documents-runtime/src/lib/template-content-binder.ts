@@ -1,6 +1,6 @@
 import { AramoError } from '@aramo/common';
 import { type LetterheadModel, type RenderModel } from '@aramo/documents-rendering';
-import type { IdentityRepository, TenantRepository } from '@aramo/identity';
+import type { OrgTenantBrandingV1 } from '@aramo/org-connections';
 import { hasV2Features } from '@aramo/template-content';
 import {
   InlineFieldNotPlacedError,
@@ -30,24 +30,30 @@ import {
 // requisition, client — RtrTemplateBindingService.bind) and documents-service binds SUPPLIED
 // values for Aramo Sign (bindProvided). Both share this one core, so the substitution, the
 // letterhead name and every refusal stay identical.
+//
+// Aramo-Documents-Service-Amendment-A1-Template-And-Org-Contracts-v1_0-LOCKED A1-4 — this core holds
+// NO repository: the tenant's branding (the organization-branding contract, A1-3) is an INPUT, read
+// by the caller from org-service. The organization-name rule below is unchanged.
 
 export const TEMPLATE_TOKEN_RE = /\{\{\s*([\w.]+)\s*\}\}/g;
 
 export type BoundRenderModel = RenderModel & { signature_block: { printed_name: string }; bound_html?: string };
 
+// The tenant branding the fill-in reads — the organization-branding contract's fields (A1-3). Null
+// when no organization is on record for the tenant.
+export type TemplateBranding = OrgTenantBrandingV1;
+
 export interface BindContentInput {
   content: RtrTemplateContent;
   letterhead?: LetterheadModel;
+  // A1-4 — the tenant's branding, read by the caller through the organization-branding contract.
+  branding: TemplateBranding | null;
   template_version_id: string;
   tenant_id: string;
   requestId: string;
 }
 
 export class TemplateContentBinder {
-  constructor(
-    private readonly tenants: Pick<TenantRepository, 'findBrandingById'>,
-    private readonly identity: OrganizationNameSources,
-  ) {}
 
   async bindContent(
     input: BindContentInput,
@@ -64,7 +70,7 @@ export class TemplateContentBinder {
     // DOC-TEMPLATE-LIB-1 T-3 (§4.3) — an Aramo default rendered for this tenant may carry
     // the tenant's letterhead (logo captured at render by the orchestrator). A tenant's
     // own rtr-generated-v1 content never receives one, so its output is byte-identical.
-    const letterhead = input.letterhead !== undefined ? await this.namedLetterhead(input.tenant_id, input.letterhead) : undefined;
+    const letterhead = input.letterhead !== undefined ? this.namedLetterhead(input.branding, input.letterhead) : undefined;
     return {
       template_version_id: input.template_version_id,
       // The RENDERER's schema (flat resolved blocks) — distinct from the template
@@ -79,9 +85,8 @@ export class TemplateContentBinder {
 
   // A1 §2.4 / DOC-TEMPLATE-LIB-1 §4.3 — the organisation name beside the letterhead logo:
   // the tenant's branding label (display_name), else its legal name, else the workspace name.
-  async namedLetterhead(tenant_id: string, letterhead: LetterheadModel): Promise<LetterheadModel> {
-    const name = await organizationNameOf(this.identity, tenant_id, await this.tenants.findBrandingById(tenant_id));
-    return { ...letterhead, name };
+  namedLetterhead(branding: TemplateBranding | null, letterhead: LetterheadModel): LetterheadModel {
+    return { ...letterhead, name: organizationNameOf(branding) };
   }
 
   // A1 §2.3 — rtr-html-v1: keys come from the data-field nodes (same closed catalog, same
@@ -89,7 +94,7 @@ export class TemplateContentBinder {
   // The html is re-sanitised here (defence in depth) — a non-clean stored html fails
   // closed as a configuration error.
   async bindHtml(
-    input: { letterhead?: LetterheadModel; template_version_id: string; tenant_id: string; requestId: string },
+    input: { letterhead?: LetterheadModel; branding: TemplateBranding | null; template_version_id: string; tenant_id: string; requestId: string },
     content: RtrTemplateContentHtml,
     resolve: (used: Set<RtrBindingKey>) => Promise<Map<string, string>>,
     talentBlock = true,
@@ -116,7 +121,7 @@ export class TemplateContentBinder {
     const values = await resolve(used);
     // A1 §2.4 — the organisation name beside the letterhead logo: the tenant's branding
     // label (display_name), else its legal name, else the workspace name.
-    const letterhead = input.letterhead !== undefined ? await this.namedLetterhead(input.tenant_id, input.letterhead) : undefined;
+    const letterhead = input.letterhead !== undefined ? this.namedLetterhead(input.branding, input.letterhead) : undefined;
     const value = (key: string): string => {
       const v = values.get(key);
       if (v === undefined) throw this.missing(key, input.requestId);
@@ -199,16 +204,13 @@ export class TemplateContentBinder {
 // print as organization.name. A BUSINESS tenant: organizationName below. A PERSONAL tenant:
 // the account holder's plain name (the tenant owner's display name; else the stored handle
 // without its " (Personal <id8>)" uniqueness fragment) — never the stored handle itself.
-export type OrganizationNameSources = Pick<IdentityRepository, 'findTenantOwner' | 'findUserById'>;
+// A1-3 / A1-4 — the owner's display name now arrives in the branding (org-service reads it); the rule
+// is unchanged.
+export type OrganizationNameSource = Pick<TemplateBranding, 'name' | 'kind' | 'display_name' | 'legal_name' | 'owner_display_name'>;
 
-export async function organizationNameOf(
-  identity: OrganizationNameSources | undefined,
-  tenant_id: string,
-  b: { name: string; kind?: string; display_name: string | null; legal_name: string | null } | null,
-): Promise<string | null> {
+export function organizationNameOf(b: OrganizationNameSource | null): string | null {
   if (b === null || b.kind !== 'PERSONAL') return organizationName(b);
-  const owner = identity !== undefined ? await identity.findTenantOwner(tenant_id) : null;
-  const holder = owner !== null && identity !== undefined ? ((await identity.findUserById(owner.user_id))?.display_name ?? '').trim() : '';
+  const holder = (b.owner_display_name ?? '').trim();
   if (holder.length > 0) return holder;
   const plain = personalHandleName(b.name);
   return plain.length > 0 ? plain : null;

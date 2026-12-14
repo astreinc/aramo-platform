@@ -30,11 +30,12 @@ import {
   captureTenantLetterhead,
   loadLetterhead,
   previewTenantLetterhead,
+  type OrgBrandingReader,
   type ResolvedRtrTemplate,
   type RtrTemplateResolverService,
 } from '@aramo/documents-runtime';
 
-import { type TemplateProvidedBindingService } from '../template-engine/template-provided-binding.service.js';
+import { organizationValuesOf, type TemplateProvidedBindingService } from '../template-engine/template-provided-binding.service.js';
 
 import { type SignFixedFormsService } from './sign-fixed-forms.service.js';
 
@@ -97,7 +98,10 @@ export interface SignTemplateLibraryDeps {
   storage: DocumentStoragePort;
   resolver: RtrTemplateResolverService;
   binding: TemplateProvidedBindingService;
+  // The tenant existence check only (assertTenant). Branding is read through `branding`.
   tenants: TenantRepository;
+  // Amendment A1-3 — org-service's organization-branding contract (letterhead / organization values).
+  branding: OrgBrandingReader;
   caps?: TemplateCapabilitiesPort;
   tenantLogo?: TemplateTenantLogoPort;
   // TEMPLATE-PRODUCT-1 §7.4 — Aramo fixed forms tagged `sign` (their own PDF path).
@@ -173,8 +177,9 @@ export class SignTemplateLibraryService {
       requestId: input.requestId,
       sample_overrides: overrides,
     });
-    const orgValues = await this.d.binding.organizationValues(input.tenant_id);
-    const brand = await this.d.tenants.findBrandingById(input.tenant_id);
+    // Amendment A1-3 — one organization-branding read for the organization values and the logo flag.
+    const brand = await this.d.branding.read(input.tenant_id, input.requestId);
+    const orgValues = organizationValuesOf(brand);
     return {
       template_id: resolved.template_id,
       version_id: resolved.template_version_id,
@@ -501,7 +506,7 @@ export class SignTemplateLibraryService {
     requestId: string,
   ): Promise<SignTemplateVariable[]> {
     const used = this.d.binding.usedKeys(resolved.content, requestId);
-    const org = await this.d.binding.organizationValues(tenant_id);
+    const org = await this.d.binding.organizationValues(tenant_id, requestId);
     const catalog = this.d.caps !== undefined ? await this.d.caps.listAllowedBindings(document_type_id) : [];
     const order = new Map(catalog.map((c, i) => [c.key, i]));
     const byKey = new Map(catalog.map((c) => [c.key, c]));

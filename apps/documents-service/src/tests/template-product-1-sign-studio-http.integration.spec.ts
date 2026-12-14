@@ -15,6 +15,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { AppModule } from '../app/app.module.js';
 
+import { withInProcessOrgBranding } from './helpers/in-process-org-branding.js';
 import { grantTemplateProductEntitlements } from './helpers/template-product-entitlements.js';
 import { ensureWriteFreezeTenant } from './write-freeze-tenant.js';
 
@@ -149,7 +150,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('TEMPLATE-PRODUCT-
       },
       getObjectBytes: async (i: { storage_key: string }) => objects.get(i.storage_key) ?? Buffer.alloc(0),
     };
-    module = await Test.createTestingModule({ imports: [AppModule] }).overrideProvider(ObjectStorageService).useValue(storage).compile();
+    module = await withInProcessOrgBranding(Test.createTestingModule({ imports: [AppModule] })).overrideProvider(ObjectStorageService).useValue(storage).compile();
     app = module.createNestApplication({ bodyParser: false });
     (app.getHttpAdapter().getInstance() as ReturnType<typeof express>).use(express.json());
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));

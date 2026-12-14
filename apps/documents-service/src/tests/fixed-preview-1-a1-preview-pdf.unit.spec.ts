@@ -27,7 +27,7 @@ const defs = [{ field_key: 'employee_signature', field_type: 'SIGNATURE', signer
 type PreviewPdf = (t: string, r: unknown, typeName: string, samples: ReadonlyArray<{ key: string; label: string; value: string }>, requestId: string) => Promise<string>;
 
 function harness(opts: { owner_scope: 'TENANT' | 'PLATFORM'; logo?: 'ok' | 'refused' | 'none' }) {
-  const binding = new TemplateProvidedBindingService({ findBrandingById: async () => null } as never, {} as never);
+  const binding = new TemplateProvidedBindingService({ read: async () => null });
   const bindSpy = vi.spyOn(binding, 'bindProvided');
   const adapter = new PdfLibDocumentRenderingAdapter();
   const models: RenderModel[] = [];

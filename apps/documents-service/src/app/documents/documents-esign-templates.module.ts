@@ -15,8 +15,14 @@ import {
 } from '@aramo/documents';
 import { PdfLibDocumentRenderingAdapter, type DocumentRenderingPort } from '@aramo/documents-rendering';
 import { ObjectStorageModule, ObjectStorageService } from '@aramo/object-storage';
-import { IdentityCoreModule, IdentityRepository, TenantRepository } from '@aramo/identity';
-import { EsignServiceRequestGuard, RtrTemplateResolverService, AramoS3DocumentStorageAdapter } from '@aramo/documents-runtime';
+import { IdentityCoreModule, TenantRepository } from '@aramo/identity';
+import {
+  EsignServiceRequestGuard,
+  ORG_BRANDING_READER,
+  RtrTemplateResolverService,
+  AramoS3DocumentStorageAdapter,
+  type OrgBrandingReader,
+} from '@aramo/documents-runtime';
 
 import { TemplateProvidedBindingService } from '../template-engine/template-provided-binding.service.js';
 
@@ -34,6 +40,9 @@ import { SignFixedFormsService } from './sign-fixed-forms.service.js';
 // organization half (TemplateProvidedBindingService: tenant profile + identity only), so the
 // talent-record / requisition / company modules the ATS binding constructor needed are gone —
 // the Sign path never read ATS data.
+// Documents-Service Amendment A1 (LOCKED) A1-3 — the tenant branding comes from org-service
+// (ORG_BRANDING_READER, @Global TemplateCapabilitiesModule); TenantRepository stays for the tenant
+// existence check only.
 const T5_PRISMA = 'DOCLIB_T5_DOCS_PRISMA';
 const T5_STORAGE = 'DOCLIB_T5_DOCS_STORAGE';
 const T5_TEMPLATES = 'DOCLIB_T5_TEMPLATES_REPO';
@@ -60,14 +69,14 @@ const T5_TEMPLATES = 'DOCLIB_T5_TEMPLATES_REPO';
         storage: DocumentStoragePort,
         templates: TemplatesRepository,
         tenants: TenantRepository,
-        identity: IdentityRepository,
+        branding: OrgBrandingReader,
         caps: TemplateCapabilitiesPort | undefined,
         tenantLogo: TemplateTenantLogoPort | undefined,
       ): SignTemplateLibraryService => {
         const idempotency = new DocumentIdempotencyService(prisma);
         const rendering: DocumentRenderingPort = new PdfLibDocumentRenderingAdapter();
         const documents = new DocumentsRepository(prisma, idempotency);
-        const binding = new TemplateProvidedBindingService(tenants, identity);
+        const binding = new TemplateProvidedBindingService(branding);
         // TEMPLATE-PRODUCT-1 §7.4 — Aramo fixed forms tagged `sign` (own PDF path).
         const forms = new FixedFormsRepository(prisma);
         const fixedForms = new SignFixedFormsService({
@@ -88,6 +97,7 @@ const T5_TEMPLATES = 'DOCLIB_T5_TEMPLATES_REPO';
           resolver: new RtrTemplateResolverService(templates),
           binding,
           tenants,
+          branding,
           fixedForms,
           ...(caps !== undefined && caps !== null ? { caps } : {}),
           ...(tenantLogo !== undefined && tenantLogo !== null ? { tenantLogo } : {}),
@@ -98,7 +108,7 @@ const T5_TEMPLATES = 'DOCLIB_T5_TEMPLATES_REPO';
         T5_STORAGE,
         T5_TEMPLATES,
         TenantRepository,
-        IdentityRepository,
+        ORG_BRANDING_READER,
         { token: TEMPLATE_CAPABILITIES, optional: true },
         { token: TEMPLATE_TENANT_LOGO, optional: true },
       ],
