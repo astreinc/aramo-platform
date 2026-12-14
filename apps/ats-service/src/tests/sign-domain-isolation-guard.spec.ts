@@ -30,6 +30,10 @@ const SQL_EXCEPTIONS: Record<string, string> = {
   'tools/sign-sx0-cleanup/sx0.lib.ts': 'Sign SX-0 clean-start tooling',
   'tools/sign-sx0-cleanup/sx0.fixture.ts': 'Sign SX-0 clean-start fixture',
   'tools/sign-sx0-cleanup/sx0.integration.spec.ts': 'Sign SX-0 clean-start proof',
+  // Documents Amendment A3-6 — the one operator cut-over job (owner login): converts Sign CORE_REF
+  // envelope documents to OWNED and rekeys legacy sources into the Sign bucket.
+  'tools/documents-a3-cutover/cutover.lib.ts': 'Documents A3-6 cut-over tooling (Sign CORE_REF to OWNED)',
+  'tools/documents-a3-cutover/cutover.pg.ts': 'Documents A3-6 cut-over tooling (Sign CORE_REF to OWNED)',
   // The sign-service Pact provider harness seeds Sign's own provider states.
   'pact/provider/src/verify-sign.ts': 'Sign provider verification harness',
   // Whole-database backup tooling (every schema, by design).
