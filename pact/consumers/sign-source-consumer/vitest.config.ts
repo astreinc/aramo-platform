@@ -12,7 +12,8 @@ export default mergeConfig(
       pool: 'forks',
       isolate: true,
       // DOC-TEMPLATE-LIB-1 T-5 — three test files now merge interactions into ONE pact file
-      // (sign-service-aramo-core.json); parallel forks race on that write (an interaction
+      // (sign-service-aramo-core.json — since Phase 4a R-8 the template files write
+      // sign-service-aramo-documents-service.json); parallel forks race on that write (an interaction
       // was observed lost / the JSON truncated), so the files run one after another.
       fileParallelism: false,
     },

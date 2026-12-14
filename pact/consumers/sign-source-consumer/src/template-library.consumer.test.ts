@@ -13,19 +13,20 @@ import {
 const { like, eachLike, regex } = MatchersV3;
 
 // DOC-TEMPLATE-LIB-1 T-5 (Implementation Directive v1.0 LOCKED §7.5; ADR-0034 D12) — the
-// template-library calls sign-service makes against apps/ats-service over the signed
+// template-library calls sign-service makes against apps/documents-service over the signed
 // service-to-service channel.
 //
 // Consumer:  sign-service   (apps/sign-service DocumentTemplatesHttpAdapter →
 //                             GET  /v1/documents/esign/templates
 //                             POST /v1/documents/esign/templates/:id/preview
 //                             POST /v1/documents/esign/templates/:id/render)
-// Provider:  aramo-core      (apps/ats-service DocumentsEsignTemplatesController).
+// Provider:  aramo-documents-service (apps/documents-service DocumentsEsignTemplatesController;
+//            apps/ats-service before Phase 4a).
 //
 // Mirrors the EXACT requests the adapter issues: tenant_id (+ idempotency_key) and, for a
 // POST, the body digest `body_sha256` in the query, all signed with aramo-sign-s2s-v1
 // (timestamp + signature headers). The signature is dynamic, so the contract pins the
-// header FORMAT; the provider re-signs the replayed request (verify-api.ts requestFilter)
+// header FORMAT; the provider re-signs the replayed request (verify-documents.ts requestFilter)
 // against the STRICT production guard. The digest is a deterministic function of the
 // fixed body, so it is pinned exactly.
 
@@ -34,14 +35,14 @@ const TS_FORMAT = '^\\d{1,12}$';
 const SIG_FORMAT = '^[A-Za-z0-9+/]{43}=$';
 
 const TENANT_ID = '11111111-1111-7111-8111-111111111111';
-// Seeded by the provider state (verify-api.ts): an Aramo (PLATFORM) Right to Represent default.
+// Seeded by the provider state (support/sign-template-states.ts, verify-documents.ts): an Aramo (PLATFORM) Right to Represent default.
 const TEMPLATE_ID = 'd0c4c000-0000-7000-8000-0000000000d1';
 const VERSION_ID = 'd0c4c000-0000-7000-8000-0000000000d2';
 const UNKNOWN_TEMPLATE_ID = 'd0c4c000-0000-7000-8000-0000000000df';
 const CREATED_BY = 'd0c4c000-0000-7000-8000-0000000000ac';
 const IDEMPOTENCY_KEY = 'pact-t5-render-0001';
 // Amendment M-A6 §3 — seeded by 'a tenant template with signing roles is usable for the
-// tenant' (verify-api.ts) under its own tenant, so it never shows in the lists above.
+// tenant' (support/sign-template-states.ts, verify-documents.ts) under its own tenant, so it never shows in the lists above.
 const ROLES_TENANT_ID = '11111111-1111-7111-8111-1111111111a6';
 const ROLES_TEMPLATE_ID = 'd0c4c000-0000-7000-8000-0000000000a1';
 const ROLES_VERSION_ID = 'd0c4c000-0000-7000-8000-0000000000a2';
@@ -69,7 +70,9 @@ function headerMatchers(method: 'GET' | 'POST', url: string, json: boolean) {
 
 const provider = new PactV4({
   consumer: 'sign-service',
-  provider: 'aramo-core',
+  // Aramo-Documents-Service-Directive-v1_0-LOCKED R-8 (Phase 4a) — the template routes moved to
+  // apps/documents-service: this consumer's template interactions verify against it.
+  provider: 'aramo-documents-service',
   dir: resolve(__dirname, '../../../pacts'),
   logLevel: 'warn',
 });
@@ -317,7 +320,7 @@ describe('sign-service → template library (M-A6 multi-role template)', () => {
 // with fields placed in its text (rtr-html-v3): "Use" returns non-empty field_definitions whose
 // rows carry THIS render's positions, and inline_fields (where each box was drawn). The employee
 // signs inline, so no signature block is appended for that role (R-4): signature_fields is empty.
-// Seeded by 'a tenant template with fields in its text is usable for the tenant' (verify-api.ts)
+// Seeded by 'a tenant template with fields in its text is usable for the tenant' (support/sign-template-states.ts, verify-documents.ts)
 // under its own tenant.
 const FIELDS_TENANT_ID = '11111111-1111-7111-8111-1111111111c3';
 const FIELDS_TEMPLATE_ID = 'd0c4c000-0000-7000-8000-0000000000c1';

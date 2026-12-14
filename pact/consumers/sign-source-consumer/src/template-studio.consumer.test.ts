@@ -14,7 +14,7 @@ const { like, eachLike, regex } = MatchersV3;
 
 // Aramo-TEMPLATE-PRODUCT-1 Implementation Directive v1.0 (LOCKED) §8.3 / §8.5 (§6.5 "new consumer
 // interactions are added for §8 routes") — the Studio + "Use as it is" calls sign-service makes
-// against apps/ats-service over the signed service-to-service channel.
+// against apps/documents-service over the signed service-to-service channel.
 //
 // Consumer:  sign-service   (apps/sign-service DocumentTemplateStudioHttpAdapter →
 //                             GET  /v1/documents/esign/templates/library
@@ -24,19 +24,19 @@ const { like, eachLike, regex } = MatchersV3;
 //                             GET  /v1/documents/esign/templates/studio/:id — TEMPLATE-SYNC-1 S-15
 //                             GET  /v1/documents/esign/templates/studio/versions/:versionId/fields
 //                                  — Sign Field-Test Batch 1 F15-4)
-// Provider:  aramo-core      (apps/ats-service DocumentsEsignTemplateGalleryController /
+// Provider:  aramo-documents-service (apps/documents-service DocumentsEsignTemplateGalleryController /
 //                             DocumentsEsignTemplateStudioController).
 //
 // Mirrors the EXACT requests the adapter issues: tenant_id (+ actor_id) and, for a POST, the body
 // digest `body_sha256` in the query, all signed with aramo-sign-s2s-v1. The signature is dynamic,
 // so the contract pins the header FORMAT; the provider re-signs the replayed request
-// (verify-api.ts requestFilter) against the STRICT production guard.
+// (verify-documents.ts requestFilter) against the STRICT production guard.
 
 const SECRET = 'pact-test-esign-webhook-secret';
 const TS_FORMAT = '^\\d{1,12}$';
 const SIG_FORMAT = '^[A-Za-z0-9+/]{43}=$';
 
-// Seeded by 'a personal account may adopt and use Aramo templates tagged sign' (verify-api.ts).
+// Seeded by 'a personal account may adopt and use Aramo templates tagged sign' (support/sign-template-states.ts, verify-documents.ts).
 const PERSONAL_TENANT_ID = '11111111-1111-7111-8111-1111111111b7';
 const OWNER_ID = 'd0c4c000-0000-7000-8000-0000000000b7';
 // The Aramo (PLATFORM) Right to Represent default tagged {ats,sign} (the T-5 seed).
@@ -62,7 +62,9 @@ function headerMatchers(method: Method, url: string, json: boolean) {
 
 const provider = new PactV4({
   consumer: 'sign-service',
-  provider: 'aramo-core',
+  // Aramo-Documents-Service-Directive-v1_0-LOCKED R-8 (Phase 4a) — the template routes moved to
+  // apps/documents-service: this consumer's template interactions verify against it.
+  provider: 'aramo-documents-service',
   dir: resolve(__dirname, '../../../pacts'),
   logLevel: 'warn',
 });
@@ -221,7 +223,7 @@ describe('sign-service → the Personal Studio', () => {
 // TEMPLATE-SYNC-1 (Directive v1.0 LOCKED) S-15 (R-10) — the server-computed `master` object on the
 // Studio response. sign-service is the only consumer of these routes (1); the api provider
 // verifies 8 pact files — the two counts are kept separate. Seeded by the state below
-// (verify-api.ts): the PERSONAL account has an adopted copy of the Aramo default, based on an
+// (support/sign-template-states.ts, verify-documents.ts): the PERSONAL account has an adopted copy of the Aramo default, based on an
 // earlier version (0) than the default's current version (1), so a newer version is available.
 const SYNC_STATE = 'a personal account has an adopted copy of an Aramo template with a newer version';
 const COPY_ID = 'd0c4c000-0000-7000-8000-0000000000f1';
@@ -267,7 +269,7 @@ describe('sign-service → the Personal Studio: a newer master is available (TEM
 
 // Sign Field-Test Batch 1 (Directive v1.0 LOCKED) F15-4 — the version's inline field rows, so the
 // Personal Studio labels its locked chips (type, label, role). Seeded by SYNC_STATE: the adopted
-// copy's open DRAFT carries two rows (verify-api.ts). A bare array ordered by ordinal.
+// copy's open DRAFT carries two rows (support/sign-template-states.ts, verify-documents.ts). A bare array ordered by ordinal.
 const COPY_DRAFT_ID = 'd0c4c000-0000-7000-8000-0000000000f4';
 
 describe('sign-service → the Personal Studio: a version’s field rows (F15-4)', () => {
