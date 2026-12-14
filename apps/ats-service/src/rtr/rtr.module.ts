@@ -5,7 +5,7 @@ import {
   RenderService,
   PrismaService as DocumentsPrismaService,
   type DocumentStoragePort,
-} from '@aramo/documents';
+} from '@aramo/ats-documents';
 import {
   PdfLibDocumentRenderingAdapter,
   type DocumentRenderingPort,
@@ -14,15 +14,22 @@ import { EntitlementModule } from '@aramo/entitlement';
 import { ObjectStorageModule, ObjectStorageService } from '@aramo/object-storage';
 import { TalentRecordModule, TalentRecordRepository } from '@aramo/talent-record';
 // DOC-TEMPLATE-ADMIN-RTR-1 T2b — authoritative sources for the expanded RTR binding
-// catalog (client.name / requisition.* / recruiter.display_name). IdentityCoreModule is the
-// SHARED read surface (exports IdentityRepository — the sending recruiter's display name) — NOT
-// forRoot-only IdentityModule (apps/ats-service-root exclusive). Amendment A1-3: the tenant's
-// branding (organization.*, recruiting_company.name, the letterhead name) comes from org-service.
+// catalog (client.name / requisition.*). Amendment A1-3: the tenant's branding (organization.*,
+// recruiting_company.name, the letterhead name) comes from org-service; Documents Amendment A3 (LOCKED)
+// A3-9 / D-8: so does recruiter.display_name (org-service's user display-name operation) — the RTR
+// module imports nothing from @aramo/identity.
 import { RequisitionModule, RequisitionRepository } from '@aramo/requisition';
 import { PipelineModule, PipelineRepository } from '@aramo/pipeline';
 import { CompanyModule, CompanyRepository } from '@aramo/company';
-import { IdentityCoreModule, IdentityRepository } from '@aramo/identity';
-import { AramoS3DocumentStorageAdapter, ORG_BRANDING_READER, OrgBrandingHttpClient, type OrgBrandingReader } from '@aramo/documents-runtime';
+import {
+  AramoS3DocumentStorageAdapter,
+  ORG_BRANDING_READER,
+  ORG_USER_DISPLAY_NAME_READER,
+  OrgBrandingHttpClient,
+  OrgUserDisplayNameHttpClient,
+  type OrgBrandingReader,
+  type OrgUserDisplayNameReader,
+} from '@aramo/documents-runtime';
 
 import { GovernedDocumentSigningService } from '../document-signing/governed-document-signing.service.js';
 import { SignatureRoutingModule } from '../document-signing/signature-routing.module.js';
@@ -57,7 +64,7 @@ const RTR_SIGNING = 'RTR_SIGNING';
 @Module({
   // EntitlementModule — EntitlementGuard for the RTR controller's `sign` capability
   // gate; SignatureRoutingModule — provider routing + availability for the send path.
-  imports: [ObjectStorageModule, TalentRecordModule, RequisitionModule, CompanyModule, IdentityCoreModule, EntitlementModule, SignatureRoutingModule, PipelineModule],
+  imports: [ObjectStorageModule, TalentRecordModule, RequisitionModule, CompanyModule, EntitlementModule, SignatureRoutingModule, PipelineModule],
   controllers: [RtrController],
   providers: [
     { provide: RTR_DOCS_PRISMA, useFactory: (): DocumentsPrismaService => new DocumentsPrismaService() },
@@ -83,6 +90,8 @@ const RTR_SIGNING = 'RTR_SIGNING';
     { provide: RTR_APPROVED_TEMPLATE_SOURCE, useFactory: (): ApprovedTemplateSource => new DocumentsTemplateHttpClient() },
     // Amendment A1-3 — the organization-branding contract (org-service).
     { provide: ORG_BRANDING_READER, useFactory: (): OrgBrandingReader => new OrgBrandingHttpClient() },
+    // Documents Amendment A3 (LOCKED) A3-9 / D-8 — the user display-name operation (org-service).
+    { provide: ORG_USER_DISPLAY_NAME_READER, useFactory: (): OrgUserDisplayNameReader => new OrgUserDisplayNameHttpClient() },
     {
       provide: RtrTemplateBindingService,
       useFactory: (
@@ -90,10 +99,10 @@ const RTR_SIGNING = 'RTR_SIGNING';
         requisitions: RequisitionRepository,
         companies: CompanyRepository,
         branding: OrgBrandingReader,
-        identity: IdentityRepository,
+        users: OrgUserDisplayNameReader,
       ): RtrTemplateBindingService =>
-        new RtrTemplateBindingService(talent, requisitions, companies, branding, identity),
-      inject: [TalentRecordRepository, RequisitionRepository, CompanyRepository, ORG_BRANDING_READER, IdentityRepository],
+        new RtrTemplateBindingService(talent, requisitions, companies, branding, users),
+      inject: [TalentRecordRepository, RequisitionRepository, CompanyRepository, ORG_BRANDING_READER, ORG_USER_DISPLAY_NAME_READER],
     },
     {
       provide: RTR_SIGNING,

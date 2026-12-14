@@ -4,12 +4,12 @@ import { type LetterheadModel, type RenderModel } from '@aramo/documents-renderi
 import { TalentRecordRepository } from '@aramo/talent-record';
 import { RequisitionRepository } from '@aramo/requisition';
 import { CompanyRepository } from '@aramo/company';
-import { type IdentityRepository } from '@aramo/identity';
 import {
   TemplateContentBinder,
   memoizedBranding,
   organizationNameOf,
   type OrgBrandingReader,
+  type OrgUserDisplayNameReader,
   type TemplateBranding,
 } from '@aramo/documents-runtime';
 import { hasInlineFields, isHtmlContent, sanitizeRtrHtml, type RtrBindingKey, type RtrTemplateContent } from '@aramo/template-html';
@@ -29,8 +29,9 @@ import { hasInlineFields, isHtmlContent, sanitizeRtrHtml, type RtrBindingKey, ty
 // branding (organization.*, recruiting_company.name = the legal name, the letterhead name, a Personal
 // tenant's holder name) is read ONLY through org-service's organization-branding contract
 // (OrgBrandingReader), at most once per document and only when the template needs it — never from
-// identity tables. The recruiter's display name (recruiter.display_name) is the sending USER's, not
-// branding, and stays the ATS's own identity read.
+// identity tables. Documents Amendment A3 (LOCKED) A3-9 / D-8 — the recruiter's display name
+// (recruiter.display_name, the sending USER's) is read through org-service's user display-name operation
+// (OrgUserDisplayNameReader, same contract family, fail closed) — the ATS reads no identity table here.
 
 export interface RtrBindingInput {
   // A1 §2.1 — rtr-generated-v1 (title + HEADING/TEXT) or rtr-html-v1 (title + allowlisted html).
@@ -62,7 +63,7 @@ export class RtrTemplateBindingService {
     private readonly requisitions: RequisitionRepository,
     private readonly companies: CompanyRepository,
     private readonly branding: OrgBrandingReader,
-    private readonly identity: Pick<IdentityRepository, 'findUserById'>,
+    private readonly users: OrgUserDisplayNameReader,
   ) {}
 
   async bind(input: RtrBindingInput): Promise<RenderModel & { signature_block: { printed_name: string }; bound_html?: string }> {
@@ -182,8 +183,7 @@ export class RtrTemplateBindingService {
         }
         case 'recruiter.display_name': {
           // Ruling: the SENDING recruiter (created_by), not the requisition owner.
-          const user = await this.identity.findUserById(input.recruiter_user_id);
-          const name = (user?.display_name ?? '').trim();
+          const name = ((await this.users.displayName(input.recruiter_user_id, input.requestId)) ?? '').trim();
           if (name.length === 0) throw this.core.missing(key, input.requestId);
           values.set(key, name);
           break;

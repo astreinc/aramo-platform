@@ -33,7 +33,7 @@ import { JobDomainModule } from '@aramo/job-domain';
 import { MailerModule } from '@aramo/mailer';
 import { MatchingModule } from '@aramo/matching';
 import { ObjectStorageModule, ObjectStorageService } from '@aramo/object-storage';
-import { DocumentsModule, DOCUMENT_STORAGE_PORT } from '@aramo/documents';
+import { AtsDocumentsModule, DOCUMENT_STORAGE_PORT } from '@aramo/ats-documents';
 import { SourcedTalentModule } from '@aramo/sourced-talent';
 import { OutboxPublisherModule } from '@aramo/outbox-publisher';
 import { PipelineModule } from '@aramo/pipeline';
@@ -157,6 +157,7 @@ import { CanonicalMatchShadowComparator } from './examinations/canonical-match-s
 import { TenantSettingsController } from './controllers/tenant-settings.controller.js';
 import { AssignableUsersController } from './controllers/assignable-users.controller.js';
 import { AtsInternalSettingsController } from './controllers/ats-internal-settings.controller.js';
+import { AtsInternalPrivacyController } from './controllers/ats-internal-privacy.controller.js';
 import { MeController } from './controllers/me.controller.js';
 import { VersionController } from './controllers/version.controller.js';
 import { CompensationFieldMaskInterceptor } from './interceptors/compensation-field-mask.interceptor.js';
@@ -601,7 +602,7 @@ import { PolicyStartupModule } from './policy/policy-startup.module.js';
     // DOC-1a — canonical Documents domain (scope:boundary). The
     // DOCUMENT_STORAGE_PORT binding is provided below at the composition root. Phase 4a (R-7):
     // /v1/documents, /v1/document-requirements and /v1/document-packets only.
-    DocumentsModule,
+    AtsDocumentsModule,
     // DOC-4 (R-4-7) — the executed-artifact write-back seam (source-bytes read +
     // idempotent write-back). Self-contained module (own storage + prisma).
     DocumentsEsignModule,
@@ -613,7 +614,7 @@ import { PolicyStartupModule } from './policy/policy-startup.module.js';
     // Aramo-Documents-Service-Directive-v1_0-LOCKED R-2 (Phase 4a) — the @Global template capability
     // module (TEMPLATE_CAPABILITIES / _AUDIT / _TENANT_LOGO / _TENANT_BRANDING), the platform
     // templates / types / fixed forms and the tenant fixed forms moved to apps/documents-service;
-    // DocumentsModule (above) no longer registers the template controllers either.
+    // AtsDocumentsModule (above) no longer registers the template controllers either.
     RtrQualifiedTransitionGuardModule,
     EvidenceReferenceVerifierModule,
     // Lane2-DDR §0/§6 — @Global TALENT_RECORD_EXISTENCE_READER for the Pipeline Add-Talent
@@ -687,6 +688,9 @@ import { PolicyStartupModule } from './policy/policy-startup.module.js';
     // Phase 3 (LOCKED) M-2 — POST /v1/invitations/accept moved to org-service.
     // Phase 3 (LOCKED) M-4 — the one ATS read org-service makes (financials audit), S2S-signed.
     AtsInternalSettingsController,
+    // Documents Amendment A3 (LOCKED) A3-5 — the private ATS privacy read API platform-admin calls
+    // (legal holds on ATS documents), signed aramo-ats-privacy-s2s-v1.
+    AtsInternalPrivacyController,
     // (Front-Door ADR-0023) The public cert-eligibility ask-endpoint was retired
     // with on-demand TLS — the nginx front door uses a single wildcard cert
     // (*.aramo.ai via certbot DNS-01), so no per-host issuance gate exists.

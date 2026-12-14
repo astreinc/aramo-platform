@@ -61,7 +61,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('M-A6 §2 Name and
   async function signerA(fields: FieldSpec[], svc: EsignService = service): Promise<{ ctx: SessionContext; ids: Map<string, string>; envelopeId: string; signerId: string }> {
     const env = await repo.createEnvelope({ tenant_id: TENANT, subject: 'Boxes', execution_mode: 'MULTI_SIGNATURE', created_by: ACTOR });
     const doc = await repo.addDocument({
-      tenant_id: TENANT, envelope_id: env.id, document_ref: randomUUID(), document_revision_ref: randomUUID(),
+      tenant_id: TENANT, envelope_id: env.id, source_object_key: randomUUID(),
       title: 'form.pdf', source_sha256: 'seed', ordinal: 1,
     });
     const a = await repo.addSigner({ tenant_id: TENANT, envelope_id: env.id, email: 'alex@x.com', name: 'Alex Rivera', signing_order: 1 });
@@ -238,7 +238,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('M-A6 §2 Name and
     const bound = new EsignService(prisma, repo, new SoftwareEvidenceManifestSigner(), undefined, new PrismaSignerAttestedNameAdapter(prisma));
     const env = await repo.createEnvelope({ tenant_id: TENANT, subject: 'In person', execution_mode: 'SINGLE_SIGNATURE', created_by: ACTOR });
     const doc = await repo.addDocument({
-      tenant_id: TENANT, envelope_id: env.id, document_ref: randomUUID(), document_revision_ref: randomUUID(),
+      tenant_id: TENANT, envelope_id: env.id, source_object_key: randomUUID(),
       title: 'ip.pdf', source_sha256: 'seed', ordinal: 1,
     });
     const signerId = randomUUID();
@@ -266,7 +266,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('M-A6 §2 Name and
 
   it('the migration’s type-scoped CHECKs refuse configuration on the wrong type or an incoherent group', async () => {
     const env = await repo.createEnvelope({ tenant_id: TENANT, subject: 'Checks', execution_mode: 'SINGLE_SIGNATURE', created_by: ACTOR });
-    const doc = await repo.addDocument({ tenant_id: TENANT, envelope_id: env.id, document_ref: randomUUID(), document_revision_ref: randomUUID(), title: 'c.pdf', source_sha256: 'seed', ordinal: 1 });
+    const doc = await repo.addDocument({ tenant_id: TENANT, envelope_id: env.id, source_object_key: randomUUID(), title: 'c.pdf', source_sha256: 'seed', ordinal: 1 });
     const insert = (field_type: string, cols: string, vals: unknown[]) =>
       db.query(
         `INSERT INTO "sign"."SignatureField" (id, tenant_id, envelope_document_id, field_type, page_number, x, y${cols}) VALUES ($1, $2, $3, $4, 0, 1, 1${vals.map((_, i) => `, $${i + 5}`).join('')})`,

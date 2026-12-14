@@ -160,7 +160,7 @@ const TALENT_TRANSCRIPTS =
 const TALENT_CI_RUNS =
   `SELECT r.id FROM conversation_intelligence."ConversationIntelligenceRun" r WHERE r.screening_session_id IN (${SCREENING_SESSIONS})` +
   ` OR r.conversation_transcript_id IN (${TALENT_TRANSCRIPTS})`;
-const TALENT_DOCUMENTS = `SELECT document_id FROM documents."DocumentAssociation" WHERE resource_type = 'TALENT' AND resource_id = ANY($1::uuid[])`;
+const TALENT_DOCUMENTS = `SELECT document_id FROM ats_documents."DocumentAssociation" WHERE resource_type = 'TALENT' AND resource_id = ANY($1::uuid[])`;
 const TALENT_ACTIVITIES = `SELECT id FROM activity."Activity" WHERE subject_type = 'talent_record' AND subject_id = ANY($1::uuid[])`;
 // ATI-SEP-1 A2 — a Save that already created the record but has not yet marked
 // the draft PROMOTED holds the id only as its reservation; erase that draft too
@@ -175,7 +175,7 @@ const ORDINARY_OUTBOXES = [
   'canonicalization."OutboxEvent"',
   'client_selection."OutboxEvent"',
   'consent."OutboxEvent"',
-  'documents."OutboxEvent"',
+  'ats_documents."OutboxEvent"',
   'pipeline."OutboxEvent"',
   'selection."OutboxEvent"',
   'submittal."OutboxEvent"',
@@ -249,7 +249,7 @@ const PARENT_LOCKS: ReadonlyArray<Pick<ErasureStep, 'keyspace'> & { sql: string 
   { keyspace: 'record', sql: `SELECT 1 FROM client_selection."ClientSelectionProcess" WHERE talent_id = ANY($1::uuid[]) FOR UPDATE` },
   { keyspace: 'record', sql: `SELECT 1 FROM client_selection."InterviewSession" WHERE talent_record_id = ANY($1::uuid[]) FOR UPDATE` },
   { keyspace: 'record', sql: `SELECT 1 FROM activity."Activity" WHERE (subject_type = 'talent_record' AND subject_id = ANY($1::uuid[])) OR (subject_type = 'pipeline' AND subject_id IN (${TALENT_PIPELINES})) OR (subject_type = 'interview_session' AND subject_id IN (${TALENT_INTERVIEWS})) FOR UPDATE` },
-  { keyspace: 'record', sql: `SELECT 1 FROM documents."Document" WHERE id IN (${TALENT_DOCUMENTS}) FOR UPDATE` },
+  { keyspace: 'record', sql: `SELECT 1 FROM ats_documents."Document" WHERE id IN (${TALENT_DOCUMENTS}) FOR UPDATE` },
   { keyspace: 'record', sql: `SELECT 1 FROM technical_screening."ScreeningSession" WHERE talent_record_id = ANY($1::uuid[]) FOR UPDATE` },
   { keyspace: 'record', sql: `SELECT 1 FROM communications."CommunicationInteraction" WHERE id IN (${TALENT_INTERACTIONS}) FOR UPDATE` },
 ];
@@ -278,15 +278,15 @@ const INVENTORY: ErasureStep[] = [
   // bytes moved from TalentDocument.file_storage_ref to DocumentArtifact.
   // storage_locator. FK-safe order: artifact -> revision -> event -> document
   // (deleting the Document cascades its associations, per the DOC-1b FK change).
-  { label: 'documents."DocumentArtifact"', keyspace: 'record', where: `document_id IN (${TALENT_DOCUMENTS})`, s3RefColumn: 'storage_locator' },
-  { label: 'documents."DocumentRevision"', keyspace: 'record', where: `document_id IN (${TALENT_DOCUMENTS})` },
+  { label: 'ats_documents."DocumentArtifact"', keyspace: 'record', where: `document_id IN (${TALENT_DOCUMENTS})`, s3RefColumn: 'storage_locator' },
+  { label: 'ats_documents."DocumentRevision"', keyspace: 'record', where: `document_id IN (${TALENT_DOCUMENTS})` },
   // S2 LOCKED §3.1 — DocumentEvent (subject-bound DELETE; the trigger re-checks that the
   // document belongs to this talent only) and the RESTRICT-FK packet membership.
-  { label: 'documents."DocumentEvent"', keyspace: 'record', where: `document_id IN (${TALENT_DOCUMENTS})` },
-  { label: 'documents."DocumentPacketItem"', keyspace: 'record', where: `document_id IN (${TALENT_DOCUMENTS})` },
+  { label: 'ats_documents."DocumentEvent"', keyspace: 'record', where: `document_id IN (${TALENT_DOCUMENTS})` },
+  { label: 'ats_documents."DocumentPacketItem"', keyspace: 'record', where: `document_id IN (${TALENT_DOCUMENTS})` },
   // S2 holder coverage — a document requirement raised against the talent (waiver text).
-  { label: 'documents."DocumentRequirement"', keyspace: 'record', where: `resource_type = 'TALENT' AND resource_id = ANY($1::uuid[])` },
-  { label: 'documents."Document"', keyspace: 'record', where: `id IN (${TALENT_DOCUMENTS})` },
+  { label: 'ats_documents."DocumentRequirement"', keyspace: 'record', where: `resource_type = 'TALENT' AND resource_id = ANY($1::uuid[])` },
+  { label: 'ats_documents."Document"', keyspace: 'record', where: `id IN (${TALENT_DOCUMENTS})` },
   { label: 'talent_evidence."TalentDerivedSnapshot"', keyspace: 'record', where: `talent_id = ANY($1::uuid[])` },
   // ⚠ INVENTORY ADDITION (TR-7 B1 PII; absent from the reconcile repoint set — HALT-noted):
   { label: 'talent_evidence."TalentEducationEntry"', keyspace: 'record', where: `talent_id = ANY($1::uuid[])` },
@@ -317,7 +317,7 @@ const INVENTORY: ErasureStep[] = [
   //      idempotent responses and the PUBLISHED outbox events naming the talent (an
   //      UNPUBLISHED one blocks in the preflight until it drains). ----
   { label: 'consent."IdempotencyKey"', keyspace: 'record', where: NAMES_A_RECORD('response_body') },
-  { label: 'documents."IdempotencyKey"', keyspace: 'record', where: NAMES_A_RECORD('response_body') },
+  { label: 'ats_documents."IdempotencyKey"', keyspace: 'record', where: NAMES_A_RECORD('response_body') },
   ...ORDINARY_OUTBOXES.map((label): ErasureStep => ({ label, keyspace: 'record', where: `published_at IS NOT NULL AND ${NAMES_A_RECORD('event_payload')}` })),
   // ---- GROUP B ATS-local sourcing (ATI-SEP-1 T10 WP4). The sourced arrivals LINKED to the
   //      erased records (talent_record_sourced_arrival: PROMOTED / ADVISORY_APPROVED — the
@@ -415,8 +415,8 @@ const TALENT_CONTACT_VALUES = `SELECT lower(cm.value) FROM talent_evidence."Tale
 export const ERASURE_HOLDER_GUARDS: readonly HolderGuard[] = [
   // ---- legal hold (TM-L12 "must not erase data subject to legal hold") ----
   { holder: 'identity."Tenant".legal_hold', classification: 'LEGAL_HOLD', keyspace: 'tenant', sql: `SELECT count(*)::int AS n FROM identity."Tenant" WHERE id = $1::uuid AND legal_hold = true`, reason: 'the tenant is under legal hold', authority: 'TM-L12' },
-  { holder: 'documents."DocumentArtifact".legal_hold', classification: 'LEGAL_HOLD', keyspace: 'record', sql: `SELECT count(*)::int AS n FROM documents."DocumentArtifact" WHERE document_id IN (${TALENT_DOCUMENTS}) AND legal_hold = true`, reason: 'a talent document artifact is under legal hold', authority: 'TM-L12' },
-  { holder: 'documents."DocumentArtifact".retain_until', classification: 'PENDING_PO_LEGAL', keyspace: 'record', sql: `SELECT count(*)::int AS n FROM documents."DocumentArtifact" WHERE document_id IN (${TALENT_DOCUMENTS}) AND retain_until IS NOT NULL AND retain_until > now()`, reason: 'a talent document artifact is inside its retention window', authority: PO_LEGAL },
+  { holder: 'ats_documents."DocumentArtifact".legal_hold', classification: 'LEGAL_HOLD', keyspace: 'record', sql: `SELECT count(*)::int AS n FROM ats_documents."DocumentArtifact" WHERE document_id IN (${TALENT_DOCUMENTS}) AND legal_hold = true`, reason: 'a talent document artifact is under legal hold', authority: 'TM-L12' },
+  { holder: 'ats_documents."DocumentArtifact".retain_until', classification: 'PENDING_PO_LEGAL', keyspace: 'record', sql: `SELECT count(*)::int AS n FROM ats_documents."DocumentArtifact" WHERE document_id IN (${TALENT_DOCUMENTS}) AND retain_until IS NOT NULL AND retain_until > now()`, reason: 'a talent document artifact is inside its retention window', authority: PO_LEGAL },
   // ---- append-only history is now reached by its S2 LOCKED §3.1 / §3.2 disposition (DELETE or
   //      redact + tombstone) — no longer a blocker. §3.3: a client talent restriction may lose
   //      its identifying link only once Legal records whether its class carries an enforceable
@@ -454,7 +454,7 @@ export const ERASURE_HOLDER_GUARDS: readonly HolderGuard[] = [
       OR (ca.subject_type = 'pipeline' AND ca.subject_id NOT IN (${TALENT_PIPELINES}))
       OR (ca.subject_type = 'screening_session' AND ca.subject_id NOT IN (${SCREENING_SESSIONS})))`, reason: 'an interaction of this talent also belongs to another talent', authority: 'TM-L12 (operator review)' },
   // S2 LOCKED §3.1 — a document of this talent that is ALSO associated with another talent.
-  { holder: 'documents."Document" (shared)', classification: 'BLOCKED_SHARED', keyspace: 'record', sql: `SELECT count(DISTINCT da.document_id)::int AS n FROM documents."DocumentAssociation" da WHERE da.document_id IN (${TALENT_DOCUMENTS}) AND da.resource_type = 'TALENT' AND da.resource_id <> ALL($1::uuid[])`, reason: 'a document of this talent is also associated with another talent', authority: 'TM-L12 (operator review)' },
+  { holder: 'ats_documents."Document" (shared)', classification: 'BLOCKED_SHARED', keyspace: 'record', sql: `SELECT count(DISTINCT da.document_id)::int AS n FROM ats_documents."DocumentAssociation" da WHERE da.document_id IN (${TALENT_DOCUMENTS}) AND da.resource_type = 'TALENT' AND da.resource_id <> ALL($1::uuid[])`, reason: 'a document of this talent is also associated with another talent', authority: 'TM-L12 (operator review)' },
 ];
 
 export interface ErasureScope {
@@ -599,10 +599,22 @@ export class TalentErasureService {
   // The talent's documents are a documents-domain fact; Sign answers whether an envelope covers one.
   private async signScope(pg: PgExec, tenantId: string, scope: ErasureScope): Promise<SignErasureScope> {
     const docs = await pg.query<{ id: string }>(
-      `SELECT DISTINCT document_id::text AS id FROM documents."DocumentAssociation" WHERE resource_type = 'TALENT' AND resource_id = ANY($1::uuid[])`,
+      `SELECT DISTINCT document_id::text AS id FROM ats_documents."DocumentAssociation" WHERE resource_type = 'TALENT' AND resource_id = ANY($1::uuid[])`,
       [scope.record_ids],
     );
-    return { tenant_id: tenantId, record_ids: scope.record_ids, document_refs: docs.rows.map((r) => r.id) };
+    const document_refs = docs.rows.map((r) => r.id);
+    // Documents Amendment A3-4 — the envelopes this ATS routed to Aramo Sign for those documents
+    // (its own routing record); Sign holds an envelope over a talent document by envelope id.
+    const routes =
+      document_refs.length === 0
+        ? { rows: [] as { id: string }[] }
+        : await pg.query<{ id: string }>(
+            `SELECT DISTINCT provider_envelope_ref AS id FROM signature_routing."SignatureRequestRoute"
+              WHERE tenant_id = $1::uuid AND provider = 'aramo_sign' AND document_id = ANY($2::uuid[])
+                AND provider_envelope_ref ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'`,
+            [tenantId, document_refs],
+          );
+    return { tenant_id: tenantId, record_ids: scope.record_ids, document_refs, envelope_refs: routes.rows.map((r) => r.id) };
   }
 
   // `asked` reuses a scope captured earlier (the pre-COMMIT recheck runs after the talent's
@@ -930,7 +942,7 @@ export class TalentErasureService {
     try {
       // The talent's documents are gone with the database pass; the envelope check ran in the
       // preflight and again before COMMIT. Sign still re-checks its legal hold and outbox.
-      const out = await this.sign.erase({ tenant_id: report.tenant_id, record_ids: report.scope.record_ids, document_refs: [], run_id: runId });
+      const out = await this.sign.erase({ tenant_id: report.tenant_id, record_ids: report.scope.record_ids, document_refs: [], envelope_refs: [], run_id: runId });
       if (out.status === 'blocked') {
         report.sign.error = `Aramo Sign reported ${out.holders.map((h) => `${h.holder} (${h.classification})`).join(', ')}`;
         return;

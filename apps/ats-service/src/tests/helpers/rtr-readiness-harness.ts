@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import type { DocumentsRepository } from '@aramo/documents';
+import type { DocumentsRepository } from '@aramo/ats-documents';
 import type { ClientSubmittalPolicyService } from '@aramo/client-submittal-policy';
 
 import {

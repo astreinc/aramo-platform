@@ -28,7 +28,7 @@ import {
   isUnresolvedStatus,
   type InstanceView as PreStartInstanceView,
 } from '@aramo/pre-start-requirement';
-import { DocumentsRepository } from '@aramo/documents';
+import { DocumentsRepository } from '@aramo/ats-documents';
 
 import { DocumentReadinessGate } from '../rtr/document-readiness.gate.js';
 

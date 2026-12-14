@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { DocumentsRepository } from '@aramo/documents';
+import { DocumentsRepository } from '@aramo/ats-documents';
 import { ClientSubmittalPolicyService } from '@aramo/client-submittal-policy';
 import { type DocumentEligibilityInput } from '@aramo/submittal-eligibility';
 
@@ -115,17 +115,18 @@ export class DocumentReadinessGate {
     const policy = await this.resolveRtrPolicy(input.tenant_id, input.requisition_id, input.at);
     if (policy.disposition === 'UNRESOLVED') return { verdict: UNRESOLVED_VERDICT, policy };
     if (policy.disposition === 'NOT_REQUIRED') return { verdict: { satisfied: true, deny: null }, policy };
+    // Documents Amendment A3-1 — reads ONLY the ATS's own schema (ats_documents): the type key is stored
+    // on the document, so no join into the template catalog. Same FOR SHARE on the caller tx.
     const rows = await tx.$queryRawUnsafe<Array<{ id: string }>>(
       `SELECT d."id"
-         FROM "documents"."Document" d
-         JOIN "documents"."DocumentType" t ON t."id" = d."document_type_id"
+         FROM "ats_documents"."Document" d
         WHERE d."tenant_id" = $1::uuid
           AND d."status" = 'EXECUTED'
-          AND t."key" = $2
-          AND EXISTS (SELECT 1 FROM "documents"."DocumentAssociation" a
+          AND d."document_type_key" = $2
+          AND EXISTS (SELECT 1 FROM "ats_documents"."DocumentAssociation" a
                        WHERE a."document_id" = d."id" AND a."tenant_id" = d."tenant_id"
                          AND a."resource_type" = 'TALENT' AND a."resource_id" = $3::uuid AND a."relationship" = 'SUBJECT')
-          AND EXISTS (SELECT 1 FROM "documents"."DocumentAssociation" a
+          AND EXISTS (SELECT 1 FROM "ats_documents"."DocumentAssociation" a
                        WHERE a."document_id" = d."id" AND a."tenant_id" = d."tenant_id"
                          AND a."resource_type" = 'REQUISITION' AND a."resource_id" = $4::uuid AND a."relationship" = 'REGARDING')
         ORDER BY d."id"

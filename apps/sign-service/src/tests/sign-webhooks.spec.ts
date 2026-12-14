@@ -12,7 +12,7 @@ import { HttpWebhookEventPublisher, computeEsignWebhookSignature } from '../app/
 
 // Sign Unified Product S-5 (directive §4.4.4) — per-installation webhook
 // subscriptions with isolated, encrypted signing secrets; per-subscription
-// delivery; SSRF guard; legacy single target only for un-migrated ATS envelopes.
+// delivery; SSRF guard; no legacy single target (retired by Documents Amendment A3-4).
 
 const KEY = randomBytes(32).toString('base64');
 const TENANT = '22222222-2222-7222-8222-222222222222';
@@ -85,7 +85,7 @@ describe('SSRF guard for tenant-configured targets', () => {
   });
 });
 
-describe('event routing: subscriptions first; legacy target only for un-migrated ATS envelopes', () => {
+describe('event routing: subscriptions only (the legacy ATS target is retired — Documents Amendment A3-4)', () => {
   function publisher(envelope: { source_application: string; installation_id: string | null } | null, subs: { id: string; event_types: string[] }[]) {
     const repo = { subscriptionsForEnvelope: vi.fn(async () => ({ envelope, subscriptions: subs })), enqueue: vi.fn(async () => undefined) };
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}', { status: 200 }));
@@ -103,13 +103,12 @@ describe('event routing: subscriptions first; legacy target only for un-migrated
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  it('an ATS envelope with no ATS subscription yet still reaches the legacy target (shared secret, fail closed without it)', async () => {
+  it('an ATS envelope with no ATS subscription goes nowhere (no legacy target, even with the old shared secret set)', async () => {
     process.env['SIGN_WEBHOOK_SIGNING_SECRET'] = 'legacy';
-    const { pub, fetchSpy } = publisher({ source_application: 'aramo-ats', installation_id: null }, []);
+    const { pub, fetchSpy, repo } = publisher({ source_application: 'aramo-ats', installation_id: null }, []);
     expect(await pub.deliver(EVENT)).toEqual({ ok: true });
-    expect(fetchSpy).toHaveBeenCalledTimes(1);
-    delete process.env['SIGN_WEBHOOK_SIGNING_SECRET'];
-    expect(await publisher({ source_application: 'aramo-ats', installation_id: null }, []).pub.deliver(EVENT)).toEqual({ ok: false, error_code: 'NO_SIGNING_SECRET' });
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(repo.enqueue).not.toHaveBeenCalled();
   });
 
   it('a Sign-app or third-party envelope without subscriptions goes nowhere', async () => {
@@ -158,7 +157,7 @@ describe('per-subscription delivery', () => {
     expect(await svc.deliverOne(sub({ secret_ciphertext: 'garbage' }) as never, EVENT, 'e')).toEqual({ ok: false, error_code: 'NO_SIGNING_SECRET' });
     expect(send).not.toHaveBeenCalled();
     // An operator first-party target may be internal HTTP.
-    expect(await svc.deliverOne(sub({ internal: true, target_url: 'http://api:3000/v1/integrations/sign/events' }) as never, EVENT, 'e')).toEqual({ ok: true });
+    expect(await svc.deliverOne(sub({ internal: true, target_url: 'http://ats-service:3000/v1/integrations/sign/webhooks' }) as never, EVENT, 'e')).toEqual({ ok: true });
   });
 
   it('retries with backoff, and gives up (DEAD) after the attempt budget', async () => {

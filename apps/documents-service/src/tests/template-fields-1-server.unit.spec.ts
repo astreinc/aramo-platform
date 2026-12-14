@@ -14,10 +14,9 @@ import {
   sanitizeRtrHtml,
   type RtrTemplateContentHtmlV1,
 } from '@aramo/template-html';
+import { TemplateFill, TemplateProvidedBindingService, inlinePlacements, type ApprovedForFill } from '@aramo/template-fill';
 
-import { SignTemplateLibraryService, inlinePlacements } from '../app/documents/sign-template-library.service.js';
 import { RtrTemplateCapabilities } from '../app/template-engine/rtr-template-capabilities.service.js';
-import { TemplateProvidedBindingService } from '../app/template-engine/template-provided-binding.service.js';
 
 import { fakeCatalog } from './fixtures/rtr-seed-catalog.js';
 
@@ -225,18 +224,43 @@ describe('F-6 / F-8 / F-10 — the Sign binding, render and "Use"', () => {
     expect(short.inline_fields!.map((f) => f.field_key)).toEqual(['employee_signature', 'manager_initials']);
   });
 
-  function library(manifest: unknown, defs: unknown[]) {
-    const d = {
-      documents: {
-        getDocument: async () => ({ id: 'doc', title: 'Offer' }),
-        getCurrentRevision: async () => ({ id: 'rev', content_sha256: 'h'.repeat(64), byte_size: 10, template_version_id: 'ver', render_manifest: manifest }),
-      },
-      templates: {
-        findVersionByIdOwnerAware: async () => ({ id: 'ver', template_id: 'tpl', version_number: 3, render_schema_version: RTR_HTML_V3, field_schema: { render_schema_version: RTR_HTML_V3, title: 'Offer', html, signing: SIGNING } }),
-        listFieldDefinitionsOwnerAware: async () => defs,
+  // Documents Amendment A2-3 — "Use" runs in Aramo Sign with the shared fill-in (TemplateFill.render):
+  // the rows take THIS render's positions (formerly read back from the frozen revision's manifest).
+  function library(manifest: { inline_fields?: unknown[] }, defs: Array<ReturnType<typeof def>>) {
+    const approved: ApprovedForFill = {
+      kind: 'EDITABLE',
+      template: { template_id: 'tpl', template_version_id: 'ver', template_name: 'Offer', version_number: 3, render_schema_version: RTR_HTML_V3, content, owner_scope: 'TENANT', source: 'TENANT_SELECTION' },
+      letterhead: undefined,
+      details: {
+        template_kind: 'EDITABLE',
+        document_type: { id: RIGHT_TO_REPRESENT_TYPE_ID, key: 'RIGHT_TO_REPRESENT', name: 'Offer' },
+        variable_catalog: [{ key: 'talent.full_name', label: 'Talent full name', group: 'Talent', sample: '', classification: 'SENDER' }],
+        unresolvable_keys: [],
+        field_definitions: defs.map((d, ordinal) => ({
+          ...d,
+          binding_key: null,
+          ordinal,
+          label: null,
+          group_key: null,
+          group_rule: null,
+          min_selected: null,
+          name_mode: null,
+          tooltip: null,
+          placeholder: null,
+          read_only: false,
+          sender_filled: false,
+          validation: null,
+          font_size: null,
+          data_name: null,
+          options: null,
+          condition: null,
+        })),
+        fixed_form: null,
       },
     };
-    return new SignTemplateLibraryService(d as never);
+    const renderer = { renderGenerated: async () => ({ bytes: new Uint8Array([1]), sha256: 'h'.repeat(64), page_count: 1, provenance: {} as never, ...manifest }) };
+    const fill = new TemplateFill({ binding, renderer: renderer as never });
+    return { use: () => fill.render({ approved, values: { 'talent.full_name': 'Ravi' }, org: new Map(), tenant_id: 't', requestId: 'r' }) };
   }
   const def = (field_key: string, field_type: string, signer_role: string) => ({
     field_key,
@@ -258,7 +282,7 @@ describe('F-6 / F-8 / F-10 — the Sign binding, render and "Use"', () => {
       ],
     };
     const svc = library(manifest, [def('employee_signature', 'SIGNATURE', 'employee'), def('manager_initials', 'INITIALS', 'manager')]);
-    const out = (await (svc as unknown as { frozenResponse: (t: string, d: string, r: string) => Promise<Record<string, unknown>> }).frozenResponse('t', 'doc', 'r'))!;
+    const out = (await svc.use()) as unknown as Record<string, unknown>;
     expect(out['field_definitions']).toMatchObject([
       { field_key: 'employee_signature', signer_role: 'employee', page_number: 0, x: 120.5, y: 600, width: 230, height: 50 },
       { field_key: 'manager_initials', signer_role: 'manager', page_number: 0, x: 160, y: 540, width: 60, height: 30 },
@@ -272,7 +296,7 @@ describe('F-6 / F-8 / F-10 — the Sign binding, render and "Use"', () => {
       def('employee_signature', 'SIGNATURE', 'employee'),
       def('manager_initials', 'INITIALS', 'manager'),
     ]);
-    const r = await reasonOfCall((svc as unknown as { frozenResponse: (t: string, d: string, r: string) => Promise<unknown> }).frozenResponse('t', 'doc', 'r'));
+    const r = await reasonOfCall(svc.use());
     expect(r.reason).toBe('field_not_placed');
     expect(r.details['keys']).toEqual(['manager_initials']);
   });

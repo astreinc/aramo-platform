@@ -61,7 +61,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Addendum S6 — e
       [env, tenant, randomUUID(), source, installation],
     );
     await db.query(
-      `INSERT INTO "sign"."EnvelopeDocument" (id, tenant_id, envelope_id, document_ref, document_revision_ref, title, source_sha256, ordinal) VALUES ($1,$2,$3,$4,$5,'RTR',$6,1)`,
+      `INSERT INTO "sign"."EnvelopeDocument" (id, tenant_id, envelope_id, document_ref, document_revision_ref, source_object_key, title, source_sha256, ordinal) VALUES ($1,$2,$3,$4,$5,'a3-owned-seed','RTR',$6,1)`,
       [doc, tenant, env, randomUUID(), randomUUID(), 'a'.repeat(64)],
     );
     await db.query(
@@ -116,7 +116,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Addendum S6 — e
     await db.query(`INSERT INTO "sign"."SignCredential" (id, application_id, installation_id, client_id, secret_hash) VALUES (gen_random_uuid(),$1,NULL,$2,$3)`, [ids['ats_app'], ATS.id, digest(ATS.secret)]);
     await db.query(`INSERT INTO "sign"."SignCredential" (id, application_id, installation_id, client_id, secret_hash) VALUES (gen_random_uuid(),$1,$2,$3,$4)`, [ids['acme_app'], ids['acme_inst'], ACME.id, digest(ACME.secret)]);
     const subs = new SignWebhookRepository(new PrismaService(url));
-    ids['ats_sub'] = (await subs.createSubscription({ application_id: ids['ats_app'], installation_id: null, tenant_id: null, target_url: 'http://api:3000/v1/integrations/sign/events', event_types: [], secret_ciphertext: encryptWebhookSecret('whs_ats'), internal: true, created_by: null })).id;
+    ids['ats_sub'] = (await subs.createSubscription({ application_id: ids['ats_app'], installation_id: null, tenant_id: null, target_url: 'http://ats-service:3000/v1/integrations/sign/webhooks', event_types: [], secret_ciphertext: encryptWebhookSecret('whs_ats'), internal: true, created_by: null })).id;
     ids['acme_sub'] = (await subs.createSubscription({ application_id: ids['acme_app'], installation_id: ids['acme_inst'], tenant_id: TENANT_A, target_url: 'https://hooks.acme.test/x', event_types: [], secret_ciphertext: encryptWebhookSecret('whs_acme'), internal: false, created_by: null })).id;
 
     module = await Test.createTestingModule({ imports: [AppModule] }).compile();

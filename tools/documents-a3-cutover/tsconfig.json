@@ -1,0 +1,11 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["node"],
+    "noEmit": true,
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "allowImportingTsExtensions": false
+  },
+  "include": ["*.ts", "../../apps/sign-service/src/app/custody/sign-artifact-storage.config.ts"]
+}

@@ -1,6 +1,6 @@
-# Aramo — Box Deploy Runbook v2.7
+# Aramo — Box Deploy Runbook v2.8
 
-**Status:** Canonical operational runbook — v2.7 (v2.7: STEP 7 front-door check, FRONTDOOR-RESOLVE-1)
+**Status:** Canonical operational runbook — v2.8 (v2.8: ONE-TIME Documents Amendment A3 cut-over, with Amendment A4)
 **Scope:** Planned-window deploys to the single prod box (`/opt/aramo`), build-on-box model
 **Operating model:** `origin/main` = continuously integrated; production = deliberately released on
 planned windows. The box is NOT expected to track every head — deploy a *known* commit in a managed
@@ -10,6 +10,19 @@ window.
 *[v2.1 INVERSION, per PO ruling: the repo-tracked file is now the source of truth — matching the six
 sibling runbooks already in `doc/runbooks/`. OneDrive is the mirror. This reverses v2.0's
 declaration.]*
+
+**Changelog v2.7 → v2.8** (2026-12-14, Documents Amendment A3)
+- **ONE-TIME: Documents Amendment A3 cut-over** section added: write freeze by stopping the document
+  writers, snapshot, new `.env` keys, migrate + per-schema roles, the copy job
+  (`npm run documents:a3-cutover`: inventory, dry run, copy, verify with VALIDATE CONSTRAINT),
+  the ATS ↔ Sign credentials and public-v1 webhook, the start order (org-service first), smoke,
+  the separately authorized delete, and rollback.
+- **Documents Amendment A4** (same window, same v2.8): the copy job also archives every Sign-group
+  row into `sign."LegacyRenderRecord"` and copies every Sign-group file into the Sign bucket (A4
+  v1.1, A4-3a: an enveloped document's previews and other files too, not only the never-enveloped
+  render PDFs; a purged envelope's files are counted, never copied); A3-5 records
+  `sign_group_archive`, verify adds `sign_group_archived` and `sign_legacy_render_objects`, A3-8
+  checks the archive counts, and A3-9's delete needs a version 3 verify record (refusals `RECORD_VERSION`, `SIGN_GROUP_NOT_ARCHIVED`, `STALE_ARCHIVE`).
 
 **Changelog v2.5 → v2.6** (2026-11-01, Sign production operations)
 - **Per-service database logins (CP-10 / Sign Domain Isolation LC-4).** Every application service connects
@@ -483,6 +496,236 @@ authorization.
    The audit table and the role are additive and can stay. The org-service branding route is
    additive and can stay; the prior ats image reads branding in-process (its own login still reads
    identity).
+
+## ONE-TIME: Documents Amendment A3 cut-over (A2 + A3, one window)
+
+Governing: `Aramo-Documents-Service-Amendment-A3-Complete-Separation-v1_0-LOCKED` A3-6 (D-1 to D-6),
+as amended by `Aramo-Documents-Service-Amendment-A4-Sign-Render-History-Moves-Into-Sign-v1_1-LOCKED`
+(A4: the Sign group's rows are archived whole into `sign."LegacyRenderRecord"` (migration
+`20261214190000_sign_a4_legacy_render_record`) and every Sign-group file (A4-3a: any role, enveloped
+or not, except a file of an envelope Sign's retention already purged) is copied
+into the Sign bucket under `tenants/<tenant>/legacy-renders/<document>/<artifact>`, before anything
+is deleted).
+The release that carries A2 and A3-1 to A3-9 moves the ATS's document rows into `ats_documents`,
+every Sign envelope file into the Sign bucket (CORE_REF → OWNED), and the template assets into
+documents-service's own bucket, with **one copy job**, `npm run documents:a3-cutover`
+(`tools/documents-a3-cutover/`). **Separate PO authorizations:** the window (steps 1 to 9) and,
+later, the delete (step 11, naming the verify record's `run_id`).
+
+**Why one window, in this order.** The new migrations and the new images cannot run next to the old
+images: `20261214180000_sign_a3_owned_only` refuses every new CORE_REF row (the old ATS send path
+creates them), the A3-5 role script removes `aramo_ats_rw`'s, `aramo_auth_rw`'s and
+`aramo_platform_rw`'s access to `documents` (the old ats-service and platform-admin read it), and
+any document the old ATS writes after the copy would never reach `ats_documents`. So the document
+writers stop **before** the migration and only the new images start after the verify. The old
+images are never started against the migrated database (rollback below says how to go back).
+
+### A3-0. Before the window (no outage)
+1. **Terraform, from the Mac (PO; never from the box):** in `infrastructure-lightsail/`, apply
+   `documents-bucket.tf` (bucket `aramo-prod-documents-use1`, its KMS key, IAM user
+   `aramo-documents-prod`) and confirm `sign-artifacts.tf` is applied (bucket
+   `aramo-prod-sign-artifacts-use1`, IAM user `aramo-sign-prod`). Create the access keys out-of-band
+   (`aws iam create-access-key --user-name aramo-documents-prod`, and `aramo-sign-prod` if it has
+   none); the secrets never enter Terraform state.
+2. **S3 versioning confirmed** on all three buckets (from the Mac):
+   `aws s3api get-bucket-versioning --bucket <bucket>` → `"Status": "Enabled"` for
+   `aramo-prod-resumes-use1` (the ATS bucket), `aramo-prod-documents-use1` and
+   `aramo-prod-sign-artifacts-use1`. Any other answer: **STOP**.
+3. PRE-FLIGHT, STEP 1 (land TARGET_SHA), pin the rollback floor (all images), then STEP 5: build
+   **every** image (`deploy/build-images.sh "$AUTHORIZED_SHA"`; ats-service, documents-service,
+   org-service, sign-service, platform-admin and nginx all change in this release).
+
+### A3-1. Write freeze (outage starts)
+There is no maintenance flag for document writes; the freeze is stopping every writer of
+`documents`, `ats_documents` and the Sign document rows:
+```
+docker stop aramo-prod-ats-service aramo-prod-talent-intake-worker aramo-prod-sign aramo-prod-documents
+```
+nginx stays up (those hosts answer 502 during the window). org-service, auth-service and
+platform-admin keep running (they write no document row). **GATE:** `docker ps` shows the four
+containers stopped.
+
+### A3-2. Database snapshot
+STEP 2 (encrypted backup, `--label "pre-a3-${TARGET_SHA:0:8}"`) **after** the freeze, so the snapshot
+is the exact pre-copy state, plus the encrypted `.env` snapshot. Record the `run_id`. **GATE:** as STEP 2.
+
+### A3-3. New environment (`.env`; never print values)
+Add or set: `DOCUMENTS_BUCKET` (= `aramo-prod-documents-use1`), `DOCUMENTS_AWS_ACCESS_KEY_ID` /
+`DOCUMENTS_AWS_SECRET_ACCESS_KEY` (aramo-documents-prod), `SIGN_ARTIFACT_BUCKET`
+(= `aramo-prod-sign-artifacts-use1`), `SIGN_ARTIFACT_AWS_ACCESS_KEY_ID` /
+`SIGN_ARTIFACT_AWS_SECRET_ACCESS_KEY` (aramo-sign-prod), `ATS_PRIVACY_S2S_SIGNING_SECRET`
+(`openssl rand -base64 48`). Remove the retired `DOCUMENTS_API_URL`, `SIGN_WEBHOOK_TARGET_URL` and
+`SIGN_ATS_TRANSPORT`. Check by key name only:
+```
+grep -c '^DOCUMENTS_BUCKET=.\|^DOCUMENTS_AWS_ACCESS_KEY_ID=.\|^DOCUMENTS_AWS_SECRET_ACCESS_KEY=.\|^SIGN_ARTIFACT_BUCKET=.\|^SIGN_ARTIFACT_AWS_ACCESS_KEY_ID=.\|^SIGN_ARTIFACT_AWS_SECRET_ACCESS_KEY=.\|^ATS_PRIVACY_S2S_SIGNING_SECRET=.' .env   # → 7
+grep -c '^DOCUMENTS_API_URL=\|^SIGN_WEBHOOK_TARGET_URL=\|^SIGN_ATS_TRANSPORT=' .env                                        # → 0
+```
+Compose refuses every command while `DOCUMENTS_BUCKET` or the `DOCUMENTS_AWS_*` pair is unset
+(required interpolations), so this step comes before any `docker compose` call below.
+
+### A3-4. Migrate + per-schema roles
+STEP 3: `bash deploy/migrate-prod.sh`. It applies `20261214160000_ats_documents_init`,
+`20261214170000_documents_a3_templates_only`, `20261214180000_sign_a3_owned_only`,
+`20261214190000_sign_a4_legacy_render_record` (A4) and the other
+pending migrations of the release, then re-runs `deploy/db-roles/aramo-domain-roles.sql` as the owner.
+**GATE:** zero pending and `[migrate] OK — per-domain role grants converged (postcondition passed).`
+(A3-5: `aramo_ats_rw` reaches `ats_documents` and not `documents`; `aramo_documents_rw` only
+`documents`; `aramo_auth_rw` and `aramo_platform_rw` neither; A4: only `aramo_sign_rw` reaches
+`sign."LegacyRenderRecord"`.) On ERROR: **STOP**, rollback (a).
+
+### A3-5. The copy job: inventory → dry run → copy → verify
+It runs on the box like the other ops tools (node container on the compose network, the mounted
+repo's `node_modules`) as the **owner login** (`POSTGRES_*`): it reads `documents`, writes
+`ats_documents`, `sign`, `signature_routing` and reads `consent` / `subscription`, which no service
+login may do (A3-5). Each bucket is reached with its own service's principal (the ATS bucket with the
+box `AWS_*` pair, the documents bucket with `DOCUMENTS_AWS_*`, the Sign bucket with
+`SIGN_ARTIFACT_AWS_*`), so the job needs no cross-bucket grant. Outputs go to a root-only directory:
+```
+cd /opt/aramo && set -a && . ./.env && set +a
+sudo install -d -m 0700 /var/backups/aramo-a3
+DBURL="postgresql://${POSTGRES_USER:-aramo}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-aramo}"
+a3() { sudo docker run --rm --network aramo-singlebox_default -v /opt/aramo:/repo -w /repo -v /var/backups/aramo-a3:/out \
+  -e DATABASE_URL="$DBURL" -e AWS_REGION="$AWS_REGION" \
+  -e S3_RESUME_BUCKET="$S3_RESUME_BUCKET" -e AWS_ACCESS_KEY_ID="$AWS_ACCESS_KEY_ID" -e AWS_SECRET_ACCESS_KEY="$AWS_SECRET_ACCESS_KEY" \
+  -e DOCUMENTS_BUCKET="$DOCUMENTS_BUCKET" -e DOCUMENTS_AWS_ACCESS_KEY_ID="$DOCUMENTS_AWS_ACCESS_KEY_ID" -e DOCUMENTS_AWS_SECRET_ACCESS_KEY="$DOCUMENTS_AWS_SECRET_ACCESS_KEY" \
+  -e SIGN_ARTIFACT_BUCKET="$SIGN_ARTIFACT_BUCKET" -e SIGN_ARTIFACT_AWS_ACCESS_KEY_ID="$SIGN_ARTIFACT_AWS_ACCESS_KEY_ID" -e SIGN_ARTIFACT_AWS_SECRET_ACCESS_KEY="$SIGN_ARTIFACT_AWS_SECRET_ACCESS_KEY" \
+  ${DOCUMENTS_A3_DELETE_AUTHORIZED:+-e DOCUMENTS_A3_DELETE_AUTHORIZED="$DOCUMENTS_A3_DELETE_AUTHORIZED"} \
+  node:22-bookworm npm run -s documents:a3-cutover -- "$@"; }
+a3 --inventory --out /out/inventory.json      # read-only
+a3 --dry-run   --out /out/dry-run.json        # the whole row copy, then ROLLBACK; prints the object plan
+a3 --copy      --out /out/copy.json           # exit 1 = some item failed; re-running is safe
+a3 --verify    --record /out/verify-record.json --out /out/verify.json
+```
+**GATES:**
+- `--inventory`: `conflicts` = `[]` and `erased_talent_refs` = 0 (else **STOP**: the copy refuses;
+  report to the Lead). Record the per-class table counts, `sign_envelope_documents`
+  (`core_ref_by_origin`, `legacy_owned`, `by_action`), `routes_missing`,
+  `source_artifact_conversions_pending`, `destination` objects/bytes and
+  `capacity_refs_on_legacy_keys` (reported only: those storage-allocation rows keep their old
+  `sign:object:esign/source/…` ref). Any `UNRESOLVED_*` action, or
+  `source_artifact_conversions_unresolved` > 0: **STOP** and report (the copy cannot convert those rows).
+  A4: record `sign_group_archive` (`rows` per table, `rows_total`, `already_archived`, `to_write`,
+  `legacy_render_objects`, `legacy_render_bytes`, and A4-3a's `legacy_render_objects_enveloped` and
+  `legacy_render_purged_no_copy`); on a first run `already_archived` = 0.
+- `--dry-run`: `rolled_back: true`, `failures` only the `UNRESOLVED_*` items already accepted, and the
+  inserted counts equal the inventory's ATS counts. A4: `archive_rows_inserted` per table equals the
+  inventory's `sign_group_archive.rows`, and the `object_plan` lists `legacy_render_objects` items of
+  kind `sign_legacy_render`.
+- `--copy`: exit 0 and `failures` = `[]`. On exit 1, read `failures` (`sha_mismatch` / `source_missing`
+  rows are NOT converted), fix nothing by hand: report, then re-run `--copy` after the ruling.
+  A4: `archive_rows_inserted` + `archive_rows_already_present` per table = `sign_group_archive.rows`;
+  `legacy_renders` shows only `copied` / `skipped_same_sha` (a `sign_legacy_render` failure is
+  reported like any other).
+- `--verify`: exit 0, `passed: true`. Every check is listed: `rows:<table>` (count + ordered md5 of
+  every column, `documents` vs `ats_documents`), `document_type_keys`, `sign_core_ref_rows` = 0,
+  `sign_legacy_keys` = 0, `sign_owned_tenants_keys` = 0, `sign_objects_sha256` (every Sign source
+  downloaded and hashed; a purged envelope's bytes are expected absent and counted
+  `purged_absent`), `template_assets_sha256`, `source_artifact_conversions_pending` = 0,
+  `routes_missing` = 0, A4's `sign_group_archived` (every Sign-group row has its archive row with
+  the same md5; per-table detail) and `sign_legacy_render_objects` (every Sign-group file's
+  Sign copy present with the source's sha256; detail `checked`, `enveloped`, `purged_no_copy`, `bad`), and last `validate_owned_only_constraint`: the job runs
+  `ALTER TABLE "sign"."EnvelopeDocument" VALIDATE CONSTRAINT "EnvelopeDocument_owned_only_check"`
+  itself once every other check passed (the in-Postgres proof that no CORE_REF row is left; if it
+  must be re-run by hand, that is the exact statement, as the owner). Keep `verify-record.json`
+  (0600): its `run_id` is what the delete authorization names. The record is `version` 3 and carries
+  `archive_digest` (A4); `verify.json` prints it.
+
+### A3-6. ATS ↔ Sign credentials (new sign-service image, database migrated)
+```
+set -a && . ./.env && set +a
+docker compose -p aramo-singlebox -f docker-compose.prod.yml run --rm --no-deps sign-service \
+  node dist/apps/sign-service/src/app/integrations/sign-integration.command.js first-party-credential aramo-ats   # only if SIGN_ATS_CLIENT_ID/SECRET are not set yet
+docker compose -p aramo-singlebox -f docker-compose.prod.yml run --rm --no-deps sign-service \
+  node dist/apps/sign-service/src/app/integrations/sign-integration.command.js first-party-webhook aramo-ats \
+  http://ats-service:3000/v1/integrations/sign/webhooks \
+  sign.envelope.executed.v1,sign.envelope.declined.v1,sign.envelope.voided.v1,sign.envelope.expired.v1,sign.envelope.purge.v1
+```
+Each secret is printed once: put them straight into `.env` as `SIGN_ATS_CLIENT_ID` /
+`SIGN_ATS_CLIENT_SECRET` and `SIGN_EVENTS_SUBSCRIPTION_SECRET` (encrypted `.env` snapshot first).
+The new subscription is public-v1 to the A3-4 receiver. Read-only check of the older aramo-ats
+subscriptions (`SELECT id, target_url, payload_version, status FROM sign."SignWebhookSubscription"
+WHERE application_id = (SELECT id FROM sign."SignApplication" WHERE key = 'aramo-ats')`); an ACTIVE
+one that still targets the retired `…/v1/integrations/sign/events` receiver is set
+`status = 'DISABLED', disabled_reason = 'ADMIN'` (PO decision, recorded in the window report).
+**GATE:** `grep -c '^SIGN_ATS_CLIENT_ID=.\|^SIGN_ATS_CLIENT_SECRET=.\|^SIGN_EVENTS_SUBSCRIPTION_SECRET=.' .env` → 3.
+
+### A3-7. Start the new services (in this order)
+```
+set -a && . ./.env && set +a
+C="docker compose -p aramo-singlebox -f docker-compose.prod.yml"
+$C up -d --no-deps --no-build --force-recreate org-service          # FIRST: the A3-9 / A1 org routes
+# wait for healthy, then:
+$C up -d --no-deps --no-build --force-recreate documents-service
+$C up -d --no-deps --no-build --force-recreate sign-service
+$C up -d --no-deps --no-build --force-recreate ats-service talent-intake-worker
+$C up -d --no-deps --no-build --force-recreate platform-admin
+$C up -d --no-deps --no-build --force-recreate nginx && docker exec aramo-prod-nginx nginx -s reload
+```
+org-service goes first: documents-service, ats-service and sign-service call its new routes (user
+display names, tenant status, audit events, branding) and fail closed until it serves them.
+sign-service goes before nginx (the nginx ⊥ sign-service coupling). Then STEP 7 and STEP 8 for all
+seven containers.
+
+### A3-8. Smoke (the change proven)
+- a Sign sender opens an **old** envelope's document (a converted CORE_REF one and a legacy OWNED
+  one): it is served from the Sign bucket;
+- a Sign sender sends a new upload, and uses a template (A2: Sign fills it);
+- an ATS RTR is sent through Aramo Sign (public API) and its executed copy comes back (webhook →
+  `ats_documents`), including for an envelope sent before the window;
+- Templates: an Org Home owner previews a template with a logo (documents bucket);
+- platform-admin privacy inspector shows a person's document legal holds (A3-5 ATS privacy API).
+- A4 archive (read-only, as the owner): `SELECT legacy_table, count(*) FROM sign."LegacyRenderRecord"
+  GROUP BY 1` equals the inventory's `sign_group_archive.rows` per table, and
+  `SELECT count(*) FROM sign."LegacyRenderRecord" WHERE sign_object_key IS NOT NULL` equals its
+  `legacy_render_objects` (A4-3a: the enveloped documents' files included). No UI or API reads the archive (A4 D-3).
+
+**Rollback decision point** (end of A3-8). Outage ends here.
+
+### A3-9. Delete (later; its own PO authorization naming the verify record's `run_id`)
+1. From the Mac: `terraform apply -var a3_cutover_ats_delete_enabled=true` in
+   `infrastructure-lightsail/` (lets the ATS principal write delete markers under `documents/*` and
+   `esign/source/*` of the ATS bucket; `DeleteObjectVersion` stays denied, so every delete is
+   recoverable from the bucket's versions).
+2. On the box: `DOCUMENTS_A3_DELETE_AUTHORIZED=<run_id> a3 --delete --record /out/verify-record.json --out /out/delete.json`.
+   It refuses (nothing changed) without a passed, untampered record, when the live `documents`
+   rows or the Sign state differ from the verified ones (`STALE_INVENTORY`: run `--verify` again), or
+   without the authorization. A4: it also refuses a verify record that is not `version` 3
+   (`RECORD_VERSION`: run `--verify` again), one whose `sign_group_archived` or
+   `sign_legacy_render_objects` check did not pass (`SIGN_GROUP_NOT_ARCHIVED`), and, re-checked under
+   the lock, any Sign-group row without its identical archive row (`SIGN_GROUP_NOT_ARCHIVED`) or an
+   archive that changed since the verify, e.g. by a Sign erasure or purge (`STALE_ARCHIVE`: run
+   `--verify` again). In one transaction it locks the 10 tables and `sign."LegacyRenderRecord"`, re-checks, deletes every row
+   of `Document`, `DocumentRevision`, `DocumentArtifact`, `DocumentEvent`, `DocumentAssociation`,
+   `DocumentRequirement`, `DocumentPacket`, `DocumentPacketItem`, `IdempotencyKey` and `OutboxEvent`
+   in `documents` and asserts they are empty. `DocumentEvent`'s append-only rule admits deletes only
+   under the S2 erasure authorization, so the transaction disables `document_event_append_only` for
+   itself only, re-enables it and asserts it is enabled before COMMIT (the SX-0 precedent). Then it
+   deletes the moved objects from the ATS bucket: the template assets it copied, the legacy
+   `esign/source/` sources whose Sign copy is present with the verified hash, and (A4 / A4-3a, reason
+   `SIGN_LEGACY_RENDER`) every Sign-group file only after its Sign copy's sha256 is verified
+   (downloaded and hashed when the object carries none); a file of an envelope Sign's retention had
+   already purged (reason `SIGN_PURGED`) has no copy by design and is deleted as A3 did.
+   **ATS-class artifacts stay in the ATS bucket under the same key** (A3-1). An interrupted run is
+   re-run with the same command: it resumes the object half only.
+3. From the Mac: `terraform apply` with `a3_cutover_ats_delete_enabled=false` (the default).
+**GATE:** exit 0, `skipped` = `[]`; `SELECT count(*)` of each of the 10 tables in `documents` = 0;
+`document_event_append_only` has `tgenabled = 'O'`.
+
+### Rollback
+- **(a) Before A3-7 (no new service started):** stop here, restore the STEP-2 snapshot (A3-2) into the
+  database per `RUNBOOK-backups.md` §8, restore the `.env` snapshot, `git checkout` the previous SHA
+  and start the previous images (`rollback-pre-…` tags). Objects the copy wrote into the Sign and
+  documents buckets are unused by the old images and can stay.
+- **(b) After A3-7, before A3-9:** the `documents` rows and ATS-bucket objects are untouched, but the
+  old images do NOT run on the migrated database as it is (owned-only check, A3-5 roles). Restore the
+  STEP-2 snapshot as in (a). ATS document writes and Sign sends made by the new services since A3-7
+  are lost by that restore: decide at the A3-8 decision point, before users write.
+- **(c) After A3-9:** restore the snapshot (as in (a)); the deleted objects come back by removing
+  their delete markers (the buckets are versioned).
+
+### Evidence (to `Aramo/documents`, never `Aramo/locked`)
+`inventory.json`, `dry-run.json`, `copy.json`, `verify.json`, `verify-record.json` (and its
+`record_sha256`), `delete.json`, the backup `run_id`, the PO authorizations, the smoke results.
 
 ## ROLLBACK (if STEP 7 shows recreated services crash-looping and they won't recover)
 

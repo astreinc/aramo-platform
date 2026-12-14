@@ -78,7 +78,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('ES-1 envelope lif
       tenant_id: TENANT, subject: 'Agreement', execution_mode: n > 1 ? 'MULTI_SIGNATURE' : 'SINGLE_SIGNATURE', created_by: ACTOR,
     });
     const doc = await repo.addDocument({
-      tenant_id: TENANT, envelope_id: env.id, document_ref: randomUUID(), document_revision_ref: randomUUID(),
+      tenant_id: TENANT, envelope_id: env.id, source_object_key: randomUUID(),
       title: 'agreement.pdf', source_sha256: 'abc', ordinal: 1,
     });
     const fields: { signerId: string; fieldId: string }[] = [];

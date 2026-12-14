@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, HttpStatus, Inject, Param, ParseUUIDPipe, Post, Query, UseGuards } from '@nestjs/common';
 import { AramoError, RequestId } from '@aramo/common';
 import { AuthContext, JwtAuthGuard, type AuthContextType } from '@aramo/auth';
 import { RequireScopes, RolesGuard } from '@aramo/authorization';
@@ -16,12 +16,14 @@ import {
   privacyDeletionExecutionEnabled,
   privacyEmailKeyAvailable,
   type PrivacyActor,
+  type AtsDocumentLegalHoldReader,
   type IdentityDependencyReport,
   type PrivacyChannel,
   type PrivacyRequestRecord,
 } from '@aramo/identity';
 import { SignPrivacyRepository } from '@aramo/sign';
 
+import { ATS_DOCUMENT_LEGAL_HOLD_READER } from './ats-document-legal-hold.client.js';
 import { AssignPrivacyRequestDto, PrivacyNoteDto, RecordPrivacyRequestDto, ReferPrivacyRequestDto } from './dto/privacy-request.request.dto.js';
 
 // Aramo-Sign-Mobile-Amendment-M-A7 §3.1 — the Aramo privacy team's queue (operator
@@ -87,6 +89,9 @@ export class PlatformPrivacyRequestsController {
     private readonly subjects: PrivacySubjectService,
     private readonly sign: SignPrivacyRepository,
     private readonly inspector: IdentityDependencyInspector,
+    // Documents Amendment A3-5 (LOCKED) — the ATS privacy read API client: the inspector's ATS document
+    // legal-hold count comes only through it (platform-admin reads no ATS or documents table).
+    @Inject(ATS_DOCUMENT_LEGAL_HOLD_READER) private readonly atsLegalHolds: AtsDocumentLegalHoldReader,
   ) {}
 
   @Get()
@@ -194,7 +199,10 @@ export class PlatformPrivacyRequestsController {
     if (!(ctx.tenant_kind === 'PERSONAL' && ctx.role_keys.includes('tenant_owner'))) return { path: 'member', reasons, dependencies: [], unknown_sources: [], execution_enabled };
     let report: IdentityDependencyReport;
     try {
-      report = await this.inspector.inspect(ctx.user_id, ctx.tenant_id, { scope: 'sign' });
+      // The preview applies the rules execution applies: sign-service executes with the 'sign' scope, so
+      // the ATS document check is not part of it (F-P4-1). The ATS privacy read API client goes with
+      // every inspection (the 'platform' scope requires it; the 'sign' scope never calls it) (A3-5).
+      report = await this.inspector.inspect(ctx.user_id, ctx.tenant_id, { scope: 'sign', ats_document_legal_holds: this.atsLegalHolds });
     } catch {
       // A source that cannot be read is reported, never fails the preview; the path shown
       // is the one that deletes the most.

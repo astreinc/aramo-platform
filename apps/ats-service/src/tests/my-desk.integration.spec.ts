@@ -9,7 +9,7 @@ import {
   PostgreSqlContainer,
   type StartedPostgreSqlContainer,
 } from '@testcontainers/postgresql';
-import { ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
+import { ARAMO_POSTGRES_TEST_IMAGE, resolveAtsDocumentsMigrations } from '@aramo/common';
 import cookieParser from 'cookie-parser';
 import {
   SignJWT,
@@ -83,6 +83,9 @@ const MIGRATION_FILES: string[] = [
   // onModuleInit scan (a background job) finds its table and does not raise an
   // unrelated unhandled rejection during the run.
   ...migrationsFor('conversation-intelligence'),
+  // Documents Amendment A3-1 — the ATS's own document tables (ats_documents), from the ONE shared set
+  // (the consent migrations are applied above).
+  ...resolveAtsDocumentsMigrations(ROOT, { consent: false }),
 ];
 
 // DDL splitter that skips ';' inside -- line comments, $$ bodies, AND

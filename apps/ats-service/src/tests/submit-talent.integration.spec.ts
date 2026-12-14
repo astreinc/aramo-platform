@@ -7,7 +7,7 @@ import {
   PostgreSqlContainer,
   type StartedPostgreSqlContainer,
 } from '@testcontainers/postgresql';
-import { ARAMO_POSTGRES_TEST_IMAGE, TALENT_EVIDENCE_LATE_COLUMN_MIGRATIONS } from '@aramo/common';
+import { ARAMO_POSTGRES_TEST_IMAGE, TALENT_EVIDENCE_LATE_COLUMN_MIGRATIONS, resolveAtsDocumentsMigrations } from '@aramo/common';
 import { Client } from 'pg';
 import { PrismaService } from '@aramo/submittal-eligibility';
 import { CommunicationsRepository, CommunicationsPrismaService } from '@aramo/communications';
@@ -16,7 +16,8 @@ import {
   DocumentsRepository,
   DocumentIdempotencyService,
   PrismaService as DocumentsPrismaService,
-} from '@aramo/documents';
+  RIGHT_TO_REPRESENT_DOCUMENT_TYPE,
+} from '@aramo/ats-documents';
 // CSP PR-3 — the REAL client-submittal-policy service over the same policy_store DB.
 import { ClientSubmittalPolicyService, checksumDefinition } from '@aramo/client-submittal-policy';
 
@@ -158,7 +159,11 @@ const MIGRATIONS = [
   'libs/documents/prisma/migrations/20260921180000_init_documents_model/migration.sql',
   'libs/documents/prisma/migrations/20260922130000_doc2_templates_rendering_requirements/migration.sql',
   'libs/documents/prisma/migrations/20260923170000_doc5_seed_rtr_document_type/migration.sql',
-].map(mig);
+]
+  .map(mig)
+  // Documents Amendment A3-1 — the gate reads the ATS's own document tables (ats_documents); they
+  // and their consent prerequisites come from the ONE shared set.
+  .concat(resolveAtsDocumentsMigrations(ROOT));
 
 const TI1DD_EDITION = randomUUID();
 const logger = { log: () => undefined, error: () => undefined, warn: () => undefined } as never;
@@ -1192,14 +1197,14 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
     async function seedExecutedRtr(t: string, req: string, talent: string): Promise<void> {
       const docId = randomUUID();
       await sql.query(
-        `INSERT INTO documents."Document"
-           (id, tenant_id, document_type_id, title, status, execution_mode, source_kind, created_by, executed_at)
-         VALUES ($1,$2,$3,'RTR','EXECUTED','SINGLE_SIGNATURE','TEMPLATE_GENERATED',$4,now())`,
-        [docId, t, RIGHT_TO_REPRESENT_TYPE_ID, randomUUID()],
+        `INSERT INTO ats_documents."Document"
+           (id, tenant_id, document_type_id, document_type_key, document_type_name, title, status, execution_mode, source_kind, created_by, executed_at)
+         VALUES ($1,$2,$3,$5,$6,'RTR','EXECUTED','SINGLE_SIGNATURE','TEMPLATE_GENERATED',$4,now())`,
+        [docId, t, RIGHT_TO_REPRESENT_TYPE_ID, randomUUID(), RIGHT_TO_REPRESENT_DOCUMENT_TYPE.key, RIGHT_TO_REPRESENT_DOCUMENT_TYPE.name],
       );
       for (const [rtype, rid, rel] of [['REQUISITION', req, 'REGARDING'], ['TALENT', talent, 'SUBJECT']] as const) {
         await sql.query(
-          `INSERT INTO documents."DocumentAssociation" (id, tenant_id, document_id, resource_type, resource_id, relationship, created_by)
+          `INSERT INTO ats_documents."DocumentAssociation" (id, tenant_id, document_id, resource_type, resource_id, relationship, created_by)
            VALUES ($1,$2,$3,$4,$5,$6,$7)`,
           [randomUUID(), t, docId, rtype, rid, rel, randomUUID()],
         );

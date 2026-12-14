@@ -2,7 +2,8 @@ import { signOrgServiceRequest } from './org-s2s.js';
 
 // Aramo-Documents-Service-Amendment-A1-Template-And-Org-Contracts-v1_0-LOCKED A1-3 — the
 // organization-branding contract. org-service owns tenant identity and branding; a product that
-// fills a template (the ATS for an RTR, documents-service for template authoring and previews)
+// fills a template (the ATS for an RTR, Aramo Sign for its own templates — Amendment A2-5 —,
+// documents-service for template authoring and previews)
 // reads a tenant's branding ONLY through this private read, never from identity tables.
 //
 //   GET /internal/org/tenants/branding?tenant_id=<uuid>   (aramo-org-s2s-v1, private network only)
@@ -14,7 +15,7 @@ import { signOrgServiceRequest } from './org-s2s.js';
 // always read). An unknown tenant answers 404 NOT_FOUND (details.reason tenant_not_found), which a
 // caller reads as "no branding on record" — exactly what the old in-process read returned (null).
 //
-// Pact consumers `ats-org-branding` and `documents-org-branding` pin this shape; verified by
+// Pact consumers `ats-org-branding`, `documents-org-branding` and `sign-org-branding` pin this shape; verified by
 // pact/provider/src/verify-org.ts. A caller FAILS CLOSED (503 ORG_SERVICE_UNAVAILABLE) on an
 // unreachable, unconfigured or malformed answer.
 
@@ -52,7 +53,7 @@ const NULLABLE_STRING_FIELDS = [
   'owner_display_name',
 ] as const;
 
-/** Builds the signed branding read (the ATS / documents-service clients and the Pact consumers use this). */
+/** Builds the signed branding read (the ATS / Sign / documents-service clients and the Pact consumers use this). */
 export function buildOrgTenantBrandingRequest(input: {
   baseUrl: string;
   tenant_id: string;

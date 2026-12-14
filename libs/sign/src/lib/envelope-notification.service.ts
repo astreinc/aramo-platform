@@ -5,6 +5,7 @@ import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { PrismaService } from './prisma/prisma.service.js';
 import { signBaseUrl } from './sign-base-url.js';
 import { EsignRepository } from './esign.repository.js';
+import { isAtsEnvelope } from './sender-workspace.repository.js';
 import { generateSigningToken } from './signing-token.js';
 import {
   SIGNING_NOTIFICATION_PORT,
@@ -22,9 +23,9 @@ import { copyRecipients, currentTurnOf, isCopyRecipient, signingRecipients } fro
 //  - SIGNERS hear about completion (with a time-limited link to their signed copy),
 //    void, decline by another signer, and expiry.
 //  - The SENDER hears about completion, decline and expiry — only for envelopes
-//    authored in the Sign console (OWNED source). ATS-originated envelopes
-//    (CORE_REF) reach the recruiter through Core's own lifecycle handling, so ATS
-//    behaviour is unchanged.
+//    authored in Aramo Sign. ATS-originated envelopes (source_application 'aramo-ats',
+//    Documents Amendment A3-4) reach the recruiter through the ATS's own lifecycle
+//    handling, so ATS behaviour is unchanged.
 //  - Raw tokens and links are never logged.
 
 export const ENVELOPE_NOTIFICATION_SERVICE = 'ENVELOPE_NOTIFICATION_SERVICE';
@@ -234,9 +235,9 @@ export class EnvelopeNotificationService {
     env: EnvelopeFull,
     n: Pick<SigningNotification, 'kind' | 'reason' | 'signer_name' | 'signed_count' | 'signer_count' | 'next_signer_name' | 'verification_failure'>,
   ): Promise<void> {
-    // Sender notifications are a Sign-console feature (OWNED documents, or — DOC-TEMPLATE-
-    // LIB-1 T-5 — a console envelope started from a template, whose document is CORE_REF).
-    if (!env.documents.some((d) => d.source_mode === 'OWNED') && env.source_application !== 'aramo-sign') return;
+    // Sender notifications are a Sign feature: never for an ATS envelope (Documents
+    // Amendment A3-4 — recognised by its provenance now that its document is OWNED too).
+    if (isAtsEnvelope(env)) return;
     if (this.senders === undefined) return;
     const sender = await this.senders.findSender(env.tenant_id, env.created_by);
     if (sender === null) return;

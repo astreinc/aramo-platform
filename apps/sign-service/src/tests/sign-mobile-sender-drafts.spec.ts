@@ -9,6 +9,8 @@ import { envelopeEtag, senderHttp } from '../app/sender/envelope-contracts.js';
 import { SenderContextService } from '../app/sender/sender-context.service.js';
 import { SenderEnvelopeService } from '../app/sender/sender-envelope.service.js';
 
+import { orgDisplayNamesFrom } from './helpers/org-display-names.js';
+
 // Aramo Sign Mobile (W7) — sender draft contracts at unit level:
 //   D-W6-1  the document upload answers with the new revision and its ETag;
 //   D-W6-2  documents[].pages in the sender detail (stored, filled on first read);
@@ -205,7 +207,7 @@ describe('B-11 — user.identity_provider on the sender context', () => {
       findMembership: vi.fn(async () => null),
       findRoleKeysForMembership: vi.fn(async () => []),
     };
-    return new SenderContextService(tenants as never, identity as never, undefined, undefined, idps as never);
+    return new SenderContextService(tenants as never, identity as never, orgDisplayNamesFrom(identity), undefined, undefined, idps as never);
   }
   const policy = (enforced: boolean, pin: string | null) => async () => ({ enforced, pin });
 

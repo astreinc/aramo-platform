@@ -64,17 +64,17 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Aramo Sign launch
   };
   const savedEnv = { ...process.env };
 
-  // A SENT envelope; OWNED = authored in the Sign console, CORE_REF = from ATS.
+  // A SENT envelope; owned = authored in the Sign console, otherwise from the ATS ('aramo-ats').
+  // Documents Amendment A3-3 / A3-4 — every document is OWNED; an ATS envelope is recognised by its
+  // provenance. A console envelope started from a template ('aramo-sign') notifies the sender.
   async function sendEnvelope(opts: { signers: number; owned: boolean; consoleTemplate?: boolean }) {
-    // CORE_REF envelopes come from the ATS ('aramo-ats', as the native provider records);
-    // DOC-TEMPLATE-LIB-1 T-5 — a console CORE_REF envelope ('aramo-sign') notifies the sender.
     const env = await repo.createEnvelope({
       tenant_id: TENANT, subject: 'Master Services Agreement', execution_mode: opts.signers > 1 ? 'MULTI_SIGNATURE' : 'SINGLE_SIGNATURE', created_by: SENDER_USER,
       ...(opts.owned || opts.consoleTemplate === true ? {} : { source_application: 'aramo-ats' }),
     });
     const doc = opts.owned
       ? await repo.addDocument({ tenant_id: TENANT, envelope_id: env.id, source_mode: 'OWNED', source_object_key: `k/${env.id}`, content_type: 'application/pdf', byte_size: 10, title: 'msa.pdf', source_sha256: 'abc', ordinal: 1 })
-      : await repo.addDocument({ tenant_id: TENANT, envelope_id: env.id, document_ref: randomUUID(), document_revision_ref: randomUUID(), title: 'rtr.pdf', source_sha256: 'abc', ordinal: 1 });
+      : await repo.addDocument({ tenant_id: TENANT, envelope_id: env.id, source_object_key: randomUUID(), title: 'rtr.pdf', source_sha256: 'abc', ordinal: 1 });
     const signers = [];
     for (let i = 1; i <= opts.signers; i++) {
       const s = await repo.addSigner({ tenant_id: TENANT, envelope_id: env.id, email: `s${i}@x.test`, name: `Signer ${i}`, signing_order: i });
@@ -213,16 +213,16 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Aramo Sign launch
       expect(rows.every((r) => r.status === 'SENT')).toBe(true);
     });
 
-    it('an ATS-originated (CORE_REF) envelope does not email a sender — ATS behaviour unchanged', async () => {
+    it('an ATS-originated (aramo-ats) envelope does not email a sender — ATS behaviour unchanged', async () => {
       const e = await sendEnvelope({ signers: 1, owned: false });
       await signAll(e);
       expect(notifier.sent.filter((n) => n.audience === 'SENDER')).toHaveLength(0);
       expect(notifier.sent.filter((n) => n.kind === 'SIGNATURE_COMPLETED')).toHaveLength(1);
     });
 
-    // DOC-TEMPLATE-LIB-1 T-5 — a console envelope started from a template holds a CORE_REF
-    // document but is Sign-authored ('aramo-sign'): its sender is told like any console sender.
-    it('a console envelope started from a template (CORE_REF, aramo-sign) emails its sender', async () => {
+    // DOC-TEMPLATE-LIB-1 T-5 — a console envelope started from a template is Sign-authored
+    // ('aramo-sign'): its sender is told like any console sender.
+    it('a console envelope started from a template (aramo-sign) emails its sender', async () => {
       const e = await sendEnvelope({ signers: 1, owned: false, consoleTemplate: true });
       await signAll(e);
       expect(notifier.sent.filter((n) => n.audience === 'SENDER' && n.kind === 'SIGNATURE_COMPLETED').map((n) => n.to_email)).toEqual(['sender@acme.test']);

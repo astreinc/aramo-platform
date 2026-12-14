@@ -73,7 +73,7 @@ describe('publisher routing (R-4.3)', () => {
     expect(rows.find((r) => r.subscription_id === 'old')?.payload['tenant_id']).toBe(TENANT);
     expect(rows.find((r) => r.subscription_id === 'new')?.payload['type']).toBe('sign.envelope.executed.v1');
   });
-  it('a new event type is not sent to an old "all" subscriber, nor to the legacy ATS target', async () => {
+  it('a new event type is not sent to an old "all" subscriber, nor anywhere for an ATS envelope without a subscription (no legacy target — A3-4)', async () => {
     const enqueue = vi.fn(async () => undefined);
     const repo = { subscriptionsForEnvelope: vi.fn(async () => ({ envelope: { source_application: 'x', installation_id: 'inst' }, subscriptions: [sub({ payload_version: 'internal-v0' })] })), enqueue };
     await new HttpWebhookEventPublisher(repo as never).deliver(event('sign.recipient.signed.v1'));

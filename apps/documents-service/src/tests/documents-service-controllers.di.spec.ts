@@ -1,9 +1,10 @@
 import 'reflect-metadata';
-import { APP_FILTER, APP_INTERCEPTOR } from '@nestjs/core';
+import { APP_FILTER, APP_INTERCEPTOR, Reflector } from '@nestjs/core';
 import { METHOD_METADATA, PATH_METADATA } from '@nestjs/common/constants';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AramoExceptionFilter } from '@aramo/common';
+import { ORG_TENANT_STATUS_READER, OrgTenantStatusHttpClient } from '@aramo/documents-runtime';
 import { TenantWriteFreezeInterceptor } from '@aramo/identity';
 
 import { AppModule } from '../app/app.module.js';
@@ -16,6 +17,8 @@ import { AppModule } from '../app/app.module.js';
 
 // controller → number of route handlers (the moved surface: 10 controllers, 90 routes; plus, Documents-
 // Service Amendment A1-2, the approved-template contract: 1 controller, 2 private-network routes).
+// Amendment A2-6 — the Sign fill routes (POST …/esign/templates/:id/preview and /render) are removed:
+// DocumentsEsignTemplatesController keeps the list only (90 → 88 moved routes).
 const EXPECTED: Record<string, number> = {
   // admin host — platform JWT (33)
   PlatformDocumentTemplatesController: 19,
@@ -26,12 +29,14 @@ const EXPECTED: Record<string, number> = {
   DocumentTemplateLibraryController: 5,
   DocumentTemplatesController: 23,
   TenantFixedFormsController: 5,
-  // private network — aramo-sign-s2s-v1 (22)
-  DocumentsEsignTemplatesController: 3,
+  // private network — aramo-sign-s2s-v1 (20)
+  DocumentsEsignTemplatesController: 1,
   DocumentsEsignTemplateGalleryController: 3,
   DocumentsEsignTemplateStudioController: 16,
   // Amendment A1-2 — private network, aramo-documents-s2s-v1 / aramo-sign-s2s-v1 (2)
   ApprovedTemplateController: 2,
+  // Amendment A3-1 — the document-type read of the same contract (id → key / name), private network.
+  DocumentTypeContractController: 1,
 };
 
 type Graph = { container: { getModules(): Map<unknown, unknown> } };
@@ -86,15 +91,29 @@ describe('apps/documents-service AppModule — the moved template controllers, e
     expect(routeCount(c!.metatype)).toBe(n);
   });
 
-  it('92 routes in total (33 platform + 35 tenant core + 22 Sign S2S + 2 approved-template contract)', () => {
-    expect(controllers.reduce((sum, c) => sum + routeCount(c.metatype), 0)).toBe(92);
+  // Amendment A3-1 — + 1 document-type read on the same private contract (90 → 91).
+  it('91 routes in total (33 platform + 35 tenant core + 20 Sign S2S + 3 approved-template contract)', () => {
+    expect(controllers.reduce((sum, c) => sum + routeCount(c.metatype), 0)).toBe(91);
   });
 
   it('applies the same global request behaviour ats-service gave these routes', () => {
-    const providers = (Reflect.getMetadata('providers', AppModule) ?? []) as Array<{ provide?: unknown; useClass?: unknown }>;
+    const providers = (Reflect.getMetadata('providers', AppModule) ?? []) as Array<{
+      provide?: unknown;
+      useClass?: unknown;
+      useFactory?: (...a: unknown[]) => unknown;
+      inject?: unknown[];
+    }>;
     expect(providers.some((p) => p.provide === APP_FILTER && p.useClass === AramoExceptionFilter)).toBe(true);
     // The tenant write-freeze is the FIRST (and only) global interceptor, as it is first in ats-service.
+    // Documents Amendment A3 (LOCKED) A3-9 / D-8 — built over org-service's tenant-status contract
+    // (ORG_TENANT_STATUS_READER), never the identity TenantRepository.
     const interceptors = providers.filter((p) => p.provide === APP_INTERCEPTOR);
-    expect(interceptors.map((p) => p.useClass)).toEqual([TenantWriteFreezeInterceptor]);
+    expect(interceptors).toHaveLength(1);
+    expect(interceptors[0]?.inject).toEqual([ORG_TENANT_STATUS_READER, Reflector]);
+    expect(interceptors[0]?.useFactory?.({ findLifecycleById: async () => null }, new Reflector())).toBeInstanceOf(TenantWriteFreezeInterceptor);
+  });
+
+  it('A3-9 — the tenant-status reader the write freeze and the Sign template paths use is the org-service client', () => {
+    expect(moduleRef.get(ORG_TENANT_STATUS_READER)).toBeInstanceOf(OrgTenantStatusHttpClient);
   });
 });

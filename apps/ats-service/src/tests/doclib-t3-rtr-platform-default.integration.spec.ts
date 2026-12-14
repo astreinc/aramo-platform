@@ -1,17 +1,11 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
-import { AramoError, ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
-import {
-  DocumentsRepository,
-  RenderService,
-  TemplatesRepository,
-  DocumentIdempotencyService,
-  PrismaService as DocumentsPrismaService,
-  type DocumentStoragePort,
-} from '@aramo/documents';
+import { AramoError, ARAMO_POSTGRES_TEST_IMAGE, resolveDocumentsWithAtsDocumentsMigrations } from '@aramo/common';
+import { DocumentsRepository, RenderService, DocumentIdempotencyService, PrismaService as DocumentsPrismaService, type DocumentStoragePort } from '@aramo/ats-documents';
+import { PrismaService as TemplatesPrismaService, TemplatesRepository } from '@aramo/documents';
 import { PdfLibDocumentRenderingAdapter, type RenderModel } from '@aramo/documents-rendering';
 import { type SignatureProviderPort } from '@aramo/documents-contracts';
 import { type TalentRecordRepository } from '@aramo/talent-record';
@@ -39,8 +33,8 @@ import { inProcessOrgBranding, inProcessTemplateSource } from './helpers/templat
 //   (a) a tenant with its own selected RTR template renders ITS wording, byte-identical to
 //       the pre-T-3 render (no letterhead), and the logo is never fetched
 //   (b) a grandfathered (ORG-UX-1 T-A) tenant renders the Aramo default, pinned to the PLATFORM
-//       version, branded with the tenant's organisation name + logo captured at render into
-//       a per-render tenant TemplateAsset, and its provenance resolves owner-aware
+//       version, branded with the tenant's organisation name + its current profile logo (A2-2:
+//       read at render, no per-render TemplateAsset written), and its provenance resolves owner-aware
 //   (c) a grandfathered (ORG-UX-1 T-A) tenant without a profile logo renders the Aramo default byte-identical to the
 //       retired provisioning copy's output (same content, no letterhead)
 //   (d) the requisition's CLIENT company is consulted: a client selection wins
@@ -63,12 +57,10 @@ const PNG = Buffer.from(
 );
 const PNG_SHA = createHash('sha256').update(PNG).digest('hex');
 
+// Documents Amendment A3-1 — the documents schema + the ATS's ats_documents schema (with its consent
+// prerequisites), from the ONE shared set.
 function documentsMigrations(): string[] {
-  const dir = resolve(ROOT, 'libs/documents/prisma/migrations');
-  return readdirSync(dir)
-    .filter((n) => /^\d/.test(n))
-    .sort()
-    .map((n) => resolve(dir, n, 'migration.sql'));
+  return resolveDocumentsWithAtsDocumentsMigrations(ROOT);
 }
 
 async function expectCode(p: Promise<unknown>, code: string): Promise<void> {
@@ -190,7 +182,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       prisma = new DocumentsPrismaService(url);
       await prisma.$connect();
       docsRepo = new DocumentsRepository(prisma, new DocumentIdempotencyService(prisma));
-      templates = new TemplatesRepository(prisma);
+      templates = new TemplatesRepository(new TemplatesPrismaService(url));
 
       const storage = {
         putArtifact: async (i: { storage_key: string; body: Buffer | Uint8Array }) => {
@@ -279,9 +271,11 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       expect(model.letterhead).toEqual({ image_format: 'PNG', image_sha256: PNG_SHA, name: 'Acme Branding' });
       expect(JSON.stringify(model.blocks)).toContain(`This authorizes representation of ${TALENT_NAME}`);
       expect(fetcher).toHaveBeenCalledTimes(1);
-      // The per-render tenant TemplateAsset (the PLATFORM content carries none).
+      // Documents Amendment A2-2 (LOCKED): the approved-template call is read-only — the profile logo is
+      // read and returned, and NO per-render tenant TemplateAsset (or logo object) is written. The frozen
+      // revision records the logo by image_sha256 / format / name (asserted above), so the output is unchanged.
       const assets = await db.query(`SELECT asset_kind, sha256, created_by::text FROM "documents"."TemplateAsset" WHERE tenant_id = $1`, [tenant]);
-      expect(assets.rows).toEqual([{ asset_kind: 'LOGO', sha256: PNG_SHA, created_by: ACTOR }]);
+      expect(assets.rows).toEqual([]);
       // Branded output differs from the plain render (the letterhead is in the frozen bytes).
       expect(rev?.content_sha256).not.toBe(
         await plainSha(platformVersionId, DEFAULT_RTR_TEMPLATE_CONTENT_V1.title, [

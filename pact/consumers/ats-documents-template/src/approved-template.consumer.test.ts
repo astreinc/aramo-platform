@@ -10,6 +10,9 @@ import {
   DOCUMENTS_TEMPLATE_VERSIONS_PATH,
   buildApprovedTemplateRequest,
   buildTemplateVersionRequest,
+  buildDocumentTypeRequest,
+  DOCUMENTS_DOCUMENT_TYPES_PATH,
+  isDocumentTypeRefV1,
   documentsS2sBodyDigest,
   isApprovedTemplateResponseV1,
   isTemplateVersionProvenanceV1,
@@ -160,6 +163,29 @@ describe('ats-service → the approved-template contract (documents-service)', (
         const res = await fetch(req.url, { method: req.method, headers: req.headers });
         expect(res.status).toBe(200);
         expect(isTemplateVersionProvenanceV1(await res.json())).toBe(true);
+      });
+  });
+
+  // Aramo-Documents-Service-Amendment-A3-Complete-Separation-v1_0-LOCKED A3-1 — the document-type read
+  // (id → key / name) the ATS uses for a write that carries only a document_type_id (ats-documents
+  // DocumentTypeRefHttpClient, same builder). The RTR type is seeded by the documents migrations.
+  it('the key and name of a document type, by id', async () => {
+    const signed = buildDocumentTypeRequest({ baseUrl: 'http://documents-service:3006', document_type_id: RTR_TYPE, secret: SECRET, nowSec: nowSec() });
+    await provider
+      .addInteraction()
+      .given('an Aramo default template is resolvable for the tenant')
+      .uponReceiving('a document-type read from ats-service')
+      .withRequest('GET', `${DOCUMENTS_DOCUMENT_TYPES_PATH}/${RTR_TYPE}`, (b) => {
+        b.headers(headerMatchers(signed.headers, false));
+      })
+      .willRespondWith(200, (b) => {
+        b.jsonBody({ id: RTR_TYPE, key: 'RIGHT_TO_REPRESENT', name: like('Right to Represent') });
+      })
+      .executeTest(async (mock) => {
+        const req = buildDocumentTypeRequest({ baseUrl: mock.url, document_type_id: RTR_TYPE, secret: SECRET, nowSec: nowSec() });
+        const res = await fetch(req.url, { method: req.method, headers: req.headers });
+        expect(res.status).toBe(200);
+        expect(isDocumentTypeRefV1(await res.json())).toBe(true);
       });
   });
 });

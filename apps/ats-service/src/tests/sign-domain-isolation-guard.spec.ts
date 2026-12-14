@@ -30,6 +30,17 @@ const SQL_EXCEPTIONS: Record<string, string> = {
   'tools/sign-sx0-cleanup/sx0.lib.ts': 'Sign SX-0 clean-start tooling',
   'tools/sign-sx0-cleanup/sx0.fixture.ts': 'Sign SX-0 clean-start fixture',
   'tools/sign-sx0-cleanup/sx0.integration.spec.ts': 'Sign SX-0 clean-start proof',
+  // Documents Amendment A3-6 — the one operator cut-over job (owner login): converts Sign CORE_REF
+  // envelope documents to OWNED and rekeys legacy sources into the Sign bucket.
+  'tools/documents-a3-cutover/cutover.lib.ts': 'Documents A3-6 cut-over tooling (Sign CORE_REF to OWNED)',
+  'tools/documents-a3-cutover/cutover.pg.ts': 'Documents A3-6 cut-over tooling (Sign CORE_REF to OWNED)',
+  // Documents Amendment A4 v1.1 A4-3a — the entry also reads/writes the Sign group (legacy render records).
+  'tools/documents-a3-cutover/cutover.ts': 'Documents A3-6 / A4-3a cut-over tooling (Sign group copy and proof)',
+  'tools/documents-a3-cutover/cutover.spec.ts': 'Documents A3-6 / A4 cut-over tooling proof (fakes)',
+  // Documents Amendment A4-1 — the per-schema DB roles file grants sign."LegacyRenderRecord" to
+  // aramo_sign_rw only (every schema by design, like the backup tooling), and its static proof.
+  'deploy/db-roles/aramo-domain-roles.sql': 'per-schema DB role grants (every schema, by design)',
+  'apps/documents-service/src/tests/documents-db-roles.spec.ts': 'static proof of the DB role grants',
   // The sign-service Pact provider harness seeds Sign's own provider states.
   'pact/provider/src/verify-sign.ts': 'Sign provider verification harness',
   // Whole-database backup tooling (every schema, by design).

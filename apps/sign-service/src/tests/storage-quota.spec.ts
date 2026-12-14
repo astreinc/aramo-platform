@@ -64,7 +64,7 @@ describe('SenderEnvelopeService upload — storage reserved before the write', (
     await h.svc.upload(AUTH, 'e1', { filename: 'a.pdf', content_base64: h.content_base64 } as never, 'r');
     const [tenant, key, bytes] = h.storageGate.reserveUpload.mock.calls[0]!;
     expect(tenant).toBe('t1');
-    expect(key).toMatch(/^esign\/source\/t1\/e1\/[0-9a-f-]{36}$/);
+    expect(key).toMatch(/^tenants\/t1\/envelopes\/e1\/source\/[0-9a-f-]{36}$/); // A3-3: the Sign-bucket layout
     expect(bytes).toBeGreaterThan(0);
     expect(h.storage.putOwnedSource).toHaveBeenCalledWith(expect.objectContaining({ object_id: (key as string).split('/').at(-1) }));
   });

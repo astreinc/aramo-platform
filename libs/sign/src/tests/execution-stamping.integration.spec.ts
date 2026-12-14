@@ -68,7 +68,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('PX-V1 F2 executio
   it('stamps a filled SIGNATURE field onto the executed PDF at its coordinates', async () => {
     const env = await repo.createEnvelope({ tenant_id: TENANT, subject: 'Agreement', execution_mode: 'SINGLE_SIGNATURE', created_by: ACTOR });
     const doc = await repo.addDocument({
-      tenant_id: TENANT, envelope_id: env.id, document_ref: randomUUID(), document_revision_ref: randomUUID(),
+      tenant_id: TENANT, envelope_id: env.id, source_object_key: randomUUID(),
       title: 'agreement.pdf', source_sha256: 'seed', ordinal: 1,
     });
     const signer = await repo.addSigner({ tenant_id: TENANT, envelope_id: env.id, email: 'jane@x.com', name: 'Jane', signing_order: 1 });
@@ -110,7 +110,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('PX-V1 F2 executio
   it('M-A12: FIRST_NAME, LAST_NAME, EMAIL, COMPANY and TITLE are stamped as text', async () => {
     const env = await repo.createEnvelope({ tenant_id: TENANT, subject: 'Profile fields', execution_mode: 'SINGLE_SIGNATURE', created_by: ACTOR });
     const doc = await repo.addDocument({
-      tenant_id: TENANT, envelope_id: env.id, document_ref: randomUUID(), document_revision_ref: randomUUID(),
+      tenant_id: TENANT, envelope_id: env.id, source_object_key: randomUUID(),
       title: 'profile.pdf', source_sha256: 'seed', ordinal: 1,
     });
     const signer = await repo.addSigner({ tenant_id: TENANT, envelope_id: env.id, email: 'jane@x.com', name: 'Jane', signing_order: 1 });
@@ -145,7 +145,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('PX-V1 F2 executio
   it('stamps typed signatures in the Signed by frame with the ledger Signature ID, also in the certificate', async () => {
     const env = await repo.createEnvelope({ tenant_id: TENANT, subject: 'Agreement', execution_mode: 'SINGLE_SIGNATURE', created_by: ACTOR });
     const doc = await repo.addDocument({
-      tenant_id: TENANT, envelope_id: env.id, document_ref: randomUUID(), document_revision_ref: randomUUID(),
+      tenant_id: TENANT, envelope_id: env.id, source_object_key: randomUUID(),
       title: 'agreement.pdf', source_sha256: 'seed', ordinal: 1,
     });
     const signer = await repo.addSigner({ tenant_id: TENANT, envelope_id: env.id, email: 'jane@x.com', name: 'Jane', signing_order: 1 });
@@ -182,7 +182,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('PX-V1 F2 executio
   it('10 signers: every signature is stamped with its own Signature ID and the certificate lists every signer', async () => {
     const env = await repo.createEnvelope({ tenant_id: TENANT, subject: 'Ten party', execution_mode: 'MULTI_SIGNATURE', created_by: ACTOR });
     const doc = await repo.addDocument({
-      tenant_id: TENANT, envelope_id: env.id, document_ref: randomUUID(), document_revision_ref: randomUUID(),
+      tenant_id: TENANT, envelope_id: env.id, source_object_key: randomUUID(),
       title: 'ten.pdf', source_sha256: 'seed', ordinal: 1,
     });
     const ids: string[] = [];
@@ -231,7 +231,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('PX-V1 F2 executio
   it('M-A5: hosted signer gets the in-person line; a copy recipient is not listed as a signer', async () => {
     const HOST = randomUUID();
     const env = await repo.createEnvelope({ tenant_id: TENANT, subject: 'In person', execution_mode: 'SINGLE_SIGNATURE', created_by: ACTOR });
-    const doc = await repo.addDocument({ tenant_id: TENANT, envelope_id: env.id, document_ref: randomUUID(), document_revision_ref: randomUUID(), title: 'ip.pdf', source_sha256: 'seed', ordinal: 1 });
+    const doc = await repo.addDocument({ tenant_id: TENANT, envelope_id: env.id, source_object_key: randomUUID(), title: 'ip.pdf', source_sha256: 'seed', ordinal: 1 });
     const signerId = randomUUID();
     await prisma.signer.create({ data: { id: signerId, tenant_id: TENANT, envelope_id: env.id, email: null, name: 'Walk-in Signer', signing_order: 1, status: 'SIGNED', signed_at: new Date(), recipient_kind: 'IN_PERSON_SIGNER' } });
     await prisma.signer.create({ data: { id: randomUUID(), tenant_id: TENANT, envelope_id: env.id, email: 'copy.only@x.com', name: 'Copy Only', signing_order: 2, status: 'PENDING', recipient_kind: 'RECEIVES_COPY', copy_delivery: 'ON_COMPLETION' } });
@@ -264,7 +264,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('PX-V1 F2 executio
   it('stamps check boxes as vector MARKs (no "true" text) and lists their labels and states in the certificate', async () => {
     const env = await repo.createEnvelope({ tenant_id: TENANT, subject: 'Boxes', execution_mode: 'SINGLE_SIGNATURE', created_by: ACTOR });
     const doc = await repo.addDocument({
-      tenant_id: TENANT, envelope_id: env.id, document_ref: randomUUID(), document_revision_ref: randomUUID(),
+      tenant_id: TENANT, envelope_id: env.id, source_object_key: randomUUID(),
       title: 'boxes.pdf', source_sha256: 'seed', ordinal: 1,
     });
     const signer = await repo.addSigner({ tenant_id: TENANT, envelope_id: env.id, email: 'cb@x.com', name: 'Casey', signing_order: 1 });
@@ -336,7 +336,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('PX-V1 F2 executio
   it('P0-2: long signer text stays inside its box; a clipped field is recorded in the ledger', async () => {
     const env = await repo.createEnvelope({ tenant_id: TENANT, subject: 'Minutes', execution_mode: 'SINGLE_SIGNATURE', created_by: ACTOR });
     const doc = await repo.addDocument({
-      tenant_id: TENANT, envelope_id: env.id, document_ref: randomUUID(), document_revision_ref: randomUUID(),
+      tenant_id: TENANT, envelope_id: env.id, source_object_key: randomUUID(),
       title: 'minutes.pdf', source_sha256: 'seed', ordinal: 1,
     });
     const signer = await repo.addSigner({ tenant_id: TENANT, envelope_id: env.id, email: 'jane@x.com', name: 'Jane', signing_order: 1 });

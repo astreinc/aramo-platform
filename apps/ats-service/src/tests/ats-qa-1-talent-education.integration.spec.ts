@@ -9,7 +9,7 @@ import {
   PostgreSqlContainer,
   type StartedPostgreSqlContainer,
 } from '@testcontainers/postgresql';
-import { ARAMO_POSTGRES_TEST_IMAGE, IDENTITY_MIGRATIONS } from '@aramo/common';
+import { ARAMO_POSTGRES_TEST_IMAGE, IDENTITY_MIGRATIONS, resolveAtsDocumentsMigrations } from '@aramo/common';
 import { TalentEvidenceRepository } from '@aramo/talent-evidence';
 import cookieParser from 'cookie-parser';
 import { SignJWT, exportSPKI, generateKeyPair, type CryptoKey, type KeyObject } from 'jose';
@@ -68,6 +68,9 @@ const MIGRATION_FILES: string[] = [
   ...migrationsFor('communications'),
   ...migrationsFor('talent-evidence'),
   ...migrationsFor('conversation-intelligence'),
+  // Documents Amendment A3-1 — the ATS's own document tables (ats_documents), from the ONE shared set
+  // (the consent migrations are applied above).
+  ...resolveAtsDocumentsMigrations(ROOT, { consent: false }),
 ];
 
 function splitDdl(sql: string): string[] {

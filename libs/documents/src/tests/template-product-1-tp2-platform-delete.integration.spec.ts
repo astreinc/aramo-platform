@@ -146,7 +146,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('TEMPLATE-PRODUCT-
     expect(await count('TemplateVersion', 'template_id', templateId)).toBe(1);
   });
 
-  it('refuses while a selection, a pinned Document / revision or an adopted copy references it', async () => {
+  it('refuses while a selection or an adopted copy references it (A3-2: ATS documents are not read)', async () => {
     const typeId = await newDocumentType();
     const { templateId, versionId } = await draftDefault(typeId);
     const tenant = randomUUID();
@@ -157,18 +157,12 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('TEMPLATE-PRODUCT-
        VALUES ($1,$2,$3,NULL,$4,$5,now())`,
       [randomUUID(), tenant, typeId, templateId, ACTOR],
     );
-    const docId = randomUUID();
-    await db.query(
-      `INSERT INTO "documents"."Document" (id, tenant_id, document_type_id, template_version_id, title, status, execution_mode, source_kind, created_by)
-       VALUES ($1,$2,$3,$4,'Doc','DRAFT','SINGLE_SIGNATURE','TEMPLATE_GENERATED',$5)`,
-      [docId, tenant, typeId, versionId, ACTOR],
-    );
     await db.query(
       `INSERT INTO "documents"."DocumentTemplate" (id, owner_scope, tenant_id, document_type_id, name, template_kind, status, created_by, adopted_from_template_id)
        VALUES ($1,'TENANT',$2,$3,'Copy','GENERATED','DRAFT',$4,$5)`,
       [randomUUID(), tenant, typeId, ACTOR, templateId],
     );
-    expect(await reasonsOf(templates.deletePlatformTemplate({ id: templateId }))).toEqual(['selection', 'documents', 'adopted']);
+    expect(await reasonsOf(templates.deletePlatformTemplate({ id: templateId }))).toEqual(['selection', 'adopted']);
     expect(await count('DocumentTemplate', 'id', templateId)).toBe(1);
     expect(await count('TemplateFieldDefinition', 'template_version_id', versionId)).toBe(1);
   });

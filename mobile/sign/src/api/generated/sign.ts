@@ -14,7 +14,7 @@ export interface paths {
         put?: never;
         /**
          * Create a signature envelope (DRAFT) with documents + signers.
-         * @description Trusted service-to-service; the authoritative tenant_id is supplied by the caller.
+         * @description Trusted service-to-service; the authoritative tenant_id is supplied by the caller. Since Documents Amendment A3-3 Sign owns every envelope file, so a create carrying referenced documents is refused with 400 VALIDATION_ERROR reason reference_not_allowed; files enter Sign only as uploads through the Sign API.
          */
         post: operations["createSignatureEnvelope"];
         delete?: never;
@@ -2332,7 +2332,7 @@ export interface paths {
         put?: never;
         /**
          * Create an envelope (and optionally send it).
-         * @description Requires sign:envelope:create (and sign:envelope:send with send=true). Documents are uploaded PDFs (content_base64) or — for Aramo applications only — Aramo Core document references. The envelope records its owner (the token principal), source application, installation and actor kind. Every send is metered.
+         * @description Requires sign:envelope:create (and sign:envelope:send with send=true). Documents are uploaded PDFs (content_base64); Sign stores every envelope file itself, and a referenced document (document_ref / document_revision_ref) is refused with 400 reason reference_not_allowed. The envelope records its owner (the token principal), source application, installation and actor kind. Every send is metered.
          */
         post: operations["createSignApiEnvelope"];
         delete?: never;
@@ -2375,26 +2375,6 @@ export interface paths {
          * @description Public API Phase 1 (R-3). Requires sign:envelope:create and a USER-mode token (details.reason user_mode_required otherwise). The body is the workspace from-template body; the draft carries this application's provenance. Accepts Idempotency-Key.
          */
         post: operations["createSignApiEnvelopeFromTemplate"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/sign/api/envelopes/for-document": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * The integration's non-terminal envelope for an Aramo Core document revision, or null.
-         * @description Requires sign:envelope:read. Envelopes outside the integration's isolation read as null.
-         */
-        get: operations["findSignApiEnvelopeForDocument"];
-        put?: never;
-        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -12092,30 +12072,6 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["SenderForbidden"];
             409: components["responses"]["Conflict"];
-        };
-    };
-    findSignApiEnvelopeForDocument: {
-        parameters: {
-            query: {
-                document_ref: string;
-                document_revision_ref: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description { envelope } or { envelope: null }. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": Record<string, never>;
-                };
-            };
-            401: components["responses"]["Unauthorized"];
         };
     };
     getSignApiEnvelope: {

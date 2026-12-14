@@ -3,12 +3,13 @@ import { createHash } from 'node:crypto';
 import { AramoError } from '@aramo/common';
 import type { AuthContextType } from '@aramo/auth';
 import { FIXED_FORM_SCHEMA_V1, type PublishedFixedForm, type TemplateAuditPort } from '@aramo/documents';
-import { findPdfAttachment, stampTextInBox } from '@aramo/documents-rendering';
+import { PdfLibDocumentRenderingAdapter, findPdfAttachment, stampFixedFormValues, stampTextInBox } from '@aramo/documents-rendering';
+import { TemplateFill, TemplateProvidedBindingService, approvedForFill, fillListedVariables, fixedFormStampsOf } from '@aramo/template-fill';
 import { PDFDocument, PDFName, PDFString, StandardFonts } from 'pdf-lib';
 import { describe, expect, it, vi } from 'vitest';
 
 import { PlatformFixedFormsController } from '../app/document-templates-platform/platform-fixed-forms.controller.js';
-import { acceptFixedFormPdf, stampFixedFormValues } from '../app/documents/fixed-form-pdf.js';
+import { acceptFixedFormPdf } from '../app/documents/fixed-form-pdf.js';
 import { FixedFormService, fixedFormContentOf, parseFieldInput } from '../app/documents/fixed-form.service.js';
 import { SignFixedFormsService } from '../app/documents/sign-fixed-forms.service.js';
 import { SignTemplateLibraryService } from '../app/documents/sign-template-library.service.js';
@@ -19,8 +20,12 @@ import { TenantFixedFormsController } from '../app/documents/tenant-fixed-forms.
 //        object streams);
 //   §7.2 the field / layout shape and the fixed-form preview gate;
 //   §7.3 tenant visibility (entitlement filter, Hide / Show audited, refused without audit);
-//   §7.4 Sign: hidden forms never listed, "Use" freezes the stored PDF pinned to the version,
-//        the library delegates fixed forms at the TP-4 seam.
+//   §7.4 Sign: hidden forms never listed, "Use" prints the prefilled values on the stored PDF of the
+//        exact version, the library delegates fixed forms at the TP-4 seam.
+// Documents Amendment A2-1 / A2-3 / A2-6 — documents-service hands the chosen form out through the
+// read-only approved-template contract (SignFixedFormsService.approved: the sha-verified PDF, the
+// field map, the catalog); Aramo Sign prints the values and keeps the PDF itself (TemplateFill). The
+// §7.4 assertions run on that split: same PDF, same fields, nothing written by documents-service.
 
 const TENANT = '01900000-0000-7000-8000-0000000006a1';
 const ACTOR = '01900000-0000-7000-8000-0000000006a2';
@@ -407,7 +412,7 @@ describe('TEMPLATE-PRODUCT-1 TP-6 §7.3 — tenant visibility', () => {
 });
 
 describe('TEMPLATE-PRODUCT-1 TP-6 §7.4 — Sign', () => {
-  async function sign(opts: { hidden?: boolean; fields?: unknown[]; replay?: boolean } = {}) {
+  async function sign(opts: { hidden?: boolean; fields?: unknown[] } = {}) {
     const source = await pdfBytes(1);
     const sha = createHash('sha256').update(source).digest('hex');
     const form = published();
@@ -416,7 +421,6 @@ describe('TEMPLATE-PRODUCT-1 TP-6 §7.4 — Sign', () => {
       { field_key: 'sig', field_type: 'SIGNATURE', binding_key: null, signer_role: 'employee', required: true, page_number: 0, x: 72, y: 72, width: 160, height: 32, ordinal: 0 },
       { field_key: 'employer', field_type: 'TEXT', binding_key: 'organization.name', signer_role: null, required: true, page_number: 0, x: 72, y: 600, width: 200, height: 18, ordinal: 1 },
     ];
-    const revisions: Array<Record<string, unknown>> = [];
     const forms = {
       listPublishedFixedForms: vi.fn(async () => [form]),
       listFixedFormTypes: vi.fn(async () => [form.type]),
@@ -424,79 +428,74 @@ describe('TEMPLATE-PRODUCT-1 TP-6 §7.4 — Sign', () => {
       listFields: vi.fn(async () => fields),
       getPlatformTemplate: vi.fn(async () => ({ id: TEMPLATE, document_type_id: TYPE })),
       isFixedFormType: vi.fn(async () => true),
-      writeFrozenRevision: vi.fn(async (i: Record<string, unknown>) => {
-        revisions.push(i);
-        return { revision_id: 'rev-1' };
-      }),
+      writeFrozenRevision: vi.fn(),
     };
     const service = { readPdf: vi.fn(async () => Buffer.from(source)), allowedVariables: vi.fn(async () => [{ key: 'organization.name', label: 'Organization name', group: 'Org', data_type: 'TEXT', sample_value: null }]) };
-    const stored = new Map<string, Buffer>();
-    const documents = {
-      createDocument: vi.fn(async () => ({ id: 'doc-1' })),
-      getDocument: vi.fn(async () => ({ id: 'doc-1', title: 'Form I-9' })),
-      getCurrentRevision: vi.fn(async () =>
-        revisions.length === 0 ? null : { id: 'rev-1', content_sha256: revisions[0]!['sha256'], template_version_id: VERSION, byte_size: revisions[0]!['byte_size'] },
-      ),
+    const templates = { listFieldDefinitionsOwnerAware: vi.fn(async () => fields) };
+    const svc = new SignFixedFormsService({ forms: forms as never, service: service as never, templates: templates as never });
+    // Aramo Sign's side: the contract answer over the wire, decoded and filled with the SAME code.
+    const org = new Map([['organization.name', 'Nimbus Leasing']]);
+    const fill = new TemplateFill({ binding: new TemplateProvidedBindingService({ read: async () => null }), renderer: new PdfLibDocumentRenderingAdapter() });
+    const approved = async () => {
+      const decoded = approvedForFill(JSON.parse(JSON.stringify(await svc.approved({ tenant_id: TENANT, template_id: TEMPLATE, requestId: 'r' }))));
+      if (decoded === null) throw new Error('the fixed-form answer does not decode');
+      return decoded;
     };
-    const templates = {
-      findVersionByIdOwnerAware: vi.fn(async () => ({ id: VERSION, template_id: TEMPLATE, version_number: 1, field_schema: form.version.field_schema })),
-      listFieldDefinitionsOwnerAware: vi.fn(async () => fields),
-    };
-    const idempotency = { lookup: vi.fn(async () => (opts.replay ? { kind: 'replay', response_body: { document_id: 'doc-1' } } : { kind: 'miss' })) };
-    const storage = { putArtifact: vi.fn(async (i: { storage_key: string; body: Buffer }) => (stored.set(i.storage_key, i.body), { storage_key: i.storage_key, sha256: 'x' })) };
-    const svc = new SignFixedFormsService({
-      forms: forms as never,
-      service: service as never,
-      templates: templates as never,
-      documents: documents as never,
-      idempotency: idempotency as never,
-      storage: storage as never,
-      organizationValues: async () => new Map([['organization.name', 'Nimbus Leasing']]),
-    });
-    return { svc, forms, documents, storage, stored, revisions, sha, source };
+    const use = async (values: Record<string, string> = {}) => fill.render({ approved: await approved(), values, org, tenant_id: TENANT, requestId: 'r' });
+    const preview = async (values: Record<string, string> = {}) =>
+      fill.preview({ approved: await approved(), values, include_pdf: false, org, letterhead: { organization_name: 'Nimbus Leasing', logo_available: true }, tenant_id: TENANT, requestId: 'r' });
+    return { svc, forms, service, use, preview, approved, sha, source, org };
   }
 
   it('lists a visible form tagged sign as FIXED_FORM with its roles; a hidden form is never listed', async () => {
-    const { svc } = await sign();
+    const { svc, org } = await sign();
     const items = await svc.list(TENANT);
     expect(items).toEqual([
       expect.objectContaining({ template_id: TEMPLATE, owner_scope: 'PLATFORM', resolution: 'AVAILABLE', template_kind: 'FIXED_FORM', signer_role_count: 1 }),
     ]);
-    expect(items[0]?.variables).toEqual([{ key: 'organization.name', label: 'Organization name', group: 'Org', source: 'ORGANIZATION', value: 'Nimbus Leasing' }]);
+    // A2-5 — documents-service lists the variable keys only; Aramo Sign fills the organization value
+    // from the organization-branding contract, giving exactly the variable the list carried before.
+    expect(items[0]?.variables).toEqual([{ key: 'organization.name', label: 'Organization name', group: 'Org', source: 'ORGANIZATION', value: null }]);
+    expect(fillListedVariables(items[0]!.variables, org)).toEqual([{ key: 'organization.name', label: 'Organization name', group: 'Org', source: 'ORGANIZATION', value: 'Nimbus Leasing' }]);
     expect(await (await sign({ hidden: true })).svc.list(TENANT)).toEqual([]);
-    await expect((await sign({ hidden: true })).svc.preview({ tenant_id: TENANT, template_id: TEMPLATE, values: {}, requestId: 'r' })).rejects.toMatchObject({ code: 'TEMPLATE_NOT_FOUND' });
+    await expect((await sign({ hidden: true })).svc.approved({ tenant_id: TENANT, template_id: TEMPLATE, requestId: 'r' })).rejects.toMatchObject({ code: 'TEMPLATE_NOT_FOUND' });
   });
 
-  it('"Use" freezes the stored PDF with the prefilled value printed, pinned to the version; only signer fields go back', async () => {
-    const { svc, revisions, stored, sha } = await sign();
-    const out = await svc.render({ tenant_id: TENANT, template_id: TEMPLATE, values: {}, created_by: ACTOR, client_id: null, idempotency_key: 'k-12345678', requestId: 'r' });
-    expect(revisions).toHaveLength(1);
-    expect(revisions[0]).toMatchObject({ tenant_id: TENANT, document_id: 'doc-1', template_version_id: VERSION });
-    expect((revisions[0]!['render_manifest'] as { fixed_form: Record<string, unknown> }).fixed_form).toEqual({
-      template_id: TEMPLATE,
-      source_asset_id: ASSET,
-      source_sha256: sha,
-      prefilled_keys: ['organization.name'],
-    });
-    const key = [...stored.keys()][0]!;
-    expect(key).toMatch(new RegExp(`^documents/${TENANT}/doc-1/rendered/[0-9a-f]{64}\\.pdf$`));
-    expect(out).toMatchObject({ document_id: 'doc-1', template_version_id: VERSION, template_kind: 'FIXED_FORM', signature_fields: [] });
+  it('the approved answer is the stored PDF (sha-verified), the field map and the catalog — read-only', async () => {
+    const { svc, forms, service, sha, source } = await sign();
+    const out = await svc.approved({ tenant_id: TENANT, template_id: TEMPLATE, requestId: 'r' });
+    expect(out).toMatchObject({ template_id: TEMPLATE, template_version_id: VERSION, owner_scope: 'PLATFORM', letterhead: null });
+    expect(out.details?.fixed_form).toMatchObject({ pdf_sha256: sha, signing: { roles: [expect.objectContaining({ role_key: 'employee' })] } });
+    expect(Buffer.from(out.details!.fixed_form!.pdf_base64, 'base64')).toEqual(Buffer.from(source));
+    expect(out.details?.field_definitions.map((f) => [f.field_key, f.binding_key])).toEqual([['sig', null], ['employer', 'organization.name']]);
+    expect(out.details?.variable_catalog).toEqual([{ key: 'organization.name', label: 'Organization name', group: 'Org', sample: '', classification: 'ORGANIZATION' }]);
+    expect(service.readPdf).toHaveBeenCalledTimes(1);
+    expect(forms.writeFrozenRevision).not.toHaveBeenCalled();
+  });
+
+  it('"Use" prints the prefilled value on the stored PDF of the version; only signer fields go back', async () => {
+    const { use, source, forms } = await sign();
+    const out = await use();
+    expect(out).toMatchObject({ template_id: TEMPLATE, template_version_id: VERSION, template_kind: 'FIXED_FORM', signature_fields: [] });
+    expect(out.bytes.byteLength).toBeGreaterThan(source.byteLength); // the org name is printed
+    expect(createHash('sha256').update(out.bytes).digest('hex')).toBe(out.sha256);
     expect(out.field_definitions.map((f) => f.field_key)).toEqual(['sig']);
     expect(out.signing?.roles.map((r) => r.role_key)).toEqual(['employee']);
+    expect(fixedFormStampsOf((await (await sign()).approved()).details.field_definitions, new Map([['organization.name', 'Nimbus Leasing']])).prefilled_keys).toEqual(['organization.name']);
+    expect(forms.writeFrozenRevision).not.toHaveBeenCalled();
   });
 
   // FIXED-PREVIEW-1 FP-1 — the preview carries the official PDF with what is known so far.
   it('preview carries the official PDF with the known values printed, and writes nothing', async () => {
-    const { svc, revisions, stored, documents, source } = await sign();
-    const out = await svc.preview({ tenant_id: TENANT, template_id: TEMPLATE, values: {}, requestId: 'r' });
+    const { preview, source, forms } = await sign();
+    const out = await preview();
     expect(out).toMatchObject({ template_id: TEMPLATE, template_kind: 'FIXED_FORM', html: null, blocks: [] });
     const pdf = Buffer.from(out.pdf_base64 ?? '', 'base64');
     expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
     expect(pdf.byteLength).toBeGreaterThan(source.byteLength); // the org name is printed
     expect((await PDFDocument.load(pdf)).getPageCount()).toBe(1);
-    expect(revisions).toHaveLength(0);
-    expect(stored.size).toBe(0);
-    expect(documents.createDocument).not.toHaveBeenCalled();
+    expect(out.letterhead).toEqual({ organization_name: 'Nimbus Leasing', logo_available: false });
+    expect(forms.writeFrozenRevision).not.toHaveBeenCalled();
   });
 
   it('preview never refuses a missing value — the field is left blank (render keeps its own check)', async () => {
@@ -504,14 +503,12 @@ describe('TEMPLATE-PRODUCT-1 TP-6 §7.4 — Sign', () => {
       { field_key: 'sig', field_type: 'SIGNATURE', binding_key: null, signer_role: 'employee', required: true, page_number: 0, x: 72, y: 72, width: 160, height: 32, ordinal: 0 },
       { field_key: 'start', field_type: 'TEXT', binding_key: 'offer.start_date', signer_role: null, required: true, page_number: 0, x: 72, y: 600, width: 200, height: 18, ordinal: 1 },
     ];
-    const { svc, source } = await sign({ fields });
-    const out = await svc.preview({ tenant_id: TENANT, template_id: TEMPLATE, values: {}, requestId: 'r' });
+    const { preview, use, source } = await sign({ fields });
+    const out = await preview();
     expect(Buffer.from(out.pdf_base64 ?? '', 'base64')).toEqual(Buffer.from(source)); // nothing to print → the stored bytes
-    const typed = await svc.preview({ tenant_id: TENANT, template_id: TEMPLATE, values: { 'offer.start_date': '2027-01-04' }, requestId: 'r' });
+    const typed = await preview({ 'offer.start_date': '2027-01-04' });
     expect(Buffer.from(typed.pdf_base64 ?? '', 'base64').byteLength).toBeGreaterThan(source.byteLength);
-    await expect(svc.render({ tenant_id: TENANT, template_id: TEMPLATE, values: {}, created_by: ACTOR, client_id: null, idempotency_key: 'k-12345678', requestId: 'r' })).rejects.toMatchObject({
-      code: 'RTR_TEMPLATE_BINDING_MISSING',
-    });
+    await expect(use()).rejects.toMatchObject({ code: 'RTR_TEMPLATE_BINDING_MISSING' });
   });
 
   // FIELD-PARITY-1 P1-4 — the settings travel to Sign with each signer field.
@@ -522,8 +519,8 @@ describe('TEMPLATE-PRODUCT-1 TP-6 §7.4 — Sign', () => {
       { field_key: 'box', field_type: 'CHECKBOX', ...base, ordinal: 1, label: 'Agree', group_key: 'g', group_rule: 'SELECT_ANY', min_selected: 1, name_mode: null },
       { field_key: 'nm', field_type: 'SIGNER_NAME', ...base, ordinal: 2, label: null, group_key: null, group_rule: null, min_selected: null, name_mode: 'SIGNER_ENTERED' },
     ];
-    const { svc } = await sign({ fields });
-    const out = await svc.render({ tenant_id: TENANT, template_id: TEMPLATE, values: {}, created_by: ACTOR, client_id: null, idempotency_key: 'k-87654321', requestId: 'r' });
+    const { use } = await sign({ fields });
+    const out = await use();
     expect(out.field_definitions).toEqual([
       expect.objectContaining({ field_key: 'sig', label: null, group_key: null, group_rule: null, min_selected: null, name_mode: null }),
       expect.objectContaining({ field_key: 'box', label: 'Agree', group_key: 'g', group_rule: 'SELECT_ANY', min_selected: 1, name_mode: null }),
@@ -531,43 +528,34 @@ describe('TEMPLATE-PRODUCT-1 TP-6 §7.4 — Sign', () => {
     ]);
   });
 
-  it('a replayed key returns the same frozen revision without writing again', async () => {
-    const first = await sign();
-    await first.svc.render({ tenant_id: TENANT, template_id: TEMPLATE, values: {}, created_by: ACTOR, client_id: null, idempotency_key: 'k-12345678', requestId: 'r' });
-    const { documents } = first;
-    documents.createDocument.mockClear();
-    const lookup = vi.fn(async () => ({ kind: 'replay', response_body: { document_id: 'doc-1' } }));
-    (first.svc as unknown as { d: { idempotency: { lookup: typeof lookup } } }).d.idempotency.lookup = lookup;
-    const again = await first.svc.render({ tenant_id: TENANT, template_id: TEMPLATE, values: {}, created_by: ACTOR, client_id: null, idempotency_key: 'k-12345678', requestId: 'r' });
-    expect(again.document_id).toBe('doc-1');
-    expect(documents.createDocument).not.toHaveBeenCalled();
-    expect(first.revisions).toHaveLength(1);
+  // A2-6 — replaced "a replayed key returns the same frozen revision": nothing is frozen any more; the
+  // same request gives the same bytes (the PDF is deterministic) and writes nothing either time.
+  it('the same "Use" twice gives the same PDF bytes and writes nothing', async () => {
+    const { use, forms } = await sign();
+    const [a, b] = [await use(), await use()];
+    expect(Buffer.from(b.bytes)).toEqual(Buffer.from(a.bytes));
+    expect(forms.writeFrozenRevision).not.toHaveBeenCalled();
   });
 
-  it('the Sign library delegates fixed forms at the TP-4 seam (list appends, preview / render delegate)', async () => {
+  it('the Sign library delegates fixed forms at the TP-4 seam (list appends, the chosen form answers from the fixed-form path)', async () => {
     const fixedForms = {
       list: vi.fn(async () => [{ template_id: TEMPLATE } as never]),
       handles: vi.fn(async (id: string) => id === TEMPLATE),
-      preview: vi.fn(async () => ({ template_id: TEMPLATE }) as never),
-      render: vi.fn(async () => ({ document_id: 'doc-1' }) as never),
+      approved: vi.fn(async () => ({ template_id: TEMPLATE, details: { document_type: { id: TYPE } } }) as never),
     };
     const lib = new SignTemplateLibraryService({
       templates: { listConfiguredTemplateTypes: vi.fn(async () => []), masterViewsForTenant: vi.fn(async () => new Map()) } as never,
-      documents: {} as never,
-      render: {} as never,
-      idempotency: {} as never,
-      storage: {} as never,
       resolver: {} as never,
       binding: {} as never,
-      tenants: { findById: vi.fn(async () => ({ id: TENANT })) } as never,
-      branding: {} as never,
+      tenants: { read: vi.fn(async () => ({ tenant_id: TENANT, kind: 'PERSONAL', status: 'ACTIVE', is_active: true })) } as never,
       caps: { isConfigurable: vi.fn(async () => true) } as never,
       fixedForms: fixedForms as never,
     });
     expect((await lib.list({ tenant_id: TENANT, client_id: null, requestId: 'r' })).items).toEqual([{ template_id: TEMPLATE }]);
-    await lib.preview({ tenant_id: TENANT, template_id: TEMPLATE, values: {}, requestId: 'r' });
-    await lib.render({ tenant_id: TENANT, template_id: TEMPLATE, values: {}, created_by: ACTOR, client_id: null, idempotency_key: 'k-12345678', requestId: 'r' });
-    expect(fixedForms.preview).toHaveBeenCalledTimes(1);
-    expect(fixedForms.render).toHaveBeenCalledTimes(1);
+    const chosen = await lib.choose({ tenant_id: TENANT, template_id: TEMPLATE, document_type_id: null, client_id: null, product: 'sign', requestId: 'r' });
+    expect(chosen).toMatchObject({ kind: 'FIXED_FORM', response: { template_id: TEMPLATE } });
+    expect(fixedForms.approved).toHaveBeenCalledTimes(1);
+    // A form of another type than the one named is not usable.
+    await expect(lib.choose({ tenant_id: TENANT, template_id: TEMPLATE, document_type_id: VERSION, client_id: null, product: 'sign', requestId: 'r' })).rejects.toMatchObject({ code: 'TEMPLATE_NOT_FOUND' });
   });
 });

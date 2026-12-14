@@ -4,7 +4,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { EXECUTED_ARTIFACT_CUSTODY_EVENT_TYPE, SignArtifactCustodyRepository } from '@aramo/sign';
 
 import {
+  isLegacyPlatformSourceKey,
   isSignSourceKey,
+  legacySourceKeyToSignKey,
   loadSignArtifactStorageConfig,
   parseRetentionDays,
   signCertificateKey,
@@ -16,7 +18,7 @@ import { SignArtifactStore } from '../app/custody/sign-artifact-store.js';
 import { ExecutedArtifactCustodyService } from '../app/custody/executed-artifact-custody.service.js';
 import { SignArtifactReconcileWorker } from '../app/custody/sign-artifact-reconcile.worker.js';
 import { buildCustodyRefs, validateArtifactCustody } from '../app/custody/artifact-custody-validation.js';
-import { EsignObjectStorageDocumentAdapter } from '../app/esign-object-storage-document.adapter.js';
+import { EsignObjectStorageDocumentAdapter, NotASignBucketKeyError } from '../app/esign-object-storage-document.adapter.js';
 
 import { FakeSignS3, TEST_SIGN_BUCKET, fakeStore } from './fixtures/fake-sign-s3.js';
 
@@ -152,69 +154,59 @@ describe('SX-2 SignArtifactStore — S3 parameters', () => {
   });
 });
 
-describe('SX-2 OWNED source adapter — routing by key prefix', () => {
-  function legacy() {
-    return {
-      putObjectBytes: vi.fn(async () => ({ storage_ref: 'x', sha256: 'y' })),
-      getObjectBytes: vi.fn(async () => Buffer.from('legacy')),
-      deleteObjectByKey: vi.fn(async () => undefined),
-    };
-  }
+describe('SX-2 / A3-3 OWNED source adapter — the Sign bucket only', () => {
   const bytes = new Uint8Array(Buffer.from('%PDF-source'));
 
-  it('dark: new sources go to the platform bucket under esign/source/ (unchanged)', async () => {
-    const storage = legacy();
-    const adapter = new EsignObjectStorageDocumentAdapter(storage as never, new SignArtifactStore(null));
-    const out = await adapter.putOwnedSource({ tenant_id: T, envelope_id: E, filename: 'a.pdf', content_type: 'application/pdf', bytes, object_id: O });
-    expect(out.source_object_key).toBe(`esign/source/${T}/${E}/${O}`);
-    expect(adapter.plannedSourceKey(T, E, O)).toBe(out.source_object_key);
-    expect(storage.putObjectBytes).toHaveBeenCalledTimes(1);
-  });
-
-  it('dark with no store bound at all behaves the same', async () => {
-    const storage = legacy();
-    const adapter = new EsignObjectStorageDocumentAdapter(storage as never);
-    const out = await adapter.putOwnedSource({ tenant_id: T, envelope_id: E, filename: 'a.pdf', content_type: 'application/pdf', bytes, object_id: O });
-    expect(out.source_object_key.startsWith('esign/source/')).toBe(true);
-  });
-
-  it('enabled: new sources go to the Sign bucket under the tenant-first key', async () => {
-    const storage = legacy();
+  it('new sources go to the Sign bucket under the tenant-first key', async () => {
     const fake = new FakeSignS3();
-    const adapter = new EsignObjectStorageDocumentAdapter(storage as never, fakeStore(fake));
+    const adapter = new EsignObjectStorageDocumentAdapter(fakeStore(fake));
     const out = await adapter.putOwnedSource({ tenant_id: T, envelope_id: E, filename: 'a.pdf', content_type: 'application/pdf', bytes, object_id: O });
     expect(out).toEqual({ source_object_key: signSourceKey(T, E, O), byte_size: bytes.byteLength, source_sha256: sha(bytes) });
     expect(adapter.plannedSourceKey(T, E, O)).toBe(out.source_object_key);
-    expect(storage.putObjectBytes).not.toHaveBeenCalled();
     expect(fake.current(out.source_object_key)?.body.toString()).toBe('%PDF-source');
   });
 
-  it('reads: legacy esign/source/ keys from the platform bucket, tenants/ keys from the Sign bucket', async () => {
-    const storage = legacy();
+  it('reads tenants/ keys from the Sign bucket', async () => {
     const fake = new FakeSignS3();
     fake.seed(signSourceKey(T, E, O), Buffer.from('sign-bytes'));
-    const adapter = new EsignObjectStorageDocumentAdapter(storage as never, fakeStore(fake));
-    expect(Buffer.from(await adapter.getOwnedSource(`esign/source/${T}/${E}/${O}`)).toString()).toBe('legacy');
+    const adapter = new EsignObjectStorageDocumentAdapter(fakeStore(fake));
     expect(Buffer.from(await adapter.getOwnedSource(signSourceKey(T, E, O))).toString()).toBe('sign-bytes');
-    expect(storage.getObjectBytes).toHaveBeenCalledTimes(1);
   });
 
-  it('a tenants/ key while dark fails closed (never falls back to the platform bucket)', async () => {
-    const storage = legacy();
-    const adapter = new EsignObjectStorageDocumentAdapter(storage as never, new SignArtifactStore(null));
+  it('A3-3: a legacy esign/source/ key is refused for read and delete (Sign never touches the platform bucket)', async () => {
+    const fake = new FakeSignS3();
+    const adapter = new EsignObjectStorageDocumentAdapter(fakeStore(fake));
+    await expect(adapter.getOwnedSource(`esign/source/${T}/${E}/${O}`)).rejects.toBeInstanceOf(NotASignBucketKeyError);
+    await expect(adapter.deleteOwnedSource(`esign/source/${T}/${E}/${O}`)).rejects.toBeInstanceOf(NotASignBucketKeyError);
+    expect(fake.callsOf('GetObjectCommand')).toHaveLength(0);
+    expect(fake.callsOf('DeleteObjectCommand')).toHaveLength(0);
+  });
+
+  it('a store without a bucket fails closed on every call', async () => {
+    const adapter = new EsignObjectStorageDocumentAdapter(new SignArtifactStore(null));
     await expect(adapter.getOwnedSource(signSourceKey(T, E, O))).rejects.toThrow(/not configured/);
-    expect(storage.getObjectBytes).not.toHaveBeenCalled();
+    await expect(adapter.putOwnedSource({ tenant_id: T, envelope_id: E, filename: 'a.pdf', content_type: 'application/pdf', bytes, object_id: O })).rejects.toThrow(/not configured/);
+  });
+
+  it('A3-3: requiredFromEnv refuses without SIGN_ARTIFACT_BUCKET', () => {
+    expect(() => SignArtifactStore.requiredFromEnv({})).toThrow(/SIGN_ARTIFACT_BUCKET is required/);
+    expect(SignArtifactStore.requiredFromEnv({ SIGN_ARTIFACT_BUCKET: 'b' }).enabled).toBe(true);
+  });
+
+  it('A3-6 copy job key mapping: a legacy key maps to the Sign source key of the same object id', () => {
+    expect(isLegacyPlatformSourceKey(`esign/source/${T}/${E}/${O}`)).toBe(true);
+    expect(isLegacyPlatformSourceKey(signSourceKey(T, E, O))).toBe(false);
+    expect(legacySourceKeyToSignKey(`esign/source/${T}/${E}/${O}`)).toBe(signSourceKey(T, E, O));
+    expect(() => legacySourceKeyToSignKey(`esign/source/${T}/${E}`)).toThrow(/legacy/);
+    expect(() => legacySourceKeyToSignKey(signSourceKey(T, E, O))).toThrow(/legacy/);
   });
 
   it('draft delete: Sign source keys delete the current object only; artifact keys are refused', async () => {
-    const storage = legacy();
     const fake = new FakeSignS3();
-    const adapter = new EsignObjectStorageDocumentAdapter(storage as never, fakeStore(fake));
+    const adapter = new EsignObjectStorageDocumentAdapter(fakeStore(fake));
     await adapter.deleteOwnedSource(signSourceKey(T, E, O));
     expect(fake.callsOf('DeleteObjectCommand')[0]).not.toHaveProperty('VersionId');
     await expect(adapter.deleteOwnedSource(signExecutedKey(T, E, D, 'c'.repeat(64)))).rejects.toThrow(/source object key/);
-    await adapter.deleteOwnedSource(`esign/source/${T}/${E}/${O}`);
-    expect(storage.deleteObjectByKey).toHaveBeenCalledTimes(1);
     expect(fake.callsOf('DeleteObjectCommand')).toHaveLength(1);
   });
 });

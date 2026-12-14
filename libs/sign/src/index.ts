@@ -19,6 +19,9 @@ export {
   // FIELD-PARITY-1 P3 S-5 — the ledger event of the sender's values; the setting columns.
   SENDER_FIELD_VALUES_SET_EVENT,
   fieldSettingColumns,
+  // Documents Amendment A3-4 — an ATS envelope is recognised by its provenance.
+  ATS_APPLICATION,
+  isAtsEnvelope,
 } from './lib/sender-workspace.repository.js';
 // Feature-Parity Program §1.13 — read-only organization reports.
 export {
@@ -491,6 +494,8 @@ export * from './lib/retention/sign-retention.repository.js';
 export * from './lib/privacy/sign-privacy.repository.js';
 // Aramo-Sign-Domain-Isolation-Reconciliation-V1 §2 R-3 — the Sign-owned talent-erasure contract.
 export * from './lib/privacy/sign-talent-erasure.repository.js';
+// Documents Amendment A4-1 — Sign's archive of the pre-A2 render records (privacy paths only).
+export * from './lib/privacy/sign-legacy-render-archive.repository.js';
 // Retention and Purge directive (ebd41d99) R-14/LD-8 — the purge lifecycle event.
 export {
   SIGN_ENVELOPE_PURGE_EVENT_TYPE,
@@ -780,7 +785,6 @@ export {
   PROGRESS_WEBHOOK_EVENT_TYPES,
   ALL_WEBHOOK_EVENT_TYPES,
   subscriptionWants,
-  isLegacyWebhookEventType,
   writeProgressEvent,
   toPublicWebhookPayload,
   type PublicWebhookPayloadV1,

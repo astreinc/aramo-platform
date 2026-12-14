@@ -54,6 +54,11 @@
     {
       "from": ".env.prod.example",
       "status": "unscoped",
+      "to": "infrastructure-lightsail/documents-bucket.tf"
+    },
+    {
+      "from": ".env.prod.example",
+      "status": "unscoped",
       "to": "infrastructure-lightsail/ses-mailer-iam.json"
     },
     {
@@ -286,7 +291,19 @@
       "excludedBy": "src/tests/**/*",
       "from": "apps/ats-service/src/tests/a1-no-direct-template-branding-reads.guard.spec.ts",
       "status": "excluded",
+      "to": "apps/ats-service/src/tests/a3-9-no-direct-identity-reads.guard.spec.ts"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/ats-service/src/tests/a1-no-direct-template-branding-reads.guard.spec.ts",
+      "status": "excluded",
       "to": "apps/documents-service/src/tests/a1-no-direct-branding-reads.guard.spec.ts"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/ats-service/src/tests/a3-9-no-direct-identity-reads.guard.spec.ts",
+      "status": "excluded",
+      "to": "apps/documents-service/src/tests/a3-9-no-direct-identity-reads.guard.spec.ts"
     },
     {
       "excludedBy": "src/tests/**/*",
@@ -4178,24 +4195,6 @@
     },
     {
       "excludedBy": "src/tests/**/*",
-      "from": "apps/ats-service/src/tests/es2-esign-service-source-auth.integration.spec.ts",
-      "status": "excluded",
-      "to": "libs/documents/prisma/migrations/20260921180000_init_documents_model/migration.sql"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
-      "from": "apps/ats-service/src/tests/es2-esign-service-source-auth.integration.spec.ts",
-      "status": "excluded",
-      "to": "libs/documents/prisma/migrations/20260922130000_doc2_templates_rendering_requirements/migration.sql"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
-      "from": "apps/ats-service/src/tests/es2-esign-service-source-auth.integration.spec.ts",
-      "status": "excluded",
-      "to": "libs/documents/prisma/migrations/20260923170000_doc5_seed_rtr_document_type/migration.sql"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
       "from": "apps/ats-service/src/tests/examine-live-list.integration.spec.ts",
       "status": "excluded",
       "to": "libs/documents/prisma/migrations/20260921180000_init_documents_model/migration.sql"
@@ -7114,6 +7113,12 @@
       "excludedBy": "src/tests/**/*",
       "from": "apps/ats-service/src/tests/s2-erasure-authorization-confinement.spec.ts",
       "status": "excluded",
+      "to": "libs/ats-documents/prisma/migrations/20261214160000_ats_documents_init/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/ats-service/src/tests/s2-erasure-authorization-confinement.spec.ts",
+      "status": "excluded",
       "to": "libs/client-selection/prisma/migrations/20261016180400_s2_client_selection_event_erasure_redaction/migration.sql"
     },
     {
@@ -7780,7 +7785,19 @@
       "excludedBy": "src/tests/**/*",
       "from": "apps/ats-service/src/tests/sign-domain-isolation-guard.spec.ts",
       "status": "excluded",
+      "to": "apps/documents-service/src/tests/documents-db-roles.spec.ts"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/ats-service/src/tests/sign-domain-isolation-guard.spec.ts",
+      "status": "excluded",
       "to": "deploy/backup/aramo-backup.test.sh"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/ats-service/src/tests/sign-domain-isolation-guard.spec.ts",
+      "status": "excluded",
+      "to": "deploy/db-roles/aramo-domain-roles.sql"
     },
     {
       "excludedBy": "src/tests/**/*",
@@ -7829,6 +7846,30 @@
       "from": "apps/ats-service/src/tests/sign-domain-isolation-guard.spec.ts",
       "status": "excluded",
       "to": "pact/provider/src/verify-sign.ts"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/ats-service/src/tests/sign-domain-isolation-guard.spec.ts",
+      "status": "excluded",
+      "to": "tools/documents-a3-cutover/cutover.lib.ts"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/ats-service/src/tests/sign-domain-isolation-guard.spec.ts",
+      "status": "excluded",
+      "to": "tools/documents-a3-cutover/cutover.pg.ts"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/ats-service/src/tests/sign-domain-isolation-guard.spec.ts",
+      "status": "excluded",
+      "to": "tools/documents-a3-cutover/cutover.spec.ts"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/ats-service/src/tests/sign-domain-isolation-guard.spec.ts",
+      "status": "excluded",
+      "to": "tools/documents-a3-cutover/cutover.ts"
     },
     {
       "excludedBy": "src/tests/**/*",
@@ -10024,7 +10065,61 @@
       "excludedBy": "src/tests/**/*",
       "from": "apps/documents-service/src/tests/a1-no-direct-branding-reads.guard.spec.ts",
       "status": "excluded",
-      "to": "libs/documents-runtime/src/lib/template-content-binder.ts"
+      "to": "apps/documents-service/src/tests/a3-9-no-direct-identity-reads.guard.spec.ts"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/documents-service/src/tests/a1-no-direct-branding-reads.guard.spec.ts",
+      "status": "excluded",
+      "to": "libs/template-fill/src/lib/provided-binding.ts"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/documents-service/src/tests/a1-no-direct-branding-reads.guard.spec.ts",
+      "status": "excluded",
+      "to": "libs/template-fill/src/lib/template-content-binder.ts"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/documents-service/src/tests/a1-no-direct-branding-reads.guard.spec.ts",
+      "status": "excluded",
+      "to": "libs/template-fill/src/lib/template-fill.ts"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/documents-service/src/tests/a3-9-no-direct-identity-reads.guard.spec.ts",
+      "status": "excluded",
+      "to": "apps/ats-service/src/tests/a3-9-no-direct-identity-reads.guard.spec.ts"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/documents-service/src/tests/a3-9-no-direct-identity-reads.guard.spec.ts",
+      "status": "excluded",
+      "to": "apps/documents-service/src/app/app.module.ts"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/documents-service/src/tests/a3-9-no-direct-identity-reads.guard.spec.ts",
+      "status": "excluded",
+      "to": "apps/documents-service/src/app/documents/documents-esign-template-studio.module.ts"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/documents-service/src/tests/a3-9-no-direct-identity-reads.guard.spec.ts",
+      "status": "excluded",
+      "to": "apps/documents-service/src/app/documents/sign-template-studio.service.ts"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/documents-service/src/tests/a3-9-no-direct-identity-reads.guard.spec.ts",
+      "status": "excluded",
+      "to": "apps/documents-service/src/app/template-engine/rtr-template-capabilities.module.ts"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/documents-service/src/tests/a3-9-no-direct-identity-reads.guard.spec.ts",
+      "status": "excluded",
+      "to": "apps/sign-service/src/tests/a3-9-personal-label-reads.guard.spec.ts"
     },
     {
       "excludedBy": "src/tests/**/*",
@@ -10061,6 +10156,12 @@
       "from": "apps/documents-service/src/tests/documents-db-roles.spec.ts",
       "status": "excluded",
       "to": "deploy/db-roles/aramo-domain-roles.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/documents-service/src/tests/documents-db-roles.spec.ts",
+      "status": "excluded",
+      "to": "libs/ats-documents/prisma/migrations/20261214160000_ats_documents_init/migration.sql"
     },
     {
       "excludedBy": "src/tests/**/*",
@@ -11343,6 +11444,30 @@
     },
     {
       "excludedBy": "src/tests/**/*",
+      "from": "apps/sign-service/src/tests/a4-legacy-render-archive.spec.ts",
+      "status": "excluded",
+      "to": "apps/sign-service/src/app/app.module.ts"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/sign-service/src/tests/a4-legacy-render-archive.spec.ts",
+      "status": "excluded",
+      "to": "deploy/db-roles/aramo-domain-roles.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/sign-service/src/tests/a4-legacy-render-archive.spec.ts",
+      "status": "excluded",
+      "to": "libs/sign/prisma/migrations/20261214190000_sign_a4_legacy_render_record/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/sign-service/src/tests/a4-legacy-render-archive.spec.ts",
+      "status": "excluded",
+      "to": "libs/sign/src/lib/privacy/sign-talent-erasure.repository.ts"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
       "from": "apps/sign-service/src/tests/ccp-a4-ats-sign-consumption.integration.spec.ts",
       "status": "excluded",
       "to": "libs/metering/prisma/migrations/20260601150000_init_metering_model/migration.sql"
@@ -11657,6 +11782,11 @@
     {
       "from": "ci/config/api-surface-manifest.json",
       "status": "unscoped",
+      "to": "apps/ats-service/src/controllers/ats-internal-privacy.controller.ts"
+    },
+    {
+      "from": "ci/config/api-surface-manifest.json",
+      "status": "unscoped",
       "to": "apps/ats-service/src/controllers/ats-internal-settings.controller.ts"
     },
     {
@@ -11702,11 +11832,6 @@
     {
       "from": "ci/config/api-surface-manifest.json",
       "status": "unscoped",
-      "to": "apps/ats-service/src/documents/documents-esign.controller.ts"
-    },
-    {
-      "from": "ci/config/api-surface-manifest.json",
-      "status": "unscoped",
       "to": "apps/ats-service/src/engagement/engagement.controller.ts"
     },
     {
@@ -11732,7 +11857,7 @@
     {
       "from": "ci/config/api-surface-manifest.json",
       "status": "unscoped",
-      "to": "apps/ats-service/src/integrations/sign/esign-events.controller.ts"
+      "to": "apps/ats-service/src/integrations/sign/sign-public-webhook.controller.ts"
     },
     {
       "from": "ci/config/api-surface-manifest.json",
@@ -11917,6 +12042,11 @@
     {
       "from": "ci/config/api-surface-manifest.json",
       "status": "unscoped",
+      "to": "apps/documents-service/src/app/approved-template/document-type-contract.controller.ts"
+    },
+    {
+      "from": "ci/config/api-surface-manifest.json",
+      "status": "unscoped",
       "to": "apps/documents-service/src/app/document-templates-platform/platform-document-templates.controller.ts"
     },
     {
@@ -11943,6 +12073,11 @@
       "from": "ci/config/api-surface-manifest.json",
       "status": "unscoped",
       "to": "apps/documents-service/src/app/documents/tenant-fixed-forms.controller.ts"
+    },
+    {
+      "from": "ci/config/api-surface-manifest.json",
+      "status": "unscoped",
+      "to": "apps/org-service/src/app/branding/org-directory.controller.ts"
     },
     {
       "from": "ci/config/api-surface-manifest.json",
@@ -12323,6 +12458,16 @@
       "from": "ci/config/api-surface-manifest.json",
       "status": "unscoped",
       "to": "libs/activity/src/lib/activity.controller.ts"
+    },
+    {
+      "from": "ci/config/api-surface-manifest.json",
+      "status": "unscoped",
+      "to": "libs/ats-documents/src/lib/document-requirements-packets.controller.ts"
+    },
+    {
+      "from": "ci/config/api-surface-manifest.json",
+      "status": "unscoped",
+      "to": "libs/ats-documents/src/lib/documents.controller.ts"
     },
     {
       "from": "ci/config/api-surface-manifest.json",
@@ -23707,11 +23852,6 @@
     {
       "from": "doc/recon/as-built/D10-documents-esignature.md",
       "status": "unscoped",
-      "to": "apps/sign-service/src/app/document-source-http.adapter.ts"
-    },
-    {
-      "from": "doc/recon/as-built/D10-documents-esignature.md",
-      "status": "unscoped",
       "to": "apps/sign-service/src/app/document-templates-http.adapter.ts"
     },
     {
@@ -23883,16 +24023,6 @@
       "from": "doc/recon/as-built/D10-documents-esignature.md",
       "status": "unscoped",
       "to": "libs/documents/src/lib/documents.controller.ts"
-    },
-    {
-      "from": "doc/recon/as-built/D10-documents-esignature.md",
-      "status": "unscoped",
-      "to": "libs/documents/src/lib/executed-write-back.service.ts"
-    },
-    {
-      "from": "doc/recon/as-built/D10-documents-esignature.md",
-      "status": "unscoped",
-      "to": "libs/documents/src/lib/revision-source.service.ts"
     },
     {
       "from": "doc/recon/as-built/D10-documents-esignature.md",
@@ -29976,6 +30106,11 @@
     {
       "from": "docker-compose.prod.yml",
       "status": "unscoped",
+      "to": "infrastructure-lightsail/documents-bucket.tf"
+    },
+    {
+      "from": "docker-compose.prod.yml",
+      "status": "unscoped",
       "to": "tools/db-sync-intelligence.sh"
     },
     {
@@ -30393,6 +30528,11 @@
       "to": "scripts/verify-vocabulary.sh"
     },
     {
+      "from": "infrastructure-lightsail/documents-bucket.tf",
+      "status": "unscoped",
+      "to": "doc/runbooks/RELEASE-box.md"
+    },
+    {
       "from": "infrastructure-lightsail/main.tf",
       "status": "unscoped",
       "to": "doc/runbooks/frontdoor-pr0-apply.md"
@@ -30567,6 +30707,21 @@
       "from": "libs/ai-draft/src/lib/providers/anthropic.provider.ts",
       "status": "production",
       "to": "libs/common/src/lib/errors/aramo-error.ts"
+    },
+    {
+      "from": "libs/ats-documents/project.json",
+      "status": "unscoped",
+      "to": "libs/ats-documents/src/index.ts"
+    },
+    {
+      "from": "libs/ats-documents/project.json",
+      "status": "unscoped",
+      "to": "libs/ats-documents/tsconfig.lib.json"
+    },
+    {
+      "from": "libs/ats-documents/src/lib/document-type-ref.http-client.ts",
+      "status": "production",
+      "to": "apps/ats-service/src/rtr/documents-template.client.ts"
     },
     {
       "from": "libs/attachment/prisma/schema.prisma",
@@ -30833,6 +30988,41 @@
       "from": "libs/common/src/lib/errors/error-codes.ts",
       "status": "production",
       "to": "openapi/common.yaml"
+    },
+    {
+      "from": "libs/common/src/lib/testing/ats-documents-migrations.ts",
+      "status": "production",
+      "to": "libs/ats-documents/prisma/migrations/20261214160000_ats_documents_init/migration.sql"
+    },
+    {
+      "from": "libs/common/src/lib/testing/ats-documents-migrations.ts",
+      "status": "production",
+      "to": "libs/consent/prisma/migrations/20260429164414_initial_consent_schema/migration.sql"
+    },
+    {
+      "from": "libs/common/src/lib/testing/ats-documents-migrations.ts",
+      "status": "production",
+      "to": "libs/consent/prisma/migrations/20260630170000_rekey_consent_to_talent_record/migration.sql"
+    },
+    {
+      "from": "libs/common/src/lib/testing/ats-documents-migrations.ts",
+      "status": "production",
+      "to": "libs/consent/prisma/migrations/20261016160000_s2_talent_erasure_run/migration.sql"
+    },
+    {
+      "from": "libs/common/src/lib/testing/ats-documents-migrations.ts",
+      "status": "production",
+      "to": "libs/consent/prisma/migrations/20261016180000_s2_erasure_run_authorization/migration.sql"
+    },
+    {
+      "from": "libs/common/src/lib/testing/ats-documents-migrations.ts",
+      "status": "production",
+      "to": "libs/consent/prisma/migrations/20261016190000_s2_erasure_write_serialization/migration.sql"
+    },
+    {
+      "from": "libs/common/src/lib/testing/ats-documents-migrations.ts",
+      "status": "production",
+      "to": "tools/db-sync-local.sh"
     },
     {
       "from": "libs/common/src/lib/testing/entitlement-migrations.ts",
@@ -31440,6 +31630,11 @@
       "to": "pact/provider/src/verify-documents.ts"
     },
     {
+      "from": "libs/documents-contracts/src/lib/ats-privacy.contract.ts",
+      "status": "production",
+      "to": "pact/provider/src/verify-api.ts"
+    },
+    {
       "from": "libs/documents-contracts/src/lib/sign-template-library.contract.ts",
       "status": "production",
       "to": "apps/ats-service/src/tests/field-catalog-parity.spec.ts"
@@ -31465,16 +31660,6 @@
       "to": "libs/documents-runtime/tsconfig.lib.json"
     },
     {
-      "from": "libs/documents-runtime/src/lib/template-content-binder.ts",
-      "status": "production",
-      "to": "apps/ats-service/src/rtr/rtr-template-binding.service.ts"
-    },
-    {
-      "from": "libs/documents/prisma/schema.prisma",
-      "status": "unscoped",
-      "to": "doc/05-conventions.md"
-    },
-    {
       "from": "libs/documents/project.json",
       "status": "unscoped",
       "to": "libs/documents/src/index.ts"
@@ -31493,6 +31678,12 @@
       "from": "libs/documents/src/lib/templates.controller.ts",
       "status": "production",
       "to": "openapi/documents.yaml"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "libs/documents/src/tests/doc2-templates-requirements-repo.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/ats-documents/src/tests/doc2-requirements-packets-repo.integration.spec.ts"
     },
     {
       "excludedBy": "src/tests/**/*",
@@ -32737,6 +32928,11 @@
       "to": "libs/org-connections/tsconfig.lib.json"
     },
     {
+      "from": "libs/org-connections/src/lib/org-directory-contract.ts",
+      "status": "production",
+      "to": "pact/provider/src/verify-org.ts"
+    },
+    {
       "from": "libs/org-connections/src/lib/tenant-branding-contract.ts",
       "status": "production",
       "to": "pact/provider/src/verify-org.ts"
@@ -33676,6 +33872,16 @@
       "from": "libs/sign-fields/src/lib/text-layout.ts",
       "status": "production",
       "to": "libs/documents-rendering/src/lib/pdf-lib-document-rendering.adapter.ts"
+    },
+    {
+      "from": "libs/sign/prisma/migrations/20261214190000_sign_a4_legacy_render_record/migration.sql",
+      "status": "unscoped",
+      "to": "deploy/db-roles/aramo-domain-roles.sql"
+    },
+    {
+      "from": "libs/sign/prisma/migrations/20261214190000_sign_a4_legacy_render_record/migration.sql",
+      "status": "unscoped",
+      "to": "tools/documents-a3-cutover/cutover.lib.ts"
     },
     { "from": "libs/sign/project.json", "status": "unscoped", "to": "libs/sign/src/index.ts" },
     { "from": "libs/sign/project.json", "status": "unscoped", "to": "libs/sign/tsconfig.lib.json" },
@@ -35056,6 +35262,26 @@
       "to": "libs/template-content/tsconfig.lib.json"
     },
     {
+      "from": "libs/template-fill/project.json",
+      "status": "unscoped",
+      "to": "libs/template-fill/src/index.ts"
+    },
+    {
+      "from": "libs/template-fill/project.json",
+      "status": "unscoped",
+      "to": "libs/template-fill/tsconfig.lib.json"
+    },
+    {
+      "from": "libs/template-fill/src/index.ts",
+      "status": "production",
+      "to": "apps/sign-service/src/tests/a2-sign-import-closure.guard.spec.ts"
+    },
+    {
+      "from": "libs/template-fill/src/lib/template-content-binder.ts",
+      "status": "production",
+      "to": "apps/ats-service/src/rtr/rtr-template-binding.service.ts"
+    },
+    {
       "from": "libs/template-html/project.json",
       "status": "unscoped",
       "to": "libs/template-html/src/index.ts"
@@ -35401,6 +35627,11 @@
     { "from": "package.json", "status": "unscoped", "to": "doc/00-README.md" },
     { "from": "package.json", "status": "unscoped", "to": "libs/activity/prisma/schema.prisma" },
     { "from": "package.json", "status": "unscoped", "to": "libs/ai-draft/prisma/schema.prisma" },
+    {
+      "from": "package.json",
+      "status": "unscoped",
+      "to": "libs/ats-documents/prisma/schema.prisma"
+    },
     { "from": "package.json", "status": "unscoped", "to": "libs/attachment/prisma/schema.prisma" },
     { "from": "package.json", "status": "unscoped", "to": "libs/audit/prisma/schema.prisma" },
     {
@@ -35615,6 +35846,7 @@
     { "from": "package.json", "status": "unscoped", "to": "scripts/verify-vocabulary.sh" },
     { "from": "package.json", "status": "unscoped", "to": "tools/db-sync-intelligence.sh" },
     { "from": "package.json", "status": "unscoped", "to": "tools/db-sync-local.sh" },
+    { "from": "package.json", "status": "unscoped", "to": "tools/documents-a3-cutover/cutover.ts" },
     {
       "from": "package.json",
       "status": "unscoped",
@@ -35634,6 +35866,11 @@
       "from": "pact/consumers/ats-org-branding/src/org-tenant-branding.consumer.test.ts",
       "status": "unscoped",
       "to": "pact/provider/src/verify-org.ts"
+    },
+    {
+      "from": "pact/consumers/ats-sign-public-api/src/ats-sign-public-api.consumer.test.ts",
+      "status": "unscoped",
+      "to": "pact/provider/src/verify-sign.ts"
     },
     {
       "from": "pact/consumers/ats-web/src/contract-conversion.consumer.test.ts",
@@ -35793,11 +36030,6 @@
     {
       "from": "pact/consumers/sign-consumer/src/esign.consumer.test.ts",
       "status": "unscoped",
-      "to": "apps/sign-service/src/tests/sign-api.integration.spec.ts"
-    },
-    {
-      "from": "pact/consumers/sign-consumer/src/esign.consumer.test.ts",
-      "status": "unscoped",
       "to": "pact/provider/src/verify-sign.ts"
     },
     {
@@ -35826,6 +36058,11 @@
       "to": "pact/provider/src/verify-sign.ts"
     },
     {
+      "from": "pact/consumers/sign-org-branding/src/org-tenant-branding.consumer.test.ts",
+      "status": "unscoped",
+      "to": "pact/provider/src/verify-org.ts"
+    },
+    {
       "from": "pact/consumers/sign-org-token/src/org-microsoft-token.consumer.test.ts",
       "status": "unscoped",
       "to": "pact/provider/src/verify-org.ts"
@@ -35834,6 +36071,16 @@
       "from": "pact/consumers/sign-public-api/src/sign-public-api.consumer.test.ts",
       "status": "unscoped",
       "to": "pact/provider/src/verify-sign.ts"
+    },
+    {
+      "from": "pact/consumers/sign-source-consumer/src/approved-template.consumer.test.ts",
+      "status": "unscoped",
+      "to": "pact/provider/src/support/sign-template-states.ts"
+    },
+    {
+      "from": "pact/consumers/sign-source-consumer/src/approved-template.consumer.test.ts",
+      "status": "unscoped",
+      "to": "pact/provider/src/verify-documents.ts"
     },
     {
       "from": "pact/consumers/sign-source-consumer/src/webhook.consumer.test.ts",
@@ -37238,6 +37485,11 @@
     {
       "from": "pact/provider/src/verify-documents.ts",
       "status": "unscoped",
+      "to": "libs/documents/prisma/migrations/20261214170000_documents_a3_templates_only/migration.sql"
+    },
+    {
+      "from": "pact/provider/src/verify-documents.ts",
+      "status": "unscoped",
       "to": "libs/entitlement/prisma/migrations/20260601120000_init_entitlement_model/migration.sql"
     },
     {
@@ -37531,6 +37783,11 @@
       "to": "apps/sign-service/src/main.ts"
     },
     { "from": "pact/provider/src/verify-sign.ts", "status": "unscoped", "to": "openapi/sign.yaml" },
+    {
+      "from": "pact/provider/src/verify-sign.ts",
+      "status": "unscoped",
+      "to": "pact/consumers/ats-sign-public-api/src/ats-sign-public-api.consumer.test.ts"
+    },
     {
       "from": "pact/provider/src/verify-sign.ts",
       "status": "unscoped",
@@ -38359,6 +38616,26 @@
     },
     { "from": "tools/db-sync-local.test.sh", "status": "unscoped", "to": "tools/db-sync-local.sh" },
     {
+      "from": "tools/documents-a3-cutover/cutover.spec.ts",
+      "status": "unscoped",
+      "to": "deploy/jiti-tsconfig-runner.mjs"
+    },
+    {
+      "from": "tools/documents-a3-cutover/cutover.spec.ts",
+      "status": "unscoped",
+      "to": "tools/documents-a3-cutover/cutover.ts"
+    },
+    {
+      "from": "tools/documents-a3-cutover/cutover.ts",
+      "status": "unscoped",
+      "to": "doc/runbooks/RELEASE-box.md"
+    },
+    {
+      "from": "tools/documents-a3-cutover/tsconfig.json",
+      "status": "unscoped",
+      "to": "apps/sign-service/src/app/custody/sign-artifact-storage.config.ts"
+    },
+    {
       "from": "tools/ensure-intelligence-db.sh",
       "status": "unscoped",
       "to": "deploy/migrate-prod.sh"
@@ -38534,6 +38811,7 @@
     },
     { "from": "tsconfig.base.json", "status": "unscoped", "to": "libs/activity/src/index.ts" },
     { "from": "tsconfig.base.json", "status": "unscoped", "to": "libs/ai-draft/src/index.ts" },
+    { "from": "tsconfig.base.json", "status": "unscoped", "to": "libs/ats-documents/src/index.ts" },
     { "from": "tsconfig.base.json", "status": "unscoped", "to": "libs/attachment/src/index.ts" },
     { "from": "tsconfig.base.json", "status": "unscoped", "to": "libs/audit/src/index.ts" },
     { "from": "tsconfig.base.json", "status": "unscoped", "to": "libs/auth-core/src/index.ts" },
@@ -38781,6 +39059,7 @@
       "status": "unscoped",
       "to": "libs/template-content/src/index.ts"
     },
+    { "from": "tsconfig.base.json", "status": "unscoped", "to": "libs/template-fill/src/index.ts" },
     { "from": "tsconfig.base.json", "status": "unscoped", "to": "libs/template-html/src/index.ts" },
     {
       "from": "tsconfig.base.json",
@@ -38826,6 +39105,7 @@
     },
     { "from": "vitest.shared.ts", "status": "unscoped", "to": "libs/activity/src/index.ts" },
     { "from": "vitest.shared.ts", "status": "unscoped", "to": "libs/ai-draft/src/index.ts" },
+    { "from": "vitest.shared.ts", "status": "unscoped", "to": "libs/ats-documents/src/index.ts" },
     { "from": "vitest.shared.ts", "status": "unscoped", "to": "libs/attachment/src/index.ts" },
     { "from": "vitest.shared.ts", "status": "unscoped", "to": "libs/audit/src/index.ts" },
     { "from": "vitest.shared.ts", "status": "unscoped", "to": "libs/auth-core/src/index.ts" },
@@ -39041,6 +39321,7 @@
       "status": "unscoped",
       "to": "libs/template-content/src/index.ts"
     },
+    { "from": "vitest.shared.ts", "status": "unscoped", "to": "libs/template-fill/src/index.ts" },
     { "from": "vitest.shared.ts", "status": "unscoped", "to": "libs/template-html/src/index.ts" },
     { "from": "vitest.shared.ts", "status": "unscoped", "to": "libs/tenant-address/src/index.ts" },
     { "from": "vitest.shared.ts", "status": "unscoped", "to": "libs/tenant-reset/src/index.ts" },
@@ -39061,7 +39342,7 @@
   ],
   "scanScope": {
     "dirs": [".github/workflows", ".husky", "ci/scripts", "deploy", "scripts", "tools"],
-    "files": 128,
+    "files": 136,
     "huskyPresent": false
   },
   "scripts": [
@@ -39190,6 +39471,10 @@
       ]
     },
     {
+      "name": "documents:a3-cutover",
+      "references": [{ "kind": "npm-run", "path": "tools/documents-a3-cutover/cutover.ts" }]
+    },
+    {
       "name": "env:passthrough-check",
       "references": [
         { "kind": "npm-run", "path": ".github/workflows/ci.yml" },
@@ -39254,6 +39539,7 @@
         { "kind": "prose", "path": "ci/scripts/generate-repo-map.ts" },
         { "kind": "prose", "path": "ci/scripts/prepush.ts" },
         { "kind": "script-body", "path": "package.json" },
+        { "kind": "prose", "path": "tools/documents-a3-cutover/project.json" },
         {
           "kind": "prose",
           "path": "tools/intelligence-boundary-probes/ats-probe/intelligence-negative-control/ats-imports-intelligence.fixture.ts"
@@ -39591,6 +39877,10 @@
         { "kind": "prose", "path": "tools/db-sync-local.pg-integration.sh" },
         { "kind": "prose", "path": "tools/db-sync-local.sh" },
         { "kind": "prose", "path": "tools/db-sync-local.test.sh" },
+        { "kind": "prose", "path": "tools/documents-a3-cutover/cutover.spec.ts" },
+        { "kind": "prose", "path": "tools/documents-a3-cutover/cutover.ts" },
+        { "kind": "prose", "path": "tools/documents-a3-cutover/project.json" },
+        { "kind": "prose", "path": "tools/documents-a3-cutover/vitest.config.ts" },
         { "kind": "prose", "path": "tools/ensure-intelligence-db.sh" },
         { "kind": "prose", "path": "tools/link-e2e-recruiter-sub.ts" },
         { "kind": "prose", "path": "tools/provision-e2e-recruiter.lib.ts" },

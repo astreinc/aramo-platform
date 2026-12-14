@@ -1,7 +1,7 @@
 import { createHmac } from 'node:crypto';
 
 import { describe, expect, it, vi } from 'vitest';
-import type { DocumentExecutedWriteBackService } from '@aramo/documents';
+import type { DocumentExecutedWriteBackService } from '@aramo/ats-documents';
 import type { EntitlementRepository } from '@aramo/entitlement';
 import type { SignatureRoutingRepository, SignatureProviderKey } from '@aramo/signature-routing';
 import type { AllowanceService } from '@aramo/subscription';

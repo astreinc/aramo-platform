@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { RIGHT_TO_REPRESENT_TYPE_ID } from '@aramo/documents';
 import { RTR_HTML_SCHEMA_V1, parseHtmlContent, parseSigningConfig, type RtrTemplateContentHtmlV1 } from '@aramo/template-html';
+import { signatureFields } from '@aramo/template-fill';
+import { TemplateProvidedBindingService } from '@aramo/template-fill';
 
-import { signatureFields } from '../app/documents/sign-template-library.service.js';
-import { TemplateProvidedBindingService } from '../app/template-engine/template-provided-binding.service.js';
 import { RtrTemplateCapabilities } from '../app/template-engine/rtr-template-capabilities.service.js';
 
 import { fakeCatalog } from './fixtures/rtr-seed-catalog.js';

@@ -1,8 +1,9 @@
 {
-  "aliasTotals": { "apps": 0, "libs": 0, "total": 100 },
+  "aliasTotals": { "apps": 0, "libs": 0, "total": 102 },
   "aliases": {
     "@aramo/activity": "./libs/activity/src/index.ts",
     "@aramo/ai-draft": "./libs/ai-draft/src/index.ts",
+    "@aramo/ats-documents": "./libs/ats-documents/src/index.ts",
     "@aramo/ats-service": "./apps/ats-service/src/app.module.ts",
     "@aramo/attachment": "./libs/attachment/src/index.ts",
     "@aramo/audit": "./libs/audit/src/index.ts",
@@ -97,6 +98,7 @@
     "@aramo/task": "./libs/task/src/index.ts",
     "@aramo/technical-screening": "./libs/technical-screening/src/index.ts",
     "@aramo/template-content": "./libs/template-content/src/index.ts",
+    "@aramo/template-fill": "./libs/template-fill/src/index.ts",
     "@aramo/template-html": "./libs/template-html/src/index.ts",
     "@aramo/tenant-address": "./libs/tenant-address/src/index.ts",
     "@aramo/tenant-reset": "./libs/tenant-reset/src/index.ts",
@@ -156,6 +158,34 @@
       "redactPii",
       "resolveEmbeddingModel",
       "resolveProviderModel"
+    ],
+    "@aramo/ats-documents": [
+      "ATS_DOCUMENTS_SCHEMA",
+      "AtsDocumentsModule",
+      "DOCUMENT_STORAGE_PORT",
+      "DOCUMENT_TYPE_REF_READER",
+      "DocumentExecutedWriteBackService",
+      "DocumentIdempotencyConflictError",
+      "DocumentIdempotencyService",
+      "DocumentIllegalTransitionError",
+      "DocumentNotFoundError",
+      "DocumentPacketNotFoundError",
+      "DocumentPacketsController",
+      "DocumentPacketsRepository",
+      "DocumentRequirementAlreadySatisfiedError",
+      "DocumentRequirementNotFoundError",
+      "DocumentRequirementsController",
+      "DocumentTypeRefHttpClient",
+      "DocumentTypeUnknownError",
+      "DocumentsController",
+      "DocumentsRepository",
+      "ExecutedArtifactHashMismatchError",
+      "OFFER_LETTER_DOCUMENT_TYPE",
+      "PrismaService",
+      "RIGHT_TO_REPRESENT_DOCUMENT_TYPE",
+      "RenderService",
+      "RequirementsRepository",
+      "RevisionSourceService"
     ],
     "@aramo/ats-service": ["AppModule"],
     "@aramo/attachment": [
@@ -422,6 +452,8 @@
     ],
     "@aramo/common": [
       "ARAMO_POSTGRES_TEST_IMAGE",
+      "ATS_DOCUMENTS_CONSENT_PREREQUISITE_MIGRATIONS",
+      "ATS_DOCUMENTS_MIGRATIONS",
       "AUTH_STORAGE_MIGRATIONS",
       "AramoError",
       "AramoExceptionFilter",
@@ -472,7 +504,9 @@
       "normalizePhone",
       "normalizeToE164",
       "resolveAppTimeZone",
+      "resolveAtsDocumentsMigrations",
       "resolveAuthStorageMigrations",
+      "resolveDocumentsWithAtsDocumentsMigrations",
       "resolveEntitlementMigrations",
       "resolveIdentityMigrations",
       "resolveReleaseRevision",
@@ -883,25 +917,14 @@
       "DOCUMENT_STORAGE_PORT",
       "DOCUMENT_TYPE_CLASSES",
       "DOCUMENT_TYPE_TEMPLATE_KINDS",
-      "DocumentExecutedWriteBackService",
-      "DocumentIdempotencyConflictError",
-      "DocumentIdempotencyService",
-      "DocumentIllegalTransitionError",
       "DocumentNotFoundError",
-      "DocumentPacketsController",
-      "DocumentRequirementAlreadySatisfiedError",
-      "DocumentRequirementNotFoundError",
-      "DocumentRequirementsController",
       "DocumentStorageNotSupportedError",
       "DocumentTemplateLibraryController",
       "DocumentTemplatesController",
       "DocumentTemplatesModule",
+      "DocumentTypeCatalogRepository",
       "DocumentTypeConflictError",
       "DocumentTypesController",
-      "DocumentsController",
-      "DocumentsModule",
-      "DocumentsRepository",
-      "ExecutedArtifactHashMismatchError",
       "FIXED_FORM_FIELD_TYPES",
       "FIXED_FORM_MAX_BYTES",
       "FIXED_FORM_MAX_FIELDS",
@@ -915,9 +938,6 @@
       "PlatformDocumentTypesRepository",
       "PrismaService",
       "RIGHT_TO_REPRESENT_TYPE_ID",
-      "RenderService",
-      "RequirementsRepository",
-      "RevisionSourceService",
       "SYSTEM_LOCKED_EDITABLE_FIELDS",
       "SYSTEM_LOCKED_TYPE_IDS",
       "TEMPLATE_AUDIT",
@@ -957,6 +977,12 @@
       "visibleToTenant"
     ],
     "@aramo/documents-contracts": [
+      "ATS_DOCUMENT_LEGAL_HOLDS_PATH",
+      "ATS_PRIVACY_S2S_SCHEME",
+      "ATS_PRIVACY_S2S_SECRET_ENV",
+      "ATS_PRIVACY_S2S_SIGNATURE_HEADER",
+      "ATS_PRIVACY_S2S_TIMESTAMP_HEADER",
+      "ATS_PRIVACY_S2S_TIMESTAMP_TOLERANCE_SEC",
       "DOCUMENTS_APPROVED_TEMPLATE_PATH",
       "DOCUMENTS_S2S_BODY_DIGEST_PARAM",
       "DOCUMENTS_S2S_SCHEME",
@@ -965,6 +991,9 @@
       "DOCUMENTS_S2S_TIMESTAMP_HEADER",
       "DOCUMENTS_S2S_TIMESTAMP_TOLERANCE_SEC",
       "DOCUMENTS_TEMPLATE_VERSIONS_PATH",
+      "DOCUMENT_STORAGE_PORT",
+      "DocumentNotFoundError",
+      "DocumentStorageNotSupportedError",
       "ESIGN_S2S_SCHEME",
       "ESIGN_S2S_SIGNATURE_HEADER",
       "ESIGN_S2S_TIMESTAMP_HEADER",
@@ -974,18 +1003,26 @@
       "SIGN_TEMPLATE_LIBRARY_PATH",
       "SIGN_TEMPLATE_SIGNATURE_FIELD_TYPES",
       "buildApprovedTemplateRequest",
+      "buildAtsDocumentLegalHoldsRequest",
+      "buildDocumentTypeRequest",
       "buildTemplateVersionRequest",
       "canonicalEsignS2sRequest",
       "computeEsignS2sSignature",
       "documentsS2sBodyDigest",
+      "inlineRowOf",
+      "isApprovedTemplateDetailsV1",
       "isApprovedTemplateResponseV1",
+      "isAtsDocumentLegalHoldsV1",
+      "isDocumentTypeRefV1",
       "isTemplateVersionProvenanceV1",
       "normalizeDocumentsS2sQuery",
       "normalizeEsignS2sQuery",
+      "signAtsPrivacyRequest",
       "signDocumentsServiceRequest",
       "signEsignServiceRequest",
       "signTemplateBodyDigest",
       "signatureActor",
+      "verifyAtsPrivacyRequest",
       "verifyDocumentsServiceRequest",
       "verifyEsignServiceRequest"
     ],
@@ -1021,6 +1058,7 @@
       "removeAndCoverTextTags",
       "removePdfAttachments",
       "sanitizeWinAnsi",
+      "stampFixedFormValues",
       "stampTextInBox",
       "stampTextUnbounded",
       "wordsOfRun",
@@ -1034,9 +1072,14 @@
       "EsignServiceRequestGuard",
       "LOGO_FETCH_TIMEOUT_MS",
       "LOGO_MAX_BYTES",
+      "ORG_AUDIT_EVENT_WRITER",
       "ORG_BRANDING_READER",
       "ORG_SERVICE_URL_ENV",
+      "ORG_TENANT_STATUS_READER",
+      "ORG_USER_DISPLAY_NAME_READER",
+      "OrgAuditEventHttpClient",
       "OrgBrandingHttpClient",
+      "OrgTenantStatusHttpClient",
       "RtrTemplateResolverService",
       "RtrTemplateTenantLogoService",
       "TEMPLATE_TOKEN_RE",
@@ -2175,6 +2218,8 @@
     ],
     "@aramo/org-connections": [
       "ATS_AUDIT_FINANCIALS_PATH",
+      "ORG_AUDIT_EVENTS_PATH",
+      "ORG_AUDIT_EVENT_TYPE_PREFIX",
       "ORG_INTEGRATIONS_SCOPE",
       "ORG_MICROSOFT_BASE_PATH",
       "ORG_MICROSOFT_CALLBACK_PATH",
@@ -2188,13 +2233,22 @@
       "ORG_S2S_TIMESTAMP_HEADER",
       "ORG_S2S_TIMESTAMP_TOLERANCE_SEC",
       "ORG_TENANT_BRANDING_PATH",
+      "ORG_TENANT_STATUS_PATH",
+      "ORG_USER_DISPLAY_NAME_PATH",
       "SIGN_CLOUD_SHAREPOINT_FEATURE",
+      "buildOrgAuditEventRequest",
       "buildOrgMicrosoftTokenRequest",
       "buildOrgTenantBrandingRequest",
+      "buildOrgTenantStatusRequest",
+      "buildOrgUserDisplayNameRequest",
       "isAtsAuditFinancialsResponseV1",
+      "isOrgAuditEventResponseV1",
       "isOrgMicrosoftTokenResponseV1",
       "isOrgTenantBrandingV1",
+      "isOrgTenantStatusV1",
+      "isOrgUserDisplayNameV1",
       "normalizeOrgS2sQuery",
+      "orgAuditEventRequestProblem",
       "orgS2sBodyDigest",
       "signOrgServiceRequest",
       "verifyOrgServiceRequest"
@@ -2854,9 +2908,9 @@
       "inboxHandleKey",
       "invitedAtSend",
       "isAbuseReportReason",
+      "isAtsEnvelope",
       "isCopyRecipient",
       "isKmsEvidenceSigningAlgorithm",
-      "isLegacyWebhookEventType",
       "isLinkSigner",
       "isParsableChain",
       "isPaymentField",
@@ -4527,6 +4581,48 @@
       "placeholderKeysIn",
       "placeholderTokenRe"
     ],
+    "@aramo/template-fill": [
+      "DEFAULT_ORG_SERVICE_URL",
+      "ORGANIZATION_KEYS",
+      "ORG_AUDIT_EVENT_WRITER",
+      "ORG_BRANDING_READER",
+      "ORG_SERVICE_URL_ENV",
+      "ORG_TENANT_STATUS_READER",
+      "ORG_USER_DISPLAY_NAME_READER",
+      "OrgAuditEventHttpClient",
+      "OrgBrandingHttpClient",
+      "OrgTenantStatusHttpClient",
+      "OrgUserDisplayNameHttpClient",
+      "TEMPLATE_TOKEN_RE",
+      "TemplateContentBinder",
+      "TemplateFill",
+      "TemplateProvidedBindingService",
+      "approvedForFill",
+      "approvedTemplateFromResponse",
+      "editableTemplateKeys",
+      "fieldDefinitionOf",
+      "fillListedVariables",
+      "fixedFormStampsOf",
+      "fixedFormTemplateKeys",
+      "htmlInvalid",
+      "inlinePlacements",
+      "knownValuesOf",
+      "memoizedBranding",
+      "organizationName",
+      "organizationNameOf",
+      "organizationValuesOf",
+      "parseRtrContentV1",
+      "parseTemplateContent",
+      "personalHandleName",
+      "samplePreviewOf",
+      "senderValuesOf",
+      "signatureFields",
+      "signerCount",
+      "signingOf",
+      "templateVariablesOf",
+      "validateContentAgainst",
+      "variableClassOf"
+    ],
     "@aramo/template-html": [],
     "@aramo/tenant-address": [
       "RESERVED_SUBDOMAINS",
@@ -4671,6 +4767,129 @@
       },
       { "project": "technical-screening", "status": "production" }
     ],
+    "@aramo/ats-documents": [
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/ats-service/src/tests/a3-5-ats-internal-privacy.controller.spec.ts",
+        "project": "ats-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/ats-service/src/tests/doc6-offer-document.integration.spec.ts",
+        "project": "ats-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/ats-service/src/tests/doclib-t3-rtr-platform-default.integration.spec.ts",
+        "project": "ats-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/ats-service/src/tests/documents-http.integration.spec.ts",
+        "project": "ats-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/ats-service/src/tests/esign-purge-consumer.spec.ts",
+        "project": "ats-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/ats-service/src/tests/external-signature-providers.spec.ts",
+        "project": "ats-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/ats-service/src/tests/governed-signing-allowance.spec.ts",
+        "project": "ats-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/ats-service/src/tests/helpers/rtr-readiness-harness.ts",
+        "project": "ats-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/ats-service/src/tests/helpers/template-contract-fakes.ts",
+        "project": "ats-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/ats-service/src/tests/l2h-talent-journey.integration.spec.ts",
+        "project": "ats-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/ats-service/src/tests/oc6-rtr-webhook-e2e.integration.spec.ts",
+        "project": "ats-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/ats-service/src/tests/r2-rtr-integrity.integration.spec.ts",
+        "project": "ats-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/ats-service/src/tests/rtr-reconciliation-preview.integration.spec.ts",
+        "project": "ats-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/ats-service/src/tests/rtr-request-company-authority.unit.spec.ts",
+        "project": "ats-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/ats-service/src/tests/rtr-send-invariant.integration.spec.ts",
+        "project": "ats-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/ats-service/src/tests/rtr-template-cutover.integration.spec.ts",
+        "project": "ats-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/ats-service/src/tests/s1-rtr-policy-integrity.integration.spec.ts",
+        "project": "ats-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/ats-service/src/tests/sign-s6-ats-transport.spec.ts",
+        "project": "ats-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/ats-service/src/tests/submit-talent.integration.spec.ts",
+        "project": "ats-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/ats-service/src/tests/tb1-requisition-talent-board.integration.spec.ts",
+        "project": "ats-service",
+        "status": "excluded"
+      },
+      { "project": "ats-service", "status": "production" }
+    ],
     "@aramo/ats-service": [
       {
         "from": "pact/provider/src/verify-api.ts",
@@ -4708,6 +4927,7 @@
         "project": "aramo-pact-provider",
         "status": "unscoped"
       },
+      { "project": "ats-documents", "status": "production" },
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/ats-service/src/tests/activity-redaction.integration.spec.ts",
@@ -5866,6 +6086,12 @@
       { "project": "selection", "status": "production" },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/a2-sign-template-fill.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/apple-go-live-r8-revoke.spec.ts",
         "project": "sign-service",
         "status": "excluded"
@@ -6539,6 +6765,7 @@
     ],
     "@aramo/authorization": [
       { "project": "activity", "status": "production" },
+      { "project": "ats-documents", "status": "production" },
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/ats-service/src/tests/ccp-a1-platform-governance-authorization.spec.ts",
@@ -7167,6 +7394,43 @@
       },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "libs/ats-documents/src/tests/doc2-render-service.integration.spec.ts",
+        "project": "ats-documents",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/ats-documents/src/tests/doc2-requirements-packets-repo.integration.spec.ts",
+        "project": "ats-documents",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/ats-documents/src/tests/doc4-write-back.integration.spec.ts",
+        "project": "ats-documents",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/ats-documents/src/tests/doc5-rtr-readiness.integration.spec.ts",
+        "project": "ats-documents",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/ats-documents/src/tests/documents-core.integration.spec.ts",
+        "project": "ats-documents",
+        "status": "excluded"
+      },
+      { "project": "ats-documents", "status": "production" },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/ats-service/src/tests/a3-5-ats-internal-privacy.controller.spec.ts",
+        "project": "ats-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/ats-service/src/tests/activity-redaction.integration.spec.ts",
         "project": "ats-service",
         "status": "excluded"
@@ -7504,12 +7768,6 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/ats-service/src/tests/enterprise-search.e2e.integration.spec.ts",
-        "project": "ats-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/ats-service/src/tests/es2-esign-service-source-auth.integration.spec.ts",
         "project": "ats-service",
         "status": "excluded"
       },
@@ -8511,12 +8769,6 @@
       },
       {
         "excludedBy": "src/tests/**/*",
-        "from": "libs/documents/src/tests/doc2-render-service.integration.spec.ts",
-        "project": "documents",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
         "from": "libs/documents/src/tests/doc2-templates-requirements-repo.integration.spec.ts",
         "project": "documents",
         "status": "excluded"
@@ -8524,18 +8776,6 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "libs/documents/src/tests/doc2-templates-requirements.integration.spec.ts",
-        "project": "documents",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "libs/documents/src/tests/doc4-write-back.integration.spec.ts",
-        "project": "documents",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "libs/documents/src/tests/doc5-rtr-readiness.integration.spec.ts",
         "project": "documents",
         "status": "excluded"
       },
@@ -8572,12 +8812,6 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "libs/documents/src/tests/doclib-t6-withdrawal.integration.spec.ts",
-        "project": "documents",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "libs/documents/src/tests/documents-core.integration.spec.ts",
         "project": "documents",
         "status": "excluded"
       },
@@ -8718,6 +8952,18 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/documents-service/src/tests/fixed-preview-1-a1-preview-pdf.unit.spec.ts",
+        "project": "documents-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/documents-service/src/tests/helpers/a2-parity-world.ts",
+        "project": "documents-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/documents-service/src/tests/helpers/sign-fill-over-contract.ts",
         "project": "documents-service",
         "status": "excluded"
       },
@@ -10056,6 +10302,12 @@
       },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "libs/sign/src/tests/legacy-render-record.integration.spec.ts",
+        "project": "sign",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "libs/sign/src/tests/m-a13-executed-reissue.integration.spec.ts",
         "project": "sign",
         "status": "excluded"
@@ -10112,6 +10364,12 @@
         "excludedBy": "src/tests/**/*",
         "from": "libs/sign/src/tests/witness-delegate-access-code.integration.spec.ts",
         "project": "sign",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/a2-sign-template-fill.spec.ts",
+        "project": "sign-service",
         "status": "excluded"
       },
       {
@@ -10956,7 +11214,8 @@
         "project": "technical-screening",
         "status": "excluded"
       },
-      { "project": "technical-screening", "status": "production" }
+      { "project": "technical-screening", "status": "production" },
+      { "project": "template-fill", "status": "production" }
     ],
     "@aramo/communications": [
       {
@@ -11285,12 +11544,6 @@
     "@aramo/documents": [
       {
         "excludedBy": "src/tests/**/*",
-        "from": "apps/ats-service/src/tests/doc6-offer-document.integration.spec.ts",
-        "project": "ats-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
         "from": "apps/ats-service/src/tests/doclib-t3-rtr-platform-default.integration.spec.ts",
         "project": "ats-service",
         "status": "excluded"
@@ -11303,49 +11556,7 @@
       },
       {
         "excludedBy": "src/tests/**/*",
-        "from": "apps/ats-service/src/tests/es2-esign-service-source-auth.integration.spec.ts",
-        "project": "ats-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/ats-service/src/tests/esign-purge-consumer.spec.ts",
-        "project": "ats-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/ats-service/src/tests/external-signature-providers.spec.ts",
-        "project": "ats-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/ats-service/src/tests/governed-signing-allowance.spec.ts",
-        "project": "ats-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/ats-service/src/tests/helpers/rtr-readiness-harness.ts",
-        "project": "ats-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
         "from": "apps/ats-service/src/tests/helpers/template-contract-fakes.ts",
-        "project": "ats-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/ats-service/src/tests/l2h-talent-journey.integration.spec.ts",
-        "project": "ats-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/ats-service/src/tests/oc6-rtr-webhook-e2e.integration.spec.ts",
         "project": "ats-service",
         "status": "excluded"
       },
@@ -11399,31 +11610,6 @@
       },
       {
         "excludedBy": "src/tests/**/*",
-        "from": "apps/ats-service/src/tests/s1-rtr-policy-integrity.integration.spec.ts",
-        "project": "ats-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/ats-service/src/tests/sign-s6-ats-transport.spec.ts",
-        "project": "ats-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/ats-service/src/tests/submit-talent.integration.spec.ts",
-        "project": "ats-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/ats-service/src/tests/tb1-requisition-talent-board.integration.spec.ts",
-        "project": "ats-service",
-        "status": "excluded"
-      },
-      { "project": "ats-service", "status": "production" },
-      {
-        "excludedBy": "src/tests/**/*",
         "from": "libs/documents-runtime/src/tests/documents-storage-adapter.spec.ts",
         "project": "documents-runtime",
         "status": "excluded"
@@ -11456,6 +11642,12 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/documents-service/src/tests/fixtures/rtr-seed-catalog.ts",
+        "project": "documents-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/documents-service/src/tests/helpers/a2-parity-world.ts",
         "project": "documents-service",
         "status": "excluded"
       },
@@ -11538,7 +11730,12 @@
         "status": "excluded"
       },
       { "project": "documents-service", "status": "production" },
-      { "project": "template-html", "status": "production" }
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/a2-sign-import-closure.guard.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      }
     ],
     "@aramo/documents-contracts": [
       {
@@ -11551,10 +11748,17 @@
         "project": "aramo-pact-provider",
         "status": "unscoped"
       },
+      { "project": "ats-documents", "status": "production" },
       {
         "from": "pact/consumers/ats-documents-template/src/approved-template.consumer.test.ts",
         "project": "ats-documents-template-pact",
         "status": "unscoped"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/ats-service/src/tests/a3-5-ats-internal-privacy.controller.spec.ts",
+        "project": "ats-service",
+        "status": "excluded"
       },
       {
         "excludedBy": "src/tests/**/*",
@@ -11571,12 +11775,6 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/ats-service/src/tests/doclib-t3-rtr-platform-default.integration.spec.ts",
-        "project": "ats-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/ats-service/src/tests/es2-esign-service-source-auth.integration.spec.ts",
         "project": "ats-service",
         "status": "excluded"
       },
@@ -11647,6 +11845,7 @@
         "status": "excluded"
       },
       { "project": "ats-service", "status": "production" },
+      { "project": "documents", "status": "production" },
       { "project": "documents-runtime", "status": "production" },
       {
         "excludedBy": "src/tests/**/*",
@@ -11662,7 +11861,7 @@
       },
       {
         "excludedBy": "src/tests/**/*",
-        "from": "apps/documents-service/src/tests/template-fields-1-http.integration.spec.ts",
+        "from": "apps/documents-service/src/tests/helpers/sign-fill-over-contract.ts",
         "project": "documents-service",
         "status": "excluded"
       },
@@ -11693,16 +11892,21 @@
       { "project": "documents-service", "status": "production" },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/platform-admin/src/tests/a3-5-ats-document-legal-hold.client.spec.ts",
+        "project": "platform-admin",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/platform-admin/src/tests/phone-at-signup-1-sender.spec.ts",
         "project": "platform-admin",
         "status": "excluded"
       },
       { "project": "platform-admin", "status": "production" },
       {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/document-source-http.adapter.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
+        "from": "pact/consumers/platform-admin-ats-privacy/src/ats-legal-holds.consumer.test.ts",
+        "project": "platform-admin-ats-privacy-pact",
+        "status": "unscoped"
       },
       {
         "excludedBy": "src/tests/**/*",
@@ -11736,19 +11940,13 @@
       },
       {
         "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/template-fields-1-carry.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/template-product-1-sender-template-studio.spec.ts",
         "project": "sign-service",
         "status": "excluded"
       },
       { "project": "sign-service", "status": "production" },
       {
-        "from": "pact/consumers/sign-source-consumer/src/source-pull.consumer.test.ts",
+        "from": "pact/consumers/sign-source-consumer/src/approved-template.consumer.test.ts",
         "project": "sign-source-consumer-pact",
         "status": "unscoped"
       },
@@ -11761,9 +11959,18 @@
         "from": "pact/consumers/sign-source-consumer/src/template-studio.consumer.test.ts",
         "project": "sign-source-consumer-pact",
         "status": "unscoped"
-      }
+      },
+      { "project": "template-fill", "status": "production" },
+      { "project": "template-html", "status": "production" }
     ],
     "@aramo/documents-rendering": [
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/ats-documents/src/tests/doc2-render-service.integration.spec.ts",
+        "project": "ats-documents",
+        "status": "excluded"
+      },
+      { "project": "ats-documents", "status": "production" },
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/ats-service/src/tests/doclib-t3-rtr-platform-default.integration.spec.ts",
@@ -11801,14 +12008,13 @@
         "status": "excluded"
       },
       { "project": "ats-service", "status": "production" },
+      { "project": "documents-runtime", "status": "production" },
       {
         "excludedBy": "src/tests/**/*",
-        "from": "libs/documents/src/tests/doc2-render-service.integration.spec.ts",
-        "project": "documents",
+        "from": "apps/documents-service/src/tests/a2-sign-fill-parity.spec.ts",
+        "project": "documents-service",
         "status": "excluded"
       },
-      { "project": "documents", "status": "production" },
-      { "project": "documents-runtime", "status": "production" },
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/documents-service/src/tests/field-parity-p2-import.unit.spec.ts",
@@ -11818,6 +12024,12 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/documents-service/src/tests/fixed-preview-1-a1-preview-pdf.unit.spec.ts",
+        "project": "documents-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/documents-service/src/tests/helpers/sign-fill-over-contract.ts",
         "project": "documents-service",
         "status": "excluded"
       },
@@ -11897,6 +12109,12 @@
       { "project": "sign", "status": "production" },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/a2-sign-template-fill.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/field-parity-p2-upload-import.spec.ts",
         "project": "sign-service",
         "status": "excluded"
@@ -11914,6 +12132,7 @@
         "status": "excluded"
       },
       { "project": "sign-service", "status": "production" },
+      { "project": "template-fill", "status": "production" },
       { "project": "template-html", "status": "production" }
     ],
     "@aramo/documents-runtime": [
@@ -11955,6 +12174,12 @@
       { "project": "ats-service", "status": "production" },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/documents-service/src/tests/a2-sign-fill-parity.spec.ts",
+        "project": "documents-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/documents-service/src/tests/approved-template-contract.spec.ts",
         "project": "documents-service",
         "status": "excluded"
@@ -11962,6 +12187,24 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/documents-service/src/tests/doclib-t4-tenant-branding.unit.spec.ts",
+        "project": "documents-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/documents-service/src/tests/documents-service-controllers.di.spec.ts",
+        "project": "documents-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/documents-service/src/tests/fixed-preview-1-a1-preview-pdf.unit.spec.ts",
+        "project": "documents-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/documents-service/src/tests/helpers/a2-parity-world.ts",
         "project": "documents-service",
         "status": "excluded"
       },
@@ -12009,6 +12252,7 @@
     ],
     "@aramo/entitlement": [
       { "project": "activity", "status": "production" },
+      { "project": "ats-documents", "status": "production" },
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/ats-service/src/tests/ati-sep-1-t10-trust-surfaces.integration.spec.ts",
@@ -13595,6 +13839,12 @@
       },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/ats-service/src/tests/a3-9-no-direct-identity-reads.guard.spec.ts",
+        "project": "ats-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/ats-service/src/tests/ats-no-organization-controllers.di.spec.ts",
         "project": "ats-service",
         "status": "excluded"
@@ -13767,6 +14017,12 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/documents-service/src/tests/a1-no-direct-branding-reads.guard.spec.ts",
+        "project": "documents-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/documents-service/src/tests/a3-9-no-direct-identity-reads.guard.spec.ts",
         "project": "documents-service",
         "status": "excluded"
       },
@@ -14080,6 +14336,12 @@
       },
       { "project": "platform-admin", "status": "production" },
       { "project": "portal", "status": "production" },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/a4-legacy-render-archive.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/apple-go-live-r8-revoke.spec.ts",
@@ -15049,7 +15311,6 @@
         "status": "excluded"
       },
       { "project": "resume-parse", "status": "production" },
-      { "project": "sign-service", "status": "production" },
       { "project": "talent-record", "status": "production" }
     ],
     "@aramo/org-admin-web": [
@@ -15099,11 +15360,10 @@
       },
       {
         "excludedBy": "src/tests/**/*",
-        "from": "libs/documents-runtime/src/tests/org-branding.client.spec.ts",
-        "project": "documents-runtime",
+        "from": "apps/documents-service/src/tests/helpers/a2-parity-world.ts",
+        "project": "documents-service",
         "status": "excluded"
       },
-      { "project": "documents-runtime", "status": "production" },
       {
         "excludedBy": "src/**/*.spec.tsx",
         "from": "libs/org-admin-web/src/microsoft/MicrosoftConnectionPanel.spec.tsx",
@@ -15131,6 +15391,12 @@
       { "project": "org-connections-store", "status": "production" },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/org-service/src/tests/a3-9-org-directory.spec.ts",
+        "project": "org-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/org-service/src/tests/ats-audit-financials-gate.client.spec.ts",
         "project": "org-service",
         "status": "excluded"
@@ -15149,9 +15415,20 @@
       },
       { "project": "org-service", "status": "production" },
       {
+        "from": "pact/consumers/sign-org-branding/src/org-tenant-branding.consumer.test.ts",
+        "project": "sign-org-branding-pact",
+        "status": "unscoped"
+      },
+      {
         "from": "pact/consumers/sign-org-token/src/org-microsoft-token.consumer.test.ts",
         "project": "sign-org-token-pact",
         "status": "unscoped"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/a2-sign-template-fill.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
       },
       {
         "excludedBy": "src/tests/**/*",
@@ -15159,7 +15436,20 @@
         "project": "sign-service",
         "status": "excluded"
       },
-      { "project": "sign-service", "status": "production" }
+      { "project": "sign-service", "status": "production" },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/template-fill/src/tests/org-branding.client.spec.ts",
+        "project": "template-fill",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/template-fill/src/tests/org-directory.client.spec.ts",
+        "project": "template-fill",
+        "status": "excluded"
+      },
+      { "project": "template-fill", "status": "production" }
     ],
     "@aramo/org-connections-store": [
       { "project": "org-service", "status": "production" },
@@ -16177,6 +16467,12 @@
         "status": "excluded"
       },
       { "project": "platform-admin", "status": "production" },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/a4-legacy-render-archive.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/app-module-boot.spec.ts",
@@ -17245,6 +17541,7 @@
       },
       { "project": "document-templates-web", "status": "production" },
       { "project": "documents", "status": "production" },
+      { "project": "documents-contracts", "status": "production" },
       {
         "excludedBy": "src/tests/**/*",
         "from": "libs/documents-rendering/src/tests/text-fit-parity.spec.ts",
@@ -17294,6 +17591,12 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/ats-service/src/tests/external-signature-providers.spec.ts",
+        "project": "ats-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/ats-service/src/tests/oc6-rtr-webhook-e2e.integration.spec.ts",
         "project": "ats-service",
         "status": "excluded"
       },
@@ -18411,6 +18714,12 @@
       },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/documents-service/src/tests/helpers/a2-parity-world.ts",
+        "project": "documents-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/documents-service/src/tests/rtr-html-content.unit.spec.ts",
         "project": "documents-service",
         "status": "excluded"
@@ -18422,7 +18731,115 @@
         "status": "excluded"
       },
       { "project": "documents-service", "status": "production" },
+      { "project": "template-fill", "status": "production" },
       { "project": "template-html", "status": "production" }
+    ],
+    "@aramo/template-fill": [
+      { "project": "documents-runtime", "status": "production" },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/documents-service/src/tests/a2-sign-fill-parity.spec.ts",
+        "project": "documents-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/documents-service/src/tests/doclib-t5-sign-templates-http.integration.spec.ts",
+        "project": "documents-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/documents-service/src/tests/fixed-preview-1-a1-preview-pdf.unit.spec.ts",
+        "project": "documents-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/documents-service/src/tests/helpers/sign-fill-over-contract.ts",
+        "project": "documents-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/documents-service/src/tests/m-a6-template-signing-roles.unit.spec.ts",
+        "project": "documents-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/documents-service/src/tests/template-fields-1-http.integration.spec.ts",
+        "project": "documents-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/documents-service/src/tests/template-fields-1-server.unit.spec.ts",
+        "project": "documents-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/documents-service/src/tests/template-product-1-tp4-generic-editable-http.integration.spec.ts",
+        "project": "documents-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/documents-service/src/tests/template-product-1-tp6-fixed-forms-http.integration.spec.ts",
+        "project": "documents-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/documents-service/src/tests/template-product-1-tp6-fixed-forms.unit.spec.ts",
+        "project": "documents-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/documents-service/src/tests/templates-parity-1-personal-organization-name.unit.spec.ts",
+        "project": "documents-service",
+        "status": "excluded"
+      },
+      { "project": "documents-service", "status": "production" },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/a2-sign-template-fill.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/helpers/org-display-names.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/m-a6-from-template-roles.integration.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/personal-free.integration.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/sender-templates.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/template-fields-1-carry.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      { "project": "sign-service", "status": "production" }
     ],
     "@aramo/template-html": [
       {
@@ -18543,6 +18960,12 @@
       },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/documents-service/src/tests/helpers/a2-parity-world.ts",
+        "project": "documents-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/documents-service/src/tests/m-a6-template-signing-roles.unit.spec.ts",
         "project": "documents-service",
         "status": "excluded"
@@ -18583,7 +19006,8 @@
         "project": "documents-service",
         "status": "excluded"
       },
-      { "project": "documents-service", "status": "production" }
+      { "project": "documents-service", "status": "production" },
+      { "project": "template-fill", "status": "production" }
     ],
     "@aramo/tenant-address": [
       { "project": "aramo-platform-web", "status": "production" },
@@ -18668,6 +19092,13 @@
       "targets": ["build", "lint", "preview", "serve", "test"]
     },
     {
+      "name": "ats-documents",
+      "root": "libs/ats-documents",
+      "sourceRoot": "libs/ats-documents/src",
+      "tags": ["scope:ats"],
+      "targets": ["build", "lint", "test"]
+    },
+    {
       "name": "ats-documents-template-pact",
       "root": "pact/consumers/ats-documents-template",
       "sourceRoot": "pact/consumers/ats-documents-template/src",
@@ -18687,6 +19118,13 @@
       "sourceRoot": "apps/ats-service/src",
       "tags": ["scope:ats"],
       "targets": ["build", "lint", "test"]
+    },
+    {
+      "name": "ats-sign-public-api-pact",
+      "root": "pact/consumers/ats-sign-public-api",
+      "sourceRoot": "pact/consumers/ats-sign-public-api/src",
+      "tags": ["pact-consumer"],
+      "targets": ["lint", "pact-test", "test"]
     },
     {
       "name": "ats-web-pact",
@@ -18862,6 +19300,13 @@
       "sourceRoot": "libs/documents/src",
       "tags": ["scope:boundary"],
       "targets": ["build", "lint", "test"]
+    },
+    {
+      "name": "documents-a3-cutover",
+      "root": "tools/documents-a3-cutover",
+      "sourceRoot": "tools/documents-a3-cutover",
+      "tags": [],
+      "targets": ["lint", "test"]
     },
     {
       "name": "documents-contracts",
@@ -19172,6 +19617,13 @@
       "targets": ["build", "lint", "test"]
     },
     {
+      "name": "platform-admin-ats-privacy-pact",
+      "root": "pact/consumers/platform-admin-ats-privacy",
+      "sourceRoot": "pact/consumers/platform-admin-ats-privacy/src",
+      "tags": ["pact-consumer"],
+      "targets": ["lint", "pact-test", "test"]
+    },
+    {
       "name": "platform-governance-consumer-pact",
       "root": "pact/consumers/platform-governance-consumer",
       "sourceRoot": "pact/consumers/platform-governance-consumer/src",
@@ -19336,6 +19788,13 @@
       "targets": ["lint", "pact-test", "test"]
     },
     {
+      "name": "sign-org-branding-pact",
+      "root": "pact/consumers/sign-org-branding",
+      "sourceRoot": "pact/consumers/sign-org-branding/src",
+      "tags": ["pact-consumer"],
+      "targets": ["lint", "pact-test", "test"]
+    },
+    {
       "name": "sign-org-token-pact",
       "root": "pact/consumers/sign-org-token",
       "sourceRoot": "pact/consumers/sign-org-token/src",
@@ -19480,6 +19939,13 @@
       "root": "libs/template-content",
       "sourceRoot": "libs/template-content/src",
       "tags": ["scope:shared", "type:client-shared"],
+      "targets": ["build", "lint", "test"]
+    },
+    {
+      "name": "template-fill",
+      "root": "libs/template-fill",
+      "sourceRoot": "libs/template-fill/src",
+      "tags": ["scope:boundary"],
       "targets": ["build", "lint", "test"]
     },
     {

@@ -9,7 +9,7 @@ import {
   PostgreSqlContainer,
   type StartedPostgreSqlContainer,
 } from '@testcontainers/postgresql';
-import { ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
+import { ARAMO_POSTGRES_TEST_IMAGE, resolveAtsDocumentsMigrations } from '@aramo/common';
 import cookieParser from 'cookie-parser';
 import { SignJWT, exportSPKI, generateKeyPair, type CryptoKey, type KeyObject } from 'jose';
 import { Client } from 'pg';
@@ -64,6 +64,9 @@ const MIGRATION_FILES: string[] = [
   ...migrationsFor('communications'),
   // Boot-only: the CI reconciler's onModuleInit scan needs its table present.
   ...migrationsFor('conversation-intelligence'),
+  // Documents Amendment A3-1 — the ATS's own document tables (ats_documents), from the ONE shared set
+  // (the consent migrations are applied above).
+  ...resolveAtsDocumentsMigrations(ROOT, { consent: false }),
 ];
 
 function splitDdl(sql: string): string[] {

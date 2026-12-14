@@ -1,14 +1,15 @@
 import { Injectable, Logger, type OnApplicationBootstrap, type OnApplicationShutdown, Optional } from '@nestjs/common';
-import { IdentityVerificationService, SignPurgeRepository, type PurgeLevel, type QueueOutcome } from '@aramo/sign';
+import { IdentityVerificationService, SignLegacyRenderArchiveRepository, SignPurgeRepository, type PurgeLevel, type QueueOutcome } from '@aramo/sign';
 
-import { SignArtifactStore } from '../custody/sign-artifact-store.js';
+import { SignArtifactStore, type EnvelopeObjectPurgeResult } from '../custody/sign-artifact-store.js';
 
 // Aramo-Sign-Retention-and-Purge-DocuSign-Parity-Directive-v0_1-LOCKED (ebd41d99) W4 — the
 // purge engine. One run:
 //   1. queue every terminal envelope past its tenant's retention period (R-4, reason retention);
 //   2. queue every terminal envelope all of whose parties deleted it (R-10);
 //   3. execute every due queued purge: S3 versions first (source, executed, certificate;
-//      evidence is kept, LD-3), then the database transaction (SignPurgeRepository.execute).
+//      evidence is kept, LD-3; Documents Amendment A4-3a: and the Sign copies of the envelope's
+//      pre-A2 render files), then the database transaction (SignPurgeRepository.execute).
 //      An object still under an S3 Object Lock (R-16) is never bypassed: the envelope waits
 //      until the lock's retain-until and is retried then.
 // R-13: purging an integration envelope whose executed event was never delivered raises an
@@ -51,6 +52,8 @@ export class SignPurgeService {
     // Feature-Parity §1.9 / R-5 — a purged envelope's identity-verification sessions are
     // redacted at the vendor too (best-effort; unbound in unit specs).
     @Optional() private readonly identity?: IdentityVerificationService,
+    // Documents Amendment A4-3a (v1.1) — the copies of the envelope's pre-A2 render files.
+    @Optional() private readonly legacyRenders?: SignLegacyRenderArchiveRepository,
   ) {}
 
   get enabled(): boolean {
@@ -70,9 +73,20 @@ export class SignPurgeService {
     for (const due of await this.purge.dueForExecution(now, PURGE_BATCH)) {
       try {
         await this.alertIfAtsCopyUnconfirmed(due.tenant_id, due.envelope_id);
-        const objects = this.store.enabled
+        const objects: EnvelopeObjectPurgeResult = this.store.enabled
           ? await this.store.purgeEnvelopeObjects(due.tenant_id, due.envelope_id, { kinds: ['source', 'executed', 'certificate'], now })
           : { deleted: [], locked: [] };
+        // Documents Amendment A4-3a (v1.1) — the Sign copies of the envelope's pre-A2 render files
+        // are document bytes: they go at every level, with the envelope's own objects, before the
+        // database transaction (which removes their archive rows at the metadata levels).
+        if (this.store.enabled && this.legacyRenders !== undefined) {
+          const keys = await this.legacyRenders.envelopeObjectKeys(due.tenant_id, due.envelope_id);
+          if (keys.length > 0) {
+            const legacy = await this.store.purgeLegacyRenderObjects(keys, { now });
+            objects.deleted.push(...legacy.deleted);
+            objects.locked.push(...legacy.locked);
+          }
+        }
         if (objects.locked.length > 0) {
           const until = new Date(Math.max(...objects.locked.map((l) => l.retain_until.getTime())) + 1000);
           await this.purge.markWaiting(due.tenant_id, due.envelope_id, until);

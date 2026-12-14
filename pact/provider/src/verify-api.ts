@@ -48,12 +48,7 @@ import { MICROSOFT_CALENDAR_PORT, MICROSOFT_GRAPH_PORT, DelegatedAuthorizationSe
 // match for replay; the conflict state-handler seeds an intentionally
 // different hash. Single source of truth keeps the hash semantics
 // aligned between seed + lookup.
-import { hashCanonicalizedBody } from '@aramo/common';
-import {
-  ESIGN_S2S_SIGNATURE_HEADER,
-  ESIGN_S2S_TIMESTAMP_HEADER,
-  signEsignServiceRequest,
-} from '@aramo/documents-contracts';
+import { hashCanonicalizedBody, resolveAtsDocumentsMigrations } from '@aramo/common';
 // Phase-3 M-4 / M-8 — the org-service → ats-service S2S read (aramo-org-s2s-v1).
 import {
   ORG_S2S_SECRET_ENV,
@@ -61,6 +56,13 @@ import {
   ORG_S2S_TIMESTAMP_HEADER,
   signOrgServiceRequest,
 } from '@aramo/org-connections';
+// Documents Amendment A3-5 — the platform-admin → ats-service ATS privacy read (aramo-ats-privacy-s2s-v1).
+import {
+  ATS_PRIVACY_S2S_SECRET_ENV,
+  ATS_PRIVACY_S2S_SIGNATURE_HEADER,
+  ATS_PRIVACY_S2S_TIMESTAMP_HEADER,
+  signAtsPrivacyRequest,
+} from '@aramo/documents-contracts';
 
 import { PactConfigurableResolver } from './auth-helpers.js';
 import {
@@ -693,6 +695,15 @@ const SIGNATURE_ROUTING_OAUTH_STATE_MIGRATION = resolve(
 const TALENT_EVIDENCE_DOC1B_MIGRATION = resolve(
   ROOT,
   'libs/talent-evidence/prisma/migrations/20260922120000_doc1b_talentdocument_reconciliation/migration.sql',
+);
+// Aramo-Documents-Service-Amendment-A3-Complete-Separation-v1_0-LOCKED A3-1 — the ATS's own document
+// schema, ats_documents (a NEW returned-shape source: the talent-360 / résumé-edition reads and the
+// DOC-1b mint now read and write it; Document gains document_type_key / document_type_name) →
+// registered (CLAUDE.md law). From the ONE shared set (@aramo/common resolveAtsDocumentsMigrations):
+// the S2 consent prerequisites its triggers call (the two consent migrations this verifier already
+// applies above are skipped) + 20261214160000_ats_documents_init.
+const ATS_DOCUMENTS_MIGRATIONS = resolveAtsDocumentsMigrations(ROOT).filter(
+  (p) => !p.endsWith('20260429164414_initial_consent_schema/migration.sql') && !p.endsWith('20260630170000_rekey_consent_to_talent_record/migration.sql'),
 );
 // Durable Async Résumé-First Talent Intake — the TalentIntakeDraft parent
 // aggregate + TalentIntakeOutboxEvent (additive). Registered so the intake
@@ -1347,8 +1358,13 @@ const PLATFORM_GOVERNANCE_PACT = resolve(
   ROOT,
   'pact/pacts/platform-governance-consumer-aramo-core.json',
 );
-// DOC-4C (R1 seam C) — sign-service → apps/ats-service source-document pull (+ the E-Sign lifecycle
-// webhook). Aramo-Documents-Service-Directive-v1_0-LOCKED R-8 (Phase 4a): the sign-service TEMPLATE
+// sign-service → apps/ats-service: the E-Sign lifecycle webhook. Documents Amendment A3-3 — the
+// source-document pull interactions (DOC-4C seam C) are removed: Sign pulls no file from the ATS.
+// Amendment A3-4 — the webhook is the ATS's public-API subscription: POST
+// /v1/integrations/sign/webhooks, payload public-v1, verified with SIGN_EVENTS_SUBSCRIPTION_SECRET.
+// TEST-ONLY secret; matches pact/consumers/sign-source-consumer PACT_SIGN_SUBSCRIPTION_SECRET.
+const PACT_SIGN_SUBSCRIPTION_SECRET = 'pact-test-sign-subscription-secret';
+// Aramo-Documents-Service-Directive-v1_0-LOCKED R-8 (Phase 4a): the sign-service TEMPLATE
 // interactions (library + Studio) verify against apps/documents-service instead
 // (sign-service-aramo-documents-service.json, pact/provider/src/verify-documents.ts).
 const ESIGN_SOURCE_PACT = resolve(ROOT, 'pact/pacts/sign-service-aramo-core.json');
@@ -1361,6 +1377,12 @@ const ORG_ATS_SETTINGS_PACT = resolve(ROOT, 'pact/pacts/org-service-aramo-core.j
 // TEST-ONLY aramo-org-s2s-v1 key — matches the consumer's signing secret; set as
 // ORG_S2S_SIGNING_SECRET below and used by the requestFilter re-sign.
 const PACT_ORG_S2S_SECRET = 'pact-test-org-s2s-secret';
+// Documents Amendment A3-5 / A3-8 — platform-admin → ats-service ATS privacy read API (consumer
+// platform-admin, pact/consumers/platform-admin-ats-privacy): the tenant's ATS document legal holds.
+const PLATFORM_ADMIN_ATS_PRIVACY_PACT = resolve(ROOT, 'pact/pacts/platform-admin-aramo-core.json');
+// TEST-ONLY aramo-ats-privacy-s2s-v1 key — matches the consumer's signing secret; set as
+// ATS_PRIVACY_S2S_SIGNING_SECRET below and used by the requestFilter re-sign.
+const PACT_ATS_PRIVACY_S2S_SECRET = 'pact-test-ats-privacy-s2s-secret';
 
 const ISSUER = 'Aramo Core Auth';
 const AUDIENCE = 'aramo-pact-provider-api-audience';
@@ -1716,6 +1738,15 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
     // DocumentTypes are seeded by the DOC-1b migration; the reduced TalentDocument
     // is linked by document_id. The edition-read projection reads the generic
     // metadata (filename/mime/uploaded_at) back out of documents.
+    // A3-1 — the key / name stored with each ats_documents.Document (the DOC-1b seed rows).
+    const TALENT_DOC_TYPE_KEYS: Record<string, [string, string]> = {
+      resume: ['TALENT_RESUME', 'Talent Resume'],
+      cover_letter: ['TALENT_COVER_LETTER', 'Talent Cover Letter'],
+      certification: ['TALENT_CERTIFICATION', 'Talent Certification'],
+      work_sample: ['TALENT_WORK_SAMPLE', 'Talent Work Sample'],
+      reference_letter: ['TALENT_REFERENCE_LETTER', 'Talent Reference Letter'],
+      other: ['TALENT_OTHER', 'Talent Document'],
+    };
     const TALENT_DOC_TYPE_IDS: Record<string, string> = {
       resume: '01900000-0000-7000-8000-0000000002d1',
       cover_letter: '01900000-0000-7000-8000-0000000002d2',
@@ -1747,22 +1778,22 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
       const assocId = randomUUID();
       const active = a.isActive ?? true;
       await c.query(
-        `INSERT INTO documents."Document" ("id","tenant_id","document_type_id","title","status","execution_mode","source_kind","created_by","created_at")
-         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,'NO_SIGNATURE','UPLOADED',$6::uuid,$7::timestamptz)`,
-        [docId, a.tenantId, TALENT_DOC_TYPE_IDS[a.documentType], a.filename, active ? 'EXECUTED' : 'VOIDED', a.actorId, a.uploadedAt],
+        `INSERT INTO ats_documents."Document" ("id","tenant_id","document_type_id","document_type_key","document_type_name","title","status","execution_mode","source_kind","created_by","created_at")
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$8,$9,$4,$5,'NO_SIGNATURE','UPLOADED',$6::uuid,$7::timestamptz)`,
+        [docId, a.tenantId, TALENT_DOC_TYPE_IDS[a.documentType], a.filename, active ? 'EXECUTED' : 'VOIDED', a.actorId, a.uploadedAt, ...(TALENT_DOC_TYPE_KEYS[a.documentType] ?? ['TALENT_OTHER', 'Talent Document'])],
       );
       await c.query(
-        `INSERT INTO documents."DocumentRevision" ("id","tenant_id","document_id","revision_number","mime_type","byte_size","content_sha256","status","created_by","created_at","frozen_at")
+        `INSERT INTO ats_documents."DocumentRevision" ("id","tenant_id","document_id","revision_number","mime_type","byte_size","content_sha256","status","created_by","created_at","frozen_at")
          VALUES ($1::uuid,$2::uuid,$3::uuid,1,$4,$5,'unknown','FROZEN',$6::uuid,$7::timestamptz,$7::timestamptz)`,
         [revId, a.tenantId, docId, a.mimeType, a.sizeBytes, a.actorId, a.uploadedAt],
       );
       await c.query(
-        `INSERT INTO documents."DocumentArtifact" ("id","tenant_id","revision_id","document_id","artifact_role","storage_provider","storage_locator","mime_type","byte_size","sha256","immutability_state","retention_class","created_at","created_by")
+        `INSERT INTO ats_documents."DocumentArtifact" ("id","tenant_id","revision_id","document_id","artifact_role","storage_provider","storage_locator","mime_type","byte_size","sha256","immutability_state","retention_class","created_at","created_by")
          VALUES ($1::uuid,$2::uuid,$3::uuid,$4::uuid,'SOURCE_UPLOAD','aramo-s3',$5,$6,$7,'unknown','FROZEN','TALENT_DOCUMENT',$8::timestamptz,$9::uuid)`,
         [artId, a.tenantId, revId, docId, a.storageRef, a.mimeType, a.sizeBytes, a.uploadedAt, a.actorId],
       );
       await c.query(
-        `INSERT INTO documents."DocumentAssociation" ("id","tenant_id","document_id","resource_type","resource_id","relationship","created_at","created_by")
+        `INSERT INTO ats_documents."DocumentAssociation" ("id","tenant_id","document_id","resource_type","resource_id","relationship","created_at","created_by")
          VALUES ($1::uuid,$2::uuid,$3::uuid,'TALENT',$4::uuid,'SUBJECT',$5::timestamptz,$6::uuid)`,
         [assocId, a.tenantId, docId, a.talentId, a.uploadedAt, a.actorId],
       );
@@ -1783,6 +1814,31 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
       await c.query('TRUNCATE TABLE talent_evidence."TalentEducationEntry" CASCADE');
       await c.query('TRUNCATE TABLE talent_evidence."EducationEntryRetirement" CASCADE');
       await c.query('TRUNCATE TABLE talent_evidence."EducationEntryAuditEvent" CASCADE');
+    }
+
+    // Documents Amendment A3-5 — one ats_documents Document + Revision + Artifact, the artifact's
+    // legal_hold as given (the ATS privacy read API counts them). The Document is the DOC-1b 'other'
+    // SYSTEM type, stored with its key / name (A3-1); resetAllRows clears it (TRUNCATE … CASCADE).
+    const ATS_PRIVACY_OTHER_TENANT_ID = '22222222-2222-7222-8222-222222222222';
+    async function seedAtsDocumentArtifact(c: Client, a: { tenantId: string; legalHold: boolean }): Promise<void> {
+      const { randomUUID } = require('node:crypto') as typeof import('node:crypto');
+      const docId = randomUUID();
+      const revId = randomUUID();
+      await c.query(
+        `INSERT INTO ats_documents."Document" ("id","tenant_id","document_type_id","document_type_key","document_type_name","title","status","execution_mode","source_kind","created_by","created_at")
+         VALUES ($1::uuid,$2::uuid,$3::uuid,'TALENT_OTHER','Talent Document','legal hold fixture','EXECUTED','NO_SIGNATURE','UPLOADED',$4::uuid,now())`,
+        [docId, a.tenantId, TALENT_DOC_TYPE_IDS['other'], RECRUITER_ID],
+      );
+      await c.query(
+        `INSERT INTO ats_documents."DocumentRevision" ("id","tenant_id","document_id","revision_number","mime_type","byte_size","content_sha256","status","created_by","created_at","frozen_at")
+         VALUES ($1::uuid,$2::uuid,$3::uuid,1,'application/pdf',1,'unknown','FROZEN',$4::uuid,now(),now())`,
+        [revId, a.tenantId, docId, RECRUITER_ID],
+      );
+      await c.query(
+        `INSERT INTO ats_documents."DocumentArtifact" ("id","tenant_id","revision_id","document_id","artifact_role","storage_provider","storage_locator","mime_type","byte_size","sha256","immutability_state","retention_class","legal_hold","created_at","created_by")
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4::uuid,'SOURCE_UPLOAD','aramo-s3',$5,'application/pdf',1,'unknown','FROZEN','TALENT_DOCUMENT',$6,now(),$7::uuid)`,
+        [randomUUID(), a.tenantId, revId, docId, `pact/legal-hold/${docId}.pdf`, a.legalHold, RECRUITER_ID],
+      );
     }
 
     async function resetAllRows(c: Client): Promise<void> {
@@ -1833,7 +1889,7 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
       // DOC-1b — the canonical documents backing TalentDocument (CASCADE clears
       // Revision/Artifact/Association/Event; the SYSTEM DocumentTypes seeded by
       // the DOC-1b migration are NOT truncated — the seeds reference them by id).
-      await c.query('TRUNCATE TABLE documents."Document" CASCADE');
+      await c.query('TRUNCATE TABLE ats_documents."Document" CASCADE');
       // TI-1H — per-edition resume-text rows (the edition-text read state seeds a
       // fixed-id row; truncate so it does not collide across interactions).
       await c.query('TRUNCATE TABLE talent_record."talent_resume_text" CASCADE');
@@ -3674,6 +3730,8 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
         TALENT_EVIDENCE_TI1FA_MIGRATION,
         TALENT_EVIDENCE_TI1G_MIGRATION,
         TALENT_EVIDENCE_DOC1B_MIGRATION,
+        // A3-1 — ats_documents (+ its S2 consent prerequisites); the talent documents live here.
+        ...ATS_DOCUMENTS_MIGRATIONS,
         TALENT_EVIDENCE_RESUME_SHA256_MIGRATION,
         TALENT_EVIDENCE_INTAKE_MIGRATION,
         TALENT_EVIDENCE_INTAKE_ENVELOPE_LEASE_MIGRATION,
@@ -4043,6 +4101,7 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
         AUTH_PUBLIC_KEY: process.env['AUTH_PUBLIC_KEY'],
         MAILER_PROVIDER: process.env['MAILER_PROVIDER'],
         [ORG_S2S_SECRET_ENV]: process.env[ORG_S2S_SECRET_ENV],
+        [ATS_PRIVACY_S2S_SECRET_ENV]: process.env[ATS_PRIVACY_S2S_SECRET_ENV],
       };
       process.env['DATABASE_URL'] = url;
       process.env['AUTH_AUDIENCE'] = AUDIENCE;
@@ -4054,16 +4113,20 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
       // MAILER_PORT at binding; AppModule already imports it (via IdentityModule
       // and now directly for the verification flow), so this env must resolve.
       process.env['MAILER_PROVIDER'] = 'stub';
-      // E-Sign OC v2 (B8) — the generic lifecycle webhook contract. The provider
-      // (EsignEventsController) verifies HMAC over `${timestamp}.${raw body}` within
-      // a STRICT (unchanged) window; the requestFilter below re-signs each replayed
-      // webhook with a FRESH timestamp over the exact forwarded bytes, so production
-      // tolerance is never weakened for Pact. TEST-ONLY secret; matches the value the
+      // Documents Amendment A3-4 — the Sign lifecycle webhook is the ATS's public-API
+      // subscription. The provider (SignPublicWebhookController) verifies HMAC over
+      // `${timestamp}.${raw body}` with SIGN_EVENTS_SUBSCRIPTION_SECRET ONLY, within a
+      // STRICT (unchanged) window; the requestFilter below re-signs each replayed webhook
+      // with a FRESH timestamp over the exact forwarded bytes, so production tolerance is
+      // never weakened for Pact. TEST-ONLY secret; matches the value the
       // consumer/requestFilter sign with.
-      process.env['SIGN_WEBHOOK_SIGNING_SECRET'] = 'pact-test-esign-webhook-secret';
+      process.env['SIGN_EVENTS_SUBSCRIPTION_SECRET'] = PACT_SIGN_SUBSCRIPTION_SECRET;
       // Phase-3 M-4 — the org-service S2S read (OrgServiceRequestGuard, aramo-org-s2s-v1).
       // The requestFilter re-signs each replayed request with this TEST-ONLY secret.
       process.env[ORG_S2S_SECRET_ENV] = PACT_ORG_S2S_SECRET;
+      // Documents Amendment A3-5 — the platform-admin ATS privacy read (AtsPrivacyRequestGuard,
+      // aramo-ats-privacy-s2s-v1). The requestFilter re-signs each replayed request with this TEST-ONLY secret.
+      process.env[ATS_PRIVACY_S2S_SECRET_ENV] = PACT_ATS_PRIVACY_S2S_SECRET;
       // ATI-SEP-1 T8 — the TI → ATS webhook (aramo-intelligence-webhook-v1). The
       // requestFilter re-signs the recorded valid delivery with a FRESH timestamp
       // over the exact forwarded bytes; the bad-signature delivery keeps its bogus
@@ -4684,13 +4747,13 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
       // the controller boundary with the same whitelist + transform
       // settings as production.
       app.use(cookieParser());
-      // E-Sign OC v2 (B8) — mirror apps/ats-service/src/main.ts's route-scoped RAW body for
-      // the E-Sign lifecycle webhook so the provider reads the EXACT signed bytes
+      // E-Sign OC v2 (B8) / A3-4 — mirror apps/ats-service/src/main.ts's route-scoped RAW body for
+      // the Sign public webhook receiver so the provider reads the EXACT signed bytes
       // (production parses this one route as a raw Buffer, not JSON). Registered
       // BEFORE app.init() so it precedes Nest's default json parser; scoped to the
       // one path, so no other pact interaction's body parsing changes.
       const expressForEsignRaw = require('express') as typeof import('express');
-      app.use('/v1/integrations/sign/events', expressForEsignRaw.raw({ type: () => true }));
+      app.use('/v1/integrations/sign/webhooks', expressForEsignRaw.raw({ type: () => true }));
       // ATI-SEP-1 T8 — mirror main.ts's route-scoped RAW body for the TI webhook
       // (the HMAC covers the exact bytes).
       app.use('/v1/integrations/intelligence/events', expressForEsignRaw.raw({ type: () => true }));
@@ -5091,38 +5154,6 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
             );
           });
         },
-      // ===== DOC-4C seam C — sign-service → apps/ats-service source-document pull =====
-      // Seed a frozen Document + revision + SOURCE_UPLOAD artifact so
-      // RevisionSourceService.getSourceBase64 resolves (object storage is the mock
-      // above, returning fixed bytes). Fixed ids + ON CONFLICT ⇒ idempotent.
-      'a frozen document revision with a source artifact exists': async () => {
-        await withClient(async (c) => {
-          const TENANT = '11111111-1111-7111-8111-111111111111';
-          const DOC_ID = 'd0c4c000-0000-7000-8000-000000000010';
-          const REV_ID = 'd0c4c000-0000-7000-8000-000000000001';
-          const ART_ID = 'd0c4c000-0000-7000-8000-000000000020';
-          const ACTOR = 'd0c4c000-0000-7000-8000-0000000000ac';
-          const TYPE_ID = '01900000-0000-7000-8000-0000000002d6'; // DOC-1b-seeded 'other'
-          const NOW = '2026-05-25T00:00:00.000Z';
-          await c.query(
-            `INSERT INTO documents."Document" ("id","tenant_id","document_type_id","title","status","execution_mode","source_kind","created_by","created_at")
-             VALUES ($1::uuid,$2::uuid,$3::uuid,'Offer Letter','EXECUTED','NO_SIGNATURE','UPLOADED',$4::uuid,$5::timestamptz) ON CONFLICT ("id") DO NOTHING`,
-            [DOC_ID, TENANT, TYPE_ID, ACTOR, NOW],
-          );
-          await c.query(
-            `INSERT INTO documents."DocumentRevision" ("id","tenant_id","document_id","revision_number","mime_type","byte_size","content_sha256","status","created_by","created_at","frozen_at")
-             VALUES ($1::uuid,$2::uuid,$3::uuid,1,'application/pdf',26,'unknown','FROZEN',$4::uuid,$5::timestamptz,$5::timestamptz) ON CONFLICT ("id") DO NOTHING`,
-            [REV_ID, TENANT, DOC_ID, ACTOR, NOW],
-          );
-          await c.query(
-            `INSERT INTO documents."DocumentArtifact" ("id","tenant_id","revision_id","document_id","artifact_role","storage_provider","storage_locator","mime_type","byte_size","sha256","immutability_state","retention_class","created_at","created_by")
-             VALUES ($1::uuid,$2::uuid,$3::uuid,$4::uuid,'SOURCE_UPLOAD','aramo-s3','pact/doc4c-source.pdf','application/pdf',26,'unknown','FROZEN','CONTRACT_RECORD',$5::timestamptz,$6::uuid) ON CONFLICT ("id") DO NOTHING`,
-            [ART_ID, TENANT, REV_ID, DOC_ID, NOW, ACTOR],
-          );
-        });
-      },
-      // A revision id with no source artifact ⇒ getSourceBase64 → null → 404. No seed.
-      'a document revision without a source artifact exists': async () => undefined,
       // ===== DOC-TEMPLATE-LIB-1 T-5 / TEMPLATE-PRODUCT-1 §8.3 — sign-service template library + Studio =====
       // Aramo-Documents-Service-Directive-v1_0-LOCKED R-5 / R-8 (Phase 4a) — these interactions moved
       // to provider aramo-documents-service (sign-service-aramo-documents-service.json); their states
@@ -9167,6 +9198,32 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
           await seedAtsWebTenant(c);
         });
       },
+
+      // ===============================================================
+      // Documents Amendment A3-5 / A3-8 — platform-admin → ats-service ATS privacy read API
+      // (pact/consumers/platform-admin-ats-privacy, consumer platform-admin):
+      // GET /internal/ats/privacy/legal-holds?tenant_id=… → { tenant_id, document_artifacts_on_legal_hold }.
+      // Rows are seeded in the ATS's own ats_documents schema. Non-vacuous: a held artifact of ANOTHER
+      // tenant and a NOT-held artifact of this tenant are seeded too, and must not be counted.
+      // ===============================================================
+      'a tenant has 2 ATS document artifacts under legal hold': async () => {
+        await withClient(async (c) => {
+          await resetAllRows(c);
+          await seedAtsWebTenant(c);
+          await seedAtsDocumentArtifact(c, { tenantId: TENANT_ID, legalHold: true });
+          await seedAtsDocumentArtifact(c, { tenantId: TENANT_ID, legalHold: true });
+          await seedAtsDocumentArtifact(c, { tenantId: TENANT_ID, legalHold: false });
+          await seedAtsDocumentArtifact(c, { tenantId: ATS_PRIVACY_OTHER_TENANT_ID, legalHold: true });
+        });
+      },
+      'a tenant has no ATS document artifact under legal hold': async () => {
+        await withClient(async (c) => {
+          await resetAllRows(c);
+          await seedAtsWebTenant(c);
+          await seedAtsDocumentArtifact(c, { tenantId: TENANT_ID, legalHold: false });
+          await seedAtsDocumentArtifact(c, { tenantId: ATS_PRIVACY_OTHER_TENANT_ID, legalHold: true });
+        });
+      },
     };
 
     // Request filter — rewrites the literal fake credentials the
@@ -9273,20 +9330,6 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
         // consumer_type==='platform' assertion returns 403.
         req.headers['authorization'] = `Bearer ${platformJwt}`;
       }
-      // ES-2 — re-sign the sign-service source pull (aramo-sign-s2s-v1) with a
-      // FRESH timestamp over the replayed method + path + query, so the recorded
-      // (dynamic) signature is verified by the STRICT, unchanged production guard
-      // (EsignServiceRequestGuard) — no tolerance weakening, no mode downgrade.
-      if (req.headers[ESIGN_S2S_SIGNATURE_HEADER] !== undefined) {
-        const resigned = signEsignServiceRequest({
-          method: req.method,
-          url: `http://pact-provider${req.url}`,
-          secret: 'pact-test-esign-webhook-secret',
-          nowSec: Math.floor(Date.now() / 1000),
-        });
-        req.headers[ESIGN_S2S_TIMESTAMP_HEADER] = resigned[ESIGN_S2S_TIMESTAMP_HEADER];
-        req.headers[ESIGN_S2S_SIGNATURE_HEADER] = resigned[ESIGN_S2S_SIGNATURE_HEADER];
-      }
       // Phase-3 M-4 / M-8 — re-sign the org-service financials-audit read
       // (aramo-org-s2s-v1) the same way: a FRESH timestamp over the replayed
       // method + path + query with the test ORG_S2S_SIGNING_SECRET, verified by
@@ -9300,6 +9343,18 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
         });
         req.headers[ORG_S2S_TIMESTAMP_HEADER] = resigned[ORG_S2S_TIMESTAMP_HEADER];
         req.headers[ORG_S2S_SIGNATURE_HEADER] = resigned[ORG_S2S_SIGNATURE_HEADER];
+      }
+      // Documents Amendment A3-5 — re-sign the platform-admin ATS privacy read (aramo-ats-privacy-s2s-v1)
+      // the same way, verified by the STRICT, unchanged production AtsPrivacyRequestGuard.
+      if (req.headers[ATS_PRIVACY_S2S_SIGNATURE_HEADER] !== undefined) {
+        const resigned = signAtsPrivacyRequest({
+          method: req.method,
+          url: `http://pact-provider${req.url}`,
+          secret: PACT_ATS_PRIVACY_S2S_SECRET,
+          nowSec: Math.floor(Date.now() / 1000),
+        });
+        req.headers[ATS_PRIVACY_S2S_TIMESTAMP_HEADER] = resigned[ATS_PRIVACY_S2S_TIMESTAMP_HEADER];
+        req.headers[ATS_PRIVACY_S2S_SIGNATURE_HEADER] = resigned[ATS_PRIVACY_S2S_SIGNATURE_HEADER];
       }
       // E-Sign OC v2 (B8) — re-sign the generic lifecycle webhook with a FRESH
       // timestamp over the EXACT bytes the proxy forwards to the provider
@@ -9318,7 +9373,7 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
           ? esignReq.body
           : Buffer.from(JSON.stringify(esignReq.body));
         const ts = String(Math.floor(Date.now() / 1000));
-        const sig = createHmac('sha256', 'pact-test-esign-webhook-secret')
+        const sig = createHmac('sha256', PACT_SIGN_SUBSCRIPTION_SECRET)
           .update(`${ts}.${forwarded.toString('utf8')}`)
           .digest('base64');
         req.headers['x-aramo-sign-timestamp'] = ts;
@@ -9347,7 +9402,7 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
     }
 
     it(
-      'verifies all interactions from the 9 aramo-core pacts',
+      'verifies all interactions from the 10 aramo-core pacts',
       async () => {
         const verifier = new Verifier({
           providerBaseUrl: `http://127.0.0.1:${port}`,
@@ -9361,6 +9416,7 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
             ESIGN_SOURCE_PACT,
             INTELLIGENCE_WEBHOOK_PACT,
             ORG_ATS_SETTINGS_PACT,
+            PLATFORM_ADMIN_ATS_PRIVACY_PACT,
           ],
           stateHandlers,
           requestFilter: requestFilter as never,

@@ -1,12 +1,12 @@
 import { readFileSync, readdirSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { basename, dirname, resolve } from 'node:path';
 
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   PostgreSqlContainer,
   type StartedPostgreSqlContainer,
 } from '@testcontainers/postgresql';
-import { ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
+import { ARAMO_POSTGRES_TEST_IMAGE, resolveAtsDocumentsMigrations } from '@aramo/common';
 import { v7 as uuidv7 } from 'uuid';
 import {
   PrismaService as EvidencePrismaService,
@@ -35,6 +35,9 @@ function collectMigrations(): string[] {
       }
     }
   }
+  // Documents Amendment A3-1 — the ATS's own document tables (ats_documents) + their consent
+  // prerequisites, from the ONE shared set, merged into the same timestamp order.
+  for (const path of resolveAtsDocumentsMigrations(ROOT)) all.push({ name: basename(dirname(path)), path });
   return all.sort((a, b) => a.name.localeCompare(b.name)).map((m) => m.path);
 }
 

@@ -23,7 +23,6 @@ import { isHtmlContentVersion } from '@aramo/template-content';
 
 import { TemplatesRepository, templateContentFingerprint } from './templates.repository.js';
 import { inlineRowOf, parseInlineFieldRows, sameInlineFieldSet } from './inline-fields.js';
-import { RequirementsRepository } from './requirements.repository.js';
 import {
   TEMPLATE_CAPABILITIES,
   TEMPLATE_TENANT_LOGO,
@@ -38,8 +37,6 @@ import {
   DocumentNotFoundError,
   DocumentTypeConflictError,
   DocumentTypeNotFoundError,
-  DocumentRequirementAlreadySatisfiedError,
-  DocumentRequirementNotFoundError,
   TemplateBindingUnsupportedError,
   TemplateDraftAlreadyExistsError,
   TemplateImmutableError,
@@ -63,18 +60,6 @@ const WITHDRAWAL_NOTICE_GRACE_DAYS = 30;
 // equal to openapi/documents.yaml AddFieldRequest by apps/ats-service/src/tests/field-catalog-parity.spec.ts.
 const FIELD_TYPES: ReadonlySet<string> = new Set(fieldTypesFor('template_documents_authoring'));
 const RETIRED_TYPES: ReadonlySet<string> = new Set(RETIRED_FIELD_TYPES);
-const RESOURCE_TYPES = new Set([
-  'TALENT',
-  'REQUISITION',
-  'COMPANY',
-  'SUBMITTAL',
-  'OFFER',
-  'PLACEMENT',
-  'PURCHASE_ORDER',
-  'TENANT_ORGANIZATION',
-  'CONTACT',
-]);
-const RELATIONSHIPS = new Set(['SUBJECT', 'REGARDING', 'CLIENT', 'SUPPORTS', 'OWNER', 'ISSUER', 'COUNTERPARTY']);
 
 function toHttp(e: unknown, requestId: string): AramoError {
   if (e instanceof TemplateNotFoundError) return new AramoError('TEMPLATE_NOT_FOUND', e.message, 404, { requestId });
@@ -103,8 +88,6 @@ function toHttp(e: unknown, requestId: string): AramoError {
       details: { template_id: e.templateId, reason: e.reason, ...e.details },
     });
   }
-  if (e instanceof DocumentRequirementNotFoundError) return new AramoError('DOCUMENT_REQUIREMENT_NOT_FOUND', e.message, 404, { requestId });
-  if (e instanceof DocumentRequirementAlreadySatisfiedError) return new AramoError('DOCUMENT_REQUIREMENT_ALREADY_SATISFIED', e.message, 409, { requestId });
   if (e instanceof DocumentNotFoundError) return new AramoError('DOCUMENT_NOT_FOUND', e.message, 404, { requestId });
   return e instanceof AramoError
     ? e
@@ -175,7 +158,8 @@ interface CreateVersionBody {
   render_schema_version: string;
   field_schema?: unknown;
   binding_schema?: unknown;
-  source_artifact_id?: string;
+  // A3-2 — one of the tenant's SOURCE_PDF template assets (replaces source_artifact_id, an ATS artifact id).
+  source_template_asset_id?: string;
 }
 
 // DOC-TEMPLATE-ADMIN-RTR-1 (§9) — DRAFT content update. Only the editable content is
@@ -499,13 +483,20 @@ export class DocumentTemplatesController {
           });
         }
       }
+      if (body.source_template_asset_id !== undefined) {
+        validate(
+          typeof body.source_template_asset_id === 'string' && (await this.repo.isTenantSourceAsset(auth.tenant_id, body.source_template_asset_id)),
+          'source_template_asset_id must be one of your source PDF template assets',
+          requestId,
+        );
+      }
       return await this.repo.createVersion({
         tenant_id: auth.tenant_id,
         template_id: templateId,
         render_schema_version: body.render_schema_version,
         field_schema,
         binding_schema: body.binding_schema,
-        source_artifact_id: body.source_artifact_id,
+        source_template_asset_id: body.source_template_asset_id,
         based_on_platform_version_id: current?.based_on_platform_version_id ?? null,
         created_by: auth.sub,
       });
@@ -1047,162 +1038,6 @@ export class DocumentTemplatesController {
   async listFields(@AuthContext() auth: AuthContextType, @Param('versionId') versionId: string, @RequestId() requestId: string) {
     try {
       return await this.repo.listFields(auth.tenant_id, versionId);
-    } catch (e) {
-      throw toHttp(e, requestId);
-    }
-  }
-}
-
-interface CreateRequirementBody {
-  document_type_id: string;
-  resource_type: string;
-  resource_id: string;
-  relationship?: string;
-}
-
-@Controller('v1/document-requirements')
-@UseGuards(JwtAuthGuard, EntitlementGuard, RolesGuard)
-@RequireCapability('core')
-export class DocumentRequirementsController {
-  constructor(private readonly repo: RequirementsRepository) {}
-
-  @Post()
-  @HttpCode(HttpStatus.CREATED)
-  @RequireScopes('document_requirement:manage')
-  async create(@AuthContext() auth: AuthContextType, @Body() body: CreateRequirementBody, @RequestId() requestId: string) {
-    validate(typeof body?.document_type_id === 'string', 'document_type_id is required', requestId);
-    validate(RESOURCE_TYPES.has(body?.resource_type), `invalid resource_type ${body?.resource_type}`, requestId);
-    validate(typeof body?.resource_id === 'string', 'resource_id is required', requestId);
-    if (body.relationship !== undefined) {
-      validate(RELATIONSHIPS.has(body.relationship), `invalid relationship ${body.relationship}`, requestId);
-    }
-    try {
-      return await this.repo.createRequirement({ tenant_id: auth.tenant_id, created_by: auth.sub, ...body });
-    } catch (e) {
-      throw toHttp(e, requestId);
-    }
-  }
-
-  @Get()
-  @HttpCode(HttpStatus.OK)
-  @RequireScopes('document_requirement:read')
-  async list(
-    @AuthContext() auth: AuthContextType,
-    @Query('resource_type') resourceType?: string,
-    @Query('resource_id') resourceId?: string,
-  ) {
-    return this.repo.listRequirements(auth.tenant_id, { resource_type: resourceType, resource_id: resourceId });
-  }
-
-  @Get(':id/check')
-  @HttpCode(HttpStatus.OK)
-  @RequireScopes('document_requirement:read')
-  async check(@AuthContext() auth: AuthContextType, @Param('id') id: string, @RequestId() requestId: string) {
-    try {
-      return await this.repo.checkRequirement(auth.tenant_id, id);
-    } catch (e) {
-      throw toHttp(e, requestId);
-    }
-  }
-
-  @Post(':id/satisfy')
-  @HttpCode(HttpStatus.OK)
-  @RequireScopes('document_requirement:manage')
-  async satisfy(
-    @AuthContext() auth: AuthContextType,
-    @Param('id') id: string,
-    @Body() body: { document_id: string },
-    @RequestId() requestId: string,
-  ) {
-    validate(typeof body?.document_id === 'string', 'document_id is required', requestId);
-    try {
-      return await this.repo.satisfyRequirement({ tenant_id: auth.tenant_id, id, document_id: body.document_id, actor_id: auth.sub });
-    } catch (e) {
-      throw toHttp(e, requestId);
-    }
-  }
-
-  @Post(':id/waive')
-  @HttpCode(HttpStatus.OK)
-  @RequireScopes('document_requirement:manage')
-  async waive(
-    @AuthContext() auth: AuthContextType,
-    @Param('id') id: string,
-    @Body() body: { reason: string },
-    @RequestId() requestId: string,
-  ) {
-    validate(typeof body?.reason === 'string' && body.reason.length > 0, 'reason is required', requestId);
-    try {
-      return await this.repo.waiveRequirement({ tenant_id: auth.tenant_id, id, reason: body.reason, actor_id: auth.sub });
-    } catch (e) {
-      throw toHttp(e, requestId);
-    }
-  }
-}
-
-interface CreatePacketBody {
-  packet_type: string;
-  title: string;
-}
-
-interface AddPacketItemBody {
-  document_id: string;
-  sequence: number;
-  required?: boolean;
-}
-
-@Controller('v1/document-packets')
-@UseGuards(JwtAuthGuard, EntitlementGuard, RolesGuard)
-@RequireCapability('core')
-export class DocumentPacketsController {
-  constructor(private readonly repo: TemplatesRepository) {}
-
-  @Post()
-  @HttpCode(HttpStatus.CREATED)
-  @RequireScopes('document:create')
-  async create(@AuthContext() auth: AuthContextType, @Body() body: CreatePacketBody, @RequestId() requestId: string) {
-    validate(typeof body?.packet_type === 'string' && body.packet_type.length > 0, 'packet_type is required', requestId);
-    validate(typeof body?.title === 'string' && body.title.length > 0, 'title is required', requestId);
-    return this.repo.createPacket({ tenant_id: auth.tenant_id, created_by: auth.sub, ...body });
-  }
-
-  @Get()
-  @HttpCode(HttpStatus.OK)
-  @RequireScopes('document:read')
-  async list(@AuthContext() auth: AuthContextType) {
-    return this.repo.listPackets(auth.tenant_id);
-  }
-
-  @Get(':id')
-  @HttpCode(HttpStatus.OK)
-  @RequireScopes('document:read')
-  async get(@AuthContext() auth: AuthContextType, @Param('id') id: string, @RequestId() requestId: string) {
-    try {
-      return await this.repo.getPacket(auth.tenant_id, id);
-    } catch (e) {
-      throw toHttp(e, requestId);
-    }
-  }
-
-  @Post(':id/items')
-  @HttpCode(HttpStatus.CREATED)
-  @RequireScopes('document:create')
-  async addItem(
-    @AuthContext() auth: AuthContextType,
-    @Param('id') packetId: string,
-    @Body() body: AddPacketItemBody,
-    @RequestId() requestId: string,
-  ) {
-    validate(typeof body?.document_id === 'string', 'document_id is required', requestId);
-    validate(typeof body?.sequence === 'number', 'sequence is required', requestId);
-    try {
-      return await this.repo.addPacketItem({
-        tenant_id: auth.tenant_id,
-        packet_id: packetId,
-        document_id: body.document_id,
-        sequence: body.sequence,
-        required: body.required,
-      });
     } catch (e) {
       throw toHttp(e, requestId);
     }

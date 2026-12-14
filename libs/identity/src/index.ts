@@ -545,6 +545,8 @@ export {
   dependencyEvidence,
   type IdentityDependencyCode,
   type IdentityDependencyReport,
+  type IdentityDependencyInspectOptions,
+  type AtsDocumentLegalHoldReader,
 } from './lib/privacy/identity-dependency-inspector.service.js';
 export {
   CognitoIdentityRetirement,
@@ -602,5 +604,5 @@ export {
 } from './lib/tenant-user/seat-limit.port.js';
 // Phase 3 (LOCKED) M-1 — the tenant WRITE-freeze (Inc-3 PR-3.7), moved from apps/ats-service so
 // every service that serves tenant writes (ats-service, org-service) applies the same rule.
-export { TenantWriteFreezeInterceptor } from './lib/tenant-write-freeze/tenant-write-freeze.interceptor.js';
+export { TenantWriteFreezeInterceptor, type TenantLifecycleReader } from './lib/tenant-write-freeze/tenant-write-freeze.interceptor.js';
 export { AllowWhenSuspended, ALLOW_WHEN_SUSPENDED_KEY } from './lib/tenant-write-freeze/allow-when-suspended.decorator.js';

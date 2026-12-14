@@ -7,6 +7,7 @@ import {
   PostgreSqlContainer,
   type StartedPostgreSqlContainer,
 } from '@testcontainers/postgresql';
+import { ModuleRef } from '@nestjs/core';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { ValidationPipe, type INestApplication } from '@nestjs/common';
 import cookieParser from 'cookie-parser';
@@ -25,8 +26,20 @@ import {
   signDocumentsServiceRequest,
   signEsignServiceRequest,
 } from '@aramo/documents-contracts';
-import { ORG_BRANDING_READER, type OrgBrandingReader } from '@aramo/documents-runtime';
-import { IdentityRepository, TenantRepository } from '@aramo/identity';
+import {
+  ORG_AUDIT_EVENT_WRITER,
+  ORG_BRANDING_READER,
+  ORG_TENANT_STATUS_READER,
+  type OrgAuditEventWriter,
+  type OrgBrandingReader,
+} from '@aramo/documents-runtime';
+import {
+  IdentityAuditRepository,
+  IdentityRepository,
+  TenantRepository,
+  type ActorType,
+  type EventType,
+} from '@aramo/identity';
 import { ObjectStorageService } from '@aramo/object-storage';
 
 import { PactConfigurableResolver } from './auth-helpers.js';
@@ -36,6 +49,12 @@ import { atsTemplateStateHandlers } from './support/ats-template-states.js';
 
 // Aramo-Documents-Service-Directive-v1_0-LOCKED R-5 / R-8 (Phase 4a) — provider verification for
 // apps/documents-service (provider name `aramo-documents-service`).
+//
+// Aramo-Documents-Service-Amendment-A2-Sign-Fills-Its-Own-Templates-v1_0-LOCKED A2-6 — the Sign fill
+// routes (POST …/:id/preview, …/:id/render) and their 6 interactions are removed; the sign-service
+// consumer now reads its chosen template through POST /internal/documents/templates/approved (signed
+// aramo-sign-s2s-v1, re-signed below like every Sign interaction; consumer file
+// approved-template.consumer.test.ts), in the same sign-service-aramo-documents-service.json.
 //
 // The Aramo Sign template routes moved, behaviour-identical, from apps/ats-service to
 // apps/documents-service: GET /v1/documents/esign/templates, POST …/:id/preview, POST …/:id/render
@@ -121,6 +140,9 @@ const DOCUMENTS_SERVICE_MIGRATIONS = [
   'libs/documents/prisma/migrations/20261125120000_template_sync_1_master_lineage/migration.sql',
   // R-2 — documents-service's own template audit table (Studio adopt / create write it).
   'libs/documents/prisma/migrations/20261214150000_documents_template_audit/migration.sql',
+  // Amendment A3-2 — TemplateVersion.source_template_asset_id (a new returned column), the dropped FK
+  // into the ATS's DocumentArtifact and the never-delete-activated guard.
+  'libs/documents/prisma/migrations/20261214170000_documents_a3_templates_only/migration.sql',
 ].map((p) => resolve(ROOT, p));
 
 // Consumer sign-service (pact/consumers/sign-source-consumer: template-library + template-studio).
@@ -220,8 +242,13 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
         // (the same reads org-service's OrgTenantBrandingService answers it with).
         .overrideProvider(ORG_BRANDING_READER)
         .useFactory({
-          factory: (tenants: TenantRepository, identity: IdentityRepository): OrgBrandingReader => ({
+          // Documents A3-9 — TemplateCapabilitiesModule no longer imports the identity store, so the
+          // stand-ins resolve the app's identity repositories (IdentityCoreModule, kept for the D-7
+          // authorization resolver) across modules when called, not by constructor injection.
+          factory: (refs: ModuleRef): OrgBrandingReader => ({
             async read(tenant_id: string) {
+              const tenants = refs.get(TenantRepository, { strict: false });
+              const identity = refs.get(IdentityRepository, { strict: false });
               const b = await tenants.findBrandingById(tenant_id);
               if (b === null) return null;
               const owner = await identity.findTenantOwner(tenant_id);
@@ -229,7 +256,35 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
               return { tenant_id, ...b, owner_display_name: user?.display_name ?? null };
             },
           }),
-          inject: [TenantRepository, IdentityRepository],
+          inject: [ModuleRef],
+        })
+        // Documents A3-9 / D-8 — org-service's tenant-status and organization audit-event operations,
+        // answered from the same stores org-service's OrgDirectoryService uses.
+        .overrideProvider(ORG_TENANT_STATUS_READER)
+        .useFactory({
+          factory: (refs: ModuleRef) => ({
+            async read(tenant_id: string) {
+              const t = await refs.get(TenantRepository, { strict: false }).findById(tenant_id);
+              return t === null ? null : { tenant_id, kind: t.kind, status: t.status, is_active: t.is_active };
+            },
+            findLifecycleById: (tenant_id: string) =>
+              refs.get(TenantRepository, { strict: false }).findLifecycleById(tenant_id),
+          }),
+          inject: [ModuleRef],
+        })
+        .overrideProvider(ORG_AUDIT_EVENT_WRITER)
+        .useFactory({
+          factory: (refs: ModuleRef): OrgAuditEventWriter => ({
+            async write(e, requestId) {
+              await refs.get(IdentityAuditRepository, { strict: false }).writeEvent({
+                ...e,
+                actor_type: e.actor_type as ActorType,
+                event_type: e.event_type as EventType,
+                ...(requestId !== undefined ? { requestId } : {}),
+              });
+            },
+          }),
+          inject: [ModuleRef],
         })
         .compile();
 

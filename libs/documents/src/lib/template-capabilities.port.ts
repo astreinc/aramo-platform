@@ -69,6 +69,15 @@ export interface TemplateCapabilitiesPort {
   // TemplateVariable catalog (active rows), hence async.
   listAllowedBindings(documentTypeId: string): Promise<readonly TemplateBindingDescriptor[]>;
 
+  // Aramo-Documents-Service-Amendment-A2 A2-1 — the type's catalog as the sample preview reads it
+  // (resolvable bindings with their safe sample, and the keys without a resolver), so a product
+  // previews with the shared code (@aramo/template-fill samplePreviewOf). Null for a type that is
+  // not configurable. Optional: a capability without it answers no catalog.
+  bindingCatalog?(documentTypeId: string): Promise<{
+    readonly allowed: ReadonlyArray<{ readonly key: string; readonly label: string; readonly group: string; readonly sample: string }>;
+    readonly unresolvable: ReadonlySet<string>;
+  } | null>;
+
   // Closed-binding validation (§14): the draft content must be structurally valid for the
   // type and reference ONLY catalog bindings. Throws (TemplateBindingUnsupportedError /
   // VALIDATION_ERROR) on an unknown token, structural invalidity, or empty content. A

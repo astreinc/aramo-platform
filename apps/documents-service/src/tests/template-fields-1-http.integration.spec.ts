@@ -5,7 +5,7 @@ import type { AddressInfo } from 'node:net';
 
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import { ARAMO_POSTGRES_TEST_IMAGE, resolveEntitlementMigrations, resolveIdentityMigrations } from '@aramo/common';
-import { signEsignServiceRequest, signTemplateBodyDigest } from '@aramo/documents-contracts';
+import { ORG_BRANDING_READER, type OrgBrandingReader } from '@aramo/template-fill';
 import { ObjectStorageService } from '@aramo/object-storage';
 import { EFFECTIVE_AUTHORIZATION_RESOLVER, PLATFORM_TENANT_SENTINEL_ID } from '@aramo/auth';
 import { Test, type TestingModule } from '@nestjs/testing';
@@ -20,6 +20,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AppModule } from '../app/app.module.js';
 
 import { withInProcessOrgBranding } from './helpers/in-process-org-branding.js';
+import { signFillOverContract } from './helpers/sign-fill-over-contract.js';
 import { ConfigurableTestResolver } from './support/test-auth-harness.js';
 import { ensureWriteFreezeTenant } from './write-freeze-tenant.js';
 import { grantTemplateProductEntitlements } from './helpers/template-product-entitlements.js';
@@ -31,11 +32,11 @@ import { grantTemplateProductEntitlements } from './helpers/template-product-ent
 //     nothing, previews (labelled boxes) and publishes; an `ats` template refuses publishing;
 //   - a company adopts it (the rows are copied), edits the wording around the fields, cannot
 //     remove one (fields_platform_only) nor add one, and approves it;
-//   - "Use" in Sign (the signed S2S render) returns every field with its render position, the
-//     revision's render_manifest records them, and the employee (inline SIGNATURE) gets no
-//     appended signature block while the manager keeps theirs.
+//   - "Use" in Sign (Documents Amendment A2: the approved-template contract + Sign's own fill-in)
+//     returns every field with its render position, and the employee (inline SIGNATURE) gets no
+//     appended signature block while the manager keeps theirs; nothing is written to Documents.
 // The signed PDF and the certificate are produced by sign-service from these positions (its own
-// specs); this spec stops at the frozen document Sign receives. Skipped unless ARAMO_RUN_INTEGRATION=1.
+// specs); this spec stops at the document Sign makes. Skipped unless ARAMO_RUN_INTEGRATION=1.
 const __authzTestResolver = new ConfigurableTestResolver();
 const ROOT = resolve(__dirname, '../../../..');
 const AUDIENCE = 'aramo-template-fields-1-http-spec';
@@ -100,13 +101,11 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('TEMPLATE-FIELDS-1
     const text = await res.text();
     return { status: res.status, body: (text.length > 0 ? JSON.parse(text) : {}) as Record<string, unknown> };
   }
-  async function s2sRender(template: string, body: unknown, key: string): Promise<{ status: number; body: Record<string, unknown> }> {
-    const q = new URLSearchParams({ tenant_id: TENANT, idempotency_key: key, body_sha256: signTemplateBodyDigest(body) });
-    const full = url(`/v1/documents/esign/templates/${template}/render?${q.toString()}`);
-    const headers = { 'content-type': 'application/json', ...signEsignServiceRequest({ method: 'POST', url: full, secret: SECRET, nowSec: Math.floor(Date.now() / 1000) }) };
-    const res = await fetch(full, { method: 'POST', headers, body: JSON.stringify(body) });
-    const text = await res.text();
-    return { status: res.status, body: (text.length > 0 ? JSON.parse(text) : {}) as Record<string, unknown> };
+  // Documents Amendment A2-3 — "Use" in Sign = the approved-template contract + Sign's own fill-in
+  // (helpers/sign-fill-over-contract.ts); the former POST …/esign/templates/:id/render is removed (A2-6).
+  const sign = signFillOverContract({ baseUrl: () => url(''), secret: SECRET, branding: () => module.get<OrgBrandingReader>(ORG_BRANDING_READER, { strict: false }) });
+  async function s2sRender(template: string, body: { values: Record<string, string>; created_by: string }) {
+    return sign.render(TENANT, template, body.values, body.created_by);
   }
   const reasonOf = (b: Record<string, unknown>) => ((b['error'] as { details?: { reason?: string } } | undefined)?.details?.reason ?? null);
   const rowCount = async (versionId: string) => Number((await db.query(`SELECT count(*)::int c FROM documents."TemplateFieldDefinition" WHERE template_version_id = $1`, [versionId])).rows[0].c);
@@ -257,9 +256,9 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('TEMPLATE-FIELDS-1
     { const r = await call(tenantJwt, 'POST', `/v1/document-templates/versions/${copyVersionId}/activate`); expect(r.status, JSON.stringify(r.body)).toBe(200); }
   });
 
-  it('"Use" in Sign returns every field with its render position; the manifest records them; no block for the inline signer', async () => {
-    const body = { values: {}, created_by: TENANT_ADMIN, client_id: null };
-    const res = await s2sRender(copyId, body, 'tf1-use-0001');
+  it('"Use" in Sign returns every field with its render position; no block for the inline signer; nothing written to Documents', async () => {
+    const body = { values: {}, created_by: TENANT_ADMIN };
+    const res = await s2sRender(copyId, body);
     expect(res.status, JSON.stringify(res.body)).toBe(201);
     const defs = res.body['field_definitions'] as Array<{ field_key: string; page_number: number | null; x: number | null; y: number | null; width: number | null }>;
     expect(defs.map((d) => d.field_key)).toEqual(['employee_initials', 'it_policy', 'employee_signature']);
@@ -274,14 +273,16 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('TEMPLATE-FIELDS-1
     const sig = res.body['signature_fields'] as Array<{ role_key?: string }>;
     expect(new Set(sig.map((f) => f.role_key))).toEqual(new Set(['manager']));
 
-    const rev = await db.query(`SELECT render_manifest FROM documents."DocumentRevision" WHERE id = $1`, [res.body['document_revision_ref']]);
-    const manifest = rev.rows[0].render_manifest as { inline_fields: Array<{ field_key: string }> };
-    expect(manifest.inline_fields.map((f) => f.field_key)).toEqual(['employee_initials', 'it_policy', 'employee_signature']);
-    const pdf = [...objects.values()].find((b) => b.subarray(0, 4).toString() === '%PDF');
-    expect(pdf).toBeDefined();
-    expect((await PDFDocument.load(pdf as Buffer)).getPageCount()).toBeGreaterThanOrEqual(1);
-    // Idempotent: the same key returns the same positions.
-    const again = await s2sRender(copyId, body, 'tf1-use-0001');
+    // The positions are THIS render's (was: recorded in the frozen revision's manifest).
+    expect((res.body['inline_fields'] as Array<{ field_key: string }>).map((f) => f.field_key)).toEqual(['employee_initials', 'it_policy', 'employee_signature']);
+    const pdf = res.body['pdf'] as Buffer;
+    expect(pdf.subarray(0, 4).toString()).toBe('%PDF');
+    expect((await PDFDocument.load(pdf)).getPageCount()).toBeGreaterThanOrEqual(1);
+    // A2-4 — no Document / revision and no rendered object in the documents bucket.
+    expect((await db.query(`SELECT count(*)::int AS n FROM documents."DocumentRevision"`)).rows[0].n).toBe(0);
+    expect([...objects.keys()].filter((k) => k.includes('/rendered/'))).toEqual([]);
+    // Deterministic: the same request gives the same positions.
+    const again = await s2sRender(copyId, body);
     expect(again.body['inline_fields']).toEqual(res.body['inline_fields']);
   });
 });

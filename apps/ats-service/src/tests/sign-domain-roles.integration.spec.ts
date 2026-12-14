@@ -23,12 +23,20 @@ import { fakeSignErasure } from './helpers/fake-sign-erasure.js';
 //       through its contract instead;
 //   (5) the script is idempotent and converges grants for a table a later migration adds;
 //   (6) the platform operator role reaches Sign (by design) and the auth role does not;
+//   (6b) Documents Amendment A3-5 — documents and ats_documents: the ATS role reaches ats_documents only
+//       (no documents table); the auth and platform roles reach neither (all_except, excluded explicitly);
+//   (6c) Documents Amendment A4-1 — sign."LegacyRenderRecord": the Sign role only (not even the platform
+//       role, which reaches every other Sign table), and its guard rejects UPDATE / unauthorised DELETE;
 //   (7) the engine ↔ Sign contract is fail-closed: Sign unreachable or reporting a holder
 //       BLOCKS with nothing deleted; a holder appearing before COMMIT rolls the pass back;
 //       a failed Sign erase leaves the run STORAGE_PENDING (no marker) until --resume.
 // The production rollout of these roles is separately authorized (rollout plan).
 
 const ROOT = resolve(__dirname, '../../../..');
+// Documents Amendment A3-1 — an ats_documents.Document stores its type id / key / name as plain values (no
+// read of the documents template catalog — the ATS role has no documents privilege, A3-5). The DOC-1b
+// SYSTEM 'other' type id.
+const TALENT_OTHER_TYPE = '01900000-0000-7000-8000-0000000002d6';
 const ROLES_SQL = readFileSync(resolve(ROOT, 'deploy/db-roles/aramo-domain-roles.sql'), 'utf8');
 
 function allMigrations(): string[] {
@@ -169,7 +177,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign domain roles
     await seed('talent_record."TalentRecord"', { id, tenant_id: TENANT, first_name: 'Iso', last_name: 'Late' }, ats);
     expect((await ats.query(`SELECT count(*)::int AS n FROM talent_record."TalentRecord" WHERE id = $1`, [id])).rows[0].n).toBe(1);
     expect(await code(ats.query(`UPDATE talent_record."TalentRecord" SET first_name = 'Isa' WHERE id = $1`, [id]))).toBe('ok');
-    expect(await code(ats.query(`SELECT 1 FROM documents."Document" LIMIT 1`))).toBe('ok');
+    expect(await code(ats.query(`SELECT 1 FROM ats_documents."Document" LIMIT 1`))).toBe('ok');
     expect(await code(ats.query(`SELECT 1 FROM identity."Tenant" LIMIT 1`))).toBe('ok');
   });
 
@@ -179,19 +187,26 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign domain roles
     await owner.query(`GRANT ${OPERATOR_ROLE} TO iso_ats`);
     const rec = uuidv7();
     await seed('talent_record."TalentRecord"', { id: rec, tenant_id: TENANT, first_name: 'Ada', last_name: 'Lovelace' }, ats);
-    // A talent document with an event: deleting the event fires documents.reject_document_event_mutation,
-    // which before this reconciliation read sign."EnvelopeDocument".
+    // A talent document with an event: deleting the event fires ats_documents.reject_document_event_mutation
+    // (A3-1; the documents function it carries forward read sign."EnvelopeDocument" before this reconciliation).
     const doc = uuidv7();
     await ats.query(
-      `INSERT INTO documents."Document"(id,tenant_id,document_type_id,title,status,execution_mode,source_kind,created_by)
-       SELECT $1,$2,id,'doc','DRAFT','NO_SIGNATURE','UPLOADED',$3 FROM documents."DocumentType" LIMIT 1`,
-      [doc, TENANT, uuidv7()],
+      `INSERT INTO ats_documents."Document"(id,tenant_id,document_type_id,document_type_key,document_type_name,title,status,execution_mode,source_kind,created_by)
+       VALUES ($1,$2,$4,'TALENT_OTHER','Talent Document','doc','DRAFT','NO_SIGNATURE','UPLOADED',$3)`,
+      [doc, TENANT, uuidv7(), TALENT_OTHER_TYPE],
     );
     await ats.query(
-      `INSERT INTO documents."DocumentAssociation"(id,tenant_id,document_id,resource_type,resource_id,relationship,created_by) VALUES ($1,$2,$3,'TALENT',$4,'SUBJECT',$5)`,
+      `INSERT INTO ats_documents."DocumentAssociation"(id,tenant_id,document_id,resource_type,resource_id,relationship,created_by) VALUES ($1,$2,$3,'TALENT',$4,'SUBJECT',$5)`,
       [uuidv7(), TENANT, doc, rec, uuidv7()],
     );
-    await ats.query(`INSERT INTO documents."DocumentEvent"(id,tenant_id,document_id,event_type,actor_type) VALUES ($1,$2,$3,'CREATED','USER')`, [uuidv7(), TENANT, doc]);
+    await ats.query(`INSERT INTO ats_documents."DocumentEvent"(id,tenant_id,document_id,event_type,actor_type) VALUES ($1,$2,$3,'CREATED','USER')`, [uuidv7(), TENANT, doc]);
+    // Documents Amendment A3-4 — the envelope the ATS routed to Aramo Sign for the document (its own
+    // routing record) is named to Sign by envelope id; another provider's envelope is not.
+    const routedEnvelope = uuidv7();
+    await ats.query(
+      `INSERT INTO signature_routing."SignatureRequestRoute"(id,tenant_id,document_id,document_revision_id,provider,provider_envelope_ref) VALUES ($1,$2,$3,$4,'aramo_sign',$5),($6,$2,$3,$4,'docusign','ds-envelope-1')`,
+      [uuidv7(), TENANT, doc, uuidv7(), routedEnvelope, uuidv7()],
+    );
 
     const pg: PgExec = {
       async query<T>(sql: string, ps?: unknown[]) {
@@ -207,16 +222,24 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign domain roles
     // Sign was asked through its contract (preflight + the pre-COMMIT recheck), with the talent's document.
     expect(sign.preflights.length).toBe(2);
     expect(sign.preflights[0]!.document_refs).toEqual([doc]);
+    expect(sign.preflights[0]!.envelope_refs).toEqual([routedEnvelope]);
     expect(sign.erasures.map((e) => [e.tenant_id, e.record_ids])).toEqual([[TENANT, [rec]]]);
-    expect((await owner.query(`SELECT count(*)::int AS n FROM documents."DocumentEvent" WHERE document_id = $1`, [doc])).rows[0].n).toBe(0);
+    expect((await owner.query(`SELECT count(*)::int AS n FROM ats_documents."DocumentEvent" WHERE document_id = $1`, [doc])).rows[0].n).toBe(0);
     expect((await owner.query(`SELECT sign_erased_at IS NOT NULL AS ok FROM consent."TalentErasureRun" WHERE record_id = $1`, [rec])).rows[0].ok).toBe(true);
     await owner.query(`REVOKE ${OPERATOR_ROLE} FROM iso_ats`);
   });
 
   it('(4b) non-vacuous: with the PRE-reconciliation documents trigger restored, the same ATS-role erasure is refused by PostgreSQL', async () => {
     const ats = logins['iso_ats']!;
-    const legacy = readFileSync(resolve(ROOT, 'libs/documents/prisma/migrations/20261020130500_sign_naming_erasure_guard/migration.sql'), 'utf8');
-    const current = readFileSync(resolve(ROOT, 'libs/documents/prisma/migrations/20261030040000_sign_isolation_document_event_guard/migration.sql'), 'utf8');
+    // Documents Amendment A3-1 — the ATS erases its documents in ats_documents, whose DocumentEvent rule is
+    // the CURRENT documents one carried forward. The PRE-reconciliation body (it read sign."EnvelopeDocument")
+    // is restored ON ats_documents by pointing the legacy documents migration at that schema; `current` is
+    // the reconciled body pointed the same way (= the ats_documents init migration's function).
+    const onAtsDocuments = (sql: string): string => sql.replace(/(?<![A-Za-z_"])documents\./g, 'ats_documents.');
+    const legacy = onAtsDocuments(readFileSync(resolve(ROOT, 'libs/documents/prisma/migrations/20261020130500_sign_naming_erasure_guard/migration.sql'), 'utf8'));
+    const current = onAtsDocuments(readFileSync(resolve(ROOT, 'libs/documents/prisma/migrations/20261030040000_sign_isolation_document_event_guard/migration.sql'), 'utf8'));
+    expect(legacy).toMatch(/CREATE OR REPLACE FUNCTION ats_documents\.reject_document_event_mutation/);
+    expect(legacy).toMatch(/FROM ats_documents\."DocumentAssociation"/);
     await owner.query(`GRANT ${OPERATOR_ROLE} TO iso_ats`);
     try {
       await owner.query(legacy);
@@ -224,15 +247,15 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign domain roles
       await seed('talent_record."TalentRecord"', { id: rec, tenant_id: TENANT, first_name: 'Bea', last_name: 'Legacy' }, ats);
       const doc = uuidv7();
       await ats.query(
-        `INSERT INTO documents."Document"(id,tenant_id,document_type_id,title,status,execution_mode,source_kind,created_by)
-         SELECT $1,$2,id,'doc','DRAFT','NO_SIGNATURE','UPLOADED',$3 FROM documents."DocumentType" LIMIT 1`,
-        [doc, TENANT, uuidv7()],
+        `INSERT INTO ats_documents."Document"(id,tenant_id,document_type_id,document_type_key,document_type_name,title,status,execution_mode,source_kind,created_by)
+         VALUES ($1,$2,$4,'TALENT_OTHER','Talent Document','doc','DRAFT','NO_SIGNATURE','UPLOADED',$3)`,
+        [doc, TENANT, uuidv7(), TALENT_OTHER_TYPE],
       );
       await ats.query(
-        `INSERT INTO documents."DocumentAssociation"(id,tenant_id,document_id,resource_type,resource_id,relationship,created_by) VALUES ($1,$2,$3,'TALENT',$4,'SUBJECT',$5)`,
+        `INSERT INTO ats_documents."DocumentAssociation"(id,tenant_id,document_id,resource_type,resource_id,relationship,created_by) VALUES ($1,$2,$3,'TALENT',$4,'SUBJECT',$5)`,
         [uuidv7(), TENANT, doc, rec, uuidv7()],
       );
-      await ats.query(`INSERT INTO documents."DocumentEvent"(id,tenant_id,document_id,event_type,actor_type) VALUES ($1,$2,$3,'CREATED','USER')`, [uuidv7(), TENANT, doc]);
+      await ats.query(`INSERT INTO ats_documents."DocumentEvent"(id,tenant_id,document_id,event_type,actor_type) VALUES ($1,$2,$3,'CREATED','USER')`, [uuidv7(), TENANT, doc]);
       const pg: PgExec = {
         async query<T>(sql: string, ps?: unknown[]) {
           const r = await ats.query(sql, ps as unknown[] | undefined);
@@ -243,7 +266,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign domain roles
       expect(report.outcome).toBe('FAILED');
       expect(report.steps.find((st) => st.status === 'failed')?.error).toMatch(/permission denied for schema sign/);
       // Nothing was deleted: the whole pass rolled back.
-      expect((await owner.query(`SELECT count(*)::int AS n FROM documents."DocumentEvent" WHERE document_id = $1`, [doc])).rows[0].n).toBe(1);
+      expect((await owner.query(`SELECT count(*)::int AS n FROM ats_documents."DocumentEvent" WHERE document_id = $1`, [doc])).rows[0].n).toBe(1);
     } finally {
       await owner.query(current);
       await owner.query(`REVOKE ${OPERATOR_ROLE} FROM iso_ats`);
@@ -269,6 +292,63 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign domain roles
     expect(await code(logins['iso_platform']!.query(`SELECT 1 FROM sign."AbuseReport" LIMIT 1`))).toBe('ok');
     expect(await code(logins['iso_auth']!.query(`SELECT 1 FROM sign."SignatureEnvelope" LIMIT 1`))).toBe('42501');
     expect(await code(logins['iso_auth']!.query(`SELECT 1 FROM auth_storage."RefreshToken" LIMIT 1`))).not.toBe('42501');
+  });
+
+  it('(6b) A3-5 — the ATS role reaches ats_documents and no documents table; auth and platform reach neither', async () => {
+    const tables = async (schema: string): Promise<string[]> =>
+      (await owner.query<{ t: string }>(`SELECT format('%I.%I', schemaname, tablename) AS t FROM pg_tables WHERE schemaname = $1 ORDER BY 1`, [schema])).rows.map((r) => r.t);
+    const documentsTables = await tables('documents');
+    const atsDocumentsTables = await tables('ats_documents');
+    expect(documentsTables.length, 'documents must have tables (no vacuous proof)').toBeGreaterThan(5);
+    expect(atsDocumentsTables.length, 'ats_documents must have tables (no vacuous proof)').toBeGreaterThan(5);
+    const reached: string[] = [];
+    for (const t of documentsTables) {
+      for (const login of ['iso_ats', 'iso_auth', 'iso_platform']) {
+        const c = await code(logins[login]!.query(`SELECT 1 FROM ${t} LIMIT 1`));
+        if (c !== '42501') reached.push(`${login} ${t} → ${c}`);
+      }
+    }
+    for (const t of atsDocumentsTables) {
+      for (const login of ['iso_auth', 'iso_platform']) {
+        const c = await code(logins[login]!.query(`SELECT 1 FROM ${t} LIMIT 1`));
+        if (c !== '42501') reached.push(`${login} ${t} → ${c}`);
+      }
+      const ats = await code(logins['iso_ats']!.query(`SELECT 1 FROM ${t} LIMIT 1`));
+      if (ats !== 'ok') reached.push(`iso_ats cannot read ${t} → ${ats}`);
+    }
+    expect(reached).toEqual([]);
+  });
+
+  it('(6c) A4-1 — sign."LegacyRenderRecord" is reached by the Sign role only; its guard rejects UPDATE and an unauthorised DELETE', async () => {
+    const table = 'sign."LegacyRenderRecord"';
+    const reached: string[] = [];
+    for (const login of ['iso_ats', 'iso_auth', 'iso_platform']) {
+      for (const [op, sql] of [
+        ['select', `SELECT 1 FROM ${table} LIMIT 1`],
+        ['insert', `INSERT INTO ${table} DEFAULT VALUES`],
+        ['update', `UPDATE ${table} SET archived_at = archived_at WHERE false`],
+        ['delete', `DELETE FROM ${table} WHERE false`],
+      ] as const) {
+        const c = await code(logins[login]!.query(sql));
+        if (c !== '42501') reached.push(`${login} ${op} → ${c}`);
+      }
+    }
+    expect(reached, 'only aramo_sign_rw reaches the archive (the platform role reaches every other Sign table)').toEqual([]);
+    expect(await code(logins['iso_platform']!.query(`SELECT 1 FROM sign."AbuseReport" LIMIT 1`))).toBe('ok');
+    // The Sign role reads it; a written row (as the cut-over writes it: the owner) is append-only for it.
+    const sign = logins['iso_sign']!;
+    expect(await code(sign.query(`SELECT 1 FROM ${table} LIMIT 1`))).toBe('ok');
+    const id = uuidv7();
+    await owner.query(
+      `INSERT INTO ${table} (id, tenant_id, legacy_table, legacy_document_id, occurred_at, "row", row_md5)
+       SELECT $1::uuid, $2::uuid, 'Document', $1::uuid, now(), j, md5(j::text) FROM (SELECT jsonb_build_object('id', $1::text, 'tenant_id', $2::text) AS j) x`,
+      [id, TENANT],
+    );
+    expect(await code(sign.query(`UPDATE ${table} SET archived_at = now() WHERE id = $1`, [id]))).toBe('23514');
+    expect(await code(sign.query(`DELETE FROM ${table} WHERE id = $1`, [id]))).toBe('23514');
+    // Re-running the role script keeps the archive Sign-only (the plan re-grants every sign table to the platform role first).
+    await owner.query(ROLES_SQL);
+    expect(await code(logins['iso_platform']!.query(`SELECT 1 FROM ${table} LIMIT 1`))).toBe('42501');
   });
 
   describe('(7) engine ↔ Sign contract (fail closed)', () => {

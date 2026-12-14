@@ -5,7 +5,8 @@ import type { AddressInfo } from 'node:net';
 
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import { ARAMO_POSTGRES_TEST_IMAGE, resolveIdentityMigrations, resolveEntitlementMigrations } from '@aramo/common';
-import { signEsignServiceRequest, signTemplateBodyDigest } from '@aramo/documents-contracts';
+import { DOCUMENTS_APPROVED_TEMPLATE_PATH, documentsS2sBodyDigest, signEsignServiceRequest } from '@aramo/documents-contracts';
+import { ORG_BRANDING_READER, type OrgBrandingReader } from '@aramo/template-fill';
 import { ObjectStorageService } from '@aramo/object-storage';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { ValidationPipe, type INestApplication } from '@nestjs/common';
@@ -16,6 +17,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AppModule } from '../app/app.module.js';
 
 import { withInProcessOrgBranding } from './helpers/in-process-org-branding.js';
+import { signFillOverContract } from './helpers/sign-fill-over-contract.js';
 import { ensureWriteFreezeTenant } from './write-freeze-tenant.js';
 import { grantLegacyPlatformSelection } from './helpers/legacy-template-selection.js';
 
@@ -28,10 +30,13 @@ import { grantLegacyPlatformSelection } from './helpers/legacy-template-selectio
 //     tenant's own selection), with SENDER / ORGANIZATION variables; tenants never see each
 //     other's templates (cross-tenant render = 404);
 //   - preview writes nothing;
-//   - render freezes a Document + DocumentRevision PINNED to the exact template version,
-//     with the tenant's branding bound into an Aramo default; it is idempotent on its key
-//     (same key + body ⇒ same revision; same key + other body ⇒ 409); a missing sender
-//     value / an organization value from the sender is refused before any write.
+//   - a missing sender value / an organization value from the sender is refused.
+// Documents Amendment A2 (LOCKED) — the preview / render routes are removed (A2-6): Aramo Sign gets
+// the chosen template through the ONE approved-template contract and fills it itself (A2-3). The
+// preview / "Use" cases below run exactly that (helpers/sign-fill-over-contract.ts: the contract over
+// HTTP + the shared fill-in), with the same assertions on the result — and "Use" now writes NOTHING to
+// the `documents` tables or bucket (A2-4: Sign stores the PDF itself; the former freeze + idempotency
+// assertions are replaced by that).
 // Object storage is external infra (overridden with an in-memory store). Skipped unless
 // ARAMO_RUN_INTEGRATION=1.
 const ROOT = resolve(__dirname, '../../../..');
@@ -100,9 +105,10 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('DOC-TEMPLATE-LIB-
     return { status: res.status, body: text.length > 0 ? (JSON.parse(text) as Record<string, unknown>) : {} };
   }
   const list = (tenant: string, opts: Parameters<typeof call>[2] = {}) => call('GET', `${PATH}?tenant_id=${tenant}`, opts);
-  function post(op: 'preview' | 'render', tenant: string, template: string, body: unknown, extra: Record<string, string> = {}, opts: Parameters<typeof call>[2] = {}) {
-    const q = new URLSearchParams({ tenant_id: tenant, body_sha256: signTemplateBodyDigest(body), ...extra });
-    return call('POST', `${PATH}/${template}/${op}?${q.toString()}`, { body, ...opts });
+  // A2-3 — Sign's own preview / "Use" over the approved-template contract (was POST …/:id/preview|render).
+  const sign = signFillOverContract({ baseUrl: () => url(''), secret: SECRET, branding: () => module.get<OrgBrandingReader>(ORG_BRANDING_READER, { strict: false }) });
+  function post(op: 'preview' | 'render', tenant: string, template: string, body: { values?: Record<string, string>; created_by?: string }) {
+    return op === 'preview' ? sign.preview(tenant, template, body.values ?? {}) : sign.render(tenant, template, body.values ?? {}, body.created_by ?? tenant);
   }
   const docCount = async (tenant?: string): Promise<number> =>
     (await db.query(`SELECT count(*)::int AS n FROM documents."Document"${tenant !== undefined ? ' WHERE tenant_id = $1' : ''}`, tenant !== undefined ? [tenant] : [])).rows[0].n;
@@ -240,10 +246,10 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('DOC-TEMPLATE-LIB-
   });
 
   it('S2S authentication — a body that does not match its signed digest is refused; nothing is written', async () => {
-    const signedFor = { values: { 'talent.full_name': 'Jordan Signer', 'requisition.title': 'Analyst' }, created_by: SENDER_A, client_id: null };
-    const tampered = { ...signedFor, values: { ...signedFor.values, 'talent.full_name': 'Mallory' } };
-    const q = new URLSearchParams({ tenant_id: TENANT_A, idempotency_key: 'tamper-0001', body_sha256: signTemplateBodyDigest(signedFor) });
-    const res = await call('POST', `${PATH}/${defaultId}/render?${q.toString()}`, { body: tampered });
+    // A2-1 — the approved-template contract binds its body the same way (signed body_sha256).
+    const signedFor = { tenant_id: TENANT_A, document_type_id: null, product: 'sign', client_id: null, letterhead: false, actor_id: SENDER_A, template_id: defaultId };
+    const tampered = { ...signedFor, tenant_id: TENANT_B };
+    const res = await call('POST', `${DOCUMENTS_APPROVED_TEMPLATE_PATH}?body_sha256=${documentsS2sBodyDigest(signedFor)}`, { body: tampered });
     expect(res.status).toBe(401);
     expect(await docCount()).toBe(0);
   });
@@ -255,7 +261,9 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('DOC-TEMPLATE-LIB-
     expect(items).toHaveLength(1);
     expect(items[0]).toMatchObject({ template_id: defaultId, owner_scope: 'PLATFORM', resolution: 'TENANT_SELECTION', version_id: brandedVersionId, version_number: 90 });
     const vars = items[0]?.['variables'] as Array<{ key: string; source: string; value: string | null }>;
-    expect(vars.find((v) => v.key === 'organization.name')).toMatchObject({ source: 'ORGANIZATION', value: 'Acme Branded Staffing' });
+    // A2-5 — the list carries the keys and their classification only; Aramo Sign fills the value from
+    // the organization-branding contract (fillListedVariables, a2-sign-template-fill.spec.ts).
+    expect(vars.find((v) => v.key === 'organization.name')).toMatchObject({ source: 'ORGANIZATION', value: null });
     expect(vars.find((v) => v.key === 'talent.full_name')).toMatchObject({ source: 'SENDER', value: null });
     expect(vars.find((v) => v.key === 'requisition.title')).toMatchObject({ source: 'SENDER' });
 
@@ -277,7 +285,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('DOC-TEMPLATE-LIB-
 
   it('cross-tenant — a template of another tenant (or not the tenant’s choice) is not found; nothing written', async () => {
     const body = { values: { 'talent.full_name': 'Jordan Signer' }, created_by: SENDER_A, client_id: null };
-    const res = await post('render', TENANT_A, ownB, body, { idempotency_key: 'cross-0001' });
+    const res = await post('render', TENANT_A, ownB, body);
     expect(res.status).toBe(404);
     expect(errorCode(res.body)).toBe('TEMPLATE_NOT_FOUND');
     // Tenant B selected its own template: the Aramo default is not its choice.
@@ -286,7 +294,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('DOC-TEMPLATE-LIB-
   });
 
   it('render — refuses a missing sender value and an organization value from the sender BEFORE any write', async () => {
-    const missing = await post('render', TENANT_A, defaultId, { values: { 'talent.full_name': 'Jordan Signer' }, created_by: SENDER_A, client_id: null }, { idempotency_key: 'missing-0001' });
+    const missing = await post('render', TENANT_A, defaultId, { values: { 'talent.full_name': 'Jordan Signer' }, created_by: SENDER_A });
     expect(missing.status).toBe(422);
     expect(errorCode(missing.body)).toBe('RTR_TEMPLATE_BINDING_MISSING');
     expect((missing.body['error'] as { details: { missing_keys: string[] } }).details.missing_keys).toEqual(['requisition.title']);
@@ -294,40 +302,29 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('DOC-TEMPLATE-LIB-
       'render',
       TENANT_A,
       defaultId,
-      { values: { 'talent.full_name': 'J', 'requisition.title': 'A', 'organization.name': 'Spoofed Co' }, created_by: SENDER_A, client_id: null },
-      { idempotency_key: 'org-0001' },
+      { values: { 'talent.full_name': 'J', 'requisition.title': 'A', 'organization.name': 'Spoofed Co' }, created_by: SENDER_A },
     );
     expect(org.status).toBe(422);
     expect((org.body['error'] as { details: { reason: string } }).details.reason).toBe('variable_not_sender_fillable');
     expect(await docCount()).toBe(0);
   });
 
-  it('render — freezes a Document + revision pinned to the exact version with the tenant branding; idempotent on the key', async () => {
-    const body = { values: { 'talent.full_name': 'Jordan Signer', 'requisition.title': 'Business Analyst' }, created_by: SENDER_A, client_id: null };
-    const res = await post('render', TENANT_A, defaultId, body, { idempotency_key: 'render-0001' });
+  it('"Use" — the exact version with the tenant branding bound in; the PDF is Sign\'s, nothing is written to Documents (A2-4)', async () => {
+    const body = { values: { 'talent.full_name': 'Jordan Signer', 'requisition.title': 'Business Analyst' }, created_by: SENDER_A };
+    const res = await post('render', TENANT_A, defaultId, body);
     expect(res.status).toBe(201);
     expect(res.body).toMatchObject({ template_id: defaultId, template_version_id: brandedVersionId, version_number: 90, title: 'Right to Represent' });
-    const revId = res.body['document_revision_ref'] as string;
-    const rev = await db.query(`SELECT tenant_id::text, template_version_id::text, status, content_sha256, render_manifest::text AS manifest FROM documents."DocumentRevision" WHERE id = $1`, [revId]);
-    expect(rev.rows[0]).toMatchObject({ tenant_id: TENANT_A, template_version_id: brandedVersionId, status: 'FROZEN', content_sha256: res.body['source_sha256'] });
-    expect(rev.rows[0].manifest).toContain('Acme Branded Staffing is authorized to represent Jordan Signer for Business Analyst.');
-    const doc = await db.query(`SELECT tenant_id::text, document_type_id::text, source_kind, created_by::text FROM documents."Document" WHERE id = $1`, [res.body['document_id']]);
-    expect(doc.rows[0]).toEqual({ tenant_id: TENANT_A, document_type_id: RTR, source_kind: 'TEMPLATE_GENERATED', created_by: SENDER_A });
+    expect(JSON.stringify(res.model)).toContain('Acme Branded Staffing is authorized to represent Jordan Signer for Business Analyst.');
+    expect((res.body['pdf'] as Buffer).subarray(0, 5).toString()).toBe('%PDF-');
     expect((res.body['signature_fields'] as unknown[]).length).toBeGreaterThan(0);
-    expect(objects.size).toBe(1);
-
-    // Same key + same body ⇒ the SAME revision, no second Document.
-    const again = await post('render', TENANT_A, defaultId, body, { idempotency_key: 'render-0001' });
-    expect(again.status).toBe(201);
-    expect(again.body['document_revision_ref']).toBe(revId);
-    expect(await docCount(TENANT_A)).toBe(1);
-    // Same key + another body ⇒ 409.
-    const conflict = await post('render', TENANT_A, defaultId, { ...body, values: { ...body.values, 'talent.full_name': 'Someone Else' } }, { idempotency_key: 'render-0001' });
-    expect(conflict.status).toBe(409);
-    expect(errorCode(conflict.body)).toBe('IDEMPOTENCY_KEY_CONFLICT');
-    expect(await docCount(TENANT_A)).toBe(1);
-    // Tenant B never sees tenant A's Document.
-    expect(await docCount(TENANT_B)).toBe(0);
+    // A2-4 — no Document, revision or object in the documents schema / bucket.
+    expect(await docCount()).toBe(0);
+    expect((await db.query(`SELECT count(*)::int AS n FROM documents."DocumentRevision"`)).rows[0].n).toBe(0);
+    expect(objects.size).toBe(0);
+    // The same request gives the same bytes (the render is deterministic); still nothing written.
+    const again = await post('render', TENANT_A, defaultId, body);
+    expect(again.body['source_sha256']).toBe(res.body['source_sha256']);
+    expect(await docCount()).toBe(0);
   });
 
   // ── Amendment M-A6 §3.1–§3.3, §3.7 ─────────────────────────────────────────────
@@ -369,9 +366,9 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('DOC-TEMPLATE-LIB-
     expect((await post('preview', TENANT_C, draftC, { values: {} })).status).toBe(404);
   });
 
-  it('M-A6 render — one block per SIGNER role (SIGNATURE / SIGNER_NAME / SIGN_DATE with role_key), MULTI_SIGNATURE', async () => {
+  it('M-A6 render — one block per SIGNER role (SIGNATURE / SIGNER_NAME / SIGN_DATE with role_key), two signing roles', async () => {
     const before = await docCount(TENANT_C);
-    const res = await post('render', TENANT_C, rolesC, { values: { 'requisition.title': 'Analyst' }, created_by: SENDER_C, client_id: null }, { idempotency_key: 'roles-0001' });
+    const res = await post('render', TENANT_C, rolesC, { values: { 'requisition.title': 'Analyst' }, created_by: SENDER_C });
     expect(res.status).toBe(201);
     expect(res.body).toMatchObject({ template_id: rolesC, template_version_id: rolesCVersion });
     const fields = res.body['signature_fields'] as Array<{ field_type: string; role_key?: string }>;
@@ -383,23 +380,22 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('DOC-TEMPLATE-LIB-
       'agency:SIGNER_NAME',
       'agency:SIGN_DATE',
     ]);
-    expect((res.body['signing'] as { roles: unknown[] }).roles).toHaveLength(3);
-    const doc = await db.query(`SELECT execution_mode FROM documents."Document" WHERE id = $1`, [res.body['document_id']]);
-    expect(doc.rows[0].execution_mode).toBe('MULTI_SIGNATURE');
-    expect(await docCount(TENANT_C)).toBe(before + 1);
+    expect((res.body['signing'] as { roles: Array<{ kind: string }> }).roles).toHaveLength(3);
+    // (Was the frozen Document's execution_mode MULTI_SIGNATURE: Sign keeps no Documents row now.)
+    expect((res.body['signing'] as { roles: Array<{ kind: string }> }).roles.filter((r) => r.kind === 'SIGNER')).toHaveLength(2);
+    expect(await docCount(TENANT_C)).toBe(before);
     // Another tenant can never render it.
-    expect((await post('render', TENANT_A, rolesC, { values: { 'requisition.title': 'A' }, created_by: SENDER_A, client_id: null }, { idempotency_key: 'roles-x-0001' })).status).toBe(404);
+    expect((await post('render', TENANT_A, rolesC, { values: { 'requisition.title': 'A' }, created_by: SENDER_A })).status).toBe(404);
   });
 
-  it('M-A6 render — a template without roles keeps the single block (no role_key, SIGNATURE + SIGN_DATE), SINGLE_SIGNATURE', async () => {
-    const res = await post('render', TENANT_C, plainC, { values: { 'talent.full_name': 'Jordan Signer' }, created_by: SENDER_C, client_id: null }, { idempotency_key: 'plain-0001' });
+  it('M-A6 render — a template without roles keeps the single block (no role_key, SIGNATURE + SIGN_DATE), single signer', async () => {
+    const res = await post('render', TENANT_C, plainC, { values: { 'talent.full_name': 'Jordan Signer' }, created_by: SENDER_C });
     expect(res.status).toBe(201);
     const fields = res.body['signature_fields'] as Array<Record<string, unknown>>;
     expect(fields.map((f) => f['field_type'])).toEqual(['SIGNATURE', 'SIGN_DATE']);
     expect(fields.every((f) => !('role_key' in f))).toBe(true);
     expect(res.body['signing']).toBeNull();
-    const doc = await db.query(`SELECT execution_mode FROM documents."Document" WHERE id = $1`, [res.body['document_id']]);
-    expect(doc.rows[0].execution_mode).toBe('SINGLE_SIGNATURE');
+    expect(await docCount(TENANT_C)).toBe(0);
   });
 
   it('a missing signing secret fails closed (503)', async () => {

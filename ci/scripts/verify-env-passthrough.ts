@@ -49,12 +49,23 @@ export const REQUIRED_PASSTHROUGH: Record<string, string[]> = {
     // — failure mode (1) "silently degraded/dark": without these the api boots but every
     // E-Sign call targets its own localhost / every sign-service request is refused.
     'SIGN_SERVICE_URL', // api → sign-service origin (http://sign-service:3003)
-    'SIGN_WEBHOOK_SIGNING_SECRET', // verifies the webhook + ES-2 source requests
+    // Documents Amendment A3-4 — the ATS reaches Aramo Sign only through its public API as the
+    // first-party aramo-ats application, and verifies Sign's webhook with its subscription secret.
+    'SIGN_ATS_CLIENT_ID', // the aramo-ats application credential (token exchange + event grant)
+    'SIGN_ATS_CLIENT_SECRET',
+    'SIGN_EVENTS_SUBSCRIPTION_SECRET', // verifies POST /v1/integrations/sign/webhooks
     // Documents-Service Amendment A1-2 / A1-3 — failure mode (1) "silently dark": without these every
     // RTR request / compose fails closed (503) — the approved template and the tenant branding are
     // read only through the documents-service and org-service contracts.
     'DOCUMENTS_S2S_SIGNING_SECRET', // signs the approved-template contract (aramo-documents-s2s-v1)
     'ORG_S2S_SIGNING_SECRET', // signs the organization-branding read (aramo-org-s2s-v1)
+    // Documents Amendment A3-5 — verifies platform-admin's ATS privacy read (aramo-ats-privacy-s2s-v1).
+    'ATS_PRIVACY_S2S_SIGNING_SECRET',
+  ],
+  // Documents Amendment A3-5 — the privacy inspector's ATS document legal holds are read only through
+  // the ATS privacy read API; without its key that read fails closed.
+  'platform-admin': [
+    'ATS_PRIVACY_S2S_SIGNING_SECRET', // signs the ATS privacy read (aramo-ats-privacy-s2s-v1)
   ],
   // Documents-Service Amendment A1-2 / A1-3 — the approved-template contract refuses the ATS without
   // its key, and every branding read (logo capture, previews, the Sign render letterhead) needs the
@@ -64,8 +75,9 @@ export const REQUIRED_PASSTHROUGH: Record<string, string[]> = {
     'ORG_S2S_SIGNING_SECRET', // signs the organization-branding read
   ],
   'sign-service': [
-    'DOCUMENTS_API_URL', // sign-service → api origin (http://ats-service:3000): source pull + webhook
-    'SIGN_WEBHOOK_SIGNING_SECRET', // signs the webhook + ES-2 source requests (same value as api)
+    // Documents Amendment A3-3 (D-4) — sign-service refuses to boot without the Sign bucket.
+    'SIGN_ARTIFACT_BUCKET',
+    'SIGN_WEBHOOK_SIGNING_SECRET', // signs the aramo-sign-s2s-v1 template requests to documents-service
     'SIGN_WEB_BASE_URL', // signer link base (https://sign.aramo.ai); unset ⇒ no invitation sent
     // SES credentials — without them the SDK uses the Lightsail instance role (no ses:SendEmail)
     // and every signer invitation/reminder is dropped.

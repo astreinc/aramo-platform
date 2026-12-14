@@ -95,7 +95,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Feature-Parity A1
 
   async function draft(): Promise<{ envelopeId: string; signerId: string; fieldId: string; docId: string }> {
     const env = await repo.createEnvelope({ tenant_id: TENANT, subject: 'Deed', execution_mode: 'SINGLE_SIGNATURE', created_by: ACTOR });
-    const doc = await repo.addDocument({ tenant_id: TENANT, envelope_id: env.id, document_ref: randomUUID(), document_revision_ref: randomUUID(), title: 'deed.pdf', source_sha256: 'ab'.repeat(32), ordinal: 0 });
+    const doc = await repo.addDocument({ tenant_id: TENANT, envelope_id: env.id, source_object_key: randomUUID(), title: 'deed.pdf', source_sha256: 'ab'.repeat(32), ordinal: 0 });
     const signer = await repo.addSigner({ tenant_id: TENANT, envelope_id: env.id, email: `q-${env.id.slice(0, 8)}@x.com`, name: 'Asha Rao', signing_order: 1 });
     const field = await repo.addField({ tenant_id: TENANT, envelope_document_id: doc.id, signer_id: signer.id, field_type: 'SIGNATURE', page_number: 0, x: 72, y: 100, required: true });
     return { envelopeId: env.id, signerId: signer.id, fieldId: field.id, docId: doc.id };

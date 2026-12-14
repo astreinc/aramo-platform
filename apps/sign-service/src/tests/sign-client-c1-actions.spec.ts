@@ -28,6 +28,8 @@ import { EsignSenderController } from '../app/sender/esign-sender.controller.js'
 import { SenderContextService } from '../app/sender/sender-context.service.js';
 import { SenderEnvelopeService, canSelfSignNow } from '../app/sender/sender-envelope.service.js';
 
+import { orgDisplayNamesFrom } from './helpers/org-display-names.js';
+
 // Aramo-Sign-Client-Rule-Consolidation-Directive-v1_0-LOCKED (480ecdbb) §3 C1 — the server
 // sends what the caller may do (`actions`), each key from ONE predicate that the action's
 // route also enforces (C1-2). Covered here:
@@ -188,7 +190,7 @@ function harness(f: Fixture) {
     findOrganizationNameById: vi.fn(async () => 'Astre'),
   };
   const identity = { findUserById: vi.fn(async () => null), findMembership: vi.fn(async () => null), findRoleKeysForMembership: vi.fn(async () => []) };
-  const context = new SenderContextService(tenants as never, identity as never);
+  const context = new SenderContextService(tenants as never, identity as never, orgDisplayNamesFrom(identity));
   const engine = { issueHostedSession: vi.fn(async () => ({ signer_id: 's1', raw_token: 'tok', expires_at: new Date('2099-01-01T00:00:00Z') })) };
   const features = {
     isAvailable: vi.fn(() => f.in_person),

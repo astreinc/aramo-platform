@@ -3,6 +3,7 @@ import { AramoError } from '@aramo/common';
 import type { AuthContextType } from '@aramo/auth';
 import { ESIGN_SCOPE, IdentityProviderPolicyService, IdentityRepository, RoleService, TenantRepository, normalizeIdp, type TenantDto } from '@aramo/identity';
 import { SignTemplateEntitlementService } from '@aramo/subscription';
+import { ORG_USER_DISPLAY_NAME_READER, type OrgUserDisplayNameReader } from '@aramo/template-fill';
 
 import { PersonalSendGate } from '../personal/personal-send.gate.js';
 import {
@@ -174,6 +175,9 @@ export class SenderContextService {
   constructor(
     private readonly tenants: TenantRepository,
     private readonly identity: IdentityRepository,
+    // Documents Amendment A3 (LOCKED) A3-9 / D-8 — the Personal workspace label's name comes from
+    // org-service's user display-name operation (aramo-org-s2s-v1, fail closed).
+    @Inject(ORG_USER_DISPLAY_NAME_READER) private readonly users: OrgUserDisplayNameReader,
     // DOC-TEMPLATE-LIB-1 T-5 — optional so existing compositions/tests keep working; absent
     // ⇒ the production registry (sign.templates NOT_AVAILABLE until activation).
     @Optional() private readonly features?: SignFeatureGate,
@@ -239,15 +243,6 @@ export class SenderContextService {
 
   async tenantKind(tenant_id: string, requestId: string): Promise<string> {
     return (await this.tenantOf(tenant_id, requestId)).kind;
-  }
-
-  /**
-   * TEMPLATES-PARITY-1 (LOCKED 37fbdc95) item 5, L-2 — the Personal workspace label of the
-   * signed-in account holder ("<name> — Personal"), the display name a preview header shows
-   * for a PERSONAL tenant (never the stored handle).
-   */
-  async personalLabelOf(user_id: string): Promise<string> {
-    return personalWorkspaceLabel((await this.identity.findUserById(user_id))?.display_name);
   }
 
   /**
@@ -332,7 +327,7 @@ export class SenderContextService {
       user: { id: auth.sub, email: user?.email ?? null, display_name: user?.display_name ?? null, identity_provider: await this.identityProviderOf(auth.sub, auth.tenant_id) },
       tenant: {
         id: tenant.id,
-        name: tenant.kind === 'PERSONAL' ? personalWorkspaceLabel(user?.display_name) : ((await this.tenants.findOrganizationNameById(tenant.id)) ?? tenant.name),
+        name: tenant.kind === 'PERSONAL' ? personalWorkspaceLabel(await this.users.displayName(auth.sub, requestId)) : ((await this.tenants.findOrganizationNameById(tenant.id)) ?? tenant.name),
         kind: tenant.kind,
       },
       workspace: business ? 'sign' : 'personal',

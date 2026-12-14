@@ -57,3 +57,22 @@ export {
   isOrgTenantBrandingV1,
   type OrgTenantBrandingV1,
 } from './lib/tenant-branding-contract.js';
+// Aramo-Documents-Service-Amendment-A3-Complete-Separation-v1_0-LOCKED A3-9 / D-8 — the user display name,
+// tenant status and organization audit-event operations (same contract family, aramo-org-s2s-v1).
+export {
+  ORG_USER_DISPLAY_NAME_PATH,
+  ORG_TENANT_STATUS_PATH,
+  ORG_AUDIT_EVENTS_PATH,
+  ORG_AUDIT_EVENT_TYPE_PREFIX,
+  buildOrgUserDisplayNameRequest,
+  buildOrgTenantStatusRequest,
+  buildOrgAuditEventRequest,
+  isOrgUserDisplayNameV1,
+  isOrgTenantStatusV1,
+  isOrgAuditEventResponseV1,
+  orgAuditEventRequestProblem,
+  type OrgUserDisplayNameV1,
+  type OrgTenantStatusV1,
+  type OrgAuditEventRequestV1,
+  type OrgAuditEventResponseV1,
+} from './lib/org-directory-contract.js';

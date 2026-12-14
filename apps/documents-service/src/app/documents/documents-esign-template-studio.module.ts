@@ -14,8 +14,8 @@ import {
   type TemplateTenantLogoPort,
 } from '@aramo/documents';
 import { EntitlementModule, EntitlementRepository } from '@aramo/entitlement';
-import { IdentityCoreModule, RoleService, TenantRepository } from '@aramo/identity';
-import { EsignServiceRequestGuard } from '@aramo/documents-runtime';
+import { IdentityCoreModule, RoleService } from '@aramo/identity';
+import { EsignServiceRequestGuard, ORG_TENANT_STATUS_READER, type OrgTenantStatusReader } from '@aramo/documents-runtime';
 
 import { DocumentsEsignTemplateGalleryController, DocumentsEsignTemplateStudioController } from './documents-esign-template-studio.controller.js';
 import { SignTemplateStudioService } from './sign-template-studio.service.js';
@@ -33,6 +33,9 @@ import { SignTemplateStudioService } from './sign-template-studio.service.js';
 // enforced here exactly as in Org Home (never bypassed by direct construction). The Sign
 // surface then narrows to defaults tagged `sign` (SignTemplateStudioService): one filter,
 // products ∩ E ≠ ∅ AND tagged sign (a sign session already implies sign ∈ E).
+// Documents Amendment A3 (LOCKED) A3-9 / D-8 — tenant existence and kind come from org-service's
+// tenant-status contract (ORG_TENANT_STATUS_READER, @Global TemplateCapabilitiesModule). The ONE
+// identity read left here is RoleService (the person's live role grants) — a D-7 authorization read.
 const TP7_PRISMA = 'TP7_DOCS_PRISMA';
 const TP7_TEMPLATES = 'TP7_TEMPLATES_REPO';
 
@@ -50,7 +53,7 @@ const TP7_TEMPLATES = 'TP7_TEMPLATES_REPO';
       provide: SignTemplateStudioService,
       useFactory: (
         templates: TemplatesRepository,
-        tenants: TenantRepository,
+        tenants: OrgTenantStatusReader,
         roles: RoleService,
         caps: TemplateCapabilitiesPort | undefined,
         audit: TemplateAuditPort | undefined,
@@ -67,7 +70,7 @@ const TP7_TEMPLATES = 'TP7_TEMPLATES_REPO';
         }),
       inject: [
         TP7_TEMPLATES,
-        TenantRepository,
+        ORG_TENANT_STATUS_READER,
         RoleService,
         { token: TEMPLATE_CAPABILITIES, optional: true },
         { token: TEMPLATE_AUDIT, optional: true },

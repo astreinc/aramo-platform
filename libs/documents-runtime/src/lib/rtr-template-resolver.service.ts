@@ -2,14 +2,8 @@ import { Injectable } from '@nestjs/common';
 import { AramoError } from '@aramo/common';
 import { RIGHT_TO_REPRESENT_TYPE_ID, TemplateResolutionService, TemplatesRepository, type TemplateProductKey, type TemplateResolutionSource } from '@aramo/documents';
 import { isHtmlContentVersion } from '@aramo/template-content';
-import {
-  RTR_GENERATED_SCHEMA_V1,
-  parseHtmlContent,
-  sanitizeRtrHtml,
-  type RtrContentBlock,
-  type RtrTemplateContent,
-  type RtrTemplateContentV1,
-} from '@aramo/template-html';
+import { RTR_GENERATED_SCHEMA_V1 } from '@aramo/template-html';
+import { parseTemplateContent, type ResolvedRtrTemplate } from '@aramo/template-fill';
 
 // RTR-TEMPLATE-1 (§6, §10, §27) — the server-authoritative RTR template resolver.
 //
@@ -25,20 +19,9 @@ import {
 // substitutes the closed binding catalog and renders. This resolver performs NO
 // ATS-data access and NO rendering — it is pure template/version resolution.
 
-export interface ResolvedRtrTemplate {
-  template_id: string;
-  template_version_id: string;
-  template_name: string;
-  version_number: number;
-  render_schema_version: string;
-  // A1 §2.1 — exactly rtr-generated-v1 or rtr-html-v1.
-  content: RtrTemplateContent;
-  // DOC-TEMPLATE-LIB-1 T-3 — who owns the resolved template. A PLATFORM (Aramo default)
-  // version carries no tenant asset; the orchestrator binds the tenant's branding at
-  // render (§4.3). `source` records which step of the resolution order matched.
-  owner_scope: 'PLATFORM' | 'TENANT';
-  source: TemplateResolutionSource;
-}
+// Aramo-Documents-Service-Amendment-A2 A2-3 — ResolvedRtrTemplate and parseTemplateContent moved to
+// @aramo/template-fill (Prisma-free); re-exported here unchanged.
+export { parseTemplateContent, type ResolvedRtrTemplate };
 
 @Injectable()
 export class RtrTemplateResolverService {
@@ -172,43 +155,4 @@ export class RtrTemplateResolverService {
       { requestId, details: { template_id, reason, ...(extra ?? {}) } },
     );
   }
-}
-
-// Aramo-Documents-Service-Amendment-A1-Template-And-Org-Contracts-v1_0-LOCKED A1-2 — the PURE content-
-// contract parse of a version's stored content, shared by the resolver above (documents-service) and
-// by a product re-validating the content the approved-template contract returned. Null ⇒ not usable
-// (the caller fails closed). An unrecognised render_schema_version ⇒ null.
-export function parseTemplateContent(render_schema_version: string, fieldSchema: unknown): RtrTemplateContent | null {
-  if (render_schema_version !== RTR_GENERATED_SCHEMA_V1 && !isHtmlContentVersion(render_schema_version)) return null;
-  return isHtmlContentVersion(render_schema_version) ? parseHtml(fieldSchema) : parseContent(fieldSchema);
-}
-
-// A1 — rtr-html-v1: structurally valid AND still clean under the allowlist (the stored
-// html was sanitised at PATCH; a non-canonical / unknown-field html fails closed).
-function parseHtml(fieldSchema: unknown): RtrTemplateContent | null {
-  const c = parseHtmlContent(fieldSchema);
-  if (c === null || c.title.trim().length === 0) return null;
-  const res = sanitizeRtrHtml(c.html, undefined, c.render_schema_version);
-  if ('issue' in res) return null;
-  return { ...c, html: res.html };
-}
-
-// Structural validation of the stored field_schema against the rtr-generated-v1
-// contract. Closed shape only (INV-9): title + ordered HEADING/TEXT blocks with
-// string text. Returns null on any structural mismatch (caller fails closed).
-function parseContent(fieldSchema: unknown): RtrTemplateContentV1 | null {
-  if (typeof fieldSchema !== 'object' || fieldSchema === null) return null;
-  const obj = fieldSchema as Record<string, unknown>;
-  if (obj.render_schema_version !== RTR_GENERATED_SCHEMA_V1) return null;
-  if (typeof obj.title !== 'string' || obj.title.length === 0) return null;
-  if (!Array.isArray(obj.blocks) || obj.blocks.length === 0) return null;
-  const blocks: RtrContentBlock[] = [];
-  for (const raw of obj.blocks) {
-    if (typeof raw !== 'object' || raw === null) return null;
-    const b = raw as Record<string, unknown>;
-    if (b.type !== 'HEADING' && b.type !== 'TEXT') return null;
-    if (typeof b.text !== 'string') return null;
-    blocks.push({ type: b.type, text: b.text });
-  }
-  return { render_schema_version: RTR_GENERATED_SCHEMA_V1, title: obj.title, blocks };
 }

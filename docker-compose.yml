@@ -58,7 +58,8 @@ services:
     environment:
       # secretsmanager — local custody for connector / e-signature provider tokens and
       # tenant LLM keys (AWS_SECRETS_MANAGER_ENDPOINT, local-only; never real AWS locally).
-      SERVICES: events,sqs,secretsmanager
+      # s3 — Documents Amendment A3-3: the local Sign bucket (sign-service refuses to boot without one).
+      SERVICES: events,sqs,secretsmanager,s3
       DEBUG: '0'
       EAGER_SERVICE_LOADING: '1'
     ports:

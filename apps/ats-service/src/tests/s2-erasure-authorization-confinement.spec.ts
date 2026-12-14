@@ -26,6 +26,9 @@ const S2_MIGRATIONS = [
   // Aramo-Sign-Domain-Isolation-Reconciliation-V1 §2 R-1 — the same guard re-created without its
   // read of the Sign schema (Sign answers through its talent-erasure contract).
   'libs/documents/prisma/migrations/20261030040000_sign_isolation_document_event_guard/migration.sql',
+  // Documents Amendment A3-1 — ATS document data moved into its own ats_documents schema; the
+  // init migration re-creates the same DocumentEvent erasure guard there (same body, new schema).
+  'libs/ats-documents/prisma/migrations/20261214160000_ats_documents_init/migration.sql',
 ];
 const S2_PROOF = 'apps/ats-service/src/tests/s2-erasure-integrity.integration.spec.ts';
 const SERVICE = 'apps/ats-service/src/talent-identity/talent-erasure.service.ts';

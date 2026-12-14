@@ -46,6 +46,8 @@ import { SenderContextService } from '../app/sender/sender-context.service.js';
 import type { SenderEnvelopeService } from '../app/sender/sender-envelope.service.js';
 import { SignFeatureGate } from '../app/sign-feature.gate.js';
 
+import { orgDisplayNamesFrom } from './helpers/org-display-names.js';
+
 // SMS-CONSENT-1 (LOCKED 2026-11-28) — consent for texts to signers: the organization certification
 // (R-2), the user's own consent (R-3), Business plans only (R-4), the signer's own number first
 // (R-5), STOP on the signer code (R-6), dark (R-8). Stubs only; every time is injected.
@@ -381,7 +383,7 @@ describe('SMS-CONSENT-1 — the sender gating (launch × plan × certification)'
     const identity = { findUserById: vi.fn(async () => null), findMembership: vi.fn(async () => null), findRoleKeysForMembership: vi.fn(async () => []) };
     const personal = { authoringOpen: () => true, ensureFreeSubscription: vi.fn(async () => undefined) };
     const u = undefined;
-    return new SenderContextService(tenants as never, identity as never, w.gate, personal as never, u, u, u, u, u, u, w.policy);
+    return new SenderContextService(tenants as never, identity as never, orgDisplayNamesFrom(identity), w.gate, personal as never, u, u, u, u, u, u, w.policy);
   }
   const AUTH = { sub: ADMIN, tenant_id: TENANT, scopes: ['sign:envelope:read'] } as unknown as AuthContextType;
 

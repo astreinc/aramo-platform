@@ -42,6 +42,8 @@ export {
   type TextBoxLayout,
   type TextBoxLine,
 } from './lib/pdf-lib-document-rendering.adapter.js';
+// Aramo-Documents-Service-Amendment-A2 A2-3 — fixed-form prefill stamping (shared by Sign).
+export { stampFixedFormValues, type FixedFormStamp } from './lib/fixed-form-stamp.js';
 export { SafePdfPipeline, type SafePdfLimits } from './lib/safe-upload.pipeline.js';
 // PDF-ATTACH-1 — the one rule for attached files (remove at upload; the gate refuses what remains).
 export { removePdfAttachments, findPdfAttachment, type PdfAttachmentRemoval } from './lib/pdf-attachments.js';

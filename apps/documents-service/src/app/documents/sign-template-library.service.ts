@@ -1,49 +1,37 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { AramoError } from '@aramo/common';
+import { TemplatesRepository, type TemplateCapabilitiesPort } from '@aramo/documents';
 import {
-  DocumentIdempotencyConflictError,
-  DocumentIdempotencyService,
-  DocumentsRepository,
-  RenderService,
-  TemplatesRepository,
-  inlineRowOf,
-  type DocumentStoragePort,
-  type TemplateCapabilitiesPort,
-  type TemplateTenantLogoPort,
-} from '@aramo/documents';
-import {
-  type SignTemplateFieldDefinition,
-  type SignTemplateInlineField,
+  type ApprovedTemplateDetailsV1,
+  type ApprovedTemplateFieldV1,
+  type ApprovedTemplateProduct,
   type SignTemplateListResponse,
-  type SignTemplatePreviewResponse,
-  type SignTemplateRenderResponse,
-  type SignTemplateSignatureField,
-  type SignTemplateSigning,
   type SignTemplateSummary,
   type SignTemplateVariable,
 } from '@aramo/documents-contracts';
-import { type LetterheadModel } from '@aramo/documents-rendering';
-import { type TenantRepository } from '@aramo/identity';
-import { allowsInlineFields, isHtmlContentVersion } from '@aramo/template-content';
-import { isHtmlContent, parseSigningConfig, signerRoles, type RtrTemplateContent } from '@aramo/template-html';
+import { type OrgTenantStatusReader, type RtrTemplateResolverService } from '@aramo/documents-runtime';
 import {
-  captureTenantLetterhead,
-  loadLetterhead,
-  previewTenantLetterhead,
-  type OrgBrandingReader,
+  editableTemplateKeys,
+  signingOf,
+  variableClassOf,
   type ResolvedRtrTemplate,
-  type RtrTemplateResolverService,
-} from '@aramo/documents-runtime';
-
-import { organizationValuesOf, type TemplateProvidedBindingService } from '../template-engine/template-provided-binding.service.js';
+  type TemplateProvidedBindingService,
+} from '@aramo/template-fill';
 
 import { type SignFixedFormsService } from './sign-fixed-forms.service.js';
 
 // DOC-TEMPLATE-LIB-1 T-5 — Implementation Directive v1.0 (LOCKED) §7 (ADR-0034 D6, D7, D8,
 // D12; Conforming Amendment #9). The Documents side of "start an Aramo Sign envelope from a
 // template". Called ONLY by sign-service over the signed service-to-service channel
-// (DocumentsEsignTemplatesController); sign-service never touches the documents schema —
-// the Document + frozen DocumentRevision are written HERE, by apps/ats-service.
+// (DocumentsEsignTemplatesController, ApprovedTemplateController); sign-service never touches the
+// documents schema.
+//
+// Aramo-Documents-Service-Amendment-A2-Sign-Fills-Its-Own-Templates-v1_0-LOCKED A2-3 / A2-6 — Aramo
+// Sign fills, renders and stores its template documents ITSELF (sign-service, @aramo/template-fill).
+// The fill routes (preview, render) and the fixed-form render path behind them are removed; nothing
+// here writes a Document, a revision or an object. What remains: the template list (A2-5: variable
+// keys only — Sign fills the organization values from the organization-branding contract) and the
+// approved-template contract's extension for Sign's chosen template (choose / editableDetails).
 //
 //   list    — Amendment M-A6 (LOCKED) §3.1 amends ADR-0034 D6 for Sign listing ONLY:
 //             per Sign-usable document type, EVERY ACTIVE template the tenant may use
@@ -54,13 +42,8 @@ import { type SignFixedFormsService } from './sign-fixed-forms.service.js';
 //             sign.templates gating is unchanged (sign-service). TEMPLATE-PRODUCT-1 §6.3 —
 //             product tags are ENFORCED: list, preview and render offer only templates
 //             tagged `sign` (the automatic choice resolves over sign-tagged templates).
-//   preview — a usable template's current version with the tenant's branding values
-//             and the sender's values; samples for the rest. Writes nothing.
-//   render  — binds the tenant-profile values + the sender's values (Sign has no ATS
-//             context: every talent / requisition / client / recruiter value is sender-
-//             filled), applies the tenant letterhead to an Aramo default, and freezes a
-//             Document + DocumentRevision pinned to the EXACT template_version_id. Returns
-//             the CORE_REF document_revision_ref the envelope references.
+//   choose  — A2-1: the approved-template contract's `template_id`: one of the templates the list
+//             offers now, pinned to its current version (an Aramo fixed form: SignFixedFormsService).
 //
 // TEMPLATE-PRODUCT-1 §5.4 — renderable = every configured EDITABLE document type tagged
 // `sign` (the one content contract rtr-html-v1, §5.2; rtr-generated-v1 read-compatible for
@@ -70,40 +53,74 @@ import { type SignFixedFormsService } from './sign-fixed-forms.service.js';
 // sender-filled (unchanged). Fixed forms tagged `sign` join in TP-6 (§7.4) — see
 // renderableTypes().
 
-// Variables whose value is the tenant's own profile (ORGANIZATION when on record).
-const ORGANIZATION_KEYS = new Set([
-  'organization.name',
-  'organization.address_line1',
-  'organization.address_line2',
-  'organization.city',
-  'organization.region',
-  'organization.postal_code',
-  'organization.country',
-  'recruiting_company.name',
-]);
-
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const MAX_VALUE_LENGTH = 2000;
-const MAX_VALUES = 100;
 
-function invalid(message: string, requestId: string, details: Record<string, unknown>): AramoError {
-  return new AramoError('VALIDATION_ERROR', message, 422, { requestId, details });
+/** A2-1 — a stored TemplateFieldDefinition row as the approved-template contract carries it. */
+export function approvedFieldOf(f: {
+  field_key: string;
+  field_type: string;
+  binding_key: string | null;
+  signer_role: string | null;
+  required: boolean;
+  ordinal: number;
+  page_number: number | null;
+  x: number | null;
+  y: number | null;
+  width: number | null;
+  height: number | null;
+  label?: string | null;
+  group_key?: string | null;
+  group_rule?: string | null;
+  min_selected?: number | null;
+  name_mode?: string | null;
+  tooltip?: string | null;
+  placeholder?: string | null;
+  read_only?: boolean | null;
+  sender_filled?: boolean | null;
+  validation?: string | null;
+  font_size?: number | null;
+  data_name?: string | null;
+  options?: unknown;
+  condition?: unknown;
+}): ApprovedTemplateFieldV1 {
+  return {
+    field_key: f.field_key,
+    field_type: f.field_type,
+    binding_key: f.binding_key,
+    signer_role: f.signer_role,
+    required: f.required,
+    ordinal: f.ordinal,
+    page_number: f.page_number,
+    x: f.x,
+    y: f.y,
+    width: f.width,
+    height: f.height,
+    label: f.label ?? null,
+    group_key: f.group_key ?? null,
+    group_rule: f.group_rule ?? null,
+    min_selected: f.min_selected ?? null,
+    name_mode: f.name_mode ?? null,
+    tooltip: f.tooltip ?? null,
+    placeholder: f.placeholder ?? null,
+    read_only: f.read_only === true,
+    sender_filled: f.sender_filled === true,
+    validation: f.validation ?? null,
+    font_size: f.font_size ?? null,
+    data_name: f.data_name ?? null,
+    options: (f.options ?? null) as Record<string, unknown> | null,
+    condition: (f.condition ?? null) as Record<string, unknown> | null,
+  };
 }
 
 export interface SignTemplateLibraryDeps {
   templates: TemplatesRepository;
-  documents: DocumentsRepository;
-  render: RenderService;
-  idempotency: DocumentIdempotencyService;
-  storage: DocumentStoragePort;
   resolver: RtrTemplateResolverService;
-  binding: TemplateProvidedBindingService;
-  // The tenant existence check only (assertTenant). Branding is read through `branding`.
-  tenants: TenantRepository;
-  // Amendment A1-3 — org-service's organization-branding contract (letterhead / organization values).
-  branding: OrgBrandingReader;
+  // The closed-catalog used-key rule only (usedKeys); A2-3 — Sign binds with the same code.
+  binding: Pick<TemplateProvidedBindingService, 'usedKeys'>;
+  // The tenant existence check only (assertTenant). Documents Amendment A3 (LOCKED) A3-9 / D-8 —
+  // org-service's tenant-status contract (ORG_TENANT_STATUS_READER), never the identity Tenant table.
+  tenants: Pick<OrgTenantStatusReader, 'read'>;
   caps?: TemplateCapabilitiesPort;
-  tenantLogo?: TemplateTenantLogoPort;
   // TEMPLATE-PRODUCT-1 §7.4 — Aramo fixed forms tagged `sign` (their own PDF path).
   fixedForms?: SignFixedFormsService;
 }
@@ -150,213 +167,47 @@ export class SignTemplateLibraryService {
     return { items, unavailable };
   }
 
-  async preview(input: {
-    tenant_id: string;
-    template_id: string;
-    values: Readonly<Record<string, string>>;
-    // FIXED-PREVIEW-1 A1-1 — also render the PDF (the app's preview); a fixed form always does.
-    include_pdf?: boolean;
-    requestId: string;
-  }): Promise<SignTemplatePreviewResponse> {
-    await this.assertTenant(input.tenant_id, input.requestId);
-    if (await this.isFixedForm(input.template_id)) return this.d.fixedForms!.preview(input);
-    const { resolved, type } = await this.resolveTemplate(input.tenant_id, input.template_id, null, input.requestId);
-    const variables = await this.variables(input.tenant_id, type.id, resolved, input.requestId);
-    const sender = this.senderValues(variables, input.values, input.requestId);
-    const caps = this.d.caps;
-    if (caps === undefined) throw new AramoError('TEMPLATE_NOT_FOUND', 'template previews are not available', 404, { requestId: input.requestId });
-    const version = await this.d.templates.findVersionByIdOwnerAware(input.tenant_id, resolved.template_version_id);
-    if (version === null) throw new AramoError('TEMPLATE_VERSION_NOT_FOUND', 'template version not found', 404, { requestId: input.requestId });
-    const overrides: Record<string, string> = {};
-    for (const v of variables) if (v.source === 'ORGANIZATION' && v.value !== null) overrides[v.key] = v.value;
-    for (const [k, v] of sender) overrides[k] = v;
-    const preview = await caps.renderSamplePreview({
-      document_type_id: type.id,
-      field_schema: version.field_schema,
-      render_schema_version: version.render_schema_version,
-      requestId: input.requestId,
-      sample_overrides: overrides,
-    });
-    // Amendment A1-3 — one organization-branding read for the organization values and the logo flag.
-    const brand = await this.d.branding.read(input.tenant_id, input.requestId);
-    const orgValues = organizationValuesOf(brand);
-    return {
-      template_id: resolved.template_id,
-      version_id: resolved.template_version_id,
-      version_number: resolved.version_number,
-      title: preview.title,
-      blocks: preview.blocks.map((b) => ({ type: b.type, text: b.text })),
-      html: preview.html ?? null,
-      letterhead: {
-        organization_name: orgValues.get('organization.name') ?? null,
-        logo_available: (brand?.logo_url ?? '').trim().length > 0,
-      },
-      variables,
-      signing: signingOf(resolved.content),
-      // FIXED-PREVIEW-1 FP-1 / A1-1 — an editable template's PDF only when asked for.
-      pdf_base64: input.include_pdf === true ? await this.previewPdf(input.tenant_id, resolved, type.name, preview.sample_values ?? [], input.requestId) : null,
-    };
-  }
-
   /**
-   * FIXED-PREVIEW-1 A1-1 — an editable template's preview PDF, made by the SAME binding and
-   * renderer as "Use" from the same values the html preview shows (organization profile, the
-   * sender's, then the catalog samples for what is still blank). Letterhead read-only. Writes
-   * nothing: no Document, revision, asset or stored object.
+   * Aramo-Documents-Service-Amendment-A2 A2-1 — the approved-template contract's `template_id`: the
+   * chosen template must be one the list offers NOW (same rules as before A2: product-tagged, every
+   * ACTIVE template the tenant may use, pinned to its current ACTIVE version); anything else reads as
+   * not found. An Aramo fixed form answers with its official PDF (SignFixedFormsService).
    */
-  private async previewPdf(
-    tenant_id: string,
-    resolved: ResolvedRtrTemplate,
-    typeName: string,
-    sampleValues: ReadonlyArray<{ readonly key: string; readonly label: string; readonly value: string }>,
-    requestId: string,
-  ): Promise<string> {
-    const values = new Map<string, string>();
-    for (const s of sampleValues) values.set(s.key, s.value.trim().length > 0 ? s.value : s.label);
-    const letterhead: LetterheadModel | undefined =
-      resolved.owner_scope === 'PLATFORM'
-        ? await previewTenantLetterhead({ logger: this.logger, ...(this.d.tenantLogo !== undefined ? { tenantLogo: this.d.tenantLogo } : {}) }, tenant_id, requestId)
-        : isHtmlContent(resolved.content) && resolved.content.logo
-          ? await loadLetterhead({ templates: this.d.templates, storage: this.d.storage }, tenant_id, resolved.content.logo, requestId, typeName)
-          : undefined;
-    const inline_fields = isHtmlContent(resolved.content) && allowsInlineFields(resolved.content.render_schema_version)
-      ? (await this.d.templates.listFieldDefinitionsOwnerAware(tenant_id, resolved.template_version_id)).map(inlineRowOf)
-      : [];
-    const model = await this.d.binding.bindProvided({
-      content: resolved.content,
-      template_version_id: resolved.template_version_id,
-      tenant_id,
-      values,
-      requestId,
-      ...(letterhead !== undefined ? { letterhead } : {}),
-      ...(inline_fields.length > 0 ? { inline_fields } : {}),
-    });
-    const renderModel = { ...model };
-    delete renderModel.bound_html;
-    return Buffer.from(await this.d.render.renderPreview(renderModel)).toString('base64');
-  }
-
-  async render(input: {
+  async choose(input: {
     tenant_id: string;
     template_id: string;
-    values: Readonly<Record<string, string>>;
-    created_by: string;
+    document_type_id: string | null;
     client_id: string | null;
-    idempotency_key: string;
+    product: ApprovedTemplateProduct;
     requestId: string;
-  }): Promise<SignTemplateRenderResponse> {
-    const { requestId } = input;
-    await this.assertTenant(input.tenant_id, requestId);
-    // TEMPLATE-PRODUCT-1 §7.4 — "Use" an Aramo fixed form: the stored PDF, frozen and pinned.
-    if (await this.isFixedForm(input.template_id)) return this.d.fixedForms!.render(input);
-    const key = `sign-template-render:${input.idempotency_key}`;
-    const request_hash = DocumentIdempotencyService.hashRequest({
-      template_id: input.template_id,
-      values: input.values,
-      created_by: input.created_by,
-      client_id: input.client_id,
-    });
-    // A repeated request (same key + same body) returns the SAME frozen revision — a retried
-    // or replayed call never creates a second Document. Same key + different body ⇒ 409.
-    const pre = await this.d.idempotency.lookup(input.tenant_id, key, request_hash);
-    if (pre.kind === 'conflict') throw this.conflict(input.idempotency_key, requestId);
-    if (pre.kind === 'replay') {
-      const document_id = (pre.response_body as { document_id?: string } | null)?.document_id;
-      if (typeof document_id === 'string') {
-        const replayed = await this.frozenResponse(input.tenant_id, document_id, requestId);
-        if (replayed !== null) return replayed;
-      }
+  }): Promise<
+    | { kind: 'EDITABLE'; resolved: ResolvedRtrTemplate; document_type: { id: string; key: string; name: string } }
+    | { kind: 'FIXED_FORM'; response: Awaited<ReturnType<SignFixedFormsService['approved']>> }
+  > {
+    await this.assertTenant(input.tenant_id, input.requestId);
+    if (input.product === 'sign' && (await this.isFixedForm(input.template_id))) {
+      const response = await this.d.fixedForms!.approved(input);
+      if (input.document_type_id !== null && response.details?.document_type.id !== input.document_type_id) throw notUsable(input.template_id, input.requestId);
+      return { kind: 'FIXED_FORM', response };
     }
+    const { resolved, type } = await this.resolveTemplate(input.tenant_id, input.template_id, input.client_id, input.requestId, input.product);
+    if (input.document_type_id !== null && type.id !== input.document_type_id) throw notUsable(input.template_id, input.requestId);
+    return { kind: 'EDITABLE', resolved, document_type: type };
+  }
 
-    // 1. Resolve + pin (fail closed before any write).
-    const { resolved, type } = await this.resolveTemplate(input.tenant_id, input.template_id, input.client_id, requestId);
-    const variables = await this.variables(input.tenant_id, type.id, resolved, requestId);
-    const sender = this.senderValues(variables, input.values, requestId);
-    const values = new Map<string, string>();
-    for (const v of variables) {
-      if (v.source === 'ORGANIZATION' && v.value !== null) values.set(v.key, v.value);
-    }
-    for (const [k, v] of sender) values.set(k, v);
-    const missing = variables.filter((v) => !values.has(v.key)).map((v) => v.key);
-    if (missing.length > 0) {
-      throw new AramoError('RTR_TEMPLATE_BINDING_MISSING', 'Fill in every template field before creating the envelope', 422, {
-        requestId,
-        details: { binding_key: missing[0], missing_keys: missing },
-      });
-    }
-
-    // 2. Letterhead: an Aramo default takes the tenant's CURRENT profile logo (captured
-    //    into a per-render tenant asset, ADR-0034 D8); a tenant html version its frozen logo.
-    const letterhead: LetterheadModel | undefined =
-      resolved.owner_scope === 'PLATFORM'
-        ? await captureTenantLetterhead(
-            {
-              templates: this.d.templates,
-              storage: this.d.storage,
-              logger: this.logger,
-              ...(this.d.tenantLogo !== undefined ? { tenantLogo: this.d.tenantLogo } : {}),
-            },
-            input.tenant_id,
-            input.created_by,
-            requestId,
-          )
-        : isHtmlContent(resolved.content) && resolved.content.logo
-          ? await loadLetterhead({ templates: this.d.templates, storage: this.d.storage }, input.tenant_id, resolved.content.logo, requestId, type.name)
-          : undefined;
-
-    // 3. Bind (closed catalog, supplied values only) → a fully resolved RenderModel.
-    // TEMPLATE-FIELDS-1 F-8 — the version's inline field rows give each marker its box size.
-    const inline_fields = isHtmlContent(resolved.content) && allowsInlineFields(resolved.content.render_schema_version)
-      ? (await this.d.templates.listFieldDefinitionsOwnerAware(input.tenant_id, resolved.template_version_id)).map(inlineRowOf)
-      : [];
-    const model = await this.d.binding.bindProvided({
-      content: resolved.content,
-      template_version_id: resolved.template_version_id,
-      tenant_id: input.tenant_id,
-      values,
-      requestId,
-      ...(letterhead !== undefined ? { letterhead } : {}),
-      ...(inline_fields.length > 0 ? { inline_fields } : {}),
-    });
-    const renderModel = { ...model };
-    delete renderModel.bound_html;
-    const title = (model.title ?? '').trim() || resolved.template_name;
-
-    // 4. Create the Document (idempotent on the key) and FREEZE the revision pinned to
-    //    the exact template version. Nothing here is associated with ATS records.
-    let doc;
-    try {
-      doc = await this.d.documents.createDocument(
-        {
-          tenant_id: input.tenant_id,
-          document_type_id: type.id,
-          title,
-          // M-A6 §3.4 — no longer hardcoded: a template with more than one SIGNER role is
-          // a MULTI_SIGNATURE document; everything else stays SINGLE_SIGNATURE.
-          execution_mode: signerCount(resolved.content) > 1 ? 'MULTI_SIGNATURE' : 'SINGLE_SIGNATURE',
-          source_kind: 'TEMPLATE_GENERATED',
-          created_by: input.created_by,
-          request_id: requestId,
-        },
-        { key, request_hash },
-      );
-    } catch (e) {
-      if (e instanceof DocumentIdempotencyConflictError) throw this.conflict(input.idempotency_key, requestId);
-      throw e;
-    }
-    const existing = await this.frozenResponse(input.tenant_id, doc.id, requestId);
-    if (existing !== null) return existing;
-    await this.d.render.generateRevision({
-      tenant_id: input.tenant_id,
-      document_id: doc.id,
-      template_version_id: resolved.template_version_id,
-      model: renderModel,
-      actor_id: input.created_by,
-      requestId,
-    });
-    const out = await this.frozenResponse(input.tenant_id, doc.id, requestId);
-    if (out === null) throw new AramoError('DOCUMENT_RENDER_FAILED', 'the document could not be frozen', 500, { requestId });
-    return out;
+  /** A2-1 — an editable version's details: its type's catalog (classified) and its field definitions. */
+  async editableDetails(input: { tenant_id: string; resolved: ResolvedRtrTemplate; document_type_id: string; requestId: string }): Promise<ApprovedTemplateDetailsV1> {
+    const named = (await this.d.templates.listConfiguredTemplateTypes('EDITABLE')).find((t) => t.id === input.document_type_id);
+    const cat = (await this.d.caps?.bindingCatalog?.(input.document_type_id)) ?? null;
+    const fields = await this.d.templates.listFieldDefinitionsOwnerAware(input.tenant_id, input.resolved.template_version_id);
+    return {
+      template_kind: 'EDITABLE',
+      document_type: { id: input.document_type_id, key: named?.key ?? '', name: named?.name ?? '' },
+      variable_catalog: (cat?.allowed ?? []).map((c) => ({ key: c.key, label: c.label, group: c.group, sample: c.sample, classification: variableClassOf(c.key) })),
+      unresolvable_keys: [...(cat?.unresolvable ?? [])],
+      field_definitions: fields.map((f) => approvedFieldOf(f)),
+      fixed_form: null,
+    };
   }
 
   // ── helpers ────────────────────────────────────────────────────────────────
@@ -384,7 +235,7 @@ export class SignTemplateLibraryService {
       version_id: resolved.template_version_id,
       version_number: resolved.version_number,
       updated_at: updated.toISOString(),
-      variables: await this.variables(tenant_id, type.id, resolved, requestId),
+      variables: await this.variables(type.id, resolved, requestId),
       category: type.name,
       signer_role_count: signing === null ? 1 : signing.roles.filter((r) => r.kind === 'SIGNER').length,
       cc_role_count: signing === null ? 0 : signing.roles.filter((r) => r.kind === 'CC').length,
@@ -405,9 +256,10 @@ export class SignTemplateLibraryService {
     client_id: string | null,
     auto: ResolvedRtrTemplate | null,
     requestId: string,
+    product: ApprovedTemplateProduct = 'sign',
   ): Promise<ResolvedRtrTemplate[]> {
-    // TEMPLATE-PRODUCT-1 §6.3 — Sign offers only templates tagged `sign`.
-    const rows = await this.d.templates.listUsableTemplatesForTenant(tenant_id, type.id, client_id, new Date(), 'sign');
+    // TEMPLATE-PRODUCT-1 §6.3 — Sign offers only templates tagged `sign` (A2-1: the caller's product).
+    const rows = await this.d.templates.listUsableTemplatesForTenant(tenant_id, type.id, client_id, new Date(), product);
     const out: ResolvedRtrTemplate[] = [];
     for (const t of rows) {
       if (auto !== null && auto.template_id === t.id) {
@@ -445,11 +297,11 @@ export class SignTemplateLibraryService {
   // the capability port, so no type renders without its content capability).
   // §7.4 (TP-6): fixed forms tagged `sign` take their own (PDF) path — SignFixedFormsService
   // lists them, and preview / render delegate to it (isFixedForm) before this editable path.
-  private async renderableTypes(): Promise<Array<{ id: string; key: string; name: string }>> {
+  private async renderableTypes(product: ApprovedTemplateProduct = 'sign'): Promise<Array<{ id: string; key: string; name: string }>> {
     const caps = this.d.caps;
     if (caps === undefined) return [];
     const out: Array<{ id: string; key: string; name: string }> = [];
-    for (const t of await this.d.templates.listConfiguredTemplateTypes('EDITABLE', 'sign')) {
+    for (const t of await this.d.templates.listConfiguredTemplateTypes('EDITABLE', product)) {
       if (await caps.isConfigurable(t.id)) out.push({ id: t.id, key: t.key, name: t.name });
     }
     return out;
@@ -462,7 +314,7 @@ export class SignTemplateLibraryService {
 
   // Unknown tenant ⇒ 404: a Document is never written for a tenant that does not exist.
   private async assertTenant(tenant_id: string, requestId: string): Promise<void> {
-    if (!UUID_RE.test(tenant_id) || (await this.d.tenants.findById(tenant_id)) === null) {
+    if (!UUID_RE.test(tenant_id) || (await this.d.tenants.read(tenant_id, requestId)) === null) {
       throw new AramoError('NOT_FOUND', 'tenant not found', 404, { requestId, details: { reason: 'tenant_unknown' } });
     }
   }
@@ -476,6 +328,7 @@ export class SignTemplateLibraryService {
     template_id: string,
     client_id: string | null,
     requestId: string,
+    product: ApprovedTemplateProduct = 'sign',
   ): Promise<{ resolved: ResolvedRtrTemplate; type: { id: string; key: string; name: string } }> {
     const notFound = (reason: string): AramoError =>
       new AramoError('TEMPLATE_NOT_FOUND', `template ${template_id} is not available to this organization`, 404, {
@@ -485,199 +338,35 @@ export class SignTemplateLibraryService {
     if (!UUID_RE.test(template_id)) throw notFound('invalid_id');
     const t = await this.d.templates.findTemplateByIdOwnerAware(tenant_id, template_id);
     if (t === null) throw notFound('unknown_template');
-    const type = (await this.renderableTypes()).find((x) => x.id === t.document_type_id);
+    const type = (await this.renderableTypes(product)).find((x) => x.id === t.document_type_id);
     if (type === undefined) throw notFound('document_type_not_renderable');
     // M-A6 §3.1 — the user chooses among the templates the list offers (same rules).
     let auto: ResolvedRtrTemplate | null = null;
     try {
-      auto = await this.d.resolver.resolveActive({ tenant_id, client_id, requestId, document_type_id: type.id, product: 'sign' });
+      auto = await this.d.resolver.resolveActive({ tenant_id, client_id, requestId, document_type_id: type.id, product });
     } catch (e) {
       if (!(e instanceof AramoError)) throw e;
     }
-    const resolved = (await this.usableTemplates(tenant_id, type, client_id, auto, requestId)).find((r) => r.template_id === template_id);
+    const resolved = (await this.usableTemplates(tenant_id, type, client_id, auto, requestId, product)).find((r) => r.template_id === template_id);
     if (resolved === undefined) throw notFound('not_a_usable_template');
     return { resolved, type };
   }
 
-  private async variables(
-    tenant_id: string,
-    document_type_id: string,
-    resolved: ResolvedRtrTemplate,
-    requestId: string,
-  ): Promise<SignTemplateVariable[]> {
-    const used = this.d.binding.usedKeys(resolved.content, requestId);
-    const org = await this.d.binding.organizationValues(tenant_id, requestId);
+  // A2-5 — the variable KEYS a template uses (catalog order), with label, group and the catalog
+  // classification as `source` (ORGANIZATION / SENDER); never an organization value: Aramo Sign fills
+  // the ORGANIZATION ones from the organization-branding contract (@aramo/template-fill
+  // fillListedVariables), so `value` is always null here.
+  private async variables(document_type_id: string, resolved: ResolvedRtrTemplate, requestId: string): Promise<SignTemplateVariable[]> {
     const catalog = this.d.caps !== undefined ? await this.d.caps.listAllowedBindings(document_type_id) : [];
-    const order = new Map(catalog.map((c, i) => [c.key, i]));
+    const keys = editableTemplateKeys(resolved.content, catalog, this.d.binding, requestId);
     const byKey = new Map(catalog.map((c) => [c.key, c]));
-    return [...used]
-      .sort((a, b) => (order.get(a) ?? 1e6) - (order.get(b) ?? 1e6) || (a < b ? -1 : 1))
-      .map((key) => {
-        const c = byKey.get(key);
-        const value = ORGANIZATION_KEYS.has(key) ? (org.get(key) ?? null) : null;
-        return {
-          key,
-          label: c?.label ?? key,
-          group: c?.group ?? '',
-          source: value !== null ? 'ORGANIZATION' : 'SENDER',
-          value,
-        };
-      });
-  }
-
-  // Sender values: only SENDER variables of this template, plain strings, bounded.
-  private senderValues(
-    variables: readonly SignTemplateVariable[],
-    raw: Readonly<Record<string, string>>,
-    requestId: string,
-  ): Map<string, string> {
-    const sender = new Set(variables.filter((v) => v.source === 'SENDER').map((v) => v.key));
-    const known = new Set(variables.map((v) => v.key));
-    const entries = Object.entries(raw ?? {});
-    if (entries.length > MAX_VALUES) throw invalid('too many values', requestId, { reason: 'too_many_values' });
-    const out = new Map<string, string>();
-    for (const [key, value] of entries) {
-      if (typeof value !== 'string') throw invalid(`value for ${key} must be text`, requestId, { reason: 'value_not_text', key });
-      if (!known.has(key)) throw invalid(`${key} is not a field of this template`, requestId, { reason: 'unknown_variable', key });
-      if (!sender.has(key)) {
-        throw invalid(`${key} comes from your organization profile`, requestId, { reason: 'variable_not_sender_fillable', key });
-      }
-      const v = value.trim();
-      if (v.length > MAX_VALUE_LENGTH) throw invalid(`value for ${key} is too long`, requestId, { reason: 'value_too_long', key });
-      // eslint-disable-next-line no-control-regex
-      if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(v)) throw invalid(`value for ${key} has control characters`, requestId, { reason: 'value_invalid', key });
-      if (v.length > 0) out.set(key, v);
-    }
-    return out;
-  }
-
-  // The frozen revision of a Document created through this path, or null when it has none
-  // yet (a create that crashed before rendering — the caller renders it now).
-  private async frozenResponse(tenant_id: string, document_id: string, requestId: string): Promise<SignTemplateRenderResponse | null> {
-    const doc = await this.d.documents.getDocument(tenant_id, document_id).catch(() => null);
-    if (doc === null) return null;
-    const rev = await this.d.documents.getCurrentRevision(tenant_id, document_id);
-    if (rev === null || rev.content_sha256 === null || rev.template_version_id === null) return null;
-    const version = await this.d.templates.findVersionByIdOwnerAware(tenant_id, rev.template_version_id);
-    if (version === null) throw new AramoError('TEMPLATE_VERSION_NOT_FOUND', 'pinned template version not found', 404, { requestId });
-    const defs = await this.d.templates.listFieldDefinitionsOwnerAware(tenant_id, version.id);
-    const signing = signingOf(version.field_schema);
-    // TEMPLATE-FIELDS-1 F-10 (ruling R-3) — the rows of fields placed in the text (rtr-html-v3)
-    // take their positions from THIS render's manifest (never stored on the frozen version). A
-    // row the renderer did not place fails, never a silent drop (field_not_placed).
-    const inlineVersion = isHtmlContentVersion(version.render_schema_version) && allowsInlineFields(version.render_schema_version);
-    const placed = inlineVersion ? inlinePlacements(rev.render_manifest) : new Map<string, SignTemplateInlineField>();
-    if (inlineVersion) {
-      const unplaced = defs.filter((f) => !placed.has(f.field_key)).map((f) => f.field_key);
-      if (unplaced.length > 0) {
-        throw new AramoError('DOCUMENT_RENDER_FAILED', 'A field in the template text was not placed', 422, {
-          requestId,
-          details: { reason: 'field_not_placed', keys: unplaced },
-        });
-      }
-    }
-    const geometry = (f: { field_key: string; page_number: number | null; x: number | null; y: number | null; width: number | null; height: number | null }) => {
-      const p = placed.get(f.field_key);
-      return p !== undefined
-        ? { page_number: p.page_number, x: p.x, y: p.y, width: p.width, height: p.height }
-        : { page_number: f.page_number, x: f.x, y: f.y, width: f.width, height: f.height };
-    };
-    return {
-      document_id,
-      document_revision_ref: rev.id,
-      source_sha256: rev.content_sha256,
-      byte_size: rev.byte_size ?? 0,
-      title: doc.title,
-      template_id: version.template_id,
-      template_version_id: version.id,
-      version_number: version.version_number,
-      signature_fields: signatureFields(rev.render_manifest, signing !== null),
-      field_definitions: defs.map(
-        (f): SignTemplateFieldDefinition => ({
-          field_key: f.field_key,
-          field_type: f.field_type,
-          signer_role: f.signer_role,
-          required: f.required,
-          ...geometry(f),
-          // FIELD-PARITY-1 P1-4 — the settings travel with the field (no silent drop).
-          label: f.label ?? null,
-          group_key: f.group_key ?? null,
-          group_rule: f.group_rule ?? null,
-          min_selected: f.min_selected ?? null,
-          name_mode: f.name_mode ?? null,
-          // FIELD-PARITY-1 P3 §6.2 — every other setting travels too.
-          tooltip: f.tooltip ?? null,
-          placeholder: f.placeholder ?? null,
-          read_only: f.read_only === true,
-          sender_filled: f.sender_filled === true,
-          validation: f.validation ?? null,
-          font_size: f.font_size ?? null,
-          data_name: f.data_name ?? null,
-          options: (f.options ?? null) as Readonly<Record<string, unknown>> | null,
-          // FIELD-PARITY-2 B-2 — the condition travels too (the carry translates its trigger, B-9).
-          condition: (f.condition ?? null) as SignTemplateFieldDefinition['condition'],
-        }),
-      ),
-      signing,
-      ...(placed.size > 0 ? { inline_fields: [...placed.values()] } : {}),
-    };
-  }
-
-  private conflict(idempotency_key: string, requestId: string): AramoError {
-    return new AramoError('IDEMPOTENCY_KEY_CONFLICT', 'this idempotency key was used for a different request', 409, {
-      requestId,
-      details: { idempotency_key },
-    });
+    return keys.map((key) => ({ key, label: byKey.get(key)?.label ?? key, group: byKey.get(key)?.group ?? '', source: variableClassOf(key), value: null }));
   }
 }
 
-// The renderer-drawn signature block (frozen in render_manifest.signature_fields).
-// Without roles: SIGNATURE + SIGN_DATE of the single block (the talent's printed name is
-// drawn text), exactly as before. M-A6 §3.3 — with roles: every placement of every role
-// block, SIGNER_NAME included, each carrying its role_key.
-export function signatureFields(manifest: unknown, withRoles = false): SignTemplateSignatureField[] {
-  const raw = (manifest as { signature_fields?: unknown } | null)?.signature_fields;
-  if (!Array.isArray(raw)) return [];
-  const out: SignTemplateSignatureField[] = [];
-  for (const f of raw as Array<Record<string, unknown>>) {
-    const type = f['field_type'];
-    if (type !== 'SIGNATURE' && type !== 'SIGN_DATE' && !(withRoles && type === 'SIGNER_NAME')) continue;
-    const [page, x, y, width, height] = [f['page_number'], f['x'], f['y'], f['width'], f['height']];
-    if (typeof page !== 'number' || typeof x !== 'number' || typeof y !== 'number' || typeof width !== 'number' || typeof height !== 'number') continue;
-    const role_key = f['role_key'];
-    if (withRoles) {
-      if (typeof role_key !== 'string') continue;
-      out.push({ field_type: type, page_number: page, x, y, width, height, role_key });
-    } else {
-      out.push({ field_type: type, page_number: page, x, y, width, height });
-    }
-  }
-  return out;
-}
-
-// TEMPLATE-FIELDS-1 F-10 — the inline field positions a render recorded (render_manifest.inline_fields),
-// by key, in drawing order.
-export function inlinePlacements(manifest: unknown): Map<string, SignTemplateInlineField> {
-  const raw = (manifest as { inline_fields?: unknown } | null)?.inline_fields;
-  const out = new Map<string, SignTemplateInlineField>();
-  if (!Array.isArray(raw)) return out;
-  for (const f of raw as Array<Record<string, unknown>>) {
-    const [key, page, x, y, width, height] = [f['field_key'], f['page_number'], f['x'], f['y'], f['width'], f['height']];
-    if (typeof key !== 'string' || typeof page !== 'number' || typeof x !== 'number' || typeof y !== 'number' || typeof width !== 'number' || typeof height !== 'number') continue;
-    if (!out.has(key)) out.set(key, { field_key: key, page_number: page, x, y, width, height });
-  }
-  return out;
-}
-
-// M-A6 §3.2 — the signing roles of a content version (null without `signing`), from either
-// the parsed content or a raw stored field_schema (re-validated; invalid ⇒ null).
-function signingOf(content: RtrTemplateContent | unknown): SignTemplateSigning | null {
-  const raw = (content as { render_schema_version?: unknown; signing?: unknown } | null) ?? null;
-  if (raw === null || !isHtmlContentVersion(raw.render_schema_version) || raw.signing === undefined) return null;
-  const parsed = parseSigningConfig(raw.signing);
-  return 'issue' in parsed ? null : parsed.signing;
-}
-
-function signerCount(content: RtrTemplateContent): number {
-  return isHtmlContent(content) ? signerRoles(content).length : 1;
+function notUsable(template_id: string, requestId: string): AramoError {
+  return new AramoError('TEMPLATE_NOT_FOUND', `template ${template_id} is not available to this organization`, 404, {
+    requestId,
+    details: { reason: 'not_a_usable_template' },
+  });
 }

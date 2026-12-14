@@ -35,6 +35,7 @@ import {
   SignPurgeRepository,
   SignBrandingRepository,
   SIGN_BRANDING_PORT,
+  SignLegacyRenderArchiveRepository,
   SignTalentErasureRepository,
   SignRetentionRepository,
   WEBHOOK_DELIVERY_PORT,
@@ -46,8 +47,15 @@ import {
   kbaProviderFromEnv,
 } from '@aramo/sign';
 import { DOCUMENT_RENDERING_PORT, PdfLibDocumentRenderingAdapter } from '@aramo/documents-rendering';
+import {
+  ORG_BRANDING_READER,
+  ORG_USER_DISPLAY_NAME_READER,
+  OrgBrandingHttpClient,
+  OrgUserDisplayNameHttpClient,
+  type OrgBrandingReader,
+  type OrgUserDisplayNameReader,
+} from '@aramo/template-fill';
 import { MailerModule } from '@aramo/mailer';
-import { ObjectStorageModule } from '@aramo/object-storage';
 import { BILLING_COUNTRY_PORT, ORGANIZATION_BILLING_PROFILE_PORT, PLAN_ELIGIBILITY_PORT, RegistryUpcomingLegalChangeSource, SubscriptionModule, TENANT_MEMBERSHIP_PORT, UPCOMING_LEGAL_CHANGE_SOURCE } from '@aramo/subscription';
 import { AuthModule } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
@@ -60,11 +68,11 @@ import { NativeAramoSignatureProvider } from './native-aramo-signature.provider.
 import { AramoSignAllowanceGate } from './aramo-sign-allowance.gate.js';
 import { MailerSigningNotificationAdapter } from './mailer-signing-notification.adapter.js';
 import { resolveEvidenceManifestSigner } from './kms-evidence-manifest-signer.js';
-import { DocumentSourceHttpAdapter } from './document-source-http.adapter.js';
 import { EnvelopeDocumentSourceResolver } from './envelope-document-source.resolver.js';
 import { EsignObjectStorageDocumentAdapter } from './esign-object-storage-document.adapter.js';
 // Aramo-Sign-Executed-Artifact-Custody-and-Isolation-Directive-v1_0-LOCKED, SX-2 — the
-// dedicated Sign artifact bucket (dark unless SIGN_ARTIFACT_BUCKET is set).
+// dedicated Sign artifact bucket. Documents Amendment A3-3 — required: sign-service refuses to
+// boot without SIGN_ARTIFACT_BUCKET (every envelope file lives in the Sign bucket).
 import { SignArtifactStore } from './custody/sign-artifact-store.js';
 import { ExecutedArtifactCustodyService } from './custody/executed-artifact-custody.service.js';
 import { SignArtifactReconcileWorker } from './custody/sign-artifact-reconcile.worker.js';
@@ -127,7 +135,7 @@ import { SignApiRateLimiter } from './integrations/rate-limit.js';
 import { SignWebhookDisabledNotice } from './integrations/webhook-disabled-notice.js';
 import { SignUserGrantTokenService } from './integrations/user-grant-token.service.js';
 import { SignWebhookDeliveryService } from './integrations/webhook-delivery.service.js';
-import { DOCUMENT_TEMPLATES_PORT, DocumentTemplatesHttpAdapter } from './document-templates-http.adapter.js';
+import { DOCUMENT_TEMPLATES_CONTRACT, DOCUMENT_TEMPLATES_PORT, DocumentTemplatesHttpAdapter } from './document-templates-http.adapter.js';
 // TEMPLATE-PRODUCT-1 §8.3 / §8.5 — the Studio + "Use as it is" calls (signed S2S to apps/ats-service).
 import { DOCUMENT_TEMPLATE_STUDIO_PORT, DocumentTemplateStudioHttpAdapter } from './document-template-studio-http.adapter.js';
 import { EsignSenderTemplateStudioController } from './sender/esign-sender-template-studio.controller.js';
@@ -148,6 +156,7 @@ import { RegulatedSigningService } from './regulated/regulated-signing.service.j
 import { EsignSenderRegulatedController } from './regulated/esign-sender-regulated.controller.js';
 import { EsignSignerQesController } from './regulated/esign-signer-qes.controller.js';
 import { SenderTemplatesService } from './sender/sender-templates.service.js';
+import { SignTemplateFillService } from './sender/sign-template-fill.service.js';
 import { EsignSenderReportsController } from './sender/esign-sender-reports.controller.js';
 import { SenderReportsService } from './sender/sender-reports.service.js';
 import { PersonalSendGate } from './personal/personal-send.gate.js';
@@ -273,14 +282,16 @@ import { StripeConnectPaymentProvider } from './payments/stripe-connect-payment.
     EsignModule.forRoot({
       // IdentityCoreModule: the sender directory resolves console senders' contacts.
       // SubscriptionModule: A1 storage measurement of signed copies / certificates.
-      imports: [MailerModule, ObjectStorageModule, IdentityCoreModule, SubscriptionModule],
+      // Documents Amendment A3-3 — no platform object storage: every envelope file is in the Sign bucket.
+      imports: [MailerModule, IdentityCoreModule, SubscriptionModule],
       // PX-V1 F3 — EsignSignerController (declared at AppModule level) injects the
       // source resolver; export the token so Nest can resolve it at app boot.
       // SIGNING_NOTIFICATION_PORT must cross the boundary too: NativeAramoSignatureProvider
       // (an AppModule provider) @Optional-injects it, and while it was unexported the
       // notifier resolved to undefined — envelopes went SENT but the signer
       // invitation email was silently never sent (prod RTR, 2026-10-16).
-      extraExports: [DOCUMENT_SOURCE_PROVIDER_PORT, SIGNING_NOTIFICATION_PORT, DOCUMENT_STORAGE_PORT, ENVELOPE_NOTIFICATION_SERVICE, SignPurgeRepository, SignPurgeService, SignBrandingRepository, SignBrandingService, SignMessagingRepository, SignMessagingService, SIGNER_LINK_MESSAGING_PORT, IdentityVerificationService, OUTBOUND_MESSAGING_PORT, SignSmsConsentRepository, SmsConsentFacts],
+      // Documents Amendment A2-3 — DOCUMENT_RENDERING_PORT too: Sign renders its template documents itself.
+      extraExports: [DOCUMENT_SOURCE_PROVIDER_PORT, SIGNING_NOTIFICATION_PORT, DOCUMENT_STORAGE_PORT, DOCUMENT_RENDERING_PORT, ENVELOPE_NOTIFICATION_SERVICE, SignPurgeRepository, SignPurgeService, SignBrandingRepository, SignBrandingService, SignMessagingRepository, SignMessagingService, SIGNER_LINK_MESSAGING_PORT, IdentityVerificationService, OUTBOUND_MESSAGING_PORT, SignSmsConsentRepository, SmsConsentFacts],
       evidenceSigner: {
         provide: EVIDENCE_MANIFEST_SIGNER_PORT,
         // SX-1 item 4 — production refuses to boot without an asymmetric KMS
@@ -289,13 +300,11 @@ import { StripeConnectPaymentProvider } from './payments/stripe-connect-payment.
       },
       extraProviders: [
         { provide: DOCUMENT_RENDERING_PORT, useClass: PdfLibDocumentRenderingAdapter },
-        // PX-V1 F1 — source resolution dispatches on source_mode: CORE_REF via the
-        // HTTP adapter (legacy ATS pull), OWNED via E-Sign's own object storage.
-        DocumentSourceHttpAdapter,
         // SX-2 — the Sign artifact bucket. Built at boot from SIGN_ARTIFACT_*: an invalid
-        // setting (e.g. a non-integer SIGN_ARTIFACT_RETENTION_DAYS) refuses to boot;
-        // SIGN_ARTIFACT_BUCKET unset = dark (sources stay in the platform bucket).
-        { provide: SignArtifactStore, useFactory: () => SignArtifactStore.fromEnv(process.env) },
+        // setting (e.g. a non-integer SIGN_ARTIFACT_RETENTION_DAYS) refuses to boot.
+        // Documents Amendment A3-3 (D-4) — SIGN_ARTIFACT_BUCKET unset refuses to boot too: every
+        // envelope file is written to and read from the Sign bucket only.
+        { provide: SignArtifactStore, useFactory: () => SignArtifactStore.requiredFromEnv(process.env) },
         { provide: DOCUMENT_STORAGE_PORT, useClass: EsignObjectStorageDocumentAdapter },
         // SX-2 item 7 — completion custody (called by ExecutionService) + its reconcile job.
         SignArtifactCustodyRepository,
@@ -310,6 +319,9 @@ import { StripeConnectPaymentProvider } from './payments/stripe-connect-payment.
         // Retention and Purge directive (ebd41d99) — DocuSign-parity retention and purge.
         // DARK unless SIGN_PURGE_ENABLED=1 (writes refused, worker not scheduled).
         SignPurgeRepository,
+        // Documents Amendment A4-3a (v1.1) — SignPurgeService (this module) purges the copies of an
+        // envelope's pre-A2 render files: the archive repository must resolve HERE (it is @Optional).
+        SignLegacyRenderArchiveRepository,
         SignPurgeService,
         SignPurgeWorker,
         // Feature-Parity §1.10 — branding store + the applied-branding service (signing pages,
@@ -433,7 +445,15 @@ import { StripeConnectPaymentProvider } from './payments/stripe-connect-payment.
     SignFeatureGate,
     // Feature-Parity §1.16 / §1.19 (Amendment A1) — QES and India e-stamp (dark).
     RegulatedSigningService,
-    { provide: DOCUMENT_TEMPLATES_PORT, useClass: DocumentTemplatesHttpAdapter },
+    // Aramo-Documents-Service-Amendment-A2 A2-1 / A2-3 / A2-5 — the documents-service reads (template
+    // list + the ONE approved-template contract), the organization-branding contract (org-service),
+    // and Sign's own fill-in behind DOCUMENT_TEMPLATES_PORT.
+    { provide: DOCUMENT_TEMPLATES_CONTRACT, useClass: DocumentTemplatesHttpAdapter },
+    { provide: ORG_BRANDING_READER, useFactory: (): OrgBrandingReader => new OrgBrandingHttpClient() },
+    // Documents Amendment A3 (LOCKED) A3-9 / D-8 — the Personal workspace label's display name comes from
+    // org-service's user display-name operation (same contract family, aramo-org-s2s-v1).
+    { provide: ORG_USER_DISPLAY_NAME_READER, useFactory: (): OrgUserDisplayNameReader => new OrgUserDisplayNameHttpClient() },
+    { provide: DOCUMENT_TEMPLATES_PORT, useClass: SignTemplateFillService },
     SenderTemplatesService,
     { provide: DOCUMENT_TEMPLATE_STUDIO_PORT, useClass: DocumentTemplateStudioHttpAdapter },
     SenderTemplateStudioService,
@@ -505,6 +525,8 @@ import { StripeConnectPaymentProvider } from './payments/stripe-connect-payment.
     SignRetentionWorker,
     // Aramo-Sign-Mobile-Amendment-M-A7 §3 — privacy requests + staged deletion execution.
     SignPrivacyRepository,
+    // Documents Amendment A4-1 — the archive of the pre-A2 render records (account deletion).
+    SignLegacyRenderArchiveRepository,
     SignTalentErasureRepository,
     SignTalentErasureService,
     PrivacyWebBudget,

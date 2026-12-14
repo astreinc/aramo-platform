@@ -9,7 +9,7 @@ import {
   PostgreSqlContainer,
   type StartedPostgreSqlContainer,
 } from '@testcontainers/postgresql';
-import { ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
+import { ARAMO_POSTGRES_TEST_IMAGE, resolveAtsDocumentsMigrations } from '@aramo/common';
 import cookieParser from 'cookie-parser';
 import { SignJWT, exportSPKI, generateKeyPair, type CryptoKey, type KeyObject } from 'jose';
 import { Client } from 'pg';
@@ -64,6 +64,9 @@ const MIGRATION_FILES: string[] = [
   ...migrationsFor('communications'),
   // Boot-only: the CI reconciler's onModuleInit scan needs its table present.
   ...migrationsFor('conversation-intelligence'),
+  // Documents Amendment A3-1 — the ATS's own document tables (ats_documents), from the ONE shared set
+  // (the consent migrations are applied above).
+  ...resolveAtsDocumentsMigrations(ROOT, { consent: false }),
 ];
 
 function splitDdl(sql: string): string[] {
@@ -284,13 +287,13 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
     async function seedExecutedRtr(talent: string, req: string) {
       const docId = randomUUID();
       await db.query(
-        `INSERT INTO documents."Document" (id, tenant_id, document_type_id, title, status, execution_mode, source_kind, created_by, created_at, executed_at)
-         VALUES ($1,$2,$3,$4,'EXECUTED','SINGLE_SIGNATURE','UPLOADED',$5,now(),now())`,
+        `INSERT INTO ats_documents."Document" (id, tenant_id, document_type_id, document_type_key, document_type_name, title, status, execution_mode, source_kind, created_by, created_at, executed_at)
+         VALUES ($1,$2,$3,'RIGHT_TO_REPRESENT','Right to Represent',$4,'EXECUTED','SINGLE_SIGNATURE','UPLOADED',$5,now(),now())`,
         [docId, TENANT_A, RTR_TYPE_ID, 'Right to Represent', ADMIN],
       );
       for (const [rt, rel, rid] of [['TALENT', 'SUBJECT', talent], ['REQUISITION', 'REGARDING', req]] as const) {
         await db.query(
-          `INSERT INTO documents."DocumentAssociation" (id, tenant_id, document_id, resource_type, resource_id, relationship, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+          `INSERT INTO ats_documents."DocumentAssociation" (id, tenant_id, document_id, resource_type, resource_id, relationship, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
           [randomUUID(), TENANT_A, docId, rt, rid, rel, ADMIN],
         );
       }

@@ -1,45 +1,12 @@
 // DOC-1a lib-local domain errors (mirrors communications' domain/errors.ts).
+// Aramo-Documents-Service-Amendment-A3-Complete-Separation-v1_0-LOCKED A3-1 — the ATS document errors
+// moved to libs/ats-documents; DocumentNotFoundError and DocumentStorageNotSupportedError (both sides)
+// moved to @aramo/documents-contracts and are re-exported here unchanged.
+export { DocumentNotFoundError, DocumentStorageNotSupportedError } from '@aramo/documents-contracts';
 // The controller layer (boundary 6) maps these to registered AramoError codes:
 //   DocumentNotFoundError          -> DOCUMENT_NOT_FOUND (404)
-//   DocumentIllegalTransitionError -> DOCUMENT_ILLEGAL_TRANSITION (409)
 // Keeping them lib-local preserves the scope:boundary neutrality (no HTTP/error
 // registry dependency inside the domain).
-
-export class DocumentNotFoundError extends Error {
-  constructor(public readonly documentId: string) {
-    super(`Document ${documentId} not found`);
-    this.name = 'DocumentNotFoundError';
-  }
-}
-
-export class DocumentIllegalTransitionError extends Error {
-  constructor(
-    public readonly from: string,
-    public readonly to: string,
-  ) {
-    super(`Illegal document transition ${from} -> ${to}`);
-    this.name = 'DocumentIllegalTransitionError';
-  }
-}
-
-// Mapped by the controller (boundary 6) to IDEMPOTENCY_KEY_CONFLICT (409):
-// same idempotency key replayed with a DIFFERENT request hash.
-export class DocumentIdempotencyConflictError extends Error {
-  constructor(public readonly key: string) {
-    super(`Idempotency key ${key} was already used with a different request`);
-    this.name = 'DocumentIdempotencyConflictError';
-  }
-}
-
-// DOC-4 (R-4-7) — an executed-artifact write-back whose bytes do not match the
-// asserted sha256 (integrity failure). The write-back MUST NOT store mismatched
-// bytes; the caller maps this to DOCUMENT_EXECUTED_HASH_MISMATCH (422).
-export class ExecutedArtifactHashMismatchError extends Error {
-  constructor(public readonly role: string) {
-    super(`Executed ${role} artifact bytes do not match the asserted sha256`);
-    this.name = 'ExecutedArtifactHashMismatchError';
-  }
-}
 
 // DOC-2 — template + requirement domain errors. The controller maps these to:
 //   TemplateNotFoundError                 -> TEMPLATE_NOT_FOUND (404)
@@ -49,8 +16,6 @@ export class ExecutedArtifactHashMismatchError extends Error {
 //   TemplateDraftAlreadyExistsError       -> TEMPLATE_DRAFT_ALREADY_EXISTS (409)
 //   TemplatePreviewRequiredError          -> TEMPLATE_PREVIEW_REQUIRED (409)
 //   TemplateBindingUnsupportedError       -> TEMPLATE_BINDING_UNSUPPORTED (422)
-//   DocumentRequirementNotFoundError      -> DOCUMENT_REQUIREMENT_NOT_FOUND (404)
-//   DocumentRequirementAlreadySatisfiedError -> DOCUMENT_REQUIREMENT_ALREADY_SATISFIED (409)
 export class TemplateNotFoundError extends Error {
   constructor(public readonly templateId: string) {
     super(`DocumentTemplate ${templateId} not found`);
@@ -152,7 +117,9 @@ export class TemplateProductRequiredError extends Error {
 // TEMPLATE-PRODUCT-1 §3.2 — an Aramo (PLATFORM) template can be deleted only while it has
 // never been published and nothing references it. reasons names every failed condition
 // (published | selection | documents | adopted). Mapped to 409 TEMPLATE_IN_USE.
-export type TemplateInUseReason = 'published' | 'selection' | 'documents' | 'adopted';
+// A3-2 — 'documents' (ATS rows made from the template) is no longer a reason: a version that was ever
+// activated is never deleted, which 'published' already refuses.
+export type TemplateInUseReason = 'published' | 'selection' | 'adopted';
 
 export class TemplateInUseError extends Error {
   constructor(
@@ -201,31 +168,6 @@ export class DocumentTypeConflictError extends Error {
   ) {
     super(`DocumentType ${documentTypeId ?? '(new)'}: ${reason}`);
     this.name = 'DocumentTypeConflictError';
-  }
-}
-
-export class DocumentRequirementNotFoundError extends Error {
-  constructor(public readonly requirementId: string) {
-    super(`DocumentRequirement ${requirementId} not found`);
-    this.name = 'DocumentRequirementNotFoundError';
-  }
-}
-
-export class DocumentRequirementAlreadySatisfiedError extends Error {
-  constructor(public readonly requirementId: string, public readonly status: string) {
-    super(`DocumentRequirement ${requirementId} is already ${status}`);
-    this.name = 'DocumentRequirementAlreadySatisfiedError';
-  }
-}
-
-// A DocumentStoragePort capability declared in the contract but not enforced in
-// DOC-1a (S3 Object Lock / WORM / legal-hold / generic presigned write). The
-// R27.1 storage-hardening increment implements these; until then the adapter
-// fails loudly rather than silently no-op'ing an integrity control.
-export class DocumentStorageNotSupportedError extends Error {
-  constructor(public readonly capability: string) {
-    super(`DocumentStoragePort capability not yet supported in DOC-1a: ${capability}`);
-    this.name = 'DocumentStorageNotSupportedError';
   }
 }
 

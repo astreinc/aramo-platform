@@ -3,6 +3,7 @@ import { AramoError } from '@aramo/common';
 import { OfferRepository } from '@aramo/placement';
 import { TalentRecordRepository } from '@aramo/talent-record';
 import type { SignatureActor } from '@aramo/documents-contracts';
+import { OFFER_LETTER_DOCUMENT_TYPE } from '@aramo/ats-documents';
 
 import { GovernedDocumentSigningService } from '../document-signing/governed-document-signing.service.js';
 
@@ -63,6 +64,9 @@ export class OfferDocumentOrchestratorService {
     const { document_id } = await this.signing.prepare({
       tenant_id: input.tenant_id,
       document_type_id: OFFER_LETTER_TYPE_ID,
+      // Documents Amendment A3-1 — the offer letter type's key and name, stored with the document.
+      document_type_key: OFFER_LETTER_DOCUMENT_TYPE.key,
+      document_type_name: OFFER_LETTER_DOCUMENT_TYPE.name,
       title: 'Offer Letter',
       execution_mode: 'SINGLE_SIGNATURE',
       source_kind: 'TEMPLATE_GENERATED',

@@ -1,10 +1,9 @@
-import { randomUUID } from 'node:crypto';
-
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { AramoError } from '@aramo/common';
 import type { AuthContextType } from '@aramo/auth';
 import { EsignSenderRepository, SignUserProfileRepository, type TemplateFieldInput, type TemplateRecipientInput } from '@aramo/sign';
-import { type SignTemplateFieldDefinition, type SignTemplatePreviewResponse, type SignTemplateRenderResponse, type SignTemplateSigning } from '@aramo/documents-contracts';
+import { type SignTemplateFieldDefinition, type SignTemplateSigning } from '@aramo/documents-contracts';
+import { type FilledTemplateDocument } from '@aramo/template-fill';
 import { SignTemplateEntitlementService } from '@aramo/subscription';
 import { EMAIL_PATTERN, ENVELOPE_SUBJECT_MAX, templateSection } from '@aramo/sign-client';
 import {
@@ -30,8 +29,15 @@ import { MAX_SIGNERS, ROUTING_MODES, SenderEnvelopeService, selfSignSingleRecipi
 // DOC-TEMPLATE-LIB-1 T-5 — Implementation Directive v1.0 (LOCKED) §7.2–7.4 (ADR-0034 D6,
 // D7, D12; Conforming Amendment #7). "Start an envelope from a template" in the Aramo Sign
 // console. Templates are Documents-owned: Sign holds NO template data and never touches the
-// documents schema — it lists, previews and renders through the Documents API over the
+// documents schema — it lists them and gets the chosen one through the Documents API over the
 // signed service-to-service channel (DocumentTemplatesHttpAdapter).
+//
+// Aramo-Documents-Service-Amendment-A2-Sign-Fills-Its-Own-Templates-v1_0-LOCKED A2-3 / A2-4 — Sign
+// fills, previews and renders its templates ITSELF (DOCUMENT_TEMPLATES_PORT → SignTemplateFillService:
+// the ONE approved-template contract + the organization-branding contract + the shared
+// @aramo/template-fill code), and stores the template-made PDF like an upload: an OWNED
+// sign.EnvelopeDocument (SenderEnvelopeService.attachTemplateDocument). The same routes are reached by
+// the Sign console, the MCP tools (McpToolsService) and the public Sign API (SignApiService).
 //
 // Authorization happens HERE, before any call: the S2S request carries no user scope, so
 // sign-service checks the caller's session holds document_template:read (the Sign "use"
@@ -39,9 +45,10 @@ import { MAX_SIGNERS, ROUTING_MODES, SenderEnvelopeService, selfSignSingleRecipi
 // sign:envelope:create. Every route is also gated by the plan capability `sign.templates`
 // (launch availability; flipping it is a PO commercial decision).
 //
-// The envelope is an ordinary Sign console draft (source_application 'aramo-sign') whose
-// document is a CORE_REF source: the frozen DocumentRevision apps/ats-service rendered, pinned to
-// the exact template version.
+// The envelope is an ordinary Sign console draft (source_application 'aramo-sign') whose document
+// is an OWNED source Sign rendered from the exact template version (provenance: the envelope's
+// template_ref / template_version_ref). Envelopes made before A2 keep their CORE_REF document (the
+// frozen DocumentRevision documents-service rendered), still pulled read-only from ats-service.
 //
 // Aramo Sign Feature-Parity 1.1 (Feature-Parity Program Directive v1.0 LOCKED §1.1, §5 D-1; PO
 // locked model 2026-11-01) — templates are authored ONLY at the platform level and adopted,
@@ -195,7 +202,7 @@ export class SenderTemplatesService {
       await this.userData.removeFavorite(auth.tenant_id, auth.sub, template_id);
       return;
     }
-    const visible = await this.documents.list({ tenant_id: auth.tenant_id, requestId });
+    const visible = await this.documents.list({ tenant_id: auth.tenant_id, requestId, organization_values: false });
     if (!visible.items.some((t) => t.template_id === template_id)) throw new AramoError('NOT_FOUND', 'Template not found', 404, { requestId });
     await this.userData.addFavorite(auth.tenant_id, auth.sub, template_id);
   }
@@ -206,17 +213,17 @@ export class SenderTemplatesService {
     // FIXED-PREVIEW-1 A1-2 — the app asks for the PDF (a boolean when given; sent only when true).
     const include_pdf = body?.include_pdf;
     if (include_pdf !== undefined && include_pdf !== null && typeof include_pdf !== 'boolean') throw bad(requestId, 'include_pdf must be true or false', { field: 'include_pdf' });
-    const preview = await this.documents.preview({
+    // A2-3 (D-3) — filled in Sign; no Sign value leaves Sign. TEMPLATES-PARITY-1 (LOCKED 37fbdc95)
+    // item 5, L-2 — a PERSONAL account's preview header is the Personal workspace label (A2-5: the
+    // organization-branding contract's owner name), never the stored tenant handle.
+    return this.documents.preview({
       tenant_id: auth.tenant_id,
       template_id,
-      body: { values: textValues(body?.values, requestId), ...(include_pdf === true ? { include_pdf: true } : {}) },
+      values: textValues(body?.values, requestId),
+      include_pdf: include_pdf === true,
+      actor_id: auth.sub,
       requestId,
     });
-    // TEMPLATES-PARITY-1 (LOCKED 37fbdc95) item 5, L-2 — a PERSONAL account's preview header is
-    // the Personal workspace label (as the gallery preview), never the stored tenant handle.
-    const letterhead = preview?.letterhead as SignTemplatePreviewResponse['letterhead'] | undefined;
-    if (letterhead === undefined || (await this.context.tenantKind(auth.tenant_id, requestId)) !== 'PERSONAL') return preview;
-    return { ...preview, letterhead: { ...letterhead, organization_name: await this.context.personalLabelOf(auth.sub) } };
   }
 
   // Public API Phase 1 (R-3) — `provenance` is set only by the Sign API (the calling application).
@@ -227,7 +234,7 @@ export class SenderTemplatesService {
     }
     await this.context.assertCanAuthor(auth, requestId);
 
-    // Validate everything BEFORE the render (a refused request leaves no Document behind).
+    // Validate everything BEFORE the render (a refused request leaves no envelope behind).
     const template_id = body?.template_id;
     if (typeof template_id !== 'string' || !UUID_RE.test(template_id)) throw bad(requestId, 'template_id must be a uuid', { field: 'template_id' });
     const values = textValues(body?.values, requestId);
@@ -238,23 +245,24 @@ export class SenderTemplatesService {
       if (t.length > MAX_TITLE) throw bad(requestId, `subject must be at most ${MAX_TITLE} characters`, { field: 'subject' });
       if (t.length > 0) subject = t;
     }
-    let idempotency_key: string = randomUUID();
+    // Aramo-Documents-Service-Amendment-A2 A2-4 — still accepted and validated (the request shape is
+    // unchanged); it keyed the documents-service render's replay, and Sign's own render writes no
+    // Documents row, so there is nothing left to replay.
     if (body?.idempotency_key !== undefined && body.idempotency_key !== null) {
       if (typeof body.idempotency_key !== 'string' || !IDEMPOTENCY_KEY_RE.test(body.idempotency_key)) {
         throw bad(requestId, 'idempotency_key must be 8-128 of A-Z a-z 0-9 _ -', { field: 'idempotency_key' });
       }
-      idempotency_key = body.idempotency_key;
     }
     // M-A12 W1-A — self mode: the template's signer role is bound to the caller.
     const mode = body?.mode ?? 'standard';
     if (mode !== 'standard' && mode !== 'self') throw bad(requestId, 'mode must be standard or self', { field: 'mode', reason: 'invalid_mode' });
-    if (mode === 'self') return this.createSelf(auth, { template_id, values, subject, idempotency_key, body, provenance }, requestId);
+    if (mode === 'self') return this.createSelf(auth, { template_id, values, subject, body, provenance }, requestId);
     // M-A6 §3.5 — `recipients` (multi-role) and the single `signer` are mutually exclusive.
     const multi = (body?.recipients !== undefined && body.recipients !== null) || (body?.cc !== undefined && body.cc !== null);
     if (multi && body?.signer !== undefined && body.signer !== null) {
       throw bad(requestId, 'Use either signer or recipients, not both', { field: 'recipients', reason: 'signer_and_recipients' });
     }
-    if (multi) return this.createMultiRole(auth, { template_id, values, subject, idempotency_key, body, provenance }, requestId);
+    if (multi) return this.createMultiRole(auth, { template_id, values, subject, body, provenance }, requestId);
     if (body?.routing_mode !== undefined || body?.message !== undefined) {
       throw bad(requestId, 'routing_mode and message apply to recipients', { field: 'recipients', reason: 'recipients_required' });
     }
@@ -268,24 +276,19 @@ export class SenderTemplatesService {
       signer = { name, email };
       // M-A6 §3.5 — a template with signing roles is bound role by role (recipients); the
       // single signer would get every role's block. Refused before the render.
-      const listed = (await this.documents.list({ tenant_id: auth.tenant_id, requestId })).items.find((t) => t.template_id === template_id);
+      const listed = (await this.documents.list({ tenant_id: auth.tenant_id, requestId, organization_values: false })).items.find((t) => t.template_id === template_id);
       if (listed !== undefined && (listed.signing?.roles.length ?? 0) > 0) {
         throw bad(requestId, 'This template has signing roles. Add a recipient for each role instead.', { field: 'signer', reason: 'template_has_roles' });
       }
     }
 
-    // 1. apps/ats-service renders + freezes the Document (pinned version, tenant branding).
-    const rendered = await this.documents.render({
-      tenant_id: auth.tenant_id,
-      template_id,
-      idempotency_key,
-      body: { values, created_by: auth.sub, client_id: null },
-      requestId,
-    });
+    // 1. Sign fills and renders the template itself (A2-3: the pinned version from the approved-
+    //    template contract, the tenant branding from org-service). Nothing is stored yet.
+    const rendered = await this.documents.render({ tenant_id: auth.tenant_id, template_id, values, actor_id: auth.sub, requestId });
 
     // TEMPLATE-FIELDS-1 F-12 — the single-signer path carries no field definitions, so a template
     // with fields placed in its text is refused here (bind its signing roles instead), never sent
-    // without them. The frozen Document stays unused.
+    // without them. Nothing has been stored.
     if ((rendered.inline_fields ?? []).length > 0) {
       throw new AramoError('VALIDATION_ERROR', 'This template places fields for its signing roles. Add a recipient for each role instead.', 422, {
         requestId,
@@ -293,7 +296,7 @@ export class SenderTemplatesService {
       });
     }
 
-    // 2. A Sign console draft holding the frozen revision as its CORE_REF source.
+    // 2. A Sign console draft holding the template-made PDF as its OWNED source (A2-4).
     const title = rendered.title.slice(0, MAX_TITLE);
     const env = await this.repo.createDraft({
       ...(provenance !== undefined ? { provenance } : {}),
@@ -304,18 +307,10 @@ export class SenderTemplatesService {
       template_ref: rendered.template_id,
       template_version_ref: rendered.template_version_id,
     });
-    const doc = await this.repo.addDraftCoreRefDocument({
-      tenant_id: auth.tenant_id,
-      envelope_id: env.id,
-      actor_ref: auth.sub,
-      title,
-      document_ref: rendered.document_id,
-      document_revision_ref: rendered.document_revision_ref,
-      source_sha256: rendered.source_sha256,
-    });
+    const doc = await this.envelopes.attachTemplateDocument(auth, { envelope_id: env.id, title, bytes: rendered.bytes }, requestId);
 
     // 3. Optional first signer: the template's signature area (drawn by the renderer on the
-    //    frozen bytes) is placed for them; the sender can add signers and fields next.
+    //    rendered bytes) is placed for them; the sender can add signers and fields next.
     if (signer !== null) {
       const withSigner = await this.envelopes.replaceRecipients(auth, env.id, { recipients: [signer] }, requestId);
       const signer_id = withSigner.recipients[0]?.id;
@@ -359,7 +354,7 @@ export class SenderTemplatesService {
   // role is refused 422 self_sign_single_recipient (before any envelope is created).
   private async createSelf(
     auth: AuthContextType,
-    input: { template_id: string; values: Record<string, string>; subject: string | undefined; idempotency_key: string; body: FromTemplateBody; provenance?: DraftProvenance | undefined },
+    input: { template_id: string; values: Record<string, string>; subject: string | undefined; body: FromTemplateBody; provenance?: DraftProvenance | undefined },
     requestId: string,
   ) {
     const { body } = input;
@@ -367,25 +362,19 @@ export class SenderTemplatesService {
     if (present(body.signer) || present(body.recipients) || present(body.cc)) throw selfSignSingleRecipient(requestId);
     if (present(body.routing_mode)) throw bad(requestId, 'routing_mode applies to recipients', { field: 'routing_mode', reason: 'recipients_required' });
     const me = await this.envelopes.selfRecipient(auth, requestId);
-    const item = (await this.documents.list({ tenant_id: auth.tenant_id, requestId })).items.find((t) => t.template_id === input.template_id);
+    const item = (await this.documents.list({ tenant_id: auth.tenant_id, requestId, organization_values: false })).items.find((t) => t.template_id === input.template_id);
     if (item === undefined) {
       throw new AramoError('TEMPLATE_NOT_FOUND', `template ${input.template_id} is not available to this organization`, 404, { requestId, details: { reason: 'not_a_usable_template' } });
     }
     const listedSigners = (item.signing?.roles ?? []).filter((r) => r.kind === 'SIGNER').sort((a, b) => a.order - b.order);
-    const rendered = await this.documents.render({
-      tenant_id: auth.tenant_id,
-      template_id: input.template_id,
-      idempotency_key: input.idempotency_key,
-      body: { values: input.values, created_by: auth.sub, client_id: null },
-      requestId,
-    });
+    const rendered = await this.documents.render({ tenant_id: auth.tenant_id, template_id: input.template_id, values: input.values, actor_id: auth.sub, requestId });
     // TEMPLATE-FIELDS-1 F-12 — a field placed in the text arrives with its render position, or
     // the request is refused (never silently skipped).
     assertInlineFieldsPlaced(rendered, requestId);
     // FIELD-PARITY-1 P1-4 — every signer field is carried with its settings, or the request is
-    // refused before the envelope is created (the frozen Document stays unused).
+    // refused before the envelope is created (nothing has been stored).
     assertTemplateFieldsCarried(rendered.field_definitions, requestId, inlineKeysOf(rendered));
-    // The signer roles the fields need. More than one ⇒ refused (the frozen Document stays unused).
+    // The signer roles the fields need. More than one ⇒ refused (nothing has been stored).
     const needed = new Set<string>();
     for (const f of rendered.signature_fields) if (f.role_key !== undefined) needed.add(f.role_key);
     for (const d of rendered.field_definitions) if (d.signer_role !== null) needed.add(d.signer_role);
@@ -404,15 +393,7 @@ export class SenderTemplatesService {
       template_version_ref: rendered.template_version_id,
       envelope_mode: 'SELF',
     });
-    const doc = await this.repo.addDraftCoreRefDocument({
-      tenant_id: auth.tenant_id,
-      envelope_id: env.id,
-      actor_ref: auth.sub,
-      title,
-      document_ref: rendered.document_id,
-      document_revision_ref: rendered.document_revision_ref,
-      source_sha256: rendered.source_sha256,
-    });
+    const doc = await this.envelopes.attachTemplateDocument(auth, { envelope_id: env.id, title, bytes: rendered.bytes }, requestId);
     const signers = await this.repo.replaceDraftRecipients({
       tenant_id: auth.tenant_id,
       envelope_id: env.id,
@@ -464,11 +445,11 @@ export class SenderTemplatesService {
   }
 
   // Amendment M-A6 §3.5 — from-template with role binding. Everything that can be refused
-  // is refused BEFORE the render (a refused request leaves no Document behind): the
+  // is refused BEFORE the envelope is created (a refused request leaves nothing behind): the
   // template's roles are read from the Documents list (the same set the user chose from).
   private async createMultiRole(
     auth: AuthContextType,
-    input: { template_id: string; values: Record<string, string>; subject: string | undefined; idempotency_key: string; body: FromTemplateBody; provenance?: DraftProvenance | undefined },
+    input: { template_id: string; values: Record<string, string>; subject: string | undefined; body: FromTemplateBody; provenance?: DraftProvenance | undefined },
     requestId: string,
   ) {
     const { body } = input;
@@ -490,7 +471,7 @@ export class SenderTemplatesService {
       seen.add(k);
     }
 
-    const list = await this.documents.list({ tenant_id: auth.tenant_id, requestId });
+    const list = await this.documents.list({ tenant_id: auth.tenant_id, requestId, organization_values: false });
     const item = list.items.find((t) => t.template_id === input.template_id);
     if (item === undefined) {
       throw new AramoError('TEMPLATE_NOT_FOUND', `template ${input.template_id} is not available to this organization`, 404, {
@@ -501,13 +482,7 @@ export class SenderTemplatesService {
     const signing = item.signing ?? null;
     const bound = this.bindRoles(signing, recipients, cc, requestId);
 
-    const rendered = await this.documents.render({
-      tenant_id: auth.tenant_id,
-      template_id: input.template_id,
-      idempotency_key: input.idempotency_key,
-      body: { values: input.values, created_by: auth.sub, client_id: null },
-      requestId,
-    });
+    const rendered = await this.documents.render({ tenant_id: auth.tenant_id, template_id: input.template_id, values: input.values, actor_id: auth.sub, requestId });
     // The version rendered must carry the roles that were bound (a version published in
     // between is refused, never silently re-bound).
     if (!sameRoles(signing, rendered.signing ?? null)) {
@@ -515,8 +490,8 @@ export class SenderTemplatesService {
     }
     // TEMPLATE-PRODUCT-1 §7.4 — an Aramo fixed form is ONLY its placed fields (no drawn
     // signature block): every field must be placeable for a bound signing role and every signing
-    // role must receive one, else the request is refused before the envelope is created (the
-    // frozen Document stays unused), never silently left without a field.
+    // role must receive one, else the request is refused before the envelope is created (nothing
+    // has been stored), never silently left without a field.
     if (rendered.template_kind === 'FIXED_FORM') assertFixedFormPlaceable(rendered.field_definitions, bound, requestId);
     // TEMPLATE-FIELDS-1 F-12 — a field placed in the text arrives with its render position, or
     // the request is refused (never silently skipped).
@@ -536,15 +511,7 @@ export class SenderTemplatesService {
       template_ref: rendered.template_id,
       template_version_ref: rendered.template_version_id,
     });
-    const doc = await this.repo.addDraftCoreRefDocument({
-      tenant_id: auth.tenant_id,
-      envelope_id: env.id,
-      actor_ref: auth.sub,
-      title,
-      document_ref: rendered.document_id,
-      document_revision_ref: rendered.document_revision_ref,
-      source_sha256: rendered.source_sha256,
-    });
+    const doc = await this.envelopes.attachTemplateDocument(auth, { envelope_id: env.id, title, bytes: rendered.bytes }, requestId);
     const signerKeys = new Set(bound.filter((r) => r.recipient_kind === 'SIGNER').map((r) => r.role_key));
     const fields: TemplateFieldInput[] = [];
     for (const f of rendered.signature_fields) {
@@ -707,13 +674,13 @@ function assertFixedFormPlaceable(
 // (setting_reason sender_filled_not_available otherwise).
 // TEMPLATE-FIELDS-1 F-12 — the keys of the fields placed in the text of an editable template (the
 // render reports where it drew each one).
-function inlineKeysOf(rendered: Pick<SignTemplateRenderResponse, 'inline_fields'>): Set<string> {
+function inlineKeysOf(rendered: Pick<FilledTemplateDocument, 'inline_fields'>): Set<string> {
   return new Set((rendered.inline_fields ?? []).map((f) => f.field_key));
 }
 
 // TEMPLATE-FIELDS-1 F-12 (D-5) — for a template with fields in its text, a definition without a
 // position is refused 409 (field_not_placed) instead of being skipped silently.
-function assertInlineFieldsPlaced(rendered: Pick<SignTemplateRenderResponse, 'inline_fields' | 'field_definitions'>, requestId: string): void {
+function assertInlineFieldsPlaced(rendered: Pick<FilledTemplateDocument, 'inline_fields' | 'field_definitions'>, requestId: string): void {
   const inline = inlineKeysOf(rendered);
   if (inline.size === 0) return;
   const unplaced = rendered.field_definitions

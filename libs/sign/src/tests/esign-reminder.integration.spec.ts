@@ -44,7 +44,10 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('COMM-RECRUITER-W1
 
   async function buildSentEnvelope(docRef: string, revRef: string, sha = 'AAA') {
     const env = await repo.createEnvelope({ tenant_id: TENANT, subject: 'Right to Represent', execution_mode: 'SINGLE_SIGNATURE', created_by: ACTOR });
-    await repo.addDocument({ tenant_id: TENANT, envelope_id: env.id, document_ref: docRef, document_revision_ref: revRef, title: 'rtr.pdf', source_sha256: sha, ordinal: 1 });
+    const doc = await repo.addDocument({ tenant_id: TENANT, envelope_id: env.id, source_object_key: randomUUID(), title: 'rtr.pdf', source_sha256: sha, ordinal: 1 });
+    // Documents Amendment A3-3 — a new document carries no ATS references; an envelope converted
+    // from CORE_REF by the A3-6 copy job keeps them as history (what the reverse lookup reads).
+    await db.query(`UPDATE "sign"."EnvelopeDocument" SET document_ref = $2, document_revision_ref = $3 WHERE id = $1`, [doc.id, docRef, revRef]);
     await repo.addSigner({ tenant_id: TENANT, envelope_id: env.id, email: 'jane@x.com', name: 'Jane', signing_order: 1 });
     const { sessions } = await service.send(TENANT, env.id, ACTOR);
     return { envelopeId: env.id, s1: sessions[0]! };

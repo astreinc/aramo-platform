@@ -10,11 +10,14 @@ import { describe, expect, it } from 'vitest';
 //   - documents-service and the shared documents runtime read NO tenant branding and NO tenant owner
 //     from `identity` tables: branding comes only from org-service's organization-branding contract
 //     (ORG_BRANDING_READER → OrgBrandingHttpClient).
-//   - The shared fill-in libraries (@aramo/documents-runtime's binding core, @aramo/template-html,
+//   - The shared fill-in libraries (@aramo/template-fill's binding core and supplied-values binding —
+//     moved from @aramo/documents-runtime / documents-service by Amendment A2-3 — @aramo/template-html,
 //     @aramo/template-content, @aramo/documents-rendering) take the template and the branding as
-//     INPUTS: they import nothing from @aramo/identity, and the binding core imports no repository.
-// Remaining documents-service identity reads are NOT branding (tenant existence / write freeze,
-// authorization and role grants, the organization-visible template audit write) and are not banned.
+//     INPUTS: they import nothing from @aramo/identity, and the binding code imports no repository.
+// Remaining documents-service identity access was NOT branding; Documents Amendment A3 (LOCKED) A3-9
+// moved tenant existence / the write freeze and the organization-visible template audit write to
+// org-service contracts (guarded by apps/documents-service/src/tests/a3-9-no-direct-identity-reads.guard.spec.ts);
+// only the D-7 authorization reads (role grants) stay.
 
 const ROOT = resolve(__dirname, '../../../..');
 
@@ -62,19 +65,20 @@ describe('A1-4 — documents-service and the shared fill-in libraries read no br
     expect(REPOSITORY_IMPORT.test("import type { IdentityRepository, TenantRepository } from '@aramo/identity';")).toBe(true);
   });
 
-  it('no non-test source in apps/documents-service or libs/documents-runtime reads branding from identity', () => {
-    const files = [...scan('apps/documents-service/src'), ...scan('libs/documents-runtime/src')];
+  it('no non-test source in apps/documents-service, libs/documents-runtime or libs/template-fill reads branding from identity', () => {
+    const files = [...scan('apps/documents-service/src'), ...scan('libs/documents-runtime/src'), ...scan('libs/template-fill/src')];
     expect(files.length).toBeGreaterThan(20);
     const hits = files.flatMap((f) => brandingViolations(readFileSync(f, 'utf8')).map((what) => `${relative(ROOT, f)}: ${what}`));
     expect(hits).toEqual([]);
   });
 
   it('the shared fill-in libraries import nothing from @aramo/identity; the binding core imports no repository', () => {
-    const files = ['libs/documents-runtime/src', 'libs/template-html/src', 'libs/template-content/src', 'libs/documents-rendering/src'].flatMap(scan);
+    const files = ['libs/documents-runtime/src', 'libs/template-fill/src', 'libs/template-html/src', 'libs/template-content/src', 'libs/documents-rendering/src'].flatMap(scan);
     const hits = files.filter((f) => IDENTITY_IMPORT.test(stripComments(readFileSync(f, 'utf8')))).map((f) => relative(ROOT, f));
     expect(hits).toEqual([]);
-    const binder = stripComments(readFileSync(resolve(ROOT, 'libs/documents-runtime/src/lib/template-content-binder.ts'), 'utf8'));
-    expect(REPOSITORY_IMPORT.test(binder)).toBe(false);
+    for (const core of ['libs/template-fill/src/lib/template-content-binder.ts', 'libs/template-fill/src/lib/provided-binding.ts', 'libs/template-fill/src/lib/template-fill.ts']) {
+      expect(REPOSITORY_IMPORT.test(stripComments(readFileSync(resolve(ROOT, core), 'utf8')))).toBe(false);
+    }
   });
 
   it('documents-service binds its branding reader to the organization-branding contract', () => {

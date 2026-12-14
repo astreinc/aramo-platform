@@ -175,13 +175,13 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('PX-1 sender works
     expect((await sender.listEnvelopes({ tenant_id: TENANT, created_by: randomUUID(), limit: 50 })).length).toBe(0);
   });
 
-  // Sign Unified Product S-3 (D-5) — ATS/Core-sourced (CORE_REF) envelopes are now
+  // Sign Unified Product S-3 (D-5) — ATS-sourced envelopes (aramo-ats; OWNED since A3-4) are
   // READABLE through the sender repository (visibility is decided in sign-service
   // by the Sign permission contract), while draft authoring, the uploaded-documents
   // library and the derived contacts list stay Sign-authored only.
-  it('reads ATS/Core-sourced (CORE_REF) envelopes; never authors them, lists their documents or offers their recipients as contacts', async () => {
+  it('reads ATS-sourced (aramo-ats) envelopes; never authors them, lists their documents or offers their recipients as contacts', async () => {
     const env = await repo.createEnvelope({ tenant_id: TENANT, subject: 'Right to Represent', execution_mode: 'SINGLE_SIGNATURE', created_by: USER, source_application: 'aramo-ats' });
-    await repo.addDocument({ tenant_id: TENANT, envelope_id: env.id, document_ref: randomUUID(), document_revision_ref: randomUUID(), title: 'RTR', source_sha256: 'd'.repeat(64), ordinal: 0 });
+    await repo.addDocument({ tenant_id: TENANT, envelope_id: env.id, source_object_key: randomUUID(), title: 'RTR', source_sha256: 'd'.repeat(64), ordinal: 0 });
     await repo.addSigner({ tenant_id: TENANT, envelope_id: env.id, email: 'talent@x.test', name: 'Talent', signing_order: 1 });
     expect((await sender.listEnvelopes({ tenant_id: TENANT, limit: 500 })).find((e) => e.id === env.id)).toMatchObject({ source_application: 'aramo-ats' });
     expect((await sender.listEnvelopes({ tenant_id: TENANT, created_by: randomUUID(), limit: 500 })).some((e) => e.id === env.id)).toBe(false);
@@ -199,35 +199,25 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('PX-1 sender works
     await expect(sender.getEnvelopeDetail(randomUUID(), env.id)).rejects.toBeInstanceOf(EnvelopeNotFoundError);
   });
 
-  // DOC-TEMPLATE-LIB-1 T-5 — a console draft started FROM A TEMPLATE holds a CORE_REF
-  // document (the frozen Documents revision apps/ats-service rendered) and is still Sign-authored:
-  // recipients/fields can be authored, its recipients become contacts, and only the UUID
-  // refs + hash are stored (no bytes, nothing in any documents schema). ATS CORE_REF
-  // envelopes stay outside.
-  it('authors a template-started draft holding a CORE_REF document; ATS CORE_REF envelopes stay read-only', async () => {
-    const env = await sender.createDraft({ tenant_id: TENANT, subject: 'Right to Represent', created_by: USER });
-    const document_ref = randomUUID();
-    const document_revision_ref = randomUUID();
-    const doc = await sender.addDraftCoreRefDocument({
-      tenant_id: TENANT, envelope_id: env.id, actor_ref: USER, title: 'Right to Represent', document_ref, document_revision_ref, source_sha256: 'b'.repeat(64),
-    });
-    expect(doc).toMatchObject({ source_mode: 'CORE_REF', document_ref, document_revision_ref, source_object_key: null, title: 'Right to Represent' });
-    await sender.replaceDraftRecipients({ tenant_id: TENANT, envelope_id: env.id, recipients: [{ name: 'Jordan Signer', email: 'jordan-t5@x.test' }] });
-    const detail = await sender.getEnvelopeDetail(TENANT, env.id);
-    expect(detail.source_application).toBe('aramo-sign');
-    const signer = detail.signers[0]!;
-    expect(await sender.replaceDraftFields({ tenant_id: TENANT, envelope_id: env.id, fields: [{ envelope_document_id: doc.id, signer_id: signer.id, field_type: 'SIGNATURE', page_number: 0, x: 72, y: 100, width: 200, height: 40, required: true }] })).toBe(1);
-    expect((await sender.listPastRecipients(TENANT, 500)).some((r) => r.email === 'jordan-t5@x.test')).toBe(true);
-    // Not an upload: the uploaded-documents library stays OWNED-only.
-    expect((await sender.listTenantDocuments(TENANT, 500)).some((d) => d.id === doc.id)).toBe(false);
-    // The ledger records the attachment.
-    expect((await sender.listEnvelopeEvents(TENANT, env.id)).some((e) => e.event_type === 'DOCUMENT_ATTACHED')).toBe(true);
-    // Another tenant cannot attach to it.
-    await expect(sender.addDraftCoreRefDocument({ tenant_id: OTHER_TENANT, envelope_id: env.id, actor_ref: USER, title: 'x', document_ref: randomUUID(), document_revision_ref: randomUUID(), source_sha256: 'c'.repeat(64) })).rejects.toBeInstanceOf(EnvelopeNotFoundError);
-    // An ATS envelope (aramo-ats, CORE_REF) still refuses authoring.
+  // Documents Amendment A3-3 / A3-4 — the template-started CORE_REF draft is retired (Sign fills its
+  // own templates and stores them OWNED; the ATS uploads its PDFs through the Sign API). An ATS
+  // envelope is recognised by its provenance (aramo-ats) and stays read-only; the schema refuses
+  // any new CORE_REF row.
+  it('an ATS envelope (aramo-ats, OWNED upload) refuses authoring; a new CORE_REF row is refused by the schema', async () => {
     const ats = await repo.createEnvelope({ tenant_id: TENANT, subject: 'RTR', execution_mode: 'SINGLE_SIGNATURE', created_by: USER, source_application: 'aramo-ats' });
-    await repo.addDocument({ tenant_id: TENANT, envelope_id: ats.id, document_ref: randomUUID(), document_revision_ref: randomUUID(), title: 'RTR', source_sha256: 'd'.repeat(64), ordinal: 0 });
-    await expect(sender.addDraftCoreRefDocument({ tenant_id: TENANT, envelope_id: ats.id, actor_ref: USER, title: 'x', document_ref: randomUUID(), document_revision_ref: randomUUID(), source_sha256: 'e'.repeat(64) })).rejects.toBeInstanceOf(EnvelopeNotFoundError);
+    const atsDoc = await repo.addDocument({ tenant_id: TENANT, envelope_id: ats.id, source_object_key: randomUUID(), title: 'RTR', source_sha256: 'd'.repeat(64), ordinal: 0 });
+    expect(atsDoc).toMatchObject({ source_mode: 'OWNED', document_ref: null, document_revision_ref: null });
+    await expect(
+      sender.addDraftDocument({ tenant_id: TENANT, envelope_id: ats.id, actor_ref: USER, title: 'x', source_object_key: randomUUID(), content_type: 'application/pdf', byte_size: 1, source_sha256: 'e'.repeat(64) }),
+    ).rejects.toBeInstanceOf(EnvelopeNotFoundError);
+    const draft = await sender.createDraft({ tenant_id: TENANT, subject: 'Right to Represent', created_by: USER });
+    await expect(
+      db.query(
+        `INSERT INTO "sign"."EnvelopeDocument" (id, tenant_id, envelope_id, source_mode, document_ref, document_revision_ref, title, source_sha256, ordinal)
+         VALUES ($1,$2,$3,'CORE_REF',$4,$5,'x','f',0)`,
+        [randomUUID(), TENANT, draft.id, randomUUID(), randomUUID()],
+      ),
+    ).rejects.toThrow(/EnvelopeDocument_owned_only_check/);
     // sign-service's database holds no documents schema at all.
     expect((await db.query(`SELECT count(*)::int AS n FROM information_schema.schemata WHERE schema_name = 'documents'`)).rows[0].n).toBe(0);
   });

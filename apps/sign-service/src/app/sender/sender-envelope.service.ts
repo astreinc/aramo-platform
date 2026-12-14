@@ -1315,7 +1315,7 @@ export class SenderEnvelopeService {
     // A1 — the plan's storage allocation: reserve the bytes before writing the
     // object (the object id fixes the ledger reference), release on failure.
     const object_id = randomUUID();
-    const plannedKey = this.storage.plannedSourceKey?.(auth.tenant_id, envelope_id, object_id) ?? `esign/source/${auth.tenant_id}/${envelope_id}/${object_id}`;
+    const plannedKey = this.storage.plannedSourceKey?.(auth.tenant_id, envelope_id, object_id) ?? `tenants/${auth.tenant_id}/envelopes/${envelope_id}/source/${object_id}`;
     await this.storageGate.reserveUpload(auth.tenant_id, plannedKey, accepted.byteLength, requestId);
     let row: Awaited<ReturnType<EsignSenderRepository['addDraftDocument']>>;
     try {
@@ -1390,6 +1390,48 @@ export class SenderEnvelopeService {
         stripped: imported.stripped,
       },
     };
+  }
+
+  /**
+   * Aramo-Documents-Service-Amendment-A2-Sign-Fills-Its-Own-Templates-v1_0-LOCKED A2-4 (D-4) — a PDF
+   * Sign made from a template is stored like an upload: the plan's storage allocation reserved,
+   * the bytes written by putOwnedSource (the Sign bucket when SIGN_ARTIFACT_BUCKET is enabled) and an
+   * OWNED sign.EnvelopeDocument on the draft (released if anything fails). Nothing is written to the
+   * `documents` schema or bucket, and the source is never pulled from ats-service. The bytes are
+   * Sign's own render (no upload gate: nothing is removed or flattened, so the stored bytes are
+   * exactly the rendered ones). Template provenance stays on the envelope (template_ref /
+   * template_version_ref).
+   */
+  async attachTemplateDocument(auth: AuthContextType, input: { envelope_id: string; title: string; bytes: Uint8Array }, requestId: string): Promise<{ id: string }> {
+    const pages = await measurePages(input.bytes);
+    const object_id = randomUUID();
+    const plannedKey = this.storage.plannedSourceKey?.(auth.tenant_id, input.envelope_id, object_id) ?? `tenants/${auth.tenant_id}/envelopes/${input.envelope_id}/source/${object_id}`;
+    await this.storageGate.reserveUpload(auth.tenant_id, plannedKey, input.bytes.byteLength, requestId);
+    try {
+      const stored = await this.storage.putOwnedSource({
+        tenant_id: auth.tenant_id,
+        envelope_id: input.envelope_id,
+        filename: `${input.title}.pdf`,
+        content_type: 'application/pdf',
+        bytes: input.bytes,
+        object_id,
+      });
+      const row = await this.repo.addDraftDocument({
+        tenant_id: auth.tenant_id,
+        envelope_id: input.envelope_id,
+        actor_ref: auth.sub,
+        title: input.title,
+        source_object_key: stored.source_object_key,
+        content_type: 'application/pdf',
+        byte_size: stored.byte_size,
+        source_sha256: stored.source_sha256,
+        pages,
+      });
+      return { id: row.id };
+    } catch (e) {
+      await this.storageGate.release(auth.tenant_id, plannedKey).catch(() => undefined);
+      throw e;
+    }
   }
 
   // M-A13 R-4 — the Word refusals carry details.reason (too large 413; password-protected

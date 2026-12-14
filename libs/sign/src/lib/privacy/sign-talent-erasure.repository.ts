@@ -2,6 +2,8 @@ import { Injectable } from '@nestjs/common';
 
 import { PrismaService } from '../prisma/prisma.service.js';
 
+import { LEGACY_RENDER_ERASABLE_TABLES, LEGACY_RENDER_RECORD_TABLE } from './sign-legacy-render-archive.repository.js';
+
 // Aramo-Sign-Domain-Isolation-Reconciliation-V1-Directive-v1_0-LOCKED §2 R-3 / §4 D-2 —
 // the Sign-owned half of an ATS talent erasure. The ATS erasure engine never reads or
 // writes the sign schema; it asks Sign, through this contract, what Sign holds about
@@ -15,6 +17,13 @@ import { PrismaService } from '../prisma/prisma.service.js';
 //   sign."IdempotencyKey"      (provider-seam replay cache)
 //   sign."SignIdempotencyKey"  (Sign API replay cache)
 //   sign."OutboxEvent"         (published rows only)
+// Documents Amendment A4-1 — plus their archived pre-A2 counterparts in sign."LegacyRenderRecord"
+// (legacy_table IdempotencyKey / OutboxEvent, the row JSON naming a record), counted in the same
+// two counters (the contract's answer shape is unchanged). An archived outbox row is never
+// delivered again, so it is erasable whether or not it was published. The archive's guard admits
+// this DELETE only while the transaction holds this contract's tenant erasure lock. A Sign-group
+// legacy document never carries an ATS talent link (the cut-over refuses such a row as a
+// classification conflict), so the archive holds no other talent-bound row.
 //
 // HOLDS: identity."Tenant".legal_hold (TM-L12), the same hold the retention sweeps honour.
 // Every statement is tenant-scoped.
@@ -32,6 +41,12 @@ export interface SignTalentErasureScope {
   tenant_id: string;
   record_ids: string[];
   document_refs: string[];
+  /**
+   * Documents Amendment A3-4 (ADDITIVE) — the Sign envelopes the ATS routed for the talent's
+   * documents (its own SignatureRequestRoute). Envelopes the ATS creates now carry an uploaded
+   * file and no document reference, so the ATS names them by envelope id.
+   */
+  envelope_refs: string[];
 }
 
 export interface SignTalentErasureCounts {
@@ -49,6 +64,9 @@ export interface SignTalentErasurePreflight {
 export type SignTalentErasureOutcome =
   | { status: 'erased'; counts: SignTalentErasureCounts }
   | { status: 'blocked'; holders: SignErasureHolder[] };
+
+// Documents Amendment A4-1 — the archived rows of one erasable legacy table.
+const ARCHIVED = (legacy_table: (typeof LEGACY_RENDER_ERASABLE_TABLES)[number]): string => `AND legacy_table = '${legacy_table}'`;
 
 // A JSON payload (read as text) that names any of the record ids ($2).
 const NAMES_A_RECORD = (col: string): string =>
@@ -76,9 +94,9 @@ export class SignTalentErasureRepository {
     return {
       holders,
       erasable: {
-        idempotency_keys: await n('sign."IdempotencyKey"', 'response_body'),
+        idempotency_keys: (await n('sign."IdempotencyKey"', 'response_body')) + (await n(LEGACY_RENDER_RECORD_TABLE, '"row"', ARCHIVED('IdempotencyKey'))),
         api_idempotency_keys: await n('sign."SignIdempotencyKey"', 'response_body'),
-        outbox_events: await n('sign."OutboxEvent"', 'event_payload', 'AND published_at IS NOT NULL'),
+        outbox_events: (await n('sign."OutboxEvent"', 'event_payload', 'AND published_at IS NOT NULL')) + (await n(LEGACY_RENDER_RECORD_TABLE, '"row"', ARCHIVED('OutboxEvent'))),
       },
     };
   }
@@ -106,9 +124,9 @@ export class SignTalentErasureRepository {
       return {
         status: 'erased',
         counts: {
-          idempotency_keys: await del('sign."IdempotencyKey"', 'response_body'),
+          idempotency_keys: (await del('sign."IdempotencyKey"', 'response_body')) + (await del(LEGACY_RENDER_RECORD_TABLE, '"row"', ARCHIVED('IdempotencyKey'))),
           api_idempotency_keys: await del('sign."SignIdempotencyKey"', 'response_body'),
-          outbox_events: await del('sign."OutboxEvent"', 'event_payload', 'AND published_at IS NOT NULL'),
+          outbox_events: (await del('sign."OutboxEvent"', 'event_payload', 'AND published_at IS NOT NULL')) + (await del(LEGACY_RENDER_RECORD_TABLE, '"row"', ARCHIVED('OutboxEvent'))),
         },
       };
     });
@@ -122,11 +140,12 @@ export class SignTalentErasureRepository {
     const out: SignErasureHolder[] = [];
     const held = await count(`SELECT count(*)::int AS n FROM identity."Tenant" WHERE id = $1::uuid AND legal_hold = true`, scope.tenant_id);
     if (held > 0) out.push({ holder: 'identity."Tenant".legal_hold', classification: 'LEGAL_HOLD', count: held, reason: 'the tenant is under legal hold' });
-    if (scope.document_refs.length > 0) {
+    if (scope.document_refs.length > 0 || scope.envelope_refs.length > 0) {
       const envelopes = await count(
-        `SELECT count(*)::int AS n FROM sign."EnvelopeDocument" WHERE tenant_id = $1::uuid AND document_ref = ANY($2::uuid[])`,
+        `SELECT count(*)::int AS n FROM sign."EnvelopeDocument" WHERE tenant_id = $1::uuid AND (document_ref = ANY($2::uuid[]) OR envelope_id = ANY($3::uuid[]))`,
         scope.tenant_id,
         scope.document_refs,
+        scope.envelope_refs,
       );
       if (envelopes > 0) {
         out.push({

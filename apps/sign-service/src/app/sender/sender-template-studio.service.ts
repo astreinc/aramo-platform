@@ -1,7 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { AramoError } from '@aramo/common';
 import type { AuthContextType } from '@aramo/auth';
-import { IdentityRepository } from '@aramo/identity';
+import { ORG_USER_DISPLAY_NAME_READER, type OrgUserDisplayNameReader } from '@aramo/template-fill';
 
 import {
   DOCUMENT_TEMPLATE_STUDIO_PORT,
@@ -29,7 +29,9 @@ import { SenderTemplatesService } from './sender-templates.service.js';
 // availability, document_template:read, then the plan (Catalog v2 P-6: never the Free plan).
 //
 // Letterhead (§8.2): a Personal account's letterhead is the person's name — the Personal
-// workspace label (personalWorkspaceLabel), never the stored tenant handle.
+// workspace label (personalWorkspaceLabel), never the stored tenant handle. Documents Amendment A3
+// (LOCKED) A3-9 / D-8 — the person's display name comes from org-service's user display-name operation
+// (ORG_USER_DISPLAY_NAME_READER, aramo-org-s2s-v1, fail closed), never from an identity table.
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -52,11 +54,11 @@ export class SenderTemplateStudioService {
     @Inject(DOCUMENT_TEMPLATE_STUDIO_PORT) private readonly documents: DocumentTemplateStudioPort,
     private readonly templates: SenderTemplatesService,
     private readonly context: SenderContextService,
-    private readonly identity: IdentityRepository,
+    @Inject(ORG_USER_DISPLAY_NAME_READER) private readonly users: OrgUserDisplayNameReader,
   ) {}
 
-  private async personalLabel(auth: AuthContextType): Promise<string> {
-    return personalWorkspaceLabel((await this.identity.findUserById(auth.sub))?.display_name);
+  private async personalLabel(auth: AuthContextType, requestId: string): Promise<string> {
+    return personalWorkspaceLabel(await this.users.displayName(auth.sub, requestId));
   }
 
   // ── gallery + "Use as it is" (every tenant kind) ────────────────────────────────────
@@ -76,7 +78,7 @@ export class SenderTemplateStudioService {
       requestId,
     });
     if ((await this.context.tenantKind(auth.tenant_id, requestId)) !== 'PERSONAL' || preview?.letterhead === undefined) return preview;
-    return { ...preview, letterhead: { ...preview.letterhead, organization_name: await this.personalLabel(auth) } };
+    return { ...preview, letterhead: { ...preview.letterhead, organization_name: await this.personalLabel(auth, requestId) } };
   }
 
   async adoptAndUse(auth: AuthContextType, id: string, requestId: string) {
@@ -152,7 +154,7 @@ export class SenderTemplateStudioService {
     );
     // §8.2 — the letterhead is the person's name (the Studio is PERSONAL-only); a Personal
     // account has no organization logo to capture, so none is offered.
-    return { ...out, tenant_logo: { available: false, tenant_name: await this.personalLabel(auth) } };
+    return { ...out, tenant_logo: { available: false, tenant_name: await this.personalLabel(auth, requestId) } };
   }
 
   // TEMPLATE-SYNC-1 S-5 / S-7 / S-8 — compare with Aramo's new version, start a draft from it,

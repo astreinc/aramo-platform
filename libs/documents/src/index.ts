@@ -2,7 +2,6 @@
 // Public surface grows per boundary.
 export const DOCUMENTS_SCHEMA = 'documents' as const;
 
-export { DocumentsModule } from './lib/documents.module.js';
 // Aramo-Documents-Service-Directive-v1_0-LOCKED R-2 / R-7 (Phase 4a) — the template routes'
 // module (registered by apps/documents-service only) and its own template audit store.
 export { DocumentTemplatesModule } from './lib/documents-templates.module.js';
@@ -11,13 +10,13 @@ export {
   type TemplateAuditEventInput,
   type TemplateAuditEventRow,
 } from './lib/template-audit.repository.js';
-export { DocumentsController, DocumentTypesController } from './lib/documents.controller.js';
-export {
-  DocumentTemplatesController,
-  DocumentRequirementsController,
-  DocumentPacketsController,
-  templateErrorToHttp,
-} from './lib/templates.controller.js';
+export { DocumentTypesController } from './lib/documents.controller.js';
+export { DocumentTemplatesController, templateErrorToHttp } from './lib/templates.controller.js';
+// Aramo-Documents-Service-Amendment-A3-Complete-Separation-v1_0-LOCKED A3-1 — the document-type catalog
+// (/v1/document-types and the internal document-type read). The ATS document code (DocumentsModule,
+// DocumentsRepository, RenderService, the write-back, the idempotency service, requirements, packets
+// and their controllers) moved to @aramo/ats-documents over the ats_documents schema.
+export { DocumentTypeCatalogRepository } from './lib/document-type-catalog.repository.js';
 // DOC-TEMPLATE-LIB-1 T-4 — Org Home template library (gallery, default preview, selection).
 export {
   DocumentTemplateLibraryController,
@@ -106,13 +105,6 @@ export {
 } from './lib/document-types.repository.js';
 export { PrismaService } from './lib/prisma/prisma.service.js';
 export {
-  DocumentsRepository,
-  type CreateDocumentInput,
-  type PrepareDocumentInput,
-  type DocumentAssociationInput,
-  type IdempotencyContext,
-} from './lib/documents.repository.js';
-export {
   TemplatesRepository,
   type CreateTemplateInput,
   type CreatePlatformTemplateInput,
@@ -136,29 +128,7 @@ export {
   type ResolveTemplateInput,
 } from './lib/template-resolution.service.js';
 export {
-  RequirementsRepository,
-  type CreateRequirementInput,
-  type RequirementVerdict,
-} from './lib/requirements.repository.js';
-export {
-  RenderService,
-  type GenerateRevisionInput,
-  type GenerateRevisionResult,
-} from './lib/render.service.js';
-export { DocumentIdempotencyService, type IdempotencyCheck } from './lib/idempotency.service.js';
-export {
-  DocumentExecutedWriteBackService,
-  type StoreExecutedInput,
-  type StoreExecutedResult,
-  type StoreProviderExecutedInput,
-  type StoreProviderExecutedResult,
-} from './lib/executed-write-back.service.js';
-export { RevisionSourceService } from './lib/revision-source.service.js';
-export {
   DocumentNotFoundError,
-  DocumentIllegalTransitionError,
-  DocumentIdempotencyConflictError,
-  ExecutedArtifactHashMismatchError,
   DocumentStorageNotSupportedError,
   TemplateNotFoundError,
   TemplateVersionNotFoundError,
@@ -182,8 +152,6 @@ export {
   DocumentTypeNotFoundError,
   DocumentTypeConflictError,
   type DocumentTypeConflictReason,
-  DocumentRequirementNotFoundError,
-  DocumentRequirementAlreadySatisfiedError,
 } from './lib/domain/errors.js';
 export {
   DOCUMENT_STORAGE_PORT,

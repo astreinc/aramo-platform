@@ -12,10 +12,9 @@ import {
   importPdfForm,
   readPageFrames,
   removeAndCoverTextTags,
-  stampTextInBox,
 } from '@aramo/documents-rendering';
 import { planPdfFormFields, planTextTags, tagTextNotRemovedWarnings, type FieldImportWarning, type ImportedField } from '@aramo/sign-fields';
-import { PDFArray, PDFDict, PDFDocument, PDFName, PDFStream, StandardFonts, type PDFObject } from 'pdf-lib';
+import { PDFArray, PDFDict, PDFDocument, PDFName, PDFStream, type PDFObject } from 'pdf-lib';
 
 // TEMPLATE-PRODUCT-1 (Implementation Directive v1.0 LOCKED) §7.1 — the gate an official PDF
 // passes before it is stored as a PlatformTemplateAsset: PDF only, at most 10 MB, it must
@@ -218,32 +217,4 @@ export async function prepareFixedFormPdf(bytes: Uint8Array, opts: FixedFormImpo
     }
   }
   return { bytes: work, accepted, fields, warnings, stripped, attachments_removed };
-}
-
-export interface FixedFormStamp {
-  readonly page_number: number;
-  readonly x: number;
-  readonly y: number;
-  readonly width: number;
-  readonly height: number;
-  readonly text: string;
-}
-
-/**
- * §7.4 — print the prefilled values (variables of TEXT fields) on the official PDF with the
- * shared text-in-box stamper (FIELD-PARITY-1 P0-2, the same one the executed PDF uses):
- * WinAnsi replacement, wrap to the box width, shrink 11pt → 7pt, then clip. With no stamp
- * the bytes are returned unchanged (the stored PDF is the document).
- */
-export async function stampFixedFormValues(bytes: Uint8Array, stamps: readonly FixedFormStamp[]): Promise<Uint8Array> {
-  if (stamps.length === 0) return bytes;
-  const doc = await PDFDocument.load(bytes, { updateMetadata: false });
-  const font = await doc.embedFont(StandardFonts.Helvetica);
-  const pages = doc.getPages();
-  for (const s of stamps) {
-    const page = pages[s.page_number];
-    if (page === undefined) continue;
-    stampTextInBox(page, font, { x: s.x, y: s.y, width: s.width, height: s.height }, s.text);
-  }
-  return doc.save({ useObjectStreams: false });
 }

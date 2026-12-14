@@ -8,19 +8,16 @@
 // ⛔ Re-issuing the listed envelopes is a SEPARATE PO authorization (directive FF-4). The
 // existing executed-reissue tool covers only the M-A13 R-1b cause today.
 //
-// Usage (env: DATABASE_URL + the source-storage settings of the sign-service: SIGN_ARTIFACT_*,
-// the platform object-storage env, DOCUMENTS_API_URL + SIGN_WEBHOOK_SIGNING_SECRET):
+// Usage (env: DATABASE_URL + the source-storage settings of the sign-service: SIGN_ARTIFACT_* —
+// Documents Amendment A3-3: every source is in the Sign bucket):
 //   npm run sign:form-covered-inventory -- [--tenant <uuid>] [--envelope <uuid> ...]
 // In the sign-service image:
 //   node dist/apps/sign-service/src/ops/form-covered-inventory.js [--tenant <uuid>]
-import { createAramoLogger } from '@aramo/common';
 import { formWidgetCount } from '@aramo/documents-rendering';
-import { ObjectStorageService, S3ClientFactory } from '@aramo/object-storage';
 import { PrismaService, findFormCoveredRows, type FormCoveredRow } from '@aramo/sign';
 
 export type { FormCoveredRow };
 
-import { DocumentSourceHttpAdapter } from '../app/document-source-http.adapter.js';
 import { EnvelopeDocumentSourceResolver } from '../app/envelope-document-source.resolver.js';
 import { EsignObjectStorageDocumentAdapter } from '../app/esign-object-storage-document.adapter.js';
 import { SignArtifactStore } from '../app/custody/sign-artifact-store.js';
@@ -85,11 +82,7 @@ async function main(): Promise<void> {
     process.exit(2);
   }
   const args = parseFormCoveredArgs(process.argv.slice(2));
-  const objectStorage = new ObjectStorageService(new S3ClientFactory(), createAramoLogger(ObjectStorageService.name));
-  const source = new EnvelopeDocumentSourceResolver(
-    new DocumentSourceHttpAdapter(),
-    new EsignObjectStorageDocumentAdapter(objectStorage, SignArtifactStore.fromEnv(process.env)),
-  );
+  const source = new EnvelopeDocumentSourceResolver(new EsignObjectStorageDocumentAdapter(SignArtifactStore.requiredFromEnv(process.env)));
   const prisma = new PrismaService(url);
   await prisma.$connect();
   try {

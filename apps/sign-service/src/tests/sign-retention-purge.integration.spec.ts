@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import { ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
-import { EsignRepository, OutboxService, PrismaService, SignPurgeRepository, verifyEventChain } from '@aramo/sign';
+import { EsignRepository, OutboxService, PrismaService, SignLegacyRenderArchiveRepository, SignPurgeRepository, verifyEventChain } from '@aramo/sign';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
@@ -57,7 +57,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign retention an
   // disclosure, and ledger events carrying a title, an IP address and a user agent.
   async function completed(opts: { completedDaysAgo?: number } = {}): Promise<{ envelope_id: string; signer_id: string }> {
     const env = await repo.createEnvelope({ tenant_id: TENANT, subject: 'Offer for Jane', execution_mode: 'SINGLE_SIGNATURE', created_by: ACTOR });
-    const doc = await repo.addDocument({ tenant_id: TENANT, envelope_id: env.id, document_ref: randomUUID(), document_revision_ref: randomUUID(), title: 'Jane offer.pdf', source_sha256: 'src', ordinal: 1 });
+    const doc = await repo.addDocument({ tenant_id: TENANT, envelope_id: env.id, source_object_key: randomUUID(), title: 'Jane offer.pdf', source_sha256: 'src', ordinal: 1 });
     const signer = await repo.addSigner({ tenant_id: TENANT, envelope_id: env.id, email: 'jane@example.test', name: 'Jane Doe', signing_order: 1 });
     await prisma.$transaction((tx) =>
       repo.appendEvent(tx as never, { tenant_id: TENANT, envelope_id: env.id, signer_id: signer.id, event_type: 'SIGNER_SIGNED', actor_type: 'SIGNER', payload: { name: 'Jane Doe' }, ip_address: '203.0.113.7', user_agent: 'Mozilla/5.0' }),
@@ -157,6 +157,58 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign retention an
     // The redaction records and redacted events stay append-only afterwards.
     await expect(db.query(`DELETE FROM "sign"."SignatureEventRedaction" WHERE envelope_id = $1`, [envelope_id])).rejects.toThrow(/append-only/);
     await expect(db.query(`UPDATE "sign"."SignatureEvent" SET user_agent = NULL WHERE envelope_id = $1`, [envelope_id])).rejects.toThrow(/append-only/);
+  });
+
+  // Documents Amendment A4-1 — sign."LegacyRenderRecord": an envelope's pre-A2 render records go
+  // with its metadata, inside the purge's due window only (the archive's guard, path 1).
+  it('A4-1: a metadata purge removes the envelope\'s archived render records; a DOCUMENTS purge and any DELETE outside the window do not', async () => {
+    const archived = async (envelope_id: string): Promise<string> => {
+      const ed = (await db.query(`SELECT id FROM "sign"."EnvelopeDocument" WHERE envelope_id = $1 LIMIT 1`, [envelope_id])).rows[0].id as string;
+      const id = randomUUID();
+      await db.query(
+        `INSERT INTO "sign"."LegacyRenderRecord" (id, tenant_id, legacy_table, legacy_document_id, envelope_document_id, occurred_at, "row", row_md5)
+         SELECT $1::uuid, $2::uuid, 'Document', $1::uuid, $3::uuid, now(), j, md5(j::text) FROM (SELECT jsonb_build_object('id', $1::text, 'tenant_id', $2::text, 'title', 'Jane offer') AS j) x`,
+        [id, TENANT, ed],
+      );
+      return id;
+    };
+    const present = async (id: string): Promise<number> => Number((await db.query(`SELECT count(*)::int AS n FROM "sign"."LegacyRenderRecord" WHERE id = $1`, [id])).rows[0].n);
+
+    const docsOnly = await completed();
+    const keptId = await archived(docsOnly.envelope_id);
+    await expect(db.query(`DELETE FROM "sign"."LegacyRenderRecord" WHERE id = $1`, [keptId])).rejects.toThrow(/DELETE only through/);
+    await purge.queue(TENANT, docsOnly.envelope_id, { level: 'DOCUMENTS', reason: 'manual', actor_user_id: ACTOR, now: past(15) });
+    // DOCUMENTS level is due, but below the metadata level the archive needs: still refused, and kept by execute().
+    await expect(db.query(`DELETE FROM "sign"."LegacyRenderRecord" WHERE id = $1`, [keptId])).rejects.toThrow(/DELETE only through/);
+    expect(await purge.execute(TENANT, docsOnly.envelope_id, NO_OBJECTS)).toMatchObject({ status: 'executed', level: 'DOCUMENTS' });
+    expect(await present(keptId)).toBe(1);
+
+    const meta = await completed();
+    const goneId = await archived(meta.envelope_id);
+    await purge.queue(TENANT, meta.envelope_id, { level: 'DOCUMENTS_AND_METADATA', reason: 'manual', actor_user_id: ACTOR, now: past(15) });
+    expect(await purge.execute(TENANT, meta.envelope_id, NO_OBJECTS)).toMatchObject({ status: 'executed', level: 'DOCUMENTS_AND_METADATA' });
+    expect(await present(goneId)).toBe(0);
+    await expect(db.query(`UPDATE "sign"."LegacyRenderRecord" SET archived_at = now() WHERE id = $1`, [keptId])).rejects.toThrow(/UPDATE is rejected/);
+  });
+
+  // Documents Amendment A4-3a (v1.1) — every Sign-group file has a Sign copy, an enveloped
+  // document's too: the archive row references it, and the purge finds it by the envelope.
+  it('A4-3a: an enveloped legacy file\'s copy is referenced by its archive row and listed for its envelope\'s purge', async () => {
+    const archive = new SignLegacyRenderArchiveRepository(prisma);
+    const { envelope_id } = await completed();
+    const other = await completed();
+    const ed = (await db.query(`SELECT id FROM "sign"."EnvelopeDocument" WHERE envelope_id = $1 LIMIT 1`, [envelope_id])).rows[0].id as string;
+    const doc = randomUUID();
+    const artifact = randomUUID();
+    const key = `tenants/${TENANT}/legacy-renders/${doc}/${artifact}`;
+    await db.query(
+      `INSERT INTO "sign"."LegacyRenderRecord" (id, tenant_id, legacy_table, legacy_document_id, envelope_document_id, sign_object_key, occurred_at, "row", row_md5)
+       SELECT $1::uuid, $2::uuid, 'DocumentArtifact', $3::uuid, $4::uuid, $5, now(), j, md5(j::text) FROM (SELECT jsonb_build_object('id', $1::text, 'tenant_id', $2::text, 'artifact_role', 'PREVIEW') AS j) x`,
+      [artifact, TENANT, doc, ed, key],
+    );
+    expect(await archive.envelopeObjectKeys(TENANT, envelope_id)).toEqual([key]);
+    expect(await archive.envelopeObjectKeys(TENANT, other.envelope_id)).toEqual([]);
+    expect(await archive.envelopeObjectKeys(randomUUID(), envelope_id)).toEqual([]);
   });
 
   it('a tampered event is never reported VERIFIED', async () => {

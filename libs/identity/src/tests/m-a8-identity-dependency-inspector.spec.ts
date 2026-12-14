@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { IDENTITY_DEPENDENCY_CODES, IdentityDependencyInspector, dependencyEvidence } from '../lib/privacy/identity-dependency-inspector.service.js';
+import { IDENTITY_DEPENDENCY_CODES, IdentityDependencyInspector, dependencyEvidence, type IdentityDependencyInspectOptions } from '../lib/privacy/identity-dependency-inspector.service.js';
 import type { IdentityPoolLookup, IdentityRetirementPort } from '../lib/privacy/identity-retirement.port.js';
 
 // Aramo-Sign-Mobile-Amendment-M-A8 §3.2 — the IdentityDependencyInspector's typed codes,
@@ -21,7 +21,6 @@ interface World {
   pool: IdentityPoolLookup;
   tenantHold: boolean;
   docHolds: number;
-  documentsPresent: boolean;
   signPresent: boolean;
 }
 
@@ -34,19 +33,14 @@ const clear = (): World => ({
   pool: { status: 'ok', subject_found: true, linked_providers: 0, other_users_same_email: 0 },
   tenantHold: false,
   docHolds: 0,
-  documentsPresent: true,
   signPresent: true,
 });
 
 function build(w: World) {
   const queryRaw = vi.fn(async (strings: TemplateStringsArray, ...values: unknown[]) => {
     const sql = strings.join('?');
-    if (sql.includes('to_regclass')) {
-      const t = String(values[0]);
-      return [{ present: t.startsWith('documents') ? w.documentsPresent : w.signPresent }];
-    }
+    if (sql.includes('to_regclass')) return [{ present: w.signPresent }];
     if (sql.includes('ExternalIdentityIdp')) return [{ n: BigInt(w.federatedSameEmail) }];
-    if (sql.includes('DocumentArtifact')) return [{ n: BigInt(w.docHolds) }];
     return [{ n: 0n }];
   });
   const prisma = {
@@ -62,7 +56,14 @@ function build(w: World) {
   };
   const entitlements = { getCapabilities: vi.fn(async () => new Set(w.caps)) };
   const pool: IdentityRetirementPort = { lookup: vi.fn(async () => w.pool), retire: vi.fn() };
-  return { inspector: new IdentityDependencyInspector(prisma as never, entitlements as never, pool), pool, prisma };
+  // Documents Amendment A3-5 — the (f) ATS document count comes from the ATS privacy read API
+  // (the reader the platform scope is given), never from a read of the ATS schema.
+  const ats = { countOnLegalHold: vi.fn(async () => w.docHolds) };
+  const real = new IdentityDependencyInspector(prisma as never, entitlements as never, pool);
+  const inspector = {
+    inspect: (user_id: string, tenant_id: string, opts: IdentityDependencyInspectOptions = {}) => real.inspect(user_id, tenant_id, { ats_document_legal_holds: ats, ...opts }),
+  };
+  return { inspector, real, ats, pool, prisma, queryRaw };
 }
 
 describe('M-A8 §3.2 — IdentityDependencyInspector', () => {
@@ -97,18 +98,32 @@ describe('M-A8 §3.2 — IdentityDependencyInspector', () => {
     });
   }
 
-  it('(f) a tenant legal hold, or a DocumentArtifact hold in the tenant, holds the request', async () => {
+  it('(f) a tenant legal hold, or an ATS document artifact hold in the tenant, holds the request', async () => {
     const t = clear();
     t.tenantHold = true;
     expect(await build(t).inspector.inspect(USER, TENANT)).toMatchObject({ legal_hold: true, retire_identity: false, dependencies: [], f_legal_hold: { tenant: true, document_artifacts: 0 } });
     const d = clear();
     d.docHolds = 2;
     expect(await build(d).inspector.inspect(USER, TENANT)).toMatchObject({ legal_hold: true, retire_identity: false, f_legal_hold: { tenant: false, document_artifacts: 2 } });
-    // A database without the documents schema reads 0 document holds.
-    const none = clear();
-    none.docHolds = 5;
-    none.documentsPresent = false;
-    expect((await build(none).inspector.inspect(USER, TENANT)).legal_hold).toBe(false);
+  });
+
+  it('(f) A3-5 — the ATS count comes from the ATS privacy read API for the tenant; no SQL names an ATS or documents schema', async () => {
+    const d = clear();
+    d.docHolds = 3;
+    const { inspector, ats, queryRaw } = build(d);
+    expect((await inspector.inspect(USER, TENANT)).f_legal_hold).toEqual({ tenant: false, document_artifacts: 3 });
+    expect(ats.countOnLegalHold).toHaveBeenCalledWith(TENANT);
+    const sqls = queryRaw.mock.calls.map((c) => (c[0] as TemplateStringsArray).join('?'));
+    expect(sqls.length).toBeGreaterThan(0);
+    expect(sqls.filter((q) => /documents/.test(q))).toEqual([]);
+  });
+
+  it('(f) A3-5 — the platform scope without the ATS reader fails closed; an ATS failure propagates', async () => {
+    const { real } = build(clear());
+    await expect(real.inspect(USER, TENANT)).rejects.toThrow(/identity_dependency_ats_legal_hold_reader_missing/);
+    await expect(real.inspect(USER, TENANT, { scope: 'platform' })).rejects.toThrow(/identity_dependency_ats_legal_hold_reader_missing/);
+    const down = { countOnLegalHold: vi.fn(async () => Promise.reject(new Error('ats unreachable'))) };
+    await expect(real.inspect(USER, TENANT, { ats_document_legal_holds: down })).rejects.toThrow(/ats unreachable/);
   });
 
   it('computed at execution time, never cached: a second call re-reads every signal', async () => {

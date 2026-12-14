@@ -6,8 +6,9 @@ import type { IdentityRetirementPort } from '../lib/privacy/identity-retirement.
 // Retention and Purge directive (ebd41d99) W9 / finding F-P4-1 — the Sign deletion path
 // never reads an ATS schema. Under the aramo_sign database role even to_regclass on
 // documents."DocumentArtifact" raises "permission denied for schema documents", so the
-// Sign scope must issue no query naming the documents schema at all. The default scope
-// (platform-admin) is unchanged.
+// Sign scope must issue no query naming the documents schema at all. Documents Amendment A3-5:
+// no scope reads an ATS or documents schema any more — the default ('platform') scope asks the ATS
+// privacy read API through the reader its caller passes, and the Sign scope never asks it.
 
 const USER = 'u-1';
 const TENANT = 't-1';
@@ -18,7 +19,6 @@ function build(opts: { tenantHold: boolean; docHolds: number }) {
     const sql = strings.join('?');
     sqls.push(`${sql} ${values.map(String).join(' ')}`);
     if (sql.includes('to_regclass')) return [{ present: true }];
-    if (sql.includes('DocumentArtifact')) return [{ n: BigInt(opts.docHolds) }];
     return [{ n: 0n }];
   });
   const prisma = {
@@ -34,15 +34,17 @@ function build(opts: { tenantHold: boolean; docHolds: number }) {
     lookup: vi.fn(async () => ({ status: 'ok' as const, subject_found: true, linked_providers: 0, other_users_same_email: 0 })),
     retire: vi.fn(),
   };
-  return { inspector: new IdentityDependencyInspector(prisma as never, entitlements as never, pool), sqls };
+  const ats = { countOnLegalHold: vi.fn(async () => opts.docHolds) };
+  return { inspector: new IdentityDependencyInspector(prisma as never, entitlements as never, pool), sqls, ats };
 }
 
 describe('F-P4-1 — IdentityDependencyInspector Sign scope', () => {
-  it('sign scope issues no query against the documents schema', async () => {
-    const { inspector, sqls } = build({ tenantHold: false, docHolds: 3 });
-    const r = await inspector.inspect(USER, TENANT, { scope: 'sign' });
+  it('sign scope issues no query against the documents schema and never asks the ATS', async () => {
+    const { inspector, sqls, ats } = build({ tenantHold: false, docHolds: 3 });
+    const r = await inspector.inspect(USER, TENANT, { scope: 'sign', ats_document_legal_holds: ats });
     expect(sqls.length).toBeGreaterThan(0);
     expect(sqls.filter((s) => s.includes('documents'))).toEqual([]);
+    expect(ats.countOnLegalHold).not.toHaveBeenCalled();
     expect(r.f_legal_hold).toEqual({ tenant: false, document_artifacts: 0 });
     expect(r.legal_hold).toBe(false);
   });
@@ -54,17 +56,19 @@ describe('F-P4-1 — IdentityDependencyInspector Sign scope', () => {
     expect(r).toMatchObject({ legal_hold: true, retire_identity: false, f_legal_hold: { tenant: true, document_artifacts: 0 } });
   });
 
-  it('default scope is unchanged: it still reads the documents legal-hold count', async () => {
-    const { inspector, sqls } = build({ tenantHold: false, docHolds: 2 });
-    const r = await inspector.inspect(USER, TENANT);
-    expect(sqls.some((s) => s.includes('documents'))).toBe(true);
+  it('default scope: the ATS legal-hold count comes from the ATS privacy read API, with no documents SQL (A3-5)', async () => {
+    const { inspector, sqls, ats } = build({ tenantHold: false, docHolds: 2 });
+    const r = await inspector.inspect(USER, TENANT, { ats_document_legal_holds: ats });
+    expect(ats.countOnLegalHold).toHaveBeenCalledWith(TENANT);
+    expect(sqls.filter((s) => s.includes('documents'))).toEqual([]);
     expect(r).toMatchObject({ legal_hold: true, f_legal_hold: { tenant: false, document_artifacts: 2 } });
   });
 
-  it("explicit 'platform' scope behaves as the default", async () => {
-    const { inspector, sqls } = build({ tenantHold: false, docHolds: 1 });
-    const r = await inspector.inspect(USER, TENANT, { scope: 'platform' });
-    expect(sqls.some((s) => s.includes('documents'))).toBe(true);
+  it("explicit 'platform' scope behaves as the default; without the ATS reader it fails closed", async () => {
+    const { inspector, sqls, ats } = build({ tenantHold: false, docHolds: 1 });
+    const r = await inspector.inspect(USER, TENANT, { scope: 'platform', ats_document_legal_holds: ats });
+    expect(sqls.filter((s) => s.includes('documents'))).toEqual([]);
     expect(r.f_legal_hold.document_artifacts).toBe(1);
+    await expect(inspector.inspect(USER, TENANT, { scope: 'platform' })).rejects.toThrow(/identity_dependency_ats_legal_hold_reader_missing/);
   });
 });

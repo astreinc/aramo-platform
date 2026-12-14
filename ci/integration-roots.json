@@ -8,6 +8,7 @@
     "apps/platform-admin",
     "apps/sign-service",
     "libs/ai-draft",
+    "libs/ats-documents",
     "libs/auth-storage",
     "libs/canonicalization",
     "libs/client-selection",

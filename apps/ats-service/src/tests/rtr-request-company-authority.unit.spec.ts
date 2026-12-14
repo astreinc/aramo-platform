@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 
 import { AramoError } from '@aramo/common';
-import { DocumentNotFoundError, type TemplatesRepository } from '@aramo/documents';
+import { DocumentNotFoundError } from '@aramo/ats-documents';
+import { type TemplatesRepository } from '@aramo/documents';
 import { type TalentRecordRepository } from '@aramo/talent-record';
 import { type RequisitionRepository } from '@aramo/requisition';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -118,7 +119,7 @@ describe('RTR request() company authority (C) + document title / subject (E)', (
       requisitionsFake,
       companiesFake as never,
       brandingReader(null),
-      { findUserById: async () => null } as never,
+      { displayName: async () => null },
     );
     // Amendment A1-2 (Documents-Service, LOCKED) — the approved-template contract, answered in-process.
     source = inProcessTemplateSource(templatesFake, {} as never);

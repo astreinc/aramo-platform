@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { DocumentsRepository } from '@aramo/documents';
+import { DocumentsRepository } from '@aramo/ats-documents';
 import { SignatureRoutingRepository } from '@aramo/signature-routing';
 
 // Aramo Sign Retention and Purge directive (ebd41d99) W11 — the ATS consumer of

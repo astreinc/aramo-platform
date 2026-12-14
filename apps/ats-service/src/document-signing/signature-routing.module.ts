@@ -1,10 +1,11 @@
 import { Module } from '@nestjs/common';
 import type { SignatureProviderPort } from '@aramo/documents-contracts';
 import { EntitlementModule } from '@aramo/entitlement';
-import { SignatureRoutingStoreModule, type SignatureProviderKey } from '@aramo/signature-routing';
+import { RevisionSourceService } from '@aramo/ats-documents';
+import { SignatureRoutingRepository, SignatureRoutingStoreModule, type SignatureProviderKey } from '@aramo/signature-routing';
 import { SubscriptionModule } from '@aramo/subscription';
 
-import { EsignServiceApiProvider, assertSignAtsTransport } from '../sign/esign-service-api.provider.js';
+import { ESIGN_REVISION_SOURCE, ESIGN_ROUTE_READER, EsignServiceApiProvider } from '../sign/esign-service-api.provider.js';
 import { SignApiClient } from '../sign/sign-api.client.js';
 import type { ExternalSignatureAdapter } from '../esignature-providers/external-signature-adapter.js';
 import { ExternalSignatureProvidersModule } from '../esignature-providers/external-signature-providers.module.js';
@@ -26,8 +27,12 @@ import { SignatureRoutingService } from './signature-routing.service.js';
   imports: [EntitlementModule, SubscriptionModule, SignatureRoutingStoreModule, ExternalSignatureProvidersModule],
   providers: [
     // Addendum S6 — the authenticated Sign API transport, the only one (Domain
-    // Isolation V1 §3 H-2 retired the unauthenticated internal path).
+    // Isolation V1 §3 H-2 retired the unauthenticated internal path; Documents
+    // Amendment A3-4 retired the SIGN_ATS_TRANSPORT switch). The adapter uploads the
+    // frozen revision PDF and correlates envelopes from the ATS routing store.
     SignApiClient,
+    { provide: ESIGN_REVISION_SOURCE, useExisting: RevisionSourceService },
+    { provide: ESIGN_ROUTE_READER, useExisting: SignatureRoutingRepository },
     EsignServiceApiProvider,
     {
       provide: SIGNATURE_PROVIDER_REGISTRY,
@@ -35,7 +40,6 @@ import { SignatureRoutingService } from './signature-routing.service.js';
         api: EsignServiceApiProvider,
         external: readonly ExternalSignatureAdapter[],
       ): ReadonlyMap<SignatureProviderKey, SignatureProviderPort> => {
-        assertSignAtsTransport();
         return new Map<SignatureProviderKey, SignatureProviderPort>([['aramo_sign', api], ...external.map((a) => [a.provider, a] as const)]);
       },
       inject: [EsignServiceApiProvider, EXTERNAL_SIGNATURE_ADAPTERS],

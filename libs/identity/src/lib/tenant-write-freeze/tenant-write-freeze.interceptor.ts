@@ -1,6 +1,7 @@
 import {
   CallHandler,
   ExecutionContext,
+  Inject,
   Injectable,
   Logger,
   NestInterceptor,
@@ -33,12 +34,22 @@ import { ALLOW_WHEN_SUSPENDED_KEY } from './allow-when-suspended.decorator.js';
 // accepted per R12, no cache invented here).
 const READ_METHODS: ReadonlySet<string> = new Set(['GET', 'HEAD', 'OPTIONS']);
 
+// Documents Amendment A3 (LOCKED) A3-9 / D-8 — the lifecycle read is an interface: ats-service binds
+// TenantRepository (its own in-process read, unchanged); documents-service, which reads no identity
+// table for this, binds org-service's tenant-status contract (OrgTenantStatusHttpClient, fail closed).
+export interface TenantLifecycleReader {
+  findLifecycleById(
+    tenant_id: string,
+    requestId?: string,
+  ): Promise<{ id: string; status: string; is_active: boolean } | null>;
+}
+
 @Injectable()
 export class TenantWriteFreezeInterceptor implements NestInterceptor {
   private readonly logger = new Logger(TenantWriteFreezeInterceptor.name);
 
   constructor(
-    private readonly tenantRepo: TenantRepository,
+    @Inject(TenantRepository) private readonly tenantRepo: TenantLifecycleReader,
     private readonly reflector: Reflector,
   ) {}
 
@@ -83,10 +94,11 @@ export class TenantWriteFreezeInterceptor implements NestInterceptor {
     }
 
     // Rung 5 — the lifecycle check (the cheapest read).
+    const requestId = req.requestId ?? 'unknown';
     const lifecycle = await this.tenantRepo.findLifecycleById(
       authContext.tenant_id,
+      requestId,
     );
-    const requestId = req.requestId ?? 'unknown';
 
     // Edge — a tenant row absent under a VALID JWT is anomalous. FAIL CLOSED: a
     // missing tenant must never fail open into writes. Deny as CLOSED, log the

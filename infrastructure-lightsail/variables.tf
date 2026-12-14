@@ -170,3 +170,29 @@ variable "sign_audit_trail_name" {
   type        = string
   default     = "aramo-prod-sign-audit"
 }
+
+# --- Documents Amendment A3 (D-4 / A3-6): documents-service's own bucket ------
+
+variable "documents_bucket_name" {
+  description = "documents-service's OWN bucket (template assets, tenant logos, fixed-form PDFs) — Documents Amendment A3 D-4. The box .env DOCUMENTS_BUCKET carries this name."
+  type        = string
+  default     = "aramo-prod-documents-use1"
+}
+
+variable "documents_kms_alias" {
+  description = "Alias of the documents bucket's dedicated SSE-KMS key."
+  type        = string
+  default     = "alias/aramo-prod-documents"
+}
+
+variable "documents_iam_user_name" {
+  description = "IAM user used ONLY by documents-service (and by the A3-6 copy job for the documents bucket). Its access key is created out-of-band, never in Terraform state."
+  type        = string
+  default     = "aramo-documents-prod"
+}
+
+variable "a3_cutover_ats_delete_enabled" {
+  description = "A3-6 --delete window only: when true, the API (ATS) principal may s3:DeleteObject (delete markers) under documents/* and esign/source/* in the résumé bucket. Default false; set true for the delete step, then back to false."
+  type        = bool
+  default     = false
+}

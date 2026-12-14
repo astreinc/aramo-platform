@@ -389,6 +389,8 @@ export const ERROR_CODE_TO_HTTP_STATUS: Readonly<Record<ErrorCode, number>> = {
   ORG_MICROSOFT_CONFLICT: 409,
   // Documents-Service Amendment A1 (LOCKED) A1-2 — the approved-template contract is unavailable (fail closed).
   DOCUMENTS_SERVICE_UNAVAILABLE: 503,
+  // Documents Amendment A3 (LOCKED) A3-5 — the ATS privacy read API is unavailable (fail closed).
+  ATS_SERVICE_UNAVAILABLE: 503,
 };
 
 // Base error class. Thrown anywhere in the app where a structured response

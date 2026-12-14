@@ -12,6 +12,7 @@ import {
   type NotificationOwner,
   type OutboxRow,
   type SignNotificationType,
+  isAtsEnvelope,
 } from '@aramo/sign';
 import { IdentityRepository } from '@aramo/identity';
 
@@ -124,8 +125,10 @@ export class NotificationFanoutService {
 
   // ── Sender side ──
 
+  // Documents Amendment A3-4 — an ATS envelope (now OWNED like every document) is recognised by
+  // its provenance: it is never a console envelope.
   private isConsoleEnvelope(env: FanoutEnvelope): boolean {
-    return env.origin_actor_kind === 'USER' && (env.has_owned_document || env.source_application === 'aramo-sign');
+    return env.origin_actor_kind === 'USER' && !isAtsEnvelope(env) && (env.has_owned_document || env.source_application === 'aramo-sign');
   }
 
   private async senderDrafts(row: OutboxRow, env: FanoutEnvelope, type: SignNotificationType): Promise<NotificationDraft[]> {

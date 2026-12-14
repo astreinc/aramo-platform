@@ -184,22 +184,6 @@ export class SignApiController {
     return this.once(req, auth, requestId, `envelopes.${id}.documents`, body ?? {}, 201, () => this.api.addDocument(auth, integration(req, requestId), id, body ?? {}, requestId));
   }
 
-  // Declared before `:id` so the literal path is not shadowed.
-  @Get('envelopes/for-document')
-  @SignApiBoundary(ESIGN_SCOPE.ENVELOPE_READ)
-  forDocument(
-    @AuthContext() auth: AuthContextType,
-    @Req() req: SignApiRequest,
-    @RequestId() requestId: string,
-    @Query('document_ref') documentRef?: string,
-    @Query('document_revision_ref') revisionRef?: string,
-  ) {
-    if (typeof documentRef !== 'string' || typeof revisionRef !== 'string') {
-      throw new AramoError('VALIDATION_ERROR', 'document_ref and document_revision_ref are required', 400, { requestId });
-    }
-    return this.run(requestId, req, () => this.api.forDocument(auth, integration(req, requestId), documentRef, revisionRef, requestId));
-  }
-
   @Get('envelopes/:id')
   @SignApiBoundary(ESIGN_SCOPE.ENVELOPE_READ)
   get(@AuthContext() auth: AuthContextType, @Req() req: SignApiRequest, @RequestId() requestId: string, @Param('id') id: string) {

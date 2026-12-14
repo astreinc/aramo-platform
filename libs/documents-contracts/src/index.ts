@@ -35,10 +35,7 @@ export {
   type SignTemplateSummary,
   type SignTemplateMaster,
   type SignTemplateListResponse,
-  type SignTemplatePreviewRequest,
   type SignTemplatePreviewResponse,
-  type SignTemplateRenderRequest,
-  type SignTemplateRenderResponse,
   type SignTemplateInlineField,
   type SignTemplateSignatureField,
   type SignTemplateSignatureFieldType,
@@ -74,10 +71,56 @@ export {
   buildTemplateVersionRequest,
   isApprovedTemplateResponseV1,
   isTemplateVersionProvenanceV1,
+  isApprovedTemplateDetailsV1,
+  type ApprovedTemplateKind,
+  type ApprovedTemplateVariableClass,
+  type ApprovedTemplateCatalogEntryV1,
+  type ApprovedTemplateFieldV1,
+  type ApprovedTemplateFixedFormV1,
+  type ApprovedTemplateDetailsV1,
   type ApprovedTemplateProduct,
   type ApprovedTemplateSource,
   type ApprovedTemplateRequestV1,
   type ApprovedTemplateLetterheadV1,
   type ApprovedTemplateResponseV1,
   type TemplateVersionProvenanceV1,
+  // A3-1 — the document-type read (id → key / name).
+  DOCUMENTS_DOCUMENT_TYPES_PATH,
+  buildDocumentTypeRequest,
+  isDocumentTypeRefV1,
+  type DocumentTypeRefV1,
 } from './lib/approved-template.contract.js';
+// Aramo-Documents-Service-Amendment-A2-Sign-Fills-Its-Own-Templates-v1_0-LOCKED A2-3 (D-9) — the
+// inline field row shapes the shared fill-in code reads (moved from libs/documents, which re-exports
+// them), so Aramo Sign never imports the `documents` Prisma library.
+export { inlineRowOf, type InlineFieldRowInput, type StoredFieldRow } from './lib/inline-field-row.js';
+// Aramo-Documents-Service-Amendment-A3-Complete-Separation-v1_0-LOCKED A3-1 — the storage port and the
+// two document errors both documents-service and the ATS use (moved from libs/documents, which
+// re-exports them unchanged).
+export {
+  DOCUMENT_STORAGE_PORT,
+  type DocumentStoragePort,
+  type PutArtifactInput,
+  type PutArtifactResult,
+  type ReadAccess,
+  type RetentionInput,
+  type LegalHoldInput,
+} from './lib/document-storage.port.js';
+export { DocumentNotFoundError, DocumentStorageNotSupportedError } from './lib/document-errors.js';
+// Aramo-Documents-Service-Amendment-A3-Complete-Separation-v1_0-LOCKED A3-5 — the private ATS privacy
+// read API (platform-admin → ats-service, aramo-ats-privacy-s2s-v1): legal holds on ATS documents.
+export {
+  ATS_PRIVACY_S2S_SCHEME,
+  ATS_PRIVACY_S2S_TIMESTAMP_HEADER,
+  ATS_PRIVACY_S2S_SIGNATURE_HEADER,
+  ATS_PRIVACY_S2S_TIMESTAMP_TOLERANCE_SEC,
+  ATS_PRIVACY_S2S_SECRET_ENV,
+  ATS_DOCUMENT_LEGAL_HOLDS_PATH,
+  signAtsPrivacyRequest,
+  verifyAtsPrivacyRequest,
+  buildAtsDocumentLegalHoldsRequest,
+  isAtsDocumentLegalHoldsV1,
+  type AtsPrivacyS2sVerifyReason,
+  type AtsPrivacyS2sVerifyResult,
+  type AtsDocumentLegalHoldsV1,
+} from './lib/ats-privacy.contract.js';

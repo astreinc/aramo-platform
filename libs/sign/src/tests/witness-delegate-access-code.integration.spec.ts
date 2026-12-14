@@ -72,7 +72,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign witness, del
   async function build(recipients: Array<Omit<SenderRecipientInput, 'email' | 'name'> & { email?: string }>, opts: { routing?: 'PARALLEL' | 'SEQUENTIAL'; allow_delegation?: boolean } = {}): Promise<Built> {
     const env = await repo.createEnvelope({ tenant_id: TENANT, subject: 'Agreement', execution_mode: 'MULTI_SIGNATURE', created_by: ACTOR, routing_mode: opts.routing ?? 'PARALLEL' });
     const doc = await repo.addDocument({
-      tenant_id: TENANT, envelope_id: env.id, document_ref: randomUUID(), document_revision_ref: randomUUID(), title: 'agreement.pdf', source_sha256: 'abc', ordinal: 1,
+      tenant_id: TENANT, envelope_id: env.id, source_object_key: randomUUID(), title: 'agreement.pdf', source_sha256: 'abc', ordinal: 1,
     });
     const emails = recipients.map((r, i) => r.email ?? `r${i + 1}-${env.id.slice(0, 8)}@x.com`);
     const rows = await senderRepo.replaceDraftRecipients({

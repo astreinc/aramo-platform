@@ -202,11 +202,23 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign API — end 
     expect(res.body).toMatchObject({ available: true, reason: null, allowance: { limit: 100, used: 0 } });
   });
 
-  it('ATS: creates an envelope by reference with full provenance', async () => {
+  it('ATS: a referenced document is refused (Amendment A3-3 — Sign owns every envelope file)', async () => {
     const res = await http()
       .post('/v1/sign/api/envelopes')
       .set('Authorization', `Bearer ${ritaToken}`)
       .send({ subject: 'Right to Represent', documents: [{ document_ref: randomUUID(), document_revision_ref: randomUUID(), title: 'RTR', source_sha256: 'a'.repeat(64) }], signers: [{ name: 'Talent', email: 'talent@example.test' }] });
+    expect(res.status).toBe(400);
+    expect(res.body.error.details.reason).toBe('reference_not_allowed');
+  });
+
+  it('ATS: creates an envelope from an uploaded PDF with full provenance', async () => {
+    const pdf = await PDFDocument.create();
+    pdf.addPage([612, 792]);
+    const b64 = Buffer.from(await pdf.save()).toString('base64');
+    const res = await http()
+      .post('/v1/sign/api/envelopes')
+      .set('Authorization', `Bearer ${ritaToken}`)
+      .send({ subject: 'Right to Represent', documents: [{ content_base64: b64, filename: 'rtr.pdf', title: 'RTR', ordinal: 1 }], signers: [{ name: 'Talent', email: 'talent@example.test' }] });
     expect(res.status).toBe(201);
     envelopeId = res.body.envelope_id;
     const row = await db.query(`SELECT created_by, source_application, installation_id, origin_actor_kind, tenant_id FROM "sign"."SignatureEnvelope" WHERE id = $1`, [envelopeId]);

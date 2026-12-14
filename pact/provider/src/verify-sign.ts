@@ -38,6 +38,12 @@ const ROOT = resolve(__dirname, '../../..');
 // additive response members on the sender detail and the signer view) is applied by this scan.
 // SIGN-FREE-PARITY-1 S4 (20261127110000_sign_free_parity_1_auto_reminders: automatic reminder
 // columns; the additive `auto_reminders` member on the sender detail) is applied by this scan too.
+// Documents Amendment A3-3 (20261214180000_sign_a3_owned_only: EnvelopeDocument.source_mode
+// defaults to OWNED + the NOT VALID owned-only CHECK) is applied by this scan; every seeded
+// EnvelopeDocument row below therefore carries a source_object_key.
+// Documents Amendment A4-1 (20261214190000_sign_a4_legacy_render_record: the append-only archive
+// sign."LegacyRenderRecord", its guard trigger and grants) is applied by this scan too. No returned
+// shape changes (no UI or API reads the archive, A4 D-3), so no interaction changes.
 function esignMigrations(): string[] {
   const dir = resolve(ROOT, 'libs/sign/prisma/migrations');
   return readdirSync(dir)
@@ -98,6 +104,10 @@ const ESIGN_WEB_PACT_FILE = resolve(ROOT, 'pact/pacts/sign-workspace-sign-servic
 const SIGN_MOBILE_PACT_FILE = resolve(ROOT, 'pact/pacts/sign-mobile-sign-service.json');
 // Aramo-Sign-Public-API-Phase-1-Directive-v1_0-LOCKED R-8 — the public API consumer.
 const SIGN_PUBLIC_API_PACT_FILE = resolve(ROOT, 'pact/pacts/sign-public-api-sign-service.json');
+// Documents Amendment A3-4 — the ATS as a client of the PUBLIC Sign API (consumer ats-service,
+// pact/consumers/ats-sign-public-api): token exchange, upload create, send, get, the event grant
+// and the executed pull. Kept apart from aramo-core (which now holds only the talent-erasure contract).
+const ATS_SIGN_PUBLIC_API_PACT_FILE = resolve(ROOT, 'pact/pacts/ats-service-sign-service.json');
 
 // Fixed ids — MUST match pact/consumers/sign-consumer/src/esign.consumer.test.ts.
 const TENANT_ID = '11111111-1111-7111-8111-111111111111';
@@ -283,6 +293,9 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
     let savedEnv: Partial<Record<string, string | undefined>> = {};
     let senderJwt = '';
     let billingOwnerJwt = '';
+    // Documents Amendment A3-4 — the ATS recruiter's own access token (consumer `recruiter`),
+    // swapped in for the ats-sign-public-api token-exchange placeholder subject_token.
+    let atsRecruiterJwt = '';
     let billingOwnerNativeJwt = '';
     let nativeJwt = '';
     // Aramo Sign W2 — per-user tokens: [native bearer, browser cookie].
@@ -295,7 +308,7 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
     const ownedSources = new Map<string, Uint8Array>();
     const inMemoryStorage: DocumentStoragePort = {
       async putOwnedSource(input: PutOwnedSourceInput) {
-        const source_object_key = `esign/source/${input.tenant_id}/${input.envelope_id}/${randomUUID()}`;
+        const source_object_key = `tenants/${input.tenant_id}/envelopes/${input.envelope_id}/source/${randomUUID()}`;
         ownedSources.set(source_object_key, new Uint8Array(input.bytes));
         return {
           source_object_key,
@@ -494,7 +507,7 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
       const docId = childId(f.envelopeId, 2);
       const signerId = childId(f.envelopeId, 3);
       if (f.document === true) {
-        const key = `esign/source/${SENDER_TENANT_ID}/${f.envelopeId}/pact-seed`;
+        const key = `tenants/${SENDER_TENANT_ID}/envelopes/${f.envelopeId}/source/pact-seed`;
         ownedSources.set(key, letterPdf);
         await db.query(
           `INSERT INTO "sign"."EnvelopeDocument"
@@ -768,8 +781,8 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
         [ENVELOPE_ID, TENANT_ID, CREATED_BY],
       );
       await db.query(
-        `INSERT INTO "sign"."EnvelopeDocument" (id, tenant_id, envelope_id, document_ref, document_revision_ref, title, source_sha256, ordinal)
-         VALUES (gen_random_uuid(),$1,$2,$3,$4,'offer.pdf',$5,1)`,
+        `INSERT INTO "sign"."EnvelopeDocument" (id, tenant_id, envelope_id, document_ref, document_revision_ref, source_object_key, title, source_sha256, ordinal)
+         VALUES (gen_random_uuid(),$1,$2,$3,$4,'a3-owned-seed','offer.pdf',$5,1)`,
         [TENANT_ID, ENVELOPE_ID, DOC_REF, REV_REF, SHA256],
       );
       await db.query(
@@ -798,8 +811,8 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
         [RTR_ENVELOPE_ID, TENANT_ID, CREATED_BY],
       );
       await db.query(
-        `INSERT INTO "sign"."EnvelopeDocument" (id, tenant_id, envelope_id, document_ref, document_revision_ref, title, source_sha256, ordinal)
-         VALUES (gen_random_uuid(),$1,$2,$3,$4,'rtr.pdf',$5,1)`,
+        `INSERT INTO "sign"."EnvelopeDocument" (id, tenant_id, envelope_id, document_ref, document_revision_ref, source_object_key, title, source_sha256, ordinal)
+         VALUES (gen_random_uuid(),$1,$2,$3,$4,'a3-owned-seed','rtr.pdf',$5,1)`,
         [TENANT_ID, RTR_ENVELOPE_ID, RTR_DOC_REF, RTR_REV_REF, SHA256],
       );
       await db.query(
@@ -849,8 +862,8 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
         [f.envelopeId, TENANT_ID, CREATED_BY],
       );
       await db.query(
-        `INSERT INTO "sign"."EnvelopeDocument" (id, tenant_id, envelope_id, document_ref, document_revision_ref, title, source_sha256, ordinal)
-         VALUES ($1,$2,$3,$4,$5,'offer.pdf',$6,1)`,
+        `INSERT INTO "sign"."EnvelopeDocument" (id, tenant_id, envelope_id, document_ref, document_revision_ref, source_object_key, title, source_sha256, ordinal)
+         VALUES ($1,$2,$3,$4,$5,'a3-owned-seed','offer.pdf',$6,1)`,
         [f.envDocId, TENANT_ID, f.envelopeId, DOC_REF, REV_REF, SHA256],
       );
       await db.query(
@@ -923,8 +936,8 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
         [X_ENVELOPE_ID, TENANT_ID, CREATED_BY],
       );
       await db.query(
-        `INSERT INTO "sign"."EnvelopeDocument" (id, tenant_id, envelope_id, document_ref, document_revision_ref, title, source_sha256, ordinal)
-         VALUES ($1,$2,$3,$4,$5,'offer.pdf',$6,1)`,
+        `INSERT INTO "sign"."EnvelopeDocument" (id, tenant_id, envelope_id, document_ref, document_revision_ref, source_object_key, title, source_sha256, ordinal)
+         VALUES ($1,$2,$3,$4,$5,'a3-owned-seed','offer.pdf',$6,1)`,
         [X_ENV_DOC_ID, TENANT_ID, X_ENVELOPE_ID, DOC_REF, REV_REF, SHA256],
       );
       await db.query(
@@ -947,7 +960,7 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
     // M-A5 §2.2 — a SENT envelope (OWNED source) with an ON_SEND copy recipient holding
     // a COPY_VIEW grant (only the token hash is stored). Fresh ids; idempotent.
     async function seedCopyGrant(): Promise<void> {
-      const key = `esign/source/${TENANT_ID}/${CP_ENVELOPE_ID}/pact-copy`;
+      const key = `tenants/${TENANT_ID}/envelopes/${CP_ENVELOPE_ID}/source/pact-copy`;
       ownedSources.set(key, letterPdf);
       await db.query(
         `INSERT INTO "sign"."SignatureEnvelope" (id, tenant_id, subject, status, execution_mode, created_by, sent_at)
@@ -981,8 +994,8 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
         [EXEC_ENVELOPE_ID, TENANT_ID, CREATED_BY],
       );
       await db.query(
-        `INSERT INTO "sign"."EnvelopeDocument" (id, tenant_id, envelope_id, document_ref, document_revision_ref, title, source_sha256, ordinal)
-         VALUES ($1,$2,$3,$4,$5,'offer.pdf',$6,1)`,
+        `INSERT INTO "sign"."EnvelopeDocument" (id, tenant_id, envelope_id, document_ref, document_revision_ref, source_object_key, title, source_sha256, ordinal)
+         VALUES ($1,$2,$3,$4,$5,'a3-owned-seed','offer.pdf',$6,1)`,
         [EXEC_ENV_DOC_ID, TENANT_ID, EXEC_ENVELOPE_ID, DOC_REF, REV_REF, SHA256],
       );
       await db.query(
@@ -997,8 +1010,8 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
       );
     }
 
-    // Addendum S6 — the ATS (aramo-core) as a client of the Sign API. Fixtures MUST
-    // match pact/consumers/sign-consumer/src/sign-api-transport.consumer.test.ts.
+    // Addendum S6 / Documents Amendment A3-4 — the ATS as a client of the public Sign API.
+    // Fixtures MUST match pact/consumers/ats-sign-public-api/src/ats-sign-public-api.consumer.test.ts.
     // Idempotent: every API-transport state calls it. The live grants are seeded
     // as digests exactly as the token endpoint stores them.
     const ATS_TENANT_ID = 'a7500000-0000-7000-8000-000000000001';
@@ -1012,6 +1025,11 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
     const ATS_INSTALLATION_ID = 'a7500000-0000-7000-8000-000000000003';
     const ATS_CREDENTIAL_ID = 'a7500000-0000-7000-8000-000000000004';
     const ATS_SUBSCRIPTION_ID = 'a7500000-0000-7000-8000-000000000005';
+    const ATS_RECRUITER_MEMBERSHIP_ID = 'a7500000-0000-7000-8000-000000000006';
+    const ATS_RECRUITER_ROLE_ID = 'a7500000-0000-7000-8000-000000000007';
+    const ATS_RECRUITER_SCOPE_ID = 'a7500000-0000-7000-8000-000000000008';
+    const ATS_DRAFT_ENVELOPE_ID = 'a7500000-0000-7000-8000-0000000000a1';
+    const ATS_RECRUITER_SUBJECT_PLACEHOLDER = 'pact-ats-recruiter-access-token';
     const sha = (raw: string): string => createHash('sha256').update(raw, 'utf8').digest('base64url');
     async function seedAtsApi(): Promise<void> {
       await db.query(
@@ -1051,6 +1069,83 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
         [sha(ATS_USER_GRANT), ATS_CREDENTIAL_ID, ATS_INSTALLATION_ID, ATS_TENANT_ID, ATS_RECRUITER_ID],
       );
     }
+    // A3-4 — the ATS recruiter behind the token exchange, through the REAL authorization
+    // substrate: a member of the ATS tenant whose role grants `document:execute` (the aramo-ats
+    // delegation_required_scope), AuthorizationVersion 1 (the token's authz_version), and the
+    // Sign Terms of Service in force accepted (a USER-mode API send runs under the person's own
+    // sending conditions).
+    async function seedAtsRecruiter(): Promise<void> {
+      await seedAtsApi();
+      await db.query(
+        `INSERT INTO identity."User" (id, email, display_name, tenant_id, updated_at) VALUES ($1,'rita.recruiter@example.com','Rita Recruiter',$2, now()) ON CONFLICT (id) DO NOTHING`,
+        [ATS_RECRUITER_ID, ATS_TENANT_ID],
+      );
+      await db.query(
+        `INSERT INTO identity."UserTenantMembership" (id, user_id, tenant_id, updated_at) VALUES ($1,$2,$3, now()) ON CONFLICT (id) DO NOTHING`,
+        [ATS_RECRUITER_MEMBERSHIP_ID, ATS_RECRUITER_ID, ATS_TENANT_ID],
+      );
+      await db.query(`INSERT INTO identity."Role" (id, key, description, updated_at) VALUES ($1,'pact_ats_recruiter','Pact ATS recruiter', now()) ON CONFLICT (key) DO NOTHING`, [ATS_RECRUITER_ROLE_ID]);
+      await db.query(`INSERT INTO identity."Scope" (id, key) VALUES ($1,'document:execute') ON CONFLICT (key) DO NOTHING`, [ATS_RECRUITER_SCOPE_ID]);
+      await db.query(
+        `INSERT INTO identity."RoleScope" (id, role_id, scope_id)
+         SELECT gen_random_uuid(), r.id, s.id FROM identity."Role" r, identity."Scope" s
+          WHERE r.key = 'pact_ats_recruiter' AND s.key = 'document:execute'
+         ON CONFLICT (role_id, scope_id) DO NOTHING`,
+      );
+      await db.query(
+        `INSERT INTO identity."UserTenantMembershipRole" (id, membership_id, role_id)
+         SELECT gen_random_uuid(), $1, r.id FROM identity."Role" r WHERE r.key = 'pact_ats_recruiter'
+         ON CONFLICT (membership_id, role_id) DO NOTHING`,
+        [ATS_RECRUITER_MEMBERSHIP_ID],
+      );
+      await db.query(
+        `INSERT INTO identity."AuthorizationVersion" (id, tenant_id, principal_id, version, updated_at) VALUES (gen_random_uuid(),$1,$2,1, now()) ON CONFLICT (tenant_id, principal_id) DO NOTHING`,
+        [ATS_TENANT_ID, ATS_RECRUITER_ID],
+      );
+      const tos = effectiveLegalDocument('sign.terms_of_service');
+      if (tos !== null) {
+        await db.query(
+          `INSERT INTO subscription."LegalAcceptance" (id, tenant_id, user_id, subject_email, document_key, version, sha256, context, context_ref)
+           SELECT gen_random_uuid(), $1::uuid, $2, 'rita.recruiter@example.com', $3, $4, $5, 'IN_APP', $6
+           WHERE NOT EXISTS (SELECT 1 FROM subscription."LegalAcceptance" WHERE tenant_id = $1::uuid AND user_id = $2 AND document_key = $3 AND version = $4)`,
+          [ATS_TENANT_ID, ATS_RECRUITER_ID, tos.key, tos.version, tos.sha256, `in_app:${ATS_TENANT_ID}:${ATS_RECRUITER_ID}`],
+        );
+      }
+    }
+    // A3-4 — a DRAFT ATS envelope (aramo-ats, the ATS installation) whose file Sign OWNS: one
+    // document, one signer, one signature field — ready to send under the recruiter's grant.
+    async function seedAtsDraft(): Promise<void> {
+      await seedAtsUserGrant();
+      await seedAtsRecruiter();
+      const docId = childId(ATS_DRAFT_ENVELOPE_ID, 2);
+      const signerId = childId(ATS_DRAFT_ENVELOPE_ID, 3);
+      await db.query(
+        `INSERT INTO "sign"."SignatureEnvelope" (id, tenant_id, subject, status, execution_mode, created_by, source_application, installation_id, origin_actor_kind)
+         VALUES ($1,$2,'Right to Represent','DRAFT','SINGLE_SIGNATURE',$3,'aramo-ats',$4,'USER') ON CONFLICT (id) DO NOTHING`,
+        [ATS_DRAFT_ENVELOPE_ID, ATS_TENANT_ID, ATS_RECRUITER_ID, ATS_INSTALLATION_ID],
+      );
+      const key = `tenants/${ATS_TENANT_ID}/envelopes/${ATS_DRAFT_ENVELOPE_ID}/source/pact-seed`;
+      ownedSources.set(key, letterPdf);
+      await db.query(
+        `INSERT INTO "sign"."EnvelopeDocument" (id, tenant_id, envelope_id, source_mode, source_object_key, content_type, byte_size, title, source_sha256, ordinal)
+         VALUES ($1,$2,$3,'OWNED',$4,'application/pdf',$5,'Right to Represent',$6,1) ON CONFLICT (id) DO NOTHING`,
+        [docId, ATS_TENANT_ID, ATS_DRAFT_ENVELOPE_ID, key, letterPdf.byteLength, createHash('sha256').update(letterPdf).digest('hex')],
+      );
+      await db.query(
+        `INSERT INTO "sign"."Signer" (id, tenant_id, envelope_id, email, name, signing_order, status) VALUES ($1,$2,$3,'jane@example.com','Jane Doe',1,'PENDING') ON CONFLICT (id) DO NOTHING`,
+        [signerId, ATS_TENANT_ID, ATS_DRAFT_ENVELOPE_ID],
+      );
+      await db.query(
+        `INSERT INTO "sign"."SignatureField" (id, tenant_id, envelope_document_id, signer_id, field_type, page_number, x, y, width, height, required)
+         VALUES ($1,$2,$3,$4,'SIGNATURE',0,72,100,180,40,true) ON CONFLICT (id) DO NOTHING`,
+        [childId(ATS_DRAFT_ENVELOPE_ID, 4), ATS_TENANT_ID, docId, signerId],
+      );
+      await db.query(
+        `INSERT INTO "sign"."SignatureEvent" (id, tenant_id, envelope_id, event_type, actor_type, actor_ref, previous_event_hash, event_hash)
+         VALUES ($1,$2,$3,'ENVELOPE_CREATED','SERVICE',$4,NULL,$5) ON CONFLICT (id) DO NOTHING`,
+        [childId(ATS_DRAFT_ENVELOPE_ID, 9), ATS_TENANT_ID, ATS_DRAFT_ENVELOPE_ID, ATS_RECRUITER_ID, `ats-seed-${ATS_DRAFT_ENVELOPE_ID}`],
+      );
+    }
     async function seedAtsCompletion(): Promise<void> {
       await seedAtsApi();
       const doc = 'a7500000-0000-7000-8000-0000000000f2';
@@ -1060,8 +1155,8 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
         [ATS_EXEC_ENVELOPE_ID, ATS_TENANT_ID, ATS_RECRUITER_ID, ATS_INSTALLATION_ID],
       );
       await db.query(
-        `INSERT INTO "sign"."EnvelopeDocument" (id, tenant_id, envelope_id, document_ref, document_revision_ref, title, source_sha256, ordinal)
-         VALUES ($1,$2,$3,'a7500000-0000-7000-8000-0000000000d1','a7500000-0000-7000-8000-0000000000d2','RTR',$4,1) ON CONFLICT (id) DO NOTHING`,
+        `INSERT INTO "sign"."EnvelopeDocument" (id, tenant_id, envelope_id, document_ref, document_revision_ref, source_object_key, title, source_sha256, ordinal)
+         VALUES ($1,$2,$3,'a7500000-0000-7000-8000-0000000000d1','a7500000-0000-7000-8000-0000000000d2','a3-owned-seed','RTR',$4,1) ON CONFLICT (id) DO NOTHING`,
         [doc, ATS_TENANT_ID, ATS_EXEC_ENVELOPE_ID, SHA256],
       );
       await db.query(
@@ -1076,7 +1171,7 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
       );
       await db.query(
         `INSERT INTO "sign"."SignWebhookSubscription" (id, application_id, installation_id, tenant_id, target_url, secret_ciphertext, internal)
-         SELECT $1, a.id, NULL, NULL, 'http://api:3000/v1/integrations/sign/events', 'v1.pact.pact.pact', true FROM "sign"."SignApplication" a WHERE a.key = 'aramo-ats'
+         SELECT $1, a.id, NULL, NULL, 'http://ats-service:3000/v1/integrations/sign/webhooks', 'v1.pact.pact.pact', true FROM "sign"."SignApplication" a WHERE a.key = 'aramo-ats'
          ON CONFLICT (id) DO NOTHING`,
         [ATS_SUBSCRIPTION_ID],
       );
@@ -1104,8 +1199,8 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
         [ATS_PURGED_ENVELOPE_ID, ATS_TENANT_ID, ATS_RECRUITER_ID, ATS_INSTALLATION_ID],
       );
       await db.query(
-        `INSERT INTO "sign"."EnvelopeDocument" (id, tenant_id, envelope_id, document_ref, document_revision_ref, title, source_sha256, ordinal)
-         VALUES ($1,$2,$3,'a7500000-0000-7000-8000-0000000000d3','a7500000-0000-7000-8000-0000000000d4','RTR',$4,1) ON CONFLICT (id) DO NOTHING`,
+        `INSERT INTO "sign"."EnvelopeDocument" (id, tenant_id, envelope_id, document_ref, document_revision_ref, source_object_key, title, source_sha256, ordinal)
+         VALUES ($1,$2,$3,'a7500000-0000-7000-8000-0000000000d3','a7500000-0000-7000-8000-0000000000d4','a3-owned-seed','RTR',$4,1) ON CONFLICT (id) DO NOTHING`,
         [doc, ATS_TENANT_ID, ATS_PURGED_ENVELOPE_ID, SHA256],
       );
       await db.query(
@@ -1172,7 +1267,12 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
         SIGN_PUSH_TOKEN_KEY: process.env['SIGN_PUSH_TOKEN_KEY'],
         [INBOX_HANDLE_KEY_ENV]: process.env[INBOX_HANDLE_KEY_ENV],
         ARAMO_SIGN_BASE_URL: process.env['ARAMO_SIGN_BASE_URL'],
+        SIGN_ARTIFACT_BUCKET: process.env['SIGN_ARTIFACT_BUCKET'],
       };
+      // Amendment A3-3 — the Sign bucket is required at boot (Sign owns every envelope
+      // file). The harness overrides DOCUMENT_STORAGE_PORT with in-memory storage, so
+      // the name only satisfies the boot check; no S3 is touched.
+      process.env['SIGN_ARTIFACT_BUCKET'] = 'aramo-pact-sign-artifacts';
       // Aramo Sign W2 — inbox discovery is on (a fixed test key).
       process.env[INBOX_HANDLE_KEY_ENV] = W2_HANDLE_KEY.toString('base64');
       // Inbox signing mints a signing link (POST /v1/sign/inbox/{id}/sign); the W2 interactions are the
@@ -1212,6 +1312,15 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
         .setIssuedAt(now)
         .setExpirationTime(now + 15 * 60)
         .sign(kp.privateKey);
+      // Documents Amendment A3-4 — the ATS recruiter's access token (the token-exchange subject).
+      atsRecruiterJwt = await new SignJWT({ sub: ATS_RECRUITER_ID, actor_kind: 'user', consumer_type: 'recruiter', tenant_id: ATS_TENANT_ID, authz_version: 1 })
+        .setProtectedHeader({ alg: 'RS256', typ: 'JWT' })
+        .setIssuer(AUTH_ISSUER)
+        .setAudience(AUTH_AUDIENCE)
+        .setSubject(ATS_RECRUITER_ID)
+        .setIssuedAt(now)
+        .setExpirationTime(now + 15 * 60)
+        .sign(kp.privateKey);
       // Aramo Sign Mobile — the native access token (M-A1 §3.6 claims).
       nativeJwt = await new SignJWT({
         sub: SENDER_USER_ID,
@@ -1248,8 +1357,9 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
         w2Tokens.set(u.cookie, await sign(claims));
       }
 
-      // Aramo Sign Mobile M-A12 W1-F — the Documents template list (an HTTP port to apps/ats-service in
-      // production) answers with one tenant template, for the favorite interactions.
+      // Aramo Sign Mobile M-A12 W1-F — the template port (in production the documents-service template
+      // list + Sign's own fill-in, Documents Amendment A2) answers with one tenant template, for the
+      // favorite interactions.
       const pactTemplates = {
         list: async () => ({ items: [{ template_id: SIGN_MOBILE_TEMPLATE_ID, owner_scope: 'TENANT', name: 'NDA', signing: null }], unavailable: [] }),
       };
@@ -1282,11 +1392,11 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
       }
     }, 60_000);
 
-    it('verifies the aramo-core, sign-web, esign-web, sign-mobile and sign-public-api → sign-service pacts', async () => {
+    it('verifies the aramo-core, sign-web, esign-web, sign-mobile, sign-public-api and ats-service → sign-service pacts', async () => {
       const verifier = new Verifier({
         provider: 'sign-service',
         providerBaseUrl: `http://127.0.0.1:${port}`,
-        pactUrls: [PACT_FILE, SIGN_WEB_PACT_FILE, ESIGN_WEB_PACT_FILE, SIGN_MOBILE_PACT_FILE, SIGN_PUBLIC_API_PACT_FILE],
+        pactUrls: [PACT_FILE, SIGN_WEB_PACT_FILE, ESIGN_WEB_PACT_FILE, SIGN_MOBILE_PACT_FILE, SIGN_PUBLIC_API_PACT_FILE, ATS_SIGN_PUBLIC_API_PACT_FILE],
         // PX-1 — the esign-web consumer sends a PLACEHOLDER consumer-isolated
         // session cookie (`aramo_access_token_sign`); swap in the real RS256 token.
         // A request without that cookie (the 401 interaction, and every other
@@ -1313,12 +1423,26 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
           if (req.headers['authorization'] === SIGN_MOBILE_BEARER) {
             req.headers['authorization'] = `Bearer ${nativeJwt}`;
           }
+          // Documents Amendment A3-4 — the ats-service token exchange: the placeholder subject_token
+          // → the recruiter's real RS256 access token (the proxy re-serializes the parsed body).
+          const tokenBody = req.body as { subject_token?: unknown } | undefined;
+          if (tokenBody !== undefined && tokenBody !== null && typeof tokenBody === 'object' && tokenBody.subject_token === ATS_RECRUITER_SUBJECT_PLACEHOLDER) {
+            tokenBody.subject_token = atsRecruiterJwt;
+            req.headers['content-length'] = String(Buffer.byteLength(JSON.stringify(tokenBody)));
+          }
           next();
         },
         stateHandlers: {
           // Addendum S6 — the ATS over the authenticated Sign API.
           'an ATS user grant is live': async () => {
             await seedAtsUserGrant();
+          },
+          // Documents Amendment A3-4 — the ats-service → public Sign API consumer.
+          'an ATS recruiter may delegate to Aramo Sign': async () => {
+            await seedAtsRecruiter();
+          },
+          'an ATS draft envelope is ready to send': async () => {
+            await seedAtsDraft();
           },
           // Aramo-Sign-Domain-Isolation-Reconciliation-V1 — the Sign-owned talent-erasure contract
           // authenticates the first-party aramo-ats client credential (no grant is minted).

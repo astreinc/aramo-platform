@@ -1,14 +1,15 @@
 import { randomUUID } from 'node:crypto';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { type INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import {
-  ARAMO_POSTGRES_TEST_IMAGE, AramoExceptionFilter } from '@aramo/common';
+  ARAMO_POSTGRES_TEST_IMAGE, resolveDocumentsWithAtsDocumentsMigrations, AramoExceptionFilter } from '@aramo/common';
 import { JwtAuthGuard } from '@aramo/auth';
 import { EntitlementGuard } from '@aramo/entitlement';
-import { DocumentTemplatesModule, DocumentsModule } from '@aramo/documents';
+import { DocumentTemplatesModule } from '@aramo/documents';
+import { AtsDocumentsModule, DOCUMENT_TYPE_REF_READER, type DocumentTypeRefReader } from '@aramo/ats-documents';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import { Client } from 'pg';
 import request from 'supertest';
@@ -24,12 +25,10 @@ const ADMIN = ['document:read', 'document:create', 'document:manage'];
 
 let testAuth: { tenant_id: string; sub: string; scopes: string[]; site_id: string | null };
 
+// Documents Amendment A3-1 — the documents schema + the ATS's ats_documents schema (with its consent
+// prerequisites), from the ONE shared set.
 function documentsMigrations(): string[] {
-  const dir = resolve(ROOT, 'libs/documents/prisma/migrations');
-  return readdirSync(dir)
-    .filter((n) => /^\d/.test(n))
-    .sort()
-    .map((n) => resolve(dir, n, 'migration.sql'));
+  return resolveDocumentsWithAtsDocumentsMigrations(ROOT);
 }
 
 describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('DOC-1a documents HTTP — real Postgres 17', () => {
@@ -46,9 +45,23 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('DOC-1a documents 
     for (const p of documentsMigrations()) await db.query(readFileSync(p, 'utf8'));
 
     // Aramo-Documents-Service-Directive-v1_0-LOCKED R-7 (Phase 4a) — /v1/document-types is a template
-    // route registered by DocumentTemplatesModule (documents-service); /v1/documents stays in
-    // DocumentsModule (ats-service). Both lib modules are composed here, as before the split.
-    const moduleRef = await Test.createTestingModule({ imports: [DocumentsModule, DocumentTemplatesModule] })
+    // route registered by DocumentTemplatesModule (documents-service); /v1/documents is the ATS's
+    // AtsDocumentsModule (Documents Amendment A3-1, over ats_documents). Both lib modules are composed
+    // here, as before the split. The ATS learns a type's key + name through documents-service's
+    // document-type contract; the stand-in answers it from the documents.DocumentType row the
+    // POST /v1/document-types call created (the real id, key and name).
+    const documentTypes: DocumentTypeRefReader = {
+      documentTypeRef: async ({ document_type_id }) => {
+        const r = await db.query<{ id: string; key: string; name: string }>(
+          `SELECT id::text, key, name FROM "documents"."DocumentType" WHERE id = $1`,
+          [document_type_id],
+        );
+        return r.rows[0] ?? null;
+      },
+    };
+    const moduleRef = await Test.createTestingModule({ imports: [AtsDocumentsModule, DocumentTemplatesModule] })
+      .overrideProvider(DOCUMENT_TYPE_REF_READER)
+      .useValue(documentTypes)
       .overrideGuard(JwtAuthGuard)
       .useValue({
         canActivate: (ctx: { switchToHttp(): { getRequest(): Record<string, unknown> } }) => {

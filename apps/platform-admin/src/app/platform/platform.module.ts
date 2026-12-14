@@ -46,6 +46,7 @@ import { PlatformPersonalController } from './platform-personal.controller.js';
 import { PlatformController } from './platform.controller.js';
 import { PlatformSignController } from './platform-sign.controller.js';
 import { PlatformPrivacyRequestsController } from './platform-privacy-requests.controller.js';
+import { ATS_DOCUMENT_LEGAL_HOLD_READER, AtsDocumentLegalHoldHttpClient } from './ats-document-legal-hold.client.js';
 import { PlatformInvitationService } from './platform-invitation.service.js';
 import { SignSeatLimitAdapter } from './sign-seat-limit.adapter.js';
 import { TenantPolicyProvisioningService } from './tenant-policy-provisioning.service.js';
@@ -114,6 +115,9 @@ import { UsageRollupWorker } from './usage-rollup-worker.service.js';
     AbuseReportService,
     // Aramo-Sign-Mobile-Amendment-M-A7 §3 — the privacy team's queue reads the Sign inventory (counts only).
     SignPrivacyRepository,
+    // Documents Amendment A3-5 (LOCKED) — the privacy inspector's ATS legal holds come from the ATS
+    // privacy read API (aramo-ats-privacy-s2s-v1), never from an ATS or documents table.
+    { provide: ATS_DOCUMENT_LEGAL_HOLD_READER, useFactory: () => new AtsDocumentLegalHoldHttpClient() },
     CognitoAdminService,
     PlatformInvitationService,
     // Sign Business per-seat pricing (directive v1.0 §3.2.4) — the seat limit of console invites.

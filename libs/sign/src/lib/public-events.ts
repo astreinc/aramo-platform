@@ -6,8 +6,8 @@ import type { PrismaService } from './prisma/prisma.service.js';
 // Aramo-Sign-Public-API-Phase-1-Directive-v1_0-LOCKED R-4 — the webhook event catalog.
 //
 // LEGACY types are the five published before Phase 1. A subscription that existed before
-// Phase 1 (payload internal-v0) and subscribed to "all" keeps receiving only these, and the
-// legacy single ATS target receives only these. PROGRESS types are new: written to the same
+// Phase 1 (payload internal-v0) and subscribed to "all" keeps receiving only these. (The
+// legacy single ATS target is retired — Documents Amendment A3-4.) PROGRESS types are new: written to the same
 // transactional outbox, in the same transaction as the state change, and delivered to
 // subscriptions that list them (or, for public-v1 subscriptions, that subscribe to "all").
 
@@ -32,7 +32,6 @@ export function subscriptionWants(sub: { event_types: readonly string[]; payload
   return (LEGACY_WEBHOOK_EVENT_TYPES as readonly string[]).includes(event_type);
 }
 
-export const isLegacyWebhookEventType = (t: string): boolean => (LEGACY_WEBHOOK_EVENT_TYPES as readonly string[]).includes(t);
 
 type OutboxTx = { outboxEvent: PrismaService['outboxEvent'] };
 

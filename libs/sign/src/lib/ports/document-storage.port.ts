@@ -1,9 +1,8 @@
-// PX-V1 F1 (D-1) — E-Sign-OWNED source-document storage. Unlike CORE_REF (which
-// pulls a frozen Core Documents revision over HTTP), OWNED source PDFs are bytes
-// E-Sign holds in its OWN object storage — the standalone (non-ATS) path. The
-// composition root (apps/sign-service) binds this to an ObjectStorageService
-// adapter; tests bind an in-memory stub. Independent-Digital-Signature-Platform
-// Directive §16 — E-Sign owns its own signing-domain persistence.
+// PX-V1 F1 (D-1) — E-Sign-OWNED source-document storage: source PDFs are bytes Sign holds
+// in its OWN bucket. Documents Amendment A3-3 — every envelope document is OWNED (the
+// CORE_REF pull from the ATS is retired). The composition root (apps/sign-service) binds
+// this to the Sign-bucket adapter; tests bind an in-memory stub. Independent-Digital-
+// Signature-Platform Directive §16 — E-Sign owns its own signing-domain persistence.
 
 export const DOCUMENT_STORAGE_PORT = 'DOCUMENT_STORAGE_PORT';
 
@@ -34,8 +33,13 @@ export interface DocumentStoragePort {
   // deleted (never of a sent envelope). Idempotent. Optional so existing bindings
   // keep compiling; without it the bytes stay until storage lifecycle removes them.
   deleteOwnedSource?(source_object_key: string): Promise<void>;
+  // Documents Amendment A4-3 — remove the Sign-bucket copy of a pre-A2 render that never became
+  // an envelope (tenants/<t>/legacy-renders/<document>/<artifact>), with the account that owned
+  // it. Idempotent, current object only. Optional, like deleteOwnedSource.
+  deleteLegacyRender?(object_key: string): Promise<void>;
   // SX-2 — the key putOwnedSource will use for this object id, so a caller can key the
   // storage ledger before the write and release it by the stored key later. Optional:
-  // callers fall back to the legacy `esign/source/` layout when unbound.
+  // callers fall back to the same Sign-bucket layout (tenants/<t>/envelopes/<e>/source/<id>)
+  // when unbound (Documents Amendment A3-3: no platform-bucket layout is left).
   plannedSourceKey?(tenant_id: string, envelope_id: string, object_id: string): string;
 }

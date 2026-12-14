@@ -237,7 +237,7 @@ paths:
       operationId: createSignApiEnvelope
       summary: Create an envelope (and optionally send it).
       description: |
-        Requires sign:envelope:create (and sign:envelope:send with send=true). Documents are uploaded PDFs (content_base64) or — for Aramo applications only — Aramo Core document references. The envelope records its owner (the token principal), source application, installation and actor kind. Every send is metered.
+        Requires sign:envelope:create (and sign:envelope:send with send=true). Documents are uploaded PDFs (content_base64); Sign stores every envelope file itself, and a referenced document (document_ref / document_revision_ref) is refused with 400 reason reference_not_allowed. The envelope records its owner (the token principal), source application, installation and actor kind. Every send is metered.
       tags:
         - platform
       security:
@@ -317,37 +317,6 @@ paths:
           $ref: "#/components/responses/SenderForbidden"
         "409":
           $ref: "#/components/responses/Conflict"
-  /v1/sign/api/envelopes/for-document:
-    get:
-      operationId: findSignApiEnvelopeForDocument
-      summary: The integration's non-terminal envelope for an Aramo Core document revision, or null.
-      description: Requires sign:envelope:read. Envelopes outside the integration's isolation read as null.
-      tags:
-        - platform
-      security:
-        - signApiToken: []
-      parameters:
-        - name: document_ref
-          in: query
-          required: true
-          schema:
-            type: string
-            format: uuid
-        - name: document_revision_ref
-          in: query
-          required: true
-          schema:
-            type: string
-            format: uuid
-      responses:
-        "200":
-          description: "{ envelope } or { envelope: null }."
-          content:
-            application/json:
-              schema:
-                type: object
-        "401":
-          $ref: "#/components/responses/Unauthorized"
   /v1/sign/api/envelopes/{id}:
     get:
       operationId: getSignApiEnvelope
@@ -778,7 +747,7 @@ components:
           type: array
           items:
             type: object
-            description: Either content_base64 (+ title, filename) or, for Aramo applications, document_ref + document_revision_ref + source_sha256.
+            description: An uploaded PDF - content_base64 (+ title, filename, ordinal). Referenced documents are refused (reason reference_not_allowed).
         signers:
           type: array
           minItems: 1

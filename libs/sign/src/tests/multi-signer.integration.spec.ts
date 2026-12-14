@@ -94,7 +94,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Multi-signer — 
       tenant_id: TENANT, subject: 'Agreement', execution_mode: n > 1 ? 'MULTI_SIGNATURE' : 'SINGLE_SIGNATURE', created_by: ACTOR, routing_mode: routing,
     });
     const doc = await repo.addDocument({
-      tenant_id: TENANT, envelope_id: env.id, document_ref: randomUUID(), document_revision_ref: randomUUID(), title: 'agreement.pdf', source_sha256: 'abc', ordinal: 1,
+      tenant_id: TENANT, envelope_id: env.id, source_object_key: randomUUID(), title: 'agreement.pdf', source_sha256: 'abc', ordinal: 1,
     });
     const signers: Signer[] = [];
     for (let i = 1; i <= n; i++) {
@@ -358,7 +358,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Multi-signer — 
 
     async function build(list: R[], routing: 'PARALLEL' | 'SEQUENTIAL' = 'SEQUENTIAL', send = true): Promise<Built> {
       const env = await repo.createEnvelope({ tenant_id: TENANT, subject: 'Kinds', execution_mode: 'MULTI_SIGNATURE', created_by: ACTOR, routing_mode: routing });
-      const doc = await repo.addDocument({ tenant_id: TENANT, envelope_id: env.id, document_ref: randomUUID(), document_revision_ref: randomUUID(), title: 'k.pdf', source_sha256: 'abc', ordinal: 1 });
+      const doc = await repo.addDocument({ tenant_id: TENANT, envelope_id: env.id, source_object_key: randomUUID(), title: 'k.pdf', source_sha256: 'abc', ordinal: 1 });
       const ids: string[] = [];
       const fields: Record<string, string> = {};
       for (const [i, r] of list.entries()) {

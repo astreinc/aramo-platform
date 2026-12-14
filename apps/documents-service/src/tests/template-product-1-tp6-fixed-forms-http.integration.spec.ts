@@ -5,7 +5,8 @@ import type { AddressInfo } from 'node:net';
 
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import { ARAMO_POSTGRES_TEST_IMAGE, resolveIdentityMigrations, resolveEntitlementMigrations } from '@aramo/common';
-import { signEsignServiceRequest, signTemplateBodyDigest } from '@aramo/documents-contracts';
+import { signEsignServiceRequest } from '@aramo/documents-contracts';
+import { ORG_BRANDING_READER, type OrgBrandingReader } from '@aramo/template-fill';
 import { ObjectStorageService } from '@aramo/object-storage';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { ValidationPipe, type INestApplication } from '@nestjs/common';
@@ -17,6 +18,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AppModule } from '../app/app.module.js';
 
 import { withInProcessOrgBranding } from './helpers/in-process-org-branding.js';
+import { signFillOverContract } from './helpers/sign-fill-over-contract.js';
 import { ensureWriteFreezeTenant } from './write-freeze-tenant.js';
 
 // TEMPLATE-PRODUCT-1 (Implementation Directive v1.0 LOCKED) §7.4 — an Aramo fixed form in Aramo
@@ -24,9 +26,12 @@ import { ensureWriteFreezeTenant } from './write-freeze-tenant.js';
 //   - a published fixed form tagged `sign` is listed (template_kind FIXED_FORM, its roles and
 //     the variables of its prefilled text fields); one the tenant hid is not, nor is one tagged
 //     only `ats`;
-//   - "Use" (render) freezes the stored official PDF — the prefilled organization value printed
-//     on it — as a Document + FROZEN DocumentRevision pinned to the exact version, idempotent on
-//     the key; only the signer fields go back to Sign (field_definitions, by role).
+//   - "Use" prints the prefilled organization value on the stored official PDF of the exact
+//     version; only the signer fields go back to Sign (field_definitions, by role).
+// Documents Amendment A2 (LOCKED) — documents-service hands the form out through the read-only
+// approved-template contract (A2-1) and Aramo Sign prints and keeps the PDF itself (A2-3 / A2-4):
+// the preview / "Use" cases run exactly that (helpers/sign-fill-over-contract.ts) and assert that
+// nothing is written to the `documents` tables or bucket (the former freeze + replay assertions).
 // (Adoption refused and the repository rules: libs/documents TP-6 integration spec.)
 // Object storage is an in-memory store. Skipped unless ARAMO_RUN_INTEGRATION=1.
 const ROOT = resolve(__dirname, '../../../..');
@@ -66,9 +71,10 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('TEMPLATE-PRODUCT-
     const text = await res.text();
     return { status: res.status, body: text.length > 0 ? (JSON.parse(text) as Record<string, unknown>) : {} };
   }
-  function post(op: 'preview' | 'render', template: string, body: unknown, extra: Record<string, string> = {}) {
-    const q = new URLSearchParams({ tenant_id: TENANT, body_sha256: signTemplateBodyDigest(body), ...extra });
-    return call('POST', `${PATH}/${template}/${op}?${q.toString()}`, body);
+  // A2-3 — Sign's own preview / "Use" over the approved-template contract (was POST …/:id/preview|render).
+  const sign = signFillOverContract({ baseUrl: () => url(''), secret: SECRET, branding: () => module.get<OrgBrandingReader>(ORG_BRANDING_READER, { strict: false }) });
+  function post(op: 'preview' | 'render', template: string, body: { values?: Record<string, string>; created_by?: string }) {
+    return op === 'preview' ? sign.preview(TENANT, template, body.values ?? {}) : sign.render(TENANT, template, body.values ?? {}, body.created_by ?? SENDER);
   }
 
   async function fixedType(id: string, key: string, products: string[]): Promise<void> {
@@ -208,7 +214,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('TEMPLATE-PRODUCT-
       routing_mode: 'SEQUENTIAL',
       document_type: { id: I9, key: 'TP6_FORM_I9' },
     });
-    expect(items[0]?.['variables']).toEqual([{ key: 'organization.name', label: expect.any(String), group: expect.any(String), source: 'ORGANIZATION', value: 'Nimbus Leasing' }]);
+    // A2-5 — keys and classification only; Sign fills the value from the organization-branding contract.
+    expect(items[0]?.['variables']).toEqual([{ key: 'organization.name', label: expect.any(String), group: expect.any(String), source: 'ORGANIZATION', value: null }]);
     expect(items.some((i) => i['template_id'] === w4.template)).toBe(false);
 
     await db.query(
@@ -228,9 +235,9 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('TEMPLATE-PRODUCT-
     expect((res.body['signing'] as { roles: unknown[] }).roles).toHaveLength(2);
   });
 
-  it('"Use" freezes the stored PDF (prefilled value printed) pinned to the exact version, idempotent on the key', async () => {
-    const body = { values: {}, created_by: SENDER, client_id: null };
-    const res = await post('render', i9.template, body, { idempotency_key: 'tp6-render-0001' });
+  it('"Use" prints the prefilled value on the stored PDF of the exact version; nothing is written to Documents', async () => {
+    const body = { values: {}, created_by: SENDER };
+    const res = await post('render', i9.template, body);
     expect(res.status).toBe(201);
     expect(res.body).toMatchObject({ template_id: i9.template, template_version_id: i9.version, signature_fields: [], template_kind: 'FIXED_FORM' });
     expect((res.body['field_definitions'] as Array<{ field_key: string; signer_role: string }>).map((f) => `${f.field_key}:${f.signer_role}`)).toEqual([
@@ -238,23 +245,25 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('TEMPLATE-PRODUCT-
       'employee_date:employee',
       'employer_sig:employer',
     ]);
-    const rev = await db.query(
-      `SELECT r.status, r.template_version_id::text AS v, r.content_sha256, r.render_manifest, d.document_type_id::text AS t, d.execution_mode
-         FROM documents."DocumentRevision" r JOIN documents."Document" d ON d.id = r.document_id WHERE r.id = $1`,
-      [res.body['document_revision_ref']],
-    );
-    expect(rev.rows[0]).toMatchObject({ status: 'FROZEN', v: i9.version, t: I9, execution_mode: 'MULTI_SIGNATURE' });
-    expect(rev.rows[0].render_manifest.fixed_form).toMatchObject({ template_id: i9.template, source_sha256: sourceSha, prefilled_keys: ['organization.name'] });
-    // The frozen bytes are the official PDF with the value printed (not the untouched source).
-    const frozen = [...objects.entries()].find(([k]) => k.startsWith(`documents/${TENANT}/`))?.[1];
-    expect(frozen).toBeDefined();
-    expect(createHash('sha256').update(frozen!).digest('hex')).toBe(rev.rows[0].content_sha256);
-    expect(rev.rows[0].content_sha256).not.toBe(sourceSha);
-    expect((await PDFDocument.load(frozen!)).getPageCount()).toBe(1);
+    // A2-1 — the contract handed out the stored official PDF of the exact version (sha-verified), its
+    // type and the field map (the prefilled field names organization.name).
+    const approved = await sign.approvedRaw(TENANT, i9.template);
+    expect(approved.status).toBe(200);
+    expect(approved.body).toMatchObject({ template_id: i9.template, template_version_id: i9.version, details: { template_kind: 'FIXED_FORM', document_type: { id: I9 }, fixed_form: { pdf_sha256: sourceSha } } });
+    expect((approved.body['details'] as { field_definitions: Array<{ binding_key: string | null }> }).field_definitions.map((f) => f.binding_key).filter((k) => k !== null)).toEqual(['organization.name']);
+    // Sign's bytes are the official PDF with the value printed (not the untouched source).
+    const pdf = res.body['pdf'] as Buffer;
+    expect(createHash('sha256').update(pdf).digest('hex')).toBe(res.body['source_sha256']);
+    expect(res.body['source_sha256']).not.toBe(sourceSha);
+    expect((await PDFDocument.load(pdf)).getPageCount()).toBe(1);
+    // A2-4 — nothing in the documents schema or bucket (was a FROZEN revision of a MULTI_SIGNATURE Document).
+    expect((await db.query(`SELECT count(*)::int AS n FROM documents."Document"`)).rows[0].n).toBe(0);
+    expect([...objects.keys()].filter((k) => k.startsWith(`documents/${TENANT}/`) && k.includes('/rendered/'))).toEqual([]);
 
-    const again = await post('render', i9.template, body, { idempotency_key: 'tp6-render-0001' });
+    // The same "Use" gives the same bytes (was: a replay returned the same frozen revision).
+    const again = await post('render', i9.template, body);
     expect(again.status).toBe(201);
-    expect(again.body['document_revision_ref']).toBe(res.body['document_revision_ref']);
+    expect(again.body['source_sha256']).toBe(res.body['source_sha256']);
   });
 
   // FIELD-PARITY-1 P1-4 — the S2S render carries each signer field's Sign settings to sign-service.
@@ -269,7 +278,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('TEMPLATE-PRODUCT-
       { field_key: 'answer_no', field_type: 'CHECKBOX', role: 'employee', label: 'No', group_key: 'answer', group_rule: 'SELECT_ONE', min_selected: 1 },
       { field_key: 'employee_name', field_type: 'SIGNER_NAME', role: 'employee', name_mode: 'SIGNER_ENTERED' },
     ]);
-    const res = await post('render', withSettings.template, { values: {}, created_by: SENDER, client_id: null }, { idempotency_key: 'fp1-render-0001' });
+    const res = await post('render', withSettings.template, { values: {}, created_by: SENDER });
     expect(res.status).toBe(201);
     const defs = res.body['field_definitions'] as Array<Record<string, unknown>>;
     expect(defs.map((d) => d['field_key'])).toEqual(['employee_sig', 'employee_date', 'employer_sig', 'answer_yes', 'answer_no', 'employee_name']);

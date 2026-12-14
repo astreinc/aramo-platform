@@ -74,6 +74,28 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign S-1 — enve
     expect(by.get(signEnv)).toMatchObject({ source_application: 'aramo-sign', installation_id: null, origin_actor_kind: 'USER', created_by: ACTOR });
   });
 
+  // Documents Amendment A3-3 — the cut-over order on a database that already holds CORE_REF rows:
+  // the NOT VALID owned-only check (20261214180000) lets the existing row stay, refuses a new CORE_REF
+  // row, lets the A3-6 copy job's conversion UPDATE through, and VALIDATE then holds.
+  it('A3-3 cut-over: an existing CORE_REF row survives the migration until the copy job converts it', async () => {
+    const atsDoc = await db.query(`SELECT id FROM "sign"."EnvelopeDocument" WHERE envelope_id = $1 AND source_mode = 'CORE_REF'`, [atsEnv]);
+    expect(atsDoc.rowCount).toBe(1);
+    await expect(
+      db.query(
+        `INSERT INTO "sign"."EnvelopeDocument" (id, tenant_id, envelope_id, source_mode, document_ref, document_revision_ref, title, ordinal, source_sha256)
+         VALUES ($1,$2,$3,'CORE_REF',$4,$5,'RTR 2',1,'abc')`,
+        [randomUUID(), TENANT, atsEnv, randomUUID(), randomUUID()],
+      ),
+    ).rejects.toThrow(/EnvelopeDocument_owned_only_check/);
+    await expect(db.query(`ALTER TABLE "sign"."EnvelopeDocument" VALIDATE CONSTRAINT "EnvelopeDocument_owned_only_check"`)).rejects.toThrow(/owned_only_check/);
+    const id = atsDoc.rows[0].id as string;
+    await db.query(
+      `UPDATE "sign"."EnvelopeDocument" SET source_mode = 'OWNED', source_object_key = $2, content_type = 'application/pdf', byte_size = 3 WHERE id = $1`,
+      [id, `tenants/${TENANT}/envelopes/${atsEnv}/source/${id}`],
+    );
+    await db.query(`ALTER TABLE "sign"."EnvelopeDocument" VALIDATE CONSTRAINT "EnvelopeDocument_owned_only_check"`);
+  });
+
   it('refuses an unknown actor kind and a malformed application key', async () => {
     await expect(db.query(`UPDATE "sign"."SignatureEnvelope" SET origin_actor_kind = 'ROBOT' WHERE id = $1`, [signEnv])).rejects.toThrow(/origin_actor_kind_check/);
     await expect(db.query(`UPDATE "sign"."SignatureEnvelope" SET source_application = 'Bad Key!' WHERE id = $1`, [signEnv])).rejects.toThrow(/source_application_check/);

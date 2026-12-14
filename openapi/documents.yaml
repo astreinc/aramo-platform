@@ -43,157 +43,6 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/DocumentType'
-  /v1/documents:
-    post:
-      operationId: createDocument
-      summary: Create a document.
-      description: |
-        Creates a canonical document (status DRAFT) with optional business
-        associations. Supports the canonical idempotency pattern via the
-        optional `Idempotency-Key` header. Requires `document:create`.
-      parameters:
-        - name: Idempotency-Key
-          in: header
-          required: false
-          description: Optional idempotency key. A replay with a different body is a 409.
-          schema:
-            type: string
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CreateDocumentRequest'
-      responses:
-        '201':
-          description: The created (or idempotently replayed) document.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Document'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '409':
-          $ref: '#/components/responses/Conflict'
-    get:
-      operationId: listDocuments
-      summary: List documents for the tenant.
-      description: Returns the tenant's documents, newest first. Requires `document:read`.
-      responses:
-        '200':
-          description: The list of documents.
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/Document'
-  /v1/documents/{id}:
-    get:
-      operationId: getDocument
-      summary: Get a document by id.
-      description: Returns a tenant-scoped document. A cross-tenant id is a 404. Requires `document:read`.
-      parameters:
-        - $ref: '#/components/parameters/DocumentId'
-      responses:
-        '200':
-          description: The document.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Document'
-        '404':
-          $ref: '#/components/responses/NotFound'
-  /v1/documents/{id}/prepare:
-    post:
-      operationId: prepareDocument
-      summary: Prepare a document (DRAFT to PREPARED).
-      description: |
-        Transitions a DRAFT document to PREPARED. A no-op on an already-PREPARED
-        document. Any other source state is a 409. Requires `document:create`.
-      parameters:
-        - $ref: '#/components/parameters/DocumentId'
-      responses:
-        '200':
-          description: The prepared document.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Document'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-  /v1/documents/{id}/associations:
-    post:
-      operationId: addDocumentAssociation
-      summary: Associate a document with a business resource.
-      description: Adds a controlled-vocabulary association. Requires `document:create`.
-      parameters:
-        - $ref: '#/components/parameters/DocumentId'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CreateAssociationRequest'
-      responses:
-        '201':
-          description: The created association.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/DocumentAssociation'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '404':
-          $ref: '#/components/responses/NotFound'
-  /v1/documents/{id}/events:
-    get:
-      operationId: listDocumentEvents
-      summary: List a document's append-only lifecycle events.
-      description: Returns the document's events in chronological order. Requires `document:read`.
-      parameters:
-        - $ref: '#/components/parameters/DocumentId'
-      responses:
-        '200':
-          description: The document's events.
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/DocumentEvent'
-        '404':
-          $ref: '#/components/responses/NotFound'
-  /v1/documents/{id}/artifacts:
-    get:
-      operationId: listDocumentArtifacts
-      summary: List a document's artifacts (optionally filtered to a specific role).
-      description: >
-        Returns the document's stored artifacts. Requires `document:read`. The optional
-        `role` query filter resolves a SPECIFIC artifact role (e.g. EXECUTED vs
-        EXECUTION_CERTIFICATE) rather than the undifferentiated collection.
-      parameters:
-        - $ref: '#/components/parameters/DocumentId'
-        - name: role
-          in: query
-          required: false
-          description: Filter to a single artifact role.
-          schema:
-            type: string
-            enum: [TEMPLATE_SOURCE, SOURCE_UPLOAD, RENDERED_UNSIGNED, EXECUTED, EXECUTION_CERTIFICATE, PREVIEW, ATTACHMENT]
-      responses:
-        '200':
-          description: The document's artifacts.
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/DocumentArtifact'
-        '404':
-          $ref: '#/components/responses/NotFound'
   /v1/document-templates:
     post:
       operationId: createDocumentTemplate
@@ -956,256 +805,6 @@ paths:
                   $ref: '#/components/schemas/TemplateFieldDefinition'
         '404':
           $ref: '#/components/responses/NotFound'
-  /v1/document-requirements:
-    post:
-      operationId: createDocumentRequirement
-      summary: Create a document requirement.
-      description: Creates an UNSATISFIED requirement bound to a business resource. Requires `document_requirement:manage`.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CreateRequirementRequest'
-      responses:
-        '201':
-          description: The created requirement.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/DocumentRequirement'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-    get:
-      operationId: listDocumentRequirements
-      summary: List document requirements (optionally filtered by resource).
-      description: Requires `document_requirement:read`.
-      parameters:
-        - name: resource_type
-          in: query
-          required: false
-          schema:
-            type: string
-        - name: resource_id
-          in: query
-          required: false
-          schema:
-            type: string
-            format: uuid
-      responses:
-        '200':
-          description: The requirements.
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/DocumentRequirement'
-  /v1/document-requirements/{id}/check:
-    get:
-      operationId: checkDocumentRequirement
-      summary: Read a requirement's satisfaction verdict.
-      description: |
-        Read-only verdict, determined INDEPENDENTLY of any business transition.
-        Requires `document_requirement:read`.
-      parameters:
-        - $ref: '#/components/parameters/DocumentId'
-      responses:
-        '200':
-          description: The verdict.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/RequirementVerdict'
-        '404':
-          $ref: '#/components/responses/NotFound'
-  /v1/document-requirements/{id}/satisfy:
-    post:
-      operationId: satisfyDocumentRequirement
-      summary: Satisfy a requirement by linking a document.
-      description: Requires `document_requirement:manage`.
-      parameters:
-        - $ref: '#/components/parameters/DocumentId'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/SatisfyRequirementRequest'
-      responses:
-        '200':
-          description: The satisfied requirement.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/DocumentRequirement'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-  /v1/document-requirements/{id}/waive:
-    post:
-      operationId: waiveDocumentRequirement
-      summary: Waive a requirement.
-      description: The waiver authority. Requires `document_requirement:manage`.
-      parameters:
-        - $ref: '#/components/parameters/DocumentId'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/WaiveRequirementRequest'
-      responses:
-        '200':
-          description: The waived requirement.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/DocumentRequirement'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-  /v1/document-packets:
-    post:
-      operationId: createDocumentPacket
-      summary: Create a document packet (a grouping of documents).
-      description: A packet groups documents; it does not own their business state. Requires `document:create`.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CreatePacketRequest'
-      responses:
-        '201':
-          description: The created packet.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/DocumentPacket'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-    get:
-      operationId: listDocumentPackets
-      summary: List document packets for the tenant.
-      description: Requires `document:read`.
-      responses:
-        '200':
-          description: The packets with their items.
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/DocumentPacket'
-  /v1/document-packets/{id}:
-    get:
-      operationId: getDocumentPacket
-      summary: Get a document packet with its items.
-      description: Requires `document:read`.
-      parameters:
-        - $ref: '#/components/parameters/DocumentId'
-      responses:
-        '200':
-          description: The packet.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/DocumentPacket'
-        '404':
-          $ref: '#/components/responses/NotFound'
-  /v1/document-packets/{id}/items:
-    post:
-      operationId: addDocumentPacketItem
-      summary: Add a document to a packet.
-      description: Requires `document:create`.
-      parameters:
-        - $ref: '#/components/parameters/DocumentId'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/AddPacketItemRequest'
-      responses:
-        '201':
-          description: The created packet item.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/DocumentPacketItem'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '404':
-          $ref: '#/components/responses/NotFound'
-  /v1/documents/revisions/{id}/source:
-    get:
-      operationId: getRevisionSource
-      summary: Source PDF bytes (base64) for a frozen revision — pulled by sign-service for executed-document production and the signer document view (DOC-4).
-      description: >
-        Service-to-service read callable ONLY by sign-service (ES-2). Every request carries
-        `X-Aramo-Esign-S2S-Timestamp` (unix seconds) and `X-Aramo-Esign-S2S-Signature`:
-        base64 HMAC-SHA256, keyed by the shared E-Sign secret, over the newline-joined
-        canonical string `aramo-sign-s2s-v1`, the upper-case method, the exact request path,
-        the normalized query (pairs sorted by key, each component percent-encoded, joined by
-        `&`; a repeated key is rejected) and the timestamp. The tag domain-separates it from
-        the lifecycle-webhook signature. Core verifies it in constant time within ±300s. It
-        authenticates the caller only; it is not a signer authorization. Residual: an
-        identical captured request is replayable inside the window (no nonce store).
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema:
-            type: string
-            format: uuid
-        - name: tenant_id
-          in: query
-          required: true
-          schema:
-            type: string
-            format: uuid
-        - name: X-Aramo-Esign-S2S-Timestamp
-          in: header
-          required: true
-          description: Unix epoch seconds when the request was signed. Rejected if outside ±300s of now.
-          schema:
-            type: string
-        - name: X-Aramo-Esign-S2S-Signature
-          in: header
-          required: true
-          description: base64(HMAC-SHA256(secret, canonical aramo-sign-s2s-v1 string)).
-          schema:
-            type: string
-      responses:
-        '200':
-          description: The base64 source PDF.
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [revision_id, source_base64]
-                properties:
-                  revision_id: { type: string, format: uuid }
-                  source_base64: { type: string }
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          description: Missing, malformed, stale or invalid sign-service request signature (AUTH_REQUIRED).
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '503':
-          description: sign-service request authentication is not configured (ESIGN_SERVICE_AUTH_UNAVAILABLE); fails closed.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
   /v1/documents/esign/templates:
     get:
       operationId: listSignTemplates
@@ -1215,9 +814,13 @@ paths:
         signed scheme as getRevisionSource). For each configurable document type, the template
         the tenant's explicit choice resolves to (client → tenant → Aramo default, current
         version only; ADR-0034 D6). Product tags are recorded, not enforced (D9). Each variable
-        reports whether the tenant profile supplies it (ORGANIZATION) or the sender fills it
-        (SENDER). The request carries no user scope: sign-service checks the caller's session
-        (document_template:read) before calling.
+        reports its catalog classification: ORGANIZATION (the tenant profile supplies it when on
+        record) or SENDER (the sender fills it); Documents Amendment A2-5 — `value` is always null
+        here: Aramo Sign fills the organization values from org-service's organization-branding
+        contract. The request carries no user scope: sign-service checks the caller's session
+        (document_template:read) before calling. (Amendment A2-6: the former preview and render
+        operations are removed — Sign gets its chosen template through getApprovedTemplate and fills,
+        renders and stores the document itself.)
       parameters:
         - name: tenant_id
           in: query
@@ -1242,98 +845,6 @@ paths:
           $ref: '#/components/responses/EsignS2sUnauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
-        '503':
-          $ref: '#/components/responses/EsignS2sUnavailable'
-  /v1/documents/esign/templates/{id}/preview:
-    post:
-      operationId: previewSignTemplate
-      summary: Tenant-branded preview of the resolved template (DOC-TEMPLATE-LIB-1 T-5).
-      description: >
-        Service-to-service, sign-service only (aramo-sign-s2s-v1). The body is bound by the
-        signed `body_sha256` query parameter (sha256 hex of the key-sorted canonical JSON
-        body). Renders the template's current version with the tenant's organization values,
-        the sender's values and samples for the rest. Writes nothing.
-      parameters:
-        - $ref: '#/components/parameters/TemplateIdPath'
-        - name: tenant_id
-          in: query
-          required: true
-          schema: { type: string, format: uuid }
-        - $ref: '#/components/parameters/EsignS2sBodyDigest'
-        - $ref: '#/components/parameters/EsignS2sTimestamp'
-        - $ref: '#/components/parameters/EsignS2sSignature'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/SignTemplatePreviewRequest'
-      responses:
-        '200':
-          description: The preview.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/SignTemplatePreviewResponse'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/EsignS2sUnauthorized'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '422':
-          $ref: '#/components/responses/UnprocessableEntity'
-        '503':
-          $ref: '#/components/responses/EsignS2sUnavailable'
-  /v1/documents/esign/templates/{id}/render:
-    post:
-      operationId: renderSignTemplate
-      summary: Render the resolved template into a frozen Document revision for an Aramo Sign envelope (DOC-TEMPLATE-LIB-1 T-5).
-      description: >
-        Service-to-service, sign-service only (aramo-sign-s2s-v1); the body is bound by the
-        signed `body_sha256`. The first Sign-initiated Documents write — performed by apps/ats-service
-        (sign-service never writes the documents schema). Binds the tenant-profile values and
-        the sender's values (every talent / requisition / client / recruiter variable is
-        sender-filled), applies the tenant letterhead to an Aramo default, creates a Document
-        and a FROZEN DocumentRevision pinned to the exact template_version_id, and returns the
-        CORE_REF document_revision_ref. Idempotent on `idempotency_key`: the same key and body
-        return the same revision; the same key with another body is 409.
-      parameters:
-        - $ref: '#/components/parameters/TemplateIdPath'
-        - name: tenant_id
-          in: query
-          required: true
-          schema: { type: string, format: uuid }
-        - name: idempotency_key
-          in: query
-          required: true
-          schema: { type: string, pattern: '^[A-Za-z0-9_-]{8,128}$' }
-        - $ref: '#/components/parameters/EsignS2sBodyDigest'
-        - $ref: '#/components/parameters/EsignS2sTimestamp'
-        - $ref: '#/components/parameters/EsignS2sSignature'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/SignTemplateRenderRequest'
-      responses:
-        '201':
-          description: The frozen revision.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/SignTemplateRenderResponse'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/EsignS2sUnauthorized'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '422':
-          $ref: '#/components/responses/UnprocessableEntity'
         '503':
           $ref: '#/components/responses/EsignS2sUnavailable'
   /v1/documents/esign/templates/library:
@@ -2003,11 +1514,15 @@ paths:
         existing `aramo-sign-s2s-v1` signature. A caller reads only templates tagged for its own
         product. The JSON body is bound by the signed `body_sha256` query parameter. documents-service
         resolves the approved version (client selection → tenant selection → grandfathered Aramo
-        default, unchanged) and, when `letterhead` is true, builds the letterhead exactly as the send
-        path always did (an Aramo default: the tenant's current profile logo, read through org-service
-        and captured into a per-render asset created by `actor_id`; a tenant template: its frozen
-        logo). It never receives product data and fills nothing; the product fills, renders and
-        stores the document itself.
+        default, unchanged) — or, Documents Amendment A2-1, the caller's chosen `template_id` (one the
+        product's template list offers now; `document_type_id` may then be null) — and, when
+        `letterhead` is true, the letterhead (an Aramo default: the tenant's current profile logo,
+        read through org-service; a tenant template: its frozen logo). A2-2 — the call is READ-ONLY:
+        the logo bytes are returned without storing them (no per-render asset, no object). The answer
+        carries `details`: the template kind, its document type, the version's field definitions, the
+        type's variable catalog (labels, groups, samples, SENDER / ORGANIZATION classification) and,
+        for an Aramo fixed form, the official PDF bytes. It never receives product data and fills
+        nothing; the product fills, renders and stores the document itself.
       parameters:
         - name: body_sha256
           in: query
@@ -2036,6 +1551,12 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '401':
           description: Missing, malformed, stale or invalid signature, or a body that does not match body_sha256 (AUTH_REQUIRED).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: TEMPLATE_NOT_FOUND (A2-1 — the chosen template is not one the product's list offers now).
           content:
             application/json:
               schema:
@@ -2110,75 +1631,54 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-  /v1/integrations/sign/events:
-    post:
-      operationId: receiveEsignLifecycleEvent
-      summary: Canonical E-Sign → Core lifecycle-event webhook receiver (Independent-Digital-Signature-Platform Directive §9).
+  /internal/documents/document-types/{id}:
+    get:
+      operationId: getDocumentTypeRef
+      security: []
+      summary: The key and name of a document type, by id — private network only (Amendment A3-1).
       description: >
-        Consumer-owned, authenticated receiver for GENERIC E-Sign lifecycle events. The E-Sign
-        platform delivers each event with two headers: `X-Aramo-Esign-Timestamp` (unix seconds)
-        and `X-Aramo-Esign-Signature` (base64 HMAC-SHA256 over the string `{timestamp}.{raw
-        request body}`, keyed by the shared webhook secret). Core verifies the signature and a
-        bounded timestamp window (±300s) before processing, then interprets the event
-        idempotently (dedup by `event_id`). Delivery is at-least-once; a 2xx is returned ONLY
-        after durable acceptance. This is the canonical (and only) E-Sign → Core callback; the
-        transitional `/v1/documents/esign-writeback` HTTP endpoint was retired in ES-2.
+        Same authentication as the approved-template operation (no body). The ATS stores a document's
+        type key and name with the document (ats_documents, no foreign key into documents); a write that
+        only carries a document_type_id learns them here. By id, as the old foreign key accepted any
+        existing id. Read-only.
       parameters:
-        - name: X-Aramo-Esign-Timestamp
-          in: header
+        - name: id
+          in: path
           required: true
-          description: Unix epoch seconds when the event was signed. Rejected if outside ±300s of now.
           schema:
             type: string
-        - name: X-Aramo-Esign-Signature
-          in: header
-          required: true
-          description: base64(HMAC-SHA256(secret, "{timestamp}.{raw body}")).
-          schema:
-            type: string
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [event_id, event_type, event_version, occurred_at, tenant_id, envelope_id, correlation_id]
-              properties:
-                event_id: { type: string, description: Stable across every delivery retry (the durable outbox row id). }
-                event_type: { type: string, description: 'Generic signing fact, e.g. sign.envelope.executed.v1.' }
-                event_version: { type: integer }
-                occurred_at: { type: string, format: date-time }
-                tenant_id: { type: string, format: uuid }
-                envelope_id: { type: string, format: uuid }
-                correlation_id: { type: string }
-                artifact_refs:
-                  type: object
-                  description: Identifier-only references (no bytes/PII).
-                  properties:
-                    executed_document_ids:
-                      type: array
-                      items: { type: string, format: uuid }
-                    has_certificate: { type: boolean }
+            format: uuid
       responses:
         '200':
-          description: Event durably accepted (or acknowledged-and-ignored for a non-completion event).
+          description: The document type's id, key and name (Cache-Control no-store).
           content:
             application/json:
               schema:
-                type: object
-                required: [received]
-                properties:
-                  received: { type: boolean }
-                  event_id: { type: string }
-                  ignored: { type: boolean }
+                $ref: '#/components/schemas/DocumentTypeRef'
         '400':
-          $ref: '#/components/responses/BadRequest'
+          description: id is not a uuid (VALIDATION_ERROR).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '401':
-          description: Missing, stale, or invalid signature.
-        '422':
-          $ref: '#/components/responses/BadRequest'
+          description: Missing, malformed, stale or invalid signature (AUTH_REQUIRED).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: DOCUMENT_TYPE_NOT_FOUND — no document type has this id.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '503':
-          description: Webhook verification is not provisioned (signing secret unset).
+          description: DOCUMENTS_SERVICE_UNAVAILABLE or ESIGN_SERVICE_AUTH_UNAVAILABLE — request authentication is not configured.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 components:
   parameters:
     DocumentId:
@@ -2287,6 +1787,19 @@ components:
           schema:
             $ref: '#/components/schemas/ErrorResponse'
   schemas:
+    DocumentTypeRef:
+      type: object
+      additionalProperties: false
+      required: [id, key, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        key:
+          type: string
+          minLength: 1
+        name:
+          type: string
     # Documents-Service Amendment A1-2 (LOCKED) — the approved-template contract.
     ApprovedTemplateRequest:
       type: object
@@ -2294,11 +1807,12 @@ components:
       required: [tenant_id, document_type_id, product, client_id, letterhead, actor_id]
       properties:
         tenant_id: { type: string, format: uuid }
-        document_type_id: { type: string, format: uuid }
+        document_type_id: { type: [string, 'null'], format: uuid, description: 'Null only together with template_id (A2-1).' }
         product: { type: string, enum: [ats, sign] }
         client_id: { type: [string, 'null'], format: uuid }
         letterhead: { type: boolean }
-        actor_id: { type: [string, 'null'], format: uuid, description: 'Required when letterhead is true (the creator of a per-render captured logo asset).' }
+        actor_id: { type: [string, 'null'], format: uuid, description: 'Required when letterhead is true (the acting user; A2-2: nothing is created on their behalf).' }
+        template_id: { type: string, format: uuid, description: 'A2-1 — the chosen ACTIVE template for the product; absent ⇒ the automatic per-type choice.' }
     ApprovedTemplate:
       type: object
       additionalProperties: false
@@ -2325,6 +1839,93 @@ components:
                 image_base64: { type: string }
                 image_format: { type: string, enum: [PNG, JPG] }
                 image_sha256: { type: string, pattern: '^[0-9a-f]{64}$' }
+        details:
+          $ref: '#/components/schemas/ApprovedTemplateDetails'
+    # Documents Amendment A2-1 — the version's details (documents-service always answers them).
+    ApprovedTemplateDetails:
+      type: object
+      additionalProperties: false
+      required: [template_kind, document_type, variable_catalog, unresolvable_keys, field_definitions, fixed_form]
+      properties:
+        template_kind: { type: string, enum: [EDITABLE, FIXED_FORM] }
+        document_type:
+          type: object
+          additionalProperties: false
+          required: [id, key, name]
+          properties:
+            id: { type: string, format: uuid }
+            key: { type: string }
+            name: { type: string }
+        variable_catalog:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [key, label, group, sample, classification]
+            properties:
+              key: { type: string }
+              label: { type: string }
+              group: { type: string }
+              sample: { type: string }
+              classification: { type: string, enum: [SENDER, ORGANIZATION] }
+        unresolvable_keys:
+          type: array
+          items: { type: string }
+        field_definitions:
+          type: array
+          description: The version's TemplateFieldDefinition rows (ordinal order; null geometry for a field placed in the text).
+          items:
+            type: object
+            additionalProperties: false
+            required: [field_key, field_type, binding_key, signer_role, required, ordinal, page_number, x, y, width, height, label, group_key, group_rule, min_selected, name_mode, tooltip, placeholder, read_only, sender_filled, validation, font_size, data_name, options, condition]
+            properties:
+              field_key: { type: string }
+              field_type: { type: string }
+              binding_key: { type: [string, 'null'], description: 'A fixed form''s prefilled text field: the catalog variable it prints.' }
+              signer_role: { type: [string, 'null'] }
+              required: { type: boolean }
+              ordinal: { type: integer }
+              page_number: { type: [integer, 'null'] }
+              x: { type: [number, 'null'] }
+              y: { type: [number, 'null'] }
+              width: { type: [number, 'null'] }
+              height: { type: [number, 'null'] }
+              # FIELD-PARITY-1 P1-3 / P1-4 / P3 §6.2 — the field's Sign settings (NULL / false = not set).
+              label: { type: [string, 'null'] }
+              group_key: { type: [string, 'null'] }
+              group_rule: { type: [string, 'null'], enum: [SELECT_ONE, SELECT_ANY, null] }
+              min_selected: { type: [integer, 'null'] }
+              name_mode: { type: [string, 'null'], enum: [SIGNER_PROFILE, SIGNER_ENTERED, null] }
+              tooltip: { type: [string, 'null'] }
+              placeholder: { type: [string, 'null'] }
+              read_only: { type: boolean }
+              sender_filled: { type: boolean }
+              validation: { type: [string, 'null'], enum: [email, phone, us_zip, number_range, date_range, max_length, null] }
+              font_size: { type: [integer, 'null'] }
+              data_name: { type: [string, 'null'] }
+              options:
+                oneOf:
+                  - $ref: '#/components/schemas/FieldOptions'
+                  - type: 'null'
+              condition:
+                oneOf:
+                  - $ref: '#/components/schemas/FieldCondition'
+                  - type: 'null'
+                description: FIELD-PARITY-2 B-2 — "show only when"; null = always shown.
+        fixed_form:
+          oneOf:
+            - type: 'null'
+            - type: object
+              additionalProperties: false
+              required: [title, pdf_base64, pdf_sha256, signing]
+              properties:
+                title: { type: string }
+                pdf_base64: { type: string }
+                pdf_sha256: { type: string, pattern: '^[0-9a-f]{64}$' }
+                signing:
+                  oneOf:
+                    - $ref: '#/components/schemas/SignTemplateSigning'
+                    - type: 'null'
     TemplateVersionProvenance:
       type: object
       additionalProperties: false
@@ -2506,44 +2107,6 @@ components:
         category:
           type: [string, 'null']
           description: TEMPLATE-PRODUCT-1 §4.1 — gallery grouping.
-    Document:
-      type: object
-      description: The canonical business document aggregate.
-      required:
-        - id
-        - tenant_id
-        - document_type_id
-        - title
-        - status
-        - execution_mode
-        - source_kind
-      properties:
-        id:
-          type: string
-          format: uuid
-        tenant_id:
-          type: string
-          format: uuid
-        document_type_id:
-          type: string
-          format: uuid
-        title:
-          type: string
-        status:
-          type: string
-          enum: [DRAFT, PREPARED, EXECUTION_PENDING, EXECUTED, VOIDED, EXPIRED, ARCHIVED]
-        execution_mode:
-          type: string
-          enum: [NO_SIGNATURE, ACKNOWLEDGEMENT, SINGLE_SIGNATURE, MULTI_SIGNATURE]
-        source_kind:
-          type: string
-          enum: [TEMPLATE_GENERATED, UPLOADED, EXTERNAL_IMPORT]
-        current_revision_id:
-          type: [string, 'null']
-          format: uuid
-        prepared_at:
-          type: [string, 'null']
-          format: date-time
     CreateDocumentTypeRequest:
       type: object
       required:
@@ -2566,115 +2129,6 @@ components:
           type: string
           enum: [NO_SIGNATURE, ACKNOWLEDGEMENT, SINGLE_SIGNATURE, MULTI_SIGNATURE]
         retention_class:
-          type: string
-    CreateDocumentRequest:
-      type: object
-      required:
-        - document_type_id
-        - title
-        - execution_mode
-        - source_kind
-      properties:
-        document_type_id:
-          type: string
-          format: uuid
-        title:
-          type: string
-        execution_mode:
-          type: string
-          enum: [NO_SIGNATURE, ACKNOWLEDGEMENT, SINGLE_SIGNATURE, MULTI_SIGNATURE]
-        source_kind:
-          type: string
-          enum: [TEMPLATE_GENERATED, UPLOADED, EXTERNAL_IMPORT]
-        associations:
-          type: array
-          items:
-            $ref: '#/components/schemas/CreateAssociationRequest'
-    CreateAssociationRequest:
-      type: object
-      required:
-        - resource_type
-        - resource_id
-        - relationship
-      properties:
-        resource_type:
-          type: string
-          enum: [TALENT, REQUISITION, COMPANY, SUBMITTAL, OFFER, PLACEMENT, PURCHASE_ORDER, TENANT_ORGANIZATION, CONTACT]
-        resource_id:
-          type: string
-          format: uuid
-        relationship:
-          type: string
-          enum: [SUBJECT, REGARDING, CLIENT, SUPPORTS, OWNER, ISSUER, COUNTERPARTY]
-    DocumentAssociation:
-      type: object
-      description: A polymorphic link from a document to a business resource.
-      required:
-        - id
-        - document_id
-        - resource_type
-        - resource_id
-        - relationship
-      properties:
-        id:
-          type: string
-          format: uuid
-        document_id:
-          type: string
-          format: uuid
-        resource_type:
-          type: string
-        resource_id:
-          type: string
-          format: uuid
-        relationship:
-          type: string
-    DocumentEvent:
-      type: object
-      description: An append-only document lifecycle event.
-      required:
-        - id
-        - document_id
-        - event_type
-        - actor_type
-        - occurred_at
-      properties:
-        id:
-          type: string
-          format: uuid
-        document_id:
-          type: string
-          format: uuid
-        event_type:
-          type: string
-        actor_type:
-          type: string
-          enum: [USER, SYSTEM]
-        occurred_at:
-          type: string
-          format: date-time
-    DocumentArtifact:
-      type: object
-      description: An immutable stored document artifact.
-      required:
-        - id
-        - revision_id
-        - document_id
-        - artifact_role
-        - sha256
-      properties:
-        id:
-          type: string
-          format: uuid
-        revision_id:
-          type: string
-          format: uuid
-        document_id:
-          type: string
-          format: uuid
-        artifact_role:
-          type: string
-        sha256:
           type: string
     DocumentTemplate:
       type: object
@@ -2850,6 +2304,11 @@ components:
         source_artifact_id:
           type: [string, 'null']
           format: uuid
+          description: Legacy pointer (A3-2); never written. See source_template_asset_id.
+        source_template_asset_id:
+          type: [string, 'null']
+          format: uuid
+          description: The UPLOADED_PDF source, a SOURCE_PDF template asset in the documents bucket (A3-2).
         activated_at:
           type: [string, 'null']
           format: date-time
@@ -3432,110 +2891,6 @@ components:
             - $ref: '#/components/schemas/FieldCondition'
             - type: 'null'
           description: FIELD-PARITY-2 B-2 — "show only when"; null = always shown.
-    DocumentRequirement:
-      type: object
-      description: The generic requirement bridge (R12). Satisfaction is independent of business transitions.
-      required:
-        - id
-        - tenant_id
-        - document_type_id
-        - resource_type
-        - resource_id
-        - status
-      properties:
-        id:
-          type: string
-          format: uuid
-        tenant_id:
-          type: string
-          format: uuid
-        document_type_id:
-          type: string
-          format: uuid
-        resource_type:
-          type: string
-        resource_id:
-          type: string
-          format: uuid
-        relationship:
-          type: [string, 'null']
-        status:
-          type: string
-          enum: [UNSATISFIED, SATISFIED, WAIVED]
-        satisfied_by_document_id:
-          type: [string, 'null']
-          format: uuid
-    RequirementVerdict:
-      type: object
-      description: A read-only requirement satisfaction verdict.
-      required:
-        - requirement_id
-        - satisfied
-        - status
-      properties:
-        requirement_id:
-          type: string
-          format: uuid
-        satisfied:
-          type: boolean
-        status:
-          type: string
-          enum: [UNSATISFIED, SATISFIED, WAIVED]
-        satisfied_by_document_id:
-          type: [string, 'null']
-          format: uuid
-    DocumentPacket:
-      type: object
-      description: A grouping of documents into one logical business package (DOC-2).
-      required:
-        - id
-        - tenant_id
-        - packet_type
-        - title
-        - status
-      properties:
-        id:
-          type: string
-          format: uuid
-        tenant_id:
-          type: string
-          format: uuid
-        packet_type:
-          type: string
-        title:
-          type: string
-        status:
-          type: string
-          enum: [OPEN, COMPLETED, CANCELLED]
-        completed_at:
-          type: [string, 'null']
-          format: date-time
-        items:
-          type: array
-          items:
-            $ref: '#/components/schemas/DocumentPacketItem'
-    DocumentPacketItem:
-      type: object
-      description: A document's membership in a packet (grouping only).
-      required:
-        - id
-        - packet_id
-        - document_id
-        - sequence
-      properties:
-        id:
-          type: string
-          format: uuid
-        packet_id:
-          type: string
-          format: uuid
-        document_id:
-          type: string
-          format: uuid
-        sequence:
-          type: integer
-        required:
-          type: boolean
     CreateTemplateRequest:
       type: object
       required:
@@ -3569,9 +2924,10 @@ components:
         binding_schema:
           type: object
           additionalProperties: true
-        source_artifact_id:
+        source_template_asset_id:
           type: string
           format: uuid
+          description: One of the tenant's SOURCE_PDF template assets (A3-2; replaces source_artifact_id).
     AddFieldRequest:
       type: object
       required:
@@ -3668,61 +3024,6 @@ components:
             - $ref: '#/components/schemas/FieldCondition'
             - type: 'null'
           description: FIELD-PARITY-2 B-2 — "show only when"; null = always shown.
-    CreateRequirementRequest:
-      type: object
-      required:
-        - document_type_id
-        - resource_type
-        - resource_id
-      properties:
-        document_type_id:
-          type: string
-          format: uuid
-        resource_type:
-          type: string
-        resource_id:
-          type: string
-          format: uuid
-        relationship:
-          type: string
-    SatisfyRequirementRequest:
-      type: object
-      required:
-        - document_id
-      properties:
-        document_id:
-          type: string
-          format: uuid
-    WaiveRequirementRequest:
-      type: object
-      required:
-        - reason
-      properties:
-        reason:
-          type: string
-    CreatePacketRequest:
-      type: object
-      required:
-        - packet_type
-        - title
-      properties:
-        packet_type:
-          type: string
-        title:
-          type: string
-    AddPacketItemRequest:
-      type: object
-      required:
-        - document_id
-        - sequence
-      properties:
-        document_id:
-          type: string
-          format: uuid
-        sequence:
-          type: integer
-        required:
-          type: boolean
     SignTemplateGalleryItem:
       type: object
       description: An Aramo default tagged sign, as the Sign gallery lists it (TEMPLATE-PRODUCT-1 §8.5).
@@ -3880,169 +3181,3 @@ components:
             properties:
               document_type_id: { type: string, format: uuid }
               reason: { type: string }
-    SignTemplatePreviewRequest:
-      type: object
-      additionalProperties: false
-      properties:
-        values:
-          type: object
-          additionalProperties: { type: string }
-        include_pdf:
-          type: boolean
-          description: FIXED-PREVIEW-1 A1-1 — an editable template also returns pdf_base64 (rendered as "Use" would, sample values for blanks; nothing written). A fixed form always returns it.
-    SignTemplatePreviewResponse:
-      type: object
-      additionalProperties: false
-      required: [template_id, version_id, version_number, title, blocks, html, letterhead, variables, signing]
-      properties:
-        template_id: { type: string, format: uuid }
-        version_id: { type: string, format: uuid }
-        version_number: { type: integer }
-        title: { type: string }
-        blocks:
-          type: array
-          items:
-            type: object
-            additionalProperties: false
-            required: [type, text]
-            properties:
-              type: { type: string }
-              text: { type: string }
-        html:
-          type: [string, 'null']
-          description: Allowlisted html (rtr-html-v1 content) with values substituted; null for block content.
-        letterhead:
-          type: object
-          additionalProperties: false
-          required: [organization_name, logo_available]
-          properties:
-            organization_name: { type: [string, 'null'] }
-            logo_available: { type: boolean }
-        variables:
-          type: array
-          items:
-            $ref: '#/components/schemas/SignTemplateVariable'
-        template_kind:
-          type: string
-          enum: [EDITABLE, FIXED_FORM]
-          description: TEMPLATE-PRODUCT-1 §7.4 — FIXED_FORM marks an Aramo fixed form (official PDF, fields by role); absent for an editable template.
-        signing:
-          oneOf:
-            - $ref: '#/components/schemas/SignTemplateSigning'
-            - type: 'null'
-        pdf_base64:
-          type: [string, 'null']
-          description: FIXED-PREVIEW-1 FP-1 — an Aramo fixed form's official PDF (base64) with the values known so far printed on it; null or absent for an editable template.
-    SignTemplateRenderRequest:
-      type: object
-      additionalProperties: false
-      required: [values, created_by]
-      properties:
-        values:
-          type: object
-          additionalProperties: { type: string }
-        created_by: { type: string, format: uuid }
-        client_id: { type: [string, 'null'], format: uuid }
-    SignTemplateSignatureField:
-      type: object
-      additionalProperties: false
-      description: >
-        A renderer-drawn placement. Without signing roles — SIGNATURE and SIGN_DATE of the single block, no role_key.
-        With roles (M-A6 §3.3) — SIGNATURE, SIGNER_NAME (printed name, filled by Sign) and SIGN_DATE per SIGNER role,
-        each with its role_key.
-      required: [field_type, page_number, x, y, width, height]
-      properties:
-        role_key: { type: string }
-        field_type:
-          type: string
-          enum: [SIGNATURE, SIGNER_NAME, SIGN_DATE]
-        page_number: { type: integer, description: 0-based }
-        x: { type: number }
-        y: { type: number }
-        width: { type: number }
-        height: { type: number }
-    SignTemplateRenderResponse:
-      type: object
-      additionalProperties: false
-      required: [document_id, document_revision_ref, source_sha256, byte_size, title, template_id, template_version_id, version_number, signature_fields, field_definitions, signing]
-      properties:
-        document_id: { type: string, format: uuid }
-        document_revision_ref: { type: string, format: uuid }
-        source_sha256: { type: string }
-        byte_size: { type: integer }
-        title: { type: string }
-        template_id: { type: string, format: uuid }
-        template_version_id: { type: string, format: uuid }
-        version_number: { type: integer }
-        signature_fields:
-          type: array
-          items:
-            $ref: '#/components/schemas/SignTemplateSignatureField'
-        field_definitions:
-          type: array
-          items:
-            type: object
-            additionalProperties: false
-            required: [field_key, field_type, signer_role, required, page_number, x, y, width, height]
-            properties:
-              field_key: { type: string }
-              field_type: { type: string }
-              signer_role: { type: [string, 'null'] }
-              required: { type: boolean }
-              page_number: { type: [integer, 'null'] }
-              x: { type: [number, 'null'] }
-              y: { type: [number, 'null'] }
-              width: { type: [number, 'null'] }
-              height: { type: [number, 'null'] }
-              # FIELD-PARITY-1 P1-3 / P1-4 — the field's Sign settings, carried onto the envelope field (ADD, optional).
-              label: { type: [string, 'null'] }
-              group_key: { type: [string, 'null'] }
-              group_rule: { type: [string, 'null'], enum: [SELECT_ONE, SELECT_ANY, null] }
-              min_selected: { type: [integer, 'null'] }
-              name_mode: { type: [string, 'null'], enum: [SIGNER_PROFILE, SIGNER_ENTERED, null] }
-              # FIELD-PARITY-1 P3 §6.2 — the other settings (NULL / false = not set).
-              tooltip: { type: [string, 'null'] }
-              placeholder: { type: [string, 'null'] }
-              read_only: { type: boolean }
-              sender_filled: { type: boolean }
-              validation: { type: [string, 'null'], enum: [email, phone, us_zip, number_range, date_range, max_length, null] }
-              font_size: { type: [integer, 'null'] }
-              data_name: { type: [string, 'null'] }
-              options:
-                oneOf:
-                  - $ref: '#/components/schemas/FieldOptions'
-                  - type: 'null'
-              condition:
-                oneOf:
-                  - $ref: '#/components/schemas/FieldCondition'
-                  - type: 'null'
-                description: FIELD-PARITY-2 B-2 — "show only when"; null = always shown.
-          description: >-
-            The version's field rows with their settings. TEMPLATE-FIELDS-1 F-10 — for an editable rtr-html-v3 template the
-            rows of the fields placed in the text carry the positions THIS render recorded (`inline_fields`); a row the
-            render did not place fails the request (422 DOCUMENT_RENDER_FAILED, details.reason field_not_placed).
-        inline_fields:
-          type: array
-          description: >-
-            TEMPLATE-FIELDS-1 F-10 / F-18 — where this render drew each field placed in the text (0-based page, PDF points,
-            bottom-left origin), from the frozen revision's render_manifest.inline_fields (covered by its manifest hash).
-            Absent when the template has none.
-          items:
-            type: object
-            additionalProperties: false
-            required: [field_key, page_number, x, y, width, height]
-            properties:
-              field_key: { type: string }
-              page_number: { type: integer }
-              x: { type: number }
-              y: { type: number }
-              width: { type: number }
-              height: { type: number }
-        template_kind:
-          type: string
-          enum: [EDITABLE, FIXED_FORM]
-          description: TEMPLATE-PRODUCT-1 §7.4 — FIXED_FORM marks an Aramo fixed form (official PDF, fields by role); absent for an editable template.
-        signing:
-          oneOf:
-            - $ref: '#/components/schemas/SignTemplateSigning'
-            - type: 'null'

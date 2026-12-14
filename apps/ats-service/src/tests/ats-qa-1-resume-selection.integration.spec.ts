@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
-import { ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
+import { ARAMO_POSTGRES_TEST_IMAGE, resolveDocumentsWithAtsDocumentsMigrations } from '@aramo/common';
 import type { AuthContextType } from '@aramo/auth';
 import { Client } from 'pg';
 import { PipelineController, PipelinePrismaService, PipelineRepository } from '@aramo/pipeline';
@@ -62,8 +62,11 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       const url = container.getConnectionUri();
       const setup = new Client({ connectionString: url });
       await setup.connect();
-      // Whole-file apply (pg multi-statement is dollar-quote + comment safe).
-      for (const lib of ['libs/documents', 'libs/talent-evidence', 'libs/pipeline']) {
+      // Whole-file apply (pg multi-statement is dollar-quote + comment safe). Documents
+      // Amendment A3-1 — documents + the ATS's own document tables (ats_documents, where the
+      // résumé reads join) come from the ONE shared set.
+      for (const p of resolveDocumentsWithAtsDocumentsMigrations(ROOT)) await setup.query(readFileSync(p, 'utf8'));
+      for (const lib of ['libs/talent-evidence', 'libs/pipeline']) {
         for (const p of migrationFiles(lib)) await setup.query(readFileSync(p, 'utf8'));
       }
       await setup.end();

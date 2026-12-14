@@ -152,7 +152,46 @@ export function isSignSourceKey(key: string): boolean {
   return SOURCE_KEY.test(key);
 }
 
+// Documents Amendment A4-3 / D-2 — a pre-A2 Sign template render that never became an envelope
+// (made and never sent) has no envelope to live under. The cut-over copies its PDF into the Sign
+// bucket, tenant first like every Sign key, under the legacy document and artifact ids it already
+// had: tenants/<tenant>/legacy-renders/<legacy_document_id>/<artifact_id>. The archive row
+// (sign."LegacyRenderRecord", legacy_table DocumentArtifact) references the key.
+const LEGACY_RENDER_KEY = /^tenants\/[0-9a-f-]{36}\/legacy-renders\/[0-9a-f-]{36}\/[0-9a-f-]{36}$/i;
+
+export function signLegacyRenderKey(tenant_id: string, legacy_document_id: string, artifact_id: string): string {
+  assertUuid('tenant_id', tenant_id);
+  assertUuid('legacy_document_id', legacy_document_id);
+  assertUuid('artifact_id', artifact_id);
+  return `${SIGN_ARTIFACT_KEY_ROOT}${tenant_id}/legacy-renders/${legacy_document_id}/${artifact_id}`;
+}
+
+/** True only for a never-enveloped legacy render key (Documents Amendment A4-3). */
+export function isSignLegacyRenderKey(key: string): boolean {
+  return LEGACY_RENDER_KEY.test(key);
+}
+
 /** True for any key in the Sign bucket layout (reads route to the Sign bucket). */
 export function isSignBucketKey(key: string): boolean {
   return key.startsWith(SIGN_ARTIFACT_KEY_ROOT);
+}
+
+// Documents Amendment A3-3 / A3-6 — the copy job's key mapping (pure). Before A3 an OWNED source
+// could live in the platform document bucket under `esign/source/<tenant>/<envelope>/<object_id>`.
+// The copy job copies each such object into the Sign bucket at the Sign source key of the SAME
+// object id and updates the row's source_object_key. After the cut-over Sign never reads the
+// platform bucket: a legacy key is refused (EsignObjectStorageDocumentAdapter).
+export const LEGACY_PLATFORM_SOURCE_PREFIX = 'esign/source/';
+const LEGACY_SOURCE_KEY = /^esign\/source\/([0-9a-f-]{36})\/([0-9a-f-]{36})\/([0-9a-f-]{36})$/i;
+
+/** True for a pre-A3 source key in the platform bucket (`esign/source/…`). */
+export function isLegacyPlatformSourceKey(key: string): boolean {
+  return key.startsWith(LEGACY_PLATFORM_SOURCE_PREFIX);
+}
+
+/** The Sign-bucket key a legacy `esign/source/<tenant>/<envelope>/<object_id>` key is copied to. Throws on any other shape. */
+export function legacySourceKeyToSignKey(key: string): string {
+  const m = LEGACY_SOURCE_KEY.exec(key);
+  if (m === null) throw new Error('not a legacy esign/source/<tenant>/<envelope>/<object_id> key');
+  return signSourceKey(m[1] as string, m[2] as string, m[3] as string);
 }

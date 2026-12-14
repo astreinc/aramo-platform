@@ -7,7 +7,7 @@ import express from 'express';
 import { Test } from '@nestjs/testing';
 import type { INestApplication } from '@nestjs/common';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
-import { ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
+import { ARAMO_POSTGRES_TEST_IMAGE, resolveAtsDocumentsMigrations } from '@aramo/common';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
@@ -15,10 +15,12 @@ import {
   DocumentIdempotencyService,
   DocumentExecutedWriteBackService,
   PrismaService as DocumentsPrismaService,
+  RIGHT_TO_REPRESENT_DOCUMENT_TYPE,
   type DocumentStoragePort,
-} from '@aramo/documents';
+} from '@aramo/ats-documents';
+import { SignatureRoutingRepository } from '@aramo/signature-routing';
 
-import { EsignEventsController } from '../integrations/sign/esign-events.controller.js';
+import { SignPublicWebhookController } from '../integrations/sign/sign-public-webhook.controller.js';
 import { EsignWriteBackOrchestrator, EsignExecutedArtifactsClient } from '../documents/esign-writeback.js';
 import { EsignPurgeRecorder } from '../documents/esign-purge.js';
 import { EsignSigningEndedRecorder } from '../documents/esign-signing-ended.js';
@@ -27,18 +29,20 @@ import { makeDocumentReadinessGate, rtrPolicyStub } from './helpers/rtr-readines
 
 // OC-6 — the RTR readiness END-TO-END proof through the REAL signed-webhook path.
 //
-// Envelope COMPLETED (generic event) → HMAC+timestamp-signed webhook → the REAL
-// EsignEventsController receiver (POST /v1/integrations/sign/events, HMAC verified
-// with the STRICT production window) → EsignWriteBackOrchestrator (in-process) →
+// Envelope COMPLETED (public-v1 event) → HMAC+timestamp-signed webhook → the REAL
+// SignPublicWebhookController receiver (POST /v1/integrations/sign/webhooks, HMAC verified
+// with the ATS subscription secret and the STRICT production window; Documents Amendment
+// A3-4 — the tenant and document come from the ATS routing record) →
+// EsignWriteBackOrchestrator (in-process) →
 // DocumentExecutedWriteBackService.storeExecuted (real SHA-256 validation + the real
 // documents schema) → canonical Document = EXECUTED → the REAL DocumentReadinessGate
 // becomes satisfied. The test NEVER calls writeBackEnvelope directly — it POSTs the
 // signed webhook, exactly as the E-Sign delivery worker would.
 //
-// Only the two ALREADY-CONTRACT-COVERED boundaries are stubbed: the executed-artifact
-// PULL (sign-consumer Pact) and the object-storage port. SHA-256 values are kept
+// Only the ALREADY-CONTRACT-COVERED boundaries are stubbed: the executed-artifact
+// PULL (ats-sign-public-api Pact), the routing lookup and the object-storage port. SHA-256 values are kept
 // internally consistent so storeExecuted exercises its real hash-integrity path.
-// The webhook event is GENERIC E-Sign vocabulary — no RTR/Offer semantics in it.
+// The webhook event is the documented public payload — no RTR/Offer semantics in it.
 
 const ROOT = resolve(__dirname, '../../../..');
 const mig = (p: string): string => resolve(ROOT, p);
@@ -46,7 +50,11 @@ const MIGRATIONS = [
   'libs/documents/prisma/migrations/20260921180000_init_documents_model/migration.sql',
   'libs/documents/prisma/migrations/20260922130000_doc2_templates_rendering_requirements/migration.sql',
   'libs/documents/prisma/migrations/20260923170000_doc5_seed_rtr_document_type/migration.sql',
-].map(mig);
+]
+  .map(mig)
+  // Documents Amendment A3-1 — the ATS's own document tables (ats_documents) + their consent
+  // prerequisites, from the ONE shared set.
+  .concat(resolveAtsDocumentsMigrations(ROOT));
 
 // The DOC-5-seeded RIGHT_TO_REPRESENT SYSTEM DocumentType (fixed id + key).
 const RTR_TYPE_ID = 'd0c50005-0000-7000-8000-000000000001';
@@ -83,7 +91,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
     const executedSha = sha256Hex(executedBytes);
     const certSha = sha256Hex(certBytes);
 
-    const savedSecret = process.env['SIGN_WEBHOOK_SIGNING_SECRET'];
+    const savedSecret = process.env['SIGN_EVENTS_SUBSCRIPTION_SECRET'];
 
     beforeAll(async () => {
       container = await new PostgreSqlContainer(ARAMO_POSTGRES_TEST_IMAGE).start();
@@ -100,17 +108,17 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       // client-submittal-policy (the gate's rtrPolicyStub below), NOT a DocumentRequirement
       // row; the executed doc is associated to REQUISITION only.
       await sql.query(
-        `INSERT INTO documents."Document" (id, tenant_id, document_type_id, title, status, execution_mode, source_kind, created_by, prepared_at)
-         VALUES ($1,$2,$3,'Right to Represent','PREPARED','SINGLE_SIGNATURE','TEMPLATE_GENERATED',$4, now())`,
-        [DOC_ID, TENANT, RTR_TYPE_ID, ACTOR],
+        `INSERT INTO ats_documents."Document" (id, tenant_id, document_type_id, document_type_key, document_type_name, title, status, execution_mode, source_kind, created_by, prepared_at)
+         VALUES ($1,$2,$3,$5,$6,'Right to Represent','PREPARED','SINGLE_SIGNATURE','TEMPLATE_GENERATED',$4, now())`,
+        [DOC_ID, TENANT, RTR_TYPE_ID, ACTOR, RIGHT_TO_REPRESENT_DOCUMENT_TYPE.key, RIGHT_TO_REPRESENT_DOCUMENT_TYPE.name],
       );
       await sql.query(
-        `INSERT INTO documents."DocumentRevision" (id, tenant_id, document_id, revision_number, mime_type, byte_size, status, created_by, frozen_at)
+        `INSERT INTO ats_documents."DocumentRevision" (id, tenant_id, document_id, revision_number, mime_type, byte_size, status, created_by, frozen_at)
          VALUES ($1,$2,$3,1,'application/pdf',100,'FROZEN',$4, now())`,
         [REV_ID, TENANT, DOC_ID, ACTOR],
       );
       await sql.query(
-        `INSERT INTO documents."DocumentAssociation" (id, tenant_id, document_id, resource_type, resource_id, relationship, created_by)
+        `INSERT INTO ats_documents."DocumentAssociation" (id, tenant_id, document_id, resource_type, resource_id, relationship, created_by)
          VALUES ($1,$2,$3,'TALENT',$4,'SUBJECT',$5), ($6,$2,$3,'REQUISITION',$7,'REGARDING',$5)`,
         [randomUUID(), TENANT, DOC_ID, TALENT, ACTOR, randomUUID(), REQUISITION],
       );
@@ -121,8 +129,6 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
           documents: [
             {
               envelope_document_id: ENVELOPE_DOC_ID,
-              document_ref: DOC_ID,
-              document_revision_ref: REV_ID,
               executed_sha256: executedSha,
               byte_size: executedBytes.byteLength,
               executed_base64: executedBytes.toString('base64'),
@@ -155,7 +161,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       );
 
       const moduleRef = await Test.createTestingModule({
-        controllers: [EsignEventsController],
+        controllers: [SignPublicWebhookController],
         providers: [
           EsignWriteBackOrchestrator,
           { provide: EsignExecutedArtifactsClient, useValue: stubClient },
@@ -164,19 +170,27 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
           { provide: EsignSigningEndedRecorder, useValue: signingEnded },
           // Retention and Purge directive (ebd41d99) W11 — purge facts (not exercised here).
           { provide: EsignPurgeRecorder, useValue: { record: async () => 'unrouted' } },
+          // A3-4 — the ATS's own routing record for the envelope (the RTR send recorded it).
+          {
+            provide: SignatureRoutingRepository,
+            useValue: {
+              findRouteByEnvelope: async (_p: string, envelope_id: string) =>
+                envelope_id === ENVELOPE_ID ? { tenant_id: TENANT, document_id: DOC_ID, document_revision_id: REV_ID } : null,
+            },
+          },
         ],
       }).compile();
 
       app = moduleRef.createNestApplication();
       // Mirror apps/ats-service/src/main.ts: the receiver reads the RAW signed bytes, so a
       // route-scoped raw parser is mounted BEFORE Nest's json parser.
-      app.use('/v1/integrations/sign/events', express.raw({ type: () => true }));
+      app.use('/v1/integrations/sign/webhooks', express.raw({ type: () => true }));
       await app.init();
       const server = await app.listen(0);
       const addr = server.address() as AddressInfo;
       baseUrl = `http://127.0.0.1:${addr.port}`;
 
-      process.env['SIGN_WEBHOOK_SIGNING_SECRET'] = WEBHOOK_SECRET;
+      process.env['SIGN_EVENTS_SUBSCRIPTION_SECRET'] = WEBHOOK_SECRET;
 
       // RTR required for both requisitions via the effective policy (stub); satisfaction
       // is still the REAL same-document executed-RTR predicate over the documents schema.
@@ -187,8 +201,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
     }, 180_000);
 
     afterAll(async () => {
-      if (savedSecret === undefined) delete process.env['SIGN_WEBHOOK_SIGNING_SECRET'];
-      else process.env['SIGN_WEBHOOK_SIGNING_SECRET'] = savedSecret;
+      if (savedSecret === undefined) delete process.env['SIGN_EVENTS_SUBSCRIPTION_SECRET'];
+      else process.env['SIGN_EVENTS_SUBSCRIPTION_SECRET'] = savedSecret;
       await app?.close();
       await docsPrisma?.$disconnect();
       await sql?.end();
@@ -204,20 +218,16 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       // (2) The GENERIC signed webhook (no RTR semantics), delivered to the REAL
       // receiver with the strict production HMAC+timestamp window.
       const event = {
-        event_id: randomUUID(),
-        event_type: 'sign.envelope.executed.v1',
-        event_version: 1,
+        id: randomUUID(),
+        type: 'sign.envelope.executed.v1',
         occurred_at: new Date().toISOString(),
-        tenant_id: TENANT,
-        envelope_id: ENVELOPE_ID,
-        correlation_id: randomUUID(),
-        artifact_refs: { executed_document_ids: [ENVELOPE_DOC_ID], has_certificate: true },
+        data: { envelope_id: ENVELOPE_ID, executed_document_ids: [ENVELOPE_DOC_ID], has_certificate: true },
       };
       const rawBody = JSON.stringify(event);
       const ts = String(Math.floor(Date.now() / 1000));
       const sig = createHmac('sha256', WEBHOOK_SECRET).update(`${ts}.${rawBody}`).digest('base64');
 
-      const res = await fetch(`${baseUrl}/v1/integrations/sign/events`, {
+      const res = await fetch(`${baseUrl}/v1/integrations/sign/webhooks`, {
         method: 'POST',
         headers: { 'content-type': 'application/json', [TS_HEADER]: ts, [SIG_HEADER]: sig },
         body: rawBody,
@@ -248,19 +258,15 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
     // recorder (not the executed write-back) and is acknowledged.
     it('routes a signed sign.envelope.declined.v1 event to the ended-signing recorder', async () => {
       const event = {
-        event_id: randomUUID(),
-        event_type: 'sign.envelope.declined.v1',
-        event_version: 1,
+        id: randomUUID(),
+        type: 'sign.envelope.declined.v1',
         occurred_at: new Date().toISOString(),
-        tenant_id: TENANT,
-        envelope_id: ENVELOPE_ID,
-        correlation_id: randomUUID(),
-        artifact_refs: { executed_document_ids: [], has_certificate: false },
+        data: { envelope_id: ENVELOPE_ID },
       };
       const rawBody = JSON.stringify(event);
       const ts = String(Math.floor(Date.now() / 1000));
       const sig = createHmac('sha256', WEBHOOK_SECRET).update(`${ts}.${rawBody}`).digest('base64');
-      const res = await fetch(`${baseUrl}/v1/integrations/sign/events`, {
+      const res = await fetch(`${baseUrl}/v1/integrations/sign/webhooks`, {
         method: 'POST',
         headers: { 'content-type': 'application/json', [TS_HEADER]: ts, [SIG_HEADER]: sig },
         body: rawBody,
@@ -272,8 +278,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
     });
 
     it('rejects an unsigned webhook (auth is enforced, not bypassed by the E2E)', async () => {
-      const rawBody = JSON.stringify({ event_id: randomUUID(), event_type: 'sign.envelope.executed.v1', tenant_id: TENANT, envelope_id: ENVELOPE_ID });
-      const res = await fetch(`${baseUrl}/v1/integrations/sign/events`, {
+      const rawBody = JSON.stringify({ id: randomUUID(), type: 'sign.envelope.executed.v1', data: { envelope_id: ENVELOPE_ID } });
+      const res = await fetch(`${baseUrl}/v1/integrations/sign/webhooks`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: rawBody,
