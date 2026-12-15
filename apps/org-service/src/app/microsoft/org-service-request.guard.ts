@@ -25,6 +25,16 @@ import {
 //      without its keys — main.ts assertOrgS2sKeys).
 // /internal/ is never exposed by nginx (no location proxies it).
 
+/** The request property the guard sets to the VERIFIED caller (D-7(b) R-4: per-caller command policies). */
+export const ORG_S2S_VERIFIED_CALLER = 'orgS2sVerifiedCaller';
+
+/** The caller the guard verified on this request (throws if the guard did not run: a wiring defect). */
+export function verifiedOrgS2sCaller(req: Request): Exclude<OrgS2sCaller, 'org'> {
+  const c = (req as unknown as Record<string, unknown>)[ORG_S2S_VERIFIED_CALLER];
+  if (typeof c !== 'string' || c === 'org') throw new Error('organization S2S caller not verified on this request');
+  return c as Exclude<OrgS2sCaller, 'org'>;
+}
+
 function firstHeader(v: string | string[] | undefined): string | undefined {
   return Array.isArray(v) ? v[0] : v;
 }
@@ -55,7 +65,10 @@ export class OrgS2sRequestGuard implements CanActivate {
       keyFor: productKey,
       nowSec: Math.floor(Date.now() / 1000),
     });
-    if (verdict.ok) return true;
+    if (verdict.ok) {
+      (req as unknown as Record<string, unknown>)[ORG_S2S_VERIFIED_CALLER] = verdict.caller;
+      return true;
+    }
     this.logger.warn(`refused organization service request ${req.method} ${path}: ${verdict.reason}`);
     const status = orgS2sRefusalStatus(verdict.reason);
     if (status === 503) {

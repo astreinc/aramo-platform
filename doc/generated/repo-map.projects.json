@@ -1445,6 +1445,7 @@
       "NodeDnsAdapter",
       "ORG_ENTRY_PATH",
       "ORG_TEMPLATES_ENTRY_PATH",
+      "OrgIdentityCommandsService",
       "OrgIdentityReadsService",
       "OrganizationRegionService",
       "PENDING_LINK_TTL_MS",
@@ -1520,6 +1521,7 @@
       "stepUpOutstanding",
       "subdomainError",
       "withInProcessEffectiveAuthorization",
+      "withInProcessOrgIdentityCommands",
       "withInProcessOrgIdentityDirectory"
     ],
     "@aramo/identity-contracts": [
@@ -2077,12 +2079,17 @@
       "ORG_ACCOUNT_HOLDERS_PAGE_MAX",
       "ORG_ACCOUNT_HOLDERS_PATH",
       "ORG_AUDIT_EVENTS_PATH",
+      "ORG_AUDIT_EVENT_ALLOWLIST_VERSION",
+      "ORG_AUDIT_EVENT_TYPES_BY_CALLER_V1",
       "ORG_AUDIT_EVENT_TYPE_PREFIX",
       "ORG_AUTHORIZATION_ACTOR_KINDS",
       "ORG_AUTHORIZATION_CONSUMER_TYPES",
+      "ORG_COMMANDS_TIMEOUT_MS",
+      "ORG_COMMAND_UUID_RE",
       "ORG_DIRECTORY_TIMEOUT_MS",
       "ORG_EFFECTIVE_AUTHORIZATION_PATH",
       "ORG_EFFECTIVE_AUTHORIZATION_TIMEOUT_MS",
+      "ORG_IDENTITY_COMMANDS",
       "ORG_IDENTITY_DIRECTORY",
       "ORG_INTEGRATIONS_SCOPE",
       "ORG_MEMBERSHIP_PATH",
@@ -2093,6 +2100,8 @@
       "ORG_MICROSOFT_ENABLED_ENV",
       "ORG_MICROSOFT_READER_V1",
       "ORG_MICROSOFT_TOKEN_PATH",
+      "ORG_ROLES_REPLACE_CALLER_POLICY_V1",
+      "ORG_ROLES_REPLACE_PATH",
       "ORG_S2S_BODY_DIGEST_PARAM",
       "ORG_S2S_CALLERS",
       "ORG_S2S_CALLER_HEADER",
@@ -2104,6 +2113,13 @@
       "ORG_S2S_TIMESTAMP_HEADER",
       "ORG_S2S_TIMESTAMP_TOLERANCE_SEC",
       "ORG_SERVICE_URL_ENV",
+      "ORG_SIGN_CUSTOM_ROLES_PATH",
+      "ORG_SIGN_CUSTOM_ROLE_ASSIGN_PATH",
+      "ORG_SIGN_CUSTOM_ROLE_CREATE_PATH",
+      "ORG_SIGN_CUSTOM_ROLE_DELETE_PATH",
+      "ORG_SIGN_CUSTOM_ROLE_MEMBERS_PATH",
+      "ORG_SIGN_CUSTOM_ROLE_UNASSIGN_PATH",
+      "ORG_SIGN_CUSTOM_ROLE_UPDATE_PATH",
       "ORG_TEAMS_PATH",
       "ORG_TENANT_BRANDING_PATH",
       "ORG_TENANT_BY_ID_PATH",
@@ -2120,12 +2136,17 @@
       "ORG_UUID_RE",
       "ORG_VISIBILITY_MAX_DEPTH",
       "ORG_VISIBILITY_PATH",
+      "OrgCommandRefusedError",
+      "OrgCommandUnavailableError",
       "OrgDirectoryUnavailableError",
       "OrgEffectiveAuthorizationHttpClient",
+      "OrgIdentityCommandsHttpClient",
       "OrgIdentityDirectoryHttpClient",
       "SIGN_CLOUD_SHAREPOINT_FEATURE",
       "assertOrgS2sKeys",
       "buildOrgAuditEventRequest",
+      "buildOrgCommandGet",
+      "buildOrgCommandRequest",
       "buildOrgDirectoryGet",
       "buildOrgEffectiveAuthorizationRequest",
       "buildOrgMicrosoftConnectionRequest",
@@ -2142,7 +2163,15 @@
       "isOrgMembershipV1",
       "isOrgMicrosoftConnectionV1",
       "isOrgMicrosoftTokenResponseV1",
+      "isOrgRolesReplaceResultV1",
       "isOrgS2sCaller",
+      "isOrgSignCustomRoleAssignedV1",
+      "isOrgSignCustomRoleDeletedV1",
+      "isOrgSignCustomRoleMembersV1",
+      "isOrgSignCustomRoleResultV1",
+      "isOrgSignCustomRoleUnassignedV1",
+      "isOrgSignCustomRoleV1",
+      "isOrgSignCustomRolesV1",
       "isOrgTeamsV1",
       "isOrgTenantBrandingV1",
       "isOrgTenantSeatsV1",
@@ -2150,6 +2179,7 @@
       "isOrgTenantUserV1",
       "isOrgTenantUsersPageV1",
       "isOrgTenantV1",
+      "isOrgUserByEmailV1",
       "isOrgUserDisplayNameV1",
       "isOrgUserV1",
       "isOrgUsersBatchV1",
@@ -2157,12 +2187,15 @@
       "listAllOrgTenantUsers",
       "missingOrgS2sKeys",
       "normalizeOrgS2sQuery",
+      "orgAuditEventAllowed",
       "orgAuditEventRequestProblem",
       "orgEffectiveAuthorizationRequestProblem",
+      "orgRolesReplaceRequestProblem",
       "orgS2sBodyDigest",
       "orgS2sKey",
       "orgS2sRefusalStatus",
       "orgS2sRouteCallers",
+      "orgSignCustomRoleRequestProblem",
       "orgUsersBatchRequestProblem",
       "signOrgServiceRequest",
       "verifyOrgServiceRequest"
@@ -5692,6 +5725,12 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/org-service/src/tests/d7b-org-effective-authorization.spec.ts",
+        "project": "org-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/org-service/src/tests/d7b-org-identity-commands.integration.spec.ts",
         "project": "org-service",
         "status": "excluded"
       },
@@ -9401,6 +9440,12 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/org-service/src/tests/d7b-org-effective-authorization.integration.spec.ts",
+        "project": "org-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/org-service/src/tests/d7b-org-identity-commands.integration.spec.ts",
         "project": "org-service",
         "status": "excluded"
       },
@@ -13986,6 +14031,12 @@
       },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/org-service/src/tests/d7b-org-identity-commands.spec.ts",
+        "project": "org-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/org-service/src/tests/domain-verification-p3.integration.spec.ts",
         "project": "org-service",
         "status": "excluded"
@@ -15716,6 +15767,11 @@
         "status": "unscoped"
       },
       {
+        "from": "pact/consumers/org-identity-commands/src/org-identity-commands.consumer.test.ts",
+        "project": "org-identity-commands-pact",
+        "status": "unscoped"
+      },
+      {
         "from": "pact/consumers/org-identity-reads/src/org-identity-reads.consumer.test.ts",
         "project": "org-identity-reads-pact",
         "status": "unscoped"
@@ -15747,6 +15803,18 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/org-service/src/tests/d7b-org-effective-authorization.spec.ts",
+        "project": "org-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/org-service/src/tests/d7b-org-identity-commands.integration.spec.ts",
+        "project": "org-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/org-service/src/tests/d7b-org-identity-commands.spec.ts",
         "project": "org-service",
         "status": "excluded"
       },
@@ -15807,6 +15875,18 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/a2-sign-template-fill.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/d7b-sign-org-reads.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/helpers/org-directory-from.ts",
         "project": "sign-service",
         "status": "excluded"
       },
@@ -19971,6 +20051,13 @@
       "name": "org-effective-authorization-pact",
       "root": "pact/consumers/org-effective-authorization",
       "sourceRoot": "pact/consumers/org-effective-authorization/src",
+      "tags": ["pact-consumer"],
+      "targets": ["lint", "pact-test", "test"]
+    },
+    {
+      "name": "org-identity-commands-pact",
+      "root": "pact/consumers/org-identity-commands",
+      "sourceRoot": "pact/consumers/org-identity-commands/src",
       "tags": ["pact-consumer"],
       "targets": ["lint", "pact-test", "test"]
     },

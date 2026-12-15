@@ -138,7 +138,8 @@ describe('the route caller lists', () => {
       '/internal/org/microsoft/connection': ['sign'],
       '/internal/org/users/display-name': ['ats', 'sign'],
       '/internal/org/tenants/status': ['documents', 'ats'],
-      '/internal/org/audit-events': ['documents'],
+      // D-7(b) R-4 — ats joins the audit route (its own allowlist of event types).
+      '/internal/org/audit-events': ['documents', 'ats'],
       '/internal/org/tenants/branding': ['ats', 'sign', 'documents'],
       '/internal/ats/settings/audit-financials': ['org'],
       '/internal/org/authorization/effective': ['ats', 'auth', 'documents', 'platform', 'sign'],
@@ -155,6 +156,15 @@ describe('the route caller lists', () => {
       '/internal/org/teams': ['ats'],
       '/internal/org/me': ['ats'],
       '/internal/org/account-holders': ['platform'],
+      // D-7(b) (LOCKED) R-4 — the command contracts (S3a).
+      '/internal/org/roles/replace': ['sign'],
+      '/internal/org/sign-custom-roles': ['sign'],
+      '/internal/org/sign-custom-roles/members': ['sign'],
+      '/internal/org/sign-custom-roles/create': ['sign'],
+      '/internal/org/sign-custom-roles/update': ['sign'],
+      '/internal/org/sign-custom-roles/delete': ['sign'],
+      '/internal/org/sign-custom-roles/assign': ['sign'],
+      '/internal/org/sign-custom-roles/unassign': ['sign'],
     });
     expect(orgS2sRouteCallers(ORG_MICROSOFT_CONNECTION_PATH)).toEqual(['sign']);
   });

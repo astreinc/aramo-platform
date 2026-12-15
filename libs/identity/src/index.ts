@@ -348,3 +348,7 @@ export { TenantWriteFreezeInterceptor, type TenantLifecycleReader } from './lib/
 // ONLY, the in-process ORG_IDENTITY_DIRECTORY binding for specs that boot a non-org AppModule.
 export { OrgIdentityReadsService, isRosterCursor } from './lib/org-directory/org-identity-reads.service.js';
 export { withInProcessOrgIdentityDirectory } from './lib/org-directory/in-process-directory.testing.js';
+// D-7(b) (LOCKED) R-4 — the owner's command handler (org-service's command controllers) and the interim
+// in-process test binding of ORG_IDENTITY_COMMANDS (replaced by the S7 shared contract fake).
+export { OrgIdentityCommandsService } from './lib/org-commands/org-identity-commands.service.js';
+export { withInProcessOrgIdentityCommands } from './lib/org-commands/in-process-commands.testing.js';

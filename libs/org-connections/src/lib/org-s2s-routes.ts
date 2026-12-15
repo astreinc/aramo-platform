@@ -14,6 +14,16 @@ import {
   ORG_USERS_BATCH_PATH,
   ORG_VISIBILITY_PATH,
 } from './identity-directory-contract.js';
+import {
+  ORG_ROLES_REPLACE_PATH,
+  ORG_SIGN_CUSTOM_ROLE_ASSIGN_PATH,
+  ORG_SIGN_CUSTOM_ROLE_CREATE_PATH,
+  ORG_SIGN_CUSTOM_ROLE_DELETE_PATH,
+  ORG_SIGN_CUSTOM_ROLE_MEMBERS_PATH,
+  ORG_SIGN_CUSTOM_ROLE_UNASSIGN_PATH,
+  ORG_SIGN_CUSTOM_ROLE_UPDATE_PATH,
+  ORG_SIGN_CUSTOM_ROLES_PATH,
+} from './identity-commands-contract.js';
 import { ORG_MICROSOFT_CONNECTION_PATH, ORG_MICROSOFT_TOKEN_PATH } from './microsoft-contract.js';
 import { ORG_AUDIT_EVENTS_PATH, ORG_TENANT_STATUS_PATH, ORG_USER_DISPLAY_NAME_PATH } from './org-directory-contract.js';
 import type { OrgS2sCaller } from './org-s2s.js';
@@ -29,7 +39,9 @@ import { ORG_TENANT_BRANDING_PATH } from './tenant-branding-contract.js';
 //   users/display-name    ats-service RTR / offer recruiter name, sign-service Personal workspace label
 //   tenants/status        documents-service tenant checks and the write freeze; ats-service write freeze
 //                         (D-7(b) S2, as documents-service already does)
-//   audit-events          documents-service organization-visible template audit events
+//   audit-events          documents-service organization-visible template audit events; ats-service (D-7(b)
+//                         R-4: contact, tenant-setting and client-ownership events) — per-caller allowlist
+//                         ORG_AUDIT_EVENT_TYPES_BY_CALLER_V1
 //   tenants/branding      ats-service RTR, sign-service template fill-in, documents-service logo / previews
 //   ats settings read     org-service (the financials-audit precondition), verified by ats-service
 //   authorization         D-7(b) R-1: every service's JwtAuthGuard resolution (OrgEffectiveAuthorizationHttpClient)
@@ -41,12 +53,15 @@ import { ORG_TENANT_BRANDING_PATH } from './tenant-branding-contract.js';
 //                         (owner / admin checks, template authority), documents (Studio template authority);
 //                         tenant roster: ats (assignable pickers, roster validators), sign (in-app purchase);
 //                         seats: sign; visibility, teams, me: ats; account holders: platform (legal notice)
+//   D-7(b) R-4 commands   roles/replace: sign (subscribing-owner activation; per-caller change policy
+//                         ORG_ROLES_REPLACE_CALLER_POLICY_V1); sign-custom-roles (reads + create / update /
+//                         delete / assign / unassign): sign (the Sign workspace custom-role screens)
 export const ORG_S2S_ROUTE_CALLERS: Readonly<Record<string, readonly OrgS2sCaller[]>> = {
   [ORG_MICROSOFT_TOKEN_PATH]: ['sign'],
   [ORG_MICROSOFT_CONNECTION_PATH]: ['sign'],
   [ORG_USER_DISPLAY_NAME_PATH]: ['ats', 'sign'],
   [ORG_TENANT_STATUS_PATH]: ['documents', 'ats'],
-  [ORG_AUDIT_EVENTS_PATH]: ['documents'],
+  [ORG_AUDIT_EVENTS_PATH]: ['documents', 'ats'],
   [ORG_TENANT_BRANDING_PATH]: ['ats', 'sign', 'documents'],
   [ATS_AUDIT_FINANCIALS_PATH]: ['org'],
   [ORG_EFFECTIVE_AUTHORIZATION_PATH]: ['ats', 'auth', 'documents', 'platform', 'sign'],
@@ -62,6 +77,14 @@ export const ORG_S2S_ROUTE_CALLERS: Readonly<Record<string, readonly OrgS2sCalle
   [ORG_TEAMS_PATH]: ['ats'],
   [ORG_ME_PATH]: ['ats'],
   [ORG_ACCOUNT_HOLDERS_PATH]: ['platform'],
+  [ORG_ROLES_REPLACE_PATH]: ['sign'],
+  [ORG_SIGN_CUSTOM_ROLES_PATH]: ['sign'],
+  [ORG_SIGN_CUSTOM_ROLE_MEMBERS_PATH]: ['sign'],
+  [ORG_SIGN_CUSTOM_ROLE_CREATE_PATH]: ['sign'],
+  [ORG_SIGN_CUSTOM_ROLE_UPDATE_PATH]: ['sign'],
+  [ORG_SIGN_CUSTOM_ROLE_DELETE_PATH]: ['sign'],
+  [ORG_SIGN_CUSTOM_ROLE_ASSIGN_PATH]: ['sign'],
+  [ORG_SIGN_CUSTOM_ROLE_UNASSIGN_PATH]: ['sign'],
 };
 
 /** The callers a route takes (an unlisted path takes none). */

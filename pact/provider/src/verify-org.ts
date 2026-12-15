@@ -218,6 +218,25 @@ const DIR_TEAM_ID = '00000000-0000-7000-8000-0d1e00000031';
 const DIR_TEAM_OWNER_MEMBER_ID = '00000000-0000-7000-8000-0d1e00000041';
 const DIR_TEAM_REPORT_MEMBER_ID = '00000000-0000-7000-8000-0d1e00000042';
 const DIR_EDGE_ID = '00000000-0000-7000-8000-0d1e00000051';
+// Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-4 / S3a — consumers sign-service and
+// ats-service (pact/consumers/org-identity-commands) → the identity command contracts (POST roles/replace;
+// GET sign-custom-roles; POST sign-custom-roles/create; ats-service's POST audit-events under the widened
+// per-caller allowlist). Both join their existing pact files. RETURNED SHAPES REGISTERED HERE (engineering
+// law: a new route's returned shape is registered with its provider verifier): OrgRolesReplaceResultV1
+// { tenant_id, user_id, membership_id, before_role_keys[], role_keys[], changed } · OrgSignCustomRolesV1
+// { tenant_id, roles[] } · OrgSignCustomRoleMembersV1 { tenant_id, members[{ user_id, email, display_name,
+// role_keys[], custom_role_ids[] }] } · OrgSignCustomRoleResultV1 { tenant_id, role{ id, name, description,
+// scope_keys[], member_count, created_at, updated_at } } · { tenant_id, deleted } · { tenant_id, assigned }
+// · { tenant_id, unassigned }; 403 role_change_not_allowed / role_change_precondition_failed /
+// actor_lacks_member_manage, 404 membership_not_found, 503 actor_unresolvable. All from the identity
+// migrations listed above (no new migration). The custom-role manager's Sign scopes come from
+// pactAuthzResolver.grant() at the AuthorizationVersion the state records.
+const CMD_ADMIN_ID = '00000000-0000-7000-8000-0c0d00000001';
+const CMD_MANAGER_ID = '00000000-0000-7000-8000-0c0d00000002';
+const CMD_ADMIN_MEMBERSHIP_ID = '00000000-0000-7000-8000-0c0d00000011';
+const CMD_MANAGER_MEMBERSHIP_ID = '00000000-0000-7000-8000-0c0d00000012';
+const CMD_ADMIN_ROLE_LINK_ID = '00000000-0000-7000-8000-0c0d00000021';
+const CMD_TENANT_ADMIN_ROLE_ID = '00000000-0000-7000-8000-0c0d00000022';
 const AUTHZ_HOLDER_ID = '00000000-0000-7000-8000-0a2e00000001';
 const AUTHZ_MOVED_ID = '00000000-0000-7000-8000-0a2e00000002';
 const AUTHZ_UNRECORDED_ID = '00000000-0000-7000-8000-0a2e00000003';
@@ -616,6 +635,47 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
           await seedAtsWebTeamMembership(c, { id: DIR_TEAM_OWNER_MEMBER_ID, teamId: DIR_TEAM_ID, userId: DIR_OWNER_ID });
           await seedAtsWebTeamMembership(c, { id: DIR_TEAM_REPORT_MEMBER_ID, teamId: DIR_TEAM_ID, userId: DIR_REPORT_ID });
           await seedAtsWebManagementEdge(c, { id: DIR_EDGE_ID, managerUserId: DIR_OWNER_ID, reportUserId: DIR_REPORT_ID });
+        });
+      },
+
+      // ===============================================================
+      // D-7(b) (LOCKED) R-4 / S3a — org-identity-commands (sign-service). ats-service's audit-event
+      // write reuses 'an organization with branding and an owner exists'.
+      // ===============================================================
+      'a Sign organization admin who may become its owner exists': async () => {
+        await withClient(async (c) => {
+          await resetAllRows(c);
+          await seedAtsWebTenant(c);
+          await seedAtsWebUser(c, { id: CMD_ADMIN_ID, email: 'ada.command@astre.example', displayName: 'Ada Lovelace' });
+          await seedAtsWebMembership(c, { id: CMD_ADMIN_MEMBERSHIP_ID, userId: CMD_ADMIN_ID });
+          await c.query(
+            `INSERT INTO identity."Role" (id, key, is_active, updated_at) VALUES ($1, 'tenant_admin', true, NOW())
+             ON CONFLICT (key) DO UPDATE SET is_active = true`,
+            [CMD_TENANT_ADMIN_ROLE_ID],
+          );
+          await c.query(
+            `INSERT INTO identity."Role" (id, key, is_active, updated_at) VALUES ($1, 'tenant_owner', true, NOW())
+             ON CONFLICT (key) DO UPDATE SET is_active = true`,
+            [TENANT_OWNER_ROLE_ID],
+          );
+          const admin = await c.query<{ id: string }>(`SELECT id::text FROM identity."Role" WHERE key = 'tenant_admin'`);
+          await seedAtsWebMembershipRole(c, { id: CMD_ADMIN_ROLE_LINK_ID, membershipId: CMD_ADMIN_MEMBERSHIP_ID, roleId: admin.rows[0]?.id ?? CMD_TENANT_ADMIN_ROLE_ID });
+        });
+      },
+      'a Sign custom-role manager exists': async () => {
+        await withClient(async (c) => {
+          await resetAllRows(c);
+          await c.query('DELETE FROM identity."AuthorizationVersion" WHERE principal_id = $1', [CMD_MANAGER_ID]);
+          await seedAtsWebTenant(c);
+          await seedAtsWebUser(c, { id: CMD_MANAGER_ID, email: 'grace.command@astre.example', displayName: 'Grace Hopper' });
+          await seedAtsWebMembership(c, { id: CMD_MANAGER_MEMBERSHIP_ID, userId: CMD_MANAGER_ID });
+          // The manager's Sign scopes at the version on record (org-service resolves them; the body never carries them).
+          const version = pactAuthzResolver.grant(PACT_TENANT_ID, CMD_MANAGER_ID, ['sign:member:manage', 'sign:envelope:read']);
+          await c.query(
+            `INSERT INTO identity."AuthorizationVersion" (id, tenant_id, principal_id, version, updated_at)
+             VALUES ('00000000-0000-7000-8000-0c0d00000051', $1, $2, $3, now())`,
+            [PACT_TENANT_ID, CMD_MANAGER_ID, version],
+          );
         });
       },
 

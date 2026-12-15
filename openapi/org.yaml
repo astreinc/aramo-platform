@@ -1163,7 +1163,7 @@ paths:
         - name: X-Aramo-Org-S2S-Caller
           in: header
           required: true
-          description: The calling service. Only documents is allowed on this route; any other caller is refused (403) before the signature is checked.
+          description: The calling service. Only documents and ats are allowed on this route; any other caller is refused (403) before the signature is checked.
           schema:
             type: string
             enum: [documents]
@@ -1221,7 +1221,7 @@ paths:
     post:
       operationId: recordOrgAuditEvent
       security: []
-      summary: Records an organization-visible audit event — called by documents-service only (Documents Amendment A3-9).
+      summary: Records an organization-visible audit event — called by documents-service and ats-service (Documents Amendment A3-9; D-7(b) R-4).
       description: >
         Private-network service-to-service call; nginx exposes no /internal/ location. Every request
         carries `X-Aramo-Org-S2S-Caller` (the calling service), `X-Aramo-Org-S2S-Timestamp` (unix seconds) and
@@ -1230,8 +1230,11 @@ paths:
         string `aramo-org-s2s-v2`, the caller, the upper-case method, the exact path, the normalized query and the
         timestamp, verified in constant time within ±300s. The JSON body is bound by the signed
         `body_sha256` query parameter (sha256 hex of the key-sorted canonical JSON body); a body that
-        does not match is refused (401). Only an `identity.document_template.*` event of a tenant is
-        accepted; org-service records it in the organization audit ledger Org Home reads (its
+        does not match is refused (401). D-7(b) R-4: only an event type on the verified caller's own
+        allowlist (version 1 — documents: its 10 tenant-scoped `identity.document_template.*` events;
+        ats: identity.contact.deleted / restored, identity.tenant_setting.updated,
+        identity.user_client_assignment.created / removed, identity.team.client_ownership.added /
+        removed) of a tenant is accepted; org-service records it in the organization audit ledger Org Home reads (its
         event-type and tenant-mapping checks unchanged). Non-swallowing: the caller fails the audited
         action (503 ORG_SERVICE_UNAVAILABLE) on any other answer than 201.
       parameters:
@@ -1247,7 +1250,7 @@ paths:
           description: The calling service. Only documents is allowed on this route; any other caller is refused (403) before the signature is checked.
           schema:
             type: string
-            enum: [documents]
+            enum: [documents, ats]
         - name: X-Aramo-Org-S2S-Timestamp
           in: header
           required: true
@@ -2272,6 +2275,618 @@ paths:
   # the actor's visible client set returns 404, on reads and on writes alike.
   # Deleted contacts are tombstones: hidden from every list and refused as a
   # new link target (422 CONTACT_DELETED); restore brings them back.
+  /internal/org/roles/replace:
+    post:
+      operationId: replaceOrgMembershipRoles
+      security: []
+      summary: Replaces a member's role set within the verified caller's change policy (D-7(b) R-4).
+      description: >
+        Private-network service-to-service call (aramo-org-s2s-v2, the same signing as /internal/org/authorization/effective: one key per caller, constant-time verification within ±300s). Never cached (Cache-Control no-store); the caller fails closed on a timeout, a transport error, a 5xx, a refused signature or a malformed answer, and re-raises a refusal meant for the person (400 / 403 / 404 / 409) with its code and details. The JSON body is bound by the signed `body_sha256` query parameter and carries the tenant the caller is serving; org-service acts on rows of that tenant only. Version-1 policy (ORG_ROLES_REPLACE_CALLER_POLICY_V1): sign may only ADD tenant_owner, with the system owner authority, to an active member already holding tenant_owner or tenant_admin. The change bumps the principal's AuthorizationVersion and records identity.tenant_user.role_assigned / role_removed.
+      parameters:
+        - name: body_sha256
+          in: query
+          required: true
+          schema: { type: string, pattern: '^[0-9a-f]{64}$' }
+        - name: X-Aramo-Org-S2S-Caller
+          in: header
+          required: true
+          description: The calling service. Only sign is allowed on this route; any other caller is refused (403) before the signature is checked.
+          schema:
+            type: string
+            enum: [sign]
+        - name: X-Aramo-Org-S2S-Timestamp
+          in: header
+          required: true
+          description: Unix epoch seconds when the request was signed. Rejected if outside ±300s of now.
+          schema:
+            type: string
+        - name: X-Aramo-Org-S2S-Signature
+          in: header
+          required: true
+          description: base64(HMAC-SHA256(caller key, canonical aramo-org-s2s-v2 string)).
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrgRolesReplaceRequestV1'
+      responses:
+        '200':
+          description: The V1 result. Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgRolesReplaceResultV1'
+        '400':
+          description: 'body_sha256 missing (`missing_body_digest`), or the body is not the V1 request (VALIDATION_ERROR, `details.reason` `invalid_<field>`); the custom-role rules'' own validation refusals.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '401':
+          description: 'Missing, malformed, stale or invalid signature, or a body that does not match body_sha256 (AUTH_REQUIRED).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: 'A caller that is not allowed on this route (`caller_not_allowed`), or a change the caller or the actor may not make (INSUFFICIENT_PERMISSIONS: `role_change_not_allowed`, `role_change_precondition_failed`, `actor_lacks_member_manage`, `scope_exceeds_actor`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '404':
+          description: 'NOT_FOUND (`membership_not_found`, `custom_role_not_found`, `member_not_found`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '409':
+          description: 'A conflict (SIGN_CUSTOM_ROLE_CONFLICT `name_taken` / `custom_role_in_use` / `custom_role_limit`; TENANT_LAST_OWNER).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '503':
+          description: '`ORG_SERVICE_UNAVAILABLE` (`not_configured`, `actor_unresolvable`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+
+  /internal/org/sign-custom-roles:
+    get:
+      operationId: listOrgSignCustomRoles
+      security: []
+      summary: The tenant's Sign custom roles (D-7(b) R-4 family).
+      description: >
+        Private-network service-to-service call (aramo-org-s2s-v2, the same signing as /internal/org/authorization/effective: one key per caller, constant-time verification within ±300s). Never cached (Cache-Control no-store); the caller fails closed on a timeout, a transport error, a 5xx, a refused signature or a malformed answer, and re-raises a refusal meant for the person (400 / 403 / 404 / 409) with its code and details. The requested tenant_id travels in the signed query. Joins the R-4 custom-role family (typed divergence D7B-S3A-DV-2).
+      parameters:
+        - name: tenant_id
+          in: query
+          required: true
+          schema: { type: string, format: uuid }
+        - name: X-Aramo-Org-S2S-Caller
+          in: header
+          required: true
+          description: The calling service. Only sign is allowed on this route; any other caller is refused (403) before the signature is checked.
+          schema:
+            type: string
+            enum: [sign]
+        - name: X-Aramo-Org-S2S-Timestamp
+          in: header
+          required: true
+          description: Unix epoch seconds when the request was signed. Rejected if outside ±300s of now.
+          schema:
+            type: string
+        - name: X-Aramo-Org-S2S-Signature
+          in: header
+          required: true
+          description: base64(HMAC-SHA256(caller key, canonical aramo-org-s2s-v2 string)).
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The V1 answer. Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgSignCustomRolesV1'
+        '400':
+          description: 'A missing or malformed tenant_id (VALIDATION_ERROR, `invalid_tenant_id`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '401':
+          description: 'Missing, malformed, stale or invalid signature (AUTH_REQUIRED).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: 'A caller that is not allowed on this route (INSUFFICIENT_PERMISSIONS, `details.reason` `caller_not_allowed`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '503':
+          description: '`ORG_SERVICE_UNAVAILABLE` (`not_configured`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+
+  /internal/org/sign-custom-roles/members:
+    get:
+      operationId: listOrgSignCustomRoleMembers
+      security: []
+      summary: The tenant's active members with their Sign / organization roles and custom roles (D-7(b) R-4 family).
+      description: >
+        Private-network service-to-service call (aramo-org-s2s-v2, the same signing as /internal/org/authorization/effective: one key per caller, constant-time verification within ±300s). Never cached (Cache-Control no-store); the caller fails closed on a timeout, a transport error, a 5xx, a refused signature or a malformed answer, and re-raises a refusal meant for the person (400 / 403 / 404 / 409) with its code and details. The requested tenant_id travels in the signed query. Joins the R-4 custom-role family (typed divergence D7B-S3A-DV-2).
+      parameters:
+        - name: tenant_id
+          in: query
+          required: true
+          schema: { type: string, format: uuid }
+        - name: X-Aramo-Org-S2S-Caller
+          in: header
+          required: true
+          description: The calling service. Only sign is allowed on this route; any other caller is refused (403) before the signature is checked.
+          schema:
+            type: string
+            enum: [sign]
+        - name: X-Aramo-Org-S2S-Timestamp
+          in: header
+          required: true
+          description: Unix epoch seconds when the request was signed. Rejected if outside ±300s of now.
+          schema:
+            type: string
+        - name: X-Aramo-Org-S2S-Signature
+          in: header
+          required: true
+          description: base64(HMAC-SHA256(caller key, canonical aramo-org-s2s-v2 string)).
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The V1 answer. Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgSignCustomRoleMembersV1'
+        '400':
+          description: 'A missing or malformed tenant_id (VALIDATION_ERROR, `invalid_tenant_id`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '401':
+          description: 'Missing, malformed, stale or invalid signature (AUTH_REQUIRED).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: 'A caller that is not allowed on this route (INSUFFICIENT_PERMISSIONS, `details.reason` `caller_not_allowed`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '503':
+          description: '`ORG_SERVICE_UNAVAILABLE` (`not_configured`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+
+  /internal/org/sign-custom-roles/create:
+    post:
+      operationId: createOrgSignCustomRole
+      security: []
+      summary: Creates a Sign custom role (D-7(b) R-4).
+      description: >
+        Private-network service-to-service call (aramo-org-s2s-v2, the same signing as /internal/org/authorization/effective: one key per caller, constant-time verification within ±300s). Never cached (Cache-Control no-store); the caller fails closed on a timeout, a transport error, a 5xx, a refused signature or a malformed answer, and re-raises a refusal meant for the person (400 / 403 / 404 / 409) with its code and details. The JSON body is bound by the signed `body_sha256` query parameter and carries the tenant the caller is serving; org-service acts on rows of that tenant only. The actor's Sign scopes are resolved by org-service (R-1 resolver, consumer sign, the actor's current authorization version), never taken from the body; the actor must hold sign:member:manage. The write, its identity.sign_custom_role.* audit row and the holders' AuthorizationVersion bump run in one transaction.
+      parameters:
+        - name: body_sha256
+          in: query
+          required: true
+          schema: { type: string, pattern: '^[0-9a-f]{64}$' }
+        - name: X-Aramo-Org-S2S-Caller
+          in: header
+          required: true
+          description: The calling service. Only sign is allowed on this route; any other caller is refused (403) before the signature is checked.
+          schema:
+            type: string
+            enum: [sign]
+        - name: X-Aramo-Org-S2S-Timestamp
+          in: header
+          required: true
+          description: Unix epoch seconds when the request was signed. Rejected if outside ±300s of now.
+          schema:
+            type: string
+        - name: X-Aramo-Org-S2S-Signature
+          in: header
+          required: true
+          description: base64(HMAC-SHA256(caller key, canonical aramo-org-s2s-v2 string)).
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrgSignCustomRoleCreateRequestV1'
+      responses:
+        '200':
+          description: The V1 result. Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgSignCustomRoleResultV1'
+        '400':
+          description: 'body_sha256 missing (`missing_body_digest`), or the body is not the V1 request (VALIDATION_ERROR, `details.reason` `invalid_<field>`); the custom-role rules'' own validation refusals.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '401':
+          description: 'Missing, malformed, stale or invalid signature, or a body that does not match body_sha256 (AUTH_REQUIRED).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: 'A caller that is not allowed on this route (`caller_not_allowed`), or a change the caller or the actor may not make (INSUFFICIENT_PERMISSIONS: `role_change_not_allowed`, `role_change_precondition_failed`, `actor_lacks_member_manage`, `scope_exceeds_actor`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '404':
+          description: 'NOT_FOUND (`membership_not_found`, `custom_role_not_found`, `member_not_found`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '409':
+          description: 'A conflict (SIGN_CUSTOM_ROLE_CONFLICT `name_taken` / `custom_role_in_use` / `custom_role_limit`; TENANT_LAST_OWNER).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '503':
+          description: '`ORG_SERVICE_UNAVAILABLE` (`not_configured`, `actor_unresolvable`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+
+  /internal/org/sign-custom-roles/update:
+    post:
+      operationId: updateOrgSignCustomRole
+      security: []
+      summary: Changes a Sign custom role (D-7(b) R-4).
+      description: >
+        Private-network service-to-service call (aramo-org-s2s-v2, the same signing as /internal/org/authorization/effective: one key per caller, constant-time verification within ±300s). Never cached (Cache-Control no-store); the caller fails closed on a timeout, a transport error, a 5xx, a refused signature or a malformed answer, and re-raises a refusal meant for the person (400 / 403 / 404 / 409) with its code and details. The JSON body is bound by the signed `body_sha256` query parameter and carries the tenant the caller is serving; org-service acts on rows of that tenant only. The actor's Sign scopes are resolved by org-service (R-1 resolver, consumer sign, the actor's current authorization version), never taken from the body; the actor must hold sign:member:manage. The write, its identity.sign_custom_role.* audit row and the holders' AuthorizationVersion bump run in one transaction.
+      parameters:
+        - name: body_sha256
+          in: query
+          required: true
+          schema: { type: string, pattern: '^[0-9a-f]{64}$' }
+        - name: X-Aramo-Org-S2S-Caller
+          in: header
+          required: true
+          description: The calling service. Only sign is allowed on this route; any other caller is refused (403) before the signature is checked.
+          schema:
+            type: string
+            enum: [sign]
+        - name: X-Aramo-Org-S2S-Timestamp
+          in: header
+          required: true
+          description: Unix epoch seconds when the request was signed. Rejected if outside ±300s of now.
+          schema:
+            type: string
+        - name: X-Aramo-Org-S2S-Signature
+          in: header
+          required: true
+          description: base64(HMAC-SHA256(caller key, canonical aramo-org-s2s-v2 string)).
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrgSignCustomRoleUpdateRequestV1'
+      responses:
+        '200':
+          description: The V1 result. Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgSignCustomRoleResultV1'
+        '400':
+          description: 'body_sha256 missing (`missing_body_digest`), or the body is not the V1 request (VALIDATION_ERROR, `details.reason` `invalid_<field>`); the custom-role rules'' own validation refusals.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '401':
+          description: 'Missing, malformed, stale or invalid signature, or a body that does not match body_sha256 (AUTH_REQUIRED).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: 'A caller that is not allowed on this route (`caller_not_allowed`), or a change the caller or the actor may not make (INSUFFICIENT_PERMISSIONS: `role_change_not_allowed`, `role_change_precondition_failed`, `actor_lacks_member_manage`, `scope_exceeds_actor`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '404':
+          description: 'NOT_FOUND (`membership_not_found`, `custom_role_not_found`, `member_not_found`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '409':
+          description: 'A conflict (SIGN_CUSTOM_ROLE_CONFLICT `name_taken` / `custom_role_in_use` / `custom_role_limit`; TENANT_LAST_OWNER).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '503':
+          description: '`ORG_SERVICE_UNAVAILABLE` (`not_configured`, `actor_unresolvable`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+
+  /internal/org/sign-custom-roles/delete:
+    post:
+      operationId: deleteOrgSignCustomRole
+      security: []
+      summary: Deletes an unassigned Sign custom role (D-7(b) R-4).
+      description: >
+        Private-network service-to-service call (aramo-org-s2s-v2, the same signing as /internal/org/authorization/effective: one key per caller, constant-time verification within ±300s). Never cached (Cache-Control no-store); the caller fails closed on a timeout, a transport error, a 5xx, a refused signature or a malformed answer, and re-raises a refusal meant for the person (400 / 403 / 404 / 409) with its code and details. The JSON body is bound by the signed `body_sha256` query parameter and carries the tenant the caller is serving; org-service acts on rows of that tenant only. The actor's Sign scopes are resolved by org-service (R-1 resolver, consumer sign, the actor's current authorization version), never taken from the body; the actor must hold sign:member:manage. The write, its identity.sign_custom_role.* audit row and the holders' AuthorizationVersion bump run in one transaction.
+      parameters:
+        - name: body_sha256
+          in: query
+          required: true
+          schema: { type: string, pattern: '^[0-9a-f]{64}$' }
+        - name: X-Aramo-Org-S2S-Caller
+          in: header
+          required: true
+          description: The calling service. Only sign is allowed on this route; any other caller is refused (403) before the signature is checked.
+          schema:
+            type: string
+            enum: [sign]
+        - name: X-Aramo-Org-S2S-Timestamp
+          in: header
+          required: true
+          description: Unix epoch seconds when the request was signed. Rejected if outside ±300s of now.
+          schema:
+            type: string
+        - name: X-Aramo-Org-S2S-Signature
+          in: header
+          required: true
+          description: base64(HMAC-SHA256(caller key, canonical aramo-org-s2s-v2 string)).
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrgSignCustomRoleDeleteRequestV1'
+      responses:
+        '200':
+          description: The V1 result. Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgSignCustomRoleDeletedV1'
+        '400':
+          description: 'body_sha256 missing (`missing_body_digest`), or the body is not the V1 request (VALIDATION_ERROR, `details.reason` `invalid_<field>`); the custom-role rules'' own validation refusals.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '401':
+          description: 'Missing, malformed, stale or invalid signature, or a body that does not match body_sha256 (AUTH_REQUIRED).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: 'A caller that is not allowed on this route (`caller_not_allowed`), or a change the caller or the actor may not make (INSUFFICIENT_PERMISSIONS: `role_change_not_allowed`, `role_change_precondition_failed`, `actor_lacks_member_manage`, `scope_exceeds_actor`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '404':
+          description: 'NOT_FOUND (`membership_not_found`, `custom_role_not_found`, `member_not_found`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '409':
+          description: 'A conflict (SIGN_CUSTOM_ROLE_CONFLICT `name_taken` / `custom_role_in_use` / `custom_role_limit`; TENANT_LAST_OWNER).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '503':
+          description: '`ORG_SERVICE_UNAVAILABLE` (`not_configured`, `actor_unresolvable`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+
+  /internal/org/sign-custom-roles/assign:
+    post:
+      operationId: assignOrgSignCustomRole
+      security: []
+      summary: Assigns a Sign custom role to an active member (D-7(b) R-4).
+      description: >
+        Private-network service-to-service call (aramo-org-s2s-v2, the same signing as /internal/org/authorization/effective: one key per caller, constant-time verification within ±300s). Never cached (Cache-Control no-store); the caller fails closed on a timeout, a transport error, a 5xx, a refused signature or a malformed answer, and re-raises a refusal meant for the person (400 / 403 / 404 / 409) with its code and details. The JSON body is bound by the signed `body_sha256` query parameter and carries the tenant the caller is serving; org-service acts on rows of that tenant only. The actor's Sign scopes are resolved by org-service (R-1 resolver, consumer sign, the actor's current authorization version), never taken from the body; the actor must hold sign:member:manage. The write, its identity.sign_custom_role.* audit row and the holders' AuthorizationVersion bump run in one transaction.
+      parameters:
+        - name: body_sha256
+          in: query
+          required: true
+          schema: { type: string, pattern: '^[0-9a-f]{64}$' }
+        - name: X-Aramo-Org-S2S-Caller
+          in: header
+          required: true
+          description: The calling service. Only sign is allowed on this route; any other caller is refused (403) before the signature is checked.
+          schema:
+            type: string
+            enum: [sign]
+        - name: X-Aramo-Org-S2S-Timestamp
+          in: header
+          required: true
+          description: Unix epoch seconds when the request was signed. Rejected if outside ±300s of now.
+          schema:
+            type: string
+        - name: X-Aramo-Org-S2S-Signature
+          in: header
+          required: true
+          description: base64(HMAC-SHA256(caller key, canonical aramo-org-s2s-v2 string)).
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrgSignCustomRoleMemberRequestV1'
+      responses:
+        '200':
+          description: The V1 result. Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgSignCustomRoleAssignedV1'
+        '400':
+          description: 'body_sha256 missing (`missing_body_digest`), or the body is not the V1 request (VALIDATION_ERROR, `details.reason` `invalid_<field>`); the custom-role rules'' own validation refusals.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '401':
+          description: 'Missing, malformed, stale or invalid signature, or a body that does not match body_sha256 (AUTH_REQUIRED).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: 'A caller that is not allowed on this route (`caller_not_allowed`), or a change the caller or the actor may not make (INSUFFICIENT_PERMISSIONS: `role_change_not_allowed`, `role_change_precondition_failed`, `actor_lacks_member_manage`, `scope_exceeds_actor`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '404':
+          description: 'NOT_FOUND (`membership_not_found`, `custom_role_not_found`, `member_not_found`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '409':
+          description: 'A conflict (SIGN_CUSTOM_ROLE_CONFLICT `name_taken` / `custom_role_in_use` / `custom_role_limit`; TENANT_LAST_OWNER).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '503':
+          description: '`ORG_SERVICE_UNAVAILABLE` (`not_configured`, `actor_unresolvable`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+
+  /internal/org/sign-custom-roles/unassign:
+    post:
+      operationId: unassignOrgSignCustomRole
+      security: []
+      summary: Removes a Sign custom role from a member (D-7(b) R-4).
+      description: >
+        Private-network service-to-service call (aramo-org-s2s-v2, the same signing as /internal/org/authorization/effective: one key per caller, constant-time verification within ±300s). Never cached (Cache-Control no-store); the caller fails closed on a timeout, a transport error, a 5xx, a refused signature or a malformed answer, and re-raises a refusal meant for the person (400 / 403 / 404 / 409) with its code and details. The JSON body is bound by the signed `body_sha256` query parameter and carries the tenant the caller is serving; org-service acts on rows of that tenant only. The actor's Sign scopes are resolved by org-service (R-1 resolver, consumer sign, the actor's current authorization version), never taken from the body; the actor must hold sign:member:manage. The write, its identity.sign_custom_role.* audit row and the holders' AuthorizationVersion bump run in one transaction.
+      parameters:
+        - name: body_sha256
+          in: query
+          required: true
+          schema: { type: string, pattern: '^[0-9a-f]{64}$' }
+        - name: X-Aramo-Org-S2S-Caller
+          in: header
+          required: true
+          description: The calling service. Only sign is allowed on this route; any other caller is refused (403) before the signature is checked.
+          schema:
+            type: string
+            enum: [sign]
+        - name: X-Aramo-Org-S2S-Timestamp
+          in: header
+          required: true
+          description: Unix epoch seconds when the request was signed. Rejected if outside ±300s of now.
+          schema:
+            type: string
+        - name: X-Aramo-Org-S2S-Signature
+          in: header
+          required: true
+          description: base64(HMAC-SHA256(caller key, canonical aramo-org-s2s-v2 string)).
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrgSignCustomRoleMemberRequestV1'
+      responses:
+        '200':
+          description: The V1 result. Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgSignCustomRoleUnassignedV1'
+        '400':
+          description: 'body_sha256 missing (`missing_body_digest`), or the body is not the V1 request (VALIDATION_ERROR, `details.reason` `invalid_<field>`); the custom-role rules'' own validation refusals.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '401':
+          description: 'Missing, malformed, stale or invalid signature, or a body that does not match body_sha256 (AUTH_REQUIRED).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: 'A caller that is not allowed on this route (`caller_not_allowed`), or a change the caller or the actor may not make (INSUFFICIENT_PERMISSIONS: `role_change_not_allowed`, `role_change_precondition_failed`, `actor_lacks_member_manage`, `scope_exceeds_actor`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '404':
+          description: 'NOT_FOUND (`membership_not_found`, `custom_role_not_found`, `member_not_found`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '409':
+          description: 'A conflict (SIGN_CUSTOM_ROLE_CONFLICT `name_taken` / `custom_role_in_use` / `custom_role_limit`; TENANT_LAST_OWNER).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '503':
+          description: '`ORG_SERVICE_UNAVAILABLE` (`not_configured`, `actor_unresolvable`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+
 components:
   securitySchemes:
     # Duplicated byte-for-byte from openapi/common.yaml per locked invariant
@@ -2281,6 +2896,145 @@ components:
       scheme: bearer
       bearerFormat: JWT
   schemas:
+    OrgCommandActorV1:
+      type: object
+      additionalProperties: false
+      required: [actor_type, actor_id]
+      properties:
+        actor_type: { type: string, enum: [user, system] }
+        actor_id: { type: [string, 'null'], format: uuid }
+    OrgRolesReplaceRequestV1:
+      type: object
+      additionalProperties: false
+      required: [tenant_id, user_id, role_keys, actor, request_id]
+      properties:
+        tenant_id: { type: string, format: uuid }
+        user_id: { type: string, format: uuid }
+        role_keys:
+          type: array
+          maxItems: 32
+          uniqueItems: true
+          items: { type: string, pattern: '^[a-z][a-z0-9_]{0,63}$' }
+        actor: { $ref: '#/components/schemas/OrgCommandActorV1' }
+        request_id: { type: string, minLength: 1, maxLength: 128 }
+    OrgRolesReplaceResultV1:
+      type: object
+      additionalProperties: false
+      required: [tenant_id, user_id, membership_id, before_role_keys, role_keys, changed]
+      properties:
+        tenant_id: { type: string, format: uuid }
+        user_id: { type: string, format: uuid }
+        membership_id: { type: string, format: uuid }
+        before_role_keys: { type: array, items: { type: string } }
+        role_keys: { type: array, items: { type: string } }
+        changed: { type: boolean }
+    OrgSignCustomRoleV1:
+      type: object
+      additionalProperties: false
+      required: [id, name, description, scope_keys, member_count, created_at, updated_at]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        description: { type: [string, 'null'] }
+        scope_keys: { type: array, items: { type: string } }
+        member_count: { type: integer, minimum: 0 }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    OrgSignCustomRolesV1:
+      type: object
+      additionalProperties: false
+      required: [tenant_id, roles]
+      properties:
+        tenant_id: { type: string, format: uuid }
+        roles: { type: array, items: { $ref: '#/components/schemas/OrgSignCustomRoleV1' } }
+    OrgSignCustomRoleMembersV1:
+      type: object
+      additionalProperties: false
+      required: [tenant_id, members]
+      properties:
+        tenant_id: { type: string, format: uuid }
+        members:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [user_id, email, display_name, role_keys, custom_role_ids]
+            properties:
+              user_id: { type: string, format: uuid }
+              email: { type: [string, 'null'] }
+              display_name: { type: [string, 'null'] }
+              role_keys: { type: array, items: { type: string } }
+              custom_role_ids: { type: array, items: { type: string, format: uuid } }
+    OrgSignCustomRoleCreateRequestV1:
+      type: object
+      additionalProperties: false
+      required: [tenant_id, actor_user_id, request_id, name, scope_keys]
+      properties:
+        tenant_id: { type: string, format: uuid }
+        actor_user_id: { type: string, format: uuid }
+        request_id: { type: string, minLength: 1, maxLength: 128 }
+        name: { type: string, maxLength: 2000 }
+        description: { type: [string, 'null'], maxLength: 2000 }
+        scope_keys: { type: array, maxItems: 200, items: { type: string } }
+    OrgSignCustomRoleUpdateRequestV1:
+      type: object
+      additionalProperties: false
+      required: [tenant_id, actor_user_id, request_id, custom_role_id]
+      properties:
+        tenant_id: { type: string, format: uuid }
+        actor_user_id: { type: string, format: uuid }
+        request_id: { type: string, minLength: 1, maxLength: 128 }
+        custom_role_id: { type: string }
+        name: { type: string, maxLength: 2000 }
+        description: { type: [string, 'null'], maxLength: 2000 }
+        scope_keys: { type: array, maxItems: 200, items: { type: string } }
+    OrgSignCustomRoleDeleteRequestV1:
+      type: object
+      additionalProperties: false
+      required: [tenant_id, actor_user_id, request_id, custom_role_id]
+      properties:
+        tenant_id: { type: string, format: uuid }
+        actor_user_id: { type: string, format: uuid }
+        request_id: { type: string, minLength: 1, maxLength: 128 }
+        custom_role_id: { type: string }
+    OrgSignCustomRoleMemberRequestV1:
+      type: object
+      additionalProperties: false
+      required: [tenant_id, actor_user_id, request_id, custom_role_id, user_id]
+      properties:
+        tenant_id: { type: string, format: uuid }
+        actor_user_id: { type: string, format: uuid }
+        request_id: { type: string, minLength: 1, maxLength: 128 }
+        custom_role_id: { type: string }
+        user_id: { type: string }
+    OrgSignCustomRoleResultV1:
+      type: object
+      additionalProperties: false
+      required: [tenant_id, role]
+      properties:
+        tenant_id: { type: string, format: uuid }
+        role: { $ref: '#/components/schemas/OrgSignCustomRoleV1' }
+    OrgSignCustomRoleDeletedV1:
+      type: object
+      additionalProperties: false
+      required: [tenant_id, deleted]
+      properties:
+        tenant_id: { type: string, format: uuid }
+        deleted: { type: boolean, enum: [true] }
+    OrgSignCustomRoleAssignedV1:
+      type: object
+      additionalProperties: false
+      required: [tenant_id, assigned]
+      properties:
+        tenant_id: { type: string, format: uuid }
+        assigned: { type: boolean }
+    OrgSignCustomRoleUnassignedV1:
+      type: object
+      additionalProperties: false
+      required: [tenant_id, unassigned]
+      properties:
+        tenant_id: { type: string, format: uuid }
+        unassigned: { type: boolean }
     # ── D-7(b) S2 (R-3) — identity read contracts (libs/org-connections identity-directory-contract) ──
     OrgUserV1:
       type: object
@@ -2632,7 +3386,7 @@ components:
         tenant_id: { type: string, format: uuid }
         actor_type: { type: string, enum: [user, system] }
         actor_id: { type: [string, 'null'], format: uuid }
-        event_type: { type: string, pattern: '^identity\.document_template\.' }
+        event_type: { type: string, description: 'One of the verified caller''s allowlisted event types (ORG_AUDIT_EVENT_TYPES_BY_CALLER_V1).', pattern: '^identity\.' }
         subject_id: { type: string, format: uuid }
         event_payload: { type: object }
     OrgAuditEventResponse:

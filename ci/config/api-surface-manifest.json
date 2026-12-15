@@ -33,6 +33,7 @@
     "apps/org-service/src/app/branding/org-directory.controller.ts": "SS",
     "apps/org-service/src/app/authorization/org-effective-authorization.controller.ts": "SS",
     "apps/org-service/src/app/directory/org-identity-reads.controller.ts": "SS",
+    "apps/org-service/src/app/commands/org-identity-commands.controller.ts": "SS",
     "apps/ats-service/src/controllers/ats-internal-settings.controller.ts": "SS",
     "apps/ats-service/src/controllers/ats-internal-privacy.controller.ts": "SS",
     "apps/ats-service/src/controllers/public-verification.controller.ts": "PZ",
