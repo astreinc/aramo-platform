@@ -19,7 +19,8 @@
 --                      approved-template contract). No USAGE on sign: the ATS cannot read, insert,
 --                      update or delete a Sign table, directly or through a trigger it fires.
 --   aramo_sign_rw      sign-service: sign plus the platform schemas Sign uses (identity,
---                      auth_storage, entitlement, subscription, metering).
+--                      auth_storage, entitlement, subscription, metering). identity leaves the
+--                      list once the D-7(b) S6 owner-only gate is on (see below).
 --   aramo_auth_rw      auth-service: every application schema except sign, intelligence, documents
 --                      and ats_documents.
 --   aramo_platform_rw  platform-admin, the operator console: every application schema except
@@ -85,12 +86,12 @@
 -- aramo.identity_owner_only = 'on', which the one-time D-7(b) S6 runbook step sets (ALTER DATABASE) only after
 -- every service runs the new images; every later re-run (a new session) then keeps the revoke (PO 2026-12-15: a
 -- one-way release-order switch, not a restore path). With it on: aramo_ats_rw, aramo_auth_rw and aramo_platform_rw
--- (identity in their all_except lists) and aramo_documents_rw (no identity part in $documents_reads$) reach nothing
--- in identity, PUBLIC holds nothing there, and the postcondition proves that no role other than aramo_org_rw (and
--- its members) holds any identity privilege — except aramo_sign_rw, whose revoke is HALTED: the Sign trigger
--- "sign".legacy_render_record_guard (sign migration 20261214190000_sign_a4_legacy_render_record) reads the identity
--- privacy-request ledger as the invoking role when sign-service erases a Personal account's never-sent archive
--- rows (D-7(b) S6 HALT, recorded in the S6 runbook section); it joins the revoked list when that read moves.
+-- (identity in their all_except lists), aramo_sign_rw (identity removed from its only-list) and aramo_documents_rw
+-- (no identity part in $documents_reads$) reach nothing in identity, PUBLIC holds nothing there, and the
+-- postcondition proves that no role other than aramo_org_rw (and its members) holds any identity privilege.
+-- aramo_sign_rw's last identity read — the Sign archive guard's account-deletion check — moved into Sign's code
+-- (PO ruling 2026-12-15: sign-service asks org-service, then deletes under a Sign advisory lock that the guard
+-- replaced by sign migration 20261215150000_sign_legacy_render_guard_lock tests; no identity reference left).
 --
 -- The migration owner keeps ownership of every object; no group role owns or can ALTER/DROP
 -- anything. Table privileges are SELECT, INSERT, UPDATE, DELETE (no TRUNCATE, REFERENCES or
@@ -127,11 +128,12 @@ DECLARE
   allowed BOOLEAN;
 BEGIN
   -- D-7(b) R-7 (S6) — once the owner-only gate is on, identity joins the all_except lists of aramo_ats_rw,
-  -- aramo_auth_rw and aramo_platform_rw (aramo_sign_rw: HALTED, see the header).
+  -- aramo_auth_rw and aramo_platform_rw, and leaves aramo_sign_rw's only-list (see the header).
   IF coalesce(current_setting('aramo.identity_owner_only', true), '') = 'on' THEN
     plan := jsonb_set(plan, '{aramo_ats_rw,schemas}', (plan -> 'aramo_ats_rw' -> 'schemas') || '["identity"]'::jsonb);
     plan := jsonb_set(plan, '{aramo_auth_rw,schemas}', (plan -> 'aramo_auth_rw' -> 'schemas') || '["identity"]'::jsonb);
     plan := jsonb_set(plan, '{aramo_platform_rw,schemas}', (plan -> 'aramo_platform_rw' -> 'schemas') || '["identity"]'::jsonb);
+    plan := jsonb_set(plan, '{aramo_sign_rw,schemas}', (plan -> 'aramo_sign_rw' -> 'schemas') - 'identity');
   END IF;
   SELECT array_agg(nspname ORDER BY nspname) INTO app_schemas
     FROM pg_namespace
@@ -567,11 +569,10 @@ BEGIN
   END;
   -- D-7(b) (LOCKED) R-7 (S6) — identity is org-service's. Always: aramo_org_rw holds USAGE and full DML on every
   -- identity table, and PUBLIC holds nothing there. With the owner-only gate on: every revoked role
-  -- (aramo_ats_rw, aramo_auth_rw, aramo_platform_rw, aramo_documents_rw) holds no USAGE on the schema, no privilege
-  -- on any of its tables or sequences and no default privilege there; and NO other role at all — a login or group
-  -- role a grant reached directly — holds a schema, table, sequence or default privilege in identity, except a
-  -- superuser, the owner of the schema / a table, aramo_org_rw and its members, and aramo_sign_rw and its members
-  -- (HALTED, see the header).
+  -- (aramo_ats_rw, aramo_sign_rw, aramo_auth_rw, aramo_platform_rw, aramo_documents_rw) holds no USAGE on the
+  -- schema, no privilege on any of its tables or sequences and no default privilege there; and NO other role at
+  -- all — a login or group role a grant reached directly — holds a schema, table, sequence or default privilege in
+  -- identity, except a superuser, the owner of the schema / a table, and aramo_org_rw and its members.
   IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'identity') THEN
     IF NOT has_schema_privilege('aramo_org_rw', 'identity', 'USAGE') THEN
       RAISE EXCEPTION 'domain roles: aramo_org_rw needs USAGE on schema identity (D-7(b) R-7: org-service owns it)';
@@ -595,7 +596,7 @@ BEGIN
       DECLARE
         r TEXT;
       BEGIN
-        FOREACH r IN ARRAY ARRAY['aramo_ats_rw', 'aramo_auth_rw', 'aramo_platform_rw', 'aramo_documents_rw'] LOOP
+        FOREACH r IN ARRAY ARRAY['aramo_ats_rw', 'aramo_sign_rw', 'aramo_auth_rw', 'aramo_platform_rw', 'aramo_documents_rw'] LOOP
           IF has_schema_privilege(r, 'identity', 'USAGE') THEN
             RAISE EXCEPTION 'domain roles: % still has USAGE on schema identity (D-7(b) R-7: aramo_org_rw only)', r;
           END IF;
@@ -622,7 +623,7 @@ BEGIN
             RAISE EXCEPTION 'domain roles: % keeps a default privilege in schema identity (D-7(b) R-7)', r;
           END IF;
         END LOOP;
-        -- Every other role: aramo_org_rw (and its members) only; aramo_sign_rw HALTED (see the header).
+        -- Every other role: aramo_org_rw (and its members) only.
         v_hit := NULL;
         SELECT ro.rolname INTO v_hit
           FROM pg_roles ro
@@ -630,7 +631,6 @@ BEGIN
            AND ro.rolname NOT LIKE 'pg\_%'
            AND ro.oid <> (SELECT nspowner FROM pg_namespace WHERE nspname = 'identity')
            AND NOT pg_has_role(ro.oid, 'aramo_org_rw', 'MEMBER')
-           AND NOT pg_has_role(ro.oid, 'aramo_sign_rw', 'MEMBER')
            AND (has_schema_privilege(ro.oid, 'identity', 'USAGE,CREATE')
                 OR EXISTS (SELECT 1 FROM pg_tables t
                             WHERE t.schemaname = 'identity' AND t.tableowner <> ro.rolname

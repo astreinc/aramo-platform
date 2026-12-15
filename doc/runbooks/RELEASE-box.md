@@ -991,20 +991,22 @@ authorization.
 
 The `identity` schema is org-service's. This release step removes the database privileges of the services
 that no longer read it: `aramo_ats_rw` (ats-service, the talent-intake worker and the CLIs of the api image,
-the tenant-reset CLI included), `aramo_auth_rw` (auth-service), `aramo_platform_rw` (platform-admin) and
-`aramo_documents_rw` (documents-service). PUBLIC holds nothing there on every run. `aramo_org_rw` keeps full
+the tenant-reset CLI included), `aramo_sign_rw` (sign-service), `aramo_auth_rw` (auth-service),
+`aramo_platform_rw` (platform-admin) and `aramo_documents_rw` (documents-service). PUBLIC holds nothing there on every run. `aramo_org_rw` keeps full
 DML. Each revoked service reads organization data only through org-service's contracts: ats-service through
 its org reads (the tenant-reset CLI included); platform-admin through the operator-console contract
 (`/internal/org/platform/*`, caller platform) — the CCP commercial reads, and the CCP role-change checks
 (create-time target check, roster last-owner flag) through `COMMERCIAL_ORG_DIRECTORY` over the operator roster;
 the CCP role change and the platform-owner bootstrap themselves run inside org-service (PO ruling H2).
 
-NOT revoked in this release — HALTED, `aramo_sign_rw`: the Sign trigger `sign.legacy_render_record_guard`
-(sign migration `20261214190000_sign_a4_legacy_render_record`) reads the identity privacy-request ledger as the
-invoking login when sign-service erases a Personal account's never-sent legacy archive rows (account deletion,
-`SignLegacyRenderArchiveRepository.eraseUnenveloped`). Revoking `aramo_sign_rw` before that read moves would
-make Personal account deletion fail (`permission denied for schema identity`). Its revoke waits on a Sign
-migration that re-sources that check, and a separate role-script change.
+`aramo_sign_rw`'s last identity read is gone (PO ruling 2026-12-15): the Sign archive guard
+`legacy_render_record_guard` used to read the identity privacy-request ledger when sign-service erases a Personal
+account's never-sent legacy archive rows. Sign migration `20261215150000_sign_legacy_render_guard_lock` replaces
+the guard: sign-service now asks org-service (privacy-requests find + subject, caller sign) that the Sign DELETION
+request is EXECUTING and the tenant is PERSONAL, then deletes under a Sign advisory lock the guard tests. That
+migration runs with the normal migration run of this release (before this step); between it and the new
+sign-service image, an old image's account-deletion step is refused by the guard and stays EXECUTING for the
+worker's retry (fail closed, nothing deleted).
 
 `migrate-prod.sh` re-runs the role script after every migration run, so the revoke is gated on the database
 setting `aramo.identity_owner_only`: until this step sets it, every re-run keeps today's identity grants. The
@@ -1022,16 +1024,17 @@ LAST, after every other D-7(b) step of the release.
    `bash deploy/migrate-prod.sh` (zero pending migrations; it re-runs `deploy/db-roles/aramo-domain-roles.sql`
    as the owner). Its `$verify$` postcondition fails the run if `aramo_ats_rw`, `aramo_auth_rw`,
    `aramo_platform_rw` or `aramo_documents_rw` still holds USAGE, a table, sequence or default privilege in
-   `identity`; if ANY other role (a login or group role reached by a direct grant) holds one, except superusers,
-   the schema / table owner, `aramo_org_rw` and its members, and `aramo_sign_rw` and its members (HALTED above);
-   if PUBLIC holds anything there; or if `aramo_org_rw` lacks full DML. A failure leaves the grants as the plan
+   `identity`, or `aramo_sign_rw` does; if ANY other role (a login or group role reached by a direct grant) holds
+   one, except superusers, the schema / table owner, and `aramo_org_rw` and its members; if PUBLIC holds anything
+   there; or if `aramo_org_rw` lacks full DML. A failure leaves the grants as the plan
    converged them: STOP, report.
 4. Verify (booleans only):
-   `SELECT has_schema_privilege('aramo_ats_rw','identity','USAGE'), has_schema_privilege('aramo_auth_rw','identity','USAGE'), has_schema_privilege('aramo_platform_rw','identity','USAGE'), has_schema_privilege('aramo_documents_rw','identity','USAGE'), has_schema_privilege('aramo_org_rw','identity','USAGE');`
-   → `f | f | f | f | t`. Then a Google / Microsoft / Apple sign-in of an existing user succeeds; a token refresh
-   succeeds; Org Home and the Template Studio load; a template save succeeds; an ATS requisition list loads; the
-   operator console's tenant list and CCP operator roster load; api, talent-intake-worker, auth-service,
-   documents-service and platform-admin log no `permission denied for schema identity`.
+   `SELECT has_schema_privilege('aramo_ats_rw','identity','USAGE'), has_schema_privilege('aramo_sign_rw','identity','USAGE'), has_schema_privilege('aramo_auth_rw','identity','USAGE'), has_schema_privilege('aramo_platform_rw','identity','USAGE'), has_schema_privilege('aramo_documents_rw','identity','USAGE'), has_schema_privilege('aramo_org_rw','identity','USAGE');`
+   → `f | f | f | f | f | t`. Then a Google / Microsoft / Apple sign-in of an existing user succeeds; a token
+   refresh succeeds; Org Home and the Template Studio load; a template save succeeds; an ATS requisition list
+   loads; the operator console's tenant list and CCP operator roster load; an Aramo Sign web sign-in and its
+   document list load; api, talent-intake-worker, auth-service, documents-service, sign-service and
+   platform-admin log no `permission denied for schema identity`.
 5. Stop condition (no restore path): the gate stays on. A failure in step 3 or 4 is a defect in the service that
    still reads `identity`: STOP and report it with the log line; do not reset the gate without a new PO ruling.
 
