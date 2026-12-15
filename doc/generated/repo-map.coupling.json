@@ -10137,6 +10137,12 @@
     },
     {
       "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/d7b-s6-identity-owner-only-roles.spec.ts",
+      "status": "excluded",
+      "to": "libs/sign/prisma/migrations/20261215150000_sign_legacy_render_guard_lock/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
       "from": "apps/org-service/src/tests/invite-s2-public-accept.integration.spec.ts",
       "status": "excluded",
       "to": "libs/identity/prisma/migrations/20260512000000_init_identity_model/migration.sql"

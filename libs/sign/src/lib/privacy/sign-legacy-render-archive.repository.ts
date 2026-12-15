@@ -2,6 +2,8 @@ import { Injectable } from '@nestjs/common';
 
 import { PrismaService } from '../prisma/prisma.service.js';
 
+import { LEGACY_RENDER_ERASURE_LOCK_SQL, type LegacyRenderErasureAdmission } from './sign-legacy-render-erasure.js';
+
 // Aramo-Documents-Service-Amendment-A4-Sign-Render-History-Moves-Into-Sign-v1_0-LOCKED A4-1 —
 // sign."LegacyRenderRecord", Sign's archive of the pre-A2 render records (written once by the A3-6
 // cut-over copy job, read by NO UI or API: D-3). This repository holds only what Sign's privacy
@@ -14,9 +16,11 @@ import { PrismaService } from '../prisma/prisma.service.js';
 //                         files of the envelope's legacy documents, deleted by SignPurgeService
 //                         with the envelope's other objects BEFORE its database transaction
 //   eraseUnenveloped      account deletion: every never-sent (no envelope) archive row of the
-//                         tenant. The table's guard admits this DELETE only while the PERSONAL
-//                         tenant's Aramo Sign DELETION request is EXECUTING (migration
-//                         20261214190000_sign_a4_legacy_render_record, path 2)
+//                         tenant. Only for an admission of decideLegacyRenderErasure (an EXECUTING
+//                         Aramo Sign DELETION request of a PERSONAL tenant, read from org-service):
+//                         it takes the tenant's account-deletion lock in the DELETE's transaction, the
+//                         only thing the table's guard admits path 2 on (D-7(b), migration
+//                         20261215150000_sign_legacy_render_guard_lock)
 //
 // The other two erasure paths delete inline, inside their own transactions, where the guard
 // recognises them: the retention purge (SignPurgeRepository.execute, metadata levels, path 1) and
@@ -70,9 +74,18 @@ export class SignLegacyRenderArchiveRepository {
     return rows.map((r) => r.k);
   }
 
-  /** Deletes every never-sent archive row of the tenant. Idempotent; count only. */
-  async eraseUnenveloped(tenant_id: string): Promise<number> {
-    return this.prisma.$executeRaw`
-      DELETE FROM "sign"."LegacyRenderRecord" WHERE tenant_id = ${tenant_id}::uuid AND envelope_document_id IS NULL`;
+  /**
+   * Deletes every never-sent archive row of the admitted tenant, in one transaction that first takes the
+   * tenant's account-deletion lock (the guard admits the DELETE only while it is held). Idempotent; count only.
+   */
+  async eraseUnenveloped(admission: LegacyRenderErasureAdmission): Promise<number> {
+    const { tenant_id } = admission;
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$executeRawUnsafe(LEGACY_RENDER_ERASURE_LOCK_SQL, tenant_id);
+      return tx.$executeRawUnsafe(
+        `DELETE FROM "sign"."LegacyRenderRecord" WHERE tenant_id = $1::uuid AND envelope_document_id IS NULL`,
+        tenant_id,
+      );
+    });
   }
 }

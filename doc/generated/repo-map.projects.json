@@ -16388,6 +16388,12 @@
       },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/d7b-legacy-render-erasure-lock.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/d7b-privacy-retirement.spec.ts",
         "project": "sign-service",
         "status": "excluded"
@@ -17519,6 +17525,12 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/cloud-save-back-worker.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/d7b-legacy-render-erasure-lock.spec.ts",
         "project": "sign-service",
         "status": "excluded"
       },
