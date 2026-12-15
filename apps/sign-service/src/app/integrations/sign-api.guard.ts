@@ -3,7 +3,10 @@ import { AramoError } from '@aramo/common';
 import type { AuthContextType } from '@aramo/auth';
 import { RequireScopes, RolesGuard } from '@aramo/authorization';
 import { SignIntegrationRepository, SignUserGrantRepository } from '@aramo/sign';
-import { TenantEntitlementReader } from '@aramo/identity';
+// D-7(b) (LOCKED) — the tenant's `sign` capability is the entitlement store's (the same live, uncached read the
+// sender zone's EntitlementGuard makes), not the identity schema's: typed divergence SU-DV-1 (the former
+// TenantEntitlementReader was a pass-through over this repository).
+import { EntitlementRepository } from '@aramo/entitlement';
 import type { Request, Response } from 'express';
 
 import { SIGN_API_AUDIENCE, digest } from './credentials.js';
@@ -42,7 +45,7 @@ function unauthorized(requestId: string, reason: string): AramoError {
 export class SignApiGuard implements CanActivate {
   constructor(
     private readonly repo: SignIntegrationRepository,
-    private readonly entitlements: TenantEntitlementReader,
+    private readonly entitlements: EntitlementRepository,
     private readonly gate: SignPublicApiGate,
     private readonly grants: SignUserGrantRepository,
     private readonly limiter: SignApiRateLimiter,

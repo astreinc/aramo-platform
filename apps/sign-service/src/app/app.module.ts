@@ -62,7 +62,17 @@ import { BILLING_COUNTRY_PORT, ORGANIZATION_BILLING_PROFILE_PORT, PLAN_ELIGIBILI
 import { AuthModule, EffectiveAuthorizationResolverModule } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
 import { EntitlementModule } from '@aramo/entitlement';
-import { IdentityCoreModule } from '@aramo/identity';
+// D-7(b) (LOCKED) R-7 — sign-service imports nothing of @aramo/identity: the identity schema is org-service's. The
+// three database-free adapters sign-service injects (formerly provided through IdentityCoreModule) are bound below
+// from @aramo/identity-contracts.
+import {
+  GEO_IP_PORT,
+  IDENTITY_RETIREMENT_PORT,
+  MaxmindGeoIpAdapter,
+  SMS_VERIFICATION_PORT,
+  identityRetirementFromEnv,
+  smsVerificationAdapterFromEnv,
+} from '@aramo/identity-contracts';
 
 import { EsignProviderController, EsignSignerController } from './esign-http.controller.js';
 import { SignIdentityVerificationController } from './identity-verification/sign-identity-verification.controller.js';
@@ -261,7 +271,7 @@ import { StripeConnectPaymentProvider } from './payments/stripe-connect-payment.
     // Multi-Provider directive §B — the plan/subscription allowance authority.
     // A1 — Business Professional eligibility reads the live ATS entitlement.
     SubscriptionModule.forRoot({
-      imports: [EntitlementModule, IdentityCoreModule],
+      imports: [EntitlementModule],
       // Sign Signup A1 §2.6 — checkout reads the (US) organization billing profile.
       providers: [
         { provide: PLAN_ELIGIBILITY_PORT, useClass: AtsPlanEligibilityAdapter },
@@ -280,7 +290,6 @@ import { StripeConnectPaymentProvider } from './payments/stripe-connect-payment.
     // Signer + internal surfaces mount none of these guards and are unchanged.
     AuthModule,
     AuthorizationModule,
-    IdentityCoreModule,
     EntitlementModule,
     // D-7(b) R-3 — users, tenants, memberships, the roster and Sign seats come from org-service's read
     // contracts (ORG_IDENTITY_DIRECTORY, signed as `sign`; global so the dynamic modules inject it too).
@@ -300,10 +309,9 @@ import { StripeConnectPaymentProvider } from './payments/stripe-connect-payment.
         }),
     ),
     EsignModule.forRoot({
-      // IdentityCoreModule: the sender directory resolves console senders' contacts.
       // SubscriptionModule: A1 storage measurement of signed copies / certificates.
       // Documents Amendment A3-3 — no platform object storage: every envelope file is in the Sign bucket.
-      imports: [MailerModule, IdentityCoreModule, SubscriptionModule],
+      imports: [MailerModule, SubscriptionModule],
       // PX-V1 F3 — EsignSignerController (declared at AppModule level) injects the
       // source resolver; export the token so Nest can resolve it at app boot.
       // SIGNING_NOTIFICATION_PORT must cross the boundary too: NativeAramoSignatureProvider
@@ -415,6 +423,11 @@ import { StripeConnectPaymentProvider } from './payments/stripe-connect-payment.
   // DOC-TEMPLATE-LIB-1 T-5 — the sender's template routes (Documents API over the signed channel).
   controllers: [EsignProviderController, EsignSignerController, EsignSenderController, EsignSenderTemplatesController, EsignSenderTemplateStudioController, EsignSenderReportsController, EsignBillingController, SignOAuthController, SignOAuthAuthorizeController, SignConnectedAppsController, SignAgentCopyController, SignApiController, SignMcpController, SignOAuthMetadataController, IntegrationAdminController, RecipientInboxController, SignFoldersController, SignReportController, SignLegalController, SignAccountController, SavedSignatureController, SignMeSigningStatsController, SignMeNotificationsController, SignAppleRevokeController, SignPrivacyRequestController, SignPrivacyPublicController, SignTalentErasureController, SignRetentionController, SignBrandingController, SignBrandingPublicController, SignCustomRolesController, SignSenderMessagingController, SignRecipientVerificationController, SignWhatsAppWebhookController, SignSmsInboundWebhookController, SignIdentityVerificationController, SignPaymentsSenderController, SignPaymentsPublicController, EsignSenderRegulatedController, EsignSignerQesController, SenderPhoneStepUpController, SignCloudStorageController, SignSharePointController, SignSmsCertificationController, SignUserSmsConsentController, SignupSmsController, SignPersonalRiskInternalController],
   providers: [
+    // D-7(b) (LOCKED) R-7 — the database-free adapters (were IdentityCoreModule's): the Personal send gate's
+    // geo lookup, the privacy execution's Cognito retirement, the Personal risk step-up's SMS code.
+    { provide: GEO_IP_PORT, useFactory: () => new MaxmindGeoIpAdapter() },
+    { provide: IDENTITY_RETIREMENT_PORT, useFactory: () => identityRetirementFromEnv(process.env) },
+    { provide: SMS_VERIFICATION_PORT, useFactory: () => smsVerificationAdapterFromEnv() },
     NativeAramoSignatureProvider,
     // SIGN-FREE-PARITY-1 S4 — the automatic reminder sweep (needs the provider's dispatch). Off by default.
     EsignAutoReminderWorker,
@@ -587,8 +600,8 @@ import { StripeConnectPaymentProvider } from './payments/stripe-connect-payment.
     { provide: SIGN_PAYMENTS_PLAN_SOURCE, useClass: SubscriptionPlanSource },
     SignPaymentsGate,
     SignPaymentService,
-    // M-A8 §3.5 — the identity retirement port and the dependency inspector are
-    // identity-owned (IdentityCoreModule); sign-service no longer binds a Cognito adapter.
+    // M-A8 §3.5 — the identity retirement port is bound above from @aramo/identity-contracts (D-7(b) R-7); the
+    // dependency inspector is org-service's privacy contract.
   ],
 })
 export class AppModule implements NestModule {

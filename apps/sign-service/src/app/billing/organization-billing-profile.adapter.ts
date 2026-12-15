@@ -1,6 +1,5 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
-import { DomainClaimService, OrganizationRegionService } from '@aramo/identity';
-import { ORG_IDENTITY_DIRECTORY, type OrgIdentityDirectory } from '@aramo/org-connections';
+import { ORG_IDENTITY_COMMANDS, ORG_IDENTITY_DIRECTORY, type OrgIdentityCommands, type OrgIdentityDirectory } from '@aramo/org-connections';
 import { BILLING_REGION_US, organizationProfileIneligibility } from '@aramo/identity-contracts';
 import { BillingRegionService, type OrganizationBillingProfile, type OrganizationBillingProfilePort, type OrganizationProfileRefusal } from '@aramo/subscription';
 
@@ -18,6 +17,10 @@ import { BillingRegionService, type OrganizationBillingProfile, type Organizatio
 // Domain-Enforcement P3 §4 (sending gate, ruling 5) — the tenant's email-domain
 // claim must be AUTHORITATIVE for a new self-service subscription. No binding or
 // a failed lookup is NOT authoritative (fail closed).
+//
+// D-7(b) (LOCKED) — Sign reads and writes none of the identity schema: the profile and the domain-claim authority
+// are org-service's tenants/by-id answer (R-3; `domain_authoritative`, typed divergence SU-DV-2), and the region
+// hold is org-service's tenants/billing-region/lock command (R-4, caller sign, per-caller region policy).
 @Injectable()
 export class OrganizationBillingProfileAdapter implements OrganizationBillingProfilePort {
   private readonly log = new Logger(OrganizationBillingProfileAdapter.name);
@@ -25,8 +28,8 @@ export class OrganizationBillingProfileAdapter implements OrganizationBillingPro
   constructor(
     // D-7(b) R-3 — the registered organization profile comes from org-service's tenants/by-id contract.
     @Inject(ORG_IDENTITY_DIRECTORY) private readonly org: OrgIdentityDirectory,
-    private readonly regions: OrganizationRegionService,
-    @Optional() private readonly domainClaims?: DomainClaimService,
+    // D-7(b) R-4 — the region hold is an org-service command (signed as `sign`).
+    @Inject(ORG_IDENTITY_COMMANDS) private readonly commands: OrgIdentityCommands,
     // India Billing — the billing region store (SubscriptionModule). Unbound: US only (fail closed).
     @Optional() private readonly billingRegions?: BillingRegionService,
   ) {}
@@ -69,14 +72,14 @@ export class OrganizationBillingProfileAdapter implements OrganizationBillingPro
   }
 
   async lockRegion(tenant_id: string, region?: string): Promise<void> {
-    if (region === undefined || region.toUpperCase() === BILLING_REGION_US) await this.regions.lockUs(tenant_id);
-    else await this.regions.lock(tenant_id, region);
+    const r = region === undefined ? BILLING_REGION_US : region.trim().toUpperCase();
+    // The org-service request id is this hold's own (the port carries none); an existing hold is kept.
+    await this.commands.lockBillingRegion({ tenant_id, region: r, request_id: `sign-billing-region-lock-${tenant_id}` });
   }
 
   async domainAuthoritative(tenant_id: string): Promise<boolean> {
-    if (this.domainClaims === undefined || this.domainClaims === null) return false;
     try {
-      return (await this.domainClaims.isAuthoritative(tenant_id)) === true;
+      return (await this.org.tenant({ tenant_id }))?.domain_authoritative === true;
     } catch (e) {
       this.log.warn(`domain claim lookup failed for ${tenant_id}: ${e instanceof Error ? e.message : String(e)}`);
       return false;

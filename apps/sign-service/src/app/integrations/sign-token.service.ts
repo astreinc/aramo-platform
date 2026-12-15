@@ -2,7 +2,10 @@ import { Injectable, Logger } from '@nestjs/common';
 import { AramoError } from '@aramo/common';
 import { JwtAuthGuard } from '@aramo/auth';
 import { canonicalSignEventType, EsignRepository, EnvelopeNotFoundError, SignIntegrationRepository, SignWebhookRepository } from '@aramo/sign';
-import { TenantEntitlementReader } from '@aramo/identity';
+// D-7(b) (LOCKED) — the tenant's `sign` capability is the entitlement store's (the same live, uncached read the
+// sender zone's EntitlementGuard makes), not the identity schema's: typed divergence SU-DV-1 (the former
+// TenantEntitlementReader was a pass-through over this repository).
+import { EntitlementRepository } from '@aramo/entitlement';
 
 import {
   SIGN_ACCESS_TOKEN_TTL_SECONDS,
@@ -90,7 +93,7 @@ export class SignTokenService {
   constructor(
     private readonly repo: SignIntegrationRepository,
     private readonly jwt: JwtAuthGuard,
-    private readonly entitlements: TenantEntitlementReader,
+    private readonly entitlements: EntitlementRepository,
     private readonly webhooks: SignWebhookRepository,
     private readonly envelopes: EsignRepository,
     private readonly userGrants: SignUserGrantTokenService,
@@ -340,7 +343,7 @@ export class SignTokenService {
     const existing = await this.repo.findInstallation(tenant_id, application_id);
     if (existing !== null) return { ...existing, role_mappings: [] };
     const needs = FIRST_PARTY_ELIGIBILITY[key] ?? ['sign'];
-    const caps = await this.entitlements.getCapabilities(tenant_id);
+    const caps: ReadonlySet<string> = await this.entitlements.getCapabilities(tenant_id);
     if (!needs.every((c) => caps.has(c))) {
       throw refuse('INSUFFICIENT_PERMISSIONS', 403, 'installation_not_eligible', requestId, 'This application is not available for this organization');
     }

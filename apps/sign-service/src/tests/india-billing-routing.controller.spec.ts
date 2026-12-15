@@ -1,5 +1,5 @@
 import type { AuthContextType } from '@aramo/auth';
-import type { IdentityRepository, OrganizationRegionService, PersonalSignupRepository, TenantRepository } from '@aramo/identity';
+import type { OrgIdentityCommands } from '@aramo/org-connections';
 import { BillingRefusedError, BillingRegionService, StripeBillingProvider, type SubscriptionLifecycleService } from '@aramo/subscription';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -72,9 +72,9 @@ function setup(o: { kind: 'PERSONAL' | 'BUSINESS'; country: string | null; regio
     assertCanAuthorTenant: vi.fn(async () => tenant),
   } as unknown as SenderContextService;
   const personal = { ensureFreeSubscription: vi.fn(async () => undefined) } as unknown as PersonalSendGate;
-  const identity = { findUserById: vi.fn(async () => ({ id: 'u-owner', email: 'me@example.test' })) } as unknown as IdentityRepository;
+  const identity = { findUserById: vi.fn(async () => ({ id: 'u-owner', email: 'me@example.test' })) } as never;
   const owners = { activate: vi.fn(async () => 'ALREADY') } as unknown as EsignOwnerActivationService;
-  const signups = { declaredResidenceOf: vi.fn(async () => o.country) } as unknown as PersonalSignupRepository;
+  const signups = { declaredResidenceOf: vi.fn(async () => o.country) } as never;
   const store = {
     enabled: vi.fn(() => false),
     accountView: vi.fn(async () => ({ managed_by: o.managedBy ?? null, store_purchase_eligible: false, store_purchase_block_reason: 'store_billing_disabled', manage_url: null })),
@@ -91,7 +91,8 @@ function setup(o: { kind: 'PERSONAL' | 'BUSINESS'; country: string | null; regio
   };
   const countries = { countryOf: vi.fn(async () => ({ tenant_kind: o.kind, country: o.country })) } as unknown as BillingCountryAdapter;
   const controller = new EsignBillingController(
-    lifecycle, new StripeBillingProvider(), owners, ctx, orgDirectoryFrom(undefined, identity) as never, personal, undefined, undefined, signups, undefined, store as never, undefined, undefined,
+    // D-7(b) R-3 — the declared residence is org-service's tenants/by-id billing_country.
+    lifecycle, new StripeBillingProvider(), owners, ctx, orgDirectoryFrom({ findById: async () => tenant }, [identity, signups]) as never, personal, undefined, undefined, undefined, store as never, undefined, undefined,
     regionStore(o.regions), countries,
   );
   return { controller, lifecycle };
@@ -166,9 +167,12 @@ describe('India Billing — GET plans, the upgrade offer and checkout route by t
 
 describe('India Billing §4.4 — BillingCountryAdapter (BILLING_COUNTRY_PORT)', () => {
   const adapter = (kind: string | null, residence: string | null, country_code: string | null) =>
+    // D-7(b) R-3 — both answers are org-service's tenants/by-id billing_country (the residence for PERSONAL).
     new BillingCountryAdapter(
-      orgDirectoryFrom({ findById: vi.fn(async () => (kind === null ? null : { id: 't-1', kind })), findProfileById: vi.fn(async () => ({ country_code })) } as unknown as TenantRepository) as never,
-      { declaredResidenceOf: vi.fn(async () => residence) } as unknown as PersonalSignupRepository,
+      orgDirectoryFrom(
+        { findById: vi.fn(async () => (kind === null ? null : { id: 't-1', kind })), findProfileById: vi.fn(async () => ({ country_code })) } as never,
+        { declaredResidenceOf: vi.fn(async () => residence) } as never,
+      ) as never,
     );
 
   it('Personal → the declared residence; Business → the registered country; anything malformed or missing → null', async () => {
@@ -186,9 +190,14 @@ describe('India Billing §2 — the Business organization profile in India', () 
     postal_code: '560001', country_code: 'IN', tax_id: null, registration_number: null, primary_contact_name: 'Pat', primary_contact_email: 'billing@acme.test', primary_contact_phone: null, logo_url: null, updated_at: new Date(0),
   };
   const adapter = (rows: Row[] | null) => {
-    const regions = { lockUs: vi.fn(async () => undefined), lock: vi.fn(async () => undefined) };
-    const a = new OrganizationBillingProfileAdapter(orgDirectoryFrom({ findProfileById: vi.fn(async () => IN_PROFILE) } as unknown as TenantRepository) as never, regions as unknown as OrganizationRegionService, undefined, rows === null ? undefined : regionStore(rows));
-    return { a, regions };
+    // D-7(b) R-4 — the region hold is org-service's tenants/billing-region/lock command.
+    const commands = { lockBillingRegion: vi.fn(async (req: { tenant_id: string; region: string }) => ({ tenant_id: req.tenant_id, region: req.region, changed: true })) };
+    const a = new OrganizationBillingProfileAdapter(
+      orgDirectoryFrom({ findProfileById: vi.fn(async () => IN_PROFILE) } as never) as never,
+      commands as unknown as OrgIdentityCommands,
+      rows === null ? undefined : regionStore(rows),
+    );
+    return { a, commands };
   };
 
   it('refused while India does not sell to BUSINESS (OFF, or no region store); eligible once ON', async () => {
@@ -197,12 +206,15 @@ describe('India Billing §2 — the Business organization profile in India', () 
     expect(await adapter([US_REGION, IN_ON]).a.eligibleProfile('t-1')).toMatchObject({ profile: { address: { country: 'IN', postal_code: '560001', state: 'KARNATAKA' } } });
   });
 
-  it('holds the profile to the routed region (US through lockUs exactly as before)', async () => {
-    const { a, regions } = adapter([US_REGION, IN_ON]);
+  it('holds the profile to the routed region through the org command (no region = US, exactly as before)', async () => {
+    const { a, commands } = adapter([US_REGION, IN_ON]);
     await a.lockRegion('t-1', 'IN');
     await a.lockRegion('t-2', 'US');
     await a.lockRegion('t-3');
-    expect(regions.lock).toHaveBeenCalledWith('t-1', 'IN');
-    expect(regions.lockUs.mock.calls).toEqual([['t-2'], ['t-3']]);
+    expect(commands.lockBillingRegion.mock.calls.map(([r]) => [r.tenant_id, r.region])).toEqual([
+      ['t-1', 'IN'],
+      ['t-2', 'US'],
+      ['t-3', 'US'],
+    ]);
   });
 });

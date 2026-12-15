@@ -11,7 +11,9 @@ import type {
 // helper for every sign unit spec (the behaviour is uniform): it answers from the spec's own legacy
 // repository fakes — `tenants` (findById / findSlugById / findOrganizationNameById / findProfileById),
 // `identity` (findUserById / findUserByEmail / findMembership / findRoleKeysForMembership /
-// countSignSeats / findTenantOwner / listTenantUsers) and `roles` (getScopesByUserAndTenant) — shaped as
+// countSignSeats / findTenantOwner / listTenantUsers; a PersonalSignupRepository-style declaredResidenceOf and a
+// DomainClaimService-style isAuthoritative, in either source, feed tenants/by-id's billing_country and
+// domain_authoritative) and `roles` (getScopesByUserAndTenant) — shaped as
 // the contracts' V1 answers, the same rows org-service's OrgIdentityReadsService answers them from. So
 // each spec keeps its fixtures and the behaviour it asserted before.
 //
@@ -116,9 +118,15 @@ export function orgDirectoryFrom(tenants?: unknown, identity?: unknown, roles?: 
     const display_name = (row['display_name'] as string | null | undefined) ?? (profile['display_name'] as string | null | undefined) ?? null;
     const legal_name = (profile['legal_name'] as string | null | undefined) ?? (row['legal_name'] as string | null | undefined) ?? null;
     const p = (k: string): string | null => (profile[k] as string | null | undefined) ?? null;
+    const kind = String(row['kind'] ?? 'BUSINESS');
+    const both: readonly One[] = [...(Array.isArray(t) ? t : [t as One]), ...(Array.isArray(i) ? i : [i as One])];
+    const upper = (v: string | null | undefined): string | null => (v ?? '').trim().toUpperCase() || null;
+    // R-3 billing_country — PERSONAL: the declared signup residence; BUSINESS: the registered country.
+    const billing_country = kind === 'PERSONAL' ? upper((await call<string | null>(both, 'declaredResidenceOf', q.tenant_id)) ?? null) : upper(p('country_code'));
+    const domain_authoritative = (await call<boolean>(both, 'isAuthoritative', q.tenant_id)) === true;
     return {
       tenant_id: String(row['id'] ?? q.tenant_id),
-      kind: String(row['kind'] ?? 'BUSINESS'),
+      kind,
       status: String(row['status'] ?? 'ACTIVE'),
       is_active: row['is_active'] !== false,
       name,
@@ -138,6 +146,8 @@ export function orgDirectoryFrom(tenants?: unknown, identity?: unknown, roles?: 
         primary_contact_email: p('primary_contact_email'),
       },
       created_at: iso(row['created_at']) ?? new Date(0).toISOString(),
+      billing_country,
+      domain_authoritative,
     };
   };
 

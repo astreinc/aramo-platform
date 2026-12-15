@@ -1,6 +1,5 @@
 import { AramoError } from '@aramo/common';
 import type { AuthContextType } from '@aramo/auth';
-import type { IdentityRepository, PersonalSignupRepository } from '@aramo/identity';
 import { BillingRefusedError, StripeBillingProvider, type SubscriptionLifecycleService } from '@aramo/subscription';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -19,7 +18,8 @@ import { orgDirectoryFrom } from './helpers/org-directory-from.js';
 //   PP-5  GET plans: the Personal Terms for a PERSONAL tenant; the catalog evaluated for its kind
 //   PP-6  SIGN_PERSONAL_PAID_CHECKOUT_ENABLED unset / not `1`: no offer, nothing Personal
 //         purchasable, checkout 403 ESIGN_FEATURE_NOT_AVAILABLE personal_paid_checkout_not_enabled
-//   PP-7  US residents only (declared signup residence; none or unbound ⇒ not US): the offer is
+//   PP-7  US residents only (declared signup residence — org-service's tenants/by-id billing_country, D-7(b) R-3;
+//         none or unbound ⇒ not US): the offer is
 //         unavailable with not_available_in_country, plans not purchasable, checkout 409
 //         personal_paid_us_only — the provider is never reached
 //   PP-8  Personal checkout / portal return to /personal/settings/billing; Business unchanged
@@ -72,10 +72,10 @@ function setup(o: { kind?: 'PERSONAL' | 'BUSINESS'; personalOpen?: boolean; plan
     }),
   } as unknown as SenderContextService;
   const personal = { ensureFreeSubscription: vi.fn(async () => undefined) } as unknown as PersonalSendGate;
-  const identity = { findUserById: vi.fn(async () => ({ id: 'u-owner', email: 'me@example.test' })) } as unknown as IdentityRepository;
+  const identity = { findUserById: vi.fn(async () => ({ id: 'u-owner', email: 'me@example.test' })) } as never;
   const owners = { activate: vi.fn(async () => 'ALREADY') } as unknown as EsignOwnerActivationService;
-  const signups = { declaredResidenceOf: vi.fn(async () => (o.residence === undefined ? 'US' : o.residence)) } as unknown as PersonalSignupRepository;
-  const controller = new EsignBillingController(lifecycle, new StripeBillingProvider(), owners, ctx, orgDirectoryFrom(undefined, identity) as never, personal, undefined, undefined, o.unbound === true ? undefined : signups);
+  const signups = { declaredResidenceOf: vi.fn(async () => (o.residence === undefined ? 'US' : o.residence)) };
+  const controller = new EsignBillingController(lifecycle, new StripeBillingProvider(), owners, ctx, orgDirectoryFrom({ findById: async () => tenant }, o.unbound === true ? identity : [identity, signups]) as never, personal);
   return { controller, lifecycle, personal, signups };
 }
 

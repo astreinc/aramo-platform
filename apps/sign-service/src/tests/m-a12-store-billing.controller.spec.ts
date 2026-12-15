@@ -1,6 +1,5 @@
 import type { AramoError } from '@aramo/common';
 import type { AuthContextType } from '@aramo/auth';
-import type { IdentityRepository } from '@aramo/identity';
 import { BillingRefusedError, StoreBillingRefusedError, StoreVerificationError, StripeBillingProvider, type StoreBillingService, type SubscriptionLifecycleService } from '@aramo/subscription';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -37,7 +36,7 @@ function setup(opts: { store?: Partial<Record<string, unknown>> | null; kind?: '
     tenantOf: vi.fn(async () => tenant),
     personalAuthoringOpen: vi.fn(() => kind === 'PERSONAL'),
   } as unknown as SenderContextService;
-  const identity = {} as unknown as IdentityRepository;
+  const identity = {} as never;
   const personal = { ensureFreeSubscription: vi.fn(async () => undefined) };
   const signups = { declaredResidenceOf: vi.fn(async () => 'IN') };
   const store =
@@ -68,7 +67,7 @@ function setup(opts: { store?: Partial<Record<string, unknown>> | null; kind?: '
           receiveGooglePush: vi.fn(async () => ({ outcome: 'DUPLICATE', tenant_id: null })),
           ...opts.store,
         } as unknown as StoreBillingService);
-  const controller = new EsignBillingController(lifecycle, new StripeBillingProvider(), owners, ctx, orgDirectoryFrom(undefined, identity) as never, personal as never, undefined, undefined, signups as never, undefined, store);
+  const controller = new EsignBillingController(lifecycle, new StripeBillingProvider(), owners, ctx, orgDirectoryFrom({ findById: async () => tenant }, [identity, signups]) as never, personal as never, undefined, undefined, undefined, store);
   return { controller, lifecycle, owners, store: store as unknown as Record<string, ReturnType<typeof vi.fn>>, personal, signups };
 }
 

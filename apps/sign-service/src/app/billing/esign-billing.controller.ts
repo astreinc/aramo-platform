@@ -19,7 +19,6 @@ import { AramoError, AramoExceptionFilter, type ErrorCode, RequestId } from '@ar
 import { AuthContext, type AuthContextType, JwtAuthGuard } from '@aramo/auth';
 import { RequireScopes, RolesGuard } from '@aramo/authorization';
 import { EntitlementGuard, RequireCapability } from '@aramo/entitlement';
-import { PersonalSignupRepository } from '@aramo/identity';
 import { ORG_IDENTITY_DIRECTORY, type OrgIdentityDirectory } from '@aramo/org-connections';
 import { ESIGN_SCOPE, EsignSenderConsumerGuard } from '@aramo/identity-contracts';
 import { DEFAULT_SIGN_BASE_URL, signBaseUrl } from '@aramo/sign';
@@ -392,8 +391,6 @@ export class EsignBillingController {
     @Optional() private readonly inbox?: BillingWebhookInboxService,
     // CCP-C7 — tenant self-service (SubscriptionModule provides it; unbound only in unit specs).
     @Optional() private readonly selfService?: SelfServiceBillingService,
-    // Sign Catalog v2 §4.3 — the declared signup residence (unbound ⇒ no residence ⇒ not US).
-    @Optional() private readonly signups?: PersonalSignupRepository,
     // Sign Feature Parity D-2 (A1) — metered usage (SubscriptionModule provides it; unbound only in unit specs).
     @Optional() private readonly usage?: MeteredUsageService,
     // M-A12 W1-G — in-app store billing (SubscriptionModule provides it; unbound only in unit specs).
@@ -452,11 +449,14 @@ export class EsignBillingController {
     };
   }
 
-  /** M-A12 — the declared residence (ISO alpha-2) of a PERSONAL tenant's signup, or null. */
+  /**
+   * M-A12 — the declared residence (ISO alpha-2) of a PERSONAL tenant's signup, or null. D-7(b) R-3 — org-service's
+   * tenants/by-id `billing_country` (a PERSONAL tenant's is its declared residence); a failed read is null.
+   */
   private async residenceOf(tenant_id: string): Promise<string | null> {
-    if (this.signups === undefined) return null;
     try {
-      return (await this.signups.declaredResidenceOf(tenant_id)) ?? null;
+      const t = await this.org.tenant({ tenant_id });
+      return t === null || t.kind !== 'PERSONAL' ? null : (t.billing_country ?? null);
     } catch {
       return null;
     }
@@ -555,9 +555,9 @@ export class EsignBillingController {
 
   /** Sign Catalog v2 §4.3 — the tenant's declared Personal signup residence is the US (fail closed). */
   private async personalUsResident(tenant_id: string): Promise<boolean> {
-    if (this.signups === undefined) return false;
     try {
-      return (await this.signups.declaredResidenceOf(tenant_id)) === PERSONAL_PAID_RESIDENCE;
+      const t = await this.org.tenant({ tenant_id });
+      return t !== null && t.kind === 'PERSONAL' && t.billing_country === PERSONAL_PAID_RESIDENCE;
     } catch (e) {
       this.log.warn(`personal residence lookup failed for ${tenant_id}: ${e instanceof Error ? e.message : String(e)}`);
       return false;
