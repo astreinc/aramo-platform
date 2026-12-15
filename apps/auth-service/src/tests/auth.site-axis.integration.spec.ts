@@ -263,6 +263,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         email: `${cognitoSub}@aramo.dev`,
         email_verified: true,
         token_use: 'id',
+        idp: null,
       });
       vi.stubGlobal(
         'fetch',

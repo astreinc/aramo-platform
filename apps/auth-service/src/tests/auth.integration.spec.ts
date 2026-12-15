@@ -281,6 +281,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         email: 'integration@aramo.dev',
         email_verified: true,
         token_use: 'id',
+        idp: null,
       });
       vi.stubGlobal(
         'fetch',
@@ -776,7 +777,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         expect(cleared).toContain('aramo_access_token_org');
         expect(cleared).not.toContain('aramo_access_token_recruiter');
         expect((await request(app.getHttpServer()).post('/auth/org/refresh').set('Host', OWN_HOST).set('Cookie', o.refresh!)).status).toBe(401);
-        const rr2 = await request(app.getHttpServer()).post('/auth/recruiter/refresh').set('Host', OWN_HOST).set('Cookie', rr.headers['set-cookie'].find((c: string) => c.startsWith('aramo_refresh_token_recruiter='))!.split(';')[0]);
+        const rr2 = await request(app.getHttpServer()).post('/auth/recruiter/refresh').set('Host', OWN_HOST).set('Cookie', (rr.headers['set-cookie'] as unknown as string[]).find((c: string) => c.startsWith('aramo_refresh_token_recruiter='))!.split(';')[0]!);
         expect(rr2.status).toBe(200);
       });
 

@@ -254,12 +254,12 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       expect(res.body).toEqual({ message: NEUTRAL });
       expect(await tokenRowCount(ELIGIBLE_EMAIL)).toBe(1);
       expect(mailer.send).toHaveBeenCalledTimes(1);
-      expect(mailer.send.mock.calls[0][0].to).toBe(ELIGIBLE_EMAIL);
+      expect(mailer.send.mock.calls[0]![0].to).toBe(ELIGIBLE_EMAIL);
     });
 
     it('consume the emailed token → 302, session cookies set, existing PortalUser found, portal JWT correct', async () => {
       // Extract the raw token from the mail the previous test captured.
-      const sent = mailer.send.mock.calls[0][0] as { text: string };
+      const sent = mailer.send.mock.calls[0]![0] as { text: string };
       const raw = /token=([^&\s"]+)/.exec(sent.text)?.[1];
       expect(raw).toBeTruthy();
 
@@ -280,18 +280,18 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         ELIGIBLE_EMAIL,
       );
       expect(users).toHaveLength(1);
-      expect(users[0].id).toBe(ELIGIBLE_PORTAL_ID);
-      expect(users[0].cluster_id).toBeNull();
+      expect(users[0]!.id).toBe(ELIGIBLE_PORTAL_ID);
+      expect(users[0]!.cluster_id).toBeNull();
 
       // The access JWT is a portal token whose sub is the PortalUser id.
       const jwt = /aramo_access_token_portal=([^;]+)/.exec(access!)?.[1];
       const claims = decodeJwt(decodeURIComponent(jwt!));
       expect(claims.consumer_type).toBe('portal');
-      expect(claims.sub).toBe(users[0].id);
+      expect(claims.sub).toBe(users[0]!.id);
     });
 
     it('a second consume of the same token → 302 with NO cookies (replay neutral-fails)', async () => {
-      const sent = mailer.send.mock.calls[0][0] as { text: string };
+      const sent = mailer.send.mock.calls[0]![0] as { text: string };
       const raw = /token=([^&\s"]+)/.exec(sent.text)?.[1];
       const res = await request(app.getHttpServer()).get(
         `/auth/portal/consume?token=${raw}`,
