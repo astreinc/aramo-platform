@@ -1494,13 +1494,10 @@
       "DomainClaimService",
       "DomainVerificationService",
       "EVENT_TYPES",
-      "FEDERATED_IDPS",
-      "IDENTITY_DEPENDENCY_CODES",
       "INVITE_STATUSES",
       "IdentityAuditRepository",
       "IdentityAuditService",
       "IdentityCoreModule",
-      "IdentityDependencyInspector",
       "IdentityEffectiveAuthorizationResolver",
       "IdentityModule",
       "IdentityProviderPolicyService",
@@ -1520,8 +1517,6 @@
       "OrgSignRetentionReadsService",
       "OrgVerifiedEmailService",
       "OrganizationRegionService",
-      "PERSONAL_SIGNUP_RISK_STATE",
-      "PERSONAL_SIGNUP_SIGN_IN_LINKS",
       "PLATFORM_USER_SIGN_IN_LINKS",
       "PRIVACY_OUTCOME_TEXT_MAX",
       "PRIVACY_PROOF_TTL_MS",
@@ -1557,15 +1552,12 @@
       "TenantService",
       "TenantSubdomainService",
       "TenantUserLifecycleService",
-      "TenantWriteFreezeInterceptor",
       "VERIFIED_EMAIL_SIGN_IN_LINKS",
-      "assembleIdentityDependencyReport",
       "assertSeatAvailableTx",
       "bumpPrincipalVersion",
       "bumpPrincipalsWithRoleVersion",
       "countSignSeatsTx",
       "decodeCursor",
-      "dependencyEvidence",
       "domainUnavailableError",
       "encodeCursor",
       "ensureBaselineVersion",
@@ -1574,7 +1566,7 @@
       "geoEvidenceFromJson",
       "hashPersonalInviteCode",
       "holdsSignSendAccess",
-      "idpAllowedForTenantKind",
+      "identityOwnerRef",
       "inProcessAuthSignInLinks",
       "inProcessOrgIdentityCommandsProvider",
       "inProcessOrgPlatformCommandsProvider",
@@ -1583,13 +1575,9 @@
       "isDomainVerificationStatus",
       "isHolderIndexViolation",
       "isInviteStatus",
-      "isRetiredEmailTombstone",
       "isRosterCursor",
       "normalizeClaimDomain",
-      "normalizeIdp",
       "orgPrivacyWire",
-      "personalSignupRiskStateFrom",
-      "retiredEmailTombstone",
       "seatGuardOf",
       "seatLimitReachedError",
       "signEntryActivated",
@@ -6930,6 +6918,12 @@
       { "project": "auth-core", "status": "production" },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/auth-service/src/tests/apple-go-live-account-link.integration.spec.ts",
+        "project": "auth-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/auth-service/src/tests/auth.controller.spec.ts",
         "project": "auth-service",
         "status": "excluded"
@@ -8770,6 +8764,12 @@
         "status": "excluded"
       },
       { "project": "auth-core", "status": "production" },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/auth-service/src/tests/apple-go-live-account-link.integration.spec.ts",
+        "project": "auth-service",
+        "status": "excluded"
+      },
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/auth-service/src/tests/auth.controller.spec.ts",
@@ -10680,6 +10680,12 @@
       },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "libs/sign/src/tests/personal-risk-state.integration.spec.ts",
+        "project": "sign",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "libs/sign/src/tests/qes-estamp-schema.integration.spec.ts",
         "project": "sign",
         "status": "excluded"
@@ -12258,13 +12264,6 @@
         "status": "excluded"
       },
       { "project": "org-service", "status": "production" },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/platform-admin/src/tests/a3-5-ats-document-legal-hold.client.spec.ts",
-        "project": "platform-admin",
-        "status": "excluded"
-      },
-      { "project": "platform-admin", "status": "production" },
       {
         "from": "pact/consumers/platform-admin-ats-privacy/src/ats-legal-holds.consumer.test.ts",
         "project": "platform-admin-ats-privacy-pact",
@@ -14252,7 +14251,6 @@
         "project": "ats-service",
         "status": "excluded"
       },
-      { "project": "ats-service", "status": "production" },
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/auth-service/src/tests/auth.controller.spec.ts",
@@ -14355,8 +14353,6 @@
         "project": "auth-service",
         "status": "excluded"
       },
-      { "project": "auth-service", "status": "production" },
-      { "project": "company", "status": "production" },
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/documents-service/src/tests/a1-no-direct-branding-reads.guard.spec.ts",
@@ -14371,17 +14367,10 @@
       },
       {
         "excludedBy": "src/tests/**/*",
-        "from": "apps/documents-service/src/tests/documents-service-controllers.di.spec.ts",
-        "project": "documents-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
         "from": "apps/documents-service/src/tests/helpers/in-process-org-branding.ts",
         "project": "documents-service",
         "status": "excluded"
       },
-      { "project": "documents-service", "status": "production" },
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/org-service/src/tests/auth-hardening-d1-recruiter-context.integration.spec.ts",
@@ -14546,7 +14535,6 @@
         "status": "excluded"
       },
       { "project": "platform-admin", "status": "production" },
-      { "project": "portal", "status": "production" },
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/a4-legacy-render-archive.spec.ts",
@@ -14685,8 +14673,7 @@
         "project": "sign-service",
         "status": "excluded"
       },
-      { "project": "sign-service", "status": "production" },
-      { "project": "visibility", "status": "production" }
+      { "project": "sign-service", "status": "production" }
     ],
     "@aramo/identity-contracts": [
       {
@@ -14702,6 +14689,12 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/ats-service/src/tests/ccp-a1-platform-governance-authorization.spec.ts",
+        "project": "ats-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/ats-service/src/tests/tenant-write-freeze.integration.spec.ts",
         "project": "ats-service",
         "status": "excluded"
       },
@@ -14731,6 +14724,13 @@
         "project": "documents-service",
         "status": "excluded"
       },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/documents-service/src/tests/documents-service-controllers.di.spec.ts",
+        "project": "documents-service",
+        "status": "excluded"
+      },
+      { "project": "documents-service", "status": "production" },
       {
         "excludedBy": "src/tests/**/*",
         "from": "libs/identity/src/tests/app-attest.spec.ts",
@@ -14769,12 +14769,6 @@
       },
       {
         "excludedBy": "src/tests/**/*",
-        "from": "libs/identity/src/tests/f-p4-1-sign-scope-inspector.spec.ts",
-        "project": "identity",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
         "from": "libs/identity/src/tests/ic3-pr8-esign-sender-boundary.integration.spec.ts",
         "project": "identity",
         "status": "excluded"
@@ -14794,12 +14788,6 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "libs/identity/src/tests/identity.service.spec.ts",
-        "project": "identity",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "libs/identity/src/tests/m-a8-identity-dependency-inspector.spec.ts",
         "project": "identity",
         "status": "excluded"
       },
@@ -15184,7 +15172,19 @@
         "project": "platform-admin",
         "status": "excluded"
       },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/platform-admin/src/tests/priv-admin-1-privacy-requests-operator.spec.ts",
+        "project": "platform-admin",
+        "status": "excluded"
+      },
       { "project": "platform-admin", "status": "production" },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/sign/src/tests/personal-risk-state.integration.spec.ts",
+        "project": "sign",
+        "status": "excluded"
+      },
       {
         "excludedBy": "src/tests/**/*",
         "from": "libs/sign/src/tests/personal-send-gate.spec.ts",
@@ -16171,6 +16171,12 @@
         "status": "excluded"
       },
       { "project": "ats-service", "status": "production" },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/auth-service/src/tests/apple-go-live-account-link.integration.spec.ts",
+        "project": "auth-service",
+        "status": "excluded"
+      },
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/auth-service/src/tests/auth.site-axis.integration.spec.ts",
