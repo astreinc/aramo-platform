@@ -272,6 +272,18 @@ const CMD_TENANT_ADMIN_ROLE_ID = '00000000-0000-7000-8000-0c0d00000022';
 // reject-cross-tenant 409) are documented in openapi/org.yaml and shape-checked by the client
 // (isOrg*V1). Both interactions reuse the state 'an organization with branding and an owner exists' (an
 // ACTIVE tenant and its owner); no new migration.
+// Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-3 + R-6 — consumer platform-admin
+// (pact/consumers/org-platform-console) → the operator console's organization reads (/internal/org/platform/*, caller
+// platform only; typed divergence PU-DV-1), in platform-admin's existing aramo-org-service pact file. RETURNED SHAPES
+// REGISTERED HERE (engineering law: a new route's returned shape is registered with its provider verifier):
+// OrgPlatformTenantDetailV1 { tenant { id, name, is_active, created_at, updated_at, identity_provider, status, kind,
+// slug } } · OrgPlatformTenantsBatchV1 { tenants[{ tenant_id, name, display_name, slug, kind, status }] } ·
+// OrgPlatformUsersBatchV1 { users[{ user_id, email, display_name }] }; the other eleven answers (OrgPlatformMeV1,
+// OrgPlatformTenantListV1, OrgPlatformDashboardV1, OrgPlatformTenantAuditV1, OrgDomainClaimOperatorViewV1,
+// OrgPlatformOwnerInviteV1, OrgPlatformOperatorsV1, OrgPlatformProvisionPrecheckV1, OrgPlatformInvitePrecheckV1,
+// OrgPlatformPersonalReviewEvidenceV1, OrgPlatformPersonalInviteV1) are documented in openapi/org.yaml and
+// shape-checked by the client (isOrgPlatform*V1). All three interactions reuse the state 'an organization with
+// branding and an owner exists'; no new migration.
 // Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-2 / S4 — consumer auth-service
 // (pact/consumers/org-sign-in) → the sign-in contracts (GET sign-in/users/by-email, sign-in/tenants,
 // sign-in/mint, sign-in/host; POST sign-in/idp-policy, invitations/activate-accepted,

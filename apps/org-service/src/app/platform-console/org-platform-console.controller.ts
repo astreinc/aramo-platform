@@ -87,7 +87,7 @@ export class OrgPlatformConsoleController {
   @Get('tenants')
   @HttpCode(HttpStatus.OK)
   @Header('Cache-Control', 'no-store')
-  tenants(@Query('status') status: string | undefined, @Query('q') q: string | undefined, @RequestId() requestId: string): Promise<OrgPlatformTenantListV1> {
+  async tenants(@Query('status') status: string | undefined, @Query('q') q: string | undefined, @RequestId() requestId: string): Promise<OrgPlatformTenantListV1> {
     if (status !== undefined && (typeof status !== 'string' || status.length > 200)) throw invalid('status', requestId);
     if (q !== undefined && (typeof q !== 'string' || q.length > 200)) throw invalid('q', requestId);
     return this.reads.tenants({ status, q });
@@ -139,49 +139,49 @@ export class OrgPlatformConsoleController {
   @Post('tenants/batch')
   @HttpCode(HttpStatus.OK)
   @Header('Cache-Control', 'no-store')
-  tenantsBatch(@Body() body: unknown, @Query(ORG_S2S_BODY_DIGEST_PARAM) digest: string | undefined, @RequestId() requestId: string): Promise<OrgPlatformTenantsBatchV1> {
+  async tenantsBatch(@Body() body: unknown, @Query(ORG_S2S_BODY_DIGEST_PARAM) digest: string | undefined, @RequestId() requestId: string): Promise<OrgPlatformTenantsBatchV1> {
     return this.reads.tenantsBatch(signedBody<OrgPlatformTenantsBatchRequestV1>(body, digest, orgPlatformTenantsBatchRequestProblem, requestId));
   }
 
   @Post('users/batch')
   @HttpCode(HttpStatus.OK)
   @Header('Cache-Control', 'no-store')
-  usersBatch(@Body() body: unknown, @Query(ORG_S2S_BODY_DIGEST_PARAM) digest: string | undefined, @RequestId() requestId: string): Promise<OrgPlatformUsersBatchV1> {
+  async usersBatch(@Body() body: unknown, @Query(ORG_S2S_BODY_DIGEST_PARAM) digest: string | undefined, @RequestId() requestId: string): Promise<OrgPlatformUsersBatchV1> {
     return this.reads.usersBatch(signedBody<OrgPlatformUsersBatchRequestV1>(body, digest, orgPlatformUsersBatchRequestProblem, requestId));
   }
 
   @Post('operators')
   @HttpCode(HttpStatus.OK)
   @Header('Cache-Control', 'no-store')
-  operators(@Body() body: unknown, @Query(ORG_S2S_BODY_DIGEST_PARAM) digest: string | undefined, @RequestId() requestId: string): Promise<OrgPlatformOperatorsV1> {
+  async operators(@Body() body: unknown, @Query(ORG_S2S_BODY_DIGEST_PARAM) digest: string | undefined, @RequestId() requestId: string): Promise<OrgPlatformOperatorsV1> {
     return this.reads.operators(signedBody<OrgPlatformOperatorsRequestV1>(body, digest, orgPlatformOperatorsRequestProblem, requestId));
   }
 
   @Post('provision-precheck')
   @HttpCode(HttpStatus.OK)
   @Header('Cache-Control', 'no-store')
-  provisionPrecheck(@Body() body: unknown, @Query(ORG_S2S_BODY_DIGEST_PARAM) digest: string | undefined, @RequestId() requestId: string): Promise<OrgPlatformProvisionPrecheckV1> {
+  async provisionPrecheck(@Body() body: unknown, @Query(ORG_S2S_BODY_DIGEST_PARAM) digest: string | undefined, @RequestId() requestId: string): Promise<OrgPlatformProvisionPrecheckV1> {
     return this.reads.provisionPrecheck(signedBody<OrgPlatformProvisionPrecheckRequestV1>(body, digest, orgPlatformProvisionPrecheckRequestProblem, requestId));
   }
 
   @Post('invite-precheck')
   @HttpCode(HttpStatus.OK)
   @Header('Cache-Control', 'no-store')
-  invitePrecheck(@Body() body: unknown, @Query(ORG_S2S_BODY_DIGEST_PARAM) digest: string | undefined, @RequestId() requestId: string): Promise<OrgPlatformInvitePrecheckV1> {
+  async invitePrecheck(@Body() body: unknown, @Query(ORG_S2S_BODY_DIGEST_PARAM) digest: string | undefined, @RequestId() requestId: string): Promise<OrgPlatformInvitePrecheckV1> {
     return this.reads.invitePrecheck(signedBody<OrgPlatformInvitePrecheckRequestV1>(body, digest, orgPlatformInvitePrecheckRequestProblem, requestId));
   }
 
   @Post('personal/review-evidence')
   @HttpCode(HttpStatus.OK)
   @Header('Cache-Control', 'no-store')
-  personalReviewEvidence(@Body() body: unknown, @Query(ORG_S2S_BODY_DIGEST_PARAM) digest: string | undefined, @RequestId() requestId: string): Promise<OrgPlatformPersonalReviewEvidenceV1> {
+  async personalReviewEvidence(@Body() body: unknown, @Query(ORG_S2S_BODY_DIGEST_PARAM) digest: string | undefined, @RequestId() requestId: string): Promise<OrgPlatformPersonalReviewEvidenceV1> {
     return this.reads.personalReviewEvidence(signedBody<OrgPlatformPersonalReviewEvidenceRequestV1>(body, digest, orgPlatformPersonalReviewEvidenceRequestProblem, requestId));
   }
 
   @Post('personal/invites/issue')
   @HttpCode(HttpStatus.OK)
   @Header('Cache-Control', 'no-store')
-  issuePersonalInvite(@Body() body: unknown, @Query(ORG_S2S_BODY_DIGEST_PARAM) digest: string | undefined, @RequestId() requestId: string): Promise<OrgPlatformPersonalInviteV1> {
+  async issuePersonalInvite(@Body() body: unknown, @Query(ORG_S2S_BODY_DIGEST_PARAM) digest: string | undefined, @RequestId() requestId: string): Promise<OrgPlatformPersonalInviteV1> {
     return this.reads.issuePersonalInvite(signedBody<OrgPlatformPersonalInviteIssueRequestV1>(body, digest, orgPlatformPersonalInviteIssueRequestProblem, requestId));
   }
 }

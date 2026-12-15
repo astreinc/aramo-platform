@@ -993,10 +993,14 @@ The `identity` schema is org-service's. This release step removes the database p
 that no longer read it: `aramo_auth_rw` (auth-service) and `aramo_documents_rw` (documents-service). PUBLIC
 holds nothing there on every run. `aramo_org_rw` keeps full DML. NOT revoked in this release (each still
 has a production reader of `identity`, so its revoke is HALTED until the reader moves behind an org-service
-contract): `aramo_ats_rw` (the tenant-reset operator CLI, `libs/tenant-reset`), `aramo_sign_rw` (billing
-country / organization billing profile: Personal signup residence, billing-region lock, domain-claim
-authority; the subscription conversion ledger) and `aramo_platform_rw` (the tenant console, invitations,
-the Personal review queue, the Sign tenant view and the CCP commercial reads in `libs/subscription`).
+contract): `aramo_ats_rw`, `aramo_sign_rw` (billing country / organization billing profile: Personal signup
+residence, billing-region lock, domain-claim authority; the subscription conversion ledger until sign-service
+binds `COMMERCIAL_ORG_DIRECTORY`) and `aramo_platform_rw`. As of the D-7(b) platform unwire, platform-admin
+(the tenant console, invitations, the Personal review queue, the Sign tenant view and the CCP commercial reads
+in `libs/subscription`) reads organization data only through org-service's operator-console contract
+(`/internal/org/platform/*`, caller platform), and the tenant-reset CLI (`libs/tenant-reset`, run by
+ats-service) asserts the tenant through org-service's tenant read; their role revokes still wait on a
+separate role-script change and PO authorization (not part of this step).
 `migrate-prod.sh` re-runs the role script after every migration run, so the revoke is gated on the database
 setting `aramo.identity_owner_only`: until this step sets it, every re-run keeps today's identity grants.
 Separate PO authorization. Run it LAST, after every other D-7(b) step of the release.

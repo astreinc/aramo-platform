@@ -6013,6 +6013,964 @@ paths:
   # ── Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED D-5 (a) — the public Sign signup ──
   # (Business /v1/signup/sign/*, Personal /v1/signup/sign/personal/*) moved here, unchanged, from
   # openapi/platform.yaml with the routes (apps/platform-admin → apps/org-service). Session-less.
+  /internal/org/platform/me:
+    get:
+      operationId: getOrgPlatformMe
+      security: []
+      summary: 'The signed-in operator''s own identity for GET /platform/me (D-7(b) R-3).'
+      description: >
+        Private-network service-to-service call (aramo-org-s2s-v2, caller platform only, key ORG_S2S_KEY_PLATFORM; constant-time verification within 300s either way). Never cached (Cache-Control no-store); never retried; platform-admin fails closed (503 ORG_SERVICE_UNAVAILABLE) on a timeout, a transport error, a 5xx, a refused signature or a malformed answer, and re-raises a refusal meant for the operator with its code and details. One of the operator console's organization reads (D-7(b) R-3, typed divergence PU-DV-1: a platform-only, cross-tenant-by-purpose route family; the tenant-keyed R-3 reads are not widened). Keyed by the token's tenant and subject; the membership's active role keys as stored.
+      parameters:
+        - name: tenant_id
+          in: query
+          required: true
+          description: The tenant.
+          schema: { type: string, format: uuid }
+        - name: user_id
+          in: query
+          required: true
+          description: The operator (the token subject).
+          schema: { type: string, format: uuid }
+        - name: X-Aramo-Org-S2S-Caller
+          in: header
+          required: true
+          description: The calling service. Only platform is allowed on this route; any other caller is refused (403) before the signature is checked.
+          schema:
+            type: string
+            enum: [platform]
+        - name: X-Aramo-Org-S2S-Timestamp
+          in: header
+          required: true
+          description: Unix epoch seconds when the request was signed. Rejected if outside 300s of now.
+          schema:
+            type: string
+        - name: X-Aramo-Org-S2S-Signature
+          in: header
+          required: true
+          description: base64(HMAC-SHA256(caller key, canonical aramo-org-s2s-v2 string)).
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The V1 answer. Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgPlatformMeV1'
+        '400':
+          description: 'A missing or malformed query parameter (VALIDATION_ERROR, `details.reason` `invalid_<field>`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '401':
+          description: 'Missing, malformed, stale or invalid signature (AUTH_REQUIRED).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: 'A caller that is not allowed on this route (INSUFFICIENT_PERMISSIONS, `details.reason` `caller_not_allowed`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '404':
+          description: 'No membership of the user in the tenant (NOT_FOUND, `details.reason` `membership_not_found`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '503':
+          description: '`ORG_SERVICE_UNAVAILABLE` (`not_configured`) — request authentication is not configured.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+  /internal/org/platform/tenants:
+    get:
+      operationId: listOrgPlatformTenants
+      security: []
+      summary: 'The operator''s estate list (D-7(b) R-3).'
+      description: >
+        Private-network service-to-service call (aramo-org-s2s-v2, caller platform only, key ORG_S2S_KEY_PLATFORM; constant-time verification within 300s either way). Never cached (Cache-Control no-store); never retried; platform-admin fails closed (503 ORG_SERVICE_UNAVAILABLE) on a timeout, a transport error, a 5xx, a refused signature or a malformed answer, and re-raises a refusal meant for the operator with its code and details. One of the operator console's organization reads (D-7(b) R-3, typed divergence PU-DV-1: a platform-only, cross-tenant-by-purpose route family; the tenant-keyed R-3 reads are not widened). Every tenant, filtered by status and a name search when given.
+      parameters:
+        - name: status
+          in: query
+          required: false
+          description: A status filter (as stored).
+          schema: { type: string, maxLength: 200 }
+        - name: q
+          in: query
+          required: false
+          description: A case-insensitive name search.
+          schema: { type: string, maxLength: 200 }
+        - name: X-Aramo-Org-S2S-Caller
+          in: header
+          required: true
+          description: The calling service. Only platform is allowed on this route; any other caller is refused (403) before the signature is checked.
+          schema:
+            type: string
+            enum: [platform]
+        - name: X-Aramo-Org-S2S-Timestamp
+          in: header
+          required: true
+          description: Unix epoch seconds when the request was signed. Rejected if outside 300s of now.
+          schema:
+            type: string
+        - name: X-Aramo-Org-S2S-Signature
+          in: header
+          required: true
+          description: base64(HMAC-SHA256(caller key, canonical aramo-org-s2s-v2 string)).
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The V1 answer. Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgPlatformTenantListV1'
+        '400':
+          description: 'A missing or malformed query parameter (VALIDATION_ERROR, `details.reason` `invalid_<field>`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '401':
+          description: 'Missing, malformed, stale or invalid signature (AUTH_REQUIRED).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: 'A caller that is not allowed on this route (INSUFFICIENT_PERMISSIONS, `details.reason` `caller_not_allowed`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '503':
+          description: '`ORG_SERVICE_UNAVAILABLE` (`not_configured`) — request authentication is not configured.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+  /internal/org/platform/dashboard:
+    get:
+      operationId: getOrgPlatformDashboard
+      security: []
+      summary: 'The operator dashboard summary (D-7(b) R-3).'
+      description: >
+        Private-network service-to-service call (aramo-org-s2s-v2, caller platform only, key ORG_S2S_KEY_PLATFORM; constant-time verification within 300s either way). Never cached (Cache-Control no-store); never retried; platform-admin fails closed (503 ORG_SERVICE_UNAVAILABLE) on a timeout, a transport error, a 5xx, a refused signature or a malformed answer, and re-raises a refusal meant for the operator with its code and details. One of the operator console's organization reads (D-7(b) R-3, typed divergence PU-DV-1: a platform-only, cross-tenant-by-purpose route family; the tenant-keyed R-3 reads are not widened). Status counts, tenants still onboarding and the recent tenant lifecycle activity.
+      parameters:
+        - name: X-Aramo-Org-S2S-Caller
+          in: header
+          required: true
+          description: The calling service. Only platform is allowed on this route; any other caller is refused (403) before the signature is checked.
+          schema:
+            type: string
+            enum: [platform]
+        - name: X-Aramo-Org-S2S-Timestamp
+          in: header
+          required: true
+          description: Unix epoch seconds when the request was signed. Rejected if outside 300s of now.
+          schema:
+            type: string
+        - name: X-Aramo-Org-S2S-Signature
+          in: header
+          required: true
+          description: base64(HMAC-SHA256(caller key, canonical aramo-org-s2s-v2 string)).
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The V1 answer. Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgPlatformDashboardV1'
+        '401':
+          description: 'Missing, malformed, stale or invalid signature (AUTH_REQUIRED).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: 'A caller that is not allowed on this route (INSUFFICIENT_PERMISSIONS, `details.reason` `caller_not_allowed`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '503':
+          description: '`ORG_SERVICE_UNAVAILABLE` (`not_configured`) — request authentication is not configured.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+  /internal/org/platform/tenants/detail:
+    get:
+      operationId: getOrgPlatformTenantDetail
+      security: []
+      summary: 'A tenant''s detail with its subdomain slug (D-7(b) R-3).'
+      description: >
+        Private-network service-to-service call (aramo-org-s2s-v2, caller platform only, key ORG_S2S_KEY_PLATFORM; constant-time verification within 300s either way). Never cached (Cache-Control no-store); never retried; platform-admin fails closed (503 ORG_SERVICE_UNAVAILABLE) on a timeout, a transport error, a 5xx, a refused signature or a malformed answer, and re-raises a refusal meant for the operator with its code and details. One of the operator console's organization reads (D-7(b) R-3, typed divergence PU-DV-1: a platform-only, cross-tenant-by-purpose route family; the tenant-keyed R-3 reads are not widened).
+      parameters:
+        - name: tenant_id
+          in: query
+          required: true
+          description: The tenant.
+          schema: { type: string, format: uuid }
+        - name: X-Aramo-Org-S2S-Caller
+          in: header
+          required: true
+          description: The calling service. Only platform is allowed on this route; any other caller is refused (403) before the signature is checked.
+          schema:
+            type: string
+            enum: [platform]
+        - name: X-Aramo-Org-S2S-Timestamp
+          in: header
+          required: true
+          description: Unix epoch seconds when the request was signed. Rejected if outside 300s of now.
+          schema:
+            type: string
+        - name: X-Aramo-Org-S2S-Signature
+          in: header
+          required: true
+          description: base64(HMAC-SHA256(caller key, canonical aramo-org-s2s-v2 string)).
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The V1 answer. Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgPlatformTenantDetailV1'
+        '400':
+          description: 'A missing or malformed query parameter (VALIDATION_ERROR, `details.reason` `invalid_<field>`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '401':
+          description: 'Missing, malformed, stale or invalid signature (AUTH_REQUIRED).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: 'A caller that is not allowed on this route (INSUFFICIENT_PERMISSIONS, `details.reason` `caller_not_allowed`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '404':
+          description: 'The tenant does not exist (NOT_FOUND, `details.reason` `tenant_not_found`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '503':
+          description: '`ORG_SERVICE_UNAVAILABLE` (`not_configured`) — request authentication is not configured.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+  /internal/org/platform/tenants/audit:
+    get:
+      operationId: getOrgPlatformTenantAudit
+      security: []
+      summary: 'A tenant''s lifecycle audit timeline (D-7(b) R-3).'
+      description: >
+        Private-network service-to-service call (aramo-org-s2s-v2, caller platform only, key ORG_S2S_KEY_PLATFORM; constant-time verification within 300s either way). Never cached (Cache-Control no-store); never retried; platform-admin fails closed (503 ORG_SERVICE_UNAVAILABLE) on a timeout, a transport error, a 5xx, a refused signature or a malformed answer, and re-raises a refusal meant for the operator with its code and details. One of the operator console's organization reads (D-7(b) R-3, typed divergence PU-DV-1: a platform-only, cross-tenant-by-purpose route family; the tenant-keyed R-3 reads are not widened). The tenant.* events, newest first.
+      parameters:
+        - name: tenant_id
+          in: query
+          required: true
+          description: The tenant.
+          schema: { type: string, format: uuid }
+        - name: X-Aramo-Org-S2S-Caller
+          in: header
+          required: true
+          description: The calling service. Only platform is allowed on this route; any other caller is refused (403) before the signature is checked.
+          schema:
+            type: string
+            enum: [platform]
+        - name: X-Aramo-Org-S2S-Timestamp
+          in: header
+          required: true
+          description: Unix epoch seconds when the request was signed. Rejected if outside 300s of now.
+          schema:
+            type: string
+        - name: X-Aramo-Org-S2S-Signature
+          in: header
+          required: true
+          description: base64(HMAC-SHA256(caller key, canonical aramo-org-s2s-v2 string)).
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The V1 answer. Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgPlatformTenantAuditV1'
+        '400':
+          description: 'A missing or malformed query parameter (VALIDATION_ERROR, `details.reason` `invalid_<field>`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '401':
+          description: 'Missing, malformed, stale or invalid signature (AUTH_REQUIRED).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: 'A caller that is not allowed on this route (INSUFFICIENT_PERMISSIONS, `details.reason` `caller_not_allowed`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '404':
+          description: 'The tenant does not exist (NOT_FOUND, `details.reason` `tenant_not_found`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '503':
+          description: '`ORG_SERVICE_UNAVAILABLE` (`not_configured`) — request authentication is not configured.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+  /internal/org/platform/tenants/domain:
+    get:
+      operationId: getOrgPlatformTenantDomain
+      security: []
+      summary: 'A tenant''s domain claim and shared-domain exceptions (D-7(b) R-3).'
+      description: >
+        Private-network service-to-service call (aramo-org-s2s-v2, caller platform only, key ORG_S2S_KEY_PLATFORM; constant-time verification within 300s either way). Never cached (Cache-Control no-store); never retried; platform-admin fails closed (503 ORG_SERVICE_UNAVAILABLE) on a timeout, a transport error, a 5xx, a refused signature or a malformed answer, and re-raises a refusal meant for the operator with its code and details. One of the operator console's organization reads (D-7(b) R-3, typed divergence PU-DV-1: a platform-only, cross-tenant-by-purpose route family; the tenant-keyed R-3 reads are not widened).
+      parameters:
+        - name: tenant_id
+          in: query
+          required: true
+          description: The tenant.
+          schema: { type: string, format: uuid }
+        - name: X-Aramo-Org-S2S-Caller
+          in: header
+          required: true
+          description: The calling service. Only platform is allowed on this route; any other caller is refused (403) before the signature is checked.
+          schema:
+            type: string
+            enum: [platform]
+        - name: X-Aramo-Org-S2S-Timestamp
+          in: header
+          required: true
+          description: Unix epoch seconds when the request was signed. Rejected if outside 300s of now.
+          schema:
+            type: string
+        - name: X-Aramo-Org-S2S-Signature
+          in: header
+          required: true
+          description: base64(HMAC-SHA256(caller key, canonical aramo-org-s2s-v2 string)).
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The V1 answer. Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgDomainClaimOperatorViewV1'
+        '400':
+          description: 'A missing or malformed query parameter (VALIDATION_ERROR, `details.reason` `invalid_<field>`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '401':
+          description: 'Missing, malformed, stale or invalid signature (AUTH_REQUIRED).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: 'A caller that is not allowed on this route (INSUFFICIENT_PERMISSIONS, `details.reason` `caller_not_allowed`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '404':
+          description: 'The tenant does not exist (NOT_FOUND, `details.reason` `tenant_not_found`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '503':
+          description: '`ORG_SERVICE_UNAVAILABLE` (`not_configured`) — request authentication is not configured.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+  /internal/org/platform/tenants/owner-invite:
+    get:
+      operationId: getOrgPlatformOwnerInvite
+      security: []
+      summary: 'The owner-invite re-send context of a tenant (D-7(b) R-3).'
+      description: >
+        Private-network service-to-service call (aramo-org-s2s-v2, caller platform only, key ORG_S2S_KEY_PLATFORM; constant-time verification within 300s either way). Never cached (Cache-Control no-store); never retried; platform-admin fails closed (503 ORG_SERVICE_UNAVAILABLE) on a timeout, a transport error, a 5xx, a refused signature or a malformed answer, and re-raises a refusal meant for the operator with its code and details. One of the operator console's organization reads (D-7(b) R-3, typed divergence PU-DV-1: a platform-only, cross-tenant-by-purpose route family; the tenant-keyed R-3 reads are not widened). The tenant's status, its owner and whether an owner invite was ever sent.
+      parameters:
+        - name: tenant_id
+          in: query
+          required: true
+          description: The tenant.
+          schema: { type: string, format: uuid }
+        - name: X-Aramo-Org-S2S-Caller
+          in: header
+          required: true
+          description: The calling service. Only platform is allowed on this route; any other caller is refused (403) before the signature is checked.
+          schema:
+            type: string
+            enum: [platform]
+        - name: X-Aramo-Org-S2S-Timestamp
+          in: header
+          required: true
+          description: Unix epoch seconds when the request was signed. Rejected if outside 300s of now.
+          schema:
+            type: string
+        - name: X-Aramo-Org-S2S-Signature
+          in: header
+          required: true
+          description: base64(HMAC-SHA256(caller key, canonical aramo-org-s2s-v2 string)).
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The V1 answer. Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgPlatformOwnerInviteV1'
+        '400':
+          description: 'A missing or malformed query parameter (VALIDATION_ERROR, `details.reason` `invalid_<field>`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '401':
+          description: 'Missing, malformed, stale or invalid signature (AUTH_REQUIRED).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: 'A caller that is not allowed on this route (INSUFFICIENT_PERMISSIONS, `details.reason` `caller_not_allowed`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '404':
+          description: 'The tenant does not exist (NOT_FOUND, `details.reason` `tenant_not_found`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '503':
+          description: '`ORG_SERVICE_UNAVAILABLE` (`not_configured`) — request authentication is not configured.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+  /internal/org/platform/tenants/batch:
+    post:
+      operationId: getOrgPlatformTenantsBatch
+      security: []
+      summary: 'Tenant facts for up to 200 tenant ids, in any tenant (D-7(b) R-3 + R-6).'
+      description: >
+        Private-network service-to-service call (aramo-org-s2s-v2, caller platform only, key ORG_S2S_KEY_PLATFORM; constant-time verification within 300s either way). Never cached (Cache-Control no-store); never retried; platform-admin fails closed (503 ORG_SERVICE_UNAVAILABLE) on a timeout, a transport error, a 5xx, a refused signature or a malformed answer, and re-raises a refusal meant for the operator with its code and details. One of the operator console's organization reads (D-7(b) R-3, typed divergence PU-DV-1: a platform-only, cross-tenant-by-purpose route family; the tenant-keyed R-3 reads are not widened). The CCP name decoration and kind / status reads; an unknown id is omitted.
+      parameters:
+        - name: body_sha256
+          in: query
+          required: true
+          schema: { type: string, pattern: '^[0-9a-f]{64}$' }
+        - name: X-Aramo-Org-S2S-Caller
+          in: header
+          required: true
+          description: The calling service. Only platform is allowed on this route; any other caller is refused (403) before the signature is checked.
+          schema:
+            type: string
+            enum: [platform]
+        - name: X-Aramo-Org-S2S-Timestamp
+          in: header
+          required: true
+          description: Unix epoch seconds when the request was signed. Rejected if outside 300s of now.
+          schema:
+            type: string
+        - name: X-Aramo-Org-S2S-Signature
+          in: header
+          required: true
+          description: base64(HMAC-SHA256(caller key, canonical aramo-org-s2s-v2 string)).
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrgPlatformTenantsBatchRequestV1'
+      responses:
+        '200':
+          description: The V1 answer. Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgPlatformTenantsBatchV1'
+        '400':
+          description: 'body_sha256 missing (`missing_body_digest`), or the body is not the V1 request (VALIDATION_ERROR, `details.reason` `invalid_<field>`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '401':
+          description: 'Missing, malformed, stale or invalid signature, or a body that does not match body_sha256 (AUTH_REQUIRED).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: 'A caller that is not allowed on this route (INSUFFICIENT_PERMISSIONS, `details.reason` `caller_not_allowed`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '503':
+          description: '`ORG_SERVICE_UNAVAILABLE` (`not_configured`) — request authentication is not configured.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+  /internal/org/platform/users/batch:
+    post:
+      operationId: getOrgPlatformUsersBatch
+      security: []
+      summary: 'User facts for up to 200 user ids, in any tenant (D-7(b) R-3 + R-6).'
+      description: >
+        Private-network service-to-service call (aramo-org-s2s-v2, caller platform only, key ORG_S2S_KEY_PLATFORM; constant-time verification within 300s either way). Never cached (Cache-Control no-store); never retried; platform-admin fails closed (503 ORG_SERVICE_UNAVAILABLE) on a timeout, a transport error, a 5xx, a refused signature or a malformed answer, and re-raises a refusal meant for the operator with its code and details. One of the operator console's organization reads (D-7(b) R-3, typed divergence PU-DV-1: a platform-only, cross-tenant-by-purpose route family; the tenant-keyed R-3 reads are not widened). The CCP actor and people names; an unknown id is omitted.
+      parameters:
+        - name: body_sha256
+          in: query
+          required: true
+          schema: { type: string, pattern: '^[0-9a-f]{64}$' }
+        - name: X-Aramo-Org-S2S-Caller
+          in: header
+          required: true
+          description: The calling service. Only platform is allowed on this route; any other caller is refused (403) before the signature is checked.
+          schema:
+            type: string
+            enum: [platform]
+        - name: X-Aramo-Org-S2S-Timestamp
+          in: header
+          required: true
+          description: Unix epoch seconds when the request was signed. Rejected if outside 300s of now.
+          schema:
+            type: string
+        - name: X-Aramo-Org-S2S-Signature
+          in: header
+          required: true
+          description: base64(HMAC-SHA256(caller key, canonical aramo-org-s2s-v2 string)).
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrgPlatformUsersBatchRequestV1'
+      responses:
+        '200':
+          description: The V1 answer. Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgPlatformUsersBatchV1'
+        '400':
+          description: 'body_sha256 missing (`missing_body_digest`), or the body is not the V1 request (VALIDATION_ERROR, `details.reason` `invalid_<field>`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '401':
+          description: 'Missing, malformed, stale or invalid signature, or a body that does not match body_sha256 (AUTH_REQUIRED).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: 'A caller that is not allowed on this route (INSUFFICIENT_PERMISSIONS, `details.reason` `caller_not_allowed`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '503':
+          description: '`ORG_SERVICE_UNAVAILABLE` (`not_configured`) — request authentication is not configured.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+  /internal/org/platform/operators:
+    post:
+      operationId: getOrgPlatformOperators
+      security: []
+      summary: 'The live operator roster of a tenant (D-7(b) R-6).'
+      description: >
+        Private-network service-to-service call (aramo-org-s2s-v2, caller platform only, key ORG_S2S_KEY_PLATFORM; constant-time verification within 300s either way). Never cached (Cache-Control no-store); never retried; platform-admin fails closed (503 ORG_SERVICE_UNAVAILABLE) on a timeout, a transport error, a 5xx, a refused signature or a malformed answer, and re-raises a refusal meant for the operator with its code and details. One of the operator console's organization reads (D-7(b) R-3, typed divergence PU-DV-1: a platform-only, cross-tenant-by-purpose route family; the tenant-keyed R-3 reads are not widened). Each user with an active, tenant-wide membership holding an active role while the user is active, with the role keys and the scope keys of those roles. No row lock over HTTP (typed divergence PU-DV-3).
+      parameters:
+        - name: body_sha256
+          in: query
+          required: true
+          schema: { type: string, pattern: '^[0-9a-f]{64}$' }
+        - name: X-Aramo-Org-S2S-Caller
+          in: header
+          required: true
+          description: The calling service. Only platform is allowed on this route; any other caller is refused (403) before the signature is checked.
+          schema:
+            type: string
+            enum: [platform]
+        - name: X-Aramo-Org-S2S-Timestamp
+          in: header
+          required: true
+          description: Unix epoch seconds when the request was signed. Rejected if outside 300s of now.
+          schema:
+            type: string
+        - name: X-Aramo-Org-S2S-Signature
+          in: header
+          required: true
+          description: base64(HMAC-SHA256(caller key, canonical aramo-org-s2s-v2 string)).
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrgPlatformOperatorsRequestV1'
+      responses:
+        '200':
+          description: The V1 answer. Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgPlatformOperatorsV1'
+        '400':
+          description: 'body_sha256 missing (`missing_body_digest`), or the body is not the V1 request (VALIDATION_ERROR, `details.reason` `invalid_<field>`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '401':
+          description: 'Missing, malformed, stale or invalid signature, or a body that does not match body_sha256 (AUTH_REQUIRED).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: 'A caller that is not allowed on this route (INSUFFICIENT_PERMISSIONS, `details.reason` `caller_not_allowed`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '503':
+          description: '`ORG_SERVICE_UNAVAILABLE` (`not_configured`) — request authentication is not configured.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+  /internal/org/platform/provision-precheck:
+    post:
+      operationId: checkOrgPlatformProvision
+      security: []
+      summary: 'The provisioning pre-check, before the console''s Cognito side effect (D-7(b) R-3).'
+      description: >
+        Private-network service-to-service call (aramo-org-s2s-v2, caller platform only, key ORG_S2S_KEY_PLATFORM; constant-time verification within 300s either way). Never cached (Cache-Control no-store); never retried; platform-admin fails closed (503 ORG_SERVICE_UNAVAILABLE) on a timeout, a transport error, a 5xx, a refused signature or a malformed answer, and re-raises a refusal meant for the operator with its code and details. One of the operator console's organization reads (D-7(b) R-3, typed divergence PU-DV-1: a platform-only, cross-tenant-by-purpose route family; the tenant-keyed R-3 reads are not widened). Runs the former in-process sequence (name, owner domain for BUSINESS, slug format and availability, owner email, domain claim for BUSINESS) and answers the first refusal; nothing is written.
+      parameters:
+        - name: body_sha256
+          in: query
+          required: true
+          schema: { type: string, pattern: '^[0-9a-f]{64}$' }
+        - name: X-Aramo-Org-S2S-Caller
+          in: header
+          required: true
+          description: The calling service. Only platform is allowed on this route; any other caller is refused (403) before the signature is checked.
+          schema:
+            type: string
+            enum: [platform]
+        - name: X-Aramo-Org-S2S-Timestamp
+          in: header
+          required: true
+          description: Unix epoch seconds when the request was signed. Rejected if outside 300s of now.
+          schema:
+            type: string
+        - name: X-Aramo-Org-S2S-Signature
+          in: header
+          required: true
+          description: base64(HMAC-SHA256(caller key, canonical aramo-org-s2s-v2 string)).
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrgPlatformProvisionPrecheckRequestV1'
+      responses:
+        '200':
+          description: The V1 answer. Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgPlatformProvisionPrecheckV1'
+        '400':
+          description: 'body_sha256 missing (`missing_body_digest`), or the body is not the V1 request (VALIDATION_ERROR, `details.reason` `invalid_<field>`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '401':
+          description: 'Missing, malformed, stale or invalid signature, or a body that does not match body_sha256 (AUTH_REQUIRED).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: 'A caller that is not allowed on this route (INSUFFICIENT_PERMISSIONS, `details.reason` `caller_not_allowed`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '409':
+          description: 'A taken name (TENANT_ALREADY_EXISTS), a registered owner email (EMAIL_UNAVAILABLE, details {}), or another organization''s domain or address.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '503':
+          description: '`ORG_SERVICE_UNAVAILABLE` (`not_configured`) — request authentication is not configured.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+  /internal/org/platform/invite-precheck:
+    post:
+      operationId: checkOrgPlatformInvite
+      security: []
+      summary: 'The invite pre-check: who holds the email relative to the tenant (D-7(b) R-3).'
+      description: >
+        Private-network service-to-service call (aramo-org-s2s-v2, caller platform only, key ORG_S2S_KEY_PLATFORM; constant-time verification within 300s either way). Never cached (Cache-Control no-store); never retried; platform-admin fails closed (503 ORG_SERVICE_UNAVAILABLE) on a timeout, a transport error, a 5xx, a refused signature or a malformed answer, and re-raises a refusal meant for the operator with its code and details. One of the operator console's organization reads (D-7(b) R-3, typed divergence PU-DV-1: a platform-only, cross-tenant-by-purpose route family; the tenant-keyed R-3 reads are not widened). Runs the Personal seat check and the role-key resolution first (their refusals answered unchanged), then the ownership classification.
+      parameters:
+        - name: body_sha256
+          in: query
+          required: true
+          schema: { type: string, pattern: '^[0-9a-f]{64}$' }
+        - name: X-Aramo-Org-S2S-Caller
+          in: header
+          required: true
+          description: The calling service. Only platform is allowed on this route; any other caller is refused (403) before the signature is checked.
+          schema:
+            type: string
+            enum: [platform]
+        - name: X-Aramo-Org-S2S-Timestamp
+          in: header
+          required: true
+          description: Unix epoch seconds when the request was signed. Rejected if outside 300s of now.
+          schema:
+            type: string
+        - name: X-Aramo-Org-S2S-Signature
+          in: header
+          required: true
+          description: base64(HMAC-SHA256(caller key, canonical aramo-org-s2s-v2 string)).
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrgPlatformInvitePrecheckRequestV1'
+      responses:
+        '200':
+          description: The V1 answer. Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgPlatformInvitePrecheckV1'
+        '400':
+          description: 'body_sha256 missing (`missing_body_digest`), or the body is not the V1 request (VALIDATION_ERROR, `details.reason` `invalid_<field>`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '401':
+          description: 'Missing, malformed, stale or invalid signature, or a body that does not match body_sha256 (AUTH_REQUIRED).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: 'A caller that is not allowed on this route (INSUFFICIENT_PERMISSIONS, `details.reason` `caller_not_allowed`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '404':
+          description: 'The tenant or a role key does not exist (NOT_FOUND).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '503':
+          description: '`ORG_SERVICE_UNAVAILABLE` (`not_configured`) — request authentication is not configured.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+  /internal/org/platform/personal/review-evidence:
+    post:
+      operationId: getOrgPlatformPersonalReviewEvidence
+      security: []
+      summary: 'The Personal review queue''s organization evidence for up to 200 tenants (D-7(b) R-3).'
+      description: >
+        Private-network service-to-service call (aramo-org-s2s-v2, caller platform only, key ORG_S2S_KEY_PLATFORM; constant-time verification within 300s either way). Never cached (Cache-Control no-store); never retried; platform-admin fails closed (503 ORG_SERVICE_UNAVAILABLE) on a timeout, a transport error, a 5xx, a refused signature or a malformed answer, and re-raises a refusal meant for the operator with its code and details. One of the operator console's organization reads (D-7(b) R-3, typed divergence PU-DV-1: a platform-only, cross-tenant-by-purpose route family; the tenant-keyed R-3 reads are not widened). Each tenant's name and status and its latest Personal signup's owner email, GeoLite2 evidence, risk points, decision and signals (the risk states themselves are Sign's).
+      parameters:
+        - name: body_sha256
+          in: query
+          required: true
+          schema: { type: string, pattern: '^[0-9a-f]{64}$' }
+        - name: X-Aramo-Org-S2S-Caller
+          in: header
+          required: true
+          description: The calling service. Only platform is allowed on this route; any other caller is refused (403) before the signature is checked.
+          schema:
+            type: string
+            enum: [platform]
+        - name: X-Aramo-Org-S2S-Timestamp
+          in: header
+          required: true
+          description: Unix epoch seconds when the request was signed. Rejected if outside 300s of now.
+          schema:
+            type: string
+        - name: X-Aramo-Org-S2S-Signature
+          in: header
+          required: true
+          description: base64(HMAC-SHA256(caller key, canonical aramo-org-s2s-v2 string)).
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrgPlatformPersonalReviewEvidenceRequestV1'
+      responses:
+        '200':
+          description: The V1 answer. Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgPlatformPersonalReviewEvidenceV1'
+        '400':
+          description: 'body_sha256 missing (`missing_body_digest`), or the body is not the V1 request (VALIDATION_ERROR, `details.reason` `invalid_<field>`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '401':
+          description: 'Missing, malformed, stale or invalid signature, or a body that does not match body_sha256 (AUTH_REQUIRED).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: 'A caller that is not allowed on this route (INSUFFICIENT_PERMISSIONS, `details.reason` `caller_not_allowed`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '503':
+          description: '`ORG_SERVICE_UNAVAILABLE` (`not_configured`) — request authentication is not configured.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+  /internal/org/platform/personal/invites/issue:
+    post:
+      operationId: issueOrgPlatformPersonalInvite
+      security: []
+      summary: 'Issues a Personal pilot invite code (D-7(b) R-4 + D-7 (a)).'
+      description: >
+        Private-network service-to-service call (aramo-org-s2s-v2, caller platform only, key ORG_S2S_KEY_PLATFORM; constant-time verification within 300s either way). Never cached (Cache-Control no-store); never retried; platform-admin fails closed (503 ORG_SERVICE_UNAVAILABLE) on a timeout, a transport error, a 5xx, a refused signature or a malformed answer, and re-raises a refusal meant for the operator with its code and details. One of the operator console's organization reads (D-7(b) R-3, typed divergence PU-DV-1: a platform-only, cross-tenant-by-purpose route family; the tenant-keyed R-3 reads are not widened). Checks the personal email and the pilot cap (400 `personal_pilot_full`), stores only the code's hash and answers the code once.
+      parameters:
+        - name: body_sha256
+          in: query
+          required: true
+          schema: { type: string, pattern: '^[0-9a-f]{64}$' }
+        - name: X-Aramo-Org-S2S-Caller
+          in: header
+          required: true
+          description: The calling service. Only platform is allowed on this route; any other caller is refused (403) before the signature is checked.
+          schema:
+            type: string
+            enum: [platform]
+        - name: X-Aramo-Org-S2S-Timestamp
+          in: header
+          required: true
+          description: Unix epoch seconds when the request was signed. Rejected if outside 300s of now.
+          schema:
+            type: string
+        - name: X-Aramo-Org-S2S-Signature
+          in: header
+          required: true
+          description: base64(HMAC-SHA256(caller key, canonical aramo-org-s2s-v2 string)).
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrgPlatformPersonalInviteIssueRequestV1'
+      responses:
+        '200':
+          description: The V1 answer. Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgPlatformPersonalInviteV1'
+        '400':
+          description: 'body_sha256 missing (`missing_body_digest`), or the body is not the V1 request (VALIDATION_ERROR, `details.reason` `invalid_<field>`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '401':
+          description: 'Missing, malformed, stale or invalid signature, or a body that does not match body_sha256 (AUTH_REQUIRED).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: 'A caller that is not allowed on this route (INSUFFICIENT_PERMISSIONS, `details.reason` `caller_not_allowed`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '503':
+          description: '`ORG_SERVICE_UNAVAILABLE` (`not_configured`) — request authentication is not configured.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
   /v1/signup/sign/terms:
     get:
       operationId: getSignSignupTerms
@@ -8447,6 +9405,300 @@ components:
         authority_attested:
           type: boolean
           description: Must be true — the signer's own attestation that they may act for the organization (not verified authority, not acceptance of terms).
+    # ── D-7(b) R-3 — the operator console's organization reads (/internal/org/platform/*, caller platform) ──
+    OrgPlatformMeV1:
+      type: object
+      additionalProperties: false
+      required: [user_id, tenant_id, email, display_name, tenant_name, tenant_display_name, role_keys]
+      properties:
+        user_id: { type: string, format: uuid }
+        tenant_id: { type: string, format: uuid }
+        email: { type: string }
+        display_name: { type: [string, 'null'] }
+        tenant_name: { type: string }
+        tenant_display_name: { type: [string, 'null'] }
+        role_keys: { type: array, items: { type: string } }
+    OrgPlatformTenantListV1:
+      type: object
+      additionalProperties: false
+      required: [tenants]
+      properties:
+        tenants:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, name, kind, slug, status, status_reason_code, status_changed_at, is_active, created_at, activated_at, suspended_at]
+            properties:
+              id: { type: string, format: uuid }
+              name: { type: string }
+              kind: { type: string }
+              slug: { type: [string, 'null'] }
+              status: { type: string }
+              status_reason_code: { type: [string, 'null'] }
+              status_changed_at: { type: string, format: date-time }
+              is_active: { type: boolean }
+              created_at: { type: string, format: date-time }
+              activated_at: { type: [string, 'null'], format: date-time }
+              suspended_at: { type: [string, 'null'], format: date-time }
+    OrgPlatformDashboardV1:
+      type: object
+      additionalProperties: false
+      required: [status_counts, onboarding, recent_activity]
+      properties:
+        status_counts:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [status, count]
+            properties:
+              status: { type: string }
+              count: { type: integer, minimum: 0 }
+        onboarding:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [tenant_id, name, created_at, invited]
+            properties:
+              tenant_id: { type: string, format: uuid }
+              name: { type: string }
+              created_at: { type: string, format: date-time }
+              invited: { type: boolean }
+        recent_activity:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [event_type, tenant_id, tenant_name, actor_type, reason_code, created_at]
+            properties:
+              event_type: { type: string }
+              tenant_id: { type: [string, 'null'], format: uuid }
+              tenant_name: { type: [string, 'null'] }
+              actor_type: { type: string }
+              reason_code: { type: [string, 'null'] }
+              created_at: { type: string, format: date-time }
+    OrgPlatformTenantDetailV1:
+      type: object
+      additionalProperties: false
+      required: [tenant]
+      properties:
+        tenant:
+          type: object
+          additionalProperties: false
+          required: [id, name, is_active, created_at, updated_at, identity_provider, status, kind, slug]
+          properties:
+            id: { type: string, format: uuid }
+            name: { type: string }
+            is_active: { type: boolean }
+            created_at: { type: string, format: date-time }
+            updated_at: { type: string, format: date-time }
+            identity_provider: { type: [string, 'null'] }
+            status: { type: string }
+            kind: { type: string }
+            slug: { type: [string, 'null'] }
+    OrgPlatformTenantAuditV1:
+      type: object
+      additionalProperties: false
+      required: [tenant_id, events]
+      properties:
+        tenant_id: { type: string, format: uuid }
+        events:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [event_type, created_at, actor_type, actor_id, event_payload]
+            properties:
+              event_type: { type: string }
+              created_at: { type: string, format: date-time }
+              actor_type: { type: string }
+              actor_id: { type: [string, 'null'] }
+              event_payload: { type: object, additionalProperties: true }
+    OrgPlatformOwnerInviteV1:
+      type: object
+      additionalProperties: false
+      required: [tenant_id, status, owner, owner_invite_sent]
+      properties:
+        tenant_id: { type: string, format: uuid }
+        status: { type: string }
+        owner:
+          oneOf:
+            - type: 'null'
+            - type: object
+              additionalProperties: false
+              required: [user_id, email]
+              properties:
+                user_id: { type: string, format: uuid }
+                email: { type: string }
+        owner_invite_sent: { type: boolean }
+    OrgPlatformTenantsBatchRequestV1:
+      type: object
+      additionalProperties: false
+      required: [tenant_ids]
+      properties:
+        tenant_ids: { type: array, minItems: 1, maxItems: 200, items: { type: string, format: uuid } }
+    OrgPlatformTenantsBatchV1:
+      type: object
+      additionalProperties: false
+      required: [tenants]
+      properties:
+        tenants:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [tenant_id, name, display_name, slug, kind, status]
+            properties:
+              tenant_id: { type: string, format: uuid }
+              name: { type: string }
+              display_name: { type: [string, 'null'] }
+              slug: { type: [string, 'null'] }
+              kind: { type: string }
+              status: { type: string }
+    OrgPlatformUsersBatchRequestV1:
+      type: object
+      additionalProperties: false
+      required: [user_ids]
+      properties:
+        user_ids: { type: array, minItems: 1, maxItems: 200, items: { type: string, format: uuid } }
+    OrgPlatformUsersBatchV1:
+      type: object
+      additionalProperties: false
+      required: [users]
+      properties:
+        users:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [user_id, email, display_name]
+            properties:
+              user_id: { type: string, format: uuid }
+              email: { type: string }
+              display_name: { type: [string, 'null'] }
+    OrgPlatformOperatorsRequestV1:
+      type: object
+      additionalProperties: false
+      required: [tenant_id, user_ids]
+      properties:
+        tenant_id: { type: string, format: uuid }
+        user_ids:
+          oneOf:
+            - type: 'null'
+            - { type: array, maxItems: 200, items: { type: string, format: uuid } }
+    OrgPlatformOperatorsV1:
+      type: object
+      additionalProperties: false
+      required: [tenant_id, operators]
+      properties:
+        tenant_id: { type: string, format: uuid }
+        operators:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [user_id, role_keys, scope_keys]
+            properties:
+              user_id: { type: string, format: uuid }
+              role_keys: { type: array, items: { type: string } }
+              scope_keys: { type: array, items: { type: string } }
+    OrgPlatformProvisionPrecheckRequestV1:
+      type: object
+      additionalProperties: false
+      required: [name, owner_email, slug, kind, request_id]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 200 }
+        owner_email: { type: string, minLength: 3, maxLength: 320 }
+        slug: { type: [string, 'null'], maxLength: 100 }
+        kind: { type: string, minLength: 1, maxLength: 32 }
+        request_id: { type: string, minLength: 1, maxLength: 128 }
+    OrgPlatformProvisionPrecheckV1:
+      type: object
+      additionalProperties: false
+      required: [passed]
+      properties:
+        passed: { type: boolean, enum: [true] }
+    OrgPlatformInvitePrecheckRequestV1:
+      type: object
+      additionalProperties: false
+      required: [tenant_id, email, role_keys, request_id]
+      properties:
+        tenant_id: { type: string, format: uuid }
+        email: { type: string, minLength: 3, maxLength: 320 }
+        role_keys: { type: array, minItems: 1, maxItems: 32, items: { type: string, pattern: '^[a-z][a-z0-9_]{0,63}$' } }
+        request_id: { type: string, minLength: 1, maxLength: 128 }
+    OrgPlatformInvitePrecheckV1:
+      type: object
+      additionalProperties: false
+      required: [tenant_id, ownership, user_id, membership_id, same_role_set]
+      properties:
+        tenant_id: { type: string, format: uuid }
+        ownership: { type: string, enum: [unregistered, same_tenant, other_tenant] }
+        user_id: { type: [string, 'null'], format: uuid }
+        membership_id: { type: [string, 'null'], format: uuid }
+        same_role_set: { type: [boolean, 'null'] }
+    OrgPlatformPersonalReviewEvidenceRequestV1:
+      type: object
+      additionalProperties: false
+      required: [tenant_ids]
+      properties:
+        tenant_ids: { type: array, minItems: 1, maxItems: 200, items: { type: string, format: uuid } }
+    OrgPlatformPersonalReviewEvidenceV1:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [tenant_id, tenant_name, tenant_status, owner_email, geo, risk_points, decision, signals]
+            properties:
+              tenant_id: { type: string, format: uuid }
+              tenant_name: { type: [string, 'null'] }
+              tenant_status: { type: [string, 'null'] }
+              owner_email: { type: [string, 'null'] }
+              geo:
+                oneOf:
+                  - type: 'null'
+                  - type: object
+                    additionalProperties: false
+                    required: [country, looked_up_at, db_version]
+                    properties:
+                      country: { type: [string, 'null'] }
+                      looked_up_at: { type: string, format: date-time }
+                      db_version: { type: [string, 'null'] }
+              risk_points: { type: [integer, 'null'] }
+              decision: { type: [string, 'null'] }
+              signals:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: false
+                  required: [key, points]
+                  properties:
+                    key: { type: string }
+                    points: { type: number }
+                    detail: { type: string }
+    OrgPlatformPersonalInviteIssueRequestV1:
+      type: object
+      additionalProperties: false
+      required: [email, issued_by, request_id]
+      properties:
+        email: { type: string, minLength: 3, maxLength: 320 }
+        issued_by: { type: string, format: uuid }
+        request_id: { type: string, minLength: 1, maxLength: 128 }
+    OrgPlatformPersonalInviteV1:
+      type: object
+      additionalProperties: false
+      required: [code, email, expires_at]
+      properties:
+        code: { type: string }
+        email: { type: string }
+        expires_at: { type: string, format: date-time }
   responses:
     OrgMicrosoftNotAvailable:
       description: '`ORG_MICROSOFT_NOT_AVAILABLE` (`not_available`) — ORG_MICROSOFT_ENABLED is unset on org-service.'
