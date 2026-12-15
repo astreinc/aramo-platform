@@ -35345,13 +35345,6 @@
     { "from": "openapi/org.yaml", "status": "unscoped", "to": "openapi/common.yaml" },
     { "from": "openapi/org.yaml", "status": "unscoped", "to": "openapi/platform.yaml" },
     {
-      "from": "openapi/org.yaml.orig",
-      "status": "unscoped",
-      "to": "ci/config/api-surface-manifest.json"
-    },
-    { "from": "openapi/org.yaml.orig", "status": "unscoped", "to": "openapi/ats.yaml" },
-    { "from": "openapi/org.yaml.orig", "status": "unscoped", "to": "openapi/common.yaml" },
-    {
       "from": "openapi/platform.yaml",
       "status": "unscoped",
       "to": "doc/runbooks/RELEASE-app-home-org.md"

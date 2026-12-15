@@ -8520,7 +8520,6 @@
     "openapi/ingestion.yaml",
     "openapi/intelligence.yaml",
     "openapi/org.yaml",
-    "openapi/org.yaml.orig",
     "openapi/platform.yaml",
     "openapi/portal.yaml",
     "openapi/sign-public.yaml",
