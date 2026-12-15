@@ -33,6 +33,7 @@ import {
   commercialPolicyChecksum,
 } from '@aramo/subscription';
 import { changeRequestsWithInProcessRoleChange } from '@aramo/subscription';
+import { sqlCommercialOrgDirectory } from '@aramo/identity';
 
 import { PlatformCommercialApplyController } from '../app/platform/platform-commercial-apply.controller.js';
 import { PlatformCommercialAuditController } from '../app/platform/platform-commercial-audit.controller.js';
@@ -105,7 +106,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-B5 — policy
     await prisma.$connect();
     const audit = new CommercialAuditRepository(prisma);
     const policies = new CommercialPolicyRepository(prisma);
-    const operators = new CommercialOperatorRepository(prisma, audit, policies);
+    const operators = new CommercialOperatorRepository(prisma, audit, policies, sqlCommercialOrgDirectory(prisma));
     // D-7(b) H2 — the role-change apply is org-service's command; bound in-process here (one database).
     const changeRequests = changeRequestsWithInProcessRoleChange(prisma, audit, policies, operators);
     const keys = generateTestKeyPair();

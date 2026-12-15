@@ -12,6 +12,7 @@ import { pinPerSeatTestPrices } from './fixtures/ccp-a8.js';
 import { addOperator, applyCcpA6Schema } from './support/ccp-a3-database.js';
 import { A6_CTX, BUSINESS, INCLUDED, as, newTenant, publishedVersion, rawSubscription } from './support/ccp-a6.js';
 import { type C1Harness, c1Harness } from './support/ccp-c1.js';
+import { testOrgDirectory } from './support/test-org-directory.js';
 
 // CCP-C6 (PBD §5.2 row C6; Conversion Rule C-8) — the read-only Finance reports on real Postgres 17,
 // with the real lifecycle, change-request, apply and command services and a FAKE Stripe in TEST
@@ -82,7 +83,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-C6 Finance re
     // Per-seat A1-5 — the per-seat Business versions sell only on a pinned Stripe price.
     await pinPerSeatTestPrices(pg);
     h = c1Harness(prisma, () => T0);
-    reports = new BillingFinanceReportService(prisma, h.billing);
+    reports = new BillingFinanceReportService(prisma, h.billing, testOrgDirectory(prisma));
     OPS = await addOperator(pg, ['commercial_ops']);
     FA = await addOperator(pg, ['finance_admin']);
 

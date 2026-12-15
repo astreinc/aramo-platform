@@ -2,12 +2,14 @@ import { execSync } from 'node:child_process';
 
 import { Logger } from '@nestjs/common';
 import { Client } from 'pg';
+import { OrgIdentityDirectoryHttpClient } from '@aramo/org-connections';
 import {
   TenantResetService,
   ResetBatchStore,
   PrismaService,
   FileArchiveSink,
   type PgExec,
+  type TenantResetOrgDirectory,
   type ResetOptions,
   type ResetReport,
 } from '@aramo/tenant-reset';
@@ -150,7 +152,14 @@ async function main(): Promise<void> {
   };
   const prisma = new PrismaService(databaseUrl);
   const store = new ResetBatchStore(prisma);
-  const svc = new TenantResetService(store, new FileArchiveSink());
+  // Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-3 + R-7 — the tenant is organization data: its
+  // existence (the §3.1 assertion and the preserved tenant row) is org-service's tenant read (aramo-org-s2s-v2,
+  // caller ats; ORG_SERVICE_URL + ORG_S2S_KEY_ATS at run time). Unreachable ⇒ the run refuses before any work.
+  const directory = new OrgIdentityDirectoryHttpClient({ caller: 'ats' });
+  const org: TenantResetOrgDirectory = {
+    tenantExists: async (tenantId) => (await directory.tenant({ tenant_id: tenantId }, 'tenant-reset')) !== null,
+  };
+  const svc = new TenantResetService(store, new FileArchiveSink(), org);
 
   const opts: ResetOptions = {
     tenantId: args.tenantId,

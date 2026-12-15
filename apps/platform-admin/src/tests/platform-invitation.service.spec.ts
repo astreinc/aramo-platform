@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AramoError } from '@aramo/common';
+import { OrgPlatformConsoleReadsService } from '@aramo/identity';
 
 import {
   PlatformInvitationService,
@@ -214,19 +215,40 @@ function orgStandIn(mocks: Mocks) {
   };
 }
 
+// D-7(b) (LOCKED) R-3 — the pre-checks are org contract reads now (ORG_PLATFORM_CONSOLE). This stand-in runs
+// org-service's OWN handler (OrgPlatformConsoleReadsService) over the persistence mocks above, so the orchestration
+// proofs below keep asserting the identity-side reads (the in-process test binding S7 replaces).
+function consoleStandIn(mocks: Mocks) {
+  const m = mocks as unknown as { subdomains?: unknown; domainClaims: unknown };
+  const reads = new OrgPlatformConsoleReadsService(
+    null as never,
+    null as never,
+    mocks.identitySvc as never,
+    mocks.tenantSvc as never,
+    null as never,
+    null as never,
+    m.domainClaims as never,
+    (m.subdomains ?? { availability: async () => ({ available: true, reason: null }) }) as never,
+    null as never,
+  );
+  return {
+    provisionPrecheck: vi.fn((req: Parameters<OrgPlatformConsoleReadsService['provisionPrecheck']>[0]) => reads.provisionPrecheck(req)),
+    invitePrecheck: vi.fn((req: Parameters<OrgPlatformConsoleReadsService['invitePrecheck']>[0]) => reads.invitePrecheck(req)),
+    ownerInvite: vi.fn((q: { tenant_id: string }) => reads.ownerInvite(q)),
+  };
+}
+
 function buildService(mocks: Mocks): PlatformInvitationService {
   const ports = orgStandIn(mocks);
   (mocks as unknown as { org: unknown }).org = ports.org;
   (mocks as unknown as { orgRoles: unknown }).orgRoles = ports.orgRoles;
   return new PlatformInvitationService(
     mocks.cognito as unknown as CognitoAdminService,
-    mocks.tenantSvc as never,
-    mocks.identitySvc as never,
     mocks.entitlementRepo as never,
     mocks.policyProvisioning as never,
-    mocks.domainClaims as never,
     ports.org as never,
     ports.orgRoles as never,
+    consoleStandIn(mocks) as never,
     mocks.operators as never,
   );
 }
@@ -634,7 +656,9 @@ describe('PlatformInvitationService — provisionTenantAndInviteOwner (proof 2 +
     // Sign Business per-seat pricing adds the optional seat-limit port (7 → 8); still no documents dependency.
     // SUBDOMAIN-1 S-5 adds the optional address service (8 → 9).
     // D-7(b) moves the seat-limit port to org-service (9 → 8) and adds the two org command ports (8 → 10).
-    expect(PlatformInvitationService.length).toBe(10);
+    // D-7(b) R-3 replaces the four identity reads (tenant, identity, domain-claim, address services) with the one
+    // org console port (10 → 7); still no documents dependency.
+    expect(PlatformInvitationService.length).toBe(7);
     expect(mocks.tenantSvc.deactivateTenant).not.toHaveBeenCalled();
     expect(mocks.policyProvisioning.publishDefaultLifecyclePackage).toHaveBeenCalledWith('tenant-z');
     expect(mocks.tenantSvc.recordOwnerInviteSent).toHaveBeenCalledTimes(1);
@@ -1652,13 +1676,11 @@ describe('CCP-A9 — platform-admin invite accepts platform role keys (new arriv
     greenfield(mocks);
     const svc = new PlatformInvitationService(
       mocks.cognito as unknown as CognitoAdminService,
-      mocks.tenantSvc as never,
-      mocks.identitySvc as never,
       mocks.entitlementRepo as never,
       mocks.policyProvisioning as never,
-      mocks.domainClaims as never,
       orgStandIn(mocks).org as never,
       orgStandIn(mocks).orgRoles as never,
+      consoleStandIn(mocks) as never,
     );
     await expect(svc.invitePlatformAdmin({ email: 'fin@aramo.ai', role_keys: ['finance_admin'], human_ref_hash: HUMAN, actor_user_id: 'sa', request_id: TEST_REQUEST_ID })).rejects.toMatchObject({
       code: 'INTERNAL_ERROR',

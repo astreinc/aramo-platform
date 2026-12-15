@@ -30,6 +30,7 @@ import {
   SubscriptionPrismaService,
   SupportExtensionService,
 } from '@aramo/subscription';
+import { sqlCommercialOrgDirectory } from '@aramo/identity';
 
 import { PlatformCommercialApplyController } from '../app/platform/platform-commercial-apply.controller.js';
 import { PlatformCommercialChangeRequestController } from '../app/platform/platform-commercial-change-request.controller.js';
@@ -110,7 +111,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-A8 — the su
     await prisma.$connect();
     const audit = new CommercialAuditRepository(prisma);
     const policies = new CommercialPolicyRepository(prisma);
-    const operators = new CommercialOperatorRepository(prisma, audit, policies);
+    const operators = new CommercialOperatorRepository(prisma, audit, policies, sqlCommercialOrgDirectory(prisma));
     const service = new CommercialChangeRequestService(prisma, audit, policies, operators);
     const apply = new CommercialApplyService(prisma, audit, operators, service);
     const extensions = new SupportExtensionService(prisma, audit, policies, operators, service, apply);

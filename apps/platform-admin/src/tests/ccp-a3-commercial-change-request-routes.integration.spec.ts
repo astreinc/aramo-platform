@@ -28,6 +28,7 @@ import {
   CommercialPolicyRepository,
   SubscriptionPrismaService,
 } from '@aramo/subscription';
+import { sqlCommercialOrgDirectory } from '@aramo/identity';
 
 import { PlatformCommercialChangeRequestController } from '../app/platform/platform-commercial-change-request.controller.js';
 // eslint-disable-next-line @nx/enforce-module-boundaries -- test-only real-Postgres support shared with the libs/subscription A3 spec
@@ -103,7 +104,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-A3 — per-ro
     await prisma.$connect();
     const audit = new CommercialAuditRepository(prisma);
     const policies = new CommercialPolicyRepository(prisma);
-    const service = new CommercialChangeRequestService(prisma, audit, policies, new CommercialOperatorRepository(prisma, audit, policies));
+    const service = new CommercialChangeRequestService(prisma, audit, policies, new CommercialOperatorRepository(prisma, audit, policies, sqlCommercialOrgDirectory(prisma)));
     const keys = generateTestKeyPair();
     privatePem = keys.privatePem;
     for (const k of ['AUTH_AUDIENCE', 'AUTH_PUBLIC_KEY']) saved[k] = process.env[k];

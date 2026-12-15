@@ -227,15 +227,20 @@ export class CommercialCatalogService {
     if (plan === null || !(PRODUCT_KEYS as readonly string[]).includes(plan.product_key)) throw new CommercialCatalogError('NOT_FOUND', 'plan version not found', { version_id });
     const pins = await this.pinCounts([row.id]);
     const open = await this.openCatalogRequests(now);
-    const tenants = await this.prisma.$queryRawUnsafe<Array<{ tenant_id: string; name: string }>>(
-      `SELECT s.tenant_id::text AS tenant_id, t.name AS name
+    // D-7(b) — the pinned tenants' names are org-service's (COMMERCIAL_ORG_DIRECTORY): a tenant org-service does not
+    // know is left out (the former inner join), ordered by name then id in memory (typed divergence PU-DV-4).
+    const pinned = await this.prisma.$queryRawUnsafe<Array<{ tenant_id: string }>>(
+      `SELECT s.tenant_id::text AS tenant_id
          FROM subscription."TenantSubscription" s
-         JOIN identity."Tenant" t ON t.id = s.tenant_id
-        WHERE s.plan_version_id = $1::uuid AND s.ended_at IS NULL AND s.composition_role = $2
-        ORDER BY t.name ASC, s.tenant_id ASC`,
+        WHERE s.plan_version_id = $1::uuid AND s.ended_at IS NULL AND s.composition_role = $2`,
       row.id,
       BASE_COMPOSITION,
     );
+    const names = pinned.length === 0 ? new Map<string, { name: string }>() : await this.operators.orgDirectory().tenants(pinned.map((p) => p.tenant_id));
+    const tenants = pinned
+      .filter((p) => names.has(p.tenant_id))
+      .map((p) => ({ tenant_id: p.tenant_id, name: (names.get(p.tenant_id) as { name: string }).name }))
+      .sort((a, b) => a.name.localeCompare(b.name) || (a.tenant_id < b.tenant_id ? -1 : a.tenant_id > b.tenant_id ? 1 : 0));
     return {
       version: summaryOf(row, pins.get(row.id) ?? 0, open.get(row.id) ?? []),
       plan: planOf(plan),

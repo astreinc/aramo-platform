@@ -213,6 +213,21 @@ describe('the route caller lists', () => {
       '/internal/org/domain-claims/promote': ['platform'],
       '/internal/org/domain-claims/exception/grant': ['platform'],
       '/internal/org/domain-claims/exception/revoke': ['platform'],
+      // D-7(b) (LOCKED) R-3 + D-7 (a) — the operator console's reads (PU-DV-1: a platform-only route family).
+      '/internal/org/platform/me': ['platform'],
+      '/internal/org/platform/tenants': ['platform'],
+      '/internal/org/platform/dashboard': ['platform'],
+      '/internal/org/platform/tenants/detail': ['platform'],
+      '/internal/org/platform/tenants/audit': ['platform'],
+      '/internal/org/platform/tenants/domain': ['platform'],
+      '/internal/org/platform/tenants/owner-invite': ['platform'],
+      '/internal/org/platform/tenants/batch': ['platform'],
+      '/internal/org/platform/users/batch': ['platform'],
+      '/internal/org/platform/operators': ['platform'],
+      '/internal/org/platform/provision-precheck': ['platform'],
+      '/internal/org/platform/invite-precheck': ['platform'],
+      '/internal/org/platform/personal/review-evidence': ['platform'],
+      '/internal/org/platform/personal/invites/issue': ['platform'],
     });
     expect(orgS2sRouteCallers(ORG_MICROSOFT_CONNECTION_PATH)).toEqual(['sign']);
   });

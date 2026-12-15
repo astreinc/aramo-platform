@@ -17,6 +17,7 @@ import { PrismaService } from '../lib/prisma/prisma.service.js';
 import { seededPolicyV1 } from './fixtures/commercial-policy-seed.js';
 import { POLICY_V1, addOperator, applyCcpA6Schema, grantRole, revokeRole } from './support/ccp-a3-database.js';
 import { A6_CTX, type A6Harness, a6Harness, as } from './support/ccp-a6.js';
+import { testOrgDirectory } from './support/test-org-directory.js';
 
 // CCP-ACC-1 — TD-ACC-1 Option B (doc/ccp/decisions.md, "Architect final rulings (2026-10-25)"): the
 // original requester may WITHDRAW an APPLY_FAILED POLICY_ACTIVATE after reconciliation, on real
@@ -52,7 +53,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-ACC-1 withdra
     h = a6Harness(prisma, () => now, undefined, undefined, (point) => fault?.(point));
     const audit = new CommercialAuditRepository(prisma);
     const policies = new CommercialPolicyRepository(prisma);
-    gov = new CommercialPolicyGovernanceService(prisma, policies, audit, new CommercialOperatorRepository(prisma, audit, policies), h.changeRequests);
+    gov = new CommercialPolicyGovernanceService(prisma, policies, audit, new CommercialOperatorRepository(prisma, audit, policies, testOrgDirectory(prisma)), h.changeRequests);
   }, 300_000);
 
   afterAll(async () => {
@@ -252,7 +253,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-ACC-1 withdra
     await withdraw()(id);
     const audit = new CommercialAuditRepository(prisma);
     const policies = new CommercialPolicyRepository(prisma);
-    const deps = { prisma, audit, operators: new CommercialOperatorRepository(prisma, audit, policies), now: () => now };
+    const deps = { prisma, audit, operators: new CommercialOperatorRepository(prisma, audit, policies, testOrgDirectory(prisma)), now: () => now };
     const err = await recordApplyFailure(deps, as(FA, 'finance_admin'), id, null, new ApplyFailure('UNEXPECTED', { error: 'commit failed' }), A6_CTX, { policy_lock: true, evidence_when_unchanged: true });
     expect(err.request_state).toBe('WITHDRAWN');
     expect((await events(id, 'COMMERCIAL_CHANGE_REQUEST_APPLY_FAILED')).at(-1)).toMatchObject({ state_unchanged: true, request_state: 'WITHDRAWN', attempt: 1 });

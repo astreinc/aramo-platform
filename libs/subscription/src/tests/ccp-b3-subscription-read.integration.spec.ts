@@ -13,6 +13,7 @@ import { ProductContextError } from '../lib/product-registry.js';
 import { addOperator, applyCcpA6Schema } from './support/ccp-a3-database.js';
 import { A6_CTX, BUSINESS, INCLUDED, as, publishedVersion } from './support/ccp-a6.js';
 import { type C2Harness, c2Harness } from './support/ccp-c2.js';
+import { testOrgDirectory } from './support/test-org-directory.js';
 
 // CCP-B3 (PBD §5.3 row B3; pre-execution record C-1) — the read-only Subscriptions workbench and
 // tenant Commercial tab reads on real Postgres 17 (identity + entitlement + metering + EVERY
@@ -112,7 +113,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-B3 commercial
     await prisma.$connect();
     process.env['STRIPE_PLAN_PRICES'] = `${BUSINESS}=price_business`;
     h = c2Harness(prisma, () => clock);
-    reads = new CommercialSubscriptionReadService(prisma);
+    reads = new CommercialSubscriptionReadService(prisma, testOrgDirectory(prisma));
     OPS = await addOperator(pg, ['commercial_ops']);
     FA = await addOperator(pg, ['finance_admin']);
     SA = await addOperator(pg, ['support_admin']);

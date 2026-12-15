@@ -3,13 +3,21 @@ import { AramoError, ERROR_CODES } from '@aramo/common';
 import {
   ORG_IDENTITY_COMMANDS,
   ORG_PLATFORM_COMMANDS,
+  ORG_PLATFORM_CONSOLE,
   OrgIdentityCommandsHttpClient,
   OrgPlatformCommandsHttpClient,
+  OrgPlatformConsoleHttpClient,
   type OrgCommandRefusal,
   type OrgIdentityCommands,
   type OrgPlatformCommands,
+  type OrgPlatformConsole,
 } from '@aramo/org-connections';
-import { COMMERCIAL_ROLE_CHANGE_COMMAND, type CommercialRoleChangeCommand } from '@aramo/subscription';
+import {
+  COMMERCIAL_ORG_DIRECTORY,
+  COMMERCIAL_ROLE_CHANGE_COMMAND,
+  type CommercialOrgDirectory,
+  type CommercialRoleChangeCommand,
+} from '@aramo/subscription';
 
 // Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-4 + D-7 (a) (no operator exception) — every
 // organization write of the operator console is an org-service command (signed aramo-org-s2s-v2 as `platform`,
@@ -25,6 +33,11 @@ export function platformOrgUnavailable(reason: string, requestId: string): Aramo
 
 type PlatformErrorCode = ConstructorParameters<typeof AramoError>[0];
 const KNOWN_CODES: ReadonlySet<string> = new Set<string>(ERROR_CODES);
+
+/** A failed organization READ of the console (fail closed). */
+export function platformOrgReadUnavailable(reason: string, requestId: string): AramoError {
+  return new AramoError('ORG_SERVICE_UNAVAILABLE', 'The organization details could not be read. Try again in a moment.', 503, { requestId, details: { reason } });
+}
 
 export function platformOrgRefused(refusal: OrgCommandRefusal, requestId: string): AramoError {
   if (!KNOWN_CODES.has(refusal.code)) return platformOrgUnavailable('org_refusal_unknown_code', requestId);
@@ -43,6 +56,19 @@ export function commercialRoleChangeCommandOf(commands: OrgPlatformCommands): Co
       });
       return { applied: r.applied, reason: r.reason, detail: r.detail };
     },
+  };
+}
+
+/**
+ * D-7(b) — the CCP commercial console's organization facts (libs/subscription COMMERCIAL_ORG_DIRECTORY) through the
+ * operator console's org-service reads: tenant facts and user names for decoration and the tenant kind / status /
+ * existence checks, and the live operator roster (typed divergence PU-DV-3: no FOR SHARE across services).
+ */
+export function commercialOrgDirectoryOf(console: OrgPlatformConsole): CommercialOrgDirectory {
+  return {
+    tenants: async (ids) => new Map((await console.tenantsByIds(ids)).map((t) => [t.tenant_id, { tenant_id: t.tenant_id, name: t.name, slug: t.slug, kind: t.kind, status: t.status }])),
+    users: async (ids) => new Map((await console.usersByIds(ids)).map((u) => [u.user_id, { user_id: u.user_id, email: u.email, display_name: u.display_name }])),
+    operators: async (q) => (await console.operators({ tenant_id: q.platform_tenant_id, user_ids: q.user_ids })).operators,
   };
 }
 
@@ -70,7 +96,19 @@ export function commercialRoleChangeCommandOf(commands: OrgPlatformCommands): Co
         }),
     },
     { provide: COMMERCIAL_ROLE_CHANGE_COMMAND, useFactory: commercialRoleChangeCommandOf, inject: [ORG_PLATFORM_COMMANDS] },
+    // D-7(b) (LOCKED) R-3 + D-7 (a) — the console's organization READS: org-service's /internal/org/platform/* routes
+    // (caller platform, never cached, fail closed 503 ORG_SERVICE_UNAVAILABLE; refusals re-raised unchanged).
+    {
+      provide: ORG_PLATFORM_CONSOLE,
+      useFactory: (): OrgPlatformConsole =>
+        new OrgPlatformConsoleHttpClient({
+          unavailable: platformOrgReadUnavailable,
+          refused: platformOrgRefused,
+          onFailure: (what, reason) => new Logger('OrgPlatformConsole').warn(`organization ${what} failed: ${reason}`),
+        }),
+    },
+    { provide: COMMERCIAL_ORG_DIRECTORY, useFactory: commercialOrgDirectoryOf, inject: [ORG_PLATFORM_CONSOLE] },
   ],
-  exports: [ORG_PLATFORM_COMMANDS, ORG_IDENTITY_COMMANDS, COMMERCIAL_ROLE_CHANGE_COMMAND],
+  exports: [ORG_PLATFORM_COMMANDS, ORG_IDENTITY_COMMANDS, COMMERCIAL_ROLE_CHANGE_COMMAND, ORG_PLATFORM_CONSOLE, COMMERCIAL_ORG_DIRECTORY],
 })
 export class PlatformOrgCommandsModule {}

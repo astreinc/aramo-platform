@@ -33,6 +33,7 @@ import {
   revokeAttestation,
   revokeRole,
 } from './support/ccp-a3-database.js';
+import { testOrgDirectory } from './support/test-org-directory.js';
 
 // Amendment A3 D1: a PLAN_VERSION_PUBLISH carries the content-checksum snapshot; the A3-era schema has no
 // PlanVersion table, so the request supplies the snapshot itself (the service reads the row only when absent).
@@ -110,7 +111,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-A3 change req
     await prisma.$connect();
     const audit = new CommercialAuditRepository(prisma);
     const policies = new CommercialPolicyRepository(prisma);
-    operators = new CommercialOperatorRepository(prisma, audit, policies);
+    operators = new CommercialOperatorRepository(prisma, audit, policies, testOrgDirectory(prisma));
     svc = new CommercialChangeRequestService(prisma, audit, policies, operators, () => now);
   }, 180_000);
 

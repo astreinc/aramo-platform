@@ -30,6 +30,7 @@ export {
   ACTIVITY_SCOPE_PREDICATE,
 } from './lib/tenant-reset.service.js';
 export type {
+  TenantResetOrgDirectory,
   ResetBatchRecorder,
   ResetOptions,
   ResetReport,

@@ -8,26 +8,18 @@ import {
   isCapability,
 } from '@aramo/entitlement';
 import {
-  DomainClaimService,
-  IdentityService,
-  TenantService,
-  TenantSubdomainService,
-  subdomainError,
-  domainUnavailableError,
-} from '@aramo/identity';
-import {
   ORG_IDENTITY_COMMANDS,
   ORG_PLATFORM_COMMANDS,
+  ORG_PLATFORM_CONSOLE,
   type OrgIdentityCommands,
   type OrgPlatformCommands,
+  type OrgPlatformConsole,
 } from '@aramo/org-connections';
 import {
   PLATFORM_ROLE_KEYS,
-  deriveAllowedDomainOrThrow,
   DEFAULT_TENANT_KIND,
   isTenantKind,
   PERSONAL_TENANT_CAPABILITIES,
-  deriveSlugOrThrow,
   extractEmailDomain,
   normalizeEmail,
 } from '@aramo/identity-contracts';
@@ -57,7 +49,11 @@ export function platformAdminEmailDomains(
 // provisioning with its owner (and the orphan domain-claim lapse), the compensating deactivation, user creation,
 // the same-tenant role reconcile (roles/replace, policy `platform`: the seat check runs there), the audited
 // cross-tenant refusal and the owner-invite record. Cognito, the entitlement grant and the policy package stay
-// here (platform-admin's own stores and principal); the reads before the Cognito side effect are unchanged.
+// here (platform-admin's own stores and principal). The reads before the Cognito side effect are org contract
+// reads (ORG_PLATFORM_CONSOLE, signed as `platform`): the provisioning pre-check runs the former in-process
+// sequence (name → owner domain → slug → owner email → domain claim) inside org-service and answers its first
+// refusal; the invite pre-check answers who holds the email relative to the tenant; the owner-invite context
+// answers the tenant's status, its owner and the invite history.
 //
 // PlatformInvitationService — orchestrates the cross-schema saga (Lead
 // ruling 7):
@@ -131,22 +127,18 @@ export class PlatformInvitationService {
 
   constructor(
     private readonly cognito: CognitoAdminService,
-    private readonly tenantSvc: TenantService,
-    private readonly identitySvc: IdentityService,
     private readonly entitlementRepo: EntitlementRepository,
     private readonly policyProvisioning: TenantPolicyProvisioningService,
-    // Domain-Enforcement P3 (LOCKED) — the one-organization-per-domain pre-check.
-    private readonly domainClaims: DomainClaimService,
     // D-7(b) (LOCKED) R-4 — the organization commands (signed as `platform`).
     @Inject(ORG_PLATFORM_COMMANDS) private readonly org: OrgPlatformCommands,
     @Inject(ORG_IDENTITY_COMMANDS) private readonly orgRoles: OrgIdentityCommands,
+    // D-7(b) (LOCKED) R-3 — the operator-console org reads (signed as `platform`).
+    @Inject(ORG_PLATFORM_CONSOLE) private readonly console: OrgPlatformConsole,
     // CCP-A9 — the live inviter roster read and the D9 attestation store. PlatformModule
     // always provides it (SubscriptionModule). Optional only so slim test modules that never
     // mint a commercial role keep compiling; without it a commercial-role invite is refused
     // (fail closed), never minted unattested.
     @Optional() private readonly operators?: CommercialOperatorRepository,
-    // SUBDOMAIN-1 (LOCKED) S-5 — the address availability pre-check (IdentityCoreModule export).
-    @Optional() private readonly subdomains?: TenantSubdomainService,
   ) {}
 
   async provisionTenantAndInviteOwner(args: {
@@ -235,85 +227,34 @@ export class PlatformInvitationService {
     // only through a consumer whose product the tenant holds. D-7(b): org-service's provisioning command
     // grants them (the operator console no longer writes identity).
 
-    // 0a. Pre-check tenant name uniqueness (the service-layer raise still
-    // re-checks — this avoids the Cognito side-effect for an obvious
-    // conflict).
-    const existing = await this.tenantSvc.findByNameCaseInsensitive(args.name);
-    if (existing !== null) {
-      throw new AramoError(
-        'TENANT_ALREADY_EXISTS',
-        'A tenant with this name already exists',
-        409,
-        {
-          requestId: 'platform.provision',
-          details: { name: args.name, existing_tenant_id: existing.id },
-        },
-      );
-    }
-
-    // 0a-bis. Domain-Enforcement P1 — reject a personal/disposable owner
-    // domain BEFORE the Cognito side-effect. provisionTenant (step 2) is the
-    // authoritative gate and would reject + the saga would AdminDeleteUser-
-    // rollback, but Cognito AdminCreateUser emails a temp-password to the
-    // owner address, so a personal recipient would receive an Aramo invite we
-    // then revoke. This pre-check (the SAME single-source gate provisionTenant
-    // runs) prevents that email entirely — mirrors the 0a name pre-check that
-    // avoids a Cognito side-effect for an obvious conflict.
-    // IC-4 PR-9 (P1-A1) — NOT applied to a PERSONAL tenant: a personal
-    // subscriber signs up with a personal-provider address by definition.
-    // TenantService.provisionTenant (step 2) remains the authoritative gate for
-    // BOTH kinds (well-formed address; business → locked domain).
-    if (kind !== 'PERSONAL') {
-      deriveAllowedDomainOrThrow(args.owner_email, 'platform.provision');
-    }
-
-    // 0a-bis-2. IC-2 PR-4 (F-4) — validate a supplied slug BEFORE the Cognito
-    // side-effect with the SAME single-source gate provisionTenant runs
-    // (deriveSlugOrThrow: DNS-safe label, reserved-slug refusal). A reserved or
-    // malformed slug is an obvious 400 that must not cost an AdminCreateUser +
-    // compensation round-trip (and a temp-password email). Uniqueness stays
-    // with the database (Tenant.slug UNIQUE) inside provisionTenant. Never
-    // derived from the name.
-    if (args.slug !== undefined) {
-      deriveSlugOrThrow(args.slug, args.request_id);
-      // SUBDOMAIN-1 S-2/S-5 — and free (not taken, not another organization's domain
-      // name) BEFORE the Cognito side effect; provisionTenant re-checks authoritatively.
-      if (this.subdomains !== undefined) {
-        const { available, reason: refusal } = await this.subdomains.availability(args.slug, null);
-        if (!available && refusal !== null) throw subdomainError(refusal, args.request_id);
+    // 0a. The provisioning pre-checks, all BEFORE the Cognito side effect (a refused provisioning must not
+    // email a temporary password; org-service's provisioning command re-checks every one authoritatively).
+    // D-7(b) — org-service runs the former in-process sequence unchanged and answers its FIRST refusal, which is
+    // re-raised here as the same error:
+    //   - tenant name uniqueness (409 TENANT_ALREADY_EXISTS);
+    //   - Domain-Enforcement P1 — a personal/disposable owner domain (BUSINESS only; IC-4 PR-9 P1-A1: a
+    //     personal subscriber signs up with a personal-provider address by definition);
+    //   - IC-2 PR-4 (F-4) + SUBDOMAIN-1 S-2/S-5 — a supplied slug's format (deriveSlugOrThrow) and availability
+    //     (not taken, not another organization's domain name); never derived from the name;
+    //   - IC-1 PR-1 (Amendment A1 §4) — one User, one tenant: ANY existing user for the normalized owner email is
+    //     owned by another tenant (409 EMAIL_UNAVAILABLE, `details: {}`; no target tenant exists yet, so no
+    //     tenant-scoped audit event — the refusal is logged at warn below);
+    //   - Domain-Enforcement P3 (LOCKED) §3 — one organization per email domain (BUSINESS only).
+    try {
+      await this.console.provisionPrecheck({
+        name: args.name,
+        owner_email: args.owner_email,
+        slug: args.slug ?? null,
+        kind,
+        request_id: args.request_id,
+      });
+    } catch (err) {
+      if (err instanceof AramoError && err.code === 'EMAIL_UNAVAILABLE') {
+        this.logger.warn(
+          `provision refused (request ${args.request_id}): owner email already registered to an existing user`,
+        );
       }
-    }
-
-    // 0a-ter. IC-1 PR-1 (Amendment A1 §4) — one User, one tenant. The tenant
-    // being provisioned does not exist yet, so ANY existing identity.User for
-    // the (normalized) owner email is owned by another tenant. Refuse BEFORE
-    // the Cognito side effect (AdminCreateUser would email a temp password to
-    // an address we then revoke). The in-service guard inside
-    // createUserFromInvitation is the authoritative backstop (it also covers
-    // the pre-check/insert race); this pre-check only avoids the Cognito
-    // round-trip + compensation. No target tenant exists yet, so the
-    // tenant-scoped rejected_cross_tenant audit event cannot be written here;
-    // the refusal is logged at warn with the request id instead.
-    const ownerEmail = normalizeEmail(args.owner_email);
-    const ownerExisting = await this.identitySvc.findUserByEmail(ownerEmail);
-    if (ownerExisting !== null) {
-      this.logger.warn(
-        `provision refused (request ${args.request_id}): owner email already registered to an existing user`,
-      );
-      throw new AramoError(
-        'EMAIL_UNAVAILABLE',
-        'This email address is not available for invitation',
-        409,
-        { requestId: args.request_id, details: {} },
-      );
-    }
-
-    // 0a-quater. Domain-Enforcement P3 (LOCKED) §3 — one organization per email
-    // domain. Pre-check order name → email → domain, all BEFORE Cognito (a refused
-    // provisioning must not email a temporary password). TenantService.
-    // provisionTenant re-checks under the per-domain lock (the authoritative gate).
-    if (kind !== 'PERSONAL' && (await this.domainClaims.isDomainHeld(extractEmailDomain(ownerEmail)))) {
-      throw domainUnavailableError(args.request_id);
+      throw err;
     }
 
     // 1. Cognito (TENANT pool) — AdminCreateUser. Pattern A: Cognito
@@ -524,9 +465,6 @@ export class PlatformInvitationService {
     // Sign Personal is single-user: a PERSONAL tenant that already has its owner takes no
     // further member. Refused BEFORE any Cognito side effect (this branch is Cognito-first);
     // the identity transaction re-checks under a row lock.
-    await this.identitySvc.assertPersonalSeatAvailable({ tenant_id: args.tenant_id, request_id: args.request_id });
-    const role_ids = await this.identitySvc.resolveRoleIdsByKeys(args.role_keys);
-
     // IC-1 PR-1 (Amendment A1 §4) — normalize ONCE (trim + lowercase) and use
     // the normalized form for the identity probe, the Cognito probe, the
     // Cognito create and the identity mirror (the raw email was previously
@@ -539,12 +477,17 @@ export class PlatformInvitationService {
     // resolved by its membership in THIS tenant (same-tenant contracts) or
     // refused (owned by another tenant) BEFORE any Cognito call — so the
     // Cognito-absent / identity-present state never reaches AdminCreateUser.
-    const ownership = await this.identitySvc.classifyInviteEmailOwnership({
-      email,
+    // D-7(b) — org-service's invite pre-check runs the former in-process sequence: the Personal seat check
+    // (refused as before), the role keys resolved (an unknown key refused as before), then the ownership
+    // classification and, for a same-tenant member, whether the membership already holds the requested role set.
+    const ownership = await this.console.invitePrecheck({
       tenant_id: args.tenant_id,
+      email,
+      role_keys: [...args.role_keys],
+      request_id: args.request_id,
     });
 
-    if (ownership.kind === 'other_tenant') {
+    if (ownership.ownership === 'other_tenant') {
       // Cross-tenant collision (Amendment A1 §4): tenant-scoped audit with
       // the actual reason + 409 EMAIL_UNAVAILABLE, `details: {}`. The former
       // "new tenant for existing user" (membership_added) branch is RETIRED.
@@ -557,7 +500,7 @@ export class PlatformInvitationService {
       });
     }
 
-    if (ownership.kind === 'same_tenant' && args.pool === 'platform') {
+    if (ownership.ownership === 'same_tenant' && args.pool === 'platform') {
       // CCP-A9 (Inc-1 Closure Amendment A1 A1-1, A1-5) — the platform-admin invite is an
       // ARRIVAL only. An existing platform member is refused whatever the role set: a role
       // grant to an existing admin is a governed role-change request (A1-3(a)), never an
@@ -569,24 +512,18 @@ export class PlatformInvitationService {
         409,
         {
           requestId: args.request_id,
-          details: { reason: 'existing_platform_admin', existing_membership_id: ownership.membership.id },
+          details: { reason: 'existing_platform_admin', existing_membership_id: ownership.membership_id },
         },
       );
     }
 
-    if (ownership.kind === 'same_tenant') {
+    if (ownership.ownership === 'same_tenant') {
       // Cases 1 (409) + 2 (reconcile) — the user already holds a membership
-      // in THIS tenant. Branch on the role set. No Cognito call on either
+      // in THIS tenant. Branch on the role set (compared by role id in org-service). No Cognito call on either
       // branch (preserved same-tenant contracts, Amendment A1 §3).
-      const membership = ownership.membership;
-      const existingRoleIds = new Set(
-        await this.identitySvc.findRoleIdsForMembership(membership.id),
-      );
-      const wantSet = new Set(role_ids);
-      const sameSet =
-        existingRoleIds.size === wantSet.size &&
-        [...existingRoleIds].every((id) => wantSet.has(id));
-      if (sameSet) {
+      const membership_id = ownership.membership_id as string;
+      const user_id = ownership.user_id as string;
+      if (ownership.same_role_set === true) {
         throw new AramoError(
           'INVITATION_ALREADY_EXISTS',
           'User already holds a membership in this tenant with the same role set',
@@ -596,7 +533,7 @@ export class PlatformInvitationService {
             details: {
               email,
               tenant_id: args.tenant_id,
-              existing_membership_id: membership.id,
+              existing_membership_id: membership_id,
             },
           },
         );
@@ -608,15 +545,15 @@ export class PlatformInvitationService {
       // was refused above).
       await this.orgRoles.replaceRoles({
         tenant_id: args.tenant_id,
-        user_id: ownership.user.id,
+        user_id,
         role_keys: [...args.role_keys],
         actor: { actor_type: 'user', actor_id: args.actor_user_id },
         request_id: args.request_id,
       });
       return {
         tenant_id: args.tenant_id,
-        user_id: ownership.user.id,
-        membership_id: membership.id,
+        user_id,
+        membership_id,
         role_keys: [...args.role_keys],
         status: 'roles_updated',
       };
@@ -755,14 +692,15 @@ export class PlatformInvitationService {
     owner_email: string;
     resent: true;
   }> {
-    const tenant = await this.tenantSvc.getTenantById(args.tenant_id);
-    if (tenant === null) {
+    // D-7(b) — the tenant's status, its owner and its invite history are one org contract read.
+    const context = await this.console.ownerInvite({ tenant_id: args.tenant_id }, args.request_id);
+    if (context === null) {
       throw new AramoError('NOT_FOUND', 'Tenant not found', 404, {
         requestId: args.request_id,
         details: { tenant_id: args.tenant_id },
       });
     }
-    if (tenant.status !== 'PROVISIONED') {
+    if (context.status !== 'PROVISIONED') {
       throw new AramoError(
         'VALIDATION_ERROR',
         'Owner invite can only be resent while the tenant is PROVISIONED',
@@ -772,12 +710,12 @@ export class PlatformInvitationService {
           details: {
             reason: 'tenant_not_provisioned',
             tenant_id: args.tenant_id,
-            status: tenant.status,
+            status: context.status,
           },
         },
       );
     }
-    const owner = await this.identitySvc.findTenantOwner(args.tenant_id);
+    const owner = context.owner;
     if (owner === null) {
       // A PROVISIONED tenant always has a tenant_owner membership (provisioning
       // creates it). Absence is a data-integrity fault, not a client error.
@@ -797,7 +735,7 @@ export class PlatformInvitationService {
     // already invited (at provision or a prior resend) → resend. The Cognito
     // call is identical (RESEND re-delivers + resets the temp password whether
     // or not a message was sent at creation).
-    const priorSent = await this.tenantSvc.hasOwnerInviteBeenSent(args.tenant_id);
+    const priorSent = context.owner_invite_sent;
     await this.cognito.adminResendInvite({ pool: 'tenant', email: owner.email });
     await this.org.recordOwnerInviteSent({
       tenant_id: args.tenant_id,

@@ -20,16 +20,14 @@ import {
 } from '@aramo/auth';
 import { RequireScopes, RolesGuard } from '@aramo/authorization';
 import {
-  DomainClaimService,
-  IdentityAuditRepository,
-  IdentityRepository,
-  TenantRepository,
-  TenantService,
-  type AuditEventRow,
-  type SubdomainStatus,
-  type PlatformDashboardData,
-} from '@aramo/identity';
-import { ORG_PLATFORM_COMMANDS, type OrgPlatformCommands, type OrgTenantLifecycleRequestV1 } from '@aramo/org-connections';
+  ORG_PLATFORM_COMMANDS,
+  ORG_PLATFORM_CONSOLE,
+  type OrgPlatformCommands,
+  type OrgPlatformConsole,
+  type OrgPlatformDashboardV1,
+  type OrgTenantLifecycleRequestV1,
+  type OrgTenantSubdomainV1,
+} from '@aramo/org-connections';
 
 import {
   InvitePlatformAdminRequestDto,
@@ -77,18 +75,13 @@ import { PlatformInvitationService } from './platform-invitation.service.js';
 export class PlatformController {
   constructor(
     private readonly invitations: PlatformInvitationService,
-    private readonly tenantSvc: TenantService,
-    private readonly auditRepo: IdentityAuditRepository,
-    // Domain-Enforcement P3 (LOCKED) §6 — operator domain-claim actions.
-    private readonly domainClaims: DomainClaimService,
-    // PLATFORM-UX-1 B-1a / B-1b — the caller-only identity read (/platform/me)
-    // and the tenant slug on the detail read. Both are existing
-    // IdentityCoreModule exports; no identity-lib change.
-    private readonly identityRepo: IdentityRepository,
-    private readonly tenantRepo: TenantRepository,
     // Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-4 + D-7 (a) — the tenant lifecycle, domain-claim
-    // and subdomain WRITES are org-service commands (signed as `platform`); the reads here are unchanged.
+    // and subdomain WRITES are org-service commands (signed as `platform`).
     @Inject(ORG_PLATFORM_COMMANDS) private readonly org: OrgPlatformCommands,
+    // D-7(b) R-3 + D-7 (a) — and every READ of organization data is org-service's operator-console contract
+    // (/internal/org/platform/*, caller platform; fail closed 503 ORG_SERVICE_UNAVAILABLE): /platform/me, the estate
+    // list, the dashboard, the tenant detail (with its slug), the lifecycle audit and the domain-claim view.
+    @Inject(ORG_PLATFORM_CONSOLE) private readonly console: OrgPlatformConsole,
   ) {}
 
   /** D-7(b) — a console lifecycle action through org-service (source platform_console, actor the operator). */
@@ -126,10 +119,7 @@ export class PlatformController {
     @RequestId() requestId: string,
   ): Promise<PlatformMeResponseDto> {
     this.assertConsumerIsPlatform(authCtx, requestId);
-    const ctx = await this.identityRepo.findMeContext({
-      user_id: authCtx.sub,
-      tenant_id: authCtx.tenant_id,
-    });
+    const ctx = await this.console.me({ user_id: authCtx.sub, tenant_id: authCtx.tenant_id }, requestId);
     if (ctx === null) {
       throw new AramoError('NOT_FOUND', 'Membership not found', 404, {
         requestId,
@@ -142,7 +132,7 @@ export class PlatformController {
       display_name: ctx.display_name,
       tenant_id: authCtx.tenant_id,
       tenant_name: (ctx.tenant_display_name ?? '').trim() || ctx.tenant_name,
-      role_keys: [...new Set(ctx.roles.map((r) => r.key))].sort(),
+      role_keys: [...new Set(ctx.role_keys)].sort(),
     };
   }
 
@@ -198,7 +188,7 @@ export class PlatformController {
     @Query('q') q?: string,
   ): Promise<PlatformTenantListResponseDto> {
     this.assertConsumerIsPlatform(authCtx, requestId);
-    const tenants = await this.tenantSvc.listTenantsForPlatform({ status, q });
+    const { tenants } = await this.console.tenants({ status, q }, requestId);
     return { tenants };
   }
 
@@ -214,9 +204,9 @@ export class PlatformController {
   async getDashboard(
     @AuthContext() authCtx: AuthContextType,
     @RequestId() requestId: string,
-  ): Promise<PlatformDashboardData> {
+  ): Promise<OrgPlatformDashboardV1> {
     this.assertConsumerIsPlatform(authCtx, requestId);
-    return this.tenantSvc.getPlatformDashboard();
+    return this.console.dashboard(requestId);
   }
 
   @Post('tenants/:tenant_id/invitations')
@@ -284,17 +274,16 @@ export class PlatformController {
     @RequestId() requestId: string,
   ): Promise<PlatformTenantDetailResponseDto> {
     this.assertConsumerIsPlatform(authCtx, requestId);
-    const tenant = await this.tenantSvc.getTenantById(tenant_id);
-    if (tenant === null) {
+    // PLATFORM-UX-1 B-1b (directive R-7) — additive `slug` (subdomain label or
+    // null); TenantDto stays unwidened. D-7(b): org-service's tenant detail answers both.
+    const detail = await this.console.tenantDetail({ tenant_id }, requestId);
+    if (detail === null) {
       throw new AramoError('NOT_FOUND', 'Tenant not found', 404, {
         requestId,
         details: { tenant_id },
       });
     }
-    // PLATFORM-UX-1 B-1b (directive R-7) — additive `slug` (subdomain label or
-    // null); TenantDto stays unwidened.
-    const slug = await this.tenantRepo.findSlugById(tenant_id);
-    return { tenant: { ...tenant, slug } };
+    return { tenant: detail.tenant };
   }
 
   // Platform-Console Increment-2 PR-2 (G1) — the tenant lifecycle audit timeline
@@ -312,15 +301,14 @@ export class PlatformController {
     @RequestId() requestId: string,
   ): Promise<{ events: PlatformTenantAuditEventDto[] }> {
     this.assertConsumerIsPlatform(authCtx, requestId);
-    const tenant = await this.tenantSvc.getTenantById(tenant_id);
-    if (tenant === null) {
+    const audit = await this.console.tenantAudit({ tenant_id }, requestId);
+    if (audit === null) {
       throw new AramoError('NOT_FOUND', 'Tenant not found', 404, {
         requestId,
         details: { tenant_id },
       });
     }
-    const rows = await this.auditRepo.findTenantLifecycleAudit(tenant_id);
-    return { events: rows.map(toPlatformAuditEvent) };
+    return { events: audit.events.map(toPlatformAuditEvent) };
   }
 
   @Post('tenants/:tenant_id/suspend')
@@ -388,8 +376,14 @@ export class PlatformController {
     @RequestId() requestId: string,
   ): Promise<TenantDomainResponseDto> {
     this.assertConsumerIsPlatform(authCtx, requestId);
-    await this.assertTenantExists(tenant_id, requestId);
-    return this.domainView(tenant_id);
+    const view = await this.console.tenantDomain({ tenant_id }, requestId);
+    if (view === null) {
+      throw new AramoError('NOT_FOUND', 'Tenant not found', 404, {
+        requestId,
+        details: { tenant_id },
+      });
+    }
+    return view;
   }
 
   @Post('tenants/:tenant_id/domain/release')
@@ -460,7 +454,7 @@ export class PlatformController {
     @Body() body: { subdomain?: unknown },
     @AuthContext() authCtx: AuthContextType,
     @RequestId() requestId: string,
-  ): Promise<SubdomainStatus> {
+  ): Promise<OrgTenantSubdomainV1> {
     this.assertConsumerIsPlatform(authCtx, requestId);
     await this.assertTenantExists(tenant_id, requestId);
     const raw = body?.subdomain;
@@ -471,39 +465,12 @@ export class PlatformController {
   }
 
   private async assertTenantExists(tenant_id: string, requestId: string): Promise<void> {
-    if ((await this.tenantSvc.getTenantById(tenant_id)) === null) {
+    if ((await this.console.tenantDetail({ tenant_id }, requestId)) === null) {
       throw new AramoError('NOT_FOUND', 'Tenant not found', 404, {
         requestId,
         details: { tenant_id },
       });
     }
-  }
-
-  private async domainView(tenant_id: string): Promise<TenantDomainResponseDto> {
-    const v = await this.domainClaims.operatorView(tenant_id);
-    return {
-      tenant_id,
-      domain_claim:
-        v.claim === null
-          ? null
-          : {
-              domain: v.claim.domain,
-              claim: v.claim.claim,
-              expires_at: v.claim.expires_at === null ? null : v.claim.expires_at.toISOString(),
-              reason: v.claim.reason,
-              exception: v.claim.exception,
-            },
-      exceptions: v.exceptions.map((e) => ({
-        id: e.id,
-        domain: e.domain,
-        justification: e.justification,
-        evidence_ref: e.evidence_ref,
-        granted_by_user_id: e.granted_by_user_id,
-        granted_at: e.granted_at.toISOString(),
-        revoked_by_user_id: e.revoked_by_user_id,
-        revoked_at: e.revoked_at === null ? null : e.revoked_at.toISOString(),
-      })),
-    };
   }
 
   @Post('admins/invitations')
@@ -552,12 +519,12 @@ export class PlatformController {
   }
 }
 
-// Platform-Console Increment-2 PR-2 (G1) — map an identity AuditEventRow to the
-// operator audit DTO (created_at → ISO string; raw event_payload preserved).
-function toPlatformAuditEvent(row: AuditEventRow): PlatformTenantAuditEventDto {
+// Platform-Console Increment-2 PR-2 (G1) — the operator audit DTO (org-service answers created_at as an ISO
+// string; the raw event_payload preserved).
+function toPlatformAuditEvent(row: { event_type: string; created_at: string; actor_type: string; actor_id: string | null; event_payload: Record<string, unknown> }): PlatformTenantAuditEventDto {
   return {
     event_type: row.event_type,
-    created_at: row.created_at.toISOString(),
+    created_at: row.created_at,
     actor_type: row.actor_type,
     actor_id: row.actor_id,
     event_payload: row.event_payload,

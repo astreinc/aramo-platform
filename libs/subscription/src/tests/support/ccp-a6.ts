@@ -21,6 +21,7 @@ import { FakeOrganizationBillingProfile } from '../fixtures/organization-billing
 
 import { CCP_BUNDLES, PLATFORM_TENANT } from './ccp-a3-database.js';
 import { LEGAL_DOCUMENTS_BEFORE_TOS_V20 } from './legal-registry.js';
+import { testOrgDirectory } from './test-org-directory.js';
 
 // CCP-A6 — ONE shared harness for the A6 specs (CLAUDE.md: one shared test helper): the real
 // change-request, apply and lifecycle services on one Prisma client, a fake billing provider,
@@ -103,7 +104,7 @@ export interface A6Harness {
 export function a6Harness(prisma: PrismaService, now: () => Date, fault?: CommercialApplyFaultHook, catalogFault?: CommercialCatalogApplyFaultHook, policyFault?: CommercialPolicyApplyFaultHook): A6Harness {
   const audit = new CommercialAuditRepository(prisma);
   const policies = new CommercialPolicyRepository(prisma);
-  const operators = new CommercialOperatorRepository(prisma, audit, policies);
+  const operators = new CommercialOperatorRepository(prisma, audit, policies, testOrgDirectory(prisma));
   const changeRequests = new CommercialChangeRequestService(prisma, audit, policies, operators, now);
   const versions = new PlanVersionRepository(prisma);
   const catalog = new CommercialCatalogApplyService(prisma, audit, operators, changeRequests, versions, now, catalogFault);

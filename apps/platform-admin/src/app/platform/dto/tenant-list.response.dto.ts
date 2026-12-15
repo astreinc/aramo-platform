@@ -3,7 +3,7 @@
 // activated/suspended milestones + slug), NOT the profile/domain shape; the
 // capability summary stays on the detail endpoint (PR-1). The envelope
 // (`{ tenants: [...] }`) reserves room for pagination metadata later without a
-// breaking change. Mirrors @aramo/identity's PlatformTenantListRow.
+// breaking change. Mirrors org-service's OrgPlatformTenantListRowV1 (D-7(b)).
 export interface PlatformTenantSummaryDto {
   id: string;
   name: string;

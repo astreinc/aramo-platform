@@ -1,4 +1,16 @@
 export { SubscriptionModule } from './lib/subscription.module.js';
+// D-7(b) (LOCKED) R-6 + R-7 — the organization facts the commercial services read through the hosting app's binding.
+export {
+  COMMERCIAL_ORG_DIRECTORY,
+  CommercialOrgDirectoryUnboundError,
+  commercialTenant,
+  commercialTenantNames,
+  requireCommercialOrg,
+  type CommercialOperatorRoles,
+  type CommercialOrgDirectory,
+  type CommercialTenantFacts,
+  type CommercialUserFacts,
+} from './lib/commercial/commercial-org-directory.port.js';
 // CCP-A4 (MP-A2 N-6, N-10, N-11) — the closed product registry and the explicit product context.
 export {
   BASE_COMPOSITION,

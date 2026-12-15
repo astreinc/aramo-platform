@@ -135,14 +135,8 @@ export class CommercialOperatorRosterService {
     const policy = await this.policies.getActivePolicy();
     const roster: LiveOperator[] = await this.operators.readRoster(this.prisma, platform_tenant_id);
     const ids = roster.map((r) => r.user_id);
-    const users =
-      ids.length === 0
-        ? []
-        : await this.prisma.$queryRawUnsafe<Array<{ id: string; email: string; display_name: string | null }>>(
-            `SELECT id::text AS id, email, display_name FROM identity."User" WHERE id = ANY($1::uuid[])`,
-            ids,
-          );
-    const byId = new Map(users.map((u) => [u.id, u]));
+    // D-7(b) — the operators' names are org-service's (COMMERCIAL_ORG_DIRECTORY).
+    const byId = ids.length === 0 ? new Map<string, { email: string; display_name: string | null }>() : await this.operators.orgDirectory().users(ids);
     const owners = await effectivePlatformOwners(this.prisma, platform_tenant_id);
     const pending = await this.prisma.commercialChangeRequest.findMany({
       where: { action_type: { in: ['ROLE_GRANT', 'ROLE_REVOKE'] }, state: { in: ['DRAFT', 'PENDING_APPROVAL'] } },

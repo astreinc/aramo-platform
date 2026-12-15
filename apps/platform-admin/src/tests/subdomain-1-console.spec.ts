@@ -15,7 +15,9 @@ describe('SUBDOMAIN-1 S-5 — console "Set subdomain"', () => {
     const tenantSvc = { getTenantById: vi.fn(async () => ({ id: T, name: 'Manjal', kind: 'BUSINESS' })) };
     // D-7(b) — the write is org-service's tenants/subdomain command (setOnce, source platform, runs there).
     const org = { setTenantSubdomain: vi.fn(async () => ({ subdomain: 'manjal', host: 'manjal.aramo.ai', suggestion: null, can_set: false })) };
-    const c = new PlatformController({} as never, tenantSvc as never, {} as never, {} as never, {} as never, {} as never, org as never);
+    // D-7(b) R-3 — the tenant check is the org console's tenant detail.
+    const orgConsole = { tenantDetail: vi.fn(async (q: { tenant_id: string }) => ({ tenant: { ...(await tenantSvc.getTenantById()), id: q.tenant_id, slug: null } })) };
+    const c = new PlatformController({} as never, org as never, orgConsole as never);
     return { c, subdomains: { setOnce: org.setTenantSubdomain } };
   }
 

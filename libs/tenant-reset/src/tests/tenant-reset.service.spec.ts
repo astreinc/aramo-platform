@@ -11,6 +11,7 @@ import {
   ACTIVITY_SCOPE_PREDICATE,
   type ResetBatchRecorder,
   type ResetOptions,
+  type TenantResetOrgDirectory,
 } from '../lib/tenant-reset.service.js';
 
 // Track-0 §6 — the deliverable is trust. These specs exercise the engine
@@ -58,6 +59,11 @@ class FakePg implements PgExec {
     return this.statements.some((s) => s.includes(prefixOrPart));
   }
 
+  /** D-7(b) — the tenant facts come from the organization directory, never by SQL. */
+  org(): TenantResetOrgDirectory {
+    return { tenantExists: async () => this.o.tenantExists !== false };
+  }
+
   private labelFrom(sql: string): string | null {
     const m = /FROM\s+([a-z_]+\."[A-Za-z]+")/.exec(sql);
     return m ? m[1] : null;
@@ -76,7 +82,7 @@ class FakePg implements PgExec {
       this.deletedRan = true;
       return { rows: [], rowCount: 0 };
     }
-    if (/FROM identity\."Tenant"/.test(s)) return one(this.o.tenantExists === false ? 0 : 1);
+    if (/identity\./.test(s)) throw new Error(`tenant-reset must not read the identity schema: ${s}`);
     if (/SELECT id FROM requisition\."Requisition"/.test(s))
       return { rows: (this.o.reqIds ?? []).map((id) => ({ id })) as unknown as T[], rowCount: null };
     if (/SELECT id FROM pipeline\."Pipeline"/.test(s))
@@ -187,7 +193,7 @@ describe('TenantResetService — dry run (§3.2)', () => {
   it('mutates NOTHING — issues no BEGIN/LOCK/DELETE/COMMIT/ROLLBACK', async () => {
     const pg = new FakePg(richDb());
     const rec = new FakeRecorder();
-    const svc = new TenantResetService(rec, new MemSink());
+    const svc = new TenantResetService(rec, new MemSink(), pg.org());
 
     const report = await svc.dryRun(pg, baseOpts());
 
@@ -208,7 +214,7 @@ describe('TenantResetService — dry run (§3.2)', () => {
 
   it('reports the exact Activity scoping predicate (§2.3)', async () => {
     const pg = new FakePg(richDb());
-    const svc = new TenantResetService(new FakeRecorder(), new MemSink());
+    const svc = new TenantResetService(new FakeRecorder(), new MemSink(), pg.org());
     const report = await svc.dryRun(pg, baseOpts());
     expect(report.activity_predicate).toBe(ACTIVITY_SCOPE_PREDICATE);
     // The predicate never targets talent/company/contact history.
@@ -219,7 +225,7 @@ describe('TenantResetService — dry run (§3.2)', () => {
 
   it('surfaces the UsageEvent snapshot-field divergence but stays explainable', async () => {
     const pg = new FakePg(richDb());
-    const svc = new TenantResetService(new FakeRecorder(), new MemSink());
+    const svc = new TenantResetService(new FakeRecorder(), new MemSink(), pg.org());
     const report = await svc.dryRun(pg, baseOpts());
     // The substrate lacks every enumerated snapshot field — reported, not fatal.
     expect(report.usage_event_check.missing_snapshot_fields).toEqual(
@@ -233,7 +239,7 @@ describe('TenantResetService — dry run (§3.2)', () => {
 describe('TenantResetService — tenant assertion (§3.1 / §4 / §6)', () => {
   it('refuses a malformed tenant id with no partial work', async () => {
     const pg = new FakePg(richDb());
-    const svc = new TenantResetService(new FakeRecorder(), new MemSink());
+    const svc = new TenantResetService(new FakeRecorder(), new MemSink(), pg.org());
     await expect(svc.execute(pg, baseOpts({ tenantId: 'not-a-uuid', archiveLocation: '/tmp/a' }))).rejects.toBeInstanceOf(
       TenantAssertionError,
     );
@@ -241,9 +247,17 @@ describe('TenantResetService — tenant assertion (§3.1 / §4 / §6)', () => {
     expect(pg.deletes).toEqual([]);
   });
 
+  it('refuses when the organization directory is not bound (D-7(b): never an identity read)', async () => {
+    const pg = new FakePg(richDb());
+    const svc = new TenantResetService(new FakeRecorder(), new MemSink());
+    await expect(svc.execute(pg, baseOpts({ archiveLocation: '/tmp/a' }))).rejects.toBeInstanceOf(TenantAssertionError);
+    expect(pg.has('BEGIN')).toBe(false);
+    expect(pg.deletes).toEqual([]);
+  });
+
   it('refuses a non-existent tenant with no partial work', async () => {
     const pg = new FakePg({ ...richDb(), tenantExists: false });
-    const svc = new TenantResetService(new FakeRecorder(), new MemSink());
+    const svc = new TenantResetService(new FakeRecorder(), new MemSink(), pg.org());
     await expect(svc.execute(pg, baseOpts({ archiveLocation: '/tmp/a' }))).rejects.toBeInstanceOf(
       TenantAssertionError,
     );
@@ -255,7 +269,7 @@ describe('TenantResetService — tenant assertion (§3.1 / §4 / §6)', () => {
 describe('TenantResetService — real run gates (§3.5-3.8, §4)', () => {
   it('requires an explicit archive location before any freeze', async () => {
     const pg = new FakePg(richDb());
-    const svc = new TenantResetService(new FakeRecorder(), new MemSink());
+    const svc = new TenantResetService(new FakeRecorder(), new MemSink(), pg.org());
     await expect(svc.execute(pg, baseOpts())).rejects.toBeInstanceOf(ArchiveLocationRequiredError);
     expect(pg.has('BEGIN')).toBe(false);
   });
@@ -263,7 +277,7 @@ describe('TenantResetService — real run gates (§3.5-3.8, §4)', () => {
   it('refuses a re-run after a completed real run, unless overridden (§4)', async () => {
     const pg = new FakePg(richDb());
     const rec = new FakeRecorder({ id: 'prior-batch' });
-    const svc = new TenantResetService(rec, new MemSink());
+    const svc = new TenantResetService(rec, new MemSink(), pg.org());
     await expect(svc.execute(pg, baseOpts({ archiveLocation: '/tmp/a' }))).rejects.toBeInstanceOf(
       RerunRefusedError,
     );
@@ -271,7 +285,7 @@ describe('TenantResetService — real run gates (§3.5-3.8, §4)', () => {
 
     // With an explicit override + new approval, it proceeds.
     const pg2 = new FakePg(richDb());
-    const svc2 = new TenantResetService(new FakeRecorder({ id: 'prior' }), new MemSink());
+    const svc2 = new TenantResetService(new FakeRecorder({ id: 'prior' }), new MemSink(), pg2.org());
     const report = await svc2.execute(pg2, baseOpts({ archiveLocation: '/tmp/a', overrideCompletedRun: true }));
     expect(report.result).toBe('COMPLETED');
   });
@@ -279,7 +293,7 @@ describe('TenantResetService — real run gates (§3.5-3.8, §4)', () => {
   it('ABORTS before any delete on an archive checksum mismatch (§3.6)', async () => {
     const pg = new FakePg(richDb());
     const rec = new FakeRecorder();
-    const svc = new TenantResetService(rec, new TamperSink());
+    const svc = new TenantResetService(rec, new TamperSink(), pg.org());
     const report = await svc.execute(pg, baseOpts({ archiveLocation: '/tmp/a' }));
 
     expect(report.result).toBe('ABORTED');
@@ -301,7 +315,7 @@ describe('TenantResetService — happy path + delete ordering (§2.2 / §3.8)', 
   it('deletes in §2.2 order, child-before-parent, then COMMITs COMPLETED', async () => {
     const pg = new FakePg(richDb());
     const rec = new FakeRecorder();
-    const svc = new TenantResetService(rec, new MemSink());
+    const svc = new TenantResetService(rec, new MemSink(), pg.org());
 
     const report = await svc.execute(pg, baseOpts({ archiveLocation: '/tmp/archive.json' }));
 

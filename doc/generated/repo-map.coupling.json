@@ -12139,6 +12139,11 @@
     {
       "from": "ci/config/api-surface-manifest.json",
       "status": "unscoped",
+      "to": "apps/org-service/src/app/platform-console/org-platform-console.controller.ts"
+    },
+    {
+      "from": "ci/config/api-surface-manifest.json",
+      "status": "unscoped",
       "to": "apps/org-service/src/app/privacy/org-privacy.controller.ts"
     },
     {
@@ -35814,6 +35819,11 @@
     },
     {
       "from": "pact/consumers/org-platform-commands/src/org-platform-commands.consumer.test.ts",
+      "status": "unscoped",
+      "to": "pact/provider/src/verify-org.ts"
+    },
+    {
+      "from": "pact/consumers/org-platform-console/src/org-platform-console.consumer.test.ts",
       "status": "unscoped",
       "to": "pact/provider/src/verify-org.ts"
     },

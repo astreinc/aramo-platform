@@ -27,6 +27,7 @@ import { PrismaService } from '../lib/prisma/prisma.service.js';
 import { changeRequestsWithInProcessRoleChange } from '../index.js';
 
 import { CCP_BUNDLES, PLATFORM_TENANT, POLICY_V1, TENANT_1, addOperator, applyCcpA6Schema, grantRole, revokeRole } from './support/ccp-a3-database.js';
+import { testOrgDirectory } from './support/test-org-directory.js';
 
 // CCP-B5 (PBD §5.3 row B5; TD-A9-16; TD-A3-0 NC-5 ratified) on real Postgres 17. CCP-B5-R
 // (TD-B5-1, Architect APPROVED 2026-10-25): the FULL subscription chain (applyCcpA6Schema: every
@@ -109,7 +110,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-B5 policy act
     await prisma.$connect();
     const audit = new CommercialAuditRepository(prisma);
     policies = new CommercialPolicyRepository(prisma);
-    const operators = new CommercialOperatorRepository(prisma, audit, policies);
+    const operators = new CommercialOperatorRepository(prisma, audit, policies, testOrgDirectory(prisma));
     // D-7(b) H2 — the role-change apply is org-service's command; bound in-process here (one database).
     svc = changeRequestsWithInProcessRoleChange(prisma, audit, policies, operators);
     gov = new CommercialPolicyGovernanceService(prisma, policies, audit, operators, svc);

@@ -80,6 +80,18 @@ export interface PersonalSignupRow {
   updated_at: Date;
 }
 
+/** D-7(b) — the organization-side evidence of one review-queue tenant (reviewEvidence). */
+export interface PersonalReviewEvidence {
+  tenant_id: string;
+  tenant_name: string | null;
+  tenant_status: string | null;
+  owner_email: string | null;
+  geo: GeoEvidence | null;
+  risk_points: number | null;
+  decision: string | null;
+  signals: { key: string; points: number; detail?: string }[];
+}
+
 export interface PersonalReviewItem {
   tenant_id: string;
   tenant_name: string | null;
@@ -564,38 +576,25 @@ export class PersonalSignupRepository {
   async reviewQueue(limit = 200, request_id = 'personal.review'): Promise<{ items: PersonalReviewItem[]; phone_verification_available: boolean }> {
     const { items: states, phone_verification_available } = await this.risk().reviewStates(limit, request_id);
     if (states.length === 0) return { items: [], phone_verification_available };
-    const ids = states.map((s) => s.tenant_id);
-    const [tenants, signups] = await Promise.all([
-      this.prisma.tenant.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, status: true } }),
-      // Oldest first, so a resumed tenant's latest signup wins in the map below.
-      this.prisma.personalSignupRequest.findMany({ where: { tenant_id: { in: ids } }, orderBy: { created_at: 'asc' } }),
-    ]);
-    const tenantById = new Map(tenants.map((t) => [t.id, t]));
-    const signupByTenant = new Map(signups.map((s) => [s.tenant_id!, s]));
+    const evidence = new Map((await this.reviewEvidence(states.map((s) => s.tenant_id))).map((e) => [e.tenant_id, e]));
     const date = (v: string | null): Date | null => (v === null ? null : new Date(v));
     const items = states.map((s) => {
-      const t = tenantById.get(s.tenant_id);
-      const r = signupByTenant.get(s.tenant_id);
-      const signals = Array.isArray(r?.risk_signals)
-        ? (r!.risk_signals as unknown[])
-            .filter((x): x is { key: string; points: number; detail?: string } => typeof x === 'object' && x !== null && typeof (x as { key?: unknown }).key === 'string')
-            .map((x) => ({ key: x.key, points: typeof x.points === 'number' ? x.points : 0, ...(typeof x.detail === 'string' ? { detail: x.detail } : {}) }))
-        : [];
+      const e = evidence.get(s.tenant_id);
       return {
         tenant_id: s.tenant_id,
-        tenant_name: t?.name ?? null,
-        tenant_status: t?.status ?? null,
-        owner_email: r?.email ?? null,
+        tenant_name: e?.tenant_name ?? null,
+        tenant_status: e?.tenant_status ?? null,
+        owner_email: e?.owner_email ?? null,
         state: s.state,
         reason: s.reason,
         step_up_required: s.step_up_required,
         review_pending: s.review_pending,
         step_up_cleared_by: s.step_up_cleared_by,
         review_clears_phone_step: s.review_clears_phone_step,
-        geo: geoEvidenceFromJson(r?.geo_evidence),
-        risk_points: r?.risk_points ?? null,
-        decision: r?.decision ?? null,
-        signals,
+        geo: e?.geo ?? null,
+        risk_points: e?.risk_points ?? null,
+        decision: e?.decision ?? null,
+        signals: e?.signals ?? [],
         phone_verified_at: date(s.phone_verified_at),
         restricted_until: date(s.restricted_until),
         decided_by: s.decided_by,
@@ -604,6 +603,43 @@ export class PersonalSignupRepository {
       };
     });
     return { items, phone_verification_available };
+  }
+
+  /**
+   * D-7(b) — the review queue's organization-side evidence for each tenant asked about: the tenant's name and status
+   * and its latest Personal signup's owner email, GeoLite2 evidence, risk points, decision and signals (org-service's
+   * POST /internal/org/platform/personal/review-evidence; the operator console merges it with Sign's risk states).
+   * One item per tenant id asked about (unknown tenant / no signup ⇒ nulls), in the order asked.
+   */
+  async reviewEvidence(tenant_ids: readonly string[]): Promise<PersonalReviewEvidence[]> {
+    const ids = [...new Set(tenant_ids)];
+    if (ids.length === 0) return [];
+    const [tenants, signups] = await Promise.all([
+      this.prisma.tenant.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, status: true } }),
+      // Oldest first, so a resumed tenant's latest signup wins in the map below.
+      this.prisma.personalSignupRequest.findMany({ where: { tenant_id: { in: ids } }, orderBy: { created_at: 'asc' } }),
+    ]);
+    const tenantById = new Map(tenants.map((t) => [t.id, t]));
+    const signupByTenant = new Map(signups.map((s) => [s.tenant_id!, s]));
+    return ids.map((tenant_id) => {
+      const t = tenantById.get(tenant_id);
+      const r = signupByTenant.get(tenant_id);
+      const signals = Array.isArray(r?.risk_signals)
+        ? (r!.risk_signals as unknown[])
+            .filter((x): x is { key: string; points: number; detail?: string } => typeof x === 'object' && x !== null && typeof (x as { key?: unknown }).key === 'string')
+            .map((x) => ({ key: x.key, points: typeof x.points === 'number' ? x.points : 0, ...(typeof x.detail === 'string' ? { detail: x.detail } : {}) }))
+        : [];
+      return {
+        tenant_id,
+        tenant_name: t?.name ?? null,
+        tenant_status: t?.status ?? null,
+        owner_email: r?.email ?? null,
+        geo: geoEvidenceFromJson(r?.geo_evidence),
+        risk_points: r?.risk_points ?? null,
+        decision: r?.decision ?? null,
+        signals,
+      };
+    });
   }
 
   // ── signup-attempt cleanup (PO 2026-10-22; Lead ruling 2026-10-22) ───────

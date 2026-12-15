@@ -116,18 +116,14 @@ export class CommercialAuditExportService {
 
     const actorIds = [...new Set(rows.map((r) => r.actor_id).filter((x): x is string => x !== null))];
     const tenantIds = [...new Set(rows.map((r) => r.tenant_id).filter((x): x is string => x !== null))];
+    // D-7(b) — the actors' and tenants' names are org-service's (COMMERCIAL_ORG_DIRECTORY).
     const actors = new Map<string, string>();
     if (actorIds.length > 0) {
-      const users = await this.prisma.$queryRawUnsafe<Array<{ id: string; email: string; display_name: string | null }>>(
-        `SELECT id::text AS id, email, display_name FROM identity."User" WHERE id = ANY($1::uuid[])`,
-        actorIds,
-      );
-      for (const u of users) actors.set(u.id, u.display_name?.trim() ? u.display_name.trim() : u.email);
+      for (const u of (await this.operators.orgDirectory().users(actorIds)).values()) actors.set(u.user_id, u.display_name?.trim() ? u.display_name.trim() : u.email);
     }
     const tenants = new Map<string, string>();
     if (tenantIds.length > 0) {
-      const ts = await this.prisma.$queryRawUnsafe<Array<{ id: string; name: string }>>(`SELECT id::text AS id, name FROM identity."Tenant" WHERE id = ANY($1::uuid[])`, tenantIds);
-      for (const t of ts) tenants.set(t.id, t.name);
+      for (const t of (await this.operators.orgDirectory().tenants(tenantIds)).values()) tenants.set(t.tenant_id, t.name);
     }
     const amount_access = financeAmountAccess(actor.scopes);
     const csv = buildAuditCsv(rows, { actors, tenants, amount_access });

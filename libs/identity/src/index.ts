@@ -255,7 +255,7 @@ export {
   geoEvidenceFromJson,
   type PersonalSignupRow,
   type PersonalSignupStatus,
-  type PersonalReviewItem,
+  type PersonalReviewItem, type PersonalReviewEvidence,
 } from './lib/personal/personal-signup.repository.js';
 // D-7(b) (LOCKED) D-5 / S4b — the signup store's two non-org fact ports (PERSONAL_SIGNUP_SIGN_IN_LINKS,
 // PERSONAL_SIGNUP_RISK_STATE) are @aramo/identity-contracts' (S6).
@@ -337,3 +337,11 @@ export { withInProcessOrgSignIn } from './lib/org-sign-in/in-process-sign-in.tes
 // TEST SUPPORT ONLY, the in-process ORG_SIGN_RETENTION_DIRECTORY binding for sign-service specs.
 export { OrgSignRetentionReadsService } from './lib/org-sign-retention/org-sign-retention-reads.service.js';
 export { withInProcessOrgSignRetention } from './lib/org-sign-retention/in-process-sign-retention.testing.js';
+// D-7(b) (LOCKED) R-3 + R-4 + D-7 (a) — the operator console's reads (org-service's /internal/org/platform/* routes).
+export { OrgPlatformConsoleReadsService, readOperatorRoster, type OperatorRosterClient } from './lib/org-platform-console/org-platform-console-reads.service.js';
+export {
+  LazyInProcessPlatformConsole,
+  inProcessOrgPlatformConsoleProvider,
+  sqlCommercialOrgDirectory,
+  withInProcessOrgPlatformConsole,
+} from './lib/org-platform-console/in-process-platform-console.testing.js';

@@ -430,8 +430,8 @@ export class CommercialChangeRequestService {
       const request = await this.tx(async (tx) => {
         if (def.tenant_scoped) {
           await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`ccp:change_request:${tenant_id}:${product_key}`}, 0))`;
-          const tenant = await tx.$queryRawUnsafe<Array<{ n: number }>>(`SELECT count(*)::int AS n FROM identity."Tenant" WHERE id = $1::uuid`, tenant_id);
-          if ((tenant[0]?.n ?? 0) !== 1) throw new CommercialChangeRequestError('TENANT_NOT_FOUND', 'tenant not found', { tenant_id });
+          // D-7(b) — the tenant's existence is org-service's (COMMERCIAL_ORG_DIRECTORY).
+          if (!(await this.operators.orgDirectory().tenants([tenant_id as string])).has(tenant_id as string)) throw new CommercialChangeRequestError('TENANT_NOT_FOUND', 'tenant not found', { tenant_id });
           await this.expireOpenFor(tx, tenant_id as string, product_key as string, now, ctx);
           const open = await tx.commercialChangeRequest.findFirst({
             where: { tenant_id, product_key, state: { in: [...COMMERCIAL_OPEN_STATES] } },
@@ -595,8 +595,8 @@ export class CommercialChangeRequestService {
    * (details.reason, subscriptionOpenRefusal). Read-only; the apply re-checks every condition (NC-5).
    */
   private async assertSubscriptionOpenAdmissible(tx: Tx, tenant_id: string, product_key: string, payload: Record<string, unknown>): Promise<void> {
-    const tenant = await tx.$queryRawUnsafe<Array<{ kind: string | null }>>(`SELECT kind::text AS kind FROM identity."Tenant" WHERE id = $1::uuid`, tenant_id);
-    const tenant_kind = tenant[0]?.kind ?? null;
+    // D-7(b) — the tenant's kind is org-service's (COMMERCIAL_ORG_DIRECTORY).
+    const tenant_kind = (await this.operators.orgDirectory().tenants([tenant_id])).get(tenant_id)?.kind ?? null;
     const plan = await tx.plan.findUnique({ where: { key: String(payload['plan_key']) }, select: { tenant_kind: true, product_key: true } });
     const replaces = payload['replaces_subscription_id'];
     const replaced =

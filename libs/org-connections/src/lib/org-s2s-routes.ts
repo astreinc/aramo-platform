@@ -76,6 +76,22 @@ import {
   ORG_USER_CREATE_PATH,
 } from './platform-commands-contract.js';
 import { ORG_TENANT_BRANDING_PATH } from './tenant-branding-contract.js';
+import {
+  ORG_PLATFORM_ME_PATH,
+  ORG_PLATFORM_TENANTS_PATH,
+  ORG_PLATFORM_DASHBOARD_PATH,
+  ORG_PLATFORM_TENANT_DETAIL_PATH,
+  ORG_PLATFORM_TENANT_AUDIT_PATH,
+  ORG_PLATFORM_TENANT_DOMAIN_PATH,
+  ORG_PLATFORM_TENANT_OWNER_INVITE_PATH,
+  ORG_PLATFORM_TENANTS_BATCH_PATH,
+  ORG_PLATFORM_USERS_BATCH_PATH,
+  ORG_PLATFORM_OPERATORS_PATH,
+  ORG_PLATFORM_PROVISION_PRECHECK_PATH,
+  ORG_PLATFORM_INVITE_PRECHECK_PATH,
+  ORG_PLATFORM_PERSONAL_REVIEW_EVIDENCE_PATH,
+  ORG_PLATFORM_PERSONAL_INVITE_ISSUE_PATH,
+} from './platform-console-contract.js';
 import { ORG_USERS_VERIFIED_BY_EMAIL_PATH } from './verified-email-contract.js';
 
 // Aramo-Org-Microsoft-SharePoint-Phase-3-Amendment-A2-Close-Out-v1_0-LOCKED A2-1 — who may call each
@@ -130,6 +146,10 @@ import { ORG_USERS_VERIFIED_BY_EMAIL_PATH } from './verified-email-contract.js';
 //                         tenant provision / deactivate / lifecycle / subdomain / owner-invite record, user
 //                         create, the audited cross-tenant invite refusal, domain-claim release / promote /
 //                         exception grant / revoke; roles/replace gains `platform` (operator invite reconcile)
+//   D-7(b) platform console  platform ONLY (the operator console and the CCP commercial reads; cross-tenant by purpose,
+//                         typed divergence PU-DV-1): platform/me, tenants list / detail / audit / domain / owner-invite,
+//                         dashboard, tenants and users batch, the operator roster, the provisioning and invite pre-checks,
+//                         the Personal review evidence and the Personal pilot invite issue (ORG_PLATFORM_CONSOLE_PATHS)
 export const ORG_S2S_ROUTE_CALLERS: Readonly<Record<string, readonly OrgS2sCaller[]>> = {
   [ORG_MICROSOFT_TOKEN_PATH]: ['sign'],
   [ORG_MICROSOFT_CONNECTION_PATH]: ['sign'],
@@ -203,6 +223,20 @@ export const ORG_S2S_ROUTE_CALLERS: Readonly<Record<string, readonly OrgS2sCalle
   [ORG_DOMAIN_CLAIM_PROMOTE_PATH]: ['platform'],
   [ORG_DOMAIN_EXCEPTION_GRANT_PATH]: ['platform'],
   [ORG_DOMAIN_EXCEPTION_REVOKE_PATH]: ['platform'],
+  [ORG_PLATFORM_ME_PATH]: ['platform'],
+  [ORG_PLATFORM_TENANTS_PATH]: ['platform'],
+  [ORG_PLATFORM_DASHBOARD_PATH]: ['platform'],
+  [ORG_PLATFORM_TENANT_DETAIL_PATH]: ['platform'],
+  [ORG_PLATFORM_TENANT_AUDIT_PATH]: ['platform'],
+  [ORG_PLATFORM_TENANT_DOMAIN_PATH]: ['platform'],
+  [ORG_PLATFORM_TENANT_OWNER_INVITE_PATH]: ['platform'],
+  [ORG_PLATFORM_TENANTS_BATCH_PATH]: ['platform'],
+  [ORG_PLATFORM_USERS_BATCH_PATH]: ['platform'],
+  [ORG_PLATFORM_OPERATORS_PATH]: ['platform'],
+  [ORG_PLATFORM_PROVISION_PRECHECK_PATH]: ['platform'],
+  [ORG_PLATFORM_INVITE_PRECHECK_PATH]: ['platform'],
+  [ORG_PLATFORM_PERSONAL_REVIEW_EVIDENCE_PATH]: ['platform'],
+  [ORG_PLATFORM_PERSONAL_INVITE_ISSUE_PATH]: ['platform'],
 };
 
 /** The callers a route takes (an unlisted path takes none). */

@@ -16,6 +16,7 @@ import { PrismaService } from '../lib/prisma/prisma.service.js';
 import { seededPolicyV1 } from './fixtures/commercial-policy-seed.js';
 import { CCP_BUNDLES, POLICY_V1, addOperator, applyCcpA6Schema } from './support/ccp-a3-database.js';
 import { A6_CTX, INCLUDED, a6Harness, as, newTenant, publishedVersion, type A6Harness } from './support/ccp-a6.js';
+import { testOrgDirectory } from './support/test-org-directory.js';
 
 // CCP-FIX1 item 2 (D5-DEF-2; Charter Amendment A1 AD-1 … AD-3) on real Postgres 17 with the full
 // chain: the governed, no-SQL path to the v2 policy that carries the apply deadline.
@@ -71,7 +72,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-FIX1 governed
     h = a6Harness(prisma, () => now);
     const audit = new CommercialAuditRepository(prisma);
     const policies = new CommercialPolicyRepository(prisma);
-    gov = new CommercialPolicyGovernanceService(prisma, policies, audit, new CommercialOperatorRepository(prisma, audit, policies), h.changeRequests);
+    gov = new CommercialPolicyGovernanceService(prisma, policies, audit, new CommercialOperatorRepository(prisma, audit, policies, testOrgDirectory(prisma)), h.changeRequests);
     FA = await addOperator(pg, ['finance_admin']);
     FA2 = await addOperator(pg, ['finance_admin']);
     PO = await addOperator(pg, ['platform_owner']);

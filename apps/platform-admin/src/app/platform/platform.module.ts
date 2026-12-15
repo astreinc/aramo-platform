@@ -4,7 +4,6 @@ import { AramoExceptionFilter, CommonModule } from '@aramo/common';
 import { AuthModule, EffectiveAuthorizationResolverModule } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
 import { EntitlementModule } from '@aramo/entitlement';
-import { IdentityCoreModule } from '@aramo/identity';
 import { OrgEffectiveAuthorizationHttpClient } from '@aramo/org-connections';
 import {
   PolicyStore,
@@ -56,14 +55,10 @@ import { PlatformSignPersonalRiskModule } from './sign-personal-risk.module.js';
 //   - CommonModule          — AramoError + RequestId + the exception filter.
 //   - AuthModule            — JwtAuthGuard for class-level @UseGuards.
 //   - AuthorizationModule   — RolesGuard for @RequireScopes-based AuthZ.
-//   - IdentityCoreModule    — TenantService + IdentityService +
-//                              RoleBundleValidator (the identity-tx step of the
-//                              cross-schema saga). The shared read surface (the
-//                              IdentityModule-Split v1.0 split); platform-admin
-//                              runs its OWN platform-pool invitation saga
-//                              (PlatformInvitationService) and never touches the
-//                              tenant invite ports, so it imports the slim core,
-//                              not the apps/ats-service-only IdentityModule.
+//   - (D-7(b) LOCKED R-7)   — NO identity module: every organization read is an
+//                              org contract (ORG_PLATFORM_CONSOLE) and every write an
+//                              org command (ORG_PLATFORM_COMMANDS / ORG_IDENTITY_COMMANDS),
+//                              both bound by PlatformOrgCommandsModule.
 //   - EntitlementModule     — EntitlementRepository for the
 //                              entitlement-tx step.
 // Local provider: CognitoAdminService (the AWS SDK Cognito-IDP wrapper).
@@ -74,7 +69,6 @@ import { PlatformSignPersonalRiskModule } from './sign-personal-risk.module.js';
     CommonModule,
     AuthModule,
     AuthorizationModule,
-    IdentityCoreModule,
     EntitlementModule,
     // Aramo Sign launch — the operator's read-only Sign account view. CCP-A2 — also the
     // CommercialAuditRepository behind the commercial audit feed. CCP-A3 — the
@@ -98,10 +92,11 @@ import { PlatformSignPersonalRiskModule } from './sign-personal-risk.module.js';
         }),
     ),
     // D-7(b) (LOCKED) R-4 + D-7 (a) — the organization commands every identity write goes through (and the CCP
-    // role-change port, PO ruling H2). @Global.
+    // role-change port, PO ruling H2); R-3 — the operator-console org reads (ORG_PLATFORM_CONSOLE) and the
+    // commercial control plane's org directory (COMMERCIAL_ORG_DIRECTORY). @Global.
     PlatformOrgCommandsModule,
     // D-7(b) (LOCKED) R-5 (S4b) — the Personal risk state through sign-service's /internal/sign/personal-risk
-    // contract (caller platform). @Global (the signup store's PERSONAL_SIGNUP_RISK_STATE port).
+    // contract (caller platform).
     PlatformSignPersonalRiskModule,
   ],
   // CCP-A2 — the read-only commercial audit feed (platform:commercial:audit:read).

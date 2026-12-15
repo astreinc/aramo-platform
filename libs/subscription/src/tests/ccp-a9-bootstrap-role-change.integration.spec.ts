@@ -35,6 +35,7 @@ import {
   footprint,
   seedProdAssertionForFixture,
 } from './support/ccp-a9-database.js';
+import { testOrgDirectory } from './support/test-org-directory.js';
 
 // Amendment A3 D1: a PLAN_VERSION_PUBLISH carries the content-checksum snapshot; the A3-era schema has no
 // PlanVersion table, so the request supplies the snapshot itself (the service reads the row only when absent).
@@ -117,7 +118,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-A9 bootstrap 
     const audit = new CommercialAuditRepository(prisma);
     const policies = new CommercialPolicyRepository(prisma);
     // D-7(b) H2 — the role-change apply is org-service's command; bound in-process here (one database).
-    svc = changeRequestsWithInProcessRoleChange(prisma, audit, policies, new CommercialOperatorRepository(prisma, audit, policies));
+    svc = changeRequestsWithInProcessRoleChange(prisma, audit, policies, new CommercialOperatorRepository(prisma, audit, policies, testOrgDirectory(prisma)));
   }, 180_000);
 
   afterAll(async () => {

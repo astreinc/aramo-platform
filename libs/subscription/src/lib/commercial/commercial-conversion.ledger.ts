@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import { grantCapabilitiesInTx } from '@aramo/entitlement';
 import { v7 as uuidv7 } from 'uuid';
 
@@ -10,6 +10,7 @@ import { BASE_COMPOSITION, PRODUCT_CAPABILITIES, assertProductKey, openBaseSubsc
 
 import { changedTerms } from './commercial-apply.service.js';
 import { CommercialAuditRepository } from './commercial-audit.repository.js';
+import { COMMERCIAL_ORG_DIRECTORY, requireCommercialOrg, type CommercialOrgDirectory } from './commercial-org-directory.port.js';
 import type { CommercialChangeApplicationRow } from './commercial-apply.service.js';
 import type { CommercialChangeRequestRow } from './commercial-change-request.service.js';
 import {
@@ -99,7 +100,7 @@ export function conversionPayloadOf(req: { payload: unknown }): ConversionPayloa
 // ---- shared re-checks (G3 / T2 / T8), read-only ----------------------------------------------
 
 /** G3 — a PUBLISHED version of an assignable (governed) plan of this product, for the tenant's kind. */
-export async function pinnedGovernedVersion(tx: Tx, tenant_id: string, product_key: ProductKey, plan_key: string, plan_version_id: string) {
+export async function pinnedGovernedVersion(tx: Tx, org: CommercialOrgDirectory | undefined, tenant_id: string, product_key: ProductKey, plan_key: string, plan_version_id: string) {
   const plan = await tx.plan.findUnique({ where: { key: plan_key } });
   if (plan === null || plan.product_key !== product_key) throw new ConversionFailure('PLAN_NOT_FOUND', { plan_key, product_key });
   const version = await tx.planVersion.findUnique({ where: { id: plan_version_id } });
@@ -108,12 +109,12 @@ export async function pinnedGovernedVersion(tx: Tx, tenant_id: string, product_k
   if (plan.status !== 'ACTIVE' || plan.sales_model === 'FREE' || plan.sales_model === 'SELF_SERVICE') {
     throw new ConversionFailure('PLAN_NOT_ASSIGNABLE', { plan_key, status: plan.status, sales_model: plan.sales_model });
   }
-  await assertTenantKind(tx, tenant_id, plan);
+  await assertTenantKind(org, tenant_id, plan);
   return { plan, version };
 }
 
 /** T2 — the self-service plan a release may be for: sellable, ACTIVE, SELF_SERVICE, on a PUBLISHED version. */
-export async function releasablePlanVersion(tx: Tx, tenant_id: string, product_key: ProductKey, plan_key: string, plan_version_id: string) {
+export async function releasablePlanVersion(tx: Tx, org: CommercialOrgDirectory | undefined, tenant_id: string, product_key: ProductKey, plan_key: string, plan_version_id: string) {
   const plan = await tx.plan.findUnique({ where: { key: plan_key } });
   if (plan === null || plan.product_key !== product_key) throw new ConversionFailure('PLAN_NOT_FOUND', { plan_key, product_key });
   const version = await tx.planVersion.findUnique({ where: { id: plan_version_id } });
@@ -122,15 +123,16 @@ export async function releasablePlanVersion(tx: Tx, tenant_id: string, product_k
   if (plan.status !== 'ACTIVE' || plan.sales_model !== 'SELF_SERVICE' || !plan.sellable) {
     throw new ConversionFailure('PLAN_NOT_ASSIGNABLE', { plan_key, status: plan.status, sales_model: plan.sales_model, sellable: plan.sellable });
   }
-  await assertTenantKind(tx, tenant_id, plan);
+  await assertTenantKind(org, tenant_id, plan);
   return { plan, version };
 }
 
-async function assertTenantKind(tx: Tx, tenant_id: string, plan: { key: string; tenant_kind: string | null }): Promise<void> {
-  const tenant = await tx.$queryRawUnsafe<Array<{ kind: string | null }>>(`SELECT kind::text AS kind FROM identity."Tenant" WHERE id = $1::uuid`, tenant_id);
-  if (tenant.length !== 1) throw new ConversionFailure('TENANT_NOT_FOUND', { tenant_id });
-  if (plan.tenant_kind !== null && tenant[0]?.kind !== plan.tenant_kind) {
-    throw new ConversionFailure('PLAN_TENANT_KIND_MISMATCH', { plan_key: plan.key, plan_tenant_kind: plan.tenant_kind, tenant_kind: tenant[0]?.kind ?? null });
+/** D-7(b) — the tenant's kind is org-service's (COMMERCIAL_ORG_DIRECTORY; unbound ⇒ fail closed). */
+async function assertTenantKind(org: CommercialOrgDirectory | undefined, tenant_id: string, plan: { key: string; tenant_kind: string | null }): Promise<void> {
+  const tenant = (await requireCommercialOrg(org).tenants([tenant_id])).get(tenant_id);
+  if (tenant === undefined) throw new ConversionFailure('TENANT_NOT_FOUND', { tenant_id });
+  if (plan.tenant_kind !== null && tenant.kind !== plan.tenant_kind) {
+    throw new ConversionFailure('PLAN_TENANT_KIND_MISMATCH', { plan_key: plan.key, plan_tenant_kind: plan.tenant_kind, tenant_kind: tenant.kind });
   }
 }
 
@@ -181,7 +183,11 @@ export async function heldActivation(tx: Tx, tenant_id: string, subscription_ref
 
 @Injectable()
 export class CommercialConversionLedger {
-  constructor(private readonly audit: CommercialAuditRepository) {}
+  constructor(
+    private readonly audit: CommercialAuditRepository,
+    // D-7(b) — the tenant kind of a governed completion is org-service's (unbound ⇒ fail closed).
+    @Optional() @Inject(COMMERCIAL_ORG_DIRECTORY) private readonly org?: CommercialOrgDirectory,
+  ) {}
 
   private async policyOf(tx: Tx, change_request_id: string): Promise<string> {
     const r = await tx.commercialChangeRequest.findUniqueOrThrow({ where: { id: change_request_id }, select: { policy_version_id: true } });
@@ -397,7 +403,7 @@ export class CommercialConversionLedger {
       if (ss.ended_at === null) throw new ConversionFailure('TARGET_STALE', { subscription_id: ss.id, reason: 'the provider-confirmed end is not applied' });
       const open = await tx.tenantSubscription.findFirst({ where: openBaseSubscription(tenant_id, product_key) });
       if (open !== null) throw new ConversionFailure('TARGET_STALE', { open_subscription_id: open.id, reason: 'another base subscription is open' });
-      const { plan, version } = await pinnedGovernedVersion(tx, tenant_id, product_key, ss_p.plan_key, ss_p.plan_version_id);
+      const { plan, version } = await pinnedGovernedVersion(tx, this.org, tenant_id, product_key, ss_p.plan_key, ss_p.plan_version_id);
       await assertUsageDefined(tx, tenant_id, product_key, ss.plan_version_id, version);
       const terms = planVersionTerms(version).plan;
       const anchor = ss.period_anchor; // T8 — the same billing period is kept.

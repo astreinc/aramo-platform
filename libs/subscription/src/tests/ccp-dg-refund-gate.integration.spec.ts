@@ -19,6 +19,7 @@ import { POLICY_V1, addOperator, applyCcpA6Schema } from './support/ccp-a3-datab
 import { A6_CTX, as, newTenant, rawSubscription } from './support/ccp-a6.js';
 import { type C4Harness, c4Harness, refundPayload } from './support/ccp-c4.js';
 import { TEST_REFUND_KEYS, TEST_REFUND_POLICY_REF, activatePolicyContent, activePolicyId, reactivatePolicy, v1With } from './support/ccp-dg.js';
+import { testOrgDirectory } from './support/test-org-directory.js';
 
 // CCP-DG (Aramo-CCP-Charter-Amendment-A2-Refund-Execution-Policy-Keys-v1_0-LOCKED RX-1…RX-11; the C4-P
 // successor) — the refund dual gate on real Postgres 17 with the real change-request, apply, command,
@@ -411,7 +412,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-DG the refund
   it('DG-I-9 the draft editor (RX-11): the three keys are set together on a DRAFT (audited per key); a partial, null or malformed edit is refused policy_value_invalid and changes nothing; false revokes; the drafted version, once ACTIVE, gates as authored', async () => {
     const audit = new CommercialAuditRepository(prisma);
     const policies = new CommercialPolicyRepository(prisma);
-    const gov = new CommercialPolicyGovernanceService(prisma, policies, audit, new CommercialOperatorRepository(prisma, audit, policies), h.changeRequests);
+    const gov = new CommercialPolicyGovernanceService(prisma, policies, audit, new CommercialOperatorRepository(prisma, audit, policies, testOrgDirectory(prisma)), h.changeRequests);
     await reactivatePolicy(pg, POLICY_V1);
     const draft = await gov.createDraft(as(FA, 'finance_admin'), { source_version_id: POLICY_V1 }, A6_CTX);
     const upd = (content: Record<string, unknown>) => gov.updateDraft(as(FA, 'finance_admin'), draft.id, { content }, A6_CTX);

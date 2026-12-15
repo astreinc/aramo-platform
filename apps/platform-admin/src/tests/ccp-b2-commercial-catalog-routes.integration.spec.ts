@@ -31,6 +31,7 @@ import {
   PlanVersionRepository,
   SubscriptionPrismaService,
 } from '@aramo/subscription';
+import { sqlCommercialOrgDirectory } from '@aramo/identity';
 
 import { PlatformCommercialCatalogController } from '../app/platform/platform-commercial-catalog.controller.js';
 import { PlatformCommercialChangeRequestController } from '../app/platform/platform-commercial-change-request.controller.js';
@@ -139,7 +140,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-B2 — catalo
     await prisma.$connect();
     const audit = new CommercialAuditRepository(prisma);
     const policies = new CommercialPolicyRepository(prisma);
-    const operators = new CommercialOperatorRepository(prisma, audit, policies);
+    const operators = new CommercialOperatorRepository(prisma, audit, policies, sqlCommercialOrgDirectory(prisma));
     versions = new PlanVersionRepository(prisma);
     const changeRequests = new CommercialChangeRequestService(prisma, audit, policies, operators);
     const catalogService = new CommercialCatalogService(prisma, versions, policies, audit, operators);
