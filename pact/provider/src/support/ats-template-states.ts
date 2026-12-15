@@ -1,3 +1,5 @@
+import type { InMemoryOrgService } from '@aramo/common';
+
 import { signTemplateStateHandlers, type WithClient } from './sign-template-states.js';
 
 // Aramo-Documents-Service-Amendment-A1-Template-And-Org-Contracts-v1_0-LOCKED A1-2 — the provider states
@@ -11,8 +13,8 @@ import { signTemplateStateHandlers, type WithClient } from './sign-template-stat
 /** A tenant that has not chosen a template (the consumer's TENANT_WITHOUT_CHOICE). */
 export const ATS_TEMPLATE_TENANT_WITHOUT_CHOICE = '11111111-1111-7111-8111-1111111111a7';
 
-export function atsTemplateStateHandlers(withClient: WithClient): Record<string, () => Promise<void>> {
-  const sign = signTemplateStateHandlers(withClient);
+export function atsTemplateStateHandlers(withClient: WithClient, org: InMemoryOrgService): Record<string, () => Promise<void>> {
+  const sign = signTemplateStateHandlers(withClient, org);
   const seedDefault = sign['an Aramo default template is resolvable for the tenant'];
   if (seedDefault === undefined) throw new Error('the Aramo default seed state is missing');
   return {

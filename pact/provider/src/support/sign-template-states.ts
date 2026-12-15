@@ -1,18 +1,27 @@
 import type { Client } from 'pg';
+import type { InMemoryOrgService } from '@aramo/common';
 
 // Aramo-Documents-Service-Directive-v1_0-LOCKED R-5 / R-8 (Phase 4a) — the provider states of the
 // sign-service TEMPLATE interactions (pact/consumers/sign-source-consumer template-library +
 // template-studio), verified by verify-documents.ts against apps/documents-service (provider
 // `aramo-documents-service`). Moved VERBATIM out of verify-api.ts (where these interactions were
 // verified against aramo-core before the template routes moved); the source-pull and webhook
-// states stay there. Every seed writes only the documents, identity and entitlement schemas.
+// states stay there. Every seed writes only the documents and entitlement schemas; the organization
+// facts (tenants, the Personal owner and the owner's role grant) go to the verifier's ONE org contract
+// fake (Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-8, S7) with the same ids, names,
+// kinds, statuses and scopes the identity rows carried.
 
 /** The sign-service consumer's default tenant (the same id the consumer tests address). */
 export const SIGN_TEMPLATE_TENANT_ID = '11111111-1111-7111-8111-111111111111';
 
 export type WithClient = <T>(fn: (c: Client) => Promise<T>) => Promise<T>;
 
-export function signTemplateStateHandlers(withClient: WithClient): Record<string, () => Promise<void>> {
+/** A tenant the states seed (ON CONFLICT DO NOTHING, as the identity rows were: a seeded tenant is kept). */
+function seedTenantOnce(org: InMemoryOrgService, tenant_id: string, name: string): void {
+  if (!org.tenants.has(tenant_id)) org.seedTenant({ tenant_id, name, status: 'ACTIVE', is_active: true });
+}
+
+export function signTemplateStateHandlers(withClient: WithClient, org: InMemoryOrgService): Record<string, () => Promise<void>> {
   const TENANT_ID = SIGN_TEMPLATE_TENANT_ID;
   const stateHandlers: Record<string, () => Promise<void>> = {
     // ===== DOC-TEMPLATE-LIB-1 T-5 — sign-service → apps/documents-service template library =====
@@ -81,11 +90,7 @@ export function signTemplateStateHandlers(withClient: WithClient): Record<string
         const ASSET = 'd0c4c000-0000-7000-8000-0000000000f3';
         const ACTOR = 'd0c4c000-0000-7000-8000-0000000000ac';
         const SHA = (require('node:crypto') as typeof import('node:crypto')).createHash('sha256').update(Buffer.from('%PDF-1.4 pact source bytes', 'utf8')).digest('hex');
-        await c.query(`ALTER TABLE identity."Tenant" ADD COLUMN IF NOT EXISTS status text NOT NULL DEFAULT 'PROVISIONED'`);
-        await c.query(
-          `INSERT INTO identity."Tenant" (id, name, status, is_active, updated_at) VALUES ($1::uuid, 'pact-tp6-fixed-form', 'ACTIVE', true, now()) ON CONFLICT (id) DO NOTHING`,
-          [FORM_TENANT],
-        );
+        seedTenantOnce(org, FORM_TENANT, 'pact-tp6-fixed-form');
         await c.query(
           `INSERT INTO documents."DocumentType" ("id","tenant_id","key","name","description","scope","execution_mode_default","retention_class","system_defined","active","type_class","template_kind","products","category")
            VALUES ($1::uuid,NULL,'PACT_FIXED_FORM','Pact fixed form','Fixed legal form (pact seed).','SYSTEM','SINGLE_SIGNATURE','CONTRACT_RECORD',false,true,'TEMPLATE','FIXED_FORM',ARRAY['sign'],'Employment')
@@ -147,11 +152,7 @@ export function signTemplateStateHandlers(withClient: WithClient): Record<string
         const VER = 'd0c4c000-0000-7000-8000-0000000000a2';
         const RTR_TYPE = 'd0c50005-0000-7000-8000-000000000001';
         const ACTOR = 'd0c4c000-0000-7000-8000-0000000000ac';
-        await c.query(`ALTER TABLE identity."Tenant" ADD COLUMN IF NOT EXISTS status text NOT NULL DEFAULT 'PROVISIONED'`);
-        await c.query(
-          `INSERT INTO identity."Tenant" (id, name, status, is_active, updated_at) VALUES ($1::uuid, 'pact-m-a6-roles', 'ACTIVE', true, now()) ON CONFLICT (id) DO NOTHING`,
-          [ROLES_TENANT],
-        );
+        seedTenantOnce(org, ROLES_TENANT, 'pact-m-a6-roles');
         await c.query(
           // TEMPLATE-PRODUCT-1 §5.1/§5.4 — Sign renders only configured EDITABLE types tagged
           // `sign`: the type carries its §4.1 backfill (EDITABLE, {ats,sign}, Recruiting), which
@@ -211,11 +212,7 @@ export function signTemplateStateHandlers(withClient: WithClient): Record<string
         const VER = 'd0c4c000-0000-7000-8000-0000000000c2';
         const RTR_TYPE = 'd0c50005-0000-7000-8000-000000000001';
         const ACTOR = 'd0c4c000-0000-7000-8000-0000000000ac';
-        await c.query(`ALTER TABLE identity."Tenant" ADD COLUMN IF NOT EXISTS status text NOT NULL DEFAULT 'PROVISIONED'`);
-        await c.query(
-          `INSERT INTO identity."Tenant" (id, name, status, is_active, updated_at) VALUES ($1::uuid, 'pact-template-fields-1', 'ACTIVE', true, now()) ON CONFLICT (id) DO NOTHING`,
-          [FIELDS_TENANT],
-        );
+        seedTenantOnce(org, FIELDS_TENANT, 'pact-template-fields-1');
         await c.query(
           `INSERT INTO documents."DocumentType" ("id","tenant_id","key","name","description","scope","execution_mode_default","retention_class","system_defined","active","type_class","template_kind","products","category")
            VALUES ($1::uuid,NULL,'RIGHT_TO_REPRESENT','Right to Represent','Talent authorization (pact seed).','SYSTEM','SINGLE_SIGNATURE','CONTRACT_RECORD',true,true,'TEMPLATE','EDITABLE',ARRAY['ats','sign'],'Recruiting')
@@ -271,16 +268,12 @@ export function signTemplateStateHandlers(withClient: WithClient): Record<string
     // interaction starts with nothing adopted (Use as it is / adopt are 201, not 409).
     'a personal account may adopt and use Aramo templates tagged sign': async () => {
       await stateHandlers['an Aramo default template is resolvable for the tenant']!();
+      const PERSONAL = '11111111-1111-7111-8111-1111111111b7';
+      const OWNER = 'd0c4c000-0000-7000-8000-0000000000b7';
       await withClient(async (c) => {
-        const PERSONAL = '11111111-1111-7111-8111-1111111111b7';
-        const OWNER = 'd0c4c000-0000-7000-8000-0000000000b7';
-        const ROLE = 'd0c4c000-0000-7000-8000-0000000000b8';
-        await c.query(`ALTER TABLE identity."Tenant" ADD COLUMN IF NOT EXISTS status text NOT NULL DEFAULT 'PROVISIONED'`);
-        await c.query(
-          `INSERT INTO identity."Tenant" (id, name, status, is_active, updated_at, kind) VALUES ($1::uuid, 'pact-tp7-personal', 'ACTIVE', true, now(), 'PERSONAL')
-           ON CONFLICT (id) DO UPDATE SET kind = 'PERSONAL', status = 'ACTIVE'`,
-          [PERSONAL],
-        );
+        // The Personal tenant (an existing tenant is turned PERSONAL / ACTIVE, as the identity upsert did).
+        if (org.tenants.has(PERSONAL)) org.seedTenant({ tenant_id: PERSONAL, kind: 'PERSONAL', status: 'ACTIVE' });
+        else org.seedTenant({ tenant_id: PERSONAL, name: 'pact-tp7-personal', kind: 'PERSONAL', status: 'ACTIVE', is_active: true });
         // TEMPLATE-PRODUCT-1 §6.3 (TP-5) — the Studio drives the same library / adopt code as
         // Org Home, which offers only defaults whose products ∩ E ≠ ∅: a Sign account holds
         // `sign` (a sign session requires it).
@@ -312,31 +305,13 @@ export function signTemplateStateHandlers(withClient: WithClient): Record<string
           await c.query('ROLLBACK');
           throw e;
         }
-        await c.query(
-          `INSERT INTO identity."User" (id, email, display_name, tenant_id, updated_at) VALUES ($1::uuid, 'pact-tp7-owner@example.test', 'Pat Pact', $2::uuid, now()) ON CONFLICT (id) DO NOTHING`,
-          [OWNER, PERSONAL],
-        );
-        await c.query(
-          `INSERT INTO identity."UserTenantMembership" (id, user_id, tenant_id, is_active, updated_at) VALUES (gen_random_uuid(), $1::uuid, $2::uuid, true, now()) ON CONFLICT (user_id) DO NOTHING`,
-          [OWNER, PERSONAL],
-        );
-        await c.query(`INSERT INTO identity."Role" (id, key, description, is_active, updated_at) VALUES ($1::uuid, 'pact_tp7_personal_owner', 'TP-7 pact role', true, now()) ON CONFLICT (key) DO NOTHING`, [ROLE]);
-        for (const key of ['document_template:read', 'document_template:author', 'document_template:manage']) {
-          await c.query(`INSERT INTO identity."Scope" (id, key, description) VALUES (gen_random_uuid(), $1, 'TP-7 pact scope') ON CONFLICT (key) DO NOTHING`, [key]);
-          await c.query(
-            `INSERT INTO identity."RoleScope" (id, role_id, scope_id)
-             SELECT gen_random_uuid(), r.id, s.id FROM identity."Role" r, identity."Scope" s WHERE r.key = 'pact_tp7_personal_owner' AND s.key = $1
-             ON CONFLICT (role_id, scope_id) DO NOTHING`,
-            [key],
-          );
-        }
-        await c.query(
-          `INSERT INTO identity."UserTenantMembershipRole" (id, membership_id, role_id)
-           SELECT gen_random_uuid(), m.id, r.id FROM identity."UserTenantMembership" m, identity."Role" r WHERE m.user_id = $1::uuid AND r.key = 'pact_tp7_personal_owner'
-           ON CONFLICT (membership_id, role_id) DO NOTHING`,
-          [OWNER],
-        );
       });
+      // The owner (ON CONFLICT DO NOTHING: an existing user / membership is kept) and its live role grant:
+      // pact_tp7_personal_owner = document_template:read + :author + :manage, on its one tenant-wide membership.
+      org.defineRoles({ pact_tp7_personal_owner: ['document_template:read', 'document_template:author', 'document_template:manage'] });
+      if (!org.users.has(OWNER)) org.seedUser({ user_id: OWNER, tenant_id: PERSONAL, email: 'pact-tp7-owner@example.test', display_name: 'Pat Pact' });
+      const membership = org.memberships.find((m) => m.user_id === OWNER) ?? org.seedMembership({ tenant_id: PERSONAL, user_id: OWNER });
+      if (!membership.role_keys.includes('pact_tp7_personal_owner')) membership.role_keys.push('pact_tp7_personal_owner');
     },
     // ===== TEMPLATE-SYNC-1 (Directive v1.0 LOCKED) S-15 — the `master` object on the Studio =====
     // The Personal account of the state above + an ADOPTED copy of the T-5 Aramo default (d1). So
