@@ -21,27 +21,18 @@ import { APP_FILTER } from '@nestjs/core';
 import cookieParser from 'cookie-parser';
 import request from 'supertest';
 import { v7 as uuidv7 } from 'uuid';
+import { Client } from 'pg';
 import {
   ARAMO_POSTGRES_TEST_IMAGE,
   AramoExceptionFilter,
   CommonModule,
-  resolveIdentityMigrations,
   resolveAuthStorageMigrations,
 } from '@aramo/common';
-import {
-  AuthorizationResolverModule,
-  IdentityCoreModule,
-  IdentityService,
-  PrismaService as IdentityPrismaService,
-  RoleService,
-  TenantEntitlementReader,
-  TenantService,
-} from '@aramo/identity';
 import {
   AuthStorageModule,
   RefreshTokenService,
 } from '@aramo/auth-storage';
-import { AuthController, PORTAL_SESSION_SCOPES } from '@aramo/auth-core';
+import { AuthController } from '@aramo/auth-core';
 import { HostAuthProfileService } from '@aramo/auth-core';
 import { HostBaseResolver } from '@aramo/auth-core';
 import { CognitoVerifierService } from '@aramo/auth-core';
@@ -59,25 +50,18 @@ import { SessionOrchestratorService } from '@aramo/auth-core';
 import { IdentityAuditSinkAdapter } from '../app/auth/identity-audit-sink.adapter.js';
 import { IdentityHostContextAdapter } from '../app/auth/identity-host-context.adapter.js';
 import { IdentityPrincipalDirectoryAdapter } from '../app/auth/identity-principal-directory.adapter.js';
+import { SIGN_IN_LINK_STORE, type SignInLinkStore } from '../app/auth/sign-in-link-store.adapter.js';
 
-import { orgSignInMockProviders } from './org-sign-in.test-support.js';
+import { authOrgContractFake } from './support/org-contract-fake.js';
 import { generateTestKeyPair } from './test-keys.js';
 
-// Inc-3 PR-3.6 (Workstream A) — the identity migration set comes from the single
-// ordered source of truth (@aramo/common resolveIdentityMigrations), retiring
-// the hand-listed consts. This eliminates the readFileSync(IDP, LC, 'utf8') bug
-// that jammed the lifecycle-status migration path in as a bogus second
-// readFileSync argument (a named-const dup corruption — tsc-invisible, caught
-// only when the spec actually runs under ARAMO_RUN_INTEGRATION=1). The
-// auth-storage set stays SEPARATE (different schema) via its own helper, applied
-// after identity. repoRoot is 4 levels up from apps/auth-service/src/tests.
+// D-7(b) R-8 (S7) — only auth-service's own schema (auth_storage: refresh tokens + sign-in links) is
+// migrated; the organization (user, tenants, memberships, roles, entitlements) is the shared org contract
+// fake (support/org-contract-fake.ts) bound to ORG_SIGN_IN_DIRECTORY and EFFECTIVE_AUTHORIZATION_RESOLVER,
+// and its audit ledger is the fake's (org.auditOf) — no identity schema. repoRoot is 4 levels up from
+// apps/auth-service/src/tests.
 const REPO_ROOT = resolve(__dirname, '../../../..');
-const IDENTITY_MIGRATIONS = resolveIdentityMigrations(REPO_ROOT);
 const AUTH_STORAGE_MIGRATIONS = resolveAuthStorageMigrations(REPO_ROOT);
-
-function splitDdl(sql: string): string[] {
-  return sql.replace(/--[^\n]*$/gm, '').split(/;\s*\n/);
-}
 
 const FIXED_USER_ID = uuidv7();
 const FIXED_TENANT_ID = uuidv7();
@@ -96,25 +80,38 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
     let app: INestApplication;
     let module: TestingModule;
     let savedEnv: Partial<Record<string, string | undefined>> = {};
-    let identityPrisma: IdentityPrismaService;
     let refreshTokens: RefreshTokenService;
+    const orgFake = authOrgContractFake();
+    const org = orgFake.org;
+    // The organization the stubs used to answer: one ACTIVE BUSINESS tenant (tenanta, standard ATS bundle)
+    // holding the fixed user (tenant-wide, one role carrying auth:session:read), and a second slugged tenant
+    // (tenantb) the user is NOT a member of.
+    const BASE_SCOPES = ['auth:session:read'];
+    const ATS_BUNDLE = ['core', 'ats', 'portal'];
+    const setCapabilities = (caps: string[]): void => {
+      org.tenants.get(FIXED_TENANT_ID)!.capabilities = new Set(caps);
+    };
+    const setScopes = (scopes: string[]): void => {
+      org.defineRoles({ integration_role: scopes });
+    };
+    const audits = (event_type: string, where: (e: ReturnType<typeof org.auditOf>[number]) => boolean = () => true) =>
+      org.auditOf(event_type).filter((e) => e.actor_id === FIXED_USER_ID && where(e));
 
     beforeAll(async () => {
       container = await new PostgreSqlContainer(ARAMO_POSTGRES_TEST_IMAGE).start();
       const url = container.getConnectionUri();
-      const setup = new IdentityPrismaService(url);
-      await setup.$connect();
-      for (const migrationPath of [
-        ...IDENTITY_MIGRATIONS,
-        ...AUTH_STORAGE_MIGRATIONS,
-      ]) {
-        for (const stmt of splitDdl(readFileSync(migrationPath, 'utf8'))) {
-          const t = stmt.trim();
-          if (t.length === 0) continue;
-          await setup.$executeRawUnsafe(t);
-        }
+      const setup = new Client({ connectionString: url });
+      await setup.connect();
+      for (const migrationPath of AUTH_STORAGE_MIGRATIONS) {
+        await setup.query(readFileSync(migrationPath, 'utf8'));
       }
-      await setup.$disconnect();
+      await setup.end();
+
+      setScopes(BASE_SCOPES);
+      org.seedTenant({ tenant_id: FIXED_TENANT_ID, name: 'Integration Tenant', is_active: true, status: 'ACTIVE', slug: 'tenanta', identity_provider: null, capabilities: ATS_BUNDLE });
+      org.seedTenant({ tenant_id: OTHER_TENANT_ID, name: 'Other Tenant', is_active: true, status: 'ACTIVE', slug: 'tenantb', identity_provider: null, capabilities: ATS_BUNDLE });
+      org.seedUser({ user_id: FIXED_USER_ID, tenant_id: FIXED_TENANT_ID, email: 'integration@aramo.dev', display_name: 'Integration User', is_active: true });
+      org.seedMembership({ tenant_id: FIXED_TENANT_ID, user_id: FIXED_USER_ID, site_id: null, role_keys: ['integration_role'] });
 
       const { privatePem, publicPem } = generateTestKeyPair();
       savedEnv = {
@@ -156,24 +153,11 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       process.env['AUTH_REFRESH_GRACE_SECONDS'] = '0';
       process.env['AUTH_ALLOW_INSECURE_COOKIES'] = 'true';
 
-      // Build the testing module. IdentityService / TenantService /
-      // RoleService are stubbed (their unit + integration tests live in
-      // libs/identity); IdentityAuditService stays real so audit rows
-      // genuinely land in Postgres.
+      // Build the testing module: the organization contracts are the shared org contract fake (the
+      // effective-authorization resolver included — the /session path resolves scopes through it); the
+      // refresh-token and sign-in link storage is auth-service's real auth_storage.
       module = await Test.createTestingModule({
-        imports: [
-          CommonModule,
-          IdentityCoreModule,
-          AuthStorageModule,
-          // HF-AUTH-1 — bind the REAL server-side resolver (the AuthController
-          // /session path resolves scopes through it). RoleService is stubbed
-          // below, so the resolver returns the stub's fixed scope set at the
-          // baseline authz_version — the same production wiring, no bespoke stub.
-          AuthorizationResolverModule.forRoot({
-            portalScopes: PORTAL_SESSION_SCOPES,
-            scopeCacheTtlSeconds: 300,
-          }),
-        ],
+        imports: [CommonModule, AuthStorageModule, ...orgFake.imports],
         controllers: [AuthController, JwksController],
         providers: [
           PkceService,
@@ -197,62 +181,10 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
           // same APP_FILTER), so error BODIES assert the real contract shape
           // ({ error: { code, details } }) and not Nest's default envelope.
           { provide: APP_FILTER, useClass: AramoExceptionFilter },
-          // D-7(b) R-2 — org-service's sign-in contracts and auth-service's link store, over the stubs below.
-          ...orgSignInMockProviders(),
+          // D-7(b) R-2 / R-8 — ORG_SIGN_IN_DIRECTORY → the contract fake; SIGN_IN_LINK_STORE → auth_storage.
+          ...orgFake.providers,
         ],
-      })
-        .overrideProvider(IdentityService)
-        .useValue({
-          resolveUser: vi.fn().mockResolvedValue({
-            id: FIXED_USER_ID,
-            email: 'integration@aramo.dev',
-            display_name: 'Integration User',
-            is_active: true,
-            deactivated_at: null,
-            created_at: '',
-            updated_at: '',
-          }),
-          // IC-2 PR-5 — the refresh-path eligibility read (User.is_active).
-          findUserById: vi.fn().mockResolvedValue({ id: FIXED_USER_ID, is_active: true }),
-        })
-        .overrideProvider(TenantService)
-        .useValue({
-          getTenantsByUser: vi.fn().mockResolvedValue([
-            {
-              id: FIXED_TENANT_ID,
-              name: 'Integration Tenant',
-              is_active: true,
-              status: 'ACTIVE',
-              created_at: '',
-              updated_at: '',
-            },
-          ]),
-          // IC-2 PR-4 (L6) — the host→tenant read behind HostContextDirectory:
-          // two slugged tenants; the fixed user belongs to tenanta only.
-          findActiveBySlug: vi.fn(async (slug: string) =>
-            slug === 'tenanta'
-              ? { id: FIXED_TENANT_ID, name: 'Integration Tenant', is_active: true, identity_provider: null, status: 'ACTIVE' }
-              : slug === 'tenantb'
-                ? { id: OTHER_TENANT_ID, name: 'Other Tenant', is_active: true, identity_provider: null, status: 'ACTIVE' }
-                : null,
-          ),
-        })
-        .overrideProvider(RoleService)
-        .useValue({
-          // PR-A1a-3 Ruling 2: default to null → tenant-wide path,
-          // tokens byte-identical to pre-A1a-3 (no site_id claim).
-          findActiveMembershipSite: vi.fn().mockResolvedValue(null),
-          getScopesByUserAndTenant: vi.fn().mockResolvedValue(['auth:session:read']),
-          getScopesByUserTenantAndSite: vi.fn().mockResolvedValue(['auth:session:read']),
-          getSignCustomRoleScopes: vi.fn().mockResolvedValue([]),
-        })
-        // IC-2 PR-6 — the LIVE product-entitlement read (mint/refresh gate + the
-        // resolver's esign check). Default = the standard ATS bundle; tests mutate.
-        .overrideProvider(TenantEntitlementReader)
-        .useValue({
-          getCapabilities: vi.fn().mockResolvedValue(new Set(['core', 'ats', 'portal'])),
-        })
-        .compile();
+      }).compile();
 
       app = module.createNestApplication();
       app.use(cookieParser());
@@ -262,8 +194,9 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       });
       await app.init();
 
-      identityPrisma = module.get(IdentityPrismaService);
       refreshTokens = module.get(RefreshTokenService);
+      // The fixed user's existing sign-in link (every login resolves by subject).
+      await module.get<SignInLinkStore>(SIGN_IN_LINK_STORE).link({ user_id: FIXED_USER_ID, provider: 'cognito', provider_subject: COGNITO_SUB, email_snapshot: 'integration@aramo.dev' });
     }, 180_000);
 
     afterAll(async () => {
@@ -339,18 +272,16 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       expect(cookies.some((c) => c.startsWith('aramo_access_token_recruiter='))).toBe(true);
       expect(cookies.some((c) => c.startsWith('aramo_refresh_token_recruiter='))).toBe(true);
 
-      const audits = await identityPrisma.identityAuditEvent.findMany({
-        where: { event_type: 'identity.session.issued', actor_id: FIXED_USER_ID },
-      });
-      expect(audits.length).toBeGreaterThan(0);
-      expect(audits[audits.length - 1]!.tenant_id).toBe(FIXED_TENANT_ID);
+      const issued = audits('identity.session.issued');
+      expect(issued.length).toBeGreaterThan(0);
+      expect(issued[issued.length - 1]!.tenant_id).toBe(FIXED_TENANT_ID);
       unstubCognito();
     });
 
     // Test 40
     // IC-2 PR-4 — L6 (host-bound login) and F-8 (legacy PKCE cookies), real
     // HTTP through the real HostBaseResolver → IdentityHostContextAdapter →
-    // the stubbed findActiveBySlug, with the real PKCE sealing.
+    // org-service's host read (the fake's slugged tenants), with the real PKCE sealing.
     describe('IC-2 PR-4 — session tenant binding (L6) + legacy PKCE (F-8)', () => {
       afterEach(() => {
         delete process.env['AUTH_HOST_TENANT_BINDING'];
@@ -538,8 +469,6 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         const pick = (n: string) => cookies.find((c) => c.startsWith(`${n}=`))!.split(';')[0]!;
         return { access: pick('aramo_access_token_recruiter'), refresh: pick('aramo_refresh_token_recruiter') };
       }
-      const tenantSvc = () => module.get(TenantService) as unknown as { getTenantsByUser: ReturnType<typeof vi.fn> };
-      const identitySvc = () => module.get(IdentityService) as unknown as { findUserById: ReturnType<typeof vi.fn> };
 
       it('1. /session on ANOTHER tenant\'s host: enforce → 403 TENANT_ACCESS_DENIED (no scopes); log → 200', async () => {
         const { access } = await loginOn(OWN_HOST);
@@ -578,8 +507,13 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
 
       it('3. SUSPENDED tenant refresh → 401 tenant_suspended; token revoked server-side (a retained copy cannot resume after reactivation)', async () => {
         const { refresh } = await loginOn(OWN_HOST);
-        tenantSvc().getTenantsByUser.mockResolvedValueOnce([{ id: FIXED_TENANT_ID, name: 'Integration Tenant', is_active: true, status: 'SUSPENDED', created_at: '', updated_at: '' }]);
-        const res = await request(app.getHttpServer()).post('/auth/recruiter/refresh').set('Host', OWN_HOST).set('Cookie', refresh);
+        org.tenants.get(FIXED_TENANT_ID)!.status = 'SUSPENDED';
+        let res;
+        try {
+          res = await request(app.getHttpServer()).post('/auth/recruiter/refresh').set('Host', OWN_HOST).set('Cookie', refresh);
+        } finally {
+          org.tenants.get(FIXED_TENANT_ID)!.status = 'ACTIVE';
+        }
         expect(res.status).toBe(401);
         expect(res.body.error.details.reason).toBe('tenant_suspended');
         // tenant back to ACTIVE: the revoked token is still refused (explicitly_revoked)
@@ -588,30 +522,28 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         expect(again.body.error.details.reason).toBe('explicitly_revoked');
         // Deterministic: match the audit row by its payload reason (several
         // session.revoked rows share a second in this file).
-        const revokedAudit = await identityPrisma.identityAuditEvent.findFirst({
-          where: {
-            event_type: 'identity.session.revoked',
-            actor_id: FIXED_USER_ID,
-            event_payload: { path: ['reason'], equals: 'refresh_denied:tenant_suspended' },
-          },
-        });
-        expect(revokedAudit).not.toBeNull();
+        const revokedAudit = audits('identity.session.revoked', (e) => e.event_payload['reason'] === 'refresh_denied:tenant_suspended');
+        expect(revokedAudit.length).toBeGreaterThan(0);
       });
 
       it('4. disabled User (is_active=false) refresh → 401 user_inactive; and login mint refused (user_inactive)', async () => {
         const { refresh } = await loginOn(OWN_HOST);
-        identitySvc().findUserById.mockResolvedValueOnce({ id: FIXED_USER_ID, is_active: false });
-        const res = await request(app.getHttpServer()).post('/auth/recruiter/refresh').set('Host', OWN_HOST).set('Cookie', refresh);
-        expect(res.status).toBe(401);
-        expect(res.body.error.details.reason).toBe('user_inactive');
-        // login mint for a deactivated identity
-        stubCognitoVerifyOnly();
-        const idSvc = module.get(IdentityService) as unknown as { resolveUser: ReturnType<typeof vi.fn> };
-        idSvc.resolveUser.mockResolvedValueOnce({ id: FIXED_USER_ID, email: 'integration@aramo.dev', display_name: null, is_active: false, deactivated_at: '2026-10-14T00:00:00.000Z', created_at: '', updated_at: '' });
-        const { pkceCookie, state } = await prepareLogin('recruiter', OWN_HOST);
-        const cb = await request(app.getHttpServer()).get(`/auth/recruiter/callback?code=c&state=${state}`).set('Host', OWN_HOST).set('Cookie', pkceCookie);
-        expect(cb.status).toBe(302);
-        expect(cb.headers['location']).toBe(`https://${OWN_HOST}/login?error=INSUFFICIENT_PERMISSIONS&consumer=recruiter`);
+        // org-service answers the user deactivated (refresh, then the login mint for the same identity).
+        const user = org.users.get(FIXED_USER_ID)!;
+        user.is_active = false;
+        try {
+          const res = await request(app.getHttpServer()).post('/auth/recruiter/refresh').set('Host', OWN_HOST).set('Cookie', refresh);
+          expect(res.status).toBe(401);
+          expect(res.body.error.details.reason).toBe('user_inactive');
+          // login mint for a deactivated identity
+          stubCognitoVerifyOnly();
+          const { pkceCookie, state } = await prepareLogin('recruiter', OWN_HOST);
+          const cb = await request(app.getHttpServer()).get(`/auth/recruiter/callback?code=c&state=${state}`).set('Host', OWN_HOST).set('Cookie', pkceCookie);
+          expect(cb.status).toBe(302);
+          expect(cb.headers['location']).toBe(`https://${OWN_HOST}/login?error=INSUFFICIENT_PERMISSIONS&consumer=recruiter`);
+        } finally {
+          user.is_active = true;
+        }
       });
 
       it('7. logout on ANOTHER tenant\'s host (enforce): 204, cookies cleared, token revoked, audit records the mismatch — never strands', async () => {
@@ -624,14 +556,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         const after = await request(app.getHttpServer()).post('/auth/recruiter/refresh').set('Host', OWN_HOST).set('Cookie', refresh);
         expect(after.status).toBe(401);
         expect(after.body.error.details.reason).toBe('explicitly_revoked');
-        const audit = await identityPrisma.identityAuditEvent.findFirst({
-          where: {
-            event_type: 'identity.session.revoked',
-            actor_id: FIXED_USER_ID,
-            event_payload: { path: ['reason'], equals: 'logout_host_tenant_mismatch' },
-          },
-        });
-        expect(audit).not.toBeNull();
+        const audit = audits('identity.session.revoked', (e) => e.event_payload['reason'] === 'logout_host_tenant_mismatch');
+        expect(audit.length).toBeGreaterThan(0);
       });
 
       it('10. a stored refresh token for a tenant the user does NOT own cannot re-mint that tenant → 401 membership_inactive', async () => {
@@ -656,15 +582,12 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
     });
 
     // IC-2 PR-6 — product entitlements, consumer capabilities and scope isolation
-    // (real HTTP; real resolver + in-memory cache; stubbed role/entitlement reads).
+    // (real HTTP; org-service's live entitlement + role reads, as the contract fake's state).
     describe('IC-2 PR-6 — product capability + consumer scope isolation', () => {
-      const entitlements = () => module.get(TenantEntitlementReader) as unknown as { getCapabilities: ReturnType<typeof vi.fn> };
-      const roles = () => module.get(RoleService) as unknown as { getScopesByUserTenantAndSite: ReturnType<typeof vi.fn>; getScopesByUserAndTenant: ReturnType<typeof vi.fn> };
       const MIXED = ['auth:session:read', 'sign:envelope:read', 'platform:tenant:read'];
       afterEach(() => {
-        entitlements().getCapabilities.mockResolvedValue(new Set(['core', 'ats', 'portal']));
-        roles().getScopesByUserTenantAndSite.mockResolvedValue(['auth:session:read']);
-        roles().getScopesByUserAndTenant.mockResolvedValue(['auth:session:read']);
+        setCapabilities(ATS_BUNDLE);
+        setScopes(BASE_SCOPES);
         unstubCognito();
       });
       async function login(consumer: 'recruiter' | 'sign' | 'org'): Promise<{ status: number; location: string; access?: string; refresh?: string }> {
@@ -684,14 +607,14 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         expect(r.status).toBe(302);
         expect(r.location).toBe(`https://${OWN_HOST}/login?error=TENANT_CAPABILITY_NOT_ENTITLED&consumer=sign`);
         expect(r.access).toBeUndefined();
-        entitlements().getCapabilities.mockResolvedValue(new Set(['core']));
+        setCapabilities(['core']);
         const r2 = await login('recruiter');
         expect(r2.location).toBe(`https://${OWN_HOST}/login?error=TENANT_CAPABILITY_NOT_ENTITLED&consumer=recruiter`);
       });
 
       it('2/12. Sign-only tenant (core+esign): recruiter cannot mint; esign mints and carries ONLY esign:* — the recruiter path on an ATS tenant still works', async () => {
-        entitlements().getCapabilities.mockResolvedValue(new Set(['core', 'sign']));
-        roles().getScopesByUserTenantAndSite.mockResolvedValue(MIXED);
+        setCapabilities(['core', 'sign']);
+        setScopes(MIXED);
         expect((await login('recruiter')).location).toBe(`https://${OWN_HOST}/login?error=TENANT_CAPABILITY_NOT_ENTITLED&consumer=recruiter`);
         const e = await login('sign');
         expect(e.location).toBe(`https://${OWN_HOST}/`);
@@ -700,7 +623,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         expect(session.body.consumer_type).toBe('sign');
         // IC-3 PR-7: the esign consumer also carries the product-neutral organization subset (auth:session:read ∈ ORG_ADMIN_SCOPE_KEYS); never platform:*.
         expect(session.body.scopes).toEqual(['auth:session:read', 'sign:envelope:read']);
-        entitlements().getCapabilities.mockResolvedValue(new Set(['core', 'ats', 'portal']));
+        setCapabilities(['core', 'ats', 'portal']);
         const r = await login('recruiter');
         // D-ORG-2 (T1): the recruiter consumer lands in the ATS app at /ats/.
         expect(r.location).toBe(`https://${OWN_HOST}/ats/`);
@@ -711,9 +634,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       // never carries product or platform scopes.
       it('D-ORG org consumer: mints on a Sign-only tenant (no ats) AND on an ATS-only tenant; carries only the organization subset; refused without core', async () => {
         const ORG_MIXED = ['auth:session:read', 'tenant:admin:user-manage', 'talent:read', 'sign:envelope:read', 'platform:tenant:read'];
-        roles().getScopesByUserTenantAndSite.mockResolvedValue(ORG_MIXED);
-        roles().getScopesByUserAndTenant.mockResolvedValue(ORG_MIXED);
-        entitlements().getCapabilities.mockResolvedValue(new Set(['core', 'sign']));
+        setScopes(ORG_MIXED);
+        setCapabilities(['core', 'sign']);
         const signOnly = await login('org');
         expect(signOnly.status).toBe(302);
         expect(signOnly.location).toBe(`https://${OWN_HOST}/`);
@@ -724,10 +646,10 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         // The org cookie is NOT a recruiter or esign session.
         expect((await request(app.getHttpServer()).get('/auth/recruiter/session').set('Host', OWN_HOST).set('Cookie', signOnly.access!)).status).toBe(401);
         expect((await request(app.getHttpServer()).get('/auth/sign/session').set('Host', OWN_HOST).set('Cookie', signOnly.access!)).status).toBe(401);
-        entitlements().getCapabilities.mockResolvedValue(new Set(['core', 'ats', 'portal']));
+        setCapabilities(['core', 'ats', 'portal']);
         const atsOnly = await login('org');
         expect(atsOnly.location).toBe(`https://${OWN_HOST}/`);
-        entitlements().getCapabilities.mockResolvedValue(new Set(['ats']));
+        setCapabilities(['ats']);
         const noCore = await login('org');
         expect(noCore.location).toBe(`https://${OWN_HOST}/login?error=TENANT_CAPABILITY_NOT_ENTITLED&consumer=org`);
         expect(noCore.access).toBeUndefined();
@@ -738,9 +660,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       // and logs out independently, a cookie is never accepted under another
       // consumer's path, and the global sign-out revokes every consumer session.
       it('D-ORG-4 coexistence: recruiter + org sessions on ONE host live side by side; neither overwrites the other; cross-consumer presentation is refused', async () => {
-        entitlements().getCapabilities.mockResolvedValue(new Set(['core', 'ats', 'portal']));
-        roles().getScopesByUserTenantAndSite.mockResolvedValue(['auth:session:read', 'tenant:admin:user-manage', 'talent:read']);
-        roles().getScopesByUserAndTenant.mockResolvedValue(['auth:session:read', 'tenant:admin:user-manage', 'talent:read']);
+        setCapabilities(['core', 'ats', 'portal']);
+        setScopes(['auth:session:read', 'tenant:admin:user-manage', 'talent:read']);
         const r = await login('recruiter');
         const o = await login('org');
         expect(r.access!.split('=')[0]).toBe('aramo_access_token_recruiter');
@@ -750,8 +671,6 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         const os = await request(app.getHttpServer()).get('/auth/org/session').set('Host', OWN_HOST).set('Cookie', both);
         expect(rs.status).toBe(200);
         expect(rs.body.consumer_type).toBe('recruiter');
-        // (The canonical scope set is cached per (tenant, principal, version, site, consumer) across this
-        // shared module, so the recruiter snapshot minted earlier in the file is what /session reports.)
         expect(rs.body.scopes).toContain('auth:session:read');
         expect(rs.body.scopes.every((sc: string) => !sc.startsWith('sign:') && !sc.startsWith('platform:'))).toBe(true);
         expect(os.status).toBe(200);
@@ -782,7 +701,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       });
 
       it('D-ORG-4 global sign-out: GET /auth/{any}/logout revokes EVERY consumer session on the host and clears all consumer cookies before the Cognito redirect; a legacy unsuffixed cookie still reads and is cleared too', async () => {
-        entitlements().getCapabilities.mockResolvedValue(new Set(['core', 'ats', 'portal']));
+        setCapabilities(['core', 'ats', 'portal']);
         const r = await login('recruiter');
         const o = await login('org');
         process.env['AUTH_COGNITO_DOMAIN'] = process.env['AUTH_COGNITO_DOMAIN'] ?? 'auth.example.test';
@@ -800,7 +719,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       });
 
       it('D-ORG-4 upgrade transition: a LEGACY unsuffixed refresh cookie still refreshes and the re-mint issues the consumer-suffixed pair (the legacy names are cleared); switching products (org login after recruiter) leaves the recruiter session valid', async () => {
-        entitlements().getCapabilities.mockResolvedValue(new Set(['core', 'ats', 'portal']));
+        setCapabilities(['core', 'ats', 'portal']);
         const r = await login('recruiter');
         // The pre-deploy jar: unsuffixed names only.
         const legacyRefresh = `aramo_refresh_token=${r.refresh!.split('=')[1]}`;
@@ -819,8 +738,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       });
 
       it('3/4/6. multi-product tenant: the SAME identity gets disjoint consumer-specific scopes; platform:* and esign:* never ride a recruiter token even when the roles hold them', async () => {
-        entitlements().getCapabilities.mockResolvedValue(new Set(['core', 'ats', 'portal', 'sign']));
-        roles().getScopesByUserTenantAndSite.mockResolvedValue(MIXED);
+        setCapabilities(['core', 'ats', 'portal', 'sign']);
+        setScopes(MIXED);
         const r = await login('recruiter');
         const rs = await request(app.getHttpServer()).get('/auth/recruiter/session').set('Host', OWN_HOST).set('Cookie', r.access!);
         expect(rs.body.scopes).toEqual(['auth:session:read']);
@@ -830,12 +749,12 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       });
 
       it('8/9. refresh cannot resurrect a revoked product capability, and a cached authorization does not keep superseded esign scopes', async () => {
-        entitlements().getCapabilities.mockResolvedValue(new Set(['core', 'ats', 'portal', 'sign']));
-        roles().getScopesByUserTenantAndSite.mockResolvedValue(MIXED);
+        setCapabilities(['core', 'ats', 'portal', 'sign']);
+        setScopes(MIXED);
         const e = await login('sign');
         expect((await request(app.getHttpServer()).get('/auth/sign/session').set('Host', OWN_HOST).set('Cookie', e.access!)).body.scopes).toEqual(['auth:session:read', 'sign:envelope:read']);
-        // esign entitlement REMOVED — no authz_version bump, same cached canonical set.
-        entitlements().getCapabilities.mockResolvedValue(new Set(['core', 'ats', 'portal']));
+        // esign entitlement REMOVED — no authz_version bump.
+        setCapabilities(['core', 'ats', 'portal']);
         const after = await request(app.getHttpServer()).get('/auth/sign/session').set('Host', OWN_HOST).set('Cookie', e.access!);
         expect(after.status).toBe(200);
         expect(after.body.scopes).toEqual([]);
@@ -848,7 +767,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
 
       it('7. ATS entitlement removed after login: recruiter refresh → 401 consumer_not_entitled (revoked)', async () => {
         const r = await login('recruiter');
-        entitlements().getCapabilities.mockResolvedValue(new Set(['core', 'portal']));
+        setCapabilities(['core', 'portal']);
         const refresh = await request(app.getHttpServer()).post('/auth/recruiter/refresh').set('Host', OWN_HOST).set('Cookie', r.refresh!);
         expect(refresh.status).toBe(401);
         expect(refresh.body.error.details.reason).toBe('consumer_not_entitled');
@@ -885,9 +804,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       expect(oldRow!.revoked_at).not.toBeNull();
       expect(oldRow!.replaced_by_id).not.toBeNull();
 
-      const refreshedAudits = await identityPrisma.identityAuditEvent.findMany({
-        where: { event_type: 'identity.session.refreshed', actor_id: FIXED_USER_ID },
-      });
+      const refreshedAudits = audits('identity.session.refreshed');
       expect(refreshedAudits.length).toBeGreaterThan(0);
       unstubCognito();
     });
@@ -911,9 +828,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         .set('Cookie', refreshCookie);
       expect(r2.status).toBe(401);
 
-      const reuse = await identityPrisma.identityAuditEvent.findMany({
-        where: { event_type: 'identity.session.reuse_detected', actor_id: FIXED_USER_ID },
-      });
+      const reuse = audits('identity.session.reuse_detected');
       expect(reuse.length).toBeGreaterThanOrEqual(1);
       unstubCognito();
     });
@@ -932,10 +847,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         .post('/auth/recruiter/logout')
         .set('Cookie', refreshCookie);
       expect(res.status).toBe(204);
-      const audits = await identityPrisma.identityAuditEvent.findMany({
-        where: { event_type: 'identity.session.revoked', actor_id: FIXED_USER_ID },
-      });
-      expect(audits.length).toBeGreaterThan(0);
+      const revoked = audits('identity.session.revoked');
+      expect(revoked.length).toBeGreaterThan(0);
       unstubCognito();
     });
 
@@ -975,7 +888,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       const accessCookie = (cb.headers['set-cookie'] as unknown as string[])
         .find((c) => c.startsWith('aramo_access_token_recruiter='))!
         .split(';')[0]!;
-      const before = await identityPrisma.identityAuditEvent.count();
+      const before = org.auditEvents.length;
       const res = await request(app.getHttpServer())
         .get('/auth/recruiter/session')
         .set('Cookie', accessCookie);
@@ -988,7 +901,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         'sub',
         'tenant_id',
       ]);
-      const after = await identityPrisma.identityAuditEvent.count();
+      const after = org.auditEvents.length;
       expect(after).toBe(before);
       unstubCognito();
     });

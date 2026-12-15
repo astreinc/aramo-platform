@@ -3,31 +3,21 @@ import { createHash, randomBytes } from 'node:crypto';
 import { connect, type AddressInfo } from 'node:net';
 import { resolve } from 'node:path';
 
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import { Test, type TestingModule } from '@nestjs/testing';
 import type { INestApplication } from '@nestjs/common';
 import { APP_FILTER } from '@nestjs/core';
 import cookieParser from 'cookie-parser';
 import request from 'supertest';
+import { Client } from 'pg';
 import { decodeJwt } from 'jose';
 import {
   ARAMO_POSTGRES_TEST_IMAGE,
   AramoExceptionFilter,
   CommonModule,
   resolveAuthStorageMigrations,
-  resolveIdentityMigrations,
 } from '@aramo/common';
-import {
-  AuthorizationResolverModule,
-  IdentityCoreModule,
-  IdentityProviderPolicyService,
-  IdentityService,
-  PrismaService as IdentityPrismaService,
-  RoleService,
-  TenantEntitlementReader,
-  TenantService,
-} from '@aramo/identity';
 import { AuthStorageModule } from '@aramo/auth-storage';
 import { JwtAuthGuard } from '@aramo/auth';
 import {
@@ -42,7 +32,6 @@ import {
   NATIVE_CODE_EXCHANGE,
   NativeAuthController,
   NativeAuthService,
-  PORTAL_SESSION_SCOPES,
   PRINCIPAL_DIRECTORY,
   PkceService,
   RefreshOrchestratorService,
@@ -52,6 +41,7 @@ import {
 import { IdentityAuditSinkAdapter } from '../app/auth/identity-audit-sink.adapter.js';
 import { IdentityHostContextAdapter } from '../app/auth/identity-host-context.adapter.js';
 import { IdentityPrincipalDirectoryAdapter } from '../app/auth/identity-principal-directory.adapter.js';
+import { SIGN_IN_LINK_STORE, type SignInLinkStore } from '../app/auth/sign-in-link-store.adapter.js';
 
 import {
   APP_LINK_CALLBACK,
@@ -63,24 +53,21 @@ import {
   newVerifier,
   type FakeIdentity,
 } from './native-auth.test-fixtures.js';
+import { authOrgContractFake } from './support/org-contract-fake.js';
 import { generateTestKeyPair } from './test-keys.js';
 
 // AUTH-SIGNIN-1 Amendment M-A1 — the native authentication consumer end to end:
-// real HTTP through NativeAuthController, real Postgres 17 (identity + the
-// auth_storage chain incl. the additive native migration), real refresh-token,
-// device-session, ledger and audit storage, the real principal adapter, the real
+// real HTTP through NativeAuthController, real Postgres 17 (the auth_storage chain
+// incl. the additive native migration), real refresh-token, device-session, ledger
+// and sign-in link storage, the real principal adapter, the real
 // CognitoVerifierService (local JWKS) and a FAKE Cognito token endpoint behind
-// NATIVE_CODE_EXCHANGE (never the network). Identity reads are stubbed as in
-// auth.integration.spec.ts; the provider policy is stubbed per case.
+// NATIVE_CODE_EXCHANGE (never the network).
+// D-7(b) R-8 (S7): the organization (users, tenant, roles, entitlements, the tenant's
+// provider pin) is the shared org contract fake (support/org-contract-fake.ts); its
+// audit ledger is the fake's (org.auditOf). No identity schema.
 
 const REPO_ROOT = resolve(__dirname, '../../../..');
-const MIGRATIONS = [
-  ...resolveIdentityMigrations(REPO_ROOT),
-  ...resolveAuthStorageMigrations(REPO_ROOT),
-];
-function splitDdl(sql: string): string[] {
-  return sql.replace(/--[^\n]*$/gm, '').split(/;\s*\n/);
-}
+const MIGRATIONS = resolveAuthStorageMigrations(REPO_ROOT);
 const sha = (s: string): string => createHash('sha256').update(s).digest('base64url');
 
 const USER_A = '01900000-0000-7000-8000-0000000000a1';
@@ -95,25 +82,27 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
     let container: StartedPostgreSqlContainer;
     let app: INestApplication;
     let module: TestingModule;
-    let db: IdentityPrismaService;
+    let db: Client;
     let fake: FakeCognito;
     let port = 0;
-    const capabilities = new Set<string>(['core', 'sign']);
-    const policy = { googleOnly: false };
+    const orgFake = authOrgContractFake();
+    const org = orgFake.org;
+    // The Personal tenant: core + sign, both users members holding Sign scopes.
+    const seedTenant = (): void => {
+      org.seedTenant({ tenant_id: TENANT, name: 'Personal', status: 'ACTIVE', capabilities: ['core', 'sign'], identity_provider: null, idp_enforced: false });
+    };
     const saved: Record<string, string | undefined> = {};
 
     beforeAll(async () => {
       container = await new PostgreSqlContainer(ARAMO_POSTGRES_TEST_IMAGE).start();
       const url = container.getConnectionUri();
-      const setup = new IdentityPrismaService(url);
-      await setup.$connect();
-      for (const path of MIGRATIONS) {
-        for (const stmt of splitDdl(readFileSync(path, 'utf8'))) {
-          const t = stmt.trim();
-          if (t.length > 0) await setup.$executeRawUnsafe(t);
-        }
-      }
-      await setup.$disconnect();
+      db = new Client({ connectionString: url });
+      await db.connect();
+      for (const path of MIGRATIONS) await db.query(readFileSync(path, 'utf8'));
+      org.defineRoles({ native_signer: ['esign:envelope:read', 'sign:envelope:read'] });
+      seedTenant();
+      org.seedMember({ tenant_id: TENANT, user_id: USER_A, role_keys: ['native_signer'], email: 'x@example.com' });
+      org.seedMember({ tenant_id: TENANT, user_id: USER_B, role_keys: ['native_signer'], email: 'x-b@example.com' });
 
       const { privatePem, publicPem } = generateTestKeyPair();
       const env: Record<string, string> = {
@@ -138,15 +127,9 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       fake = new FakeCognito();
       const verifier = localJwksVerifier(fake);
       await ensureVerifierLoaded(verifier);
-      const bySub: Record<string, string> = { [ALICE.sub]: USER_A, [BOB.sub]: USER_B };
 
       module = await Test.createTestingModule({
-        imports: [
-          CommonModule,
-          IdentityCoreModule,
-          AuthStorageModule,
-          AuthorizationResolverModule.forRoot({ portalScopes: PORTAL_SESSION_SCOPES, scopeCacheTtlSeconds: 300 }),
-        ],
+        imports: [CommonModule, AuthStorageModule, ...orgFake.imports],
         controllers: [AuthController, NativeAuthController],
         providers: [
           PkceService,
@@ -167,43 +150,10 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
           HostAuthProfileService,
           HostBaseResolver,
           { provide: APP_FILTER, useClass: AramoExceptionFilter },
+          // D-7(b) R-2 / R-8 — ORG_SIGN_IN_DIRECTORY → the contract fake; SIGN_IN_LINK_STORE → auth_storage.
+          ...orgFake.providers,
         ],
-      })
-        .overrideProvider(IdentityService)
-        .useValue({
-          resolveUser: vi.fn(async ({ provider_subject }: { provider_subject: string }) =>
-            bySub[provider_subject] === undefined
-              ? null
-              : { id: bySub[provider_subject], email: 'x@example.com', is_active: true, deactivated_at: null, created_at: '', updated_at: '' },
-          ),
-          findUserByEmail: vi.fn(async () => null),
-          findUserById: vi.fn(async (id: string) => ({ id, is_active: true })),
-        })
-        .overrideProvider(TenantService)
-        .useValue({
-          getTenantsByUser: vi.fn(async () => [{ id: TENANT, name: 'Personal', is_active: true, status: 'ACTIVE', created_at: '', updated_at: '' }]),
-          findActiveBySlug: vi.fn(async () => null),
-        })
-        .overrideProvider(RoleService)
-        .useValue({
-          findActiveMembershipSite: vi.fn(async () => null),
-          getScopesByUserAndTenant: vi.fn(async () => ['esign:envelope:read', 'sign:envelope:read']),
-          getScopesByUserTenantAndSite: vi.fn(async () => ['esign:envelope:read', 'sign:envelope:read']),
-          getSignCustomRoleScopes: vi.fn(async () => []),
-        })
-        .overrideProvider(TenantEntitlementReader)
-        .useValue({ getCapabilities: vi.fn(async () => new Set(capabilities)) })
-        // A Personal tenant pins Google (Personal Free Launch v1.1 §5); the real
-        // pin logic is unit-tested in libs/identity — here it is switchable.
-        .overrideProvider(IdentityProviderPolicyService)
-        .useValue({
-          evaluate: vi.fn(async ({ idp }: { idp: string | null }) =>
-            policy.googleOnly && idp !== 'google' ? { ok: false, reason: 'idp_not_permitted_for_tenant' } : { ok: true, pinned_now: false },
-          ),
-          recordLinkIdp: vi.fn(async () => undefined),
-        })
-        .compile();
-
+      }).compile();
       app = module.createNestApplication();
       app.use(cookieParser());
       app.use((req: { requestId?: string }, _res: unknown, next: () => void) => {
@@ -213,11 +163,15 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       await app.init();
       const server = await app.listen(0);
       port = (server.address() as AddressInfo).port;
-      db = module.get(IdentityPrismaService);
+      // The users' existing sign-in links (resolve-by-subject hits), in auth-service's own link store.
+      const links = module.get<SignInLinkStore>(SIGN_IN_LINK_STORE);
+      await links.link({ user_id: USER_A, provider: 'cognito', provider_subject: ALICE.sub, email_snapshot: ALICE.email });
+      await links.link({ user_id: USER_B, provider: 'cognito', provider_subject: BOB.sub, email_snapshot: BOB.email });
     }, 300_000);
 
     afterAll(async () => {
       await app?.close();
+      await db?.end();
       await container?.stop();
       for (const [k, v] of Object.entries(saved)) {
         if (v === undefined) delete process.env[k];
@@ -226,10 +180,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
     });
 
     afterEach(() => {
-      policy.googleOnly = false;
-      capabilities.clear();
-      capabilities.add('core');
-      capabilities.add('sign');
+      seedTenant();
       delete process.env['AUTH_HOST_TENANT_BINDING'];
     });
 
@@ -246,8 +197,10 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       return res.body as { access_token: string; refresh_token: string; device_session_id: string };
     }
 
-    async function auditRows(event_type: string) {
-      return db.identityAuditEvent.findMany({ where: { event_type } });
+    const q = async (sql: string): Promise<unknown[]> => (await db.query(sql)).rows;
+
+    function auditRows(event_type: string) {
+      return org.auditOf(event_type);
     }
 
     it('lifecycle: token (no-store, no cookies, hashed at rest, native audit) → sessions → rotated refresh → reuse cascade', async () => {
@@ -260,12 +213,12 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       expect(t1.expires_in).toBe(900);
       expect(decodeJwt(t1.access_token)).toMatchObject({ sub: USER_A, consumer_type: 'sign', tenant_id: TENANT, client: 'native', dsid: t1.device_session_id });
 
-      const rows = (await db.$queryRawUnsafe(
+      const rows = (await q(
         `SELECT token_hash, consumer_type FROM "auth_storage"."RefreshToken"`,
       )) as { token_hash: string; consumer_type: string }[];
       expect(rows.some((r) => r.token_hash === sha(t1.refresh_token) && r.consumer_type === 'sign_native')).toBe(true);
       expect(JSON.stringify(rows)).not.toContain(t1.refresh_token);
-      const issued = await auditRows('identity.session.issued');
+      const issued = auditRows('identity.session.issued');
       expect(issued.some((e) => (e.event_payload as Record<string, unknown>)['device_session_id'] === t1.device_session_id && (e.event_payload as Record<string, unknown>)['client'] === 'native')).toBe(true);
 
       const list = await request(app.getHttpServer())
@@ -286,9 +239,9 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       const reuse = await request(app.getHttpServer()).post('/auth/native/sign/refresh').send({ refresh_token: t1.refresh_token });
       expect(reuse.status).toBe(401);
       expect(reuse.body.error).toMatchObject({ code: 'REFRESH_TOKEN_INVALID', details: { reason: 'reuse_detected' } });
-      const reuseAudit = await auditRows('identity.session.reuse_detected');
+      const reuseAudit = auditRows('identity.session.reuse_detected');
       expect(reuseAudit.some((e) => e.actor_id === USER_A && (e.event_payload as Record<string, unknown>)['client'] === 'native')).toBe(true);
-      const live = (await db.$queryRawUnsafe(
+      const live = (await q(
         `SELECT count(*)::int AS n FROM "auth_storage"."NativeDeviceSession" WHERE user_id = '${USER_A}'::uuid AND revoked_at IS NULL`,
       )) as { n: number }[];
       expect(live[0]!.n).toBe(0);
@@ -310,7 +263,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       const unlisted = await request(app.getHttpServer()).post('/auth/native/sign/token').send({ ...b, redirect_uri: 'https://evil.example/cb' });
       expect(unlisted.status).toBe(400);
       expect(unlisted.body.error.details.reason).toBe('redirect_uri_not_allowed');
-      const ledger = (await db.$queryRawUnsafe(
+      const ledger = (await q(
         `SELECT count(*)::int AS n FROM "auth_storage"."NativeRedeemedCode" WHERE code_hash = '${sha(b.code)}'`,
       )) as { n: number }[];
       expect(ledger[0]!.n).toBe(1);
@@ -323,12 +276,13 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
     });
 
     it('Personal Microsoft is refused (403 TENANT_ACCESS_DENIED idp_not_permitted_for_tenant) and creates no device session', async () => {
-      policy.googleOnly = true;
-      const before = (await db.$queryRawUnsafe(`SELECT count(*)::int AS n FROM "auth_storage"."NativeDeviceSession"`)) as { n: number }[];
+      // A Personal tenant pins Google (Personal Free Launch v1.1 §5): org-service's provider decision.
+      org.seedTenant({ tenant_id: TENANT, identity_provider: 'google', idp_enforced: true });
+      const before = (await q(`SELECT count(*)::int AS n FROM "auth_storage"."NativeDeviceSession"`)) as { n: number }[];
       const res = await request(app.getHttpServer()).post('/auth/native/sign/token').send(body({ ...ALICE, idp: 'microsoft' }));
       expect(res.status).toBe(403);
       expect(res.body.error).toMatchObject({ code: 'TENANT_ACCESS_DENIED', details: { reason: 'idp_not_permitted_for_tenant' } });
-      const after = (await db.$queryRawUnsafe(`SELECT count(*)::int AS n FROM "auth_storage"."NativeDeviceSession"`)) as { n: number }[];
+      const after = (await q(`SELECT count(*)::int AS n FROM "auth_storage"."NativeDeviceSession"`)) as { n: number }[];
       expect(after[0]!.n).toBe(before[0]!.n);
     });
 
@@ -360,11 +314,11 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
 
     it('capability loss at refresh: 401 consumer_not_entitled and the device session is revoked in the database', async () => {
       const a = await token(ALICE);
-      capabilities.delete('sign');
+      org.revokeCapability(TENANT, 'sign');
       const res = await request(app.getHttpServer()).post('/auth/native/sign/refresh').send({ refresh_token: a.refresh_token });
       expect(res.status).toBe(401);
       expect(res.body.error).toMatchObject({ code: 'REFRESH_TOKEN_INVALID', details: { reason: 'consumer_not_entitled' } });
-      const row = (await db.$queryRawUnsafe(
+      const row = (await q(
         `SELECT revoked_at, revoke_reason FROM "auth_storage"."NativeDeviceSession" WHERE id = '${a.device_session_id}'::uuid`,
       )) as { revoked_at: Date | null; revoke_reason: string | null }[];
       expect(row[0]!.revoked_at).not.toBeNull();
