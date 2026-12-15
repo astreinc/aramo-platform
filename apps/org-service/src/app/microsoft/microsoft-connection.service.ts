@@ -3,6 +3,7 @@ import { AramoError } from '@aramo/common';
 import { IdentityAuditService, TenantRepository, type EventType } from '@aramo/identity';
 import {
   ORG_INTEGRATIONS_SCOPE,
+  type OrgMicrosoftConnectionV1,
   type OrgMicrosoftDisconnectResponseV1,
   type OrgMicrosoftRemoveSiteResponseV1,
   type OrgMicrosoftSiteSignInResponseV1,
@@ -514,6 +515,19 @@ export class OrgMicrosoftConnectionService {
   }
 
   // ── POST /internal/org/microsoft/token (R-4) ──
+
+  // ── GET /internal/org/microsoft/connection (Amendment A2-2, caller sign) ──
+
+  /**
+   * The organization's connection as OrgMicrosoftConnectionV1, for a product (Sign) over the signed
+   * internal route — the read sign-service used to make in-process over org_integration. Not gated
+   * by ORG_MICROSOFT_ENABLED (the port never was); 404 not_connected when the tenant has no row.
+   */
+  async connectionForProduct(tenantId: string, requestId: string): Promise<OrgMicrosoftConnectionV1> {
+    const row = (await this.db.microsoftConnection.findUnique({ where: { tenant_id: tenantId }, select: ORG_MICROSOFT_CONNECTION_SELECT })) as OrgMicrosoftConnectionRow | null;
+    if (row === null) throw err('NOT_FOUND', 404, 'Microsoft 365 is not connected for this organization.', requestId, 'not_connected');
+    return toOrgMicrosoftConnectionV1(row);
+  }
 
   async mintToken(tenantId: string, requestId: string): Promise<OrgMicrosoftTokenResponseV1> {
     this.requireEnabled(requestId);

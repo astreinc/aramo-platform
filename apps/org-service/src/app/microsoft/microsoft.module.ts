@@ -15,17 +15,19 @@ import { OrgMicrosoftConnectionController } from './microsoft-connection.control
 import { OrgMicrosoftConnectionService } from './microsoft-connection.service.js';
 import { OrgMicrosoftGraphClient } from './microsoft-graph.client.js';
 import { ORG_MICROSOFT_FETCH, defaultOrgMicrosoftFetch } from './microsoft-http.js';
+import { OrgMicrosoftInternalConnectionController } from './microsoft-internal-connection.controller.js';
 import { OrgMicrosoftInternalTokenController } from './microsoft-internal-token.controller.js';
 import { OrgMicrosoftOAuthStateService } from './microsoft-oauth-state.service.js';
 import { OrgMicrosoftTokenCache } from './microsoft-token-cache.js';
 import { OrgS2sRequestGuard } from './org-service-request.guard.js';
 
 // Aramo-Org-Microsoft-SharePoint-Phase-3-Directive-v1_0-LOCKED Phase 3b — the organization Microsoft
-// 365 connection: 7 tenant-facing routes (6 authenticated + the fixed callback) and the private
-// token endpoint. org_integration is written here only (aramo_org_rw).
+// 365 connection: 7 tenant-facing routes (6 authenticated + the fixed callback), the private token
+// endpoint and (Amendment A2-2) the private connection read for Sign. org_integration is read and
+// written here only (aramo_org_rw, the schema's one role).
 @Module({
   imports: [CommonModule, AuthModule, AuthorizationModule, EntitlementModule, IdentityCoreModule],
-  controllers: [OrgMicrosoftConnectionController, OrgMicrosoftCallbackController, OrgMicrosoftInternalTokenController],
+  controllers: [OrgMicrosoftConnectionController, OrgMicrosoftCallbackController, OrgMicrosoftInternalTokenController, OrgMicrosoftInternalConnectionController],
   providers: [
     OrgIntegrationPrismaService,
     OrgMicrosoftConnectionService,

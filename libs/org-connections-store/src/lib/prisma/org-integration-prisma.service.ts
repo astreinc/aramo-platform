@@ -4,9 +4,8 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '../../../prisma/generated/client/client.js';
 
 // Aramo-Org-Microsoft-SharePoint-Phase-3-Directive-v1_0-LOCKED R-1 / R-4 — the Prisma client of
-// schema `org_integration`. org-service binds it to WRITE (aramo_org_rw); sign-service binds it to
-// READ through OrgMicrosoftReaderV1 (aramo_sign_rw has SELECT only, so a write from Sign fails at
-// the database). Same lazy-validation shape as every per-module PrismaService (identity, settings):
+// schema `org_integration`. org-service binds it (aramo_org_rw, the schema's ONLY role — Amendment
+// A2-3 revoked aramo_sign_rw entirely; Sign reads the connection through org-service's signed route). Same lazy-validation shape as every per-module PrismaService (identity, settings):
 // an inert constructor, DATABASE_URL validated at the first connect, disconnect on shutdown.
 @Injectable()
 export class OrgIntegrationPrismaService extends PrismaClient implements OnModuleDestroy {

@@ -1,6 +1,6 @@
 import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
-import { OrgMicrosoftReaderModule } from '@aramo/org-connections-store';
 import { CommonModule, RequestIdMiddleware } from '@aramo/common';
+import { ORG_MICROSOFT_READER_V1 } from '@aramo/org-connections';
 import {
   DOCUMENT_SEAL_SIGNING_PROVIDER,
   DOCUMENT_SEAL_TIMESTAMP_SOURCE,
@@ -145,6 +145,7 @@ import { SignFeatureGate } from './sign-feature.gate.js';
 import { SignCloudStorageController } from './cloud-storage/cloud-storage.controller.js';
 import { SignCloudSaveBackWorker } from './cloud-storage/cloud-save-back.worker.js';
 import { CloudStorageService } from './cloud-storage/cloud-storage.service.js';
+import { OrgMicrosoftConnectionClient } from './sharepoint/org-microsoft-connection.client.js';
 import { OrgMicrosoftTokenClient } from './sharepoint/org-microsoft-token.client.js';
 import { SignSharePointController } from './sharepoint/sharepoint.controller.js';
 import { SignSharePointFilingWorker } from './sharepoint/sharepoint-filing.worker.js';
@@ -249,9 +250,6 @@ import { StripeConnectPaymentProvider } from './payments/stripe-connect-payment.
 @Module({
   imports: [
     CommonModule,
-    // Org Microsoft SharePoint Phase 3 R-4 — ORG_MICROSOFT_READER_V1: the organization's Microsoft 365
-    // connection read in-process (SELECT-only grant on org_integration).
-    OrgMicrosoftReaderModule,
     // M-A7 §3 — the public privacy request emails its one-time ownership link.
     MailerModule,
     // Multi-Provider directive §B — the plan/subscription allowance authority.
@@ -408,9 +406,13 @@ import { StripeConnectPaymentProvider } from './payments/stripe-connect-payment.
     // SIGN-FREE-PARITY-1 A6 — save signed copies back to the cloud (SIGN_CLOUD_SAVE_BACK_ENABLED=1).
     SignCloudSaveBackWorker,
     // Org Microsoft SharePoint Phase 3 R-7 — the organization's SharePoint filing and picker source.
-    // The organization connection is read through ORG_MICROSOFT_READER_V1 (OrgMicrosoftReaderModule).
+    // Amendment A2-2 (LOCKED) — the organization connection is read through ORG_MICROSOFT_READER_V1,
+    // bound to org-service's signed route GET /internal/org/microsoft/connection
+    // (OrgMicrosoftConnectionClient, aramo-org-s2s-v2 caller sign); Sign never reads org_integration.
     SignSharePointRepository,
     OrgMicrosoftTokenClient,
+    OrgMicrosoftConnectionClient,
+    { provide: ORG_MICROSOFT_READER_V1, useExisting: OrgMicrosoftConnectionClient },
     SignSharePointService,
     SignSharePointFilingWorker,
     // M-A13 R-4 — Word to PDF conversion (dark unless SIGN_WORD_CONVERSION_ENABLED=1 + SIGN_WORD_CONVERTER_URL).
@@ -449,10 +451,10 @@ import { StripeConnectPaymentProvider } from './payments/stripe-connect-payment.
     // list + the ONE approved-template contract), the organization-branding contract (org-service),
     // and Sign's own fill-in behind DOCUMENT_TEMPLATES_PORT.
     { provide: DOCUMENT_TEMPLATES_CONTRACT, useClass: DocumentTemplatesHttpAdapter },
-    { provide: ORG_BRANDING_READER, useFactory: (): OrgBrandingReader => new OrgBrandingHttpClient() },
+    { provide: ORG_BRANDING_READER, useFactory: (): OrgBrandingReader => new OrgBrandingHttpClient('sign') },
     // Documents Amendment A3 (LOCKED) A3-9 / D-8 — the Personal workspace label's display name comes from
-    // org-service's user display-name operation (same contract family, aramo-org-s2s-v1).
-    { provide: ORG_USER_DISPLAY_NAME_READER, useFactory: (): OrgUserDisplayNameReader => new OrgUserDisplayNameHttpClient() },
+    // org-service's user display-name operation (same contract family, aramo-org-s2s-v2).
+    { provide: ORG_USER_DISPLAY_NAME_READER, useFactory: (): OrgUserDisplayNameReader => new OrgUserDisplayNameHttpClient('sign') },
     { provide: DOCUMENT_TEMPLATES_PORT, useClass: SignTemplateFillService },
     SenderTemplatesService,
     { provide: DOCUMENT_TEMPLATE_STUDIO_PORT, useClass: DocumentTemplateStudioHttpAdapter },

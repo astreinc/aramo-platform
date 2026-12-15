@@ -1,4 +1,4 @@
-import { describe, expect, expectTypeOf, it, vi } from 'vitest';
+import { describe, expect, expectTypeOf, it } from 'vitest';
 import {
   ORG_MICROSOFT_READER_V1,
   type OrgMicrosoftConnectionV1,
@@ -6,18 +6,12 @@ import {
   type OrgSharePointSiteV1,
 } from '@aramo/org-connections';
 
-import {
-  OrgMicrosoftReaderV1Impl,
-  toOrgMicrosoftConnectionV1,
-  type OrgMicrosoftConnectionRow,
-  type OrgMicrosoftReadClient,
-} from '../index.js';
+import * as store from '../index.js';
+import { ORG_MICROSOFT_CONNECTION_SELECT, toOrgMicrosoftConnectionV1, type OrgMicrosoftConnectionRow } from '../index.js';
 
 // Aramo-Org-Microsoft-SharePoint-Phase-3-Directive-v1_0-LOCKED R-4 / §3 "OrgMicrosoftReader.v1 shape
 // test" — FREEZES v1. A failure here means v1 changed: never edit this file to make it pass; add a
 // v2 port beside v1 instead.
-
-const T = '01900000-0000-7000-8000-0000000000aa';
 
 const ROW: OrgMicrosoftConnectionRow = {
   status: 'CONNECTED',
@@ -29,19 +23,6 @@ const ROW: OrgMicrosoftConnectionRow = {
     { site_id: 'contoso.sharepoint.com,3,4', site_url: 'https://contoso.sharepoint.com/sites/hr', display_name: 'HR', granted_at: new Date('2026-12-14T11:00:00Z'), revoked_at: new Date('2026-12-14T12:00:00Z') },
   ],
 };
-
-function client(row: OrgMicrosoftConnectionRow | null): OrgMicrosoftReadClient & { calls: unknown[] } {
-  const calls: unknown[] = [];
-  return {
-    calls,
-    microsoftConnection: {
-      findUnique: vi.fn(async (args: unknown) => {
-        calls.push(args);
-        return row;
-      }),
-    },
-  };
-}
 
 describe('OrgMicrosoftReader v1 — frozen shape', () => {
   it('the connection keys are exactly v1 (sorted)', () => {
@@ -101,28 +82,23 @@ describe('OrgMicrosoftReader v1 — frozen shape', () => {
   });
 });
 
-describe('OrgMicrosoftReaderV1Impl — read-only, tenant-keyed', () => {
-  it('reads by tenant_id with one findUnique and maps to v1', async () => {
-    const c = client(ROW);
-    const reader = new OrgMicrosoftReaderV1Impl(c);
-    const v1 = await reader.connection(T);
-    expect(v1?.status).toBe('CONNECTED');
-    expect(c.calls).toHaveLength(1);
-    expect((c.calls[0] as { where: unknown }).where).toEqual({ tenant_id: T });
+// Phase 3 Amendment A2-2 (LOCKED) — the in-process reader is gone: Sign reads through org-service's
+// signed route. This library keeps only the Prisma client and the v1 mapping org-service uses.
+describe('the store keeps no in-process reader (Amendment A2-2)', () => {
+  it('exports no reader implementation or module', () => {
+    expect(Object.keys(store).sort()).toEqual(['ORG_MICROSOFT_CONNECTION_SELECT', 'OrgIntegrationPrismaService', 'toOrgMicrosoftConnectionV1']);
   });
 
-  it('null when the tenant has no connection', async () => {
-    expect(await new OrgMicrosoftReaderV1Impl(client(null)).connection(T)).toBeNull();
-  });
-
-  it('a non-UUID tenant id reads nothing', async () => {
-    const c = client(ROW);
-    expect(await new OrgMicrosoftReaderV1Impl(c).connection('not-a-uuid')).toBeNull();
-    expect(c.calls).toHaveLength(0);
-  });
-
-  it('the client surface it needs has no write method', () => {
-    const keys = Object.keys(client(ROW).microsoftConnection);
-    expect(keys).toEqual(['findUnique']);
+  it('the v1 select reads exactly the stored fields the mapping needs (sites in grant order)', () => {
+    expect(ORG_MICROSOFT_CONNECTION_SELECT).toEqual({
+      status: true,
+      ms_tenant_id: true,
+      sign_enabled: true,
+      ats_enabled: true,
+      sites: {
+        select: { site_id: true, site_url: true, display_name: true, granted_at: true, revoked_at: true },
+        orderBy: [{ granted_at: 'asc' }, { site_id: 'asc' }],
+      },
+    });
   });
 });
