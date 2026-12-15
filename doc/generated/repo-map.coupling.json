@@ -293,6 +293,16 @@
       "to": "doc/runbooks/talent-rtbf-erasure.md"
     },
     {
+      "from": "apps/ats-service/src/tenant-reset/tenant-reset-env.ts",
+      "status": "production",
+      "to": "doc/runbooks/RELEASE-box.md"
+    },
+    {
+      "from": "apps/ats-service/src/tenant-reset/tenant-reset.command.ts",
+      "status": "production",
+      "to": "doc/runbooks/RELEASE-box.md"
+    },
+    {
       "excludedBy": "src/tests/**/*",
       "from": "apps/ats-service/src/tests/a1-no-direct-template-branding-reads.guard.spec.ts",
       "status": "excluded",
@@ -12105,6 +12115,11 @@
       "from": "ci/config/api-surface-manifest.json",
       "status": "unscoped",
       "to": "apps/org-service/src/app/directory/org-identity-reads.controller.ts"
+    },
+    {
+      "from": "ci/config/api-surface-manifest.json",
+      "status": "unscoped",
+      "to": "apps/org-service/src/app/entitlement/org-tenant-capabilities.controller.ts"
     },
     {
       "from": "ci/config/api-surface-manifest.json",
