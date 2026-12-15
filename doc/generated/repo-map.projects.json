@@ -8833,6 +8833,12 @@
       { "project": "auth-service", "status": "production" },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "libs/auth-storage/src/tests/auth-hardening-d2-reconcile.integration.spec.ts",
+        "project": "auth-storage",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "libs/auth-storage/src/tests/d7b-sign-in-links-move.integration.spec.ts",
         "project": "auth-storage",
         "status": "excluded"
@@ -8852,6 +8858,12 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "libs/auth-storage/src/tests/refresh-token.integration.spec.ts",
+        "project": "auth-storage",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/auth-storage/src/tests/sign-in-link.repository.integration.spec.ts",
         "project": "auth-storage",
         "status": "excluded"
       },

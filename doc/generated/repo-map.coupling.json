@@ -32256,6 +32256,12 @@
       "excludedBy": "src/tests/**/*",
       "from": "libs/identity/src/tests/identity.integration.spec.ts",
       "status": "excluded",
+      "to": "libs/auth-storage/src/tests/sign-in-link.repository.integration.spec.ts"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "libs/identity/src/tests/identity.integration.spec.ts",
+      "status": "excluded",
       "to": "libs/consent/src/tests/consent.integration.spec.ts"
     },
     {
