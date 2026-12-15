@@ -2,10 +2,12 @@ import { randomBytes } from 'node:crypto';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PrivacyRequestRecord } from '@aramo/identity';
+import { orgPrivacyFrom } from '@aramo/org-connections';
 
 import { SignPrivacyExecutionService } from '../app/privacy/sign-privacy-execution.service.js';
 import { SignPrivacyExecutionWorker } from '../app/privacy/sign-privacy-execution.worker.js';
 import { PrivacyWebBudget, SignPrivacyRequestService } from '../app/privacy/sign-privacy-request.service.js';
+
 
 // PRIV-ADMIN-1 (LOCKED) §1.2 — the Sign service side:
 //   OD-3  the Business-member path keeps the member's Sign roles (access removal is the
@@ -16,6 +18,9 @@ import { PrivacyWebBudget, SignPrivacyRequestService } from '../app/privacy/sign
 //   OD-13 stored_objects_deleted counts only objects actually deleted; unreadable session
 //         counts stay null.
 // Every test pins NOW and injects the same NOW into the code under test.
+// D-7(b) D-8 — the record and subject calls go through org-service's privacy commands; the doubles
+// answer them in-process (helpers/org-privacy-from.ts), so the record calls are asserted as before
+// (without `now`: org-service stamps its own time).
 
 const FLAG = 'SIGN_PRIVACY_DELETION_EXECUTION_ENABLED';
 const NOW = new Date('2026-11-27T10:00:00.000Z');
@@ -73,35 +78,20 @@ function execution(opts: { req?: PrivacyRequestRecord; ctx?: unknown; sessions?:
   const notifications = { purgeOwner: vi.fn(async () => ({ push_devices_deleted: 0 })) };
   const signatures = { removeAllForUser: vi.fn(async () => 2) };
   const contacts = { removeAllForUser: vi.fn(async () => 1) };
-  const inspector = {
-    inspect: vi.fn(async () => ({
-      legal_hold: false,
-      retire_identity: false,
-      dependencies: ['A_OTHER_PRODUCT'],
-      may_close_tenant: false,
-      a_other_products: ['ats'],
-      b_other_memberships: 0,
-      c_shared_identity_users: 0,
-      d_platform_roles: [],
-      e_cognito: { status: 'clear', pool: 'ok', subject_found: true, linked_providers: 0, other_users_same_email: 0 },
-      f_legal_hold: { tenant: false, document_artifacts: 0 },
-      g_preserved: { agreements_awaiting_user: 0, agreements_sent_open: 0, completed_agreements: 0, signed_signer_records: 0 },
-      cognito_sub: 's1',
-    })),
-  };
+  // The org part of the inspection: another product (a) → the retain path.
+  const dependencies = async () => ({ a_other_products: ['ats'], b_other_memberships: 0, c_shared_identity_users: 0, d_platform_roles: [], tenant_legal_hold: false, cognito_sub: 's1' });
+  Object.assign(sign, { preservedCounts: vi.fn(async () => ({ agreements_awaiting_user: 0, agreements_sent_open: 0, completed_agreements: 0, signed_signer_records: 0 })) });
+  const idp = { lookup: vi.fn(async () => ({ status: 'ok', subject_found: true, linked_providers: 0, other_users_same_email: 0 })), retire: vi.fn() };
   const risk = { riskStateOf: vi.fn(async () => ({ state: 'closed' })), close: vi.fn() };
   const svc = new SignPrivacyExecutionService(
-    requests as never,
-    subjects as never,
-    {} as never,
+    orgPrivacyFrom({ requests: requests as never, subjects: subjects as never, dependencies }),
     risk as never,
     sign as never,
     drafts as never,
     notifications as never,
     signatures as never,
     contacts as never,
-    inspector as never,
-    {} as never,
+    idp as never,
     opts.storage as never,
   );
   return { svc, requests, subjects, sign, drafts };
@@ -161,8 +151,8 @@ describe('PRIV-ADMIN-1 — Sign privacy execution', () => {
     const boom = Object.assign(new Error('x'), { name: 'StorageOutage' });
     const { svc, requests } = execution({ failWith: boom, attempts: 4 });
     await expect(svc.execute('r1', NOW)).rejects.toBe(boom);
-    expect(requests.recordEvent).toHaveBeenCalledWith('r1', 'EXECUTION_FAILED', { actor_type: 'SYSTEM', actor_id: null }, { error: 'StorageOutage' }, NOW, { touch: true });
-    expect(requests.recordEvent).not.toHaveBeenCalledWith('r1', 'EXECUTION_GAVE_UP', expect.anything(), expect.anything(), expect.anything());
+    expect(requests.recordEvent).toHaveBeenCalledWith('r1', 'EXECUTION_FAILED', { actor_type: 'SYSTEM', actor_id: null }, { error: 'StorageOutage' }, { touch: true });
+    expect(requests.recordEvent).not.toHaveBeenCalledWith('r1', 'EXECUTION_GAVE_UP', expect.anything(), expect.anything());
     expect(requests.transition).not.toHaveBeenCalled();
   });
 
@@ -170,8 +160,8 @@ describe('PRIV-ADMIN-1 — Sign privacy execution', () => {
     const boom = Object.assign(new Error('x'), { name: 'StorageOutage' });
     const { svc, requests } = execution({ failWith: boom, attempts: 5 });
     await expect(svc.execute('r1', NOW)).rejects.toBe(boom);
-    expect(requests.recordEvent).toHaveBeenCalledWith('r1', 'EXECUTION_GAVE_UP', { actor_type: 'SYSTEM', actor_id: null }, { attempts: 5, last_error: 'StorageOutage' }, NOW);
-    expect(requests.transition).toHaveBeenCalledWith('r1', 'DATA_INVENTORY', { actor_type: 'SYSTEM', actor_id: null }, { now: NOW, from: ['EXECUTING'], payload: { returned_because: 'EXECUTION_GAVE_UP' } });
+    expect(requests.recordEvent).toHaveBeenCalledWith('r1', 'EXECUTION_GAVE_UP', { actor_type: 'SYSTEM', actor_id: null }, { attempts: 5, last_error: 'StorageOutage' });
+    expect(requests.transition).toHaveBeenCalledWith('r1', 'DATA_INVENTORY', { actor_type: 'SYSTEM', actor_id: null }, { payload: { returned_because: 'EXECUTION_GAVE_UP' }, from: ['EXECUTING'] });
   });
 });
 
@@ -189,7 +179,7 @@ describe('PRIV-ADMIN-1 — Sign privacy execution worker (OD-4)', () => {
       executionAttempts: vi.fn(async (ids: string[]) => new Map(ids.map((id) => [id, { attempts: attempts[id]?.attempts ?? 0, last_failure_at: attempts[id]?.last_failure_at ?? null, last_error: null }]))),
     };
     const execute = vi.fn(async () => ({ status: 'completed' }));
-    const w = new SignPrivacyExecutionWorker(requests as never, { execute } as never);
+    const w = new SignPrivacyExecutionWorker(orgPrivacyFrom({ requests: requests as never }), { execute } as never);
     return { w, requests, execute };
   }
 
@@ -251,7 +241,7 @@ describe('PRIV-ADMIN-1 — web Business deletion is auto-referred on verify (OD-
     };
     const subjects = { findAccountByEmail: vi.fn(async () => (ctx === null ? null : { user_id: 'u1', tenant_id: 't1' })), context: vi.fn(async () => ctx) };
     const sign = { inventory: vi.fn(async () => ({ saved_signatures: 0 })) };
-    const svc = new SignPrivacyRequestService(requests as never, subjects as never, {} as never, sign as never, {} as never, new PrivacyWebBudget(), {} as never);
+    const svc = new SignPrivacyRequestService(orgPrivacyFrom({ requests: requests as never, subjects: subjects as never }), {} as never, sign as never, {} as never, new PrivacyWebBudget(), {} as never);
     return { svc, requests };
   }
 
@@ -261,7 +251,6 @@ describe('PRIV-ADMIN-1 — web Business deletion is auto-referred on verify (OD-
     expect(out).toMatchObject({ status: 'REFERRED_TO_ORGANIZATION', subject_kind: 'BUSINESS_MEMBER', referred_to_organization: true });
     expect(requests.transition.mock.calls.map((c) => c[1])).toEqual(['IDENTITY_VALIDATED', 'DATA_INVENTORY', 'REFERRED_TO_ORGANIZATION']);
     expect(requests.transition).toHaveBeenLastCalledWith('r1', 'REFERRED_TO_ORGANIZATION', { actor_type: 'SYSTEM', actor_id: null }, {
-      now: NOW,
       patch: { referred_tenant_id: 't1' },
       payload: { referral: 'organization_documents', aramo_fallback: true },
     });

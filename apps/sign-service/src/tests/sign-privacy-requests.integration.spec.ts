@@ -374,7 +374,10 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('sign-service — 
     // Counts only: no email, name or token anywhere in the evidence or the events.
     const evidence = JSON.stringify(r['completion_evidence']) + JSON.stringify(await q(`SELECT payload FROM identity."PrivacyRequestEvent" WHERE request_id=$1`, [r['id']]));
     expect(evidence).not.toContain(p.email);
-    expect((await events(res.body.reference)).map((e) => e.to_status)).toEqual(['RECEIVED', 'IDENTITY_VALIDATED', 'DATA_INVENTORY', 'EXECUTING', 'COMPLETED']);
+    // D-7(b) H1 — Sign reports its own data deleted (SIGN_DATA_DELETED, recorded while EXECUTING) before
+    // org-service closes the tenant and retires the account.
+    expect((await events(res.body.reference)).map((e) => e.to_status)).toEqual(['RECEIVED', 'IDENTITY_VALIDATED', 'DATA_INVENTORY', 'EXECUTING', 'EXECUTING', 'COMPLETED']);
+    expect((await events(res.body.reference)).map((e) => e.event_type)).toContain('SIGN_DATA_DELETED');
   });
 
   // M-A8 / M-A9 Lead ruling 3 (2026-11-03): populated drafts, saved signatures and contacts are

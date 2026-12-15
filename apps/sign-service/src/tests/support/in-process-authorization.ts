@@ -2,6 +2,7 @@ import {
   withInProcessEffectiveAuthorization,
   withInProcessOrgIdentityCommands,
   withInProcessOrgIdentityDirectory,
+  withInProcessOrgPrivacy,
   type InProcessAuthorizationOverridable,
 } from '@aramo/identity';
 
@@ -18,9 +19,15 @@ import { SIGN_CURRENT_AUTHORIZATION } from '../../app/integrations/user-grant-to
 //
 // D-7(b) S3a (R-4) — and ORG_IDENTITY_COMMANDS (roles/replace, the Sign custom roles) with the in-process
 // owner commands org-service's command controllers call (OrgIdentityCommandsService), as caller `sign`.
+//
+// D-7(b) D-8 + H1 — and ORG_PRIVACY_REQUESTS (privacy records, subject, retirement) with the in-process
+// OrgPrivacyService org-service's privacy controller calls, as caller `sign`.
 export function withSignInProcessAuthorization<B extends InProcessAuthorizationOverridable<B>>(builder: B): B {
-  return withInProcessOrgIdentityCommands(
-    withInProcessOrgIdentityDirectory(withInProcessEffectiveAuthorization(builder, { portalScopes: [], scopeCacheTtlSeconds: 300 }, [SIGN_CURRENT_AUTHORIZATION])),
+  return withInProcessOrgPrivacy(
+    withInProcessOrgIdentityCommands(
+      withInProcessOrgIdentityDirectory(withInProcessEffectiveAuthorization(builder, { portalScopes: [], scopeCacheTtlSeconds: 300 }, [SIGN_CURRENT_AUTHORIZATION])),
+      'sign',
+    ),
     'sign',
   );
 }

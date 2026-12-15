@@ -5,12 +5,15 @@ import type { TenantDto } from '@aramo/identity-contracts';
 import {
   ORG_IDENTITY_COMMANDS,
   ORG_IDENTITY_DIRECTORY,
+  ORG_PRIVACY_REQUESTS,
   ORG_UUID_RE,
   OrgIdentityCommandsHttpClient,
   OrgIdentityDirectoryHttpClient,
+  OrgPrivacyRequestsHttpClient,
   type OrgCommandRefusal,
   type OrgIdentityCommands,
   type OrgIdentityDirectory,
+  type OrgPrivacyRequests,
   type OrgTenantV1,
 } from '@aramo/org-connections';
 
@@ -74,8 +77,21 @@ export function signOrgCommandRefused(refusal: OrgCommandRefusal, requestId: str
           onFailure: (what, reason) => new Logger('AuthSignInLinks').warn(`${what} failed (fail closed): ${reason}`),
         }),
     },
+    {
+      // D-7(b) D-8 + PO ruling H1 — the privacy-request records and the privacy subject are org-service's:
+      // Aramo Sign's privacy flows run through its signed privacy commands (as `sign`, fail closed; a
+      // refusal — 404 / 409 / 403 — re-raised unchanged).
+      provide: ORG_PRIVACY_REQUESTS,
+      useFactory: (): OrgPrivacyRequests =>
+        new OrgPrivacyRequestsHttpClient({
+          caller: 'sign',
+          unavailable: signOrgDirectoryUnavailable,
+          refused: signOrgCommandRefused,
+          onFailure: (what, reason) => new Logger('OrgPrivacyRequests').warn(`organization ${what} failed (fail closed): ${reason}`),
+        }),
+    },
   ],
-  exports: [ORG_IDENTITY_DIRECTORY, ORG_IDENTITY_COMMANDS, AUTH_SIGN_IN_LINKS],
+  exports: [ORG_IDENTITY_DIRECTORY, ORG_IDENTITY_COMMANDS, AUTH_SIGN_IN_LINKS, ORG_PRIVACY_REQUESTS],
 })
 export class SignOrgDirectoryModule {}
 

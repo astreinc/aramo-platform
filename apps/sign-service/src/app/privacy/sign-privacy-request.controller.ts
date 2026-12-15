@@ -29,8 +29,8 @@ export class SignPrivacyRequestController {
 
   @Get()
   @MeBoundary()
-  list(@AuthContext() auth: AuthContextType): Promise<{ items: SignPrivacyRequestView[] }> {
-    return this.privacy.listMine(auth);
+  list(@AuthContext() auth: AuthContextType, @RequestId() requestId: string): Promise<{ items: SignPrivacyRequestView[] }> {
+    return this.privacy.listMine(auth, requestId);
   }
 
   @Post()

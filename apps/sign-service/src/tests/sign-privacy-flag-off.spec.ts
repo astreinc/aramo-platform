@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { type PrivacyRequestService } from '@aramo/identity';
+import type { OrgPrivacyRequests } from '@aramo/org-connections';
 import {
   CognitoIdentityRetirement,
   NotConfiguredIdentityRetirement,
@@ -22,13 +22,13 @@ describe('privacy deletion execution — staged OFF by default (M-A7 §3.2)', ()
 
   it('the worker is not scheduled and a tick reads nothing', async () => {
     delete process.env[FLAG];
-    const requests = { listExecuting: vi.fn() } as unknown as PrivacyRequestService;
+    const requests = { list: vi.fn() };
     const execution = { execute: vi.fn() } as unknown as SignPrivacyExecutionService;
-    const w = new SignPrivacyExecutionWorker(requests, execution);
+    const w = new SignPrivacyExecutionWorker(requests as unknown as OrgPrivacyRequests, execution);
     w.onApplicationBootstrap();
     expect(w.scheduled).toBe(false);
     expect(await w.tick()).toBe(0);
-    expect(requests.listExecuting).not.toHaveBeenCalled();
+    expect(requests.list).not.toHaveBeenCalled();
     expect(execution.execute).not.toHaveBeenCalled();
   });
 
@@ -36,22 +36,10 @@ describe('privacy deletion execution — staged OFF by default (M-A7 §3.2)', ()
     for (const v of [undefined, '0', 'true', 'yes']) {
       if (v === undefined) delete process.env[FLAG];
       else process.env[FLAG] = v;
-      const findById = vi.fn();
-      const svc = new SignPrivacyExecutionService(
-        { findById } as never,
-        {} as never,
-        {} as never,
-        {} as never,
-        {} as never,
-        {} as never,
-        {} as never,
-        {} as never,
-        {} as never,
-        {} as never,
-        {} as never,
-      );
+      const find = vi.fn();
+      const svc = new SignPrivacyExecutionService({ find } as never, {} as never, {} as never, {} as never, {} as never, {} as never, {} as never, {} as never);
       expect(await svc.execute('r1')).toEqual({ status: 'skipped', reason: 'execution_disabled' });
-      expect(findById).not.toHaveBeenCalled();
+      expect(find).not.toHaveBeenCalled();
     }
   });
 

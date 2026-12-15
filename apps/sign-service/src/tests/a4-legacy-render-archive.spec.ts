@@ -4,11 +4,13 @@ import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PrivacyRequestRecord } from '@aramo/identity';
 import { SignTalentErasureRepository } from '@aramo/sign';
+import { orgPrivacyFrom } from '@aramo/org-connections';
 
 import { isSignBucketKey, isSignLegacyRenderKey, isSignSourceKey, signLegacyRenderKey } from '../app/custody/sign-artifact-storage.config.js';
 import { EsignObjectStorageDocumentAdapter } from '../app/esign-object-storage-document.adapter.js';
 import { SignPrivacyExecutionService } from '../app/privacy/sign-privacy-execution.service.js';
 import { SignPurgeService } from '../app/retention/sign-purge.service.js';
+
 
 import { FakeSignS3, fakeStore } from './fixtures/fake-sign-s3.js';
 
@@ -80,22 +82,10 @@ function execution(opts: { ctx: unknown; storage?: unknown; keys?: string[]; ord
     executionAttempts: vi.fn(async () => new Map([['r1', { attempts: 1, last_failure_at: NOW, last_error: 'E' }]])),
   };
   const sign = { revokeSignSessions: vi.fn(async () => ({ device_sessions_revoked: 0, refresh_tokens_revoked: 0 })), removeRecipientBindings: vi.fn(async () => 0), draftEnvelopeIds: vi.fn(async () => []) };
-  const inspector = {
-    inspect: vi.fn(async () => ({
-      legal_hold: false,
-      retire_identity: false,
-      dependencies: ['A_OTHER_PRODUCT'],
-      may_close_tenant: false,
-      a_other_products: ['ats'],
-      b_other_memberships: 0,
-      c_shared_identity_users: 0,
-      d_platform_roles: [],
-      e_cognito: { status: 'clear', pool: 'ok', subject_found: true, linked_providers: 0, other_users_same_email: 0 },
-      f_legal_hold: { tenant: false, document_artifacts: 0 },
-      g_preserved: { agreements_awaiting_user: 0, agreements_sent_open: 0, completed_agreements: 0, signed_signer_records: 0 },
-      cognito_sub: 's1',
-    })),
-  };
+  // D-7(b) D-8 — the org part of the inspection (another product → the retain path), the pool, Sign's (g).
+  const dependencies = async () => ({ a_other_products: ['ats'], b_other_memberships: 0, c_shared_identity_users: 0, d_platform_roles: [], tenant_legal_hold: false, cognito_sub: 's1' });
+  Object.assign(sign, { preservedCounts: vi.fn(async () => ({ agreements_awaiting_user: 0, agreements_sent_open: 0, completed_agreements: 0, signed_signer_records: 0 })) });
+  const idp = { lookup: vi.fn(async () => ({ status: 'ok', subject_found: true, linked_providers: 0, other_users_same_email: 0 })), retire: vi.fn() };
   const legacyRenders = {
     unenvelopedObjectKeys: vi.fn(async (tenant_id: string) => {
       order.push(`keys:${tenant_id}`);
@@ -107,17 +97,14 @@ function execution(opts: { ctx: unknown; storage?: unknown; keys?: string[]; ord
     }),
   };
   const svc = new SignPrivacyExecutionService(
-    requests as never,
-    { context: vi.fn(async () => opts.ctx) } as never,
-    {} as never,
+    orgPrivacyFrom({ requests: requests as never, subjects: { context: vi.fn(async () => opts.ctx) } as never, dependencies }),
     { riskStateOf: vi.fn(async () => ({ state: 'closed' })), close: vi.fn() } as never,
     sign as never,
     { deleteDraft: vi.fn() } as never,
     { purgeOwner: vi.fn(async () => ({})) } as never,
     { removeAllForUser: vi.fn(async () => 0) } as never,
     { removeAllForUser: vi.fn(async () => 0) } as never,
-    inspector as never,
-    {} as never,
+    idp as never,
     opts.storage as never,
     undefined,
     undefined,
