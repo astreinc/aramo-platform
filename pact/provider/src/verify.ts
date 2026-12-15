@@ -30,6 +30,13 @@ import {
 import { AuthServiceModule, SIGN_IN_LINK_STORE, type SignInLinkStore } from '@aramo/auth-service';
 import { ORG_SIGN_IN_DIRECTORY, type OrgSignInDirectory } from '@aramo/org-connections';
 import {
+  AUTH_S2S_CALLER_HEADER,
+  AUTH_S2S_SIGNATURE_HEADER,
+  AUTH_S2S_TIMESTAMP_HEADER,
+  signAuthServiceRequest,
+  type AuthS2sCaller,
+} from '@aramo/auth-connections';
+import {
   CognitoVerifierService,
   JwtIssuerService,
   NATIVE_CODE_EXCHANGE,
@@ -177,6 +184,26 @@ const SIGN_MOBILE_PACT_FILE = resolve(
   'pact/pacts/sign-mobile-aramo-auth-service.json',
 );
 
+// Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED S3b (PO ruling H1) — consumers
+// org-service (POST sign-in-links/remove, sign-in-links/facts) and sign-service (GET sign-in-links/idps)
+// from pact/consumers/auth-sign-in-links, each its own pact file, verified by THIS provider and
+// counted separately. RETURNED SHAPES REGISTERED HERE (engineering law: a new route's returned shape
+// is registered with its provider verifier): AuthSignInLinksRemovedV1 { user_id, external_identities,
+// external_identity_idps, pending_links } · AuthSignInLinkFactsV1 { user_id, cognito_sub, links,
+// shared_identity_users } · AuthSignInIdpsV1 { user_id, idps[] } — from the identity migrations
+// listed above (no new migration). The link store is the stubbed SIGN_IN_LINK_STORE below (its DB
+// behaviour is covered by libs/identity d7b-sign-in-link-retirement.integration.spec.ts); the STRICT
+// production AuthS2sRequestGuard (route caller lists) verifies the re-signed requests.
+const ORG_SERVICE_AUTH_PACT_FILE = resolve(ROOT, 'pact/pacts/org-service-aramo-auth-service.json');
+const SIGN_SERVICE_AUTH_PACT_FILE = resolve(ROOT, 'pact/pacts/sign-service-aramo-auth-service.json');
+// The user the auth-sign-in-links consumer names (AUTH_SIGN_IN_LINKS_PACT_IDS).
+const LINKS_PACT_USER_ID = '00000000-0000-7000-8000-0a5100000001';
+// TEST-ONLY aramo-auth-s2s-v1 keys, one per caller.
+const PACT_AUTH_S2S_KEYS: Readonly<Record<AuthS2sCaller, string>> = {
+  org: 'pact-test-auth-s2s-key-org',
+  sign: 'pact-test-auth-s2s-key-sign',
+};
+
 function splitDdl(sql: string): string[] {
   return sql.replace(/--[^\n]*$/gm, '').split(/;\s*\n/);
 }
@@ -243,7 +270,11 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
         AUTH_COGNITO_ISSUER: process.env['AUTH_COGNITO_ISSUER'],
         SIGN_NATIVE_COGNITO_CLIENT_ID: process.env['SIGN_NATIVE_COGNITO_CLIENT_ID'],
         SIGN_NATIVE_REDIRECT_URIS: process.env['SIGN_NATIVE_REDIRECT_URIS'],
+        AUTH_S2S_KEY_ORG: process.env['AUTH_S2S_KEY_ORG'],
+        AUTH_S2S_KEY_SIGN: process.env['AUTH_S2S_KEY_SIGN'],
       };
+      process.env['AUTH_S2S_KEY_ORG'] = PACT_AUTH_S2S_KEYS.org;
+      process.env['AUTH_S2S_KEY_SIGN'] = PACT_AUTH_S2S_KEYS.sign;
       process.env['DATABASE_URL'] = url;
       // M-A1 — the native app client (fake Cognito; the default redirect allow-list).
       process.env['SIGN_NATIVE_COGNITO_CLIENT_ID'] = PACT_NATIVE_CLIENT_ID;
@@ -384,8 +415,17 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
           link: async () => ({ id: 'pact-link' }),
           recordLinkIdp: async () => undefined,
           recordReturningLinkIdp: async () => false,
-          recordedIdps: async () => [],
+          // S3b — the auth-sign-in-links consumer's user has one recorded Google link; everyone else none.
+          recordedIdps: async (user_id: string) => (user_id === LINKS_PACT_USER_ID ? ['google'] : []),
           hasUnrecordedLink: async () => false,
+          removeAllForUser: async (user_id: string) =>
+            user_id === LINKS_PACT_USER_ID
+              ? { external_identities: 1, external_identity_idps: 1, pending_links: 0 }
+              : { external_identities: 0, external_identity_idps: 0, pending_links: 0 },
+          retirementFacts: async (user_id: string) =>
+            user_id === LINKS_PACT_USER_ID
+              ? { cognito_sub: 'pact-cognito-sub', links: 1, shared_identity_users: 0 }
+              : { cognito_sub: null, links: 0, shared_identity_users: 0 },
         } satisfies SignInLinkStore)
         // M-A1 — the sign-mobile pact. Cognito is a fake behind the exchange port;
         // the ID token is checked by the real verifier against the fake's local
@@ -527,5 +567,46 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
       },
       120_000,
     );
+    // D-7(b) S3b (PO ruling H1) — the auth-sign-in-links consumers (org-service, sign-service), each
+    // its own pact file. The recorded aramo-auth-s2s-v1 signature is dynamic: the request filter
+    // re-signs caller + method + path + query (body_sha256 stays the recorded, deterministic digest)
+    // with the TEST-ONLY key of the declared caller; an unknown caller is left as recorded (refused).
+    const authS2sResign = (req: Request, _res: Response, next: NextFunction): void => {
+      const declared = req.headers[AUTH_S2S_CALLER_HEADER];
+      if (req.headers[AUTH_S2S_SIGNATURE_HEADER] !== undefined && (declared === 'org' || declared === 'sign')) {
+        const resigned = signAuthServiceRequest({
+          method: req.method,
+          url: `http://pact-provider${req.url}`,
+          caller: declared,
+          secret: PACT_AUTH_S2S_KEYS[declared],
+          nowSec: Math.floor(Date.now() / 1000),
+        });
+        req.headers[AUTH_S2S_TIMESTAMP_HEADER] = resigned[AUTH_S2S_TIMESTAMP_HEADER];
+        req.headers[AUTH_S2S_SIGNATURE_HEADER] = resigned[AUTH_S2S_SIGNATURE_HEADER];
+      }
+      next();
+    };
+    for (const [name, file] of [
+      ['org-service', ORG_SERVICE_AUTH_PACT_FILE],
+      ['sign-service', SIGN_SERVICE_AUTH_PACT_FILE],
+    ] as const) {
+      it(
+        `verifies all interactions from pact/pacts/${name}-aramo-auth-service.json`,
+        async () => {
+          const verifier = new Verifier({
+            providerBaseUrl: `http://127.0.0.1:${port}`,
+            pactUrls: [file],
+            logLevel: 'warn',
+            stateHandlers: {
+              // The stubbed link store answers for the consumer's user; nothing to seed.
+              'a user with sign-in links exists': async () => undefined,
+            },
+            requestFilter: authS2sResign,
+          });
+          await verifier.verifyProvider();
+        },
+        120_000,
+      );
+    }
   },
 );
