@@ -84,8 +84,10 @@ describe('platform-admin → org platform command contracts (R-4)', () => {
       tenant_id: IDS.tenant,
       to: 'SUSPENDED',
       actor_user_id: IDS.operator,
-      reason_code: null,
-      reason_text: null,
+      // The console's suspend action always carries a reason (SuspendTenantDto: reasonCode + reasonText);
+      // org-service refuses a suspension without both (tenant.service.ts requireReason, 422).
+      reason_code: 'policy_violation',
+      reason_text: 'Repeated abuse reports',
       retention_policy_code: null,
       close_at: null,
       request_id: 'pact-tenant-suspend',
