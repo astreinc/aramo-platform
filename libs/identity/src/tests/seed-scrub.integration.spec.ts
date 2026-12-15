@@ -7,7 +7,7 @@ import {
   type StartedPostgreSqlContainer,
 } from '@testcontainers/postgresql';
 import {
-  ARAMO_POSTGRES_TEST_IMAGE, resolveIdentityMigrations } from '@aramo/common';
+  ARAMO_POSTGRES_TEST_IMAGE, AUTH_STORAGE_SIGN_IN_LINKS_MIGRATION, resolveIdentityMigrations } from '@aramo/common';
 
 import { PrismaService } from '../lib/prisma/prisma.service.js';
 import {
@@ -48,7 +48,9 @@ import {
 // identity_provider columns → seed throws) can no longer recur: adding a column
 // migration is a one-line edit in the helper and every consumer inherits it.
 const REPO_ROOT = resolve(__dirname, '../../../..');
-const MIGRATION_SQL_PATHS = resolveIdentityMigrations(REPO_ROOT);
+// D-7(b) S4b part 2 — the sign-in link tables are auth-service's (auth_storage): the move migration runs after the
+// identity set, so the dev fixture's link lands there (the seed writes it only where the table exists).
+const MIGRATION_SQL_PATHS = [...resolveIdentityMigrations(REPO_ROOT), resolve(REPO_ROOT, AUTH_STORAGE_SIGN_IN_LINKS_MIGRATION)];
 
 // The locked catalog shape (92 scopes / 14 roles / 478 grants). D-SEED-SCOPES-1
 // added the 3 Portal P3a portal-role scopes (portal:{verification:read,
@@ -111,6 +113,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       const url = container.getConnectionUri();
       const setup = new PrismaService(url);
       await setup.$connect();
+      await setup.$executeRawUnsafe('CREATE SCHEMA IF NOT EXISTS auth_storage');
       for (const sqlPath of MIGRATION_SQL_PATHS) {
         const sql = readFileSync(sqlPath, 'utf8');
         for (const stmt of splitDdl(sql)) {
@@ -151,9 +154,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         where: { id: ASTRE_SEED_IDS.owner_membership_role },
       });
       expect(ownerRole?.role_id).toBe(SEED_IDS.roles.tenant_owner);
-      const ownerIdentities = await prisma.externalIdentity.count({
-        where: { user_id: owner_user_id },
-      });
+      // D-7(b) S4b part 2 — links live in auth_storage (absent from this identity-only database: the seed writes none).
+      const ownerIdentities = (await prisma.$queryRawUnsafe<Array<{ n: number }>>(`SELECT count(*)::int AS n FROM auth_storage."ExternalIdentity" WHERE user_id = $1::uuid`, owner_user_id))[0]?.n ?? 0;
       expect(ownerIdentities).toBe(0);
 
       // --- The dev fixtures DO NOT exist (the scrub) ---
@@ -169,14 +171,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         }),
       ).toBeNull();
       expect(
-        await prisma.externalIdentity.findUnique({
-          where: {
-            provider_provider_subject: {
-              provider: 'cognito',
-              provider_subject: SEED_COGNITO_SUB,
-            },
-          },
-        }),
+        (await prisma.$queryRawUnsafe<Array<{ id: string }>>(`SELECT id::text FROM auth_storage."ExternalIdentity" WHERE provider = 'cognito' AND provider_subject = $1`, SEED_COGNITO_SUB))[0] ?? null,
       ).toBeNull();
       // The four dev-fixture creation-audit rows are absent.
       for (const id of [
@@ -232,14 +227,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       });
       expect(admin?.email).toBe(SEED_ADMIN_EMAIL);
       expect(
-        await prisma.externalIdentity.findUnique({
-          where: {
-            provider_provider_subject: {
-              provider: 'cognito',
-              provider_subject: SEED_COGNITO_SUB,
-            },
-          },
-        }),
+        (await prisma.$queryRawUnsafe<Array<{ id: string }>>(`SELECT id::text FROM auth_storage."ExternalIdentity" WHERE provider = 'cognito' AND provider_subject = $1`, SEED_COGNITO_SUB))[0] ?? null,
       ).not.toBeNull();
 
       // ★ The catalog is byte-identical — the flag gated ONLY the fixtures.
@@ -266,7 +254,7 @@ async function collectCounts(p: PrismaService): Promise<Record<string, number>> 
     ['role', p.role],
     ['scope', p.scope],
     ['role_scope', p.roleScope],
-    ['external_identity', p.externalIdentity],
+    ['external_identity', { count: async () => (await p.$queryRawUnsafe<Array<{ n: number }>>(`SELECT count(*)::int AS n FROM auth_storage."ExternalIdentity"`))[0]?.n ?? 0 }],
     ['audit', p.identityAuditEvent],
   ];
   const out: Record<string, number> = {};

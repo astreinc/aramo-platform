@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import { v7 as uuidv7 } from 'uuid';
 import {
-  ARAMO_POSTGRES_TEST_IMAGE, resolveIdentityMigrations } from '@aramo/common';
+  ARAMO_POSTGRES_TEST_IMAGE, AUTH_STORAGE_SIGN_IN_LINKS_MIGRATION, resolveIdentityMigrations } from '@aramo/common';
 import { PLATFORM_ROLE_KEYS } from '@aramo/identity-contracts';
 
 import {
@@ -42,9 +42,12 @@ import {
 // curated-list bitrot the inline comments used to fight (allowed_domain /
 // identity_provider / tenant-profile column drift). Next identity migration =
 // one-line edit in the helper.
-const MIGRATION_PATHS = resolveIdentityMigrations(
-  resolve(__dirname, '../../../..'),
-);
+// D-7(b) S4b part 2 — then the sign-in link move: the links are auth-service's (auth_storage), where the seed writes
+// the dev fixture's link.
+const MIGRATION_PATHS = [
+  ...resolveIdentityMigrations(resolve(__dirname, '../../../..')),
+  resolve(__dirname, '../../../..', AUTH_STORAGE_SIGN_IN_LINKS_MIGRATION),
+];
 
 const TENANT_KEYSET = '20000000-2222-7222-8222-200000000001';
 
@@ -69,6 +72,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       const url = container.getConnectionUri();
       const setupClient = new PrismaService(url);
       await setupClient.$connect();
+      await setupClient.$executeRawUnsafe('CREATE SCHEMA IF NOT EXISTS auth_storage');
       for (const migrationPath of MIGRATION_PATHS) {
         const migrationSql = readFileSync(migrationPath, 'utf8');
         const statements = splitDdl(migrationSql);
@@ -125,9 +129,10 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       expect(membership?.user_id).toBe(SEED_IDS.user_admin);
       expect(membership?.tenant_id).toBe(SEED_IDS.tenant);
 
-      const extId = await prisma.externalIdentity.findUnique({
-        where: { id: SEED_IDS.external_identity_admin },
-      });
+      const extId = (await prisma.$queryRawUnsafe<Array<{ provider: string; provider_subject: string; user_id: string }>>(
+        `SELECT provider, provider_subject, user_id::text AS user_id FROM auth_storage."ExternalIdentity" WHERE id = $1::uuid`,
+        SEED_IDS.external_identity_admin,
+      ))[0];
       expect(extId?.provider).toBe('cognito');
       expect(extId?.provider_subject).toBe(SEED_COGNITO_SUB);
       expect(extId?.user_id).toBe(SEED_IDS.user_admin);
@@ -798,22 +803,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
     // Tests 12–14 — service surfaces against seeded DB
     // -----------------------------------------------------------------
 
-    it('test 12 — resolveUser resolves the seed admin via cognito provider_subject', async () => {
-      const user = await identitySvc.resolveUser({
-        provider: 'cognito',
-        provider_subject: SEED_COGNITO_SUB,
-      });
-      expect(user?.id).toBe(SEED_IDS.user_admin);
-      expect(user?.email).toBe(SEED_ADMIN_EMAIL);
-    });
-
-    it('test 12b — resolveUser returns null for an unknown provider_subject', async () => {
-      const user = await identitySvc.resolveUser({
-        provider: 'cognito',
-        provider_subject: 'never-issued-sub',
-      });
-      expect(user).toBeNull();
-    });
+    // Tests 12 / 12b (resolveUser) moved with the sign-in links to auth-storage (D-7(b) S4b part 2):
+    // libs/auth-storage/src/tests/sign-in-link.repository.integration.spec.ts (resolution).
 
     it('test 13 — getTenantsByUser returns the seed tenant for the seed admin', async () => {
       const tenants = await tenantSvc.getTenantsByUser({ user_id: SEED_IDS.user_admin });
@@ -2245,91 +2236,21 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
 
       const provider = 'cognito';
       const sub = 'dup-cognito-sub';
-      await prisma.externalIdentity.create({
-        data: {
-          id: uuidv7(),
+      // D-7(b) S4b part 2 — the unique key travelled with the table to auth_storage.
+      const insert = () =>
+        prisma.$executeRawUnsafe(
+          `INSERT INTO auth_storage."ExternalIdentity" (id, provider, provider_subject, user_id, email_snapshot, updated_at) VALUES ($1::uuid, $2, $3, $4::uuid, 'dup@aramo.dev', now())`,
+          uuidv7(),
           provider,
-          provider_subject: sub,
-          user_id: dupUserId,
-          email_snapshot: 'dup@aramo.dev',
-        },
-      });
-
-      await expect(
-        prisma.externalIdentity.create({
-          data: {
-            id: uuidv7(),
-            provider,
-            provider_subject: sub, // same pair → unique violation
-            user_id: dupUserId,
-            email_snapshot: 'dup@aramo.dev',
-          },
-        }),
-      ).rejects.toThrow();
+          sub,
+          dupUserId,
+        );
+      await insert();
+      await expect(insert()).rejects.toThrow(); // same pair → unique violation
     });
 
-    // -----------------------------------------------------------------
-    // Test 19b — linkExternalIdentity: link a sub to a PRE-EXISTING user,
-    // idempotent on the unique key, and the login resolve-by-sub path then
-    // finds the user (the AUTH-HARD / M7 primitive).
-    // -----------------------------------------------------------------
-
-    it('test 19b — linkExternalIdentity attaches a sub to an existing user, idempotently', async () => {
-      const repo = new IdentityRepository(prisma);
-      const userId = '01900000-0000-7000-8000-0000000000d2';
-      await prisma.user.create({
-        data: {
-          id: userId,
-          email: 'link-test-user@aramo.dev',
-          display_name: 'link test',
-          is_active: true,
-          tenant_id: SEED_IDS.tenant,
-        },
-      });
-
-      const provider = 'cognito';
-      const sub = 'link-cognito-sub-19b';
-
-      // No pre-existing link.
-      expect(
-        await repo.findExternalIdentity({ provider, provider_subject: sub }),
-      ).toBeNull();
-
-      const created = await repo.linkExternalIdentity({
-        provider,
-        provider_subject: sub,
-        user_id: userId,
-        email_snapshot: 'link-test-user@aramo.dev',
-      });
-      expect(created).toMatchObject({
-        provider,
-        provider_subject: sub,
-        user_id: userId,
-        email_snapshot: 'link-test-user@aramo.dev',
-      });
-
-      // Re-run is a no-op on the unique key — same row id, exactly one row,
-      // and the existing user_id/email_snapshot are NOT rewritten.
-      const again = await repo.linkExternalIdentity({
-        provider,
-        provider_subject: sub,
-        user_id: userId,
-        email_snapshot: 'ignored-on-noop@aramo.dev',
-      });
-      expect(again.id).toBe(created.id);
-      expect(again.email_snapshot).toBe('link-test-user@aramo.dev');
-      const count = await prisma.externalIdentity.count({
-        where: { provider, provider_subject: sub },
-      });
-      expect(count).toBe(1);
-
-      // The login resolve-by-sub path now hydrates the linked user.
-      const resolved = await repo.findUserByExternalIdentity({
-        provider,
-        provider_subject: sub,
-      });
-      expect(resolved?.id).toBe(userId);
-    });
+    // Test 19b (linkExternalIdentity) moved with the sign-in links to auth-storage (D-7(b) S4b part 2):
+    // libs/auth-storage/src/tests/sign-in-link.repository.integration.spec.ts (a link is never re-pointed).
 
     // -----------------------------------------------------------------
     // Audit-writer guardrails (closed-set enforcement)
@@ -2514,7 +2435,7 @@ async function collectCounts(p: PrismaService): Promise<Record<string, number>> 
     ['role', p.role],
     ['scope', p.scope],
     ['role_scope', p.roleScope],
-    ['external_identity', p.externalIdentity],
+    ['external_identity', { count: async () => (await p.$queryRawUnsafe<Array<{ n: number }>>(`SELECT count(*)::int AS n FROM auth_storage."ExternalIdentity"`))[0]?.n ?? 0 }],
     ['audit', p.identityAuditEvent],
   ];
   const out: Record<string, number> = {};

@@ -79,7 +79,7 @@ import { withInProcessOrgSignIn } from '@aramo/identity';
 import { IdentityAuditSinkAdapter } from '../app/auth/identity-audit-sink.adapter.js';
 import { IdentityHostContextAdapter } from '../app/auth/identity-host-context.adapter.js';
 import { IdentityPrincipalDirectoryAdapter } from '../app/auth/identity-principal-directory.adapter.js';
-import { IdentitySchemaSignInLinkStore, SIGN_IN_LINK_STORE } from '../app/auth/sign-in-link-store.adapter.js';
+import { AuthStorageSignInLinkStore, SIGN_IN_LINK_STORE } from '../app/auth/sign-in-link-store.adapter.js';
 
 import { generateTestKeyPair } from './test-keys.js';
 
@@ -217,10 +217,10 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
           // Mirror AuthModule's APP_FILTER wiring so AramoError → the
           // nested {error:{code,...}} envelope the real app emits.
           { provide: APP_FILTER, useClass: AramoExceptionFilter },
-          // D-7(b) R-2 — auth-service's link store; ORG_SIGN_IN_DIRECTORY is overridden with the in-process owner
+          // D-7(b) R-2 / R-5 (S4b part 2) — auth-service's link store over auth_storage; ORG_SIGN_IN_DIRECTORY is overridden with the in-process owner
           // answers (withInProcessOrgSignIn) for the seeded rows.
-          IdentitySchemaSignInLinkStore,
-          { provide: SIGN_IN_LINK_STORE, useExisting: IdentitySchemaSignInLinkStore },
+          AuthStorageSignInLinkStore,
+          { provide: SIGN_IN_LINK_STORE, useExisting: AuthStorageSignInLinkStore },
           { provide: ORG_SIGN_IN_DIRECTORY, useValue: null },
         ],
       })
@@ -416,36 +416,16 @@ async function seedSiteAxisFixture(prisma: IdentityPrismaService): Promise<void>
       tenant_id: TENANT_ID,
     },
   });
-  await prisma.externalIdentity.upsert({
-    where: {
-      provider_provider_subject: {
-        provider: 'cognito',
-        provider_subject: SITE_USER_COGNITO_SUB,
-      },
-    },
-    update: {},
-    create: {
-      id: uuidv7(),
-      user_id: SITE_USER_ID,
-      provider: 'cognito',
-      provider_subject: SITE_USER_COGNITO_SUB,
-    },
-  });
-  await prisma.externalIdentity.upsert({
-    where: {
-      provider_provider_subject: {
-        provider: 'cognito',
-        provider_subject: TENANT_WIDE_COGNITO_SUB,
-      },
-    },
-    update: {},
-    create: {
-      id: uuidv7(),
-      user_id: TENANT_WIDE_USER_ID,
-      provider: 'cognito',
-      provider_subject: TENANT_WIDE_COGNITO_SUB,
-    },
-  });
+  // D-7(b) S4b part 2 — the sign-in links live in auth_storage (auth-service's), written here by raw SQL.
+  for (const [user_id, sub] of [[SITE_USER_ID, SITE_USER_COGNITO_SUB], [TENANT_WIDE_USER_ID, TENANT_WIDE_COGNITO_SUB]] as const) {
+    await prisma.$executeRawUnsafe(
+      `INSERT INTO auth_storage."ExternalIdentity" (id, provider, provider_subject, user_id, updated_at)
+       VALUES ($1::uuid, 'cognito', $2, $3::uuid, now()) ON CONFLICT (provider, provider_subject) DO NOTHING`,
+      uuidv7(),
+      sub,
+      user_id,
+    );
+  }
   await prisma.scope.upsert({
     where: { id: SCOPE_ID },
     update: {},

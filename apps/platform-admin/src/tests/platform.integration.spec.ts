@@ -25,6 +25,7 @@ import {
   AramoExceptionFilter,
   CommonModule,
   RequestIdMiddleware,
+  AUTH_STORAGE_SIGN_IN_LINKS_MIGRATION,
   ENTITLEMENT_PROVENANCE_MIGRATION,
   resolveIdentityMigrations,
 } from '@aramo/common';
@@ -365,15 +366,12 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
           role_id: SUPER_ADMIN_ROLE_ID,
         },
       });
-      await p.externalIdentity.create({
-        data: {
-          id: uuidv7(),
-          provider: 'cognito',
-          provider_subject: SUPER_ADMIN_COGNITO_SUB,
-          user_id: SUPER_ADMIN_USER_ID,
-          email_snapshot: 'sa@aramo.platform',
-        },
-      });
+      await p.$executeRawUnsafe(
+        `INSERT INTO auth_storage."ExternalIdentity" (id, provider, provider_subject, user_id, email_snapshot, updated_at) VALUES ($1::uuid, 'cognito', $2, $3::uuid, 'sa@aramo.platform', now())`,
+        uuidv7(),
+        SUPER_ADMIN_COGNITO_SUB,
+        SUPER_ADMIN_USER_ID,
+      );
     }
 
     beforeAll(async () => {
@@ -392,6 +390,11 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         const t = stmt.trim();
         if (t.length === 0) continue;
         await setup.$executeRawUnsafe(t);
+      }
+      // D-7(b) S4b part 2 — the sign-in link tables are auth-service's (auth_storage), moved there by its migration.
+      await setup.$executeRawUnsafe('CREATE SCHEMA IF NOT EXISTS auth_storage');
+      for (const stmt of splitDdl(readFileSync(resolve(__dirname, '../../../..', AUTH_STORAGE_SIGN_IN_LINKS_MIGRATION), 'utf8'))) {
+        if (stmt.trim().length > 0) await setup.$executeRawUnsafe(stmt.trim());
       }
       await setup.$disconnect();
 
@@ -1060,7 +1063,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       return {
         users: await identityPrisma.user.count(),
         memberships: await identityPrisma.userTenantMembership.count(),
-        external_identities: await identityPrisma.externalIdentity.count(),
+        external_identities: (await identityPrisma.$queryRawUnsafe<{ n: number }[]>(`SELECT count(*)::int AS n FROM auth_storage."ExternalIdentity"`))[0]?.n ?? 0,
         invitations: await identityPrisma.invitation.count(),
         tenants: await identityPrisma.tenant.count(),
       };

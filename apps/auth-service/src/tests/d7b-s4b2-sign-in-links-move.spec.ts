@@ -67,3 +67,16 @@ describe('the domain roles script', () => {
     expect(verify).toContain('aramo_auth_rw needs SELECT, INSERT, UPDATE and DELETE on auth_storage.%');
   });
 });
+
+describe('the move migration under the naive splitter the shared migration set is applied with', () => {
+  it('splits into the CREATE statements and two whole DO blocks', () => {
+    const parts = MIGRATION.replace(/--[^\n]*$/gm, '')
+      .split(/;\s*\n/)
+      .map((x) => x.trim())
+      .filter((x) => x.length > 0);
+    const blocks = parts.filter((x) => x.startsWith('DO $$'));
+    expect(blocks).toHaveLength(2);
+    for (const b of blocks) expect(b.endsWith('$$')).toBe(true);
+    expect(parts.every((x) => x.startsWith('CREATE ') || x.startsWith('DO $$'))).toBe(true);
+  });
+});

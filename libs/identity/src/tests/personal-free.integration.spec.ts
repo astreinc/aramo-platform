@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
-import { ARAMO_POSTGRES_TEST_IMAGE, resolveIdentityMigrations } from '@aramo/common';
+import { ARAMO_POSTGRES_TEST_IMAGE, AUTH_STORAGE_SIGN_IN_LINKS_MIGRATION, resolveIdentityMigrations } from '@aramo/common';
 import { v7 as uuidv7 } from 'uuid';
 import {
   PERSONAL_PROVISIONING_STALE_MS,
@@ -16,7 +16,7 @@ import { PersonalRiskService } from '../lib/personal/personal-risk.service.js';
 import { PersonalSignupRepository } from '../lib/personal/personal-signup.repository.js';
 import { IdentitySchemaPersonalSignupRiskState } from '../lib/personal/personal-signup.ports.js';
 import { inProcessPersonalSignupSignInLinks } from '../lib/personal/in-process-signup-sign-in-links.testing.js';
-import { IdentityRepository } from '../lib/identity.repository.js';
+import { inProcessAuthSignInLinks } from '../lib/testing-support-auth-sign-in-links.testing.js';
 import { IdentityProviderPolicyService } from '../lib/identity-provider-policy.service.js';
 
 // Aramo-Sign-Personal-Free-Launch-Directive-v1_1 (LOCKED) — the identity-side
@@ -49,11 +49,13 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign Personal (Fr
     for (const p of resolveIdentityMigrations(ROOT)) {
       for (const stmt of splitDdl(readFileSync(p, 'utf8'))) if (stmt.trim().length > 0) await prisma.$executeRawUnsafe(stmt.trim());
     }
+    // D-7(b) S4b part 2 — the sign-in link tables are auth-service's (auth_storage).
+    await prisma.$executeRawUnsafe('CREATE SCHEMA IF NOT EXISTS auth_storage');
+    for (const stmt of splitDdl(readFileSync(resolve(ROOT, AUTH_STORAGE_SIGN_IN_LINKS_MIGRATION), 'utf8'))) if (stmt.trim().length > 0) await prisma.$executeRawUnsafe(stmt.trim());
     risk = new PersonalRiskService(prisma, new LogSmsAdapter());
     riskNoSms = new PersonalRiskService(prisma, new DisabledSmsAdapter());
-    // D-7(b) D-5 — the store's two ports: auth-service's link count (in-process here, the same repository
-    // method auth-service's link store calls) and the interim identity-schema risk state (S4b).
-    signups = new PersonalSignupRepository(prisma, inProcessPersonalSignupSignInLinks(new IdentityRepository(prisma)), new IdentitySchemaPersonalSignupRiskState(prisma));
+    // D-7(b) D-5 — the store's two ports: auth-service's link count (in-process here, over auth_storage — S4b part 2) and the interim identity-schema risk state (S4b).
+    signups = new PersonalSignupRepository(prisma, inProcessPersonalSignupSignInLinks(inProcessAuthSignInLinks(prisma)), new IdentitySchemaPersonalSignupRiskState(prisma));
   }, 180_000);
 
   afterAll(async () => {
@@ -338,7 +340,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign Personal (Fr
     };
     const unbound = await make(old);
     const bound = await make(old);
-    await prisma.externalIdentity.create({ data: { id: uuidv7(), provider: 'cognito', provider_subject: `sub-${uuidv7()}`, user_id: bound.user } });
+    await prisma.$executeRawUnsafe(`INSERT INTO auth_storage."ExternalIdentity" (id, provider, provider_subject, user_id, updated_at) VALUES ($1::uuid, 'cognito', $2, $3::uuid, now())`, uuidv7(), `sub-${uuidv7()}`, bound.user);
     const fresh = await make(new Date(now.getTime() - 2 * DAY));
 
     expect(await signups.lapseUnbound(now)).toBe(1);

@@ -244,10 +244,14 @@
       "AUTH_S2S_TIMESTAMP_HEADER",
       "AUTH_S2S_TIMESTAMP_TOLERANCE_SEC",
       "AUTH_SERVICE_URL_ENV",
+      "AUTH_SIGN_IN_EMAIL_MATCHES_PATH",
+      "AUTH_SIGN_IN_EMAIL_MATCHES_USERS_MAX",
+      "AUTH_SIGN_IN_EMAIL_PROOF_PATH",
       "AUTH_SIGN_IN_IDPS_PATH",
       "AUTH_SIGN_IN_LINKS",
       "AUTH_SIGN_IN_LINKS_REMOVE_PATH",
       "AUTH_SIGN_IN_LINKS_TIMEOUT_MS",
+      "AUTH_SIGN_IN_LINK_CREATE_PATH",
       "AUTH_SIGN_IN_LINK_FACTS_EMAILS_MAX",
       "AUTH_SIGN_IN_LINK_FACTS_PATH",
       "AUTH_UUID_RE",
@@ -259,12 +263,18 @@
       "authS2sKey",
       "authS2sRefusalStatus",
       "authS2sRouteCallers",
+      "authSignInEmailMatchesRequestProblem",
+      "authSignInEmailProofRequestProblem",
+      "authSignInLinkCreateRequestProblem",
       "authSignInLinkFactsRequestProblem",
       "authSignInLinksRemoveRequestProblem",
       "buildAuthS2sGet",
       "buildAuthS2sPost",
       "isAuthS2sCaller",
+      "isAuthSignInEmailMatchesV1",
+      "isAuthSignInEmailProofV1",
       "isAuthSignInIdpsV1",
+      "isAuthSignInLinkCreatedV1",
       "isAuthSignInLinkFactsV1",
       "isAuthSignInLinksRemovedV1",
       "missingAuthS2sKeys",
@@ -360,16 +370,30 @@
       "DEFAULT_PLATFORM_HOST",
       "DEFAULT_PORTAL_HOST",
       "DEFAULT_PRODUCT_HOST",
+      "EMAIL_PROVING_IDPS",
       "HANDBACK_TTL_MS",
       "HOST_CLASSES",
       "HandbackCodeService",
       "HostAuthProfileStore",
+      "LINK_OTP_DIGITS",
+      "LINK_OTP_MAX_ATTEMPTS",
+      "LINK_OTP_MAX_SENDS_PER_DAY",
+      "LINK_OTP_RESEND_GAP_MS",
+      "LINK_OTP_TTL_MS",
       "NATIVE_PLATFORMS",
       "NativeDeviceSessionService",
+      "PENDING_LINK_RETENTION_MS",
+      "PENDING_LINK_TTL_MS",
       "RefreshTokenService",
       "RotationRaceError",
       "SEED_POOL_ID",
+      "SignInLinkRepository",
       "buildHostAuthProfileSeedRows",
+      "checkLinkOtp",
+      "generateLinkOtp",
+      "hashLinkHandle",
+      "hashLinkOtp",
+      "mayResendLinkOtp",
       "seedHostAuthProfiles",
       "sha256Hex"
     ],
@@ -498,6 +522,7 @@
       "ATS_DOCUMENTS_CONSENT_PREREQUISITE_MIGRATIONS",
       "ATS_DOCUMENTS_MIGRATIONS",
       "AUTH_STORAGE_MIGRATIONS",
+      "AUTH_STORAGE_SIGN_IN_LINKS_MIGRATION",
       "AramoError",
       "AramoExceptionFilter",
       "CONSENT_SCOPE_STATUSES",
@@ -1477,15 +1502,12 @@
       "IdentityCoreModule",
       "IdentityDependencyInspector",
       "IdentityEffectiveAuthorizationResolver",
-      "IdentityLinkService",
       "IdentityModule",
       "IdentityProviderPolicyService",
       "IdentityRepository",
       "IdentityService",
       "InMemoryScopeCache",
       "InvitationLifecycleService",
-      "LINK_OTP_MAX_ATTEMPTS",
-      "LINK_OTP_TTL_MS",
       "ManagementEdgeRepository",
       "NodeDnsAdapter",
       "ORG_ENTRY_PATH",
@@ -1496,10 +1518,11 @@
       "OrgPrivacyService",
       "OrgSignInService",
       "OrgSignRetentionReadsService",
+      "OrgVerifiedEmailService",
       "OrganizationRegionService",
-      "PENDING_LINK_TTL_MS",
       "PERSONAL_SIGNUP_RISK_STATE",
       "PERSONAL_SIGNUP_SIGN_IN_LINKS",
+      "PLATFORM_USER_SIGN_IN_LINKS",
       "PRIVACY_OUTCOME_TEXT_MAX",
       "PRIVACY_PROOF_TTL_MS",
       "PRIVACY_SIGN_IN_LINKS",
@@ -1535,6 +1558,7 @@
       "TenantSubdomainService",
       "TenantUserLifecycleService",
       "TenantWriteFreezeInterceptor",
+      "VERIFIED_EMAIL_SIGN_IN_LINKS",
       "assembleIdentityDependencyReport",
       "assertSeatAvailableTx",
       "bumpPrincipalVersion",
@@ -1548,10 +1572,10 @@
       "generateDomainVerificationToken",
       "generatePersonalInviteCode",
       "geoEvidenceFromJson",
-      "hashLinkHandle",
       "hashPersonalInviteCode",
       "holdsSignSendAccess",
       "idpAllowedForTenantKind",
+      "inProcessAuthSignInLinks",
       "inProcessOrgIdentityCommandsProvider",
       "inProcessOrgPlatformCommandsProvider",
       "inProcessPersonalSignupSignInLinks",
@@ -2221,6 +2245,7 @@
       "ORG_SIGN_IN_DIRECTORY",
       "ORG_SIGN_IN_HOST_PATH",
       "ORG_SIGN_IN_IDP_POLICY_PATH",
+      "ORG_SIGN_IN_LINK_ATTACH_POLICY_PATH",
       "ORG_SIGN_IN_MINT_PATH",
       "ORG_SIGN_IN_TENANTS_PATH",
       "ORG_SIGN_IN_TIMEOUT_MS",
@@ -2251,11 +2276,13 @@
       "ORG_USERS_BATCH_PATH",
       "ORG_USERS_LIFECYCLE_MAX",
       "ORG_USERS_LIFECYCLE_PATH",
+      "ORG_USERS_VERIFIED_BY_EMAIL_PATH",
       "ORG_USER_BY_EMAIL_PATH",
       "ORG_USER_BY_ID_PATH",
       "ORG_USER_CREATE_PATH",
       "ORG_USER_DISPLAY_NAME_PATH",
       "ORG_UUID_RE",
+      "ORG_VERIFIED_EMAIL_DIRECTORY",
       "ORG_VISIBILITY_MAX_DEPTH",
       "ORG_VISIBILITY_PATH",
       "OrgCommandRefusedError",
@@ -2269,6 +2296,8 @@
       "OrgSignInDirectoryHttpClient",
       "OrgSignInUnavailableError",
       "OrgSignRetentionDirectoryHttpClient",
+      "OrgVerifiedEmailHttpClient",
+      "OrgVerifiedEmailUnavailableError",
       "SIGN_CLOUD_SHAREPOINT_FEATURE",
       "assertOrgS2sKeys",
       "buildOrgAuditEventRequest",
@@ -2287,6 +2316,7 @@
       "buildOrgUserDisplayNameRequest",
       "buildOrgUsersBatchRequest",
       "buildOrgUsersLifecycleRequest",
+      "buildOrgVerifiedByEmailRequest",
       "isAtsAuditFinancialsResponseV1",
       "isOrgAccountHoldersPageV1",
       "isOrgActivateAcceptedResultV1",
@@ -2314,6 +2344,7 @@
       "isOrgSignCustomRolesV1",
       "isOrgSignInHostV1",
       "isOrgSignInIdpDecisionV1",
+      "isOrgSignInLinkAttachPolicyV1",
       "isOrgSignInMintV1",
       "isOrgSignInTenantsV1",
       "isOrgSignInUserV1",
@@ -2338,6 +2369,7 @@
       "isOrgUserV1",
       "isOrgUsersBatchV1",
       "isOrgUsersLifecycleV1",
+      "isOrgVerifiedByEmailV1",
       "isOrgVisibilityV1",
       "listAllOrgTenantUsers",
       "missingOrgS2sKeys",
@@ -2377,6 +2409,7 @@
       "orgSignCustomRoleRequestProblem",
       "orgSignInEmailProblem",
       "orgSignInIdpPolicyRequestProblem",
+      "orgSignInLinkAttachPolicyRequestProblem",
       "orgTenantDeactivateRequestProblem",
       "orgTenantLifecycleRequestProblem",
       "orgTenantProvisionRequestProblem",
@@ -2385,6 +2418,7 @@
       "orgUserCreateRequestProblem",
       "orgUsersBatchRequestProblem",
       "orgUsersLifecycleRequestProblem",
+      "orgVerifiedByEmailRequestProblem",
       "privacyWire",
       "signOrgServiceRequest",
       "verifyOrgServiceRequest"
@@ -6886,6 +6920,7 @@
       }
     ],
     "@aramo/auth-storage": [
+      { "from": "tools/link-e2e-recruiter-sub.ts", "project": "(unscoped)", "status": "unscoped" },
       {
         "from": "pact/provider/src/verify.ts",
         "project": "aramo-pact-provider",
@@ -8761,6 +8796,12 @@
       },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/auth-service/src/tests/d7b-s4b2-sign-in-links-move.spec.ts",
+        "project": "auth-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/auth-service/src/tests/m-a8-sign-access-removed-refresh.integration.spec.ts",
         "project": "auth-service",
         "status": "excluded"
@@ -8790,6 +8831,12 @@
         "status": "excluded"
       },
       { "project": "auth-service", "status": "production" },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/auth-storage/src/tests/d7b-sign-in-links-move.integration.spec.ts",
+        "project": "auth-storage",
+        "status": "excluded"
+      },
       {
         "excludedBy": "src/tests/**/*",
         "from": "libs/auth-storage/src/tests/host-auth-profile.integration.spec.ts",
@@ -9358,12 +9405,6 @@
       { "project": "export", "status": "production" },
       {
         "excludedBy": "src/tests/**/*",
-        "from": "libs/identity/src/tests/apple-go-live-account-link.integration.spec.ts",
-        "project": "identity",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
         "from": "libs/identity/src/tests/ats-qa-1-resume-select-grants-migration.integration.spec.ts",
         "project": "identity",
         "status": "excluded"
@@ -9371,12 +9412,6 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "libs/identity/src/tests/audit-query.service.spec.ts",
-        "project": "identity",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "libs/identity/src/tests/auth-hardening-d2-reconcile.integration.spec.ts",
         "project": "identity",
         "status": "excluded"
       },
@@ -9425,12 +9460,6 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "libs/identity/src/tests/d7b-org-privacy.integration.spec.ts",
-        "project": "identity",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "libs/identity/src/tests/d7b-sign-in-link-retirement.integration.spec.ts",
         "project": "identity",
         "status": "excluded"
       },
@@ -14137,7 +14166,6 @@
     ],
     "@aramo/identity": [
       { "from": "tools/enable-e2e-recruiter.ts", "project": "(unscoped)", "status": "unscoped" },
-      { "from": "tools/link-e2e-recruiter-sub.ts", "project": "(unscoped)", "status": "unscoped" },
       { "from": "tools/provision-e2e-recruiter.ts", "project": "(unscoped)", "status": "unscoped" },
       {
         "from": "pact/provider/src/verify-documents.ts",
@@ -14369,6 +14397,12 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/org-service/src/tests/d7b-org-sign-in.spec.ts",
+        "project": "org-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/org-service/src/tests/d7b-s4b2-org-routes.spec.ts",
         "project": "org-service",
         "status": "excluded"
       },
@@ -16294,6 +16328,12 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/org-service/src/tests/d7b-org-sign-retention.spec.ts",
+        "project": "org-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/org-service/src/tests/d7b-s4b2-org-routes.spec.ts",
         "project": "org-service",
         "status": "excluded"
       },

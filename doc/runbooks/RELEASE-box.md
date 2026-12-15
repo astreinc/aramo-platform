@@ -939,6 +939,54 @@ section; it ships with its own section.)
    `public._local_migrations`; restore the previous images of the three services and the previous role script, then
    re-run it. The two new keys can stay in `.env`.
 
+## ONE-TIME: D-7(b) S4b part 2 — the sign-in link tables move to auth_storage (same directive, §2 / R-5)
+
+The sign-in link tables are auth-service's: `ExternalIdentity` (a federated subject → its Aramo user),
+`ExternalIdentityIdp` (the providers a user signed in with) and `PendingIdentityLink` (a proven link waiting
+for its attach). Migration `20261215140000_d7b_sign_in_links_to_auth_storage` (libs/auth-storage) moves them
+from `identity` to `auth_storage` in ONE transaction: create the three tables, copy every row (ids and
+timestamps preserved), verify each table by row count and an md5 checksum over every column, refuse (roll back,
+nothing moved) on any difference or when an `auth_storage` table already holds rows while its `identity`
+source still exists, then drop the sources. The user references stay plain uuids (no foreign key leaves
+`auth_storage`). Afterwards only auth-service touches them: org-service asks auth-service through
+`/internal/auth/sign-in-links/email-matches` and `/link` (caller `org`), sign-service through
+`/internal/auth/sign-in-links/email-proof` (caller `sign`), and auth-service asks org-service for the account
+facts through `/internal/org/sign-in/link-attach-policy` (caller `auth`). Sign's verified-email lookup goes
+through org-service's `/internal/org/users/verified-by-email` (caller `sign`, PO ruling 2026-12-15). The role
+script grants the three tables to `aramo_auth_rw` ONLY (never `aramo_sign_rw`) and its `$verify$`
+postcondition refuses if any `identity` source still exists or any other role reaches them. Separate PO
+authorization.
+
+1. Keys: NONE new. The routes use the existing `AUTH_S2S_KEY_ORG`, `AUTH_S2S_KEY_SIGN`, `ORG_S2S_KEY_AUTH`
+   and `ORG_S2S_KEY_SIGN`. Check by key name only (never print values):
+   `grep -c '^AUTH_S2S_KEY_ORG=.\|^AUTH_S2S_KEY_SIGN=.\|^ORG_S2S_KEY_AUTH=.\|^ORG_S2S_KEY_SIGN=.' .env` → 4.
+2. Backup (in addition to the STEP 2 full backup): before migrating, dump the three tables as the owner, to
+   `/opt/aramo-backups/` (encrypted like the full backup; never print its content):
+   `pg_dump --table='identity."ExternalIdentity"' --table='identity."ExternalIdentityIdp"'
+   --table='identity."PendingIdentityLink"' --data-only` and `--schema-only` (two files). Record the three row
+   counts by number only: `SELECT count(*) FROM identity."ExternalIdentity"` (and the other two).
+3. Order (one window; the previous auth-service, org-service and sign-service images read the `identity`
+   tables, which the migration drops):
+   a. stop nothing yet; run `bash deploy/migrate-prod.sh` (it applies the move, then re-runs the role script
+      with its `$auth_sign_in_links$` block and `$verify$` postcondition). A refusal (`already holds sign-in
+      link rows` or `copy verification failed`) rolls the move back: STOP, nothing changed, report.
+   b. immediately recreate `auth-service` FIRST (it reads the new tables and serves the routes), then
+      `org-service`, then `sign-service`. platform-admin is not affected. Between a. and b. sign-in by a
+      federated provider, an account link, an operator-created account and Sign's inbox discovery / reuse
+      offers fail or answer "no match" (the old images find no table); nothing is half-written.
+4. Verify: the three `SELECT count(*) FROM auth_storage."..."` equal the counts recorded in 2 (numbers only);
+   `SELECT to_regclass('identity."ExternalIdentity"')` is NULL; a Google / Microsoft / Apple sign-in of an
+   existing user succeeds; a Personal signup completes; auth-service logs no refused `aramo-auth-s2s-v1`
+   request; org-service logs no refused `aramo-org-s2s-v2` request from `auth` or `sign` and no
+   `AUTH_SERVICE_UNAVAILABLE`; sign-service logs no `ORG_SERVICE_UNAVAILABLE` / `AUTH_SERVICE_UNAVAILABLE`.
+5. Rollback (the move is one-way in SQL; restore from the dumps in 2): stop auth-service, org-service and
+   sign-service; as the owner restore the schema-only dump then the data-only dump of the three `identity`
+   tables; carry any change made since the window back with `INSERT INTO identity."..." SELECT * FROM
+   auth_storage."..." ON CONFLICT (id) DO NOTHING` (links first, then provider records, then pending links);
+   `DROP TABLE` the three `auth_storage` tables (provider records first); delete the migration's row from
+   `public._local_migrations`; restore the previous images of the three services and the previous role
+   script, then re-run it.
+
 ## ROLLBACK (if STEP 7 shows recreated services crash-looping and they won't recover)
 
 1. **Capture first:** `docker logs --tail 60 <container>` — record why it's failing.

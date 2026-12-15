@@ -206,6 +206,14 @@ export const AUTH_STORAGE_MIGRATIONS: readonly string[] = [
   'libs/auth-storage/prisma/migrations/20261215140000_d7b_sign_in_links_to_auth_storage/migration.sql',
 ];
 
+/**
+ * D-7(b) S4b part 2 — the sign-in link move alone (repo-relative). A harness that needs only the sign-in link
+ * tables in auth_storage (not the rest of the auth_storage set) applies `CREATE SCHEMA IF NOT EXISTS
+ * auth_storage` and then this file AFTER the identity set.
+ */
+export const AUTH_STORAGE_SIGN_IN_LINKS_MIGRATION =
+  'libs/auth-storage/prisma/migrations/20261215140000_d7b_sign_in_links_to_auth_storage/migration.sql';
+
 // Resolve the ordered auth-storage migration .sql paths against a repo root
 // (same repoRoot contract as resolveIdentityMigrations). Apply AFTER the
 // identity set — the auth-service specs seed identity first, then auth-storage.

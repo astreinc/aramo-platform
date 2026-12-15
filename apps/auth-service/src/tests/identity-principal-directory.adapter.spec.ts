@@ -825,6 +825,6 @@ describe('Apple Go-Live — apple provider at the principal directory', () => {
   it('R-3: an Apple relay address matching no Business account is user_not_provisioned (no link written)', async () => {
     const d = makeDeps({ resolveUser: null, findUserByEmail: null });
     expect(await adapter(d).resolveSession({ ...SESSION_INPUT, verified_email: 'x7k2@privaterelay.appleid.com', idp: 'apple' })).toEqual({ kind: 'denied', reason: 'user_not_provisioned' });
-    expect(d.identity.linkExternalIdentity).not.toHaveBeenCalled();
+    expect((d.identity as unknown as Record<string, unknown>)['linkExternalIdentity']).not.toHaveBeenCalled();
   });
 });

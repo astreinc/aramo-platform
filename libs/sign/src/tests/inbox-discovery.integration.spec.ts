@@ -65,11 +65,15 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign W2 inbox dis
 
   // ── identity fixtures ──────────────────────────────────────────────────────
   // An account in its OWN organization (never the sender's), with optional links.
+  // S4b part 2 — the proof and the discovered mint name the account's tenant (org-service's users/{id} is tenant-keyed).
+  const tenantOf = new Map<string, string>();
+  const tenantFor = (user_id: string): string => tenantOf.get(user_id) ?? randomUUID();
   async function account(email: string): Promise<{ id: string; tenant_id: string }> {
     const tenant_id = randomUUID();
     const id = randomUUID();
     await db.query(`INSERT INTO identity."Tenant" (id, name, slug, kind, status, is_active, updated_at) VALUES ($1, $2, $2, 'BUSINESS', 'ACTIVE', true, now())`, [tenant_id, `t-${tenant_id.slice(0, 8)}`]);
     await db.query(`INSERT INTO identity."User" (id, email, display_name, tenant_id, updated_at) VALUES ($1, $2, 'U', $3, now())`, [id, email, tenant_id]);
+    tenantOf.set(id, tenant_id);
     return { id, tenant_id };
   }
   // A link; `idp` null = an admin-created link (no recorded provider).
@@ -105,7 +109,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign W2 inbox dis
   }
   const signer = (name: string, email: string, extra: Partial<SenderRecipientInput> = {}): SenderRecipientInput => ({ name, email, ...extra });
 
-  const proofOf = (user_id: string) => inbox.verifiedEmailProof(user_id);
+  const proofOf = (user_id: string) => inbox.verifiedEmailProof(user_id, tenantFor(user_id));
   async function discovered(user_id: string): Promise<Array<{ signer_id: string; envelope_id: string; turn: string; link_live: boolean; source: string }>> {
     const proof = await proofOf(user_id);
     return proof === null ? [] : inbox.listDiscoveredForUser(user_id, proof);
@@ -282,7 +286,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign W2 inbox dis
       const e = await sent([signer('N', 'nolink@example.test')]);
       await db.query(`UPDATE "sign"."SigningSession" SET status = 'REVOKED' WHERE signer_id = $1`, [e.signers[0]!.id]);
       expect(await discovered(u.id)).toEqual([expect.objectContaining({ turn: 'now', link_live: false })]);
-      expect(await reason(inbox.issueDiscoveredRecipientSession(u.id, e.signers[0]!.id))).toBe('session_revoked');
+      expect(await reason(inbox.issueDiscoveredRecipientSession(u.id, tenantFor(u.id), e.signers[0]!.id))).toBe('session_revoked');
     });
   });
 
@@ -298,7 +302,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign W2 inbox dis
     it('mints an INBOX session (≤ 30 min, ≤ the emailed link), audits {origin, session_id, discovery}, and persists no binding', async () => {
       const { u, e, mine } = await ready('mint.ok@example.test');
       const t0 = Date.now();
-      const out = await inbox.issueDiscoveredRecipientSession(u.id, mine.id);
+      const out = await inbox.issueDiscoveredRecipientSession(u.id, tenantFor(u.id), mine.id);
       expect(out.expires_at.getTime()).toBeLessThanOrEqual(t0 + RECIPIENT_SESSION_TTL_MS + 5_000);
       const s = (await db.query(`SELECT origin, status, signer_id FROM "sign"."SigningSession" WHERE id = $1`, [out.session_id])).rows[0];
       expect(s).toEqual({ origin: 'INBOX', status: 'ISSUED', signer_id: mine.id });
@@ -311,61 +315,61 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign W2 inbox dis
 
     it('rows 13 / 25: a recipient with an access code still gets a session, and the token path still demands the code', async () => {
       const { u, mine } = await ready('coded@example.test', (email) => [signer('C', email, { access_code_hash: hashAccessCode('Blue-42') })]);
-      const out = await inbox.issueDiscoveredRecipientSession(u.id, mine.id);
+      const out = await inbox.issueDiscoveredRecipientSession(u.id, tenantFor(u.id), mine.id);
       await expect(service.exchangeToken(out.raw_token)).rejects.toBeInstanceOf(SignerAccessCodeRequiredError);
     });
 
     it('row 24: replay after the signer signed → signer_ineligible; after void → envelope_not_signable', async () => {
       const a = await ready('replay.signed@example.test');
       await markSigned(a.mine.id);
-      expect(await reason(inbox.issueDiscoveredRecipientSession(a.u.id, a.mine.id))).toBe('signer_ineligible');
+      expect(await reason(inbox.issueDiscoveredRecipientSession(a.u.id, tenantFor(a.u.id), a.mine.id))).toBe('signer_ineligible');
       const b = await ready('replay.void@example.test');
       await service.voidEnvelope(SENDER_TENANT, b.e.id, SENDER, 'void');
-      expect(await reason(inbox.issueDiscoveredRecipientSession(b.u.id, b.mine.id))).toBe('envelope_not_signable');
+      expect(await reason(inbox.issueDiscoveredRecipientSession(b.u.id, tenantFor(b.u.id), b.mine.id))).toBe('envelope_not_signable');
     });
 
     it('row 16: after delegation (the slot names someone else) → not discovered, sign refused signer_ineligible', async () => {
       const { u, mine } = await ready('delegated@example.test');
       await db.query(`UPDATE "sign"."Signer" SET email = 'delegate@example.test', name = 'Del', delegated_from_name = 'M', delegated_from_email = 'delegated@example.test', delegated_at = now() WHERE id = $1`, [mine.id]);
       expect(await discovered(u.id)).toEqual([]);
-      expect(await reason(inbox.issueDiscoveredRecipientSession(u.id, mine.id))).toBe('signer_ineligible');
+      expect(await reason(inbox.issueDiscoveredRecipientSession(u.id, tenantFor(u.id), mine.id))).toBe('signer_ineligible');
     });
 
     it('row 27: deactivated, or email changed, before redemption → association_inactive', async () => {
       const a = await ready('later.off@example.test');
       await db.query(`UPDATE identity."User" SET deactivated_at = now() WHERE id = $1`, [a.u.id]);
-      expect(await reason(inbox.issueDiscoveredRecipientSession(a.u.id, a.mine.id))).toBe('association_inactive');
+      expect(await reason(inbox.issueDiscoveredRecipientSession(a.u.id, tenantFor(a.u.id), a.mine.id))).toBe('association_inactive');
       const b = await ready('later.moved@example.test');
       await db.query(`UPDATE identity."User" SET email = 'moved.on@example.test' WHERE id = $1`, [b.u.id]);
-      expect(await reason(inbox.issueDiscoveredRecipientSession(b.u.id, b.mine.id))).toBe('association_inactive');
+      expect(await reason(inbox.issueDiscoveredRecipientSession(b.u.id, tenantFor(b.u.id), b.mine.id))).toBe('association_inactive');
     });
 
     it('C2 at redemption: an envelope sent before the proof → association_inactive', async () => {
       const u = await account('mint.early@example.test');
       const e = await sent([signer('E', 'mint.early@example.test')]);
       await link(u.id, 'mint.early@example.test', new Date(e.sent_at.getTime() + 1));
-      expect(await reason(inbox.issueDiscoveredRecipientSession(u.id, e.signers[0]!.id))).toBe('association_inactive');
+      expect(await reason(inbox.issueDiscoveredRecipientSession(u.id, tenantFor(u.id), e.signers[0]!.id))).toBe('association_inactive');
     });
 
     it('rule 5 at redemption: a recipient the user holds a binding for → association_inactive (sign through the binding)', async () => {
       const { u, e, mine } = await ready('mint.bound@example.test');
       await inbox.bind({ envelope_tenant_id: SENDER_TENANT, envelope_id: e.id, signer_id: mine.id, user_id: u.id, user_tenant_id: u.tenant_id, email: 'mint.bound@example.test' });
-      expect(await reason(inbox.issueDiscoveredRecipientSession(u.id, mine.id))).toBe('association_inactive');
+      expect(await reason(inbox.issueDiscoveredRecipientSession(u.id, tenantFor(u.id), mine.id))).toBe('association_inactive');
     });
 
     it('a recipient of another email (a guessed signer id) → signer_ineligible; SEQUENTIAL not yet my turn → not_your_turn', async () => {
       const { u } = await ready('guess@example.test');
       const foreign = await sent([signer('F', 'foreign@example.test')]);
-      expect(await reason(inbox.issueDiscoveredRecipientSession(u.id, foreign.signers[0]!.id))).toBe('signer_ineligible');
+      expect(await reason(inbox.issueDiscoveredRecipientSession(u.id, tenantFor(u.id), foreign.signers[0]!.id))).toBe('signer_ineligible');
       const seq = await ready('seq.mint@example.test', (email) => [signer('F', 'first.mint@example.test'), signer('S', email)], 'SEQUENTIAL');
-      expect(await reason(inbox.issueDiscoveredRecipientSession(seq.u.id, seq.mine.id))).toBe('not_your_turn');
+      expect(await reason(inbox.issueDiscoveredRecipientSession(seq.u.id, tenantFor(seq.u.id), seq.mine.id))).toBe('not_your_turn');
     });
   });
 
   it('the proof type is what the service passes back to the repository', async () => {
     const u = await account('shape@example.test');
     await link(u.id, 'shape@example.test', LONG_AGO);
-    const p: VerifiedEmailProof | null = await inbox.verifiedEmailProof(u.id);
+    const p: VerifiedEmailProof | null = await inbox.verifiedEmailProof(u.id, u.tenant_id);
     expect(p).toEqual({ email: 'shape@example.test', proven_at: LONG_AGO });
   });
 });

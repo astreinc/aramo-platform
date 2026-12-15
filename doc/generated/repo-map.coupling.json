@@ -10002,6 +10002,18 @@
     },
     {
       "excludedBy": "src/tests/**/*",
+      "from": "apps/auth-service/src/tests/d7b-s4b2-sign-in-links-move.spec.ts",
+      "status": "excluded",
+      "to": "deploy/db-roles/aramo-domain-roles.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/auth-service/src/tests/d7b-s4b2-sign-in-links-move.spec.ts",
+      "status": "excluded",
+      "to": "libs/auth-storage/prisma/migrations/20261215140000_d7b_sign_in_links_to_auth_storage/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
       "from": "apps/auth-service/src/tests/jwt-issuer.service.spec.ts",
       "status": "excluded",
       "to": "libs/auth/src/lib/jwt-auth.guard.ts"
@@ -12121,6 +12133,11 @@
       "from": "ci/config/api-surface-manifest.json",
       "status": "unscoped",
       "to": "apps/org-service/src/app/sign-in/org-sign-in.controller.ts"
+    },
+    {
+      "from": "ci/config/api-surface-manifest.json",
+      "status": "unscoped",
+      "to": "apps/org-service/src/app/sign-in/org-verified-email.controller.ts"
     },
     {
       "from": "ci/config/api-surface-manifest.json",
@@ -29634,11 +29651,6 @@
     {
       "from": "doc/step4-singlebox-astre-seed-recon.md",
       "status": "unscoped",
-      "to": "libs/identity/src/tests/auth-hardening-d2-reconcile.integration.spec.ts"
-    },
-    {
-      "from": "doc/step4-singlebox-astre-seed-recon.md",
-      "status": "unscoped",
       "to": "libs/identity/src/tests/identity.integration.spec.ts"
     },
     {
@@ -30431,6 +30443,16 @@
       "to": "libs/auth-core/tsconfig.lib.json"
     },
     {
+      "from": "libs/auth-storage/prisma/migrations/20261215140000_d7b_sign_in_links_to_auth_storage/migration.sql",
+      "status": "unscoped",
+      "to": "deploy/db-roles/aramo-domain-roles.sql"
+    },
+    {
+      "from": "libs/auth-storage/prisma/migrations/20261215140000_d7b_sign_in_links_to_auth_storage/migration.sql",
+      "status": "unscoped",
+      "to": "pact/provider/src/verify.ts"
+    },
+    {
       "from": "libs/auth-storage/prisma/seed.ts",
       "status": "unscoped",
       "to": "deploy/seed-prod.sh"
@@ -30716,6 +30738,11 @@
       "from": "libs/common/src/lib/testing/identity-migrations.ts",
       "status": "production",
       "to": "libs/auth-storage/prisma/migrations/20261025120000_native_device_sessions/migration.sql"
+    },
+    {
+      "from": "libs/common/src/lib/testing/identity-migrations.ts",
+      "status": "production",
+      "to": "libs/auth-storage/prisma/migrations/20261215140000_d7b_sign_in_links_to_auth_storage/migration.sql"
     },
     {
       "from": "libs/common/src/lib/testing/identity-migrations.ts",
@@ -31894,6 +31921,12 @@
       "from": "libs/identity/src/lib/util/identity-audit-cursor.ts",
       "status": "production",
       "to": "libs/consent/src/lib/util/history-cursor.ts"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "libs/identity/src/tests/apple-go-live-idp.spec.ts",
+      "status": "excluded",
+      "to": "libs/auth-storage/src/tests/link-otp.spec.ts"
     },
     {
       "excludedBy": "src/tests/**/*",
@@ -37592,6 +37625,11 @@
       "status": "unscoped",
       "to": "apps/sign-service/src/main.ts"
     },
+    {
+      "from": "pact/provider/src/verify-sign.ts",
+      "status": "unscoped",
+      "to": "libs/auth-storage/prisma/migrations/20261215140000_d7b_sign_in_links_to_auth_storage/migration.sql"
+    },
     { "from": "pact/provider/src/verify-sign.ts", "status": "unscoped", "to": "openapi/sign.yaml" },
     {
       "from": "pact/provider/src/verify-sign.ts",
@@ -37662,6 +37700,11 @@
       "from": "pact/provider/src/verify.ts",
       "status": "unscoped",
       "to": "libs/auth-storage/prisma/migrations/20261129120000_auth_handback_code/migration.sql"
+    },
+    {
+      "from": "pact/provider/src/verify.ts",
+      "status": "unscoped",
+      "to": "libs/auth-storage/prisma/migrations/20261215140000_d7b_sign_in_links_to_auth_storage/migration.sql"
     },
     {
       "from": "pact/provider/src/verify.ts",

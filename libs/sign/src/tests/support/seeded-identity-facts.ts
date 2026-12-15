@@ -82,7 +82,7 @@ export class SeededIdentityFacts implements SignOrgFactsPort, SignVerifiedEmailP
     return r === undefined || r.tenant_id === null ? null : { user_id: r.user_id, tenant_id: r.tenant_id };
   }
 
-  async verifiedEmailProof(user_id: string): Promise<VerifiedEmailProof | null> {
+  async verifiedEmailProof(user_id: string, _user_tenant_id?: string): Promise<VerifiedEmailProof | null> {
     const rows = await this.db.$queryRawUnsafe<Array<{ email: string; proven_at: Date }>>(
       `SELECT lower(btrim(u.email)) AS email, min(e.created_at) AS proven_at
          FROM identity."User" u

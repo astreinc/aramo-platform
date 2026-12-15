@@ -140,10 +140,9 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       // User exists; NO ExternalIdentity (sub links at first login).
       const user = await prisma.user.findUnique({ where: { id: inv.user_id } });
       expect(user?.email).toBe('three-state@astre.test');
-      const ext = await prisma.externalIdentity.findMany({
-        where: { user_id: inv.user_id },
-      });
-      expect(ext).toHaveLength(0);
+      // D-7(b) S4b part 2 — links are auth-service's (auth_storage); the identity paths write none.
+      const ext = await prisma.$queryRawUnsafe<Array<{ n: number }>>(`SELECT count(*)::int AS n FROM identity."ExternalIdentity" WHERE user_id = $1::uuid`, inv.user_id);
+      expect(ext[0]?.n).toBe(0);
 
       // Membership in INVITED, active, recruiter role attached.
       expect(await inviteStatus(inv.user_id)).toBe('INVITED');

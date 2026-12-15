@@ -22,7 +22,7 @@ import { withInProcessOrgSignIn } from '@aramo/identity';
 
 import { IdentityAuditSinkAdapter } from '../app/auth/identity-audit-sink.adapter.js';
 import { IdentityPrincipalDirectoryAdapter } from '../app/auth/identity-principal-directory.adapter.js';
-import { IdentitySchemaSignInLinkStore, SIGN_IN_LINK_STORE } from '../app/auth/sign-in-link-store.adapter.js';
+import { AuthStorageSignInLinkStore, SIGN_IN_LINK_STORE } from '../app/auth/sign-in-link-store.adapter.js';
 
 import { generateTestKeyPair } from './test-keys.js';
 
@@ -120,10 +120,10 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('M-A8 §2.4 — Si
         RefreshOrchestratorService,
         { provide: PRINCIPAL_DIRECTORY, useClass: IdentityPrincipalDirectoryAdapter },
         { provide: AUDIT_SINK, useClass: IdentityAuditSinkAdapter },
-        // D-7(b) R-2 — auth-service's link store; ORG_SIGN_IN_DIRECTORY is overridden with the in-process owner
+        // D-7(b) R-2 / R-5 (S4b part 2) — auth-service's link store over auth_storage; ORG_SIGN_IN_DIRECTORY is overridden with the in-process owner
         // answers (withInProcessOrgSignIn) for the seeded rows.
-        IdentitySchemaSignInLinkStore,
-        { provide: SIGN_IN_LINK_STORE, useExisting: IdentitySchemaSignInLinkStore },
+        AuthStorageSignInLinkStore,
+        { provide: SIGN_IN_LINK_STORE, useExisting: AuthStorageSignInLinkStore },
         { provide: ORG_SIGN_IN_DIRECTORY, useValue: null },
       ],
     })

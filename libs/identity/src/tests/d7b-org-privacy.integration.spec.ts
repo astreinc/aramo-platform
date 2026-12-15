@@ -4,10 +4,10 @@ import { resolve } from 'node:path';
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
-import { ARAMO_POSTGRES_TEST_IMAGE, resolveIdentityMigrations } from '@aramo/common';
+import { ARAMO_POSTGRES_TEST_IMAGE, AUTH_STORAGE_SIGN_IN_LINKS_MIGRATION, resolveIdentityMigrations } from '@aramo/common';
 
-import { IdentityRepository } from '../lib/identity.repository.js';
 import { PrismaService } from '../lib/prisma/prisma.service.js';
+import { inProcessAuthSignInLinks } from '../lib/testing-support-auth-sign-in-links.testing.js';
 import { OrgPrivacyService, type PrivacySignInLinks } from '../lib/privacy/org-privacy.service.js';
 import { PrivacyRequestService } from '../lib/privacy/privacy-request.service.js';
 import { PrivacySubjectService } from '../lib/privacy/privacy-subject.service.js';
@@ -15,8 +15,8 @@ import { PrivacySubjectService } from '../lib/privacy/privacy-subject.service.js
 // D-7(b) (LOCKED) D-8 + PO ruling H1 — org-service's privacy commands on REAL PostgreSQL 17 with the identity
 // migrations: a WEB request created from a consumed proof (contact copied, proof linked, never the email on
 // the wire), the SIGN_DATA_DELETED precondition, deactivate → complete (email tombstone, then the sign-in
-// links removed through the auth-service port — here the same IdentityRepository operation auth-service's
-// link store calls), each step idempotent on a repeat.
+// links removed through the auth-service port — here the in-process auth_storage test support, D-7(b) S4b part 2),
+// each step idempotent on a repeat.
 
 const ROOT = resolve(__dirname, '../../../..');
 const splitDdl = (sql: string) => sql.replace(/--[^\n]*$/gm, '').split(/;\s*\n/);
@@ -38,16 +38,19 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('D-7(b) org-servic
     for (const p of resolveIdentityMigrations(ROOT)) {
       for (const stmt of splitDdl(readFileSync(p, 'utf8'))) if (stmt.trim().length > 0) await prisma.$executeRawUnsafe(stmt.trim());
     }
+    // D-7(b) S4b part 2 — the sign-in link tables are auth-service's (auth_storage).
+    await prisma.$executeRawUnsafe('CREATE SCHEMA IF NOT EXISTS auth_storage');
+    for (const stmt of splitDdl(readFileSync(resolve(ROOT, AUTH_STORAGE_SIGN_IN_LINKS_MIGRATION), 'utf8'))) if (stmt.trim().length > 0) await prisma.$executeRawUnsafe(stmt.trim());
     await prisma.$executeRawUnsafe(`INSERT INTO identity."Tenant" (id, name, kind, updated_at) VALUES ('${tenant}', 'T', 'PERSONAL', now())`);
     await prisma.$executeRawUnsafe(`INSERT INTO identity."User" (id, email, tenant_id, updated_at) VALUES ('${user}', 'ada@example.com', '${tenant}', now())`);
     const membership = await prisma.userTenantMembership.create({ data: { id: randomUUID(), user_id: user, tenant_id: tenant } });
     const role = await prisma.role.upsert({ where: { key: 'tenant_owner' }, update: {}, create: { id: randomUUID(), key: 'tenant_owner' } });
     await prisma.userTenantMembershipRole.create({ data: { id: randomUUID(), membership_id: membership.id, role_id: role.id } });
-    await prisma.externalIdentity.create({ data: { id: randomUUID(), provider: 'cognito', provider_subject: 'sub-ada', user_id: user, email_snapshot: 'ada@example.com' } });
-    const repo = new IdentityRepository(prisma);
+    await prisma.$executeRawUnsafe(`INSERT INTO auth_storage."ExternalIdentity" (id, provider, provider_subject, user_id, email_snapshot, updated_at) VALUES ('${randomUUID()}', 'cognito', 'sub-ada', '${user}', 'ada@example.com', now())`);
+    const repo = inProcessAuthSignInLinks(prisma);
     const links: PrivacySignInLinks = {
-      removeForUser: async (q) => ({ user_id: q.user_id, ...(await repo.removeSignInLinksOfUser(q.user_id)) }),
-      facts: async (q) => ({ user_id: q.user_id, ...(await repo.signInLinkFacts(q.user_id, q.emails)) }),
+      removeForUser: async (q) => ({ user_id: q.user_id, ...(await repo.removeAllForUser(q.user_id)) }),
+      facts: async (q) => ({ user_id: q.user_id, ...(await repo.retirementFacts(q.user_id, q.emails)) }),
     };
     const entitlements = { getCapabilities: async () => new Set(['core', 'sign']) };
     const tenants = { transitionTenantStatus: async () => ({ changed: true }) };

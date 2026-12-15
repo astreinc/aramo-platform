@@ -106,6 +106,8 @@ export function orgSignInFromMocks(m: OrgSignInMocks): { org: OrgSignInDirectory
     mint: (q) => svc.mint(q),
     hostBySlug: (slug) => svc.hostBySlug(slug),
     idpPolicy: (req) => svc.idpDecision(req, req.request_id),
+    // S4b part 2 — the account-link facts (no account-link interaction in these unit suites: fail closed).
+    linkAttachPolicy: async (req) => ({ user_id: req.user_id, active: false, account_email: null, idp_permitted: false }),
     activateAccepted: (req) => svc.activateAccepted(req),
     transitionTenantStatus: (req) => svc.transitionTenantStatus('auth', req, req.request_id),
     recordAudit: async (e) => {
@@ -129,7 +131,7 @@ export function orgSignInFromMocks(m: OrgSignInMocks): { org: OrgSignInDirectory
     },
     link: async (a) => {
       const row = await call<Bag>(m.identity, 'linkExternalIdentity', { id: 'ext-1' }, a);
-      return { id: String(row?.['id'] ?? 'ext-1') };
+      return { id: String(row?.['id'] ?? 'ext-1'), user_id: String(row?.['user_id'] ?? a.user_id), created: true };
     },
     recordLinkIdp: (id, idp) => call(m.idpPolicy, 'recordLinkIdp', undefined, id, idp),
     recordReturningLinkIdp: (a) => call(m.idpPolicy, 'recordReturningLinkIdp', false, a),
@@ -137,6 +139,8 @@ export function orgSignInFromMocks(m: OrgSignInMocks): { org: OrgSignInDirectory
     hasUnrecordedLink: (id) => call(m.idpPolicy, 'hasUnrecordedLink', false, id),
     removeAllForUser: (id) => call(m.identity, 'removeSignInLinksOfUser', { external_identities: 0, external_identity_idps: 0, pending_links: 0 }, id),
     retirementFacts: (id, emails) => call(m.identity, 'signInLinkFacts', { cognito_sub: null, links: 0, shared_identity_users: 0 }, id, emails),
+    emailProvenAt: async () => null,
+    usersWithFederatedEmailLink: async () => [],
   };
   return { org, links };
 }

@@ -275,7 +275,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('org-service — S
     expect(membership).toMatchObject({ tenant_id: tenant!.id, is_active: true, invite_status: 'ACTIVE' });
     const roles = membership!.role_assignments.map((r) => r.role.key);
     expect(roles).toEqual(['tenant_owner']);
-    expect(await db.externalIdentity.count({ where: { user_id: owner!.id } })).toBe(0);
+    expect((await sql.query(`SELECT count(*)::int AS n FROM auth_storage."ExternalIdentity" WHERE user_id = $1`, [owner!.id])).rows[0].n).toBe(0);
     expect((await sql.query(`SELECT count(*)::int AS n FROM subscription."TenantSubscription" WHERE tenant_id = $1`, [tenant!.id])).rows[0].n).toBe(0);
     const caps = (await sql.query(`SELECT capability::text FROM entitlement."TenantEntitlement" WHERE tenant_id = $1 ORDER BY 1`, [tenant!.id])).rows.map((r) => r.capability);
     expect(caps).toEqual(['core', 'sign']);
@@ -604,7 +604,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('org-service — S
     expect(await db.user.count({ where: { email: p.email as string } })).toBe(1);
     expect((await db.personalSignupRequest.findUnique({ where: { id: first.id } }))?.status).toBe('LAPSED');
     expect(await db.tenant.findUnique({ where: { id: first.tenant_id! } })).toMatchObject({ is_active: true, status: 'PROVISIONED', kind: 'PERSONAL', identity_provider: null });
-    expect(await db.externalIdentity.count({ where: { user_id: first.owner_user_id! } })).toBe(0);
+    expect((await sql.query(`SELECT count(*)::int AS n FROM auth_storage."ExternalIdentity" WHERE user_id = $1`, [first.owner_user_id])).rows[0].n).toBe(0);
     expect(await module.get(PersonalRiskService).riskStateOf(first.tenant_id!)).toMatchObject({ state: 'clear', restricted_until: null, decided_by: null });
     const acc = (await sql.query(`SELECT count(*)::int AS n FROM subscription."LegalAcceptance" WHERE tenant_id = $1 AND context_ref = $2`, [first.tenant_id, second.id])).rows[0].n;
     expect(acc).toBe(3);
@@ -613,7 +613,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('org-service — S
     expect(ev[1]!.event_payload).toMatchObject({ signup_id: second.id, resumed_from_signup_id: first.id });
 
     // A bound owner (signed in once) is never resumable: the non-enumerating path.
-    await db.externalIdentity.create({ data: { id: uuidv7(), provider: 'cognito', provider_subject: `sub-${uuidv7()}`, user_id: first.owner_user_id! } });
+    // D-7(b) S4b part 2 — the sign-in link lives in auth_storage (auth-service's).
+    await sql.query(`INSERT INTO auth_storage."ExternalIdentity" (id, provider, provider_subject, user_id, updated_at) VALUES ($1, 'cognito', $2, $3, now())`, [uuidv7(), `sub-${uuidv7()}`, first.owner_user_id]);
     await db.tenant.update({ where: { id: first.tenant_id! }, data: { is_active: false } });
     await db.personalSignupRequest.update({ where: { id: second.id }, data: { status: 'LAPSED' } });
     const r = await start({ ...person(), email: p.email });

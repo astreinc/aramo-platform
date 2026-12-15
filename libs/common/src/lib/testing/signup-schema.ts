@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { ENTITLEMENT_PROVENANCE_MIGRATION } from './entitlement-migrations.js';
-import { resolveIdentityMigrations } from './identity-migrations.js';
+import { AUTH_STORAGE_SIGN_IN_LINKS_MIGRATION, resolveIdentityMigrations } from './identity-migrations.js';
 
 // Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED D-5 (a) — the ONE schema + seed the Sign signup
 // integration specs boot (CLAUDE.md shared-helper law). The signup moved from platform-admin to org-service and
@@ -59,6 +59,10 @@ export async function applySignupTestSchema(repoRoot: string, run: SignupTestSch
     ...splitDdl(readFileSync(resolve(repoRoot, ENTITLEMENT_PROVENANCE_MIGRATION), 'utf8')),
   ];
   for (const stmt of statements) if (stmt.trim().length > 0) await run.statement(stmt.trim());
+  // D-7(b) S4b part 2 — the sign-in link tables are auth-service's (auth_storage); the signup paths read their
+  // facts (in-process test support) there. The move migration runs whole-file AFTER the identity set.
+  await run.statement('CREATE SCHEMA IF NOT EXISTS auth_storage');
+  await run.file(readFileSync(resolve(repoRoot, AUTH_STORAGE_SIGN_IN_LINKS_MIGRATION), 'utf8'));
   await run.statement(
     `INSERT INTO identity."Role" (id, key, description, is_active, updated_at) VALUES
        ('${SIGNUP_TEST_TENANT_OWNER_ROLE_ID}', 'tenant_owner', 'Tenant Owner', true, now()),

@@ -261,7 +261,7 @@ describe('SessionOrchestratorService.handleCallback', () => {
 
     expect(mocks.pkce.decryptState).toHaveBeenCalledWith('cipher');
     expect(mocks.cognito.verify).toHaveBeenCalledWith('cognito.id.token');
-    expect(mocks.identity.resolveUser).toHaveBeenCalledWith({
+    expect((mocks.identity as unknown as Record<string, unknown>)['resolveUser']).toHaveBeenCalledWith({
       provider: 'cognito',
       provider_subject: COGNITO_SUB,
     });
@@ -663,7 +663,7 @@ describe('SessionOrchestratorService — Invite-S2 sub-link safety + activation-
     // on the HIT path — no reconcile-by-email lookup, no sub re-link, no
     // external_identity.linked audit.
     expect(mocks.identity.findUserByEmail).not.toHaveBeenCalled();
-    expect(mocks.identity.linkExternalIdentity).not.toHaveBeenCalled();
+    expect((mocks.identity as unknown as Record<string, unknown>)['linkExternalIdentity']).not.toHaveBeenCalled();
     expect(mocks.audit.writeGlobalEvent).not.toHaveBeenCalledWith(
       expect.objectContaining({
         event_type: 'identity.external_identity.linked',

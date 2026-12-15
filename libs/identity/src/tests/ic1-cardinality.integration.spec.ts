@@ -22,6 +22,18 @@ import { PrismaService } from '../lib/prisma/prisma.service.js';
 import { RoleBundleValidator } from '../lib/tenant-user/role-bundle-validator.js';
 import type { TenantEntitlementReader } from '../lib/tenant-entitlement-reader.service.js';
 
+// D-7(b) S4b part 2 — the sign-in links are auth-service's (auth_storage); the identity library writes none. This
+// identity-only database still carries the retired identity link table (the move migration is auth_storage's), so
+// the count below proves the identity paths never write a link.
+async function identityLinkCount(db: { $queryRawUnsafe: <T>(q: string, ...v: unknown[]) => Promise<T> }, where: { user_id?: string; provider_subject?: string } = {}): Promise<number> {
+  const rows = await db.$queryRawUnsafe<Array<{ n: number }>>(
+    `SELECT count(*)::int AS n FROM identity."ExternalIdentity" WHERE ($1::uuid IS NULL OR user_id = $1::uuid) AND ($2::text IS NULL OR provider_subject = $2)`,
+    where.user_id ?? null,
+    where.provider_subject ?? null,
+  );
+  return rows[0]?.n ?? 0;
+}
+
 // IC-1 PR-1 — D-AUTHZ-PLATFORM-INVITE-1 Amendment A1 (ONE USER, ONE TENANT),
 // proven against the REAL module graph (real IdentityService +
 // IdentityRepository + IdentityAuditService + Postgres 17), NOT unit mocks:
@@ -111,7 +123,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       return {
         users: await prisma.user.count(),
         memberships: await prisma.userTenantMembership.count(),
-        external_identities: await prisma.externalIdentity.count(),
+        external_identities: await identityLinkCount(prisma),
         invitations: await prisma.invitation.count(),
         authz_versions: await prisma.authorizationVersion.count(),
         refusal_audits: await prisma.identityAuditEvent.count({
@@ -177,16 +189,16 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       expect(versions).toHaveLength(1);
       expect(versions[0]?.tenant_id).toBe(TENANT_A);
       expect(versions[0]?.version).toBe(1);
-      expect(await prisma.externalIdentity.count({ where: { user_id: ownedByA } })).toBe(0);
+      expect(await identityLinkCount(prisma, { user_id: ownedByA })).toBe(0);
       // IC-1 PR-2 — born OWNED: User.tenant_id equals the single membership tenant.
       expect((await prisma.user.findUnique({ where: { id: ownedByA } }))?.tenant_id).toBe(TENANT_A);
     });
 
-    it('L18 — createUserFromInvitation (platform tier) creates the User with EXACTLY one membership, one ExternalIdentity and a baseline AuthorizationVersion', async () => {
+    it('L18 — createUserFromInvitation (platform tier) creates the User with EXACTLY one membership and a baseline AuthorizationVersion (its Cognito link is written by auth-service: S4B2-DV-2)', async () => {
       const r = await invitePlatformTier('platform.fresh@example.test', TENANT_B, 'cog-fresh-1');
       const id = r.user.id;
       expect(await prisma.userTenantMembership.count({ where: { user_id: id } })).toBe(1);
-      expect(await prisma.externalIdentity.count({ where: { user_id: id } })).toBe(1);
+      expect(await identityLinkCount(prisma, { user_id: id })).toBe(0);
       // IC-1 PR-2 — born OWNED: User.tenant_id equals the single membership tenant.
       expect((await prisma.user.findUnique({ where: { id } }))?.tenant_id).toBe(TENANT_B);
       const versions = await prisma.authorizationVersion.findMany({
@@ -279,9 +291,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       expect(err.context?.details).toEqual({});
       const after = await counts();
       expect(after).toEqual({ ...before, refusal_audits: before['refusal_audits']! + 1 });
-      expect(
-        await prisma.externalIdentity.findFirst({ where: { provider_subject: 'cog-owned-a' } }),
-      ).toBeNull();
+      expect(await identityLinkCount(prisma, { provider_subject: 'cog-owned-a' })).toBe(0);
       const audit = await prisma.identityAuditEvent.findMany({
         where: { event_type: 'identity.invitation.rejected_cross_tenant' },
         orderBy: { created_at: 'desc' },

@@ -204,7 +204,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('org-service — A
     const user = await db.user.findFirstOrThrow({ where: { email: c.email } });
     const roles = await db.userTenantMembershipRole.findMany({ where: { membership: { user_id: user.id, tenant_id: tenant.id } }, include: { role: true } });
     expect(roles.map((r) => r.role.key).sort()).toEqual(['tenant_admin', 'tenant_owner']);
-    expect(await db.externalIdentity.count({ where: { user_id: user.id } })).toBe(0);
+    expect((await db.$queryRawUnsafe<{ n: number }[]>(`SELECT count(*)::int AS n FROM auth_storage."ExternalIdentity" WHERE user_id = $1::uuid`, user.id))[0]?.n).toBe(0);
     expect((await db.userTenantMembership.findFirstOrThrow({ where: { user_id: user.id } })).invite_status).toBe('ACTIVE');
     expect(await db.tenantIdentityProviderPolicy.findUnique({ where: { tenant_id: tenant.id } })).not.toBeNull();
     expect(tenant.identity_provider).toBeNull();
