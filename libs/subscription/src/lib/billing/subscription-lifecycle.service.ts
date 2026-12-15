@@ -485,8 +485,7 @@ export interface SubscriptionView {
   cancel_requested_within_commitment: boolean;
   eligibility_state: string | null;
   list_price: { amount_minor: number; currency: string; interval: string | null } | null;
-  // COMING-SOON-1 R-4 — `label` is the one display name (screens keep no names of their own).
-  features: { feature_key: string; label: string; enabled: boolean; available: boolean }[];
+  features: { feature_key: string; enabled: boolean; available: boolean }[];
   // Post-termination export access, only when the (legal-pending) window is configured.
   export_access_until: Date | null;
 }
@@ -812,7 +811,7 @@ export class SubscriptionLifecycleService {
                 !arranged && terms !== null && termPrice !== null && terms.currency !== null
                   ? { amount_minor: termPrice, currency: terms.currency, interval: terms.billing_interval }
                   : null,
-              features: features.map((f) => ({ feature_key: f.feature_key, label: featureLabel(f.feature_key), enabled: f.enabled, available: isFeatureAvailable(f.feature_key) })),
+              features: features.map((f) => ({ feature_key: f.feature_key, enabled: f.enabled, available: isFeatureAvailable(f.feature_key) })),
               export_access_until: row.ended_at !== null && exportDays !== null ? new Date(row.ended_at.getTime() + exportDays * 86_400_000) : null,
             },
       allowance,
