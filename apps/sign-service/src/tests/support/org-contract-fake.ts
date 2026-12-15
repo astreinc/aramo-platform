@@ -1,12 +1,13 @@
 import { EFFECTIVE_AUTHORIZATION_RESOLVER } from '@aramo/auth';
 import { AUTH_SIGN_IN_LINKS, type AuthSignInLinks } from '@aramo/auth-connections';
 import { FakePrivacyStore, InMemoryOrgService, fakeOrgPrivacyRequests, type OrgContractFakeOptions } from '@aramo/common';
-import { PLATFORM_ROLE_KEYS, filterScopesForConsumer, newPrivacyReference, normalizePrivacyReference } from '@aramo/identity-contracts';
+import { PLATFORM_ROLE_KEYS, filterScopesForConsumer, normalizePrivacyReference } from '@aramo/identity-contracts';
 import {
   ORG_IDENTITY_COMMANDS,
   ORG_IDENTITY_DIRECTORY,
   ORG_PRIVACY_REQUESTS,
   ORG_SIGN_RETENTION_DIRECTORY,
+  ORG_TENANT_CAPABILITIES,
   ORG_VERIFIED_EMAIL_DIRECTORY,
   type OrgPrivacyRequests,
 } from '@aramo/org-connections';
@@ -29,6 +30,7 @@ import { ORG_AUDIT_WRITER_FOR_SIGN } from '../../app/personal/personal-risk-inte
 //   ORG_IDENTITY_COMMANDS         R-4 roles/replace, the Sign custom roles (caller sign)
 //   ORG_PRIVACY_REQUESTS          D-8 privacy records, subject, retirement (caller sign; one FakePrivacyStore)
 //   ORG_SIGN_RETENTION_DIRECTORY  R-6 legal holds, user lifecycle
+//   ORG_TENANT_CAPABILITIES       the API-token plan check (the tenant's capabilities, seeded on the fake)
 //   ORG_VERIFIED_EMAIL_DIRECTORY  verified-email lookup
 //   ORG_BRANDING_READER           organization branding
 //   ORG_USER_DISPLAY_NAME_READER  users/display-name
@@ -45,7 +47,6 @@ import { ORG_AUDIT_WRITER_FOR_SIGN } from '../../app/personal/personal-risk-inte
 //     PLATFORM_ROLE_KEYS roles;
 //   - privacy `retireAccount` step `complete`: the sign-in links are removed through auth-service
 //     (`signInLinks.removeForUser`) and the counts reported, as org-service does;
-//   - privacy `create`: the public reference in org-service's format (PR-XXXX-XXXX-XXXX, Crockford);
 //   - privacy `find` by reference: the typed reference normalized (case, spaces) as org-service does;
 //   - privacy `recordEvent` / `assign`: the event stamped with the request's current status
 //     (from_status = to_status), as org-service records it.
@@ -121,13 +122,6 @@ export function signOrgPrivacyRequests(fake: SignOrgContractFake, caller: 'sign'
   };
   return {
     ...base,
-    create: async (req) => {
-      const r = await base.create(req);
-      const stored = fake.privacy.requests.get(r.id);
-      const reference = newPrivacyReference();
-      if (stored !== undefined) stored.reference = reference;
-      return { ...r, reference };
-    },
     find: async (req) => base.find(req.reference === undefined ? req : { ...req, reference: normalizePrivacyReference(req.reference) ?? req.reference }),
     recordEvent: async (req) => {
       const r = await base.recordEvent(req);
@@ -197,6 +191,7 @@ export function signOrgContractBindings(fake: SignOrgContractFake): Array<[unkno
     [ORG_IDENTITY_COMMANDS, org.commands('sign')],
     [ORG_PRIVACY_REQUESTS, signOrgPrivacyRequests(fake)],
     [ORG_SIGN_RETENTION_DIRECTORY, org.signRetention],
+    [ORG_TENANT_CAPABILITIES, org.tenantCapabilities],
     [ORG_VERIFIED_EMAIL_DIRECTORY, org.verifiedEmail],
     [ORG_BRANDING_READER, branding],
     [ORG_USER_DISPLAY_NAME_READER, displayNames],

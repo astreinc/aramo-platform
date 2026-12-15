@@ -20,6 +20,7 @@ import {
   type OrgSignInDirectory,
   type OrgSignRetentionDirectory,
   type OrgTenantBrandingV1,
+  type OrgTenantCapabilitiesReader,
   type OrgTenantProfileV1,
   type OrgTenantStatusV1,
   type OrgTenantUserV1,
@@ -41,7 +42,7 @@ import type { ErrorCode } from '../errors/error-codes.js';
 //          consumer scope policy (a hook: libs/common cannot import @aramo/identity-contracts, so the spec's
 //          harness passes `filterScopesForConsumer`), and the live `sign` capability for consumer `sign`;
 //   - R-3  the read contracts (`directory`, `tenantStatus`, `branding`, `displayName`, `signRetention`,
-//          `verifiedEmail`, `signIn` reads, and the platform console reads in org-contract-fake-platform.ts);
+//          `tenantCapabilities`, `verifiedEmail`, `signIn` reads, and the platform console reads in org-contract-fake-platform.ts);
 //   - R-4  the commands (`commands(caller)`, `audit(caller)`, `signIn` writes, the platform commands and the
 //          privacy commands in org-contract-fake-privacy.ts).
 // The org-service owner specs cover the real behaviour of every route (R-8 owner coverage); this fake keeps
@@ -651,6 +652,18 @@ export class InMemoryOrgService {
       this.record('displayName', 'read', { user_id });
       const u = this.users.get(user_id);
       return u === undefined ? null : { user_id, display_name: u.display_name };
+    },
+  };
+
+  /**
+   * ORG_TENANT_CAPABILITIES (sign-service's API-token plan check): the tenant's granted capabilities. org-service
+   * answers the tenant's non-revoked entitlement rows (an unknown tenant has none: an empty set, not a refusal); the
+   * fake answers the tenant's seeded capability set. An unavailable fake throws (the client fails closed).
+   */
+  readonly tenantCapabilities: OrgTenantCapabilitiesReader = {
+    capabilities: async (tenant_id: string): Promise<ReadonlySet<string>> => {
+      this.record('tenantCapabilities', 'capabilities', { tenant_id });
+      return new Set(this.tenants.get(tenant_id)?.capabilities ?? []);
     },
   };
 

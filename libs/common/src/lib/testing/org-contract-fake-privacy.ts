@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 
 import {
   ORG_PRIVACY_CALLER_EVENTS,
@@ -20,6 +20,7 @@ import { orgFakeRefusal, type InMemoryOrgService } from './org-contract-fake.js'
 
 const CLOSED: readonly OrgPrivacyStatus[] = ['COMPLETED', 'DENIED_WITH_REASON', 'CANCELLED'];
 const DUE_DAYS = 30;
+const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 
 export interface FakePrivacyRecord extends OrgPrivacyRequestV1 {
   contact_email: string | null;
@@ -31,15 +32,24 @@ export interface FakePrivacyRecord extends OrgPrivacyRequestV1 {
 export class FakePrivacyStore {
   readonly requests = new Map<string, FakePrivacyRecord>();
   readonly events = new Map<string, OrgPrivacyEventV1[]>();
-  readonly proofs = new Map<string, { proof_id: string; email: string; request_type: FakePrivacyRecord['request_type']; product: 'SIGN'; issued_at: Date; consumed_by: string | null }>();
+  /**
+   * Email proofs by token digest. As org-service's proof row: `consumed` on first use, `request_id` the privacy
+   * request the WEB create linked to it (a repeat answers that request; consumed but unlinked answers none).
+   */
+  readonly proofs = new Map<string, { proof_id: string; email: string; request_type: FakePrivacyRecord['request_type']; product: 'SIGN'; issued_at: Date; consumed: boolean; request_id: string | null }>();
   /** Whether the contact-email key is configured (availability). */
   emailKey = true;
   /** Retirement steps the consumer drove (the spec's oracle). */
   readonly retirements: Array<{ id: string; step: string; idp_retirement?: string }> = [];
-  private seq = 0;
+  /**
+   * A public reference in org-service's format (@aramo/identity-contracts newPrivacyReference, restated here: libs/common
+   * cannot import it): PR- + three groups of four Crockford base32 symbols.
+   */
   nextReference(): string {
-    this.seq += 1;
-    return `PR-${String(this.seq).padStart(6, '0')}`;
+    const bytes = randomBytes(12);
+    let out = '';
+    for (let i = 0; i < 12; i += 1) out += CROCKFORD[(bytes[i] ?? 0) % 32];
+    return `PR-${out.slice(0, 4)}-${out.slice(4, 8)}-${out.slice(8, 12)}`;
   }
 }
 
@@ -85,6 +95,12 @@ export function fakeOrgPrivacyRequests(org: InMemoryOrgService, caller: 'sign' |
   return {
     create: async (req) => {
       org.calls.push({ port: 'privacy', method: 'create', args: { caller, ...req } });
+      // A WEB request starts from a consumed, not-yet-linked email proof of the same product and type; org-service
+      // copies the proof's protected contact and links the proof to the new request (the repeat answer).
+      const proof = req.email_proof_id == null ? undefined : [...store.proofs.values()].find((p) => p.proof_id === req.email_proof_id);
+      if (req.email_proof_id != null && (proof === undefined || !proof.consumed || proof.request_id !== null || proof.product !== req.product || proof.request_type !== req.request_type)) {
+        throw orgFakeRefusal('IDEMPOTENCY_KEY_CONFLICT', 'The email proof cannot start this request', 409, { reason: 'privacy_proof_unusable' }, req.request_id);
+      }
       const at = org.now();
       const r: FakePrivacyRecord = {
         id: randomUUID(),
@@ -99,7 +115,7 @@ export function fakeOrgPrivacyRequests(org: InMemoryOrgService, caller: 'sign' |
         subject_tenant_id: req.subject_tenant_id ?? null,
         referred_tenant_id: null,
         contact_present: false,
-        contact_email: req.contact_email ?? null,
+        contact_email: proof?.email ?? req.contact_email ?? null,
         due_at: new Date(at.getTime() + DUE_DAYS * 86_400_000).toISOString(),
         assigned_operator_id: null,
         inventory: null,
@@ -115,6 +131,7 @@ export function fakeOrgPrivacyRequests(org: InMemoryOrgService, caller: 'sign' |
         last_error: null,
       };
       store.requests.set(r.id, r);
+      if (proof !== undefined) proof.request_id = r.id;
       event(r.id, { event_type: 'CREATED', from_status: null, to_status: 'RECEIVED', actor_type: req.actor.actor_type, actor_id: req.actor.actor_id, payload: req.payload ?? {} });
       return wire(r);
     },
@@ -219,15 +236,15 @@ export function fakeOrgPrivacyRequests(org: InMemoryOrgService, caller: 'sign' |
       org.calls.push({ port: 'privacy', method: 'issueProof', args: { caller, ...req } });
       const token = randomUUID();
       const proof_id = randomUUID();
-      store.proofs.set(createHash('sha256').update(token).digest('hex'), { proof_id, email: req.email.toLowerCase(), request_type: req.request_type, product: req.product, issued_at: org.now(), consumed_by: null });
+      store.proofs.set(createHash('sha256').update(token).digest('hex'), { proof_id, email: req.email.toLowerCase(), request_type: req.request_type, product: req.product, issued_at: org.now(), consumed: false, request_id: null });
       return { token, proof_id, expires_at: new Date(org.now().getTime() + 86_400_000).toISOString() };
     },
     consumeProof: async (req) => {
       org.calls.push({ port: 'privacy', method: 'consumeProof', args: { caller, ...req } });
       const p = store.proofs.get(createHash('sha256').update(req.token).digest('hex'));
       if (p === undefined) return { kind: 'none' };
-      if (p.consumed_by !== null) return { kind: 'repeat', request_id: p.consumed_by };
-      p.consumed_by = req.request_id;
+      if (p.consumed) return p.request_id === null ? { kind: 'none' } : { kind: 'repeat', request_id: p.request_id };
+      p.consumed = true;
       return { kind: 'fresh', proof_id: p.proof_id, email: p.email, request_type: p.request_type, product: p.product };
     },
     subject: async (req) => {

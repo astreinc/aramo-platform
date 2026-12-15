@@ -94,4 +94,32 @@ describe('R-4 — commands', () => {
     expect(await sign.retireAccount({ id: r.id, step: 'deactivate', request_id: 'q5' })).toEqual({ id: r.id, step: 'deactivate', memberships_deactivated: 1, users_deactivated: 1 });
     expect(await org.authorization.resolve({ tenant_id: T, principal_id: U, consumer_type: 'recruiter', token_authz_version: 1 })).toEqual({ status: 'ok', scopes: [] });
   });
+
+  it('privacy: the WEB request from an email proof — the reference format, the copied contact, the proof linked; a reload answers the same request', async () => {
+    const org = world();
+    const store = new FakePrivacyStore();
+    const sign = fakeOrgPrivacyRequests(org, 'sign', store);
+    const issued = await sign.issueProof({ email: 'Web@Acme.test', request_type: 'DELETION', product: 'SIGN', request_id: 'w1' });
+    const fresh = await sign.consumeProof({ token: issued.token, request_id: 'w2' });
+    expect(fresh).toMatchObject({ kind: 'fresh', proof_id: issued.proof_id, email: 'web@acme.test' });
+    // Consumed but not yet linked: no request to answer.
+    expect(await sign.consumeProof({ token: issued.token, request_id: 'w3' })).toEqual({ kind: 'none' });
+    const r = await sign.create({ product: 'SIGN', request_type: 'DELETION', subject_kind: 'GUEST_SIGNER', channel: 'WEB', email_proof_id: issued.proof_id, actor: { actor_type: 'SYSTEM', actor_id: null }, request_id: 'w4' });
+    expect(r.reference).toMatch(/^PR-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$/);
+    expect(store.requests.get(r.id)?.contact_email).toBe('web@acme.test');
+    expect(await sign.consumeProof({ token: issued.token, request_id: 'w5' })).toEqual({ kind: 'repeat', request_id: r.id });
+    // A linked proof starts no second request.
+    await expect(sign.create({ product: 'SIGN', request_type: 'DELETION', subject_kind: 'GUEST_SIGNER', channel: 'WEB', email_proof_id: issued.proof_id, actor: { actor_type: 'SYSTEM', actor_id: null }, request_id: 'w6' })).rejects.toMatchObject({ statusCode: 409 });
+  });
+});
+
+describe('ORG_TENANT_CAPABILITIES', () => {
+  it("answers the tenant's seeded capabilities (an unknown tenant has none); fails closed when unavailable", async () => {
+    const org = world();
+    org.grantCapability(T, 'core');
+    expect([...(await org.tenantCapabilities.capabilities(T))].sort()).toEqual(['core', 'sign']);
+    expect((await org.tenantCapabilities.capabilities(V)).size).toBe(0);
+    org.unavailable = true;
+    await expect(org.tenantCapabilities.capabilities(T)).rejects.toBeInstanceOf(AramoError);
+  });
 });
