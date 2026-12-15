@@ -1481,7 +1481,6 @@
       "IdentityModule",
       "IdentityProviderPolicyService",
       "IdentityRepository",
-      "IdentitySchemaPersonalSignupRiskState",
       "IdentityService",
       "InMemoryScopeCache",
       "InvitationLifecycleService",
@@ -1505,7 +1504,6 @@
       "PRIVACY_PROOF_TTL_MS",
       "PRIVACY_SIGN_IN_LINKS",
       "PRODUCT_KEYS",
-      "PersonalRiskService",
       "PersonalSignupRepository",
       "PrismaService",
       "PrivacyRequestService",
@@ -1518,7 +1516,6 @@
       "SEAT_LIMIT_PORT",
       "SEAT_LIMIT_REACHED_REASON",
       "SEE_ALL_ROLE_KEYS",
-      "SEND_LOCATION_YOUNG_ACCOUNT_DAYS",
       "SIGNUP_PROVISIONING_STALE_MS",
       "SIGN_NATIVE_SESSION_CONSUMER",
       "SIGN_SEAT_ROLE_KEYS",
@@ -1529,7 +1526,6 @@
       "StubDnsAdapter",
       "StubTenantCognitoAdapter",
       "TENANT_COGNITO_PORT",
-      "TENANT_RISK_STATES",
       "TENANT_SCOPED_EVENT_TYPES",
       "TeamRepository",
       "TenantCognitoAdapter",
@@ -1549,7 +1545,6 @@
       "domainUnavailableError",
       "encodeCursor",
       "ensureBaselineVersion",
-      "evaluatePersonalSend",
       "generateDomainVerificationToken",
       "generatePersonalInviteCode",
       "geoEvidenceFromJson",
@@ -1569,14 +1564,12 @@
       "normalizeClaimDomain",
       "normalizeIdp",
       "orgPrivacyWire",
-      "restrictionInForce",
+      "personalSignupRiskStateFrom",
       "retiredEmailTombstone",
       "seatGuardOf",
       "seatLimitReachedError",
-      "sendLocation",
       "signEntryActivated",
       "signEntryUrl",
-      "stepUpOutstanding",
       "subdomainError",
       "withInProcessEffectiveAuthorization",
       "withInProcessOrgIdentityCommands",
@@ -2888,6 +2881,8 @@
       "PAYMENT_REFUND_FAILED",
       "PAYMENT_REFUND_REQUESTED",
       "PAYMENT_SUCCEEDED",
+      "PERSONAL_RISK_AUDIT",
+      "PERSONAL_RISK_EVENT_TYPES",
       "PII_PAYLOAD_KEYS",
       "PROFILE_TEXT_FIELD_TYPES",
       "PROFILE_TEXT_MAX",
@@ -2901,6 +2896,7 @@
       "PaymentProviderRefusedError",
       "PaymentProviderUnavailableError",
       "PaymentWebhookSignatureError",
+      "PersonalRiskService",
       "PrismaService",
       "PrismaSignerAttestedNameAdapter",
       "QES_EVENT",
@@ -2933,6 +2929,7 @@
       "SELF_SIGN_SESSION_ISSUED_EVENT",
       "SELF_SIGN_SESSION_TTL_MS",
       "SENDER_DIRECTORY_PORT",
+      "SEND_LOCATION_YOUNG_ACCOUNT_DAYS",
       "SEND_RISK_VERDICTS",
       "SIGNER_ATTESTED_NAME_PORT",
       "SIGNER_DELEGATED_EVENT",
@@ -2999,6 +2996,7 @@
       "SigningSessionInvalidError",
       "SoftwareEvidenceManifestSigner",
       "StripeIdentityAdapter",
+      "TENANT_RISK_STATES",
       "TRUSTED_TIMESTAMP_PORT",
       "TrustedTimestampService",
       "WEBHOOK_DELIVERY_PORT",
@@ -3033,6 +3031,7 @@
       "envelopeExpiresAt",
       "envelopeReminderAvailableAt",
       "estampView",
+      "evaluatePersonalSend",
       "evaluateSignerFieldRules",
       "fieldSettingColumns",
       "findDisclosure",
@@ -3085,12 +3084,14 @@
       "recipientKindOf",
       "reminderHistory",
       "resolveSignerTimeZone",
+      "restrictionInForce",
       "reuseSignerMatch",
       "reuseSourceWhere",
       "reusedValuesCertificateLine",
       "runAsIntegration",
       "sealPdf",
       "sealedPdfBytes",
+      "sendLocation",
       "signBaseUrl",
       "signatureFromVendorCms",
       "signerCertificateSummary",
@@ -3098,6 +3099,7 @@
       "signingRecipients",
       "signingSessionExpiresAt",
       "sniffBrandingImage",
+      "stepUpOutstanding",
       "stripeIdentityResult",
       "subscriptionWants",
       "toLifecycleEvent",
@@ -10523,6 +10525,12 @@
       { "project": "settings", "status": "production" },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "libs/sign/src/tests/d7b-tenant-risk-state-move.integration.spec.ts",
+        "project": "sign",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "libs/sign/src/tests/document-seal.integration.spec.ts",
         "project": "sign",
         "status": "excluded"
@@ -10671,6 +10679,7 @@
         "project": "sign",
         "status": "excluded"
       },
+      { "project": "sign", "status": "production" },
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/a2-sign-template-fill.spec.ts",
@@ -10722,6 +10731,12 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/cloud-preview-a2.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/d7b-sign-personal-risk-internal.spec.ts",
         "project": "sign-service",
         "status": "excluded"
       },
@@ -12213,6 +12228,12 @@
         "from": "pact/consumers/platform-admin-ats-privacy/src/ats-legal-holds.consumer.test.ts",
         "project": "platform-admin-ats-privacy-pact",
         "status": "unscoped"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/d7b-sign-personal-risk-internal.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
       },
       {
         "excludedBy": "src/tests/**/*",
@@ -14628,6 +14649,11 @@
         "status": "unscoped"
       },
       {
+        "from": "pact/provider/src/verify-sign.ts",
+        "project": "aramo-pact-provider",
+        "status": "unscoped"
+      },
+      {
         "excludedBy": "src/tests/**/*",
         "from": "apps/ats-service/src/tests/ccp-a1-platform-governance-authorization.spec.ts",
         "project": "ats-service",
@@ -14758,12 +14784,6 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "libs/identity/src/tests/personal-free.spec.ts",
-        "project": "identity",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "libs/identity/src/tests/personal-step-up-code.spec.ts",
         "project": "identity",
         "status": "excluded"
       },
@@ -15121,7 +15141,37 @@
       { "project": "platform-admin", "status": "production" },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "libs/sign/src/tests/personal-send-gate.spec.ts",
+        "project": "sign",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/sign/src/tests/personal-step-up-code.spec.ts",
+        "project": "sign",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/sign/src/tests/phone-at-signup-1-b3.spec.ts",
+        "project": "sign",
+        "status": "excluded"
+      },
+      { "project": "sign", "status": "production" },
+      {
+        "from": "pact/consumers/sign-personal-risk/src/sign-personal-risk.consumer.test.ts",
+        "project": "sign-personal-risk-pact",
+        "status": "unscoped"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/apple-go-live-r8-revoke.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/d7b-sign-personal-risk-internal.spec.ts",
         "project": "sign-service",
         "status": "excluded"
       },
@@ -17600,6 +17650,12 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/rfc3161-tsa.adapter.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/sign-account.spec.ts",
         "project": "sign-service",
         "status": "excluded"
       },
@@ -20833,6 +20889,13 @@
       "name": "sign-org-token-pact",
       "root": "pact/consumers/sign-org-token",
       "sourceRoot": "pact/consumers/sign-org-token/src",
+      "tags": ["pact-consumer"],
+      "targets": ["lint", "pact-test", "test"]
+    },
+    {
+      "name": "sign-personal-risk-pact",
+      "root": "pact/consumers/sign-personal-risk",
+      "sourceRoot": "pact/consumers/sign-personal-risk/src",
       "tags": ["pact-consumer"],
       "targets": ["lint", "pact-test", "test"]
     },
