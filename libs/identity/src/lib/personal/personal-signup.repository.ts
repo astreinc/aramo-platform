@@ -15,16 +15,16 @@ import {
   PERSONAL_PROVISIONING_STALE_MS,
 } from '@aramo/identity-contracts';
 import type { TenantRiskStateValueV1 as TenantRiskStateValue } from '@aramo/identity-contracts';
-
-import { PrismaService } from '../prisma/prisma.service.js';
-
-import { writePersonalAudit } from './personal-audit.js';
 import {
   PERSONAL_SIGNUP_RISK_STATE,
   PERSONAL_SIGNUP_SIGN_IN_LINKS,
   type PersonalSignupRiskState,
   type PersonalSignupSignInLinks,
 } from '@aramo/identity-contracts';
+
+import { PrismaService } from '../prisma/prisma.service.js';
+
+import { writePersonalAudit } from './personal-audit.js';
 
 // Aramo-Sign-Personal-Free-Launch-Directive-v1_1 (LOCKED) §3 / §7 / §10 — the
 // Personal signup request store, the pilot invites and the unbound-lapse sweep.

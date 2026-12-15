@@ -1,5 +1,4 @@
 import { Injectable, Logger } from '@nestjs/common';
-
 import { idpAllowedForTenantKind, normalizeIdp, type FederatedIdp } from '@aramo/identity-contracts';
 
 import { PrismaService } from './prisma/prisma.service.js';
