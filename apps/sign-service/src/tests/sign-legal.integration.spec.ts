@@ -18,7 +18,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AppModule } from '../app/app.module.js';
 import { PersonalLegalStatusService } from '../app/legal/personal-legal-status.service.js';
 
-import { withSignInProcessAuthorization } from './support/in-process-authorization.js';
+import { signOrgContractFake, withSignOrgContractFake } from './support/org-contract-fake.js';
 
 // Aramo Sign Personal (Free) — v1/sign/legal on real Postgres 17 with the real
 // AppModule, every module's real migrations and real RS256 sign-consumer tokens:
@@ -52,6 +52,9 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('sign-service — 
   let app: NestExpressApplication;
   let key: CryptoKey;
   const saved: Record<string, string | undefined> = {};
+  // D-7(b) R-8 (S7) — the organization facts live in the shared contract fake (in-memory org-service).
+  const fake = signOrgContractFake();
+  const { org } = fake;
 
   const jwt = (sub: string, tenant_id: string): Promise<string> => {
     const now = Math.floor(Date.now() / 1000);
@@ -70,15 +73,12 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('sign-service — 
     const user = randomUUID();
     const slug = `l-${tenant.slice(0, 8)}`;
     const email = `${slug}@gmail.com`;
-    await db.query(`INSERT INTO identity."Tenant" (id, name, slug, kind, status, is_active, updated_at) VALUES ($1,$2,$3,$4,'ACTIVE',true, now())`, [tenant, `T ${slug}`, slug, kind]);
-    for (const c of kind === 'BUSINESS' ? ['core', 'sign', 'ats'] : ['core', 'sign']) {
+    const capabilities = kind === 'BUSINESS' ? ['core', 'sign', 'ats'] : ['core', 'sign'];
+    org.seedTenant({ tenant_id: tenant, name: `T ${slug}`, slug, kind, status: 'ACTIVE', capabilities });
+    for (const c of capabilities) {
       await db.query(`INSERT INTO entitlement."TenantEntitlement" (tenant_id, capability, granted_source) VALUES ($1, $2::entitlement."Capability", 'PROVISIONING')`, [tenant, c]);
     }
-    const m = randomUUID();
-    await db.query(`INSERT INTO identity."User" (id, email, display_name, tenant_id, updated_at) VALUES ($1,$2,'Pat Example',$3, now())`, [user, email, tenant]);
-    await db.query(`INSERT INTO identity."UserTenantMembership" (id, user_id, tenant_id, updated_at) VALUES ($1,$2,$3, now())`, [m, user, tenant]);
-    await db.query(`INSERT INTO identity."UserTenantMembershipRole" (id, membership_id, role_id) SELECT gen_random_uuid(), $1, r.id FROM identity."Role" r WHERE r.key = 'tenant_owner'`, [m]);
-    await db.query(`INSERT INTO identity."AuthorizationVersion" (id, tenant_id, principal_id, version, updated_at) VALUES (gen_random_uuid(),$1,$2,1, now())`, [tenant, user]);
+    org.seedMember({ tenant_id: tenant, user_id: user, email, display_name: 'Pat Example', role_keys: ['tenant_owner'] });
     return { tenant, user, email };
   }
 
@@ -113,17 +113,10 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('sign-service — 
     const url = container.getConnectionUri();
     db = new Client({ connectionString: url });
     await db.connect();
-    for (const lib of ['sign', 'identity', 'entitlement', 'metering', 'subscription']) {
+    for (const lib of ['sign', 'entitlement', 'metering', 'subscription']) {
       for (const m of migrationsOf(lib)) await db.query(readFileSync(m, 'utf8'));
     }
-    await db.query(`INSERT INTO identity."Role" (id, key, description, is_active, updated_at) VALUES ($1,'tenant_owner','tenant_owner',true, now()) ON CONFLICT (key) DO NOTHING`, [randomUUID()]);
-    for (const s of OWNER_SCOPES) {
-      await db.query(`INSERT INTO identity."Scope" (id, key) VALUES ($1,$2) ON CONFLICT (key) DO NOTHING`, [randomUUID(), s]);
-      await db.query(
-        `INSERT INTO identity."RoleScope" (id, role_id, scope_id) SELECT gen_random_uuid(), r.id, s.id FROM identity."Role" r, identity."Scope" s WHERE r.key = 'tenant_owner' AND s.key = $1 ON CONFLICT (role_id, scope_id) DO NOTHING`,
-        [s],
-      );
-    }
+    org.defineRoles({ tenant_owner: OWNER_SCOPES });
 
     const kp = await generateKeyPair('RS256');
     key = kp.privateKey;
@@ -134,7 +127,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('sign-service — 
     process.env['AUTH_PUBLIC_KEY'] = await exportSPKI(kp.publicKey);
     delete process.env['REDIS_URL'];
 
-    module = await withSignInProcessAuthorization(Test.createTestingModule({ imports: [AppModule] })).compile();
+    module = await withSignOrgContractFake(Test.createTestingModule({ imports: [AppModule] }), fake).compile();
     app = module.createNestApplication<NestExpressApplication>();
     app.use(cookieParser());
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));

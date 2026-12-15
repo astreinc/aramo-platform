@@ -20,7 +20,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AppModule } from '../app/app.module.js';
 
 import { acceptTosV20 } from './fixtures/tos-v20-acceptance.js';
-import { withSignInProcessAuthorization } from './support/in-process-authorization.js';
+import { signOrgContractFake, withSignOrgContractFake } from './support/org-contract-fake.js';
 
 // Aramo Sign Mobile — the envelope contracts END TO END over HTTP (real AppModule,
 // real migrations, real RBAC, RS256 browser and native tokens):
@@ -54,6 +54,9 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign Mobile envel
   let key: CryptoKey;
   let pdfBase64 = '';
   const saved: Record<string, string | undefined> = {};
+  // D-7(b) R-8 (S7) — the organization facts live in the shared contract fake (in-memory org-service).
+  const fake = signOrgContractFake();
+  const { org } = fake;
   const owned = new Map<string, Uint8Array>();
   const storage: DocumentStoragePort = {
     async putOwnedSource(i: PutOwnedSourceInput) {
@@ -83,11 +86,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign Mobile envel
   const H = async (sub: string, tenant: string = TENANT, native = false) => ({ Authorization: `Bearer ${await jwt(sub, tenant, native)}`, 'X-Aramo-Consumer': 'sign' });
 
   async function member(userId: string, email: string, tenant: string): Promise<void> {
-    const m = randomUUID();
-    await db.query(`INSERT INTO identity."User" (id, email, display_name, tenant_id, updated_at) VALUES ($1,$2,$2,$3, now())`, [userId, email, tenant]);
-    await db.query(`INSERT INTO identity."UserTenantMembership" (id, user_id, tenant_id, updated_at) VALUES ($1,$2,$3, now())`, [m, userId, tenant]);
-    await db.query(`INSERT INTO identity."UserTenantMembershipRole" (id, membership_id, role_id) SELECT gen_random_uuid(), $1, r.id FROM identity."Role" r WHERE r.key = 'sign_sender'`, [m]);
-    await db.query(`INSERT INTO identity."AuthorizationVersion" (id, tenant_id, principal_id, version, updated_at) VALUES (gen_random_uuid(),$1,$2,1, now())`, [tenant, userId]);
+    org.seedMember({ tenant_id: tenant, user_id: userId, email, display_name: email, role_keys: ['sign_sender'] });
     await acceptTosV20(db, tenant, userId, email);
   }
 
@@ -107,11 +106,11 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign Mobile envel
     const url = container.getConnectionUri();
     db = new Client({ connectionString: url });
     await db.connect();
-    for (const lib of ['sign', 'identity', 'entitlement', 'metering', 'subscription']) {
+    for (const lib of ['sign', 'entitlement', 'metering', 'subscription']) {
       for (const m of migrationsOf(lib)) await db.query(readFileSync(m, 'utf8'));
     }
     for (const [id, slug] of [[TENANT, 'mobile-co'], [OTHER_TENANT, 'other-co']] as const) {
-      await db.query(`INSERT INTO identity."Tenant" (id, name, slug, kind, status, is_active, updated_at) VALUES ($1,$2,$2,'BUSINESS','ACTIVE',true, now())`, [id, slug]);
+      org.seedTenant({ tenant_id: id, name: slug, slug, kind: 'BUSINESS', status: 'ACTIVE', capabilities: ['core', 'sign'] });
       for (const c of ['core', 'sign']) await db.query(`INSERT INTO entitlement."TenantEntitlement" (tenant_id, capability, granted_source) VALUES ($1, $2::entitlement."Capability", 'PROVISIONING')`, [id, c]);
       // The Aramo Sign included plan — uploads reserve storage against it.
       await db.query(
@@ -119,14 +118,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign Mobile envel
         [id],
       );
     }
-    await db.query(`INSERT INTO identity."Role" (id, key, description, updated_at) VALUES ($1,'sign_sender','sign_sender', now()) ON CONFLICT (key) DO NOTHING`, [randomUUID()]);
-    for (const s of ESIGN_ROLE_PERMISSIONS.sign_sender) {
-      await db.query(`INSERT INTO identity."Scope" (id, key) VALUES ($1,$2) ON CONFLICT (key) DO NOTHING`, [randomUUID(), s]);
-      await db.query(
-        `INSERT INTO identity."RoleScope" (id, role_id, scope_id) SELECT gen_random_uuid(), r.id, s.id FROM identity."Role" r, identity."Scope" s WHERE r.key = 'sign_sender' AND s.key = $1 ON CONFLICT (role_id, scope_id) DO NOTHING`,
-        [s],
-      );
-    }
+    org.defineRoles({ sign_sender: ESIGN_ROLE_PERMISSIONS.sign_sender });
     await member(ANN, 'ann@mobile.test', TENANT);
     await member(BEN, 'ben@mobile.test', TENANT);
     await member(OLA, 'ola@other.test', OTHER_TENANT);
@@ -143,7 +135,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign Mobile envel
     process.env['AUTH_PUBLIC_KEY'] = await exportSPKI(kp.publicKey);
     process.env['ARAMO_SIGN_BASE_URL'] = 'https://sign.example.test';
     delete process.env['REDIS_URL'];
-    module = await withSignInProcessAuthorization(Test.createTestingModule({ imports: [AppModule] })).overrideProvider(DOCUMENT_STORAGE_PORT).useValue(storage).compile();
+    module = await withSignOrgContractFake(Test.createTestingModule({ imports: [AppModule] }), fake).overrideProvider(DOCUMENT_STORAGE_PORT).useValue(storage).compile();
     app = module.createNestApplication<NestExpressApplication>();
     app.useBodyParser('json', { limit: '36mb' });
     app.use(cookieParser());
@@ -424,13 +416,13 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign Mobile envel
         expect(claim.body.error.details.reason).toBe('session_origin_not_claimable');
       }
       // The verified email is re-checked: once the account email no longer matches, no session.
-      await db.query(`UPDATE identity."User" SET email='ann.moved@mobile.test' WHERE id=$1`, [ANN]);
+      org.seedUser({ user_id: ANN, tenant_id: TENANT, email: 'ann.moved@mobile.test' });
       try {
         const moved = await http().post(url).set(await H(ANN)).send({});
         expect(moved.status).toBe(403);
         expect(moved.body.error.details.reason).toBe('email_not_verified');
       } finally {
-        await db.query(`UPDATE identity."User" SET email='ann@mobile.test' WHERE id=$1`, [ANN]);
+        org.seedUser({ user_id: ANN, tenant_id: TENANT, email: 'ann@mobile.test' });
       }
     });
   });
@@ -613,7 +605,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign Mobile envel
     it('a Business tenant without a subscription: self send 403 ESIGN_NOT_SUBSCRIBED', async () => {
       const tenant = randomUUID();
       const user = randomUUID();
-      await db.query(`INSERT INTO identity."Tenant" (id, name, slug, kind, status, is_active, updated_at) VALUES ($1,'NoSub Co','nosub-co','BUSINESS','ACTIVE',true, now())`, [tenant]);
+      org.seedTenant({ tenant_id: tenant, name: 'NoSub Co', slug: 'nosub-co', kind: 'BUSINESS', status: 'ACTIVE', capabilities: ['core', 'sign'] });
       for (const c of ['core', 'sign']) await db.query(`INSERT INTO entitlement."TenantEntitlement" (tenant_id, capability, granted_source) VALUES ($1, $2::entitlement."Capability", 'PROVISIONING')`, [tenant, c]);
       await member(user, 'nora@nosub.test', tenant);
       const created = await http().post('/v1/sign/sender/envelopes').set(await H(user, tenant)).send({ mode: 'self', subject: 'Self send' });

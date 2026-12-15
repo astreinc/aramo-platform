@@ -1,12 +1,13 @@
 import { randomBytes } from 'node:crypto';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { PrivacyRequestRecord } from '@aramo/identity';
 import { orgPrivacyFrom } from '@aramo/org-connections';
 
 import { SignPrivacyExecutionService } from '../app/privacy/sign-privacy-execution.service.js';
 import { SignPrivacyExecutionWorker } from '../app/privacy/sign-privacy-execution.worker.js';
 import { PrivacyWebBudget, SignPrivacyRequestService } from '../app/privacy/sign-privacy-request.service.js';
+
+import type { PrivacyRequestRecord } from './helpers/privacy-record.js';
 
 
 // PRIV-ADMIN-1 (LOCKED) §1.2 — the Sign service side:

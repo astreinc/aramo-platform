@@ -11,7 +11,7 @@ import { PrismaService } from '../index.js';
 import { SignLegacyRenderArchiveRepository } from '../lib/privacy/sign-legacy-render-archive.repository.js';
 import { SignTalentErasureRepository } from '../lib/privacy/sign-talent-erasure.repository.js';
 
-import { SeededIdentityFacts } from './support/seeded-identity-facts.js';
+import { SignOrgFactsFake } from './support/org-contract-fake.js';
 
 // Aramo-Documents-Service-Amendment-A4-Sign-Render-History-Moves-Into-Sign-v1_0-LOCKED A4-1 / A4-5 —
 // sign."LegacyRenderRecord" on real Postgres 17 with the full sign migration chain:
@@ -41,13 +41,18 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('A4-1 sign."Legacy
   const BUSINESS = randomUUID();
   const OTHER = randomUUID();
   const AUTHOR = randomUUID();
+  // D-7(b) R-6 / R-8 (S7) — the talent-erasure legal-hold read is org-service's (the shared contract fake).
+  const facts = new SignOrgFactsFake();
 
   beforeAll(async () => {
     container = await new PostgreSqlContainer(ARAMO_POSTGRES_TEST_IMAGE).start();
     const url = container.getConnectionUri();
     db = new Client({ connectionString: url });
     await db.connect();
-    // Minimal identity stand-ins: the tenant kind / legal hold and the privacy request the guard reads.
+    // Minimal stand-ins for the two identity tables the shipped sign."LegacyRenderRecord" guard function still
+    // reads (A4 migration 20261214190000: the account-deletion branch joins the privacy request and the
+    // tenant kind). They exist only because that sign migration reads them (S7 typed divergence: the guard's
+    // identity read is a production coupling outside the spec migration's scope); no repository reads them.
     await db.query(
       `CREATE SCHEMA identity;
        CREATE TABLE identity."Tenant" (id uuid PRIMARY KEY, kind text NOT NULL, legal_hold boolean NOT NULL DEFAULT false);
@@ -60,7 +65,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('A4-1 sign."Legacy
     prisma = new PrismaService(url);
     await prisma.$connect();
     archive = new SignLegacyRenderArchiveRepository(prisma);
-    erasure = new SignTalentErasureRepository(prisma, new SeededIdentityFacts(prisma));
+    erasure = new SignTalentErasureRepository(prisma, facts);
   }, 180_000);
 
   afterAll(async () => {
@@ -164,7 +169,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('A4-1 sign."Legacy
 
   it('talent erasure: the archived replay caches / outbox events naming the record go, counted in the existing counters', async () => {
     const tenant = randomUUID();
-    await db.query(`INSERT INTO identity."Tenant" (id, kind) VALUES ($1, 'BUSINESS')`, [tenant]);
+    facts.org.seedTenant({ tenant_id: tenant, kind: 'BUSINESS' });
     const record = randomUUID();
     const key = await put({ tenant, table: 'IdempotencyKey', doc: null, extra: { key: 'sign-template-render:x', response_body: { talent: record } } });
     await put({ tenant, table: 'OutboxEvent', doc: null, extra: { event_payload: { record_id: record }, published_at: null } });

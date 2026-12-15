@@ -8,7 +8,7 @@ import { EsignRepository, OutboxService, PrismaService, SignLegacyRenderArchiveR
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { SeededOrgFacts } from './support/seeded-org-facts.js';
+import { signOrgContractFake, signOrgFactsFrom } from './support/org-contract-fake.js';
 
 // Retention and Purge directive (ebd41d99) W1/W3/W4/W5 against real Postgres 17 with the full
 // sign migration chain (incl. 20261101100000_sign_retention_purge). Proves the database guards
@@ -32,21 +32,22 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign retention an
   const TENANT = randomUUID();
   const ACTOR = randomUUID();
   const SENDER_EMAIL = 'owner@astre.test';
+  // D-7(b) R-6 / R-8 (S7) — the legal hold and the sender email come from org-service (the shared contract fake).
+  const { org } = signOrgContractFake();
 
   beforeAll(async () => {
     container = await new PostgreSqlContainer(ARAMO_POSTGRES_TEST_IMAGE).start();
     const url = container.getConnectionUri();
     db = new Client({ connectionString: url });
     await db.connect();
-    // Minimal identity stand-ins (the legal hold and sender email reads).
-    await db.query(`CREATE SCHEMA identity; CREATE TABLE identity."Tenant" (id uuid PRIMARY KEY, legal_hold boolean NOT NULL DEFAULT false); CREATE TABLE identity."User" (id uuid PRIMARY KEY, email text, tenant_id uuid)`);
-    await db.query(`INSERT INTO identity."Tenant" (id) VALUES ($1)`, [TENANT]);
-    await db.query(`INSERT INTO identity."User" (id, email, tenant_id) VALUES ($1, $2, $3)`, [ACTOR, SENDER_EMAIL, TENANT]);
+    // The organization facts (the legal hold and sender email reads).
+    org.seedTenant({ tenant_id: TENANT });
+    org.seedUser({ user_id: ACTOR, tenant_id: TENANT, email: SENDER_EMAIL });
     for (const m of migrations()) await db.query(readFileSync(m, 'utf8'));
     prisma = new PrismaService(url);
     await prisma.$connect();
     repo = new EsignRepository(prisma);
-    purge = new SignPurgeRepository(prisma, repo, new OutboxService(prisma), new SeededOrgFacts(prisma));
+    purge = new SignPurgeRepository(prisma, repo, new OutboxService(prisma), signOrgFactsFrom(org));
   }, 180_000);
 
   afterAll(async () => {
@@ -227,12 +228,12 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign retention an
   it('Aramo legal hold blocks execution and keeps the envelope queued (R-12)', async () => {
     const { envelope_id } = await completed();
     await purge.queue(TENANT, envelope_id, { level: 'DOCUMENTS', reason: 'manual', now: past(15) });
-    await db.query(`UPDATE identity."Tenant" SET legal_hold = true WHERE id = $1`, [TENANT]);
+    org.seedTenant({ tenant_id: TENANT, legal_hold: true });
     try {
       expect(await purge.execute(TENANT, envelope_id, NO_OBJECTS)).toEqual({ status: 'held' });
       expect(await purge.dueForExecution(new Date(), 50)).not.toContainEqual(expect.objectContaining({ envelope_id }));
     } finally {
-      await db.query(`UPDATE identity."Tenant" SET legal_hold = false WHERE id = $1`, [TENANT]);
+      org.seedTenant({ tenant_id: TENANT, legal_hold: false });
     }
     expect((await purge.status(TENANT, envelope_id))?.state).toBe('QUEUED');
   });
