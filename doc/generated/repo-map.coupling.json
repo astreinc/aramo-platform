@@ -10106,18 +10106,6 @@
       "excludedBy": "src/tests/**/*",
       "from": "apps/documents-service/src/tests/a3-9-no-direct-identity-reads.guard.spec.ts",
       "status": "excluded",
-      "to": "apps/documents-service/src/app/documents/documents-esign-template-studio.module.ts"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
-      "from": "apps/documents-service/src/tests/a3-9-no-direct-identity-reads.guard.spec.ts",
-      "status": "excluded",
-      "to": "apps/documents-service/src/app/documents/sign-template-studio.service.ts"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
-      "from": "apps/documents-service/src/tests/a3-9-no-direct-identity-reads.guard.spec.ts",
-      "status": "excluded",
       "to": "apps/documents-service/src/app/template-engine/rtr-template-capabilities.module.ts"
     },
     {

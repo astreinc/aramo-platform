@@ -7,6 +7,7 @@ import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testconta
 import { ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
 import { IdentityRepository, PrismaService as IdentityPrismaService } from '@aramo/identity';
 import { MAILER_PORT } from '@aramo/mailer';
+import { ORG_IDENTITY_DIRECTORY, OrgIdentityDirectoryHttpClient } from '@aramo/org-connections';
 import {
   LEGAL_CHANGE_NOTICE_TEMPLATE,
   LegalChangeNoticeRefusedError,
@@ -432,11 +433,10 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('legal change noti
       process.env['MAILER_PROVIDER'] = 'stub';
       try {
         const dry = await NestFactory.createApplicationContext(LegalChangeNoticeCliModule.forMode('DRY_RUN'), { logger: false });
-        expect(dry.get(IdentityRepository)).toBeInstanceOf(IdentityRepository);
+        // D-7(b) S2 — the account holders come from org-service's account-holders contract.
+        expect(dry.get(ORG_IDENTITY_DIRECTORY)).toBeInstanceOf(OrgIdentityDirectoryHttpClient);
         expect(dry.get(LegalChangeNoticeRepository)).toBeInstanceOf(LegalChangeNoticeRepository);
         expect(() => dry.get(MAILER_PORT)).toThrow();
-        const count = (await dry.get(IdentityRepository).listActiveAccountHolders({ after_user_id: null, limit: 100, audience: 'ALL' })).length;
-        expect(count).toBe(6);
         await dry.close();
         const send = await NestFactory.createApplicationContext(LegalChangeNoticeCliModule.forMode('SEND'), { logger: false });
         expect(typeof send.get<LegalNoticeMailer>(MAILER_PORT).send).toBe('function');

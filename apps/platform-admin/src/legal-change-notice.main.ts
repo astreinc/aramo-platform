@@ -1,6 +1,6 @@
 import { NestFactory } from '@nestjs/core';
-import { IdentityRepository } from '@aramo/identity';
 import { MAILER_PORT, loadMailerConfig, type MailerPort } from '@aramo/mailer';
+import { ORG_IDENTITY_DIRECTORY, type OrgIdentityDirectory } from '@aramo/org-connections';
 import { LegalChangeNoticeRefusedError, LegalChangeNoticeRepository, LegalChangeNoticeService, type LegalNoticeMailer } from '@aramo/subscription';
 
 import { LegalChangeNoticeCliModule } from './app/legal-notice/legal-change-notice-cli.module.js';
@@ -31,7 +31,7 @@ async function main(): Promise<number> {
   const args = parseLegalChangeNoticeArgs(scriptArgs());
   const app = await NestFactory.createApplicationContext(LegalChangeNoticeCliModule.forMode(args.mode), { logger: ['error', 'warn'] });
   try {
-    const identity = app.get(IdentityRepository);
+    const directory = app.get<OrgIdentityDirectory>(ORG_IDENTITY_DIRECTORY);
     const mailer: LegalNoticeMailer =
       args.mode === 'SEND'
         ? app.get<MailerPort>(MAILER_PORT)
@@ -40,7 +40,7 @@ async function main(): Promise<number> {
           };
     const service = new LegalChangeNoticeService({
       repository: app.get(LegalChangeNoticeRepository),
-      holders: { activeAccountHolders: (a) => identity.listActiveAccountHolders(a) },
+      holders: { activeAccountHolders: async (a) => (await directory.accountHolders(a)).items },
       mailer,
       provider: args.mode === 'SEND' ? loadMailerConfig().provider : 'none',
     });

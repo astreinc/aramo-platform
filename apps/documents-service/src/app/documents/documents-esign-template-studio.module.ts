@@ -14,7 +14,8 @@ import {
   type TemplateTenantLogoPort,
 } from '@aramo/documents';
 import { EntitlementModule, EntitlementRepository } from '@aramo/entitlement';
-import { IdentityCoreModule, RoleService } from '@aramo/identity';
+import { AramoError } from '@aramo/common';
+import { ORG_IDENTITY_DIRECTORY, OrgIdentityDirectoryHttpClient, type OrgIdentityDirectory } from '@aramo/org-connections';
 import { EsignServiceRequestGuard, ORG_TENANT_STATUS_READER, type OrgTenantStatusReader } from '@aramo/documents-runtime';
 
 import { DocumentsEsignTemplateGalleryController, DocumentsEsignTemplateStudioController } from './documents-esign-template-studio.controller.js';
@@ -34,15 +35,26 @@ import { SignTemplateStudioService } from './sign-template-studio.service.js';
 // surface then narrows to defaults tagged `sign` (SignTemplateStudioService): one filter,
 // products ∩ E ≠ ∅ AND tagged sign (a sign session already implies sign ∈ E).
 // Documents Amendment A3 (LOCKED) A3-9 / D-8 — tenant existence and kind come from org-service's
-// tenant-status contract (ORG_TENANT_STATUS_READER, @Global TemplateCapabilitiesModule). The ONE
-// identity read left here is RoleService (the person's live role grants) — a D-7 authorization read.
+// tenant-status contract (ORG_TENANT_STATUS_READER, @Global TemplateCapabilitiesModule). D-7(b) R-3 /
+// S2 — the person's live role grants come from org-service's memberships contract
+// (ORG_IDENTITY_DIRECTORY, caller documents; a failed read is 503 ORG_SERVICE_UNAVAILABLE). No
+// identity import is left here.
 const TP7_PRISMA = 'TP7_DOCS_PRISMA';
 const TP7_TEMPLATES = 'TP7_TEMPLATES_REPO';
 
 @Module({
-  imports: [IdentityCoreModule, EntitlementModule],
+  imports: [EntitlementModule],
   controllers: [DocumentsEsignTemplateGalleryController, DocumentsEsignTemplateStudioController],
   providers: [
+    {
+      provide: ORG_IDENTITY_DIRECTORY,
+      useFactory: (): OrgIdentityDirectory =>
+        new OrgIdentityDirectoryHttpClient({
+          caller: 'documents',
+          unavailable: (reason, requestId) =>
+            new AramoError('ORG_SERVICE_UNAVAILABLE', 'The organization details could not be read. Try again in a moment.', 503, { requestId, details: { reason } }),
+        }),
+    },
     { provide: TP7_PRISMA, useFactory: (): DocumentsPrismaService => new DocumentsPrismaService() },
     {
       provide: TP7_TEMPLATES,
@@ -54,7 +66,7 @@ const TP7_TEMPLATES = 'TP7_TEMPLATES_REPO';
       useFactory: (
         templates: TemplatesRepository,
         tenants: OrgTenantStatusReader,
-        roles: RoleService,
+        roles: OrgIdentityDirectory,
         caps: TemplateCapabilitiesPort | undefined,
         audit: TemplateAuditPort | undefined,
         tenantLogo: TemplateTenantLogoPort | undefined,
@@ -71,7 +83,7 @@ const TP7_TEMPLATES = 'TP7_TEMPLATES_REPO';
       inject: [
         TP7_TEMPLATES,
         ORG_TENANT_STATUS_READER,
-        RoleService,
+        ORG_IDENTITY_DIRECTORY,
         { token: TEMPLATE_CAPABILITIES, optional: true },
         { token: TEMPLATE_AUDIT, optional: true },
         { token: TEMPLATE_TENANT_LOGO, optional: true },

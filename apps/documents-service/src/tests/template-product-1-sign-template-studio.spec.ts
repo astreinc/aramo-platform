@@ -72,7 +72,8 @@ function harness(opts: { kind?: string; held?: string[]; adoptedFrom?: string | 
   };
   // A3-9 — org-service's tenant-status contract (OrgTenantStatusReader).
   const tenants = { read: vi.fn(async () => ({ tenant_id: TENANT, kind: opts.kind ?? 'PERSONAL', status: 'ACTIVE', is_active: true })) };
-  const roles = { getScopesByUserAndTenant: vi.fn(async () => opts.held ?? ['document_template:read', 'document_template:author', 'document_template:manage']) };
+  // D-7(b) S2 — the org memberships contract (OrgMembershipV1 subset: the RBAC scope union).
+  const roles = { membership: vi.fn(async () => ({ is_active: true, role_keys: [], scopes: opts.held ?? ['document_template:read', 'document_template:author', 'document_template:manage'] })) };
   const svc = new SignTemplateStudioService({
     templates: templates as never,
     tenantTemplates: tenantTemplates as never,
@@ -173,7 +174,7 @@ describe('§8.3 — the Studio: PERSONAL only, authority from live grants', () =
     ]) {
       await expect(call()).rejects.toMatchObject({ statusCode: 403, context: { details: { reason: 'organization_templates_in_org_home' } } });
     }
-    expect(h.roles.getScopesByUserAndTenant).not.toHaveBeenCalled();
+    expect(h.roles.membership).not.toHaveBeenCalled();
   });
 
   it('edits need author, "Use this version" needs manage, reads need either', async () => {

@@ -18,16 +18,14 @@ import { describe, expect, it } from 'vitest';
 //     code — bound over the org-service tenant-status reader). D-7(b) (LOCKED) S1 retired
 //     AuthorizationResolverModule here: the effective authorization is now org-service's
 //     POST /internal/org/authorization/effective through OrgEffectiveAuthorizationHttpClient;
-//   - documents-esign-template-studio.module.ts: IdentityCoreModule, RoleService (the person's live role
-//     grants for the Sign Studio — D-7);
-//   - sign-template-studio.service.ts: RoleService (type only, same D-7 read).
+//   D-7(b) (LOCKED) S2 retired the Sign Studio's RoleService read (documents-esign-template-studio
+//   .module.ts + sign-template-studio.service.ts): the person's live role grants are org-service's
+//   GET /internal/org/memberships (scopes) through OrgIdentityDirectoryHttpClient.
 
 const ROOT = resolve(__dirname, '../../../..');
 
 const D7_ALLOWLIST: Readonly<Record<string, readonly string[]>> = {
   'apps/documents-service/src/app/app.module.ts': ['IdentityCoreModule', 'TenantWriteFreezeInterceptor'],
-  'apps/documents-service/src/app/documents/documents-esign-template-studio.module.ts': ['IdentityCoreModule', 'RoleService'],
-  'apps/documents-service/src/app/documents/sign-template-studio.service.ts': ['RoleService'],
 };
 
 // Identity reads / writes the D-8 contracts replaced — banned in every scanned non-test source.

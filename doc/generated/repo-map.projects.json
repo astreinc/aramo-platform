@@ -15781,6 +15781,12 @@
         "status": "excluded"
       },
       { "project": "org-service", "status": "production" },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/platform-admin/src/tests/legal-change-notice.integration.spec.ts",
+        "project": "platform-admin",
+        "status": "excluded"
+      },
       { "project": "platform-admin", "status": "production" },
       { "project": "portal", "status": "production" },
       {

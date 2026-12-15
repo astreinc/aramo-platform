@@ -8,7 +8,7 @@ import {
   type OrgBrandingReader,
   type OrgTenantStatusReader,
 } from '@aramo/documents-runtime';
-import { IdentityAuditRepository, IdentityRepository, TenantRepository, type ActorType, type EventType } from '@aramo/identity';
+import { IdentityAuditRepository, IdentityRepository, TenantRepository, withInProcessOrgIdentityDirectory, type ActorType, type EventType } from '@aramo/identity';
 
 // Aramo-Documents-Service-Amendment-A1-Template-And-Org-Contracts-v1_0-LOCKED A1-3 — TEST-ONLY stand-in
 // for org-service's organization-branding contract. documents-service reads branding only through
@@ -65,9 +65,11 @@ export function inProcessOrgAudit(audit: IdentityAuditRepository): OrgAuditEvent
  * (IdentityCoreModule, kept for the D-7 authorization resolver) across modules when called, not by
  * constructor injection.
  */
+// D-7(b) (LOCKED) R-3 / S2 — also routes ORG_IDENTITY_DIRECTORY (the Sign Studio's memberships read) to
+// the in-process owner reads (withInProcessOrgIdentityDirectory), so every AppModule spec gets it.
 export function withInProcessOrgBranding(builder: TestingModuleBuilder): TestingModuleBuilder {
   const get = <T>(refs: ModuleRef, type: new (...args: never[]) => T): T => refs.get(type, { strict: false });
-  return builder
+  return withInProcessOrgIdentityDirectory(builder)
     .overrideProvider(ORG_BRANDING_READER)
     .useFactory({
       factory: (refs: ModuleRef): OrgBrandingReader => ({
