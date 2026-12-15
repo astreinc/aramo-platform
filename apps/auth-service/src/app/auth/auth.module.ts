@@ -1,7 +1,6 @@
 import { Module } from '@nestjs/common';
 import { APP_FILTER } from '@nestjs/core';
 import { AramoExceptionFilter, CommonModule } from '@aramo/common';
-import { IdentityCoreModule } from '@aramo/identity';
 import { AuthStorageModule } from '@aramo/auth-storage';
 import { PortalIdentityModule } from '@aramo/portal-identity';
 import { MailerModule } from '@aramo/mailer';
@@ -42,20 +41,12 @@ import { AuthStorageSignInLinkStore, SIGN_IN_LINK_STORE } from './sign-in-link-s
 import { AuthS2sRequestGuard, AuthSignInLinksController } from './sign-in-links.controller.js';
 
 // PR-8.0a-Reground apps/auth-service local module. Wires the orchestrators,
-// crypto helpers, and HTTP controllers; consumes IdentityCoreModule (for user/
-// tenant/role/audit services) and AuthStorageModule (refresh-token
-// persistence). Exception envelope filter follows the libs/consent
+// crypto helpers, and HTTP controllers; consumes AuthStorageModule (refresh-token
+// persistence) — organization facts come from org-service's sign-in contracts (D-7(b) (LOCKED) R-7 / S6: no identity module). Exception envelope filter follows the libs/consent
 // precedent (APP_FILTER + AramoExceptionFilter).
-//
-// Auth-Hardening IdentityModule-Split v1.0 — imports IdentityCoreModule (the
-// shared read surface), NOT IdentityModule. auth-service never invites tenant
-// users (the Cognito invite saga is apps/ats-service's), so it needs none of the
-// invite-port surface; importing the slim IdentityModule statically would
-// re-create the second stub-bound instance the split removes.
 @Module({
   imports: [
     CommonModule,
-    IdentityCoreModule,
     AuthStorageModule,
     // Portal P1 — passwordless portal login deps: the portal identity +
     // login-token store and the mailer (magic-link send via the standing mail
@@ -99,8 +90,7 @@ import { AuthS2sRequestGuard, AuthSignInLinksController } from './sign-in-links.
     // Auth-Decoupling PR-4 — PrincipalDirectory + AuditSink. The adapters are the
     // ONLY code importing IdentityService/TenantService/RoleService/IdentityAuditService
     // for session resolution + audit; the orchestrators + controller depend only on
-    // the ports. IdentityCoreModule stays imported (module-level) to supply them —
-    // that residual coupling is PR-5's to remove.
+    // the ports.
     // Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-2 — every organization fact and change
     // of a sign-in goes through org-service's sign-in contracts (signed aramo-org-s2s-v2 as `auth` with
     // ORG_S2S_KEY_AUTH, fail closed); the sign-in link data is auth-service's own (SIGN_IN_LINK_STORE).

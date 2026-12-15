@@ -8,7 +8,16 @@ import {
   type OrgBrandingReader,
   type OrgTenantStatusReader,
 } from '@aramo/documents-runtime';
-import { IdentityAuditRepository, IdentityRepository, TenantRepository, withInProcessOrgIdentityDirectory, type ActorType, type EventType } from '@aramo/identity';
+import {
+  IdentityAuditRepository,
+  IdentityRepository,
+  TenantRepository,
+  identityOwnerRef,
+  withInProcessOrgIdentityDirectory,
+  type ActorType,
+  type EventType,
+  type IdentityOwnerRef,
+} from '@aramo/identity';
 
 // Aramo-Documents-Service-Amendment-A1-Template-And-Org-Contracts-v1_0-LOCKED A1-3 — TEST-ONLY stand-in
 // for org-service's organization-branding contract. documents-service reads branding only through
@@ -61,35 +70,43 @@ export function inProcessOrgAudit(audit: IdentityAuditRepository): OrgAuditEvent
 /**
  * Binds ORG_BRANDING_READER (and, A3-9, the tenant-status reader and audit-event writer) to the in-process
  * stand-ins on an AppModule testing builder. The three tokens are declared in TemplateCapabilitiesModule,
- * which (A3-9) no longer imports the identity store; each stand-in resolves the app's identity repositories
- * (IdentityCoreModule, kept for the D-7 authorization resolver) across modules when called, not by
- * constructor injection.
+ * which (A3-9) no longer imports the identity store; each stand-in resolves the identity owner's repositories
+ * through identityOwnerRef (D-7(b) S6: documents-service imports no identity module in production).
  */
 // D-7(b) (LOCKED) R-3 / S2 — also routes ORG_IDENTITY_DIRECTORY (the Sign Studio's memberships read) to
 // the in-process owner reads (withInProcessOrgIdentityDirectory), so every AppModule spec gets it.
 export function withInProcessOrgBranding(builder: TestingModuleBuilder): TestingModuleBuilder {
-  const get = <T>(refs: ModuleRef, type: new (...args: never[]) => T): T => refs.get(type, { strict: false });
+  // D-7(b) S6 — documents-service no longer imports IdentityCoreModule; identityOwnerRef resolves the owner's
+  // repositories from a standalone owner context.
+  const get = <T>(refs: IdentityOwnerRef, type: new (...args: never[]) => T): T => refs.get(type, { strict: false });
   return withInProcessOrgIdentityDirectory(builder)
     .overrideProvider(ORG_BRANDING_READER)
     .useFactory({
-      factory: (refs: ModuleRef): OrgBrandingReader => ({
-        read: (tenant_id) => inProcessOrgBranding(get(refs, TenantRepository), get(refs, IdentityRepository)).read(tenant_id),
-      }),
+      factory: async (ref: ModuleRef): Promise<OrgBrandingReader> => {
+        const refs = await identityOwnerRef(ref);
+        return {
+          read: (tenant_id) => inProcessOrgBranding(get(refs, TenantRepository), get(refs, IdentityRepository)).read(tenant_id),
+        };
+      },
       inject: [ModuleRef],
     })
     .overrideProvider(ORG_TENANT_STATUS_READER)
     .useFactory({
-      factory: (refs: ModuleRef) => ({
-        read: (tenant_id: string) => inProcessOrgTenantStatus(get(refs, TenantRepository)).read(tenant_id),
-        findLifecycleById: (tenant_id: string) => get(refs, TenantRepository).findLifecycleById(tenant_id),
-      }),
+      factory: async (ref: ModuleRef) => {
+        const refs = await identityOwnerRef(ref);
+        return {
+          read: (tenant_id: string) => inProcessOrgTenantStatus(get(refs, TenantRepository)).read(tenant_id),
+          findLifecycleById: (tenant_id: string) => get(refs, TenantRepository).findLifecycleById(tenant_id),
+        };
+      },
       inject: [ModuleRef],
     })
     .overrideProvider(ORG_AUDIT_EVENT_WRITER)
     .useFactory({
-      factory: (refs: ModuleRef): OrgAuditEventWriter => ({
-        write: (e, requestId) => inProcessOrgAudit(get(refs, IdentityAuditRepository)).write(e, requestId),
-      }),
+      factory: async (ref: ModuleRef): Promise<OrgAuditEventWriter> => {
+        const refs = await identityOwnerRef(ref);
+        return { write: (e, requestId) => inProcessOrgAudit(get(refs, IdentityAuditRepository)).write(e, requestId) };
+      },
       inject: [ModuleRef],
     });
 }

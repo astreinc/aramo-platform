@@ -21,7 +21,7 @@ import {
   type KeyObject,
 } from 'jose';
 import { v7 as uuidv7 } from 'uuid';
-import { IdentityService, withInProcessEffectiveAuthorization } from '@aramo/identity';
+import { IdentityService, identityOwnerRef, withInProcessEffectiveAuthorization } from '@aramo/identity';
 
 import { AppModule } from '../app.module.js';
 
@@ -578,7 +578,9 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       membership_id: string;
       invitation_id: string;
     }> {
-      const identity = module.get(IdentityService, { strict: false });
+      // D-7(b) S6 — ats-service's AppModule no longer imports IdentityCoreModule: the owner's service comes
+      // from the identity owner context (identityOwnerRef).
+      const identity = (await identityOwnerRef(module)).get<IdentityService>(IdentityService);
       const role_keys = ['recruiter'];
       const role_ids = await identity.resolveRoleIdsByKeys(role_keys);
       const created = await identity.createInvitedUserNoSub({

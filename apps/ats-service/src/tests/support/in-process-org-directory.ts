@@ -2,7 +2,9 @@ import { ModuleRef } from '@nestjs/core';
 import {
   IdentityAuditRepository,
   OrgIdentityReadsService,
+  identityOwnerRef,
   withInProcessOrgIdentityDirectory,
+  type IdentityOwnerRef,
   type InProcessAuthorizationOverridable,
 } from '@aramo/identity';
 import { orgAuditEventRequestProblem, type OrgAuditEventRequestV1 } from '@aramo/org-connections';
@@ -19,7 +21,7 @@ import { ORG_AUDIT_EVENT_WRITER, ORG_TENANT_STATUS_READER } from '@aramo/templat
 // Interim: the S7 shared contract fake (directive R-8) replaces this.
 
 class InProcessTenantStatus {
-  constructor(private readonly ref: ModuleRef) {}
+  constructor(private readonly ref: IdentityOwnerRef) {}
 
   private reads(): OrgIdentityReadsService {
     const found: OrgIdentityReadsService | undefined = this.ref.get(OrgIdentityReadsService, { strict: false });
@@ -41,7 +43,7 @@ class InProcessTenantStatus {
 // D-7(b) S3a (R-4) — ORG_AUDIT_EVENT_WRITER: the same allowlist check org-service's audit-events route runs
 // for caller `ats`, then the same IdentityAuditRepository.writeEvent its OrgDirectoryService.recordAudit calls.
 class InProcessAtsAuditWriter {
-  constructor(private readonly ref: ModuleRef) {}
+  constructor(private readonly ref: IdentityOwnerRef) {}
 
   async write(event: OrgAuditEventRequestV1, requestId = 'unknown'): Promise<void> {
     const problem = orgAuditEventRequestProblem(event, 'ats');
@@ -64,7 +66,7 @@ class InProcessAtsAuditWriter {
 export function withAtsInProcessOrgDirectory<B extends InProcessAuthorizationOverridable<B>>(builder: B): B {
   return withInProcessOrgIdentityDirectory(builder)
     .overrideProvider(ORG_TENANT_STATUS_READER)
-    .useFactory({ factory: (ref: ModuleRef) => new InProcessTenantStatus(ref), inject: [ModuleRef] })
+    .useFactory({ factory: async (ref: ModuleRef) => new InProcessTenantStatus(await identityOwnerRef(ref)), inject: [ModuleRef] })
     .overrideProvider(ORG_AUDIT_EVENT_WRITER)
-    .useFactory({ factory: (ref: ModuleRef) => new InProcessAtsAuditWriter(ref), inject: [ModuleRef] });
+    .useFactory({ factory: async (ref: ModuleRef) => new InProcessAtsAuditWriter(await identityOwnerRef(ref)), inject: [ModuleRef] });
 }

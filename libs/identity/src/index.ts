@@ -71,6 +71,9 @@ export {
   withInProcessEffectiveAuthorization,
   type InProcessAuthorizationOverridable,
 } from './lib/authorization/in-process-resolver.testing.js';
+// D-7(b) S6 — TEST SUPPORT: where the interim bindings resolve the owner's services (app graph or a standalone
+// IdentityCoreModule context, now that ats / auth / documents no longer import it in production).
+export { identityOwnerRef, type IdentityOwnerRef } from './lib/identity-owner-ref.testing.js';
 export { RedisScopeCache } from './lib/authorization/redis-scope-cache.js';
 export {
   AUTHORIZATION_SCOPE_CACHE,

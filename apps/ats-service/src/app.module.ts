@@ -21,7 +21,6 @@ import { ContactModule } from '@aramo/contact';
 import { SelectionModule } from '@aramo/selection';
 import { EntitlementModule } from '@aramo/entitlement';
 import { ExportModule } from '@aramo/export';
-import { IdentityCoreModule } from '@aramo/identity';
 import { OrgEffectiveAuthorizationHttpClient } from '@aramo/org-connections';
 // HF-AUTH-1 — the fixed portal session scope set, passed to the resolver so a
 // version-1 portal token resolves to it server-side (portal carries no scopes).
@@ -67,7 +66,7 @@ import {
 } from '@aramo/talent-record';
 import { TaskModule } from '@aramo/task';
 import { SubscriptionModule } from '@aramo/subscription';
-import { TenantWriteFreezeInterceptor } from '@aramo/identity';
+import { TenantWriteFreezeInterceptor } from '@aramo/identity-contracts';
 import { ORG_TENANT_STATUS_READER, type OrgTenantStatusHttpClient } from '@aramo/template-fill';
 import { AramoS3DocumentStorageAdapter } from '@aramo/documents-runtime';
 
@@ -321,17 +320,8 @@ import { AtsOrgDirectoryModule } from './org-directory/ats-org-directory.module.
     // so the R5 active-within-tenant assignee check silently accepted ANY
     // assignee (the accept-any stub, a fail-OPEN authz hole).
     //
-    // imports: [IdentityCoreModule] threads IdentityService into TaskModule's
-    // dynamic scope so TaskAssigneeAdapter (which injects it) can be
-    // instantiated there. Unlike the no-arg cognito adapter, this adapter has
-    // a Nest dependency; libs/task stays leaf (it never names the module —
-    // apps/ats-service passes it through as an opaque module ref).
-    //
-    // Auth-Hardening IdentityModule-Split v1.0 — threads IdentityCoreModule
-    // (the shared read surface), NOT IdentityModule. TaskAssigneeAdapter needs
-    // only IdentityService; importing the slim IdentityModule statically here
-    // would re-create the second stub-bound instance the split removes (this
-    // was one of the three apps/ats-service-graph static importers in the defect).
+    // D-7(b) (LOCKED) R-7 / S6 — TaskAssigneeAdapter reads the membership through org-service's
+    // contracts, so no identity module is threaded into TaskModule's scope any more.
     // CRM-6 (§10) — requisitionContextValidator binds TaskRequisitionContextAdapter
     // (PipelineRepository-backed) so a follow-up's OPTIONAL requisition context is
     // validated against a real Talent↔Requisition pipeline relationship. Threads
@@ -343,7 +333,7 @@ import { AtsOrgDirectoryModule } from './org-directory/ats-org-directory.module.
       // CONTACTS-1 SD-6 — a contact-owned task links only to a live contact;
       // ContactModule (exports ContactRepository) is threaded into the scope.
       contactOwnerValidator: TaskContactOwnerAdapter,
-      imports: [IdentityCoreModule, PipelineModule, ContactModule],
+      imports: [PipelineModule, ContactModule],
     }),
     // Search PR-2 — the resume re-extract worker. SEPARATE from
     // TalentRecordModule (imported widely) so only apps/ats-service stands up the
@@ -643,10 +633,10 @@ import { AtsOrgDirectoryModule } from './org-directory/ats-org-directory.module.
     OutboxPublisherModule,
     // Settings S2 — the app-layer AUDIT SEAM in TenantSettingsController (PUT /v1/tenant/settings/:key
     // emits identity.tenant_setting.updated) is D-7(b) R-4's AtsOrgAuditWriter (org-service's
-    // audit-events contract, from AtsOrgDirectoryModule); this import stays until the S6 unwiring. Phase 3 (LOCKED) M-2: the organization-administration surface
-    // (IdentityModule.forRoot: tenant users, invitations, domain, subdomain, sites, profile, roles,
-    // audit, teams) is no longer registered here — org-service is its only host.
-    IdentityCoreModule,
+    // audit-events contract, from AtsOrgDirectoryModule). Phase 3 (LOCKED) M-2: the organization-administration
+    // surface (IdentityModule.forRoot: tenant users, invitations, domain, subdomain, sites, profile, roles,
+    // audit, teams) is no longer registered here — org-service is its only host. D-7(b) (LOCKED) R-7 / S6: nor is
+    // IdentityCoreModule — ats-service reads and writes organization data only through org-service's contracts.
     // Settings S1 — SettingsModule (NEW LEAF lib, depends only on
     // @aramo/common). Tenant-configuration foundation: the TenantSetting
     // model + the read-through TenantSettingService that powers the
@@ -759,8 +749,8 @@ import { AtsOrgDirectoryModule } from './org-directory/ats-org-directory.module.
     // the request reaches a handler. Interceptors run post-guards, so
     // request.authContext is populated (JwtAuthGuard). Ordering is load-bearing —
     // Nest runs APP_INTERCEPTORs in provider-registration order; this MUST stay
-    // above VisibilityInterceptor. TenantRepository resolves via the already-
-    // imported IdentityCoreModule; Reflector is Nest-core (@AllowWhenSuspended).
+    // above VisibilityInterceptor. The interceptor is @aramo/identity-contracts' (S6);
+    // Reflector is Nest-core (@AllowWhenSuspended).
     //
     // Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-3 — the lifecycle read is org-service's
     // tenants/status contract (ORG_TENANT_STATUS_READER, AtsOrgDirectoryModule; signed as `ats`, fail

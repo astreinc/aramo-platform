@@ -2,6 +2,7 @@ import type { Provider } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
 import { ORG_PLATFORM_COMMANDS, type OrgPlatformCommands } from '@aramo/org-connections';
 
+import { identityOwnerRef, type IdentityOwnerRef } from '../identity-owner-ref.testing.js';
 import type { InProcessAuthorizationOverridable } from '../authorization/in-process-resolver.testing.js';
 import { SEAT_LIMIT_PORT, type SeatLimitPort } from '../tenant-user/seat-limit.port.js';
 
@@ -23,7 +24,7 @@ class LazyInProcessPlatformCommands implements OrgPlatformCommands {
   private inner: OrgPlatformIdentityCommandsService | undefined;
   private seat: SeatLimitPort | undefined | null = null;
 
-  constructor(private readonly ref: ModuleRef) {}
+  constructor(private readonly ref: IdentityOwnerRef) {}
 
   private get c(): OrgPlatformIdentityCommandsService {
     if (this.inner === undefined) {
@@ -67,12 +68,12 @@ class LazyInProcessPlatformCommands implements OrgPlatformCommands {
 /** TEST SUPPORT ONLY — overrides ORG_PLATFORM_COMMANDS with the in-process owner commands (caller `platform`). */
 export function withInProcessOrgPlatformCommands<B extends InProcessAuthorizationOverridable<B>>(builder: B): B {
   return builder.overrideProvider(ORG_PLATFORM_COMMANDS).useFactory({
-    factory: (ref: ModuleRef) => new LazyInProcessPlatformCommands(ref),
+    factory: async (ref: ModuleRef) => new LazyInProcessPlatformCommands(await identityOwnerRef(ref)),
     inject: [ModuleRef],
   });
 }
 
 /** TEST SUPPORT ONLY — the same binding as a provider, for a slim spec module that does not bind the token at all. */
 export function inProcessOrgPlatformCommandsProvider(): Provider {
-  return { provide: ORG_PLATFORM_COMMANDS, useFactory: (ref: ModuleRef) => new LazyInProcessPlatformCommands(ref), inject: [ModuleRef] };
+  return { provide: ORG_PLATFORM_COMMANDS, useFactory: async (ref: ModuleRef) => new LazyInProcessPlatformCommands(await identityOwnerRef(ref)), inject: [ModuleRef] };
 }

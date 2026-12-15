@@ -7,6 +7,7 @@ import {
   PostgreSqlContainer,
   type StartedPostgreSqlContainer,
 } from '@testcontainers/postgresql';
+import { ModuleRef } from '@nestjs/core';
 import { Test, type TestingModule } from '@nestjs/testing';
 import type { INestApplication } from '@nestjs/common';
 import cookieParser from 'cookie-parser';
@@ -27,6 +28,7 @@ import {
   RoleService,
   TenantEntitlementReader,
   TenantService,
+  identityOwnerRef,
 } from '@aramo/identity';
 import { AuthServiceModule, SIGN_IN_LINK_STORE, type SignInLinkStore } from '@aramo/auth-service';
 import { ORG_SIGN_IN_DIRECTORY, type OrgSignInDirectory } from '@aramo/org-connections';
@@ -388,7 +390,12 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
         .useValue(roleStub)
         .overrideProvider(ORG_SIGN_IN_DIRECTORY)
         .useFactory({
-          factory: (audit: IdentityAuditService, versions: AuthorizationVersionService): OrgSignInDirectory => {
+          // D-7(b) S6 — AuthServiceModule no longer imports IdentityCoreModule; the owner's audit and version
+          // services come from the graph AuthorizationResolverModule brings in (identityOwnerRef).
+          factory: async (ref: ModuleRef): Promise<OrgSignInDirectory> => {
+            const owner = await identityOwnerRef(ref);
+            const audit = owner.get<IdentityAuditService>(IdentityAuditService);
+            const versions = owner.get<AuthorizationVersionService>(AuthorizationVersionService);
             const svc = new OrgSignInService(
               {
                 findUserById: identityStub.findUserById,
@@ -422,7 +429,7 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
               },
             };
           },
-          inject: [IdentityAuditService, AuthorizationVersionService],
+          inject: [ModuleRef],
         })
         .overrideProvider(SIGN_IN_LINK_STORE)
         .useValue({

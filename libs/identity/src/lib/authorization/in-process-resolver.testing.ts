@@ -6,6 +6,7 @@ import {
   type EffectiveAuthorizationResolver,
 } from '@aramo/auth';
 
+import { identityOwnerRef, type IdentityOwnerRef } from '../identity-owner-ref.testing.js';
 import { AuthorizationVersionService } from '../authorization-version.service.js';
 import { RoleService } from '../role.service.js';
 import { TenantEntitlementReader } from '../tenant-entitlement-reader.service.js';
@@ -30,7 +31,7 @@ class InProcessEffectiveAuthorizationResolver implements EffectiveAuthorizationR
   private inner: IdentityEffectiveAuthorizationResolver | undefined;
 
   constructor(
-    private readonly ref: ModuleRef,
+    private readonly ref: IdentityOwnerRef,
     private readonly config: AuthzResolverConfig,
   ) {}
 
@@ -81,7 +82,7 @@ export function withInProcessEffectiveAuthorization<B extends InProcessAuthoriza
   let b = builder;
   for (const token of [EFFECTIVE_AUTHORIZATION_RESOLVER, ...extraTokens]) {
     b = b.overrideProvider(token).useFactory({
-      factory: (ref: ModuleRef) => new InProcessEffectiveAuthorizationResolver(ref, config),
+      factory: async (ref: ModuleRef) => new InProcessEffectiveAuthorizationResolver(await identityOwnerRef(ref), config),
       inject: [ModuleRef],
     });
   }

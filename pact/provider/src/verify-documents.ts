@@ -37,6 +37,7 @@ import {
   IdentityAuditRepository,
   IdentityRepository,
   TenantRepository,
+  identityOwnerRef,
   type ActorType,
   type EventType,
 } from '@aramo/identity';
@@ -242,48 +243,57 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
         // (the same reads org-service's OrgTenantBrandingService answers it with).
         .overrideProvider(ORG_BRANDING_READER)
         .useFactory({
-          // Documents A3-9 — TemplateCapabilitiesModule no longer imports the identity store, so the
-          // stand-ins resolve the app's identity repositories (IdentityCoreModule, kept for the D-7
-          // authorization resolver) across modules when called, not by constructor injection.
-          factory: (refs: ModuleRef): OrgBrandingReader => ({
+          // Documents A3-9 — TemplateCapabilitiesModule no longer imports the identity store; D-7(b) S6 —
+          // nor does documents-service's AppModule, so the stand-ins resolve the identity owner's repositories
+          // through identityOwnerRef (a standalone owner context over this database).
+          factory: async (ref: ModuleRef): Promise<OrgBrandingReader> => {
+            const refs = await identityOwnerRef(ref);
+            return {
             async read(tenant_id: string) {
-              const tenants = refs.get(TenantRepository, { strict: false });
-              const identity = refs.get(IdentityRepository, { strict: false });
+              const tenants = refs.get<TenantRepository>(TenantRepository, { strict: false });
+              const identity = refs.get<IdentityRepository>(IdentityRepository, { strict: false });
               const b = await tenants.findBrandingById(tenant_id);
               if (b === null) return null;
               const owner = await identity.findTenantOwner(tenant_id);
               const user = owner === null ? null : await identity.findUserById(owner.user_id);
               return { tenant_id, ...b, owner_display_name: user?.display_name ?? null };
             },
-          }),
+            };
+          },
           inject: [ModuleRef],
         })
         // Documents A3-9 / D-8 — org-service's tenant-status and organization audit-event operations,
         // answered from the same stores org-service's OrgDirectoryService uses.
         .overrideProvider(ORG_TENANT_STATUS_READER)
         .useFactory({
-          factory: (refs: ModuleRef) => ({
+          factory: async (ref: ModuleRef) => {
+            const refs = await identityOwnerRef(ref);
+            return {
             async read(tenant_id: string) {
-              const t = await refs.get(TenantRepository, { strict: false }).findById(tenant_id);
+              const t = await refs.get<TenantRepository>(TenantRepository, { strict: false }).findById(tenant_id);
               return t === null ? null : { tenant_id, kind: t.kind, status: t.status, is_active: t.is_active };
             },
             findLifecycleById: (tenant_id: string) =>
-              refs.get(TenantRepository, { strict: false }).findLifecycleById(tenant_id),
-          }),
+              refs.get<TenantRepository>(TenantRepository, { strict: false }).findLifecycleById(tenant_id),
+            };
+          },
           inject: [ModuleRef],
         })
         .overrideProvider(ORG_AUDIT_EVENT_WRITER)
         .useFactory({
-          factory: (refs: ModuleRef): OrgAuditEventWriter => ({
+          factory: async (ref: ModuleRef): Promise<OrgAuditEventWriter> => {
+            const refs = await identityOwnerRef(ref);
+            return {
             async write(e, requestId) {
-              await refs.get(IdentityAuditRepository, { strict: false }).writeEvent({
+              await refs.get<IdentityAuditRepository>(IdentityAuditRepository, { strict: false }).writeEvent({
                 ...e,
                 actor_type: e.actor_type as ActorType,
                 event_type: e.event_type as EventType,
                 ...(requestId !== undefined ? { requestId } : {}),
               });
             },
-          }),
+            };
+          },
           inject: [ModuleRef],
         })
         .compile();

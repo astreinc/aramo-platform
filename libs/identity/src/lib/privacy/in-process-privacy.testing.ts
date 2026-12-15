@@ -1,6 +1,7 @@
 import { ModuleRef } from '@nestjs/core';
 import { ORG_PRIVACY_REQUESTS, type OrgPrivacyRequests } from '@aramo/org-connections';
 
+import { identityOwnerRef, type IdentityOwnerRef } from '../identity-owner-ref.testing.js';
 import type { InProcessAuthorizationOverridable } from '../authorization/in-process-resolver.testing.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { inProcessAuthSignInLinks } from '../testing-support-auth-sign-in-links.testing.js';
@@ -25,7 +26,7 @@ class LazyInProcessPrivacy {
   private inner: OrgPrivacyService | undefined;
 
   constructor(
-    private readonly ref: ModuleRef,
+    private readonly ref: IdentityOwnerRef,
     private readonly caller: OrgPrivacyCaller,
   ) {}
 
@@ -70,7 +71,7 @@ class LazyInProcessPrivacy {
 /** TEST SUPPORT ONLY — overrides ORG_PRIVACY_REQUESTS with the in-process owner commands, as `caller`. */
 export function withInProcessOrgPrivacy<B extends InProcessAuthorizationOverridable<B>>(builder: B, caller: OrgPrivacyCaller): B {
   return builder.overrideProvider(ORG_PRIVACY_REQUESTS).useFactory({
-    factory: (ref: ModuleRef) => new LazyInProcessPrivacy(ref, caller).port,
+    factory: async (ref: ModuleRef) => new LazyInProcessPrivacy(await identityOwnerRef(ref), caller).port,
     inject: [ModuleRef],
   });
 }

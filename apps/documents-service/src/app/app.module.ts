@@ -6,7 +6,7 @@ import { AramoExceptionFilter, CommonModule, RequestIdMiddleware } from '@aramo/
 import { DocumentTemplatesModule } from '@aramo/documents';
 import { ORG_TENANT_STATUS_READER, type OrgTenantStatusHttpClient } from '@aramo/documents-runtime';
 import { EntitlementModule } from '@aramo/entitlement';
-import { IdentityCoreModule, TenantWriteFreezeInterceptor } from '@aramo/identity';
+import { TenantWriteFreezeInterceptor } from '@aramo/identity-contracts';
 import { OrgEffectiveAuthorizationHttpClient } from '@aramo/org-connections';
 import { ObjectStorageModule } from '@aramo/object-storage';
 
@@ -75,7 +75,6 @@ import { TemplateCapabilitiesModule } from './template-engine/rtr-template-capab
     ),
     AuthorizationModule,
     EntitlementModule,
-    IdentityCoreModule,
     ObjectStorageModule,
     DocumentTemplatesModule,
     TemplateCapabilitiesModule,

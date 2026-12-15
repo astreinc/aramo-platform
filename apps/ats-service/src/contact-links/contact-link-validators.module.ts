@@ -1,7 +1,6 @@
 import { Global, Module } from '@nestjs/common';
 import { COMPANY_BILLING_CONTACT_VALIDATOR } from '@aramo/company';
 import { CONTACT_OWNER_VALIDATOR, ContactModule } from '@aramo/contact';
-import { IdentityCoreModule } from '@aramo/identity';
 import { REQUISITION_HIRING_MANAGER_VALIDATOR } from '@aramo/requisition';
 
 import {
@@ -14,13 +13,13 @@ import {
 // composition-root adapters. @Global so the lib providers that inject the
 // tokens (RequisitionRepository, CompanyRepository, the contact library's owner
 // check) resolve them from their own modules without importing contact or
-// identity. ContactModule supplies ContactRepository; IdentityCoreModule is the
-// SHARED identity read surface (the InterviewerValidatorModule precedent). The
+// identity. ContactModule supplies ContactRepository; the roster is read through
+// org-service's contracts (D-7(b) (LOCKED) R-7 / S6: no identity module is imported). The
 // task port is bound separately, in TaskModule's own scope, via
 // TaskModule.forRoot in app.module.ts.
 @Global()
 @Module({
-  imports: [ContactModule, IdentityCoreModule],
+  imports: [ContactModule],
   providers: [
     RequisitionHiringManagerAdapter,
     CompanyBillingContactAdapter,

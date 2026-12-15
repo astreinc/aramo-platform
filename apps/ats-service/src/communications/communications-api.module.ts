@@ -9,7 +9,6 @@ import {
 } from '@aramo/communications';
 import { ConsentModule } from '@aramo/consent';
 import { EntitlementModule } from '@aramo/entitlement';
-import { IdentityCoreModule } from '@aramo/identity';
 import { IntegrationModule } from '@aramo/integration';
 import { PipelineModule } from '@aramo/pipeline';
 import { RequisitionModule } from '@aramo/requisition';
@@ -74,10 +73,8 @@ const ZOOM_VOICE_PROVIDER_REGISTRAR = Symbol('ZOOM_VOICE_PROVIDER_REGISTRAR');
     // no_contact→contacted orchestration (PipelineRepository). apps/ats-service edge only;
     // NO libs/communications → pipeline dependency (R6).
     PipelineModule,
-    // COMM-C4 (RCE-1) — read-only identity surface for the requisition-contact
-    // draft (recruiter display_name + tenant display name). IdentityCoreModule
-    // is the slim shared read module (NOT the dynamic IdentityModule).
-    IdentityCoreModule,
+    // COMM-C4 (RCE-1) — the requisition-contact draft's recruiter display_name and tenant display name come
+    // from org-service's read contracts (D-7(b) (LOCKED) R-7 / S6: no identity module is imported).
     // CI-B5Z — the Conversation-Intelligence Zoom transcript composition. Exports
     // ZOOM_TRANSCRIPT_EVENT_HANDLER, which ZoomWebhookService @Optional-injects to
     // route phone.recording_transcript_completed into the CI acquisition flow.

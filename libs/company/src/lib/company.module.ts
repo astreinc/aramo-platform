@@ -2,7 +2,6 @@ import { Module } from '@nestjs/common';
 import { AuthModule } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
 import { EntitlementModule } from '@aramo/entitlement';
-import { IdentityCoreModule } from '@aramo/identity';
 
 import { AddressLookupController } from './address-lookup.controller.js';
 import { AddressLookupService } from './address-lookup.service.js';
@@ -24,9 +23,8 @@ import { UserClientAssignmentRepository } from './user-client-assignment.reposit
 //   - AuthModule          → JwtAuthGuard
 //   - AuthorizationModule → RolesGuard
 //   - EntitlementModule   → EntitlementGuard
-//   - IdentityCoreModule  → (AUTHZ-D4a; D-7(b) R-4: the D4a audit writes now go
-//     through COMPANY_AUDIT_SINK, bound by the composing app — the import's
-//     removal is the S6 unwiring). Audit events
+//   (AUTHZ-D4a; D-7(b) R-4: the D4a audit writes go through COMPANY_AUDIT_SINK, bound
+//     by the composing app; D-7(b) (LOCKED) R-7 / S6 removed the IdentityCoreModule import). Audit events
 //     for company-side D4a writes (user_client_assignment,
 //     team.client_ownership) are emitted to identity's closed EVENT_TYPES
 //     set; the cross-lib audit emission is the only acceptable path under
@@ -38,7 +36,6 @@ import { UserClientAssignmentRepository } from './user-client-assignment.reposit
     AuthModule,
     AuthorizationModule,
     EntitlementModule,
-    IdentityCoreModule,
   ],
   controllers: [
     CompanyController,

@@ -1,6 +1,7 @@
 import { ModuleRef } from '@nestjs/core';
 import { ORG_IDENTITY_DIRECTORY, type OrgIdentityDirectory } from '@aramo/org-connections';
 
+import { identityOwnerRef, type IdentityOwnerRef } from '../identity-owner-ref.testing.js';
 import type { InProcessAuthorizationOverridable } from '../authorization/in-process-resolver.testing.js';
 
 import { OrgIdentityReadsService } from './org-identity-reads.service.js';
@@ -19,7 +20,7 @@ import { OrgIdentityReadsService } from './org-identity-reads.service.js';
 class LazyInProcessDirectory implements OrgIdentityDirectory {
   private inner: OrgIdentityReadsService | undefined;
 
-  constructor(private readonly ref: ModuleRef) {}
+  constructor(private readonly ref: IdentityOwnerRef) {}
 
   private get d(): OrgIdentityReadsService {
     if (this.inner === undefined) {
@@ -48,7 +49,7 @@ class LazyInProcessDirectory implements OrgIdentityDirectory {
 /** TEST SUPPORT ONLY — overrides ORG_IDENTITY_DIRECTORY with the in-process owner reads. */
 export function withInProcessOrgIdentityDirectory<B extends InProcessAuthorizationOverridable<B>>(builder: B): B {
   return builder.overrideProvider(ORG_IDENTITY_DIRECTORY).useFactory({
-    factory: (ref: ModuleRef) => new LazyInProcessDirectory(ref),
+    factory: async (ref: ModuleRef) => new LazyInProcessDirectory(await identityOwnerRef(ref)),
     inject: [ModuleRef],
   });
 }

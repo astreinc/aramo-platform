@@ -2,6 +2,7 @@ import { ModuleRef } from '@nestjs/core';
 import { AramoError } from '@aramo/common';
 import { ORG_SIGN_IN_DIRECTORY, orgAuditEventRequestProblem, type OrgSignInDirectory } from '@aramo/org-connections';
 
+import { identityOwnerRef, type IdentityOwnerRef } from '../identity-owner-ref.testing.js';
 import { IdentityAuditRepository, type ActorType, type EventType } from '../audit/identity-audit.repository.js';
 import type { InProcessAuthorizationOverridable } from '../authorization/in-process-resolver.testing.js';
 
@@ -21,7 +22,7 @@ import { OrgSignInService } from './org-sign-in.service.js';
 class LazyInProcessSignIn implements OrgSignInDirectory {
   private inner: { svc: OrgSignInService; audit: IdentityAuditRepository } | undefined;
 
-  constructor(private readonly ref: ModuleRef) {}
+  constructor(private readonly ref: IdentityOwnerRef) {}
 
   private get c(): { svc: OrgSignInService; audit: IdentityAuditRepository } {
     if (this.inner === undefined) {
@@ -59,7 +60,7 @@ class LazyInProcessSignIn implements OrgSignInDirectory {
 /** TEST SUPPORT ONLY — overrides ORG_SIGN_IN_DIRECTORY with the in-process owner sign-in answers (caller `auth`). */
 export function withInProcessOrgSignIn<B extends InProcessAuthorizationOverridable<B>>(builder: B): B {
   return builder.overrideProvider(ORG_SIGN_IN_DIRECTORY).useFactory({
-    factory: (ref: ModuleRef) => new LazyInProcessSignIn(ref),
+    factory: async (ref: ModuleRef) => new LazyInProcessSignIn(await identityOwnerRef(ref)),
     inject: [ModuleRef],
   });
 }

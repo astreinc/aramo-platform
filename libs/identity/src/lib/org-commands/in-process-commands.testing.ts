@@ -2,6 +2,7 @@ import type { Provider } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
 import { ORG_IDENTITY_COMMANDS, type OrgIdentityCommands, type OrgS2sProductCaller } from '@aramo/org-connections';
 
+import { identityOwnerRef, type IdentityOwnerRef } from '../identity-owner-ref.testing.js';
 import type { InProcessAuthorizationOverridable } from '../authorization/in-process-resolver.testing.js';
 
 import { OrgIdentityCommandsService } from './org-identity-commands.service.js';
@@ -22,7 +23,7 @@ class LazyInProcessCommands implements OrgIdentityCommands {
   private inner: OrgIdentityCommandsService | undefined;
 
   constructor(
-    private readonly ref: ModuleRef,
+    private readonly ref: IdentityOwnerRef,
     private readonly caller: OrgS2sProductCaller,
   ) {}
 
@@ -48,12 +49,12 @@ class LazyInProcessCommands implements OrgIdentityCommands {
 /** TEST SUPPORT ONLY — overrides ORG_IDENTITY_COMMANDS with the in-process owner commands, as `caller`. */
 export function withInProcessOrgIdentityCommands<B extends InProcessAuthorizationOverridable<B>>(builder: B, caller: OrgS2sProductCaller): B {
   return builder.overrideProvider(ORG_IDENTITY_COMMANDS).useFactory({
-    factory: (ref: ModuleRef) => new LazyInProcessCommands(ref, caller),
+    factory: async (ref: ModuleRef) => new LazyInProcessCommands(await identityOwnerRef(ref), caller),
     inject: [ModuleRef],
   });
 }
 
 /** TEST SUPPORT ONLY — the same binding as a provider, for a slim spec module that does not bind the token at all. */
 export function inProcessOrgIdentityCommandsProvider(caller: OrgS2sProductCaller): Provider {
-  return { provide: ORG_IDENTITY_COMMANDS, useFactory: (ref: ModuleRef) => new LazyInProcessCommands(ref, caller), inject: [ModuleRef] };
+  return { provide: ORG_IDENTITY_COMMANDS, useFactory: async (ref: ModuleRef) => new LazyInProcessCommands(await identityOwnerRef(ref), caller), inject: [ModuleRef] };
 }

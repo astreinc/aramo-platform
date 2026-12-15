@@ -1,6 +1,7 @@
 import { ModuleRef } from '@nestjs/core';
 import { ORG_SIGN_RETENTION_DIRECTORY, type OrgSignRetentionDirectory } from '@aramo/org-connections';
 
+import { identityOwnerRef, type IdentityOwnerRef } from '../identity-owner-ref.testing.js';
 import type { InProcessAuthorizationOverridable } from '../authorization/in-process-resolver.testing.js';
 
 import { OrgSignRetentionReadsService } from './org-sign-retention-reads.service.js';
@@ -18,7 +19,7 @@ import { OrgSignRetentionReadsService } from './org-sign-retention-reads.service
 class LazyInProcessSignRetention implements OrgSignRetentionDirectory {
   private inner: OrgSignRetentionReadsService | undefined;
 
-  constructor(private readonly ref: ModuleRef) {}
+  constructor(private readonly ref: IdentityOwnerRef) {}
 
   private get d(): OrgSignRetentionReadsService {
     if (this.inner === undefined) {
@@ -36,7 +37,7 @@ class LazyInProcessSignRetention implements OrgSignRetentionDirectory {
 /** TEST SUPPORT ONLY — overrides ORG_SIGN_RETENTION_DIRECTORY with the in-process owner reads. */
 export function withInProcessOrgSignRetention<B extends InProcessAuthorizationOverridable<B>>(builder: B): B {
   return builder.overrideProvider(ORG_SIGN_RETENTION_DIRECTORY).useFactory({
-    factory: (ref: ModuleRef) => new LazyInProcessSignRetention(ref),
+    factory: async (ref: ModuleRef) => new LazyInProcessSignRetention(await identityOwnerRef(ref)),
     inject: [ModuleRef],
   });
 }
