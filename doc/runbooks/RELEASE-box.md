@@ -745,11 +745,11 @@ authorization.
    `grep -c '^ORG_S2S_KEY_SIGN=.\|^ORG_S2S_KEY_ATS=.\|^ORG_S2S_KEY_DOCUMENTS=.\|^ORG_TO_ATS_S2S_KEY=.' .env` → 4.
    org-service, sign-service, ats-service and documents-service refuse to start without their keys.
 2. org-service's own AWS principal (A2-4 v1.1). From the Mac (never from the box): set
-   `org_cognito_tenant_user_pool_id` in `infrastructure-lightsail/terraform.tfvars` (the box's
-   `AUTH_COGNITO_TENANT_USER_POOL_ID`), then `terraform plan` → exactly 2 additions
+   `org_cognito_tenant_user_pool_id` (the box's `AUTH_COGNITO_TENANT_USER_POOL_ID`) and
+   `org_ses_from_address` (the box's `SES_FROM_ADDRESS`) in `infrastructure-lightsail/terraform.tfvars`, then `terraform plan` → exactly 2 additions
    (`aws_iam_user.org`, `aws_iam_user_policy.org`), 0 changes, 0 destroys → `terraform apply`.
    The user (`org_iam_user_name`, default `aramo-org-prod`) may read only `aramo/<env>/org/*`,
-   disable / enable users in the tenant pool, and send mail from `aramo.ai`. Create its key
+   disable / enable users in the tenant pool, and send mail only as `org_ses_from_address` on `aramo.ai`. Create its key
    out-of-band (`aws iam create-access-key --user-name aramo-org-prod`) and add
    `ORG_AWS_ACCESS_KEY_ID` / `ORG_AWS_SECRET_ACCESS_KEY` to `.env`; compose refuses to start
    org-service without them and never passes it the box-wide key. Check by key name only:

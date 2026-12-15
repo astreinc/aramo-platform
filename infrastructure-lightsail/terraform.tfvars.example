@@ -1,8 +1,8 @@
 # Aramo Single-Box Directive 4 — example variables for the Lightsail root.
 # Copy to terraform.tfvars (gitignored) and populate before `terraform apply`.
 #
-# Three values are REQUIRED (no defaults): ssh_public_key, ssh_source_cidr and
-# org_cognito_tenant_user_pool_id.
+# Four values are REQUIRED (no defaults): ssh_public_key, ssh_source_cidr,
+# org_cognito_tenant_user_pool_id and org_ses_from_address.
 
 # The PUBLIC half of the PO's SSH key. Generate the pair out-of-band:
 #   ssh-keygen -t ed25519 -f astre-aramo-prod
@@ -17,6 +17,10 @@ ssh_source_cidr = "203.0.113.7/32"
 # Org Phase 3 Amendment A2-4 (v1.1) — REQUIRED for org-service-iam.tf: the Cognito TENANT user pool id
 # (the box's AUTH_COGNITO_TENANT_USER_POOL_ID; <region>_<id>). Never written into the policy as a literal.
 org_cognito_tenant_user_pool_id = "us-east-1_EXAMPLE00"
+
+# Org Phase 3 Amendment A2-4 (v1.1) — REQUIRED: the one sender org-service may use (the box's
+# SES_FROM_ADDRESS); the SES statement carries a ses:FromAddress condition on it.
+org_ses_from_address = "sender@example.com"
 
 # --- The rest have sensible defaults; override only if needed ----------------
 # aws_region        = "us-east-1"

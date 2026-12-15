@@ -42,6 +42,8 @@ describe('A2-4 (v1.1) — org-service AWS principal', () => {
     expect(tf).toContain('userpool/${var.org_cognito_tenant_user_pool_id}');
     expect(tf).not.toMatch(/userpool\/[a-z]{2}-[a-z]+-\d_/);
     expect(tf).toContain('actions   = ["ses:SendEmail", "ses:SendRawEmail"]');
+    expect(tf).toContain('variable = "ses:FromAddress"');
+    expect(tf).toContain('values   = [var.org_ses_from_address]');
     expect(tf).toContain('output "org_iam_user_name"');
   });
 });

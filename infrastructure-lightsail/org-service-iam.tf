@@ -49,6 +49,16 @@ variable "org_ses_identity" {
   default     = "aramo.ai"
 }
 
+variable "org_ses_from_address" {
+  description = "The one sender org-service may use: the box's SES_FROM_ADDRESS (ses:FromAddress condition, the ses-mailer-iam.json precedent). No default: set it in terraform.tfvars."
+  type        = string
+
+  validation {
+    condition     = can(regex("^[^@\\s]+@[^@\\s]+$", var.org_ses_from_address))
+    error_message = "org_ses_from_address must be one email address (the box's SES_FROM_ADDRESS)."
+  }
+}
+
 locals {
   org_account_id = data.aws_caller_identity.current.account_id
 }
@@ -81,6 +91,12 @@ data "aws_iam_policy_document" "org_user" {
     effect    = "Allow"
     actions   = ["ses:SendEmail", "ses:SendRawEmail"]
     resources = ["arn:aws:ses:${var.aws_region}:${local.org_account_id}:identity/${var.org_ses_identity}"]
+
+    condition {
+      test     = "StringEquals"
+      variable = "ses:FromAddress"
+      values   = [var.org_ses_from_address]
+    }
   }
 }
 
