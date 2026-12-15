@@ -1,6 +1,14 @@
 import { X509Certificate, createHash, generateKeyPairSync, randomBytes, sign, type KeyObject } from 'node:crypto';
 
 import { describe, expect, it } from 'vitest';
+import {
+  PlatformNativeIntegrityCheck,
+  UnconfiguredNativeIntegrityCheck,
+  nativeSignupRequestHash,
+  type NativeIntegrityCheck,
+  type NativeIntegrityInput,
+  type NativeIntegrityResult,
+} from '@aramo/identity-contracts';
 
 import {
   APPLE_APP_ATTESTATION_ROOT_CA_PEM,
@@ -13,14 +21,6 @@ import {
   nativeIntegrityChecksFromEnv,
 } from '../lib/personal/app-attest.js';
 import { CborError, decodeCbor, decodeCborItem } from '../lib/personal/cbor.js';
-import {
-  PlatformNativeIntegrityCheck,
-  UnconfiguredNativeIntegrityCheck,
-  nativeSignupRequestHash,
-  type NativeIntegrityCheck,
-  type NativeIntegrityInput,
-  type NativeIntegrityResult,
-} from '../lib/personal/native-integrity.port.js';
 
 // Aramo Sign Apple Platform Go-Live (LOCKED) R-9 — the App Attest verifier: the embedded
 // Apple root (fingerprint), the minimal CBOR decoder, and every check positive and

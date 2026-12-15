@@ -14,6 +14,7 @@ import { PrismaService } from '../lib/prisma/prisma.service.js';
 import { addOperator, applyCcpA6Schema } from './support/ccp-a3-database.js';
 import { A6_CTX, BUSINESS, FREE_PERSONAL, as, newTenant, publishedVersion, rawSubscription } from './support/ccp-a6.js';
 import { type C2Harness, c2Harness } from './support/ccp-c2.js';
+import { testOrgDirectory } from './support/test-org-directory.js';
 
 // CCP-PERSONAL-ARRANGED-1 (Aramo-CCP-Personal-Arranged-Plan-Directive-v1_0-LOCKED §5.2) on real Postgres 17,
 // every subscription migration applied whole-file (the shared A6 harness):
@@ -262,7 +263,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-PERSONAL-ARRA
   // ---- P-3 — the reports ------------------------------------------------------------------
 
   it('ARR-I-RPT-1 finance: a COMP row is "Comp ($0)" (amount 0, ARRANGEMENT_COMP) and never a renewal or an outstanding item; an AGREED row keeps its list price and renewal', async () => {
-    const finance = new BillingFinanceReportService(prisma, h.billing);
+    const finance = new BillingFinanceReportService(prisma, h.billing, testOrgDirectory(prisma));
     const comp = arranged.comp as { tenant: string; sub: string };
     const agreed = arranged.agreed as { tenant: string; sub: string };
     const rec = await finance.reconciliationReport({ tenant_id: comp.tenant, as_of: T0 });

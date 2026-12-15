@@ -1,8 +1,6 @@
 import { X509Certificate, createHash, timingSafeEqual } from 'node:crypto';
 
 import { Logger } from '@nestjs/common';
-
-import { CborError, decodeCbor, type CborValue } from './cbor.js';
 import {
   PlatformNativeIntegrityCheck,
   UnconfiguredNativeIntegrityCheck,
@@ -10,7 +8,9 @@ import {
   type NativeIntegrityCheck,
   type NativeIntegrityInput,
   type NativeIntegrityResult,
-} from './native-integrity.port.js';
+} from '@aramo/identity-contracts';
+
+import { CborError, decodeCbor, type CborValue } from './cbor.js';
 
 // Aramo Sign Apple Platform Go-Live (LOCKED) R-9 — iPhone native signup integrity
 // through Apple App Attest. One attestation per signup, with no stored keys and no

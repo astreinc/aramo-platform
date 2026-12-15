@@ -101,7 +101,10 @@ describe('org-service AppModule — IdentityModule.forRoot binds the REAL invite
     process.env['AUTH_PUBLIC_KEY'] = '-----BEGIN PUBLIC KEY-----\nMII\n-----END PUBLIC KEY-----';
     moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     graph = moduleRef as unknown as Graph;
-  }, 30_000);
+    // The full AppModule compile is CPU-bound: under a parallel `nx run-many -t test` it can exceed 30 s,
+    // so the hook carries the integration budget (120 s) — the same explicit-timeout rule as the
+    // negative controls (300 s).
+  }, 120_000);
 
   afterAll(async () => {
     await moduleRef?.close();

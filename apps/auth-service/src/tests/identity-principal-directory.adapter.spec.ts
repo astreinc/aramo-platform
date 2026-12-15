@@ -1,16 +1,10 @@
-import type { IdentityProviderPolicyService } from '@aramo/identity';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PLATFORM_TENANT_SENTINEL_ID } from '@aramo/auth';
-import type {
-  AuthorizationVersionService,
-  IdentityAuditService,
-  IdentityService,
-  RoleService,
-  TenantEntitlementReader,
-  TenantService,
-} from '@aramo/identity';
 
 import { IdentityPrincipalDirectoryAdapter } from '../app/auth/identity-principal-directory.adapter.js';
+
+import { principalsFromMocks } from './org-sign-in.test-support.js';
+import type { AuditMock, AuthzVersionsMock, EntitlementsMock, IdentityMock, IdpPolicyMock, RoleMock, TenantMock } from './org-sign-in.test-support.js';
 
 // Auth-Decoupling PR-4 §3.5 (adapter units — resolveSession all 3 kinds +
 // resolveScopes) AND §3.2 (one assertion per §2.4 invariant 1-6). This is where
@@ -24,13 +18,13 @@ const SITE_ID = '01900000-0000-7000-8000-0000000000c1';
 const SUB = 'cognito-sub-01';
 
 interface Deps {
-  identity: IdentityService;
-  tenant: TenantService;
-  role: RoleService;
-  audit: IdentityAuditService;
-  authzVersions: AuthorizationVersionService;
-  entitlements: TenantEntitlementReader;
-  idpPolicy?: IdentityProviderPolicyService;
+  identity: IdentityMock;
+  tenant: TenantMock;
+  role: RoleMock;
+  audit: AuditMock;
+  authzVersions: AuthzVersionsMock;
+  entitlements: EntitlementsMock;
+  idpPolicy?: IdpPolicyMock;
 }
 
 function makeDeps(over: {
@@ -58,6 +52,7 @@ function makeDeps(over: {
   findActiveMembershipSite: ReturnType<typeof vi.fn>;
   getScopesByUserAndTenant: ReturnType<typeof vi.fn>;
   getScopesByUserTenantAndSite: ReturnType<typeof vi.fn>;
+  getSignCustomRoleScopes: ReturnType<typeof vi.fn>;
   writeGlobalEvent: ReturnType<typeof vi.fn>;
   getCapabilities: ReturnType<typeof vi.fn>;
   findMembership: ReturnType<typeof vi.fn>;
@@ -109,24 +104,24 @@ function makeDeps(over: {
     activateAcceptedMembershipsOnSession: activate,
     findMembership,
     findRoleKeysForMembership,
-  } as unknown as IdentityService;
-  const tenant = { getTenantsByUser, transitionTenantStatus } as unknown as TenantService;
+  } as unknown as IdentityMock;
+  const tenant = { getTenantsByUser, transitionTenantStatus } as unknown as TenantMock;
   const role = {
     findActiveMembershipSite,
     getScopesByUserAndTenant,
     getScopesByUserTenantAndSite,
     getSignCustomRoleScopes,
-  } as unknown as RoleService;
-  const audit = { writeGlobalEvent } as unknown as IdentityAuditService;
+  } as unknown as RoleMock;
+  const audit = { writeGlobalEvent } as unknown as AuditMock;
   // HF-AUTH-1 — the adapter stamps the current authorization version into the
   // resolved session/scopes for the compact token mint.
   const getCurrentVersion = vi.fn().mockResolvedValue(1);
-  const authzVersions = { getCurrentVersion } as unknown as AuthorizationVersionService;
+  const authzVersions = { getCurrentVersion } as unknown as AuthzVersionsMock;
   const getCapabilities = vi.fn(async () => {
     if (over.capabilities === 'throws') throw new Error('entitlement store down');
     return new Set<string>(over.capabilities ?? ['core', 'ats', 'portal']);
   });
-  const entitlements = { getCapabilities } as unknown as TenantEntitlementReader;
+  const entitlements = { getCapabilities } as unknown as EntitlementsMock;
 
   return {
     identity, tenant, role, audit, authzVersions, entitlements, getCapabilities,
@@ -137,7 +132,7 @@ function makeDeps(over: {
 }
 
 function adapter(d: Deps): IdentityPrincipalDirectoryAdapter {
-  return new IdentityPrincipalDirectoryAdapter(d.identity, d.tenant, d.role, d.audit, d.authzVersions, d.entitlements, d.idpPolicy ?? ({ evaluate: async () => ({ ok: true, pinned_now: false }), recordLinkIdp: async () => undefined } as unknown as IdentityProviderPolicyService));
+  return principalsFromMocks(d.identity, d.tenant, d.role, d.audit, d.authzVersions, d.entitlements, d.idpPolicy ?? ({ evaluate: async () => ({ ok: true, pinned_now: false }), recordLinkIdp: async () => undefined } as unknown as IdpPolicyMock));
 }
 
 const SESSION_INPUT = {
@@ -600,10 +595,12 @@ describe('IC-4 PR-9 — owner first-session activation (J-9)', () => {
     expect((await adapter(d).resolveSession(SESSION_INPUT)).kind).toBe('resolved');
     expect(d.transitionTenantStatus).not.toHaveBeenCalled();
   });
-  it('ACTIVE tenant → no membership/role lookup, NO transition (idempotent fast path)', async () => {
+  it('ACTIVE tenant → no role lookup, NO transition (idempotent fast path)', async () => {
+    // D-7(b) R-2: org-service's mint read checks the membership itself (once, for the mint); the activation
+    // path's role lookup and transition are still never reached for an ACTIVE tenant.
     const d = makeDeps({ status: 'ACTIVE', roleKeys: ['tenant_owner', 'tenant_admin'] });
     expect((await adapter(d).resolveSession(SESSION_INPUT)).kind).toBe('resolved');
-    expect(d.findMembership).not.toHaveBeenCalled();
+    expect(d.findRoleKeysForMembership).not.toHaveBeenCalled();
     expect(d.transitionTenantStatus).not.toHaveBeenCalled();
   });
   it('platform consumer (sentinel) → NEVER activates', async () => {
@@ -713,7 +710,7 @@ describe('resolveSession — native client context (M-A1)', () => {
     d.idpPolicy = {
       evaluate: async ({ idp }: { idp: string | null }) => (idp === 'google' ? { ok: true, pinned_now: false } : { ok: false, reason: 'idp_not_permitted_for_tenant' }),
       recordLinkIdp: async () => undefined,
-    } as unknown as IdentityProviderPolicyService;
+    } as unknown as IdpPolicyMock;
     expect(await adapter(d).resolveSession({ ...NATIVE, idp: 'microsoft' })).toEqual({ kind: 'denied', reason: 'idp_not_permitted_for_tenant' });
     expect((await adapter(d).resolveSession({ ...NATIVE, idp: 'google' })).kind).toBe('resolved');
   });
@@ -760,7 +757,7 @@ describe('PERSONAL tenants never hold the organization (org) credential', () => 
 // W2 C1 re-established proof (PO-approved 2026-11-03): a returning sign-in records the link's provider.
 describe('W2 — returning sign-in records the provider of a legacy link', () => {
   function policy(record: ReturnType<typeof vi.fn>) {
-    return { evaluate: async () => ({ ok: true, pinned_now: false }), recordLinkIdp: async () => undefined, recordReturningLinkIdp: record } as unknown as IdentityProviderPolicyService;
+    return { evaluate: async () => ({ ok: true, pinned_now: false }), recordLinkIdp: async () => undefined, recordReturningLinkIdp: record } as unknown as IdpPolicyMock;
   }
   const RETURNING = { ...SESSION_INPUT, verified_email: ' A@B.c ', idp: 'microsoft' };
 
@@ -804,7 +801,7 @@ describe('W2 — returning sign-in records the provider of a legacy link', () =>
 describe('Apple Go-Live — apple provider at the principal directory', () => {
   it('a returning Apple sign-in records the legacy link provider as apple', async () => {
     const record = vi.fn().mockResolvedValue(true);
-    const idpPolicy = { evaluate: async () => ({ ok: true, pinned_now: false }), recordLinkIdp: async () => undefined, recordReturningLinkIdp: record } as unknown as IdentityProviderPolicyService;
+    const idpPolicy = { evaluate: async () => ({ ok: true, pinned_now: false }), recordLinkIdp: async () => undefined, recordReturningLinkIdp: record } as unknown as IdpPolicyMock;
     const d = { ...makeDeps({ resolveUser: { id: USER_ID, email: 'a@b.c' } }), idpPolicy };
     expect((await adapter(d).resolveSession({ ...SESSION_INPUT, verified_email: 'a@b.c', idp: 'apple' })).kind).toBe('resolved');
     expect(record).toHaveBeenCalledWith(expect.objectContaining({ idp: 'apple' }));
@@ -812,7 +809,7 @@ describe('Apple Go-Live — apple provider at the principal directory', () => {
 
   it('a first Apple federation (email reconcile) records the new link as apple', async () => {
     const recordLinkIdp = vi.fn().mockResolvedValue(undefined);
-    const idpPolicy = { evaluate: async () => ({ ok: true, pinned_now: false }), recordLinkIdp } as unknown as IdentityProviderPolicyService;
+    const idpPolicy = { evaluate: async () => ({ ok: true, pinned_now: false }), recordLinkIdp } as unknown as IdpPolicyMock;
     const d = { ...makeDeps({ resolveUser: null, findUserByEmail: { id: USER_ID, email: 'a@b.c' } }), idpPolicy };
     await adapter(d).resolveSession({ ...SESSION_INPUT, verified_email: 'a@b.c', idp: 'apple' });
     expect(recordLinkIdp).toHaveBeenCalledWith('ext-1', 'apple');
@@ -821,6 +818,6 @@ describe('Apple Go-Live — apple provider at the principal directory', () => {
   it('R-3: an Apple relay address matching no Business account is user_not_provisioned (no link written)', async () => {
     const d = makeDeps({ resolveUser: null, findUserByEmail: null });
     expect(await adapter(d).resolveSession({ ...SESSION_INPUT, verified_email: 'x7k2@privaterelay.appleid.com', idp: 'apple' })).toEqual({ kind: 'denied', reason: 'user_not_provisioned' });
-    expect(d.identity.linkExternalIdentity).not.toHaveBeenCalled();
+    expect((d.identity as unknown as Record<string, unknown>)['linkExternalIdentity']).not.toHaveBeenCalled();
   });
 });

@@ -19,11 +19,21 @@ import {
 //      (@aramo/org-connections ORG_S2S_ROUTE_CALLERS, looked up by the exact path). An unknown
 //      caller, or a caller not on the list, is refused 403 BEFORE the signature is checked.
 //   2. The key is picked BY THE DECLARED CALLER: ORG_S2S_KEY_SIGN / ORG_S2S_KEY_ATS /
-//      ORG_S2S_KEY_DOCUMENTS. org-service never verifies with the org → ATS key.
+//      ORG_S2S_KEY_DOCUMENTS / ORG_S2S_KEY_AUTH / ORG_S2S_KEY_PLATFORM (D-7(b) S1). org-service never verifies with the org → ATS key.
 //   3. Caller, method, exact path, the normalized query and the timestamp (±300 s) are verified in
 //      constant time; anything else is 401. An unset key ⇒ 503 (org-service also refuses to boot
 //      without its keys — main.ts assertOrgS2sKeys).
 // /internal/ is never exposed by nginx (no location proxies it).
+
+/** The request property the guard sets to the VERIFIED caller (D-7(b) R-4: per-caller command policies). */
+export const ORG_S2S_VERIFIED_CALLER = 'orgS2sVerifiedCaller';
+
+/** The caller the guard verified on this request (throws if the guard did not run: a wiring defect). */
+export function verifiedOrgS2sCaller(req: Request): Exclude<OrgS2sCaller, 'org'> {
+  const c = (req as unknown as Record<string, unknown>)[ORG_S2S_VERIFIED_CALLER];
+  if (typeof c !== 'string' || c === 'org') throw new Error('organization S2S caller not verified on this request');
+  return c as Exclude<OrgS2sCaller, 'org'>;
+}
 
 function firstHeader(v: string | string[] | undefined): string | undefined {
   return Array.isArray(v) ? v[0] : v;
@@ -55,7 +65,10 @@ export class OrgS2sRequestGuard implements CanActivate {
       keyFor: productKey,
       nowSec: Math.floor(Date.now() / 1000),
     });
-    if (verdict.ok) return true;
+    if (verdict.ok) {
+      (req as unknown as Record<string, unknown>)[ORG_S2S_VERIFIED_CALLER] = verdict.caller;
+      return true;
+    }
     this.logger.warn(`refused organization service request ${req.method} ${path}: ${verdict.reason}`);
     const status = orgS2sRefusalStatus(verdict.reason);
     if (status === 503) {

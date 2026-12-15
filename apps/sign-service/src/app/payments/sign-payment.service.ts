@@ -1,7 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { AramoError } from '@aramo/common';
 import type { AuthContextType } from '@aramo/auth';
-import { IdentityRepository } from '@aramo/identity';
+import { ORG_IDENTITY_DIRECTORY, type OrgIdentityDirectory } from '@aramo/org-connections';
 import {
   DEFAULT_SIGN_BASE_URL,
   EsignService,
@@ -123,7 +123,8 @@ export class SignPaymentService {
     private readonly payments: SignPaymentRepository,
     private readonly esign: EsignService,
     @Inject(SIGN_PAYMENT_PROVIDER_PORT) private readonly provider: PaymentProviderPort,
-    private readonly identity: IdentityRepository,
+    // D-7(b) R-3 — the account email comes from org-service's users/by-id contract.
+    @Inject(ORG_IDENTITY_DIRECTORY) private readonly org: OrgIdentityDirectory,
   ) {}
 
   private base(): string {
@@ -149,7 +150,7 @@ export class SignPaymentService {
       let account = await this.payments.connectedAccount(auth.tenant_id);
       if (account === null) {
         const prior = await this.payments.getAccount(auth.tenant_id);
-        const user = await this.identity.findUserById(auth.sub);
+        const user = await this.org.user({ tenant_id: auth.tenant_id, user_id: auth.sub }, requestId);
         const created = await this.provider.createAccount({
           tenant_id: auth.tenant_id,
           email: user?.email ?? null,

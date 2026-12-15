@@ -20,7 +20,7 @@ import {
   type EffectiveAuthorizationResolver,
 } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
-import { filterScopesForConsumer } from '@aramo/identity';
+import { filterScopesForConsumer } from '@aramo/identity-contracts';
 import {
   CommercialAuditRepository,
   CommercialChangeRequestService,
@@ -31,8 +31,10 @@ import {
 
 import { PlatformCommercialChangeRequestController } from '../app/platform/platform-commercial-change-request.controller.js';
 // eslint-disable-next-line @nx/enforce-module-boundaries -- test-only real-Postgres support shared with the libs/subscription A3 spec
-import { CCP_A4_MIGRATION, CCP_BUNDLES, TENANT_1, TENANT_2, addOperator, applyCcpA3Schema, revokeAttestation } from '../../../../libs/subscription/src/tests/support/ccp-a3-database.js';
+import { CCP_A4_MIGRATION, CCP_BUNDLES, TENANT_1, TENANT_2, applyCcpA3Schema, revokeAttestation } from '../../../../libs/subscription/src/tests/support/ccp-a3-database.js';
 
+import { addFakeOperator, ccpOrgDirectory, resetCcpOrg } from './support/ccp-org-fake.js';
+import { newPlatformOrgFake } from './support/org-contract-fake.js';
 import { generateTestKeyPair } from './test-keys.js';
 
 // Amendment A3 D1: a PLAN_VERSION_PUBLISH carries the content-checksum snapshot; the A3-era schema has no
@@ -42,7 +44,7 @@ const A3_SNAPSHOT = 'a'.repeat(64);
 // CCP-A3 (PBD §5.1 row A3; brief: "per-role allowed/refused tests for every route, 6 roles +
 // super_admin refused") — every /platform/commercial/change-requests route, for each CCP
 // role and super_admin, through the REAL guard chain AND the REAL service on real Postgres
-// (identity RBAC + subscription chain + A2 + A3). Each principal holds exactly one role, in
+// (the org contract fake's operator roster + subscription chain + A2 + A3). Each principal holds exactly one role, in
 // the database (live eligibility) and in the token resolver (the same §4.1 bundle).
 
 const ROLES = ['platform_owner', 'finance_admin', 'commercial_ops', 'catalog_manager', 'support_admin', 'read_only_auditor'] as const;
@@ -66,6 +68,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-A3 — per-ro
   const audience = 'aramo-platform-ccp-a3-int';
   const saved: Record<string, string | undefined> = {};
   const resolver = new RoleBundleResolver();
+  // D-7(b) (LOCKED) R-8 (S7) — the operator roster and the tenants are org-service's: seeded on the contract fake.
+  const org = newPlatformOrgFake();
   const user: Record<string, string> = {};
   let keyN = 0;
   const key = () => `route-key-${String(++keyN).padStart(6, '0')}`;
@@ -103,7 +107,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-A3 — per-ro
     await prisma.$connect();
     const audit = new CommercialAuditRepository(prisma);
     const policies = new CommercialPolicyRepository(prisma);
-    const service = new CommercialChangeRequestService(prisma, audit, policies, new CommercialOperatorRepository(prisma, audit, policies));
+    const service = new CommercialChangeRequestService(prisma, audit, policies, new CommercialOperatorRepository(prisma, audit, policies, ccpOrgDirectory(org)));
     const keys = generateTestKeyPair();
     privatePem = keys.privatePem;
     for (const k of ['AUTH_AUDIENCE', 'AUTH_PUBLIC_KEY']) saved[k] = process.env[k];
@@ -139,9 +143,10 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-A3 — per-ro
 
   beforeEach(async () => {
     await applyCcpA3Schema(pg);
+    resetCcpOrg(org);
     resolver.roleOf.clear();
     for (const role of [...ROLES, 'super_admin']) {
-      user[role] = await addOperator(pg, [role]);
+      user[role] = await addFakeOperator(org, pg, [role]);
       resolver.roleOf.set(user[role] as string, role);
     }
   }, 120_000);

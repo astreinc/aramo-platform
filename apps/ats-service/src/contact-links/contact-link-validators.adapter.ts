@@ -1,9 +1,9 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
 import { AramoError } from '@aramo/common';
 import type { CompanyBillingContactValidator } from '@aramo/company';
 import { ContactRepository, type ContactOwnerValidator } from '@aramo/contact';
-import { IdentityService } from '@aramo/identity';
+import { ORG_IDENTITY_DIRECTORY, listAllOrgTenantUsers, type OrgIdentityDirectory } from '@aramo/org-connections';
 import type { RequisitionHiringManagerValidator } from '@aramo/requisition';
 import type { TaskContactOwnerValidator } from '@aramo/task';
 
@@ -94,11 +94,12 @@ export class TaskContactOwnerAdapter implements TaskContactOwnerValidator {
 }
 
 // Contact owner (Contact.owner_id, V-3) — an ACTIVE member of the tenant. Reads
-// identity's assignable-users roster (the InterviewerValidator precedent); a
-// cross-tenant id never appears in THIS tenant's roster, so it is refused too.
+// the tenant's roster (the InterviewerValidator precedent); a cross-tenant id
+// never appears in THIS tenant's roster, so it is refused too. D-7(b) (LOCKED) R-3
+// — the roster is org-service's tenants/users contract (active memberships kept).
 @Injectable()
 export class ContactOwnerAdapter implements ContactOwnerValidator {
-  constructor(private readonly identity: IdentityService) {}
+  constructor(@Inject(ORG_IDENTITY_DIRECTORY) private readonly identity: OrgIdentityDirectory) {}
 
   async assertAssignable(args: {
     tenant_id: string;
@@ -106,8 +107,8 @@ export class ContactOwnerAdapter implements ContactOwnerValidator {
     requestId: string;
     field: string;
   }): Promise<void> {
-    const activeMembers = await this.identity.listAssignableTenantUsers(args.tenant_id);
-    if (activeMembers.some((u) => u.user_id === args.user_id)) return;
+    const roster = await listAllOrgTenantUsers(this.identity, args.tenant_id, args.requestId);
+    if (roster.some((u) => u.is_active && u.user_id === args.user_id)) return;
     throw new AramoError(
       'VALIDATION_ERROR',
       'The selected owner is not an active user of this tenant',

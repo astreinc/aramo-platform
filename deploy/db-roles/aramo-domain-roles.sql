@@ -19,7 +19,8 @@
 --                      approved-template contract). No USAGE on sign: the ATS cannot read, insert,
 --                      update or delete a Sign table, directly or through a trigger it fires.
 --   aramo_sign_rw      sign-service: sign plus the platform schemas Sign uses (identity,
---                      auth_storage, entitlement, subscription, metering).
+--                      auth_storage, entitlement, subscription, metering). identity leaves the
+--                      list once the D-7(b) S6 owner-only gate is on (see below).
 --   aramo_auth_rw      auth-service: every application schema except sign, intelligence, documents
 --                      and ats_documents.
 --   aramo_platform_rw  platform-admin, the operator console: every application schema except
@@ -65,6 +66,33 @@
 -- separate $sign_legacy_archive$ block below revokes it from aramo_platform_rw (which otherwise reaches
 -- every sign table) and every other role, and the postcondition proves it.
 --
+-- sign."TenantRiskState" (Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-5, S4b): the
+-- Personal risk state, moved from identity by migration 20261215120000_d7b_tenant_risk_state_to_sign.
+-- aramo_sign_rw ONLY, of the group roles: the separate $sign_risk_state$ block below revokes it from
+-- aramo_platform_rw (the operator console now acts through sign-service's /internal/sign/personal-risk/*
+-- routes) and every other role, and the postcondition proves it.
+--
+-- auth_storage."ExternalIdentity", "ExternalIdentityIdp", "PendingIdentityLink"
+-- (Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-2 / R-5, S4b part 2): the sign-in link data,
+-- moved from identity by migration 20261215140000_d7b_sign_in_links_to_auth_storage. aramo_auth_rw ONLY, of
+-- the group roles: the separate $auth_sign_in_links$ block below revokes the three tables from every other
+-- role (org-service and sign-service reach them through auth-service's signed /internal/auth/sign-in-links/*
+-- routes; aramo_sign_rw and aramo_org_rw keep the rest of auth_storage as before), and the postcondition proves
+-- it and that the identity copies are gone.
+--
+-- identity (Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-7, S6): the organization data is
+-- org-service's; aramo_org_rw keeps full DML. The revoke is the LAST release step (R-10 step 5): migrate-prod.sh
+-- re-runs this script after every migration run, so the revoke is gated on the database setting
+-- aramo.identity_owner_only = 'on', which the one-time D-7(b) S6 runbook step sets (ALTER DATABASE) only after
+-- every service runs the new images; every later re-run (a new session) then keeps the revoke (PO 2026-12-15: a
+-- one-way release-order switch, not a restore path). With it on: aramo_ats_rw, aramo_auth_rw and aramo_platform_rw
+-- (identity in their all_except lists), aramo_sign_rw (identity removed from its only-list) and aramo_documents_rw
+-- (no identity part in $documents_reads$) reach nothing in identity, PUBLIC holds nothing there, and the
+-- postcondition proves that no role other than aramo_org_rw (and its members) holds any identity privilege.
+-- aramo_sign_rw's last identity read — the Sign archive guard's account-deletion check — moved into Sign's code
+-- (PO ruling 2026-12-15: sign-service asks org-service, then deletes under a Sign advisory lock that the guard
+-- replaced by sign migration 20261215150000_sign_legacy_render_guard_lock tests; no identity reference left).
+--
 -- The migration owner keeps ownership of every object; no group role owns or can ALTER/DROP
 -- anything. Table privileges are SELECT, INSERT, UPDATE, DELETE (no TRUNCATE, REFERENCES or
 -- TRIGGER); sequences USAGE, SELECT, UPDATE. EXECUTE stays as each migration set it (PUBLIC by
@@ -99,6 +127,14 @@ DECLARE
   listed TEXT[];
   allowed BOOLEAN;
 BEGIN
+  -- D-7(b) R-7 (S6) — once the owner-only gate is on, identity joins the all_except lists of aramo_ats_rw,
+  -- aramo_auth_rw and aramo_platform_rw, and leaves aramo_sign_rw's only-list (see the header).
+  IF coalesce(current_setting('aramo.identity_owner_only', true), '') = 'on' THEN
+    plan := jsonb_set(plan, '{aramo_ats_rw,schemas}', (plan -> 'aramo_ats_rw' -> 'schemas') || '["identity"]'::jsonb);
+    plan := jsonb_set(plan, '{aramo_auth_rw,schemas}', (plan -> 'aramo_auth_rw' -> 'schemas') || '["identity"]'::jsonb);
+    plan := jsonb_set(plan, '{aramo_platform_rw,schemas}', (plan -> 'aramo_platform_rw' -> 'schemas') || '["identity"]'::jsonb);
+    plan := jsonb_set(plan, '{aramo_sign_rw,schemas}', (plan -> 'aramo_sign_rw' -> 'schemas') - 'identity');
+  END IF;
   SELECT array_agg(nspname ORDER BY nspname) INTO app_schemas
     FROM pg_namespace
    WHERE nspname NOT IN ('pg_catalog', 'information_schema', 'pg_toast')
@@ -144,6 +180,11 @@ BEGIN
     REVOKE ALL ON SCHEMA org_integration FROM PUBLIC;
     REVOKE ALL ON ALL TABLES IN SCHEMA org_integration FROM PUBLIC;
   END IF;
+  -- D-7(b) R-7 (S6) — no PUBLIC privilege on identity (org-service's): its group-role grants are the only path.
+  IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'identity') THEN
+    REVOKE ALL ON SCHEMA identity FROM PUBLIC;
+    REVOKE ALL ON ALL TABLES IN SCHEMA identity FROM PUBLIC;
+  END IF;
   -- Documents Amendment A3-5 — documents (documents-service) and ats_documents (ats-service) likewise.
   IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'documents') THEN
     REVOKE ALL ON SCHEMA documents FROM PUBLIC;
@@ -175,6 +216,44 @@ BEGIN
   END IF;
 END
 $sign_legacy_archive$;
+
+-- D-7(b) (LOCKED) R-5 (S4b) — sign."TenantRiskState" is reached by aramo_sign_rw ONLY, of the group roles.
+-- platform-admin (operator console) and org-service (Personal signup) reach it through sign-service's
+-- signed aramo-sign-s2s-v1 routes. Same shape as $sign_legacy_archive$: revoke from every other group
+-- role and PUBLIC on each run (idempotent, converging), re-grant aramo_sign_rw its four table privileges.
+DO $sign_risk_state$
+DECLARE
+  r TEXT;
+BEGIN
+  IF to_regclass('sign."TenantRiskState"') IS NOT NULL THEN
+    REVOKE ALL ON TABLE sign."TenantRiskState" FROM PUBLIC;
+    FOREACH r IN ARRAY ARRAY['aramo_ats_rw', 'aramo_auth_rw', 'aramo_platform_rw', 'aramo_org_rw', 'aramo_documents_rw'] LOOP
+      EXECUTE format('REVOKE ALL ON TABLE sign."TenantRiskState" FROM %I', r);
+    END LOOP;
+    GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE sign."TenantRiskState" TO aramo_sign_rw;
+  END IF;
+END
+$sign_risk_state$;
+
+-- D-7(b) (LOCKED) R-2 / R-5 (S4b part 2) — the sign-in link tables in auth_storage are reached by aramo_auth_rw
+-- ONLY, of the group roles. Same shape as $sign_risk_state$: revoke from every other group role and PUBLIC on
+-- each run (idempotent, converging), re-grant aramo_auth_rw its four table privileges.
+DO $auth_sign_in_links$
+DECLARE
+  t TEXT;
+  r TEXT;
+BEGIN
+  FOREACH t IN ARRAY ARRAY['ExternalIdentity', 'ExternalIdentityIdp', 'PendingIdentityLink'] LOOP
+    IF to_regclass(format('auth_storage.%I', t)) IS NOT NULL THEN
+      EXECUTE format('REVOKE ALL ON TABLE auth_storage.%I FROM PUBLIC', t);
+      FOREACH r IN ARRAY ARRAY['aramo_ats_rw', 'aramo_sign_rw', 'aramo_platform_rw', 'aramo_org_rw', 'aramo_documents_rw'] LOOP
+        EXECUTE format('REVOKE ALL ON TABLE auth_storage.%I FROM %I', t, r);
+      END LOOP;
+      EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE auth_storage.%I TO aramo_auth_rw', t);
+    END IF;
+  END LOOP;
+END
+$auth_sign_in_links$;
 
 -- Org Phase 3 Amendment A2-3 (LOCKED, D-2 (a)) — sign-service no longer reads org_integration (it
 -- calls org-service's signed connection route). This block revokes every privilege the earlier
@@ -208,11 +287,15 @@ $sign_org_revoke$;
 --                subscription privilege (no reader), no default privilege (a table a later migration
 --                adds is not readable until it is listed here);
 --   consent      NOTHING (Documents Amendment A3-5: documents-service writes no DocumentAssociation).
+-- D-7(b) (LOCKED) R-7 (S6) — documents-service resolves authorization through org-service's endpoint and reads
+-- the Studio's role grants through its memberships contract (S1 / S2), so once the owner-only gate is on the
+-- identity part is not granted at all (the plan above has already revoked every identity privilege).
 DO $documents_reads$
 DECLARE
   t TEXT;
 BEGIN
-  IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'identity') THEN
+  IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'identity')
+     AND coalesce(current_setting('aramo.identity_owner_only', true), '') <> 'on' THEN
     GRANT USAGE ON SCHEMA identity TO aramo_documents_rw;
     FOREACH t IN ARRAY ARRAY['UserTenantMembership', 'UserTenantMembershipRole', 'Role', 'RoleScope', 'Scope',
                              'SignCustomRoleAssignment', 'SignCustomRole', 'AuthorizationVersion'] LOOP
@@ -314,6 +397,8 @@ BEGIN
   END IF;
   -- Documents Amendment A3 (LOCKED) A3-9 / D-8 — in identity, entitlement and subscription the documents
   -- role holds SELECT on EXACTLY the D-7 authorization tables, and nothing else on any table there.
+  -- D-7(b) R-7 (S6) — with the owner-only gate on, the identity tables leave that list (the identity block of
+  -- the D-7(b) postcondition below proves the documents role reaches nothing there).
   v_hit := NULL;
   SELECT format('%I.%I', schemaname, tablename) INTO v_hit FROM pg_tables
    WHERE schemaname IN ('identity', 'entitlement')
@@ -321,6 +406,7 @@ BEGIN
                                      ('identity', 'Role'), ('identity', 'RoleScope'), ('identity', 'Scope'),
                                      ('identity', 'SignCustomRoleAssignment'), ('identity', 'SignCustomRole'),
                                      ('identity', 'AuthorizationVersion'), ('entitlement', 'TenantEntitlement'))
+     AND (schemaname <> 'identity' OR coalesce(current_setting('aramo.identity_owner_only', true), '') <> 'on')
      AND (NOT has_table_privilege('aramo_documents_rw', format('%I.%I', schemaname, tablename), 'SELECT')
           OR has_table_privilege('aramo_documents_rw', format('%I.%I', schemaname, tablename), 'INSERT,UPDATE,DELETE,TRUNCATE'))
    LIMIT 1;
@@ -438,6 +524,130 @@ BEGIN
     IF NOT has_table_privilege('aramo_sign_rw', 'sign."LegacyRenderRecord"', 'SELECT')
        OR NOT has_table_privilege('aramo_sign_rw', 'sign."LegacyRenderRecord"', 'DELETE') THEN
       RAISE EXCEPTION 'domain roles: aramo_sign_rw needs SELECT and DELETE on sign."LegacyRenderRecord" (its erasure and purge paths)';
+    END IF;
+  END IF;
+  -- D-7(b) R-5 (S4b) — sign."TenantRiskState": aramo_sign_rw only (no other group role, no PUBLIC), and the
+  -- identity copy is gone (the move migration dropped it).
+  IF to_regclass('sign."TenantRiskState"') IS NOT NULL THEN
+    SELECT r INTO v_hit
+      FROM unnest(ARRAY['aramo_ats_rw', 'aramo_auth_rw', 'aramo_platform_rw', 'aramo_org_rw', 'aramo_documents_rw', 'public']) AS r
+     WHERE has_table_privilege(r, 'sign."TenantRiskState"', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+     LIMIT 1;
+    IF v_hit IS NOT NULL THEN
+      RAISE EXCEPTION 'domain roles: % reaches sign."TenantRiskState" (D-7(b) R-5: aramo_sign_rw only)', v_hit;
+    END IF;
+    IF NOT has_table_privilege('aramo_sign_rw', 'sign."TenantRiskState"', 'SELECT,INSERT,UPDATE,DELETE') THEN
+      RAISE EXCEPTION 'domain roles: aramo_sign_rw needs SELECT, INSERT, UPDATE and DELETE on sign."TenantRiskState"';
+    END IF;
+  END IF;
+  IF to_regclass('identity."TenantRiskState"') IS NOT NULL THEN
+    RAISE EXCEPTION 'domain roles: identity."TenantRiskState" still exists (D-7(b) R-5: run migration 20261215120000_d7b_tenant_risk_state_to_sign first)';
+  END IF;
+  -- D-7(b) R-2 / R-5 (S4b part 2) — the sign-in link tables: aramo_auth_rw only (no other group role, no PUBLIC),
+  -- and the identity copies are gone (the move migration dropped them).
+  DECLARE
+    t TEXT;
+  BEGIN
+    FOREACH t IN ARRAY ARRAY['ExternalIdentity', 'ExternalIdentityIdp', 'PendingIdentityLink'] LOOP
+      IF to_regclass(format('identity.%I', t)) IS NOT NULL THEN
+        RAISE EXCEPTION 'domain roles: identity.% still exists (D-7(b) R-5: run migration 20261215140000_d7b_sign_in_links_to_auth_storage first)', t;
+      END IF;
+      IF to_regclass(format('auth_storage.%I', t)) IS NOT NULL THEN
+        v_hit := NULL;
+        SELECT r INTO v_hit
+          FROM unnest(ARRAY['aramo_ats_rw', 'aramo_sign_rw', 'aramo_platform_rw', 'aramo_org_rw', 'aramo_documents_rw', 'public']) AS r
+         WHERE has_table_privilege(r, format('auth_storage.%I', t), 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+         LIMIT 1;
+        IF v_hit IS NOT NULL THEN
+          RAISE EXCEPTION 'domain roles: % reaches auth_storage.% (D-7(b) R-5: aramo_auth_rw only)', v_hit, t;
+        END IF;
+        IF NOT has_table_privilege('aramo_auth_rw', format('auth_storage.%I', t), 'SELECT,INSERT,UPDATE,DELETE') THEN
+          RAISE EXCEPTION 'domain roles: aramo_auth_rw needs SELECT, INSERT, UPDATE and DELETE on auth_storage.%', t;
+        END IF;
+      END IF;
+    END LOOP;
+  END;
+  -- D-7(b) (LOCKED) R-7 (S6) — identity is org-service's. Always: aramo_org_rw holds USAGE and full DML on every
+  -- identity table, and PUBLIC holds nothing there. With the owner-only gate on: every revoked role
+  -- (aramo_ats_rw, aramo_sign_rw, aramo_auth_rw, aramo_platform_rw, aramo_documents_rw) holds no USAGE on the
+  -- schema, no privilege on any of its tables or sequences and no default privilege there; and NO other role at
+  -- all — a login or group role a grant reached directly — holds a schema, table, sequence or default privilege in
+  -- identity, except a superuser, the owner of the schema / a table, and aramo_org_rw and its members.
+  IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'identity') THEN
+    IF NOT has_schema_privilege('aramo_org_rw', 'identity', 'USAGE') THEN
+      RAISE EXCEPTION 'domain roles: aramo_org_rw needs USAGE on schema identity (D-7(b) R-7: org-service owns it)';
+    END IF;
+    v_hit := NULL;
+    SELECT format('%I.%I', schemaname, tablename) INTO v_hit FROM pg_tables
+     WHERE schemaname = 'identity'
+       AND (NOT has_table_privilege('aramo_org_rw', format('%I.%I', schemaname, tablename), 'SELECT')
+            OR NOT has_table_privilege('aramo_org_rw', format('%I.%I', schemaname, tablename), 'INSERT')
+            OR NOT has_table_privilege('aramo_org_rw', format('%I.%I', schemaname, tablename), 'UPDATE')
+            OR NOT has_table_privilege('aramo_org_rw', format('%I.%I', schemaname, tablename), 'DELETE')
+            OR has_table_privilege('public', format('%I.%I', schemaname, tablename), 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER'))
+     LIMIT 1;
+    IF v_hit IS NOT NULL THEN
+      RAISE EXCEPTION 'domain roles: wrong identity privileges on % (D-7(b) R-7: aramo_org_rw full DML, PUBLIC nothing)', v_hit;
+    END IF;
+    IF has_schema_privilege('public', 'identity', 'USAGE') THEN
+      RAISE EXCEPTION 'domain roles: PUBLIC has USAGE on schema identity (D-7(b) R-7)';
+    END IF;
+    IF coalesce(current_setting('aramo.identity_owner_only', true), '') = 'on' THEN
+      DECLARE
+        r TEXT;
+      BEGIN
+        FOREACH r IN ARRAY ARRAY['aramo_ats_rw', 'aramo_sign_rw', 'aramo_auth_rw', 'aramo_platform_rw', 'aramo_documents_rw'] LOOP
+          IF has_schema_privilege(r, 'identity', 'USAGE') THEN
+            RAISE EXCEPTION 'domain roles: % still has USAGE on schema identity (D-7(b) R-7: aramo_org_rw only)', r;
+          END IF;
+          v_hit := NULL;
+          SELECT format('%I.%I', schemaname, tablename) INTO v_hit FROM pg_tables
+           WHERE schemaname = 'identity'
+             AND has_table_privilege(r, format('%I.%I', schemaname, tablename), 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+           LIMIT 1;
+          IF v_hit IS NOT NULL THEN
+            RAISE EXCEPTION 'domain roles: % reaches % (D-7(b) R-7: aramo_org_rw only)', r, v_hit;
+          END IF;
+          v_hit := NULL;
+          SELECT format('%I.%I', sequence_schema, sequence_name) INTO v_hit FROM information_schema.sequences
+           WHERE sequence_schema = 'identity'
+             AND has_sequence_privilege(r, format('%I.%I', sequence_schema, sequence_name), 'USAGE,SELECT,UPDATE')
+           LIMIT 1;
+          IF v_hit IS NOT NULL THEN
+            RAISE EXCEPTION 'domain roles: % keeps a privilege on sequence % (D-7(b) R-7)', r, v_hit;
+          END IF;
+          IF EXISTS (SELECT 1 FROM pg_default_acl d
+                       JOIN pg_namespace n ON n.oid = d.defaclnamespace
+                       CROSS JOIN LATERAL aclexplode(d.defaclacl) a
+                      WHERE n.nspname = 'identity' AND a.grantee = r::regrole) THEN
+            RAISE EXCEPTION 'domain roles: % keeps a default privilege in schema identity (D-7(b) R-7)', r;
+          END IF;
+        END LOOP;
+        -- Every other role: aramo_org_rw (and its members) only.
+        v_hit := NULL;
+        SELECT ro.rolname INTO v_hit
+          FROM pg_roles ro
+         WHERE NOT ro.rolsuper
+           AND ro.rolname NOT LIKE 'pg\_%'
+           AND ro.oid <> (SELECT nspowner FROM pg_namespace WHERE nspname = 'identity')
+           AND NOT pg_has_role(ro.oid, 'aramo_org_rw', 'MEMBER')
+           AND (has_schema_privilege(ro.oid, 'identity', 'USAGE,CREATE')
+                OR EXISTS (SELECT 1 FROM pg_tables t
+                            WHERE t.schemaname = 'identity' AND t.tableowner <> ro.rolname
+                              AND has_table_privilege(ro.oid, format('%I.%I', t.schemaname, t.tablename), 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER'))
+                OR EXISTS (SELECT 1 FROM information_schema.sequences q
+                            WHERE q.sequence_schema = 'identity'
+                              AND has_sequence_privilege(ro.oid, format('%I.%I', q.sequence_schema, q.sequence_name), 'USAGE,SELECT,UPDATE'))
+                OR EXISTS (SELECT 1 FROM pg_default_acl d
+                             JOIN pg_namespace n ON n.oid = d.defaclnamespace
+                             CROSS JOIN LATERAL aclexplode(d.defaclacl) a
+                            WHERE n.nspname = 'identity' AND a.grantee = ro.oid))
+         ORDER BY ro.rolname
+         LIMIT 1;
+        IF v_hit IS NOT NULL THEN
+          RAISE EXCEPTION 'domain roles: % holds a privilege in schema identity (D-7(b) R-7: aramo_org_rw only)', v_hit;
+        END IF;
+      END;
     END IF;
   END IF;
   IF (EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'sign') AND has_schema_privilege('aramo_documents_rw', 'sign', 'USAGE'))

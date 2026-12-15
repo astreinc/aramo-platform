@@ -15,6 +15,7 @@ import { PrismaService } from '../lib/prisma/prisma.service.js';
 
 import { addOperator, applyCcpA6Schema } from './support/ccp-a3-database.js';
 import { A6_CTX, BUSINESS, a6Harness, as, type A6Harness } from './support/ccp-a6.js';
+import { testOrgDirectory } from './support/test-org-directory.js';
 
 // CCP Billing Products, One Catalog Across Web and Apps, Directive v1.0 (LOCKED) — the whole chain on real
 // Postgres 17: the migration (BillingProduct / BillingProductSync / BillingAsset, their triggers), the
@@ -95,7 +96,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP Billing Produ
     billing = new BillingProductsService(prisma, h.versions, [stripe, apple, play], () => now);
     const audit = new CommercialAuditRepository(prisma);
     const policies = new CommercialPolicyRepository(prisma);
-    cr = new CommercialChangeRequestService(prisma, audit, policies, new CommercialOperatorRepository(prisma, audit, policies), () => now, undefined, billing);
+    cr = new CommercialChangeRequestService(prisma, audit, policies, new CommercialOperatorRepository(prisma, audit, policies, testOrgDirectory(prisma)), () => now, undefined, billing);
     CAT = await addOperator(pg, ['catalog_manager']);
     FA = await addOperator(pg, ['finance_admin']);
     PO = await addOperator(pg, ['platform_owner']);

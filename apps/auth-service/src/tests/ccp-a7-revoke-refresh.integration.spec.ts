@@ -6,24 +6,19 @@ import { Test, type TestingModule } from '@nestjs/testing';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import { ARAMO_POSTGRES_TEST_IMAGE, resolveEntitlementMigrations } from '@aramo/common';
 import { EntitlementModule, EntitlementRepository, grantCapabilitiesInTx, revokeCapabilitiesInTx } from '@aramo/entitlement';
-import {
-  type AuthorizationVersionService,
-  type IdentityAuditService,
-  type IdentityProviderPolicyService,
-  type IdentityService,
-  type RoleService,
-  TenantEntitlementReader,
-  type TenantService,
-} from '@aramo/identity';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { IdentityPrincipalDirectoryAdapter } from '../app/auth/identity-principal-directory.adapter.js';
 
+import { principalsFromMocks } from './org-sign-in.test-support.js';
+import type { AuditMock, AuthzVersionsMock, EntitlementsMock, IdentityMock, IdpPolicyMock, RoleMock, TenantMock } from './org-sign-in.test-support.js';
+
 // CCP-A7 (PBD §5.1 row A7 "refresh denied"; Charter D1; IC-2 PR-6) on real Postgres 17: the REAL
 // mint/refresh gate (IdentityPrincipalDirectoryAdapter.resolveScopes) over the REAL live
-// entitlement read (TenantEntitlementReader → EntitlementRepository, the re-pointed reader) and
-// the real entitlement migrations. Identity reads are stubbed (they are not under test). A
+// entitlement read (EntitlementRepository.getCapabilities — the read org-service's sign-in mint makes,
+// composed over the unit translation in org-sign-in.test-support.ts) and the real entitlement
+// migrations. Organization reads are stubbed (they are not under test). A
 // governed revoke of `sign` denies the next sign-consumer refresh (consumer_not_entitled); a
 // governed re-grant allows it again. Test IDs are cited by doc/ccp/slices/CCP-A7-acceptance.md.
 
@@ -53,21 +48,22 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-A7 revoke →
       if (prior === undefined) delete process.env['DATABASE_URL'];
       else process.env['DATABASE_URL'] = prior;
     }
-    const reader = new TenantEntitlementReader(moduleRef.get(EntitlementRepository));
+    const repo = moduleRef.get(EntitlementRepository);
+    const reader = { getCapabilities: (tenant_id: string) => repo.getCapabilities(tenant_id) } as unknown as EntitlementsMock;
     TENANT = randomUUID();
-    const identity = { findUserById: async () => ({ id: USER_ID, is_active: true }) } as unknown as IdentityService;
-    const tenant = { getTenantsByUser: async () => [{ id: TENANT, name: 'A7 Tenant', status: 'ACTIVE' }] } as unknown as TenantService;
+    const identity = { findUserById: async () => ({ id: USER_ID, is_active: true }) } as unknown as IdentityMock;
+    const tenant = { getTenantsByUser: async () => [{ id: TENANT, name: 'A7 Tenant', status: 'ACTIVE' }] } as unknown as TenantMock;
     const role = {
       findActiveMembershipSite: async () => null,
       getScopesByUserAndTenant: async () => ['sign:envelope:send'],
       getScopesByUserTenantAndSite: async () => ['sign:envelope:send'],
       // Feature-Parity §1.21: no custom Sign role assigned.
       getSignCustomRoleScopes: async () => [],
-    } as unknown as RoleService;
-    const audit = { writeGlobalEvent: async () => undefined } as unknown as IdentityAuditService;
-    const versions = { getCurrentVersion: async () => 1 } as unknown as AuthorizationVersionService;
-    const idp = { evaluate: async () => ({ ok: true, pinned_now: false }), recordLinkIdp: async () => undefined } as unknown as IdentityProviderPolicyService;
-    adapter = new IdentityPrincipalDirectoryAdapter(identity, tenant, role, audit, versions, reader, idp);
+    } as unknown as RoleMock;
+    const audit = { writeGlobalEvent: async () => undefined } as unknown as AuditMock;
+    const versions = { getCurrentVersion: async () => 1 } as unknown as AuthzVersionsMock;
+    const idp = { evaluate: async () => ({ ok: true, pinned_now: false }), recordLinkIdp: async () => undefined } as unknown as IdpPolicyMock;
+    adapter = principalsFromMocks(identity, tenant, role, audit, versions, reader, idp);
     await moduleRef.get(EntitlementRepository).grantCapabilities({ tenant_id: TENANT, capabilities: ['core', 'sign'], granted_source: 'SIGNUP' });
   }, 300_000);
 

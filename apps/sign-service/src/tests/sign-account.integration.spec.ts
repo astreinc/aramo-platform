@@ -7,14 +7,16 @@ import { Test, type TestingModule } from '@nestjs/testing';
 import { ValidationPipe } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
-import { ESIGN_ROLE_PERMISSIONS, ESIGN_SCOPE } from '@aramo/identity';
+import { ESIGN_ROLE_PERMISSIONS, ESIGN_SCOPE } from '@aramo/identity-contracts';
 import cookieParser from 'cookie-parser';
-import { SignJWT, exportSPKI, generateKeyPair, type KeyLike } from 'jose';
+import { SignJWT, exportSPKI, generateKeyPair } from 'jose';
 import { Client } from 'pg';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { AppModule } from '../app/app.module.js';
+
+import { signOrgContractFake, withSignOrgContractFake } from './support/org-contract-fake.js';
 
 // Aramo Sign Personal (Free) — Settings → Close account (v1/sign/account) on real
 // Postgres 17 with the real AppModule, every module's real migrations and real
@@ -40,8 +42,11 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('sign-service — 
   let db: Client;
   let module: TestingModule;
   let app: NestExpressApplication;
-  let key: KeyLike;
+  let key: CryptoKey;
   const saved: Record<string, string | undefined> = {};
+  // D-7(b) R-8 (S7) — the organization facts live in the shared contract fake (in-memory org-service).
+  const fake = signOrgContractFake();
+  const { org } = fake;
 
   const jwt = (sub: string, tenant_id: string): Promise<string> => {
     const now = Math.floor(Date.now() / 1000);
@@ -55,54 +60,42 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('sign-service — 
       .sign(key);
   };
 
-  async function member(tenant: string, role: string): Promise<string> {
+  function member(tenant: string, role: string): string {
     const user = randomUUID();
-    const m = randomUUID();
-    await db.query(`INSERT INTO identity."User" (id, email, display_name, tenant_id, updated_at) VALUES ($1,$2,'Pat Example',$3, now())`, [user, `u-${user.slice(0, 8)}@gmail.com`, tenant]);
-    await db.query(`INSERT INTO identity."UserTenantMembership" (id, user_id, tenant_id, updated_at) VALUES ($1,$2,$3, now())`, [m, user, tenant]);
-    await db.query(`INSERT INTO identity."UserTenantMembershipRole" (id, membership_id, role_id) SELECT gen_random_uuid(), $1, r.id FROM identity."Role" r WHERE r.key = $2`, [m, role]);
-    await db.query(`INSERT INTO identity."AuthorizationVersion" (id, tenant_id, principal_id, version, updated_at) VALUES (gen_random_uuid(),$1,$2,1, now())`, [tenant, user]);
+    org.seedMember({ tenant_id: tenant, user_id: user, email: `u-${user.slice(0, 8)}@gmail.com`, display_name: 'Pat Example', role_keys: [role] });
     return user;
   }
 
   async function account(kind: 'PERSONAL' | 'BUSINESS', opts: { riskState?: string | null } = {}): Promise<{ tenant: string; user: string }> {
     const tenant = randomUUID();
     const slug = `a-${tenant.slice(0, 8)}`;
-    await db.query(`INSERT INTO identity."Tenant" (id, name, slug, kind, status, is_active, updated_at) VALUES ($1,$2,$3,$4,'ACTIVE',true, now())`, [tenant, `T ${slug}`, slug, kind]);
-    for (const c of kind === 'BUSINESS' ? ['core', 'sign', 'ats'] : ['core', 'sign']) {
+    const capabilities = kind === 'BUSINESS' ? ['core', 'sign', 'ats'] : ['core', 'sign'];
+    org.seedTenant({ tenant_id: tenant, name: `T ${slug}`, slug, kind, status: 'ACTIVE', capabilities });
+    for (const c of capabilities) {
       await db.query(`INSERT INTO entitlement."TenantEntitlement" (tenant_id, capability, granted_source) VALUES ($1, $2::entitlement."Capability", 'PROVISIONING')`, [tenant, c]);
     }
     const riskState = opts.riskState === undefined ? (kind === 'PERSONAL' ? 'clear' : null) : opts.riskState;
-    if (riskState !== null) await db.query(`INSERT INTO identity."TenantRiskState" (tenant_id, state) VALUES ($1, $2)`, [tenant, riskState]);
-    return { tenant, user: await member(tenant, 'tenant_owner') };
+    if (riskState !== null) await db.query(`INSERT INTO sign."TenantRiskState" (tenant_id, state) VALUES ($1, $2)`, [tenant, riskState]);
+    return { tenant, user: member(tenant, 'tenant_owner') };
   }
 
   const http = () => request(app.getHttpServer());
   const status = async (o: { tenant: string; user: string }) => http().get('/v1/sign/account/status').set('Authorization', `Bearer ${await jwt(o.user, o.tenant)}`);
   const close = async (o: { tenant: string; user: string }, body: unknown) =>
     http().post('/v1/sign/account/close').set('Authorization', `Bearer ${await jwt(o.user, o.tenant)}`).send(body as object);
-  const riskOf = async (tenant: string) => (await db.query(`SELECT state, reason, decided_by FROM identity."TenantRiskState" WHERE tenant_id = $1`, [tenant])).rows[0];
-  const closedEvents = async (tenant: string) =>
-    (await db.query(`SELECT actor_id, actor_type, event_payload FROM identity."IdentityAuditEvent" WHERE tenant_id = $1 AND event_type = 'identity.personal.risk.closed'`, [tenant])).rows;
+  const riskOf = async (tenant: string) => (await db.query(`SELECT state, reason, decided_by FROM sign."TenantRiskState" WHERE tenant_id = $1`, [tenant])).rows[0];
+  // The audit event sign-service sent through org-service's audit-events command (caller sign).
+  const closedEvents = async (tenant: string) => org.auditOf('identity.personal.risk.closed').filter((e) => e.tenant_id === tenant);
 
   beforeAll(async () => {
     container = await new PostgreSqlContainer(ARAMO_POSTGRES_TEST_IMAGE).start();
     const url = container.getConnectionUri();
     db = new Client({ connectionString: url });
     await db.connect();
-    for (const lib of ['sign', 'identity', 'entitlement', 'metering', 'subscription']) {
+    for (const lib of ['sign', 'entitlement', 'metering', 'subscription']) {
       for (const m of migrationsOf(lib)) await db.query(readFileSync(m, 'utf8'));
     }
-    for (const role of ['tenant_owner', 'sign_sender']) {
-      await db.query(`INSERT INTO identity."Role" (id, key, description, is_active, updated_at) VALUES ($1,$2,$2,true, now()) ON CONFLICT (key) DO NOTHING`, [randomUUID(), role]);
-    }
-    for (const s of OWNER_SCOPES) {
-      await db.query(`INSERT INTO identity."Scope" (id, key) VALUES ($1,$2) ON CONFLICT (key) DO NOTHING`, [randomUUID(), s]);
-      await db.query(
-        `INSERT INTO identity."RoleScope" (id, role_id, scope_id) SELECT gen_random_uuid(), r.id, s.id FROM identity."Role" r, identity."Scope" s WHERE r.key = 'tenant_owner' AND s.key = $1 ON CONFLICT (role_id, scope_id) DO NOTHING`,
-        [s],
-      );
-    }
+    org.defineRoles({ tenant_owner: OWNER_SCOPES, sign_sender: [] });
 
     const kp = await generateKeyPair('RS256');
     key = kp.privateKey;
@@ -113,7 +106,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('sign-service — 
     process.env['AUTH_PUBLIC_KEY'] = await exportSPKI(kp.publicKey);
     delete process.env['REDIS_URL'];
 
-    module = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    module = await withSignOrgContractFake(Test.createTestingModule({ imports: [AppModule] }), fake).compile();
     app = module.createNestApplication<NestExpressApplication>();
     app.use(cookieParser());
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
@@ -165,12 +158,12 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('sign-service — 
     const o = await account('PERSONAL', { riskState: 'restricted' });
     expect((await close(o, { confirm: 'CLOSE' })).status).toBe(200);
     expect((await riskOf(o.tenant)).state).toBe('closed');
-    expect((await closedEvents(o.tenant))[0].event_payload).toMatchObject({ from: 'restricted', closed_by: 'owner' });
+    expect((await closedEvents(o.tenant))[0]?.event_payload).toMatchObject({ from: 'restricted', closed_by: 'owner' });
   });
 
   it('a member who is not the owner is refused; nothing changes', async () => {
     const o = await account('PERSONAL');
-    const other = { tenant: o.tenant, user: await member(o.tenant, 'sign_sender') };
+    const other = { tenant: o.tenant, user: member(o.tenant, 'sign_sender') };
     expect((await status(other)).body).toEqual({ closable: false, closed: false, closed_at: null });
     const res = await close(other, { confirm: 'CLOSE' });
     expect(res.status).toBe(403);

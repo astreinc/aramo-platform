@@ -1,9 +1,9 @@
-import { Controller, Get, Param, ParseUUIDPipe, UseGuards } from '@nestjs/common';
+import { Controller, Get, Inject, Param, ParseUUIDPipe, UseGuards } from '@nestjs/common';
 import { AramoError, RequestId } from '@aramo/common';
 import { AuthContext, JwtAuthGuard, type AuthContextType } from '@aramo/auth';
 import { RequireScopes, RolesGuard } from '@aramo/authorization';
 import { EntitlementRepository } from '@aramo/entitlement';
-import { TenantService } from '@aramo/identity';
+import { ORG_PLATFORM_CONSOLE, type OrgPlatformConsole } from '@aramo/org-connections';
 import { ESIGN_ENVELOPE_ALLOWANCE, SIGN_PRODUCT_KEY, SubscriptionLifecycleService } from '@aramo/subscription';
 
 // Aramo Sign launch — the operator's READ-ONLY view of a tenant's Aramo Sign
@@ -12,13 +12,13 @@ import { ESIGN_ENVELOPE_ALLOWANCE, SIGN_PRODUCT_KEY, SubscriptionLifecycleServic
 // provider events. platform:tenant:read, platform consumer only (the DDR §13.1
 // tripwire, same as PlatformController). No mutation lives here: granting or
 // revoking a capability and operator-opened subscriptions are governed
-// commercial actions (not built).
+// commercial actions (not built). D-7(b) (LOCKED) R-3 — the tenant (its kind) is an org contract read.
 
 @Controller('platform')
 @UseGuards(JwtAuthGuard, RolesGuard)
 export class PlatformSignController {
   constructor(
-    private readonly tenants: TenantService,
+    @Inject(ORG_PLATFORM_CONSOLE) private readonly console: OrgPlatformConsole,
     private readonly entitlements: EntitlementRepository,
     private readonly lifecycle: SubscriptionLifecycleService,
   ) {}
@@ -32,7 +32,7 @@ export class PlatformSignController {
         details: { reason: 'tier_mismatch', consumer_type: auth.consumer_type },
       });
     }
-    const tenant = await this.tenants.getTenantById(tenant_id);
+    const tenant = (await this.console.tenantDetail({ tenant_id }, requestId))?.tenant ?? null;
     if (tenant === null) throw new AramoError('NOT_FOUND', 'Tenant not found', 404, { requestId, details: { tenant_id } });
     const [capabilities, account, events] = await Promise.all([
       this.entitlements.getCapabilities(tenant_id),

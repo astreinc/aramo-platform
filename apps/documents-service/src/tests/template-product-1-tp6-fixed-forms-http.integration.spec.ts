@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import type { AddressInfo } from 'node:net';
 
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
-import { ARAMO_POSTGRES_TEST_IMAGE, resolveIdentityMigrations, resolveEntitlementMigrations } from '@aramo/common';
+import { ARAMO_POSTGRES_TEST_IMAGE, resolveEntitlementMigrations } from '@aramo/common';
 import { signEsignServiceRequest } from '@aramo/documents-contracts';
 import { ORG_BRANDING_READER, type OrgBrandingReader } from '@aramo/template-fill';
 import { ObjectStorageService } from '@aramo/object-storage';
@@ -17,9 +17,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { AppModule } from '../app/app.module.js';
 
-import { withInProcessOrgBranding } from './helpers/in-process-org-branding.js';
 import { signFillOverContract } from './helpers/sign-fill-over-contract.js';
-import { ensureWriteFreezeTenant } from './write-freeze-tenant.js';
+import { documentsMigrationTenantGate, newDocumentsOrgFake, withDocumentsOrgContractFake } from './support/org-contract-fake.js';
 
 // TEMPLATE-PRODUCT-1 (Implementation Directive v1.0 LOCKED) §7.4 — an Aramo fixed form in Aramo
 // Sign through a booted AppModule on real Postgres 17, over the signed S2S channel:
@@ -59,6 +58,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('TEMPLATE-PRODUCT-
   let w4 = { template: '', version: '' };
   let sourceSha = '';
   const objects = new Map<string, Buffer>();
+  const org = newDocumentsOrgFake();
 
   const url = (p: string): string => `http://127.0.0.1:${port}${p}`;
   async function call(method: 'GET' | 'POST', pathAndQuery: string, body?: unknown): Promise<{ status: number; body: Record<string, unknown> }> {
@@ -154,11 +154,11 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('TEMPLATE-PRODUCT-
     const dburl = container.getConnectionUri();
     db = new Client({ connectionString: dburl });
     await db.connect();
-    for (const p of resolveIdentityMigrations(ROOT)) await db.query(readFileSync(p, 'utf8'));
+    // D-7(b) S7 — the documents migrations' Tenant gate (no rows; same migration outcome as before), tenants on the org-service fake.
+    await db.query(readFileSync(documentsMigrationTenantGate(ROOT), 'utf8'));
     for (const p of ENTITLEMENT_MIGRATIONS) await db.query(readFileSync(p, 'utf8'));
     for (const p of documentsMigrations()) await db.query(readFileSync(p, 'utf8'));
-    await ensureWriteFreezeTenant((s) => db.query(s), TENANT);
-    await db.query(`UPDATE identity."Tenant" SET display_name = 'Nimbus Leasing' WHERE id = $1`, [TENANT]);
+    org.seedTenant({ tenant_id: TENANT, display_name: 'Nimbus Leasing' });
 
     const doc = await PDFDocument.create();
     doc.addPage([612, 792]);
@@ -180,7 +180,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('TEMPLATE-PRODUCT-
       },
       getObjectBytes: async (i: { storage_key: string }) => objects.get(i.storage_key) ?? Buffer.alloc(0),
     };
-    module = await withInProcessOrgBranding(Test.createTestingModule({ imports: [AppModule] })).overrideProvider(ObjectStorageService).useValue(storage).compile();
+    module = await withDocumentsOrgContractFake(Test.createTestingModule({ imports: [AppModule] }), org).overrideProvider(ObjectStorageService).useValue(storage).compile();
     app = module.createNestApplication({ bodyParser: false });
     (app.getHttpAdapter().getInstance() as ReturnType<typeof express>).use(express.json());
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));

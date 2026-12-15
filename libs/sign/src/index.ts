@@ -258,6 +258,10 @@ export {
   EXECUTED_ACCESS_TTL_DAYS_DEFAULT,
 } from './lib/envelope-notification.service.js';
 export { SENDER_DIRECTORY_PORT, type SenderDirectoryPort, type SenderContact } from './lib/ports/sender-directory.port.js';
+// D-7(b) (LOCKED) R-6 / S5 — the organization facts and the verified-email facts libs/sign reads through ports
+// (bound in sign-service: org-service contracts; the verified-email port's interim in-process adapter).
+export { SIGN_ORG_FACTS_PORT, type SignOrgFactsPort, type SignTenantUser, type SignConvenienceLifecycle } from './lib/ports/sign-org-facts.port.js';
+export { SIGN_VERIFIED_EMAIL_PORT, type SignVerifiedEmailPort } from './lib/ports/sign-verified-email.port.js';
 export { STORAGE_ACCOUNTING_PORT, type StorageAccountingPort } from './lib/ports/storage-accounting.port.js';
 
 // Sign Unified Product S-2 — the one Sign base-URL setting.
@@ -295,7 +299,6 @@ export {
 export { RecipientInboxRepository, RECIPIENT_SESSION_TTL_MS, RECIPIENT_COPY_TTL_MS, type RecipientInboxRow } from './lib/recipient-inbox.repository.js';
 // Aramo Sign W2 — inbox discovery (verified current email) and the opaque discovered-item handle.
 export {
-  readVerifiedEmailProof,
   type RecipientInboxEntry,
   type VerifiedEmailProof,
 } from './lib/recipient-inbox.repository.js';
@@ -330,6 +333,30 @@ export {
   type AbuseReportWeight,
   type RecordAbuseReportResult,
 } from './lib/abuse-report.service.js';
+
+// Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-5 (S4b) — the Personal risk state is Sign's:
+// PersonalRiskService (moved from @aramo/identity), its send gate, and the audit port sign-service binds.
+export {
+  PersonalRiskService,
+  PERSONAL_RISK_AUDIT,
+  PERSONAL_RISK_EVENT_TYPES,
+  type PersonalRiskAudit,
+  type PersonalRiskAuditEvent,
+  type PersonalRiskEventType,
+  TENANT_RISK_STATES,
+  evaluatePersonalSend,
+  stepUpOutstanding,
+  type PhoneStepUpCodeStart,
+  type PhoneStepUpCodeCheck,
+  restrictionInForce,
+  sendLocation,
+  SEND_LOCATION_YOUNG_ACCOUNT_DAYS,
+  type SendLocation,
+  type TenantRiskStateValue,
+  type TenantRiskStateView,
+  type PersonalSendRefusal,
+  type PersonalSendVerdict,
+} from './lib/personal/personal-risk.service.js';
 
 // Aramo Sign Mobile — notification feed, devices, preferences, push (M-A3 §1, §2, §9).
 export * from './lib/notifications/index.js';
@@ -454,8 +481,6 @@ export {
 // M-A15 — saved signature on the web signing page (whose marks a session may use).
 export {
   GuestSavedMarksRepository,
-  activeUserTenant,
-  verifiedUserByEmail,
   type SavedMarksBinding,
 } from './lib/guest-saved-marks.repository.js';
 export {
@@ -496,6 +521,7 @@ export * from './lib/privacy/sign-privacy.repository.js';
 export * from './lib/privacy/sign-talent-erasure.repository.js';
 // Documents Amendment A4-1 — Sign's archive of the pre-A2 render records (privacy paths only).
 export * from './lib/privacy/sign-legacy-render-archive.repository.js';
+export * from './lib/privacy/sign-legacy-render-erasure.js';
 // Retention and Purge directive (ebd41d99) R-14/LD-8 — the purge lifecycle event.
 export {
   SIGN_ENVELOPE_PURGE_EVENT_TYPE,
@@ -599,8 +625,8 @@ export {
 } from './lib/ports/usage-recorder.port.js';
 export { SIGNER_LINK_MESSAGING_PORT, type SignerLinkMessage, type SignerLinkMessagingPort } from './lib/ports/signer-link-messaging.port.js';
 export * from './lib/messaging/messaging-rules.js';
-// PHONE-AT-SIGNUP-1 (LOCKED) B1 — the internal signup-SMS route contract (platform-admin → sign-service).
-export * from './lib/messaging/signup-sms.contract.js';
+// PHONE-AT-SIGNUP-1 (LOCKED) B1 — the internal signup-SMS route contract (org-service → sign-service) moved to
+// @aramo/identity-contracts (D-7(b) D-5: the caller is org-service, which may not import this Sign lib).
 export {
   SignMessagingRepository,
   type DeliveryStatus,

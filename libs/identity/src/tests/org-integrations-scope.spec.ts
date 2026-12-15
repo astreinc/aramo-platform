@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
+import { filterScopesForConsumer, SEED_SCOPE_KEYS } from '@aramo/identity-contracts';
 
 import {
   ORG_INTEGRATIONS_HOLDERS,
@@ -12,8 +13,6 @@ import {
   orgMs1RoleScopeId,
   runIdentitySeed,
 } from '../../prisma/seed.js';
-import { filterScopesForConsumer } from '../lib/authorization/consumer-scope-policy.js';
-import { SEED_SCOPE_KEYS } from '../lib/dto/scope.dto.js';
 
 // Aramo-Org-Microsoft-SharePoint-Phase-3-Directive-v1_0-LOCKED R-1 — tenant:admin:integrations:
 // seeded on 0x337, granted to exactly tenant_owner + tenant_admin with the migration-identical md5

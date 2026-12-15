@@ -16,66 +16,69 @@ const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
 function prismaWith(opts: {
   session: { origin: string | null; authenticated_user_id: string | null } | null;
   signer: { email: string | null; recipient_kind: string } | null;
-  rows?: Array<{ user_id: string; tenant_id: string | null }>;
+  /** The verified-email port's answer (null = none, or more than one, qualifies). */
+  match?: { user_id: string; tenant_id: string } | null;
+  /** The SELF user's account email from org-service (null = inactive, deactivated or unknown). */
+  activeEmail?: string | null;
 }) {
-  const queries: string[] = [];
   const prisma = {
     signingSession: { findFirst: vi.fn(async () => opts.session) },
     signer: { findFirst: vi.fn(async () => opts.signer) },
-    $queryRawUnsafe: vi.fn(async (sql: string) => {
-      queries.push(sql);
-      // activeUserTenant (by id) vs verifiedUserByEmail (by email).
-      if (sql.includes('WHERE u.id = $1::uuid')) return [{ tenant_id: OWN_TENANT }];
-      return opts.rows ?? [];
-    }),
   };
-  return { prisma, queries };
+  // D-7(b) R-6 — the account (SignOrgFactsPort: org-service users/by-id) and the verified-email match
+  // (SignVerifiedEmailPort) come through the repository's ports; no identity SQL.
+  const org = { activeUserEmail: vi.fn(async () => (opts.activeEmail === undefined ? 'self@y.test' : opts.activeEmail)) };
+  const verified = { verifiedUserByEmail: vi.fn(async () => opts.match ?? null) };
+  return { prisma, org, verified };
 }
 
-const repo = (p: ReturnType<typeof prismaWith>['prisma']) => new GuestSavedMarksRepository(p as never);
+const repo = (p: ReturnType<typeof prismaWith>) => new GuestSavedMarksRepository(p.prisma as never, p.org as never, p.verified as never);
 
 describe('M-A15 §3 — whose saved marks a signing session may use', () => {
   it('§3.1 SELF: the authenticated user, under their own tenant (no email match)', async () => {
-    const { prisma, queries } = prismaWith({ session: { origin: 'SELF', authenticated_user_id: USER }, signer: { email: 'x@y.test', recipient_kind: 'SIGNER' } });
-    expect(await repo(prisma).bindingFor(ctx)).toEqual({ kind: 'signed_in', user_id: USER, tenant_id: OWN_TENANT });
-    expect(queries.some((q) => q.includes('lower(btrim(u.email)) = $1'))).toBe(false);
+    // IC-1: a SELF session is minted for the sender in the sender's own tenant, so the session's tenant is
+    // the user's own tenant (D7B-S5-DV-2); the account is read there (org-service users/by-id).
+    const p = prismaWith({ session: { origin: 'SELF', authenticated_user_id: USER }, signer: { email: 'x@y.test', recipient_kind: 'SIGNER' } });
+    expect(await repo(p).bindingFor(ctx)).toEqual({ kind: 'signed_in', user_id: USER, tenant_id: ctx.tenant_id });
+    expect(p.org.activeUserEmail).toHaveBeenCalledWith({ tenant_id: ctx.tenant_id, user_id: USER });
+    expect(p.verified.verifiedUserByEmail).not.toHaveBeenCalled();
+  });
+
+  it('§3.1 SELF: nothing when the account is inactive, deactivated or not of the session tenant', async () => {
+    const p = prismaWith({ session: { origin: 'SELF', authenticated_user_id: USER }, signer: { email: 'x@y.test', recipient_kind: 'SIGNER' }, activeEmail: null });
+    expect(await repo(p).bindingFor(ctx)).toBeNull();
   });
 
   it('D-1 INBOX: the verified-email user, treated as signed in (the row never records its user)', async () => {
-    const { prisma } = prismaWith({ session: { origin: 'INBOX', authenticated_user_id: null }, signer: { email: 'pat@example.test', recipient_kind: 'SIGNER' }, rows: [{ user_id: USER, tenant_id: OWN_TENANT }] });
-    expect(await repo(prisma).bindingFor(ctx)).toEqual({ kind: 'signed_in', user_id: USER, tenant_id: OWN_TENANT });
+    const p = prismaWith({ session: { origin: 'INBOX', authenticated_user_id: null }, signer: { email: 'pat@example.test', recipient_kind: 'SIGNER' }, match: { user_id: USER, tenant_id: OWN_TENANT } });
+    expect(await repo(p).bindingFor(ctx)).toEqual({ kind: 'signed_in', user_id: USER, tenant_id: OWN_TENANT });
   });
 
   it('§3.2 LINK and legacy (NULL): the one verified-email user', async () => {
     for (const origin of ['LINK', null]) {
-      const { prisma } = prismaWith({
+      const p = prismaWith({
         session: { origin, authenticated_user_id: null },
         signer: { email: ' Pat@Example.TEST ', recipient_kind: 'WITNESS' },
-        rows: [{ user_id: USER, tenant_id: OWN_TENANT }],
+        match: { user_id: USER, tenant_id: OWN_TENANT },
       });
-      expect(await repo(prisma).bindingFor(ctx)).toEqual({ kind: 'email_match', user_id: USER, tenant_id: OWN_TENANT });
-      // Normalized email; both proofs (federated link, verified Personal signup) are in the query.
-      const call = prisma.$queryRawUnsafe.mock.calls[0] as unknown as [string, string];
-      expect(call[1]).toBe('pat@example.test');
-      expect(call[0]).toContain('ExternalIdentity');
-      expect(call[0]).toContain('PersonalSignupRequest');
-      expect(call[0]).toContain('email_verified_at IS NOT NULL');
+      expect(await repo(p).bindingFor(ctx)).toEqual({ kind: 'email_match', user_id: USER, tenant_id: OWN_TENANT });
+      // The signer's email as recorded; the port normalizes it (interim adapter spec covers the rule).
+      expect(p.verified.verifiedUserByEmail).toHaveBeenCalledWith(' Pat@Example.TEST ');
+      expect(p.org.activeUserEmail).not.toHaveBeenCalled();
     }
   });
 
-  it('§3.2 nothing when no user, or more than one, qualifies', async () => {
-    for (const rows of [[], [{ user_id: USER, tenant_id: OWN_TENANT }, { user_id: 'u2', tenant_id: 't2' }]]) {
-      const { prisma } = prismaWith({ session: { origin: 'LINK', authenticated_user_id: null }, signer: { email: 'a@b.test', recipient_kind: 'SIGNER' }, rows });
-      expect(await repo(prisma).bindingFor(ctx)).toBeNull();
-    }
+  it('§3.2 nothing when no user, or more than one, qualifies (the port answers null)', async () => {
+    const p = prismaWith({ session: { origin: 'LINK', authenticated_user_id: null }, signer: { email: 'a@b.test', recipient_kind: 'SIGNER' }, match: null });
+    expect(await repo(p).bindingFor(ctx)).toBeNull();
   });
 
   it('§3.3 never for a HOSTED session or a recipient other than SIGNER / WITNESS', async () => {
-    const hosted = prismaWith({ session: { origin: 'HOSTED', authenticated_user_id: null }, signer: { email: 'a@b.test', recipient_kind: 'SIGNER' }, rows: [{ user_id: USER, tenant_id: OWN_TENANT }] });
-    expect(await repo(hosted.prisma).bindingFor(ctx)).toBeNull();
+    const hosted = prismaWith({ session: { origin: 'HOSTED', authenticated_user_id: null }, signer: { email: 'a@b.test', recipient_kind: 'SIGNER' }, match: { user_id: USER, tenant_id: OWN_TENANT } });
+    expect(await repo(hosted).bindingFor(ctx)).toBeNull();
     for (const kind of ['IN_PERSON_SIGNER', 'RECEIVES_COPY']) {
       const p = prismaWith({ session: { origin: 'SELF', authenticated_user_id: USER }, signer: { email: 'a@b.test', recipient_kind: kind } });
-      expect(await repo(p.prisma).bindingFor(ctx)).toBeNull();
+      expect(await repo(p).bindingFor(ctx)).toBeNull();
     }
   });
 });
@@ -153,8 +156,8 @@ describe('M-A15 §5 — settings: offer_saved_signature_on_links is optional on 
 describe('M-A16 §3 — "Save to my Aramo inbox" applies to emailed-link sessions only', () => {
   it('LINK and legacy (NULL) yes; INBOX, SELF and HOSTED no', async () => {
     for (const [origin, want] of [['LINK', true], [null, true], ['INBOX', false], ['SELF', false], ['HOSTED', false]] as const) {
-      const { prisma } = prismaWith({ session: { origin, authenticated_user_id: null }, signer: null });
-      expect(await repo(prisma).inboxSaveAvailable(ctx)).toBe(want);
+      const p = prismaWith({ session: { origin, authenticated_user_id: null }, signer: null });
+      expect(await repo(p).inboxSaveAvailable(ctx)).toBe(want);
     }
   });
 });

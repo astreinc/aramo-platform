@@ -9,7 +9,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
 import { EsignRepository, EsignService, PrismaService } from '@aramo/sign';
 import cookieParser from 'cookie-parser';
-import { SignJWT, exportSPKI, generateKeyPair, type KeyLike } from 'jose';
+import { SignJWT, exportSPKI, generateKeyPair } from 'jose';
 import { Client } from 'pg';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -21,6 +21,8 @@ import { PUSH_DELIVERY_PORT } from '../app/push/push-delivery.port.js';
 import type { LogPushDelivery } from '../app/push/push-delivery.adapters.js';
 import { ConvenienceDataPurgeService } from '../app/push/convenience-data-purge.service.js';
 import { DEVICE_SESSION_LIVENESS, type DeviceSessionLiveness } from '../app/push/device-session-liveness.js';
+
+import { signOrgContractFake, withSignOrgContractFake } from './support/org-contract-fake.js';
 
 // Aramo Sign Mobile — notification feed, devices, preferences and push, END TO END
 // against Postgres (M-A3 §1, §2, §9): ledger events land in the notification outbox
@@ -57,11 +59,14 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign mobile — n
   let db: Client;
   let module: TestingModule;
   let app: NestExpressApplication;
-  let key: KeyLike;
+  let key: CryptoKey;
   let fanout: NotificationFanoutService;
   let delivery: PushDeliveryService;
   let push: LogPushDelivery;
   const saved: Record<string, string | undefined> = {};
+  // D-7(b) R-8 (S7) — the organization facts live in the shared contract fake (in-memory org-service).
+  const fake = signOrgContractFake();
+  const { org } = fake;
 
   const jwt = (sub: string, tenant: string, dsid?: string): Promise<string> => {
     const now = Math.floor(Date.now() / 1000);
@@ -93,17 +98,15 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign mobile — n
     const url = container.getConnectionUri();
     db = new Client({ connectionString: url });
     await db.connect();
-    for (const lib of ['sign', 'identity', 'entitlement', 'metering', 'subscription', 'auth-storage']) {
+    for (const lib of ['sign', 'entitlement', 'metering', 'subscription', 'auth-storage']) {
       for (const m of migrationsOf(lib)) await db.query(readFileSync(m, 'utf8'));
     }
     for (const [id, name, kind] of [[TENANT_A, 'Northwind Staffing', 'BUSINESS'], [TENANT_B, 'Bob Personal', 'BUSINESS']] as const) {
-      await db.query(`INSERT INTO identity."Tenant" (id, name, slug, kind, status, is_active, updated_at) VALUES ($1,$2,$3,$4,'ACTIVE',true, now())`, [id, name, `t-${id.slice(0, 8)}`, kind]);
+      org.seedTenant({ tenant_id: id, name, slug: `t-${id.slice(0, 8)}`, kind, status: 'ACTIVE', capabilities: ['core', 'sign'] });
       for (const c of ['core', 'sign']) await db.query(`INSERT INTO entitlement."TenantEntitlement" (tenant_id, capability, granted_source) VALUES ($1, $2::entitlement."Capability", 'PROVISIONING')`, [id, c]);
     }
     for (const [id, email, tenant] of [[SAM, 'sam@northwind.test', TENANT_A], [BOB, 'bob@example.test', TENANT_B], [CAROL, 'carol@example.test', TENANT_B]] as const) {
-      await db.query(`INSERT INTO identity."User" (id, email, display_name, tenant_id, updated_at) VALUES ($1,$2,$2,$3, now())`, [id, email, tenant]);
-      await db.query(`INSERT INTO identity."UserTenantMembership" (id, user_id, tenant_id, updated_at) VALUES ($1,$2,$3, now())`, [randomUUID(), id, tenant]);
-      await db.query(`INSERT INTO identity."AuthorizationVersion" (id, tenant_id, principal_id, version, updated_at) VALUES (gen_random_uuid(),$1,$2,1, now())`, [tenant, id]);
+      org.seedMember({ tenant_id: tenant, user_id: id, email, display_name: email });
     }
     // A live native session = an open NativeDeviceSession whose CURRENT refresh token is
     // unrevoked and unexpired (auth-storage NativeDeviceSessionService.isActive), so each
@@ -145,7 +148,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign mobile — n
     process.env['SIGN_PUSH_TOKEN_KEY'] = randomBytes(32).toString('base64');
     process.env['SIGN_NOTIFICATION_WORKER_ENABLED'] = '0'; // ticks are driven by the test
     delete process.env['REDIS_URL'];
-    module = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    module = await withSignOrgContractFake(Test.createTestingModule({ imports: [AppModule] }), fake).compile();
     app = module.createNestApplication<NestExpressApplication>();
     app.use(cookieParser());
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));

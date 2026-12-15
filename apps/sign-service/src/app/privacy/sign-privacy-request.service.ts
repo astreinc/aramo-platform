@@ -2,24 +2,25 @@ import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { AramoError } from '@aramo/common';
 import type { AuthContextType } from '@aramo/auth';
 import {
-  PersonalRiskService,
-  PrivacyRequestService,
-  PrivacySubjectService,
   isPlausibleEmail,
   isPrivacyRequestType,
   normalizePrivacyEmail,
   normalizePrivacyReference,
   privacyDeletionExecutionEnabled,
-  privacyEmailKeyAvailable,
-  type PrivacyActor,
-  type PrivacyRequestRecord,
   type PrivacyRequestType,
-  type PrivacyRequestView,
-  type PrivacySubjectContext,
   type PrivacySubjectKind,
-} from '@aramo/identity';
+} from '@aramo/identity-contracts';
+import {
+  ORG_PRIVACY_REQUESTS,
+  orgPrivacyRequestView,
+  type OrgPrivacyActorV1,
+  type OrgPrivacyRequests,
+  type OrgPrivacyRequestV1,
+  type OrgPrivacyRequestViewV1,
+  type OrgPrivacySubjectV1,
+} from '@aramo/org-connections';
 import { MAILER_PORT, type MailerPort } from '@aramo/mailer';
-import { SignPrivacyRepository, signBaseUrl } from '@aramo/sign';
+import { SignPrivacyRepository, signBaseUrl, PersonalRiskService } from '@aramo/sign';
 
 import { ConvenienceDataPurgeService } from '../push/convenience-data-purge.service.js';
 import { SavedDataPurgeService } from '../me/signature/saved-data-purge.service.js';
@@ -54,9 +55,16 @@ import { SIGN_BUSINESS_RETAINED_CATEGORY, SIGN_RETAINED_CATEGORIES, SignPrivacyE
 //   to the subject's organization on verify, exactly as in-app (never executed).
 // STATUS by reference: in-app for the requester's own requests; on the web with the
 //   reference AND the email (keyed-hash match) — a mismatch answers the same 404.
+//
+// D-7(b) D-8 + PO ruling H1 — the privacy-request records, the email-ownership proofs and the privacy
+// subject are org-service's: every read and write of them is one signed org-service privacy command
+// (ORG_PRIVACY_REQUESTS, caller sign; @aramo/org-connections privacy-requests-contract). The email key
+// (PRIVACY_REQUEST_EMAIL_KEY) is org-service's: a WEB request is created from its consumed proof, so the
+// protected contact never travels; the availability check asks org-service. The Sign inventory, the
+// account close (risk state, convenience data) and the mail stay here.
 
-const SUBJECT: (user_id: string) => PrivacyActor = (user_id) => ({ actor_type: 'SUBJECT', actor_id: user_id });
-const SYSTEM: PrivacyActor = { actor_type: 'SYSTEM', actor_id: null };
+const SUBJECT: (user_id: string) => OrgPrivacyActorV1 = (user_id) => ({ actor_type: 'SUBJECT', actor_id: user_id });
+const SYSTEM: OrgPrivacyActorV1 = { actor_type: 'SYSTEM', actor_id: null };
 
 export const DELETE_CONFIRMATION = 'DELETE';
 export const PRIVACY_WEB_IP_BUDGET_MAX = 10;
@@ -65,7 +73,7 @@ export const PRIVACY_WEB_EMAIL_BUDGET_MAX = 3;
 export const PRIVACY_WEB_EMAIL_BUDGET_WINDOW_MS = 60 * 60 * 1000;
 export const PRIVACY_DELETE_PAGE_PATH = '/delete-account';
 
-export interface SignPrivacyRequestView extends PrivacyRequestView {
+export interface SignPrivacyRequestView extends OrgPrivacyRequestViewV1 {
   retained: ReadonlyArray<{ key: string; label: string; why: string }>;
   organization_decides: string | null;
   privacy_contact: string;
@@ -108,8 +116,7 @@ export class SignPrivacyRequestService {
   private readonly log = new Logger('SignPrivacyRequests');
 
   constructor(
-    private readonly requests: PrivacyRequestService,
-    private readonly subjects: PrivacySubjectService,
+    @Inject(ORG_PRIVACY_REQUESTS) private readonly org: OrgPrivacyRequests,
     private readonly risk: PersonalRiskService,
     private readonly sign: SignPrivacyRepository,
     private readonly execution: SignPrivacyExecutionService,
@@ -119,10 +126,10 @@ export class SignPrivacyRequestService {
     @Optional() private readonly savedData?: SavedDataPurgeService,
   ) {}
 
-  view(r: PrivacyRequestRecord): SignPrivacyRequestView {
+  view(r: OrgPrivacyRequestV1): SignPrivacyRequestView {
     const business = r.subject_kind === 'BUSINESS_MEMBER' || r.referred_tenant_id !== null;
     return {
-      ...this.requests.view(r),
+      ...orgPrivacyRequestView(r),
       retained: r.request_type === 'DELETION' ? (business ? [...SIGN_RETAINED_CATEGORIES, SIGN_BUSINESS_RETAINED_CATEGORY] : SIGN_RETAINED_CATEGORIES) : [],
       organization_decides: business
         ? 'Your organization decides about documents it sent or that you received in your role. Aramo referred your request to it and remains responsible: if the organization does not act, contact privacy@aramo.ai.'
@@ -133,14 +140,15 @@ export class SignPrivacyRequestService {
 
   // ── In-app ──
 
-  async listMine(auth: Pick<AuthContextType, 'tenant_id' | 'sub'>): Promise<{ items: SignPrivacyRequestView[] }> {
-    return { items: (await this.requests.listForSubject(auth.sub, auth.tenant_id)).map((r) => this.view(r)) };
+  async listMine(auth: Pick<AuthContextType, 'tenant_id' | 'sub'>, requestId = 'sign-privacy'): Promise<{ items: SignPrivacyRequestView[] }> {
+    const { items } = await this.org.list({ request_id: requestId, by: 'subject', subject_user_id: auth.sub, subject_tenant_id: auth.tenant_id });
+    return { items: items.map((r) => this.view(r)) };
   }
 
   async getMine(auth: Pick<AuthContextType, 'tenant_id' | 'sub'>, reference: string, requestId: string): Promise<SignPrivacyRequestView> {
     const ref = normalizePrivacyReference(reference);
     if (ref === null) throw notFound(requestId);
-    const r = await this.requests.findByReference(ref);
+    const r = (await this.org.find({ request_id: requestId, reference: ref })).request;
     // Tenant + subject isolation: only the requester's own request in this tenant.
     if (r === null || r.subject_user_id !== auth.sub || r.subject_tenant_id !== auth.tenant_id) throw notFound(requestId);
     return this.view(r);
@@ -157,28 +165,32 @@ export class SignPrivacyRequestService {
     if (type === 'DELETION' && body?.confirm !== DELETE_CONFIRMATION) {
       throw bad(requestId, 'Type DELETE to confirm the deletion request', 'deletion_confirmation_required');
     }
-    const ctx = await this.subjects.context(auth.sub, auth.tenant_id);
+    const ctx = (await this.org.subject({ request_id: requestId, user_id: auth.sub, tenant_id: auth.tenant_id })).subject;
     if (ctx === null || !ctx.membership_active) {
       throw new AramoError('INSUFFICIENT_PERMISSIONS', 'This session is not an active account of this organization', 403, { requestId, details: { reason: 'privacy_subject_unknown' } });
     }
-    const open = await this.requests.findOpenForSubject(auth.sub, auth.tenant_id, type);
-    if (open !== null) return { created: false, request: this.view(open) };
+    const [open] = (await this.org.list({ request_id: requestId, by: 'open_for_subject', subject_user_id: auth.sub, subject_tenant_id: auth.tenant_id, request_type: type })).items;
+    if (open !== undefined) return { created: false, request: this.view(open) };
 
     const personalOwner = ctx.tenant_kind === 'PERSONAL' && ctx.is_owner;
     const subject_kind: PrivacySubjectKind = personalOwner ? 'ACCOUNT_HOLDER' : 'BUSINESS_MEMBER';
     const actor = SUBJECT(auth.sub);
-    let r = await this.requests.create({ product: 'SIGN', request_type: type, subject_kind, channel: 'IN_APP', subject_user_id: auth.sub, subject_tenant_id: auth.tenant_id, actor, now });
-    r = await this.requests.transition(r.id, 'IDENTITY_VALIDATED', SYSTEM, { now, payload: { method: 'authenticated_session' } });
-    r = await this.requests.transition(r.id, 'DATA_INVENTORY', SYSTEM, {
-      now,
+    const rid = requestId;
+    let r = await this.org.create({ request_id: rid, product: 'SIGN', request_type: type, subject_kind, channel: 'IN_APP', subject_user_id: auth.sub, subject_tenant_id: auth.tenant_id, actor });
+    r = await this.org.transition({ request_id: rid, id: r.id, to: 'IDENTITY_VALIDATED', actor: SYSTEM, payload: { method: 'authenticated_session' } });
+    r = await this.org.transition({
+      request_id: rid,
+      id: r.id,
+      to: 'DATA_INVENTORY',
+      actor: SYSTEM,
       patch: { inventory: { ...(await this.sign.inventory({ subject: { tenant_id: auth.tenant_id, user_id: auth.sub }, email: null })), legal_hold: ctx.legal_hold } },
     });
-    if (type === 'DELETION') r = await this.afterDeletionInventory(r, ctx, personalOwner, now);
+    if (type === 'DELETION') r = await this.afterDeletionInventory(r, ctx, personalOwner, now, rid);
     this.log.log(`privacy request ${r.reference} ${type} received in-app (${subject_kind}) status=${r.status}`);
     return { created: true, request: this.view(r) };
   }
 
-  private async afterDeletionInventory(r: PrivacyRequestRecord, ctx: PrivacySubjectContext, personalOwner: boolean, now: Date): Promise<PrivacyRequestRecord> {
+  private async afterDeletionInventory(r: OrgPrivacyRequestV1, ctx: OrgPrivacySubjectV1, personalOwner: boolean, now: Date, rid: string): Promise<OrgPrivacyRequestV1> {
     let cur = r;
     if (personalOwner) {
       // §3.2 "Close account becomes a step of the deletion request": while execution
@@ -190,17 +202,20 @@ export class SignPrivacyRequestService {
         await this.risk.close(ctx.tenant_id, ctx.user_id, 'owner_closed', now, { closed_by: 'owner', note: `privacy request ${cur.reference}` });
         await this.purge?.purgeForAccountClose({ tenant_id: ctx.tenant_id, user_id: ctx.user_id });
         await this.savedData?.purgeForAccountClose({ tenant_id: ctx.tenant_id, user_id: ctx.user_id });
-        await this.requests.recordEvent(cur.id, 'ACCOUNT_CLOSED', SYSTEM, { step: 'close' }, now);
+        await this.org.recordEvent({ request_id: rid, id: cur.id, event_type: 'ACCOUNT_CLOSED', actor: SYSTEM, payload: { step: 'close' } });
       }
     } else {
-      cur = await this.requests.transition(cur.id, 'REFERRED_TO_ORGANIZATION', SYSTEM, {
-        now,
+      cur = await this.org.transition({
+        request_id: rid,
+        id: cur.id,
+        to: 'REFERRED_TO_ORGANIZATION',
+        actor: SYSTEM,
         patch: { referred_tenant_id: ctx.tenant_id },
         payload: { referral: 'organization_documents', aramo_fallback: true },
       });
     }
     if (ctx.legal_hold) {
-      await this.requests.recordEvent(cur.id, 'LEGAL_HOLD', SYSTEM, { reason: 'tenant_legal_hold' }, now);
+      await this.org.recordEvent({ request_id: rid, id: cur.id, event_type: 'LEGAL_HOLD', actor: SYSTEM, payload: { reason: 'tenant_legal_hold' } });
       return cur;
     }
     // Aramo-Sign-Mobile-Amendment-M-A8 §2.2 — the authenticated_self_service →
@@ -209,14 +224,14 @@ export class SignPrivacyRequestService {
     // only, behind the execution flag).
     if (!personalOwner) return cur;
     if (!privacyDeletionExecutionEnabled()) return cur;
-    cur = await this.requests.transition(cur.id, 'EXECUTING', SYSTEM, { now, payload: { authorized_by: 'authenticated_self_service' } });
+    cur = await this.org.transition({ request_id: rid, id: cur.id, to: 'EXECUTING', actor: SYSTEM, payload: { authorized_by: 'authenticated_self_service' } });
     try {
       const res = await this.execution.execute(cur.id, now);
       if (res.status !== 'skipped') return res.request;
     } catch {
       // Left in EXECUTING for the execution worker's retry.
     }
-    return (await this.requests.findById(cur.id)) ?? cur;
+    return (await this.org.find({ request_id: rid, id: cur.id })).request ?? cur;
   }
 
   // ── Web (no sign-in) ──
@@ -225,15 +240,16 @@ export class SignPrivacyRequestService {
     const type = body?.request_type ?? 'DELETION';
     if (!isPrivacyRequestType(type)) throw bad(requestId, 'Choose one of the listed request types', 'invalid_request_type');
     if (!isPlausibleEmail(body?.email)) throw bad(requestId, 'Enter a valid email address', 'invalid_email');
-    if (!privacyEmailKeyAvailable()) {
+    if (!(await this.org.availability(requestId)).email_key) {
       throw new AramoError('ESIGN_SEND_UNAVAILABLE', 'Online privacy requests are not available right now. Email privacy@aramo.ai.', 503, { requestId, details: { reason: 'privacy_requests_unavailable' } });
     }
     const email = normalizePrivacyEmail(body.email as string);
     const base = signBaseUrl();
     // Same answer whatever happens next: over budget, unknown email or a send failure.
     if (base === null || !this.budget.allow(`ip:${ip ?? 'unknown'}`, now.getTime())) return { received: true };
-    if ((await this.requests.proofCountSince(email, new Date(now.getTime() - PRIVACY_WEB_EMAIL_BUDGET_WINDOW_MS))) >= PRIVACY_WEB_EMAIL_BUDGET_MAX) return { received: true };
-    const proof = await this.requests.issueEmailProof({ email, request_type: type, product: 'SIGN', now });
+    const since = new Date(now.getTime() - PRIVACY_WEB_EMAIL_BUDGET_WINDOW_MS).toISOString();
+    if ((await this.org.proofCount({ request_id: requestId, email, since })).count >= PRIVACY_WEB_EMAIL_BUDGET_MAX) return { received: true };
+    const proof = await this.org.issueProof({ request_id: requestId, email, request_type: type, product: 'SIGN' });
     const link = `${base}${PRIVACY_DELETE_PAGE_PATH}#token=${proof.token}`;
     try {
       await this.mailer.send({ to: email, subject: 'Confirm your Aramo Sign privacy request', html: proofHtml(link, type), text: proofText(link, type) });
@@ -246,32 +262,35 @@ export class SignPrivacyRequestService {
   async verifyWeb(body: { token?: unknown } | undefined, ip: string | null, requestId: string, now: Date = new Date()): Promise<SignPrivacyRequestView> {
     if (typeof body?.token !== 'string') throw invalidLink(requestId);
     if (!this.budget.allow(`verify:${ip ?? 'unknown'}`, now.getTime(), 30)) throw invalidLink(requestId);
-    if (!privacyEmailKeyAvailable()) throw invalidLink(requestId);
-    const proof = await this.requests.consumeEmailProof(body.token, now);
-    if (proof === null) throw invalidLink(requestId);
+    if (!(await this.org.availability(requestId)).email_key) throw invalidLink(requestId);
+    const proof = await this.org.consumeProof({ request_id: requestId, token: body.token });
+    if (proof.kind === 'none') throw invalidLink(requestId);
     if (proof.kind === 'repeat') {
-      const existing = await this.requests.findById(proof.request_id);
+      const existing = (await this.org.find({ request_id: requestId, id: proof.request_id })).request;
       if (existing === null) throw invalidLink(requestId);
       return this.view(existing);
     }
-    const account = await this.subjects.findAccountByEmail(proof.email);
-    const ctx = account === null ? null : await this.subjects.context(account.user_id, account.tenant_id);
+    // The account whose sign-in email this is, in any tenant (org-service's cross-tenant subject lookup).
+    const ctx = (await this.org.subject({ request_id: requestId, email: proof.email })).subject;
     const subject_kind: PrivacySubjectKind =
       ctx === null ? 'GUEST_SIGNER' : !ctx.user_active || !ctx.membership_active ? 'FORMER_USER' : ctx.tenant_kind === 'PERSONAL' && ctx.is_owner ? 'ACCOUNT_HOLDER' : 'BUSINESS_MEMBER';
-    let r = await this.requests.create({
+    // Created from the consumed proof: org-service copies its protected contact and links the proof.
+    let r = await this.org.create({
+      request_id: requestId,
       product: proof.product,
       request_type: proof.request_type,
       subject_kind,
       channel: 'WEB',
-      contact_protected: proof.contact,
+      email_proof_id: proof.proof_id,
       actor: SYSTEM,
-      now,
     });
-    await this.requests.linkProof(proof.proof_id, r.id);
-    r = await this.requests.transition(r.id, 'IDENTITY_VALIDATED', SYSTEM, { now, payload: { method: 'email_ownership_proof' } });
+    r = await this.org.transition({ request_id: requestId, id: r.id, to: 'IDENTITY_VALIDATED', actor: SYSTEM, payload: { method: 'email_ownership_proof' } });
     const inventory = await this.sign.inventory({ subject: ctx === null ? null : { tenant_id: ctx.tenant_id, user_id: ctx.user_id }, email: proof.email });
-    r = await this.requests.transition(r.id, 'DATA_INVENTORY', SYSTEM, {
-      now,
+    r = await this.org.transition({
+      request_id: requestId,
+      id: r.id,
+      to: 'DATA_INVENTORY',
+      actor: SYSTEM,
       patch: {
         subject_user_id: ctx?.user_id ?? null,
         subject_tenant_id: ctx?.tenant_id ?? null,
@@ -279,8 +298,11 @@ export class SignPrivacyRequestService {
       },
     });
     if (r.request_type === 'DELETION' && subject_kind === 'BUSINESS_MEMBER' && ctx !== null) {
-      r = await this.requests.transition(r.id, 'REFERRED_TO_ORGANIZATION', SYSTEM, {
-        now,
+      r = await this.org.transition({
+        request_id: requestId,
+        id: r.id,
+        to: 'REFERRED_TO_ORGANIZATION',
+        actor: SYSTEM,
         patch: { referred_tenant_id: ctx.tenant_id },
         payload: { referral: 'organization_documents', aramo_fallback: true },
       });
@@ -292,9 +314,10 @@ export class SignPrivacyRequestService {
   async statusWeb(body: { reference?: unknown; email?: unknown } | undefined, ip: string | null, requestId: string, now: Date = new Date()): Promise<SignPrivacyRequestView> {
     if (!this.budget.allow(`status:${ip ?? 'unknown'}`, now.getTime(), 30)) throw notFound(requestId);
     const ref = normalizePrivacyReference(body?.reference);
-    if (ref === null || !isPlausibleEmail(body?.email) || !privacyEmailKeyAvailable()) throw notFound(requestId);
-    const r = await this.requests.findByReference(ref);
-    if (r === null || !this.requests.contactMatches(r, body.email as string)) throw notFound(requestId);
+    if (ref === null || !isPlausibleEmail(body?.email) || !(await this.org.availability(requestId)).email_key) throw notFound(requestId);
+    // The reference AND the email: org-service compares the keyed hash; a mismatch answers nothing.
+    const r = (await this.org.find({ request_id: requestId, reference: ref, contact_email: body.email as string })).request;
+    if (r === null) throw notFound(requestId);
     return this.view(r);
   }
 }

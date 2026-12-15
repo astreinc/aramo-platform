@@ -1,14 +1,15 @@
 import { Injectable } from '@nestjs/common';
-
-import { ORG_ADMIN_SCOPE_KEYS, ORG_ROLE_KEYS } from '../dto/role.dto.js';
-import { RoleService } from '../role.service.js';
-import { TenantEntitlementReader } from '../tenant-entitlement-reader.service.js';
-
 import {
+  ORG_ADMIN_SCOPE_KEYS,
+  ORG_ROLE_KEYS,
   ESIGN_SCOPE_PREFIX,
   ORG_SESSION_DOCUMENT_TEMPLATE_SCOPE_KEYS,
   filterScopesForConsumer,
-} from './consumer-scope-policy.js';
+} from '@aramo/identity-contracts';
+
+import { RoleService } from '../role.service.js';
+import { TenantEntitlementReader } from '../tenant-entitlement-reader.service.js';
+
 
 // D-ORG (Lead disposition 2026-10-17, R5 / §3.D) — the backend-AUTHORITATIVE
 // product-availability projection App Home renders from. For the calling

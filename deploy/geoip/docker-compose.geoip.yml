@@ -1,7 +1,7 @@
 # Sign Personal (Free) — MaxMind's supported updater (official image, exact tag).
 # Keeps the GeoLite2 Country + ASN databases in /opt/aramo/geoip current; it
 # replaces each file in place, so obsolete versions are not retained, and the
-# platform-admin and sign-service readers pick up a replaced file without a restart
+# org-service (signup, since D-7(b) D-5) and sign-service readers pick up a replaced file without a restart
 # (they mount /opt/aramo/geoip read-only — see docker-compose.prod.yml).
 # Architect ruling 2026-10-21: GeoLite2 is a risk signal only.
 #

@@ -1,9 +1,12 @@
-import { applyDecorators, CanActivate, ExecutionContext, Injectable, UseGuards } from '@nestjs/common';
+import { applyDecorators, CanActivate, ExecutionContext, Inject, Injectable, UseGuards } from '@nestjs/common';
 import { AramoError } from '@aramo/common';
 import type { AuthContextType } from '@aramo/auth';
 import { RequireScopes, RolesGuard } from '@aramo/authorization';
 import { SignIntegrationRepository, SignUserGrantRepository } from '@aramo/sign';
-import { TenantEntitlementReader } from '@aramo/identity';
+// D-7(b) (LOCKED) R-3 + D-4 — PO ruling 2026-12-15 (replaces typed divergence SU-DV-1): the tenant's `sign`
+// capability comes from org-service's GET /internal/org/tenants/capabilities (caller sign, never cached, fail
+// closed: an unreadable answer refuses the call), not from an in-process read of the entitlement store.
+import { ORG_TENANT_CAPABILITIES, type OrgTenantCapabilitiesReader } from '@aramo/org-connections';
 import type { Request, Response } from 'express';
 
 import { SIGN_API_AUDIENCE, digest } from './credentials.js';
@@ -42,7 +45,7 @@ function unauthorized(requestId: string, reason: string): AramoError {
 export class SignApiGuard implements CanActivate {
   constructor(
     private readonly repo: SignIntegrationRepository,
-    private readonly entitlements: TenantEntitlementReader,
+    @Inject(ORG_TENANT_CAPABILITIES) private readonly plans: OrgTenantCapabilitiesReader,
     private readonly gate: SignPublicApiGate,
     private readonly grants: SignUserGrantRepository,
     private readonly limiter: SignApiRateLimiter,
@@ -81,7 +84,7 @@ export class SignApiGuard implements CanActivate {
     const inst = row.installation;
     if (inst.status !== 'ACTIVE' || inst.tenant_id !== row.tenant_id) throw unauthorized(requestId, 'installation_revoked');
     if (inst.application.status !== 'ACTIVE') throw unauthorized(requestId, 'application_disabled');
-    const caps = await this.entitlements.getCapabilities(row.tenant_id);
+    const caps = await this.plans.capabilities(row.tenant_id, requestId);
     if (!caps.has('sign')) {
       throw new AramoError('TENANT_CAPABILITY_NOT_ENTITLED', 'Aramo Sign is not part of this organization’s plan', 403, { requestId, details: { capability: 'sign' } });
     }

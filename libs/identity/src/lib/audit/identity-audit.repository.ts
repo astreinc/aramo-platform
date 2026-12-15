@@ -139,6 +139,10 @@ export const EVENT_TYPES = [
   // owner or a platform operator). Tenant-scoped; subject_id = the tenant id;
   // payload { subdomain, source: 'owner' | 'platform' | 'signup' }.
   'identity.tenant.subdomain.set',
+  // D-7(b) (LOCKED) R-4 — the tenant's organization profile held to a billing region by org-service's
+  // tenants/billing-region/lock command (caller sign: the Sign checkout). Tenant-scoped; subject_id = the
+  // tenant id; payload { region, source, request_id }. Written only when the hold is created.
+  'identity.tenant.billing_region_locked',
   // Platform-Console Increment-2 PR-1 — tenant lifecycle state machine. All
   // tenant-scoped (carry the tenant_id). `activated` is emitted by the inline
   // activation hook with actor_type='system'; the operator transitions
@@ -233,8 +237,10 @@ export const EVENT_TYPES = [
   'identity.domain.verification.delegation.used',
   'identity.domain.verification.delegation.revoked',
   // Sign Personal (Free) Launch v1.1 (LOCKED) §6.2–§6.5 / §10 — the Personal signup and
-  // risk-state lifecycle. Inserted IN THE SAME transaction as the state write
-  // (PersonalRiskService / PersonalSignupRepository). Tenant-scoped (subject_id = the
+  // risk-state lifecycle. Inserted IN THE SAME transaction as the signup write
+  // (PersonalSignupRepository); the risk events (identity.personal.risk.*) by Sign's
+  // PersonalRiskService through org-service's audit-events command (caller sign, D-7(b) S4b),
+  // before its risk-state transaction commits. Tenant-scoped (subject_id = the
   // tenant), except the pilot invite issue, which is GLOBAL (no tenant exists yet;
   // subject_id = the invite id; the payload never carries the code).
   'identity.personal.signup.provisioned',
@@ -354,6 +360,10 @@ export const TENANT_SCOPED_EVENT_TYPES: ReadonlySet<EventType> = new Set([
   // owner or a platform operator). Tenant-scoped; subject_id = the tenant id;
   // payload { subdomain, source: 'owner' | 'platform' | 'signup' }.
   'identity.tenant.subdomain.set',
+  // D-7(b) (LOCKED) R-4 — the tenant's organization profile held to a billing region by org-service's
+  // tenants/billing-region/lock command (caller sign: the Sign checkout). Tenant-scoped; subject_id = the
+  // tenant id; payload { region, source, request_id }. Written only when the hold is created.
+  'identity.tenant.billing_region_locked',
   // Platform-Console Increment-2 PR-1 — all tenant-lifecycle events carry the
   // subject tenant's id (tenant-scoped).
   'tenant.provisioned',

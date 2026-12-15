@@ -1,8 +1,11 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { AramoError } from '@aramo/common';
 import { JwtAuthGuard } from '@aramo/auth';
 import { canonicalSignEventType, EsignRepository, EnvelopeNotFoundError, SignIntegrationRepository, SignWebhookRepository } from '@aramo/sign';
-import { TenantEntitlementReader } from '@aramo/identity';
+// D-7(b) (LOCKED) R-3 + D-4 — PO ruling 2026-12-15 (replaces typed divergence SU-DV-1): the tenant's `sign`
+// capability comes from org-service's GET /internal/org/tenants/capabilities (caller sign, never cached, fail
+// closed: an unreadable answer refuses the call), not from an in-process read of the entitlement store.
+import { ORG_TENANT_CAPABILITIES, type OrgTenantCapabilitiesReader } from '@aramo/org-connections';
 
 import {
   SIGN_ACCESS_TOKEN_TTL_SECONDS,
@@ -90,7 +93,7 @@ export class SignTokenService {
   constructor(
     private readonly repo: SignIntegrationRepository,
     private readonly jwt: JwtAuthGuard,
-    private readonly entitlements: TenantEntitlementReader,
+    @Inject(ORG_TENANT_CAPABILITIES) private readonly plans: OrgTenantCapabilitiesReader,
     private readonly webhooks: SignWebhookRepository,
     private readonly envelopes: EsignRepository,
     private readonly userGrants: SignUserGrantTokenService,
@@ -330,7 +333,7 @@ export class SignTokenService {
   }
 
   private async assertEntitled(tenant_id: string, requestId: string): Promise<void> {
-    const caps = await this.entitlements.getCapabilities(tenant_id);
+    const caps = await this.plans.capabilities(tenant_id, requestId);
     if (!caps.has('sign')) throw refuse('INSUFFICIENT_PERMISSIONS', 403, 'tenant_not_entitled', requestId, 'Aramo Sign is not part of this organization’s plan');
   }
 
@@ -340,7 +343,7 @@ export class SignTokenService {
     const existing = await this.repo.findInstallation(tenant_id, application_id);
     if (existing !== null) return { ...existing, role_mappings: [] };
     const needs = FIRST_PARTY_ELIGIBILITY[key] ?? ['sign'];
-    const caps = await this.entitlements.getCapabilities(tenant_id);
+    const caps: ReadonlySet<string> = await this.plans.capabilities(tenant_id, requestId);
     if (!needs.every((c) => caps.has(c))) {
       throw refuse('INSUFFICIENT_PERMISSIONS', 403, 'installation_not_eligible', requestId, 'This application is not available for this organization');
     }

@@ -1,7 +1,7 @@
 import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post, Query, UseFilters } from '@nestjs/common';
 import { AramoError, AramoExceptionFilter, RequestId } from '@aramo/common';
 import { AuthContext, type AuthContextType } from '@aramo/auth';
-import { ESIGN_SCOPE, EsignSenderBoundary } from '@aramo/identity';
+import { ESIGN_SCOPE, EsignSenderBoundary } from '@aramo/identity-contracts';
 import { SignUserGrantRepository } from '@aramo/sign';
 
 import { toHttp } from '../esign-http.controller.js';

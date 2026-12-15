@@ -25,6 +25,7 @@ import { AppModule } from '../app.module.js';
 
 import { ConfigurableTestResolver } from './support/test-auth-harness.js';
 import { ensureWriteFreezeTenant } from './write-freeze-tenant.js';
+import { withAtsOrgContractFake } from './support/org-contract-fake.js';
 
 // RN-1 Requisition Enterprise Notes (+ RN-1-A1 ActivityNoteEvent ledger) —
 // end-to-end runtime proofs against real Postgres 17. Skipped unless
@@ -208,7 +209,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         [LEGACY_ID, TENANT, REQ_SUBJECT],
       );
       for (const p of MIGRATIONS_POST_EXTENSION) await db.query(readFileSync(p, 'utf8'));
-      await ensureWriteFreezeTenant((s) => db.query(s), TENANT);
+      await ensureWriteFreezeTenant(TENANT);
       await db.query(
         `INSERT INTO entitlement."TenantEntitlement" (tenant_id, capability, granted_source)
          VALUES ($1::uuid, 'ats', 'PROVISIONING') ON CONFLICT (tenant_id, capability) DO NOTHING`,
@@ -229,7 +230,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       process.env['AUTH_PUBLIC_KEY'] = pem;
       process.env['MAILER_PROVIDER'] = 'stub';
 
-      module = await Test.createTestingModule({ imports: [AppModule] })
+      module = await withAtsOrgContractFake(Test.createTestingModule({ imports: [AppModule] }))
         .overrideProvider(EFFECTIVE_AUTHORIZATION_RESOLVER)
         .useValue(__authzTestResolver)
         .compile();
@@ -308,13 +309,13 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
 
       const evs = await events(id);
       expect(evs).toHaveLength(1);
-      expect(evs[0].event_type).toBe('CREATED');
-      expect(evs[0].actor_user_id).toBe(AUTHOR); // AC-12 server-derived actor
-      expect(evs[0].tenant_id).toBe(TENANT); // AC-12 trusted-context tenant
+      expect(evs[0]!.event_type).toBe('CREATED');
+      expect(evs[0]!.actor_user_id).toBe(AUTHOR); // AC-12 server-derived actor
+      expect(evs[0]!.tenant_id).toBe(TENANT); // AC-12 trusted-context tenant
       // AC-12 no-content: the event row carries no substring of the note body.
       expect(JSON.stringify(evs[0])).not.toContain('private detail alpha');
       // metadata carries only IDs/enums/booleans (allowed non-content).
-      expect(Object.keys(evs[0].metadata as object).sort()).toEqual([
+      expect(Object.keys(evs[0]!.metadata as object).sort()).toEqual([
         'category',
         'is_pinned',
         'visibility',
@@ -328,8 +329,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       const id = res.body['id'] as string;
       const evs = await events(id);
       expect(evs).toHaveLength(1);
-      expect(evs[0].event_type).toBe('CREATED');
-      expect((evs[0].metadata as { is_pinned: boolean }).is_pinned).toBe(true);
+      expect(evs[0]!.event_type).toBe('CREATED');
+      expect((evs[0]!.metadata as { is_pinned: boolean }).is_pinned).toBe(true);
       expect((await noteRow(id))?.is_pinned).toBe(true);
     });
 

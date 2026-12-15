@@ -94,7 +94,7 @@ function authorityA(): SearchAuthorityContext {
     tenant_id: TENANT_A,
     scopes: ['requisition:search'],
     visibility: {
-      actor_user_id: ACTOR,
+      tenant_id: TENANT_A, actor_user_id: ACTOR,
       see_all_company: false,
       see_all_requisition: false,
       visible_client_ids: new Set([COMPANY_VISIBLE]),

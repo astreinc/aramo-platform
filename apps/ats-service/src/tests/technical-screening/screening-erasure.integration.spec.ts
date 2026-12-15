@@ -9,6 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { fakeSignErasure } from '../helpers/fake-sign-erasure.js';
 import { TalentErasureService, type ErasureObjectStore, type PgExec } from '../../talent-identity/talent-erasure.service.js';
+import { fakeTenantLegalHolds } from '../helpers/fake-tenant-legal-holds.js';
 
 // TIP-E2E INC-3 A1-8 (ARAMO-TIP-E2E-INC-3-A1-v1.0-LOCKED Part H, §B.8) — erasure of
 // SCREENING-LINKED data against real Postgres 17 (every repo migration applied):
@@ -55,7 +56,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
     let container: StartedPostgreSqlContainer;
     let db: Client;
     let pg: PgExec;
-    const erasure = new TalentErasureService(fakeSignErasure());
+    const erasure = new TalentErasureService(fakeSignErasure(), fakeTenantLegalHolds());
     const s3: string[] = [];
     const s3Delete: ErasureObjectStore = {
       purge: async (key) => {

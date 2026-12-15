@@ -1,18 +1,9 @@
-import { Injectable, Logger } from '@nestjs/common';
-import {
-  AuthorizationVersionService,
-  IdentityAuditService,
-  IdentityService,
-  RoleService,
-  TenantEntitlementReader,
-  TenantService,
-  consumerAllowedForTenantKind,
-  requiredCapabilityForConsumer,
-  SYSTEM_SERVICE_ACCOUNT_ID,
-  TENANT_ACTIVATING_OWNER_ROLE_KEYS,
-  IdentityProviderPolicyService,
-  normalizeIdp,
-} from '@aramo/identity';
+import { randomUUID } from 'node:crypto';
+
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import { normalizeIdp } from '@aramo/identity-contracts';
+import { consumerAllowedForTenantKind, requiredCapabilityForConsumer } from '@aramo/identity-contracts';
+import { ORG_SIGN_IN_DIRECTORY, type OrgSignInDirectory, type OrgSignInUserV1 } from '@aramo/org-connections';
 import {
   allowUnboundHost,
   evaluateHostBinding,
@@ -24,18 +15,26 @@ import {
   type ResolveSessionResult,
 } from '@aramo/auth-core';
 
+import { SIGN_IN_LINK_STORE, type SignInLinkStore } from './sign-in-link-store.adapter.js';
+
 // M-A8 §2.4 — the Sign permission namespace (ESIGN_SCOPE keys all start with it).
 const SIGN_SCOPE_PREFIX = 'sign:';
 
-type AuditEventType =Parameters<IdentityAuditService['writeGlobalEvent']>[0]['event_type'];
+const requestIdOf = (): string => `auth-sign-in-${randomUUID()}`;
 
 // Auth-Decoupling PR-4 (ADR-0021 §2) — the Aramo-side adapter implementing auth's
 // PrincipalDirectory. It performs the FULL identity→session resolution the
 // SessionOrchestrator used to do inline (R-P4-1): reconcile-by-sub, reconcile-by-
 // verified-email + sub-link, membership activation, tenant selection, status
-// gating, site stamping, scope resolution. This is the ONLY code that imports
-// IdentityService / TenantService / RoleService (+ IdentityAuditService for the
-// internal linked event); the orchestrators no longer do (the §3.4 proof).
+// gating, site stamping, scope resolution; the orchestrators never see users or
+// tenants (the §3.4 proof).
+//
+// Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-2 — every organization fact (the user,
+// its tenants, the product entitlement, the scopes, the current authorization version, the provider policy)
+// and every organization change (membership activation, the owner's first-session tenant activation, the
+// linked audit event) goes through org-service's sign-in contracts (ORG_SIGN_IN_DIRECTORY, signed
+// aramo-org-s2s-v2 as `auth`, fail closed). The sign-in LINK data is auth-service's own (SIGN_IN_LINK_STORE);
+// org-service never reads it and is told only the facts its provider rule needs. Same order, same outcomes.
 //
 // §2.4 INVARIANTS reproduced EXACTLY (behaviour preservation, R-P4-3):
 //  (1) activation runs AFTER reconcile/link, BEFORE tenant resolution — a just-
@@ -55,7 +54,7 @@ type AuditEventType =Parameters<IdentityAuditService['writeGlobalEvent']>[0]['ev
 // resolved | denied — a defensive multi-tenant read (unreachable against the
 // IC-1 PR-3 database) is `denied tenant_resolution_ambiguous`, never a chooser;
 // and the HOST BINDING check (F-5) runs AFTER tenant selection and BEFORE the
-// status gate, comparing selectedTenant.id (F-2 — equal to User.tenant_id by the
+// status gate, comparing selectedTenant.tenant_id (F-2 — equal to User.tenant_id by the
 // PR-3 composite FK) with the host context sealed at login. Under
 // AUTH_HOST_TENANT_BINDING=log (default) a failure is logged and the outcome is
 // unchanged; under enforce it is denied and no session is minted.
@@ -64,61 +63,55 @@ export class IdentityPrincipalDirectoryAdapter implements PrincipalDirectory {
   private readonly logger = new Logger(IdentityPrincipalDirectoryAdapter.name);
 
   constructor(
-    private readonly identity: IdentityService,
-    private readonly tenant: TenantService,
-    private readonly role: RoleService,
-    private readonly audit: IdentityAuditService,
-    // HF-AUTH-1 — the current authorization revision to stamp into the compact
-    // token (login + refresh mint paths).
-    private readonly authzVersions: AuthorizationVersionService,
-    // IC-2 PR-6 — live product-entitlement read for the consumer→capability gate.
-    private readonly entitlements: TenantEntitlementReader,
-    // AUTH-SIGNIN-1 R1/R2 — provider policy (pin cohort, no cross-provider merge).
-    private readonly idpPolicy: IdentityProviderPolicyService,
+    @Inject(ORG_SIGN_IN_DIRECTORY) private readonly org: OrgSignInDirectory,
+    @Inject(SIGN_IN_LINK_STORE) private readonly links: SignInLinkStore,
   ) {}
 
   // IC-2 PR-6 (IC-0 §F.2 rule 3) — a consumer credential is minted or
   // re-minted ONLY when the tenant holds the consumer's product capability:
   // recruiter/ingestion → `ats`, esign → `sign`, platform → exempt (sentinel),
   // portal/unknown → unsupported on this path. Re-proven at EVERY mint and
-  // refresh from the entitlement store (never from the token), so a removed
-  // entitlement cannot be resurrected by refresh. A valid identity is not
-  // evidence of product entitlement. Fail closed on an unreadable store.
+  // refresh from the LIVE entitlement store (never from the token) — D-7(b) R-2:
+  // org-service's mint read applies it first and answers scopes only when
+  // entitled (an unreadable store is not_entitled: fail closed).
   //
   // A PERSONAL tenant never holds the organization (`org`) credential
-  // (consumerAllowedForTenantKind), refused here before any entitlement read.
-  private async assertConsumerEntitled(
+  // (consumerAllowedForTenantKind), refused here before anything is read.
+  private async mintContext(
     consumer: string | undefined,
     tenant_id: string,
     tenant_kind: string,
-  ): Promise<{ ok: true } | { ok: false; reason: 'consumer_not_entitled' | 'consumer_not_supported' }> {
+    user_id: string,
+  ): Promise<
+    | { ok: true; scopes: string[]; site_id: string | null; authz_version: number }
+    | { ok: false; reason: 'consumer_not_entitled' | 'consumer_not_supported' }
+  > {
     if (!consumerAllowedForTenantKind(consumer, tenant_kind)) return { ok: false, reason: 'consumer_not_entitled' };
-    const requirement = requiredCapabilityForConsumer(consumer);
-    if (requirement.kind === 'exempt') return { ok: true };
-    if (requirement.kind === 'unsupported') return { ok: false, reason: 'consumer_not_supported' };
-    let capabilities: ReadonlySet<string>;
-    try {
-      capabilities = await this.entitlements.getCapabilities(tenant_id);
-    } catch (err) {
-      this.logger.warn(`entitlement read failed (fail closed): ${(err as Error).message}`);
-      return { ok: false, reason: 'consumer_not_entitled' };
-    }
-    return capabilities.has(requirement.capability)
-      ? { ok: true }
-      : { ok: false, reason: 'consumer_not_entitled' };
+    // No consumer (or the passwordless portal) holds no product capability on this path: refused before any read.
+    if (requiredCapabilityForConsumer(consumer).kind === 'unsupported' || consumer === undefined) return { ok: false, reason: 'consumer_not_supported' };
+    const m = await this.org.mint({ tenant_id, user_id, consumer });
+    if (m === null) throw new Error('sign-in mint: no membership of the principal in the selected tenant');
+    if (m.status !== 'ok') return { ok: false, reason: m.status === 'not_supported' ? 'consumer_not_supported' : 'consumer_not_entitled' };
+    return { ok: true, scopes: m.scopes, site_id: m.site_id, authz_version: m.authz_version };
+  }
+
+  /** AUTH-SIGNIN-1 R1/R2 — org-service's one provider rule, told auth-service's link facts. */
+  private async idpDecision(args: { user_id: string; tenant_id: string | null; idp: string | null; linking: boolean }) {
+    const [recorded_idps, has_unrecorded_link] = await Promise.all([this.links.recordedIdps(args.user_id), this.links.hasUnrecordedLink(args.user_id)]);
+    return this.org.idpPolicy({ ...args, recorded_idps, has_unrecorded_link, request_id: requestIdOf() });
   }
 
   // W2 C1 re-established proof (PO-approved 2026-11-03): a returning sign-in whose token carries a
   // verified email equal to the account email records the link's provider when the link has none
   // (pre-R2 legacy). Single resolved provider only; best-effort, never refuses a sign-in.
-  private async recordReturningLinkIdp(input: ResolveSessionInput, user: { id: string; email?: string | null }): Promise<void> {
+  private async recordReturningLinkIdp(input: ResolveSessionInput, user: OrgSignInUserV1): Promise<void> {
     try {
       const idp = normalizeIdp(input.idp ?? null);
       // Apple Go-Live R-1 — any single resolved provider (google | microsoft | apple).
       if (idp === null || idp === 'ambiguous') return;
       if (typeof user.email !== 'string' || typeof input.verified_email !== 'string') return;
       if (input.verified_email.trim().toLowerCase() !== user.email.trim().toLowerCase()) return;
-      const recorded = await this.idpPolicy.recordReturningLinkIdp({ user_id: user.id, provider: input.provider, provider_subject: input.provider_subject, idp });
+      const recorded = await this.links.recordReturningLinkIdp({ user_id: user.user_id, provider: input.provider, provider_subject: input.provider_subject, idp });
       if (recorded) this.logger.log(JSON.stringify({ event: 'auth.idp_recorded', stage: 'session', idp }));
     } catch (err) {
       this.logger.warn(`returning-link provider record failed (non-blocking): ${(err as Error).message}`);
@@ -126,11 +119,14 @@ export class IdentityPrincipalDirectoryAdapter implements PrincipalDirectory {
   }
 
   async resolveSession(input: ResolveSessionInput): Promise<ResolveSessionResult> {
-    // Reconcile by federated sub; on miss, reconcile-by-verified-email.
-    let user = await this.identity.resolveUser({
-      provider: input.provider,
-      provider_subject: input.provider_subject,
-    });
+    // Reconcile by federated sub (auth-service's own link); on miss, reconcile-by-verified-email.
+    // D-7(b) R-2: the link names a user_id; the user is org-service's (no cross-schema FK — a link whose
+    // user org-service no longer has is refused, never re-linked by email).
+    const linkedUserId = await this.links.userIdBySubject({ provider: input.provider, provider_subject: input.provider_subject });
+    let user: OrgSignInUserV1 | null = linkedUserId === null ? null : await this.org.userById(linkedUserId);
+    if (linkedUserId !== null && user === null) {
+      return { kind: 'denied', reason: 'user_not_provisioned' };
+    }
     // AUTH-SIGNIN-1 — set once the provider policy has run for this sign-in.
     let idpChecked = false;
     if (user === null) {
@@ -138,7 +134,7 @@ export class IdentityPrincipalDirectoryAdapter implements PrincipalDirectory {
       // — to an EXISTING identity, then LINK the federated sub. NO open JIT
       // (invariant 4): a non-matching email denies and creates nothing.
       const normalizedEmail = input.verified_email.trim().toLowerCase();
-      const existing = await this.identity.findUserByEmail(normalizedEmail);
+      const existing = await this.org.userByEmail(normalizedEmail);
       if (existing === null) {
         return { kind: 'denied', reason: 'user_not_provisioned' };
       }
@@ -148,7 +144,7 @@ export class IdentityPrincipalDirectoryAdapter implements PrincipalDirectory {
       // provider; its owner's first federation sets the pin exactly once.
       // (The policy reads the user's single membership tenant itself, so the
       // load-bearing link → activate → tenants order below is unchanged.)
-      const decision = await this.idpPolicy.evaluate({ user_id: existing.id, idp: input.idp ?? null, linking: true });
+      const decision = await this.idpDecision({ user_id: existing.user_id, tenant_id: null, idp: input.idp ?? null, linking: true });
       if (!decision.ok) {
         this.logger.warn(JSON.stringify({ event: 'auth.idp_policy', stage: 'link', outcome: decision.reason, idp: input.idp ?? null }));
         return { kind: 'denied', reason: decision.reason };
@@ -158,23 +154,19 @@ export class IdentityPrincipalDirectoryAdapter implements PrincipalDirectory {
       // Account-takeover guard (invariant 3): reached ONLY on a by-sub MISS, so
       // the (provider, sub) row is absent and only the upsert create branch runs
       // — the link is created, never moved.
-      const link = await this.identity.linkExternalIdentity({
-        user_id: existing.id,
+      const link = await this.links.link({
+        user_id: existing.user_id,
         provider: input.provider,
         provider_subject: input.provider_subject,
         email_snapshot: input.verified_email,
       });
       const linkIdp = normalizeIdp(input.idp ?? null);
       // Apple Go-Live R-1 — `apple` links are recorded like Google / Microsoft.
-      if (linkIdp !== null && linkIdp !== 'ambiguous') await this.idpPolicy.recordLinkIdp(link.id, linkIdp);
+      if (linkIdp !== null && linkIdp !== 'ambiguous') await this.links.recordLinkIdp(link.id, linkIdp);
       // Canonical linked audit — INSIDE the adapter (§2.3): internal to resolution,
-      // best-effort (the underlying writeGlobalEvent swallows failures).
-      await this.audit.writeGlobalEvent({
-        event_type: 'identity.external_identity.linked' as AuditEventType,
-        actor_type: 'user',
-        actor_id: existing.id,
-        subject_id: existing.id,
-        payload: {
+      // best-effort (a failure is logged, never fails the sign-in). D-7(b) R-2: recorded by org-service
+      // (audit-events, allowlist version 2, global event).
+      await this.recordLinkedAudit(existing.user_id, {
           provider: input.provider,
           provider_subject: input.provider_subject,
           reason: 'reconcile_by_verified_email',
@@ -182,7 +174,6 @@ export class IdentityPrincipalDirectoryAdapter implements PrincipalDirectory {
           // established the tenant's provider pin (Sign signup cohort).
           idp: input.idp ?? null,
           ...(pinnedNow ? { idp_pinned: true } : {}),
-        },
       });
       user = existing;
     }
@@ -199,14 +190,14 @@ export class IdentityPrincipalDirectoryAdapter implements PrincipalDirectory {
     // BEFORE tenant resolution; best-effort (an activation write must not break an
     // otherwise-valid sign-in).
     try {
-      await this.identity.activateAcceptedMembershipsOnSession({ user_id: user.id });
+      await this.org.activateAccepted({ user_id: user.user_id, request_id: requestIdOf() });
     } catch (err) {
       this.logger.warn(
         `accepted-membership activation failed (non-blocking): ${(err as Error).message}`,
       );
     }
 
-    const tenants = await this.tenant.getTenantsByUser({ user_id: user.id });
+    const tenants = (await this.org.tenantsOfUser(user.user_id)).tenants;
     if (tenants.length === 0) {
       return { kind: 'denied', reason: 'no_active_tenant' };
     }
@@ -221,7 +212,7 @@ export class IdentityPrincipalDirectoryAdapter implements PrincipalDirectory {
     // come from its pinned provider (a returning user resolves by sub, so the
     // link-time check above did not run).
     if (!idpChecked) {
-      const decision = await this.idpPolicy.evaluate({ user_id: user.id, tenant_id: selectedTenant.id, idp: input.idp ?? null, linking: false });
+      const decision = await this.idpDecision({ user_id: user.user_id, tenant_id: selectedTenant.tenant_id, idp: input.idp ?? null, linking: false });
       if (!decision.ok) {
         this.logger.warn(JSON.stringify({ event: 'auth.idp_policy', stage: 'session', outcome: decision.reason, idp: input.idp ?? null }));
         return { kind: 'denied', reason: decision.reason };
@@ -243,7 +234,7 @@ export class IdentityPrincipalDirectoryAdapter implements PrincipalDirectory {
             host_class: input.host_class,
             context_id: input.context_id,
             consumer: input.consumer,
-            resolved_context_id: selectedTenant.id,
+            resolved_context_id: selectedTenant.tenant_id,
             allow_unbound: allowUnboundHost(),
           });
     if (!binding.ok) {
@@ -281,21 +272,13 @@ export class IdentityPrincipalDirectoryAdapter implements PrincipalDirectory {
 
     // IC-2 PR-6 (rule 3) — product capability gate AFTER the status gate, BEFORE
     // any scope resolution: no session for a product the tenant is not entitled to.
-    const entitled = await this.assertConsumerEntitled(input.consumer, selectedTenant.id, selectedTenant.kind);
-    if (!entitled.ok) {
-      return { kind: 'denied', reason: entitled.reason };
+    // Then the site-stamped scopes and HF-AUTH-1's current authorization revision to
+    // stamp into the compact token (one org-service mint read, in that order).
+    const minted = await this.mintContext(input.consumer, selectedTenant.tenant_id, selectedTenant.kind, user.user_id);
+    if (!minted.ok) {
+      return { kind: 'denied', reason: minted.reason };
     }
-
-    const { scopes, site_id } = await this.resolveScopesInternal({
-      user_id: user.id,
-      tenant_id: selectedTenant.id,
-      consumer: input.consumer,
-    });
-    // HF-AUTH-1 — the authorization revision to stamp into the compact token.
-    const authz_version = await this.authzVersions.getCurrentVersion({
-      tenant_id: selectedTenant.id,
-      principal_id: user.id,
-    });
+    const { scopes, site_id, authz_version } = minted;
 
     // IC-4 PR-9 / IC-0 J-9 (Platform-Console Inc-2 PR-1 Amendment Inc-2-PR-1-A1)
     // — OWNER FIRST-SESSION ACTIVATION. A Pattern-A owner (Cognito-invited at
@@ -310,37 +293,37 @@ export class IdentityPrincipalDirectoryAdapter implements PrincipalDirectory {
     // gate already allows PROVISIONED. Nothing here widens scopes or changes
     // the minted session.
     if (input.consumer !== 'platform' && selectedTenant.status === 'PROVISIONED') {
-      await this.activateOnOwnerFirstSession({ user_id: user.id, tenant_id: selectedTenant.id });
+      await this.activateOnOwnerFirstSession({ user_id: user.user_id, tenant_id: selectedTenant.tenant_id });
     }
 
     return {
       kind: 'resolved',
-      principal_id: user.id,
-      context_id: selectedTenant.id,
+      principal_id: user.user_id,
+      context_id: selectedTenant.tenant_id,
       scopes,
       authz_version,
       ...(site_id !== null ? { claims: { site_id } } : {}),
     };
   }
 
+  // D-7(b) R-2 — org-service checks the owner role itself (tenants/status/transition, caller policy v1: auth may
+  // only take a PROVISIONED tenant ACTIVE on owner_first_session, system actor); a member without the
+  // activating owner role is refused there and nothing changes, exactly as before.
   private async activateOnOwnerFirstSession(args: { user_id: string; tenant_id: string }): Promise<void> {
     try {
-      const membership = await this.identity.findMembership(args);
-      if (membership === null) return;
-      const roleKeys = await this.identity.findRoleKeysForMembership(membership.id);
-      if (!roleKeys.some((k) => TENANT_ACTIVATING_OWNER_ROLE_KEYS.includes(k))) return;
-      await this.tenant.transitionTenantStatus({
-        tenant_id: args.tenant_id,
-        to: 'ACTIVE',
-        actor_id: SYSTEM_SERVICE_ACCOUNT_ID,
-        actor_type: 'system',
-        source: 'owner_first_session',
-        related: { membershipId: membership.id, userId: args.user_id },
-      });
+      await this.org.transitionTenantStatus({ tenant_id: args.tenant_id, user_id: args.user_id, to: 'ACTIVE', source: 'owner_first_session', request_id: requestIdOf() });
     } catch (err) {
       this.logger.warn(
-        `owner first-session activation failed (non-blocking; tenant stays PROVISIONED, mint-gate allows it): ${(err as Error).message}`,
+        `owner first-session activation failed or not allowed (non-blocking; tenant stays PROVISIONED, mint-gate allows it): ${(err as Error).message}`,
       );
+    }
+  }
+
+  private async recordLinkedAudit(user_id: string, payload: Record<string, unknown>): Promise<void> {
+    try {
+      await this.org.recordAudit({ tenant_id: null, actor_type: 'user', actor_id: user_id, event_type: 'identity.external_identity.linked', subject_id: user_id, event_payload: payload });
+    } catch (err) {
+      this.logger.warn(`linked audit failed (non-blocking): ${(err as Error).message}`);
     }
   }
 
@@ -354,12 +337,12 @@ export class IdentityPrincipalDirectoryAdapter implements PrincipalDirectory {
     //      stored token can never re-mint a tenant the principal does not own;
     //  (3) the tenant status gate (SUSPENDED/CLOSED deny; `platform` exempt),
     //      the same gate resolveSession applies.
-    const user = await this.identity.findUserById(input.principal_id);
+    const user = await this.org.userById(input.principal_id);
     if (user === null || user.is_active === false) {
       return { kind: 'denied', reason: 'user_inactive' };
     }
-    const tenants = await this.tenant.getTenantsByUser({ user_id: input.principal_id });
-    const stored = tenants.find((t) => t.id === input.context_id);
+    const tenants = (await this.org.tenantsOfUser(input.principal_id)).tenants;
+    const stored = tenants.find((t) => t.tenant_id === input.context_id);
     if (stored === undefined) {
       return { kind: 'denied', reason: 'membership_inactive' };
     }
@@ -374,16 +357,12 @@ export class IdentityPrincipalDirectoryAdapter implements PrincipalDirectory {
 
     // IC-2 PR-6 (rule 3) — the consumer's product capability is re-proven at
     // every refresh; a refresh cannot resurrect a revoked product capability.
-    const entitled = await this.assertConsumerEntitled(input.consumer, input.context_id, stored.kind);
-    if (!entitled.ok) {
-      return { kind: 'denied', reason: entitled.reason };
+    // Then the scopes and the current authorization revision (one org-service mint read).
+    const minted = await this.mintContext(input.consumer, input.context_id, stored.kind, input.principal_id);
+    if (!minted.ok) {
+      return { kind: 'denied', reason: minted.reason };
     }
-
-    const { scopes, site_id } = await this.resolveScopesInternal({
-      user_id: input.principal_id,
-      tenant_id: input.context_id,
-      consumer: input.consumer,
-    });
+    const { scopes, site_id, authz_version } = minted;
     // Aramo-Sign-Mobile-Amendment-M-A8 §2.4 — defence in depth: a `sign` session
     // (browser `sign` and native `sign_native` refresh both re-mint as consumer
     // `sign`) is re-minted only while the principal still holds Sign authority in
@@ -395,54 +374,11 @@ export class IdentityPrincipalDirectoryAdapter implements PrincipalDirectory {
     if (input.consumer === 'sign' && !scopes.some((s) => s.startsWith(SIGN_SCOPE_PREFIX))) {
       return { kind: 'denied', reason: 'sign_access_removed' };
     }
-    // HF-AUTH-1 — re-resolve the current authorization revision for the compact
-    // re-mint (refresh path).
-    const authz_version = await this.authzVersions.getCurrentVersion({
-      tenant_id: input.context_id,
-      principal_id: input.principal_id,
-    });
     return {
       kind: 'resolved',
       scopes,
       authz_version,
       ...(site_id !== null ? { claims: { site_id } } : {}),
     };
-  }
-
-  // Invariant 6: site-stamp scope selection, shared by resolveSession and
-  // resolveScopes. site_id === null → tenant-wide (byte-identical to the pre-port
-  // tenant-wide path); otherwise → site-scoped (tenant-wide ∪ site-X).
-  //
-  // Sign Feature-Parity §1.21 — a `sign` consumer additionally holds its custom Sign role
-  // scopes in this tenant (same site rule), so a member whose Sign access comes only from a
-  // custom role mints and refreshes a Sign session (and loses it when the role is removed:
-  // the refresh check below reads this same set). Every other consumer is unchanged.
-  private async resolveScopesInternal(args: {
-    user_id: string;
-    tenant_id: string;
-    consumer?: string;
-  }): Promise<{ scopes: string[]; site_id: string | null }> {
-    const site_id = await this.role.findActiveMembershipSite({
-      user_id: args.user_id,
-      tenant_id: args.tenant_id,
-    });
-    const scopes =
-      site_id === null
-        ? await this.role.getScopesByUserAndTenant({
-            user_id: args.user_id,
-            tenant_id: args.tenant_id,
-          })
-        : await this.role.getScopesByUserTenantAndSite({
-            user_id: args.user_id,
-            tenant_id: args.tenant_id,
-            site_id,
-          });
-    if (args.consumer !== 'sign') return { scopes, site_id };
-    const custom = await this.role.getSignCustomRoleScopes({
-      user_id: args.user_id,
-      tenant_id: args.tenant_id,
-      ...(site_id !== null ? { site_id } : {}),
-    });
-    return { scopes: [...new Set([...scopes, ...custom])], site_id };
   }
 }

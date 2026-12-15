@@ -2,7 +2,7 @@ import { AramoError } from '@aramo/common';
 import type { AuthContextType } from '@aramo/auth';
 import type { DocumentTemplateLibraryController, DocumentTemplatesController, TemplateLibraryItem, TemplatesRepository } from '@aramo/documents';
 import type { OrgTenantStatusReader } from '@aramo/documents-runtime';
-import type { RoleService } from '@aramo/identity';
+import type { OrgIdentityDirectory } from '@aramo/org-connections';
 
 // Aramo-TEMPLATE-PRODUCT-1 Implementation Directive v1.0 (LOCKED) §8.3 / §8.5 (R6, R6-M) — the
 // Documents side of the Aramo Sign template Studio and of "Use as it is", called ONLY by
@@ -15,8 +15,8 @@ import type { RoleService } from '@aramo/identity';
 // logic (adopt transform, preview gate, closed catalog, approval → selection, governance audit).
 //
 // The S2S request carries no session, so the authority is resolved HERE from the person's live
-// role grants in the tenant (RoleService — the canonical scope set of their active roles, the
-// same set the Org session is filtered from). It never widens a token:
+// role grants in the tenant (org-service's memberships contract — the canonical scope set of their
+// active roles, the same set the Org session is filtered from). It never widens a token:
 //   - the Studio (PERSONAL tenants only; a BUSINESS tenant manages templates in Org Home, 403):
 //     reads need document_template:author or :manage, edits :author, "Use this version" :manage
 //     (the Personal owner — tenant_owner — holds both);
@@ -43,10 +43,11 @@ export interface SignTemplateStudioDeps {
   tenantTemplates: DocumentTemplatesController;
   library: DocumentTemplateLibraryController;
   // Documents Amendment A3 (LOCKED) A3-9 / D-8 — tenant existence and kind from org-service's
-  // tenant-status contract (ORG_TENANT_STATUS_READER), never the identity Tenant table. `roles` is
-  // the D-7 authorization read (the person's live role grants), which stays.
+  // tenant-status contract (ORG_TENANT_STATUS_READER), never the identity Tenant table. D-7(b) R-3 / S2 —
+  // the person's live role grants come from org-service's memberships contract (role keys + the RBAC
+  // scope union, empty while the membership is inactive; no membership = no grants).
   tenants: Pick<OrgTenantStatusReader, 'read'>;
-  roles: RoleService;
+  roles: Pick<OrgIdentityDirectory, 'membership'>;
 }
 
 /** One Aramo default tagged `sign`, as the Sign gallery lists it. */
@@ -86,7 +87,8 @@ export class SignTemplateStudioService {
     if (input.personalOnly && tenant.kind !== 'PERSONAL') {
       throw refused(STUDIO_REFUSALS.organization, 'An organization adopts and edits its templates in Org Home', requestId);
     }
-    const held = new Set(await this.d.roles.getScopesByUserAndTenant({ user_id: input.actor_id, tenant_id: input.tenant_id }));
+    const membership = await this.d.roles.membership({ tenant_id: input.tenant_id, user_id: input.actor_id }, requestId);
+    const held = new Set(membership?.scopes ?? []);
     const author = held.has(TEMPLATE_AUTHOR_SCOPE);
     const manage = held.has(TEMPLATE_MANAGE_SCOPE);
     if (input.need === 'manage' && !manage) throw refused(STUDIO_REFUSALS.approve, 'Only an admin can approve a template', requestId);

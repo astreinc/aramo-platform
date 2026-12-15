@@ -263,7 +263,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
 
       // NEVER grades provider_verified: the voice-evidence reader grades it RECRUITER_ATTESTED.
       const facts = await voiceEvidence.readFacts(TENANT, ep.talent, ep.req);
-      const voice = facts.find((f) => f.channel === 'voice')!;
+      const voice = facts.find((f) => f.channel === 'voice') as { two_way_conversation: boolean; evidence_strength: string | null };
       expect(voice.two_way_conversation).toBe(true);
       expect(voice.evidence_strength).toBe('RECRUITER_ATTESTED');
     });
@@ -280,7 +280,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       const ep = await seedEpisode();
       await providerInteraction(ep);
       const facts = await voiceEvidence.readFacts(TENANT, ep.talent, ep.req);
-      expect(facts.find((f) => f.channel === 'voice')!.evidence_strength).toBe('PROVIDER_VERIFIED');
+      expect((facts.find((f) => f.channel === 'voice') as { evidence_strength: string | null }).evidence_strength).toBe('PROVIDER_VERIFIED');
     });
 
     // ---- R-7 INVERTED (v1.2 §7.1/§7.2): a provider two-way interaction never establishes

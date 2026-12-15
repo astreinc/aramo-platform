@@ -1,5 +1,5 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
-import { TenantRepository } from '@aramo/identity';
+import { ORG_IDENTITY_DIRECTORY, type OrgIdentityDirectory } from '@aramo/org-connections';
 
 // Type-only: the custom-roles gate imports SenderContextService, which imports this gate (no runtime cycle).
 import type { SignPlanFeatureReader } from '../custom-roles/sign-custom-roles.gate.js';
@@ -22,7 +22,8 @@ export function whatsappEntitlementOf(setting: boolean | null, tenantKind: strin
 @Injectable()
 export class SignWhatsappPlanGate {
   constructor(
-    private readonly tenants: TenantRepository,
+    // D-7(b) R-3 — the tenant kind comes from org-service's tenants/by-id contract (a failure: not entitled).
+    @Inject(ORG_IDENTITY_DIRECTORY) private readonly org: OrgIdentityDirectory,
     @Optional() @Inject(PLAN_FEATURE_READER_TOKEN) private readonly plans?: SignPlanFeatureReader,
   ) {}
 
@@ -30,7 +31,7 @@ export class SignWhatsappPlanGate {
     try {
       const setting = this.plans?.planFeatureSetting === undefined ? null : await this.plans.planFeatureSetting(tenant_id, SIGN_WHATSAPP_DELIVERY_FEATURE);
       if (setting !== null) return setting;
-      const tenant = await this.tenants.findById(tenant_id);
+      const tenant = await this.org.tenant({ tenant_id });
       return whatsappEntitlementOf(null, tenant?.kind ?? null);
     } catch {
       return false;

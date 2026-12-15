@@ -18,6 +18,7 @@ import { AppModule } from '../app.module.js';
 
 import { ConfigurableTestResolver } from './support/test-auth-harness.js';
 import { ensureWriteFreezeTenant } from './write-freeze-tenant.js';
+import { withAtsOrgContractFake } from './support/org-contract-fake.js';
 
 // HF-AUTH-1 — compact tokens carry no scopes; guard resolves via this resolver.
 const __authzTestResolver = new ConfigurableTestResolver();
@@ -127,8 +128,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       db = new Client({ connectionString: url });
       await db.connect();
       for (const p of MIGRATIONS) await db.query(readFileSync(p, 'utf8'));
-      await ensureWriteFreezeTenant((s) => db.query(s), TENANT_A);
-      await ensureWriteFreezeTenant((s) => db.query(s), TENANT_B);
+      await ensureWriteFreezeTenant(TENANT_A);
+      await ensureWriteFreezeTenant(TENANT_B);
       for (const t of [TENANT_A, TENANT_B]) {
         await db.query(
           `INSERT INTO entitlement."TenantEntitlement" (tenant_id, capability, granted_source) VALUES ($1::uuid, 'ats', 'PROVISIONING') ON CONFLICT (tenant_id, capability) DO NOTHING`,
@@ -200,7 +201,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       adminJwt = await signJwt(key, { sub: RECRUITER_MAPPED, tenant_id: TENANT_A, scopes: ADMIN_SCOPES });
       adminBJwt = await signJwt(key, { sub: RECRUITER_MAPPED, tenant_id: TENANT_B, scopes: ADMIN_SCOPES });
 
-      module = await Test.createTestingModule({ imports: [AppModule] })
+      module = await withAtsOrgContractFake(Test.createTestingModule({ imports: [AppModule] }))
         .overrideProvider(SECRETS_MANAGER_WRITER)
         .useValue(capturingSecretsWriter)
         
@@ -330,13 +331,13 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       // ONLY the ratified provider is surfaced — no excluded/non-ratified vendor.
       expect(body.items.map((i) => i.provider_key)).toEqual(['zoom_phone']);
       const zoom = body.items[0];
-      expect(zoom.configuration_state).toBe('configured');
-      expect(zoom.credential_configured).toBe(true);
-      expect(zoom.capabilities.voice.execution).toBe('available');
+      expect(zoom!.configuration_state).toBe('configured');
+      expect(zoom!.credential_configured).toBe(true);
+      expect(zoom!.capabilities.voice.execution).toBe('available');
       // SMS declared by the adapter but NOT executable in PR-1.
-      expect(zoom.capabilities.sms.supported).toBe(true);
-      expect(zoom.capabilities.sms.execution).toBe('not_available');
-      expect(zoom.recruiter_mapping_count).toBeGreaterThanOrEqual(1);
+      expect(zoom!.capabilities.sms.supported).toBe(true);
+      expect(zoom!.capabilities.sms.execution).toBe('not_available');
+      expect(zoom!.recruiter_mapping_count).toBeGreaterThanOrEqual(1);
     });
 
     it('providers (admin list): un-provisioned tenant → 200 not_configured (tolerant, NOT 409)', async () => {

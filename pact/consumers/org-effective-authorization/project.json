@@ -1,0 +1,27 @@
+{
+  "name": "org-effective-authorization-pact",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "pact/consumers/org-effective-authorization/src",
+  "projectType": "library",
+  "tags": ["pact-consumer"],
+  "targets": {
+    "lint": {
+      "executor": "@nx/eslint:lint",
+      "options": {
+        "lintFilePatterns": ["pact/consumers/org-effective-authorization/**/*.ts"]
+      }
+    },
+    "test": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "echo 'Pact contract tests are excluded from the aggregate test target. Run nx pact-test org-effective-authorization-pact (or invoke vitest directly) to execute them.'"
+      }
+    },
+    "pact-test": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "vitest run --passWithNoTests --root pact/consumers/org-effective-authorization"
+      }
+    }
+  }
+}

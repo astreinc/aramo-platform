@@ -19,7 +19,8 @@ import { AramoError, AramoExceptionFilter, type ErrorCode, RequestId } from '@ar
 import { AuthContext, type AuthContextType, JwtAuthGuard } from '@aramo/auth';
 import { RequireScopes, RolesGuard } from '@aramo/authorization';
 import { EntitlementGuard, RequireCapability } from '@aramo/entitlement';
-import { ESIGN_SCOPE, EsignSenderConsumerGuard, IdentityRepository, PersonalSignupRepository } from '@aramo/identity';
+import { ORG_IDENTITY_DIRECTORY, type OrgIdentityDirectory } from '@aramo/org-connections';
+import { ESIGN_SCOPE, EsignSenderConsumerGuard } from '@aramo/identity-contracts';
 import { DEFAULT_SIGN_BASE_URL, signBaseUrl } from '@aramo/sign';
 import {
   BILLING_GATEWAY_REGISTRY,
@@ -62,6 +63,7 @@ import {
 import { Inject } from '@nestjs/common';
 import type { Request } from 'express';
 
+import { activeRoleKeysOf } from '../org-directory/sign-org-directory.js';
 import { PersonalSendGate } from '../personal/personal-send.gate.js';
 import { type SignWebhookSource, logWebhookFailed, logWebhookRejected } from '../webhook-log.js';
 import { ESIGN_READ_SCOPE, SenderContextService } from '../sender/sender-context.service.js';
@@ -381,15 +383,15 @@ export class EsignBillingController {
     @Inject(BILLING_PROVIDER_PORT) private readonly billing: BillingProviderPort,
     private readonly owners: EsignOwnerActivationService,
     private readonly ctx: SenderContextService,
-    private readonly identity: IdentityRepository,
+    // D-7(b) R-3 — the caller's role keys and email, and the Sign seats in use, come from org-service's
+    // read contracts (memberships, users/by-id, tenants/seats).
+    @Inject(ORG_IDENTITY_DIRECTORY) private readonly org: OrgIdentityDirectory,
     // Personal Free v1.1 §4 — opens the FREE subscription lazily on account read.
     @Optional() private readonly personal?: PersonalSendGate,
     // CCP-C1 — the webhook inbox (SubscriptionModule provides it; unbound only in unit specs).
     @Optional() private readonly inbox?: BillingWebhookInboxService,
     // CCP-C7 — tenant self-service (SubscriptionModule provides it; unbound only in unit specs).
     @Optional() private readonly selfService?: SelfServiceBillingService,
-    // Sign Catalog v2 §4.3 — the declared signup residence (unbound ⇒ no residence ⇒ not US).
-    @Optional() private readonly signups?: PersonalSignupRepository,
     // Sign Feature Parity D-2 (A1) — metered usage (SubscriptionModule provides it; unbound only in unit specs).
     @Optional() private readonly usage?: MeteredUsageService,
     // M-A12 W1-G — in-app store billing (SubscriptionModule provides it; unbound only in unit specs).
@@ -434,9 +436,7 @@ export class EsignBillingController {
 
   /** O-3 — whether the caller is the organization owner or an admin (their live role keys in this tenant). */
   private async managesSeats(auth: AuthContextType): Promise<boolean> {
-    const membership = await this.identity.findMembership({ user_id: auth.sub, tenant_id: auth.tenant_id });
-    if (membership === null || !membership.is_active) return false;
-    const keys = await this.identity.findRoleKeysForMembership(membership.id);
+    const keys = await activeRoleKeysOf(this.org, auth.tenant_id, auth.sub);
     return keys.some((k) => SEAT_MANAGER_ROLE_KEYS.includes(k));
   }
 
@@ -445,16 +445,19 @@ export class EsignBillingController {
     const state = this.seats === undefined || kind !== 'BUSINESS' ? null : await this.seats.seatState(auth.tenant_id, SIGN_PRODUCT_KEY);
     if (state === null || state.price_unit !== 'SEAT' || state.purchased === null) return { seats: null, can_manage_seats: false };
     return {
-      seats: { purchased: state.purchased, used: await this.identity.countSignSeats(auth.tenant_id), pending_purchased: state.pending_purchased },
+      seats: { purchased: state.purchased, used: (await this.org.seats({ tenant_id: auth.tenant_id, product: 'sign' })).used, pending_purchased: state.pending_purchased },
       can_manage_seats: state.changeable && (await this.managesSeats(auth)),
     };
   }
 
-  /** M-A12 — the declared residence (ISO alpha-2) of a PERSONAL tenant's signup, or null. */
+  /**
+   * M-A12 — the declared residence (ISO alpha-2) of a PERSONAL tenant's signup, or null. D-7(b) R-3 — org-service's
+   * tenants/by-id `billing_country` (a PERSONAL tenant's is its declared residence); a failed read is null.
+   */
   private async residenceOf(tenant_id: string): Promise<string | null> {
-    if (this.signups === undefined) return null;
     try {
-      return (await this.signups.declaredResidenceOf(tenant_id)) ?? null;
+      const t = await this.org.tenant({ tenant_id });
+      return t === null || t.kind !== 'PERSONAL' ? null : (t.billing_country ?? null);
     } catch {
       return null;
     }
@@ -553,9 +556,9 @@ export class EsignBillingController {
 
   /** Sign Catalog v2 §4.3 — the tenant's declared Personal signup residence is the US (fail closed). */
   private async personalUsResident(tenant_id: string): Promise<boolean> {
-    if (this.signups === undefined) return false;
     try {
-      return (await this.signups.declaredResidenceOf(tenant_id)) === PERSONAL_PAID_RESIDENCE;
+      const t = await this.org.tenant({ tenant_id });
+      return t !== null && t.kind === 'PERSONAL' && t.billing_country === PERSONAL_PAID_RESIDENCE;
     } catch (e) {
       this.log.warn(`personal residence lookup failed for ${tenant_id}: ${e instanceof Error ? e.message : String(e)}`);
       return false;
@@ -873,7 +876,7 @@ export class EsignBillingController {
         // India Billing §2 — residents of a region selling Personal plans (the US, and India once ON).
         if (!(await this.callerRegion(auth.tenant_id, 'PERSONAL')).open) throw personalCountryRefusal(requestId);
       }
-      const user = await this.identity.findUserById(auth.sub);
+      const user = await this.org.user({ tenant_id: auth.tenant_id, user_id: auth.sub }, requestId);
       if (user?.email == null) throw new AramoError('VALIDATION_ERROR', 'Your account has no email address', 400, { requestId });
       const base = `${consoleBase()}${billingReturnPath(tenant.kind)}`;
       return this.lifecycle.startCheckout({
@@ -912,7 +915,7 @@ export class EsignBillingController {
         throw new AramoError('VALIDATION_ERROR', 'seats must be an integer from 1 to 1000', 400, { requestId, details: { reason: 'seats_invalid' } });
       }
       if (this.seats === undefined) throw seatHttpError(new SeatChangeRefusedError('seats_not_applicable'), requestId);
-      const used = await this.identity.countSignSeats(auth.tenant_id);
+      const used = (await this.org.seats({ tenant_id: auth.tenant_id, product: 'sign' }, requestId)).used;
       return this.seats.changeSeats({ tenant_id: auth.tenant_id, product_key: SIGN_PRODUCT_KEY, seats: body.seats, used });
     });
   }

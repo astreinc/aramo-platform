@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger, type OnApplicationBootstrap, type OnApplicationShutdown } from '@nestjs/common';
-import { IdentityRepository } from '@aramo/identity';
+import { ORG_IDENTITY_DIRECTORY, type OrgIdentityDirectory } from '@aramo/org-connections';
 import { MAILER_PORT, type MailerPort, loadMailerConfig } from '@aramo/mailer';
 import { DEFAULT_SIGN_BASE_URL, signBaseUrl } from '@aramo/sign';
 import {
@@ -10,6 +10,8 @@ import {
   type RenewalNoticeRecipientPort,
   type RenewalNoticeRunCounts,
 } from '@aramo/subscription';
+
+import { tenantOwnerEmail } from '../org-directory/sign-org-directory.js';
 
 // Aramo Sign Remaining-Work Consolidated Directive v1.0 (LOCKED, 32e5e3e1) A3 — the Aramo renewal
 // notice job: once an hour, an email to the subscribing owner of each open self-service Sign
@@ -36,17 +38,18 @@ export function signRenewalNoticeInterval(env: NodeJS.ProcessEnv = process.env):
  */
 @Injectable()
 export class SignRenewalNoticeRecipients implements RenewalNoticeRecipientPort {
-  constructor(private readonly identity: IdentityRepository) {}
+  // D-7(b) R-3 — the people come from org-service's read contracts (users/by-id, memberships, tenants/by-id).
+  constructor(@Inject(ORG_IDENTITY_DIRECTORY) private readonly org: OrgIdentityDirectory) {}
 
   async recipientFor(args: { tenant_id: string; activated_by: string | null; tenant_kind: string }): Promise<{ email: string } | null> {
     if (args.activated_by !== null) {
-      const user = await this.identity.findUserById(args.activated_by);
+      const user = await this.org.user({ tenant_id: args.tenant_id, user_id: args.activated_by });
       if (user !== null && user.is_active && user.deactivated_at === null) {
-        const member = await this.identity.findMembership({ user_id: user.id, tenant_id: args.tenant_id });
+        const member = await this.org.membership({ tenant_id: args.tenant_id, user_id: user.user_id });
         if (member !== null && member.is_active) return { email: user.email };
       }
     }
-    const owner = await this.identity.findTenantOwner(args.tenant_id);
+    const owner = await tenantOwnerEmail(this.org, args.tenant_id);
     return owner === null ? null : { email: owner.email };
   }
 }

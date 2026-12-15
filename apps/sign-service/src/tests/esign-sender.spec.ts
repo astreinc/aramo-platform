@@ -4,7 +4,7 @@ import { AramoError, AramoExceptionFilter } from '@aramo/common';
 import { JwtAuthGuard, type AuthContextType } from '@aramo/auth';
 import { REQUIRED_SCOPES_KEY, RolesGuard } from '@aramo/authorization';
 import { EntitlementGuard, REQUIRED_CAPABILITIES_KEY } from '@aramo/entitlement';
-import { EsignSenderConsumerGuard } from '@aramo/identity';
+import { EsignSenderConsumerGuard } from '@aramo/identity-contracts';
 import { SenderFieldPassthroughRefusedError } from '@aramo/sign';
 import { PDFDocument } from 'pdf-lib';
 import { describe, expect, it, vi } from 'vitest';
@@ -14,6 +14,7 @@ import { SenderContextService, personalWorkspaceLabel, tenantHostBase } from '..
 import { SenderEnvelopeService } from '../app/sender/sender-envelope.service.js';
 
 import { orgDisplayNamesFrom } from './helpers/org-display-names.js';
+import { orgDirectoryFrom } from './helpers/org-directory-from.js';
 
 // PX-1 — the authenticated sender zone. Guard metadata per route (the boundary
 // cannot be silently dropped or widened), the backend workspace + Personal rule
@@ -79,7 +80,7 @@ function contextService(kind: string, slug: string | null = 'astre') {
     findMembership: vi.fn(async () => ({ id: 'm1', is_active: true })),
     findRoleKeysForMembership: vi.fn(async () => ['sign_sender', 'tenant_admin']),
   };
-  return new SenderContextService(tenants as never, identity as never, orgDisplayNamesFrom(identity));
+  return new SenderContextService(orgDirectoryFrom(tenants, identity) as never, orgDisplayNamesFrom(identity));
 }
 
 describe('SenderContextService — workspace and Personal rule from the backend tenant kind', () => {
@@ -103,7 +104,7 @@ describe('SenderContextService — workspace and Personal rule from the backend 
 
   it('PERSONAL → the workspace is labelled with the owner\'s own name, never the stored handle (display only)', async () => {
     const svc = contextService('PERSONAL');
-    const tenants = (svc as unknown as { tenants: { findById: ReturnType<typeof vi.fn>; findOrganizationNameById: ReturnType<typeof vi.fn> } }).tenants;
+    const tenants = (svc as unknown as { org: { sources: { tenants: { findById: ReturnType<typeof vi.fn>; findOrganizationNameById: ReturnType<typeof vi.fn> } } } }).org.sources.tenants;
     tenants.findById.mockResolvedValue({ id: AUTH.tenant_id, name: 'Priya Nair (Personal 88df9551)', kind: 'PERSONAL', is_active: true, status: 'ACTIVE' });
     tenants.findOrganizationNameById.mockResolvedValue('Priya Nair (Personal 88df9551)');
     const view = await svc.context(AUTH, 'r');
@@ -127,7 +128,7 @@ describe('SenderContextService — workspace and Personal rule from the backend 
       findRoleKeysForMembership: vi.fn(async () => []),
     };
     const users = { displayName: vi.fn(async (_id: string, _requestId?: string) => 'Priya Nair') };
-    const view = await new SenderContextService(tenants as never, identity as never, users).context(AUTH, 'req-a39');
+    const view = await new SenderContextService(orgDirectoryFrom(tenants, identity) as never, users).context(AUTH, 'req-a39');
     expect(view.tenant.name).toBe('Priya Nair — Personal');
     expect(users.displayName).toHaveBeenCalledWith(AUTH.sub, 'req-a39');
   });
@@ -141,7 +142,7 @@ describe('SenderContextService — workspace and Personal rule from the backend 
     ['BUSINESS', ['sign_sender', 'tenant_admin'], false],
   ] as const)('%s with %j → personal_account_owner %s', async (kind, roles, owner) => {
     const svc = contextService(kind);
-    (svc as unknown as { identity: { findRoleKeysForMembership: ReturnType<typeof vi.fn> } }).identity.findRoleKeysForMembership.mockResolvedValue([...roles]);
+    (svc as unknown as { org: { sources: { identity: { findRoleKeysForMembership: ReturnType<typeof vi.fn> } } } }).org.sources.identity.findRoleKeysForMembership.mockResolvedValue([...roles]);
     expect((await svc.context(AUTH, 'r')).personal_account_owner).toBe(owner);
   });
 
@@ -180,7 +181,7 @@ function envelopeService(kind = 'BUSINESS') {
   const storage = { putOwnedSource: vi.fn() };
   const sources = { getSourcePdf: vi.fn() };
   const storageGate = { reserveUpload: vi.fn(async () => undefined), release: vi.fn(async () => undefined) };
-  const svc = new SenderEnvelopeService(repo as never, provider as never, ctx, identity as never, storage as never, sources as never, storageGate as never);
+  const svc = new SenderEnvelopeService(repo as never, provider as never, ctx, orgDirectoryFrom(undefined, identity) as never, storage as never, sources as never, storageGate as never);
   return { svc, repo, provider, sources };
 }
 
@@ -530,7 +531,7 @@ describe('SenderEnvelopeService.list — Agreements row facts (LIST-MODEL-1)', (
       verificationFailedIds: vi.fn(async () => new Set<string>()),
       pausedIds: vi.fn(async () => new Set(['e1'])),
     });
-    (svc as unknown as { identity: { findUserById: unknown } }).identity.findUserById = vi.fn(async () => ({ id: AUTH.sub, email: 'p@astre.test', display_name: 'Priya Nair' }));
+    (svc as unknown as { org: { sources: { identity: { findUserById: unknown } } } }).org.sources.identity.findUserById = vi.fn(async () => ({ id: AUTH.sub, email: 'p@astre.test', display_name: 'Priya Nair' }));
     const internal = (await svc.list(AUTH, { tab: 'all' }, 'r', { limit: 5000, facts: true })) as { items: Array<Record<string, unknown>> };
     expect(internal.items[0]).toMatchObject({
       envelope_id: 'e1',

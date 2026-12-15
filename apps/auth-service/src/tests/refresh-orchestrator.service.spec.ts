@@ -1,20 +1,12 @@
-import type { IdentityProviderPolicyService } from '@aramo/identity';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type {
-  TenantEntitlementReader,
-  AuthorizationVersionService,
-  IdentityAuditService,
-  IdentityService,
-  RoleService,
-  TenantService,
-} from '@aramo/identity';
 import type { RefreshTokenDto, RefreshTokenService } from '@aramo/auth-storage';
 import { RotationRaceError } from '@aramo/auth-storage';
 import type { JwtIssuerService } from '@aramo/auth-core';
 import { RefreshOrchestratorService } from '@aramo/auth-core';
 
-import { IdentityAuditSinkAdapter } from '../app/auth/identity-audit-sink.adapter.js';
-import { IdentityPrincipalDirectoryAdapter } from '../app/auth/identity-principal-directory.adapter.js';
+
+import { principalsFromMocks, auditSinkFromMocks } from './org-sign-in.test-support.js';
+import type { AuditMock, AuthzVersionsMock, EntitlementsMock, IdentityMock, IdpPolicyMock, RoleMock, TenantMock } from './org-sign-in.test-support.js';
 
 // Auth-Decoupling PR-4 (§3.1) — PROVIDER SUBSTITUTION ONLY. Refresh now depends on
 // PrincipalDirectory.resolveScopes + AuditSink; makeSvc wraps the SAME role + audit
@@ -44,13 +36,13 @@ function makeDto(overrides: Partial<RefreshTokenDto> = {}): RefreshTokenDto {
 
 interface Mocks {
   refreshTokens: RefreshTokenService;
-  role: RoleService;
+  role: RoleMock;
   jwtIssuer: JwtIssuerService;
-  audit: IdentityAuditService;
+  audit: AuditMock;
   // IC-2 PR-5 — resolveScopes now re-proves eligibility through identity + tenant.
-  identity: IdentityService;
-  tenant: TenantService;
-  entitlements: TenantEntitlementReader;
+  identity: IdentityMock;
+  tenant: TenantMock;
+  entitlements: EntitlementsMock;
 }
 
 function makeMocks(overrides: Partial<Mocks> = {}): Mocks {
@@ -82,35 +74,35 @@ function makeMocks(overrides: Partial<Mocks> = {}): Mocks {
         .mockResolvedValue(['auth:session:read']),
       // Sign Feature-Parity §1.21 — custom Sign role scopes (sign consumer only; none here).
       getSignCustomRoleScopes: vi.fn().mockResolvedValue([]),
-    } as unknown as RoleService,
+    } as unknown as RoleMock,
     jwtIssuer: {
       sign: vi.fn().mockResolvedValue('signed.jwt'),
     } as unknown as JwtIssuerService,
     audit: {
       writeEvent: vi.fn().mockResolvedValue(undefined),
-    } as unknown as IdentityAuditService,
+    } as unknown as AuditMock,
     identity: {
       findUserById: vi.fn().mockResolvedValue({ id: USER_ID, is_active: true }),
-    } as unknown as IdentityService,
+    } as unknown as IdentityMock,
     tenant: {
       getTenantsByUser: vi.fn().mockResolvedValue([{ id: TENANT_ID, name: 'Tenant One', status: 'ACTIVE' }]),
-    } as unknown as TenantService,
-    entitlements: { getCapabilities: async () => new Set(['core', 'ats', 'portal']) } as unknown as TenantEntitlementReader,
+    } as unknown as TenantMock,
+    entitlements: { getCapabilities: async () => new Set(['core', 'ats', 'portal']) } as unknown as EntitlementsMock,
     ...overrides,
   };
 }
 
 function makeSvc(mocks: Mocks): RefreshOrchestratorService {
-  const principals = new IdentityPrincipalDirectoryAdapter(
+  const principals = principalsFromMocks(
     mocks.identity, // IC-2 PR-5: resolveScopes re-proves eligibility (user + membership + status)
     mocks.tenant,
     mocks.role,
-    {} as IdentityAuditService,
-    { getCurrentVersion: async () => 1 } as unknown as AuthorizationVersionService,
+    {} as AuditMock,
+    { getCurrentVersion: async () => 1 } as unknown as AuthzVersionsMock,
     mocks.entitlements,
-    { evaluate: async () => ({ ok: true, pinned_now: false }), recordLinkIdp: async () => undefined } as unknown as IdentityProviderPolicyService,
+    { evaluate: async () => ({ ok: true, pinned_now: false }), recordLinkIdp: async () => undefined } as unknown as IdpPolicyMock,
   );
-  const auditSink = new IdentityAuditSinkAdapter(mocks.audit);
+  const auditSink = auditSinkFromMocks(mocks.audit);
   return new RefreshOrchestratorService(
     mocks.refreshTokens,
     principals,
@@ -364,7 +356,7 @@ describe('IC-2 PR-5 — refresh host binding + eligibility', () => {
           ...makeMocks().refreshTokens,
           findByHash: vi.fn().mockResolvedValue(makeDto({ consumer_type: 'platform', tenant_id: sentinel })),
         } as unknown as RefreshTokenService,
-        tenant: { getTenantsByUser: vi.fn().mockResolvedValue([{ id: sentinel, name: 'Aramo Platform', status: 'PROVISIONED' }]) } as unknown as TenantService,
+        tenant: { getTenantsByUser: vi.fn().mockResolvedValue([{ id: sentinel, name: 'Aramo Platform', status: 'PROVISIONED' }]) } as unknown as TenantMock,
       });
     const ok = await makeSvc(platformMocks()).handleRefresh({ consumer: 'platform', refreshCookie: 'p', hostClass: 'PLATFORM', contextId: null });
     expect(ok.kind).toBe('success');
@@ -405,7 +397,7 @@ describe('IC-2 PR-5 — refresh host binding + eligibility', () => {
 // IC-2 PR-6 — refresh cannot resurrect a revoked product capability.
 describe('IC-2 PR-6 — refresh re-proves the consumer\'s product capability', () => {
   it('ats entitlement removed → token_invalid consumer_not_entitled; presented token REVOKED; nothing re-minted', async () => {
-    const mocks = makeMocks({ entitlements: { getCapabilities: async () => new Set(['core', 'portal']) } as unknown as TenantEntitlementReader });
+    const mocks = makeMocks({ entitlements: { getCapabilities: async () => new Set(['core', 'portal']) } as unknown as EntitlementsMock });
     const r = await makeSvc(mocks).handleRefresh({ consumer: 'recruiter', refreshCookie: 'plain' });
     expect(r).toEqual({ kind: 'token_invalid', reason: 'consumer_not_entitled' });
     expect(mocks.refreshTokens.revoke).toHaveBeenCalledWith({ id: TOKEN_ID });
@@ -417,7 +409,7 @@ describe('IC-2 PR-6 — refresh re-proves the consumer\'s product capability', (
     const denied = await makeSvc(makeMocks({ refreshTokens: base() })).handleRefresh({ consumer: 'sign', refreshCookie: 'p' });
     expect(denied).toEqual({ kind: 'token_invalid', reason: 'consumer_not_entitled' });
     // M-A8 §2.4 — a Sign refresh also needs Sign authority (a `sign:` scope) in the tenant.
-    const okMocks = makeMocks({ refreshTokens: base(), entitlements: { getCapabilities: async () => new Set(['core', 'sign']) } as unknown as TenantEntitlementReader });
+    const okMocks = makeMocks({ refreshTokens: base(), entitlements: { getCapabilities: async () => new Set(['core', 'sign']) } as unknown as EntitlementsMock });
     (okMocks.role.getScopesByUserAndTenant as ReturnType<typeof vi.fn>).mockResolvedValue(['sign:envelope:read']);
     const ok = await makeSvc(okMocks).handleRefresh({ consumer: 'sign', refreshCookie: 'p' });
     expect(ok.kind).toBe('success');
@@ -430,7 +422,7 @@ describe('M-A8 §2.4 — refresh after Sign access was removed', () => {
   it('no Sign authority left → token_invalid sign_access_removed; token REVOKED; nothing re-minted', async () => {
     const mocks = makeMocks({
       refreshTokens: { ...makeMocks().refreshTokens, findByHash: vi.fn().mockResolvedValue(makeDto({ consumer_type: 'sign' })) } as unknown as RefreshTokenService,
-      entitlements: { getCapabilities: async () => new Set(['core', 'sign', 'ats']) } as unknown as TenantEntitlementReader,
+      entitlements: { getCapabilities: async () => new Set(['core', 'sign', 'ats']) } as unknown as EntitlementsMock,
     });
     (mocks.role.getScopesByUserAndTenant as ReturnType<typeof vi.fn>).mockResolvedValue(['talent:read']);
     const r = await makeSvc(mocks).handleRefresh({ consumer: 'sign', refreshCookie: 'p' });

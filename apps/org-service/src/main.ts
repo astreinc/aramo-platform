@@ -5,7 +5,9 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import cookieParser from 'cookie-parser';
 import express from 'express';
 import { resolveReleaseRevision } from '@aramo/common';
+import { assertSignS2sKeys } from '@aramo/identity-contracts';
 import { assertOrgS2sKeys } from '@aramo/org-connections';
+import { assertAuthS2sKeys } from '@aramo/auth-connections';
 
 import { AppModule } from './app/app.module.js';
 import { applyTrustProxy } from './trust-proxy.js';
@@ -18,6 +20,10 @@ async function bootstrap(): Promise<void> {
   // service-to-service keys this service holds (one per direction). A missing key refuses boot; an
   // unset key is never treated as "skip".
   assertOrgS2sKeys('org-service');
+  // D-7(b) S3b (PO ruling H1) — the account retirement calls auth-service (aramo-auth-s2s-v1, caller org).
+  assertAuthS2sKeys('org-service');
+  // D-7(b) (LOCKED) R-5 (S4b) — the Personal risk contract's aramo-sign-s2s-v1 key(s); refuse to boot without them.
+  assertSignS2sKeys('org-service');
   const port = process.env['PORT'] ?? 3005;
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { bodyParser: false });
   applyTrustProxy(app);

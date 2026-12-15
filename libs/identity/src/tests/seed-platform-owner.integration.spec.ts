@@ -105,9 +105,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       expect(membershipRole?.role_id).toBe(SEED_IDS.roles.super_admin);
 
       // The owner is SUB-LESS post-seed (links on first login via D2 reconcile).
-      const ownerIdentities = await prisma.externalIdentity.count({
-        where: { user_id: owner_user_id },
-      });
+      // D-7(b) S4b part 2 — links live in auth_storage (absent from this identity-only database: the seed writes none).
+      const ownerIdentities = (await prisma.$queryRawUnsafe<Array<{ n: number }>>(`SELECT count(*)::int AS n FROM identity."ExternalIdentity" WHERE user_id = $1::uuid`, owner_user_id))[0]?.n ?? 0;
       expect(ownerIdentities).toBe(0);
 
       // No dev fixtures leaked in (runIdentitySeed ran with includeDevFixtures:false).
@@ -187,7 +186,7 @@ async function collectCounts(p: PrismaService): Promise<Record<string, number>> 
     ['role', p.role],
     ['scope', p.scope],
     ['role_scope', p.roleScope],
-    ['external_identity', p.externalIdentity],
+    ['external_identity', { count: async () => (await p.$queryRawUnsafe<Array<{ n: number }>>(`SELECT count(*)::int AS n FROM identity."ExternalIdentity"`))[0]?.n ?? 0 }],
     ['audit', p.identityAuditEvent],
   ];
   const out: Record<string, number> = {};

@@ -4,7 +4,7 @@ import { createPublicKey, generateKeyPairSync, verify as cryptoVerify } from 'no
 import { GUARDS_METADATA } from '@nestjs/common/constants';
 import { JwtAuthGuard, type AuthContextType } from '@aramo/auth';
 import { AramoError } from '@aramo/common';
-import { EsignSenderConsumerGuard } from '@aramo/identity';
+import { EsignSenderConsumerGuard } from '@aramo/identity-contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { SignAppleRevokeController } from '../app/me/apple/sign-apple-revoke.controller.js';

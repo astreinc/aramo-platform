@@ -11,6 +11,7 @@ import {
 } from '@testcontainers/postgresql';
 import cookieParser from 'cookie-parser';
 import { SignJWT, importPKCS8 } from 'jose';
+import { Client } from 'pg';
 import request from 'supertest';
 import { v7 as uuidv7 } from 'uuid';
 import {
@@ -19,15 +20,12 @@ import {
   CommonModule,
   RequestIdMiddleware,
   ENTITLEMENT_PROVENANCE_MIGRATION,
-  resolveIdentityMigrations,
+  orgFakeRefusal,
 } from '@aramo/common';
 import { AuthModule, EFFECTIVE_AUTHORIZATION_RESOLVER, PLATFORM_TENANT_SENTINEL_ID } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
 import { EntitlementModule } from '@aramo/entitlement';
-import {
-  IdentityCoreModule,
-  PrismaService as IdentityPrismaService,
-} from '@aramo/identity';
+import { ORG_PLATFORM_COMMANDS, ORG_PLATFORM_CONSOLE, type OrgPlatformCommands, type OrgPlatformConsole } from '@aramo/org-connections';
 
 import { CognitoAdminService } from '../app/platform/cognito/cognito-admin.service.js';
 import { PlatformController } from '../app/platform/platform.controller.js';
@@ -35,6 +33,7 @@ import { PlatformInvitationService } from '../app/platform/platform-invitation.s
 import { TenantPolicyProvisioningService } from '../app/platform/tenant-policy-provisioning.service.js';
 
 import { ConfigurableAuthzResolver } from './support/configurable-authz-resolver.js';
+import { newPlatformOrgFake, platformOrgFakeProviders } from './support/org-contract-fake.js';
 import { generateTestKeyPair } from './test-keys.js';
 
 // Platform-Console Increment-2 PR-1.5 Workstream B — the tenant-lifecycle HTTP
@@ -46,10 +45,23 @@ import { generateTestKeyPair } from './test-keys.js';
 //       (happy path + illegal transition 422 + missing reason 400 + wrong scope 403)
 //   - POST /platform/tenants/:id/resend-owner-invite (PROVISIONED-only guard + audit)
 //
-// It is the first consumer of Workstream C's shared identity-migrations helper
-// (resolveIdentityMigrations). This spec is Docker-gated (ARAMO_RUN_INTEGRATION)
-// and, per the PR-1.5 ci.yml rider, apps/platform-admin now runs in the CI
-// tests-integration job — so this is CI-enforced, not local-only.
+// This spec is Docker-gated (ARAMO_RUN_INTEGRATION) and, per the PR-1.5 ci.yml
+// rider, apps/platform-admin runs in the CI tests-integration job — so this is
+// CI-enforced, not local-only.
+//
+// Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-3 + R-4 + R-8
+// (S7) — the tenant rows, the lifecycle state machine, the owner-invite record,
+// the domain claims and their audit events are org-service's: the console reads
+// them through ORG_PLATFORM_CONSOLE and changes them through ORG_PLATFORM_COMMANDS
+// (caller platform), bound here to the shared contract fake (no identity schema;
+// the entitlement store is the one database). This spec proves platform-admin's
+// half: the guards and DTO gates, the request each route sends to org-service
+// (target status, reasons, retention, actor), and that org-service's answers and
+// refusals reach the operator unchanged. The transition legality matrix, the
+// milestone and retention columns, the audit event names and payloads, and the
+// domain-claim rules (held-domain refusal, revoke conflict, the claim lifecycle)
+// are org-service's and covered by its own specs (R-8 owner coverage); a refusal
+// org-service would raise is injected on the fake with org-service's envelope.
 //
 // The app is built WITH the same ValidationPipe as main.ts so the DTO-shape
 // gate (missing reasonCode → 400) is exercised authentically (the older
@@ -70,8 +82,6 @@ const ENTITLEMENT_DDL_STATEMENTS: ReadonlyArray<string> = [
 function splitDdl(sql: string): string[] {
   return sql.replace(/--[^\n]*$/gm, '').split(/;\s*\n/);
 }
-
-const TENANT_OWNER_ROLE_ID = '01900000-0000-7000-8000-000000000014';
 
 // Scope sets — RolesGuard authorizes off the JWT `scopes` claim, so we mint the
 // exact scope set each test needs (no DB role-scope seeding required).
@@ -114,7 +124,9 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
     let container: StartedPostgreSqlContainer;
     let module: TestingModule;
     let app: INestApplication;
-    let identityPrisma: IdentityPrismaService;
+    const org = newPlatformOrgFake();
+    let orgCommands: OrgPlatformCommands;
+    let orgConsole: OrgPlatformConsole;
     let savedEnv: Partial<Record<string, string | undefined>> = {};
     const audience = 'aramo-platform-test';
     let privatePem: string;
@@ -153,35 +165,40 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       status: string;
     }): Promise<string> {
       const id = uuidv7();
-      await identityPrisma.tenant.create({
-        data: {
-          id,
-          name: args.name,
-          slug: args.slug ?? null,
-          is_active: true,
-          status: args.status,
-        },
-      });
+      org.seedTenant({ tenant_id: id, name: args.name, slug: args.slug ?? null, is_active: true, status: args.status });
       return id;
     }
+
+    /** org-service refuses the NEXT call of `method` with its envelope (the owner's rule is covered by its specs). */
+    function orgRefusesNext(
+      port: 'console' | 'commands',
+      method: string,
+      code: Parameters<typeof orgFakeRefusal>[0],
+      status: number,
+      details: Record<string, unknown> = {},
+    ): void {
+      const target = (port === 'console' ? orgConsole : orgCommands) as unknown as Record<string, (...a: unknown[]) => Promise<unknown>>;
+      vi.spyOn(target, method).mockRejectedValueOnce(orgFakeRefusal(code, `org-service refused (${String(code)})`, status, details));
+    }
+
+    const lastCall = (method: string, tenant_id: string) =>
+      org.calls.filter((c) => c.method === method && (c.args as { tenant_id?: string }).tenant_id === tenant_id).at(-1)?.args;
+    const callsFor = (method: string, tenant_id: string) =>
+      org.calls.filter((c) => c.method === method && (c.args as { tenant_id?: string }).tenant_id === tenant_id).map((c) => c.args);
 
     beforeAll(async () => {
       container = await new PostgreSqlContainer(ARAMO_POSTGRES_TEST_IMAGE).start();
       const url = container.getConnectionUri();
 
-      const setup = new IdentityPrismaService(url);
-      await setup.$connect();
-      // Identity schema from the shared ordered helper (Workstream C) + the
-      // entitlement DDL the provisioning saga's capability grant needs.
-      const identityStatements = resolveIdentityMigrations(
-        resolve(__dirname, '../../../..'),
-      ).flatMap((sqlPath) => splitDdl(readFileSync(sqlPath, 'utf8')));
-      for (const stmt of [...identityStatements, ...ENTITLEMENT_DDL_STATEMENTS, ...splitDdl(readFileSync(resolve(__dirname, '../../../..', ENTITLEMENT_PROVENANCE_MIGRATION), 'utf8'))]) {
+      // The entitlement DDL the provisioning saga's capability grant needs (the one database here).
+      const setup = new Client({ connectionString: url });
+      await setup.connect();
+      for (const stmt of [...ENTITLEMENT_DDL_STATEMENTS, ...splitDdl(readFileSync(resolve(__dirname, '../../../..', ENTITLEMENT_PROVENANCE_MIGRATION), 'utf8'))]) {
         const t = stmt.trim();
         if (t.length === 0) continue;
-        await setup.$executeRawUnsafe(t);
+        await setup.query(t);
       }
-      await setup.$disconnect();
+      await setup.end();
 
       const keys = generateTestKeyPair();
       privatePem = keys.privatePem;
@@ -201,44 +218,16 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       process.env['AUTH_COGNITO_TENANT_USER_POOL_ID'] = 'test-tenant-pool';
       process.env['AUTH_COGNITO_PLATFORM_USER_POOL_ID'] = 'test-platform-pool';
 
-      identityPrisma = new IdentityPrismaService(url);
-      await identityPrisma.$connect();
-
-      // Minimal seed: the sentinel platform tenant + the tenant_owner role
-      // (provisioning resolves it) + the super_admin actor. RolesGuard reads the
-      // token's scopes claim, so no DB role-scope wiring is needed.
-      await identityPrisma.tenant.create({
-        data: {
-          id: PLATFORM_TENANT_SENTINEL_ID,
-          name: 'Aramo Platform',
-          is_active: true,
-          status: 'ACTIVE',
-        },
-      });
-      await identityPrisma.role.create({
-        data: {
-          id: TENANT_OWNER_ROLE_ID,
-          key: 'tenant_owner',
-          description: 'Tenant Owner',
-          is_active: true,
-        },
-      });
-      // ROLES-1 PR-2 (§6) — provisioning grants tenant_owner + tenant_admin.
-      await identityPrisma.role.create({
-        data: {
-          id: '01900000-0000-7000-8000-0000000002b0',
-          key: 'tenant_admin',
-          description: 'Tenant Admin',
-          is_active: true,
-        },
-      });
+      // The sentinel platform tenant and the super_admin actor (on the fake). RolesGuard reads the
+      // token's scopes (ConfigurableAuthzResolver), so no role catalog is needed.
+      org.seedTenant({ tenant_id: PLATFORM_TENANT_SENTINEL_ID, name: 'Aramo Platform', status: 'ACTIVE' });
+      org.seedMember({ tenant_id: PLATFORM_TENANT_SENTINEL_ID, user_id: SUPER_ADMIN_USER_ID, role_keys: ['super_admin'] });
 
       module = await Test.createTestingModule({
         imports: [
           CommonModule,
           AuthModule,
           AuthorizationModule,
-          IdentityCoreModule,
           EntitlementModule,
         ],
         controllers: [PlatformController],
@@ -254,11 +243,16 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
           // HF-AUTH-1 — bind the MODE A resolver so the guard hydrates scopes.
           { provide: EFFECTIVE_AUTHORIZATION_RESOLVER, useValue: __authzResolver },
           { provide: APP_FILTER, useClass: AramoExceptionFilter },
+          // D-7(b) (LOCKED) R-3 + R-4 — the organization reads and writes are org-service's contracts, bound to
+          // the shared contract fake (the token scopes stay this spec's ConfigurableAuthzResolver).
+          ...platformOrgFakeProviders(org, { authorization: false }),
         ],
       })
         .overrideProvider(CognitoAdminService)
         .useValue(cognitoMock)
         .compile();
+      orgCommands = module.get<OrgPlatformCommands>(ORG_PLATFORM_COMMANDS);
+      orgConsole = module.get<OrgPlatformConsole>(ORG_PLATFORM_CONSOLE);
 
       app = module.createNestApplication();
       app.use(cookieParser());
@@ -281,7 +275,6 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
 
     afterAll(async () => {
       await app.close();
-      await identityPrisma.$disconnect();
       await container.stop();
       for (const [k, v] of Object.entries(savedEnv)) {
         if (v === undefined) delete process.env[k];
@@ -404,7 +397,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
     });
 
     // ------------------------------------------------------------- ACTIONS ---
-    it('suspend — ACTIVE→SUSPENDED happy path (200) writes status + tenant.suspended audit', async () => {
+    it('suspend — ACTIVE→SUSPENDED happy path (200): org-service asked for SUSPENDED with the reason, as the operator', async () => {
       const token = await jwt(LIFECYCLE_SCOPES);
       const id = await seedTenant({ name: 'Suspend Happy Co', status: 'ACTIVE' });
       const res = await request(server())
@@ -415,18 +408,19 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       expect(res.body).toEqual(
         expect.objectContaining({ from: 'ACTIVE', to: 'SUSPENDED', status: 'SUSPENDED', changed: true }),
       );
-      const row = await identityPrisma.tenant.findUnique({ where: { id } });
-      expect(row?.status).toBe('SUSPENDED');
-      expect(row?.suspended_at).not.toBeNull();
-      const audit = await identityPrisma.identityAuditEvent.findFirst({
-        where: { event_type: 'tenant.suspended', tenant_id: id },
+      expect(lastCall('transitionTenantLifecycle', id)).toMatchObject({
+        to: 'SUSPENDED',
+        actor_user_id: SUPER_ADMIN_USER_ID,
+        reason_code: 'ap_violation',
+        reason_text: 'Acceptable-use breach',
       });
-      expect(audit).not.toBeNull();
+      expect(org.tenants.get(id)?.status).toBe('SUSPENDED');
     });
 
-    it('suspend — illegal transition (PROVISIONED→SUSPENDED) → 422 + rejected audit', async () => {
+    it("suspend — org-service refusing an illegal transition (PROVISIONED→SUSPENDED) → its 422 illegal_transition re-raised unchanged", async () => {
       const token = await jwt(LIFECYCLE_SCOPES);
       const id = await seedTenant({ name: 'Illegal Suspend Co', status: 'PROVISIONED' });
+      orgRefusesNext('commands', 'transitionTenantLifecycle', 'VALIDATION_ERROR', 422, { reason: 'illegal_transition', from: 'PROVISIONED', to: 'SUSPENDED' });
       const res = await request(server())
         .post(`/platform/tenants/${id}/suspend`)
         .set('Authorization', `Bearer ${token}`)
@@ -434,13 +428,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       expect(res.status).toBe(422);
       expect(res.body?.error?.code).toBe('VALIDATION_ERROR');
       expect(res.body?.error?.details?.reason).toBe('illegal_transition');
-      const rejected = await identityPrisma.identityAuditEvent.findFirst({
-        where: { event_type: 'tenant.lifecycle_transition_rejected', tenant_id: id },
-      });
-      expect(rejected).not.toBeNull();
       // The status did NOT change.
-      const row = await identityPrisma.tenant.findUnique({ where: { id } });
-      expect(row?.status).toBe('PROVISIONED');
+      expect(org.tenants.get(id)?.status).toBe('PROVISIONED');
     });
 
     it('suspend — missing reason (empty body) → 400 VALIDATION_ERROR (DTO gate)', async () => {
@@ -452,9 +441,9 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         .send({});
       expect(res.status).toBe(400);
       expect(res.body?.error?.code).toBe('VALIDATION_ERROR');
-      // Status unchanged (the DTO gate fired before the service).
-      const row = await identityPrisma.tenant.findUnique({ where: { id } });
-      expect(row?.status).toBe('ACTIVE');
+      // Status unchanged: the DTO gate fired before org-service was asked.
+      expect(lastCall('transitionTenantLifecycle', id)).toBeUndefined();
+      expect(org.tenants.get(id)?.status).toBe('ACTIVE');
     });
 
     it('suspend — wrong scope (no lifecycle:manage) → 403', async () => {
@@ -465,9 +454,10 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         .set('Authorization', `Bearer ${token}`)
         .send({ reasonCode: 'x', reasonText: 'y' });
       expect(res.status).toBe(403);
+      expect(lastCall('transitionTenantLifecycle', id)).toBeUndefined();
     });
 
-    it('reactivate — SUSPENDED→ACTIVE happy path (200) + tenant.reactivated audit', async () => {
+    it('reactivate — SUSPENDED→ACTIVE happy path (200): org-service asked for ACTIVE with the reason', async () => {
       const token = await jwt(LIFECYCLE_SCOPES);
       const id = await seedTenant({ name: 'Reactivate Co', status: 'SUSPENDED' });
       const res = await request(server())
@@ -478,13 +468,10 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       expect(res.body).toEqual(
         expect.objectContaining({ from: 'SUSPENDED', to: 'ACTIVE', changed: true }),
       );
-      const audit = await identityPrisma.identityAuditEvent.findFirst({
-        where: { event_type: 'tenant.reactivated', tenant_id: id },
-      });
-      expect(audit).not.toBeNull();
+      expect(lastCall('transitionTenantLifecycle', id)).toMatchObject({ to: 'ACTIVE', reason_code: 'resolved', reason_text: null, actor_user_id: SUPER_ADMIN_USER_ID });
     });
 
-    it('start-offboarding — ACTIVE→OFFBOARDING happy path (200) stamps retention + milestone', async () => {
+    it('start-offboarding — ACTIVE→OFFBOARDING happy path (200): org-service asked for OFFBOARDING with the retention policy and the close date', async () => {
       const token = await jwt(LIFECYCLE_SCOPES);
       const id = await seedTenant({ name: 'Offboard Co', status: 'ACTIVE' });
       const res = await request(server())
@@ -499,13 +486,16 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       expect(res.body).toEqual(
         expect.objectContaining({ from: 'ACTIVE', to: 'OFFBOARDING', changed: true }),
       );
-      const row = await identityPrisma.tenant.findUnique({ where: { id } });
-      expect(row?.status).toBe('OFFBOARDING');
-      expect(row?.offboarding_started_at).not.toBeNull();
-      expect(row?.retention_policy_code).toBe('standard_90d');
+      expect(lastCall('transitionTenantLifecycle', id)).toMatchObject({
+        to: 'OFFBOARDING',
+        retention_policy_code: 'standard_90d',
+        close_at: '2026-12-31T00:00:00.000Z',
+        reason_code: 'contract_end',
+      });
+      expect(org.tenants.get(id)?.status).toBe('OFFBOARDING');
     });
 
-    it('close — OFFBOARDING→CLOSED happy path (200) + tenant.closed audit', async () => {
+    it('close — OFFBOARDING→CLOSED happy path (200): org-service asked for CLOSED', async () => {
       const token = await jwt(LIFECYCLE_SCOPES);
       const id = await seedTenant({ name: 'Close Co', status: 'OFFBOARDING' });
       const res = await request(server())
@@ -516,13 +506,12 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       expect(res.body).toEqual(
         expect.objectContaining({ from: 'OFFBOARDING', to: 'CLOSED', changed: true }),
       );
-      const row = await identityPrisma.tenant.findUnique({ where: { id } });
-      expect(row?.status).toBe('CLOSED');
-      expect(row?.closed_at).not.toBeNull();
+      expect(lastCall('transitionTenantLifecycle', id)).toMatchObject({ to: 'CLOSED', reason_code: 'offboarding_complete' });
+      expect(org.tenants.get(id)?.status).toBe('CLOSED');
     });
 
     // ------------------------------------------------ RESEND OWNER INVITE ---
-    it('resend-owner-invite — PROVISIONED tenant: re-sends via Cognito RESEND + tenant.owner_invite.sent audit', async () => {
+    it('resend-owner-invite — PROVISIONED tenant: re-sends via Cognito RESEND and records the send with org-service (first_send, then resend)', async () => {
       const token = await jwt(LIFECYCLE_SCOPES);
       // Provision through the real endpoint so a tenant_owner membership exists.
       const prov = await request(server())
@@ -549,20 +538,14 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       expect(cognitoMock.adminResendInvite).toHaveBeenCalledWith(
         expect.objectContaining({ pool: 'tenant', email: 'owner@resend.co' }),
       );
-      // Inc-3 PR-3.4: provisioning with invite_owner defaulting true emits a
-      // tenant.owner_invite.sent(first_send) at provision; this resend adds a
-      // second with reason `resend` (prior send exists). Newest-first → resend.
-      const sends = await identityPrisma.identityAuditEvent.findMany({
-        where: { event_type: 'tenant.owner_invite.sent', tenant_id: tenantId },
-        orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
-      });
-      expect(sends.map((e) => (e.event_payload as { reason?: string })?.reason)).toEqual([
-        'resend',
-        'first_send',
-      ]);
+      // Inc-3 PR-3.4: provisioning with invite_owner defaulting true records a
+      // first_send at provision; this resend records a second with reason
+      // `resend` (org-service answered that a prior send exists).
+      expect(callsFor('recordOwnerInviteSent', tenantId).map((a) => (a as { reason: string }).reason)).toEqual(['first_send', 'resend']);
+      expect(lastCall('recordOwnerInviteSent', tenantId)).toMatchObject({ owner_user_id: prov.body.owner_user_id, actor_user_id: SUPER_ADMIN_USER_ID });
     });
 
-    it('create-now-invite-later — provision invite_owner=false: PROVISIONED, Cognito SUPPRESSed, NO owner_invite.sent; then send-when-ready emits first_send', async () => {
+    it('create-now-invite-later — provision invite_owner=false: org-service told invitation_sent=false, Cognito SUPPRESSed, NO invite recorded; then send-when-ready records first_send', async () => {
       const token = await jwt(LIFECYCLE_SCOPES);
       cognitoMock.adminCreateUser.mockClear();
       const prov = await request(server())
@@ -581,18 +564,10 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       expect(cognitoMock.adminCreateUser).toHaveBeenCalledWith(
         expect.objectContaining({ pool: 'tenant', email: 'owner@invitelater.co', suppress: true }),
       );
-      // Tenant landed PROVISIONED.
-      const tenant = await identityPrisma.tenant.findUnique({ where: { id: tenantId } });
-      expect(tenant?.status).toBe('PROVISIONED');
-      // The provision event records invitation_sent:false and NO owner_invite.sent yet.
-      const provEvent = await identityPrisma.identityAuditEvent.findFirst({
-        where: { event_type: 'identity.tenant.created', tenant_id: tenantId },
-      });
-      expect((provEvent?.event_payload as { invitation_sent?: boolean })?.invitation_sent).toBe(false);
-      const before = await identityPrisma.identityAuditEvent.findMany({
-        where: { event_type: 'tenant.owner_invite.sent', tenant_id: tenantId },
-      });
-      expect(before).toHaveLength(0);
+      // Tenant landed PROVISIONED; org-service was told no invitation went out, and no send is recorded yet.
+      expect(org.tenants.get(tenantId)?.status).toBe('PROVISIONED');
+      expect(org.calls.filter((c) => c.method === 'provisionTenant').at(-1)?.args).toMatchObject({ name: 'Invite Later Co', invitation_sent: false });
+      expect(callsFor('recordOwnerInviteSent', tenantId)).toHaveLength(0);
 
       // Send-when-ready via the existing endpoint → RESEND + first_send audit.
       cognitoMock.adminResendInvite.mockClear();
@@ -604,11 +579,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       expect(cognitoMock.adminResendInvite).toHaveBeenCalledWith(
         expect.objectContaining({ pool: 'tenant', email: 'owner@invitelater.co' }),
       );
-      const after = await identityPrisma.identityAuditEvent.findMany({
-        where: { event_type: 'tenant.owner_invite.sent', tenant_id: tenantId },
-        orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
-      });
-      expect(after.map((e) => (e.event_payload as { reason?: string })?.reason)).toEqual(['first_send']);
+      expect(callsFor('recordOwnerInviteSent', tenantId).map((a) => (a as { reason: string }).reason)).toEqual(['first_send']);
     });
 
     it('resend-owner-invite — non-PROVISIONED tenant → 422 tenant_not_provisioned, no Cognito call', async () => {
@@ -636,19 +607,27 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
     });
 
     // ------------------------------------------------ G1 AUDIT TIMELINE ---
-    it('audit — GET /platform/tenants/:id/audit returns tenant.* events newest-first with the 5 fields', async () => {
+    it("audit — GET /platform/tenants/:id/audit returns org-service's tenant.* timeline unchanged (newest-first, the 5 fields)", async () => {
       const token = await jwt(LIFECYCLE_SCOPES);
       const id = await seedTenant({ name: 'Audit Timeline Co', status: 'ACTIVE' });
-      // Generate two lifecycle events: suspend (→ tenant.suspended) then
-      // reactivate (→ tenant.reactivated). Reactivate is newest.
-      await request(server())
-        .post(`/platform/tenants/${id}/suspend`)
-        .set('Authorization', `Bearer ${token}`)
-        .send({ reasonCode: 'ap_violation', reasonText: 'breach' });
-      await request(server())
-        .post(`/platform/tenants/${id}/reactivate`)
-        .set('Authorization', `Bearer ${token}`)
-        .send({ reasonCode: 'resolved' });
+      // org-service's lifecycle events for the tenant (their names and payloads are org-service's).
+      for (const [event_type, before, after, at] of [
+        ['tenant.suspended', 'ACTIVE', 'SUSPENDED', '2026-06-01T00:00:00.000Z'],
+        ['tenant.reactivated', 'SUSPENDED', 'ACTIVE', '2026-06-02T00:00:00.000Z'],
+      ] as const) {
+        org.auditEvents.push({
+          id: uuidv7(),
+          caller: 'platform',
+          tenant_id: id,
+          actor_type: 'user',
+          actor_id: SUPER_ADMIN_USER_ID,
+          event_type,
+          subject_id: id,
+          event_payload: { before: { status: before }, after: { status: after } },
+          request_id: null,
+          created_at: new Date(at),
+        });
+      }
 
       const res = await request(server())
         .get(`/platform/tenants/${id}/audit`)
@@ -665,8 +644,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
           actor_type: 'user',
         }),
       );
-      expect(first).toHaveProperty('created_at');
-      expect(first).toHaveProperty('actor_id');
+      expect(first.created_at).toBe('2026-06-02T00:00:00.000Z');
+      expect(first.actor_id).toBe(SUPER_ADMIN_USER_ID);
       // Raw payload surfaced (before→after lives here).
       expect(first.event_payload?.before?.status).toBe('SUSPENDED');
       expect(first.event_payload?.after?.status).toBe('ACTIVE');
@@ -704,7 +683,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
     // §7 #1 — the console refuses a second organization on a held domain BEFORE
     // Cognito; §6 — the operator domain-claim surface (view, exception grant /
     // revoke-conflict / revoke, release, evidence promotion), audited.
-    it('P3 #1 — a second BUSINESS organization on a held domain → 409 TENANT_DOMAIN_UNAVAILABLE, no Cognito call, no tenant row', async () => {
+    it("P3 #1 — org-service refusing a second BUSINESS organization on a held domain → 409 TENANT_DOMAIN_UNAVAILABLE re-raised, no Cognito call, no provision", async () => {
       const token = await jwt(LIFECYCLE_SCOPES);
       const first = await request(server())
         .post('/platform/tenants')
@@ -712,6 +691,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         .send({ name: 'P3 Holder Co', owner_email: 'owner@p3-console.example' });
       expect(first.status).toBe(201);
       cognitoMock.adminCreateUser.mockClear();
+      orgRefusesNext('console', 'provisionPrecheck', 'TENANT_DOMAIN_UNAVAILABLE', 409, { reason: 'organization_domain_taken' });
       const rival = await request(server())
         .post('/platform/tenants')
         .set('Authorization', `Bearer ${token}`)
@@ -719,11 +699,11 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       expect(rival.status).toBe(409);
       expect(rival.body.error).toMatchObject({ code: 'TENANT_DOMAIN_UNAVAILABLE', details: { reason: 'organization_domain_taken' } });
       expect(cognitoMock.adminCreateUser).not.toHaveBeenCalled();
-      expect(await identityPrisma.tenant.count({ where: { name: 'P3 Rival Co' } })).toBe(0);
-      expect(await identityPrisma.user.count({ where: { email: 'rival@p3-console.example' } })).toBe(0);
+      expect([...org.tenants.values()].some((t) => t.name === 'P3 Rival Co')).toBe(false);
+      expect([...org.users.values()].some((u) => u.email.toLowerCase() === 'rival@p3-console.example')).toBe(false);
     });
 
-    it('P3 §6 — operator domain routes: view, exception (lets a second tenant in), revoke conflict fails closed, release, revoke, promote — all audited', async () => {
+    it("P3 §6 — operator domain routes: view (lifecycle:manage only), exception grant, revoke conflict re-raised, release (reason required), revoke, promote — each forwarded to org-service as the operator, its view returned unchanged", async () => {
       const token = await jwt(LIFECYCLE_SCOPES);
       const a = await request(server())
         .post('/platform/tenants')
@@ -732,54 +712,60 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       expect(a.status).toBe(201);
       const aId: string = a.body.tenant_id;
       const base = `/platform/tenants/${aId}/domain`;
+      // org-service's provisional claim for A's domain (the claim lifecycle is org-service's).
+      const expires = '2026-12-31T00:00:00.000Z';
+      org.domainClaims.set(aId, { tenant_id: aId, domain_claim: { domain: 'p3-shared.example', claim: 'PROVISIONAL', expires_at: expires, reason: null, exception: false }, exceptions: [] });
 
       // View — lifecycle:manage only.
       expect((await request(server()).get(base).set('Authorization', `Bearer ${await jwt(READ_ONLY_SCOPES)}`)).status).toBe(403);
       const view = await request(server()).get(base).set('Authorization', `Bearer ${token}`);
       expect(view.status).toBe(200);
-      expect(view.body).toMatchObject({ tenant_id: aId, domain_claim: { domain: 'p3-shared.example', claim: 'PROVISIONAL', exception: false }, exceptions: [] });
-      expect(typeof view.body.domain_claim.expires_at).toBe('string');
+      expect(view.body).toEqual({ tenant_id: aId, domain_claim: { domain: 'p3-shared.example', claim: 'PROVISIONAL', expires_at: expires, reason: null, exception: false }, exceptions: [] });
       expect((await request(server()).get(`/platform/tenants/${uuidv7()}/domain`).set('Authorization', `Bearer ${token}`)).status).toBe(404);
 
-      // Exception: DTO gate, then grant.
+      // Exception: DTO gate (no org-service call), then grant.
       expect((await request(server()).post(`${base}/exception`).set('Authorization', `Bearer ${token}`).send({ justification: 'x' })).status).toBe(400);
+      expect(lastCall('grantDomainException', aId)).toBeUndefined();
       const granted = await request(server())
         .post(`${base}/exception`)
         .set('Authorization', `Bearer ${token}`)
         .send({ justification: 'Two legal entities share one mail domain', evidence_ref: 'TICKET-P3-1' });
       expect(granted.status).toBe(200);
-      expect(granted.body.domain_claim.exception).toBe(true);
+      expect(lastCall('grantDomainException', aId)).toMatchObject({ actor_user_id: SUPER_ADMIN_USER_ID, justification: 'Two legal entities share one mail domain', evidence_ref: 'TICKET-P3-1' });
       expect(granted.body.exceptions).toEqual([
         expect.objectContaining({ justification: 'Two legal entities share one mail domain', evidence_ref: 'TICKET-P3-1', granted_by_user_id: SUPER_ADMIN_USER_ID, revoked_at: null }),
       ]);
 
-      // The second organization now gets in.
+      // The second organization on the shared domain.
       const b = await request(server())
         .post('/platform/tenants')
         .set('Authorization', `Bearer ${token}`)
         .send({ name: 'P3 Shared B', owner_email: 'b@p3-shared.example' });
       expect(b.status).toBe(201);
       const bId: string = b.body.tenant_id;
+      org.domainClaims.set(bId, { tenant_id: bId, domain_claim: { domain: 'p3-shared.example', claim: 'PROVISIONAL', expires_at: expires, reason: null, exception: true }, exceptions: [] });
 
-      // Revoking A's exception while B holds → 409 and nothing changes.
+      // org-service refusing to revoke A's exception while B holds → 409 re-raised, nothing changes.
+      orgRefusesNext('commands', 'revokeDomainException', 'TENANT_DOMAIN_UNAVAILABLE', 409, { reason: 'organization_domain_taken' });
       const conflict = await request(server()).delete(`${base}/exception`).set('Authorization', `Bearer ${token}`);
       expect(conflict.status).toBe(409);
       expect(conflict.body.error.code).toBe('TENANT_DOMAIN_UNAVAILABLE');
       const still = await request(server()).get(base).set('Authorization', `Bearer ${token}`);
-      expect(still.body.domain_claim.exception).toBe(true);
       expect(still.body.exceptions[0].revoked_at).toBeNull();
 
-      // Release B (reason required), then the revoke succeeds.
+      // Release B (reason required at the DTO), then the revoke succeeds.
       expect((await request(server()).post(`/platform/tenants/${bId}/domain/release`).set('Authorization', `Bearer ${token}`).send({})).status).toBe(400);
+      expect(lastCall('releaseDomainClaim', bId)).toBeUndefined();
       const released = await request(server())
         .post(`/platform/tenants/${bId}/domain/release`)
         .set('Authorization', `Bearer ${token}`)
         .send({ reason: 'entity merged into A' });
       expect(released.status).toBe(200);
+      expect(lastCall('releaseDomainClaim', bId)).toMatchObject({ actor_user_id: SUPER_ADMIN_USER_ID, reason: 'entity merged into A' });
       expect(released.body.domain_claim).toMatchObject({ claim: 'RELEASED', reason: 'entity merged into A' });
       const revoked = await request(server()).delete(`${base}/exception`).set('Authorization', `Bearer ${token}`);
       expect(revoked.status).toBe(200);
-      expect(revoked.body.domain_claim.exception).toBe(false);
+      expect(lastCall('revokeDomainException', aId)).toMatchObject({ actor_user_id: SUPER_ADMIN_USER_ID });
       expect(revoked.body.exceptions[0]).toMatchObject({ revoked_by_user_id: SUPER_ADMIN_USER_ID });
       expect(revoked.body.exceptions[0].revoked_at).not.toBeNull();
 
@@ -789,18 +775,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         .set('Authorization', `Bearer ${token}`)
         .send({ evidence_ref: 'DNS-CHECK-2026-10-21' });
       expect(promoted.status).toBe(200);
-      expect(promoted.body.domain_claim).toMatchObject({ claim: 'AUTHORITATIVE', reason: 'operator_evidence', expires_at: null });
-
-      // Every write is audited (same transaction).
-      const types = async (tenant_id: string) =>
-        (await identityPrisma.identityAuditEvent.findMany({ where: { tenant_id, event_type: { startsWith: 'identity.domain.' } } })).map((e) => e.event_type).sort();
-      expect(await types(aId)).toEqual([
-        'identity.domain.claim.authoritative',
-        'identity.domain.claim.provisional',
-        'identity.domain.exception.granted',
-        'identity.domain.exception.revoked',
-      ]);
-      expect(await types(bId)).toEqual(['identity.domain.claim.provisional', 'identity.domain.claim.released']);
+      expect(lastCall('promoteDomainClaim', aId)).toMatchObject({ actor_user_id: SUPER_ADMIN_USER_ID, evidence_ref: 'DNS-CHECK-2026-10-21' });
+      expect(promoted.body.domain_claim).toMatchObject({ claim: 'AUTHORITATIVE', expires_at: null });
     });
   },
 );

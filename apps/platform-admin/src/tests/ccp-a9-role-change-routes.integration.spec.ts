@@ -18,7 +18,7 @@ import {
   type EffectiveAuthorizationResolver,
 } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
-import { filterScopesForConsumer } from '@aramo/identity';
+import { filterScopesForConsumer } from '@aramo/identity-contracts';
 import {
   CommercialAuditRepository,
   CommercialChangeRequestService,
@@ -26,20 +26,28 @@ import {
   CommercialPolicyRepository,
   SubscriptionPrismaService,
 } from '@aramo/subscription';
+import { fakeOrgPlatformCommands } from '@aramo/common';
 
+import { commercialRoleChangeCommandOf } from '../app/platform/org-platform-commands.module.js';
 import { PlatformCommercialChangeRequestController } from '../app/platform/platform-commercial-change-request.controller.js';
 // eslint-disable-next-line @nx/enforce-module-boundaries -- test-only real-Postgres support shared with the libs/subscription A3/A9 specs
-import { CCP_BUNDLES, POLICY_V1, addOperator, revokeRole } from '../../../../libs/subscription/src/tests/support/ccp-a3-database.js';
+import { CCP_BUNDLES, POLICY_V1 } from '../../../../libs/subscription/src/tests/support/ccp-a3-database.js';
 // eslint-disable-next-line @nx/enforce-module-boundaries -- test-only real-Postgres support shared with the libs/subscription A9 spec
 import { applyCcpA9Schema } from '../../../../libs/subscription/src/tests/support/ccp-a9-database.js';
 
+import { addFakeOperator, ccpOrgDirectory, fakeCommercialRoleChange, fakeRolesOf, resetCcpOrg, revokeFakeRole } from './support/ccp-org-fake.js';
+import { newPlatformOrgFake } from './support/org-contract-fake.js';
 import { generateTestKeyPair } from './test-keys.js';
+
 
 // CCP-A9 (PBD §5.1 row A9, mandatory tests: per-role allowed/refused, super_admin refused) —
 // the governed role-change endpoint (POST /platform/commercial/change-requests with
 // ROLE_GRANT / ROLE_REVOKE; pre-execution C-3) and POLICY_ACTIVATE, through the REAL guard
-// chain and the REAL service on real Postgres (identity chain with the A9 last-owner
-// trigger + subscription chain + A2 + A3 + A9).
+// chain and the REAL service on real Postgres (subscription chain + A2 + A3 + A9).
+// D-7(b) (LOCKED) R-8 (S7) — the operator roster is org-service's (seeded on the contract fake), and the governed
+// apply is org-service's role-change command (PO ruling H2), reached through the production forwarding
+// (commercialRoleChangeCommandOf → ORG_PLATFORM_COMMANDS) to the fake's command. The identity role write, the
+// last-owner trigger and the NC-5 apply re-check are the owner's (libs/subscription + org-service specs).
 
 const ROLES = ['platform_owner', 'finance_admin', 'commercial_ops', 'catalog_manager', 'support_admin', 'read_only_auditor'] as const;
 const BASE = '/platform/commercial/change-requests';
@@ -63,6 +71,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-A9 — govern
   const audience = 'aramo-platform-ccp-a9-int';
   const saved: Record<string, string | undefined> = {};
   const resolver = new RoleBundleResolver();
+  const org = newPlatformOrgFake();
   const user: Record<string, string> = {};
   let keyN = 0;
   const key = () => `a9-route-key-${String(++keyN).padStart(6, '0')}`;
@@ -88,13 +97,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-A9 — govern
     expect((await post('platform_owner', `${BASE}/${c.body.request.id}/submit`, {})).status).toBe(200);
     return c.body.request.id as string;
   }
-  const rolesOf = async (who: string): Promise<string[]> =>
-    (
-      await pg.query(
-        `SELECT r.key FROM identity."UserTenantMembershipRole" mr JOIN identity."UserTenantMembership" m ON m.id = mr.membership_id JOIN identity."Role" r ON r.id = mr.role_id WHERE m.user_id = $1 ORDER BY r.key`,
-        [user[who]],
-      )
-    ).rows.map((r) => r.key as string);
+  const rolesOf = async (who: string): Promise<string[]> => fakeRolesOf(org, user[who] as string);
 
   beforeAll(async () => {
     container = await new PostgreSqlContainer(ARAMO_POSTGRES_TEST_IMAGE).start();
@@ -105,7 +108,9 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-A9 — govern
     await prisma.$connect();
     const audit = new CommercialAuditRepository(prisma);
     const policies = new CommercialPolicyRepository(prisma);
-    const service = new CommercialChangeRequestService(prisma, audit, policies, new CommercialOperatorRepository(prisma, audit, policies));
+    // D-7(b) H2 — the role-change apply is org-service's command: the production forwarding to the fake's command.
+    const roleChange = commercialRoleChangeCommandOf(fakeOrgPlatformCommands(org, fakeCommercialRoleChange(org, pg)));
+    const service = new CommercialChangeRequestService(prisma, audit, policies, new CommercialOperatorRepository(prisma, audit, policies, ccpOrgDirectory(org)), undefined, undefined, undefined, roleChange);
     const keys = generateTestKeyPair();
     privatePem = keys.privatePem;
     for (const k of ['AUTH_AUDIENCE', 'AUTH_PUBLIC_KEY']) saved[k] = process.env[k];
@@ -141,16 +146,20 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-A9 — govern
 
   beforeEach(async () => {
     await applyCcpA9Schema(pg);
+    resetCcpOrg(org);
     resolver.roleOf.clear();
     for (const role of [...ROLES, 'super_admin']) {
-      user[role] = await addOperator(pg, [role]);
+      user[role] = await addFakeOperator(org, pg, [role]);
       resolver.roleOf.set(user[role] as string, role);
     }
     // A second, distinct platform_owner (the checker) and a role-change subject (an existing
-    // platform admin holding no CCP role; attested).
-    user['owner_2'] = await addOperator(pg, ['platform_owner']);
+    // platform admin holding no CCP role; attested). D-7(b) typed divergence FX-DV-1: platform-admin's
+    // create-time subject check reads org-service's operator roster, which lists a platform member only
+    // with at least one active role, so the subject holds the non-CCP platform role super_admin (a
+    // member holding no role at all is refused 400 subject_not_platform_member at create).
+    user['owner_2'] = await addFakeOperator(org, pg, ['platform_owner']);
     resolver.roleOf.set(user['owner_2'] as string, 'platform_owner');
-    user['subject'] = await addOperator(pg, []);
+    user['subject'] = await addFakeOperator(org, pg, ['super_admin']);
     await pg.query(`INSERT INTO subscription."CommercialPolicyVersion" (id, version_number, status, content, content_checksum) SELECT $1, 2, 'DRAFT', content, content_checksum FROM subscription."CommercialPolicyVersion" WHERE id = $2`, [V2, POLICY_V1]);
   }, 120_000);
 
@@ -184,19 +193,19 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-A9 — govern
       read_only_auditor: [409, 'COMMERCIAL_APPROVAL_REFUSED', 'STEP_SCOPE_MISSING'],
       super_admin: [403, 'INSUFFICIENT_PERMISSIONS', null],
     });
-    expect(await rolesOf('subject')).toEqual([]);
+    expect(await rolesOf('subject')).toEqual(['super_admin']);
     const done = await post('owner_2', `${BASE}/${id}/approvals`, { step_index: 0 });
     expect(done.status).toBe(201);
     expect(done.body.request).toMatchObject({ state: 'APPLIED', action_type: 'ROLE_GRANT' });
     expect(typeof done.body.request.applied_at).toBe('string');
     expect(done.body.apply).toEqual({ applied: true, reason: null, detail: {} });
-    expect(await rolesOf('subject')).toEqual(['finance_admin']);
+    expect(await rolesOf('subject')).toEqual(['finance_admin', 'super_admin']);
   });
 
   it('A9-RI-SUBJECT the subject of a role change cannot approve it even when they hold platform_owner (SELF_APPROVAL)', async () => {
     const id = await pendingGrant('owner_2', 'finance_admin');
     expect(refusalOf(await post('owner_2', `${BASE}/${id}/approvals`, { step_index: 0 }))).toEqual([409, 'CCP_NOT_BOOTSTRAPPED', null]);
-    const third = await addOperator(pg, ['platform_owner']);
+    const third = await addFakeOperator(org, pg, ['platform_owner']);
     user['owner_3'] = third;
     resolver.roleOf.set(third, 'platform_owner');
     expect(refusalOf(await post('owner_2', `${BASE}/${id}/approvals`, { step_index: 0 }))).toEqual([409, 'COMMERCIAL_APPROVAL_REFUSED', 'SELF_APPROVAL']);
@@ -205,14 +214,14 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-A9 — govern
 
   it('A9-RI-BOOT before the chain is satisfiable (the only other owner gone) → 409 CCP_NOT_BOOTSTRAPPED naming the action type and the chain', async () => {
     const id = await pendingGrant();
-    await revokeRole(pg, user['owner_2'] as string, 'platform_owner');
+    revokeFakeRole(org, user['owner_2'] as string, 'platform_owner');
     const res = await post('finance_admin', `${BASE}/${id}/approvals`, { step_index: 0 });
     expect(refusalOf(res)).toEqual([409, 'CCP_NOT_BOOTSTRAPPED', null]);
     expect(res.body.error.details).toMatchObject({ action_type: 'ROLE_GRANT', chain_rule: 'DISTINCT_PLATFORM_OWNER', unfillable_steps: [0] });
   });
 
   it('A9-RI-LAST revoking the last effective platform_owner is refused 409 PLATFORM_LAST_OWNER', async () => {
-    await revokeRole(pg, user['owner_2'] as string, 'platform_owner');
+    revokeFakeRole(org, user['owner_2'] as string, 'platform_owner');
     const res = await createAs('platform_owner', { action_type: 'ROLE_REVOKE', payload: { subject_user_id: user['platform_owner'], role_key: 'platform_owner' } });
     expect(refusalOf(res)).toEqual([409, 'PLATFORM_LAST_OWNER', 'platform_last_owner']);
   });

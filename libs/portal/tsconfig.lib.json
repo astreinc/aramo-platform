@@ -13,7 +13,8 @@
       "@aramo/common": ["../../dist/libs/common/src/index.d.ts"],
       "@aramo/consent": ["../../dist/libs/consent/src/index.d.ts"],
       "@aramo/entitlement": ["../../dist/libs/entitlement/src/index.d.ts"],
-      "@aramo/identity": ["../../dist/libs/identity/src/index.d.ts"],
+      "@aramo/identity-contracts": ["../../dist/libs/identity-contracts/src/index.d.ts"],
+      "@aramo/org-connections": ["../../dist/libs/org-connections/src/index.d.ts"],
       "@aramo/tenant-address": ["../../dist/libs/tenant-address/src/index.d.ts"],
       "@aramo/talent-record": ["../../dist/libs/talent-record/src/index.d.ts"]
     }

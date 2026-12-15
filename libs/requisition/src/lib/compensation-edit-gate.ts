@@ -37,7 +37,7 @@ import { assertScopedFieldGroupsPresent } from './field-group-edit-gate.js';
 // is the TERMINAL lib, the dependency direction is apps/ats-service →
 // field-masking only (per libs/field-masking/src/index.ts). The
 // scope-key duplication mirrors the existing pattern in
-// libs/identity/src/lib/dto/scope.dto.ts (SEED_SCOPE_KEYS lists
+// libs/identity-contracts/src/lib/dto/scope.dto.ts (SEED_SCOPE_KEYS lists
 // 'compensation:view:pay' as a literal that duplicates
 // libs/field-masking COMPENSATION_VIEW_PAY).
 const COMPENSATION_EDIT_PAY = 'compensation:edit:pay' as const;

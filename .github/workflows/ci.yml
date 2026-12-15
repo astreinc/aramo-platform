@@ -612,6 +612,9 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci || npm ci || npm ci # retry: free-email-domains postinstall fetches 3 third-party hosts and hard-exits on a transient ETIMEDOUT
+      # D-7(b) S4b — the sign-personal-risk consumer imports the Sign S2S client from @aramo/identity-contracts,
+      # whose barrel reaches the entitlement module's generated Prisma client at import time.
+      - uses: ./.github/actions/prisma-generate
       # M6 PR-1 — bounded retry for the irreducible pact-rust mock-server
       # port-reuse race. k=3 projects job failure to < 0.5%.
       - name: Run pact:consumer (with bounded retry for pact-rust race)

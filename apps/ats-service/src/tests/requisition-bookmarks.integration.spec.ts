@@ -27,6 +27,7 @@ import { ConfigurableTestResolver } from './support/test-auth-harness.js';
 import { ensureWriteFreezeTenant } from './write-freeze-tenant.js';
 import { ensureClientCompany } from './seed-client-company.js';
 import { placementCapacityMigrations } from './support/placement-capacity-migrations.js';
+import { withAtsOrgContractFake } from './support/org-contract-fake.js';
 
 // HF-AUTH-1 — compact tokens carry no scopes; guard resolves via this resolver.
 const __authzTestResolver = new ConfigurableTestResolver();
@@ -223,7 +224,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         await setupClient.query(readFileSync(p, 'utf8'));
       }
 
-      await ensureWriteFreezeTenant((s) => setupClient.query(s), TENANT);
+      await ensureWriteFreezeTenant(TENANT);
       // Company Party/Role (ADR-0032, R7) — the bookmarked requisitions
       // reference a synthetic company_id; seed it as an ACTIVE CLIENT so the
       // fail-closed CLIENT-workflow create guard admits the setup creates.
@@ -251,7 +252,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       jwtA = await signJwt(privateKey, { sub: USER_A });
       jwtB = await signJwt(privateKey, { sub: USER_B });
 
-      module = await Test.createTestingModule({ imports: [AppModule] })
+      module = await withAtsOrgContractFake(Test.createTestingModule({ imports: [AppModule] }))
         .overrideProvider(EFFECTIVE_AUTHORIZATION_RESOLVER)
         .useValue(__authzTestResolver)
         .compile();
@@ -292,17 +293,17 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
           await fetch(`http://127.0.0.1:${port}/v1/requisitions?site_id=${SITE}`, {
             headers: { Authorization: `Bearer ${jwtA}` },
           })
-        ).json()
+        ).json() as { items: { id: string; bookmarked: boolean }[] }
       ).items.find((r: { id: string }) => r.id === reqId);
       const inBList = (
         await (
           await fetch(`http://127.0.0.1:${port}/v1/requisitions?site_id=${SITE}`, {
             headers: { Authorization: `Bearer ${jwtB}` },
           })
-        ).json()
+        ).json() as { items: { id: string; bookmarked: boolean }[] }
       ).items.find((r: { id: string }) => r.id === reqId);
-      expect(inAList.bookmarked).toBe(true);
-      expect(inBList.bookmarked).toBe(false);
+      expect(inAList!.bookmarked).toBe(true);
+      expect(inBList!.bookmarked).toBe(false);
     });
 
     it('toggle is idempotent — repeated set converges to a single state row', async () => {

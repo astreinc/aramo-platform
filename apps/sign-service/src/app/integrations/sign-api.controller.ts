@@ -3,7 +3,7 @@ import type { Response } from 'express';
 import { AramoError, AramoExceptionFilter, RequestId } from '@aramo/common';
 import { AuthContext, type AuthContextType } from '@aramo/auth';
 import { runAsIntegration } from '@aramo/sign';
-import { ESIGN_SCOPE } from '@aramo/identity';
+import { ESIGN_SCOPE } from '@aramo/identity-contracts';
 
 import { toHttp } from '../esign-http.controller.js';
 import type { FromTemplateBody } from '../sender/sender-templates.service.js';

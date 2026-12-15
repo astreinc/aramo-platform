@@ -18,7 +18,7 @@ import {
   type EffectiveAuthorizationResolver,
 } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
-import { filterScopesForConsumer } from '@aramo/identity';
+import { filterScopesForConsumer } from '@aramo/identity-contracts';
 import {
   CommercialApplyService,
   CommercialAuditRepository,
@@ -31,8 +31,10 @@ import {
 import { PlatformCommercialApplyController } from '../app/platform/platform-commercial-apply.controller.js';
 import { PlatformCommercialChangeRequestController } from '../app/platform/platform-commercial-change-request.controller.js';
 // eslint-disable-next-line @nx/enforce-module-boundaries -- test-only real-Postgres support shared with the libs/subscription CCP specs (TD-A3-19 precedent)
-import { CCP_BUNDLES, addOperator, applyCcpA6Schema, revokeRole } from '../../../../libs/subscription/src/tests/support/ccp-a3-database.js';
+import { CCP_BUNDLES, applyCcpA6Schema } from '../../../../libs/subscription/src/tests/support/ccp-a3-database.js';
 
+import { addFakeOperator, ccpOrgDirectory, revokeFakeRole, seedCcpOrg, seedFakeTenant } from './support/ccp-org-fake.js';
+import { newPlatformOrgFake } from './support/org-contract-fake.js';
 import { generateTestKeyPair } from './test-keys.js';
 
 // CCP-A6 (PBD §5.1 row A6) — POST /platform/commercial/change-requests/{id}/apply per role,
@@ -78,9 +80,10 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-A6 — the ap
   const post = async (role: string, path: string, body: object = {}) => request(app.getHttpServer()).post(path).set('Authorization', `Bearer ${await token(role)}`).send(body);
   const out = (res: request.Response) => [res.status, res.body?.error?.code ?? null, res.body?.error?.details?.refusal ?? res.body?.error?.details?.failure ?? res.body?.error?.details?.reason ?? null];
 
+  // D-7(b) (LOCKED) R-8 (S7) — the tenants and the operator roster are org-service's: seeded on the contract fake.
+  const org = seedCcpOrg(newPlatformOrgFake());
   async function tenant(): Promise<string> {
-    const r = await pg.query(`INSERT INTO identity."Tenant" (id, name, updated_at) VALUES (gen_random_uuid(), 'A6 route', now()) RETURNING id`);
-    return r.rows[0].id as string;
+    return seedFakeTenant(org, 'A6 route');
   }
   async function approvedOpen(t: string, approver = 'finance_admin'): Promise<string> {
     const v = (await pg.query(`SELECT v.id FROM subscription."PlanVersion" v JOIN subscription."Plan" p ON p.id = v.plan_id WHERE p.key = 'aramo-sign-included-v1' AND v.status = 'PUBLISHED'`)).rows[0].id;
@@ -109,7 +112,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-A6 — the ap
     await prisma.$connect();
     const audit = new CommercialAuditRepository(prisma);
     const policies = new CommercialPolicyRepository(prisma);
-    const operators = new CommercialOperatorRepository(prisma, audit, policies);
+    const operators = new CommercialOperatorRepository(prisma, audit, policies, ccpOrgDirectory(org));
     const service = new CommercialChangeRequestService(prisma, audit, policies, operators);
     const apply = new CommercialApplyService(prisma, audit, operators, service);
     const keys = generateTestKeyPair();
@@ -134,10 +137,10 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-A6 — the ap
     // Merge train TD-MERGE-41: one bound loopback port for the file (see support/ccp-d4-harness.ts).
     await app.listen(0, '127.0.0.1');
     for (const role of [...ROLES, 'super_admin']) {
-      user[role] = await addOperator(pg, [role]);
+      user[role] = await addFakeOperator(org, pg, [role]);
       resolver.roleOf.set(user[role] as string, role);
     }
-    user['finance_admin_2'] = await addOperator(pg, ['finance_admin']);
+    user['finance_admin_2'] = await addFakeOperator(org, pg, ['finance_admin']);
     resolver.roleOf.set(user['finance_admin_2'] as string, 'finance_admin');
   }, 300_000);
 
@@ -176,7 +179,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-A6 — the ap
   it('A6-RI-REFUSE NC-5 refusal → 409 apply_refused (request unchanged); a guard failure → 409 apply_failed (APPLY_FAILED, retryable); a non-A6 action → 409 action_not_applicable; a tenant-tier token → 403', async () => {
     const signerTenant = await tenant();
     const nc5 = await approvedOpen(signerTenant, 'finance_admin_2');
-    await revokeRole(pg, user['finance_admin_2'] as string, 'finance_admin');
+    revokeFakeRole(org, user['finance_admin_2'] as string, 'finance_admin');
     expect(out(await post('commercial_ops', `${BASE}/${nc5}/apply`))).toEqual([409, 'COMMERCIAL_CHANGE_REQUEST_CONFLICT', 'APPROVER_NO_LONGER_ELIGIBLE']);
     expect((await pg.query(`SELECT state FROM subscription."CommercialChangeRequest" WHERE id = $1`, [nc5])).rows[0].state).toBe('APPROVED');
 

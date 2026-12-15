@@ -1,4 +1,4 @@
-import { Injectable, Logger, Optional } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { AramoError } from '@aramo/common';
 import type { AuthContextType } from '@aramo/auth';
 import {
@@ -14,7 +14,7 @@ import {
   SignPurgeRepository,
   signBaseUrl,
 } from '@aramo/sign';
-import { IdentityRepository } from '@aramo/identity';
+import { ORG_IDENTITY_DIRECTORY, type OrgIdentityDirectory } from '@aramo/org-connections';
 import { isPartyDeletable } from '@aramo/sign-client';
 
 import { SIGNING_LINK_VALID_DAYS, senderHttp } from '../sender/envelope-contracts.js';
@@ -85,7 +85,8 @@ export class RecipientInboxService {
 
   constructor(
     private readonly repo: RecipientInboxRepository,
-    private readonly identity: IdentityRepository,
+    // D-7(b) R-3 — the account email and the sender label come from org-service's read contracts.
+    @Inject(ORG_IDENTITY_DIRECTORY) private readonly org: OrgIdentityDirectory,
     @Optional() private readonly purges?: SignPurgeRepository,
     @Optional() private readonly purgeEngine?: SignPurgeService,
     // SIGN-FREE-PARITY-1 S7 — the user's own folders (absent ⇒ no folders: folder_id is null).
@@ -116,7 +117,7 @@ export class RecipientInboxService {
         details: { reason: 'session_origin_not_claimable' },
       });
     }
-    const user = await this.identity.findUserById(auth.sub);
+    const user = await this.org.user({ tenant_id: auth.tenant_id, user_id: auth.sub }, requestId);
     // W2 W-5 — an inactive or deactivated account has no verified email to claim with (the
     // same check as assign / self-sign).
     const active = user !== null && user.is_active && user.deactivated_at === null;
@@ -143,7 +144,7 @@ export class RecipientInboxService {
 
   private async view(r: RecipientInboxEntry, user_id: string, id: string = r.id, folder: InboxActionFacts = { in_deleted_folder: false, removed: false }, folder_id: string | null = null) {
     // M-A13 R-3 — a PERSONAL sender is shown by their own name, never the stored tenant handle.
-    const from = await recipientSenderLabel(this.identity, r.envelope_tenant_id, r.envelope.created_by ?? null);
+    const from = await recipientSenderLabel(this.org, r.envelope_tenant_id, r.envelope.created_by ?? null);
     const now = new Date();
     const entry = actionEntryOf(r);
     // C1 — can_sign, can_download and actions come from the same rules (inbox-actions.ts).
@@ -184,7 +185,7 @@ export class RecipientInboxService {
   // current email), each with a fresh handle bound to this user.
   private async discovered(auth: AuthContextType, key: Buffer | null): Promise<Array<{ row: RecipientInboxEntry; id: string }>> {
     if (key === null) return [];
-    const proof = await this.repo.verifiedEmailProof(auth.sub);
+    const proof = await this.repo.verifiedEmailProof(auth.sub, auth.tenant_id);
     if (proof === null) return [];
     const now = new Date();
     const rows = await this.repo.listDiscoveredForUser(auth.sub, proof, now);
@@ -253,7 +254,7 @@ export class RecipientInboxService {
     }
     let issued: Awaited<ReturnType<RecipientInboxRepository['issueDiscoveredRecipientSession']>>;
     try {
-      issued = await this.repo.issueDiscoveredRecipientSession(auth.sub, claims.signer_id);
+      issued = await this.repo.issueDiscoveredRecipientSession(auth.sub, auth.tenant_id, claims.signer_id);
     } catch (e) {
       if (e instanceof InboxSigningRefusedError) {
         this.log.log(`recipient session refused origin=inbox discovery=verified_account_email user=${auth.sub} reason=${e.reason} request=${requestId}`);
@@ -317,7 +318,7 @@ export class RecipientInboxService {
     const key = inboxHandleKey();
     const claims = key === null ? null : openInboxHandle(key, handle, auth.sub);
     if (claims === null) return null;
-    const proof = await this.repo.verifiedEmailProof(auth.sub);
+    const proof = await this.repo.verifiedEmailProof(auth.sub, auth.tenant_id);
     if (proof === null) return null;
     return (await this.repo.listDiscoveredForUser(auth.sub, proof)).find((d) => d.signer_id === claims.signer_id) ?? null;
   }

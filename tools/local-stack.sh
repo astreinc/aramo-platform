@@ -83,7 +83,19 @@ load_env() {
   export ORG_S2S_KEY_SIGN="${ORG_S2S_KEY_SIGN:-local-dev-org-s2s-key-sign}"
   export ORG_S2S_KEY_ATS="${ORG_S2S_KEY_ATS:-local-dev-org-s2s-key-ats}"
   export ORG_S2S_KEY_DOCUMENTS="${ORG_S2S_KEY_DOCUMENTS:-local-dev-org-s2s-key-documents}"
+  # D-7(b) R-1/R-2 — auth-service signs its authorization and sign-in calls to org-service as `auth`.
+  export ORG_S2S_KEY_AUTH="${ORG_S2S_KEY_AUTH:-local-dev-org-s2s-key-auth}"
   export ORG_TO_ATS_S2S_KEY="${ORG_TO_ATS_S2S_KEY:-local-dev-org-to-ats-s2s-key}"
+  # D-7(b) R-2/R-5, PO ruling H1 — auth-service's sign-in link contracts (aramo-auth-s2s-v1): auth-service
+  # holds both keys, org-service AUTH_S2S_KEY_ORG, sign-service AUTH_S2S_KEY_SIGN; each refuses to start
+  # without its own. LOCAL-ONLY defaults unless .env sets them — never production values.
+  export AUTH_S2S_KEY_ORG="${AUTH_S2S_KEY_ORG:-local-dev-auth-s2s-key-org}"
+  export AUTH_S2S_KEY_SIGN="${AUTH_S2S_KEY_SIGN:-local-dev-auth-s2s-key-sign}"
+  # D-7(b) R-5 (S4b) — sign-service's personal-risk contracts (aramo-sign-s2s-v1): sign-service holds both
+  # keys, org-service SIGN_S2S_KEY_ORG, platform-admin SIGN_S2S_KEY_PLATFORM. LOCAL-ONLY defaults.
+  export SIGN_S2S_KEY_ORG="${SIGN_S2S_KEY_ORG:-local-dev-sign-s2s-key-org}"
+  export SIGN_S2S_KEY_PLATFORM="${SIGN_S2S_KEY_PLATFORM:-local-dev-sign-s2s-key-platform}"
+  export AUTH_SERVICE_URL="${AUTH_SERVICE_URL:-http://localhost:3001}"
 }
 
 compose() { docker compose "$@"; }
@@ -214,7 +226,7 @@ cmd_up() {
   start_app home-web     npx nx serve aramo-home-web
   # Sign Unified Product S-2 — the ONE Aramo Sign app (sign.aramo.ai in production):
   # workspace at /sign/ (business) and /personal/, guest signing at /s/ and /d/.
-  # Proxies /auth → :3001, /v1/sign/* → sign-service :3003, /v1/signup/sign → :3002.
+  # Proxies /auth → :3001, /v1/sign/* → sign-service :3003, /v1/signup/sign → org-service :3005 (D-7(b) D-5).
   start_app sign-web     npx nx serve aramo-sign-web
   # ADR-0033 dev-only SQS consumer runner — LocalStack SQS → the SAME
   # processTalentIntakeSqsBatch seam the prod Lambda uses. Redis-INDEPENDENT.

@@ -16,6 +16,7 @@ import { AppModule } from '../app.module.js';
 
 import { ConfigurableTestResolver } from './support/test-auth-harness.js';
 import { ensureWriteFreezeTenant } from './write-freeze-tenant.js';
+import { withAtsOrgContractFake } from './support/org-contract-fake.js';
 
 // D-EMAIL-TPL-1 (ET-4) — end-to-end authorization + tenant isolation for the
 // reusable email-template management API, against a booted AppModule + real
@@ -123,8 +124,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       db = new Client({ connectionString: url });
       await db.connect();
       for (const p of MIGRATIONS) await db.query(readFileSync(p, 'utf8'));
-      await ensureWriteFreezeTenant((s) => db.query(s), TENANT_A);
-      await ensureWriteFreezeTenant((s) => db.query(s), TENANT_B);
+      await ensureWriteFreezeTenant(TENANT_A);
+      await ensureWriteFreezeTenant(TENANT_B);
       for (const t of [TENANT_A, TENANT_B]) {
         await db.query(
           `INSERT INTO entitlement."TenantEntitlement" (tenant_id, capability, granted_source) VALUES ($1::uuid, 'ats', 'PROVISIONING') ON CONFLICT (tenant_id, capability) DO NOTHING`,
@@ -149,7 +150,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       noScopeJwt = await signJwt(key, { sub: ADMIN_A, tenant_id: TENANT_A, scopes: NO_TEMPLATE });
       manageBJwt = await signJwt(key, { sub: ADMIN_B, tenant_id: TENANT_B, scopes: MANAGE });
 
-      module = await Test.createTestingModule({ imports: [AppModule] })
+      module = await withAtsOrgContractFake(Test.createTestingModule({ imports: [AppModule] }))
         .overrideProvider(EFFECTIVE_AUTHORIZATION_RESOLVER)
         .useValue(__resolver)
         .compile();

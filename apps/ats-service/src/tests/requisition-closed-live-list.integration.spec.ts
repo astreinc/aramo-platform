@@ -28,6 +28,7 @@ import { ensureWriteFreezeTenant } from './write-freeze-tenant.js';
 import { ensureAtsEntitlement } from './ats-entitlement.js';
 import { placementCapacityMigrations } from './support/placement-capacity-migrations.js';
 import { TALENT_RECORD_ATI_SEP_1_MIGRATIONS } from './talent-record-fixtures.js';
+import { withAtsOrgContractFake } from './support/org-contract-fake.js';
 
 // HF-AUTH-1 — compact tokens carry no scopes; guard resolves via this resolver.
 const __authzTestResolver = new ConfigurableTestResolver();
@@ -160,7 +161,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         await setup.query(readFileSync(migrationPath, 'utf8'));
       }
 
-      await ensureWriteFreezeTenant((s) => setup.query(s), TENANT_ID);
+      await ensureWriteFreezeTenant(TENANT_ID);
       // INC-1b — grant the ats capability now required by the examine/submittal guards.
       await ensureAtsEntitlement((s, p) => setup.query(s, p), TENANT_ID, ROOT);
 
@@ -252,9 +253,9 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         .setExpirationTime('1h')
         .sign(privateKey);
 
-      module = await Test.createTestingModule({
+      module = await withAtsOrgContractFake(Test.createTestingModule({
         imports: [AppModule],
-      })
+      }))
         .overrideProvider(EFFECTIVE_AUTHORIZATION_RESOLVER)
         .useValue(__authzTestResolver).compile();
 

@@ -6,7 +6,9 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 //
 //   - The caller is part of what is signed: the canonical string is
 //       aramo-org-s2s-v2 \n <caller> \n <METHOD> \n <path> \n <normalized query> \n <timestamp>
-//     and the header `x-aramo-org-s2s-caller` names it (ats | sign | documents | org).
+//     and the header `x-aramo-org-s2s-caller` names it (ats | sign | documents | auth | platform | org).
+//     D-7(b) (LOCKED) R-1 adds `auth` (auth-service) and `platform` (platform-admin): both call the
+//     authorization endpoint, each with its own key.
 //   - One key per direction (ORG_S2S_KEY_ENV). Each service holds only the keys it uses; the
 //     verifier picks the key BY THE DECLARED CALLER, so one product's key never opens a route that
 //     another product may call.
@@ -25,7 +27,7 @@ export const ORG_S2S_TIMESTAMP_HEADER = 'x-aramo-org-s2s-timestamp';
 export const ORG_S2S_SIGNATURE_HEADER = 'x-aramo-org-s2s-signature';
 export const ORG_S2S_TIMESTAMP_TOLERANCE_SEC = 300;
 
-export const ORG_S2S_CALLERS = ['ats', 'sign', 'documents', 'org'] as const;
+export const ORG_S2S_CALLERS = ['ats', 'sign', 'documents', 'auth', 'platform', 'org'] as const;
 /** Who signs an organization S2S request. `org` is org-service calling ats-service. */
 export type OrgS2sCaller = (typeof ORG_S2S_CALLERS)[number];
 /** The products that call org-service's internal routes. */
@@ -36,15 +38,26 @@ export const ORG_S2S_KEY_ENV: Readonly<Record<OrgS2sCaller, string>> = {
   sign: 'ORG_S2S_KEY_SIGN', // sign-service → org-service
   ats: 'ORG_S2S_KEY_ATS', // ats-service → org-service
   documents: 'ORG_S2S_KEY_DOCUMENTS', // documents-service → org-service
+  auth: 'ORG_S2S_KEY_AUTH', // auth-service → org-service (D-7(b) R-1)
+  platform: 'ORG_S2S_KEY_PLATFORM', // platform-admin → org-service (D-7(b) R-1)
   org: 'ORG_TO_ATS_S2S_KEY', // org-service → ats-service (the financials-audit setting read)
 };
 
 /** The keys each service holds, and refuses to boot without (A2-1: an unset key is never "skip"). */
 export const ORG_S2S_SERVICE_KEYS = {
-  'org-service': [ORG_S2S_KEY_ENV.sign, ORG_S2S_KEY_ENV.ats, ORG_S2S_KEY_ENV.documents, ORG_S2S_KEY_ENV.org],
+  'org-service': [
+    ORG_S2S_KEY_ENV.sign,
+    ORG_S2S_KEY_ENV.ats,
+    ORG_S2S_KEY_ENV.documents,
+    ORG_S2S_KEY_ENV.auth,
+    ORG_S2S_KEY_ENV.platform,
+    ORG_S2S_KEY_ENV.org,
+  ],
   'sign-service': [ORG_S2S_KEY_ENV.sign],
   'ats-service': [ORG_S2S_KEY_ENV.ats, ORG_S2S_KEY_ENV.org],
   'documents-service': [ORG_S2S_KEY_ENV.documents],
+  'auth-service': [ORG_S2S_KEY_ENV.auth],
+  'platform-admin': [ORG_S2S_KEY_ENV.platform],
 } as const satisfies Record<string, readonly string[]>;
 export type OrgS2sKeyHolder = keyof typeof ORG_S2S_SERVICE_KEYS;
 

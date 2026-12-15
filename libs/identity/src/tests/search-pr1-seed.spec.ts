@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-
-import { SCOPE_KEY_FORMAT, SEED_SCOPE_KEYS } from '../lib/dto/index.js';
+import { SCOPE_KEY_FORMAT, SEED_SCOPE_KEYS } from '@aramo/identity-contracts';
 
 // Search PR-1 â scope-catalog parity (unit level). Lead rulings R1/R2:
 //   - talent:search is REUSED (already in the catalog from the A1a audit).

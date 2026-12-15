@@ -4,9 +4,9 @@ import { resolve } from 'node:path';
 
 import { NestFactory } from '@nestjs/core';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
-import { ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
-import { IdentityRepository, PrismaService as IdentityPrismaService } from '@aramo/identity';
+import { ARAMO_POSTGRES_TEST_IMAGE, InMemoryOrgService } from '@aramo/common';
 import { MAILER_PORT } from '@aramo/mailer';
+import { ORG_IDENTITY_DIRECTORY, OrgIdentityDirectoryHttpClient } from '@aramo/org-connections';
 import {
   LEGAL_CHANGE_NOTICE_TEMPLATE,
   LegalChangeNoticeRefusedError,
@@ -24,12 +24,18 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { LegalChangeNoticeCliModule } from '../app/legal-notice/legal-change-notice-cli.module.js';
 
 // Privacy Notice 1.1 remediation E-6 — the account-holder change notice on REAL Postgres 17 with
-// every identity, entitlement, metering and subscription migration applied whole-file, the real
-// IdentityRepository enumeration and the real evidence repository; only the mailer is a capturing
-// fake. Proves:
-//   - recipient enumeration across tenants (BUSINESS, PERSONAL, the platform tenant), excluding
-//     deactivated users, deactivated or not-yet-accepted memberships, and closed or inactive
-//     tenants; the PERSONAL audience; keyset paging; zero, one and many tenants;
+// every entitlement, metering and subscription migration applied whole-file and the real evidence
+// repository; the mailer is a capturing fake.
+//
+// Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-3 + R-8 (S7) — the account
+// holders are org-service's: the CLI reads them through ORG_IDENTITY_DIRECTORY.accountHolders
+// (legal-change-notice.main.ts), bound here to the shared contract fake (no identity schema). Who
+// is an account holder (deactivated users, deactivated or not-yet-accepted memberships, closed or
+// inactive tenants are not) is org-service's rule and covered by its own specs (R-8 owner
+// coverage); the fake is seeded with org-service's answer (the ineligible people are seeded
+// inactive, so the directory leaves them out). Proves:
+//   - recipient enumeration across tenants (BUSINESS, PERSONAL, the platform tenant) as the
+//     directory answers it; the PERSONAL audience; keyset paging; zero, one and many tenants;
 //   - dry run sends nothing and writes no delivery row (the run row carries the counts);
 //   - send refused while the template is DRAFT without the exact confirmation, or with no
 //     authorization reference (nothing written);
@@ -74,45 +80,35 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('legal change noti
   let container: StartedPostgreSqlContainer;
   let db: Client;
   let url: string;
-  let identity: IdentityRepository;
+  const org = new InMemoryOrgService();
   let repo: LegalChangeNoticeRepository;
   const prismas: { $disconnect(): Promise<void> }[] = [];
   const users: Record<string, { id: string; tenant: string; email: string }> = {};
   let sleeps: number[] = [];
 
-  async function tenant(name: string, kind: 'BUSINESS' | 'PERSONAL', opts: { status?: string; is_active?: boolean } = {}): Promise<string> {
+  function tenant(name: string, kind: 'BUSINESS' | 'PERSONAL', opts: { status?: string; is_active?: boolean } = {}): { id: string; eligible: boolean } {
     const id = randomUUID();
-    await db.query(`INSERT INTO identity."Tenant" (id, name, slug, kind, status, is_active, updated_at) VALUES ($1,$2,$3,$4,$5,$6, now())`, [
-      id,
-      name,
-      `t-${id.slice(0, 8)}`,
-      kind,
-      opts.status ?? 'ACTIVE',
-      opts.is_active ?? true,
-    ]);
-    return id;
+    org.seedTenant({ tenant_id: id, name, slug: `t-${id.slice(0, 8)}`, kind, status: opts.status ?? 'ACTIVE', is_active: opts.is_active ?? true });
+    // org-service's rule: a closed or inactive organization has no account holders.
+    return { id, eligible: opts.status !== 'CLOSED' && opts.is_active !== false };
   }
 
-  async function user(label: string, tenant_id: string, opts: { user_active?: boolean; user_deactivated?: boolean; membership_active?: boolean; invite_status?: string } = {}): Promise<void> {
+  function user(label: string, t: { id: string; eligible: boolean }, opts: { user_active?: boolean; user_deactivated?: boolean; membership_active?: boolean; invite_status?: string } = {}): void {
     const id = randomUUID();
     const email = `${label}-${id.slice(0, 6)}@example.com`;
-    await db.query(`INSERT INTO identity."User" (id, email, display_name, tenant_id, is_active, deactivated_at, updated_at) VALUES ($1,$2,$3,$4,$5,$6, now())`, [
-      id,
-      email,
-      label,
-      tenant_id,
-      opts.user_active ?? true,
-      opts.user_deactivated === true ? new Date() : null,
-    ]);
     const membershipActive = opts.membership_active ?? true;
-    await db.query(
-      `INSERT INTO identity."UserTenantMembership" (id, user_id, tenant_id, is_active, invite_status, deactivated_at, updated_at) VALUES ($1,$2,$3,$4,$5,$6, now())`,
-      [randomUUID(), id, tenant_id, membershipActive, opts.invite_status ?? 'ACTIVE', membershipActive ? null : new Date()],
-    );
-    users[label] = { id, tenant: tenant_id, email };
+    const inviteStatus = opts.invite_status ?? 'ACTIVE';
+    // org-service's answer for this person (its eligibility rule is covered by its own specs): an account
+    // holder is an active user with an active, accepted membership in an open, active organization.
+    const holder = t.eligible && (opts.user_active ?? true) && opts.user_deactivated !== true && membershipActive && inviteStatus !== 'INVITED';
+    org.seedUser({ user_id: id, tenant_id: t.id, email, display_name: label, is_active: holder, deactivated_at: opts.user_deactivated === true ? new Date() : null });
+    org.seedMembership({ tenant_id: t.id, user_id: id, is_active: membershipActive, invite_status: inviteStatus, deactivated_at: membershipActive ? null : new Date() });
+    users[label] = { id, tenant: t.id, email };
   }
 
-  const holders = (): AccountHolderSource => ({ activeAccountHolders: (a) => identity.listActiveAccountHolders(a) });
+  /** The production wiring (legal-change-notice.main.ts): the directory's page items. */
+  const accountHolders = async (a: { after_user_id: string | null; limit: number; audience: 'ALL' | 'PERSONAL' }) => (await org.directory.accountHolders(a)).items;
+  const holders = (): AccountHolderSource => ({ activeAccountHolders: accountHolders });
   const service = (mailer: LegalNoticeMailer, over: { holders?: AccountHolderSource; repository?: LegalChangeNoticeRepository } = {}) =>
     new LegalChangeNoticeService({
       repository: over.repository ?? repo,
@@ -168,31 +164,29 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('legal change noti
     url = container.getConnectionUri();
     db = new Client({ connectionString: url });
     await db.connect();
-    for (const lib of ['identity', 'entitlement', 'metering', 'subscription']) {
+    for (const lib of ['entitlement', 'metering', 'subscription']) {
       for (const m of migrationsOf(lib)) await db.query(readFileSync(m, 'utf8'));
     }
-    const b1 = await tenant('Business One', 'BUSINESS');
-    const b2 = await tenant('Business Two', 'BUSINESS', { status: 'SUSPENDED' });
-    const p1 = await tenant('Personal', 'PERSONAL');
-    const platform = await tenant('Aramo Platform', 'BUSINESS');
-    const closed = await tenant('Closed', 'BUSINESS', { status: 'CLOSED' });
-    const inactive = await tenant('Inactive', 'PERSONAL', { is_active: false });
-    await user('b1-owner', b1);
-    await user('b1-member', b1);
-    await user('b1-user-deactivated', b1, { user_active: false, user_deactivated: true });
-    await user('b1-membership-off', b1, { membership_active: false });
-    await user('b1-invited', b1, { invite_status: 'INVITED' });
-    await user('b2-owner', b2);
-    await user('b2-accepted', b2, { invite_status: 'ACCEPTED' });
-    await user('personal', p1);
-    await user('platform-operator', platform);
-    await user('closed-owner', closed);
-    await user('inactive-owner', inactive);
+    const b1 = tenant('Business One', 'BUSINESS');
+    const b2 = tenant('Business Two', 'BUSINESS', { status: 'SUSPENDED' });
+    const p1 = tenant('Personal', 'PERSONAL');
+    const platform = tenant('Aramo Platform', 'BUSINESS');
+    const closed = tenant('Closed', 'BUSINESS', { status: 'CLOSED' });
+    const inactive = tenant('Inactive', 'PERSONAL', { is_active: false });
+    user('b1-owner', b1);
+    user('b1-member', b1);
+    user('b1-user-deactivated', b1, { user_active: false, user_deactivated: true });
+    user('b1-membership-off', b1, { membership_active: false });
+    user('b1-invited', b1, { invite_status: 'INVITED' });
+    user('b2-owner', b2);
+    user('b2-accepted', b2, { invite_status: 'ACCEPTED' });
+    user('personal', p1);
+    user('platform-operator', platform);
+    user('closed-owner', closed);
+    user('inactive-owner', inactive);
 
-    const idp = new IdentityPrismaService(url);
     const subp = new SubscriptionPrismaService(url);
-    prismas.push(idp, subp);
-    identity = new IdentityRepository(idp);
+    prismas.push(subp);
     repo = new LegalChangeNoticeRepository(subp);
   }, 240_000);
 
@@ -204,7 +198,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('legal change noti
 
   describe('recipient enumeration', () => {
     it('lists every active account holder across tenants, and no one else', async () => {
-      const all = await identity.listActiveAccountHolders({ after_user_id: null, limit: 100, audience: 'ALL' });
+      const all = await accountHolders({ after_user_id: null, limit: 100, audience: 'ALL' });
       expect(all.map((h) => h.user_id).sort()).toEqual(ELIGIBLE.map((l) => users[l]!.id).sort());
       for (const h of all) {
         const u = Object.values(users).find((x) => x.id === h.user_id)!;
@@ -215,7 +209,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('legal change noti
     });
 
     it('the PERSONAL audience is Personal accounts only (one tenant)', async () => {
-      const personal = await identity.listActiveAccountHolders({ after_user_id: null, limit: 100, audience: 'PERSONAL' });
+      const personal = await accountHolders({ after_user_id: null, limit: 100, audience: 'PERSONAL' });
       expect(personal.map((h) => h.user_id)).toEqual([users['personal']!.id]);
       expect(personal[0]!.tenant_kind).toBe('PERSONAL');
     });
@@ -224,7 +218,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('legal change noti
       const seen: string[] = [];
       let after: string | null = null;
       for (;;) {
-        const page = await identity.listActiveAccountHolders({ after_user_id: after, limit: 2, audience: 'ALL' });
+        const page = await accountHolders({ after_user_id: after, limit: 2, audience: 'ALL' });
         seen.push(...page.map((h) => h.user_id));
         if (page.length < 2) break;
         after = page[page.length - 1]!.user_id;
@@ -432,11 +426,10 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('legal change noti
       process.env['MAILER_PROVIDER'] = 'stub';
       try {
         const dry = await NestFactory.createApplicationContext(LegalChangeNoticeCliModule.forMode('DRY_RUN'), { logger: false });
-        expect(dry.get(IdentityRepository)).toBeInstanceOf(IdentityRepository);
+        // D-7(b) S2 — the account holders come from org-service's account-holders contract.
+        expect(dry.get(ORG_IDENTITY_DIRECTORY)).toBeInstanceOf(OrgIdentityDirectoryHttpClient);
         expect(dry.get(LegalChangeNoticeRepository)).toBeInstanceOf(LegalChangeNoticeRepository);
         expect(() => dry.get(MAILER_PORT)).toThrow();
-        const count = (await dry.get(IdentityRepository).listActiveAccountHolders({ after_user_id: null, limit: 100, audience: 'ALL' })).length;
-        expect(count).toBe(6);
         await dry.close();
         const send = await NestFactory.createApplicationContext(LegalChangeNoticeCliModule.forMode('SEND'), { logger: false });
         expect(typeof send.get<LegalNoticeMailer>(MAILER_PORT).send).toBe('function');

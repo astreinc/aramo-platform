@@ -4,7 +4,8 @@ import type { Client } from 'pg';
 // organization-administration fixtures, shared by TWO verifiers:
 //   - pact/provider/src/verify-api.ts  (aramo-core, apps/ats-service) — keeps the ats-web
 //     interactions that stayed on ats-service (e.g. /v1/tenant/assignable-users, /v1/me,
-//     /v1/tenant/settings) and still seeds identity rows for them;
+//     /v1/tenant/settings); D-7(b) R-8 — it seeds the same facts on the shared org contract
+//     fake (./ats-org-fake.ts) through the OrgAdminSeeder below, not identity rows;
 //   - pact/provider/src/verify-org.ts  (aramo-org-service, apps/org-service) — the moved routes.
 // Moved here verbatim from verify-api.ts (PC-7b / PC-7c seed helpers) so the two verifiers seed
 // byte-identical rows; no copy-paste between them. The two provider states BOTH pacts use are
@@ -225,6 +226,29 @@ export async function backfillActiveTenant(c: Client): Promise<void> {
   );
 }
 
+// D-7(b) (LOCKED) R-8 — the organization facts the two shared states seed, written through a seeder:
+// verify-org.ts (org-service owns the identity rows) seeds the rows over SQL (sqlOrgAdminSeeder);
+// verify-api.ts (ats-service reads organization facts only through org-service's contracts) seeds the
+// same facts on the shared org contract fake (./ats-org-fake.ts). Same ids, same values.
+export interface OrgAdminSeeder {
+  tenant(): Promise<void>;
+  user(params: { id: string; email: string; displayName?: string; tenantId?: string }): Promise<void>;
+  membership(params: { id: string; userId: string; isActive?: boolean; inviteStatus?: string }): Promise<void>;
+  role(params: { id: string; key: string }): Promise<void>;
+  membershipRole(params: { id: string; membershipId: string; roleId: string }): Promise<void>;
+}
+
+/** The SQL seeder over the identity rows (the organization's owner database). */
+export function sqlOrgAdminSeeder(c: Client): OrgAdminSeeder {
+  return {
+    tenant: () => seedAtsWebTenant(c),
+    user: (p) => seedAtsWebUser(c, p),
+    membership: (p) => seedAtsWebMembership(c, p),
+    role: (p) => seedAtsWebRole(c, p),
+    membershipRole: (p) => seedAtsWebMembershipRole(c, p),
+  };
+}
+
 // The two provider states used by interactions in BOTH pacts:
 //   'an ats-web admin and a tenant exist'                  — aramo-core: tenant-settings write,
 //     …; aramo-org-service: domain-verification, profile, roles-catalog.
@@ -235,23 +259,27 @@ export async function backfillActiveTenant(c: Client): Promise<void> {
 export function orgAdminSharedStateHandlers(deps: {
   withClient: <T>(fn: (c: Client) => Promise<T>) => Promise<T>;
   resetAllRows: (c: Client) => Promise<void>;
+  /** Where the organization facts go (default: the identity rows over SQL). */
+  seeder?: (c: Client) => OrgAdminSeeder;
 }): Record<string, () => Promise<void>> {
   const { withClient, resetAllRows } = deps;
+  const seederOf = deps.seeder ?? sqlOrgAdminSeeder;
   return {
     'an ats-web admin and a tenant exist': async () => {
       await withClient(async (c) => {
         await resetAllRows(c);
-        await seedAtsWebTenant(c);
+        await seederOf(c).tenant();
       });
     },
     'an ats-web admin and a tenant user with a role exist': async () => {
       await withClient(async (c) => {
         await resetAllRows(c);
-        await seedAtsWebTenant(c);
-        await seedAtsWebUser(c, { id: ATSW_USER_A, email: 'ada@astre.example', displayName: 'Ada Lovelace' });
-        await seedAtsWebMembership(c, { id: ATSW_MEMBERSHIP_ID, userId: ATSW_USER_A });
-        await seedAtsWebRole(c, { id: ATSW_ROLE_ID, key: 'recruiter' });
-        await seedAtsWebMembershipRole(c, {
+        const seed = seederOf(c);
+        await seed.tenant();
+        await seed.user({ id: ATSW_USER_A, email: 'ada@astre.example', displayName: 'Ada Lovelace' });
+        await seed.membership({ id: ATSW_MEMBERSHIP_ID, userId: ATSW_USER_A });
+        await seed.role({ id: ATSW_ROLE_ID, key: 'recruiter' });
+        await seed.membershipRole({
           id: '00000000-0000-7000-8000-401e0000000a',
           membershipId: ATSW_MEMBERSHIP_ID,
           roleId: ATSW_ROLE_ID,

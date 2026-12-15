@@ -18,7 +18,7 @@ import {
   type EffectiveAuthorizationResolver,
 } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
-import { filterScopesForConsumer } from '@aramo/identity';
+import { filterScopesForConsumer } from '@aramo/identity-contracts';
 import {
   CommercialApplyService,
   CommercialAuditExportService,
@@ -32,15 +32,20 @@ import {
   SubscriptionPrismaService,
   commercialPolicyChecksum,
 } from '@aramo/subscription';
+import { fakeOrgPlatformCommands } from '@aramo/common';
 
+import { commercialRoleChangeCommandOf } from '../app/platform/org-platform-commands.module.js';
 import { PlatformCommercialApplyController } from '../app/platform/platform-commercial-apply.controller.js';
 import { PlatformCommercialAuditController } from '../app/platform/platform-commercial-audit.controller.js';
 import { PlatformCommercialChangeRequestController } from '../app/platform/platform-commercial-change-request.controller.js';
 import { PlatformCommercialGovernanceController } from '../app/platform/platform-commercial-governance.controller.js';
 // eslint-disable-next-line @nx/enforce-module-boundaries -- test-only real-Postgres support shared with the libs/subscription A3/A9/B5 specs
-import { CCP_BUNDLES, POLICY_V1, addOperator, applyCcpA6Schema, revokeRole } from '../../../../libs/subscription/src/tests/support/ccp-a3-database.js';
+import { CCP_BUNDLES, POLICY_V1, applyCcpA6Schema } from '../../../../libs/subscription/src/tests/support/ccp-a3-database.js';
 
+import { addFakeOperator, ccpOrgDirectory, fakeCommercialRoleChange, resetCcpOrg, revokeFakeRole } from './support/ccp-org-fake.js';
+import { newPlatformOrgFake } from './support/org-contract-fake.js';
 import { generateTestKeyPair } from './test-keys.js';
+
 
 // CCP-B5 (PBD §5.3 row B5, mandatory tests: per-role allowed/refused for every action, the
 // last-owner refusal surfaced, the export read-only, the POLICY_ACTIVATE apply) — the B5
@@ -49,6 +54,8 @@ import { generateTestKeyPair } from './test-keys.js';
 // metering and subscription migration, ending with the guard union and 20261027000200_ccp_b5r), and
 // the governed apply route (PlatformCommercialApplyController) through which the requester applies an
 // approved POLICY_ACTIVATE (TD-B5-1).
+// D-7(b) (LOCKED) R-8 (S7) — the operator roster is org-service's (seeded on the contract fake); the governed role-change
+// apply is org-service's command (PO ruling H2), reached through the production forwarding to the fake's command.
 
 const ROLES = ['platform_owner', 'finance_admin', 'commercial_ops', 'catalog_manager', 'support_admin', 'read_only_auditor'] as const;
 const CR = '/platform/commercial/change-requests';
@@ -72,6 +79,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-B5 — policy
   const audience = 'aramo-platform-ccp-b5-int';
   const saved: Record<string, string | undefined> = {};
   const resolver = new RoleBundleResolver();
+  const org = newPlatformOrgFake();
   const user: Record<string, string> = {};
   let keyN = 0;
   const key = () => `b5-route-key-${String(++keyN).padStart(6, '0')}`;
@@ -103,8 +111,10 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-B5 — policy
     await prisma.$connect();
     const audit = new CommercialAuditRepository(prisma);
     const policies = new CommercialPolicyRepository(prisma);
-    const operators = new CommercialOperatorRepository(prisma, audit, policies);
-    const changeRequests = new CommercialChangeRequestService(prisma, audit, policies, operators);
+    const operators = new CommercialOperatorRepository(prisma, audit, policies, ccpOrgDirectory(org));
+    // D-7(b) H2 — the role-change apply is org-service's command: the production forwarding to the fake's command.
+    const roleChange = commercialRoleChangeCommandOf(fakeOrgPlatformCommands(org, fakeCommercialRoleChange(org, pg)));
+    const changeRequests = new CommercialChangeRequestService(prisma, audit, policies, operators, undefined, undefined, undefined, roleChange);
     const keys = generateTestKeyPair();
     privatePem = keys.privatePem;
     for (const k of ['AUTH_AUDIENCE', 'AUTH_PUBLIC_KEY']) saved[k] = process.env[k];
@@ -148,14 +158,15 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-B5 — policy
 
   beforeEach(async () => {
     await applyCcpA6Schema(pg);
+    resetCcpOrg(org);
     resolver.roleOf.clear();
     for (const role of [...ROLES, 'super_admin']) {
-      user[role] = await addOperator(pg, [role]);
+      user[role] = await addFakeOperator(org, pg, [role]);
       resolver.roleOf.set(user[role] as string, role);
     }
-    user['owner_2'] = await addOperator(pg, ['platform_owner']);
+    user['owner_2'] = await addFakeOperator(org, pg, ['platform_owner']);
     resolver.roleOf.set(user['owner_2'] as string, 'platform_owner');
-    user['finance_2'] = await addOperator(pg, ['finance_admin']);
+    user['finance_2'] = await addFakeOperator(org, pg, ['finance_admin']);
     resolver.roleOf.set(user['finance_2'] as string, 'finance_admin');
   }, 120_000);
 
@@ -320,7 +331,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-B5 — policy
     const applied = await post('owner_2', `${CR}/${g.body.request.id}/approvals`, { step_index: 0 });
     expect(applied.body).toMatchObject({ request: { state: 'APPLIED' }, apply: { applied: true } });
     // Last owner: with owner_2 gone, revoking the only platform_owner is refused at create.
-    await revokeRole(pg, user['owner_2'] as string, 'platform_owner');
+    revokeFakeRole(org, user['owner_2'] as string, 'platform_owner');
     view = (await get('platform_owner', '/platform/commercial/operators')).body;
     expect(view.operators.find((o: { user_id: string }) => o.user_id === user['platform_owner']).is_last_owner).toBe(true);
     expect(view.chains.find((c: { key: string }) => c.key === 'ROLE_CHANGE')).toMatchObject({ fulfillable: false, missing: 'steps' });

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { SCOPE_KEY_FORMAT, SEED_SCOPE_KEYS } from '@aramo/identity-contracts';
 
 import { AUDIT_READ_SEED_BUNDLES, ORG_ADMIN_SEED_BUNDLES } from '../../prisma/seed.js';
-import { SCOPE_KEY_FORMAT, SEED_SCOPE_KEYS } from '../lib/dto/index.js';
 
 // Settings Rebuild D2 — audit:read scope-catalog + grant-table parity.
 // SEED_SCOPE_KEYS 80 → 81 (audit:read). The 2 RoleScope grants (tenant_admin +

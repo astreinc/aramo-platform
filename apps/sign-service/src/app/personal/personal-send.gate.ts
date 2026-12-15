@@ -1,7 +1,14 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { AramoError } from '@aramo/common';
-import { GEO_IP_PORT, type GeoIpPort, PersonalRiskService, type TenantDto, geoEvidenceOf, personalSignupMode, safeGeoLookup } from '@aramo/identity';
-import { EsignSenderRepository } from '@aramo/sign';
+import {
+  GEO_IP_PORT,
+  type GeoIpPort,
+  type TenantDto,
+  geoEvidenceOf,
+  personalSignupMode,
+  safeGeoLookup,
+} from '@aramo/identity-contracts';
+import { EsignSenderRepository, PersonalRiskService } from '@aramo/sign';
 import { YOUNG_ACCOUNT_LIMIT_COPY } from '@aramo/sign-client';
 import {
   AllowanceService,
@@ -275,7 +282,7 @@ export class PersonalSendGate {
    * The full send-time gate for a PERSONAL sender. Allowance first: a send the
    * allowance would refuse is refused there (no checks recorded against it).
    */
-  async assertMaySend(tenant: TenantDto, ip: string | null, input: YoungSendInput, requestId: string, now: Date = new Date()): Promise<void> {
+  async assertMaySend(tenant: Pick<TenantDto, 'id' | 'kind' | 'status' | 'created_at'>, ip: string | null, input: YoungSendInput, requestId: string, now: Date = new Date()): Promise<void> {
     await this.ensureFreeSubscription(tenant);
     await this.assertRiskGate(tenant.id, ip, requestId, now);
     const status = await this.allowance.getStatus(tenant.id, SIGN_PRODUCT_KEY, ESIGN_ENVELOPE_ALLOWANCE, now);

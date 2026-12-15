@@ -767,6 +767,302 @@ authorization.
    role script. The previous compose passes org-service the box-wide key again; the org IAM user can
    stay (unused).
 
+## ONE-TIME: D-7(b) — identity behind org contracts (Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED, S1)
+
+Every service other than org-service now resolves a principal's effective scopes through org-service's
+signed route `POST /internal/org/authorization/effective` (`aramo-org-s2s-v2`) instead of reading the
+identity schema itself. Two NEW callers sign that route: auth-service and platform-admin. Separate PO
+authorization.
+
+1. Before STEP 2 (never print values): add two NEW keys to `.env`, each generated separately with
+   `openssl rand -base64 32` (32 random bytes; never one value for two keys, never a value already used
+   by another key): `ORG_S2S_KEY_AUTH` (auth-service → org-service) and `ORG_S2S_KEY_PLATFORM`
+   (platform-admin → org-service). Compose passes each to its caller AND to org-service (org-service
+   now holds all six organization keys). Check by key name only:
+   `grep -c '^ORG_S2S_KEY_AUTH=.\|^ORG_S2S_KEY_PLATFORM=.' .env` → 2.
+   org-service, auth-service and platform-admin refuse to start without their keys.
+2. `ORG_SERVICE_URL` defaults to `http://org-service:3005` for auth-service and platform-admin; set it
+   only if the box differs.
+3. Order: recreate `org-service` FIRST (it must serve the new route and hold both new keys), then
+   `auth-service`, `platform-admin`, `ats-service`, `documents-service` and `sign-service`. A caller
+   recreated before org-service answers every authenticated request 401 (`authz_unresolvable`, fail
+   closed) until org-service is up.
+4. Verify: sign in to ats-web, Org Home, the platform console and Sign web; each loads its home page.
+   A revoked role still takes effect on the next request. org-service logs no
+   `refused organization service request POST /internal/org/authorization/effective` line; the callers
+   log no `authorization unresolvable` warning.
+5. Rollback: restore the previous images of the six services together (the previous images resolve
+   in-process). The two keys can stay in `.env` (unused by the previous images).
+
+## ONE-TIME: D-7(b) S3b — sign-in links behind auth-service, privacy records behind org-service (same directive, S3b part 1)
+
+auth-service gains its own inbound service-to-service scheme `aramo-auth-s2s-v1` (routes under
+`/internal/auth/sign-in-links/`): org-service removes a retired account's sign-in links through it
+(PO ruling H1) and sign-service reads a user's recorded sign-in providers through it. The privacy-request
+records (D-8) become org-service commands under `/internal/org/privacy-requests/`; sign-service and
+platform-admin no longer read or write them. Separate PO authorization.
+
+1. Before STEP 2 (never print values): add two NEW keys to `.env`, each generated separately with
+   `openssl rand -base64 32` (never one value for two keys, never a value already used by another key):
+   `AUTH_S2S_KEY_ORG` (org-service → auth-service) and `AUTH_S2S_KEY_SIGN` (sign-service → auth-service).
+   Compose passes each to its caller AND to auth-service. Check by key name only:
+   `grep -c '^AUTH_S2S_KEY_ORG=.\|^AUTH_S2S_KEY_SIGN=.' .env` → 2.
+   auth-service, org-service and sign-service refuse to start without their keys.
+2. `PRIVACY_REQUEST_EMAIL_KEY` MOVES to org-service: keep the EXISTING value in `.env` (never generate
+   a new one — the stored requests' contact emails are keyed with it). Compose now passes it to
+   org-service only; sign-service and platform-admin no longer receive it. Check by name only:
+   `grep -c '^PRIVACY_REQUEST_EMAIL_KEY=.' .env` → 1.
+3. `AUTH_SERVICE_URL` defaults to `http://auth-service:3001` for org-service and sign-service; set it
+   only if the box differs.
+4. Order: recreate `auth-service` FIRST (it must serve the new routes and hold both new keys), then
+   `org-service` (the privacy routes), then `sign-service` and `platform-admin`. A Sign privacy request or
+   a console queue read made before org-service is up answers 503 (fail closed); nothing is lost (the
+   execution worker retries with back-off).
+5. Verify: Sign web Settings shows "Signed in with …" for a federated user; the Sign delete-account page
+   and the console privacy queue load; org-service logs no
+   `refused organization service request POST /internal/org/privacy-requests/` line and auth-service no
+   refused `aramo-auth-s2s-v1` request.
+6. Rollback: restore the previous images of the four services together (the previous images read the
+   identity schema in-process). Restore `PRIVACY_REQUEST_EMAIL_KEY` to sign-service and platform-admin
+   by restoring the previous compose file with them. The two new keys can stay in `.env`.
+
+## ONE-TIME: D-7(b) S3b — the operator console writes through org-service (R-4, D-7 (a), PO ruling H2)
+
+The platform console (platform-admin) no longer writes the identity schema: tenant provisioning, the
+provisioning compensation, the lifecycle actions, the console address, the owner-invite record, user
+creation for an invitation, the same-tenant role reconcile, the cross-tenant refusal record and the four
+domain-claim actions are org-service commands (`POST /internal/org/tenants/*`, `users/create`,
+`invitations/reject-cross-tenant`, `domain-claims/*`, `roles/replace` with the `platform` policy), signed
+`aramo-org-s2s-v2` with the EXISTING key `ORG_S2S_KEY_PLATFORM` (no new key). The governed CCP role change
+(ROLE_GRANT / ROLE_REVOKE) is applied by org-service in ONE transaction
+(`POST /internal/org/commercial/role-change/apply`); the CCP bootstrap CLI calls
+`POST /internal/org/commercial/platform-owner-bootstrap` and no longer touches the database. Separate PO
+authorization.
+
+1. Keys: none new. Check by key name only: `grep -c '^ORG_S2S_KEY_PLATFORM=.' .env` → 1.
+2. The domain-claim expiry sweep moved to org-service: `DOMAIN_CLAIM_SWEEP_ENABLED` /
+   `DOMAIN_CLAIM_SWEEP_INTERVAL_MS` are now passed to org-service (compose), not platform-admin. Values in
+   `.env` are unchanged.
+3. Order: recreate `org-service` FIRST (it must serve the new routes), then `platform-admin`. A
+   platform-admin recreated before org-service answers every console write 503 `ORG_SERVICE_UNAVAILABLE`
+   (fail closed; nothing half-written) until org-service is up; reads are unaffected.
+4. Verify: in the console, resend an owner invitation and suspend + reactivate a test tenant; both
+   succeed and the tenant audit shows the events. org-service logs no
+   `refused organization service request POST /internal/org/` line for caller platform; platform-admin logs
+   no `organization ... failed` warning.
+5. Rollback: restore the previous images of org-service and platform-admin together (the previous
+   platform-admin writes in-process; move the two sweep variables back to platform-admin in compose).
+
+## ONE-TIME: D-7(b) D-5 — the Sign signup moves to org-service (same directive, decision D-5 (a))
+
+The public Sign signup (Business `/v1/signup/sign/*` and Personal `/v1/signup/sign/personal/*`) and the
+two Personal sweeps (unbound lapse, signup-attempt cleanup) move from platform-admin to org-service, the
+owner of the signup tables and of the tenants and users signup creates. The public URLs do not change:
+nginx's `location /v1/signup/sign/` now proxies to `aramo_org` (org-service:3005) instead of
+`aramo_platform_admin`. The signup store asks auth-service whether an owner holds a sign-in link through
+the EXISTING signed facts route (`aramo-auth-s2s-v1`, caller org, EXISTING key `AUTH_S2S_KEY_ORG`). The
+approved legal texts (`/app/doc/legal`) are now in the org-service image. Separate PO authorization.
+
+1. Keys: none new. Check by key name only (never print values):
+   `grep -c '^AUTH_S2S_KEY_ORG=.' .env` → 1; if `SIGN_SIGNUP_PHONE_VERIFY=1` on the box,
+   `grep -c '^SIGN_SIGNUP_SMS_SECRET=.' .env` → 1 (the SAME value sign-service has; never regenerate it).
+2. Environment (values in `.env` unchanged; compose now passes them to org-service instead of
+   platform-admin): `SIGN_PUBLIC_SIGNUP_ENABLED`, `SIGN_ADDRESS_PROVIDER`, `SIGN_ADDRESS_PROVIDER_KEY`,
+   `SIGN_PERSONAL_SIGNUP_MODE`, `SIGN_PERSONAL_ALLOWED_COUNTRIES`, `SIGN_PERSONAL_RISK_CONFIG`,
+   `SIGN_GEOIP_DB_PATH`, `SIGN_GEOIP_ASN_DB_PATH`, `SIGN_SIGNUP_PHONE_VERIFY`, `SIGN_SERVICE_URL`,
+   `SIGN_SIGNUP_SMS_SECRET`, `SIGN_TURNSTILE_SECRET`, `SIGN_PLAY_INTEGRITY_PACKAGE`,
+   `SIGN_PLAY_INTEGRITY_CERT_SHA256`, `SIGN_PLAY_INTEGRITY_CREDENTIALS_B64`,
+   `SIGN_PLAY_INTEGRITY_MAX_AGE_SECONDS`, `SIGN_APP_ATTEST_APP_ID`, `SIGN_APP_ATTEST_ALLOW_DEVELOP`,
+   `SIGN_PERSONAL_LAPSE_SWEEP_ENABLED`, `SIGN_PERSONAL_LAPSE_SWEEP_INTERVAL_MS`,
+   `SIGN_PERSONAL_SIGNUP_PURGE_ENABLED`, `SIGN_PERSONAL_SIGNUP_PURGE_INTERVAL_MS`. Passed to BOTH
+   (the operator's Personal console still reads them): `SIGN_PERSONAL_PILOT_CAP`, `SIGN_SMS_PROVIDER`.
+   The read-only GeoLite2 volume `/opt/aramo/geoip:/geoip:ro` moves from platform-admin to org-service.
+   The signup mail goes out through org-service's own AWS principal (`ORG_AWS_*`, SES from
+   `SES_FROM_ADDRESS`, already granted); no IAM change.
+3. Order: rebuild and recreate `org-service` FIRST (it must serve `/v1/signup/sign/*`, hold the env above
+   and mount `/geoip`), check it is healthy, THEN rebuild and recreate `nginx` (the new upstream). Recreate
+   `platform-admin` in the same window (it no longer serves signup and no longer runs the two sweeps). Until
+   nginx is recreated the old nginx still sends signup to the old platform-admin, which keeps working; do
+   not recreate platform-admin before nginx points at org-service, or signup answers 404 in between.
+4. Verify: `docker compose exec org-service ls /geoip` lists the two `.mmdb` files;
+   `curl -s -o /dev/null -w '%{http_code}' https://sign.aramo.ai/v1/signup/sign/personal/terms` answers the
+   same code as before the window (404 while `SIGN_PERSONAL_SIGNUP_MODE=off`, 200 when on); the
+   org-service log shows one `personal_signup_attempt_purge` line per hour (unless switched off) and the
+   platform-admin log shows none; auth-service logs no refused `aramo-auth-s2s-v1` request from caller org.
+5. Rollback: restore the previous images of org-service, platform-admin and nginx together (the previous
+   nginx proxies `/v1/signup/sign/` to platform-admin and the previous platform-admin serves it), and the
+   previous compose file (the env and the `/geoip` volume back on platform-admin). Restore nginx LAST so
+   no request reaches a platform-admin without the signup routes. Nothing in the database changes.
+
+## ONE-TIME: D-7(b) S4b — the Personal risk state moves to Sign (same directive, R-5)
+
+The Personal risk state (`TenantRiskState`: review hold, restriction, closure, phone step) is Sign's. Migration
+`20261215120000_d7b_tenant_risk_state_to_sign` (libs/sign) moves it from `identity."TenantRiskState"` to
+`sign."TenantRiskState"` in ONE transaction: copy every row (ids and timestamps preserved), verify row count
+and an md5 checksum over every column, refuse (roll back, nothing moved) on any difference, then drop the
+identity table. Only sign-service touches it afterwards: platform-admin's Personal risk console and
+org-service's Personal signup reach it through sign-service's private routes `/internal/sign/personal-risk/*`
+(scheme `aramo-sign-s2s-v1`, per-caller keys). The role script revokes it from every group role except
+`aramo_sign_rw`. The risk audit events are recorded through org-service's audit-events command (caller
+`sign`). Separate PO authorization. (The sign-in link tables' move to `auth_storage` is NOT in this
+section; it ships with its own section.)
+
+1. Keys, before STEP 2 (never print values): add two NEW keys to `.env`, each generated separately with
+   `openssl rand -base64 32` (never one value for two keys, never a value used by another key):
+   `SIGN_S2S_KEY_ORG` (org-service → sign-service) and `SIGN_S2S_KEY_PLATFORM` (platform-admin →
+   sign-service). Compose passes each to its caller AND to sign-service. Check by key name only:
+   `grep -c '^SIGN_S2S_KEY_ORG=.\|^SIGN_S2S_KEY_PLATFORM=.' .env` → 2. sign-service, org-service and
+   platform-admin refuse to start without their keys. `SIGN_SERVICE_URL` defaults to
+   `http://sign-service:3003` for org-service and platform-admin; set it only if the box differs.
+2. Backup (in addition to the STEP 2 full backup): before migrating, dump the one table as the owner, to
+   `/opt/aramo-backups/` (encrypted like the full backup; never print its content):
+   `pg_dump --table='identity."TenantRiskState"' --data-only` and `--schema-only` (two files). Record the row
+   count by number only: `SELECT count(*) FROM identity."TenantRiskState"`.
+3. Order (one window; the previous sign-service, org-service and platform-admin images read
+   `identity."TenantRiskState"`, which the migration drops):
+   a. stop nothing yet; run `bash deploy/migrate-prod.sh` (it applies the move, then re-runs the role
+      script, whose postcondition refuses if `identity."TenantRiskState"` still exists or any role other
+      than `aramo_sign_rw` reaches `sign."TenantRiskState"`). A refusal (`copy verification failed` or
+      `already holds rows`) rolls the move back: STOP, nothing changed, report.
+   b. immediately recreate `sign-service` FIRST (it reads the new table and serves the routes), then
+      `org-service`, then `platform-admin`. Between a. and b. a Personal send, a Personal signup and the
+      console's Personal queue fail (the old images find no table); nothing is half-written.
+4. Verify: `SELECT count(*) FROM sign."TenantRiskState"` equals the count recorded in 2 (number only); the
+   console's Personal review queue loads; a Personal send by a clear account succeeds; sign-service logs
+   no refused `aramo-sign-s2s-v1` request; org-service and platform-admin log no `SIGN_SERVICE_UNAVAILABLE`
+   / `Personal risk ... failed` line; org-service logs no refused audit-events request from caller `sign`.
+5. Rollback (the move is one-way in SQL; restore from the dumps in 2): stop sign-service, org-service and
+   platform-admin; as the owner restore the schema-only dump then the data-only dump of
+   `identity."TenantRiskState"`; carry any change made since the window back with
+   `INSERT INTO identity."TenantRiskState" SELECT * FROM sign."TenantRiskState" ON CONFLICT (tenant_id) DO
+   UPDATE SET ...` (every column); `DROP TABLE sign."TenantRiskState"`; delete the migration's row from
+   `public._local_migrations`; restore the previous images of the three services and the previous role script, then
+   re-run it. The two new keys can stay in `.env`.
+
+## ONE-TIME: D-7(b) S4b part 2 — the sign-in link tables move to auth_storage (same directive, §2 / R-5)
+
+The sign-in link tables are auth-service's: `ExternalIdentity` (a federated subject → its Aramo user),
+`ExternalIdentityIdp` (the providers a user signed in with) and `PendingIdentityLink` (a proven link waiting
+for its attach). Migration `20261215140000_d7b_sign_in_links_to_auth_storage` (libs/auth-storage) moves them
+from `identity` to `auth_storage` in ONE transaction: create the three tables, copy every row (ids and
+timestamps preserved), verify each table by row count and an md5 checksum over every column, refuse (roll back,
+nothing moved) on any difference or when an `auth_storage` table already holds rows while its `identity`
+source still exists, then drop the sources. The user references stay plain uuids (no foreign key leaves
+`auth_storage`). Afterwards only auth-service touches them: org-service asks auth-service through
+`/internal/auth/sign-in-links/email-matches` and `/link` (caller `org`), sign-service through
+`/internal/auth/sign-in-links/email-proof` (caller `sign`), and auth-service asks org-service for the account
+facts through `/internal/org/sign-in/link-attach-policy` (caller `auth`). Sign's verified-email lookup goes
+through org-service's `/internal/org/users/verified-by-email` (caller `sign`, PO ruling 2026-12-15). The role
+script grants the three tables to `aramo_auth_rw` ONLY (never `aramo_sign_rw`) and its `$verify$`
+postcondition refuses if any `identity` source still exists or any other role reaches them. Separate PO
+authorization.
+
+1. Keys: NONE new. The routes use the existing `AUTH_S2S_KEY_ORG`, `AUTH_S2S_KEY_SIGN`, `ORG_S2S_KEY_AUTH`
+   and `ORG_S2S_KEY_SIGN`. Check by key name only (never print values):
+   `grep -c '^AUTH_S2S_KEY_ORG=.\|^AUTH_S2S_KEY_SIGN=.\|^ORG_S2S_KEY_AUTH=.\|^ORG_S2S_KEY_SIGN=.' .env` → 4.
+2. Backup (in addition to the STEP 2 full backup): before migrating, dump the three tables as the owner, to
+   `/opt/aramo-backups/` (encrypted like the full backup; never print its content):
+   `pg_dump --table='identity."ExternalIdentity"' --table='identity."ExternalIdentityIdp"'
+   --table='identity."PendingIdentityLink"' --data-only` and `--schema-only` (two files). Record the three row
+   counts by number only: `SELECT count(*) FROM identity."ExternalIdentity"` (and the other two).
+3. Order (one window; the previous auth-service, org-service and sign-service images read the `identity`
+   tables, which the migration drops):
+   a. stop nothing yet; run `bash deploy/migrate-prod.sh` (it applies the move, then re-runs the role script
+      with its `$auth_sign_in_links$` block and `$verify$` postcondition). A refusal (`already holds sign-in
+      link rows` or `copy verification failed`) rolls the move back: STOP, nothing changed, report.
+   b. immediately recreate `auth-service` FIRST (it reads the new tables and serves the routes), then
+      `org-service`, then `sign-service`. platform-admin is not affected. Between a. and b. sign-in by a
+      federated provider, an account link, an operator-created account and Sign's inbox discovery / reuse
+      offers fail or answer "no match" (the old images find no table); nothing is half-written.
+4. Verify: the three `SELECT count(*) FROM auth_storage."..."` equal the counts recorded in 2 (numbers only);
+   `SELECT to_regclass('identity."ExternalIdentity"')` is NULL; a Google / Microsoft / Apple sign-in of an
+   existing user succeeds; a Personal signup completes; auth-service logs no refused `aramo-auth-s2s-v1`
+   request; org-service logs no refused `aramo-org-s2s-v2` request from `auth` or `sign` and no
+   `AUTH_SERVICE_UNAVAILABLE`; sign-service logs no `ORG_SERVICE_UNAVAILABLE` / `AUTH_SERVICE_UNAVAILABLE`.
+5. Rollback (the move is one-way in SQL; restore from the dumps in 2): stop auth-service, org-service and
+   sign-service; as the owner restore the schema-only dump then the data-only dump of the three `identity`
+   tables; carry any change made since the window back with `INSERT INTO identity."..." SELECT * FROM
+   auth_storage."..." ON CONFLICT (id) DO NOTHING` (links first, then provider records, then pending links);
+   `DROP TABLE` the three `auth_storage` tables (provider records first); delete the migration's row from
+   `public._local_migrations`; restore the previous images of the three services and the previous role
+   script, then re-run it.
+
+## ONE-TIME: D-7(b) S6 — identity reachable only by org-service (same directive, R-7 / R-10 step 5)
+
+The `identity` schema is org-service's. This release step removes the database privileges of the services
+that no longer read it: `aramo_ats_rw` (ats-service, the talent-intake worker and the CLIs of the api image,
+the tenant-reset CLI included), `aramo_sign_rw` (sign-service), `aramo_auth_rw` (auth-service),
+`aramo_platform_rw` (platform-admin) and `aramo_documents_rw` (documents-service). PUBLIC holds nothing there on every run. `aramo_org_rw` keeps full
+DML. Each revoked service reads organization data only through org-service's contracts: ats-service through
+its org reads (the tenant-reset CLI included); platform-admin through the operator-console contract
+(`/internal/org/platform/*`, caller platform) — the CCP commercial reads, and the CCP role-change checks
+(create-time target check, roster last-owner flag) through `COMMERCIAL_ORG_DIRECTORY` over the operator roster;
+the CCP role change and the platform-owner bootstrap themselves run inside org-service (PO ruling H2).
+
+`aramo_sign_rw`'s last identity read is gone (PO ruling 2026-12-15): the Sign archive guard
+`legacy_render_record_guard` used to read the identity privacy-request ledger when sign-service erases a Personal
+account's never-sent legacy archive rows. Sign migration `20261215150000_sign_legacy_render_guard_lock` replaces
+the guard: sign-service now asks org-service (privacy-requests find + subject, caller sign) that the Sign DELETION
+request is EXECUTING and the tenant is PERSONAL, then deletes under a Sign advisory lock the guard tests. That
+migration runs with the normal migration run of this release (before this step); between it and the new
+sign-service image, an old image's account-deletion step is refused by the guard and stays EXECUTING for the
+worker's retry (fail closed, nothing deleted).
+
+`migrate-prod.sh` re-runs the role script after every migration run, so the revoke is gated on the database
+setting `aramo.identity_owner_only`: until this step sets it, every re-run keeps today's identity grants. The
+gate is a one-way release-order switch (PO 2026-12-15), not a restore path. Separate PO authorization. Run it
+LAST, after every other D-7(b) step of the release.
+
+1. Preconditions: every D-7(b) step above is done and verified; `auth-service`, `documents-service`,
+   `org-service`, `api` (ats-service), `talent-intake-worker`, `sign-service` and `platform-admin` all run the
+   images of this release (`docker compose ps` — their image digests are the ones just deployed). The previous
+   images read `identity` in-process: running this step before they are replaced breaks sign-in, documents
+   requests, ATS requests and the operator console (fail closed).
+2. Set the gate, as the owner, in the `aramo` database (persisted for every new session):
+   `ALTER DATABASE aramo SET aramo.identity_owner_only = 'on';`
+3. Re-run the role script in a NEW session (the setting applies to sessions opened after step 2):
+   `bash deploy/migrate-prod.sh` (zero pending migrations; it re-runs `deploy/db-roles/aramo-domain-roles.sql`
+   as the owner). Its `$verify$` postcondition fails the run if `aramo_ats_rw`, `aramo_auth_rw`,
+   `aramo_platform_rw` or `aramo_documents_rw` still holds USAGE, a table, sequence or default privilege in
+   `identity`, or `aramo_sign_rw` does; if ANY other role (a login or group role reached by a direct grant) holds
+   one, except superusers, the schema / table owner, and `aramo_org_rw` and its members; if PUBLIC holds anything
+   there; or if `aramo_org_rw` lacks full DML. A failure leaves the grants as the plan
+   converged them: STOP, report.
+4. Verify (booleans only):
+   `SELECT has_schema_privilege('aramo_ats_rw','identity','USAGE'), has_schema_privilege('aramo_sign_rw','identity','USAGE'), has_schema_privilege('aramo_auth_rw','identity','USAGE'), has_schema_privilege('aramo_platform_rw','identity','USAGE'), has_schema_privilege('aramo_documents_rw','identity','USAGE'), has_schema_privilege('aramo_org_rw','identity','USAGE');`
+   → `f | f | f | f | f | t`. Then a Google / Microsoft / Apple sign-in of an existing user succeeds; a token
+   refresh succeeds; Org Home and the Template Studio load; a template save succeeds; an ATS requisition list
+   loads; the operator console's tenant list and CCP operator roster load; an Aramo Sign web sign-in and its
+   document list load; api, talent-intake-worker, auth-service, documents-service, sign-service and
+   platform-admin log no `permission denied for schema identity`.
+5. Stop condition (no restore path): the gate stays on. A failure in step 3 or 4 is a defect in the service that
+   still reads `identity`: STOP and report it with the log line; do not reset the gate without a new PO ruling.
+
+## Tenant reset CLI — runs inside the server (Track-0 Tenant Reset & Archive; D-7(b) PO ruling 2026-12-15)
+
+The `tenant-reset` CLI permanently destroys one tenant's requisition-domain data after archiving it. A real
+run needs its own PO approval (Track-0 §8); this section only says WHERE and HOW it runs.
+
+It runs on the box, inside the running `ats-service` container, on that container's own environment:
+`DATABASE_URL` (the `aramo_ats_rw` login), `ORG_SERVICE_URL` and `ORG_S2S_KEY_ATS` (the organization read that
+proves the tenant exists, caller ats). Never from the Mac with a `DATABASE_URL`: the CLI refuses when any of the
+three is missing, naming the variable and never printing a value. The ats-service image ships the compiled CLI
+at `/app/dist/apps/ats-service/src/tenant-reset/tenant-reset.command.js` (working directory `/app`, user
+`node`); the reset batch records the image's `ARAMO_RELEASE_REVISION` as the execution commit unless `--commit`
+is given.
+
+```bash
+C="docker compose -p aramo-singlebox -f docker-compose.prod.yml"
+CLI="node dist/apps/ats-service/src/tenant-reset/tenant-reset.command.js"
+# 1. Dry run (the default) — zero mutations; review the report.
+$C exec ats-service $CLI <tenant_id> --approved-by "<human>"
+# 2. Execute — only with the PO approval for this tenant. The archive is written inside the container.
+$C exec ats-service $CLI <tenant_id> --approved-by "<human>" \
+  --archive /tmp/tenant-reset-<tenant_id>.json --execute <tenant_id>
+# 3. Copy the archive out of the container before anything restarts it (its filesystem does not survive a recreate).
+$C cp ats-service:/tmp/tenant-reset-<tenant_id>.json ./tenant-reset-<tenant_id>.json
+```
+
 ## ROLLBACK (if STEP 7 shows recreated services crash-looping and they won't recover)
 
 1. **Capture first:** `docker logs --tail 60 <container>` — record why it's failing.

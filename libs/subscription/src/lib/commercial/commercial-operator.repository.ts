@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import { v7 as uuidv7 } from 'uuid';
 
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -6,17 +6,17 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { CommercialAuditRepository } from './commercial-audit.repository.js';
 import type { RosterEntry } from './commercial-approval-eligibility.js';
 import { CommercialPolicyRepository } from './commercial-policy.repository.js';
+import { COMMERCIAL_ORG_DIRECTORY, requireCommercialOrg, type CommercialOrgDirectory } from './commercial-org-directory.port.js';
 
 // CCP-A3 — the LIVE platform-operator roster and the D9 attestation store.
 //
-// Roster (NC-4): roles and scopes are read inside the caller's subscription transaction
-// with ONE raw cross-schema read of the identity RBAC tables — the same membership filter
-// as the platform token's server-side resolution (libs/identity role.repository.ts
-// findScopeKeysForUserInTenantAndSite: active membership, tenant-wide, active role) plus
-// an active User. `FOR SHARE OF m, mr` holds the read membership and role-assignment rows
-// until the transaction ends, so a concurrent revoke either committed first (and is seen)
-// or waits for this approval to commit. No nx edge: SQL only, no @aramo/identity import
-// (TD-A3-4). Only `platform:*` scopes count (the platform consumer filter).
+// Roster (NC-4): roles and scopes come from org-service, which owns the identity RBAC tables
+// (D-7(b) R-7: COMMERCIAL_ORG_DIRECTORY) — the same membership filter as the platform token's
+// server-side resolution (active membership, tenant-wide, active role) plus an active User.
+// org-service's own in-process binding reads inside the caller's transaction and, with
+// `lock`, holds the read membership and role-assignment rows FOR SHARE until it ends; over
+// HTTP (platform-admin) no lock crosses the service boundary (typed divergence PU-DV-3).
+// Only `platform:*` scopes count (the platform consumer filter).
 //
 // Attestation (D9; Charter §5.1 "required for every holder of a commercial role"): a
 // user counts as a human for approval only with an ACTIVE CommercialOperatorAttestation.
@@ -46,16 +46,6 @@ export interface LiveOperator extends RosterEntry {
   attestation_id: string | null;
 }
 
-const ROSTER_SQL = `
-SELECT m.user_id::text AS user_id, r.key AS role_key, s.key AS scope_key
-  FROM identity."UserTenantMembership" m
-  JOIN identity."User" u ON u.id = m.user_id AND u.is_active
-  JOIN identity."UserTenantMembershipRole" mr ON mr.membership_id = m.id
-  JOIN identity."Role" r ON r.id = mr.role_id AND r.is_active
-  LEFT JOIN identity."RoleScope" rs ON rs.role_id = r.id
-  LEFT JOIN identity."Scope" s ON s.id = rs.scope_id
- WHERE m.tenant_id = $1::uuid AND m.is_active AND m.site_id IS NULL`;
-
 export const D9_STATEMENT_VERSION = 'D9-v1';
 
 @Injectable()
@@ -64,27 +54,27 @@ export class CommercialOperatorRepository {
     private readonly prisma: PrismaService,
     private readonly audit: CommercialAuditRepository,
     private readonly policies: CommercialPolicyRepository,
+    // D-7(b) — the operator roster is org-service's (unbound ⇒ fail closed).
+    @Optional() @Inject(COMMERCIAL_ORG_DIRECTORY) private readonly org?: CommercialOrgDirectory,
   ) {}
+
+  /** D-7(b) — the bound organization directory (fail closed when unbound); the commercial services share it. */
+  orgDirectory(): CommercialOrgDirectory {
+    return requireCommercialOrg(this.org);
+  }
 
   /**
    * The live roster of the platform tenant (optionally only `user_ids`). Inside a
    * transaction pass `lock: true` to hold the read RBAC rows (FOR SHARE).
    */
   async readRoster(client: Client, platform_tenant_id: string, opts: { user_ids?: readonly string[]; lock?: boolean } = {}): Promise<LiveOperator[]> {
-    const params: unknown[] = [platform_tenant_id];
-    let sql = ROSTER_SQL;
-    if (opts.user_ids !== undefined) {
-      if (opts.user_ids.length === 0) return [];
-      params.push([...opts.user_ids]);
-      sql += ` AND m.user_id = ANY($2::uuid[])`;
-    }
-    if (opts.lock === true) sql += ` FOR SHARE OF m, mr`;
-    const rows = await client.$queryRawUnsafe<Array<{ user_id: string; role_key: string; scope_key: string | null }>>(sql, ...params);
+    if (opts.user_ids !== undefined && opts.user_ids.length === 0) return [];
+    const rows = await requireCommercialOrg(this.org).operators({ platform_tenant_id, user_ids: opts.user_ids ?? null, lock: opts.lock === true }, client);
     const byUser = new Map<string, { roles: Set<string>; scopes: Set<string> }>();
     for (const row of rows) {
       const e = byUser.get(row.user_id) ?? { roles: new Set<string>(), scopes: new Set<string>() };
-      e.roles.add(row.role_key);
-      if (row.scope_key !== null && row.scope_key.startsWith('platform:')) e.scopes.add(row.scope_key);
+      for (const k of row.role_keys) e.roles.add(k);
+      for (const k of row.scope_keys) if (k.startsWith('platform:')) e.scopes.add(k);
       byUser.set(row.user_id, e);
     }
     const users = [...byUser.keys()];

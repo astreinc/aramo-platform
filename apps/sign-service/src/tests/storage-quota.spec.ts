@@ -1,7 +1,6 @@
 import { AramoError } from '@aramo/common';
 import type { AuthContextType } from '@aramo/auth';
 import type { EntitlementRepository } from '@aramo/entitlement';
-import type { TenantRepository } from '@aramo/identity';
 import type { CapacityService } from '@aramo/subscription';
 import { PDFDocument } from 'pdf-lib';
 import { describe, expect, it, vi } from 'vitest';
@@ -9,6 +8,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { AramoSignStorageGate, storageRef } from '../app/billing/aramo-sign-storage.gate.js';
 import { AtsPlanEligibilityAdapter } from '../app/billing/ats-plan-eligibility.adapter.js';
 import { SenderEnvelopeService } from '../app/sender/sender-envelope.service.js';
+
+import { orgDirectoryFrom } from './helpers/org-directory-from.js';
 
 // Commercial Plans Amendment A1 — storage allocation at the upload seam, kept
 // artifacts measured but never refused, and the ATS eligibility rule.
@@ -55,7 +56,7 @@ describe('SenderEnvelopeService upload — storage reserved before the write', (
       getEnvelopeDetail: vi.fn(async () => ({ source_application: 'aramo-sign', id: 'e1', subject: 'S', status: 'DRAFT', created_by: 'u1', created_at: new Date(), sent_at: null, completed_at: null, declined_at: null, voided_at: null, documents: [], signers: [] })),
     };
     const ctx = { assertCanAuthor: vi.fn(async () => undefined), tenantKind: vi.fn(async () => 'BUSINESS') };
-    const svc = new SenderEnvelopeService(repo as never, {} as never, ctx as never, { findUserById: vi.fn(async () => null) } as never, storage as never, {} as never, storageGate as never);
+    const svc = new SenderEnvelopeService(repo as never, {} as never, ctx as never, orgDirectoryFrom(undefined, { findUserById: vi.fn(async () => null) }) as never, storage as never, {} as never, storageGate as never);
     return { svc, storageGate, storage, repo, content_base64 };
   }
 
@@ -97,7 +98,7 @@ describe('AtsPlanEligibilityAdapter', () => {
   const status: Record<string, string> = { 'ats-tenant': 'ACTIVE', 'sign-only': 'ACTIVE', 'suspended-ats': 'SUSPENDED' };
   const adapter = new AtsPlanEligibilityAdapter(
     { getCapabilities: vi.fn(async (t: string) => caps.get(t) ?? new Set()) } as unknown as EntitlementRepository,
-    { findById: vi.fn(async (t: string) => (status[t] === undefined ? null : { id: t, status: status[t] })) } as unknown as TenantRepository,
+    orgDirectoryFrom({ findById: vi.fn(async (t: string) => (status[t] === undefined ? null : { id: t, status: status[t] })) } as never) as never,
   );
   const ON = { SIGN_PROFESSIONAL_ELIGIBILITY: 'ATS_ENTITLEMENT' };
 

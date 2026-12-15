@@ -165,7 +165,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-C7 multi-prod
     );
     await h.changeRequests.submit(as(OPS, 'commercial_ops'), r.request.id, A6_CTX);
     await h.changeRequests.approve(as(FA, 'finance_admin'), r.request.id, { step_index: 0 }, A6_CTX);
-    const gov = (await h.apply.apply(as(OPS, 'commercial_ops'), r.request.id, A6_CTX)).application.subscription_id as string;
+    const gov = (await h.apply.apply(as(OPS, 'commercial_ops'), r.request.id, A6_CTX)).application!.subscription_id as string;
     return { t, gov };
   }
 

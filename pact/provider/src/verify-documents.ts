@@ -7,7 +7,6 @@ import {
   PostgreSqlContainer,
   type StartedPostgreSqlContainer,
 } from '@testcontainers/postgresql';
-import { ModuleRef } from '@nestjs/core';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { ValidationPipe, type INestApplication } from '@nestjs/common';
 import cookieParser from 'cookie-parser';
@@ -26,24 +25,13 @@ import {
   signDocumentsServiceRequest,
   signEsignServiceRequest,
 } from '@aramo/documents-contracts';
-import {
-  ORG_AUDIT_EVENT_WRITER,
-  ORG_BRANDING_READER,
-  ORG_TENANT_STATUS_READER,
-  type OrgAuditEventWriter,
-  type OrgBrandingReader,
-} from '@aramo/documents-runtime';
-import {
-  IdentityAuditRepository,
-  IdentityRepository,
-  TenantRepository,
-  type ActorType,
-  type EventType,
-} from '@aramo/identity';
+import { ORG_AUDIT_EVENT_WRITER, ORG_BRANDING_READER, ORG_TENANT_STATUS_READER } from '@aramo/documents-runtime';
+import { InMemoryOrgService } from '@aramo/common';
+import { filterScopesForConsumer } from '@aramo/identity-contracts';
+import { ORG_IDENTITY_DIRECTORY } from '@aramo/org-connections';
 import { ObjectStorageService } from '@aramo/object-storage';
 
-import { PactConfigurableResolver } from './auth-helpers.js';
-import { backfillActiveTenant } from './support/org-admin-fixtures.js';
+import { PACT_TENANT_ID } from './support/org-admin-fixtures.js';
 import { SIGN_TEMPLATE_TENANT_ID, signTemplateStateHandlers } from './support/sign-template-states.js';
 import { atsTemplateStateHandlers } from './support/ats-template-states.js';
 
@@ -80,45 +68,29 @@ import { atsTemplateStateHandlers } from './support/ats-template-states.js';
 // signed aramo-documents-s2s-v1 — re-signed here with the TEST-ONLY DOCUMENTS_S2S_SIGNING_SECRET
 // against the STRICT production TemplateContractGuard). documents-service reads tenant branding only
 // through org-service's organization-branding contract (ORG_BRANDING_READER); there is no org-service
-// in this verification, so ORG_BRANDING_READER is bound to a stand-in that answers the contract from
-// this database's identity rows exactly as org-service answers it (OrgTenantBrandingService) — the
-// Sign interactions' organization values are therefore unchanged.
+// in this verification.
+//
+// Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-8 (S7) — every org-service contract
+// documents-service consumes (authorization, branding, tenant status, the audit-events command and the
+// memberships read of the Personal Studio) is bound to ONE in-memory org contract fake; the provider
+// states seed the organization facts there (same ids, names, kinds and role grants the identity rows
+// carried), so no identity migration is applied and the recorded responses are unchanged.
 
 const ROOT = resolve(__dirname, '../../..');
 
 // The documents-service schema footprint for these interactions: the entitlement chain (the Sign
-// library / Studio entitlement filter), the identity chain the Prisma Tenant / User / Role clients
-// SELECT (the Studio reads live role grants; the template audit's organization-visible rows land in
-// identity."IdentityAuditEvent"), and the documents chain — the same files, in the same order, as
+// library / Studio entitlement filter) and the documents chain — the same files, in the same order, as
 // verify-api.ts applies (the engineering-law registration point for returned-shape migrations: a
-// new documents / identity / entitlement migration that changes a returned shape is registered in
-// BOTH lists) plus documents-service's own template audit table (R-2).
+// new documents / entitlement migration that changes a returned shape is registered in BOTH lists)
+// plus documents-service's own template audit table (R-2). D-7(b) S7: no identity migration — the
+// organization facts are the org contract fake's (the Studio's live role grants, the branding, the
+// tenant status and the organization audit events).
 const DOCUMENTS_SERVICE_MIGRATIONS = [
   'libs/entitlement/prisma/migrations/20260601120000_init_entitlement_model/migration.sql',
   'libs/entitlement/prisma/migrations/20260923173000_add_esign_capability/migration.sql',
   'libs/entitlement/prisma/migrations/20261020130000_sign_naming_capability/migration.sql',
   'libs/entitlement/prisma/migrations/20261024150000_add_intelligence_capability/migration.sql',
   'libs/entitlement/prisma/migrations/20261026000000_ccp_a7_entitlement_revoke_provenance/migration.sql',
-  'libs/identity/prisma/migrations/20260512000000_init_identity_model/migration.sql',
-  'libs/identity/prisma/migrations/20260601000000_add_site_axis/migration.sql',
-  'libs/identity/prisma/migrations/20260604000000_add_authz_team_models/migration.sql',
-  'libs/identity/prisma/migrations/20260619000000_add_tenant_profile/migration.sql',
-  'libs/identity/prisma/migrations/20260620000000_add_site_hierarchy/migration.sql',
-  'libs/identity/prisma/migrations/20260624000000_add_invitation_and_invite_status/migration.sql',
-  'libs/identity/prisma/migrations/20260625000000_add_tenant_allowed_domain/migration.sql',
-  'libs/identity/prisma/migrations/20260626000000_add_tenant_domain_verification/migration.sql',
-  'libs/identity/prisma/migrations/20260626120000_add_tenant_slug/migration.sql',
-  'libs/identity/prisma/migrations/20260627000000_add_tenant_identity_provider/migration.sql',
-  'libs/identity/prisma/migrations/20260709130000_add_tenant_lifecycle_status/migration.sql',
-  'libs/identity/prisma/migrations/20260901000000_hf_auth_1_authorization_version/migration.sql',
-  'libs/identity/prisma/migrations/20261015000000_ic1_user_tenant_owner_expand/migration.sql',
-  'libs/identity/prisma/migrations/20261015000001_ic1_user_tenant_owner_backfill/migration.sql',
-  'libs/identity/prisma/migrations/20261016000000_ic1_user_tenant_cardinality/migration.sql',
-  'libs/identity/prisma/migrations/20261016000001_ic1_user_tenant_immutable/migration.sql',
-  'libs/identity/prisma/migrations/20261015000002_ic4_tenant_kind/migration.sql',
-  'libs/identity/prisma/migrations/20261022100000_sign_signup_org_details/migration.sql',
-  'libs/identity/prisma/migrations/20261022110000_domain_enforcement_p3/migration.sql',
-  'libs/identity/prisma/migrations/20261210120000_phone_at_signup/migration.sql',
   'libs/documents/prisma/migrations/20260921180000_init_documents_model/migration.sql',
   'libs/documents/prisma/migrations/20260922130000_doc2_templates_rendering_requirements/migration.sql',
   'libs/documents/prisma/migrations/20261009120000_doc_template_admin_rtr_1_version_admin/migration.sql',
@@ -162,9 +134,10 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
     let module: TestingModule;
     let port = 0;
     let savedEnv: Partial<Record<string, string | undefined>> = {};
-    // HF-AUTH-1 — the version-keyed configurable resolver bound over AppModule (MODE A). The S2S
-    // routes carry no session; the binding keeps the composition identical to the other providers.
-    const pactAuthzResolver = new PactConfigurableResolver();
+    // D-7(b) S7 (R-8) — the ONE org contract fake of this verifier. Its authorization facade is bound over
+    // EFFECTIVE_AUTHORIZATION_RESOLVER (the S2S routes carry no session; the binding keeps the composition
+    // identical to the other providers), with org-service's consumer scope policy.
+    const org = new InMemoryOrgService({ consumerScopes: filterScopesForConsumer });
     // Assigned in beforeAll before any state handler runs.
     let dbUrl = '';
 
@@ -237,55 +210,18 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
         .overrideProvider(ObjectStorageService)
         .useValue(mockObjectStorage)
         .overrideProvider(EFFECTIVE_AUTHORIZATION_RESOLVER)
-        .useValue(pactAuthzResolver)
-        // Amendment A1-3 — org-service's organization-branding contract answered from this database
-        // (the same reads org-service's OrgTenantBrandingService answers it with).
+        .useValue(org.authorization)
+        // Amendment A1-3 / Documents A3-9 / D-8 / D-7(b) R-3 — org-service's organization-branding, tenant-status
+        // and organization audit-event contracts, and the memberships read of the Personal Studio (the person's
+        // live role grants), answered by the org contract fake (audit events as caller `documents`).
         .overrideProvider(ORG_BRANDING_READER)
-        .useFactory({
-          // Documents A3-9 — TemplateCapabilitiesModule no longer imports the identity store, so the
-          // stand-ins resolve the app's identity repositories (IdentityCoreModule, kept for the D-7
-          // authorization resolver) across modules when called, not by constructor injection.
-          factory: (refs: ModuleRef): OrgBrandingReader => ({
-            async read(tenant_id: string) {
-              const tenants = refs.get(TenantRepository, { strict: false });
-              const identity = refs.get(IdentityRepository, { strict: false });
-              const b = await tenants.findBrandingById(tenant_id);
-              if (b === null) return null;
-              const owner = await identity.findTenantOwner(tenant_id);
-              const user = owner === null ? null : await identity.findUserById(owner.user_id);
-              return { tenant_id, ...b, owner_display_name: user?.display_name ?? null };
-            },
-          }),
-          inject: [ModuleRef],
-        })
-        // Documents A3-9 / D-8 — org-service's tenant-status and organization audit-event operations,
-        // answered from the same stores org-service's OrgDirectoryService uses.
+        .useValue(org.branding)
         .overrideProvider(ORG_TENANT_STATUS_READER)
-        .useFactory({
-          factory: (refs: ModuleRef) => ({
-            async read(tenant_id: string) {
-              const t = await refs.get(TenantRepository, { strict: false }).findById(tenant_id);
-              return t === null ? null : { tenant_id, kind: t.kind, status: t.status, is_active: t.is_active };
-            },
-            findLifecycleById: (tenant_id: string) =>
-              refs.get(TenantRepository, { strict: false }).findLifecycleById(tenant_id),
-          }),
-          inject: [ModuleRef],
-        })
+        .useValue(org.tenantStatus)
         .overrideProvider(ORG_AUDIT_EVENT_WRITER)
-        .useFactory({
-          factory: (refs: ModuleRef): OrgAuditEventWriter => ({
-            async write(e, requestId) {
-              await refs.get(IdentityAuditRepository, { strict: false }).writeEvent({
-                ...e,
-                actor_type: e.actor_type as ActorType,
-                event_type: e.event_type as EventType,
-                ...(requestId !== undefined ? { requestId } : {}),
-              });
-            },
-          }),
-          inject: [ModuleRef],
-        })
+        .useValue(org.audit('documents'))
+        .overrideProvider(ORG_IDENTITY_DIRECTORY)
+        .useValue(org.directory)
         .compile();
 
       app = module.createNestApplication();
@@ -316,7 +252,7 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
 
     // State handlers for sign-service-aramo-documents-service.json (moved from verify-api.ts) and,
     // Amendment A1-2, ats-service-aramo-documents-service.json.
-    const stateHandlers = { ...signTemplateStateHandlers(withClient), ...atsTemplateStateHandlers(withClient) };
+    const stateHandlers = { ...signTemplateStateHandlers(withClient, org), ...atsTemplateStateHandlers(withClient, org) };
 
     async function requestFilter(
       req: { headers: Record<string, string | string[] | undefined> },
@@ -324,12 +260,10 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
       next: () => void,
     ): Promise<void> {
       // Inc-3 PR-3.7 — backfill an ACTIVE tenant when the interaction seeded none (the
-      // TenantWriteFreezeInterceptor never fails a write closed on a missing tenant).
-      try {
-        await withClient((client) => backfillActiveTenant(client));
-      } catch {
-        // best-effort.
-      }
+      // TenantWriteFreezeInterceptor never fails a write closed on a missing tenant): the same tenant, name
+      // and status the shared backfillActiveTenant wrote as an identity row, now in the org contract fake
+      // (a state-seeded tenant is never clobbered).
+      if (!org.tenants.has(PACT_TENANT_ID)) org.seedTenant({ tenant_id: PACT_TENANT_ID, name: 'pact-write-freeze', status: 'ACTIVE', is_active: true });
       // ES-2 — re-sign the recorded (dynamic) aramo-sign-s2s-v1 signature with a FRESH timestamp
       // over the replayed method + path + query (body_sha256 stays the recorded, deterministic
       // digest), so the STRICT, unchanged production guard verifies it — exactly as verify-api.ts

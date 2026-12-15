@@ -1,4 +1,4 @@
-import type { TenantDto } from '@aramo/identity';
+import type { TenantDto } from '@aramo/identity-contracts';
 
 // PLATFORM-UX-1 B-1b (directive R-7) — the operator tenant-detail envelope
 // (GET /platform/tenants/:tenant_id). The identity TenantDto plus the tenant's

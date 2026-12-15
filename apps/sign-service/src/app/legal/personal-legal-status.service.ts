@@ -1,6 +1,7 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { AramoError } from '@aramo/common';
-import { IdentityRepository, TenantRepository, type TenantDto } from '@aramo/identity';
+import { ORG_IDENTITY_DIRECTORY, type OrgIdentityDirectory } from '@aramo/org-connections';
+import { type TenantDto } from '@aramo/identity-contracts';
 import {
   LEGAL_CLOCK,
   LEGAL_DOCUMENTS,
@@ -15,6 +16,8 @@ import {
   type LegalClock,
   type LegalDocumentVersion,
 } from '@aramo/subscription';
+
+import { signTenantById } from '../org-directory/sign-org-directory.js';
 
 // Aramo Sign Personal (Free) — the Personal legal documents a signed-in user still
 // has to accept. A document is pending when its currently EFFECTIVE version (the
@@ -64,8 +67,8 @@ export class PersonalLegalStatusService {
 
   constructor(
     private readonly acceptances: LegalAcceptanceService,
-    private readonly tenants: TenantRepository,
-    private readonly identity: IdentityRepository,
+    // D-7(b) R-3 — the tenant kind and the user's email come from org-service's read contracts.
+    @Inject(ORG_IDENTITY_DIRECTORY) private readonly org: OrgIdentityDirectory,
     @Optional() @Inject(LEGAL_DOCUMENT_REGISTRY) legal?: readonly LegalDocumentVersion[],
     @Optional() @Inject(LEGAL_CLOCK) clock?: LegalClock,
   ) {
@@ -100,7 +103,7 @@ export class PersonalLegalStatusService {
 
   /** The documents this user must still accept (Personal or Business documents by tenant kind). */
   async pending(tenant_id: string, user_id: string): Promise<PendingLegalDocument[]> {
-    const tenant = await this.tenants.findById(tenant_id);
+    const tenant = await signTenantById(this.org, tenant_id);
     if (tenant === null) return [];
     return this.pendingFor(tenant, user_id);
   }
@@ -130,7 +133,7 @@ export class PersonalLegalStatusService {
     requestId: string,
     now: Date = this.clock(),
   ): Promise<PendingLegalDocument[]> {
-    const tenant = await this.tenants.findById(tenant_id);
+    const tenant = await signTenantById(this.org, tenant_id, requestId);
     // ToS v2.0 — a Business user accepts the Business documents in effect; with none in
     // effect there is nothing to accept (refused, as before, for every non-PERSONAL tenant).
     if (tenant === null || (tenant.kind !== 'PERSONAL' && this.currentBusiness(now).length === 0)) {
@@ -152,7 +155,7 @@ export class PersonalLegalStatusService {
       }
       if (!docs.includes(d)) docs.push(d);
     }
-    const user = await this.identity.findUserById(user_id);
+    const user = await this.org.user({ tenant_id, user_id }, requestId);
     for (const document of docs) {
       await this.acceptances.recordInApp({
         document,

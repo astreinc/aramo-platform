@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { SCOPE_KEY_FORMAT, SEED_SCOPE_KEYS } from '@aramo/identity-contracts';
 
 import { SITES_ADMIN_SEED_BUNDLES, ORG_ADMIN_SEED_BUNDLES } from '../../prisma/seed.js';
-import { SCOPE_KEY_FORMAT, SEED_SCOPE_KEYS } from '../lib/dto/index.js';
 
 // Settings Rebuild D4 — tenant:admin:sites scope-catalog + grant-table parity.
 // DEDICATED scope (Lead ruling: sites/branches = org STRUCTURE, separable from

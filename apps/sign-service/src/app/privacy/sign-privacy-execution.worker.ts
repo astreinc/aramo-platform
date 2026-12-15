@@ -1,5 +1,6 @@
-import { Injectable, Logger, type OnApplicationBootstrap, type OnApplicationShutdown } from '@nestjs/common';
-import { PrivacyRequestService, privacyDeletionExecutionEnabled, privacyExecutionNextAttemptAt } from '@aramo/identity';
+import { Inject, Injectable, Logger, type OnApplicationBootstrap, type OnApplicationShutdown } from '@nestjs/common';
+import { ORG_PRIVACY_REQUESTS, type OrgPrivacyRequests } from '@aramo/org-connections';
+import { privacyDeletionExecutionEnabled, privacyExecutionNextAttemptAt } from '@aramo/identity-contracts';
 
 import { SignPrivacyExecutionService } from './sign-privacy-execution.service.js';
 
@@ -15,6 +16,9 @@ import { SignPrivacyExecutionService } from './sign-privacy-execution.service.js
 // it to DATA_INVENTORY after the 5th failure. A failure stamps updated_at, so the queue
 // (updated_at ascending) serves requests that have not failed first, and a request in
 // back-off is skipped without taking a slot of the batch (no starvation).
+//
+// D-7(b) D-8 — the queue and the attempt counts are read through org-service's privacy commands
+// (ORG_PRIVACY_REQUESTS, caller sign); an unreachable org-service skips the run (retried next tick).
 
 export const PRIVACY_EXECUTION_INTERVAL_MS = 60_000;
 /** Requests attempted per run. */
@@ -30,7 +34,7 @@ export class SignPrivacyExecutionWorker implements OnApplicationBootstrap, OnApp
   private stopped = false;
 
   constructor(
-    private readonly requests: PrivacyRequestService,
+    @Inject(ORG_PRIVACY_REQUESTS) private readonly org: OrgPrivacyRequests,
     private readonly execution: SignPrivacyExecutionService,
   ) {}
 
@@ -62,8 +66,13 @@ export class SignPrivacyExecutionWorker implements OnApplicationBootstrap, OnApp
     this.busy = true;
     let handled = 0;
     try {
-      const due = (await this.requests.listExecuting('SIGN', PRIVACY_EXECUTION_SCAN)).filter((r) => r.request_type === 'DELETION');
-      const attempts = await this.requests.executionAttempts(due.map((r) => r.id));
+      const request_id = `sign-privacy-worker:${now.toISOString()}`;
+      const due = (await this.org.list({ request_id, by: 'executing', product: 'SIGN', limit: PRIVACY_EXECUTION_SCAN })).items.filter((r) => r.request_type === 'DELETION');
+      const attempts = new Map(
+        due.length === 0
+          ? []
+          : (await this.org.executionAttempts({ request_id, ids: due.map((r) => r.id) })).items.map((i) => [i.id, { attempts: i.attempts, last_failure_at: i.last_failure_at === null ? null : new Date(i.last_failure_at) }] as const),
+      );
       let tried = 0;
       for (const r of due) {
         if (tried >= PRIVACY_EXECUTION_BATCH) break;
@@ -78,6 +87,9 @@ export class SignPrivacyExecutionWorker implements OnApplicationBootstrap, OnApp
           this.logger.warn(`privacy execution of ${r.reference} failed: ${(err as Error).name}`);
         }
       }
+    } catch (err) {
+      // The queue could not be read (org-service unavailable): nothing ran; the next tick retries.
+      this.logger.warn(`privacy execution queue unavailable: ${(err as Error).name}`);
     } finally {
       this.busy = false;
     }

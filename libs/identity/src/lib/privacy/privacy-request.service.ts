@@ -1,10 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { AramoError } from '@aramo/common';
 import { v7 as uuidv7 } from 'uuid';
-
-import type { Prisma } from '../../../prisma/generated/client/client.js';
-import { PrismaService } from '../prisma/prisma.service.js';
-
 import {
   PRIVACY_STATUS_LABEL,
   PRIVACY_TERMINAL_STATUSES,
@@ -18,15 +14,17 @@ import {
   type PrivacyRequestStatus,
   type PrivacyRequestType,
   type PrivacySubjectKind,
-} from './privacy-request.model.js';
-import {
   decryptPrivacyEmail,
   encryptPrivacyEmail,
   newPrivacyProofToken,
   privacyEmailHash,
   privacyEmailKeyAvailable,
   privacyProofTokenHash,
-} from './privacy-request-crypto.js';
+} from '@aramo/identity-contracts';
+
+import type { Prisma } from '../../../prisma/generated/client/client.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+
 
 // Aramo-Sign-Mobile-Amendment-M-A7 §3.1 — the platform privacy-request record.
 // Every request has a durable row with a stable public reference, its type,
@@ -486,6 +484,25 @@ export class PrivacyRequestService {
       request_type: proof.request_type as PrivacyRequestType,
       product: proof.product as PrivacyProduct,
     };
+  }
+
+  /** D-7(b) D-8 — an email proof by id (org-service creates a WEB request from a consumed proof). */
+  async findEmailProof(id: string): Promise<{ id: string; consumed_at: Date | null; request_id: string | null; product: string; request_type: string; email_hash: string; email_ciphertext: string } | null> {
+    return this.prisma.privacyRequestEmailProof.findUnique({
+      where: { id },
+      select: { id: true, consumed_at: true, request_id: true, product: true, request_type: true, email_hash: true, email_ciphertext: true },
+    });
+  }
+
+  /** D-7(b) H1 — whether `event_type` was recorded since the request last entered EXECUTING. */
+  async eventSinceExecuting(request_id: string, event_type: string): Promise<boolean> {
+    const entered = await this.prisma.privacyRequestEvent.findFirst({
+      where: { request_id, event_type: 'STATUS_CHANGED', to_status: 'EXECUTING' },
+      orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
+      select: { created_at: true },
+    });
+    if (entered === null) return false;
+    return (await this.prisma.privacyRequestEvent.count({ where: { request_id, event_type, created_at: { gte: entered.created_at } } })) > 0;
   }
 
   async linkProof(proof_id: string, request_id: string): Promise<void> {

@@ -229,7 +229,7 @@ export class CommercialConversionService {
 
   private async release(tx: Tx, req: CommercialChangeRequestRow, p: ToSelfServicePayload, tenant_id: string, product_key: ProductKey, actor: CommercialActor, ctx: CommercialCallContext, now: Date): Promise<void> {
     const governed = await governedRow(tx, tenant_id, product_key, p.governed_subscription_id);
-    const { plan, version } = await releasablePlanVersion(tx, tenant_id, product_key, p.plan_key, p.plan_version_id);
+    const { plan, version } = await releasablePlanVersion(tx, this.operators.orgDirectory(), tenant_id, product_key, p.plan_key, p.plan_version_id);
     const expires_at = new Date(p.release_expires_at);
     if (expires_at.getTime() <= now.getTime()) throw new ConversionFailure('RELEASE_EXPIRY_PASSED', { release_expires_at: p.release_expires_at, at: now.toISOString() });
     if (expires_at.getTime() - now.getTime() > CONVERSION_RELEASE_MAX_WINDOW_MS) throw new ConversionFailure('RELEASE_WINDOW_TOO_LONG', { release_expires_at: p.release_expires_at, max_window_ms: CONVERSION_RELEASE_MAX_WINDOW_MS });
@@ -322,7 +322,7 @@ export class CommercialConversionService {
         throw new ConversionFailure('FINANCIAL_TREATMENT_UNDEFINED', { kind: 'COMMITMENT_TERM', commitment_end: ss.commitment_end.toISOString() });
       }
       // Every check of the completion that can be taken now, BEFORE any provider change (G3, T8).
-      const { version } = await pinnedGovernedVersion(tx, tenant_id, product_key, sp.plan_key, sp.plan_version_id);
+      const { version } = await pinnedGovernedVersion(tx, this.operators.orgDirectory(), tenant_id, product_key, sp.plan_key, sp.plan_version_id);
       await assertUsageDefined(tx, tenant_id, product_key, ss.plan_version_id, version);
       target_ref = ss.billing_subscription_ref;
       step = CONVERSION_STEP_END_SELF_SERVICE;

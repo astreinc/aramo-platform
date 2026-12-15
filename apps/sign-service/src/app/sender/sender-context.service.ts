@@ -1,7 +1,10 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { AramoError } from '@aramo/common';
 import type { AuthContextType } from '@aramo/auth';
-import { ESIGN_SCOPE, IdentityProviderPolicyService, IdentityRepository, RoleService, TenantRepository, normalizeIdp, type TenantDto } from '@aramo/identity';
+import { AUTH_SIGN_IN_LINKS, type AuthSignInLinks } from '@aramo/auth-connections';
+import { normalizeIdp } from '@aramo/identity-contracts';
+import { ESIGN_SCOPE, type TenantDto } from '@aramo/identity-contracts';
+import { ORG_IDENTITY_DIRECTORY, type OrgIdentityDirectory } from '@aramo/org-connections';
 import { SignTemplateEntitlementService } from '@aramo/subscription';
 import { ORG_USER_DISPLAY_NAME_READER, type OrgUserDisplayNameReader } from '@aramo/template-fill';
 
@@ -29,6 +32,7 @@ import { SignPaymentsGate } from '../payments/sign-payments.gate.js';
 import { WORD_CONVERSION_PORT, type WordConversionPort } from '../word-conversion/word-conversion.port.js';
 import { SignWhatsappPlanGate } from '../messaging/whatsapp-plan.gate.js';
 import { SignSmsPolicy } from '../messaging/sms-policy.service.js';
+import { activeRoleKeysOf, signTenantById, type SignTenant } from '../org-directory/sign-org-directory.js';
 
 import { ESIGN_CREATE_SCOPE, ESIGN_READ_SCOPE, ESIGN_SEND_SCOPE, authorRefusal, personalSendingNotEnabled as personalSendingRefusal, refusalError } from './envelope-actions.js';
 import { templateAuthority, templateGrantsOf, templatePlanOf, type TemplatePlan } from './template-authority.js';
@@ -173,8 +177,9 @@ export function personalWorkspaceLabel(display_name: string | null | undefined):
 @Injectable()
 export class SenderContextService {
   constructor(
-    private readonly tenants: TenantRepository,
-    private readonly identity: IdentityRepository,
+    // D-7(b) R-3 — the tenant, the user and the membership's role keys and scopes come from org-service's
+    // read contracts (tenants/by-id, users/by-id, memberships), signed as `sign`, fail closed.
+    @Inject(ORG_IDENTITY_DIRECTORY) private readonly org: OrgIdentityDirectory,
     // Documents Amendment A3 (LOCKED) A3-9 / D-8 — the Personal workspace label's name comes from
     // org-service's user display-name operation (aramo-org-s2s-v2, fail closed).
     @Inject(ORG_USER_DISPLAY_NAME_READER) private readonly users: OrgUserDisplayNameReader,
@@ -184,14 +189,15 @@ export class SenderContextService {
     // Personal Free v1.1 — optional so existing compositions/tests keep working;
     // absent ⇒ Personal authoring stays refused (today's behaviour).
     @Optional() private readonly personal?: PersonalSendGate,
-    // Sign Mobile B-11 — the provider recorded for the user's sign-in link.
-    @Optional() private readonly idps?: IdentityProviderPolicyService,
+    // Sign Mobile B-11 — the provider recorded for the user's sign-in link. D-7(b) R-2 (S3b): the recorded
+    // providers are auth-service's sign-in link data, read through its signed contract (aramo-auth-s2s-v1 as
+    // `sign`); the tenant's pin comes from org-service's tenants/idp-policy read (ORG_IDENTITY_DIRECTORY).
+    @Optional() @Inject(AUTH_SIGN_IN_LINKS) private readonly idps?: AuthSignInLinks,
     // Sign 1.14 — payment availability (absent ⇒ payments off).
     @Optional() private readonly payments?: SignPaymentsGate,
     // TEMPLATE-PRODUCT-1 §8.1 / §8.5 — the template plan (P-6) and the person's live template
     // grants (absent ⇒ template_plan null, no Studio, no "Use as it is").
     @Optional() private readonly templatePlans?: SignTemplateEntitlementService,
-    @Optional() private readonly roles?: RoleService,
     // M-A13 R-4 — Word upload capability (absent ⇒ false).
     @Optional() @Inject(WORD_CONVERSION_PORT) private readonly wordConversion?: WordConversionPort,
     // SIGN-FREE-PARITY-1 S5 — the per-plan WhatsApp entitlement (absent ⇒ launch availability only).
@@ -205,7 +211,7 @@ export class SenderContextService {
   private async templateView(auth: AuthContextType, kind: string, available: boolean): Promise<{ template_plan: TemplatePlan | null; template_studio: boolean; template_use_as_is: boolean }> {
     if (!available) return { template_plan: null, template_studio: false, template_use_as_is: false };
     const plan = this.templatePlans === undefined ? null : templatePlanOf(await this.templatePlans.of(auth.tenant_id));
-    const can = templateAuthority(kind, await templateGrantsOf(this.roles, auth.sub, auth.tenant_id));
+    const can = templateAuthority(kind, await templateGrantsOf(this.org, auth.sub, auth.tenant_id));
     const usable = plan === 'INCLUDED';
     return { template_plan: plan, template_studio: usable && can.studio, template_use_as_is: usable && can.use_as_is };
   }
@@ -219,13 +225,13 @@ export class SenderContextService {
   async identityProviderOf(user_id: string, tenant_id: string): Promise<SignInProvider | null> {
     if (this.idps === undefined) return null;
     try {
-      const recorded = [...new Set((await this.idps.recordedIdpsOf(user_id)).map((x) => normalizeIdp(x)))];
+      const recorded = [...new Set((await this.idps.recordedIdps({ user_id })).idps.map((x) => normalizeIdp(x)))];
       if (recorded.length === 1) {
         const only = recorded[0];
         return only === 'google' || only === 'microsoft' || only === 'apple' ? only : null;
       }
       if (recorded.length > 1) return null;
-      const policy = await this.idps.policyOf(tenant_id);
+      const policy = await this.org.idpPolicy({ tenant_id });
       const pin = policy.enforced ? normalizeIdp(policy.pin) : null;
       return pin === 'google' || pin === 'microsoft' || pin === 'apple' ? pin : null;
     } catch {
@@ -233,8 +239,8 @@ export class SenderContextService {
     }
   }
 
-  async tenantOf(tenant_id: string, requestId: string): Promise<TenantDto> {
-    const tenant = await this.tenants.findById(tenant_id);
+  async tenantOf(tenant_id: string, requestId: string): Promise<SignTenant> {
+    const tenant = await signTenantById(this.org, tenant_id, requestId);
     if (tenant === null) {
       throw new AramoError('INSUFFICIENT_PERMISSIONS', 'Tenant not found for this session', 403, { requestId, details: { reason: 'tenant_unknown' } });
     }
@@ -265,7 +271,7 @@ export class SenderContextService {
   }
 
   /** assertCanAuthor, returning the tenant (the send / remind paths need its kind). */
-  async assertCanAuthorTenant(auth: AuthContextType, requestId: string): Promise<TenantDto> {
+  async assertCanAuthorTenant(auth: AuthContextType, requestId: string): Promise<SignTenant> {
     const tenant = await this.tenantOf(auth.tenant_id, requestId);
     if (tenant.kind === 'BUSINESS') return tenant;
     // Client Rule Consolidation C1 — the same `author` check the envelope `actions` use.
@@ -283,12 +289,9 @@ export class SenderContextService {
   }
 
   async context(auth: AuthContextType, requestId: string): Promise<SenderContextView> {
-    const tenant = await this.tenants.findById(auth.tenant_id);
-    if (tenant === null) {
-      throw new AramoError('INSUFFICIENT_PERMISSIONS', 'Tenant not found for this session', 403, { requestId, details: { reason: 'tenant_unknown' } });
-    }
-    const user = await this.identity.findUserById(auth.sub);
-    const slug = await this.tenants.findSlugById(auth.tenant_id);
+    const tenant = await this.tenantOf(auth.tenant_id, requestId);
+    const user = await this.org.user({ tenant_id: auth.tenant_id, user_id: auth.sub }, requestId);
+    const slug = tenant.slug;
     const scopes = new Set(auth.scopes);
     const business = tenant.kind === 'BUSINESS';
     const personalOpen = !business && this.personalAuthoringOpen(tenant);
@@ -310,8 +313,7 @@ export class SenderContextService {
     const tenantBase = tenantHostBase(slug);
     // M-A8 §2.1 — the membership's roles are read for both kinds: org_admin (BUSINESS)
     // and personal_account_owner (PERSONAL tenant_owner).
-    const membership = await this.identity.findMembership({ user_id: auth.sub, tenant_id: auth.tenant_id });
-    const roleKeys = membership !== null && membership.is_active ? await this.identity.findRoleKeysForMembership(membership.id) : [];
+    const roleKeys = await activeRoleKeysOf(this.org, auth.tenant_id, auth.sub, requestId);
     const org_admin = business && roleKeys.some((k) => k === 'tenant_owner' || k === 'tenant_admin');
     const personal_account_owner = !business && tenant.kind === 'PERSONAL' && roleKeys.includes('tenant_owner');
     const templatesAvailable = (this.features ?? new SignFeatureGate()).isAvailable(SIGN_TEMPLATES_FEATURE);
@@ -327,7 +329,7 @@ export class SenderContextService {
       user: { id: auth.sub, email: user?.email ?? null, display_name: user?.display_name ?? null, identity_provider: await this.identityProviderOf(auth.sub, auth.tenant_id) },
       tenant: {
         id: tenant.id,
-        name: tenant.kind === 'PERSONAL' ? personalWorkspaceLabel(await this.users.displayName(auth.sub, requestId)) : ((await this.tenants.findOrganizationNameById(tenant.id)) ?? tenant.name),
+        name: tenant.kind === 'PERSONAL' ? personalWorkspaceLabel(await this.users.displayName(auth.sub, requestId)) : tenant.organization_name,
         kind: tenant.kind,
       },
       workspace: business ? 'sign' : 'personal',

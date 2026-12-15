@@ -14,6 +14,8 @@ import { AppModule } from '../app.module.js';
 import { VerificationConfirmBudget } from '../controllers/public-verification.controller.js';
 import { applyTrustProxy } from '../trust-proxy.js';
 
+import { withAtsOrgContractFake } from './support/org-contract-fake.js';
+
 // Front-Door PR-1 (Ruling 4/5, apps/ats-service integration lane) — proves the full chain
 // HTTP → Express trust-proxy resolution → @Ip() → budget KEY, end to end, without
 // weakening the oracle-free posture. The real AppModule boots with
@@ -58,7 +60,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       process.env['AUTH_AUDIENCE'] = 'aramo-trust-proxy-spec';
       process.env['MAILER_PROVIDER'] = 'stub';
 
-      module = await Test.createTestingModule({ imports: [AppModule] })
+      module = await withAtsOrgContractFake(Test.createTestingModule({ imports: [AppModule] }))
         .overrideProvider(VerificationConfirmBudget)
         .useValue(recordingBudget)
         .compile();

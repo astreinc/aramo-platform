@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import type { AddressInfo } from 'node:net';
 
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
-import { ARAMO_POSTGRES_TEST_IMAGE, resolveEntitlementMigrations, resolveIdentityMigrations } from '@aramo/common';
+import { ARAMO_POSTGRES_TEST_IMAGE, resolveEntitlementMigrations } from '@aramo/common';
 import { ORG_BRANDING_READER, type OrgBrandingReader } from '@aramo/template-fill';
 import { ObjectStorageService } from '@aramo/object-storage';
 import { EFFECTIVE_AUTHORIZATION_RESOLVER, PLATFORM_TENANT_SENTINEL_ID } from '@aramo/auth';
@@ -19,10 +19,9 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { AppModule } from '../app/app.module.js';
 
-import { withInProcessOrgBranding } from './helpers/in-process-org-branding.js';
 import { signFillOverContract } from './helpers/sign-fill-over-contract.js';
+import { newDocumentsOrgFake, withDocumentsOrgContractFake } from './support/org-contract-fake.js';
 import { ConfigurableTestResolver } from './support/test-auth-harness.js';
-import { ensureWriteFreezeTenant } from './write-freeze-tenant.js';
 import { grantTemplateProductEntitlements } from './helpers/template-product-entitlements.js';
 
 // TEMPLATE-FIELDS-1 (Aramo-Template-Fields-1-Directive-v1_0-LOCKED) §5.3 / §5.5 — end to end on a
@@ -85,6 +84,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('TEMPLATE-FIELDS-1
   let copyId = '';
   let copyVersionId = '';
   const objects = new Map<string, Buffer>();
+  const org = newDocumentsOrgFake();
 
   async function signJwt(key: unknown, args: { sub: string; consumer: string; tenant: string; scopes: string[] }): Promise<string> {
     return new SignJWT({ sub: args.sub, consumer_type: args.consumer, actor_kind: 'user', tenant_id: args.tenant, authz_version: __authzTestResolver.grant(args.tenant, args.sub, args.scopes) })
@@ -115,13 +115,12 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('TEMPLATE-FIELDS-1
     const dburl = container.getConnectionUri();
     db = new Client({ connectionString: dburl });
     await db.connect();
-    // Identity AFTER documents: with "identity"."Tenant" present first, the T-3 migration seeds a
-    // live Aramo RTR default, and publishing this test's RTR default would be refused
-    // (409 platform_default_live — one live default per document type).
+    // No identity schema (D-7(b) S7): the T-3 migration seeds no live Aramo RTR default, so
+    // publishing this test's RTR default is not refused (409 platform_default_live — one live
+    // default per document type). Tenants are seeded on the org-service contract fake.
     for (const m of ENTITLEMENT_MIGRATIONS) await db.query(readFileSync(m, 'utf8'));
     for (const p of documentsMigrations()) await db.query(readFileSync(p, 'utf8'));
-    for (const p of resolveIdentityMigrations(ROOT)) await db.query(readFileSync(p, 'utf8'));
-    for (const t of [TENANT, PLATFORM_TENANT_SENTINEL_ID]) await ensureWriteFreezeTenant((s) => db.query(s), t);
+    for (const t of [TENANT, PLATFORM_TENANT_SENTINEL_ID]) org.seedTenant({ tenant_id: t });
     await db.query(`INSERT INTO entitlement."TenantEntitlement" (tenant_id, capability, granted_source) VALUES ($1::uuid,'core', 'PROVISIONING') ON CONFLICT DO NOTHING`, [TENANT]);
     await grantTemplateProductEntitlements((q, params) => db.query(q, params), TENANT);
 
@@ -151,7 +150,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('TEMPLATE-FIELDS-1
       },
       getObjectBytes: async (i: { storage_key: string }) => objects.get(i.storage_key) ?? Buffer.alloc(0),
     };
-    module = await withInProcessOrgBranding(Test.createTestingModule({ imports: [AppModule] }))
+    module = await withDocumentsOrgContractFake(Test.createTestingModule({ imports: [AppModule] }), org)
       .overrideProvider(EFFECTIVE_AUTHORIZATION_RESOLVER)
       .useValue(__authzTestResolver)
       .overrideProvider(ObjectStorageService)

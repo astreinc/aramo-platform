@@ -1,9 +1,10 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 
 import { type UnlinkedReceipt, unlinkedReceipts } from '../commercial/commercial-payment-record.js';
 import { planVersionTerms, type PlanVersionContent } from '../plan-version.js';
 import { PRODUCT_CAPABILITIES, assertProductKey, isProductKey, type ProductKey } from '../product-registry.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { COMMERCIAL_ORG_DIRECTORY, commercialTenantNames, type CommercialOrgDirectory } from '../commercial/commercial-org-directory.port.js';
 
 import { BILLING_PROVIDER_PORT, type BillingProviderPort } from './billing-provider.port.js';
 import { RESIDUAL_AUTHORITY_SQL, entitlementGaps, type ResidualAuthorityKind } from './entitlement-subscription-gap.js';
@@ -320,7 +321,15 @@ export class BillingFinanceReportService {
   constructor(
     private readonly prisma: PrismaService,
     @Inject(BILLING_PROVIDER_PORT) private readonly billing: BillingProviderPort,
+    // D-7(b) — tenant names are org-service's (unbound ⇒ fail closed).
+    @Optional() @Inject(COMMERCIAL_ORG_DIRECTORY) private readonly org?: CommercialOrgDirectory,
   ) {}
+
+  /** D-7(b) — each row's tenant name from org-service (null when org-service does not know the tenant: the former LEFT JOIN). */
+  private async withTenantNames<T extends { tenant_id: string; tenant_name: string | null }>(rows: T[]): Promise<T[]> {
+    const names = await commercialTenantNames(this.org, rows.map((r) => r.tenant_id));
+    return rows.map((r) => ({ ...r, tenant_name: names.get(r.tenant_id)?.name ?? null }));
+  }
 
   private providerMode(): 'test' | 'live' | 'unconfigured' {
     return this.billing.isConfigured() ? this.billing.mode() : 'unconfigured';
@@ -348,8 +357,8 @@ export class BillingFinanceReportService {
       params.push(assertProductKey(filter.product_key));
       where += ` AND ts.product_key = $${params.length}`;
     }
-    return tx.$queryRawUnsafe<SubscriptionRow[]>(
-      `SELECT ts.id::text AS subscription_id, ts.tenant_id::text AS tenant_id, t.name AS tenant_name, ts.product_key, ts.source, ts.status,
+    return this.withTenantNames(await tx.$queryRawUnsafe<SubscriptionRow[]>(
+      `SELECT ts.id::text AS subscription_id, ts.tenant_id::text AS tenant_id, NULL::text AS tenant_name, ts.product_key, ts.source, ts.status,
               ts.current_period_end, ts.cancel_at_period_end, ts.grace_until, ts.commitment_end, ts.cancel_requested_within_commitment,
               ts.billing_subscription_ref, ts.billing_provider, ts.provider_state_at, ts.arrangement,
               p.key AS plan_key, p.name AS plan_name,
@@ -358,11 +367,10 @@ export class BillingFinanceReportService {
          FROM subscription."TenantSubscription" ts
          JOIN subscription."Plan" p ON p.id = ts.plan_id
          JOIN subscription."PlanVersion" v ON v.id = ts.plan_version_id
-         LEFT JOIN identity."Tenant" t ON t.id = ts.tenant_id
         WHERE ${where}${extra}
         ORDER BY ts.tenant_id, ts.product_key, ts.id`,
       ...params,
-    );
+    ));
   }
 
   /** The renewals queue: commitment ends and provider period ends inside the horizon (lapsed included). */
@@ -472,13 +480,15 @@ export class BillingFinanceReportService {
         `SELECT count(*)::int AS n FROM information_schema.columns WHERE table_schema = 'entitlement' AND table_name = 'TenantEntitlement' AND column_name = 'revoked_at'`,
       );
       const live = (hasRevoke[0]?.n ?? 0) > 0 ? 'e.revoked_at IS NULL' : 'TRUE';
-      const entitlements = await tx.$queryRawUnsafe<Array<{ tenant_id: string; tenant_name: string | null; capability: string }>>(
-        `SELECT e.tenant_id::text AS tenant_id, t.name AS tenant_name, e.capability::text AS capability
-           FROM entitlement."TenantEntitlement" e LEFT JOIN identity."Tenant" t ON t.id = e.tenant_id
-          WHERE ${live}${byTenant('e.tenant_id')} ORDER BY e.tenant_id, e.capability`,
-        ...tenantParam,
+      const entitlements = await this.withTenantNames(
+        await tx.$queryRawUnsafe<Array<{ tenant_id: string; tenant_name: string | null; capability: string }>>(
+          `SELECT e.tenant_id::text AS tenant_id, NULL::text AS tenant_name, e.capability::text AS capability
+             FROM entitlement."TenantEntitlement" e
+            WHERE ${live}${byTenant('e.tenant_id')} ORDER BY e.tenant_id, e.capability`,
+          ...tenantParam,
+        ),
       );
-      const flags = await tx.$queryRawUnsafe<
+      const flags = await this.withTenantNames(await tx.$queryRawUnsafe<
         Array<{
           flag_id: string;
           tenant_id: string;
@@ -496,18 +506,17 @@ export class BillingFinanceReportService {
           held_checksum: string | null;
         }>
       >(
-        `SELECT f.id::text AS flag_id, f.tenant_id::text AS tenant_id, t.name AS tenant_name, f.provider, f.subscription_ref, f.reason, f.detected_at,
+        `SELECT f.id::text AS flag_id, f.tenant_id::text AS tenant_id, NULL::text AS tenant_name, f.provider, f.subscription_ref, f.reason, f.detected_at,
                 f.intent_id::text AS intent_id, ci.status AS intent_status, p.key AS held_plan_key, p.product_key AS held_product_key,
                 v.id::text AS held_version_id, v.content AS held_content, v.content_checksum AS held_checksum
            FROM subscription."BillingReconciliationFlag" f
-           LEFT JOIN identity."Tenant" t ON t.id = f.tenant_id
            LEFT JOIN subscription."CheckoutIntent" ci ON ci.id = f.intent_id
            LEFT JOIN subscription."Plan" p ON p.id = ci.plan_id
            LEFT JOIN subscription."PlanVersion" v ON v.plan_id = p.id AND v.status = 'PUBLISHED'
           WHERE f.resolved_at IS NULL${byTenant('f.tenant_id')}
           ORDER BY f.detected_at, f.id`,
         ...tenantParam,
-      );
+      ));
       const commands = await tx.$queryRawUnsafe<Array<{ id: string; tenant_id: string; target_ref: string; command_kind: string; state: string; change_request_id: string | null }>>(
         `SELECT id::text AS id, tenant_id::text AS tenant_id, target_ref, command_kind, state, change_request_id::text AS change_request_id
            FROM subscription."BillingProviderCommand" WHERE state <> 'CONFIRMED'${byTenant('tenant_id')} ORDER BY created_at, id`,

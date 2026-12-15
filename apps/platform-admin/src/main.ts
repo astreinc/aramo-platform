@@ -4,6 +4,8 @@ import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import cookieParser from 'cookie-parser';
 import express from 'express';
+import { assertSignS2sKeys } from '@aramo/identity-contracts';
+import { assertOrgS2sKeys } from '@aramo/org-connections';
 
 import { AppModule } from './app/app.module.js';
 import { BILLING_ASSET_UPLOAD_MAX_BODY, BILLING_ASSET_UPLOAD_ROUTE } from './app/platform/billing-asset-upload.constants.js';
@@ -16,6 +18,12 @@ import { applyTrustProxy } from './trust-proxy.js';
 // into tenant code because they live in different bundles + behind
 // different IAM roles + behind different Cognito user pools).
 async function bootstrap(): Promise<void> {
+  // Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-1 — every authorization resolution is a
+  // signed call to org-service with this service's own key (ORG_S2S_KEY_PLATFORM). A missing key refuses boot;
+  // an unset key is never treated as "skip".
+  assertOrgS2sKeys('platform-admin');
+  // D-7(b) (LOCKED) R-5 (S4b) — the Personal risk contract's aramo-sign-s2s-v1 key(s); refuse to boot without them.
+  assertSignS2sKeys('platform-admin');
   const port = process.env['PORT'] ?? 3002;
   // CCP Billing Products (BP-7): bodyParser is disabled at create() so the Apple review screenshot upload
   // can get a route-scoped JSON parser with a larger limit (the apps/ats-service fixed-form PDF precedent).

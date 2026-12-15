@@ -1,4 +1,4 @@
-import { ESIGN_ROLE_PERMISSIONS, type EsignRoleKey } from '@aramo/identity';
+import { ESIGN_ROLE_PERMISSIONS, type EsignRoleKey } from '@aramo/identity-contracts';
 
 // Sign Unified Product S-4 (Aramo-Sign-Unified-Product-Permission-Contract-
 // Platform-API-Directive-v1_0-LOCKED §4.4.2, mandatory refinement A).

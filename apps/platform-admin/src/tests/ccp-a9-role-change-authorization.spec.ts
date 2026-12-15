@@ -8,7 +8,7 @@ import { validateSync } from 'class-validator';
 import { describe, expect, it } from 'vitest';
 import { AramoError } from '@aramo/common';
 import { PLATFORM_TENANT_SENTINEL_ID } from '@aramo/auth';
-import { PLATFORM_ROLE_KEYS, SEED_ROLE_KEYS } from '@aramo/identity';
+import { PLATFORM_ROLE_KEYS, SEED_ROLE_KEYS } from '@aramo/identity-contracts';
 import { BOOTSTRAP_PLATFORM_TENANT_ID, COMMERCIAL_ROLE_CHANGE_ROLE_KEYS, CommercialChangeRequestError } from '@aramo/subscription';
 
 import { toAramoError } from '../app/platform/platform-commercial-change-request.controller.js';

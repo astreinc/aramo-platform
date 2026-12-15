@@ -27,6 +27,7 @@ import { RequisitionIdentityEstablishmentService } from '../requisition-integrat
 
 import { ensureWriteFreezeTenant } from './write-freeze-tenant.js';
 import { placementCapacityMigrations } from './support/placement-capacity-migrations.js';
+import { withAtsOrgContractFake } from './support/org-contract-fake.js';
 
 // CB-D2-R (ADR-0030) — the reconciliation-DRAINING worker, end-to-end against real
 // Postgres 17 through the full app, driven by the drainBatch seam (the
@@ -270,7 +271,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       db = new Client({ connectionString: url });
       await db.connect();
       for (const p of MIGRATIONS) await db.query(readFileSync(p, 'utf8'));
-      await ensureWriteFreezeTenant((s) => db.query(s), TENANT);
+      await ensureWriteFreezeTenant(TENANT);
       await db.query(
         `INSERT INTO entitlement."TenantEntitlement" (tenant_id, capability, granted_source) VALUES ($1,'ats', 'PROVISIONING') ON CONFLICT DO NOTHING`,
         [TENANT],
@@ -286,7 +287,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       savedEnv = { DATABASE_URL: process.env['DATABASE_URL'], AUTH_AUDIENCE: process.env['AUTH_AUDIENCE'], AUTH_PUBLIC_KEY: process.env['AUTH_PUBLIC_KEY'] };
       process.env['DATABASE_URL'] = url; process.env['AUTH_AUDIENCE'] = 'aramo-cbd2r-spec'; process.env['AUTH_PUBLIC_KEY'] = pem;
 
-      const mod: TestingModule = await Test.createTestingModule({ imports: [AppModule] }).compile();
+      const mod: TestingModule = await withAtsOrgContractFake(Test.createTestingModule({ imports: [AppModule] })).compile();
       app = mod.createNestApplication();
       await app.init();
       drain = app.get(RequisitionReconciliationDrainService);

@@ -3,6 +3,17 @@ import { AuthModule } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
 import { CommonModule, createAramoLogger } from '@aramo/common';
 import { EntitlementModule } from '@aramo/entitlement';
+import {
+  GEO_IP_PORT,
+  MaxmindGeoIpAdapter,
+  IDENTITY_RETIREMENT_PORT,
+  identityRetirementFromEnv,
+  ROBOT_CHECK_PORT,
+  robotCheckAdapterFromEnv,
+  NATIVE_INTEGRITY_CHECK,
+  SMS_VERIFICATION_PORT,
+  smsVerificationAdapterFromEnv,
+} from '@aramo/identity-contracts';
 
 import { IdentityAuditRepository } from './audit/identity-audit.repository.js';
 import { IdentityAuditService } from './audit/identity-audit.service.js';
@@ -16,21 +27,13 @@ import { RoleRepository } from './role.repository.js';
 import { SignupRequestRepository } from './signup-request.repository.js';
 import { IdentityProviderPolicyService } from './identity-provider-policy.service.js';
 // Apple Go-Live Amendment A1 — proven account linking (pending links, attach policy, methods).
-import { IdentityLinkService } from './account-link/identity-link.service.js';
 import { OrganizationRegionService } from './organization-region.service.js';
 import { DomainClaimService } from './domain-claim/domain-claim.service.js';
-import { GEO_IP_PORT, MaxmindGeoIpAdapter } from './personal/geo-ip.port.js';
-import { PersonalRiskService } from './personal/personal-risk.service.js';
 import { PrivacyRequestService } from './privacy/privacy-request.service.js';
 import { PrivacySubjectService } from './privacy/privacy-subject.service.js';
-import { IdentityDependencyInspector } from './privacy/identity-dependency-inspector.service.js';
-import { IDENTITY_RETIREMENT_PORT, identityRetirementFromEnv } from './privacy/identity-retirement.port.js';
 import { PersonalSignupRepository } from './personal/personal-signup.repository.js';
-import { ROBOT_CHECK_PORT, robotCheckAdapterFromEnv } from './personal/robot-check.port.js';
-import { NATIVE_INTEGRITY_CHECK } from './personal/native-integrity.port.js';
 // Apple Go-Live R-9 — the production binding routes android → Play Integrity, ios → App Attest.
 import { nativeIntegrityChecksFromEnv } from './personal/app-attest.js';
-import { SMS_VERIFICATION_PORT, smsVerificationAdapterFromEnv } from './personal/sms-verification.port.js';
 import { RoleService } from './role.service.js';
 import { SignCustomRoleService } from './sign-custom-role/sign-custom-role.service.js';
 import { TeamRepository } from './team.repository.js';
@@ -41,6 +44,12 @@ import { TenantSubdomainService } from './tenant-subdomain/tenant-subdomain.serv
 import { RoleBundleValidator } from './tenant-user/role-bundle-validator.js';
 import { TenantEntitlementReader } from './tenant-entitlement-reader.service.js';
 import { ProductAvailabilityService } from './authorization/product-availability.service.js';
+import { OrgIdentityReadsService } from './org-directory/org-identity-reads.service.js';
+import { OrgSignInService } from './org-sign-in/org-sign-in.service.js';
+import { OrgIdentityCommandsService } from './org-commands/org-identity-commands.service.js';
+import { OrgSignRetentionReadsService } from './org-sign-retention/org-sign-retention-reads.service.js';
+import { OrgPlatformIdentityCommandsService } from './org-commands/org-platform-identity-commands.service.js';
+import { OrgPlatformConsoleReadsService } from './org-platform-console/org-platform-console-reads.service.js';
 
 // IdentityCoreModule — the SHARED identity read surface (Auth-Hardening
 // IdentityModule-Split Directive v1.0, Option c).
@@ -82,16 +91,17 @@ import { ProductAvailabilityService } from './authorization/product-availability
     // Aramo Sign launch — self-service signup requests (platform-admin public signup).
     SignupRequestRepository,
     IdentityProviderPolicyService,
-    IdentityLinkService,
     // Sign Signup Amendment A1 — billing-region lock + authority attestation.
     OrganizationRegionService,
     // Domain-Enforcement P3 (LOCKED) — one organization per email domain (the claim).
     DomainClaimService,
-    // Sign Personal (Free) Launch v1.1 (LOCKED) — risk state + signup store, and the
+    // Sign Personal (Free) Launch v1.1 (LOCKED) — the signup store, and the
     // three eligibility ports (offline GeoLite2, SMS delivery, robot check). The
     // adapters are chosen from env at bootstrap and open nothing until first use.
-    PersonalRiskService,
+    // (D-7(b) S4b: the risk state, PersonalRiskService, is Sign's — @aramo/sign.)
     PersonalSignupRepository,
+    // D-7(b) S4b — the signup store's risk-state port (PERSONAL_SIGNUP_RISK_STATE) and sign-in link port are
+    // bound by the hosting service to the Sign / auth contracts (org-service; platform-admin the risk state).
     // Aramo-Sign-Mobile-Amendment-M-A7 §3 — the platform privacy-request capability.
     PrivacyRequestService,
     PrivacySubjectService,
@@ -99,7 +109,6 @@ import { ProductAvailabilityService } from './authorization/product-availability
     SignCustomRoleService,
     // M-A8 §3.2 / §3.5 — dependency inspection + the identity-owned retirement port (the
     // one AWS adapter, chosen from AUTH_COGNITO_TENANT_USER_POOL_ID; opens nothing until use).
-    IdentityDependencyInspector,
     { provide: IDENTITY_RETIREMENT_PORT, useFactory: () => identityRetirementFromEnv(process.env) },
     { provide: GEO_IP_PORT, useFactory: () => new MaxmindGeoIpAdapter() },
     { provide: SMS_VERIFICATION_PORT, useFactory: () => smsVerificationAdapterFromEnv() },
@@ -135,6 +144,23 @@ import { ProductAvailabilityService } from './authorization/product-availability
     // gate and the resolver's esign namespace check (EntitlementModule imported).
     TenantEntitlementReader,
     ProductAvailabilityService,
+    // D-7(b) (LOCKED) R-3 — the owner's answers to the read contracts (org-service's /internal/org/*
+    // read controllers).
+    OrgIdentityReadsService,
+    // D-7(b) (LOCKED) R-4 — the owner's command handler (org-service's /internal/org/ command
+    // controllers).
+    OrgIdentityCommandsService,
+    // D-7(b) (LOCKED) R-4 + D-7 (a) — the operator console's organization commands (org-service's
+    // /internal/org/tenants|users|invitations|domain-claims controllers).
+    OrgPlatformIdentityCommandsService,
+    // D-7(b) (LOCKED) R-2 — the owner's answers to auth-service's sign-in contracts (org-service's
+    // /internal/org/sign-in/* controllers).
+    OrgSignInService,
+    // D-7(b) (LOCKED) R-6 — the owner's answers to Sign's batch-job reads (legal holds, user lifecycle).
+    OrgSignRetentionReadsService,
+    // D-7(b) (LOCKED) R-3 + R-4 + D-7 (a) — the owner's answers to the operator console's reads (org-service's
+    // /internal/org/platform/* controllers, caller platform).
+    OrgPlatformConsoleReadsService,
     {
       provide: 'IdentityAuditServiceLogger',
       useFactory: () => createAramoLogger(IdentityAuditService.name),
@@ -142,11 +168,9 @@ import { ProductAvailabilityService } from './authorization/product-availability
   ],
   exports: [
     SignupRequestRepository,
-    PersonalRiskService,
     PrivacyRequestService,
     PrivacySubjectService,
     SignCustomRoleService,
-    IdentityDependencyInspector,
     IDENTITY_RETIREMENT_PORT,
     PersonalSignupRepository,
     GEO_IP_PORT,
@@ -154,7 +178,6 @@ import { ProductAvailabilityService } from './authorization/product-availability
     ROBOT_CHECK_PORT,
     NATIVE_INTEGRITY_CHECK,
     IdentityProviderPolicyService,
-    IdentityLinkService,
     OrganizationRegionService,
     DomainClaimService,
     IdentityService,
@@ -166,6 +189,13 @@ import { ProductAvailabilityService } from './authorization/product-availability
     IdentityAuditService,
     TenantEntitlementReader,
     ProductAvailabilityService,
+    OrgIdentityReadsService,
+    OrgIdentityCommandsService,
+    OrgPlatformIdentityCommandsService,
+    OrgSignInService,
+    OrgSignRetentionReadsService,
+    // D-7(b) — the operator-console reads (org-service's /internal/org/platform/* and its commercial directory).
+    OrgPlatformConsoleReadsService,
     // Platform-Console Increment-2 PR-2 (G1) — exported so the platform-admin
     // PlatformController can inject it for the tenant lifecycle audit read
     // (GET /platform/tenants/:id/audit).

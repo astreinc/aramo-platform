@@ -5,7 +5,6 @@ import {
   isE164,
   isQuietHours,
   isTimeZone,
-  maskPhone,
   parseInboundKeyword,
   phoneHash,
   quietHoursFromEnv,
@@ -23,10 +22,7 @@ describe('messaging rules — phone numbers', () => {
     for (const bad of ['14155550123', '+0123456789', '+1 415 555 0123', '+1234567', '+1234567890123456', '', null, 42]) expect(isE164(bad)).toBe(false);
   });
 
-  it('masks all but the first country digit and the last two digits', () => {
-    expect(maskPhone('+14155550123')).toBe(`+1${'•'.repeat(8)}23`);
-    expect(maskPhone('+14155550123')).not.toContain('555');
-  });
+  // maskPhone moved to @aramo/identity-contracts (D-7(b) D-5); its case is in libs/identity-contracts signup-sms-contract.spec.ts.
 
   it('hashes deterministically and never contains the number', () => {
     expect(phoneHash('+14155550123')).toBe(phoneHash('+14155550123'));

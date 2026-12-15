@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SEED_SCOPE_KEYS } from '@aramo/identity';
+import { SEED_SCOPE_KEYS } from '@aramo/identity-contracts';
 import { PORTAL_SESSION_SCOPES } from '@aramo/auth-core';
 
 // FIX-PORTAL-SCOPES-1 (D2, part 1 of 2) — the STRUCTURAL parity guard that keeps

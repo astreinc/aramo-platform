@@ -84,7 +84,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-A6 governed-s
     );
     await h.changeRequests.submit(as(OPS, 'commercial_ops'), r.request.id, A6_CTX);
     await h.changeRequests.approve(as(FA, 'finance_admin'), r.request.id, { step_index: 0 }, A6_CTX);
-    return (await h.apply.apply(as(OPS, 'commercial_ops'), r.request.id, A6_CTX)).application.subscription_id as string;
+    return (await h.apply.apply(as(OPS, 'commercial_ops'), r.request.id, A6_CTX)).application!.subscription_id as string;
   }
   async function governedEnd(t: string, subscription_id: string): Promise<void> {
     const r = await h.changeRequests.create(as(OPS, 'commercial_ops'), { action_type: 'SUBSCRIPTION_END', tenant_id: t, product_key: 'sign', payload: { subscription_id }, reason: 'governed end', idempotency_key: key() }, A6_CTX);

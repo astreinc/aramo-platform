@@ -17,6 +17,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AppModule } from '../app/app.module.js';
 import { encryptWebhookSecret } from '../app/integrations/webhook-secrets.js';
 
+import { signOrgContractFake, withSignOrgContractFake } from './support/org-contract-fake.js';
+
 // Addendum S6 ruling 1 — END-TO-END on real Postgres 17 with the real AppModule:
 // the event-bound executed-artifact read grant. The ATS authenticates as its own
 // first-party client and presents a completion event Sign delivered to it; Sign
@@ -47,6 +49,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Addendum S6 — e
   let module: TestingModule;
   let app: NestExpressApplication;
   const saved: Record<string, string | undefined> = {};
+  // D-7(b) R-8 (S7) — the organization facts live in the shared contract fake (in-memory org-service).
+  const fake = signOrgContractFake();
   const ids: Record<string, string> = {};
 
   const http = () => request(app.getHttpServer());
@@ -88,11 +92,11 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Addendum S6 — e
     const url = container.getConnectionUri();
     db = new Client({ connectionString: url });
     await db.connect();
-    for (const lib of ['sign', 'identity', 'entitlement', 'metering', 'subscription']) {
+    for (const lib of ['sign', 'entitlement', 'metering', 'subscription']) {
       for (const m of migrationsOf(lib)) await db.query(readFileSync(m, 'utf8'));
     }
     for (const t of [TENANT_A, TENANT_B]) {
-      await db.query(`INSERT INTO identity."Tenant" (id, name, slug, kind, status, is_active, updated_at) VALUES ($1,$2,$2,'BUSINESS','ACTIVE',true, now())`, [t, `t-${t.slice(0, 8)}`]);
+      fake.org.seedTenant({ tenant_id: t, name: `t-${t.slice(0, 8)}`, slug: `t-${t.slice(0, 8)}`, kind: 'BUSINESS', status: 'ACTIVE', capabilities: ['core', 'ats', 'sign'] });
       for (const c of ['core', 'ats', 'sign']) await db.query(`INSERT INTO entitlement."TenantEntitlement" (tenant_id, capability, granted_source) VALUES ($1, $2::entitlement."Capability", 'PROVISIONING')`, [t, c]);
     }
     for (const k of ['DATABASE_URL', 'MAILER_PROVIDER', 'AUTH_AUDIENCE', 'AUTH_PUBLIC_KEY', 'REDIS_URL', 'SIGN_WEBHOOK_SECRET_KEY']) saved[k] = process.env[k];
@@ -116,10 +120,10 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Addendum S6 — e
     await db.query(`INSERT INTO "sign"."SignCredential" (id, application_id, installation_id, client_id, secret_hash) VALUES (gen_random_uuid(),$1,NULL,$2,$3)`, [ids['ats_app'], ATS.id, digest(ATS.secret)]);
     await db.query(`INSERT INTO "sign"."SignCredential" (id, application_id, installation_id, client_id, secret_hash) VALUES (gen_random_uuid(),$1,$2,$3,$4)`, [ids['acme_app'], ids['acme_inst'], ACME.id, digest(ACME.secret)]);
     const subs = new SignWebhookRepository(new PrismaService(url));
-    ids['ats_sub'] = (await subs.createSubscription({ application_id: ids['ats_app'], installation_id: null, tenant_id: null, target_url: 'http://ats-service:3000/v1/integrations/sign/webhooks', event_types: [], secret_ciphertext: encryptWebhookSecret('whs_ats'), internal: true, created_by: null })).id;
+    ids['ats_sub'] = (await subs.createSubscription({ application_id: ids['ats_app']!, installation_id: null, tenant_id: null, target_url: 'http://ats-service:3000/v1/integrations/sign/webhooks', event_types: [], secret_ciphertext: encryptWebhookSecret('whs_ats'), internal: true, created_by: null })).id;
     ids['acme_sub'] = (await subs.createSubscription({ application_id: ids['acme_app'], installation_id: ids['acme_inst'], tenant_id: TENANT_A, target_url: 'https://hooks.acme.test/x', event_types: [], secret_ciphertext: encryptWebhookSecret('whs_acme'), internal: false, created_by: null })).id;
 
-    module = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    module = await withSignOrgContractFake(Test.createTestingModule({ imports: [AppModule] }), fake).compile();
     app = module.createNestApplication<NestExpressApplication>();
     app.use(cookieParser());
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));

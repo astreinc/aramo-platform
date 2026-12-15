@@ -1,16 +1,16 @@
 import { Injectable, Optional } from '@nestjs/common';
 import { AramoError } from '@aramo/common';
+import {
+  BILLING_REGION_IN,
+  ORGANIZATION_COUNTRY_NOT_SUPPORTED,
+  lockedProfileIneligibility,
+} from '@aramo/identity-contracts';
 
 import {
   TenantRepository,
   type TenantProfileRow,
 } from '../tenant.repository.js';
 import { OrganizationRegionService } from '../organization-region.service.js';
-import {
-  BILLING_REGION_IN,
-  ORGANIZATION_COUNTRY_NOT_SUPPORTED,
-  lockedProfileIneligibility,
-} from '../util/us-organization.js';
 
 import {
   PROFILE_FIELDS,

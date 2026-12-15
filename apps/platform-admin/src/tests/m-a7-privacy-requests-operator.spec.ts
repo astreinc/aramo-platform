@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AuthContextType } from '@aramo/auth';
-import type { IdentityDependencyInspector, PrivacyRequestRecord, PrivacyRequestService, PrivacySubjectService } from '@aramo/identity';
+import { orgPrivacyFrom } from '@aramo/org-connections';
 import type { SignPrivacyRepository } from '@aramo/sign';
 
 import { PlatformPrivacyRequestsController } from '../app/platform/platform-privacy-requests.controller.js';
+
+import type { PrivacyRequestRowDouble as PrivacyRequestRecord } from './support/org-contract-fake.js';
 
 // Aramo-Sign-Mobile-Amendment-M-A7 §3 — the privacy team's operator actions. The
 // staged deletion is never authorized while SIGN_PRIVACY_DELETION_EXECUTION_ENABLED is
@@ -46,10 +48,10 @@ function setup(rec: PrivacyRequestRecord, legal_hold = false) {
   const requests = {
     findById: vi.fn(async () => rec),
     transition: vi.fn(async (_id: string, to: string) => ({ ...rec, status: to })),
-    view: vi.fn((r: PrivacyRequestRecord) => ({ reference: r.reference, status: r.status })),
-  } as unknown as PrivacyRequestService;
-  const subjects = { context: vi.fn(async () => ({ legal_hold })) } as unknown as PrivacySubjectService;
-  const ctl = new PlatformPrivacyRequestsController(requests, subjects, {} as SignPrivacyRepository, {} as IdentityDependencyInspector, { countOnLegalHold: async () => 0 });
+  };
+  const subjects = { context: vi.fn(async () => ({ legal_hold })) };
+  // D-7(b) D-8 — the record and subject calls go through org-service's privacy commands (doubles in-process).
+  const ctl = new PlatformPrivacyRequestsController(orgPrivacyFrom({ requests: requests as never, subjects: subjects as never }), {} as SignPrivacyRepository, {} as never);
   return { ctl, requests };
 }
 

@@ -207,13 +207,15 @@ describe('Segment 4c — preset + My-team resolution → id_allowlist → narrow
 
   it('My team → membership resolution → owner_id IN {me + teammates} narrows', async () => {
     // me ∈ teamA; teamA = {me, mate}. other (t3) is on no shared team.
+    // D-7(b) S2 — the org directory teams contract (teamB does not include me).
     const team = {
-      findMembershipsForUser: vi
-        .fn()
-        .mockResolvedValue([{ team_id: 'teamA', user_id: 'me' }]),
-      findMembershipsForTeam: vi
-        .fn()
-        .mockResolvedValue([{ user_id: 'me' }, { user_id: 'mate' }]),
+      teams: vi.fn().mockResolvedValue({
+        tenant_id: 'T',
+        teams: [
+          { team_id: 'teamA', name: 'A', is_active: true, member_user_ids: ['me', 'mate'] },
+          { team_id: 'teamB', name: 'B', is_active: true, member_user_ids: ['other'] },
+        ],
+      }),
     };
     const resolver = new TalentPresetResolverService(
       {} as never,
@@ -227,10 +229,7 @@ describe('Segment 4c — preset + My-team resolution → id_allowlist → narrow
     const req = makeReq({ scope: 'my_team' });
     await runInterceptor(new TalentPresetInterceptor(resolver), req);
 
-    expect(team.findMembershipsForUser).toHaveBeenCalledWith({
-      tenant_id: 'T',
-      user_id: 'me',
-    });
+    expect(team.teams).toHaveBeenCalledWith({ tenant_id: 'T' });
     expect(new Set(req.talentScopeOwnerIds)).toEqual(new Set(['me', 'mate']));
 
     const items = await listPaged(controllerWith(fakeRepo()), req);

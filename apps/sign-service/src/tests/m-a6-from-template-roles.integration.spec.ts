@@ -10,9 +10,9 @@ import { ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
 import { type SignTemplateSigning } from '@aramo/documents-contracts';
 import { DOCUMENT_SOURCE_PROVIDER_PORT, DOCUMENT_STORAGE_PORT, generateSigningToken, signingSessionExpiresAt, type DocumentStoragePort, type PutOwnedSourceInput } from '@aramo/sign';
 import { type FilledTemplateDocument } from '@aramo/template-fill';
-import { ESIGN_ROLE_PERMISSIONS } from '@aramo/identity';
+import { ESIGN_ROLE_PERMISSIONS } from '@aramo/identity-contracts';
 import cookieParser from 'cookie-parser';
-import { SignJWT, exportSPKI, generateKeyPair, type KeyLike } from 'jose';
+import { SignJWT, exportSPKI, generateKeyPair } from 'jose';
 import { PDFDocument } from 'pdf-lib';
 import { Client } from 'pg';
 import request from 'supertest';
@@ -23,6 +23,7 @@ import { DOCUMENT_TEMPLATES_PORT, type DocumentTemplatesPort } from '../app/docu
 import { SIGN_TEMPLATES_FEATURE, SignFeatureGate } from '../app/sign-feature.gate.js';
 
 import { acceptTosV20 } from './fixtures/tos-v20-acceptance.js';
+import { signOrgContractFake, withSignOrgContractFake } from './support/org-contract-fake.js';
 
 // Amendment M-A6 (LOCKED) §3.5–§3.6 — from-template with role binding, END TO END over
 // HTTP (real AppModule, real sign migrations, real RBAC). The template fill-in (Documents Amendment
@@ -69,7 +70,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('M-A6 from-templat
   let db: Client;
   let module: TestingModule;
   let app: NestExpressApplication;
-  let key: KeyLike;
+  let key: CryptoKey;
   let pdf: Uint8Array = new Uint8Array();
   let renders = 0;
   // FIELD-PARITY-1 P1-4 — the placed field definitions the next render returns (default none).
@@ -92,6 +93,9 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('M-A6 from-templat
     },
   };
   const saved: Record<string, string | undefined> = {};
+  // D-7(b) R-8 (S7) — the organization facts live in the shared contract fake (in-memory org-service).
+  const fake = signOrgContractFake();
+  const { org } = fake;
 
   // Sign's template fill-in, as SignTemplateFillService answers it: the template is usable only by
   // TENANT; every render makes the PDF with one block per SIGNER role.
@@ -144,11 +148,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('M-A6 from-templat
   ];
 
   async function member(userId: string, email: string, tenant: string): Promise<void> {
-    const m = randomUUID();
-    await db.query(`INSERT INTO identity."User" (id, email, display_name, tenant_id, updated_at) VALUES ($1,$2,$2,$3, now())`, [userId, email, tenant]);
-    await db.query(`INSERT INTO identity."UserTenantMembership" (id, user_id, tenant_id, updated_at) VALUES ($1,$2,$3, now())`, [m, userId, tenant]);
-    await db.query(`INSERT INTO identity."UserTenantMembershipRole" (id, membership_id, role_id) SELECT gen_random_uuid(), $1, r.id FROM identity."Role" r WHERE r.key = 'sign_sender'`, [m]);
-    await db.query(`INSERT INTO identity."AuthorizationVersion" (id, tenant_id, principal_id, version, updated_at) VALUES (gen_random_uuid(),$1,$2,1, now())`, [tenant, userId]);
+    org.seedMember({ tenant_id: tenant, user_id: userId, email, display_name: email, role_keys: ['sign_sender'] });
     await acceptTosV20(db, tenant, userId, email);
   }
 
@@ -157,25 +157,18 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('M-A6 from-templat
     const url = container.getConnectionUri();
     db = new Client({ connectionString: url });
     await db.connect();
-    for (const lib of ['sign', 'identity', 'entitlement', 'metering', 'subscription']) {
+    for (const lib of ['sign', 'entitlement', 'metering', 'subscription']) {
       for (const m of migrationsOf(lib)) await db.query(readFileSync(m, 'utf8'));
     }
     for (const [id, slug] of [[TENANT, 'm-a6-co'], [OTHER_TENANT, 'm-a6-other']] as const) {
-      await db.query(`INSERT INTO identity."Tenant" (id, name, slug, kind, status, is_active, updated_at) VALUES ($1,$2,$2,'BUSINESS','ACTIVE',true, now())`, [id, slug]);
+      org.seedTenant({ tenant_id: id, name: slug, slug, kind: 'BUSINESS', status: 'ACTIVE', capabilities: ['core', 'sign'] });
       for (const c of ['core', 'sign']) await db.query(`INSERT INTO entitlement."TenantEntitlement" (tenant_id, capability, granted_source) VALUES ($1, $2::entitlement."Capability", 'PROVISIONING')`, [id, c]);
       await db.query(
         `INSERT INTO subscription."TenantSubscription" (id, tenant_id, plan_id, plan_version_id, product_key, composition_role, period_anchor, source, created_by) SELECT gen_random_uuid(), $1::uuid, p.id, (SELECT v.id FROM subscription."PlanVersion" v WHERE v.plan_id = p.id AND v.status = 'PUBLISHED'), p.product_key, 'BASE', now(), 'MANUAL', 'integration-test' FROM subscription."Plan" p WHERE p.key = 'aramo-sign-included-v1'`,
         [id],
       );
     }
-    await db.query(`INSERT INTO identity."Role" (id, key, description, updated_at) VALUES ($1,'sign_sender','sign_sender', now()) ON CONFLICT (key) DO NOTHING`, [randomUUID()]);
-    for (const s of [...ESIGN_ROLE_PERMISSIONS.sign_sender, 'document_template:read']) {
-      await db.query(`INSERT INTO identity."Scope" (id, key) VALUES ($1,$2) ON CONFLICT (key) DO NOTHING`, [randomUUID(), s]);
-      await db.query(
-        `INSERT INTO identity."RoleScope" (id, role_id, scope_id) SELECT gen_random_uuid(), r.id, s.id FROM identity."Role" r, identity."Scope" s WHERE r.key = 'sign_sender' AND s.key = $1 ON CONFLICT (role_id, scope_id) DO NOTHING`,
-        [s],
-      );
-    }
+    org.defineRoles({ sign_sender: [...ESIGN_ROLE_PERMISSIONS.sign_sender, 'document_template:read'] });
     await member(ANN, 'ann@m-a6.test', TENANT);
     await member(OLA, 'ola@m-a6-other.test', OTHER_TENANT);
     const one = await PDFDocument.create();
@@ -190,7 +183,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('M-A6 from-templat
     process.env['AUTH_AUDIENCE'] = AUDIENCE;
     process.env['AUTH_PUBLIC_KEY'] = await exportSPKI(kp.publicKey);
     delete process.env['REDIS_URL'];
-    module = await Test.createTestingModule({ imports: [AppModule] })
+    module = await withSignOrgContractFake(Test.createTestingModule({ imports: [AppModule] }), fake)
       .overrideProvider(DOCUMENT_TEMPLATES_PORT)
       .useValue(documents)
       .overrideProvider(DOCUMENT_STORAGE_PORT)

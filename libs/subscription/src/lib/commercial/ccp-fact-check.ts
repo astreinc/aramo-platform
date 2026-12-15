@@ -57,7 +57,8 @@ export interface FactCheckReport {
   checkout_intents: Array<{ status: string; n: number }>;
   checkout_intents_total: number;
   entitlements_by_capability: Array<{ capability: string; key: string; n: number }>;
-  catalog: { roles: number; scopes: number; role_scopes: number };
+  /** D-7(b) R-6 — the role catalog is org-service's: counted only through a supplied reader, else 'n/a'. */
+  catalog: { roles: number; scopes: number; role_scopes: number } | 'n/a';
   plans: number;
   plan_versions: Array<{ status: string; n: number }> | 'n/a';
   pre_ccp_records: number | 'n/a';
@@ -73,12 +74,18 @@ const MARKERS: ReadonlyArray<[string, string]> = [
   ['entitlement.TenantEntitlement.granted_source', 'A7'],
 ];
 
+/**
+ * D-7(b) R-6 + R-7 — the identity role-catalog counts are org-service's data: libs/subscription never reads `identity`.
+ * A caller that may read them (an org-owned reader) passes this; without one the section reports 'n/a'.
+ */
+export type FactCheckRoleCatalogReader = (c: SqlClient) => Promise<{ roles: number; scopes: number; role_scopes: number }>;
+
 /** Runs the fact queries in one READ ONLY transaction on a dedicated client and rolls it back. */
-export async function ccpFactCheck(c: SqlClient): Promise<FactCheckReport> {
+export async function ccpFactCheck(c: SqlClient, roleCatalog?: FactCheckRoleCatalogReader): Promise<FactCheckReport> {
   await c.query('BEGIN TRANSACTION READ ONLY');
   try {
     const cols = new Set(
-      (await c.query(`SELECT table_schema || '.' || table_name || '.' || column_name AS k FROM information_schema.columns WHERE table_schema IN ('subscription', 'entitlement', 'identity')`)).rows.map(
+      (await c.query(`SELECT table_schema || '.' || table_name || '.' || column_name AS k FROM information_schema.columns WHERE table_schema IN ('subscription', 'entitlement')`)).rows.map(
         (r) => r.k as string,
       ),
     );
@@ -119,9 +126,7 @@ export async function ccpFactCheck(c: SqlClient): Promise<FactCheckReport> {
       `SELECT e.capability::text AS capability, ${hasSource ? 'e.granted_source' : `'(pre-A7)'`}${hasRevoke ? ` || CASE WHEN e.revoked_at IS NOT NULL THEN ':revoked' ELSE '' END` : ''} AS key, count(*)::int AS n
          FROM entitlement."TenantEntitlement" e GROUP BY 1, 2 ORDER BY 1, 2`,
     )).rows as FactCheckReport['entitlements_by_capability'];
-    const cat = (await c.query(
-      `SELECT (SELECT count(*)::int FROM identity."Role") AS roles, (SELECT count(*)::int FROM identity."Scope") AS scopes, (SELECT count(*)::int FROM identity."RoleScope") AS role_scopes`,
-    )).rows[0] as FactCheckReport['catalog'];
+    const cat: FactCheckReport['catalog'] = roleCatalog === undefined ? 'n/a' : await roleCatalog(c);
     const plans = Number((await c.query(`SELECT count(*)::int AS n FROM subscription."Plan"`)).rows[0]?.n ?? 0);
     const versions = hasPin
       ? ((await c.query(`SELECT status, count(*)::int AS n FROM subscription."PlanVersion" GROUP BY status ORDER BY status`)).rows as Array<{ status: string; n: number }>)
@@ -170,7 +175,7 @@ export function formatFactCheck(r: FactCheckReport): string[] {
   for (const g of r.checkout_intents) out.push(`${P}   ${g.status}: ${g.n}`);
   out.push(`${P} (5) entitlement rows by capability / source: ${r.entitlements_by_capability.length} groups`);
   for (const g of r.entitlements_by_capability) out.push(`${P}   ${g.capability} ${g.key}: ${g.n}`);
-  out.push(`${P} (6) identity catalog roles / scopes / role-scopes: ${r.catalog.roles} / ${r.catalog.scopes} / ${r.catalog.role_scopes}`);
+  out.push(`${P} (6) identity catalog roles / scopes / role-scopes: ${r.catalog === 'n/a' ? "n/a (org-service's data)" : `${r.catalog.roles} / ${r.catalog.scopes} / ${r.catalog.role_scopes}`}`);
   out.push(`${P} (7) plans: ${r.plans}; plan versions: ${r.plan_versions === 'n/a' ? 'n/a (pre-A5)' : r.plan_versions.map((v) => `${v.status} ${v.n}`).join(', ') || '0'}`);
   out.push(`${P} (8) ${PRE_CCP_RECORD_EVENT} records: ${r.pre_ccp_records === 'n/a' ? 'n/a (pre-A2)' : r.pre_ccp_records}`);
   out.push(`${P} (9) change requests by kind: ${r.change_requests_by_kind === 'n/a' ? 'n/a (pre-A3)' : r.change_requests_by_kind.map((k) => `${k.kind} ${k.n}`).join(', ') || '0'}`);

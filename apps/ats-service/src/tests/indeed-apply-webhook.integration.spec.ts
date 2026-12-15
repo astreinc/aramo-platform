@@ -18,7 +18,7 @@ import { SourcedTalentModule } from '@aramo/sourced-talent';
 import { CanonicalizationModule } from '@aramo/canonicalization';
 import { CanonicalizationService } from '@aramo/canonicalization';
 import { ObjectStorageService } from '@aramo/object-storage';
-import { TenantService } from '@aramo/identity';
+import { ORG_IDENTITY_DIRECTORY } from '@aramo/org-connections';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { IndeedApplyController } from '../webhooks/indeed-apply.controller.js';
@@ -136,8 +136,9 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       },
     };
     const fakeTenants = {
-      findActiveBySlug: async (slug: string) =>
-        slug === 'acme' ? { id: TENANT_ID } : null,
+      // D-7(b) S2 — the org tenants/by-slug contract (OrgTenantV1 subset).
+      tenantBySlug: async ({ slug }: { slug: string }) =>
+        slug === 'acme' ? { tenant_id: TENANT_ID, is_active: true } : null,
     };
 
     beforeAll(async () => {
@@ -174,7 +175,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         providers: [
           IndeedApplyWebhookService,
           { provide: ObjectStorageService, useValue: fakeStorage },
-          { provide: TenantService, useValue: fakeTenants },
+          { provide: ORG_IDENTITY_DIRECTORY, useValue: fakeTenants },
         ],
       }).compile();
 

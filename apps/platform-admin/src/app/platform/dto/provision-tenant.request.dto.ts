@@ -7,7 +7,7 @@ import {
   IsString,
   MinLength,
 } from 'class-validator';
-import { TENANT_KINDS } from '@aramo/identity';
+import { TENANT_KINDS } from '@aramo/identity-contracts';
 
 // POST /platform/tenants — provision a tenant + invite the Tenant Owner
 // as the singular first act (Lead ruling 6). The platform-admin caller

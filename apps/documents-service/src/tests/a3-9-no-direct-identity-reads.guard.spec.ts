@@ -11,23 +11,16 @@ import { describe, expect, it } from 'vitest';
 // write NO organization audit row and read NO user from `identity` themselves: tenant status comes from
 // org-service's tenant-status operation (ORG_TENANT_STATUS_READER), the organization-visible template
 // audit goes through org-service's audit-event operation (ORG_AUDIT_EVENT_WRITER), branding through the
-// A1-3 organization-branding contract. The ONLY @aramo/identity imports left in non-test source are the
-// D-7 authorization-resolver sites, listed EXACTLY below (a new import, or a new identifier at a listed
-// site, fails this spec):
-//   - app.module.ts: AuthorizationResolverModule (the effective-authorization resolver: RoleService,
-//     AuthorizationVersionService, TenantEntitlementReader), IdentityCoreModule (its providers) and
-//     TenantWriteFreezeInterceptor (the freeze's code — bound over the org-service tenant-status reader);
-//   - documents-esign-template-studio.module.ts: IdentityCoreModule, RoleService (the person's live role
-//     grants for the Sign Studio — D-7);
-//   - sign-template-studio.service.ts: RoleService (type only, same D-7 read).
+// A1-3 organization-branding contract. D-7(b) (LOCKED) S1 retired AuthorizationResolverModule (the effective
+// authorization is org-service's POST /internal/org/authorization/effective through
+// OrgEffectiveAuthorizationHttpClient); S2 retired the Sign Studio's RoleService read (org-service's
+// GET /internal/org/memberships); S6 (R-7) retired the last two: IdentityCoreModule and the write-freeze
+// interceptor, which is now @aramo/identity-contracts' and bound over the org-service tenant-status reader.
+// No non-test source imports @aramo/identity (the allowlist is empty; any import fails this spec).
 
 const ROOT = resolve(__dirname, '../../../..');
 
-const D7_ALLOWLIST: Readonly<Record<string, readonly string[]>> = {
-  'apps/documents-service/src/app/app.module.ts': ['AuthorizationResolverModule', 'IdentityCoreModule', 'TenantWriteFreezeInterceptor'],
-  'apps/documents-service/src/app/documents/documents-esign-template-studio.module.ts': ['IdentityCoreModule', 'RoleService'],
-  'apps/documents-service/src/app/documents/sign-template-studio.service.ts': ['RoleService'],
-};
+const D7_ALLOWLIST: Readonly<Record<string, readonly string[]>> = {};
 
 // Identity reads / writes the D-8 contracts replaced — banned in every scanned non-test source.
 const BANNED: ReadonlyArray<{ pattern: RegExp; what: string }> = [
@@ -72,7 +65,7 @@ function sourceFiles(dir: string): string[] {
 
 const SCANNED = ['apps/documents-service/src', 'libs/documents/src', 'libs/documents-runtime/src', 'libs/template-fill/src'];
 
-describe('A3-9 — documents-service reads no identity for tenant status, users or audit; only the D-7 sites import @aramo/identity', () => {
+describe('A3-9 — documents-service reads no identity for tenant status, users or audit; none imports @aramo/identity', () => {
   const files = SCANNED.flatMap((d) => sourceFiles(resolve(ROOT, d)));
 
   it('the scanner is non-vacuous (planted imports / reads are caught; comments are not)', () => {
@@ -86,7 +79,7 @@ describe('A3-9 — documents-service reads no identity for tenant status, users 
     expect(files.length).toBeGreaterThan(40);
   });
 
-  it('the @aramo/identity imports in non-test source are EXACTLY the D-7 allowlist', () => {
+  it('no non-test source imports @aramo/identity (D-7(b) S6: the allowlist is empty)', () => {
     const found: Record<string, string[]> = {};
     for (const f of files) {
       const names = identityImports(readFileSync(f, 'utf8'));

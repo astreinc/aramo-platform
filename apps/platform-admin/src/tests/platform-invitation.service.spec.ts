@@ -1,5 +1,13 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { AramoError } from '@aramo/common';
+import { deriveAllowedDomainOrThrow, deriveSlugOrThrow, extractEmailDomain, normalizeEmail } from '@aramo/identity-contracts';
+import type {
+  OrgPlatformInvitePrecheckRequestV1,
+  OrgPlatformInvitePrecheckV1,
+  OrgPlatformOwnerInviteV1,
+  OrgPlatformProvisionPrecheckRequestV1,
+  OrgPlatformProvisionPrecheckV1,
+} from '@aramo/org-connections';
 
 import {
   PlatformInvitationService,
@@ -23,37 +31,52 @@ import type { CognitoAdminService } from '../app/platform/cognito/cognito-admin.
 
 const TEST_REQUEST_ID = 'rq-plat-001';
 
+// A vi.fn() the spec both calls (the stand-ins below) and programs (mockResolvedValue …).
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- the persistence doubles take and return any shape
+type Fn = Mock<(...args: any[]) => any>;
+
 interface Mocks {
   cognito: {
-    adminCreateUser: ReturnType<typeof vi.fn>;
-    adminGetUser: ReturnType<typeof vi.fn>;
-    adminDeleteUser: ReturnType<typeof vi.fn>;
+    adminCreateUser: Fn;
+    adminGetUser: Fn;
+    adminDeleteUser: Fn;
   };
   tenantSvc: {
-    findByNameCaseInsensitive: ReturnType<typeof vi.fn>;
-    provisionTenant: ReturnType<typeof vi.fn>;
-    deactivateTenant: ReturnType<typeof vi.fn>;
-    recordOwnerInviteSent: ReturnType<typeof vi.fn>;
-    hasOwnerInviteBeenSent: ReturnType<typeof vi.fn>;
+    findByNameCaseInsensitive: Fn;
+    provisionTenant: Fn;
+    deactivateTenant: Fn;
+    recordOwnerInviteSent: Fn;
+    hasOwnerInviteBeenSent: Fn;
   };
   identitySvc: {
-    resolveRoleIdsByKeys: ReturnType<typeof vi.fn>;
-    createUserFromInvitation: ReturnType<typeof vi.fn>;
-    assertPersonalSeatAvailable: ReturnType<typeof vi.fn>;
-    findUserByEmail: ReturnType<typeof vi.fn>;
-    findRoleIdsForMembership: ReturnType<typeof vi.fn>;
+    resolveRoleIdsByKeys: Fn;
+    createUserFromInvitation: Fn;
+    assertPersonalSeatAvailable: Fn;
+    findUserByEmail: Fn;
+    findRoleIdsForMembership: Fn;
     // IC-1 PR-1 — the ownership classification + governed cross-tenant
     // refusal (addMembershipForExistingUser is RETIRED and absent here).
-    classifyInviteEmailOwnership: ReturnType<typeof vi.fn>;
-    rejectCrossTenantInvitation: ReturnType<typeof vi.fn>;
-    replaceMembershipRoles: ReturnType<typeof vi.fn>;
+    classifyInviteEmailOwnership: Fn;
+    rejectCrossTenantInvitation: Fn;
+    replaceMembershipRoles: Fn;
   };
   entitlementRepo: {
-    grantCapabilities: ReturnType<typeof vi.fn>;
+    grantCapabilities: Fn;
   };
   // ADR-0024 PR-4a-2 — step 4 (the requisition-lifecycle template copy).
   policyProvisioning: {
-    publishDefaultLifecyclePackage: ReturnType<typeof vi.fn>;
+    publishDefaultLifecyclePackage: Fn;
+  };
+  // Domain-Enforcement P3 — the org-service side of the one-organization-per-domain check.
+  domainClaims: {
+    isDomainHeld: Fn;
+    lapse: Fn;
+  };
+  // CCP-A9 — the live inviter roster read and the D9 attestation store.
+  operators: {
+    readOperatorNow: Fn;
+    isHumanRefActive: Fn;
+    recordAttestation: Fn;
   };
 }
 
@@ -115,14 +138,168 @@ function makeMocks(): Mocks {
   };
 }
 
+// D-7(b) (LOCKED) R-4 — the identity writes are org-service commands now (ORG_PLATFORM_COMMANDS +
+// ORG_IDENTITY_COMMANDS roles/replace). This stand-in binds those ports to the SAME in-process semantics
+// org-service executes (apps/org-service/src/app/platform-commands/org-platform-commands.service.ts), over
+// the persistence mocks above, so the orchestration proofs below keep asserting the identity-side calls.
+// The command handlers themselves are proved in apps/org-service/src/tests/d7b-org-platform-commands.spec.ts.
+function orgStandIn(mocks: Mocks) {
+  const t = mocks.tenantSvc;
+  const i = mocks.identitySvc;
+  const createUser = vi.fn(async (req: {
+    tenant_id: string; email: string; display_name: string | null; provider_subject: string;
+    role_keys: string[]; pool: 'tenant' | 'platform'; actor_user_id: string; request_id: string;
+  }) => {
+    const role_ids = await i.resolveRoleIdsByKeys(req.role_keys);
+    const created = await i.createUserFromInvitation({
+      owner_role_authority: 'platform',
+      email: req.email,
+      display_name: req.display_name,
+      provider: 'cognito',
+      provider_subject: req.provider_subject,
+      tenant_id: req.tenant_id,
+      role_keys: req.role_keys,
+      role_ids,
+      actor_user_id: req.actor_user_id,
+      request_id: req.request_id,
+      allow_platform_roles: req.pool === 'platform',
+    });
+    return { tenant_id: req.tenant_id, user_id: created.user.id, membership_id: created.membership_id };
+  });
+  return {
+    org: {
+      provisionTenant: vi.fn(async (req: {
+        name: string; owner_email: string; owner_display_name: string | null; provider_subject: string;
+        kind: string; slug: string | null; invitation_sent: boolean; capabilities: string[];
+        actor_user_id: string; request_id: string;
+      }) => {
+        const role_ids = await i.resolveRoleIdsByKeys(['tenant_owner', 'tenant_admin']);
+        let createdTenantId: string | undefined;
+        try {
+          const tenant = await t.provisionTenant({
+            name: req.name,
+            owner_email: req.owner_email,
+            actor_user_id: req.actor_user_id,
+            invitation_sent: req.invitation_sent,
+            ...(req.slug === null ? {} : { slug: req.slug }),
+            kind: req.kind,
+          });
+          createdTenantId = tenant.id;
+          const created = await i.createUserFromInvitation({
+            owner_role_authority: 'platform',
+            email: req.owner_email,
+            display_name: req.owner_display_name,
+            provider: 'cognito',
+            provider_subject: req.provider_subject,
+            tenant_id: tenant.id,
+            role_keys: ['tenant_owner', 'tenant_admin'],
+            role_ids,
+            actor_user_id: req.actor_user_id,
+            request_id: req.request_id,
+            provisioning_capabilities: req.capabilities,
+          });
+          return { tenant_id: tenant.id, kind: req.kind, owner_user_id: created.user.id, membership_id: created.membership_id };
+        } catch (err) {
+          if (createdTenantId !== undefined) await mocks.domainClaims.lapse(createdTenantId, 'provisioning_failed').catch(() => undefined);
+          throw err;
+        }
+      }),
+      deactivateTenant: vi.fn(async (req: { tenant_id: string; actor_user_id: string; reason: string }) => {
+        await t.deactivateTenant({ tenant_id: req.tenant_id, actor_user_id: req.actor_user_id, reason: req.reason });
+        return { tenant_id: req.tenant_id, deactivated: true };
+      }),
+      recordOwnerInviteSent: vi.fn(async (req: { tenant_id: string; owner_user_id: string; actor_user_id: string; reason: string }) => {
+        await t.recordOwnerInviteSent({ tenant_id: req.tenant_id, owner_user_id: req.owner_user_id, actor_id: req.actor_user_id, reason: req.reason });
+        return { tenant_id: req.tenant_id, recorded: true };
+      }),
+      rejectCrossTenantInvitation: vi.fn(async (req: { tenant_id: string; email: string; actor_user_id: string; request_id: string }) => {
+        const ownership = await i.classifyInviteEmailOwnership({ email: req.email, tenant_id: req.tenant_id });
+        return i.rejectCrossTenantInvitation({
+          tenant_id: req.tenant_id,
+          actor_user_id: req.actor_user_id,
+          request_id: req.request_id,
+          tier: 'platform',
+          existing: ownership,
+          reason: ownership.membership_tenant_ids?.length === 0 ? 'existing_user_without_membership' : 'existing_user_owned_by_other_tenant',
+        });
+      }),
+      createUser,
+    },
+    orgRoles: {
+      // roles/replace runs the `platform` caller policy inside org-service (proved in
+      // apps/org-service/src/tests/d7b-org-identity-commands.spec.ts); here only the request is asserted.
+      replaceRoles: vi.fn(async (req: { tenant_id: string; user_id: string; role_keys: string[] }) => ({
+        tenant_id: req.tenant_id,
+        user_id: req.user_id,
+        role_keys: req.role_keys,
+      })),
+    },
+  };
+}
+
+// D-7(b) (LOCKED) R-3 / S7 — the pre-checks are org contract reads now (ORG_PLATFORM_CONSOLE). This stand-in answers
+// them with org-service's rules (apps/org-service platform-console reads: the provision pre-check's name / domain /
+// slug / one-user / one-organization-per-domain order, the invite pre-check's seat + ownership classification, the
+// owner-invite context) over the persistence mocks above, so the orchestration proofs below keep asserting the
+// org-side calls. org-service's own specs cover the handler itself (R-8 owner coverage).
+function consoleStandIn(mocks: Mocks) {
+  const t = mocks.tenantSvc as Mocks['tenantSvc'] & { getTenantById?: Fn };
+  const i = mocks.identitySvc as Mocks['identitySvc'] & { findTenantOwner?: Fn };
+  return {
+    provisionPrecheck: vi.fn(async (req: OrgPlatformProvisionPrecheckRequestV1): Promise<OrgPlatformProvisionPrecheckV1> => {
+      const existing = await t.findByNameCaseInsensitive(req.name);
+      if (existing !== null && existing !== undefined) {
+        throw new AramoError('TENANT_ALREADY_EXISTS', 'A tenant with this name already exists', 409, {
+          requestId: 'platform.provision',
+          details: { name: req.name, existing_tenant_id: existing.id },
+        });
+      }
+      if (req.kind !== 'PERSONAL') deriveAllowedDomainOrThrow(req.owner_email, 'platform.provision');
+      if (req.slug !== null) deriveSlugOrThrow(req.slug, req.request_id);
+      const ownerEmail = normalizeEmail(req.owner_email);
+      if ((await i.findUserByEmail(ownerEmail)) !== null) {
+        throw new AramoError('EMAIL_UNAVAILABLE', 'This email address is not available for invitation', 409, { requestId: req.request_id, details: {} });
+      }
+      if (req.kind !== 'PERSONAL' && (await mocks.domainClaims.isDomainHeld(extractEmailDomain(ownerEmail)))) {
+        throw new AramoError('TENANT_DOMAIN_UNAVAILABLE', 'An organization for this email domain already exists on Aramo', 409, {
+          requestId: req.request_id,
+          details: { reason: 'organization_domain_taken' },
+        });
+      }
+      return { passed: true };
+    }),
+    invitePrecheck: vi.fn(async (req: OrgPlatformInvitePrecheckRequestV1): Promise<OrgPlatformInvitePrecheckV1> => {
+      await i.assertPersonalSeatAvailable({ tenant_id: req.tenant_id, request_id: req.request_id });
+      const role_ids: string[] = await i.resolveRoleIdsByKeys(req.role_keys);
+      const ownership = await i.classifyInviteEmailOwnership({ email: normalizeEmail(req.email), tenant_id: req.tenant_id });
+      if (ownership.kind !== 'same_tenant') {
+        return { tenant_id: req.tenant_id, ownership: ownership.kind, user_id: null, membership_id: null, same_role_set: null };
+      }
+      const existing = new Set<string>(await i.findRoleIdsForMembership(ownership.membership.id));
+      const want = new Set(role_ids);
+      const same_role_set = existing.size === want.size && [...existing].every((id) => want.has(id));
+      return { tenant_id: req.tenant_id, ownership: 'same_tenant', user_id: ownership.user.id, membership_id: ownership.membership.id, same_role_set };
+    }),
+    ownerInvite: vi.fn(async (q: { tenant_id: string }): Promise<OrgPlatformOwnerInviteV1 | null> => {
+      const tenant = await t.getTenantById?.(q.tenant_id);
+      if (tenant === null || tenant === undefined) return null;
+      const [owner, owner_invite_sent] = await Promise.all([i.findTenantOwner?.(q.tenant_id) ?? null, t.hasOwnerInviteBeenSent(q.tenant_id)]);
+      return { tenant_id: q.tenant_id, status: tenant.status, owner: owner === null ? null : { user_id: owner.user_id, email: owner.email }, owner_invite_sent };
+    }),
+  };
+}
+
 function buildService(mocks: Mocks): PlatformInvitationService {
+  const ports = orgStandIn(mocks);
+  (mocks as unknown as { org: unknown }).org = ports.org;
+  (mocks as unknown as { orgRoles: unknown }).orgRoles = ports.orgRoles;
   return new PlatformInvitationService(
     mocks.cognito as unknown as CognitoAdminService,
-    mocks.tenantSvc as never,
-    mocks.identitySvc as never,
     mocks.entitlementRepo as never,
     mocks.policyProvisioning as never,
-    mocks.domainClaims as never,
+    ports.org as never,
+    ports.orgRoles as never,
+    consoleStandIn(mocks) as never,
     mocks.operators as never,
   );
 }
@@ -529,7 +706,10 @@ describe('PlatformInvitationService — provisionTenantAndInviteOwner (proof 2 +
     // CCP-A9 adds the commercial operator repository (6 → 7).
     // Sign Business per-seat pricing adds the optional seat-limit port (7 → 8); still no documents dependency.
     // SUBDOMAIN-1 S-5 adds the optional address service (8 → 9).
-    expect(PlatformInvitationService.length).toBe(9);
+    // D-7(b) moves the seat-limit port to org-service (9 → 8) and adds the two org command ports (8 → 10).
+    // D-7(b) R-3 replaces the four identity reads (tenant, identity, domain-claim, address services) with the one
+    // org console port (10 → 7); still no documents dependency.
+    expect(PlatformInvitationService.length).toBe(7);
     expect(mocks.tenantSvc.deactivateTenant).not.toHaveBeenCalled();
     expect(mocks.policyProvisioning.publishDefaultLifecyclePackage).toHaveBeenCalledWith('tenant-z');
     expect(mocks.tenantSvc.recordOwnerInviteSent).toHaveBeenCalledTimes(1);
@@ -864,18 +1044,16 @@ describe('PlatformInvitationService — inviteUserIntoTenant idempotency (proof 
     });
     expect(out.status).toBe('roles_updated');
     expect(out.user_id).toBe('u-1');
-    // D-AUTHZ-PLATFORM-INVITE-1: role_keys + request_id threaded.
-    expect(mocks.identitySvc.replaceMembershipRoles).toHaveBeenCalledWith({
-      membership_id: 'mem-1',
+    // D-7(b) — the reconcile is org-service's roles/replace (the `platform` caller policy: any tenant role,
+    // platform owner authority, the D5 union check and the platform-tier refusal run there).
+    expect((mocks as unknown as { orgRoles: { replaceRoles: ReturnType<typeof vi.fn> } }).orgRoles.replaceRoles).toHaveBeenCalledWith({
       tenant_id: 't1',
+      user_id: 'u-1',
       role_keys: ['recruiter', 'account_manager'],
-      role_ids: ['r-rec', 'r-am'],
+      actor: { actor_type: 'user', actor_id: 'sa' },
       request_id: TEST_REQUEST_ID,
-      // IC-2 PR-5 — a tenant-pool invite never asserts the platform tier.
-      allow_platform_roles: false,
-      // ROLES-1 PR-1 (§4.2) — the platform tier may grant/remove tenant_owner.
-      owner_role_authority: 'platform',
     });
+    expect(mocks.identitySvc.replaceMembershipRoles).not.toHaveBeenCalled();
     expect(mocks.cognito.adminGetUser).not.toHaveBeenCalled();
     expect(mocks.cognito.adminCreateUser).not.toHaveBeenCalled();
   });
@@ -1549,11 +1727,11 @@ describe('CCP-A9 — platform-admin invite accepts platform role keys (new arriv
     greenfield(mocks);
     const svc = new PlatformInvitationService(
       mocks.cognito as unknown as CognitoAdminService,
-      mocks.tenantSvc as never,
-      mocks.identitySvc as never,
       mocks.entitlementRepo as never,
       mocks.policyProvisioning as never,
-      mocks.domainClaims as never,
+      orgStandIn(mocks).org as never,
+      orgStandIn(mocks).orgRoles as never,
+      consoleStandIn(mocks) as never,
     );
     await expect(svc.invitePlatformAdmin({ email: 'fin@aramo.ai', role_keys: ['finance_admin'], human_ref_hash: HUMAN, actor_user_id: 'sa', request_id: TEST_REQUEST_ID })).rejects.toMatchObject({
       code: 'INTERNAL_ERROR',

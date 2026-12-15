@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import { ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
 import { Reflector } from '@nestjs/core';
-import { PlacementProcessEventRepository, PlacementRepository, PrismaService, PLACEMENT_REASONS } from '@aramo/placement';
+import { PermanentPlacementRepository, PlacementProcessEventRepository, PlacementRepository, PrismaService, PLACEMENT_REASONS } from '@aramo/placement';
 import { RolesGuard } from '@aramo/authorization';
 
 import { PlacementController } from '../placement/placement.controller.js';
@@ -134,7 +134,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('E1-b PlacementCon
     }
     prisma = new PrismaService(url);
     await prisma.$connect();
-    ctrl = new PlacementController(new PlacementRepository(prisma), new PlacementProcessEventRepository(prisma));
+    ctrl = new PlacementController(new PlacementRepository(prisma), new PlacementProcessEventRepository(prisma), new PermanentPlacementRepository(prisma));
   }, 120_000);
 
   afterAll(async () => {
@@ -563,8 +563,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('E1-b PlacementCon
     expect(res.commercials.effective_to).toBeNull();
     const series = await ctrl.listAssignmentCommercialRevisions(commAuth(t), 'r', id, reqSeeAll);
     expect(series.items).toHaveLength(2);
-    expect(series.items[0].effective_to).toBeNull(); // current first (DESC)
-    expect(series.items[1].effective_to).not.toBeNull(); // the closed predecessor
+    expect(series.items[0]!.effective_to).toBeNull(); // current first (DESC)
+    expect(series.items[1]!.effective_to).not.toBeNull(); // the closed predecessor
   });
 
   it('T6-B2 — a revision at an instant reserved by a cancelled version fails closed 409 duplicate_effective_from', async () => {
@@ -612,8 +612,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('E1-b PlacementCon
     const futureId = await scheduleFutureRevision(t, id);
     const res = await ctrl.cancelAssignmentCommercialRevision(revisionAuth(t), 'r', id, futureId, { cancellation_reason_code: 'SCHEDULE_WITHDRAWN' }, reqSeeAll);
     expect(res.items).toHaveLength(1);
-    expect(res.items[0].effective_to).toBeNull(); // predecessor re-opened
-    expect(res.items[0].pay_rate_amount).toBe('80.00'); // back to the initial actuals
+    expect(res.items[0]!.effective_to).toBeNull(); // predecessor re-opened
+    expect(res.items[0]!.pay_rate_amount).toBe('80.00'); // back to the initial actuals
   });
 
   it('T6-B3 — the reserved ASSIGNMENT_ENDED reason is refused on an explicit cancellation (400)', async () => {

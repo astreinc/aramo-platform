@@ -33,6 +33,7 @@ beforeEach(() => {
   process.env['ORG_S2S_KEY_ATS'] = SECRET;
   process.env['ORG_S2S_KEY_SIGN'] = SECRET;
   process.env['ORG_S2S_KEY_DOCUMENTS'] = SECRET;
+  process.env['ORG_S2S_KEY_AUTH'] = SECRET;
 });
 afterEach(() => {
   process.env = { ...SAVED };
@@ -108,16 +109,16 @@ describe('the directory controllers', () => {
   it('audit event: recorded when the body matches its signed digest and is an organization-visible template event', async () => {
     const s = service();
     const ctl = new OrgAuditEventsController(s.svc);
-    await expect(ctl.record(EVENT, orgS2sBodyDigest(EVENT), 'r')).resolves.toEqual({ id: 'audit-1' });
+    await expect(ctl.record(EVENT, orgS2sBodyDigest(EVENT), DOCS, 'r')).resolves.toEqual({ id: 'audit-1' });
     expect(s.audit.writeEvent).toHaveBeenCalledTimes(1);
   });
 
   it('audit event: a missing digest ⇒ 400; a body that does not match the digest ⇒ 401 (nothing written)', async () => {
     const s = service();
     const ctl = new OrgAuditEventsController(s.svc);
-    await expect(ctl.record(EVENT, undefined, 'r')).rejects.toMatchObject({ code: 'VALIDATION_ERROR', statusCode: 400 });
+    await expect(ctl.record(EVENT, undefined, DOCS, 'r')).rejects.toMatchObject({ code: 'VALIDATION_ERROR', statusCode: 400 });
     const tampered = { ...EVENT, tenant_id: OTHER };
-    await expect(ctl.record(tampered, orgS2sBodyDigest(EVENT), 'r')).rejects.toMatchObject({ code: 'AUTH_REQUIRED', statusCode: 401 });
+    await expect(ctl.record(tampered, orgS2sBodyDigest(EVENT), DOCS, 'r')).rejects.toMatchObject({ code: 'AUTH_REQUIRED', statusCode: 401 });
     expect(s.audit.writeEvent).not.toHaveBeenCalled();
   });
 
@@ -132,12 +133,42 @@ describe('the directory controllers', () => {
     const s = service();
     const ctl = new OrgAuditEventsController(s.svc);
     const body = { ...EVENT, ...patch };
-    await expect(ctl.record(body, orgS2sBodyDigest(body), 'r')).rejects.toMatchObject({
+    await expect(ctl.record(body, orgS2sBodyDigest(body), DOCS, 'r')).rejects.toMatchObject({
       code: 'VALIDATION_ERROR',
       statusCode: 400,
       context: { details: { reason: 'invalid_audit_event', field } },
     });
     expect(s.audit.writeEvent).not.toHaveBeenCalled();
+  });
+});
+
+// D-7(b) R-4 — the controller reads the caller the guard verified (the request property it sets).
+const DOCS = { orgS2sVerifiedCaller: 'documents' } as never;
+const ATS = { orgS2sVerifiedCaller: 'ats' } as never;
+
+describe('D-7(b) S3a / S4 — the audit route\'s per-caller allowlist (version 2)', () => {
+  it('ats records its own event types; a documents event type from ats (or the reverse) is refused 400', async () => {
+    const s = service();
+    const ctl = new OrgAuditEventsController(s.svc);
+    const contact = { ...EVENT, event_type: 'identity.contact.deleted' };
+    await expect(ctl.record(contact, orgS2sBodyDigest(contact), ATS, 'r')).resolves.toEqual({ id: 'audit-1' });
+    await expect(ctl.record(EVENT, orgS2sBodyDigest(EVENT), ATS, 'r')).rejects.toMatchObject({ statusCode: 400, context: { details: { field: 'event_type' } } });
+    await expect(ctl.record(contact, orgS2sBodyDigest(contact), DOCS, 'r')).rejects.toMatchObject({ statusCode: 400, context: { details: { field: 'event_type' } } });
+    expect(s.audit.writeEvent).toHaveBeenCalledTimes(1);
+  });
+
+  it('S4 — auth records its global link event (tenant_id null); a global session event, or any other caller\'s global event, is refused 400 tenant_id', async () => {
+    const s = service();
+    const ctl = new OrgAuditEventsController(s.svc);
+    const AUTH = { orgS2sVerifiedCaller: 'auth' } as never;
+    const global = { ...EVENT, tenant_id: null, event_type: 'identity.external_identity.linked' };
+    await expect(ctl.record(global, orgS2sBodyDigest(global), AUTH, 'r')).resolves.toEqual({ id: 'audit-1' });
+    expect(s.audit.writeEvent).toHaveBeenCalledWith(expect.objectContaining({ tenant_id: null, event_type: 'identity.external_identity.linked' }));
+    const session = { ...EVENT, tenant_id: null, event_type: 'identity.session.issued' };
+    await expect(ctl.record(session, orgS2sBodyDigest(session), AUTH, 'r')).rejects.toMatchObject({ statusCode: 400, context: { details: { field: 'tenant_id' } } });
+    const atsGlobal = { ...EVENT, tenant_id: null, event_type: 'identity.contact.deleted' };
+    await expect(ctl.record(atsGlobal, orgS2sBodyDigest(atsGlobal), ATS, 'r')).rejects.toMatchObject({ statusCode: 400, context: { details: { field: 'tenant_id' } } });
+    expect(s.audit.writeEvent).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -179,15 +210,21 @@ describe('the directory routes are signed with aramo-org-s2s-v2', () => {
   });
 
   it('Amendment A2-1 — each route takes only its listed callers (403 before the signature)', () => {
-    // display-name: ats + sign; status and audit-events: documents only.
+    // display-name: ats + sign; status: documents + ats; audit-events: documents + ats (D-7(b) R-4) + auth (S4).
     expect(guard.canActivate(ctx(asRequest(buildOrgUserDisplayNameRequest({ baseUrl: base, user_id: USER, caller: 'sign', secret: SECRET, nowSec: now() }))))).toBe(true);
     expect(() => guard.canActivate(ctx(asRequest(buildOrgUserDisplayNameRequest({ baseUrl: base, user_id: USER, caller: 'documents', secret: SECRET, nowSec: now() }))))).toThrow(
       expect.objectContaining({ code: 'INSUFFICIENT_PERMISSIONS', statusCode: 403 }),
     );
-    for (const caller of ['ats', 'sign'] as const) {
-      expect(() => guard.canActivate(ctx(asRequest(buildOrgTenantStatusRequest({ baseUrl: base, tenant_id: TENANT, caller, secret: SECRET, nowSec: now() }))))).toThrow(
-        expect.objectContaining({ statusCode: 403 }),
-      );
+    // D-7(b) S2 (R-3) — ats-service's write freeze reads tenants/status too: documents + ats.
+    expect(guard.canActivate(ctx(asRequest(buildOrgTenantStatusRequest({ baseUrl: base, tenant_id: TENANT, caller: 'ats', secret: SECRET, nowSec: now() }))))).toBe(true);
+    expect(() => guard.canActivate(ctx(asRequest(buildOrgTenantStatusRequest({ baseUrl: base, tenant_id: TENANT, caller: 'sign', secret: SECRET, nowSec: now() }))))).toThrow(
+      expect.objectContaining({ statusCode: 403 }),
+    );
+    expect(guard.canActivate(ctx(asRequest(buildOrgAuditEventRequest({ baseUrl: base, event: EVENT, caller: 'ats', secret: SECRET, nowSec: now() }))))).toBe(true);
+    expect(guard.canActivate(ctx(asRequest(buildOrgAuditEventRequest({ baseUrl: base, event: EVENT, caller: 'auth', secret: SECRET, nowSec: now() }))))).toBe(true);
+    // D-7(b) R-5 (S4b) — sign-service records the Personal risk events (its own allowlist).
+    expect(guard.canActivate(ctx(asRequest(buildOrgAuditEventRequest({ baseUrl: base, event: EVENT, caller: 'sign', secret: SECRET, nowSec: now() }))))).toBe(true);
+    for (const caller of ['platform'] as const) {
       expect(() => guard.canActivate(ctx(asRequest(buildOrgAuditEventRequest({ baseUrl: base, event: EVENT, caller, secret: SECRET, nowSec: now() }))))).toThrow(
         expect.objectContaining({ statusCode: 403 }),
       );

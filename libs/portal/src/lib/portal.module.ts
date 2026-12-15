@@ -2,7 +2,6 @@ import { Module } from '@nestjs/common';
 import { AuthModule } from '@aramo/auth';
 import { ConsentModule } from '@aramo/consent';
 import { EntitlementModule } from '@aramo/entitlement';
-import { IdentityCoreModule } from '@aramo/identity';
 import { TalentRecordModule } from '@aramo/talent-record';
 
 import { PortalController } from './portal.controller.js';
@@ -25,12 +24,8 @@ import { PortalTalentResolverModule } from './portal-talent-resolver.module.js';
     TalentRecordModule,
     ConsentModule,
     EntitlementModule,
-    // Portal P2 P2b (§PR-2 ruling 2) — TenantService for tenant_name enrichment.
-    // libs/portal is scope:ats; @aramo/identity is scope:shared, so this edge is
-    // boundary-legal (scope:ats MAY depend on scope:shared). IdentityCoreModule
-    // exports TenantService; it is already in apps/ats-service's graph, so no new app
-    // wiring. NO prisma enters libs/portal — data still flows through services.
-    IdentityCoreModule,
+    // Portal P2 P2b (§PR-2 ruling 2) — the tenant_name enrichment reads org-service's tenant contract
+    // (D-7(b) (LOCKED) R-7 / S6: libs/portal imports no identity module). NO prisma enters libs/portal.
     // ATI-SEP-1 T10 WP4 (Addendum A4, GAP-PORTAL-ID-1) — the portal talent
     // resolver lives in its own module. The legacy OPEN-4 chain deps (PortalUser
     // cluster lookup + the trust-ledger index-ref graph) are retired; the

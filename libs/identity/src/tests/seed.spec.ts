@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { SCOPE_KEY_FORMAT, SEED_SCOPE_KEYS, SEED_ROLE_KEYS } from '@aramo/identity-contracts';
+import * as identityContracts from '@aramo/identity-contracts';
 
 import {
   SEED_IDS,
@@ -7,7 +9,6 @@ import {
   SEED_ADMIN_EMAIL,
   SEED_SERVICE_ACCOUNT_NAME,
 } from '../../prisma/seed.js';
-import { SCOPE_KEY_FORMAT, SEED_SCOPE_KEYS, SEED_ROLE_KEYS } from '../lib/dto/index.js';
 
 // Unit-level seed tests: catalog correctness, scope key format, hardcoded ID
 // determinism (every UUID is a fixed string; not random). The full
@@ -124,7 +125,7 @@ describe('seed role catalog (§6 closed set, PR-A1a expansion, AUTHZ-1 + AUTHZ-1
 describe('IC-3 PR-8 — Sign sender authority is seeded deterministically', () => {
   it('sign:envelope:send is granted to exactly the three sender roles; sign_viewer is read-only', async () => {
     const { ESIGN_SENDER_SEED_BUNDLES, SEED_IDS } = await import('../../prisma/seed.js');
-    const { ESIGN_PRODUCT_ROLE_KEYS, ESIGN_SENDER_SCOPE_KEY } = await import('../lib/dto/role.dto.js');
+    const { ESIGN_PRODUCT_ROLE_KEYS, ESIGN_SENDER_SCOPE_KEY } = identityContracts;
     const holders = ESIGN_SENDER_SEED_BUNDLES.filter(([, scopes]) => scopes.includes(ESIGN_SENDER_SCOPE_KEY)).map(([k]) => k).sort();
     // ROLES-1 PR-3 — the retired sign_owner is granted nothing.
     expect(holders).toEqual(['sign_admin', 'sign_sender']);
@@ -146,8 +147,8 @@ describe('IC-3 PR-8 — Sign sender authority is seeded deterministically', () =
 describe('Sign S-1 — the Sign role contract is seeded exactly', () => {
   it('prior + contract grants = ESIGN_ROLE_PERMISSIONS for each of the three Sign roles', async () => {
     const { ESIGN_SENDER_SEED_BUNDLES, ESIGN_ROLE_CONTRACT_SEED_BUNDLES, SEED_IDS } = await import('../../prisma/seed.js');
-    const { ESIGN_ROLE_KEYS, ESIGN_ROLE_PERMISSIONS } = await import('../lib/dto/esign-permissions.js');
-    const { SEED_SCOPE_KEYS } = await import('../lib/dto/scope.dto.js');
+    const { ESIGN_ROLE_KEYS, ESIGN_ROLE_PERMISSIONS } = identityContracts;
+    const { SEED_SCOPE_KEYS } = identityContracts;
     let contractGrants = 0;
     for (const role of ESIGN_ROLE_KEYS) {
       const prior = ESIGN_SENDER_SEED_BUNDLES.find(([k]) => k === role)?.[1] ?? [];
@@ -173,7 +174,7 @@ describe('Sign S-1 — the Sign role contract is seeded exactly', () => {
 describe('ROLES-1 PR-3 — sign_owner retired in the seed', () => {
   it('no seed bundle names sign_owner; RETIRED_ROLE_KEYS is outside every catalog constant', async () => {
     const { ESIGN_SENDER_SEED_BUNDLES, ESIGN_ROLE_CONTRACT_SEED_BUNDLES } = await import('../../prisma/seed.js');
-    const { RETIRED_ROLE_KEYS, TENANT_ASSIGNABLE_ROLE_KEYS, ESIGN_PRODUCT_ROLE_KEYS, ATS_PRODUCT_ROLE_KEYS, ORG_ROLE_KEYS } = await import('../lib/dto/role.dto.js');
+    const { RETIRED_ROLE_KEYS, TENANT_ASSIGNABLE_ROLE_KEYS, ESIGN_PRODUCT_ROLE_KEYS, ATS_PRODUCT_ROLE_KEYS, ORG_ROLE_KEYS } = identityContracts;
     expect([...RETIRED_ROLE_KEYS]).toEqual(['sign_owner']);
     for (const [k] of [...ESIGN_SENDER_SEED_BUNDLES, ...ESIGN_ROLE_CONTRACT_SEED_BUNDLES]) expect(k).not.toBe('sign_owner');
     for (const list of [SEED_ROLE_KEYS, TENANT_ASSIGNABLE_ROLE_KEYS, ESIGN_PRODUCT_ROLE_KEYS, ATS_PRODUCT_ROLE_KEYS, ORG_ROLE_KEYS]) {

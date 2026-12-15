@@ -28,6 +28,7 @@ import { ConfigurableTestResolver } from './support/test-auth-harness.js';
 import { ensureWriteFreezeTenant } from './write-freeze-tenant.js';
 import { publishLifecyclePackage } from './publish-lifecycle-package.js';
 import { seedTalentRecord, TALENT_RECORD_ATI_SEP_1_MIGRATION_PATHS } from './talent-record-fixtures.js';
+import { withAtsOrgContractFake } from './support/org-contract-fake.js';
 
 // PR-A5a Gate 5 — ATS Batch 4a (pipeline state machine + activity)
 // integration spec.
@@ -707,11 +708,11 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         await setupClient.query(readFileSync(p, 'utf8'));
       }
 
-      // Inc-3 PR-3.7 — the global write-freeze interceptor reads identity.Tenant
-      // status on every mutation; seed an ACTIVE tenant for each forged tenant_id.
-      await ensureWriteFreezeTenant((s) => setupClient.query(s), TENANT_ATS);
+      // Inc-3 PR-3.7 — the global write-freeze interceptor reads the tenant status (org-service contract)
+      // on every mutation; seed an ACTIVE tenant (fake org-service) for each forged tenant_id.
+      await ensureWriteFreezeTenant(TENANT_ATS);
       await publishLifecyclePackage(url, TENANT_ATS);
-      await ensureWriteFreezeTenant((s) => setupClient.query(s), TENANT_NOT_ATS);
+      await ensureWriteFreezeTenant(TENANT_NOT_ATS);
 
       // Entitle TENANT_ATS to `ats` so JwtAuthGuard → EntitlementGuard
       // permits the pipeline routes for this tenant.
@@ -798,7 +799,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         scopes: ENRICH_SCOPES_NO_TALENT,
       });
 
-      module = await Test.createTestingModule({ imports: [AppModule] })
+      module = await withAtsOrgContractFake(Test.createTestingModule({ imports: [AppModule] }))
         .overrideProvider(EFFECTIVE_AUTHORIZATION_RESOLVER)
         .useValue(testResolver)
         .compile();

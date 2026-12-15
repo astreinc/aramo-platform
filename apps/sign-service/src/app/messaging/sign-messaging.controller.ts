@@ -4,7 +4,7 @@ import { Body, Controller, Get, Headers, HttpCode, HttpStatus, Inject, Logger, O
 import type { Request } from 'express';
 import { AramoError, AramoExceptionFilter, RequestId } from '@aramo/common';
 import { AuthContext, type AuthContextType } from '@aramo/auth';
-import { EsignSenderBoundary } from '@aramo/identity';
+import { EsignSenderBoundary } from '@aramo/identity-contracts';
 import { EMAIL_OTP_METHOD, EsignService, isE164 } from '@aramo/sign';
 
 import { toHttp } from '../esign-http.controller.js';

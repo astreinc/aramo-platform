@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 
 import { billingPeriodAt, type BillingPeriod } from '../billing-period.js';
 import { assertProductKey, isProductKey, type ProductKey } from '../product-registry.js';
@@ -6,6 +6,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { taxAvailability, type TaxAvailability } from '../billing/tax-availability.js';
 
 import { COMMERCIAL_OPEN_STATES } from './commercial-change-request.js';
+import { COMMERCIAL_ORG_DIRECTORY, commercialTenant, commercialTenantNames, type CommercialOrgDirectory } from './commercial-org-directory.port.js';
 
 // CCP-B3 (Aramo-CCP-Program-Build-Directive-v1_0-LOCKED §5.3 row B3; pre-execution record C-1;
 // PLATFORM-UX-1 Amendment A1-4a; Conversion Rule C-8) — the READ-ONLY commercial reads behind the
@@ -159,9 +160,12 @@ interface FlagRow {
 /**
  * The latest BASE row per tenant × product (open first, else the latest ended_at), with its
  * contract and the count of its active support extensions at $1 (as_of). `where` filters `ts`.
+ * D-7(b) — the tenant name and slug are org-service's: filled in after the read (COMMERCIAL_ORG_DIRECTORY), and
+ * the workbench is ordered by tenant name in memory (typed divergence PU-DV-4: JavaScript collation, not the
+ * database's), then product and subscription id as before.
  */
 const LATEST_SQL = (where: string) => `
-  SELECT ts.id::text AS subscription_id, ts.tenant_id::text AS tenant_id, t.name AS tenant_name, t.slug AS tenant_slug,
+  SELECT ts.id::text AS subscription_id, ts.tenant_id::text AS tenant_id, NULL::text AS tenant_name, NULL::text AS tenant_slug,
          ts.product_key, p.id::text AS plan_id, p.key AS plan_key, p.name AS plan_name, p.sales_model,
          v.id::text AS plan_version_id, v.version_number, v.status AS version_status,
          ts.source, ts.status, ts.started_at, ts.ended_at, ts.period_anchor,
@@ -180,9 +184,8 @@ const LATEST_SQL = (where: string) => `
     ) ts
     JOIN subscription."Plan" p ON p.id = ts.plan_id
     JOIN subscription."PlanVersion" v ON v.id = ts.plan_version_id
-    LEFT JOIN identity."Tenant" t ON t.id = ts.tenant_id
     LEFT JOIN subscription."Contract" c ON c.tenant_subscription_id = ts.id
-   ORDER BY t.name ASC NULLS LAST, ts.product_key, ts.id`;
+   ORDER BY ts.product_key, ts.id`;
 
 const FLAGS_SQL = (where: string) => `
   SELECT f.id::text AS id, f.tenant_id::text AS tenant_id, f.reason, f.provider, f.subscription_ref,
@@ -221,13 +224,27 @@ function toSubscription(r: LatestRow, as_of: Date, open_flags: string[]): Workbe
   };
 }
 
+function cmp(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+/** ORDER BY name ASC NULLS LAST (locale compare; PU-DV-4). */
+function byNameNullsLast(a: string | null, b: string | null): number {
+  if (a === null || b === null) return a === b ? 0 : a === null ? 1 : -1;
+  return a.localeCompare(b);
+}
+
 function reasonsOf(flags: readonly FlagRow[], tenant_id: string, product_key: string): string[] {
   return [...new Set(flags.filter((f) => f.tenant_id === tenant_id && flagProduct(f) === product_key).map((f) => f.reason))].sort();
 }
 
 @Injectable()
 export class CommercialSubscriptionReadService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    // D-7(b) — tenant names, slugs and kinds are org-service's (unbound ⇒ fail closed).
+    @Optional() @Inject(COMMERCIAL_ORG_DIRECTORY) private readonly org?: CommercialOrgDirectory,
+  ) {}
 
   /** One consistent, provably read-only snapshot. */
   private async readOnly<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
@@ -254,11 +271,15 @@ export class CommercialSubscriptionReadService {
       const flags = await tx.$queryRawUnsafe<FlagRow[]>(FLAGS_SQL(''));
       return { rows, flags };
     });
+    const tenants = await commercialTenantNames(this.org, data.rows.map((r) => r.tenant_id));
+    const rows = data.rows
+      .map((r) => ({ r, name: tenants.get(r.tenant_id)?.name ?? null, slug: tenants.get(r.tenant_id)?.slug ?? null }))
+      .sort((a, b) => byNameNullsLast(a.name, b.name) || cmp(a.r.product_key, b.r.product_key) || cmp(a.r.subscription_id, b.r.subscription_id));
     return {
       as_of,
-      rows: data.rows.map((r) => ({
+      rows: rows.map(({ r, name, slug }) => ({
         ...toSubscription(r, as_of, reasonsOf(data.flags, r.tenant_id, r.product_key)),
-        tenant: { id: r.tenant_id, name: r.tenant_name, slug: r.tenant_slug },
+        tenant: { id: r.tenant_id, name, slug },
       })),
     };
   }
@@ -266,13 +287,11 @@ export class CommercialSubscriptionReadService {
   /** The tenant Commercial tab; null when the tenant does not exist. */
   async tenantOverview(tenant_id: string, opts: { as_of?: Date } = {}): Promise<TenantCommercialOverview | null> {
     const as_of = opts.as_of ?? new Date();
+    // D-7(b) — the tenant is org-service's: read first (null ⇒ no such tenant), outside the snapshot.
+    const facts = await commercialTenant(this.org, tenant_id);
+    if (facts === null) return null;
+    const tenant = { id: facts.tenant_id, name: facts.name, slug: facts.slug, kind: facts.kind };
     const data = await this.readOnly(async (tx) => {
-      const tenants = await tx.$queryRawUnsafe<Array<{ id: string; name: string; slug: string | null; kind: string }>>(
-        `SELECT id::text AS id, name, slug, kind FROM identity."Tenant" WHERE id = $1::uuid`,
-        tenant_id,
-      );
-      const tenant = tenants[0];
-      if (tenant === undefined) return null;
       const rows = await tx.$queryRawUnsafe<LatestRow[]>(LATEST_SQL(` AND s.tenant_id = $2::uuid`), as_of, tenant_id);
       const flags = await tx.$queryRawUnsafe<FlagRow[]>(FLAGS_SQL(` AND f.tenant_id = $1::uuid`), tenant_id);
       const entitlements = await tx.$queryRawUnsafe<
@@ -310,7 +329,6 @@ export class CommercialSubscriptionReadService {
       );
       return { tenant, rows, flags, entitlements, conversions, openRequests };
     });
-    if (data === null) return null;
 
     const products: OverviewProduct[] = OVERVIEW_PRODUCT_KEYS.map((product_key) => {
       const e = data.entitlements.find((x) => x.capability === product_key);

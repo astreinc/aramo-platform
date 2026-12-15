@@ -44,9 +44,13 @@
 import { createHash } from 'node:crypto';
 
 import { PrismaPg } from '@prisma/adapter-pg';
-
-import { ORG_ADMIN_SCOPE_KEYS, RETIRED_ROLE_KEYS } from '../src/lib/dto/role.dto.js';
-import { ESIGN_ROLE_KEYS, ESIGN_ROLE_PERMISSIONS, ESIGN_SCOPE } from '../src/lib/dto/esign-permissions.js';
+import {
+  ORG_ADMIN_SCOPE_KEYS,
+  RETIRED_ROLE_KEYS,
+  ESIGN_ROLE_KEYS,
+  ESIGN_ROLE_PERMISSIONS,
+  ESIGN_SCOPE,
+} from '@aramo/identity-contracts';
 
 import { PrismaClient } from './generated/client/client.js';
 
@@ -3459,7 +3463,10 @@ interface IdentityPrismaClient {
   tenant: typeof PrismaClient.prototype.tenant;
   user: typeof PrismaClient.prototype.user;
   serviceAccount: typeof PrismaClient.prototype.serviceAccount;
-  externalIdentity: typeof PrismaClient.prototype.externalIdentity;
+  // D-7(b) S4b part 2 — the sign-in link (auth_storage."ExternalIdentity") is written by raw SQL: the table is
+  // auth-service's, not in the identity client.
+  $queryRawUnsafe: typeof PrismaClient.prototype.$queryRawUnsafe;
+  $executeRawUnsafe: typeof PrismaClient.prototype.$executeRawUnsafe;
   userTenantMembership: typeof PrismaClient.prototype.userTenantMembership;
   role: typeof PrismaClient.prototype.role;
   scope: typeof PrismaClient.prototype.scope;
@@ -5119,23 +5126,22 @@ export async function runIdentitySeed(
       },
     });
 
-    // 4. ExternalIdentity (cognito provider).
-    await prisma.externalIdentity.upsert({
-      where: {
-        provider_provider_subject: {
-          provider: 'cognito',
-          provider_subject: SEED_COGNITO_SUB,
-        },
-      },
-      update: {},
-      create: {
-        id: SEED_IDS.external_identity_admin,
-        provider: 'cognito',
-        provider_subject: SEED_COGNITO_SUB,
-        user_id: SEED_IDS.user_admin,
-        email_snapshot: SEED_ADMIN_EMAIL,
-      },
-    });
+    // 4. ExternalIdentity (cognito provider). D-7(b) R-2 / R-5 (S4b part 2): the sign-in link is auth-service's
+    // data in auth_storage (no FK to identity). Same row, same idempotence (an existing (provider, subject) link
+    // is never re-pointed). A database without the auth_storage link table (an identity-only test database)
+    // gets no link.
+    const linkTable = await prisma.$queryRawUnsafe<Array<{ present: boolean }>>(`SELECT to_regclass('auth_storage."ExternalIdentity"') IS NOT NULL AS present`);
+    if (linkTable[0]?.present === true) {
+      await prisma.$executeRawUnsafe(
+        `INSERT INTO auth_storage."ExternalIdentity" (id, provider, provider_subject, user_id, email_snapshot, updated_at)
+         VALUES ($1::uuid, 'cognito', $2, $3::uuid, $4, now())
+         ON CONFLICT (provider, provider_subject) DO NOTHING`,
+        SEED_IDS.external_identity_admin,
+        SEED_COGNITO_SUB,
+        SEED_IDS.user_admin,
+        SEED_ADMIN_EMAIL,
+      );
+    }
 
     // 10. IdentityAuditEvent — one row per dev-fixture creation.
     // tenant_id assignment follows directive §6 event_type → index-category mapping.

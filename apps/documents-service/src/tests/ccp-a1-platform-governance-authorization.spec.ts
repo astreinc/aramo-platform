@@ -10,7 +10,7 @@ import { AramoExceptionFilter, RequestIdMiddleware } from '@aramo/common';
 import { AuthModule, EFFECTIVE_AUTHORIZATION_RESOLVER, PLATFORM_TENANT_SENTINEL_ID } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
 import { PlatformDocumentTypesRepository, TemplateVariablesRepository, TemplatesRepository } from '@aramo/documents';
-import { filterScopesForConsumer } from '@aramo/identity';
+import { filterScopesForConsumer } from '@aramo/identity-contracts';
 
 import { PlatformDocumentTemplatesController } from '../app/document-templates-platform/platform-document-templates.controller.js';
 import { PlatformDocumentTypesController } from '../app/document-templates-platform/platform-document-types.controller.js';

@@ -17,7 +17,7 @@ import {
   type EffectiveAuthorizationResolver,
 } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
-import { filterScopesForConsumer } from '@aramo/identity';
+import { filterScopesForConsumer } from '@aramo/identity-contracts';
 import {
   CommercialApprovalRefusedError,
   CommercialChangeRequestCursorError,
@@ -244,7 +244,7 @@ describe('CCP-A3 — route gate on /platform/commercial/change-requests (real Jw
   it('A3-RT-FA-2 (CCP-R3, D-R3-7) a DISCOUNT keeps discount_bps for every reader (a percentage is not a tenant amount)', async () => {
     const discount = { ...ROW, action_type: 'DISCOUNT', payload: { discount_bps: 3000 }, required_chain: { ...ROW.required_chain, basis: { discount_bps: 3000, discount_escalation_threshold_bps: 2500, escalates: true } } };
     for (const role of ['finance_admin', 'commercial_ops']) {
-      svcMock.list.mockResolvedValueOnce({ requests: [discount], next_cursor: null });
+      svcMock.list.mockResolvedValueOnce({ requests: [discount as never], next_cursor: null });
       const res = await call(ROUTES[1] as Route, role);
       expect(res.body.requests[0].payload, role).toEqual({ discount_bps: 3000 });
       expect(res.body.requests[0].required_chain.basis, role).toEqual({ discount_bps: 3000, discount_escalation_threshold_bps: 2500, escalates: true });
@@ -290,7 +290,7 @@ describe('CCP-A3 — route gate on /platform/commercial/change-requests (real Jw
 
   it('A3-RT-list maps requester=me to the caller and eligible_for_me to a boolean', async () => {
     await call(ROUTES[1] as Route, 'finance_admin', { query: '?requester=me&eligible_for_me=true&state=PENDING_APPROVAL' });
-    expect(svcMock.list.mock.calls[0]?.[1]).toMatchObject({ requested_by: principal.get('finance_admin:platform'), eligible_for_me: true, state: 'PENDING_APPROVAL' });
+    expect((svcMock.list.mock.calls[0] as unknown[] | undefined)?.[1]).toMatchObject({ requested_by: principal.get('finance_admin:platform'), eligible_for_me: true, state: 'PENDING_APPROVAL' });
   });
 
   const mapping: Array<[string, unknown, number, string, Record<string, unknown>]> = [

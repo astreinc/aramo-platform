@@ -1026,8 +1026,9 @@ export class CommercialApplyService {
 
   /** P-8 / D-5 — the Free reopen after an arranged END, as its audit event (reopened, or not and why). */
   private async reopenFreeAfterArrangedEnd(tx: Tx, tenant_id: string, product_key: ProductKey, ended_id: string, now: Date): Promise<DomainEffect['events'][number]> {
-    const tenant = await tx.$queryRawUnsafe<Array<{ kind: string | null; status: string | null }>>(`SELECT kind::text AS kind, status::text AS status FROM identity."Tenant" WHERE id = $1::uuid`, tenant_id);
-    const r = await openFreePersonalInTx(tx, { tenant_id, product_key, tenant_kind: tenant[0]?.kind ?? null, tenant_status: tenant[0]?.status ?? null, mode: personalSignupMode(), at: now });
+    // D-7(b) — the tenant's kind and status are org-service's (COMMERCIAL_ORG_DIRECTORY).
+    const tenant = (await this.operators.orgDirectory().tenants([tenant_id])).get(tenant_id);
+    const r = await openFreePersonalInTx(tx, { tenant_id, product_key, tenant_kind: tenant?.kind ?? null, tenant_status: tenant?.status ?? null, mode: personalSignupMode(), at: now });
     if (r.ok && r.opened) {
       return {
         event_type: 'COMMERCIAL_FREE_SUBSCRIPTION_REOPENED',
@@ -1068,11 +1069,12 @@ export class CommercialApplyService {
     if (version === null || version.plan_id !== plan.id) throw new ApplyFailure('PLAN_VERSION_MISMATCH', { plan_key: plan.key, plan_version_id: p['plan_version_id'] });
     if (version.status !== 'PUBLISHED') throw new ApplyFailure('PLAN_VERSION_NOT_PUBLISHED', { plan_version_id: version.id, status: version.status });
     if (plan.status !== 'ACTIVE' || plan.sales_model === 'FREE') throw new ApplyFailure('PLAN_NOT_ASSIGNABLE', { plan_key: plan.key, status: plan.status, sales_model: plan.sales_model });
-    const tenant = await tx.$queryRawUnsafe<Array<{ kind: string | null }>>(`SELECT kind::text AS kind FROM identity."Tenant" WHERE id = $1::uuid`, tenant_id);
-    if (tenant.length !== 1) throw new ApplyFailure('TENANT_NOT_FOUND', { tenant_id });
-    if (plan.tenant_kind !== null && tenant[0]?.kind !== plan.tenant_kind) {
-      throw new ApplyFailure('PLAN_TENANT_KIND_MISMATCH', { plan_key: plan.key, plan_tenant_kind: plan.tenant_kind, tenant_kind: tenant[0]?.kind ?? null });
+    // D-7(b) — the tenant's kind is org-service's (COMMERCIAL_ORG_DIRECTORY).
+    const tenant = (await this.operators.orgDirectory().tenants([tenant_id])).get(tenant_id);
+    if (tenant === undefined) throw new ApplyFailure('TENANT_NOT_FOUND', { tenant_id });
+    if (plan.tenant_kind !== null && tenant.kind !== plan.tenant_kind) {
+      throw new ApplyFailure('PLAN_TENANT_KIND_MISMATCH', { plan_key: plan.key, plan_tenant_kind: plan.tenant_kind, tenant_kind: tenant.kind });
     }
-    return { plan, version, tenant_kind: tenant[0]?.kind ?? null };
+    return { plan, version, tenant_kind: tenant.kind };
   }
 }

@@ -203,8 +203,8 @@ export class SupportExtensionService {
         // The same Q14 lock CommercialChangeRequestService.create takes (one open request per
         // tenant × product), so a concurrent create and this call serialize.
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`ccp:change_request:${tenant_id}:${product_key}`}, 0))`;
-        const tenant = await tx.$queryRawUnsafe<Array<{ n: number }>>(`SELECT count(*)::int AS n FROM identity."Tenant" WHERE id = $1::uuid`, tenant_id);
-        if ((tenant[0]?.n ?? 0) !== 1) throw new CommercialChangeRequestError('TENANT_NOT_FOUND', 'tenant not found', { tenant_id });
+        // D-7(b) — the tenant's existence is org-service's (COMMERCIAL_ORG_DIRECTORY).
+        if (!(await this.operators.orgDirectory().tenants([tenant_id])).has(tenant_id)) throw new CommercialChangeRequestError('TENANT_NOT_FOUND', 'tenant not found', { tenant_id });
         const now = this.now();
         await this.changeRequests.expireOpenFor(tx, tenant_id, product_key, now, ctx);
         const open = await tx.commercialChangeRequest.findFirst({ where: { tenant_id, product_key, state: { in: [...COMMERCIAL_OPEN_STATES] } }, select: { id: true, state: true } });

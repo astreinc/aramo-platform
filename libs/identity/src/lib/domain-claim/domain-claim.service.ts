@@ -2,11 +2,11 @@ import { Injectable } from '@nestjs/common';
 import { AramoError } from '@aramo/common';
 import { registrableLabel } from '@aramo/tenant-address';
 import { v7 as uuidv7 } from 'uuid';
+import { isPersonalOrDisposableDomain } from '@aramo/identity-contracts';
 
 import type { PrismaClient } from '../../../prisma/generated/client/client.js';
 import type { EventType } from '../audit/identity-audit.repository.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { isPersonalOrDisposableDomain } from '../util/email-domain.js';
 
 // Aramo-Domain-Enforcement-P3 (LOCKED) — one organization per email domain.
 //

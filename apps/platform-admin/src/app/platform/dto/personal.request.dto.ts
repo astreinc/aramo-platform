@@ -1,7 +1,8 @@
 import { IsEmail, IsIn, IsISO8601, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
 
 // Sign Personal (Free) Launch v1.1 (LOCKED) §6.5 / §10 — operator action DTOs (the
-// 400-shape gate; PersonalRiskService / PersonalSignupRepository are the authority).
+// 400-shape gate; Sign's PersonalRiskService, through /internal/sign/personal-risk, and
+// PersonalSignupRepository are the authority).
 
 export class PersonalRiskActionRequestDto {
   @IsString()

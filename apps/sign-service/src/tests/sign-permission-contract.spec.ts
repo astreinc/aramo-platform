@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import type { AuthContextType } from '@aramo/auth';
 import { AramoError } from '@aramo/common';
-import { ESIGN_ROLE_KEYS, ESIGN_ROLE_PERMISSIONS, ESIGN_SCOPE } from '@aramo/identity';
+import { ESIGN_ROLE_KEYS, ESIGN_ROLE_PERMISSIONS, ESIGN_SCOPE } from '@aramo/identity-contracts';
 import { describe, expect, it, vi } from 'vitest';
 
 import { canManageBilling } from '../app/billing/esign-billing.controller.js';
@@ -10,6 +10,7 @@ import { SenderEnvelopeService } from '../app/sender/sender-envelope.service.js'
 import { EsignSenderController } from '../app/sender/esign-sender.controller.js';
 
 import { orgDisplayNamesFrom } from './helpers/org-display-names.js';
+import { orgDirectoryFrom } from './helpers/org-directory-from.js';
 
 // Sign Unified Product S-1 (Aramo-Sign-Unified-Product-Permission-Contract-
 // Platform-API-Directive-v1_0-LOCKED §4.3) — the role matrix, own-vs-organization
@@ -35,7 +36,7 @@ function ctx(kind = 'BUSINESS') {
     findSlugById: vi.fn(async () => 'astre'),
     findOrganizationNameById: vi.fn(async () => 'Astre Consulting Services Inc'),
   };
-  return new SenderContextService(tenants as never, { findUserById: vi.fn(async () => null), findMembership: vi.fn(async () => null), findRoleKeysForMembership: vi.fn(async () => []) } as never, orgDisplayNamesFrom(null));
+  return new SenderContextService(orgDirectoryFrom(tenants, { findUserById: vi.fn(async () => null), findMembership: vi.fn(async () => null), findRoleKeysForMembership: vi.fn(async () => []) }) as never, orgDisplayNamesFrom(null));
 }
 
 function envelopeSvc(owner: string, kind = 'BUSINESS', status = 'DRAFT', source_application = 'aramo-sign') {
@@ -53,7 +54,7 @@ function envelopeSvc(owner: string, kind = 'BUSINESS', status = 'DRAFT', source_
   };
   const provider = { voidEnvelope: vi.fn(), sendEnvelope: vi.fn(), remindEnvelopeSigner: vi.fn() };
   const svc = new SenderEnvelopeService(
-    repo as never, provider as never, ctx(kind), { findUserById: vi.fn(async () => null) } as never,
+    repo as never, provider as never, ctx(kind), orgDirectoryFrom(undefined, { findUserById: vi.fn(async () => null) }) as never,
     {} as never, {} as never, { reserveUpload: vi.fn(), release: vi.fn() } as never,
   );
   return { svc, repo, provider };

@@ -11,13 +11,14 @@ import {
 } from 'vitest';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { APP_FILTER } from '@nestjs/core';
-import type { INestApplication } from '@nestjs/common';
+import { ValidationPipe, type INestApplication } from '@nestjs/common';
 import {
   PostgreSqlContainer,
   type StartedPostgreSqlContainer,
 } from '@testcontainers/postgresql';
 import cookieParser from 'cookie-parser';
 import { SignJWT, importPKCS8 } from 'jose';
+import { Client } from 'pg';
 import request from 'supertest';
 import { v7 as uuidv7 } from 'uuid';
 import {
@@ -26,17 +27,17 @@ import {
   CommonModule,
   RequestIdMiddleware,
   ENTITLEMENT_PROVENANCE_MIGRATION,
-  resolveIdentityMigrations,
+  orgFakeRefusal,
 } from '@aramo/common';
 import { AuthModule, EFFECTIVE_AUTHORIZATION_RESOLVER, PLATFORM_TENANT_SENTINEL_ID } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
 import { EntitlementModule, EntitlementRepository } from '@aramo/entitlement';
 import {
-  IdentityCoreModule,
-  IdentityRepository,
-  IdentityService,
-  PrismaService as IdentityPrismaService,
-} from '@aramo/identity';
+  ORG_PLATFORM_COMMANDS,
+  ORG_PLATFORM_CONSOLE,
+  type OrgPlatformCommands,
+  type OrgPlatformConsole,
+} from '@aramo/org-connections';
 
 import { CognitoAdminService } from '../app/platform/cognito/cognito-admin.service.js';
 import { PlatformController } from '../app/platform/platform.controller.js';
@@ -44,50 +45,41 @@ import { PlatformInvitationService } from '../app/platform/platform-invitation.s
 import { TenantPolicyProvisioningService } from '../app/platform/tenant-policy-provisioning.service.js';
 
 import { ConfigurableAuthzResolver } from './support/configurable-authz-resolver.js';
+import { newPlatformOrgFake, platformOrgFakeProviders } from './support/org-contract-fake.js';
 import { generateTestKeyPair } from './test-keys.js';
 
-// AUTHZ-2 §5 integration proofs (the HTTP surface, real Postgres, mocked
-// Cognito). The catalog-level proofs (proof 7 — platform scope namespace
-// disjoint from the 47 tenant scopes; proof 8 — tenant 13-role catalog
-// byte-identical to AUTHZ-1) live in libs/identity/src/tests/
-// identity.integration.spec.ts where the runIdentitySeed import is
-// in-bounds for nx-enforce-module-boundaries; this spec exercises
-// proofs 1, 2, 3, 4, 5, 6 (tier-separation directions + provisioning +
-// Cognito-failure + Tenant-Owner-first + multi-role + idempotency).
+// AUTHZ-2 §5 integration proofs (the HTTP surface, real entitlement store, mocked
+// Cognito): proofs 1, 2, 3, 4, 5, 6 (tier-separation directions + provisioning +
+// Cognito-failure + Tenant-Owner-first + multi-role + idempotency), IC-1 / IC-2 /
+// IC-3 / IC-4 and D-AUTHZ-PLATFORM-INVITE-1 at the console surface.
 //
-// Schema bootstrap: this spec applies the identity + entitlement DDL
-// manually and inserts the minimum rows the HTTP proofs need (sentinel
-// platform Tenant, super_admin role + 3 platform:* scopes + role-scope
-// bundle, the super_admin user/membership/external-identity, and the
-// 13 tenant roles needed by the invitation proofs). Running the full
-// libs/identity seed from this app's spec would require a relative
-// cross-project import which violates the nx-boundaries rule (the seed
-// is a CLI script at libs/identity/prisma/seed.ts, not part of the
-// library's exported surface).
-
-// PR-1.5 Workstream C — the identity migration set now comes from the single
-// shared ordered helper (@aramo/common). This replaces ~10 hand-listed
-// individually-named `const IDENTITY_*_MIGRATION` consts. It ALSO fixes a latent
-// bug that lived here undetected: the old line applied
-//   readFileSync(IDENTITY_IDP_MIGRATION, IDENTITY_IDP_MIGRATION_LC, 'utf8')
-// — passing the lifecycle-status migration path into readFileSync's `options`
-// slot, so the lifecycle_status columns migration was NEVER applied. It went
-// unnoticed because this spec is skipIf-gated on ARAMO_RUN_INTEGRATION and its
-// root was absent from CI's tests-integration job (PR-1.5 adds the root, so this
-// spec now runs in CI — the helper is what makes that safe).
-const IDENTITY_MIGRATION_SQL_PATHS = resolveIdentityMigrations(
-  resolve(__dirname, '../../../..'),
-);
+// Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-3 + R-4 + R-8 (S7)
+// — every organization read of the console is org-service's operator-console
+// contract (ORG_PLATFORM_CONSOLE: provisionPrecheck / invitePrecheck / tenants …)
+// and every organization write an org-service command (ORG_PLATFORM_COMMANDS:
+// provisionTenant / createUser / rejectCrossTenantInvitation / recordOwnerInviteSent;
+// ORG_IDENTITY_COMMANDS roles/replace), caller platform. Here they are bound to the
+// shared contract fake (@aramo/common InMemoryOrgService); no identity schema is
+// loaded. This spec proves platform-admin's half of each flow: what it asks
+// org-service for, in which order relative to Cognito and the entitlement grant,
+// that an org-service refusal is re-raised unchanged with no Cognito side effect
+// (or with the Cognito compensation of exactly the identity this operation minted),
+// and the console's own refusals (tier, scope, DTO allow-list, PERSONAL capability
+// set, platform-admin email domain). The organization rules themselves — the
+// owner's tenant_owner + tenant_admin role set, the allowed_domain derivation, slug
+// normalization and the reserved-slug list, the personal-domain refusal, one User per
+// email (EMAIL_UNAVAILABLE), the D5 invertible-union refusal, the authorization
+// baseline, the identity audit events and the Sign role entitlement check — are
+// org-service's and covered by its own specs (R-8 owner coverage). A refusal that
+// org-service would raise is injected on the fake (orgRefusesNext) with org-service's
+// envelope (code, status, details).
 
 function splitDdl(sql: string): string[] {
   return sql.replace(/--[^\n]*$/gm, '').split(/;\s*\n/);
 }
 
-// Entitlement DDL as discrete statements; the splitDdl helper used for
-// the identity migrations splits on `;\n`, which would break a DO-block
-// containing `$$` delimiters. Listing the statements here keeps the
-// helper happy and keeps the spec self-contained (no entitlement
-// migration file to mirror).
+// Entitlement DDL as discrete statements (the entitlement store is the one database
+// this spec still needs: PlatformInvitationService grants the capabilities itself).
 const ENTITLEMENT_DDL_STATEMENTS: ReadonlyArray<string> = [
   'CREATE SCHEMA IF NOT EXISTS entitlement',
   // IC-3 PR-7 — `sign` is part of the live enum (20260923173000_add_esign_capability).
@@ -127,34 +119,6 @@ async function signJwt(args: {
     .sign(key);
 }
 
-const SUPER_ADMIN_ROLE_ID = '01900000-0000-7000-8000-00000000001d';
-const PLATFORM_TENANT_PROVISION_SCOPE_ID =
-  '01900000-0000-7000-8000-000000000089';
-const PLATFORM_TENANT_READ_SCOPE_ID = '01900000-0000-7000-8000-00000000008a';
-const PLATFORM_ADMIN_INVITE_SCOPE_ID = '01900000-0000-7000-8000-00000000008b';
-const TENANT_OWNER_ROLE_ID = '01900000-0000-7000-8000-000000000014';
-// ROLES-1 PR-2 — row 0x2b0 is tenant_admin (the organization administrator, formerly org_admin).
-const TENANT_ADMIN_ROLE_ID = '01900000-0000-7000-8000-0000000002b0';
-// IC-4 PR-9 — a Sign product role (PX-V1 PX-3 id), for the governed Sign grant proof.
-// ROLES-1 PR-2: sign_admin (sign_owner is retired).
-const ESIGN_ADMIN_ROLE_ID = '01900000-0000-7000-8000-0000000002a1';
-const RECRUITER_ROLE_ID = '01900000-0000-7000-8000-000000000011';
-// AUTHZ-1b fixture swap: hiring_manager retired -> use account_manager
-// (UUID 0x16, in the staffing catalog). The fixture just needs a third
-// non-tenant_owner non-recruiter role to exercise the multi-role invite
-// path; AM is a stable kept role.
-const ACCOUNT_MANAGER_ROLE_ID = '01900000-0000-7000-8000-000000000016';
-// D-AUTHZ-PLATFORM-INVITE-1 — the exploit-rejected proof fixture. A 4th
-// tenant role + two compensation scopes (view:pay + a spread) seeded so
-// the validator has the role->scope edges needed to detect the D5 leak.
-// Pairing recruiter (view:pay) with finance (view:spread:amount) produces
-// the invertible union — the exact pattern the defect could persist.
-const FINANCE_ROLE_ID = '01900000-0000-7000-8000-00000000001a';
-const COMPENSATION_VIEW_PAY_SCOPE_ID =
-  '01900000-0000-7000-8000-000000000090';
-const COMPENSATION_VIEW_SPREAD_AMOUNT_SCOPE_ID =
-  '01900000-0000-7000-8000-000000000091';
-
 // HF-AUTH-1 — MODE A resolver: each token declares its scopes via grant().
 const __authzResolver = new ConfigurableAuthzResolver();
 
@@ -167,7 +131,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
     let container: StartedPostgreSqlContainer;
     let module: TestingModule;
     let app: INestApplication;
-    let identityPrisma: IdentityPrismaService;
+    // D-7(b) (LOCKED) R-8 / S7 — org-service's answers come from the shared contract fake (no identity tables).
+    const org = newPlatformOrgFake();
     let savedEnv: Partial<Record<string, string | undefined>> = {};
     const audience = 'aramo-platform-test';
     let privatePem: string;
@@ -193,205 +158,39 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
     };
 
     const SUPER_ADMIN_USER_ID = uuidv7();
-    const SUPER_ADMIN_COGNITO_SUB = `cog-platform-${SUPER_ADMIN_USER_ID}`;
 
-    async function insertMinimalSeed(p: IdentityPrismaService): Promise<void> {
-      // Sentinel platform Tenant (Lead ruling 2 B1).
-      await p.tenant.create({
-        data: {
-          id: PLATFORM_TENANT_SENTINEL_ID,
-          name: 'Aramo Platform',
-          is_active: true,
-        },
-      });
-      // super_admin role + the 3 platform:* scopes + the role-scope bundle.
-      await p.role.create({
-        data: {
-          id: SUPER_ADMIN_ROLE_ID,
-          key: 'super_admin',
-          description: 'Platform Super Admin',
-          is_active: true,
-        },
-      });
-      await p.scope.createMany({
-        data: [
-          {
-            id: PLATFORM_TENANT_PROVISION_SCOPE_ID,
-            key: 'platform:tenant:provision',
-            description: 'Platform: provision tenant',
-          },
-          {
-            id: PLATFORM_TENANT_READ_SCOPE_ID,
-            key: 'platform:tenant:read',
-            description: 'Platform: read tenants',
-          },
-          {
-            id: PLATFORM_ADMIN_INVITE_SCOPE_ID,
-            key: 'platform:admin:invite',
-            description: 'Platform: invite admin',
-          },
-        ],
-      });
-      await p.roleScope.createMany({
-        data: [
-          {
-            id: uuidv7(),
-            role_id: SUPER_ADMIN_ROLE_ID,
-            scope_id: PLATFORM_TENANT_PROVISION_SCOPE_ID,
-          },
-          {
-            id: uuidv7(),
-            role_id: SUPER_ADMIN_ROLE_ID,
-            scope_id: PLATFORM_TENANT_READ_SCOPE_ID,
-          },
-          {
-            id: uuidv7(),
-            role_id: SUPER_ADMIN_ROLE_ID,
-            scope_id: PLATFORM_ADMIN_INVITE_SCOPE_ID,
-          },
-        ],
-      });
-      // The 4 tenant roles the invitation proofs need (tenant_owner +
-      // recruiter + account_manager + finance). The full 12-role catalog
-      // assertion lives in libs/identity/src/tests/identity.integration
-      // .spec.ts. D-AUTHZ-PLATFORM-INVITE-1: the `finance` role is added
-      // so the exploit-rejected proof can pair it with `recruiter` to
-      // produce an invertible (view:pay + view:spread) union.
-      await p.role.createMany({
-        data: [
-          {
-            id: TENANT_OWNER_ROLE_ID,
-            key: 'tenant_owner',
-            description: 'Tenant Owner',
-            is_active: true,
-          },
-          // ROLES-1 PR-2 — the organization administrator (row 0x2b0); every new
-          // tenant's first owner receives tenant_owner + tenant_admin (§6).
-          {
-            id: TENANT_ADMIN_ROLE_ID,
-            key: 'tenant_admin',
-            description: 'Tenant Admin',
-            is_active: true,
-          },
-          // IC-4 PR-9 — a Sign product role (assignable only in an esign-entitled tenant).
-          {
-            id: ESIGN_ADMIN_ROLE_ID,
-            key: 'sign_admin',
-            description: 'Sign Admin',
-            is_active: true,
-          },
-          {
-            id: RECRUITER_ROLE_ID,
-            key: 'recruiter',
-            description: 'Recruiter',
-            is_active: true,
-          },
-          {
-            id: ACCOUNT_MANAGER_ROLE_ID,
-            key: 'account_manager',
-            description: 'Account Manager',
-            is_active: true,
-          },
-          {
-            id: FINANCE_ROLE_ID,
-            key: 'finance',
-            description: 'Finance',
-            is_active: true,
-          },
-        ],
-      });
-      // D-AUTHZ-PLATFORM-INVITE-1 — compensation scopes for the
-      // exploit-rejected proof. Two RoleScope edges seed the leak shape:
-      //   recruiter -> compensation:view:pay
-      //   finance   -> compensation:view:spread:amount
-      // Their UNION is the canonical D5-invertible bundle (pay
-      // reconstructable from bill - spread). account_manager and
-      // tenant_owner stay unseeded for comp scopes (proof 5's
-      // recruiter+AM stays safe — union = {view:pay}).
-      await p.scope.createMany({
-        data: [
-          {
-            id: COMPENSATION_VIEW_PAY_SCOPE_ID,
-            key: 'compensation:view:pay',
-            description: 'Compensation: view pay',
-          },
-          {
-            id: COMPENSATION_VIEW_SPREAD_AMOUNT_SCOPE_ID,
-            key: 'compensation:view:spread:amount',
-            description: 'Compensation: view spread amount',
-          },
-        ],
-      });
-      await p.roleScope.createMany({
-        data: [
-          {
-            id: uuidv7(),
-            role_id: RECRUITER_ROLE_ID,
-            scope_id: COMPENSATION_VIEW_PAY_SCOPE_ID,
-          },
-          {
-            id: uuidv7(),
-            role_id: FINANCE_ROLE_ID,
-            scope_id: COMPENSATION_VIEW_SPREAD_AMOUNT_SCOPE_ID,
-          },
-        ],
-      });
-      // The super_admin user + membership in the sentinel + ExternalIdentity.
-      await p.user.create({
-        data: {
-          id: SUPER_ADMIN_USER_ID,
-          email: 'sa@aramo.platform',
-          display_name: 'Super Admin',
-          is_active: true,
-          // IC-1 PR-3: the platform operator is OWNED by the sentinel tenant.
-          tenant_id: PLATFORM_TENANT_SENTINEL_ID,
-        },
-      });
-      const memId = uuidv7();
-      await p.userTenantMembership.create({
-        data: {
-          id: memId,
-          user_id: SUPER_ADMIN_USER_ID,
-          tenant_id: PLATFORM_TENANT_SENTINEL_ID,
-          is_active: true,
-        },
-      });
-      await p.userTenantMembershipRole.create({
-        data: {
-          id: uuidv7(),
-          membership_id: memId,
-          role_id: SUPER_ADMIN_ROLE_ID,
-        },
-      });
-      await p.externalIdentity.create({
-        data: {
-          id: uuidv7(),
-          provider: 'cognito',
-          provider_subject: SUPER_ADMIN_COGNITO_SUB,
-          user_id: SUPER_ADMIN_USER_ID,
-          email_snapshot: 'sa@aramo.platform',
-        },
-      });
+    // The console's organization ports (the fake's facades, as bound in the module below).
+    let orgConsole: OrgPlatformConsole;
+    let orgCommands: OrgPlatformCommands;
+
+    /** org-service refuses the NEXT call of `method` with its envelope (the owner's rule is covered by its specs). */
+    function orgRefusesNext(
+      port: 'console' | 'commands',
+      method: string,
+      code: Parameters<typeof orgFakeRefusal>[0],
+      status: number,
+      details: Record<string, unknown> = {},
+    ): { mock: { calls: unknown[][] } } {
+      const target = (port === 'console' ? orgConsole : orgCommands) as unknown as Record<string, (...a: unknown[]) => Promise<unknown>>;
+      return vi.spyOn(target, method).mockRejectedValueOnce(orgFakeRefusal(code, `org-service refused (${String(code)})`, status, details));
     }
+
+    const callsOf = (method: string) => org.calls.filter((c) => (c.port === 'platformCommands' || c.port === 'platformConsole' || c.port === 'commands') && c.method === method);
+    const userByEmail = (email: string) => [...org.users.values()].find((u) => u.email.toLowerCase() === email.toLowerCase());
+    const tenantByName = (name: string) => [...org.tenants.values()].find((t) => t.name === name);
 
     beforeAll(async () => {
       container = await new PostgreSqlContainer(ARAMO_POSTGRES_TEST_IMAGE).start();
       const url = container.getConnectionUri();
 
-      const setup = new IdentityPrismaService(url);
-      await setup.$connect();
-      // Identity schema from the shared ordered helper (Workstream C), then the
-      // entitlement DDL this spec keeps hand-listed (it is a non-identity stack
-      // spread inline to keep the spec self-contained — see the const above).
-      const identityStatements = IDENTITY_MIGRATION_SQL_PATHS.flatMap((sqlPath) =>
-        splitDdl(readFileSync(sqlPath, 'utf8')),
-      );
-      for (const stmt of [...identityStatements, ...ENTITLEMENT_DDL_STATEMENTS, ...splitDdl(readFileSync(resolve(__dirname, '../../../..', ENTITLEMENT_PROVENANCE_MIGRATION), 'utf8'))]) {
+      const setup = new Client({ connectionString: url });
+      await setup.connect();
+      for (const stmt of [...ENTITLEMENT_DDL_STATEMENTS, ...splitDdl(readFileSync(resolve(__dirname, '../../../..', ENTITLEMENT_PROVENANCE_MIGRATION), 'utf8'))]) {
         const t = stmt.trim();
         if (t.length === 0) continue;
-        await setup.$executeRawUnsafe(t);
+        await setup.query(t);
       }
-      await setup.$disconnect();
+      await setup.end();
 
       const keys = generateTestKeyPair();
       privatePem = keys.privatePem;
@@ -411,25 +210,23 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       process.env['AUTH_COGNITO_TENANT_USER_POOL_ID'] = 'test-tenant-pool';
       process.env['AUTH_COGNITO_PLATFORM_USER_POOL_ID'] = 'test-platform-pool';
 
-      identityPrisma = new IdentityPrismaService(url);
-      await identityPrisma.$connect();
-      await insertMinimalSeed(identityPrisma);
+      // The sentinel platform tenant and its super_admin operator (Lead ruling 2 B1; IC-1 PR-3).
+      org.seedTenant({ tenant_id: PLATFORM_TENANT_SENTINEL_ID, name: 'Aramo Platform', status: 'ACTIVE' });
+      org.seedUser({ user_id: SUPER_ADMIN_USER_ID, tenant_id: PLATFORM_TENANT_SENTINEL_ID, email: 'sa@aramo.platform', display_name: 'Super Admin' });
+      org.seedMembership({ tenant_id: PLATFORM_TENANT_SENTINEL_ID, user_id: SUPER_ADMIN_USER_ID, role_keys: ['super_admin'] });
 
       module = await Test.createTestingModule({
         imports: [
           CommonModule,
           AuthModule,
           AuthorizationModule,
-          IdentityCoreModule,
           EntitlementModule,
         ],
         controllers: [PlatformController],
         providers: [
           PlatformInvitationService,
-          // ADR-0024 PR-4a-2 — stub the template-copy dep; this spec does not
-          // provision, so no PolicyStore/template is exercised.
-          // IC-3 PR-7 — the two ATS projections are SPIES so the Sign-only proof
-          // can assert they never run for a tenant without the ats capability.
+          // IC-3 PR-7 — the ATS projection is a SPY so the Sign-only proof can
+          // assert it never runs for a tenant without the ats capability.
           {
             provide: TenantPolicyProvisioningService,
             useValue: { publishDefaultLifecyclePackage: policyPublishSpy },
@@ -438,11 +235,16 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
           // HF-AUTH-1 — bind the MODE A resolver so the guard hydrates scopes.
           { provide: EFFECTIVE_AUTHORIZATION_RESOLVER, useValue: __authzResolver },
           { provide: APP_FILTER, useClass: AramoExceptionFilter },
+          // D-7(b) (LOCKED) R-3 + R-4 — the organization reads and writes are org-service's contracts, bound to
+          // the shared contract fake (the token scopes stay this spec's ConfigurableAuthzResolver).
+          ...platformOrgFakeProviders(org, { authorization: false }),
         ],
       })
         .overrideProvider(CognitoAdminService)
         .useValue(cognitoMock)
         .compile();
+      orgConsole = module.get<OrgPlatformConsole>(ORG_PLATFORM_CONSOLE);
+      orgCommands = module.get<OrgPlatformCommands>(ORG_PLATFORM_COMMANDS);
 
       app = module.createNestApplication();
       app.use(cookieParser());
@@ -450,12 +252,14 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         const mw = new RequestIdMiddleware();
         mw.use(req as never, _res as never, next);
       });
+      // The production request pipe (apps/platform-admin/src/main.ts): the DTO guards (D-AUTHZ-PLATFORM-INVITE-1's
+      // role_keys allow-list among them) refuse a body before the controller, so before any org-service call.
+      app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
       await app.init();
     }, 120_000);
 
     afterAll(async () => {
       await app.close();
-      await identityPrisma.$disconnect();
       await container.stop();
       for (const [k, v] of Object.entries(savedEnv)) {
         if (v === undefined) {
@@ -518,7 +322,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
     // -------------------------------------------------------------------
     // Proof 2 — Tenant provisioning + entitlement seed + Tenant-Owner invite.
     // -------------------------------------------------------------------
-    it('proof 2 — POST /platform/tenants provisions Tenant + entitlements + invites Tenant Owner', async () => {
+    it('proof 2 — POST /platform/tenants: org pre-check → Cognito → org provision (with the Cognito sub) → entitlements → owner-invite record', async () => {
       const token = await platformJwt();
       const res = await request(app.getHttpServer())
         .post('/platform/tenants')
@@ -539,49 +343,42 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         expect.objectContaining({ pool: 'tenant', email: 'owner@acme.corp' }),
       );
 
-      const tenantId = res.body.tenant_id;
-      const tenant = await identityPrisma.tenant.findUnique({
-        where: { id: tenantId },
+      const tenantId = res.body.tenant_id as string;
+      // org-service was asked to pre-check, then to provision with the minted Cognito sub.
+      expect(callsOf('provisionPrecheck').at(-1)?.args).toMatchObject({ name: 'Acme Corp', owner_email: 'owner@acme.corp', slug: null, kind: 'BUSINESS' });
+      expect(callsOf('provisionTenant').at(-1)?.args).toMatchObject({
+        name: 'Acme Corp',
+        owner_email: 'owner@acme.corp',
+        owner_display_name: 'Acme Owner',
+        provider_subject: cognitoStore.get('owner@acme.corp'),
+        kind: 'BUSINESS',
+        invitation_sent: true,
+        actor_user_id: SUPER_ADMIN_USER_ID,
       });
-      expect(tenant?.name).toBe('Acme Corp');
-      // Domain-Enforcement P1 — the owner's (business) domain is derived +
-      // persisted as the tenant's locked allowed_domain (real-graph proof).
-      expect(tenant?.allowed_domain).toBe('acme.corp');
-      const owner = await identityPrisma.user.findUnique({
-        where: { email: 'owner@acme.corp' },
-      });
-      expect(owner).not.toBeNull();
-      const ownerId = owner?.id;
-      expect(ownerId).toBeDefined();
-      if (ownerId === undefined) return;
-      const membership = await identityPrisma.userTenantMembership.findUnique({
-        where: {
-          user_id_tenant_id: { user_id: ownerId, tenant_id: tenantId },
-        },
-      });
-      expect(membership).not.toBeNull();
-      const invitationAudit =
-        await identityPrisma.identityAuditEvent.findFirst({
-          where: { event_type: 'identity.invitation.created', tenant_id: tenantId },
-        });
-      expect(invitationAudit).not.toBeNull();
+      expect(org.tenants.get(tenantId)?.name).toBe('Acme Corp');
+      expect(userByEmail('owner@acme.corp')?.user_id).toBe(res.body.owner_user_id);
+      const entitled = await module.get(EntitlementRepository).getCapabilities(tenantId);
+      expect([...entitled].sort()).toEqual(['ats', 'core', 'portal']);
+      // The first owner invite is recorded on the tenant (org-service's command).
+      expect(callsOf('recordOwnerInviteSent').at(-1)?.args).toMatchObject({ tenant_id: tenantId, owner_user_id: res.body.owner_user_id, reason: 'first_send' });
     });
 
-    // IC-2 PR-4 (F-4) — optional validated slug at console provisioning (real
-    // graph): supplied → normalized + persisted on Tenant.slug (UNIQUE); a
-    // reserved slug is refused at the single-source gate BEFORE Cognito; omitted
-    // → slug NULL (the pre-PR-4 shape). Never derived from the name.
-    it('IC-2 PR-4 (F-4) — POST /platform/tenants with a slug persists it normalized; a reserved slug → 400 reserved_slug, no tenant, no Cognito user', async () => {
+    // IC-2 PR-4 (F-4) — optional slug at console provisioning: forwarded to org-service's
+    // pre-check and provision (its gate normalizes it and refuses a reserved slug, owner
+    // coverage); a refusal is raised BEFORE Cognito; omitted → null.
+    it('IC-2 PR-4 (F-4) — POST /platform/tenants forwards the slug; org-service refusing it (400 reserved_slug) → no provision, no Cognito user', async () => {
       const token = await platformJwt();
       const ok = await request(app.getHttpServer())
         .post('/platform/tenants')
         .set('Authorization', `Bearer ${token}`)
-        .send({ name: 'Slugged Corp', owner_email: 'owner@slugged.corp', slug: 'Slugged-Corp' });
+        .send({ name: 'Slugged Corp', owner_email: 'owner@slugged.corp', slug: 'slugged-corp' });
       expect(ok.status).toBe(201);
-      const slugged = await identityPrisma.tenant.findUnique({ where: { id: ok.body.tenant_id } });
-      expect(slugged?.slug).toBe('slugged-corp');
+      expect(callsOf('provisionTenant').at(-1)?.args).toMatchObject({ name: 'Slugged Corp', slug: 'slugged-corp' });
+      expect(org.tenants.get(ok.body.tenant_id)?.slug).toBe('slugged-corp');
 
       const callsBefore = cognitoMock.adminCreateUser.mock.calls.length;
+      const provisionsBefore = callsOf('provisionTenant').length;
+      orgRefusesNext('console', 'provisionPrecheck', 'VALIDATION_ERROR', 400, { reason: 'reserved_slug', field: 'subdomain' });
       const reserved = await request(app.getHttpServer())
         .post('/platform/tenants')
         .set('Authorization', `Bearer ${token}`)
@@ -590,25 +387,25 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       expect(reserved.body.error.code).toBe('VALIDATION_ERROR');
       expect(reserved.body.error.details.reason).toBe('reserved_slug');
       expect(cognitoMock.adminCreateUser.mock.calls.length).toBe(callsBefore);
-      expect(await identityPrisma.tenant.findFirst({ where: { name: 'Reserved Corp' } })).toBeNull();
+      expect(callsOf('provisionTenant').length).toBe(provisionsBefore);
+      expect(tenantByName('Reserved Corp')).toBeUndefined();
 
       const noSlug = await request(app.getHttpServer())
         .post('/platform/tenants')
         .set('Authorization', `Bearer ${token}`)
         .send({ name: 'Unslugged Corp', owner_email: 'owner@unslugged.corp' });
       expect(noSlug.status).toBe(201);
-      const unslugged = await identityPrisma.tenant.findUnique({ where: { id: noSlug.body.tenant_id } });
-      expect(unslugged?.slug).toBeNull();
+      expect(callsOf('provisionTenant').at(-1)?.args).toMatchObject({ name: 'Unslugged Corp', slug: null });
+      expect(org.tenants.get(noSlug.body.tenant_id)?.slug).toBeNull();
     });
 
-    // Domain-Enforcement P1 — reject-personal at provision (real-graph proof
-    // of §2). A personal/free owner domain is rejected with a 4xx
-    // VALIDATION_ERROR (reason personal_email_not_allowed) and NO tenant /
-    // Cognito user is created — the pre-Cognito pre-check fires before
+    // Domain-Enforcement P1 — reject-personal at provision. The personal-domain rule is
+    // org-service's pre-check (owner coverage); platform-admin runs that pre-check BEFORE
     // AdminCreateUser, so no temp-password email goes to the personal address.
-    it('proof 7 — personal owner email (gmail) is rejected; no tenant, no Cognito', async () => {
+    it('proof 7 — org-service refusing a personal owner email (gmail) → 400 personal_email_not_allowed; no tenant, no Cognito', async () => {
       const token = await platformJwt();
       cognitoMock.adminCreateUser.mockClear();
+      orgRefusesNext('console', 'provisionPrecheck', 'VALIDATION_ERROR', 400, { reason: 'personal_email_not_allowed' });
       const res = await request(app.getHttpServer())
         .post('/platform/tenants')
         .set('Authorization', `Bearer ${token}`)
@@ -622,58 +419,48 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       expect(res.body.error.details?.reason).toBe('personal_email_not_allowed');
       // No Cognito side-effect (pre-check ran BEFORE AdminCreateUser).
       expect(cognitoMock.adminCreateUser).not.toHaveBeenCalled();
-      // No tenant row was created.
-      const leaked = await identityPrisma.tenant.findFirst({
-        where: { name: 'Personal Co' },
-      });
-      expect(leaked).toBeNull();
+      expect(tenantByName('Personal Co')).toBeUndefined();
     });
 
     // -------------------------------------------------------------------
     // Proof 4 — Tenant Owner first.
     // -------------------------------------------------------------------
-    it('proof 4 — provisioned tenant\'s first user holds the tenant_owner role', async () => {
+    it("proof 4 — the provisioned tenant's first user (org-service's answer) is the response's owner and holds tenant_owner", async () => {
       const token = await platformJwt();
       const res = await request(app.getHttpServer())
         .post('/platform/tenants')
         .set('Authorization', `Bearer ${token}`)
         .send({ name: 'Globex', owner_email: 'owner@globex.io' });
       expect(res.status).toBe(201);
-      const owner = await identityPrisma.user.findUnique({
-        where: { email: 'owner@globex.io' },
-      });
-      expect(owner).not.toBeNull();
-      const ownerId = owner?.id;
-      if (ownerId === undefined) return;
-      const memRole = await identityPrisma.userTenantMembershipRole.findFirst({
-        where: {
-          membership: { user_id: ownerId, tenant_id: res.body.tenant_id },
-          role_id: TENANT_OWNER_ROLE_ID,
-        },
-      });
-      expect(memRole).not.toBeNull();
+      const owner = userByEmail('owner@globex.io');
+      expect(owner?.user_id).toBe(res.body.owner_user_id);
+      expect(org.roleKeysOf(res.body.tenant_id, res.body.owner_user_id)).toContain('tenant_owner');
+      expect(org.ownerOf(res.body.tenant_id)).toBe(res.body.owner_user_id);
     });
 
     // -------------------------------------------------------------------
     // Proof 6 — Idempotency: same-name re-provision returns 409.
     // -------------------------------------------------------------------
-    it('proof 6 — re-provisioning the same tenant name returns 409 TENANT_ALREADY_EXISTS', async () => {
+    it('proof 6 — re-provisioning the same tenant name returns 409 TENANT_ALREADY_EXISTS (org-service pre-check), no Cognito call', async () => {
       const token = await platformJwt();
+      cognitoMock.adminCreateUser.mockClear();
       const res = await request(app.getHttpServer())
         .post('/platform/tenants')
         .set('Authorization', `Bearer ${token}`)
         .send({ name: 'Acme Corp', owner_email: 'other@acme.corp' });
       expect(res.status).toBe(409);
       expect(res.body?.error?.code).toBe('TENANT_ALREADY_EXISTS');
+      expect(cognitoMock.adminCreateUser).not.toHaveBeenCalled();
     });
 
     // -------------------------------------------------------------------
     // Proof 3 — Cognito-provisioning failure surfaces COGNITO_PROVISION_FAILED.
     // -------------------------------------------------------------------
-    it('proof 3 — Cognito AdminCreateUser failure surfaces COGNITO_PROVISION_FAILED 502', async () => {
+    it('proof 3 — Cognito AdminCreateUser failure surfaces COGNITO_PROVISION_FAILED 502; org-service is never asked to provision', async () => {
       cognitoMock.adminCreateUser.mockImplementationOnce(async () => {
         throw new Error('Cognito unavailable');
       });
+      const provisionsBefore = callsOf('provisionTenant').length;
       const token = await platformJwt();
       const res = await request(app.getHttpServer())
         .post('/platform/tenants')
@@ -681,17 +468,14 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         .send({ name: 'Fail Co', owner_email: 'will@fail.io' });
       expect(res.status).toBe(502);
       expect(res.body?.error?.code).toBe('COGNITO_PROVISION_FAILED');
-
-      const failTenant = await identityPrisma.tenant.findFirst({
-        where: { name: 'Fail Co' },
-      });
-      expect(failTenant).toBeNull();
+      expect(callsOf('provisionTenant').length).toBe(provisionsBefore);
+      expect(tenantByName('Fail Co')).toBeUndefined();
     });
 
     // IC-2 PR-5 — a platform operator cannot grant platform-operator authority
     // to a non-sentinel tenant membership: super_admin is refused at the DTO
-    // allow-list (400 VALIDATION_ERROR), no invite rows, no Cognito call.
-    it('IC-2 PR-5 — inviting super_admin INTO a non-sentinel tenant → 400, zero rows, zero Cognito calls', async () => {
+    // allow-list (400 VALIDATION_ERROR), no org-service call, no Cognito call.
+    it('IC-2 PR-5 — inviting super_admin INTO a non-sentinel tenant → 400, no org-service write, zero Cognito calls', async () => {
       const provToken = await platformJwt();
       const provRes = await request(app.getHttpServer())
         .post('/platform/tenants')
@@ -700,6 +484,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       expect(provRes.status).toBe(201);
       const tenantId = provRes.body.tenant_id;
       const callsBefore = cognitoMock.adminCreateUser.mock.calls.length;
+      const createsBefore = callsOf('createUser').length;
       const res = await request(app.getHttpServer())
         .post(`/platform/tenants/${tenantId}/invitations`)
         .set('Authorization', `Bearer ${provToken}`)
@@ -707,14 +492,14 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       expect(res.status).toBe(400);
       expect(res.body?.error?.code).toBe('VALIDATION_ERROR');
       expect(cognitoMock.adminCreateUser.mock.calls.length).toBe(callsBefore);
-      expect(await identityPrisma.user.findUnique({ where: { email: 'ops@nosuper.co' } })).toBeNull();
+      expect(callsOf('createUser').length).toBe(createsBefore);
+      expect(userByEmail('ops@nosuper.co')).toBeUndefined();
     });
 
-    // IC-3 PR-7 — product-neutral provisioning (real PG): Sign-only, ATS+Sign,
-    // one tenant + one owner identity, owner role per product set, no ATS
-    // projection for a tenant without ats, authorization baseline present.
-    // ROLES-1 PR-2 (§6) — the first owner of every new tenant: tenant_owner + tenant_admin.
-    it('IC-3 PR-7 — Sign-only provisioning ([esign]): tenant + tenant_owner + tenant_admin owner + [core, esign]; NO ATS projection; authz baseline exists', async () => {
+    // IC-3 PR-7 — product-neutral provisioning: Sign-only → [core, sign] asked of
+    // org-service and granted, no ATS projection. (The owner's tenant_owner +
+    // tenant_admin role set and the authorization baseline are org-service's.)
+    it('IC-3 PR-7 — Sign-only provisioning ([sign]): org-service provisions with [core, sign]; entitlements [core, sign]; NO ATS projection; tenant PROVISIONED', async () => {
       policyPublishSpy.mockClear();
       const token = await platformJwt();
       const res = await request(app.getHttpServer())
@@ -724,27 +509,18 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       expect(res.status).toBe(201);
       expect(res.body.capabilities).toEqual(['core', 'sign']);
       const tenantId = res.body.tenant_id as string;
+      expect(callsOf('provisionTenant').at(-1)?.args).toMatchObject({ name: 'SignOnly Corp', capabilities: ['core', 'sign'], kind: 'BUSINESS' });
       const entitled = await module.get(EntitlementRepository).getCapabilities(tenantId);
       expect([...entitled].sort()).toEqual(['core', 'sign']);
-      const owner = await identityPrisma.user.findUnique({ where: { email: 'owner@signonly.corp' } });
-      expect(owner?.tenant_id).toBe(tenantId);
-      const memRoles = await identityPrisma.userTenantMembershipRole.findMany({
-        where: { membership: { user_id: owner!.id, tenant_id: tenantId } },
-        include: { role: { select: { key: true } } },
-      });
-      expect(memRoles.map((r) => r.role.key).sort()).toEqual(['tenant_admin', 'tenant_owner']);
-      // authorization baseline for the owner in its one tenant
-      const baseline = await identityPrisma.authorizationVersion.findFirst({ where: { tenant_id: tenantId, principal_id: owner!.id } });
-      expect(baseline).not.toBeNull();
+      expect(userByEmail('owner@signonly.corp')?.tenant_id).toBe(tenantId);
       // NO ATS projection ran
       expect(policyPublishSpy).not.toHaveBeenCalled();
-      const tenant = await identityPrisma.tenant.findUnique({ where: { id: tenantId } });
-      expect(tenant?.status).toBe('PROVISIONED');
-      expect(tenant?.is_active).toBe(true);
+      expect(org.tenants.get(tenantId)?.status).toBe('PROVISIONED');
+      expect(org.tenants.get(tenantId)?.is_active).toBe(true);
     });
 
-    // IC-4 PR-9 — PERSONAL tenancy through the REAL console graph.
-    it('IC-4 PR-9 #1/#7/#10 — POST /platform/tenants kind PERSONAL + gmail owner → 201: Tenant PERSONAL, allowed_domain NULL, [core, esign], tenant_owner + tenant_admin owner, ONE membership, authz baseline, NO ATS projection, PROVISIONED', async () => {
+    // IC-4 PR-9 — PERSONAL tenancy through the console graph.
+    it('IC-4 PR-9 #1/#7/#10 — POST /platform/tenants kind PERSONAL + gmail owner → 201: org-service provisions kind PERSONAL with [core, sign]; entitlements [core, sign]; NO ATS projection; the list row surfaces the kind', async () => {
       policyPublishSpy.mockClear();
       cognitoMock.adminCreateUser.mockClear();
       const token = await platformJwt();
@@ -757,33 +533,25 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       expect(res.body.capabilities).toEqual(['core', 'sign']);
       expect(cognitoMock.adminCreateUser).toHaveBeenCalledWith(expect.objectContaining({ pool: 'tenant', email: 'jane.doe@gmail.com' }));
       const tenantId = res.body.tenant_id as string;
-      const tenant = await identityPrisma.tenant.findUnique({ where: { id: tenantId } });
-      expect(tenant?.kind).toBe('PERSONAL');
-      expect(tenant?.allowed_domain).toBeNull();
-      expect(tenant?.status).toBe('PROVISIONED');
-      expect(tenant?.is_active).toBe(true);
+      expect(callsOf('provisionPrecheck').at(-1)?.args).toMatchObject({ name: 'Jane Doe', kind: 'PERSONAL' });
+      expect(callsOf('provisionTenant').at(-1)?.args).toMatchObject({ name: 'Jane Doe', kind: 'PERSONAL', capabilities: ['core', 'sign'] });
+      expect(org.tenants.get(tenantId)?.kind).toBe('PERSONAL');
+      expect(org.tenants.get(tenantId)?.status).toBe('PROVISIONED');
       const entitled = await module.get(EntitlementRepository).getCapabilities(tenantId);
       expect([...entitled].sort()).toEqual(['core', 'sign']);
-      const owner = await identityPrisma.user.findUnique({ where: { email: 'jane.doe@gmail.com' } });
-      expect(owner?.tenant_id).toBe(tenantId);
-      const memberships = await identityPrisma.userTenantMembership.findMany({ where: { user_id: owner!.id } });
-      expect(memberships).toHaveLength(1);
-      const memRoles = await identityPrisma.userTenantMembershipRole.findMany({
-        where: { membership_id: memberships[0]!.id },
-        include: { role: { select: { key: true } } },
-      });
-      expect(memRoles.map((r) => r.role.key).sort()).toEqual(['tenant_admin', 'tenant_owner']);
-      expect(await identityPrisma.authorizationVersion.findFirst({ where: { tenant_id: tenantId, principal_id: owner!.id } })).not.toBeNull();
+      expect(org.memberships.filter((m) => m.user_id === res.body.owner_user_id)).toHaveLength(1);
       expect(policyPublishSpy).not.toHaveBeenCalled();
-      // The list row and the detail read surface the kind.
+      // The list row (org-service's estate read) surfaces the kind.
       const list = await request(app.getHttpServer()).get('/platform/tenants').set('Authorization', `Bearer ${await platformJwt()}`);
       expect(list.status).toBe(200);
       const row = (list.body.tenants as Array<{ id: string; kind: string }>).find((t) => t.id === tenantId);
       expect(row?.kind).toBe('PERSONAL');
     });
 
-    it('IC-4 PR-9 #4/#8 — PERSONAL with an ATS capability → 400 personal_tenant_capability_not_allowed BEFORE Cognito; unknown kind → 400 at the DTO; no tenant rows', async () => {
+    it('IC-4 PR-9 #4/#8 — PERSONAL with an ATS capability → 400 personal_tenant_capability_not_allowed BEFORE org-service and Cognito; unknown kind → 400 at the DTO; nothing provisioned', async () => {
       cognitoMock.adminCreateUser.mockClear();
+      const prechecksBefore = callsOf('provisionPrecheck').length;
+      const provisionsBefore = callsOf('provisionTenant').length;
       const token = await platformJwt();
       const ats = await request(app.getHttpServer())
         .post('/platform/tenants')
@@ -797,12 +565,16 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         .send({ name: 'Jane Kind', owner_email: 'jane.kind@gmail.com', kind: 'ENTERPRISE' });
       expect(bad.status).toBe(400);
       expect(cognitoMock.adminCreateUser).not.toHaveBeenCalled();
-      expect(await identityPrisma.tenant.findFirst({ where: { name: { in: ['Jane ATS', 'Jane Kind'] } } })).toBeNull();
+      expect(callsOf('provisionPrecheck').length).toBe(prechecksBefore);
+      expect(callsOf('provisionTenant').length).toBe(provisionsBefore);
+      expect(tenantByName('Jane ATS')).toBeUndefined();
+      expect(tenantByName('Jane Kind')).toBeUndefined();
     });
 
-    it('IC-4 PR-9 #3/#9 — a registered personal email cannot provision a second tenant (409 EMAIL_UNAVAILABLE before Cognito); BUSINESS still refuses a personal-provider owner (proof 7 unchanged)', async () => {
+    it('IC-4 PR-9 #3/#9 — org-service refusing a registered personal email (409 EMAIL_UNAVAILABLE, details {}) and a personal-provider BUSINESS owner (400) → re-raised before Cognito', async () => {
       cognitoMock.adminCreateUser.mockClear();
       const token = await platformJwt();
+      orgRefusesNext('console', 'provisionPrecheck', 'EMAIL_UNAVAILABLE', 409);
       const dup = await request(app.getHttpServer())
         .post('/platform/tenants')
         .set('Authorization', `Bearer ${token}`)
@@ -810,6 +582,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       expect(dup.status).toBe(409);
       expect(dup.body.error.code).toBe('EMAIL_UNAVAILABLE');
       expect(dup.body.error.details).toEqual({});
+      orgRefusesNext('console', 'provisionPrecheck', 'VALIDATION_ERROR', 400, { reason: 'personal_email_not_allowed' });
       const biz = await request(app.getHttpServer())
         .post('/platform/tenants')
         .set('Authorization', `Bearer ${token}`)
@@ -817,29 +590,11 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       expect(biz.status).toBe(400);
       expect(biz.body.error.details?.reason).toBe('personal_email_not_allowed');
       expect(cognitoMock.adminCreateUser).not.toHaveBeenCalled();
-      expect(await identityPrisma.tenant.count({ where: { name: { in: ['Jane Doe Again', 'Gmail Business'] } } })).toBe(0);
+      expect(tenantByName('Jane Doe Again')).toBeUndefined();
+      expect(tenantByName('Gmail Business')).toBeUndefined();
     });
 
-    it('IC-4 PR-9 #6 — the personal owner (tenant_owner + tenant_admin) adds a Sign product role through the governed role path; the same grant is refused for a tenant without esign (IC-3 PR-8)', async () => {
-      const identitySvc = module.get(IdentityService);
-      const owner = await identityPrisma.user.findUniqueOrThrow({ where: { email: 'jane.doe@gmail.com' } });
-      const membership = await identityPrisma.userTenantMembership.findFirstOrThrow({ where: { user_id: owner.id } });
-      await identitySvc.replaceMembershipRoles({
-        membership_id: membership.id, tenant_id: owner.tenant_id, role_keys: ['tenant_owner', 'tenant_admin', 'sign_admin'],
-        role_ids: [TENANT_OWNER_ROLE_ID, TENANT_ADMIN_ROLE_ID, ESIGN_ADMIN_ROLE_ID], request_id: 'rq-pr9-grant',
-      });
-      const keys = await identitySvc.findRoleKeysForMembership(membership.id);
-      expect(keys.sort()).toEqual(['sign_admin', 'tenant_admin', 'tenant_owner']);
-      // An ATS-only business tenant's owner cannot receive a Sign role.
-      const acme = await identityPrisma.user.findUniqueOrThrow({ where: { email: 'owner@acme.corp' } });
-      const acmeMembership = await identityPrisma.userTenantMembership.findFirstOrThrow({ where: { user_id: acme.id } });
-      await expect(identitySvc.replaceMembershipRoles({
-        membership_id: acmeMembership.id, tenant_id: acme.tenant_id, role_keys: ['tenant_owner', 'tenant_admin', 'sign_admin'],
-        role_ids: [TENANT_OWNER_ROLE_ID, TENANT_ADMIN_ROLE_ID, ESIGN_ADMIN_ROLE_ID], request_id: 'rq-pr9-grant-2',
-      })).rejects.toMatchObject({ code: 'VALIDATION_ERROR', context: { details: { reason: 'esign_role_not_entitled' } } });
-    });
-
-    it('IC-3 PR-7 — ATS + Sign provisioning: ONE tenant, ONE owner (tenant_owner + tenant_admin), all four entitlements, ATS projections run; ATS-only (proof 2) unchanged', async () => {
+    it('IC-3 PR-7 — ATS + Sign provisioning: ONE org-service provision with all four capabilities, all four entitlements, ATS projection runs; an email org-service already holds → 409 EMAIL_UNAVAILABLE', async () => {
       policyPublishSpy.mockClear();
       const token = await platformJwt();
       const res = await request(app.getHttpServer())
@@ -849,29 +604,27 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       expect(res.status).toBe(201);
       expect(res.body.capabilities).toEqual(['core', 'ats', 'portal', 'sign']);
       const tenantId = res.body.tenant_id as string;
-      const owners = await identityPrisma.user.findMany({ where: { email: 'owner@both.corp' } });
-      expect(owners).toHaveLength(1);
-      const memRoles = await identityPrisma.userTenantMembershipRole.findMany({
-        where: { membership: { user_id: owners[0]!.id, tenant_id: tenantId } },
-        include: { role: { select: { key: true } } },
-      });
-      expect(memRoles.map((r) => r.role.key).sort()).toEqual(['tenant_admin', 'tenant_owner']);
+      expect(callsOf('provisionTenant').filter((c) => (c.args as { name: string }).name === 'Both Corp')).toHaveLength(1);
+      expect([...org.users.values()].filter((u) => u.email === 'owner@both.corp')).toHaveLength(1);
+      const entitled = await module.get(EntitlementRepository).getCapabilities(tenantId);
+      expect([...entitled].sort()).toEqual(['ats', 'core', 'portal', 'sign']);
       expect(policyPublishSpy).toHaveBeenCalledWith(tenantId);
-      // DOC-TEMPLATE-LIB-1 T-3 (§5.3) — no RTR template copy any more: the new tenant has
-      // no documents rows and resolves to the Aramo RTR default.
-      // cross-tenant email collision still refused for the Sign-only owner's email
+      // DOC-TEMPLATE-LIB-1 T-3 (§5.3) — no RTR template copy any more.
+      // cross-tenant email collision still refused for the Sign-only owner's email (org-service's one-User rule)
+      const precheck = orgRefusesNext('console', 'provisionPrecheck', 'EMAIL_UNAVAILABLE', 409);
       const dup = await request(app.getHttpServer())
         .post('/platform/tenants')
         .set('Authorization', `Bearer ${token}`)
         .send({ name: 'Dup Corp', owner_email: 'owner@signonly.corp', capabilities: ['sign'] });
       expect(dup.status).toBe(409);
       expect(dup.body?.error?.code).toBe('EMAIL_UNAVAILABLE');
+      expect(precheck.mock.calls.at(-1)?.[0]).toMatchObject({ owner_email: 'owner@signonly.corp' });
     });
 
     // -------------------------------------------------------------------
-    // Proof 5 — Multi-role invite uses the staffing catalog.
+    // Proof 5 — Multi-role invite.
     // -------------------------------------------------------------------
-    it('proof 5 — invite with multiple role_keys assigns each via the staffing catalog', async () => {
+    it('proof 5 — invite with multiple role_keys asks org-service to create the user with each role', async () => {
       const provToken = await platformJwt();
       const provRes = await request(app.getHttpServer())
         .post('/platform/tenants')
@@ -888,45 +641,27 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
           role_keys: ['recruiter', 'account_manager'],
         });
       expect(res.status).toBe(201);
-
-      const invitee = await identityPrisma.user.findUnique({
-        where: { email: 'multi@multi.co' },
+      expect(callsOf('invitePrecheck').at(-1)?.args).toMatchObject({ tenant_id: tenantId, email: 'multi@multi.co', role_keys: ['recruiter', 'account_manager'] });
+      expect(callsOf('createUser').at(-1)?.args).toMatchObject({
+        tenant_id: tenantId,
+        email: 'multi@multi.co',
+        role_keys: ['recruiter', 'account_manager'],
+        pool: 'tenant',
+        provider_subject: cognitoStore.get('multi@multi.co'),
       });
-      const inviteeId = invitee?.id;
-      expect(inviteeId).toBeDefined();
-      if (inviteeId === undefined) return;
-      const membership = await identityPrisma.userTenantMembership.findUnique({
-        where: {
-          user_id_tenant_id: { user_id: inviteeId, tenant_id: tenantId },
-        },
-        include: { role_assignments: { include: { role: true } } },
-      });
-      const roleKeys = membership?.role_assignments
-        .map((a) => a.role.key)
-        .sort() ?? [];
-      expect(roleKeys).toEqual(['account_manager', 'recruiter']);
+      const invitee = userByEmail('multi@multi.co');
+      expect(invitee?.user_id).toBe(res.body.user_id);
+      expect(org.roleKeysOf(tenantId, res.body.user_id)).toEqual(['account_manager', 'recruiter']);
     });
 
     // -------------------------------------------------------------------
-    // D-AUTHZ-PLATFORM-INVITE-1 — the EXPLOIT-REJECTED PROOF (load-bearing).
-    //
-    // The defect: PlatformInvitationService.inviteUserIntoTenant wrote
-    // membership-roles via 3 IdentityService methods WITHOUT running the
-    // RoleBundleValidator — a super_admin could persist an invertible
-    // scope union via POST /platform/tenants/:tenant_id/invitations.
-    //
-    // The fix (in-service, §2 ruling): assertUnionNonInvertible moved
-    // INTO IdentityService's 3 write methods — safe-by-construction.
-    //
-    // The proof: a super_admin POSTs role_keys=['recruiter','finance']
-    // (recruiter holds view:pay, finance holds view:spread:amount, per the
-    // seed above; their union IS invertible — the D5 leak). The response
-    // must be 400 VALIDATION_ERROR with details.reason='invertible_role_
-    // union' AND zero rows must have persisted in either the membership
-    // or membership-role tables for the invitee email.
+    // D-AUTHZ-PLATFORM-INVITE-1 — the invertible-bundle refusal. The D5 rule (a union
+    // of recruiter view:pay + finance view:spread:amount is invertible) is enforced
+    // inside org-service's users/create command (owner coverage). platform-admin's half:
+    // the refusal is re-raised unchanged, and the Cognito identity this operation minted
+    // is compensated (no Cognito user retained, nothing persisted).
     // -------------------------------------------------------------------
-    it('D-AUTHZ-PLATFORM-INVITE-1 — invertible bundle on platform invite → 400, ZERO rows persisted, no Cognito user retained', async () => {
-      // Provision a fresh tenant to receive the (rejected) invite.
+    it('D-AUTHZ-PLATFORM-INVITE-1 — org-service refusing the invertible bundle → 400 invertible_role_union, nothing persisted, the minted Cognito user removed', async () => {
       const provToken = await platformJwt();
       const provRes = await request(app.getHttpServer())
         .post('/platform/tenants')
@@ -935,17 +670,11 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       expect(provRes.status).toBe(201);
       const tenantId = provRes.body.tenant_id;
 
-      // Snapshot row counts BEFORE the rejected invite.
       const exploitEmail = 'exploit@victim.io';
-      const membershipsBefore =
-        await identityPrisma.userTenantMembership.count({
-          where: { tenant_id: tenantId },
-        });
-      const membershipRolesBefore =
-        await identityPrisma.userTenantMembershipRole.count();
+      const membershipsBefore = org.memberships.filter((m) => m.tenant_id === tenantId).length;
+      cognitoMock.adminDeleteUser.mockClear();
+      orgRefusesNext('commands', 'createUser', 'VALIDATION_ERROR', 400, { reason: 'invertible_role_union' });
 
-      // THE EXPLOIT — a super_admin attempts to grant an invertible union
-      // (recruiter + finance = view:pay + view:spread:amount = D5 leak).
       const res = await request(app.getHttpServer())
         .post(`/platform/tenants/${tenantId}/invitations`)
         .set('Authorization', `Bearer ${provToken}`)
@@ -954,38 +683,19 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
           role_keys: ['recruiter', 'finance'],
         });
 
-      // THE LOAD-BEARING ASSERTION — the in-service validator rejects.
       expect(res.status).toBe(400);
       expect(res.body?.error?.code).toBe('VALIDATION_ERROR');
       expect(res.body?.error?.details?.reason).toBe('invertible_role_union');
-
-      // The invertible union NEVER persisted. The Cognito user MAY have
-      // been created (in-service trade — validator fires AFTER Cognito on
-      // the greenfield branch), but the identity-tx never committed and
-      // the Cognito-rollback compensation fires. Either way, neither the
-      // membership nor any membership-role rows exist for the invitee.
-      const membershipsAfter =
-        await identityPrisma.userTenantMembership.count({
-          where: { tenant_id: tenantId },
-        });
-      const membershipRolesAfter =
-        await identityPrisma.userTenantMembershipRole.count();
-      // Pre = the just-provisioned owner's membership. Post must equal Pre.
-      expect(membershipsAfter).toBe(membershipsBefore);
-      expect(membershipRolesAfter).toBe(membershipRolesBefore);
-
-      // No User row in identity for the exploit email — the identity-tx
-      // never committed.
-      const invitee = await identityPrisma.user.findUnique({
-        where: { email: exploitEmail },
-      });
-      expect(invitee).toBeNull();
+      expect(org.memberships.filter((m) => m.tenant_id === tenantId).length).toBe(membershipsBefore);
+      expect(userByEmail(exploitEmail)).toBeUndefined();
+      // The Cognito-rollback compensation removed the identity this operation minted.
+      expect(cognitoMock.adminDeleteUser).toHaveBeenCalledWith(expect.objectContaining({ pool: 'tenant', email: exploitEmail }));
+      expect(cognitoStore.has(exploitEmail)).toBe(false);
     });
 
     // The defense-in-depth DTO guard — an unknown role_key is rejected at
-    // the DTO BEFORE the IdentityService.resolveRoleIdsByKeys DB roundtrip
-    // (which would have caught it as a second layer).
-    it('D-AUTHZ-PLATFORM-INVITE-1 — unknown role_key rejected at the DTO (defense-in-depth, before any DB call)', async () => {
+    // the DTO BEFORE any org-service call.
+    it('D-AUTHZ-PLATFORM-INVITE-1 — unknown role_key rejected at the DTO (defense-in-depth, before any org-service call)', async () => {
       const provToken = await platformJwt();
       const provRes = await request(app.getHttpServer())
         .post('/platform/tenants')
@@ -993,6 +703,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         .send({ name: 'DtoGuard Co', owner_email: 'owner@dto.guard' });
       expect(provRes.status).toBe(201);
       const tenantId = provRes.body.tenant_id;
+      const prechecksBefore = callsOf('invitePrecheck').length;
 
       const res = await request(app.getHttpServer())
         .post(`/platform/tenants/${tenantId}/invitations`)
@@ -1004,15 +715,11 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       // class-validator's @IsIn surfaces a 400 VALIDATION_ERROR.
       expect(res.status).toBe(400);
       expect(res.body?.error?.code).toBe('VALIDATION_ERROR');
+      expect(callsOf('invitePrecheck').length).toBe(prechecksBefore);
     });
 
-    // The safe see-all bypass — the in-service validator exempts
-    // see-all-tier roles (tenant_admin / tenant_owner / super_admin /
-    // auditor_with_financials). The two safe platform routes
-    // (provisionTenant + invitePlatformAdmin) hard-fix to see-all roles
-    // and must keep succeeding. Proof 2 (above) covers provisionTenant;
-    // here we cover invitePlatformAdmin's safety.
-    it('D-AUTHZ-PLATFORM-INVITE-1 — invitePlatformAdmin (super_admin, see-all-tier) still succeeds (bypass)', async () => {
+    // invitePlatformAdmin hard-fixes the see-all super_admin role at the sentinel tenant.
+    it('D-AUTHZ-PLATFORM-INVITE-1 — invitePlatformAdmin (super_admin, see-all-tier) succeeds: org-service creates the user at the sentinel (platform pool)', async () => {
       const provToken = await platformJwt();
       const res = await request(app.getHttpServer())
         .post('/platform/admins/invitations')
@@ -1020,20 +727,23 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         // PLATFORM-UX-1 B-1c — an allowed operator domain (default aramo.ai).
         .send({ email: 'new-platform-admin@aramo.ai' });
       expect(res.status).toBe(201);
-      // The new admin's membership is at the sentinel platform tenant.
-      const admin = await identityPrisma.user.findUnique({
-        where: { email: 'new-platform-admin@aramo.ai' },
+      expect(callsOf('createUser').at(-1)?.args).toMatchObject({
+        tenant_id: PLATFORM_TENANT_SENTINEL_ID,
+        email: 'new-platform-admin@aramo.ai',
+        role_keys: ['super_admin'],
+        pool: 'platform',
       });
-      expect(admin).not.toBeNull();
+      expect(userByEmail('new-platform-admin@aramo.ai')?.tenant_id).toBe(PLATFORM_TENANT_SENTINEL_ID);
     });
 
     // PLATFORM-UX-1 B-1c (directive R-8) — the platform-admin invite refuses a
     // domain outside PLATFORM_ADMIN_EMAIL_DOMAINS (default aramo.ai) with 400
     // VALIDATION_ERROR reason platform_admin_domain_not_allowed, and writes
-    // nothing (no user row, no Cognito call).
+    // nothing (no org-service call, no Cognito call).
     it('PLATFORM-UX-1 B-1c — invitePlatformAdmin refuses a non-allowed email domain (400, no side effect)', async () => {
       const provToken = await platformJwt();
       cognitoMock.adminCreateUser.mockClear();
+      const prechecksBefore = callsOf('invitePrecheck').length;
       const res = await request(app.getHttpServer())
         .post('/platform/admins/invitations')
         .set('Authorization', `Bearer ${provToken}`)
@@ -1042,22 +752,19 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       expect(res.body?.error?.code).toBe('VALIDATION_ERROR');
       expect(res.body?.error?.details?.reason).toBe('platform_admin_domain_not_allowed');
       expect(cognitoMock.adminCreateUser).not.toHaveBeenCalled();
-      expect(
-        await identityPrisma.user.findUnique({ where: { email: 'outsider@example.com' } }),
-      ).toBeNull();
+      expect(callsOf('invitePrecheck').length).toBe(prechecksBefore);
+      expect(userByEmail('outsider@example.com')).toBeUndefined();
     });
 
     // -------------------------------------------------------------------
     // IC-1 PR-1 — D-AUTHZ-PLATFORM-INVITE-1 Amendment A1 (one User, one
-    // tenant) at the HTTP surface, real Postgres, mocked Cognito.
+    // tenant) at the HTTP surface, mocked Cognito.
     // -------------------------------------------------------------------
-    async function snapshotCounts(): Promise<Record<string, number>> {
+    function snapshotCounts(): Record<string, number> {
       return {
-        users: await identityPrisma.user.count(),
-        memberships: await identityPrisma.userTenantMembership.count(),
-        external_identities: await identityPrisma.externalIdentity.count(),
-        invitations: await identityPrisma.invitation.count(),
-        tenants: await identityPrisma.tenant.count(),
+        users: org.users.size,
+        memberships: org.memberships.length,
+        tenants: org.tenants.size,
       };
     }
 
@@ -1067,7 +774,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       cognitoMock.adminDeleteUser.mockClear();
     }
 
-    it('IC-1 PR-1 — inviting an email owned by ANOTHER tenant → 409 EMAIL_UNAVAILABLE, details {}, no ownership detail, ZERO rows, ZERO Cognito calls, audit reason retained (former membership_added RETIRED)', async () => {
+    it('IC-1 PR-1 — inviting an email owned by ANOTHER tenant → org-service classifies other_tenant and refuses (409 EMAIL_UNAVAILABLE, details {}), no ownership detail, ZERO rows, ZERO Cognito calls', async () => {
       const provToken = await platformJwt();
       const alpha = await request(app.getHttpServer())
         .post('/platform/tenants')
@@ -1083,8 +790,10 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       expect(beta.status).toBe(201);
       const betaTenantId: string = beta.body.tenant_id;
 
-      const before = await snapshotCounts();
+      const before = snapshotCounts();
       clearCognitoCalls();
+      // org-service's governed cross-tenant refusal (its audit row, the reason it keeps, is owner coverage).
+      const reject = orgRefusesNext('commands', 'rejectCrossTenantInvitation', 'EMAIL_UNAVAILABLE', 409);
 
       // Mixed case on purpose — the probe must normalize before the lookup.
       const res = await request(app.getHttpServer())
@@ -1103,60 +812,22 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       expect(serialized).not.toContain('Alpha Co');
       expect(serialized).not.toContain('recruiter');
 
-      // Nothing persisted — no User, membership, ExternalIdentity, Invitation
-      // or Tenant row changed; the owner still has exactly ONE membership.
-      expect(await snapshotCounts()).toEqual(before);
-      expect(
-        await identityPrisma.userTenantMembership.count({
-          where: { user_id: alphaOwnerUserId },
-        }),
-      ).toBe(1);
-      expect(
-        await identityPrisma.userTenantMembership.findUnique({
-          where: {
-            user_id_tenant_id: { user_id: alphaOwnerUserId, tenant_id: betaTenantId },
-          },
-        }),
-      ).toBeNull();
+      // The normalized email was classified, then refused for the ATTEMPTED tenant, as the operator.
+      expect(callsOf('invitePrecheck').at(-1)?.args).toMatchObject({ tenant_id: betaTenantId, email: 'owner@alpha.co' });
+      expect(reject.mock.calls.at(-1)?.[0]).toMatchObject({ tenant_id: betaTenantId, email: 'owner@alpha.co', actor_user_id: SUPER_ADMIN_USER_ID });
+
+      // Nothing persisted; the owner still has exactly ONE membership.
+      expect(snapshotCounts()).toEqual(before);
+      expect(org.memberships.filter((m) => m.user_id === alphaOwnerUserId)).toHaveLength(1);
+      expect(org.memberships.find((m) => m.user_id === alphaOwnerUserId && m.tenant_id === betaTenantId)).toBeUndefined();
 
       // No Cognito side effect of any kind (no probe, no create, no delete).
       expect(cognitoMock.adminGetUser).not.toHaveBeenCalled();
       expect(cognitoMock.adminCreateUser).not.toHaveBeenCalled();
       expect(cognitoMock.adminDeleteUser).not.toHaveBeenCalled();
-
-      // The internal audit entry, scoped to the ATTEMPTED target tenant,
-      // retains the actual reason + caller; never the email.
-      const audit = await identityPrisma.identityAuditEvent.findMany({
-        where: {
-          tenant_id: betaTenantId,
-          event_type: 'identity.invitation.rejected_cross_tenant',
-        },
-      });
-      expect(audit).toHaveLength(1);
-      expect(audit[0]?.actor_id).toBe(SUPER_ADMIN_USER_ID);
-      // Gate-5 G5-08 — no foreign-tenant identifier anywhere in the stored row.
-      expect(audit[0]?.subject_id).toBe(betaTenantId);
-      expect(audit[0]?.event_payload).toEqual({
-        reason: 'existing_user_owned_by_other_tenant',
-        tier: 'platform',
-        attempted_tenant_id: betaTenantId,
-        request_id: expect.any(String),
-      });
-      const storedRow = JSON.stringify(audit[0]);
-      expect(storedRow).not.toContain(alphaOwnerUserId);
-      expect(storedRow).not.toContain(alphaTenantId);
-      expect(storedRow).not.toContain('owner@alpha.co');
-      expect(
-        await identityPrisma.identityAuditEvent.count({
-          where: {
-            tenant_id: alphaTenantId,
-            event_type: 'identity.invitation.rejected_cross_tenant',
-          },
-        }),
-      ).toBe(0);
     });
 
-    it('IC-1 PR-1 — Cognito-absent / identity-present in the SAME tenant → preserved 409 INVITATION_ALREADY_EXISTS (same roles) / roles_updated (different roles); NEVER AdminCreateUser', async () => {
+    it('IC-1 PR-1 — Cognito-absent / identity-present in the SAME tenant → preserved 409 INVITATION_ALREADY_EXISTS (same roles) / roles_updated through roles/replace (different roles); NEVER AdminCreateUser', async () => {
       const provToken = await platformJwt();
       const prov = await request(app.getHttpServer())
         .post('/platform/tenants')
@@ -1165,26 +836,12 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       expect(prov.status).toBe(201);
       const tenantId: string = prov.body.tenant_id;
 
-      // Simulate a tenant-tier (Pattern-2, no-sub) invitee: User + INVITED
-      // membership + recruiter role, NO ExternalIdentity, NO Cognito user.
+      // A tenant-tier (Pattern-2, no-sub) invitee: User + INVITED membership +
+      // recruiter role in org-service, NO Cognito user.
       const noSubUserId = uuidv7();
-      const noSubMembershipId = uuidv7();
-      await identityPrisma.user.create({
-        data: { id: noSubUserId, email: 'nosub@nosub.co', display_name: 'No Sub', is_active: true, tenant_id: tenantId },
-      });
-      await identityPrisma.userTenantMembership.create({
-        data: {
-          id: noSubMembershipId,
-          user_id: noSubUserId,
-          tenant_id: tenantId,
-          is_active: true,
-          invite_status: 'INVITED',
-        },
-      });
-      await identityPrisma.userTenantMembershipRole.create({
-        data: { id: uuidv7(), membership_id: noSubMembershipId, role_id: RECRUITER_ROLE_ID },
-      });
-      const before = await snapshotCounts();
+      org.seedUser({ user_id: noSubUserId, tenant_id: tenantId, email: 'nosub@nosub.co', display_name: 'No Sub' });
+      const noSubMembership = org.seedMembership({ tenant_id: tenantId, user_id: noSubUserId, role_keys: ['recruiter'], invite_status: 'INVITED' });
+      const before = snapshotCounts();
       clearCognitoCalls();
 
       // Same role set → the preserved same-tenant 409 (never EMAIL_UNAVAILABLE).
@@ -1195,31 +852,34 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       expect(same.status).toBe(409);
       expect(same.body?.error?.code).toBe('INVITATION_ALREADY_EXISTS');
 
-      // Different role set → the preserved reconcile (roles_updated).
+      // Different role set → the preserved reconcile (roles_updated) through org-service roles/replace.
       const diff = await request(app.getHttpServer())
         .post(`/platform/tenants/${tenantId}/invitations`)
         .set('Authorization', `Bearer ${provToken}`)
         .send({ email: 'nosub@nosub.co', role_keys: ['recruiter', 'account_manager'] });
       expect(diff.status).toBe(201);
       expect(diff.body?.status).toBe('roles_updated');
-      expect(diff.body?.membership_id).toBe(noSubMembershipId);
+      expect(diff.body?.membership_id).toBe(noSubMembership.membership_id);
+      expect(callsOf('replaceRoles').at(-1)?.args).toMatchObject({
+        caller: 'platform',
+        tenant_id: tenantId,
+        user_id: noSubUserId,
+        role_keys: ['recruiter', 'account_manager'],
+        actor: { actor_type: 'user', actor_id: SUPER_ADMIN_USER_ID },
+      });
 
-      // Pre-IC-1 this state fell through to AdminCreateUser + a P2002 500 +
-      // AdminDeleteUser. Now: no Cognito call on either branch, no new rows.
+      // No Cognito call on either branch, no new rows, no cross-tenant refusal.
       expect(cognitoMock.adminCreateUser).not.toHaveBeenCalled();
       expect(cognitoMock.adminDeleteUser).not.toHaveBeenCalled();
-      expect(await snapshotCounts()).toEqual(before);
-      expect(
-        await identityPrisma.identityAuditEvent.count({
-          where: { tenant_id: tenantId, event_type: 'identity.invitation.rejected_cross_tenant' },
-        }),
-      ).toBe(0);
+      expect(snapshotCounts()).toEqual(before);
+      expect(callsOf('rejectCrossTenantInvitation').filter((c) => (c.args as { tenant_id: string }).tenant_id === tenantId)).toHaveLength(0);
     });
 
-    it('IC-1 PR-1 — provisioning a tenant whose owner email is already registered → 409 EMAIL_UNAVAILABLE (details {}) BEFORE Cognito; no tenant created', async () => {
+    it('IC-1 PR-1 — provisioning a tenant whose owner email org-service already holds → 409 EMAIL_UNAVAILABLE (details {}) BEFORE Cognito; no tenant created', async () => {
       const provToken = await platformJwt();
-      const before = await snapshotCounts();
+      const before = snapshotCounts();
       clearCognitoCalls();
+      orgRefusesNext('console', 'provisionPrecheck', 'EMAIL_UNAVAILABLE', 409);
       const res = await request(app.getHttpServer())
         .post('/platform/tenants')
         .set('Authorization', `Bearer ${provToken}`)
@@ -1227,28 +887,22 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       expect(res.status).toBe(409);
       expect(res.body?.error?.code).toBe('EMAIL_UNAVAILABLE');
       expect(res.body?.error?.details).toEqual({});
-      expect(await snapshotCounts()).toEqual(before);
-      expect(
-        await identityPrisma.tenant.findFirst({ where: { name: 'Gamma Co' } }),
-      ).toBeNull();
+      expect(snapshotCounts()).toEqual(before);
+      expect(tenantByName('Gamma Co')).toBeUndefined();
       expect(cognitoMock.adminCreateUser).not.toHaveBeenCalled();
       expect(cognitoMock.adminDeleteUser).not.toHaveBeenCalled();
     });
 
     // -------------------------------------------------------------------
     // IC-1 PR-1 Gate-5 FIX_NOW-2 — Cognito compensation isolation under a
-    // concurrent-registration race (real Postgres, real unique index, mocked
-    // Cognito store). The race is reproduced by making the identity pre-checks
-    // MISS once each (the platform-service classification and the in-service
-    // guard), so the insert hits the real User.email unique index.
+    // concurrent-registration race. The race: org-service's invite pre-check
+    // answers "unregistered" (the email registers concurrently), then its
+    // users/create command refuses the now-taken email (409 EMAIL_UNAVAILABLE —
+    // org-service's unique-email rule, owner coverage).
     // -------------------------------------------------------------------
-    async function forceRaceOnNextInvite(): Promise<() => void> {
-      const repo = module.get(IdentityRepository);
-      const spy = vi
-        .spyOn(repo, 'findUserByEmail')
-        .mockResolvedValueOnce(null)
-        .mockResolvedValueOnce(null);
-      return () => spy.mockRestore();
+    function forceRaceOnNextInvite(tenant_id: string): { mock: { calls: unknown[][] } } {
+      vi.spyOn(orgConsole, 'invitePrecheck').mockResolvedValueOnce({ tenant_id, ownership: 'unregistered', user_id: null, membership_id: null, same_role_set: null });
+      return orgRefusesNext('commands', 'createUser', 'EMAIL_UNAVAILABLE', 409);
     }
 
     it('FIX_NOW-2 (drift branch) — a lost race against a PRE-EXISTING Cognito identity never deletes it: 409 EMAIL_UNAVAILABLE, AdminCreateUser/AdminDeleteUser not called, identity intact', async () => {
@@ -1265,29 +919,25 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       expect(beta.status).toBe(201);
       const subBefore = cognitoStore.get('owner@racealpha.co');
       expect(subBefore).toBeDefined();
-      const before = await snapshotCounts();
+      const before = snapshotCounts();
       clearCognitoCalls();
 
-      const restore = await forceRaceOnNextInvite();
-      try {
-        // Pre-checks miss → identity "absent" → Cognito has the user → the
-        // drift branch mirrors against the EXISTING sub → the real unique
-        // index refuses the insert → governed 409. No compensation runs on
-        // the drift branch, and the established Cognito identity survives.
-        const res = await request(app.getHttpServer())
-          .post(`/platform/tenants/${beta.body.tenant_id}/invitations`)
-          .set('Authorization', `Bearer ${provToken}`)
-          .send({ email: 'owner@racealpha.co', role_keys: ['recruiter'] });
-        expect(res.status).toBe(409);
-        expect(res.body?.error?.code).toBe('EMAIL_UNAVAILABLE');
-        expect(res.body?.error?.details).toEqual({});
-      } finally {
-        restore();
-      }
+      // Pre-check misses → Cognito has the user → the drift branch mirrors
+      // against the EXISTING sub → org-service refuses → governed 409. No
+      // compensation runs on the drift branch; the Cognito identity survives.
+      const createUser = forceRaceOnNextInvite(beta.body.tenant_id);
+      const res = await request(app.getHttpServer())
+        .post(`/platform/tenants/${beta.body.tenant_id}/invitations`)
+        .set('Authorization', `Bearer ${provToken}`)
+        .send({ email: 'owner@racealpha.co', role_keys: ['recruiter'] });
+      expect(res.status).toBe(409);
+      expect(res.body?.error?.code).toBe('EMAIL_UNAVAILABLE');
+      expect(res.body?.error?.details).toEqual({});
+      expect(createUser.mock.calls.at(-1)?.[0]).toMatchObject({ email: 'owner@racealpha.co', provider_subject: subBefore });
       expect(cognitoMock.adminCreateUser).not.toHaveBeenCalled();
       expect(cognitoMock.adminDeleteUser).not.toHaveBeenCalled();
       expect(cognitoStore.get('owner@racealpha.co')).toBe(subBefore);
-      expect(await snapshotCounts()).toEqual(before);
+      expect(snapshotCounts()).toEqual(before);
     });
 
     it('FIX_NOW-2 (greenfield branch) — a lost race compensates ONLY the Cognito identity this operation created; the established identity of the email owner (no Cognito) is unaffected', async () => {
@@ -1298,61 +948,37 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         .send({ name: 'Race Gamma Co', owner_email: 'owner@racegamma.co' });
       expect(prov.status).toBe(201);
       const tenantId: string = prov.body.tenant_id;
-      // A tenant-tier (no-sub) user owned by ANOTHER tenant: identity.User +
-      // membership elsewhere, NO Cognito identity at all.
+      // A tenant-tier (no-sub) user owned by ANOTHER tenant in org-service, NO Cognito identity at all.
       const ownedUserId = uuidv7();
-      await identityPrisma.user.create({
-        data: { id: ownedUserId, email: 'nosub@racegamma.co', display_name: 'No Sub', is_active: true, tenant_id: PLATFORM_TENANT_SENTINEL_ID },
-      });
-      await identityPrisma.userTenantMembership.create({
-        data: {
-          id: uuidv7(),
-          user_id: ownedUserId,
-          tenant_id: PLATFORM_TENANT_SENTINEL_ID,
-          is_active: true,
-          invite_status: 'INVITED',
-        },
-      });
-      const before = await snapshotCounts();
+      org.seedUser({ user_id: ownedUserId, tenant_id: PLATFORM_TENANT_SENTINEL_ID, email: 'nosub@racegamma.co', display_name: 'No Sub' });
+      org.seedMembership({ tenant_id: PLATFORM_TENANT_SENTINEL_ID, user_id: ownedUserId, invite_status: 'INVITED' });
+      const before = snapshotCounts();
       clearCognitoCalls();
       expect(cognitoStore.has('nosub@racegamma.co')).toBe(false);
 
-      const restore = await forceRaceOnNextInvite();
-      try {
-        // Pre-checks miss → Cognito absent → GREENFIELD: AdminCreateUser mints
-        // a sub for this operation → the real unique index refuses the mirror
-        // → governed 409 → compensation deletes exactly the identity it minted.
-        const res = await request(app.getHttpServer())
-          .post(`/platform/tenants/${tenantId}/invitations`)
-          .set('Authorization', `Bearer ${provToken}`)
-          .send({ email: 'nosub@racegamma.co', role_keys: ['recruiter'] });
-        expect(res.status).toBe(409);
-        expect(res.body?.error?.code).toBe('EMAIL_UNAVAILABLE');
-        expect(res.body?.error?.details).toEqual({});
-      } finally {
-        restore();
-      }
+      // Pre-check misses → Cognito absent → GREENFIELD: AdminCreateUser mints
+      // a sub for this operation → org-service refuses the user → governed 409
+      // → compensation deletes exactly the identity it minted.
+      forceRaceOnNextInvite(tenantId);
+      const res = await request(app.getHttpServer())
+        .post(`/platform/tenants/${tenantId}/invitations`)
+        .set('Authorization', `Bearer ${provToken}`)
+        .send({ email: 'nosub@racegamma.co', role_keys: ['recruiter'] });
+      expect(res.status).toBe(409);
+      expect(res.body?.error?.code).toBe('EMAIL_UNAVAILABLE');
+      expect(res.body?.error?.details).toEqual({});
       expect(cognitoMock.adminCreateUser).toHaveBeenCalledTimes(1);
       expect(cognitoMock.adminDeleteUser).toHaveBeenCalledTimes(1);
       expect(cognitoMock.adminDeleteUser).toHaveBeenCalledWith(
         expect.objectContaining({ pool: 'tenant', email: 'nosub@racegamma.co' }),
       );
-      // The minted identity is gone; no identity rows changed; the owner
-      // still holds exactly one membership (elsewhere).
+      // The minted identity is gone; no org rows changed; the owner still holds
+      // exactly one membership (elsewhere).
       expect(cognitoStore.has('nosub@racegamma.co')).toBe(false);
-      expect(await snapshotCounts()).toEqual(before);
-      expect(
-        await identityPrisma.userTenantMembership.count({ where: { user_id: ownedUserId } }),
-      ).toBe(1);
+      expect(snapshotCounts()).toEqual(before);
+      expect(org.memberships.filter((m) => m.user_id === ownedUserId)).toHaveLength(1);
       // Every other Cognito identity in the store is untouched.
       expect(cognitoStore.get('owner@racegamma.co')).toBeDefined();
-    });
-
-    it('IC-1 PR-1 — the retired AUTHZ-2 entry points are absent from the live module graph', () => {
-      const identitySvc = module.get(IdentityService) as unknown as Record<string, unknown>;
-      expect(identitySvc['addMembershipForExistingUser']).toBeUndefined();
-      const repo = module.get(IdentityRepository) as unknown as Record<string, unknown>;
-      expect(repo['createMembershipForExistingUser']).toBeUndefined();
     });
   },
 );

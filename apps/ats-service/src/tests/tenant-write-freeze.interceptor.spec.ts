@@ -7,12 +7,14 @@ import { Reflector } from '@nestjs/core';
 import { of } from 'rxjs';
 import { AramoError } from '@aramo/common';
 import type { AuthContextType } from '@aramo/auth';
-import type { TenantRepository } from '@aramo/identity';
-import { TenantWriteFreezeInterceptor } from '@aramo/identity';
-import { ALLOW_WHEN_SUSPENDED_KEY } from '@aramo/identity';
+import {
+  TenantWriteFreezeInterceptor,
+  ALLOW_WHEN_SUSPENDED_KEY,
+  type TenantLifecycleReader,
+} from '@aramo/identity-contracts';
 
 // Inc-3 PR-3.7 — the decision-ladder unit matrix. The interceptor is the only
-// unit under test; TenantRepository + Reflector are mocked so each rung is
+// unit under test; the TenantLifecycleReader + Reflector are mocked so each rung is
 // isolated.
 
 const TENANT_ID = '01900000-0000-7000-8000-0000000000a1';
@@ -64,7 +66,7 @@ function build(opts: {
         : { id: TENANT_ID, status: 'ACTIVE', is_active: true }
       : { id: TENANT_ID, status: opts.status, is_active: opts.status !== 'CLOSED' },
   );
-  const tenantRepo = { findLifecycleById } as unknown as TenantRepository;
+  const tenantRepo = { findLifecycleById } as unknown as TenantLifecycleReader;
   const reflector = {
     getAllAndOverride: vi.fn().mockReturnValue(opts.allowDecorator ?? undefined),
   } as unknown as Reflector;
@@ -123,7 +125,7 @@ describe('TenantWriteFreezeInterceptor — decision ladder', () => {
     // Rebuild with an observable reflector to assert the key + targets.
     const tenantRepo = {
       findLifecycleById: vi.fn(async () => ({ id: TENANT_ID, status: 'ACTIVE', is_active: true })),
-    } as unknown as TenantRepository;
+    } as unknown as TenantLifecycleReader;
     const i2 = new TenantWriteFreezeInterceptor(tenantRepo, {
       getAllAndOverride: reflectorSpy,
     } as unknown as Reflector);
@@ -185,14 +187,15 @@ describe('TenantWriteFreezeInterceptor — decision ladder', () => {
 // provider-declaration order; the write-freeze MUST be first so a denied write
 // short-circuits before any enrichment work is spent. A cheap source assertion:
 // the TenantWriteFreezeInterceptor APP_INTERCEPTOR entry precedes the
-// VisibilityInterceptor entry in app.module.ts.
+// VisibilityInterceptor entry in app.module.ts (D-7(b) S2: a useFactory over the
+// org tenants/status reader, so the probe is the constructor call).
 describe('TenantWriteFreezeInterceptor — registration order', () => {
   it('is the FIRST APP_INTERCEPTOR (before VisibilityInterceptor)', () => {
     const source = readFileSync(
       resolve(__dirname, '../app.module.ts'),
       'utf8',
     );
-    const freeze = source.indexOf('useClass: TenantWriteFreezeInterceptor');
+    const freeze = source.indexOf('new TenantWriteFreezeInterceptor(');
     const visibility = source.indexOf('useClass: VisibilityInterceptor');
     expect(freeze).toBeGreaterThan(-1);
     expect(visibility).toBeGreaterThan(-1);

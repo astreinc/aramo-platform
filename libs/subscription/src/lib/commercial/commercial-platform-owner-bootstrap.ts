@@ -2,6 +2,7 @@ import { v7 as uuidv7 } from 'uuid';
 
 import type { PrismaService } from '../prisma/prisma.service.js';
 
+import { CommercialOrgDirectoryUnboundError, type CommercialPlatformRoles } from './commercial-org-directory.port.js';
 import { CommercialPolicyRepository } from './commercial-policy.repository.js';
 import { D9_STATEMENT_VERSION } from './commercial-operator.repository.js';
 import { PLATFORM_OWNER_ROLE_KEY, deterministicMembershipRoleId, effectivePlatformOwners, grantPlatformRole } from './commercial-role-change.js';
@@ -72,13 +73,26 @@ export type PlatformOwnerBootstrapResult =
 
 const SHA256_HEX = /^[0-9a-f]{64}$/;
 
-export async function runPlatformOwnerBootstrap(prisma: PrismaService, input: PlatformOwnerBootstrapInput): Promise<PlatformOwnerBootstrapResult> {
+/** The argument checks (the CLI runs them before it calls org-service; the command runs them again). */
+export function assertBootstrapArguments(input: { po_authorization_ref: unknown; human_ref_hash: unknown }): void {
   if (typeof input.po_authorization_ref !== 'string' || input.po_authorization_ref.trim().length < 3 || input.po_authorization_ref.length > 500) {
     throw new PlatformOwnerBootstrapRefusedError('INVALID_ARGUMENT', { argument: 'po_authorization_ref' });
   }
   if (typeof input.human_ref_hash !== 'string' || !SHA256_HEX.test(input.human_ref_hash)) {
     throw new PlatformOwnerBootstrapRefusedError('INVALID_ARGUMENT', { argument: 'human_ref_hash' });
   }
+}
+
+/**
+ * D-7(b) (LOCKED) + PO ruling H2 — runs ONLY inside org-service (POST /internal/org/commercial/platform-owner-bootstrap,
+ * on its aramo_org_rw login): the CLI reaches it through that signed command, never against the database. `roles` is
+ * org-service's in-process platform-role port (R-6): the identity reads and the grant run inside THIS transaction.
+ */
+export async function runPlatformOwnerBootstrap(prisma: PrismaService, bound: CommercialPlatformRoles | undefined, input: PlatformOwnerBootstrapInput): Promise<PlatformOwnerBootstrapResult> {
+  assertBootstrapArguments(input);
+  // Unbound ⇒ fail closed (never an identity read from this library).
+  if (bound === undefined) throw new CommercialOrgDirectoryUnboundError();
+  const roles = bound;
   // A1-2(5): no ACTIVE commercial policy → the audit stream cannot record the event: fail closed.
   const policy = await new CommercialPolicyRepository(prisma).getActivePolicy();
   const now = input.now ?? new Date();
@@ -87,22 +101,13 @@ export async function runPlatformOwnerBootstrap(prisma: PrismaService, input: Pl
   return prisma.$transaction(
     async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended('ccp:bootstrap:platform_owner', 0))`;
-      const targets = await tx.$queryRawUnsafe<Array<{ user_id: string; user_active: boolean; membership_active: boolean }>>(
-        `SELECT DISTINCT u.id::text AS user_id, u.is_active AS user_active, m.is_active AS membership_active
-           FROM identity."User" u
-           JOIN identity."UserTenantMembership" m ON m.user_id = u.id
-           JOIN identity."UserTenantMembershipRole" mr ON mr.membership_id = m.id
-           JOIN identity."Role" r ON r.id = mr.role_id
-          WHERE u.email = $1 AND m.tenant_id = $2::uuid AND r.key = 'super_admin'`,
-        BOOTSTRAP_TARGET_EMAIL,
-        T,
-      );
+      const targets = await roles.bootstrapTargets(tx, { email: BOOTSTRAP_TARGET_EMAIL, platform_tenant_id: T, role_key: 'super_admin' });
       if (targets.length === 0) throw new PlatformOwnerBootstrapRefusedError('TARGET_NOT_FOUND');
       if (targets.length > 1) throw new PlatformOwnerBootstrapRefusedError('TARGET_AMBIGUOUS', { holders: targets.length });
       const target = targets[0] as { user_id: string; user_active: boolean; membership_active: boolean };
       if (!target.user_active || !target.membership_active) throw new PlatformOwnerBootstrapRefusedError('TARGET_INACTIVE', { user_id: target.user_id });
 
-      const owners = await effectivePlatformOwners(tx, T);
+      const owners = await effectivePlatformOwners(roles, tx, T);
       if (owners.includes(target.user_id)) return { outcome: 'NOOP_ALREADY_GRANTED' as const, user_id: target.user_id };
 
       const prior = await tx.commercialAuditEvent.count({ where: { event_type: PLATFORM_OWNER_BOOTSTRAP_EVENT } });
@@ -110,13 +115,8 @@ export async function runPlatformOwnerBootstrap(prisma: PrismaService, input: Pl
       const others = owners.filter((u) => u !== target.user_id);
       if (others.length > 0) throw new PlatformOwnerBootstrapRefusedError('OTHER_PLATFORM_OWNER_EXISTS', { holders: others.length });
 
-      const membership = await tx.$queryRawUnsafe<Array<{ id: string }>>(
-        `SELECT id::text AS id FROM identity."UserTenantMembership" WHERE user_id = $1::uuid AND tenant_id = $2::uuid`,
-        target.user_id,
-        T,
-      );
-      const membership_id = (membership[0] as { id: string }).id;
-      const { membership_role_id } = await grantPlatformRole(tx, T, {
+      const membership_id = (await roles.membershipId(tx, { platform_tenant_id: T, user_id: target.user_id })) as string;
+      const { membership_role_id } = await grantPlatformRole(roles, tx, T, {
         user_id: target.user_id,
         role_key: PLATFORM_OWNER_ROLE_KEY,
         id: deterministicMembershipRoleId(`ccp-a9:bootstrap:${membership_id}:${PLATFORM_OWNER_ROLE_KEY}`),

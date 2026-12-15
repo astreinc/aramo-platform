@@ -19,12 +19,12 @@ import {
   type CryptoKey,
   type KeyObject,
 } from 'jose';
-import { v7 as uuidv7 } from 'uuid';
 import { EFFECTIVE_AUTHORIZATION_RESOLVER } from '@aramo/auth';
 
 import { AppModule } from '../app.module.js';
 
 import { ConfigurableTestResolver } from './support/test-auth-harness.js';
+import { atsOrg, withAtsOrgContractFake } from './support/org-contract-fake.js';
 
 // HF-AUTH-1 — compact tokens carry no scopes; the guard resolves them via this
 // configurable resolver. The mint helper's grant() returns a fresh authz_version
@@ -44,7 +44,7 @@ const __authzTestResolver = new ConfigurableTestResolver();
 //
 // The access JWT carries `scopes`; the RolesGuard reads the claim, so the gate
 // is exercised by signing with/without tenant:user:read:assignable. The
-// role→scope SEED is reconciled in libs/identity (roleScope.count=458).
+// role→scope SEED is org-service's (roleScope.count=458).
 //
 // PROVES (directive §F, corrected):
 //   F1 BROAD — recruiter gets all active tenant members (Carol disabled
@@ -67,30 +67,10 @@ type SignKey = CryptoKey | KeyObject;
 
 const ROOT = resolve(__dirname, '../../../..');
 
+// D-7(b) S7 (R-8) — the roster (users, memberships, role keys) is org-service's: the spec seeds it on
+// the fake org-service (support/org-contract-fake.ts) that answers ORG_IDENTITY_DIRECTORY; no identity
+// migration is applied. The client mappings stay ats-owned (company schema).
 const MIGRATIONS = [
-  'libs/identity/prisma/migrations/20260512000000_init_identity_model/migration.sql',
-  'libs/identity/prisma/migrations/20260625000000_add_tenant_allowed_domain/migration.sql',
-  'libs/identity/prisma/migrations/20260626000000_add_tenant_domain_verification/migration.sql',
-  'libs/identity/prisma/migrations/20260626120000_add_tenant_slug/migration.sql',
-  'libs/identity/prisma/migrations/20260627000000_add_tenant_identity_provider/migration.sql',
-  'libs/identity/prisma/migrations/20260709130000_add_tenant_lifecycle_status/migration.sql',
-  'libs/identity/prisma/migrations/20260624000000_add_invitation_and_invite_status/migration.sql',
-  'libs/identity/prisma/migrations/20260601000000_add_site_axis/migration.sql',
-  'libs/identity/prisma/migrations/20260604000000_add_authz_team_models/migration.sql',
-  'libs/identity/prisma/migrations/20260619000000_add_tenant_profile/migration.sql',
-  'libs/identity/prisma/migrations/20260620000000_add_site_hierarchy/migration.sql',
-  // IC-1 PR-2/PR-3 — owning tenant on User. The PR-3 compound membership→User
-  // relation makes the directory/roster JOIN reference User.tenant_id, so this
-  // interleaved hand-list must carry the four IC-1 files; every User seeded
-  // below is born owned (tenant_id = its single membership tenant).
-  'libs/identity/prisma/migrations/20261015000000_ic1_user_tenant_owner_expand/migration.sql',
-  'libs/identity/prisma/migrations/20261015000001_ic1_user_tenant_owner_backfill/migration.sql',
-  'libs/identity/prisma/migrations/20261016000000_ic1_user_tenant_cardinality/migration.sql',
-  'libs/identity/prisma/migrations/20261016000001_ic1_user_tenant_immutable/migration.sql',
-  // PHONE-AT-SIGNUP-1 — User.phone_e164 / phone_verified_at (every User read selects them).
-  'libs/identity/prisma/migrations/20261210120000_phone_at_signup/migration.sql',
-  // IC-4 PR-9 — Tenant.kind (additive, defaulted); the client SELECTs it on every Tenant read.
-  'libs/identity/prisma/migrations/20261015000002_ic4_tenant_kind/migration.sql',
   ...resolveEntitlementMigrations(ROOT),
   'libs/company/prisma/migrations/20260601160000_init_company_model/migration.sql',
   'libs/company/prisma/migrations/20260611000000_add_company_field_expansion/migration.sql',
@@ -111,11 +91,11 @@ const SITE_A = '33333333-3333-7333-8333-3333333333aa';
 
 const ASSIGNABLE_SCOPE = 'tenant:user:read:assignable';
 
-// Role ids (seeded raw). recruiter + lead_recruiter are req-carrying;
+// Role keys. recruiter + lead_recruiter are req-carrying;
 // account_manager is NOT (work-assigning but not a req-carrying role).
-const ROLE_RECRUITER = '00000000-0000-7000-8000-0000000000e1';
-const ROLE_LEAD_RECRUITER = '00000000-0000-7000-8000-0000000000e2';
-const ROLE_ACCOUNT_MANAGER = '00000000-0000-7000-8000-0000000000e3';
+const ROLE_RECRUITER = 'recruiter';
+const ROLE_LEAD_RECRUITER = 'lead_recruiter';
+const ROLE_ACCOUNT_MANAGER = 'account_manager';
 
 // Tenant-A users (display_name sorts Alice < Bob < Zoe).
 const ALICE = '00000000-0000-7000-8000-00000000a001'; // active, recruiter, →X
@@ -161,42 +141,17 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         .sign(privateKey);
     }
 
-    async function seedRole(id: string, key: string): Promise<void> {
-      await db.query(
-        `INSERT INTO identity."Role" (id, key, description, is_active, updated_at)
-         VALUES ($1::uuid, $2, $2, true, CURRENT_TIMESTAMP)
-         ON CONFLICT (id) DO NOTHING`,
-        [id, key],
-      );
-    }
-
-    // Seed a User + an (active|inactive) membership + a single role assignment.
-    async function seedMember(args: {
+    // Seed a User + an (active|inactive) membership + a single role on the fake org-service.
+    function seedMember(args: {
       userId: string;
       email: string;
       displayName: string;
       tenantId: string;
       active: boolean;
-      roleId: string;
-    }): Promise<void> {
-      await db.query(
-        `INSERT INTO identity."User" (id, email, display_name, is_active, tenant_id, updated_at)
-         VALUES ($1::uuid, $2, $3, true, $4::uuid, CURRENT_TIMESTAMP)
-         ON CONFLICT (id) DO NOTHING`,
-        [args.userId, args.email, args.displayName, args.tenantId],
-      );
-      const membershipId = uuidv7();
-      await db.query(
-        `INSERT INTO identity."UserTenantMembership"
-           (id, user_id, tenant_id, is_active, updated_at)
-         VALUES ($1::uuid, $2::uuid, $3::uuid, $4, CURRENT_TIMESTAMP)`,
-        [membershipId, args.userId, args.tenantId, args.active],
-      );
-      await db.query(
-        `INSERT INTO identity."UserTenantMembershipRole" (id, membership_id, role_id)
-         VALUES ($1::uuid, $2::uuid, $3::uuid)`,
-        [uuidv7(), membershipId, args.roleId],
-      );
+      roleKey: string;
+    }): void {
+      atsOrg().seedUser({ user_id: args.userId, tenant_id: args.tenantId, email: args.email, display_name: args.displayName, is_active: true });
+      atsOrg().seedMembership({ tenant_id: args.tenantId, user_id: args.userId, is_active: args.active, role_keys: [args.roleKey] });
     }
 
     async function seedCompany(
@@ -247,12 +202,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       for (const [id, name] of [
         [TENANT_A, 'D4 Tenant A'],
         [TENANT_B, 'D4 Tenant B'],
-      ]) {
-        await db.query(
-          `INSERT INTO identity."Tenant" (id, name, updated_at)
-           VALUES ($1::uuid, $2, CURRENT_TIMESTAMP) ON CONFLICT (id) DO NOTHING`,
-          [id, name],
-        );
+      ] as const) {
+        atsOrg().seedTenant({ tenant_id: id, name, status: 'PROVISIONED' });
         await db.query(
           `INSERT INTO entitlement."TenantEntitlement" (tenant_id, capability, granted_source)
            VALUES ($1::uuid, 'core', 'PROVISIONING') ON CONFLICT (tenant_id, capability) DO NOTHING`,
@@ -260,17 +211,13 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         );
       }
 
-      await seedRole(ROLE_RECRUITER, 'recruiter');
-      await seedRole(ROLE_LEAD_RECRUITER, 'lead_recruiter');
-      await seedRole(ROLE_ACCOUNT_MANAGER, 'account_manager');
-
       // Tenant A members.
-      await seedMember({ userId: ALICE, email: 'alice@a.dev', displayName: 'Alice', tenantId: TENANT_A, active: true, roleId: ROLE_RECRUITER });
-      await seedMember({ userId: BOB, email: 'bob@a.dev', displayName: 'Bob', tenantId: TENANT_A, active: true, roleId: ROLE_ACCOUNT_MANAGER });
-      await seedMember({ userId: ZOE, email: 'zoe@a.dev', displayName: 'Zoe', tenantId: TENANT_A, active: true, roleId: ROLE_LEAD_RECRUITER });
-      await seedMember({ userId: CAROL, email: 'carol@a.dev', displayName: 'Carol', tenantId: TENANT_A, active: false, roleId: ROLE_RECRUITER });
+      seedMember({ userId: ALICE, email: 'alice@a.dev', displayName: 'Alice', tenantId: TENANT_A, active: true, roleKey: ROLE_RECRUITER });
+      seedMember({ userId: BOB, email: 'bob@a.dev', displayName: 'Bob', tenantId: TENANT_A, active: true, roleKey: ROLE_ACCOUNT_MANAGER });
+      seedMember({ userId: ZOE, email: 'zoe@a.dev', displayName: 'Zoe', tenantId: TENANT_A, active: true, roleKey: ROLE_LEAD_RECRUITER });
+      seedMember({ userId: CAROL, email: 'carol@a.dev', displayName: 'Carol', tenantId: TENANT_A, active: false, roleKey: ROLE_RECRUITER });
       // Tenant B member.
-      await seedMember({ userId: DAVE, email: 'dave@b.dev', displayName: 'Dave', tenantId: TENANT_B, active: true, roleId: ROLE_RECRUITER });
+      seedMember({ userId: DAVE, email: 'dave@b.dev', displayName: 'Dave', tenantId: TENANT_B, active: true, roleKey: ROLE_RECRUITER });
 
       // Clients + user↔client mappings.
       await seedCompany(CLIENT_X, TENANT_A, 'Client X');
@@ -295,7 +242,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       process.env['AUTH_AUDIENCE'] = AUDIENCE;
       process.env['AUTH_PUBLIC_KEY'] = publicPem;
 
-      module = await Test.createTestingModule({ imports: [AppModule] })
+      module = await withAtsOrgContractFake(Test.createTestingModule({ imports: [AppModule] }))
         .overrideProvider(EFFECTIVE_AUTHORIZATION_RESOLVER)
         .useValue(__authzTestResolver)
         .compile();

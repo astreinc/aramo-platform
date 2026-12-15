@@ -1,9 +1,9 @@
 import { Injectable } from '@nestjs/common';
+import type { TenantDto } from '@aramo/identity-contracts';
 
 import type { PrismaClient } from '../../prisma/generated/client/client.js';
 
 import type { DomainClaimTx } from './domain-claim/domain-claim.service.js';
-import type { TenantDto } from './dto/tenant.dto.js';
 import { PrismaService } from './prisma/prisma.service.js';
 
 /** The client surface createTenant needs (a PrismaService or a transaction client). */

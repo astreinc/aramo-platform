@@ -25,6 +25,7 @@ import { AppModule } from '../app.module.js';
 
 import { ConfigurableTestResolver } from './support/test-auth-harness.js';
 import { applyTalentRecordMigrations } from './talent-record-fixtures.js';
+import { atsOrg, withAtsOrgContractFake } from './support/org-contract-fake.js';
 
 // Portal P1 PR-2a — Portal records + R10 negative-shape integration test
 // (extends the M3 PR-9 F23 negative-shape spec onto the records surface).
@@ -35,7 +36,7 @@ import { applyTalentRecordMigrations } from './talent-record-fixtures.js';
 // so a portal session resolves NO talent. End-to-end (boots AppModule against a
 // Postgres testcontainer):
 //   1. Provision consent + ingestion + examination + job-domain + entitlement +
-//      identity.Tenant + talent_record + portal_identity migrations (no trust).
+//      talent_record + portal_identity migrations (no trust); the tenants on the fake org-service.
 //   2. Sign portal / recruiter / unentitled-tenant JWTs (+ an unauthenticated
 //      case). The portal JWT sub = PortalUser.id (its cluster_id is INERT).
 //   3. Every /v1/portal records + consent route — the list, per-record reads of a
@@ -85,23 +86,9 @@ const JOB_DOMAIN_INIT_MIGRATION = resolve(
 // tenant-axis gate can be exercised (both pass and deliberate-failure paths).
 // CCP-A7 — the full entitlement set (the shared helper; the repository reads A7 columns).
 const ENTITLEMENT_MIGRATIONS = resolveEntitlementMigrations(ROOT);
-// Portal P2 P2b — the portal reads now enrich tenant_name via TenantService
-// (@aramo/identity), so the identity.Tenant table must exist + carry every
-// column the regenerated Tenant client SELECTs. Same Tenant-relevant subset the
-// settings-d3 tenant-profile spec applies (init + the additive Tenant ALTERs;
-// the site/team tables Tenant findUnique does not need are skipped).
-const IDENTITY_TENANT_MIGRATIONS = [
-  '20260512000000_init_identity_model',
-  '20260625000000_add_tenant_allowed_domain',
-  '20260626000000_add_tenant_domain_verification',
-  '20260626120000_add_tenant_slug',
-  '20260627000000_add_tenant_identity_provider',
-  '20260709130000_add_tenant_lifecycle_status',
-  '20260624000000_add_invitation_and_invite_status',
-  '20260619000000_add_tenant_profile',
-  // IC-4 PR-9 — Tenant.kind (additive, defaulted); the client SELECTs it on every Tenant read.
-  '20261015000002_ic4_tenant_kind',
-].map((n) => resolve(ROOT, `libs/identity/prisma/migrations/${n}/migration.sql`));
+// Portal P2 P2b — the portal reads enrich tenant_name from org-service's tenants/by-id contract
+// (ORG_IDENTITY_DIRECTORY). D-7(b) S7 (R-8) — the two selection tenants are seeded on the spec file's
+// fake org-service (support/org-contract-fake.ts); no identity migration is applied.
 // Portal P1 PR-2a — portal_identity (PortalUser) for the portal session's sub.
 const PORTAL_IDENTITY_MIGRATION = resolve(
   ROOT,
@@ -217,8 +204,6 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         EXAMINATION_LIVE_LIST_MIGRATION,
         JOB_DOMAIN_INIT_MIGRATION,
         ...ENTITLEMENT_MIGRATIONS,
-        // Portal P2 P2b — identity.Tenant for the tenant_name enrichment read.
-        ...IDENTITY_TENANT_MIGRATIONS,
       ]) {
         await setup.query(readFileSync(migrationPath, 'utf8'));
       }
@@ -241,15 +226,10 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         [TENANT_ID],
       );
 
-      // Portal P2 P2b — seed the two selection tenants so the tenant_name
-      // enrichment (TenantService.getTenantById) resolves a human name. Only
-      // id/name/updated_at are NOT-NULL-without-default on identity.Tenant.
-      await setup.query(
-        `INSERT INTO identity."Tenant" (id, name, updated_at)
-         VALUES ($1::uuid, 'Acme Corp', NOW()), ($2::uuid, 'Globex', NOW())
-         ON CONFLICT DO NOTHING`,
-        [TENANT_ID, TENANT_B_ID],
-      );
+      // Portal P2 P2b — seed the two selection tenants on the fake org-service so the
+      // tenant_name enrichment (the tenants/by-id contract) resolves a human name.
+      atsOrg().seedTenant({ tenant_id: TENANT_ID, name: 'Acme Corp' });
+      atsOrg().seedTenant({ tenant_id: TENANT_B_ID, name: 'Globex' });
 
       // 4e-rest-b — seed the portal talent's TalentRecord (findSelfProfile
       // re-homed onto the ATS heart). tenant_status + source_channel non-null
@@ -375,9 +355,9 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         .setExpirationTime('1h')
         .sign(privateKey);
 
-      module = await Test.createTestingModule({
+      module = await withAtsOrgContractFake(Test.createTestingModule({
         imports: [AppModule],
-      })
+      }))
         .overrideProvider(EFFECTIVE_AUTHORIZATION_RESOLVER)
         .useValue(__authzTestResolver)
         .compile();

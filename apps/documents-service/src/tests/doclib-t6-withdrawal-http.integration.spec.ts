@@ -15,9 +15,8 @@ import { EFFECTIVE_AUTHORIZATION_RESOLVER, PLATFORM_TENANT_SENTINEL_ID } from '@
 
 import { AppModule } from '../app/app.module.js';
 
-import { withInProcessOrgBranding } from './helpers/in-process-org-branding.js';
+import { newDocumentsOrgFake, withDocumentsOrgContractFake } from './support/org-contract-fake.js';
 import { ConfigurableTestResolver } from './support/test-auth-harness.js';
-import { ensureWriteFreezeTenant } from './write-freeze-tenant.js';
 import { grantLegacyPlatformSelection } from './helpers/legacy-template-selection.js';
 import { grantTemplateProductEntitlements } from './helpers/template-product-entitlements.js';
 
@@ -26,22 +25,21 @@ const __authzTestResolver = new ConfigurableTestResolver();
 
 // DOC-TEMPLATE-LIB-1 T-6 (§9; ADR-0034 D10) — Aramo default withdrawal end-to-end through a
 // booted AppModule (real JwtAuthGuard + RolesGuard + consumer_type assertion + the
-// TEMPLATE_AUDIT binding to the identity audit ledger):
+// TEMPLATE_AUDIT binding; global template events land in documents-service's own audit table):
 //   - POST /platform/document-templates/:id/withdraw and …/withdraw/cancel are platform-
 //     only (a tenant token and a :read-only platform token are refused; nothing changes)
 //   - super_admin publishes a withdrawal (default 7 days), a GLOBAL audit event is written
 //     (tenant_id NULL), a second withdrawal / bad notice_days are refused, cancel works
 //   - GET /v1/document-templates/notices returns the notice only to tenants that rely on
 //     the default, and a platform token cannot read it.
-// Migrations: entitlement init + every documents migration (BEFORE identity, so the T-3 RTR
-// conversion is a NOTICE no-op and the only defaults are the ones created here) + the
-// identity init (IdentityAuditEvent). Skipped unless ARAMO_RUN_INTEGRATION=1.
+// Migrations: entitlement init + every documents migration (no identity schema, so the T-3 RTR
+// conversion is a NOTICE no-op and the only defaults are the ones created here); tenants are
+// seeded on the org-service contract fake (D-7(b) S7). Skipped unless ARAMO_RUN_INTEGRATION=1.
 const ROOT = resolve(__dirname, '../../../..');
 const AUDIENCE = 'aramo-doclib-t6-http-spec';
 const ALG = 'RS256';
 // CCP-A7 — the full entitlement set (the shared helper; the repository reads A7 columns).
 const ENTITLEMENT_MIGRATIONS = resolveEntitlementMigrations(ROOT);
-const IDENTITY_INIT = resolve(ROOT, 'libs/identity/prisma/migrations/20260512000000_init_identity_model/migration.sql');
 function documentsMigrations(): string[] {
   const dir = resolve(ROOT, 'libs/documents/prisma/migrations');
   return readdirSync(dir).filter((n) => /^\d/.test(n)).sort().map((n) => resolve(dir, n, 'migration.sql'));
@@ -68,6 +66,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
     let ownChoiceJwt = '';
     let typeId = '';
     let templateId = '';
+    const org = newDocumentsOrgFake();
 
     async function signJwt(key: unknown, args: { sub: string; consumer: string; tenant: string; scopes: string[] }): Promise<string> {
       return new SignJWT({
@@ -108,8 +107,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       await db.connect();
       for (const entitlementMigration of ENTITLEMENT_MIGRATIONS) await db.query(readFileSync(entitlementMigration, 'utf8'));
       for (const p of documentsMigrations()) await db.query(readFileSync(p, 'utf8'));
-      await db.query(readFileSync(IDENTITY_INIT, 'utf8'));
-      for (const t of [RELYING_TENANT, OWN_CHOICE_TENANT, PLATFORM_TENANT_SENTINEL_ID]) await ensureWriteFreezeTenant((s) => db.query(s), t);
+      for (const t of [RELYING_TENANT, OWN_CHOICE_TENANT, PLATFORM_TENANT_SENTINEL_ID]) org.seedTenant({ tenant_id: t });
       for (const t of [RELYING_TENANT, OWN_CHOICE_TENANT]) {
         await db.query(`INSERT INTO entitlement."TenantEntitlement" (tenant_id, capability, granted_source) VALUES ($1::uuid,'core', 'PROVISIONING') ON CONFLICT DO NOTHING`, [t]);
         // TEMPLATE-PRODUCT-1 §6.3 — the defaults are offered only for entitled products.
@@ -168,7 +166,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       relyingJwt = await signJwt(kp.privateKey, { sub: TENANT_USER, consumer: 'recruiter', tenant: RELYING_TENANT, scopes: ['document_template:read', 'document_template:manage', READ, MANAGE] });
       ownChoiceJwt = await signJwt(kp.privateKey, { sub: '00000000-0000-7000-8000-0000000006b4', consumer: 'recruiter', tenant: OWN_CHOICE_TENANT, scopes: ['document_template:read'] });
 
-      module = await withInProcessOrgBranding(Test.createTestingModule({ imports: [AppModule] }))
+      module = await withDocumentsOrgContractFake(Test.createTestingModule({ imports: [AppModule] }), org)
         .overrideProvider(EFFECTIVE_AUTHORIZATION_RESOLVER)
         .useValue(__authzTestResolver).compile();
       app = module.createNestApplication();

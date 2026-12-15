@@ -14,6 +14,8 @@ import {
   toCsv,
 } from '../app/sender/sender-reports.service.js';
 
+import { orgDirectoryFrom } from './helpers/org-directory-from.js';
+
 // Aramo-Sign-Feature-Parity-Program-Directive v1.0 (LOCKED, 2bd74ca5) §1.13 — basic reports.
 //   - plan capability sign.reports in BOTH states (production registry = AVAILABLE since PO 2026-11-01; dark via a test registry);
 //   - sign:report:read and a BUSINESS tenant (plans B+) before any database read;
@@ -49,7 +51,7 @@ function harness(opts: { registry?: Record<string, 'AVAILABLE' | 'NOT_AVAILABLE'
   const identity = {
     findUserById: vi.fn(async (id: string) => (id === USER ? { id, display_name: 'Asha Rao', email: 'asha@astre.test' } : null)),
   };
-  const svc = new SenderReportsService(repo as never, context as unknown as SenderContextService, identity as never, new SignFeatureGate(opts.registry));
+  const svc = new SenderReportsService(repo as never, context as unknown as SenderContextService, orgDirectoryFrom(undefined, identity) as never, new SignFeatureGate(opts.registry));
   return { svc, repo, context, identity };
 }
 

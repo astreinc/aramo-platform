@@ -63,7 +63,7 @@ interface Mocks {
   service: IndeedApplyWebhookService;
   objectStorage: { putIngestionObject: ReturnType<typeof vi.fn> };
   ingestion: { acceptPayload: ReturnType<typeof vi.fn> };
-  tenants: { findActiveBySlug: ReturnType<typeof vi.fn> };
+  tenants: { tenantBySlug: ReturnType<typeof vi.fn> };
   arrivals: { recordArrival: ReturnType<typeof vi.fn> };
 }
 
@@ -77,7 +77,7 @@ function makeService(): Mocks {
     acceptPayload: vi.fn().mockResolvedValue({ id: 'ingest-1' }),
   };
   const tenants = {
-    findActiveBySlug: vi.fn().mockResolvedValue({ id: TENANT_ID }),
+    tenantBySlug: vi.fn().mockResolvedValue({ tenant_id: TENANT_ID, is_active: true }),
   };
   const arrivals = {
     recordArrival: vi.fn().mockResolvedValue({ id: 'arrival-1' }),
@@ -112,7 +112,7 @@ describe('IndeedApplyWebhookService (fail-closed + R4 order)', () => {
       requestId: 'r',
     });
     expect(outcome.status).toBe(503);
-    expect(m.tenants.findActiveBySlug).not.toHaveBeenCalled();
+    expect(m.tenants.tenantBySlug).not.toHaveBeenCalled();
     expect(m.objectStorage.putIngestionObject).not.toHaveBeenCalled();
     expect(m.ingestion.acceptPayload).not.toHaveBeenCalled();
     expect(m.arrivals.recordArrival).not.toHaveBeenCalled();
@@ -128,7 +128,7 @@ describe('IndeedApplyWebhookService (fail-closed + R4 order)', () => {
       requestId: 'r',
     });
     expect(outcome.status).toBe(401);
-    expect(m.tenants.findActiveBySlug).not.toHaveBeenCalled();
+    expect(m.tenants.tenantBySlug).not.toHaveBeenCalled();
     expect(m.objectStorage.putIngestionObject).not.toHaveBeenCalled();
   });
 
@@ -148,7 +148,7 @@ describe('IndeedApplyWebhookService (fail-closed + R4 order)', () => {
   it('404 on unknown/inactive slug (after a valid signature) — no storage write', async () => {
     process.env[INDEED_APPLY_WEBHOOK_SECRET_ENV] = SECRET;
     const m = makeService();
-    m.tenants.findActiveBySlug.mockResolvedValue(null);
+    m.tenants.tenantBySlug.mockResolvedValue(null);
     const body = Buffer.from('{"id":"apply-1"}', 'utf8');
     const outcome = await m.service.process({
       rawBody: body,

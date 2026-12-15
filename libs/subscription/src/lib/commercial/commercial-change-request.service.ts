@@ -52,6 +52,7 @@ import { POLICY_LOCK_SQL } from './commercial-policy-activation.js';
 import { refundPolicyRefBindingError } from './refund-execution-gate.js';
 import { RefundRemainderGate, RefundRemainderRefusedError, refundBindingOf } from './refund-remainder.gate.js';
 import { type PaymentRecordPayload, type PaymentTermsBlock } from './commercial-payment-terms.js';
+import { requirePlatformRoles } from './commercial-org-directory.port.js';
 import { PaymentRecordRefusedError, initialReceiptFor, resolvePaymentRecordChain, resolvePaymentRecordInTx } from './commercial-payment-record.js';
 import { PLAN_CREATE_OPEN, PLAN_KEY_TAKEN } from './commercial-plan-create.js';
 import {
@@ -63,6 +64,7 @@ import {
   readPlatformSubject,
   revokePlatformRole,
 } from './commercial-role-change.js';
+import { COMMERCIAL_ROLE_CHANGE_COMMAND, type CommercialRoleChangeCommand } from './commercial-role-change.command.js';
 
 // CCP-A3 (PBD §5.1 row A3) — the change-request and approval service. Every write runs in
 // ONE subscription transaction that locks the request row (`SELECT … FOR UPDATE`), reads
@@ -327,6 +329,9 @@ export class CommercialChangeRequestService {
     // CCP Billing Products Directive v1.0 (LOCKED) — the publish-time billing-product rules (BP-2 / BP-3 /
     // BP-5 / BP-7 / BP-11). Unbound: a request carrying billing_products is refused (fail closed).
     @Optional() @Inject(BillingProductsService) private readonly billingProducts?: BillingProductsService,
+    // D-7(b) (LOCKED) R-6 + PO ruling H2 — the governed role-change apply is org-service's command (the whole
+    // change in ONE transaction there). platform-admin binds the signed client; unbound = refused (fail closed).
+    @Optional() @Inject(COMMERCIAL_ROLE_CHANGE_COMMAND) private readonly roleChangeCommand?: CommercialRoleChangeCommand,
   ) {
     this.now = clock ?? (() => new Date());
   }
@@ -426,8 +431,8 @@ export class CommercialChangeRequestService {
       const request = await this.tx(async (tx) => {
         if (def.tenant_scoped) {
           await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`ccp:change_request:${tenant_id}:${product_key}`}, 0))`;
-          const tenant = await tx.$queryRawUnsafe<Array<{ n: number }>>(`SELECT count(*)::int AS n FROM identity."Tenant" WHERE id = $1::uuid`, tenant_id);
-          if ((tenant[0]?.n ?? 0) !== 1) throw new CommercialChangeRequestError('TENANT_NOT_FOUND', 'tenant not found', { tenant_id });
+          // D-7(b) — the tenant's existence is org-service's (COMMERCIAL_ORG_DIRECTORY).
+          if (!(await this.operators.orgDirectory().tenants([tenant_id as string])).has(tenant_id as string)) throw new CommercialChangeRequestError('TENANT_NOT_FOUND', 'tenant not found', { tenant_id });
           await this.expireOpenFor(tx, tenant_id as string, product_key as string, now, ctx);
           const open = await tx.commercialChangeRequest.findFirst({
             where: { tenant_id, product_key, state: { in: [...COMMERCIAL_OPEN_STATES] } },
@@ -591,8 +596,8 @@ export class CommercialChangeRequestService {
    * (details.reason, subscriptionOpenRefusal). Read-only; the apply re-checks every condition (NC-5).
    */
   private async assertSubscriptionOpenAdmissible(tx: Tx, tenant_id: string, product_key: string, payload: Record<string, unknown>): Promise<void> {
-    const tenant = await tx.$queryRawUnsafe<Array<{ kind: string | null }>>(`SELECT kind::text AS kind FROM identity."Tenant" WHERE id = $1::uuid`, tenant_id);
-    const tenant_kind = tenant[0]?.kind ?? null;
+    // D-7(b) — the tenant's kind is org-service's (COMMERCIAL_ORG_DIRECTORY).
+    const tenant_kind = (await this.operators.orgDirectory().tenants([tenant_id])).get(tenant_id)?.kind ?? null;
     const plan = await tx.plan.findUnique({ where: { key: String(payload['plan_key']) }, select: { tenant_kind: true, product_key: true } });
     const replaces = payload['replaces_subscription_id'];
     const replaced =
@@ -874,9 +879,10 @@ export class CommercialChangeRequestService {
     });
     if (out.kind === 'not_bootstrapped') throw new CommercialNotBootstrappedError(out.detail);
     if (out.kind === 'refused') throw new CommercialApprovalRefusedError(out.refusal, out.detail);
-    // CCP-A9: a completed role change applies in its own transaction (TD-A9-1).
+    // CCP-A9: a completed role change applies in its own transaction (TD-A9-1) — D-7(b) / PO ruling H2: that
+    // transaction is org-service's (the role-change command), never this process's.
     if (out.request.state === 'APPROVED' && (COMMERCIAL_ROLE_CHANGE_ACTIONS as readonly string[]).includes(out.request.action_type)) {
-      const apply = await this.applyRoleChange(actor, id, ctx);
+      const apply = await this.applyRoleChangeThroughOwner(actor, id, ctx);
       return { request: apply.request, approval: out.approval, apply };
     }
     // CCP-B5-R (TD-B5-1): a completed POLICY_ACTIVATE stays APPROVED here; its requester applies it.
@@ -919,8 +925,8 @@ export class CommercialChangeRequestService {
         await tx.commercialChangeRequest.update({ where: { id }, data: { state: 'APPLYING', apply_attempts: { increment: 1 }, updated_at: now } });
         const change =
           req.action_type === 'ROLE_GRANT'
-            ? await grantPlatformRole(tx, ctx.platform_tenant_id, { user_id: p.subject_user_id, role_key: p.role_key })
-            : await revokePlatformRole(tx, ctx.platform_tenant_id, { user_id: p.subject_user_id, role_key: p.role_key });
+            ? await grantPlatformRole(requirePlatformRoles(this.operators.orgDirectory()), tx, ctx.platform_tenant_id, { user_id: p.subject_user_id, role_key: p.role_key })
+            : await revokePlatformRole(requirePlatformRoles(this.operators.orgDirectory()), tx, ctx.platform_tenant_id, { user_id: p.subject_user_id, role_key: p.role_key });
         let attestation_id: string | null = null;
         if (req.action_type === 'ROLE_GRANT') {
           const existing = await tx.commercialOperatorAttestation.findFirst({ where: { user_id: p.subject_user_id, revoked_at: null }, select: { id: true } });
@@ -965,6 +971,31 @@ export class CommercialChangeRequestService {
         const current = await this.lock(tx, id);
         await this.appendEvent(tx, actor, current, 'COMMERCIAL_CHANGE_REQUEST_APPLY_REFUSED', { reason, detail }, ctx);
         return current;
+      });
+      return { applied: false, request: req, reason, detail };
+    }
+  }
+
+  /**
+   * D-7(b) (LOCKED) R-6 + PO ruling H2 — the approval's apply step outside org-service: org-service's
+   * role-change command runs `applyRoleChange` (above) in ONE transaction there, refusals included (it records
+   * the APPLY_REFUSED event itself). Only when the command cannot be reached or answered is the refusal recorded
+   * here — after re-reading the request, so a change org-service did commit is reported as applied.
+   */
+  private async applyRoleChangeThroughOwner(actor: CommercialActor, id: string, ctx: CommercialCallContext): Promise<RoleChangeApplyOutcome> {
+    try {
+      if (this.roleChangeCommand === undefined) throw new Error('the organization role-change command is not bound (org-service applies role changes)');
+      const r = await this.roleChangeCommand.apply({ actor, change_request_id: id, ctx, request_id: ctx.correlation_id });
+      const request = (await this.prisma.commercialChangeRequest.findUniqueOrThrow({ where: { id } })) as CommercialChangeRequestRow;
+      return { applied: r.applied, request, reason: r.reason, detail: r.detail };
+    } catch (e) {
+      const current = (await this.prisma.commercialChangeRequest.findUnique({ where: { id } })) as CommercialChangeRequestRow | null;
+      if (current !== null && current.state === 'APPLIED') return { applied: true, request: current, reason: null, detail: {} };
+      const { reason, detail } = classifyApplyRefusal(e);
+      const req = await this.tx(async (tx) => {
+        const locked = await this.lock(tx, id);
+        await this.appendEvent(tx, actor, locked, 'COMMERCIAL_CHANGE_REQUEST_APPLY_REFUSED', { reason, detail }, ctx);
+        return locked;
       });
       return { applied: false, request: req, reason, detail };
     }
@@ -1028,7 +1059,7 @@ export class CommercialChangeRequestService {
     }
     const subject_user_id = payload['subject_user_id'] as string;
     const role_key = payload['role_key'] as string;
-    const subject = await readPlatformSubject(tx, ctx.platform_tenant_id, subject_user_id, true);
+    const subject = await readPlatformSubject(requirePlatformRoles(this.operators.orgDirectory()), tx, ctx.platform_tenant_id, subject_user_id, true);
     if (!subject.is_platform_member) invalid('subject_not_platform_member', 'the subject is not an active platform administrator (a new admin arrives only through the invite)');
     if (action_type === 'ROLE_GRANT') {
       if (subject.role_keys.includes(role_key)) invalid('role_already_held', `the subject already holds ${role_key}`);
@@ -1043,7 +1074,7 @@ export class CommercialChangeRequestService {
     }
     if (!subject.role_keys.includes(role_key)) invalid('role_not_held', `the subject does not hold ${role_key}`);
     if (role_key === PLATFORM_OWNER_ROLE_KEY) {
-      const others = (await effectivePlatformOwners(tx, ctx.platform_tenant_id)).filter((u) => u !== subject_user_id);
+      const others = (await effectivePlatformOwners(requirePlatformRoles(this.operators.orgDirectory()), tx, ctx.platform_tenant_id)).filter((u) => u !== subject_user_id);
       if (others.length === 0) throw new CommercialChangeRequestError('LAST_OWNER', 'the platform must keep at least one active platform_owner', { reason: 'platform_last_owner' });
     }
   }

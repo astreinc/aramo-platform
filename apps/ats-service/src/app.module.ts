@@ -1,5 +1,5 @@
-import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
-import { APP_INTERCEPTOR } from '@nestjs/core';
+import { Logger, MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
+import { APP_INTERCEPTOR, Reflector } from '@nestjs/core';
 import {
   CommonModule,
   createAramoLogger,
@@ -10,7 +10,7 @@ import {
 import { VisibilityInterceptor, VisibilityModule } from '@aramo/visibility';
 import { ActivityModule } from '@aramo/activity';
 import { AttachmentModule } from '@aramo/attachment';
-import { AuthModule, PORTAL_SESSION_SCOPES } from '@aramo/auth';
+import { AuthModule, PORTAL_SESSION_SCOPES, EffectiveAuthorizationResolverModule } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
 import { CalendarModule } from '@aramo/calendar';
 import { CanonicalizationModule } from '@aramo/canonicalization';
@@ -21,7 +21,7 @@ import { ContactModule } from '@aramo/contact';
 import { SelectionModule } from '@aramo/selection';
 import { EntitlementModule } from '@aramo/entitlement';
 import { ExportModule } from '@aramo/export';
-import { IdentityCoreModule, AuthorizationResolverModule } from '@aramo/identity';
+import { OrgEffectiveAuthorizationHttpClient } from '@aramo/org-connections';
 // HF-AUTH-1 — the fixed portal session scope set, passed to the resolver so a
 // version-1 portal token resolves to it server-side (portal carries no scopes).
 import { PortalIdentityModule } from '@aramo/portal-identity';
@@ -66,7 +66,8 @@ import {
 } from '@aramo/talent-record';
 import { TaskModule } from '@aramo/task';
 import { SubscriptionModule } from '@aramo/subscription';
-import { TenantWriteFreezeInterceptor } from '@aramo/identity';
+import { TenantWriteFreezeInterceptor } from '@aramo/identity-contracts';
+import { ORG_TENANT_STATUS_READER, type OrgTenantStatusHttpClient } from '@aramo/template-fill';
 import { AramoS3DocumentStorageAdapter } from '@aramo/documents-runtime';
 
 import { DocumentsEsignModule } from './documents/documents-esign.module.js';
@@ -180,19 +181,28 @@ import { IndeedApplyWebhookService } from './webhooks/indeed-apply.service.js';
 // ADR-0024 PR-4a-2 — startup policy-coverage guard (logs loud on any active
 // tenant missing its requisition-lifecycle package; never fail-boots).
 import { PolicyStartupModule } from './policy/policy-startup.module.js';
+import { AtsOrgDirectoryModule } from './org-directory/ats-org-directory.module.js';
 
 @Module({
   imports: [
     CommonModule,
     AuthModule,
+    // D-7(b) (LOCKED) R-3 — @Global: org-service's read contracts (ORG_IDENTITY_DIRECTORY) and the
+    // tenant-status contract the write freeze reads (ORG_TENANT_STATUS_READER).
+    AtsOrgDirectoryModule,
     // HF-AUTH-1 — @Global binding of the compact-token authorization resolver, so
-    // the JwtAuthGuard (used app-wide) can hydrate AuthContext.scopes server-side
-    // from canonical RBAC via the versioned cache. TTL 300s: entries are immutable
-    // per authz_version, so a bump simply uses a new key and stale entries expire.
-    AuthorizationResolverModule.forRoot({
-      portalScopes: PORTAL_SESSION_SCOPES,
-      scopeCacheTtlSeconds: 300,
-    }),
+    // the JwtAuthGuard (used app-wide) can hydrate AuthContext.scopes server-side.
+    // Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-1 — the compact-token authorization
+    // resolver is org-service's authorization endpoint (signed aramo-org-s2s-v2 as `ats`, 1 s, no
+    // caching, fail closed); the portal consumer resolves locally to the fixed portal scopes.
+    EffectiveAuthorizationResolverModule.forRoot(
+      () =>
+        new OrgEffectiveAuthorizationHttpClient({
+          caller: 'ats',
+          portalScopes: PORTAL_SESSION_SCOPES,
+          onFailure: (reason) => new Logger('OrgEffectiveAuthorization').warn(`authorization unresolvable: ${reason}`),
+        }),
+    ),
     // PR-A1a §3 — AuthorizationModule provides RolesGuard for the
     // @RequireScopes / @RequireSiteMatch decorators applied to
     // controllers. Leaf lib: depends only on @aramo/auth and
@@ -310,17 +320,8 @@ import { PolicyStartupModule } from './policy/policy-startup.module.js';
     // so the R5 active-within-tenant assignee check silently accepted ANY
     // assignee (the accept-any stub, a fail-OPEN authz hole).
     //
-    // imports: [IdentityCoreModule] threads IdentityService into TaskModule's
-    // dynamic scope so TaskAssigneeAdapter (which injects it) can be
-    // instantiated there. Unlike the no-arg cognito adapter, this adapter has
-    // a Nest dependency; libs/task stays leaf (it never names the module —
-    // apps/ats-service passes it through as an opaque module ref).
-    //
-    // Auth-Hardening IdentityModule-Split v1.0 — threads IdentityCoreModule
-    // (the shared read surface), NOT IdentityModule. TaskAssigneeAdapter needs
-    // only IdentityService; importing the slim IdentityModule statically here
-    // would re-create the second stub-bound instance the split removes (this
-    // was one of the three apps/ats-service-graph static importers in the defect).
+    // D-7(b) (LOCKED) R-7 / S6 — TaskAssigneeAdapter reads the membership through org-service's
+    // contracts, so no identity module is threaded into TaskModule's scope any more.
     // CRM-6 (§10) — requisitionContextValidator binds TaskRequisitionContextAdapter
     // (PipelineRepository-backed) so a follow-up's OPTIONAL requisition context is
     // validated against a real Talent↔Requisition pipeline relationship. Threads
@@ -332,7 +333,7 @@ import { PolicyStartupModule } from './policy/policy-startup.module.js';
       // CONTACTS-1 SD-6 — a contact-owned task links only to a live contact;
       // ContactModule (exports ContactRepository) is threaded into the scope.
       contactOwnerValidator: TaskContactOwnerAdapter,
-      imports: [IdentityCoreModule, PipelineModule, ContactModule],
+      imports: [PipelineModule, ContactModule],
     }),
     // Search PR-2 — the resume re-extract worker. SEPARATE from
     // TalentRecordModule (imported widely) so only apps/ats-service stands up the
@@ -630,12 +631,12 @@ import { PolicyStartupModule } from './policy/policy-startup.module.js';
     // consent + selection + submittal OutboxEvent tables. Imported
     // here (and only here) — leaf lib, leaf import.
     OutboxPublisherModule,
-    // Settings S2 — IdentityAuditService for the app-layer AUDIT SEAM in TenantSettingsController
-    // (PUT /v1/tenant/settings/:key emits identity.tenant_setting.updated) comes from the shared
-    // identity read surface. Phase 3 (LOCKED) M-2: the organization-administration surface
-    // (IdentityModule.forRoot: tenant users, invitations, domain, subdomain, sites, profile, roles,
-    // audit, teams) is no longer registered here — org-service is its only host.
-    IdentityCoreModule,
+    // Settings S2 — the app-layer AUDIT SEAM in TenantSettingsController (PUT /v1/tenant/settings/:key
+    // emits identity.tenant_setting.updated) is D-7(b) R-4's AtsOrgAuditWriter (org-service's
+    // audit-events contract, from AtsOrgDirectoryModule). Phase 3 (LOCKED) M-2: the organization-administration
+    // surface (IdentityModule.forRoot: tenant users, invitations, domain, subdomain, sites, profile, roles,
+    // audit, teams) is no longer registered here — org-service is its only host. D-7(b) (LOCKED) R-7 / S6: nor is
+    // IdentityCoreModule — ats-service reads and writes organization data only through org-service's contracts.
     // Settings S1 — SettingsModule (NEW LEAF lib, depends only on
     // @aramo/common). Tenant-configuration foundation: the TenantSetting
     // model + the read-through TenantSettingService that powers the
@@ -748,11 +749,16 @@ import { PolicyStartupModule } from './policy/policy-startup.module.js';
     // the request reaches a handler. Interceptors run post-guards, so
     // request.authContext is populated (JwtAuthGuard). Ordering is load-bearing —
     // Nest runs APP_INTERCEPTORs in provider-registration order; this MUST stay
-    // above VisibilityInterceptor. TenantRepository resolves via the already-
-    // imported IdentityCoreModule; Reflector is Nest-core (@AllowWhenSuspended).
+    // above VisibilityInterceptor. The interceptor is @aramo/identity-contracts' (S6);
+    // Reflector is Nest-core (@AllowWhenSuspended).
+    //
+    // Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-3 — the lifecycle read is org-service's
+    // tenants/status contract (ORG_TENANT_STATUS_READER, AtsOrgDirectoryModule; signed as `ats`, fail
+    // closed), exactly as documents-service binds it — no identity table is read here.
     {
       provide: APP_INTERCEPTOR,
-      useClass: TenantWriteFreezeInterceptor,
+      useFactory: (tenantStatus: OrgTenantStatusHttpClient, reflector: Reflector) => new TenantWriteFreezeInterceptor(tenantStatus, reflector),
+      inject: [ORG_TENANT_STATUS_READER, Reflector],
     },
     // AUTHZ-D4b Gate 6 — register the VisibilityInterceptor as a global
     // interceptor (APP_INTERCEPTOR). Runs after JwtAuthGuard so the

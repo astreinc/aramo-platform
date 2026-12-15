@@ -12,6 +12,7 @@ import { templateAuthority, templatePlanOf } from '../app/sender/template-author
 import { EsignSenderTemplateStudioController } from '../app/sender/esign-sender-template-studio.controller.js';
 
 import { orgDisplayNamesFrom } from './helpers/org-display-names.js';
+import { orgDirectoryFrom } from './helpers/org-directory-from.js';
 
 // Aramo-TEMPLATE-PRODUCT-1 Implementation Directive v1.0 (LOCKED) §8.1–8.3 / §8.5 — sign-service:
 //   - every Studio / gallery / "Use as it is" route passes the SAME template gate as the use
@@ -227,7 +228,7 @@ describe('§8.1 / §8.5 — the sender context reports the template plan and aut
     };
     const roles = { getScopesByUserAndTenant: vi.fn(async () => held) };
     const plans = { of: vi.fn(async () => plan) };
-    return new SenderContextService(tenants as never, identity as never, orgDisplayNamesFrom(identity), new SignFeatureGate(registry), undefined, undefined, undefined, plans as never, roles as never);
+    return new SenderContextService(orgDirectoryFrom(tenants, identity, roles) as never, orgDisplayNamesFrom(identity), new SignFeatureGate(registry), undefined, undefined, undefined, plans as never);
   }
 
   it('PERSONAL owner on Personal Standard → Studio + Use as it is', async () => {

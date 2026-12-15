@@ -30,6 +30,7 @@ import {
   seedTalentRecord,
 } from './talent-record-fixtures.js';
 import { ensureWriteFreezeTenant } from './write-freeze-tenant.js';
+import { withAtsOrgContractFake } from './support/org-contract-fake.js';
 
 // M5 PR-6 §4.15 — negative-shape integration test for POST
 // /v1/selections/{id}/outreach. F23 standing pattern: walk the 200
@@ -162,9 +163,9 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         }
       }
 
-      // Inc-3 PR-3.7 — the global write-freeze interceptor reads identity.Tenant
-      // status on every mutation; seed an ACTIVE tenant for each forged tenant_id.
-      await ensureWriteFreezeTenant((s) => setup.query(s), TENANT_ID);
+      // Inc-3 PR-3.7 — the global write-freeze interceptor reads the tenant status (org-service contract)
+      // on every mutation; seed an ACTIVE tenant (fake org-service) for each forged tenant_id.
+      await ensureWriteFreezeTenant(TENANT_ID);
       // 4e-selection-key — TalentRecord substrate (selection.talent_id).
       await applyTalentRecordMigrations(setup);
       await seedTalentRecord(setup, { id: TALENT_ID, tenant_id: TENANT_ID });
@@ -258,7 +259,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         }),
       };
 
-      module = await Test.createTestingModule({ imports: [AppModule] })
+      module = await withAtsOrgContractFake(Test.createTestingModule({ imports: [AppModule] }))
         .overrideProvider('DRAFT_PROVIDER_TOKEN')
         .useValue(mockDraftProvider)
         .overrideProvider('DELIVERY_PROVIDER_TOKEN')

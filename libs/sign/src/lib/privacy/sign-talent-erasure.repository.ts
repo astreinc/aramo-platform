@@ -1,6 +1,7 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 
 import { PrismaService } from '../prisma/prisma.service.js';
+import { SIGN_ORG_FACTS_PORT, type SignOrgFactsPort } from '../ports/sign-org-facts.port.js';
 
 import { LEGACY_RENDER_ERASABLE_TABLES, LEGACY_RENDER_RECORD_TABLE } from './sign-legacy-render-archive.repository.js';
 
@@ -25,8 +26,12 @@ import { LEGACY_RENDER_ERASABLE_TABLES, LEGACY_RENDER_RECORD_TABLE } from './sig
 // legacy document never carries an ATS talent link (the cut-over refuses such a row as a
 // classification conflict), so the archive holds no other talent-bound row.
 //
-// HOLDS: identity."Tenant".legal_hold (TM-L12), the same hold the retention sweeps honour.
-// Every statement is tenant-scoped.
+// HOLDS: identity."Tenant".legal_hold (TM-L12), the same hold the retention sweeps honour. D-7(b) R-6 / S5:
+// read through SignOrgFactsPort (org-service tenants/by-id legal_hold, caller sign), never with SQL on the
+// identity schema; the holder name in the answer is unchanged. Inside erase() the hold is re-read after the
+// tenant erasure lock, as before (the lock never covered the identity row: it was read without FOR UPDATE
+// under READ COMMITTED, i.e. its latest committed state — what org-service answers). A failed read fails
+// the call closed (503), never "not held". Every statement is tenant-scoped.
 
 export type SignErasureHolderClassification = 'LEGAL_HOLD' | 'PENDING_PO_LEGAL' | 'PENDING_OUTBOX_DRAIN';
 
@@ -77,7 +82,10 @@ type Exec = Pick<Tx, '$queryRawUnsafe'>;
 
 @Injectable()
 export class SignTalentErasureRepository {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Inject(SIGN_ORG_FACTS_PORT) private readonly org: SignOrgFactsPort,
+  ) {}
 
   /** Read-only: every Sign holder that blocks erasing this talent, and what erase() would delete. */
   async preflight(scope: SignTalentErasureScope): Promise<SignTalentErasurePreflight> {
@@ -138,7 +146,7 @@ export class SignTalentErasureRepository {
       return Number(rows[0]?.n ?? 0);
     };
     const out: SignErasureHolder[] = [];
-    const held = await count(`SELECT count(*)::int AS n FROM identity."Tenant" WHERE id = $1::uuid AND legal_hold = true`, scope.tenant_id);
+    const held = (await this.org.tenantUnderLegalHold(scope.tenant_id)) ? 1 : 0;
     if (held > 0) out.push({ holder: 'identity."Tenant".legal_hold', classification: 'LEGAL_HOLD', count: held, reason: 'the tenant is under legal hold' });
     if (scope.document_refs.length > 0 || scope.envelope_refs.length > 0) {
       const envelopes = await count(

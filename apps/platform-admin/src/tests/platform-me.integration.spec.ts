@@ -19,15 +19,12 @@ import {
   CommonModule,
   RequestIdMiddleware,
   ENTITLEMENT_PROVENANCE_MIGRATION,
-  resolveIdentityMigrations,
+  type InMemoryOrgService,
 } from '@aramo/common';
 import { AuthModule, EFFECTIVE_AUTHORIZATION_RESOLVER, PLATFORM_TENANT_SENTINEL_ID } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
 import { EntitlementModule } from '@aramo/entitlement';
-import {
-  IdentityCoreModule,
-  PrismaService as IdentityPrismaService,
-} from '@aramo/identity';
+import { Client } from 'pg';
 
 import { CognitoAdminService } from '../app/platform/cognito/cognito-admin.service.js';
 import { PlatformController } from '../app/platform/platform.controller.js';
@@ -35,6 +32,7 @@ import { PlatformInvitationService } from '../app/platform/platform-invitation.s
 import { TenantPolicyProvisioningService } from '../app/platform/tenant-policy-provisioning.service.js';
 
 import { ConfigurableAuthzResolver } from './support/configurable-authz-resolver.js';
+import { newPlatformOrgFake, platformOrgFakeProviders } from './support/org-contract-fake.js';
 import { generateTestKeyPair } from './test-keys.js';
 
 // PLATFORM-UX-1 B-1a (directive R-6 / §5) — GET /platform/me HTTP integration
@@ -68,8 +66,6 @@ function splitDdl(sql: string): string[] {
 
 const READ_ONLY_SCOPES = ['platform:tenant:read'];
 const NON_READ_SCOPES = ['platform:tenant:provision'];
-
-const SUPER_ADMIN_ROLE_ID = '01900000-0000-7000-8000-00000000001d';
 
 async function signJwt(args: {
   privatePem: string;
@@ -106,7 +102,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
     let container: StartedPostgreSqlContainer;
     let module: TestingModule;
     let app: INestApplication;
-    let identityPrisma: IdentityPrismaService;
+    // D-7(b) (LOCKED) R-8 / S7 — org-service's answers come from the shared contract fake (no identity tables).
+    let org: InMemoryOrgService;
     let savedEnv: Partial<Record<string, string | undefined>> = {};
     const audience = 'aramo-platform-test';
     let privatePem: string;
@@ -115,49 +112,25 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
     const OTHER_USER_ID = uuidv7();
     const NO_MEMBERSHIP_USER_ID = uuidv7();
 
-    async function seedOperator(p: IdentityPrismaService, args: {
-      id: string;
-      email: string;
-      display_name: string | null;
-    }): Promise<void> {
-      await p.user.create({
-        data: {
-          id: args.id,
-          email: args.email,
-          display_name: args.display_name,
-          is_active: true,
-          tenant_id: PLATFORM_TENANT_SENTINEL_ID,
-        },
-      });
-      const membership_id = uuidv7();
-      await p.userTenantMembership.create({
-        data: {
-          id: membership_id,
-          user_id: args.id,
-          tenant_id: PLATFORM_TENANT_SENTINEL_ID,
-          is_active: true,
-        },
-      });
-      await p.userTenantMembershipRole.create({
-        data: { id: uuidv7(), membership_id, role_id: SUPER_ADMIN_ROLE_ID },
-      });
+    function seedOperator(args: { id: string; email: string; display_name: string | null }): void {
+      org.seedUser({ user_id: args.id, tenant_id: PLATFORM_TENANT_SENTINEL_ID, email: args.email, display_name: args.display_name });
+      org.seedMembership({ tenant_id: PLATFORM_TENANT_SENTINEL_ID, user_id: args.id, role_keys: ['super_admin'] });
     }
 
     beforeAll(async () => {
       container = await new PostgreSqlContainer(ARAMO_POSTGRES_TEST_IMAGE).start();
       const url = container.getConnectionUri();
 
-      const setup = new IdentityPrismaService(url);
-      await setup.$connect();
-      const identityStatements = resolveIdentityMigrations(
-        resolve(__dirname, '../../../..'),
-      ).flatMap((sqlPath) => splitDdl(readFileSync(sqlPath, 'utf8')));
-      for (const stmt of [...identityStatements, ...ENTITLEMENT_DDL_STATEMENTS, ...splitDdl(readFileSync(resolve(__dirname, '../../../..', ENTITLEMENT_PROVENANCE_MIGRATION), 'utf8'))]) {
+      // Only the entitlement store (PlatformInvitationService's EntitlementRepository) is a database here; the
+      // organization facts are org-service's (the contract fake below).
+      const setup = new Client({ connectionString: url });
+      await setup.connect();
+      for (const stmt of [...ENTITLEMENT_DDL_STATEMENTS, ...splitDdl(readFileSync(resolve(__dirname, '../../../..', ENTITLEMENT_PROVENANCE_MIGRATION), 'utf8'))]) {
         const t = stmt.trim();
         if (t.length === 0) continue;
-        await setup.$executeRawUnsafe(t);
+        await setup.query(t);
       }
-      await setup.$disconnect();
+      await setup.end();
 
       const keys = generateTestKeyPair();
       privatePem = keys.privatePem;
@@ -171,36 +144,16 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       process.env['AUTH_AUDIENCE'] = audience;
       process.env['AUTH_PUBLIC_KEY'] = publicPem;
 
-      identityPrisma = new IdentityPrismaService(url);
-      await identityPrisma.$connect();
-
-      await identityPrisma.tenant.create({
-        data: {
-          id: PLATFORM_TENANT_SENTINEL_ID,
-          name: 'Aramo Platform',
-          is_active: true,
-          status: 'ACTIVE',
-        },
-      });
-      // The role row may already be seeded by the identity migrations; upsert
-      // keeps the spec independent of that.
-      await identityPrisma.role.upsert({
-        where: { id: SUPER_ADMIN_ROLE_ID },
-        update: {},
-        create: {
-          id: SUPER_ADMIN_ROLE_ID,
-          key: 'super_admin',
-          description: 'Platform Super Admin',
-          is_active: true,
-        },
-      });
-      await seedOperator(identityPrisma, {
+      org = newPlatformOrgFake();
+      org.seedTenant({ tenant_id: PLATFORM_TENANT_SENTINEL_ID, name: 'Aramo Platform', status: 'ACTIVE' });
+      org.defineRoles({ super_admin: ['platform:tenant:read'] });
+      seedOperator({
         id: CALLER_USER_ID,
         email: 'caller@aramo.ai',
         display_name: 'Caller Operator',
       });
       // A second operator in the SAME tenant: must never surface for the caller.
-      await seedOperator(identityPrisma, {
+      seedOperator({
         id: OTHER_USER_ID,
         email: 'other@aramo.ai',
         display_name: 'Other Operator',
@@ -211,7 +164,6 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
           CommonModule,
           AuthModule,
           AuthorizationModule,
-          IdentityCoreModule,
           EntitlementModule,
         ],
         controllers: [PlatformController],
@@ -224,6 +176,9 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
           CognitoAdminService,
           { provide: EFFECTIVE_AUTHORIZATION_RESOLVER, useValue: __authzResolver },
           { provide: APP_FILTER, useClass: AramoExceptionFilter },
+          // D-7(b) (LOCKED) R-3 + R-4 — the organization reads and writes are org-service's contracts, bound to
+          // the shared contract fake (the token scopes stay this spec's ConfigurableAuthzResolver).
+          ...platformOrgFakeProviders(org, { authorization: false }),
         ],
       })
         .overrideProvider(CognitoAdminService)
@@ -255,7 +210,6 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
 
     afterAll(async () => {
       await app?.close();
-      await identityPrisma?.$disconnect();
       await container?.stop();
       for (const [k, v] of Object.entries(savedEnv)) {
         if (v === undefined) delete process.env[k];
@@ -285,6 +239,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         tenant_name: 'Aramo Platform',
         role_keys: ['super_admin'],
       });
+      // The consumer asked org-service for the caller only (token sub + tenant).
+      expect(org.calls.filter((c) => c.port === 'platformConsole' && c.method === 'me').at(-1)?.args).toEqual({ tenant_id: PLATFORM_TENANT_SENTINEL_ID, user_id: CALLER_USER_ID });
       // No other principal: the second operator in the same tenant is absent.
       const raw = JSON.stringify(res.body);
       expect(raw).not.toContain(OTHER_USER_ID);

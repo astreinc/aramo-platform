@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 // SRC-1 PR-1 (R8) — normalize via @aramo/common (NOT the @aramo/identity twin at
-// libs/identity/src/lib/util/email-domain.ts). Exercising R8's disambiguation in
+// libs/identity-contracts/src/lib/util/email-domain.ts). Exercising R8's disambiguation in
 // code, not just prose: fixtures pre-normalize with these exact imports.
 import {
   ARAMO_POSTGRES_TEST_IMAGE, normalizeEmail, normalizePhone } from '@aramo/common';

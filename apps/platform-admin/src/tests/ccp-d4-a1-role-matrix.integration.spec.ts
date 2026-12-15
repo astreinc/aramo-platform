@@ -9,8 +9,9 @@ import { tenant } from './support/ccp-d4-scenarios.js';
 // allowed/refused matrix (A1 schedule §4.2.1; A0-C5), at program level: the same 6 allowed and 10
 // refused routes as apps/platform-admin/src/tests/ccp-a1-platform-role-authorization.spec.ts, but
 // through the REAL platform-admin AppModule on the fully migrated program schema with NO resolver
-// and NO service stubs — each principal's scopes come from the seeded identity RBAC rows, and the
-// allowed routes are answered by the real services. super_admin is the control.
+// and NO service stubs — each principal's scopes come from org-service's R-1 answer (the shared contract
+// fake's RBAC over the seeded CCP roles), and the allowed routes are answered by the real services.
+// super_admin is the control.
 
 const ENTRY = 'platform:tenant:read';
 let T = '';
@@ -39,7 +40,9 @@ const REFUSED: Route[] = [
 
 describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-D4 re-run of the CCP-A1 per-role platform:tenant:read matrix (real AppModule, real RBAC, real Postgres)', { timeout: 120_000 }, () => {
   let h: D4Harness;
-  const tenantState = async () => JSON.stringify((await h.pg.query(`SELECT * FROM identity."Tenant" WHERE id = $1`, [T])).rows);
+  // D-7(b) (LOCKED) R-8 (S7) — the tenant is an organization fact: its state is read from the org contract fake (every
+  // organization write of the app goes there).
+  const tenantState = async () => JSON.stringify(h.org.tenants.get(T) ?? null, (_k, v: unknown) => (v instanceof Set ? [...v].sort() : v));
 
   beforeAll(async () => {
     h = await startD4();
@@ -51,9 +54,9 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-D4 re-run of 
 
   it('the live role catalog: each of the 6 CCP roles holds platform:tenant:read and none of provision / lifecycle / admin invite; super_admin holds all of them', async () => {
     for (const role of ALL_ROLES) {
-      const scopes = (
-        await h.pg.query(`SELECT s.key FROM identity."RoleScope" rs JOIN identity."Role" r ON r.id = rs.role_id JOIN identity."Scope" s ON s.id = rs.scope_id WHERE r.key = $1`, [role])
-      ).rows.map((r) => r.key as string);
+      // The role catalog R-1 resolves from (the fake's, seeded from the CCP-A1 §4.1 bundles); the identity seed's own
+      // catalog is pinned by libs/identity ccp-a1-commercial-role-catalog.spec.ts.
+      const scopes = h.org.roleScopes.get(role) ?? [];
       expect(scopes, role).toContain(ENTRY);
       for (const r of REFUSED) expect(scopes.includes(r.scope), `${role} ${r.scope}`).toBe(role === 'super_admin');
     }

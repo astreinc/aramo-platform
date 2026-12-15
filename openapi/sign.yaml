@@ -29,6 +29,8 @@ tags:
     description: >
       Service-to-service signup texting (not publicly routed; PHONE-AT-SIGNUP-1 B1). platform-admin, where
       accounts are created, asks sign-service — Aramo's one SMS sender — to check and text a signup number.
+  - name: personal-risk-s2s
+    description: D-7(b) (LOCKED) R-5 — the Personal risk state's private routes (org-service, platform-admin).
   - name: inbox
     description: >
       "Waiting for me" (Sign Unified Product S-7). A recipient right — any signed-in Sign user, with or without a Sign
@@ -9008,6 +9010,564 @@ paths:
           description: Missing, stale or invalid signature, or a body that does not match `body_sha256`.
         '503':
           description: SIGN_SIGNUP_SMS_SECRET is not configured (never served unauthenticated).
+  /internal/sign/personal-risk/state:
+    get:
+      operationId: getSignPersonalRiskState
+      tags: [personal-risk-s2s]
+      security: []
+      summary: A Personal account risk state (the operator console).
+      description: >
+        Private-network service-to-service call (aramo-sign-s2s-v1, the canonical form of the signup-SMS routes; the calling service is named by the signed `caller` query parameter and verified with that caller's own key, SIGN_S2S_KEY_PLATFORM or SIGN_S2S_KEY_ORG, constant-time within ±300 s). Never proxied by nginx; never cached (Cache-Control no-store). D-7(b) (LOCKED) R-5: the Personal risk state (TenantRiskState) is Sign's own. Called by platform-admin. The phone number and the step-up code never leave Sign.
+      parameters:
+        - name: caller
+          in: query
+          required: true
+          description: The calling service. Allowed on this route - platform. Any other caller is refused (403) before the signature is checked.
+          schema:
+            type: string
+            enum: [platform]
+        - name: tenant_id
+          in: query
+          required: true
+          description: The Personal tenant.
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/SignS2sTimestamp'
+        - $ref: '#/components/parameters/SignS2sSignature'
+      responses:
+        '200':
+          description: The answer. Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SignPersonalRiskStateV1'
+        '400':
+          description: 'The request is not the V1 shape (VALIDATION_ERROR, `details.reason` `invalid_<field>`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '401':
+          description: 'Missing, malformed, stale or invalid signature (AUTH_REQUIRED).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: 'A caller that is not allowed on this route (INSUFFICIENT_PERMISSIONS, `caller_not_allowed`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '404':
+          description: 'NOT_FOUND (`no_personal_risk_state`): the tenant has no Personal risk state.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '503':
+          description: 'ESIGN_SERVICE_AUTH_UNAVAILABLE (`not_configured`): the verifying key of the declared caller is not set.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+  /internal/sign/personal-risk/review-states:
+    get:
+      operationId: listSignPersonalRiskReviewStates
+      tags: [personal-risk-s2s]
+      security: []
+      summary: The operator review queue states (held for review or restricted).
+      description: >
+        Private-network service-to-service call (aramo-sign-s2s-v1, the canonical form of the signup-SMS routes; the calling service is named by the signed `caller` query parameter and verified with that caller's own key, SIGN_S2S_KEY_PLATFORM or SIGN_S2S_KEY_ORG, constant-time within ±300 s). Never proxied by nginx; never cached (Cache-Control no-store). D-7(b) (LOCKED) R-5: the Personal risk state (TenantRiskState) is Sign's own. Called by platform-admin; oldest change first. phone_verification_available says whether Sign can send a phone code (an SMS provider is configured).
+      parameters:
+        - name: caller
+          in: query
+          required: true
+          description: The calling service. Allowed on this route - platform. Any other caller is refused (403) before the signature is checked.
+          schema:
+            type: string
+            enum: [platform]
+        - name: limit
+          in: query
+          required: false
+          description: The most states returned.
+          schema: { type: integer, minimum: 1, maximum: 500, default: 200 }
+        - $ref: '#/components/parameters/SignS2sTimestamp'
+        - $ref: '#/components/parameters/SignS2sSignature'
+      responses:
+        '200':
+          description: The answer. Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SignPersonalRiskReviewStatesV1'
+        '400':
+          description: 'The request is not the V1 shape (VALIDATION_ERROR, `details.reason` `invalid_<field>`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '401':
+          description: 'Missing, malformed, stale or invalid signature (AUTH_REQUIRED).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: 'A caller that is not allowed on this route (INSUFFICIENT_PERMISSIONS, `caller_not_allowed`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '503':
+          description: 'ESIGN_SERVICE_AUTH_UNAVAILABLE (`not_configured`): the verifying key of the declared caller is not set.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+  /internal/sign/personal-risk/clear-review:
+    post:
+      operationId: clearSignPersonalRiskReview
+      tags: [personal-risk-s2s]
+      security: []
+      summary: Clear a Personal account review (operator approval; audited).
+      description: >
+        Private-network service-to-service call (aramo-sign-s2s-v1, the canonical form of the signup-SMS routes; the calling service is named by the signed `caller` query parameter and verified with that caller's own key, SIGN_S2S_KEY_PLATFORM or SIGN_S2S_KEY_ORG, constant-time within ±300 s). Never proxied by nginx; never cached (Cache-Control no-store). D-7(b) (LOCKED) R-5: the Personal risk state (TenantRiskState) is Sign's own. Called by platform-admin for the operator. Never sets phone assurance; while SMS is unavailable it lifts an outstanding phone step (step_up_cleared_by review). The event is recorded in the organization audit ledger (org-service) before the change commits.
+      parameters:
+        - name: caller
+          in: query
+          required: true
+          description: The calling service. Allowed on this route - platform. Any other caller is refused (403) before the signature is checked.
+          schema:
+            type: string
+            enum: [platform]
+        - name: body_sha256
+          in: query
+          required: true
+          description: hex SHA-256 of the key-sorted JSON body (binds the body to the signature).
+          schema: { type: string, pattern: '^[0-9a-f]{64}$' }
+        - $ref: '#/components/parameters/SignS2sTimestamp'
+        - $ref: '#/components/parameters/SignS2sSignature'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SignPersonalRiskActionRequestV1'
+      responses:
+        '200':
+          description: The answer. Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SignPersonalRiskStateV1'
+        '400':
+          description: 'The request is not the V1 shape (VALIDATION_ERROR, `details.reason` `invalid_<field>`), or the transition is not allowed from the current state (`illegal_risk_transition`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '401':
+          description: 'Missing, malformed, stale or invalid signature, or a body that does not match body_sha256 (AUTH_REQUIRED).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: 'A caller that is not allowed on this route (INSUFFICIENT_PERMISSIONS, `caller_not_allowed`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '404':
+          description: 'NOT_FOUND (`no_personal_risk_state`): the tenant has no Personal risk state.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '503':
+          description: 'ESIGN_SERVICE_AUTH_UNAVAILABLE (`not_configured`): the verifying key of the declared caller is not set.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+  /internal/sign/personal-risk/restrict:
+    post:
+      operationId: restrictSignPersonalRisk
+      tags: [personal-risk-s2s]
+      security: []
+      summary: Restrict a Personal account (operator; audited).
+      description: >
+        Private-network service-to-service call (aramo-sign-s2s-v1, the canonical form of the signup-SMS routes; the calling service is named by the signed `caller` query parameter and verified with that caller's own key, SIGN_S2S_KEY_PLATFORM or SIGN_S2S_KEY_ORG, constant-time within ±300 s). Never proxied by nginx; never cached (Cache-Control no-store). D-7(b) (LOCKED) R-5: the Personal risk state (TenantRiskState) is Sign's own. Called by platform-admin for the operator. until null = indefinite; a future until = a temporary pause; a closed account is refused. Audited as clear-review.
+      parameters:
+        - name: caller
+          in: query
+          required: true
+          description: The calling service. Allowed on this route - platform. Any other caller is refused (403) before the signature is checked.
+          schema:
+            type: string
+            enum: [platform]
+        - name: body_sha256
+          in: query
+          required: true
+          description: hex SHA-256 of the key-sorted JSON body (binds the body to the signature).
+          schema: { type: string, pattern: '^[0-9a-f]{64}$' }
+        - $ref: '#/components/parameters/SignS2sTimestamp'
+        - $ref: '#/components/parameters/SignS2sSignature'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SignPersonalRiskRestrictRequestV1'
+      responses:
+        '200':
+          description: The answer. Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SignPersonalRiskStateV1'
+        '400':
+          description: 'The request is not the V1 shape (VALIDATION_ERROR, `details.reason` `invalid_<field>`), the account is closed (`illegal_risk_transition`) or until is not in the future (`until_in_past`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '401':
+          description: 'Missing, malformed, stale or invalid signature, or a body that does not match body_sha256 (AUTH_REQUIRED).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: 'A caller that is not allowed on this route (INSUFFICIENT_PERMISSIONS, `caller_not_allowed`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '404':
+          description: 'NOT_FOUND (`no_personal_risk_state`): the tenant has no Personal risk state.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '503':
+          description: 'ESIGN_SERVICE_AUTH_UNAVAILABLE (`not_configured`): the verifying key of the declared caller is not set.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+  /internal/sign/personal-risk/reinstate:
+    post:
+      operationId: reinstateSignPersonalRisk
+      tags: [personal-risk-s2s]
+      security: []
+      summary: Reinstate a restricted or reviewed Personal account (operator; audited).
+      description: >
+        Private-network service-to-service call (aramo-sign-s2s-v1, the canonical form of the signup-SMS routes; the calling service is named by the signed `caller` query parameter and verified with that caller's own key, SIGN_S2S_KEY_PLATFORM or SIGN_S2S_KEY_ORG, constant-time within ±300 s). Never proxied by nginx; never cached (Cache-Control no-store). D-7(b) (LOCKED) R-5: the Personal risk state (TenantRiskState) is Sign's own. Called by platform-admin for the operator. Audited as clear-review.
+      parameters:
+        - name: caller
+          in: query
+          required: true
+          description: The calling service. Allowed on this route - platform. Any other caller is refused (403) before the signature is checked.
+          schema:
+            type: string
+            enum: [platform]
+        - name: body_sha256
+          in: query
+          required: true
+          description: hex SHA-256 of the key-sorted JSON body (binds the body to the signature).
+          schema: { type: string, pattern: '^[0-9a-f]{64}$' }
+        - $ref: '#/components/parameters/SignS2sTimestamp'
+        - $ref: '#/components/parameters/SignS2sSignature'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SignPersonalRiskActionRequestV1'
+      responses:
+        '200':
+          description: The answer. Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SignPersonalRiskStateV1'
+        '400':
+          description: 'The request is not the V1 shape (VALIDATION_ERROR, `details.reason` `invalid_<field>`), or the transition is not allowed from the current state (`illegal_risk_transition`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '401':
+          description: 'Missing, malformed, stale or invalid signature, or a body that does not match body_sha256 (AUTH_REQUIRED).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: 'A caller that is not allowed on this route (INSUFFICIENT_PERMISSIONS, `caller_not_allowed`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '404':
+          description: 'NOT_FOUND (`no_personal_risk_state`): the tenant has no Personal risk state.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '503':
+          description: 'ESIGN_SERVICE_AUTH_UNAVAILABLE (`not_configured`): the verifying key of the declared caller is not set.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+  /internal/sign/personal-risk/close:
+    post:
+      operationId: closeSignPersonalRisk
+      tags: [personal-risk-s2s]
+      security: []
+      summary: Close a Personal account for sending (operator; audited).
+      description: >
+        Private-network service-to-service call (aramo-sign-s2s-v1, the canonical form of the signup-SMS routes; the calling service is named by the signed `caller` query parameter and verified with that caller's own key, SIGN_S2S_KEY_PLATFORM or SIGN_S2S_KEY_ORG, constant-time within ±300 s). Never proxied by nginx; never cached (Cache-Control no-store). D-7(b) (LOCKED) R-5: the Personal risk state (TenantRiskState) is Sign's own. Called by platform-admin for the operator. Existing envelopes are unaffected. Audited as clear-review.
+      parameters:
+        - name: caller
+          in: query
+          required: true
+          description: The calling service. Allowed on this route - platform. Any other caller is refused (403) before the signature is checked.
+          schema:
+            type: string
+            enum: [platform]
+        - name: body_sha256
+          in: query
+          required: true
+          description: hex SHA-256 of the key-sorted JSON body (binds the body to the signature).
+          schema: { type: string, pattern: '^[0-9a-f]{64}$' }
+        - $ref: '#/components/parameters/SignS2sTimestamp'
+        - $ref: '#/components/parameters/SignS2sSignature'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SignPersonalRiskActionRequestV1'
+      responses:
+        '200':
+          description: The answer. Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SignPersonalRiskStateV1'
+        '400':
+          description: 'The request is not the V1 shape (VALIDATION_ERROR, `details.reason` `invalid_<field>`), or the transition is not allowed from the current state (`illegal_risk_transition`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '401':
+          description: 'Missing, malformed, stale or invalid signature, or a body that does not match body_sha256 (AUTH_REQUIRED).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: 'A caller that is not allowed on this route (INSUFFICIENT_PERMISSIONS, `caller_not_allowed`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '404':
+          description: 'NOT_FOUND (`no_personal_risk_state`): the tenant has no Personal risk state.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '503':
+          description: 'ESIGN_SERVICE_AUTH_UNAVAILABLE (`not_configured`): the verifying key of the declared caller is not set.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+  /internal/sign/personal-risk/closed-tenants:
+    post:
+      operationId: listSignPersonalRiskClosedTenants
+      tags: [personal-risk-s2s]
+      security: []
+      summary: Which of the given Personal tenants are closed.
+      description: >
+        Private-network service-to-service call (aramo-sign-s2s-v1, the canonical form of the signup-SMS routes; the calling service is named by the signed `caller` query parameter and verified with that caller's own key, SIGN_S2S_KEY_PLATFORM or SIGN_S2S_KEY_ORG, constant-time within ±300 s). Never proxied by nginx; never cached (Cache-Control no-store). D-7(b) (LOCKED) R-5: the Personal risk state (TenantRiskState) is Sign's own. Called by org-service (the Personal pilot cap at signup) and platform-admin (the cap at invite issue). Answers only ids from the question.
+      parameters:
+        - name: caller
+          in: query
+          required: true
+          description: The calling service. Allowed on this route - org, platform. Any other caller is refused (403) before the signature is checked.
+          schema:
+            type: string
+            enum: [org, platform]
+        - name: body_sha256
+          in: query
+          required: true
+          description: hex SHA-256 of the key-sorted JSON body (binds the body to the signature).
+          schema: { type: string, pattern: '^[0-9a-f]{64}$' }
+        - $ref: '#/components/parameters/SignS2sTimestamp'
+        - $ref: '#/components/parameters/SignS2sSignature'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SignPersonalRiskClosedTenantsRequestV1'
+      responses:
+        '200':
+          description: The answer. Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SignPersonalRiskClosedTenantsV1'
+        '400':
+          description: 'The request is not the V1 shape (VALIDATION_ERROR, `details.reason` `invalid_<field>`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '401':
+          description: 'Missing, malformed, stale or invalid signature, or a body that does not match body_sha256 (AUTH_REQUIRED).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: 'A caller that is not allowed on this route (INSUFFICIENT_PERMISSIONS, `caller_not_allowed`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '503':
+          description: 'ESIGN_SERVICE_AUTH_UNAVAILABLE (`not_configured`): the verifying key of the declared caller is not set.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+  /internal/sign/personal-risk/phone-held:
+    post:
+      operationId: checkSignPersonalRiskPhoneHeld
+      tags: [personal-risk-s2s]
+      security: []
+      summary: Is the number held by another Personal account.
+      description: >
+        Private-network service-to-service call (aramo-sign-s2s-v1, the canonical form of the signup-SMS routes; the calling service is named by the signed `caller` query parameter and verified with that caller's own key, SIGN_S2S_KEY_PLATFORM or SIGN_S2S_KEY_ORG, constant-time within ±300 s). Never proxied by nginx; never cached (Cache-Control no-store). D-7(b) (LOCKED) R-5: the Personal risk state (TenantRiskState) is Sign's own. Called by org-service (Personal signup "phone already used"). The number travels in the signed body, never in a URL.
+      parameters:
+        - name: caller
+          in: query
+          required: true
+          description: The calling service. Allowed on this route - org. Any other caller is refused (403) before the signature is checked.
+          schema:
+            type: string
+            enum: [org]
+        - name: body_sha256
+          in: query
+          required: true
+          description: hex SHA-256 of the key-sorted JSON body (binds the body to the signature).
+          schema: { type: string, pattern: '^[0-9a-f]{64}$' }
+        - $ref: '#/components/parameters/SignS2sTimestamp'
+        - $ref: '#/components/parameters/SignS2sSignature'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SignPersonalRiskPhoneHeldRequestV1'
+      responses:
+        '200':
+          description: The answer. Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SignPersonalRiskPhoneHeldV1'
+        '400':
+          description: 'The request is not the V1 shape (VALIDATION_ERROR, `details.reason` `invalid_<field>`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '401':
+          description: 'Missing, malformed, stale or invalid signature, or a body that does not match body_sha256 (AUTH_REQUIRED).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: 'A caller that is not allowed on this route (INSUFFICIENT_PERMISSIONS, `caller_not_allowed`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '503':
+          description: 'ESIGN_SERVICE_AUTH_UNAVAILABLE (`not_configured`): the verifying key of the declared caller is not set.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+  /internal/sign/personal-risk/seed:
+    post:
+      operationId: seedSignPersonalRiskState
+      tags: [personal-risk-s2s]
+      security: []
+      summary: A provisioned Personal tenant fresh risk state.
+      description: >
+        Private-network service-to-service call (aramo-sign-s2s-v1, the canonical form of the signup-SMS routes; the calling service is named by the signed `caller` query parameter and verified with that caller's own key, SIGN_S2S_KEY_PLATFORM or SIGN_S2S_KEY_ORG, constant-time within ±300 s). Never proxied by nginx; never cached (Cache-Control no-store). D-7(b) (LOCKED) R-5: the Personal risk state (TenantRiskState) is Sign's own. Called by org-service before it commits a Personal signup as provisioned: created, or reset when one exists. Idempotent for the same input.
+      parameters:
+        - name: caller
+          in: query
+          required: true
+          description: The calling service. Allowed on this route - org. Any other caller is refused (403) before the signature is checked.
+          schema:
+            type: string
+            enum: [org]
+        - name: body_sha256
+          in: query
+          required: true
+          description: hex SHA-256 of the key-sorted JSON body (binds the body to the signature).
+          schema: { type: string, pattern: '^[0-9a-f]{64}$' }
+        - $ref: '#/components/parameters/SignS2sTimestamp'
+        - $ref: '#/components/parameters/SignS2sSignature'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SignPersonalRiskSeedRequestV1'
+      responses:
+        '200':
+          description: The answer. Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SignPersonalRiskSeedV1'
+        '400':
+          description: 'The request is not the V1 shape (VALIDATION_ERROR, `details.reason` `invalid_<field>`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '401':
+          description: 'Missing, malformed, stale or invalid signature, or a body that does not match body_sha256 (AUTH_REQUIRED).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: 'A caller that is not allowed on this route (INSUFFICIENT_PERMISSIONS, `caller_not_allowed`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '503':
+          description: 'ESIGN_SERVICE_AUTH_UNAVAILABLE (`not_configured`): the verifying key of the declared caller is not set.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
   /v1/sign/sender/reports/overview:
     get:
       operationId: getSenderReportsOverview
@@ -10871,6 +11431,21 @@ components:
       schema:
         type: string
         pattern: '^[0-9a-f]{64}$'
+    SignS2sTimestamp:
+      name: x-aramo-sign-s2s-timestamp
+      in: header
+      required: true
+      description: Unix seconds; within ±300 s of the server clock.
+      schema:
+        type: string
+        pattern: '^\d{1,12}$'
+    SignS2sSignature:
+      name: x-aramo-sign-s2s-signature
+      in: header
+      required: true
+      description: base64(HMAC-SHA256(the declared caller key, canonical aramo-sign-s2s-v1 string)).
+      schema:
+        type: string
     SignupSmsTimestamp:
       name: x-aramo-sign-s2s-timestamp
       in: header
@@ -11132,6 +11707,98 @@ components:
           schema:
             $ref: '#/components/schemas/ErrorResponse'
   schemas:
+    SignPersonalRiskStateV1:
+      type: object
+      additionalProperties: false
+      required: [tenant_id, state, step_up_required, review_pending, phone_verified_at, restricted_until, reason, decided_by, step_up_cleared_by, review_clears_phone_step, created_at, updated_at]
+      description: D-7(b) (LOCKED) R-5 — a Personal account risk state as Sign answers it. The phone number and the step-up code never leave Sign.
+      properties:
+        tenant_id: { type: string, format: uuid }
+        state: { type: string, enum: [clear, review, restricted, closed] }
+        step_up_required: { type: boolean }
+        review_pending: { type: boolean }
+        phone_verified_at: { type: [string, 'null'], format: date-time }
+        restricted_until: { type: [string, 'null'], format: date-time }
+        reason: { type: [string, 'null'] }
+        decided_by: { type: [string, 'null'] }
+        step_up_cleared_by: { type: [string, 'null'] }
+        review_clears_phone_step: { type: boolean }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    SignPersonalRiskReviewStatesV1:
+      type: object
+      additionalProperties: false
+      required: [items, phone_verification_available]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/SignPersonalRiskStateV1' }
+        phone_verification_available: { type: boolean }
+    SignPersonalRiskActionRequestV1:
+      type: object
+      additionalProperties: false
+      required: [tenant_id, actor_id, reason]
+      properties:
+        tenant_id: { type: string, format: uuid }
+        actor_id: { type: string, format: uuid }
+        reason: { type: [string, 'null'], minLength: 1, maxLength: 500 }
+    SignPersonalRiskRestrictRequestV1:
+      type: object
+      additionalProperties: false
+      required: [tenant_id, actor_id, reason, until]
+      properties:
+        tenant_id: { type: string, format: uuid }
+        actor_id: { type: string, format: uuid }
+        reason: { type: string, minLength: 1, maxLength: 500 }
+        until: { type: [string, 'null'], format: date-time }
+    SignPersonalRiskClosedTenantsRequestV1:
+      type: object
+      additionalProperties: false
+      required: [tenant_ids]
+      properties:
+        tenant_ids:
+          type: array
+          maxItems: 500
+          items: { type: string, format: uuid }
+    SignPersonalRiskClosedTenantsV1:
+      type: object
+      additionalProperties: false
+      required: [tenant_ids]
+      properties:
+        tenant_ids:
+          type: array
+          items: { type: string, format: uuid }
+    SignPersonalRiskPhoneHeldRequestV1:
+      type: object
+      additionalProperties: false
+      required: [phone_e164, except_tenant_id]
+      properties:
+        phone_e164: { type: string, pattern: '^\+[1-9]\d{6,14}$' }
+        except_tenant_id: { type: [string, 'null'], format: uuid }
+    SignPersonalRiskPhoneHeldV1:
+      type: object
+      additionalProperties: false
+      required: [held]
+      properties:
+        held: { type: boolean }
+    SignPersonalRiskSeedRequestV1:
+      type: object
+      additionalProperties: false
+      required: [tenant_id, state, step_up_required, phone_e164, phone_verified_at, reason, now]
+      properties:
+        tenant_id: { type: string, format: uuid }
+        state: { type: string, enum: [clear, review, restricted, closed] }
+        step_up_required: { type: boolean }
+        phone_e164: { type: [string, 'null'], pattern: '^\+[1-9]\d{6,14}$' }
+        phone_verified_at: { type: [string, 'null'], format: date-time }
+        reason: { type: [string, 'null'], minLength: 1, maxLength: 500 }
+        now: { type: string, format: date-time }
+    SignPersonalRiskSeedV1:
+      type: object
+      additionalProperties: false
+      required: [tenant_id]
+      properties:
+        tenant_id: { type: string, format: uuid }
     SignFolderName:
       type: object
       required: [name]

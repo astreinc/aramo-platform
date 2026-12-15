@@ -45,9 +45,8 @@ const SQL_EXCEPTIONS: Record<string, string> = {
   'pact/provider/src/verify-sign.ts': 'Sign provider verification harness',
   // Whole-database backup tooling (every schema, by design).
   'deploy/backup/aramo-backup.test.sh': 'whole-database backup fixture',
-  // Identity-owned M-A8 dependency inspection, invoked ONLY by sign-service's Personal
-  // account deletion (it runs under Sign's database credential), and its proof.
-  'libs/identity/src/lib/privacy/identity-dependency-inspector.service.ts': 'invoked by sign-service only',
+  // M-A8 proof of the Sign-access removal path (the in-process IdentityDependencyInspector it once paired with
+  // is deleted: D-7(b) S6, no production caller).
   'libs/identity/src/tests/m-a8-remove-sign-access.integration.spec.ts': 'proof of the sign-service-invoked path',
   // This boundary's own database-permission proof.
   'apps/ats-service/src/tests/sign-domain-roles.integration.spec.ts': 'the permission proof itself',

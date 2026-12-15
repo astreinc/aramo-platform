@@ -8,10 +8,9 @@ import { ValidationPipe } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
 import type { AuthContextType } from '@aramo/auth';
-import { GEO_IP_PORT, PersonalRiskService, SMS_VERIFICATION_PORT } from '@aramo/identity';
+import { GEO_IP_PORT, SMS_VERIFICATION_PORT } from '@aramo/identity-contracts';
 import { MAILER_PORT } from '@aramo/mailer';
-import { ORG_USER_DISPLAY_NAME_READER } from '@aramo/template-fill';
-import { AbuseReportService, DOCUMENT_STORAGE_PORT, hashSigningToken, type DocumentStoragePort, type PutOwnedSourceInput } from '@aramo/sign';
+import { AbuseReportService, DOCUMENT_STORAGE_PORT, PersonalRiskService, hashSigningToken, type DocumentStoragePort, type PutOwnedSourceInput } from '@aramo/sign';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
 import { Client } from 'pg';
 import request from 'supertest';
@@ -24,7 +23,7 @@ import { ReportBudget, SignReportService } from '../app/personal/sign-report.ser
 import { SenderContextService } from '../app/sender/sender-context.service.js';
 import { SenderEnvelopeService } from '../app/sender/sender-envelope.service.js';
 
-import { orgDisplayNamesFromDb } from './helpers/org-display-names.js';
+import { signOrgContractFake, withSignOrgContractFake } from './support/org-contract-fake.js';
 
 // Aramo-Sign-Personal-Free-Launch-Directive-v1_1-LOCKED §4 / §6 — END TO END on real
 // Postgres 17 with the real AppModule and every module's real migrations:
@@ -67,6 +66,9 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('sign-service — 
   let risk: PersonalRiskService;
   let reports: AbuseReportService;
   const saved: Record<string, string | undefined> = {};
+  // D-7(b) R-8 (S7) — the organization facts live in the shared contract fake (in-memory org-service).
+  const fake = signOrgContractFake();
+  const { org } = fake;
   const owned = new Map<string, Uint8Array>();
   const mails: Mail[] = [];
   // GeoIP stub: the client address (X-Forwarded-For) → country.
@@ -106,12 +108,10 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('sign-service — 
     const id = randomUUID();
     const owner = randomUUID();
     const slug = `t-${id.slice(0, 8)}`;
-    await db.query(
-      `INSERT INTO identity."Tenant" (id, name, slug, kind, status, is_active, created_at, updated_at) VALUES ($1,$2,$3,$4,$5,true, now() - ($6 || ' days')::interval, now())`,
-      [id, `Tenant ${slug}`, slug, kind, status, String(createdDaysAgo)],
-    );
-    await db.query(`INSERT INTO identity."User" (id, email, display_name, tenant_id, updated_at) VALUES ($1,$2,$3,$4, now())`, [owner, `${slug}@gmail.com`, 'Pat Example', id]);
-    for (const c of kind === 'BUSINESS' ? ['core', 'sign', 'ats'] : ['core', 'sign']) {
+    const capabilities = kind === 'BUSINESS' ? ['core', 'sign', 'ats'] : ['core', 'sign'];
+    org.seedTenant({ tenant_id: id, name: `Tenant ${slug}`, slug, kind, status, is_active: true, created_at: new Date(Date.now() - createdDaysAgo * 86_400_000), capabilities });
+    org.seedUser({ user_id: owner, tenant_id: id, email: `${slug}@gmail.com`, display_name: 'Pat Example' });
+    for (const c of capabilities) {
       await db.query(`INSERT INTO entitlement."TenantEntitlement" (tenant_id, capability, granted_source) VALUES ($1, $2::entitlement."Capability", 'PROVISIONING')`, [id, c]);
     }
     return { id, owner, a: auth(id, owner) };
@@ -122,7 +122,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('sign-service — 
     over: Partial<{ state: string; step_up_required: boolean; phone_verified_at: Date | null; restricted_until: Date | null; created_days_ago: number }> = {},
   ): Promise<void> {
     await db.query(
-      `INSERT INTO identity."TenantRiskState" (tenant_id, state, step_up_required, phone_e164, phone_verified_at, restricted_until, created_at)
+      `INSERT INTO sign."TenantRiskState" (tenant_id, state, step_up_required, phone_e164, phone_verified_at, restricted_until, created_at)
        VALUES ($1, $2, $3, '+14155550100', $4, $5, now() - ($6 || ' days')::interval)
        ON CONFLICT (tenant_id) DO UPDATE SET state = EXCLUDED.state, step_up_required = EXCLUDED.step_up_required, phone_verified_at = EXCLUDED.phone_verified_at, restricted_until = EXCLUDED.restricted_until, created_at = EXCLUDED.created_at`,
       [tenant_id, over.state ?? 'clear', over.step_up_required ?? false, over.phone_verified_at ?? null, over.restricted_until ?? null, String(over.created_days_ago ?? 0)],
@@ -166,7 +166,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('sign-service — 
     const url = container.getConnectionUri();
     db = new Client({ connectionString: url });
     await db.connect();
-    for (const lib of ['sign', 'identity', 'entitlement', 'metering', 'subscription']) {
+    for (const lib of ['sign', 'entitlement', 'metering', 'subscription']) {
       for (const m of migrationsOf(lib)) await db.query(readFileSync(m, 'utf8'));
     }
     for (const k of ['DATABASE_URL', 'MAILER_PROVIDER', 'AUTH_AUDIENCE', 'AUTH_PUBLIC_KEY', 'REDIS_URL', 'ARAMO_SIGN_BASE_URL', 'SIGN_PERSONAL_SIGNUP_MODE']) saved[k] = process.env[k];
@@ -178,7 +178,10 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('sign-service — 
     delete process.env['REDIS_URL'];
     delete process.env['SIGN_PERSONAL_SIGNUP_MODE'];
 
-    module = await Test.createTestingModule({ imports: [AppModule] })
+    // D-7(b) R-3 / R-8 (S7) — users, tenants and memberships come from org-service's contracts; this spec has no
+    // org-service, so every org binding (incl. the A3-9 user display-name operation the Personal workspace
+    // label reads) is answered by the shared contract fake.
+    module = await withSignOrgContractFake(Test.createTestingModule({ imports: [AppModule] }), fake)
       .overrideProvider(DOCUMENT_STORAGE_PORT)
       .useValue(storage)
       .overrideProvider(MAILER_PORT)
@@ -196,10 +199,6 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('sign-service — 
       // sender owes nothing unless a test says so.
       .overrideProvider(PersonalLegalStatusService)
       .useValue(legalStub)
-      // Documents Amendment A3-9 — the Personal workspace label's name comes from org-service's user
-      // display-name operation; this spec has no org-service, so it reads the same identity row.
-      .overrideProvider(ORG_USER_DISPLAY_NAME_READER)
-      .useValue(orgDisplayNamesFromDb(db))
       .compile();
     app = module.createNestApplication<NestExpressApplication>();
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
@@ -300,11 +299,9 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('sign-service — 
     await riskState(p.id, { state: 'clear', created_days_ago: 30 });
     await expect(send(p.a, id, '203.0.113.9')).resolves.toMatchObject({ status: 'SENT' });
     await expect(send(p.a, await draft(p.a), '192.0.2.77')).resolves.toMatchObject({ status: 'SENT' });
-    const sig = await db.query(
-      `SELECT event_payload FROM identity."IdentityAuditEvent" WHERE tenant_id = $1 AND event_type = 'identity.personal.risk.send_location_signal' ORDER BY created_at`,
-      [p.id],
-    );
-    expect(sig.rows.map((r) => r.event_payload)).toEqual([
+    // The risk events sign-service recorded through org-service's audit-events command (caller sign).
+    const sig = org.auditOf('identity.personal.risk.send_location_signal').filter((e) => e.tenant_id === p.id);
+    expect(sig.map((r) => r.event_payload)).toEqual([
       expect.objectContaining({ location: 'outside', outcome: 'flagged_for_review', geo: { country: 'DE', looked_up_at: expect.any(String), db_version: DB_VERSION } }),
       expect.objectContaining({ location: 'unknown', outcome: 'flagged_for_review', geo: expect.objectContaining({ country: null, db_version: DB_VERSION }) }),
       expect.objectContaining({ location: 'outside', outcome: 'flagged_for_review' }),
@@ -354,12 +351,10 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('sign-service — 
   // the phone-step findings are waived and kept as evidence (NS-1/NS-3), and a young account sends
   // at most 3 envelopes a day to at most 3 signers each (NS-2).
   const waivedEvents = async (tenant_id: string) =>
-    (
-      await db.query(
-        `SELECT event_payload FROM identity."IdentityAuditEvent" WHERE tenant_id = $1 AND event_type = 'identity.personal.risk.step_up_required' ORDER BY created_at`,
-        [tenant_id],
-      )
-    ).rows.map((r: { event_payload: Record<string, unknown> }) => r.event_payload);
+    org
+      .auditOf('identity.personal.risk.step_up_required')
+      .filter((e) => e.tenant_id === tenant_id)
+      .map((e) => e.event_payload);
 
   it('young account without SMS: a first send to several recipients goes out; the finding is kept as evidence, not review', async () => {
     const p = await tenant('PERSONAL');
@@ -546,6 +541,6 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('sign-service — 
     const account = await billing.account(b.a, 'r');
     expect(account.allowance).toMatchObject({ subscribed: true, limit: 100, used: 4 });
     expect('daily' in account.allowance).toBe(false);
-    expect(await db.query(`SELECT count(*)::int AS n FROM identity."TenantRiskState" WHERE tenant_id = $1`, [b.id]).then((r) => r.rows[0].n)).toBe(0);
+    expect(await db.query(`SELECT count(*)::int AS n FROM sign."TenantRiskState" WHERE tenant_id = $1`, [b.id]).then((r) => r.rows[0].n)).toBe(0);
   });
 });

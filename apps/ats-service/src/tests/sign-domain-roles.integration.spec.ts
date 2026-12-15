@@ -10,6 +10,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { TalentErasureService, type ErasureObjectStore, type PgExec } from '../talent-identity/talent-erasure.service.js';
 
 import { fakeSignErasure } from './helpers/fake-sign-erasure.js';
+import { fakeTenantLegalHolds } from './helpers/fake-tenant-legal-holds.js';
 
 // Aramo-Sign-Domain-Isolation-Reconciliation-V1-Directive-v1_0-LOCKED §2 R-2/R-5, §4 D-4 — the
 // Sign boundary enforced by PostgreSQL itself, not only by code. Against real Postgres 17 with
@@ -216,7 +217,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign domain roles
     };
     const sign = fakeSignErasure();
     const store: ErasureObjectStore = { purge: async () => ({ remaining: 0 }) };
-    const report = await new TalentErasureService(sign).execute(pg, TENANT, rec, store);
+    const report = await new TalentErasureService(sign, fakeTenantLegalHolds()).execute(pg, TENANT, rec, store);
     expect([report.outcome, report.failure, report.blockers]).toEqual(['COMPLETED', undefined, []]);
     expect(report.sign.erased).toBe(true);
     // Sign was asked through its contract (preflight + the pre-COMMIT recheck), with the talent's document.
@@ -262,7 +263,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign domain roles
           return { rows: r.rows as T[], rowCount: r.rowCount };
         },
       };
-      const report = await new TalentErasureService(fakeSignErasure()).execute(pg, TENANT, rec, { purge: async () => ({ remaining: 0 }) });
+      const report = await new TalentErasureService(fakeSignErasure(), fakeTenantLegalHolds()).execute(pg, TENANT, rec, { purge: async () => ({ remaining: 0 }) });
       expect(report.outcome).toBe('FAILED');
       expect(report.steps.find((st) => st.status === 'failed')?.error).toMatch(/permission denied for schema sign/);
       // Nothing was deleted: the whole pass rolled back.
@@ -373,9 +374,9 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign domain roles
       const rec = await talent();
       const sign = fakeSignErasure();
       sign.fail = 'connect ECONNREFUSED sign-service:3003';
-      const dry = await new TalentErasureService(sign).dryRun(pgOwner(), TENANT, rec);
+      const dry = await new TalentErasureService(sign, fakeTenantLegalHolds()).dryRun(pgOwner(), TENANT, rec);
       expect(dry.blockers.map((b) => b.classification)).toEqual(['PENDING_EXTERNAL']);
-      const r = await new TalentErasureService(sign).execute(pgOwner(), TENANT, rec, store);
+      const r = await new TalentErasureService(sign, fakeTenantLegalHolds()).execute(pgOwner(), TENANT, rec, store);
       expect([r.outcome, r.blockers.map((b) => [b.holder, b.classification])]).toEqual(['BLOCKED', [['Aramo Sign (talent-erasure contract)', 'PENDING_EXTERNAL']]]);
       expect([await present(rec), await runs(rec)]).toEqual([1, 0]);
     });
@@ -384,7 +385,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign domain roles
       const rec = await talent();
       const sign = fakeSignErasure();
       sign.holders = [{ holder: 'sign."EnvelopeDocument"', classification: 'PENDING_PO_LEGAL', count: 1, reason: 'envelope over a talent document' }];
-      const r = await new TalentErasureService(sign).execute(pgOwner(), TENANT, rec, store);
+      const r = await new TalentErasureService(sign, fakeTenantLegalHolds()).execute(pgOwner(), TENANT, rec, store);
       expect(r.outcome).toBe('BLOCKED');
       expect(r.blockers).toEqual([
         { holder: 'Aramo Sign: sign."EnvelopeDocument"', classification: 'PENDING_PO_LEGAL', count: 1, reason: 'envelope over a talent document', authority: expect.stringContaining('PO/Legal') },
@@ -402,7 +403,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign domain roles
         const out = await first(scope);
         return calls === 1 ? out : { ...out, holders: [{ holder: 'sign."EnvelopeDocument"', classification: 'PENDING_PO_LEGAL', count: 1, reason: 'created meanwhile' }] };
       };
-      const r = await new TalentErasureService(sign).execute(pgOwner(), TENANT, rec, store);
+      const r = await new TalentErasureService(sign, fakeTenantLegalHolds()).execute(pgOwner(), TENANT, rec, store);
       expect([r.outcome, calls]).toEqual(['BLOCKED', 2]);
       expect(r.steps.every((st) => st.status === 'rolled_back' || st.status === 'failed')).toBe(true);
       expect([await present(rec), await runs(rec)]).toEqual([1, 0]);
@@ -415,7 +416,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign domain roles
       sign.erase = async () => {
         throw new Error('HTTP 503');
       };
-      const svc = new TalentErasureService(sign);
+      const svc = new TalentErasureService(sign, fakeTenantLegalHolds());
       const r = await svc.execute(pgOwner(), TENANT, rec, store);
       expect([r.outcome, r.sign.erased, r.erasure_marker_appended]).toEqual(['STORAGE_PENDING', false, false]);
       expect(r.failure).toMatch(/Aramo Sign has not yet confirmed its erasure \(HTTP 503\)/);

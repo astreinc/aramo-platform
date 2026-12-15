@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 
 import type { AuthContextType } from '@aramo/auth';
-import { ESIGN_ROLE_PERMISSIONS } from '@aramo/identity';
+import { ESIGN_ROLE_PERMISSIONS } from '@aramo/identity-contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { IntegrationAdminService } from '../app/integrations/integration-admin.service.js';

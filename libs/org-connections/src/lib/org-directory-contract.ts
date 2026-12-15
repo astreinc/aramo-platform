@@ -16,8 +16,11 @@ import { signOrgServiceRequest, type OrgS2sProductCaller } from './org-s2s.js';
 //   POST /internal/org/audit-events?body_sha256=<hex>         → 201 { id }
 //        an organization-visible audit event (documents-service's tenant-scoped template events),
 //        recorded by org-service in the organization audit ledger Org Home reads. The body is bound by
-//        the signed `body_sha256` (the R-4 token precedent). Only `identity.document_template.*`
-//        events of a tenant are accepted.
+//        the signed `body_sha256` (the R-4 token precedent). D-7(b) (LOCKED) R-4 widens the route from
+//        the `identity.document_template.` prefix to a VERSIONED ALLOWLIST OF EVENT TYPES PER CALLER
+//        (ORG_AUDIT_EVENT_TYPES_BY_CALLER_V1): documents-service its tenant-scoped template events,
+//        ats-service its contact, tenant-setting and AUTHZ-D4a client-ownership events. An event type
+//        that is not on the verified caller's list is refused 400 (field event_type).
 //
 // A caller FAILS CLOSED (503 ORG_SERVICE_UNAVAILABLE) on an unreachable, unconfigured or malformed
 // answer. Pact consumers ats-org-branding (display name), documents-org-branding (tenant status, audit
@@ -26,8 +29,89 @@ import { signOrgServiceRequest, type OrgS2sProductCaller } from './org-s2s.js';
 export const ORG_USER_DISPLAY_NAME_PATH = '/internal/org/users/display-name';
 export const ORG_TENANT_STATUS_PATH = '/internal/org/tenants/status';
 export const ORG_AUDIT_EVENTS_PATH = '/internal/org/audit-events';
-/** The only organization-visible audit events a product records through org-service (template events). */
+/** The prefix every documents-service event on the allowlist shares (the route's pre-D-7(b) rule). */
 export const ORG_AUDIT_EVENT_TYPE_PREFIX = 'identity.document_template.';
+
+/** The version of the per-caller audit allowlist below (a change to a list is a new version). */
+export const ORG_AUDIT_EVENT_ALLOWLIST_VERSION = 4;
+
+/**
+ * D-7(b) (LOCKED) R-4 — the organization audit events each product may record through org-service
+ * (version 1). A caller with no list records nothing. Every type is a member of the identity audit
+ * ledger's closed EVENT_TYPES set (libs/identity identity-audit.repository.ts).
+ */
+export const ORG_AUDIT_EVENT_TYPES_BY_CALLER_V1: Readonly<Partial<Record<OrgS2sProductCaller, readonly string[]>>> = {
+  // The tenant-scoped template events of the Documents template audit (rtr-template-capabilities.module.ts).
+  documents: [
+    'identity.document_template.draft_discarded',
+    'identity.document_template.adopted',
+    'identity.document_template.created',
+    'identity.document_template.version_activated',
+    'identity.document_template.selection_set',
+    'identity.document_template.selection_cleared',
+    'identity.document_template.fixed_form_hidden',
+    'identity.document_template.fixed_form_shown',
+    'identity.document_template.draft_from_master',
+    'identity.document_template.master_version_kept',
+  ],
+  // ats-service: CONTACTS-1 soft delete / restore (contact-audit-sink.adapter.ts), Settings S2 tenant
+  // settings (tenant-settings.controller.ts), AUTHZ-D4a client ownership (libs/company d4a.service.ts).
+  ats: [
+    'identity.contact.deleted',
+    'identity.contact.restored',
+    'identity.tenant_setting.updated',
+    'identity.user_client_assignment.created',
+    'identity.user_client_assignment.removed',
+    'identity.team.client_ownership.added',
+    'identity.team.client_ownership.removed',
+  ],
+  // Version 2 (D-7(b) S4, R-2) — auth-service: the session events of its AuditSink
+  // (identity-audit-sink.adapter.ts) and the reconcile-by-verified-email link event of its principal
+  // directory (identity-principal-directory.adapter.ts).
+  auth: [
+    'identity.session.issued',
+    'identity.session.refreshed',
+    'identity.session.revoked',
+    'identity.session.reuse_detected',
+    'identity.external_identity.linked',
+    // Version 4 (D-7(b) S4b part 2) — proven account linking moved to auth-service with the link tables: the
+    // removal of a sign-in method (account-link.adapter.ts), formerly written in-process by IdentityLinkService.
+    'identity.external_identity.unlinked',
+  ],
+  // Version 3 (D-7(b) S4b, R-5) — sign-service: the Personal risk events of PersonalRiskService (@aramo/sign),
+  // which moved to Sign with TenantRiskState. Tenant-scoped (the Personal tenant). Recorded before the
+  // risk-state transaction commits (a refused or failed record rolls the change back).
+  sign: [
+    'identity.personal.risk.review_flagged',
+    'identity.personal.risk.step_up_required',
+    'identity.personal.risk.phone_verified',
+    'identity.personal.risk.restricted',
+    'identity.personal.risk.review_cleared',
+    'identity.personal.risk.reinstated',
+    'identity.personal.risk.closed',
+    'identity.personal.risk.send_location_signal',
+  ],
+};
+
+/**
+ * Version 2 (D-7(b) S4) — the event types a caller may record WITHOUT a tenant (tenant_id null: the
+ * ledger's global events). Only auth-service records a global event (the account-level link event). Whether a type is legal globally or per tenant is still the ledger's own
+ * mapping check (IdentityAuditRepository.writeEvent), unchanged.
+ */
+export const ORG_AUDIT_GLOBAL_EVENT_TYPES_BY_CALLER_V1: Readonly<Partial<Record<OrgS2sProductCaller, readonly string[]>>> = {
+  // The ledger maps the session events to a tenant (TENANT_SCOPED_EVENT_TYPES) and the link event to none.
+  auth: ['identity.external_identity.linked', 'identity.external_identity.unlinked'],
+};
+
+/** True when `caller` may record `event_type` (allowlist version 4). */
+export function orgAuditEventAllowed(caller: OrgS2sProductCaller, event_type: string): boolean {
+  return ORG_AUDIT_EVENT_TYPES_BY_CALLER_V1[caller]?.includes(event_type) === true;
+}
+
+/** True when `caller` may record `event_type` with no tenant (allowlist version 4). */
+export function orgAuditGlobalEventAllowed(caller: OrgS2sProductCaller, event_type: string): boolean {
+  return ORG_AUDIT_GLOBAL_EVENT_TYPES_BY_CALLER_V1[caller]?.includes(event_type) === true;
+}
 
 export interface OrgUserDisplayNameV1 {
   user_id: string;
@@ -44,7 +128,8 @@ export interface OrgTenantStatusV1 {
 }
 
 export interface OrgAuditEventRequestV1 {
-  tenant_id: string;
+  /** The tenant; null only for a type on the caller's global list (ORG_AUDIT_GLOBAL_EVENT_TYPES_BY_CALLER_V1). */
+  tenant_id: string | null;
   actor_type: 'user' | 'system';
   actor_id: string | null;
   event_type: string;
@@ -113,14 +198,16 @@ export function isOrgAuditEventResponseV1(v: unknown): v is OrgAuditEventRespons
   return typeof (v as Record<string, unknown>)['id'] === 'string';
 }
 
-/** Server-side shape check of an audit-event write (org-service refuses anything else with 400). */
-export function orgAuditEventRequestProblem(v: unknown): string | null {
+/** Server-side shape check of an audit-event write by `caller` (org-service refuses anything else with 400). */
+export function orgAuditEventRequestProblem(v: unknown, caller: OrgS2sProductCaller): string | null {
   if (typeof v !== 'object' || v === null || Array.isArray(v)) return 'body';
   const o = v as Record<string, unknown>;
-  if (typeof o['tenant_id'] !== 'string' || !UUID.test(o['tenant_id'])) return 'tenant_id';
+  const globalEvent = o['tenant_id'] === null;
+  if (!globalEvent && (typeof o['tenant_id'] !== 'string' || !UUID.test(o['tenant_id']))) return 'tenant_id';
   if (o['actor_type'] !== 'user' && o['actor_type'] !== 'system') return 'actor_type';
   if (o['actor_id'] !== null && (typeof o['actor_id'] !== 'string' || !UUID.test(o['actor_id']))) return 'actor_id';
-  if (typeof o['event_type'] !== 'string' || !o['event_type'].startsWith(ORG_AUDIT_EVENT_TYPE_PREFIX)) return 'event_type';
+  if (typeof o['event_type'] !== 'string' || !orgAuditEventAllowed(caller, o['event_type'])) return 'event_type';
+  if (globalEvent && !orgAuditGlobalEventAllowed(caller, o['event_type'])) return 'tenant_id';
   if (typeof o['subject_id'] !== 'string' || !UUID.test(o['subject_id'])) return 'subject_id';
   const p = o['event_payload'];
   if (typeof p !== 'object' || p === null || Array.isArray(p)) return 'event_payload';

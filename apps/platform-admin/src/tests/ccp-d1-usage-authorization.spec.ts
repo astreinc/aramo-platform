@@ -17,7 +17,7 @@ import {
   type EffectiveAuthorizationResolver,
 } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
-import { filterScopesForConsumer } from '@aramo/identity';
+import { filterScopesForConsumer } from '@aramo/identity-contracts';
 import { ProductContextError, UsageRollupService, type UsageReconciliation } from '@aramo/subscription';
 
 import { PlatformCommercialUsageController } from '../app/platform/platform-commercial-usage.controller.js';

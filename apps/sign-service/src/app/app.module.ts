@@ -1,6 +1,6 @@
-import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
+import { Logger, MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { CommonModule, RequestIdMiddleware } from '@aramo/common';
-import { ORG_MICROSOFT_READER_V1 } from '@aramo/org-connections';
+import { ORG_MICROSOFT_READER_V1, OrgEffectiveAuthorizationHttpClient } from '@aramo/org-connections';
 import {
   DOCUMENT_SEAL_SIGNING_PROVIDER,
   DOCUMENT_SEAL_TIMESTAMP_SOURCE,
@@ -20,7 +20,9 @@ import {
   SignSmsConsentRepository,
   OutboxDeliveryService,
   OutboxService,
+  PersonalRiskService,
   SENDER_DIRECTORY_PORT,
+  SIGN_VERIFIED_EMAIL_PORT,
   SIGNING_NOTIFICATION_PORT,
   SIGN_PAYMENT_PROVIDER_PORT,
   STORAGE_ACCOUNTING_PORT,
@@ -57,10 +59,20 @@ import {
 } from '@aramo/template-fill';
 import { MailerModule } from '@aramo/mailer';
 import { BILLING_COUNTRY_PORT, ORGANIZATION_BILLING_PROFILE_PORT, PLAN_ELIGIBILITY_PORT, RegistryUpcomingLegalChangeSource, SubscriptionModule, TENANT_MEMBERSHIP_PORT, UPCOMING_LEGAL_CHANGE_SOURCE } from '@aramo/subscription';
-import { AuthModule } from '@aramo/auth';
+import { AuthModule, EffectiveAuthorizationResolverModule } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
 import { EntitlementModule } from '@aramo/entitlement';
-import { AuthorizationResolverModule, IdentityCoreModule } from '@aramo/identity';
+// D-7(b) (LOCKED) R-7 — sign-service imports nothing of @aramo/identity: the identity schema is org-service's. The
+// three database-free adapters sign-service injects (formerly provided through IdentityCoreModule) are bound below
+// from @aramo/identity-contracts.
+import {
+  GEO_IP_PORT,
+  IDENTITY_RETIREMENT_PORT,
+  MaxmindGeoIpAdapter,
+  SMS_VERIFICATION_PORT,
+  identityRetirementFromEnv,
+  smsVerificationAdapterFromEnv,
+} from '@aramo/identity-contracts';
 
 import { EsignProviderController, EsignSignerController } from './esign-http.controller.js';
 import { SignIdentityVerificationController } from './identity-verification/sign-identity-verification.controller.js';
@@ -92,6 +104,9 @@ import { SigningInvitationWorker } from './signing-invitation.worker.js';
 import { trustedTimestampFromEnv } from './trusted-timestamp/rfc3161-tsa.adapter.js';
 import { TrustedTimestampRetryWorker } from './trusted-timestamp/trusted-timestamp-retry.worker.js';
 import { IdentitySenderDirectoryAdapter } from './identity-sender-directory.adapter.js';
+import { SignOrgDirectoryModule } from './org-directory/sign-org-directory.js';
+import { SignOrgFactsModule } from './org-directory/sign-org-facts.js';
+import { ContractSignVerifiedEmailAdapter } from './org-directory/sign-verified-email.adapter.js';
 import { EsignSenderController } from './sender/esign-sender.controller.js';
 import { SenderContextService } from './sender/sender-context.service.js';
 import { SenderEnvelopeService } from './sender/sender-envelope.service.js';
@@ -133,7 +148,7 @@ import { McpToolsService } from './mcp/mcp-tools.service.js';
 import { SignClientMetadataResolver } from './mcp/client-metadata.js';
 import { SignApiRateLimiter } from './integrations/rate-limit.js';
 import { SignWebhookDisabledNotice } from './integrations/webhook-disabled-notice.js';
-import { SignUserGrantTokenService } from './integrations/user-grant-token.service.js';
+import { SIGN_CURRENT_AUTHORIZATION, SignUserGrantTokenService } from './integrations/user-grant-token.service.js';
 import { SignWebhookDeliveryService } from './integrations/webhook-delivery.service.js';
 import { DOCUMENT_TEMPLATES_CONTRACT, DOCUMENT_TEMPLATES_PORT, DocumentTemplatesHttpAdapter } from './document-templates-http.adapter.js';
 // TEMPLATE-PRODUCT-1 §8.3 / §8.5 — the Studio + "Use as it is" calls (signed S2S to apps/ats-service).
@@ -167,6 +182,7 @@ import { SenderPhoneStepUpService } from './personal/sender-phone-step-up.servic
 import { SignupSmsController, SignupSmsService } from './messaging/signup-sms.controller.js';
 import { SignReportController } from './personal/sign-report.controller.js';
 import { ReportBudget, SignReportService } from './personal/sign-report.service.js';
+import { SignPersonalRiskInternalController, personalRiskAuditProviders } from './personal/personal-risk-internal.controller.js';
 import { SignLegalController } from './legal/sign-legal.controller.js';
 import { PersonalLegalStatusService } from './legal/personal-legal-status.service.js';
 import { LegalChangeBannerService } from './legal/legal-change-banner.service.js';
@@ -255,7 +271,7 @@ import { StripeConnectPaymentProvider } from './payments/stripe-connect-payment.
     // Multi-Provider directive §B — the plan/subscription allowance authority.
     // A1 — Business Professional eligibility reads the live ATS entitlement.
     SubscriptionModule.forRoot({
-      imports: [EntitlementModule, IdentityCoreModule],
+      imports: [EntitlementModule],
       // Sign Signup A1 §2.6 — checkout reads the (US) organization billing profile.
       providers: [
         { provide: PLAN_ELIGIBILITY_PORT, useClass: AtsPlanEligibilityAdapter },
@@ -268,20 +284,34 @@ import { StripeConnectPaymentProvider } from './payments/stripe-connect-payment.
       ],
     }),
     // PX-V1 §8 (D-2) — the authenticated sender zone (v1/sign/sender/*). The
-    // shared JwtAuthGuard resolves effective scopes SERVER-SIDE through the
-    // authorization resolver (identity + entitlement reads, same DATABASE_URL);
+    // shared JwtAuthGuard resolves effective scopes SERVER-SIDE through org-service's
+    // authorization endpoint (D-7(b) R-1; the entitlement read runs there too);
     // EntitlementGuard enforces the tenant `sign` capability; RolesGuard the scope.
     // Signer + internal surfaces mount none of these guards and are unchanged.
     AuthModule,
     AuthorizationModule,
-    IdentityCoreModule,
     EntitlementModule,
-    AuthorizationResolverModule.forRoot({ portalScopes: [], scopeCacheTtlSeconds: 300 }),
+    // D-7(b) R-3 — users, tenants, memberships, the roster and Sign seats come from org-service's read
+    // contracts (ORG_IDENTITY_DIRECTORY, signed as `sign`; global so the dynamic modules inject it too).
+    SignOrgDirectoryModule,
+    // D-7(b) R-6 — libs/sign's organization facts (legal holds, account state, retention triggers) from
+    // org-service (SIGN_ORG_FACTS_PORT + ORG_SIGN_RETENTION_DIRECTORY, signed as `sign`; global).
+    SignOrgFactsModule,
+    // Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-1 — the compact-token authorization
+    // resolver is org-service's authorization endpoint (signed aramo-org-s2s-v2 as `sign`, 1 s, no
+    // caching, fail closed); the portal consumer resolves locally to the fixed portal scopes.
+    EffectiveAuthorizationResolverModule.forRoot(
+      () =>
+        new OrgEffectiveAuthorizationHttpClient({
+          caller: 'sign',
+          portalScopes: [],
+          onFailure: (reason) => new Logger('OrgEffectiveAuthorization').warn(`authorization unresolvable: ${reason}`),
+        }),
+    ),
     EsignModule.forRoot({
-      // IdentityCoreModule: the sender directory resolves console senders' contacts.
       // SubscriptionModule: A1 storage measurement of signed copies / certificates.
       // Documents Amendment A3-3 — no platform object storage: every envelope file is in the Sign bucket.
-      imports: [MailerModule, IdentityCoreModule, SubscriptionModule],
+      imports: [MailerModule, SubscriptionModule],
       // PX-V1 F3 — EsignSignerController (declared at AppModule level) injects the
       // source resolver; export the token so Nest can resolve it at app boot.
       // SIGNING_NOTIFICATION_PORT must cross the boundary too: NativeAramoSignatureProvider
@@ -344,6 +374,9 @@ import { StripeConnectPaymentProvider } from './payments/stripe-connect-payment.
         // Aramo Sign launch — lifecycle notifications (with delivery records), the
         // console-sender directory, and the envelope expiry sweep.
         { provide: SENDER_DIRECTORY_PORT, useClass: IdentitySenderDirectoryAdapter },
+        // D-7(b) R-6 / S4b part 2 — the verified-email facts from the owners' contracts (org-service users/{id}
+        // and verified-by-email, auth-service email-proof; PO ruling 2026-12-15).
+        { provide: SIGN_VERIFIED_EMAIL_PORT, useClass: ContractSignVerifiedEmailAdapter },
         { provide: ENVELOPE_NOTIFICATION_SERVICE, useClass: EnvelopeNotificationService },
         EsignExpiryWorker,
         // Multi-Signer §4 — retries undelivered SEQUENTIAL next-signer invitations.
@@ -388,8 +421,13 @@ import { StripeConnectPaymentProvider } from './payments/stripe-connect-payment.
   // Sign Unified Product S-4 — the Sign token endpoint, the Sign API and the
   // workspace's installation administration.
   // DOC-TEMPLATE-LIB-1 T-5 — the sender's template routes (Documents API over the signed channel).
-  controllers: [EsignProviderController, EsignSignerController, EsignSenderController, EsignSenderTemplatesController, EsignSenderTemplateStudioController, EsignSenderReportsController, EsignBillingController, SignOAuthController, SignOAuthAuthorizeController, SignConnectedAppsController, SignAgentCopyController, SignApiController, SignMcpController, SignOAuthMetadataController, IntegrationAdminController, RecipientInboxController, SignFoldersController, SignReportController, SignLegalController, SignAccountController, SavedSignatureController, SignMeSigningStatsController, SignMeNotificationsController, SignAppleRevokeController, SignPrivacyRequestController, SignPrivacyPublicController, SignTalentErasureController, SignRetentionController, SignBrandingController, SignBrandingPublicController, SignCustomRolesController, SignSenderMessagingController, SignRecipientVerificationController, SignWhatsAppWebhookController, SignSmsInboundWebhookController, SignIdentityVerificationController, SignPaymentsSenderController, SignPaymentsPublicController, EsignSenderRegulatedController, EsignSignerQesController, SenderPhoneStepUpController, SignCloudStorageController, SignSharePointController, SignSmsCertificationController, SignUserSmsConsentController, SignupSmsController],
+  controllers: [EsignProviderController, EsignSignerController, EsignSenderController, EsignSenderTemplatesController, EsignSenderTemplateStudioController, EsignSenderReportsController, EsignBillingController, SignOAuthController, SignOAuthAuthorizeController, SignConnectedAppsController, SignAgentCopyController, SignApiController, SignMcpController, SignOAuthMetadataController, IntegrationAdminController, RecipientInboxController, SignFoldersController, SignReportController, SignLegalController, SignAccountController, SavedSignatureController, SignMeSigningStatsController, SignMeNotificationsController, SignAppleRevokeController, SignPrivacyRequestController, SignPrivacyPublicController, SignTalentErasureController, SignRetentionController, SignBrandingController, SignBrandingPublicController, SignCustomRolesController, SignSenderMessagingController, SignRecipientVerificationController, SignWhatsAppWebhookController, SignSmsInboundWebhookController, SignIdentityVerificationController, SignPaymentsSenderController, SignPaymentsPublicController, EsignSenderRegulatedController, EsignSignerQesController, SenderPhoneStepUpController, SignCloudStorageController, SignSharePointController, SignSmsCertificationController, SignUserSmsConsentController, SignupSmsController, SignPersonalRiskInternalController],
   providers: [
+    // D-7(b) (LOCKED) R-7 — the database-free adapters (were IdentityCoreModule's): the Personal send gate's
+    // geo lookup, the privacy execution's Cognito retirement, the Personal risk step-up's SMS code.
+    { provide: GEO_IP_PORT, useFactory: () => new MaxmindGeoIpAdapter() },
+    { provide: IDENTITY_RETIREMENT_PORT, useFactory: () => identityRetirementFromEnv(process.env) },
+    { provide: SMS_VERIFICATION_PORT, useFactory: () => smsVerificationAdapterFromEnv() },
     NativeAramoSignatureProvider,
     // SIGN-FREE-PARITY-1 S4 — the automatic reminder sweep (needs the provider's dispatch). Off by default.
     EsignAutoReminderWorker,
@@ -438,6 +476,17 @@ import { StripeConnectPaymentProvider } from './payments/stripe-connect-payment.
     SignWebhookDisabledNotice,
     SignOAuthAuthorizeService,
     SignUserGrantTokenService,
+    // D-7(b) R-1 — a delegated grant's refresh reads the user's current Sign scopes from org-service's
+    // authorization endpoint (stateless client, no caching, 1 s, fail closed).
+    {
+      provide: SIGN_CURRENT_AUTHORIZATION,
+      useFactory: () =>
+        new OrgEffectiveAuthorizationHttpClient({
+          caller: 'sign',
+          portalScopes: [],
+          onFailure: (reason) => new Logger('OrgEffectiveAuthorization').warn(`authorization unresolvable: ${reason}`),
+        }),
+    },
     SignApiService,
     IntegrationAdminService,
     // Sign Unified Product S-7 — the recipient inbox.
@@ -482,6 +531,12 @@ import { StripeConnectPaymentProvider } from './payments/stripe-connect-payment.
     SignupSmsService,
     ReportBudget,
     SignReportService,
+    // Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-5 (S4b) — the Personal risk state is Sign's:
+    // PersonalRiskService (@aramo/sign, sign."TenantRiskState"), its events recorded through org-service's
+    // audit-events command (caller sign), and the private /internal/sign/personal-risk/* routes org-service
+    // (signup) and platform-admin (operator console) call (aramo-sign-s2s-v1, SIGN_S2S_KEY_ORG / _PLATFORM).
+    PersonalRiskService,
+    ...personalRiskAuditProviders,
     // Aramo Sign Personal (Free) — the Personal legal documents still to accept
     // (v1/sign/legal; consulted by the Personal send gate).
     PersonalLegalStatusService,
@@ -545,8 +600,8 @@ import { StripeConnectPaymentProvider } from './payments/stripe-connect-payment.
     { provide: SIGN_PAYMENTS_PLAN_SOURCE, useClass: SubscriptionPlanSource },
     SignPaymentsGate,
     SignPaymentService,
-    // M-A8 §3.5 — the identity retirement port and the dependency inspector are
-    // identity-owned (IdentityCoreModule); sign-service no longer binds a Cognito adapter.
+    // M-A8 §3.5 — the identity retirement port is bound above from @aramo/identity-contracts (D-7(b) R-7); the
+    // dependency inspector is org-service's privacy contract.
   ],
 })
 export class AppModule implements NestModule {
@@ -554,3 +609,7 @@ export class AppModule implements NestModule {
     consumer.apply(RequestIdMiddleware).forRoutes('*');
   }
 }
+
+// D-7(b) (LOCKED) S1 — re-exported for a test bootstrap of this AppModule (pact/provider/src/verify-sign.ts may
+// import sign-service only through @aramo/sign-service): the delegated-grant refresh's authorization binding.
+export { SIGN_CURRENT_AUTHORIZATION } from './integrations/user-grant-token.service.js';

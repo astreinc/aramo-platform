@@ -17,6 +17,7 @@ import { CommercialPolicyRepository } from '../lib/commercial/commercial-policy.
 import { PrismaService } from '../lib/prisma/prisma.service.js';
 
 import { CCP_BUNDLES, PLATFORM_TENANT, TENANT_1, addOperator, applyCcpA6Schema, attest, revokeAttestation } from './support/ccp-a3-database.js';
+import { testOrgDirectory } from './support/test-org-directory.js';
 
 // CCP-A9-FIX (TD-A9-7) on real Postgres 17, the full migration chain. One human reference
 // holding two platform accounts must never fill both the requester and an approval step of
@@ -61,7 +62,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-A9-FIX reques
     await prisma.$connect();
     const audit = new CommercialAuditRepository(prisma);
     const policies = new CommercialPolicyRepository(prisma);
-    const operators = new CommercialOperatorRepository(prisma, audit, policies);
+    const operators = new CommercialOperatorRepository(prisma, audit, policies, testOrgDirectory(prisma));
     svc = new CommercialChangeRequestService(prisma, audit, policies, operators, () => now);
   }, 180_000);
 

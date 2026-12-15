@@ -1,4 +1,21 @@
 export { SubscriptionModule } from './lib/subscription.module.js';
+// D-7(b) (LOCKED) R-6 + R-7 — the organization facts the commercial services read through the hosting app's binding.
+export {
+  COMMERCIAL_ORG_DIRECTORY,
+  CommercialOrgDirectoryMethodUnavailableError,
+  CommercialOrgDirectoryUnboundError,
+  commercialTenant,
+  commercialTenantNames,
+  requireCommercialOrg,
+  requirePlatformRoles,
+  type CommercialOperatorRoles,
+  type CommercialOrgDirectory,
+  type CommercialPlatformRoles,
+  type CommercialPlatformRoleWrite,
+  type CommercialPlatformSubject,
+  type CommercialTenantFacts,
+  type CommercialUserFacts,
+} from './lib/commercial/commercial-org-directory.port.js';
 // CCP-A4 (MP-A2 N-6, N-10, N-11) — the closed product registry and the explicit product context.
 export {
   BASE_COMPOSITION,
@@ -915,12 +932,19 @@ export {
   BOOTSTRAP_TARGET_EMAIL,
   PLATFORM_OWNER_BOOTSTRAP_EVENT,
   PlatformOwnerBootstrapRefusedError,
+  assertBootstrapArguments,
   parseBootstrapArgs,
   runPlatformOwnerBootstrap,
   type PlatformOwnerBootstrapInput,
   type PlatformOwnerBootstrapRefusal,
   type PlatformOwnerBootstrapResult,
 } from './lib/commercial/commercial-platform-owner-bootstrap.js';
+// D-7(b) (LOCKED) R-6 + PO ruling H2 — the port the governed role-change apply reaches org-service's command through.
+export {
+  COMMERCIAL_ROLE_CHANGE_COMMAND,
+  type CommercialRoleChangeCommand,
+  type CommercialRoleChangeCommandResult,
+} from './lib/commercial/commercial-role-change.command.js';
 // CCP-D1 (PBD §5.4 row D1) — the usage metric registry, the watermark roll-up worker, the
 // reconciliation check and the read side (read-only until reconciled; no pricing).
 export {
@@ -1250,3 +1274,6 @@ export {
 export { findWebPin, pinTermFor, type PinTerm } from './lib/billing/provider-price.js';
 export { postCommitmentMonthlyPrice } from './lib/billing/renewal-notice.js';
 export { BillingTermRolloverService, rolloverVersion, termRolloverDue, type TermRolloverCounts, type TermRolloverRow } from './lib/billing/term-rollover.service.js';
+// D-7(b) (LOCKED) PO ruling H2 — TEST SUPPORT ONLY: COMMERCIAL_ROLE_CHANGE_COMMAND answered in-process for the
+// gated DB specs (one database for both sides; production binds the signed org-service client). Interim; S7 replaces it.
+export { changeRequestsWithInProcessRoleChange, inProcessRoleChangeCommandOf } from './lib/commercial/in-process-role-change.testing.js';

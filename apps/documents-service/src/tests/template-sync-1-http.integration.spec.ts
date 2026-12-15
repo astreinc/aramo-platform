@@ -14,9 +14,8 @@ import { EFFECTIVE_AUTHORIZATION_RESOLVER, PLATFORM_TENANT_SENTINEL_ID } from '@
 
 import { AppModule } from '../app/app.module.js';
 
-import { withInProcessOrgBranding } from './helpers/in-process-org-branding.js';
+import { newDocumentsOrgFake, withDocumentsOrgContractFake } from './support/org-contract-fake.js';
 import { ConfigurableTestResolver } from './support/test-auth-harness.js';
-import { ensureWriteFreezeTenant } from './write-freeze-tenant.js';
 import { grantTemplateProductEntitlements } from './helpers/template-product-entitlements.js';
 
 // HF-AUTH-1 â€” compact tokens carry no scopes; the guard resolves via this resolver.
@@ -38,7 +37,6 @@ const ROOT = resolve(__dirname, '../../../..');
 const AUDIENCE = 'aramo-template-sync-1-http-spec';
 const ALG = 'RS256';
 const ENTITLEMENT_MIGRATIONS = resolveEntitlementMigrations(ROOT);
-const IDENTITY_INIT = resolve(ROOT, 'libs/identity/prisma/migrations/20260512000000_init_identity_model/migration.sql');
 const SYNC_MIGRATION = '20261125120000_template_sync_1_master_lineage';
 function documentsMigrations(opts: { before?: string } = {}): string[] {
   const dir = resolve(ROOT, 'libs/documents/prisma/migrations');
@@ -87,6 +85,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('TEMPLATE-SYNC-1 â
   let copyB = '';
   let masterV2 = '';
   let draftA = '';
+  const org = newDocumentsOrgFake();
 
   async function signJwt(key: unknown, args: { sub: string; consumer: string; tenant: string; scopes: string[] }): Promise<string> {
     return new SignJWT({
@@ -158,8 +157,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('TEMPLATE-SYNC-1 â
     await db.connect();
     for (const m of ENTITLEMENT_MIGRATIONS) await db.query(readFileSync(m, 'utf8'));
     for (const p of documentsMigrations()) await db.query(readFileSync(p, 'utf8'));
-    await db.query(readFileSync(IDENTITY_INIT, 'utf8'));
-    for (const t of [TENANT_A, TENANT_B, PLATFORM_TENANT_SENTINEL_ID]) await ensureWriteFreezeTenant((s) => db.query(s), t);
+    for (const t of [TENANT_A, TENANT_B, PLATFORM_TENANT_SENTINEL_ID]) org.seedTenant({ tenant_id: t });
     for (const t of [TENANT_A, TENANT_B]) {
       await db.query(`INSERT INTO entitlement."TenantEntitlement" (tenant_id, capability, granted_source) VALUES ($1::uuid,'core', 'PROVISIONING') ON CONFLICT DO NOTHING`, [t]);
       await grantTemplateProductEntitlements((q, params) => db.query(q, params), t);
@@ -173,7 +171,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('TEMPLATE-SYNC-1 â
     jwtA = await signJwt(kp.privateKey, { sub: ADMIN_A, consumer: 'recruiter', tenant: TENANT_A, scopes: TENANT_SCOPES });
     jwtB = await signJwt(kp.privateKey, { sub: ADMIN_B, consumer: 'recruiter', tenant: TENANT_B, scopes: TENANT_SCOPES });
 
-    module = await withInProcessOrgBranding(Test.createTestingModule({ imports: [AppModule] })).overrideProvider(EFFECTIVE_AUTHORIZATION_RESOLVER).useValue(__authzTestResolver).compile();
+    module = await withDocumentsOrgContractFake(Test.createTestingModule({ imports: [AppModule] }), org).overrideProvider(EFFECTIVE_AUTHORIZATION_RESOLVER).useValue(__authzTestResolver).compile();
     app = module.createNestApplication();
     app.use(cookieParser());
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: false, transform: true }));
@@ -210,8 +208,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('TEMPLATE-SYNC-1 â
     expect(lib.find((i) => i.id === copyA)?.master?.newer_available).toBe(true);
     expect(lib.filter((i) => i.owner_scope === 'PLATFORM').every((i) => i.master === null)).toBe(true);
     // Aramo-Documents-Service-Directive-v1_0-LOCKED R-2 (Phase 4a) â€” a global publish event lands in
-    // documents-service's own audit table; the organization-visible sync events below keep their
-    // identity ledger row (the listed Phase 4a exception).
+    // documents-service's own audit table; the organization-visible sync events below are also sent
+    // to org-service's organization audit (the listed Phase 4a exception, D-8).
     const ev = await db.query(`SELECT tenant_id, subject_id::text, event_payload FROM documents."TemplateAuditEvent" WHERE event_type = 'identity.document_template.platform_published' ORDER BY created_at`);
     expect(ev.rows).toHaveLength(2);
     expect(ev.rows[1]).toMatchObject({ tenant_id: null, subject_id: masterV2 });
@@ -288,14 +286,13 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('TEMPLATE-SYNC-1 â
   });
 
   it('the audit rows: draft_from_master (A) and master_version_kept (B), tenant-scoped', async () => {
-    const ev = await db.query(
-      `SELECT event_type, tenant_id::text, subject_id::text, event_payload FROM identity."IdentityAuditEvent" WHERE event_type IN ('identity.document_template.draft_from_master', 'identity.document_template.master_version_kept') ORDER BY created_at`,
-    );
-    expect(ev.rows).toHaveLength(2);
-    expect(ev.rows[0]).toMatchObject({ event_type: 'identity.document_template.draft_from_master', tenant_id: TENANT_A, subject_id: copyA });
-    expect(ev.rows[0].event_payload).toMatchObject({ version_id: draftA, master_version_id: masterV2, master_version_number: 2 });
-    expect(ev.rows[1]).toMatchObject({ event_type: 'identity.document_template.master_version_kept', tenant_id: TENANT_B, subject_id: copyB });
-    expect(ev.rows[1].event_payload).toMatchObject({ master_version_id: masterV2, master_version_number: 2 });
+    // The organization audit events documents-service sent to org-service (caller documents), in order.
+    const ev = org.auditEvents.filter((e) => e.event_type === 'identity.document_template.draft_from_master' || e.event_type === 'identity.document_template.master_version_kept');
+    expect(ev).toHaveLength(2);
+    expect(ev[0]).toMatchObject({ caller: 'documents', event_type: 'identity.document_template.draft_from_master', tenant_id: TENANT_A, subject_id: copyA });
+    expect(ev[0]?.event_payload).toMatchObject({ version_id: draftA, master_version_id: masterV2, master_version_number: 2 });
+    expect(ev[1]).toMatchObject({ caller: 'documents', event_type: 'identity.document_template.master_version_kept', tenant_id: TENANT_B, subject_id: copyB });
+    expect(ev[1]?.event_payload).toMatchObject({ master_version_id: masterV2, master_version_number: 2 });
   });
 
   it('withdrawal lists both adopted copies in the notices and on the master flag', async () => {

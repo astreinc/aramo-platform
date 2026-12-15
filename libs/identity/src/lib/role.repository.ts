@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
+import { composableScopesOf } from '@aramo/identity-contracts';
 
 import { PrismaService } from './prisma/prisma.service.js';
-import { composableScopesOf } from './sign-custom-role/sign-custom-role.policy.js';
 
 // Repository for Role / Scope reads. Per §7 RoleService.getScopesByUserAndTenant,
 // callers want the set of scope keys the user has via active role assignments

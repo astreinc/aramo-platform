@@ -7,6 +7,8 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { SenderEnvelopeService, UPLOAD_OPTION_TEMPLATES_ONLY_MESSAGE } from '../app/sender/sender-envelope.service.js';
 
+import { orgDirectoryFrom } from './helpers/org-directory-from.js';
+
 // Aramo-Org-Microsoft-SharePoint-Phase-3-Amendment-A2-Close-Out-v1_0-LOCKED A2-5 (D-3 (a)) — text tags
 // and fillable-PDF field import are template authoring only (PO 2026-11-25). A Sign send upload
 // carrying import_fields or apply_text_tags, with ANY value, is refused 400
@@ -38,7 +40,7 @@ function harness() {
     getEnvelopeDetail: vi.fn(async () => ({ id: 'e1', status: 'DRAFT', documents: [], signers: [] })),
   };
   const ctx = { assertCanAuthor: vi.fn(async () => undefined), tenantKind: vi.fn(async () => 'BUSINESS') };
-  const svc = new SenderEnvelopeService(repo as never, {} as never, ctx as never, { findUserById: vi.fn(async () => null) } as never, storage as never, {} as never, storageGate as never);
+  const svc = new SenderEnvelopeService(repo as never, {} as never, ctx as never, orgDirectoryFrom(undefined, { findUserById: vi.fn(async () => null) }) as never, storage as never, {} as never, storageGate as never);
   vi.spyOn(svc, 'assertMayChange').mockResolvedValue(undefined as never);
   return { svc, repo, storage, storageGate, stored };
 }

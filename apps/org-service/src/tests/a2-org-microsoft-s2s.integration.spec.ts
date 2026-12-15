@@ -80,6 +80,8 @@ const KEYS: Readonly<Record<OrgS2sCaller, string>> = {
   sign: 'a2-itest-org-s2s-key-sign',
   ats: 'a2-itest-org-s2s-key-ats',
   documents: 'a2-itest-org-s2s-key-documents',
+  auth: 'a2-itest-org-s2s-key-auth',
+  platform: 'a2-itest-org-s2s-key-platform',
   org: 'a2-itest-org-to-ats-key',
 };
 

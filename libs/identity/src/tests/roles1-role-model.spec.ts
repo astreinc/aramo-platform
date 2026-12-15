@@ -1,4 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import {
+  ATS_PRODUCT_ROLE_KEYS,
+  ESIGN_PRODUCT_ROLE_KEYS,
+  ORG_ADMIN_SCOPE_KEYS,
+  ORG_ROLE_KEYS,
+  SEED_ROLE_KEYS,
+  TENANT_ACTIVATING_OWNER_ROLE_KEYS,
+} from '@aramo/identity-contracts';
 
 import {
   ROLES1_ADMIN_SIGN_SCOPES,
@@ -9,15 +17,8 @@ import {
   roles1RoleScopeId,
   runIdentitySeed,
 } from '../../prisma/seed.js';
-import {
-  ATS_PRODUCT_ROLE_KEYS,
-  ESIGN_PRODUCT_ROLE_KEYS,
-  ORG_ADMIN_SCOPE_KEYS,
-  ORG_ROLE_KEYS,
-  SEED_ROLE_KEYS,
-} from '../lib/dto/role.dto.js';
 import { SEE_ALL_ROLE_KEYS } from '../lib/tenant-user/role-bundle-validator.js';
-import { TENANT_ACTIVATING_OWNER_ROLE_KEYS } from '../lib/util/tenant-kind.js';
+
 
 // ROLES-1 PR-2 — Aramo-ROLES-1 Implementation Directive v1.0 (LOCKED) §3 (bundles,
 // partitions, owner-only narrowing) and §6 (seed defaults), proved against the seed the
@@ -48,7 +49,9 @@ function makeRecordingPrisma(rec: Recorded) {
           },
       },
     );
-  return new Proxy({}, { get: (_t, p: string | symbol) => modelProxy(String(p)) }) as Parameters<
+  // D-7(b) S4b part 2 — the seed reaches the auth_storage sign-in link by raw SQL ($queryRawUnsafe /
+  // $executeRawUnsafe): answered empty here (no link table, so no link is written).
+  return new Proxy({}, { get: (_t, p: string | symbol) => (String(p).startsWith('$') ? () => Promise.resolve([]) : modelProxy(String(p))) }) as Parameters<
     typeof runIdentitySeed
   >[0];
 }

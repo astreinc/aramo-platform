@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { SEED_SCOPE_KEYS } from '@aramo/identity-contracts';
 
 // ROLES-1 PR-2 — the bundle grants of row 0010 name ats_admin (formerly tenant_admin); same
 // RoleScope ids. The organization tenant_admin (row 02b0) inherits them via ROLES1_SIGN_SEED_BUNDLES.
 import { ATSQA1_RESUME_SELECT_BUNDLES,
   RESUME_SELECT_SEED_BUNDLES } from '../../prisma/seed.js';
-import { SEED_SCOPE_KEYS } from '../lib/dto/index.js';
 
 // TI-1D-D — the pipeline:resume:set role-matrix gate (unit tier).
 //

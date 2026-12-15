@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
 
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 
 import { deleteUserGrantsIn } from '../integration.repository.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { SIGN_ORG_FACTS_PORT, type SignConvenienceLifecycle, type SignOrgFactsPort } from '../ports/sign-org-facts.port.js';
 import { SIGN_IDEMPOTENCY_TTL_MS } from '../sign-idempotency.repository.js';
 
 // Privacy Notice 1.1 remediation — retention cleanup (E-1 to E-4).
@@ -25,6 +26,16 @@ import { SIGN_IDEMPOTENCY_TTL_MS } from '../sign-idempotency.repository.js';
 // stay until the hold is released. E-3 rows are short-lived request-replay records,
 // not covered by a hold (Privacy Notice 1.1 §9 D-3 carries no hold exception).
 // No per-user or security hold exists in the codebase.
+//
+// D-7(b) R-6 / S5 — ORGANIZATION FACTS COME FROM ORG-SERVICE. No statement here reads the identity schema.
+// The hold set is org-service's tenants/legal-holds (SignOrgFactsPort.tenantsUnderLegalHold), read once per
+// batch and passed to the statement as a uuid[] (the NOT_HELD filter); one tenant's hold is tenants/by-id
+// legal_hold. The E-1 triggers (organization closed, user removed, user deactivated — each past the grace
+// cutoff) are org-service's users/lifecycle, evaluated by org-service at the cutoff for the (tenant, user)
+// pairs that own convenience data here. Consistency: the identity rows were never locked by these
+// statements (plain reads under READ COMMITTED); the hold set is now read just before the statement instead
+// of at its start, and an E-1 purge still re-reads the hold and its trigger under its (tenant, user) lock
+// before deleting. A failed org read raises (fail closed): nothing is deleted on an unknown hold.
 //
 // AUDIT: counts only, never row contents or identifiers of deleted rows. E-1 writes a
 // SignConvenienceDataPurge row per (tenant, user) purge; E-2 to E-4 write a
@@ -84,12 +95,11 @@ export const TERMINATED_SESSION_RETENTION_MS = 180 * 24 * 60 * 60 * 1000;
 export const DELIVERY_QUEUE_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 
 const NATIVE_SIGN_CONSUMER = 'sign';
-const NOT_HELD = (alias: string) => `NOT EXISTS (SELECT 1 FROM identity."Tenant" h WHERE h.id = ${alias}.tenant_id AND h.legal_hold = true)`;
+// The row's tenant is not among the held tenants passed as parameter $n (a uuid[] from org-service).
+const NOT_HELD = (alias: string, n: number) => `NOT (${alias}.tenant_id = ANY($${n}::uuid[]))`;
 
-// Every (tenant, user) that owns convenience data, with the trigger that applies, in
-// priority order (a closed organization first). $1 = the grace cutoff.
-const TRIGGERED_OWNERS_SQL = `
-  WITH owners AS (
+// Every (tenant, user) that owns convenience data (the sign tables only).
+const OWNERS_SQL = `
     SELECT tenant_id, user_id FROM "sign"."SignSavedSignature"
     UNION SELECT tenant_id, owner_user_id FROM "sign"."SignContact"
     UNION SELECT tenant_id, user_id FROM "sign"."SignUserNotification"
@@ -97,29 +107,26 @@ const TRIGGERED_OWNERS_SQL = `
     UNION SELECT tenant_id, user_id FROM "sign"."SignPushDevice"
     UNION SELECT tenant_id, user_id FROM "sign"."SignPushJob"
     UNION SELECT tenant_id, user_id FROM "sign"."SignCloudConnection"
-    UNION SELECT tenant_id, user_id FROM "sign"."SignUserGrant"
-  ), triggered AS (
-    SELECT o.tenant_id, o.user_id, 'organization_closed' AS reason, 1 AS priority
-      FROM owners o JOIN identity."Tenant" t ON t.id = o.tenant_id
-     WHERE t.status = 'CLOSED' AND COALESCE(t.closed_at, t.status_changed_at) <= $1
-    UNION ALL
-    SELECT o.tenant_id, o.user_id, 'user_removed', 2
-      FROM owners o JOIN identity."UserTenantMembership" m ON m.user_id = o.user_id AND m.tenant_id = o.tenant_id
-     WHERE m.is_active = false AND COALESCE(m.deactivated_at, m.updated_at) <= $1
-    UNION ALL
-    SELECT o.tenant_id, o.user_id, 'user_deactivated', 3
-      FROM owners o JOIN identity."User" u ON u.id = o.user_id AND u.tenant_id = o.tenant_id
-     WHERE u.is_active = false AND COALESCE(u.deactivated_at, u.updated_at) <= $1
-  )
-  SELECT DISTINCT ON (tr.tenant_id, tr.user_id) tr.tenant_id::text AS tenant_id, tr.user_id::text AS user_id, tr.reason, tr.priority
-    FROM triggered tr
-   WHERE ${NOT_HELD('tr')}`;
+    UNION SELECT tenant_id, user_id FROM "sign"."SignUserGrant"`;
 
-type Tx = Parameters<Parameters<PrismaService['$transaction']>[0]>[0];
+// The owners read per page (keyset on the text (tenant, user) order the E-1 selection always used); each
+// page's triggers are one org-service users/lifecycle read (its batch limit).
+const OWNERS_PAGE = 200;
+
+/** The E-1 trigger that applies, in priority order (a closed organization first), or null. */
+export function convenienceReasonOf(l: Pick<SignConvenienceLifecycle, 'organization_closed' | 'user_removed' | 'user_deactivated'>): Exclude<ConvenienceRetentionReason, 'verified_request'> | null {
+  if (l.organization_closed) return 'organization_closed';
+  if (l.user_removed) return 'user_removed';
+  if (l.user_deactivated) return 'user_deactivated';
+  return null;
+}
 
 @Injectable()
 export class SignRetentionRepository {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Inject(SIGN_ORG_FACTS_PORT) private readonly org: SignOrgFactsPort,
+  ) {}
 
   // ── E-1 — business convenience data ──
 
@@ -129,22 +136,48 @@ export class SignRetentionRepository {
    * grace period ago. Held tenants are excluded. Bounded by `limit`.
    */
   async dueConvenienceTargets(now: Date, limit: number): Promise<ConvenienceTarget[]> {
+    const held = await this.org.tenantsUnderLegalHold();
     const requests = await this.prisma.$queryRawUnsafe<Array<{ id: string; tenant_id: string; user_id: string }>>(
       `SELECT r.id::text AS id, r.tenant_id::text AS tenant_id, r.user_id::text AS user_id
          FROM "sign"."SignConvenienceDeletionRequest" r
-        WHERE r.completed_at IS NULL AND ${NOT_HELD('r')}
+        WHERE r.completed_at IS NULL AND ${NOT_HELD('r', 2)}
         ORDER BY r.recorded_at, r.id
         LIMIT $1`,
       limit,
+      held,
     );
     const out: ConvenienceTarget[] = requests.map((r) => ({ tenant_id: r.tenant_id, user_id: r.user_id, reason: 'verified_request', request_id: r.id }));
     if (out.length >= limit) return out;
-    const owners = await this.prisma.$queryRawUnsafe<Array<{ tenant_id: string; user_id: string; reason: ConvenienceRetentionReason }>>(
-      `SELECT tenant_id, user_id, reason FROM (${TRIGGERED_OWNERS_SQL} ORDER BY tr.tenant_id, tr.user_id, tr.priority) due ORDER BY tenant_id, user_id LIMIT $2`,
-      new Date(now.getTime() - CONVENIENCE_PURGE_GRACE_MS),
-      limit - out.length,
-    );
-    for (const o of owners) out.push({ ...o, request_id: null });
+    // The owners in (tenant, user) order, unheld, a page at a time; each page's triggers at the grace cutoff
+    // from org-service; the first `limit` triggered owners, each with its highest-priority reason.
+    const cutoff = new Date(now.getTime() - CONVENIENCE_PURGE_GRACE_MS);
+    let after: { tenant_id: string; user_id: string } | null = null;
+    while (out.length < limit) {
+      const page: Array<{ tenant_id: string; user_id: string }> = await this.prisma.$queryRawUnsafe<Array<{ tenant_id: string; user_id: string }>>(
+        `SELECT o.tenant_id::text AS tenant_id, o.user_id::text AS user_id
+           FROM (${OWNERS_SQL}) o
+          WHERE ${NOT_HELD('o', 1)}
+            AND ($2::text IS NULL OR (o.tenant_id::text, o.user_id::text) > ($2::text, $3::text))
+          ORDER BY 1, 2
+          LIMIT $4`,
+        held,
+        after?.tenant_id ?? null,
+        after?.user_id ?? null,
+        OWNERS_PAGE,
+      );
+      if (page.length === 0) break;
+      const lifecycle = await this.org.convenienceLifecycle(cutoff, page);
+      const byPair = new Map(lifecycle.map((l) => [`${l.tenant_id}:${l.user_id}`, l]));
+      for (const o of page) {
+        const l = byPair.get(`${o.tenant_id}:${o.user_id}`);
+        const reason = l === undefined ? null : convenienceReasonOf(l);
+        if (reason === null) continue;
+        out.push({ tenant_id: o.tenant_id, user_id: o.user_id, reason, request_id: null });
+        if (out.length >= limit) break;
+      }
+      if (page.length < OWNERS_PAGE) break;
+      after = page[page.length - 1] ?? null;
+    }
     return out;
   }
 
@@ -156,7 +189,8 @@ export class SignRetentionRepository {
   async purgeConvenienceData(target: ConvenienceTarget, now: Date): Promise<ConvenienceDeletionOutcome> {
     return this.prisma.$transaction(async (tx) => {
       await tx.$executeRawUnsafe(`SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, `sign-retention:e1:${target.tenant_id}:${target.user_id}`);
-      if (await this.tenantHeld(tx, target.tenant_id)) return { status: 'held' as const };
+      // D-7(b) R-6 — the hold, re-read under the (tenant, user) lock (org-service; fail closed).
+      if (await this.org.tenantUnderLegalHold(target.tenant_id)) return { status: 'held' as const };
       if (target.request_id !== null) {
         const open = await tx.$queryRawUnsafe<Array<{ id: string }>>(
           `SELECT id::text AS id FROM "sign"."SignConvenienceDeletionRequest"
@@ -167,13 +201,15 @@ export class SignRetentionRepository {
         );
         if (open.length === 0) return { status: 'skipped' as const };
       } else {
-        const still = await tx.$queryRawUnsafe<Array<{ reason: string }>>(
-          `SELECT x.reason FROM (${TRIGGERED_OWNERS_SQL}) x WHERE x.tenant_id = $2 AND x.user_id = $3`,
-          new Date(now.getTime() - CONVENIENCE_PURGE_GRACE_MS),
+        // Still an owner here, and still triggered at the grace cutoff (org-service users/lifecycle).
+        const owns = await tx.$queryRawUnsafe<Array<{ one: number }>>(
+          `SELECT 1 AS one FROM (${OWNERS_SQL}) o WHERE o.tenant_id::text = $1 AND o.user_id::text = $2 LIMIT 1`,
           target.tenant_id,
           target.user_id,
         );
-        if (still.length === 0) return { status: 'skipped' as const };
+        if (owns.length === 0) return { status: 'skipped' as const };
+        const [still] = await this.org.convenienceLifecycle(new Date(now.getTime() - CONVENIENCE_PURGE_GRACE_MS), [{ tenant_id: target.tenant_id, user_id: target.user_id }]);
+        if (still === undefined || convenienceReasonOf(still) === null) return { status: 'skipped' as const };
       }
 
       const owner = { tenant_id: target.tenant_id, user_id: target.user_id };
@@ -230,11 +266,12 @@ export class SignRetentionRepository {
          LEFT JOIN auth_storage."RefreshToken" r ON r.id = s.current_refresh_token_id
         WHERE s.consumer_type = '${NATIVE_SIGN_CONSUMER}'
           AND COALESCE(s.revoked_at, r.revoked_at, CASE WHEN r.id IS NULL THEN s.last_seen_at ELSE r.expires_at END) < $1
-          AND ${NOT_HELD('s')}
+          AND ${NOT_HELD('s', 3)}
         ORDER BY s.id LIMIT $2 FOR UPDATE OF s SKIP LOCKED`,
       `auth_storage."NativeDeviceSession"`,
       new Date(now.getTime() - TERMINATED_SESSION_RETENTION_MS),
       limit,
+      await this.org.tenantsUnderLegalHold(),
     );
   }
 
@@ -243,11 +280,12 @@ export class SignRetentionRepository {
     return this.sweep(
       'revoked_push_devices',
       `SELECT d.id FROM "sign"."SignPushDevice" d
-        WHERE d.revoked_at IS NOT NULL AND d.revoked_at < $1 AND ${NOT_HELD('d')}
+        WHERE d.revoked_at IS NOT NULL AND d.revoked_at < $1 AND ${NOT_HELD('d', 3)}
         ORDER BY d.id LIMIT $2 FOR UPDATE SKIP LOCKED`,
       `"sign"."SignPushDevice"`,
       new Date(now.getTime() - TERMINATED_SESSION_RETENTION_MS),
       limit,
+      await this.org.tenantsUnderLegalHold(),
     );
   }
 
@@ -283,11 +321,12 @@ export class SignRetentionRepository {
     return this.sweep(
       'notification_outbox',
       `SELECT o.id FROM "sign"."SignNotificationOutbox" o
-        WHERE o.processed_at IS NOT NULL AND o.processed_at < $1 AND ${NOT_HELD('o')}
+        WHERE o.processed_at IS NOT NULL AND o.processed_at < $1 AND ${NOT_HELD('o', 3)}
         ORDER BY o.processed_at, o.id LIMIT $2 FOR UPDATE SKIP LOCKED`,
       `"sign"."SignNotificationOutbox"`,
       new Date(now.getTime() - DELIVERY_QUEUE_RETENTION_MS),
       limit,
+      await this.org.tenantsUnderLegalHold(),
     );
   }
 
@@ -295,16 +334,18 @@ export class SignRetentionRepository {
     return this.sweep(
       'push_jobs',
       `SELECT j.id FROM "sign"."SignPushJob" j
-        WHERE j.status IN ('SENT', 'CANCELLED', 'FAILED', 'DEAD') AND j.updated_at < $1 AND ${NOT_HELD('j')}
+        WHERE j.status IN ('SENT', 'CANCELLED', 'FAILED', 'DEAD') AND j.updated_at < $1 AND ${NOT_HELD('j', 3)}
         ORDER BY j.updated_at, j.id LIMIT $2 FOR UPDATE SKIP LOCKED`,
       `"sign"."SignPushJob"`,
       new Date(now.getTime() - DELIVERY_QUEUE_RETENTION_MS),
       limit,
+      await this.org.tenantsUnderLegalHold(),
     );
   }
 
-  // One batch: claim (SKIP LOCKED), delete, and record per-tenant counts — one statement.
-  private async sweep(job: RetentionSweepJob, claimSql: string, table: string, cutoff: Date, limit: number): Promise<SweepCounts> {
+  // One batch: claim (SKIP LOCKED), delete, and record per-tenant counts — one statement. `held` (the
+  // org-service hold set, $3) is passed only to a claim that filters on it.
+  private async sweep(job: RetentionSweepJob, claimSql: string, table: string, cutoff: Date, limit: number, held?: string[]): Promise<SweepCounts> {
     const rows = await this.prisma.$queryRawUnsafe<Array<{ tenant_id: string; deleted: number }>>(
       `WITH doomed AS (${claimSql}),
             gone AS (DELETE FROM ${table} x USING doomed d WHERE x.id = d.id RETURNING x.tenant_id)
@@ -313,12 +354,8 @@ export class SignRetentionRepository {
        RETURNING tenant_id::text AS tenant_id, deleted`,
       cutoff,
       limit,
+      ...(held === undefined ? [] : [held]),
     );
     return rows;
-  }
-
-  private async tenantHeld(tx: Tx, tenant_id: string): Promise<boolean> {
-    const rows = await tx.$queryRawUnsafe<Array<{ held: boolean }>>(`SELECT legal_hold AS held FROM identity."Tenant" WHERE id = $1::uuid`, tenant_id);
-    return rows[0]?.held === true;
   }
 }

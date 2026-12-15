@@ -113,6 +113,33 @@ export class SignPrivacyRepository {
     };
   }
 
+  /**
+   * D-7(b) S3b — the M-A8 §3.2 (g) G_PRESERVED counts (what a deletion preserves; never whether it runs),
+   * read from Sign's own tables. Moved from the identity-owned inspector, which read them by raw SQL on
+   * the sign schema; the SQL is unchanged.
+   */
+  async preservedCounts(input: { tenant_id: string; user_id: string; email: string }): Promise<{ agreements_awaiting_user: number; agreements_sent_open: number; completed_agreements: number; signed_signer_records: number }> {
+    const { tenant_id, user_id } = input;
+    const email = input.email.trim().toLowerCase();
+    return {
+      agreements_awaiting_user: num(
+        await this.prisma.$queryRaw<Count>`
+          SELECT count(DISTINCT s.envelope_id) AS n FROM "sign"."Signer" s JOIN "sign"."SignatureEnvelope" v ON v.id = s.envelope_id
+           WHERE (s.bound_user_id = ${user_id}::uuid OR lower(s.email) = ${email})
+             AND s.status IN ('PENDING', 'VIEWED') AND v.status IN ('SENT', 'IN_PROGRESS')`,
+      ),
+      agreements_sent_open: num(
+        await this.prisma.$queryRaw<Count>`SELECT count(*) AS n FROM "sign"."SignatureEnvelope" WHERE tenant_id = ${tenant_id}::uuid AND created_by = ${user_id}::uuid AND status IN ('SENT', 'IN_PROGRESS')`,
+      ),
+      completed_agreements: num(
+        await this.prisma.$queryRaw<Count>`SELECT count(*) AS n FROM "sign"."SignatureEnvelope" WHERE tenant_id = ${tenant_id}::uuid AND created_by = ${user_id}::uuid AND status = 'COMPLETED'`,
+      ),
+      signed_signer_records: num(
+        await this.prisma.$queryRaw<Count>`SELECT count(*) AS n FROM "sign"."Signer" WHERE (bound_user_id = ${user_id}::uuid OR lower(email) = ${email}) AND status = 'SIGNED'`,
+      ),
+    };
+  }
+
   /** Revokes every Sign session and Sign refresh token of (user, tenant). Idempotent; counts only. */
   async revokeSignSessions(input: { tenant_id: string; user_id: string; reason: string }): Promise<{ device_sessions_revoked: number | null; refresh_tokens_revoked: number | null }> {
     if (!(await this.authStoragePresent())) return { device_sessions_revoked: null, refresh_tokens_revoked: null };

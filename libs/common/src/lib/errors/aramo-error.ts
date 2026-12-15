@@ -391,6 +391,9 @@ export const ERROR_CODE_TO_HTTP_STATUS: Readonly<Record<ErrorCode, number>> = {
   DOCUMENTS_SERVICE_UNAVAILABLE: 503,
   // Documents Amendment A3 (LOCKED) A3-5 — the ATS privacy read API is unavailable (fail closed).
   ATS_SERVICE_UNAVAILABLE: 503,
+  // D-7(b) (LOCKED) R-2 / R-5, PO ruling H1 — auth-service's sign-in link contracts are unavailable (fail closed).
+  AUTH_SERVICE_UNAVAILABLE: 503,
+  SIGN_SERVICE_UNAVAILABLE: 503,
 };
 
 // Base error class. Thrown anywhere in the app where a structured response

@@ -1,20 +1,19 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { AramoError } from '@aramo/common';
 import type { AuthContextType } from '@aramo/auth';
+import { ORG_IDENTITY_DIRECTORY, type OrgIdentityDirectory } from '@aramo/org-connections';
 import {
-  IdentityRepository,
-  IdentityService,
   PERSONAL_ALLOWED_COUNTRIES,
   PERSONAL_OTP_RESEND_GAP_MS,
   PERSONAL_OTP_TTL_MS,
-  PersonalRiskService,
   TENANT_OWNER_ROLE_KEY,
-  TenantRepository,
+  maskPhone,
   normalizeE164,
   phoneRegion,
-  stepUpOutstanding,
-} from '@aramo/identity';
-import { OUTBOUND_MESSAGING_PORT, maskPhone, type OutboundMessagingPort } from '@aramo/sign';
+} from '@aramo/identity-contracts';
+import { OUTBOUND_MESSAGING_PORT, type OutboundMessagingPort, PersonalRiskService, stepUpOutstanding } from '@aramo/sign';
+
+import { activeRoleKeysOf } from '../org-directory/sign-org-directory.js';
 
 // SIGN-FREE-PARITY-1 S2 (FP-R2) — the new-account send check, self-serve. A young Personal
 // account whose first send has more than one recipient is asked for phone assurance
@@ -80,9 +79,8 @@ export class SenderPhoneStepUpService {
 
   constructor(
     private readonly risk: PersonalRiskService,
-    private readonly tenants: TenantRepository,
-    private readonly repo: IdentityRepository,
-    private readonly identity: IdentityService,
+    // D-7(b) R-3 — the tenant kind and the owner check come from org-service's read contracts.
+    @Inject(ORG_IDENTITY_DIRECTORY) private readonly org: OrgIdentityDirectory,
     @Optional() @Inject(OUTBOUND_MESSAGING_PORT) private readonly sms?: OutboundMessagingPort,
   ) {}
 
@@ -97,7 +95,7 @@ export class SenderPhoneStepUpService {
 
   async status(auth: Pick<AuthContextType, 'tenant_id' | 'sub'>): Promise<SenderStepUpStatus> {
     const state = await this.risk.riskStateOf(auth.tenant_id);
-    const tenant = await this.tenants.findById(auth.tenant_id);
+    const tenant = await this.org.tenant({ tenant_id: auth.tenant_id });
     if (state === null || tenant?.kind !== 'PERSONAL') return { available: false, required: false, phone_masked: null };
     const phone = state.phone_e164;
     return {
@@ -164,7 +162,7 @@ export class SenderPhoneStepUpService {
   private async guard(auth: Pick<AuthContextType, 'tenant_id' | 'sub'>, requestId: string) {
     const notAvailable = () => refusal(requestId, 'step_up_not_available', 'Phone verification isn’t available.', 404);
     if (!senderPhoneStepUpEnabled() || this.sms === undefined || !this.sms.channels.has('SMS')) throw notAvailable();
-    const tenant = await this.tenants.findById(auth.tenant_id);
+    const tenant = await this.org.tenant({ tenant_id: auth.tenant_id }, requestId);
     const state = await this.risk.riskStateOf(auth.tenant_id);
     if (tenant?.kind !== 'PERSONAL' || state === null) throw notAvailable();
     if (!(await this.isOwner(auth.tenant_id, auth.sub))) throw refusal(requestId, 'step_up_owner_only', 'Only the account owner can verify the phone number.', 403);
@@ -188,9 +186,6 @@ export class SenderPhoneStepUpService {
   }
 
   private async isOwner(tenant_id: string, user_id: string): Promise<boolean> {
-    const membership = await this.repo.findMembership({ user_id, tenant_id });
-    if (membership === null || membership.is_active === false) return false;
-    const keys = await this.identity.findRoleKeysForMembership(membership.id);
-    return keys.includes(TENANT_OWNER_ROLE_KEY);
+    return (await activeRoleKeysOf(this.org, tenant_id, user_id)).includes(TENANT_OWNER_ROLE_KEY);
   }
 }

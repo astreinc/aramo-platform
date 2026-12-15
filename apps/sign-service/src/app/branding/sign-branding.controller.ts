@@ -1,7 +1,7 @@
 import { Body, Controller, Delete, Get, Put, UseFilters } from '@nestjs/common';
 import { AramoError, AramoExceptionFilter, RequestId } from '@aramo/common';
 import { AuthContext, type AuthContextType } from '@aramo/auth';
-import { ESIGN_SCOPE, EsignSenderBoundary } from '@aramo/identity';
+import { ESIGN_SCOPE, EsignSenderBoundary } from '@aramo/identity-contracts';
 import {
   BRANDING_LOGO_MAX_BYTES,
   SignBrandingRepository,

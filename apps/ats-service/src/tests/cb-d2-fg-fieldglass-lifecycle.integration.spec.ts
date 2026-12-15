@@ -27,6 +27,7 @@ import { LifecyclePollProducer } from '../requisition-integration/lifecycle-poll
 
 import { ensureWriteFreezeTenant } from './write-freeze-tenant.js';
 import { placementCapacityMigrations } from './support/placement-capacity-migrations.js';
+import { withAtsOrgContractFake } from './support/org-contract-fake.js';
 
 // CB-D2-FG (ADR-0030) — the SAP Fieldglass PULL/delta STATE-OBSERVATION lifecycle
 // adapter, end-to-end against real Postgres 17 through the full app. The FG token
@@ -228,7 +229,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       db = new Client({ connectionString: url });
       await db.connect();
       for (const p of MIGRATIONS) await db.query(readFileSync(p, 'utf8'));
-      await ensureWriteFreezeTenant((s) => db.query(s), TENANT);
+      await ensureWriteFreezeTenant(TENANT);
       await db.query(
         `INSERT INTO entitlement."TenantEntitlement" (tenant_id, capability, granted_source) VALUES ($1,'ats', 'PROVISIONING') ON CONFLICT DO NOTHING`,
         [TENANT],
@@ -259,7 +260,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         getSecretValue: async () => encodeFieldglassCredential(FG_BUNDLE),
       };
 
-      const mod: TestingModule = await Test.createTestingModule({ imports: [AppModule] })
+      const mod: TestingModule = await withAtsOrgContractFake(Test.createTestingModule({ imports: [AppModule] }))
         .overrideProvider(SECRETS_MANAGER_PORT)
         .useValue(fakeSecrets)
         .compile();

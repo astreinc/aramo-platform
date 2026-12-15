@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { SEED_SCOPE_KEYS } from '@aramo/identity-contracts';
 
-import { SEED_SCOPE_KEYS } from '../lib/dto/scope.dto.js';
 import { ROLE_SCOPE_ASSIGNMENTS } from '../../prisma/seed.js';
 
 // FIX-PORTAL-SCOPES-1 (D2, part 2 of 2) — the in-lib half of the structural parity

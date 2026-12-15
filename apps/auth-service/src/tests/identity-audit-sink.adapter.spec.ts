@@ -1,14 +1,6 @@
-import type { IdentityProviderPolicyService } from '@aramo/identity';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type {
-  IdentityAuditService,
-  IdentityService,
-  RoleService,
-  TenantService,
-  AuthorizationVersionService,
-  TenantEntitlementReader,
-} from '@aramo/identity';
-import type { RefreshTokenDto, RefreshTokenService } from '@aramo/auth-storage';
+import type { EffectiveAuthorizationResolver } from '@aramo/auth';
+import type { HandbackCodeService, RefreshTokenDto, RefreshTokenService } from '@aramo/auth-storage';
 import { AuthController } from '@aramo/auth-core';
 import type { CookieVerifierService } from '@aramo/auth-core';
 import type { HostBaseResolver } from '@aramo/auth-core';
@@ -18,7 +10,9 @@ import { RefreshOrchestratorService } from '@aramo/auth-core';
 import { SessionOrchestratorService } from '@aramo/auth-core';
 
 import { IdentityPrincipalDirectoryAdapter } from '../app/auth/identity-principal-directory.adapter.js';
-import { IdentityAuditSinkAdapter } from '../app/auth/identity-audit-sink.adapter.js';
+
+import { principalsFromMocks, auditSinkFromMocks } from './org-sign-in.test-support.js';
+import type { AuditMock, AuthzVersionsMock, EntitlementsMock, IdentityMock, IdpPolicyMock, RoleMock, TenantMock } from './org-sign-in.test-support.js';
 
 // Auth-Decoupling PR-4 §3.3 — AuditSink MUST NEVER THROW (R-P4-2). Unit mapping +
 // the load-bearing case: an audit failure must NOT break login / refresh / logout.
@@ -26,17 +20,17 @@ import { IdentityAuditSinkAdapter } from '../app/auth/identity-audit-sink.adapte
 const USER_ID = '01900000-0000-7000-8000-000000000001';
 const TENANT_ID = '01900000-0000-7000-8000-0000000000aa';
 
-function throwingAudit(): IdentityAuditService {
+function throwingAudit(): AuditMock {
   return {
     writeEvent: vi.fn().mockRejectedValue(new Error('audit repo down')),
     writeGlobalEvent: vi.fn().mockRejectedValue(new Error('audit repo down')),
-  } as unknown as IdentityAuditService;
+  } as unknown as AuditMock;
 }
 
 describe('IdentityAuditSinkAdapter — mapping + never-throw', () => {
   it('context_id present → writeEvent with tenant_id + actor_type user', async () => {
     const writeEvent = vi.fn().mockResolvedValue(undefined);
-    const sink = new IdentityAuditSinkAdapter({ writeEvent } as unknown as IdentityAuditService);
+    const sink = auditSinkFromMocks({ writeEvent } as unknown as AuditMock);
     await sink.record({
       event_type: 'identity.session.issued',
       actor_id: USER_ID,
@@ -56,9 +50,9 @@ describe('IdentityAuditSinkAdapter — mapping + never-throw', () => {
 
   it('context_id absent → writeGlobalEvent; payload defaults to {}', async () => {
     const writeGlobalEvent = vi.fn().mockResolvedValue(undefined);
-    const sink = new IdentityAuditSinkAdapter({
+    const sink = auditSinkFromMocks({
       writeGlobalEvent,
-    } as unknown as IdentityAuditService);
+    } as unknown as AuditMock);
     await sink.record({ event_type: 'identity.session.issued', actor_id: USER_ID, subject_id: USER_ID });
     expect(writeGlobalEvent).toHaveBeenCalledWith(
       expect.objectContaining({ actor_type: 'user', payload: {} }),
@@ -66,7 +60,7 @@ describe('IdentityAuditSinkAdapter — mapping + never-throw', () => {
   });
 
   it('underlying throws → record RESOLVES (never throws)', async () => {
-    const sink = new IdentityAuditSinkAdapter(throwingAudit());
+    const sink = auditSinkFromMocks(throwingAudit());
     await expect(
       sink.record({ event_type: 'identity.session.issued', actor_id: USER_ID, context_id: TENANT_ID, subject_id: USER_ID }),
     ).resolves.toBeUndefined();
@@ -96,16 +90,16 @@ function happyPrincipals(): IdentityPrincipalDirectoryAdapter {
     findUserByEmail: vi.fn(),
     linkExternalIdentity: vi.fn(),
     activateAcceptedMembershipsOnSession: vi.fn().mockResolvedValue({ activated: 0 }),
-  } as unknown as IdentityService;
+  } as unknown as IdentityMock;
   const tenant = {
     getTenantsByUser: vi.fn().mockResolvedValue([{ id: TENANT_ID, name: 'T', status: 'ACTIVE' }]),
-  } as unknown as TenantService;
+  } as unknown as TenantMock;
   const role = {
     findActiveMembershipSite: vi.fn().mockResolvedValue(null),
     getScopesByUserAndTenant: vi.fn().mockResolvedValue(['auth:session:read']),
     getScopesByUserTenantAndSite: vi.fn(),
-  } as unknown as RoleService;
-  return new IdentityPrincipalDirectoryAdapter(identity, tenant, role, throwingAudit(), { getCurrentVersion: async () => 1 } as unknown as AuthorizationVersionService, { getCapabilities: async () => new Set(['core', 'ats', 'portal']) } as unknown as TenantEntitlementReader, { evaluate: async () => ({ ok: true, pinned_now: false }), recordLinkIdp: async () => undefined } as unknown as IdentityProviderPolicyService);
+  } as unknown as RoleMock;
+  return principalsFromMocks(identity, tenant, role, throwingAudit(), { getCurrentVersion: async () => 1 } as unknown as AuthzVersionsMock, { getCapabilities: async () => new Set(['core', 'ats', 'portal']) } as unknown as EntitlementsMock, { evaluate: async () => ({ ok: true, pinned_now: false }), recordLinkIdp: async () => undefined } as unknown as IdpPolicyMock);
 }
 
 it('§3.3 LOGIN succeeds despite a throwing audit', async () => {
@@ -115,7 +109,7 @@ it('§3.3 LOGIN succeeds despite a throwing audit', async () => {
     happyPrincipals(),
     { create: vi.fn().mockResolvedValue({ id: 'rt-1' }) } as unknown as RefreshTokenService,
     { sign: vi.fn().mockResolvedValue('jwt') } as unknown as JwtIssuerService,
-    new IdentityAuditSinkAdapter(throwingAudit()),
+    auditSinkFromMocks(throwingAudit()),
   );
   const r = await svc.handleCallback({
     consumer: 'recruiter', code: 'c', state: 's', cognitoError: undefined,
@@ -133,12 +127,12 @@ it('§3.3 REFRESH succeeds despite a throwing audit', async () => {
     findActiveMembershipSite: vi.fn().mockResolvedValue(null),
     getScopesByUserAndTenant: vi.fn().mockResolvedValue(['auth:session:read']),
     getScopesByUserTenantAndSite: vi.fn(),
-  } as unknown as RoleService;
+  } as unknown as RoleMock;
   // IC-2 PR-5 — resolveScopes re-proves eligibility through identity + tenant.
-  const principals = new IdentityPrincipalDirectoryAdapter(
-    { findUserById: async () => ({ id: USER_ID, is_active: true }) } as unknown as IdentityService,
-    { getTenantsByUser: async () => [{ id: TENANT_ID, name: 'T', status: 'ACTIVE' }] } as unknown as TenantService,
-    role, throwingAudit(), { getCurrentVersion: async () => 1 } as unknown as AuthorizationVersionService, { getCapabilities: async () => new Set(['core', 'ats', 'portal']) } as unknown as TenantEntitlementReader, { evaluate: async () => ({ ok: true, pinned_now: false }), recordLinkIdp: async () => undefined } as unknown as IdentityProviderPolicyService);
+  const principals = principalsFromMocks(
+    { findUserById: async () => ({ id: USER_ID, is_active: true }) } as unknown as IdentityMock,
+    { getTenantsByUser: async () => [{ id: TENANT_ID, name: 'T', status: 'ACTIVE' }] } as unknown as TenantMock,
+    role, throwingAudit(), { getCurrentVersion: async () => 1 } as unknown as AuthzVersionsMock, { getCapabilities: async () => new Set(['core', 'ats', 'portal']) } as unknown as EntitlementsMock, { evaluate: async () => ({ ok: true, pinned_now: false }), recordLinkIdp: async () => undefined } as unknown as IdpPolicyMock);
   const svc = new RefreshOrchestratorService(
     {
       findByHash: vi.fn().mockResolvedValue(dto),
@@ -147,7 +141,7 @@ it('§3.3 REFRESH succeeds despite a throwing audit', async () => {
     } as unknown as RefreshTokenService,
     principals,
     { sign: vi.fn().mockResolvedValue('jwt') } as unknown as JwtIssuerService,
-    new IdentityAuditSinkAdapter(throwingAudit()),
+    auditSinkFromMocks(throwingAudit()),
   );
   const r = await svc.handleRefresh({ consumer: 'recruiter', refreshCookie: 'cookie' });
   expect(r.kind).toBe('success');
@@ -165,8 +159,10 @@ it('§3.3 LOGOUT succeeds (204) despite a throwing audit', async () => {
       findByHash: vi.fn().mockResolvedValue({ id: 'rt-1', user_id: USER_ID, tenant_id: TENANT_ID, consumer_type: 'recruiter' }),
       revoke: vi.fn().mockResolvedValue(undefined),
     } as unknown as RefreshTokenService,
-    new IdentityAuditSinkAdapter(throwingAudit()),
+    auditSinkFromMocks(throwingAudit()),
     { resolve: vi.fn() } as unknown as HostBaseResolver,
+    { resolve: vi.fn() } as unknown as EffectiveAuthorizationResolver,
+    {} as HandbackCodeService,
   );
   await ctl.logout('recruiter', { cookies: { aramo_refresh: 'cookie' }, requestId: 'r' } as never, res as never);
   expect(res.status).toHaveBeenCalledWith(204);

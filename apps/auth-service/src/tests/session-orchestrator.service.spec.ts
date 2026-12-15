@@ -1,4 +1,3 @@
-import type { IdentityProviderPolicyService } from '@aramo/identity';
 import {
   afterAll,
   afterEach,
@@ -9,22 +8,15 @@ import {
   it,
   vi,
 } from 'vitest';
-import type {
-  AuthorizationVersionService,
-  IdentityAuditService,
-  IdentityService,
-  RoleService,
-  TenantEntitlementReader,
-  TenantService,
-} from '@aramo/identity';
 import type { RefreshTokenService } from '@aramo/auth-storage';
 import type { CognitoVerifierService } from '@aramo/auth-core';
 import type { JwtIssuerService } from '@aramo/auth-core';
 import type { PkceService, PkceStatePayload } from '@aramo/auth-core';
 import { SessionOrchestratorService } from '@aramo/auth-core';
 
-import { IdentityPrincipalDirectoryAdapter } from '../app/auth/identity-principal-directory.adapter.js';
-import { IdentityAuditSinkAdapter } from '../app/auth/identity-audit-sink.adapter.js';
+
+import { principalsFromMocks, auditSinkFromMocks } from './org-sign-in.test-support.js';
+import type { AuditMock, AuthzVersionsMock, EntitlementsMock, IdentityMock, IdpPolicyMock, RoleMock, TenantMock } from './org-sign-in.test-support.js';
 
 // Auth-Decoupling PR-4 (§3.1) — PROVIDER SUBSTITUTION ONLY. The orchestrator now
 // depends on the PrincipalDirectory + AuditSink ports; makeService wraps the SAME
@@ -41,15 +33,15 @@ const COGNITO_SUB = 'cognito-sub-01';
 interface Mocks {
   pkce: PkceService;
   cognito: CognitoVerifierService;
-  identity: IdentityService;
-  tenant: TenantService;
-  role: RoleService;
+  identity: IdentityMock;
+  tenant: TenantMock;
+  role: RoleMock;
   refreshTokens: RefreshTokenService;
   jwtIssuer: JwtIssuerService;
-  audit: IdentityAuditService;
-  authzVersions: AuthorizationVersionService;
+  audit: AuditMock;
+  authzVersions: AuthzVersionsMock;
   // IC-2 PR-6 — live product capabilities (default: the standard ATS bundle).
-  entitlements: TenantEntitlementReader;
+  entitlements: EntitlementsMock;
 }
 
 function makeMocks(overrides: Partial<Mocks> = {}): Mocks {
@@ -102,7 +94,7 @@ function makeMocks(overrides: Partial<Mocks> = {}): Mocks {
       activateAcceptedMembershipsOnSession: vi
         .fn()
         .mockResolvedValue({ activated: 0 }),
-    } as unknown as IdentityService,
+    } as unknown as IdentityMock,
     tenant: {
       getTenantsByUser: vi.fn().mockResolvedValue([
         {
@@ -113,7 +105,7 @@ function makeMocks(overrides: Partial<Mocks> = {}): Mocks {
           updated_at: '',
         },
       ]),
-    } as unknown as TenantService,
+    } as unknown as TenantMock,
     role: {
       // PR-A1a-3 Ruling 2 (tenant-wide byte-identity): default mock
       // returns null → orchestrator takes the existing tenant-wide
@@ -125,7 +117,7 @@ function makeMocks(overrides: Partial<Mocks> = {}): Mocks {
       getScopesByUserTenantAndSite: vi
         .fn()
         .mockResolvedValue(['auth:session:read']),
-    } as unknown as RoleService,
+    } as unknown as RoleMock,
     refreshTokens: {
       create: vi.fn().mockResolvedValue({
         id: 'rt-1',
@@ -146,27 +138,27 @@ function makeMocks(overrides: Partial<Mocks> = {}): Mocks {
     audit: {
       writeEvent: vi.fn().mockResolvedValue(undefined),
       writeGlobalEvent: vi.fn().mockResolvedValue(undefined),
-    } as unknown as IdentityAuditService,
+    } as unknown as AuditMock,
     // HF-AUTH-1 — the adapter stamps the current authorization version into the mint.
     authzVersions: {
       getCurrentVersion: vi.fn().mockResolvedValue(1),
-    } as unknown as AuthorizationVersionService,
-    entitlements: { getCapabilities: async () => new Set(['core', 'ats', 'portal']) } as unknown as TenantEntitlementReader,
+    } as unknown as AuthzVersionsMock,
+    entitlements: { getCapabilities: async () => new Set(['core', 'ats', 'portal']) } as unknown as EntitlementsMock,
   };
   return { ...base, ...overrides };
 }
 
 function makeService(mocks: Mocks): SessionOrchestratorService {
-  const principals = new IdentityPrincipalDirectoryAdapter(
+  const principals = principalsFromMocks(
     mocks.identity,
     mocks.tenant,
     mocks.role,
     mocks.audit,
     mocks.authzVersions,
     mocks.entitlements,
-    { evaluate: async () => ({ ok: true, pinned_now: false }), recordLinkIdp: async () => undefined } as unknown as IdentityProviderPolicyService,
+    { evaluate: async () => ({ ok: true, pinned_now: false }), recordLinkIdp: async () => undefined } as unknown as IdpPolicyMock,
   );
-  const auditSink = new IdentityAuditSinkAdapter(mocks.audit);
+  const auditSink = auditSinkFromMocks(mocks.audit);
   return new SessionOrchestratorService(
     mocks.pkce,
     mocks.cognito,
@@ -261,7 +253,7 @@ describe('SessionOrchestratorService.handleCallback', () => {
 
     expect(mocks.pkce.decryptState).toHaveBeenCalledWith('cipher');
     expect(mocks.cognito.verify).toHaveBeenCalledWith('cognito.id.token');
-    expect(mocks.identity.resolveUser).toHaveBeenCalledWith({
+    expect((mocks.identity as unknown as Record<string, unknown>)['resolveUser']).toHaveBeenCalledWith({
       provider: 'cognito',
       provider_subject: COGNITO_SUB,
     });
@@ -342,7 +334,7 @@ describe('SessionOrchestratorService.handleCallback', () => {
           { id: TENANT_ID, name: 'Tenant One' },
           { id: TENANT_ID_2, name: 'Tenant Two' },
         ]),
-      } as unknown as TenantService,
+      } as unknown as TenantMock,
     });
     const svc = makeService(mocks);
 
@@ -367,7 +359,7 @@ describe('SessionOrchestratorService.handleCallback', () => {
     const mocks = makeMocks({
       tenant: {
         getTenantsByUser: vi.fn().mockResolvedValue([]),
-      } as unknown as TenantService,
+      } as unknown as TenantMock,
     });
     const svc = makeService(mocks);
     const result = await svc.handleCallback({
@@ -393,7 +385,7 @@ describe('SessionOrchestratorService.handleCallback', () => {
         resolveUser: vi.fn().mockResolvedValue(null),
         findUserByEmail: vi.fn().mockResolvedValue(null),
         linkExternalIdentity: linkSpy,
-      } as unknown as IdentityService,
+      } as unknown as IdentityMock,
     });
     const svc = makeService(mocks);
     const result = await svc.handleCallback({
@@ -449,7 +441,7 @@ describe('SessionOrchestratorService.handleCallback', () => {
         activateAcceptedMembershipsOnSession: vi
           .fn()
           .mockResolvedValue({ activated: 1 }),
-      } as unknown as IdentityService,
+      } as unknown as IdentityMock,
     });
     const svc = makeService(mocks);
     const result = await svc.handleCallback({
@@ -663,7 +655,7 @@ describe('SessionOrchestratorService — Invite-S2 sub-link safety + activation-
     // on the HIT path — no reconcile-by-email lookup, no sub re-link, no
     // external_identity.linked audit.
     expect(mocks.identity.findUserByEmail).not.toHaveBeenCalled();
-    expect(mocks.identity.linkExternalIdentity).not.toHaveBeenCalled();
+    expect((mocks.identity as unknown as Record<string, unknown>)['linkExternalIdentity']).not.toHaveBeenCalled();
     expect(mocks.audit.writeGlobalEvent).not.toHaveBeenCalledWith(
       expect.objectContaining({
         event_type: 'identity.external_identity.linked',
@@ -719,7 +711,7 @@ describe('SessionOrchestratorService — Invite-S2 sub-link safety + activation-
         findUserByEmail: vi.fn().mockResolvedValue(existing),
         linkExternalIdentity: linkSpy,
         activateAcceptedMembershipsOnSession: activateSpy,
-      } as unknown as IdentityService,
+      } as unknown as IdentityMock,
     });
     const svc = makeService(mocks);
 
@@ -765,7 +757,7 @@ describe('SessionOrchestratorService — tenant-status mint gate (PR-1 workstrea
             status,
           },
         ]),
-      } as unknown as TenantService,
+      } as unknown as TenantMock,
     });
     const svc = makeService(mocks);
     return svc.handleCallback({
@@ -865,7 +857,7 @@ describe('IC-2 PR-4 — host binding at the orchestrator', () => {
       { resolveSession, resolveScopes: vi.fn() },
       mocks.refreshTokens,
       mocks.jwtIssuer,
-      new IdentityAuditSinkAdapter(mocks.audit),
+      auditSinkFromMocks(mocks.audit),
     );
     return { svc, resolveSession };
   }
@@ -931,7 +923,7 @@ describe('IC-2 PR-4 — host binding at the orchestrator', () => {
       { resolveSession, resolveScopes: vi.fn() },
       mocks.refreshTokens,
       mocks.jwtIssuer,
-      new IdentityAuditSinkAdapter(mocks.audit),
+      auditSinkFromMocks(mocks.audit),
     );
     const result = await svc.handleCallback({ ...baseInput, hostClass: 'TENANT', contextId: TENANT_ID });
     expect(result).toEqual({ kind: 'auth_error', reason: 'host_tenant_mismatch' });

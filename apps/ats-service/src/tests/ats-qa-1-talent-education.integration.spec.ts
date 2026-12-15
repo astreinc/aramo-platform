@@ -9,7 +9,7 @@ import {
   PostgreSqlContainer,
   type StartedPostgreSqlContainer,
 } from '@testcontainers/postgresql';
-import { ARAMO_POSTGRES_TEST_IMAGE, IDENTITY_MIGRATIONS, resolveAtsDocumentsMigrations } from '@aramo/common';
+import { ARAMO_POSTGRES_TEST_IMAGE, resolveAtsDocumentsMigrations } from '@aramo/common';
 import { TalentEvidenceRepository } from '@aramo/talent-evidence';
 import cookieParser from 'cookie-parser';
 import { SignJWT, exportSPKI, generateKeyPair, type CryptoKey, type KeyObject } from 'jose';
@@ -20,6 +20,7 @@ import { EFFECTIVE_AUTHORIZATION_RESOLVER } from '@aramo/auth';
 import { AppModule } from '../app.module.js';
 
 import { ConfigurableTestResolver } from './support/test-auth-harness.js';
+import { atsOrg, withAtsOrgContractFake } from './support/org-contract-fake.js';
 
 // ATS-QA-1 I-4 (L2, amendment A3) — education read through Talent 360 and recruiter
 // edit (add / correct / remove), proven against real Postgres 17 + the full
@@ -40,11 +41,9 @@ const migrationsFor = (lib: string): string[] => {
     .sort()
     .map((n) => resolve(dir, n, 'migration.sql'));
 };
-// identity (the write-freeze interceptor reads identity.Tenant on every write) +
-// the Talent 360 boot set (talent-360.integration.spec.ts) + talent-evidence (the
+// The Talent 360 boot set (talent-360.integration.spec.ts) + talent-evidence (the
 // education authority) after documents (its DOC-1b migration writes into documents).
 const MIGRATION_FILES: string[] = [
-  ...IDENTITY_MIGRATIONS.map((p) => resolve(ROOT, p)),
   ...migrationsFor('entitlement'),
   ...migrationsFor('metering'),
   ...migrationsFor('policy-store'),
@@ -258,10 +257,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         }
       }
       for (const tenant of [TENANT_A, TENANT_B]) {
-        await db.query(
-          `INSERT INTO identity."Tenant" (id, name, updated_at) VALUES ($1::uuid, 'ATS-QA-1 I-4', now()) ON CONFLICT DO NOTHING`,
-          [tenant],
-        );
+        // D-7(b) S7 — the tenant the write freeze reads lives on the fake org-service (tenants/status contract).
+        atsOrg().seedTenant({ tenant_id: tenant, name: 'ATS-QA-1 I-4', status: 'PROVISIONED' });
         await db.query(
           `INSERT INTO entitlement."TenantEntitlement" (tenant_id, capability, granted_source) VALUES ($1::uuid, 'ats', 'PROVISIONING') ON CONFLICT (tenant_id, capability) DO NOTHING`,
           [tenant],
@@ -280,7 +277,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       process.env['AUTH_AUDIENCE'] = AUDIENCE;
       process.env['AUTH_PUBLIC_KEY'] = publicPem;
 
-      module = await Test.createTestingModule({ imports: [AppModule] })
+      module = await withAtsOrgContractFake(Test.createTestingModule({ imports: [AppModule] }))
         .overrideProvider(EFFECTIVE_AUTHORIZATION_RESOLVER)
         .useValue(__resolver)
         .compile();

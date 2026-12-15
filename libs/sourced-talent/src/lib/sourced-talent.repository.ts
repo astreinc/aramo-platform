@@ -39,7 +39,7 @@ export interface RecordArrivalInput {
   // SRC-1 PR-1 (R8) — optional normalized contact material. The caller MUST
   // supply these ALREADY normalized via `normalizeEmail` / `normalizePhone`
   // from `@aramo/common` (libs/common/src/lib/util/…) — NOT the `@aramo/identity`
-  // twin at libs/identity/src/lib/util/email-domain.ts. The repository writes
+  // twin at libs/identity-contracts/src/lib/util/email-domain.ts. The repository writes
   // them verbatim at INSERT only (never UPDATE — the immutability trigger
   // stands); undefined → the column stays NULL.
   normalized_email?: string;

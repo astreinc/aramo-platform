@@ -1,6 +1,7 @@
 import { Logger } from '@nestjs/common';
 import { createAramoLogger } from '@aramo/common';
 import { ObjectStorageService, S3ClientFactory } from '@aramo/object-storage';
+import { OrgSignRetentionDirectoryHttpClient } from '@aramo/org-connections';
 import { Client } from 'pg';
 
 import {
@@ -71,7 +72,8 @@ async function main(): Promise<void> {
     },
   };
   // Domain Isolation V1 — Aramo Sign answers for (and erases) its own rows through its contract.
-  const svc = new TalentErasureService(new SignTalentErasureClient());
+  // D-7(b) + PO ruling 2026-12-15 — the tenant legal hold is read from org-service (signed, caller ats).
+  const svc = new TalentErasureService(new SignTalentErasureClient(), new OrgSignRetentionDirectoryHttpClient({ caller: 'ats' }));
 
   try {
     if (flag === '--execute' || flag === '--resume') {

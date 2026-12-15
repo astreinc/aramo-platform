@@ -1,6 +1,18 @@
 import { createHash } from 'node:crypto';
 
 import { describe, expect, it } from 'vitest';
+import {
+  filterScopesForConsumer,
+  ATS_PRODUCT_ROLE_KEYS,
+  ESIGN_PRODUCT_ROLE_KEYS,
+  ORG_ROLE_KEYS,
+  PLATFORM_ROLE_KEYS,
+  SEED_ROLE_KEYS,
+  TENANT_ASSIGNABLE_ROLE_KEYS,
+  PLATFORM_SCOPE_KEYS,
+  SCOPE_KEY_FORMAT,
+  SEED_SCOPE_KEYS,
+} from '@aramo/identity-contracts';
 
 import {
   CCP_A1_ROLE_DESCRIPTIONS,
@@ -11,16 +23,6 @@ import {
   ccpA1RoleScopeId,
   runIdentitySeed,
 } from '../../prisma/seed.js';
-import { filterScopesForConsumer } from '../lib/authorization/consumer-scope-policy.js';
-import {
-  ATS_PRODUCT_ROLE_KEYS,
-  ESIGN_PRODUCT_ROLE_KEYS,
-  ORG_ROLE_KEYS,
-  PLATFORM_ROLE_KEYS,
-  SEED_ROLE_KEYS,
-  TENANT_ASSIGNABLE_ROLE_KEYS,
-} from '../lib/dto/role.dto.js';
-import { PLATFORM_SCOPE_KEYS, SCOPE_KEY_FORMAT, SEED_SCOPE_KEYS } from '../lib/dto/scope.dto.js';
 import { RoleCatalogService } from '../lib/role-catalog/role-catalog.service.js';
 
 // CCP A1 — Aramo-CCP-A1-Commercial-Roles-and-Scopes-Directive-v1_0 (LOCKED), the binding
@@ -129,7 +131,9 @@ function makeRecordingPrisma(rec: Recorded) {
           },
       },
     );
-  return new Proxy({}, { get: (_t, p: string | symbol) => modelProxy(String(p)) }) as Parameters<
+  // D-7(b) S4b part 2 — the seed reaches the auth_storage sign-in link by raw SQL ($queryRawUnsafe /
+  // $executeRawUnsafe): answered empty here (no link table, so no link is written).
+  return new Proxy({}, { get: (_t, p: string | symbol) => (String(p).startsWith('$') ? () => Promise.resolve([]) : modelProxy(String(p))) }) as Parameters<
     typeof runIdentitySeed
   >[0];
 }

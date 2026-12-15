@@ -13,6 +13,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { AppModule } from '../app/app.module.js';
 
+import { signOrgContractFake, withSignOrgContractFake } from './support/org-contract-fake.js';
+
 // Aramo-Sign-Domain-Isolation-Reconciliation-V1-Directive-v1_0-LOCKED §2 R-3/R-6, §4 D-1/D-2 —
 // the Sign-owned talent-erasure contract, on real Postgres 17 with the real AppModule and
 // every Sign-side migration. Proves:
@@ -44,6 +46,9 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('sign-service — 
   let module: TestingModule;
   let app: NestExpressApplication;
   const saved: Record<string, string | undefined> = {};
+  // D-7(b) R-8 (S7) — the organization facts live in the shared contract fake (in-memory org-service).
+  const fake = signOrgContractFake();
+  const { org } = fake;
 
   const n = async (sql: string, params: unknown[] = []): Promise<number> => Number((await db.query<{ n: number }>(sql, params)).rows[0]?.n ?? 0);
   const http = () => request(app.getHttpServer());
@@ -51,12 +56,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('sign-service — 
 
   async function tenant(legal_hold = false): Promise<string> {
     const id = randomUUID();
-    await db.query(`INSERT INTO identity."Tenant" (id, name, slug, kind, status, is_active, legal_hold, updated_at) VALUES ($1,$2,$3,'BUSINESS','ACTIVE',true,$4, now())`, [
-      id,
-      `T ${id.slice(0, 8)}`,
-      `t-${id.slice(0, 8)}`,
-      legal_hold,
-    ]);
+    org.seedTenant({ tenant_id: id, name: `T ${id.slice(0, 8)}`, slug: `t-${id.slice(0, 8)}`, kind: 'BUSINESS', status: 'ACTIVE', legal_hold });
     return id;
   }
 
@@ -103,7 +103,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('sign-service — 
     const url = container.getConnectionUri();
     db = new Client({ connectionString: url });
     await db.connect();
-    for (const lib of ['sign', 'identity', 'entitlement', 'metering', 'subscription', 'auth-storage']) {
+    for (const lib of ['sign', 'entitlement', 'metering', 'subscription', 'auth-storage']) {
       for (const m of migrationsOf(lib)) await db.query(readFileSync(m, 'utf8'));
     }
     // The first-party ATS client (an application-level credential, as provisioned on the box)
@@ -121,7 +121,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('sign-service — 
     process.env['DATABASE_URL'] = url;
     process.env['MAILER_PROVIDER'] = 'stub';
     delete process.env['REDIS_URL'];
-    module = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    module = await withSignOrgContractFake(Test.createTestingModule({ imports: [AppModule] }), fake).compile();
     app = module.createNestApplication<NestExpressApplication>();
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
     await app.init();

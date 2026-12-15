@@ -1,13 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import { v7 as uuidv7 } from 'uuid';
-
-import { PrismaService } from './prisma/prisma.service.js';
 import {
   AUTHORITY_STATEMENT_VERSION,
   BILLING_REGION_US,
   ORGANIZATION_BILLING_REGIONS,
   authorityStatementSha256,
-} from './util/us-organization.js';
+} from '@aramo/identity-contracts';
+
+import { PrismaService } from './prisma/prisma.service.js';
 
 // Aramo-Sign-Signup-Federated-Owner Amendment A1 (LOCKED) §2.4 / §2.5 — the
 // tenant's billing-region lock (V1: US) and the signer's authority attestation.

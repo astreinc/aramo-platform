@@ -1,12 +1,13 @@
 import { createHash, randomUUID } from 'node:crypto';
 
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { PURGE_ELIGIBLE_STATUSES, isPartyDeletable, isPurgeEligible, isPurgeExecuted, isPurgeQueued } from '@aramo/sign-client';
 
 import { EsignRepository } from '../esign.repository.js';
 import { computeEventHash } from '../hash-chain.js';
 import { OutboxService } from '../outbox.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { SIGN_ORG_FACTS_PORT, type SignOrgFactsPort } from '../ports/sign-org-facts.port.js';
 import {
   SIGN_ENVELOPE_PURGE_EVENT_TYPE,
   type EsignPurgeReason,
@@ -59,7 +60,12 @@ export const PARTY_RESTORED_EVENT = 'ENVELOPE_RESTORED_BY_PARTY';
 
 const DAY_MS = 86_400_000;
 const LEVEL_RANK: Record<PurgeLevel, number> = { DOCUMENTS: 1, DOCUMENTS_AND_METADATA: 2, DOCUMENTS_AND_METADATA_AND_REDACT: 3 };
-const NOT_HELD = (alias: string) => `NOT EXISTS (SELECT 1 FROM identity."Tenant" h WHERE h.id = ${alias}.tenant_id AND h.legal_hold = true)`;
+// D-7(b) R-6 / S5 — the Aramo legal hold (R-12) comes from org-service: the hold set (tenants/legal-holds,
+// SignOrgFactsPort) is read once per selection and passed as the uuid[] parameter $n; one tenant's hold is
+// tenants/by-id legal_hold, re-read inside the execute transaction under the envelope row lock as before
+// (the identity row was never locked: a plain READ COMMITTED read of its latest committed state — what
+// org-service answers). A failed read raises (fail closed): nothing is queued or executed on an unknown hold.
+const NOT_HELD = (alias: string, n: number) => `NOT (${alias}.tenant_id = ANY($${n}::uuid[]))`;
 
 export function isPurgeLevel(v: unknown): v is PurgeLevel {
   return typeof v === 'string' && (PURGE_LEVELS as readonly string[]).includes(v);
@@ -133,6 +139,7 @@ export class SignPurgeRepository {
     private readonly prisma: PrismaService,
     private readonly repo: EsignRepository,
     private readonly outbox: OutboxService,
+    @Inject(SIGN_ORG_FACTS_PORT) private readonly org: SignOrgFactsPort,
   ) {}
 
   // ── W1: the tenant setting ────────────────────────────────────────────────
@@ -249,11 +256,12 @@ export class SignPurgeRepository {
           AND e.purge_state IS NULL
           AND e.deleted_at IS NULL
           AND COALESCE(e.completed_at, e.declined_at, e.voided_at) + make_interval(days => p.retention_days) <= $1
-          AND ${NOT_HELD('e')}
+          AND ${NOT_HELD('e', 3)}
         ORDER BY COALESCE(e.completed_at, e.declined_at, e.voided_at) ASC
         LIMIT $2`,
       now,
       limit,
+      await this.org.tenantsUnderLegalHold(),
     );
     return rows.map((r) => ({ ...r, level: isPurgeLevel(r.level) ? r.level : 'DOCUMENTS' }));
   }
@@ -275,10 +283,11 @@ export class SignPurgeRepository {
                            WHERE b.envelope_id = e.id AND b.revoked_at IS NULL
                              AND NOT EXISTS (SELECT 1 FROM "sign"."SignEnvelopePartyDeletion" d
                                               WHERE d.envelope_id = e.id AND d.party_kind = 'RECIPIENT' AND d.party_key = b.user_id AND d.restored_at IS NULL))
-          AND ${NOT_HELD('e')}
+          AND ${NOT_HELD('e', 2)}
         ORDER BY e.updated_at ASC
         LIMIT $1`,
       limit,
+      await this.org.tenantsUnderLegalHold(),
     );
   }
 
@@ -290,17 +299,37 @@ export class SignPurgeRepository {
         WHERE e.purge_state = 'QUEUED'
           AND e.purge_due_at <= $1
           AND (e.purge_waiting_until IS NULL OR e.purge_waiting_until <= $1)
-          AND ${NOT_HELD('e')}
+          AND ${NOT_HELD('e', 3)}
         ORDER BY e.purge_due_at ASC
         LIMIT $2`,
       now,
       limit,
+      await this.org.tenantsUnderLegalHold(),
     );
     return rows.map((r) => ({ tenant_id: r.tenant_id, envelope_id: r.envelope_id, level: r.level as PurgeLevel, reason: r.reason as EsignPurgeReason }));
   }
 
-  /** R-9: the tenant's terminal envelopes sent from, or signed by, an email address. */
+  /**
+   * R-9: the tenant's terminal envelopes sent from, or signed by, an email address. D-7(b) R-6 / S5 — "sent
+   * from" (the creator's account email, lower() equal) reads the creators' emails from org-service
+   * (users/batch over the distinct creators of the tenant's terminal envelopes) instead of joining
+   * identity."User"; the creators whose email matches are passed as the uuid[] $3. A creator is a user of
+   * the envelope's tenant (the sender acts in their own membership tenant, IC-1).
+   */
   async targetedEnvelopeIds(tenant_id: string, email: string): Promise<string[]> {
+    const creators = await this.prisma.$queryRawUnsafe<Array<{ created_by: string }>>(
+      `SELECT DISTINCT e.created_by::text AS created_by
+         FROM "sign"."SignatureEnvelope" e
+        WHERE e.tenant_id = $1::uuid
+          AND e.status IN ('COMPLETED', 'DECLINED', 'VOIDED')
+          AND e.deleted_at IS NULL`,
+      tenant_id,
+    );
+    const wanted = email.toLowerCase();
+    const senders =
+      creators.length === 0
+        ? []
+        : (await this.org.userEmails({ tenant_id, user_ids: creators.map((c) => c.created_by) })).filter((u) => u.email.toLowerCase() === wanted).map((u) => u.user_id);
     const rows = await this.prisma.$queryRawUnsafe<Array<{ id: string }>>(
       `SELECT DISTINCT e.id::text AS id
          FROM "sign"."SignatureEnvelope" e
@@ -310,9 +339,10 @@ export class SignPurgeRepository {
           AND (EXISTS (SELECT 1 FROM "sign"."Signer" s WHERE s.envelope_id = e.id AND (lower(s.email) = lower($2) OR lower(s.delegated_from_email) = lower($2)))
                -- SIGN-CORRECT-1 — an address the sender corrected away from (or to) is still this person's envelope.
                OR EXISTS (SELECT 1 FROM "sign"."SignRecipientCorrection" c WHERE c.envelope_id = e.id AND (lower(c.from_email) = lower($2) OR lower(c.to_email) = lower($2)))
-               OR EXISTS (SELECT 1 FROM identity."User" u WHERE u.id = e.created_by AND lower(u.email) = lower($2)))`,
+               OR e.created_by = ANY($3::uuid[]))`,
       tenant_id,
       email,
+      senders,
     );
     return rows.map((r) => r.id);
   }
@@ -345,10 +375,9 @@ export class SignPurgeRepository {
     return published > 0;
   }
 
-  /** True when the tenant is under Aramo's internal legal hold (R-12). */
+  /** True when the tenant is under Aramo's internal legal hold (R-12; org-service tenants/by-id). */
   async tenantHeld(tenant_id: string): Promise<boolean> {
-    const rows = await this.prisma.$queryRawUnsafe<Array<{ held: boolean }>>(`SELECT legal_hold AS held FROM identity."Tenant" WHERE id = $1::uuid`, tenant_id);
-    return rows[0]?.held === true;
+    return this.org.tenantUnderLegalHold(tenant_id);
   }
 
   // ── W4: execution (database part; S3 objects are removed first by the caller) ──
@@ -359,8 +388,7 @@ export class SignPurgeRepository {
       const e = await this.envelopeRow(tx, tenant_id, envelope_id);
       if (e === null || e.purge_state !== 'QUEUED' || e.purge_due_at === null || e.purge_due_at > now) return { status: 'not_due' };
       if (e.purge_waiting_until !== null && e.purge_waiting_until > now) return { status: 'not_due' };
-      const held = await tx.$queryRawUnsafe<Array<{ held: boolean }>>(`SELECT legal_hold AS held FROM identity."Tenant" WHERE id = $1::uuid`, tenant_id);
-      if (held[0]?.held === true) return { status: 'held' };
+      if (await this.org.tenantUnderLegalHold(tenant_id)) return { status: 'held' };
       const level = e.purge_level as PurgeLevel;
 
       // Documents (every level): bytes go, rows / hashes / custody records stay (LD-3, LD-4).

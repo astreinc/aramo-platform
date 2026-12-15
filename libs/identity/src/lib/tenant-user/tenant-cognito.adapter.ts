@@ -9,8 +9,7 @@ import {
   CognitoIdentityProviderClient,
   UserNotFoundException,
 } from '@aws-sdk/client-cognito-identity-provider';
-
-import { cognitoCreateUserAttributes } from '../util/cognito-attributes.js';
+import { cognitoCreateUserAttributes } from '@aramo/identity-contracts';
 
 import type { TenantCognitoPort } from './tenant-cognito.port.js';
 

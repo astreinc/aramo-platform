@@ -131,8 +131,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-A6 transactio
     expect(out.request).toMatchObject({ state: 'APPLIED', apply_attempts: 1 });
     expect(out.application).toMatchObject({ action_type: 'SUBSCRIPTION_OPEN', attempt: 1, applied_by: OPS, to_plan_version_id: payload.plan_version_id, replaced_subscription_id: null, capabilities: ['core', 'sign'], capabilities_inserted: ['core', 'sign'] });
     const rows = await openRows(t);
-    expect(rows).toEqual([{ id: out.application.subscription_id, source: 'MANUAL', status: 'ACTIVE', plan_version_id: payload.plan_version_id }]);
-    const anchor = (await pg.query(`SELECT period_anchor, created_by FROM subscription."TenantSubscription" WHERE id = $1`, [out.application.subscription_id])).rows[0];
+    expect(rows).toEqual([{ id: out.application!.subscription_id, source: 'MANUAL', status: 'ACTIVE', plan_version_id: payload.plan_version_id }]);
+    const anchor = (await pg.query(`SELECT period_anchor, created_by FROM subscription."TenantSubscription" WHERE id = $1`, [out.application!.subscription_id])).rows[0];
     expect(anchor).toEqual({ period_anchor: new Date('2026-10-01T00:00:00.000Z'), created_by: OPS });
     expect((await domainSnapshot(pg, t)).entitlements).toEqual([`${t}:core`, `${t}:sign`]);
     expect(await events(id)).toEqual([
@@ -155,7 +155,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-A6 transactio
     const out = await applyAs(id);
     expect(out.application).toMatchObject({ replaced_subscription_id: prior });
     // T8 — the replacement keeps the prior row's period anchor (same period).
-    expect((await pg.query(`SELECT period_anchor FROM subscription."TenantSubscription" WHERE id = $1`, [out.application.subscription_id])).rows[0].period_anchor).toEqual(new Date('2026-10-01T00:00:00Z'));
+    expect((await pg.query(`SELECT period_anchor FROM subscription."TenantSubscription" WHERE id = $1`, [out.application!.subscription_id])).rows[0].period_anchor).toEqual(new Date('2026-10-01T00:00:00Z'));
     expect((await openRows(t)).map((r) => r.source)).toEqual(['MANUAL']);
     expect((await pg.query(`SELECT status, ended_at IS NOT NULL AS ended FROM subscription."TenantSubscription" WHERE id = $1`, [prior])).rows[0]).toEqual({ status: 'CANCELED', ended: true });
     expect((await events(id)).filter((e) => e.startsWith('COMMERCIAL_SUBSCRIPTION'))).toEqual(['COMMERCIAL_SUBSCRIPTION_ENDED', 'COMMERCIAL_SUBSCRIPTION_OPENED']);
@@ -205,7 +205,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-A6 transactio
   it('A6-END-1 SUBSCRIPTION_END ends the governed row; the capability is kept (revoke is A7); usage rows are untouched (C-24 signing continuity)', async () => {
     const t = await newTenant(pg);
     const open = await approved('SUBSCRIPTION_OPEN', t, await openPayload());
-    const sub = (await applyAs(open)).application.subscription_id as string;
+    const sub = (await applyAs(open)).application!.subscription_id as string;
     await pg.query(
       `INSERT INTO subscription."AllowanceUsage" (id, tenant_id, allowance_key, send_key, period_start, state, reserved_until, finalized_at) VALUES (gen_random_uuid(), $1, 'sign.envelopes', 'env-1', now(), 'CONSUMED', now(), now())`,
       [t],
@@ -320,7 +320,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-A6 transactio
       expect(await request(id)).toMatchObject({ state: 'APPLY_FAILED', apply_attempts: 1, applied_at: null });
       const retry = await applyAs(id);
       expect(retry.request).toMatchObject({ state: 'APPLIED', apply_attempts: 2 });
-      expect(retry.application.attempt).toBe(2);
+      expect(retry.application!.attempt).toBe(2);
       expect((await openRows(t)).map((r) => r.source)).toEqual(['MANUAL']);
       expect((await events(id)).filter((e) => e.includes('APPL'))).toEqual(['COMMERCIAL_CHANGE_REQUEST_APPLY_FAILED', 'COMMERCIAL_CHANGE_REQUEST_APPLIED']);
     });
@@ -360,7 +360,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-A6 transactio
     const audit = (await events(id)).length;
     const again = await applyAs(id);
     expect(again.replayed).toBe(true);
-    expect(again.application.id).toBe(first.application.id);
+    expect(again.application!.id).toBe(first.application!.id);
     expect(await domainSnapshot(pg, t, id)).toEqual(snap);
     expect((await events(id)).length).toBe(audit);
     // The DB refuses a second application for the request (UNIQUE change_request_id).
@@ -379,7 +379,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-A6 transactio
     const results = await Promise.all(Array.from({ length: 5 }, () => applyAs(id)));
     expect(results.filter((r) => !r.replayed)).toHaveLength(1);
     expect(results.filter((r) => r.replayed)).toHaveLength(4);
-    expect(new Set(results.map((r) => r.application.id)).size).toBe(1);
+    expect(new Set(results.map((r) => r.application!.id)).size).toBe(1);
     expect(await openRows(t)).toHaveLength(1);
     expect((await events(id)).filter((e) => e === 'COMMERCIAL_CHANGE_REQUEST_APPLIED')).toHaveLength(1);
     expect(await request(id)).toMatchObject({ state: 'APPLIED', apply_attempts: 1 });
@@ -510,7 +510,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-A6 transactio
 
   it('A6-T8-1 a same-period immediately-effective upgrade (100 → 200 after 70 used) leaves 130 remaining: the ledger is untouched and nothing is manufactured', async () => {
     const t = await newTenant(pg);
-    const sub = (await applyAs(await approved('SUBSCRIPTION_OPEN', t, await openPayload(INCLUDED, null, { period_anchor: '2026-10-01T00:00:00.000Z' })))).application.subscription_id as string;
+    const sub = (await applyAs(await approved('SUBSCRIPTION_OPEN', t, await openPayload(INCLUDED, null, { period_anchor: '2026-10-01T00:00:00.000Z' })))).application!.subscription_id as string;
     const period = billingPeriodAt(new Date('2026-10-01T00:00:00.000Z'), T0);
     await consume(t, 70, period.start);
     expect(await h.allowance.getStatus(t, 'sign', 'sign.envelopes', T0)).toMatchObject({ limit: 100, used: 70, remaining: 30 });
@@ -722,7 +722,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-A6 transactio
     const iso = async () => (await pg.query(`SELECT row_to_json(s)::text j FROM subscription."TenantSubscription" s WHERE id = $1`, [isoRow])).rows[0].j;
     const before = await iso();
     // The Sign open names no prior row: the other product's open MANUAL row is not "the open row".
-    const sub = (await applyAs(await approved('SUBSCRIPTION_OPEN', t, await openPayload()))).application.subscription_id as string;
+    const sub = (await applyAs(await approved('SUBSCRIPTION_OPEN', t, await openPayload()))).application!.subscription_id as string;
     await applyAs(await approved('SUBSCRIPTION_CHANGE', t, { subscription_id: sub, plan_key: PLAN_200, plan_version_id: await publishedVersion(pg, PLAN_200) }));
     // The other product's row cannot be targeted through a Sign request.
     expect(await outcome(applyAs(await approved('SUBSCRIPTION_END', t, { subscription_id: isoRow })))).toBe('FAILED:TARGET_NOT_FOUND');
@@ -759,7 +759,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-A6 transactio
     const o2sub = await rawSubscription(pg, o2, { source: 'MANUAL' }); // on v2 now
     await applyAs(await approved('SUBSCRIPTION_END', o2, { subscription_id: o2sub }));
     await applyAs(await approved('ENTITLEMENT_GRANT', await newTenant(pg), { capabilities: ['sign'] }));
-    await applyAs(await approved('SUBSCRIPTION_END', o1, { subscription_id: opened.application.subscription_id as string }));
+    await applyAs(await approved('SUBSCRIPTION_END', o1, { subscription_id: opened.application!.subscription_id as string }));
     // A v1 pin cannot be newly assigned (RETIRED): G3.
     expect(await outcome(applyAs(await approved('SUBSCRIPTION_OPEN', await newTenant(pg), { plan_key: INCLUDED, plan_version_id: v1, replaces_subscription_id: null })))).toBe('FAILED:PLAN_VERSION_NOT_PUBLISHED');
     const after = await astreState();

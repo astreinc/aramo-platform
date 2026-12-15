@@ -1,14 +1,21 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AuthContextType } from '@aramo/auth';
-import type { IdentityDependencyInspector, IdentityDependencyReport, PrivacyRequestRecord, PrivacyRequestService, PrivacySubjectService } from '@aramo/identity';
+import { type IdentityDependencyReport } from '@aramo/identity-contracts';
+import { orgPrivacyFrom } from '@aramo/org-connections';
 import type { SignPrivacyRepository } from '@aramo/sign';
 
 import { PlatformPrivacyRequestsController } from '../app/platform/platform-privacy-requests.controller.js';
+
+import type { PrivacyRequestRowDouble as PrivacyRequestRecord } from './support/org-contract-fake.js';
 
 // PRIV-ADMIN-1 (LOCKED) §1.1 — the operator API behind the console: queue filters and
 // the failing count, a detail without the contact email (OD-8), the audited reveal, the
 // operator note, the read-only impact preview, return to queue (OD-4), the referral
 // tenant check, and complete (OD-1 / OD-2).
+// D-7(b) D-8 — the record and subject calls go through org-service's privacy commands (caller platform);
+// the doubles answer them in-process (orgPrivacyFrom). The preview's report is assembled from
+// org-service's part (the `dependencies` double, derived here from the report the test describes), the
+// console's Cognito pool lookup and the Sign counts.
 
 const FLAG = 'SIGN_PRIVACY_DELETION_EXECUTION_ENABLED';
 const OP = '01900000-0000-7000-8000-00000000e0aa';
@@ -89,22 +96,35 @@ function setup(opts: { rec?: PrivacyRequestRecord; rows?: PrivacyRequestRecord[]
     view: vi.fn((r: PrivacyRequestRecord) => ({ reference: r.reference, status: r.status, request_type: r.request_type })),
   };
   const subjects = { context: vi.fn(async () => (opts.ctx === undefined ? ctx() : opts.ctx)) };
-  const inspector = {
-    inspect: vi.fn(async () => {
-      if (opts.report instanceof Error) throw opts.report;
-      return opts.report ?? report();
+  const rep = opts.report;
+  const has = (code: string) => !(rep instanceof Error) && (rep ?? report()).dependencies.includes(code as never);
+  const dependencies = vi.fn(async () => {
+    if (rep instanceof Error) throw rep;
+    const r = rep ?? report();
+    return {
+      a_other_products: has('A_OTHER_PRODUCT') ? ['ats'] : [],
+      b_other_memberships: has('B_OTHER_MEMBERSHIP') ? 1 : 0,
+      c_shared_identity_users: has('C_SHARED_IDENTITY') ? 1 : 0,
+      d_platform_roles: has('D_PLATFORM_ROLE') ? ['platform_admin'] : [],
+      tenant_legal_hold: r.legal_hold,
+      cognito_sub: r.cognito_sub,
+    };
+  });
+  const pool = {
+    lookup: vi.fn(async () => {
+      const e = (rep instanceof Error ? report() : (rep ?? report())).e_cognito;
+      return e.status === 'unverified' ? { status: e.pool } : { status: 'ok', subject_found: e.subject_found, linked_providers: e.linked_providers, other_users_same_email: e.other_users_same_email };
     }),
+    retire: vi.fn(),
   };
-  // Documents Amendment A3-5 — the ATS privacy read API client handed to every inspection.
-  const atsLegalHolds = { countOnLegalHold: vi.fn(async () => 0) };
+  const sign = { preservedCounts: vi.fn(async () => ({ agreements_awaiting_user: 0, agreements_sent_open: 0, completed_agreements: 0, signed_signer_records: 0 })) };
   const ctl = new PlatformPrivacyRequestsController(
-    requests as unknown as PrivacyRequestService,
-    subjects as unknown as PrivacySubjectService,
-    {} as SignPrivacyRepository,
-    inspector as unknown as IdentityDependencyInspector,
-    atsLegalHolds,
+    orgPrivacyFrom({ requests: requests as never, subjects: subjects as never, dependencies }),
+    sign as unknown as SignPrivacyRepository,
+    pool as never,
   );
-  return { ctl, requests, subjects, inspector, atsLegalHolds };
+  const inspector = { inspect: dependencies };
+  return { ctl, requests, subjects, inspector };
 }
 
 const list = (ctl: PlatformPrivacyRequestsController, q: Partial<Record<'status' | 'request_type' | 'include_closed' | 'limit' | 'channel' | 'subject_kind' | 'assigned' | 'overdue' | 'reference', string>> = {}, a = auth()) =>
@@ -196,7 +216,7 @@ describe('PRIV-ADMIN-1 — operator API', () => {
     it('Personal owner with no dependency → personal_full; with dependencies → personal_retain', async () => {
       const full = setup();
       expect(await full.ctl.preview('r1', auth(), 'rq')).toEqual({ path: 'personal_full', reasons: [], dependencies: [], unknown_sources: [], execution_enabled: false });
-      expect(full.inspector.inspect).toHaveBeenCalledWith('u1', 't1', { scope: 'sign', ats_document_legal_holds: full.atsLegalHolds });
+      expect(full.inspector.inspect).toHaveBeenCalledTimes(1);
       noWrites(full.requests);
       const retain = setup({ report: report({ dependencies: ['A_OTHER_PRODUCT', 'D_PLATFORM_ROLE'], retire_identity: false }) });
       expect(await retain.ctl.preview('r1', auth(), 'rq')).toMatchObject({ path: 'personal_retain', dependencies: ['A_OTHER_PRODUCT', 'D_PLATFORM_ROLE'] });

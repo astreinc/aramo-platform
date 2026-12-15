@@ -16,6 +16,7 @@ import { AppModule } from '../app.module.js';
 
 import { ConfigurableTestResolver } from './support/test-auth-harness.js';
 import { ensureWriteFreezeTenant } from './write-freeze-tenant.js';
+import { withAtsOrgContractFake } from './support/org-contract-fake.js';
 
 // HF-AUTH-1 — compact tokens carry no scopes; guard resolves via this resolver.
 const __authzTestResolver = new ConfigurableTestResolver();
@@ -70,7 +71,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       await db.connect();
       for (const entitlementMigration of ENTITLEMENT_MIGRATIONS) await db.query(readFileSync(entitlementMigration, 'utf8'));
       for (const p of integrationMigrations()) await db.query(readFileSync(p, 'utf8'));
-      await ensureWriteFreezeTenant((s) => db.query(s), TENANT_A);
+      await ensureWriteFreezeTenant(TENANT_A);
       await db.query(`INSERT INTO entitlement."TenantEntitlement" (tenant_id, capability, granted_source) VALUES ($1::uuid,'ats', 'PROVISIONING') ON CONFLICT DO NOTHING`, [TENANT_A]);
       await db.query(`INSERT INTO integration."IntegrationConnection" (id, tenant_id, provider_key, status, updated_at) VALUES ($1,$2,'acme_ats','active', now())`, [CONN_A, TENANT_A]);
 
@@ -81,7 +82,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       writeJwt = await signJwt(kp.privateKey, MAPPING_WRITE);
       readOnlyJwt = await signJwt(kp.privateKey, READ_ONLY);
 
-      module = await Test.createTestingModule({ imports: [AppModule] })
+      module = await withAtsOrgContractFake(Test.createTestingModule({ imports: [AppModule] }))
         .overrideProvider(EFFECTIVE_AUTHORIZATION_RESOLVER)
         .useValue(__authzTestResolver).compile();
       app = module.createNestApplication();

@@ -1,7 +1,7 @@
 import { Controller, Get, Query, StreamableFile, UseFilters } from '@nestjs/common';
 import { AramoExceptionFilter, RequestId } from '@aramo/common';
 import { AuthContext, type AuthContextType } from '@aramo/auth';
-import { ESIGN_SCOPE, EsignSenderBoundary } from '@aramo/identity';
+import { ESIGN_SCOPE, EsignSenderBoundary } from '@aramo/identity-contracts';
 
 import { senderHttp } from './envelope-contracts.js';
 import { SenderReportsService, type CsvExport, type ReportQuery } from './sender-reports.service.js';

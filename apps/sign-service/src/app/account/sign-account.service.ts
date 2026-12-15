@@ -1,8 +1,11 @@
-import { Injectable, Optional } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import { AramoError } from '@aramo/common';
 import type { AuthContextType } from '@aramo/auth';
-import { IdentityRepository, IdentityService, PersonalRiskService, TenantRepository, TENANT_OWNER_ROLE_KEY } from '@aramo/identity';
+import { PersonalRiskService } from '@aramo/sign';
+import { ORG_IDENTITY_DIRECTORY, type OrgIdentityDirectory } from '@aramo/org-connections';
+import { TENANT_OWNER_ROLE_KEY } from '@aramo/identity-contracts';
 
+import { activeRoleKeysOf } from '../org-directory/sign-org-directory.js';
 import { ConvenienceDataPurgeService } from '../push/convenience-data-purge.service.js';
 import { SavedDataPurgeService } from '../me/signature/saved-data-purge.service.js';
 import { SignPurgeService } from '../retention/sign-purge.service.js';
@@ -52,9 +55,8 @@ export interface SignAccountClosed {
 @Injectable()
 export class SignAccountService {
   constructor(
-    private readonly tenants: TenantRepository,
-    private readonly repo: IdentityRepository,
-    private readonly identity: IdentityService,
+    // D-7(b) R-3 — the tenant kind and the owner check come from org-service's read contracts.
+    @Inject(ORG_IDENTITY_DIRECTORY) private readonly org: OrgIdentityDirectory,
     private readonly risk: PersonalRiskService,
     // Sign Mobile M-A3 §9 — the close revokes push devices and deletes notification convenience data.
     @Optional() private readonly purge?: ConvenienceDataPurgeService,
@@ -67,7 +69,7 @@ export class SignAccountService {
 
   /** The account's close state for the workspace (never throws for a valid session). */
   async status(auth: Pick<AuthContextType, 'tenant_id' | 'sub'>): Promise<SignAccountStatus> {
-    const tenant = await this.tenants.findById(auth.tenant_id);
+    const tenant = await this.org.tenant({ tenant_id: auth.tenant_id });
     if (tenant === null || tenant.kind !== 'PERSONAL') return { closable: false, closed: false, closed_at: null };
     const state = await this.risk.riskStateOf(auth.tenant_id);
     if (state === null) return { closable: false, closed: false, closed_at: null };
@@ -88,7 +90,7 @@ export class SignAccountService {
         details: { reason: 'invalid_close_reason' },
       });
     }
-    const tenant = await this.tenants.findById(auth.tenant_id);
+    const tenant = await this.org.tenant({ tenant_id: auth.tenant_id }, requestId);
     if (tenant === null) {
       throw new AramoError('INSUFFICIENT_PERMISSIONS', 'Tenant not found for this session', 403, { requestId, details: { reason: 'tenant_unknown' } });
     }
@@ -133,9 +135,6 @@ export class SignAccountService {
   }
 
   private async isOwner(tenant_id: string, user_id: string): Promise<boolean> {
-    const membership = await this.repo.findMembership({ user_id, tenant_id });
-    if (membership === null || membership.is_active === false) return false;
-    const keys = await this.identity.findRoleKeysForMembership(membership.id);
-    return keys.includes(TENANT_OWNER_ROLE_KEY);
+    return (await activeRoleKeysOf(this.org, tenant_id, user_id)).includes(TENANT_OWNER_ROLE_KEY);
   }
 }

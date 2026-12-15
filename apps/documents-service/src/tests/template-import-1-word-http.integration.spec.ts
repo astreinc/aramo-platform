@@ -15,9 +15,8 @@ import { EFFECTIVE_AUTHORIZATION_RESOLVER, PLATFORM_TENANT_SENTINEL_ID } from '@
 
 import { AppModule } from '../app/app.module.js';
 
-import { withInProcessOrgBranding } from './helpers/in-process-org-branding.js';
+import { newDocumentsOrgFake, withDocumentsOrgContractFake } from './support/org-contract-fake.js';
 import { ConfigurableTestResolver } from './support/test-auth-harness.js';
-import { ensureWriteFreezeTenant } from './write-freeze-tenant.js';
 import { grantTemplateProductEntitlements } from './helpers/template-product-entitlements.js';
 
 // HF-AUTH-1 — compact tokens carry no scopes; the guard resolves via this resolver.
@@ -38,7 +37,6 @@ const ROOT = resolve(__dirname, '../../../..');
 const AUDIENCE = 'aramo-template-import-1-http-spec';
 const ALG = 'RS256';
 const ENTITLEMENT_MIGRATIONS = resolveEntitlementMigrations(ROOT);
-const IDENTITY_INIT = resolve(ROOT, 'libs/identity/prisma/migrations/20260512000000_init_identity_model/migration.sql');
 function documentsMigrations(): string[] {
   const dir = resolve(ROOT, 'libs/documents/prisma/migrations');
   return readdirSync(dir).filter((n) => /^\d/.test(n)).sort().map((n) => resolve(dir, n, 'migration.sql'));
@@ -87,6 +85,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('TEMPLATE-IMPORT-1
   let templateId = '';
   let draftId = '';
   let docx = '';
+  const org = newDocumentsOrgFake();
 
   async function signJwt(key: unknown, args: { sub: string; consumer: string; tenant: string; scopes: string[] }): Promise<string> {
     return new SignJWT({
@@ -116,8 +115,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('TEMPLATE-IMPORT-1
     await db.connect();
     for (const m of ENTITLEMENT_MIGRATIONS) await db.query(readFileSync(m, 'utf8'));
     for (const p of documentsMigrations()) await db.query(readFileSync(p, 'utf8'));
-    await db.query(readFileSync(IDENTITY_INIT, 'utf8'));
-    for (const t of [TENANT, PLATFORM_TENANT_SENTINEL_ID]) await ensureWriteFreezeTenant((s) => db.query(s), t);
+    for (const t of [TENANT, PLATFORM_TENANT_SENTINEL_ID]) org.seedTenant({ tenant_id: t });
     await db.query(`INSERT INTO entitlement."TenantEntitlement" (tenant_id, capability, granted_source) VALUES ($1::uuid,'core', 'PROVISIONING') ON CONFLICT DO NOTHING`, [TENANT]);
     await grantTemplateProductEntitlements((q, params) => db.query(q, params), TENANT);
 
@@ -129,7 +127,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('TEMPLATE-IMPORT-1
     readerJwt = await signJwt(kp.privateKey, { sub: '00000000-0000-7000-8000-0000000001e4', consumer: 'platform', tenant: PLATFORM_TENANT_SENTINEL_ID, scopes: ['platform:tenant:read', READ] });
     tenantJwt = await signJwt(kp.privateKey, { sub: TENANT_ADMIN, consumer: 'recruiter', tenant: TENANT, scopes: ['auth:session:read', 'document_template:read', 'document_template:author', 'document_template:manage'] });
 
-    module = await withInProcessOrgBranding(Test.createTestingModule({ imports: [AppModule] })).overrideProvider(EFFECTIVE_AUTHORIZATION_RESOLVER).useValue(__authzTestResolver).compile();
+    module = await withDocumentsOrgContractFake(Test.createTestingModule({ imports: [AppModule] }), org).overrideProvider(EFFECTIVE_AUTHORIZATION_RESOLVER).useValue(__authzTestResolver).compile();
     app = module.createNestApplication();
     app.use(cookieParser());
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: false, transform: true }));
@@ -175,12 +173,11 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('TEMPLATE-IMPORT-1
       unknown_placeholders: [{ key: 'hr_contact', count: 1 }],
     });
     // Aramo-Documents-Service-Directive-v1_0-LOCKED R-2 (Phase 4a) — the global import event is written
-    // to documents-service's own audit table, no longer the identity ledger.
+    // to documents-service's own audit table; it is never sent to org-service's organization audit (D-7(b) S7).
     const ev = await db.query(
       `SELECT tenant_id, actor_id::text, subject_id::text, event_payload FROM documents."TemplateAuditEvent" WHERE event_type = 'identity.document_template.platform_imported'`,
     );
-    const ledger = await db.query(`SELECT 1 FROM identity."IdentityAuditEvent" WHERE event_type = 'identity.document_template.platform_imported'`);
-    expect(ledger.rows).toHaveLength(0);
+    expect(org.auditOf('identity.document_template.platform_imported')).toHaveLength(0);
     expect(ev.rows).toHaveLength(1);
     expect(ev.rows[0]).toMatchObject({ tenant_id: null, actor_id: OPERATOR, subject_id: draftId });
     expect(ev.rows[0].event_payload).toMatchObject({ template_id: templateId, source_filename: 'Handbook.docx' });

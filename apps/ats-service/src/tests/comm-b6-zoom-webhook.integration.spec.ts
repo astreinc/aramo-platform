@@ -17,6 +17,7 @@ import { ZoomWebhookSecretResolver } from '../communications/zoom-webhook-secret
 import { ZOOM_WEBHOOK_ROUTE, ZOOM_WEBHOOK_MAX_BODY_BYTES } from '../communications/zoom-webhook.constants.js';
 
 import { ensureWriteFreezeTenant } from './write-freeze-tenant.js';
+import { withAtsOrgContractFake } from './support/org-contract-fake.js';
 
 // COMM-B6 — Zoom webhook lifecycle, HTTP boundary + real Postgres 17. Proves the
 // LOCKED anti-oracle flow end-to-end against SYNTHETIC Zoom-shaped events whose
@@ -124,7 +125,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       await db.connect();
       for (const p of MIGRATIONS) await db.query(readFileSync(p, 'utf8'));
       for (const p of PIPELINE_MIGRATIONS) await db.query(readFileSync(p, 'utf8'));
-      await ensureWriteFreezeTenant((s) => db.query(s), TENANT);
+      await ensureWriteFreezeTenant(TENANT);
       await db.query(
         `INSERT INTO integration."IntegrationConnection"
            (id, tenant_id, provider_key, status, secret_ref, provider_account_id, version, created_at, updated_at)
@@ -150,7 +151,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       process.env['DATABASE_URL'] = url;
       process.env['ARAMO_ENV'] = 'itest';
 
-      module = await Test.createTestingModule({ imports: [AppModule] })
+      module = await withAtsOrgContractFake(Test.createTestingModule({ imports: [AppModule] }))
         .overrideProvider(SECRETS_MANAGER_WRITER)
         .useValue(new FakeSecretsWriter())
         .overrideProvider(ZoomWebhookSecretResolver)

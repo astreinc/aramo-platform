@@ -21,6 +21,8 @@ import {
   type ArchivePayload,
 } from '@aramo/tenant-reset';
 
+import { atsOrg } from './support/org-contract-fake.js';
+
 // Track-0 (Tenant Reset & Archive, Directive v1.0 LOCKED §6) — the reset
 // engine + the append-only ResetBatch store against real Postgres 17. NO
 // Nest boot — the service takes a raw PgExec + a ResetBatchStore. Applies
@@ -99,6 +101,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
     let executeReportT: Awaited<ReturnType<TenantResetService['execute']>> | undefined;
     const targetArchive = (): string => resolve(archiveDir, 'reset-T.json');
 
+    const orgTenantCount = (tenant: string): number => (atsOrg().tenants.has(tenant) ? 1 : 0);
+
     async function count(table: string, where: string, params: unknown[]): Promise<number> {
       const r = await db.query<{ n: string }>(
         `SELECT count(*)::int AS n FROM ${table} WHERE ${where}`,
@@ -148,7 +152,11 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       };
       prisma = new PrismaService(uri);
       store = new ResetBatchStore(prisma);
-      svc = new TenantResetService(store, new FileArchiveSink());
+      // D-7(b) (LOCKED) — the tenant facts through the organization directory port (org-service's tenant read in
+      // production, bound exactly as the hosting CLI binds it; here the spec file's fake org-service — S7, R-8).
+      svc = new TenantResetService(store, new FileArchiveSink(), {
+        tenantExists: async (id) => (await atsOrg().directory.tenant({ tenant_id: id }, 'tenant-reset')) !== null,
+      });
       archiveDir = mkdtempSync(resolve(tmpdir(), 'aramo-reset-'));
 
       // ---- Seed two tenants -------------------------------------------
@@ -157,10 +165,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         [T2, 'Bystander Co'],
         [T3, 'Rollback Co'],
       ] as const) {
-        await db.query(
-          `INSERT INTO identity."Tenant" (id, name, updated_at) VALUES ($1::uuid,$2,now())`,
-          [id, name],
-        );
+        atsOrg().seedTenant({ tenant_id: id, name, status: 'PROVISIONED' });
       }
       for (const [id, tenant] of [
         [TALENT, T],
@@ -533,7 +538,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         talent: await count('talent_record."TalentRecord"', 'tenant_id=$1::uuid', [T]),
         company: await count('company."Company"', 'tenant_id=$1::uuid', [T]),
         contact: await count('contact."Contact"', 'tenant_id=$1::uuid', [T]),
-        tenantRow: await count('identity."Tenant"', 'id=$1::uuid', [T]),
+        // The tenant is org-service's: present on the fake org-service (the engine only reads it).
+        tenantRow: orgTenantCount(T),
         // TIP-E2E INC-3 (§10.4, §13 row 49) — screening is T0 PRESERVE.
         screeningSession: await count('technical_screening."ScreeningSession"', 'tenant_id=$1::uuid', [T]),
         screeningFinding: await count('technical_screening."ScreeningFinding"', 'tenant_id=$1::uuid', [T]),
@@ -607,7 +613,9 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       expect(await count('talent_record."TalentRecord"', 'tenant_id=$1::uuid', [T])).toBe(preservedBefore.talent);
       expect(await count('company."Company"', 'tenant_id=$1::uuid', [T])).toBe(preservedBefore.company);
       expect(await count('contact."Contact"', 'tenant_id=$1::uuid', [T])).toBe(preservedBefore.contact);
-      expect(await count('identity."Tenant"', 'id=$1::uuid', [T])).toBe(preservedBefore.tenantRow);
+      expect(orgTenantCount(T)).toBe(preservedBefore.tenantRow);
+      // The engine reached org-service only to READ the tenant (no org command, no audit write).
+      expect(new Set(atsOrg().calls.map((c) => `${c.port}.${c.method}`))).toEqual(new Set(['directory.tenant']));
       // TIP-E2E INC-3 (§13 row 49) — screening counts identical before and after.
       expect(preservedBefore.screeningSession).toBe(1);
       expect(preservedBefore.screeningEvent).toBe(1);
@@ -694,7 +702,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       expect(archive.entities['placement."PlacementProcess"']).toHaveLength(1);
       // The free-text offer PII is captured in the forensic archive before erasure.
       expect(
-        (archive.entities['placement."PlacementProcess"'][0] as { offer_terms_summary: string }).offer_terms_summary,
+        (archive.entities['placement."PlacementProcess"']![0] as { offer_terms_summary: string }).offer_terms_summary,
       ).toBe(`signing bonus note for ${T}`);
 
       // (12) orphan verification reports zero remaining for each placement table.

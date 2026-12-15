@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { idpAllowedForTenantKind, normalizeIdp, type FederatedIdp } from '@aramo/identity-contracts';
 
 import { PrismaService } from './prisma/prisma.service.js';
 
@@ -30,12 +31,6 @@ import { PrismaService } from './prisma/prisma.service.js';
 //     user's recorded links (a provider attached by proven linking, A1 L-1).
 //     BUSINESS enforced tenants keep strict pin equality.
 
-export const FEDERATED_IDPS = ['google', 'microsoft', 'apple'] as const;
-export type FederatedIdp = (typeof FEDERATED_IDPS)[number];
-// Apple Go-Live R-4 — the providers a PERSONAL tenant may use.
-export const PERSONAL_IDPS: readonly FederatedIdp[] = ['google', 'apple'];
-// Cognito provider names that alias an Aramo value (lowercased).
-const IDP_ALIASES: Readonly<Record<string, FederatedIdp>> = { signinwithapple: 'apple' };
 // Owner roles that may establish a cohort tenant's first pin. ROLES-1 PR-2 (§3.4;
 // Conforming Amendment 7): only the organization owner, tenant_owner.
 const PIN_OWNER_ROLE_KEYS = new Set(['tenant_owner']);
@@ -43,20 +38,6 @@ const PIN_OWNER_ROLE_KEYS = new Set(['tenant_owner']);
 export type IdpDecision =
   | { ok: true; pinned_now: boolean }
   | { ok: false; reason: 'idp_not_permitted_for_tenant' | 'idp_identity_conflict' };
-
-export function normalizeIdp(raw: string | null | undefined): FederatedIdp | 'ambiguous' | null {
-  if (raw === null || raw === undefined) return null;
-  const v = raw.trim().toLowerCase();
-  if (v === 'ambiguous') return 'ambiguous';
-  const aliased = IDP_ALIASES[v];
-  if (aliased !== undefined) return aliased;
-  return (FEDERATED_IDPS as readonly string[]).includes(v) ? (v as FederatedIdp) : null;
-}
-
-/** Apple Go-Live R-4 — may a tenant of this kind use this provider at all? */
-export function idpAllowedForTenantKind(kind: string | null | undefined, idp: FederatedIdp): boolean {
-  return kind === 'PERSONAL' ? PERSONAL_IDPS.includes(idp) : true;
-}
 
 @Injectable()
 export class IdentityProviderPolicyService {
@@ -97,44 +78,35 @@ export class IdentityProviderPolicyService {
     return { enforced: policy !== null, pin: tenant?.identity_provider ?? null, kind: tenant?.kind ?? null };
   }
 
-  /** Providers recorded for a user's links (legacy links have none). */
-  async recordedIdpsOf(user_id: string): Promise<string[]> {
-    const rows = await this.prisma.$queryRaw<{ idp: string }[]>`
-      SELECT DISTINCT p.idp FROM "identity"."ExternalIdentityIdp" p
-      JOIN "identity"."ExternalIdentity" e ON e.id = p.external_identity_id
-      WHERE e.user_id = ${user_id}::uuid`;
-    return rows.map((r) => r.idp);
-  }
-
-  /** True when the user holds a link with no recorded provider (created before R2). */
-  async hasUnrecordedLink(user_id: string): Promise<boolean> {
-    const rows = await this.prisma.$queryRaw<{ n: bigint }[]>`
-      SELECT count(*)::bigint AS n FROM "identity"."ExternalIdentity" e
-      WHERE e.user_id = ${user_id}::uuid
-        AND NOT EXISTS (SELECT 1 FROM "identity"."ExternalIdentityIdp" p WHERE p.external_identity_id = e.id)`;
-    return (rows[0]?.n ?? 0n) > 0n;
-  }
-
-  /** Record which provider authenticated a newly created link (idempotent). */
-  async recordLinkIdp(external_identity_id: string, idp: FederatedIdp): Promise<void> {
-    await this.prisma.externalIdentityIdp.createMany({ data: [{ external_identity_id, idp }], skipDuplicates: true });
-  }
+  // D-7(b) R-2 / R-5 (S4b part 2) — the link facts (recorded providers, legacy links) and the provider records
+  // are auth-service's (libs/auth-storage SignInLinkRepository); they arrive here with each request.
 
   /**
-   * W2 (locked/Aramo-Sign-W2-Inbox-Discovery-…-v1_0-LOCKED.md, C1 "re-establish that proof") and the
-   * PO's approval of 2026-11-03: a RETURNING sign-in (resolved by subject) records the provider of the
-   * link it used when that link has none (a pre-R2 legacy link). Same rule as at link creation: only a
-   * single resolved provider (`google` | `microsoft` | `apple`) is ever recorded; the caller has already checked
-   * that the token's verified email equals the account email. Idempotent; returns true when a row
-   * was written. It records which provider authenticated this link now, not mailbox ownership before.
+   * Apple Go-Live A1 L-5 — the organization facts of a proven-link attach (D-7(b) S4b part 2, the org half of
+   * the former IdentityLinkService.attachIdentity): the user is active (and not deactivated), the account
+   * email, and whether the user's tenant permits `idp` — PERSONAL: {google, apple}; an enforced BUSINESS
+   * tenant with a pin: the pinned provider only. Read-only (never pins).
    */
-  async recordReturningLinkIdp(args: { user_id: string; provider: string; provider_subject: string; idp: FederatedIdp }): Promise<boolean> {
-    const n = await this.prisma.$executeRaw`
-      INSERT INTO "identity"."ExternalIdentityIdp" ("external_identity_id", "idp")
-      SELECT e."id", ${args.idp} FROM "identity"."ExternalIdentity" e
-      WHERE e."provider" = ${args.provider} AND e."provider_subject" = ${args.provider_subject}
-        AND e."user_id" = ${args.user_id}::uuid
-        AND NOT EXISTS (SELECT 1 FROM "identity"."ExternalIdentityIdp" p WHERE p."external_identity_id" = e."id")`;
+  async linkAttachFacts(user_id: string, rawIdp: string): Promise<{ active: boolean; account_email: string | null; idp_permitted: boolean }> {
+    const user = await this.prisma.user.findUnique({ where: { id: user_id }, select: { email: true, is_active: true, deactivated_at: true, tenant_id: true } });
+    if (user === null) return { active: false, account_email: null, idp_permitted: false };
+    const active = user.is_active && user.deactivated_at === null;
+    const idp = normalizeIdp(rawIdp);
+    if (idp === null || idp === 'ambiguous') return { active, account_email: user.email, idp_permitted: false };
+    const [tenant, policy] = await Promise.all([
+      this.prisma.tenant.findUnique({ where: { id: user.tenant_id }, select: { kind: true, identity_provider: true } }),
+      this.prisma.tenantIdentityProviderPolicy.findUnique({ where: { tenant_id: user.tenant_id }, select: { tenant_id: true } }),
+    ]);
+    const kind = tenant?.kind ?? null;
+    let idp_permitted = idpAllowedForTenantKind(kind, idp);
+    const pin = tenant?.identity_provider ?? null;
+    if (idp_permitted && kind !== 'PERSONAL' && policy !== null && pin !== null && pin.trim().toLowerCase() !== idp) idp_permitted = false;
+    return { active, account_email: user.email, idp_permitted };
+  }
+
+  /** D-7(b) R-2 — whether the user holds an active membership in the tenant (the sign-in tenant check). */
+  async isActiveMember(user_id: string, tenant_id: string): Promise<boolean> {
+    const n = await this.prisma.userTenantMembership.count({ where: { user_id, tenant_id, is_active: true } });
     return n > 0;
   }
 
@@ -154,15 +126,26 @@ export class IdentityProviderPolicyService {
   }
 
   /**
-   * Decide whether `idp` may authenticate `user_id` into `tenant_id`.
+   * The one provider rule (R1/R2, Apple Go-Live A1 L-6). D-7(b) R-2: the facts about the user's sign-in
+   * links are auth-service's (it owns the link tables) and arrive with the request — `recorded_idps`, the
+   * providers recorded on the user's links, and `has_unrecorded_link`, a pre-R2 link without one. The
+   * tenant's policy and pin are org-service's, read and (owner's first federation) written here.
    * `linking` = this sign-in is about to create the user's link (first sign-in).
    */
-  async evaluate(input: { user_id: string; tenant_id?: string; idp: string | null | undefined; linking: boolean }): Promise<IdpDecision> {
+  async decide(input: {
+    user_id: string;
+    tenant_id?: string | null;
+    idp: string | null | undefined;
+    linking: boolean;
+    recorded_idps: readonly string[];
+    has_unrecorded_link: boolean;
+  }): Promise<IdpDecision> {
     const idp = normalizeIdp(input.idp);
     // The user's single tenant (IC-1) when the caller has not resolved it yet —
     // read from the membership directly so the caller's activation/tenant
     // resolution order is untouched.
     const tenant_id = input.tenant_id ?? (await this.membershipTenantOf(input.user_id));
+    const recordedIdps = (): readonly string[] => input.recorded_idps;
 
     // R2 — never merge a second provider into a user on email equality.
     // Legacy-link gap ruling (v1.0 LOCKED, 2026-10-26, decision 2): fail closed.
@@ -177,9 +160,9 @@ export class IdentityProviderPolicyService {
     // reason, idp_not_permitted_for_tenant; every other path refuses it here.)
     const unresolvedLink = input.linking && (idp === null || idp === 'ambiguous');
     if (input.linking && !unresolvedLink) {
-      const recorded = await this.recordedIdpsOf(input.user_id);
+      const recorded = recordedIdps();
       if (recorded.some((r) => r !== idp)) return { ok: false, reason: 'idp_identity_conflict' };
-      if (await this.hasUnrecordedLink(input.user_id)) return { ok: false, reason: 'idp_identity_conflict' };
+      if (input.has_unrecorded_link) return { ok: false, reason: 'idp_identity_conflict' };
     }
 
     if (tenant_id === null) {
@@ -200,14 +183,14 @@ export class IdentityProviderPolicyService {
     // Apple Go-Live R-4 — a PERSONAL tenant uses only {google, apple}.
     if (!idpAllowedForTenantKind(kind, idp)) return { ok: false, reason: 'idp_not_permitted_for_tenant' };
     if (input.linking) {
-      const recorded = await this.recordedIdpsOf(input.user_id);
+      const recorded = recordedIdps();
       if (recorded.some((r) => r !== idp)) return { ok: false, reason: 'idp_identity_conflict' };
     }
     if (pin !== null) {
       if (pin.toLowerCase() === idp) return { ok: true, pinned_now: false };
       // A1 L-6 — a returning PERSONAL sign-in may also use any provider the user
       // holds a recorded link for (attached by proven linking). BUSINESS: strict.
-      if (kind === 'PERSONAL' && !input.linking && (await this.recordedIdpsOf(input.user_id)).includes(idp)) {
+      if (kind === 'PERSONAL' && !input.linking && recordedIdps().includes(idp)) {
         return { ok: true, pinned_now: false };
       }
       return { ok: false, reason: 'idp_not_permitted_for_tenant' };

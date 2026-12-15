@@ -2,8 +2,8 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { REQUIRED_SCOPES_KEY } from '@aramo/authorization';
 import { REQUIRED_CAPABILITIES_KEY } from '@aramo/entitlement';
 import type { MailerPort, SendEmailInput } from '@aramo/mailer';
+import { filterScopesForConsumer } from '@aramo/identity-contracts';
 
-import { filterScopesForConsumer } from '../lib/authorization/consumer-scope-policy.js';
 import type { IdentityAuditService } from '../lib/audit/identity-audit.service.js';
 import type { IdentityAuditRepository, WriteAuditEventInput } from '../lib/audit/identity-audit.repository.js';
 import type { IdentityService } from '../lib/identity.service.js';

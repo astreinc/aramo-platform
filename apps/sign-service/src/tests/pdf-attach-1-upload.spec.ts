@@ -7,6 +7,8 @@ import { SignApiService } from '../app/integrations/sign-api.service.js';
 import { RegulatedSigningService } from '../app/regulated/regulated-signing.service.js';
 import { SenderEnvelopeService } from '../app/sender/sender-envelope.service.js';
 
+import { orgDirectoryFrom } from './helpers/org-directory-from.js';
+
 // PDF-ATTACH-1 (Aramo-PDF-Attachment-Strip-1-Directive-v1_0-LOCKED) T-4 / T-5 — attached files
 // are removed at the Sign upload points (send, Sign API) and the removal is reported; a clean
 // file is stored as uploaded; the e-stamp certificate is never rewritten.
@@ -55,7 +57,7 @@ function sendHarness() {
     getEnvelopeDetail: vi.fn(async () => ({ id: 'e1', status: 'DRAFT', documents: [{ id: 'd0', fields: [] }], signers: [{ id: 's1', name: 'Pat', email: 'pat@example.com', signer_role: null, recipient_kind: 'SIGNER', signing_order: 1 }] })),
   };
   const ctx = { assertCanAuthor: vi.fn(async () => undefined), tenantKind: vi.fn(async () => 'BUSINESS') };
-  const svc = new SenderEnvelopeService(repo as never, {} as never, ctx as never, { findUserById: vi.fn(async () => null) } as never, storage as never, {} as never, storageGate as never);
+  const svc = new SenderEnvelopeService(repo as never, {} as never, ctx as never, orgDirectoryFrom(undefined, { findUserById: vi.fn(async () => null) }) as never, storage as never, {} as never, storageGate as never);
   vi.spyOn(svc, 'assertMayChange').mockResolvedValue(undefined as never);
   return { svc, repo, stored };
 }

@@ -1,11 +1,14 @@
-import type { DomainClaimService, OrganizationRegionService, TenantRepository } from '@aramo/identity';
+import type { OrgIdentityCommands } from '@aramo/org-connections';
 import { describe, expect, it, vi } from 'vitest';
 
 import { OrganizationBillingProfileAdapter } from '../app/billing/organization-billing-profile.adapter.js';
 
+import { orgDirectoryFrom } from './helpers/org-directory-from.js';
+
 // Sign Signup Amendment A1 (Organization Details, US only) §2.6 — the sign-service
 // binding of the organization billing profile port: eligible only for a complete
-// US (50 states + DC) profile; checkout locks the tenant to the US.
+// US (50 states + DC) profile; checkout locks the tenant to the US. D-7(b) (LOCKED): the profile and the domain-claim
+// authority are org-service's tenants/by-id answer (R-3), the lock its tenants/billing-region/lock command (R-4).
 
 const US = {
   id: 't-1',
@@ -27,18 +30,21 @@ const US = {
   updated_at: new Date(0),
 };
 
-function adapter(profile: unknown) {
-  const tenants = { findProfileById: vi.fn(async () => profile) } as unknown as TenantRepository;
-  const regions = { lockUs: vi.fn(async () => undefined) } as unknown as OrganizationRegionService;
-  return { a: new OrganizationBillingProfileAdapter(tenants, regions), regions };
+function commandsDouble() {
+  return { lockBillingRegion: vi.fn(async (req: { tenant_id: string; region: string }) => ({ tenant_id: req.tenant_id, region: req.region, changed: true })) };
 }
 
-// Domain-Enforcement P3 §4 — a stand-in for DomainClaimService.isAuthoritative.
+function adapter(profile: unknown) {
+  const tenants = { findProfileById: vi.fn(async () => profile) } as never;
+  const commands = commandsDouble();
+  return { a: new OrganizationBillingProfileAdapter(orgDirectoryFrom(tenants) as never, commands as unknown as OrgIdentityCommands), commands };
+}
+
+// Domain-Enforcement P3 §4 — a stand-in for the claim authority behind tenants/by-id's domain_authoritative.
 function withClaims(isAuthoritative: (tenant_id: string) => Promise<boolean>) {
-  const claims = { isAuthoritative: vi.fn(isAuthoritative) } as unknown as DomainClaimService;
-  const tenants = { findProfileById: vi.fn(async () => US) } as unknown as TenantRepository;
-  const regions = { lockUs: vi.fn(async () => undefined) } as unknown as OrganizationRegionService;
-  return { a: new OrganizationBillingProfileAdapter(tenants, regions, claims), claims };
+  const claims = { isAuthoritative: vi.fn(isAuthoritative) };
+  const tenants = { findProfileById: vi.fn(async () => US) } as never;
+  return { a: new OrganizationBillingProfileAdapter(orgDirectoryFrom(tenants, claims) as never, commandsDouble() as unknown as OrgIdentityCommands), claims };
 }
 
 describe('OrganizationBillingProfileAdapter', () => {
@@ -63,20 +69,20 @@ describe('OrganizationBillingProfileAdapter', () => {
     expect(await adapter(null).a.eligibleProfile('t-1')).toEqual({ refused: 'organization_profile_incomplete' });
   });
 
-  it('locks the tenant profile to the US', async () => {
-    const { a, regions } = adapter(US);
+  it('locks the tenant profile to the US through the org command', async () => {
+    const { a, commands } = adapter(US);
     await a.lockRegion('t-1');
-    expect(regions.lockUs).toHaveBeenCalledWith('t-1');
+    expect(commands.lockBillingRegion).toHaveBeenCalledWith(expect.objectContaining({ tenant_id: 't-1', region: 'US' }));
   });
 
-  it('domain authority (P3 §4): reads DomainClaimService.isAuthoritative for the tenant', async () => {
+  it('domain authority (P3 §4): tenants/by-id domain_authoritative for the tenant', async () => {
     const yes = withClaims(async () => true);
     expect(await yes.a.domainAuthoritative('t-1')).toBe(true);
     expect(yes.claims.isAuthoritative).toHaveBeenCalledWith('t-1');
     expect(await withClaims(async () => false).a.domainAuthoritative('t-1')).toBe(false);
   });
 
-  it('domain authority (P3 §4): fails closed with no binding or a failed lookup', async () => {
+  it('domain authority (P3 §4): fails closed with no claim or a failed read', async () => {
     expect(await adapter(US).a.domainAuthoritative('t-1')).toBe(false);
     expect(
       await withClaims(async () => {

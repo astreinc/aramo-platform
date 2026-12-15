@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-
-import { SEED_SCOPE_KEYS } from '../lib/dto/index.js';
+import { SEED_SCOPE_KEYS } from '@aramo/identity-contracts';
 
 // Company-Fields v1.1 â scope-catalog parity (unit tier). The authoritative
 // GRANT-TABLE proof (which roles hold company:read_commercial) is the

@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import {
   ARAMO_POSTGRES_TEST_IMAGE, resolveIdentityMigrations } from '@aramo/common';
+import { ORG_ADMIN_SCOPE_KEYS } from '@aramo/identity-contracts';
 
 import { AuthorizationVersionService } from '../lib/authorization-version.service.js';
 import { IdentityEffectiveAuthorizationResolver } from '../lib/authorization/identity-effective-authorization-resolver.js';
@@ -14,7 +15,6 @@ import { RoleRepository } from '../lib/role.repository.js';
 import { RoleService } from '../lib/role.service.js';
 import type { TenantEntitlementReader } from '../lib/tenant-entitlement-reader.service.js';
 import { runIdentitySeed, SEED_IDS } from '../../prisma/seed.js';
-import { ORG_ADMIN_SCOPE_KEYS } from '../lib/dto/role.dto.js';
 
 // PX-V1 PX-3 — proves the E-Sign sender identity resolves through the SHARED
 // identity substrate: a user assigned ONLY sign_sender receives EXACTLY the

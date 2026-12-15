@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { AramoError } from '@aramo/common';
 import { JwtAuthGuard, type AuthContextType } from '@aramo/auth';
 import { REQUIRED_SCOPES_KEY } from '@aramo/authorization';
-import { EsignSenderConsumerGuard, type IdentityRepository, type TenantRepository } from '@aramo/identity';
+import { EsignSenderConsumerGuard } from '@aramo/identity-contracts';
 import { SIGNER_VERIFIED_NUMBER_LABEL } from '@aramo/sign-client';
 import { FEATURE_AVAILABILITY } from '@aramo/subscription';
 import {
@@ -47,6 +47,7 @@ import type { SenderEnvelopeService } from '../app/sender/sender-envelope.servic
 import { SignFeatureGate } from '../app/sign-feature.gate.js';
 
 import { orgDisplayNamesFrom } from './helpers/org-display-names.js';
+import { orgDirectoryFrom } from './helpers/org-directory-from.js';
 
 // SMS-CONSENT-1 (LOCKED 2026-11-28) — consent for texts to signers: the organization certification
 // (R-2), the user's own consent (R-3), Business plans only (R-4), the signer's own number first
@@ -247,7 +248,7 @@ class StubPort implements OutboundMessagingPort {
   }
 }
 
-const tenantsOf = (kind: string) => ({ findById: async () => ({ id: TENANT, kind, name: 'Acme', status: 'ACTIVE', is_active: true }) }) as unknown as TenantRepository;
+const tenantsOf = (kind: string) => ({ findById: async () => ({ id: TENANT, kind, name: 'Acme', status: 'ACTIVE', is_active: true }) }) as never;
 const reader = (setting: boolean | null | Error): SignPlanFeatureReader => ({
   planFeatureEnabled: async () => setting === true,
   planFeatureSetting: async () => {
@@ -265,13 +266,13 @@ const identityWith = (users: Record<string, { id: string; display_name?: string 
       const u = Object.values(users).find((x) => x.id === id);
       return u === undefined ? null : { id, email: 'x@acme.test', display_name: u.display_name ?? null, is_active: true };
     }),
-  }) as unknown as IdentityRepository;
+  });
 
 function world(opts: { kind?: string; gate?: SignFeatureGate; port?: OutboundMessagingPort | undefined; plan?: boolean | null; users?: Record<string, { id: string; display_name?: string | null; is_active?: boolean }> } = {}) {
   const consent = new FakeConsentRepo();
   const identity = identityWith(opts.users ?? { 'admin@acme.test': { id: ADMIN, display_name: 'Ada Admin' } });
-  const facts = new SmsConsentFacts(consent as unknown as SignSmsConsentRepository, identity);
-  const plan = new SignSmsPlanGate(tenantsOf(opts.kind ?? 'BUSINESS'), reader(opts.plan ?? null));
+  const facts = new SmsConsentFacts(consent as unknown as SignSmsConsentRepository, orgDirectoryFrom(undefined, identity) as never);
+  const plan = new SignSmsPlanGate(orgDirectoryFrom(tenantsOf(opts.kind ?? 'BUSINESS')) as never, reader(opts.plan ?? null));
   const gate = opts.gate ?? LAUNCHED;
   const port = 'port' in opts ? opts.port : new StubPort();
   const policy = new SignSmsPolicy(plan, facts, gate, port);
@@ -338,11 +339,11 @@ describe('SMS-CONSENT-1 R-4 — signer SMS per plan', () => {
   it('the gate reads the plan for the asked key, then the kind; an unreadable store fails closed', async () => {
     const seen: string[] = [];
     const r: SignPlanFeatureReader = { planFeatureEnabled: async () => false, planFeatureSetting: async (_t, k) => (seen.push(k), null) };
-    expect(await new SignSmsPlanGate(tenantsOf('BUSINESS'), r).entitled(TENANT, 'sign.sms_otp')).toBe(true);
+    expect(await new SignSmsPlanGate(orgDirectoryFrom(tenantsOf('BUSINESS')) as never, r).entitled(TENANT, 'sign.sms_otp')).toBe(true);
     expect(seen).toEqual(['sign.sms_otp']);
-    expect(await new SignSmsPlanGate(tenantsOf('BUSINESS'), reader(false)).entitled(TENANT, 'sign.sms_delivery')).toBe(false);
-    expect(await new SignSmsPlanGate(tenantsOf('PERSONAL'), reader(null)).entitled(TENANT, 'sign.sms_delivery')).toBe(false);
-    expect(await new SignSmsPlanGate(tenantsOf('BUSINESS'), reader(new Error('down'))).entitled(TENANT, 'sign.sms_delivery')).toBe(false);
+    expect(await new SignSmsPlanGate(orgDirectoryFrom(tenantsOf('BUSINESS')) as never, reader(false)).entitled(TENANT, 'sign.sms_delivery')).toBe(false);
+    expect(await new SignSmsPlanGate(orgDirectoryFrom(tenantsOf('PERSONAL')) as never, reader(null)).entitled(TENANT, 'sign.sms_delivery')).toBe(false);
+    expect(await new SignSmsPlanGate(orgDirectoryFrom(tenantsOf('BUSINESS')) as never, reader(new Error('down'))).entitled(TENANT, 'sign.sms_delivery')).toBe(false);
   });
 });
 
@@ -383,7 +384,7 @@ describe('SMS-CONSENT-1 — the sender gating (launch × plan × certification)'
     const identity = { findUserById: vi.fn(async () => null), findMembership: vi.fn(async () => null), findRoleKeysForMembership: vi.fn(async () => []) };
     const personal = { authoringOpen: () => true, ensureFreeSubscription: vi.fn(async () => undefined) };
     const u = undefined;
-    return new SenderContextService(tenants as never, identity as never, orgDisplayNamesFrom(identity), w.gate, personal as never, u, u, u, u, u, u, w.policy);
+    return new SenderContextService(orgDirectoryFrom(tenants, identity) as never, orgDisplayNamesFrom(identity), w.gate, personal as never, u, u, u, u, u, w.policy);
   }
   const AUTH = { sub: ADMIN, tenant_id: TENANT, scopes: ['sign:envelope:read'] } as unknown as AuthContextType;
 
@@ -414,7 +415,7 @@ describe('SMS-CONSENT-1 — the sender gating (launch × plan × certification)'
 // ── R-2 organization certification ───────────────────────────────────────────
 describe('SMS-CONSENT-1 R-2 — organization certification', () => {
   const AUTH = { sub: ADMIN, tenant_id: TENANT };
-  const service = (w: ReturnType<typeof world>) => new SmsCertificationService(w.policy, w.consent as unknown as SignSmsConsentRepository, w.identity);
+  const service = (w: ReturnType<typeof world>) => new SmsCertificationService(w.policy, w.consent as unknown as SignSmsConsentRepository, orgDirectoryFrom(undefined, w.identity) as never);
 
   it('GET carries the current wording; dark ⇒ available false, required false', async () => {
     const v = await service(world({ gate: DARK })).view(TENANT);

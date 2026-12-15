@@ -15,6 +15,7 @@ import {
 import { WORD_MAX_BYTES, WordConversionError, type WordConversionPort } from '../app/word-conversion/word-conversion.port.js';
 
 import { orgDisplayNamesFrom } from './helpers/org-display-names.js';
+import { orgDirectoryFrom } from './helpers/org-directory-from.js';
 
 // Aramo-Sign-Mobile-Amendment-M-A13 (LOCKED) R-4 / #8 — Word uploads are converted to PDF by a
 // LibreOffice-based converter service (Gotenberg-style API), dark by default. The adapter is
@@ -130,7 +131,7 @@ function uploadHarness(words: WordConversionPort | undefined) {
   const gate = { reserveUpload: vi.fn(async () => undefined), release: vi.fn(async () => undefined) };
   const u = undefined;
   const svc = new SenderEnvelopeService(
-    repo as never, {} as never, ctx as never, { findUserById: vi.fn(async () => null) } as never,
+    repo as never, {} as never, ctx as never, orgDirectoryFrom(undefined, { findUserById: vi.fn(async () => null) }) as never,
     storage as never, {} as never, gate as never, u, u, u, u, u, u, u, u, u, u, u, u, words,
   );
   return { svc, repo, storage };
@@ -182,9 +183,9 @@ describe('M-A13 R-4 — sender context capability', () => {
   const identity = { findUserById: async () => ({ email: 'u@x.test', display_name: 'U' }), findMembership: async () => null, findRoleKeysForMembership: async () => [] };
   const u = undefined;
   it('word_conversion_enabled follows the converter port (false when absent)', async () => {
-    expect((await new SenderContextService(tenants as never, identity as never, orgDisplayNamesFrom(identity)).context(AUTH, 'r')).word_conversion_enabled).toBe(false);
+    expect((await new SenderContextService(orgDirectoryFrom(tenants, identity) as never, orgDisplayNamesFrom(identity)).context(AUTH, 'r')).word_conversion_enabled).toBe(false);
     const on = { enabled: true, convert: vi.fn() } as WordConversionPort;
-    expect((await new SenderContextService(tenants as never, identity as never, orgDisplayNamesFrom(identity), u, u, u, u, u, u, on).context(AUTH, 'r')).word_conversion_enabled).toBe(true);
+    expect((await new SenderContextService(orgDirectoryFrom(tenants, identity) as never, orgDisplayNamesFrom(identity), u, u, u, u, u, on).context(AUTH, 'r')).word_conversion_enabled).toBe(true);
   });
 });
 

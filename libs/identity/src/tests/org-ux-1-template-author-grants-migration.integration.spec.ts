@@ -6,8 +6,8 @@ import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testconta
 import { ARAMO_POSTGRES_TEST_IMAGE, IDENTITY_MIGRATIONS, resolveIdentityMigrations } from '@aramo/common';
 import { Client } from 'pg';
 import { v7 as uuidv7 } from 'uuid';
+import { ORG_ADMIN_SCOPE_KEYS } from '@aramo/identity-contracts';
 
-import { ORG_ADMIN_SCOPE_KEYS } from '../lib/dto/role.dto.js';
 import { PrismaService } from '../lib/prisma/prisma.service.js';
 import { SEED_IDS, orgUx1RoleScopeId, runIdentitySeed } from '../../prisma/seed.js';
 

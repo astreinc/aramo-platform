@@ -184,8 +184,8 @@ TIER2_EXCLUDES=(
   # 'candidate.aramo.ai' literal, so the bare label needs a file exclude. Paired
   # in lockstep with the eslint.config.mjs no-restricted-syntax entries
   # (Amendment v1.1 host-word exemption via the standing lockstep mechanism).
-  "libs/identity/src/lib/util/tenant-slug.ts"
-  "libs/identity/src/tests/tenant-slug.spec.ts"
+  "libs/identity-contracts/src/lib/util/tenant-slug.ts"
+  "libs/identity-contracts/src/tests/tenant-slug.spec.ts"
   # Aramo Sign launch (commercial lane) — Architect ruling 2026-10-19:
   # vendor-integration exception, APPROVED WITH RESTRICTIONS. Exactly the Stripe
   # wire-translation file + its boundary contract spec: ONLY Stripe's
@@ -313,7 +313,7 @@ TIER2_EXCLUDES=(
   # as the canonical scope-action vocabulary; same domain-scope-action
   # pattern as `compensation:edit:pay` / `submittal:create`). Mirrored
   # in eslint.config.mjs.
-  "libs/identity/src/lib/dto/scope.dto.ts"
+  "libs/identity-contracts/src/lib/dto/scope.dto.ts"
   "libs/identity/prisma/seed.ts"
   # §5 Auth-Hardening D1 — recruiter-context integration spec asserts the
   # recruiter scope BUNDLE, which carries the canonical `selection:outreach`
@@ -396,8 +396,8 @@ TIER2_EXCLUDES=(
   # exclusion is path-scoped to the five identity files where this role
   # key appears. The Tier-2 `candidate` ban still applies everywhere else
   # in the tree; any new occurrence outside these paths trips the gate.
-  "libs/identity/src/lib/dto/role.dto.ts"
-  "libs/identity/src/lib/dto/scope.dto.ts"
+  "libs/identity-contracts/src/lib/dto/role.dto.ts"
+  "libs/identity-contracts/src/lib/dto/scope.dto.ts"
   "libs/identity/prisma/seed.ts"
   "libs/identity/src/tests/seed.spec.ts"
   "libs/identity/src/tests/identity.integration.spec.ts"

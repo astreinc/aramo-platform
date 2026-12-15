@@ -113,6 +113,7 @@ export {
   IDENTITY_MIGRATIONS,
   resolveIdentityMigrations,
   AUTH_STORAGE_MIGRATIONS,
+  AUTH_STORAGE_SIGN_IN_LINKS_MIGRATION,
   resolveAuthStorageMigrations,
 } from './lib/testing/identity-migrations.js';
 // CCP-A7 — the shared entitlement migration-registration helper (single ordered source).
@@ -141,6 +142,33 @@ export {
 
 // Enterprise Search GS-2 P1 — the ONE canonical pgvector-capable PG17 test-container image.
 export { ARAMO_POSTGRES_TEST_IMAGE } from './lib/testing/postgres-test-image.js';
+// D-7(b) (LOCKED) D-5 (a) — the ONE schema + role seed of the Sign signup integration specs (org-service's Business
+// and Personal signup specs, platform-admin's Personal console spec).
+export {
+  applySignupTestSchema,
+  SIGNUP_TEST_TENANT_OWNER_ROLE_ID,
+  SIGNUP_TEST_TENANT_ADMIN_ROLE_ID,
+  type SignupTestSchemaRunner,
+} from './lib/testing/signup-schema.js';
+// D-7(b) (LOCKED) R-8 (S7) — the ONE shared org contract fake: an in-memory org-service (R-1 authorization, R-3
+// reads, R-4 commands) every non-org consumer spec binds in place of seeded identity tables.
+export {
+  InMemoryOrgService,
+  orgFakeRefusal,
+  type OrgContractFakeOptions,
+  type FakeTenant,
+  type FakeUser,
+  type FakeMembership,
+  type FakeTeam,
+  type FakeSignCustomRole,
+  type FakeAuditEvent,
+  type FakeCall,
+  type TenantSeed,
+  type UserSeed,
+  type MembershipSeed,
+} from './lib/testing/org-contract-fake.js';
+export { fakeOrgPlatformConsole, fakeOrgPlatformCommands } from './lib/testing/org-contract-fake-platform.js';
+export { FakePrivacyStore, fakeOrgPrivacyRequests, type FakePrivacyRecord } from './lib/testing/org-contract-fake-privacy.js';
 
 // Lane 7 / L7-D — the ONE canonical commercial arithmetic (spread/margin/markup).
 export { deriveCommercialMetrics } from './lib/commercial/commercial-metrics.js';

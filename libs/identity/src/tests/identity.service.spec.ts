@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
+import type { UserDto } from '@aramo/identity-contracts';
+import * as identityContracts from '@aramo/identity-contracts';
 
 import { IdentityAuditService } from '../lib/audit/identity-audit.service.js';
 import { IdentityRepository } from '../lib/identity.repository.js';
@@ -6,178 +8,14 @@ import {
   IdentityService,
   isUserEmailUniqueViolation,
 } from '../lib/identity.service.js';
-import type { UserDto } from '../lib/dto/user.dto.js';
 import type { PrismaService } from '../lib/prisma/prisma.service.js';
 import { PersonalTenantSeatTakenError } from '../lib/tenant-user/personal-single-user.js';
 import { RoleBundleValidator } from '../lib/tenant-user/role-bundle-validator.js';
 import type { TenantEntitlementReader } from '../lib/tenant-entitlement-reader.service.js';
 
-const USER_ID = '01900000-0000-7000-8000-000000000002';
-const COGNITO_SUB = 'fixed-dev-cognito-sub-01';
 
-function makeUserDto(): UserDto {
-  return {
-    id: USER_ID,
-    email: 'admin@aramo.dev',
-    display_name: 'Aramo Dev Admin',
-    is_active: true,
-    deactivated_at: null,
-    created_at: '2026-05-12T00:00:00.000Z',
-    updated_at: '2026-05-12T00:00:00.000Z',
-  };
-}
-
-// makePrisma exposes only the slice of the client surface that any
-// IdentityService call could legitimately reach via the repo. Tests assert on
-// what's called AND what isn't — the .create absence guard depends on the
-// shape being complete enough that an unintended .create call would surface
-// as a mock-method hit.
-function makePrisma(externalIdentityFindUnique: ReturnType<typeof vi.fn>): {
-  prisma: PrismaService;
-  createSpies: {
-    user: ReturnType<typeof vi.fn>;
-    externalIdentity: ReturnType<typeof vi.fn>;
-    tenant: ReturnType<typeof vi.fn>;
-  };
-} {
-  const userCreate = vi.fn();
-  const externalIdentityCreate = vi.fn();
-  const tenantCreate = vi.fn();
-  const prisma = {
-    externalIdentity: { findUnique: externalIdentityFindUnique, create: externalIdentityCreate },
-    user: { create: userCreate },
-    tenant: { create: tenantCreate },
-  } as unknown as PrismaService;
-  return {
-    prisma,
-    createSpies: {
-      user: userCreate,
-      externalIdentity: externalIdentityCreate,
-      tenant: tenantCreate,
-    },
-  };
-}
-
-describe('IdentityService.resolveUser', () => {
-  // Test 1: returns User when ExternalIdentity exists.
-  it('returns User when ExternalIdentity exists', async () => {
-    const findUnique = vi.fn().mockResolvedValue({
-      id: 'ei-1',
-      provider: 'cognito',
-      provider_subject: COGNITO_SUB,
-      user_id: USER_ID,
-      email_snapshot: 'admin@aramo.dev',
-      created_at: new Date(),
-      updated_at: new Date(),
-      user: {
-        id: USER_ID,
-        email: 'admin@aramo.dev',
-        display_name: 'Aramo Dev Admin',
-        is_active: true,
-        deactivated_at: null,
-        created_at: new Date(),
-        updated_at: new Date(),
-      },
-    });
-    const { prisma } = makePrisma(findUnique);
-    const service = new IdentityService(
-      new IdentityRepository(prisma),
-      undefined as unknown as IdentityAuditService,
-      undefined as unknown as RoleBundleValidator,
-      undefined as unknown as TenantEntitlementReader,
-    );
-
-    const result = await service.resolveUser({
-      provider: 'cognito',
-      provider_subject: COGNITO_SUB,
-    });
-
-    expect(result?.id).toBe(USER_ID);
-    expect(result?.email).toBe('admin@aramo.dev');
-  });
-
-  // Test 2: returns null when no ExternalIdentity mapping.
-  it('returns null when no ExternalIdentity mapping', async () => {
-    const findUnique = vi.fn().mockResolvedValue(null);
-    const { prisma } = makePrisma(findUnique);
-    const service = new IdentityService(
-      new IdentityRepository(prisma),
-      undefined as unknown as IdentityAuditService,
-      undefined as unknown as RoleBundleValidator,
-      undefined as unknown as TenantEntitlementReader,
-    );
-
-    const result = await service.resolveUser({
-      provider: 'cognito',
-      provider_subject: 'unknown-sub',
-    });
-
-    expect(result).toBeNull();
-  });
-
-  // Test 3: resolveUser does NOT call any .create method (no auto-create).
-  it('does NOT call any .create method (no auto-create assertion)', async () => {
-    const findUnique = vi.fn().mockResolvedValue(null);
-    const { prisma, createSpies } = makePrisma(findUnique);
-    const service = new IdentityService(
-      new IdentityRepository(prisma),
-      undefined as unknown as IdentityAuditService,
-      undefined as unknown as RoleBundleValidator,
-      undefined as unknown as TenantEntitlementReader,
-    );
-
-    await service.resolveUser({ provider: 'cognito', provider_subject: 'never-seen' });
-
-    expect(createSpies.user).not.toHaveBeenCalled();
-    expect(createSpies.externalIdentity).not.toHaveBeenCalled();
-    expect(createSpies.tenant).not.toHaveBeenCalled();
-  });
-
-  // Test 9 (service portion): returns a DTO, not a Prisma model. Verified by
-  // shape — ISO-string created_at, no `_count` or relation fields surfaced.
-  it('returns a DTO shape (ISO timestamps, no Prisma model fields leaked)', async () => {
-    const findUnique = vi.fn().mockResolvedValue({
-      id: 'ei-2',
-      provider: 'cognito',
-      provider_subject: COGNITO_SUB,
-      user_id: USER_ID,
-      email_snapshot: 'admin@aramo.dev',
-      created_at: new Date('2026-05-12T00:00:00Z'),
-      updated_at: new Date('2026-05-12T00:00:00Z'),
-      user: {
-        id: USER_ID,
-        email: 'admin@aramo.dev',
-        display_name: 'Aramo Dev Admin',
-        is_active: true,
-        deactivated_at: null,
-        created_at: new Date('2026-05-12T00:00:00Z'),
-        updated_at: new Date('2026-05-12T00:00:00Z'),
-      },
-    });
-    const { prisma } = makePrisma(findUnique);
-    const service = new IdentityService(
-      new IdentityRepository(prisma),
-      undefined as unknown as IdentityAuditService,
-      undefined as unknown as RoleBundleValidator,
-      undefined as unknown as TenantEntitlementReader,
-    );
-
-    const result = (await service.resolveUser({
-      provider: 'cognito',
-      provider_subject: COGNITO_SUB,
-    })) satisfies UserDto | null;
-
-    expect(result).not.toBeNull();
-    if (result === null) return;
-    // ISO string, not Date
-    expect(typeof result.created_at).toBe('string');
-    expect(typeof result.updated_at).toBe('string');
-    // No `_count` or relation fields
-    expect(result).not.toHaveProperty('memberships');
-    expect(result).not.toHaveProperty('external_identities');
-    expect(result).toEqual(makeUserDto());
-  });
-});
+// D-7(b) S4b part 2 — resolveUser (the sign-in link read) left IdentityService with the link tables
+// (auth_storage; auth-service resolves a subject through libs/auth-storage SignInLinkRepository).
 
 // D-AUTHZ-PLATFORM-INVITE-1 (Gate-6) — safe-by-construction proofs.
 //
@@ -200,7 +38,7 @@ describe('IdentityService.resolveUser', () => {
 interface InServiceFixture {
   identitySvc: IdentityService;
   repoSpies: {
-    createUserWithExternalIdentityAndMembership: ReturnType<typeof vi.fn>;
+    createUserAndMembershipForInvitation: ReturnType<typeof vi.fn>;
     createUserWithMembership: ReturnType<typeof vi.fn>;
     createInvitation: ReturnType<typeof vi.fn>;
     replaceMembershipRoles: ReturnType<typeof vi.fn>;
@@ -249,7 +87,7 @@ function buildInServiceFixture(
   const validator = new RoleBundleValidator(validatorPrisma);
 
   const repoSpies = {
-    createUserWithExternalIdentityAndMembership: vi.fn(),
+    createUserAndMembershipForInvitation: vi.fn(),
     createUserWithMembership: vi.fn(),
     // Sign Personal single-user — default: the seat is free (BUSINESS / empty tenant).
     personalTenantSeatTaken: vi.fn().mockResolvedValue(false),
@@ -328,7 +166,7 @@ describe('IdentityService.createUserFromInvitation — D5 in-service safe-by-con
     });
     // THE SAFE-BY-CONSTRUCTION INVARIANT — no DB write, no audit.
     expect(
-      repoSpies.createUserWithExternalIdentityAndMembership,
+      repoSpies.createUserAndMembershipForInvitation,
     ).not.toHaveBeenCalled();
     expect(auditSpies.writeGlobalEvent).not.toHaveBeenCalled();
     expect(auditSpies.writeEvent).not.toHaveBeenCalled();
@@ -338,7 +176,7 @@ describe('IdentityService.createUserFromInvitation — D5 in-service safe-by-con
     const { identitySvc, repoSpies, auditSpies } = buildInServiceFixture(
       SAFE_MULTI_ROLES,
     );
-    repoSpies.createUserWithExternalIdentityAndMembership.mockResolvedValue({
+    repoSpies.createUserAndMembershipForInvitation.mockResolvedValue({
       user: {
         id: 'u-1',
         email: 'good@invite.io',
@@ -363,7 +201,7 @@ describe('IdentityService.createUserFromInvitation — D5 in-service safe-by-con
     });
     expect(result.membership_id).toBe('mem-1');
     expect(
-      repoSpies.createUserWithExternalIdentityAndMembership,
+      repoSpies.createUserAndMembershipForInvitation,
     ).toHaveBeenCalledTimes(1);
     // Audit fires for the 4 standard events.
     expect(auditSpies.writeGlobalEvent.mock.calls.length).toBeGreaterThan(0);
@@ -372,7 +210,7 @@ describe('IdentityService.createUserFromInvitation — D5 in-service safe-by-con
 
   it('single-role invite → validator no-ops (length<2); DB write proceeds', async () => {
     const { identitySvc, repoSpies } = buildInServiceFixture(SAFE_MULTI_ROLES);
-    repoSpies.createUserWithExternalIdentityAndMembership.mockResolvedValue({
+    repoSpies.createUserAndMembershipForInvitation.mockResolvedValue({
       user: {
         id: 'u-1',
         email: 'single@invite.io',
@@ -396,7 +234,7 @@ describe('IdentityService.createUserFromInvitation — D5 in-service safe-by-con
       request_id: REQUEST_ID,
     });
     expect(
-      repoSpies.createUserWithExternalIdentityAndMembership,
+      repoSpies.createUserAndMembershipForInvitation,
     ).toHaveBeenCalledTimes(1);
   });
 });
@@ -492,7 +330,7 @@ describe('IdentityService — IC-1 PR-1 one-User-one-tenant guard (in-service, b
     expect(serialized).not.toContain('owned@elsewhere.io');
 
     // ZERO writes, ZERO audit-on-success emissions.
-    expect(repoSpies.createUserWithExternalIdentityAndMembership).not.toHaveBeenCalled();
+    expect(repoSpies.createUserAndMembershipForInvitation).not.toHaveBeenCalled();
     expect(auditSpies.writeGlobalEvent).not.toHaveBeenCalled();
     // EXACTLY one internal audit event, scoped to the ATTEMPTED target tenant,
     // retaining the actual reason + tier + caller + request id — and (Gate-5
@@ -560,7 +398,7 @@ describe('IdentityService — IC-1 PR-1 one-User-one-tenant guard (in-service, b
       identitySvc.createUserFromInvitation(platformCreateArgs('owned@elsewhere.io')),
     ).rejects.toMatchObject({ code: 'INVITATION_ALREADY_EXISTS', statusCode: 409 });
     expect(repoSpies.createUserWithMembership).not.toHaveBeenCalled();
-    expect(repoSpies.createUserWithExternalIdentityAndMembership).not.toHaveBeenCalled();
+    expect(repoSpies.createUserAndMembershipForInvitation).not.toHaveBeenCalled();
     expect(repoSpies.findMembershipTenantIdsForUser).not.toHaveBeenCalled();
     expect(auditSpies.writeEvent).not.toHaveBeenCalled();
   });
@@ -590,15 +428,14 @@ describe('IdentityService — IC-1 PR-1 one-User-one-tenant guard (in-service, b
       expect.objectContaining({ email: 'new@tenant.io' }),
     );
 
-    repoSpies.createUserWithExternalIdentityAndMembership.mockResolvedValue({
+    repoSpies.createUserAndMembershipForInvitation.mockResolvedValue({
       user: { ...OWNED_USER, id: 'u-new2', email: 'new2@tenant.io' },
-      external_identity_id: 'ext-1',
       membership_id: 'mem-new2',
       membership_role_ids: ['mr-2'],
     });
     await identitySvc.createUserFromInvitation(platformCreateArgs(' New2@Tenant.IO'));
     expect(repoSpies.findUserByEmail).toHaveBeenCalledWith('new2@tenant.io');
-    expect(repoSpies.createUserWithExternalIdentityAndMembership).toHaveBeenCalledWith(
+    expect(repoSpies.createUserAndMembershipForInvitation).toHaveBeenCalledWith(
       expect.objectContaining({ email: 'new2@tenant.io' }),
     );
   });
@@ -653,7 +490,7 @@ describe('IdentityService — IC-1 PR-1 one-User-one-tenant guard (in-service, b
       .mockResolvedValueOnce(null)
       .mockResolvedValue(OWNED_USER);
     repoSpies.findMembership.mockResolvedValue(OWNED_MEMBERSHIP_IN_TARGET);
-    repoSpies.createUserWithExternalIdentityAndMembership.mockRejectedValue(
+    repoSpies.createUserAndMembershipForInvitation.mockRejectedValue(
       Object.assign(new Error('Unique constraint failed'), {
         code: 'P2002',
         meta: { target: 'User_email_key' },
@@ -670,7 +507,7 @@ describe('IdentityService — IC-1 PR-1 one-User-one-tenant guard (in-service, b
       code: 'P2002',
       meta: { target: ['provider', 'provider_subject'] },
     });
-    repoSpies.createUserWithExternalIdentityAndMembership.mockRejectedValue(foreign);
+    repoSpies.createUserAndMembershipForInvitation.mockRejectedValue(foreign);
     await expect(
       identitySvc.createUserFromInvitation(platformCreateArgs('fresh@tenant.io')),
     ).rejects.toBe(foreign);
@@ -704,7 +541,7 @@ describe('IdentityService — Sign Personal is single-user (PO 2026-11-02)', () 
     const { identitySvc, repoSpies } = buildInServiceFixture(SAFE_MULTI_ROLES);
     repoSpies.personalTenantSeatTaken.mockResolvedValue(true);
     await expect(identitySvc.createUserFromInvitation(platformCreateArgs('second@person.io'))).rejects.toMatchObject(SEAT_TAKEN);
-    expect(repoSpies.createUserWithExternalIdentityAndMembership).not.toHaveBeenCalled();
+    expect(repoSpies.createUserAndMembershipForInvitation).not.toHaveBeenCalled();
   });
 
   it('race backstop: the locked in-transaction re-check (PersonalTenantSeatTakenError) maps to the same governed 400, never a 500', async () => {
@@ -712,7 +549,7 @@ describe('IdentityService — Sign Personal is single-user (PO 2026-11-02)', () 
     repoSpies.createUserWithMembership.mockRejectedValue(new PersonalTenantSeatTakenError(TARGET_TENANT));
     await expect(identitySvc.createInvitedUserNoSub(tenantCreateArgs('second@person.io'))).rejects.toMatchObject(SEAT_TAKEN);
     expect(repoSpies.createInvitation).not.toHaveBeenCalled();
-    repoSpies.createUserWithExternalIdentityAndMembership.mockRejectedValue(new PersonalTenantSeatTakenError(TARGET_TENANT));
+    repoSpies.createUserAndMembershipForInvitation.mockRejectedValue(new PersonalTenantSeatTakenError(TARGET_TENANT));
     await expect(identitySvc.createUserFromInvitation(platformCreateArgs('third@person.io'))).rejects.toMatchObject(SEAT_TAKEN);
   });
 
@@ -790,7 +627,7 @@ describe('IdentityService — platform-tier roles not assignable tenant-side (IC
       statusCode: 400,
       context: { details: { reason: 'platform_role_not_assignable', role_keys: ['super_admin'] } },
     });
-    expect(repoSpies.createUserWithExternalIdentityAndMembership).not.toHaveBeenCalled();
+    expect(repoSpies.createUserAndMembershipForInvitation).not.toHaveBeenCalled();
     expect(auditSpies.writeGlobalEvent).not.toHaveBeenCalled();
   });
   it('createInvitedUserNoSub (tenant-tier invite) with super_admin → refused before any write', async () => {
@@ -798,7 +635,7 @@ describe('IdentityService — platform-tier roles not assignable tenant-side (IC
     await expect(
       identitySvc.createInvitedUserNoSub({ email: base.email, display_name: null, tenant_id: base.tenant_id, role_keys: ['recruiter', 'super_admin'], role_ids: ['r', 's'], actor_user_id: base.actor_user_id, request_id: REQUEST_ID }),
     ).rejects.toMatchObject({ code: 'VALIDATION_ERROR', context: { details: { reason: 'platform_role_not_assignable' } } });
-    expect(repoSpies.createUserWithExternalIdentityAndMembership).not.toHaveBeenCalled();
+    expect(repoSpies.createUserAndMembershipForInvitation).not.toHaveBeenCalled();
   });
   it('replaceMembershipRoles with super_admin → refused; with allow_platform_roles=true → proceeds', async () => {
     const refused = buildInServiceFixture(SAFE_MULTI_ROLES);
@@ -810,7 +647,7 @@ describe('IdentityService — platform-tier roles not assignable tenant-side (IC
     expect(allowed.repoSpies.replaceMembershipRoles).toHaveBeenCalledWith({ membership_id: 'm-1', role_ids: ['role-super_admin'], request_id: REQUEST_ID });
   });
   it('the tenant-assignable partition excludes exactly the platform keys', async () => {
-    const { PLATFORM_ROLE_KEYS, SEED_ROLE_KEYS, TENANT_ASSIGNABLE_ROLE_KEYS } = await import('../lib/dto/role.dto.js');
+    const { PLATFORM_ROLE_KEYS, SEED_ROLE_KEYS, TENANT_ASSIGNABLE_ROLE_KEYS } = identityContracts;
     // CCP A1 +6 roles / +15 scopes / +45 grants → 25 / 205 / 984: the 6 platform-tier commercial roles join super_admin (1 → 7).
     expect([...PLATFORM_ROLE_KEYS]).toEqual(['super_admin', 'platform_owner', 'finance_admin', 'commercial_ops', 'catalog_manager', 'support_admin', 'read_only_auditor']);
     expect(TENANT_ASSIGNABLE_ROLE_KEYS).not.toContain('super_admin');
@@ -827,7 +664,7 @@ describe('IdentityService — platform-tier roles not assignable tenant-side (IC
       await expect(
         invite.identitySvc.createInvitedUserNoSub({ email: base.email, display_name: null, tenant_id: base.tenant_id, role_keys: ['recruiter', key], role_ids: ['r', `role-${key}`], actor_user_id: base.actor_user_id, request_id: REQUEST_ID }),
       ).rejects.toMatchObject({ code: 'VALIDATION_ERROR', statusCode: 400, context: { details: { reason: 'platform_role_not_assignable', role_keys: [key] } } });
-      expect(invite.repoSpies.createUserWithExternalIdentityAndMembership).not.toHaveBeenCalled();
+      expect(invite.repoSpies.createUserAndMembershipForInvitation).not.toHaveBeenCalled();
       expect(invite.repoSpies.createUserWithMembership).not.toHaveBeenCalled();
       const replace = buildInServiceFixture(SAFE_MULTI_ROLES);
       await expect(
@@ -838,11 +675,11 @@ describe('IdentityService — platform-tier roles not assignable tenant-side (IC
       await expect(
         fromInvitation.identitySvc.createUserFromInvitation({ ...base, role_keys: [key], role_ids: [`role-${key}`] }),
       ).rejects.toMatchObject({ code: 'VALIDATION_ERROR', context: { details: { reason: 'platform_role_not_assignable', role_keys: [key] } } });
-      expect(fromInvitation.repoSpies.createUserWithExternalIdentityAndMembership).not.toHaveBeenCalled();
+      expect(fromInvitation.repoSpies.createUserAndMembershipForInvitation).not.toHaveBeenCalled();
     });
   }
   it('CCP A1 §7.1 — the 6 CCP keys are in PLATFORM_ROLE_KEYS and in no tenant, ATS, Sign or organization partition', async () => {
-    const { PLATFORM_ROLE_KEYS, TENANT_ASSIGNABLE_ROLE_KEYS, ATS_PRODUCT_ROLE_KEYS, ESIGN_PRODUCT_ROLE_KEYS, ORG_ROLE_KEYS } = await import('../lib/dto/role.dto.js');
+    const { PLATFORM_ROLE_KEYS, TENANT_ASSIGNABLE_ROLE_KEYS, ATS_PRODUCT_ROLE_KEYS, ESIGN_PRODUCT_ROLE_KEYS, ORG_ROLE_KEYS } = identityContracts;
     for (const key of CCP_ROLE_KEYS) {
       expect(PLATFORM_ROLE_KEYS as readonly string[]).toContain(key);
       for (const part of [TENANT_ASSIGNABLE_ROLE_KEYS, ATS_PRODUCT_ROLE_KEYS, ESIGN_PRODUCT_ROLE_KEYS, ORG_ROLE_KEYS]) {
@@ -884,7 +721,7 @@ describe('IdentityService — E-Sign product roles assignable only in an esign-e
     const { identitySvc, repoSpies, auditSpies, entitlementSpies } = buildInServiceFixture(SIGN_ROLES, ['core', 'ats', 'portal']);
     await expect(identitySvc.createUserFromInvitation({ ...base })).rejects.toMatchObject(REFUSAL);
     expect(entitlementSpies.getCapabilities).toHaveBeenCalledWith(base.tenant_id);
-    expect(repoSpies.createUserWithExternalIdentityAndMembership).not.toHaveBeenCalled();
+    expect(repoSpies.createUserAndMembershipForInvitation).not.toHaveBeenCalled();
     expect(auditSpies.writeGlobalEvent).not.toHaveBeenCalled();
   });
   it('createInvitedUserNoSub (tenant invite): ATS-only tenant → refused before any write; Sign-only tenant ([core, esign], NO ats) → proceeds', async () => {
@@ -933,7 +770,7 @@ describe('IdentityService — E-Sign product roles assignable only in an esign-e
     expect(entitlementSpies.getCapabilities).not.toHaveBeenCalled();
   });
   it('the E-Sign partition is exactly the three Sign roles (ROLES-1 PR-3: sign_owner retired) and the send scope key is the single sender authority', async () => {
-    const { ESIGN_PRODUCT_ROLE_KEYS, ESIGN_SENDER_SCOPE_KEY, TENANT_ASSIGNABLE_ROLE_KEYS } = await import('../lib/dto/role.dto.js');
+    const { ESIGN_PRODUCT_ROLE_KEYS, ESIGN_SENDER_SCOPE_KEY, TENANT_ASSIGNABLE_ROLE_KEYS } = identityContracts;
     expect([...ESIGN_PRODUCT_ROLE_KEYS].sort()).toEqual(['sign_admin', 'sign_sender', 'sign_viewer']);
     expect(TENANT_ASSIGNABLE_ROLE_KEYS as readonly string[]).not.toContain('sign_owner');
     expect(ESIGN_SENDER_SCOPE_KEY).toBe('sign:envelope:send');
@@ -997,7 +834,7 @@ describe('IdentityService — ATS roles assignable only in an ats-entitled tenan
     await expect(coreOnly.identitySvc.createInvitedUserNoSub({ email: 'o@sign.io', display_name: null, tenant_id: TENANT, role_keys: ['tenant_owner', 'tenant_admin'], role_ids: ['t', 'o'], actor_user_id: 'a', request_id: REQUEST_ID, owner_role_authority: 'platform' })).resolves.toBeDefined();
   });
   it('the ATS partition is exactly ats_admin + the 10 staffing roles; disjoint from the organization roles, super_admin, the Sign roles and the portal-user role', async () => {
-    const { ATS_PRODUCT_ROLE_KEYS, ESIGN_PRODUCT_ROLE_KEYS, PLATFORM_ROLE_KEYS, ORG_ROLE_KEYS } = await import('../lib/dto/role.dto.js');
+    const { ATS_PRODUCT_ROLE_KEYS, ESIGN_PRODUCT_ROLE_KEYS, PLATFORM_ROLE_KEYS, ORG_ROLE_KEYS } = identityContracts;
     expect(ATS_PRODUCT_ROLE_KEYS).toHaveLength(11);
     expect(ATS_PRODUCT_ROLE_KEYS).toContain('ats_admin');
     expect(ORG_ROLE_KEYS).toEqual(['tenant_owner', 'tenant_admin']);
@@ -1005,7 +842,7 @@ describe('IdentityService — ATS roles assignable only in an ats-entitled tenan
     // The complement is exactly: the 2 organization roles + the 7 platform roles + the 3 Sign
     // roles (ROLES-1 PR-3: sign_owner retired) + the portal-user role = 13.
     // CCP A1 +6 roles / +15 scopes / +45 grants → 25 / 205 / 984: +6 platform-tier commercial roles → 7+6=13.
-    const { SEED_ROLE_KEYS } = await import('../lib/dto/role.dto.js');
+    const { SEED_ROLE_KEYS } = identityContracts;
     expect(SEED_ROLE_KEYS.filter((k) => !ATS_PRODUCT_ROLE_KEYS.includes(k))).toHaveLength(13);
     expect(SEED_ROLE_KEYS as readonly string[]).not.toContain('sign_owner');
     expect(SEED_ROLE_KEYS).not.toContain('org_admin');

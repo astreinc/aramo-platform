@@ -22,6 +22,8 @@ import type { PushDeliveryPort, PushMessage, PushProvider, PushSendResult } from
 import type { DeviceSessionLiveness, DeviceSessionState } from '../app/push/device-session-liveness.js';
 import { decodeFeedCursor, encodeFeedCursor, SignMeNotificationsService } from '../app/me/notifications/sign-me-notifications.service.js';
 
+import { orgDirectoryFrom } from './helpers/org-directory-from.js';
+
 // Aramo Sign Mobile — notification feed, devices, preferences and push (M-A3 §1, §2,
 // §9) — unit level: the vocabulary, the outbox writer, token encryption, the APNs and
 // FCM adapters over mocked HTTP, the delivery worker's revocation re-checks, the
@@ -385,7 +387,7 @@ function fanoutHarness(opts: { signerEmail?: string; bindings?: Array<{ id: stri
     }),
   };
   const identity = { findUserById: vi.fn(async () => ({ email: 'sam@example.test' })), findTenantNameById: vi.fn(async () => ({ name: 'Northwind', display_name: 'Northwind Staffing' })) };
-  const svc = new NotificationFanoutService(repo as unknown as SignNotificationRepository, new LogPushDelivery(), identity as never);
+  const svc = new NotificationFanoutService(repo as unknown as SignNotificationRepository, new LogPushDelivery(), orgDirectoryFrom(undefined, identity) as never);
   const row = (kind: string, extra: Record<string, unknown> = {}) => ({ id: 'ob-1', tenant_id: T, envelope_id: ENV, signer_id: S1, kind, actor_type: 'SIGNER', actor_ref: S1, signer_ids: [], attempt_count: 0, created_at: new Date(), ...extra });
   return { svc, repo, upserts, jobs, row };
 }

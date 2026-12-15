@@ -1,7 +1,6 @@
 import 'reflect-metadata';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { IdentityModule } from '@aramo/identity';
 
 import { AppModule } from '../app.module.js';
 
@@ -15,6 +14,10 @@ import { AppModule } from '../app.module.js';
 // IdentityModule (their only host module) must not be in the graph at all. Positive control: the
 // one S2S read ats-service now serves for org-service (AtsInternalSettingsController) IS present,
 // so an empty walk cannot pass vacuously.
+//
+// D-7(b) S7 (R-8) — the identity lib is org-service's: this spec no longer imports it. The module check
+// matches the graph's module classes by NAME (IdentityModule and its core, IdentityCoreModule), so the
+// assertion is unchanged while ats-service's specs keep zero imports of the identity lib.
 
 const ORGANIZATION_CONTROLLERS = [
   'TenantUserManagementController',
@@ -87,9 +90,9 @@ describe('apps/ats-service AppModule — registers NONE of the 10 organization c
   });
 
   it('IdentityModule (the organization controllers\' host) is not in the ats-service graph', () => {
-    const instances = [...graph.container.getModules().values()].filter(
-      (m) => (m as { metatype?: unknown }).metatype === IdentityModule,
-    );
-    expect(instances).toHaveLength(0);
+    const modules = [...graph.container.getModules().values()].map((m) => (m as { metatype?: { name?: string } }).metatype?.name ?? '?');
+    // Positive control: the walk sees the app's own root module, so a by-name miss cannot pass vacuously.
+    expect(modules).toContain('AppModule');
+    expect(modules.filter((name) => name === 'IdentityModule' || name === 'IdentityCoreModule')).toEqual([]);
   });
 });

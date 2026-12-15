@@ -91,7 +91,7 @@ const COMPANY_HIDDEN = 'dddddddd-2222-7222-8222-dddddddddddd';
 const ACTOR = 'eeeeeeee-3333-7333-8333-eeeeeeeeeeee';
 
 const visA = {
-  actor_user_id: ACTOR,
+  tenant_id: TENANT_A, actor_user_id: ACTOR,
   see_all_company: false,
   see_all_requisition: false,
   visible_client_ids: new Set([COMPANY_VISIBLE]),

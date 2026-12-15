@@ -26,6 +26,7 @@ import { AppModule } from '../app.module.js';
 
 import { ConfigurableTestResolver } from './support/test-auth-harness.js';
 import { ensureWriteFreezeTenant } from './write-freeze-tenant.js';
+import { atsOrg, withAtsOrgContractFake } from './support/org-contract-fake.js';
 
 // HF-AUTH-1 — compact tokens carry no scopes; guard resolves via this resolver.
 const __authzTestResolver = new ConfigurableTestResolver();
@@ -41,7 +42,8 @@ const __authzTestResolver = new ConfigurableTestResolver();
 //
 // The 10 proofs per the D4a directive §8 + the commit plan §5:
 //   1. Migration applies + the 5 new tables exist with the approved shapes
-//      (implicit — beforeAll applies the 2 new migrations).
+//      (implicit — beforeAll applies the new migrations; the company-side 2 here,
+//      the identity-side 3 in org-service's half — D-7(b) S7).
 //   2. company:assign mechanism — assign + idempotent re-assign + unassign +
 //      unauthorized recruiter (no company:assign scope) rejected.
 //   3. org:manage many-to-many — a user reports to 2 managers; transitive
@@ -67,56 +69,10 @@ type SignKey = CryptoKey | KeyObject;
 
 const ROOT = resolve(__dirname, '../../../..');
 
-// Migrations applied to the testcontainer. The D4a spec needs identity +
-// company + entitlement (the entitlement guard's read), plus the 2 new
-// D4a migrations (PL-95 finally exercised).
-const IDENTITY_INIT = resolve(
-  ROOT,
-  'libs/identity/prisma/migrations/20260512000000_init_identity_model/migration.sql',
-);
-// Domain-Enforcement P1 — additive Tenant.allowed_domain column.
-const IDENTITY_ALLOWED_DOMAIN = resolve(
-  ROOT,
-  'libs/identity/prisma/migrations/20260625000000_add_tenant_allowed_domain/migration.sql',
-);
-// Domain-Enforcement P2b — additive Tenant domain-verification columns.
-const IDENTITY_DOMAIN_VERIFICATION = resolve(
-  ROOT,
-  'libs/identity/prisma/migrations/20260626000000_add_tenant_domain_verification/migration.sql',
-);
-const IDENTITY_SLUG = resolve(
-  ROOT,
-  'libs/identity/prisma/migrations/20260626120000_add_tenant_slug/migration.sql',
-);
-// Subdomain-Identity Directive B — additive Tenant.identity_provider column.
-const IDENTITY_IDP = resolve(
-  ROOT,
-  'libs/identity/prisma/migrations/20260627000000_add_tenant_identity_provider/migration.sql',
-);
-const IDENTITY_IDP_LC = resolve(ROOT, 'libs/identity/prisma/migrations/20260709130000_add_tenant_lifecycle_status/migration.sql');
-// IC-4 PR-9 — Tenant.kind (additive, defaulted); the client SELECTs it on every Tenant read.
-const IDENTITY_IC4_TENANT_KIND = resolve(ROOT, 'libs/identity/prisma/migrations/20261015000002_ic4_tenant_kind/migration.sql');
-const IDENTITY_INVITATION_MIG = resolve(
-  ROOT,
-  'libs/identity/prisma/migrations/20260624000000_add_invitation_and_invite_status/migration.sql',
-);
-const IDENTITY_SITE_AXIS = resolve(
-  ROOT,
-  'libs/identity/prisma/migrations/20260601000000_add_site_axis/migration.sql',
-);
-const IDENTITY_D4A = resolve(
-  ROOT,
-  'libs/identity/prisma/migrations/20260604000000_add_authz_team_models/migration.sql',
-);
-// Settings Rebuild D3 — additive tenant-profile columns (Prisma SELECTs them).
-const IDENTITY_PROFILE = resolve(
-  ROOT,
-  'libs/identity/prisma/migrations/20260619000000_add_tenant_profile/migration.sql',
-);
-const IDENTITY_SITE_HIERARCHY = resolve(
-  ROOT,
-  'libs/identity/prisma/migrations/20260620000000_add_site_hierarchy/migration.sql',
-);
+// Migrations applied to the testcontainer. The D4a spec needs company +
+// entitlement (the entitlement guard's read), plus the company-side D4a
+// migration (PL-95 finally exercised). The people and pods are org-service's
+// (the fake org-service; D-7(b) S7).
 // CCP-A7 — the full entitlement set (the shared helper; the repository reads A7 columns).
 const ENTITLEMENT_MIGRATIONS = resolveEntitlementMigrations(ROOT);
 const COMPANY_INIT = resolve(
@@ -225,15 +181,10 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       return body.id;
     }
 
-    // Seed identity.User rows for the management-edge mechanism (intra-
-    // schema FKs require the User rows to exist).
-    async function seedIdentityUser(userId: string): Promise<void> {
-      await setupClient.query(
-        `INSERT INTO identity."User" (id, email, display_name, is_active, updated_at)
-         VALUES ($1::uuid, $2, $3, true, CURRENT_TIMESTAMP)
-         ON CONFLICT (id) DO NOTHING`,
-        [userId, `${userId.slice(-8)}@d4a.test`, `User ${userId.slice(-4)}`],
-      );
+    // D-7(b) S7 (R-8) — the people the D4a mechanisms reference are org-service's: seeded on the
+    // spec file's fake org-service (the contract ats-service reads them through), not identity rows.
+    function seedOrgUser(userId: string): void {
+      atsOrg().seedUser({ user_id: userId, tenant_id: TENANT_ATS, email: `${userId.slice(-8)}@d4a.test`, display_name: `User ${userId.slice(-4)}`, is_active: true });
     }
 
     beforeAll(async () => {
@@ -244,13 +195,6 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       await setupClient.connect();
 
       for (const p of [
-        IDENTITY_INIT,
-        IDENTITY_ALLOWED_DOMAIN, IDENTITY_DOMAIN_VERIFICATION, IDENTITY_SLUG, IDENTITY_IDP, IDENTITY_IDP_LC, IDENTITY_IC4_TENANT_KIND,
-        IDENTITY_INVITATION_MIG,
-        IDENTITY_SITE_AXIS,
-        IDENTITY_D4A,
-        IDENTITY_PROFILE,
-        IDENTITY_SITE_HIERARCHY,
         ...ENTITLEMENT_MIGRATIONS,
         COMPANY_INIT,
         COMPANY_FIELD_EXPANSION,
@@ -263,9 +207,9 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         await setupClient.query(readFileSync(p, 'utf8'));
       }
 
-      // Inc-3 PR-3.7 — the global write-freeze interceptor reads identity.Tenant
-      // status on every mutation; seed an ACTIVE tenant for each forged tenant_id.
-      await ensureWriteFreezeTenant((s) => setupClient.query(s), TENANT_ATS);
+      // Inc-3 PR-3.7 — the global write-freeze interceptor reads the tenant status
+      // on every mutation; seed an ACTIVE tenant (fake org-service) for each forged tenant_id.
+      await ensureWriteFreezeTenant(TENANT_ATS);
 
       await setupClient.query(
         `INSERT INTO entitlement."TenantEntitlement" (tenant_id, capability, granted_source)
@@ -274,8 +218,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         [TENANT_ATS],
       );
 
-      // Pre-seed the User rows the D4a mechanisms reference (intra-schema
-      // FKs on ManagementEdge / Team / TeamMembership require these).
+      // Pre-seed the people the D4a mechanisms reference (on the fake org-service).
       for (const u of [
         TENANT_ADMIN,
         ACCOUNT_MANAGER,
@@ -284,7 +227,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         LEAD_RECRUITER,
         RECRUITER_B,
       ]) {
-        await seedIdentityUser(u);
+        seedOrgUser(u);
       }
 
       const kp = await generateKeyPair(ALG);
@@ -325,7 +268,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         scopes: RECRUITER_SCOPES,
       });
 
-      module = await Test.createTestingModule({ imports: [AppModule] })
+      module = await withAtsOrgContractFake(Test.createTestingModule({ imports: [AppModule] }))
         .overrideProvider(EFFECTIVE_AUTHORIZATION_RESOLVER)
         .useValue(__authzTestResolver)
         .compile();
@@ -354,19 +297,10 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
     //           shapes.
     // -----------------------------------------------------------------------
 
-    it('proof 1 — the 5 D4a tables exist with the approved schema-per-module placement', async () => {
-      // identity-side: ManagementEdge, Team, TeamMembership.
-      const identityTables = await setupClient.query<{ table_name: string }>(
-        `SELECT table_name FROM information_schema.tables
-         WHERE table_schema = 'identity'
-           AND table_name IN ('ManagementEdge', 'Team', 'TeamMembership')
-         ORDER BY table_name`,
-      );
-      expect(identityTables.rows.map((r) => r.table_name)).toEqual([
-        'ManagementEdge',
-        'Team',
-        'TeamMembership',
-      ]);
+    it('proof 1 — the 2 company-side D4a tables exist with the approved schema-per-module placement', async () => {
+      // D-7(b) S7 (R-8) — the identity-side half (ManagementEdge, Team, TeamMembership) is org-service's
+      // schema; ats-service's DB carries no identity schema, so that half is proven by org-service's own
+      // specs (apps/org-service/src/tests/authz-d4a-team-models.integration.spec.ts).
       // company-side: UserClientAssignment, TeamClientOwnership.
       const companyTables = await setupClient.query<{ table_name: string }>(
         `SELECT table_name FROM information_schema.tables
@@ -465,34 +399,19 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
     //
     // Pod creation + membership (POST /v1/teams, /v1/teams/:id/members) are
     // organization routes — proven in the org-service half. Here the two pods
-    // and the recruiter's memberships are seeded as identity rows (the same rows
-    // those routes write, AM as owner/creator), and the ATS route
+    // and the recruiter's memberships are seeded on the fake org-service (the
+    // teams contract ats-service reads them through), and the ATS route
     // POST /v1/teams/:id/clients is driven over HTTP with the AM token, exactly
     // as before.
     // -----------------------------------------------------------------------
 
-    async function seedPod(name: string, owner_user_id: string, member_user_ids: string[]): Promise<string> {
-      const team = await setupClient.query<{ id: string }>(
-        `INSERT INTO identity."Team" (tenant_id, name, owner_user_id, is_active, updated_at)
-         VALUES ($1::uuid, $2, $3::uuid, true, CURRENT_TIMESTAMP)
-         RETURNING id`,
-        [TENANT_ATS, name, owner_user_id],
-      );
-      const team_id = team.rows[0]?.id;
-      if (team_id === undefined) throw new Error('team insert returned no id');
-      for (const user_id of member_user_ids) {
-        await setupClient.query(
-          `INSERT INTO identity."TeamMembership" (tenant_id, team_id, user_id, added_by_id)
-           VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid)`,
-          [TENANT_ATS, team_id, user_id, owner_user_id],
-        );
-      }
-      return team_id;
+    function seedPod(name: string, member_user_ids: string[]): string {
+      return atsOrg().seedTeam({ tenant_id: TENANT_ATS, name, is_active: true, member_user_ids }).team_id;
     }
 
     it('proof 5 — team:manage: a pod owns multiple clients (pods seeded; /v1/teams/:id/clients over HTTP)', async () => {
-      const podAlphaId = await seedPod('Pod Alpha', ACCOUNT_MANAGER, [RECRUITER]);
-      await seedPod('Pod Beta', ACCOUNT_MANAGER, [RECRUITER]);
+      const podAlphaId = seedPod('Pod Alpha', [RECRUITER]);
+      seedPod('Pod Beta', [RECRUITER]);
 
       // Pod Alpha owns 2 client companies (multi-client ownership).
       const companyX = await createCompany(tenantAdminJwt, 'Client X (D4a pod test)');
@@ -599,7 +518,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       // the recruiter under test). The recruiter has no Axis-0 / Axis-1 /
       // Axis-2 link to this company → the D4b predicate excludes it.
       const otherUser = uuidv7();
-      await seedIdentityUser(otherUser);
+      seedOrgUser(otherUser);
       const isolatedCompanyId = await createCompany(tenantAdminJwt, 'Isolated From Recruiter Co');
 
       await fetch(

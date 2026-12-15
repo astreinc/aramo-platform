@@ -162,14 +162,14 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
 
       const rows = await reqRows(tenant);
       expect(rows.length).toBe(1);
-      expect(rows[0]['source_system']).toBe('fieldglass'); // canonicalized
-      expect(rows[0]['external_req_id']).toBe('REQ-A');
-      expect(rows[0]['status']).toBe('open'); // default
-      expect(rows[0]['openings']).toBe(3);
-      expect(rows[0]['import_batch_id']).toBe(batch.id);
+      expect(rows[0]!['source_system']).toBe('fieldglass'); // canonicalized
+      expect(rows[0]!['external_req_id']).toBe('REQ-A');
+      expect(rows[0]!['status']).toBe('open'); // default
+      expect(rows[0]!['openings']).toBe(3);
+      expect(rows[0]!['import_batch_id']).toBe(batch.id);
 
       // L — audit: the created req carries the REQUISITION_IMPORTED lifecycle event.
-      const ev = await lifecycleReasons(rows[0]['id'] as string);
+      const ev = await lifecycleReasons(rows[0]!['id'] as string);
       expect(ev.some((e) => e.reason_code === 'REQUISITION_IMPORTED' && e.origin === 'integration' && e.previous_status === null)).toBe(true);
     });
 

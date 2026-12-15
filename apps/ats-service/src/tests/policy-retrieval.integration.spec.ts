@@ -23,6 +23,7 @@ import { ConfigurableTestResolver } from './support/test-auth-harness.js';
 import { ensureWriteFreezeTenant } from './write-freeze-tenant.js';
 import { publishLifecyclePackage } from './publish-lifecycle-package.js';
 import { applyTalentRecordMigrations, seedTalentRecord } from './talent-record-fixtures.js';
+import { withAtsOrgContractFake } from './support/org-contract-fake.js';
 
 // HF-AUTH-1 — compact tokens carry no scopes; guard resolves via this resolver.
 const __authzTestResolver = new ConfigurableTestResolver();
@@ -122,7 +123,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       // Add Talent requires the Talent to exist in the tenant (Lane2-DDR §0/§6).
       await applyTalentRecordMigrations(db);
       for (const t of [TENANT_A, TENANT_B]) {
-        await ensureWriteFreezeTenant((s) => db.query(s), t);
+        await ensureWriteFreezeTenant(t);
         await db.query(`INSERT INTO entitlement."TenantEntitlement" (tenant_id, capability, granted_source) VALUES ($1,'ats', 'PROVISIONING') ON CONFLICT DO NOTHING`, [t]);
       }
       // TENANT_A gets the package; TENANT_B stays package-less (isolation).
@@ -136,7 +137,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       process.env['AUTH_AUDIENCE'] = AUDIENCE;
       process.env['AUTH_PUBLIC_KEY'] = pem;
 
-      const mod: TestingModule = await Test.createTestingModule({ imports: [AppModule] })
+      const mod: TestingModule = await withAtsOrgContractFake(Test.createTestingModule({ imports: [AppModule] }))
         .overrideProvider(EFFECTIVE_AUTHORIZATION_RESOLVER)
         .useValue(__authzTestResolver).compile();
       app = mod.createNestApplication();
@@ -166,7 +167,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       // A dedicated republish tenant with explicit, WELL-SEPARATED effective_from
       // windows so point-in-time selection cannot pass on insertion order.
       const T = '01900000-0000-7000-8000-0000000000e3';
-      await ensureWriteFreezeTenant((s) => db.query(s), T);
+      await ensureWriteFreezeTenant(T);
       await db.query(`INSERT INTO entitlement."TenantEntitlement" (tenant_id, capability, granted_source) VALUES ($1,'ats', 'PROVISIONING') ON CONFLICT DO NOTHING`, [T]);
 
       // Publish through the APP's OWN PolicyStore — the same singleton the

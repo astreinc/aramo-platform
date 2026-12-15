@@ -27,3 +27,31 @@ export type {
 // AUTH-SIGNIN-1 Amendment A1 — the single-use central sign-in hand-back.
 export { HandbackCodeService, HANDBACK_TTL_MS, sha256Hex } from './lib/handback-code.service.js';
 export type { HandbackIssue, HandbackRedeemed } from './lib/handback-code.service.js';
+// D-7(b) R-2 / R-5 (S4b part 2) — auth-service's sign-in link data (ExternalIdentity, ExternalIdentityIdp,
+// PendingIdentityLink), moved from identity to auth_storage, and the link email-code rules.
+export {
+  SignInLinkRepository,
+  PENDING_LINK_TTL_MS,
+  PENDING_LINK_RETENTION_MS,
+  EMAIL_PROVING_IDPS,
+  hashLinkHandle,
+  type PendingLinkReason,
+  type PendingIdentityRow,
+  type ConsumedPendingIdentity,
+  type AttachPolicy,
+  type AttachWriteOutcome,
+  type RemoveMethodWriteOutcome,
+} from './lib/sign-in-link.repository.js';
+export {
+  LINK_OTP_DIGITS,
+  LINK_OTP_TTL_MS,
+  LINK_OTP_MAX_ATTEMPTS,
+  LINK_OTP_RESEND_GAP_MS,
+  LINK_OTP_MAX_SENDS_PER_DAY,
+  generateLinkOtp,
+  hashLinkOtp,
+  checkLinkOtp,
+  mayResendLinkOtp,
+  type LinkOtpState,
+  type LinkOtpCheck,
+} from './lib/link-otp.js';

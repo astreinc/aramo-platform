@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { ESIGN_PRODUCT_ROLE_KEYS, PLATFORM_ROLE_KEYS, SEED_ROLE_KEYS } from '@aramo/identity-contracts';
 
 import {
   displayFromDescription,
   ROLE_CATALOG_META,
 } from '../lib/role-catalog/role-catalog.view.js';
 import { RoleCatalogService } from '../lib/role-catalog/role-catalog.service.js';
-import { ESIGN_PRODUCT_ROLE_KEYS, PLATFORM_ROLE_KEYS, SEED_ROLE_KEYS } from '../lib/dto/index.js';
 
 // Settings Rebuild Directive 5 — roles-catalog service + metadata.
 

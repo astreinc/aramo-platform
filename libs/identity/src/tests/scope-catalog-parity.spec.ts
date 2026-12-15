@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { SEED_SCOPE_KEYS } from '@aramo/identity-contracts';
 
-import { SEED_SCOPE_KEYS } from '../lib/dto/scope.dto.js';
 import { runIdentitySeed, SEED_IDS } from '../../prisma/seed.js';
 
 // Track 3 / E2 — scope-catalog STRUCTURAL parity (CI guard). Complements

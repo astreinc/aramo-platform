@@ -1,4 +1,3 @@
-import type { TenantService } from '@aramo/identity';
 import {
   buildHostAuthProfileSeedRows,
   type HostAuthProfileDto,
@@ -8,7 +7,9 @@ import {
 import { HostAuthProfileService } from '@aramo/auth-core';
 import { HostBaseResolver } from '@aramo/auth-core';
 
-import { IdentityHostContextAdapter } from '../app/auth/identity-host-context.adapter.js';
+
+import { hostContextFromMocks } from './org-sign-in.test-support.js';
+import type { TenantMock } from './org-sign-in.test-support.js';
 
 // Auth-Decoupling PR-5a (§4.1) — both HostAuthProfileService and HostBaseResolver
 // now depend on the HostContextDirectory port. These fixtures wrap the SAME
@@ -30,11 +31,11 @@ export interface FakeTenant {
 
 // slug → active tenant (null ⇒ no active tenant for that slug). Mirrors
 // TenantService.findActiveBySlug's contract for the classifier's single read.
-export function fakeTenantService(bySlug: Record<string, FakeTenant>): TenantService {
+export function fakeTenantService(bySlug: Record<string, FakeTenant>): TenantMock {
   return {
     findActiveBySlug: async (slug: string): Promise<FakeTenant | null> =>
       bySlug[slug] ?? null,
-  } as unknown as TenantService;
+  } as unknown as TenantMock;
 }
 
 function seedToDto(row: HostAuthProfileSeedRow): HostAuthProfileDto {
@@ -67,10 +68,10 @@ export function fakeStore(opts?: {
 
 // HostBaseResolver whose registry is ACTIVE (seeded from env).
 export function resolverWithRegistry(
-  tenants: TenantService,
+  tenants: TenantMock,
   env?: Record<string, string | undefined>,
 ): HostBaseResolver {
-  const hostContext = new IdentityHostContextAdapter(tenants);
+  const hostContext = hostContextFromMocks(tenants);
   const store = fakeStore({ env }) as never;
   const classifier = new HostAuthProfileService(store, hostContext);
   return new HostBaseResolver(hostContext, classifier);
@@ -78,16 +79,16 @@ export function resolverWithRegistry(
 
 // HostBaseResolver whose registry always MISSES (empty) — i.e. the pre-PR-1
 // legacy path, reached by fall-through. This is the "before" oracle.
-export function resolverLegacy(tenants: TenantService): HostBaseResolver {
-  const hostContext = new IdentityHostContextAdapter(tenants);
+export function resolverLegacy(tenants: TenantMock): HostBaseResolver {
+  const hostContext = hostContextFromMocks(tenants);
   const store = fakeStore({ empty: true }) as never;
   const classifier = new HostAuthProfileService(store, hostContext);
   return new HostBaseResolver(hostContext, classifier);
 }
 
 // HostBaseResolver whose registry always THROWS — proves fail-open fall-through.
-export function resolverFaulting(tenants: TenantService): HostBaseResolver {
-  const hostContext = new IdentityHostContextAdapter(tenants);
+export function resolverFaulting(tenants: TenantMock): HostBaseResolver {
+  const hostContext = hostContextFromMocks(tenants);
   const store = fakeStore({ throws: true }) as never;
   const classifier = new HostAuthProfileService(store, hostContext);
   return new HostBaseResolver(hostContext, classifier);

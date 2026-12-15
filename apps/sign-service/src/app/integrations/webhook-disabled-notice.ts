@@ -1,7 +1,9 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
-import { IdentityRepository } from '@aramo/identity';
+import { ORG_IDENTITY_DIRECTORY, type OrgIdentityDirectory } from '@aramo/org-connections';
 import { MAILER_PORT, type MailerPort } from '@aramo/mailer';
 import type { SignWebhookSubscriptionRow } from '@aramo/sign';
+
+import { tenantOwnerEmail } from '../org-directory/sign-org-directory.js';
 
 // Aramo-Sign-Public-API-Phase-1-Directive-v1_0-LOCKED R-4.6 — when a webhook is switched off
 // after repeated failed deliveries, the organization is told by email: the Sign admin who
@@ -13,7 +15,8 @@ export class SignWebhookDisabledNotice {
   private readonly log = new Logger(SignWebhookDisabledNotice.name);
 
   constructor(
-    private readonly identity: IdentityRepository,
+    // D-7(b) R-3 — the people come from org-service's read contracts (users/by-id, memberships, tenants/by-id).
+    @Inject(ORG_IDENTITY_DIRECTORY) private readonly org: OrgIdentityDirectory,
     @Optional() @Inject(MAILER_PORT) private readonly mailer?: MailerPort,
   ) {}
 
@@ -21,11 +24,11 @@ export class SignWebhookDisabledNotice {
     if (this.mailer === undefined || sub.tenant_id === null) return 0;
     const to = new Set<string>();
     if (sub.created_by !== null) {
-      const user = await this.identity.findUserById(sub.created_by);
-      const member = user === null ? null : await this.identity.findMembership({ user_id: user.id, tenant_id: sub.tenant_id });
+      const user = await this.org.user({ tenant_id: sub.tenant_id, user_id: sub.created_by });
+      const member = user === null ? null : await this.org.membership({ tenant_id: sub.tenant_id, user_id: user.user_id });
       if (user !== null && user.is_active && user.deactivated_at === null && member !== null && member.is_active) to.add(user.email);
     }
-    const owner = await this.identity.findTenantOwner(sub.tenant_id);
+    const owner = await tenantOwnerEmail(this.org, sub.tenant_id);
     if (owner !== null) to.add(owner.email);
     const host = (() => {
       try {

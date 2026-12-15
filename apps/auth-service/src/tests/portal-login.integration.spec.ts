@@ -11,13 +11,12 @@ import cookieParser from 'cookie-parser';
 import request from 'supertest';
 import { decodeJwt } from 'jose';
 import { v7 as uuidv7 } from 'uuid';
+import { Client } from 'pg';
 import {
   ARAMO_POSTGRES_TEST_IMAGE,
   CommonModule,
-  resolveIdentityMigrations,
   resolveAuthStorageMigrations,
 } from '@aramo/common';
-import { IdentityCoreModule, PrismaService as IdentityPrismaService } from '@aramo/identity';
 import { AuthStorageModule } from '@aramo/auth-storage';
 import { PortalIdentityModule } from '@aramo/portal-identity';
 import { MailerModule, MAILER_PORT } from '@aramo/mailer';
@@ -48,11 +47,14 @@ import { PortalIdentityRepositoryAdapter } from '../app/auth/portal-identity-rep
 import { MailerEmailSenderAdapter } from '../app/auth/mailer-email-sender.adapter.js';
 import { PortalDeferredEligibilityAdapter } from '../app/auth/portal-deferred-eligibility.adapter.js';
 
+import { authOrgContractFake } from './support/org-contract-fake.js';
 import { generateTestKeyPair } from './test-keys.js';
 
 // Portal P1 PR-1 — the required HTTP-boot integration. Boots the auth module
-// against Postgres 17 (identity + auth_storage + portal_identity provisioned),
-// with a mock mailer, and drives the passwordless flow end to end.
+// against Postgres 17 (auth_storage + portal_identity provisioned), with a mock
+// mailer, and drives the passwordless flow end to end. D-7(b) R-8 (S7): the
+// organization contracts (ORG_SIGN_IN_DIRECTORY, the resolver) are the shared org
+// contract fake — the portal path reads no organization fact; no identity schema.
 //
 // ATI-SEP-1 T10 WP4 (Addendum A4, GAP-PORTAL-ID-1) — the retired identity index
 // no longer supplies eligibility; ELIGIBILITY_POLICY is the portal-deferred
@@ -63,7 +65,6 @@ import { generateTestKeyPair } from './test-keys.js';
 // sends no mail, and returns the identical neutral response.
 
 const REPO_ROOT = resolve(__dirname, '../../../..');
-const IDENTITY_MIGRATIONS = resolveIdentityMigrations(REPO_ROOT);
 const AUTH_STORAGE_MIGRATIONS = resolveAuthStorageMigrations(REPO_ROOT);
 const PORTAL_IDENTITY_MIGRATION = resolve(
   REPO_ROOT,
@@ -73,9 +74,6 @@ const ELIGIBLE_EMAIL = 'known@example.com';
 const ELIGIBLE_PORTAL_ID = uuidv7();
 const UNKNOWN_EMAIL = 'nobody@example.com';
 
-function splitDdl(sql: string): string[] {
-  return sql.replace(/--[^\n]*$/gm, '').split(/;\s*\n/);
-}
 
 // FIX-PORTAL-SCOPES-1 (D3) — dummy handlers carrying the SAME @RequireScopes a real
 // portal surface class declares, so the REAL RolesGuard (the production 403/pass
@@ -133,33 +131,24 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
     let container: StartedPostgreSqlContainer;
     let app: INestApplication;
     let module: TestingModule;
-    let db: IdentityPrismaService;
+    let db: Client;
+    const orgFake = authOrgContractFake();
     const mailer = { send: vi.fn().mockResolvedValue({ message_id: 'm1' }) };
     let savedEnv: Partial<Record<string, string | undefined>> = {};
 
     beforeAll(async () => {
       container = await new PostgreSqlContainer(ARAMO_POSTGRES_TEST_IMAGE).start();
       const url = container.getConnectionUri();
-      const setup = new IdentityPrismaService(url);
-      await setup.$connect();
-      const migrations = [
-        ...IDENTITY_MIGRATIONS,
-        ...AUTH_STORAGE_MIGRATIONS,
-        PORTAL_IDENTITY_MIGRATION,
-      ];
-      for (const migrationPath of migrations) {
-        for (const stmt of splitDdl(readFileSync(migrationPath, 'utf8'))) {
-          const t = stmt.trim();
-          if (t.length === 0) continue;
-          await setup.$executeRawUnsafe(t);
-        }
+      db = new Client({ connectionString: url });
+      await db.connect();
+      for (const migrationPath of [...AUTH_STORAGE_MIGRATIONS, PORTAL_IDENTITY_MIGRATION]) {
+        await db.query(readFileSync(migrationPath, 'utf8'));
       }
       // Seed eligibility (A4): an EXISTING PortalUser for the eligible email — the
       // only eligibility source while the policy port is portal-deferred.
-      await setup.$executeRawUnsafe(
+      await db.query(
         `INSERT INTO "portal_identity"."PortalUser" (id, email_normalized, cluster_id, updated_at) VALUES ('${ELIGIBLE_PORTAL_ID}', '${ELIGIBLE_EMAIL}', NULL, NOW())`,
       );
-      await setup.$disconnect();
 
       const { privatePem, publicPem } = generateTestKeyPair();
       savedEnv = {
@@ -178,10 +167,10 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       module = await Test.createTestingModule({
         imports: [
           CommonModule,
-          IdentityCoreModule,
           AuthStorageModule,
           PortalIdentityModule,
           MailerModule,
+          ...orgFake.imports,
         ],
         controllers: [PortalAuthController, JwksController],
         providers: [
@@ -212,6 +201,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
           PortalDeferredEligibilityAdapter,
           { provide: EMAIL_SENDER, useClass: MailerEmailSenderAdapter },
           { provide: ELIGIBILITY_POLICY, useClass: PortalDeferredEligibilityAdapter },
+          // D-7(b) R-2 / R-8 — ORG_SIGN_IN_DIRECTORY → the contract fake; SIGN_IN_LINK_STORE → auth_storage.
+          ...orgFake.providers,
         ],
       })
         .overrideProvider(MAILER_PORT)
@@ -221,14 +212,11 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       app = module.createNestApplication();
       app.use(cookieParser());
       await app.init();
-
-      db = new IdentityPrismaService(url);
-      await db.$connect();
     }, 180_000);
 
     afterAll(async () => {
       await app?.close();
-      await db?.$disconnect();
+      await db?.end();
       await container?.stop();
       for (const [k, v] of Object.entries(savedEnv)) {
         if (v === undefined) delete process.env[k];
@@ -237,10 +225,9 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
     });
 
     async function tokenRowCount(email: string): Promise<number> {
-      const rows = await db.$queryRawUnsafe<{ n: bigint }[]>(
-        `SELECT COUNT(*)::int AS n FROM "portal_identity"."PortalLoginToken" WHERE email_normalized = $1`,
-        email,
-      );
+      const rows = (
+        await db.query<{ n: number }>(`SELECT COUNT(*)::int AS n FROM "portal_identity"."PortalLoginToken" WHERE email_normalized = $1`, [email])
+      ).rows;
       return Number(rows[0]?.n ?? 0);
     }
 
@@ -254,12 +241,12 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       expect(res.body).toEqual({ message: NEUTRAL });
       expect(await tokenRowCount(ELIGIBLE_EMAIL)).toBe(1);
       expect(mailer.send).toHaveBeenCalledTimes(1);
-      expect(mailer.send.mock.calls[0][0].to).toBe(ELIGIBLE_EMAIL);
+      expect(mailer.send.mock.calls[0]![0].to).toBe(ELIGIBLE_EMAIL);
     });
 
     it('consume the emailed token → 302, session cookies set, existing PortalUser found, portal JWT correct', async () => {
       // Extract the raw token from the mail the previous test captured.
-      const sent = mailer.send.mock.calls[0][0] as { text: string };
+      const sent = mailer.send.mock.calls[0]![0] as { text: string };
       const raw = /token=([^&\s"]+)/.exec(sent.text)?.[1];
       expect(raw).toBeTruthy();
 
@@ -275,23 +262,22 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
 
       // The existing PortalUser was found (no new mint); A4 — no cluster is
       // resolved, so cluster_id stays as it was (null).
-      const users = await db.$queryRawUnsafe<{ id: string; cluster_id: string | null }[]>(
-        `SELECT id, cluster_id FROM "portal_identity"."PortalUser" WHERE email_normalized = $1`,
-        ELIGIBLE_EMAIL,
-      );
+      const users = (
+        await db.query<{ id: string; cluster_id: string | null }>(`SELECT id, cluster_id FROM "portal_identity"."PortalUser" WHERE email_normalized = $1`, [ELIGIBLE_EMAIL])
+      ).rows;
       expect(users).toHaveLength(1);
-      expect(users[0].id).toBe(ELIGIBLE_PORTAL_ID);
-      expect(users[0].cluster_id).toBeNull();
+      expect(users[0]!.id).toBe(ELIGIBLE_PORTAL_ID);
+      expect(users[0]!.cluster_id).toBeNull();
 
       // The access JWT is a portal token whose sub is the PortalUser id.
       const jwt = /aramo_access_token_portal=([^;]+)/.exec(access!)?.[1];
       const claims = decodeJwt(decodeURIComponent(jwt!));
       expect(claims.consumer_type).toBe('portal');
-      expect(claims.sub).toBe(users[0].id);
+      expect(claims.sub).toBe(users[0]!.id);
     });
 
     it('a second consume of the same token → 302 with NO cookies (replay neutral-fails)', async () => {
-      const sent = mailer.send.mock.calls[0][0] as { text: string };
+      const sent = mailer.send.mock.calls[0]![0] as { text: string };
       const raw = /token=([^&\s"]+)/.exec(sent.text)?.[1];
       const res = await request(app.getHttpServer()).get(
         `/auth/portal/consume?token=${raw}`,
@@ -317,12 +303,10 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       const INERT_EMAIL = 'inert@example.com';
       const portalId = uuidv7();
       const inertCluster = uuidv7();
-      await db.$executeRawUnsafe(
+      await db.query(
         `INSERT INTO "portal_identity"."PortalUser" (id, email_normalized, cluster_id, updated_at)
          VALUES ($1, $2, $3, NOW())`,
-        portalId,
-        INERT_EMAIL,
-        inertCluster,
+        [portalId, INERT_EMAIL, inertCluster],
       );
 
       mailer.send.mockClear();
@@ -336,10 +320,9 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       );
       expect(res.status).toBe(302);
 
-      const after = await db.$queryRawUnsafe<{ id: string; cluster_id: string | null }[]>(
-        `SELECT id, cluster_id FROM "portal_identity"."PortalUser" WHERE email_normalized = $1`,
-        INERT_EMAIL,
-      );
+      const after = (
+        await db.query<{ id: string; cluster_id: string | null }>(`SELECT id, cluster_id FROM "portal_identity"."PortalUser" WHERE email_normalized = $1`, [INERT_EMAIL])
+      ).rows;
       expect(after).toHaveLength(1);
       expect(after[0]!.id).toBe(portalId);
       expect(after[0]!.cluster_id).toBe(inertCluster);

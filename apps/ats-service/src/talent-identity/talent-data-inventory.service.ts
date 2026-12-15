@@ -1,7 +1,9 @@
+import { OrgSignRetentionDirectoryHttpClient } from '@aramo/org-connections';
+
 import { SignTalentErasureClient } from '../sign/sign-talent-erasure.client.js';
 
 import type { SignErasurePort } from './sign-erasure.port.js';
-import { TalentErasureService, type PgExec, type ErasureScope } from './talent-erasure.service.js';
+import { TalentErasureService, type PgExec, type ErasureScope, type TenantLegalHoldReader } from './talent-erasure.service.js';
 
 // TR-15 B2 (DDR §6 — D5, the DSAR assembly) — read-only per-talent data
 // inventory. NO HTTP surface; admin CLI only. Assembles, in one JSON, the raw
@@ -36,8 +38,12 @@ export class TalentDataInventoryService {
   // holdings are counted by Sign through its contract (Domain Isolation V1).
   private readonly erasure: TalentErasureService;
 
-  constructor(sign: SignErasurePort = new SignTalentErasureClient()) {
-    this.erasure = new TalentErasureService(sign);
+  constructor(
+    sign: SignErasurePort = new SignTalentErasureClient(),
+    // D-7(b) + PO ruling 2026-12-15 — the tenant legal hold is read from org-service (signed, caller ats).
+    legalHolds: TenantLegalHoldReader = new OrgSignRetentionDirectoryHttpClient({ caller: 'ats' }),
+  ) {
+    this.erasure = new TalentErasureService(sign, legalHolds);
   }
 
   async assemble(pg: PgExec, tenantId: string, recordId: string): Promise<TalentDataInventory> {

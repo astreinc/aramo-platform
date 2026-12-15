@@ -1,7 +1,7 @@
 // HYG-3 — orphan-scope guard.
 //
 // Every scope in the seeded catalog (SEED_SCOPE_KEYS + PLATFORM_SCOPE_KEYS in
-// libs/identity/src/lib/dto/scope.dto.ts) must fall into exactly one MACHINE-
+// libs/identity-contracts/src/lib/dto/scope.dto.ts) must fall into exactly one MACHINE-
 // classified state:
 //   ENFORCED             — appears in a literal @RequireScopes('scope') guard.
 //   DYNAMICALLY_ENFORCED — enforced via a computed `${...}` scope expression
@@ -28,7 +28,7 @@ import { join, resolve } from 'node:path';
 
 const HERE = __dirname;
 const REPO_ROOT = resolve(HERE, '..', '..');
-const SCOPE_DTO = join(REPO_ROOT, 'libs', 'identity', 'src', 'lib', 'dto', 'scope.dto.ts');
+const SCOPE_DTO = join(REPO_ROOT, 'libs', 'identity-contracts', 'src', 'lib', 'dto', 'scope.dto.ts');
 
 export type ScopeClass =
   | 'DYNAMICALLY_ENFORCED'

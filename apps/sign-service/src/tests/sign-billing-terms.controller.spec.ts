@@ -1,5 +1,4 @@
 import type { AuthContextType } from '@aramo/auth';
-import type { IdentityRepository } from '@aramo/identity';
 import { BillingRefusedError, SeatChangeRefusedError, type SeatBillingService, StripeBillingProvider, type SubscriptionLifecycleService } from '@aramo/subscription';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -7,6 +6,8 @@ import { EsignBillingReconcileWorker } from '../app/billing/esign-billing-reconc
 import { EsignBillingController, billingHttpError } from '../app/billing/esign-billing.controller.js';
 import type { EsignOwnerActivationService } from '../app/billing/esign-owner-activation.service.js';
 import type { SenderContextService } from '../app/sender/sender-context.service.js';
+
+import { orgDirectoryFrom } from './helpers/org-directory-from.js';
 
 // Aramo Sign Monthly and Annual-Commitment Pricing Directive v1.0 (LOCKED 2026-11-15) §3.3, §3.5, §3.6 — the
 // sign-service billing surface: checkout takes an optional `term` (validated; passed to the lifecycle; a term
@@ -34,14 +35,14 @@ function setup(o: { roleKeys?: string[]; seatState?: unknown; priceUnit?: 'ACCOU
     findMembership: vi.fn(async () => ({ id: 'm-1', is_active: true })),
     findRoleKeysForMembership: vi.fn(async () => o.roleKeys ?? ['tenant_owner']),
     countSignSeats: vi.fn(async () => o.used ?? 3),
-  } as unknown as IdentityRepository;
+  } as never;
   const seats = {
     seatState: vi.fn(async () => (o.seatState === undefined ? { price_unit: 'SEAT', purchased: 5, pending_purchased: null, changeable: true } : o.seatState)),
     changeSeats: vi.fn(async (i: { seats: number; used: number }) => ({ purchased: i.seats, used: i.used, pending_purchased: null, effective: 'NOW' })),
     ...o.seats,
   } as unknown as SeatBillingService;
   const owners = { activate: vi.fn() } as unknown as EsignOwnerActivationService;
-  const controller = new EsignBillingController(lifecycle, new StripeBillingProvider(), owners, ctx, identity, undefined, undefined, undefined, undefined, undefined, undefined, seats);
+  const controller = new EsignBillingController(lifecycle, new StripeBillingProvider(), owners, ctx, orgDirectoryFrom(undefined, identity) as never, undefined, undefined, undefined, undefined, undefined, seats);
   return { controller, lifecycle, identity, seats };
 }
 

@@ -24,7 +24,7 @@ import {
 
 // Phase 3 Amendment A2-1 (LOCKED) — the aramo-org-s2s-v2 scheme: the caller is signed and named in a
 // header, one key per caller, each route lists its callers.
-const KEYS: Record<OrgS2sCaller, string> = { sign: 'k-sign', ats: 'k-ats', documents: 'k-documents', org: 'k-org' };
+const KEYS: Record<OrgS2sCaller, string> = { sign: 'k-sign', ats: 'k-ats', documents: 'k-documents', auth: 'k-auth', platform: 'k-platform', org: 'k-org' };
 const NOW = 1_800_000_000;
 const URL_ = 'http://ats-service:3000/internal/ats/settings/audit-financials?tenant_id=t1';
 
@@ -137,10 +137,99 @@ describe('the route caller lists', () => {
       '/internal/org/microsoft/token': ['sign'],
       '/internal/org/microsoft/connection': ['sign'],
       '/internal/org/users/display-name': ['ats', 'sign'],
-      '/internal/org/tenants/status': ['documents'],
-      '/internal/org/audit-events': ['documents'],
+      '/internal/org/tenants/status': ['documents', 'ats'],
+      // D-7(b) R-4 — ats joins the audit route (its own allowlist of event types).
+      '/internal/org/audit-events': ['documents', 'ats', 'auth', 'sign'],
       '/internal/org/tenants/branding': ['ats', 'sign', 'documents'],
       '/internal/ats/settings/audit-financials': ['org'],
+      '/internal/org/authorization/effective': ['ats', 'auth', 'documents', 'platform', 'sign'],
+      // D-7(b) (LOCKED) R-3 — the read contracts.
+      '/internal/org/users/by-id': ['ats', 'sign'],
+      '/internal/org/users/batch': ['ats', 'sign'],
+      '/internal/org/users/by-email': ['sign'],
+      '/internal/org/users/verified-by-email': ['sign'],
+      '/internal/org/tenants/by-id': ['ats', 'sign'],
+      '/internal/org/tenants/by-slug': ['ats'],
+      '/internal/org/memberships': ['ats', 'sign', 'documents'],
+      '/internal/org/tenants/users': ['ats', 'sign'],
+      '/internal/org/tenants/seats': ['sign'],
+      '/internal/org/tenants/idp-policy': ['sign'],
+      // PO ruling 2026-12-15 — the Sign API token plan check.
+      '/internal/org/tenants/capabilities': ['sign'],
+      '/internal/org/visibility': ['ats'],
+      '/internal/org/teams': ['ats'],
+      '/internal/org/me': ['ats'],
+      '/internal/org/account-holders': ['platform'],
+      // D-7(b) (LOCKED) R-4 — the command contracts (S3a).
+      '/internal/org/roles/replace': ['sign', 'platform'],
+      '/internal/org/sign-custom-roles': ['sign'],
+      '/internal/org/sign-custom-roles/members': ['sign'],
+      '/internal/org/sign-custom-roles/create': ['sign'],
+      '/internal/org/sign-custom-roles/update': ['sign'],
+      '/internal/org/sign-custom-roles/delete': ['sign'],
+      '/internal/org/sign-custom-roles/assign': ['sign'],
+      '/internal/org/sign-custom-roles/unassign': ['sign'],
+      '/internal/org/tenants/billing-region/lock': ['sign'],
+      // D-7(b) (LOCKED) R-2 — the sign-in contracts (S4).
+      '/internal/org/sign-in/users/by-id': ['auth'],
+      '/internal/org/sign-in/users/by-email': ['auth'],
+      '/internal/org/sign-in/tenants': ['auth'],
+      '/internal/org/sign-in/mint': ['auth'],
+      '/internal/org/sign-in/host': ['auth'],
+      '/internal/org/sign-in/idp-policy': ['auth'],
+      '/internal/org/sign-in/link-attach-policy': ['auth'],
+      '/internal/org/invitations/activate-accepted': ['auth'],
+      '/internal/org/tenants/status/transition': ['auth'],
+      // D-7(b) D-8 + PO ruling H1 — the privacy-request contracts.
+      '/internal/org/privacy-requests/create': ['sign', 'platform'],
+      '/internal/org/privacy-requests/transition': ['sign', 'platform'],
+      '/internal/org/privacy-requests/event': ['sign', 'platform'],
+      '/internal/org/privacy-requests/assign': ['platform'],
+      '/internal/org/privacy-requests/find': ['sign', 'platform'],
+      '/internal/org/privacy-requests/list': ['sign', 'platform'],
+      '/internal/org/privacy-requests/events': ['platform'],
+      '/internal/org/privacy-requests/execution-attempts': ['sign', 'platform'],
+      '/internal/org/privacy-requests/contact': ['platform'],
+      '/internal/org/privacy-requests/availability': ['sign', 'platform'],
+      '/internal/org/privacy-requests/email-proofs/count': ['sign'],
+      '/internal/org/privacy-requests/email-proofs/issue': ['sign'],
+      '/internal/org/privacy-requests/email-proofs/consume': ['sign'],
+      '/internal/org/privacy-requests/subject': ['sign', 'platform'],
+      '/internal/org/privacy-requests/dependencies': ['sign', 'platform'],
+      '/internal/org/privacy-requests/close-tenant': ['sign'],
+      '/internal/org/privacy-requests/retire-account': ['sign'],
+      // D-7(b) (LOCKED) R-6 — Sign's batch-job reads (S5).
+      '/internal/org/tenants/legal-holds': ['sign', 'ats'],
+      '/internal/org/users/lifecycle': ['sign'],
+      // D-7(b) (LOCKED) R-4 + D-7 (a) — the operator console's commands (S3b; PO ruling H2 for the CCP pair).
+      '/internal/org/commercial/role-change/apply': ['platform'],
+      '/internal/org/commercial/platform-owner-bootstrap': ['platform'],
+      '/internal/org/tenants/provision': ['platform'],
+      '/internal/org/tenants/deactivate': ['platform'],
+      '/internal/org/tenants/lifecycle': ['platform'],
+      '/internal/org/tenants/subdomain': ['platform'],
+      '/internal/org/tenants/owner-invite-recorded': ['platform'],
+      '/internal/org/users/create': ['platform'],
+      '/internal/org/invitations/reject-cross-tenant': ['platform'],
+      '/internal/org/domain-claims/release': ['platform'],
+      '/internal/org/domain-claims/promote': ['platform'],
+      '/internal/org/domain-claims/exception/grant': ['platform'],
+      '/internal/org/domain-claims/exception/revoke': ['platform'],
+      // D-7(b) (LOCKED) R-3 + D-7 (a) — the operator console's reads (PU-DV-1: a platform-only route family).
+      '/internal/org/platform/me': ['platform'],
+      '/internal/org/platform/tenants': ['platform'],
+      '/internal/org/platform/dashboard': ['platform'],
+      '/internal/org/platform/tenants/detail': ['platform'],
+      '/internal/org/platform/tenants/audit': ['platform'],
+      '/internal/org/platform/tenants/domain': ['platform'],
+      '/internal/org/platform/tenants/owner-invite': ['platform'],
+      '/internal/org/platform/tenants/batch': ['platform'],
+      '/internal/org/platform/users/batch': ['platform'],
+      '/internal/org/platform/operators': ['platform'],
+      '/internal/org/platform/provision-precheck': ['platform'],
+      '/internal/org/platform/invite-precheck': ['platform'],
+      '/internal/org/platform/personal/review-evidence': ['platform'],
+      '/internal/org/platform/personal/invites/issue': ['platform'],
     });
     expect(orgS2sRouteCallers(ORG_MICROSOFT_CONNECTION_PATH)).toEqual(['sign']);
   });
@@ -153,14 +242,14 @@ describe('the route caller lists', () => {
 
 describe('the keys (one per direction) and the boot check', () => {
   it('names one env var per caller', () => {
-    expect(ORG_S2S_KEY_ENV).toEqual({ sign: 'ORG_S2S_KEY_SIGN', ats: 'ORG_S2S_KEY_ATS', documents: 'ORG_S2S_KEY_DOCUMENTS', org: 'ORG_TO_ATS_S2S_KEY' });
+    expect(ORG_S2S_KEY_ENV).toEqual({ sign: 'ORG_S2S_KEY_SIGN', ats: 'ORG_S2S_KEY_ATS', documents: 'ORG_S2S_KEY_DOCUMENTS', auth: 'ORG_S2S_KEY_AUTH', platform: 'ORG_S2S_KEY_PLATFORM', org: 'ORG_TO_ATS_S2S_KEY' });
     expect(orgS2sKey('sign', { ORG_S2S_KEY_SIGN: 'x' })).toBe('x');
     expect(orgS2sKey('sign', { ORG_S2S_KEY_SIGN: '' })).toBeUndefined();
     expect(orgS2sKey('sign', { ORG_S2S_SIGNING_SECRET: 'x' })).toBeUndefined();
   });
 
   it('each service fails to boot when one of its keys is missing (and needs only its own)', () => {
-    const all = { ORG_S2S_KEY_SIGN: 'a', ORG_S2S_KEY_ATS: 'b', ORG_S2S_KEY_DOCUMENTS: 'c', ORG_TO_ATS_S2S_KEY: 'd' };
+    const all = { ORG_S2S_KEY_SIGN: 'a', ORG_S2S_KEY_ATS: 'b', ORG_S2S_KEY_DOCUMENTS: 'c', ORG_S2S_KEY_AUTH: 'e', ORG_S2S_KEY_PLATFORM: 'f', ORG_TO_ATS_S2S_KEY: 'd' };
     expect(() => assertOrgS2sKeys('org-service', all)).not.toThrow();
     expect(() => assertOrgS2sKeys('org-service', { ...all, ORG_S2S_KEY_DOCUMENTS: '' })).toThrow(/org-service refuses to start: .*ORG_S2S_KEY_DOCUMENTS/);
     expect(() => assertOrgS2sKeys('sign-service', { ORG_S2S_KEY_SIGN: 'a' })).not.toThrow();
@@ -170,6 +259,13 @@ describe('the keys (one per direction) and the boot check', () => {
     expect(missingOrgS2sKeys('ats-service', { ORG_S2S_KEY_ATS: 'b' })).toEqual(['ORG_TO_ATS_S2S_KEY']);
     expect(() => assertOrgS2sKeys('documents-service', { ORG_S2S_KEY_DOCUMENTS: 'c' })).not.toThrow();
     expect(() => assertOrgS2sKeys('documents-service', { ORG_S2S_KEY_SIGN: 'a' })).toThrow(/ORG_S2S_KEY_DOCUMENTS/);
+    // D-7(b) (LOCKED) S1 — the two new callers of the effective-authorization route.
+    expect(() => assertOrgS2sKeys('org-service', { ...all, ORG_S2S_KEY_AUTH: '' })).toThrow(/org-service refuses to start: .*ORG_S2S_KEY_AUTH/);
+    expect(() => assertOrgS2sKeys('org-service', { ...all, ORG_S2S_KEY_PLATFORM: '' })).toThrow(/org-service refuses to start: .*ORG_S2S_KEY_PLATFORM/);
+    expect(() => assertOrgS2sKeys('auth-service', { ORG_S2S_KEY_AUTH: 'e' })).not.toThrow();
+    expect(() => assertOrgS2sKeys('auth-service', { ORG_S2S_KEY_SIGN: 'a' })).toThrow(/auth-service refuses to start: .*ORG_S2S_KEY_AUTH/);
+    expect(() => assertOrgS2sKeys('platform-admin', { ORG_S2S_KEY_PLATFORM: 'f' })).not.toThrow();
+    expect(() => assertOrgS2sKeys('platform-admin', {})).toThrow(/platform-admin refuses to start: .*ORG_S2S_KEY_PLATFORM/);
   });
 
   it('the boot error names the keys, never a value', () => {

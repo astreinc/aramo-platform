@@ -1,7 +1,8 @@
 import type { Request } from 'express';
 import { AramoError } from '@aramo/common';
 import { signEsignServiceRequest, signTemplateBodyDigest } from '@aramo/documents-contracts';
-import { SIGNUP_SMS_PATH, phoneHash } from '@aramo/sign';
+import { SIGNUP_SMS_PATH } from '@aramo/identity-contracts';
+import { phoneHash } from '@aramo/sign';
 import { VERIFICATION_CODE_SMS_TEXT, verificationCodeSmsText } from '@aramo/sign-client';
 import { describe, expect, it, vi } from 'vitest';
 

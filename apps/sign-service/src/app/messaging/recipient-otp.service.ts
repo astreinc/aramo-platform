@@ -11,8 +11,9 @@ import {
   checkPersonalOtp,
   generatePersonalOtp,
   hashPersonalOtp,
+  maskPhone,
   mayResendPersonalOtp,
-} from '@aramo/identity';
+} from '@aramo/identity-contracts';
 import {
   EMAIL_OTP_METHOD,
   OTP_MAX_LOCKED_CHALLENGES,
@@ -24,7 +25,6 @@ import {
   SMS_OTP_METHOD,
   SignMessagingRepository,
   maskOtpEmail,
-  maskPhone,
   phoneHash,
   type LedgerAppend,
   type RecipientOtpMethod,

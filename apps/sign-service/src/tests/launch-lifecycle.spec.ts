@@ -1,12 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { MailerPort } from '@aramo/mailer';
 import type { DocumentSourceProviderPort, EnvelopeNotificationService, EsignRepository, EsignService, SessionContext } from '@aramo/sign';
-import type { IdentityRepository } from '@aramo/identity';
 
 import { MailerSigningNotificationAdapter, renderSigningNotification } from '../app/mailer-signing-notification.adapter.js';
 import { EsignExpiryWorker } from '../app/esign-expiry.worker.js';
 import { IdentitySenderDirectoryAdapter } from '../app/identity-sender-directory.adapter.js';
 import { EsignSignerController } from '../app/esign-http.controller.js';
+
+import { orgDirectoryFrom } from './helpers/org-directory-from.js';
 
 // Aramo Sign launch — sign-service side of product completeness: email content
 // (escaped, per kind/audience, links only http(s)), the expiry worker, the
@@ -72,14 +73,14 @@ describe('IdentitySenderDirectoryAdapter', () => {
     ({
       findMembership: vi.fn(async () => (opts.member ? { id: 'm' } : null)),
       findUserById: vi.fn(async () => ({ id: 'u', email: 'sam@acme.test', display_name: 'Sam', is_active: opts.active })),
-    }) as unknown as IdentityRepository;
+    }) as never;
 
   it('returns the contact of an active member of the envelope tenant', async () => {
-    expect(await new IdentitySenderDirectoryAdapter(identity({ member: true, active: true })).findSender('t1', 'u')).toEqual({ email: 'sam@acme.test', name: 'Sam' });
+    expect(await new IdentitySenderDirectoryAdapter(orgDirectoryFrom(undefined, identity({ member: true, active: true })) as never).findSender('t1', 'u')).toEqual({ email: 'sam@acme.test', name: 'Sam' });
   });
   it('never returns a contact across tenants, or for an inactive user', async () => {
-    expect(await new IdentitySenderDirectoryAdapter(identity({ member: false, active: true })).findSender('t2', 'u')).toBeNull();
-    expect(await new IdentitySenderDirectoryAdapter(identity({ member: true, active: false })).findSender('t1', 'u')).toBeNull();
+    expect(await new IdentitySenderDirectoryAdapter(orgDirectoryFrom(undefined, identity({ member: false, active: true })) as never).findSender('t2', 'u')).toBeNull();
+    expect(await new IdentitySenderDirectoryAdapter(orgDirectoryFrom(undefined, identity({ member: true, active: false })) as never).findSender('t1', 'u')).toBeNull();
   });
 });
 

@@ -402,6 +402,9 @@ describe('ErrorCode catalog parity (TS tuple ↔ openapi/common.yaml)', () => {
       'DOCUMENTS_SERVICE_UNAVAILABLE',
       // Documents Amendment A3 (LOCKED) A3-5 — the ATS privacy read API is unavailable (503).
       'ATS_SERVICE_UNAVAILABLE',
+      // D-7(b) (LOCKED) R-2 / R-5, PO ruling H1 — auth-service's sign-in link contracts are unavailable (503).
+      'AUTH_SERVICE_UNAVAILABLE',
+      'SIGN_SERVICE_UNAVAILABLE',
     ]);
   });
 });

@@ -9,9 +9,11 @@ import { IdentityInterviewerValidator } from '../interviews/interviewer-validato
 
 function makeIdentity(activeIds: readonly string[]) {
   return {
-    listAssignableTenantUsers: vi.fn(async () =>
-      activeIds.map((id) => ({ user_id: id, display_name: null })),
-    ),
+    tenantUsers: vi.fn(async ({ tenant_id }: { tenant_id: string }) => ({
+      tenant_id,
+      items: activeIds.map((id) => ({ user_id: id, tenant_id, is_active: true, display_name: null, role_keys: [] })),
+      next_cursor: null,
+    })),
   };
 }
 
@@ -48,6 +50,6 @@ describe('IdentityInterviewerValidator', () => {
       interviewer_user_ids: [],
       requestId: 'r',
     });
-    expect(identity.listAssignableTenantUsers).not.toHaveBeenCalled();
+    expect(identity.tenantUsers).not.toHaveBeenCalled();
   });
 });

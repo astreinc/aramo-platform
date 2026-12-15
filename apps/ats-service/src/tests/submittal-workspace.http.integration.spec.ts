@@ -17,6 +17,7 @@ import { AppModule } from '../app.module.js';
 
 import { seedLivePipelineEpisode } from './sw1-live-pipeline.fixture.js';
 import { ConfigurableTestResolver } from './support/test-auth-harness.js';
+import { withAtsOrgContractFake } from './support/org-contract-fake.js';
 
 // SW-7 §22 — GET /v1/submittals/:id/workspace FULL-STACK HTTP regression. Boots the
 // REAL AppModule (real JwtAuthGuard + RolesGuard + EntitlementGuard('ats') +
@@ -133,7 +134,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       process.env['AUTH_AUDIENCE'] = AUDIENCE;
       process.env['AUTH_PUBLIC_KEY'] = publicPem;
 
-      module = await Test.createTestingModule({ imports: [AppModule] })
+      module = await withAtsOrgContractFake(Test.createTestingModule({ imports: [AppModule] }))
         .overrideProvider(EFFECTIVE_AUTHORIZATION_RESOLVER).useValue(__resolver).compile();
       app = module.createNestApplication();
       app.use(cookieParser());

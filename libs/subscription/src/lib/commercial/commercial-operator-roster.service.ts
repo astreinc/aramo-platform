@@ -7,6 +7,7 @@ import { COMMERCIAL_ACTIONS, COMMERCIAL_ROLE_CHANGE_ROLE_KEYS, resolveRequiredCh
 import { CommercialOperatorRepository, type LiveOperator } from './commercial-operator.repository.js';
 import type { CommercialPolicyContent } from './commercial-policy.js';
 import { CommercialPolicyRepository } from './commercial-policy.repository.js';
+import { requirePlatformRoles } from './commercial-org-directory.port.js';
 import { PLATFORM_OWNER_ROLE_KEY, effectivePlatformOwners } from './commercial-role-change.js';
 
 // CCP-B5 (handoff §5.8 Platform admins › commercial roles, §3.2 bootstrap gate, §3.3 last
@@ -135,15 +136,9 @@ export class CommercialOperatorRosterService {
     const policy = await this.policies.getActivePolicy();
     const roster: LiveOperator[] = await this.operators.readRoster(this.prisma, platform_tenant_id);
     const ids = roster.map((r) => r.user_id);
-    const users =
-      ids.length === 0
-        ? []
-        : await this.prisma.$queryRawUnsafe<Array<{ id: string; email: string; display_name: string | null }>>(
-            `SELECT id::text AS id, email, display_name FROM identity."User" WHERE id = ANY($1::uuid[])`,
-            ids,
-          );
-    const byId = new Map(users.map((u) => [u.id, u]));
-    const owners = await effectivePlatformOwners(this.prisma, platform_tenant_id);
+    // D-7(b) — the operators' names are org-service's (COMMERCIAL_ORG_DIRECTORY).
+    const byId = ids.length === 0 ? new Map<string, { email: string; display_name: string | null }>() : await this.operators.orgDirectory().users(ids);
+    const owners = await effectivePlatformOwners(requirePlatformRoles(this.operators.orgDirectory()), this.prisma, platform_tenant_id);
     const pending = await this.prisma.commercialChangeRequest.findMany({
       where: { action_type: { in: ['ROLE_GRANT', 'ROLE_REVOKE'] }, state: { in: ['DRAFT', 'PENDING_APPROVAL'] } },
       orderBy: [{ created_at: 'desc' }, { id: 'desc' }],

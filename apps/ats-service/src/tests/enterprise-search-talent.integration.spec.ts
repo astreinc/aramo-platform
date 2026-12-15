@@ -69,7 +69,7 @@ function authority(tenant_id: string, site_id?: string): SearchAuthorityContext 
     site_id,
     scopes: ['talent:search'],
     visibility: {
-      actor_user_id: 'u-1',
+      tenant_id: TENANT_A, actor_user_id: 'u-1',
       see_all_company: true,
       see_all_requisition: true,
       visible_client_ids: null,

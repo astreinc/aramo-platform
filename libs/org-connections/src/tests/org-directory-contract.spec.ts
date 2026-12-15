@@ -16,6 +16,8 @@ import {
   isOrgTenantStatusV1,
   isOrgUserDisplayNameV1,
   orgAuditEventRequestProblem,
+  ORG_AUDIT_EVENT_ALLOWLIST_VERSION,
+  ORG_AUDIT_EVENT_TYPES_BY_CALLER_V1,
   orgS2sBodyDigest,
   verifyOrgServiceRequest,
   type OrgAuditEventRequestV1,
@@ -33,7 +35,7 @@ const EVENT: OrgAuditEventRequestV1 = {
   tenant_id: T,
   actor_type: 'user',
   actor_id: U,
-  event_type: 'identity.document_template.approved',
+  event_type: 'identity.document_template.adopted',
   subject_id: S,
   event_payload: {},
 };
@@ -89,16 +91,48 @@ describe('A3-9 — org directory contract', () => {
     expect(isOrgAuditEventResponseV1({ id: 1 })).toBe(false);
   });
 
+  it('D-7(b) R-4 — the per-caller allowlist (version 3): each caller only its own event types; a caller with no list nothing', () => {
+    expect(ORG_AUDIT_EVENT_ALLOWLIST_VERSION).toBe(4);
+    expect(orgAuditEventRequestProblem({ ...EVENT, event_type: 'identity.contact.restored' }, 'ats')).toBeNull();
+    expect(orgAuditEventRequestProblem({ ...EVENT, event_type: 'identity.team.client_ownership.removed' }, 'ats')).toBeNull();
+    expect(orgAuditEventRequestProblem(EVENT, 'ats')).toBe('event_type');
+    expect(orgAuditEventRequestProblem({ ...EVENT, event_type: 'identity.contact.deleted' }, 'documents')).toBe('event_type');
+    expect(orgAuditEventRequestProblem(EVENT, 'sign')).toBe('event_type');
+    expect(ORG_AUDIT_EVENT_TYPES_BY_CALLER_V1.documents?.every((t) => t.startsWith(ORG_AUDIT_EVENT_TYPE_PREFIX))).toBe(true);
+  });
+
   it('the audit-event shape check accepts only an organization-visible template event of a tenant', () => {
-    expect(orgAuditEventRequestProblem(EVENT)).toBeNull();
-    expect(orgAuditEventRequestProblem({ ...EVENT, actor_type: 'system', actor_id: null })).toBeNull();
-    expect(orgAuditEventRequestProblem(null)).toBe('body');
-    expect(orgAuditEventRequestProblem({ ...EVENT, tenant_id: null })).toBe('tenant_id');
-    expect(orgAuditEventRequestProblem({ ...EVENT, actor_type: 'platform' })).toBe('actor_type');
-    expect(orgAuditEventRequestProblem({ ...EVENT, actor_id: 'u' })).toBe('actor_id');
-    expect(orgAuditEventRequestProblem({ ...EVENT, event_type: 'identity.document_type.created' })).toBe('event_type');
-    expect(orgAuditEventRequestProblem({ ...EVENT, event_type: 'identity.tenant.suspended' })).toBe('event_type');
-    expect(orgAuditEventRequestProblem({ ...EVENT, subject_id: 'x' })).toBe('subject_id');
-    expect(orgAuditEventRequestProblem({ ...EVENT, event_payload: null })).toBe('event_payload');
+    expect(orgAuditEventRequestProblem(EVENT, 'documents')).toBeNull();
+    expect(orgAuditEventRequestProblem({ ...EVENT, actor_type: 'system', actor_id: null }, 'documents')).toBeNull();
+    expect(orgAuditEventRequestProblem(null, 'documents')).toBe('body');
+    expect(orgAuditEventRequestProblem({ ...EVENT, tenant_id: null }, 'documents')).toBe('tenant_id');
+    expect(orgAuditEventRequestProblem({ ...EVENT, actor_type: 'platform' }, 'documents')).toBe('actor_type');
+    expect(orgAuditEventRequestProblem({ ...EVENT, actor_id: 'u' }, 'documents')).toBe('actor_id');
+    expect(orgAuditEventRequestProblem({ ...EVENT, event_type: 'identity.document_type.created' }, 'documents')).toBe('event_type');
+    expect(orgAuditEventRequestProblem({ ...EVENT, event_type: 'identity.tenant.suspended' }, 'documents')).toBe('event_type');
+    expect(orgAuditEventRequestProblem({ ...EVENT, subject_id: 'x' }, 'documents')).toBe('subject_id');
+    expect(orgAuditEventRequestProblem({ ...EVENT, event_payload: null }, 'documents')).toBe('event_payload');
+  });
+
+  it('D-7(b) S4 (version 2) — auth records its session events per tenant and its link event globally; nobody else records a global event', () => {
+    const session = { ...EVENT, event_type: 'identity.session.issued' };
+    expect(orgAuditEventRequestProblem(session, 'auth')).toBeNull();
+    // The ledger maps session events to a tenant: never global.
+    expect(orgAuditEventRequestProblem({ ...session, tenant_id: null }, 'auth')).toBe('tenant_id');
+    expect(orgAuditEventRequestProblem({ ...EVENT, event_type: 'identity.external_identity.linked', tenant_id: null }, 'auth')).toBeNull();
+    expect(orgAuditEventRequestProblem(EVENT, 'auth')).toBe('event_type');
+    expect(orgAuditEventRequestProblem({ ...EVENT, event_type: 'identity.contact.deleted', tenant_id: null }, 'ats')).toBe('tenant_id');
+    expect(orgAuditEventRequestProblem({ ...EVENT, event_type: 'identity.external_identity.linked', tenant_id: null }, 'documents')).toBe('event_type');
+    expect(orgAuditEventRequestProblem({ ...session, tenant_id: 'not-a-uuid' }, 'auth')).toBe('tenant_id');
+  });
+
+  it('D-7(b) S4b (version 3) — sign records the Personal risk events, per tenant only; no other caller may', () => {
+    const risk = { ...EVENT, event_type: 'identity.personal.risk.restricted' };
+    expect(orgAuditEventRequestProblem(risk, 'sign')).toBeNull();
+    expect(orgAuditEventRequestProblem({ ...risk, event_type: 'identity.personal.risk.send_location_signal', actor_type: 'system', actor_id: null }, 'sign')).toBeNull();
+    expect(orgAuditEventRequestProblem({ ...risk, tenant_id: null }, 'sign')).toBe('tenant_id');
+    expect(orgAuditEventRequestProblem(risk, 'ats')).toBe('event_type');
+    expect(orgAuditEventRequestProblem({ ...EVENT, event_type: 'identity.personal.signup.provisioned' }, 'sign')).toBe('event_type');
+    expect(ORG_AUDIT_EVENT_TYPES_BY_CALLER_V1.sign).toHaveLength(8);
   });
 });

@@ -30,6 +30,7 @@ import {
   applyTalentRecordMigrations,
   seedTalentRecord,
 } from './talent-record-fixtures.js';
+import { withAtsOrgContractFake } from './support/org-contract-fake.js';
 
 // M5 PR-4 §4.11 — SelectionController integration spec.
 //
@@ -190,11 +191,11 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         }
       }
 
-      // Inc-3 PR-3.7 — the global write-freeze interceptor reads identity.Tenant
-      // status on every mutation; seed an ACTIVE tenant for the forged tenant_id.
+      // Inc-3 PR-3.7 — the global write-freeze interceptor reads the tenant status (org-service contract)
+      // on every mutation; seed an ACTIVE tenant (fake org-service) for the forged tenant_id.
       // Every request (incl. the Pattern-C refusal, which uses a ghost talent under
       // TENANT_A) forges TENANT_A, so the handler's 422 is reached, not write-frozen.
-      await ensureWriteFreezeTenant((s) => setupClient.query(s), TENANT_A);
+      await ensureWriteFreezeTenant(TENANT_A);
 
       // 4e-selection-key — TalentRecord substrate (selection.talent_id).
       // TENANT_A only; TENANT_B has no TalentRecord → Pattern C refusal 422.
@@ -321,7 +322,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         .setExpirationTime('1h')
         .sign(privateKey);
 
-      module = await Test.createTestingModule({ imports: [AppModule] })
+      module = await withAtsOrgContractFake(Test.createTestingModule({ imports: [AppModule] }))
         // HF-AUTH-1 — bind the Mode-A configurable resolver so the guard hydrates
         // AuthContext.scopes from the per-token grants above (no RBAC seeding).
         .overrideProvider(EFFECTIVE_AUTHORIZATION_RESOLVER)

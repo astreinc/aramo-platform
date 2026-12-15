@@ -130,7 +130,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-A11 Astre bac
   }
   function guardResult(tenant_id: string, required: Capability): Promise<unknown> {
     const r = new Reflector();
-    vi.spyOn(r, 'getAllAndOverride').mockImplementation((key: string) => (key === REQUIRED_CAPABILITIES_KEY ? [required] : undefined));
+    vi.spyOn(r, 'getAllAndOverride').mockImplementation(((key: string) => (key === REQUIRED_CAPABILITIES_KEY ? [required] : undefined)) as never);
     const request = { authContext: { tenant_id }, requestId: 'ccp-a11' };
     const ctx = {
       getHandler: () => () => undefined,

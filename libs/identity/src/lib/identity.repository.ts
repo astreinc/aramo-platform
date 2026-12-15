@@ -1,31 +1,32 @@
 import { Injectable } from '@nestjs/common';
 import { v7 as uuidv7 } from 'uuid';
+import {
+  type InvitationDto,
+  type MembershipDto,
+  type UserDto,
+  rethrowTenantLastOwner,
+} from '@aramo/identity-contracts';
 
+import { PrismaService } from './prisma/prisma.service.js';
+import { assertPersonalSeatFreeTx, personalTenantSeatTaken } from './tenant-user/personal-single-user.js';
+import { countSignSeatsTx, type SeatGuard } from './tenant-user/seat-limit.port.js';
 import {
   bumpPrincipalVersion,
   ensureBaselineVersion,
 } from './authorization-version.ops.js';
-import type { ExternalIdentityDto } from './dto/external-identity.dto.js';
-import type { InvitationDto } from './dto/invitation.dto.js';
-import type { MembershipDto } from './dto/membership.dto.js';
-import type { UserDto } from './dto/user.dto.js';
-import { PrismaService } from './prisma/prisma.service.js';
-import { assertPersonalSeatFreeTx, personalTenantSeatTaken } from './tenant-user/personal-single-user.js';
-import { countSignSeatsTx, type SeatGuard } from './tenant-user/seat-limit.port.js';
-import { rethrowTenantLastOwner } from './util/tenant-last-owner.js';
 
-// Repository for User / ExternalIdentity reads + (AUTHZ-2) the FIRST
+// Repository for User reads + (AUTHZ-2) the FIRST
 // runtime User-write path.
 //
 // Pre-AUTHZ-2: resolve-only — the repository never created a User row at
 // runtime (the original §3 + §11 halt condition).
 //
 // AUTHZ-2 (Lead ruling 9): the create surface is added BUT bounded.
-// createUserWithExternalIdentityAndMembership is the atomic identity-tx
+// createUserAndMembershipForInvitation is the atomic identity-tx
 // emitted by the platform-tier invitation flow (Pattern A: Cognito-first
 // AdminCreateUser -> mirror to identity). It is invoked ONLY from
 // apps/platform-admin (the Nx boundary asserts this); the existing
-// resolve path (findUserByExternalIdentity) is untouched and remains the
+// resolve path (formerly findUserByExternalIdentity, now auth-service's, D-7(b) S4b part 2) remained the
 // auth-service /callback seam. The §5 step 8 regression proof guards that
 // the resolve consumers (auth-service SessionOrchestrator + the tenant-
 // facing apps/ats-service) see no behavior change.
@@ -33,77 +34,30 @@ import { rethrowTenantLastOwner } from './util/tenant-last-owner.js';
 export class IdentityRepository {
   constructor(private readonly prisma: PrismaService) {}
 
-  // Looks up the (provider, provider_subject) pair via the ExternalIdentity
-  // unique index, hydrates the linked User. Returns null when no mapping.
-  async findUserByExternalIdentity(args: {
-    provider: string;
-    provider_subject: string;
-  }): Promise<UserDto | null> {
-    const row = await this.prisma.externalIdentity.findUnique({
-      where: {
-        provider_provider_subject: {
-          provider: args.provider,
-          provider_subject: args.provider_subject,
-        },
-      },
-      include: { user: true },
-    });
-    if (row === null) {
-      return null;
-    }
-    return toUserDto(row.user);
-  }
+  // D-7(b) R-2 / R-5 (S4b part 2) — the resolve-by-subject read and the link write moved to auth-service with
+  // the sign-in link tables (libs/auth-storage SignInLinkRepository). org-service never reads them.
 
-  async findExternalIdentity(args: {
-    provider: string;
-    provider_subject: string;
-  }): Promise<ExternalIdentityDto | null> {
-    const row = await this.prisma.externalIdentity.findUnique({
-      where: {
-        provider_provider_subject: {
-          provider: args.provider,
-          provider_subject: args.provider_subject,
-        },
-      },
-    });
-    if (row === null) {
-      return null;
-    }
-    return toExternalIdentityDto(row);
-  }
-
-  // AUTH-HARD / M7 primitive — link an external IdP identity (e.g. Cognito) to
-  // a PRE-EXISTING identity.User. Distinct from
-  // createUserWithExternalIdentityAndMembership (which CREATES the User in one
-  // tx): this attaches a (provider, provider_subject) pair to a user that was
-  // already provisioned by some other path (invitation seed, federated-login
-  // reconcile). Idempotent upsert on the [provider, provider_subject] unique
-  // key — a re-run with the same pair is a no-op that returns the existing row
-  // unchanged (the user_id/email_snapshot are NOT rewritten). The id is
-  // generated app-side (uuid v7) to match the existing create site.
-  async linkExternalIdentity(args: {
-    provider: string;
-    provider_subject: string;
-    user_id: string;
-    email_snapshot: string | null;
-  }): Promise<ExternalIdentityDto> {
-    const row = await this.prisma.externalIdentity.upsert({
-      where: {
-        provider_provider_subject: {
-          provider: args.provider,
-          provider_subject: args.provider_subject,
-        },
-      },
-      update: {},
-      create: {
-        id: uuidv7(),
-        provider: args.provider,
-        provider_subject: args.provider_subject,
-        user_id: args.user_id,
-        email_snapshot: args.email_snapshot,
-      },
-    });
-    return toExternalIdentityDto(row);
+  /**
+   * D-7(b) S4b part 2, PO ruling 2026-12-15 (the verified-email lookup, OrgVerifiedEmailService) — the active,
+   * not deactivated users whose lower(btrim(email)) equals `normalized`, each with whether a Personal signup they
+   * own verified that email (email_verified_at set, lower(btrim(email)) equal to the user's). The org half of the
+   * statement Sign ran before; the federated-link half is auth-service's.
+   */
+  async verifiedEmailAccounts(normalized: string): Promise<Array<{ user_id: string; tenant_id: string | null; signup_verified: boolean }>> {
+    return this.prisma.$queryRaw<Array<{ user_id: string; tenant_id: string | null; signup_verified: boolean }>>`
+      SELECT u.id::text AS user_id, u.tenant_id::text AS tenant_id,
+             EXISTS (
+               SELECT 1
+                 FROM identity."PersonalSignupRequest" s
+                WHERE s.owner_user_id = u.id
+                  AND s.email_verified_at IS NOT NULL
+                  AND lower(btrim(s.email)) = lower(btrim(u.email))
+             ) AS signup_verified
+        FROM identity."User" u
+       WHERE lower(btrim(u.email)) = ${normalized}
+         AND u.is_active = true
+         AND u.deactivated_at IS NULL
+       ORDER BY u.id`;
   }
 
   async findUserByEmail(email: string): Promise<UserDto | null> {
@@ -492,27 +446,25 @@ export class IdentityRepository {
   }
 
   // AUTHZ-2: the atomic identity-tx for the invitation flow's mirror step.
-  // Writes User + ExternalIdentity + UserTenantMembership +
-  // UserTenantMembershipRole[] in a single transaction. The membership_id
-  // and external_identity_id are generated app-side (uuid v7) so callers
-  // can audit the row IDs deterministically.
-  async createUserWithExternalIdentityAndMembership(args: {
+  // Writes User + UserTenantMembership + UserTenantMembershipRole[] in a single
+  // transaction. The membership_id is generated app-side (uuid v7) so callers can
+  // audit the row IDs deterministically. D-7(b) R-2 / R-5 (S4b part 2): the user's
+  // Cognito link is NOT written here any more — it is auth-service's (the org
+  // command handler asks auth-service to write it under the caller-chosen user_id
+  // before this transaction, OrgPlatformIdentityCommandsService).
+  async createUserAndMembershipForInvitation(args: {
     user_id: string;
     email: string;
     display_name: string | null;
-    provider: string;
-    provider_subject: string;
     tenant_id: string;
     role_ids: readonly string[];
     // Sign per-seat pricing (directive v1.0 §3.2) — the seat-limit guard, run first under the tenant-row lock.
     seat_guard?: SeatGuard;
   }): Promise<{
     user: UserDto;
-    external_identity_id: string;
     membership_id: string;
     membership_role_ids: string[];
   }> {
-    const external_identity_id = uuidv7();
     const membership_id = uuidv7();
     const membership_role_ids = args.role_ids.map(() => uuidv7());
 
@@ -529,15 +481,6 @@ export class IdentityRepository {
           // IC-1 PR-2 — born OWNED: the owning tenant is the membership tenant,
           // set in the same transaction (one User, one tenant).
           tenant_id: args.tenant_id,
-        },
-      });
-      await tx.externalIdentity.create({
-        data: {
-          id: external_identity_id,
-          provider: args.provider,
-          provider_subject: args.provider_subject,
-          user_id: args.user_id,
-          email_snapshot: args.email,
         },
       });
       await tx.userTenantMembership.create({
@@ -564,7 +507,6 @@ export class IdentityRepository {
       });
       return {
         user: toUserDto(user),
-        external_identity_id,
         membership_id,
         membership_role_ids,
       };
@@ -576,7 +518,7 @@ export class IdentityRepository {
   // "bind an additional UserTenantMembership for an existing User") is
   // RETIRED. One User, one tenant: no runtime path may bind a second
   // membership for an existing User. The two remaining User-creating
-  // transactions (createUserWithExternalIdentityAndMembership above and
+  // transactions (createUserAndMembershipForInvitation above and
   // createUserWithMembership below) each create the User AND its single
   // membership atomically; the static guard spec
   // (ic1-user-create-sites.spec.ts) pins those as the only runtime sites.
@@ -601,7 +543,7 @@ export class IdentityRepository {
   }
 
   // Invite-S2 (Pattern-2) — the no-sub identity-tx for the federated invite
-  // flow. Mirrors createUserWithExternalIdentityAndMembership MINUS the
+  // flow. Mirrors createUserAndMembershipForInvitation MINUS the
   // ExternalIdentity write: the Cognito sub is NOT minted at invite time
   // (it is linked at first federated login by the reconcile spine, exactly
   // as the seed + the seeded Astre owner already do). Single tx:
@@ -1128,28 +1070,6 @@ function toUserDto(row: UserRow): UserDto {
     display_name: row.display_name,
     is_active: row.is_active,
     deactivated_at: row.deactivated_at !== null ? row.deactivated_at.toISOString() : null,
-    created_at: row.created_at.toISOString(),
-    updated_at: row.updated_at.toISOString(),
-  };
-}
-
-type ExternalIdentityRow = {
-  id: string;
-  provider: string;
-  provider_subject: string;
-  user_id: string;
-  email_snapshot: string | null;
-  created_at: Date;
-  updated_at: Date;
-};
-
-function toExternalIdentityDto(row: ExternalIdentityRow): ExternalIdentityDto {
-  return {
-    id: row.id,
-    provider: row.provider,
-    provider_subject: row.provider_subject,
-    user_id: row.user_id,
-    email_snapshot: row.email_snapshot,
     created_at: row.created_at.toISOString(),
     updated_at: row.updated_at.toISOString(),
   };

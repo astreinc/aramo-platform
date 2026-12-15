@@ -25,8 +25,8 @@ function makeService(source: ResolvedTemplateSource): RequisitionContactDraftSer
   const requisitions = { findByIdAdmin: async () => REQ };
   const pipelines = { findCurrentStageForTalentIds: async () => new Map([['t1', 'no_contact']]) };
   const identity = {
-    findUserById: async () => ({ display_name: 'Alex Recruiter' }),
-    findTenantNameById: async () => ({ name: 'Astre', display_name: 'Astre' }),
+    user: async () => ({ display_name: 'Alex Recruiter' }),
+    tenant: async () => ({ name: 'Astre', display_name: 'Astre' }),
   };
   // The code-owned default resolver — DEFAULT-prefixed so we can distinguish it.
   const codeDefault = {

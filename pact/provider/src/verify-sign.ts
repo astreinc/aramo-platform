@@ -13,8 +13,22 @@ import { Verifier } from '@pact-foundation/pact';
 import { SignJWT, exportSPKI, generateKeyPair } from 'jose';
 import { PDFDocument } from 'pdf-lib';
 import { afterAll, beforeAll, describe, it } from 'vitest';
-import { AppModule } from '@aramo/sign-service';
-import { DOCUMENT_STORAGE_PORT, type DocumentStoragePort, INBOX_HANDLE_KEY_ENV, mintInboxHandle, type PutOwnedSourceInput } from '@aramo/sign';
+import { AppModule, SIGN_CURRENT_AUTHORIZATION } from '@aramo/sign-service';
+import { DOCUMENT_STORAGE_PORT, type DocumentStoragePort, INBOX_HANDLE_KEY_ENV, mintInboxHandle, type PutOwnedSourceInput, SIGN_VERIFIED_EMAIL_PORT, type SignVerifiedEmailPort } from '@aramo/sign';
+import {
+  SIGN_S2S_CALLER_PARAM,
+  SIGN_S2S_KEY_ENV,
+  SIGN_S2S_SIGNATURE_HEADER,
+  SIGN_S2S_TIMESTAMP_HEADER,
+  filterScopesForConsumer,
+  isSignS2sCaller,
+  signSignServiceRequest,
+  type SignS2sCaller,
+} from '@aramo/identity-contracts';
+import { EFFECTIVE_AUTHORIZATION_RESOLVER } from '@aramo/auth';
+import { FakePrivacyStore, InMemoryOrgService, fakeOrgPrivacyRequests } from '@aramo/common';
+import { ORG_IDENTITY_COMMANDS, ORG_IDENTITY_DIRECTORY, ORG_PRIVACY_REQUESTS, ORG_SIGN_RETENTION_DIRECTORY, ORG_TENANT_CAPABILITIES, ORG_VERIFIED_EMAIL_DIRECTORY } from '@aramo/org-connections';
+import { ORG_BRANDING_READER, ORG_USER_DISPLAY_NAME_READER, type OrgUserDisplayNameReader } from '@aramo/template-fill';
 import { effectiveLegalDocument } from '@aramo/subscription';
 
 // DOC-3 — Pact provider verifier for apps/sign-service.
@@ -44,6 +58,9 @@ const ROOT = resolve(__dirname, '../../..');
 // Documents Amendment A4-1 (20261214190000_sign_a4_legacy_render_record: the append-only archive
 // sign."LegacyRenderRecord", its guard trigger and grants) is applied by this scan too. No returned
 // shape changes (no UI or API reads the archive, A4 D-3), so no interaction changes.
+// D-7(b) (PO ruling 2026-12-15: 20261215150000_sign_legacy_render_guard_lock replaces that archive's guard
+// function only, its account-deletion DELETE now admitted under a Sign advisory lock) is applied by this scan
+// too. No returned shape changes, so no interaction changes.
 function esignMigrations(): string[] {
   const dir = resolve(ROOT, 'libs/sign/prisma/migrations');
   return readdirSync(dir)
@@ -51,13 +68,17 @@ function esignMigrations(): string[] {
     .sort()
     .map((n) => resolve(dir, n, 'migration.sql'));
 }
-// PX-1 (PX-V1 §12) — the authenticated sender surface needs the identity +
-// entitlement schemas: JwtAuthGuard resolves effective scopes server-side through
-// the identity resolver (AuthorizationVersion → membership → roles → scopes, with
-// the `sign` consumer filter reading the tenant entitlement), EntitlementGuard
-// reads entitlement."TenantEntitlement", and the sender context reads Tenant/User.
-// ALL migrations of each schema, whole-file, in order (the Prisma clients SELECT
-// every column; several identity migrations carry DO/$$ blocks and guard SELECTs).
+// PX-1 (PX-V1 §12) — the authenticated sender surface needs the entitlement schema:
+// EntitlementGuard reads entitlement."TenantEntitlement". ALL migrations of each schema
+// applied here, whole-file, in order (the Prisma clients SELECT every column).
+//
+// Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-1 / R-3 / R-4 / R-6 / R-8 (S7) — sign-service
+// reads no identity table: JwtAuthGuard resolves effective scopes through org-service's authorization
+// endpoint (RBAC → scopes, the `sign` consumer filter over the tenant's live `sign` capability), and the
+// sender context, roster, seats, branding, display names, retention facts, verified emails, identity
+// commands, privacy requests and the Personal risk audit events go through org-service's contracts. Every
+// one is bound to ONE in-memory org contract fake (InMemoryOrgService, below); the states seed the same
+// tenants, users, memberships, roles and scopes the identity rows carried. No identity migration is applied.
 function migrationsOf(lib: string): string[] {
   const dir = resolve(ROOT, `libs/${lib}/prisma/migrations`);
   return readdirSync(dir)
@@ -66,6 +87,31 @@ function migrationsOf(lib: string): string[] {
     .map((n) => resolve(dir, n, 'migration.sql'));
 }
 const PACT_FILE = resolve(ROOT, 'pact/pacts/aramo-core-sign-service.json');
+
+// D-7(b) S4b part 2 — SignVerifiedEmailPort answered with the owners' statements (org-service: the active
+// account and its email — the org contract fake's users read, S7; auth-service: the earliest federated link
+// proving it — the auth_storage link rows of the harness database).
+function pactVerifiedEmail(db: Client, org: InMemoryOrgService): SignVerifiedEmailPort {
+  return {
+    async verifiedUserByEmail() {
+      return null;
+    },
+    async verifiedEmailProof(user_id: string, user_tenant_id: string) {
+      const u = await org.directory.user({ tenant_id: user_tenant_id, user_id });
+      const email = u !== null && u.is_active && u.deactivated_at === null ? u.email.trim().toLowerCase() : undefined;
+      if (email === undefined || email.length === 0) return null;
+      const p = await db.query<{ proven_at: Date | null }>(
+        `SELECT min(e.created_at) AS proven_at FROM auth_storage."ExternalIdentity" e
+           JOIN auth_storage."ExternalIdentityIdp" p ON p.external_identity_id = e.id
+          WHERE e.user_id = $1::uuid AND p.idp IN ('google', 'microsoft', 'apple') AND e.email_snapshot IS NOT NULL
+            AND lower(btrim(e.email_snapshot)) = $2`,
+        [user_id, email],
+      );
+      const at = p.rows[0]?.proven_at ?? null;
+      return at === null ? null : { email, proven_at: at };
+    },
+  };
+}
 // DOC-4C (R1 seam A) — the sign-web → sign-service signer-session pact.
 const SIGN_WEB_PACT_FILE = resolve(ROOT, 'pact/pacts/sign-web-sign-service.json');
 // PX-1 (PX-V1 §12) — the esign-web → sign-service sender-console pact.
@@ -103,6 +149,21 @@ const SIGN_PUBLIC_API_PACT_FILE = resolve(ROOT, 'pact/pacts/sign-public-api-sign
 // pact/consumers/ats-sign-public-api): token exchange, upload create, send, get, the event grant
 // and the executed pull. Kept apart from aramo-core (which now holds only the talent-erasure contract).
 const ATS_SIGN_PUBLIC_API_PACT_FILE = resolve(ROOT, 'pact/pacts/ats-service-sign-service.json');
+// D-7(b) (LOCKED) R-5 (S4b) — the Personal risk state is Sign's (sign."TenantRiskState", migration
+// 20261215120000_d7b_tenant_risk_state_to_sign, applied by the esign scan below). Its private
+// aramo-sign-s2s-v1 routes are verified against the `sign-personal-risk` consumers (org-service,
+// platform-admin): pact/consumers/sign-personal-risk. Ids MUST match that consumer.
+const ORG_SIGN_PERSONAL_RISK_PACT_FILE = resolve(ROOT, 'pact/pacts/org-service-sign-service.json');
+const PLATFORM_SIGN_PERSONAL_RISK_PACT_FILE = resolve(ROOT, 'pact/pacts/platform-admin-sign-service.json');
+const RISK_REVIEW_TENANT = '00000000-0000-7000-8000-05a100000001';
+const RISK_CLOSED_TENANT = '00000000-0000-7000-8000-05a100000002';
+const RISK_SEED_TENANT = '00000000-0000-7000-8000-05a100000003';
+const RISK_PHONE = '+15555550123';
+// TEST-ONLY keys; the request filter re-signs each replayed request with the declared caller's key.
+const PACT_SIGN_S2S_KEYS: Readonly<Record<SignS2sCaller, string>> = {
+  org: 'pact-provider-sign-s2s-key-org',
+  platform: 'pact-provider-sign-s2s-key-platform',
+};
 
 // Fixed ids — MUST match pact/consumers/sign-consumer/src/esign.consumer.test.ts.
 const TENANT_ID = '11111111-1111-7111-8111-111111111111';
@@ -203,13 +264,13 @@ const TOKEN_VIEW = 'sign-web-pact-token-view';
 const SENDER_TENANT_ID = 'e5000000-0000-7000-8000-000000000001';
 const SENDER_USER_ID = 'e5000000-0000-7000-8000-000000000002';
 const SENDER_MEMBERSHIP_ID = 'e5000000-0000-7000-8000-000000000003';
-const SENDER_ROLE_ID = 'e5000000-0000-7000-8000-000000000004';
-const SENDER_SCOPES: readonly (readonly [string, string])[] = [
-  ['e5000000-0000-7000-8000-000000000011', 'sign:envelope:read'],
-  ['e5000000-0000-7000-8000-000000000012', 'sign:envelope:create'],
-  ['e5000000-0000-7000-8000-000000000013', 'sign:envelope:send'],
+// The `sign_sender` role's scopes (org contract fake role catalog, D-7(b) S7).
+const SENDER_SCOPES: readonly string[] = [
+  'sign:envelope:read',
+  'sign:envelope:create',
+  'sign:envelope:send',
   // Aramo Sign Mobile M-A12 W1-F — template favorites need the template read scope.
-  ['e5000000-0000-7000-8000-000000000014', 'document_template:read'],
+  'document_template:read',
 ];
 // The consumer's placeholder session cookie; the requestFilter swaps in a real token.
 const SENDER_COOKIE_NAME = 'aramo_access_token_sign';
@@ -221,8 +282,6 @@ const BILLING_OWNER_PLACEHOLDER = 'sign-workspace-pact-billing-owner';
 const GOV_TENANT_ID = 'e6a60000-0000-7000-8000-000000000001';
 const GOV_USER_ID = 'e6a60000-0000-7000-8000-000000000002';
 const GOV_MEMBERSHIP_ID = 'e6a60000-0000-7000-8000-000000000003';
-const GOV_ROLE_ID = 'e6a60000-0000-7000-8000-000000000004';
-const GOV_SCOPE_ID = 'e6a60000-0000-7000-8000-000000000011';
 const GOV_INTENT_ID = 'e6a60000-0000-7000-8000-000000000021';
 // CCP-PERSONAL-ARRANGED-1 P-7 — the same billing owner on the native app (sign-mobile): a PLACEHOLDER bearer the
 // requestFilter swaps for a native token of the governed tenant's billing owner. MUST match
@@ -238,8 +297,8 @@ const childId = (envelopeId: string, n: number): string => `${envelopeId.slice(0
 // pact/consumers/sign-mobile/src/sign-service.consumer.test.ts. The consumer sends a
 // PLACEHOLDER bearer; the requestFilter swaps in a native access token (the `sign`
 // token above plus client 'native' and a device session id, M-A1 §3.6) for the
-// seeded sender. No auth_storage schema here, so the device session reads as
-// 'unknown' and push registration relies on the sign-side checks alone.
+// seeded sender. No auth_storage device-session table here (only the sign-in link tables, S4b part 2), so
+// the device session reads as 'unknown' and push registration relies on the sign-side checks alone.
 const SIGN_MOBILE_BEARER = 'Bearer pact-native-sign-access-token';
 const SIGN_MOBILE_DSID = 'e6000000-0000-7000-8000-0000000000f0';
 const SIGN_MOBILE_NOTIFICATION_ID = 'e6000000-0000-7000-8000-000000000011';
@@ -318,58 +377,37 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
       },
     };
 
-    // PX-1 — the sender principal, seeded through the REAL authorization substrate
-    // (no resolver override): a BUSINESS ACTIVE tenant entitled core + esign, a user
-    // owned by it with one active membership, and the `sign_sender` role granting
-    // sign:envelope:read/create/send; AuthorizationVersion pinned at 1 (the token's
-    // authz_version). Idempotent — every sender state calls it.
+    // D-7(b) S7 (R-8) — the ONE org contract fake of this verifier: org-service's authorization endpoint
+    // (with its consumer scope policy) and every org-service read / command sign-service consumes. The
+    // states below seed the organization facts here (ON CONFLICT DO NOTHING semantics, as the identity rows
+    // were seeded); the tenant capabilities mirror the entitlement rows (the `sign` consumer filter reads
+    // the live `sign` capability at org-service). Every principal stays at authorization version 1 (the
+    // fake's default, the tokens' authz_version).
+    const org = new InMemoryOrgService({ consumerScopes: filterScopesForConsumer });
+    org.defineRoles({
+      sign_sender: [...SENDER_SCOPES],
+      pact_sign_billing_owner: ['sign:billing:manage'],
+      pact_ats_recruiter: ['document:execute'],
+    });
+    /** A BUSINESS ACTIVE tenant (kept when already seeded) holding `capabilities`. */
+    function orgTenant(t: { tenant_id: string; name: string; slug: string; capabilities: readonly string[] }): void {
+      if (!org.tenants.has(t.tenant_id)) org.seedTenant({ tenant_id: t.tenant_id, name: t.name, slug: t.slug, kind: 'BUSINESS', status: 'ACTIVE', is_active: true });
+      org.grantCapability(t.tenant_id, ...t.capabilities);
+    }
+    /** A user of the tenant with one active tenant-wide membership (both kept when already seeded), plus `role_key`. */
+    function orgMember(m: { tenant_id: string; user_id: string; membership_id: string; email: string; display_name: string; role_key?: string }): void {
+      if (!org.users.has(m.user_id)) org.seedUser({ user_id: m.user_id, tenant_id: m.tenant_id, email: m.email, display_name: m.display_name });
+      const membership = org.memberships.find((x) => x.membership_id === m.membership_id) ?? org.seedMembership({ tenant_id: m.tenant_id, user_id: m.user_id, membership_id: m.membership_id });
+      if (m.role_key !== undefined && !membership.role_keys.includes(m.role_key)) membership.role_keys.push(m.role_key);
+    }
+
+    // PX-1 — the sender principal, seeded through the REAL authorization path (org-service's, the fake):
+    // a BUSINESS ACTIVE tenant entitled core + sign, a user owned by it with one active membership, and the
+    // `sign_sender` role granting sign:envelope:read/create/send (+ document_template:read); authorization
+    // version 1 (the token's authz_version). Idempotent — every sender state calls it.
     async function seedSender(): Promise<void> {
-      await db.query(
-        `INSERT INTO identity."Tenant" (id, name, slug, kind, status, is_active, updated_at)
-         VALUES ($1,'Pact Sign Co','pact-sign','BUSINESS','ACTIVE',true, now())
-         ON CONFLICT (id) DO NOTHING`,
-        [SENDER_TENANT_ID],
-      );
-      await db.query(
-        `INSERT INTO identity."User" (id, email, display_name, tenant_id, updated_at)
-         VALUES ($1,'sam.sender@example.com','Sam Sender',$2, now())
-         ON CONFLICT (id) DO NOTHING`,
-        [SENDER_USER_ID, SENDER_TENANT_ID],
-      );
-      await db.query(
-        `INSERT INTO identity."UserTenantMembership" (id, user_id, tenant_id, updated_at)
-         VALUES ($1,$2,$3, now())
-         ON CONFLICT (id) DO NOTHING`,
-        [SENDER_MEMBERSHIP_ID, SENDER_USER_ID, SENDER_TENANT_ID],
-      );
-      await db.query(
-        `INSERT INTO identity."Role" (id, key, description, updated_at)
-         VALUES ($1,'sign_sender','Aramo Sign sender', now())
-         ON CONFLICT (key) DO NOTHING`,
-        [SENDER_ROLE_ID],
-      );
-      for (const [scopeId, key] of SENDER_SCOPES) {
-        await db.query(`INSERT INTO identity."Scope" (id, key) VALUES ($1,$2) ON CONFLICT (key) DO NOTHING`, [scopeId, key]);
-        await db.query(
-          `INSERT INTO identity."RoleScope" (id, role_id, scope_id)
-           SELECT gen_random_uuid(), r.id, s.id FROM identity."Role" r, identity."Scope" s
-           WHERE r.key = 'sign_sender' AND s.key = $1
-           ON CONFLICT (role_id, scope_id) DO NOTHING`,
-          [key],
-        );
-      }
-      await db.query(
-        `INSERT INTO identity."UserTenantMembershipRole" (id, membership_id, role_id)
-         SELECT gen_random_uuid(), $1, r.id FROM identity."Role" r WHERE r.key = 'sign_sender'
-         ON CONFLICT (membership_id, role_id) DO NOTHING`,
-        [SENDER_MEMBERSHIP_ID],
-      );
-      await db.query(
-        `INSERT INTO identity."AuthorizationVersion" (id, tenant_id, principal_id, version, updated_at)
-         VALUES (gen_random_uuid(),$1,$2,1, now())
-         ON CONFLICT (tenant_id, principal_id) DO NOTHING`,
-        [SENDER_TENANT_ID, SENDER_USER_ID],
-      );
+      orgTenant({ tenant_id: SENDER_TENANT_ID, name: 'Pact Sign Co', slug: 'pact-sign', capabilities: ['core', 'sign'] });
+      orgMember({ tenant_id: SENDER_TENANT_ID, user_id: SENDER_USER_ID, membership_id: SENDER_MEMBERSHIP_ID, email: 'sam.sender@example.com', display_name: 'Sam Sender', role_key: 'sign_sender' });
       for (const capability of ['core', 'sign']) {
         await db.query(
           `INSERT INTO entitlement."TenantEntitlement" (tenant_id, capability, granted_source)
@@ -407,44 +445,12 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
       }
     }
 
-    // CCP-A6 — the governed-subscription billing owner (real RBAC: a role granting
+    // CCP-A6 — the governed-subscription billing owner (real RBAC at org-service, the fake: a role granting
     // sign:billing:manage; the tenant entitled core + sign) and an open MANUAL Sign subscription.
     /** `arrangement` (CCP-PERSONAL-ARRANGED-1): set on the governed row by EVERY call, so each state is deterministic. */
     async function seedGovernedBillingOwner(arrangement: 'COMP' | 'AGREED' | null = null): Promise<void> {
-      await db.query(
-        `INSERT INTO identity."Tenant" (id, name, slug, kind, status, is_active, updated_at)
-         VALUES ($1,'Pact Governed Co','pact-governed','BUSINESS','ACTIVE',true, now()) ON CONFLICT (id) DO NOTHING`,
-        [GOV_TENANT_ID],
-      );
-      await db.query(
-        `INSERT INTO identity."User" (id, email, display_name, tenant_id, updated_at)
-         VALUES ($1,'bo.owner@example.com','Bo Owner',$2, now()) ON CONFLICT (id) DO NOTHING`,
-        [GOV_USER_ID, GOV_TENANT_ID],
-      );
-      await db.query(`INSERT INTO identity."UserTenantMembership" (id, user_id, tenant_id, updated_at) VALUES ($1,$2,$3, now()) ON CONFLICT (id) DO NOTHING`, [
-        GOV_MEMBERSHIP_ID,
-        GOV_USER_ID,
-        GOV_TENANT_ID,
-      ]);
-      await db.query(`INSERT INTO identity."Role" (id, key, description, updated_at) VALUES ($1,'pact_sign_billing_owner','Pact Sign billing owner', now()) ON CONFLICT (key) DO NOTHING`, [GOV_ROLE_ID]);
-      await db.query(`INSERT INTO identity."Scope" (id, key) VALUES ($1,'sign:billing:manage') ON CONFLICT (key) DO NOTHING`, [GOV_SCOPE_ID]);
-      await db.query(
-        `INSERT INTO identity."RoleScope" (id, role_id, scope_id)
-         SELECT gen_random_uuid(), r.id, s.id FROM identity."Role" r, identity."Scope" s
-          WHERE r.key = 'pact_sign_billing_owner' AND s.key = 'sign:billing:manage'
-         ON CONFLICT (role_id, scope_id) DO NOTHING`,
-      );
-      await db.query(
-        `INSERT INTO identity."UserTenantMembershipRole" (id, membership_id, role_id)
-         SELECT gen_random_uuid(), $1, r.id FROM identity."Role" r WHERE r.key = 'pact_sign_billing_owner'
-         ON CONFLICT (membership_id, role_id) DO NOTHING`,
-        [GOV_MEMBERSHIP_ID],
-      );
-      await db.query(
-        `INSERT INTO identity."AuthorizationVersion" (id, tenant_id, principal_id, version, updated_at)
-         VALUES (gen_random_uuid(),$1,$2,1, now()) ON CONFLICT (tenant_id, principal_id) DO NOTHING`,
-        [GOV_TENANT_ID, GOV_USER_ID],
-      );
+      orgTenant({ tenant_id: GOV_TENANT_ID, name: 'Pact Governed Co', slug: 'pact-governed', capabilities: ['core', 'sign'] });
+      orgMember({ tenant_id: GOV_TENANT_ID, user_id: GOV_USER_ID, membership_id: GOV_MEMBERSHIP_ID, email: 'bo.owner@example.com', display_name: 'Bo Owner', role_key: 'pact_sign_billing_owner' });
       for (const capability of ['core', 'sign']) {
         await db.query(
           `INSERT INTO entitlement."TenantEntitlement" (tenant_id, capability, granted_source) VALUES ($1, $2::entitlement."Capability", 'PROVISIONING') ON CONFLICT (tenant_id, capability) DO NOTHING`,
@@ -655,16 +661,8 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
     // Aramo Sign W2 — a recipient account (own BUSINESS organization entitled core + sign, one
     // membership, no Sign role: the inbox is a recipient right) with a qualifying federated link.
     async function seedW2Recipient(u: typeof W2_DISCOVERED): Promise<void> {
-      await db.query(
-        `INSERT INTO identity."Tenant" (id, name, slug, kind, status, is_active, updated_at) VALUES ($1, $2, $2, 'BUSINESS', 'ACTIVE', true, now()) ON CONFLICT (id) DO NOTHING`,
-        [u.tenant, `pact-w2-${u.tenant.slice(-2)}`],
-      );
-      await db.query(`INSERT INTO identity."User" (id, email, display_name, tenant_id, updated_at) VALUES ($1, $2, 'W2 Recipient', $3, now()) ON CONFLICT (id) DO NOTHING`, [u.user, u.email, u.tenant]);
-      await db.query(`INSERT INTO identity."UserTenantMembership" (id, user_id, tenant_id, updated_at) VALUES ($1, $2, $3, now()) ON CONFLICT (id) DO NOTHING`, [u.membership, u.user, u.tenant]);
-      await db.query(
-        `INSERT INTO identity."AuthorizationVersion" (id, tenant_id, principal_id, version, updated_at) VALUES (gen_random_uuid(), $1, $2, 1, now()) ON CONFLICT (tenant_id, principal_id) DO NOTHING`,
-        [u.tenant, u.user],
-      );
+      orgTenant({ tenant_id: u.tenant, name: `pact-w2-${u.tenant.slice(-2)}`, slug: `pact-w2-${u.tenant.slice(-2)}`, capabilities: ['core', 'sign'] });
+      orgMember({ tenant_id: u.tenant, user_id: u.user, membership_id: u.membership, email: u.email, display_name: 'W2 Recipient' });
       for (const capability of ['core', 'sign']) {
         await db.query(
           `INSERT INTO entitlement."TenantEntitlement" (tenant_id, capability, granted_source) VALUES ($1, $2::entitlement."Capability", 'PROVISIONING') ON CONFLICT (tenant_id, capability) DO NOTHING`,
@@ -672,11 +670,11 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
         );
       }
       await db.query(
-        `INSERT INTO identity."ExternalIdentity" (id, provider, provider_subject, user_id, email_snapshot, created_at, updated_at)
+        `INSERT INTO auth_storage."ExternalIdentity" (id, provider, provider_subject, user_id, email_snapshot, created_at, updated_at)
          VALUES ($1, 'cognito', $2, $3, $4, '2026-01-01T00:00:00Z', now()) ON CONFLICT (id) DO NOTHING`,
         [u.link, `pact-w2-${u.link}`, u.user, u.email],
       );
-      await db.query(`INSERT INTO identity."ExternalIdentityIdp" (external_identity_id, idp) VALUES ($1, 'google') ON CONFLICT (external_identity_id) DO NOTHING`, [u.link]);
+      await db.query(`INSERT INTO auth_storage."ExternalIdentityIdp" (external_identity_id, idp) VALUES ($1, 'google') ON CONFLICT (external_identity_id) DO NOTHING`, [u.link]);
     }
     // Another organization's SENT envelope addressed to the recipient's email (different case:
     // matching is normalized). `first` adds an earlier pending signer (SEQUENTIAL ⇒ upcoming);
@@ -730,12 +728,7 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
       await seedSender(); // the sign_sender role and its scopes
       const u = W2_AWAITING_SENDER;
       await seedW2Recipient(u);
-      await db.query(
-        `INSERT INTO identity."UserTenantMembershipRole" (id, membership_id, role_id)
-         SELECT gen_random_uuid(), $1, r.id FROM identity."Role" r WHERE r.key = 'sign_sender'
-         ON CONFLICT (membership_id, role_id) DO NOTHING`,
-        [u.membership],
-      );
+      orgMember({ tenant_id: u.tenant, user_id: u.user, membership_id: u.membership, email: u.email, display_name: 'W2 Recipient', role_key: 'sign_sender' });
       await db.query(
         `INSERT INTO "sign"."SignatureEnvelope" (id, tenant_id, subject, status, execution_mode, created_by, sent_at)
          VALUES ($1, $2, 'Self-sent agreement', 'SENT', 'SINGLE_SIGNATURE', $3, now()) ON CONFLICT (id) DO NOTHING`,
@@ -1021,16 +1014,11 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
     const ATS_CREDENTIAL_ID = 'a7500000-0000-7000-8000-000000000004';
     const ATS_SUBSCRIPTION_ID = 'a7500000-0000-7000-8000-000000000005';
     const ATS_RECRUITER_MEMBERSHIP_ID = 'a7500000-0000-7000-8000-000000000006';
-    const ATS_RECRUITER_ROLE_ID = 'a7500000-0000-7000-8000-000000000007';
-    const ATS_RECRUITER_SCOPE_ID = 'a7500000-0000-7000-8000-000000000008';
     const ATS_DRAFT_ENVELOPE_ID = 'a7500000-0000-7000-8000-0000000000a1';
     const ATS_RECRUITER_SUBJECT_PLACEHOLDER = 'pact-ats-recruiter-access-token';
     const sha = (raw: string): string => createHash('sha256').update(raw, 'utf8').digest('base64url');
     async function seedAtsApi(): Promise<void> {
-      await db.query(
-        `INSERT INTO identity."Tenant" (id, name, slug, kind, status, is_active, updated_at) VALUES ($1,'Pact ATS Co','pact-ats','BUSINESS','ACTIVE',true, now()) ON CONFLICT (id) DO NOTHING`,
-        [ATS_TENANT_ID],
-      );
+      orgTenant({ tenant_id: ATS_TENANT_ID, name: 'Pact ATS Co', slug: 'pact-ats', capabilities: ['core', 'ats', 'sign'] });
       for (const capability of ['core', 'ats', 'sign']) {
         await db.query(`INSERT INTO entitlement."TenantEntitlement" (tenant_id, capability, granted_source) VALUES ($1, $2::entitlement."Capability", 'PROVISIONING') ON CONFLICT (tenant_id, capability) DO NOTHING`, [ATS_TENANT_ID, capability]);
       }
@@ -1064,39 +1052,14 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
         [sha(ATS_USER_GRANT), ATS_CREDENTIAL_ID, ATS_INSTALLATION_ID, ATS_TENANT_ID, ATS_RECRUITER_ID],
       );
     }
-    // A3-4 — the ATS recruiter behind the token exchange, through the REAL authorization
-    // substrate: a member of the ATS tenant whose role grants `document:execute` (the aramo-ats
-    // delegation_required_scope), AuthorizationVersion 1 (the token's authz_version), and the
+    // A3-4 — the ATS recruiter behind the token exchange, through the REAL authorization path
+    // (org-service's, the fake): a member of the ATS tenant whose role grants `document:execute` (the
+    // aramo-ats delegation_required_scope), authorization version 1 (the token's authz_version), and the
     // Sign Terms of Service in force accepted (a USER-mode API send runs under the person's own
     // sending conditions).
     async function seedAtsRecruiter(): Promise<void> {
       await seedAtsApi();
-      await db.query(
-        `INSERT INTO identity."User" (id, email, display_name, tenant_id, updated_at) VALUES ($1,'rita.recruiter@example.com','Rita Recruiter',$2, now()) ON CONFLICT (id) DO NOTHING`,
-        [ATS_RECRUITER_ID, ATS_TENANT_ID],
-      );
-      await db.query(
-        `INSERT INTO identity."UserTenantMembership" (id, user_id, tenant_id, updated_at) VALUES ($1,$2,$3, now()) ON CONFLICT (id) DO NOTHING`,
-        [ATS_RECRUITER_MEMBERSHIP_ID, ATS_RECRUITER_ID, ATS_TENANT_ID],
-      );
-      await db.query(`INSERT INTO identity."Role" (id, key, description, updated_at) VALUES ($1,'pact_ats_recruiter','Pact ATS recruiter', now()) ON CONFLICT (key) DO NOTHING`, [ATS_RECRUITER_ROLE_ID]);
-      await db.query(`INSERT INTO identity."Scope" (id, key) VALUES ($1,'document:execute') ON CONFLICT (key) DO NOTHING`, [ATS_RECRUITER_SCOPE_ID]);
-      await db.query(
-        `INSERT INTO identity."RoleScope" (id, role_id, scope_id)
-         SELECT gen_random_uuid(), r.id, s.id FROM identity."Role" r, identity."Scope" s
-          WHERE r.key = 'pact_ats_recruiter' AND s.key = 'document:execute'
-         ON CONFLICT (role_id, scope_id) DO NOTHING`,
-      );
-      await db.query(
-        `INSERT INTO identity."UserTenantMembershipRole" (id, membership_id, role_id)
-         SELECT gen_random_uuid(), $1, r.id FROM identity."Role" r WHERE r.key = 'pact_ats_recruiter'
-         ON CONFLICT (membership_id, role_id) DO NOTHING`,
-        [ATS_RECRUITER_MEMBERSHIP_ID],
-      );
-      await db.query(
-        `INSERT INTO identity."AuthorizationVersion" (id, tenant_id, principal_id, version, updated_at) VALUES (gen_random_uuid(),$1,$2,1, now()) ON CONFLICT (tenant_id, principal_id) DO NOTHING`,
-        [ATS_TENANT_ID, ATS_RECRUITER_ID],
-      );
+      orgMember({ tenant_id: ATS_TENANT_ID, user_id: ATS_RECRUITER_ID, membership_id: ATS_RECRUITER_MEMBERSHIP_ID, email: 'rita.recruiter@example.com', display_name: 'Rita Recruiter', role_key: 'pact_ats_recruiter' });
       const tos = effectiveLegalDocument('sign.terms_of_service');
       if (tos !== null) {
         await db.query(
@@ -1223,10 +1186,16 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
       await db.connect();
       // Whole-file apply — the SignatureEvent append-only trigger is $$-quoted.
       for (const m of esignMigrations()) await db.query(readFileSync(m, 'utf8'));
-      // PX-1 — identity + entitlement for the authenticated sender surface.
-      for (const m of [...migrationsOf('identity'), ...migrationsOf('entitlement')]) {
+      // PX-1 — entitlement for the authenticated sender surface (D-7(b) S7: the organization facts are the
+      // org contract fake's; no identity migration).
+      for (const m of migrationsOf('entitlement')) {
         await db.query(readFileSync(m, 'utf8'));
       }
+      // D-7(b) R-2 / R-5 (S4b part 2) — the sign-in link tables are auth-service's (auth_storage); the W2
+      // recipient's federated link is seeded there. ONLY the link tables (the move migration on an empty
+      // schema): the rest of auth_storage stays absent, so the device-session read below still answers 'unknown'.
+      await db.query('CREATE SCHEMA IF NOT EXISTS auth_storage');
+      await db.query(readFileSync(resolve(ROOT, 'libs/auth-storage/prisma/migrations/20261215140000_d7b_sign_in_links_to_auth_storage/migration.sql'), 'utf8'));
       // Multi-Provider E-Sign §B — every Aramo Sign send is charged against the plan
       // allowance (AramoSignAllowanceGate), so the verifier carries the usage stream +
       // subscription schema; the sender tenant gets a DEVELOPMENT subscription below.
@@ -1263,7 +1232,12 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
         [INBOX_HANDLE_KEY_ENV]: process.env[INBOX_HANDLE_KEY_ENV],
         ARAMO_SIGN_BASE_URL: process.env['ARAMO_SIGN_BASE_URL'],
         SIGN_ARTIFACT_BUCKET: process.env['SIGN_ARTIFACT_BUCKET'],
+        [SIGN_S2S_KEY_ENV.org]: process.env[SIGN_S2S_KEY_ENV.org],
+        [SIGN_S2S_KEY_ENV.platform]: process.env[SIGN_S2S_KEY_ENV.platform],
       };
+      // D-7(b) R-5 (S4b) — sign-service verifies each personal-risk caller with that caller's key.
+      process.env[SIGN_S2S_KEY_ENV.org] = PACT_SIGN_S2S_KEYS.org;
+      process.env[SIGN_S2S_KEY_ENV.platform] = PACT_SIGN_S2S_KEYS.platform;
       // Amendment A3-3 — the Sign bucket is required at boot (Sign owns every envelope
       // file). The harness overrides DOCUMENT_STORAGE_PORT with in-memory storage, so
       // the name only satisfies the boot check; no S3 is touched.
@@ -1358,12 +1332,50 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
       const pactTemplates = {
         list: async () => ({ items: [{ template_id: SIGN_MOBILE_TEMPLATE_ID, owner_scope: 'TENANT', name: 'NDA', signing: null }], unavailable: [] }),
       };
+      // D-7(b) S7 — org-service's user display-name operation over the fake's users read (the template-fill
+      // reader answers the display name alone).
+      const displayNames: OrgUserDisplayNameReader = { displayName: async (user_id) => (await org.displayName.read(user_id))?.display_name ?? null };
       module = await Test.createTestingModule({ imports: [AppModule] })
+        // D-7(b) S7 (R-1 / R-3 / R-4 / R-6) — every org-service contract sign-service consumes, answered by the
+        // org contract fake as caller `sign` (the compact-token resolver and the delegated-grant refresh share
+        // the one authorization facade).
+        .overrideProvider(EFFECTIVE_AUTHORIZATION_RESOLVER)
+        .useValue(org.authorization)
+        .overrideProvider(SIGN_CURRENT_AUTHORIZATION)
+        .useValue(org.authorization)
+        .overrideProvider(ORG_IDENTITY_DIRECTORY)
+        .useValue(org.directory)
+        .overrideProvider(ORG_IDENTITY_COMMANDS)
+        .useValue(org.commands('sign'))
+        .overrideProvider(ORG_PRIVACY_REQUESTS)
+        .useValue(fakeOrgPrivacyRequests(org, 'sign', new FakePrivacyStore()))
+        .overrideProvider(ORG_VERIFIED_EMAIL_DIRECTORY)
+        .useValue(org.verifiedEmail)
+        .overrideProvider(ORG_SIGN_RETENTION_DIRECTORY)
+        .useValue(org.signRetention)
+        // D-7(b) (PO ruling 2026-12-15) — the Sign API-token plan check reads org-service's tenants/capabilities
+        // (the capabilities each provider state seeds on the fake through orgTenant).
+        .overrideProvider(ORG_TENANT_CAPABILITIES)
+        .useValue(org.tenantCapabilities)
+        .overrideProvider(ORG_BRANDING_READER)
+        .useValue(org.branding)
+        .overrideProvider(ORG_USER_DISPLAY_NAME_READER)
+        .useValue(displayNames)
+        // D-7(b) R-5 (S4b) — the Personal risk events go to org-service's audit-events command (the
+        // ORG_AUDIT_WRITER_FOR_SIGN string token of apps/sign-service personal-risk-internal.controller.ts):
+        // the fake's writer as caller `sign`, which runs the same allowlist check org-service runs.
+        .overrideProvider('ORG_AUDIT_WRITER_FOR_SIGN')
+        .useValue(org.audit('sign'))
         .overrideProvider(DOCUMENT_STORAGE_PORT)
         .useValue(inMemoryStorage)
         // The DOCUMENT_TEMPLATES_PORT token (apps/sign-service/src/app/document-templates-http.adapter.ts).
         .overrideProvider('DOCUMENT_TEMPLATES_PORT')
         .useValue(pactTemplates)
+        // D-7(b) S4b part 2 — in production the verified-email facts come from org-service (users/{id},
+        // users/verified-by-email) and auth-service (email-proof). No auth-service in this harness: the port
+        // answers from the org contract fake's users and the seeded link rows (the W2 inbox states).
+        .overrideProvider(SIGN_VERIFIED_EMAIL_PORT)
+        .useValue(pactVerifiedEmail(db, org))
         .compile();
       app = module.createNestApplication<NestExpressApplication>();
       // Mirror apps/sign-service/src/main.ts: JSON body ceiling for base64 PDF
@@ -1387,16 +1399,35 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
       }
     }, 60_000);
 
-    it('verifies the aramo-core, sign-web, esign-web, sign-mobile, sign-public-api and ats-service → sign-service pacts', async () => {
+    it('verifies the aramo-core, sign-web, esign-web, sign-mobile, sign-public-api, ats-service, org-service and platform-admin → sign-service pacts', async () => {
       const verifier = new Verifier({
         provider: 'sign-service',
         providerBaseUrl: `http://127.0.0.1:${port}`,
-        pactUrls: [PACT_FILE, SIGN_WEB_PACT_FILE, ESIGN_WEB_PACT_FILE, SIGN_MOBILE_PACT_FILE, SIGN_PUBLIC_API_PACT_FILE, ATS_SIGN_PUBLIC_API_PACT_FILE],
+        pactUrls: [
+          PACT_FILE,
+          SIGN_WEB_PACT_FILE,
+          ESIGN_WEB_PACT_FILE,
+          SIGN_MOBILE_PACT_FILE,
+          SIGN_PUBLIC_API_PACT_FILE,
+          ATS_SIGN_PUBLIC_API_PACT_FILE,
+          ORG_SIGN_PERSONAL_RISK_PACT_FILE,
+          PLATFORM_SIGN_PERSONAL_RISK_PACT_FILE,
+        ],
         // PX-1 — the esign-web consumer sends a PLACEHOLDER consumer-isolated
         // session cookie (`aramo_access_token_sign`); swap in the real RS256 token.
         // A request without that cookie (the 401 interaction, and every other
         // consumer's request) is forwarded untouched.
         requestFilter: (req, _res, next) => {
+          // D-7(b) R-5 (S4b) — the recorded aramo-sign-s2s-v1 signature is dynamic: re-sign method + path +
+          // query (caller and body_sha256 stay as recorded) with the TEST-ONLY key of the declared caller.
+          if (req.headers[SIGN_S2S_SIGNATURE_HEADER] !== undefined) {
+            const declared = new URL(`http://pact-provider${req.url}`).searchParams.get(SIGN_S2S_CALLER_PARAM);
+            if (isSignS2sCaller(declared)) {
+              const resigned = signSignServiceRequest({ method: req.method, url: `http://pact-provider${req.url}`, secret: PACT_SIGN_S2S_KEYS[declared], nowSec: Math.floor(Date.now() / 1000) });
+              req.headers[SIGN_S2S_TIMESTAMP_HEADER] = resigned[SIGN_S2S_TIMESTAMP_HEADER];
+              req.headers[SIGN_S2S_SIGNATURE_HEADER] = resigned[SIGN_S2S_SIGNATURE_HEADER];
+            }
+          }
           const cookie = req.headers['cookie'];
           // Aramo Sign W2 — the recipient users' placeholders (checked first).
           const w2Cookie = [W2_DISCOVERED.cookie, W2_UPCOMING.cookie, W2_AWAITING_SENDER.cookie].find((c) => typeof cookie === 'string' && cookie.includes(`${SENDER_COOKIE_NAME}=${c}`));
@@ -1428,6 +1459,22 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
           next();
         },
         stateHandlers: {
+          // D-7(b) R-5 (S4b) — one account held for review, one closed holding the phone; the seed tenant
+          // has no state yet. Reset on every interaction (clear-review changes the review account).
+          'Personal accounts with risk states exist': async () => {
+            await db.query(`DELETE FROM sign."TenantRiskState" WHERE tenant_id = ANY($1::uuid[])`, [[RISK_REVIEW_TENANT, RISK_CLOSED_TENANT, RISK_SEED_TENANT]]);
+            await db.query(
+              `INSERT INTO sign."TenantRiskState" (tenant_id, state, review_pending, reason, created_at, updated_at)
+               VALUES ($1, 'review', true, 'pact review', '2026-12-15T12:00:00Z', '2026-12-15T12:00:00Z')`,
+              [RISK_REVIEW_TENANT],
+            );
+            await db.query(
+              `INSERT INTO sign."TenantRiskState" (tenant_id, state, phone_e164, reason, created_at, updated_at)
+               VALUES ($1, 'closed', $2, 'pact closed', '2026-12-15T12:00:00Z', '2026-12-15T12:00:00Z')`,
+              [RISK_CLOSED_TENANT, RISK_PHONE],
+            );
+            return undefined;
+          },
           // Addendum S6 — the ATS over the authenticated Sign API.
           'an ATS user grant is live': async () => {
             await seedAtsUserGrant();

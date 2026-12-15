@@ -1,27 +1,23 @@
 import { Injectable } from '@nestjs/common';
+import { ESIGN_ROLE_KEYS, PLATFORM_ROLE_KEYS, TENANT_OWNER_ROLE_KEY, normalizePrivacyEmail, retiredEmailTombstone } from '@aramo/identity-contracts';
 
-import { bumpPrincipalVersion } from '../authorization-version.ops.js';
-import { ESIGN_ROLE_KEYS } from '../dto/esign-permissions.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { TENANT_OWNER_ROLE_KEY } from '../util/tenant-lifecycle.js';
-
-import { normalizePrivacyEmail } from './privacy-request-crypto.js';
+import { bumpPrincipalVersion } from '../authorization-version.ops.js';
 
 // Aramo-Sign-Mobile-Amendment-M-A7 §3.2 — the identity side of a privacy request:
 // who the subject is, and the identity writes a deletion may make:
 //   - retireAccountHolder  the Personal account holder's membership and user are
 //                          deactivated (only when the M-A8 §3.2
 //                          IdentityDependencyInspector found no dependency);
-//   - tombstoneRetiredUser M-A8 §3.3 — the retired user's email tombstoned and its
-//                          ExternalIdentity rows removed (after identity retirement);
+//   - tombstoneRetiredEmail M-A8 §3.3 — the retired user's email tombstoned (its sign-in
+//                          links are auth-service's, removed through auth-service, H1);
 //   - removeSignAccess     a Business member's Sign-only roles are removed; the
 //                          organization-wide roles (which also carry other
 //                          products) are never touched. PRIV-ADMIN-1 OD-3: the
 //                          privacy execution no longer calls it (Sign access removal
 //                          is the organization's route, M-A8 §2.3).
 // Every write bumps the principal's authorization version in the same transaction,
-// so cached scopes are invalidated immediately. Only tombstoneRetiredUser deletes rows
-// (the retired user's ExternalIdentity links).
+// so cached scopes are invalidated immediately. Nothing here deletes rows (D-7(b) S4b part 2).
 
 export interface PrivacySubjectContext {
   user_id: string;
@@ -35,15 +31,6 @@ export interface PrivacySubjectContext {
   membership_active: boolean;
   role_keys: string[];
   is_owner: boolean;
-}
-
-/** M-A8 §3.3 — the `User.email` of a retired Personal account. */
-export function retiredEmailTombstone(user_id: string): string {
-  return `retired+${user_id}@invalid.aramo`;
-}
-
-export function isRetiredEmailTombstone(user_id: string, email: string): boolean {
-  return email === retiredEmailTombstone(user_id);
 }
 
 @Injectable()
@@ -86,24 +73,43 @@ export class PrivacySubjectService {
     };
   }
 
+  // D-7(b) S4b part 2 — tombstoneRetiredUser (email tombstone + ExternalIdentity delete in one transaction) is
+  // gone: the email tombstone is tombstoneRetiredEmail below, and the sign-in links are auth-service's, removed
+  // by OrgPrivacyService's retire-account step through POST /internal/auth/sign-in-links/remove (PO ruling H1).
+
   /**
-   * M-A8 §3.3 — the identity record of a retired Personal account (idempotent, one
-   * transaction): `User.email` becomes the tombstone `retired+<user_id>@invalid.aramo`
-   * and every ExternalIdentity row (ExternalIdentityIdp cascades) is removed, so the
-   * address can sign up again and nothing maps the old Cognito subject to the retired
-   * user. Signing evidence (Signer rows, certificates) is never rewritten here.
+   * D-7(b) D-8 — the identity facts of the M-A8 §3.2 inspection org-service answers: the subject's email,
+   * the tenant hold, (b) active memberships in another tenant, (d) platform roles. Null when the user does
+   * not belong to the tenant. Same reads the IdentityDependencyInspector makes.
+   */
+  async dependencyFacts(user_id: string, tenant_id: string): Promise<{ email: string; legal_hold: boolean; b_other_memberships: number; d_platform_roles: string[] } | null> {
+    const user = await this.prisma.user.findUnique({ where: { id: user_id }, select: { email: true, tenant_id: true } });
+    const tenant = await this.prisma.tenant.findUnique({ where: { id: tenant_id }, select: { legal_hold: true } });
+    if (user === null || tenant === null || user.tenant_id !== tenant_id) return null;
+    const b_other_memberships = await this.prisma.userTenantMembership.count({ where: { user_id, tenant_id: { not: tenant_id }, is_active: true } });
+    const roles = await this.prisma.userTenantMembershipRole.findMany({
+      where: { membership: { user_id }, role: { key: { in: [...PLATFORM_ROLE_KEYS] } } },
+      select: { role: { select: { key: true } } },
+    });
+    return { email: user.email, legal_hold: tenant.legal_hold, b_other_memberships, d_platform_roles: [...new Set(roles.map((r) => r.role.key))].sort() };
+  }
+
+  /**
+   * D-7(b) S3b (PO ruling H1) — the org-service half of the M-A8 §3.3 identity record of a retired
+   * Personal account: `User.email` becomes the tombstone (idempotent, principal version bumped). The
+   * sign-in links (ExternalIdentity / ExternalIdentityIdp / PendingIdentityLink) are auth-service's
+   * and are removed by its POST /internal/auth/sign-in-links/remove, which org-service calls next.
    * Refuses an active user: the caller deactivates first.
    */
-  async tombstoneRetiredUser(user_id: string, tenant_id: string): Promise<{ email_tombstoned: number; external_identities_removed: number }> {
+  async tombstoneRetiredEmail(user_id: string, tenant_id: string): Promise<{ email_tombstoned: number }> {
     return this.prisma.$transaction(async (tx) => {
       const user = await tx.user.findUnique({ where: { id: user_id }, select: { tenant_id: true, is_active: true, email: true } });
       if (user === null || user.tenant_id !== tenant_id) throw new Error('privacy_subject_not_in_tenant');
       if (user.is_active) throw new Error('privacy_subject_still_active');
       const tombstone = retiredEmailTombstone(user_id);
       const e = user.email === tombstone ? 0 : (await tx.user.updateMany({ where: { id: user_id, tenant_id }, data: { email: tombstone } })).count;
-      const x = await tx.externalIdentity.deleteMany({ where: { user_id } });
-      if (e + x.count > 0) await bumpPrincipalVersion(tx, { tenant_id, principal_id: user_id });
-      return { email_tombstoned: e, external_identities_removed: x.count };
+      if (e > 0) await bumpPrincipalVersion(tx, { tenant_id, principal_id: user_id });
+      return { email_tombstoned: e };
     });
   }
 

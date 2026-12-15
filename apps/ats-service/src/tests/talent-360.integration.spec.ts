@@ -20,6 +20,7 @@ import { AppModule } from '../app.module.js';
 
 import { establishOpenRequisition } from './support/establish-open-requisition.js';
 import { ConfigurableTestResolver } from './support/test-auth-harness.js';
+import { withAtsOrgContractFake } from './support/org-contract-fake.js';
 
 // GET /v1/talent-360/:id — the person-centric recruiter workspace composition,
 // proven against real Postgres 17 + the full AppModule (real guards + visibility
@@ -374,7 +375,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       process.env['AUTH_AUDIENCE'] = AUDIENCE;
       process.env['AUTH_PUBLIC_KEY'] = publicPem;
 
-      module = await Test.createTestingModule({ imports: [AppModule] })
+      module = await withAtsOrgContractFake(Test.createTestingModule({ imports: [AppModule] }))
         .overrideProvider(EFFECTIVE_AUTHORIZATION_RESOLVER)
         .useValue(__resolver)
         .compile();

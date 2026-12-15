@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import { GUARDS_METADATA } from '@nestjs/common/constants';
 import { JwtAuthGuard, type AuthContextType } from '@aramo/auth';
-import { EsignSenderConsumerGuard } from '@aramo/identity';
+import { EsignSenderConsumerGuard } from '@aramo/identity-contracts';
 import { SignFolderNameTakenError, type SignFolderItemKind } from '@aramo/sign';
 import { FOLDER_COPY, FOLDERS_PER_USER_MAX } from '@aramo/sign-client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -10,6 +10,8 @@ import { SignFoldersController } from '../app/folders/sign-folders.controller.js
 import { SignFoldersService, parseFolderParam } from '../app/folders/sign-folders.service.js';
 import { RecipientInboxService } from '../app/inbox/recipient-inbox.service.js';
 import { SenderEnvelopeService } from '../app/sender/sender-envelope.service.js';
+
+import { orgDirectoryFrom } from './helpers/org-directory-from.js';
 
 // SIGN-FREE-PARITY-1 S7 (FP-R8) — a user's own folders: per user within the tenant, an item
 // in at most one folder, deleting a folder never deletes an envelope, the Deleted folder unchanged.
@@ -245,7 +247,7 @@ describe('folders — the recipient inbox', () => {
     const identity = { findUserById: vi.fn(async () => null), findTenantNameById: vi.fn(async () => ({ name: 'northwind', display_name: 'Northwind' })) };
     const folderRepo = memoryRepo();
     const folders = new SignFoldersService(folderRepo as never);
-    const svc = new RecipientInboxService(repo as never, identity as never, undefined, undefined, folders);
+    const svc = new RecipientInboxService(repo as never, orgDirectoryFrom(undefined, identity) as never, undefined, undefined, folders);
     return { svc, folders, folderRepo };
   }
   const all = (r: { waiting: Array<{ id: string; folder_id: string | null }>; completed: Array<{ id: string; folder_id: string | null }>; other: Array<{ id: string; folder_id: string | null }> }) => [...r.waiting, ...r.completed, ...r.other];

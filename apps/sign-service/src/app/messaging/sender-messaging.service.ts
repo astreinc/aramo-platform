@@ -1,7 +1,8 @@
 import { Injectable, Optional } from '@nestjs/common';
 import { AramoError } from '@aramo/common';
 import type { AuthContextType } from '@aramo/auth';
-import { SignMessagingRepository, isE164, isTimeZone, maskPhone, recipientKindOf, type MessagingChannel } from '@aramo/sign';
+import { maskPhone } from '@aramo/identity-contracts';
+import { SignMessagingRepository, isE164, isTimeZone, recipientKindOf, type MessagingChannel } from '@aramo/sign';
 
 import { SIGN_SMS_DELIVERY_FEATURE, SIGN_SMS_OTP_FEATURE, SIGN_WHATSAPP_DELIVERY_FEATURE, SignFeatureGate } from '../sign-feature.gate.js';
 import { SenderContextService } from '../sender/sender-context.service.js';

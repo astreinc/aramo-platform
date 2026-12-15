@@ -4187,6 +4187,186 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/internal/sign/personal-risk/state": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A Personal account risk state (the operator console).
+         * @description Private-network service-to-service call (aramo-sign-s2s-v1, the canonical form of the signup-SMS routes; the calling service is named by the signed `caller` query parameter and verified with that caller's own key, SIGN_S2S_KEY_PLATFORM or SIGN_S2S_KEY_ORG, constant-time within ±300 s). Never proxied by nginx; never cached (Cache-Control no-store). D-7(b) (LOCKED) R-5: the Personal risk state (TenantRiskState) is Sign's own. Called by platform-admin. The phone number and the step-up code never leave Sign.
+         */
+        get: operations["getSignPersonalRiskState"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/internal/sign/personal-risk/review-states": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The operator review queue states (held for review or restricted).
+         * @description Private-network service-to-service call (aramo-sign-s2s-v1, the canonical form of the signup-SMS routes; the calling service is named by the signed `caller` query parameter and verified with that caller's own key, SIGN_S2S_KEY_PLATFORM or SIGN_S2S_KEY_ORG, constant-time within ±300 s). Never proxied by nginx; never cached (Cache-Control no-store). D-7(b) (LOCKED) R-5: the Personal risk state (TenantRiskState) is Sign's own. Called by platform-admin; oldest change first. phone_verification_available says whether Sign can send a phone code (an SMS provider is configured).
+         */
+        get: operations["listSignPersonalRiskReviewStates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/internal/sign/personal-risk/clear-review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Clear a Personal account review (operator approval; audited).
+         * @description Private-network service-to-service call (aramo-sign-s2s-v1, the canonical form of the signup-SMS routes; the calling service is named by the signed `caller` query parameter and verified with that caller's own key, SIGN_S2S_KEY_PLATFORM or SIGN_S2S_KEY_ORG, constant-time within ±300 s). Never proxied by nginx; never cached (Cache-Control no-store). D-7(b) (LOCKED) R-5: the Personal risk state (TenantRiskState) is Sign's own. Called by platform-admin for the operator. Never sets phone assurance; while SMS is unavailable it lifts an outstanding phone step (step_up_cleared_by review). The event is recorded in the organization audit ledger (org-service) before the change commits.
+         */
+        post: operations["clearSignPersonalRiskReview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/internal/sign/personal-risk/restrict": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restrict a Personal account (operator; audited).
+         * @description Private-network service-to-service call (aramo-sign-s2s-v1, the canonical form of the signup-SMS routes; the calling service is named by the signed `caller` query parameter and verified with that caller's own key, SIGN_S2S_KEY_PLATFORM or SIGN_S2S_KEY_ORG, constant-time within ±300 s). Never proxied by nginx; never cached (Cache-Control no-store). D-7(b) (LOCKED) R-5: the Personal risk state (TenantRiskState) is Sign's own. Called by platform-admin for the operator. until null = indefinite; a future until = a temporary pause; a closed account is refused. Audited as clear-review.
+         */
+        post: operations["restrictSignPersonalRisk"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/internal/sign/personal-risk/reinstate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reinstate a restricted or reviewed Personal account (operator; audited).
+         * @description Private-network service-to-service call (aramo-sign-s2s-v1, the canonical form of the signup-SMS routes; the calling service is named by the signed `caller` query parameter and verified with that caller's own key, SIGN_S2S_KEY_PLATFORM or SIGN_S2S_KEY_ORG, constant-time within ±300 s). Never proxied by nginx; never cached (Cache-Control no-store). D-7(b) (LOCKED) R-5: the Personal risk state (TenantRiskState) is Sign's own. Called by platform-admin for the operator. Audited as clear-review.
+         */
+        post: operations["reinstateSignPersonalRisk"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/internal/sign/personal-risk/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Close a Personal account for sending (operator; audited).
+         * @description Private-network service-to-service call (aramo-sign-s2s-v1, the canonical form of the signup-SMS routes; the calling service is named by the signed `caller` query parameter and verified with that caller's own key, SIGN_S2S_KEY_PLATFORM or SIGN_S2S_KEY_ORG, constant-time within ±300 s). Never proxied by nginx; never cached (Cache-Control no-store). D-7(b) (LOCKED) R-5: the Personal risk state (TenantRiskState) is Sign's own. Called by platform-admin for the operator. Existing envelopes are unaffected. Audited as clear-review.
+         */
+        post: operations["closeSignPersonalRisk"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/internal/sign/personal-risk/closed-tenants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Which of the given Personal tenants are closed.
+         * @description Private-network service-to-service call (aramo-sign-s2s-v1, the canonical form of the signup-SMS routes; the calling service is named by the signed `caller` query parameter and verified with that caller's own key, SIGN_S2S_KEY_PLATFORM or SIGN_S2S_KEY_ORG, constant-time within ±300 s). Never proxied by nginx; never cached (Cache-Control no-store). D-7(b) (LOCKED) R-5: the Personal risk state (TenantRiskState) is Sign's own. Called by org-service (the Personal pilot cap at signup) and platform-admin (the cap at invite issue). Answers only ids from the question.
+         */
+        post: operations["listSignPersonalRiskClosedTenants"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/internal/sign/personal-risk/phone-held": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Is the number held by another Personal account.
+         * @description Private-network service-to-service call (aramo-sign-s2s-v1, the canonical form of the signup-SMS routes; the calling service is named by the signed `caller` query parameter and verified with that caller's own key, SIGN_S2S_KEY_PLATFORM or SIGN_S2S_KEY_ORG, constant-time within ±300 s). Never proxied by nginx; never cached (Cache-Control no-store). D-7(b) (LOCKED) R-5: the Personal risk state (TenantRiskState) is Sign's own. Called by org-service (Personal signup "phone already used"). The number travels in the signed body, never in a URL.
+         */
+        post: operations["checkSignPersonalRiskPhoneHeld"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/internal/sign/personal-risk/seed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * A provisioned Personal tenant fresh risk state.
+         * @description Private-network service-to-service call (aramo-sign-s2s-v1, the canonical form of the signup-SMS routes; the calling service is named by the signed `caller` query parameter and verified with that caller's own key, SIGN_S2S_KEY_PLATFORM or SIGN_S2S_KEY_ORG, constant-time within ±300 s). Never proxied by nginx; never cached (Cache-Control no-store). D-7(b) (LOCKED) R-5: the Personal risk state (TenantRiskState) is Sign's own. Called by org-service before it commits a Personal signup as provisioned: created, or reset when one exists. Idempotent for the same input.
+         */
+        post: operations["seedSignPersonalRiskState"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/sign/sender/reports/overview": {
         parameters: {
             query?: never;
@@ -5057,6 +5237,78 @@ export interface webhooks {
 }
 export interface components {
     schemas: {
+        /** @description D-7(b) (LOCKED) R-5 — a Personal account risk state as Sign answers it. The phone number and the step-up code never leave Sign. */
+        SignPersonalRiskStateV1: {
+            /** Format: uuid */
+            tenant_id: string;
+            /** @enum {string} */
+            state: "clear" | "review" | "restricted" | "closed";
+            step_up_required: boolean;
+            review_pending: boolean;
+            /** Format: date-time */
+            phone_verified_at: string | null;
+            /** Format: date-time */
+            restricted_until: string | null;
+            reason: string | null;
+            decided_by: string | null;
+            step_up_cleared_by: string | null;
+            review_clears_phone_step: boolean;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        SignPersonalRiskReviewStatesV1: {
+            items: components["schemas"]["SignPersonalRiskStateV1"][];
+            phone_verification_available: boolean;
+        };
+        SignPersonalRiskActionRequestV1: {
+            /** Format: uuid */
+            tenant_id: string;
+            /** Format: uuid */
+            actor_id: string;
+            reason: string | null;
+        };
+        SignPersonalRiskRestrictRequestV1: {
+            /** Format: uuid */
+            tenant_id: string;
+            /** Format: uuid */
+            actor_id: string;
+            reason: string;
+            /** Format: date-time */
+            until: string | null;
+        };
+        SignPersonalRiskClosedTenantsRequestV1: {
+            tenant_ids: string[];
+        };
+        SignPersonalRiskClosedTenantsV1: {
+            tenant_ids: string[];
+        };
+        SignPersonalRiskPhoneHeldRequestV1: {
+            phone_e164: string;
+            /** Format: uuid */
+            except_tenant_id: string | null;
+        };
+        SignPersonalRiskPhoneHeldV1: {
+            held: boolean;
+        };
+        SignPersonalRiskSeedRequestV1: {
+            /** Format: uuid */
+            tenant_id: string;
+            /** @enum {string} */
+            state: "clear" | "review" | "restricted" | "closed";
+            step_up_required: boolean;
+            phone_e164: string | null;
+            /** Format: date-time */
+            phone_verified_at: string | null;
+            reason: string | null;
+            /** Format: date-time */
+            now: string;
+        };
+        SignPersonalRiskSeedV1: {
+            /** Format: uuid */
+            tenant_id: string;
+        };
         SignFolderName: {
             /** @description Trimmed, inner white space made one space; 1-60 characters. */
             name: string;
@@ -7397,6 +7649,25 @@ export interface components {
                 created_at: string;
             }[];
         };
+        ErrorCode: "AUTH_REQUIRED" | "INVALID_TOKEN" | "TENANT_ACCESS_DENIED" | "VALIDATION_ERROR" | "IDEMPOTENCY_KEY_CONFLICT" | "INTERNAL_ERROR" | "INVALID_SCOPE_COMBINATION" | "TENANT_SELECTION_REQUIRED" | "REFRESH_TOKEN_INVALID" | "INVALID_REQUEST" | "INSUFFICIENT_PERMISSIONS" | "NOT_FOUND" | "SUBMITTAL_STRETCH_BLOCKED" | "JUSTIFICATION_REQUIRED" | "ATTESTATION_MISSING" | "EXAMINATION_PINNED_OUTDATED" | "SUBMITTAL_ALREADY_CONFIRMED" | "OVERRIDE_INVALID" | "REVOKE_NOT_ALLOWED" | "SELECTION_EVENT_REF_NOT_FOUND" | "SELECTION_REFERENCE_NOT_FOUND" | "SELECTION_STATE_INVALID" | "AI_PROVIDER_UNAVAILABLE" | "AI_RATE_LIMITED" | "SUBMITTAL_STATE_INVALID" | "CONSENT_NOT_GRANTED_AT_SEND" | "TENANT_CAPABILITY_NOT_ENTITLED" | "INVALID_PIPELINE_TRANSITION" | "REQUISITION_NO_OPENINGS" | "TALENT_LINK_INVALID" | "SAVED_LIST_ITEM_TYPE_MISMATCH" | "IMPORT_THRESHOLD_EXCEEDED" | "IMPORT_ALREADY_REVERTED" | "IMPORT_REVERT_WINDOW_EXPIRED" | "CANONICALIZATION_PAYLOAD_NOT_FOUND" | "OBJECT_STORAGE_UPLOAD_FAILED" | "TENANT_ALREADY_EXISTS" | "COGNITO_PROVISION_FAILED" | "INVITATION_ALREADY_EXISTS" | "MANAGEMENT_CYCLE_REJECTED" | "TALENT_RECORD_SUPERSEDED" | "TALENT_RECORD_DUPLICATE" | "RESUME_EXTRACTION_DRAFT_ALREADY_REVIEWED" | "RESUME_SOURCE_UNAUTHORIZED" | "RESUME_DUPLICATE_ARTIFACT" | "INTAKE_DRAFT_SAVED_EDIT_ON_TALENT" | "INTELLIGENCE_UNAVAILABLE" | "IDENTIFIER_VERIFICATION_REFUSED" | "ADVISORY_NOT_PENDING" | "ADVISORY_NOT_MERGED" | "ADVISORY_NO_MERGED_SUBJECT" | "MERGE_SUBJECT_NOT_ACTIVE" | "CONTRADICTION_OVERRIDE_REQUIRED" | "REVERSAL_JUSTIFICATION_REQUIRED" | "VERIFICATION_CONSENT_REQUIRED" | "CLAIM_SHAPE_INVALID" | "EVIDENCE_NOT_CONTRADICTED" | "TENANT_SUSPENDED" | "TENANT_CLOSED" | "PROPOSAL_NOT_OPEN" | "EVIDENCE_NOT_DISPUTABLE" | "EVIDENCE_NOT_DISPUTED" | "DISPUTE_OUTCOME_INVALID" | "PORTAL_DISPUTE_NOT_OPEN" | "PORTAL_DISPUTE_EXTENSION_USED" | "POLICY_DENIED" | "ACTIVITY_NOT_REDACTABLE" | "ACTIVITY_ALREADY_REDACTED" | "ACTIVITY_NOT_PINNABLE" | "DOCUMENT_NOT_FOUND" | "DOCUMENT_TYPE_NOT_FOUND" | "DOCUMENT_ILLEGAL_TRANSITION" | "TEMPLATE_NOT_FOUND" | "TEMPLATE_VERSION_NOT_FOUND" | "TEMPLATE_VERSION_NOT_ACTIVE" | "TEMPLATE_IMMUTABLE" | "TEMPLATE_DRAFT_ALREADY_EXISTS" | "TEMPLATE_PREVIEW_REQUIRED" | "TEMPLATE_BINDING_UNSUPPORTED" | "TEMPLATE_SELECTION_REQUIRED" | "TEMPLATE_PLATFORM_DEFAULT_CONFLICT" | "TEMPLATE_PRODUCT_REQUIRED" | "TEMPLATE_IN_USE" | "DOCUMENT_TYPE_CONFLICT" | "DOCUMENT_REQUIREMENT_NOT_FOUND" | "DOCUMENT_REQUIREMENT_ALREADY_SATISFIED" | "DOCUMENT_RENDER_FAILED" | "DOCUMENT_UPLOAD_UNSAFE" | "ENVELOPE_NOT_FOUND" | "ENVELOPE_ILLEGAL_TRANSITION" | "ENVELOPE_ALREADY_EXECUTED" | "ENVELOPE_PURGED" | "ESIGN_NOT_SUBSCRIBED" | "ESIGN_ALLOWANCE_EXHAUSTED" | "ESIGN_SEND_UNAVAILABLE" | "ESIGN_BILLING_UNAVAILABLE" | "ESIGN_BILLING_CONFLICT" | "ESIGN_STORAGE_QUOTA_EXCEEDED" | "ESIGN_LAST_OWNER" | "TENANT_LAST_OWNER" | "ESIGN_INSTALLATION_REVOKED" | "ESIGN_WEBHOOKS_UNAVAILABLE" | "ESIGN_RATE_LIMITED" | "ESIGN_FEATURE_NOT_AVAILABLE" | "SIGN_CUSTOM_ROLE_CONFLICT" | "ESIGN_PAYMENTS_UNAVAILABLE" | "SIGNER_NOT_FOUND" | "SIGNER_NOT_YET_ELIGIBLE" | "SIGNING_SESSION_INVALID" | "SIGNING_SESSION_EXPIRED" | "DISCLOSURE_NOT_ACCEPTED" | "SIGNATURE_FIELD_INCOMPLETE" | "ESIGN_ENVELOPE_NOT_FOUND_FOR_DOCUMENT" | "ESIGN_ENVELOPE_AMBIGUOUS" | "ESIGN_REMINDER_NOT_ALLOWED" | "DOCUMENT_EXECUTED_HASH_MISMATCH" | "REQUISITION_VERSION_CONFLICT" | "REQUISITION_STATUS_GATED" | "RESTRICTION_INVALID" | "RESTRICTION_ALREADY_CLOSED" | "PLACEMENT_STATE_INVALID" | "PLACEMENT_ALREADY_LIVE" | "PRE_START_REQUIREMENT_INVALID" | "PRE_START_NOT_READY" | "PRE_START_REQUIREMENT_CONFLICT" | "PLACEMENT_REASON_INVALID" | "PLACEMENT_REPLACEMENT_INVALID" | "PLACEMENT_START_CONTEXT_REQUIRED" | "PLACEMENT_START_COMMERCIAL_TERMS_REQUIRED" | "PIPELINE_EPISODE_ALREADY_LIVE" | "PIPELINE_RECONCILE_LIVE_CONFLICT" | "REQUISITION_EXTERNAL_IDENTITY_CONFLICT" | "ASSIGNMENT_COMMERCIAL_REVISION_CONFLICT" | "ASSIGNMENT_EXTENSION_NOT_FORWARD" | "PERMANENT_PLACEMENT_NOT_FOUND" | "PERMANENT_PLACEMENT_STATE_INVALID" | "PERMANENT_PLACEMENT_GUARANTEE_WINDOW_INVALID" | "PERMANENT_PLACEMENT_TERMS_REQUIRED" | "PERMANENT_PLACEMENT_EXPOSURE_INVALID" | "PERMANENT_PLACEMENT_ALREADY_EXISTS" | "PERMANENT_PLACEMENT_FALLOFF_WINDOW_INVALID" | "PERMANENT_PLACEMENT_FALLOFF_REASON_INVALID" | "PERMANENT_PLACEMENT_REMEDY_INVALID" | "PERMANENT_PLACEMENT_REMEDY_ALREADY_COMPLETED" | "CONNECTOR_CONFIGURATION_INVALID" | "PERMANENT_PLACEMENT_TERMS_NOT_FOUND" | "PERMANENT_PLACEMENT_TERMS_WINDOW_INVALID" | "PERMANENT_PLACEMENT_TERMS_OVERLAP" | "PERMANENT_PLACEMENT_TERMS_AMBIGUOUS" | "PERMANENT_PLACEMENT_TERMS_IMMUTABLE" | "SUBMITTALS_CLOSED" | "SUBMITTAL_WINDOW_PASSED" | "SUBMITTAL_LIMIT_REACHED" | "TALENT_RESTRICTED_AT_CLIENT" | "CLIENT_SUBMITTAL_ENGAGEMENT_POLICY_MISSING" | "CLIENT_SUBMITTAL_ENGAGEMENT_INCOMPLETE" | "CLIENT_SUBMITTAL_ENGAGEMENT_EVIDENCE_UNAVAILABLE" | "CLIENT_SUBMITTAL_POLICY_INVALID" | "SUBMITTAL_RTR_NOT_EXECUTED" | "PIPELINE_QUALIFY_REQUIRES_RTR" | "ENGAGEMENT_POLICY_SCHEMA_INVALID" | "ENGAGEMENT_POLICY_NOT_ACTIVATABLE" | "MICROSOFT_REAUTHORIZATION_REQUIRED" | "COMMUNICATION_EMAIL_CONSENT_DENIED" | "MICROSOFT_PROVIDER_NOT_CONFIGURED" | "PIPELINE_SUBMIT_REQUIRES_SUBMITTAL" | "SUBMITTAL_PIPELINE_LINK_INVALID" | "SUBMITTAL_NO_LIVE_PIPELINE_EPISODE" | "SUBMITTAL_DELIVERY_CHANNEL_INVALID" | "SUBMITTAL_RESUME_SELECTION_REQUIRED" | "SUBMITTAL_RESUME_SELECTION_INELIGIBLE" | "OFFER_ALREADY_LIVE" | "OFFER_ILLEGAL_TRANSITION" | "COMMERCIAL_PROPOSAL_STATE_INVALID" | "COMMERCIAL_PROPOSAL_SELF_APPROVAL" | "COMMERCIAL_PROPOSAL_ALREADY_LIVE" | "REQUISITION_INITIAL_STATE_FORBIDDEN" | "COMMUNICATION_INTERACTION_NOT_FOUND" | "COMMUNICATION_USER_NOT_MAPPED" | "COMMUNICATION_PROVIDER_NOT_CONFIGURED" | "REQUISITION_NOT_OPEN" | "COMMUNICATION_PROVIDER_USER_ALREADY_MAPPED" | "COMMUNICATION_CALL_CONSENT_DENIED" | "COMMUNICATION_CALL_NOT_INITIABLE" | "COMMUNICATION_PROVIDER_REFERENCE_CONFLICT" | "PIPELINE_TRANSITION_CONFLICT" | "PIPELINE_ALREADY_DISPOSITIONED" | "PIPELINE_DISPOSITION_REASON_INVALID" | "PIPELINE_COMPLETE_SYSTEM_ONLY" | "PIPELINE_VOID_NOT_ALLOWED_FROM_STATE" | "PIPELINE_VOID_HAS_ENGAGEMENT" | "PIPELINE_VOID_HAS_DOWNSTREAM_ACTIVITY" | "PIPELINE_PROVIDER_MAPPING_TARGET_INVALID" | "PIPELINE_STAGE_REQUIRES_EVIDENCE" | "CLIENT_SELECTION_SUBMITTAL_INVALID" | "CLIENT_SELECTION_TRANSITION_CONFLICT" | "INVALID_CLIENT_SELECTION_TRANSITION" | "CLIENT_SELECTION_PROCESS_INVALID" | "INTERVIEW_SESSION_TRANSITION_CONFLICT" | "INVALID_INTERVIEW_SESSION_TRANSITION" | "INTERVIEW_ROUND_EXISTS" | "OFFER_CLIENT_SELECTION_NOT_SELECTED" | "CLIENT_SELECTION_WITHDRAW_REASON_INVALID" | "COMMERCIAL_PROPOSAL_STAGE_CONFLICT" | "SKILL_CONFLICT" | "SKILL_PROPOSAL_NOT_PENDING" | "SKILL_PROPOSAL_PAYLOAD_INVALID" | "COMMUNICATION_EMAIL_RECIPIENT_UNAVAILABLE" | "COMMUNICATION_REQUISITION_CONTACT_CONTEXT_INVALID" | "TALENT_CONTACT_CONTEXT_INVALID" | "EMAIL_TEMPLATE_NOT_FOUND" | "EMAIL_TEMPLATE_ALREADY_EXISTS" | "EMAIL_TEMPLATE_INVALID_MERGE_TOKEN" | "RTR_TEMPLATE_NOT_CONFIGURED" | "RTR_TEMPLATE_CONFIGURATION_INVALID" | "RTR_TEMPLATE_BINDING_MISSING" | "RTR_PREVIEW_NOT_AVAILABLE" | "OFFER_TRANSITION_CONFLICT" | "MICROSOFT_SCHEDULING_UNRESOLVED" | "MICROSOFT_MEETING_NOT_FOUND" | "MICROSOFT_MEETING_NOT_ORGANIZER" | "MICROSOFT_MEETING_VERSION_CONFLICT" | "MICROSOFT_MEETING_NOT_SCHEDULING" | "MICROSOFT_MEETING_ASSOCIATION_INVALID" | "COMMUNICATION_MEETING_CONSENT_DENIED" | "MICROSOFT_PROVIDER_ERROR" | "MICROSOFT_SCHEDULING_IDEMPOTENCY_CONFLICT" | "MICROSOFT_SCHEDULING_IN_PROGRESS" | "EMAIL_UNAVAILABLE" | "ESIGN_SERVICE_AUTH_UNAVAILABLE" | "SCREENING_SESSION_STATE_INVALID" | "SCREENING_SESSION_VERSION_CONFLICT" | "LLM_PROVIDER_NOT_CONFIGURED" | "SCREENING_AI_UNAVAILABLE" | "MEETING_ARTIFACT_ACCESS_UNAVAILABLE" | "PIPELINE_QUALIFY_RTR_POLICY_UNRESOLVED" | "SUBMITTAL_RTR_POLICY_UNRESOLVED" | "TRANSACTION_CONFLICT_RETRYABLE" | "REQUISITION_NOT_ADVANCEABLE" | "REQUISITION_STATUS_TERMINAL" | "PIPELINE_EVIDENCE_INADMISSIBLE" | "RTR_STAGE_NOT_ELIGIBLE" | "TENANT_DOMAIN_UNAVAILABLE" | "DOMAIN_ALREADY_VERIFIED" | "CCP_NOT_BOOTSTRAPPED" | "COMMERCIAL_APPROVAL_REFUSED" | "COMMERCIAL_CHANGE_REQUEST_CONFLICT" | "COMMERCIAL_POLICY_UNAVAILABLE" | "PLATFORM_LAST_OWNER" | "USAGE_ROLLUP_NOT_RECONCILED" | "COMMERCIAL_CATALOG_CONFLICT" | "SIGNER_ACCESS_CODE_REQUIRED" | "SIGNER_ACCESS_CODE_LOCKED" | "SIGNER_IDENTITY_VERIFICATION_REQUIRED" | "SIGNER_IDENTITY_VERIFICATION_LOCKED" | "ESIGN_IDENTITY_VERIFICATION_UNAVAILABLE" | "CONTACT_DELETED" | "TENANT_SUBDOMAIN_UNAVAILABLE" | "ORG_SERVICE_UNAVAILABLE" | "ORG_MICROSOFT_NOT_AVAILABLE" | "ORG_MICROSOFT_CONFLICT" | "DOCUMENTS_SERVICE_UNAVAILABLE" | "ATS_SERVICE_UNAVAILABLE" | "AUTH_SERVICE_UNAVAILABLE" | "SIGN_SERVICE_UNAVAILABLE";
+        ErrorObject: {
+            code: components["schemas"]["ErrorCode"];
+            message: string;
+            display_message?: string;
+            log_message?: string;
+            /** Format: uuid */
+            request_id: string;
+            /**
+             * @description Per-error context. Documented OpenAPI exception to the
+             *     program-wide additionalProperties: false rule.
+             */
+            details: {
+                [key: string]: unknown;
+            };
+        };
+        "schemas-ErrorResponse": {
+            error: components["schemas"]["ErrorObject"];
+        };
     };
     responses: {
         /** @description Too many requests (ESIGN_RATE_LIMITED); retry after the Retry-After seconds. */
@@ -7558,6 +7829,10 @@ export interface components {
         SignApiIdempotencyKey: string;
         /** @description sha256 hex of the key-sorted canonical JSON body (covered by the signature). */
         SignupSmsBodyDigest: string;
+        /** @description Unix seconds; within ±300 s of the server clock. */
+        SignS2sTimestamp: string;
+        /** @description base64(HMAC-SHA256(the declared caller key, canonical aramo-sign-s2s-v1 string)). */
+        SignS2sSignature: string;
         /** @description Unix seconds; within ±300 s of the server clock. */
         SignupSmsTimestamp: string;
         /** @description base64(HMAC-SHA256(SIGN_SIGNUP_SMS_SECRET, canonical aramo-sign-s2s-v1 string)). */
@@ -15281,6 +15556,673 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    getSignPersonalRiskState: {
+        parameters: {
+            query: {
+                /** @description The calling service. Allowed on this route - platform. Any other caller is refused (403) before the signature is checked. */
+                caller: "platform";
+                /** @description The Personal tenant. */
+                tenant_id: string;
+            };
+            header: {
+                /** @description Unix seconds; within ±300 s of the server clock. */
+                "x-aramo-sign-s2s-timestamp": components["parameters"]["SignS2sTimestamp"];
+                /** @description base64(HMAC-SHA256(the declared caller key, canonical aramo-sign-s2s-v1 string)). */
+                "x-aramo-sign-s2s-signature": components["parameters"]["SignS2sSignature"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The answer. Cache-Control no-store. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignPersonalRiskStateV1"];
+                };
+            };
+            /** @description The request is not the V1 shape (VALIDATION_ERROR, `details.reason` `invalid_<field>`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["schemas-ErrorResponse"];
+                };
+            };
+            /** @description Missing, malformed, stale or invalid signature (AUTH_REQUIRED). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["schemas-ErrorResponse"];
+                };
+            };
+            /** @description A caller that is not allowed on this route (INSUFFICIENT_PERMISSIONS, `caller_not_allowed`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["schemas-ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (`no_personal_risk_state`): the tenant has no Personal risk state. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["schemas-ErrorResponse"];
+                };
+            };
+            /** @description ESIGN_SERVICE_AUTH_UNAVAILABLE (`not_configured`): the verifying key of the declared caller is not set. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["schemas-ErrorResponse"];
+                };
+            };
+        };
+    };
+    listSignPersonalRiskReviewStates: {
+        parameters: {
+            query: {
+                /** @description The calling service. Allowed on this route - platform. Any other caller is refused (403) before the signature is checked. */
+                caller: "platform";
+                /** @description The most states returned. */
+                limit?: number;
+            };
+            header: {
+                /** @description Unix seconds; within ±300 s of the server clock. */
+                "x-aramo-sign-s2s-timestamp": components["parameters"]["SignS2sTimestamp"];
+                /** @description base64(HMAC-SHA256(the declared caller key, canonical aramo-sign-s2s-v1 string)). */
+                "x-aramo-sign-s2s-signature": components["parameters"]["SignS2sSignature"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The answer. Cache-Control no-store. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignPersonalRiskReviewStatesV1"];
+                };
+            };
+            /** @description The request is not the V1 shape (VALIDATION_ERROR, `details.reason` `invalid_<field>`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["schemas-ErrorResponse"];
+                };
+            };
+            /** @description Missing, malformed, stale or invalid signature (AUTH_REQUIRED). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["schemas-ErrorResponse"];
+                };
+            };
+            /** @description A caller that is not allowed on this route (INSUFFICIENT_PERMISSIONS, `caller_not_allowed`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["schemas-ErrorResponse"];
+                };
+            };
+            /** @description ESIGN_SERVICE_AUTH_UNAVAILABLE (`not_configured`): the verifying key of the declared caller is not set. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["schemas-ErrorResponse"];
+                };
+            };
+        };
+    };
+    clearSignPersonalRiskReview: {
+        parameters: {
+            query: {
+                /** @description The calling service. Allowed on this route - platform. Any other caller is refused (403) before the signature is checked. */
+                caller: "platform";
+                /** @description hex SHA-256 of the key-sorted JSON body (binds the body to the signature). */
+                body_sha256: string;
+            };
+            header: {
+                /** @description Unix seconds; within ±300 s of the server clock. */
+                "x-aramo-sign-s2s-timestamp": components["parameters"]["SignS2sTimestamp"];
+                /** @description base64(HMAC-SHA256(the declared caller key, canonical aramo-sign-s2s-v1 string)). */
+                "x-aramo-sign-s2s-signature": components["parameters"]["SignS2sSignature"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SignPersonalRiskActionRequestV1"];
+            };
+        };
+        responses: {
+            /** @description The answer. Cache-Control no-store. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignPersonalRiskStateV1"];
+                };
+            };
+            /** @description The request is not the V1 shape (VALIDATION_ERROR, `details.reason` `invalid_<field>`), or the transition is not allowed from the current state (`illegal_risk_transition`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["schemas-ErrorResponse"];
+                };
+            };
+            /** @description Missing, malformed, stale or invalid signature, or a body that does not match body_sha256 (AUTH_REQUIRED). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["schemas-ErrorResponse"];
+                };
+            };
+            /** @description A caller that is not allowed on this route (INSUFFICIENT_PERMISSIONS, `caller_not_allowed`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["schemas-ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (`no_personal_risk_state`): the tenant has no Personal risk state. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["schemas-ErrorResponse"];
+                };
+            };
+            /** @description ESIGN_SERVICE_AUTH_UNAVAILABLE (`not_configured`): the verifying key of the declared caller is not set. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["schemas-ErrorResponse"];
+                };
+            };
+        };
+    };
+    restrictSignPersonalRisk: {
+        parameters: {
+            query: {
+                /** @description The calling service. Allowed on this route - platform. Any other caller is refused (403) before the signature is checked. */
+                caller: "platform";
+                /** @description hex SHA-256 of the key-sorted JSON body (binds the body to the signature). */
+                body_sha256: string;
+            };
+            header: {
+                /** @description Unix seconds; within ±300 s of the server clock. */
+                "x-aramo-sign-s2s-timestamp": components["parameters"]["SignS2sTimestamp"];
+                /** @description base64(HMAC-SHA256(the declared caller key, canonical aramo-sign-s2s-v1 string)). */
+                "x-aramo-sign-s2s-signature": components["parameters"]["SignS2sSignature"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SignPersonalRiskRestrictRequestV1"];
+            };
+        };
+        responses: {
+            /** @description The answer. Cache-Control no-store. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignPersonalRiskStateV1"];
+                };
+            };
+            /** @description The request is not the V1 shape (VALIDATION_ERROR, `details.reason` `invalid_<field>`), the account is closed (`illegal_risk_transition`) or until is not in the future (`until_in_past`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["schemas-ErrorResponse"];
+                };
+            };
+            /** @description Missing, malformed, stale or invalid signature, or a body that does not match body_sha256 (AUTH_REQUIRED). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["schemas-ErrorResponse"];
+                };
+            };
+            /** @description A caller that is not allowed on this route (INSUFFICIENT_PERMISSIONS, `caller_not_allowed`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["schemas-ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (`no_personal_risk_state`): the tenant has no Personal risk state. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["schemas-ErrorResponse"];
+                };
+            };
+            /** @description ESIGN_SERVICE_AUTH_UNAVAILABLE (`not_configured`): the verifying key of the declared caller is not set. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["schemas-ErrorResponse"];
+                };
+            };
+        };
+    };
+    reinstateSignPersonalRisk: {
+        parameters: {
+            query: {
+                /** @description The calling service. Allowed on this route - platform. Any other caller is refused (403) before the signature is checked. */
+                caller: "platform";
+                /** @description hex SHA-256 of the key-sorted JSON body (binds the body to the signature). */
+                body_sha256: string;
+            };
+            header: {
+                /** @description Unix seconds; within ±300 s of the server clock. */
+                "x-aramo-sign-s2s-timestamp": components["parameters"]["SignS2sTimestamp"];
+                /** @description base64(HMAC-SHA256(the declared caller key, canonical aramo-sign-s2s-v1 string)). */
+                "x-aramo-sign-s2s-signature": components["parameters"]["SignS2sSignature"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SignPersonalRiskActionRequestV1"];
+            };
+        };
+        responses: {
+            /** @description The answer. Cache-Control no-store. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignPersonalRiskStateV1"];
+                };
+            };
+            /** @description The request is not the V1 shape (VALIDATION_ERROR, `details.reason` `invalid_<field>`), or the transition is not allowed from the current state (`illegal_risk_transition`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["schemas-ErrorResponse"];
+                };
+            };
+            /** @description Missing, malformed, stale or invalid signature, or a body that does not match body_sha256 (AUTH_REQUIRED). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["schemas-ErrorResponse"];
+                };
+            };
+            /** @description A caller that is not allowed on this route (INSUFFICIENT_PERMISSIONS, `caller_not_allowed`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["schemas-ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (`no_personal_risk_state`): the tenant has no Personal risk state. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["schemas-ErrorResponse"];
+                };
+            };
+            /** @description ESIGN_SERVICE_AUTH_UNAVAILABLE (`not_configured`): the verifying key of the declared caller is not set. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["schemas-ErrorResponse"];
+                };
+            };
+        };
+    };
+    closeSignPersonalRisk: {
+        parameters: {
+            query: {
+                /** @description The calling service. Allowed on this route - platform. Any other caller is refused (403) before the signature is checked. */
+                caller: "platform";
+                /** @description hex SHA-256 of the key-sorted JSON body (binds the body to the signature). */
+                body_sha256: string;
+            };
+            header: {
+                /** @description Unix seconds; within ±300 s of the server clock. */
+                "x-aramo-sign-s2s-timestamp": components["parameters"]["SignS2sTimestamp"];
+                /** @description base64(HMAC-SHA256(the declared caller key, canonical aramo-sign-s2s-v1 string)). */
+                "x-aramo-sign-s2s-signature": components["parameters"]["SignS2sSignature"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SignPersonalRiskActionRequestV1"];
+            };
+        };
+        responses: {
+            /** @description The answer. Cache-Control no-store. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignPersonalRiskStateV1"];
+                };
+            };
+            /** @description The request is not the V1 shape (VALIDATION_ERROR, `details.reason` `invalid_<field>`), or the transition is not allowed from the current state (`illegal_risk_transition`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["schemas-ErrorResponse"];
+                };
+            };
+            /** @description Missing, malformed, stale or invalid signature, or a body that does not match body_sha256 (AUTH_REQUIRED). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["schemas-ErrorResponse"];
+                };
+            };
+            /** @description A caller that is not allowed on this route (INSUFFICIENT_PERMISSIONS, `caller_not_allowed`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["schemas-ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (`no_personal_risk_state`): the tenant has no Personal risk state. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["schemas-ErrorResponse"];
+                };
+            };
+            /** @description ESIGN_SERVICE_AUTH_UNAVAILABLE (`not_configured`): the verifying key of the declared caller is not set. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["schemas-ErrorResponse"];
+                };
+            };
+        };
+    };
+    listSignPersonalRiskClosedTenants: {
+        parameters: {
+            query: {
+                /** @description The calling service. Allowed on this route - org, platform. Any other caller is refused (403) before the signature is checked. */
+                caller: "org" | "platform";
+                /** @description hex SHA-256 of the key-sorted JSON body (binds the body to the signature). */
+                body_sha256: string;
+            };
+            header: {
+                /** @description Unix seconds; within ±300 s of the server clock. */
+                "x-aramo-sign-s2s-timestamp": components["parameters"]["SignS2sTimestamp"];
+                /** @description base64(HMAC-SHA256(the declared caller key, canonical aramo-sign-s2s-v1 string)). */
+                "x-aramo-sign-s2s-signature": components["parameters"]["SignS2sSignature"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SignPersonalRiskClosedTenantsRequestV1"];
+            };
+        };
+        responses: {
+            /** @description The answer. Cache-Control no-store. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignPersonalRiskClosedTenantsV1"];
+                };
+            };
+            /** @description The request is not the V1 shape (VALIDATION_ERROR, `details.reason` `invalid_<field>`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["schemas-ErrorResponse"];
+                };
+            };
+            /** @description Missing, malformed, stale or invalid signature, or a body that does not match body_sha256 (AUTH_REQUIRED). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["schemas-ErrorResponse"];
+                };
+            };
+            /** @description A caller that is not allowed on this route (INSUFFICIENT_PERMISSIONS, `caller_not_allowed`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["schemas-ErrorResponse"];
+                };
+            };
+            /** @description ESIGN_SERVICE_AUTH_UNAVAILABLE (`not_configured`): the verifying key of the declared caller is not set. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["schemas-ErrorResponse"];
+                };
+            };
+        };
+    };
+    checkSignPersonalRiskPhoneHeld: {
+        parameters: {
+            query: {
+                /** @description The calling service. Allowed on this route - org. Any other caller is refused (403) before the signature is checked. */
+                caller: "org";
+                /** @description hex SHA-256 of the key-sorted JSON body (binds the body to the signature). */
+                body_sha256: string;
+            };
+            header: {
+                /** @description Unix seconds; within ±300 s of the server clock. */
+                "x-aramo-sign-s2s-timestamp": components["parameters"]["SignS2sTimestamp"];
+                /** @description base64(HMAC-SHA256(the declared caller key, canonical aramo-sign-s2s-v1 string)). */
+                "x-aramo-sign-s2s-signature": components["parameters"]["SignS2sSignature"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SignPersonalRiskPhoneHeldRequestV1"];
+            };
+        };
+        responses: {
+            /** @description The answer. Cache-Control no-store. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignPersonalRiskPhoneHeldV1"];
+                };
+            };
+            /** @description The request is not the V1 shape (VALIDATION_ERROR, `details.reason` `invalid_<field>`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["schemas-ErrorResponse"];
+                };
+            };
+            /** @description Missing, malformed, stale or invalid signature, or a body that does not match body_sha256 (AUTH_REQUIRED). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["schemas-ErrorResponse"];
+                };
+            };
+            /** @description A caller that is not allowed on this route (INSUFFICIENT_PERMISSIONS, `caller_not_allowed`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["schemas-ErrorResponse"];
+                };
+            };
+            /** @description ESIGN_SERVICE_AUTH_UNAVAILABLE (`not_configured`): the verifying key of the declared caller is not set. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["schemas-ErrorResponse"];
+                };
+            };
+        };
+    };
+    seedSignPersonalRiskState: {
+        parameters: {
+            query: {
+                /** @description The calling service. Allowed on this route - org. Any other caller is refused (403) before the signature is checked. */
+                caller: "org";
+                /** @description hex SHA-256 of the key-sorted JSON body (binds the body to the signature). */
+                body_sha256: string;
+            };
+            header: {
+                /** @description Unix seconds; within ±300 s of the server clock. */
+                "x-aramo-sign-s2s-timestamp": components["parameters"]["SignS2sTimestamp"];
+                /** @description base64(HMAC-SHA256(the declared caller key, canonical aramo-sign-s2s-v1 string)). */
+                "x-aramo-sign-s2s-signature": components["parameters"]["SignS2sSignature"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SignPersonalRiskSeedRequestV1"];
+            };
+        };
+        responses: {
+            /** @description The answer. Cache-Control no-store. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignPersonalRiskSeedV1"];
+                };
+            };
+            /** @description The request is not the V1 shape (VALIDATION_ERROR, `details.reason` `invalid_<field>`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["schemas-ErrorResponse"];
+                };
+            };
+            /** @description Missing, malformed, stale or invalid signature, or a body that does not match body_sha256 (AUTH_REQUIRED). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["schemas-ErrorResponse"];
+                };
+            };
+            /** @description A caller that is not allowed on this route (INSUFFICIENT_PERMISSIONS, `caller_not_allowed`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["schemas-ErrorResponse"];
+                };
+            };
+            /** @description ESIGN_SERVICE_AUTH_UNAVAILABLE (`not_configured`): the verifying key of the declared caller is not set. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["schemas-ErrorResponse"];
+                };
             };
         };
     };

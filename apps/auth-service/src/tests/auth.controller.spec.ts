@@ -1,8 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AramoError } from '@aramo/common';
 import type { EffectiveAuthorizationResolver } from '@aramo/auth';
-import type { IdentityAuditService } from '@aramo/identity';
-import type { RefreshTokenDto, RefreshTokenService } from '@aramo/auth-storage';
+import type { HandbackCodeService, RefreshTokenDto, RefreshTokenService } from '@aramo/auth-storage';
 import { AuthController } from '@aramo/auth-core';
 import type { CookieVerifierService } from '@aramo/auth-core';
 import type { HostBaseResolver } from '@aramo/auth-core';
@@ -10,7 +9,8 @@ import type { PkceService } from '@aramo/auth-core';
 import type { RefreshOrchestratorService } from '@aramo/auth-core';
 import type { SessionOrchestratorService } from '@aramo/auth-core';
 
-import { IdentityAuditSinkAdapter } from '../app/auth/identity-audit-sink.adapter.js';
+import { auditSinkFromMocks } from './org-sign-in.test-support.js';
+import type { AuditMock } from './org-sign-in.test-support.js';
 
 const USER_ID = '01900000-0000-7000-8000-000000000001';
 const TENANT_ID = '01900000-0000-7000-8000-0000000000aa';
@@ -40,7 +40,7 @@ function makeController(
     refreshOrch: RefreshOrchestratorService;
     cookieVerifier: CookieVerifierService;
     refreshTokens: RefreshTokenService;
-    audit: IdentityAuditService;
+    audit: AuditMock;
     hostBase: HostBaseResolver;
     authzResolver: EffectiveAuthorizationResolver;
   }> = {},
@@ -53,8 +53,8 @@ function makeController(
   // PR-4 §3.1 provider substitution: the controller now depends on the AuditSink
   // port; wrap the SAME audit mock in the REAL adapter so `audit.writeEvent`
   // assertions (logout session.revoked) fire through it unchanged.
-  const auditSink = new IdentityAuditSinkAdapter(
-    overrides.audit ?? ({} as IdentityAuditService),
+  const auditSink = auditSinkFromMocks(
+    overrides.audit ?? ({} as AuditMock),
   );
   // HF-AUTH-1 — /session resolves scopes server-side via the resolver port; default
   // to an ok-resolver returning the canonical session scope.
@@ -70,6 +70,7 @@ function makeController(
     auditSink,
     overrides.hostBase ?? defaultHostBase,
     overrides.authzResolver ?? defaultResolver,
+    {} as HandbackCodeService,
   );
 }
 
@@ -175,7 +176,7 @@ describe('AuthController.logout (idempotent)', () => {
     } as unknown as RefreshTokenService;
     const audit = {
       writeEvent: vi.fn(),
-    } as unknown as IdentityAuditService;
+    } as unknown as AuditMock;
     const ctl = makeController({ refreshTokens, audit });
     const res = makeRes();
     const req = { cookies: {}, requestId: 'r', get: () => undefined } as never;
@@ -208,7 +209,7 @@ describe('AuthController.logout (idempotent)', () => {
     } as unknown as RefreshTokenService;
     const audit = {
       writeEvent: vi.fn().mockResolvedValue(undefined),
-    } as unknown as IdentityAuditService;
+    } as unknown as AuditMock;
     const ctl = makeController({ refreshTokens, audit });
     const res = makeRes();
     const req = {
@@ -248,7 +249,7 @@ describe('AuthController.logout (idempotent)', () => {
     } as unknown as RefreshTokenService;
     const audit = {
       writeEvent: vi.fn(),
-    } as unknown as IdentityAuditService;
+    } as unknown as AuditMock;
     const ctl = makeController({ refreshTokens, audit });
     const res = makeRes();
     const req = {
@@ -1164,7 +1165,7 @@ describe('IC-2 PR-5 — /session, /refresh, /logout host binding', () => {
       if (mode === 'enforce') process.env['AUTH_HOST_TENANT_BINDING'] = 'enforce';
       try {
         const refreshTokens = { findByHash: vi.fn().mockResolvedValue(foundToken(TENANT_ID)), revoke: vi.fn().mockResolvedValue(undefined) } as unknown as RefreshTokenService;
-        const audit = { writeEvent: vi.fn().mockResolvedValue(undefined) } as unknown as IdentityAuditService;
+        const audit = { writeEvent: vi.fn().mockResolvedValue(undefined) } as unknown as AuditMock;
         const ctl = makeController({ refreshTokens, audit, hostBase: hostBaseOf('TENANT', OTHER_TENANT) });
         const res = makeRes();
         await ctl.logout('recruiter', { cookies: { aramo_refresh_token: 'plaintext' }, requestId: 'r', get: () => 'x.aramo.ai' } as never, res as never);
@@ -1179,7 +1180,7 @@ describe('IC-2 PR-5 — /session, /refresh, /logout host binding', () => {
     it('matching host: audit reason stays "logout"; unbound dev host under log likewise', async () => {
       for (const hb of [hostBaseOf('TENANT', TENANT_ID), hostBaseOf(null, null)]) {
         const refreshTokens = { findByHash: vi.fn().mockResolvedValue(foundToken(TENANT_ID)), revoke: vi.fn().mockResolvedValue(undefined) } as unknown as RefreshTokenService;
-        const audit = { writeEvent: vi.fn().mockResolvedValue(undefined) } as unknown as IdentityAuditService;
+        const audit = { writeEvent: vi.fn().mockResolvedValue(undefined) } as unknown as AuditMock;
         const ctl = makeController({ refreshTokens, audit, hostBase: hb });
         await ctl.logout('recruiter', { cookies: { aramo_refresh_token: 'plaintext' }, requestId: 'r', get: () => 'x.aramo.ai' } as never, makeRes() as never);
         expect(audit.writeEvent).toHaveBeenCalledWith(expect.objectContaining({ payload: { reason: 'logout' } }));

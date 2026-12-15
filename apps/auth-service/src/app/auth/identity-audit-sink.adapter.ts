@@ -1,56 +1,38 @@
-import { Injectable, Logger } from '@nestjs/common';
-import { IdentityAuditService } from '@aramo/identity';
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import { ORG_SIGN_IN_DIRECTORY, type OrgSignInDirectory } from '@aramo/org-connections';
 import type { AuditRecord, AuditSink } from '@aramo/auth-core';
 
-// The event_type strings auth emits are members of the identity audit EventType
-// enum; the port carries them as opaque strings, so the adapter casts at the seam.
-type AuditEventType = Parameters<IdentityAuditService['writeEvent']>[0]['event_type'];
-
 // Auth-Decoupling PR-4 (ADR-0021 §2) — the Aramo-side adapter implementing auth's
-// AuditSink over @aramo/identity's IdentityAuditService. `context_id` present →
-// tenant-scoped writeEvent; absent → writeGlobalEvent. actor_type is 'user' for
-// every event auth emits (session issued/refreshed/reuse/revoked), matching the
-// prior inline calls exactly.
+// AuditSink. `context_id` present → a tenant-scoped event; absent → a global event.
+// actor_type is 'user' for every event auth emits (session issued/refreshed/reuse/
+// revoked), matching the prior inline calls exactly.
 //
-// R-P4-2 — record MUST NEVER THROW. The underlying writeEvent/writeGlobalEvent
-// already swallow repository errors; the try/catch here is a belt-and-braces
-// guarantee so no future change to the audit service can make an audit failure
-// break a login/refresh/logout. This is the ONLY audit seam auth calls;
-// session-orchestrator / refresh-orchestrator / auth.controller no longer import
-// IdentityAuditService (the §3.4 decoupling proof).
+// Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-2 / R-4 — the organization audit ledger is
+// org-service's: the event is recorded through POST /internal/org/audit-events (signed as `auth`, allowlist
+// version 2). The ledger's own tenant mapping still decides (a session event is tenant-scoped; one sent
+// without a tenant is refused and, as before, not written).
+//
+// R-P4-2 — record MUST NEVER THROW. A refused or failed write is logged and swallowed, so an audit failure
+// never breaks a login/refresh/logout. This is the ONLY audit seam auth calls.
 @Injectable()
 export class IdentityAuditSinkAdapter implements AuditSink {
   private readonly logger = new Logger(IdentityAuditSinkAdapter.name);
 
-  constructor(private readonly audit: IdentityAuditService) {}
+  constructor(@Inject(ORG_SIGN_IN_DIRECTORY) private readonly org: OrgSignInDirectory) {}
 
   async record(event: AuditRecord): Promise<void> {
     try {
-      const event_type = event.event_type as AuditEventType;
-      const payload = event.payload ?? {};
-      if (event.context_id !== undefined) {
-        await this.audit.writeEvent({
-          event_type,
-          actor_type: 'user',
-          actor_id: event.actor_id,
-          tenant_id: event.context_id,
-          subject_id: event.subject_id,
-          payload,
-        });
-      } else {
-        await this.audit.writeGlobalEvent({
-          event_type,
-          actor_type: 'user',
-          actor_id: event.actor_id,
-          subject_id: event.subject_id,
-          payload,
-        });
-      }
+      await this.org.recordAudit({
+        tenant_id: event.context_id ?? null,
+        actor_type: 'user',
+        actor_id: event.actor_id,
+        event_type: event.event_type,
+        subject_id: event.subject_id,
+        event_payload: event.payload ?? {},
+      });
     } catch (err) {
       // R-P4-2: never throw. Best-effort audit; a failure must not break the flow.
-      this.logger.warn(
-        `audit sink record failed (non-blocking): ${(err as Error).message}`,
-      );
+      this.logger.warn(`audit sink record failed (non-blocking): ${(err as Error).message}`);
     }
   }
 }

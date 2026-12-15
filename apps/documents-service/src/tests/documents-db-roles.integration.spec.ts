@@ -160,4 +160,28 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('documents-service
     expect(await code(owner.query(ROLES_SQL))).toBe('ok');
     expect(await code(docs.query(`SELECT 1 FROM documents."Document" LIMIT 1`))).toBe('ok');
   });
+
+  // D-7(b) (LOCKED) R-7 / S6 — the LAST release step: with aramo.identity_owner_only on (the runbook sets it with
+  // ALTER DATABASE; a session SET proves the same script path) the documents and auth roles reach nothing in
+  // identity, nor do ats, platform and sign (its legacy-render guard reads nothing outside sign since sign
+  // migration 20261215150000_sign_legacy_render_guard_lock); org-service keeps it.
+  it('(6) D-7(b) S6 — the owner-only gate revokes identity from documents, auth, ats, platform and sign; org keeps it', async () => {
+    await owner.query(`SET aramo.identity_owner_only = 'on'`);
+    expect(await code(owner.query(ROLES_SQL))).toBe('ok');
+    for (const t of ['identity."UserTenantMembership"', 'identity."Role"', 'identity."AuthorizationVersion"', 'identity."Tenant"']) {
+      expect(await code(docs.query(`SELECT 1 FROM ${t} LIMIT 1`)), t).toBe('42501');
+    }
+    expect(await code(docs.query(`SELECT 1 FROM entitlement."TenantEntitlement" LIMIT 1`))).toBe('ok');
+    const usage = async (role: string): Promise<boolean> =>
+      (await owner.query(`SELECT has_schema_privilege($1, 'identity', 'USAGE') AS u`, [role])).rows[0].u as boolean;
+    expect(await usage('aramo_documents_rw')).toBe(false);
+    for (const role of ['aramo_auth_rw', 'aramo_ats_rw', 'aramo_platform_rw', 'aramo_sign_rw']) expect(await usage(role), role).toBe(false);
+    expect(await usage('public')).toBe(false);
+    expect(await usage('aramo_org_rw')).toBe(true);
+    // The script path before the release step (gate off, as in every run until the runbook sets it): the A3-9
+    // reads are granted. The runbook never resets the gate (PO 2026-12-15: a one-way switch).
+    await owner.query('RESET aramo.identity_owner_only');
+    expect(await code(owner.query(ROLES_SQL))).toBe('ok');
+    expect(await code(docs.query(`SELECT 1 FROM identity."Role" LIMIT 1`))).toBe('ok');
+  });
 });

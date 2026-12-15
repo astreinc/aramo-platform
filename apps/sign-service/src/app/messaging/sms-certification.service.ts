@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
 
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { AramoError } from '@aramo/common';
 import type { AuthContextType } from '@aramo/auth';
-import { IdentityRepository } from '@aramo/identity';
+import { ORG_IDENTITY_DIRECTORY, type OrgIdentityDirectory } from '@aramo/org-connections';
 import { SignSmsConsentRepository } from '@aramo/sign';
 import { SMS_CERTIFICATION_WORDING, SMS_CERTIFICATION_WORDING_VERSION, SMS_NOT_IN_PLAN_REASON, type SmsCertificationView } from '@aramo/sign-client';
 
@@ -32,7 +32,8 @@ export class SmsCertificationService {
   constructor(
     private readonly policy: SignSmsPolicy,
     private readonly repo: SignSmsConsentRepository,
-    private readonly identity: IdentityRepository,
+    // D-7(b) R-3 — the certifier's name comes from org-service's users/by-id contract.
+    @Inject(ORG_IDENTITY_DIRECTORY) private readonly org: OrgIdentityDirectory,
   ) {}
 
   async view(tenant_id: string): Promise<SmsCertificationView> {
@@ -40,7 +41,7 @@ export class SmsCertificationService {
     const byPlan = available ? await this.policy.offeredByPlan(tenant_id) : { sms_delivery: false, sms_otp: false };
     const row = await this.repo.currentCertification(tenant_id);
     const certified = isCertificationCurrent(row);
-    const by = certified && row !== null ? await this.identity.findUserById(row.certified_by_user_id).catch(() => null) : null;
+    const by = certified && row !== null ? await this.org.user({ tenant_id, user_id: row.certified_by_user_id }).catch(() => null) : null;
     return {
       available,
       required: available && (byPlan.sms_delivery || byPlan.sms_otp),

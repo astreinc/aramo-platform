@@ -1,9 +1,9 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { ActivityRepository } from '@aramo/activity';
 import { CommunicationsRepository } from '@aramo/communications';
 import { ACTIVE_FLOW_STAGES, PipelineRepository } from '@aramo/pipeline';
 import { TaskRepository } from '@aramo/task';
-import { TeamRepository } from '@aramo/identity';
+import { ORG_IDENTITY_DIRECTORY, type OrgIdentityDirectory } from '@aramo/org-connections';
 import { RequisitionAssignmentRepository } from '@aramo/requisition';
 import { TalentSubmittalEventRepository } from '@aramo/submittal';
 
@@ -50,7 +50,8 @@ export class TalentPresetResolverService {
     private readonly activity: ActivityRepository,
     private readonly pipeline: PipelineRepository,
     private readonly task: TaskRepository,
-    private readonly team: TeamRepository,
+    // D-7(b) (LOCKED) R-3 — the tenant's teams and their members from org-service's teams contract.
+    @Inject(ORG_IDENTITY_DIRECTORY) private readonly team: OrgIdentityDirectory,
     // Lane 2 / L2-E (SB-5) — the authoritative Submittal event history. apps/ats-service is
     // the composition layer permitted to read @aramo/submittal directly (no port
     // needed here; the reporting seam is the only place a port is required).
@@ -151,24 +152,18 @@ export class TalentPresetResolverService {
 
   // "My team" scope → owner_id set: every teammate across every team I belong
   // to, plus me. Identity-schema read (TeamRepository); the resolved ids feed
-  // the existing NATIVE owner_id IN filter (the visibility pattern — ids passed
+  // (D-7(b) R-3: org-service's teams contract) the existing NATIVE owner_id IN filter (the visibility pattern — ids passed
   // in, single-schema, no join). A user in no team folds to just [me].
   async resolveTeamOwnerIds(ctx: {
     tenant_id: string;
     user_id: string;
   }): Promise<string[]> {
-    const myMemberships = await this.team.findMembershipsForUser({
-      tenant_id: ctx.tenant_id,
-      user_id: ctx.user_id,
-    });
-    const teamIds = [...new Set(myMemberships.map((m) => m.team_id))];
-    const memberRows = await Promise.all(
-      teamIds.map((team_id) =>
-        this.team.findMembershipsForTeam({ tenant_id: ctx.tenant_id, team_id }),
-      ),
-    );
+    const { teams } = await this.team.teams({ tenant_id: ctx.tenant_id });
     const ids = new Set<string>([ctx.user_id]);
-    for (const rows of memberRows) for (const r of rows) ids.add(r.user_id);
+    for (const t of teams) {
+      if (!t.member_user_ids.includes(ctx.user_id)) continue;
+      for (const id of t.member_user_ids) ids.add(id);
+    }
     return [...ids];
   }
 }

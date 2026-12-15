@@ -5,7 +5,7 @@ import { CommunicationsRepository } from '@aramo/communications';
 import { ActivityRepository } from '@aramo/activity';
 import { ConsentRepository } from '@aramo/consent';
 import { DocumentsRepository, type DocumentStoragePort } from '@aramo/ats-documents';
-import { IdentityService } from '@aramo/identity';
+import { ORG_IDENTITY_DIRECTORY, type OrgIdentityDirectory } from '@aramo/org-connections';
 import { PipelineRepository } from '@aramo/pipeline';
 import { TalentEducationRepository } from '@aramo/talent-evidence';
 import { TalentExtractionService } from '@aramo/talent-extraction';
@@ -71,7 +71,8 @@ export class Talent360ReadAdapter implements Talent360ReadPort {
     @Inject(REQUISITION_CONTEXT_READ_PORT)
     private readonly requisitionContextPort: RequisitionContextReadPort,
     private readonly companies: CompanyRepository,
-    private readonly identity: IdentityService,
+    // D-7(b) (LOCKED) R-3 — user names from org-service's users/batch contract (tenant-scoped).
+    @Inject(ORG_IDENTITY_DIRECTORY) private readonly identity: OrgIdentityDirectory,
     private readonly interviews: InterviewSessionRepository,
     private readonly communications: CommunicationsRepository,
     private readonly activities: ActivityRepository,
@@ -218,10 +219,8 @@ export class Talent360ReadAdapter implements Talent360ReadPort {
     // and the caller falls back to null (mirrors the FE resolveUserNames
     // graceful degrade + My Desk's section-level resilience, directive §28).
     try {
-      const items = await this.identity.listTenantUserDirectory({
-        tenant_id: ctx.tenant_id,
-        user_ids: unique,
-      });
+      // The tenant's users (departed ones included — a disabled membership keeps its user).
+      const items = await this.identity.users({ tenant_id: ctx.tenant_id, user_ids: unique });
       const out = new Map<string, string>();
       for (const u of items) {
         if (u.display_name !== null) out.set(u.user_id, u.display_name);

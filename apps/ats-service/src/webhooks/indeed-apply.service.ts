@@ -1,6 +1,7 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { normalizeEmail, normalizePhone } from '@aramo/common';
-import { TenantService, extractTenantSlugFromHost } from '@aramo/identity';
+import { ORG_IDENTITY_DIRECTORY, type OrgIdentityDirectory } from '@aramo/org-connections';
+import { extractTenantSlugFromHost } from '@aramo/identity-contracts';
 import {
   IngestionService,
   type IngestionPayloadRequestDto,
@@ -57,7 +58,8 @@ export class IndeedApplyWebhookService {
   constructor(
     private readonly objectStorage: ObjectStorageService,
     private readonly ingestion: IngestionService,
-    private readonly tenants: TenantService,
+    // D-7(b) (LOCKED) R-3 — the tenant from org-service's tenants/by-slug contract (active tenants only).
+    @Inject(ORG_IDENTITY_DIRECTORY) private readonly tenants: OrgIdentityDirectory,
     private readonly arrivals: SourcedTalentRepository,
   ) {}
 
@@ -80,8 +82,9 @@ export class IndeedApplyWebhookService {
       input.host === undefined
         ? null
         : extractTenantSlugFromHost(input.host, APP_ROOT_DOMAIN);
-    const tenant =
-      slug === null ? null : await this.tenants.findActiveBySlug(slug);
+    const found =
+      slug === null ? null : await this.tenants.tenantBySlug({ slug }, input.requestId);
+    const tenant = found === null ? null : { id: found.tenant_id };
     if (tenant === null) {
       return { status: 404 };
     }

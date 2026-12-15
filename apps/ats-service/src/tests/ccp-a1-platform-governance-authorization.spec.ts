@@ -9,7 +9,7 @@ import { v7 as uuidv7 } from 'uuid';
 import { AramoExceptionFilter, RequestIdMiddleware } from '@aramo/common';
 import { AuthModule, EFFECTIVE_AUTHORIZATION_RESOLVER, PLATFORM_TENANT_SENTINEL_ID } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
-import { filterScopesForConsumer } from '@aramo/identity';
+import { filterScopesForConsumer } from '@aramo/identity-contracts';
 import { MatchingPolicyRepository, SkillGovernanceService, SkillRegistryService } from '@aramo/skills-taxonomy';
 
 import { MatchingPolicyController } from '../matching-policy/matching-policy.controller.js';

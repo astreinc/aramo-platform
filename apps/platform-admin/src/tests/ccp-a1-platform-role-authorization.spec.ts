@@ -9,7 +9,7 @@ import { validate } from 'class-validator';
 import { SignJWT, importPKCS8 } from 'jose';
 import request from 'supertest';
 import { v7 as uuidv7 } from 'uuid';
-import { AramoExceptionFilter, RequestIdMiddleware } from '@aramo/common';
+import { AramoExceptionFilter, RequestIdMiddleware, fakeOrgPlatformConsole } from '@aramo/common';
 import {
   AuthModule,
   EFFECTIVE_AUTHORIZATION_RESOLVER,
@@ -20,18 +20,9 @@ import {
 } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
 import { EntitlementRepository } from '@aramo/entitlement';
-import {
-  DomainClaimService,
-  IdentityAuditRepository,
-  IdentityRepository,
-  PLATFORM_ROLE_KEYS,
-  PersonalRiskService,
-  PersonalSignupRepository,
-  TenantRepository,
-  TenantService,
-  filterScopesForConsumer,
-} from '@aramo/identity';
+import { PLATFORM_ROLE_KEYS, filterScopesForConsumer } from '@aramo/identity-contracts';
 import { AbuseReportService } from '@aramo/sign';
+import { ORG_PLATFORM_COMMANDS, ORG_PLATFORM_CONSOLE } from '@aramo/org-connections';
 import { SubscriptionLifecycleService } from '@aramo/subscription';
 
 import { InviteUserRequestDto } from '../app/platform/dto/invite-user.request.dto.js';
@@ -39,7 +30,9 @@ import { PlatformController } from '../app/platform/platform.controller.js';
 import { PlatformInvitationService } from '../app/platform/platform-invitation.service.js';
 import { PlatformPersonalController } from '../app/platform/platform-personal.controller.js';
 import { PlatformSignController } from '../app/platform/platform-sign.controller.js';
+import { SIGN_PERSONAL_RISK } from '../app/platform/sign-personal-risk.module.js';
 
+import { newPlatformOrgFake } from './support/org-contract-fake.js';
 import { generateTestKeyPair } from './test-keys.js';
 
 // CCP A1 §4.2.1 (Aramo-CCP-A1-Commercial-Roles-and-Scopes-Directive-v1_0 LOCKED; ruling A0-C5)
@@ -120,30 +113,28 @@ describe('CCP A1 §4.2.1 — per-role platform-admin authorization (real JwtAuth
   const resolver = new RoleBundleResolver();
   const principal = new Map<string, string>(); // role -> sub
 
-  const tenant = { id: T, name: 'Acme', is_active: true, created_at: '2026-01-01T00:00:00.000Z', updated_at: '2026-01-01T00:00:00.000Z', identity_provider: null, status: 'ACTIVE', kind: 'BUSINESS' };
+  // D-7(b) (LOCKED) R-3 / S7 — every organization read is org-service's operator-console contract (ORG_PLATFORM_CONSOLE),
+  // bound to the shared contract fake: the sentinel tenant, Acme, and each role's principal as a platform operator.
+  const org = newPlatformOrgFake();
+  org.seedTenant({ tenant_id: PLATFORM_TENANT_SENTINEL_ID, name: 'Aramo Platform' });
+  org.seedTenant({ tenant_id: T, name: 'Acme', slug: 'acme' });
   const svc = {
     invitations: { provisionTenantAndInviteOwner: vi.fn(), inviteUserIntoTenant: vi.fn(), resendOwnerInvite: vi.fn(), invitePlatformAdmin: vi.fn() },
-    tenantSvc: {
-      getTenantById: vi.fn(async () => tenant),
-      listTenantsForPlatform: vi.fn(async () => [tenant]),
-      getPlatformDashboard: vi.fn(async () => ({ status_counts: {}, onboarding: [], recent_activity: [] })),
-      suspendTenant: vi.fn(), reactivateTenant: vi.fn(), startOffboarding: vi.fn(), closeTenant: vi.fn(),
-    },
-    auditRepo: { findTenantLifecycleAudit: vi.fn(async () => [{ event_type: 'tenant.created', created_at: new Date(0), actor_type: 'system', actor_id: null, event_payload: {} }]) },
-    domainClaims: { getClaimView: vi.fn(async () => null), claimFor: vi.fn(async () => null) },
-    identityRepo: { findMeContext: vi.fn(async () => ({ email: 'ops@aramo.ai', display_name: 'Ops', roles: [{ key: 'x', description: 'x' }], tenant_name: 'Aramo Platform', tenant_display_name: null, tenant_status: 'ACTIVE' })) },
-    tenantRepo: { findSlugById: vi.fn(async () => 'acme') },
     entitlements: { getCapabilities: vi.fn(async () => new Set(['core', 'sign'])) },
     lifecycle: { account: vi.fn(async () => ({ subscription: null, allowance: null, storage: null, billing_available: false })), recentBillingEvents: vi.fn(async () => []) },
-    risk: { reviewClearsStepUp: vi.fn(() => false), phoneVerificationAvailable: vi.fn(() => false) },
-    signups: { reviewQueue: vi.fn(async () => []) },
+    risk: { state: vi.fn(async () => null), reviewStates: vi.fn(async () => ({ items: [], phone_verification_available: false })) },
     reports: { listQueue: vi.fn(async () => []) },
+    // D-7(b) — the operator writes are org-service commands (signed as `platform`).
+    org: {
+      transitionTenantLifecycle: vi.fn(), releaseDomainClaim: vi.fn(), promoteDomainClaim: vi.fn(),
+      grantDomainException: vi.fn(), revokeDomainException: vi.fn(), setTenantSubdomain: vi.fn(),
+    },
   };
   // The services behind every REFUSED route: none may ever be reached for a CCP role.
   const refusedRouteServices = [
     svc.invitations.provisionTenantAndInviteOwner, svc.invitations.inviteUserIntoTenant, svc.invitations.resendOwnerInvite,
-    svc.invitations.invitePlatformAdmin, svc.tenantSvc.suspendTenant, svc.tenantSvc.reactivateTenant,
-    svc.tenantSvc.startOffboarding, svc.tenantSvc.closeTenant, svc.signups.reviewQueue, svc.reports.listQueue,
+    svc.invitations.invitePlatformAdmin, svc.risk.reviewStates, svc.reports.listQueue,
+    svc.org.transitionTenantLifecycle,
   ];
 
   async function tokenFor(role: string): Promise<string> {
@@ -152,6 +143,7 @@ describe('CCP A1 §4.2.1 — per-role platform-admin authorization (real JwtAuth
       sub = uuidv7();
       principal.set(role, sub);
       resolver.roleOf.set(sub, role);
+      org.seedMember({ tenant_id: PLATFORM_TENANT_SENTINEL_ID, user_id: sub, role_keys: [role], email: `${role}@aramo.ai` });
     }
     const now = Math.floor(Date.now() / 1000);
     return new SignJWT({ consumer_type: 'platform', actor_kind: 'user', tenant_id: PLATFORM_TENANT_SENTINEL_ID, authz_version: 1 })
@@ -174,6 +166,7 @@ describe('CCP A1 §4.2.1 — per-role platform-admin authorization (real JwtAuth
     for (const k of ['AUTH_AUDIENCE', 'AUTH_PUBLIC_KEY']) saved[k] = process.env[k];
     process.env['AUTH_AUDIENCE'] = audience;
     process.env['AUTH_PUBLIC_KEY'] = keys.publicPem;
+    const orgConsole = fakeOrgPlatformConsole(org);
     const moduleRef = await Test.createTestingModule({
       imports: [AuthModule, AuthorizationModule],
       controllers: [PlatformController, PlatformSignController, PlatformPersonalController],
@@ -181,16 +174,12 @@ describe('CCP A1 §4.2.1 — per-role platform-admin authorization (real JwtAuth
         { provide: EFFECTIVE_AUTHORIZATION_RESOLVER, useValue: resolver },
         { provide: APP_FILTER, useClass: AramoExceptionFilter },
         { provide: PlatformInvitationService, useValue: svc.invitations },
-        { provide: TenantService, useValue: svc.tenantSvc },
-        { provide: IdentityAuditRepository, useValue: svc.auditRepo },
-        { provide: DomainClaimService, useValue: svc.domainClaims },
-        { provide: IdentityRepository, useValue: svc.identityRepo },
-        { provide: TenantRepository, useValue: svc.tenantRepo },
         { provide: EntitlementRepository, useValue: svc.entitlements },
         { provide: SubscriptionLifecycleService, useValue: svc.lifecycle },
-        { provide: PersonalRiskService, useValue: svc.risk },
-        { provide: PersonalSignupRepository, useValue: svc.signups },
+        { provide: SIGN_PERSONAL_RISK, useValue: svc.risk },
         { provide: AbuseReportService, useValue: svc.reports },
+        { provide: ORG_PLATFORM_COMMANDS, useValue: svc.org },
+        { provide: ORG_PLATFORM_CONSOLE, useValue: orgConsole },
       ],
     }).compile();
     app = moduleRef.createNestApplication({ logger: false });

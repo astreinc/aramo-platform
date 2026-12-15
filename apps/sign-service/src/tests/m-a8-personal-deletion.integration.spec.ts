@@ -7,11 +7,17 @@ import { Test, type TestingModule } from '@nestjs/testing';
 import { ValidationPipe } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
-import { ESIGN_ROLE_PERMISSIONS, ESIGN_SCOPE, IDENTITY_RETIREMENT_PORT, PrivacyRequestService, type IdentityPoolLookup, type IdentityRetirementOutcome } from '@aramo/identity';
+import {
+  ESIGN_ROLE_PERMISSIONS,
+  ESIGN_SCOPE,
+  IDENTITY_RETIREMENT_PORT,
+  type IdentityPoolLookup,
+  type IdentityRetirementOutcome,
+} from '@aramo/identity-contracts';
 import { MAILER_PORT, type SendEmailInput } from '@aramo/mailer';
 import { DOCUMENT_STORAGE_PORT, hashSigningToken } from '@aramo/sign';
 import cookieParser from 'cookie-parser';
-import { SignJWT, exportSPKI, generateKeyPair, type KeyLike } from 'jose';
+import { SignJWT, exportSPKI, generateKeyPair } from 'jose';
 import { Client } from 'pg';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -20,6 +26,8 @@ import { AppModule } from '../app/app.module.js';
 import { PrivacyWebBudget } from '../app/privacy/sign-privacy-request.service.js';
 import { SignPrivacyExecutionService } from '../app/privacy/sign-privacy-execution.service.js';
 import { SignPrivacyExecutionWorker } from '../app/privacy/sign-privacy-execution.worker.js';
+
+import { signOrgContractFake, signOrgPrivacyRequests, withSignOrgContractFake } from './support/org-contract-fake.js';
 
 // Aramo-Sign-Mobile-Amendment-M-A8 §3 + §5 (Personal) — "Delete my account" with the
 // identity-owned dependency inspection, END TO END on real Postgres 17 with the real
@@ -36,6 +44,13 @@ import { SignPrivacyExecutionWorker } from '../app/privacy/sign-privacy-executio
 //     (f) (tenant or DocumentArtifact legal hold) returns the request to the queue;
 //   - tenant isolation; idempotent retry after a partial failure;
 //   - guest signing to the deleted address afterwards creates no account.
+//
+// D-7(b) R-8 (S7) — the organization side (tenants, users, memberships, the privacy records and the
+// account retirement) is org-service's: here the shared contract fake (in-memory org-service), and the
+// sign-in links are auth-service's (the fake AUTH_SIGN_IN_LINKS). The assertions on the account, the
+// privacy record and its events read the fake's state — what sign-service asked org-service to do. The
+// exact identity rows org-service writes (User / ExternalIdentity / PrivacyRequest) are covered by the
+// org-service privacy specs (owner coverage).
 
 const ROOT = resolve(__dirname, '../../../..');
 const migrationsOf = (lib: string): string[] => {
@@ -54,8 +69,11 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('sign-service — 
   let db: Client;
   let module: TestingModule;
   let app: NestExpressApplication;
-  let key: KeyLike;
+  let key: CryptoKey;
   const saved: Record<string, string | undefined> = {};
+  // D-7(b) R-8 (S7) — the organization facts live in the shared contract fake (in-memory org-service).
+  const fake = signOrgContractFake();
+  const { org } = fake;
   const mails: SendEmailInput[] = [];
   const deletedObjects: string[] = [];
   // The recorded identity retirement port.
@@ -92,24 +110,20 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('sign-service — 
   async function personal(opts: { extraCapability?: string; legal_hold?: boolean; role?: string; idp?: 'google' | 'microsoft' } = {}): Promise<Account> {
     const tenant = randomUUID();
     const slug = `p-${tenant.slice(0, 8)}`;
-    await db.query(`INSERT INTO identity."Tenant" (id, name, slug, kind, status, is_active, legal_hold, updated_at) VALUES ($1,$2,$3,'PERSONAL','ACTIVE',true,$4, now())`, [tenant, `T ${slug}`, slug, opts.legal_hold ?? false]);
-    for (const c of ['core', 'sign', ...(opts.extraCapability !== undefined ? [opts.extraCapability] : [])]) {
+    const capabilities = ['core', 'sign', ...(opts.extraCapability !== undefined ? [opts.extraCapability] : [])];
+    org.seedTenant({ tenant_id: tenant, name: `T ${slug}`, slug, kind: 'PERSONAL', status: 'ACTIVE', legal_hold: opts.legal_hold ?? false, capabilities });
+    for (const c of capabilities) {
       await db.query(`INSERT INTO entitlement."TenantEntitlement" (tenant_id, capability, granted_source) VALUES ($1, $2::entitlement."Capability", 'PROVISIONING')`, [tenant, c]);
     }
-    await db.query(`INSERT INTO identity."TenantRiskState" (tenant_id, state) VALUES ($1, 'clear')`, [tenant]);
+    await db.query(`INSERT INTO sign."TenantRiskState" (tenant_id, state) VALUES ($1, 'clear')`, [tenant]);
     const user = randomUUID();
-    const m = randomUUID();
     const email = `u-${user.slice(0, 8)}@gmail.com`;
-    await db.query(`INSERT INTO identity."User" (id, email, display_name, tenant_id, updated_at) VALUES ($1,$2,'Pat Example',$3, now())`, [user, email, tenant]);
-    await db.query(`INSERT INTO identity."UserTenantMembership" (id, user_id, tenant_id, updated_at) VALUES ($1,$2,$3, now())`, [m, user, tenant]);
-    for (const role of ['tenant_owner', ...(opts.role !== undefined ? [opts.role] : [])]) {
-      await db.query(`INSERT INTO identity."UserTenantMembershipRole" (id, membership_id, role_id) SELECT gen_random_uuid(), $1, r.id FROM identity."Role" r WHERE r.key = $2`, [m, role]);
-    }
-    await db.query(`INSERT INTO identity."AuthorizationVersion" (id, tenant_id, principal_id, version, updated_at) VALUES (gen_random_uuid(),$1,$2,1, now())`, [tenant, user]);
+    org.seedMember({ tenant_id: tenant, user_id: user, email, display_name: 'Pat Example', role_keys: ['tenant_owner', ...(opts.role !== undefined ? [opts.role] : [])] });
+    // The user's Cognito link (auth-service's sign-in link facts): its subject and recorded provider.
     const sub = randomUUID();
     const link = randomUUID();
-    await db.query(`INSERT INTO identity."ExternalIdentity" (id, provider, provider_subject, user_id, email_snapshot, updated_at) VALUES ($1,'cognito',$2,$3,$4, now())`, [link, sub, user, email]);
-    await db.query(`INSERT INTO identity."ExternalIdentityIdp" (external_identity_id, idp) VALUES ($1,$2)`, [link, opts.idp ?? 'google']);
+    fake.signInLinks.cognitoSubs.set(user, sub);
+    fake.signInLinks.idps.set(user, [opts.idp ?? 'google']);
     return { tenant, user, email, sub, link };
   }
 
@@ -166,7 +180,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('sign-service — 
   /** An envelope of ANOTHER tenant sent to `email`, with a live signing link (raw token returned). */
   async function inboundEnvelope(email: string, status: 'SENT' | 'COMPLETED' = 'SENT'): Promise<{ tenant: string; envelope: string; signer: string; token: string }> {
     const tenant = randomUUID();
-    await db.query(`INSERT INTO identity."Tenant" (id, name, slug, kind, status, is_active, updated_at) VALUES ($1,'Northwind Staffing',$2,'BUSINESS','ACTIVE',true, now())`, [tenant, `n-${tenant.slice(0, 8)}`]);
+    org.seedTenant({ tenant_id: tenant, name: 'Northwind Staffing', slug: `n-${tenant.slice(0, 8)}`, kind: 'BUSINESS', status: 'ACTIVE' });
     const envelope = randomUUID();
     const signer = randomUUID();
     const token = `tok_${randomBytes(24).toString('hex')}`;
@@ -206,15 +220,17 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('sign-service — 
       [a.tenant, a.user],
     );
   const liveSessions = (user_id: string) => n(`SELECT count(*) AS n FROM auth_storage."NativeDeviceSession" WHERE user_id=$1 AND revoked_at IS NULL`, [user_id]);
-  const tenantStatus = async (id: string) => (await q<{ status: string }>(`SELECT status FROM identity."Tenant" WHERE id=$1`, [id]))[0]?.status;
-  const userRow = async (id: string) => (await q<{ is_active: boolean; email: string }>(`SELECT is_active, email FROM identity."User" WHERE id=$1`, [id]))[0];
-  const links = (user_id: string) => n(`SELECT count(*) AS n FROM identity."ExternalIdentity" WHERE user_id=$1`, [user_id]);
-  const row = async (reference: string) => (await q<Record<string, unknown>>(`SELECT * FROM identity."PrivacyRequest" WHERE reference=$1`, [reference]))[0] as Record<string, unknown>;
+  // The organization side, read from the contract fake (org-service's state as sign-service left it).
+  const tenantStatus = async (id: string) => org.tenants.get(id)?.status;
+  const userRow = async (id: string) => {
+    const u = org.users.get(id);
+    return u === undefined ? undefined : { is_active: u.is_active, email: u.email };
+  };
+  const links = async (user_id: string) => fake.signInLinks.links(user_id);
+  const record = (reference: string) => [...fake.privacy.requests.values()].find((r) => r.reference === reference);
+  const row = async (reference: string) => record(reference) as unknown as Record<string, unknown>;
   const eventsOf = async (reference: string) =>
-    q<{ event_type: string; to_status: string | null; payload: Record<string, unknown> }>(
-      `SELECT e.event_type, e.to_status, e.payload FROM identity."PrivacyRequestEvent" e JOIN identity."PrivacyRequest" r ON r.id = e.request_id WHERE r.reference=$1 ORDER BY e.created_at, e.id`,
-      [reference],
-    );
+    (fake.privacy.events.get(record(reference)?.id ?? '') ?? []).map((e) => ({ event_type: e.event_type, to_status: e.to_status, payload: e.payload as Record<string, unknown> }));
   const http = () => request(app.getHttpServer());
   const deleteAccount = async (a: Account) =>
     http().post('/v1/sign/me/privacy-requests').set('Authorization', `Bearer ${await jwt(a.user, a.tenant)}`).send({ request_type: 'DELETION', confirm: 'DELETE' });
@@ -244,19 +260,10 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('sign-service — 
     const url = container.getConnectionUri();
     db = new Client({ connectionString: url });
     await db.connect();
-    for (const lib of ['sign', 'identity', 'entitlement', 'metering', 'subscription', 'auth-storage', 'documents']) {
+    for (const lib of ['sign', 'entitlement', 'metering', 'subscription', 'auth-storage', 'documents']) {
       for (const m of migrationsOf(lib)) await db.query(readFileSync(m, 'utf8'));
     }
-    for (const role of ['tenant_owner', 'sign_sender', 'sign_admin', 'support_admin']) {
-      await db.query(`INSERT INTO identity."Role" (id, key, description, is_active, updated_at) VALUES ($1,$2,$2,true, now()) ON CONFLICT (key) DO NOTHING`, [randomUUID(), role]);
-    }
-    for (const s of OWNER_SCOPES) {
-      await db.query(`INSERT INTO identity."Scope" (id, key) VALUES ($1,$2) ON CONFLICT (key) DO NOTHING`, [randomUUID(), s]);
-      await db.query(
-        `INSERT INTO identity."RoleScope" (id, role_id, scope_id) SELECT gen_random_uuid(), r.id, s.id FROM identity."Role" r, identity."Scope" s WHERE r.key = 'tenant_owner' AND s.key = $1 ON CONFLICT (role_id, scope_id) DO NOTHING`,
-        [s],
-      );
-    }
+    org.defineRoles({ tenant_owner: OWNER_SCOPES, sign_sender: [], sign_admin: [], support_admin: [] });
 
     const kp = await generateKeyPair('RS256');
     key = kp.privateKey;
@@ -269,7 +276,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('sign-service — 
     process.env['ARAMO_SIGN_BASE_URL'] = 'https://sign.example.test';
     delete process.env['REDIS_URL'];
 
-    module = await Test.createTestingModule({ imports: [AppModule] })
+    module = await withSignOrgContractFake(Test.createTestingModule({ imports: [AppModule] }), fake)
       .overrideProvider(MAILER_PORT)
       .useValue({ send: async (m: SendEmailInput) => (mails.push(m), { message_id: `m-${mails.length}` }) })
       .overrideProvider(IDENTITY_RETIREMENT_PORT)
@@ -340,7 +347,9 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('sign-service — 
     expect(await tenantStatus(p.tenant)).toBe('CLOSED');
     expect(await userRow(p.user)).toEqual({ is_active: false, email: `retired+${p.user}@invalid.aramo` });
     expect(await links(p.user)).toBe(0);
-    expect(await n(`SELECT count(*) AS n FROM identity."ExternalIdentityIdp" WHERE external_identity_id=$1`, [p.link])).toBe(0);
+    expect(fake.signInLinks.idps.has(p.user)).toBe(false);
+    // What sign-service asked org-service to do: close the tenant, deactivate, then complete the retirement.
+    expect(fake.privacy.retirements.filter((r) => r.id === record(res.body.reference)?.id).map((r) => r.step)).toEqual(['deactivate', 'complete']);
     // The identity-owned port: inspected by sub, retired by sub — nothing else (no sign-out).
     expect(pool.lookups).toEqual([{ cognito_sub: p.sub, email: p.email }]);
     expect(pool.retired).toEqual([{ cognito_sub: p.sub }]);
@@ -370,10 +379,9 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('sign-service — 
     expect(await userRow(other.user)).toEqual({ is_active: true, email: other.email });
     expect(await tenantStatus(other.tenant)).toBe('ACTIVE');
 
-    // The address is free again: a new account can be created for it.
-    const tenant2 = randomUUID();
-    await db.query(`INSERT INTO identity."Tenant" (id, name, slug, kind, status, is_active, updated_at) VALUES ($1,'New',$2,'PERSONAL','ACTIVE',true, now())`, [tenant2, `r-${tenant2.slice(0, 8)}`]);
-    await expect(db.query(`INSERT INTO identity."User" (id, email, tenant_id, updated_at) VALUES ($1,$2,$3, now())`, [randomUUID(), p.email, tenant2])).resolves.toBeDefined();
+    // The address is free again: no account holds it any more (the email uniqueness org-service enforces
+    // on a new signup is owner coverage in org-service).
+    expect([...org.users.values()].filter((u) => u.email.toLowerCase() === p.email.toLowerCase())).toEqual([]);
   });
 
   it('(a) another product on the Personal tenant → retain; the tenant stays open', async () => {
@@ -389,12 +397,12 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('sign-service — 
     const p = await personal();
     await seedUserData(p);
     const otherTenant = randomUUID();
-    await db.query(`INSERT INTO identity."Tenant" (id, name, slug, kind, status, is_active, updated_at) VALUES ($1,'Acme',$2,'BUSINESS','ACTIVE',true, now())`, [otherTenant, `a-${otherTenant.slice(0, 8)}`]);
+    org.seedTenant({ tenant_id: otherTenant, name: 'Acme', slug: `a-${otherTenant.slice(0, 8)}`, kind: 'BUSINESS', status: 'ACTIVE' });
     const twin = randomUUID();
-    await db.query(`INSERT INTO identity."User" (id, email, tenant_id, updated_at) VALUES ($1,$2,$3, now())`, [twin, `twin-${twin.slice(0, 6)}@acme.test`, otherTenant]);
-    const twinLink = randomUUID();
-    await db.query(`INSERT INTO identity."ExternalIdentity" (id, provider, provider_subject, user_id, email_snapshot, updated_at) VALUES ($1,'cognito',$2,$3,$4, now())`, [twinLink, randomUUID(), twin, p.email.toUpperCase()]);
-    await db.query(`INSERT INTO identity."ExternalIdentityIdp" (external_identity_id, idp) VALUES ($1,'microsoft')`, [twinLink]);
+    org.seedUser({ user_id: twin, tenant_id: otherTenant, email: `twin-${twin.slice(0, 6)}@acme.test` });
+    // The twin's federated link for the same email is auth-service's fact (facts.shared_identity_users).
+    fake.signInLinks.idps.set(twin, ['microsoft']);
+    fake.signInLinks.sharedIdentityUsers.set(p.user, 1);
     const res = await deleteAccount(p);
     const evidence = await expectRetained(p, res.body.reference, 'C_SHARED_IDENTITY');
     expect(evidence).toMatchObject({ tenant_closed: true });
@@ -424,7 +432,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('sign-service — 
   });
 
   // Retention and Purge directive (ebd41d99) W9 / R-17 (finding F-P4-1): the Sign deletion
-  // path reads Sign-owned signals and identity."Tenant".legal_hold only. An ATS
+  // path reads Sign-owned signals and the organization legal hold (org-service) only. An ATS
   // documents."DocumentArtifact" hold is the ATS's own concern and is no longer read by Sign
   // (under the aramo_sign runtime role that read is refused).
   it('(f) a legal hold on the tenant → nothing executed; back to the queue', async () => {
@@ -489,11 +497,10 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('sign-service — 
     const q2 = await personal();
     const res2 = await deleteAccount(q2);
     expect(res2.body.status).toBe('COMPLETED');
-    const requests = module.get(PrivacyRequestService);
-    const id2 = (await requests.findByReference(res2.body.reference))!.id;
-    await db.query(`ALTER TABLE identity."PrivacyRequest" DISABLE TRIGGER USER`);
-    await db.query(`UPDATE identity."PrivacyRequest" SET status='EXECUTING', completed_at=NULL WHERE id=$1`, [id2]);
-    await db.query(`ALTER TABLE identity."PrivacyRequest" ENABLE TRIGGER USER`);
+    // (the org-service record reopened behind the contract — the crash window)
+    const r2 = record(res2.body.reference)!;
+    const id2 = r2.id;
+    Object.assign(r2, { status: 'EXECUTING', status_label: 'EXECUTING', completed_at: null });
     pool.retired.length = 0;
     const again = await module.get(SignPrivacyExecutionService).execute(id2);
     expect(again.status).toBe('completed');
@@ -508,12 +515,11 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('sign-service — 
     const res = await deleteAccount(p);
     expect(res.body.status).toBe('DATA_INVENTORY');
     process.env[FLAG] = '1';
-    const requests = module.get(PrivacyRequestService);
-    const id = (await requests.findByReference(res.body.reference))!.id;
-    await db.query(`ALTER TABLE identity."PrivacyRequest" DISABLE TRIGGER USER`);
-    await db.query(`UPDATE identity."PrivacyRequest" SET subject_tenant_id=$2 WHERE id=$1`, [id, randomUUID()]);
-    await db.query(`ALTER TABLE identity."PrivacyRequest" ENABLE TRIGGER USER`);
-    await requests.transition(id, 'EXECUTING', { actor_type: 'OPERATOR', actor_id: randomUUID() });
+    // (the org-service record's subject moved behind the contract, then an operator starts execution)
+    const r = record(res.body.reference)!;
+    const id = r.id;
+    r.subject_tenant_id = randomUUID();
+    await signOrgPrivacyRequests(fake, 'platform').transition({ id, to: 'EXECUTING', actor: { actor_type: 'OPERATOR', actor_id: randomUUID() }, request_id: 'm-a8-operator' });
     const out = await module.get(SignPrivacyExecutionService).execute(id);
     expect(out.status).toBe('held');
     expect((await eventsOf(res.body.reference)).map((e) => e.event_type)).toContain('SUBJECT_MISMATCH');
@@ -528,10 +534,10 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('sign-service — 
     const res = await deleteAccount(p);
     expect(res.body.status).toBe('COMPLETED');
     const counts = async () => ({
-      users: await n(`SELECT count(*) AS n FROM identity."User"`),
-      memberships: await n(`SELECT count(*) AS n FROM identity."UserTenantMembership"`),
-      links: await n(`SELECT count(*) AS n FROM identity."ExternalIdentity"`),
-      tenants: await n(`SELECT count(*) AS n FROM identity."Tenant"`),
+      users: org.users.size,
+      memberships: org.memberships.length,
+      links: [...org.users.keys()].filter((id) => fake.signInLinks.links(id) > 0).length,
+      tenants: org.tenants.size,
       bindings: await n(`SELECT count(*) AS n FROM "sign"."SignRecipientBinding"`),
     });
     const inbound = await inboundEnvelope(p.email);
@@ -544,7 +550,9 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('sign-service — 
     expect((await http().post('/v1/sign/signing/decline').send({ token: inbound.token, reason: 'Not mine' })).status).toBe(200);
 
     expect(await counts()).toEqual(before);
-    expect(await n(`SELECT count(*) AS n FROM identity."User" WHERE lower(email)=$1`, [p.email])).toBe(0);
+    expect([...org.users.values()].filter((u) => u.email.toLowerCase() === p.email)).toHaveLength(0);
+    // Guest signing asked org-service for no account change (no commands, no privacy request).
+    expect(org.calls.filter((c) => c.port === 'commands')).toHaveLength(0);
     expect(await userRow(p.user)).toEqual({ is_active: false, email: `retired+${p.user}@invalid.aramo` });
   });
 });

@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import type { AddressInfo } from 'node:net';
 
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
-import { ARAMO_POSTGRES_TEST_IMAGE, resolveIdentityMigrations, resolveEntitlementMigrations } from '@aramo/common';
+import { ARAMO_POSTGRES_TEST_IMAGE, resolveEntitlementMigrations } from '@aramo/common';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { ValidationPipe, type INestApplication } from '@nestjs/common';
 import cookieParser from 'cookie-parser';
@@ -15,9 +15,8 @@ import { TEMPLATE_TENANT_LOGO, type CapturedTenantLogo, type TemplateTenantLogoP
 
 import { AppModule } from '../app/app.module.js';
 
-import { withInProcessOrgBranding } from './helpers/in-process-org-branding.js';
+import { documentsMigrationTenantGate, newDocumentsOrgFake, withDocumentsOrgContractFake } from './support/org-contract-fake.js';
 import { ConfigurableTestResolver } from './support/test-auth-harness.js';
-import { ensureWriteFreezeTenant } from './write-freeze-tenant.js';
 
 const __authzTestResolver = new ConfigurableTestResolver();
 
@@ -86,6 +85,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
     let port = 0;
     let savedEnv: Partial<Record<string, string | undefined>> = {};
     let adminA = '';
+    const org = newDocumentsOrgFake();
 
     async function signJwt(key: unknown, args: { sub: string; tenant: string; scopes: string[] }): Promise<string> {
       return new SignJWT({
@@ -138,10 +138,11 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       const dburl = container.getConnectionUri();
       db = new Client({ connectionString: dburl });
       await db.connect();
-      for (const p of resolveIdentityMigrations(ROOT)) await db.query(readFileSync(p, 'utf8'));
+      // D-7(b) S7 — the documents migrations' Tenant gate (no rows; same migration outcome as before), the tenant on the org-service fake.
+      await db.query(readFileSync(documentsMigrationTenantGate(ROOT), 'utf8'));
       for (const m of ENTITLEMENT_MIGRATIONS) await db.query(readFileSync(m, 'utf8'));
       for (const p of documentsMigrations()) await db.query(readFileSync(p, 'utf8'));
-      await ensureWriteFreezeTenant((s) => db.query(s), TENANT_A);
+      org.seedTenant({ tenant_id: TENANT_A });
       await db.query(`INSERT INTO entitlement."TenantEntitlement" (tenant_id, capability, granted_source) VALUES ($1::uuid,'core', 'PROVISIONING') ON CONFLICT DO NOTHING`, [TENANT_A]);
 
       const kp = await generateKeyPair(ALG);
@@ -150,7 +151,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       process.env['DATABASE_URL'] = dburl; process.env['AUTH_AUDIENCE'] = AUDIENCE; process.env['AUTH_PUBLIC_KEY'] = publicPem; process.env['ARAMO_ENV'] = 'itest';
       adminA = await signJwt(kp.privateKey, { sub: ADMIN_A, tenant: TENANT_A, scopes: ['auth:session:read', 'document_template:read', 'document_template:author', 'document_template:manage'] });
 
-      module = await withInProcessOrgBranding(Test.createTestingModule({ imports: [AppModule] }))
+      module = await withDocumentsOrgContractFake(Test.createTestingModule({ imports: [AppModule] }), org)
         .overrideProvider(EFFECTIVE_AUTHORIZATION_RESOLVER)
         .useValue(__authzTestResolver)
         .overrideProvider(TEMPLATE_TENANT_LOGO)

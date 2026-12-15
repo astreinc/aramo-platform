@@ -109,7 +109,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       return {
         tenant_id: TENANT_A,
         scopes: ['company:search'],
-        visibility: { actor_user_id: 'u-1', see_all_company: false, see_all_requisition: false, visible_client_ids: new Set([CO_VISIBLE]), ...overrides },
+        visibility: { tenant_id: TENANT_A, actor_user_id: 'u-1', see_all_company: false, see_all_requisition: false, visible_client_ids: new Set([CO_VISIBLE]), ...overrides },
       };
     }
     async function hits(query: string, auth: SearchAuthorityContext): Promise<string[]> {

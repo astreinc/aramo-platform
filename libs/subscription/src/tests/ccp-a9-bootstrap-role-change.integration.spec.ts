@@ -23,6 +23,7 @@ import {
   runPlatformOwnerBootstrap,
 } from '../lib/commercial/commercial-platform-owner-bootstrap.js';
 import { PrismaService } from '../lib/prisma/prisma.service.js';
+import { changeRequestsWithInProcessRoleChange } from '../index.js';
 
 import { CCP_BUNDLES, PLATFORM_TENANT, POLICY_V1, addOperator, grantRole, humanRef, revokeRole } from './support/ccp-a3-database.js';
 import {
@@ -34,6 +35,7 @@ import {
   footprint,
   seedProdAssertionForFixture,
 } from './support/ccp-a9-database.js';
+import { testOrgDirectory, testPlatformRoles } from './support/test-org-directory.js';
 
 // Amendment A3 D1: a PLAN_VERSION_PUBLISH carries the content-checksum snapshot; the A3-era schema has no
 // PlanVersion table, so the request supplies the snapshot itself (the service reads the row only when absent).
@@ -61,8 +63,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-A9 bootstrap 
     ...extra,
   });
 
-  const bootstrap = (over: Partial<Parameters<typeof runPlatformOwnerBootstrap>[1]> = {}) =>
-    runPlatformOwnerBootstrap(prisma, { po_authorization_ref: 'PO-AUTH-TEST-1', human_ref_hash: HUMAN_PURUSH, executed_by: 'spec@host', correlation_id: 'ccp-a9-bootstrap-spec', ...over });
+  const bootstrap = (over: Partial<Parameters<typeof runPlatformOwnerBootstrap>[2]> = {}) =>
+    runPlatformOwnerBootstrap(prisma, testPlatformRoles(prisma), { po_authorization_ref: 'PO-AUTH-TEST-1', human_ref_hash: HUMAN_PURUSH, executed_by: 'spec@host', correlation_id: 'ccp-a9-bootstrap-spec', ...over });
 
   async function outcome(p: Promise<unknown>): Promise<string> {
     try {
@@ -115,7 +117,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-A9 bootstrap 
     await prisma.$connect();
     const audit = new CommercialAuditRepository(prisma);
     const policies = new CommercialPolicyRepository(prisma);
-    svc = new CommercialChangeRequestService(prisma, audit, policies, new CommercialOperatorRepository(prisma, audit, policies));
+    // D-7(b) H2 — the role-change apply is org-service's command; bound in-process here (one database).
+    svc = changeRequestsWithInProcessRoleChange(prisma, audit, policies, new CommercialOperatorRepository(prisma, audit, policies, testOrgDirectory(prisma)));
   }, 180_000);
 
   afterAll(async () => {

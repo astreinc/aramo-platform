@@ -13,6 +13,7 @@ import { PrismaService } from '../lib/prisma/prisma.service.js';
 
 import { addOperator, applyCcpA6Schema } from './support/ccp-a3-database.js';
 import { A6_CTX, INCLUDED, a6Harness, as, newTenant, publishedVersion, rawSubscription, type A6Harness } from './support/ccp-a6.js';
+import { testOrgDirectory } from './support/test-org-directory.js';
 
 // CCP-B4 (PBD §5.3 row B4 mandatory tests: MP-A2 N-3(a)–(d) evidence and evidence attachments)
 // on real Postgres 17 with identity + entitlement + metering + EVERY subscription migration
@@ -47,7 +48,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-B4 enterprise
     prisma = new PrismaService(url);
     await prisma.$connect();
     h = a6Harness(prisma, () => T0);
-    contracts = new ContractRepository(prisma);
+    // D-7(b) — the contract reads name the tenant through COMMERCIAL_ORG_DIRECTORY (unbound ⇒ fail closed).
+    contracts = new ContractRepository(prisma, testOrgDirectory(prisma));
     OPS = await addOperator(pg, ['commercial_ops']);
     await pg.query(`UPDATE identity."User" SET display_name = 'Tomás Silva' WHERE id = $1`, [OPS]);
     FA = await addOperator(pg, ['finance_admin']);
@@ -109,7 +111,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-B4 enterprise
     const contract_ref = ref();
     const id = await approved('SUBSCRIPTION_OPEN', t, { plan_key: INCLUDED, plan_version_id: version, replaces_subscription_id: null, contract: recordBlock(contract_ref) }, kind);
     const out = await applyAs(id);
-    const sub = out.application.subscription_id as string;
+    const sub = out.application!.subscription_id as string;
     const c = (await pg.query(`SELECT id FROM subscription."Contract" WHERE tenant_subscription_id = $1`, [sub])).rows[0];
     return { t, sub, contract_id: c.id as string, contract_ref, version };
   }
@@ -157,7 +159,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-B4 enterprise
     const t = await newTenant(pg);
     const version = await publishedVersion(pg, INCLUDED);
     const before = await approved('SUBSCRIPTION_OPEN', t, { plan_key: INCLUDED, plan_version_id: version, replaces_subscription_id: null });
-    const sub = (await applyAs(before)).application.subscription_id as string;
+    const sub = (await applyAs(before)).application!.subscription_id as string;
     const status0 = JSON.stringify(await h.allowance.getStatus(t, 'sign', 'sign.envelopes', T0));
     const rec = await approved('SUBSCRIPTION_CHANGE', t, { subscription_id: sub, plan_key: INCLUDED, plan_version_id: version, contract: recordBlock(ref(), { terms: ['Allowance of 999,999 envelopes per month'] }) });
     await applyAs(rec);
@@ -194,7 +196,9 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-B4 enterprise
           if (n !== 'tests' && n !== 'generated' && n !== 'node_modules') walk(p);
         } else if (n.endsWith('.ts')) {
           const rel = p.slice(REPO_ROOT.length + 1);
-          if (!allowed.has(rel) && /"Contract"|"ContractAmendment"|\.contract\.|\.contractAmendment\.|ContractRepository|commercial-contract/.test(readFileSync(p, 'utf8'))) hits.push(rel);
+          // `.contract.` followed by ts / js is a module file name (D-7(b) `*.contract.ts` service contracts), not a
+          // Prisma accessor on the Contract table; the accessor form (`.contract.findMany`) is still a hit.
+          if (!allowed.has(rel) && /"Contract"|"ContractAmendment"|\.contract\.(?!(?:ts|js)\b)|\.contractAmendment\.|ContractRepository|commercial-contract/.test(readFileSync(p, 'utf8'))) hits.push(rel);
         }
       }
     };
@@ -265,7 +269,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-B4 enterprise
   it('B4-MIG-1 provenance follows the recording request kind: a NORMAL request cannot record a MIGRATION contract (and the A3 create path admits no MIGRATION kind, TD-B4-7)', async () => {
     const t = await newTenant(pg);
     await expect(create('SUBSCRIPTION_OPEN', t, { plan_key: INCLUDED, plan_version_id: await publishedVersion(pg, INCLUDED), replaces_subscription_id: null, contract: recordBlock() }, 'MIGRATION')).rejects.toThrow(/kind MIGRATION is not created through this path/);
-    const sub = (await applyAs(await approved('SUBSCRIPTION_OPEN', t, { plan_key: INCLUDED, plan_version_id: await publishedVersion(pg, INCLUDED), replaces_subscription_id: null }))).application.subscription_id as string;
+    const sub = (await applyAs(await approved('SUBSCRIPTION_OPEN', t, { plan_key: INCLUDED, plan_version_id: await publishedVersion(pg, INCLUDED), replaces_subscription_id: null }))).application!.subscription_id as string;
     const id = await approved('SUBSCRIPTION_CHANGE', t, { subscription_id: sub, plan_key: INCLUDED, plan_version_id: await publishedVersion(pg, INCLUDED), contract: recordBlock() });
     await pg.query('BEGIN');
     await pg.query(`UPDATE subscription."CommercialChangeRequest" SET state = 'APPLYING', apply_attempts = 1, updated_at = now() WHERE id = $1`, [id]);

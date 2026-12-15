@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { AramoError } from '@aramo/common';
-import type { IdentityAuditService } from '@aramo/identity';
 
+import type { CompanyAuditSink } from '../lib/company-audit-sink.port.js';
 import type { CompanyRepository } from '../lib/company.repository.js';
 import { D4aCompanyService } from '../lib/d4a.service.js';
 import type { TeamClientOwnershipRepository } from '../lib/team-client-ownership.repository.js';
@@ -52,7 +52,7 @@ function makeService(): ServiceUnderTest {
   };
   const audit = {
     writeEvent: vi.fn().mockResolvedValue(undefined),
-  } as unknown as IdentityAuditService;
+  } as unknown as CompanyAuditSink;
   const service = new D4aCompanyService(
     companyRepo as unknown as CompanyRepository,
     assignments as unknown as UserClientAssignmentRepository,

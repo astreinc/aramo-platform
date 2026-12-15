@@ -12,7 +12,6 @@ import { AramoError, RequestId } from '@aramo/common';
 import { AuthContext, JwtAuthGuard, type AuthContextType } from '@aramo/auth';
 import { RequireScopes, RolesGuard } from '@aramo/authorization';
 import { EntitlementGuard, RequireCapability } from '@aramo/entitlement';
-import { IdentityAuditService } from '@aramo/identity';
 import {
   isKnownSettingKey,
   KNOWN_SETTINGS,
@@ -21,6 +20,8 @@ import {
   type SettingValueOf,
   type TenantSettingsView,
 } from '@aramo/settings';
+
+import { AtsOrgAuditWriter } from '../org-directory/ats-org-audit.writer.js';
 
 // TenantSettingsController — Settings S1 (GET) + S2 (PUT).
 //
@@ -74,7 +75,8 @@ import {
 export class TenantSettingsController {
   constructor(
     private readonly tenantSettings: TenantSettingService,
-    private readonly audit: IdentityAuditService,
+    // D-7(b) R-4 — org-service's audit-events contract (best-effort, as IdentityAuditService was).
+    private readonly audit: AtsOrgAuditWriter,
   ) {}
 
   // GET /v1/tenant/settings — return the materialized per-tenant settings
@@ -177,7 +179,7 @@ export class TenantSettingsController {
         value: result.value,
         previous_value: result.previous_value,
       },
-    });
+    }, requestId);
 
     return result;
   }
