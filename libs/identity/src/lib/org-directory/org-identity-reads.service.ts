@@ -19,6 +19,8 @@ import {
 } from '@aramo/org-connections';
 
 import { ProductAvailabilityService } from '../authorization/product-availability.service.js';
+import { DomainClaimService } from '../domain-claim/domain-claim.service.js';
+import { PersonalSignupRepository } from '../personal/personal-signup.repository.js';
 import { IdentityRepository } from '../identity.repository.js';
 import { IdentityService } from '../identity.service.js';
 import { ManagementEdgeRepository } from '../management-edge.repository.js';
@@ -44,6 +46,8 @@ import { TeamRepository } from '../team.repository.js';
 //   user / users      IdentityRepository.findUserById (UserDto) + the owning tenant
 //   tenant            TenantRepository.findById + findSlugById + findOrganizationNameById + findProfileById
 //                     + IdentityRepository.findTenantOwner + Tenant.legal_hold
+//                     + PersonalSignupRepository.declaredResidenceOf (billing_country, PERSONAL) +
+//                     DomainClaimService.isAuthoritative (domain_authoritative) — Sign's billing reads
 //   membership        IdentityRepository.findMembership + findRoleKeysForMembership + RoleService.getScopesByUserAndTenant
 //   tenantUsers       IdentityRepository.listTenantUsers (every membership), ordered as the assignable roster
 //   seats             IdentityRepository.countSignSeats
@@ -62,6 +66,9 @@ export class OrgIdentityReadsService implements OrgIdentityDirectory {
     private readonly edges: ManagementEdgeRepository,
     private readonly teamsRepo: TeamRepository,
     private readonly products: ProductAvailabilityService,
+    // R-3 billing_country? (the Personal declared residence) and the domain-claim authority of a tenant.
+    private readonly signups: PersonalSignupRepository,
+    private readonly domainClaims: DomainClaimService,
   ) {}
 
   async user(q: { tenant_id: string; user_id: string }): Promise<OrgUserV1 | null> {
@@ -213,7 +220,15 @@ export class OrgIdentityReadsService implements OrgIdentityDirectory {
   }
 
   private async toTenant(row: TenantRow): Promise<OrgTenantV1> {
-    const owner = await this.identity.findTenantOwner(row.id);
+    const [owner, residence, domain_authoritative] = await Promise.all([
+      this.identity.findTenantOwner(row.id),
+      // India Billing §4.4 Q6 — PERSONAL: the latest PROVISIONED signup's declared residence.
+      row.kind === 'PERSONAL' ? this.signups.declaredResidenceOf(row.id) : Promise.resolve(null),
+      // Fail closed (not authoritative) on a failed claim read, as the Sign billing adapter did before.
+      this.domainClaims.isAuthoritative(row.id).catch(() => false),
+    ]);
+    // BUSINESS: the registered country. Trimmed and upper-cased; blank is null.
+    const billing_country = row.kind === 'PERSONAL' ? residence : (row.country_code ?? '').trim().toUpperCase() || null;
     return {
       tenant_id: row.id,
       kind: row.kind,
@@ -237,6 +252,8 @@ export class OrgIdentityReadsService implements OrgIdentityDirectory {
         primary_contact_email: row.primary_contact_email,
       },
       created_at: row.created_at.toISOString(),
+      billing_country,
+      domain_authoritative,
     };
   }
 }

@@ -3,8 +3,11 @@ import { EFFECTIVE_AUTHORIZATION_RESOLVER, type EffectiveAuthorizationResolver }
 import { AramoError } from '@aramo/common';
 import { ESIGN_SCOPE } from '@aramo/identity-contracts';
 import {
+  ORG_BILLING_REGION_LOCK_CALLER_POLICY_V1,
   ORG_ROLES_REPLACE_ANY_KEY,
   ORG_ROLES_REPLACE_CALLER_POLICY_V1,
+  type OrgBillingRegionLockRequestV1,
+  type OrgBillingRegionLockResultV1,
   type OrgIdentityCommandHandler,
   type OrgRolesReplaceRequestV1,
   type OrgRolesReplaceResultV1,
@@ -26,6 +29,7 @@ import { IdentityAuditRepository } from '../audit/identity-audit.repository.js';
 import { AuthorizationVersionService } from '../authorization-version.service.js';
 import { IdentityRepository } from '../identity.repository.js';
 import { IdentityService } from '../identity.service.js';
+import { OrganizationRegionService } from '../organization-region.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { SignCustomRoleService, type SignCustomRoleActor, type SignCustomRoleView } from '../sign-custom-role/sign-custom-role.service.js';
 import { holdsSignSendAccess, seatGuardOf, type SeatLimitPort } from '../tenant-user/seat-limit.port.js';
@@ -47,6 +51,10 @@ import { holdsSignSendAccess, seatGuardOf, type SeatLimitPort } from '../tenant-
 //   roles         AuthorizationVersion bump of the holders in each write's transaction), with the actor's
 //                 Sign scopes resolved HERE (the R-1 resolver at the actor's current version, consumer
 //                 sign) — never taken from the caller — and the actor required to hold sign:member:manage.
+// billing-region  the unchanged OrganizationRegionService hold (idempotent: an existing hold is kept, never
+//   lock          moved), limited to the regions the verified caller's policy lists
+//                 (ORG_BILLING_REGION_LOCK_CALLER_POLICY_V1); identity.tenant.billing_region_locked when the
+//                 hold is created (best-effort after the write, as the role audit). No authorization change.
 
 const SIGN_MEMBER_MANAGE = ESIGN_SCOPE.MEMBER_MANAGE;
 
@@ -79,6 +87,7 @@ export class OrgIdentityCommandsService implements OrgIdentityCommandHandler {
     private readonly audit: IdentityAuditRepository,
     private readonly customRoles: SignCustomRoleService,
     private readonly versions: AuthorizationVersionService,
+    private readonly regions: OrganizationRegionService,
     @Optional() @Inject(EFFECTIVE_AUTHORIZATION_RESOLVER) private readonly resolver?: EffectiveAuthorizationResolver,
   ) {}
 
@@ -144,6 +153,38 @@ export class OrgIdentityCommandsService implements OrgIdentityCommandHandler {
       // exactly as the Settings S3b role-assign seam.
       this.log.warn(`role change audit write failed (tenant ${req.tenant_id}): ${(err as Error).message}`);
     }
+  }
+
+  // ── tenants/billing-region/lock ──
+
+  async lockBillingRegion(caller: OrgS2sProductCaller, req: OrgBillingRegionLockRequestV1): Promise<OrgBillingRegionLockResultV1> {
+    const requestId = req.request_id;
+    const policy = ORG_BILLING_REGION_LOCK_CALLER_POLICY_V1[caller];
+    if (policy === undefined || !policy.regions.includes(req.region)) throw notAllowed(requestId, 'billing_region_lock_not_allowed', { region: req.region });
+    const tenant = await this.prisma.tenant.findUnique({ where: { id: req.tenant_id }, select: { id: true } });
+    if (tenant === null) throw new AramoError('NOT_FOUND', 'No tenant is on record', 404, { requestId, details: { reason: 'tenant_not_found' } });
+    const before = await this.regions.regionOf(req.tenant_id);
+    if (before !== null) return { tenant_id: req.tenant_id, region: before, changed: false };
+    await this.regions.lock(req.tenant_id, req.region);
+    // A concurrent lock may have won (createMany skipDuplicates): the hold on record is the answer.
+    const after = (await this.regions.regionOf(req.tenant_id)) ?? req.region;
+    const changed = after === req.region;
+    if (changed) {
+      try {
+        await this.audit.writeEvent({
+          tenant_id: req.tenant_id,
+          actor_type: 'system',
+          actor_id: null,
+          event_type: 'identity.tenant.billing_region_locked',
+          subject_id: req.tenant_id,
+          event_payload: { region: after, source: caller, request_id: requestId },
+          requestId,
+        });
+      } catch (err) {
+        this.log.warn(`billing region lock audit write failed (tenant ${req.tenant_id}): ${(err as Error).message}`);
+      }
+    }
+    return { tenant_id: req.tenant_id, region: after, changed };
   }
 
   // ── Sign custom roles ──

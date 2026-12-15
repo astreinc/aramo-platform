@@ -396,8 +396,13 @@ describe('sign-service → org identity reads (R-3)', () => {
 
   it('tenants/by-id: the sending organization', async () => {
     const q = { tenant_id: IDS.tenant };
-    await readGet('sign', 'a tenant read from sign-service', ORG_TENANT_BY_ID_PATH, q, tenantBody, async (c) => {
-      expect((await c.tenant(q))?.owner_user_id).toBe(IDS.owner);
+    // D-7(b) R-3 billing_country? + domain_authoritative (SU-DV-2): Sign's checkout routing country and domain gate.
+    const signTenantBody = { ...tenantBody, billing_country: like('US'), domain_authoritative: like(false) };
+    await readGet('sign', 'a tenant read from sign-service', ORG_TENANT_BY_ID_PATH, q, signTenantBody, async (c) => {
+      const t = await c.tenant(q);
+      expect(t?.owner_user_id).toBe(IDS.owner);
+      expect(t?.billing_country).toBe('US');
+      expect(t?.domain_authoritative).toBe(false);
     });
   });
 

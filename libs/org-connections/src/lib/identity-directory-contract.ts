@@ -127,6 +127,18 @@ export interface OrgTenantV1 {
   profile: OrgTenantProfileV1;
   /** When the tenant was created (ISO 8601; Sign's young-account rule reads the account age). */
   created_at: string;
+  /**
+   * R-3 `billing_country?` — the account's billing routing country (India Billing Regions directive v1.0
+   * §4.4, ruling Q6), trimmed and upper-cased as stored: PERSONAL — the declared residence of the tenant's
+   * latest PROVISIONED Personal signup; BUSINESS — the registered country (profile.country_code). Null when
+   * none is on record. Absent from an older answer = null (the caller fails closed).
+   */
+  billing_country?: string | null;
+  /**
+   * Whether the tenant's email-domain claim is AUTHORITATIVE (Domain-Enforcement P3 §4: the sending gate of a
+   * new self-service subscription; typed divergence SU-DV-2 — not in the R-3 table). Absent = false.
+   */
+  domain_authoritative?: boolean;
 }
 
 export interface OrgMembershipV1 {
@@ -374,7 +386,9 @@ export function isOrgTenantV1(v: unknown): v is OrgTenantV1 {
     isBool(v['legal_hold']) &&
     isNStr(v['owner_user_id']) &&
     isOrgTenantProfileV1(v['profile']) &&
-    isStr(v['created_at'])
+    isStr(v['created_at']) &&
+    (v['billing_country'] === undefined || isNStr(v['billing_country'])) &&
+    (v['domain_authoritative'] === undefined || isBool(v['domain_authoritative']))
   );
 }
 

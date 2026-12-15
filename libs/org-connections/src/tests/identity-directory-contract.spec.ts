@@ -85,6 +85,11 @@ describe('OrgIdentityDirectoryHttpClient', () => {
     await expect(client(respond(503, {})).tenant({ tenant_id: TENANT })).rejects.toBeInstanceOf(OrgDirectoryUnavailableError);
     await expect(client(vi.fn(async () => Promise.reject(new Error('ECONNREFUSED')))).tenant({ tenant_id: TENANT })).rejects.toMatchObject({ reason: 'org_unreachable' });
     await expect(client(respond(200, { ...TENANT_ROW, legal_hold: 'no' })).tenant({ tenant_id: TENANT })).rejects.toMatchObject({ reason: 'org_malformed' });
+    // R-3 billing_country? + domain_authoritative (SU-DV-2): typed when present, absent tolerated (the caller fails closed).
+    const billing = { ...TENANT_ROW, billing_country: 'IN', domain_authoritative: true };
+    await expect(client(respond(200, billing)).tenant({ tenant_id: TENANT })).resolves.toEqual(billing);
+    await expect(client(respond(200, { ...TENANT_ROW, billing_country: 7 })).tenant({ tenant_id: TENANT })).rejects.toMatchObject({ reason: 'org_malformed' });
+    await expect(client(respond(200, { ...TENANT_ROW, domain_authoritative: 'yes' })).tenant({ tenant_id: TENANT })).rejects.toMatchObject({ reason: 'org_malformed' });
     await expect(client(respond(200, { ...TENANT_ROW, tenant_id: OTHER_TENANT })).tenant({ tenant_id: TENANT })).rejects.toMatchObject({ reason: 'org_malformed' });
     await expect(client(respond(200, { ...USER_ROW, tenant_id: OTHER_TENANT })).user({ tenant_id: TENANT, user_id: USER })).rejects.toMatchObject({ reason: 'org_malformed' });
     await expect(client(respond(200, TENANT_ROW), { ORG_SERVICE_URL: 'http://org.test' } as NodeJS.ProcessEnv).tenant({ tenant_id: TENANT })).rejects.toMatchObject({ reason: 'not_configured' });

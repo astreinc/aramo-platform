@@ -167,6 +167,7 @@ describe('the route caller lists', () => {
       '/internal/org/sign-custom-roles/delete': ['sign'],
       '/internal/org/sign-custom-roles/assign': ['sign'],
       '/internal/org/sign-custom-roles/unassign': ['sign'],
+      '/internal/org/tenants/billing-region/lock': ['sign'],
       // D-7(b) (LOCKED) R-2 — the sign-in contracts (S4).
       '/internal/org/sign-in/users/by-id': ['auth'],
       '/internal/org/sign-in/users/by-email': ['auth'],

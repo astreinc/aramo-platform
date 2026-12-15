@@ -44,6 +44,7 @@ class LazyInProcessCommands implements OrgIdentityCommands {
   deleteSignCustomRole: OrgIdentityCommands['deleteSignCustomRole'] = (req) => this.c.deleteSignCustomRole(req);
   assignSignCustomRole: OrgIdentityCommands['assignSignCustomRole'] = (req) => this.c.assignSignCustomRole(req);
   unassignSignCustomRole: OrgIdentityCommands['unassignSignCustomRole'] = (req) => this.c.unassignSignCustomRole(req);
+  lockBillingRegion: OrgIdentityCommands['lockBillingRegion'] = (req) => this.c.lockBillingRegion(this.caller, req);
 }
 
 /** TEST SUPPORT ONLY — overrides ORG_IDENTITY_COMMANDS with the in-process owner commands, as `caller`. */

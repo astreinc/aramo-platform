@@ -63,6 +63,9 @@ const FOREIGN = '01900000-0000-7000-8000-0000000d7c14';
 const OWNER_ROLE_ID = '01900000-0000-7000-8000-0000000d7c31';
 const SENDER_ROLE_ID = '01900000-0000-7000-8000-0000000d7c32';
 const TEAM = '01900000-0000-7000-8000-0000000d7c41';
+// D-7(b) sign-service unwire — a PERSONAL tenant whose provisioned signup declared residence IN (billing_country).
+const PERSONAL_TENANT = '01900000-0000-7000-8000-0000000d7c03';
+const PERSONAL_SIGNUP = '01900000-0000-7000-8000-0000000d7c51';
 
 const KEYS: Readonly<Record<OrgS2sCaller, string>> = {
   sign: 'd7b-s2-itest-key-sign',
@@ -109,6 +112,14 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('D-7(b) R-3 — or
       [TENANT],
     );
     await owner.query(`INSERT INTO identity."Tenant" (id, name, slug, is_active, updated_at) VALUES ($1, 'd7c other', 'd7c-other', false, NOW())`, [OTHER_TENANT]);
+    // billing_country (R-3) + domain_authoritative (SU-DV-2): the business tenant's domain claim is AUTHORITATIVE.
+    await owner.query(`INSERT INTO identity."TenantDomainClaim" (tenant_id, domain, claim) VALUES ($1, 'd7c.example', 'AUTHORITATIVE')`, [TENANT]);
+    await owner.query(`INSERT INTO identity."Tenant" (id, name, kind, status, updated_at) VALUES ($1, 'd7c personal', 'PERSONAL', 'ACTIVE', NOW())`, [PERSONAL_TENANT]);
+    await owner.query(
+      `INSERT INTO identity."PersonalSignupRequest" (id, email, canonical_email, display_name, phone_e164, declared_residence, decision, expires_at, status, provisioned_at, tenant_id)
+       VALUES ($1, 'p@d7c.example', 'p@d7c.example', 'P', '+15555550100', 'IN', 'allow', NOW() + interval '1 day', 'PROVISIONED', NOW(), $2)`,
+      [PERSONAL_SIGNUP, PERSONAL_TENANT],
+    );
     // The roles (the seeded catalog may already carry tenant_owner / sign_sender: reuse them by key).
     await owner.query(`INSERT INTO identity."Role" (id, key, updated_at) VALUES ($1, 'tenant_owner', NOW()) ON CONFLICT (key) DO NOTHING`, [OWNER_ROLE_ID]);
     await owner.query(`INSERT INTO identity."Role" (id, key, updated_at) VALUES ($1, 'sign_sender', NOW()) ON CONFLICT (key) DO NOTHING`, [SENDER_ROLE_ID]);
@@ -195,8 +206,14 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('D-7(b) R-3 — or
       legal_hold: true,
       owner_user_id: OWNER,
       profile: { country_code: 'US' },
+      // BUSINESS: the registered country; the AUTHORITATIVE domain claim.
+      billing_country: 'US',
+      domain_authoritative: true,
     });
     expect(Number.isNaN(Date.parse(t?.created_at ?? ''))).toBe(false);
+    // PERSONAL: the latest PROVISIONED signup's declared residence (trimmed, upper-cased); no claim ⇒ false.
+    await expect(dir('sign').tenant({ tenant_id: PERSONAL_TENANT })).resolves.toMatchObject({ kind: 'PERSONAL', billing_country: 'IN', domain_authoritative: false });
+    await expect(dir('sign').tenant({ tenant_id: OTHER_TENANT })).resolves.toMatchObject({ billing_country: null, domain_authoritative: false });
     await expect(dir('ats').tenantBySlug({ slug: 'd7c-org' })).resolves.toMatchObject({ tenant_id: TENANT });
     await expect(dir('ats').tenantBySlug({ slug: 'd7c-other' })).resolves.toBeNull();
     await expect(dir('ats').tenant({ tenant_id: '01900000-0000-7000-8000-0000000d7cff' })).resolves.toBeNull();

@@ -1,14 +1,17 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import {
+  ORG_BILLING_REGION_LOCK_CALLER_POLICY_V1,
   ORG_ROLES_REPLACE_CALLER_POLICY_V1,
   ORG_ROLES_REPLACE_PATH,
   ORG_S2S_BODY_DIGEST_PARAM,
   ORG_S2S_CALLER_HEADER,
   ORG_SIGN_CUSTOM_ROLES_PATH,
+  ORG_TENANT_BILLING_REGION_LOCK_PATH,
   OrgCommandRefusedError,
   OrgCommandUnavailableError,
   OrgIdentityCommandsHttpClient,
+  orgBillingRegionLockRequestProblem,
   orgRolesReplaceRequestProblem,
   orgS2sBodyDigest,
   orgSignCustomRoleRequestProblem,
@@ -89,6 +92,18 @@ describe('OrgIdentityCommandsHttpClient', () => {
     expect(new URL(url).pathname).toBe(ORG_SIGN_CUSTOM_ROLES_PATH);
     expect(new URL(url).searchParams.get('tenant_id')).toBe(TENANT);
   });
+
+  it('billing-region lock: signed with the body bound by body_sha256; the answer must be the V1 result of that tenant', async () => {
+    const req = { tenant_id: TENANT, region: 'US', request_id: 'req-lock' };
+    const f = respond(200, { tenant_id: TENANT, region: 'US', changed: true });
+    await expect(client(f).lockBillingRegion(req)).resolves.toEqual({ tenant_id: TENANT, region: 'US', changed: true });
+    const [url, init] = (f as ReturnType<typeof vi.fn>).mock.calls[0] as [string, { method: string; body: string }];
+    expect(new URL(url).pathname).toBe(ORG_TENANT_BILLING_REGION_LOCK_PATH);
+    expect(init.method).toBe('POST');
+    expect(new URL(url).searchParams.get(ORG_S2S_BODY_DIGEST_PARAM)).toBe(orgS2sBodyDigest(JSON.parse(init.body)));
+    await expect(client(respond(200, { tenant_id: '01900000-0000-7000-8000-0000000000ff', region: 'US', changed: true })).lockBillingRegion(req)).rejects.toBeInstanceOf(OrgCommandUnavailableError);
+    await expect(client(respond(200, { tenant_id: TENANT, region: 'US' })).lockBillingRegion(req)).rejects.toBeInstanceOf(OrgCommandUnavailableError);
+  });
 });
 
 describe('the command body checks and the caller policy', () => {
@@ -115,5 +130,16 @@ describe('the command body checks and the caller policy', () => {
       platform: { may_add: ['*'], may_remove: ['*'], requires_any_held: [], owner_role_authority: 'platform', seat_guard: true, allows_inactive_member: true },
     });
     expect(Object.keys(ORG_ROLES_REPLACE_CALLER_POLICY_V1).sort()).toEqual(['platform', 'sign']);
+  });
+
+  it('billing-region lock: exactly { tenant_id, region, request_id }, an upper-case alpha-2 region; version 1 lets sign hold a tenant to US or IN only', () => {
+    const ok = { tenant_id: TENANT, region: 'IN', request_id: 'r' };
+    expect(orgBillingRegionLockRequestProblem(ok)).toBeNull();
+    expect(orgBillingRegionLockRequestProblem({ ...ok, region: 'us' })).toBe('region');
+    expect(orgBillingRegionLockRequestProblem({ ...ok, region: 'USA' })).toBe('region');
+    expect(orgBillingRegionLockRequestProblem({ ...ok, tenant_id: 'x' })).toBe('tenant_id');
+    expect(orgBillingRegionLockRequestProblem({ ...ok, extra: 1 })).toBe('extra');
+    expect(orgBillingRegionLockRequestProblem({ tenant_id: TENANT, region: 'US' })).toBe('request_id');
+    expect(ORG_BILLING_REGION_LOCK_CALLER_POLICY_V1).toEqual({ sign: { regions: ['US', 'IN'] } });
   });
 });

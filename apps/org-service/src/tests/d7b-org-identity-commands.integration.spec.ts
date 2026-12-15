@@ -228,4 +228,19 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('D-7(b) R-4 — or
     expect(await post('identity.contact.deleted')).toBe(201);
     expect(await post('identity.tenant_user.role_assigned')).toBe(400);
   });
+
+  it('(5) tenants/billing-region/lock: sign holds a tenant once (kept, never moved), audits the hold; outside the policy is refused', async () => {
+    const lock = (tenant_id: string, region: string, request_id: string) => ({ tenant_id, region, request_id });
+    await expect(cmd('sign').lockBillingRegion(lock(TENANT, 'US', 'itest-l1'))).resolves.toEqual({ tenant_id: TENANT, region: 'US', changed: true });
+    await expect(cmd('sign').lockBillingRegion(lock(TENANT, 'IN', 'itest-l2'))).resolves.toEqual({ tenant_id: TENANT, region: 'US', changed: false });
+    const held = await owner.query(`SELECT region FROM identity."TenantBillingRegionPolicy" WHERE tenant_id = $1`, [TENANT]);
+    expect(held.rows.map((x) => x['region'])).toEqual(['US']);
+    const audit = await owner.query(`SELECT event_payload FROM identity."IdentityAuditEvent" WHERE tenant_id = $1 AND event_type = 'identity.tenant.billing_region_locked'`, [TENANT]);
+    expect(audit.rows.map((x) => x['event_payload'])).toEqual([{ region: 'US', source: 'sign', request_id: 'itest-l1' }]);
+    await expect(cmd('sign').lockBillingRegion(lock(OTHER_TENANT, 'GB', 'itest-l3'))).rejects.toMatchObject({ refusal: { status: 403 } });
+    await expect(cmd('sign').lockBillingRegion(lock('01900000-0000-7000-8000-0000000d7dff', 'US', 'itest-l4'))).rejects.toMatchObject({ refusal: { status: 404 } });
+    await expect(cmd('ats').lockBillingRegion(lock(OTHER_TENANT, 'US', 'itest-l5'))).rejects.toThrow();
+    const other = await owner.query(`SELECT 1 FROM identity."TenantBillingRegionPolicy" WHERE tenant_id = $1`, [OTHER_TENANT]);
+    expect(other.rowCount).toBe(0);
+  });
 });

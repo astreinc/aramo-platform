@@ -24,6 +24,7 @@ import {
   ORG_SIGN_CUSTOM_ROLE_UNASSIGN_PATH,
   ORG_SIGN_CUSTOM_ROLE_UPDATE_PATH,
   ORG_SIGN_CUSTOM_ROLES_PATH,
+  ORG_TENANT_BILLING_REGION_LOCK_PATH,
 } from './identity-commands-contract.js';
 import {
   ORG_INVITATIONS_ACTIVATE_ACCEPTED_PATH,
@@ -104,7 +105,9 @@ import { ORG_USERS_VERIFIED_BY_EMAIL_PATH } from './verified-email-contract.js';
 //                         tenants/idp-policy: sign ("Signed in with …", D-7(b) S3b)
 //   D-7(b) R-4 commands   roles/replace: sign (subscribing-owner activation; per-caller change policy
 //                         ORG_ROLES_REPLACE_CALLER_POLICY_V1); sign-custom-roles (reads + create / update /
-//                         delete / assign / unassign): sign (the Sign workspace custom-role screens)
+//                         delete / assign / unassign): sign (the Sign workspace custom-role screens);
+//                         tenants/billing-region/lock: sign (the Sign checkout's organization billing profile,
+//                         per-caller policy ORG_BILLING_REGION_LOCK_CALLER_POLICY_V1)
 //   D-7(b) R-2 sign-in    users by id / email, tenants of a user, mint, host, identity-provider decision,
 //                         accepted-membership activation, tenant status transition (per-caller policy
 //                         ORG_TENANT_STATUS_TRANSITION_CALLER_POLICY_V1): auth (the compact-token minter's
@@ -157,6 +160,7 @@ export const ORG_S2S_ROUTE_CALLERS: Readonly<Record<string, readonly OrgS2sCalle
   [ORG_SIGN_CUSTOM_ROLE_DELETE_PATH]: ['sign'],
   [ORG_SIGN_CUSTOM_ROLE_ASSIGN_PATH]: ['sign'],
   [ORG_SIGN_CUSTOM_ROLE_UNASSIGN_PATH]: ['sign'],
+  [ORG_TENANT_BILLING_REGION_LOCK_PATH]: ['sign'],
   [ORG_SIGN_IN_USER_BY_ID_PATH]: ['auth'],
   [ORG_SIGN_IN_USER_BY_EMAIL_PATH]: ['auth'],
   [ORG_SIGN_IN_TENANTS_PATH]: ['auth'],

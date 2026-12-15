@@ -5,9 +5,12 @@ import { OrgIdentityCommandsService, SEAT_LIMIT_PORT, type SeatLimitPort } from 
 import {
   ORG_COMMAND_UUID_RE,
   ORG_S2S_BODY_DIGEST_PARAM,
+  orgBillingRegionLockRequestProblem,
   orgRolesReplaceRequestProblem,
   orgS2sBodyDigest,
   orgSignCustomRoleRequestProblem,
+  type OrgBillingRegionLockRequestV1,
+  type OrgBillingRegionLockResultV1,
   type OrgRolesReplaceRequestV1,
   type OrgRolesReplaceResultV1,
   type OrgSignCustomRoleAssignedV1,
@@ -38,6 +41,7 @@ import { OrgS2sRequestGuard, verifiedOrgS2sCaller } from '../microsoft/org-servi
 //   POST /internal/org/sign-custom-roles/delete       caller sign
 //   POST /internal/org/sign-custom-roles/assign       caller sign
 //   POST /internal/org/sign-custom-roles/unassign     caller sign
+//   POST /internal/org/tenants/billing-region/lock    caller sign (per-caller region policy)
 // A missing digest or a malformed body is 400 VALIDATION_ERROR; a body that does not match its digest
 // 401; a change the caller's policy does not allow 403; nothing on record 404; the custom-role rules'
 // own refusals (400 / 403 scope_exceeds_actor / 404 / 409) unchanged.
@@ -135,4 +139,18 @@ export class OrgSignCustomRolesController {
   }
 }
 
-export const ORG_IDENTITY_COMMAND_CONTROLLERS = [OrgRolesReplaceController, OrgSignCustomRolesController];
+@Controller('internal/org/tenants/billing-region')
+@UseGuards(OrgS2sRequestGuard)
+export class OrgBillingRegionLockController {
+  constructor(private readonly commands: OrgIdentityCommandsService) {}
+
+  @Post('lock')
+  @HttpCode(HttpStatus.OK)
+  @Header('Cache-Control', 'no-store')
+  async lock(@Body() body: unknown, @Query(ORG_S2S_BODY_DIGEST_PARAM) digest: string | undefined, @Req() req: Request, @RequestId() requestId: string): Promise<OrgBillingRegionLockResultV1> {
+    const r = signedBody<OrgBillingRegionLockRequestV1>(body, digest, orgBillingRegionLockRequestProblem, requestId);
+    return this.commands.lockBillingRegion(verifiedOrgS2sCaller(req), r);
+  }
+}
+
+export const ORG_IDENTITY_COMMAND_CONTROLLERS = [OrgRolesReplaceController, OrgSignCustomRolesController, OrgBillingRegionLockController];

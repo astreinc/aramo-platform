@@ -199,12 +199,16 @@ export {
   ORG_SIGN_CUSTOM_ROLE_DELETE_PATH,
   ORG_SIGN_CUSTOM_ROLE_ASSIGN_PATH,
   ORG_SIGN_CUSTOM_ROLE_UNASSIGN_PATH,
+  ORG_TENANT_BILLING_REGION_LOCK_PATH,
   ORG_IDENTITY_COMMANDS,
   ORG_COMMANDS_TIMEOUT_MS,
   ORG_COMMAND_UUID_RE,
   ORG_ROLES_REPLACE_CALLER_POLICY_V1,
   ORG_ROLES_REPLACE_ANY_KEY,
+  ORG_BILLING_REGION_LOCK_CALLER_POLICY_V1,
   orgRolesReplaceRequestProblem,
+  orgBillingRegionLockRequestProblem,
+  isOrgBillingRegionLockResultV1,
   orgSignCustomRoleRequestProblem,
   isOrgRolesReplaceResultV1,
   isOrgSignCustomRoleV1,
@@ -242,6 +246,9 @@ export {
   type OrgSignCustomRoleDeletedV1,
   type OrgSignCustomRoleAssignedV1,
   type OrgSignCustomRoleUnassignedV1,
+  type OrgBillingRegionLockCallerPolicyV1,
+  type OrgBillingRegionLockRequestV1,
+  type OrgBillingRegionLockResultV1,
 } from './lib/identity-commands-contract.js';
 // D-7(b) (LOCKED) R-2 — the sign-in contracts auth-service resolves a sign-in through (caller auth).
 export {

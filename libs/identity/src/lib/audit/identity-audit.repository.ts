@@ -139,6 +139,10 @@ export const EVENT_TYPES = [
   // owner or a platform operator). Tenant-scoped; subject_id = the tenant id;
   // payload { subdomain, source: 'owner' | 'platform' | 'signup' }.
   'identity.tenant.subdomain.set',
+  // D-7(b) (LOCKED) R-4 — the tenant's organization profile held to a billing region by org-service's
+  // tenants/billing-region/lock command (caller sign: the Sign checkout). Tenant-scoped; subject_id = the
+  // tenant id; payload { region, source, request_id }. Written only when the hold is created.
+  'identity.tenant.billing_region_locked',
   // Platform-Console Increment-2 PR-1 — tenant lifecycle state machine. All
   // tenant-scoped (carry the tenant_id). `activated` is emitted by the inline
   // activation hook with actor_type='system'; the operator transitions
@@ -356,6 +360,10 @@ export const TENANT_SCOPED_EVENT_TYPES: ReadonlySet<EventType> = new Set([
   // owner or a platform operator). Tenant-scoped; subject_id = the tenant id;
   // payload { subdomain, source: 'owner' | 'platform' | 'signup' }.
   'identity.tenant.subdomain.set',
+  // D-7(b) (LOCKED) R-4 — the tenant's organization profile held to a billing region by org-service's
+  // tenants/billing-region/lock command (caller sign: the Sign checkout). Tenant-scoped; subject_id = the
+  // tenant id; payload { region, source, request_id }. Written only when the hold is created.
+  'identity.tenant.billing_region_locked',
   // Platform-Console Increment-2 PR-1 — all tenant-lifecycle events carry the
   // subject tenant's id (tenant-scoped).
   'tenant.provisioned',

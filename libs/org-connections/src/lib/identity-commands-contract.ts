@@ -33,6 +33,14 @@ import { orgS2sKey, signOrgServiceRequest, type OrgS2sProductCaller } from './or
 //        identity.sign_custom_role.* and the holders' AuthorizationVersion bump, in the write's own
 //        transaction (unchanged SignCustomRoleService).
 //
+//   POST /internal/org/tenants/billing-region/lock?body_sha256=   → OrgBillingRegionLockResultV1
+//        caller sign (the Sign checkout's organization billing profile, Sign Signup A1 §2.5 / India Billing
+//        §4.9): hold the tenant's organization profile to a billing region. Idempotent — an existing hold
+//        is kept, never moved (ruling Q10); `changed` is true only when this call created the hold. A caller
+//        may only lock to the regions its policy lists (ORG_BILLING_REGION_LOCK_CALLER_POLICY_V1). Audit
+//        identity.tenant.billing_region_locked when the hold is created (no authorization change, no
+//        AuthorizationVersion bump).
+//
 // The two custom-role READS join the family (typed divergence D7B-S3A-DV-2): the screens read the
 // roles and the members alongside the writes, and neither read is in the R-3 table.
 //
@@ -50,6 +58,7 @@ export const ORG_SIGN_CUSTOM_ROLE_UPDATE_PATH = '/internal/org/sign-custom-roles
 export const ORG_SIGN_CUSTOM_ROLE_DELETE_PATH = '/internal/org/sign-custom-roles/delete';
 export const ORG_SIGN_CUSTOM_ROLE_ASSIGN_PATH = '/internal/org/sign-custom-roles/assign';
 export const ORG_SIGN_CUSTOM_ROLE_UNASSIGN_PATH = '/internal/org/sign-custom-roles/unassign';
+export const ORG_TENANT_BILLING_REGION_LOCK_PATH = '/internal/org/tenants/billing-region/lock';
 
 /** The DI token every service binds to its OrgIdentityCommands (the HTTP client; a spec's in-process binding). */
 export const ORG_IDENTITY_COMMANDS = 'ORG_IDENTITY_COMMANDS';
@@ -191,6 +200,33 @@ export interface OrgSignCustomRoleUnassignedV1 {
   unassigned: boolean;
 }
 
+// ── tenants/billing-region/lock ───────────────────────────────────────────────────────────────────
+
+export interface OrgBillingRegionLockCallerPolicyV1 {
+  /** The billing regions (ISO alpha-2, upper case) the caller may hold a tenant to. */
+  regions: readonly string[];
+}
+
+/** Who may hold a tenant to which billing region (version 1). A caller with no entry is refused. */
+export const ORG_BILLING_REGION_LOCK_CALLER_POLICY_V1: Readonly<Partial<Record<OrgS2sProductCaller, OrgBillingRegionLockCallerPolicyV1>>> = {
+  sign: { regions: ['US', 'IN'] },
+};
+
+export interface OrgBillingRegionLockRequestV1 {
+  tenant_id: string;
+  /** ISO alpha-2, upper case. */
+  region: string;
+  request_id: string;
+}
+
+export interface OrgBillingRegionLockResultV1 {
+  tenant_id: string;
+  /** The region the tenant is held to afterwards (an earlier hold is kept). */
+  region: string;
+  /** True only when this call created the hold. */
+  changed: boolean;
+}
+
 // ── the port every caller binds (ORG_IDENTITY_COMMANDS) ───────────────────────────────────────────
 
 export interface OrgIdentityCommands {
@@ -202,6 +238,7 @@ export interface OrgIdentityCommands {
   deleteSignCustomRole(req: OrgSignCustomRoleDeleteRequestV1): Promise<OrgSignCustomRoleDeletedV1>;
   assignSignCustomRole(req: OrgSignCustomRoleMemberRequestV1): Promise<OrgSignCustomRoleAssignedV1>;
   unassignSignCustomRole(req: OrgSignCustomRoleMemberRequestV1): Promise<OrgSignCustomRoleUnassignedV1>;
+  lockBillingRegion(req: OrgBillingRegionLockRequestV1): Promise<OrgBillingRegionLockResultV1>;
 }
 
 /** The port an org-service command handler implements: the verified caller is part of every call. */
@@ -214,6 +251,7 @@ export interface OrgIdentityCommandHandler {
   deleteSignCustomRole(req: OrgSignCustomRoleDeleteRequestV1): Promise<OrgSignCustomRoleDeletedV1>;
   assignSignCustomRole(req: OrgSignCustomRoleMemberRequestV1): Promise<OrgSignCustomRoleAssignedV1>;
   unassignSignCustomRole(req: OrgSignCustomRoleMemberRequestV1): Promise<OrgSignCustomRoleUnassignedV1>;
+  lockBillingRegion(caller: OrgS2sProductCaller, req: OrgBillingRegionLockRequestV1): Promise<OrgBillingRegionLockResultV1>;
 }
 
 // ── server-side body checks: the first bad field, or null ─────────────────────────────────────────
@@ -287,6 +325,17 @@ export function orgSignCustomRoleRequestProblem(op: 'create' | 'update' | 'delet
   return null;
 }
 
+/** Exactly { tenant_id, region, request_id } (the region an ISO alpha-2 code, upper case). */
+export function orgBillingRegionLockRequestProblem(v: unknown): string | null {
+  if (!isObj(v)) return 'body';
+  const extra = unknownKey(v, ['tenant_id', 'region', 'request_id']);
+  if (extra !== null) return extra;
+  if (!isUuid(v['tenant_id'])) return 'tenant_id';
+  if (!isStr(v['region']) || !/^[A-Z]{2}$/.test(v['region'])) return 'region';
+  if (!isRequestId(v['request_id'])) return 'request_id';
+  return null;
+}
+
 // ── answer shape checks (the client validates every answer) ───────────────────────────────────────
 
 export function isOrgRolesReplaceResultV1(v: unknown): v is OrgRolesReplaceResultV1 {
@@ -338,6 +387,10 @@ const isFlagResult = (key: string) => (v: unknown) => isObj(v) && isStr(v['tenan
 export const isOrgSignCustomRoleDeletedV1 = (v: unknown): v is OrgSignCustomRoleDeletedV1 => isFlagResult('deleted')(v) && (v as Obj)['deleted'] === true;
 export const isOrgSignCustomRoleAssignedV1 = (v: unknown): v is OrgSignCustomRoleAssignedV1 => isFlagResult('assigned')(v);
 export const isOrgSignCustomRoleUnassignedV1 = (v: unknown): v is OrgSignCustomRoleUnassignedV1 => isFlagResult('unassigned')(v);
+
+export function isOrgBillingRegionLockResultV1(v: unknown): v is OrgBillingRegionLockResultV1 {
+  return isObj(v) && isStr(v['tenant_id']) && isStr(v['region']) && isBool(v['changed']);
+}
 
 // ── request builders (the client and the Pact consumers use these) ────────────────────────────────
 
@@ -472,6 +525,12 @@ export class OrgIdentityCommandsHttpClient implements OrgIdentityCommands {
 
   async unassignSignCustomRole(req: OrgSignCustomRoleMemberRequestV1): Promise<OrgSignCustomRoleUnassignedV1> {
     return this.customRole(ORG_SIGN_CUSTOM_ROLE_UNASSIGN_PATH, req, isOrgSignCustomRoleUnassignedV1);
+  }
+
+  async lockBillingRegion(req: OrgBillingRegionLockRequestV1): Promise<OrgBillingRegionLockResultV1> {
+    const body = await this.post(ORG_TENANT_BILLING_REGION_LOCK_PATH, req, req.request_id, 'billing region lock');
+    if (!isOrgBillingRegionLockResultV1(body) || body.tenant_id !== req.tenant_id) throw this.fail('billing region lock', 'org_malformed', req.request_id);
+    return body;
   }
 
   private async customRole<T extends { tenant_id: string }>(path: string, req: CustomRoleCommandBase, check: (v: unknown) => v is T): Promise<T> {

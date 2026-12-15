@@ -11,6 +11,7 @@ import {
   ORG_S2S_TIMESTAMP_HEADER,
   ORG_SIGN_CUSTOM_ROLE_CREATE_PATH,
   ORG_SIGN_CUSTOM_ROLES_PATH,
+  ORG_TENANT_BILLING_REGION_LOCK_PATH,
   OrgIdentityCommandsHttpClient,
   buildOrgAuditEventRequest,
   buildOrgCommandGet,
@@ -18,6 +19,7 @@ import {
   isOrgAuditEventResponseV1,
   orgS2sBodyDigest,
   type OrgAuditEventRequestV1,
+  type OrgBillingRegionLockRequestV1,
   type OrgRolesReplaceRequestV1,
   type OrgS2sProductCaller,
   type OrgSignCustomRoleCreateRequestV1,
@@ -30,7 +32,8 @@ const { regex, like, integer } = MatchersV3;
 // contracts instead of writing the identity schema.
 //
 // Consumers (each joins the caller's existing aramo-org-service pact file):
-//   sign-service  roles/replace (the subscribing-owner activation), sign-custom-roles (read, create)
+//   sign-service  roles/replace (the subscribing-owner activation), sign-custom-roles (read, create),
+//                 tenants/billing-region/lock (the Sign checkout's organization billing profile)
 //   ats-service   audit-events (the widened per-caller allowlist: a contact soft delete)
 // Provider: aramo-org-service (apps/org-service command controllers behind OrgS2sRequestGuard; verified by
 // pact/provider/src/verify-org.ts, which registers the returned shapes).
@@ -160,6 +163,26 @@ describe('sign-service → org command contracts (R-4)', () => {
       .executeTest(async (mock) => {
         const r = await signClient(mock.url).createSignCustomRole(request);
         expect(r.role.name).toBe('Reviewers');
+      });
+  });
+});
+
+describe('sign-service → POST /internal/org/tenants/billing-region/lock (R-4)', () => {
+  it('the Sign checkout holds an organization with no hold on record to the US', async () => {
+    const request: OrgBillingRegionLockRequestV1 = { tenant_id: IDS.tenant, region: 'US', request_id: 'pact-billing-region-lock' };
+    const signed = buildOrgCommandRequest({ baseUrl: 'http://org-service:3005', path: ORG_TENANT_BILLING_REGION_LOCK_PATH, body: request, caller: 'sign', secret: SECRET, nowSec: nowSec() });
+    await pacts.sign
+      .addInteraction()
+      .given('an organization with no billing-region hold exists')
+      .uponReceiving('a billing-region lock from sign-service')
+      .withRequest('POST', ORG_TENANT_BILLING_REGION_LOCK_PATH, (b) => {
+        b.query({ [ORG_S2S_BODY_DIGEST_PARAM]: orgS2sBodyDigest(request) }).headers(signedHeaders(signed.headers, 'sign', true)).jsonBody(request);
+      })
+      .willRespondWith(200, (b) => {
+        b.jsonBody({ tenant_id: IDS.tenant, region: 'US', changed: true });
+      })
+      .executeTest(async (mock) => {
+        expect(await signClient(mock.url).lockBillingRegion(request)).toEqual({ tenant_id: IDS.tenant, region: 'US', changed: true });
       });
   });
 });

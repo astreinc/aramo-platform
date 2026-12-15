@@ -146,6 +146,11 @@ const ORG_SERVICE_MIGRATIONS = [
   'libs/identity/prisma/migrations/20261020200000_sign_signup_idp_pin/migration.sql',
   'libs/identity/prisma/migrations/20261022100000_sign_signup_org_details/migration.sql',
   'libs/identity/prisma/migrations/20261022110000_domain_enforcement_p3/migration.sql',
+  // D-7(b) (LOCKED) R-3 — tenants/by-id's billing_country reads a PERSONAL tenant's declared residence
+  // (PersonalSignupRequest; consumer `sign`, the checkout's routing country).
+  'libs/identity/prisma/migrations/20261022120000_sign_personal_free/migration.sql',
+  // D-7(b) sign-service unwire — tenants/billing-region/lock holds a tenant to US or IN (the region CHECK admits IN).
+  'libs/identity/prisma/migrations/20261113110000_tenant_billing_region_policy_in/migration.sql',
   // D-7(b) (LOCKED) D-8 / S3b — the privacy request records (consumers sign-service, platform-admin).
   'libs/identity/prisma/migrations/20261030030000_privacy_requests/migration.sql',
   // D-7(b) (LOCKED) R-1 — the authorization endpoint reads the Sign custom roles (consumer `sign`).
@@ -224,7 +229,9 @@ const AUTH_SERVICE_ORG_PACT = resolve(ROOT, 'pact/pacts/auth-service-aramo-org-s
 // 2026-12-15: caller sign only, the Sign SMS consent rule's fields only) · OrgUsersBatchV1 { tenant_id, users[] } · OrgTenantV1 { tenant_id, kind, status,
 // is_active, name, display_name, legal_name, organization_name, slug, legal_hold, owner_user_id,
 // profile{ address_line1, address_line2, city, state_province, postal_code, country_code,
-// primary_contact_email }, created_at } · OrgMembershipV1 { membership_id, user_id, tenant_id, is_active,
+// primary_contact_email }, created_at, billing_country, domain_authoritative } (the last two: D-7(b) sign-service
+// unwire — R-3 billing_country? + typed divergence SU-DV-2; PersonalSignupRequest + TenantDomainClaim, migrations
+// 20261022120000 / 20261022110000 in the list above) · OrgMembershipV1 { membership_id, user_id, tenant_id, is_active,
 // invite_status, deactivated_at, role_keys[], scopes[] } · OrgTenantUsersPageV1 { tenant_id, items[],
 // next_cursor } · OrgTenantSeatsV1 { tenant_id, product, used } · OrgTenantIdpPolicyV1 { tenant_id, enforced,
 // pin } (S3b; reads TenantIdentityProviderPolicy, migration 20261020200000 added to the list) · OrgVisibilityV1 { tenant_id,
@@ -252,7 +259,9 @@ const DIR_EDGE_ID = '00000000-0000-7000-8000-0d1e00000051';
 // { tenant_id, roles[] } · OrgSignCustomRoleMembersV1 { tenant_id, members[{ user_id, email, display_name,
 // role_keys[], custom_role_ids[] }] } · OrgSignCustomRoleResultV1 { tenant_id, role{ id, name, description,
 // scope_keys[], member_count, created_at, updated_at } } · { tenant_id, deleted } · { tenant_id, assigned }
-// · { tenant_id, unassigned }; 403 role_change_not_allowed / role_change_precondition_failed /
+// · { tenant_id, unassigned } · OrgBillingRegionLockResultV1 { tenant_id, region, changed } (POST
+// tenants/billing-region/lock, caller sign — the Sign checkout; TenantBillingRegionPolicy, migration
+// 20261022100000 in the list above; 403 billing_region_lock_not_allowed, 404 tenant_not_found); 403 role_change_not_allowed / role_change_precondition_failed /
 // actor_lacks_member_manage, 404 membership_not_found, 503 actor_unresolvable. All from the identity
 // migrations listed above (no new migration). The custom-role manager's Sign scopes come from
 // pactAuthzResolver.grant() at the AuthorizationVersion the state records.
@@ -855,6 +864,14 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
           );
           const admin = await c.query<{ id: string }>(`SELECT id::text FROM identity."Role" WHERE key = 'tenant_admin'`);
           await seedAtsWebMembershipRole(c, { id: CMD_ADMIN_ROLE_LINK_ID, membershipId: CMD_ADMIN_MEMBERSHIP_ID, roleId: admin.rows[0]?.id ?? CMD_TENANT_ADMIN_ROLE_ID });
+        });
+      },
+      // D-7(b) sign-service unwire — POST tenants/billing-region/lock (caller sign). resetAllRows truncates
+      // identity."Tenant" CASCADE, so the organization starts with no TenantBillingRegionPolicy row.
+      'an organization with no billing-region hold exists': async () => {
+        await withClient(async (c) => {
+          await resetAllRows(c);
+          await seedAtsWebTenant(c);
         });
       },
       'a Sign custom-role manager exists': async () => {

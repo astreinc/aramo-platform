@@ -9,6 +9,7 @@ import {
   ORG_SIGN_CUSTOM_ROLE_UNASSIGN_PATH,
   ORG_SIGN_CUSTOM_ROLE_UPDATE_PATH,
   ORG_SIGN_CUSTOM_ROLES_PATH,
+  ORG_TENANT_BILLING_REGION_LOCK_PATH,
   buildOrgCommandGet,
   buildOrgCommandRequest,
   orgS2sBodyDigest,
@@ -16,7 +17,7 @@ import {
 } from '@aramo/org-connections';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { OrgRolesReplaceController, OrgSignCustomRolesController } from '../app/commands/org-identity-commands.controller.js';
+import { OrgBillingRegionLockController, OrgRolesReplaceController, OrgSignCustomRolesController } from '../app/commands/org-identity-commands.controller.js';
 import { OrgS2sRequestGuard } from '../app/microsoft/org-service-request.guard.js';
 
 // Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-4 — org-service's command contracts: each
@@ -52,12 +53,23 @@ function asRequest(r: { url: string; method: string; headers: Record<string, str
 const SIGN_REQ = { orgS2sVerifiedCaller: 'sign' } as never;
 const ATS_REQ = { orgS2sVerifiedCaller: 'ats' } as never;
 
-function service(over: { roleKeys?: string[]; membership?: unknown; user?: unknown; scopes?: string[] | null } = {}) {
+function service(over: { roleKeys?: string[]; membership?: unknown; user?: unknown; scopes?: string[] | null; tenant?: unknown; heldRegion?: string | null } = {}) {
   const identity = {
     findMembership: vi.fn(async () => (over.membership === undefined ? { id: MEMBERSHIP, is_active: true } : over.membership)),
     findRoleKeysForMembership: vi.fn(async () => over.roleKeys ?? ['tenant_admin', 'sign_sender']),
   };
-  const prisma = { user: { findUnique: vi.fn(async () => (over.user === undefined ? { tenant_id: TENANT, is_active: true } : over.user)) } };
+  const prisma = {
+    user: { findUnique: vi.fn(async () => (over.user === undefined ? { tenant_id: TENANT, is_active: true } : over.user)) },
+    tenant: { findUnique: vi.fn(async () => (over.tenant === undefined ? { id: TENANT } : over.tenant)) },
+  };
+  // The billing-region hold on record (null = none); lock() records the requested region when none is held.
+  let held: string | null = over.heldRegion ?? null;
+  const regions = {
+    regionOf: vi.fn(async () => held),
+    lock: vi.fn(async (_t: string, region: string) => {
+      held ??= region;
+    }),
+  };
   const identityService = {
     resolveRoleIdsByKeys: vi.fn(async (keys: string[]) => keys.map(() => ROLE)),
     replaceMembershipRoles: vi.fn(async () => ({ added_role_ids: [ROLE], removed_role_ids: [] })),
@@ -77,8 +89,8 @@ function service(over: { roleKeys?: string[]; membership?: unknown; user?: unkno
   const resolver = {
     resolve: vi.fn(async () => (over.scopes === null ? { status: 'unresolvable' as const } : { status: 'ok' as const, scopes: over.scopes ?? ['sign:member:manage', 'sign:envelope:read'] })),
   };
-  const svc = new OrgIdentityCommandsService(prisma as never, identity as never, identityService as never, audit as never, customRoles as never, versions as never, resolver as never);
-  return { svc, identity, identityService, audit, customRoles, versions, resolver };
+  const svc = new OrgIdentityCommandsService(prisma as never, identity as never, identityService as never, audit as never, customRoles as never, versions as never, regions as never, resolver as never);
+  return { svc, identity, identityService, audit, customRoles, versions, resolver, regions, prisma };
 }
 
 const replaceBody = (role_keys: string[], extra: Record<string, unknown> = {}) => ({
@@ -93,7 +105,7 @@ const replaceBody = (role_keys: string[], extra: Record<string, unknown> = {}) =
 describe('the command routes are signed with aramo-org-s2s-v2 for exactly their callers', () => {
   const guard = new OrgS2sRequestGuard();
   const now = (): number => Math.floor(Date.now() / 1000);
-  const POSTS = [ORG_SIGN_CUSTOM_ROLE_CREATE_PATH, ORG_SIGN_CUSTOM_ROLE_UPDATE_PATH, ORG_SIGN_CUSTOM_ROLE_DELETE_PATH, ORG_SIGN_CUSTOM_ROLE_ASSIGN_PATH, ORG_SIGN_CUSTOM_ROLE_UNASSIGN_PATH];
+  const POSTS = [ORG_TENANT_BILLING_REGION_LOCK_PATH, ORG_SIGN_CUSTOM_ROLE_CREATE_PATH, ORG_SIGN_CUSTOM_ROLE_UPDATE_PATH, ORG_SIGN_CUSTOM_ROLE_DELETE_PATH, ORG_SIGN_CUSTOM_ROLE_ASSIGN_PATH, ORG_SIGN_CUSTOM_ROLE_UNASSIGN_PATH];
   const GETS = [ORG_SIGN_CUSTOM_ROLES_PATH, ORG_SIGN_CUSTOM_ROLE_MEMBERS_PATH];
 
   it.each([...POSTS, ...GETS])('%s lists [sign]; sign passes (and is recorded as the verified caller), every other product is 403', (path) => {
@@ -279,5 +291,53 @@ describe('Sign custom roles — the actor\'s scopes are resolved by org-service,
     const s = service();
     const body = replaceBody(['tenant_admin', 'sign_sender', 'tenant_owner']);
     await expect(new OrgRolesReplaceController(s.svc).replace(body, orgS2sBodyDigest(body), ATS_REQ, 'r')).rejects.toMatchObject({ statusCode: 403 });
+  });
+});
+
+describe('tenants/billing-region/lock — the verified caller\'s region policy (version 1)', () => {
+  const lockBody = (region: string, extra: Record<string, unknown> = {}) => ({ tenant_id: TENANT, region, request_id: 'req-lock', ...extra });
+
+  it('sign holds an unheld tenant to US: the hold is written, audited once, and the answer is changed', async () => {
+    const s = service();
+    const body = lockBody('US');
+    await expect(new OrgBillingRegionLockController(s.svc).lock(body, orgS2sBodyDigest(body), SIGN_REQ, 'r')).resolves.toEqual({ tenant_id: TENANT, region: 'US', changed: true });
+    expect(s.regions.lock).toHaveBeenCalledWith(TENANT, 'US');
+    expect(s.audit.writeEvent).toHaveBeenCalledTimes(1);
+    expect(s.audit.writeEvent).toHaveBeenCalledWith(
+      expect.objectContaining({ tenant_id: TENANT, actor_type: 'system', actor_id: null, event_type: 'identity.tenant.billing_region_locked', subject_id: TENANT, event_payload: { region: 'US', source: 'sign', request_id: 'req-lock' } }),
+    );
+  });
+
+  it('an existing hold is kept, never moved (ruling Q10): no write, no audit, changed false', async () => {
+    const s = service({ heldRegion: 'US' });
+    await expect(s.svc.lockBillingRegion('sign', lockBody('IN'))).resolves.toEqual({ tenant_id: TENANT, region: 'US', changed: false });
+    expect(s.regions.lock).not.toHaveBeenCalled();
+    expect(s.audit.writeEvent).not.toHaveBeenCalled();
+  });
+
+  it('a region outside the caller\'s policy, or a caller with no policy, is 403 (nothing written)', async () => {
+    const s = service();
+    await expect(s.svc.lockBillingRegion('sign', lockBody('GB'))).rejects.toMatchObject({ statusCode: 403, context: { details: { reason: 'billing_region_lock_not_allowed', region: 'GB' } } });
+    await expect(s.svc.lockBillingRegion('ats', lockBody('US'))).rejects.toMatchObject({ statusCode: 403 });
+    expect(s.regions.lock).not.toHaveBeenCalled();
+  });
+
+  it('no tenant on record is 404 tenant_not_found', async () => {
+    const s = service({ tenant: null });
+    await expect(s.svc.lockBillingRegion('sign', lockBody('US'))).rejects.toMatchObject({ statusCode: 404, context: { details: { reason: 'tenant_not_found' } } });
+    expect(s.regions.lock).not.toHaveBeenCalled();
+  });
+
+  it('the body is bound by body_sha256 and is exactly the V1 request', async () => {
+    const s = service();
+    const c = new OrgBillingRegionLockController(s.svc);
+    const body = lockBody('US');
+    await expect(c.lock(body, undefined, SIGN_REQ, 'r')).rejects.toMatchObject({ statusCode: 400, context: { details: { reason: 'missing_body_digest' } } });
+    await expect(c.lock(body, orgS2sBodyDigest(lockBody('IN')), SIGN_REQ, 'r')).rejects.toMatchObject({ statusCode: 401 });
+    const lower = lockBody('us');
+    await expect(c.lock(lower, orgS2sBodyDigest(lower), SIGN_REQ, 'r')).rejects.toMatchObject({ statusCode: 400, context: { details: { field: 'region' } } });
+    const extra = lockBody('US', { profile: {} });
+    await expect(c.lock(extra, orgS2sBodyDigest(extra), SIGN_REQ, 'r')).rejects.toMatchObject({ statusCode: 400, context: { details: { field: 'profile' } } });
+    expect(s.regions.lock).not.toHaveBeenCalled();
   });
 });
