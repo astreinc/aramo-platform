@@ -24,7 +24,12 @@ script's own entry in `argv`, the rule the CCP-A11 scripts use. The CLI path is 
 by `libs/subscription/src/tests/ccp-fix1-script-runner.integration.spec.ts`:
 - FIX1-RUN-1: an invalid invocation is refused `INVALID_ARGUMENT` (exit 2), naming the bad flag, never the entry
   path, and writes nothing;
-- FIX1-RUN-2: a valid invocation grants platform_owner (exit 0, one audit event), and a re-run is a no-op.
+- FIX1-RUN-2a: a valid invocation without `ORG_S2S_KEY_PLATFORM` fails fast (exit 1,
+  `[ccp-bootstrap] FATAL: ORG_S2S_KEY_PLATFORM is not set.`), reaches no org-service and writes nothing;
+- FIX1-RUN-2: with `ORG_SERVICE_URL` and `ORG_S2S_KEY_PLATFORM` set (and no `DATABASE_URL`: the CLI never touches the
+  database, §4), a valid invocation grants platform_owner through org-service's signed command (exit 0, one audit
+  event), and a re-run is a no-op. The spec serves the command from an in-process org-service stand-in that verifies
+  the signature, caller list and body digest as org-service does and runs the same library function.
 
 This section is no longer a HALT. Every production run still needs its own PO authorization (§3, §4).
 
@@ -113,6 +118,10 @@ sudo -E docker run --rm --network aramo-singlebox_default -v /opt/aramo:/repo -w
 | already the operator's role | `[ccp-bootstrap] no-op: <user> already holds platform_owner (nothing written).` | 0 |
 | refused | `[ccp-bootstrap] REFUSED: <code> <detail>` | 2 |
 | error | `[ccp-bootstrap] FATAL: <message>` (for example no `ORG_S2S_KEY_PLATFORM`, org-service unreachable, or no ACTIVE policy) | 1 |
+
+Both variables are required: `ORG_S2S_KEY_PLATFORM` (checked first; unset or empty stops the CLI before any call) and
+`ORG_SERVICE_URL` (unset falls back to `http://org-service:3005`, the compose name, which resolves only on the compose
+network). `DATABASE_URL` is not used by this command.
 
 ## 5. Refusals
 

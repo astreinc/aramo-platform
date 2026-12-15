@@ -13,6 +13,7 @@ import { PrismaService } from '../lib/prisma/prisma.service.js';
 
 import { addOperator, applyCcpA6Schema } from './support/ccp-a3-database.js';
 import { A6_CTX, INCLUDED, a6Harness, as, newTenant, publishedVersion, rawSubscription, type A6Harness } from './support/ccp-a6.js';
+import { testOrgDirectory } from './support/test-org-directory.js';
 
 // CCP-B4 (PBD §5.3 row B4 mandatory tests: MP-A2 N-3(a)–(d) evidence and evidence attachments)
 // on real Postgres 17 with identity + entitlement + metering + EVERY subscription migration
@@ -47,7 +48,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-B4 enterprise
     prisma = new PrismaService(url);
     await prisma.$connect();
     h = a6Harness(prisma, () => T0);
-    contracts = new ContractRepository(prisma);
+    // D-7(b) — the contract reads name the tenant through COMMERCIAL_ORG_DIRECTORY (unbound ⇒ fail closed).
+    contracts = new ContractRepository(prisma, testOrgDirectory(prisma));
     OPS = await addOperator(pg, ['commercial_ops']);
     await pg.query(`UPDATE identity."User" SET display_name = 'Tomás Silva' WHERE id = $1`, [OPS]);
     FA = await addOperator(pg, ['finance_admin']);
@@ -194,7 +196,9 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-B4 enterprise
           if (n !== 'tests' && n !== 'generated' && n !== 'node_modules') walk(p);
         } else if (n.endsWith('.ts')) {
           const rel = p.slice(REPO_ROOT.length + 1);
-          if (!allowed.has(rel) && /"Contract"|"ContractAmendment"|\.contract\.|\.contractAmendment\.|ContractRepository|commercial-contract/.test(readFileSync(p, 'utf8'))) hits.push(rel);
+          // `.contract.` followed by ts / js is a module file name (D-7(b) `*.contract.ts` service contracts), not a
+          // Prisma accessor on the Contract table; the accessor form (`.contract.findMany`) is still a hit.
+          if (!allowed.has(rel) && /"Contract"|"ContractAmendment"|\.contract\.(?!(?:ts|js)\b)|\.contractAmendment\.|ContractRepository|commercial-contract/.test(readFileSync(p, 'utf8'))) hits.push(rel);
         }
       }
     };

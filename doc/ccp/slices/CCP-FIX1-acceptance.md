@@ -26,7 +26,8 @@
 | Test | Script | Valid | Invalid |
 |---|---|---|---|
 | FIX1-RUN-1 | `ccp:bootstrap-platform-owner` | — | an unknown `--user` flag, a missing `--human-ref-hash`, a malformed hash: each exit 2 `INVALID_ARGUMENT` naming the bad flag (never the entry path); the footprint over 9 tables is unchanged |
-| FIX1-RUN-2 | `ccp:bootstrap-platform-owner` | exit 0 `granted platform_owner`, 1 `COMMERCIAL_PLATFORM_OWNER_BOOTSTRAPPED` event, 1 platform_owner role row; a re-run (`--flag=value` form) exits 0 `no-op` and writes nothing | — |
+| FIX1-RUN-2a | `ccp:bootstrap-platform-owner` (D-7(b)) | — | a valid invocation without `ORG_S2S_KEY_PLATFORM`: exit 1 `FATAL: ORG_S2S_KEY_PLATFORM is not set.`, no org-service call, the footprint is unchanged |
+| FIX1-RUN-2 | `ccp:bootstrap-platform-owner` | exit 0 `granted platform_owner`, 1 `COMMERCIAL_PLATFORM_OWNER_BOOTSTRAPPED` event, 1 platform_owner role row; a re-run (`--flag=value` form) exits 0 `no-op` and writes nothing. D-7(b): the CLI runs with `ORG_SERVICE_URL` + `ORG_S2S_KEY_PLATFORM` and no `DATABASE_URL`; the command is served by an in-process org-service stand-in (signature, caller list and body digest verified; `runPlatformOwnerBootstrap` with the platform-role port bound); exactly 2 signed calls, both 200 | — |
 | FIX1-RUN-3 | `usage:rollup` | `--reconcile-only` prints its status line and writes no run | `--reconcile-only --rebuild` exit 2 |
 | FIX1-RUN-4 | `billing:cutover-check` | exit 0 | no `DATABASE_URL` → exit 2 |
 | FIX1-RUN-5 | `billing:price-parity` | `--strict` prints the strict-mode summary | no `DATABASE_URL` → exit 2 |
