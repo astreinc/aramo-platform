@@ -7391,6 +7391,17 @@ paths:
                   billing_currency:
                     type: string
                     description: India Billing §4.11 — the ISO 4217 currency of the caller's billing region (USD when none).
+                  coming_soon:
+                    type: array
+                    description: COMING-SOON-1 (LOCKED d81df592) R-3 — features that are planned but not launched, for the caller's tenant kind. Decided by the server; screens only display it (empty when nothing is pending).
+                    items:
+                      type: object
+                      required: [key, label]
+                      properties:
+                        key:
+                          type: string
+                        label:
+                          type: string
         '401':
           $ref: '#/components/responses/SenderUnauthorized'
         '403':
@@ -12158,16 +12169,19 @@ components:
           type: array
           items:
             type: object
-            required: [feature_key, enabled, available]
+            required: [feature_key, label, enabled, available]
             properties:
               feature_key:
                 type: string
+              label:
+                type: string
+                description: COMING-SOON-1 R-4 — the feature's display name (the one set of names; screens keep none of their own).
               enabled:
                 type: boolean
                 description: Included by the plan (entitlement).
               available:
                 type: boolean
-                description: Built and operational (launch availability).
+                description: Built and operational (launch availability). Never true for an AI feature while the D-4 advertising hold stands (COMING-SOON-1 R-4).
         purchasable:
           type: boolean
         billing_terms:

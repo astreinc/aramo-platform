@@ -714,6 +714,8 @@ describe('sign-mobile → billing and store (M-A12 W1-G)', () => {
           // Sign Monthly and Annual-Commitment Pricing v1.0 §3.6 — each plan's billing terms (an array: the app
           // sells the MONTHLY term through its store product; a contract-priced plan lists none).
           plans: eachLike({ key: like('aramo-sign-standard-business-v1'), name: like('Business'), purchasable: boolean(false), store_products: [], regional_price: null, regional_prices: [], price_unit: like('SEAT'), billing_terms: like([]) }),
+          // COMING-SOON-1 (LOCKED d81df592) R-3/R-6 — the server's "coming soon" list the app shows as it is.
+          coming_soon: eachLike({ key: like('forms'), label: like('Forms') }),
         });
       })
       .executeTest(async (mock) => {

@@ -84,6 +84,8 @@ export function PersonalPlanPanel({ pollMs = 3000, maxTries = 20 }: { pollMs?: n
   const [terms, setTerms] = useState<BillingCatalog['terms'] | undefined>(undefined);
   // C3 — the catalog plans (the Free and upgrade plans' facts); null = not read / unavailable.
   const [plans, setPlans] = useState<BillingCatalog['plans'] | null>(null);
+  // COMING-SOON-1 R-5 — the server's "coming soon" list for this account's kind.
+  const [comingSoon, setComingSoon] = useState<BillingCatalog['coming_soon']>(undefined);
   // Billing terms — the option chosen on a Standard offer that sells Monthly and Annual (null: the default).
   const [termChoice, setTermChoice] = useState<TermCode | null>(null);
 
@@ -114,6 +116,7 @@ export function PersonalPlanPanel({ pollMs = 3000, maxTries = 20 }: { pollMs?: n
       .then((c) => {
         setTerms(c.terms);
         setPlans(c.plans);
+        setComingSoon(c.coming_soon);
       })
       .catch(() => {
         setTerms(null);
@@ -287,7 +290,7 @@ export function PersonalPlanPanel({ pollMs = 3000, maxTries = 20 }: { pollMs?: n
         </section>
       ) : null}
 
-      <ComingSoon />
+      <ComingSoon items={comingSoon} />
     </div>
   );
 }

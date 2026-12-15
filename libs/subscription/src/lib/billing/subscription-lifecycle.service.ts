@@ -8,6 +8,7 @@ import { CommercialBillingAdjustmentLedger } from '../commercial/commercial-bill
 import { CommercialConversionLedger, type ConversionReleaseRow } from '../commercial/commercial-conversion.ledger.js';
 import { releaseConsumable } from '../commercial/commercial-conversion.js';
 import { isFeatureAvailable } from '../feature-availability.js';
+import { advertisingHeld, featureLabel } from '../sign-roadmap.js';
 import { LEGAL_DOCUMENTS, LEGAL_DOCUMENT_REGISTRY, approvedLegalDocument, effectiveLegalDocument, type LegalDocumentVersion } from '../legal/legal-documents.js';
 import {
   type BillingTerm,
@@ -437,7 +438,8 @@ export interface CatalogPlanView {
   // entitlement that is not available is never advertised as delivered).
   allowances: { allowance_key: string; included_quantity: number | null; unlimited: boolean; period: string; available: boolean }[];
   capacities: { capacity_key: string; limit: number | null; unlimited: boolean; available: boolean }[];
-  features: { feature_key: string; enabled: boolean; available: boolean }[];
+  // COMING-SOON-1 R-4 — `label` is the one display name (screens keep no names of their own).
+  features: { feature_key: string; label: string; enabled: boolean; available: boolean }[];
   purchasable: boolean;
   // Sign Business per-seat pricing (directive v1.0 §3.3.4) — the PUBLISHED version's price unit.
   price_unit: PlanPriceUnit;
@@ -739,7 +741,13 @@ export class SubscriptionLifecycleService {
           unlimited: c.unlimited,
           available: isFeatureAvailable(c.capacity_key),
         })),
-        features: terms.features.map((f) => ({ feature_key: f.feature_key, enabled: f.enabled, available: isFeatureAvailable(f.feature_key) })),
+        // COMING-SOON-1 R-4 — the server's name for each feature; the D-4 hold keeps AI off every plan card.
+        features: terms.features.map((f) => ({
+          feature_key: f.feature_key,
+          label: featureLabel(f.feature_key),
+          enabled: f.enabled,
+          available: isFeatureAvailable(f.feature_key) && !advertisingHeld(f.feature_key),
+        })),
         // Sign Catalog v2 §4.3 — with the tenant's kind, only a plan of that kind is purchasable.
         purchasable: sellable && price.ok,
         price_unit: unit,

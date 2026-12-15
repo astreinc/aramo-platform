@@ -2,7 +2,8 @@
 // server (GET /v1/sign/billing/plans, already filtered to the caller's tenant kind, and
 // GET /v1/sign/billing/account) and from the store (localized prices):
 //   - plan names, descriptions and features are the server's (never hard-coded, R-1/R-5;
-//     only features that are enabled AND available, never an AI feature, D-4);
+//     only features that are enabled AND available, named by the server: COMING-SOON-1 R-4,
+//     which also moved the D-4 AI hold to the server);
 //   - the price shown is the STORE's localized price of the mapped product id (A1-3);
 //   - the interval toggle appears only when the plan maps both MONTH and YEAR (A1-1);
 //   - purchase controls appear only while the server reports store billing as available
@@ -46,6 +47,15 @@ export const BUSINESS_PLAN_URL = `${PRODUCTION_API_BASE_URL}/sign/settings/billi
 export const BUSINESS_MEMBERS_URL = `${PRODUCTION_API_BASE_URL}/sign/settings/members`;
 export const BUSINESS_PLAN_LABEL = 'Choose a plan on the web';
 export const BUSINESS_MEMBERS_LABEL = 'Users, roles and access';
+
+/** COMING-SOON-1 R-6 — the "Coming soon" card, worded as on the web (the list itself is the server's). */
+export const COMING_SOON_COPY = {
+  title: 'Coming soon',
+  tag: 'Not included in any plan yet',
+  body: 'These features are planned. They are not part of any plan and are not sold until they are released.',
+} as const;
+
+export type ComingSoonItem = { readonly key: string; readonly label: string };
 
 export const PLANS_COPY = {
   askAdmin: ORG_PLAN_COPY,
@@ -165,21 +175,6 @@ export function initialPlanKey(plans: readonly Plan[], account: Account | null |
   return plans[i + 1]?.key ?? plans[i]?.key ?? plans[0]?.key ?? null;
 }
 
-const FEATURE_LABEL: Record<string, string> = {
-  'sign.team_collaboration': 'Team collaboration',
-  'sign.advanced_analytics': 'Advanced analytics',
-  'sign.custom_domain': 'Custom domain',
-  'sign.in_person_signing': 'In-person signing',
-  'sign.bulk_send': 'Bulk send',
-  'sign.reminders': 'Reminders',
-  'sign.branding': 'Your logo on signing emails',
-};
-
-function humanize(key: string): string {
-  const s = key.replace(/^sign\./, '').replace(/_/g, ' ');
-  return s.charAt(0).toUpperCase() + s.slice(1);
-}
-
 /** The plan's feature lines, from what the server says is included AND operational. */
 export function featureLines(plan: Plan): string[] {
   const lines: string[] = ['Signing is always free'];
@@ -196,9 +191,9 @@ export function featureLines(plan: Plan): string[] {
     lines.push(tpl.unlimited || tpl.limit === null ? 'Unlimited templates' : `${tpl.limit} templates`);
   if (typeof facts.storageBytes === 'number') lines.push(`${storageLabel(facts.storageBytes)} storage`);
   for (const f of plan.features) {
-    // D-4 HOLD: no AI feature is ever advertised, whatever the server returns.
-    if (!f.enabled || f.available !== true || /(^|\.)ai[_.]/.test(f.feature_key)) continue;
-    lines.push(FEATURE_LABEL[f.feature_key] ?? humanize(f.feature_key));
+    // COMING-SOON-1 R-4 — the server names the feature and applies the D-4 AI hold (`available`).
+    if (!f.enabled || f.available !== true) continue;
+    lines.push(f.label);
   }
   return lines;
 }
