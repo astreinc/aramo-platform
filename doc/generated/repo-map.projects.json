@@ -2153,6 +2153,7 @@
       "ORG_AUDIT_GLOBAL_EVENT_TYPES_BY_CALLER_V1",
       "ORG_AUTHORIZATION_ACTOR_KINDS",
       "ORG_AUTHORIZATION_CONSUMER_TYPES",
+      "ORG_BILLING_REGION_LOCK_CALLER_POLICY_V1",
       "ORG_COMMANDS_TIMEOUT_MS",
       "ORG_COMMAND_UUID_RE",
       "ORG_COMMERCIAL_PLATFORM_OWNER_BOOTSTRAP_PATH",
@@ -2242,6 +2243,7 @@
       "ORG_SIGN_RETENTION_DIRECTORY",
       "ORG_SIGN_RETENTION_TIMEOUT_MS",
       "ORG_TEAMS_PATH",
+      "ORG_TENANT_BILLING_REGION_LOCK_PATH",
       "ORG_TENANT_BRANDING_PATH",
       "ORG_TENANT_BY_ID_PATH",
       "ORG_TENANT_BY_SLUG_PATH",
@@ -2309,6 +2311,7 @@
       "isOrgAccountHoldersPageV1",
       "isOrgActivateAcceptedResultV1",
       "isOrgAuditEventResponseV1",
+      "isOrgBillingRegionLockResultV1",
       "isOrgCommercialRoleChangeApplyResultV1",
       "isOrgDomainClaimOperatorViewV1",
       "isOrgEffectiveAuthorizationResponseV1",
@@ -2366,6 +2369,7 @@
       "orgAuditEventAllowed",
       "orgAuditEventRequestProblem",
       "orgAuditGlobalEventAllowed",
+      "orgBillingRegionLockRequestProblem",
       "orgCommandPersonRefusal",
       "orgCommercialRoleChangeApplyRequestProblem",
       "orgDomainCommandRequestProblem",
@@ -14543,55 +14547,7 @@
       },
       {
         "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/billing.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/ccp-c1-billing-commands.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/ccp-c7-self-service.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/india-billing-razorpay-webhook.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/india-billing-routing.controller.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/launch-lifecycle.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/m-a12-store-billing.controller.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/m-a8-personal-deletion.integration.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/organization-billing-profile.adapter.spec.ts",
         "project": "sign-service",
         "status": "excluded"
       },
@@ -14603,37 +14559,7 @@
       },
       {
         "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/personal-legal-status.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/priv-admin-1-sign-privacy.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/sign-account.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/sign-billing-terms.controller.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/sign-business-per-seat.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/sign-personal-paid-billing.spec.ts",
         "project": "sign-service",
         "status": "excluded"
       },
@@ -14645,35 +14571,10 @@
       },
       {
         "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/sign-renewal-notice.worker.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/sign-whatsapp-plan.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/sms-consent-1.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/storage-quota.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/support/in-process-authorization.ts",
         "project": "sign-service",
         "status": "excluded"
-      },
-      { "project": "sign-service", "status": "production" }
+      }
     ],
     "@aramo/identity-contracts": [
       {
@@ -16464,6 +16365,18 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/helpers/org-directory-from.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/india-billing-routing.controller.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/organization-billing-profile.adapter.spec.ts",
         "project": "sign-service",
         "status": "excluded"
       },

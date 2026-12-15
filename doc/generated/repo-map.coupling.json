@@ -37607,12 +37607,22 @@
     {
       "from": "pact/provider/src/verify-org.ts",
       "status": "unscoped",
+      "to": "libs/identity/prisma/migrations/20261022120000_sign_personal_free/migration.sql"
+    },
+    {
+      "from": "pact/provider/src/verify-org.ts",
+      "status": "unscoped",
       "to": "libs/identity/prisma/migrations/20261030030000_privacy_requests/migration.sql"
     },
     {
       "from": "pact/provider/src/verify-org.ts",
       "status": "unscoped",
       "to": "libs/identity/prisma/migrations/20261101150000_sign_custom_roles/migration.sql"
+    },
+    {
+      "from": "pact/provider/src/verify-org.ts",
+      "status": "unscoped",
+      "to": "libs/identity/prisma/migrations/20261113110000_tenant_billing_region_policy_in/migration.sql"
     },
     {
       "from": "pact/provider/src/verify-org.ts",
