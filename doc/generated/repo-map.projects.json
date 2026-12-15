@@ -538,8 +538,10 @@
       "ENTITLEMENT_PROVENANCE_MIGRATION",
       "ERROR_CODES",
       "FIXTURE_GRANTED_SOURCES",
+      "FakePrivacyStore",
       "IDENTITY_ADMISSION_POLICIES",
       "IDENTITY_MIGRATIONS",
+      "InMemoryOrgService",
       "LOCAL_REVISION_SENTINEL",
       "LOCKED_TX_OPTIONS",
       "LOCK_TIMEOUT_SQL",
@@ -561,6 +563,9 @@
       "computeEmailFingerprint",
       "createAramoLogger",
       "deriveCommercialMetrics",
+      "fakeOrgPlatformCommands",
+      "fakeOrgPlatformConsole",
+      "fakeOrgPrivacyRequests",
       "findNoLlmBoundaryViolations",
       "hashCanonicalizedBody",
       "isGovernedRuntime",
@@ -574,6 +579,7 @@
       "normalizeEmail",
       "normalizePhone",
       "normalizeToE164",
+      "orgFakeRefusal",
       "resolveAppTimeZone",
       "resolveAtsDocumentsMigrations",
       "resolveAuthStorageMigrations",
@@ -1505,7 +1511,6 @@
       "IdentityService",
       "InMemoryScopeCache",
       "InvitationLifecycleService",
-      "LazyInProcessPlatformConsole",
       "ManagementEdgeRepository",
       "NodeDnsAdapter",
       "ORG_ENTRY_PATH",
@@ -1568,11 +1573,7 @@
       "geoEvidenceFromJson",
       "hashPersonalInviteCode",
       "holdsSignSendAccess",
-      "identityOwnerRef",
       "inProcessAuthSignInLinks",
-      "inProcessOrgIdentityCommandsProvider",
-      "inProcessOrgPlatformCommandsProvider",
-      "inProcessOrgPlatformConsoleProvider",
       "inProcessPersonalSignupSignInLinks",
       "initialRiskState",
       "isDomainVerificationStatus",
@@ -1588,14 +1589,6 @@
       "signEntryUrl",
       "sqlCommercialOrgDirectory",
       "subdomainError",
-      "withInProcessEffectiveAuthorization",
-      "withInProcessOrgIdentityCommands",
-      "withInProcessOrgIdentityDirectory",
-      "withInProcessOrgPlatformCommands",
-      "withInProcessOrgPlatformConsole",
-      "withInProcessOrgPrivacy",
-      "withInProcessOrgSignIn",
-      "withInProcessOrgSignRetention",
       "withInProcessPersonalSignupSignInLinks"
     ],
     "@aramo/identity-contracts": [
@@ -5152,6 +5145,21 @@
         "project": "aramo-pact-provider",
         "status": "unscoped"
       },
+      {
+        "from": "pact/provider/src/verify-platform-admin.ts",
+        "project": "aramo-pact-provider",
+        "status": "unscoped"
+      },
+      {
+        "from": "pact/provider/src/verify-sign.ts",
+        "project": "aramo-pact-provider",
+        "status": "unscoped"
+      },
+      {
+        "from": "pact/provider/src/verify.ts",
+        "project": "aramo-pact-provider",
+        "status": "unscoped"
+      },
       { "project": "ats-documents", "status": "production" },
       {
         "excludedBy": "src/tests/**/*",
@@ -5686,6 +5694,12 @@
       },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/auth-service/src/tests/identity-audit-sink.adapter.spec.ts",
+        "project": "auth-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/auth-service/src/tests/identity-principal-directory.adapter.spec.ts",
         "project": "auth-service",
         "status": "excluded"
@@ -5693,6 +5707,12 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/auth-service/src/tests/native-auth.integration.spec.ts",
+        "project": "auth-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/auth-service/src/tests/support/org-contract-fake.ts",
         "project": "auth-service",
         "status": "excluded"
       },
@@ -6354,6 +6374,12 @@
       },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/platform-admin/src/tests/support/org-contract-fake.ts",
+        "project": "platform-admin",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/platform-admin/src/tests/tenant-lifecycle.integration.spec.ts",
         "project": "platform-admin",
         "status": "excluded"
@@ -6648,6 +6674,12 @@
       },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/support/org-contract-fake.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/template-fields-1-carry.spec.ts",
         "project": "sign-service",
         "status": "excluded"
@@ -6810,6 +6842,12 @@
         "status": "unscoped"
       },
       { "project": "org-service", "status": "production" },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/support/org-contract-fake.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
       { "project": "sign-service", "status": "production" }
     ],
     "@aramo/auth-core": [
@@ -6952,6 +6990,12 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/auth-service/src/tests/session-scope-parity.spec.ts",
+        "project": "auth-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/auth-service/src/tests/support/org-contract-fake.ts",
         "project": "auth-service",
         "status": "excluded"
       },
@@ -7711,7 +7755,22 @@
       },
       { "project": "ai-draft", "status": "production" },
       {
+        "from": "pact/provider/src/support/ats-template-states.ts",
+        "project": "aramo-pact-provider",
+        "status": "unscoped"
+      },
+      {
+        "from": "pact/provider/src/support/sign-template-states.ts",
+        "project": "aramo-pact-provider",
+        "status": "unscoped"
+      },
+      {
         "from": "pact/provider/src/verify-api.ts",
+        "project": "aramo-pact-provider",
+        "status": "unscoped"
+      },
+      {
+        "from": "pact/provider/src/verify-documents.ts",
         "project": "aramo-pact-provider",
         "status": "unscoped"
       },
@@ -7722,6 +7781,11 @@
       },
       {
         "from": "pact/provider/src/verify-platform-admin.ts",
+        "project": "aramo-pact-provider",
+        "status": "unscoped"
+      },
+      {
+        "from": "pact/provider/src/verify-sign.ts",
         "project": "aramo-pact-provider",
         "status": "unscoped"
       },
@@ -8663,6 +8727,12 @@
       },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/ats-service/src/tests/support/org-contract-fake.ts",
+        "project": "ats-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/ats-service/src/tests/support/see-all-visibility.ts",
         "project": "ats-service",
         "status": "excluded"
@@ -8811,6 +8881,12 @@
         "project": "ats-service",
         "status": "excluded"
       },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/ats-service/src/tests/write-freeze-tenant.ts",
+        "project": "ats-service",
+        "status": "excluded"
+      },
       { "project": "ats-service", "status": "production" },
       { "project": "attachment", "status": "production" },
       {
@@ -8883,7 +8959,19 @@
       },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/auth-service/src/tests/org-sign-in.test-support.ts",
+        "project": "auth-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/auth-service/src/tests/portal-login.integration.spec.ts",
+        "project": "auth-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/auth-service/src/tests/support/org-contract-fake.ts",
         "project": "auth-service",
         "status": "excluded"
       },
@@ -9332,6 +9420,12 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/documents-service/src/tests/helpers/sign-fill-over-contract.ts",
+        "project": "documents-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/documents-service/src/tests/support/org-contract-fake.ts",
         "project": "documents-service",
         "status": "excluded"
       },
@@ -10320,6 +10414,12 @@
       },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/platform-admin/src/tests/platform.controller.spec.ts",
+        "project": "platform-admin",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/platform-admin/src/tests/platform.integration.spec.ts",
         "project": "platform-admin",
         "status": "excluded"
@@ -10327,6 +10427,18 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/platform-admin/src/tests/support/ccp-d4-harness.ts",
+        "project": "platform-admin",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/platform-admin/src/tests/support/ccp-org-fake.ts",
+        "project": "platform-admin",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/platform-admin/src/tests/support/org-contract-fake.ts",
         "project": "platform-admin",
         "status": "excluded"
       },
@@ -10785,6 +10897,12 @@
       },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "libs/sign/src/tests/support/org-contract-fake.ts",
+        "project": "sign",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "libs/sign/src/tests/trusted-timestamp.integration.spec.ts",
         "project": "sign",
         "status": "excluded"
@@ -11087,6 +11205,12 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/storage-quota.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/support/org-contract-fake.ts",
         "project": "sign-service",
         "status": "excluded"
       },
@@ -12640,7 +12764,7 @@
       },
       {
         "excludedBy": "src/tests/**/*",
-        "from": "apps/documents-service/src/tests/helpers/in-process-org-branding.ts",
+        "from": "apps/documents-service/src/tests/support/org-contract-fake.ts",
         "project": "documents-service",
         "status": "excluded"
       },
@@ -14248,27 +14372,7 @@
       { "from": "tools/enable-e2e-recruiter.ts", "project": "(unscoped)", "status": "unscoped" },
       { "from": "tools/provision-e2e-recruiter.ts", "project": "(unscoped)", "status": "unscoped" },
       {
-        "from": "pact/provider/src/verify-documents.ts",
-        "project": "aramo-pact-provider",
-        "status": "unscoped"
-      },
-      {
         "from": "pact/provider/src/verify-org.ts",
-        "project": "aramo-pact-provider",
-        "status": "unscoped"
-      },
-      {
-        "from": "pact/provider/src/verify-platform-admin.ts",
-        "project": "aramo-pact-provider",
-        "status": "unscoped"
-      },
-      {
-        "from": "pact/provider/src/verify-sign.ts",
-        "project": "aramo-pact-provider",
-        "status": "unscoped"
-      },
-      {
-        "from": "pact/provider/src/verify.ts",
         "project": "aramo-pact-provider",
         "status": "unscoped"
       },
@@ -14280,150 +14384,6 @@
       },
       {
         "excludedBy": "src/tests/**/*",
-        "from": "apps/ats-service/src/tests/ats-no-organization-controllers.di.spec.ts",
-        "project": "ats-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/ats-service/src/tests/auth-hardening-d1-recruiter-context.integration.spec.ts",
-        "project": "ats-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/ats-service/src/tests/general-talent-contact-draft.service.spec.ts",
-        "project": "ats-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/ats-service/src/tests/helpers/template-contract-fakes.ts",
-        "project": "ats-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/ats-service/src/tests/support/in-process-org-directory.ts",
-        "project": "ats-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/ats-service/src/tests/tenant-write-freeze.integration.spec.ts",
-        "project": "ats-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/ats-service/src/tests/tenant-write-freeze.interceptor.spec.ts",
-        "project": "ats-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/auth-service/src/tests/auth.controller.spec.ts",
-        "project": "auth-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/auth-service/src/tests/auth.integration.spec.ts",
-        "project": "auth-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/auth-service/src/tests/auth.site-axis.integration.spec.ts",
-        "project": "auth-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/auth-service/src/tests/ccp-a7-revoke-refresh.integration.spec.ts",
-        "project": "auth-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/auth-service/src/tests/host-auth-profile.resolver-seed-parity.spec.ts",
-        "project": "auth-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/auth-service/src/tests/host-auth-profile.slug-null-agreement.spec.ts",
-        "project": "auth-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/auth-service/src/tests/host-auth-profile.test-fixtures.ts",
-        "project": "auth-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/auth-service/src/tests/host-base-resolver.spec.ts",
-        "project": "auth-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/auth-service/src/tests/identity-audit-sink.adapter.spec.ts",
-        "project": "auth-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/auth-service/src/tests/identity-host-context.adapter.spec.ts",
-        "project": "auth-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/auth-service/src/tests/identity-principal-directory.adapter.spec.ts",
-        "project": "auth-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/auth-service/src/tests/m-a8-sign-access-removed-refresh.integration.spec.ts",
-        "project": "auth-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/auth-service/src/tests/native-auth.integration.spec.ts",
-        "project": "auth-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/auth-service/src/tests/org-sign-in.test-support.ts",
-        "project": "auth-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/auth-service/src/tests/portal-login.integration.spec.ts",
-        "project": "auth-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/auth-service/src/tests/refresh-orchestrator.service.spec.ts",
-        "project": "auth-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/auth-service/src/tests/session-orchestrator.service.spec.ts",
-        "project": "auth-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
         "from": "apps/documents-service/src/tests/a1-no-direct-branding-reads.guard.spec.ts",
         "project": "documents-service",
         "status": "excluded"
@@ -14431,12 +14391,6 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/documents-service/src/tests/a3-9-no-direct-identity-reads.guard.spec.ts",
-        "project": "documents-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/documents-service/src/tests/helpers/in-process-org-branding.ts",
         "project": "documents-service",
         "status": "excluded"
       },
@@ -14536,155 +14490,21 @@
         "project": "org-service",
         "status": "excluded"
       },
-      { "project": "org-service", "status": "production" },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/platform-admin/src/tests/ccp-a1-platform-role-authorization.spec.ts",
-        "project": "platform-admin",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/platform-admin/src/tests/ccp-a3-commercial-change-request-routes.integration.spec.ts",
-        "project": "platform-admin",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/platform-admin/src/tests/ccp-a6-commercial-apply-routes.integration.spec.ts",
-        "project": "platform-admin",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/platform-admin/src/tests/ccp-a8-support-extension-routes.integration.spec.ts",
-        "project": "platform-admin",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/platform-admin/src/tests/ccp-a9-role-change-routes.integration.spec.ts",
-        "project": "platform-admin",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/platform-admin/src/tests/ccp-b2-commercial-catalog-routes.integration.spec.ts",
-        "project": "platform-admin",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/platform-admin/src/tests/ccp-b5-governance-routes.integration.spec.ts",
-        "project": "platform-admin",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/platform-admin/src/tests/dashboard.integration.spec.ts",
-        "project": "platform-admin",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/platform-admin/src/tests/legal-change-notice.integration.spec.ts",
-        "project": "platform-admin",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/platform-admin/src/tests/m-a7-privacy-requests-operator.spec.ts",
-        "project": "platform-admin",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/platform-admin/src/tests/platform-invitation.service.spec.ts",
-        "project": "platform-admin",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/platform-admin/src/tests/platform-me.integration.spec.ts",
-        "project": "platform-admin",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/platform-admin/src/tests/platform-personal.integration.spec.ts",
-        "project": "platform-admin",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/platform-admin/src/tests/platform.controller.spec.ts",
-        "project": "platform-admin",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/platform-admin/src/tests/platform.integration.spec.ts",
-        "project": "platform-admin",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/platform-admin/src/tests/priv-admin-1-privacy-requests-operator.spec.ts",
-        "project": "platform-admin",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/platform-admin/src/tests/support/ccp-d4-harness.ts",
-        "project": "platform-admin",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/platform-admin/src/tests/tenant-lifecycle.integration.spec.ts",
-        "project": "platform-admin",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/a4-legacy-render-archive.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/m-a8-personal-deletion.integration.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/personal-free.integration.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/priv-admin-1-sign-privacy.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/sign-privacy-requests.integration.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/support/in-process-authorization.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      }
+      { "project": "org-service", "status": "production" }
     ],
     "@aramo/identity-contracts": [
       {
+        "from": "pact/provider/src/verify-documents.ts",
+        "project": "aramo-pact-provider",
+        "status": "unscoped"
+      },
+      {
         "from": "pact/provider/src/verify-org.ts",
+        "project": "aramo-pact-provider",
+        "status": "unscoped"
+      },
+      {
+        "from": "pact/provider/src/verify-platform-admin.ts",
         "project": "aramo-pact-provider",
         "status": "unscoped"
       },
@@ -14694,8 +14514,19 @@
         "status": "unscoped"
       },
       {
+        "from": "pact/provider/src/verify.ts",
+        "project": "aramo-pact-provider",
+        "status": "unscoped"
+      },
+      {
         "excludedBy": "src/tests/**/*",
         "from": "apps/ats-service/src/tests/ccp-a1-platform-governance-authorization.spec.ts",
+        "project": "ats-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/ats-service/src/tests/support/org-contract-fake.ts",
         "project": "ats-service",
         "status": "excluded"
       },
@@ -14720,7 +14551,19 @@
       },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/auth-service/src/tests/org-sign-in.test-support.ts",
+        "project": "auth-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/auth-service/src/tests/session-scope-parity.spec.ts",
+        "project": "auth-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/auth-service/src/tests/support/org-contract-fake.ts",
         "project": "auth-service",
         "status": "excluded"
       },
@@ -14734,6 +14577,12 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/documents-service/src/tests/documents-service-controllers.di.spec.ts",
+        "project": "documents-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/documents-service/src/tests/support/org-contract-fake.ts",
         "project": "documents-service",
         "status": "excluded"
       },
@@ -15175,6 +15024,12 @@
       },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/platform-admin/src/tests/platform-invitation.service.spec.ts",
+        "project": "platform-admin",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/platform-admin/src/tests/platform-personal.integration.spec.ts",
         "project": "platform-admin",
         "status": "excluded"
@@ -15182,6 +15037,12 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/platform-admin/src/tests/priv-admin-1-privacy-requests-operator.spec.ts",
+        "project": "platform-admin",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/platform-admin/src/tests/support/org-contract-fake.ts",
         "project": "platform-admin",
         "status": "excluded"
       },
@@ -15231,6 +15092,12 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/esign-sender.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/helpers/privacy-record.ts",
         "project": "sign-service",
         "status": "excluded"
       },
@@ -15381,6 +15248,12 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/sms-consent-1.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/support/org-contract-fake.ts",
         "project": "sign-service",
         "status": "excluded"
       },
@@ -15779,12 +15652,6 @@
       { "project": "ats-service", "status": "production" },
       {
         "excludedBy": "src/tests/**/*",
-        "from": "apps/auth-service/src/tests/m-a8-sign-access-removed-refresh.integration.spec.ts",
-        "project": "auth-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
         "from": "apps/auth-service/src/tests/portal-login-adapters.spec.ts",
         "project": "auth-service",
         "status": "excluded"
@@ -16121,7 +15988,22 @@
         "status": "unscoped"
       },
       {
+        "from": "pact/provider/src/verify-documents.ts",
+        "project": "aramo-pact-provider",
+        "status": "unscoped"
+      },
+      {
         "from": "pact/provider/src/verify-org.ts",
+        "project": "aramo-pact-provider",
+        "status": "unscoped"
+      },
+      {
+        "from": "pact/provider/src/verify-platform-admin.ts",
+        "project": "aramo-pact-provider",
+        "status": "unscoped"
+      },
+      {
+        "from": "pact/provider/src/verify-sign.ts",
         "project": "aramo-pact-provider",
         "status": "unscoped"
       },
@@ -16149,6 +16031,12 @@
       },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/ats-service/src/tests/general-talent-contact-draft.service.spec.ts",
+        "project": "ats-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/ats-service/src/tests/indeed-apply-webhook.integration.spec.ts",
         "project": "ats-service",
         "status": "excluded"
@@ -16167,7 +16055,7 @@
       },
       {
         "excludedBy": "src/tests/**/*",
-        "from": "apps/ats-service/src/tests/support/in-process-org-directory.ts",
+        "from": "apps/ats-service/src/tests/support/org-contract-fake.ts",
         "project": "ats-service",
         "status": "excluded"
       },
@@ -16186,23 +16074,18 @@
       },
       {
         "excludedBy": "src/tests/**/*",
-        "from": "apps/auth-service/src/tests/auth.site-axis.integration.spec.ts",
-        "project": "auth-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/auth-service/src/tests/m-a8-sign-access-removed-refresh.integration.spec.ts",
-        "project": "auth-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
         "from": "apps/auth-service/src/tests/org-sign-in.test-support.ts",
         "project": "auth-service",
         "status": "excluded"
       },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/auth-service/src/tests/support/org-contract-fake.ts",
+        "project": "auth-service",
+        "status": "excluded"
+      },
       { "project": "auth-service", "status": "production" },
+      { "project": "common", "status": "production" },
       {
         "from": "pact/consumers/documents-org-branding/src/org-tenant-branding.consumer.test.ts",
         "project": "documents-org-branding-pact",
@@ -16211,6 +16094,12 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/documents-service/src/tests/helpers/a2-parity-world.ts",
+        "project": "documents-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/documents-service/src/tests/support/org-contract-fake.ts",
         "project": "documents-service",
         "status": "excluded"
       },
@@ -16428,7 +16317,37 @@
       },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/platform-admin/src/tests/platform-invitation.service.spec.ts",
+        "project": "platform-admin",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/platform-admin/src/tests/platform.integration.spec.ts",
+        "project": "platform-admin",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/platform-admin/src/tests/priv-admin-1-privacy-requests-operator.spec.ts",
+        "project": "platform-admin",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/platform-admin/src/tests/support/ccp-org-fake.ts",
+        "project": "platform-admin",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/platform-admin/src/tests/support/org-contract-fake.ts",
+        "project": "platform-admin",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/platform-admin/src/tests/tenant-lifecycle.integration.spec.ts",
         "project": "platform-admin",
         "status": "excluded"
       },
@@ -16518,6 +16437,12 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/sign-sharepoint.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/support/org-contract-fake.ts",
         "project": "sign-service",
         "status": "excluded"
       },
@@ -17977,7 +17902,7 @@
       },
       {
         "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/support/seeded-org-facts.ts",
+        "from": "apps/sign-service/src/tests/support/org-contract-fake.ts",
         "project": "sign-service",
         "status": "excluded"
       },
@@ -19115,6 +19040,12 @@
         "project": "platform-admin",
         "status": "excluded"
       },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/platform-admin/src/tests/support/ccp-org-fake.ts",
+        "project": "platform-admin",
+        "status": "excluded"
+      },
       { "project": "platform-admin", "status": "production" },
       {
         "excludedBy": "src/tests/**/*",
@@ -19842,8 +19773,13 @@
     ],
     "@aramo/template-fill": [
       {
+        "from": "pact/provider/src/verify-sign.ts",
+        "project": "aramo-pact-provider",
+        "status": "unscoped"
+      },
+      {
         "excludedBy": "src/tests/**/*",
-        "from": "apps/ats-service/src/tests/support/in-process-org-directory.ts",
+        "from": "apps/ats-service/src/tests/support/org-contract-fake.ts",
         "project": "ats-service",
         "status": "excluded"
       },
@@ -19936,13 +19872,13 @@
       },
       {
         "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/personal-free.integration.spec.ts",
+        "from": "apps/sign-service/src/tests/sender-templates.spec.ts",
         "project": "sign-service",
         "status": "excluded"
       },
       {
         "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/sender-templates.spec.ts",
+        "from": "apps/sign-service/src/tests/support/org-contract-fake.ts",
         "project": "sign-service",
         "status": "excluded"
       },
@@ -20538,7 +20474,7 @@
       "name": "identity",
       "root": "libs/identity",
       "sourceRoot": "libs/identity/src",
-      "tags": ["scope:shared"],
+      "tags": ["scope:org"],
       "targets": ["build", "lint", "test"]
     },
     {
