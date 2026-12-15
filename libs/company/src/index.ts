@@ -7,6 +7,8 @@ export {
   COMPANY_BILLING_CONTACT_VALIDATOR,
   type CompanyBillingContactValidator,
 } from './lib/billing-contact-validator.port.js';
+// D-7(b) R-4 — the organization audit ledger port the D4a writes record in; bound by apps/ats-service.
+export { COMPANY_AUDIT_SINK, type CompanyAuditSink } from './lib/company-audit-sink.port.js';
 export { PrismaService as CompanyPrismaService } from './lib/prisma/prisma.service.js';
 export type { CompanySearchRow } from './lib/company.repository.js';
 export {

@@ -572,6 +572,7 @@
       "verifyZoomWebhookSignature"
     ],
     "@aramo/company": [
+      "COMPANY_AUDIT_SINK",
       "COMPANY_BILLING_CONTACT_VALIDATOR",
       "CompanyController",
       "CompanyDepartmentRepository",
@@ -13991,12 +13992,6 @@
         "status": "excluded"
       },
       { "project": "auth-service", "status": "production" },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "libs/company/src/tests/d4a.service.read.spec.ts",
-        "project": "company",
-        "status": "excluded"
-      },
       { "project": "company", "status": "production" },
       {
         "excludedBy": "src/tests/**/*",
@@ -15699,6 +15694,12 @@
       },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/ats-service/src/tests/d7b-ats-org-audit.spec.ts",
+        "project": "ats-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/ats-service/src/tests/indeed-apply-webhook.integration.spec.ts",
         "project": "ats-service",
         "status": "excluded"
@@ -15712,6 +15713,12 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/ats-service/src/tests/src2-extraction-repair.integration.spec.ts",
+        "project": "ats-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/ats-service/src/tests/support/in-process-org-directory.ts",
         "project": "ats-service",
         "status": "excluded"
       },

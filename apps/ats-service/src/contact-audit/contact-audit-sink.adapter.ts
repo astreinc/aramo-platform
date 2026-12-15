@@ -1,16 +1,18 @@
 import { Injectable } from '@nestjs/common';
 import type { ContactAuditSink } from '@aramo/contact';
-import { IdentityAuditService } from '@aramo/identity';
+
+import { AtsOrgAuditWriter } from '../org-directory/ats-org-audit.writer.js';
 
 // CONTACTS-1 §5 SD-11 — the CONTACT_AUDIT_SINK adapter: contact soft delete /
 // restore land in the identity audit ledger (identity.contact.deleted /
-// identity.contact.restored). IdentityAuditService.writeEvent is best-effort
-// (it swallows and logs ledger errors), so an audit failure never blocks the
-// delete or restore that already committed. Payload carries no name, email or
+// identity.contact.restored). D-7(b) R-4 — recorded through org-service's
+// audit-events contract (AtsOrgAuditWriter), best-effort like the
+// IdentityAuditService.writeEvent it replaces (it swallows and logs failures),
+// so an audit failure never blocks the delete or restore that already committed. Payload carries no name, email or
 // phone — the company id only.
 @Injectable()
 export class IdentityContactAuditSink implements ContactAuditSink {
-  constructor(private readonly audit: IdentityAuditService) {}
+  constructor(private readonly audit: AtsOrgAuditWriter) {}
 
   async record(args: {
     event: 'deleted' | 'restored';

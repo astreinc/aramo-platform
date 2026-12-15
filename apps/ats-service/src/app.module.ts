@@ -641,9 +641,9 @@ import { AtsOrgDirectoryModule } from './org-directory/ats-org-directory.module.
     // consent + selection + submittal OutboxEvent tables. Imported
     // here (and only here) — leaf lib, leaf import.
     OutboxPublisherModule,
-    // Settings S2 — IdentityAuditService for the app-layer AUDIT SEAM in TenantSettingsController
-    // (PUT /v1/tenant/settings/:key emits identity.tenant_setting.updated) comes from the shared
-    // identity read surface. Phase 3 (LOCKED) M-2: the organization-administration surface
+    // Settings S2 — the app-layer AUDIT SEAM in TenantSettingsController (PUT /v1/tenant/settings/:key
+    // emits identity.tenant_setting.updated) is D-7(b) R-4's AtsOrgAuditWriter (org-service's
+    // audit-events contract, from AtsOrgDirectoryModule); this import stays until the S6 unwiring. Phase 3 (LOCKED) M-2: the organization-administration surface
     // (IdentityModule.forRoot: tenant users, invitations, domain, subdomain, sites, profile, roles,
     // audit, teams) is no longer registered here — org-service is its only host.
     IdentityCoreModule,

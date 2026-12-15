@@ -24,7 +24,9 @@ import { UserClientAssignmentRepository } from './user-client-assignment.reposit
 //   - AuthModule          → JwtAuthGuard
 //   - AuthorizationModule → RolesGuard
 //   - EntitlementModule   → EntitlementGuard
-//   - IdentityCoreModule  → IdentityAuditService (AUTHZ-D4a). Audit events
+//   - IdentityCoreModule  → (AUTHZ-D4a; D-7(b) R-4: the D4a audit writes now go
+//     through COMPANY_AUDIT_SINK, bound by the composing app — the import's
+//     removal is the S6 unwiring). Audit events
 //     for company-side D4a writes (user_client_assignment,
 //     team.client_ownership) are emitted to identity's closed EVENT_TYPES
 //     set; the cross-lib audit emission is the only acceptable path under

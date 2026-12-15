@@ -1,7 +1,7 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { AramoError } from '@aramo/common';
-import { IdentityAuditService } from '@aramo/identity';
 
+import { COMPANY_AUDIT_SINK, type CompanyAuditSink } from './company-audit-sink.port.js';
 import { CompanyRepository } from './company.repository.js';
 import {
   TeamClientOwnershipRepository,
@@ -17,16 +17,18 @@ import {
 // service pattern. Idempotent on both creates (Lead Gate-5 ruling 6 —
 // silent no-op via composite-key findUnique check; no UPDATE).
 //
-// Audit emission: all D4a writes emit identity.* events via the cross-lib
-// IdentityAuditService. The +9 EVENT_TYPES live in libs/identity's closed
-// set; this service is the company-side emitter.
+// Audit emission: all D4a writes emit identity.* events. The +9 EVENT_TYPES
+// live in libs/identity's closed set; this service is the company-side
+// emitter. D-7(b) R-4 — through the COMPANY_AUDIT_SINK port (ats-service binds
+// org-service's audit-events contract), no longer the in-process
+// IdentityAuditService.
 @Injectable()
 export class D4aCompanyService {
   constructor(
     private readonly companyRepo: CompanyRepository,
     private readonly assignments: UserClientAssignmentRepository,
     private readonly ownerships: TeamClientOwnershipRepository,
-    private readonly audit: IdentityAuditService,
+    @Inject(COMPANY_AUDIT_SINK) private readonly audit: CompanyAuditSink,
   ) {}
 
   // --- Direct-assignment axis (company:assign) -----------------------------
