@@ -8,14 +8,16 @@ const { like, uuid, eachLike, regex } = MatchersV3;
 // Sign Mobile Amendment M-A11 §5 — Pact consumer for the native Personal signup, as the
 // Aramo Sign Android app (mobile/sign/src/features/signup/signupApi.ts) calls it.
 //
-// Consumer:  sign-mobile      (mobile/sign — the native app)
-// Provider:  platform-admin   (apps/platform-admin)
+// Consumer:  sign-mobile         (mobile/sign — the native app)
+// Provider:  aramo-org-service   (apps/org-service)
 //
-// Its own pact file (pact/pacts/sign-mobile-platform-admin.json), verified by
-// pact/provider/src/verify-platform-admin.ts beside the platform-web consumer. The
+// Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED D-5 (a) — the signup moved from
+// platform-admin to org-service; the interactions are unchanged, only the provider is.
+// Its own pact file (pact/pacts/sign-mobile-aramo-org-service.json), verified by
+// pact/provider/src/verify-org.ts (its own signup boot, beside the org-service consumers). The
 // provider binds a test double of the native integrity verifier in that harness only.
 // Provider-state names, the fixed codes and the document hashes below MUST match the
-// state handlers of verify-platform-admin.ts.
+// state handlers of verify-org.ts.
 //
 // Interactions:
 //   1. GET  /v1/signup/sign/personal/terms                         200 (the effective documents)
@@ -31,7 +33,7 @@ const { like, uuid, eachLike, regex } = MatchersV3;
 
 const provider = new PactV4({
   consumer: 'sign-mobile',
-  provider: 'platform-admin',
+  provider: 'aramo-org-service',
   dir: resolve(__dirname, '../../../pacts'),
   logLevel: 'warn',
 });

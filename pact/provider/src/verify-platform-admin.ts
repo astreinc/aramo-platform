@@ -1,4 +1,4 @@
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import { resolve } from 'node:path';
@@ -14,15 +14,7 @@ import { SignJWT, exportSPKI, generateKeyPair } from 'jose';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
-import { PersonalSignupRepository, withInProcessEffectiveAuthorization } from '@aramo/identity';
-import {
-  NATIVE_INTEGRITY_CHECK,
-  canonicalEmailForDuplicates,
-  hashPersonalOtp,
-  unknownGeoEvidence,
-  type NativeIntegrityCheck,
-  type NativeIntegrityResult,
-} from '@aramo/identity-contracts';
+import { withInProcessEffectiveAuthorization } from '@aramo/identity';
 import { AppModule } from '@aramo/platform-admin';
 import {
   BILLING_PROVIDER_ADJUSTMENT_PORT,
@@ -86,26 +78,14 @@ import { seedUsageTenant } from '../../../libs/subscription/src/tests/support/cc
 // its wire translation are proved separately (libs/subscription stripe-wire.spec.ts C3-W-4/5 and
 // ccp-c3-billing-read.spec.ts). Every other port is the real one.
 //
-// Aramo-Sign-Mobile-Amendment-M-A11 §5 — a SECOND consumer, `sign-mobile` (the Android app's
-// native Personal signup: terms, terms text, start with client android, verify-email,
-// complete with key/version/sha256 acceptances; Apple Go-Live adds the iPhone app's
-// client ios start and complete), verified against the same booted AppModule
-// (pact/pacts/sign-mobile-platform-admin.json). The native integrity verifier is the ONLY
-// replaced port for it: PactNativeIntegrity below, a test double bound in this harness only
-// (production binds the Google decoder; libs/identity native-integrity.spec.ts asserts it).
-// Signup mode is `open` only while that pact is verified. Provider states seed signup rows
-// through PersonalSignupRepository (the production writer) and re-key them to the consumer's
-// fixed signup_id; each run uses a fresh personal address.
+// Aramo-Sign-Mobile-Amendment-M-A11 §5 — the `sign-mobile` consumer (the native Personal signup) moved with
+// the signup to org-service (Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED D-5 (a)); it is
+// verified by verify-org.ts (pact/pacts/sign-mobile-aramo-org-service.json).
 //
 // Gated on ARAMO_RUN_PACT_PROVIDER=1 (same as verify.ts / verify-api.ts / verify-sign.ts / verify-ti.ts).
 
 const ROOT = resolve(__dirname, '../../..');
 const PACT_FILE = resolve(ROOT, 'pact/pacts/platform-web-platform-admin.json');
-// M-A11 — the sign-mobile consumer's pact with platform-admin.
-const SIGN_MOBILE_PACT_FILE = resolve(ROOT, 'pact/pacts/sign-mobile-platform-admin.json');
-// MUST match pact/consumers/sign-mobile/src/personal-signup.consumer.test.ts.
-const SIGNUP_CODE = '246810';
-
 // MUST match pact/consumers/platform-web-consumer/src/platform-commercial.consumer.test.ts.
 const OP = {
   platform_owner: 'cca10000-0000-7000-8000-000000000001',
@@ -200,23 +180,6 @@ function pactCoverage(): Map<string, { allowed: number; superAdmin: number; tena
   return out;
 }
 
-/**
- * M-A11 — the native integrity verifier's test double (this harness only). It never decodes
- * anything: a non-empty token answers the verdict the provider state set. Apple Go-Live R-9 —
- * it stands in for both platforms; an ios pass reports a fresh App Attest key id, so the
- * UNIQUE replay column is written on every run without colliding across runs.
- */
-class PactNativeIntegrity implements NativeIntegrityCheck {
-  verdict: NativeIntegrityResult['verdict'] = 'pass';
-  async verify(input: { platform?: 'android' | 'ios'; token: string | null }): Promise<NativeIntegrityResult> {
-    if (input.token === null || input.token === '') return { verdict: 'fail', reason: 'token_missing' };
-    if (this.verdict === 'pass') {
-      return input.platform === 'ios' ? { verdict: 'pass', reason: 'ok', attest_key_id: randomBytes(32).toString('hex') } : { verdict: 'pass', reason: 'ok' };
-    }
-    return this.verdict === 'fail' ? { verdict: 'fail', reason: 'app_not_recognized' } : { verdict: 'unavailable', reason: 'decode_unavailable' };
-  }
-}
-
 /** CCP-C3 — the in-memory read port (READ methods only; the provider states load it). */
 class PactBillingReader implements BillingProviderReadPort {
   readonly provider = 'STRIPE' as const;
@@ -289,51 +252,6 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
     let usage: UsageRollupService;
     const billingReader = new PactBillingReader();
     const adjustmentReader = new PactAdjustmentReader();
-    const nativeIntegrity = new PactNativeIntegrity();
-
-    /**
-     * M-A11 — one Personal signup at `stage`, seeded through PersonalSignupRepository and
-     * re-keyed to `signup_id` (any earlier row with that id is replaced). A fresh personal
-     * address each time, so `complete` provisions a new account on every run.
-     */
-    async function personalSignup(params: unknown, stage: 'email_code' | 'phone_code' | 'email_verified'): Promise<{ signup_id: string }> {
-      const given = (params as { signup_id?: unknown } | undefined)?.signup_id;
-      const signup_id = typeof given === 'string' ? given : randomUUID();
-      const repo = module.get(PersonalSignupRepository, { strict: false });
-      const now = new Date();
-      const email = `pact.mobile.${randomUUID().slice(0, 8)}@gmail.com`;
-      await db.query(`DELETE FROM identity."PersonalSignupRequest" WHERE id = $1`, [signup_id]);
-      const created = await repo.create({
-        email,
-        canonical_email: canonicalEmailForDuplicates(email),
-        display_name: 'Pat Mobile',
-        phone_e164: '+14155550123',
-        declared_residence: 'US',
-        ip: null,
-        ip_country: null,
-        phone_region: 'US',
-        network_kind: 'unknown',
-        geo_evidence: unknownGeoEvidence(now),
-        risk_points: 0,
-        risk_signals: [],
-        decision: stage === 'phone_code' ? 'step_up' : 'allow',
-        invite_id: null,
-        status: 'PENDING',
-        now,
-      });
-      await db.query(`UPDATE identity."PersonalSignupRequest" SET id = $1 WHERE id = $2`, [signup_id, created.id]);
-      const expires = new Date(now.getTime() + 10 * 60 * 1000);
-      if (stage === 'email_code') {
-        await repo.setEmailOtp(signup_id, hashPersonalOtp(signup_id, 'email', SIGNUP_CODE), expires, now);
-      } else {
-        // complete provisions the owner with tenant_owner (personal-signup.service.ts); the
-        // role catalog is otherwise unseeded in this harness, as in personal-signup.integration.spec.
-        await db.query(`INSERT INTO identity."Role" (id, key, updated_at) VALUES ($1, 'tenant_owner', now()) ON CONFLICT DO NOTHING`, [randomUUID()]);
-        if (!(await repo.markEmailVerified(signup_id, now))) throw new Error(`pact state: signup ${signup_id} not verified`);
-        if (stage === 'phone_code') await repo.setPhoneOtp(signup_id, hashPersonalOtp(signup_id, 'phone', SIGNUP_CODE), expires, now);
-      }
-      return { signup_id };
-    }
 
     async function signToken(sub: string, consumer_type: 'platform' | 'recruiter', tenant_id: string, key: SigningKey): Promise<string> {
       const now = Math.floor(Date.now() / 1000);
@@ -724,10 +642,9 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
         MAILER_PROVIDER: 'stub',
         // In-memory authorization scope cache (no Redis in the harness).
         REDIS_URL: undefined,
-        // Background sweepers off: the verifier exercises the HTTP surface only.
-        SIGN_PERSONAL_SIGNUP_PURGE_ENABLED: '0',
+        // Background sweepers off: the verifier exercises the HTTP surface only (the personal sweepers
+        // moved to org-service with the signup, D-7(b) D-5 (a)).
         DOMAIN_CLAIM_SWEEP_ENABLED: undefined,
-        SIGN_PERSONAL_LAPSE_SWEEP_ENABLED: undefined,
         CCP_USAGE_ROLLUP_ENABLED: undefined,
         // CCP-C3 — set by the 'a billing portal configuration is set' state.
         STRIPE_PORTAL_CONFIGURATION: undefined,
@@ -750,9 +667,6 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
         // CCP-C4-R — the refund resolution's authoritative read (no execution).
         .overrideProvider(BILLING_PROVIDER_ADJUSTMENT_PORT)
         .useValue(adjustmentReader)
-        // M-A11 — the native integrity verifier's test double (sign-mobile signup interactions only).
-        .overrideProvider(NATIVE_INTEGRITY_CHECK)
-        .useValue(nativeIntegrity)
         .compile();
       app = module.createNestApplication<NestExpressApplication>({ logger: ['error', 'warn'] });
       // Mirror apps/platform-admin/src/main.ts: cookie-parser, then the ValidationPipe.
@@ -1272,46 +1186,6 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
         },
       });
       await verifier.verifyProvider();
-    }, 600_000);
-
-    // Aramo-Sign-Mobile-Amendment-M-A11 §5 — the sign-mobile consumer (native Personal signup).
-    it('verifies the sign-mobile → platform-admin pact (native Personal signup)', async () => {
-      const saved = { mode: process.env['SIGN_PERSONAL_SIGNUP_MODE'], risk: process.env['SIGN_PERSONAL_RISK_CONFIG'] };
-      process.env['SIGN_PERSONAL_SIGNUP_MODE'] = 'open';
-      // Every interaction comes from the one loopback IP: lift the per-IP thresholds (unit-covered).
-      process.env['SIGN_PERSONAL_RISK_CONFIG'] = JSON.stringify({ ip_signups_points_over: 1000, ip_signups_refuse_over: 1000 });
-      try {
-        const verifier = new Verifier({
-          provider: 'platform-admin',
-          providerBaseUrl: baseUrl,
-          pactUrls: [SIGN_MOBILE_PACT_FILE],
-          logLevel: 'warn',
-          stateHandlers: {
-            'personal signup is open': async () => {
-              nativeIntegrity.verdict = 'pass';
-              return undefined;
-            },
-            'the native integrity check fails': async () => {
-              nativeIntegrity.verdict = 'fail';
-              return undefined;
-            },
-            'the native integrity check is unavailable': async () => {
-              nativeIntegrity.verdict = 'unavailable';
-              return undefined;
-            },
-            'a personal signup is awaiting its email code': async (params?: unknown) => personalSignup(params, 'email_code'),
-            'a personal signup is awaiting its phone code': async (params?: unknown) => personalSignup(params, 'phone_code'),
-            'a personal signup has a verified email': async (params?: unknown) => personalSignup(params, 'email_verified'),
-          },
-        });
-        await verifier.verifyProvider();
-      } finally {
-        nativeIntegrity.verdict = 'pass';
-        for (const [k, v] of [['SIGN_PERSONAL_SIGNUP_MODE', saved.mode], ['SIGN_PERSONAL_RISK_CONFIG', saved.risk]] as const) {
-          if (v === undefined) delete process.env[k];
-          else process.env[k] = v;
-        }
-      }
     }, 600_000);
   },
 );
