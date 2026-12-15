@@ -66,7 +66,13 @@ const CONNECTED = '01900000-0000-7000-8000-0000000a2d51';
 const REVOKED = '01900000-0000-7000-8000-0000000a2d52';
 const SIGN_OFF = '01900000-0000-7000-8000-0000000a2d53';
 const NONE = '01900000-0000-7000-8000-0000000a2d54';
+// ms_tenant_id is UNIQUE: one Microsoft tenant per seeded connection.
 const MS_TENANT = '72f988bf-86f1-41af-91ab-2d7cd011db47';
+const MS_TENANT_BY_TENANT: Readonly<Record<string, string>> = {
+  [CONNECTED]: MS_TENANT,
+  [REVOKED]: '72f988bf-86f1-41af-91ab-2d7cd011db48',
+  [SIGN_OFF]: '72f988bf-86f1-41af-91ab-2d7cd011db49',
+};
 const GRANTED_BY = '01900000-0000-7000-8000-0000000a2d5f';
 
 // TEST-ONLY per-caller keys (one distinct value each).
@@ -99,7 +105,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Org Phase 3 Amend
     const r = await owner.query<{ id: string }>(
       `INSERT INTO org_integration."MicrosoftConnection" (id, tenant_id, ms_tenant_id, status, app, sign_enabled, consented_at, updated_at)
        VALUES (gen_random_uuid(), $1::uuid, $2, $3, 'aramo', $4, NOW(), NOW()) RETURNING id::text`,
-      [tenantId, MS_TENANT, status, signEnabled],
+      [tenantId, MS_TENANT_BY_TENANT[tenantId] ?? MS_TENANT, status, signEnabled],
     );
     return r.rows[0]?.id ?? '';
   }
