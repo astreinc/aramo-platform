@@ -5,6 +5,7 @@ import { ORG_PLATFORM_CONSOLE, type OrgPlatformConsole } from '@aramo/org-connec
 import { identityOwnerRef, type IdentityOwnerRef } from '../identity-owner-ref.testing.js';
 import type { InProcessAuthorizationOverridable } from '../authorization/in-process-resolver.testing.js';
 
+import { inProcessCommercialPlatformRoles, type InProcessCommercialPlatformRoles, type PlatformRolesSqlClient } from './commercial-platform-roles.js';
 import { OrgPlatformConsoleReadsService, readOperatorRoster, type OperatorRosterClient } from './org-platform-console-reads.service.js';
 
 // TEST SUPPORT ONLY — Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-3 + R-4 + D-7 (a).
@@ -67,10 +68,11 @@ export function withInProcessOrgPlatformConsole<B extends InProcessAuthorization
  * the CCP services by hand (no Nest graph); the operator roster runs inside the caller's transaction when one is
  * given, FOR SHARE when `lock` (org-service's in-process binding). Interim: S7's shared contract fake replaces it.
  */
-export function sqlCommercialOrgDirectory(client: OperatorRosterClient): {
+export function sqlCommercialOrgDirectory(client: OperatorRosterClient & PlatformRolesSqlClient): {
   tenants(ids: readonly string[]): Promise<Map<string, { tenant_id: string; name: string; slug: string | null; kind: string; status: string }>>;
   users(ids: readonly string[]): Promise<Map<string, { user_id: string; email: string; display_name: string | null }>>;
   operators(q: { platform_tenant_id: string; user_ids: readonly string[] | null; lock: boolean }, tx?: unknown): Promise<Array<{ user_id: string; role_keys: string[]; scope_keys: string[] }>>;
+  platformRoles: InProcessCommercialPlatformRoles;
 } {
   return {
     tenants: async (ids) => {
@@ -92,5 +94,7 @@ export function sqlCommercialOrgDirectory(client: OperatorRosterClient): {
       return new Map(rows.map((r) => [r.user_id, r]));
     },
     operators: (q, tx) => readOperatorRoster((tx as OperatorRosterClient | undefined) ?? client, q.platform_tenant_id, q.user_ids, q.lock),
+    // R-6 — the platform-role port as org-service binds it in-process (the same production implementation).
+    platformRoles: inProcessCommercialPlatformRoles(client),
   };
 }

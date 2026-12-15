@@ -1,5 +1,5 @@
 import { Global, Module } from '@nestjs/common';
-import { IdentityCoreModule, OrgPlatformConsoleReadsService, type OperatorRosterClient } from '@aramo/identity';
+import { IdentityCoreModule, OrgPlatformConsoleReadsService, inProcessCommercialPlatformRoles, type OperatorRosterClient } from '@aramo/identity';
 import { COMMERCIAL_ORG_DIRECTORY, type CommercialOrgDirectory } from '@aramo/subscription';
 
 // Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-6 + R-7 — org-service is the owner of the identity
@@ -8,6 +8,8 @@ import { COMMERCIAL_ORG_DIRECTORY, type CommercialOrgDirectory } from '@aramo/su
 // through OrgPlatformConsoleReadsService, and the live operator roster inside the caller's subscription transaction
 // (org-service's login reaches `subscription` + `identity` in one transaction) with FOR SHARE when `lock` — the
 // pre-D-7(b) semantics, unchanged. @Global so SubscriptionModule's services resolve it wherever it is imported.
+// R-6 — the platform-role port (the CCP role change, the platform-owner bootstrap, the roster's last-owner flag) is
+// bound here too: libs/identity's in-process implementation, run on the caller's subscription transaction client.
 export function inProcessCommercialOrgDirectory(reads: OrgPlatformConsoleReadsService): CommercialOrgDirectory {
   return {
     tenants: async (ids) => {
@@ -23,6 +25,7 @@ export function inProcessCommercialOrgDirectory(reads: OrgPlatformConsoleReadsSe
       return new Map(users.map((u) => [u.user_id, u]));
     },
     operators: (q, tx) => reads.operatorRoster(q.platform_tenant_id, q.user_ids, q.lock, tx as OperatorRosterClient | undefined),
+    platformRoles: inProcessCommercialPlatformRoles(),
   };
 }
 

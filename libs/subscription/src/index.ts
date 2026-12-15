@@ -7,8 +7,12 @@ export {
   commercialTenant,
   commercialTenantNames,
   requireCommercialOrg,
+  requirePlatformRoles,
   type CommercialOperatorRoles,
   type CommercialOrgDirectory,
+  type CommercialPlatformRoles,
+  type CommercialPlatformRoleWrite,
+  type CommercialPlatformSubject,
   type CommercialTenantFacts,
   type CommercialUserFacts,
 } from './lib/commercial/commercial-org-directory.port.js';

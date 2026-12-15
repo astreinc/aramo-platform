@@ -35,7 +35,7 @@ import {
   footprint,
   seedProdAssertionForFixture,
 } from './support/ccp-a9-database.js';
-import { testOrgDirectory } from './support/test-org-directory.js';
+import { testOrgDirectory, testPlatformRoles } from './support/test-org-directory.js';
 
 // Amendment A3 D1: a PLAN_VERSION_PUBLISH carries the content-checksum snapshot; the A3-era schema has no
 // PlanVersion table, so the request supplies the snapshot itself (the service reads the row only when absent).
@@ -63,8 +63,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-A9 bootstrap 
     ...extra,
   });
 
-  const bootstrap = (over: Partial<Parameters<typeof runPlatformOwnerBootstrap>[1]> = {}) =>
-    runPlatformOwnerBootstrap(prisma, { po_authorization_ref: 'PO-AUTH-TEST-1', human_ref_hash: HUMAN_PURUSH, executed_by: 'spec@host', correlation_id: 'ccp-a9-bootstrap-spec', ...over });
+  const bootstrap = (over: Partial<Parameters<typeof runPlatformOwnerBootstrap>[2]> = {}) =>
+    runPlatformOwnerBootstrap(prisma, testPlatformRoles(prisma), { po_authorization_ref: 'PO-AUTH-TEST-1', human_ref_hash: HUMAN_PURUSH, executed_by: 'spec@host', correlation_id: 'ccp-a9-bootstrap-spec', ...over });
 
   async function outcome(p: Promise<unknown>): Promise<string> {
     try {

@@ -28,9 +28,11 @@ import type {
 } from '@aramo/org-connections';
 import {
   CommercialChangeRequestService,
+  COMMERCIAL_ORG_DIRECTORY,
   PlatformOwnerBootstrapRefusedError,
   SubscriptionPrismaService,
   runPlatformOwnerBootstrap,
+  type CommercialOrgDirectory,
 } from '@aramo/subscription';
 
 // Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-4 + D-7 (a) — org-service's handler of the
@@ -58,6 +60,8 @@ export class OrgPlatformCommandsService implements OrgPlatformCommandHandler {
     @Optional() @Inject(SEAT_LIMIT_PORT) private readonly seatLimit?: SeatLimitPort,
     // D-7(b) S4b part 2 — the new user's Cognito link is auth-service's (caller org).
     @Optional() @Inject(PLATFORM_USER_SIGN_IN_LINKS) private readonly signInLinks?: PlatformUserSignInLinks,
+    // D-7(b) R-6 — the bootstrap's identity side: org-service's in-process platform-role port (OrgCommercialDirectoryModule).
+    @Optional() @Inject(COMMERCIAL_ORG_DIRECTORY) private readonly org?: CommercialOrgDirectory,
   ) {}
 
   // ── CCP (PO ruling H2) ──
@@ -75,7 +79,7 @@ export class OrgPlatformCommandsService implements OrgPlatformCommandHandler {
 
   async bootstrapPlatformOwner(req: OrgPlatformOwnerBootstrapRequestV1): Promise<OrgPlatformOwnerBootstrapResultV1> {
     try {
-      return await runPlatformOwnerBootstrap(this.subscriptionPrisma, {
+      return await runPlatformOwnerBootstrap(this.subscriptionPrisma, this.org?.platformRoles, {
         po_authorization_ref: req.po_authorization_ref,
         human_ref_hash: req.human_ref_hash,
         executed_by: req.executed_by,

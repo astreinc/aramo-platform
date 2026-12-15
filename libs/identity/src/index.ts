@@ -339,6 +339,13 @@ export { OrgSignRetentionReadsService } from './lib/org-sign-retention/org-sign-
 export { withInProcessOrgSignRetention } from './lib/org-sign-retention/in-process-sign-retention.testing.js';
 // D-7(b) (LOCKED) R-3 + R-4 + D-7 (a) — the operator console's reads (org-service's /internal/org/platform/* routes).
 export { OrgPlatformConsoleReadsService, readOperatorRoster, type OperatorRosterClient } from './lib/org-platform-console/org-platform-console-reads.service.js';
+// D-7(b) (LOCKED) R-6 + PO ruling H2 — org-service's in-process binding of libs/subscription's platform-role port.
+export {
+  inProcessCommercialPlatformRoles,
+  type InProcessCommercialPlatformRoles,
+  type PlatformRoleWrite,
+  type PlatformRolesSqlClient,
+} from './lib/org-platform-console/commercial-platform-roles.js';
 export {
   LazyInProcessPlatformConsole,
   inProcessOrgPlatformConsoleProvider,

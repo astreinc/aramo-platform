@@ -33,6 +33,39 @@ export interface CommercialOperatorRoles {
   scope_keys: string[];
 }
 
+/** The subject's live platform membership (an active User with an active membership in the platform tenant). */
+export interface CommercialPlatformSubject {
+  is_platform_member: boolean;
+  /** Present only from the owner's in-process binding (the role write needs it); null over HTTP. */
+  membership_id: string | null;
+  role_keys: string[];
+}
+
+/** A role write's outcome: the membership-role row, or the typed reason it was not written. */
+export type CommercialPlatformRoleWrite = { ok: true; membership_role_id: string } | { ok: false; reason: 'ROLE_NOT_IN_CATALOG' | 'ROLE_NOT_HELD' };
+
+/**
+ * D-7(b) R-6 + PO ruling H2 — the identity side of the governed platform role change, the platform-owner bootstrap and
+ * the roster's last-owner flag, owned by org-service. Each `tx` is the caller's subscription transaction: org-service's
+ * in-process binding (libs/identity) runs inside it (aramo_org_rw reaches `subscription` + `identity`), so the role
+ * write, its AuthorizationVersion bump and the subscription records stay ONE transaction. A remote binding
+ * (platform-admin) serves `subject` / `owners` from org-service's operator roster and refuses every write.
+ */
+export interface CommercialPlatformRoles {
+  /** The subject's membership and role keys (`lock` = FOR UPDATE of the membership, in-process only). */
+  subject(q: { platform_tenant_id: string; user_id: string; lock: boolean }, tx?: unknown): Promise<CommercialPlatformSubject>;
+  /** The effective platform_owner holders (A1-4: active User, active platform membership, platform_owner). */
+  owners(platform_tenant_id: string, tx?: unknown): Promise<string[]>;
+  /** Grants `role_key` on the membership (`id` = the row id; ON CONFLICT DO NOTHING) and bumps AuthorizationVersion. */
+  grant(tx: unknown, q: { platform_tenant_id: string; membership_id: string; user_id: string; role_key: string; id: string }): Promise<CommercialPlatformRoleWrite>;
+  /** Removes `role_key` from the membership (the DB last-owner trigger is the authority) and bumps AuthorizationVersion. */
+  revoke(tx: unknown, q: { platform_tenant_id: string; membership_id: string; user_id: string; role_key: string }): Promise<CommercialPlatformRoleWrite>;
+  /** The bootstrap target candidates: users with `email` holding `role_key` in the platform tenant (any activity). */
+  bootstrapTargets(tx: unknown, q: { email: string; platform_tenant_id: string; role_key: string }): Promise<Array<{ user_id: string; user_active: boolean; membership_active: boolean }>>;
+  /** The user's membership id in the platform tenant (any activity), or null. */
+  membershipId(tx: unknown, q: { platform_tenant_id: string; user_id: string }): Promise<string | null>;
+}
+
 export interface CommercialOrgDirectory {
   /** The tenants among `ids` (an unknown id is absent from the map). */
   tenants(ids: readonly string[]): Promise<Map<string, CommercialTenantFacts>>;
@@ -44,6 +77,8 @@ export interface CommercialOrgDirectory {
    * binding ignores both.
    */
   operators(q: { platform_tenant_id: string; user_ids: readonly string[] | null; lock: boolean }, tx?: unknown): Promise<CommercialOperatorRoles[]>;
+  /** The platform role reads / writes (absent ⇒ the CCP role paths fail closed in this service). */
+  platformRoles?: CommercialPlatformRoles;
 }
 
 export class CommercialOrgDirectoryUnboundError extends Error {
@@ -58,10 +93,17 @@ export class CommercialOrgDirectoryUnboundError extends Error {
  * refuses the others with this error (fail closed; never an in-process identity read).
  */
 export class CommercialOrgDirectoryMethodUnavailableError extends Error {
-  constructor(service: string, method: keyof CommercialOrgDirectory) {
+  constructor(service: string, method: keyof CommercialOrgDirectory | keyof CommercialPlatformRoles) {
     super(`the commercial organization directory does not serve ${String(method)}() in ${service}`);
     this.name = 'CommercialOrgDirectoryMethodUnavailableError';
   }
+}
+
+/** The bound platform-role port, or a fail-closed refusal (never an in-process identity read). */
+export function requirePlatformRoles(dir: CommercialOrgDirectory | undefined): CommercialPlatformRoles {
+  const roles = requireCommercialOrg(dir).platformRoles;
+  if (roles === undefined) throw new CommercialOrgDirectoryUnboundError();
+  return roles;
 }
 
 /** The bound directory, or a fail-closed refusal (never an in-process identity read). */

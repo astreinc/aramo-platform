@@ -52,6 +52,7 @@ import { POLICY_LOCK_SQL } from './commercial-policy-activation.js';
 import { refundPolicyRefBindingError } from './refund-execution-gate.js';
 import { RefundRemainderGate, RefundRemainderRefusedError, refundBindingOf } from './refund-remainder.gate.js';
 import { type PaymentRecordPayload, type PaymentTermsBlock } from './commercial-payment-terms.js';
+import { requirePlatformRoles } from './commercial-org-directory.port.js';
 import { PaymentRecordRefusedError, initialReceiptFor, resolvePaymentRecordChain, resolvePaymentRecordInTx } from './commercial-payment-record.js';
 import { PLAN_CREATE_OPEN, PLAN_KEY_TAKEN } from './commercial-plan-create.js';
 import {
@@ -924,8 +925,8 @@ export class CommercialChangeRequestService {
         await tx.commercialChangeRequest.update({ where: { id }, data: { state: 'APPLYING', apply_attempts: { increment: 1 }, updated_at: now } });
         const change =
           req.action_type === 'ROLE_GRANT'
-            ? await grantPlatformRole(tx, ctx.platform_tenant_id, { user_id: p.subject_user_id, role_key: p.role_key })
-            : await revokePlatformRole(tx, ctx.platform_tenant_id, { user_id: p.subject_user_id, role_key: p.role_key });
+            ? await grantPlatformRole(requirePlatformRoles(this.operators.orgDirectory()), tx, ctx.platform_tenant_id, { user_id: p.subject_user_id, role_key: p.role_key })
+            : await revokePlatformRole(requirePlatformRoles(this.operators.orgDirectory()), tx, ctx.platform_tenant_id, { user_id: p.subject_user_id, role_key: p.role_key });
         let attestation_id: string | null = null;
         if (req.action_type === 'ROLE_GRANT') {
           const existing = await tx.commercialOperatorAttestation.findFirst({ where: { user_id: p.subject_user_id, revoked_at: null }, select: { id: true } });
@@ -1058,7 +1059,7 @@ export class CommercialChangeRequestService {
     }
     const subject_user_id = payload['subject_user_id'] as string;
     const role_key = payload['role_key'] as string;
-    const subject = await readPlatformSubject(tx, ctx.platform_tenant_id, subject_user_id, true);
+    const subject = await readPlatformSubject(requirePlatformRoles(this.operators.orgDirectory()), tx, ctx.platform_tenant_id, subject_user_id, true);
     if (!subject.is_platform_member) invalid('subject_not_platform_member', 'the subject is not an active platform administrator (a new admin arrives only through the invite)');
     if (action_type === 'ROLE_GRANT') {
       if (subject.role_keys.includes(role_key)) invalid('role_already_held', `the subject already holds ${role_key}`);
@@ -1073,7 +1074,7 @@ export class CommercialChangeRequestService {
     }
     if (!subject.role_keys.includes(role_key)) invalid('role_not_held', `the subject does not hold ${role_key}`);
     if (role_key === PLATFORM_OWNER_ROLE_KEY) {
-      const others = (await effectivePlatformOwners(tx, ctx.platform_tenant_id)).filter((u) => u !== subject_user_id);
+      const others = (await effectivePlatformOwners(requirePlatformRoles(this.operators.orgDirectory()), tx, ctx.platform_tenant_id)).filter((u) => u !== subject_user_id);
       if (others.length === 0) throw new CommercialChangeRequestError('LAST_OWNER', 'the platform must keep at least one active platform_owner', { reason: 'platform_last_owner' });
     }
   }
