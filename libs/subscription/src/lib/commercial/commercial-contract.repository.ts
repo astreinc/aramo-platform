@@ -2,8 +2,8 @@ import { Inject, Injectable, Optional } from '@nestjs/common';
 import { v7 as uuidv7 } from 'uuid';
 
 import { PrismaService } from '../prisma/prisma.service.js';
-import { COMMERCIAL_ORG_DIRECTORY, requireCommercialOrg, type CommercialOrgDirectory } from './commercial-org-directory.port.js';
 
+import { COMMERCIAL_ORG_DIRECTORY, requireCommercialOrg, type CommercialOrgDirectory } from './commercial-org-directory.port.js';
 import type { ContractAmendmentBlock, ContractEndBlock, ContractEvidenceDocument, ContractRecordBlock } from './commercial-contract.js';
 
 // CCP-B4 (PBD §5.3 row B4; MP-A2 N-3) — the contract writes (called ONLY from inside the CCP-A6

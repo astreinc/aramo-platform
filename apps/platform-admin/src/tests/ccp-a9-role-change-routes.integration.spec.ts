@@ -27,6 +27,7 @@ import {
   SubscriptionPrismaService,
 } from '@aramo/subscription';
 import { changeRequestsWithInProcessRoleChange } from '@aramo/subscription';
+import { sqlCommercialOrgDirectory } from '@aramo/identity';
 
 import { PlatformCommercialChangeRequestController } from '../app/platform/platform-commercial-change-request.controller.js';
 // eslint-disable-next-line @nx/enforce-module-boundaries -- test-only real-Postgres support shared with the libs/subscription A3/A9 specs
@@ -35,7 +36,6 @@ import { CCP_BUNDLES, POLICY_V1, addOperator, revokeRole } from '../../../../lib
 import { applyCcpA9Schema } from '../../../../libs/subscription/src/tests/support/ccp-a9-database.js';
 
 import { generateTestKeyPair } from './test-keys.js';
-import { sqlCommercialOrgDirectory } from '@aramo/identity';
  
 
 // CCP-A9 (PBD §5.1 row A9, mandatory tests: per-role allowed/refused, super_admin refused) —

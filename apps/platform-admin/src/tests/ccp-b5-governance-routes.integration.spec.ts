@@ -33,6 +33,7 @@ import {
   commercialPolicyChecksum,
 } from '@aramo/subscription';
 import { changeRequestsWithInProcessRoleChange } from '@aramo/subscription';
+import { sqlCommercialOrgDirectory } from '@aramo/identity';
 
 import { PlatformCommercialApplyController } from '../app/platform/platform-commercial-apply.controller.js';
 import { PlatformCommercialAuditController } from '../app/platform/platform-commercial-audit.controller.js';
@@ -42,7 +43,6 @@ import { PlatformCommercialGovernanceController } from '../app/platform/platform
 import { CCP_BUNDLES, POLICY_V1, addOperator, applyCcpA6Schema, revokeRole } from '../../../../libs/subscription/src/tests/support/ccp-a3-database.js';
 
 import { generateTestKeyPair } from './test-keys.js';
-import { sqlCommercialOrgDirectory } from '@aramo/identity';
  
 
 // CCP-B5 (PBD §5.3 row B5, mandatory tests: per-role allowed/refused for every action, the

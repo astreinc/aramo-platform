@@ -12,13 +12,13 @@ import {
 } from '@aramo/subscription';
 import { Client } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { sqlCommercialOrgDirectory } from '@aramo/identity';
 
 // eslint-disable-next-line @nx/enforce-module-boundaries -- test-only real-Postgres support shared with the libs/subscription CCP specs (TD-A3-19 precedent; CLAUDE.md "one shared test helper")
 import { CCP_BUNDLES, PLATFORM_TENANT, addOperator, humanRef } from '../../../../libs/subscription/src/tests/support/ccp-a3-database.js';
 // eslint-disable-next-line @nx/enforce-module-boundaries -- test-only real-Postgres support shared with the libs/subscription CCP specs
 import { applyCcpA9Schema } from '../../../../libs/subscription/src/tests/support/ccp-a9-database.js';
 import { OrgPlatformCommandsService } from '../app/platform-commands/org-platform-commands.service.js';
-import { sqlCommercialOrgDirectory } from '@aramo/identity';
 
 // Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-6 + PO ruling H2 (2026-12-15) — the governed CCP
 // role change is ONE org-service command: platform-admin's approval reaches POST

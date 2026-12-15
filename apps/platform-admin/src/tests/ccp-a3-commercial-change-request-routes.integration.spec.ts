@@ -28,13 +28,13 @@ import {
   CommercialPolicyRepository,
   SubscriptionPrismaService,
 } from '@aramo/subscription';
+import { sqlCommercialOrgDirectory } from '@aramo/identity';
 
 import { PlatformCommercialChangeRequestController } from '../app/platform/platform-commercial-change-request.controller.js';
 // eslint-disable-next-line @nx/enforce-module-boundaries -- test-only real-Postgres support shared with the libs/subscription A3 spec
 import { CCP_A4_MIGRATION, CCP_BUNDLES, TENANT_1, TENANT_2, addOperator, applyCcpA3Schema, revokeAttestation } from '../../../../libs/subscription/src/tests/support/ccp-a3-database.js';
 
 import { generateTestKeyPair } from './test-keys.js';
-import { sqlCommercialOrgDirectory } from '@aramo/identity';
 
 // Amendment A3 D1: a PLAN_VERSION_PUBLISH carries the content-checksum snapshot; the A3-era schema has no
 // PlanVersion table, so the request supplies the snapshot itself (the service reads the row only when absent).

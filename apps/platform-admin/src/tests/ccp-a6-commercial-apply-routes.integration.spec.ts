@@ -27,6 +27,7 @@ import {
   CommercialPolicyRepository,
   SubscriptionPrismaService,
 } from '@aramo/subscription';
+import { sqlCommercialOrgDirectory } from '@aramo/identity';
 
 import { PlatformCommercialApplyController } from '../app/platform/platform-commercial-apply.controller.js';
 import { PlatformCommercialChangeRequestController } from '../app/platform/platform-commercial-change-request.controller.js';
@@ -34,7 +35,6 @@ import { PlatformCommercialChangeRequestController } from '../app/platform/platf
 import { CCP_BUNDLES, addOperator, applyCcpA6Schema, revokeRole } from '../../../../libs/subscription/src/tests/support/ccp-a3-database.js';
 
 import { generateTestKeyPair } from './test-keys.js';
-import { sqlCommercialOrgDirectory } from '@aramo/identity';
 
 // CCP-A6 (PBD §5.1 row A6) — POST /platform/commercial/change-requests/{id}/apply per role,
 // through the REAL guard chain and the REAL services on real Postgres (identity RBAC +
