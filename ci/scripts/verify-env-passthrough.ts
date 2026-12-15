@@ -81,12 +81,16 @@ export const REQUIRED_PASSTHROUGH: Record<string, string[]> = {
   // Org Phase 3 Amendment A2-1 — org-service verifies each product with its own key and signs its
   // financials-audit read of the ATS; assertOrgS2sKeys('org-service') refuses boot without any.
   // D-7(b) (LOCKED) R-1 — plus the auth-service and platform-admin keys (authorization endpoint callers).
-  'org-service': ['ORG_S2S_KEY_SIGN', 'ORG_S2S_KEY_ATS', 'ORG_S2S_KEY_DOCUMENTS', 'ORG_S2S_KEY_AUTH', 'ORG_S2S_KEY_PLATFORM', 'ORG_TO_ATS_S2S_KEY'],
+  // D-7(b) (LOCKED) PO ruling H1 — plus AUTH_S2S_KEY_ORG (the account-retirement sign-in link removal;
+  // assertAuthS2sKeys('org-service') refuses boot without it).
+  'org-service': ['ORG_S2S_KEY_SIGN', 'ORG_S2S_KEY_ATS', 'ORG_S2S_KEY_DOCUMENTS', 'ORG_S2S_KEY_AUTH', 'ORG_S2S_KEY_PLATFORM', 'ORG_TO_ATS_S2S_KEY', 'AUTH_S2S_KEY_ORG'],
   'sign-service': [
     // Documents Amendment A3-3 (D-4) — sign-service refuses to boot without the Sign bucket.
     'SIGN_ARTIFACT_BUCKET',
     'SIGN_WEBHOOK_SIGNING_SECRET', // signs the aramo-sign-s2s-v1 template requests to documents-service
     'ORG_S2S_KEY_SIGN', // signs the organization calls (Org Phase 3 A2-1; refuses boot without it)
+    // D-7(b) (LOCKED) R-2 — signs the sign-in provider read (aramo-auth-s2s-v1); assertAuthS2sKeys refuses boot.
+    'AUTH_S2S_KEY_SIGN',
     'SIGN_WEB_BASE_URL', // signer link base (https://sign.aramo.ai); unset ⇒ no invitation sent
     // SES credentials — without them the SDK uses the Lightsail instance role (no ses:SendEmail)
     // and every signer invitation/reminder is dropped.
@@ -98,6 +102,10 @@ export const REQUIRED_PASSTHROUGH: Record<string, string[]> = {
     'MAILER_PROVIDER', // portal login mail rides the SES mailer path
     // D-7(b) (LOCKED) R-1 — signs the authorization endpoint calls; assertOrgS2sKeys refuses boot without it.
     'ORG_S2S_KEY_AUTH',
+    // D-7(b) (LOCKED) R-2 / R-5, PO ruling H1 — verifies the sign-in link contracts (aramo-auth-s2s-v1);
+    // assertAuthS2sKeys('auth-service') refuses boot without either.
+    'AUTH_S2S_KEY_ORG',
+    'AUTH_S2S_KEY_SIGN',
   ],
 };
 

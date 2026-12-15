@@ -1139,6 +1139,11 @@ export const ERROR_CODES = [
   // malformed; the caller fails closed. HTTP 503. details.reason = not_configured | ats_unreachable |
   // ats_malformed.
   'ATS_SERVICE_UNAVAILABLE',
+  // Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-2 / R-5 and PO ruling H1 — auth-service's
+  // sign-in link contracts (aramo-auth-s2s-v1: org-service's account-retirement link facts and removal, Sign's
+  // sign-in provider read) are unreachable, not configured or answered malformed; the caller fails closed.
+  // HTTP 503. details.reason = not_configured | auth_unreachable | auth_malformed | timeout | status_<n>.
+  'AUTH_SERVICE_UNAVAILABLE',
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];

@@ -39,6 +39,7 @@ import { IdentityHostContextAdapter } from './identity-host-context.adapter.js';
 import { IdentityAuditSinkAdapter } from './identity-audit-sink.adapter.js';
 import { IdentityAccountLinkAdapter } from './identity-account-link.adapter.js';
 import { IdentitySchemaSignInLinkStore, SIGN_IN_LINK_STORE } from './sign-in-link-store.adapter.js';
+import { AuthS2sRequestGuard, AuthSignInLinksController } from './sign-in-links.controller.js';
 
 // PR-8.0a-Reground apps/auth-service local module. Wires the orchestrators,
 // crypto helpers, and HTTP controllers; consumes IdentityCoreModule (for user/
@@ -74,7 +75,9 @@ import { IdentitySchemaSignInLinkStore, SIGN_IN_LINK_STORE } from './sign-in-lin
   // Apple Go-Live A1 — AccountLinkController (/auth/link/email/*, /auth/me/sign-in-methods):
   // its paths have more segments than AuthController's /auth/:consumer/<action>, so
   // no route of either can shadow the other.
-  controllers: [NativeAuthPagesController, AuthController, JwksController, PortalAuthController, NativeAuthController, AccountLinkController],
+  // D-7(b) (LOCKED) R-2 / R-5, PO ruling H1 — AuthSignInLinksController (/internal/auth/sign-in-links/*, signed
+  // aramo-auth-s2s-v1, never proxied by nginx): its paths start with internal/, so no /auth/ route shadows it.
+  controllers: [NativeAuthPagesController, AuthController, JwksController, PortalAuthController, NativeAuthController, AccountLinkController, AuthSignInLinksController],
   providers: [
     PkceService,
     JwtIssuerService,
@@ -107,6 +110,7 @@ import { IdentitySchemaSignInLinkStore, SIGN_IN_LINK_STORE } from './sign-in-lin
     },
     IdentitySchemaSignInLinkStore,
     { provide: SIGN_IN_LINK_STORE, useExisting: IdentitySchemaSignInLinkStore },
+    AuthS2sRequestGuard,
     IdentityPrincipalDirectoryAdapter,
     IdentityAuditSinkAdapter,
     { provide: PRINCIPAL_DIRECTORY, useClass: IdentityPrincipalDirectoryAdapter },

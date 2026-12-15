@@ -30,6 +30,7 @@
       "@aramo/mailer": ["../../dist/libs/mailer/src/index.d.ts"],
       "@aramo/object-storage": ["../../dist/libs/object-storage/src/index.d.ts"],
       "@aramo/subscription": ["../../dist/libs/subscription/src/index.d.ts"],
+      "@aramo/auth-connections": ["../../dist/libs/auth-connections/src/index.d.ts"],
       "@aramo/org-connections": ["../../dist/libs/org-connections/src/index.d.ts"]
     }
   },

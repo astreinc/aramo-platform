@@ -18,6 +18,7 @@
       "@aramo/identity": ["../../dist/libs/identity/src/index.d.ts"],
       "@aramo/mailer": ["../../dist/libs/mailer/src/index.d.ts"],
       "@aramo/metering": ["../../dist/libs/metering/src/index.d.ts"],
+      "@aramo/auth-connections": ["../../dist/libs/auth-connections/src/index.d.ts"],
       "@aramo/org-connections": ["../../dist/libs/org-connections/src/index.d.ts"],
       "@aramo/org-connections-store": ["../../dist/libs/org-connections-store/src/index.d.ts"],
       "@aramo/subscription": ["../../dist/libs/subscription/src/index.d.ts"],

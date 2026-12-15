@@ -1111,6 +1111,50 @@ export class IdentityRepository {
       }),
     );
   }
+
+  // D-7(b) (LOCKED) R-2 / R-5, PO ruling H1 — the sign-in link data is auth-service's. These two are its
+  // account-retirement operations, reached ONLY through auth-service's SIGN_IN_LINK_STORE (the interim
+  // binding over the identity schema until the R-5 move to auth_storage; then they move with the tables).
+
+  /**
+   * Every sign-in link of a user, removed in one transaction: the ExternalIdentityIdp provider records of
+   * its links, the ExternalIdentity links themselves, and the PendingIdentityLink rows naming the user
+   * (matched or code target). Idempotent: a repeat removes nothing and answers zeros.
+   */
+  async removeSignInLinksOfUser(user_id: string): Promise<{ external_identities: number; external_identity_idps: number; pending_links: number }> {
+    return this.prisma.$transaction(async (tx) => {
+      const links = await tx.externalIdentity.findMany({ where: { user_id }, select: { id: true } });
+      const ids = links.map((l) => l.id);
+      const idps = ids.length === 0 ? { count: 0 } : await tx.externalIdentityIdp.deleteMany({ where: { external_identity_id: { in: ids } } });
+      const external = await tx.externalIdentity.deleteMany({ where: { user_id } });
+      const pending = await tx.pendingIdentityLink.deleteMany({ where: { OR: [{ matched_user_id: user_id }, { code_target_user_id: user_id }] } });
+      return { external_identities: external.count, external_identity_idps: idps.count, pending_links: pending.count };
+    });
+  }
+
+  /**
+   * M-A8 §3.2 (c), the sign-in part of the account-retirement dependency check (moved verbatim from
+   * IdentityDependencyInspector): the user's Cognito subject; other users sharing one of the user's
+   * (provider, subject) pairs; other users holding a provider-recorded link whose email snapshot is one of
+   * `emails` or one of the user's own link snapshots.
+   */
+  async signInLinkFacts(user_id: string, emails: readonly string[]): Promise<{ cognito_sub: string | null; links: number; shared_identity_users: number }> {
+    const links = await this.prisma.externalIdentity.findMany({ where: { user_id }, select: { provider: true, provider_subject: true, email_snapshot: true }, orderBy: { created_at: 'asc' } });
+    const cognito_sub = links.find((l) => l.provider === 'cognito')?.provider_subject ?? null;
+    const sameSubject =
+      links.length === 0
+        ? 0
+        : await this.prisma.externalIdentity.count({ where: { user_id: { not: user_id }, OR: links.map((l) => ({ provider: l.provider, provider_subject: l.provider_subject })) } });
+    const all = [...new Set([...emails.map((e) => e.trim().toLowerCase()), ...links.map((l) => (l.email_snapshot ?? '').trim().toLowerCase())].filter((e) => e !== ''))];
+    const rows =
+      all.length === 0
+        ? [{ n: 0 }]
+        : await this.prisma.$queryRaw<Array<{ n: bigint | number }>>`
+            SELECT count(DISTINCT e.user_id) AS n FROM "identity"."ExternalIdentity" e
+              JOIN "identity"."ExternalIdentityIdp" p ON p.external_identity_id = e.id
+             WHERE e.user_id <> ${user_id}::uuid AND lower(e.email_snapshot) = ANY(${all}::text[])`;
+    return { cognito_sub, links: links.length, shared_identity_users: sameSubject + Number(rows[0]?.n ?? 0) };
+  }
 }
 
 type UserRow = {

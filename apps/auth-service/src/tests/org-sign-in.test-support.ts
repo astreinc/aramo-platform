@@ -135,6 +135,8 @@ export function orgSignInFromMocks(m: OrgSignInMocks): { org: OrgSignInDirectory
     recordReturningLinkIdp: (a) => call(m.idpPolicy, 'recordReturningLinkIdp', false, a),
     recordedIdps: (id) => call(m.idpPolicy, 'recordedIdpsOf', [], id),
     hasUnrecordedLink: (id) => call(m.idpPolicy, 'hasUnrecordedLink', false, id),
+    removeAllForUser: (id) => call(m.identity, 'removeSignInLinksOfUser', { external_identities: 0, external_identity_idps: 0, pending_links: 0 }, id),
+    retirementFacts: (id, emails) => call(m.identity, 'signInLinkFacts', { cognito_sub: null, links: 0, shared_identity_users: 0 }, id, emails),
   };
   return { org, links };
 }

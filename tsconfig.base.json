@@ -65,6 +65,7 @@
       "@aramo/template-fill": ["./libs/template-fill/src/index.ts"],
       "@aramo/tenant-address": ["./libs/tenant-address/src/index.ts"],
       "@aramo/org-connections": ["./libs/org-connections/src/index.ts"],
+      "@aramo/auth-connections": ["./libs/auth-connections/src/index.ts"],
       "@aramo/org-connections-store": ["./libs/org-connections-store/src/index.ts"],
       "@aramo/field-placement-web": ["./libs/field-placement-web/src/index.ts"],
       "@aramo/intelligence-contracts": ["./libs/intelligence-contracts/src/index.ts"],

@@ -2085,6 +2085,7 @@ components:
         - ORG_MICROSOFT_CONFLICT
         - DOCUMENTS_SERVICE_UNAVAILABLE
         - ATS_SERVICE_UNAVAILABLE
+        - AUTH_SERVICE_UNAVAILABLE
 
     ErrorObject:
       type: object

@@ -30,6 +30,13 @@ export interface SignInLinkStore {
   recordedIdps(user_id: string): Promise<string[]>;
   /** Whether the user holds a link without a recorded provider. */
   hasUnrecordedLink(user_id: string): Promise<boolean>;
+  /**
+   * PO ruling H1 — account retirement (org-service orchestrates): every sign-in link of the user removed in one
+   * transaction (provider records, links, pending links naming the user), with the counts. Idempotent.
+   */
+  removeAllForUser(user_id: string): Promise<{ external_identities: number; external_identity_idps: number; pending_links: number }>;
+  /** M-A8 §3.2 (c) — the retirement dependency check's sign-in facts (Cognito subject, shared-identity users). */
+  retirementFacts(user_id: string, emails: readonly string[]): Promise<{ cognito_sub: string | null; links: number; shared_identity_users: number }>;
 }
 
 /** The interim binding (link tables in `identity` until the R-5 move; see above). */
@@ -64,5 +71,13 @@ export class IdentitySchemaSignInLinkStore implements SignInLinkStore {
 
   hasUnrecordedLink(user_id: string): Promise<boolean> {
     return this.linkIdps.hasUnrecordedLink(user_id);
+  }
+
+  removeAllForUser(user_id: string): Promise<{ external_identities: number; external_identity_idps: number; pending_links: number }> {
+    return this.identityRepo.removeSignInLinksOfUser(user_id);
+  }
+
+  retirementFacts(user_id: string, emails: readonly string[]): Promise<{ cognito_sub: string | null; links: number; shared_identity_users: number }> {
+    return this.identityRepo.signInLinkFacts(user_id, emails);
   }
 }

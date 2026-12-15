@@ -487,6 +487,13 @@ services:
       # value as org-service's). REQUIRED — auth-service refuses to start without it.
       - ORG_SERVICE_URL=${ORG_SERVICE_URL:-http://org-service:3005}
       - ORG_S2S_KEY_AUTH
+      # D-7(b) (LOCKED) R-2 / R-5, PO ruling H1 — auth-service's sign-in link contracts
+      # (/internal/auth/sign-in-links/*, private network, never proxied by nginx), signed aramo-auth-s2s-v1
+      # with each caller's own key: AUTH_S2S_KEY_ORG (org-service: account-retirement link facts and
+      # removal) and AUTH_S2S_KEY_SIGN (sign-service: the recorded sign-in providers). REQUIRED —
+      # auth-service refuses to start without either.
+      - AUTH_S2S_KEY_ORG
+      - AUTH_S2S_KEY_SIGN
     depends_on:
       postgres:
         condition: service_healthy
@@ -816,6 +823,11 @@ services:
       # SIGN_SHAREPOINT_FILING_INTERVAL_MS default 30000.
       - ORG_SERVICE_URL=${ORG_SERVICE_URL:-http://org-service:3005}
       - ORG_S2S_KEY_SIGN
+      # D-7(b) (LOCKED) R-2 — the "Signed in with …" provider comes from auth-service's sign-in link read
+      # (AUTH_SERVICE_URL, private network), signed aramo-auth-s2s-v1 with sign-service's own key
+      # AUTH_S2S_KEY_SIGN (same value as auth-service's). REQUIRED — sign-service refuses to start without it.
+      - AUTH_SERVICE_URL=${AUTH_SERVICE_URL:-http://auth-service:3001}
+      - AUTH_S2S_KEY_SIGN
       - SIGN_SHAREPOINT_FILING_ENABLED
       - SIGN_SHAREPOINT_FILING_INTERVAL_MS
       # Aramo-Sign-Public-API-Phase-1-Directive-v1_0-LOCKED R-9 — third-party applications may use
@@ -1171,6 +1183,14 @@ services:
       - ORG_S2S_KEY_AUTH
       - ORG_S2S_KEY_PLATFORM
       - ORG_TO_ATS_S2S_KEY
+      # D-7(b) (LOCKED) PO ruling H1 — account retirement: org-service removes the retired user's sign-in
+      # links through auth-service (AUTH_SERVICE_URL, private network), signed aramo-auth-s2s-v1 with its
+      # own key AUTH_S2S_KEY_ORG (same value as auth-service's). REQUIRED — org-service refuses to start
+      # without it. It also holds PRIVACY_REQUEST_EMAIL_KEY now: the privacy-request records (D-8) are
+      # org-service's, so it alone protects and reads a requester's contact email.
+      - AUTH_SERVICE_URL=${AUTH_SERVICE_URL:-http://auth-service:3001}
+      - AUTH_S2S_KEY_ORG
+      - PRIVACY_REQUEST_EMAIL_KEY
       # Phase 3b R-3 / R-5 / R-8 — the organization Microsoft 365 connection. Unset switch ⇒ dark
       # (status available:false, writes and the Sign token endpoint 503). The "Aramo" app certificate
       # is read from Secrets Manager aramo/${ARAMO_ENV}/org/microsoft-app (AWS_REGION + the box-wide

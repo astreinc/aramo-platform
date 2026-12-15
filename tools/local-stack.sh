@@ -86,6 +86,12 @@ load_env() {
   # D-7(b) R-1/R-2 — auth-service signs its authorization and sign-in calls to org-service as `auth`.
   export ORG_S2S_KEY_AUTH="${ORG_S2S_KEY_AUTH:-local-dev-org-s2s-key-auth}"
   export ORG_TO_ATS_S2S_KEY="${ORG_TO_ATS_S2S_KEY:-local-dev-org-to-ats-s2s-key}"
+  # D-7(b) R-2/R-5, PO ruling H1 — auth-service's sign-in link contracts (aramo-auth-s2s-v1): auth-service
+  # holds both keys, org-service AUTH_S2S_KEY_ORG, sign-service AUTH_S2S_KEY_SIGN; each refuses to start
+  # without its own. LOCAL-ONLY defaults unless .env sets them — never production values.
+  export AUTH_S2S_KEY_ORG="${AUTH_S2S_KEY_ORG:-local-dev-auth-s2s-key-org}"
+  export AUTH_S2S_KEY_SIGN="${AUTH_S2S_KEY_SIGN:-local-dev-auth-s2s-key-sign}"
+  export AUTH_SERVICE_URL="${AUTH_SERVICE_URL:-http://localhost:3001}"
 }
 
 compose() { docker compose "$@"; }
