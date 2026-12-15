@@ -1129,8 +1129,12 @@ services:
       - AUTH_COGNITO_TENANT_USER_POOL_ID
       - AUTH_COGNITO_ENDPOINT
       - AWS_REGION
-      - AWS_ACCESS_KEY_ID
-      - AWS_SECRET_ACCESS_KEY
+      # Org Phase 3 Amendment A2-4 (v1.1) — org-service's OWN principal (IAM user aramo-org-prod,
+      # infrastructure-lightsail/org-service-iam.tf): the "Aramo" certificate (aramo/<env>/org/*), the
+      # tenant-pool user disable / enable and invitation mail (SES), nothing else. Never the box-wide
+      # AWS_* key. Unset ⇒ compose refuses to start the service.
+      - AWS_ACCESS_KEY_ID=${ORG_AWS_ACCESS_KEY_ID:?ORG_AWS_ACCESS_KEY_ID must be set (Org Phase 3 A2-4, org-service principal)}
+      - AWS_SECRET_ACCESS_KEY=${ORG_AWS_SECRET_ACCESS_KEY:?ORG_AWS_SECRET_ACCESS_KEY must be set (Org Phase 3 A2-4, org-service principal)}
       - ARAMO_ENV
       # Invitation emails (shared mailer, SES) and their links.
       - MAILER_PROVIDER

@@ -104,6 +104,8 @@ export const REQUIRED_PASSTHROUGH: Record<string, string[]> = {
 // every guarded var (incl. POSTGRES_PASSWORD) in the operator contract.
 export const REQUIRED_GUARDED: Record<string, string[]> = {
   'talent-intelligence-service': ['INTELLIGENCE_DB_PASSWORD'],
+  // Org Phase 3 Amendment A2-4 (v1.1) — org-service's own AWS principal (org-service-iam.tf).
+  'org-service': ['ORG_AWS_ACCESS_KEY_ID', 'ORG_AWS_SECRET_ACCESS_KEY'],
 };
 
 // Per-service REQUIRED literal pins — `VAR=value` assignments whose exact value is the
@@ -324,6 +326,38 @@ export function validateIntelligenceOptional(
   return problems;
 }
 
+// ASSERTION 5 — Org Phase 3 Amendment A2-4 (v1.1): a service with its OWN AWS principal runs on
+// exactly that credential. Its AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY must be mapped from its own
+// guarded pair (`AWS_ACCESS_KEY_ID=\${ORG_AWS_ACCESS_KEY_ID:?…}`); a bare-name passthrough of the
+// box-wide key, or any other source, is refused.
+export const OWN_AWS_PRINCIPAL: Readonly<Record<string, string>> = {
+  'org-service': 'ORG_AWS_',
+  'documents-service': 'DOCUMENTS_AWS_',
+};
+
+export function validateOwnAwsPrincipal(composeText: string, owners: Readonly<Record<string, string>> = OWN_AWS_PRINCIPAL): string[] {
+  const problems: string[] = [];
+  const doc = parse(composeText) as { services?: Record<string, { environment?: unknown }> } | null;
+  for (const [svc, prefix] of Object.entries(owners)) {
+    const def = doc?.services?.[svc];
+    if (def === undefined) {
+      problems.push(`service "${svc}" is missing (it must run on its own AWS principal ${prefix}*)`);
+      continue;
+    }
+    const env = Array.isArray(def.environment)
+      ? def.environment.map(String)
+      : Object.entries((def.environment ?? {}) as Record<string, unknown>).map(([k, v]) => `${k}=${String(v)}`);
+    for (const key of ['AWS_ACCESS_KEY_ID', 'AWS_SECRET_ACCESS_KEY']) {
+      const entries = env.filter((e) => e === key || e.startsWith(`${key}=`));
+      const want = new RegExp(`^${key}=\\$\\{${prefix}${key.slice('AWS_'.length)}:\\?[^}]*\\}$`);
+      if (entries.length !== 1 || !want.test(entries[0] ?? '')) {
+        problems.push(`service "${svc}" must set ${key} only from its own principal (${key}=\${${prefix}${key.slice('AWS_'.length)}:?…}); found ${entries.length === 0 ? 'none' : entries.join(' | ')}`);
+      }
+    }
+  }
+  return problems;
+}
+
 // ── Embedded selftest (isolated fixtures; the "seeded missing-passthrough" proof) ────────
 function selftest(): void {
   // Fixture 1 — a service that DROPS a required passthrough (assertion 1).
@@ -444,9 +478,32 @@ services:
     tiProblems.some((x) => x.includes('REQUIRED_PASSTHROUGH')) &&
     !tiProblems.some((x) => x.includes('INTELLIGENCE_SERVICE_URL') || x.includes('INTELLIGENCE_ATS_CLIENT_SECRET'));
 
-  if (!caughtDrop || !caughtUndoc || !resolvedBoth || !caughtLocal || !caughtGuard || !caughtPin || !caughtTi) {
+  // Fixture 8 — a service with its own principal that also gets (or only gets) the box-wide key (assertion 5).
+  const ownOk = validateOwnAwsPrincipal(
+    `
+services:
+  org-service:
+    environment:
+      - AWS_ACCESS_KEY_ID=\${ORG_AWS_ACCESS_KEY_ID:?must be set}
+      - AWS_SECRET_ACCESS_KEY=\${ORG_AWS_SECRET_ACCESS_KEY:?must be set}
+`,
+    { 'org-service': 'ORG_AWS_' },
+  );
+  const ownBox = validateOwnAwsPrincipal(
+    `
+services:
+  org-service:
+    environment:
+      - AWS_ACCESS_KEY_ID
+      - AWS_SECRET_ACCESS_KEY=\${ORG_AWS_SECRET_ACCESS_KEY:?must be set}
+`,
+    { 'org-service': 'ORG_AWS_' },
+  );
+  const caughtOwn = ownOk.length === 0 && ownBox.length === 1 && (ownBox[0] ?? '').includes('AWS_ACCESS_KEY_ID');
+
+  if (!caughtDrop || !caughtUndoc || !resolvedBoth || !caughtLocal || !caughtGuard || !caughtPin || !caughtTi || !caughtOwn) {
     console.error(
-      `SELFTEST FAILED: env-passthrough checker vacuous (drop=${caughtDrop} undoc=${caughtUndoc} anchor=${resolvedBoth} local=${caughtLocal} guard=${caughtGuard} pin=${caughtPin} ti=${caughtTi}).`,
+      `SELFTEST FAILED: env-passthrough checker vacuous (drop=${caughtDrop} undoc=${caughtUndoc} anchor=${resolvedBoth} local=${caughtLocal} guard=${caughtGuard} pin=${caughtPin} ti=${caughtTi} own=${caughtOwn}).`,
     );
     process.exit(2);
   }
@@ -461,6 +518,12 @@ function main(): void {
   if (localOnly.length > 0) {
     console.error('✗ local-development settings would reach production:');
     for (const p of localOnly) console.error(`  - ${p}`);
+    process.exit(1);
+  }
+  const ownAws = validateOwnAwsPrincipal(readFileSync(COMPOSE, 'utf8'));
+  if (ownAws.length > 0) {
+    console.error('✗ a service with its own AWS principal must not get the box-wide key (Org Phase 3 A2-4):');
+    for (const p of ownAws) console.error(`  - ${p}`);
     process.exit(1);
   }
   const tiRequired = validateIntelligenceOptional(readFileSync(COMPOSE, 'utf8'));
