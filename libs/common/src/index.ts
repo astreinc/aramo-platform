@@ -150,6 +150,25 @@ export {
   SIGNUP_TEST_TENANT_ADMIN_ROLE_ID,
   type SignupTestSchemaRunner,
 } from './lib/testing/signup-schema.js';
+// D-7(b) (LOCKED) R-8 (S7) — the ONE shared org contract fake: an in-memory org-service (R-1 authorization, R-3
+// reads, R-4 commands) every non-org consumer spec binds in place of seeded identity tables.
+export {
+  InMemoryOrgService,
+  orgFakeRefusal,
+  type OrgContractFakeOptions,
+  type FakeTenant,
+  type FakeUser,
+  type FakeMembership,
+  type FakeTeam,
+  type FakeSignCustomRole,
+  type FakeAuditEvent,
+  type FakeCall,
+  type TenantSeed,
+  type UserSeed,
+  type MembershipSeed,
+} from './lib/testing/org-contract-fake.js';
+export { fakeOrgPlatformConsole, fakeOrgPlatformCommands } from './lib/testing/org-contract-fake-platform.js';
+export { FakePrivacyStore, fakeOrgPrivacyRequests, type FakePrivacyRecord } from './lib/testing/org-contract-fake-privacy.js';
 
 // Lane 7 / L7-D — the ONE canonical commercial arithmetic (spread/margin/markup).
 export { deriveCommercialMetrics } from './lib/commercial/commercial-metrics.js';

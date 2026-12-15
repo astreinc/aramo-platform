@@ -8,7 +8,9 @@
     "declaration": true,
     "tsBuildInfoFile": "../../dist/libs/common/.tsbuildinfo",
     "types": ["node"],
-    "paths": {}
+    "paths": {
+      "@aramo/org-connections": ["../../dist/libs/org-connections/src/index.d.ts"]
+    }
   },
   "include": ["src/**/*.ts"],
   "exclude": ["src/tests/**/*", "**/*.spec.ts"]
