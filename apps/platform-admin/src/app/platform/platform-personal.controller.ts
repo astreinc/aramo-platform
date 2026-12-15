@@ -3,13 +3,13 @@ import { ABUSE_REPORT_OUTCOMES, AbuseReportService, type AbuseReportOutcome, typ
 import { AramoError, RequestId } from '@aramo/common';
 import { AuthContext, JwtAuthGuard, type AuthContextType } from '@aramo/auth';
 import { RequireScopes, RolesGuard } from '@aramo/authorization';
-import { PersonalSignupRepository, TenantRepository, type PersonalReviewItem } from '@aramo/identity';
+import { ORG_PLATFORM_CONSOLE, type OrgPlatformConsole, type OrgPlatformPersonalReviewEvidenceItemV1 } from '@aramo/org-connections';
 import {
   classifyEmailDomain,
   extractEmailDomain,
   normalizeEmail,
-  personalPilotCap,
   type SignPersonalRisk,
+  type SignPersonalRiskReviewStatesV1,
   type SignPersonalRiskStateV1,
 } from '@aramo/identity-contracts';
 
@@ -32,18 +32,45 @@ import { SIGN_PERSONAL_RISK } from './sign-personal-risk.module.js';
 // platform), which run PersonalRiskService and record the audit events; Sign decides
 // review_clears_phone_step and phone_verification_available (its SMS configuration). The operator's checks
 // (platform consumer, lifecycle scope) stay here.
+//
+// D-7(b) (LOCKED) R-3 — the organization side is an org contract read (ORG_PLATFORM_CONSOLE, signed as
+// `platform`): each queued tenant's name, status and latest signup evidence (merged here with Sign's states, in
+// Sign's order), the abuse-queue senders, and the pilot invite issue (org-service checks the pilot cap and stores
+// only the code's hash).
+
+/** One review-queue item: Sign's risk state merged with the organization's signup evidence. */
+export interface PersonalReviewItem {
+  tenant_id: string;
+  tenant_name: string | null;
+  tenant_status: string | null;
+  owner_email: string | null;
+  state: SignPersonalRiskReviewStatesV1['items'][number]['state'];
+  reason: string | null;
+  step_up_required: boolean;
+  review_pending: boolean;
+  step_up_cleared_by: string | null;
+  review_clears_phone_step: boolean;
+  geo: OrgPlatformPersonalReviewEvidenceItemV1['geo'];
+  risk_points: number | null;
+  decision: string | null;
+  signals: OrgPlatformPersonalReviewEvidenceItemV1['signals'];
+  phone_verified_at: Date | null;
+  restricted_until: Date | null;
+  decided_by: string | null;
+  created_at: Date;
+  updated_at: Date;
+}
 
 @Controller('platform')
 @UseGuards(JwtAuthGuard, RolesGuard)
 export class PlatformPersonalController {
   constructor(
     @Inject(SIGN_PERSONAL_RISK) private readonly risk: SignPersonalRisk,
-    private readonly signups: PersonalSignupRepository,
+    // D-7(b) — the organization side (signup evidence, senders, pilot invites).
+    @Inject(ORG_PLATFORM_CONSOLE) private readonly console: OrgPlatformConsole,
     // §6.4 — abuse reports live in the sign schema; the operator reads them and
     // records outcomes (FALSE_REPORT lowers that reporter's future weight).
     private readonly reports: AbuseReportService,
-    // M-A7 §5.2 — names the sender of each queued report (Business or Personal).
-    private readonly tenants: TenantRepository,
   ) {}
 
   @Get('personal-review')
@@ -53,7 +80,37 @@ export class PlatformPersonalController {
     @RequestId() requestId: string,
   ): Promise<{ items: PersonalReviewItem[]; phone_verification_available: boolean }> {
     assertPlatform(auth, requestId);
-    return this.signups.reviewQueue(200, requestId);
+    const { items: states, phone_verification_available } = await this.risk.reviewStates(200, requestId);
+    if (states.length === 0) return { items: [], phone_verification_available };
+    const evidence = new Map(
+      (await this.console.personalReviewEvidence(states.map((s) => s.tenant_id), requestId)).map((e) => [e.tenant_id, e]),
+    );
+    const date = (v: string | null): Date | null => (v === null ? null : new Date(v));
+    const items = states.map((s): PersonalReviewItem => {
+      const e = evidence.get(s.tenant_id);
+      return {
+        tenant_id: s.tenant_id,
+        tenant_name: e?.tenant_name ?? null,
+        tenant_status: e?.tenant_status ?? null,
+        owner_email: e?.owner_email ?? null,
+        state: s.state,
+        reason: s.reason,
+        step_up_required: s.step_up_required,
+        review_pending: s.review_pending,
+        step_up_cleared_by: s.step_up_cleared_by,
+        review_clears_phone_step: s.review_clears_phone_step,
+        geo: e?.geo ?? null,
+        risk_points: e?.risk_points ?? null,
+        decision: e?.decision ?? null,
+        signals: e?.signals ?? [],
+        phone_verified_at: date(s.phone_verified_at),
+        restricted_until: date(s.restricted_until),
+        decided_by: s.decided_by,
+        created_at: new Date(s.created_at),
+        updated_at: new Date(s.updated_at),
+      };
+    });
+    return { items, phone_verification_available };
   }
 
   @Post('personal-invites')
@@ -65,11 +122,9 @@ export class PlatformPersonalController {
     if (classifyEmailDomain(extractEmailDomain(email)) !== 'personal') {
       throw new AramoError('VALIDATION_ERROR', 'A personal invite needs a personal email address', 400, { requestId, details: { reason: 'personal_email_required' } });
     }
-    if ((await this.signups.activePersonalTenantCount()) >= personalPilotCap()) {
-      throw new AramoError('VALIDATION_ERROR', 'The personal pilot is full', 400, { requestId, details: { reason: 'personal_pilot_full', cap: personalPilotCap() } });
-    }
-    const invite = await this.signups.issueInvite(email, auth.sub, new Date());
-    return { code: invite.code, email: invite.email, expires_at: invite.expires_at.toISOString() };
+    // D-7(b) — org-service checks the pilot cap (400 personal_pilot_full, re-raised) and issues the code.
+    const invite = await this.console.issuePersonalInvite({ email, issued_by: auth.sub, request_id: requestId });
+    return { code: invite.code, email: invite.email, expires_at: invite.expires_at };
   }
 
   @Post('tenants/:tenant_id/personal/clear-review')
@@ -135,11 +190,13 @@ export class PlatformPersonalController {
       throw new AramoError('VALIDATION_ERROR', `outcome must be one of ${ABUSE_REPORT_OUTCOMES.join(', ')}`, 400, { requestId, details: { field: 'outcome' } });
     }
     const rows = await this.reports.listQueue({ ...(outcome !== undefined ? { outcome: outcome as AbuseReportOutcome } : {}), limit: 200 });
-    const senders = new Map<string, { kind: string; name: string } | null>();
-    for (const id of new Set(rows.map((r) => r.tenant_id))) {
-      const t = await this.tenants.findById(id).catch(() => null);
-      senders.set(id, t === null ? null : { kind: t.kind, name: t.name });
-    }
+    // M-A7 §5.2 — names the sender of each queued report (Business or Personal); D-7(b): one batched org read.
+    const senders = new Map<string, { kind: string; name: string } | null>(
+      (await this.console.tenantsByIds([...new Set(rows.map((r) => r.tenant_id))], requestId)).map((t) => [
+        t.tenant_id,
+        { kind: t.kind, name: t.name },
+      ]),
+    );
     return {
       items: rows.map((r) => {
         const sender = senders.get(r.tenant_id) ?? null;

@@ -18,7 +18,7 @@ import {
 } from '@aramo/common';
 import { AuthModule, EFFECTIVE_AUTHORIZATION_RESOLVER, PLATFORM_TENANT_SENTINEL_ID } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
-import { IdentityCoreModule, PrismaService as IdentityPrismaService } from '@aramo/identity';
+import { IdentityCoreModule, PrismaService as IdentityPrismaService, inProcessOrgPlatformConsoleProvider } from '@aramo/identity';
 import { InMemorySignPersonalRisk, PERSONAL_SIGNUP_RISK_STATE, personalSignupRiskStateFrom } from '@aramo/identity-contracts';
 import { AbuseReportService } from '@aramo/sign';
 
@@ -123,6 +123,9 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('platform-admin â€
         { provide: EFFECTIVE_AUTHORIZATION_RESOLVER, useValue: authz },
         { provide: AbuseReportService, useValue: reportsStub },
         { provide: APP_FILTER, useClass: AramoExceptionFilter },
+        // D-7(b) (LOCKED) R-3 â€” the queue's organization evidence, the senders and the pilot invite are org-service's
+        // console contract; in-process here (one database; the identity signup store reads the in-memory risk states).
+        inProcessOrgPlatformConsoleProvider(),
       ],
     }).compile();
     app = module.createNestApplication();

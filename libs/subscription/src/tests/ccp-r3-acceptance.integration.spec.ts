@@ -14,6 +14,7 @@ import { PrismaService } from '../lib/prisma/prisma.service.js';
 
 import { addOperator, applyCcpA6Schema } from './support/ccp-a3-database.js';
 import { A6_CTX, INCLUDED, a6Harness, as, newTenant, rawSubscription, type A6Harness } from './support/ccp-a6.js';
+import { testOrgDirectory } from './support/test-org-directory.js';
 
 // CCP-R3 (acceptance reconciliation; doc/ccp/decisions.md "Architect program acceptance
 // disposition (2026-10-25)") on real Postgres 17 with the real services:
@@ -56,7 +57,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-R3 acceptance
     h = a6Harness(prisma, () => now);
     capacity = new CapacityService(prisma);
     alerts = new CommercialAlertService(prisma);
-    reports = new BillingFinanceReportService(prisma, h.billing);
+    reports = new BillingFinanceReportService(prisma, h.billing, testOrgDirectory(prisma));
     OPS = await addOperator(pg, ['commercial_ops']);
     FA = await addOperator(pg, ['finance_admin']);
     CM = await addOperator(pg, ['catalog_manager']);

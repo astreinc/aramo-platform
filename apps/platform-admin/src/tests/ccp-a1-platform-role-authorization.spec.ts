@@ -20,17 +20,10 @@ import {
 } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
 import { EntitlementRepository } from '@aramo/entitlement';
-import {
-  DomainClaimService,
-  IdentityAuditRepository,
-  IdentityRepository,
-  PersonalSignupRepository,
-  TenantRepository,
-  TenantService,
-} from '@aramo/identity';
+import { OrgPlatformConsoleReadsService } from '@aramo/identity';
 import { PLATFORM_ROLE_KEYS, filterScopesForConsumer } from '@aramo/identity-contracts';
 import { AbuseReportService } from '@aramo/sign';
-import { ORG_PLATFORM_COMMANDS } from '@aramo/org-connections';
+import { ORG_PLATFORM_COMMANDS, ORG_PLATFORM_CONSOLE } from '@aramo/org-connections';
 import { SubscriptionLifecycleService } from '@aramo/subscription';
 
 import { InviteUserRequestDto } from '../app/platform/dto/invite-user.request.dto.js';
@@ -126,7 +119,7 @@ describe('CCP A1 §4.2.1 — per-role platform-admin authorization (real JwtAuth
     tenantSvc: {
       getTenantById: vi.fn(async () => tenant),
       listTenantsForPlatform: vi.fn(async () => [tenant]),
-      getPlatformDashboard: vi.fn(async () => ({ status_counts: {}, onboarding: [], recent_activity: [] })),
+      getPlatformDashboard: vi.fn(async () => ({ status_counts: [], onboarding: [], recent_activity: [] })),
       suspendTenant: vi.fn(), reactivateTenant: vi.fn(), startOffboarding: vi.fn(), closeTenant: vi.fn(),
     },
     auditRepo: { findTenantLifecycleAudit: vi.fn(async () => [{ event_type: 'tenant.created', created_at: new Date(0), actor_type: 'system', actor_id: null, event_payload: {} }]) },
@@ -135,8 +128,7 @@ describe('CCP A1 §4.2.1 — per-role platform-admin authorization (real JwtAuth
     tenantRepo: { findSlugById: vi.fn(async () => 'acme') },
     entitlements: { getCapabilities: vi.fn(async () => new Set(['core', 'sign'])) },
     lifecycle: { account: vi.fn(async () => ({ subscription: null, allowance: null, storage: null, billing_available: false })), recentBillingEvents: vi.fn(async () => []) },
-    risk: { state: vi.fn(async () => null) },
-    signups: { reviewQueue: vi.fn(async () => ({ items: [], phone_verification_available: false })) },
+    risk: { state: vi.fn(async () => null), reviewStates: vi.fn(async () => ({ items: [], phone_verification_available: false })) },
     reports: { listQueue: vi.fn(async () => []) },
     // D-7(b) — the operator writes are org-service commands (signed as `platform`).
     org: {
@@ -148,7 +140,7 @@ describe('CCP A1 §4.2.1 — per-role platform-admin authorization (real JwtAuth
   const refusedRouteServices = [
     svc.invitations.provisionTenantAndInviteOwner, svc.invitations.inviteUserIntoTenant, svc.invitations.resendOwnerInvite,
     svc.invitations.invitePlatformAdmin, svc.tenantSvc.suspendTenant, svc.tenantSvc.reactivateTenant,
-    svc.tenantSvc.startOffboarding, svc.tenantSvc.closeTenant, svc.signups.reviewQueue, svc.reports.listQueue,
+    svc.tenantSvc.startOffboarding, svc.tenantSvc.closeTenant, svc.risk.reviewStates, svc.reports.listQueue,
     svc.org.transitionTenantLifecycle,
   ];
 
@@ -180,6 +172,23 @@ describe('CCP A1 §4.2.1 — per-role platform-admin authorization (real JwtAuth
     for (const k of ['AUTH_AUDIENCE', 'AUTH_PUBLIC_KEY']) saved[k] = process.env[k];
     process.env['AUTH_AUDIENCE'] = audience;
     process.env['AUTH_PUBLIC_KEY'] = keys.publicPem;
+    // D-7(b) (LOCKED) R-3 — every organization read is org-service's operator-console contract (ORG_PLATFORM_CONSOLE);
+    // org-service's own handler runs over the persistence mocks (the in-process test binding S7 replaces).
+    const reads = new OrgPlatformConsoleReadsService(
+      null as never, svc.identityRepo as never, null as never, svc.tenantSvc as never, svc.tenantRepo as never,
+      svc.auditRepo as never, svc.domainClaims as never, null as never, null as never,
+    );
+    const orgConsole = {
+      me: (q: { tenant_id: string; user_id: string }) => reads.me(q),
+      tenants: (q: { status?: string; q?: string }) => reads.tenants(q),
+      dashboard: () => reads.dashboard(),
+      tenantDetail: (q: { tenant_id: string }) => reads.tenantDetail(q),
+      tenantAudit: (q: { tenant_id: string }) => reads.tenantAudit(q),
+      tenantDomain: (q: { tenant_id: string }) => reads.tenantDomain(q),
+      personalReviewEvidence: vi.fn(async () => []),
+      tenantsByIds: vi.fn(async () => []),
+      issuePersonalInvite: vi.fn(),
+    };
     const moduleRef = await Test.createTestingModule({
       imports: [AuthModule, AuthorizationModule],
       controllers: [PlatformController, PlatformSignController, PlatformPersonalController],
@@ -187,17 +196,12 @@ describe('CCP A1 §4.2.1 — per-role platform-admin authorization (real JwtAuth
         { provide: EFFECTIVE_AUTHORIZATION_RESOLVER, useValue: resolver },
         { provide: APP_FILTER, useClass: AramoExceptionFilter },
         { provide: PlatformInvitationService, useValue: svc.invitations },
-        { provide: TenantService, useValue: svc.tenantSvc },
-        { provide: IdentityAuditRepository, useValue: svc.auditRepo },
-        { provide: DomainClaimService, useValue: svc.domainClaims },
-        { provide: IdentityRepository, useValue: svc.identityRepo },
-        { provide: TenantRepository, useValue: svc.tenantRepo },
         { provide: EntitlementRepository, useValue: svc.entitlements },
         { provide: SubscriptionLifecycleService, useValue: svc.lifecycle },
         { provide: SIGN_PERSONAL_RISK, useValue: svc.risk },
-        { provide: PersonalSignupRepository, useValue: svc.signups },
         { provide: AbuseReportService, useValue: svc.reports },
         { provide: ORG_PLATFORM_COMMANDS, useValue: svc.org },
+        { provide: ORG_PLATFORM_CONSOLE, useValue: orgConsole },
       ],
     }).compile();
     app = moduleRef.createNestApplication({ logger: false });

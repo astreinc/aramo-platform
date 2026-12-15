@@ -20,6 +20,7 @@ import { PrismaService } from '../lib/prisma/prisma.service.js';
 import { addOperator, applyCcpA6Schema } from './support/ccp-a3-database.js';
 import { A6_CTX, INCLUDED, a6Harness, as, type A6Harness } from './support/ccp-a6.js';
 import { VALID } from './support/ccp-plan-create.js';
+import { testOrgDirectory } from './support/test-org-directory.js';
 
 // CCP PLAN_CREATE (Aramo-CCP-Amendment-PLAN_CREATE-Console-Plan-Creation, catalog row 17) — the governed
 // plan creation end to end on real Postgres 17: the Finance → Owner chain and maker ≠ checker (PC-1,
@@ -63,7 +64,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP PLAN_CREATE g
     });
     const audit = new CommercialAuditRepository(prisma);
     const policies = new CommercialPolicyRepository(prisma);
-    catalog = new CommercialCatalogService(prisma, h.versions, policies, audit, new CommercialOperatorRepository(prisma, audit, policies));
+    catalog = new CommercialCatalogService(prisma, h.versions, policies, audit, new CommercialOperatorRepository(prisma, audit, policies, testOrgDirectory(prisma)));
     CAT = await addOperator(pg, ['catalog_manager']);
     CAT_FA = await addOperator(pg, ['catalog_manager', 'finance_admin']);
     FA = await addOperator(pg, ['finance_admin']);

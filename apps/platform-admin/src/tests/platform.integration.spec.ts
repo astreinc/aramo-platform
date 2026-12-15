@@ -39,6 +39,7 @@ import {
   PrismaService as IdentityPrismaService,
   inProcessOrgIdentityCommandsProvider,
   inProcessOrgPlatformCommandsProvider,
+  inProcessOrgPlatformConsoleProvider,
 } from '@aramo/identity';
 
 import { CognitoAdminService } from '../app/platform/cognito/cognito-admin.service.js';
@@ -445,6 +446,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
           { provide: APP_FILTER, useClass: AramoExceptionFilter },
           // D-7(b) (LOCKED) R-4 — the organization writes are org-service commands; in-process here (one database).
           inProcessOrgPlatformCommandsProvider(),
+          // D-7(b) (LOCKED) R-3 — and the organization reads are org-service's console contract; in-process here.
+          inProcessOrgPlatformConsoleProvider(),
           inProcessOrgIdentityCommandsProvider('platform'),
         ],
       })

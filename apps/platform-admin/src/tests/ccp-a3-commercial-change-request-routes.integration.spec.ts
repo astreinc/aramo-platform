@@ -34,6 +34,7 @@ import { PlatformCommercialChangeRequestController } from '../app/platform/platf
 import { CCP_A4_MIGRATION, CCP_BUNDLES, TENANT_1, TENANT_2, addOperator, applyCcpA3Schema, revokeAttestation } from '../../../../libs/subscription/src/tests/support/ccp-a3-database.js';
 
 import { generateTestKeyPair } from './test-keys.js';
+import { sqlCommercialOrgDirectory } from '@aramo/identity';
 
 // Amendment A3 D1: a PLAN_VERSION_PUBLISH carries the content-checksum snapshot; the A3-era schema has no
 // PlanVersion table, so the request supplies the snapshot itself (the service reads the row only when absent).
@@ -103,7 +104,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-A3 — per-ro
     await prisma.$connect();
     const audit = new CommercialAuditRepository(prisma);
     const policies = new CommercialPolicyRepository(prisma);
-    const service = new CommercialChangeRequestService(prisma, audit, policies, new CommercialOperatorRepository(prisma, audit, policies));
+    const service = new CommercialChangeRequestService(prisma, audit, policies, new CommercialOperatorRepository(prisma, audit, policies, sqlCommercialOrgDirectory(prisma)));
     const keys = generateTestKeyPair();
     privatePem = keys.privatePem;
     for (const k of ['AUTH_AUDIENCE', 'AUTH_PUBLIC_KEY']) saved[k] = process.env[k];

@@ -35,6 +35,17 @@ import {
 // verification, no delete.
 
 // ---------------------------------------------------------------------------
+// Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-3 + R-7 — the tenant itself is organization data
+// (org-service's identity schema): this lib never reads it. The hosting CLI binds this port to its org contract read
+// (ats-service: the tenant read, caller ats). The engine asks it twice: the §3.1 tenant assertion (the tenant is
+// real) and the PRESERVE check on the tenant row (present before and after — 1 / 0, compared like every other
+// preserved count). Unbound ⇒ the run refuses (no partial work).
+export interface TenantResetOrgDirectory {
+  /** Whether the organization holds this tenant (any status). */
+  tenantExists(tenantId: string): Promise<boolean>;
+}
+
+// ---------------------------------------------------------------------------
 // The recorder the service appends the administrative record through.
 // ResetBatchStore satisfies this structurally; unit tests pass a fake so
 // the service is exercised without a Prisma connection.
@@ -180,6 +191,8 @@ interface PreserveStep {
   readonly label: string;
   readonly display: string;
   readonly where: string; // uses $1 = tenant
+  /** D-7(b) — counted through the organization directory (1 = present, 0 = absent), never by SQL. */
+  readonly org?: true;
 }
 const PRESERVE_INVENTORY: readonly PreserveStep[] = [
   { label: `metering."UsageEvent"`, display: `metering."UsageEvent"`, where: `tenant_id = $1::uuid` },
@@ -187,7 +200,8 @@ const PRESERVE_INVENTORY: readonly PreserveStep[] = [
   { label: `talent_record."TalentRecord"`, display: `talent_record."TalentRecord"`, where: `tenant_id = $1::uuid` },
   { label: `company."Company"`, display: `company."Company"`, where: `tenant_id = $1::uuid` },
   { label: `contact."Contact"`, display: `contact."Contact"`, where: `tenant_id = $1::uuid` },
-  { label: `identity."Tenant"`, display: `identity."Tenant"`, where: `id = $1::uuid` },
+  // D-7(b) (LOCKED) R-7 — the tenant row is org-service's: counted through TenantResetOrgDirectory (report label unchanged).
+  { label: `identity."Tenant"`, display: `identity."Tenant"`, where: `id = $1::uuid`, org: true },
   // TIP-E2E INC-3 (ARAMO-TIP-E2E-INC-3-v1.0-LOCKED §10.4) — screening data is
   // talent-scoped evidence history: T0 PRESERVE ("talent records · trust and
   // evidence records", T0 :60). Absent from DELETE_INVENTORY; counted before and
@@ -302,24 +316,29 @@ export class TenantResetService {
   constructor(
     private readonly recorder: ResetBatchRecorder,
     private readonly archive: ArchiveSink = new FileArchiveSink(),
+    // D-7(b) (LOCKED) — the tenant facts (org-service's); unbound ⇒ every run refuses.
+    private readonly org?: TenantResetOrgDirectory,
   ) {}
+
+  private orgDirectory(): TenantResetOrgDirectory {
+    if (this.org === undefined) {
+      throw new TenantAssertionError('the organization directory is not bound — refusing (no partial work)');
+    }
+    return this.org;
+  }
 
   // ---- shared helpers ----------------------------------------------------
 
   /** §3.1 / §4 — the tenant id is explicit, well-formed, and real. A wrong
    *  tenant id refuses with NO partial work (§6). Never inferred/defaulted. */
-  private async assertTenant(pg: PgExec, tenantId: string): Promise<void> {
+  private async assertTenant(tenantId: string): Promise<void> {
     if (tenantId === undefined || tenantId === null || tenantId.trim().length === 0) {
       throw new TenantAssertionError('tenant id is required and must be supplied explicitly');
     }
     if (!UUID_RE.test(tenantId)) {
       throw new TenantAssertionError(`tenant id is not a well-formed uuid: ${tenantId}`);
     }
-    const rows = await pg.query<{ n: string }>(
-      `SELECT count(*)::int AS n FROM identity."Tenant" WHERE id = $1::uuid`,
-      [tenantId],
-    );
-    if (Number(rows.rows[0]?.n ?? 0) === 0) {
+    if (!(await this.orgDirectory().tenantExists(tenantId))) {
       throw new TenantAssertionError(`no such tenant: ${tenantId} — refusing (no partial work)`);
     }
   }
@@ -364,6 +383,10 @@ export class TenantResetService {
   private async countPreserved(pg: PgExec, tenantId: string): Promise<Map<string, number>> {
     const out = new Map<string, number>();
     for (const step of PRESERVE_INVENTORY) {
+      if (step.org === true) {
+        out.set(step.display, (await this.orgDirectory().tenantExists(tenantId)) ? 1 : 0);
+        continue;
+      }
       const r = await pg.query<{ n: string }>(
         `SELECT count(*)::int AS n FROM ${step.label.replace(/ \(non-workflow\)$/, '')} WHERE ${step.where}`,
         [tenantId],
@@ -481,7 +504,7 @@ export class TenantResetService {
   async dryRun(pg: PgExec, opts: ResetOptions): Promise<ResetReport> {
     const now = opts.now ?? (() => new Date());
     const startedAt = now();
-    await this.assertTenant(pg, opts.tenantId); // §3.1
+    await this.assertTenant(opts.tenantId); // §3.1
 
     const scope = await this.resolveScope(pg, opts.tenantId);
     const deletedBefore = await this.countDeleted(pg, opts.tenantId, scope); // §3.4 (counts only)
@@ -536,7 +559,7 @@ export class TenantResetService {
   async execute(pg: PgExec, opts: ResetOptions): Promise<ResetReport> {
     const now = opts.now ?? (() => new Date());
     const startedAt = now();
-    await this.assertTenant(pg, opts.tenantId); // §3.1
+    await this.assertTenant(opts.tenantId); // §3.1
 
     // §4 — RE-RUN IS REFUSED, NOT REPEATED. A completed real run blocks
     // another until explicitly overridden with a new approval.

@@ -18,6 +18,7 @@ import { CCP_BUNDLES, PLATFORM_TENANT, addOperator, humanRef } from '../../../..
 // eslint-disable-next-line @nx/enforce-module-boundaries -- test-only real-Postgres support shared with the libs/subscription CCP specs
 import { applyCcpA9Schema } from '../../../../libs/subscription/src/tests/support/ccp-a9-database.js';
 import { OrgPlatformCommandsService } from '../app/platform-commands/org-platform-commands.service.js';
+import { sqlCommercialOrgDirectory } from '@aramo/identity';
 
 // Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-6 + PO ruling H2 (2026-12-15) — the governed CCP
 // role change is ONE org-service command: platform-admin's approval reaches POST
@@ -93,9 +94,9 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('D-7(b) H2 — the
         return { applied: r.applied, reason: r.reason, detail: r.detail };
       },
     };
-    changeRequests = new CommercialChangeRequestService(prisma, audit, policies, new CommercialOperatorRepository(prisma, audit, policies), undefined, undefined, undefined, port);
+    changeRequests = new CommercialChangeRequestService(prisma, audit, policies, new CommercialOperatorRepository(prisma, audit, policies, sqlCommercialOrgDirectory(prisma)), undefined, undefined, undefined, port);
     // org-service's handler: its own CommercialChangeRequestService (no port — it IS the owner).
-    handler = new OrgPlatformCommandsService({} as never, new CommercialChangeRequestService(prisma, audit, policies, new CommercialOperatorRepository(prisma, audit, policies)), prisma);
+    handler = new OrgPlatformCommandsService({} as never, new CommercialChangeRequestService(prisma, audit, policies, new CommercialOperatorRepository(prisma, audit, policies, sqlCommercialOrgDirectory(prisma))), prisma);
     expect(PLATFORM_TENANT).toBe(PLATFORM_TENANT_SENTINEL_ID);
   }, 180_000);
 

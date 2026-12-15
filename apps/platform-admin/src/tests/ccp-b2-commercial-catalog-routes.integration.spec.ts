@@ -38,6 +38,7 @@ import { PlatformCommercialChangeRequestController } from '../app/platform/platf
 import { CCP_BUNDLES, TENANT_1, TENANT_2, addOperator, applyCcpCatalogSchema } from '../../../../libs/subscription/src/tests/support/ccp-a3-database.js';
 
 import { generateTestKeyPair } from './test-keys.js';
+import { sqlCommercialOrgDirectory } from '@aramo/identity';
 
 // CCP-B2 (PBD §5.3 row B2: "Publish only through the chain; published versions read-only") —
 // every /platform/commercial/catalog route, for each CCP role and super_admin, through the REAL
@@ -139,7 +140,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-B2 — catalo
     await prisma.$connect();
     const audit = new CommercialAuditRepository(prisma);
     const policies = new CommercialPolicyRepository(prisma);
-    const operators = new CommercialOperatorRepository(prisma, audit, policies);
+    const operators = new CommercialOperatorRepository(prisma, audit, policies, sqlCommercialOrgDirectory(prisma));
     versions = new PlanVersionRepository(prisma);
     const changeRequests = new CommercialChangeRequestService(prisma, audit, policies, operators);
     const catalogService = new CommercialCatalogService(prisma, versions, policies, audit, operators);

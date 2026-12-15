@@ -35,6 +35,7 @@ import { CCP_BUNDLES, POLICY_V1, addOperator, revokeRole } from '../../../../lib
 import { applyCcpA9Schema } from '../../../../libs/subscription/src/tests/support/ccp-a9-database.js';
 
 import { generateTestKeyPair } from './test-keys.js';
+import { sqlCommercialOrgDirectory } from '@aramo/identity';
  
 
 // CCP-A9 (PBD §5.1 row A9, mandatory tests: per-role allowed/refused, super_admin refused) —
@@ -108,7 +109,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-A9 — govern
     const audit = new CommercialAuditRepository(prisma);
     const policies = new CommercialPolicyRepository(prisma);
     // D-7(b) H2 — the role-change apply is org-service's command; bound in-process here (one database).
-    const service = changeRequestsWithInProcessRoleChange(prisma, audit, policies, new CommercialOperatorRepository(prisma, audit, policies));
+    const service = changeRequestsWithInProcessRoleChange(prisma, audit, policies, new CommercialOperatorRepository(prisma, audit, policies, sqlCommercialOrgDirectory(prisma)));
     const keys = generateTestKeyPair();
     privatePem = keys.privatePem;
     for (const k of ['AUTH_AUDIENCE', 'AUTH_PUBLIC_KEY']) saved[k] = process.env[k];

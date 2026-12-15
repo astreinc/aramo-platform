@@ -12,7 +12,7 @@ import { Client } from 'pg';
 import request from 'supertest';
 import { ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
 import { REQUIRED_SCOPES_KEY } from '@aramo/authorization';
-import { withInProcessEffectiveAuthorization, withInProcessOrgIdentityCommands, withInProcessOrgPlatformCommands } from '@aramo/identity';
+import { withInProcessEffectiveAuthorization, withInProcessOrgIdentityCommands, withInProcessOrgPlatformCommands, withInProcessOrgPlatformConsole } from '@aramo/identity';
 import {
   BILLING_PROVIDER_READ_PORT,
   COMMERCIAL_CLOCK,
@@ -195,9 +195,12 @@ export async function startD4(): Promise<D4Harness> {
   const reader = new D4BillingReader();
   // D-7(b) (LOCKED) R-4 + H2 — no org-service in this harness: the organization commands and the governed
   // role-change apply bind to the same owner code in-process (one database).
-  const builder = withInProcessOrgIdentityCommands(
-    withInProcessOrgPlatformCommands(withInProcessEffectiveAuthorization(Test.createTestingModule({ imports: [D4ClockModule, AppModule] }), { portalScopes: [], scopeCacheTtlSeconds: 300 })),
-    'platform',
+  // R-3 — and the organization reads (the console contract, and through it COMMERCIAL_ORG_DIRECTORY) likewise.
+  const builder = withInProcessOrgPlatformConsole(
+    withInProcessOrgIdentityCommands(
+      withInProcessOrgPlatformCommands(withInProcessEffectiveAuthorization(Test.createTestingModule({ imports: [D4ClockModule, AppModule] }), { portalScopes: [], scopeCacheTtlSeconds: 300 })),
+      'platform',
+    ),
   );
   const module: TestingModule = await builder
     .overrideProvider(COMMERCIAL_ROLE_CHANGE_COMMAND)

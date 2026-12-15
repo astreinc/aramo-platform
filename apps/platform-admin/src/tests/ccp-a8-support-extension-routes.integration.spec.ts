@@ -38,6 +38,7 @@ import { PlatformCommercialSupportExtensionController } from '../app/platform/pl
 import { CCP_BUNDLES, addOperator, applyCcpA6Schema } from '../../../../libs/subscription/src/tests/support/ccp-a3-database.js';
 
 import { generateTestKeyPair } from './test-keys.js';
+import { sqlCommercialOrgDirectory } from '@aramo/identity';
 
 // CCP-A8 (PBD §5.1 row A8) — /platform/commercial/support-extensions and the reused A6 routes
 // per role (the 6 CCP roles + super_admin), through the REAL guard chain and the REAL services
@@ -110,7 +111,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-A8 — the su
     await prisma.$connect();
     const audit = new CommercialAuditRepository(prisma);
     const policies = new CommercialPolicyRepository(prisma);
-    const operators = new CommercialOperatorRepository(prisma, audit, policies);
+    const operators = new CommercialOperatorRepository(prisma, audit, policies, sqlCommercialOrgDirectory(prisma));
     const service = new CommercialChangeRequestService(prisma, audit, policies, operators);
     const apply = new CommercialApplyService(prisma, audit, operators, service);
     const extensions = new SupportExtensionService(prisma, audit, policies, operators, service, apply);

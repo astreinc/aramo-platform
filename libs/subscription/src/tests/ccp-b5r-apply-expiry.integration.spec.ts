@@ -20,6 +20,7 @@ import { seededPolicyV1 } from './fixtures/commercial-policy-seed.js';
 import { POLICY_V1, activatePolicyV2, addOperator, applyCcpA6Schema } from './support/ccp-a3-database.js';
 import { A6_CTX, INCLUDED, as, newTenant, publishedVersion } from './support/ccp-a6.js';
 import { type C2Harness, c2Harness } from './support/ccp-c2.js';
+import { testOrgDirectory } from './support/test-org-directory.js';
 
 // CCP-B5-R — Aramo-CCP-Charter-Amendment-A1-Apply-Deadline-v1_0-LOCKED AD-4 for EVERY applyable
 // action type (the A6-R coverage was the A6 + CCP-B2-backend set; ccp-a6r-apply-deadline.integration
@@ -75,7 +76,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-B5-R apply de
     h = c2Harness(prisma, () => now);
     const audit = new CommercialAuditRepository(prisma);
     const policies = new CommercialPolicyRepository(prisma);
-    gov = new CommercialPolicyGovernanceService(prisma, policies, audit, new CommercialOperatorRepository(prisma, audit, policies), h.changeRequests);
+    gov = new CommercialPolicyGovernanceService(prisma, policies, audit, new CommercialOperatorRepository(prisma, audit, policies, testOrgDirectory(prisma)), h.changeRequests);
     OPS = await addOperator(pg, ['commercial_ops']);
     SUP = await addOperator(pg, ['support_admin']);
     FA = await addOperator(pg, ['finance_admin']);

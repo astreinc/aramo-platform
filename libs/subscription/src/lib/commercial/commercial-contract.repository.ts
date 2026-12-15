@@ -1,7 +1,8 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import { v7 as uuidv7 } from 'uuid';
 
 import { PrismaService } from '../prisma/prisma.service.js';
+import { COMMERCIAL_ORG_DIRECTORY, requireCommercialOrg, type CommercialOrgDirectory } from './commercial-org-directory.port.js';
 
 import type { ContractAmendmentBlock, ContractEndBlock, ContractEvidenceDocument, ContractRecordBlock } from './commercial-contract.js';
 
@@ -312,18 +313,19 @@ interface SummaryRaw {
 }
 
 // The plan, version, commitment and state are read THROUGH the governed subscription row
-// (N-3(c)); the tenant name is a read of identity."Tenant" (precedent: the A6 apply).
+// (N-3(c)); the tenant name and slug are org-service's (D-7(b) COMMERCIAL_ORG_DIRECTORY), filled in after the read.
+// A contract whose tenant org-service does not know is left out (the former inner join; on a page the LIMIT now
+// applies before that filter — typed divergence PU-DV-5).
 const SUMMARY_SQL = `
   SELECT c.id::text AS id, c.contract_ref, c.provenance, c.recorded_at, c.terms, c.evidence_documents, c.evidence_ref,
          c.recorded_by::text AS recorded_by, c.recorded_by_change_request_id::text AS recorded_by_change_request_id,
-         s.tenant_id::text AS tenant_id, t.name AS tenant_name, t.slug AS tenant_slug, s.product_key,
+         s.tenant_id::text AS tenant_id, NULL::text AS tenant_name, NULL::text AS tenant_slug, s.product_key,
          s.id::text AS subscription_id, s.source, s.status AS sub_status, s.ended_at, s.commitment_start, s.commitment_end,
          p.key AS plan_key, p.name AS plan_name, v.id::text AS plan_version_id, v.version_number, v.status AS version_status
     FROM subscription."Contract" c
     JOIN subscription."TenantSubscription" s ON s.id = c.tenant_subscription_id
     JOIN subscription."Plan" p ON p.id = s.plan_id
-    JOIN subscription."PlanVersion" v ON v.id = s.plan_version_id
-    JOIN identity."Tenant" t ON t.id = s.tenant_id`;
+    JOIN subscription."PlanVersion" v ON v.id = s.plan_version_id`;
 
 export const CONTRACT_LIST_DEFAULT_LIMIT = 100;
 export const CONTRACT_LIST_MAX_LIMIT = 200;
@@ -352,7 +354,21 @@ function summaryOf(r: SummaryRaw): ContractSummaryView {
 
 @Injectable()
 export class ContractRepository {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    // D-7(b) — tenant and people names are org-service's (unbound ⇒ fail closed).
+    @Optional() @Inject(COMMERCIAL_ORG_DIRECTORY) private readonly org?: CommercialOrgDirectory,
+  ) {}
+
+  /** D-7(b) — the rows whose tenant org-service knows, with its name and slug. */
+  private async withTenants(rows: SummaryRaw[]): Promise<SummaryRaw[]> {
+    if (rows.length === 0) return rows;
+    const tenants = await requireCommercialOrg(this.org).tenants([...new Set(rows.map((r) => r.tenant_id))]);
+    return rows.flatMap((r) => {
+      const t = tenants.get(r.tenant_id);
+      return t === undefined ? [] : [{ ...r, tenant_name: t.name, tenant_slug: t.slug }];
+    });
+  }
 
   /** Active contracts first, then the most recently recorded. Optional tenant filter. */
   async list(query: { tenant_id?: string; status?: ContractStatus; limit?: number } = {}): Promise<ContractSummaryView[]> {
@@ -367,12 +383,12 @@ export class ContractRepository {
     params.push(limit);
     const sql = `${SUMMARY_SQL} ${where.length > 0 ? `WHERE ${where.join(' AND ')}` : ''}
       ORDER BY (s.ended_at IS NULL) DESC, c.recorded_at DESC, c.id DESC LIMIT $${params.length}`;
-    const rows = await this.prisma.$queryRawUnsafe<SummaryRaw[]>(sql, ...params);
+    const rows = await this.withTenants(await this.prisma.$queryRawUnsafe<SummaryRaw[]>(sql, ...params));
     return rows.map(summaryOf);
   }
 
   async get(id: string): Promise<ContractDetailView | null> {
-    const rows = await this.prisma.$queryRawUnsafe<SummaryRaw[]>(`${SUMMARY_SQL} WHERE c.id = $1::uuid`, id);
+    const rows = await this.withTenants(await this.prisma.$queryRawUnsafe<SummaryRaw[]>(`${SUMMARY_SQL} WHERE c.id = $1::uuid`, id));
     const r = rows[0];
     if (r === undefined) return null;
     const amendments = (await this.prisma.contractAmendment.findMany({ where: { contract_id: id }, orderBy: { sequence: 'asc' } })) as ContractAmendmentRow[];
@@ -411,10 +427,7 @@ export class ContractRepository {
   private async people(ids: string[]): Promise<Map<string, ContractPerson>> {
     const unique = [...new Set(ids)];
     if (unique.length === 0) return new Map();
-    const rows = await this.prisma.$queryRawUnsafe<Array<{ id: string; display_name: string | null; email: string | null }>>(
-      `SELECT id::text AS id, display_name, email FROM identity."User" WHERE id = ANY($1::uuid[])`,
-      unique,
-    );
-    return new Map(rows.map((u) => [u.id, { user_id: u.id, display_name: u.display_name, email: u.email }]));
+    const users = await requireCommercialOrg(this.org).users(unique);
+    return new Map([...users.values()].map((u) => [u.user_id, { user_id: u.user_id, display_name: u.display_name, email: u.email }]));
   }
 }

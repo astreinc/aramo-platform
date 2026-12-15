@@ -148,7 +148,11 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       };
       prisma = new PrismaService(uri);
       store = new ResetBatchStore(prisma);
-      svc = new TenantResetService(store, new FileArchiveSink());
+      // D-7(b) (LOCKED) — the tenant facts through the organization directory port (org-service's tenant read in
+      // production; here the seeded tenant rows, read in-process — the test binding S7 replaces).
+      svc = new TenantResetService(store, new FileArchiveSink(), {
+        tenantExists: async (id) => (await db.query(`SELECT 1 FROM identity."Tenant" WHERE id = $1::uuid`, [id])).rowCount === 1,
+      });
       archiveDir = mkdtempSync(resolve(tmpdir(), 'aramo-reset-'));
 
       // ---- Seed two tenants -------------------------------------------

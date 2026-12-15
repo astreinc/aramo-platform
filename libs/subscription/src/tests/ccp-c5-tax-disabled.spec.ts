@@ -22,6 +22,7 @@ import { TAX_NOT_ENABLED_REASON, taxAvailability } from '../lib/billing/tax-avai
 import type { CapacityService } from '../lib/capacity.service.js';
 import { CommercialSubscriptionReadService } from '../lib/commercial/commercial-subscription-read.service.js';
 import type { PrismaService } from '../lib/prisma/prisma.service.js';
+import { fixedOrgDirectory } from './support/test-org-directory.js';
 
 // CCP-C5 (Aramo-CCP-Program-Build-Directive-v1_0-LOCKED §5.2 row C5; §10) — tax is a DESIGNED
 // DISABLED STATE only until Stripe Tax registration. Row C5: "Tests: disabled-state tests";
@@ -508,11 +509,12 @@ describe('CCP-C5 disabled-state tests', () => {
   });
 
   it('C5-D-3 B3 tenant Commercial overview carries the disabled state (and an unknown tenant stays null)', async () => {
-    const svc = new CommercialSubscriptionReadService(snapshotPrisma({ id: 't-c5', name: 'Acme', slug: 'acme', kind: 'BUSINESS' }));
+    // D-7(b) — the tenant is an org read (COMMERCIAL_ORG_DIRECTORY), no longer a SQL row.
+    const svc = new CommercialSubscriptionReadService(snapshotPrisma(), fixedOrgDirectory([{ tenant_id: 't-c5', name: 'Acme', slug: 'acme', kind: 'BUSINESS', status: 'ACTIVE' }]));
     const o = await svc.tenantOverview('t-c5');
     expect(o).not.toBeNull();
     expect(o?.tax).toEqual(DISABLED);
-    expect(await new CommercialSubscriptionReadService(snapshotPrisma()).tenantOverview('t-none')).toBeNull();
+    expect(await new CommercialSubscriptionReadService(snapshotPrisma(), fixedOrgDirectory()).tenantOverview('t-none')).toBeNull();
   });
 
   it('C5-D-4 the tenant Sign billing account read carries the disabled state (with or without a subscription, billing configured or not)', async () => {

@@ -2,13 +2,7 @@ import 'reflect-metadata';
 
 import type { AuthContextType } from '@aramo/auth';
 import { REQUIRED_SCOPES_KEY } from '@aramo/authorization';
-import type {
-  DomainClaimService,
-  IdentityAuditRepository,
-  IdentityRepository,
-  TenantRepository,
-  TenantService,
-} from '@aramo/identity';
+import { OrgPlatformConsoleReadsService } from '@aramo/identity';
 import { describe, expect, it, vi } from 'vitest';
 
 import { PlatformController } from '../app/platform/platform.controller.js';
@@ -65,14 +59,24 @@ function build(opts: {
         : opts.tenant,
     ),
   };
-  const c = new PlatformController(
-    {} as unknown as PlatformInvitationService,
-    tenantSvc as unknown as TenantService,
-    {} as unknown as IdentityAuditRepository,
-    {} as unknown as DomainClaimService,
-    identityRepo as unknown as IdentityRepository,
-    tenantRepo as unknown as TenantRepository,
+  // D-7(b) (LOCKED) R-3 — the reads are org contract reads (ORG_PLATFORM_CONSOLE); org-service's own handler runs
+  // over the persistence mocks (the in-process test binding S7 replaces).
+  const reads = new OrgPlatformConsoleReadsService(
+    null as never,
+    identityRepo as never,
+    null as never,
+    tenantSvc as never,
+    tenantRepo as never,
+    null as never,
+    null as never,
+    null as never,
+    null as never,
   );
+  const console = {
+    me: (q: { tenant_id: string; user_id: string }) => reads.me(q),
+    tenantDetail: (q: { tenant_id: string }) => reads.tenantDetail(q),
+  };
+  const c = new PlatformController({} as unknown as PlatformInvitationService, {} as never, console as never);
   return { c, identityRepo, tenantRepo, tenantSvc };
 }
 

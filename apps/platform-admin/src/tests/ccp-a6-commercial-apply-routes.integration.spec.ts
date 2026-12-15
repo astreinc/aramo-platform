@@ -34,6 +34,7 @@ import { PlatformCommercialChangeRequestController } from '../app/platform/platf
 import { CCP_BUNDLES, addOperator, applyCcpA6Schema, revokeRole } from '../../../../libs/subscription/src/tests/support/ccp-a3-database.js';
 
 import { generateTestKeyPair } from './test-keys.js';
+import { sqlCommercialOrgDirectory } from '@aramo/identity';
 
 // CCP-A6 (PBD §5.1 row A6) — POST /platform/commercial/change-requests/{id}/apply per role,
 // through the REAL guard chain and the REAL services on real Postgres (identity RBAC +
@@ -109,7 +110,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-A6 — the ap
     await prisma.$connect();
     const audit = new CommercialAuditRepository(prisma);
     const policies = new CommercialPolicyRepository(prisma);
-    const operators = new CommercialOperatorRepository(prisma, audit, policies);
+    const operators = new CommercialOperatorRepository(prisma, audit, policies, sqlCommercialOrgDirectory(prisma));
     const service = new CommercialChangeRequestService(prisma, audit, policies, operators);
     const apply = new CommercialApplyService(prisma, audit, operators, service);
     const keys = generateTestKeyPair();

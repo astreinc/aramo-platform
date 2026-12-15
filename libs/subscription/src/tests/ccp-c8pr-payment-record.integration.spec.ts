@@ -14,6 +14,7 @@ import { PrismaService } from '../lib/prisma/prisma.service.js';
 
 import { addOperator, applyCcpA6Schema, grantRole, revokeRole } from './support/ccp-a3-database.js';
 import { A6_CTX, ENTERPRISE, a6Harness, as, newTenant, publishedVersion, rawSubscription, type A6Harness } from './support/ccp-a6.js';
+import { testOrgDirectory } from './support/test-org-directory.js';
 
 // CCP-C8-PR (Aramo-CCP-Program-Build-Directive-Amendment-A2-Payment-Record-v1_0-LOCKED §6 tests) on real
 // Postgres 17 with identity + entitlement + metering + EVERY subscription migration (whole-file applier):
@@ -504,7 +505,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-C8-PR PAYMENT
     const pref = ref();
     const rec = await applied('PAYMENT_RECORD', t, provisional(pref));
     const receipt = await receiptOf(rec);
-    const report = await new BillingFinanceReportService(prisma, h.billing).reconciliationReport({ tenant_id: t, as_of: T0 });
+    const report = await new BillingFinanceReportService(prisma, h.billing, testOrgDirectory(prisma)).reconciliationReport({ tenant_id: t, as_of: T0 });
     expect(report.unlinked_receipts.map((u) => [u.receipt_id, u.provisional_contract_ref])).toEqual([[receipt.id, pref]]);
     expect(report.counts.unlinked_receipts).toBe(1);
     expect(report.status).toBe('EXCEPTIONS');
@@ -518,7 +519,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-C8-PR PAYMENT
     expect((await receiptOf(rec)).corrected_at).toBeNull();
     expect(await refusal(create('PAYMENT_RECORD', t, { operation: 'CORRECT', corrects_receipt_id: receipt.id, correction: 'VOID', correction_reason: 'Deal lost' }))).toBe('REFUSED:PAYMENT_CORRECTION_TARGET_INVALID');
     await applied('PAYMENT_RECORD', t, { operation: 'CORRECT', corrects_receipt_id: receipt.id, correction: 'VOID', correction_reason: 'Deal lost; funds returned outside Aramo', no_contract_will_follow: true });
-    expect((await new BillingFinanceReportService(prisma, h.billing).reconciliationReport({ tenant_id: t, as_of: T0 })).unlinked_receipts).toEqual([]);
+    expect((await new BillingFinanceReportService(prisma, h.billing, testOrgDirectory(prisma)).reconciliationReport({ tenant_id: t, as_of: T0 })).unlinked_receipts).toEqual([]);
     await alerts.scan(new Date(T0.getTime() + 91 * 86_400_000));
     expect((await pg.query(`SELECT status FROM subscription."CommercialOperationalAlert" WHERE alert_type = 'PAYMENT_RECEIPT_UNLINKED' AND subject_id = $1`, [receipt.id])).rows[0].status).toBe('RESOLVED');
     // Neutralized: the ref can be provisioned again.
