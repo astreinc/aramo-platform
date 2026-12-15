@@ -17,7 +17,7 @@ import { SIGN_CUSTOM_ROLES_FEATURE, SignFeatureGate } from '../sign-feature.gate
 //      lists `sign.custom_roles` enabled — Professional and Enterprise (§1.21 / D-1). Read
 //      live; an unreadable subscription store fails closed.
 // The scope check (sign:member:manage) is the route's EsignSenderBoundary; the anti-escalation
-// rules are SignCustomRoleService's.
+// rules are SignCustomRoleService's (run by org-service behind the R-4 commands).
 
 // Injectable plan-entitlement read (tests bind a fake); production reads the subscription.
 export const SIGN_PLAN_FEATURE_READER = 'SIGN_PLAN_FEATURE_READER';

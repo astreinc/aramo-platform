@@ -1,10 +1,14 @@
 import { Global, Logger, Module } from '@nestjs/common';
-import { AramoError } from '@aramo/common';
+import { AramoError, ERROR_CODES } from '@aramo/common';
 import type { TenantDto } from '@aramo/identity-contracts';
 import {
+  ORG_IDENTITY_COMMANDS,
   ORG_IDENTITY_DIRECTORY,
   ORG_UUID_RE,
+  OrgIdentityCommandsHttpClient,
   OrgIdentityDirectoryHttpClient,
+  type OrgCommandRefusal,
+  type OrgIdentityCommands,
   type OrgIdentityDirectory,
   type OrgTenantV1,
 } from '@aramo/org-connections';
@@ -15,10 +19,24 @@ import {
 // @Global so the dynamic modules sign-service composes (SubscriptionModule.forRoot's billing adapters,
 // EsignModule.forRoot's sender directory and SMS consent facts) inject the same binding. A failed read is
 // 503 ORG_SERVICE_UNAVAILABLE (fail closed); a site that tolerated a failed identity read before
-// (`.catch(() => null)`, a try/catch) keeps tolerating it.
+// (`.catch(() => null)`, a try/catch) keeps tolerating it. R-4 — the same module binds the identity
+// commands (ORG_IDENTITY_COMMANDS) sign-service changes organization data through.
 
 export function signOrgDirectoryUnavailable(reason: string, requestId: string): AramoError {
   return new AramoError('ORG_SERVICE_UNAVAILABLE', 'The organization details could not be read. Try again in a moment.', 503, { requestId, details: { reason } });
+}
+
+type SignErrorCode = ConstructorParameters<typeof AramoError>[0];
+const KNOWN_CODES: ReadonlySet<string> = new Set<string>(ERROR_CODES);
+
+/**
+ * D-7(b) R-4 — org-service's refusal of a command (a 4xx with the error envelope: the validation, the
+ * anti-escalation, not-found and conflict answers the in-process service threw before) re-raised to the
+ * person unchanged: same code, status, message and details. An unknown code fails closed as unavailable.
+ */
+export function signOrgCommandRefused(refusal: OrgCommandRefusal, requestId: string): AramoError {
+  if (!KNOWN_CODES.has(refusal.code)) return signOrgDirectoryUnavailable('org_refusal_unknown_code', requestId);
+  return new AramoError(refusal.code as SignErrorCode, refusal.message, refusal.status, { requestId, details: refusal.details });
 }
 
 @Global()
@@ -33,8 +51,19 @@ export function signOrgDirectoryUnavailable(reason: string, requestId: string): 
           onFailure: (what, reason) => new Logger('OrgIdentityDirectory').warn(`organization ${what} failed (fail closed): ${reason}`),
         }),
     },
+    {
+      // D-7(b) R-4 — the identity commands (roles/replace, the Sign custom roles), signed as `sign`.
+      provide: ORG_IDENTITY_COMMANDS,
+      useFactory: (): OrgIdentityCommands =>
+        new OrgIdentityCommandsHttpClient({
+          caller: 'sign',
+          unavailable: signOrgDirectoryUnavailable,
+          refused: signOrgCommandRefused,
+          onFailure: (what, reason) => new Logger('OrgIdentityCommands').warn(`organization ${what} failed (fail closed): ${reason}`),
+        }),
+    },
   ],
-  exports: [ORG_IDENTITY_DIRECTORY],
+  exports: [ORG_IDENTITY_DIRECTORY, ORG_IDENTITY_COMMANDS],
 })
 export class SignOrgDirectoryModule {}
 

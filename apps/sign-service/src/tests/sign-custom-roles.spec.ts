@@ -24,7 +24,9 @@ const ROLE = '019000a0-0000-7000-8000-0000000000aa';
 const USER = '019000a0-0000-7000-8000-0000000000bb';
 const ADMIN = { tenant_id: T, sub: 'u-admin', scopes: [...ESIGN_ROLE_PERMISSIONS.sign_admin] };
 
-const VIEW = { id: ROLE, name: 'Desk', description: null, scope_keys: ['sign:envelope:read'], member_count: 0, created_at: new Date('2026-11-01T00:00:00Z'), updated_at: new Date('2026-11-01T00:00:00Z') };
+// D-7(b) R-4 — the controller calls org-service's sign-custom-roles commands (ORG_IDENTITY_COMMANDS);
+// `roles` below is that port's fake, answering the contract's V1 wire shapes.
+const VIEW = { id: ROLE, name: 'Desk', description: null, scope_keys: ['sign:envelope:read'], member_count: 0, created_at: '2026-11-01T00:00:00.000Z', updated_at: '2026-11-01T00:00:00.000Z' };
 
 function make(opts: { available?: boolean; kind?: string; inPlan?: boolean | 'throws'; noPlanReader?: boolean } = {}) {
   const features = new SignFeatureGate({ ...FEATURE_AVAILABILITY, [SIGN_CUSTOM_ROLES_FEATURE]: opts.available === false ? 'NOT_AVAILABLE' : 'AVAILABLE' });
@@ -37,13 +39,13 @@ function make(opts: { available?: boolean; kind?: string; inPlan?: boolean | 'th
   };
   const gate = new SignCustomRolesGate(features, senders as unknown as SenderContextService, opts.noPlanReader === true ? undefined : plans);
   const roles = {
-    list: vi.fn(async () => [VIEW]),
-    listMembers: vi.fn(async () => [{ user_id: USER, email: 'm@org.test', display_name: null, role_keys: ['sign_sender'], custom_role_ids: [] }]),
-    create: vi.fn(async () => VIEW),
-    update: vi.fn(async () => VIEW),
-    remove: vi.fn(async () => undefined),
-    assign: vi.fn(async () => ({ assigned: true })),
-    unassign: vi.fn(async () => ({ unassigned: true })),
+    signCustomRoles: vi.fn(async () => ({ tenant_id: T, roles: [VIEW] })),
+    signCustomRoleMembers: vi.fn(async () => ({ tenant_id: T, members: [{ user_id: USER, email: 'm@org.test', display_name: null, role_keys: ['sign_sender'], custom_role_ids: [] }] })),
+    createSignCustomRole: vi.fn(async () => ({ tenant_id: T, role: VIEW })),
+    updateSignCustomRole: vi.fn(async () => ({ tenant_id: T, role: VIEW })),
+    deleteSignCustomRole: vi.fn(async () => ({ tenant_id: T, deleted: true })),
+    assignSignCustomRole: vi.fn(async () => ({ tenant_id: T, assigned: true })),
+    unassignSignCustomRole: vi.fn(async () => ({ tenant_id: T, unassigned: true })),
   };
   const c = new SignCustomRolesController(roles as never, gate);
   return { c, roles, plans, senders };
@@ -80,7 +82,15 @@ describe('Sign custom roles — shipped dark', () => {
   it('with the production registry every route answers 403 ESIGN_FEATURE_NOT_AVAILABLE and touches nothing', async () => {
     const senders = { tenantOf: vi.fn() };
     const plans = { planFeatureEnabled: vi.fn(async () => true) };
-    const roles = { list: vi.fn(), listMembers: vi.fn(), create: vi.fn(), update: vi.fn(), remove: vi.fn(), assign: vi.fn(), unassign: vi.fn() };
+    const roles = {
+      signCustomRoles: vi.fn(),
+      signCustomRoleMembers: vi.fn(),
+      createSignCustomRole: vi.fn(),
+      updateSignCustomRole: vi.fn(),
+      deleteSignCustomRole: vi.fn(),
+      assignSignCustomRole: vi.fn(),
+      unassignSignCustomRole: vi.fn(),
+    };
     const c = new SignCustomRolesController(roles as never, new SignCustomRolesGate(new SignFeatureGate(), senders as never, plans));
     for (const r of everyRoute(c)) {
       const e = await refusal(r());
@@ -113,29 +123,38 @@ describe('Sign custom roles — gate (availability on)', () => {
     }
   });
 
-  it('entitled: the actor is the verified auth context (tenant, user, scopes) — never the body', async () => {
+  it('entitled: the actor is the verified auth context (tenant, user) — never the body; org-service resolves the scopes', async () => {
     const { c, roles, plans } = make();
     await c.create(ADMIN as never, RID, { name: 'Desk', description: 'd', scope_keys: ['sign:envelope:read'], tenant_id: 'other' } as never);
-    const actor = { tenant_id: T, user_id: 'u-admin', scopes: ADMIN.scopes, request_id: RID };
-    expect(roles.create).toHaveBeenCalledWith(actor, { name: 'Desk', description: 'd', scope_keys: ['sign:envelope:read'] });
+    const actor = { tenant_id: T, actor_user_id: 'u-admin', request_id: RID };
+    expect(roles.createSignCustomRole).toHaveBeenCalledWith({ ...actor, name: 'Desk', description: 'd', scope_keys: ['sign:envelope:read'] });
     expect(plans.planFeatureEnabled).toHaveBeenCalledWith(T, 'sign.custom_roles');
     await c.update(ADMIN as never, RID, ROLE, { scope_keys: ['sign:envelope:read'] });
-    expect(roles.update).toHaveBeenCalledWith(actor, ROLE, { name: undefined, description: undefined, scope_keys: ['sign:envelope:read'] });
+    expect(roles.updateSignCustomRole).toHaveBeenCalledWith({ ...actor, custom_role_id: ROLE, name: undefined, description: undefined, scope_keys: ['sign:envelope:read'] });
     await expect(c.remove(ADMIN as never, RID, ROLE)).resolves.toEqual({ deleted: true });
-    expect(roles.remove).toHaveBeenCalledWith(actor, ROLE);
+    expect(roles.deleteSignCustomRole).toHaveBeenCalledWith({ ...actor, custom_role_id: ROLE });
     await expect(c.assign(ADMIN as never, RID, ROLE, USER)).resolves.toEqual({ assigned: true });
-    expect(roles.assign).toHaveBeenCalledWith(actor, ROLE, USER);
+    expect(roles.assignSignCustomRole).toHaveBeenCalledWith({ ...actor, custom_role_id: ROLE, user_id: USER });
     await expect(c.unassign(ADMIN as never, RID, ROLE, USER)).resolves.toEqual({ unassigned: true });
-    expect(roles.unassign).toHaveBeenCalledWith(actor, ROLE, USER);
-    expect(roles.list).not.toHaveBeenCalledWith('other');
+    expect(roles.unassignSignCustomRole).toHaveBeenCalledWith({ ...actor, custom_role_id: ROLE, user_id: USER });
+    expect(roles.signCustomRoles).not.toHaveBeenCalledWith({ tenant_id: 'other' }, RID);
+  });
+
+  it('a refusal from org-service reaches the person unchanged (code, status, details)', async () => {
+    const { c, roles } = make();
+    roles.createSignCustomRole.mockRejectedValueOnce(
+      new AramoError('INSUFFICIENT_PERMISSIONS', 'You can only grant Sign permissions you hold yourself', 403, { requestId: RID, details: { reason: 'scope_exceeds_actor', scopes: ['sign:report:read'] } }),
+    );
+    const e = await refusal(c.create(ADMIN as never, RID, { name: 'X', scope_keys: ['sign:report:read'] }));
+    expect([e.code, e.statusCode, e.context.details]).toEqual(['INSUFFICIENT_PERMISSIONS', 403, { reason: 'scope_exceeds_actor', scopes: ['sign:report:read'] }]);
   });
 
   it('GET lists roles (wire dates) and every composable permission with grantable = held by the caller', async () => {
     const { c, roles } = make();
     const sender = { tenant_id: T, sub: 'u-s', scopes: [...ESIGN_ROLE_PERMISSIONS.sign_sender, ESIGN_SCOPE.MEMBER_MANAGE] };
     const out = await c.list(sender as never, RID);
-    expect(roles.list).toHaveBeenCalledWith(T);
-    expect(out.roles).toEqual([{ ...VIEW, created_at: '2026-11-01T00:00:00.000Z', updated_at: '2026-11-01T00:00:00.000Z' }]);
+    expect(roles.signCustomRoles).toHaveBeenCalledWith({ tenant_id: T }, RID);
+    expect(out.roles).toEqual([VIEW]);
     expect(out.permissions.map((p) => p.key)).toEqual([...SIGN_CUSTOM_ROLE_COMPOSABLE_SCOPES]);
     expect(out.permissions.filter((p) => p.grantable).map((p) => p.key).sort()).toEqual([...sender.scopes].sort());
     expect(out.permissions.some((p) => p.key === ESIGN_SCOPE.BILLING_MANAGE)).toBe(false);

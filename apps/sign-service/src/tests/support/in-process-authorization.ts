@@ -1,4 +1,9 @@
-import { withInProcessEffectiveAuthorization, withInProcessOrgIdentityDirectory, type InProcessAuthorizationOverridable } from '@aramo/identity';
+import {
+  withInProcessEffectiveAuthorization,
+  withInProcessOrgIdentityCommands,
+  withInProcessOrgIdentityDirectory,
+  type InProcessAuthorizationOverridable,
+} from '@aramo/identity';
 
 import { SIGN_CURRENT_AUTHORIZATION } from '../../app/integrations/user-grant-token.service.js';
 
@@ -10,6 +15,12 @@ import { SIGN_CURRENT_AUTHORIZATION } from '../../app/integrations/user-grant-to
 //
 // D-7(b) S2 (R-3) — and ORG_IDENTITY_DIRECTORY (users, tenants, memberships, roster, seats) with the
 // in-process owner reads org-service answers the read contracts from (OrgIdentityReadsService).
+//
+// D-7(b) S3a (R-4) — and ORG_IDENTITY_COMMANDS (roles/replace, the Sign custom roles) with the in-process
+// owner commands org-service's command controllers call (OrgIdentityCommandsService), as caller `sign`.
 export function withSignInProcessAuthorization<B extends InProcessAuthorizationOverridable<B>>(builder: B): B {
-  return withInProcessOrgIdentityDirectory(withInProcessEffectiveAuthorization(builder, { portalScopes: [], scopeCacheTtlSeconds: 300 }, [SIGN_CURRENT_AUTHORIZATION]));
+  return withInProcessOrgIdentityCommands(
+    withInProcessOrgIdentityDirectory(withInProcessEffectiveAuthorization(builder, { portalScopes: [], scopeCacheTtlSeconds: 300 }, [SIGN_CURRENT_AUTHORIZATION])),
+    'sign',
+  );
 }

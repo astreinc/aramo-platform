@@ -1,6 +1,12 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { IdentityService } from '@aramo/identity';
-import { ORG_IDENTITY_DIRECTORY, type OrgIdentityDirectory } from '@aramo/org-connections';
+import {
+  ORG_IDENTITY_COMMANDS,
+  ORG_IDENTITY_DIRECTORY,
+  OrgCommandRefusedError,
+  type OrgIdentityCommands,
+  type OrgIdentityDirectory,
+} from '@aramo/org-connections';
+import { AramoError } from '@aramo/common';
 
 // Aramo Sign launch — governed subscribing-owner activation (Final Implementation
 // Authorization: provisioning integrity + commercial authority).
@@ -29,9 +35,11 @@ export class EsignOwnerActivationService {
 
   constructor(
     // D-7(b) R-3 — the membership, the user and the role keys come from org-service's read contracts.
-    // The role write below stays in-process until the S3 roles/replace command (R-4).
+    // R-4 — the role write is org-service's roles/replace command (caller sign: may add tenant_owner to a
+    // holder of tenant_owner/tenant_admin, system owner authority; org bumps the authorization version and
+    // records the audit rows).
     @Inject(ORG_IDENTITY_DIRECTORY) private readonly org: OrgIdentityDirectory,
-    private readonly identity: IdentityService,
+    @Inject(ORG_IDENTITY_COMMANDS) private readonly commands: OrgIdentityCommands,
   ) {}
 
   async activate(tenant_id: string, user_id: string, request_id: string): Promise<OwnerActivationOutcome> {
@@ -44,24 +52,26 @@ export class EsignOwnerActivationService {
       if (keys.includes(SUBSCRIBING_OWNER_ROLE)) return 'ALREADY';
       if (!keys.some((k) => ORGANIZATION_AUTHORITY_ROLES.has(k))) return 'NOT_ORG_AUTHORITY';
       const role_keys = [...keys, SUBSCRIBING_OWNER_ROLE];
-      const role_ids = await this.identity.resolveRoleIdsByKeys(role_keys);
-      // replaceMembershipRoles runs the Sign-partition assignability gate (tenant
-      // must hold `sign`) and bumps the principal's authz_version.
-      // ROLES-1 PR-1/PR-2 (§4.2) — the grant of tenant_owner is a system act (the
-      // provider-verified subscription), so it carries the 'system' owner authority.
-      await this.identity.replaceMembershipRoles({
-        membership_id: membership.membership_id,
-        tenant_id,
-        role_keys,
-        role_ids,
-        request_id,
-        owner_role_authority: 'system',
-      });
+      // org-service runs the Sign-partition assignability gate (tenant must hold `sign`) and bumps the
+      // principal's authz_version. ROLES-1 PR-1/PR-2 (§4.2) — the grant of tenant_owner is a system act
+      // (the provider-verified subscription): actor system, the caller policy's 'system' owner authority.
+      const r = await this.commands.replaceRoles({ tenant_id, user_id, role_keys, actor: { actor_type: 'system', actor_id: null }, request_id });
+      if (!r.changed) return 'ALREADY';
       this.log.log(`granted ${SUBSCRIBING_OWNER_ROLE} to the subscribing owner (tenant ${tenant_id})`);
       return 'GRANTED';
     } catch (err) {
+      // A refusal on a state that moved between the read and the command (the membership went, the roles changed).
+      const reason = refusalReason(err);
+      if (reason === 'membership_not_found') return 'NOT_MEMBER';
+      if (reason === 'role_change_precondition_failed') return 'NOT_ORG_AUTHORITY';
       this.log.error(`subscribing-owner activation failed (tenant ${tenant_id}): ${(err as Error).message}`);
       return 'FAILED';
     }
   }
+}
+
+function refusalReason(err: unknown): unknown {
+  if (err instanceof OrgCommandRefusedError) return err.refusal.details['reason'];
+  if (err instanceof AramoError) return (err.context.details as Record<string, unknown> | undefined)?.['reason'];
+  return undefined;
 }

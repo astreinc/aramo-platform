@@ -117,3 +117,13 @@ describe('D-7(b) S2 — SMS consent (users/by-email, DV-4 accepted and narrowed 
     expect(repo.consentOf).not.toHaveBeenCalled();
   });
 });
+
+describe('D-7(b) R-4 — sign-service re-raises org-service command refusals unchanged', () => {
+  it('a known code keeps its code, status, message and details; an unknown code fails closed as unavailable', async () => {
+    const { signOrgCommandRefused } = await import('../app/org-directory/sign-org-directory.js');
+    const e = signOrgCommandRefused({ status: 409, code: 'SIGN_CUSTOM_ROLE_CONFLICT', message: 'In use', details: { reason: 'custom_role_in_use' } }, 'r-1');
+    expect([e.code, e.statusCode, e.message, e.context]).toEqual(['SIGN_CUSTOM_ROLE_CONFLICT', 409, 'In use', { requestId: 'r-1', details: { reason: 'custom_role_in_use' } }]);
+    const u = signOrgCommandRefused({ status: 400, code: 'NOT_A_REAL_CODE', message: 'x', details: {} }, 'r-2');
+    expect([u.code, u.statusCode, u.context.details]).toEqual(['ORG_SERVICE_UNAVAILABLE', 503, { reason: 'org_refusal_unknown_code' }]);
+  });
+});

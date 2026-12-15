@@ -3,6 +3,7 @@ import { createHmac } from 'node:crypto';
 import { AramoError } from '@aramo/common';
 import type { AuthContextType } from '@aramo/auth';
 import type { IdentityRepository, IdentityService } from '@aramo/identity';
+import { OrgCommandRefusedError } from '@aramo/org-connections';
 import { BillingProviderUnavailableError, BillingRefusedError, StripeBillingProvider, type SubscriptionLifecycleService } from '@aramo/subscription';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -212,34 +213,39 @@ describe('EsignBillingController', () => {
 });
 
 describe('EsignOwnerActivationService', () => {
-  const build = (o: { member?: boolean; active?: boolean; userActive?: boolean; keys?: string[]; fail?: boolean }) => {
+  // D-7(b) R-4 — the reads are org-service's read contracts (orgDirectoryFrom over the legacy fakes); the
+  // role write is org-service's roles/replace command (ORG_IDENTITY_COMMANDS, the `commands` fake here).
+  const build = (o: { member?: boolean; active?: boolean; userActive?: boolean; keys?: string[]; fail?: boolean; refuse?: string }) => {
     const repo = {
       findMembership: vi.fn(async () => (o.member === false ? null : { id: 'm-1', is_active: o.active !== false })),
       findUserById: vi.fn(async () => ({ id: 'u', is_active: o.userActive !== false })),
     } as unknown as IdentityRepository;
     const identity = {
       findRoleKeysForMembership: vi.fn(async () => o.keys ?? ['tenant_admin']),
-      resolveRoleIdsByKeys: vi.fn(async (k: string[]) => k.map((x) => `id-${x}`)),
-      replaceMembershipRoles: vi.fn(async () => {
-        if (o.fail) throw new Error('esign_role_not_entitled');
-        return { added_role_ids: [], removed_role_ids: [] };
-      }),
     } as unknown as IdentityService;
-    return { svc: new EsignOwnerActivationService(orgDirectoryFrom(undefined, [repo, identity]) as never, identity), identity };
+    const commands = {
+      replaceRoles: vi.fn(async (req: { tenant_id: string; user_id: string; role_keys: string[] }) => {
+        if (o.fail) throw new Error('esign_role_not_entitled');
+        if (o.refuse !== undefined) {
+          throw new OrgCommandRefusedError({ status: o.refuse === 'membership_not_found' ? 404 : 403, code: 'X', message: 'refused', details: { reason: o.refuse } }, 'r');
+        }
+        return { tenant_id: req.tenant_id, user_id: req.user_id, membership_id: 'm-1', before_role_keys: o.keys ?? ['tenant_admin'], role_keys: req.role_keys, changed: true };
+      }),
+    };
+    return { svc: new EsignOwnerActivationService(orgDirectoryFrom(undefined, [repo, identity]) as never, commands as never), commands };
   };
 
   // ROLES-1 PR-2 (§3.4; Conforming Amendment 9) — the subscribing owner is the tenant's
   // tenant_owner; no product-level owner role (sign_owner) is granted any more.
-  it('the subscribing owner is tenant_owner: a tenant_admin member receives it (system authority), keeping their other roles', async () => {
-    const { svc, identity } = build({ keys: ['tenant_admin'] });
+  it('the subscribing owner is tenant_owner: a tenant_admin member receives it (system actor), keeping their other roles', async () => {
+    const { svc, commands } = build({ keys: ['tenant_admin'] });
     expect(await svc.activate('t', 'u', 'r')).toBe('GRANTED');
-    expect(identity.replaceMembershipRoles).toHaveBeenCalledWith({
-      membership_id: 'm-1',
+    expect(commands.replaceRoles).toHaveBeenCalledWith({
       tenant_id: 't',
+      user_id: 'u',
       role_keys: ['tenant_admin', 'tenant_owner'],
-      role_ids: ['id-tenant_admin', 'id-tenant_owner'],
+      actor: { actor_type: 'system', actor_id: null },
       request_id: 'r',
-      owner_role_authority: 'system',
     });
   });
 
@@ -254,6 +260,12 @@ describe('EsignOwnerActivationService', () => {
     expect(await build({ active: false }).svc.activate('t', 'u', 'r')).toBe('NOT_MEMBER');
     expect(await build({ userActive: false }).svc.activate('t', 'u', 'r')).toBe('NOT_MEMBER');
     expect(await build({ fail: true }).svc.activate('t', 'u', 'r')).toBe('FAILED');
+  });
+
+  it("maps org-service's refusals on a state that moved after the read", async () => {
+    expect(await build({ refuse: 'membership_not_found' }).svc.activate('t', 'u', 'r')).toBe('NOT_MEMBER');
+    expect(await build({ refuse: 'role_change_precondition_failed' }).svc.activate('t', 'u', 'r')).toBe('NOT_ORG_AUTHORITY');
+    expect(await build({ refuse: 'role_change_not_allowed' }).svc.activate('t', 'u', 'r')).toBe('FAILED');
   });
 });
 
