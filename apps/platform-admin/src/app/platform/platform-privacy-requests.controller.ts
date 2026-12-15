@@ -4,28 +4,30 @@ import { AuthContext, JwtAuthGuard, type AuthContextType } from '@aramo/auth';
 import { RequireScopes, RolesGuard } from '@aramo/authorization';
 import {
   IDENTITY_DEPENDENCY_CODES,
-  IdentityDependencyInspector,
-  PrivacyRequestService,
-  PrivacySubjectService,
+  assembleIdentityDependencyReport,
   isRetiredEmailTombstone,
-  type PrivacyActor,
-  type AtsDocumentLegalHoldReader,
   type IdentityDependencyReport,
-  type PrivacyRequestRecord,
 } from '@aramo/identity';
 import {
+  IDENTITY_RETIREMENT_PORT,
   PRIVACY_CHANNELS,
   isPrivacyRequestStatus,
   isPrivacyRequestType,
   isPrivacySubjectKind,
   normalizePrivacyReference,
   privacyDeletionExecutionEnabled,
-  privacyEmailKeyAvailable,
+  type IdentityRetirementPort,
   type PrivacyChannel,
 } from '@aramo/identity-contracts';
+import {
+  ORG_PRIVACY_REQUESTS,
+  orgPrivacyRequestView,
+  type OrgPrivacyActorV1,
+  type OrgPrivacyRequests,
+  type OrgPrivacyRequestV1,
+} from '@aramo/org-connections';
 import { SignPrivacyRepository } from '@aramo/sign';
 
-import { ATS_DOCUMENT_LEGAL_HOLD_READER } from './ats-document-legal-hold.client.js';
 import { AssignPrivacyRequestDto, PrivacyNoteDto, RecordPrivacyRequestDto, ReferPrivacyRequestDto } from './dto/privacy-request.request.dto.js';
 
 // Aramo-Sign-Mobile-Amendment-M-A7 §3.1 — the Aramo privacy team's queue (operator
@@ -56,6 +58,13 @@ import { AssignPrivacyRequestDto, PrivacyNoteDto, RecordPrivacyRequestDto, Refer
 // EXPORT / CORRECTION complete from DATA_INVENTORY or REFERRED_TO_ORGANIZATION; OD-4
 // failing attempts + return to queue; OD-8 the contact email only through an audited
 // reveal; §1.1 refer only to the subject's own organization.
+//
+// D-7(b) D-8 + PO ruling H1 — the privacy-request records and the privacy subject are org-service's:
+// every read and write of them is one signed org-service privacy command (ORG_PRIVACY_REQUESTS, caller
+// platform, OPERATOR actor; @aramo/org-connections privacy-requests-contract). The console's own rules
+// (OD-1, OD-2, OD-6, the execute preconditions) stay here; the contact email comes only through the
+// audited reveal (privacy-requests/contact, platform only). The preview assembles the dependency report
+// by the ONE rule from org-service's part, this console's Cognito pool lookup (e) and the Sign counts (g).
 
 export const PRIVACY_QUEUE_DEFAULT_LIMIT = 200;
 export const PRIVACY_QUEUE_MAX_LIMIT = 500;
@@ -81,19 +90,16 @@ function assertPlatform(auth: AuthContextType, requestId: string): void {
   }
 }
 
-const operator = (auth: AuthContextType): PrivacyActor => ({ actor_type: 'OPERATOR', actor_id: auth.sub });
+const operator = (auth: AuthContextType): OrgPrivacyActorV1 => ({ actor_type: 'OPERATOR', actor_id: auth.sub });
 
 @Controller('platform/privacy-requests')
 @UseGuards(JwtAuthGuard, RolesGuard)
 export class PlatformPrivacyRequestsController {
   constructor(
-    private readonly requests: PrivacyRequestService,
-    private readonly subjects: PrivacySubjectService,
+    @Inject(ORG_PRIVACY_REQUESTS) private readonly org: OrgPrivacyRequests,
     private readonly sign: SignPrivacyRepository,
-    private readonly inspector: IdentityDependencyInspector,
-    // Documents Amendment A3-5 (LOCKED) — the ATS privacy read API client: the inspector's ATS document
-    // legal-hold count comes only through it (platform-admin reads no ATS or documents table).
-    @Inject(ATS_DOCUMENT_LEGAL_HOLD_READER) private readonly atsLegalHolds: AtsDocumentLegalHoldReader,
+    // M-A8 §3.2 (e) — the Cognito pool lookup of the preview (the identity-owned retirement port).
+    @Inject(IDENTITY_RETIREMENT_PORT) private readonly pool: IdentityRetirementPort,
   ) {}
 
   @Get()
@@ -130,7 +136,9 @@ export class PlatformPrivacyRequestsController {
       if (normalized === null) return { items: [], execution_enabled: privacyDeletionExecutionEnabled() };
       ref = normalized;
     }
-    const rows = await this.requests.listQueue({
+    const { items: rows } = await this.org.list({
+      request_id: requestId,
+      by: 'queue',
       ...(status !== undefined ? { status } : {}),
       ...(request_type !== undefined ? { request_type } : {}),
       ...(channel !== undefined ? { channel: channel as PrivacyChannel } : {}),
@@ -142,8 +150,9 @@ export class PlatformPrivacyRequestsController {
       include_closed: include_closed === 'true' || ref !== undefined,
       limit: take,
     });
-    const attempts = await this.requests.executionAttempts(rows.filter((r) => r.status === 'EXECUTING').map((r) => r.id));
-    return { items: rows.map((r) => ({ ...this.summary(r), failing: attempts.get(r.id)?.attempts ?? 0 })), execution_enabled: privacyDeletionExecutionEnabled() };
+    const executing = rows.filter((r) => r.status === 'EXECUTING').map((r) => r.id);
+    const attempts = new Map(executing.length === 0 ? [] : (await this.org.executionAttempts({ request_id: requestId, ids: executing })).items.map((i) => [i.id, i.attempts] as const));
+    return { items: rows.map((r) => ({ ...this.summary(r), failing: attempts.get(r.id) ?? 0 })), execution_enabled: privacyDeletionExecutionEnabled() };
   }
 
   @Get(':id')
@@ -154,9 +163,9 @@ export class PlatformPrivacyRequestsController {
     // OD-8 — the contact email is never part of the detail; see reveal-contact.
     return {
       ...this.summary(r),
-      contact_present: r.contact_email_ciphertext !== null,
-      attempts: await this.attemptsOf(r),
-      events: await this.requests.events(id),
+      contact_present: r.contact_present,
+      attempts: await this.attemptsOf(r, requestId),
+      events: (await this.org.events({ request_id: requestId, id })).events,
       execution_enabled: privacyDeletionExecutionEnabled(),
     };
   }
@@ -168,8 +177,8 @@ export class PlatformPrivacyRequestsController {
   async revealContact(@Param('id', new ParseUUIDPipe()) id: string, @AuthContext() auth: AuthContextType, @RequestId() requestId: string): Promise<{ contact_email: string | null }> {
     assertPlatform(auth, requestId);
     const r = await this.must(id, requestId);
-    const contact_email = this.requests.contactEmail(r);
-    await this.requests.recordEvent(id, 'CONTACT_REVEALED', operator(auth), { revealed: contact_email !== null });
+    const { contact_email } = await this.org.contact({ request_id: requestId, id: r.id });
+    await this.org.recordEvent({ request_id: requestId, id, event_type: 'CONTACT_REVEALED', actor: operator(auth), payload: { revealed: contact_email !== null } });
     return { contact_email };
   }
 
@@ -180,7 +189,7 @@ export class PlatformPrivacyRequestsController {
   async note(@Param('id', new ParseUUIDPipe()) id: string, @Body() body: PrivacyNoteDto, @AuthContext() auth: AuthContextType, @RequestId() requestId: string) {
     assertPlatform(auth, requestId);
     await this.must(id, requestId);
-    await this.requests.recordEvent(id, 'NOTE', operator(auth), { note: body.note });
+    await this.org.recordEvent({ request_id: requestId, id, event_type: 'NOTE', actor: operator(auth), payload: { note: body.note } });
     return this.summary(await this.must(id, requestId));
   }
 
@@ -193,7 +202,7 @@ export class PlatformPrivacyRequestsController {
     const execution_enabled = privacyDeletionExecutionEnabled();
     const reasons: string[] = [];
     if (r.request_type !== 'DELETION') reasons.push('not_a_deletion');
-    const ctx = r.subject_user_id === null || r.subject_tenant_id === null ? null : await this.subjects.context(r.subject_user_id, r.subject_tenant_id);
+    const ctx = r.subject_user_id === null || r.subject_tenant_id === null ? null : (await this.org.subject({ request_id: requestId, user_id: r.subject_user_id, tenant_id: r.subject_tenant_id })).subject;
     if (r.subject_user_id === null || r.subject_tenant_id === null) reasons.push('no_account_subject');
     else if (ctx === null) reasons.push('subject_mismatch');
     else if (ctx.legal_hold) reasons.push('legal_hold');
@@ -201,10 +210,9 @@ export class PlatformPrivacyRequestsController {
     if (!(ctx.tenant_kind === 'PERSONAL' && ctx.role_keys.includes('tenant_owner'))) return { path: 'member', reasons, dependencies: [], unknown_sources: [], execution_enabled };
     let report: IdentityDependencyReport;
     try {
-      // The preview applies the rules execution applies: sign-service executes with the 'sign' scope, so
-      // the ATS document check is not part of it (F-P4-1). The ATS privacy read API client goes with
-      // every inspection (the 'platform' scope requires it; the 'sign' scope never calls it) (A3-5).
-      report = await this.inspector.inspect(ctx.user_id, ctx.tenant_id, { scope: 'sign', ats_document_legal_holds: this.atsLegalHolds });
+      // The preview applies the rules execution applies: sign-service executes with the Sign scope, so
+      // the ATS document check is not part of it (F-P4-1; document_artifacts 0).
+      report = await this.inspect(ctx.user_id, ctx.tenant_id, ctx.email, requestId);
     } catch {
       // A source that cannot be read is reported, never fails the preview; the path shown
       // is the one that deletes the most.
@@ -226,8 +234,8 @@ export class PlatformPrivacyRequestsController {
   @RequireScopes('platform:tenant:lifecycle:manage')
   async returnToQueue(@Param('id', new ParseUUIDPipe()) id: string, @Body() body: PrivacyNoteDto, @AuthContext() auth: AuthContextType, @RequestId() requestId: string) {
     assertPlatform(auth, requestId);
-    const moved = await this.requests.transition(id, 'DATA_INVENTORY', operator(auth), { requestId, from: ['EXECUTING'], payload: { returned_because: 'RETURNED_TO_QUEUE', note: body.note } });
-    await this.requests.recordEvent(id, 'RETURNED_TO_QUEUE', operator(auth), { note: body.note });
+    const moved = await this.org.transition({ request_id: requestId, id, to: 'DATA_INVENTORY', actor: operator(auth), from: ['EXECUTING'], payload: { returned_because: 'RETURNED_TO_QUEUE', note: body.note } });
+    await this.org.recordEvent({ request_id: requestId, id, event_type: 'RETURNED_TO_QUEUE', actor: operator(auth), payload: { note: body.note } });
     return this.summary(moved);
   }
 
@@ -236,8 +244,9 @@ export class PlatformPrivacyRequestsController {
   @RequireScopes('platform:tenant:lifecycle:manage')
   async record(@Body() body: RecordPrivacyRequestDto, @AuthContext() auth: AuthContextType, @RequestId() requestId: string) {
     assertPlatform(auth, requestId);
-    if (!privacyEmailKeyAvailable()) throw new AramoError('ESIGN_SEND_UNAVAILABLE', 'PRIVACY_REQUEST_EMAIL_KEY is not configured', 503, { requestId, details: { reason: 'privacy_requests_unavailable' } });
-    const r = await this.requests.create({
+    if (!(await this.org.availability(requestId)).email_key) throw new AramoError('ESIGN_SEND_UNAVAILABLE', 'PRIVACY_REQUEST_EMAIL_KEY is not configured', 503, { requestId, details: { reason: 'privacy_requests_unavailable' } });
+    const r = await this.org.create({
+      request_id: requestId,
       product: 'SIGN',
       request_type: body.request_type,
       subject_kind: body.subject_kind,
@@ -246,7 +255,7 @@ export class PlatformPrivacyRequestsController {
       actor: operator(auth),
       payload: { verification_note: body.verification_note },
     });
-    return this.summary(await this.requests.assign(r.id, auth.sub, operator(auth), requestId));
+    return this.summary(await this.org.assign({ request_id: requestId, id: r.id, operator_id: auth.sub, actor: operator(auth) }));
   }
 
   @Post(':id/assign')
@@ -254,7 +263,7 @@ export class PlatformPrivacyRequestsController {
   @RequireScopes('platform:tenant:lifecycle:manage')
   async assign(@Param('id', new ParseUUIDPipe()) id: string, @Body() body: AssignPrivacyRequestDto, @AuthContext() auth: AuthContextType, @RequestId() requestId: string) {
     assertPlatform(auth, requestId);
-    return this.summary(await this.requests.assign(id, body.operator_id ?? auth.sub, operator(auth), requestId));
+    return this.summary(await this.org.assign({ request_id: requestId, id, operator_id: body.operator_id ?? auth.sub, actor: operator(auth) }));
   }
 
   @Post(':id/validate')
@@ -262,7 +271,7 @@ export class PlatformPrivacyRequestsController {
   @RequireScopes('platform:tenant:lifecycle:manage')
   async validate(@Param('id', new ParseUUIDPipe()) id: string, @Body() body: PrivacyNoteDto, @AuthContext() auth: AuthContextType, @RequestId() requestId: string) {
     assertPlatform(auth, requestId);
-    return this.summary(await this.requests.transition(id, 'IDENTITY_VALIDATED', operator(auth), { requestId, payload: { method: 'operator_verified', note: body.note } }));
+    return this.summary(await this.org.transition({ request_id: requestId, id, to: 'IDENTITY_VALIDATED', actor: operator(auth), payload: { method: 'operator_verified', note: body.note } }));
   }
 
   @Post(':id/inventory')
@@ -271,13 +280,16 @@ export class PlatformPrivacyRequestsController {
   async inventory(@Param('id', new ParseUUIDPipe()) id: string, @AuthContext() auth: AuthContextType, @RequestId() requestId: string) {
     assertPlatform(auth, requestId);
     const r = await this.must(id, requestId);
-    const email = this.requests.contactEmail(r);
-    const account = email === null ? null : await this.subjects.findAccountByEmail(email);
-    const ctx = account === null ? null : await this.subjects.context(account.user_id, account.tenant_id);
+    // The contact email is read for the inventory only (never returned; the reveal is the audited path).
+    const { contact_email: email } = await this.org.contact({ request_id: requestId, id: r.id });
+    const ctx = email === null ? null : (await this.org.subject({ request_id: requestId, email })).subject;
     const counts = await this.sign.inventory({ subject: ctx === null ? null : { tenant_id: ctx.tenant_id, user_id: ctx.user_id }, email });
     return this.summary(
-      await this.requests.transition(id, 'DATA_INVENTORY', operator(auth), {
-        requestId,
+      await this.org.transition({
+        request_id: requestId,
+        id,
+        to: 'DATA_INVENTORY',
+        actor: operator(auth),
         from: ['IDENTITY_VALIDATED'],
         patch: { subject_user_id: ctx?.user_id ?? null, subject_tenant_id: ctx?.tenant_id ?? null, inventory: { ...counts, account_found: ctx !== null, legal_hold: ctx?.legal_hold ?? false } },
       }),
@@ -294,7 +306,7 @@ export class PlatformPrivacyRequestsController {
     if (org === null) throw bad(requestId, 'Name the organization to refer to', 'organization_required');
     // §1.1 / OD-6 — one referral, to the subject's own organization only.
     if (org !== r.subject_tenant_id) throw conflict(requestId, 'A request is referred only to the subject’s own organization', 'privacy_referral_tenant_mismatch');
-    return this.summary(await this.requests.transition(id, 'REFERRED_TO_ORGANIZATION', operator(auth), { requestId, patch: { referred_tenant_id: org }, payload: { note: body.note, aramo_fallback: true } }));
+    return this.summary(await this.org.transition({ request_id: requestId, id, to: 'REFERRED_TO_ORGANIZATION', actor: operator(auth), patch: { referred_tenant_id: org }, payload: { note: body.note, aramo_fallback: true } }));
   }
 
   @Post(':id/execute')
@@ -306,10 +318,10 @@ export class PlatformPrivacyRequestsController {
     if (r.request_type !== 'DELETION') throw conflict(requestId, 'Only a deletion is executed automatically; record the outcome with complete', 'privacy_not_executable');
     if (!privacyDeletionExecutionEnabled()) throw conflict(requestId, 'Deletion execution is not enabled (SIGN_PRIVACY_DELETION_EXECUTION_ENABLED)', 'privacy_execution_disabled');
     if (r.subject_user_id === null || r.subject_tenant_id === null) throw conflict(requestId, 'No Aramo Sign account was found for this request', 'privacy_no_account_subject');
-    const ctx = await this.subjects.context(r.subject_user_id, r.subject_tenant_id);
+    const ctx = (await this.org.subject({ request_id: requestId, user_id: r.subject_user_id, tenant_id: r.subject_tenant_id })).subject;
     if (ctx === null) throw conflict(requestId, 'The subject no longer belongs to the inventoried organization', 'privacy_subject_mismatch');
     if (ctx.legal_hold) throw conflict(requestId, 'The organization is under legal hold; nothing can be deleted', 'privacy_legal_hold');
-    return this.summary(await this.requests.transition(id, 'EXECUTING', operator(auth), { requestId, from: ['DATA_INVENTORY', 'REFERRED_TO_ORGANIZATION'], payload: { note: body.note, authorized_by: 'operator' } }));
+    return this.summary(await this.org.transition({ request_id: requestId, id, to: 'EXECUTING', actor: operator(auth), from: ['DATA_INVENTORY', 'REFERRED_TO_ORGANIZATION'], payload: { note: body.note, authorized_by: 'operator' } }));
   }
 
   @Post(':id/complete')
@@ -323,8 +335,11 @@ export class PlatformPrivacyRequestsController {
     if (r.request_type === 'DELETION') throw conflict(requestId, 'A deletion completes only by execution; execute or deny it', 'privacy_deletion_completes_by_execution');
     // OD-2 — the operator-handled outcome of ACCESS / EXPORT / CORRECTION.
     return this.summary(
-      await this.requests.transition(id, 'COMPLETED', operator(auth), {
-        requestId,
+      await this.org.transition({
+        request_id: requestId,
+        id,
+        to: 'COMPLETED',
+        actor: operator(auth),
         from: ['DATA_INVENTORY', 'REFERRED_TO_ORGANIZATION'],
         patch: { outcome_code: 'operator_completed', outcome_text: body.note },
         payload: { note: body.note },
@@ -337,7 +352,7 @@ export class PlatformPrivacyRequestsController {
   @RequireScopes('platform:tenant:lifecycle:manage')
   async deny(@Param('id', new ParseUUIDPipe()) id: string, @Body() body: PrivacyNoteDto, @AuthContext() auth: AuthContextType, @RequestId() requestId: string) {
     assertPlatform(auth, requestId);
-    return this.summary(await this.requests.transition(id, 'DENIED_WITH_REASON', operator(auth), { requestId, patch: { outcome_code: 'denied', outcome_text: body.note }, payload: { reason: body.note } }));
+    return this.summary(await this.org.transition({ request_id: requestId, id, to: 'DENIED_WITH_REASON', actor: operator(auth), patch: { outcome_code: 'denied', outcome_text: body.note }, payload: { reason: body.note } }));
   }
 
   @Post(':id/cancel')
@@ -345,30 +360,47 @@ export class PlatformPrivacyRequestsController {
   @RequireScopes('platform:tenant:lifecycle:manage')
   async cancel(@Param('id', new ParseUUIDPipe()) id: string, @Body() body: PrivacyNoteDto, @AuthContext() auth: AuthContextType, @RequestId() requestId: string) {
     assertPlatform(auth, requestId);
-    return this.summary(await this.requests.transition(id, 'CANCELLED', operator(auth), { requestId, patch: { outcome_code: 'cancelled', outcome_text: body.note }, payload: { reason: body.note } }));
+    return this.summary(await this.org.transition({ request_id: requestId, id, to: 'CANCELLED', actor: operator(auth), patch: { outcome_code: 'cancelled', outcome_text: body.note }, payload: { reason: body.note } }));
   }
 
-  private async attemptsOf(r: PrivacyRequestRecord): Promise<number> {
+  private async attemptsOf(r: OrgPrivacyRequestV1, requestId: string): Promise<number> {
     if (r.status !== 'EXECUTING') return 0;
-    return (await this.requests.executionAttempts([r.id])).get(r.id)?.attempts ?? 0;
+    return (await this.org.executionAttempts({ request_id: requestId, ids: [r.id] })).items.find((i) => i.id === r.id)?.attempts ?? 0;
   }
 
-  private async must(id: string, requestId: string): Promise<PrivacyRequestRecord> {
-    const r = await this.requests.findById(id);
+  /** M-A8 §3.2 by the ONE rule: org-service's part, this console's Cognito pool lookup (e), the Sign counts (g). */
+  private async inspect(user_id: string, tenant_id: string, email: string, requestId: string): Promise<IdentityDependencyReport> {
+    const org = await this.org.dependencies({ request_id: requestId, user_id, tenant_id });
+    const normalized = email.trim().toLowerCase();
+    return assembleIdentityDependencyReport({
+      a_other_products: org.a_other_products,
+      b_other_memberships: org.b_other_memberships,
+      c_shared_identity_users: org.c_shared_identity_users,
+      d_platform_roles: org.d_platform_roles,
+      tenant_legal_hold: org.tenant_legal_hold,
+      cognito_sub: org.cognito_sub,
+      pool: await this.pool.lookup({ cognito_sub: org.cognito_sub, email: normalized }),
+      document_artifacts: 0,
+      g_preserved: await this.sign.preservedCounts({ tenant_id, user_id, email: normalized }),
+    });
+  }
+
+  private async must(id: string, requestId: string): Promise<OrgPrivacyRequestV1> {
+    const r = (await this.org.find({ request_id: requestId, id })).request;
     if (r === null) throw new AramoError('NOT_FOUND', 'Privacy request not found', 404, { requestId, details: { reason: 'privacy_request_not_found' } });
     return r;
   }
 
-  private summary(r: PrivacyRequestRecord) {
+  private summary(r: OrgPrivacyRequestV1) {
     return {
       id: r.id,
-      ...this.requests.view(r),
+      ...orgPrivacyRequestView(r),
       product: r.product,
       subject_user_id: r.subject_user_id,
       subject_tenant_id: r.subject_tenant_id,
       referred_tenant_id: r.referred_tenant_id,
       assigned_operator_id: r.assigned_operator_id,
-      overdue: r.completed_at === null && r.due_at.getTime() < Date.now(),
+      overdue: r.completed_at === null && Date.parse(r.due_at) < Date.now(),
       inventory: r.inventory,
       completion_evidence: r.completion_evidence,
     };
