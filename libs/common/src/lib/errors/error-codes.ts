@@ -1144,6 +1144,11 @@ export const ERROR_CODES = [
   // sign-in provider read) are unreachable, not configured or answered malformed; the caller fails closed.
   // HTTP 503. details.reason = not_configured | auth_unreachable | auth_malformed | timeout | status_<n>.
   'AUTH_SERVICE_UNAVAILABLE',
+  // Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-5 (S4b) — sign-service's Personal risk
+  // contract (aramo-sign-s2s-v1: org-service's signup risk-state port, platform-admin's operator console) is
+  // unreachable, not configured or answered malformed; the caller fails closed. HTTP 503.
+  // details.reason = not_configured | sign_unreachable | sign_malformed | timeout | status_<n>.
+  'SIGN_SERVICE_UNAVAILABLE',
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];

@@ -1,7 +1,6 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { AramoError } from '@aramo/common';
 import type { AuthContextType } from '@aramo/auth';
-import { PersonalRiskService, stepUpOutstanding } from '@aramo/identity';
 import { ORG_IDENTITY_DIRECTORY, type OrgIdentityDirectory } from '@aramo/org-connections';
 import {
   PERSONAL_ALLOWED_COUNTRIES,
@@ -12,7 +11,7 @@ import {
   normalizeE164,
   phoneRegion,
 } from '@aramo/identity-contracts';
-import { OUTBOUND_MESSAGING_PORT, type OutboundMessagingPort } from '@aramo/sign';
+import { OUTBOUND_MESSAGING_PORT, type OutboundMessagingPort, PersonalRiskService, stepUpOutstanding } from '@aramo/sign';
 
 import { activeRoleKeysOf } from '../org-directory/sign-org-directory.js';
 

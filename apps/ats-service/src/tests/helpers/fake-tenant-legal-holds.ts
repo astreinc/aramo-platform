@@ -1,10 +1,10 @@
-import type { TenantLegalHoldReader } from '../../talent-identity/talent-erasure.service.js';
-
 // D-7(b) (LOCKED) + PO ruling 2026-12-15 — an in-memory org-service tenant legal-hold read for the erasure
 // engine's specs (the engine never reads the identity schema; the real contract is the signed
 // GET /internal/org/tenants/legal-holds, caller ats, proven in org-service's and org-connections' specs).
-// `held` and `fail` steer the answer; `reads` counts the calls.
-export interface FakeTenantLegalHolds extends TenantLegalHoldReader {
+// `held` and `fail` steer the answer; `reads` counts the calls. Structurally a TenantLegalHoldReader (not
+// imported: only the operator CLI may import the erasure engine — s2-erasure-authorization-confinement).
+export interface FakeTenantLegalHolds {
+  tenantsUnderLegalHold(requestId?: string): Promise<string[]>;
   held: string[];
   fail: string | null;
   reads: number;

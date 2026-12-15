@@ -1,7 +1,6 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { AramoError } from '@aramo/common';
 import type { AuthContextType } from '@aramo/auth';
-import { PersonalRiskService } from '@aramo/identity';
 import {
   isPlausibleEmail,
   isPrivacyRequestType,
@@ -21,7 +20,7 @@ import {
   type OrgPrivacySubjectV1,
 } from '@aramo/org-connections';
 import { MAILER_PORT, type MailerPort } from '@aramo/mailer';
-import { SignPrivacyRepository, signBaseUrl } from '@aramo/sign';
+import { SignPrivacyRepository, signBaseUrl, PersonalRiskService } from '@aramo/sign';
 
 import { ConvenienceDataPurgeService } from '../push/convenience-data-purge.service.js';
 import { SavedDataPurgeService } from '../me/signature/saved-data-purge.service.js';

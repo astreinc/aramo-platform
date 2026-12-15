@@ -11470,6 +11470,18 @@
     },
     {
       "excludedBy": "src/tests/**/*",
+      "from": "apps/sign-service/src/tests/d7b-sign-personal-risk-internal.spec.ts",
+      "status": "excluded",
+      "to": "deploy/db-roles/aramo-domain-roles.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/sign-service/src/tests/d7b-sign-personal-risk-internal.spec.ts",
+      "status": "excluded",
+      "to": "libs/sign/prisma/migrations/20261215120000_d7b_tenant_risk_state_to_sign/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
       "from": "apps/sign-service/src/tests/m-a13-sender-tabs.spec.ts",
       "status": "excluded",
       "to": "openapi/sign.yaml"
@@ -12354,6 +12366,11 @@
       "from": "ci/config/api-surface-manifest.json",
       "status": "unscoped",
       "to": "apps/sign-service/src/app/payments/sign-payments-sender.controller.ts"
+    },
+    {
+      "from": "ci/config/api-surface-manifest.json",
+      "status": "unscoped",
+      "to": "apps/sign-service/src/app/personal/personal-risk-internal.controller.ts"
     },
     {
       "from": "ci/config/api-surface-manifest.json",
@@ -22718,11 +22735,6 @@
     {
       "from": "doc/recon/as-built/D04-security-identity-authz.md",
       "status": "unscoped",
-      "to": "libs/identity/src/lib/personal/personal-risk.service.ts"
-    },
-    {
-      "from": "doc/recon/as-built/D04-security-identity-authz.md",
-      "status": "unscoped",
       "to": "libs/identity/src/lib/role.service.ts"
     },
     {
@@ -28769,11 +28781,6 @@
     {
       "from": "doc/runbooks/sign/abuse-reports-and-personal-review.md",
       "status": "unscoped",
-      "to": "libs/identity/src/lib/personal/personal-risk.service.ts"
-    },
-    {
-      "from": "doc/runbooks/sign/abuse-reports-and-personal-review.md",
-      "status": "unscoped",
       "to": "libs/sign/src/lib/abuse-report.service.ts"
     },
     {
@@ -31824,6 +31831,11 @@
       "to": "libs/company/prisma/schema.prisma"
     },
     {
+      "from": "libs/identity/prisma/schema.prisma",
+      "status": "unscoped",
+      "to": "libs/sign/prisma/schema.prisma"
+    },
+    {
       "from": "libs/identity/prisma/seed-astre.ts",
       "status": "unscoped",
       "to": "doc/step4-singlebox-astre-seed-recon.md"
@@ -32230,6 +32242,18 @@
       "from": "libs/identity/src/tests/org-ux-1-template-author-grants-migration.integration.spec.ts",
       "status": "excluded",
       "to": "libs/identity/prisma/migrations/20261022140000_org_ux_1_template_author_grants/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "libs/identity/src/tests/personal-free.spec.ts",
+      "status": "excluded",
+      "to": "libs/sign/src/tests/personal-send-gate.spec.ts"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "libs/identity/src/tests/phone-at-signup-1.spec.ts",
+      "status": "excluded",
+      "to": "libs/sign/src/tests/phone-at-signup-1-b3.spec.ts"
     },
     {
       "excludedBy": "src/tests/**/*",
@@ -33579,6 +33603,16 @@
       "status": "unscoped",
       "to": "tools/documents-a3-cutover/cutover.lib.ts"
     },
+    {
+      "from": "libs/sign/prisma/migrations/20261215120000_d7b_tenant_risk_state_to_sign/migration.sql",
+      "status": "unscoped",
+      "to": "deploy/db-roles/aramo-domain-roles.sql"
+    },
+    {
+      "from": "libs/sign/prisma/migrations/20261215120000_d7b_tenant_risk_state_to_sign/migration.sql",
+      "status": "unscoped",
+      "to": "pact/provider/src/verify-sign.ts"
+    },
     { "from": "libs/sign/project.json", "status": "unscoped", "to": "libs/sign/src/index.ts" },
     { "from": "libs/sign/project.json", "status": "unscoped", "to": "libs/sign/tsconfig.lib.json" },
     {
@@ -33607,6 +33641,18 @@
       "from": "libs/sign/src/tests/inbox-discovery.integration.spec.ts",
       "status": "excluded",
       "to": "deploy/db-roles/aramo-domain-roles.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "libs/sign/src/tests/personal-send-gate.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/src/tests/personal-free.spec.ts"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "libs/sign/src/tests/phone-at-signup-1-b3.spec.ts",
+      "status": "excluded",
+      "to": "libs/identity/src/tests/phone-at-signup-1.spec.ts"
     },
     {
       "from": "libs/sign/vitest.config.ts",
@@ -35809,6 +35855,11 @@
       "from": "pact/consumers/sign-org-token/src/org-microsoft-token.consumer.test.ts",
       "status": "unscoped",
       "to": "pact/provider/src/verify-org.ts"
+    },
+    {
+      "from": "pact/consumers/sign-personal-risk/src/sign-personal-risk.consumer.test.ts",
+      "status": "unscoped",
+      "to": "pact/provider/src/verify-sign.ts"
     },
     {
       "from": "pact/consumers/sign-public-api/src/sign-public-api.consumer.test.ts",

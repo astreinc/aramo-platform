@@ -14,7 +14,8 @@ import { SignJWT, exportSPKI, generateKeyPair } from 'jose';
 import { PDFDocument } from 'pdf-lib';
 import { afterAll, beforeAll, describe, it } from 'vitest';
 import { AppModule, SIGN_CURRENT_AUTHORIZATION } from '@aramo/sign-service';
-import { DOCUMENT_STORAGE_PORT, type DocumentStoragePort, INBOX_HANDLE_KEY_ENV, mintInboxHandle, type PutOwnedSourceInput } from '@aramo/sign';
+import { DOCUMENT_STORAGE_PORT, type DocumentStoragePort, INBOX_HANDLE_KEY_ENV, mintInboxHandle, PERSONAL_RISK_AUDIT, type PutOwnedSourceInput } from '@aramo/sign';
+import { SIGN_S2S_CALLER_PARAM, SIGN_S2S_KEY_ENV, SIGN_S2S_SIGNATURE_HEADER, SIGN_S2S_TIMESTAMP_HEADER, isSignS2sCaller, signSignServiceRequest, type SignS2sCaller } from '@aramo/identity-contracts';
 import { withInProcessEffectiveAuthorization } from '@aramo/identity';
 import { effectiveLegalDocument } from '@aramo/subscription';
 
@@ -104,6 +105,21 @@ const SIGN_PUBLIC_API_PACT_FILE = resolve(ROOT, 'pact/pacts/sign-public-api-sign
 // pact/consumers/ats-sign-public-api): token exchange, upload create, send, get, the event grant
 // and the executed pull. Kept apart from aramo-core (which now holds only the talent-erasure contract).
 const ATS_SIGN_PUBLIC_API_PACT_FILE = resolve(ROOT, 'pact/pacts/ats-service-sign-service.json');
+// D-7(b) (LOCKED) R-5 (S4b) — the Personal risk state is Sign's (sign."TenantRiskState", migration
+// 20261215120000_d7b_tenant_risk_state_to_sign, applied by the esign scan below). Its private
+// aramo-sign-s2s-v1 routes are verified against the `sign-personal-risk` consumers (org-service,
+// platform-admin): pact/consumers/sign-personal-risk. Ids MUST match that consumer.
+const ORG_SIGN_PERSONAL_RISK_PACT_FILE = resolve(ROOT, 'pact/pacts/org-service-sign-service.json');
+const PLATFORM_SIGN_PERSONAL_RISK_PACT_FILE = resolve(ROOT, 'pact/pacts/platform-admin-sign-service.json');
+const RISK_REVIEW_TENANT = '00000000-0000-7000-8000-05a100000001';
+const RISK_CLOSED_TENANT = '00000000-0000-7000-8000-05a100000002';
+const RISK_SEED_TENANT = '00000000-0000-7000-8000-05a100000003';
+const RISK_PHONE = '+15555550123';
+// TEST-ONLY keys; the request filter re-signs each replayed request with the declared caller's key.
+const PACT_SIGN_S2S_KEYS: Readonly<Record<SignS2sCaller, string>> = {
+  org: 'pact-provider-sign-s2s-key-org',
+  platform: 'pact-provider-sign-s2s-key-platform',
+};
 
 // Fixed ids — MUST match pact/consumers/sign-consumer/src/esign.consumer.test.ts.
 const TENANT_ID = '11111111-1111-7111-8111-111111111111';
@@ -1264,7 +1280,12 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
         [INBOX_HANDLE_KEY_ENV]: process.env[INBOX_HANDLE_KEY_ENV],
         ARAMO_SIGN_BASE_URL: process.env['ARAMO_SIGN_BASE_URL'],
         SIGN_ARTIFACT_BUCKET: process.env['SIGN_ARTIFACT_BUCKET'],
+        [SIGN_S2S_KEY_ENV.org]: process.env[SIGN_S2S_KEY_ENV.org],
+        [SIGN_S2S_KEY_ENV.platform]: process.env[SIGN_S2S_KEY_ENV.platform],
       };
+      // D-7(b) R-5 (S4b) — sign-service verifies each personal-risk caller with that caller's key.
+      process.env[SIGN_S2S_KEY_ENV.org] = PACT_SIGN_S2S_KEYS.org;
+      process.env[SIGN_S2S_KEY_ENV.platform] = PACT_SIGN_S2S_KEYS.platform;
       // Amendment A3-3 — the Sign bucket is required at boot (Sign owns every envelope
       // file). The harness overrides DOCUMENT_STORAGE_PORT with in-memory storage, so
       // the name only satisfies the boot check; no S3 is touched.
@@ -1365,6 +1386,10 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
         // The DOCUMENT_TEMPLATES_PORT token (apps/sign-service/src/app/document-templates-http.adapter.ts).
         .overrideProvider('DOCUMENT_TEMPLATES_PORT')
         .useValue(pactTemplates)
+        // D-7(b) R-5 (S4b) — the risk audit events go to org-service's audit-events command in production;
+        // no org-service in this harness, so the audit port records nothing.
+        .overrideProvider(PERSONAL_RISK_AUDIT)
+        .useValue({ record: async () => undefined })
         .compile();
       app = module.createNestApplication<NestExpressApplication>();
       // Mirror apps/sign-service/src/main.ts: JSON body ceiling for base64 PDF
@@ -1388,16 +1413,35 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
       }
     }, 60_000);
 
-    it('verifies the aramo-core, sign-web, esign-web, sign-mobile, sign-public-api and ats-service → sign-service pacts', async () => {
+    it('verifies the aramo-core, sign-web, esign-web, sign-mobile, sign-public-api, ats-service, org-service and platform-admin → sign-service pacts', async () => {
       const verifier = new Verifier({
         provider: 'sign-service',
         providerBaseUrl: `http://127.0.0.1:${port}`,
-        pactUrls: [PACT_FILE, SIGN_WEB_PACT_FILE, ESIGN_WEB_PACT_FILE, SIGN_MOBILE_PACT_FILE, SIGN_PUBLIC_API_PACT_FILE, ATS_SIGN_PUBLIC_API_PACT_FILE],
+        pactUrls: [
+          PACT_FILE,
+          SIGN_WEB_PACT_FILE,
+          ESIGN_WEB_PACT_FILE,
+          SIGN_MOBILE_PACT_FILE,
+          SIGN_PUBLIC_API_PACT_FILE,
+          ATS_SIGN_PUBLIC_API_PACT_FILE,
+          ORG_SIGN_PERSONAL_RISK_PACT_FILE,
+          PLATFORM_SIGN_PERSONAL_RISK_PACT_FILE,
+        ],
         // PX-1 — the esign-web consumer sends a PLACEHOLDER consumer-isolated
         // session cookie (`aramo_access_token_sign`); swap in the real RS256 token.
         // A request without that cookie (the 401 interaction, and every other
         // consumer's request) is forwarded untouched.
         requestFilter: (req, _res, next) => {
+          // D-7(b) R-5 (S4b) — the recorded aramo-sign-s2s-v1 signature is dynamic: re-sign method + path +
+          // query (caller and body_sha256 stay as recorded) with the TEST-ONLY key of the declared caller.
+          if (req.headers[SIGN_S2S_SIGNATURE_HEADER] !== undefined) {
+            const declared = new URL(`http://pact-provider${req.url}`).searchParams.get(SIGN_S2S_CALLER_PARAM);
+            if (isSignS2sCaller(declared)) {
+              const resigned = signSignServiceRequest({ method: req.method, url: `http://pact-provider${req.url}`, secret: PACT_SIGN_S2S_KEYS[declared], nowSec: Math.floor(Date.now() / 1000) });
+              req.headers[SIGN_S2S_TIMESTAMP_HEADER] = resigned[SIGN_S2S_TIMESTAMP_HEADER];
+              req.headers[SIGN_S2S_SIGNATURE_HEADER] = resigned[SIGN_S2S_SIGNATURE_HEADER];
+            }
+          }
           const cookie = req.headers['cookie'];
           // Aramo Sign W2 — the recipient users' placeholders (checked first).
           const w2Cookie = [W2_DISCOVERED.cookie, W2_UPCOMING.cookie, W2_AWAITING_SENDER.cookie].find((c) => typeof cookie === 'string' && cookie.includes(`${SENDER_COOKIE_NAME}=${c}`));
@@ -1429,6 +1473,22 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
           next();
         },
         stateHandlers: {
+          // D-7(b) R-5 (S4b) — one account held for review, one closed holding the phone; the seed tenant
+          // has no state yet. Reset on every interaction (clear-review changes the review account).
+          'Personal accounts with risk states exist': async () => {
+            await db.query(`DELETE FROM sign."TenantRiskState" WHERE tenant_id = ANY($1::uuid[])`, [[RISK_REVIEW_TENANT, RISK_CLOSED_TENANT, RISK_SEED_TENANT]]);
+            await db.query(
+              `INSERT INTO sign."TenantRiskState" (tenant_id, state, review_pending, reason, created_at, updated_at)
+               VALUES ($1, 'review', true, 'pact review', '2026-12-15T12:00:00Z', '2026-12-15T12:00:00Z')`,
+              [RISK_REVIEW_TENANT],
+            );
+            await db.query(
+              `INSERT INTO sign."TenantRiskState" (tenant_id, state, phone_e164, reason, created_at, updated_at)
+               VALUES ($1, 'closed', $2, 'pact closed', '2026-12-15T12:00:00Z', '2026-12-15T12:00:00Z')`,
+              [RISK_CLOSED_TENANT, RISK_PHONE],
+            );
+            return undefined;
+          },
           // Addendum S6 — the ATS over the authenticated Sign API.
           'an ATS user grant is live': async () => {
             await seedAtsUserGrant();

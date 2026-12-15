@@ -105,7 +105,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('sign-service — 
     for (const c of ['core', 'sign', ...(opts.extraCapability !== undefined ? [opts.extraCapability] : [])]) {
       await db.query(`INSERT INTO entitlement."TenantEntitlement" (tenant_id, capability, granted_source) VALUES ($1, $2::entitlement."Capability", 'PROVISIONING')`, [tenant, c]);
     }
-    await db.query(`INSERT INTO identity."TenantRiskState" (tenant_id, state) VALUES ($1, 'clear')`, [tenant]);
+    await db.query(`INSERT INTO sign."TenantRiskState" (tenant_id, state) VALUES ($1, 'clear')`, [tenant]);
     const user = randomUUID();
     const m = randomUUID();
     const email = `u-${user.slice(0, 8)}@gmail.com`;

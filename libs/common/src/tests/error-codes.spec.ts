@@ -404,6 +404,7 @@ describe('ErrorCode catalog parity (TS tuple ↔ openapi/common.yaml)', () => {
       'ATS_SERVICE_UNAVAILABLE',
       // D-7(b) (LOCKED) R-2 / R-5, PO ruling H1 — auth-service's sign-in link contracts are unavailable (503).
       'AUTH_SERVICE_UNAVAILABLE',
+      'SIGN_SERVICE_UNAVAILABLE',
     ]);
   });
 });

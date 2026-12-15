@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { DisabledSmsAdapter } from '@aramo/identity-contracts';
 
-import { PersonalRiskService } from '../lib/personal/personal-risk.service.js';
+import { PersonalRiskService, type PersonalRiskAuditEvent } from '../lib/personal/personal-risk.service.js';
 
-// SIGN-FREE-PARITY-1 S2 — the sender's own step-up phone code (identity stores the hash;
+// SIGN-FREE-PARITY-1 S2 — the sender's own step-up phone code (Sign stores the hash since D-7(b) S4b;
 // sign-service texts it). Personal code rules: 6 digits, 10 minutes, 5 attempts, 60 s gap,
 // 5 sends a day. A correct code is the only way the step records phone assurance.
 
@@ -31,9 +31,10 @@ function fakePrisma(rows: Row[]) {
       return { ...r };
     },
   };
-  const identityAuditEvent = { create: async ({ data }: { data: Record<string, unknown> }) => audits.push(data) };
-  const tx = { tenantRiskState, identityAuditEvent };
-  return { prisma: { ...tx, $transaction: async <T>(fn: (t: typeof tx) => Promise<T>) => fn(tx) }, audits };
+  // D-7(b) S4b — the risk events go to org-service's audit ledger through the PERSONAL_RISK_AUDIT port.
+  const audit = { record: async (e: PersonalRiskAuditEvent) => void audits.push({ ...e, event_payload: e.payload }) };
+  const tx = { tenantRiskState };
+  return { prisma: { ...tx, $transaction: async <T>(fn: (t: typeof tx) => Promise<T>) => fn(tx) }, audit, audits };
 }
 
 const base = (over: Partial<Row> = {}): Row => ({
@@ -64,7 +65,7 @@ const at = (s: number) => new Date(NOW.getTime() + s * 1000);
 
 function svc(rows: Row[]) {
   const f = fakePrisma(rows);
-  return { risk: new PersonalRiskService(f.prisma as never, new DisabledSmsAdapter()), ...f };
+  return { risk: new PersonalRiskService(f.prisma as never, f.audit, new DisabledSmsAdapter()), ...f };
 }
 
 describe('step-up code — start', () => {

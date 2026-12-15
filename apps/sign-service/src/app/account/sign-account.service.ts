@@ -1,7 +1,7 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { AramoError } from '@aramo/common';
 import type { AuthContextType } from '@aramo/auth';
-import { PersonalRiskService } from '@aramo/identity';
+import { PersonalRiskService } from '@aramo/sign';
 import { ORG_IDENTITY_DIRECTORY, type OrgIdentityDirectory } from '@aramo/org-connections';
 import { TENANT_OWNER_ROLE_KEY } from '@aramo/identity-contracts';
 

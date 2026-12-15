@@ -20,6 +20,7 @@ import {
   SignSmsConsentRepository,
   OutboxDeliveryService,
   OutboxService,
+  PersonalRiskService,
   SENDER_DIRECTORY_PORT,
   SIGN_VERIFIED_EMAIL_PORT,
   SIGNING_NOTIFICATION_PORT,
@@ -171,6 +172,7 @@ import { SenderPhoneStepUpService } from './personal/sender-phone-step-up.servic
 import { SignupSmsController, SignupSmsService } from './messaging/signup-sms.controller.js';
 import { SignReportController } from './personal/sign-report.controller.js';
 import { ReportBudget, SignReportService } from './personal/sign-report.service.js';
+import { SignPersonalRiskInternalController, personalRiskAuditProviders } from './personal/personal-risk-internal.controller.js';
 import { SignLegalController } from './legal/sign-legal.controller.js';
 import { PersonalLegalStatusService } from './legal/personal-legal-status.service.js';
 import { LegalChangeBannerService } from './legal/legal-change-banner.service.js';
@@ -411,7 +413,7 @@ import { StripeConnectPaymentProvider } from './payments/stripe-connect-payment.
   // Sign Unified Product S-4 — the Sign token endpoint, the Sign API and the
   // workspace's installation administration.
   // DOC-TEMPLATE-LIB-1 T-5 — the sender's template routes (Documents API over the signed channel).
-  controllers: [EsignProviderController, EsignSignerController, EsignSenderController, EsignSenderTemplatesController, EsignSenderTemplateStudioController, EsignSenderReportsController, EsignBillingController, SignOAuthController, SignOAuthAuthorizeController, SignConnectedAppsController, SignAgentCopyController, SignApiController, SignMcpController, SignOAuthMetadataController, IntegrationAdminController, RecipientInboxController, SignFoldersController, SignReportController, SignLegalController, SignAccountController, SavedSignatureController, SignMeSigningStatsController, SignMeNotificationsController, SignAppleRevokeController, SignPrivacyRequestController, SignPrivacyPublicController, SignTalentErasureController, SignRetentionController, SignBrandingController, SignBrandingPublicController, SignCustomRolesController, SignSenderMessagingController, SignRecipientVerificationController, SignWhatsAppWebhookController, SignSmsInboundWebhookController, SignIdentityVerificationController, SignPaymentsSenderController, SignPaymentsPublicController, EsignSenderRegulatedController, EsignSignerQesController, SenderPhoneStepUpController, SignCloudStorageController, SignSharePointController, SignSmsCertificationController, SignUserSmsConsentController, SignupSmsController],
+  controllers: [EsignProviderController, EsignSignerController, EsignSenderController, EsignSenderTemplatesController, EsignSenderTemplateStudioController, EsignSenderReportsController, EsignBillingController, SignOAuthController, SignOAuthAuthorizeController, SignConnectedAppsController, SignAgentCopyController, SignApiController, SignMcpController, SignOAuthMetadataController, IntegrationAdminController, RecipientInboxController, SignFoldersController, SignReportController, SignLegalController, SignAccountController, SavedSignatureController, SignMeSigningStatsController, SignMeNotificationsController, SignAppleRevokeController, SignPrivacyRequestController, SignPrivacyPublicController, SignTalentErasureController, SignRetentionController, SignBrandingController, SignBrandingPublicController, SignCustomRolesController, SignSenderMessagingController, SignRecipientVerificationController, SignWhatsAppWebhookController, SignSmsInboundWebhookController, SignIdentityVerificationController, SignPaymentsSenderController, SignPaymentsPublicController, EsignSenderRegulatedController, EsignSignerQesController, SenderPhoneStepUpController, SignCloudStorageController, SignSharePointController, SignSmsCertificationController, SignUserSmsConsentController, SignupSmsController, SignPersonalRiskInternalController],
   providers: [
     NativeAramoSignatureProvider,
     // SIGN-FREE-PARITY-1 S4 — the automatic reminder sweep (needs the provider's dispatch). Off by default.
@@ -516,6 +518,12 @@ import { StripeConnectPaymentProvider } from './payments/stripe-connect-payment.
     SignupSmsService,
     ReportBudget,
     SignReportService,
+    // Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-5 (S4b) — the Personal risk state is Sign's:
+    // PersonalRiskService (@aramo/sign, sign."TenantRiskState"), its events recorded through org-service's
+    // audit-events command (caller sign), and the private /internal/sign/personal-risk/* routes org-service
+    // (signup) and platform-admin (operator console) call (aramo-sign-s2s-v1, SIGN_S2S_KEY_ORG / _PLATFORM).
+    PersonalRiskService,
+    ...personalRiskAuditProviders,
     // Aramo Sign Personal (Free) — the Personal legal documents still to accept
     // (v1/sign/legal; consulted by the Personal send gate).
     PersonalLegalStatusService,

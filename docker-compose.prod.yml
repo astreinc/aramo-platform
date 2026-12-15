@@ -828,6 +828,11 @@ services:
       # AUTH_S2S_KEY_SIGN (same value as auth-service's). REQUIRED — sign-service refuses to start without it.
       - AUTH_SERVICE_URL=${AUTH_SERVICE_URL:-http://auth-service:3001}
       - AUTH_S2S_KEY_SIGN
+      # D-7(b) (LOCKED) R-5 (S4b) — sign-service owns the personal-risk state and serves it on
+      # /internal/sign/personal-risk/* (aramo-sign-s2s-v1, per-caller keys). It holds both caller keys;
+      # REQUIRED — sign-service refuses to start without them.
+      - SIGN_S2S_KEY_ORG
+      - SIGN_S2S_KEY_PLATFORM
       - SIGN_SHAREPOINT_FILING_ENABLED
       - SIGN_SHAREPOINT_FILING_INTERVAL_MS
       # Aramo-Sign-Public-API-Phase-1-Directive-v1_0-LOCKED R-9 — third-party applications may use
@@ -1032,6 +1037,11 @@ services:
       # (same value as org-service's). REQUIRED — platform-admin refuses to start without it.
       - ORG_SERVICE_URL=${ORG_SERVICE_URL:-http://org-service:3005}
       - ORG_S2S_KEY_PLATFORM
+      # D-7(b) (LOCKED) R-5 (S4b) — the operator's Personal risk console reads and acts through sign-service
+      # (SIGN_SERVICE_URL, private network), signed aramo-sign-s2s-v1 with platform-admin's own key
+      # SIGN_S2S_KEY_PLATFORM (same value as sign-service's). REQUIRED — platform-admin refuses to start without it.
+      - SIGN_SERVICE_URL=${SIGN_SERVICE_URL:-http://sign-service:3003}
+      - SIGN_S2S_KEY_PLATFORM
       # D-7(b) (LOCKED) D-5 (a) — the public Sign signup (Business + Personal), its sweeps and their env moved to
       # org-service. The operator's Personal console (review queue, invites) still reads the pilot cap and
       # whether SMS is configured, so these two stay here as well (same values as org-service's).
@@ -1131,6 +1141,10 @@ services:
       # org-service's, so it alone protects and reads a requester's contact email.
       - AUTH_SERVICE_URL=${AUTH_SERVICE_URL:-http://auth-service:3001}
       - AUTH_S2S_KEY_ORG
+      # D-7(b) (LOCKED) R-5 (S4b) — the Personal signup reads and seeds the personal-risk state through
+      # sign-service (SIGN_SERVICE_URL), signed aramo-sign-s2s-v1 with org-service's own key
+      # SIGN_S2S_KEY_ORG (same value as sign-service's). REQUIRED — org-service refuses to start without it.
+      - SIGN_S2S_KEY_ORG
       - PRIVACY_REQUEST_EMAIL_KEY
       # Domain-Enforcement P3 — opt-in expiry sweep of PROVISIONAL domain claims (unset ⇒ off; an expired
       # claim still lapses on the next claim attempt). D-7(b) (LOCKED) S3b — moved from platform-admin: the

@@ -222,7 +222,9 @@ describe('the directory routes are signed with aramo-org-s2s-v2', () => {
     );
     expect(guard.canActivate(ctx(asRequest(buildOrgAuditEventRequest({ baseUrl: base, event: EVENT, caller: 'ats', secret: SECRET, nowSec: now() }))))).toBe(true);
     expect(guard.canActivate(ctx(asRequest(buildOrgAuditEventRequest({ baseUrl: base, event: EVENT, caller: 'auth', secret: SECRET, nowSec: now() }))))).toBe(true);
-    for (const caller of ['sign', 'platform'] as const) {
+    // D-7(b) R-5 (S4b) — sign-service records the Personal risk events (its own allowlist).
+    expect(guard.canActivate(ctx(asRequest(buildOrgAuditEventRequest({ baseUrl: base, event: EVENT, caller: 'sign', secret: SECRET, nowSec: now() }))))).toBe(true);
+    for (const caller of ['platform'] as const) {
       expect(() => guard.canActivate(ctx(asRequest(buildOrgAuditEventRequest({ baseUrl: base, event: EVENT, caller, secret: SECRET, nowSec: now() }))))).toThrow(
         expect.objectContaining({ statusCode: 403 }),
       );

@@ -33,7 +33,7 @@ export const ORG_AUDIT_EVENTS_PATH = '/internal/org/audit-events';
 export const ORG_AUDIT_EVENT_TYPE_PREFIX = 'identity.document_template.';
 
 /** The version of the per-caller audit allowlist below (a change to a list is a new version). */
-export const ORG_AUDIT_EVENT_ALLOWLIST_VERSION = 2;
+export const ORG_AUDIT_EVENT_ALLOWLIST_VERSION = 3;
 
 /**
  * D-7(b) (LOCKED) R-4 — the organization audit events each product may record through org-service
@@ -75,6 +75,19 @@ export const ORG_AUDIT_EVENT_TYPES_BY_CALLER_V1: Readonly<Partial<Record<OrgS2sP
     'identity.session.reuse_detected',
     'identity.external_identity.linked',
   ],
+  // Version 3 (D-7(b) S4b, R-5) — sign-service: the Personal risk events of PersonalRiskService (@aramo/sign),
+  // which moved to Sign with TenantRiskState. Tenant-scoped (the Personal tenant). Recorded before the
+  // risk-state transaction commits (a refused or failed record rolls the change back).
+  sign: [
+    'identity.personal.risk.review_flagged',
+    'identity.personal.risk.step_up_required',
+    'identity.personal.risk.phone_verified',
+    'identity.personal.risk.restricted',
+    'identity.personal.risk.review_cleared',
+    'identity.personal.risk.reinstated',
+    'identity.personal.risk.closed',
+    'identity.personal.risk.send_location_signal',
+  ],
 };
 
 /**
@@ -87,7 +100,7 @@ export const ORG_AUDIT_GLOBAL_EVENT_TYPES_BY_CALLER_V1: Readonly<Partial<Record<
   auth: ['identity.external_identity.linked'],
 };
 
-/** True when `caller` may record `event_type` (allowlist version 2). */
+/** True when `caller` may record `event_type` (allowlist version 3). */
 export function orgAuditEventAllowed(caller: OrgS2sProductCaller, event_type: string): boolean {
   return ORG_AUDIT_EVENT_TYPES_BY_CALLER_V1[caller]?.includes(event_type) === true;
 }

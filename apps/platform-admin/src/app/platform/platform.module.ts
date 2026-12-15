@@ -50,6 +50,7 @@ import { PlatformInvitationService } from './platform-invitation.service.js';
 import { PlatformOrgCommandsModule } from './org-platform-commands.module.js';
 import { TenantPolicyProvisioningService } from './tenant-policy-provisioning.service.js';
 import { UsageRollupWorker } from './usage-rollup-worker.service.js';
+import { PlatformSignPersonalRiskModule } from './sign-personal-risk.module.js';
 
 // PlatformModule — wires the platform-admin app's HTTP surface +
 // orchestration. Imports:
@@ -100,6 +101,9 @@ import { UsageRollupWorker } from './usage-rollup-worker.service.js';
     // D-7(b) (LOCKED) R-4 + D-7 (a) — the organization commands every identity write goes through (and the CCP
     // role-change port, PO ruling H2). @Global.
     PlatformOrgCommandsModule,
+    // D-7(b) (LOCKED) R-5 (S4b) — the Personal risk state through sign-service's /internal/sign/personal-risk
+    // contract (caller platform). @Global (the signup store's PERSONAL_SIGNUP_RISK_STATE port).
+    PlatformSignPersonalRiskModule,
   ],
   // CCP-A2 — the read-only commercial audit feed (platform:commercial:audit:read).
   // CCP-A3 — commercial change requests and approvals (platform:approval:read gate).

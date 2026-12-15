@@ -334,6 +334,30 @@ export {
   type RecordAbuseReportResult,
 } from './lib/abuse-report.service.js';
 
+// Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-5 (S4b) — the Personal risk state is Sign's:
+// PersonalRiskService (moved from @aramo/identity), its send gate, and the audit port sign-service binds.
+export {
+  PersonalRiskService,
+  PERSONAL_RISK_AUDIT,
+  PERSONAL_RISK_EVENT_TYPES,
+  type PersonalRiskAudit,
+  type PersonalRiskAuditEvent,
+  type PersonalRiskEventType,
+  TENANT_RISK_STATES,
+  evaluatePersonalSend,
+  stepUpOutstanding,
+  type PhoneStepUpCodeStart,
+  type PhoneStepUpCodeCheck,
+  restrictionInForce,
+  sendLocation,
+  SEND_LOCATION_YOUNG_ACCOUNT_DAYS,
+  type SendLocation,
+  type TenantRiskStateValue,
+  type TenantRiskStateView,
+  type PersonalSendRefusal,
+  type PersonalSendVerdict,
+} from './lib/personal/personal-risk.service.js';
+
 // Aramo Sign Mobile — notification feed, devices, preferences, push (M-A3 §1, §2, §9).
 export * from './lib/notifications/index.js';
 

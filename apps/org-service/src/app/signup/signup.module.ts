@@ -1,9 +1,16 @@
-import { Global, Module } from '@nestjs/common';
+import { Global, Logger, Module } from '@nestjs/common';
 import { AramoError, CommonModule } from '@aramo/common';
 import { AuthSignInLinksHttpClient } from '@aramo/auth-connections';
 import { EntitlementModule } from '@aramo/entitlement';
-import { IdentityCoreModule, PERSONAL_SIGNUP_SIGN_IN_LINKS, type PersonalSignupSignInLinks } from '@aramo/identity';
-import { SIGNUP_SMS_SENDER } from '@aramo/identity-contracts';
+import {
+  IdentityCoreModule,
+  PERSONAL_SIGNUP_RISK_STATE,
+  PERSONAL_SIGNUP_SIGN_IN_LINKS,
+  personalSignupRiskStateFrom,
+  type PersonalSignupRiskState,
+  type PersonalSignupSignInLinks,
+} from '@aramo/identity';
+import { SIGNUP_SMS_SENDER, SignPersonalRiskHttpClient } from '@aramo/identity-contracts';
 import { MailerModule } from '@aramo/mailer';
 import { SubscriptionModule } from '@aramo/subscription';
 
@@ -27,6 +34,12 @@ import { PersonalSignupAttemptPurgeSweeper } from './personal-signup-attempt-pur
 // (PERSONAL_SIGNUP_SIGN_IN_LINKS → its signed facts route, aramo-auth-s2s-v1, caller org, key
 // AUTH_S2S_KEY_ORG). @Global so the store (IdentityCoreModule) resolves it. An unreachable or unconfigured
 // auth-service fails the step closed (503 AUTH_SERVICE_UNAVAILABLE; a sweep logs and retries next tick).
+//
+// D-7(b) S4b (R-5) — and the tenant's Personal risk state is Sign's (the Sign-owned TenantRiskState table): the store's
+// PERSONAL_SIGNUP_RISK_STATE port is bound to sign-service's /internal/sign/personal-risk/* routes
+// (aramo-sign-s2s-v1, caller org, key SIGN_S2S_KEY_ORG, compose-internal SIGN_SERVICE_URL): the "phone
+// already used" check, the pilot cap's closed tenants and the provisioned tenant's fresh state. An
+// unreachable or unconfigured sign-service fails the step closed (503 SIGN_SERVICE_UNAVAILABLE).
 @Global()
 @Module({
   providers: [
@@ -41,8 +54,21 @@ import { PersonalSignupAttemptPurgeSweeper } from './personal-signup-attempt-pur
         return { linkCount: async (user_id, request_id) => (await auth.facts({ user_id, emails: [], request_id })).links };
       },
     },
+    {
+      provide: PERSONAL_SIGNUP_RISK_STATE,
+      useFactory: (): PersonalSignupRiskState =>
+        personalSignupRiskStateFrom(
+          new SignPersonalRiskHttpClient({
+            caller: 'org',
+            unavailable: (reason, requestId) =>
+              new AramoError('SIGN_SERVICE_UNAVAILABLE', 'The Personal risk state could not be reached', 503, { requestId, details: { reason } }),
+            refused: (r, requestId) => new AramoError(r.code as never, r.message, r.status, { requestId, details: r.details }),
+            onFailure: (what, reason) => new Logger('SignPersonalRisk').warn(`${what} failed (fail closed): ${reason}`),
+          }),
+        ),
+    },
   ],
-  exports: [PERSONAL_SIGNUP_SIGN_IN_LINKS],
+  exports: [PERSONAL_SIGNUP_SIGN_IN_LINKS, PERSONAL_SIGNUP_RISK_STATE],
 })
 export class OrgSignupSignInLinksModule {}
 
