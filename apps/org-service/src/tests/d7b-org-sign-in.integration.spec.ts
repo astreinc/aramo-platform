@@ -81,7 +81,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('D-7(b) R-2 — or
     await owner.query(`INSERT INTO identity."User" (id, email, display_name, tenant_id, updated_at) VALUES ($1, $2, NULL, $3, NOW())`, [id, `${id}@d7e.example`, tenant]);
     await owner.query(
       `INSERT INTO identity."UserTenantMembership" (id, user_id, tenant_id, is_active, invite_status, updated_at) VALUES ($1, $2, $3, $4, $5, NOW())`,
-      [membershipOf(id), id, tenant, invite_status === 'ACTIVE', invite_status],
+      // An invited membership is created is_active (schema default); accept only stamps ACCEPTED, the first session ACTIVE.
+      [membershipOf(id), id, tenant, invite_status === 'ACTIVE' || invite_status === 'ACCEPTED', invite_status],
     );
     for (const key of roles) {
       await owner.query(`INSERT INTO identity."UserTenantMembershipRole" (id, membership_id, role_id) VALUES (gen_random_uuid(), $1, $2)`, [membershipOf(id), await roleId(key)]);
