@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { AddressInfo } from 'node:net';
-import { generateKeyPairSync } from 'node:crypto';
+import { generateKeyPairSync, randomBytes } from 'node:crypto';
 
 import {
   PostgreSqlContainer,
@@ -25,7 +25,7 @@ import { EFFECTIVE_AUTHORIZATION_RESOLVER } from '@aramo/auth';
 // PC-7c — Symbol()-keyed ports the tenant-user lifecycle injects. Overriding a
 // Symbol token requires the token itself (Gate-5 eslint amendment). MAILER_PORT
 // is a plain string ('MAILER_PORT'), overridden by string literal below.
-import { TENANT_COGNITO_PORT, AUDIT_FINANCIALS_GATE } from '@aramo/identity';
+import { TENANT_COGNITO_PORT, AUDIT_FINANCIALS_GATE, PRIVACY_SIGN_IN_LINKS, type PrivacySignInLinks } from '@aramo/identity';
 import {
   ORG_S2S_CALLER_HEADER,
   ORG_S2S_KEY_ENV,
@@ -126,6 +126,8 @@ const ORG_SERVICE_MIGRATIONS = [
   'libs/identity/prisma/migrations/20261020200000_sign_signup_idp_pin/migration.sql',
   'libs/identity/prisma/migrations/20261022100000_sign_signup_org_details/migration.sql',
   'libs/identity/prisma/migrations/20261022110000_domain_enforcement_p3/migration.sql',
+  // D-7(b) (LOCKED) D-8 / S3b — the privacy request records (consumers sign-service, platform-admin).
+  'libs/identity/prisma/migrations/20261030030000_privacy_requests/migration.sql',
   // D-7(b) (LOCKED) R-1 — the authorization endpoint reads the Sign custom roles (consumer `sign`).
   'libs/identity/prisma/migrations/20261101150000_sign_custom_roles/migration.sql',
   'libs/identity/prisma/migrations/20261210120000_phone_at_signup/migration.sql',
@@ -259,6 +261,40 @@ const SIGN_IN_MEMBER_ID = '00000000-0000-7000-8000-05190000e002';
 const SIGN_IN_OWNER_MEMBERSHIP_ID = '00000000-0000-7000-8000-05190000e011';
 const SIGN_IN_MEMBER_MEMBERSHIP_ID = '00000000-0000-7000-8000-05190000e012';
 const SIGN_IN_OWNER_ROLE_LINK_ID = '00000000-0000-7000-8000-05190000e021';
+// Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED D-8 + PO ruling H1 / S3b — consumers sign-service and
+// platform-admin (pact/consumers/org-privacy-requests) → the privacy-request contracts under
+// /internal/org/privacy-requests/ (POST create, transition, event, assign, find, list, events, execution-attempts,
+// contact, email-proofs/count|issue|consume, subject, dependencies, close-tenant, retire-account; GET availability).
+// Both join their existing pact files. RETURNED SHAPES REGISTERED HERE (engineering law: a new route's returned
+// shape is registered with its provider verifier): OrgPrivacyRequestV1 { id, reference, product, request_type,
+// subject_kind, channel, status, status_label, subject_user_id, subject_tenant_id, referred_tenant_id,
+// contact_present, due_at, assigned_operator_id, inventory, completion_evidence, outcome_code, outcome_text,
+// identity_validated_at, completed_at, created_at, updated_at } (never the contact hash or ciphertext) ·
+// OrgPrivacyFoundV1 { request } · OrgPrivacyRequestListV1 { items[] } · OrgPrivacyEventRecordedV1 { id, recorded } ·
+// OrgPrivacyEventsV1 { id, events[{ id, event_type, from_status, to_status, actor_type, actor_id, payload,
+// created_at }] } · OrgPrivacyExecutionAttemptsV1 { items[{ id, attempts, last_failure_at, last_error }] } ·
+// OrgPrivacyContactV1 { id, contact_email } · OrgPrivacyAvailabilityV1 { email_key } · OrgPrivacyProofCountV1
+// { count } · OrgPrivacyProofIssuedV1 { token, proof_id, expires_at } · OrgPrivacyProofConsumedV1 { kind: fresh |
+// repeat | none, … } · OrgPrivacySubjectFoundV1 { subject{ user_id, tenant_id, email, user_active, tenant_kind,
+// tenant_status, legal_hold, membership_id, membership_active, role_keys[], is_owner } } · OrgPrivacyDependenciesV1
+// { user_id, tenant_id, a_other_products[], b_other_memberships, c_shared_identity_users, d_platform_roles[],
+// tenant_legal_hold, cognito_sub } · OrgPrivacyTenantClosedV1 { id, tenant_closed } · OrgPrivacyAccountRetiredV1
+// { id, step: deactivate, memberships_deactivated, users_deactivated } | { id, step: complete, email_tombstoned,
+// external_identities_removed, external_identity_idps_removed, pending_links_removed }; from the identity
+// migrations listed above + 20261030030000_privacy_requests (added). The sign-in links port (auth-service's
+// POST /internal/auth/sign-in-links/remove|facts — its own contract, verified by verify.ts) is a fixed fake here.
+// The privacy states use their OWN Personal tenant (entitlement core only), never PACT_TENANT_ID (its 'ats'
+// entitlement is another product). PrivacyRequest rows are never deleted and their events are append-only, so
+// the states upsert fixed requests and reset their mutable columns; the EXECUTING entry event is new per run.
+const PRV_TENANT_ID = '00000000-0000-7000-8000-0e1500000000';
+const PRV_HOLDER_ID = '00000000-0000-7000-8000-0e1500000001';
+const PRV_HOLDER_EMAIL = 'ada.privacy@personal.example';
+const PRV_MEMBERSHIP_ID = '00000000-0000-7000-8000-0e1500000011';
+const PRV_ROLE_LINK_ID = '00000000-0000-7000-8000-0e1500000021';
+const PRV_RECEIVED_ID = '00000000-0000-7000-8000-0e1500000101';
+const PRV_EXECUTING_ID = '00000000-0000-7000-8000-0e1500000102';
+const PRV_HISTORY_ID = '00000000-0000-7000-8000-0e1500000103';
+const PRV_HISTORY_EVENT_ID = '00000000-0000-7000-8000-0e1500000301';
 const AUTHZ_HOLDER_ID = '00000000-0000-7000-8000-0a2e00000001';
 const AUTHZ_MOVED_ID = '00000000-0000-7000-8000-0a2e00000002';
 const AUTHZ_UNRECORDED_ID = '00000000-0000-7000-8000-0a2e00000003';
@@ -322,6 +358,68 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
       );
     }
 
+    // D-8 / S3b — the Personal organization of the privacy states: its account holder (tenant_owner),
+    // optionally deactivated, on the shared empty floor.
+    async function seedPrivacyHolder(c: Client, active: boolean): Promise<void> {
+      await resetAllRows(c);
+      await c.query(
+        `INSERT INTO identity."Tenant" (id, name, kind, status, legal_hold, updated_at)
+         VALUES ($1, 'Ada Personal', 'PERSONAL', 'ACTIVE', false, NOW()) ON CONFLICT (id) DO NOTHING`,
+        [PRV_TENANT_ID],
+      );
+      await c.query(
+        `INSERT INTO entitlement."TenantEntitlement" (tenant_id, capability, granted_source)
+         VALUES ($1::uuid, 'core', 'PROVISIONING') ON CONFLICT DO NOTHING`,
+        [PRV_TENANT_ID],
+      );
+      await seedAtsWebUser(c, { id: PRV_HOLDER_ID, email: PRV_HOLDER_EMAIL, displayName: 'Ada Privacy', tenantId: PRV_TENANT_ID });
+      await c.query(
+        `INSERT INTO identity."UserTenantMembership" (id, user_id, tenant_id, is_active, invite_status, updated_at)
+         VALUES ($1, $2, $3, true, 'ACTIVE', NOW()) ON CONFLICT (id) DO NOTHING`,
+        [PRV_MEMBERSHIP_ID, PRV_HOLDER_ID, PRV_TENANT_ID],
+      );
+      await c.query(
+        `INSERT INTO identity."Role" (id, key, is_active, updated_at) VALUES ($1, 'tenant_owner', true, NOW())
+         ON CONFLICT (key) DO UPDATE SET is_active = true`,
+        [TENANT_OWNER_ROLE_ID],
+      );
+      const role = await c.query<{ id: string }>(`SELECT id::text FROM identity."Role" WHERE key = 'tenant_owner'`);
+      await seedAtsWebMembershipRole(c, { id: PRV_ROLE_LINK_ID, membershipId: PRV_MEMBERSHIP_ID, roleId: role.rows[0]?.id ?? TENANT_OWNER_ROLE_ID });
+      if (!active) {
+        await c.query(`UPDATE identity."UserTenantMembership" SET is_active = false, deactivated_at = NOW() WHERE id = $1`, [PRV_MEMBERSHIP_ID]);
+        await c.query(`UPDATE identity."User" SET is_active = false, deactivated_at = NOW() WHERE id = $1`, [PRV_HOLDER_ID]);
+      }
+    }
+    // A fixed in-app Sign DELETION of the holder, upserted at `status` with every mutable column reset
+    // (the row is never deleted; no interaction moves it to a final status).
+    async function seedPrivacyRequest(c: Client, id: string, reference: string, status: 'RECEIVED' | 'EXECUTING'): Promise<void> {
+      await c.query(
+        `INSERT INTO identity."PrivacyRequest"
+           (id, reference, product, request_type, subject_kind, channel, status, subject_user_id, subject_tenant_id, due_at, updated_at)
+         VALUES ($1, $2, 'SIGN', 'DELETION', 'ACCOUNT_HOLDER', 'IN_APP', $3, $4, $5, NOW() + INTERVAL '30 days', NOW())
+         ON CONFLICT (id) DO UPDATE SET status = EXCLUDED.status, subject_user_id = EXCLUDED.subject_user_id,
+           subject_tenant_id = EXCLUDED.subject_tenant_id, referred_tenant_id = NULL, assigned_operator_id = NULL,
+           inventory = NULL, completion_evidence = NULL, outcome_code = NULL, outcome_text = NULL,
+           identity_validated_at = NULL, completed_at = NULL, updated_at = NOW()`,
+        [id, reference, status, PRV_HOLDER_ID, PRV_TENANT_ID],
+      );
+      if (status === 'EXECUTING') {
+        // A NEW entry into EXECUTING per run: failures and SIGN_DATA_DELETED from earlier runs predate it.
+        await c.query(
+          `INSERT INTO identity."PrivacyRequestEvent" (id, request_id, event_type, from_status, to_status, actor_type, actor_id, payload, created_at)
+           VALUES (gen_random_uuid(), $1, 'STATUS_CHANGED', 'DATA_INVENTORY', 'EXECUTING', 'SYSTEM', NULL, '{}', clock_timestamp())`,
+          [id],
+        );
+      }
+    }
+    async function recordSignDataDeleted(c: Client, id: string): Promise<void> {
+      await c.query(
+        `INSERT INTO identity."PrivacyRequestEvent" (id, request_id, event_type, from_status, to_status, actor_type, actor_id, payload, created_at)
+         VALUES (gen_random_uuid(), $1, 'SIGN_DATA_DELETED', NULL, NULL, 'SYSTEM', NULL, '{}', clock_timestamp() + INTERVAL '1 millisecond')`,
+        [id],
+      );
+    }
+
     // Every interaction starts from an empty organization floor (the identity rows the states
     // seed); entitlements seeded in beforeAll persist.
     async function resetAllRows(c: Client): Promise<void> {
@@ -367,6 +465,7 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
         [ORG_S2S_KEY_ENV.auth]: process.env[ORG_S2S_KEY_ENV.auth],
         [ORG_S2S_KEY_ENV.platform]: process.env[ORG_S2S_KEY_ENV.platform],
         ORG_MICROSOFT_ENABLED: process.env['ORG_MICROSOFT_ENABLED'],
+        PRIVACY_REQUEST_EMAIL_KEY: process.env['PRIVACY_REQUEST_EMAIL_KEY'],
         ORG_MICROSOFT_CLIENT_ID: process.env['ORG_MICROSOFT_CLIENT_ID'],
       };
       process.env['DATABASE_URL'] = url;
@@ -379,6 +478,8 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
       // TEST-ONLY per-caller S2S keys.
       for (const caller of PACT_ORG_S2S_PRODUCT_CALLERS) process.env[ORG_S2S_KEY_ENV[caller]] = PACT_ORG_S2S_KEYS[caller];
       process.env['ORG_MICROSOFT_ENABLED'] = '1';
+      // D-8 / S3b — a TEST-ONLY privacy email key generated for this run (the WEB/OPERATOR contracts need one).
+      process.env['PRIVACY_REQUEST_EMAIL_KEY'] = randomBytes(32).toString('base64');
       process.env['ORG_MICROSOFT_CLIENT_ID'] = '11111111-2222-3333-4444-555555555555';
 
       // The recruiter session carries the organization-route scopes the ats-web recruiter token
@@ -448,9 +549,18 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
         get: async () => ({ private_key_pem: testKey, x5t: Buffer.from('ab'.repeat(20), 'hex').toString('base64url') }),
       };
 
+      // D-8 / PO ruling H1 — auth-service's sign-in link operations (its own contract, verified by verify.ts):
+      // fixed answers, nothing leaves the process.
+      const fakeSignInLinks: PrivacySignInLinks = {
+        removeForUser: async (q) => ({ user_id: q.user_id, external_identities: 1, external_identity_idps: 1, pending_links: 0 }),
+        facts: async (q) => ({ user_id: q.user_id, cognito_sub: 'pact-cognito-sub', links: 1, shared_identity_users: 0 }),
+      };
+
       module = await Test.createTestingModule({
         imports: [AppModule],
       })
+        .overrideProvider(PRIVACY_SIGN_IN_LINKS)
+        .useValue(fakeSignInLinks)
         .overrideProvider(TENANT_COGNITO_PORT)
         .useValue(mockTenantCognito)
         .overrideProvider(AUDIT_FINANCIALS_GATE)
@@ -971,6 +1081,54 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
           });
         });
       },
+
+      // ===============================================================
+      // D-7(b) (LOCKED) D-8 + PO ruling H1 / S3b — org-privacy-requests (sign-service, platform-admin).
+      // ===============================================================
+      'a Personal account holder exists for privacy requests': async () => {
+        await withClient((c) => seedPrivacyHolder(c, true));
+      },
+      'a received privacy request of the account holder exists': async () => {
+        await withClient(async (c) => {
+          await seedPrivacyHolder(c, true);
+          await seedPrivacyRequest(c, PRV_RECEIVED_ID, 'PR-0000-0000-0001', 'RECEIVED');
+        });
+      },
+      'an executing Sign deletion of the account holder exists': async () => {
+        await withClient(async (c) => {
+          await seedPrivacyHolder(c, true);
+          await seedPrivacyRequest(c, PRV_EXECUTING_ID, 'PR-0000-0000-0002', 'EXECUTING');
+        });
+      },
+      'an executing Sign deletion whose Sign data is deleted exists': async () => {
+        await withClient(async (c) => {
+          await seedPrivacyHolder(c, true);
+          await seedPrivacyRequest(c, PRV_EXECUTING_ID, 'PR-0000-0000-0002', 'EXECUTING');
+          await recordSignDataDeleted(c, PRV_EXECUTING_ID);
+        });
+      },
+      'a deactivated account holder whose Sign deletion is executing exists': async () => {
+        await withClient(async (c) => {
+          await seedPrivacyHolder(c, false);
+          await seedPrivacyRequest(c, PRV_EXECUTING_ID, 'PR-0000-0000-0002', 'EXECUTING');
+          await recordSignDataDeleted(c, PRV_EXECUTING_ID);
+        });
+      },
+      'a privacy request with a recorded history exists': async () => {
+        await withClient(async (c) => {
+          await c.query(
+            `INSERT INTO identity."PrivacyRequest" (id, reference, product, request_type, subject_kind, channel, status, due_at, updated_at)
+             VALUES ($1, 'PR-0000-0000-0003', 'SIGN', 'ACCESS', 'GUEST_SIGNER', 'OPERATOR', 'RECEIVED', NOW() + INTERVAL '30 days', NOW())
+             ON CONFLICT (id) DO NOTHING`,
+            [PRV_HISTORY_ID],
+          );
+          await c.query(
+            `INSERT INTO identity."PrivacyRequestEvent" (id, request_id, event_type, from_status, to_status, actor_type, actor_id, payload)
+             VALUES ($1, $2, 'STATUS_CHANGED', NULL, 'RECEIVED', 'SYSTEM', NULL, '{}') ON CONFLICT (id) DO NOTHING`,
+            [PRV_HISTORY_EVENT_ID, PRV_HISTORY_ID],
+          );
+        });
+      },
     };
 
     // Request filter — the verify-api.ts ats-web branch: rewrite the literal fake access cookie
@@ -1019,7 +1177,7 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
     }
 
     it(
-      'verifies all interactions from the 6 aramo-org-service pacts (ats-web, sign-service: sign-org-token + sign-org-branding + sign-org-microsoft-connection + org-effective-authorization + org-identity-reads, ats-service: ats-org-branding + org-identity-reads, documents-service: documents-org-branding + org-identity-reads, auth-service: org-effective-authorization, platform-admin: org-identity-reads)',
+      'verifies all interactions from the 6 aramo-org-service pacts (ats-web, sign-service: sign-org-token + sign-org-branding + sign-org-microsoft-connection + org-effective-authorization + org-identity-reads, ats-service: ats-org-branding + org-identity-reads, documents-service: documents-org-branding + org-identity-reads, auth-service: org-effective-authorization, platform-admin: org-identity-reads + org-privacy-requests; sign-service also org-privacy-requests)',
       async () => {
         const verifier = new Verifier({
           providerBaseUrl: `http://127.0.0.1:${port}`,
