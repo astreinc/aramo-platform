@@ -15,6 +15,7 @@ import { OrgEffectiveAuthorizationModule } from './authorization/org-effective-a
 import { OrgTenantBrandingModule } from './branding/org-tenant-branding.module.js';
 import { OrgIdentityReadsModule } from './directory/org-identity-reads.module.js';
 import { OrgIdentityCommandsModule } from './commands/org-identity-commands.module.js';
+import { OrgSignInModule } from './sign-in/org-sign-in.module.js';
 import { OrgMicrosoftModule } from './microsoft/microsoft.module.js';
 import { AtsAuditFinancialsGateClient } from './organization/ats-audit-financials-gate.client.js';
 import { PublicInvitationController } from './organization/public-invitation.controller.js';
@@ -62,6 +63,8 @@ import { SignSeatLimitAdapter } from './organization/sign-seat-limit.adapter.js'
     // D-7(b) (LOCKED) R-4 — the command contracts (roles/replace, Sign custom roles), signed bodies,
     // per-route caller lists, per-caller change policy.
     OrgIdentityCommandsModule,
+    // D-7(b) (LOCKED) R-2 — the sign-in contracts (caller auth).
+    OrgSignInModule,
   ],
   controllers: [PublicInvitationController],
   providers: [

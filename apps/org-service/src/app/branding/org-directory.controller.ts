@@ -28,7 +28,9 @@ import { OrgDirectoryService } from './org-directory.service.js';
 //                                                     template audit events), ats-service (D-7(b) R-4:
 //                                                     contact, tenant-setting, client-ownership events) —
 //                                                     each caller only the event types of its own list
-//                                                     (ORG_AUDIT_EVENT_TYPES_BY_CALLER_V1, version 1)
+//                                                     (ORG_AUDIT_EVENT_TYPES_BY_CALLER_V1, version 2;
+//                                                     auth-service's session + link events since D-7(b) S4,
+//                                                     tenant-scoped or global)
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -88,7 +90,8 @@ export class OrgAuditEventsController {
     if (orgS2sBodyDigest(body ?? {}) !== digest) {
       throw new AramoError('AUTH_REQUIRED', 'request body does not match its signed digest', 401, { requestId });
     }
-    // D-7(b) R-4 — the event type must be on the VERIFIED caller's allowlist (version 1).
+    // D-7(b) R-4 — the event type must be on the VERIFIED caller's allowlist (version 2; a global event
+    // only for a type on the caller's global list).
     const problem = orgAuditEventRequestProblem(body, verifiedOrgS2sCaller(req));
     if (problem !== null) {
       throw new AramoError('VALIDATION_ERROR', 'The audit event is not one this service may record', 400, { requestId, details: { reason: 'invalid_audit_event', field: problem } });

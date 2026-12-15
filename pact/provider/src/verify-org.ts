@@ -237,6 +237,25 @@ const CMD_ADMIN_MEMBERSHIP_ID = '00000000-0000-7000-8000-0c0d00000011';
 const CMD_MANAGER_MEMBERSHIP_ID = '00000000-0000-7000-8000-0c0d00000012';
 const CMD_ADMIN_ROLE_LINK_ID = '00000000-0000-7000-8000-0c0d00000021';
 const CMD_TENANT_ADMIN_ROLE_ID = '00000000-0000-7000-8000-0c0d00000022';
+// Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-2 / S4 — consumer auth-service
+// (pact/consumers/org-sign-in) → the sign-in contracts (GET sign-in/users/by-email, sign-in/tenants,
+// sign-in/mint, sign-in/host; POST sign-in/idp-policy, invitations/activate-accepted,
+// tenants/status/transition; POST audit-events under allowlist version 2). They join AUTH_SERVICE_ORG_PACT.
+// RETURNED SHAPES REGISTERED HERE (engineering law: a new route's returned shape is registered with its
+// provider verifier): OrgSignInUserV1 { user_id, email, is_active } · OrgSignInTenantsV1 { user_id,
+// tenants[{ tenant_id, kind, status }] } · OrgSignInMintV1 { status: 'ok', tenant_id, user_id, site_id,
+// scopes[], authz_version } | { status: 'not_entitled' | 'not_supported', tenant_id, user_id } ·
+// OrgSignInHostV1 { tenant_id, identity_provider } · OrgSignInIdpDecisionV1 { ok: true, pinned_now } |
+// { ok: false, reason } · OrgActivateAcceptedResultV1 { user_id, activated } ·
+// OrgTenantStatusTransitionResultV1 { tenant_id, status, changed }; 403 tenant_not_member /
+// caller_has_no_status_policy / transition_not_allowed / membership_not_active / owner_role_required,
+// 404 user_not_found / membership_not_found / tenant_not_found. All from the identity + entitlement
+// migrations listed above (no new migration).
+const SIGN_IN_OWNER_ID = '00000000-0000-7000-8000-05190000e001';
+const SIGN_IN_MEMBER_ID = '00000000-0000-7000-8000-05190000e002';
+const SIGN_IN_OWNER_MEMBERSHIP_ID = '00000000-0000-7000-8000-05190000e011';
+const SIGN_IN_MEMBER_MEMBERSHIP_ID = '00000000-0000-7000-8000-05190000e012';
+const SIGN_IN_OWNER_ROLE_LINK_ID = '00000000-0000-7000-8000-05190000e021';
 const AUTHZ_HOLDER_ID = '00000000-0000-7000-8000-0a2e00000001';
 const AUTHZ_MOVED_ID = '00000000-0000-7000-8000-0a2e00000002';
 const AUTHZ_UNRECORDED_ID = '00000000-0000-7000-8000-0a2e00000003';
@@ -675,6 +694,36 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
             `INSERT INTO identity."AuthorizationVersion" (id, tenant_id, principal_id, version, updated_at)
              VALUES ('00000000-0000-7000-8000-0c0d00000051', $1, $2, $3, now())`,
             [PACT_TENANT_ID, CMD_MANAGER_ID, version],
+          );
+        });
+      },
+
+      // ===============================================================
+      // D-7(b) (LOCKED) R-2 / S4 — org-sign-in (auth-service). A PROVISIONED tenant at slug pact-sign-in
+      // pinned to google; its owner (tenant_owner) and a member with no role (no scopes), whose
+      // AuthorizationVersion is 3.
+      // ===============================================================
+      'an organization with a PROVISIONED tenant, its owner and a member exists for sign-in': async () => {
+        await withClient(async (c) => {
+          await resetAllRows(c);
+          await c.query('DELETE FROM identity."AuthorizationVersion" WHERE principal_id = $1', [SIGN_IN_MEMBER_ID]);
+          await seedAtsWebTenant(c);
+          await c.query(`UPDATE identity."Tenant" SET slug = 'pact-sign-in', status = 'PROVISIONED', identity_provider = 'google', kind = 'BUSINESS' WHERE id = $1`, [PACT_TENANT_ID]);
+          await seedAtsWebUser(c, { id: SIGN_IN_OWNER_ID, email: 'owner.sign-in@astre.example', displayName: 'Owner Sign-In' });
+          await seedAtsWebUser(c, { id: SIGN_IN_MEMBER_ID, email: 'member.sign-in@astre.example', displayName: 'Member Sign-In' });
+          await seedAtsWebMembership(c, { id: SIGN_IN_OWNER_MEMBERSHIP_ID, userId: SIGN_IN_OWNER_ID });
+          await seedAtsWebMembership(c, { id: SIGN_IN_MEMBER_MEMBERSHIP_ID, userId: SIGN_IN_MEMBER_ID });
+          await c.query(
+            `INSERT INTO identity."Role" (id, key, is_active, updated_at) VALUES ($1, 'tenant_owner', true, NOW())
+             ON CONFLICT (key) DO UPDATE SET is_active = true`,
+            [TENANT_OWNER_ROLE_ID],
+          );
+          const ownerRole = await c.query<{ id: string }>(`SELECT id::text FROM identity."Role" WHERE key = 'tenant_owner'`);
+          await seedAtsWebMembershipRole(c, { id: SIGN_IN_OWNER_ROLE_LINK_ID, membershipId: SIGN_IN_OWNER_MEMBERSHIP_ID, roleId: ownerRole.rows[0]?.id ?? TENANT_OWNER_ROLE_ID });
+          await c.query(
+            `INSERT INTO identity."AuthorizationVersion" (id, tenant_id, principal_id, version, updated_at)
+             VALUES ('00000000-0000-7000-8000-05190000e031', $1, $2, 3, now())`,
+            [PACT_TENANT_ID, SIGN_IN_MEMBER_ID],
           );
         });
       },

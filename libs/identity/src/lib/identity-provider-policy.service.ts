@@ -138,6 +138,12 @@ export class IdentityProviderPolicyService {
     return n > 0;
   }
 
+  /** D-7(b) R-2 — whether the user holds an active membership in the tenant (the sign-in tenant check). */
+  async isActiveMember(user_id: string, tenant_id: string): Promise<boolean> {
+    const n = await this.prisma.userTenantMembership.count({ where: { user_id, tenant_id, is_active: true } });
+    return n > 0;
+  }
+
   /** The user's single active membership tenant (IC-1), or null. */
   async membershipTenantOf(user_id: string): Promise<string | null> {
     const rows = await this.prisma.userTenantMembership.findMany({ where: { user_id, is_active: true }, select: { tenant_id: true }, take: 2 });
@@ -154,15 +160,37 @@ export class IdentityProviderPolicyService {
   }
 
   /**
-   * Decide whether `idp` may authenticate `user_id` into `tenant_id`.
-   * `linking` = this sign-in is about to create the user's link (first sign-in).
+   * Decide whether `idp` may authenticate `user_id` into `tenant_id`, reading the user's sign-in link facts
+   * from the link tables. D-7(b) S4: the production sign-in path no longer calls this — auth-service sends
+   * its link facts and org-service runs decide() (POST /internal/org/sign-in/idp-policy). Kept for the
+   * library's own specs until the link tables leave the identity schema (R-5), when it goes with them.
    */
   async evaluate(input: { user_id: string; tenant_id?: string; idp: string | null | undefined; linking: boolean }): Promise<IdpDecision> {
+    const [recorded_idps, has_unrecorded_link] = await Promise.all([this.recordedIdpsOf(input.user_id), this.hasUnrecordedLink(input.user_id)]);
+    return this.decide({ ...input, recorded_idps, has_unrecorded_link });
+  }
+
+  /**
+   * The one provider rule (R1/R2, Apple Go-Live A1 L-6). D-7(b) R-2: the facts about the user's sign-in
+   * links are auth-service's (it owns the link tables) and arrive with the request — `recorded_idps`, the
+   * providers recorded on the user's links, and `has_unrecorded_link`, a pre-R2 link without one. The
+   * tenant's policy and pin are org-service's, read and (owner's first federation) written here.
+   * `linking` = this sign-in is about to create the user's link (first sign-in).
+   */
+  async decide(input: {
+    user_id: string;
+    tenant_id?: string | null;
+    idp: string | null | undefined;
+    linking: boolean;
+    recorded_idps: readonly string[];
+    has_unrecorded_link: boolean;
+  }): Promise<IdpDecision> {
     const idp = normalizeIdp(input.idp);
     // The user's single tenant (IC-1) when the caller has not resolved it yet —
     // read from the membership directly so the caller's activation/tenant
     // resolution order is untouched.
     const tenant_id = input.tenant_id ?? (await this.membershipTenantOf(input.user_id));
+    const recordedIdps = (): readonly string[] => input.recorded_idps;
 
     // R2 — never merge a second provider into a user on email equality.
     // Legacy-link gap ruling (v1.0 LOCKED, 2026-10-26, decision 2): fail closed.
@@ -177,9 +205,9 @@ export class IdentityProviderPolicyService {
     // reason, idp_not_permitted_for_tenant; every other path refuses it here.)
     const unresolvedLink = input.linking && (idp === null || idp === 'ambiguous');
     if (input.linking && !unresolvedLink) {
-      const recorded = await this.recordedIdpsOf(input.user_id);
+      const recorded = recordedIdps();
       if (recorded.some((r) => r !== idp)) return { ok: false, reason: 'idp_identity_conflict' };
-      if (await this.hasUnrecordedLink(input.user_id)) return { ok: false, reason: 'idp_identity_conflict' };
+      if (input.has_unrecorded_link) return { ok: false, reason: 'idp_identity_conflict' };
     }
 
     if (tenant_id === null) {
@@ -200,14 +228,14 @@ export class IdentityProviderPolicyService {
     // Apple Go-Live R-4 — a PERSONAL tenant uses only {google, apple}.
     if (!idpAllowedForTenantKind(kind, idp)) return { ok: false, reason: 'idp_not_permitted_for_tenant' };
     if (input.linking) {
-      const recorded = await this.recordedIdpsOf(input.user_id);
+      const recorded = recordedIdps();
       if (recorded.some((r) => r !== idp)) return { ok: false, reason: 'idp_identity_conflict' };
     }
     if (pin !== null) {
       if (pin.toLowerCase() === idp) return { ok: true, pinned_now: false };
       // A1 L-6 — a returning PERSONAL sign-in may also use any provider the user
       // holds a recorded link for (attached by proven linking). BUSINESS: strict.
-      if (kind === 'PERSONAL' && !input.linking && (await this.recordedIdpsOf(input.user_id)).includes(idp)) {
+      if (kind === 'PERSONAL' && !input.linking && recordedIdps().includes(idp)) {
         return { ok: true, pinned_now: false };
       }
       return { ok: false, reason: 'idp_not_permitted_for_tenant' };

@@ -33,6 +33,7 @@ beforeEach(() => {
   process.env['ORG_S2S_KEY_ATS'] = SECRET;
   process.env['ORG_S2S_KEY_SIGN'] = SECRET;
   process.env['ORG_S2S_KEY_DOCUMENTS'] = SECRET;
+  process.env['ORG_S2S_KEY_AUTH'] = SECRET;
 });
 afterEach(() => {
   process.env = { ...SAVED };
@@ -145,7 +146,7 @@ describe('the directory controllers', () => {
 const DOCS = { orgS2sVerifiedCaller: 'documents' } as never;
 const ATS = { orgS2sVerifiedCaller: 'ats' } as never;
 
-describe('D-7(b) S3a — the audit route\'s per-caller allowlist (version 1)', () => {
+describe('D-7(b) S3a / S4 — the audit route\'s per-caller allowlist (version 2)', () => {
   it('ats records its own event types; a documents event type from ats (or the reverse) is refused 400', async () => {
     const s = service();
     const ctl = new OrgAuditEventsController(s.svc);
@@ -153,6 +154,20 @@ describe('D-7(b) S3a — the audit route\'s per-caller allowlist (version 1)', (
     await expect(ctl.record(contact, orgS2sBodyDigest(contact), ATS, 'r')).resolves.toEqual({ id: 'audit-1' });
     await expect(ctl.record(EVENT, orgS2sBodyDigest(EVENT), ATS, 'r')).rejects.toMatchObject({ statusCode: 400, context: { details: { field: 'event_type' } } });
     await expect(ctl.record(contact, orgS2sBodyDigest(contact), DOCS, 'r')).rejects.toMatchObject({ statusCode: 400, context: { details: { field: 'event_type' } } });
+    expect(s.audit.writeEvent).toHaveBeenCalledTimes(1);
+  });
+
+  it('S4 — auth records its global link event (tenant_id null); a global session event, or any other caller\'s global event, is refused 400 tenant_id', async () => {
+    const s = service();
+    const ctl = new OrgAuditEventsController(s.svc);
+    const AUTH = { orgS2sVerifiedCaller: 'auth' } as never;
+    const global = { ...EVENT, tenant_id: null, event_type: 'identity.external_identity.linked' };
+    await expect(ctl.record(global, orgS2sBodyDigest(global), AUTH, 'r')).resolves.toEqual({ id: 'audit-1' });
+    expect(s.audit.writeEvent).toHaveBeenCalledWith(expect.objectContaining({ tenant_id: null, event_type: 'identity.external_identity.linked' }));
+    const session = { ...EVENT, tenant_id: null, event_type: 'identity.session.issued' };
+    await expect(ctl.record(session, orgS2sBodyDigest(session), AUTH, 'r')).rejects.toMatchObject({ statusCode: 400, context: { details: { field: 'tenant_id' } } });
+    const atsGlobal = { ...EVENT, tenant_id: null, event_type: 'identity.contact.deleted' };
+    await expect(ctl.record(atsGlobal, orgS2sBodyDigest(atsGlobal), ATS, 'r')).rejects.toMatchObject({ statusCode: 400, context: { details: { field: 'tenant_id' } } });
     expect(s.audit.writeEvent).toHaveBeenCalledTimes(1);
   });
 });
@@ -195,7 +210,7 @@ describe('the directory routes are signed with aramo-org-s2s-v2', () => {
   });
 
   it('Amendment A2-1 — each route takes only its listed callers (403 before the signature)', () => {
-    // display-name: ats + sign; status: documents + ats; audit-events: documents + ats (D-7(b) R-4).
+    // display-name: ats + sign; status: documents + ats; audit-events: documents + ats (D-7(b) R-4) + auth (S4).
     expect(guard.canActivate(ctx(asRequest(buildOrgUserDisplayNameRequest({ baseUrl: base, user_id: USER, caller: 'sign', secret: SECRET, nowSec: now() }))))).toBe(true);
     expect(() => guard.canActivate(ctx(asRequest(buildOrgUserDisplayNameRequest({ baseUrl: base, user_id: USER, caller: 'documents', secret: SECRET, nowSec: now() }))))).toThrow(
       expect.objectContaining({ code: 'INSUFFICIENT_PERMISSIONS', statusCode: 403 }),
@@ -206,7 +221,8 @@ describe('the directory routes are signed with aramo-org-s2s-v2', () => {
       expect.objectContaining({ statusCode: 403 }),
     );
     expect(guard.canActivate(ctx(asRequest(buildOrgAuditEventRequest({ baseUrl: base, event: EVENT, caller: 'ats', secret: SECRET, nowSec: now() }))))).toBe(true);
-    for (const caller of ['sign', 'auth', 'platform'] as const) {
+    expect(guard.canActivate(ctx(asRequest(buildOrgAuditEventRequest({ baseUrl: base, event: EVENT, caller: 'auth', secret: SECRET, nowSec: now() }))))).toBe(true);
+    for (const caller of ['sign', 'platform'] as const) {
       expect(() => guard.canActivate(ctx(asRequest(buildOrgAuditEventRequest({ baseUrl: base, event: EVENT, caller, secret: SECRET, nowSec: now() }))))).toThrow(
         expect.objectContaining({ statusCode: 403 }),
       );

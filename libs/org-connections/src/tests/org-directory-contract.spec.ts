@@ -91,8 +91,8 @@ describe('A3-9 — org directory contract', () => {
     expect(isOrgAuditEventResponseV1({ id: 1 })).toBe(false);
   });
 
-  it('D-7(b) R-4 — the per-caller allowlist (version 1): each caller only its own event types; a caller with no list nothing', () => {
-    expect(ORG_AUDIT_EVENT_ALLOWLIST_VERSION).toBe(1);
+  it('D-7(b) R-4 — the per-caller allowlist (version 2): each caller only its own event types; a caller with no list nothing', () => {
+    expect(ORG_AUDIT_EVENT_ALLOWLIST_VERSION).toBe(2);
     expect(orgAuditEventRequestProblem({ ...EVENT, event_type: 'identity.contact.restored' }, 'ats')).toBeNull();
     expect(orgAuditEventRequestProblem({ ...EVENT, event_type: 'identity.team.client_ownership.removed' }, 'ats')).toBeNull();
     expect(orgAuditEventRequestProblem(EVENT, 'ats')).toBe('event_type');
@@ -112,5 +112,17 @@ describe('A3-9 — org directory contract', () => {
     expect(orgAuditEventRequestProblem({ ...EVENT, event_type: 'identity.tenant.suspended' }, 'documents')).toBe('event_type');
     expect(orgAuditEventRequestProblem({ ...EVENT, subject_id: 'x' }, 'documents')).toBe('subject_id');
     expect(orgAuditEventRequestProblem({ ...EVENT, event_payload: null }, 'documents')).toBe('event_payload');
+  });
+
+  it('D-7(b) S4 (version 2) — auth records its session events per tenant and its link event globally; nobody else records a global event', () => {
+    const session = { ...EVENT, event_type: 'identity.session.issued' };
+    expect(orgAuditEventRequestProblem(session, 'auth')).toBeNull();
+    // The ledger maps session events to a tenant: never global.
+    expect(orgAuditEventRequestProblem({ ...session, tenant_id: null }, 'auth')).toBe('tenant_id');
+    expect(orgAuditEventRequestProblem({ ...EVENT, event_type: 'identity.external_identity.linked', tenant_id: null }, 'auth')).toBeNull();
+    expect(orgAuditEventRequestProblem(EVENT, 'auth')).toBe('event_type');
+    expect(orgAuditEventRequestProblem({ ...EVENT, event_type: 'identity.contact.deleted', tenant_id: null }, 'ats')).toBe('tenant_id');
+    expect(orgAuditEventRequestProblem({ ...EVENT, event_type: 'identity.external_identity.linked', tenant_id: null }, 'documents')).toBe('event_type');
+    expect(orgAuditEventRequestProblem({ ...session, tenant_id: 'not-a-uuid' }, 'auth')).toBe('tenant_id');
   });
 });

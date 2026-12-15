@@ -139,7 +139,7 @@ describe('the route caller lists', () => {
       '/internal/org/users/display-name': ['ats', 'sign'],
       '/internal/org/tenants/status': ['documents', 'ats'],
       // D-7(b) R-4 — ats joins the audit route (its own allowlist of event types).
-      '/internal/org/audit-events': ['documents', 'ats'],
+      '/internal/org/audit-events': ['documents', 'ats', 'auth'],
       '/internal/org/tenants/branding': ['ats', 'sign', 'documents'],
       '/internal/ats/settings/audit-financials': ['org'],
       '/internal/org/authorization/effective': ['ats', 'auth', 'documents', 'platform', 'sign'],
@@ -165,6 +165,15 @@ describe('the route caller lists', () => {
       '/internal/org/sign-custom-roles/delete': ['sign'],
       '/internal/org/sign-custom-roles/assign': ['sign'],
       '/internal/org/sign-custom-roles/unassign': ['sign'],
+      // D-7(b) (LOCKED) R-2 — the sign-in contracts (S4).
+      '/internal/org/sign-in/users/by-id': ['auth'],
+      '/internal/org/sign-in/users/by-email': ['auth'],
+      '/internal/org/sign-in/tenants': ['auth'],
+      '/internal/org/sign-in/mint': ['auth'],
+      '/internal/org/sign-in/host': ['auth'],
+      '/internal/org/sign-in/idp-policy': ['auth'],
+      '/internal/org/invitations/activate-accepted': ['auth'],
+      '/internal/org/tenants/status/transition': ['auth'],
     });
     expect(orgS2sRouteCallers(ORG_MICROSOFT_CONNECTION_PATH)).toEqual(['sign']);
   });

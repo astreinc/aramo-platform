@@ -24,6 +24,16 @@ import {
   ORG_SIGN_CUSTOM_ROLE_UPDATE_PATH,
   ORG_SIGN_CUSTOM_ROLES_PATH,
 } from './identity-commands-contract.js';
+import {
+  ORG_INVITATIONS_ACTIVATE_ACCEPTED_PATH,
+  ORG_SIGN_IN_HOST_PATH,
+  ORG_SIGN_IN_IDP_POLICY_PATH,
+  ORG_SIGN_IN_MINT_PATH,
+  ORG_SIGN_IN_TENANTS_PATH,
+  ORG_SIGN_IN_USER_BY_EMAIL_PATH,
+  ORG_SIGN_IN_USER_BY_ID_PATH,
+  ORG_TENANT_STATUS_TRANSITION_PATH,
+} from './sign-in-directory-contract.js';
 import { ORG_MICROSOFT_CONNECTION_PATH, ORG_MICROSOFT_TOKEN_PATH } from './microsoft-contract.js';
 import { ORG_AUDIT_EVENTS_PATH, ORG_TENANT_STATUS_PATH, ORG_USER_DISPLAY_NAME_PATH } from './org-directory-contract.js';
 import type { OrgS2sCaller } from './org-s2s.js';
@@ -56,12 +66,17 @@ import { ORG_TENANT_BRANDING_PATH } from './tenant-branding-contract.js';
 //   D-7(b) R-4 commands   roles/replace: sign (subscribing-owner activation; per-caller change policy
 //                         ORG_ROLES_REPLACE_CALLER_POLICY_V1); sign-custom-roles (reads + create / update /
 //                         delete / assign / unassign): sign (the Sign workspace custom-role screens)
+//   D-7(b) R-2 sign-in    users by id / email, tenants of a user, mint, host, identity-provider decision,
+//                         accepted-membership activation, tenant status transition (per-caller policy
+//                         ORG_TENANT_STATUS_TRANSITION_CALLER_POLICY_V1): auth (the compact-token minter's
+//                         principal directory and host context); audit-events: auth (session + link
+//                         events, allowlist version 2)
 export const ORG_S2S_ROUTE_CALLERS: Readonly<Record<string, readonly OrgS2sCaller[]>> = {
   [ORG_MICROSOFT_TOKEN_PATH]: ['sign'],
   [ORG_MICROSOFT_CONNECTION_PATH]: ['sign'],
   [ORG_USER_DISPLAY_NAME_PATH]: ['ats', 'sign'],
   [ORG_TENANT_STATUS_PATH]: ['documents', 'ats'],
-  [ORG_AUDIT_EVENTS_PATH]: ['documents', 'ats'],
+  [ORG_AUDIT_EVENTS_PATH]: ['documents', 'ats', 'auth'],
   [ORG_TENANT_BRANDING_PATH]: ['ats', 'sign', 'documents'],
   [ATS_AUDIT_FINANCIALS_PATH]: ['org'],
   [ORG_EFFECTIVE_AUTHORIZATION_PATH]: ['ats', 'auth', 'documents', 'platform', 'sign'],
@@ -85,6 +100,14 @@ export const ORG_S2S_ROUTE_CALLERS: Readonly<Record<string, readonly OrgS2sCalle
   [ORG_SIGN_CUSTOM_ROLE_DELETE_PATH]: ['sign'],
   [ORG_SIGN_CUSTOM_ROLE_ASSIGN_PATH]: ['sign'],
   [ORG_SIGN_CUSTOM_ROLE_UNASSIGN_PATH]: ['sign'],
+  [ORG_SIGN_IN_USER_BY_ID_PATH]: ['auth'],
+  [ORG_SIGN_IN_USER_BY_EMAIL_PATH]: ['auth'],
+  [ORG_SIGN_IN_TENANTS_PATH]: ['auth'],
+  [ORG_SIGN_IN_MINT_PATH]: ['auth'],
+  [ORG_SIGN_IN_HOST_PATH]: ['auth'],
+  [ORG_SIGN_IN_IDP_POLICY_PATH]: ['auth'],
+  [ORG_INVITATIONS_ACTIVATE_ACCEPTED_PATH]: ['auth'],
+  [ORG_TENANT_STATUS_TRANSITION_PATH]: ['auth'],
 };
 
 /** The callers a route takes (an unlisted path takes none). */

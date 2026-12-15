@@ -33,7 +33,7 @@ export const ORG_AUDIT_EVENTS_PATH = '/internal/org/audit-events';
 export const ORG_AUDIT_EVENT_TYPE_PREFIX = 'identity.document_template.';
 
 /** The version of the per-caller audit allowlist below (a change to a list is a new version). */
-export const ORG_AUDIT_EVENT_ALLOWLIST_VERSION = 1;
+export const ORG_AUDIT_EVENT_ALLOWLIST_VERSION = 2;
 
 /**
  * D-7(b) (LOCKED) R-4 — the organization audit events each product may record through org-service
@@ -65,11 +65,36 @@ export const ORG_AUDIT_EVENT_TYPES_BY_CALLER_V1: Readonly<Partial<Record<OrgS2sP
     'identity.team.client_ownership.added',
     'identity.team.client_ownership.removed',
   ],
+  // Version 2 (D-7(b) S4, R-2) — auth-service: the session events of its AuditSink
+  // (identity-audit-sink.adapter.ts) and the reconcile-by-verified-email link event of its principal
+  // directory (identity-principal-directory.adapter.ts).
+  auth: [
+    'identity.session.issued',
+    'identity.session.refreshed',
+    'identity.session.revoked',
+    'identity.session.reuse_detected',
+    'identity.external_identity.linked',
+  ],
 };
 
-/** True when `caller` may record `event_type` (allowlist version 1). */
+/**
+ * Version 2 (D-7(b) S4) — the event types a caller may record WITHOUT a tenant (tenant_id null: the
+ * ledger's global events). Only auth-service records a global event (the account-level link event). Whether a type is legal globally or per tenant is still the ledger's own
+ * mapping check (IdentityAuditRepository.writeEvent), unchanged.
+ */
+export const ORG_AUDIT_GLOBAL_EVENT_TYPES_BY_CALLER_V1: Readonly<Partial<Record<OrgS2sProductCaller, readonly string[]>>> = {
+  // The ledger maps the session events to a tenant (TENANT_SCOPED_EVENT_TYPES) and the link event to none.
+  auth: ['identity.external_identity.linked'],
+};
+
+/** True when `caller` may record `event_type` (allowlist version 2). */
 export function orgAuditEventAllowed(caller: OrgS2sProductCaller, event_type: string): boolean {
   return ORG_AUDIT_EVENT_TYPES_BY_CALLER_V1[caller]?.includes(event_type) === true;
+}
+
+/** True when `caller` may record `event_type` with no tenant (allowlist version 2). */
+export function orgAuditGlobalEventAllowed(caller: OrgS2sProductCaller, event_type: string): boolean {
+  return ORG_AUDIT_GLOBAL_EVENT_TYPES_BY_CALLER_V1[caller]?.includes(event_type) === true;
 }
 
 export interface OrgUserDisplayNameV1 {
@@ -87,7 +112,8 @@ export interface OrgTenantStatusV1 {
 }
 
 export interface OrgAuditEventRequestV1 {
-  tenant_id: string;
+  /** The tenant; null only for a type on the caller's global list (ORG_AUDIT_GLOBAL_EVENT_TYPES_BY_CALLER_V1). */
+  tenant_id: string | null;
   actor_type: 'user' | 'system';
   actor_id: string | null;
   event_type: string;
@@ -160,10 +186,12 @@ export function isOrgAuditEventResponseV1(v: unknown): v is OrgAuditEventRespons
 export function orgAuditEventRequestProblem(v: unknown, caller: OrgS2sProductCaller): string | null {
   if (typeof v !== 'object' || v === null || Array.isArray(v)) return 'body';
   const o = v as Record<string, unknown>;
-  if (typeof o['tenant_id'] !== 'string' || !UUID.test(o['tenant_id'])) return 'tenant_id';
+  const globalEvent = o['tenant_id'] === null;
+  if (!globalEvent && (typeof o['tenant_id'] !== 'string' || !UUID.test(o['tenant_id']))) return 'tenant_id';
   if (o['actor_type'] !== 'user' && o['actor_type'] !== 'system') return 'actor_type';
   if (o['actor_id'] !== null && (typeof o['actor_id'] !== 'string' || !UUID.test(o['actor_id']))) return 'actor_id';
   if (typeof o['event_type'] !== 'string' || !orgAuditEventAllowed(caller, o['event_type'])) return 'event_type';
+  if (globalEvent && !orgAuditGlobalEventAllowed(caller, o['event_type'])) return 'tenant_id';
   if (typeof o['subject_id'] !== 'string' || !UUID.test(o['subject_id'])) return 'subject_id';
   const p = o['event_payload'];
   if (typeof p !== 'object' || p === null || Array.isArray(p)) return 'event_payload';
