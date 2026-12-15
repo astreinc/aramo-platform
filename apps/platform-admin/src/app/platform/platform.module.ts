@@ -4,6 +4,7 @@ import { AramoExceptionFilter, CommonModule } from '@aramo/common';
 import { AuthModule, EffectiveAuthorizationResolverModule } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
 import { EntitlementModule } from '@aramo/entitlement';
+import { IDENTITY_RETIREMENT_PORT, identityRetirementFromEnv } from '@aramo/identity-contracts';
 import { OrgEffectiveAuthorizationHttpClient } from '@aramo/org-connections';
 import {
   PolicyStore,
@@ -116,6 +117,9 @@ import { PlatformSignPersonalRiskModule } from './sign-personal-risk.module.js';
   // CCP-D3 — read-only alert register and metrics (platform:billing:read / platform:approval:read).
   controllers: [PlatformController, PlatformSignController, PlatformPersonalController, PlatformCommercialAuditController, PlatformCommercialChangeRequestController, PlatformCommercialApplyController, PlatformCommercialUsageController, PlatformCommercialCatalogController, PlatformCommercialBillingRegionsController, PlatformCommercialGovernanceController, PlatformCommercialContractController, PlatformCommercialContractPaymentsController, PlatformCommercialBillingController, PlatformCommercialConversionController, PlatformCommercialBillingStatusController, PlatformCommercialFinanceController, PlatformCommercialRevenueController, PlatformCommercialSupportExtensionController, PlatformCommercialObservabilityController, PlatformCommercialSubscriptionsController, PlatformCommercialBillingAdjustmentController, PlatformCommercialRefundReportController, PlatformPrivacyRequestsController],
   providers: [
+    // D-7(b) (LOCKED) R-7 — the database-free Cognito retirement adapter (was IdentityCoreModule's, removed
+    // from this app in 8e75d1653): PlatformPrivacyRequestsController's sign-in retirement step. As sign-service binds it.
+    { provide: IDENTITY_RETIREMENT_PORT, useFactory: () => identityRetirementFromEnv(process.env) },
     // Sign Personal (Free) v1.1 §6.4 — abuse-report outcomes (sign schema; its own
     // generated client, lazy DATABASE_URL — scope:platform → scope:boundary is wall-legal).
     SignPrismaService,
