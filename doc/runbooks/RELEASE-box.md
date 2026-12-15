@@ -430,6 +430,8 @@ organization audit) from ats-service to it. Separate PO authorization.
    - create the login role named by `ORG_DB_USER` with a URL-safe password and `GRANT aramo_org_rw` to it;
    - add `ORG_DB_USER`, `ORG_DB_PASSWORD` and `ORG_S2S_SIGNING_SECRET` (`openssl rand -base64 48`) to `.env`.
      Check by key name only: `grep -c '^ORG_DB_USER=\|^ORG_DB_PASSWORD=\|^ORG_S2S_SIGNING_SECRET=' .env` → 3.
+     (The single shared key is retired by Org Phase 3 Amendment A2: see "ONE-TIME: Org Phase 3
+     Amendment A2 release" below.)
 2. STEP 5 builds `org-service` with the others (`build-images.sh <sha> ats-service org-service nginx`).
 3. Order (M-7): `up -d --no-deps --no-build org-service` first (routes live, unused) → check it is
    healthy → recreate `ats-service` (now without the routes, with `ORG_S2S_SIGNING_SECRET`) and
@@ -470,6 +472,7 @@ authorization.
      `http://org-service:3005`). Unset ⇒ every RTR request answers 503 (nothing sent, nothing
      stored) and template logo capture / previews answer 503.
      Check by key name only: `grep -c '^DOCUMENTS_S2S_SIGNING_SECRET=.\|^ORG_S2S_SIGNING_SECRET=.' .env` → 2.
+     (Retired by Org Phase 3 Amendment A2: see "ONE-TIME: Org Phase 3 Amendment A2 release".)
    - The role script's A1-4 change: `aramo_documents_rw` no longer reads `identity."User"` (the
      tenant owner's name now comes from org-service); its postcondition checks this.
 2. STEP 5 builds `documents-service` with the others
@@ -726,6 +729,30 @@ seven containers.
 ### Evidence (to `Aramo/documents`, never `Aramo/locked`)
 `inventory.json`, `dry-run.json`, `copy.json`, `verify.json`, `verify-record.json` (and its
 `record_sha256`), `delete.json`, the backup `run_id`, the PO authorizations, the smoke results.
+
+## ONE-TIME: Org Phase 3 Amendment A2 release (Aramo-Org-Microsoft-SharePoint-Phase-3-Amendment-A2-Close-Out-v1_0-LOCKED)
+
+Replaces the single shared organization service key with one key per caller (scheme
+`aramo-org-s2s-v2`), moves Sign's Microsoft 365 connection read onto org-service's signed route
+`GET /internal/org/microsoft/connection` and revokes Sign's database access to `org_integration`.
+Separate PO authorization.
+
+1. Before STEP 2 (never print values): add four NEW keys to `.env`, each generated separately with
+   `openssl rand -base64 32` (32 random bytes; never one value for two keys): `ORG_S2S_KEY_SIGN`, `ORG_S2S_KEY_ATS`,
+   `ORG_S2S_KEY_DOCUMENTS`, `ORG_TO_ATS_S2S_KEY`.
+   Check by key name only:
+   `grep -c '^ORG_S2S_KEY_SIGN=.\|^ORG_S2S_KEY_ATS=.\|^ORG_S2S_KEY_DOCUMENTS=.\|^ORG_TO_ATS_S2S_KEY=.' .env` → 4.
+   org-service, sign-service, ats-service and documents-service refuse to start without their keys.
+2. `migrate-prod.sh` re-runs `deploy/db-roles/aramo-domain-roles.sql`: it revokes `aramo_sign_rw`'s
+   `org_integration` usage and table privileges; its postcondition fails loudly if any remain.
+3. Order: all four services switch scheme together (a v1 request is refused 401). Recreate
+   `org-service` first, then `ats-service`, `documents-service` and `sign-service` in one window.
+4. Verify: an RTR request still renders the organization name; Org Home → Settings can still
+   assign the auditor-with-financials role; a Sign organization with SharePoint connected still
+   lists its sites. Then remove `ORG_S2S_SIGNING_SECRET` from `.env` (nothing reads it).
+5. Rollback: restore the previous images of the four services and `ORG_S2S_SIGNING_SECRET` together
+   (the previous images speak v1 only); the role revoke is re-granted only by the previous SHA's
+   role script.
 
 ## ROLLBACK (if STEP 7 shows recreated services crash-looping and they won't recover)
 
