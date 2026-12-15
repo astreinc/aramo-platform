@@ -169,7 +169,7 @@ describe('A4-1 — the talent-erasure contract covers the archived replay caches
       }),
     };
     const prisma = { $transaction: async (fn: (t: unknown) => unknown) => fn(tx) };
-    const repo = new SignTalentErasureRepository(prisma as never);
+    const repo = new SignTalentErasureRepository(prisma as never, { tenantUnderLegalHold: async () => false } as never);
     const out = await repo.erase({ tenant_id: T, record_ids: [A], document_refs: [], envelope_refs: [] });
     expect(out).toEqual({ status: 'erased', counts: { idempotency_keys: 3, api_idempotency_keys: 1, outbox_events: 3 } });
     const lock = sql.findIndex((q) => q.includes("pg_advisory_xact_lock(hashtextextended('sign.talent-erasure:'"));

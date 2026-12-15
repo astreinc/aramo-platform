@@ -46,7 +46,7 @@ export class SignerReuseValuesService {
   async computeOffer(ctx: SessionContext): Promise<ReuseOffer | null> {
     const b = await this.bindings.bindingFor(ctx);
     if (b === null || b.kind !== 'signed_in') return null;
-    const read = await this.sources.sourceFor(ctx, b.user_id);
+    const read = await this.sources.sourceFor(ctx, b.user_id, b.tenant_id);
     if (read === null) return null;
     const values = reusableValues(read.source_fields, read.target_fields);
     if (values.length === 0) return null;

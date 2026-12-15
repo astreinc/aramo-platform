@@ -36,6 +36,7 @@ import {
   ORG_TENANT_STATUS_TRANSITION_PATH,
 } from './sign-in-directory-contract.js';
 import { ORG_MICROSOFT_CONNECTION_PATH, ORG_MICROSOFT_TOKEN_PATH } from './microsoft-contract.js';
+import { ORG_TENANT_LEGAL_HOLDS_PATH, ORG_USERS_LIFECYCLE_PATH } from './sign-retention-directory-contract.js';
 import { ORG_AUDIT_EVENTS_PATH, ORG_TENANT_STATUS_PATH, ORG_USER_DISPLAY_NAME_PATH } from './org-directory-contract.js';
 import type { OrgS2sCaller } from './org-s2s.js';
 import {
@@ -97,6 +98,8 @@ import { ORG_TENANT_BRANDING_PATH } from './tenant-branding-contract.js';
 //                         (the privacy-team console); assign, events, contact: platform; email-proofs
 //                         (count / issue / consume), close-tenant, retire-account: sign (per-caller policy
 //                         ORG_PRIVACY_CALLER_POLICY_V1 in org-service)
+//   D-7(b) R-6 Sign jobs  tenants under legal hold, (tenant, user) lifecycle at an instant: sign (retention
+//                         purge, convenience-data retention, talent-erasure hold check)
 export const ORG_S2S_ROUTE_CALLERS: Readonly<Record<string, readonly OrgS2sCaller[]>> = {
   [ORG_MICROSOFT_TOKEN_PATH]: ['sign'],
   [ORG_MICROSOFT_CONNECTION_PATH]: ['sign'],
@@ -152,6 +155,8 @@ export const ORG_S2S_ROUTE_CALLERS: Readonly<Record<string, readonly OrgS2sCalle
   [ORG_PRIVACY_DEPENDENCIES_PATH]: ['sign', 'platform'],
   [ORG_PRIVACY_CLOSE_TENANT_PATH]: ['sign'],
   [ORG_PRIVACY_RETIRE_ACCOUNT_PATH]: ['sign'],
+  [ORG_TENANT_LEGAL_HOLDS_PATH]: ['sign'],
+  [ORG_USERS_LIFECYCLE_PATH]: ['sign'],
 };
 
 /** The callers a route takes (an unlisted path takes none). */

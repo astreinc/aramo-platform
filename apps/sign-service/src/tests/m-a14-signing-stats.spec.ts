@@ -119,7 +119,7 @@ describe('M-A14 R-4 — signing stats are this account only', () => {
 describe('M-A14 R-4 — RecipientInboxRepository reads are keyed by the account', () => {
   it('selfSignedEnvelopeIds filters on (tenant, bound user, SIGNED, not deleted) and dedupes', async () => {
     const findMany = vi.fn(async () => [{ envelope_id: 'e1' }, { envelope_id: 'e1' }, { envelope_id: 'e2' }]);
-    const repo = new RecipientInboxRepository({ signer: { findMany } } as never, {} as never);
+    const repo = new RecipientInboxRepository({ signer: { findMany } } as never, {} as never, {} as never);
     expect(await repo.selfSignedEnvelopeIds(MY_TENANT, ME)).toEqual(['e1', 'e2']);
     expect(findMany).toHaveBeenCalledWith({
       where: { tenant_id: MY_TENANT, bound_user_id: ME, status: 'SIGNED', envelope: { deleted_at: null } },
@@ -132,7 +132,7 @@ describe('M-A14 R-4 — RecipientInboxRepository reads are keyed by the account'
       { envelope_id: 'e1', page_sizes: { pages: [{ width: 612, height: 792 }, { width: 612, height: 792 }] } },
       { envelope_id: 'e1', page_sizes: null },
     ]);
-    const repo = new RecipientInboxRepository({ envelopeDocument: { findMany } } as never, {} as never);
+    const repo = new RecipientInboxRepository({ envelopeDocument: { findMany } } as never, {} as never, {} as never);
     expect(await repo.documentPageCounts(['e1'])).toEqual([{ envelope_id: 'e1', pages: 2 }, { envelope_id: 'e1', pages: null }]);
     expect(findMany).toHaveBeenCalledWith({ where: { envelope_id: { in: ['e1'] } }, select: { envelope_id: true, page_sizes: { select: { pages: true } } } });
     expect(await repo.documentPageCounts([])).toEqual([]);

@@ -83,6 +83,7 @@ describe('purge-repository state rules — SignPurgeRepository (in lock) and the
       }),
       { lockEnvelope: async () => row?.['status'], assertNotPaused: async () => undefined, appendEvent: async () => ({}) } as never,
       { enqueue: async () => undefined } as never,
+      { tenantUnderLegalHold: async () => false, tenantsUnderLegalHold: async () => [] } as never,
     );
   const row = (status: string, purge_state: string | null = null) => ({ id: 'e', tenant_id: 't', status, deleted_at: null, purge_state, purge_level: 'DOCUMENTS', purge_reason: 'targeted', purge_due_at: null });
 

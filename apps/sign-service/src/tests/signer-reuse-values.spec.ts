@@ -47,7 +47,7 @@ describe('L-2 — who gets an offer', () => {
       // The signature is never offered; the dropdown value is no longer a choice.
       values: [{ field_id: 'f-addr', field_key: 'addr', value: '12 Main St' }],
     });
-    expect(sources.sourceFor).toHaveBeenCalledWith(ctx, USER);
+    expect(sources.sourceFor).toHaveBeenCalledWith(ctx, USER, 'tenant-own');
   });
 
   it('an emailed link opened while signed in (email_match): null, and no source is read', async () => {

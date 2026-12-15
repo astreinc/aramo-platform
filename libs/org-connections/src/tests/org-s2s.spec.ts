@@ -193,6 +193,9 @@ describe('the route caller lists', () => {
       '/internal/org/privacy-requests/dependencies': ['sign', 'platform'],
       '/internal/org/privacy-requests/close-tenant': ['sign'],
       '/internal/org/privacy-requests/retire-account': ['sign'],
+      // D-7(b) (LOCKED) R-6 — Sign's batch-job reads (S5).
+      '/internal/org/tenants/legal-holds': ['sign'],
+      '/internal/org/users/lifecycle': ['sign'],
     });
     expect(orgS2sRouteCallers(ORG_MICROSOFT_CONNECTION_PATH)).toEqual(['sign']);
   });

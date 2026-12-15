@@ -11,6 +11,8 @@ import { PrismaService } from '../index.js';
 import { SignLegacyRenderArchiveRepository } from '../lib/privacy/sign-legacy-render-archive.repository.js';
 import { SignTalentErasureRepository } from '../lib/privacy/sign-talent-erasure.repository.js';
 
+import { SeededIdentityFacts } from './support/seeded-identity-facts.js';
+
 // Aramo-Documents-Service-Amendment-A4-Sign-Render-History-Moves-Into-Sign-v1_0-LOCKED A4-1 / A4-5 —
 // sign."LegacyRenderRecord" on real Postgres 17 with the full sign migration chain:
 //   - the guard rejects every UPDATE and TRUNCATE, and every DELETE outside Sign's erasure paths;
@@ -58,7 +60,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('A4-1 sign."Legacy
     prisma = new PrismaService(url);
     await prisma.$connect();
     archive = new SignLegacyRenderArchiveRepository(prisma);
-    erasure = new SignTalentErasureRepository(prisma);
+    erasure = new SignTalentErasureRepository(prisma, new SeededIdentityFacts(prisma));
   }, 180_000);
 
   afterAll(async () => {

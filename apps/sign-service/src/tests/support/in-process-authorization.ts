@@ -3,6 +3,7 @@ import {
   withInProcessOrgIdentityCommands,
   withInProcessOrgIdentityDirectory,
   withInProcessOrgPrivacy,
+  withInProcessOrgSignRetention,
   type InProcessAuthorizationOverridable,
 } from '@aramo/identity';
 
@@ -22,12 +23,25 @@ import { SIGN_CURRENT_AUTHORIZATION } from '../../app/integrations/user-grant-to
 //
 // D-7(b) D-8 + H1 — and ORG_PRIVACY_REQUESTS (privacy records, subject, retirement) with the in-process
 // OrgPrivacyService org-service's privacy controller calls, as caller `sign`.
-export function withSignInProcessAuthorization<B extends InProcessAuthorizationOverridable<B>>(builder: B): B {
-  return withInProcessOrgPrivacy(
-    withInProcessOrgIdentityCommands(
-      withInProcessOrgIdentityDirectory(withInProcessEffectiveAuthorization(builder, { portalScopes: [], scopeCacheTtlSeconds: 300 }, [SIGN_CURRENT_AUTHORIZATION])),
+//
+// D-7(b) S5 (R-6) — and ORG_SIGN_RETENTION_DIRECTORY (legal holds, user lifecycle) with the in-process owner
+// reads org-service answers them from (OrgSignRetentionReadsService).
+export function withSignInProcessAuthorization<B extends InProcessAuthorizationOverridable<B>>(
+  builder: B,
+): B {
+  return withInProcessOrgSignRetention(
+    withInProcessOrgPrivacy(
+      withInProcessOrgIdentityCommands(
+        withInProcessOrgIdentityDirectory(
+          withInProcessEffectiveAuthorization(
+            builder,
+            { portalScopes: [], scopeCacheTtlSeconds: 300 },
+            [SIGN_CURRENT_AUTHORIZATION],
+          ),
+        ),
+        'sign',
+      ),
       'sign',
     ),
-    'sign',
   );
 }

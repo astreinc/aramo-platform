@@ -11,11 +11,13 @@ import { PrismaService } from '../index.js';
 import { EsignRepository } from '../lib/esign.repository.js';
 import { EsignService } from '../lib/esign.service.js';
 import { EsignSenderRepository, type SenderRecipientInput } from '../lib/sender-workspace.repository.js';
-import { readVerifiedEmailProof, RecipientInboxRepository, RECIPIENT_INBOX_SESSION_EVENT, RECIPIENT_SESSION_TTL_MS, type VerifiedEmailProof } from '../lib/recipient-inbox.repository.js';
+import { RecipientInboxRepository, RECIPIENT_INBOX_SESSION_EVENT, RECIPIENT_SESSION_TTL_MS, type VerifiedEmailProof } from '../lib/recipient-inbox.repository.js';
 import { SoftwareEvidenceManifestSigner } from '../lib/ports/evidence-manifest-signer.port.js';
 import { hashAccessCode } from '../lib/domain/access-code.js';
 import { InboxSigningRefusedError } from '../lib/domain/envelope-contract-errors.js';
 import { SignerAccessCodeRequiredError } from '../lib/domain/errors.js';
+
+import { SeededIdentityFacts } from './support/seeded-identity-facts.js';
 
 // Aramo Sign W2 — Aramo-Sign-W2-Inbox-Discovery-Gate5-Plan-and-Amendment-v1_0-LOCKED §A3.1
 // (rules 1-6, Lead C1 + C2), §A3.2 (turn), §A3.3 (binding-less mint, Lead C3 revalidation),
@@ -52,7 +54,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign W2 inbox dis
     const repo = new EsignRepository(prisma);
     service = new EsignService(prisma, repo, new SoftwareEvidenceManifestSigner());
     sender = new EsignSenderRepository(prisma, repo);
-    inbox = new RecipientInboxRepository(prisma, repo);
+    inbox = new RecipientInboxRepository(prisma, repo, new SeededIdentityFacts(prisma));
   }, 180_000);
 
   afterAll(async () => {
@@ -103,7 +105,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign W2 inbox dis
   }
   const signer = (name: string, email: string, extra: Partial<SenderRecipientInput> = {}): SenderRecipientInput => ({ name, email, ...extra });
 
-  const proofOf = (user_id: string) => readVerifiedEmailProof(prisma, user_id);
+  const proofOf = (user_id: string) => inbox.verifiedEmailProof(user_id);
   async function discovered(user_id: string): Promise<Array<{ signer_id: string; envelope_id: string; turn: string; link_live: boolean; source: string }>> {
     const proof = await proofOf(user_id);
     return proof === null ? [] : inbox.listDiscoveredForUser(user_id, proof);

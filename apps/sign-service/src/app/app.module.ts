@@ -21,6 +21,7 @@ import {
   OutboxDeliveryService,
   OutboxService,
   SENDER_DIRECTORY_PORT,
+  SIGN_VERIFIED_EMAIL_PORT,
   SIGNING_NOTIFICATION_PORT,
   SIGN_PAYMENT_PROVIDER_PORT,
   STORAGE_ACCOUNTING_PORT,
@@ -93,6 +94,8 @@ import { trustedTimestampFromEnv } from './trusted-timestamp/rfc3161-tsa.adapter
 import { TrustedTimestampRetryWorker } from './trusted-timestamp/trusted-timestamp-retry.worker.js';
 import { IdentitySenderDirectoryAdapter } from './identity-sender-directory.adapter.js';
 import { SignOrgDirectoryModule } from './org-directory/sign-org-directory.js';
+import { SignOrgFactsModule } from './org-directory/sign-org-facts.js';
+import { InterimInProcessSignVerifiedEmailAdapter } from './org-directory/interim-sign-verified-email.adapter.js';
 import { EsignSenderController } from './sender/esign-sender.controller.js';
 import { SenderContextService } from './sender/sender-context.service.js';
 import { SenderEnvelopeService } from './sender/sender-envelope.service.js';
@@ -280,6 +283,9 @@ import { StripeConnectPaymentProvider } from './payments/stripe-connect-payment.
     // D-7(b) R-3 — users, tenants, memberships, the roster and Sign seats come from org-service's read
     // contracts (ORG_IDENTITY_DIRECTORY, signed as `sign`; global so the dynamic modules inject it too).
     SignOrgDirectoryModule,
+    // D-7(b) R-6 — libs/sign's organization facts (legal holds, account state, retention triggers) from
+    // org-service (SIGN_ORG_FACTS_PORT + ORG_SIGN_RETENTION_DIRECTORY, signed as `sign`; global).
+    SignOrgFactsModule,
     // Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-1 — the compact-token authorization
     // resolver is org-service's authorization endpoint (signed aramo-org-s2s-v2 as `sign`, 1 s, no
     // caching, fail closed); the portal consumer resolves locally to the fixed portal scopes.
@@ -358,6 +364,9 @@ import { StripeConnectPaymentProvider } from './payments/stripe-connect-payment.
         // Aramo Sign launch — lifecycle notifications (with delivery records), the
         // console-sender directory, and the envelope expiry sweep.
         { provide: SENDER_DIRECTORY_PORT, useClass: IdentitySenderDirectoryAdapter },
+        // D-7(b) R-6 / S5 — INTERIM (merge dependency): the verified-email facts (sign-in links + Personal
+        // signup evidence) until auth-service's link read and the D-5 signup read exist.
+        { provide: SIGN_VERIFIED_EMAIL_PORT, useClass: InterimInProcessSignVerifiedEmailAdapter },
         { provide: ENVELOPE_NOTIFICATION_SERVICE, useClass: EnvelopeNotificationService },
         EsignExpiryWorker,
         // Multi-Signer §4 — retries undelivered SEQUENTIAL next-signer invitations.

@@ -1,9 +1,10 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { isPurgeExecuted, type ReuseSourceField, type ReuseTargetField } from '@aramo/sign-client';
 
 import type { SessionContext } from './esign.service.js';
 import { PrismaService } from './prisma/prisma.service.js';
-import { verifiedUserByEmail } from './guest-saved-marks.repository.js';
+import { SIGN_ORG_FACTS_PORT, type SignOrgFactsPort } from './ports/sign-org-facts.port.js';
+import { SIGN_VERIFIED_EMAIL_PORT, type SignVerifiedEmailPort } from './ports/sign-verified-email.port.js';
 
 // SIGN-REUSE-VALUES-1 (LOCKED 683e3565) §3 — where a signed-in signer's earlier values come from.
 //
@@ -15,6 +16,10 @@ import { verifiedUserByEmail } from './guest-saved-marks.repository.js';
 //   account) or the recipient email equal to the account's VERIFIED email (the M-A15 §3.2 rule).
 //   Read only. The caller (sign-service) decides who may ask (signed-in sessions only, L-2) and
 //   applies the one matching rule (@aramo/sign-client reusableValues) to what this returns.
+//
+// D-7(b) R-6 / S5 — no identity SQL here: the account's email is org-service users/by-id under the account's
+// OWN tenant (the saved-marks binding's tenant_id, IC-1), through SignOrgFactsPort; its verification is
+// SignVerifiedEmailPort (interim binding; merge dependency recorded in the S5 report).
 
 /** The recipient kinds whose own fields may be the source (never a copy or in-person row). */
 export const REUSE_SOURCE_RECIPIENT_KINDS: readonly string[] = ['SIGNER', 'WITNESS'];
@@ -61,28 +66,31 @@ const conditionOrNull = (c: unknown): unknown => (c === undefined ? null : c);
 
 @Injectable()
 export class SignerReuseValuesRepository {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Inject(SIGN_ORG_FACTS_PORT) private readonly org: SignOrgFactsPort,
+    @Inject(SIGN_VERIFIED_EMAIL_PORT) private readonly verified: SignVerifiedEmailPort,
+  ) {}
 
-  /** The account's verified email (lower-cased), or null when it is not verified or the user is inactive. */
-  async verifiedEmailOf(user_id: string): Promise<string | null> {
-    const rows = await this.prisma.$queryRawUnsafe<Array<{ email: string | null }>>(
-      `SELECT u.email AS email FROM identity."User" u WHERE u.id = $1::uuid AND u.is_active = true AND u.deactivated_at IS NULL`,
-      user_id,
-    );
-    const email = rows[0]?.email ?? null;
+  /**
+   * The account's verified email (lower-cased), or null when it is not verified or the user is inactive.
+   * `user_tenant_id` is the account's own tenant (IC-1; the saved-marks binding carries it).
+   */
+  async verifiedEmailOf(user_id: string, user_tenant_id: string): Promise<string | null> {
+    const email = await this.org.activeUserEmail({ tenant_id: user_tenant_id, user_id });
     if (email === null || email.trim().length === 0) return null;
-    const match = await verifiedUserByEmail(this.prisma, email);
+    const match = await this.verified.verifiedUserByEmail(email);
     return match !== null && match.user_id === user_id ? email.trim().toLowerCase() : null;
   }
 
   /** §3 — the source and target fields for this session and account, or null (nothing to offer). */
-  async sourceFor(ctx: SessionContext, user_id: string): Promise<ReuseSourceRead | null> {
+  async sourceFor(ctx: SessionContext, user_id: string, user_tenant_id: string): Promise<ReuseSourceRead | null> {
     const current = await this.prisma.signatureEnvelope.findFirst({
       where: { id: ctx.envelope_id, tenant_id: ctx.tenant_id },
       select: { template_ref: true, documents: { select: { title: true }, orderBy: { ordinal: 'asc' }, take: 1 } },
     });
     if (current === null || current.template_ref === null) return null;
-    const verifiedEmail = await this.verifiedEmailOf(user_id);
+    const verifiedEmail = await this.verifiedEmailOf(user_id, user_tenant_id);
     const match = reuseSignerMatch(user_id, verifiedEmail);
     const source = await this.prisma.signatureEnvelope.findFirst({
       where: reuseSourceWhere(ctx, current.template_ref, user_id, verifiedEmail),

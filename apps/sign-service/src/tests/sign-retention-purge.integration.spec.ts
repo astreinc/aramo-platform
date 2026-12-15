@@ -8,6 +8,8 @@ import { EsignRepository, OutboxService, PrismaService, SignLegacyRenderArchiveR
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { SeededOrgFacts } from './support/seeded-org-facts.js';
+
 // Retention and Purge directive (ebd41d99) W1/W3/W4/W5 against real Postgres 17 with the full
 // sign migration chain (incl. 20261101100000_sign_retention_purge). Proves the database guards
 // admit the purge writes only inside the due window, each level removes what it should,
@@ -37,14 +39,14 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign retention an
     db = new Client({ connectionString: url });
     await db.connect();
     // Minimal identity stand-ins (the legal hold and sender email reads).
-    await db.query(`CREATE SCHEMA identity; CREATE TABLE identity."Tenant" (id uuid PRIMARY KEY, legal_hold boolean NOT NULL DEFAULT false); CREATE TABLE identity."User" (id uuid PRIMARY KEY, email text)`);
+    await db.query(`CREATE SCHEMA identity; CREATE TABLE identity."Tenant" (id uuid PRIMARY KEY, legal_hold boolean NOT NULL DEFAULT false); CREATE TABLE identity."User" (id uuid PRIMARY KEY, email text, tenant_id uuid)`);
     await db.query(`INSERT INTO identity."Tenant" (id) VALUES ($1)`, [TENANT]);
-    await db.query(`INSERT INTO identity."User" (id, email) VALUES ($1, $2)`, [ACTOR, SENDER_EMAIL]);
+    await db.query(`INSERT INTO identity."User" (id, email, tenant_id) VALUES ($1, $2, $3)`, [ACTOR, SENDER_EMAIL, TENANT]);
     for (const m of migrations()) await db.query(readFileSync(m, 'utf8'));
     prisma = new PrismaService(url);
     await prisma.$connect();
     repo = new EsignRepository(prisma);
-    purge = new SignPurgeRepository(prisma, repo, new OutboxService(prisma));
+    purge = new SignPurgeRepository(prisma, repo, new OutboxService(prisma), new SeededOrgFacts(prisma));
   }, 180_000);
 
   afterAll(async () => {
