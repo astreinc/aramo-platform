@@ -987,6 +987,41 @@ authorization.
    `public._local_migrations`; restore the previous images of the three services and the previous role
    script, then re-run it.
 
+## ONE-TIME: D-7(b) S6 — identity reachable only by org-service (same directive, R-7 / R-10 step 5)
+
+The `identity` schema is org-service's. This release step removes the database privileges of the services
+that no longer read it: `aramo_auth_rw` (auth-service) and `aramo_documents_rw` (documents-service). PUBLIC
+holds nothing there on every run. `aramo_org_rw` keeps full DML. NOT revoked in this release (each still
+has a production reader of `identity`, so its revoke is HALTED until the reader moves behind an org-service
+contract): `aramo_ats_rw` (the tenant-reset operator CLI, `libs/tenant-reset`), `aramo_sign_rw` (billing
+country / organization billing profile: Personal signup residence, billing-region lock, domain-claim
+authority; the subscription conversion ledger) and `aramo_platform_rw` (the tenant console, invitations,
+the Personal review queue, the Sign tenant view and the CCP commercial reads in `libs/subscription`).
+`migrate-prod.sh` re-runs the role script after every migration run, so the revoke is gated on the database
+setting `aramo.identity_owner_only`: until this step sets it, every re-run keeps today's identity grants.
+Separate PO authorization. Run it LAST, after every other D-7(b) step of the release.
+
+1. Preconditions: every D-7(b) step above is done and verified; `auth-service`, `documents-service`,
+   `org-service`, `ats-service`, `sign-service` and `platform-admin` all run the images of this release
+   (`docker compose ps` — their image digests are the ones just deployed). The previous auth-service and
+   documents-service images read `identity` in-process: running this step before they are replaced breaks
+   sign-in and every documents request (fail closed).
+2. Set the gate, as the owner, in the `aramo` database (persisted for every new session):
+   `ALTER DATABASE aramo SET aramo.identity_owner_only = 'on';`
+3. Re-run the role script in a NEW session (the setting applies to sessions opened after step 2):
+   `bash deploy/migrate-prod.sh` (zero pending migrations; it re-runs `deploy/db-roles/aramo-domain-roles.sql`
+   as the owner). Its `$verify$` postcondition fails the run if `aramo_auth_rw` or `aramo_documents_rw` still
+   holds USAGE, a table, sequence or default privilege in `identity`, if PUBLIC holds anything there, or if
+   `aramo_org_rw` lacks full DML. A failure leaves the grants as the plan converged them: STOP, report.
+4. Verify (numbers / booleans only):
+   `SELECT has_schema_privilege('aramo_auth_rw','identity','USAGE'), has_schema_privilege('aramo_documents_rw','identity','USAGE'), has_schema_privilege('aramo_org_rw','identity','USAGE');`
+   → `f | f | t`. Then a Google / Microsoft / Apple sign-in of an existing user succeeds; a token refresh
+   succeeds; Org Home and the Template Studio load; a template save succeeds; auth-service and
+   documents-service log no `permission denied for schema identity`.
+5. Rollback: `ALTER DATABASE aramo RESET aramo.identity_owner_only;` then re-run the role script in a new
+   session (`bash deploy/migrate-prod.sh`): the plan re-grants auth-service's identity DML and documents-
+   service's eight A3-9 SELECT grants. No data changes in either direction.
+
 ## ROLLBACK (if STEP 7 shows recreated services crash-looping and they won't recover)
 
 1. **Capture first:** `docker logs --tail 60 <container>` — record why it's failing.

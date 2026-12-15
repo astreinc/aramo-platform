@@ -1,0 +1,66 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+import { describe, expect, it } from 'vitest';
+
+// Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-7 / R-10 (S6) — the identity grants of
+// deploy/db-roles/aramo-domain-roles.sql, read as text (the Postgres-backed postcondition runs only in the
+// reviewed rollout / CI integration). identity is org-service's: aramo_org_rw keeps full DML; the revoke is
+// the LAST release step, so it is gated on the database setting aramo.identity_owner_only (migrate-prod.sh
+// re-runs the script after every migration run, before the new images are up). With the gate on,
+// aramo_auth_rw and aramo_documents_rw reach nothing in identity. aramo_ats_rw, aramo_sign_rw and
+// aramo_platform_rw are not revoked yet (S6 HALT: each still has a production identity reader).
+
+const SQL = readFileSync(resolve(__dirname, '../../../../deploy/db-roles/aramo-domain-roles.sql'), 'utf8');
+const GATE = "coalesce(current_setting('aramo.identity_owner_only', true), '')";
+
+function block(name: string): string {
+  const start = SQL.indexOf(`DO $${name}$`);
+  const end = SQL.indexOf(`$${name}$;`, start);
+  expect(start).toBeGreaterThan(-1);
+  expect(end).toBeGreaterThan(start);
+  return SQL.slice(start, end);
+}
+
+describe('D-7(b) S6 — identity reachable only by aramo_org_rw (aramo-domain-roles.sql)', () => {
+  it('aramo_org_rw keeps identity in its only-list (full DML through the plan)', () => {
+    expect(SQL).toMatch(/'aramo_org_rw',\s*jsonb_build_object\('mode', 'only',\s*'schemas', jsonb_build_array\('identity',/);
+  });
+
+  it('with the gate on, identity joins aramo_auth_rw\'s all_except list before the plan runs', () => {
+    const grants = block('grants');
+    expect(grants).toContain(`IF ${GATE} = 'on' THEN`);
+    expect(grants).toContain(`plan := jsonb_set(plan, '{aramo_auth_rw,schemas}', (plan -> 'aramo_auth_rw' -> 'schemas') || '["identity"]'::jsonb);`);
+    expect(grants.indexOf('jsonb_set(plan')).toBeLessThan(grants.indexOf('FOR role IN SELECT jsonb_object_keys(plan)'));
+  });
+
+  it('with the gate on, $documents_reads$ grants nothing in identity (the plan already revoked it)', () => {
+    const reads = block('documents_reads');
+    expect(reads).toContain(`AND ${GATE} <> 'on' THEN`);
+    expect(reads.indexOf(`${GATE} <> 'on'`)).toBeLessThan(reads.indexOf('GRANT USAGE ON SCHEMA identity TO aramo_documents_rw'));
+  });
+
+  it('PUBLIC holds nothing on identity (unconditional, every run)', () => {
+    const pub = block('public');
+    expect(pub).toContain('REVOKE ALL ON SCHEMA identity FROM PUBLIC;');
+    expect(pub).toContain('REVOKE ALL ON ALL TABLES IN SCHEMA identity FROM PUBLIC;');
+  });
+
+  it('the postcondition proves the owner, PUBLIC and — with the gate on — every revoked role', () => {
+    const verify = block('verify');
+    expect(verify).toContain("RAISE EXCEPTION 'domain roles: aramo_org_rw needs USAGE on schema identity");
+    expect(verify).toContain("RAISE EXCEPTION 'domain roles: PUBLIC has USAGE on schema identity");
+    expect(verify).toContain("FOREACH r IN ARRAY ARRAY['aramo_auth_rw', 'aramo_documents_rw'] LOOP");
+    for (const check of ['still has USAGE on schema identity', 'reaches % (D-7(b) R-7: aramo_org_rw only)', 'keeps a privilege on sequence % (D-7(b) R-7)', 'keeps a default privilege in schema identity']) {
+      expect(verify).toContain(check);
+    }
+  });
+
+  it('the roles with a remaining production identity reader are NOT revoked (S6 HALT) — no gate edits their plan entries', () => {
+    const grants = block('grants');
+    for (const role of ['aramo_ats_rw', 'aramo_sign_rw', 'aramo_platform_rw']) {
+      expect(grants).not.toContain(`'{${role},schemas}'`);
+    }
+    expect(SQL).toMatch(/'aramo_sign_rw',\s*jsonb_build_object\('mode', 'only',\s*'schemas', jsonb_build_array\('sign', 'identity',/);
+  });
+});
