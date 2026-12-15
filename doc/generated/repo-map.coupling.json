@@ -30502,6 +30502,11 @@
     {
       "from": "libs/common/src/lib/testing/signup-schema.ts",
       "status": "production",
+      "to": "libs/subscription/prisma/migrations/20261023120000_legal_acceptance_in_app/migration.sql"
+    },
+    {
+      "from": "libs/common/src/lib/testing/signup-schema.ts",
+      "status": "production",
       "to": "libs/subscription/prisma/migrations/20261025140000_ccp_a4_product_dimension/migration.sql"
     },
     {
@@ -35453,6 +35458,11 @@
       "from": "pact/provider/src/state-handlers.ts",
       "status": "unscoped",
       "to": "pact/consumers/auth-service-consumer/src/auth.consumer.test.ts"
+    },
+    {
+      "from": "pact/provider/src/support/ats-org-fake.ts",
+      "status": "unscoped",
+      "to": "pact/provider/src/verify-api.ts"
     },
     {
       "from": "pact/provider/src/support/native-auth-states.ts",

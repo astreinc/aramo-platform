@@ -8791,6 +8791,7 @@
     "pact/provider/project.json",
     "pact/provider/src/auth-helpers.ts",
     "pact/provider/src/state-handlers.ts",
+    "pact/provider/src/support/ats-org-fake.ts",
     "pact/provider/src/support/ats-template-states.ts",
     "pact/provider/src/support/native-auth-states.ts",
     "pact/provider/src/support/org-admin-fixtures.ts",

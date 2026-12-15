@@ -7775,6 +7775,11 @@
       },
       { "project": "ai-draft", "status": "production" },
       {
+        "from": "pact/provider/src/support/ats-org-fake.ts",
+        "project": "aramo-pact-provider",
+        "status": "unscoped"
+      },
+      {
         "from": "pact/provider/src/support/ats-template-states.ts",
         "project": "aramo-pact-provider",
         "status": "unscoped"
@@ -19864,6 +19869,11 @@
       { "project": "template-html", "status": "production" }
     ],
     "@aramo/template-fill": [
+      {
+        "from": "pact/provider/src/verify-api.ts",
+        "project": "aramo-pact-provider",
+        "status": "unscoped"
+      },
       {
         "from": "pact/provider/src/verify-sign.ts",
         "project": "aramo-pact-provider",
