@@ -100,7 +100,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         undefined as any,
       );
-      tenantSvc = new TenantService(new TenantRepository(prisma));
+      // The audit + domain-claim collaborators are not reached by the reads this spec makes.
+      tenantSvc = new TenantService(new TenantRepository(prisma), undefined as never, undefined as never);
       roleSvc = new RoleService(new RoleRepository(prisma));
       auditRepo = new IdentityAuditRepository(prisma);
     }, 120_000);

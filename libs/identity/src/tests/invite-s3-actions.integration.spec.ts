@@ -218,6 +218,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       await lifecycle.enableTenantUser({
         tenant_id: TENANT,
         user_id: userId,
+        actor_user_id: ACTOR,
         request_id: 'req-enable',
       });
       expect(await displayedFor(userId)).toBe('ACTIVE');
@@ -253,6 +254,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       const out = await lifecycle.revokeTenantInvite({
         tenant_id: TENANT,
         user_id: userId,
+        actor_user_id: ACTOR,
         request_id: 'req-revoke',
       });
       expect(out.revoked).toBe(true);

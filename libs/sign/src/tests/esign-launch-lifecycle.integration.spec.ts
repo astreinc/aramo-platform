@@ -73,7 +73,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Aramo Sign launch
       ...(opts.owned || opts.consoleTemplate === true ? {} : { source_application: 'aramo-ats' }),
     });
     const doc = opts.owned
-      ? await repo.addDocument({ tenant_id: TENANT, envelope_id: env.id, source_mode: 'OWNED', source_object_key: `k/${env.id}`, content_type: 'application/pdf', byte_size: 10, title: 'msa.pdf', source_sha256: 'abc', ordinal: 1 })
+      ? await repo.addDocument({ tenant_id: TENANT, envelope_id: env.id, source_object_key: `k/${env.id}`, content_type: 'application/pdf', byte_size: 10, title: 'msa.pdf', source_sha256: 'abc', ordinal: 1 })
       : await repo.addDocument({ tenant_id: TENANT, envelope_id: env.id, source_object_key: randomUUID(), title: 'rtr.pdf', source_sha256: 'abc', ordinal: 1 });
     const signers = [];
     for (let i = 1; i <= opts.signers; i++) {
@@ -311,7 +311,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Aramo Sign launch
 
   it('M-A5: copies at send and at completion go only to the right copy recipients, with copy wording; the ledger ends at ENVELOPE_COMPLETED', async () => {
     const env = await repo.createEnvelope({ tenant_id: TENANT, subject: 'Copies', execution_mode: 'SINGLE_SIGNATURE', created_by: SENDER_USER });
-    const doc = await repo.addDocument({ tenant_id: TENANT, envelope_id: env.id, source_mode: 'OWNED', source_object_key: `k/${env.id}`, content_type: 'application/pdf', byte_size: 10, title: 'c.pdf', source_sha256: 'abc', ordinal: 1 });
+    const doc = await repo.addDocument({ tenant_id: TENANT, envelope_id: env.id, source_object_key: `k/${env.id}`, content_type: 'application/pdf', byte_size: 10, title: 'c.pdf', source_sha256: 'abc', ordinal: 1 });
     const signer = await repo.addSigner({ tenant_id: TENANT, envelope_id: env.id, email: 'signer@x.test', name: 'Signer', signing_order: 1 });
     const field = await repo.addField({ tenant_id: TENANT, envelope_document_id: doc.id, signer_id: signer.id, field_type: 'SIGNATURE', page_number: 0, x: 72, y: 100, required: true });
     const cc = await addCopies(env.id);

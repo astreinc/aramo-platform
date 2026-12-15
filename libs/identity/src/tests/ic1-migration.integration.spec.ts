@@ -254,8 +254,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       await insertMembership(db, owner, ASTRE);
       await insertMembership(db, superAdmin, SENTINEL);
       await insertMembership(db, invitee, ASTRE, 'INVITED');
-      await applyFileAsOneTransaction(db, EXPAND);
-      await applyFileAsOneTransaction(db, BACKFILL);
+      await applyFileAsOneTransaction(db, EXPAND!);
+      await applyFileAsOneTransaction(db, BACKFILL!);
       return { db, url, owner, superAdmin, invitee };
     }
 
@@ -328,11 +328,11 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       await insertMembership(db, superAdmin, SENTINEL);
       await insertMembership(db, invitee, ASTRE, 'INVITED');
 
-      await applyFileAsOneTransaction(db, EXPAND);
+      await applyFileAsOneTransaction(db, EXPAND!);
       const before = await ownerMap(db);
       expect([...before.values()]).toEqual([null, null, null]);
 
-      await applyFileAsOneTransaction(db, BACKFILL);
+      await applyFileAsOneTransaction(db, BACKFILL!);
       const after = await ownerMap(db);
       expect(after.get(owner)).toBe(ASTRE);
       expect(after.get(superAdmin)).toBe(SENTINEL);
@@ -340,7 +340,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       const nulls = await db.query(`SELECT count(*)::int AS n FROM identity."User" WHERE tenant_id IS NULL`);
       expect(nulls.rows[0]?.n).toBe(0);
 
-      await applyFileAsOneTransaction(db, BACKFILL);
+      await applyFileAsOneTransaction(db, BACKFILL!);
       expect(await ownerMap(db)).toEqual(after);
 
       const prisma = new PrismaService(url);
@@ -364,7 +364,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       await insertMembership(db, clean, ASTRE);
       await insertMembership(db, multi, ASTRE);
       await insertMembership(db, multi, SENTINEL);
-      await applyFileAsOneTransaction(db, EXPAND);
+      await applyFileAsOneTransaction(db, EXPAND!);
 
       await expect(applyFileAsOneTransaction(db, BACKFILL)).rejects.toThrow(
         /ic1 backfill incomplete: 1 User rows without tenant_id/,
@@ -384,7 +384,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       await oldImageInsertUser(db, clean, 'clean2@astre.example');
       await oldImageInsertUser(db, orphan, 'orphan@astre.example');
       await insertMembership(db, clean, ASTRE);
-      await applyFileAsOneTransaction(db, EXPAND);
+      await applyFileAsOneTransaction(db, EXPAND!);
 
       await expect(applyFileAsOneTransaction(db, BACKFILL)).rejects.toThrow(
         /ic1 backfill incomplete: 1 User rows without tenant_id/,
@@ -397,8 +397,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
     it('PR-2 OLD/NEW COMPATIBILITY — after expand (+backfill) a pre-PR-2 writer still inserts and reads Users without naming the column; a repaired window row is owned by the backfill re-run; the column set is the 7 originals + tenant_id (nullable)', async () => {
       const { db, url } = await freshDb('ic1_compat');
       await seedTenantsAndRole(db);
-      await applyFileAsOneTransaction(db, EXPAND);
-      await applyFileAsOneTransaction(db, BACKFILL);
+      await applyFileAsOneTransaction(db, EXPAND!);
+      await applyFileAsOneTransaction(db, BACKFILL!);
 
       const legacy = uuidv7();
       await oldImageInsertUser(db, legacy, 'legacy@astre.example');
@@ -419,7 +419,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       );
       expect(viaSql.rows[0]?.tenant_id).toBeNull();
 
-      await applyFileAsOneTransaction(db, BACKFILL);
+      await applyFileAsOneTransaction(db, BACKFILL!);
       const prisma = new PrismaService(url);
       await prisma.$connect();
       prismas.push(prisma);

@@ -3,13 +3,14 @@ import { resolve } from 'node:path';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { APP_FILTER } from '@nestjs/core';
-import { ValidationPipe, type INestApplication } from '@nestjs/common';
+import { Global, Module, ValidationPipe, type INestApplication } from '@nestjs/common';
 import { SignJWT, importPKCS8 } from 'jose';
 import request from 'supertest';
 import { v7 as uuidv7 } from 'uuid';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   ARAMO_POSTGRES_TEST_IMAGE,
+  AramoError,
   AramoExceptionFilter,
   CommonModule,
   RequestIdMiddleware,
@@ -18,10 +19,11 @@ import {
 import { AuthModule, EFFECTIVE_AUTHORIZATION_RESOLVER, PLATFORM_TENANT_SENTINEL_ID } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
 import { IdentityCoreModule, PrismaService as IdentityPrismaService } from '@aramo/identity';
-import { DisabledSmsAdapter, LogSmsAdapter, SMS_VERIFICATION_PORT, type SmsVerificationPort } from '@aramo/identity-contracts';
+import { InMemorySignPersonalRisk, PERSONAL_SIGNUP_RISK_STATE, personalSignupRiskStateFrom } from '@aramo/identity-contracts';
 import { AbuseReportService } from '@aramo/sign';
 
 import { PlatformPersonalController } from '../app/platform/platform-personal.controller.js';
+import { SIGN_PERSONAL_RISK } from '../app/platform/sign-personal-risk.module.js';
 
 import { ConfigurableAuthzResolver } from './support/configurable-authz-resolver.js';
 import { generateTestKeyPair } from './test-keys.js';
@@ -33,19 +35,31 @@ import { generateTestKeyPair } from './test-keys.js';
 // queue's review_clears_phone_step / phone_verification_available, clear-review with and without SMS (PO
 // "Review replaces phone"), restrict / reinstate / close audited, a non-personal tenant 404, tenant tokens
 // 403, abuse reports (Â§6.4; the sign schema is not loaded â€” libs/sign covers AbuseReportService against
-// Postgres) and the invite route's refusals. Personal accounts are seeded as rows (Tenant kind PERSONAL +
-// TenantRiskState), the state a Personal signup leaves.
+// Postgres) and the invite route's refusals.
+//
+// D-7(b) (LOCKED) R-5 (S4b / S6) â€” the risk state is Sign's: the routes reach it through SIGN_PERSONAL_RISK
+// (sign-service's /internal/sign/personal-risk/* in production), bound here to InMemorySignPersonalRisk. A
+// Personal account = a Tenant kind PERSONAL row + its Sign risk state in the fake. The fake's actions list
+// stands for the audit events Sign records; the transitions themselves are Sign's
+// (libs/sign/src/tests/personal-risk-state.integration.spec.ts).
 
 const ROOT = resolve(__dirname, '../../../..');
 
-const logSms = new LogSmsAdapter();
-let smsImpl: SmsVerificationPort = new DisabledSmsAdapter();
-const smsStub: SmsVerificationPort = {
-  get configured() {
-    return smsImpl.configured;
-  },
-  send: (to: string, text: string) => smsImpl.send(to, text),
-};
+let smsAvailable = false;
+const signRisk = new InMemorySignPersonalRisk({
+  smsAvailable: () => smsAvailable,
+  refuse: (reason) => new AramoError('VALIDATION_ERROR', 'Refused by Sign', 400, { requestId: 'sign', details: { reason } }),
+});
+
+@Global()
+@Module({
+  providers: [
+    { provide: SIGN_PERSONAL_RISK, useValue: signRisk },
+    { provide: PERSONAL_SIGNUP_RISK_STATE, useValue: personalSignupRiskStateFrom(signRisk) },
+  ],
+  exports: [SIGN_PERSONAL_RISK, PERSONAL_SIGNUP_RISK_STATE],
+})
+class InMemorySignRiskModule {}
 
 const authz = new ConfigurableAuthzResolver();
 
@@ -103,17 +117,14 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('platform-admin â€
     await db.$connect();
 
     const module: TestingModule = await Test.createTestingModule({
-      imports: [CommonModule, AuthModule, AuthorizationModule, IdentityCoreModule],
+      imports: [CommonModule, AuthModule, AuthorizationModule, InMemorySignRiskModule, IdentityCoreModule],
       controllers: [PlatformPersonalController],
       providers: [
         { provide: EFFECTIVE_AUTHORIZATION_RESOLVER, useValue: authz },
         { provide: AbuseReportService, useValue: reportsStub },
         { provide: APP_FILTER, useClass: AramoExceptionFilter },
       ],
-    })
-      .overrideProvider(SMS_VERIFICATION_PORT)
-      .useValue(smsStub)
-      .compile();
+    }).compile();
     app = module.createNestApplication();
     app.use((req: never, res: never, next: () => void) => new RequestIdMiddleware().use(req, res, next));
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
@@ -129,7 +140,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('platform-admin â€
 
   beforeEach(() => {
     delete process.env['SIGN_PERSONAL_PILOT_CAP'];
-    smsImpl = new DisabledSmsAdapter();
+    smsAvailable = false;
   });
 
   const http = () => request(app.getHttpServer());
@@ -149,12 +160,13 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('platform-admin â€
   const reason = (r: request.Response) => (r.body as { error?: { details?: { reason?: string } } }).error?.details?.reason;
 
   /** A Personal account as a signup leaves it: a PERSONAL tenant + its risk state. */
-  async function personalTenant(risk: { state: string; step_up_required?: boolean; reason?: string | null } = { state: 'clear' }): Promise<string> {
+  async function personalTenant(risk: { state: 'clear' | 'review' | 'restricted' | 'closed'; step_up_required?: boolean; reason?: string | null } = { state: 'clear' }): Promise<string> {
     const id = uuidv7();
     await db.tenant.create({ data: { id, name: `Personal ${id}`, kind: 'PERSONAL' } });
-    await db.tenantRiskState.create({ data: { tenant_id: id, state: risk.state, step_up_required: risk.step_up_required ?? false, reason: risk.reason ?? null } });
+    signRisk.put(id, { state: risk.state, step_up_required: risk.step_up_required ?? false, reason: risk.reason ?? null });
     return id;
   }
+  const acted = (tenant_id: string, action: string) => signRisk.actions.filter((a) => a.tenant_id === tenant_id && a.action === action);
 
   it('review queue + clear-review with SMS unavailable: the item says review clears the phone step, and clearing lifts it without phone assurance (audited)', async () => {
     const t = await personalTenant({ state: 'review', step_up_required: true, reason: 'step_up_phone_unavailable' });
@@ -166,12 +178,11 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('platform-admin â€
     const cleared = await http().post(`/platform/tenants/${t}/personal/clear-review`).set('Authorization', auth).send({ reason: 'reviewed' });
     expect(cleared.status).toBe(200);
     expect(cleared.body).toMatchObject({ state: 'clear', phone_verified_at: null, step_up_required: false, step_up_cleared_by: 'review' });
-    const ev = await db.identityAuditEvent.findFirst({ where: { tenant_id: t, event_type: 'identity.personal.risk.review_cleared' } });
-    expect(ev).toMatchObject({ actor_id: OPERATOR });
+    expect(acted(t, 'clear_review')).toEqual([{ action: 'clear_review', tenant_id: t, actor_id: OPERATOR, reason: 'reviewed' }]);
   });
 
   it('review queue + clear-review with SMS configured: review does NOT lift the phone step', async () => {
-    smsImpl = logSms;
+    smsAvailable = true;
     const t = await personalTenant({ state: 'review', step_up_required: true, reason: 'signup_step_up_unverified' });
     const auth = await op();
     const queue = await http().get('/platform/personal-review').set('Authorization', auth);
@@ -224,9 +235,9 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('platform-admin â€
     expect((await post('reinstate', { reason: 'again' })).status).toBe(400);
     expect((await post('restrict', {})).status).toBe(400);
     expect((await post('close', { reason: 'fraud' })).body).toMatchObject({ state: 'closed' });
-    for (const ev of ['restricted', 'reinstated', 'closed']) {
-      expect(await db.identityAuditEvent.count({ where: { tenant_id: t, event_type: `identity.personal.risk.${ev}`, actor_id: OPERATOR } })).toBe(1);
-    }
+    // Each accepted action reached Sign with the operator as actor (Sign records its audit event).
+    for (const a of ['reinstate', 'close']) expect(acted(t, a).filter((x) => x.actor_id === OPERATOR)).toHaveLength(1);
+    expect(acted(t, 'restrict').filter((x) => x.actor_id === OPERATOR)).toEqual([expect.objectContaining({ reason: 'reports confirmed' })]);
     const business = uuidv7();
     await db.tenant.create({ data: { id: business, name: `Biz ${business}` } });
     expect((await http().post(`/platform/tenants/${business}/personal/close`).set('Authorization', auth).send({ reason: 'x' })).status).toBe(404);

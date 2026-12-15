@@ -28,11 +28,9 @@ import {
   LogSmsAdapter,
   DisabledSmsAdapter,
   ROBOT_CHECK_PORT,
+  InMemoryPersonalSignupRiskState,
   PERSONAL_SIGNUP_RISK_STATE,
   SMS_VERIFICATION_PORT,
-  type PersonalSignupRiskSeed,
-  type PersonalSignupRiskState,
-  type SignPersonalRiskReviewStatesV1,
   type SmsVerificationPort,
 } from '@aramo/identity-contracts';
 import { MAILER_PORT } from '@aramo/mailer';
@@ -115,60 +113,17 @@ const smsStub: SmsVerificationPort = {
   send: (to: string, text: string) => smsImpl.send(to, text),
 };
 
-
-
 // D-7(b) (LOCKED) R-5 (S4b) — the Personal risk state is Sign's: org-service's signup reaches it only through the
 // PERSONAL_SIGNUP_RISK_STATE port (sign-service's /internal/sign/personal-risk/* contract in production). This spec
 // has no sign-service, so the port is an in-memory stand-in that records what the signup seeds and answers the
-// review queue from it. The Sign-side risk rules (step-up, clear-review, the send gate) are sign-service's and
-// covered there (apps/sign-service/src/tests/personal-free.spec.ts, sender-phone-step-up.spec.ts).
-class InMemoryPersonalRiskState implements PersonalSignupRiskState {
-  readonly states = new Map<string, PersonalSignupRiskSeed>();
-
-  stateOf(tenant_id: string): (PersonalSignupRiskSeed & { restricted_until: null; decided_by: null }) | null {
-    const s = this.states.get(tenant_id);
-    return s === undefined ? null : { ...s, restricted_until: null, decided_by: null };
-  }
-
-  async phoneHeldByTenant(phone_e164: string, except_tenant_id: string | null): Promise<boolean> {
-    return [...this.states.values()].some((s) => s.phone_e164 === phone_e164 && s.tenant_id !== except_tenant_id);
-  }
-
-  async closedTenantIds(tenant_ids: readonly string[]): Promise<string[]> {
-    return tenant_ids.filter((id) => this.states.get(id)?.state === 'closed');
-  }
-
-  async seed(input: PersonalSignupRiskSeed): Promise<void> {
-    this.states.set(input.tenant_id, { ...input });
-  }
-
-  async reviewStates(limit: number): Promise<SignPersonalRiskReviewStatesV1> {
-    const iso = (d: Date | null): string | null => (d === null ? null : d.toISOString());
-    const items = [...this.states.values()]
-      .filter((s) => s.state === 'review' || s.state === 'restricted')
-      .slice(0, limit)
-      .map((s) => ({
-        tenant_id: s.tenant_id,
-        state: s.state,
-        step_up_required: s.step_up_required,
-        review_pending: s.state === 'review',
-        phone_verified_at: iso(s.phone_verified_at),
-        restricted_until: null,
-        reason: s.reason,
-        decided_by: null,
-        step_up_cleared_by: null,
-        review_clears_phone_step: false,
-        created_at: s.now.toISOString(),
-        updated_at: s.now.toISOString(),
-      }));
-    return { items, phone_verification_available: false };
-  }
-}
+// review queue from it (InMemoryPersonalSignupRiskState, @aramo/identity-contracts). The Sign-side risk rules
+// (step-up, clear-review, the send gate) are Sign's and covered there
+// (libs/sign/src/tests/personal-risk-state.integration.spec.ts, apps/sign-service/src/tests/personal-free.spec.ts).
 
 describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('org-service — Sign Personal (Free) signup (real Postgres 17)', () => {
   let container: StartedPostgreSqlContainer;
   let module: TestingModule;
-  const riskState = new InMemoryPersonalRiskState();
+  const riskState = new InMemoryPersonalSignupRiskState();
   let app: INestApplication;
   let db: IdentityPrismaService;
   let sql: import('pg').Client;
@@ -609,7 +564,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('org-service — S
     await complete(p.signup_id);
     const first = (await db.personalSignupRequest.findUnique({ where: { id: p.signup_id } }))!;
     // The Sign risk state was left restricted (Sign's rule — the fake stands for sign-service's port).
-    riskState.states.set(first.tenant_id!, { ...riskState.states.get(first.tenant_id!)!, state: 'restricted', reason: 'old' });
+    riskState.set(first.tenant_id!, { state: 'restricted', reason: 'old' });
     await db.personalSignupRequest.update({ where: { id: first.id }, data: { provisioned_at: new Date(Date.now() - 8 * 24 * 3600_000) } });
     expect(await module.get(PersonalLapseSweeper).tick()).toBeGreaterThanOrEqual(1);
     expect((await db.tenant.findUnique({ where: { id: first.tenant_id! } }))?.is_active).toBe(false);

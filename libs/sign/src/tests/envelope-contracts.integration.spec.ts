@@ -202,7 +202,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign Mobile envel
 
       const ib = await sent();
       const session = (await db.query(`SELECT id FROM "sign"."SigningSession" WHERE signer_id = $1`, [ib.signers[0]!.id])).rows[0].id as string;
-      const binding = await inbox.bind({ envelope_tenant_id: TENANT, envelope_id: ib.id, signer_id: ib.signers[0]!.id, user_id: OTHER_USER, user_tenant_id: OTHER_TENANT, email: ib.signers[0]!.email.toLowerCase(), claim_session_id: session });
+      const binding = await inbox.bind({ envelope_tenant_id: TENANT, envelope_id: ib.id, signer_id: ib.signers[0]!.id, user_id: OTHER_USER, user_tenant_id: OTHER_TENANT, email: ib.signers[0]!.email!.toLowerCase(), claim_session_id: session });
       await bump('inbox session', ib.id, () => inbox.issueRevalidatedRecipientSession(OTHER_USER, binding.id));
 
       // ATS internal create path: one statement per transaction.
@@ -360,7 +360,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign Mobile envel
       const raw = s.sessions.find((x) => x.signer_id === signer.id)?.raw_token;
       const session = raw === undefined ? null : (await db.query(`SELECT id FROM "sign"."SigningSession" WHERE token_hash = $1`, [hashSigningToken(raw)])).rows[0].id as string;
       const user = randomUUID();
-      const b = await inbox.bind({ envelope_tenant_id: TENANT, envelope_id: s.id, signer_id: signer.id, user_id: user, user_tenant_id: OTHER_TENANT, email: signer.email.toLowerCase(), ...(session !== null ? { claim_session_id: session } : {}) });
+      const b = await inbox.bind({ envelope_tenant_id: TENANT, envelope_id: s.id, signer_id: signer.id, user_id: user, user_tenant_id: OTHER_TENANT, email: signer.email!.toLowerCase(), ...(session !== null ? { claim_session_id: session } : {}) });
       return { ...s, signer, session, user, binding: b.id };
     }
     const reason = async (p: Promise<unknown>) => {
@@ -420,7 +420,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign Mobile envel
       const { sessions } = await service.remindSigner(TENANT, c.id, USER);
       expect(await reason(inbox.issueRevalidatedRecipientSession(c.user, c.binding))).toBe('session_revoked');
       const newest = (await db.query(`SELECT id FROM "sign"."SigningSession" WHERE token_hash = $1`, [hashSigningToken(sessions[0]!.raw_token)])).rows[0].id as string;
-      await inbox.bind({ envelope_tenant_id: TENANT, envelope_id: c.id, signer_id: c.signer.id, user_id: c.user, user_tenant_id: OTHER_TENANT, email: c.signer.email.toLowerCase(), claim_session_id: newest });
+      await inbox.bind({ envelope_tenant_id: TENANT, envelope_id: c.id, signer_id: c.signer.id, user_id: c.user, user_tenant_id: OTHER_TENANT, email: c.signer.email!.toLowerCase(), claim_session_id: newest });
       expect(await reason(inbox.issueRevalidatedRecipientSession(c.user, c.binding))).toBe('issued');
     });
 

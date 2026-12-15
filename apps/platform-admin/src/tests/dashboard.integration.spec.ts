@@ -146,7 +146,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
           actor_type: 'user',
           event_type: args.event_type,
           subject_id: args.tenant_id,
-          event_payload: args.payload,
+          event_payload: args.payload as never,
           created_at: args.created_at,
         },
       });
@@ -361,10 +361,10 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         'Onboarding Newest Co',
       ]);
       // Only the oldest was invited.
-      const oldest = onboarding[0];
+      const oldest = onboarding[0]!;
       expect(oldest.invited).toBe(true);
-      expect(onboarding[1].invited).toBe(false);
-      expect(onboarding[2].invited).toBe(false);
+      expect(onboarding[1]!.invited).toBe(false);
+      expect(onboarding[2]!.invited).toBe(false);
     });
 
     it('recent_activity — newest-first across tenants, names + reason codes resolved', async () => {
@@ -382,7 +382,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         created_at: string;
       }[] = res.body.recent_activity;
       // At least the two lifecycle rows + the invite, newest-first.
-      const first = activity[0];
+      const first = activity[0]!;
       expect(first.event_type).toBe('tenant.activated');
       expect(first.tenant_name).toBe('Active Two Co');
       expect(first.actor_type).toBe('user');

@@ -79,8 +79,8 @@ function splitDdl(sql: string): string[] {
 // scope rows, and the full set of (role, scope) grant pairs. If the scrub flag
 // touched the catalog in any way, this deep-equals assertion fails.
 async function catalogFingerprint(p: PrismaService): Promise<{
-  roles: { key: string; description: string }[];
-  scopes: { key: string; description: string }[];
+  roles: { key: string; description: string | null }[];
+  scopes: { key: string; description: string | null }[];
   grants: string[];
   serviceAccounts: number;
 }> {
