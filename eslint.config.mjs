@@ -308,7 +308,9 @@ export default [
             // PC-7c — the tenant-user lifecycle injects Symbol()-keyed ports
             // (TENANT_COGNITO_PORT + AUDIT_FINANCIALS_GATE); overrideProvider on
             // a Symbol needs the token imported by construction. @aramo/mailer
-            // NOT added (MAILER_PORT is a plain string token).
+            // NOT added (MAILER_PORT is a plain string token). D-7(b) S7: only verify-org.ts (org-service's own
+            // provider verifier) imports it; libs/identity is scope:org and the other verifiers use the
+            // @aramo/common org contract fake.
             '@aramo/identity',
             // DOC-3 (2026-09-23): verify-sign.ts test-bootstraps
             // apps/sign-service's AppModule to verify the aramo-core →

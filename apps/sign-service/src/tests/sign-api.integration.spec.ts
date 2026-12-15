@@ -20,7 +20,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AppModule } from '../app/app.module.js';
 import { SIGN_PLAN_FEATURE_READER, SubscriptionPlanFeatureReader } from '../app/custom-roles/sign-custom-roles.gate.js';
 
-import { withSignInProcessAuthorization } from './support/in-process-authorization.js';
+import { signOrgContractFake, withSignOrgContractFake } from './support/org-contract-fake.js';
 
 // Sign Unified Product S-4 — END-TO-END on real Postgres 17 with the real
 // AppModule, real migrations, real RBAC resolution and real RS256 user tokens:
@@ -83,23 +83,11 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign API — end 
       .sign(key);
   };
 
-  async function role(roleKey: string, scopes: readonly string[]): Promise<void> {
-    await db.query(`INSERT INTO identity."Role" (id, key, description, updated_at) VALUES ($1,$2,$2, now()) ON CONFLICT (key) DO NOTHING`, [randomUUID(), roleKey]);
-    for (const s of scopes) {
-      await db.query(`INSERT INTO identity."Scope" (id, key) VALUES ($1,$2) ON CONFLICT (key) DO NOTHING`, [randomUUID(), s]);
-      await db.query(
-        `INSERT INTO identity."RoleScope" (id, role_id, scope_id) SELECT gen_random_uuid(), r.id, s.id FROM identity."Role" r, identity."Scope" s WHERE r.key = $1 AND s.key = $2 ON CONFLICT (role_id, scope_id) DO NOTHING`,
-        [roleKey, s],
-      );
-    }
-  }
-  async function member(userId: string, email: string, roleKey: string): Promise<void> {
-    const m = randomUUID();
-    await db.query(`INSERT INTO identity."User" (id, email, display_name, tenant_id, updated_at) VALUES ($1,$2,$2,$3, now())`, [userId, email, TENANT]);
-    await db.query(`INSERT INTO identity."UserTenantMembership" (id, user_id, tenant_id, updated_at) VALUES ($1,$2,$3, now())`, [m, userId, TENANT]);
-    await db.query(`INSERT INTO identity."UserTenantMembershipRole" (id, membership_id, role_id) SELECT gen_random_uuid(), $1, r.id FROM identity."Role" r WHERE r.key = $2`, [m, roleKey]);
-    await db.query(`INSERT INTO identity."AuthorizationVersion" (id, tenant_id, principal_id, version, updated_at) VALUES (gen_random_uuid(),$1,$2,1, now())`, [TENANT, userId]);
-  }
+  // D-7(b) R-8 (S7) — the organization facts live in the shared contract fake (in-memory org-service).
+  const fake = signOrgContractFake();
+  const { org } = fake;
+  const role = (roleKey: string, scopes: readonly string[]): void => void org.defineRoles({ [roleKey]: scopes });
+  const member = (userId: string, email: string, roleKey: string): void => void org.seedMember({ tenant_id: TENANT, user_id: userId, email, display_name: email, role_keys: [roleKey] });
 
   const http = () => request(app.getHttpServer());
   const exchange = async (userToken: string, client = ATS_CLIENT) =>
@@ -110,10 +98,10 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign API — end 
     const url = container.getConnectionUri();
     db = new Client({ connectionString: url });
     await db.connect();
-    for (const lib of ['sign', 'identity', 'entitlement', 'metering', 'subscription']) {
+    for (const lib of ['sign', 'entitlement', 'metering', 'subscription']) {
       for (const m of migrationsOf(lib)) await db.query(readFileSync(m, 'utf8'));
     }
-    await db.query(`INSERT INTO identity."Tenant" (id, name, slug, kind, status, is_active, updated_at) VALUES ($1,'Integration Co','integration-co','BUSINESS','ACTIVE',true, now())`, [TENANT]);
+    org.seedTenant({ tenant_id: TENANT, name: 'Integration Co', slug: 'integration-co', kind: 'BUSINESS', status: 'ACTIVE', capabilities: ['core', 'ats', 'sign'] });
     for (const c of ['core', 'ats', 'sign']) {
       await db.query(`INSERT INTO entitlement."TenantEntitlement" (tenant_id, capability, granted_source) VALUES ($1, $2::entitlement."Capability", 'PROVISIONING')`, [TENANT, c]);
     }
@@ -121,13 +109,13 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign API — end 
       `INSERT INTO subscription."TenantSubscription" (id, tenant_id, plan_id, plan_version_id, product_key, composition_role, period_anchor, source, created_by) SELECT gen_random_uuid(), $1::uuid, p.id, (SELECT v.id FROM subscription."PlanVersion" v WHERE v.plan_id = p.id AND v.status = 'PUBLISHED'), p.product_key, 'BASE', now(), 'MANUAL', 'integration-test' FROM subscription."Plan" p WHERE p.key = 'aramo-sign-included-v1'`,
       [TENANT],
     );
-    await role('recruiter', ['document:execute', 'talent:read']);
-    await role('viewer', ['talent:read']);
-    await role('sign_admin', ESIGN_ROLE_PERMISSIONS.sign_admin);
-    await member(RECRUITER, 'rita@integration.test', 'recruiter');
-    await member(RECRUITER_2, 'rob@integration.test', 'recruiter');
-    await member(VIEWER, 'val@integration.test', 'viewer');
-    await member(ADMIN, 'ada@integration.test', 'sign_admin');
+    role('recruiter', ['document:execute', 'talent:read']);
+    role('viewer', ['talent:read']);
+    role('sign_admin', ESIGN_ROLE_PERMISSIONS.sign_admin);
+    member(RECRUITER, 'rita@integration.test', 'recruiter');
+    member(RECRUITER_2, 'rob@integration.test', 'recruiter');
+    member(VIEWER, 'val@integration.test', 'viewer');
+    member(ADMIN, 'ada@integration.test', 'sign_admin');
     // The operator-provisioned first-party ATS credential (digest only).
     await db.query(
       `INSERT INTO "sign"."SignCredential" (id, application_id, installation_id, client_id, secret_hash) SELECT gen_random_uuid(), a.id, NULL, $1, $2 FROM "sign"."SignApplication" a WHERE a.key = 'aramo-ats'`,
@@ -145,7 +133,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign API — end 
     process.env['AUTH_PUBLIC_KEY'] = await exportSPKI(kp.publicKey);
     delete process.env['REDIS_URL'];
 
-    module = await withSignInProcessAuthorization(Test.createTestingModule({ imports: [AppModule] }))
+    module = await withSignOrgContractFake(Test.createTestingModule({ imports: [AppModule] }), fake)
       .overrideProvider(DOCUMENT_STORAGE_PORT)
       .useValue(storage)
       // Public API Phase 1 (R-7) — this organization's plan includes the API; every other key is read for real.

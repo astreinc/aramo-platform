@@ -16,7 +16,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { AppModule } from '../app/app.module.js';
 
-import { withSignInProcessAuthorization } from './support/in-process-authorization.js';
+import { signOrgContractFake, withSignOrgContractFake } from './support/org-contract-fake.js';
 
 // Sign Unified Product S-7 â€” END-TO-END: a user of tenant B receives a document
 // from tenant A. Binding needs the live signing link AND the user's own email;
@@ -47,6 +47,9 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Recipient inbox â
   let app: NestExpressApplication;
   let key: CryptoKey;
   const saved: Record<string, string | undefined> = {};
+  // D-7(b) R-8 (S7) â€” the organization facts live in the shared contract fake (in-memory org-service).
+  const fake = signOrgContractFake();
+  const { org } = fake;
 
   const jwt = (sub: string, tenant: string): Promise<string> => {
     const now = Math.floor(Date.now() / 1000);
@@ -66,18 +69,15 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Recipient inbox â
     const url = container.getConnectionUri();
     db = new Client({ connectionString: url });
     await db.connect();
-    for (const lib of ['sign', 'identity', 'entitlement', 'metering', 'subscription']) {
+    for (const lib of ['sign', 'entitlement', 'metering', 'subscription']) {
       for (const m of migrationsOf(lib)) await db.query(readFileSync(m, 'utf8'));
     }
     for (const [id, name] of [[TENANT_A, 'Northwind Staffing'], [TENANT_B, 'Bob Personal']] as const) {
-      await db.query(`INSERT INTO identity."Tenant" (id, name, slug, kind, status, is_active, updated_at) VALUES ($1,$2,$3,'BUSINESS','ACTIVE',true, now())`, [id, name, `t-${id.slice(0, 8)}`]);
+      org.seedTenant({ tenant_id: id, name, slug: `t-${id.slice(0, 8)}`, kind: 'BUSINESS', status: 'ACTIVE', capabilities: ['core', 'sign'] });
       for (const c of ['core', 'sign']) await db.query(`INSERT INTO entitlement."TenantEntitlement" (tenant_id, capability, granted_source) VALUES ($1, $2::entitlement."Capability", 'PROVISIONING')`, [id, c]);
     }
     for (const [id, email, tenant] of [[BOB, 'Bob@Example.test', TENANT_B], [CAROL, 'carol@example.test', TENANT_B], [SENDER, 'sam@northwind.test', TENANT_A]] as const) {
-      const m = randomUUID();
-      await db.query(`INSERT INTO identity."User" (id, email, display_name, tenant_id, updated_at) VALUES ($1,$2,$2,$3, now())`, [id, email, tenant]);
-      await db.query(`INSERT INTO identity."UserTenantMembership" (id, user_id, tenant_id, updated_at) VALUES ($1,$2,$3, now())`, [m, id, tenant]);
-      await db.query(`INSERT INTO identity."AuthorizationVersion" (id, tenant_id, principal_id, version, updated_at) VALUES (gen_random_uuid(),$1,$2,1, now())`, [tenant, id]);
+      org.seedMember({ tenant_id: tenant, user_id: id, email, display_name: email });
     }
     // Tenant A sent an envelope to bob@example.test; the emailed link's session.
     await db.query(
@@ -99,7 +99,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Recipient inbox â
     process.env['AUTH_PUBLIC_KEY'] = await exportSPKI(kp.publicKey);
     process.env['ARAMO_SIGN_BASE_URL'] = 'https://sign.example.test';
     delete process.env['REDIS_URL'];
-    module = await withSignInProcessAuthorization(Test.createTestingModule({ imports: [AppModule] })).compile();
+    module = await withSignOrgContractFake(Test.createTestingModule({ imports: [AppModule] }), fake).compile();
     app = module.createNestApplication<NestExpressApplication>();
     app.use(cookieParser());
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
@@ -145,8 +145,9 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Recipient inbox â
     const bob = await jwt(BOB, TENANT_B);
     expect((await http().get(`/v1/sign/sender/envelopes/${ENVELOPE}`).set('Authorization', `Bearer ${bob}`)).status).toBeGreaterThanOrEqual(403);
     expect((await http().get('/v1/sign/sender/envelopes').set('Authorization', `Bearer ${bob}`)).status).toBe(403);
-    const m = await db.query(`SELECT count(*)::int AS n FROM identity."UserTenantMembership" WHERE user_id = $1 AND tenant_id = $2`, [BOB, TENANT_A]);
-    expect(m.rows[0].n).toBe(0);
+    // The binding never asked org-service for a membership: none in tenant A, no roles command sent.
+    expect(org.memberships.filter((m) => m.user_id === BOB && m.tenant_id === TENANT_A)).toHaveLength(0);
+    expect(org.calls.filter((c) => c.port === 'commands')).toHaveLength(0);
   });
 
   it('Carol cannot use Bobâ€™s binding', async () => {

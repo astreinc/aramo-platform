@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import type { AddressInfo } from 'node:net';
 
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
-import { ARAMO_POSTGRES_TEST_IMAGE, resolveIdentityMigrations, resolveEntitlementMigrations } from '@aramo/common';
+import { ARAMO_POSTGRES_TEST_IMAGE, resolveEntitlementMigrations } from '@aramo/common';
 import { EFFECTIVE_AUTHORIZATION_RESOLVER } from '@aramo/auth';
 import { TemplatesRepository } from '@aramo/documents';
 import { signEsignServiceRequest } from '@aramo/documents-contracts';
@@ -18,11 +18,10 @@ import { RtrTemplateResolverService } from '@aramo/documents-runtime';
 
 import { AppModule } from '../app/app.module.js';
 
-import { withInProcessOrgBranding } from './helpers/in-process-org-branding.js';
 import { grantLegacyPlatformSelection } from './helpers/legacy-template-selection.js';
 import { grantTemplateProductEntitlements } from './helpers/template-product-entitlements.js';
+import { documentsMigrationTenantGate, newDocumentsOrgFake, withDocumentsOrgContractFake } from './support/org-contract-fake.js';
 import { ConfigurableTestResolver } from './support/test-auth-harness.js';
-import { ensureWriteFreezeTenant } from './write-freeze-tenant.js';
 
 const __authzTestResolver = new ConfigurableTestResolver();
 
@@ -70,6 +69,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('TEMPLATE-PRODUCT-
   let rtrDefault = '';
   let signDefault = '';
   let atsDefault = '';
+  const org = newDocumentsOrgFake();
 
   const url = (p: string): string => `http://127.0.0.1:${port}${p}`;
   const auth = (tenant: string): { headers: Record<string, string> } => ({
@@ -131,12 +131,13 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('TEMPLATE-PRODUCT-
     const dburl = container.getConnectionUri();
     db = new Client({ connectionString: dburl });
     await db.connect();
-    for (const p of resolveIdentityMigrations(ROOT)) await db.query(readFileSync(p, 'utf8'));
+    // D-7(b) S7 — the documents migrations' Tenant gate (no rows; same migration outcome as before), tenants on the org-service fake.
+    await db.query(readFileSync(documentsMigrationTenantGate(ROOT), 'utf8'));
     for (const p of ENTITLEMENT_MIGRATIONS) await db.query(readFileSync(p, 'utf8'));
     for (const p of documentsMigrations()) await db.query(readFileSync(p, 'utf8'));
     const q = (sql: string, params: unknown[]) => db.query(sql, params);
     for (const t of [T_SIGN, T_ATS, T_CORE]) {
-      await ensureWriteFreezeTenant((s) => db.query(s), t);
+      org.seedTenant({ tenant_id: t });
       await db.query(`INSERT INTO entitlement."TenantEntitlement" (tenant_id, capability, granted_source) VALUES ($1::uuid,'core','PROVISIONING') ON CONFLICT DO NOTHING`, [t]);
     }
     await grantTemplateProductEntitlements(q, T_SIGN, ['sign']);
@@ -169,7 +170,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('TEMPLATE-PRODUCT-
     process.env['ARAMO_ENV'] = 'itest';
     process.env['SIGN_WEBHOOK_SIGNING_SECRET'] = SECRET;
     delete process.env['SIGN_S2S_AUTH_MODE'];
-    module = await withInProcessOrgBranding(Test.createTestingModule({ imports: [AppModule] })).overrideProvider(EFFECTIVE_AUTHORIZATION_RESOLVER).useValue(__authzTestResolver).compile();
+    module = await withDocumentsOrgContractFake(Test.createTestingModule({ imports: [AppModule] }), org).overrideProvider(EFFECTIVE_AUTHORIZATION_RESOLVER).useValue(__authzTestResolver).compile();
     app = module.createNestApplication();
     app.use(cookieParser());
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: false, transform: true }));

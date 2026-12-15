@@ -3,31 +3,29 @@ import { randomUUID } from 'node:crypto';
 import { Global, Module, RequestMethod, ValidationPipe } from '@nestjs/common';
 import { METHOD_METADATA, MODULE_METADATA, PATH_METADATA } from '@nestjs/common/constants';
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import { ModuleRef } from '@nestjs/core';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import cookieParser from 'cookie-parser';
 import { SignJWT, exportSPKI, generateKeyPair } from 'jose';
 import { Client } from 'pg';
 import request from 'supertest';
-import { ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
+import { ARAMO_POSTGRES_TEST_IMAGE, type InMemoryOrgService } from '@aramo/common';
 import { REQUIRED_SCOPES_KEY } from '@aramo/authorization';
-import { withInProcessEffectiveAuthorization, withInProcessOrgIdentityCommands, withInProcessOrgPlatformCommands, withInProcessOrgPlatformConsole } from '@aramo/identity';
 import {
   BILLING_PROVIDER_READ_PORT,
   COMMERCIAL_CLOCK,
-  COMMERCIAL_ROLE_CHANGE_COMMAND,
   type BillingProviderReadPort,
   type ProviderInvoiceState,
   type ProviderPortalConfigurationState,
   type ProviderSubscriptionState,
 } from '@aramo/subscription';
-import { inProcessRoleChangeCommandOf } from '@aramo/subscription';
 
 import { AppModule } from '../../app/app.module.js';
 // eslint-disable-next-line @nx/enforce-module-boundaries -- test-only real-Postgres support shared with the libs/subscription CCP specs (TD-A3-19 precedent; CLAUDE.md "one shared test helper")
-import { PLATFORM_TENANT, addOperator, applyCcpA6Schema } from '../../../../../libs/subscription/src/tests/support/ccp-a3-database.js';
- 
+import { PLATFORM_TENANT, applyCcpA6Schema } from '../../../../../libs/subscription/src/tests/support/ccp-a3-database.js';
+
+import { addFakeOperator, fakeCommercialRoleChange, seedCcpOrg } from './ccp-org-fake.js';
+import { newPlatformOrgFake, withPlatformOrgFake } from './org-contract-fake.js';
 
 // CCP-D4 (Aramo-CCP-Program-Build-Directive-v1_0-LOCKED §5.4 row D4) — ONE shared harness for the
 // program-level D4 suites (CLAUDE.md: one shared test helper, not N duplicated edits).
@@ -35,9 +33,14 @@ import { PLATFORM_TENANT, addOperator, applyCcpA6Schema } from '../../../../../l
 // It boots the REAL platform-admin AppModule (as main.ts: cookie-parser, the global ValidationPipe)
 // on a Postgres testcontainer holding identity + entitlement + metering + EVERY subscription
 // migration (applyCcpA6Schema, the same chain the platform-admin Pact provider verifies against).
-// There is NO resolver override: the real JwtAuthGuard resolves each principal's scopes from the
-// seeded identity RBAC rows, the real RolesGuard and tier tripwire run, and the real services decide
-// every refusal. Each principal is a real attested (D9) operator in the platform sentinel tenant.
+// D-7(b) (LOCKED) R-8 (S7) — every organization fact is org-service's: the platform-admin org contract
+// tokens are bound to ONE shared contract fake (support/org-contract-fake.ts), seeded with the CCP role
+// catalog and the operators (support/ccp-org-fake.ts). The real JwtAuthGuard resolves each principal's
+// scopes through EFFECTIVE_AUTHORIZATION_RESOLVER (the fake's R-1 RBAC over the seeded roles), the real
+// RolesGuard and tier tripwire run, and the real services decide every refusal. Each principal is an
+// attested (D9, a subscription row) operator in the platform sentinel tenant. The governed role-change
+// apply runs through the production forwarding (COMMERCIAL_ROLE_CHANGE_COMMAND → ORG_PLATFORM_COMMANDS)
+// to the fake's command (ccp-org-fake.ts fakeCommercialRoleChange).
 //
 // Two test seams only:
 //   - COMMERCIAL_CLOCK (the services' @Optional clock token) from a @Global test module, so the
@@ -137,6 +140,8 @@ export const concrete = (path: string): string => path.replace(/:[A-Za-z_]+/g, (
 
 export interface D4Harness {
   pg: Client;
+  /** The org contract fake every organization read / command of the app goes to. */
+  org: InMemoryOrgService;
   url: string;
   app: NestExpressApplication;
   reader: D4BillingReader;
@@ -165,10 +170,11 @@ export async function startD4(): Promise<D4Harness> {
   const pg = new Client({ connectionString: url });
   await pg.connect();
   await applyCcpA6Schema(pg);
+  const org = seedCcpOrg(newPlatformOrgFake());
   const user: Record<string, string> = {};
-  for (const role of ALL_ROLES) user[role] = await addOperator(pg, [role]);
+  for (const role of ALL_ROLES) user[role] = await addFakeOperator(org, pg, [role]);
   // A second distinct human per role a chain or a requester-only check needs (one role each).
-  for (const role of ['finance_admin', 'platform_owner', 'commercial_ops', 'support_admin', 'catalog_manager']) user[`${role}_2`] = await addOperator(pg, [role]);
+  for (const role of ['finance_admin', 'platform_owner', 'commercial_ops', 'support_admin', 'catalog_manager']) user[`${role}_2`] = await addFakeOperator(org, pg, [role]);
 
   const kp = await generateKeyPair('RS256');
   const savedEnv: Record<string, string | undefined> = {};
@@ -193,18 +199,11 @@ export async function startD4(): Promise<D4Harness> {
     else process.env[k] = v;
   }
   const reader = new D4BillingReader();
-  // D-7(b) (LOCKED) R-4 + H2 — no org-service in this harness: the organization commands and the governed
-  // role-change apply bind to the same owner code in-process (one database).
-  // R-3 — and the organization reads (the console contract, and through it COMMERCIAL_ORG_DIRECTORY) likewise.
-  const builder = withInProcessOrgPlatformConsole(
-    withInProcessOrgIdentityCommands(
-      withInProcessOrgPlatformCommands(withInProcessEffectiveAuthorization(Test.createTestingModule({ imports: [D4ClockModule, AppModule] }), { portalScopes: [], scopeCacheTtlSeconds: 300 })),
-      'platform',
-    ),
-  );
+  // D-7(b) (LOCKED) R-1 / R-3 / R-4 + H2 — no org-service in this harness: the authorization resolver, the console
+  // reads (and through them COMMERCIAL_ORG_DIRECTORY), the organization commands and the governed role-change apply
+  // all go to the ONE contract fake.
+  const builder = withPlatformOrgFake(Test.createTestingModule({ imports: [D4ClockModule, AppModule] }), org, { commercial: fakeCommercialRoleChange(org, pg) });
   const module: TestingModule = await builder
-    .overrideProvider(COMMERCIAL_ROLE_CHANGE_COMMAND)
-    .useFactory({ factory: (ref: ModuleRef) => inProcessRoleChangeCommandOf(ref), inject: [ModuleRef] })
     .overrideProvider(BILLING_PROVIDER_READ_PORT)
     .useValue(reader)
     .compile();
@@ -260,12 +259,13 @@ export async function startD4(): Promise<D4Harness> {
   }
   return {
     pg,
+    org,
     url,
     app,
     reader,
     user,
     async operator(alias, roles, opts = {}) {
-      user[alias] = await addOperator(pg, roles, opts);
+      user[alias] = await addFakeOperator(org, pg, roles, opts);
       return user[alias] as string;
     },
     token,

@@ -13,8 +13,10 @@ import cookieParser from 'cookie-parser';
 import { SignJWT, exportSPKI, generateKeyPair } from 'jose';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
-import { withInProcessEffectiveAuthorization } from '@aramo/identity';
+import { EFFECTIVE_AUTHORIZATION_RESOLVER } from '@aramo/auth';
+import { ARAMO_POSTGRES_TEST_IMAGE, FakePrivacyStore, InMemoryOrgService, fakeOrgPlatformCommands, fakeOrgPlatformConsole, fakeOrgPrivacyRequests } from '@aramo/common';
+import { filterScopesForConsumer } from '@aramo/identity-contracts';
+import { ORG_IDENTITY_COMMANDS, ORG_PLATFORM_COMMANDS, ORG_PLATFORM_CONSOLE, ORG_PRIVACY_REQUESTS } from '@aramo/org-connections';
 import { AppModule } from '@aramo/platform-admin';
 import {
   BILLING_PROVIDER_ADJUSTMENT_PORT,
@@ -33,7 +35,7 @@ import {
 } from '@aramo/subscription';
 
 // eslint-disable-next-line @nx/enforce-module-boundaries -- test-only real-Postgres support shared with the CCP-A3 specs (TD-A3-19 precedent; CLAUDE.md "one shared test helper")
-import { PLATFORM_TENANT, TENANT_2, addOperator, applyCcpA6Schema, revokeRole } from '../../../libs/subscription/src/tests/support/ccp-a3-database.js';
+import { CCP_BUNDLES, PLATFORM_TENANT, TENANT_1, TENANT_2, addOperator, applyCcpA6Schema } from '../../../libs/subscription/src/tests/support/ccp-a3-database.js';
 // eslint-disable-next-line @nx/enforce-module-boundaries -- test-only real-Postgres support shared with the CCP-D1 specs (same precedent)
 import { seedUsageTenant } from '../../../libs/subscription/src/tests/support/ccp-d1-database.js';
 
@@ -44,16 +46,24 @@ import { seedUsageTenant } from '../../../libs/subscription/src/tests/support/cc
 // Provider:  platform-admin  (apps/platform-admin)
 //
 // A SEPARATE provider (mirrors verify-sign.ts / verify-ti.ts): boots the REAL
-// platform-admin AppModule — real JwtAuthGuard, RolesGuard, the identity RBAC
-// resolver (no resolver override) and the real CommercialChangeRequestService —
-// against a Postgres testcontainer holding the identity, entitlement, metering and EVERY
-// subscription migration (CCP-A2…A6, A8: an apply writes the subscription and the entitlement
-// in one transaction), applied whole-file in order by the shared CCP helper
+// platform-admin AppModule — real JwtAuthGuard, RolesGuard and the real
+// CommercialChangeRequestService — against a Postgres testcontainer holding the entitlement,
+// metering and EVERY subscription migration (CCP-A2…A6, A8: an apply writes the subscription and
+// the entitlement in one transaction), applied whole-file in order by the shared CCP helper
 // (libs/subscription/src/tests/support/ccp-a3-database.ts, applyCcpA6Schema). One attested
 // operator per CCP role + super_admin is seeded in the platform sentinel tenant; the
 // consumer's placeholder session cookie (`pact-<role>`) is rewritten to a real RS256
 // token for that operator, so every allowed and refused interaction is decided by the
 // production authorization path.
+//
+// Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-1 / R-3 / R-4 / R-8 (S7) — platform-admin
+// reads and changes organization data only through org-service's contracts. Every one it consumes (the
+// authorization endpoint, the operator-console reads and commands, the identity commands and the privacy
+// requests) is bound to ONE in-memory org contract fake, seeded with the same organization facts the
+// identity rows carried: the CCP role catalog (CCP_BUNDLES), the platform sentinel and the two catalog
+// tenants, one membership per operator holding its CCP role, and every commercial / personal / finance
+// tenant a state names (BUSINESS, PROVISIONED — the identity defaults — unless the state says otherwise).
+// The shared CCP helper still writes its identity rows (out of this verifier's scope, read by nothing here).
 //
 // Provider states seed through the service's OWN HTTP surface (create + submit as
 // commercial_ops), so the seeded rows are exactly what production writes; each state
@@ -252,6 +262,18 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
     let usage: UsageRollupService;
     const billingReader = new PactBillingReader();
     const adjustmentReader = new PactAdjustmentReader();
+    // D-7(b) S7 — the ONE org contract fake of this verifier (org-service's consumer scope policy).
+    const org = new InMemoryOrgService({ consumerScopes: filterScopesForConsumer });
+    /** A tenant as the identity default created it (BUSINESS, PROVISIONED, active); kept when already seeded. */
+    function orgTenant(tenant_id: string, name: string, extra: { kind?: string; status?: string } = {}): void {
+      if (!org.tenants.has(tenant_id)) org.seedTenant({ tenant_id, name, kind: extra.kind ?? 'BUSINESS', status: extra.status ?? 'PROVISIONED', is_active: true });
+    }
+    /** An attested platform operator (the shared helper) + its platform membership holding `roles` (the fake). */
+    async function operator(roles: readonly string[], id?: string): Promise<string> {
+      const user_id = await addOperator(db, roles, id === undefined ? {} : { id });
+      org.seedMember({ tenant_id: PLATFORM_TENANT, user_id, email: `${user_id}@ops.test`, role_keys: [...roles] });
+      return user_id;
+    }
 
     async function signToken(sub: string, consumer_type: 'platform' | 'recruiter', tenant_id: string, key: SigningKey): Promise<string> {
       const now = Math.floor(Date.now() / 1000);
@@ -276,7 +298,7 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
     }
 
     async function commercialTenant(id: string = randomUUID()): Promise<string> {
-      await db.query(`INSERT INTO identity."Tenant" (id, name, updated_at) VALUES ($1, $2, now()) ON CONFLICT (id) DO NOTHING`, [id, `Pact Commercial ${id.slice(-4)}`]);
+      orgTenant(id, `Pact Commercial ${id.slice(-4)}`);
       return id;
     }
 
@@ -622,16 +644,21 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
       const url = container.getConnectionUri();
       db = new Client({ connectionString: url });
       await db.connect();
-      // identity + metering + subscription (A2, A3) whole-file, plus the platform sentinel
-      // tenant, two commercial tenants and the CCP A1 §4.1 role/scope catalog.
+      // entitlement + metering + subscription (A2, A3) whole-file through the shared CCP helper (which
+      // also writes its own identity chain and catalog rows; nothing in this verifier reads them).
       await applyCcpA6Schema(db);
+      // The same organization catalog in the org contract fake: the CCP role bundles and the three tenants.
+      org.defineRoles(CCP_BUNDLES);
+      orgTenant(PLATFORM_TENANT, 'Aramo Platform');
+      orgTenant(TENANT_1, 'Tenant One');
+      orgTenant(TENANT_2, 'Tenant Two');
       // CCP-D1 — the usage tenant (MANUAL Sign subscription with ledger usage) and the worker
       // the usage provider states drive (the AppModule's own worker stays off: unset env).
       await seedUsageTenant(db, USAGE_TENANT, USAGE_SUBSCRIPTION);
       usagePrisma = new SubscriptionPrismaService(url);
       await usagePrisma.$connect();
       usage = new UsageRollupService(usagePrisma);
-      for (const role of Object.keys(OP) as Role[]) await addOperator(db, [role], { id: OP[role] });
+      for (const role of Object.keys(OP) as Role[]) await operator([role], OP[role]);
 
       const kp = await generateKeyPair('RS256');
       signingKey = kp.privateKey;
@@ -661,7 +688,20 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
       for (const role of Object.keys(OP) as Role[]) tokens.set(role, await signToken(OP[role], 'platform', PLATFORM_TENANT, kp.privateKey));
       tokens.set('recruiter', await signToken(RECRUITER_ID, 'recruiter', TENANT_2, kp.privateKey));
 
-      module = await withInProcessEffectiveAuthorization(Test.createTestingModule({ imports: [AppModule] }), { portalScopes: [], scopeCacheTtlSeconds: 300 })
+      module = await Test.createTestingModule({ imports: [AppModule] })
+        // D-7(b) S7 — org-service's contracts, answered by the org contract fake (caller `platform`). No pact
+        // interaction applies a governed role change or bootstraps a platform owner, so those two CCP commands
+        // are not forwarded (the fake fails such a call loudly).
+        .overrideProvider(EFFECTIVE_AUTHORIZATION_RESOLVER)
+        .useValue(org.authorization)
+        .overrideProvider(ORG_PLATFORM_CONSOLE)
+        .useValue(fakeOrgPlatformConsole(org))
+        .overrideProvider(ORG_PLATFORM_COMMANDS)
+        .useValue(fakeOrgPlatformCommands(org))
+        .overrideProvider(ORG_IDENTITY_COMMANDS)
+        .useValue(org.commands('platform'))
+        .overrideProvider(ORG_PRIVACY_REQUESTS)
+        .useValue(fakeOrgPrivacyRequests(org, 'platform', new FakePrivacyStore()))
         .overrideProvider(BILLING_PROVIDER_READ_PORT)
         .useValue(billingReader)
         // CCP-C4-R — the refund resolution's authoritative read (no execution).
@@ -734,10 +774,7 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
           'a personal tenant on the Free plan exists': async (params?: unknown) => {
             const p = params as { tenant_id?: unknown; subscription_id?: unknown } | undefined;
             if (typeof p?.tenant_id !== 'string' || typeof p.subscription_id !== 'string') throw new Error('provider state needs { tenant_id, subscription_id }');
-            await db.query(
-              `INSERT INTO identity."Tenant" (id, name, kind, status, updated_at) VALUES ($1, $2, 'PERSONAL', 'ACTIVE', now()) ON CONFLICT (id) DO NOTHING`,
-              [p.tenant_id, `Pact Personal ${p.tenant_id.slice(-4)}`],
-            );
+            orgTenant(p.tenant_id, `Pact Personal ${p.tenant_id.slice(-4)}`, { kind: 'PERSONAL', status: 'ACTIVE' });
             await db.query(
               `INSERT INTO subscription."TenantSubscription" (id, tenant_id, plan_id, plan_version_id, product_key, composition_role, period_anchor, source, created_by)
                SELECT $1::uuid, $2::uuid, p.id, (SELECT v.id FROM subscription."PlanVersion" v WHERE v.plan_id = p.id AND v.status = 'PUBLISHED'), 'sign', 'BASE', now(), 'FREE', 'pact-arranged'
@@ -876,11 +913,8 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
           // Rows are written as the lifecycle and the A6 hold write them (raw: the provider has no
           // billing key, so no provider activation can run here).
           'finance records exist': async () => {
-            const seeded = await db.query(`SELECT 1 FROM identity."Tenant" WHERE id = $1`, [FIN.held]);
-            if (seeded.rowCount !== 0) return undefined;
-            for (const [k, id] of Object.entries(FIN)) {
-              await db.query(`INSERT INTO identity."Tenant" (id, name, updated_at) VALUES ($1, $2, now())`, [id, `Pact Finance ${k}`]);
-            }
+            if (org.tenants.has(FIN.held)) return undefined;
+            for (const [k, id] of Object.entries(FIN)) orgTenant(id, `Pact Finance ${k}`);
             const sub = (tenant: string, plan: string, source: string, extra: { status?: string; ref?: string | null; commitment_end?: string; grace?: string; period_end?: string }) =>
               db.query(
                 `INSERT INTO subscription."TenantSubscription" (id, tenant_id, plan_id, plan_version_id, product_key, composition_role, period_anchor, source, created_by, status, billing_provider, billing_account_ref, billing_subscription_ref,
@@ -928,9 +962,11 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
           'an approved subscription-open change request whose approver lost eligibility exists': async () => {
             // A dedicated attested finance_admin signs, then loses the role (NC-5): the seeded
             // per-role operators are left untouched for every other interaction.
-            const signer = await addOperator(db, ['finance_admin']);
+            const signer = await operator(['finance_admin']);
             const requestId = await approvedOpen({ token: await signToken(signer, 'platform', PLATFORM_TENANT, signingKey) });
-            await revokeRole(db, signer, 'finance_admin');
+            // The role is revoked at org-service (the operator roster no longer lists it).
+            const m = org.memberships.find((x) => x.tenant_id === PLATFORM_TENANT && x.user_id === signer);
+            if (m !== undefined) m.role_keys = m.role_keys.filter((k) => k !== 'finance_admin');
             return { requestId };
           },
           // CCP-D1 — a REBUILD makes the derived roll-ups equal the ledger again (each state sets itself).

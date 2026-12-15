@@ -29,7 +29,7 @@ import { publishLifecyclePackage } from './publish-lifecycle-package.js';
 import { placementCapacityMigrations } from './support/placement-capacity-migrations.js';
 import { establishOpenRequisition } from './support/establish-open-requisition.js';
 import { validTalentCreateBody, TALENT_RECORD_ATI_SEP_1_MIGRATION_PATHS } from './talent-record-fixtures.js';
-import { withAtsInProcessOrgDirectory } from './support/in-process-org-directory.js';
+import { withAtsOrgContractFake } from './support/org-contract-fake.js';
 
 // HF-AUTH-1 — compact tokens carry no scopes; guard resolves via this resolver.
 const __authzTestResolver = new ConfigurableTestResolver();
@@ -553,11 +553,11 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         await setupClient.query(readFileSync(p, 'utf8'));
       }
 
-      // Inc-3 PR-3.7 — the global write-freeze interceptor reads identity.Tenant
-      // status on every mutation; seed an ACTIVE tenant for each forged tenant_id.
-      await ensureWriteFreezeTenant((s) => setupClient.query(s), TENANT_ATS);
+      // Inc-3 PR-3.7 — the global write-freeze interceptor reads the tenant status (org-service contract)
+      // on every mutation; seed an ACTIVE tenant (fake org-service) for each forged tenant_id.
+      await ensureWriteFreezeTenant(TENANT_ATS);
       await publishLifecyclePackage(url, TENANT_ATS);
-      await ensureWriteFreezeTenant((s) => setupClient.query(s), TENANT_NOT_ATS);
+      await ensureWriteFreezeTenant(TENANT_NOT_ATS);
 
       await setupClient.query(
         `INSERT INTO entitlement."TenantEntitlement" (tenant_id, capability, granted_source)
@@ -647,7 +647,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         scopes: MARGIN_TENANT_ADMIN_SCOPES,
       });
 
-      module = await withAtsInProcessOrgDirectory(Test.createTestingModule({ imports: [AppModule] }))
+      module = await withAtsOrgContractFake(Test.createTestingModule({ imports: [AppModule] }))
         .overrideProvider(EFFECTIVE_AUTHORIZATION_RESOLVER)
         .useValue(__authzTestResolver)
         .compile();

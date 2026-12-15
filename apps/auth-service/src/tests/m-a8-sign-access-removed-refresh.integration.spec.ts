@@ -2,38 +2,30 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import { Test, type TestingModule } from '@nestjs/testing';
-import { ARAMO_POSTGRES_TEST_IMAGE, CommonModule, resolveAuthStorageMigrations, resolveIdentityMigrations } from '@aramo/common';
-import {
-  IdentityCoreModule,
-  IdentityProviderPolicyService,
-  IdentityService,
-  TenantEntitlementReader,
-  TenantUserLifecycleService,
-} from '@aramo/identity';
+import { ARAMO_POSTGRES_TEST_IMAGE, CommonModule, resolveAuthStorageMigrations } from '@aramo/common';
 import { AuthStorageModule } from '@aramo/auth-storage';
 import { AUDIT_SINK, JwtIssuerService, PRINCIPAL_DIRECTORY, RefreshOrchestratorService } from '@aramo/auth-core';
-import type { MailerPort } from '@aramo/mailer';
 import { Client } from 'pg';
-import { ORG_SIGN_IN_DIRECTORY } from '@aramo/org-connections';
-import { withInProcessOrgSignIn } from '@aramo/identity';
 
 import { IdentityAuditSinkAdapter } from '../app/auth/identity-audit-sink.adapter.js';
 import { IdentityPrincipalDirectoryAdapter } from '../app/auth/identity-principal-directory.adapter.js';
-import { AuthStorageSignInLinkStore, SIGN_IN_LINK_STORE } from '../app/auth/sign-in-link-store.adapter.js';
 
+import { authOrgContractFake } from './support/org-contract-fake.js';
 import { generateTestKeyPair } from './test-keys.js';
 
-// Aramo-Sign-Mobile-Amendment-M-A8 §2.3 + §2.4 on real Postgres 17: the REAL removal
-// (TenantUserLifecycleService → IdentityService → repository) followed by the REAL refresh
-// path (RefreshOrchestratorService → IdentityPrincipalDirectoryAdapter → RoleService over
-// the seeded Role/Scope/RoleScope rows → RefreshTokenService). Only the entitlement read
-// (the tenant holds core + sign + ats) and the provider policy are stubbed.
-//   - the Sign refresh token revoked by the removal can no longer refresh;
-//   - defence in depth: a Sign token that escaped revocation is refused
-//     (sign_access_removed) and revoked by the refresh itself;
+// Aramo-Sign-Mobile-Amendment-M-A8 §2.4 on real Postgres 17 (auth_storage): the REAL refresh path
+// (RefreshOrchestratorService → IdentityPrincipalDirectoryAdapter → org-service's sign-in mint → the real
+// RefreshTokenService) after an administrator removed the member's Sign access.
+// D-7(b) R-8 (S7): the organization is the shared org contract fake (support/org-contract-fake.ts); the
+// removal is org-service's (TenantUserLifecycleService.removeSignAccess — its role change, the revocation of
+// the member's Sign refresh tokens and its result are owner coverage in org-service's specs). Here the fake
+// takes the Sign role away; auth-service's half is proven:
+//   - before removal the Sign session refreshes;
+//   - defence in depth: a Sign token that escaped revocation is refused (sign_access_removed) and revoked by
+//     the refresh itself — after which it is explicitly_revoked;
 //   - the member's ATS (recruiter) session keeps refreshing — ATS access is preserved.
 
 const ROOT = resolve(__dirname, '../../../..');
@@ -43,20 +35,16 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('M-A8 §2.4 — Si
   let container: StartedPostgreSqlContainer;
   let db: Client;
   let module: TestingModule;
-  let lifecycle: TenantUserLifecycleService;
   const saved: Record<string, string | undefined> = {};
   const TENANT = randomUUID();
   const OWNER = randomUUID();
   const MEMBER = randomUUID();
 
-  async function member(user: string, roles: string[]): Promise<void> {
-    const m = randomUUID();
-    await db.query(`INSERT INTO identity."User" (id, email, display_name, tenant_id, updated_at) VALUES ($1,$2,'Pat',$3, now())`, [user, `u-${user}@acme.test`, TENANT]);
-    await db.query(`INSERT INTO identity."UserTenantMembership" (id, user_id, tenant_id, updated_at) VALUES ($1,$2,$3, now())`, [m, user, TENANT]);
-    for (const r of roles) {
-      await db.query(`INSERT INTO identity."UserTenantMembershipRole" (id, membership_id, role_id) SELECT gen_random_uuid(), $1, id FROM identity."Role" WHERE key = $2`, [m, r]);
-    }
-  }
+  const fake = authOrgContractFake();
+  const org = fake.org;
+  const member = (user: string, roles: string[]): void => {
+    org.seedMember({ tenant_id: TENANT, user_id: user, role_keys: roles, email: `u-${user}@acme.test`, display_name: 'Pat' });
+  };
 
   async function token(consumer: string): Promise<string> {
     const plain = randomBytes(32).toString('base64url');
@@ -79,25 +67,16 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('M-A8 §2.4 — Si
     const url = container.getConnectionUri();
     db = new Client({ connectionString: url });
     await db.connect();
-    for (const m of [...resolveIdentityMigrations(ROOT), ...resolveAuthStorageMigrations(ROOT)]) await db.query(readFileSync(m, 'utf8'));
-    const scopes: Record<string, string[]> = {
+    // Only auth-service's own schema: the organization is the contract fake (no identity schema).
+    for (const m of resolveAuthStorageMigrations(ROOT)) await db.query(readFileSync(m, 'utf8'));
+    org.defineRoles({
       tenant_owner: ['sign:envelope:read', 'tenant:admin:user-manage'],
       recruiter: ['talent:read'],
       sign_sender: ['sign:envelope:read', 'sign:envelope:send'],
-    };
-    for (const [role, keys] of Object.entries(scopes)) {
-      await db.query(`INSERT INTO identity."Role" (id, key, description, is_active, updated_at) VALUES ($1,$2,$2,true, now()) ON CONFLICT (key) DO UPDATE SET is_active = true`, [randomUUID(), role]);
-      for (const k of keys) {
-        await db.query(`INSERT INTO identity."Scope" (id, key) VALUES ($1,$2) ON CONFLICT (key) DO NOTHING`, [randomUUID(), k]);
-        await db.query(
-          `INSERT INTO identity."RoleScope" (id, role_id, scope_id) SELECT gen_random_uuid(), r.id, s.id FROM identity."Role" r, identity."Scope" s WHERE r.key = $1 AND s.key = $2 ON CONFLICT (role_id, scope_id) DO NOTHING`,
-          [role, k],
-        );
-      }
-    }
-    await db.query(`INSERT INTO identity."Tenant" (id, name, status, kind, is_active, updated_at) VALUES ($1,'Acme','ACTIVE','BUSINESS',true, now())`, [TENANT]);
-    await member(OWNER, ['tenant_owner']);
-    await member(MEMBER, ['recruiter', 'sign_sender']);
+    });
+    org.seedTenant({ tenant_id: TENANT, name: 'Acme', status: 'ACTIVE', kind: 'BUSINESS', capabilities: ['core', 'sign', 'ats'] });
+    member(OWNER, ['tenant_owner']);
+    member(MEMBER, ['recruiter', 'sign_sender']);
 
     const { privatePem, publicPem } = generateTestKeyPair();
     const env: Record<string, string> = {
@@ -113,33 +92,18 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('M-A8 §2.4 — Si
     delete process.env['AUTH_HOST_TENANT_BINDING'];
     delete process.env['REDIS_URL'];
 
-    module = await withInProcessOrgSignIn(Test.createTestingModule({
-      imports: [CommonModule, IdentityCoreModule, AuthStorageModule],
+    module = await Test.createTestingModule({
+      imports: [CommonModule, AuthStorageModule, ...fake.imports],
       providers: [
         JwtIssuerService,
         RefreshOrchestratorService,
         { provide: PRINCIPAL_DIRECTORY, useClass: IdentityPrincipalDirectoryAdapter },
         { provide: AUDIT_SINK, useClass: IdentityAuditSinkAdapter },
-        // D-7(b) R-2 / R-5 (S4b part 2) — auth-service's link store over auth_storage; ORG_SIGN_IN_DIRECTORY is overridden with the in-process owner
-        // answers (withInProcessOrgSignIn) for the seeded rows.
-        AuthStorageSignInLinkStore,
-        { provide: SIGN_IN_LINK_STORE, useExisting: AuthStorageSignInLinkStore },
-        { provide: ORG_SIGN_IN_DIRECTORY, useValue: null },
+        // D-7(b) R-2 / R-8 — ORG_SIGN_IN_DIRECTORY → the contract fake; SIGN_IN_LINK_STORE → auth_storage.
+        ...fake.providers,
       ],
-    })
-      .overrideProvider(TenantEntitlementReader)
-      .useValue({ getCapabilities: vi.fn(async () => new Set(['core', 'sign', 'ats'])) })
-      .overrideProvider(IdentityProviderPolicyService)
-      .useValue({ evaluate: vi.fn(async () => ({ ok: true, pinned_now: false })), recordLinkIdp: vi.fn(async () => undefined) })
-      )
-      .compile();
+    }).compile();
     await module.init();
-    lifecycle = new TenantUserLifecycleService(
-      module.get(IdentityService),
-      { adminCreateUser: vi.fn(), adminDeleteUser: vi.fn(), adminDisableUser: vi.fn(), adminEnableUser: vi.fn() },
-      { isFinancialsAuditEnabled: vi.fn(async () => false) },
-      { send: vi.fn() } as unknown as MailerPort,
-    );
   }, 300_000);
 
   afterAll(async () => {
@@ -152,23 +116,24 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('M-A8 §2.4 — Si
     }
   }, 60_000);
 
-  it('before removal a Sign session refreshes; after removal the revoked token, and a token that escaped revocation, are both refused; the ATS session keeps refreshing', async () => {
+  it('before removal a Sign session refreshes; after org-service removes Sign access a Sign token that escaped revocation is refused and revoked; the ATS session keeps refreshing', async () => {
     const before = await token('sign');
     const ok = await refresh('sign', before);
     expect(ok.kind).toBe('success');
 
-    const signPlain = await token('sign');
     const atsPlain = await token('recruiter');
-    const res = await lifecycle.removeSignAccess({ tenant_id: TENANT, user_id: MEMBER, actor_user_id: OWNER, request_id: 'rq-m-a8-int' });
-    expect(res).toMatchObject({ removed_role_keys: ['sign_sender'], after_role_keys: ['recruiter'], changed: true });
-    expect(res.refresh_tokens_revoked).toBe(2); // the rotated session from `before` + signPlain
-
-    expect(await refresh('sign', signPlain)).toEqual({ kind: 'token_invalid', reason: 'explicitly_revoked' });
+    // org-service's removal (the fake's state): the member keeps recruiter, loses sign_sender.
+    org.seedMembership({ tenant_id: TENANT, user_id: MEMBER, role_keys: ['recruiter'] });
+    org.bumpAuthzVersion(TENANT, MEMBER);
+    expect(org.roleKeysOf(TENANT, MEMBER)).toEqual(['recruiter']);
 
     // Defence in depth (§2.4): a Sign token issued outside the removal transaction.
     const escaped = await token('sign');
     expect(await refresh('sign', escaped)).toEqual({ kind: 'token_invalid', reason: 'sign_access_removed' });
     expect(await revoked(escaped)).toBe(true);
+    expect(await refresh('sign', escaped)).toEqual({ kind: 'token_invalid', reason: 'explicitly_revoked' });
+    // auth-service asked org-service for the Sign mint of the member (the consumer half of the removal).
+    expect(org.calls.some((c) => c.port === 'signIn' && c.method === 'mint' && (c.args as { consumer: string }).consumer === 'sign')).toBe(true);
 
     const ats = await refresh('recruiter', atsPlain);
     expect(ats.kind).toBe('success');

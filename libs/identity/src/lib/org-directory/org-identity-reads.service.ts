@@ -31,9 +31,7 @@ import { TeamRepository } from '../team.repository.js';
 // Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-3 — the owner's answers to the read
 // contracts. org-service's /internal/org/* read controllers serve exactly these (signed
 // aramo-org-s2s-v2, caller lists), and nothing else in production calls this class: every other
-// service reads through OrgIdentityDirectoryHttpClient. (Until the S7 shared contract fake, a spec that
-// boots a non-org AppModule against a seeded identity database binds this class in place of the HTTP
-// client — withInProcessOrgIdentityDirectory — so its answers are the endpoint's answers for the same rows.)
+// service reads through OrgIdentityDirectoryHttpClient (consumer specs bind the @aramo/common contract fake).
 //
 // The tenant check (R-3): every read is keyed by the requested tenant and answers rows of that tenant
 // only. A user belongs to the tenant that owns it (IC-1 `User.tenant_id`, one user one tenant). Two reads

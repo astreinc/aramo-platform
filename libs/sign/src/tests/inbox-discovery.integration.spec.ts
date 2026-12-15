@@ -17,14 +17,13 @@ import { hashAccessCode } from '../lib/domain/access-code.js';
 import { InboxSigningRefusedError } from '../lib/domain/envelope-contract-errors.js';
 import { SignerAccessCodeRequiredError } from '../lib/domain/errors.js';
 
-import { SeededIdentityFacts } from './support/seeded-identity-facts.js';
+import { SignOrgFactsFake } from './support/org-contract-fake.js';
 
 // Aramo Sign W2 — Aramo-Sign-W2-Inbox-Discovery-Gate5-Plan-and-Amendment-v1_0-LOCKED §A3.1
 // (rules 1-6, Lead C1 + C2), §A3.2 (turn), §A3.3 (binding-less mint, Lead C3 revalidation),
-// §A5 rows 2-4, 6-14, 16, 18-20, 24, 25, 27, on real Postgres 17 with the sign AND identity
-// schemas (the discovery proof reads identity."User" / "ExternalIdentity" /
-// "ExternalIdentityIdp", which the sign-service role aramo_sign_rw may SELECT:
-// deploy/db-roles/aramo-domain-roles.sql grants it every table of the identity schema).
+// §A5 rows 2-4, 6-14, 16, 18-20, 24, 25, 27, on real Postgres 17 with the sign schema. D-7(b)
+// R-6 / R-8 (S7) — the discovery proof's facts are the account (org-service) and its sign-in links
+// (auth-service): the shared contract fake (SignOrgFactsFake), never the identity schema.
 
 const ROOT = resolve(__dirname, '../../../..');
 function migrationsOf(lib: string): string[] {
@@ -42,19 +41,21 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign W2 inbox dis
 
   const SENDER_TENANT = randomUUID();
   const SENDER = randomUUID();
+  const facts = new SignOrgFactsFake();
+  const { org } = facts;
 
   beforeAll(async () => {
     container = await new PostgreSqlContainer(ARAMO_POSTGRES_TEST_IMAGE).start();
     const url = container.getConnectionUri();
     db = new Client({ connectionString: url });
     await db.connect();
-    for (const m of [...migrationsOf('sign'), ...migrationsOf('identity')]) await db.query(readFileSync(m, 'utf8'));
+    for (const m of migrationsOf('sign')) await db.query(readFileSync(m, 'utf8'));
     prisma = new PrismaService(url);
     await prisma.$connect();
     const repo = new EsignRepository(prisma);
     service = new EsignService(prisma, repo, new SoftwareEvidenceManifestSigner());
     sender = new EsignSenderRepository(prisma, repo);
-    inbox = new RecipientInboxRepository(prisma, repo, new SeededIdentityFacts(prisma));
+    inbox = new RecipientInboxRepository(prisma, repo, facts);
   }, 180_000);
 
   afterAll(async () => {
@@ -71,21 +72,21 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign W2 inbox dis
   async function account(email: string): Promise<{ id: string; tenant_id: string }> {
     const tenant_id = randomUUID();
     const id = randomUUID();
-    await db.query(`INSERT INTO identity."Tenant" (id, name, slug, kind, status, is_active, updated_at) VALUES ($1, $2, $2, 'BUSINESS', 'ACTIVE', true, now())`, [tenant_id, `t-${tenant_id.slice(0, 8)}`]);
-    await db.query(`INSERT INTO identity."User" (id, email, display_name, tenant_id, updated_at) VALUES ($1, $2, 'U', $3, now())`, [id, email, tenant_id]);
+    org.seedTenant({ tenant_id, name: `t-${tenant_id.slice(0, 8)}`, slug: `t-${tenant_id.slice(0, 8)}`, kind: 'BUSINESS', status: 'ACTIVE' });
+    org.seedUser({ user_id: id, tenant_id, email, display_name: 'U' });
     tenantOf.set(id, tenant_id);
     return { id, tenant_id };
   }
-  // A link; `idp` null = an admin-created link (no recorded provider).
-  async function link(user_id: string, snapshot: string, created_at: Date, idp: 'google' | 'microsoft' | 'apple' | null = 'google'): Promise<string> {
-    const id = randomUUID();
-    await db.query(
-      `INSERT INTO identity."ExternalIdentity" (id, provider, provider_subject, user_id, email_snapshot, created_at, updated_at) VALUES ($1, 'cognito', $2, $3, $4, $5, now())`,
-      [id, `sub-${id}`, user_id, snapshot, created_at],
-    );
-    if (idp !== null) await db.query(`INSERT INTO identity."ExternalIdentityIdp" (external_identity_id, idp) VALUES ($1, $2)`, [id, idp]);
-    return id;
+  // A sign-in link (auth-service's fact); `idp` null = an admin-created link (no recorded provider).
+  async function link(user_id: string, snapshot: string, created_at: Date, idp: 'google' | 'microsoft' | 'apple' | null = 'google'): Promise<void> {
+    facts.link(user_id, snapshot, created_at, idp);
   }
+  // An account change org-service holds (deactivation, email change).
+  const updateUser = (user_id: string, patch: { is_active?: boolean; deactivated_at?: Date; email?: string }): void => {
+    const u = org.users.get(user_id);
+    if (u === undefined) throw new Error(`no account ${user_id}`);
+    org.seedUser({ user_id, tenant_id: u.tenant_id, ...patch });
+  };
   const LONG_AGO = new Date('2026-01-01T00:00:00.000Z');
 
   // ── envelope fixtures (always another organization's) ─────────────────────
@@ -158,18 +159,18 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign W2 inbox dis
       expect(await proofOf(never.id)).toBeNull();
       const off = await account('off@example.test');
       await link(off.id, 'off@example.test', LONG_AGO);
-      await db.query(`UPDATE identity."User" SET is_active = false WHERE id = $1`, [off.id]);
+      updateUser(off.id, { is_active: false });
       expect(await proofOf(off.id)).toBeNull();
       const gone = await account('gone@example.test');
       await link(gone.id, 'gone@example.test', LONG_AGO);
-      await db.query(`UPDATE identity."User" SET deactivated_at = now() WHERE id = $1`, [gone.id]);
+      updateUser(gone.id, { deactivated_at: new Date() });
       expect(await proofOf(gone.id)).toBeNull();
     });
 
     it('row 19: after an email change, nothing is discovered until a new federated link proves the new address (and only from then on, C2)', async () => {
       const u = await account('before@example.test');
       await link(u.id, 'before@example.test', LONG_AGO);
-      await db.query(`UPDATE identity."User" SET email = 'after@example.test' WHERE id = $1`, [u.id]);
+      updateUser(u.id, { email: 'after@example.test' });
       const early = await sent([signer('A', 'after@example.test')]);
       expect(await proofOf(u.id)).toBeNull();
       expect(await discovered(u.id)).toEqual([]);
@@ -222,9 +223,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign W2 inbox dis
       const old = await sent([signer('P', 'shared.box@example.test')]);
       expect((await discovered(paul.id)).map((d) => d.envelope_id)).toEqual([old.id]);
       // The tombstone deletes the previous holder's links and frees the address.
-      await db.query(`DELETE FROM identity."ExternalIdentityIdp" WHERE external_identity_id IN (SELECT id FROM identity."ExternalIdentity" WHERE user_id = $1)`, [paul.id]);
-      await db.query(`DELETE FROM identity."ExternalIdentity" WHERE user_id = $1`, [paul.id]);
-      await db.query(`UPDATE identity."User" SET email = $2, is_active = false, deactivated_at = now() WHERE id = $1`, [paul.id, `tombstone+${paul.id}@invalid`]);
+      facts.removeLinks(paul.id);
+      updateUser(paul.id, { email: `tombstone+${paul.id}@invalid`, is_active: false, deactivated_at: new Date() });
       const nina = await account('shared.box@example.test');
       await link(nina.id, 'shared.box@example.test', new Date(old.sent_at.getTime() + 1));
       expect(await discovered(nina.id)).toEqual([]);
@@ -337,10 +337,10 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign W2 inbox dis
 
     it('row 27: deactivated, or email changed, before redemption → association_inactive', async () => {
       const a = await ready('later.off@example.test');
-      await db.query(`UPDATE identity."User" SET deactivated_at = now() WHERE id = $1`, [a.u.id]);
+      updateUser(a.u.id, { deactivated_at: new Date() });
       expect(await reason(inbox.issueDiscoveredRecipientSession(a.u.id, tenantFor(a.u.id), a.mine.id))).toBe('association_inactive');
       const b = await ready('later.moved@example.test');
-      await db.query(`UPDATE identity."User" SET email = 'moved.on@example.test' WHERE id = $1`, [b.u.id]);
+      updateUser(b.u.id, { email: 'moved.on@example.test' });
       expect(await reason(inbox.issueDiscoveredRecipientSession(b.u.id, tenantFor(b.u.id), b.mine.id))).toBe('association_inactive');
     });
 

@@ -30,19 +30,20 @@ import {
   SubscriptionPrismaService,
   SupportExtensionService,
 } from '@aramo/subscription';
-import { sqlCommercialOrgDirectory } from '@aramo/identity';
 
 import { PlatformCommercialApplyController } from '../app/platform/platform-commercial-apply.controller.js';
 import { PlatformCommercialChangeRequestController } from '../app/platform/platform-commercial-change-request.controller.js';
 import { PlatformCommercialSupportExtensionController } from '../app/platform/platform-commercial-support-extension.controller.js';
 // eslint-disable-next-line @nx/enforce-module-boundaries -- test-only real-Postgres support shared with the libs/subscription CCP specs (TD-A3-19 precedent)
-import { CCP_BUNDLES, addOperator, applyCcpA6Schema } from '../../../../libs/subscription/src/tests/support/ccp-a3-database.js';
+import { CCP_BUNDLES, applyCcpA6Schema } from '../../../../libs/subscription/src/tests/support/ccp-a3-database.js';
 
+import { addFakeOperator, ccpOrgDirectory, seedCcpOrg, seedFakeTenant } from './support/ccp-org-fake.js';
+import { newPlatformOrgFake } from './support/org-contract-fake.js';
 import { generateTestKeyPair } from './test-keys.js';
 
 // CCP-A8 (PBD §5.1 row A8) — /platform/commercial/support-extensions and the reused A6 routes
 // per role (the 6 CCP roles + super_admin), through the REAL guard chain and the REAL services
-// on real Postgres (identity RBAC + entitlement + every subscription migration). Each principal
+// on real Postgres (the org contract fake's operator roster + entitlement + every subscription migration). Each principal
 // holds exactly one role.
 
 const ROLES = ['platform_owner', 'finance_admin', 'commercial_ops', 'catalog_manager', 'support_admin', 'read_only_auditor', 'super_admin'] as const;
@@ -87,9 +88,12 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-A8 — the su
   const get = async (role: string, path: string) => request(app.getHttpServer()).get(path).set('Authorization', `Bearer ${await token(role)}`);
   const out = (res: request.Response) => [res.status, res.body?.error?.code ?? null, res.body?.error?.details?.refusal ?? res.body?.error?.details?.failure ?? res.body?.error?.details?.reason ?? null];
 
+  // D-7(b) (LOCKED) R-8 (S7) — the tenants and the operator roster are org-service's: seeded on the contract fake.
+  const org = seedCcpOrg(newPlatformOrgFake());
+
   /** A fresh tenant with a Stripe-owned PAST_DUE row whose grace ended a day ago. */
   async function pastDue(): Promise<{ tenant_id: string; subscription_id: string }> {
-    const tenant_id = (await pg.query(`INSERT INTO identity."Tenant" (id, name, updated_at) VALUES (gen_random_uuid(), 'A8 route', now()) RETURNING id`)).rows[0].id as string;
+    const tenant_id = seedFakeTenant(org, 'A8 route');
     const subscription_id = randomUUID();
     await pg.query(
       `INSERT INTO subscription."TenantSubscription" (id, tenant_id, plan_id, plan_version_id, product_key, composition_role, period_anchor, source, created_by, status, grace_until, billing_provider, billing_account_ref, billing_subscription_ref)
@@ -111,7 +115,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-A8 — the su
     await prisma.$connect();
     const audit = new CommercialAuditRepository(prisma);
     const policies = new CommercialPolicyRepository(prisma);
-    const operators = new CommercialOperatorRepository(prisma, audit, policies, sqlCommercialOrgDirectory(prisma));
+    const operators = new CommercialOperatorRepository(prisma, audit, policies, ccpOrgDirectory(org));
     const service = new CommercialChangeRequestService(prisma, audit, policies, operators);
     const apply = new CommercialApplyService(prisma, audit, operators, service);
     const extensions = new SupportExtensionService(prisma, audit, policies, operators, service, apply);
@@ -138,7 +142,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-A8 — the su
     // Merge train TD-MERGE-41: one bound loopback port for the file (see support/ccp-d4-harness.ts).
     await app.listen(0, '127.0.0.1');
     for (const role of ROLES) {
-      user[role] = await addOperator(pg, [role]);
+      user[role] = await addFakeOperator(org, pg, [role]);
       resolver.roleOf.set(user[role] as string, role);
     }
   }, 300_000);

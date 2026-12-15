@@ -6,7 +6,7 @@ import { PrismaService } from './prisma/prisma.service.js';
 // signed /internal/auth/sign-in-links/* routes; production code here never reads them. A spec that boots an
 // AppModule against ONE seeded test database, with no auth-service to call, answers those routes in-process
 // with THIS: the same statements auth-service's SignInLinkRepository runs (removeAllForUser, retirementFacts),
-// issued on the test database connection. Interim: the S7 shared contract fake replaces it.
+// issued on the test database connection. org-service's own specs only (the owner's test database).
 
 type Raw = Pick<PrismaService, '$queryRawUnsafe' | '$executeRawUnsafe' | '$transaction'>;
 

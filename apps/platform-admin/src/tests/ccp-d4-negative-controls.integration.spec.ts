@@ -4,9 +4,10 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { commercialPolicyChecksum } from '@aramo/subscription';
 
 // eslint-disable-next-line @nx/enforce-module-boundaries -- test-only real-Postgres support shared with the libs/subscription CCP specs (TD-A3-19 precedent)
-import { CCP_BUNDLES, grantRole, revokeAttestation, revokeRole } from '../../../../libs/subscription/src/tests/support/ccp-a3-database.js';
+import { CCP_BUNDLES, PLATFORM_TENANT, revokeAttestation } from '../../../../libs/subscription/src/tests/support/ccp-a3-database.js';
 
 import { ALL_ROLES, CCP_ROLES, CR, clock, concrete, declaredRoutes, out, startD4, type D4Harness } from './support/ccp-d4-harness.js';
+import { grantFakeRole, revokeFakeRole } from './support/ccp-org-fake.js';
 import { ESCALATED, SCENARIOS, applyPath, approvalRows, approved, idOf, key, pending, policyDraft, requestState, settle, type Scenario } from './support/ccp-d4-scenarios.js';
 
 const H = 3_600_000;
@@ -16,7 +17,9 @@ const settled = <T,>(ps: Promise<T>[]) => Promise.all(ps);
 
 // CCP-D4 (Aramo-CCP-Program-Build-Directive-v1_0-LOCKED §5.4 row D4; Charter §6.4 NC-1…NC-5) —
 // the program-level RBAC negative controls, through the HTTP routes of the REAL platform-admin
-// AppModule (real JwtAuthGuard + identity RBAC resolver + RolesGuard + services) on real Postgres.
+// AppModule (real JwtAuthGuard + RolesGuard + services) on real Postgres. D-7(b) (LOCKED) R-8 (S7): the RBAC
+// the resolver answers from, the operator roster and the role-change apply are org-service's — the harness binds
+// them to the shared org contract fake, so the role fixtures below edit the fake (support/ccp-org-fake.ts).
 // HALT condition: any negative control that passes when it should refuse.
 
 describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-D4 program negative controls (real AppModule, real RBAC, real Postgres)', { timeout: 300_000 }, () => {
@@ -109,23 +112,21 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-D4 program ne
     expect(CCP_ROLES).toHaveLength(6);
   });
 
-  /** Holders of `role` (user ids), live. */
+  /** Holders of `role` (user ids), live (the org contract fake's platform memberships). */
   async function holders(role: string): Promise<string[]> {
-    return (
-      await h.pg.query(
-        `SELECT m.user_id FROM identity."UserTenantMembershipRole" mr JOIN identity."UserTenantMembership" m ON m.id = mr.membership_id JOIN identity."Role" r ON r.id = mr.role_id WHERE r.key = $1 ORDER BY m.user_id`,
-        [role],
-      )
-    ).rows.map((r) => r.user_id as string);
+    return h.org.memberships
+      .filter((m) => m.tenant_id === PLATFORM_TENANT && m.is_active && m.role_keys.includes(role))
+      .map((m) => m.user_id)
+      .sort();
   }
   /** Revoke `role` from every holder except `keep` for the duration of `fn`, then restore. */
   async function suspended<T>(role: string, keep: string[], fn: () => Promise<T>): Promise<T> {
     const gone = (await holders(role)).filter((u) => !keep.includes(u));
-    for (const u of gone) await revokeRole(h.pg, u, role);
+    for (const u of gone) revokeFakeRole(h.org, u, role);
     try {
       return await fn();
     } finally {
-      for (const u of gone) await grantRole(h.pg, u, role);
+      for (const u of gone) grantFakeRole(h.org, u, role);
     }
   }
   /**
@@ -296,8 +297,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-D4 program ne
         const single = await h.operator(`nc4-single-${s.action}-${step}`, [role]);
         const c = await pending(h, s);
         for (let i = 0; i < step; i++) expect((await h.post(s.chain[i] as string, `${CR}/${c.id}/approvals`, { step_index: i })).status).toBe(201);
-        await revokeRole(h.pg, multi, role);
-        await revokeRole(h.pg, single, role);
+        revokeFakeRole(h.org, multi, role);
+        revokeFakeRole(h.org, single, role);
         const a = await h.post(`nc4-multi-${s.action}-${step}`, `${CR}/${c.id}/approvals`, { step_index: step });
         const b = await h.post(`nc4-single-${s.action}-${step}`, `${CR}/${c.id}/approvals`, { step_index: step });
         results[`${s.action} step ${step}`] = `${out(a).join(' ')} / ${out(b).join(' ')}`;
@@ -321,7 +322,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-D4 program ne
       const c = await approved(h, s, approvers);
       const before = await approvalRows(h, c.id);
       const lost = s.stepRoles.length - 1; // the LAST signer loses the role
-      await revokeRole(h.pg, h.user[approvers[lost] as string] as string, s.stepRoles[lost] as string);
+      revokeFakeRole(h.org, h.user[approvers[lost] as string] as string, s.stepRoles[lost] as string);
       const res = await h.post(s.requester, applyPath(s, c.id));
       results[s.action] = out(res).join(' ');
       expect(out(res), s.action).toEqual([409, 'COMMERCIAL_CHANGE_REQUEST_CONFLICT', 'APPROVER_NO_LONGER_ELIGIBLE']);
@@ -329,7 +330,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-D4 program ne
       expect(await applications(c.id)).toBe(0);
       expect(await effectRows(c.id)).toBe(0);
       expect(await approvalRows(h, c.id)).toEqual(before);
-      await grantRole(h.pg, h.user[approvers[lost] as string] as string, s.stepRoles[lost] as string);
+      grantFakeRole(h.org, h.user[approvers[lost] as string] as string, s.stepRoles[lost] as string);
       const ok = await h.post(s.requester, applyPath(s, c.id));
       expect(ok.status, `${s.action} after restore ${JSON.stringify(ok.body)}`).toBe(200);
       expect(await approvalRows(h, c.id)).toEqual(before);
@@ -459,27 +460,16 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-D4 program ne
     expect(Object.keys(results)).toHaveLength(11); // CCP-C8-PR + PAYMENT_RECORD
   });
 
-  it('D4-LAST-1 the last-owner invariant: with one effective platform_owner, the governed ROLE_REVOKE is refused (409 PLATFORM_LAST_OWNER) and the DB refuses role removal, membership deactivation and user deactivation; with two owners, revoking one needs the OTHER as checker, who is its subject (chain unfillable)', async () => {
+  // D-7(b) (LOCKED) R-8 (S7) — the identity last-owner trigger (the DB refusing role removal, membership deactivation and
+  // user deactivation of the last effective platform_owner) is the identity owner's invariant: org-service / libs/identity
+  // specs cover it. platform-admin's half stays here: the governed revoke is refused, and the two-owner chain is unfillable.
+  it('D4-LAST-1 the last-owner invariant: with one effective platform_owner, the governed ROLE_REVOKE is refused (409 PLATFORM_LAST_OWNER); with two owners, revoking one needs the OTHER as checker, who is its subject (chain unfillable)', async () => {
     const owner = h.user['platform_owner'] as string;
-    const membership = (await h.pg.query(`SELECT id FROM identity."UserTenantMembership" WHERE user_id = $1`, [owner])).rows[0].id as string;
-    const raises = async (sql: string, params: unknown[]): Promise<string> => {
-      try {
-        await h.pg.query(sql, params);
-        return 'ADMITTED';
-      } catch (e) {
-        return (e as Error).message;
-      }
-    };
     const results: Record<string, string> = {};
     await suspended('platform_owner', [owner], async () => {
       const res = await h.post('platform_owner', CR, { action_type: 'ROLE_REVOKE', payload: { subject_user_id: owner, role_key: 'platform_owner' }, reason: 'D4 last owner', idempotency_key: key('last') });
       results['governed revoke'] = out(res).join(' ');
       expect(out(res)).toEqual([409, 'PLATFORM_LAST_OWNER', 'platform_last_owner']);
-      const role = (await h.pg.query(`SELECT id FROM identity."Role" WHERE key = 'platform_owner'`)).rows[0].id as string;
-      results['role removal'] = await raises(`DELETE FROM identity."UserTenantMembershipRole" WHERE membership_id = $1 AND role_id = $2`, [membership, role]);
-      results['membership deactivation'] = await raises(`UPDATE identity."UserTenantMembership" SET is_active = false WHERE id = $1`, [membership]);
-      results['user deactivation'] = await raises(`UPDATE identity."User" SET is_active = false WHERE id = $1`, [owner]);
-      for (const k of ['role removal', 'membership deactivation', 'user deactivation']) expect(results[k], k).toContain('platform_last_owner');
     });
     await suspended('platform_owner', [owner, h.user['platform_owner_2'] as string], async () => {
       const res = await h.post('platform_owner', CR, { action_type: 'ROLE_REVOKE', payload: { subject_user_id: h.user['platform_owner_2'], role_key: 'platform_owner' }, reason: 'D4 two owners', idempotency_key: key('last') });
@@ -495,11 +485,9 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-D4 program ne
   });
 
   it('D4-SUPER-1 super_admin has no commercial authority: its live role scopes hold no commercial scope; it cannot be granted through a role change (400); it is never an eligible signer and never an applier (D4-GATE-1 refuses it on every route)', async () => {
-    const scopes = (
-      await h.pg.query(
-        `SELECT s.key FROM identity."RoleScope" rs JOIN identity."Role" r ON r.id = rs.role_id JOIN identity."Scope" s ON s.id = rs.scope_id WHERE r.key = 'super_admin' ORDER BY s.key`,
-      )
-    ).rows.map((r) => r.key as string);
+    // The role catalog R-1 resolves from (the org contract fake's); the identity seed's own super_admin scope set is pinned
+    // by libs/identity ccp-a1-commercial-role-catalog.spec.ts.
+    const scopes = [...(h.org.roleScopes.get('super_admin') ?? [])].sort();
     const commercial = scopes.filter((k) => /^platform:(catalog|subscription|entitlement|billing|approval|commercial):/.test(k));
     expect(scopes).toHaveLength(10);
     expect(commercial).toEqual([]);

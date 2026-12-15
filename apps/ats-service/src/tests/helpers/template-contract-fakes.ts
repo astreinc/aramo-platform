@@ -9,7 +9,6 @@ import {
   type ResolvedRtrTemplate,
   type TemplateBranding,
 } from '@aramo/documents-runtime';
-import type { IdentityRepository, TenantRepository } from '@aramo/identity';
 
 import type { ApprovedRtrTemplate, ApprovedTemplateSource } from '../../rtr/documents-template.client.js';
 import { RIGHT_TO_REPRESENT_TYPE_ID } from '../../rtr/rtr-constants.js';
@@ -21,8 +20,8 @@ import { RIGHT_TO_REPRESENT_TYPE_ID } from '../../rtr/rtr-constants.js';
 //     the same ApprovedTemplateService documents-service runs, over the spec's own templates repo /
 //     storage / tenant-logo seam, then JSON round-tripped and decoded exactly as the HTTP client
 //     decodes it — so a spec still proves the same resolution, letterhead and asset writes;
-//   - inProcessOrgBranding: org-service's organization-branding contract answered from the same
-//     identity reads org-service answers it with;
+//   - inProcessOrgBranding: org-service's organization-branding contract answered from the spec's own
+//     branding seam (structural; D-7(b) S7 — no identity lib import in ats-service specs);
 //   - brandingReader / fixedTemplateSource: plain fakes for unit specs.
 // ats-service PRODUCTION code never uses these (the A1-4 guard spec scans non-test sources only).
 
@@ -97,8 +96,22 @@ export function brandingReader(profile: BrandingProfile | null, opts: { owner_di
   };
 }
 
-/** org-service's branding contract answered from the spec's own identity rows (integration specs). */
-export function inProcessOrgBranding(tenants: Pick<TenantRepository, 'findBrandingById'>, identity?: Pick<IdentityRepository, 'findTenantOwner' | 'findUserById'>): OrgBrandingReader {
+/** The tenant branding facts a spec seeds (the shape org-service's branding answer is built from). */
+type SeededBranding = Omit<NonNullable<Awaited<ReturnType<OrgBrandingReader['read']>>>, 'tenant_id' | 'owner_display_name'>;
+
+/** The spec's branding seam (structural). */
+export interface SeededBrandingSource {
+  findBrandingById(tenant_id: string): Promise<SeededBranding | null>;
+}
+
+/** The spec's owner-name seam (structural). */
+export interface SeededOwnerSource {
+  findTenantOwner(tenant_id: string): Promise<{ user_id: string } | null>;
+  findUserById(user_id: string): Promise<{ display_name: string | null } | null>;
+}
+
+/** org-service's branding contract answered from the spec's own seeded branding (integration specs). */
+export function inProcessOrgBranding(tenants: SeededBrandingSource, identity?: SeededOwnerSource): OrgBrandingReader {
   return {
     async read(tenant_id: string) {
       const b = await tenants.findBrandingById(tenant_id);

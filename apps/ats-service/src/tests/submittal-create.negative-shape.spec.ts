@@ -28,7 +28,7 @@ import { applyPipelineSchema, seedLivePipelineEpisode } from './sw1-live-pipelin
 import { ConfigurableTestResolver } from './support/test-auth-harness.js';
 import { ensureWriteFreezeTenant } from './write-freeze-tenant.js';
 import { ensureAtsEntitlement } from './ats-entitlement.js';
-import { withAtsInProcessOrgDirectory } from './support/in-process-org-directory.js';
+import { withAtsOrgContractFake } from './support/org-contract-fake.js';
 
 // M4 PR-3 §4.7 — Companion negative-shape integration test for the new
 // POST /v1/submittals endpoint. F23 standing pattern: a Vitest end-to-end
@@ -290,9 +290,9 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         await setup.query(readFileSync(migrationPath, 'utf8'));
       }
 
-      // Inc-3 PR-3.7 — the global write-freeze interceptor reads identity.Tenant
-      // status on every mutation; seed an ACTIVE tenant for each forged tenant_id.
-      await ensureWriteFreezeTenant((s) => setup.query(s), TENANT_ID);
+      // Inc-3 PR-3.7 — the global write-freeze interceptor reads the tenant status (org-service contract)
+      // on every mutation; seed an ACTIVE tenant (fake org-service) for each forged tenant_id.
+      await ensureWriteFreezeTenant(TENANT_ID);
       // INC-1b — grant the ats capability now required by the examine/submittal guards.
       await ensureAtsEntitlement((s, p) => setup.query(s, p), TENANT_ID, ROOT);
 
@@ -413,7 +413,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         .setExpirationTime('1h')
         .sign(privateKey);
 
-      module = await withAtsInProcessOrgDirectory(Test.createTestingModule({
+      module = await withAtsOrgContractFake(Test.createTestingModule({
         imports: [AppModule],
       }))
         .overrideProvider(EFFECTIVE_AUTHORIZATION_RESOLVER)

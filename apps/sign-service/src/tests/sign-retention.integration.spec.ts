@@ -11,13 +11,15 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { SignRetentionService } from '../app/retention/sign-retention.service.js';
 import { SignRetentionWorker } from '../app/retention/sign-retention.worker.js';
 
-import { SeededOrgFacts } from './support/seeded-org-facts.js';
+import { signOrgContractFake, signOrgFactsFrom } from './support/org-contract-fake.js';
 
 // Privacy Notice 1.1 remediation — retention cleanup E-1 to E-4 against real Postgres
 // (Aramo-Privacy-Notice-1_1-Remediation-Directive-v1_0-LOCKED §4/§5: "verify the
 // retention jobs against real database fixtures, tenant isolation, holds, retries,
-// concurrency and deletion audit evidence"). The full sign, identity and auth_storage
-// migration chains are applied, so the new migration is exercised as shipped.
+// concurrency and deletion audit evidence"). The full sign and auth_storage migration
+// chains are applied, so the new migration is exercised as shipped. D-7(b) R-6 / R-8 (S7) — the
+// organization facts (closure, removal, deactivation, legal holds) come from org-service: the
+// shared contract fake, read through the production SignOrgFactsAdapter.
 
 const ROOT = resolve(__dirname, '../../../..');
 const migrationsOf = (lib: string): string[] => {
@@ -56,35 +58,30 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign retention cl
   let svc: SignRetentionService;
   let svcB: SignRetentionService;
   const savedEnv: Record<string, string | undefined> = {};
+  const { org } = signOrgContractFake();
 
   const q = async <T = Record<string, unknown>>(sql: string, params: unknown[] = []): Promise<T[]> => (await db.query(sql, params)).rows as T[];
   const n = async (sql: string, params: unknown[] = []): Promise<number> => Number((await q<{ n: number }>(sql, params))[0]?.n ?? 0);
 
   async function tenant(opts: { status?: string; closed_at?: Date | null; legal_hold?: boolean } = {}): Promise<string> {
     const id = randomUUID();
-    await db.query(
-      `INSERT INTO identity."Tenant" (id, name, slug, kind, status, is_active, updated_at, closed_at, legal_hold) VALUES ($1,$2,$3,'BUSINESS',$4,true, now(), $5, $6)`,
-      [id, `T ${id.slice(0, 8)}`, `t-${id.slice(0, 8)}`, opts.status ?? 'ACTIVE', opts.closed_at ?? null, opts.legal_hold ?? false],
-    );
+    org.seedTenant({
+      tenant_id: id,
+      name: `T ${id.slice(0, 8)}`,
+      slug: `t-${id.slice(0, 8)}`,
+      kind: 'BUSINESS',
+      status: opts.status ?? 'ACTIVE',
+      is_active: true,
+      closed_at: opts.closed_at ?? null,
+      legal_hold: opts.legal_hold ?? false,
+    });
     return id;
   }
 
   async function user(tenant_id: string, opts: { removed_at?: Date; deactivated_at?: Date } = {}): Promise<string> {
     const id = randomUUID();
-    await db.query(`INSERT INTO identity."User" (id, email, display_name, tenant_id, is_active, deactivated_at, updated_at) VALUES ($1,$2,$2,$3,$4,$5, now())`, [
-      id,
-      `${id}@example.test`,
-      tenant_id,
-      opts.deactivated_at === undefined,
-      opts.deactivated_at ?? null,
-    ]);
-    await db.query(`INSERT INTO identity."UserTenantMembership" (id, user_id, tenant_id, is_active, deactivated_at, updated_at) VALUES ($1,$2,$3,$4,$5, now())`, [
-      randomUUID(),
-      id,
-      tenant_id,
-      opts.removed_at === undefined,
-      opts.removed_at ?? null,
-    ]);
+    org.seedUser({ user_id: id, tenant_id, email: `${id}@example.test`, display_name: `${id}@example.test`, is_active: opts.deactivated_at === undefined, deactivated_at: opts.deactivated_at ?? null });
+    org.seedMembership({ tenant_id, user_id: id, is_active: opts.removed_at === undefined, deactivated_at: opts.removed_at ?? null });
     return id;
   }
 
@@ -158,16 +155,16 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign retention cl
     const url = container.getConnectionUri();
     db = new Client({ connectionString: url });
     await db.connect();
-    for (const lib of ['sign', 'identity', 'entitlement', 'metering', 'subscription', 'auth-storage']) {
+    for (const lib of ['sign', 'entitlement', 'metering', 'subscription', 'auth-storage']) {
       for (const m of migrationsOf(lib)) await db.query(readFileSync(m, 'utf8'));
     }
     prismaA = new PrismaService(url);
     prismaB = new PrismaService(url);
     await prismaA.$connect();
     await prismaB.$connect();
-    repo = new SignRetentionRepository(prismaA, new SeededOrgFacts(prismaA));
+    repo = new SignRetentionRepository(prismaA, signOrgFactsFrom(org));
     svc = new SignRetentionService(repo);
-    svcB = new SignRetentionService(new SignRetentionRepository(prismaB, new SeededOrgFacts(prismaB)));
+    svcB = new SignRetentionService(new SignRetentionRepository(prismaB, signOrgFactsFrom(org)));
     for (const k of ['SIGN_RETENTION_WORKER_ENABLED', 'SIGN_RETENTION_QUEUE_CLEANUP_ENABLED', 'SIGN_RETENTION_INTERVAL_MS']) savedEnv[k] = process.env[k];
   }, 300_000);
 
@@ -315,7 +312,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign retention cl
     // A target computed before the hold was placed is refused under the lock too.
     expect(await repo.purgeConvenienceData({ tenant_id: held, user_id: removed, reason: 'user_removed', request_id: null }, NOW)).toEqual({ status: 'held' });
 
-    await db.query(`UPDATE identity."Tenant" SET legal_hold = false WHERE id=$1`, [held]);
+    org.seedTenant({ tenant_id: held, legal_hold: false });
     await run();
     expect(await convenienceCount(held, removed)).toBe(0);
     expect(await convenienceCount(held, requested)).toBe(0);
@@ -335,7 +332,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign retention cl
     expect(await purgeRows(t, u)).toHaveLength(1);
 
     // Re-enabled (the disable saga's compensation, or an admin): new data is kept.
-    await db.query(`UPDATE identity."UserTenantMembership" SET is_active = true, deactivated_at = NULL WHERE user_id=$1`, [u]);
+    org.seedMembership({ tenant_id: t, user_id: u, is_active: true, deactivated_at: null });
     await convenience(t, u);
     await run();
     expect(await convenienceCount(t, u)).toBe(SEEDED);

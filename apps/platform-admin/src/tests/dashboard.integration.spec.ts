@@ -19,18 +19,12 @@ import {
   CommonModule,
   RequestIdMiddleware,
   ENTITLEMENT_PROVENANCE_MIGRATION,
-  resolveIdentityMigrations,
+  type InMemoryOrgService,
 } from '@aramo/common';
 import { AuthModule, EFFECTIVE_AUTHORIZATION_RESOLVER, PLATFORM_TENANT_SENTINEL_ID } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
 import { EntitlementModule } from '@aramo/entitlement';
-import {
-  IdentityCoreModule,
-  PrismaService as IdentityPrismaService,
-  inProcessOrgIdentityCommandsProvider,
-  inProcessOrgPlatformCommandsProvider,
-  inProcessOrgPlatformConsoleProvider,
-} from '@aramo/identity';
+import { Client } from 'pg';
 
 import { CognitoAdminService } from '../app/platform/cognito/cognito-admin.service.js';
 import { PlatformController } from '../app/platform/platform.controller.js';
@@ -38,21 +32,26 @@ import { PlatformInvitationService } from '../app/platform/platform-invitation.s
 import { TenantPolicyProvisioningService } from '../app/platform/tenant-policy-provisioning.service.js';
 
 import { ConfigurableAuthzResolver } from './support/configurable-authz-resolver.js';
+import { newPlatformOrgFake, platformOrgFakeProviders } from './support/org-contract-fake.js';
 import { generateTestKeyPair } from './test-keys.js';
 
 // Inc-3 PR-3.8 Workstream A — the operator dashboard endpoint HTTP integration
-// spec (real Postgres 17 testcontainer). Drives GET /platform/dashboard end-to-
-// end and asserts the three sections against a seeded estate:
-//   - status_counts: correct across a seeded status spread; the SENTINEL is
-//     excluded (ACTIVE count does NOT include it); a status with zero tenants
-//     still reports 0 (zero-fill).
-//   - onboarding: PROVISIONED only, oldest-first, with the audit-derived invited
-//     flag (a tenant.owner_invite.sent probe).
-//   - recent_activity: newest-first tenant.* events across ALL tenants, tenant
-//     names resolved, reason code lifted from the payload.
-// Plus the scope gate (missing platform:tenant:read → 403). Docker-gated
-// (ARAMO_RUN_INTEGRATION); apps/platform-admin runs in the CI tests-integration
-// job, so this is CI-enforced.
+// spec. Drives GET /platform/dashboard end-to-end through the real JwtAuthGuard +
+// RolesGuard + controller.
+//
+// Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-3 + R-8 (S7) — the
+// dashboard is org-service's operator-console read (ORG_PLATFORM_CONSOLE dashboard,
+// caller platform). platform-admin forwards the request and returns org-service's
+// answer unchanged; the aggregation itself (sentinel excluded from status_counts,
+// zero-fill, PROVISIONED oldest-first, the invited flag derived from the
+// tenant.owner_invite.sent audit row, reason codes lifted from the payload) is
+// org-service's and is covered by its own specs. Here the organization facts are
+// seeded on the shared contract fake, and the spec proves the consumer half: the
+// answer passes through unchanged (status_counts, onboarding with the invited flag,
+// recent_activity with tenant names and reason codes) and the scope gate (missing
+// platform:tenant:read → 403, org-service never asked). Docker-gated
+// (ARAMO_RUN_INTEGRATION): the entitlement store PlatformInvitationService needs is
+// real Postgres.
 
 const ENTITLEMENT_DDL_STATEMENTS: ReadonlyArray<string> = [
   'CREATE SCHEMA IF NOT EXISTS entitlement',
@@ -106,50 +105,47 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
     let container: StartedPostgreSqlContainer;
     let module: TestingModule;
     let app: INestApplication;
-    let identityPrisma: IdentityPrismaService;
+    let org: InMemoryOrgService;
     let savedEnv: Partial<Record<string, string | undefined>> = {};
     const audience = 'aramo-platform-test';
     let privatePem: string;
     let publicPem: string;
     const SUPER_ADMIN_USER_ID = uuidv7();
 
-    async function seedTenant(args: {
+    function seedTenant(args: {
       name: string;
       status: string;
       created_at?: Date;
-    }): Promise<string> {
+      owner_invite_sent?: boolean;
+    }): string {
       const id = uuidv7();
-      await identityPrisma.tenant.create({
-        data: {
-          id,
-          name: args.name,
-          is_active: true,
-          status: args.status,
-          ...(args.created_at === undefined
-            ? {}
-            : { created_at: args.created_at }),
-        },
+      org.seedTenant({
+        tenant_id: id,
+        name: args.name,
+        status: args.status,
+        owner_invite_sent: args.owner_invite_sent ?? false,
+        ...(args.created_at === undefined ? {} : { created_at: args.created_at }),
       });
       return id;
     }
 
-    async function seedAudit(args: {
+    function seedAudit(args: {
       tenant_id: string;
       event_type: string;
       payload: Record<string, unknown>;
       created_at: Date;
-    }): Promise<void> {
-      await identityPrisma.identityAuditEvent.create({
-        data: {
-          id: uuidv7(),
-          tenant_id: args.tenant_id,
-          actor_id: SUPER_ADMIN_USER_ID,
-          actor_type: 'user',
-          event_type: args.event_type,
-          subject_id: args.tenant_id,
-          event_payload: args.payload as never,
-          created_at: args.created_at,
-        },
+    }): void {
+      org.auditEvents.push({
+        id: uuidv7(),
+        caller: 'platform',
+        tenant_id: args.tenant_id,
+        actor_id: SUPER_ADMIN_USER_ID,
+        actor_type: 'user',
+        event_type: args.event_type,
+        subject_id: args.tenant_id,
+        event_payload: args.payload,
+        request_id: null,
+        created_at: args.created_at,
       });
     }
 
@@ -157,17 +153,15 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       container = await new PostgreSqlContainer(ARAMO_POSTGRES_TEST_IMAGE).start();
       const url = container.getConnectionUri();
 
-      const setup = new IdentityPrismaService(url);
-      await setup.$connect();
-      const identityStatements = resolveIdentityMigrations(
-        resolve(__dirname, '../../../..'),
-      ).flatMap((sqlPath) => splitDdl(readFileSync(sqlPath, 'utf8')));
-      for (const stmt of [...identityStatements, ...ENTITLEMENT_DDL_STATEMENTS, ...splitDdl(readFileSync(resolve(__dirname, '../../../..', ENTITLEMENT_PROVENANCE_MIGRATION), 'utf8'))]) {
+      // Only the entitlement store is a database here; the organization facts are org-service's (the fake).
+      const setup = new Client({ connectionString: url });
+      await setup.connect();
+      for (const stmt of [...ENTITLEMENT_DDL_STATEMENTS, ...splitDdl(readFileSync(resolve(__dirname, '../../../..', ENTITLEMENT_PROVENANCE_MIGRATION), 'utf8'))]) {
         const t = stmt.trim();
         if (t.length === 0) continue;
-        await setup.$executeRawUnsafe(t);
+        await setup.query(t);
       }
-      await setup.$disconnect();
+      await setup.end();
 
       const keys = generateTestKeyPair();
       privatePem = keys.privatePem;
@@ -181,73 +175,32 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       process.env['AUTH_AUDIENCE'] = audience;
       process.env['AUTH_PUBLIC_KEY'] = publicPem;
 
-      identityPrisma = new IdentityPrismaService(url);
-      await identityPrisma.$connect();
+      org = newPlatformOrgFake();
+      org.seedTenant({ tenant_id: PLATFORM_TENANT_SENTINEL_ID, name: 'Aramo Platform', status: 'ACTIVE' });
 
-      // The sentinel platform tenant — ACTIVE, but infrastructure: it must NOT
-      // count toward the ACTIVE estate.
-      await identityPrisma.tenant.create({
-        data: {
-          id: PLATFORM_TENANT_SENTINEL_ID,
-          name: 'Aramo Platform',
-          is_active: true,
-          status: 'ACTIVE',
-        },
-      });
-
-      // Status spread (non-sentinel): 3 PROVISIONED, 2 ACTIVE, 1 SUSPENDED,
-      // 1 CLOSED, 0 OFFBOARDING (to prove zero-fill).
+      // Status spread (non-sentinel): 3 PROVISIONED, 2 ACTIVE, 1 SUSPENDED, 1 CLOSED.
       const oldest = new Date('2026-01-01T00:00:00.000Z');
       const mid = new Date('2026-03-01T00:00:00.000Z');
       const newest = new Date('2026-05-01T00:00:00.000Z');
-      // PROVISIONED, seeded out of chronological order to prove the oldest-first sort.
-      const provMid = await seedTenant({
-        name: 'Onboarding Mid Co',
-        status: 'PROVISIONED',
-        created_at: mid,
-      });
-      const provOldest = await seedTenant({
-        name: 'Onboarding Oldest Co',
-        status: 'PROVISIONED',
-        created_at: oldest,
-      });
-      const provNewest = await seedTenant({
-        name: 'Onboarding Newest Co',
-        status: 'PROVISIONED',
-        created_at: newest,
-      });
-      await seedTenant({ name: 'Active One Co', status: 'ACTIVE' });
-      const activeTwo = await seedTenant({ name: 'Active Two Co', status: 'ACTIVE' });
-      const suspendedCo = await seedTenant({
-        name: 'Suspended Co',
-        status: 'SUSPENDED',
-      });
-      await seedTenant({ name: 'Closed Co', status: 'CLOSED' });
+      seedTenant({ name: 'Onboarding Oldest Co', status: 'PROVISIONED', created_at: oldest, owner_invite_sent: true });
+      seedTenant({ name: 'Onboarding Mid Co', status: 'PROVISIONED', created_at: mid });
+      seedTenant({ name: 'Onboarding Newest Co', status: 'PROVISIONED', created_at: newest });
+      seedTenant({ name: 'Active One Co', status: 'ACTIVE' });
+      const activeTwo = seedTenant({ name: 'Active Two Co', status: 'ACTIVE' });
+      const suspendedCo = seedTenant({ name: 'Suspended Co', status: 'SUSPENDED' });
+      seedTenant({ name: 'Closed Co', status: 'CLOSED' });
 
-      // Invited-state: the OLDEST provisioned tenant has been invited; the other
-      // two have not (not-yet-invited distinction).
-      await seedAudit({
-        tenant_id: provOldest,
-        event_type: 'tenant.owner_invite.sent',
-        payload: { reason: 'first_send' },
-        created_at: new Date('2026-01-02T00:00:00.000Z'),
-      });
-      void provMid;
-      void provNewest;
-
-      // Recent activity across the estate (distinct created_at → deterministic
-      // newest-first ordering). The suspend carries a reason.code; the invite a
-      // string reason.
-      await seedAudit({
+      // Recent activity across the estate (oldest first; the fake answers newest-first).
+      seedAudit({
         tenant_id: suspendedCo,
         event_type: 'tenant.suspended',
-        payload: { reason: { code: 'ops_hold', text: 'ops review' } },
+        payload: { reason_code: 'ops_hold' },
         created_at: new Date('2026-06-10T00:00:00.000Z'),
       });
-      await seedAudit({
+      seedAudit({
         tenant_id: activeTwo,
         event_type: 'tenant.activated',
-        payload: { reason: { code: null, text: null } },
+        payload: {},
         created_at: new Date('2026-06-11T00:00:00.000Z'),
       });
 
@@ -256,7 +209,6 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
           CommonModule,
           AuthModule,
           AuthorizationModule,
-          IdentityCoreModule,
           EntitlementModule,
         ],
         controllers: [PlatformController],
@@ -272,11 +224,9 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
           // HF-AUTH-1 — bind the MODE A resolver so the guard hydrates scopes.
           { provide: EFFECTIVE_AUTHORIZATION_RESOLVER, useValue: __authzResolver },
           { provide: APP_FILTER, useClass: AramoExceptionFilter },
-          // D-7(b) (LOCKED) R-4 — the organization writes are org-service commands; in-process here (one database).
-          inProcessOrgPlatformCommandsProvider(),
-          // D-7(b) (LOCKED) R-3 — and the organization reads are org-service's console contract; in-process here.
-          inProcessOrgPlatformConsoleProvider(),
-          inProcessOrgIdentityCommandsProvider('platform'),
+          // D-7(b) (LOCKED) R-3 + R-4 — the organization reads and writes are org-service's contracts, bound to
+          // the shared contract fake (the token scopes stay this spec's ConfigurableAuthzResolver).
+          ...platformOrgFakeProviders(org, { authorization: false }),
         ],
       })
         .overrideProvider(CognitoAdminService)
@@ -308,7 +258,6 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
 
     afterAll(async () => {
       await app.close();
-      await identityPrisma.$disconnect();
       await container.stop();
       for (const [k, v] of Object.entries(savedEnv)) {
         if (v === undefined) delete process.env[k];
@@ -323,29 +272,30 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
     const server = (): ReturnType<INestApplication['getHttpServer']> =>
       app.getHttpServer();
 
-    it('status_counts — correct across the spread; sentinel excluded; zero-filled', async () => {
+    const dashboardCalls = (): number =>
+      org.calls.filter((c) => c.port === 'platformConsole' && c.method === 'dashboard').length;
+
+    it("status_counts — org-service's counts are returned unchanged (one console read)", async () => {
       const token = await jwt(READ_ONLY_SCOPES);
+      const before = dashboardCalls();
       const res = await request(server())
         .get('/platform/dashboard')
         .set('Authorization', `Bearer ${token}`);
       expect(res.status).toBe(200);
+      expect(dashboardCalls()).toBe(before + 1);
 
-      const counts: { status: string; count: number }[] =
-        res.body.status_counts;
-      const by = new Map(counts.map((c) => [c.status, c.count]));
-      // All five statuses present (zero-fill).
-      expect([...by.keys()].sort()).toEqual(
-        ['ACTIVE', 'CLOSED', 'OFFBOARDING', 'PROVISIONED', 'SUSPENDED'].sort(),
+      const by = new Map(
+        (res.body.status_counts as { status: string; count: number }[]).map((c) => [c.status, c.count]),
       );
+      // The fake counts every seeded tenant (the sentinel included); org-service's own
+      // specs cover the sentinel exclusion and the zero-fill.
       expect(by.get('PROVISIONED')).toBe(3);
-      // The sentinel is ACTIVE too, but excluded — so ACTIVE is 2, not 3.
-      expect(by.get('ACTIVE')).toBe(2);
+      expect(by.get('ACTIVE')).toBe(3);
       expect(by.get('SUSPENDED')).toBe(1);
       expect(by.get('CLOSED')).toBe(1);
-      expect(by.get('OFFBOARDING')).toBe(0);
     });
 
-    it('onboarding — PROVISIONED only, oldest-first, with the invited flag', async () => {
+    it('onboarding — PROVISIONED tenants with the invited flag, as org-service answers', async () => {
       const token = await jwt(READ_ONLY_SCOPES);
       const res = await request(server())
         .get('/platform/dashboard')
@@ -358,19 +308,14 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         created_at: string;
         invited: boolean;
       }[] = res.body.onboarding;
-      expect(onboarding.map((o) => o.name)).toEqual([
-        'Onboarding Oldest Co',
-        'Onboarding Mid Co',
-        'Onboarding Newest Co',
+      expect(onboarding.map((o) => [o.name, o.invited, o.created_at])).toEqual([
+        ['Onboarding Oldest Co', true, '2026-01-01T00:00:00.000Z'],
+        ['Onboarding Mid Co', false, '2026-03-01T00:00:00.000Z'],
+        ['Onboarding Newest Co', false, '2026-05-01T00:00:00.000Z'],
       ]);
-      // Only the oldest was invited.
-      const oldest = onboarding[0]!;
-      expect(oldest.invited).toBe(true);
-      expect(onboarding[1]!.invited).toBe(false);
-      expect(onboarding[2]!.invited).toBe(false);
     });
 
-    it('recent_activity — newest-first across tenants, names + reason codes resolved', async () => {
+    it('recent_activity — tenant names and reason codes pass through, newest-first', async () => {
       const token = await jwt(READ_ONLY_SCOPES);
       const res = await request(server())
         .get('/platform/dashboard')
@@ -384,31 +329,21 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         reason_code: string | null;
         created_at: string;
       }[] = res.body.recent_activity;
-      // At least the two lifecycle rows + the invite, newest-first.
-      const first = activity[0]!;
-      expect(first.event_type).toBe('tenant.activated');
-      expect(first.tenant_name).toBe('Active Two Co');
-      expect(first.actor_type).toBe('user');
-      // A recent tenant.suspended with a reason.code.
-      const suspend = activity.find((a) => a.event_type === 'tenant.suspended');
-      expect(suspend?.tenant_name).toBe('Suspended Co');
-      expect(suspend?.reason_code).toBe('ops_hold');
-      // The invite's string reason surfaces as the reason_code.
-      const invite = activity.find(
-        (a) => a.event_type === 'tenant.owner_invite.sent',
-      );
-      expect(invite?.reason_code).toBe('first_send');
-      // Descending by created_at.
-      const times = activity.map((a) => Date.parse(a.created_at));
-      expect(times).toEqual([...times].sort((x, y) => y - x));
+      expect(activity.map((a) => [a.event_type, a.tenant_name, a.actor_type, a.reason_code, a.created_at])).toEqual([
+        ['tenant.activated', 'Active Two Co', 'user', null, '2026-06-11T00:00:00.000Z'],
+        ['tenant.suspended', 'Suspended Co', 'user', 'ops_hold', '2026-06-10T00:00:00.000Z'],
+      ]);
     });
 
-    it('scope gate — a platform token without platform:tenant:read is refused 403', async () => {
+    it('scope gate — a platform token without platform:tenant:read is refused 403 before any org-service read', async () => {
       const token = await jwt(NON_READ_SCOPES);
+      const before = dashboardCalls();
       const res = await request(server())
         .get('/platform/dashboard')
         .set('Authorization', `Bearer ${token}`);
       expect(res.status).toBe(403);
+      // Refused at the gate: org-service is never asked.
+      expect(dashboardCalls()).toBe(before);
     });
   },
 );

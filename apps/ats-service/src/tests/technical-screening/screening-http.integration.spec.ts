@@ -22,6 +22,7 @@ import {
 import { AppModule } from '../../app.module.js';
 import { ConfigurableTestResolver } from '../support/test-auth-harness.js';
 import { ensureWriteFreezeTenant } from '../write-freeze-tenant.js';
+import { withAtsOrgContractFake } from '../support/org-contract-fake.js';
 
 // TIP-E2E INC-3 (ARAMO-TIP-E2E-INC-3-v1.0-LOCKED §8/§9/§13) — the Technical
 // Screening HTTP surface through the REAL AppModule + guards against real
@@ -189,7 +190,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       await db.connect();
       for (const p of allMigrations()) await db.query(readFileSync(p, 'utf8'));
       for (const t of [TENANT, OTHER_TENANT, NO_ATS_TENANT]) {
-        await ensureWriteFreezeTenant((sql) => db.query(sql), t, 'ACTIVE');
+        await ensureWriteFreezeTenant(t, 'ACTIVE');
       }
       for (const t of [TENANT, OTHER_TENANT]) {
         // 'ats' gates the screening routes; 'core' gates the TR-15 dispute routes.
@@ -209,7 +210,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       process.env['AUTH_AUDIENCE'] = AUDIENCE;
       process.env['AUTH_PUBLIC_KEY'] = await exportSPKI(kp.publicKey as never);
       process.env['MAILER_PROVIDER'] = 'stub';
-      module = await Test.createTestingModule({ imports: [AppModule] })
+      module = await withAtsOrgContractFake(Test.createTestingModule({ imports: [AppModule] }))
         .overrideProvider(EFFECTIVE_AUTHORIZATION_RESOLVER)
         .useValue(__authz)
         .overrideProvider(STRUCTURED_GENERATION_PROVIDER)

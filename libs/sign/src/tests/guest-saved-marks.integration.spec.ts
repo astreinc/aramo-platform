@@ -14,10 +14,11 @@ import { EsignSenderRepository, type SenderRecipientInput } from '../lib/sender-
 import { GuestSavedMarksRepository } from '../lib/guest-saved-marks.repository.js';
 import { SoftwareEvidenceManifestSigner } from '../lib/ports/evidence-manifest-signer.port.js';
 
-import { SeededIdentityFacts } from './support/seeded-identity-facts.js';
+import { SignOrgFactsFake } from './support/org-contract-fake.js';
 
-// Aramo-Sign-Mobile-Amendment-M-A15-Guest-Saved-Signature-v1_0 §3 against real
-// identity + sign migrations: whose saved signature a signing session may use.
+// Aramo-Sign-Mobile-Amendment-M-A15-Guest-Saved-Signature-v1_0 §3 against the real sign
+// migrations: whose saved signature a signing session may use. D-7(b) R-8 (S7) — the accounts are
+// org-service's and the sign-in links auth-service's: the shared contract fake (SignOrgFactsFake).
 
 const ROOT = resolve(__dirname, '../../../..');
 function migrationsOf(lib: string): string[] {
@@ -35,19 +36,21 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('M-A15 saved signa
 
   const SENDER_TENANT = randomUUID();
   const SENDER = randomUUID();
+  const facts = new SignOrgFactsFake();
+  const { org } = facts;
 
   beforeAll(async () => {
     container = await new PostgreSqlContainer(ARAMO_POSTGRES_TEST_IMAGE).start();
     const url = container.getConnectionUri();
     db = new Client({ connectionString: url });
     await db.connect();
-    for (const m of [...migrationsOf('sign'), ...migrationsOf('identity')]) await db.query(readFileSync(m, 'utf8'));
+    for (const m of migrationsOf('sign')) await db.query(readFileSync(m, 'utf8'));
     prisma = new PrismaService(url);
     await prisma.$connect();
     const repo = new EsignRepository(prisma);
     service = new EsignService(prisma, repo, new SoftwareEvidenceManifestSigner());
     sender = new EsignSenderRepository(prisma, repo);
-    bindings = new GuestSavedMarksRepository(prisma, new SeededIdentityFacts(prisma), new SeededIdentityFacts(prisma));
+    bindings = new GuestSavedMarksRepository(prisma, facts, facts);
   }, 180_000);
 
   afterAll(async () => {
@@ -59,24 +62,17 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('M-A15 saved signa
   async function account(email: string, kind: 'BUSINESS' | 'PERSONAL' = 'BUSINESS', active = true): Promise<{ id: string; tenant_id: string }> {
     const tenant_id = randomUUID();
     const id = randomUUID();
-    await db.query(`INSERT INTO identity."Tenant" (id, name, slug, kind, status, is_active, updated_at) VALUES ($1, $2, $2, $3, 'ACTIVE', true, now())`, [tenant_id, `t-${tenant_id.slice(0, 8)}`, kind]);
-    await db.query(`INSERT INTO identity."User" (id, email, display_name, tenant_id, is_active, updated_at) VALUES ($1, $2, 'U', $3, $4, now())`, [id, email, tenant_id, active]);
+    org.seedTenant({ tenant_id, name: `t-${tenant_id.slice(0, 8)}`, slug: `t-${tenant_id.slice(0, 8)}`, kind, status: 'ACTIVE' });
+    org.seedUser({ user_id: id, tenant_id, email, display_name: 'U', is_active: active });
     return { id, tenant_id };
   }
+  // A federated sign-in link (auth-service's fact): provider google, the email it recorded.
   async function federated(user_id: string, snapshot: string): Promise<void> {
-    const id = randomUUID();
-    await db.query(
-      `INSERT INTO identity."ExternalIdentity" (id, provider, provider_subject, user_id, email_snapshot, created_at, updated_at) VALUES ($1, 'cognito', $2, $3, $4, now(), now())`,
-      [id, `sub-${id}`, user_id, snapshot],
-    );
-    await db.query(`INSERT INTO identity."ExternalIdentityIdp" (external_identity_id, idp) VALUES ($1, 'google')`, [id]);
+    facts.link(user_id, snapshot, new Date(), 'google');
   }
+  // A Personal signup (org-service's fact): only a verified one proves the email.
   async function personalSignup(user_id: string, email: string, verified: boolean): Promise<void> {
-    await db.query(
-      `INSERT INTO identity."PersonalSignupRequest" (id, email, canonical_email, display_name, phone_e164, declared_residence, decision, expires_at, email_verified_at, owner_user_id, updated_at)
-       VALUES ($1, $2, $2, 'P', '+14155550123', 'US', 'allow', now() + interval '1 day', $3, $4, now())`,
-      [randomUUID(), email, verified ? new Date() : null, user_id],
-    );
+    if (verified) facts.verifiedSignups.set(user_id, email);
   }
   async function sessionFor(email: string, kind: SenderRecipientInput['recipient_kind'] = 'SIGNER'): Promise<SessionContext> {
     const env = await sender.createDraft({ tenant_id: SENDER_TENANT, subject: 'Agreement', created_by: SENDER });

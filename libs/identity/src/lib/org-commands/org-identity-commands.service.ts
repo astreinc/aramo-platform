@@ -37,9 +37,7 @@ import { holdsSignSendAccess, seatGuardOf, type SeatLimitPort } from '../tenant-
 // Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-4 — the owner's command handler.
 // org-service's /internal/org/ command controllers call exactly this (signed aramo-org-s2s-v2, caller
 // lists, the verified caller passed in); nothing else in production calls it — every other service goes
-// through OrgIdentityCommandsHttpClient. (Until the S7 shared contract fake, a spec that boots a non-org
-// AppModule against a seeded identity database binds this class in place of the HTTP client —
-// withInProcessOrgIdentityCommands — so its answers are the endpoint's answers for the same rows.)
+// through OrgIdentityCommandsHttpClient (consumer specs bind the @aramo/common contract fake).
 //
 // roles/replace   validates the membership (active, of the requested tenant, active user), applies the
 //                 verified caller's change policy (ORG_ROLES_REPLACE_CALLER_POLICY_V1), then the

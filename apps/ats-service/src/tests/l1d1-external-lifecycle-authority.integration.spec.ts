@@ -17,7 +17,7 @@ import { ExternalLifecycleReconciler } from '../requisition-integration/external
 
 import { ensureWriteFreezeTenant } from './write-freeze-tenant.js';
 import { placementCapacityMigrations } from './support/placement-capacity-migrations.js';
-import { withAtsInProcessOrgDirectory } from './support/in-process-org-directory.js';
+import { withAtsOrgContractFake } from './support/org-contract-fake.js';
 
 // L1-D1 (ADR-0030) — EXTERNAL LIFECYCLE AUTHORITY, end-to-end against real
 // Postgres 17 through the full app, fed by a synthetic ExternalLifecycleEventInput
@@ -201,7 +201,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       await db.connect();
       for (const p of MIGRATIONS) await db.query(readFileSync(p, 'utf8'));
       for (const t of [TENANT, TENANT_NOPOLICY]) {
-        await ensureWriteFreezeTenant((s) => db.query(s), t);
+        await ensureWriteFreezeTenant(t);
         await db.query(`INSERT INTO entitlement."TenantEntitlement" (tenant_id, capability, granted_source) VALUES ($1,'ats', 'PROVISIONING') ON CONFLICT DO NOTHING`, [t]);
       }
       storePrisma = new PolicyStorePrismaService(url);
@@ -219,7 +219,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       savedEnv = { DATABASE_URL: process.env['DATABASE_URL'], AUTH_AUDIENCE: process.env['AUTH_AUDIENCE'], AUTH_PUBLIC_KEY: process.env['AUTH_PUBLIC_KEY'] };
       process.env['DATABASE_URL'] = url; process.env['AUTH_AUDIENCE'] = 'aramo-l1d1-spec'; process.env['AUTH_PUBLIC_KEY'] = pem;
 
-      const mod: TestingModule = await withAtsInProcessOrgDirectory(Test.createTestingModule({ imports: [AppModule] })).compile();
+      const mod: TestingModule = await withAtsOrgContractFake(Test.createTestingModule({ imports: [AppModule] })).compile();
       app = mod.createNestApplication();
       await app.init();
       reconciler = app.get(ExternalLifecycleReconciler);

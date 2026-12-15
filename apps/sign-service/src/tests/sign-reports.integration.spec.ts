@@ -66,7 +66,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign reports — 
     const url = container.getConnectionUri();
     db = new Client({ connectionString: url });
     await db.connect();
-    await db.query(`CREATE SCHEMA identity; CREATE TABLE identity."Tenant" (id uuid PRIMARY KEY, legal_hold boolean NOT NULL DEFAULT false); CREATE TABLE identity."User" (id uuid PRIMARY KEY, email text)`);
+    // D-7(b) R-6 / R-8 (S7) — the report queries read only the sign schema: no identity tables (no stub schema).
     for (const m of migrations()) await db.query(readFileSync(m, 'utf8'));
     prisma = new PrismaService(url);
     await prisma.$connect();

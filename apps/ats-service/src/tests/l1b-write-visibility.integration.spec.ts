@@ -28,7 +28,7 @@ import { AppModule } from '../app.module.js';
 import { ConfigurableTestResolver } from './support/test-auth-harness.js';
 import { ensureWriteFreezeTenant } from './write-freeze-tenant.js';
 import { placementCapacityMigrations } from './support/placement-capacity-migrations.js';
-import { withAtsInProcessOrgDirectory } from './support/in-process-org-directory.js';
+import { atsOrg, withAtsOrgContractFake } from './support/org-contract-fake.js';
 
 // HF-AUTH-1 — compact tokens carry no scopes; guard resolves via this resolver.
 const __authzTestResolver = new ConfigurableTestResolver();
@@ -52,52 +52,6 @@ type SignKey = CryptoKey | KeyObject;
 
 const ROOT = resolve(__dirname, '../../../..');
 
-const IDENTITY_INIT = resolve(
-  ROOT,
-  'libs/identity/prisma/migrations/20260512000000_init_identity_model/migration.sql',
-);
-const IDENTITY_ALLOWED_DOMAIN = resolve(
-  ROOT,
-  'libs/identity/prisma/migrations/20260625000000_add_tenant_allowed_domain/migration.sql',
-);
-const IDENTITY_DOMAIN_VERIFICATION = resolve(
-  ROOT,
-  'libs/identity/prisma/migrations/20260626000000_add_tenant_domain_verification/migration.sql',
-);
-const IDENTITY_SLUG = resolve(
-  ROOT,
-  'libs/identity/prisma/migrations/20260626120000_add_tenant_slug/migration.sql',
-);
-const IDENTITY_IDP = resolve(
-  ROOT,
-  'libs/identity/prisma/migrations/20260627000000_add_tenant_identity_provider/migration.sql',
-);
-const IDENTITY_IDP_LC = resolve(
-  ROOT,
-  'libs/identity/prisma/migrations/20260709130000_add_tenant_lifecycle_status/migration.sql',
-);
-// IC-4 PR-9 — Tenant.kind (additive, defaulted); the client SELECTs it on every Tenant read.
-const IDENTITY_IC4_TENANT_KIND = resolve(ROOT, 'libs/identity/prisma/migrations/20261015000002_ic4_tenant_kind/migration.sql');
-const IDENTITY_INVITATION_MIG = resolve(
-  ROOT,
-  'libs/identity/prisma/migrations/20260624000000_add_invitation_and_invite_status/migration.sql',
-);
-const IDENTITY_SITE_AXIS = resolve(
-  ROOT,
-  'libs/identity/prisma/migrations/20260601000000_add_site_axis/migration.sql',
-);
-const IDENTITY_D4A = resolve(
-  ROOT,
-  'libs/identity/prisma/migrations/20260604000000_add_authz_team_models/migration.sql',
-);
-const IDENTITY_PROFILE = resolve(
-  ROOT,
-  'libs/identity/prisma/migrations/20260619000000_add_tenant_profile/migration.sql',
-);
-const IDENTITY_SITE_HIERARCHY = resolve(
-  ROOT,
-  'libs/identity/prisma/migrations/20260620000000_add_site_hierarchy/migration.sql',
-);
 // CCP-A7 — the full entitlement set (the shared helper; the repository reads A7 columns).
 const ENTITLEMENT_MIGRATIONS = resolveEntitlementMigrations(ROOT);
 const COMPANY_INIT = resolve(
@@ -301,13 +255,9 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         .sign(privateKey);
     }
 
-    async function seedUser(userId: string): Promise<void> {
-      await setupClient.query(
-        `INSERT INTO identity."User" (id, email, display_name, is_active, updated_at)
-         VALUES ($1::uuid, $2, $3, true, CURRENT_TIMESTAMP)
-         ON CONFLICT (id) DO NOTHING`,
-        [userId, `${userId.slice(-8)}@l1b.test`, `User ${userId.slice(-4)}`],
-      );
+    // D-7(b) S7 (R-8) — the people are org-service's: seeded on the spec file's fake org-service.
+    function seedUser(userId: string, tenantId: string): void {
+      atsOrg().seedUser({ user_id: userId, tenant_id: tenantId, email: `${userId.slice(-8)}@l1b.test`, display_name: `User ${userId.slice(-4)}`, is_active: true });
     }
 
     async function createCompany(
@@ -450,18 +400,6 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       await setupClient.connect();
 
       for (const p of [
-        IDENTITY_INIT,
-        IDENTITY_ALLOWED_DOMAIN,
-        IDENTITY_DOMAIN_VERIFICATION,
-        IDENTITY_SLUG,
-        IDENTITY_IDP,
-        IDENTITY_IDP_LC,
-        IDENTITY_IC4_TENANT_KIND,
-        IDENTITY_INVITATION_MIG,
-        IDENTITY_SITE_AXIS,
-        IDENTITY_D4A,
-        IDENTITY_PROFILE,
-        IDENTITY_SITE_HIERARCHY,
         ...ENTITLEMENT_MIGRATIONS,
         COMPANY_INIT,
         COMPANY_FIELD_EXPANSION,
@@ -497,8 +435,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         await setupClient.query(readFileSync(p, 'utf8'));
       }
 
-      await ensureWriteFreezeTenant((s) => setupClient.query(s), TENANT_ATS);
-      await ensureWriteFreezeTenant((s) => setupClient.query(s), TENANT_OTHER);
+      await ensureWriteFreezeTenant(TENANT_ATS);
+      await ensureWriteFreezeTenant(TENANT_OTHER);
 
       for (const t of [TENANT_ATS, TENANT_OTHER]) {
         await setupClient.query(
@@ -515,10 +453,10 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         STATUS_EDITOR_U,
         A3_EDITOR_U,
         THROWAWAY_U,
-        TENANT_OTHER_ADMIN_U,
       ]) {
-        await seedUser(u);
+        seedUser(u, TENANT_ATS);
       }
+      seedUser(TENANT_OTHER_ADMIN_U, TENANT_OTHER);
 
       const kp = await generateKeyPair(ALG);
       const publicPem = await exportSPKI(kp.publicKey as never);
@@ -555,7 +493,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         tenant_id: TENANT_OTHER,
       });
 
-      module = await withAtsInProcessOrgDirectory(Test.createTestingModule({ imports: [AppModule] }))
+      module = await withAtsOrgContractFake(Test.createTestingModule({ imports: [AppModule] }))
         .overrideProvider(EFFECTIVE_AUTHORIZATION_RESOLVER)
         .useValue(__authzTestResolver)
         .compile();

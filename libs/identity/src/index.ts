@@ -66,14 +66,6 @@ export {
   type AuthzResolverConfig,
 } from './lib/authorization/identity-effective-authorization-resolver.js';
 export { InMemoryScopeCache } from './lib/authorization/in-memory-scope-cache.js';
-// D-7(b) S1 — TEST SUPPORT: the in-process resolver override for specs that boot a non-org AppModule.
-export {
-  withInProcessEffectiveAuthorization,
-  type InProcessAuthorizationOverridable,
-} from './lib/authorization/in-process-resolver.testing.js';
-// D-7(b) S6 — TEST SUPPORT: where the interim bindings resolve the owner's services (app graph or a standalone
-// IdentityCoreModule context, now that ats / auth / documents no longer import it in production).
-export { identityOwnerRef, type IdentityOwnerRef } from './lib/identity-owner-ref.testing.js';
 export { RedisScopeCache } from './lib/authorization/redis-scope-cache.js';
 export {
   AUTHORIZATION_SCOPE_CACHE,
@@ -259,7 +251,7 @@ export {
 } from './lib/personal/personal-signup.repository.js';
 // D-7(b) (LOCKED) D-5 / S4b — the signup store's two non-org fact ports (PERSONAL_SIGNUP_SIGN_IN_LINKS,
 // PERSONAL_SIGNUP_RISK_STATE) are @aramo/identity-contracts' (S6).
-// TEST SUPPORT ONLY — the in-process PERSONAL_SIGNUP_SIGN_IN_LINKS binding (interim; S7 replaces it).
+// TEST SUPPORT ONLY (org-service's own specs) — PERSONAL_SIGNUP_SIGN_IN_LINKS answered over the test database.
 export { inProcessPersonalSignupSignInLinks, withInProcessPersonalSignupSignInLinks } from './lib/personal/in-process-signup-sign-in-links.testing.js';
 
 // Aramo-Sign-Mobile-Amendment-M-A7 §3 — the platform privacy-request capability
@@ -314,29 +306,18 @@ export {
 } from './lib/tenant-user/seat-limit.port.js';
 // Phase 3 (LOCKED) M-1 — the tenant WRITE-freeze (Inc-3 PR-3.7), moved from apps/ats-service so
 // every service that serves tenant writes (ats-service, org-service) applies the same rule.
-// D-7(b) (LOCKED) R-3 — the owner's answers to the read contracts (org-service serves them) and, TEST SUPPORT
-// ONLY, the in-process ORG_IDENTITY_DIRECTORY binding for specs that boot a non-org AppModule.
+// D-7(b) (LOCKED) R-3 — the owner's answers to the read contracts (org-service serves them).
 export { OrgIdentityReadsService, isRosterCursor } from './lib/org-directory/org-identity-reads.service.js';
-export { withInProcessOrgIdentityDirectory } from './lib/org-directory/in-process-directory.testing.js';
-// D-7(b) (LOCKED) R-4 — the owner's command handler (org-service's command controllers) and the interim
-// in-process test binding of ORG_IDENTITY_COMMANDS (replaced by the S7 shared contract fake).
+// D-7(b) (LOCKED) R-4 — the owner's command handler (org-service's command controllers).
 export { OrgIdentityCommandsService } from './lib/org-commands/org-identity-commands.service.js';
-export { inProcessOrgIdentityCommandsProvider, withInProcessOrgIdentityCommands } from './lib/org-commands/in-process-commands.testing.js';
-// D-7(b) D-8 — TEST SUPPORT ONLY: ORG_PRIVACY_REQUESTS answered in-process (interim; S7 replaces it).
-export { withInProcessOrgPrivacy } from './lib/privacy/in-process-privacy.testing.js';
 export { inProcessAuthSignInLinks, type InProcessAuthSignInLinks } from './lib/testing-support-auth-sign-in-links.testing.js';
 export { OrgPlatformIdentityCommandsService, PLATFORM_USER_SIGN_IN_LINKS, type PlatformUserSignInLinks } from './lib/org-commands/org-platform-identity-commands.service.js';
-export { inProcessOrgPlatformCommandsProvider, withInProcessOrgPlatformCommands } from './lib/org-commands/in-process-platform-commands.testing.js';
-// D-7(b) (LOCKED) R-2 — the owner's answers to auth-service's sign-in contracts (org-service serves them)
-// and, TEST SUPPORT ONLY, the in-process ORG_SIGN_IN_DIRECTORY binding for auth-service specs.
+// D-7(b) (LOCKED) R-2 — the owner's answers to auth-service's sign-in contracts (org-service serves them).
 export { OrgSignInService } from './lib/org-sign-in/org-sign-in.service.js';
 // D-7(b) S4b part 2 — PO ruling 2026-12-15: the verified-email lookup (org-service, caller sign).
 export { OrgVerifiedEmailService, VERIFIED_EMAIL_SIGN_IN_LINKS, type VerifiedEmailSignInLinks } from './lib/org-sign-in/org-verified-email.service.js';
-export { withInProcessOrgSignIn } from './lib/org-sign-in/in-process-sign-in.testing.js';
-// D-7(b) (LOCKED) R-6 / S5 — the owner's answers to Sign's batch-job reads (org-service serves them) and,
-// TEST SUPPORT ONLY, the in-process ORG_SIGN_RETENTION_DIRECTORY binding for sign-service specs.
+// D-7(b) (LOCKED) R-6 / S5 — the owner's answers to Sign's batch-job reads (org-service serves them).
 export { OrgSignRetentionReadsService } from './lib/org-sign-retention/org-sign-retention-reads.service.js';
-export { withInProcessOrgSignRetention } from './lib/org-sign-retention/in-process-sign-retention.testing.js';
 // D-7(b) (LOCKED) R-3 + R-4 + D-7 (a) — the operator console's reads (org-service's /internal/org/platform/* routes).
 export { OrgPlatformConsoleReadsService, readOperatorRoster, type OperatorRosterClient } from './lib/org-platform-console/org-platform-console-reads.service.js';
 // D-7(b) (LOCKED) R-6 + PO ruling H2 — org-service's in-process binding of libs/subscription's platform-role port.
@@ -346,9 +327,5 @@ export {
   type PlatformRoleWrite,
   type PlatformRolesSqlClient,
 } from './lib/org-platform-console/commercial-platform-roles.js';
-export {
-  LazyInProcessPlatformConsole,
-  inProcessOrgPlatformConsoleProvider,
-  sqlCommercialOrgDirectory,
-  withInProcessOrgPlatformConsole,
-} from './lib/org-platform-console/in-process-platform-console.testing.js';
+// TEST SUPPORT ONLY (org-service's own specs): the commercial organization directory over a seeded identity database.
+export { sqlCommercialOrgDirectory } from './lib/org-platform-console/sql-commercial-org-directory.testing.js';

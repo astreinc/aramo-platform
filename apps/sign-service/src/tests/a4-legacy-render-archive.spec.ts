@@ -2,7 +2,6 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { PrivacyRequestRecord } from '@aramo/identity';
 import { SignTalentErasureRepository } from '@aramo/sign';
 import { orgPrivacyFrom } from '@aramo/org-connections';
 
@@ -11,8 +10,8 @@ import { EsignObjectStorageDocumentAdapter } from '../app/esign-object-storage-d
 import { SignPrivacyExecutionService } from '../app/privacy/sign-privacy-execution.service.js';
 import { SignPurgeService } from '../app/retention/sign-purge.service.js';
 
-
 import { FakeSignS3, fakeStore } from './fixtures/fake-sign-s3.js';
+import type { PrivacyRequestRecord } from './helpers/privacy-record.js';
 
 // Aramo-Documents-Service-Amendment-A4-Sign-Render-History-Moves-Into-Sign-v1_0-LOCKED — the Sign
 // side, without a database (the guard, the erasure deletes and the purge path run on real Postgres

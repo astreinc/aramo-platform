@@ -7,14 +7,14 @@ import { Reflector } from '@nestjs/core';
 import { of } from 'rxjs';
 import { AramoError } from '@aramo/common';
 import type { AuthContextType } from '@aramo/auth';
-import type { TenantRepository } from '@aramo/identity';
 import {
   TenantWriteFreezeInterceptor,
   ALLOW_WHEN_SUSPENDED_KEY,
+  type TenantLifecycleReader,
 } from '@aramo/identity-contracts';
 
 // Inc-3 PR-3.7 — the decision-ladder unit matrix. The interceptor is the only
-// unit under test; TenantRepository + Reflector are mocked so each rung is
+// unit under test; the TenantLifecycleReader + Reflector are mocked so each rung is
 // isolated.
 
 const TENANT_ID = '01900000-0000-7000-8000-0000000000a1';
@@ -66,7 +66,7 @@ function build(opts: {
         : { id: TENANT_ID, status: 'ACTIVE', is_active: true }
       : { id: TENANT_ID, status: opts.status, is_active: opts.status !== 'CLOSED' },
   );
-  const tenantRepo = { findLifecycleById } as unknown as TenantRepository;
+  const tenantRepo = { findLifecycleById } as unknown as TenantLifecycleReader;
   const reflector = {
     getAllAndOverride: vi.fn().mockReturnValue(opts.allowDecorator ?? undefined),
   } as unknown as Reflector;
@@ -125,7 +125,7 @@ describe('TenantWriteFreezeInterceptor — decision ladder', () => {
     // Rebuild with an observable reflector to assert the key + targets.
     const tenantRepo = {
       findLifecycleById: vi.fn(async () => ({ id: TENANT_ID, status: 'ACTIVE', is_active: true })),
-    } as unknown as TenantRepository;
+    } as unknown as TenantLifecycleReader;
     const i2 = new TenantWriteFreezeInterceptor(tenantRepo, {
       getAllAndOverride: reflectorSpy,
     } as unknown as Reflector);
