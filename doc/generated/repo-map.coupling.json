@@ -10305,6 +10305,12 @@
     },
     {
       "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/a2-org-microsoft-s2s.integration.spec.ts",
+      "status": "excluded",
+      "to": "deploy/db-roles/aramo-domain-roles.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
       "from": "apps/org-service/src/tests/auth-hardening-d1-recruiter-context.integration.spec.ts",
       "status": "excluded",
       "to": "apps/ats-service/src/tests/auth-hardening-d1-recruiter-context.integration.spec.ts"
@@ -35415,11 +35421,6 @@
     {
       "from": "mobile/sign/src/api/generated/sign.ts",
       "status": "unscoped",
-      "to": "doc/sign/text-tags.md"
-    },
-    {
-      "from": "mobile/sign/src/api/generated/sign.ts",
-      "status": "unscoped",
       "to": "openapi/sign.yaml"
     },
     {
@@ -35557,7 +35558,6 @@
       "to": "ci/scripts/generate-sign-public-openapi.ts"
     },
     { "from": "openapi/sign-public.yaml", "status": "unscoped", "to": "openapi/sign.yaml" },
-    { "from": "openapi/sign.yaml", "status": "unscoped", "to": "doc/sign/text-tags.md" },
     {
       "from": "package.json",
       "status": "unscoped",
@@ -36059,6 +36059,11 @@
     },
     {
       "from": "pact/consumers/sign-org-branding/src/org-tenant-branding.consumer.test.ts",
+      "status": "unscoped",
+      "to": "pact/provider/src/verify-org.ts"
+    },
+    {
+      "from": "pact/consumers/sign-org-microsoft-connection/src/org-microsoft-connection.consumer.test.ts",
       "status": "unscoped",
       "to": "pact/provider/src/verify-org.ts"
     },
