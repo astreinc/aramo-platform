@@ -20,6 +20,7 @@ import { OrgPrivacyModule } from './privacy/org-privacy.module.js';
 import { OrgSignRetentionReadsModule } from './sign-retention/org-sign-retention-reads.module.js';
 import { OrgPlatformCommandsModule } from './platform-commands/org-platform-commands.module.js';
 import { OrgMicrosoftModule } from './microsoft/microsoft.module.js';
+import { SignupModule } from './signup/signup.module.js';
 import { AtsAuditFinancialsGateClient } from './organization/ats-audit-financials-gate.client.js';
 import { PublicInvitationController } from './organization/public-invitation.controller.js';
 import { SignSeatLimitAdapter } from './organization/sign-seat-limit.adapter.js';
@@ -76,6 +77,10 @@ import { SignSeatLimitAdapter } from './organization/sign-seat-limit.adapter.js'
     // D-7(b) (LOCKED) R-4 + D-7 (a) — the operator console's commands (caller platform), the CCP role-change
     // apply and platform-owner bootstrap (PO ruling H2), and the domain-claim expiry sweep.
     OrgPlatformCommandsModule,
+    // D-7(b) (LOCKED) D-5 (a) — the Sign signup flow (Business and Personal, public /v1/signup/sign/*) and the
+    // Personal sweeps, moved from platform-admin: org-service owns the signup tables and the tenants and users
+    // signup creates.
+    SignupModule,
   ],
   controllers: [PublicInvitationController],
   providers: [

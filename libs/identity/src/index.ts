@@ -290,6 +290,18 @@ export {
   type PersonalSignupStatus,
   type PersonalReviewItem,
 } from './lib/personal/personal-signup.repository.js';
+// D-7(b) (LOCKED) D-5 / S4b — the signup store's two non-org facts, as ports: sign-in links (auth-service;
+// org-service binds the signed facts route) and the Personal risk state (interim in-process binding until S4b).
+export {
+  PERSONAL_SIGNUP_SIGN_IN_LINKS,
+  PERSONAL_SIGNUP_RISK_STATE,
+  IdentitySchemaPersonalSignupRiskState,
+  type PersonalSignupSignInLinks,
+  type PersonalSignupRiskState,
+  type PersonalSignupRiskSeed,
+} from './lib/personal/personal-signup.ports.js';
+// TEST SUPPORT ONLY — the in-process PERSONAL_SIGNUP_SIGN_IN_LINKS binding (interim; S7 replaces it).
+export { inProcessPersonalSignupSignInLinks, withInProcessPersonalSignupSignInLinks } from './lib/personal/in-process-signup-sign-in-links.testing.js';
 
 // Aramo-Sign-Mobile-Amendment-M-A7 §3 — the platform privacy-request capability
 // (TM-L12 rights-request path; Aramo Sign is the first consumer).

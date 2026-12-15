@@ -13,7 +13,7 @@ import {
 
 // Aramo-Sign-Personal-Free-Launch-Directive-v1_1 (LOCKED) §3 / §10 — the PUBLIC
 // (session-less) Personal (Free) signup, reached on sign.aramo.ai through nginx
-// (/v1/signup/sign/ → platform-admin). Every route answers 404 unless
+// (/v1/signup/sign/ → org-service since D-7(b) D-5; formerly platform-admin). Every route answers 404 unless
 // SIGN_PERSONAL_SIGNUP_MODE is `invite` or `open` (ships `off`). The client IP is
 // the one trusted proxy hop (applyTrustProxy in main.ts).
 

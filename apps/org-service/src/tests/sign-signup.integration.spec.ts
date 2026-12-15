@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
@@ -7,24 +6,18 @@ import { APP_FILTER } from '@nestjs/core';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { v7 as uuidv7 } from 'uuid';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   ARAMO_POSTGRES_TEST_IMAGE,
   AramoExceptionFilter,
   CommonModule,
   RequestIdMiddleware,
-  ENTITLEMENT_PROVENANCE_MIGRATION,
-  resolveIdentityMigrations,
+  applySignupTestSchema,
 } from '@aramo/common';
 import { AuthModule, EFFECTIVE_AUTHORIZATION_RESOLVER } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
 import { EntitlementModule } from '@aramo/entitlement';
-import {
-  IdentityCoreModule,
-  PrismaService as IdentityPrismaService,
-  inProcessOrgIdentityCommandsProvider,
-  inProcessOrgPlatformCommandsProvider,
-} from '@aramo/identity';
+import { IdentityCoreModule, PrismaService as IdentityPrismaService } from '@aramo/identity';
 import { MAILER_PORT } from '@aramo/mailer';
 import {
   LEGAL_DOCUMENTS,
@@ -34,45 +27,21 @@ import {
   type LegalDocumentVersion,
 } from '@aramo/subscription';
 
-import { CognitoAdminService } from '../app/platform/cognito/cognito-admin.service.js';
-import { PlatformInvitationService } from '../app/platform/platform-invitation.service.js';
-import { TenantPolicyProvisioningService } from '../app/platform/tenant-policy-provisioning.service.js';
 import { AddressSuggestService } from '../app/signup/address-suggest.service.js';
 import { SignSignupController } from '../app/signup/sign-signup.controller.js';
 import { SIGN_SIGNUP_AUDIT_SOURCE, SignupBudget, SignSignupService } from '../app/signup/sign-signup.service.js';
 
-import { ConfigurableAuthzResolver } from './support/configurable-authz-resolver.js';
-import { generateTestKeyPair } from './test-keys.js';
+import { ConfigurableTestResolver, generateTestKeyPair } from './support/test-auth-harness.js';
 
 // Aramo Sign launch â€” self-service BUSINESS signup (provisioning integrity), on
-// real Postgres 17 with a mocked Cognito and a capturing mailer: dark by default;
+// real Postgres 17 with a capturing mailer (D-7(b) D-5 (a): moved from platform-admin with the signup; the
+// owner is Cognito-free, so no Cognito double is bound â€” "nothing created" is proven on the rows): dark by default;
 // nothing exists before the emailed link is used; one answer for every start;
 // BUSINESS + [core, esign] + tenant_owner + tenant_admin (ROLES-1 PR-2; never a Sign product role); idempotent and
 // race-safe completion; rename after a name collision; crash recovery; a newer
 // request supersedes the old link.
 
-const IDENTITY_MIGRATIONS = resolveIdentityMigrations(resolve(__dirname, '../../../..'));
-const splitDdl = (sql: string) => sql.replace(/--[^\n]*$/gm, '').split(/;\s*\n/);
-const ENTITLEMENT_DDL = [
-  'CREATE SCHEMA IF NOT EXISTS entitlement',
-  `CREATE TYPE entitlement."Capability" AS ENUM ('core', 'ats', 'portal', 'sourcing', 'sign')`,
-  `CREATE TABLE IF NOT EXISTS entitlement."TenantEntitlement" (
-     tenant_id uuid NOT NULL, capability entitlement."Capability" NOT NULL,
-     granted_at timestamptz(6) NOT NULL DEFAULT now(), PRIMARY KEY (tenant_id, capability))`,
-];
-const SUBSCRIPTION_MIGRATIONS = [
-  'libs/metering/prisma/migrations/20260601150000_init_metering_model/migration.sql',
-  'libs/subscription/prisma/migrations/20261018120000_init_subscription_allowance/migration.sql',
-  'libs/subscription/prisma/migrations/20261019100000_subscription_lifecycle_billing/migration.sql',
-  'libs/subscription/prisma/migrations/20261019140000_sign_commercial_catalog_a1/migration.sql',
-  'libs/subscription/prisma/migrations/20261020130300_sign_naming_keys/migration.sql',
-  // CCP-A5 â€” the plan-version content projection reads PlanAllowanceWindow (created here).
-  'libs/subscription/prisma/migrations/20261023100000_sign_personal_free/migration.sql',
-  // CCP-A4 â€” the product dimension (the subscription Prisma client selects product_key).
-  'libs/subscription/prisma/migrations/20261025140000_ccp_a4_product_dimension/migration.sql',
-  // CCP-A5 â€” plan versions + the v1 backfill (the subscription Prisma client selects plan_version_id).
-  'libs/subscription/prisma/migrations/20261025160000_ccp_a5_plan_version/migration.sql',
-].map((p) => resolve(__dirname, '../../../..', p));
+const ROOT = resolve(__dirname, '../../../..');
 const APPROVED_TERMS: LegalDocumentVersion = { ...LEGAL_DOCUMENTS[0]!, version: '1.0.0', status: 'APPROVED', url: 'https://aramo.ai/legal/sign/terms/1.0.0', effective_from: '2026-01-01T00:00:00Z' };
 // ToS v2.0 â€” the shipped registry as before ToS v2.0 was registered (it takes effect 2026-11-02
 // 12:00 EST), so these signup cases do not depend on the wall clock; ToS v2.0 itself is covered
@@ -82,57 +51,33 @@ const SHIPPED_BEFORE_TOS_V20 = LEGAL_DOCUMENTS.filter((d) => !(d.key === 'sign.t
 const registryDocs: LegalDocumentVersion[] = [...SHIPPED_BEFORE_TOS_V20];
 const useRegistry = (docs: readonly LegalDocumentVersion[]) => registryDocs.splice(0, registryDocs.length, ...docs);
 
-// ROLES-1 PR-2 â€” row 0x2b0 is tenant_admin (formerly org_admin); sign_owner is retired.
-const TENANT_ADMIN_ROLE_ID = '01900000-0000-7000-8000-0000000002b0';
-const TENANT_OWNER_ROLE_ID = '01900000-0000-7000-8000-000000000014';
 
-describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('platform-admin â€” Aramo Sign self-service signup (real Postgres 17)', () => {
+describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('org-service â€” Aramo Sign self-service signup (real Postgres 17)', () => {
   let container: StartedPostgreSqlContainer;
   let module: TestingModule;
   let app: INestApplication;
   let db: IdentityPrismaService;
   const saved = { ...process.env };
   const mail: { to: string; subject: string; html: string; text?: string }[] = [];
-  const cognito = new Map<string, string>();
-  const cognitoMock = {
-    adminCreateUser: vi.fn(async (args: { email: string }) => {
-      if (cognito.has(args.email)) throw new Error('UsernameExistsException');
-      const sub = `cog-${uuidv7()}`;
-      cognito.set(args.email, sub);
-      return { cognito_sub: sub };
-    }),
-    adminGetUser: vi.fn(async (args: { email: string }) => (cognito.has(args.email) ? { cognito_sub: cognito.get(args.email) } : null)),
-    adminDeleteUser: vi.fn(async (args: { email: string }) => void cognito.delete(args.email)),
-  };
 
   beforeAll(async () => {
     container = await new PostgreSqlContainer(ARAMO_POSTGRES_TEST_IMAGE).start();
     const url = container.getConnectionUri();
+    // D-7(b) D-5 â€” the ONE signup schema + role seed (CLAUDE.md shared-helper law).
     const setup = new IdentityPrismaService(url);
     await setup.$connect();
-    for (const stmt of [...IDENTITY_MIGRATIONS.flatMap((p) => splitDdl(readFileSync(p, 'utf8'))), ...ENTITLEMENT_DDL, ...splitDdl(readFileSync(resolve(__dirname, '../../../..', ENTITLEMENT_PROVENANCE_MIGRATION), 'utf8'))]) {
-      if (stmt.trim().length > 0) await setup.$executeRawUnsafe(stmt.trim());
-    }
-    await setup.role.createMany({
-      data: [
-        { id: TENANT_ADMIN_ROLE_ID, key: 'tenant_admin', description: 'Tenant Admin', is_active: true },
-        { id: TENANT_OWNER_ROLE_ID, key: 'tenant_owner', description: 'Tenant Owner', is_active: true },
-      ],
-    });
-    await setup.$disconnect();
     const { Client } = await import('pg');
     const sql = new Client({ connectionString: url });
     await sql.connect();
-    for (const m of SUBSCRIPTION_MIGRATIONS) await sql.query(readFileSync(m, 'utf8'));
+    await applySignupTestSchema(ROOT, { statement: (q) => setup.$executeRawUnsafe(q), file: (q) => sql.query(q) });
     await sql.end();
+    await setup.$disconnect();
 
-    const keys = generateTestKeyPair();
+    const keys = await generateTestKeyPair();
     Object.assign(process.env, {
       DATABASE_URL: url,
       AUTH_AUDIENCE: 'aramo-signup-test',
       AUTH_PUBLIC_KEY: keys.publicPem,
-      AUTH_COGNITO_TENANT_USER_POOL_ID: 'test-tenant-pool',
-      AUTH_COGNITO_PLATFORM_USER_POOL_ID: 'test-platform-pool',
       SIGN_SENDER_WEB_BASE_URL: 'https://esign.example.test',
       SIGN_PUBLIC_SIGNUP_ENABLED: '1',
     });
@@ -149,20 +94,11 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('platform-admin â€
         LegalAcceptanceService,
         SubscriptionPrismaService,
         { provide: LEGAL_DOCUMENT_REGISTRY, useValue: registryDocs },
-        PlatformInvitationService,
-        CognitoAdminService,
-        { provide: TenantPolicyProvisioningService, useValue: { publishDefaultLifecyclePackage: vi.fn() } },
         { provide: MAILER_PORT, useValue: { send: async (m: { to: string; subject: string; html: string }) => (mail.push(m), { message_id: 'm' }) } },
-        { provide: EFFECTIVE_AUTHORIZATION_RESOLVER, useValue: new ConfigurableAuthzResolver() },
+        { provide: EFFECTIVE_AUTHORIZATION_RESOLVER, useValue: new ConfigurableTestResolver() },
         { provide: APP_FILTER, useClass: AramoExceptionFilter },
-        // D-7(b) (LOCKED) R-4 â€” PlatformInvitationService's organization writes, in-process here (one database).
-        inProcessOrgPlatformCommandsProvider(),
-        inProcessOrgIdentityCommandsProvider('platform'),
       ],
-    })
-      .overrideProvider(CognitoAdminService)
-      .useValue(cognitoMock)
-      .compile();
+    }).compile();
     app = module.createNestApplication();
     app.use((req: never, res: never, next: () => void) => new RequestIdMiddleware().use(req, res, next));
     await app.init();
@@ -225,7 +161,6 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('platform-admin â€
     const c = await started();
     expect(await db.tenant.count()).toBe(before);
     expect(await db.user.count({ where: { email: c.email } })).toBe(0);
-    expect(cognitoMock.adminCreateUser).not.toHaveBeenCalledWith(expect.objectContaining({ email: c.email }));
     const row = await db.signupRequest.findFirstOrThrow({ where: { email: c.email } });
     expect(row.token_hash).not.toBe(c.token);
     expect(JSON.stringify(row)).not.toContain(c.token);
@@ -243,7 +178,6 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('platform-admin â€
   it('complete provisions a BUSINESS tenant with exactly [core, sign] and a tenant_owner + tenant_admin owner â€” no Cognito user, no temporary password (federated owner)', async () => {
     const c = await started();
     expect((await http().post('/v1/signup/sign/preview').send({ token: c.token })).body).toEqual({ email: c.email, organization_name: c.organization_name, display_name: c.display_name, status: 'READY', suggested_subdomain: c.email.split('@')[1]!.split('.')[0], owner_phone_required: false });
-    const cognitoCallsBefore = cognitoMock.adminCreateUser.mock.calls.length;
     const res = await http().post('/v1/signup/sign/complete').send({ token: c.token, organization: ORG });
     expect(res.status).toBe(200);
     expect(res.body).toEqual({
@@ -260,8 +194,6 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('platform-admin â€
     // Aramo-Sign-Signup-Federated-Owner: no Cognito user, no ExternalIdentity,
     // owner membership ACTIVE (no accept step), tenant enrolled in the enforced
     // provider-pin cohort with no pin yet, and Aramo's own "ready" email.
-    expect(cognitoMock.adminCreateUser.mock.calls.length).toBe(cognitoCallsBefore);
-    expect(cognito.has(c.email)).toBe(false);
 
     const tenant = await db.tenant.findFirstOrThrow({ where: { name: c.organization_name } });
     expect(tenant.kind).toBe('BUSINESS');
@@ -289,10 +221,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('platform-admin â€
   it('the same link again answers the same and provisions nothing new', async () => {
     const c = await started();
     await http().post('/v1/signup/sign/complete').send({ token: c.token, organization: ORG });
-    const calls = cognitoMock.adminCreateUser.mock.calls.length;
     const again = await http().post('/v1/signup/sign/complete').send({ token: c.token, organization: ORG });
     expect(again.body.status).toBe('PROVISIONED');
-    expect(cognitoMock.adminCreateUser.mock.calls.length).toBe(calls);
     expect(await db.tenant.count({ where: { name: c.organization_name } })).toBe(1);
   });
 
@@ -351,7 +281,6 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('platform-admin â€
     const taken = await http().post('/v1/signup/sign/complete').send({ token: c.token, organization: ORG });
     expect(taken.status).toBe(409);
     expect(taken.body.error.details.reason).toBe('organization_name_taken');
-    expect(cognito.has(c.email)).toBe(false);
     const ok = await http().post('/v1/signup/sign/complete').send({ token: c.token, organization_name: `${c.organization_name} Two`, organization: ORG });
     expect(ok.body).toMatchObject({ status: 'PROVISIONED', organization_name: `${c.organization_name} Two` });
   });
@@ -516,7 +445,6 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('platform-admin â€
     const domain = c.email.split('@')[1]!;
     const other = await started({ email: `other@${domain}`, organization_name: 'Other Org Same Domain', display_name: 'Other' });
     expect((await http().post('/v1/signup/sign/complete').send({ token: c.token, organization: ORG })).body.status).toBe('PROVISIONED');
-    const cognitoCalls = cognitoMock.adminCreateUser.mock.calls.length;
     const res = await http().post('/v1/signup/sign/complete').send({ token: other.token, organization: ORG });
     expect(res.status).toBe(409);
     expect(res.body.error).toMatchObject({
@@ -526,7 +454,6 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('platform-admin â€
     });
     expect(await db.tenant.count({ where: { name: 'Other Org Same Domain' } })).toBe(0);
     expect(await db.user.count({ where: { email: `other@${domain}` } })).toBe(0);
-    expect(cognitoMock.adminCreateUser.mock.calls.length).toBe(cognitoCalls);
     expect((await db.signupRequest.findFirstOrThrow({ where: { email: `other@${domain}` } })).status).toBe('FAILED');
   });
 

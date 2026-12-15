@@ -35,6 +35,7 @@ import { PrivacyRequestService } from './privacy/privacy-request.service.js';
 import { PrivacySubjectService } from './privacy/privacy-subject.service.js';
 import { IdentityDependencyInspector } from './privacy/identity-dependency-inspector.service.js';
 import { PersonalSignupRepository } from './personal/personal-signup.repository.js';
+import { IdentitySchemaPersonalSignupRiskState, PERSONAL_SIGNUP_RISK_STATE } from './personal/personal-signup.ports.js';
 // Apple Go-Live R-9 — the production binding routes android → Play Integrity, ios → App Attest.
 import { nativeIntegrityChecksFromEnv } from './personal/app-attest.js';
 import { RoleService } from './role.service.js';
@@ -103,6 +104,9 @@ import { OrgPlatformIdentityCommandsService } from './org-commands/org-platform-
     // adapters are chosen from env at bootstrap and open nothing until first use.
     PersonalRiskService,
     PersonalSignupRepository,
+    // D-7(b) S4b — INTERIM binding of the signup store's risk-state port (TenantRiskState still in `identity`;
+    // S4b moves it to `sign` and binds the Sign contract). The sign-in link port is bound by org-service only.
+    { provide: PERSONAL_SIGNUP_RISK_STATE, useClass: IdentitySchemaPersonalSignupRiskState },
     // Aramo-Sign-Mobile-Amendment-M-A7 §3 — the platform privacy-request capability.
     PrivacyRequestService,
     PrivacySubjectService,

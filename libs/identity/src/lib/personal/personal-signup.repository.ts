@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import { v7 as uuidv7 } from 'uuid';
 import {
   type GeoEvidence,
@@ -18,12 +18,19 @@ import {
 import { PrismaService } from '../prisma/prisma.service.js';
 
 import { writePersonalAudit, type TenantRiskStateValue } from './personal-risk.service.js';
+import {
+  PERSONAL_SIGNUP_RISK_STATE,
+  PERSONAL_SIGNUP_SIGN_IN_LINKS,
+  type PersonalSignupRiskState,
+  type PersonalSignupSignInLinks,
+} from './personal-signup.ports.js';
 
 // Aramo-Sign-Personal-Free-Launch-Directive-v1_1 (LOCKED) §3 / §7 / §10 — the
 // Personal signup request store, the pilot invites and the unbound-lapse sweep.
 // The orchestration (validation, mail, provisioning saga) lives in
-// apps/platform-admin; this class owns the identity-schema rows and writes each
-// state change with its audit event in ONE transaction.
+// apps/org-service (D-7(b) D-5 (a); formerly apps/platform-admin); this class owns the identity-schema
+// rows and writes each state change with its audit event in ONE transaction. Sign-in links and the
+// Personal risk state are not org data: they are reached through the ports in personal-signup.ports.ts.
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -135,7 +142,37 @@ export function initialRiskState(
 
 @Injectable()
 export class PersonalSignupRepository {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    // D-7(b) D-5 — bound only in org-service (auth-service's sign-in link facts); unbound ⇒ the methods that
+    // need it throw (fail closed). Optional so the other services' copies of this store (the review queue,
+    // the declared residence) still construct.
+    @Optional() @Inject(PERSONAL_SIGNUP_SIGN_IN_LINKS) private readonly signInLinks?: PersonalSignupSignInLinks,
+    // D-7(b) S4b — the Personal risk state (interim binding: the identity-schema table, IdentityCoreModule).
+    @Optional() @Inject(PERSONAL_SIGNUP_RISK_STATE) private readonly riskState?: PersonalSignupRiskState,
+  ) {}
+
+  private links(): PersonalSignupSignInLinks {
+    if (this.signInLinks === undefined) throw new Error('personal signup: the sign-in link port (PERSONAL_SIGNUP_SIGN_IN_LINKS) is not bound');
+    return this.signInLinks;
+  }
+
+  private risk(): PersonalSignupRiskState {
+    if (this.riskState === undefined) throw new Error('personal signup: the risk-state port (PERSONAL_SIGNUP_RISK_STATE) is not bound');
+    return this.riskState;
+  }
+
+  /** Whether the user holds any sign-in link (auth-service's data; never read here). */
+  private async isBound(user_id: string, request_id: string): Promise<boolean> {
+    return (await this.links().linkCount(user_id, request_id)) > 0;
+  }
+
+  /** Of `tenant_ids`, how many are NOT closed in their risk state (the open-pilot-tenant term). */
+  private async countNotClosed(tenant_ids: readonly string[]): Promise<number> {
+    if (tenant_ids.length === 0) return 0;
+    const closed = new Set(await this.risk().closedTenantIds(tenant_ids));
+    return tenant_ids.filter((id) => !closed.has(id)).length;
+  }
 
   async create(input: {
     email: string;
@@ -241,10 +278,7 @@ export class PersonalSignupRepository {
 
   /** §6.2 "Phone already used by another account". */
   async phoneUsedByAnother(phone_e164: string, canonical_email: string, except_tenant_id: string | null = null): Promise<boolean> {
-    const held = await this.prisma.tenantRiskState.count({
-      where: { phone_e164, ...(except_tenant_id === null ? {} : { tenant_id: { not: except_tenant_id } }) },
-    });
-    if (held > 0) return true;
+    if (await this.risk().phoneHeldByTenant(phone_e164, except_tenant_id)) return true;
     const reqs = await this.prisma.personalSignupRequest.count({
       where: { phone_e164, canonical_email: { not: canonical_email }, status: { in: ['EMAIL_VERIFIED', 'PROVISIONING', 'PROVISIONED'] } },
     });
@@ -319,19 +353,14 @@ export class PersonalSignupRepository {
     const staleBefore = new Date(now.getTime() - PERSONAL_PROVISIONING_STALE_MS);
     return this.prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended('personal-pilot-cap', 0))`;
-      const rows = await tx.$queryRaw<{ n: bigint }[]>`
-        SELECT (
-          (SELECT count(*) FROM "identity"."PersonalSignupRequest" r
-             JOIN "identity"."Tenant" t ON t.id = r.tenant_id
-             LEFT JOIN "identity"."TenantRiskState" s ON s.tenant_id = t.id
-            WHERE r.status = 'PROVISIONED' AND t.is_active = true AND t.status <> 'CLOSED'
-              AND (s.state IS NULL OR s.state <> 'closed'))
-          +
-          (SELECT count(*) FROM "identity"."PersonalSignupRequest" r
-            WHERE r.status = 'PROVISIONING' AND r.id <> ${id}::uuid
-              AND r.updated_at > ${staleBefore} AND r.expires_at > ${now})
-        )::bigint AS n`;
-      if (Number(rows[0]?.n ?? 0) >= cap) return 'full';
+      // D-7(b) — the open tenants come from this store; which of them are risk-closed comes from the
+      // risk-state port (TenantRiskState is not org data), never from a join.
+      const open = await this.countNotClosed(await this.openPersonalTenantIds(tx));
+      const reserved = await tx.$queryRaw<{ n: bigint }[]>`
+        SELECT count(*)::bigint AS n FROM "identity"."PersonalSignupRequest" r
+         WHERE r.status = 'PROVISIONING' AND r.id <> ${id}::uuid
+           AND r.updated_at > ${staleBefore} AND r.expires_at > ${now}`;
+      if (open + Number(reserved[0]?.n ?? 0) >= cap) return 'full';
       const n = await tx.personalSignupRequest.updateMany({
         where: { id, status: { in: ['EMAIL_VERIFIED', 'FAILED'] } },
         data: { status: 'PROVISIONING', accepted_documents: accepted.documents as never, accepted_ip: accepted.ip, accepted_at: accepted.at, failure_code: null, updated_at: accepted.at },
@@ -356,10 +385,12 @@ export class PersonalSignupRepository {
        WHERE lower(u.email) = ${email}
          AND t.kind = 'PERSONAL' AND t.is_active = false AND t.status = 'PROVISIONED'
          AND r.status = 'LAPSED'
-         AND NOT EXISTS (SELECT 1 FROM "identity"."ExternalIdentity" e WHERE e.user_id = u.id)
        ORDER BY r.created_at DESC
        LIMIT 1`;
-    return rows[0] ?? null;
+    const found = rows[0];
+    if (found === undefined) return null;
+    // D-7(b) — "no sign-in link" is auth-service's fact (the former NOT EXISTS on ExternalIdentity).
+    return (await this.isBound(found.user_id, 'personal-signup-resume')) ? null : found;
   }
 
   /**
@@ -399,38 +430,41 @@ export class PersonalSignupRepository {
     client?: 'android' | 'ios';
     record_user_phone?: boolean;
   }): Promise<void> {
+    // D-7(b) — the tenant's risk state is not org data (TenantRiskState; Sign's after S4b): it is seeded
+    // through the risk-state port BEFORE this store's transaction commits PROVISIONED. A failure here leaves
+    // the signup PROVISIONING (the caller marks it FAILED; a retry re-seeds — the seed is idempotent), so a
+    // tenant is never PROVISIONED without its risk state (fail closed). The resume preconditions are checked
+    // before the seed and re-checked under the transaction, as before.
+    const claimed = await this.prisma.personalSignupRequest.findUnique({ where: { id: args.id } });
+    if (claimed === null || claimed.status !== 'PROVISIONING') throw new Error(`personal signup ${args.id} is not provisioning`);
+    const resumable = async (db: Pick<PrismaService, 'personalSignupRequest' | 'tenant'>, resumed_from: string): Promise<boolean> => {
+      const prior = await db.personalSignupRequest.findUnique({ where: { id: resumed_from } });
+      const tenant = await db.tenant.findUnique({ where: { id: args.tenant_id }, select: { kind: true, is_active: true, status: true } });
+      const bound = await this.isBound(args.owner_user_id, args.id);
+      return prior?.status === 'LAPSED' && prior.tenant_id === args.tenant_id && tenant?.kind === 'PERSONAL' && !tenant.is_active && tenant.status === 'PROVISIONED' && !bound;
+    };
+    if (args.resumed_from !== undefined && !(await resumable(this.prisma, args.resumed_from))) {
+      throw new Error(`personal tenant ${args.tenant_id} is no longer resumable`);
+    }
+    const seeded = initialRiskState(claimed.decision as PersonalRiskDecision, claimed.phone_verified_at !== null, args.sms_available ?? true);
+    await this.risk().seed({
+      tenant_id: args.tenant_id,
+      state: seeded.state,
+      step_up_required: seeded.step_up_required,
+      phone_e164: claimed.phone_e164,
+      phone_verified_at: claimed.phone_verified_at,
+      reason: seeded.reason,
+      now: args.now,
+    });
     await this.prisma.$transaction(async (tx) => {
       const row = await tx.personalSignupRequest.findUnique({ where: { id: args.id } });
       if (row === null || row.status !== 'PROVISIONING') throw new Error(`personal signup ${args.id} is not provisioning`);
       const risk = initialRiskState(row.decision as PersonalRiskDecision, row.phone_verified_at !== null, args.sms_available ?? true);
-      const fresh = {
-        state: risk.state,
-        step_up_required: risk.step_up_required,
-        phone_e164: row.phone_e164,
-        phone_verified_at: row.phone_verified_at,
-        restricted_until: null,
-        reason: risk.reason,
-        decided_by: null,
-        step_up_cleared_by: null,
-        updated_at: args.now,
-      };
       if (args.resumed_from !== undefined) {
         // Re-activate the SAME lapsed, still-unbound tenant (re-checked under this
-        // transaction): fresh PROVISIONED / unbound state and a fresh risk state.
-        const prior = await tx.personalSignupRequest.findUnique({ where: { id: args.resumed_from } });
-        const tenant = await tx.tenant.findUnique({ where: { id: args.tenant_id }, select: { kind: true, is_active: true, status: true } });
-        const bound = await tx.externalIdentity.count({ where: { user_id: args.owner_user_id } });
-        if (prior?.status !== 'LAPSED' || prior.tenant_id !== args.tenant_id || tenant?.kind !== 'PERSONAL' || tenant.is_active || tenant.status !== 'PROVISIONED' || bound > 0) {
-          throw new Error(`personal tenant ${args.tenant_id} is no longer resumable`);
-        }
+        // transaction): fresh PROVISIONED / unbound state (the fresh risk state is seeded above).
+        if (!(await resumable(tx, args.resumed_from))) throw new Error(`personal tenant ${args.tenant_id} is no longer resumable`);
         await tx.tenant.update({ where: { id: args.tenant_id }, data: { is_active: true } });
-        await tx.tenantRiskState.upsert({
-          where: { tenant_id: args.tenant_id },
-          create: { tenant_id: args.tenant_id, ...fresh, created_at: args.now },
-          update: fresh,
-        });
-      } else {
-        await tx.tenantRiskState.create({ data: { tenant_id: args.tenant_id, ...fresh, created_at: args.now } });
       }
       if (args.record_user_phone === true) {
         await tx.user.update({ where: { id: args.owner_user_id }, data: { phone_e164: row.phone_e164, phone_verified_at: row.phone_verified_at } });
@@ -507,16 +541,21 @@ export class PersonalSignupRepository {
    * tenant term as the cap count in claimForProvisioningWithinCap.
    */
   async activePersonalTenantCount(): Promise<number> {
-    const rows = await this.prisma.$queryRaw<{ n: bigint }[]>`
-      SELECT count(*)::bigint AS n FROM "identity"."PersonalSignupRequest" r
+    return this.countNotClosed(await this.openPersonalTenantIds(this.prisma));
+  }
+
+  /** The tenant of each PROVISIONED Personal signup whose tenant is active and not CLOSED (one per row, as the count was). */
+  private async openPersonalTenantIds(db: Pick<PrismaService, '$queryRaw'>): Promise<string[]> {
+    const rows = await db.$queryRaw<{ tenant_id: string }[]>`
+      SELECT r.tenant_id FROM "identity"."PersonalSignupRequest" r
       JOIN "identity"."Tenant" t ON t.id = r.tenant_id
-      LEFT JOIN "identity"."TenantRiskState" s ON s.tenant_id = t.id
-      WHERE r.status = 'PROVISIONED' AND t.is_active = true AND t.status <> 'CLOSED'
-        AND (s.state IS NULL OR s.state <> 'closed')`;
-    return Number(rows[0]?.n ?? 0);
+      WHERE r.status = 'PROVISIONED' AND t.is_active = true AND t.status <> 'CLOSED'`;
+    return rows.map((r) => r.tenant_id);
   }
 
   // ── operator review queue (§6.5) ───────────────────────────────────────────
+  // D-7(b) S4b — the review queue's TenantRiskState read stays here until S4b moves the table and the
+  // operator console reads Sign's /internal/sign/personal-risk contract (R-5).
 
   async reviewQueue(limit = 200): Promise<PersonalReviewItem[]> {
     const states = await this.prisma.tenantRiskState.findMany({
@@ -639,19 +678,20 @@ export class PersonalSignupRepository {
    */
   async lapseUnbound(now: Date, days = PERSONAL_UNBOUND_LAPSE_DAYS): Promise<number> {
     const cutoff = new Date(now.getTime() - days * DAY_MS);
-    const due = await this.prisma.$queryRaw<{ id: string; tenant_id: string; owner_user_id: string }[]>`
+    const unbound = await this.prisma.$queryRaw<{ id: string; tenant_id: string; owner_user_id: string }[]>`
       SELECT r.id, r.tenant_id, r.owner_user_id FROM "identity"."PersonalSignupRequest" r
       JOIN "identity"."Tenant" t ON t.id = r.tenant_id
       WHERE r.status = 'PROVISIONED' AND r.provisioned_at <= ${cutoff}
-        AND t.status = 'PROVISIONED' AND t.is_active = true
-        AND NOT EXISTS (SELECT 1 FROM "identity"."ExternalIdentity" e WHERE e.user_id = r.owner_user_id)`;
+        AND t.status = 'PROVISIONED' AND t.is_active = true`;
     let lapsed = 0;
-    for (const c of due) {
+    for (const c of unbound) {
+      // D-7(b) — "never bound" is auth-service's fact (the former NOT EXISTS on ExternalIdentity).
+      if (await this.isBound(c.owner_user_id, 'personal-lapse-sweep')) continue;
       const done = await this.prisma.$transaction(async (tx) => {
         const n = await tx.personalSignupRequest.updateMany({ where: { id: c.id, status: 'PROVISIONED' }, data: { status: 'LAPSED', updated_at: now } });
         if (n.count !== 1) return false;
         // Re-checked inside the transaction: a binding that raced the sweep wins.
-        const bound = await tx.externalIdentity.count({ where: { user_id: c.owner_user_id } });
+        const bound = (await this.isBound(c.owner_user_id, 'personal-lapse-sweep')) ? 1 : 0;
         const tenant = await tx.tenant.findUnique({ where: { id: c.tenant_id }, select: { status: true } });
         if (bound > 0 || tenant?.status !== 'PROVISIONED') throw new LapseRaced();
         await tx.tenant.update({ where: { id: c.tenant_id }, data: { is_active: false } });

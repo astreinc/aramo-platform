@@ -7,7 +7,7 @@ import {
   PersonalSignupAttemptPurgeSweeper,
   personalSignupPurgeEnabled,
   personalSignupPurgeIntervalMs,
-} from '../app/platform/personal-signup-attempt-purge-sweeper.service.js';
+} from '../app/signup/personal-signup-attempt-purge-sweeper.service.js';
 
 // PO / Lead 2026-10-22 — the Personal signup-attempt cleanup sweeper: ON by default,
 // one structured log line per run (both counts and both cutoffs only); abandoned

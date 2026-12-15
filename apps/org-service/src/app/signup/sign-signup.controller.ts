@@ -6,7 +6,7 @@ import { AddressSuggestService, type AddressSuggestResult } from './address-sugg
 import { SignSignupService, signupEnabled } from './sign-signup.service.js';
 
 // Aramo Sign launch — the PUBLIC (session-less) self-service signup surface,
-// reached on esign.aramo.ai through nginx (/v1/signup/sign/ → platform-admin).
+// reached on sign.aramo.ai through nginx (/v1/signup/sign/ → org-service since D-7(b) D-5).
 // No guard by design: authenticity of `complete` is possession of the emailed
 // link. While SIGN_PUBLIC_SIGNUP_ENABLED is not 1 every route answers 404, as if
 // it did not exist. The client IP comes from the one trusted proxy hop

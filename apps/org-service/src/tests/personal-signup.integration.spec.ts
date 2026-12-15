@@ -1,29 +1,28 @@
-import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { APP_FILTER } from '@nestjs/core';
 import { ValidationPipe, type INestApplication } from '@nestjs/common';
-import { SignJWT, importPKCS8 } from 'jose';
 import request from 'supertest';
 import { v7 as uuidv7 } from 'uuid';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   ARAMO_POSTGRES_TEST_IMAGE,
   AramoExceptionFilter,
   CommonModule,
   RequestIdMiddleware,
-  ENTITLEMENT_PROVENANCE_MIGRATION,
-  resolveIdentityMigrations,
+  applySignupTestSchema,
 } from '@aramo/common';
-import { AuthModule, EFFECTIVE_AUTHORIZATION_RESOLVER, PLATFORM_TENANT_SENTINEL_ID } from '@aramo/auth';
+import { AuthModule, EFFECTIVE_AUTHORIZATION_RESOLVER } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
 import { EntitlementModule } from '@aramo/entitlement';
 import {
   IdentityCoreModule,
   PersonalRiskService,
+  PersonalSignupRepository,
   PrismaService as IdentityPrismaService,
+  withInProcessPersonalSignupSignInLinks,
 } from '@aramo/identity';
 import {
   GEO_IP_PORT,
@@ -34,7 +33,6 @@ import {
   type SmsVerificationPort,
 } from '@aramo/identity-contracts';
 import { MAILER_PORT } from '@aramo/mailer';
-import { AbuseReportService } from '@aramo/sign';
 import {
   LEGAL_DOCUMENTS,
   LEGAL_DOCUMENT_REGISTRY,
@@ -44,21 +42,20 @@ import {
   type LegalDocumentVersion,
 } from '@aramo/subscription';
 
-import { PersonalLapseSweeper } from '../app/platform/personal-lapse-sweeper.service.js';
-import { PersonalSignupAttemptPurgeSweeper } from '../app/platform/personal-signup-attempt-purge-sweeper.service.js';
-import { PlatformPersonalController } from '../app/platform/platform-personal.controller.js';
+import { PersonalLapseSweeper } from '../app/signup/personal-lapse-sweeper.service.js';
+import { PersonalSignupAttemptPurgeSweeper } from '../app/signup/personal-signup-attempt-purge-sweeper.service.js';
 import { PersonalSignupController } from '../app/signup/personal-signup.controller.js';
 import { PERSONAL_LEGAL_KEYS, PersonalSignupService } from '../app/signup/personal-signup.service.js';
 import { LegalTextSource } from '../app/signup/legal-text.source.js';
 import { SignSignupController } from '../app/signup/sign-signup.controller.js';
 import { SignSignupService, SignupBudget } from '../app/signup/sign-signup.service.js';
 import { AddressSuggestService } from '../app/signup/address-suggest.service.js';
+import { OrgSignupSignInLinksModule } from '../app/signup/signup.module.js';
 
-import { ConfigurableAuthzResolver } from './support/configurable-authz-resolver.js';
-import { generateTestKeyPair } from './test-keys.js';
+import { ConfigurableTestResolver, generateTestKeyPair } from './support/test-auth-harness.js';
 
 // Aramo-Sign-Personal-Free-Launch-Directive-v1_1 (LOCKED) — the PUBLIC Personal
-// (Free) signup + operator surface on REAL Postgres 17 (stubbed GeoIP / robot
+// (Free) signup on REAL Postgres 17 (stubbed GeoIP / robot
 // check / SMS, capturing mailer, no Cognito anywhere): dark when off; the §2
 // classification; §6.6 location checks (phone region + residence hard; the
 // GeoLite2 network country a risk signal only — Architect ruling 2026-10-21, with
@@ -68,34 +65,14 @@ import { generateTestKeyPair } from './test-keys.js';
 // legal-not-approved refusal; invite mode / cap / expiry; held accounts; operator
 // review actions (clear-review never sets phone assurance; while SMS is
 // unavailable it lifts the phone step — PO "Review replaces phone"); the unbound lapse.
+//
+// D-7(b) D-5 (a) — moved from platform-admin with the signup. The operator ROUTES stay in platform-admin
+// (apps/platform-admin/src/tests/platform-personal.integration.spec.ts pins their guard, mapping and
+// refusals); here the operator steps a signup case needs are the identity calls those routes make
+// (PersonalSignupRepository.reviewQueue / issueInvite, PersonalRiskService.clearReview). The sign-in link
+// port is bound in-process (withInProcessPersonalSignupSignInLinks) — no auth-service in this spec.
 
 const ROOT = resolve(__dirname, '../../../..');
-const IDENTITY_MIGRATIONS = resolveIdentityMigrations(ROOT);
-const splitDdl = (sql: string) => sql.replace(/--[^\n]*$/gm, '').split(/;\s*\n/);
-const ENTITLEMENT_DDL = [
-  'CREATE SCHEMA IF NOT EXISTS entitlement',
-  `CREATE TYPE entitlement."Capability" AS ENUM ('core', 'ats', 'portal', 'sourcing', 'sign')`,
-  `CREATE TABLE IF NOT EXISTS entitlement."TenantEntitlement" (
-     tenant_id uuid NOT NULL, capability entitlement."Capability" NOT NULL,
-     granted_at timestamptz(6) NOT NULL DEFAULT now(), PRIMARY KEY (tenant_id, capability))`,
-];
-const SUBSCRIPTION_MIGRATIONS = [
-  'libs/metering/prisma/migrations/20260601150000_init_metering_model/migration.sql',
-  'libs/subscription/prisma/migrations/20261018120000_init_subscription_allowance/migration.sql',
-  'libs/subscription/prisma/migrations/20261019100000_subscription_lifecycle_billing/migration.sql',
-  'libs/subscription/prisma/migrations/20261019140000_sign_commercial_catalog_a1/migration.sql',
-  'libs/subscription/prisma/migrations/20261020130300_sign_naming_keys/migration.sql',
-  // CCP-A5 — the plan-version content projection reads PlanAllowanceWindow (created here).
-  'libs/subscription/prisma/migrations/20261023100000_sign_personal_free/migration.sql',
-  // CCP-A4 — the product dimension (the subscription Prisma client selects product_key).
-  'libs/subscription/prisma/migrations/20261025140000_ccp_a4_product_dimension/migration.sql',
-  // CCP-A5 — plan versions + the v1 backfill (the subscription Prisma client selects plan_version_id).
-  'libs/subscription/prisma/migrations/20261025160000_ccp_a5_plan_version/migration.sql',
-].map((p) => resolve(ROOT, p));
-
-const TENANT_OWNER_ROLE_ID = '01900000-0000-7000-8000-000000000014';
-const TENANT_ADMIN_ROLE_ID = '01900000-0000-7000-8000-0000000002b0';
-
 // Test-only APPROVED versions (independent of the real registry's contents). ToS v2.0 — the
 // pre-release state: the terms slot (sign.terms_of_service) has no effective version, so the
 // Personal Terms (its predecessor) are what a Personal signup accepts; Business signup, reading
@@ -134,70 +111,30 @@ const smsStub: SmsVerificationPort = {
   send: (to: string, text: string) => smsImpl.send(to, text),
 };
 
-const authz = new ConfigurableAuthzResolver();
 
-describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('platform-admin — Sign Personal (Free) signup + operator (real Postgres 17)', () => {
+describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('org-service — Sign Personal (Free) signup (real Postgres 17)', () => {
   let container: StartedPostgreSqlContainer;
   let module: TestingModule;
   let app: INestApplication;
   let db: IdentityPrismaService;
   let sql: import('pg').Client;
-  let privatePem: string;
   const saved = { ...process.env };
   const mail: { to: string; subject: string; html: string; text?: string }[] = [];
   const OPERATOR = uuidv7();
 
-  // The sign schema is not loaded here: libs/sign covers AbuseReportService against
-  // Postgres; this spec pins the operator routes' guard, mapping and refusals.
-  const REPORT = {
-    id: uuidv7(),
-    envelope_id: uuidv7(),
-    signer_id: uuidv7(),
-    reason: 'phishing',
-    note: 'asked for a bank login',
-    reporter_domain: 'gmail.com',
-    severity: 1,
-    independence: 1,
-    credibility: 1,
-    weight: 1,
-    triggered_restriction: false,
-    outcome: 'OPEN',
-    outcome_reason: null,
-    decided_by: null,
-    decided_at: null,
-    created_at: new Date('2026-10-21T00:00:00Z'),
-  };
-  const queueTenant = { id: '' };
-  const reportsStub = {
-    listForTenant: vi.fn(async () => [REPORT]),
-    listQueue: vi.fn(async () => [{ ...REPORT, tenant_id: queueTenant.id }, { ...REPORT, id: uuidv7(), tenant_id: uuidv7() }]),
-    decide: vi.fn(async (a: { report_id: string; outcome: string; reason: string }) =>
-      a.report_id === REPORT.id ? { ...REPORT, outcome: a.outcome, outcome_reason: a.reason, decided_at: new Date('2026-10-21T01:00:00Z') } : null,
-    ),
-  };
-
   beforeAll(async () => {
     container = await new PostgreSqlContainer(ARAMO_POSTGRES_TEST_IMAGE).start();
     const url = container.getConnectionUri();
+    // D-7(b) D-5 — the ONE signup schema + role seed (CLAUDE.md shared-helper law).
     const setup = new IdentityPrismaService(url);
     await setup.$connect();
-    for (const stmt of [...IDENTITY_MIGRATIONS.flatMap((p) => splitDdl(readFileSync(p, 'utf8'))), ...ENTITLEMENT_DDL, ...splitDdl(readFileSync(resolve(__dirname, '../../../..', ENTITLEMENT_PROVENANCE_MIGRATION), 'utf8'))]) {
-      if (stmt.trim().length > 0) await setup.$executeRawUnsafe(stmt.trim());
-    }
-    await setup.role.createMany({
-      data: [
-        { id: TENANT_OWNER_ROLE_ID, key: 'tenant_owner', description: 'Tenant Owner', is_active: true },
-        { id: TENANT_ADMIN_ROLE_ID, key: 'tenant_admin', description: 'Tenant Admin', is_active: true },
-      ],
-    });
-    await setup.$disconnect();
     const { Client } = await import('pg');
     sql = new Client({ connectionString: url });
     await sql.connect();
-    for (const m of SUBSCRIPTION_MIGRATIONS) await sql.query(readFileSync(m, 'utf8'));
+    await applySignupTestSchema(ROOT, { statement: (q) => setup.$executeRawUnsafe(q), file: (q) => sql.query(q) });
+    await setup.$disconnect();
 
-    const keys = generateTestKeyPair();
-    privatePem = keys.privatePem;
+    const keys = await generateTestKeyPair();
     Object.assign(process.env, {
       DATABASE_URL: url,
       AUTH_AUDIENCE: 'aramo-personal-test',
@@ -211,9 +148,9 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('platform-admin �
     db = new IdentityPrismaService(url);
     await db.$connect();
 
-    module = await Test.createTestingModule({
-      imports: [CommonModule, AuthModule, AuthorizationModule, IdentityCoreModule, EntitlementModule],
-      controllers: [PersonalSignupController, PlatformPersonalController, SignSignupController],
+    module = await withInProcessPersonalSignupSignInLinks(Test.createTestingModule({
+      imports: [CommonModule, AuthModule, AuthorizationModule, IdentityCoreModule, EntitlementModule, OrgSignupSignInLinksModule],
+      controllers: [PersonalSignupController, SignSignupController],
       providers: [
         PersonalSignupService,
         // M-A11 §2.2 — the hash-pinned legal texts (native terms screen).
@@ -227,11 +164,10 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('platform-admin �
         SubscriptionPrismaService,
         { provide: LEGAL_DOCUMENT_REGISTRY, useValue: registryDocs },
         { provide: MAILER_PORT, useValue: { send: async (m: { to: string; subject: string; html: string }) => (mail.push(m), { message_id: 'm' }) } },
-        { provide: EFFECTIVE_AUTHORIZATION_RESOLVER, useValue: authz },
-        { provide: AbuseReportService, useValue: reportsStub },
+        { provide: EFFECTIVE_AUTHORIZATION_RESOLVER, useValue: new ConfigurableTestResolver() },
         { provide: APP_FILTER, useClass: AramoExceptionFilter },
       ],
-    })
+    }))
       .overrideProvider(GEO_IP_PORT)
       .useValue(geoStub)
       .overrideProvider(ROBOT_CHECK_PORT)
@@ -296,19 +232,9 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('platform-admin �
   }
   const complete = (signup_id: string, accept: unknown = ACCEPT_ALL) => http().post('/v1/signup/sign/personal/complete').send({ signup_id, accept });
 
-  async function jwt(scopes: string[], consumer_type = 'platform'): Promise<string> {
-    const key = await importPKCS8(privatePem, 'RS256');
-    const now = Math.floor(Date.now() / 1000);
-    return new SignJWT({ consumer_type, actor_kind: 'user', tenant_id: PLATFORM_TENANT_SENTINEL_ID, authz_version: authz.grant(PLATFORM_TENANT_SENTINEL_ID, OPERATOR, scopes) })
-      .setProtectedHeader({ alg: 'RS256' })
-      .setIssuer('Aramo Core Auth')
-      .setAudience('aramo-personal-test')
-      .setSubject(OPERATOR)
-      .setIssuedAt(now)
-      .setExpirationTime(now + 900)
-      .sign(key);
-  }
-  const op = async () => `Bearer ${await jwt(['platform:tenant:lifecycle:manage'])}`;
+  // The identity calls the platform-admin operator routes make (their HTTP surface: platform-personal.integration.spec).
+  const reviewItem = async (tenant_id: string) => (await module.get(PersonalSignupRepository).reviewQueue()).find((i) => i.tenant_id === tenant_id);
+  const issueInvite = (email: unknown) => module.get(PersonalSignupRepository).issueInvite(email as string, OPERATOR, new Date());
   const reason = (r: request.Response) => (r.body as { error?: { details?: { reason?: string } } }).error?.details?.reason;
 
   // ── activation mode ──────────────────────────────────────────────────────────
@@ -422,7 +348,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('platform-admin �
     const t = (await db.personalSignupRequest.findUnique({ where: { id: p.signup_id } }))!.tenant_id!;
     const prov = await db.identityAuditEvent.findFirst({ where: { tenant_id: t, event_type: 'identity.personal.signup.provisioned' } });
     expect(prov!.event_payload).toMatchObject({ decision: 'review', geo: { country: 'GB', db_version: DB_VERSION } });
-    const item = (await http().get('/platform/personal-review').set('Authorization', await op())).body.items.find((i: { tenant_id: string }) => i.tenant_id === t);
+    const item = await reviewItem(t);
     expect(item).toMatchObject({ state: 'review', geo: { country: 'GB', db_version: DB_VERSION }, signals: expect.arrayContaining([expect.objectContaining({ key: 'ip_country_outside' })]) });
   });
 
@@ -515,10 +441,9 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('platform-admin �
     await risk.requireStepUp(row!.tenant_id!, 'young_account_pdf_links');
     expect(await risk.riskStateOf(row!.tenant_id!)).toMatchObject({ state: 'review', step_up_required: true, phone_verified_at: null, reason: 'step_up_phone_unavailable' });
 
-    const auth = await op();
-    const queue = await http().get('/platform/personal-review').set('Authorization', auth);
-    expect(queue.body.phone_verification_available).toBe(false);
-    const item = queue.body.items.find((i: { tenant_id: string }) => i.tenant_id === row!.tenant_id);
+    expect(risk.phoneVerificationAvailable()).toBe(false);
+    const item = await reviewItem(row!.tenant_id!);
+    expect(risk.reviewClearsStepUp(item!)).toBe(true);
     expect(item).toMatchObject({
       owner_email: p.email,
       state: 'review',
@@ -526,13 +451,11 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('platform-admin �
       risk_points: 40,
       signals: [{ key: 'fast_form', points: 40, detail: '1000' }],
       phone_verified_at: null,
-      review_clears_phone_step: true,
       step_up_cleared_by: null,
     });
 
-    const cleared = await http().post(`/platform/tenants/${row!.tenant_id}/personal/clear-review`).set('Authorization', auth).send({ reason: 'reviewed' });
-    expect(cleared.status).toBe(200);
-    expect(cleared.body).toMatchObject({ state: 'clear', phone_verified_at: null, step_up_required: false, step_up_cleared_by: 'review' });
+    const cleared = await risk.clearReview(row!.tenant_id!, OPERATOR, 'reviewed');
+    expect(cleared).toMatchObject({ state: 'clear', phone_verified_at: null, step_up_required: false, step_up_cleared_by: 'review' });
     const ev = await db.identityAuditEvent.findFirst({ where: { tenant_id: row!.tenant_id!, event_type: 'identity.personal.risk.review_cleared' } });
     expect(ev).toMatchObject({ actor_id: OPERATOR });
     expect(ev!.event_payload).toMatchObject({ step_up_cleared: true, step_up_cleared_by: 'review', phone_verified: false });
@@ -548,48 +471,14 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('platform-admin �
     const done = await complete(p.signup_id);
     expect(done.body).toMatchObject({ status: 'PROVISIONED', held: 'phone_verification_required' });
     const t = (await db.personalSignupRequest.findUnique({ where: { id: p.signup_id } }))!.tenant_id!;
-    const auth = await op();
-    const queue = await http().get('/platform/personal-review').set('Authorization', auth);
-    expect(queue.body.phone_verification_available).toBe(true);
-    expect(queue.body.items.find((i: { tenant_id: string }) => i.tenant_id === t)).toMatchObject({ reason: 'signup_step_up_unverified', review_clears_phone_step: false });
-    const cleared = await http().post(`/platform/tenants/${t}/personal/clear-review`).set('Authorization', auth).send({ reason: 'reviewed' });
-    expect(cleared.body).toMatchObject({ state: 'clear', phone_verified_at: null, step_up_required: true, step_up_cleared_by: null });
+    const risk = module.get(PersonalRiskService);
+    expect(risk.phoneVerificationAvailable()).toBe(true);
+    const item = await reviewItem(t);
+    expect(item).toMatchObject({ reason: 'signup_step_up_unverified' });
+    expect(risk.reviewClearsStepUp(item!)).toBe(false);
+    const cleared = await risk.clearReview(t, OPERATOR, 'reviewed');
+    expect(cleared).toMatchObject({ state: 'clear', phone_verified_at: null, step_up_required: true, step_up_cleared_by: null });
     expect(await module.get(PersonalRiskService).assertPersonalSendAllowed(t, { ip_country: 'US', now: new Date() })).toEqual({ ok: false, reason: 'phone_verification_required', location: 'inside' });
-  });
-
-  it('operator abuse reports: listed per Personal account, decided with a reason; unknown report 404, bad outcome 400', async () => {
-    const p = await startedAndVerified({});
-    await complete(p.signup_id);
-    const row = await db.personalSignupRequest.findUnique({ where: { id: p.signup_id } });
-    const auth = await op();
-    const listed = await http().get(`/platform/tenants/${row!.tenant_id}/personal/reports`).set('Authorization', auth);
-    expect(listed.status).toBe(200);
-    expect(listed.body.items).toEqual([
-      expect.objectContaining({ id: REPORT.id, envelope_id: REPORT.envelope_id, reporter_domain: 'gmail.com', weight: 1, outcome: 'OPEN', created_at: '2026-10-21T00:00:00.000Z' }),
-    ]);
-    expect(listed.body.items[0]).not.toHaveProperty('signer_id');
-    expect(reportsStub.listForTenant).toHaveBeenCalledWith(row!.tenant_id);
-    const notPersonal = await http().get(`/platform/tenants/${uuidv7()}/personal/reports`).set('Authorization', auth);
-    expect(notPersonal.status).toBe(404);
-
-    const bad = await http().post(`/platform/personal-reports/${REPORT.id}/decide`).set('Authorization', auth).send({ outcome: 'OPEN', reason: 'x' });
-    expect(bad.status).toBe(400);
-    const unknown = await http().post(`/platform/personal-reports/${uuidv7()}/decide`).set('Authorization', auth).send({ outcome: 'DISMISSED', reason: 'duplicate' });
-    expect(unknown.status).toBe(404);
-    const decided = await http().post(`/platform/personal-reports/${REPORT.id}/decide`).set('Authorization', auth).send({ outcome: 'FALSE_REPORT', reason: 'sender verified' });
-    expect(decided.status).toBe(200);
-    expect(decided.body).toMatchObject({ id: REPORT.id, outcome: 'FALSE_REPORT', outcome_reason: 'sender verified', decided_at: '2026-10-21T01:00:00.000Z' });
-    expect(reportsStub.decide).toHaveBeenLastCalledWith({ report_id: REPORT.id, outcome: 'FALSE_REPORT', actor: expect.any(String), reason: 'sender verified' });
-
-    // M-A7 §5.2 — the queue across every sender names each report's sender kind.
-    queueTenant.id = row!.tenant_id!;
-    const queue = await http().get('/platform/sign-abuse-reports?outcome=OPEN').set('Authorization', auth);
-    expect(queue.status).toBe(200);
-    expect(reportsStub.listQueue).toHaveBeenLastCalledWith({ outcome: 'OPEN', limit: 200 });
-    expect(queue.body.items[0]).toMatchObject({ id: REPORT.id, tenant_id: row!.tenant_id, sender_kind: 'PERSONAL', outcome: 'OPEN' });
-    expect(queue.body.items[0]).not.toHaveProperty('signer_id');
-    expect(queue.body.items[1]).toMatchObject({ sender_kind: null, sender_name: null });
-    expect((await http().get('/platform/sign-abuse-reports?outcome=MAYBE').set('Authorization', auth)).status).toBe(400);
   });
 
   it('step-up with SMS (log adapter): phone code verified → next terms → complete not held, phone assurance recorded', async () => {
@@ -637,20 +526,19 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('platform-admin �
       ).rows[0].n,
     );
 
-  it('invite mode: code required, bound to the email, single use, 7-day expiry; pilot cap enforced at issue, start and complete', async () => {
+  // The invite route's own refusals (personal_email_required, personal_pilot_full at issue) are pinned in
+  // platform-admin (platform-personal.integration.spec); the cap at start and complete is pinned here.
+  it('invite mode: code required, bound to the email, single use, 7-day expiry; pilot cap enforced at start and complete', async () => {
     process.env['SIGN_PERSONAL_SIGNUP_MODE'] = 'invite';
-    const auth = await op();
     const p = person();
     expect(reason(await start(p))).toBe('invite_required');
-    const issued = await http().post('/platform/personal-invites').set('Authorization', auth).send({ email: p.email });
-    expect(issued.status).toBe(201);
-    expect(issued.body).toEqual({ code: expect.stringMatching(/^[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}$/), email: p.email, expires_at: expect.any(String) });
-    expect(reason(await http().post('/platform/personal-invites').set('Authorization', auth).send({ email: 'pat@acme-corp.example' }))).toBe('personal_email_required');
+    const issued = { body: await issueInvite(p.email) };
+    expect(issued.body).toMatchObject({ code: expect.stringMatching(/^[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}$/), email: p.email, expires_at: expect.any(Date) });
     expect(reason(await start({ ...person(), invite_code: issued.body.code }))).toBe('invite_invalid');
 
     // An expired invite is refused.
     const old = person();
-    const oldInvite = await http().post('/platform/personal-invites').set('Authorization', auth).send({ email: old.email });
+    const oldInvite = { body: await issueInvite(old.email) };
     await db.personalSignupInvite.updateMany({ where: { email: old.email as string }, data: { expires_at: new Date(Date.now() - 1000) } });
     expect(reason(await start({ ...old, invite_code: oldInvite.body.code }))).toBe('invite_invalid');
 
@@ -662,51 +550,24 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('platform-admin �
     const active = await openPersonalTenants();
     process.env['SIGN_PERSONAL_PILOT_CAP'] = String(active);
     expect(reason(await complete(s.body.signup_id))).toBe('personal_pilot_full');
-    expect(reason(await http().post('/platform/personal-invites').set('Authorization', auth).send({ email: person().email }))).toBe('personal_pilot_full');
     process.env['SIGN_PERSONAL_PILOT_CAP'] = String(active + 1);
     expect((await complete(s.body.signup_id)).body.status).toBe('PROVISIONED');
     expect((await db.personalSignupInvite.findFirst({ where: { email: p.email as string } }))?.used_at).not.toBeNull();
-    // Now full again for the next person.
+    // Now full again for the next person: a start with a fresh invite is refused.
     const q = person();
-    const qi = await http().post('/platform/personal-invites').set('Authorization', auth).send({ email: q.email });
-    expect(reason(qi)).toBe('personal_pilot_full');
-  });
-
-  // ── operator actions ─────────────────────────────────────────────────────────
-
-  it('operator: restrict / reinstate / close are audited; a non-personal tenant is 404; tenant tokens are refused', async () => {
-    const p = await startedAndVerified();
-    await complete(p.signup_id);
-    const t = (await db.personalSignupRequest.findUnique({ where: { id: p.signup_id } }))!.tenant_id!;
-    const auth = await op();
-    const post = (action: string, body: Record<string, unknown>) => http().post(`/platform/tenants/${t}/personal/${action}`).set('Authorization', auth).send(body);
-    expect((await post('restrict', { reason: 'reports confirmed' })).body).toMatchObject({ state: 'restricted', restricted_until: null });
-    expect((await post('restrict', { reason: 'x', until: '2020-01-01T00:00:00Z' })).status).toBe(400);
-    expect((await post('reinstate', { reason: 'appeal upheld' })).body).toMatchObject({ state: 'clear' });
-    expect((await post('reinstate', { reason: 'again' })).status).toBe(400);
-    expect((await post('restrict', {})).status).toBe(400);
-    expect((await post('close', { reason: 'fraud' })).body).toMatchObject({ state: 'closed' });
-    for (const ev of ['restricted', 'reinstated', 'closed']) {
-      expect(await db.identityAuditEvent.count({ where: { tenant_id: t, event_type: `identity.personal.risk.${ev}`, actor_id: OPERATOR } })).toBe(1);
-    }
-    const business = uuidv7();
-    await db.tenant.create({ data: { id: business, name: `Biz ${business}` } });
-    expect((await http().post(`/platform/tenants/${business}/personal/close`).set('Authorization', auth).send({ reason: 'x' })).status).toBe(404);
-    const tenantToken = await jwt(['platform:tenant:lifecycle:manage'], 'recruiter');
-    expect((await http().get('/platform/personal-review').set('Authorization', `Bearer ${tenantToken}`)).status).toBe(403);
+    const qi = await issueInvite(q.email);
+    expect(reason(await start({ ...q, invite_code: qi.code }))).toBe('personal_pilot_full');
   });
 
   it('pilot cap is serialized: two concurrent completes at cap-1 → exactly one provisions', async () => {
     process.env['SIGN_PERSONAL_SIGNUP_MODE'] = 'invite';
-    const auth = await op();
     const active = await openPersonalTenants();
     process.env['SIGN_PERSONAL_PILOT_CAP'] = String(active + 1);
     const ids: string[] = [];
     for (let i = 0; i < 2; i += 1) {
       const p = person();
-      const inv = await http().post('/platform/personal-invites').set('Authorization', auth).send({ email: p.email });
-      expect(inv.status).toBe(201);
-      const s = await start({ ...p, invite_code: inv.body.code });
+      const inv = await issueInvite(p.email);
+      const s = await start({ ...p, invite_code: inv.code });
       expect(s.status).toBe(202);
       await http().post('/v1/signup/sign/personal/verify-email').send({ signup_id: s.body.signup_id, code: codeFrom(p.email as string) });
       ids.push(s.body.signup_id);

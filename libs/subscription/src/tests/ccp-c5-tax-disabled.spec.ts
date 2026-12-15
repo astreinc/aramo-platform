@@ -64,8 +64,9 @@ function sources(root: string): string[] {
   return out;
 }
 
-// The roots that hold billing code: the subscription lib and the two services that serve billing.
-const BILLING_ROOTS = ['libs/subscription/src/lib', 'apps/sign-service/src/app', 'apps/platform-admin/src/app'].map((r) => resolve(REPO, r));
+// The roots that hold billing code: the subscription lib and the two services that serve billing, plus the
+// Sign signup (it writes the billing region; org-service since D-7(b) D-5, formerly under platform-admin).
+const BILLING_ROOTS = ['libs/subscription/src/lib', 'apps/sign-service/src/app', 'apps/platform-admin/src/app', 'apps/org-service/src/app/signup'].map((r) => resolve(REPO, r));
 
 describe('CCP-C5 the tax state', () => {
   const env = { ...process.env };
@@ -166,7 +167,7 @@ describe('CCP-C5 the no-tax-call guard — source scan', () => {
     // (Sign Signup A1 §2.2), an identity column. It never reaches the billing-profile port or the
     // provider (C5-G-6 and C5-G-4 prove that).
     const ALLOWED: Record<string, string[]> = {
-      'apps/platform-admin/src/app/signup/sign-signup.service.ts': ['tax_id: o.tax_id,'],
+      'apps/org-service/src/app/signup/sign-signup.service.ts': ['tax_id: o.tax_id,'],
     };
     const offenders: string[] = [];
     for (const f of BILLING_ROOTS.flatMap(sources)) {

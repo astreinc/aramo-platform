@@ -15,8 +15,6 @@ import { SubscriptionModule } from '@aramo/subscription';
 
 import { CognitoAdminService } from './cognito/cognito-admin.service.js';
 import { BillingSyncWorker } from './billing-sync-worker.service.js';
-import { PersonalLapseSweeper } from './personal-lapse-sweeper.service.js';
-import { PersonalSignupAttemptPurgeSweeper } from './personal-signup-attempt-purge-sweeper.service.js';
 import { PlatformCommercialAuditController } from './platform-commercial-audit.controller.js';
 import { PlatformCommercialChangeRequestController } from './platform-commercial-change-request.controller.js';
 // CCP-A6 — the transactional apply route (same base path; a separate controller).
@@ -144,12 +142,8 @@ import { UsageRollupWorker } from './usage-rollup-worker.service.js';
     PolicyStore,
     TenantPolicyProvisioningService,
     // Domain-Enforcement P3 — the opt-in expiry sweep (DOMAIN_CLAIM_SWEEP_ENABLED=1) moved to org-service (D-7(b)).
-    // Sign Personal (Free) Launch v1.1 — opt-in unbound lapse (SIGN_PERSONAL_LAPSE_SWEEP_ENABLED=1).
-    PersonalLapseSweeper,
-    // PO / Lead 2026-10-22 — Personal signup-attempt cleanup: abandoned attempts 3 days
-    // after expiry, refused attempts after 180 days (ON by default;
-    // SIGN_PERSONAL_SIGNUP_PURGE_ENABLED=0 switches it off).
-    PersonalSignupAttemptPurgeSweeper,
+    // The Personal unbound-lapse and signup-attempt cleanup sweeps moved to org-service with the signup flow
+    // (D-7(b) D-5 (a)): they write the signup tables, so they run in their owner.
     // CCP-D1 — opt-in usage roll-up worker (CCP_USAGE_ROLLUP_ENABLED=1; off by default).
     UsageRollupWorker,
     // CCP-D3 — opt-in operational alert scanner (CCP_ALERTS_ENABLED=1; off by default).
@@ -161,8 +155,5 @@ import { UsageRollupWorker } from './usage-rollup-worker.service.js';
     // (PLATFORM) RTR default. platform-admin no longer touches the documents store.
     { provide: APP_FILTER, useClass: AramoExceptionFilter },
   ],
-  // Aramo Sign launch — the public signup module reuses the provisioning saga
-  // and the identity store this module wires.
-  exports: [PlatformInvitationService, IdentityCoreModule, SubscriptionModule],
 })
 export class PlatformModule {}

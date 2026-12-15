@@ -79,7 +79,7 @@ export function openBaseSubscription(tenant_id: string, product_key: ProductKey)
 /**
  * CCP-A6 (Conversion Rule C-21) — the entitlement capabilities a governed subscription of each
  * registered product carries, granted in the same transaction as the subscription write. Sign:
- * the Business Sign capability bundle (`apps/platform-admin/src/app/signup/sign-signup.service.ts:59`
+ * the Business Sign capability bundle (`apps/org-service/src/app/signup/sign-signup.service.ts`
  * SIGN_CAPABILITIES = ['core', 'sign']). An ENTITLEMENT_GRANT for a product may grant only a
  * subset of this bundle.
  */

@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { SignServiceSignupSmsSender, signupSmsSenderFromEnv } from '../app/signup/sign-service-signup-sms.js';
 
-// PHONE-AT-SIGNUP-1 (LOCKED 31706c5d) B1 / P-1 option 1 — platform-admin's client of sign-service's
+// PHONE-AT-SIGNUP-1 (LOCKED 31706c5d) B1 / P-1 option 1 — signup's (org-service since D-7(b) D-5) client of sign-service's
 // internal signup-SMS route: signed (aramo-sign-s2s-v1, SIGN_SIGNUP_SMS_SECRET), the body bound by
 // body_sha256, fail closed. Bound only while SIGN_SIGNUP_PHONE_VERIFY=1 (A8).
 

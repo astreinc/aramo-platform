@@ -141,6 +141,14 @@ export {
 
 // Enterprise Search GS-2 P1 — the ONE canonical pgvector-capable PG17 test-container image.
 export { ARAMO_POSTGRES_TEST_IMAGE } from './lib/testing/postgres-test-image.js';
+// D-7(b) (LOCKED) D-5 (a) — the ONE schema + role seed of the Sign signup integration specs (org-service's Business
+// and Personal signup specs, platform-admin's Personal console spec).
+export {
+  applySignupTestSchema,
+  SIGNUP_TEST_TENANT_OWNER_ROLE_ID,
+  SIGNUP_TEST_TENANT_ADMIN_ROLE_ID,
+  type SignupTestSchemaRunner,
+} from './lib/testing/signup-schema.js';
 
 // Lane 7 / L7-D — the ONE canonical commercial arithmetic (spread/margin/markup).
 export { deriveCommercialMetrics } from './lib/commercial/commercial-metrics.js';

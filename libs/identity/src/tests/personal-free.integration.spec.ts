@@ -14,6 +14,9 @@ import {
 import { PrismaService } from '../lib/prisma/prisma.service.js';
 import { PersonalRiskService } from '../lib/personal/personal-risk.service.js';
 import { PersonalSignupRepository } from '../lib/personal/personal-signup.repository.js';
+import { IdentitySchemaPersonalSignupRiskState } from '../lib/personal/personal-signup.ports.js';
+import { inProcessPersonalSignupSignInLinks } from '../lib/personal/in-process-signup-sign-in-links.testing.js';
+import { IdentityRepository } from '../lib/identity.repository.js';
 import { IdentityProviderPolicyService } from '../lib/identity-provider-policy.service.js';
 
 // Aramo-Sign-Personal-Free-Launch-Directive-v1_1 (LOCKED) — the identity-side
@@ -48,7 +51,9 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign Personal (Fr
     }
     risk = new PersonalRiskService(prisma, new LogSmsAdapter());
     riskNoSms = new PersonalRiskService(prisma, new DisabledSmsAdapter());
-    signups = new PersonalSignupRepository(prisma);
+    // D-7(b) D-5 — the store's two ports: auth-service's link count (in-process here, the same repository
+    // method auth-service's link store calls) and the interim identity-schema risk state (S4b).
+    signups = new PersonalSignupRepository(prisma, inProcessPersonalSignupSignInLinks(new IdentityRepository(prisma)), new IdentitySchemaPersonalSignupRiskState(prisma));
   }, 180_000);
 
   afterAll(async () => {

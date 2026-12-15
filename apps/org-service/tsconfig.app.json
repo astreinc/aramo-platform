@@ -19,6 +19,8 @@
       "@aramo/mailer": ["../../dist/libs/mailer/src/index.d.ts"],
       "@aramo/metering": ["../../dist/libs/metering/src/index.d.ts"],
       "@aramo/auth-connections": ["../../dist/libs/auth-connections/src/index.d.ts"],
+      "@aramo/documents-contracts": ["../../dist/libs/documents-contracts/src/index.d.ts"],
+      "@aramo/sign-fields": ["../../dist/libs/sign-fields/src/index.d.ts"],
       "@aramo/org-connections": ["../../dist/libs/org-connections/src/index.d.ts"],
       "@aramo/org-connections-store": ["../../dist/libs/org-connections-store/src/index.d.ts"],
       "@aramo/subscription": ["../../dist/libs/subscription/src/index.d.ts"],

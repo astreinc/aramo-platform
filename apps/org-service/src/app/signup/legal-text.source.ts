@@ -9,7 +9,7 @@ import type { LegalDocumentVersion } from '@aramo/subscription';
 // legal document, for the native terms screen. The texts are the repo files the
 // registry pins (LegalDocumentVersion.path, e.g. doc/legal/aramo/privacy-notice.md),
 // resolved from the process working directory: the repository root in development
-// and tests, /app in the image (apps/platform-admin/Dockerfile copies doc/legal
+// and tests, /app in the image (apps/org-service/Dockerfile copies doc/legal
 // there). A text is served only when its bytes hash to the registry's sha256; a
 // missing or changed file is never served (logged by reason code only).
 

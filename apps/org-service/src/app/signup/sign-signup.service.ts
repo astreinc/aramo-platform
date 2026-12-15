@@ -122,7 +122,7 @@ function esc(v: string): string {
 }
 
 // Sign Unified Product S-2 — the one Sign base URL (same resolution as libs/sign signBaseUrl,
-// kept inline here; platform-admin does import @aramo/sign for other uses).
+// kept inline here: org-service imports no Sign-owned lib).
 function consoleBase(): string {
   for (const key of ['ARAMO_SIGN_BASE_URL', 'SIGN_WEB_BASE_URL', 'SIGN_SENDER_WEB_BASE_URL']) {
     const v = process.env[key]?.trim();
@@ -191,7 +191,7 @@ export class SignSignupService {
     private readonly domainClaims: DomainClaimService,
     @Optional() @Inject(LEGAL_DOCUMENT_REGISTRY) legal?: readonly LegalDocumentVersion[],
     // India Billing Regions + Razorpay (directive v1.0 §2, §4.9) — the billing region store
-    // (SubscriptionModule, via PlatformModule). Unbound: US only.
+    // (SubscriptionModule). Unbound: US only.
     @Optional() private readonly billingRegions?: BillingRegionService,
     // SUBDOMAIN-1 (LOCKED) S-4 — the organization's Aramo address (suggestion + live check).
     @Optional() private readonly subdomains?: TenantSubdomainService,
