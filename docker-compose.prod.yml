@@ -1004,18 +1004,6 @@ services:
       # PLATFORM-UX-1 B-1c — email domains allowed for platform-admin invites
       # (comma list). Unset ⇒ the code default `aramo.ai`.
       - PLATFORM_ADMIN_EMAIL_DOMAINS
-      # Aramo Sign launch — public self-service signup (/v1/signup/sign/* via the
-      # sign.aramo.ai block). Dark unless SIGN_PUBLIC_SIGNUP_ENABLED=1 (separately
-      # authorized). The verification email goes through the shared mailer (SES,
-      # same as api); links point at the Sign console origin.
-      # A1: signup terms come from the versioned legal registry in code (nothing
-      # approved yet ⇒ no terms are offered); there is no env override.
-      - SIGN_PUBLIC_SIGNUP_ENABLED
-      # Sign Signup Amendment A1 §2.3 — address autocomplete on the organization-
-      # details step (Geoapify, proxied server-side; the key never reaches the
-      # browser). Unset ⇒ manual address entry only.
-      - SIGN_ADDRESS_PROVIDER
-      - SIGN_ADDRESS_PROVIDER_KEY
       - ARAMO_SIGN_BASE_URL
       # Aramo-Sign-Mobile-Amendment-M-A7 §3 — the privacy team's queue (same values as sign-service).
       # D-7(b) S3b (D-8): the records and PRIVACY_REQUEST_EMAIL_KEY are org-service's (ORG_S2S_KEY_PLATFORM).
@@ -1032,30 +1020,6 @@ services:
       # CCP-D1 — opt-in usage roll-up worker (unset ⇒ off; roll-ups are derived).
       - CCP_USAGE_ROLLUP_ENABLED
       - CCP_USAGE_ROLLUP_INTERVAL_MS
-      # Sign Personal (Free) Launch v1.1 (LOCKED) — public Personal signup + operator
-      # review. Dark unless SIGN_PERSONAL_SIGNUP_MODE is invite|open (ships off).
-      # GeoLite2 databases are files on the box, kept current by MaxMind's updater
-      # (deploy/geoip/docker-compose.geoip.yml, a separate compose project). The network country is a risk signal only
-      # (Architect ruling 2026-10-21): unset / missing / unreadable ⇒ UNKNOWN ⇒ risk
-      # points, never a refusal by itself. SMS unset ⇒ disabled (step-up signups go
-      # to review). Turnstile secret unset ⇒ every signup is refused.
-      # SIGN_TURNSTILE_MODE (test-only) is deliberately NOT passed.
-      - SIGN_PERSONAL_SIGNUP_MODE
-      - SIGN_PERSONAL_PILOT_CAP
-      - SIGN_PERSONAL_ALLOWED_COUNTRIES
-      - SIGN_PERSONAL_RISK_CONFIG
-      # The GeoLite2 files live on the box in /opt/aramo/geoip (mounted read-only below).
-      - SIGN_GEOIP_DB_PATH=${SIGN_GEOIP_DB_PATH:-/geoip/GeoLite2-Country.mmdb}
-      - SIGN_GEOIP_ASN_DB_PATH=${SIGN_GEOIP_ASN_DB_PATH:-/geoip/GeoLite2-ASN.mmdb}
-      - SIGN_SMS_PROVIDER
-      # PHONE-AT-SIGNUP-1 (LOCKED) A8 — every new account verifies a mobile number at signup when
-      # SMS can reach it. DARK unless exactly `1`; switch on only with the 10DLC campaign, the
-      # number and the legal texts live (PO authorization). The codes go through sign-service
-      # (B1): SIGN_SERVICE_URL (compose-internal) + SIGN_SIGNUP_SMS_SECRET (the same value as
-      # sign-service's).
-      - SIGN_SIGNUP_PHONE_VERIFY
-      - SIGN_SERVICE_URL=${SIGN_SERVICE_URL:-http://sign-service:3003}
-      - SIGN_SIGNUP_SMS_SECRET
       # Documents Amendment A3 (LOCKED) A3-5 — the privacy inspector's ATS document legal holds come
       # only from the ATS privacy read API (ATS_SERVICE_URL, compose-internal), signed
       # aramo-ats-privacy-s2s-v1 with ATS_PRIVACY_S2S_SIGNING_SECRET (same value as ats-service's).
@@ -1068,25 +1032,11 @@ services:
       # (same value as org-service's). REQUIRED — platform-admin refuses to start without it.
       - ORG_SERVICE_URL=${ORG_SERVICE_URL:-http://org-service:3005}
       - ORG_S2S_KEY_PLATFORM
-      - SIGN_TURNSTILE_SECRET
-      # Aramo-Sign-Mobile-Amendment-M-A11 §2.1 — the Android app's Play Integrity check
-      # (replaces Turnstile for client=android). CERT_SHA256 (Play app-signing cert) and
-      # CREDENTIALS_B64 (service-account JSON, base64) unset ⇒ every Android signup is
-      # refused. No value accepts an unverified token.
-      - SIGN_PLAY_INTEGRITY_PACKAGE
-      - SIGN_PLAY_INTEGRITY_CERT_SHA256
-      - SIGN_PLAY_INTEGRITY_CREDENTIALS_B64
-      - SIGN_PLAY_INTEGRITY_MAX_AGE_SECONDS
-      # Aramo Sign Apple Platform Go-Live R-9 — the iPhone app's App Attest check (client=ios).
-      # APP_ID = <TEAMID>.ai.aramo.sign; unset ⇒ every iOS signup is refused (fail closed).
-      # ALLOW_DEVELOP=1 also accepts development-environment attestations (never in production).
-      - SIGN_APP_ATTEST_APP_ID
-      - SIGN_APP_ATTEST_ALLOW_DEVELOP
-      - SIGN_PERSONAL_LAPSE_SWEEP_ENABLED
-      - SIGN_PERSONAL_LAPSE_SWEEP_INTERVAL_MS
-      # Signup-attempt cleanup (abandoned: 3 days after expiry; refused: 180 days) — ON unless set to 0.
-      - SIGN_PERSONAL_SIGNUP_PURGE_ENABLED
-      - SIGN_PERSONAL_SIGNUP_PURGE_INTERVAL_MS
+      # D-7(b) (LOCKED) D-5 (a) — the public Sign signup (Business + Personal), its sweeps and their env moved to
+      # org-service. The operator's Personal console (review queue, invites) still reads the pilot cap and
+      # whether SMS is configured, so these two stay here as well (same values as org-service's).
+      - SIGN_PERSONAL_PILOT_CAP
+      - SIGN_SMS_PROVIDER
       # Aramo Sign Mobile M-A12 A1-3 — the store price reconciliation report reads the Play base-plan
       # prices (same values as sign-service; unset ⇒ Play prices reported unavailable).
       - SIGN_STORE_BILLING_ENABLED
@@ -1117,11 +1067,6 @@ services:
       - RAZORPAY_WEBHOOK_SECRET
       - RAZORPAY_API_BASE
       - SIGN_RAZORPAY_BILLING_ENABLED
-    # Sign Personal (Free) — offline MaxMind GeoLite2 databases, read-only (written by
-    # deploy/geoip/docker-compose.geoip.yml; a replaced file is picked up without a restart). A
-    # missing directory / file ⇒ network country UNKNOWN ⇒ a risk signal, not a refusal.
-    volumes:
-      - /opt/aramo/geoip:/geoip:ro
     depends_on:
       postgres:
         condition: service_healthy
@@ -1199,6 +1144,65 @@ services:
       - ORG_MICROSOFT_ENABLED
       - ORG_MICROSOFT_CLIENT_ID
       - ORG_MICROSOFT_PUBLIC_BASE_URL=${ORG_MICROSOFT_PUBLIC_BASE_URL:-https://sign.aramo.ai}
+      # Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED D-5 (a) — the public Sign signup moved here
+      # from platform-admin (it creates the tenants and users org-service owns), with the same env values.
+      # Aramo Sign launch — public self-service BUSINESS signup (/v1/signup/sign/* via the sign.aramo.ai
+      # block; nginx → org-service). Dark unless SIGN_PUBLIC_SIGNUP_ENABLED=1 (separately authorized). The
+      # verification email goes through the shared mailer (MAILER_PROVIDER / SES_FROM_ADDRESS above); links
+      # point at the Sign console origin (ARAMO_SIGN_BASE_URL above). A1: signup terms come from the versioned
+      # legal registry in code; there is no env override.
+      - SIGN_PUBLIC_SIGNUP_ENABLED
+      # Sign Signup Amendment A1 §2.3 — address autocomplete on the organization-details step (Geoapify,
+      # proxied server-side; the key never reaches the browser). Unset ⇒ manual address entry only.
+      - SIGN_ADDRESS_PROVIDER
+      - SIGN_ADDRESS_PROVIDER_KEY
+      # Sign Personal (Free) Launch v1.1 (LOCKED) — public Personal signup. Dark unless
+      # SIGN_PERSONAL_SIGNUP_MODE is invite|open (ships off). GeoLite2 databases are files on the box, kept
+      # current by MaxMind's updater (deploy/geoip/docker-compose.geoip.yml, a separate compose project). The
+      # network country is a risk signal only (Architect ruling 2026-10-21): unset / missing / unreadable ⇒
+      # UNKNOWN ⇒ risk points, never a refusal by itself. SMS unset ⇒ disabled (step-up signups go to review).
+      # Turnstile secret unset ⇒ every signup is refused. SIGN_TURNSTILE_MODE (test-only) is deliberately NOT
+      # passed.
+      - SIGN_PERSONAL_SIGNUP_MODE
+      - SIGN_PERSONAL_PILOT_CAP
+      - SIGN_PERSONAL_ALLOWED_COUNTRIES
+      - SIGN_PERSONAL_RISK_CONFIG
+      # The GeoLite2 files live on the box in /opt/aramo/geoip (mounted read-only below).
+      - SIGN_GEOIP_DB_PATH=${SIGN_GEOIP_DB_PATH:-/geoip/GeoLite2-Country.mmdb}
+      - SIGN_GEOIP_ASN_DB_PATH=${SIGN_GEOIP_ASN_DB_PATH:-/geoip/GeoLite2-ASN.mmdb}
+      - SIGN_SMS_PROVIDER
+      # PHONE-AT-SIGNUP-1 (LOCKED) A8 — every new account verifies a mobile number at signup when SMS can reach
+      # it. DARK unless exactly `1`; switch on only with the 10DLC campaign, the number and the legal texts live
+      # (PO authorization). The codes go through sign-service (B1): SIGN_SERVICE_URL (compose-internal) +
+      # SIGN_SIGNUP_SMS_SECRET (the same value as sign-service's).
+      - SIGN_SIGNUP_PHONE_VERIFY
+      - SIGN_SERVICE_URL=${SIGN_SERVICE_URL:-http://sign-service:3003}
+      - SIGN_SIGNUP_SMS_SECRET
+      - SIGN_TURNSTILE_SECRET
+      # Aramo-Sign-Mobile-Amendment-M-A11 §2.1 — the Android app's Play Integrity check (replaces Turnstile for
+      # client=android). CERT_SHA256 (Play app-signing cert) and CREDENTIALS_B64 (service-account JSON, base64)
+      # unset ⇒ every Android signup is refused. No value accepts an unverified token.
+      - SIGN_PLAY_INTEGRITY_PACKAGE
+      - SIGN_PLAY_INTEGRITY_CERT_SHA256
+      - SIGN_PLAY_INTEGRITY_CREDENTIALS_B64
+      - SIGN_PLAY_INTEGRITY_MAX_AGE_SECONDS
+      # Aramo Sign Apple Platform Go-Live R-9 — the iPhone app's App Attest check (client=ios).
+      # APP_ID = <TEAMID>.ai.aramo.sign; unset ⇒ every iOS signup is refused (fail closed).
+      # ALLOW_DEVELOP=1 also accepts development-environment attestations (never in production).
+      - SIGN_APP_ATTEST_APP_ID
+      - SIGN_APP_ATTEST_ALLOW_DEVELOP
+      # The Personal sweeps: the opt-in unbound lapse, and the signup-attempt cleanup (abandoned: 3 days after
+      # expiry; refused: 180 days) — ON unless set to 0.
+      - SIGN_PERSONAL_LAPSE_SWEEP_ENABLED
+      - SIGN_PERSONAL_LAPSE_SWEEP_INTERVAL_MS
+      - SIGN_PERSONAL_SIGNUP_PURGE_ENABLED
+      - SIGN_PERSONAL_SIGNUP_PURGE_INTERVAL_MS
+    # Sign Personal (Free) — offline MaxMind GeoLite2 databases, read-only (written by
+    # deploy/geoip/docker-compose.geoip.yml; a replaced file is picked up without a restart). A
+    # missing directory / file ⇒ network country UNKNOWN ⇒ a risk signal, not a refusal.
+    # D-7(b) D-5 (a) — moved from platform-admin with the signup.
+    volumes:
+      - /opt/aramo/geoip:/geoip:ro
     depends_on:
       postgres:
         condition: service_healthy

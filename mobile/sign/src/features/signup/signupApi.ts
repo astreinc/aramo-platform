@@ -1,4 +1,4 @@
-// Native Personal signup transport (M-A11 §2, §4): the session-less platform-admin routes
+// Native Personal signup transport (M-A11 §2, §4): the session-less org-service (formerly platform-admin) routes
 // under /v1/signup/sign/personal/*, reached through the Sign host like the rest of the app.
 // Unauthenticated, like auth/nativeAuthApi.ts: no Authorization header, no consumer header
 // and no cookies (execute() always sends credentials: 'omit'). Every route answers 404

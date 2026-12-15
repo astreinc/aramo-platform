@@ -8,6 +8,25 @@ info:
     unchanged from openapi/ats.yaml when the routes moved from ats-service to org-service.
     The remaining organization routes are listed in ci/config/api-surface-manifest.json
     transitionalUndocumented, exactly as before the move.
+
+    Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED D-5 (a): the public Sign signup
+    (`/v1/signup/sign/*`, tags Sign Self-Service Signup and Sign Personal Signup) moved here unchanged from
+    openapi/platform.yaml when the routes moved from platform-admin to org-service.
+tags:
+  - name: Sign Self-Service Signup
+    description: |
+      Aramo Sign launch — the PUBLIC (session-less) BUSINESS signup, served on
+      sign.aramo.ai under `/v1/signup/sign/*`. Dark (404) unless
+      SIGN_PUBLIC_SIGNUP_ENABLED=1. `start` always answers 202 and emails a
+      24-hour link; nothing is provisioned until the link is used. `complete`
+      provisions a BUSINESS tenant with capabilities [core, esign] and an
+      owner holding the organization roles tenant_owner + tenant_admin
+      (ROLES-1 §6; sending still needs a paid subscription to open).
+  - name: Sign Personal Signup
+    description: |
+      Sign Personal (Free) Launch v1.1 (LOCKED) — the PUBLIC Personal signup on
+      sign.aramo.ai under `/v1/signup/sign/personal/*`. Dark (404) unless
+      SIGN_PERSONAL_SIGNUP_MODE is `invite` or `open` (ships `off`).
 paths:
   # ── IC-1 PR-1 — D-AUTHZ-PLATFORM-INVITE-1 Amendment A1 §5 (one User, one tenant) ──
   # Minimum truthful contract for the tenant-admin invite surface this PR
@@ -5855,6 +5874,928 @@ paths:
             application/json:
               schema:
                 $ref: 'common.yaml#/components/schemas/ErrorResponse'
+  # ── Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED D-5 (a) — the public Sign signup ──
+  # (Business /v1/signup/sign/*, Personal /v1/signup/sign/personal/*) moved here, unchanged, from
+  # openapi/platform.yaml with the routes (apps/platform-admin → apps/org-service). Session-less.
+  /v1/signup/sign/terms:
+    get:
+      operationId: getSignSignupTerms
+      tags: [Sign Self-Service Signup]
+      summary: The terms a signup must accept.
+      description: |
+        Commercial Plans Amendment A1 — the APPROVED Terms of Service version
+        and its published URL, or null while no version is approved (no
+        unapproved terms are ever presented for acceptance).
+      security: []
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [terms]
+                properties:
+                  terms:
+                    type: [object, 'null']
+                    required: [version, url]
+                    properties:
+                      version:
+                        type: string
+                      url:
+                        type: string
+                        format: uri
+        '404':
+          $ref: '#/components/responses/SignupNotFound'
+  /v1/signup/sign/start:
+    post:
+      operationId: startSignSignup
+      tags: [Sign Self-Service Signup]
+      summary: Request a verification link for a new Aramo Sign organization.
+      description: |
+        Always 202 for a well-formed request with a work address, whatever the
+        address's state (an address that already has an Aramo account receives a
+        sign-in email instead; an address whose email domain already belongs to an
+        organization on Aramo — Domain-Enforcement P3 — receives an "already uses
+        Aramo" email and no signup request is stored). Rate-limited per source IP
+        and per address.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, organization_name]
+              properties:
+                email:
+                  type: string
+                  format: email
+                  maxLength: 254
+                organization_name:
+                  type: string
+                  minLength: 2
+                  maxLength: 100
+                display_name:
+                  type: string
+                  maxLength: 100
+                accept_terms:
+                  type: boolean
+                  description: Required true when the operator has configured terms (SIGN_SIGNUP_TERMS_REF).
+      responses:
+        '202':
+          description: Accepted.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [accepted]
+                properties:
+                  accepted:
+                    type: boolean
+        '400':
+          description: '`VALIDATION_ERROR` — malformed input, a personal or disposable address (details.reason business_email_required), or terms not accepted.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/SignupNotFound'
+  /v1/signup/sign/preview:
+    post:
+      operationId: previewSignSignup
+      tags: [Sign Self-Service Signup]
+      summary: Read what a verification link would create (no state change).
+      description: |
+        Returns the confirmed email and organization name for a valid link so
+        the verify page can show them before the owner confirms. Changes nothing.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token:
+                  type: string
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [email, organization_name, display_name, status]
+                properties:
+                  email:
+                    type: string
+                  organization_name:
+                    type: string
+                  display_name:
+                    type: [string, 'null']
+                    description: The name given at start (prefills the signer's name; Sign Signup A1).
+                  status:
+                    type: string
+                    enum: [READY, PROVISIONED]
+                  suggested_subdomain:
+                    type: [string, 'null']
+                    description: >-
+                      SUBDOMAIN-1 (LOCKED) S-4 — the suggested Aramo address: the registrable name of
+                      the confirmed email's domain (`shop@manjal.co.in` → `manjal`) when it is
+                      available, else null. Never derived from the organization name.
+                  owner_phone_required:
+                    type: boolean
+                    description: >-
+                      PHONE-AT-SIGNUP-1 (LOCKED) A3 — true while SIGN_SIGNUP_PHONE_VERIFY=1: the "You" step
+                      asks for the owner's own mobile number (phone/send, phone/verify) before Review.
+                      False = the wizard is unchanged.
+        '404':
+          $ref: '#/components/responses/SignupNotFound'
+  /v1/signup/sign/phone/send:
+    post:
+      operationId: sendSignSignupOwnerPhoneCode
+      tags: [Sign Self-Service Signup]
+      summary: Record the owner's mobile number and text it a 6-digit code (PHONE-AT-SIGNUP-1 A3).
+      description: |
+        Only while SIGN_SIGNUP_PHONE_VERIFY=1 and with a live, unprovisioned verification link
+        (404 otherwise). Records the number on the signup (a different number drops an earlier
+        verification) and texts a code through Aramo's one SMS sender. `sent: false` = SMS can't
+        reach this number yet (only US numbers are texted for now): the number is recorded
+        unverified and the owner continues to Review (A5). The code expires in 10 minutes; 60
+        seconds between codes and at most 5 a day to a number. Separate from the organization's
+        optional billing phone.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, phone]
+              properties:
+                token:
+                  type: string
+                phone:
+                  type: string
+                  maxLength: 32
+                  description: The owner's own mobile number (normalized to E.164).
+      responses:
+        '200':
+          description: Sent, or recorded unverified (sent false).
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sent, phone_masked]
+                properties:
+                  sent:
+                    type: boolean
+                  phone_masked:
+                    type: string
+                  expires_in_seconds:
+                    type: integer
+                  resend_after_seconds:
+                    type: integer
+        '400':
+          description: '`VALIDATION_ERROR` — details.reason `invalid_phone` (details.field owner_phone), `personal_code_rate_limited` (60-second gap / 5 a day) or `phone_opted_out` (the number replied STOP to Aramo).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/SignupNotFound'
+        '503':
+          description: '`ESIGN_SEND_UNAVAILABLE` — details.reason `signup_sms_not_sent` or `signup_sms_unavailable` (retryable; the step is never skipped).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+  /v1/signup/sign/phone/verify:
+    post:
+      operationId: verifySignSignupOwnerPhone
+      tags: [Sign Self-Service Signup]
+      summary: Check the owner's phone code (PHONE-AT-SIGNUP-1 A3).
+      description: |
+        Only while SIGN_SIGNUP_PHONE_VERIFY=1 and with a live, unprovisioned verification link
+        (404 otherwise). A correct code (10 minutes, 5 tries) records the owner's number as
+        verified; it is the only path that does.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, code]
+              properties:
+                token:
+                  type: string
+                code:
+                  type: string
+                  pattern: '^\d{6}$'
+      responses:
+        '200':
+          description: Verified.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [verified]
+                properties:
+                  verified:
+                    type: boolean
+                    enum: [true]
+        '400':
+          $ref: '#/components/responses/PersonalCodeError'
+        '404':
+          $ref: '#/components/responses/SignupNotFound'
+  /v1/signup/sign/address/suggest:
+    post:
+      operationId: suggestSignSignupAddress
+      tags: [Sign Self-Service Signup]
+      summary: Search United States addresses for the organization-details step.
+      description: |
+        Sign Signup Amendment A1 §2.3. Proxied to the configured address provider
+        (Geoapify); the provider key never reaches the browser. Requires a live,
+        unprovisioned signup link (404 otherwise, and while signup is off). Fails
+        open: an unconfigured, slow, rate-limited or failing provider answers
+        `available: false` and the page keeps working as plain fields. Results are
+        limited to the 50 states + DC; a suggestion is not proof of an address —
+        `complete` validates everything again.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, text]
+              properties:
+                token:
+                  type: string
+                text:
+                  type: string
+                  maxLength: 200
+      responses:
+        '200':
+          description: Suggestions (possibly none).
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [available, suggestions, attribution]
+                properties:
+                  available:
+                    type: boolean
+                  suggestions:
+                    type: array
+                    maxItems: 5
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [label, address_line1, address_line2, city, state_province, postal_code]
+                      properties:
+                        label:
+                          type: string
+                        address_line1:
+                          type: string
+                        address_line2:
+                          type: [string, 'null']
+                        city:
+                          type: string
+                        state_province:
+                          type: string
+                          description: USPS code (50 states + DC).
+                        postal_code:
+                          type: string
+                          description: 5-digit ZIP or ZIP+4; empty when the provider had none.
+                  attribution:
+                    oneOf:
+                      - type: 'null'
+                      - type: object
+                        required: [label, url]
+                        properties:
+                          label:
+                            type: string
+                          url:
+                            type: string
+                            format: uri
+        '404':
+          $ref: '#/components/responses/SignupNotFound'
+  /v1/signup/sign/subdomain/check:
+    post:
+      operationId: checkSignSignupSubdomain
+      tags: [Sign Self-Service Signup]
+      summary: Is this Aramo address available for the new organization?
+      description: |
+        SUBDOMAIN-1 (LOCKED) S-4 — the live check behind "Your Aramo address". Requires
+        a live, unprovisioned signup link (404 otherwise, and while signup is off). No
+        state change; `complete` checks again.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, subdomain]
+              properties:
+                token:
+                  type: string
+                subdomain:
+                  type: string
+                  maxLength: 100
+      responses:
+        '200':
+          description: The availability (normalized address).
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [subdomain, available, reason]
+                properties:
+                  subdomain:
+                    type: string
+                  available:
+                    type: boolean
+                  reason:
+                    type: [string, 'null']
+                    enum: [too_short, too_long, invalid_characters, punycode, reserved, subdomain_taken, subdomain_held_by_domain, subdomain_already_set, subdomain_not_applicable, null]
+        '400':
+          description: '`VALIDATION_ERROR` — no subdomain in the body.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/SignupNotFound'
+  /v1/signup/sign/complete:
+    post:
+      operationId: completeSignSignup
+      tags: [Sign Self-Service Signup]
+      summary: Create the organization from a verification link.
+      description: |
+        Idempotent per link: a repeat answers the same; a concurrent repeat
+        answers PROVISIONING. A taken organization name is a 409 the owner
+        resolves by sending another organization_name with the same link.
+
+        Sign Signup Amendment A1 (LOCKED): `organization` (the legal entity, its
+        United States registered address — 50 states + DC — the billing contact,
+        and the signer's authority attestation) is required before anything is
+        created; it is not needed for an already-provisioned link. The
+        attestation is the signer's own statement, not verified authority, and
+        is never recorded as acceptance of a legal document.
+
+        PHONE-AT-SIGNUP-1 (LOCKED) A1 / A3 — while SIGN_SIGNUP_PHONE_VERIFY=1 the owner's mobile
+        number (phone/send) is required, and a number SMS can reach must be verified
+        (phone/verify) before anything is created; a number SMS can't reach is recorded
+        unverified (A5). The number is recorded on the owner's user.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token:
+                  type: string
+                organization_name:
+                  type: string
+                  minLength: 2
+                  maxLength: 100
+                organization:
+                  $ref: '#/components/schemas/SignSignupOrganization'
+                subdomain:
+                  type: string
+                  maxLength: 100
+                  description: >-
+                    SUBDOMAIN-1 (LOCKED) S-4 — the organization's Aramo address (`<subdomain>.aramo.ai`).
+                    The web page always sends it. Absent: the confirmed email domain's name when it is
+                    available, else none (the owner chooses later in Settings). Never the organization name.
+      responses:
+        '200':
+          description: Provisioned (or provisioning in a concurrent request).
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, email, organization_name, sign_in_url, sign_in]
+                properties:
+                  status:
+                    type: string
+                    enum: [PROVISIONED, PROVISIONING]
+                  email:
+                    type: string
+                  organization_name:
+                    type: string
+                  sign_in_url:
+                    type: string
+                    format: uri
+                  sign_in:
+                    type: object
+                    description: |
+                      Federated sign-in entry points for the owner (no password is
+                      issued). Each is the sign host's login with the AUTH-SIGNIN-1
+                      `idp` hint; the first permitted provider becomes the
+                      organization's sign-in provider. Apple Platform Go-Live R-2 /
+                      R-3 — `apple` signs in only when Apple shares the account's
+                      work email (a relay address never matches a Business account).
+                    required: [microsoft, google, apple]
+                    properties:
+                      microsoft:
+                        type: string
+                        format: uri
+                      google:
+                        type: string
+                        format: uri
+                      apple:
+                        type: string
+                        format: uri
+        '400':
+          description: |
+            `VALIDATION_ERROR` — an empty organization_name; details.reason
+            `organization_details_invalid` (details.field), `organization_country_not_supported`
+            (outside the 50 states + DC) or `authority_attestation_required`; SUBDOMAIN-1 —
+            details.reason `invalid_slug` / `reserved_slug` (details.field subdomain,
+            details.subdomain_reason); PHONE-AT-SIGNUP-1 — details.reason `owner_phone_required`
+            or `phone_not_verified` (details.field owner_phone).
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/SignupNotFound'
+        '409':
+          description: '`TENANT_ALREADY_EXISTS` (details.reason organization_name_taken), `EMAIL_UNAVAILABLE`, or `TENANT_DOMAIN_UNAVAILABLE` (details.reason organization_domain_taken — another organization already holds this email domain; Domain-Enforcement P3), or `TENANT_SUBDOMAIN_UNAVAILABLE` (SUBDOMAIN-1; details.reason subdomain_taken | subdomain_held_by_domain; details.field subdomain).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '500':
+          description: '`INTERNAL_ERROR` — provisioning failed; retry with the same link (details.retryable).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+  # Aramo-Sign-Personal-Free-Launch-Directive-v1_1 (LOCKED) — the PUBLIC Personal
+  # (Free) signup. Every route answers 404 unless SIGN_PERSONAL_SIGNUP_MODE is
+  # `invite` or `open` (ships `off`).
+  /v1/signup/sign/personal/terms:
+    get:
+      operationId: getPersonalSignupTerms
+      tags: [Sign Personal Signup]
+      summary: The exact APPROVED Personal documents a signup must accept.
+      description: |
+        The Personal Terms of Service, Privacy Notice and Acceptable Use Policy
+        (`sign.personal_terms_of_service`, `aramo.privacy_notice`,
+        `aramo.acceptable_use_policy`) at their APPROVED versions — ToS v2.0: once the
+        Aramo Sign Terms of Service (`sign.terms_of_service`) 2.0 is in effect it is
+        presented instead of the Personal Terms — or `documents:
+        null` while any of them is not APPROVED (then `complete` is refused with
+        `legal_documents_not_approved`). A 404 means Personal signup is off.
+      security: []
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [documents]
+                properties:
+                  documents:
+                    type: [array, 'null']
+                    items:
+                      $ref: '#/components/schemas/PersonalTermsDocument'
+        '404':
+          $ref: '#/components/responses/SignupNotFound'
+  /v1/signup/sign/personal/terms/{key}/{version}:
+    get:
+      operationId: getPersonalSignupTermsText
+      tags: [Sign Personal Signup]
+      summary: The exact text of one currently effective Personal document (native app).
+      description: |
+        Aramo-Sign-Mobile-Amendment-M-A11 §2.2 — for the native terms screen. Answers only
+        for a document that is CURRENTLY effective for Personal signup (one of the
+        documents `GET …/personal/terms` lists), with the legal registry's `sha256`; the
+        UTF-8 bytes of `text` hash to it. Anything else — an unknown key or version, a
+        superseded, upcoming or DRAFT version, or a text whose bytes do not match the
+        registry — is 404 `NOT_FOUND` with details.reason `legal_document_not_found`.
+        Also 404 while Personal signup is off.
+      security: []
+      parameters:
+        - name: key
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: version
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PersonalTermsText'
+        '404':
+          description: |
+            `NOT_FOUND` — details.reason `legal_document_not_found`, or Personal signup is off.
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+  /v1/signup/sign/personal/start:
+    post:
+      operationId: startPersonalSignup
+      tags: [Sign Personal Signup]
+      summary: Start a Personal (Free) signup and email a 6-digit code.
+      description: |
+        Validates the email class (personal only), the phone region and the
+        declared residence (US or IN; hard checks), the invite (invite mode) and
+        the robot check, rates the signup (every signal, the decision and the
+        GeoLite2 evidence — country, lookup time, database version — are stored)
+        and emails a 6-digit code
+        valid for 10 minutes. The network country (offline GeoLite2) is a risk
+        signal only, never a refusal by itself: outside the allowed countries adds
+        `ip_country_outside` risk points, and an UNKNOWN country (no database, no
+        answer or a lookup error) adds `ip_country_unknown`. An address that already has an Aramo account gets
+        the same 202 (with a signup_id that never verifies) and an "already
+        have an account" email — non-enumerating.
+
+        Aramo-Sign-Mobile-Amendment-M-A11 §2.1 — `client: "android"` (the native app)
+        replaces the robot check with a Play Integrity Standard token in
+        `integrity_token` (`robot_token` absent or null). Its `requestHash` is the
+        lowercase hex SHA-256 of the UTF-8 bytes of
+        `JSON.stringify([client, name, email, phone, residence, invite_code ?? null, hp, elapsed_ms])`
+        built from the values exactly as sent (before any normalization; the token
+        excluded). The server recomputes it from the received body, decodes the token
+        through Google and requires the request hash, the package `ai.aramo.sign`,
+        `PLAY_RECOGNIZED`, the Play app-signing certificate, `MEETS_DEVICE_INTEGRITY`
+        and a fresh timestamp. A failed check is refused (`personal_signup_refused`,
+        stored as the `robot_check_failed` risk signal); an unconfigured or unreachable
+        verifier is refused too (fail closed). For android, `elapsed_ms` must be a JSON
+        integer. Absent `client` or `client: "web"` is the browser flow, unchanged; any
+        other value is `VALIDATION_ERROR`.
+
+        Aramo Sign Apple Platform Go-Live R-9 — `client: "ios"` (the iPhone app) is
+        bound the same way with Apple App Attest: `integrity_token` is
+        `base64url(JSON {"key_id": <base64 key id>, "attestation": <base64 CBOR
+        attestation object>})`, attested with `clientDataHash` = the requestHash bytes
+        (the same canonical body hash as android; `elapsed_ms` a JSON integer). The
+        server verifies the x5c chain to the Apple App Attestation Root CA, the nonce
+        (SHA-256 of authData and clientDataHash) in the credential certificate,
+        `key_id` = SHA-256 of the credential public key and the credential id, the
+        rpIdHash of `<TEAMID>.ai.aramo.sign`, counter 0 and the production aaguid. A
+        key id is accepted once (a replay is refused). Failures and an unconfigured
+        verifier are refused as for android (`personal_signup_refused`).
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email, phone, residence]
+              properties:
+                client:
+                  type: string
+                  enum: [web, android, ios]
+                  description: Absent or `web` = the browser (Turnstile); `android` = the Android app (Play Integrity); `ios` = the iPhone app (App Attest).
+                integrity_token:
+                  type: string
+                  description: client android — the Play Integrity Standard token bound to the requestHash; client ios — base64url(JSON {key_id, attestation}) of the App Attest attestation bound to the requestHash.
+                name:
+                  type: string
+                  minLength: 2
+                  maxLength: 100
+                email:
+                  type: string
+                  format: email
+                  maxLength: 254
+                phone:
+                  type: string
+                  description: Mobile number (E.164 or a formattable number).
+                residence:
+                  type: string
+                  enum: [US, IN]
+                robot_token:
+                  type: [string, 'null']
+                  description: The Cloudflare Turnstile token (web).
+                invite_code:
+                  type: [string, 'null']
+                  description: Required in invite mode.
+                hp:
+                  type: string
+                  description: Honeypot; must be empty.
+                elapsed_ms:
+                  type: number
+                  description: Milliseconds the form was open before submitting (an integer from client android or ios).
+                identity_proof:
+                  type: string
+                  description: >-
+                    SIGNUP-PROVIDER-FIRST-1 (LOCKED) PF-2 — web only. The signed proof from a Google or
+                    Apple signup sign-in (auth.yaml `intent=signup`). It must verify and name this exact
+                    address; then no email code is sent and the response carries `next`. Every other
+                    check still runs.
+      responses:
+        '202':
+          description: Accepted (a code was emailed, or the address already has an account; with a valid identity_proof for a new account, the email is already verified).
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [signup_id]
+                properties:
+                  signup_id:
+                    type: string
+                    format: uuid
+                  next:
+                    type: string
+                    enum: [phone, terms, review]
+                    description: PF-2 — present only when a valid identity_proof verified the email (skip the email-code step); the same values as verify-email.
+        '400':
+          description: |
+            `VALIDATION_ERROR` — malformed input, or details.reason one of
+            `business_email_use_business_signup`, `personal_email_not_allowed`,
+            `personal_location_not_supported`, `invite_required`, `invite_invalid`,
+            `personal_pilot_full`, `personal_signup_refused`, `identity_proof_invalid`,
+            `identity_proof_mismatch` (SIGNUP-PROVIDER-FIRST-1).
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/SignupNotFound'
+  /v1/signup/sign/personal/resend-email:
+    post:
+      operationId: resendPersonalSignupEmailCode
+      tags: [Sign Personal Signup]
+      summary: Email a fresh code (after 60 seconds; at most 5 a day).
+      description: |
+        202; nothing is sent inside the 60-second gap or for an unknown signup. Over the daily
+        limit (5 codes) it answers 429 `code_send_limit` (UAT SUP-09) — the same for a decoy
+        signup from start (an address that already has an account), which counts its sends
+        too, so the answer never tells the two apart.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PersonalSignupRef'
+      responses:
+        '202':
+          description: Accepted.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [accepted]
+                properties:
+                  accepted:
+                    type: boolean
+        '404':
+          $ref: '#/components/responses/SignupNotFound'
+        '429':
+          description: '`INVALID_REQUEST` (`code_send_limit`): five codes were sent today.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+  /v1/signup/sign/personal/verify-email:
+    post:
+      operationId: verifyPersonalSignupEmail
+      tags: [Sign Personal Signup]
+      summary: Prove the email address with its 6-digit code.
+      description: |
+        `next` is the UI hint from the decision made at start: `terms` (allow),
+        `phone` (step-up) or `review`. A held signup (phone / review) still
+        continues to terms and complete. Without SMS a step-up opens without the
+        phone step (PERSONAL-NO-SMS-1 NS-5): `terms`.
+        PHONE-AT-SIGNUP-1 (LOCKED) A2 — while SIGN_SIGNUP_PHONE_VERIFY=1, `phone` for every
+        signup whose number SMS can reach (whatever the decision; phone/verify then answers
+        `review` for a review decision); a number SMS can't reach is recorded unverified
+        (`terms`, or `review` for a review decision). 503 `ESIGN_SEND_UNAVAILABLE`
+        (details.reason `signup_sms_unavailable`) when that can't be checked; the code stays
+        usable for a retry.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PersonalSignupCode'
+      responses:
+        '200':
+          description: Verified.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [next]
+                properties:
+                  next:
+                    type: string
+                    enum: [phone, terms, review]
+        '400':
+          $ref: '#/components/responses/PersonalCodeError'
+        '404':
+          $ref: '#/components/responses/SignupNotFound'
+  /v1/signup/sign/personal/phone/send:
+    post:
+      operationId: sendPersonalSignupPhoneCode
+      tags: [Sign Personal Signup]
+      summary: Text a 6-digit code to the signup's phone (step-up).
+      description: '`sent: false` when SMS can''t reach the signup''s number (no SMS provider configured, or — PHONE-AT-SIGNUP-1 B2 — a country Aramo does not text yet): the client continues to terms, the number stays unverified and the account opens without a phone step (PERSONAL-NO-SMS-1 NS-5; never review for lack of SMS). PHONE-AT-SIGNUP-1 B1 — while SIGN_SIGNUP_PHONE_VERIFY=1 the code goes through Aramo''s one SMS sender.'
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PersonalSignupRef'
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sent]
+                properties:
+                  sent:
+                    type: boolean
+        '400':
+          description: '`VALIDATION_ERROR` — details.reason `personal_code_rate_limited` (60-second gap / 5 a day) or (PHONE-AT-SIGNUP-1) `phone_opted_out` (the number replied STOP to Aramo).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/SignupNotFound'
+        '503':
+          description: '`ESIGN_SEND_UNAVAILABLE` — PHONE-AT-SIGNUP-1 — details.reason `signup_sms_not_sent` or `signup_sms_unavailable` (retryable; the step is never skipped).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+  /v1/signup/sign/personal/phone/verify:
+    post:
+      operationId: verifyPersonalSignupPhone
+      tags: [Sign Personal Signup]
+      summary: Verify the phone code (phone assurance).
+      description: |
+        Checks the 6-digit SMS code (10 minutes, 5 tries). A match records phone
+        verification on the signup; it is the only path that does. An account held
+        for review is never treated as phone-verified.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PersonalSignupCode'
+      responses:
+        '200':
+          description: Verified.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [next]
+                properties:
+                  next:
+                    type: string
+                    enum: [terms, review]
+                    description: PHONE-AT-SIGNUP-1 A2 — `review` for a review decision (verified first, then told about review).
+        '400':
+          $ref: '#/components/responses/PersonalCodeError'
+        '404':
+          $ref: '#/components/responses/SignupNotFound'
+  /v1/signup/sign/personal/complete:
+    post:
+      operationId: completePersonalSignup
+      tags: [Sign Personal Signup]
+      summary: Accept the APPROVED documents and create the Personal account.
+      description: |
+        Creates a PROVISIONED PERSONAL tenant ([core, sign]) and its owner with
+        `tenant_owner` only (system provisioning authority), without a Cognito
+        user or an ExternalIdentity, enrolled in the enforced provider cohort with no
+        pin (Apple Platform Go-Live R-4: Google or Apple; the owner's first federation
+        pins it). No subscription and no billing provider are created. The account
+        activates only when the owner signs in with Google or Apple for exactly the
+        verified email.
+        `held` reports a review hold or an unmet phone step-up. Idempotent.
+        PHONE-AT-SIGNUP-1 (LOCKED) A1 — while SIGN_SIGNUP_PHONE_VERIFY=1 a number SMS can reach
+        must be verified first (400 details.reason `phone_not_verified`, details.field phone);
+        the number is recorded on the owner's user (verified, or unverified when SMS can't
+        reach it).
+
+        Aramo-Sign-Mobile-Amendment-M-A11 §2.2 — the native app sends `client:
+        "android"` and one `accept[]` entry `{key, version, sha256}` per currently
+        effective Personal document: exactly those, no missing, extra, duplicate,
+        stale or mismatched entry, else `terms_not_accepted` and nothing is recorded
+        (a document that changed after the app fetched it is refused; the app refetches
+        and asks again). Each acceptance records the document key, version and hash,
+        and its origin (IP and user agent); the signup's audit event records client
+        android. The web's `{key, version}` entries are unchanged (an entry that does
+        carry `sha256` must match it). Apple Platform Go-Live W2 — `client: "ios"` is
+        bound exactly as android (the audit event records client ios).
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [signup_id, accept]
+              properties:
+                signup_id:
+                  type: string
+                  format: uuid
+                client:
+                  type: string
+                  enum: [web, android, ios]
+                  description: Absent or `web` = the browser; `android` / `ios` = the native app (sha256 binding).
+                accept:
+                  type: array
+                  items:
+                    type: object
+                    required: [key, version]
+                    properties:
+                      key:
+                        type: string
+                      version:
+                        type: string
+                      sha256:
+                        type: string
+                        pattern: '^[0-9a-f]{64}$'
+                        description: Required from client android or ios — the registry hash of the accepted text.
+      responses:
+        '200':
+          description: Provisioned (or provisioning in a concurrent request).
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, email, sign_in, held]
+                properties:
+                  status:
+                    type: string
+                    enum: [PROVISIONED, PROVISIONING]
+                  email:
+                    type: string
+                  sign_in:
+                    type: object
+                    description: |
+                      Apple Platform Go-Live R-5 — the done step's sign-in entry
+                      points: the login with the `idp` hint for Google and for Apple
+                      (Apple binds only when it shares the verified email).
+                    required: [google, apple]
+                    properties:
+                      google:
+                        type: string
+                        format: uri
+                      apple:
+                        type: string
+                        format: uri
+                  held:
+                    type: [string, 'null']
+                    enum: [review, phone_verification_required, null]
+        '400':
+          description: |
+            `VALIDATION_ERROR` — details.reason `legal_documents_not_approved`,
+            `terms_not_accepted`, `invite_invalid`, `personal_pilot_full` or
+            `personal_signup_refused`.
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/SignupNotFound'
+        '409':
+          description: '`EMAIL_UNAVAILABLE` — the address already belongs to an Aramo account.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '500':
+          description: '`INTERNAL_ERROR` — retryable (details.retryable true).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+
 components:
   securitySchemes:
     # Duplicated byte-for-byte from openapi/common.yaml per locked invariant
@@ -7233,9 +8174,123 @@ components:
         external_identities_removed: { type: integer, minimum: 0 }
         external_identity_idps_removed: { type: integer, minimum: 0 }
         pending_links_removed: { type: integer, minimum: 0 }
+    PersonalSignupCode:
+      type: object
+      required: [signup_id, code]
+      properties:
+        signup_id:
+          type: string
+          format: uuid
+        code:
+          type: string
+          pattern: '^[0-9]{6}$'
+    PersonalSignupRef:
+      type: object
+      required: [signup_id]
+      properties:
+        signup_id:
+          type: string
+          format: uuid
+    PersonalTermsDocument:
+      type: object
+      required: [key, version, url, sha256]
+      properties:
+        key:
+          type: string
+          enum: [sign.terms_of_service, sign.personal_terms_of_service, aramo.privacy_notice, aramo.acceptable_use_policy]
+        version:
+          type: string
+        url:
+          type: string
+          format: uri
+        sha256:
+          type: string
+    PersonalTermsText:
+      type: object
+      required: [key, version, sha256, effective_at, text]
+      properties:
+        key:
+          type: string
+          enum: [sign.terms_of_service, sign.personal_terms_of_service, aramo.privacy_notice, aramo.acceptable_use_policy]
+        version:
+          type: string
+        sha256:
+          type: string
+          pattern: '^[0-9a-f]{64}$'
+          description: The legal registry's SHA-256 of the text; the UTF-8 bytes of `text` hash to it.
+        effective_at:
+          type: string
+          format: date-time
+        text:
+          type: string
+          description: The approved document text (Markdown), byte-for-byte.
+    SignSignupOrganization:
+      type: object
+      description: Sign Signup Amendment A1 (LOCKED) — the organization details collected after email confirmation (United States only).
+      required: [legal_name, address_line1, city, state_province, postal_code, primary_contact_email, primary_contact_name, signer_title, authority_attested]
+      properties:
+        legal_name:
+          type: string
+          minLength: 2
+          maxLength: 200
+        address_line1:
+          type: string
+          maxLength: 200
+        address_line2:
+          type: [string, 'null']
+          maxLength: 200
+        city:
+          type: string
+          maxLength: 100
+        state_province:
+          type: string
+          description: USPS code — one of the 50 states or DC (territories and military addresses are refused).
+        postal_code:
+          type: string
+          pattern: '^\d{5}(-\d{4})?$'
+        country_code:
+          type: string
+          enum: [US]
+          description: Optional; anything other than US is refused.
+        primary_contact_email:
+          type: string
+          format: email
+        primary_contact_name:
+          type: string
+          maxLength: 100
+        signer_title:
+          type: string
+          maxLength: 100
+        primary_contact_phone:
+          type: [string, 'null']
+          description: Optional US phone; stored as E.164.
+        tax_id:
+          type: [string, 'null']
+          description: Optional EIN (12-3456789).
+        registration_number:
+          type: [string, 'null']
+          maxLength: 50
+        authority_attested:
+          type: boolean
+          description: Must be true — the signer's own attestation that they may act for the organization (not verified authority, not acceptance of terms).
   responses:
     OrgMicrosoftNotAvailable:
       description: '`ORG_MICROSOFT_NOT_AVAILABLE` (`not_available`) — ORG_MICROSOFT_ENABLED is unset on org-service.'
+      content:
+        application/json:
+          schema:
+            $ref: 'common.yaml#/components/schemas/ErrorResponse'
+    PersonalCodeError:
+      description: |
+        `VALIDATION_ERROR` — details.reason `code_invalid` (with
+        details.attempts_remaining), `code_expired` or `code_attempts_exceeded`.
+        An unknown signup answers `code_invalid`.
+      content:
+        application/json:
+          schema:
+            $ref: 'common.yaml#/components/schemas/ErrorResponse'
+    SignupNotFound:
+      description: '`NOT_FOUND` — signup is not enabled, or the link is invalid, expired, superseded or over the rate budget (one answer for all).'
       content:
         application/json:
           schema:

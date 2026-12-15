@@ -853,6 +853,47 @@ authorization.
 5. Rollback: restore the previous images of org-service and platform-admin together (the previous
    platform-admin writes in-process; move the two sweep variables back to platform-admin in compose).
 
+## ONE-TIME: D-7(b) D-5 — the Sign signup moves to org-service (same directive, decision D-5 (a))
+
+The public Sign signup (Business `/v1/signup/sign/*` and Personal `/v1/signup/sign/personal/*`) and the
+two Personal sweeps (unbound lapse, signup-attempt cleanup) move from platform-admin to org-service, the
+owner of the signup tables and of the tenants and users signup creates. The public URLs do not change:
+nginx's `location /v1/signup/sign/` now proxies to `aramo_org` (org-service:3005) instead of
+`aramo_platform_admin`. The signup store asks auth-service whether an owner holds a sign-in link through
+the EXISTING signed facts route (`aramo-auth-s2s-v1`, caller org, EXISTING key `AUTH_S2S_KEY_ORG`). The
+approved legal texts (`/app/doc/legal`) are now in the org-service image. Separate PO authorization.
+
+1. Keys: none new. Check by key name only (never print values):
+   `grep -c '^AUTH_S2S_KEY_ORG=.' .env` → 1; if `SIGN_SIGNUP_PHONE_VERIFY=1` on the box,
+   `grep -c '^SIGN_SIGNUP_SMS_SECRET=.' .env` → 1 (the SAME value sign-service has; never regenerate it).
+2. Environment (values in `.env` unchanged; compose now passes them to org-service instead of
+   platform-admin): `SIGN_PUBLIC_SIGNUP_ENABLED`, `SIGN_ADDRESS_PROVIDER`, `SIGN_ADDRESS_PROVIDER_KEY`,
+   `SIGN_PERSONAL_SIGNUP_MODE`, `SIGN_PERSONAL_ALLOWED_COUNTRIES`, `SIGN_PERSONAL_RISK_CONFIG`,
+   `SIGN_GEOIP_DB_PATH`, `SIGN_GEOIP_ASN_DB_PATH`, `SIGN_SIGNUP_PHONE_VERIFY`, `SIGN_SERVICE_URL`,
+   `SIGN_SIGNUP_SMS_SECRET`, `SIGN_TURNSTILE_SECRET`, `SIGN_PLAY_INTEGRITY_PACKAGE`,
+   `SIGN_PLAY_INTEGRITY_CERT_SHA256`, `SIGN_PLAY_INTEGRITY_CREDENTIALS_B64`,
+   `SIGN_PLAY_INTEGRITY_MAX_AGE_SECONDS`, `SIGN_APP_ATTEST_APP_ID`, `SIGN_APP_ATTEST_ALLOW_DEVELOP`,
+   `SIGN_PERSONAL_LAPSE_SWEEP_ENABLED`, `SIGN_PERSONAL_LAPSE_SWEEP_INTERVAL_MS`,
+   `SIGN_PERSONAL_SIGNUP_PURGE_ENABLED`, `SIGN_PERSONAL_SIGNUP_PURGE_INTERVAL_MS`. Passed to BOTH
+   (the operator's Personal console still reads them): `SIGN_PERSONAL_PILOT_CAP`, `SIGN_SMS_PROVIDER`.
+   The read-only GeoLite2 volume `/opt/aramo/geoip:/geoip:ro` moves from platform-admin to org-service.
+   The signup mail goes out through org-service's own AWS principal (`ORG_AWS_*`, SES from
+   `SES_FROM_ADDRESS`, already granted); no IAM change.
+3. Order: rebuild and recreate `org-service` FIRST (it must serve `/v1/signup/sign/*`, hold the env above
+   and mount `/geoip`), check it is healthy, THEN rebuild and recreate `nginx` (the new upstream). Recreate
+   `platform-admin` in the same window (it no longer serves signup and no longer runs the two sweeps). Until
+   nginx is recreated the old nginx still sends signup to the old platform-admin, which keeps working; do
+   not recreate platform-admin before nginx points at org-service, or signup answers 404 in between.
+4. Verify: `docker compose exec org-service ls /geoip` lists the two `.mmdb` files;
+   `curl -s -o /dev/null -w '%{http_code}' https://sign.aramo.ai/v1/signup/sign/personal/terms` answers the
+   same code as before the window (404 while `SIGN_PERSONAL_SIGNUP_MODE=off`, 200 when on); the
+   org-service log shows one `personal_signup_attempt_purge` line per hour (unless switched off) and the
+   platform-admin log shows none; auth-service logs no refused `aramo-auth-s2s-v1` request from caller org.
+5. Rollback: restore the previous images of org-service, platform-admin and nginx together (the previous
+   nginx proxies `/v1/signup/sign/` to platform-admin and the previous platform-admin serves it), and the
+   previous compose file (the env and the `/geoip` volume back on platform-admin). Restore nginx LAST so
+   no request reaches a platform-admin without the signup routes. Nothing in the database changes.
+
 ## ROLLBACK (if STEP 7 shows recreated services crash-looping and they won't recover)
 
 1. **Capture first:** `docker logs --tail 60 <container>` — record why it's failing.

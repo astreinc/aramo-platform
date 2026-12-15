@@ -1,5 +1,5 @@
 // M-A11 §2.1 (Lead correction 1): the Play Integrity requestHash. The fixed vectors below are
-// shared with the backend (platform-admin recomputes the same hash from the received body).
+// shared with the backend (org-service, formerly platform-admin, recomputes the same hash from the received body).
 import { platformCrypto } from '../../../auth/pkce';
 import { createHash } from 'node:crypto';
 

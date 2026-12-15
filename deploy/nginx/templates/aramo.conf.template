@@ -699,12 +699,14 @@ server {
     client_max_body_size 8k;
     proxy_pass http://aramo_sign;
   }
-  # Public entry — self-service signup (platform-admin owns the provisioning
-  # saga). Session-less; dark unless SIGN_PUBLIC_SIGNUP_ENABLED=1.
+  # Public entry — self-service signup, Business and Personal (every /v1/signup/sign/* route: terms, start,
+  # preview, complete, phone, subdomain, address, personal/*). org-service owns the provisioning saga and the
+  # signup tables (D-7(b) LOCKED D-5 (a); formerly platform-admin). Session-less; dark unless
+  # SIGN_PUBLIC_SIGNUP_ENABLED=1 / SIGN_PERSONAL_SIGNUP_MODE.
   location /v1/signup/sign/ {
     limit_req zone=sign_signup burst=10 nodelay;
     client_max_body_size 16k;
-    proxy_pass http://aramo_platform_admin;
+    proxy_pass http://aramo_org;
   }
   # Domain-Enforcement P3 (LOCKED) §4 — the NAMED EXCEPTION to "only the Sign
   # surfaces are proxied": Sign-only organizations have no tenant host, so the

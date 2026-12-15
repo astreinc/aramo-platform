@@ -222,7 +222,7 @@ cmd_up() {
   start_app home-web     npx nx serve aramo-home-web
   # Sign Unified Product S-2 — the ONE Aramo Sign app (sign.aramo.ai in production):
   # workspace at /sign/ (business) and /personal/, guest signing at /s/ and /d/.
-  # Proxies /auth → :3001, /v1/sign/* → sign-service :3003, /v1/signup/sign → :3002.
+  # Proxies /auth → :3001, /v1/sign/* → sign-service :3003, /v1/signup/sign → org-service :3005 (D-7(b) D-5).
   start_app sign-web     npx nx serve aramo-sign-web
   # ADR-0033 dev-only SQS consumer runner — LocalStack SQS → the SAME
   # processTalentIntakeSqsBatch seam the prod Lambda uses. Redis-INDEPENDENT.

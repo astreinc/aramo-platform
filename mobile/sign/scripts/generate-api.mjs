@@ -3,9 +3,10 @@
 // OpenAPI documents (directive §2 "Shared contracts"):
 //   ../../openapi/sign.yaml  -> src/api/generated/sign.ts
 //   ../../openapi/auth.yaml  -> src/api/generated/auth.ts
-//   ../../openapi/platform.yaml, ONLY the native Personal signup paths
-//     (/v1/signup/sign/personal/*, Sign Mobile Amendment M-A11 §4) and the components
-//     they reference                -> src/api/generated/platform-signup.ts
+//   ../../openapi/org.yaml, ONLY the native Personal signup paths
+//     (/v1/signup/sign/personal/*, Sign Mobile Amendment M-A11 §4; served by org-service since
+//     D-7(b) D-5, formerly platform-admin) and the components they reference
+//                                   -> src/api/generated/platform-signup.ts
 //
 //   npm run generate:api     regenerate (commit the result)
 //   npm run check:api        CI drift check: exit 1 if a checked-in file is stale
@@ -27,7 +28,7 @@ const SPECS = [
   { name: 'auth', spec: resolve(repo, 'openapi/auth.yaml') },
   {
     name: 'platform-signup',
-    spec: resolve(repo, 'openapi/platform.yaml'),
+    spec: resolve(repo, 'openapi/org.yaml'),
     pathPrefix: '/v1/signup/sign/personal/',
   },
 ];

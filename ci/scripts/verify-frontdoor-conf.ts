@@ -399,7 +399,7 @@ function checkRepo(inputs: Inputs = readRepoInputs()): Issue[] {
   // Platform-API-Directive-v1_0-LOCKED §4.1) — ONE Aramo Sign host. The sign block's
   // /v1 locations are EXACTLY: guest signing, the authenticated sender zone,
   // self-service billing and the recipient inbox (S-7) (sign-service), and public
-  // signup (platform-admin) — plus the Domain-Enforcement P3 (LOCKED) §4 named
+  // signup (org-service since D-7(b) D-5) — plus the Domain-Enforcement P3 (LOCKED) §4 named
   // exception: the domain-verification routes and the delegate link (apps/ats-service).
   // Nothing else of apps/ats-service, never the internal envelopes surface. Guest signing and signup
   // are rate-limited; the SPA is /srv/sign; security headers are set host-wide and
@@ -433,7 +433,8 @@ function checkRepo(inputs: Inputs = readRepoInputs()): Issue[] {
     // SIGN-FREE-PARITY-1 S7 — the user's own folders; S2 — the Personal sender's phone step-up.
     ['/v1/sign/folders', 'aramo_sign'],
     ['/v1/sign/personal/step-up/', 'aramo_sign'],
-    ['/v1/signup/sign/', 'aramo_platform_admin'],
+    // D-7(b) (LOCKED) D-5 (a) — public signup is served by org-service (formerly platform-admin).
+    ['/v1/signup/sign/', 'aramo_org'],
     // Domain-Enforcement P3 §4 / SUBDOMAIN-1 S-3 — the organization exceptions, served by
     // org-service since Phase 3 (LOCKED) M-6 (no longer ats-service).
     ['/v1/tenant/domain-verification', 'aramo_org'],

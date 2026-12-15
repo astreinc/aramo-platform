@@ -1,6 +1,6 @@
 // Aramo Sign Personal (Free) — the session-less client for the public Personal
 // signup surface (Aramo-Sign-Personal-Free-Launch-Directive-v1_1 §3). Every route
-// lives under /v1/signup/sign/personal/* on platform-admin and answers 404 while
+// lives under /v1/signup/sign/personal/* on org-service (formerly platform-admin) and answers 404 while
 // SIGN_PERSONAL_SIGNUP_MODE is `off`. Nothing here decides eligibility, risk or
 // access: the backend does, and this module only carries its answers.
 
