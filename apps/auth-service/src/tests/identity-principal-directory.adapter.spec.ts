@@ -12,6 +12,8 @@ import type {
 
 import { IdentityPrincipalDirectoryAdapter } from '../app/auth/identity-principal-directory.adapter.js';
 
+import { principalsFromMocks } from './org-sign-in.test-support.js';
+
 // Auth-Decoupling PR-4 §3.5 (adapter units — resolveSession all 3 kinds +
 // resolveScopes) AND §3.2 (one assertion per §2.4 invariant 1-6). This is where
 // the reconcile/activation/tenant/status/site/scope logic — moved out of the
@@ -137,7 +139,7 @@ function makeDeps(over: {
 }
 
 function adapter(d: Deps): IdentityPrincipalDirectoryAdapter {
-  return new IdentityPrincipalDirectoryAdapter(d.identity, d.tenant, d.role, d.audit, d.authzVersions, d.entitlements, d.idpPolicy ?? ({ evaluate: async () => ({ ok: true, pinned_now: false }), recordLinkIdp: async () => undefined } as unknown as IdentityProviderPolicyService));
+  return principalsFromMocks(d.identity, d.tenant, d.role, d.audit, d.authzVersions, d.entitlements, d.idpPolicy ?? ({ evaluate: async () => ({ ok: true, pinned_now: false }), recordLinkIdp: async () => undefined } as unknown as IdentityProviderPolicyService));
 }
 
 const SESSION_INPUT = {
@@ -600,10 +602,12 @@ describe('IC-4 PR-9 — owner first-session activation (J-9)', () => {
     expect((await adapter(d).resolveSession(SESSION_INPUT)).kind).toBe('resolved');
     expect(d.transitionTenantStatus).not.toHaveBeenCalled();
   });
-  it('ACTIVE tenant → no membership/role lookup, NO transition (idempotent fast path)', async () => {
+  it('ACTIVE tenant → no role lookup, NO transition (idempotent fast path)', async () => {
+    // D-7(b) R-2: org-service's mint read checks the membership itself (once, for the mint); the activation
+    // path's role lookup and transition are still never reached for an ACTIVE tenant.
     const d = makeDeps({ status: 'ACTIVE', roleKeys: ['tenant_owner', 'tenant_admin'] });
     expect((await adapter(d).resolveSession(SESSION_INPUT)).kind).toBe('resolved');
-    expect(d.findMembership).not.toHaveBeenCalled();
+    expect(d.findRoleKeysForMembership).not.toHaveBeenCalled();
     expect(d.transitionTenantStatus).not.toHaveBeenCalled();
   });
   it('platform consumer (sentinel) → NEVER activates', async () => {

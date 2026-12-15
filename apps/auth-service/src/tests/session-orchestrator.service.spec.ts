@@ -23,8 +23,8 @@ import type { JwtIssuerService } from '@aramo/auth-core';
 import type { PkceService, PkceStatePayload } from '@aramo/auth-core';
 import { SessionOrchestratorService } from '@aramo/auth-core';
 
-import { IdentityPrincipalDirectoryAdapter } from '../app/auth/identity-principal-directory.adapter.js';
-import { IdentityAuditSinkAdapter } from '../app/auth/identity-audit-sink.adapter.js';
+
+import { principalsFromMocks, auditSinkFromMocks } from './org-sign-in.test-support.js';
 
 // Auth-Decoupling PR-4 (§3.1) — PROVIDER SUBSTITUTION ONLY. The orchestrator now
 // depends on the PrincipalDirectory + AuditSink ports; makeService wraps the SAME
@@ -157,7 +157,7 @@ function makeMocks(overrides: Partial<Mocks> = {}): Mocks {
 }
 
 function makeService(mocks: Mocks): SessionOrchestratorService {
-  const principals = new IdentityPrincipalDirectoryAdapter(
+  const principals = principalsFromMocks(
     mocks.identity,
     mocks.tenant,
     mocks.role,
@@ -166,7 +166,7 @@ function makeService(mocks: Mocks): SessionOrchestratorService {
     mocks.entitlements,
     { evaluate: async () => ({ ok: true, pinned_now: false }), recordLinkIdp: async () => undefined } as unknown as IdentityProviderPolicyService,
   );
-  const auditSink = new IdentityAuditSinkAdapter(mocks.audit);
+  const auditSink = auditSinkFromMocks(mocks.audit);
   return new SessionOrchestratorService(
     mocks.pkce,
     mocks.cognito,
@@ -865,7 +865,7 @@ describe('IC-2 PR-4 — host binding at the orchestrator', () => {
       { resolveSession, resolveScopes: vi.fn() },
       mocks.refreshTokens,
       mocks.jwtIssuer,
-      new IdentityAuditSinkAdapter(mocks.audit),
+      auditSinkFromMocks(mocks.audit),
     );
     return { svc, resolveSession };
   }
@@ -931,7 +931,7 @@ describe('IC-2 PR-4 — host binding at the orchestrator', () => {
       { resolveSession, resolveScopes: vi.fn() },
       mocks.refreshTokens,
       mocks.jwtIssuer,
-      new IdentityAuditSinkAdapter(mocks.audit),
+      auditSinkFromMocks(mocks.audit),
     );
     const result = await svc.handleCallback({ ...baseInput, hostClass: 'TENANT', contextId: TENANT_ID });
     expect(result).toEqual({ kind: 'auth_error', reason: 'host_tenant_mismatch' });

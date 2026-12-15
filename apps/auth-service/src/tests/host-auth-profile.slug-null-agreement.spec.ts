@@ -3,9 +3,9 @@ import { type TenantService } from '@aramo/identity';
 import { extractTenantSlugFromHost } from '@aramo/identity-contracts';
 import { DEFAULT_PLATFORM_HOST, DEFAULT_PORTAL_HOST } from '@aramo/auth-storage';
 
-import { IdentityHostContextAdapter } from '../app/auth/identity-host-context.adapter.js';
 
 import { HostAuthProfileService, fakeStore } from './host-auth-profile.test-fixtures.js';
+import { hostContextFromMocks } from './org-sign-in.test-support.js';
 
 // Auth-Decoupling PR-1 §3.4 — the registry classifier must AGREE with
 // extractTenantSlugFromHost (tenant-slug.ts:122-139) on EVERY null case: an
@@ -26,7 +26,7 @@ const permissiveTenants = {
 function classifier(): HostAuthProfileService {
   // PR-5a §4.1 — wrap the tenants mock in the REAL adapter (the classifier now
   // depends on HostContextDirectory); findActiveBySlug still runs from the adapter.
-  const hostContext = new IdentityHostContextAdapter(permissiveTenants);
+  const hostContext = hostContextFromMocks(permissiveTenants);
   return new HostAuthProfileService(fakeStore({}) as never, hostContext);
 }
 

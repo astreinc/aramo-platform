@@ -3,7 +3,8 @@ import type { TenantService } from '@aramo/identity';
 import type { HostAuthProfileService } from '@aramo/auth-core';
 import { HostBaseResolver } from '@aramo/auth-core';
 
-import { IdentityHostContextAdapter } from '../app/auth/identity-host-context.adapter.js';
+
+import { hostContextFromMocks } from './org-sign-in.test-support.js';
 
 // Auth-Decoupling PR-5a (§4.1) — HostBaseResolver now depends on the
 // HostContextDirectory port; `make` wraps the SAME tenants mock in the REAL
@@ -46,7 +47,7 @@ function make(findActiveBySlug: ReturnType<typeof vi.fn>): {
   findActiveBySlug: ReturnType<typeof vi.fn>;
 } {
   const tenants = { findActiveBySlug } as unknown as TenantService;
-  const hostContext = new IdentityHostContextAdapter(tenants);
+  const hostContext = hostContextFromMocks(tenants);
   return { resolver: new HostBaseResolver(hostContext, missingRegistry), findActiveBySlug };
 }
 

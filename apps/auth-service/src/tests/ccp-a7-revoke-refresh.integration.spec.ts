@@ -20,6 +20,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { IdentityPrincipalDirectoryAdapter } from '../app/auth/identity-principal-directory.adapter.js';
 
+import { principalsFromMocks } from './org-sign-in.test-support.js';
+
 // CCP-A7 (PBD §5.1 row A7 "refresh denied"; Charter D1; IC-2 PR-6) on real Postgres 17: the REAL
 // mint/refresh gate (IdentityPrincipalDirectoryAdapter.resolveScopes) over the REAL live
 // entitlement read (TenantEntitlementReader → EntitlementRepository, the re-pointed reader) and
@@ -67,7 +69,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-A7 revoke →
     const audit = { writeGlobalEvent: async () => undefined } as unknown as IdentityAuditService;
     const versions = { getCurrentVersion: async () => 1 } as unknown as AuthorizationVersionService;
     const idp = { evaluate: async () => ({ ok: true, pinned_now: false }), recordLinkIdp: async () => undefined } as unknown as IdentityProviderPolicyService;
-    adapter = new IdentityPrincipalDirectoryAdapter(identity, tenant, role, audit, versions, reader, idp);
+    adapter = principalsFromMocks(identity, tenant, role, audit, versions, reader, idp);
     await moduleRef.get(EntitlementRepository).grantCapabilities({ tenant_id: TENANT, capabilities: ['core', 'sign'], granted_source: 'SIGNUP' });
   }, 300_000);
 

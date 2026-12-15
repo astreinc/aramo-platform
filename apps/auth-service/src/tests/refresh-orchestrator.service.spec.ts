@@ -13,8 +13,8 @@ import { RotationRaceError } from '@aramo/auth-storage';
 import type { JwtIssuerService } from '@aramo/auth-core';
 import { RefreshOrchestratorService } from '@aramo/auth-core';
 
-import { IdentityAuditSinkAdapter } from '../app/auth/identity-audit-sink.adapter.js';
-import { IdentityPrincipalDirectoryAdapter } from '../app/auth/identity-principal-directory.adapter.js';
+
+import { principalsFromMocks, auditSinkFromMocks } from './org-sign-in.test-support.js';
 
 // Auth-Decoupling PR-4 (§3.1) — PROVIDER SUBSTITUTION ONLY. Refresh now depends on
 // PrincipalDirectory.resolveScopes + AuditSink; makeSvc wraps the SAME role + audit
@@ -101,7 +101,7 @@ function makeMocks(overrides: Partial<Mocks> = {}): Mocks {
 }
 
 function makeSvc(mocks: Mocks): RefreshOrchestratorService {
-  const principals = new IdentityPrincipalDirectoryAdapter(
+  const principals = principalsFromMocks(
     mocks.identity, // IC-2 PR-5: resolveScopes re-proves eligibility (user + membership + status)
     mocks.tenant,
     mocks.role,
@@ -110,7 +110,7 @@ function makeSvc(mocks: Mocks): RefreshOrchestratorService {
     mocks.entitlements,
     { evaluate: async () => ({ ok: true, pinned_now: false }), recordLinkIdp: async () => undefined } as unknown as IdentityProviderPolicyService,
   );
-  const auditSink = new IdentityAuditSinkAdapter(mocks.audit);
+  const auditSink = auditSinkFromMocks(mocks.audit);
   return new RefreshOrchestratorService(
     mocks.refreshTokens,
     principals,

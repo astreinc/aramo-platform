@@ -1,5 +1,6 @@
-import { Injectable } from '@nestjs/common';
-import { IdentityLinkService, IdentityService, normalizeIdp, type FederatedIdp } from '@aramo/identity';
+import { Inject, Injectable } from '@nestjs/common';
+import { IdentityLinkService, normalizeIdp, type FederatedIdp } from '@aramo/identity';
+import { ORG_SIGN_IN_DIRECTORY, type OrgSignInDirectory } from '@aramo/org-connections';
 import type {
   AccountLinkAttachResult,
   AccountLinkDirectory,
@@ -17,6 +18,8 @@ import type {
 //   - the conflict case records the user whose email matched (matched_user_id),
 //     looked up by the same normalized verified email the reconcile used;
 //   - only a single resolved provider (google | microsoft | apple) can link.
+// D-7(b) R-2: the matched user is org-service's (the sign-in by-email read, signed as `auth`). The link
+// service itself is auth-service's link data (it moves to auth_storage with the tables, R-5).
 
 function resolvedIdp(raw: string | null): FederatedIdp | null {
   const idp = normalizeIdp(raw);
@@ -27,7 +30,7 @@ function resolvedIdp(raw: string | null): FederatedIdp | null {
 export class IdentityAccountLinkAdapter implements AccountLinkDirectory {
   constructor(
     private readonly links: IdentityLinkService,
-    private readonly identity: IdentityService,
+    @Inject(ORG_SIGN_IN_DIRECTORY) private readonly org: OrgSignInDirectory,
   ) {}
 
   async createPendingLink(input: AccountLinkIdentity & { reason: string }): Promise<{ handle: string; idp: string } | null> {
@@ -36,9 +39,9 @@ export class IdentityAccountLinkAdapter implements AccountLinkDirectory {
     if (input.reason !== 'user_not_provisioned' && input.reason !== 'idp_identity_conflict') return null;
     let matched_user_id: string | null = null;
     if (input.reason === 'idp_identity_conflict') {
-      const matched = await this.identity.findUserByEmail(input.verified_email.trim().toLowerCase());
+      const matched = await this.org.userByEmail(input.verified_email.trim().toLowerCase());
       if (matched === null) return null;
-      matched_user_id = matched.id;
+      matched_user_id = matched.user_id;
     }
     const { handle } = await this.links.createPendingLink({
       provider: input.provider,

@@ -8,7 +8,8 @@ import {
 import { HostAuthProfileService } from '@aramo/auth-core';
 import { HostBaseResolver } from '@aramo/auth-core';
 
-import { IdentityHostContextAdapter } from '../app/auth/identity-host-context.adapter.js';
+
+import { hostContextFromMocks } from './org-sign-in.test-support.js';
 
 // Auth-Decoupling PR-5a (§4.1) — both HostAuthProfileService and HostBaseResolver
 // now depend on the HostContextDirectory port. These fixtures wrap the SAME
@@ -70,7 +71,7 @@ export function resolverWithRegistry(
   tenants: TenantService,
   env?: Record<string, string | undefined>,
 ): HostBaseResolver {
-  const hostContext = new IdentityHostContextAdapter(tenants);
+  const hostContext = hostContextFromMocks(tenants);
   const store = fakeStore({ env }) as never;
   const classifier = new HostAuthProfileService(store, hostContext);
   return new HostBaseResolver(hostContext, classifier);
@@ -79,7 +80,7 @@ export function resolverWithRegistry(
 // HostBaseResolver whose registry always MISSES (empty) — i.e. the pre-PR-1
 // legacy path, reached by fall-through. This is the "before" oracle.
 export function resolverLegacy(tenants: TenantService): HostBaseResolver {
-  const hostContext = new IdentityHostContextAdapter(tenants);
+  const hostContext = hostContextFromMocks(tenants);
   const store = fakeStore({ empty: true }) as never;
   const classifier = new HostAuthProfileService(store, hostContext);
   return new HostBaseResolver(hostContext, classifier);
@@ -87,7 +88,7 @@ export function resolverLegacy(tenants: TenantService): HostBaseResolver {
 
 // HostBaseResolver whose registry always THROWS — proves fail-open fall-through.
 export function resolverFaulting(tenants: TenantService): HostBaseResolver {
-  const hostContext = new IdentityHostContextAdapter(tenants);
+  const hostContext = hostContextFromMocks(tenants);
   const store = fakeStore({ throws: true }) as never;
   const classifier = new HostAuthProfileService(store, hostContext);
   return new HostBaseResolver(hostContext, classifier);

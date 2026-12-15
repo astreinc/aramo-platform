@@ -10,7 +10,8 @@ import type { PkceService } from '@aramo/auth-core';
 import type { RefreshOrchestratorService } from '@aramo/auth-core';
 import type { SessionOrchestratorService } from '@aramo/auth-core';
 
-import { IdentityAuditSinkAdapter } from '../app/auth/identity-audit-sink.adapter.js';
+
+import { auditSinkFromMocks } from './org-sign-in.test-support.js';
 
 const USER_ID = '01900000-0000-7000-8000-000000000001';
 const TENANT_ID = '01900000-0000-7000-8000-0000000000aa';
@@ -53,7 +54,7 @@ function makeController(
   // PR-4 §3.1 provider substitution: the controller now depends on the AuditSink
   // port; wrap the SAME audit mock in the REAL adapter so `audit.writeEvent`
   // assertions (logout session.revoked) fire through it unchanged.
-  const auditSink = new IdentityAuditSinkAdapter(
+  const auditSink = auditSinkFromMocks(
     overrides.audit ?? ({} as IdentityAuditService),
   );
   // HF-AUTH-1 — /session resolves scopes server-side via the resolver port; default

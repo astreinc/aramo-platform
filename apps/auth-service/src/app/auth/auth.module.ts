@@ -28,6 +28,8 @@ import { SessionOrchestratorService } from '@aramo/auth-core';
 import { CognitoNativeCodeExchangeAdapter, NATIVE_CODE_EXCHANGE, NativeAuthController, NativeAuthPagesController, NativeAuthService } from '@aramo/auth-core';
 import { ACCOUNT_LINK_DIRECTORY, AccountLinkController, AccountLinkService, LinkEmailBudget } from '@aramo/auth-core';
 import { JwtAuthGuard } from '@aramo/auth';
+import { Logger } from '@nestjs/common';
+import { ORG_SIGN_IN_DIRECTORY, OrgSignInDirectoryHttpClient } from '@aramo/org-connections';
 
 import { PortalIdentityRepositoryAdapter } from './portal-identity-repository.adapter.js';
 import { MailerEmailSenderAdapter } from './mailer-email-sender.adapter.js';
@@ -36,6 +38,7 @@ import { PortalDeferredEligibilityAdapter } from './portal-deferred-eligibility.
 import { IdentityHostContextAdapter } from './identity-host-context.adapter.js';
 import { IdentityAuditSinkAdapter } from './identity-audit-sink.adapter.js';
 import { IdentityAccountLinkAdapter } from './identity-account-link.adapter.js';
+import { IdentitySchemaSignInLinkStore, SIGN_IN_LINK_STORE } from './sign-in-link-store.adapter.js';
 
 // PR-8.0a-Reground apps/auth-service local module. Wires the orchestrators,
 // crypto helpers, and HTTP controllers; consumes IdentityCoreModule (for user/
@@ -95,6 +98,15 @@ import { IdentityAccountLinkAdapter } from './identity-account-link.adapter.js';
     // for session resolution + audit; the orchestrators + controller depend only on
     // the ports. IdentityCoreModule stays imported (module-level) to supply them —
     // that residual coupling is PR-5's to remove.
+    // Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-2 — every organization fact and change
+    // of a sign-in goes through org-service's sign-in contracts (signed aramo-org-s2s-v2 as `auth` with
+    // ORG_S2S_KEY_AUTH, fail closed); the sign-in link data is auth-service's own (SIGN_IN_LINK_STORE).
+    {
+      provide: ORG_SIGN_IN_DIRECTORY,
+      useFactory: () => new OrgSignInDirectoryHttpClient({ onFailure: (what, reason) => new Logger('OrgSignIn').warn(`org sign-in ${what} failed: ${reason}`) }),
+    },
+    IdentitySchemaSignInLinkStore,
+    { provide: SIGN_IN_LINK_STORE, useExisting: IdentitySchemaSignInLinkStore },
     IdentityPrincipalDirectoryAdapter,
     IdentityAuditSinkAdapter,
     { provide: PRINCIPAL_DIRECTORY, useClass: IdentityPrincipalDirectoryAdapter },

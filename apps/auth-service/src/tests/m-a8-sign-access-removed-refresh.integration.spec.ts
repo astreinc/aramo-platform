@@ -17,9 +17,12 @@ import { AuthStorageModule } from '@aramo/auth-storage';
 import { AUDIT_SINK, JwtIssuerService, PRINCIPAL_DIRECTORY, RefreshOrchestratorService } from '@aramo/auth-core';
 import type { MailerPort } from '@aramo/mailer';
 import { Client } from 'pg';
+import { ORG_SIGN_IN_DIRECTORY } from '@aramo/org-connections';
+import { withInProcessOrgSignIn } from '@aramo/identity';
 
 import { IdentityAuditSinkAdapter } from '../app/auth/identity-audit-sink.adapter.js';
 import { IdentityPrincipalDirectoryAdapter } from '../app/auth/identity-principal-directory.adapter.js';
+import { IdentitySchemaSignInLinkStore, SIGN_IN_LINK_STORE } from '../app/auth/sign-in-link-store.adapter.js';
 
 import { generateTestKeyPair } from './test-keys.js';
 
@@ -110,19 +113,25 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('M-A8 §2.4 — Si
     delete process.env['AUTH_HOST_TENANT_BINDING'];
     delete process.env['REDIS_URL'];
 
-    module = await Test.createTestingModule({
+    module = await withInProcessOrgSignIn(Test.createTestingModule({
       imports: [CommonModule, IdentityCoreModule, AuthStorageModule],
       providers: [
         JwtIssuerService,
         RefreshOrchestratorService,
         { provide: PRINCIPAL_DIRECTORY, useClass: IdentityPrincipalDirectoryAdapter },
         { provide: AUDIT_SINK, useClass: IdentityAuditSinkAdapter },
+        // D-7(b) R-2 — auth-service's link store; ORG_SIGN_IN_DIRECTORY is overridden with the in-process owner
+        // answers (withInProcessOrgSignIn) for the seeded rows.
+        IdentitySchemaSignInLinkStore,
+        { provide: SIGN_IN_LINK_STORE, useExisting: IdentitySchemaSignInLinkStore },
+        { provide: ORG_SIGN_IN_DIRECTORY, useValue: null },
       ],
     })
       .overrideProvider(TenantEntitlementReader)
       .useValue({ getCapabilities: vi.fn(async () => new Set(['core', 'sign', 'ats'])) })
       .overrideProvider(IdentityProviderPolicyService)
       .useValue({ evaluate: vi.fn(async () => ({ ok: true, pinned_now: false })), recordLinkIdp: vi.fn(async () => undefined) })
+      )
       .compile();
     await module.init();
     lifecycle = new TenantUserLifecycleService(

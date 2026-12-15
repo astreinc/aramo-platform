@@ -83,6 +83,8 @@ load_env() {
   export ORG_S2S_KEY_SIGN="${ORG_S2S_KEY_SIGN:-local-dev-org-s2s-key-sign}"
   export ORG_S2S_KEY_ATS="${ORG_S2S_KEY_ATS:-local-dev-org-s2s-key-ats}"
   export ORG_S2S_KEY_DOCUMENTS="${ORG_S2S_KEY_DOCUMENTS:-local-dev-org-s2s-key-documents}"
+  # D-7(b) R-1/R-2 — auth-service signs its authorization and sign-in calls to org-service as `auth`.
+  export ORG_S2S_KEY_AUTH="${ORG_S2S_KEY_AUTH:-local-dev-org-s2s-key-auth}"
   export ORG_TO_ATS_S2S_KEY="${ORG_TO_ATS_S2S_KEY:-local-dev-org-to-ats-s2s-key}"
 }
 

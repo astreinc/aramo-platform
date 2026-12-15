@@ -60,6 +60,7 @@ import { IdentityAuditSinkAdapter } from '../app/auth/identity-audit-sink.adapte
 import { IdentityHostContextAdapter } from '../app/auth/identity-host-context.adapter.js';
 import { IdentityPrincipalDirectoryAdapter } from '../app/auth/identity-principal-directory.adapter.js';
 
+import { orgSignInMockProviders } from './org-sign-in.test-support.js';
 import { generateTestKeyPair } from './test-keys.js';
 
 // Inc-3 PR-3.6 (Workstream A) — the identity migration set comes from the single
@@ -196,6 +197,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
           // same APP_FILTER), so error BODIES assert the real contract shape
           // ({ error: { code, details } }) and not Nest's default envelope.
           { provide: APP_FILTER, useClass: AramoExceptionFilter },
+          // D-7(b) R-2 — org-service's sign-in contracts and auth-service's link store, over the stubs below.
+          ...orgSignInMockProviders(),
         ],
       })
         .overrideProvider(IdentityService)

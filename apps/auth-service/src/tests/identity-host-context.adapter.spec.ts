@@ -3,6 +3,8 @@ import type { TenantService } from '@aramo/identity';
 
 import { IdentityHostContextAdapter } from '../app/auth/identity-host-context.adapter.js';
 
+import { hostContextFromMocks } from './org-sign-in.test-support.js';
+
 // Auth-Decoupling PR-5a §4.6 (adapter units, hit + miss) + §4.2 (host null-case
 // agreement with extractTenantSlugFromHost) + §4.3 (fail-open by fault injection).
 
@@ -13,7 +15,7 @@ function make(findActiveBySlug: ReturnType<typeof vi.fn>): {
   findActiveBySlug: ReturnType<typeof vi.fn>;
 } {
   const tenants = { findActiveBySlug } as unknown as TenantService;
-  return { adapter: new IdentityHostContextAdapter(tenants), findActiveBySlug };
+  return { adapter: hostContextFromMocks(tenants), findActiveBySlug };
 }
 
 let saved: string | undefined;

@@ -73,10 +73,13 @@ import { HOST_CONTEXT_DIRECTORY } from '@aramo/auth-core';
 import { PRINCIPAL_DIRECTORY } from '@aramo/auth-core';
 import { RefreshOrchestratorService } from '@aramo/auth-core';
 import { SessionOrchestratorService } from '@aramo/auth-core';
+import { ORG_SIGN_IN_DIRECTORY } from '@aramo/org-connections';
+import { withInProcessOrgSignIn } from '@aramo/identity';
 
 import { IdentityAuditSinkAdapter } from '../app/auth/identity-audit-sink.adapter.js';
 import { IdentityHostContextAdapter } from '../app/auth/identity-host-context.adapter.js';
 import { IdentityPrincipalDirectoryAdapter } from '../app/auth/identity-principal-directory.adapter.js';
+import { IdentitySchemaSignInLinkStore, SIGN_IN_LINK_STORE } from '../app/auth/sign-in-link-store.adapter.js';
 
 import { generateTestKeyPair } from './test-keys.js';
 
@@ -177,7 +180,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       // Build the testing module — IdentityCoreModule provides REAL
       // IdentityService / TenantService / RoleService. Only Cognito is
       // stubbed (external dependency).
-      module = await Test.createTestingModule({
+      module = await withInProcessOrgSignIn(Test.createTestingModule({
         imports: [
           CommonModule,
           IdentityCoreModule,
@@ -214,13 +217,19 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
           // Mirror AuthModule's APP_FILTER wiring so AramoError → the
           // nested {error:{code,...}} envelope the real app emits.
           { provide: APP_FILTER, useClass: AramoExceptionFilter },
+          // D-7(b) R-2 — auth-service's link store; ORG_SIGN_IN_DIRECTORY is overridden with the in-process owner
+          // answers (withInProcessOrgSignIn) for the seeded rows.
+          IdentitySchemaSignInLinkStore,
+          { provide: SIGN_IN_LINK_STORE, useExisting: IdentitySchemaSignInLinkStore },
+          { provide: ORG_SIGN_IN_DIRECTORY, useValue: null },
         ],
       })
         // IC-2 PR-6 — the entitlement schema is not migrated in this harness; the
         // live capability read is stubbed to the standard ATS bundle.
         .overrideProvider(TenantEntitlementReader)
         .useValue({ getCapabilities: async () => new Set(['core', 'ats', 'portal']) })
-        .compile();
+        )
+      .compile();
 
       app = module.createNestApplication();
       app.use(cookieParser());
