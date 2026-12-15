@@ -78,12 +78,14 @@ function asRequest(r: { url: string; method: string; headers: Record<string, str
   return { method: r.method, originalUrl: `${u.pathname}${u.search}`, url: `${u.pathname}${u.search}`, headers: r.headers, requestId: 'r' };
 }
 
-describe('the Sign batch-job routes are signed with aramo-org-s2s-v2 for caller sign only', () => {
+describe('the Sign batch-job routes are signed with aramo-org-s2s-v2 for their listed callers only', () => {
   const guard = new OrgS2sRequestGuard();
   const now = (): number => Math.floor(Date.now() / 1000);
 
-  it.each([ORG_TENANT_LEGAL_HOLDS_PATH, ORG_USERS_LIFECYCLE_PATH])('%s lists [sign]; sign passes, every other product is 403', (path) => {
-    expect(orgS2sRouteCallers(path)).toEqual(['sign']);
+  it.each([ORG_TENANT_LEGAL_HOLDS_PATH, ORG_USERS_LIFECYCLE_PATH])('%s: its listed callers pass, every other product is 403', (path) => {
+    // PO ruling 2026-12-15 — the legal-hold read also serves the ATS talent-erasure hold guard.
+    const allowed: readonly string[] = path === ORG_TENANT_LEGAL_HOLDS_PATH ? ['sign', 'ats'] : ['sign'];
+    expect(orgS2sRouteCallers(path)).toEqual(allowed);
     for (const caller of ['ats', 'auth', 'documents', 'platform', 'sign'] as const) {
       let r: Record<string, unknown>;
       if (path === ORG_USERS_LIFECYCLE_PATH) {
@@ -95,7 +97,7 @@ describe('the Sign batch-job routes are signed with aramo-org-s2s-v2 for caller 
       } else {
         r = asRequest(buildOrgDirectoryGet({ baseUrl: 'http://org-service:3005', path, query: {}, caller, secret: SECRET, nowSec: now() }));
       }
-      if (caller === 'sign') expect(guard.canActivate(ctx(r))).toBe(true);
+      if (allowed.includes(caller)) expect(guard.canActivate(ctx(r))).toBe(true);
       else expect(() => guard.canActivate(ctx(r))).toThrow(expect.objectContaining({ statusCode: 403 }));
     }
   });

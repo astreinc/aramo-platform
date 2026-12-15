@@ -128,6 +128,12 @@ export function orgUsersLifecycleRequestProblem(v: unknown): string | null {
 // ── the HTTP client ───────────────────────────────────────────────────────────────────────────────
 
 export interface OrgSignRetentionDirectoryClientOptions {
+  /**
+   * Who signs the legal-hold read: `sign` (default; Sign's retention and purge sweeps) or `ats` (the ATS
+   * talent-erasure hold check — PO ruling 2026-12-15). The user-lifecycle read is Sign's only and always
+   * signs as `sign`.
+   */
+  caller?: 'sign' | 'ats';
   fetchFn?: OrgDirectoryFetch;
   env?: NodeJS.ProcessEnv;
   timeoutMs?: number;
@@ -155,7 +161,7 @@ export class OrgSignRetentionDirectoryHttpClient implements OrgSignRetentionDire
   }
 
   async tenantsUnderLegalHold(requestId = 'unknown'): Promise<string[]> {
-    const req = buildOrgDirectoryGet({ baseUrl: this.baseUrl(), path: ORG_TENANT_LEGAL_HOLDS_PATH, query: {}, caller: 'sign', secret: this.secret(requestId), nowSec: nowSec() });
+    const req = buildOrgDirectoryGet({ baseUrl: this.baseUrl(), path: ORG_TENANT_LEGAL_HOLDS_PATH, query: {}, caller: this.options.caller ?? 'sign', secret: this.secret(requestId, this.options.caller ?? 'sign'), nowSec: nowSec() });
     const body = await this.send(req, requestId, 'legal hold read');
     if (!isOrgTenantLegalHoldsV1(body)) throw this.fail('legal hold read', 'org_malformed', requestId);
     return body.tenant_ids;
@@ -194,8 +200,8 @@ export class OrgSignRetentionDirectoryHttpClient implements OrgSignRetentionDire
     return this.env[URL_ENV] ?? DEFAULT_URL;
   }
 
-  private secret(requestId: string): string {
-    const s = orgS2sKey('sign', this.env);
+  private secret(requestId: string, caller: 'sign' | 'ats' = 'sign'): string {
+    const s = orgS2sKey(caller, this.env);
     if (s === undefined) throw this.fail('read', 'not_configured', requestId);
     return s;
   }

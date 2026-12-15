@@ -194,7 +194,7 @@ describe('the route caller lists', () => {
       '/internal/org/privacy-requests/close-tenant': ['sign'],
       '/internal/org/privacy-requests/retire-account': ['sign'],
       // D-7(b) (LOCKED) R-6 — Sign's batch-job reads (S5).
-      '/internal/org/tenants/legal-holds': ['sign'],
+      '/internal/org/tenants/legal-holds': ['sign', 'ats'],
       '/internal/org/users/lifecycle': ['sign'],
       // D-7(b) (LOCKED) R-4 + D-7 (a) — the operator console's commands (S3b; PO ruling H2 for the CCP pair).
       '/internal/org/commercial/role-change/apply': ['platform'],

@@ -114,7 +114,8 @@ import { ORG_TENANT_BRANDING_PATH } from './tenant-branding-contract.js';
 //                         (count / issue / consume), close-tenant, retire-account: sign (per-caller policy
 //                         ORG_PRIVACY_CALLER_POLICY_V1 in org-service)
 //   D-7(b) R-6 Sign jobs  tenants under legal hold, (tenant, user) lifecycle at an instant: sign (retention
-//                         purge, convenience-data retention, talent-erasure hold check)
+//                         purge, convenience-data retention, talent-erasure hold check); the legal-hold read
+//                         also ats (the ATS talent-erasure preflight hold guard — PO ruling 2026-12-15)
 //   D-7(b) S3b commands   platform (the operator console; D-7 (a), no operator exception): commercial role-change
 //                         apply + platform-owner bootstrap (PO ruling H2; the bootstrap CLI signs as platform),
 //                         tenant provision / deactivate / lifecycle / subdomain / owner-invite record, user
@@ -175,7 +176,7 @@ export const ORG_S2S_ROUTE_CALLERS: Readonly<Record<string, readonly OrgS2sCalle
   [ORG_PRIVACY_DEPENDENCIES_PATH]: ['sign', 'platform'],
   [ORG_PRIVACY_CLOSE_TENANT_PATH]: ['sign'],
   [ORG_PRIVACY_RETIRE_ACCOUNT_PATH]: ['sign'],
-  [ORG_TENANT_LEGAL_HOLDS_PATH]: ['sign'],
+  [ORG_TENANT_LEGAL_HOLDS_PATH]: ['sign', 'ats'],
   [ORG_USERS_LIFECYCLE_PATH]: ['sign'],
   [ORG_COMMERCIAL_ROLE_CHANGE_APPLY_PATH]: ['platform'],
   [ORG_COMMERCIAL_PLATFORM_OWNER_BOOTSTRAP_PATH]: ['platform'],

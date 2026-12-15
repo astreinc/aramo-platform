@@ -19,6 +19,7 @@ import {
 import { TalentDataInventoryService } from '../talent-identity/talent-data-inventory.service.js';
 
 import { fakeSignErasure } from './helpers/fake-sign-erasure.js';
+import { fakeTenantLegalHolds } from './helpers/fake-tenant-legal-holds.js';
 
 // TR-15 B2 (DDR §5/§6 / directive §5b-e) — the erase engine + the DSAR
 // assembly against real Postgres. NO Nest boot — both services take a raw
@@ -74,8 +75,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
     let container: StartedPostgreSqlContainer;
     let db: Client;
     let pg: PgExec;
-    const erasure = new TalentErasureService(fakeSignErasure());
-    const inventory = new TalentDataInventoryService(fakeSignErasure());
+    const erasure = new TalentErasureService(fakeSignErasure(), fakeTenantLegalHolds());
+    const inventory = new TalentDataInventoryService(fakeSignErasure(), fakeTenantLegalHolds());
     const s3Recorded: string[] = [];
     const s3Delete: ErasureObjectStore = {
       purge: async (key) => {

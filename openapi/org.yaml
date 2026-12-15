@@ -4768,10 +4768,10 @@ paths:
     get:
       operationId: listOrgTenantLegalHolds
       security: []
-      summary: Every tenant under Aramo legal hold, for Sign's retention and purge sweeps (D-7(b) R-6).
+      summary: Every tenant under Aramo legal hold, for Sign's retention and purge sweeps (D-7(b) R-6) and the ATS talent-erasure hold guard.
       description: >
-        Private-network service-to-service call (aramo-org-s2s-v2, caller sign only, Sign's own key
-        ORG_S2S_KEY_SIGN; constant-time verification within ±300s). Never cached (Cache-Control no-store);
+        Private-network service-to-service call (aramo-org-s2s-v2, callers sign and ats, each with its own key
+        ORG_S2S_KEY_SIGN / ORG_S2S_KEY_ATS; constant-time verification within ±300s). Never cached (Cache-Control no-store);
         sign-service fails closed on a timeout, a transport error, a non-2xx answer or a malformed body (a sweep
         that cannot read the holds deletes nothing). A platform-wide read by purpose (not tenant-keyed): the
         answer is tenant ids only.
@@ -4779,10 +4779,10 @@ paths:
         - name: X-Aramo-Org-S2S-Caller
           in: header
           required: true
-          description: The calling service. Only sign is allowed on this route; any other caller is refused (403) before the signature is checked.
+          description: The calling service. Only sign and ats are allowed on this route (ats = the talent-erasure legal-hold guard, PO ruling 2026-12-15); any other caller is refused (403) before the signature is checked.
           schema:
             type: string
-            enum: [sign]
+            enum: [sign, ats]
         - name: X-Aramo-Org-S2S-Timestamp
           in: header
           required: true

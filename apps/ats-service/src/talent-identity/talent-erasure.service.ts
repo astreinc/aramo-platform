@@ -107,7 +107,7 @@ export type HolderClassification =
   | 'LEGAL_HOLD' // a hold suspends erasure
   | 'BLOCKED_SHARED' // the row also belongs to another person
   | 'PENDING_OUTBOX_DRAIN' // an unpublished outbox event names the talent: retry once it is published
-  | 'PENDING_EXTERNAL' // the owning product (Aramo Sign) could not be asked: retry once it answers
+  | 'PENDING_EXTERNAL' // an owning service (Aramo Sign, or org-service for the tenant legal hold) could not be asked: retry once it answers
   | 'PENDING_CLASSIFICATION'; // a holder outside every recorded class (S2 holder coverage): needs a ruling
 
 export interface ErasureBlocker {
@@ -414,7 +414,8 @@ const TALENT_SOURCED_ARRIVALS = `SELECT sa.sourced_talent_id FROM talent_record.
 const TALENT_CONTACT_VALUES = `SELECT lower(cm.value) FROM talent_evidence."TalentContactMethod" cm WHERE cm.talent_id = ANY($1::uuid[]) AND cm.value IS NOT NULL AND length(cm.value) >= 5`;
 export const ERASURE_HOLDER_GUARDS: readonly HolderGuard[] = [
   // ---- legal hold (TM-L12 "must not erase data subject to legal hold") ----
-  { holder: 'identity."Tenant".legal_hold', classification: 'LEGAL_HOLD', keyspace: 'tenant', sql: `SELECT count(*)::int AS n FROM identity."Tenant" WHERE id = $1::uuid AND legal_hold = true`, reason: 'the tenant is under legal hold', authority: 'TM-L12' },
+  // The TENANT legal hold is org-service's fact (D-7(b), PO ruling 2026-12-15): it is read through the signed
+  // tenants/legal-holds contract by TENANT_LEGAL_HOLD_HOLDER below, never from the identity schema.
   { holder: 'ats_documents."DocumentArtifact".legal_hold', classification: 'LEGAL_HOLD', keyspace: 'record', sql: `SELECT count(*)::int AS n FROM ats_documents."DocumentArtifact" WHERE document_id IN (${TALENT_DOCUMENTS}) AND legal_hold = true`, reason: 'a talent document artifact is under legal hold', authority: 'TM-L12' },
   { holder: 'ats_documents."DocumentArtifact".retain_until', classification: 'PENDING_PO_LEGAL', keyspace: 'record', sql: `SELECT count(*)::int AS n FROM ats_documents."DocumentArtifact" WHERE document_id IN (${TALENT_DOCUMENTS}) AND retain_until IS NOT NULL AND retain_until > now()`, reason: 'a talent document artifact is inside its retention window', authority: PO_LEGAL },
   // ---- append-only history is now reached by its S2 LOCKED §3.1 / §3.2 disposition (DELETE or
@@ -523,8 +524,20 @@ const SIGN_AUTHORITY: Record<string, string> = {
   PENDING_OUTBOX_DRAIN: 'none (transient)',
 };
 
+/** The tenant legal-hold set, from org-service (GET /internal/org/tenants/legal-holds, caller ats). */
+export interface TenantLegalHoldReader {
+  tenantsUnderLegalHold(requestId?: string): Promise<string[]>;
+}
+
+/** The blocker label of the tenant legal hold (unchanged from the earlier in-process guard). */
+export const TENANT_LEGAL_HOLD_HOLDER = 'identity."Tenant".legal_hold';
+
 export class TalentErasureService {
-  constructor(private readonly sign: SignErasurePort) {}
+  constructor(
+    private readonly sign: SignErasurePort,
+    // D-7(b) (LOCKED) + PO ruling 2026-12-15 — the tenant legal hold comes from org-service (fail closed).
+    private readonly legalHolds: TenantLegalHoldReader,
+  ) {}
 
   // Resolve the WHOLE human from one record id: the husk chain (records linked
   // by supersession, both directions) + the sourced arrivals linked to those
@@ -586,7 +599,7 @@ export class TalentErasureService {
   }
 
   private async guardBlockers(pg: PgExec, tenantId: string, scope: ErasureScope): Promise<ErasureBlocker[]> {
-    const blockers: ErasureBlocker[] = [];
+    const blockers: ErasureBlocker[] = [await this.tenantLegalHold(tenantId)].filter((b): b is ErasureBlocker => b !== null);
     for (const g of ERASURE_HOLDER_GUARDS) {
       const param = g.keyspace === 'tenant' ? tenantId : scope.record_ids;
       const rows = await pg.query<{ n: number | string }>(g.sql, [param]);
@@ -594,6 +607,24 @@ export class TalentErasureService {
       if (n > 0) blockers.push({ holder: g.holder, classification: g.classification, count: n, reason: g.reason, authority: g.authority });
     }
     return blockers;
+  }
+
+  // TM-L12 — the tenant legal hold, asked of its owner. Unreachable / malformed ⇒ a blocker (never erase-by-default).
+  private async tenantLegalHold(tenantId: string): Promise<ErasureBlocker | null> {
+    let held: string[];
+    try {
+      held = await this.legalHolds.tenantsUnderLegalHold();
+    } catch (err) {
+      return {
+        holder: 'organization service (tenant legal hold)',
+        classification: 'PENDING_EXTERNAL',
+        count: 1,
+        reason: `the tenant legal hold could not be read: ${msg(err)}`,
+        authority: 'none (transient)',
+      };
+    }
+    if (!held.includes(tenantId)) return null;
+    return { holder: TENANT_LEGAL_HOLD_HOLDER, classification: 'LEGAL_HOLD', count: 1, reason: 'the tenant is under legal hold', authority: 'TM-L12' };
   }
 
   // The talent's documents are a documents-domain fact; Sign answers whether an envelope covers one.

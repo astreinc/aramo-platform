@@ -15,11 +15,11 @@ import { OrgS2sRequestGuard } from '../microsoft/org-service-request.guard.js';
 // Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-6 / S5 — the set-based reads Sign's batch
 // jobs make (retention purge, convenience-data retention, talent-erasure hold check). Private network only,
 // never proxied by nginx; authenticated by `aramo-org-s2s-v2` (OrgS2sRequestGuard: the route's caller list
-// from @aramo/org-connections ORG_S2S_ROUTE_CALLERS — sign only — method, exact path, query and timestamp
+// from @aramo/org-connections ORG_S2S_ROUTE_CALLERS — sign; the legal-hold read also ats — method, exact path, query and timestamp
 // signed; the lifecycle body is bound by the signed body_sha256). The literal paths equal the
 // @aramo/org-connections ORG_*_PATH constants (contract parity needs literals). Answers come from
 // OrgSignRetentionReadsService (libs/identity):
-//   GET  /internal/org/tenants/legal-holds   caller sign → { tenant_ids }
+//   GET  /internal/org/tenants/legal-holds   callers sign, ats (talent-erasure hold guard, PO ruling 2026-12-15) → { tenant_ids }
 //   POST /internal/org/users/lifecycle       caller sign → { as_of, items[{ tenant_id, user_id, tenant_closed, membership_inactive, user_inactive }] }
 // A malformed body is 400 VALIDATION_ERROR; a body that does not match its signed digest is 401.
 

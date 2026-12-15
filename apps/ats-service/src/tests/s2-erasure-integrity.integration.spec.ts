@@ -18,6 +18,7 @@ import {
 } from '../talent-identity/talent-erasure.service.js';
 
 import { fakeSignErasure } from './helpers/fake-sign-erasure.js';
+import { fakeTenantLegalHolds } from './helpers/fake-tenant-legal-holds.js';
 
 
 // S2 Talent Erasure Integrity (Architect rulings F1/F3/F5; TM-L12 auditable
@@ -64,7 +65,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('S2 — talent era
   let container: StartedPostgreSqlContainer;
   let db: Client;
   let pg: PgExec;
-  const erasure = new TalentErasureService(fakeSignErasure());
+  // D-7(b) — the tenant legal hold is org-service's answer (HOLD_TENANT is held there).
+  const erasure = new TalentErasureService(fakeSignErasure(), fakeTenantLegalHolds([HOLD_TENANT]));
 
   const count = async (table: string, where: string, params: unknown[] = []): Promise<number> =>
     Number((await db.query<{ n: string }>(`SELECT count(*)::int AS n FROM ${table} WHERE ${where}`, params)).rows[0]!.n);
