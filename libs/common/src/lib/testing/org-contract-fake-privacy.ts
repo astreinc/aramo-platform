@@ -174,16 +174,19 @@ export function fakeOrgPrivacyRequests(org: InMemoryOrgService, caller: 'sign' |
     },
     find: async (req) => {
       org.calls.push({ port: 'privacy', method: 'find', args: { caller, ...req } });
-      const all = [...store.requests.values()];
-      const r =
-        req.id !== undefined
-          ? store.requests.get(req.id)
-          : req.reference !== undefined
-            ? all.find((x) => x.reference === req.reference)
-            : req.contact_email !== undefined
-              ? all.find((x) => x.contact_email?.toLowerCase() === req.contact_email?.toLowerCase())
-              : undefined;
-      return { request: r === undefined ? null : wire(r) };
+      // As org-service's OrgPrivacyService.find: by id; else by the normalised reference, and when an email
+      // is given it must match the request's contact (the web status lookup) or nothing is answered.
+      if (req.id !== undefined) {
+        const byId = store.requests.get(req.id);
+        return { request: byId === undefined ? null : wire(byId) };
+      }
+      const ref = req.reference?.trim().toUpperCase();
+      if (ref === undefined || ref.length === 0) return { request: null };
+      const r = [...store.requests.values()].find((x) => x.reference === ref);
+      if (r === undefined) return { request: null };
+      const norm = (e: string | null | undefined): string | null => (e == null ? null : e.trim().toLowerCase());
+      if (req.contact_email !== undefined && (norm(r.contact_email) === null || norm(r.contact_email) !== norm(req.contact_email))) return { request: null };
+      return { request: wire(r) };
     },
     list: async (req) => {
       org.calls.push({ port: 'privacy', method: 'list', args: { caller, ...req } });
