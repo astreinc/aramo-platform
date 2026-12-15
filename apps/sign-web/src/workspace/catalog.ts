@@ -1,7 +1,7 @@
 // Aramo-Sign-Catalog-v2-Pricing-and-Features-Directive-v1_0-LOCKED (SHA fc755040…) §3, §4.4.
 // The backend catalog (GET /v1/sign/billing/plans, /account) is the authority for prices,
 // limits and what a plan includes; these constants cover only copy that has no catalog field:
-// the plan keys and the "Coming soon" list (features not built, shown but never sold, P-1).
+// the plan keys. The "Coming soon" list comes from the server (COMING-SOON-1 R-5: GET /plans coming_soon).
 // No strikethrough (P-2).
 
 export const FREE_PERSONAL_PLAN_KEY = 'aramo-sign-free-personal-v1';
@@ -11,29 +11,6 @@ export const STANDARD_PERSONAL_PLAN_KEY = 'aramo-sign-standard-personal-v1';
 // count, storage) is written here: prices and limits come from GET /v1/sign/billing/plans and
 // /account only (the CCP console is the one source of plans and prices). The former fallback
 // offer (STANDARD_PERSONAL_OFFER) and the Business "from" price are removed.
-
-/** Directive §3 "Coming soon" — shown, marked not included, never sold. */
-export const COMING_SOON: readonly string[] = [
-  'Templates',
-  'Forms',
-  'Bulk send & bulk sign',
-  'Signer groups & signer attachments',
-  'Conditional & formula fields',
-  'SMS & WhatsApp delivery',
-  'Recipient verification (SMS, ID, knowledge-based)',
-  'Branding',
-  'Custom domain & white label',
-  'AI summary & assistant',
-  'Reports',
-  'Payment collection',
-  'Advanced, qualified & witness signatures',
-  'Delegate signing',
-  'Timestamping',
-  'Stamp duty payment',
-  'SDKs',
-  'Custom roles',
-  'Priority support',
-];
 
 /**
  * India Billing Regions + Razorpay (directive v1.0 §4.11) — a price in minor units, in the currency the

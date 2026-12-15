@@ -5260,9 +5260,11 @@ export interface components {
             }[];
             features: {
                 feature_key: string;
+                /** @description COMING-SOON-1 R-4 — the feature's display name (the one set of names; screens keep none of their own). */
+                label: string;
                 /** @description Included by the plan (entitlement). */
                 enabled: boolean;
-                /** @description Built and operational (launch availability). */
+                /** @description Built and operational (launch availability). Never true for an AI feature while the D-4 advertising hold stands (COMING-SOON-1 R-4). */
                 available: boolean;
             }[];
             purchasable: boolean;
@@ -13806,6 +13808,11 @@ export interface operations {
                         billing_gateway?: "STRIPE" | "RAZORPAY";
                         /** @description India Billing §4.11 — the ISO 4217 currency of the caller's billing region (USD when none). */
                         billing_currency?: string;
+                        /** @description COMING-SOON-1 (LOCKED d81df592) R-3 — features that are planned but not launched, for the caller's tenant kind. Decided by the server; screens only display it (empty when nothing is pending). */
+                        coming_soon?: {
+                            key: string;
+                            label: string;
+                        }[];
                     };
                 };
             };

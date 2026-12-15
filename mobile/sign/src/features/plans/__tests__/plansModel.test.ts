@@ -55,8 +55,10 @@ describe('plans', () => {
     expect(productFor(p, 'ios', 'YEAR')?.product_id).toBe('std.year.ios');
   });
 
-  it('features come from the catalog: available only, and never an AI feature (D-4)', () => {
+  it('features come from the catalog: available only, named by the server; the server holds AI back (D-4)', () => {
     const lines = featureLines(plan('standard'));
+    // COMING-SOON-1 R-4 — not enabled → not listed, whatever its name.
+    expect(lines).not.toContain('Team collaboration');
     expect(lines).toContain('Unlimited documents');
     expect(lines).toContain('Unlimited templates');
     expect(lines).toContain('Custom domain');

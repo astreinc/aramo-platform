@@ -18,11 +18,12 @@ import type {
   StoreVerifyRequest,
 } from '../../api/m-a12-contract-types';
 import type { WorkspaceClient } from '../../api/workspaceClient';
-import { blockCopy, PLANS_COPY, type Account, type Plan } from './plansModel';
+import { blockCopy, PLANS_COPY, type Account, type ComingSoonItem, type Plan } from './plansModel';
 import type { StorePort, StoreProductInfo, StorePurchase } from './storePort';
 
 export interface StoreBillingApi {
-  plans(): Promise<Plan[]>;
+  /** The plans of the caller's tenant kind and the server's "coming soon" list (COMING-SOON-1 R-6). */
+  plans(): Promise<{ plans: Plan[]; coming_soon: ComingSoonItem[] }>;
   intent(body: StoreIntentRequest): Promise<StoreIntent>;
   verify(body: StoreVerifyRequest): Promise<Account>;
   restore(body: StoreRestoreRequest): Promise<Account>;
@@ -32,7 +33,7 @@ export function createStoreBillingApi(workspace: WorkspaceClient): StoreBillingA
   return {
     async plans() {
       const r = await workspace.call('/v1/sign/billing/plans', 'get', {});
-      return (r.plans ?? []) as Plan[];
+      return { plans: (r.plans ?? []) as Plan[], coming_soon: r.coming_soon ?? [] };
     },
     async intent(body) {
       const r = await workspace.request<StoreIntent>({ method: 'POST', path: '/v1/sign/billing/store/intent', body });

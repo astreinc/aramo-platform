@@ -57,6 +57,7 @@ import {
   StoreVerificationError,
   type StoreCaller,
   type StorePlatform,
+  signComingSoon,
 } from '@aramo/subscription';
 import { Inject } from '@nestjs/common';
 import type { Request } from 'express';
@@ -719,6 +720,9 @@ export class EsignBillingController {
         // India Billing §4.11 — the web gateway and currency of the caller's billing region.
         billing_gateway: gateway,
         billing_currency: region.region?.currency ?? 'USD',
+        // COMING-SOON-1 (LOCKED d81df592) R-3 — what is planned but not yet launched, for this tenant's kind
+        // (K-D1). The server decides; web and app only display it.
+        coming_soon: signComingSoon(kind === 'PERSONAL' ? 'PERSONAL' : 'BUSINESS'),
       };
     });
   }

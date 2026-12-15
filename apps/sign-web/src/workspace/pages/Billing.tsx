@@ -45,13 +45,6 @@ const STATUS_LABEL: Record<string, [string, string]> = {
   CANCELED: ['Canceled', 'grey'],
 };
 
-const FEATURE_LABEL: Record<string, string> = {
-  'sign.ai_assist_summary': 'AI assist summary',
-  'sign.team_collaboration': 'Team collaboration',
-  'sign.advanced_analytics': 'Advanced analytics',
-  'sign.custom_domain': 'Custom domain',
-};
-
 function go(url: string): void {
   window.location.assign(url);
 }
@@ -218,7 +211,8 @@ function PlanCard({
     capacityLine(plan, 'sign.templates', (n) => `${n} template${n === 1 ? '' : 's'}`, 'Unlimited templates'),
     capacityLine(plan, 'sign.storage_bytes', (n) => `${bytes(n)} storage`, 'Storage by agreement'),
     // Only entitlements that are built and operational are advertised.
-    ...plan.features.filter((f) => f.enabled && f.available === true).map((f) => FEATURE_LABEL[f.feature_key] ?? f.feature_key),
+    // COMING-SOON-1 R-4 — the server's name for each feature (no web copy of the names).
+    ...plan.features.filter((f) => f.enabled && f.available === true).map((f) => f.label),
     plan.support_tier === 'BASIC' ? 'Basic support' : null,
   ].filter((x): x is string => x !== null);
   const contactSales = plan.sales_model === 'CONTACT_SALES';
@@ -641,7 +635,7 @@ export function BillingPanel({ onSending, pollMs = 3000 }: { onSending?: () => v
           </div>
         </>
       ) : null}
-      <ComingSoon />
+      <ComingSoon items={catalog?.coming_soon} />
     </div>
   );
 }
