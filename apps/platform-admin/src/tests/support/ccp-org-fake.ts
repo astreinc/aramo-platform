@@ -116,29 +116,47 @@ export function fakeCommercialRoleChange(org: InMemoryOrgService, pg: Client): P
       const { subject_user_id, role_key, human_ref_hash } = row.payload;
       const member = org.memberships.find((m) => m.tenant_id === PLATFORM_TENANT && m.user_id === subject_user_id && m.site_id === null && m.is_active);
       if (member === undefined || org.users.get(subject_user_id)?.is_active === false) return refuse(row.state, 'SUBJECT_NOT_PLATFORM_MEMBER');
+      let next: string[];
+      let attestation: string | null = null;
       if (row.action_type === 'ROLE_GRANT') {
         if (!org.roleScopes.has(role_key)) return refuse(row.state, 'ROLE_NOT_IN_CATALOG');
         if (member.role_keys.includes(role_key)) return refuse(row.state, 'ROLE_ALREADY_HELD');
         const attested = (await pg.query(`SELECT 1 FROM subscription."CommercialOperatorAttestation" WHERE user_id = $1 AND revoked_at IS NULL`, [subject_user_id])).rows.length > 0;
         if (!attested) {
           if (human_ref_hash === undefined) return refuse(row.state, 'ATTESTATION_CONFLICT', { reason: 'human_ref_missing' });
-          await pg.query(
-            `INSERT INTO subscription."CommercialOperatorAttestation" (id, user_id, human_ref_hash, statement_version, method, attested_by, attested_at) VALUES ($1, $2, $3, 'D9-v1', 'PLATFORM_OWNER', $4, now())`,
-            [randomUUID(), subject_user_id, human_ref_hash, req.actor.user_id],
-          );
+          attestation = human_ref_hash;
         }
-        member.role_keys = [...member.role_keys, role_key];
+        next = [...member.role_keys, role_key];
       } else {
         if (!member.role_keys.includes(role_key)) return refuse(row.state, 'ROLE_NOT_HELD');
         if (role_key === 'platform_owner') {
           const others = org.memberships.filter((m) => m.tenant_id === PLATFORM_TENANT && m.is_active && m.user_id !== subject_user_id && m.role_keys.includes('platform_owner'));
           if (others.length === 0) return refuse(row.state, 'PLATFORM_LAST_OWNER');
         }
-        member.role_keys = member.role_keys.filter((k) => k !== role_key);
+        next = member.role_keys.filter((k) => k !== role_key);
       }
+      // ONE transaction, as org-service's applyRoleChange: the D9 attestation of a not-yet-attested grant subject and
+      // the request's APPROVED → APPLYING (counting the attempt) → APPLIED — the only path the request's guard trigger
+      // admits for a role change (a direct APPROVED → APPLIED is refused by the DB). The fake's role write follows the
+      // commit, so a refused transaction leaves the roster unchanged.
+      await pg.query('BEGIN');
+      try {
+        if (attestation !== null) {
+          await pg.query(
+            `INSERT INTO subscription."CommercialOperatorAttestation" (id, user_id, human_ref_hash, statement_version, method, attested_by, attested_at) VALUES ($1, $2, $3, 'D9-v1', 'PLATFORM_OWNER', $4, now())`,
+            [randomUUID(), subject_user_id, attestation, req.actor.user_id],
+          );
+        }
+        await pg.query(`UPDATE subscription."CommercialChangeRequest" SET state = 'APPLYING', apply_attempts = apply_attempts + 1, updated_at = now() WHERE id = $1`, [req.change_request_id]);
+        await pg.query(`UPDATE subscription."CommercialChangeRequest" SET state = 'APPLIED', applied_at = now(), updated_at = now() WHERE id = $1`, [req.change_request_id]);
+        await pg.query('COMMIT');
+      } catch (e) {
+        await pg.query('ROLLBACK');
+        throw e;
+      }
+      member.role_keys = next;
       member.updated_at = org.now();
       org.bumpAuthzVersion(PLATFORM_TENANT, subject_user_id);
-      await pg.query(`UPDATE subscription."CommercialChangeRequest" SET state = 'APPLIED', applied_at = now(), updated_at = now() WHERE id = $1`, [req.change_request_id]);
       return { change_request_id: req.change_request_id, applied: true, state: 'APPLIED', reason: null, detail: {} };
     },
   };

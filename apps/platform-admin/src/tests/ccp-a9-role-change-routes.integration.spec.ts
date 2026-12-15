@@ -153,10 +153,13 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-A9 — govern
       resolver.roleOf.set(user[role] as string, role);
     }
     // A second, distinct platform_owner (the checker) and a role-change subject (an existing
-    // platform admin holding no CCP role; attested).
+    // platform admin holding no CCP role; attested). D-7(b) typed divergence FX-DV-1: platform-admin's
+    // create-time subject check reads org-service's operator roster, which lists a platform member only
+    // with at least one active role, so the subject holds the non-CCP platform role super_admin (a
+    // member holding no role at all is refused 400 subject_not_platform_member at create).
     user['owner_2'] = await addFakeOperator(org, pg, ['platform_owner']);
     resolver.roleOf.set(user['owner_2'] as string, 'platform_owner');
-    user['subject'] = await addFakeOperator(org, pg, []);
+    user['subject'] = await addFakeOperator(org, pg, ['super_admin']);
     await pg.query(`INSERT INTO subscription."CommercialPolicyVersion" (id, version_number, status, content, content_checksum) SELECT $1, 2, 'DRAFT', content, content_checksum FROM subscription."CommercialPolicyVersion" WHERE id = $2`, [V2, POLICY_V1]);
   }, 120_000);
 
@@ -190,13 +193,13 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-A9 — govern
       read_only_auditor: [409, 'COMMERCIAL_APPROVAL_REFUSED', 'STEP_SCOPE_MISSING'],
       super_admin: [403, 'INSUFFICIENT_PERMISSIONS', null],
     });
-    expect(await rolesOf('subject')).toEqual([]);
+    expect(await rolesOf('subject')).toEqual(['super_admin']);
     const done = await post('owner_2', `${BASE}/${id}/approvals`, { step_index: 0 });
     expect(done.status).toBe(201);
     expect(done.body.request).toMatchObject({ state: 'APPLIED', action_type: 'ROLE_GRANT' });
     expect(typeof done.body.request.applied_at).toBe('string');
     expect(done.body.apply).toEqual({ applied: true, reason: null, detail: {} });
-    expect(await rolesOf('subject')).toEqual(['finance_admin']);
+    expect(await rolesOf('subject')).toEqual(['finance_admin', 'super_admin']);
   });
 
   it('A9-RI-SUBJECT the subject of a role change cannot approve it even when they hold platform_owner (SELF_APPROVAL)', async () => {

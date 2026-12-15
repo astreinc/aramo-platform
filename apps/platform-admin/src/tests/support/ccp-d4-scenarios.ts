@@ -263,7 +263,9 @@ export const SCENARIOS: Scenario[] = [
   {
     action: 'ROLE_GRANT', requester: 'platform_owner', chain: ['platform_owner_2'], stepRoles: ['platform_owner'], apply: 'approval',
     async create(h, who = 'platform_owner') {
-      const subject = await h.operator(`subject-${key()}`, []);
+      // D-7(b) FX-DV-1: the create-time subject check reads org-service's operator roster (a member with at least one
+      // active role), so the grant subject holds the non-CCP platform role super_admin.
+      const subject = await h.operator(`subject-${key()}`, ['super_admin']);
       return createVia(h, who, body('ROLE_GRANT', null, { subject_user_id: subject, role_key: 'support_admin' }));
     },
   },
