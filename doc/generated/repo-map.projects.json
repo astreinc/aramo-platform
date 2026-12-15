@@ -1489,6 +1489,7 @@
       "ORG_TEMPLATES_ENTRY_PATH",
       "OrgIdentityCommandsService",
       "OrgIdentityReadsService",
+      "OrgPlatformIdentityCommandsService",
       "OrgPrivacyService",
       "OrgSignInService",
       "OrgSignRetentionReadsService",
@@ -1550,6 +1551,8 @@
       "hashPersonalInviteCode",
       "holdsSignSendAccess",
       "idpAllowedForTenantKind",
+      "inProcessOrgIdentityCommandsProvider",
+      "inProcessOrgPlatformCommandsProvider",
       "initialRiskState",
       "isDomainVerificationStatus",
       "isHolderIndexViolation",
@@ -1571,6 +1574,7 @@
       "withInProcessEffectiveAuthorization",
       "withInProcessOrgIdentityCommands",
       "withInProcessOrgIdentityDirectory",
+      "withInProcessOrgPlatformCommands",
       "withInProcessOrgPrivacy",
       "withInProcessOrgSignIn",
       "withInProcessOrgSignRetention"
@@ -2138,13 +2142,21 @@
       "ORG_AUTHORIZATION_CONSUMER_TYPES",
       "ORG_COMMANDS_TIMEOUT_MS",
       "ORG_COMMAND_UUID_RE",
+      "ORG_COMMERCIAL_PLATFORM_OWNER_BOOTSTRAP_PATH",
+      "ORG_COMMERCIAL_ROLE_CHANGE_APPLY_PATH",
       "ORG_DIRECTORY_TIMEOUT_MS",
+      "ORG_DOMAIN_CLAIM_PROMOTE_PATH",
+      "ORG_DOMAIN_CLAIM_RELEASE_PATH",
+      "ORG_DOMAIN_CLAIM_STATES_V1",
+      "ORG_DOMAIN_EXCEPTION_GRANT_PATH",
+      "ORG_DOMAIN_EXCEPTION_REVOKE_PATH",
       "ORG_EFFECTIVE_AUTHORIZATION_PATH",
       "ORG_EFFECTIVE_AUTHORIZATION_TIMEOUT_MS",
       "ORG_IDENTITY_COMMANDS",
       "ORG_IDENTITY_DIRECTORY",
       "ORG_INTEGRATIONS_SCOPE",
       "ORG_INVITATIONS_ACTIVATE_ACCEPTED_PATH",
+      "ORG_INVITATION_REJECT_CROSS_TENANT_PATH",
       "ORG_MEMBERSHIP_PATH",
       "ORG_ME_PATH",
       "ORG_MICROSOFT_BASE_PATH",
@@ -2153,6 +2165,8 @@
       "ORG_MICROSOFT_ENABLED_ENV",
       "ORG_MICROSOFT_READER_V1",
       "ORG_MICROSOFT_TOKEN_PATH",
+      "ORG_PLATFORM_COMMANDS",
+      "ORG_PLATFORM_COMMANDS_TIMEOUT_MS",
       "ORG_PRIVACY_ACTOR_TYPES",
       "ORG_PRIVACY_ANSWER_CHECKS",
       "ORG_PRIVACY_ASSIGN_PATH",
@@ -2181,6 +2195,7 @@
       "ORG_PRIVACY_SUBJECT_KINDS",
       "ORG_PRIVACY_SUBJECT_PATH",
       "ORG_PRIVACY_TRANSITION_PATH",
+      "ORG_ROLES_REPLACE_ANY_KEY",
       "ORG_ROLES_REPLACE_CALLER_POLICY_V1",
       "ORG_ROLES_REPLACE_PATH",
       "ORG_S2S_BODY_DIGEST_PARAM",
@@ -2216,12 +2231,19 @@
       "ORG_TENANT_BRANDING_PATH",
       "ORG_TENANT_BY_ID_PATH",
       "ORG_TENANT_BY_SLUG_PATH",
+      "ORG_TENANT_DEACTIVATE_PATH",
+      "ORG_TENANT_DEACTIVATE_REASONS_V1",
       "ORG_TENANT_IDP_POLICY_PATH",
       "ORG_TENANT_LEGAL_HOLDS_PATH",
+      "ORG_TENANT_LIFECYCLE_PATH",
+      "ORG_TENANT_LIFECYCLE_TARGETS_V1",
+      "ORG_TENANT_OWNER_INVITE_RECORDED_PATH",
+      "ORG_TENANT_PROVISION_PATH",
       "ORG_TENANT_SEATS_PATH",
       "ORG_TENANT_STATUS_PATH",
       "ORG_TENANT_STATUS_TRANSITION_CALLER_POLICY_V1",
       "ORG_TENANT_STATUS_TRANSITION_PATH",
+      "ORG_TENANT_SUBDOMAIN_PATH",
       "ORG_TENANT_USERS_PAGE_MAX",
       "ORG_TENANT_USERS_PATH",
       "ORG_USERS_BATCH_MAX",
@@ -2230,6 +2252,7 @@
       "ORG_USERS_LIFECYCLE_PATH",
       "ORG_USER_BY_EMAIL_PATH",
       "ORG_USER_BY_ID_PATH",
+      "ORG_USER_CREATE_PATH",
       "ORG_USER_DISPLAY_NAME_PATH",
       "ORG_UUID_RE",
       "ORG_VISIBILITY_MAX_DEPTH",
@@ -2240,6 +2263,7 @@
       "OrgEffectiveAuthorizationHttpClient",
       "OrgIdentityCommandsHttpClient",
       "OrgIdentityDirectoryHttpClient",
+      "OrgPlatformCommandsHttpClient",
       "OrgPrivacyRequestsHttpClient",
       "OrgSignInDirectoryHttpClient",
       "OrgSignInUnavailableError",
@@ -2266,11 +2290,15 @@
       "isOrgAccountHoldersPageV1",
       "isOrgActivateAcceptedResultV1",
       "isOrgAuditEventResponseV1",
+      "isOrgCommercialRoleChangeApplyResultV1",
+      "isOrgDomainClaimOperatorViewV1",
       "isOrgEffectiveAuthorizationResponseV1",
       "isOrgMeV1",
       "isOrgMembershipV1",
       "isOrgMicrosoftConnectionV1",
       "isOrgMicrosoftTokenResponseV1",
+      "isOrgOwnerInviteRecordedV1",
+      "isOrgPlatformOwnerBootstrapResultV1",
       "isOrgPrivacyRequestV1",
       "isOrgPrivacyStatus",
       "isOrgPrivacySubjectV1",
@@ -2290,15 +2318,20 @@
       "isOrgSignInUserV1",
       "isOrgTeamsV1",
       "isOrgTenantBrandingV1",
+      "isOrgTenantDeactivatedV1",
       "isOrgTenantIdpPolicyV1",
       "isOrgTenantLegalHoldsV1",
+      "isOrgTenantLifecycleResultV1",
+      "isOrgTenantProvisionResultV1",
       "isOrgTenantSeatsV1",
       "isOrgTenantStatusTransitionResultV1",
       "isOrgTenantStatusV1",
+      "isOrgTenantSubdomainV1",
       "isOrgTenantUserV1",
       "isOrgTenantUsersPageV1",
       "isOrgTenantV1",
       "isOrgUserByEmailV1",
+      "isOrgUserCreatedV1",
       "isOrgUserDisplayNameV1",
       "isOrgUserLifecycleV1",
       "isOrgUserV1",
@@ -2313,7 +2346,12 @@
       "orgAuditEventRequestProblem",
       "orgAuditGlobalEventAllowed",
       "orgCommandPersonRefusal",
+      "orgCommercialRoleChangeApplyRequestProblem",
+      "orgDomainCommandRequestProblem",
       "orgEffectiveAuthorizationRequestProblem",
+      "orgInvitationRejectCrossTenantRequestProblem",
+      "orgOwnerInviteRecordedRequestProblem",
+      "orgPlatformOwnerBootstrapRequestProblem",
       "orgPrivacyAssignRequestProblem",
       "orgPrivacyAttemptsRequestProblem",
       "orgPrivacyCreateRequestProblem",
@@ -2338,7 +2376,12 @@
       "orgSignCustomRoleRequestProblem",
       "orgSignInEmailProblem",
       "orgSignInIdpPolicyRequestProblem",
+      "orgTenantDeactivateRequestProblem",
+      "orgTenantLifecycleRequestProblem",
+      "orgTenantProvisionRequestProblem",
       "orgTenantStatusTransitionRequestProblem",
+      "orgTenantSubdomainRequestProblem",
+      "orgUserCreateRequestProblem",
       "orgUsersBatchRequestProblem",
       "orgUsersLifecycleRequestProblem",
       "privacyWire",
@@ -3959,6 +4002,7 @@
       "COMMERCIAL_POLICY_KEYS",
       "COMMERCIAL_REQUEST_PRODUCT_KEYS",
       "COMMERCIAL_ROLE_CHANGE_ACTIONS",
+      "COMMERCIAL_ROLE_CHANGE_COMMAND",
       "COMMERCIAL_ROLE_CHANGE_ROLE_KEYS",
       "COMMERCIAL_TERMINAL_STATES",
       "COMMERCIAL_TRANSITIONS",
@@ -4245,6 +4289,7 @@
       "approvalExpiresAt",
       "approvedLegalDocument",
       "arrangementPayloadErrors",
+      "assertBootstrapArguments",
       "assertChainStillSatisfiableAtApply",
       "assertNotProduction",
       "assertProductKey",
@@ -4272,6 +4317,7 @@
       "catalogTermsOf",
       "chainFulfillability",
       "changeCarriesContract",
+      "changeRequestsWithInProcessRoleChange",
       "checkApprovalEligibility",
       "checkChainSatisfiable",
       "checkProviderPriceParity",
@@ -4322,6 +4368,7 @@
       "graceStateAt",
       "hasExplicitTerms",
       "inAppContextRef",
+      "inProcessRoleChangeCommandOf",
       "invoicePaymentState",
       "isA6Applicable",
       "isAdjustmentCommandKind",
@@ -5862,6 +5909,12 @@
       },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/org-service/src/tests/d7b-h2-commercial-role-change.integration.spec.ts",
+        "project": "org-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/org-service/src/tests/d7b-org-effective-authorization.integration.spec.ts",
         "project": "org-service",
         "status": "excluded"
@@ -5881,6 +5934,12 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/org-service/src/tests/d7b-org-identity-reads.integration.spec.ts",
+        "project": "org-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/org-service/src/tests/d7b-org-platform-commands.spec.ts",
         "project": "org-service",
         "status": "excluded"
       },
@@ -9623,6 +9682,12 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/org-service/src/tests/authz-d4a-team-models.integration.spec.ts",
+        "project": "org-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/org-service/src/tests/d7b-h2-commercial-role-change.integration.spec.ts",
         "project": "org-service",
         "status": "excluded"
       },
@@ -14238,6 +14303,12 @@
       },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/org-service/src/tests/d7b-org-platform-commands.spec.ts",
+        "project": "org-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/org-service/src/tests/d7b-org-privacy.spec.ts",
         "project": "org-service",
         "status": "excluded"
@@ -14348,12 +14419,6 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/platform-admin/src/tests/priv-admin-1-privacy-requests-operator.spec.ts",
-        "project": "platform-admin",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/platform-admin/src/tests/sign-seat-limit-console-invite.spec.ts",
         "project": "platform-admin",
         "status": "excluded"
       },
@@ -16025,6 +16090,11 @@
         "status": "unscoped"
       },
       {
+        "from": "pact/consumers/org-platform-commands/src/org-platform-commands.consumer.test.ts",
+        "project": "org-platform-commands-pact",
+        "status": "unscoped"
+      },
+      {
         "from": "pact/consumers/org-privacy-requests/src/org-privacy-requests.consumer.test.ts",
         "project": "org-privacy-requests-pact",
         "status": "unscoped"
@@ -16080,6 +16150,12 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/org-service/src/tests/d7b-org-identity-reads.spec.ts",
+        "project": "org-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/org-service/src/tests/d7b-org-platform-commands.spec.ts",
         "project": "org-service",
         "status": "excluded"
       },
@@ -16141,6 +16217,12 @@
         "from": "pact/consumers/org-sign-retention/src/org-sign-retention.consumer.test.ts",
         "project": "org-sign-retention-pact",
         "status": "unscoped"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/platform-admin/src/tests/ccp-a1-platform-role-authorization.spec.ts",
+        "project": "platform-admin",
+        "status": "excluded"
       },
       {
         "excludedBy": "src/tests/**/*",
@@ -16238,6 +16320,11 @@
         "status": "excluded"
       },
       { "project": "sign-service", "status": "production" },
+      {
+        "from": "libs/subscription/scripts/ccp-bootstrap-platform-owner.ts",
+        "project": "subscription",
+        "status": "unscoped"
+      },
       {
         "excludedBy": "src/tests/**/*",
         "from": "libs/template-fill/src/tests/org-branding.client.spec.ts",
@@ -18579,6 +18666,12 @@
         "status": "excluded"
       },
       { "project": "ats-service", "status": "production" },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/org-service/src/tests/d7b-h2-commercial-role-change.integration.spec.ts",
+        "project": "org-service",
+        "status": "excluded"
+      },
       { "project": "org-service", "status": "production" },
       {
         "excludedBy": "src/tests/**/*",
@@ -20426,6 +20519,13 @@
       "name": "org-identity-reads-pact",
       "root": "pact/consumers/org-identity-reads",
       "sourceRoot": "pact/consumers/org-identity-reads/src",
+      "tags": ["pact-consumer"],
+      "targets": ["lint", "pact-test", "test"]
+    },
+    {
+      "name": "org-platform-commands-pact",
+      "root": "pact/consumers/org-platform-commands",
+      "sourceRoot": "pact/consumers/org-platform-commands/src",
       "tags": ["pact-consumer"],
       "targets": ["lint", "pact-test", "test"]
     },

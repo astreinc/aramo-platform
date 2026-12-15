@@ -11129,6 +11129,24 @@
     },
     {
       "excludedBy": "src/tests/**/*",
+      "from": "apps/platform-admin/src/tests/platform-invitation.service.spec.ts",
+      "status": "excluded",
+      "to": "apps/org-service/src/app/platform-commands/org-platform-commands.service.ts"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/platform-admin/src/tests/platform-invitation.service.spec.ts",
+      "status": "excluded",
+      "to": "apps/org-service/src/tests/d7b-org-identity-commands.spec.ts"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/platform-admin/src/tests/platform-invitation.service.spec.ts",
+      "status": "excluded",
+      "to": "apps/org-service/src/tests/d7b-org-platform-commands.spec.ts"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
       "from": "apps/platform-admin/src/tests/platform-negative-control.spec.ts",
       "status": "excluded",
       "to": "apps/platform-admin/src/platform-negative-control/platform-imports-ats.fixture.ts"
@@ -12154,6 +12172,11 @@
       "from": "ci/config/api-surface-manifest.json",
       "status": "unscoped",
       "to": "apps/org-service/src/app/organization/public-invitation.controller.ts"
+    },
+    {
+      "from": "ci/config/api-surface-manifest.json",
+      "status": "unscoped",
+      "to": "apps/org-service/src/app/platform-commands/org-platform-commands.controller.ts"
     },
     {
       "from": "ci/config/api-surface-manifest.json",
@@ -31994,6 +32017,11 @@
       "to": "apps/platform-admin/src/app/platform/cognito/cognito-admin.service.ts"
     },
     {
+      "from": "libs/identity/src/lib/org-commands/in-process-platform-commands.testing.ts",
+      "status": "production",
+      "to": "libs/subscription/src/lib/commercial/in-process-role-change.testing.ts"
+    },
+    {
       "from": "libs/identity/src/lib/prisma/prisma.service.ts",
       "status": "production",
       "to": "apps/ats-service/src/tests/app-module-di.spec.ts"
@@ -32747,6 +32775,11 @@
       "from": "libs/org-connections/src/lib/org-directory-contract.ts",
       "status": "production",
       "to": "pact/provider/src/verify-org.ts"
+    },
+    {
+      "from": "libs/org-connections/src/lib/platform-commands-contract.ts",
+      "status": "production",
+      "to": "libs/subscription/scripts/ccp-bootstrap-platform-owner.ts"
     },
     {
       "from": "libs/org-connections/src/lib/tenant-branding-contract.ts",
@@ -35350,6 +35383,13 @@
     { "from": "openapi/org.yaml", "status": "unscoped", "to": "openapi/ats.yaml" },
     { "from": "openapi/org.yaml", "status": "unscoped", "to": "openapi/common.yaml" },
     {
+      "from": "openapi/org.yaml.orig",
+      "status": "unscoped",
+      "to": "ci/config/api-surface-manifest.json"
+    },
+    { "from": "openapi/org.yaml.orig", "status": "unscoped", "to": "openapi/ats.yaml" },
+    { "from": "openapi/org.yaml.orig", "status": "unscoped", "to": "openapi/common.yaml" },
+    {
       "from": "openapi/platform.yaml",
       "status": "unscoped",
       "to": "doc/runbooks/RELEASE-app-home-org.md"
@@ -35814,6 +35854,11 @@
     },
     {
       "from": "pact/consumers/org-identity-reads/src/org-identity-reads.consumer.test.ts",
+      "status": "unscoped",
+      "to": "pact/provider/src/verify-org.ts"
+    },
+    {
+      "from": "pact/consumers/org-platform-commands/src/org-platform-commands.consumer.test.ts",
       "status": "unscoped",
       "to": "pact/provider/src/verify-org.ts"
     },
@@ -37617,6 +37662,7 @@
       "status": "unscoped",
       "to": "libs/org-connections-store/prisma/migrations/20261214130000_org_integration_consent_proof/migration.sql"
     },
+    { "from": "pact/provider/src/verify-org.ts", "status": "unscoped", "to": "openapi/org.yaml" },
     {
       "from": "pact/provider/src/verify-platform-admin.ts",
       "status": "unscoped",
