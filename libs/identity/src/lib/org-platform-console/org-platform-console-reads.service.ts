@@ -45,7 +45,7 @@ import { TenantSubdomainService, subdomainError } from '../tenant-subdomain/tena
 
 // Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-3 + R-4 + D-7 (a) — the owner's answers to the
 // operator console's reads (org-service's /internal/org/platform/* controllers, caller `platform` only; a non-org
-// spec's in-process binding until the S7 shared contract fake). Each answer runs the SAME owner read platform-admin
+// spec binds the @aramo/common contract fake). Each answer runs the SAME owner read platform-admin
 // (and libs/subscription's CCP console) ran in-process before:
 //   me                  IdentityRepository.findMeContext (the membership's user, tenant and active role keys)
 //   tenants / dashboard TenantService.listTenantsForPlatform / getPlatformDashboard

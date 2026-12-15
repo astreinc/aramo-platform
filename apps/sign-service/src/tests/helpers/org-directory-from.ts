@@ -17,7 +17,7 @@ import type {
 // the contracts' V1 answers, the same rows org-service's OrgIdentityReadsService answers them from. So
 // each spec keeps its fixtures and the behaviour it asserted before.
 //
-// Interim: the S7 shared contract fake (libs/common/src/lib/testing/, directive R-8) replaces it.
+// D-7(b) S7 (S7-DV-7): the unit specs keep these mock-to-contract adapters; booted specs use the shared fake.
 
 type Fn = (...args: never[]) => unknown;
 type One = Record<string, unknown> | null | undefined;

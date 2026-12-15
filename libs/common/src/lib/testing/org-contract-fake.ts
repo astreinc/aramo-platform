@@ -847,9 +847,12 @@ export class InMemoryOrgService {
       const m = this.memberships.find((x) => x.tenant_id === q.tenant_id && x.user_id === q.user_id && x.is_active);
       if (m === undefined) return null;
       if (q.consumer === 'sign' && !(this.tenants.get(q.tenant_id)?.capabilities.has('sign') ?? false)) return { status: 'not_entitled', tenant_id: q.tenant_id, user_id: q.user_id };
-      const r = await this.authorization.resolve({ tenant_id: q.tenant_id, principal_id: q.user_id, consumer_type: q.consumer, token_authz_version: this.authzVersion(q.tenant_id, q.user_id) });
-      if (r.status !== 'ok') return null;
-      return { status: 'ok', tenant_id: q.tenant_id, user_id: q.user_id, site_id: m.site_id, scopes: r.scopes, authz_version: this.authzVersion(q.tenant_id, q.user_id) };
+      // Mint answers the raw role-scope union (site rule; plus Sign custom roles for `sign`): the consumer scope
+      // policy runs at resolve time, as org-service's.
+      const site = m.site_id ?? undefined;
+      let scopes = this.scopesOf(q.tenant_id, q.user_id, site);
+      if (q.consumer === 'sign') scopes = sorted([...scopes, ...this.signCustomScopesOf(q.tenant_id, q.user_id)]);
+      return { status: 'ok', tenant_id: q.tenant_id, user_id: q.user_id, site_id: m.site_id, scopes, authz_version: this.authzVersion(q.tenant_id, q.user_id) };
     },
     hostBySlug: async (slug) => {
       this.record('signIn', 'hostBySlug', { slug });

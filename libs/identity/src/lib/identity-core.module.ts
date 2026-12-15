@@ -145,21 +145,21 @@ import { OrgPlatformConsoleReadsService } from './org-platform-console/org-platf
     TenantEntitlementReader,
     ProductAvailabilityService,
     // D-7(b) (LOCKED) R-3 — the owner's answers to the read contracts (org-service's /internal/org/*
-    // read controllers; a non-org spec's in-process binding until the S7 shared fake).
+    // read controllers).
     OrgIdentityReadsService,
     // D-7(b) (LOCKED) R-4 — the owner's command handler (org-service's /internal/org/ command
-    // controllers; a non-org spec's in-process binding until the S7 shared fake).
+    // controllers).
     OrgIdentityCommandsService,
     // D-7(b) (LOCKED) R-4 + D-7 (a) — the operator console's organization commands (org-service's
-    // /internal/org/tenants|users|invitations|domain-claims controllers; a non-org spec's in-process binding).
+    // /internal/org/tenants|users|invitations|domain-claims controllers).
     OrgPlatformIdentityCommandsService,
     // D-7(b) (LOCKED) R-2 — the owner's answers to auth-service's sign-in contracts (org-service's
-    // /internal/org/sign-in/* controllers; auth-service's in-process spec binding until the S7 shared fake).
+    // /internal/org/sign-in/* controllers).
     OrgSignInService,
     // D-7(b) (LOCKED) R-6 — the owner's answers to Sign's batch-job reads (legal holds, user lifecycle).
     OrgSignRetentionReadsService,
     // D-7(b) (LOCKED) R-3 + R-4 + D-7 (a) — the owner's answers to the operator console's reads (org-service's
-    // /internal/org/platform/* controllers, caller platform; a non-org spec's in-process binding until the S7 fake).
+    // /internal/org/platform/* controllers, caller platform).
     OrgPlatformConsoleReadsService,
     {
       provide: 'IdentityAuditServiceLogger',

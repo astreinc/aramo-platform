@@ -17,8 +17,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 //
 // The comparison runs HERE, in SQL, at the caller's instant, so no timestamp leaves org-service and the
 // microsecond precision of the stored columns is kept (the same comparison the inline SQL made).
-// Until the S7 shared contract fake, a sign-service spec booting its AppModule against a seeded identity
-// database binds this class in place of the HTTP client (withInProcessOrgSignRetention).
+// sign-service specs bind the @aramo/common contract fake in place of the HTTP client.
 
 @Injectable()
 export class OrgSignRetentionReadsService {
