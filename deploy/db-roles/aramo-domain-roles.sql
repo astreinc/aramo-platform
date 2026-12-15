@@ -55,10 +55,11 @@
 -- aramo_documents_rw read-write, the ONLY role. Neither has a PUBLIC privilege. The postcondition
 -- verifies both, plus the consent privileges the ats_documents S2 triggers need as aramo_ats_rw.
 --
--- org_integration (Phase 3 R-1 / R-4): aramo_org_rw read-write; aramo_sign_rw SELECT ONLY (the
--- in-process read port OrgMicrosoftReaderV1), granted by the separate $sign_org_read$ block below, so
--- the plan's full-DML grant never reaches it; NO other role (it is in every all_except list, and no
--- PUBLIC privilege). The postcondition block verifies all of this.
+-- org_integration (Phase 3 R-1; Org Phase 3 Amendment A2-3, D-2 (a)): aramo_org_rw read-write, the
+-- ONLY role. aramo_sign_rw has NOTHING there (sign-service reads the connection over org-service's
+-- signed route GET /internal/org/microsoft/connection); the separate $sign_org_revoke$ block below
+-- revokes the earlier Phase 3 SELECT grant on each run. NO other role (it is in every all_except
+-- list, and no PUBLIC privilege). The postcondition block verifies all of this.
 --
 -- sign."LegacyRenderRecord" (Documents Amendment A4-1): aramo_sign_rw ONLY, of the group roles; the
 -- separate $sign_legacy_archive$ block below revokes it from aramo_platform_rw (which otherwise reaches
@@ -175,19 +176,22 @@ BEGIN
 END
 $sign_legacy_archive$;
 
--- Phase 3 R-4 — sign-service reads the organization's Microsoft connection in-process: SELECT ONLY
--- on org_integration (never INSERT / UPDATE / DELETE, no sequences). The plan above revoked every
--- privilege of aramo_sign_rw there (org_integration is not in its list), so this block re-grants
--- exactly USAGE + SELECT on each run: idempotent, converging.
-DO $sign_org_read$
+-- Org Phase 3 Amendment A2-3 (LOCKED, D-2 (a)) — sign-service no longer reads org_integration (it
+-- calls org-service's signed connection route). This block revokes every privilege the earlier
+-- Phase 3 R-4 SELECT grant gave aramo_sign_rw there — tables, schema USAGE and the default
+-- privilege for tables a later migration adds — on each run: idempotent, converging. (The plan above
+-- already revokes them, org_integration not being in aramo_sign_rw's list; this states it outright.)
+DO $sign_org_revoke$
 BEGIN
   IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'org_integration') THEN
-    GRANT USAGE ON SCHEMA org_integration TO aramo_sign_rw;
-    GRANT SELECT ON ALL TABLES IN SCHEMA org_integration TO aramo_sign_rw;
-    EXECUTE format('ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA org_integration GRANT SELECT ON TABLES TO aramo_sign_rw', current_user);
+    REVOKE ALL ON ALL TABLES IN SCHEMA org_integration FROM aramo_sign_rw;
+    REVOKE ALL ON ALL SEQUENCES IN SCHEMA org_integration FROM aramo_sign_rw;
+    REVOKE USAGE ON SCHEMA org_integration FROM aramo_sign_rw;
+    EXECUTE format('ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA org_integration REVOKE ALL ON TABLES FROM aramo_sign_rw', current_user);
+    EXECUTE format('ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA org_integration REVOKE ALL ON SEQUENCES FROM aramo_sign_rw', current_user);
   END IF;
 END
-$sign_org_read$;
+$sign_org_revoke$;
 
 -- Aramo-Documents-Service-Directive-v1_0-LOCKED R-1 — documents-service's reads. The plan above gave
 -- aramo_documents_rw full DML on documents only and revoked everything else (table, sequence, schema
@@ -248,18 +252,18 @@ BEGIN
       RAISE EXCEPTION 'domain roles: wrong privileges on %', v_hit;
     END IF;
   END IF;
-  -- Phase 3 R-1 / R-4 — org_integration: org-service read-write on every table, Sign SELECT ONLY,
-  -- and no other role reaches the schema at all.
+  -- Phase 3 R-1 / Amendment A2-3 — org_integration: org-service read-write on every table, and no
+  -- other role (Sign included) reaches the schema at all.
   IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'org_integration') THEN
     IF has_schema_privilege('aramo_ats_rw', 'org_integration', 'USAGE')
+       OR has_schema_privilege('aramo_sign_rw', 'org_integration', 'USAGE')
        OR has_schema_privilege('aramo_auth_rw', 'org_integration', 'USAGE')
        OR has_schema_privilege('aramo_platform_rw', 'org_integration', 'USAGE')
        OR has_schema_privilege('aramo_documents_rw', 'org_integration', 'USAGE') THEN
-      RAISE EXCEPTION 'domain roles: a role other than aramo_org_rw / aramo_sign_rw has USAGE on schema org_integration';
+      RAISE EXCEPTION 'domain roles: a role other than aramo_org_rw has USAGE on schema org_integration';
     END IF;
-    IF NOT has_schema_privilege('aramo_org_rw', 'org_integration', 'USAGE')
-       OR NOT has_schema_privilege('aramo_sign_rw', 'org_integration', 'USAGE') THEN
-      RAISE EXCEPTION 'domain roles: aramo_org_rw and aramo_sign_rw need USAGE on schema org_integration';
+    IF NOT has_schema_privilege('aramo_org_rw', 'org_integration', 'USAGE') THEN
+      RAISE EXCEPTION 'domain roles: aramo_org_rw needs USAGE on schema org_integration';
     END IF;
     v_hit := NULL;
     SELECT format('%I.%I', schemaname, tablename) INTO v_hit FROM pg_tables
@@ -268,14 +272,28 @@ BEGIN
             OR NOT has_table_privilege('aramo_org_rw', format('%I.%I', schemaname, tablename), 'INSERT')
             OR NOT has_table_privilege('aramo_org_rw', format('%I.%I', schemaname, tablename), 'UPDATE')
             OR NOT has_table_privilege('aramo_org_rw', format('%I.%I', schemaname, tablename), 'DELETE')
-            OR NOT has_table_privilege('aramo_sign_rw', format('%I.%I', schemaname, tablename), 'SELECT')
-            OR has_table_privilege('aramo_sign_rw', format('%I.%I', schemaname, tablename), 'INSERT,UPDATE,DELETE,TRUNCATE')
+            OR has_table_privilege('aramo_sign_rw', format('%I.%I', schemaname, tablename), 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
             OR has_table_privilege('aramo_ats_rw', format('%I.%I', schemaname, tablename), 'SELECT,INSERT,UPDATE,DELETE')
             OR has_table_privilege('aramo_auth_rw', format('%I.%I', schemaname, tablename), 'SELECT,INSERT,UPDATE,DELETE')
             OR has_table_privilege('aramo_platform_rw', format('%I.%I', schemaname, tablename), 'SELECT,INSERT,UPDATE,DELETE'))
      LIMIT 1;
     IF v_hit IS NOT NULL THEN
       RAISE EXCEPTION 'domain roles: wrong org_integration privileges on %', v_hit;
+    END IF;
+    -- Amendment A2-3 — Sign keeps no sequence privilege and no default privilege there either.
+    v_hit := NULL;
+    SELECT format('%I.%I', sequence_schema, sequence_name) INTO v_hit FROM information_schema.sequences
+     WHERE sequence_schema = 'org_integration'
+       AND has_sequence_privilege('aramo_sign_rw', format('%I.%I', sequence_schema, sequence_name), 'USAGE,SELECT,UPDATE')
+     LIMIT 1;
+    IF v_hit IS NOT NULL THEN
+      RAISE EXCEPTION 'domain roles: aramo_sign_rw keeps a privilege on sequence % (Amendment A2-3)', v_hit;
+    END IF;
+    IF EXISTS (SELECT 1 FROM pg_default_acl d
+                 JOIN pg_namespace n ON n.oid = d.defaclnamespace
+                 CROSS JOIN LATERAL aclexplode(d.defaclacl) a
+                WHERE n.nspname = 'org_integration' AND a.grantee = 'aramo_sign_rw'::regrole) THEN
+      RAISE EXCEPTION 'domain roles: aramo_sign_rw keeps a default privilege in schema org_integration (Amendment A2-3)';
     END IF;
   END IF;
   -- Aramo-Documents-Service-Directive-v1_0-LOCKED R-1 — aramo_documents_rw: full DML on every documents
