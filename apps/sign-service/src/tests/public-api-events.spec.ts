@@ -5,6 +5,8 @@ import { SignWebhookDeliveryService } from '../app/integrations/webhook-delivery
 import { SignWebhookDisabledNotice } from '../app/integrations/webhook-disabled-notice.js';
 import { HttpWebhookEventPublisher } from '../app/webhook-event-publisher.js';
 
+import { orgDirectoryFrom } from './helpers/org-directory-from.js';
+
 // Aramo-Sign-Public-API-Phase-1-Directive-v1_0-LOCKED R-4 — the event catalog, the public
 // payload, legacy subscribers unchanged, and auto-disable with an email.
 
@@ -103,7 +105,7 @@ describe('auto-disable (R-4.6)', () => {
       findMembership: vi.fn(async () => ({ is_active: true })),
       findTenantOwner: vi.fn(async () => ({ email: 'owner@example.com' })),
     };
-    const n = await new SignWebhookDisabledNotice(identity as never, mailer as never).send({ id: 'sub-1', tenant_id: TENANT, target_url: 'https://hooks.example.com/a?token=secret', created_by: 'u1' });
+    const n = await new SignWebhookDisabledNotice(orgDirectoryFrom(undefined, identity) as never, mailer as never).send({ id: 'sub-1', tenant_id: TENANT, target_url: 'https://hooks.example.com/a?token=secret', created_by: 'u1' });
     expect(n).toBe(2);
     const body = (mailer.send.mock.calls[0]?.[0] as unknown as { text: string }).text;
     expect(body).toContain('hooks.example.com');

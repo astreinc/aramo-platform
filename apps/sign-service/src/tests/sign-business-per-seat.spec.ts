@@ -7,6 +7,8 @@ import { EsignBillingController, billingHttpError } from '../app/billing/esign-b
 import type { EsignOwnerActivationService } from '../app/billing/esign-owner-activation.service.js';
 import type { SenderContextService } from '../app/sender/sender-context.service.js';
 
+import { orgDirectoryFrom } from './helpers/org-directory-from.js';
+
 // Aramo Sign Business Per-Seat Pricing, Implementation Directive v1.0 (LOCKED) §3.3 — the sign-service
 // billing surface: POST seats (owner / admin only, O-3; increase now, decrease at period end; below usage,
 // non-SEAT and unchanged refused 409), GET account (price_unit, seats, can_manage_seats), checkout seats
@@ -40,7 +42,7 @@ function setup(o: { roleKeys?: string[]; seatState?: unknown; priceUnit?: 'ACCOU
     ...o.seats,
   } as unknown as SeatBillingService;
   const owners = { activate: vi.fn() } as unknown as EsignOwnerActivationService;
-  const controller = new EsignBillingController(lifecycle, new StripeBillingProvider(), owners, ctx, identity, undefined, undefined, undefined, undefined, undefined, undefined, seats);
+  const controller = new EsignBillingController(lifecycle, new StripeBillingProvider(), owners, ctx, orgDirectoryFrom(undefined, identity) as never, undefined, undefined, undefined, undefined, undefined, undefined, seats);
   return { controller, lifecycle, identity, seats };
 }
 

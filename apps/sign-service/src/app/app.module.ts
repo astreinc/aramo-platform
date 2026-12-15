@@ -92,6 +92,7 @@ import { SigningInvitationWorker } from './signing-invitation.worker.js';
 import { trustedTimestampFromEnv } from './trusted-timestamp/rfc3161-tsa.adapter.js';
 import { TrustedTimestampRetryWorker } from './trusted-timestamp/trusted-timestamp-retry.worker.js';
 import { IdentitySenderDirectoryAdapter } from './identity-sender-directory.adapter.js';
+import { SignOrgDirectoryModule } from './org-directory/sign-org-directory.js';
 import { EsignSenderController } from './sender/esign-sender.controller.js';
 import { SenderContextService } from './sender/sender-context.service.js';
 import { SenderEnvelopeService } from './sender/sender-envelope.service.js';
@@ -276,6 +277,9 @@ import { StripeConnectPaymentProvider } from './payments/stripe-connect-payment.
     AuthorizationModule,
     IdentityCoreModule,
     EntitlementModule,
+    // D-7(b) R-3 — users, tenants, memberships, the roster and Sign seats come from org-service's read
+    // contracts (ORG_IDENTITY_DIRECTORY, signed as `sign`; global so the dynamic modules inject it too).
+    SignOrgDirectoryModule,
     // Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-1 — the compact-token authorization
     // resolver is org-service's authorization endpoint (signed aramo-org-s2s-v2 as `sign`, 1 s, no
     // caching, fail closed); the portal consumer resolves locally to the fixed portal scopes.

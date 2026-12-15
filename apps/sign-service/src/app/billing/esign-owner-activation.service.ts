@@ -1,5 +1,6 @@
-import { Injectable, Logger } from '@nestjs/common';
-import { IdentityRepository, IdentityService } from '@aramo/identity';
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import { IdentityService } from '@aramo/identity';
+import { ORG_IDENTITY_DIRECTORY, type OrgIdentityDirectory } from '@aramo/org-connections';
 
 // Aramo Sign launch — governed subscribing-owner activation (Final Implementation
 // Authorization: provisioning integrity + commercial authority).
@@ -27,17 +28,19 @@ export class EsignOwnerActivationService {
   private readonly log = new Logger(EsignOwnerActivationService.name);
 
   constructor(
-    private readonly repo: IdentityRepository,
+    // D-7(b) R-3 — the membership, the user and the role keys come from org-service's read contracts.
+    // The role write below stays in-process until the S3 roles/replace command (R-4).
+    @Inject(ORG_IDENTITY_DIRECTORY) private readonly org: OrgIdentityDirectory,
     private readonly identity: IdentityService,
   ) {}
 
   async activate(tenant_id: string, user_id: string, request_id: string): Promise<OwnerActivationOutcome> {
     try {
-      const membership = await this.repo.findMembership({ user_id, tenant_id });
+      const membership = await this.org.membership({ tenant_id, user_id }, request_id);
       if (membership === null || membership.is_active === false) return 'NOT_MEMBER';
-      const user = await this.repo.findUserById(user_id);
+      const user = await this.org.user({ tenant_id, user_id }, request_id);
       if (user === null || user.is_active === false) return 'NOT_MEMBER';
-      const keys = await this.identity.findRoleKeysForMembership(membership.id);
+      const keys = membership.role_keys;
       if (keys.includes(SUBSCRIBING_OWNER_ROLE)) return 'ALREADY';
       if (!keys.some((k) => ORGANIZATION_AUTHORITY_ROLES.has(k))) return 'NOT_ORG_AUTHORITY';
       const role_keys = [...keys, SUBSCRIBING_OWNER_ROLE];
@@ -47,7 +50,7 @@ export class EsignOwnerActivationService {
       // ROLES-1 PR-1/PR-2 (§4.2) — the grant of tenant_owner is a system act (the
       // provider-verified subscription), so it carries the 'system' owner authority.
       await this.identity.replaceMembershipRoles({
-        membership_id: membership.id,
+        membership_id: membership.membership_id,
         tenant_id,
         role_keys,
         role_ids,

@@ -13,6 +13,8 @@ import { FIELD_TYPES, SenderEnvelopeService, canSelfSignNow, envelopeModeOf } fr
 import { SenderTemplatesService } from '../app/sender/sender-templates.service.js';
 import { DocumentTextLayerService, extractTextLayer, wordsOfRun } from '../app/text-layer/document-text-layer.service.js';
 
+import { orgDirectoryFrom } from './helpers/org-directory-from.js';
+
 // Aramo-Sign-Mobile-Amendment-M-A12 (LOCKED) §4 — the unit-level tests for agent A's scope:
 // self-sign mode (W1-A, D-1), Find in document (W1-C.2), profile field types (W1-C.4), the
 // Sign profile / settings / app issues (W1-E) and template favorites (W1-F). The HTTP end to
@@ -67,7 +69,7 @@ function senderService(opts: { envelope_mode?: string; kind?: 'BUSINESS' | 'PERS
   };
   const u = undefined;
   const svc = new SenderEnvelopeService(
-    repo as never, provider as never, context as never, identity as never, {} as never, sources as never, {} as never,
+    repo as never, provider as never, context as never, orgDirectoryFrom(undefined, identity) as never, {} as never, sources as never, {} as never,
     personal as never, u, u, u, u, u, u, u, u, u, u, userData as never,
   );
   return { svc, repo, provider, personal, userData, identity, detail };
@@ -378,7 +380,7 @@ describe('M-A12 W1-E — profile, settings, app issues', () => {
     };
     const identity = { findUserById: vi.fn(async () => ({ email: 'ann@x.test', display_name: 'Ann' })) };
     const mailer = { send: vi.fn(async (_m: { to: string; html: string; text: string }) => { if (mailerFails) throw new Error('ses down secret'); return { message_id: 'm' }; }) };
-    return { svc: new SignMeProfileService(repo as never, identity as never, mailer as never), repo, mailer };
+    return { svc: new SignMeProfileService(repo as never, orgDirectoryFrom(undefined, identity) as never, mailer as never), repo, mailer };
   }
   const issue = { message: 'Find <b>does</b> nothing', app_version: '1.0.3', os: 'android', os_version: '15', device_model: 'Pixel 8', screen: 'Signing' };
 

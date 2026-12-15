@@ -1,7 +1,7 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { AramoError } from '@aramo/common';
 import type { AuthContextType } from '@aramo/auth';
-import { IdentityRepository } from '@aramo/identity';
+import { ORG_IDENTITY_DIRECTORY, type OrgIdentityDirectory } from '@aramo/org-connections';
 import { E164_PATTERN } from '@aramo/sign-client';
 import { MAILER_PORT, type MailerPort } from '@aramo/mailer';
 import {
@@ -178,12 +178,13 @@ export class SignMeProfileService {
 
   constructor(
     private readonly repo: SignUserProfileRepository,
-    private readonly identity: IdentityRepository,
+    // D-7(b) R-3 — the account name and email come from org-service's users/by-id contract.
+    @Inject(ORG_IDENTITY_DIRECTORY) private readonly org: OrgIdentityDirectory,
     @Optional() @Inject(MAILER_PORT) private readonly mailer?: MailerPort,
   ) {}
 
   private async account(auth: AuthContextType): Promise<{ email: string | null; display_name: string | null }> {
-    const user = await this.identity.findUserById(auth.sub).catch(() => null);
+    const user = await this.org.user({ tenant_id: auth.tenant_id, user_id: auth.sub }).catch(() => null);
     return { email: user?.email?.trim() || null, display_name: user?.display_name?.trim() || null };
   }
 

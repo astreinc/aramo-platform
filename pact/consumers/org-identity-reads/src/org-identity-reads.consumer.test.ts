@@ -55,6 +55,7 @@ const SECRET = 'pact-test-org-s2s-secret';
 const TS_FORMAT = '^\\d{1,12}$';
 const SIG_FORMAT = '^[A-Za-z0-9+/]{43}=$';
 const UUID_FORMAT = '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$';
+const ISO_FORMAT = '^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{3})?Z$';
 
 // The tenant and people the provider state seeds (pact/provider/src/verify-org.ts).
 export const ORG_DIRECTORY_PACT_IDS = {
@@ -136,6 +137,7 @@ const tenantBody = {
     country_code: like('US'),
     primary_contact_email: like('ops@astre.example'),
   },
+  created_at: regex(ISO_FORMAT, '2026-12-01T00:00:00.000Z'),
 };
 const membershipBody = {
   membership_id: regex(UUID_FORMAT, '00000000-0000-7000-8000-0d1e00000011'),

@@ -8,6 +8,8 @@ import { EsignBillingController, selfServiceHttpError } from '../app/billing/esi
 import type { EsignOwnerActivationService } from '../app/billing/esign-owner-activation.service.js';
 import type { SenderContextService } from '../app/sender/sender-context.service.js';
 
+import { orgDirectoryFrom } from './helpers/org-directory-from.js';
+
 // CCP-C7 (PBD §5.2 row C7; ADR-0035 D-3; Charter :99) — the sign-service self-service surface:
 //   C7-S-OWNER-*  owner-only billing: cancel / upgrade need sign:billing:manage (tenant_owner); a
 //                 non-owner (sign_admin / tenant_admin scopes, Sign read) is refused 403 before the
@@ -49,7 +51,7 @@ function setup(o: { business?: boolean; personalOpen?: boolean } = {}) {
     new StripeBillingProvider(),
     {} as EsignOwnerActivationService,
     ctx,
-    {} as IdentityRepository,
+    orgDirectoryFrom(undefined, {} as IdentityRepository) as never,
     undefined,
     undefined,
     selfService,
@@ -150,7 +152,7 @@ describe('CCP-C7 sign-service self-service billing', () => {
         tenantOf: vi.fn(async () => ({ kind: 'BUSINESS' })),
         assertCanAuthorTenant: vi.fn(async () => ({ kind: 'BUSINESS' })),
       } as unknown as SenderContextService,
-      {} as IdentityRepository,
+      orgDirectoryFrom(undefined, {} as IdentityRepository) as never,
     );
     expect(await outcome(controller.selfServiceCancel(auth(OWNER), 'r'))).toBe('ESIGN_BILLING_UNAVAILABLE:503:BILLING_UNAVAILABLE');
   });

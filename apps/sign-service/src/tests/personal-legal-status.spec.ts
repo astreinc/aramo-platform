@@ -5,6 +5,8 @@ import { LEGAL_DOCUMENTS, type LegalAcceptanceService, type LegalDocumentVersion
 
 import { LEGAL_ACCEPTANCE_REQUIRED_REASON, PersonalLegalStatusService, legalAcceptanceRequired } from '../app/legal/personal-legal-status.service.js';
 
+import { orgDirectoryFrom } from './helpers/org-directory-from.js';
+
 // Aramo Sign Personal (Free) — the Personal documents still to accept, against an
 // in-memory acceptance ledger: signup acceptance counts; a newer approved version
 // is pending again; only the exact current versions can be accepted; Business is
@@ -41,7 +43,7 @@ function harness(registry: readonly LegalDocumentVersion[] = LEGAL_DOCUMENTS, cl
   } as unknown as LegalAcceptanceService;
   const tenants = { findById: async (id: string) => (kinds.has(id) ? { id, kind: kinds.get(id) } : null) } as unknown as TenantRepository;
   const identity = { findUserById: async () => ({ email: 'pat@gmail.com' }) } as unknown as IdentityRepository;
-  return { rows, svc: new PersonalLegalStatusService(acceptances, tenants, identity, registry, clock) };
+  return { rows, svc: new PersonalLegalStatusService(acceptances, orgDirectoryFrom(tenants, identity) as never, registry, clock) };
 }
 
 const approved = (key: string) => LEGAL_DOCUMENTS.find((d) => d.key === key && d.status === 'APPROVED')!;

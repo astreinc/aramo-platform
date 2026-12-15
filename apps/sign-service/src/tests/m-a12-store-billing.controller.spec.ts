@@ -8,6 +8,8 @@ import { EsignBillingController, billingHttpError } from '../app/billing/esign-b
 import type { EsignOwnerActivationService } from '../app/billing/esign-owner-activation.service.js';
 import type { SenderContextService } from '../app/sender/sender-context.service.js';
 
+import { orgDirectoryFrom } from './helpers/org-directory-from.js';
+
 // Aramo Sign Mobile M-A12 W1-G — the sign-service billing routes for in-app store billing: the plans
 // view (kind-filtered catalog + store products + the regional price of the billing country), the
 // account view fields, the store intent / verify / restore routes (strict bodies, typed refusals) and
@@ -66,7 +68,7 @@ function setup(opts: { store?: Partial<Record<string, unknown>> | null; kind?: '
           receiveGooglePush: vi.fn(async () => ({ outcome: 'DUPLICATE', tenant_id: null })),
           ...opts.store,
         } as unknown as StoreBillingService);
-  const controller = new EsignBillingController(lifecycle, new StripeBillingProvider(), owners, ctx, identity, personal as never, undefined, undefined, signups as never, undefined, store);
+  const controller = new EsignBillingController(lifecycle, new StripeBillingProvider(), owners, ctx, orgDirectoryFrom(undefined, identity) as never, personal as never, undefined, undefined, signups as never, undefined, store);
   return { controller, lifecycle, owners, store: store as unknown as Record<string, ReturnType<typeof vi.fn>>, personal, signups };
 }
 

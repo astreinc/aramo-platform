@@ -3,6 +3,8 @@ import { DEFAULT_ABUSE_REPORT_CONFIG, type AbuseReportContext } from '@aramo/sig
 
 import { ABUSE_RESTRICTION_REASON, ReportBudget, SignReportService } from '../app/personal/sign-report.service.js';
 
+import { orgDirectoryFrom } from './helpers/org-directory-from.js';
+
 // Aramo-Sign-Mobile-Amendment-M-A7 §5.2 (R-11) — report routing by sender kind.
 // Business: recorded and left OPEN for the operators' queue, never a pause.
 // Personal: the existing automatic pause rules, unchanged.
@@ -21,7 +23,7 @@ function setup(kind: 'PERSONAL' | 'BUSINESS', total = 9) {
   };
   const tenants = { findById: vi.fn(async () => ({ id: 't-1', kind })) };
   const risk = { restrict: vi.fn(async () => ({ restricted_until: new Date() })) };
-  const svc = new SignReportService(reports as never, tenants as never, risk as never, new ReportBudget());
+  const svc = new SignReportService(reports as never, orgDirectoryFrom(tenants) as never, risk as never, new ReportBudget());
   return { svc, reports, risk };
 }
 

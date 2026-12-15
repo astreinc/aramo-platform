@@ -10,6 +10,7 @@ import { SenderContextService } from '../app/sender/sender-context.service.js';
 import { SenderEnvelopeService } from '../app/sender/sender-envelope.service.js';
 
 import { orgDisplayNamesFrom } from './helpers/org-display-names.js';
+import { orgDirectoryFrom } from './helpers/org-directory-from.js';
 
 // Aramo Sign Mobile (W7) — sender draft contracts at unit level:
 //   D-W6-1  the document upload answers with the new revision and its ETag;
@@ -79,7 +80,7 @@ function harness(opts: { env?: Record<string, unknown>; source?: Uint8Array | Er
   };
   const storageGate = { reserveUpload: vi.fn(async () => undefined), release: vi.fn(async () => undefined) };
   const svc = new SenderEnvelopeService(
-    repo as never, {} as never, ctx as never, { findUserById: vi.fn(async () => null) } as never,
+    repo as never, {} as never, ctx as never, orgDirectoryFrom(undefined, { findUserById: vi.fn(async () => null) }) as never,
     storage as never, sources as never, storageGate as never,
   );
   return { svc, repo, storage, sources, storageGate };
@@ -207,7 +208,7 @@ describe('B-11 — user.identity_provider on the sender context', () => {
       findMembership: vi.fn(async () => null),
       findRoleKeysForMembership: vi.fn(async () => []),
     };
-    return new SenderContextService(tenants as never, identity as never, orgDisplayNamesFrom(identity), undefined, undefined, idps as never);
+    return new SenderContextService(orgDirectoryFrom(tenants, identity) as never, orgDisplayNamesFrom(identity), undefined, undefined, idps as never);
   }
   const policy = (enforced: boolean, pin: string | null) => async () => ({ enforced, pin });
 

@@ -283,7 +283,7 @@ export class PersonalSendGate {
    * The full send-time gate for a PERSONAL sender. Allowance first: a send the
    * allowance would refuse is refused there (no checks recorded against it).
    */
-  async assertMaySend(tenant: TenantDto, ip: string | null, input: YoungSendInput, requestId: string, now: Date = new Date()): Promise<void> {
+  async assertMaySend(tenant: Pick<TenantDto, 'id' | 'kind' | 'status' | 'created_at'>, ip: string | null, input: YoungSendInput, requestId: string, now: Date = new Date()): Promise<void> {
     await this.ensureFreeSubscription(tenant);
     await this.assertRiskGate(tenant.id, ip, requestId, now);
     const status = await this.allowance.getStatus(tenant.id, SIGN_PRODUCT_KEY, ESIGN_ENVELOPE_ALLOWANCE, now);

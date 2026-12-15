@@ -1,6 +1,6 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { EntitlementRepository } from '@aramo/entitlement';
-import { TenantRepository } from '@aramo/identity';
+import { ORG_IDENTITY_DIRECTORY, type OrgIdentityDirectory } from '@aramo/org-connections';
 import type { PlanEligibilityPort, PlanEligibilityRule } from '@aramo/subscription';
 
 // Commercial Plans Amendment A1 — Business Professional requires a QUALIFYING
@@ -20,13 +20,14 @@ import type { PlanEligibilityPort, PlanEligibilityRule } from '@aramo/subscripti
 export class AtsPlanEligibilityAdapter implements PlanEligibilityPort {
   constructor(
     private readonly entitlements: EntitlementRepository,
-    private readonly tenants: TenantRepository,
+    // D-7(b) R-3 — the tenant status comes from org-service's tenants/by-id contract.
+    @Inject(ORG_IDENTITY_DIRECTORY) private readonly org: OrgIdentityDirectory,
   ) {}
 
   async isEligible(tenant_id: string, rule: PlanEligibilityRule, env: NodeJS.ProcessEnv = process.env): Promise<boolean> {
     if (rule !== 'ATS_SUBSCRIPTION') return false;
     if (env['SIGN_PROFESSIONAL_ELIGIBILITY']?.trim() !== 'ATS_ENTITLEMENT') return false;
-    const tenant = await this.tenants.findById(tenant_id);
+    const tenant = await this.org.tenant({ tenant_id });
     if (tenant === null || tenant.status !== 'ACTIVE') return false;
     return (await this.entitlements.getCapabilities(tenant_id)).has('ats');
   }

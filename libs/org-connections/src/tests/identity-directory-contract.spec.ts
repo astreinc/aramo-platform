@@ -39,6 +39,7 @@ const TENANT_ROW = {
   legal_hold: false,
   owner_user_id: USER,
   profile: { address_line1: null, address_line2: null, city: null, state_province: null, postal_code: null, country_code: 'US', primary_contact_email: null },
+  created_at: '2026-12-01T00:00:00.000Z',
 };
 
 function respond(status: number, body: unknown): OrgDirectoryFetch {

@@ -3,6 +3,8 @@ import type { IdentityRepository, IdentityService, PersonalRiskService, TenantRe
 
 import { SignAccountService } from '../app/account/sign-account.service.js';
 
+import { orgDirectoryFrom } from './helpers/org-directory-from.js';
+
 // Aramo Sign Personal (Free) — Settings → Close account: the service rules with
 // the identity collaborators stubbed (the real close runs in the integration spec).
 
@@ -31,7 +33,7 @@ function make(opts: { kind?: string | null; roles?: string[]; membershipActive?:
     riskStateOf: vi.fn(async () => (state === null ? null : { state, updated_at: T0 })),
     close,
   } as unknown as PersonalRiskService;
-  return { svc: new SignAccountService(tenants, repo, identity, risk), close };
+  return { svc: new SignAccountService(orgDirectoryFrom(tenants, [repo, identity]) as never, risk), close };
 }
 
 const reasonOf = async (p: Promise<unknown>) => {

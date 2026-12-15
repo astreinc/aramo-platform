@@ -1,6 +1,6 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { AramoError } from '@aramo/common';
-import { TenantRepository } from '@aramo/identity';
+import { ORG_IDENTITY_DIRECTORY, type OrgIdentityDirectory } from '@aramo/org-connections';
 import {
   LEGAL_DOCUMENTS,
   LEGAL_DOCUMENT_REGISTRY,
@@ -37,7 +37,8 @@ export class LegalChangeBannerService {
 
   constructor(
     private readonly evidence: LegalChangeNoticeRepository,
-    private readonly tenants: TenantRepository,
+    // D-7(b) R-3 — the tenant kind comes from org-service's tenants/by-id contract.
+    @Inject(ORG_IDENTITY_DIRECTORY) private readonly org: OrgIdentityDirectory,
     @Optional() @Inject(UPCOMING_LEGAL_CHANGE_SOURCE) source?: UpcomingLegalChangeSource,
     @Optional() @Inject(LEGAL_DOCUMENT_REGISTRY) legal?: readonly LegalDocumentVersion[],
   ) {
@@ -46,7 +47,7 @@ export class LegalChangeBannerService {
   }
 
   private async upcomingFor(tenant_id: string, now: Date): Promise<UpcomingLegalNotice[]> {
-    const tenant = await this.tenants.findById(tenant_id);
+    const tenant = await this.org.tenant({ tenant_id });
     if (tenant === null) return [];
     return upcomingLegalNotices(this.source, tenant.kind, now, this.legal);
   }

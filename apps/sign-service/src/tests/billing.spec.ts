@@ -11,6 +11,8 @@ import { EsignBillingReconcileWorker } from '../app/billing/esign-billing-reconc
 import { EsignOwnerActivationService } from '../app/billing/esign-owner-activation.service.js';
 import type { SenderContextService } from '../app/sender/sender-context.service.js';
 
+import { orgDirectoryFrom } from './helpers/org-directory-from.js';
+
 // Aramo Sign launch — the sign-service billing surface: webhook authenticity
 // (forged / unsigned refused before anything is read), subscribing-owner
 // activation (governed: member + organization authority only), server-built
@@ -50,7 +52,7 @@ function setup(over: Partial<Record<string, unknown>> = {}) {
     assertCanAuthorTenant: vi.fn(async () => ({ id: 't-1', kind: 'BUSINESS', status: 'ACTIVE' })),
   } as unknown as SenderContextService;
   const identity = { findUserById: vi.fn(async () => ({ id: 'u-owner', email: 'owner@astre.test' })) } as unknown as IdentityRepository;
-  const controller = new EsignBillingController(lifecycle, new StripeBillingProvider(), owners, ctx, identity);
+  const controller = new EsignBillingController(lifecycle, new StripeBillingProvider(), owners, ctx, orgDirectoryFrom(undefined, identity) as never);
   return { controller, lifecycle, owners, ctx };
 }
 
@@ -223,7 +225,7 @@ describe('EsignOwnerActivationService', () => {
         return { added_role_ids: [], removed_role_ids: [] };
       }),
     } as unknown as IdentityService;
-    return { svc: new EsignOwnerActivationService(repo, identity), identity };
+    return { svc: new EsignOwnerActivationService(orgDirectoryFrom(undefined, [repo, identity]) as never, identity), identity };
   };
 
   // ROLES-1 PR-2 (§3.4; Conforming Amendment 9) — the subscribing owner is the tenant's

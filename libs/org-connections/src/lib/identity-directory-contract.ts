@@ -111,6 +111,8 @@ export interface OrgTenantV1 {
   /** The earliest active tenant_owner membership's user, or null. */
   owner_user_id: string | null;
   profile: OrgTenantProfileV1;
+  /** When the tenant was created (ISO 8601; Sign's young-account rule reads the account age). */
+  created_at: string;
 }
 
 export interface OrgMembershipV1 {
@@ -337,7 +339,8 @@ export function isOrgTenantV1(v: unknown): v is OrgTenantV1 {
     isNStr(v['slug']) &&
     isBool(v['legal_hold']) &&
     isNStr(v['owner_user_id']) &&
-    isOrgTenantProfileV1(v['profile'])
+    isOrgTenantProfileV1(v['profile']) &&
+    isStr(v['created_at'])
   );
 }
 

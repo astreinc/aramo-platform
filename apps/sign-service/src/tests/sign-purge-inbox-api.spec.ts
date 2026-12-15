@@ -8,6 +8,8 @@ import { RecipientInboxService } from '../app/inbox/recipient-inbox.service.js';
 import { SignApiController } from '../app/integrations/sign-api.controller.js';
 import { SignApiService } from '../app/integrations/sign-api.service.js';
 
+import { orgDirectoryFrom } from './helpers/org-directory-from.js';
+
 // Retention and Purge directive (ebd41d99) — the recipient side of per-party delete (R-10,
 // LD-5) and the retention setting / purge state over the Sign API (W1, §3.7). Writes are
 // dark unless SIGN_PURGE_ENABLED=1 (the engine's `enabled`).
@@ -45,7 +47,7 @@ function inbox(opts: { enabled?: boolean; deleted?: string[]; one?: unknown; par
     partyRestore: vi.fn(async () => opts.partyRestore ?? 'restored'),
   };
   const engine = { enabled: opts.enabled ?? true };
-  return { svc: new RecipientInboxService(repo as never, identity as never, purges as never, engine as never), repo, purges };
+  return { svc: new RecipientInboxService(repo as never, orgDirectoryFrom(undefined, identity) as never, purges as never, engine as never), repo, purges };
 }
 
 describe('recipient inbox — DocuSign "Deleted" folder (R-10)', () => {
@@ -87,7 +89,7 @@ describe('recipient inbox — DocuSign "Deleted" folder (R-10)', () => {
   it('a purged envelope is listed with its purge state and cannot be downloaded', async () => {
     const executed = new Date('2026-11-20T00:00:00.000Z');
     const repo = { removedSignerIds: vi.fn(async () => new Set<string>()), listForUser: vi.fn(async () => [row('e3', { purge_state: 'EXECUTED', purge_level: 'DOCUMENTS', purge_due_at: new Date(), purge_executed_at: executed })]) };
-    const svc = new RecipientInboxService(repo as never, { findTenantNameById: vi.fn(async () => null) } as never, { deletedEnvelopeIds: vi.fn(async () => []) } as never, { enabled: true } as never);
+    const svc = new RecipientInboxService(repo as never, orgDirectoryFrom(undefined, { findTenantNameById: vi.fn(async () => null) }) as never, { deletedEnvelopeIds: vi.fn(async () => []) } as never, { enabled: true } as never);
     const out = await svc.list(auth);
     const item = [...out.waiting, ...out.completed, ...out.other][0];
     expect(item).toMatchObject({ can_download: false, purge: { state: 'EXECUTED', level: 'DOCUMENTS', due_at: null, executed_at: executed.toISOString() } });
@@ -95,7 +97,7 @@ describe('recipient inbox — DocuSign "Deleted" folder (R-10)', () => {
 
   it('without the purge repository (older wiring) the inbox behaves exactly as before', async () => {
     const repo = { removedSignerIds: vi.fn(async () => new Set<string>()), listForUser: vi.fn(async () => [row('e1')]) };
-    const svc = new RecipientInboxService(repo as never, { findTenantNameById: vi.fn(async () => null) } as never);
+    const svc = new RecipientInboxService(repo as never, orgDirectoryFrom(undefined, { findTenantNameById: vi.fn(async () => null) }) as never);
     const out = await svc.list(auth);
     expect(out.completed.map((i) => i.id)).toEqual([bid('e1')]);
   });

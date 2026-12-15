@@ -4,6 +4,8 @@ import type { TenantDto } from '@aramo/identity-contracts';
 import { PersonalSendGate } from '../app/personal/personal-send.gate.js';
 import { SenderPhoneStepUpService, senderPhoneStepUpEnabled } from '../app/personal/sender-phone-step-up.service.js';
 
+import { orgDirectoryFrom } from './helpers/org-directory-from.js';
+
 // SIGN-FREE-PARITY-1 S2 (FP-R2) — the new-account send check, self-serve via SMS. Dark
 // behind SIGN_SENDER_PHONE_STEP_UP: unset keeps today's routing of the step-up to review.
 
@@ -32,7 +34,7 @@ function service(over: { state?: unknown; owner?: boolean; kind?: string; start?
   const repo = { findMembership: vi.fn(async () => ({ id: 'm-1', is_active: true })) };
   const identity = { findRoleKeysForMembership: vi.fn(async () => (over.owner === false ? ['member'] : ['tenant_owner'])) };
   const sms = over.sms === null ? undefined : (over.sms ?? port());
-  const svc = new SenderPhoneStepUpService(risk as never, tenants as never, repo as never, identity as never, sms as never);
+  const svc = new SenderPhoneStepUpService(risk as never, orgDirectoryFrom(tenants, [repo, identity]) as never, sms as never);
   return { svc, risk, sms };
 }
 

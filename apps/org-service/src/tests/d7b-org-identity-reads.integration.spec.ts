@@ -196,6 +196,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('D-7(b) R-3 — or
       owner_user_id: OWNER,
       profile: { country_code: 'US' },
     });
+    expect(Number.isNaN(Date.parse(t?.created_at ?? ''))).toBe(false);
     await expect(dir('ats').tenantBySlug({ slug: 'd7c-org' })).resolves.toMatchObject({ tenant_id: TENANT });
     await expect(dir('ats').tenantBySlug({ slug: 'd7c-other' })).resolves.toBeNull();
     await expect(dir('ats').tenant({ tenant_id: '01900000-0000-7000-8000-0000000d7cff' })).resolves.toBeNull();

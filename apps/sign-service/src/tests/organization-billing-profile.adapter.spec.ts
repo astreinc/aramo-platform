@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { OrganizationBillingProfileAdapter } from '../app/billing/organization-billing-profile.adapter.js';
 
+import { orgDirectoryFrom } from './helpers/org-directory-from.js';
+
 // Sign Signup Amendment A1 (Organization Details, US only) §2.6 — the sign-service
 // binding of the organization billing profile port: eligible only for a complete
 // US (50 states + DC) profile; checkout locks the tenant to the US.
@@ -30,7 +32,7 @@ const US = {
 function adapter(profile: unknown) {
   const tenants = { findProfileById: vi.fn(async () => profile) } as unknown as TenantRepository;
   const regions = { lockUs: vi.fn(async () => undefined) } as unknown as OrganizationRegionService;
-  return { a: new OrganizationBillingProfileAdapter(tenants, regions), regions };
+  return { a: new OrganizationBillingProfileAdapter(orgDirectoryFrom(tenants) as never, regions), regions };
 }
 
 // Domain-Enforcement P3 §4 — a stand-in for DomainClaimService.isAuthoritative.
@@ -38,7 +40,7 @@ function withClaims(isAuthoritative: (tenant_id: string) => Promise<boolean>) {
   const claims = { isAuthoritative: vi.fn(isAuthoritative) } as unknown as DomainClaimService;
   const tenants = { findProfileById: vi.fn(async () => US) } as unknown as TenantRepository;
   const regions = { lockUs: vi.fn(async () => undefined) } as unknown as OrganizationRegionService;
-  return { a: new OrganizationBillingProfileAdapter(tenants, regions, claims), claims };
+  return { a: new OrganizationBillingProfileAdapter(orgDirectoryFrom(tenants) as never, regions, claims), claims };
 }
 
 describe('OrganizationBillingProfileAdapter', () => {

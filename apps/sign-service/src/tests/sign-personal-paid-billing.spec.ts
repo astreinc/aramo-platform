@@ -9,6 +9,8 @@ import type { EsignOwnerActivationService } from '../app/billing/esign-owner-act
 import type { PersonalSendGate } from '../app/personal/personal-send.gate.js';
 import type { SenderContextService } from '../app/sender/sender-context.service.js';
 
+import { orgDirectoryFrom } from './helpers/org-directory-from.js';
+
 // Sign Catalog v2 §4.3 (P-4) — the sign-service Personal paid billing surface:
 //   PP-1  a PERSONAL owner (Personal sending on) starts checkout with tenant_kind PERSONAL
 //   PP-2  Personal sending off: checkout refused before the lifecycle is reached
@@ -73,7 +75,7 @@ function setup(o: { kind?: 'PERSONAL' | 'BUSINESS'; personalOpen?: boolean; plan
   const identity = { findUserById: vi.fn(async () => ({ id: 'u-owner', email: 'me@example.test' })) } as unknown as IdentityRepository;
   const owners = { activate: vi.fn(async () => 'ALREADY') } as unknown as EsignOwnerActivationService;
   const signups = { declaredResidenceOf: vi.fn(async () => (o.residence === undefined ? 'US' : o.residence)) } as unknown as PersonalSignupRepository;
-  const controller = new EsignBillingController(lifecycle, new StripeBillingProvider(), owners, ctx, identity, personal, undefined, undefined, o.unbound === true ? undefined : signups);
+  const controller = new EsignBillingController(lifecycle, new StripeBillingProvider(), owners, ctx, orgDirectoryFrom(undefined, identity) as never, personal, undefined, undefined, o.unbound === true ? undefined : signups);
   return { controller, lifecycle, personal, signups };
 }
 

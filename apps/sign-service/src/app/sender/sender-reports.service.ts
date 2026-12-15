@@ -1,10 +1,11 @@
-import { Injectable, Optional } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import { AramoError } from '@aramo/common';
 import type { AuthContextType } from '@aramo/auth';
-import { IdentityRepository } from '@aramo/identity';
+import { ORG_IDENTITY_DIRECTORY, type OrgIdentityDirectory } from '@aramo/org-connections';
 import { ESIGN_SCOPE } from '@aramo/identity-contracts';
 import { PURGED_TEXT, SignReportRepository, type CohortStats, type GroupedCohortStats, type ReportGroup, type ReportPeriod, type ReportRange } from '@aramo/sign';
 
+import { signUserNames } from '../org-directory/sign-org-directory.js';
 import { SIGN_REPORTS_FEATURE, SignFeatureGate } from '../sign-feature.gate.js';
 
 import { SenderContextService } from './sender-context.service.js';
@@ -89,7 +90,8 @@ export class SenderReportsService {
   constructor(
     private readonly reports: SignReportRepository,
     private readonly context: SenderContextService,
-    private readonly identity: IdentityRepository,
+    // D-7(b) R-3 — senders' names come from org-service's users/batch contract (one read per report).
+    @Inject(ORG_IDENTITY_DIRECTORY) private readonly org: OrgIdentityDirectory,
     // Optional so tests can exercise both availability states; absent ⇒ the production registry.
     @Optional() private readonly features?: SignFeatureGate,
   ) {}
@@ -158,7 +160,7 @@ export class SenderReportsService {
         details: { reason: 'too_many_rows', max_rows: AUDIT_EXPORT_MAX_ROWS },
       });
     }
-    const names = await this.userNames(rows.map((r) => r.created_by));
+    const names = await signUserNames(this.org, auth.tenant_id, rows.map((r) => r.created_by), requestId);
     const iso = (d: Date | null) => (d === null ? null : new Date(d).toISOString());
     const body = toCsv(
       ['envelope_id', 'subject', 'status', 'sender_id', 'sender_name', 'source_application', 'template_ref', 'created_at', 'sent_at', 'completed_at', 'declined_at', 'voided_at', 'recipients', 'signed', 'purge_state', 'purge_level', 'purge_executed_at'],
@@ -197,7 +199,7 @@ export class SenderReportsService {
       this.reports.cohortBy(range, 'template' satisfies ReportGroup),
       this.reports.volume(range, range.period),
     ]);
-    const names = await this.userNames(senders.map((s) => s.key));
+    const names = await signUserNames(this.org, range.tenant_id, senders.map((s) => s.key));
     const byStart = new Map(volume.map((v) => [dateOnly(v.period_start), v]));
     return {
       range: { from: range.from_date, to: range.to_date, period: range.period, timezone: 'UTC' },
@@ -213,15 +215,6 @@ export class SenderReportsService {
     };
   }
 
-  // The organization member's display name (or email); null for an unknown / removed user.
-  private async userNames(ids: readonly (string | null)[]): Promise<Map<string, string>> {
-    const out = new Map<string, string>();
-    for (const id of new Set(ids.filter((x): x is string => typeof x === 'string'))) {
-      const u = await this.identity.findUserById(id).catch(() => null);
-      if (u !== null) out.set(id, u.display_name ?? u.email);
-    }
-    return out;
-  }
 }
 
 // ── pure helpers (exported for tests) ────────────────────────────────────────

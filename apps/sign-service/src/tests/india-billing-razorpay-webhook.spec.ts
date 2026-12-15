@@ -15,6 +15,8 @@ import { EsignBillingController } from '../app/billing/esign-billing.controller.
 import type { EsignOwnerActivationService } from '../app/billing/esign-owner-activation.service.js';
 import type { SenderContextService } from '../app/sender/sender-context.service.js';
 
+import { orgDirectoryFrom } from './helpers/org-directory-from.js';
+
 // India Billing Regions + Razorpay (Implementation Directive v1.0 LOCKED §4.7, §6 G-4) — the Razorpay
 // webhook route: 404 while dark (flag not exactly '1', or no registry); 401 when the
 // X-Razorpay-Signature is missing, wrong or the body was tampered with; a verified event goes through
@@ -44,7 +46,7 @@ describe('India Billing — POST /v1/sign/billing/webhook/razorpay', () => {
     const lifecycle = { handleEvent: vi.fn() } as unknown as SubscriptionLifecycleService;
     const owners = { activate: vi.fn(async () => 'GRANTED') } as unknown as EsignOwnerActivationService;
     const inbox = { receive: vi.fn(receive) } as unknown as BillingWebhookInboxService;
-    const controller = new EsignBillingController(lifecycle, stripe, owners, {} as SenderContextService, {} as IdentityRepository, undefined, inbox, undefined, undefined, undefined, undefined, undefined, reg);
+    const controller = new EsignBillingController(lifecycle, stripe, owners, {} as SenderContextService, orgDirectoryFrom(undefined, {} as IdentityRepository) as never, undefined, inbox, undefined, undefined, undefined, undefined, undefined, reg);
     return { controller, lifecycle, owners, inbox };
   }
 
@@ -57,7 +59,7 @@ describe('India Billing — POST /v1/sign/billing/webhook/razorpay', () => {
       expect(h.inbox.receive).not.toHaveBeenCalled();
     }
     process.env['SIGN_RAZORPAY_BILLING_ENABLED'] = '1';
-    const unbound = new EsignBillingController({} as never, new StripeBillingProvider(), {} as never, {} as SenderContextService, {} as IdentityRepository);
+    const unbound = new EsignBillingController({} as never, new StripeBillingProvider(), {} as never, {} as SenderContextService, orgDirectoryFrom(undefined, {} as IdentityRepository) as never);
     await expect(unbound.razorpayWebhook(req(body), sign(body), 'evt_1', 'r')).rejects.toMatchObject({ statusCode: 404 });
   });
 

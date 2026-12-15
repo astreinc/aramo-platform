@@ -2329,7 +2329,7 @@ components:
     OrgTenantV1:
       type: object
       additionalProperties: false
-      required: [tenant_id, kind, status, is_active, name, display_name, legal_name, organization_name, slug, legal_hold, owner_user_id, profile]
+      required: [tenant_id, kind, status, is_active, name, display_name, legal_name, organization_name, slug, legal_hold, owner_user_id, profile, created_at]
       properties:
         tenant_id: { type: string, format: uuid }
         kind: { type: string }
@@ -2346,6 +2346,10 @@ components:
         owner_user_id: { type: [string, 'null'], format: uuid }
         profile:
           $ref: '#/components/schemas/OrgTenantProfileV1'
+        created_at:
+          type: string
+          format: date-time
+          description: When the tenant was created (Sign's young-account rule reads the account age).
     OrgMembershipV1:
       type: object
       additionalProperties: false

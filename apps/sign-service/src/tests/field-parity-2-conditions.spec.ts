@@ -7,6 +7,7 @@ import { SenderContextService } from '../app/sender/sender-context.service.js';
 import { SenderEnvelopeService } from '../app/sender/sender-envelope.service.js';
 
 import { orgDisplayNamesFrom } from './helpers/org-display-names.js';
+import { orgDirectoryFrom } from './helpers/org-directory-from.js';
 
 // FIELD-PARITY-2 (Aramo-Sign-Field-Placement-Conditional-Fields-Directive-v1_0-LOCKED) §4 Phase B —
 // the sender API's field keys (B-1) and conditions (B-2, B-3, B-10), unit level (the repository
@@ -33,7 +34,7 @@ function setup(envelope_mode: string | null = null) {
     findMembership: vi.fn(async () => ({ id: 'm1', is_active: true })),
     findRoleKeysForMembership: vi.fn(async () => ['sign_sender', 'tenant_admin']),
   };
-  const ctx = new SenderContextService(tenants as never, identity as never, orgDisplayNamesFrom(identity));
+  const ctx = new SenderContextService(orgDirectoryFrom(tenants, identity) as never, orgDisplayNamesFrom(identity));
   const repo = {
     replaceDraftFields: vi.fn(async () => 0),
     correctionPauseOf: vi.fn(async () => null),
@@ -45,7 +46,7 @@ function setup(envelope_mode: string | null = null) {
     getDocument: vi.fn(async () => ({ source_mode: 'OWNED', document_ref: null, document_revision_ref: null, source_object_key: 'k' })),
   };
   const sources = { getSourcePdf: vi.fn() };
-  const svc = new SenderEnvelopeService(repo as never, {} as never, ctx, identity as never, {} as never, sources as never, {} as never);
+  const svc = new SenderEnvelopeService(repo as never, {} as never, ctx, orgDirectoryFrom(undefined, identity) as never, {} as never, sources as never, {} as never);
   const stored = (): Array<Record<string, unknown>> => (repo.replaceDraftFields.mock.calls.at(-1)?.[0] as unknown as { fields: Array<Record<string, unknown>> }).fields;
   return {
     svc,

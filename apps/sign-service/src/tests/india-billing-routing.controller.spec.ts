@@ -10,6 +10,8 @@ import { OrganizationBillingProfileAdapter } from '../app/billing/organization-b
 import type { PersonalSendGate } from '../app/personal/personal-send.gate.js';
 import type { SenderContextService } from '../app/sender/sender-context.service.js';
 
+import { orgDirectoryFrom } from './helpers/org-directory-from.js';
+
 // Aramo India Billing Regions + Razorpay Implementation Directive v1.0 (LOCKED) — WS-D, sign-service:
 //   §4.4 / Q6   the routing country (BILLING_COUNTRY_PORT binding): Personal = declared residence,
 //               Business = the organization's registered country.
@@ -89,7 +91,7 @@ function setup(o: { kind: 'PERSONAL' | 'BUSINESS'; country: string | null; regio
   };
   const countries = { countryOf: vi.fn(async () => ({ tenant_kind: o.kind, country: o.country })) } as unknown as BillingCountryAdapter;
   const controller = new EsignBillingController(
-    lifecycle, new StripeBillingProvider(), owners, ctx, identity, personal, undefined, undefined, signups, undefined, store as never, undefined, undefined,
+    lifecycle, new StripeBillingProvider(), owners, ctx, orgDirectoryFrom(undefined, identity) as never, personal, undefined, undefined, signups, undefined, store as never, undefined, undefined,
     regionStore(o.regions), countries,
   );
   return { controller, lifecycle };
@@ -165,7 +167,7 @@ describe('India Billing — GET plans, the upgrade offer and checkout route by t
 describe('India Billing §4.4 — BillingCountryAdapter (BILLING_COUNTRY_PORT)', () => {
   const adapter = (kind: string | null, residence: string | null, country_code: string | null) =>
     new BillingCountryAdapter(
-      { findById: vi.fn(async () => (kind === null ? null : { id: 't-1', kind })), findProfileById: vi.fn(async () => ({ country_code })) } as unknown as TenantRepository,
+      orgDirectoryFrom({ findById: vi.fn(async () => (kind === null ? null : { id: 't-1', kind })), findProfileById: vi.fn(async () => ({ country_code })) } as unknown as TenantRepository) as never,
       { declaredResidenceOf: vi.fn(async () => residence) } as unknown as PersonalSignupRepository,
     );
 
@@ -185,7 +187,7 @@ describe('India Billing §2 — the Business organization profile in India', () 
   };
   const adapter = (rows: Row[] | null) => {
     const regions = { lockUs: vi.fn(async () => undefined), lock: vi.fn(async () => undefined) };
-    const a = new OrganizationBillingProfileAdapter({ findProfileById: vi.fn(async () => IN_PROFILE) } as unknown as TenantRepository, regions as unknown as OrganizationRegionService, undefined, rows === null ? undefined : regionStore(rows));
+    const a = new OrganizationBillingProfileAdapter(orgDirectoryFrom({ findProfileById: vi.fn(async () => IN_PROFILE) } as unknown as TenantRepository) as never, regions as unknown as OrganizationRegionService, undefined, rows === null ? undefined : regionStore(rows));
     return { a, regions };
   };
 

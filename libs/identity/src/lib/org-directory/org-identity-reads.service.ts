@@ -221,6 +221,7 @@ export class OrgIdentityReadsService implements OrgIdentityDirectory {
         country_code: row.country_code,
         primary_contact_email: row.primary_contact_email,
       },
+      created_at: row.created_at.toISOString(),
     };
   }
 }
@@ -242,6 +243,7 @@ interface TenantRow {
   postal_code: string | null;
   country_code: string | null;
   primary_contact_email: string | null;
+  created_at: Date;
 }
 
 function toUser(row: { id: string; tenant_id: string; email: string; display_name: string | null; is_active: boolean; deactivated_at: Date | null }): OrgUserV1 {

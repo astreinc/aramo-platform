@@ -9,6 +9,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RecipientInboxController } from '../app/inbox/recipient-inbox.controller.js';
 import { RecipientInboxService } from '../app/inbox/recipient-inbox.service.js';
 
+import { orgDirectoryFrom } from './helpers/org-directory-from.js';
+
 // Sign Unified Product S-7 (directive §4.6, mandatory refinement B) — the
 // recipient inbox: recipient-specific binding, recipient-only cross-tenant access.
 
@@ -66,7 +68,7 @@ function service(opts: { session?: Record<string, unknown> | null; email?: strin
     findUserById: vi.fn(async () => (opts.email === null ? null : { id: USER, email: opts.email ?? 'bob@example.test', is_active: opts.active ?? true, deactivated_at: opts.deactivated ? '2026-11-01T00:00:00.000Z' : null })),
     findTenantNameById: vi.fn(async () => ({ name: 'northwind', display_name: 'Northwind Staffing' })),
   };
-  return { svc: new RecipientInboxService(repo as never, identity as never), repo };
+  return { svc: new RecipientInboxService(repo as never, orgDirectoryFrom(undefined, identity) as never), repo };
 }
 
 describe('binding — a live signing link AND the user’s verified email, never an email match alone', () => {

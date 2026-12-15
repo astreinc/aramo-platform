@@ -14,7 +14,7 @@ import {
   type SignNotificationType,
   isAtsEnvelope,
 } from '@aramo/sign';
-import { IdentityRepository } from '@aramo/identity';
+import { ORG_IDENTITY_DIRECTORY, type OrgIdentityDirectory } from '@aramo/org-connections';
 
 import { recipientSenderLabel } from '../sender-label.js';
 
@@ -62,7 +62,8 @@ export class NotificationFanoutService {
   constructor(
     private readonly repo: SignNotificationRepository,
     @Inject(PUSH_DELIVERY_PORT) private readonly push: PushDeliveryPort,
-    @Optional() private readonly identity?: IdentityRepository,
+    // D-7(b) R-3 — the sender's email and label come from org-service's read contracts.
+    @Optional() @Inject(ORG_IDENTITY_DIRECTORY) private readonly org?: OrgIdentityDirectory,
   ) {}
 
   async processDueBatch(opts?: { now?: Date; limit?: number; leaseMs?: number }): Promise<FanoutBatchResult> {
@@ -184,8 +185,8 @@ export class NotificationFanoutService {
   private async signerIsSender(env: FanoutEnvelope, signer: FanoutEnvelope['signers'][number]): Promise<boolean> {
     const bindings = await this.repo.activeBindings(env.id, [signer.id]);
     if (bindings.some((b) => b.user_id === env.created_by)) return true;
-    if (this.identity === undefined) return false;
-    const sender = await this.identity.findUserById(env.created_by).catch(() => null);
+    if (this.org === undefined) return false;
+    const sender = await this.org.user({ tenant_id: env.tenant_id, user_id: env.created_by }).catch(() => null);
     const email = sender?.email?.trim().toLowerCase();
     return email !== undefined && email !== '' && signer.email !== null && email === signer.email.trim().toLowerCase();
   }
@@ -248,7 +249,7 @@ export class NotificationFanoutService {
   // The sender label — what the recipient inbox shows as "from" (M-A13 R-3: a PERSONAL
   // sender's own name, never the stored tenant handle).
   private async senderOrganization(tenant_id: string, created_by: string): Promise<string | null> {
-    if (this.identity === undefined) return null;
-    return recipientSenderLabel(this.identity, tenant_id, created_by);
+    if (this.org === undefined) return null;
+    return recipientSenderLabel(this.org, tenant_id, created_by);
   }
 }

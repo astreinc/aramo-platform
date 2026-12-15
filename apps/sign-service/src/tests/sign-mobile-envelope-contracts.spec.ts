@@ -21,6 +21,8 @@ import { imageDimensions, validateSavedSignature } from '../app/me/signature/sav
 import { SavedDataPurgeService } from '../app/me/signature/saved-data-purge.service.js';
 import { SignAccountService } from '../app/account/sign-account.service.js';
 
+import { orgDirectoryFrom } from './helpers/org-directory-from.js';
+
 // Aramo Sign Mobile — envelope contracts (M-A3 §3–§8): If-Match / ETag, the sender
 // message, the expiry fields, reminder limits + idempotency, contacts, saved
 // signatures. Unit level; the database guarantees are proven in libs/sign
@@ -137,7 +139,7 @@ function harness(opts: { env?: Record<string, unknown>; replay?: unknown; contac
     touchUsed: vi.fn(async () => undefined),
   };
   const svc = new SenderEnvelopeService(
-    repo as never, provider as never, ctx as never, { findUserById: vi.fn(async () => null) } as never,
+    repo as never, provider as never, ctx as never, orgDirectoryFrom(undefined, { findUserById: vi.fn(async () => null) }) as never,
     {} as never, {} as never, { reserveUpload: vi.fn(), release: vi.fn() } as never, opts.personal as never, idem as never, contactStore as never,
   );
   return { svc, repo, provider, idem, contactStore };
@@ -357,7 +359,7 @@ describe('account close deletes saved signatures and contacts (M-A3 §9)', () =>
       }),
     };
     const savedData = { purgeForAccountClose: vi.fn(async () => ({ saved_signatures: 0, contacts: 0 })) };
-    const svc = new SignAccountService(tenants as never, repo as never, identity as never, risk as never, undefined, savedData as never);
+    const svc = new SignAccountService(orgDirectoryFrom(tenants, [repo, identity]) as never, risk as never, undefined, savedData as never);
     await svc.close({ tenant_id: 't1', sub: 'u1' }, { confirm: 'CLOSE' }, 'r');
     await svc.close({ tenant_id: 't1', sub: 'u1' }, { confirm: 'CLOSE' }, 'r');
     expect(savedData.purgeForAccountClose).toHaveBeenCalledTimes(2);

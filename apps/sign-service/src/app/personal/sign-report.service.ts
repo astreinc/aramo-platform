@@ -1,6 +1,7 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { AramoError } from '@aramo/common';
-import { PersonalRiskService, TenantRepository } from '@aramo/identity';
+import { PersonalRiskService } from '@aramo/identity';
+import { ORG_IDENTITY_DIRECTORY, type OrgIdentityDirectory } from '@aramo/org-connections';
 import { isPersonalOrDisposableDomain } from '@aramo/identity-contracts';
 import {
   ABUSE_REPORT_NOTE_MAX,
@@ -89,7 +90,8 @@ export class SignReportService {
 
   constructor(
     private readonly reports: AbuseReportService,
-    private readonly tenants: TenantRepository,
+    // D-7(b) R-3 — the tenant kind comes from org-service's tenants/by-id contract.
+    @Inject(ORG_IDENTITY_DIRECTORY) private readonly org: OrgIdentityDirectory,
     private readonly risk: PersonalRiskService,
     private readonly budget: ReportBudget,
   ) {}
@@ -130,7 +132,7 @@ export class SignReportService {
     now: Date,
     cfg: AbuseReportConfig,
   ): Promise<ReportOutcome> {
-    const tenant = await this.tenants.findById(ctx.tenant_id);
+    const tenant = await this.org.tenant({ tenant_id: ctx.tenant_id }, requestId);
     if (tenant === null) throw unusable();
     const personal = tenant.kind === 'PERSONAL';
     const domain = emailDomainOf(ctx.signer_email);

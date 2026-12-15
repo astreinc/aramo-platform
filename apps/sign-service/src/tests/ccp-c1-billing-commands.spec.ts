@@ -9,6 +9,8 @@ import { EsignBillingController } from '../app/billing/esign-billing.controller.
 import type { EsignOwnerActivationService } from '../app/billing/esign-owner-activation.service.js';
 import type { SenderContextService } from '../app/sender/sender-context.service.js';
 
+import { orgDirectoryFrom } from './helpers/org-directory-from.js';
+
 // CCP-C1 — the sign-service side of the Stripe command outbox and webhook inbox: the webhook route
 // records every verified event in the inbox (and still answers 5xx on a failure so the provider
 // redelivers); the command worker is OFF by default and, when on, dispatches, re-fetches and
@@ -35,7 +37,7 @@ describe('CCP-C1 webhook route → inbox', () => {
     const lifecycle = { handleEvent: vi.fn() } as unknown as SubscriptionLifecycleService;
     const owners = { activate: vi.fn(async () => 'GRANTED') } as unknown as EsignOwnerActivationService;
     const inbox = { receive: vi.fn(receive) } as unknown as BillingWebhookInboxService;
-    const controller = new EsignBillingController(lifecycle, new StripeBillingProvider(), owners, {} as SenderContextService, {} as IdentityRepository, undefined, inbox);
+    const controller = new EsignBillingController(lifecycle, new StripeBillingProvider(), owners, {} as SenderContextService, orgDirectoryFrom(undefined, {} as IdentityRepository) as never, undefined, inbox);
     return { controller, lifecycle, owners, inbox };
   }
 

@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { SIGN_RENEWAL_NOTICE_INTERVAL_MS, SignRenewalNoticeRecipients, SignRenewalNoticeWorker, signRenewalNoticeInterval } from '../app/billing/sign-renewal-notice.worker.js';
 
+import { orgDirectoryFrom } from './helpers/org-directory-from.js';
+
 // Remaining-Work Consolidated Directive (32e5e3e1) A3 — the sign-service renewal notice job: dark
 // unless SIGN_RENEWAL_NOTICES_ENABLED=1, hourly when on; the recipient is the subscribing owner while
 // active (else the tenant's owner); a run failure never throws out of the tick.
@@ -80,15 +82,15 @@ describe('SignRenewalNoticeRecipients', () => {
     }) as unknown as IdentityRepository;
 
   it('the subscribing owner while active in the tenant', async () => {
-    const r = new SignRenewalNoticeRecipients(identity(user(), { is_active: true }, { user_id: 'o', email: 'owner@acme.test' }));
+    const r = new SignRenewalNoticeRecipients(orgDirectoryFrom(undefined, identity(user(), { is_active: true }, { user_id: 'o', email: 'owner@acme.test' })) as never);
     expect(await r.recipientFor({ tenant_id: 't1', activated_by: 'u1', tenant_kind: 'BUSINESS' })).toEqual({ email: 'buyer@acme.test' });
   });
 
   it('else the tenant owner; else nobody', async () => {
     const owner = { user_id: 'o', email: 'owner@acme.test' };
-    expect(await new SignRenewalNoticeRecipients(identity(user({ is_active: false }), { is_active: true }, owner)).recipientFor({ tenant_id: 't1', activated_by: 'u1', tenant_kind: 'BUSINESS' })).toEqual({ email: 'owner@acme.test' });
-    expect(await new SignRenewalNoticeRecipients(identity(user(), { is_active: false }, owner)).recipientFor({ tenant_id: 't1', activated_by: 'u1', tenant_kind: 'BUSINESS' })).toEqual({ email: 'owner@acme.test' });
-    expect(await new SignRenewalNoticeRecipients(identity(null, null, owner)).recipientFor({ tenant_id: 't1', activated_by: null, tenant_kind: 'PERSONAL' })).toEqual({ email: 'owner@acme.test' });
-    expect(await new SignRenewalNoticeRecipients(identity(null, null, null)).recipientFor({ tenant_id: 't1', activated_by: 'u1', tenant_kind: 'BUSINESS' })).toBeNull();
+    expect(await new SignRenewalNoticeRecipients(orgDirectoryFrom(undefined, identity(user({ is_active: false }), { is_active: true }, owner)) as never).recipientFor({ tenant_id: 't1', activated_by: 'u1', tenant_kind: 'BUSINESS' })).toEqual({ email: 'owner@acme.test' });
+    expect(await new SignRenewalNoticeRecipients(orgDirectoryFrom(undefined, identity(user(), { is_active: false }, owner)) as never).recipientFor({ tenant_id: 't1', activated_by: 'u1', tenant_kind: 'BUSINESS' })).toEqual({ email: 'owner@acme.test' });
+    expect(await new SignRenewalNoticeRecipients(orgDirectoryFrom(undefined, identity(null, null, owner)) as never).recipientFor({ tenant_id: 't1', activated_by: null, tenant_kind: 'PERSONAL' })).toEqual({ email: 'owner@acme.test' });
+    expect(await new SignRenewalNoticeRecipients(orgDirectoryFrom(undefined, identity(null, null, null)) as never).recipientFor({ tenant_id: 't1', activated_by: 'u1', tenant_kind: 'BUSINESS' })).toBeNull();
   });
 });

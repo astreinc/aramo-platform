@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { AramoError } from '@aramo/common';
 import type { AuthContextType } from '@aramo/auth';
-import { IdentityRepository } from '@aramo/identity';
+import { ORG_IDENTITY_DIRECTORY, type OrgIdentityDirectory } from '@aramo/org-connections';
 import { ESIGN_SCOPE } from '@aramo/identity-contracts';
 import {
   DOCUMENT_SOURCE_PROVIDER_PORT,
@@ -104,6 +104,7 @@ import {
   SignFeatureGate,
 } from '../sign-feature.gate.js';
 import { NativeAramoSignatureProvider } from '../native-aramo-signature.provider.js';
+import { signUserNames } from '../org-directory/sign-org-directory.js';
 import { PersonalSendGate } from '../personal/personal-send.gate.js';
 import { purgeViewOf } from '../retention/purge-view.js';
 import { SignPurgeService } from '../retention/sign-purge.service.js';
@@ -268,7 +269,9 @@ export class SenderEnvelopeService {
     private readonly repo: EsignSenderRepository,
     private readonly provider: NativeAramoSignatureProvider,
     private readonly context: SenderContextService,
-    private readonly identity: IdentityRepository,
+    // D-7(b) R-3 — senders' and actors' names and the caller's account email come from org-service's read
+    // contracts (users/by-id; users/batch for lists), in the caller's tenant.
+    @Inject(ORG_IDENTITY_DIRECTORY) private readonly org: OrgIdentityDirectory,
     @Inject(DOCUMENT_STORAGE_PORT) private readonly storage: DocumentStoragePort,
     @Inject(DOCUMENT_SOURCE_PROVIDER_PORT) private readonly sources: DocumentSourceProviderPort,
     // A1 — the plan's storage allocation.
@@ -513,8 +516,12 @@ export class SenderEnvelopeService {
     const pausedIds = internal !== undefined ? await this.repo.pausedIds(auth.tenant_id, ids) : new Set<string>();
     const senders = new Map<string, { name: string | null; email: string | null }>();
     if (internal !== undefined) {
-      for (const uid of new Set(rows.map((r) => r.created_by))) {
-        const u = await this.identity.findUserById(uid).catch(() => null);
+      // One batched read (users/batch) for every sender on the page, in place of a read per sender.
+      const uids = [...new Set(rows.map((r) => r.created_by))];
+      const found = uids.length === 0 ? [] : await this.org.users({ tenant_id: auth.tenant_id, user_ids: uids }, requestId).catch(() => []);
+      const byId = new Map(found.map((u) => [u.user_id, u] as const));
+      for (const uid of uids) {
+        const u = byId.get(uid);
         senders.set(uid, { name: u?.display_name ?? null, email: u?.email ?? null });
       }
     }
@@ -600,13 +607,13 @@ export class SenderEnvelopeService {
   private async correctionView(tenant_id: string, envelope_id: string): Promise<{ paused_by: string; paused_by_name: string | null; paused_at: string; until: string } | null> {
     const p = await this.repo.correctionPauseOf(tenant_id, envelope_id);
     if (p === null) return null;
-    const who = await this.identity.findUserById(p.paused_by).catch(() => null);
+    const who = await this.org.user({ tenant_id, user_id: p.paused_by }).catch(() => null);
     return { paused_by: p.paused_by, paused_by_name: who?.display_name ?? who?.email ?? null, paused_at: p.paused_at.toISOString(), until: p.expires_at.toISOString() };
   }
 
-  private async pauseHttp(e: unknown, requestId: string): Promise<never> {
+  private async pauseHttp(e: unknown, tenant_id: string, requestId: string): Promise<never> {
     if (e instanceof CorrectionPausedByOtherError) {
-      const who = await this.identity.findUserById(e.pausedBy).catch(() => null);
+      const who = await this.org.user({ tenant_id, user_id: e.pausedBy }).catch(() => null);
       const name = who?.display_name ?? who?.email ?? null;
       throw new AramoError('ENVELOPE_ILLEGAL_TRANSITION', correctionPausedByOtherCopy(name), 409, {
         requestId,
@@ -636,7 +643,7 @@ export class SenderEnvelopeService {
     try {
       await this.repo.startCorrectionPause({ tenant_id: auth.tenant_id, envelope_id, actor_ref: auth.sub });
     } catch (e) {
-      await this.pauseHttp(e, requestId);
+      await this.pauseHttp(e, auth.tenant_id, requestId);
     }
     return this.detail(auth, envelope_id, requestId);
   }
@@ -647,7 +654,7 @@ export class SenderEnvelopeService {
       const until = await this.repo.heartbeatCorrectionPause({ tenant_id: auth.tenant_id, envelope_id, actor_ref: auth.sub });
       return { until: until.toISOString() };
     } catch (e) {
-      return this.pauseHttp(e, requestId);
+      return this.pauseHttp(e, auth.tenant_id, requestId);
     }
   }
 
@@ -694,7 +701,7 @@ export class SenderEnvelopeService {
     if (createdBy !== undefined && env.created_by !== createdBy) {
       throw new AramoError('ENVELOPE_NOT_FOUND', `envelope ${envelope_id} not found`, 404, { requestId });
     }
-    const sender = await this.identity.findUserById(env.created_by);
+    const sender = await this.org.user({ tenant_id: auth.tenant_id, user_id: env.created_by }, requestId);
     const open = env.status === 'SENT' || env.status === 'IN_PROGRESS';
     // M-A5 §1.3 — the shared current-turn rule (a copy recipient never takes a turn).
     const nextSignerId = open && env.routing_mode === 'SEQUENTIAL' ? (currentTurnOf(env.signers)?.id ?? null) : null;
@@ -910,7 +917,7 @@ export class SenderEnvelopeService {
     const env = await this.repo.getEnvelopeDetail(auth.tenant_id, envelope_id);
     const signerNames = new Map(env.signers.map((s) => [s.id, s.name]));
     const events = await this.repo.listEnvelopeEvents(auth.tenant_id, envelope_id);
-    const users = await this.userNames(events.filter((e) => e.actor_type === 'SERVICE').map((e) => e.actor_ref));
+    const users = await this.userNames(auth.tenant_id, events.filter((e) => e.actor_type === 'SERVICE').map((e) => e.actor_ref));
     const apps = await this.applicationNames(events);
     // SIGN-CORRECT-1 — an event is labelled with the name the recipient had when it happened.
     const corrections = env.recipient_corrections ?? [];
@@ -940,7 +947,7 @@ export class SenderEnvelopeService {
     const events = await this.repo.listTenantEvents(auth.tenant_id, limit, createdBy);
     const signerIds = events.filter((e) => e.actor_type === 'SIGNER' && e.actor_ref !== null).map((e) => e.actor_ref as string);
     const signerNames = await this.signerNames(auth.tenant_id, events.map((e) => e.envelope_id), signerIds);
-    const users = await this.userNames(events.filter((e) => e.actor_type === 'SERVICE').map((e) => e.actor_ref));
+    const users = await this.userNames(auth.tenant_id, events.filter((e) => e.actor_type === 'SERVICE').map((e) => e.actor_ref));
     const apps = await this.applicationNames(events);
     return {
       items: events.map((e) => ({
@@ -960,7 +967,7 @@ export class SenderEnvelopeService {
   async documents(auth: AuthContextType, requestId: string) {
     const createdBy = await this.ownerFilter(auth, requestId);
     const rows = await this.repo.listTenantDocuments(auth.tenant_id, 500, createdBy);
-    const owners = await this.userNames(rows.map((r) => r.envelope.created_by));
+    const owners = await this.userNames(auth.tenant_id, rows.map((r) => r.envelope.created_by));
     return {
       items: rows.map((d) => ({
         id: d.id,
@@ -1172,7 +1179,7 @@ export class SenderEnvelopeService {
   // and the Sign profile display name, else the account display name, else the email.
   async selfRecipient(auth: AuthContextType, requestId: string): Promise<{ name: string; email: string }> {
     const verified = await this.verifiedAccountEmail(auth);
-    const user = verified === null ? null : await this.identity.findUserById(auth.sub).catch(() => null);
+    const user = verified === null ? null : await this.org.user({ tenant_id: auth.tenant_id, user_id: auth.sub }, requestId).catch(() => null);
     const email = user?.email?.trim() ?? '';
     if (verified === null || email.length === 0 || !EMAIL_RE.test(email)) {
       throw new AramoError('INSUFFICIENT_PERMISSIONS', 'Signing a document yourself needs a verified account email', 403, {
@@ -1914,7 +1921,7 @@ export class SenderEnvelopeService {
       result = await this.repo.correctRecipients({ tenant_id: auth.tenant_id, envelope_id, actor_ref: auth.sub, operations, ...(expected !== undefined ? { expected_revision: expected } : {}) });
     } catch (e) {
       if (e instanceof CorrectionRefusedError) throw correctionHttp(e.refusal, requestId);
-      return this.pauseHttp(e, requestId);
+      return this.pauseHttp(e, auth.tenant_id, requestId);
     }
     await this.notifications?.recipientsRemoved(auth.tenant_id, envelope_id, result.removed_notices);
     await this.notifications?.copiesIssued(auth.tenant_id, envelope_id, result.copies);
@@ -1958,7 +1965,7 @@ export class SenderEnvelopeService {
   // Aramo account (established by the identity provider at sign-in — the same
   // source the inbox claim matches, M-A2). Lower-cased; null when there is none.
   private async verifiedAccountEmail(auth: AuthContextType): Promise<string | null> {
-    const user = await this.identity.findUserById(auth.sub).catch(() => null);
+    const user = await this.org.user({ tenant_id: auth.tenant_id, user_id: auth.sub }).catch(() => null);
     if (user === null || !user.is_active || user.deactivated_at !== null) return null;
     const email = user.email?.trim().toLowerCase() ?? '';
     return email.length > 0 ? email : null;
@@ -2003,13 +2010,9 @@ export class SenderEnvelopeService {
     return this.integrations.applicationNames(ids);
   }
 
-  private async userNames(ids: readonly (string | null)[]): Promise<Map<string, string>> {
-    const out = new Map<string, string>();
-    for (const id of new Set(ids.filter((x): x is string => typeof x === 'string'))) {
-      const u = await this.identity.findUserById(id).catch(() => null);
-      if (u !== null) out.set(id, u.display_name ?? u.email);
-    }
-    return out;
+  // D-7(b) R-3 — one batched read (users/batch) in the caller's tenant, in place of a read per id.
+  private async userNames(tenant_id: string, ids: readonly (string | null)[]): Promise<Map<string, string>> {
+    return signUserNames(this.org, tenant_id, ids);
   }
 
   private async signerNames(tenant_id: string, envelope_ids: readonly string[], signer_ids: readonly string[]): Promise<Map<string, string>> {

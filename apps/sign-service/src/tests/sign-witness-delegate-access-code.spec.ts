@@ -11,6 +11,7 @@ import { SenderEnvelopeService } from '../app/sender/sender-envelope.service.js'
 import { SignFeatureGate } from '../app/sign-feature.gate.js';
 
 import { orgDisplayNamesFrom } from './helpers/org-display-names.js';
+import { orgDirectoryFrom } from './helpers/org-directory-from.js';
 
 // Aramo-Sign-Feature-Parity-Program-Directive-v1_0-LOCKED (2bd74ca5) §1.17 witness and
 // delegate signing, §1.9 access code — the sign-service surface: dark by default (R-8),
@@ -42,7 +43,7 @@ function contextService(kind: string, features?: SignFeatureGate) {
   };
   // A PERSONAL tenant with Personal sending switched on (so authoring reaches the feature rules).
   const personal = { authoringOpen: () => true, ensureFreeSubscription: vi.fn(async () => undefined) };
-  return new SenderContextService(tenants as never, identity as never, orgDisplayNamesFrom(identity), features, personal as never);
+  return new SenderContextService(orgDirectoryFrom(tenants, identity) as never, orgDisplayNamesFrom(identity), features, personal as never);
 }
 
 function envelopeService(kind = 'BUSINESS', features?: SignFeatureGate, detail: Record<string, unknown> = {}) {
@@ -59,7 +60,7 @@ function envelopeService(kind = 'BUSINESS', features?: SignFeatureGate, detail: 
   };
   const identity = { findUserById: vi.fn(async () => null) };
   const svc = new SenderEnvelopeService(
-    repo as never, {} as never, ctx, identity as never, {} as never, {} as never, {} as never,
+    repo as never, {} as never, ctx, orgDirectoryFrom(undefined, identity) as never, {} as never, {} as never, {} as never,
     undefined, undefined, undefined, undefined, features, undefined,
   );
   return { svc, repo };

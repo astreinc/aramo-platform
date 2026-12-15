@@ -5,6 +5,8 @@ import { mintInboxHandle } from '@aramo/sign';
 
 import { RecipientInboxService } from '../app/inbox/recipient-inbox.service.js';
 
+import { orgDirectoryFrom } from './helpers/org-directory-from.js';
+
 // Aramo-Sign-Mobile-Amendment-M-A17 — "Delete from my inbox": any received item (a claimed
 // id or a discovered handle), any state, to this user's Deleted folder; Restore brings it
 // back; nothing else changes and no purge is involved.
@@ -26,7 +28,7 @@ function serviceWith() {
     removeFromInbox: vi.fn(async () => undefined),
     returnToInbox: vi.fn(async () => true),
   };
-  const svc = new RecipientInboxService(repo as never, {} as never);
+  const svc = new RecipientInboxService(repo as never, orgDirectoryFrom(undefined, {}) as never);
   return { svc, repo };
 }
 

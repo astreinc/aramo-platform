@@ -1,4 +1,4 @@
-import type { RoleService } from '@aramo/identity';
+import type { OrgIdentityDirectory } from '@aramo/org-connections';
 import type { SignTemplateEntitlement } from '@aramo/subscription';
 
 // Aramo-TEMPLATE-PRODUCT-1 Implementation Directive v1.0 (LOCKED) §8.1 / §8.5 — what the person
@@ -6,8 +6,13 @@ import type { SignTemplateEntitlement } from '@aramo/subscription';
 // route re-checks server-side, and apps/ats-service re-checks the person's grants again).
 //
 // The `sign` session carries document_template:read only (consumer-scope-policy), so author /
-// approve are read from the person's LIVE role grants in the tenant (RoleService — the canonical
-// scope set of their active roles). Nothing here widens a token.
+// approve are read from the person's LIVE role grants in the tenant (the canonical scope set of their
+// active roles). Nothing here widens a token.
+//
+// D-7(b) R-3 — the grants are org-service's memberships contract `scopes`: the scope union of the
+// membership's active roles while the membership is active, else none — exactly what
+// RoleService.getScopesByUserAndTenant answered in-process (Sign custom roles are in neither: they are
+// authorization data the R-1 endpoint reads, and grant no template scope).
 
 export const TEMPLATE_AUTHOR_SCOPE = 'document_template:author';
 export const TEMPLATE_MANAGE_SCOPE = 'document_template:manage';
@@ -26,9 +31,10 @@ export interface TemplateGrants {
   readonly manage: boolean;
 }
 
-export async function templateGrantsOf(roles: RoleService | undefined, user_id: string, tenant_id: string): Promise<TemplateGrants> {
-  if (roles === undefined) return { author: false, manage: false };
-  const held = new Set(await roles.getScopesByUserAndTenant({ user_id, tenant_id }));
+export async function templateGrantsOf(org: Pick<OrgIdentityDirectory, 'membership'> | undefined, user_id: string, tenant_id: string, requestId?: string): Promise<TemplateGrants> {
+  if (org === undefined) return { author: false, manage: false };
+  const m = await org.membership({ tenant_id, user_id }, requestId);
+  const held = new Set(m === null || !m.is_active ? [] : m.scopes);
   return { author: held.has(TEMPLATE_AUTHOR_SCOPE), manage: held.has(TEMPLATE_MANAGE_SCOPE) };
 }
 

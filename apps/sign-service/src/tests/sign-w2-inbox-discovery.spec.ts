@@ -11,6 +11,7 @@ import { SenderContextService } from '../app/sender/sender-context.service.js';
 import { SenderEnvelopeService } from '../app/sender/sender-envelope.service.js';
 
 import { orgDisplayNamesFrom } from './helpers/org-display-names.js';
+import { orgDirectoryFrom } from './helpers/org-directory-from.js';
 
 // Aramo Sign W2 — Aramo-Sign-W2-Inbox-Discovery-Gate5-Plan-and-Amendment-v1_0-LOCKED §A3, §A5.
 // The service half: actionable vs upcoming (R-1), dedupe, the opaque handle (C3) and its
@@ -78,7 +79,7 @@ function inbox(opts: { bound?: Entry[]; discovered?: Entry[]; proof?: typeof PRO
   };
   const identity = { findTenantNameById: vi.fn(async () => ({ name: 'northwind', display_name: 'Northwind Staffing' })) };
   const purges = opts.deleted === undefined ? undefined : { deletedEnvelopeIds: vi.fn(async () => opts.deleted ?? []) };
-  return { svc: new RecipientInboxService(repo as never, identity as never, purges as never), repo };
+  return { svc: new RecipientInboxService(repo as never, orgDirectoryFrom(undefined, identity) as never, purges as never), repo };
 }
 const all = (o: { waiting: unknown[]; completed: unknown[]; other: unknown[] }) => [...o.waiting, ...o.completed, ...o.other] as Array<Record<string, unknown>>;
 
@@ -281,7 +282,7 @@ describe('W2 §A3.3 — POST /v1/sign/inbox/{handle}/sign', () => {
   // INBOX-COPY-1 — signed-copy now redeems a handle (proven in its own describe below).
   it('a handle on the binding-only remove route reads as not found (never reaches the database)', async () => {
     const repo = { getForUser: vi.fn(), revoke: vi.fn() };
-    const svc = new RecipientInboxService(repo as never, {} as never);
+    const svc = new RecipientInboxService(repo as never, orgDirectoryFrom(undefined, {}) as never);
     await expect(svc.remove(auth(), handle(), 'r')).rejects.toMatchObject(notFound);
     expect(repo.getForUser).not.toHaveBeenCalled();
     expect(repo.revoke).not.toHaveBeenCalled();
@@ -301,14 +302,14 @@ function senderList(envelopes: unknown[], proof: typeof PROOF | null, bindings: 
     findSlugById: vi.fn(async () => 'astre'),
     findOrganizationNameById: vi.fn(async () => 'Astre'),
   };
-  const ctx = new SenderContextService(tenants as never, { findUserById: vi.fn(async () => null), findMembership: vi.fn(async () => null), findRoleKeysForMembership: vi.fn(async () => []) } as never, orgDisplayNamesFrom(null));
+  const ctx = new SenderContextService(orgDirectoryFrom(tenants, { findUserById: vi.fn(async () => null), findMembership: vi.fn(async () => null), findRoleKeysForMembership: vi.fn(async () => []) }) as never, orgDisplayNamesFrom(null));
   const inboxRepo = {
     verifiedEmailProof: vi.fn(async () => proof),
     liveBindingIds: vi.fn(async (_u: string, ids: readonly string[]) => new Map(ids.filter((i) => bindings.live?.[i] !== undefined).map((i) => [i, bindings.live![i]!]))),
     anyBindingSignerIds: vi.fn(async (_u: string, ids: readonly string[]) => new Set(ids.filter((i) => bindings.live?.[i] !== undefined || bindings.any?.includes(i)))),
   };
   const optional = Array.from({ length: 10 }, () => undefined);
-  const svc = new SenderEnvelopeService(repo as never, {} as never, ctx, { findUserById: vi.fn(async () => null) } as never, {} as never, {} as never, {} as never, ...(optional as []), inboxRepo as never);
+  const svc = new SenderEnvelopeService(repo as never, {} as never, ctx, orgDirectoryFrom(undefined, { findUserById: vi.fn(async () => null) }) as never, {} as never, {} as never, {} as never, ...(optional as []), inboxRepo as never);
   return { svc, inboxRepo };
 }
 const env = (id: string, over: Record<string, unknown>, signers: Array<Record<string, unknown>>) => ({

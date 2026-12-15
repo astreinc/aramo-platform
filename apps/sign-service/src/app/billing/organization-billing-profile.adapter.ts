@@ -1,5 +1,6 @@
-import { Injectable, Logger, Optional } from '@nestjs/common';
-import { DomainClaimService, OrganizationRegionService, TenantRepository } from '@aramo/identity';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import { DomainClaimService, OrganizationRegionService } from '@aramo/identity';
+import { ORG_IDENTITY_DIRECTORY, type OrgIdentityDirectory } from '@aramo/org-connections';
 import { BILLING_REGION_US, organizationProfileIneligibility } from '@aramo/identity-contracts';
 import { BillingRegionService, type OrganizationBillingProfile, type OrganizationBillingProfilePort, type OrganizationProfileRefusal } from '@aramo/subscription';
 
@@ -22,7 +23,8 @@ export class OrganizationBillingProfileAdapter implements OrganizationBillingPro
   private readonly log = new Logger(OrganizationBillingProfileAdapter.name);
 
   constructor(
-    private readonly tenants: TenantRepository,
+    // D-7(b) R-3 — the registered organization profile comes from org-service's tenants/by-id contract.
+    @Inject(ORG_IDENTITY_DIRECTORY) private readonly org: OrgIdentityDirectory,
     private readonly regions: OrganizationRegionService,
     @Optional() private readonly domainClaims?: DomainClaimService,
     // India Billing — the billing region store (SubscriptionModule). Unbound: US only (fail closed).
@@ -41,8 +43,9 @@ export class OrganizationBillingProfileAdapter implements OrganizationBillingPro
   }
 
   async eligibleProfile(tenant_id: string): Promise<{ profile: OrganizationBillingProfile } | { refused: OrganizationProfileRefusal }> {
-    const p = await this.tenants.findProfileById(tenant_id);
-    if (p === null) return { refused: 'organization_profile_incomplete' };
+    const t = await this.org.tenant({ tenant_id });
+    if (t === null) return { refused: 'organization_profile_incomplete' };
+    const p = { legal_name: t.legal_name, ...t.profile };
     const country = p.country_code?.trim().toUpperCase() ?? null;
     const open = country !== null && country !== '' && country !== BILLING_REGION_US ? await this.businessCountryOpen(country) : false;
     const refused = organizationProfileIneligibility(p, (c) => c === country && open);

@@ -199,7 +199,7 @@ const AUTH_SERVICE_ORG_PACT = resolve(ROOT, 'pact/pacts/auth-service-aramo-org-s
 // deactivated_at } · OrgUsersBatchV1 { tenant_id, users[] } · OrgTenantV1 { tenant_id, kind, status,
 // is_active, name, display_name, legal_name, organization_name, slug, legal_hold, owner_user_id,
 // profile{ address_line1, address_line2, city, state_province, postal_code, country_code,
-// primary_contact_email } } · OrgMembershipV1 { membership_id, user_id, tenant_id, is_active,
+// primary_contact_email }, created_at } · OrgMembershipV1 { membership_id, user_id, tenant_id, is_active,
 // invite_status, deactivated_at, role_keys[], scopes[] } · OrgTenantUsersPageV1 { tenant_id, items[],
 // next_cursor } · OrgTenantSeatsV1 { tenant_id, product, used } · OrgVisibilityV1 { tenant_id,
 // principal_id, report_user_ids[], team_ids[] } · OrgTeamsV1 { tenant_id, teams[{ team_id, name,

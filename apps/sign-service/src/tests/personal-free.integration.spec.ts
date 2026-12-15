@@ -8,7 +8,7 @@ import { ValidationPipe } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
 import type { AuthContextType } from '@aramo/auth';
-import { PersonalRiskService } from '@aramo/identity';
+import { PersonalRiskService, withInProcessOrgIdentityDirectory } from '@aramo/identity';
 import { GEO_IP_PORT, SMS_VERIFICATION_PORT } from '@aramo/identity-contracts';
 import { MAILER_PORT } from '@aramo/mailer';
 import { ORG_USER_DISPLAY_NAME_READER } from '@aramo/template-fill';
@@ -179,7 +179,9 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('sign-service — 
     delete process.env['REDIS_URL'];
     delete process.env['SIGN_PERSONAL_SIGNUP_MODE'];
 
-    module = await Test.createTestingModule({ imports: [AppModule] })
+    // D-7(b) R-3 — users, tenants and memberships come from org-service's read contracts; this spec has no
+    // org-service, so it binds the in-process owner reads (the contracts' answers for the same rows).
+    module = await withInProcessOrgIdentityDirectory(Test.createTestingModule({ imports: [AppModule] }))
       .overrideProvider(DOCUMENT_STORAGE_PORT)
       .useValue(storage)
       .overrideProvider(MAILER_PORT)
