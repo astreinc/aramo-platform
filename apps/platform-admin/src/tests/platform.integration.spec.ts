@@ -11,7 +11,7 @@ import {
 } from 'vitest';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { APP_FILTER } from '@nestjs/core';
-import type { INestApplication } from '@nestjs/common';
+import { ValidationPipe, type INestApplication } from '@nestjs/common';
 import {
   PostgreSqlContainer,
   type StartedPostgreSqlContainer,
@@ -252,6 +252,9 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         const mw = new RequestIdMiddleware();
         mw.use(req as never, _res as never, next);
       });
+      // The production request pipe (apps/platform-admin/src/main.ts): the DTO guards (D-AUTHZ-PLATFORM-INVITE-1's
+      // role_keys allow-list among them) refuse a body before the controller, so before any org-service call.
+      app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
       await app.init();
     }, 120_000);
 
