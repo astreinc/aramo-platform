@@ -1,6 +1,7 @@
 import { Injectable, Logger, type OnApplicationBootstrap, type OnApplicationShutdown } from '@nestjs/common';
 // NOT `import type`: NestJS constructor injection needs the class as a runtime DI token.
-import { PersonalSignupRepository, PERSONAL_ABANDONED_PURGE_DAYS, PERSONAL_REFUSED_RETENTION_DAYS } from '@aramo/identity';
+import { PersonalSignupRepository } from '@aramo/identity';
+import { PERSONAL_ABANDONED_PURGE_DAYS, PERSONAL_REFUSED_RETENTION_DAYS } from '@aramo/identity-contracts';
 
 // Personal signup-attempt cleanup (PO decision 2026-10-22; Lead ruling 2026-10-22:
 // "guarded expiry cleanup for unbound or refused signup attempts without destroying

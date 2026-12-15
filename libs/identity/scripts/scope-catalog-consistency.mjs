@@ -25,7 +25,7 @@ import { dirname, resolve } from 'node:path';
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '../../..'); // worktree root
 const SEED = resolve(root, 'libs/identity/prisma/seed.ts');
-const DTO = resolve(root, 'libs/identity/src/lib/dto/scope.dto.ts');
+const DTO = resolve(root, 'libs/identity-contracts/src/lib/dto/scope.dto.ts');
 const SCRUB = resolve(root, 'libs/identity/src/tests/seed-scrub.integration.spec.ts');
 
 function fail(msg) {

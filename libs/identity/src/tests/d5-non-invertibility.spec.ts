@@ -13,9 +13,9 @@ import {
   omitMaskedCompensationFields,
 } from '@aramo/field-masking';
 import { describe, expect, it } from 'vitest';
+import { SEED_ROLE_KEYS } from '@aramo/identity-contracts';
 
 import { D5_COMPENSATION_BUNDLES, REQ_GATING_SEED_BUNDLES, ROLES1_SIGN_SEED_BUNDLES } from '../../prisma/seed.js';
-import { SEED_ROLE_KEYS } from '../lib/dto/index.js';
 
 // PR-A1 Requisition-Gating Rework — the comp grants now span TWO seed
 // bundles: the D5 base (D5_COMPENSATION_BUNDLES) plus the PR-A1 additions

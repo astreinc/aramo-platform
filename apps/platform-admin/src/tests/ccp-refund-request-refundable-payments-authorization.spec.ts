@@ -17,7 +17,7 @@ import {
   type EffectiveAuthorizationResolver,
 } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
-import { filterScopesForConsumer } from '@aramo/identity';
+import { filterScopesForConsumer } from '@aramo/identity-contracts';
 import { BillingStatusReadService, RefundablePaymentsService, type RefundablePayments } from '@aramo/subscription';
 
 import { PlatformCommercialBillingStatusController } from '../app/platform/platform-commercial-billing-status.controller.js';

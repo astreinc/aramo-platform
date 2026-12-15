@@ -2,22 +2,25 @@ import { Injectable } from '@nestjs/common';
 import { AramoError } from '@aramo/common';
 import { PLATFORM_TENANT_SENTINEL_ID } from '@aramo/auth';
 import { v7 as uuidv7 } from 'uuid';
-
-import { IdentityAuditService } from './audit/identity-audit.service.js';
-import { DomainClaimService, domainUnavailableError } from './domain-claim/domain-claim.service.js';
-import type { EventType } from './audit/identity-audit.repository.js';
-import type { TenantDto } from './dto/tenant.dto.js';
-import { TenantRepository, isSlugUniqueViolation, type PlatformTenantListRow } from './tenant.repository.js';
-import { subdomainAvailability, subdomainError } from './tenant-subdomain/tenant-subdomain.service.js';
-import { deriveAllowedDomainOrThrow, extractEmailDomain } from './util/email-domain.js';
-import { DEFAULT_TENANT_KIND, isTenantKind, type TenantKind } from './util/tenant-kind.js';
-import { deriveSlugOrThrow } from './util/tenant-slug.js';
 import {
+  type TenantDto,
+  deriveAllowedDomainOrThrow,
+  extractEmailDomain,
+  DEFAULT_TENANT_KIND,
+  isTenantKind,
+  type TenantKind,
+  deriveSlugOrThrow,
   isLegalTransition,
   isTenantStatus,
   TENANT_STATUSES,
   type TenantStatus,
-} from './util/tenant-lifecycle.js';
+} from '@aramo/identity-contracts';
+
+import { IdentityAuditService } from './audit/identity-audit.service.js';
+import { DomainClaimService, domainUnavailableError } from './domain-claim/domain-claim.service.js';
+import type { EventType } from './audit/identity-audit.repository.js';
+import { TenantRepository, isSlugUniqueViolation, type PlatformTenantListRow } from './tenant.repository.js';
+import { subdomainAvailability, subdomainError } from './tenant-subdomain/tenant-subdomain.service.js';
 import { PROFILE_FIELDS, type ProfileField } from './tenant-profile/tenant-profile.view.js';
 
 // TenantService — at AUTHZ-1, this surface was read-only

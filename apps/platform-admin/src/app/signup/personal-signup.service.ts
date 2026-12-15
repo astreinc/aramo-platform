@@ -5,29 +5,32 @@ import { verifySignupProof } from '@aramo/auth';
 import { AramoError } from '@aramo/common';
 import { EntitlementRepository, isCapability } from '@aramo/entitlement';
 import {
-  GEO_IP_PORT,
   IdentityProviderPolicyService,
   IdentityRepository,
   IdentityService,
+  PersonalSignupRepository,
+  TenantRepository,
+  TenantService,
+  initialRiskState,
+  type PersonalSignupRow,
+} from '@aramo/identity';
+import {
+  GEO_IP_PORT,
   NATIVE_INTEGRITY_CHECK,
   PERSONAL_ALLOWED_COUNTRIES,
   PERSONAL_OTP_MAX_ATTEMPTS,
   PERSONAL_OTP_MAX_SENDS_PER_DAY,
   PERSONAL_OTP_TTL_MS,
   PERSONAL_TENANT_CAPABILITIES,
-  PersonalSignupRepository,
   ROBOT_CHECK_PORT,
   SIGNUP_SMS_SENDER,
   SMS_VERIFICATION_PORT,
-  TenantRepository,
-  TenantService,
   canonicalEmailForDuplicates,
   checkPersonalOtp,
   classifyEmailDomain,
   extractEmailDomain,
   generatePersonalOtp,
   hashPersonalOtp,
-  initialRiskState,
   mayResendPersonalOtp,
   normalizeE164,
   normalizeEmail,
@@ -44,11 +47,10 @@ import {
   type GeoIpPort,
   type NativeIntegrityCheck,
   type PersonalRiskDecision,
-  type PersonalSignupRow,
   type RobotCheckPort,
   type SignupSmsSender,
   type SmsVerificationPort,
-} from '@aramo/identity';
+} from '@aramo/identity-contracts';
 import { MAILER_PORT, type MailerPort } from '@aramo/mailer';
 import {
   LEGAL_DOCUMENTS,

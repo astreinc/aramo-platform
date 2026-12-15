@@ -21,16 +21,18 @@ import { AuthModule, EFFECTIVE_AUTHORIZATION_RESOLVER, PLATFORM_TENANT_SENTINEL_
 import { AuthorizationModule } from '@aramo/authorization';
 import { EntitlementModule } from '@aramo/entitlement';
 import {
-  GEO_IP_PORT,
   IdentityCoreModule,
-  LogSmsAdapter,
-  DisabledSmsAdapter,
   PersonalRiskService,
   PrismaService as IdentityPrismaService,
+} from '@aramo/identity';
+import {
+  GEO_IP_PORT,
+  LogSmsAdapter,
+  DisabledSmsAdapter,
   ROBOT_CHECK_PORT,
   SMS_VERIFICATION_PORT,
   type SmsVerificationPort,
-} from '@aramo/identity';
+} from '@aramo/identity-contracts';
 import { MAILER_PORT } from '@aramo/mailer';
 import { AbuseReportService } from '@aramo/sign';
 import {

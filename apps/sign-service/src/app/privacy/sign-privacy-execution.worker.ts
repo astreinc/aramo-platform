@@ -1,5 +1,6 @@
 import { Injectable, Logger, type OnApplicationBootstrap, type OnApplicationShutdown } from '@nestjs/common';
-import { PrivacyRequestService, privacyDeletionExecutionEnabled, privacyExecutionNextAttemptAt } from '@aramo/identity';
+import { PrivacyRequestService } from '@aramo/identity';
+import { privacyDeletionExecutionEnabled, privacyExecutionNextAttemptAt } from '@aramo/identity-contracts';
 
 import { SignPrivacyExecutionService } from './sign-privacy-execution.service.js';
 

@@ -1,15 +1,15 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { AramoError } from '@aramo/common';
 import { MAILER_PORT, type MailerPort } from '@aramo/mailer';
-
-import { IdentityService } from '../identity.service.js';
-import type { UserDto } from '../dto/user.dto.js';
 import {
+  type UserDto,
   extractEmailDomain,
   normalizeEmail,
-} from '../util/email-domain.js';
-import { TENANT_OWNER_ROLE_KEY } from '../util/tenant-last-owner.js';
-import { ESIGN_ROLE_KEYS } from '../dto/esign-permissions.js';
+  TENANT_OWNER_ROLE_KEY,
+  ESIGN_ROLE_KEYS,
+} from '@aramo/identity-contracts';
+
+import { IdentityService } from '../identity.service.js';
 
 import {
   TENANT_COGNITO_PORT,

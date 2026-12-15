@@ -1,7 +1,11 @@
 import 'reflect-metadata';
 import { AramoError } from '@aramo/common';
 import { REQUIRED_SCOPES_KEY } from '@aramo/authorization';
-import { ESIGN_ROLE_PERMISSIONS, ESIGN_SCOPE, SIGN_CUSTOM_ROLE_COMPOSABLE_SCOPES } from '@aramo/identity';
+import {
+  ESIGN_ROLE_PERMISSIONS,
+  ESIGN_SCOPE,
+  SIGN_CUSTOM_ROLE_COMPOSABLE_SCOPES,
+} from '@aramo/identity-contracts';
 import { FEATURE_AVAILABILITY } from '@aramo/subscription';
 import { describe, expect, it, vi } from 'vitest';
 

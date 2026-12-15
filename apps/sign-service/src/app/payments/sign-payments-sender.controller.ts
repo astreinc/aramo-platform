@@ -1,7 +1,7 @@
 import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post, UseFilters } from '@nestjs/common';
 import { AramoError, AramoExceptionFilter, RequestId } from '@aramo/common';
 import { AuthContext, type AuthContextType } from '@aramo/auth';
-import { ESIGN_SCOPE, EsignSenderBoundary } from '@aramo/identity';
+import { ESIGN_SCOPE, EsignSenderBoundary } from '@aramo/identity-contracts';
 
 import { ESIGN_READ_SCOPE } from '../sender/sender-context.service.js';
 import { SenderEnvelopeService } from '../sender/sender-envelope.service.js';

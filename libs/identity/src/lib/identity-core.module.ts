@@ -3,6 +3,17 @@ import { AuthModule } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
 import { CommonModule, createAramoLogger } from '@aramo/common';
 import { EntitlementModule } from '@aramo/entitlement';
+import {
+  GEO_IP_PORT,
+  MaxmindGeoIpAdapter,
+  IDENTITY_RETIREMENT_PORT,
+  identityRetirementFromEnv,
+  ROBOT_CHECK_PORT,
+  robotCheckAdapterFromEnv,
+  NATIVE_INTEGRITY_CHECK,
+  SMS_VERIFICATION_PORT,
+  smsVerificationAdapterFromEnv,
+} from '@aramo/identity-contracts';
 
 import { IdentityAuditRepository } from './audit/identity-audit.repository.js';
 import { IdentityAuditService } from './audit/identity-audit.service.js';
@@ -19,18 +30,13 @@ import { IdentityProviderPolicyService } from './identity-provider-policy.servic
 import { IdentityLinkService } from './account-link/identity-link.service.js';
 import { OrganizationRegionService } from './organization-region.service.js';
 import { DomainClaimService } from './domain-claim/domain-claim.service.js';
-import { GEO_IP_PORT, MaxmindGeoIpAdapter } from './personal/geo-ip.port.js';
 import { PersonalRiskService } from './personal/personal-risk.service.js';
 import { PrivacyRequestService } from './privacy/privacy-request.service.js';
 import { PrivacySubjectService } from './privacy/privacy-subject.service.js';
 import { IdentityDependencyInspector } from './privacy/identity-dependency-inspector.service.js';
-import { IDENTITY_RETIREMENT_PORT, identityRetirementFromEnv } from './privacy/identity-retirement.port.js';
 import { PersonalSignupRepository } from './personal/personal-signup.repository.js';
-import { ROBOT_CHECK_PORT, robotCheckAdapterFromEnv } from './personal/robot-check.port.js';
-import { NATIVE_INTEGRITY_CHECK } from './personal/native-integrity.port.js';
 // Apple Go-Live R-9 — the production binding routes android → Play Integrity, ios → App Attest.
 import { nativeIntegrityChecksFromEnv } from './personal/app-attest.js';
-import { SMS_VERIFICATION_PORT, smsVerificationAdapterFromEnv } from './personal/sms-verification.port.js';
 import { RoleService } from './role.service.js';
 import { SignCustomRoleService } from './sign-custom-role/sign-custom-role.service.js';
 import { TeamRepository } from './team.repository.js';

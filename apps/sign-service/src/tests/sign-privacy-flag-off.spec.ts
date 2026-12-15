@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { CognitoIdentityRetirement, NotConfiguredIdentityRetirement, identityRetirementFromEnv, type PrivacyRequestService } from '@aramo/identity';
+import { type PrivacyRequestService } from '@aramo/identity';
+import {
+  CognitoIdentityRetirement,
+  NotConfiguredIdentityRetirement,
+  identityRetirementFromEnv,
+} from '@aramo/identity-contracts';
 
 import { SignPrivacyExecutionService } from '../app/privacy/sign-privacy-execution.service.js';
 import { SignPrivacyExecutionWorker } from '../app/privacy/sign-privacy-execution.worker.js';

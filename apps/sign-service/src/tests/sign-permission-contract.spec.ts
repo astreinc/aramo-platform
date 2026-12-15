@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import type { AuthContextType } from '@aramo/auth';
 import { AramoError } from '@aramo/common';
-import { ESIGN_ROLE_KEYS, ESIGN_ROLE_PERMISSIONS, ESIGN_SCOPE } from '@aramo/identity';
+import { ESIGN_ROLE_KEYS, ESIGN_ROLE_PERMISSIONS, ESIGN_SCOPE } from '@aramo/identity-contracts';
 import { describe, expect, it, vi } from 'vitest';
 
 import { canManageBilling } from '../app/billing/esign-billing.controller.js';

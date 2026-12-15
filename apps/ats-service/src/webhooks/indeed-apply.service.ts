@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { normalizeEmail, normalizePhone } from '@aramo/common';
-import { TenantService, extractTenantSlugFromHost } from '@aramo/identity';
+import { TenantService } from '@aramo/identity';
+import { extractTenantSlugFromHost } from '@aramo/identity-contracts';
 import {
   IngestionService,
   type IngestionPayloadRequestDto,

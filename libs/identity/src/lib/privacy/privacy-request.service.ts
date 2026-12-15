@@ -1,10 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { AramoError } from '@aramo/common';
 import { v7 as uuidv7 } from 'uuid';
-
-import type { Prisma } from '../../../prisma/generated/client/client.js';
-import { PrismaService } from '../prisma/prisma.service.js';
-
 import {
   PRIVACY_STATUS_LABEL,
   PRIVACY_TERMINAL_STATUSES,
@@ -18,15 +14,17 @@ import {
   type PrivacyRequestStatus,
   type PrivacyRequestType,
   type PrivacySubjectKind,
-} from './privacy-request.model.js';
-import {
   decryptPrivacyEmail,
   encryptPrivacyEmail,
   newPrivacyProofToken,
   privacyEmailHash,
   privacyEmailKeyAvailable,
   privacyProofTokenHash,
-} from './privacy-request-crypto.js';
+} from '@aramo/identity-contracts';
+
+import type { Prisma } from '../../../prisma/generated/client/client.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+
 
 // Aramo-Sign-Mobile-Amendment-M-A7 §3.1 — the platform privacy-request record.
 // Every request has a durable row with a stable public reference, its type,

@@ -1,12 +1,12 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { MAILER_PORT, type MailerPort } from '@aramo/mailer';
-
-import { IdentityService } from '../identity.service.js';
-import { TenantService } from '../tenant.service.js';
 import {
   SYSTEM_SERVICE_ACCOUNT_ID,
   TENANT_OWNER_ROLE_KEY,
-} from '../util/tenant-lifecycle.js';
+} from '@aramo/identity-contracts';
+
+import { IdentityService } from '../identity.service.js';
+import { TenantService } from '../tenant.service.js';
 
 import {
   loadInviteLinkConfig,

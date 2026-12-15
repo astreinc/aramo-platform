@@ -19,7 +19,8 @@ import { AramoError, AramoExceptionFilter, type ErrorCode, RequestId } from '@ar
 import { AuthContext, type AuthContextType, JwtAuthGuard } from '@aramo/auth';
 import { RequireScopes, RolesGuard } from '@aramo/authorization';
 import { EntitlementGuard, RequireCapability } from '@aramo/entitlement';
-import { ESIGN_SCOPE, EsignSenderConsumerGuard, IdentityRepository, PersonalSignupRepository } from '@aramo/identity';
+import { IdentityRepository, PersonalSignupRepository } from '@aramo/identity';
+import { ESIGN_SCOPE, EsignSenderConsumerGuard } from '@aramo/identity-contracts';
 import { DEFAULT_SIGN_BASE_URL, signBaseUrl } from '@aramo/sign';
 import {
   BILLING_GATEWAY_REGISTRY,

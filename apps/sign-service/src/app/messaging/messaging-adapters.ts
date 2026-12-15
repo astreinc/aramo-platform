@@ -7,7 +7,7 @@ import {
   type OutboundSendResult,
   maskPhone,
 } from '@aramo/sign';
-import { awsSmsServes, smsAwsCountries } from '@aramo/identity';
+import { awsSmsServes, smsAwsCountries } from '@aramo/identity-contracts';
 import { signerSmsCodeText, verificationCodeSmsText } from '@aramo/sign-client';
 
 // Aramo-Sign-Feature-Parity-Program-Directive-v1_0-LOCKED §1.7 / §1.8, Amendment A1 §A1.1 —

@@ -17,7 +17,7 @@ import {
   type EffectiveAuthorizationResolver,
 } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
-import { filterScopesForConsumer } from '@aramo/identity';
+import { filterScopesForConsumer } from '@aramo/identity-contracts';
 import { ContractPaymentReadService, type ContractPaymentsView } from '@aramo/subscription';
 
 import { PlatformCommercialContractPaymentsController } from '../app/platform/platform-commercial-contract-payments.controller.js';

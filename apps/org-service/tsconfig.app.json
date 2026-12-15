@@ -14,6 +14,7 @@
       "@aramo/authorization": ["../../dist/libs/authorization/src/index.d.ts"],
       "@aramo/entitlement": ["../../dist/libs/entitlement/src/index.d.ts"],
       "@aramo/field-masking": ["../../dist/libs/field-masking/src/index.d.ts"],
+      "@aramo/identity-contracts": ["../../dist/libs/identity-contracts/src/index.d.ts"],
       "@aramo/identity": ["../../dist/libs/identity/src/index.d.ts"],
       "@aramo/mailer": ["../../dist/libs/mailer/src/index.d.ts"],
       "@aramo/metering": ["../../dist/libs/metering/src/index.d.ts"],

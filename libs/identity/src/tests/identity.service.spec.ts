@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
+import type { UserDto } from '@aramo/identity-contracts';
+import * as identityContracts from '@aramo/identity-contracts';
 
 import { IdentityAuditService } from '../lib/audit/identity-audit.service.js';
 import { IdentityRepository } from '../lib/identity.repository.js';
@@ -6,11 +8,11 @@ import {
   IdentityService,
   isUserEmailUniqueViolation,
 } from '../lib/identity.service.js';
-import type { UserDto } from '../lib/dto/user.dto.js';
 import type { PrismaService } from '../lib/prisma/prisma.service.js';
 import { PersonalTenantSeatTakenError } from '../lib/tenant-user/personal-single-user.js';
 import { RoleBundleValidator } from '../lib/tenant-user/role-bundle-validator.js';
 import type { TenantEntitlementReader } from '../lib/tenant-entitlement-reader.service.js';
+
 
 const USER_ID = '01900000-0000-7000-8000-000000000002';
 const COGNITO_SUB = 'fixed-dev-cognito-sub-01';
@@ -810,7 +812,7 @@ describe('IdentityService — platform-tier roles not assignable tenant-side (IC
     expect(allowed.repoSpies.replaceMembershipRoles).toHaveBeenCalledWith({ membership_id: 'm-1', role_ids: ['role-super_admin'], request_id: REQUEST_ID });
   });
   it('the tenant-assignable partition excludes exactly the platform keys', async () => {
-    const { PLATFORM_ROLE_KEYS, SEED_ROLE_KEYS, TENANT_ASSIGNABLE_ROLE_KEYS } = await import('../lib/dto/role.dto.js');
+    const { PLATFORM_ROLE_KEYS, SEED_ROLE_KEYS, TENANT_ASSIGNABLE_ROLE_KEYS } = identityContracts;
     // CCP A1 +6 roles / +15 scopes / +45 grants → 25 / 205 / 984: the 6 platform-tier commercial roles join super_admin (1 → 7).
     expect([...PLATFORM_ROLE_KEYS]).toEqual(['super_admin', 'platform_owner', 'finance_admin', 'commercial_ops', 'catalog_manager', 'support_admin', 'read_only_auditor']);
     expect(TENANT_ASSIGNABLE_ROLE_KEYS).not.toContain('super_admin');
@@ -842,7 +844,7 @@ describe('IdentityService — platform-tier roles not assignable tenant-side (IC
     });
   }
   it('CCP A1 §7.1 — the 6 CCP keys are in PLATFORM_ROLE_KEYS and in no tenant, ATS, Sign or organization partition', async () => {
-    const { PLATFORM_ROLE_KEYS, TENANT_ASSIGNABLE_ROLE_KEYS, ATS_PRODUCT_ROLE_KEYS, ESIGN_PRODUCT_ROLE_KEYS, ORG_ROLE_KEYS } = await import('../lib/dto/role.dto.js');
+    const { PLATFORM_ROLE_KEYS, TENANT_ASSIGNABLE_ROLE_KEYS, ATS_PRODUCT_ROLE_KEYS, ESIGN_PRODUCT_ROLE_KEYS, ORG_ROLE_KEYS } = identityContracts;
     for (const key of CCP_ROLE_KEYS) {
       expect(PLATFORM_ROLE_KEYS as readonly string[]).toContain(key);
       for (const part of [TENANT_ASSIGNABLE_ROLE_KEYS, ATS_PRODUCT_ROLE_KEYS, ESIGN_PRODUCT_ROLE_KEYS, ORG_ROLE_KEYS]) {
@@ -933,7 +935,7 @@ describe('IdentityService — E-Sign product roles assignable only in an esign-e
     expect(entitlementSpies.getCapabilities).not.toHaveBeenCalled();
   });
   it('the E-Sign partition is exactly the three Sign roles (ROLES-1 PR-3: sign_owner retired) and the send scope key is the single sender authority', async () => {
-    const { ESIGN_PRODUCT_ROLE_KEYS, ESIGN_SENDER_SCOPE_KEY, TENANT_ASSIGNABLE_ROLE_KEYS } = await import('../lib/dto/role.dto.js');
+    const { ESIGN_PRODUCT_ROLE_KEYS, ESIGN_SENDER_SCOPE_KEY, TENANT_ASSIGNABLE_ROLE_KEYS } = identityContracts;
     expect([...ESIGN_PRODUCT_ROLE_KEYS].sort()).toEqual(['sign_admin', 'sign_sender', 'sign_viewer']);
     expect(TENANT_ASSIGNABLE_ROLE_KEYS as readonly string[]).not.toContain('sign_owner');
     expect(ESIGN_SENDER_SCOPE_KEY).toBe('sign:envelope:send');
@@ -997,7 +999,7 @@ describe('IdentityService — ATS roles assignable only in an ats-entitled tenan
     await expect(coreOnly.identitySvc.createInvitedUserNoSub({ email: 'o@sign.io', display_name: null, tenant_id: TENANT, role_keys: ['tenant_owner', 'tenant_admin'], role_ids: ['t', 'o'], actor_user_id: 'a', request_id: REQUEST_ID, owner_role_authority: 'platform' })).resolves.toBeDefined();
   });
   it('the ATS partition is exactly ats_admin + the 10 staffing roles; disjoint from the organization roles, super_admin, the Sign roles and the portal-user role', async () => {
-    const { ATS_PRODUCT_ROLE_KEYS, ESIGN_PRODUCT_ROLE_KEYS, PLATFORM_ROLE_KEYS, ORG_ROLE_KEYS } = await import('../lib/dto/role.dto.js');
+    const { ATS_PRODUCT_ROLE_KEYS, ESIGN_PRODUCT_ROLE_KEYS, PLATFORM_ROLE_KEYS, ORG_ROLE_KEYS } = identityContracts;
     expect(ATS_PRODUCT_ROLE_KEYS).toHaveLength(11);
     expect(ATS_PRODUCT_ROLE_KEYS).toContain('ats_admin');
     expect(ORG_ROLE_KEYS).toEqual(['tenant_owner', 'tenant_admin']);
@@ -1005,7 +1007,7 @@ describe('IdentityService — ATS roles assignable only in an ats-entitled tenan
     // The complement is exactly: the 2 organization roles + the 7 platform roles + the 3 Sign
     // roles (ROLES-1 PR-3: sign_owner retired) + the portal-user role = 13.
     // CCP A1 +6 roles / +15 scopes / +45 grants → 25 / 205 / 984: +6 platform-tier commercial roles → 7+6=13.
-    const { SEED_ROLE_KEYS } = await import('../lib/dto/role.dto.js');
+    const { SEED_ROLE_KEYS } = identityContracts;
     expect(SEED_ROLE_KEYS.filter((k) => !ATS_PRODUCT_ROLE_KEYS.includes(k))).toHaveLength(13);
     expect(SEED_ROLE_KEYS as readonly string[]).not.toContain('sign_owner');
     expect(SEED_ROLE_KEYS).not.toContain('org_admin');

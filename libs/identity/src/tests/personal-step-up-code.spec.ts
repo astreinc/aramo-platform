@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { DisabledSmsAdapter } from '@aramo/identity-contracts';
 
-import { DisabledSmsAdapter } from '../lib/personal/sms-verification.port.js';
 import { PersonalRiskService } from '../lib/personal/personal-risk.service.js';
 
 // SIGN-FREE-PARITY-1 S2 — the sender's own step-up phone code (identity stores the hash;

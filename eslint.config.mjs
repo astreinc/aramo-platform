@@ -420,7 +420,7 @@ export default [
       // identity files carry the selection scope key + grant bundle —
       // canonical scope naming, not misuse of `outreach` as a standalone
       // entity name. Mirrored in scripts/verify-vocabulary.sh.
-      'libs/identity/src/lib/dto/scope.dto.ts',
+      'libs/identity-contracts/src/lib/dto/scope.dto.ts',
       'libs/identity/prisma/seed.ts',
       // §5 Auth-Hardening D1 — recruiter-context integration spec asserts the
       // recruiter scope BUNDLE, which carries the canonical `selection:outreach`
@@ -492,7 +492,7 @@ export default [
       // exclusion — the vocabulary enforcement has two surfaces (this
       // ESLint rule + verify-vocabulary.sh) and exclusions must be applied
       // to both in lockstep.
-      'libs/identity/src/lib/dto/role.dto.ts',
+      'libs/identity-contracts/src/lib/dto/role.dto.ts',
       'libs/identity/prisma/seed.ts',
       'libs/identity/src/tests/seed.spec.ts',
       'libs/identity/src/tests/identity.integration.spec.ts',
@@ -584,8 +584,8 @@ export default [
       // (the rule still applies everywhere else); paired in lockstep with the
       // scripts/verify-vocabulary.sh TIER2_EXCLUDES entries (Amendment v1.1:
       // the host word is exempt via the standing lockstep mechanism).
-      'libs/identity/src/lib/util/tenant-slug.ts',
-      'libs/identity/src/tests/tenant-slug.spec.ts',
+      'libs/identity-contracts/src/lib/util/tenant-slug.ts',
+      'libs/identity-contracts/src/tests/tenant-slug.spec.ts',
       // Auth-Decoupling PR-1 — the host auth-profile seed carries the PORTAL
       // host string as the §2.4 default (the exact host-string reservation the
       // tenant-slug.ts entry above covers, not talent-entity vocabulary). It is

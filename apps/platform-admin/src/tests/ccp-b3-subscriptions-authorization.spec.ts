@@ -17,7 +17,7 @@ import {
   type EffectiveAuthorizationResolver,
 } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
-import { filterScopesForConsumer } from '@aramo/identity';
+import { filterScopesForConsumer } from '@aramo/identity-contracts';
 import { CommercialSubscriptionReadService, type TenantCommercialOverview, type WorkbenchRow, type WorkbenchSubscription } from '@aramo/subscription';
 
 import { PlatformCommercialSubscriptionsController } from '../app/platform/platform-commercial-subscriptions.controller.js';

@@ -7,13 +7,15 @@ import {
   PersonalRiskService,
   PersonalSignupRepository,
   TenantRepository,
+  type PersonalReviewItem,
+  type TenantRiskStateView,
+} from '@aramo/identity';
+import {
   classifyEmailDomain,
   extractEmailDomain,
   normalizeEmail,
   personalPilotCap,
-  type PersonalReviewItem,
-  type TenantRiskStateView,
-} from '@aramo/identity';
+} from '@aramo/identity-contracts';
 
 import { DecideAbuseReportRequestDto, IssuePersonalInviteRequestDto, PersonalRiskActionRequestDto } from './dto/personal.request.dto.js';
 

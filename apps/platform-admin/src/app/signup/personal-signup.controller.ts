@@ -1,6 +1,6 @@
 import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post, Req, UseFilters } from '@nestjs/common';
 import { AramoError, AramoExceptionFilter, RequestId } from '@aramo/common';
-import { personalSignupMode } from '@aramo/identity';
+import { personalSignupMode } from '@aramo/identity-contracts';
 import type { Request } from 'express';
 
 import {

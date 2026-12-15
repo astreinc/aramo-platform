@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import type { AuthContextType } from '@aramo/auth';
 import { AramoError } from '@aramo/common';
-import { ESIGN_ROLE_PERMISSIONS } from '@aramo/identity';
+import { ESIGN_ROLE_PERMISSIONS } from '@aramo/identity-contracts';
 import { CorrectionRefusedError } from '@aramo/sign';
 import { describe, expect, it, vi } from 'vitest';
 

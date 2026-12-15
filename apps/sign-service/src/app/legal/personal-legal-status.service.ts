@@ -1,6 +1,7 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { AramoError } from '@aramo/common';
-import { IdentityRepository, TenantRepository, type TenantDto } from '@aramo/identity';
+import { IdentityRepository, TenantRepository } from '@aramo/identity';
+import { type TenantDto } from '@aramo/identity-contracts';
 import {
   LEGAL_CLOCK,
   LEGAL_DOCUMENTS,

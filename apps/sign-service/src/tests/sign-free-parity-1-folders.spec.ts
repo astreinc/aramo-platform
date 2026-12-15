@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import { GUARDS_METADATA } from '@nestjs/common/constants';
 import { JwtAuthGuard, type AuthContextType } from '@aramo/auth';
-import { EsignSenderConsumerGuard } from '@aramo/identity';
+import { EsignSenderConsumerGuard } from '@aramo/identity-contracts';
 import { SignFolderNameTakenError, type SignFolderItemKind } from '@aramo/sign';
 import { FOLDER_COPY, FOLDERS_PER_USER_MAX } from '@aramo/sign-client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';

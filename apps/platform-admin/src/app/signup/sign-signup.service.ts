@@ -9,16 +9,20 @@ import {
   IdentityRepository,
   IdentityService,
   OrganizationRegionService,
-  PERSONAL_OTP_RESEND_GAP_MS,
-  PERSONAL_OTP_TTL_MS,
-  SIGNUP_SMS_SENDER,
   SignupRequestRepository,
   TenantRepository,
   TenantService,
   TenantSubdomainService,
-  checkTenantSubdomain,
   domainUnavailableError,
   subdomainError,
+  type SignupRequestRow,
+  type SubdomainAvailability,
+} from '@aramo/identity';
+import {
+  PERSONAL_OTP_RESEND_GAP_MS,
+  PERSONAL_OTP_TTL_MS,
+  SIGNUP_SMS_SENDER,
+  checkTenantSubdomain,
   extractEmailDomain,
   isPersonalOrDisposableDomain,
   normalizeE164,
@@ -28,10 +32,8 @@ import {
   BILLING_REGION_US,
   validateOrganizationDetails,
   type OrganizationDetails,
-  type SignupRequestRow,
   type SignupSmsSender,
-  type SubdomainAvailability,
-} from '@aramo/identity';
+} from '@aramo/identity-contracts';
 import { MAILER_PORT, type MailerPort } from '@aramo/mailer';
 import { maskPhone } from '@aramo/sign';
 import {

@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-
-import { SCOPE_KEY_FORMAT, SEED_SCOPE_KEYS } from '../lib/dto/index.js';
+import { SCOPE_KEY_FORMAT, SEED_SCOPE_KEYS } from '@aramo/identity-contracts';
 
 // Tasks backend — scope-catalog parity. SEED_SCOPE_KEYS 70 → 72 (task:read +
 // task:write). The 18 RoleScope grants (9 operational roles × 2 scopes) live

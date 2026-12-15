@@ -12,7 +12,7 @@ import {
   generatePersonalOtp,
   hashPersonalOtp,
   mayResendPersonalOtp,
-} from '@aramo/identity';
+} from '@aramo/identity-contracts';
 import {
   EMAIL_OTP_METHOD,
   OTP_MAX_LOCKED_CHALLENGES,

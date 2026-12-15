@@ -1,7 +1,7 @@
 import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Post, Put, UseFilters } from '@nestjs/common';
 import { AramoExceptionFilter, RequestId } from '@aramo/common';
 import { AuthContext, type AuthContextType } from '@aramo/auth';
-import { ESIGN_SCOPE, EsignSenderBoundary } from '@aramo/identity';
+import { ESIGN_SCOPE, EsignSenderBoundary } from '@aramo/identity-contracts';
 import type { SmsCertificationView, UserSmsCodeSent, UserSmsConsentView } from '@aramo/sign-client';
 
 import { RecipientInboxBoundary } from '../inbox/recipient-inbox.controller.js';

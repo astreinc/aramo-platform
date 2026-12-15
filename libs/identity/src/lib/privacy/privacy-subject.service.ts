@@ -1,11 +1,8 @@
 import { Injectable } from '@nestjs/common';
+import { ESIGN_ROLE_KEYS, TENANT_OWNER_ROLE_KEY, normalizePrivacyEmail } from '@aramo/identity-contracts';
 
-import { bumpPrincipalVersion } from '../authorization-version.ops.js';
-import { ESIGN_ROLE_KEYS } from '../dto/esign-permissions.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { TENANT_OWNER_ROLE_KEY } from '../util/tenant-lifecycle.js';
-
-import { normalizePrivacyEmail } from './privacy-request-crypto.js';
+import { bumpPrincipalVersion } from '../authorization-version.ops.js';
 
 // Aramo-Sign-Mobile-Amendment-M-A7 §3.2 — the identity side of a privacy request:
 // who the subject is, and the identity writes a deletion may make:

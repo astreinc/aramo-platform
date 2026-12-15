@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { MailerPort } from '@aramo/mailer';
+import type { MembershipDto } from '@aramo/identity-contracts';
 
 import type { IdentityAuditService } from '../lib/audit/identity-audit.service.js';
-import type { MembershipDto } from '../lib/dto/membership.dto.js';
 import type { IdentityRepository } from '../lib/identity.repository.js';
 import { IdentityService } from '../lib/identity.service.js';
 import type { TenantEntitlementReader } from '../lib/tenant-entitlement-reader.service.js';

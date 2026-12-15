@@ -1,14 +1,12 @@
 import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Patch, Post, Put, UseFilters } from '@nestjs/common';
 import { AramoExceptionFilter, RequestId } from '@aramo/common';
 import { AuthContext, type AuthContextType } from '@aramo/auth';
+import { SignCustomRoleService, type SignCustomRoleActor, type SignCustomRoleView } from '@aramo/identity';
 import {
   ESIGN_SCOPE,
   EsignSenderBoundary,
   SIGN_CUSTOM_ROLE_COMPOSABLE_SCOPES,
-  SignCustomRoleService,
-  type SignCustomRoleActor,
-  type SignCustomRoleView,
-} from '@aramo/identity';
+} from '@aramo/identity-contracts';
 
 import { SignCustomRolesGate } from './sign-custom-roles.gate.js';
 

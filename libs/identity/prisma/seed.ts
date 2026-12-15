@@ -44,9 +44,13 @@
 import { createHash } from 'node:crypto';
 
 import { PrismaPg } from '@prisma/adapter-pg';
-
-import { ORG_ADMIN_SCOPE_KEYS, RETIRED_ROLE_KEYS } from '../src/lib/dto/role.dto.js';
-import { ESIGN_ROLE_KEYS, ESIGN_ROLE_PERMISSIONS, ESIGN_SCOPE } from '../src/lib/dto/esign-permissions.js';
+import {
+  ORG_ADMIN_SCOPE_KEYS,
+  RETIRED_ROLE_KEYS,
+  ESIGN_ROLE_KEYS,
+  ESIGN_ROLE_PERMISSIONS,
+  ESIGN_SCOPE,
+} from '@aramo/identity-contracts';
 
 import { PrismaClient } from './generated/client/client.js';
 

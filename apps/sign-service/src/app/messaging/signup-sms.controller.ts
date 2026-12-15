@@ -8,7 +8,7 @@ import {
   signTemplateBodyDigest,
   verifyEsignServiceRequest,
 } from '@aramo/documents-contracts';
-import { normalizeE164 } from '@aramo/identity';
+import { normalizeE164 } from '@aramo/identity-contracts';
 import {
   OUTBOUND_MESSAGING_PORT,
   SIGNUP_SMS_SECRET_ENV,

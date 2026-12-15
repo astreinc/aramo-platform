@@ -6,7 +6,13 @@ import { dirname, join, resolve } from 'node:path';
 import { SIGNUP_PROOF_AUDIENCE, SIGNUP_PROOF_ISSUER, SIGNUP_PROOF_TYP } from '@aramo/auth';
 import { AramoError } from '@aramo/common';
 import { SignJWT, importPKCS8 } from 'jose';
-import { nativeSignupRequestHash, type NativeIntegrityCheck, type NativeIntegrityResult, type PersonalSignupRow, type RobotCheckPort } from '@aramo/identity';
+import { type PersonalSignupRow } from '@aramo/identity';
+import {
+  nativeSignupRequestHash,
+  type NativeIntegrityCheck,
+  type NativeIntegrityResult,
+  type RobotCheckPort,
+} from '@aramo/identity-contracts';
 import { LEGAL_DOCUMENTS, type LegalDocumentVersion } from '@aramo/subscription';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 

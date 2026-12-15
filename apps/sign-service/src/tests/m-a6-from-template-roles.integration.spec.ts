@@ -10,7 +10,7 @@ import { ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
 import { type SignTemplateSigning } from '@aramo/documents-contracts';
 import { DOCUMENT_SOURCE_PROVIDER_PORT, DOCUMENT_STORAGE_PORT, generateSigningToken, signingSessionExpiresAt, type DocumentStoragePort, type PutOwnedSourceInput } from '@aramo/sign';
 import { type FilledTemplateDocument } from '@aramo/template-fill';
-import { ESIGN_ROLE_PERMISSIONS } from '@aramo/identity';
+import { ESIGN_ROLE_PERMISSIONS } from '@aramo/identity-contracts';
 import cookieParser from 'cookie-parser';
 import { SignJWT, exportSPKI, generateKeyPair, type KeyLike } from 'jose';
 import { PDFDocument } from 'pdf-lib';

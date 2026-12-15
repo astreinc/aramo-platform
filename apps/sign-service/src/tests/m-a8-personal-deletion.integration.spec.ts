@@ -7,7 +7,14 @@ import { Test, type TestingModule } from '@nestjs/testing';
 import { ValidationPipe } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
-import { ESIGN_ROLE_PERMISSIONS, ESIGN_SCOPE, IDENTITY_RETIREMENT_PORT, PrivacyRequestService, type IdentityPoolLookup, type IdentityRetirementOutcome } from '@aramo/identity';
+import { PrivacyRequestService } from '@aramo/identity';
+import {
+  ESIGN_ROLE_PERMISSIONS,
+  ESIGN_SCOPE,
+  IDENTITY_RETIREMENT_PORT,
+  type IdentityPoolLookup,
+  type IdentityRetirementOutcome,
+} from '@aramo/identity-contracts';
 import { MAILER_PORT, type SendEmailInput } from '@aramo/mailer';
 import { DOCUMENT_STORAGE_PORT, hashSigningToken } from '@aramo/sign';
 import cookieParser from 'cookie-parser';

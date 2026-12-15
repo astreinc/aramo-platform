@@ -8,7 +8,7 @@ import {
   IsString,
   Matches,
 } from 'class-validator';
-import { PLATFORM_ROLE_KEYS, TENANT_ASSIGNABLE_ROLE_KEYS } from '@aramo/identity';
+import { PLATFORM_ROLE_KEYS, TENANT_ASSIGNABLE_ROLE_KEYS } from '@aramo/identity-contracts';
 
 // POST /platform/tenants/:tenant_id/invitations — invite a user into an
 // existing tenant with one or more AUTHZ-1 tenant roles. Lead ruling 8

@@ -1,7 +1,14 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { AramoError } from '@aramo/common';
 import type { AuthContextType } from '@aramo/auth';
-import { ESIGN_SCOPE, IdentityProviderPolicyService, IdentityRepository, RoleService, TenantRepository, normalizeIdp, type TenantDto } from '@aramo/identity';
+import {
+  IdentityProviderPolicyService,
+  IdentityRepository,
+  RoleService,
+  TenantRepository,
+  normalizeIdp,
+} from '@aramo/identity';
+import { ESIGN_SCOPE, type TenantDto } from '@aramo/identity-contracts';
 import { SignTemplateEntitlementService } from '@aramo/subscription';
 import { ORG_USER_DISPLAY_NAME_READER, type OrgUserDisplayNameReader } from '@aramo/template-fill';
 

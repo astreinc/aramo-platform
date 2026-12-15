@@ -1,7 +1,8 @@
 import { Injectable, Optional } from '@nestjs/common';
 import { AramoError } from '@aramo/common';
 import type { AuthContextType } from '@aramo/auth';
-import { IdentityRepository, IdentityService, PersonalRiskService, TenantRepository, TENANT_OWNER_ROLE_KEY } from '@aramo/identity';
+import { IdentityRepository, IdentityService, PersonalRiskService, TenantRepository } from '@aramo/identity';
+import { TENANT_OWNER_ROLE_KEY } from '@aramo/identity-contracts';
 
 import { ConvenienceDataPurgeService } from '../push/convenience-data-purge.service.js';
 import { SavedDataPurgeService } from '../me/signature/saved-data-purge.service.js';

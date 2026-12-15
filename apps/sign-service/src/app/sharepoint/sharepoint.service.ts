@@ -1,7 +1,7 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { AramoError } from '@aramo/common';
 import type { AuthContextType } from '@aramo/auth';
-import { ESIGN_SCOPE } from '@aramo/identity';
+import { ESIGN_SCOPE } from '@aramo/identity-contracts';
 import { ORG_MICROSOFT_READER_V1, type OrgMicrosoftConnectionV1, type OrgMicrosoftReaderV1, type OrgSharePointSiteV1 } from '@aramo/org-connections';
 import {
   MAX_SHAREPOINT_FILING_ATTEMPTS,

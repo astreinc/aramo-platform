@@ -3,8 +3,7 @@ import { resolve } from 'node:path';
 
 import { AramoError, IDENTITY_MIGRATIONS } from '@aramo/common';
 import { describe, expect, it } from 'vitest';
-
-import { PLATFORM_LAST_OWNER_DB_MARKER, isPlatformLastOwnerViolation, isTenantLastOwnerViolation, rethrowTenantLastOwner } from '../lib/util/tenant-last-owner.js';
+import { PLATFORM_LAST_OWNER_DB_MARKER, isPlatformLastOwnerViolation, isTenantLastOwnerViolation, rethrowTenantLastOwner } from '@aramo/identity-contracts';
 
 // CCP-A9 (T2-F1-H3 Amendment A1 A1-4) — the identity side of the last-effective-platform_owner
 // invariant: the migration's shape (cloned from ROLES-1; splitter-safe; no bypass) and the

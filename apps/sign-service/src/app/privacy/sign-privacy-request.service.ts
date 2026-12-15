@@ -5,19 +5,21 @@ import {
   PersonalRiskService,
   PrivacyRequestService,
   PrivacySubjectService,
+  type PrivacyActor,
+  type PrivacyRequestRecord,
+  type PrivacyRequestView,
+  type PrivacySubjectContext,
+} from '@aramo/identity';
+import {
   isPlausibleEmail,
   isPrivacyRequestType,
   normalizePrivacyEmail,
   normalizePrivacyReference,
   privacyDeletionExecutionEnabled,
   privacyEmailKeyAvailable,
-  type PrivacyActor,
-  type PrivacyRequestRecord,
   type PrivacyRequestType,
-  type PrivacyRequestView,
-  type PrivacySubjectContext,
   type PrivacySubjectKind,
-} from '@aramo/identity';
+} from '@aramo/identity-contracts';
 import { MAILER_PORT, type MailerPort } from '@aramo/mailer';
 import { SignPrivacyRepository, signBaseUrl } from '@aramo/sign';
 

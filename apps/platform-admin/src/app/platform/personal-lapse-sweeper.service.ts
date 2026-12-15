@@ -1,6 +1,7 @@
 import { Injectable, Logger, type OnApplicationBootstrap, type OnApplicationShutdown } from '@nestjs/common';
 // NOT `import type`: NestJS constructor injection needs the class as a runtime DI token.
-import { PersonalSignupRepository, PERSONAL_UNBOUND_LAPSE_DAYS } from '@aramo/identity';
+import { PersonalSignupRepository } from '@aramo/identity';
+import { PERSONAL_UNBOUND_LAPSE_DAYS } from '@aramo/identity-contracts';
 
 // Sign Personal (Free) Launch v1.1 (LOCKED) §3.6 — an unbound PROVISIONED Personal
 // signup lapses after 7 days: the tenant is soft-disabled (nothing

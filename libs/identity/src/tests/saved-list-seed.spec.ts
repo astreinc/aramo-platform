@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-
-import { SCOPE_KEY_FORMAT, SEED_SCOPE_KEYS } from '../lib/dto/index.js';
+import { SCOPE_KEY_FORMAT, SEED_SCOPE_KEYS } from '@aramo/identity-contracts';
 
 // CRM-1 — SavedList activation scope-catalog parity. SEED_SCOPE_KEYS 163 → 167
 // (saved-list:{read,create,edit,delete}). The 29 RoleScope grants (read/create/

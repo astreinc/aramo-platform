@@ -3,7 +3,8 @@ import { randomUUID } from 'node:crypto';
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { AramoError } from '@aramo/common';
 import type { AuthContextType } from '@aramo/auth';
-import { ESIGN_SCOPE, IdentityRepository } from '@aramo/identity';
+import { IdentityRepository } from '@aramo/identity';
+import { ESIGN_SCOPE } from '@aramo/identity-contracts';
 import {
   DOCUMENT_SOURCE_PROVIDER_PORT,
   DOCUMENT_STORAGE_PORT,

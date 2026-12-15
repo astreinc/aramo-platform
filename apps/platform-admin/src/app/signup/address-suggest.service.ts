@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 
 import { Injectable, Logger } from '@nestjs/common';
-import { US_STATE_CODES } from '@aramo/identity';
+import { US_STATE_CODES } from '@aramo/identity-contracts';
 
 // Aramo-Sign-Signup-Federated-Owner Amendment A1 (LOCKED) §2.3 — address
 // autocomplete for the organization-details step, proxied server-side so the

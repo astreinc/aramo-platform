@@ -4,7 +4,7 @@ import { Injectable, Logger, Optional } from '@nestjs/common';
 import { AramoError } from '@aramo/common';
 import type { AuthContextType } from '@aramo/auth';
 import { ALL_WEBHOOK_EVENT_TYPES, SignIntegrationRepository, SignWebhookRepository, type SignWebhookSubscriptionRow } from '@aramo/sign';
-import { ESIGN_SCOPE } from '@aramo/identity';
+import { ESIGN_SCOPE } from '@aramo/identity-contracts';
 
 import { SenderContextService } from '../sender/sender-context.service.js';
 

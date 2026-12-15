@@ -5,22 +5,24 @@ import { RequireScopes, RolesGuard } from '@aramo/authorization';
 import {
   IDENTITY_DEPENDENCY_CODES,
   IdentityDependencyInspector,
-  PRIVACY_CHANNELS,
   PrivacyRequestService,
   PrivacySubjectService,
-  isPrivacyRequestStatus,
-  isPrivacyRequestType,
-  isPrivacySubjectKind,
   isRetiredEmailTombstone,
-  normalizePrivacyReference,
-  privacyDeletionExecutionEnabled,
-  privacyEmailKeyAvailable,
   type PrivacyActor,
   type AtsDocumentLegalHoldReader,
   type IdentityDependencyReport,
-  type PrivacyChannel,
   type PrivacyRequestRecord,
 } from '@aramo/identity';
+import {
+  PRIVACY_CHANNELS,
+  isPrivacyRequestStatus,
+  isPrivacyRequestType,
+  isPrivacySubjectKind,
+  normalizePrivacyReference,
+  privacyDeletionExecutionEnabled,
+  privacyEmailKeyAvailable,
+  type PrivacyChannel,
+} from '@aramo/identity-contracts';
 import { SignPrivacyRepository } from '@aramo/sign';
 
 import { ATS_DOCUMENT_LEGAL_HOLD_READER } from './ats-document-legal-hold.client.js';

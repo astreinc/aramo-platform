@@ -5,11 +5,15 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import { ARAMO_POSTGRES_TEST_IMAGE, resolveIdentityMigrations } from '@aramo/common';
 import { v7 as uuidv7 } from 'uuid';
+import {
+  PERSONAL_PROVISIONING_STALE_MS,
+  DisabledSmsAdapter,
+  LogSmsAdapter,
+} from '@aramo/identity-contracts';
 
 import { PrismaService } from '../lib/prisma/prisma.service.js';
 import { PersonalRiskService } from '../lib/personal/personal-risk.service.js';
-import { PERSONAL_PROVISIONING_STALE_MS, PersonalSignupRepository } from '../lib/personal/personal-signup.repository.js';
-import { DisabledSmsAdapter, LogSmsAdapter } from '../lib/personal/sms-verification.port.js';
+import { PersonalSignupRepository } from '../lib/personal/personal-signup.repository.js';
 import { IdentityProviderPolicyService } from '../lib/identity-provider-policy.service.js';
 
 // Aramo-Sign-Personal-Free-Launch-Directive-v1_1 (LOCKED) — the identity-side

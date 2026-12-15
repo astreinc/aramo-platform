@@ -1,6 +1,5 @@
 import { Injectable } from '@nestjs/common';
 import { v7 as uuidv7 } from 'uuid';
-
 import {
   PERSONAL_OTP_MAX_ATTEMPTS,
   PERSONAL_OTP_MAX_SENDS_PER_DAY,
@@ -9,7 +8,8 @@ import {
   generatePersonalOtp,
   hashPersonalOtp,
   mayResendPersonalOtp,
-} from './personal/personal-otp.js';
+} from '@aramo/identity-contracts';
+
 import { PrismaService } from './prisma/prisma.service.js';
 
 // Aramo Sign launch — the self-service signup request store (provisioning

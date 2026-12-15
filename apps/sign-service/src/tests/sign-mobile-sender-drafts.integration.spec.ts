@@ -8,7 +8,7 @@ import { ValidationPipe } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
 import { DOCUMENT_STORAGE_PORT, type DocumentStoragePort, type PutOwnedSourceInput } from '@aramo/sign';
-import { ESIGN_ROLE_PERMISSIONS } from '@aramo/identity';
+import { ESIGN_ROLE_PERMISSIONS } from '@aramo/identity-contracts';
 import cookieParser from 'cookie-parser';
 import { SignJWT, exportSPKI, generateKeyPair, type KeyLike } from 'jose';
 import { PDFDocument } from 'pdf-lib';

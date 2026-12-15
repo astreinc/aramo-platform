@@ -6,6 +6,7 @@ import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testconta
 import { v7 as uuidv7 } from 'uuid';
 import {
   ARAMO_POSTGRES_TEST_IMAGE, resolveIdentityMigrations } from '@aramo/common';
+import { PLATFORM_ROLE_KEYS } from '@aramo/identity-contracts';
 
 import {
   IdentityAuditRepository,
@@ -13,7 +14,6 @@ import {
   type EventType,
 } from '../lib/audit/identity-audit.repository.js';
 import { IdentityRepository } from '../lib/identity.repository.js';
-import { PLATFORM_ROLE_KEYS } from '../lib/dto/role.dto.js';
 import { IdentityService } from '../lib/identity.service.js';
 import { PrismaService } from '../lib/prisma/prisma.service.js';
 import { RoleRepository } from '../lib/role.repository.js';

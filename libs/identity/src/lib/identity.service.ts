@@ -1,13 +1,19 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { AramoError } from '@aramo/common';
 import { v7 as uuidv7 } from 'uuid';
+import {
+  ATS_PRODUCT_ROLE_KEYS,
+  ESIGN_PRODUCT_ROLE_KEYS,
+  PLATFORM_ROLE_KEYS,
+  type ExternalIdentityDto,
+  type InvitationDto,
+  type MembershipDto,
+  type UserDto,
+  normalizeEmail,
+  TENANT_OWNER_ROLE_KEY,
+} from '@aramo/identity-contracts';
 
-import { ATS_PRODUCT_ROLE_KEYS, ESIGN_PRODUCT_ROLE_KEYS, PLATFORM_ROLE_KEYS } from './dto/role.dto.js';
 import { IdentityAuditService } from './audit/identity-audit.service.js';
-import type { ExternalIdentityDto } from './dto/external-identity.dto.js';
-import type { InvitationDto } from './dto/invitation.dto.js';
-import type { MembershipDto } from './dto/membership.dto.js';
-import type { UserDto } from './dto/user.dto.js';
 import {
   IdentityRepository,
   type AssignableUserView,
@@ -30,8 +36,7 @@ import {
   hashInvitationToken,
   INVITATION_TTL_MS,
 } from './tenant-user/invitation-token.js';
-import { normalizeEmail } from './util/email-domain.js';
-import { TENANT_OWNER_ROLE_KEY } from './util/tenant-last-owner.js';
+
 
 // ROLES-1 PR-3 — the organization administrator role key (ORG_ROLE_KEYS[1]).
 const TENANT_ADMIN_ROLE_KEY = 'tenant_admin';

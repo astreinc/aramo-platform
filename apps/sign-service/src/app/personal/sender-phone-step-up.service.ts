@@ -4,16 +4,18 @@ import type { AuthContextType } from '@aramo/auth';
 import {
   IdentityRepository,
   IdentityService,
+  PersonalRiskService,
+  TenantRepository,
+  stepUpOutstanding,
+} from '@aramo/identity';
+import {
   PERSONAL_ALLOWED_COUNTRIES,
   PERSONAL_OTP_RESEND_GAP_MS,
   PERSONAL_OTP_TTL_MS,
-  PersonalRiskService,
   TENANT_OWNER_ROLE_KEY,
-  TenantRepository,
   normalizeE164,
   phoneRegion,
-  stepUpOutstanding,
-} from '@aramo/identity';
+} from '@aramo/identity-contracts';
 import { OUTBOUND_MESSAGING_PORT, maskPhone, type OutboundMessagingPort } from '@aramo/sign';
 
 // SIGN-FREE-PARITY-1 S2 (FP-R2) — the new-account send check, self-serve. A young Personal

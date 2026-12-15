@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
+import type { IdentityPoolLookup, IdentityRetirementPort } from '@aramo/identity-contracts';
 
 import { IDENTITY_DEPENDENCY_CODES, IdentityDependencyInspector, dependencyEvidence, type IdentityDependencyInspectOptions } from '../lib/privacy/identity-dependency-inspector.service.js';
-import type { IdentityPoolLookup, IdentityRetirementPort } from '../lib/privacy/identity-retirement.port.js';
 
 // Aramo-Sign-Mobile-Amendment-M-A8 §3.2 — the IdentityDependencyInspector's typed codes,
 // one per signal, on a stubbed store. The real-Postgres proof is the sign-service spec

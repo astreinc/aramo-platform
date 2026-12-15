@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
+import type { IdentityRetirementPort } from '@aramo/identity-contracts';
 
 import { IdentityDependencyInspector } from '../lib/privacy/identity-dependency-inspector.service.js';
-import type { IdentityRetirementPort } from '../lib/privacy/identity-retirement.port.js';
 
 // Retention and Purge directive (ebd41d99) W9 / finding F-P4-1 — the Sign deletion path
 // never reads an ATS schema. Under the aramo_sign database role even to_regclass on

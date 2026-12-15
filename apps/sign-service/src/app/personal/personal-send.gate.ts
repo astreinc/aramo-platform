@@ -1,6 +1,14 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { AramoError } from '@aramo/common';
-import { GEO_IP_PORT, type GeoIpPort, PersonalRiskService, type TenantDto, geoEvidenceOf, personalSignupMode, safeGeoLookup } from '@aramo/identity';
+import { PersonalRiskService } from '@aramo/identity';
+import {
+  GEO_IP_PORT,
+  type GeoIpPort,
+  type TenantDto,
+  geoEvidenceOf,
+  personalSignupMode,
+  safeGeoLookup,
+} from '@aramo/identity-contracts';
 import { EsignSenderRepository } from '@aramo/sign';
 import { YOUNG_ACCOUNT_LIMIT_COPY } from '@aramo/sign-client';
 import {

@@ -1,12 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import { AramoError } from '@aramo/common';
 import { SUBDOMAIN_COPY, subdomainHost, suggestSubdomainFromEmail, type SubdomainReason } from '@aramo/tenant-address';
+import { checkTenantSubdomain } from '@aramo/identity-contracts';
 
 import { IdentityAuditService } from '../audit/identity-audit.service.js';
 import { DomainClaimService } from '../domain-claim/domain-claim.service.js';
 import { IdentityRepository } from '../identity.repository.js';
 import { TenantRepository } from '../tenant.repository.js';
-import { checkTenantSubdomain } from '../util/tenant-slug.js';
 
 // SUBDOMAIN-1 (LOCKED) S-2 — the server rule for an organization's Aramo address
 // (`<subdomain>.aramo.ai`). One service for every writer: the organization owner

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { TenantDto } from '@aramo/identity';
+import type { TenantDto } from '@aramo/identity-contracts';
 
 import { PersonalSendGate } from '../app/personal/personal-send.gate.js';
 import { SenderPhoneStepUpService, senderPhoneStepUpEnabled } from '../app/personal/sender-phone-step-up.service.js';

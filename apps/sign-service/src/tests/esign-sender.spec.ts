@@ -4,7 +4,7 @@ import { AramoError, AramoExceptionFilter } from '@aramo/common';
 import { JwtAuthGuard, type AuthContextType } from '@aramo/auth';
 import { REQUIRED_SCOPES_KEY, RolesGuard } from '@aramo/authorization';
 import { EntitlementGuard, REQUIRED_CAPABILITIES_KEY } from '@aramo/entitlement';
-import { EsignSenderConsumerGuard } from '@aramo/identity';
+import { EsignSenderConsumerGuard } from '@aramo/identity-contracts';
 import { SenderFieldPassthroughRefusedError } from '@aramo/sign';
 import { PDFDocument } from 'pdf-lib';
 import { describe, expect, it, vi } from 'vitest';

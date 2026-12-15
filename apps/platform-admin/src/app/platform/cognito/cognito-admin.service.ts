@@ -8,7 +8,7 @@ import {
   CognitoIdentityProviderClient,
   UserNotFoundException,
 } from '@aws-sdk/client-cognito-identity-provider';
-import { cognitoCreateUserAttributes } from '@aramo/identity';
+import { cognitoCreateUserAttributes } from '@aramo/identity-contracts';
 
 // CognitoAdminService — wraps the AWS SDK Cognito-IDP admin operations
 // (Lead ruling 1: Pattern A — Cognito-first AdminCreateUser; Aramo

@@ -1,5 +1,6 @@
 import { Injectable, Logger, Optional } from '@nestjs/common';
-import { BILLING_REGION_US, DomainClaimService, OrganizationRegionService, TenantRepository, organizationProfileIneligibility } from '@aramo/identity';
+import { DomainClaimService, OrganizationRegionService, TenantRepository } from '@aramo/identity';
+import { BILLING_REGION_US, organizationProfileIneligibility } from '@aramo/identity-contracts';
 import { BillingRegionService, type OrganizationBillingProfile, type OrganizationBillingProfilePort, type OrganizationProfileRefusal } from '@aramo/subscription';
 
 // Aramo-Sign-Signup-Federated-Owner Amendment A1 (Organization Details, US only;

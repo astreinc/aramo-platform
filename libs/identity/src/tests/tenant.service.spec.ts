@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
+import type { TenantDto } from '@aramo/identity-contracts';
 
 import type { PrismaService } from '../lib/prisma/prisma.service.js';
 import type { IdentityAuditService } from '../lib/audit/identity-audit.service.js';
 import { TenantRepository } from '../lib/tenant.repository.js';
 import { TenantService } from '../lib/tenant.service.js';
 import type { DomainClaimService } from '../lib/domain-claim/domain-claim.service.js';
-import type { TenantDto } from '../lib/dto/tenant.dto.js';
 
 const USER_ID = '01900000-0000-7000-8000-000000000002';
 const TENANT_A = '01900000-0000-7000-8000-000000000001';

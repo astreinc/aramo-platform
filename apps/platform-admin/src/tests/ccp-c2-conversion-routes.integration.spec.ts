@@ -20,7 +20,7 @@ import {
   type EffectiveAuthorizationResolver,
 } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
-import { filterScopesForConsumer } from '@aramo/identity';
+import { filterScopesForConsumer } from '@aramo/identity-contracts';
 import { CommercialApplyService, CommercialChangeRequestService, CommercialConversionService, SubscriptionPrismaService, commercialPolicyChecksum } from '@aramo/subscription';
 
 import { PlatformCommercialApplyController } from '../app/platform/platform-commercial-apply.controller.js';

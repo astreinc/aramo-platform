@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { PLATFORM_SCOPE_KEYS, SEED_SCOPE_KEYS } from '@aramo/identity-contracts';
 
 import {
   runIdentitySeed,
@@ -6,7 +7,6 @@ import {
   SCREENING_TRANSCRIPT_SEED_BUNDLES,
   SEED_IDS,
 } from '../../prisma/seed.js';
-import { PLATFORM_SCOPE_KEYS, SEED_SCOPE_KEYS } from '../lib/dto/index.js';
 
 // TIP-E2E INC-3 (ARAMO-TIP-E2E-INC-3-v1.0-LOCKED §8; directive tests 6 + 41) —
 // the screening:* role-matrix gate (unit tier).

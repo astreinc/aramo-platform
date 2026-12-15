@@ -4,12 +4,12 @@ import type {
   EffectiveAuthorizationResolution,
   EffectiveAuthorizationResolver,
 } from '@aramo/auth';
+import { filterScopesForConsumer } from '@aramo/identity-contracts';
 
 import { AuthorizationVersionService } from '../authorization-version.service.js';
 import { RoleService } from '../role.service.js';
 import { TenantEntitlementReader } from '../tenant-entitlement-reader.service.js';
 
-import { filterScopesForConsumer } from './consumer-scope-policy.js';
 import { AUTHORIZATION_SCOPE_CACHE, type AuthorizationScopeCache } from './scope-cache.port.js';
 
 // HF-AUTH-1 resolver config, bound at the app composition root. `portalScopes` is

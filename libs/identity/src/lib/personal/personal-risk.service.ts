@@ -1,22 +1,23 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { AramoError } from '@aramo/common';
 import { v7 as uuidv7 } from 'uuid';
-
-import type { PrismaClient } from '../../../prisma/generated/client/client.js';
-import type { EventType } from '../audit/identity-audit.repository.js';
-import { PrismaService } from '../prisma/prisma.service.js';
-import { PERSONAL_ALLOWED_COUNTRIES } from '../util/personal-eligibility.js';
-
-import type { GeoEvidence } from './geo-ip.port.js';
 import {
+  PERSONAL_ALLOWED_COUNTRIES,
+  type GeoEvidence,
   PERSONAL_OTP_MAX_ATTEMPTS,
   PERSONAL_OTP_TTL_MS,
   checkPersonalOtp,
   generatePersonalOtp,
   hashPersonalOtp,
   mayResendPersonalOtp,
-} from './personal-otp.js';
-import { SMS_VERIFICATION_PORT, smsVerificationAdapterFromEnv, type SmsVerificationPort } from './sms-verification.port.js';
+  SMS_VERIFICATION_PORT,
+  smsVerificationAdapterFromEnv,
+  type SmsVerificationPort,
+} from '@aramo/identity-contracts';
+
+import { PrismaService } from '../prisma/prisma.service.js';
+import type { EventType } from '../audit/identity-audit.repository.js';
+import type { PrismaClient } from '../../../prisma/generated/client/client.js';
 
 // Aramo-Sign-Personal-Free-Launch-Directive-v1_1 (LOCKED) §6.3–§6.6 — the Personal
 // tenant's risk state and the send-time gate.

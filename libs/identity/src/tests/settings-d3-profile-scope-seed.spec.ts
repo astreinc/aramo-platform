@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { SCOPE_KEY_FORMAT, SEED_SCOPE_KEYS } from '@aramo/identity-contracts';
 
 import { PROFILE_ADMIN_SEED_BUNDLES, ORG_ADMIN_SEED_BUNDLES } from '../../prisma/seed.js';
-import { SCOPE_KEY_FORMAT, SEED_SCOPE_KEYS } from '../lib/dto/index.js';
 
 // Settings Rebuild D3 — tenant:admin:profile scope-catalog + grant-table
 // parity. DEDICATED scope (Lead ruling: org-legal-identity ≠ app config).

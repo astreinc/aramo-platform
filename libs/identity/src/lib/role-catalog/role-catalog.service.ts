@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
+import { ORG_ROLE_KEYS, RETIRED_ROLE_KEYS } from '@aramo/identity-contracts';
 
-import { ORG_ROLE_KEYS, RETIRED_ROLE_KEYS } from '../dto/role.dto.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { TenantEntitlementReader } from '../tenant-entitlement-reader.service.js';
 

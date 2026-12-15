@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
 import { EntitlementModule } from '@aramo/entitlement';
-import { SIGNUP_SMS_SENDER } from '@aramo/identity';
+import { SIGNUP_SMS_SENDER } from '@aramo/identity-contracts';
 import { MailerModule } from '@aramo/mailer';
 
 import { PlatformModule } from '../platform/platform.module.js';

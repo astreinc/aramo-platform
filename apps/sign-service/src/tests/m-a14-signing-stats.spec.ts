@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto';
 import { GUARDS_METADATA } from '@nestjs/common/constants';
 import { JwtAuthGuard, type AuthContextType } from '@aramo/auth';
 import { REQUIRED_SCOPES_KEY } from '@aramo/authorization';
-import { EsignSenderConsumerGuard } from '@aramo/identity';
+import { EsignSenderConsumerGuard } from '@aramo/identity-contracts';
 import { INBOX_HANDLE_KEY_ENV, RecipientInboxRepository } from '@aramo/sign';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 

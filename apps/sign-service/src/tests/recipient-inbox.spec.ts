@@ -3,7 +3,7 @@ import { GUARDS_METADATA } from '@nestjs/common/constants';
 import { JwtAuthGuard, type AuthContextType } from '@aramo/auth';
 import { REQUIRED_SCOPES_KEY } from '@aramo/authorization';
 import { hashSigningToken, InboxSigningRefusedError, type InboxSigningRefusal } from '@aramo/sign';
-import { EsignSenderConsumerGuard } from '@aramo/identity';
+import { EsignSenderConsumerGuard } from '@aramo/identity-contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { RecipientInboxController } from '../app/inbox/recipient-inbox.controller.js';

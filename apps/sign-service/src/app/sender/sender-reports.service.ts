@@ -1,7 +1,8 @@
 import { Injectable, Optional } from '@nestjs/common';
 import { AramoError } from '@aramo/common';
 import type { AuthContextType } from '@aramo/auth';
-import { ESIGN_SCOPE, IdentityRepository } from '@aramo/identity';
+import { IdentityRepository } from '@aramo/identity';
+import { ESIGN_SCOPE } from '@aramo/identity-contracts';
 import { PURGED_TEXT, SignReportRepository, type CohortStats, type GroupedCohortStats, type ReportGroup, type ReportPeriod, type ReportRange } from '@aramo/sign';
 
 import { SIGN_REPORTS_FEATURE, SignFeatureGate } from '../sign-feature.gate.js';

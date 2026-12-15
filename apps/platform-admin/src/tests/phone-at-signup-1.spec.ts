@@ -1,7 +1,8 @@
 import { resolve } from 'node:path';
 
 import { AramoError } from '@aramo/common';
-import { hashPersonalOtp, type PersonalSignupRow, type SignupRequestRow, type SignupSmsOutcome } from '@aramo/identity';
+import { type PersonalSignupRow, type SignupRequestRow } from '@aramo/identity';
+import { hashPersonalOtp, type SignupSmsOutcome } from '@aramo/identity-contracts';
 import { LEGAL_DOCUMENTS } from '@aramo/subscription';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 

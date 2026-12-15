@@ -5,9 +5,9 @@ import { resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import { ARAMO_POSTGRES_TEST_IMAGE, resolveIdentityMigrations } from '@aramo/common';
+import { ESIGN_ROLE_PERMISSIONS, ESIGN_SCOPE } from '@aramo/identity-contracts';
 
 import { AuthorizationVersionService } from '../lib/authorization-version.service.js';
-import { ESIGN_ROLE_PERMISSIONS, ESIGN_SCOPE } from '../lib/dto/esign-permissions.js';
 import { IdentityRepository } from '../lib/identity.repository.js';
 import { PrismaService } from '../lib/prisma/prisma.service.js';
 import { PrivacySubjectService } from '../lib/privacy/privacy-subject.service.js';

@@ -1,6 +1,10 @@
 import { Logger } from '@nestjs/common';
 import { signEsignServiceRequest, signTemplateBodyDigest, SIGN_TEMPLATE_BODY_DIGEST_PARAM } from '@aramo/documents-contracts';
-import { signupPhoneVerifyEnabled, type SignupSmsOutcome, type SignupSmsSender } from '@aramo/identity';
+import {
+  signupPhoneVerifyEnabled,
+  type SignupSmsOutcome,
+  type SignupSmsSender,
+} from '@aramo/identity-contracts';
 import {
   SIGNUP_SMS_OUTCOMES,
   SIGNUP_SMS_PATH,

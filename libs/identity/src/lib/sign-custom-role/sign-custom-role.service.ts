@@ -1,19 +1,20 @@
 import { Injectable } from '@nestjs/common';
 import { AramoError } from '@aramo/common';
 import { v7 as uuidv7 } from 'uuid';
-
-import type { EventType } from '../audit/identity-audit.repository.js';
-import { bumpPrincipalVersion } from '../authorization-version.ops.js';
-import { ESIGN_ROLE_KEYS, SIGN_ORGANIZATION_ROLE_KEYS } from '../dto/esign-permissions.js';
-import { PrismaService } from '../prisma/prisma.service.js';
-
 import {
+  ESIGN_ROLE_KEYS,
+  SIGN_ORGANIZATION_ROLE_KEYS,
   SIGN_CUSTOM_ROLES_PER_TENANT_MAX,
   checkCustomRoleScopes,
   composableScopesOf,
   normalizeCustomRoleText,
   scopesActorLacks,
-} from './sign-custom-role.policy.js';
+} from '@aramo/identity-contracts';
+
+import type { EventType } from '../audit/identity-audit.repository.js';
+import { bumpPrincipalVersion } from '../authorization-version.ops.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+
 
 // Aramo Sign Feature-Parity Program Directive v1.0 (LOCKED) §1.21 — custom Sign roles.
 //

@@ -1,5 +1,5 @@
 import { AramoError, type ErrorCode } from '@aramo/common';
-import { ESIGN_SCOPE } from '@aramo/identity';
+import { ESIGN_SCOPE } from '@aramo/identity-contracts';
 import {
   CORRECTION_REFUSAL_COPY,
   PARTY_DELETABLE_STATUSES,

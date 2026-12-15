@@ -2,11 +2,11 @@ import { createHash, randomBytes } from 'node:crypto';
 
 import { Injectable, Logger } from '@nestjs/common';
 import { v7 as uuidv7 } from 'uuid';
+import { normalizeEmail } from '@aramo/identity-contracts';
 
 import { IdentityAuditService } from '../audit/identity-audit.service.js';
 import { idpAllowedForTenantKind, normalizeIdp, type FederatedIdp } from '../identity-provider-policy.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { normalizeEmail } from '../util/email-domain.js';
 
 import {
   LINK_OTP_MAX_ATTEMPTS,

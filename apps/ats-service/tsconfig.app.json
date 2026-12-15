@@ -44,6 +44,7 @@
       "@aramo/events": ["../../dist/libs/events/src/index.d.ts"],
       "@aramo/export": ["../../dist/libs/export/src/index.d.ts"],
       "@aramo/field-masking": ["../../dist/libs/field-masking/src/index.d.ts"],
+      "@aramo/identity-contracts": ["../../dist/libs/identity-contracts/src/index.d.ts"],
       "@aramo/identity": ["../../dist/libs/identity/src/index.d.ts"],
       "@aramo/tenant-address": ["../../dist/libs/tenant-address/src/index.d.ts"],
       "@aramo/import": ["../../dist/libs/import/src/index.d.ts"],

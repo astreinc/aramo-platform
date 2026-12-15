@@ -4,8 +4,6 @@ import { Logger } from '@nestjs/common';
 import { MODULE_METADATA } from '@nestjs/common/constants';
 import { exportPKCS8, generateKeyPair, jwtVerify } from 'jose';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-
-import { IdentityCoreModule } from '../lib/identity-core.module.js';
 import {
   GOOGLE_OAUTH_TOKEN_URL,
   GooglePlayIntegrityDecoder,
@@ -24,7 +22,9 @@ import {
   parseServiceAccount,
   type PlayIntegrityDecodeResult,
   type PlayIntegrityDecoder,
-} from '../lib/personal/native-integrity.port.js';
+} from '@aramo/identity-contracts';
+
+import { IdentityCoreModule } from '../lib/identity-core.module.js';
 
 // Aramo-Sign-Mobile-Amendment-M-A11 (LOCKED) §2.1 / §5 — the native integrity check:
 // positive and negative for every check, the Google transport, the env binding, and

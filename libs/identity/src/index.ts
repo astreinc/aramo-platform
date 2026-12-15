@@ -21,18 +21,6 @@ export type { SubdomainAvailability, SubdomainStatus, SubdomainSource } from './
 // IC-2 PR-6 — live product-entitlement read (mint/refresh gate + resolver) and
 // the pure consumer→capability / scope-namespace policy.
 export { TenantEntitlementReader } from './lib/tenant-entitlement-reader.service.js';
-export {
-  consumerAllowedForTenantKind,
-  requiredCapabilityForConsumer,
-  filterScopesForConsumer,
-  ESIGN_SCOPE_PREFIX,
-  PLATFORM_SCOPE_PREFIX,
-  ORG_SESSION_DOCUMENT_TEMPLATE_SCOPE_KEYS,
-  ORG_SESSION_INTEGRATIONS_SCOPE_KEYS,
-  SIGN_SESSION_DOCUMENT_TEMPLATE_SCOPE_KEYS,
-  type ConsumerCapabilityRequirement,
-  type ProductConsumer,
-} from './lib/authorization/consumer-scope-policy.js';
 // IC-3 PR-8 — the Sign SENDER authorization boundary (guard composition + the
 // pure decision) a `v1/sign/sender/*` route mounts; see the module header for
 // the activation dependency.
@@ -53,25 +41,6 @@ export {
   type OrgAccess,
 } from './lib/authorization/product-availability.service.js';
 // Sign Unified Product S-1 — the Sign permission contract (scopes + built-in roles).
-export {
-  ESIGN_SCOPE,
-  ESIGN_ROLE_KEYS,
-  ESIGN_ROLE_PERMISSIONS,
-  ESIGN_ROLE_DISPLAY,
-  isEsignRoleKey,
-  SIGN_ORGANIZATION_ROLE_KEYS,
-  SIGN_ORGANIZATION_ROLE_DISPLAY,
-  type EsignScope,
-  type EsignRoleKey,
-  type SignOrganizationRoleKey,
-} from './lib/dto/esign-permissions.js';
-export {
-  EsignSenderBoundary,
-  EsignSenderConsumerGuard,
-  evaluateEsignSenderAuthorization,
-  type EsignSenderDenialReason,
-  type EsignSenderVerdict,
-} from './lib/authorization/esign-sender-boundary.js';
 // Inc-3 PR-3.8 (A) — the operator dashboard payload shape.
 export type {
   PlatformDashboardData,
@@ -105,27 +74,8 @@ export {
 // Platform-Console Increment-2 PR-1 — tenant lifecycle vocabulary. Exported so
 // the auth-service mint gate + platform-admin action endpoints share the single
 // source of truth for statuses / transitions / mint-deny set.
-export {
-  TENANT_STATUSES,
-  type TenantStatus,
-  isTenantStatus,
-  TENANT_TRANSITIONS,
-  isLegalTransition,
-  MINT_DENYING_STATUSES,
-  // IC-4 PR-9 — the system actor id for automatic lifecycle writes (J-9 owner
-  // first-session activation runs in the auth-service adapter).
-  SYSTEM_SERVICE_ACCOUNT_ID,
-} from './lib/util/tenant-lifecycle.js';
 // IC-4 PR-9 — tenant KIND vocabulary (BUSINESS | PERSONAL), the closed personal
 // capability set and the first-session activation owner keys (J-9).
-export {
-  TENANT_KINDS,
-  type TenantKind,
-  isTenantKind,
-  DEFAULT_TENANT_KIND,
-  PERSONAL_TENANT_CAPABILITIES,
-  TENANT_ACTIVATING_OWNER_ROLE_KEYS,
-} from './lib/util/tenant-kind.js';
 export { IdentityRepository } from './lib/identity.repository.js';
 export { TenantRepository } from './lib/tenant.repository.js';
 // Platform-Console Increment-2 PR-1.5 (A1) — the platform-operator list row shape.
@@ -157,65 +107,21 @@ export type {
 export { IdentityAuditService } from './lib/audit/identity-audit.service.js';
 export { PrismaService } from './lib/prisma/prisma.service.js';
 export {
-  SEED_ROLE_KEYS,
-  PLATFORM_ROLE_KEYS,
-  TENANT_ASSIGNABLE_ROLE_KEYS,
-  ORG_ADMIN_SCOPE_KEYS,
-  ESIGN_PRODUCT_ROLE_KEYS,
-  ESIGN_SENDER_SCOPE_KEY,
-  ATS_PRODUCT_ROLE_KEYS,
-  ORG_ROLE_KEYS,
-  RETIRED_ROLE_KEYS,
-  SEED_SCOPE_KEYS,
-  SCOPE_KEY_FORMAT,
-} from './lib/dto/index.js';
-export type {
-  UserDto,
-  TenantDto,
-  MembershipDto,
-  RoleDto,
-  ScopeDto,
-  ServiceAccountDto,
-  ExternalIdentityDto,
-  SeedRoleKey,
-  SeedScopeKey,
-} from './lib/dto/index.js';
-export {
   encodeCursor,
   decodeCursor,
   CursorDecodeError,
 } from './lib/util/identity-audit-cursor.js';
 export type { IdentityAuditCursorPayload } from './lib/util/identity-audit-cursor.js';
 // COG-ATTR-1 — the AdminCreateUser attribute set the pool requires (both admin-create paths).
-export { cognitoCreateUserAttributes, type CognitoAttribute } from './lib/util/cognito-attributes.js';
 // Domain-Enforcement P1 — the email-domain primitives. Exported so the
 // platform-admin invitation service can run the SAME reject-personal gate
 // (deriveAllowedDomainOrThrow) as a pre-check BEFORE Cognito AdminCreateUser
 // (the authoritative enforcement still lives in TenantService.provisionTenant).
-export {
-  normalizeEmail,
-  extractEmailDomain,
-  isPersonalOrDisposableDomain,
-  deriveAllowedDomainOrThrow,
-  // Sign Personal (Free) Launch v1.1 §2 / §3.8 — the one classification + Gmail duplicate key.
-  classifyEmailDomain,
-  canonicalEmailForDuplicates,
-  type EmailDomainClass,
-  // Apple Go-Live R-6 — the Hide My Email relay domain (classed personal).
-  APPLE_PRIVATE_RELAY_DOMAIN,
-} from './lib/util/email-domain.js';
 // Subdomain-Identity Directive A — the subdomain-slug primitives. Exported so
 // apps/ats-service's public cert-eligibility ask-endpoint can extract the slug from the
 // inbound host (extractTenantSlugFromHost) and so the slug validator
 // (deriveSlugOrThrow) is testable; the authoritative provision-time enforcement
 // lives in TenantService.provisionTenant.
-export {
-  normalizeSlug,
-  deriveSlugOrThrow,
-  extractTenantSlugFromHost,
-  // SUBDOMAIN-1 S-1 — the shared format rule plus the server-only reserved name.
-  checkTenantSubdomain,
-} from './lib/util/tenant-slug.js';
 // Settings S3a — tenant-user lifecycle public surface. Exports the
 // validator + saga service for testing; the Cognito port token + interface
 // for apps/ats-service to bind a live AWS-SDK adapter. The StubTenantCognitoAdapter
@@ -255,12 +161,6 @@ export type { DirectoryUserView } from './lib/identity.repository.js';
 export type { MeView } from './lib/identity.service.js';
 // ROLES-1 PR-1 (§4) — owner-only grant authority + the last-owner invariant marker/mapper.
 export type { OwnerRoleAuthority } from './lib/identity.service.js';
-export {
-  TENANT_OWNER_ROLE_KEY,
-  TENANT_LAST_OWNER_DB_MARKER,
-  isTenantLastOwnerViolation,
-  rethrowTenantLastOwner,
-} from './lib/util/tenant-last-owner.js';
 export {
   TENANT_COGNITO_PORT,
   StubTenantCognitoAdapter,
@@ -334,30 +234,6 @@ export { LINK_OTP_MAX_ATTEMPTS, LINK_OTP_TTL_MS } from './lib/account-link/link-
 
 // Sign Signup Amendment A1 (LOCKED) — organization details at signup, US only.
 export { OrganizationRegionService } from './lib/organization-region.service.js';
-export {
-  US_STATE_CODES,
-  BILLING_REGION_US,
-  ORGANIZATION_COUNTRY_NOT_SUPPORTED,
-  ORGANIZATION_DETAILS_INVALID,
-  ORGANIZATION_PROFILE_INCOMPLETE,
-  AUTHORITY_STATEMENT_VERSION,
-  authorityStatement,
-  normalizeUsPhone,
-  usProfileIneligibility,
-  validateUsOrganizationDetails,
-  type ProfileAddressFields,
-  type UsOrganizationDetails,
-  // India Billing Regions + Razorpay §2, §4.9 — Business signup / profile for a region-accepted country.
-  BILLING_REGION_IN,
-  ORGANIZATION_BILLING_REGIONS,
-  US_ONLY,
-  normalizeInPhone,
-  validateOrganizationDetails,
-  organizationProfileIneligibility,
-  lockedProfileIneligibility,
-  type OrganizationCountryAcceptance,
-  type OrganizationDetails,
-} from './lib/util/us-organization.js';
 
 // Domain-Enforcement P3 (LOCKED) — one organization per email domain: the domain
 // claim (PROVISIONAL | AUTHORITATIVE | LAPSED | RELEASED), its operator actions
@@ -380,115 +256,9 @@ export {
 // eligibility (§6.6), activation mode + pilot cap (§10), risk rating (§6.2), one-time
 // codes (§3.2 / §6.3), the GeoIP / SMS / robot-check ports, the tenant risk state +
 // send gate (§6.3–§6.6) and the signup / invite / lapse store (§3, §7, §10).
-export {
-  PERSONAL_ALLOWED_COUNTRIES,
-  DEFAULT_PERSONAL_ALLOWED_COUNTRIES,
-  phoneRegion,
-  normalizeE164,
-  PERSONAL_SIGNUP_MODES,
-  personalSignupMode,
-  DEFAULT_PERSONAL_PILOT_CAP,
-  personalPilotCap,
-  type PersonalSignupMode,
-} from './lib/util/personal-eligibility.js';
-export {
-  PERSONAL_RISK_DECISIONS,
-  DEFAULT_PERSONAL_RISK_CONFIG,
-  personalRiskConfig,
-  decisionForPoints,
-  looksRandom,
-  ratePersonalSignup,
-  type PersonalRiskDecision,
-  type PersonalRiskConfig,
-  type PersonalRiskResult,
-  type PersonalRiskSignal,
-  type PersonalSignupSignalsInput,
-  type NetworkKind,
-  type RobotVerdict,
-} from './lib/personal/personal-risk-rating.js';
-export {
-  PERSONAL_OTP_DIGITS,
-  PERSONAL_OTP_TTL_MS,
-  PERSONAL_OTP_MAX_ATTEMPTS,
-  PERSONAL_OTP_RESEND_GAP_MS,
-  PERSONAL_OTP_MAX_SENDS_PER_DAY,
-  generatePersonalOtp,
-  hashPersonalOtp,
-  checkPersonalOtp,
-  mayResendPersonalOtp,
-  type PersonalOtpChannel,
-  type PersonalOtpCheck,
-} from './lib/personal/personal-otp.js';
-export {
-  GEO_IP_PORT,
-  GEOIP_RECHECK_MS,
-  MaxmindGeoIpAdapter,
-  HOSTING_ASN_KEYWORDS,
-  geoEvidenceOf,
-  mmdbVersion,
-  safeGeoLookup,
-  unknownGeoEvidence,
-  type GeoEvidence,
-  type GeoIpLookup,
-  type GeoIpPort,
-} from './lib/personal/geo-ip.port.js';
-export {
-  SMS_VERIFICATION_PORT,
-  LogSmsAdapter,
-  DisabledSmsAdapter,
-  smsVerificationAdapterFromEnv,
-  type SmsVerificationPort,
-} from './lib/personal/sms-verification.port.js';
 // PHONE-AT-SIGNUP-1 (LOCKED) — the signup phone rule (A1), its switch (A8), the AWS SMS countries
 // (B2) and the one-sender port (B1).
-export {
-  SIGNUP_PHONE_VERIFY_ENV,
-  SMS_AWS_COUNTRIES_ENV,
-  DEFAULT_SMS_AWS_COUNTRIES,
-  SIGNUP_SMS_SENDER,
-  signupPhoneVerifyEnabled,
-  smsAwsCountries,
-  awsSmsServes,
-  signupPhoneStep,
-  type SignupPhoneStep,
-  type SignupSmsOutcome,
-  type SignupSmsSender,
-} from './lib/personal/signup-phone.js';
-export {
-  ROBOT_CHECK_PORT,
-  TurnstileRobotCheckAdapter,
-  DisabledRobotCheck,
-  TestModeRobotCheck,
-  TURNSTILE_SITEVERIFY_URL,
-  robotCheckAdapterFromEnv,
-  type RobotCheckPort,
-} from './lib/personal/robot-check.port.js';
 // Aramo-Sign-Mobile-Amendment-M-A11 §2.1 — the native (Play Integrity Standard) check.
-export {
-  NATIVE_INTEGRITY_CHECK,
-  PlayIntegrityCheck,
-  GooglePlayIntegrityDecoder,
-  UnconfiguredNativeIntegrityCheck,
-  nativeIntegrityCheckFromEnv,
-  nativeSignupCanonicalRequest,
-  nativeSignupRequestHash,
-  evaluatePlayIntegrityPayload,
-  certificateDigestHex,
-  normalizeCertificateHex,
-  parseServiceAccount,
-  SIGN_PLAY_INTEGRITY_DEFAULT_PACKAGE,
-  SIGN_PLAY_INTEGRITY_DEFAULT_MAX_AGE_SECONDS,
-  SIGN_PLAY_INTEGRITY_FUTURE_SKEW_MS,
-  type NativeIntegrityCheck,
-  type NativeIntegrityResult,
-  type NativeIntegrityReason,
-  type NativeIntegrityVerdict,
-  type NativeSignupCanonicalFields,
-  type PlayIntegrityConfig,
-  type PlayIntegrityDecoder,
-  type PlayIntegrityDecodeResult,
-  type GoogleServiceAccount,
-} from './lib/personal/native-integrity.port.js';
 export {
   PersonalRiskService,
   TENANT_RISK_STATES,
@@ -507,13 +277,6 @@ export {
 } from './lib/personal/personal-risk.service.js';
 export {
   PersonalSignupRepository,
-  PERSONAL_SIGNUP_TTL_MS,
-  PERSONAL_INVITE_TTL_MS,
-  PERSONAL_UNBOUND_LAPSE_DAYS,
-  PERSONAL_ABANDONED_PURGE_DAYS,
-  PERSONAL_REFUSED_RETENTION_DAYS,
-  PERSONAL_ABANDONED_STATUSES,
-  PERSONAL_PROVISIONING_STALE_MS,
   generatePersonalInviteCode,
   hashPersonalInviteCode,
   initialRiskState,
@@ -525,7 +288,6 @@ export {
 
 // Aramo-Sign-Mobile-Amendment-M-A7 §3 — the platform privacy-request capability
 // (TM-L12 rights-request path; Aramo Sign is the first consumer).
-export * from './lib/privacy/privacy-request.model.js';
 export {
   PRIVACY_OUTCOME_TEXT_MAX,
   PRIVACY_PROOF_TTL_MS,
@@ -548,23 +310,6 @@ export {
   type IdentityDependencyInspectOptions,
   type AtsDocumentLegalHoldReader,
 } from './lib/privacy/identity-dependency-inspector.service.js';
-export {
-  CognitoIdentityRetirement,
-  IDENTITY_RETIREMENT_PORT,
-  NotConfiguredIdentityRetirement,
-  identityRetirementFromEnv,
-  linkedProviderCount,
-  type IdentityPoolLookup,
-  type IdentityRetirementOutcome,
-  type IdentityRetirementPort,
-} from './lib/privacy/identity-retirement.port.js';
-export {
-  decryptPrivacyEmail,
-  isPlausibleEmail,
-  normalizePrivacyEmail,
-  privacyEmailHash,
-  privacyEmailKeyAvailable,
-} from './lib/privacy/privacy-request-crypto.js';
 
 // Aramo Sign Feature-Parity Program Directive v1.0 (LOCKED) §1.21 — custom Sign roles.
 export {
@@ -573,17 +318,6 @@ export {
   type SignCustomRoleMemberView,
   type SignCustomRoleView,
 } from './lib/sign-custom-role/sign-custom-role.service.js';
-export {
-  SIGN_CUSTOM_ROLE_COMPOSABLE_SCOPES,
-  SIGN_CUSTOM_ROLE_DESCRIPTION_MAX,
-  SIGN_CUSTOM_ROLE_NAME_MAX,
-  SIGN_CUSTOM_ROLES_PER_TENANT_MAX,
-  checkCustomRoleScopes,
-  composableScopesOf,
-  isComposableSignScope,
-  normalizeCustomRoleText,
-  scopesActorLacks,
-} from './lib/sign-custom-role/sign-custom-role.policy.js';
 
 // Aramo Sign Business Per-Seat Pricing (Implementation Directive v1.0 LOCKED §3.2) — the seat-limit port
 // (implemented in the apps with libs/subscription; no libs/identity → libs/subscription edge) and the S-4 count.
@@ -605,4 +339,3 @@ export {
 // Phase 3 (LOCKED) M-1 — the tenant WRITE-freeze (Inc-3 PR-3.7), moved from apps/ats-service so
 // every service that serves tenant writes (ats-service, org-service) applies the same rule.
 export { TenantWriteFreezeInterceptor, type TenantLifecycleReader } from './lib/tenant-write-freeze/tenant-write-freeze.interceptor.js';
-export { AllowWhenSuspended, ALLOW_WHEN_SUSPENDED_KEY } from './lib/tenant-write-freeze/allow-when-suspended.decorator.js';

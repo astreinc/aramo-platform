@@ -14,15 +14,15 @@ import { SignJWT, exportSPKI, generateKeyPair } from 'jose';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
+import { PersonalSignupRepository } from '@aramo/identity';
 import {
   NATIVE_INTEGRITY_CHECK,
-  PersonalSignupRepository,
   canonicalEmailForDuplicates,
   hashPersonalOtp,
   unknownGeoEvidence,
   type NativeIntegrityCheck,
   type NativeIntegrityResult,
-} from '@aramo/identity';
+} from '@aramo/identity-contracts';
 import { AppModule } from '@aramo/platform-admin';
 import {
   BILLING_PROVIDER_ADJUSTMENT_PORT,

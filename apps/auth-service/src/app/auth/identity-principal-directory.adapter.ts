@@ -6,13 +6,15 @@ import {
   RoleService,
   TenantEntitlementReader,
   TenantService,
+  IdentityProviderPolicyService,
+  normalizeIdp,
+} from '@aramo/identity';
+import {
   consumerAllowedForTenantKind,
   requiredCapabilityForConsumer,
   SYSTEM_SERVICE_ACCOUNT_ID,
   TENANT_ACTIVATING_OWNER_ROLE_KEYS,
-  IdentityProviderPolicyService,
-  normalizeIdp,
-} from '@aramo/identity';
+} from '@aramo/identity-contracts';
 import {
   allowUnboundHost,
   evaluateHostBinding,

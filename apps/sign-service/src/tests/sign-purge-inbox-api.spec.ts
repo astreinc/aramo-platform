@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import type { AuthContextType } from '@aramo/auth';
 import { REQUIRED_SCOPES_KEY } from '@aramo/authorization';
-import { ESIGN_SCOPE } from '@aramo/identity';
+import { ESIGN_SCOPE } from '@aramo/identity-contracts';
 import { describe, expect, it, vi } from 'vitest';
 
 import { RecipientInboxService } from '../app/inbox/recipient-inbox.service.js';

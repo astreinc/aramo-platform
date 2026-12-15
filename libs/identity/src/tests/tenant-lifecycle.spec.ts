@@ -1,6 +1,4 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-
-import { TenantService } from '../lib/tenant.service.js';
 import {
   TENANT_STATUSES,
   TENANT_TRANSITIONS,
@@ -8,7 +6,9 @@ import {
   isTenantStatus,
   MINT_DENYING_STATUSES,
   type TenantStatus,
-} from '../lib/util/tenant-lifecycle.js';
+} from '@aramo/identity-contracts';
+
+import { TenantService } from '../lib/tenant.service.js';
 
 // Platform-Console Increment-2 PR-1 (workstream C tests) — the transition table
 // (doc Part II §A), transition-service legality/idempotency/reason guardrails,

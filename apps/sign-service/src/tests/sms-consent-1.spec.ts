@@ -4,7 +4,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { AramoError } from '@aramo/common';
 import { JwtAuthGuard, type AuthContextType } from '@aramo/auth';
 import { REQUIRED_SCOPES_KEY } from '@aramo/authorization';
-import { EsignSenderConsumerGuard, type IdentityRepository, type TenantRepository } from '@aramo/identity';
+import { type IdentityRepository, type TenantRepository } from '@aramo/identity';
+import { EsignSenderConsumerGuard } from '@aramo/identity-contracts';
 import { SIGNER_VERIFIED_NUMBER_LABEL } from '@aramo/sign-client';
 import { FEATURE_AVAILABILITY } from '@aramo/subscription';
 import {

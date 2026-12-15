@@ -10,19 +10,21 @@ import {
 import {
   DomainClaimService,
   IdentityService,
-  PLATFORM_ROLE_KEYS,
   TenantService,
+  TenantSubdomainService,
+  subdomainError,
+  domainUnavailableError,
+} from '@aramo/identity';
+import {
+  PLATFORM_ROLE_KEYS,
   deriveAllowedDomainOrThrow,
   DEFAULT_TENANT_KIND,
   isTenantKind,
   PERSONAL_TENANT_CAPABILITIES,
   deriveSlugOrThrow,
-  TenantSubdomainService,
-  subdomainError,
-  domainUnavailableError,
   extractEmailDomain,
   normalizeEmail,
-} from '@aramo/identity';
+} from '@aramo/identity-contracts';
 import { COMMERCIAL_ROLE_CHANGE_ROLE_KEYS, CommercialOperatorRepository, PLATFORM_OWNER_ROLE_KEY } from '@aramo/subscription';
 import { SEAT_LIMIT_PORT, type SeatGuard, type SeatLimitPort, holdsSignSendAccess, seatGuardOf } from '@aramo/identity';
 

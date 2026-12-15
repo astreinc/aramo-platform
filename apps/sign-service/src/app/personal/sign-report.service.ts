@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { AramoError } from '@aramo/common';
-import { PersonalRiskService, TenantRepository, isPersonalOrDisposableDomain } from '@aramo/identity';
+import { PersonalRiskService, TenantRepository } from '@aramo/identity';
+import { isPersonalOrDisposableDomain } from '@aramo/identity-contracts';
 import {
   ABUSE_REPORT_NOTE_MAX,
   type AbuseReportContext,

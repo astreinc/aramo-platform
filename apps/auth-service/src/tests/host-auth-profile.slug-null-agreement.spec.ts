@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { extractTenantSlugFromHost, type TenantService } from '@aramo/identity';
+import { type TenantService } from '@aramo/identity';
+import { extractTenantSlugFromHost } from '@aramo/identity-contracts';
 import { DEFAULT_PLATFORM_HOST, DEFAULT_PORTAL_HOST } from '@aramo/auth-storage';
 
 import { IdentityHostContextAdapter } from '../app/auth/identity-host-context.adapter.js';

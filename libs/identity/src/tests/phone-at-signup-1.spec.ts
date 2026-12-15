@@ -1,8 +1,13 @@
 import { describe, expect, it } from 'vitest';
+import {
+  DisabledSmsAdapter,
+  awsSmsServes,
+  signupPhoneStep,
+  signupPhoneVerifyEnabled,
+  smsAwsCountries,
+} from '@aramo/identity-contracts';
 
 import { PersonalRiskService } from '../lib/personal/personal-risk.service.js';
-import { DisabledSmsAdapter } from '../lib/personal/sms-verification.port.js';
-import { awsSmsServes, signupPhoneStep, signupPhoneVerifyEnabled, smsAwsCountries } from '../lib/personal/signup-phone.js';
 import { SignupRequestRepository } from '../lib/signup-request.repository.js';
 
 // PHONE-AT-SIGNUP-1 (LOCKED 31706c5d) — identity's part: the rule (A1), the switch (A8), the

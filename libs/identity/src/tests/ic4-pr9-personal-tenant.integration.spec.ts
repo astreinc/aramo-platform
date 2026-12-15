@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import { ARAMO_POSTGRES_TEST_IMAGE, createAramoLogger, resolveIdentityMigrations } from '@aramo/common';
 import { PLATFORM_TENANT_SENTINEL_ID } from '@aramo/auth';
+import { ESIGN_SENDER_SCOPE_KEY, ORG_ADMIN_SCOPE_KEYS } from '@aramo/identity-contracts';
 
 import { IdentityAuditRepository } from '../lib/audit/identity-audit.repository.js';
 import { IdentityAuditService } from '../lib/audit/identity-audit.service.js';
@@ -12,7 +13,6 @@ import { AuthorizationVersionService } from '../lib/authorization-version.servic
 import { IdentityEffectiveAuthorizationResolver } from '../lib/authorization/identity-effective-authorization-resolver.js';
 import { InMemoryScopeCache } from '../lib/authorization/in-memory-scope-cache.js';
 import { ProductAvailabilityService } from '../lib/authorization/product-availability.service.js';
-import { ESIGN_SENDER_SCOPE_KEY, ORG_ADMIN_SCOPE_KEYS } from '../lib/dto/role.dto.js';
 import { IdentityRepository } from '../lib/identity.repository.js';
 import { PersonalTenantSeatTakenError } from '../lib/tenant-user/personal-single-user.js';
 import { IdentityService } from '../lib/identity.service.js';

@@ -1,10 +1,14 @@
 import { Inject, Injectable } from '@nestjs/common';
+import {
+  PLATFORM_ROLE_KEYS,
+  IDENTITY_RETIREMENT_PORT,
+  type IdentityPoolLookup,
+  type IdentityRetirementPort,
+} from '@aramo/identity-contracts';
 
-import { PLATFORM_ROLE_KEYS } from '../dto/role.dto.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { TenantEntitlementReader } from '../tenant-entitlement-reader.service.js';
 
-import { IDENTITY_RETIREMENT_PORT, type IdentityPoolLookup, type IdentityRetirementPort } from './identity-retirement.port.js';
 
 // Aramo-Sign-Mobile-Amendment-M-A8 §3.2 — the identity-owned dependency inspection
 // that decides whether a Personal "Delete my account" may retire the Aramo identity.

@@ -17,7 +17,7 @@ import {
   type EffectiveAuthorizationResolver,
 } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
-import { filterScopesForConsumer } from '@aramo/identity';
+import { filterScopesForConsumer } from '@aramo/identity-contracts';
 import { CommercialAuditCursorError, CommercialAuditRepository } from '@aramo/subscription';
 
 import { PlatformCommercialAuditController } from '../app/platform/platform-commercial-audit.controller.js';

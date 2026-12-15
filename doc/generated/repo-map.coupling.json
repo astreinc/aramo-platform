@@ -12962,7 +12962,7 @@
     {
       "from": "ci/scripts/verify-orphan-scopes.ts",
       "status": "unscoped",
-      "to": "libs/identity/src/lib/dto/scope.dto.ts"
+      "to": "libs/identity-contracts/src/lib/dto/scope.dto.ts"
     },
     {
       "from": "ci/scripts/verify-orphan-scopes.ts",
@@ -13372,11 +13372,6 @@
       "from": "doc/10-multi-product-app-home-and-org-consumer.md",
       "status": "unscoped",
       "to": "libs/fe-foundation/src/api/client.ts"
-    },
-    {
-      "from": "doc/10-multi-product-app-home-and-org-consumer.md",
-      "status": "unscoped",
-      "to": "libs/identity/src/lib/authorization/consumer-scope-policy.ts"
     },
     {
       "from": "doc/10-multi-product-app-home-and-org-consumer.md",
@@ -14011,11 +14006,6 @@
     {
       "from": "doc/architecture/handovers/PR-918.md",
       "status": "unscoped",
-      "to": "libs/identity/src/lib/dto/scope.dto.ts"
-    },
-    {
-      "from": "doc/architecture/handovers/PR-918.md",
-      "status": "unscoped",
       "to": "libs/microsoft-graph/src/lib/domain/graph-scopes.ts"
     },
     {
@@ -14246,11 +14236,6 @@
     {
       "from": "doc/backlog/sign-personal-sms-provider-selection.md",
       "status": "unscoped",
-      "to": "libs/identity/src/lib/personal/signup-phone.ts"
-    },
-    {
-      "from": "doc/backlog/sign-personal-sms-provider-selection.md",
-      "status": "unscoped",
       "to": "libs/sign-client/src/lib/phone-step-up.ts"
     },
     {
@@ -14322,11 +14307,6 @@
       "from": "doc/backlog/sign-personal-to-business-upgrade-recon.md",
       "status": "unscoped",
       "to": "libs/identity/src/lib/audit/identity-audit.repository.ts"
-    },
-    {
-      "from": "doc/backlog/sign-personal-to-business-upgrade-recon.md",
-      "status": "unscoped",
-      "to": "libs/identity/src/lib/util/tenant-kind.ts"
     },
     {
       "from": "doc/backlog/sign-personal-to-business-upgrade-recon.md",
@@ -15003,16 +14983,6 @@
     {
       "from": "doc/ccp/slices/CCP-A1-acceptance.md",
       "status": "unscoped",
-      "to": "libs/identity/src/lib/dto/role.dto.ts"
-    },
-    {
-      "from": "doc/ccp/slices/CCP-A1-acceptance.md",
-      "status": "unscoped",
-      "to": "libs/identity/src/lib/dto/scope.dto.ts"
-    },
-    {
-      "from": "doc/ccp/slices/CCP-A1-acceptance.md",
-      "status": "unscoped",
       "to": "libs/identity/src/tests/ccp-a1-commercial-role-catalog-migration.integration.spec.ts"
     },
     {
@@ -15064,11 +15034,6 @@
       "from": "doc/ccp/slices/CCP-A1-pre-execution.md",
       "status": "unscoped",
       "to": "deploy/seed-prod.sh"
-    },
-    {
-      "from": "doc/ccp/slices/CCP-A1-pre-execution.md",
-      "status": "unscoped",
-      "to": "libs/identity/src/lib/dto/role.dto.ts"
     },
     {
       "from": "doc/ccp/slices/CCP-A1-pre-execution.md",
@@ -15433,11 +15398,6 @@
     {
       "from": "doc/ccp/slices/CCP-A2-pre-execution.md",
       "status": "unscoped",
-      "to": "libs/identity/src/lib/dto/scope.dto.ts"
-    },
-    {
-      "from": "doc/ccp/slices/CCP-A2-pre-execution.md",
-      "status": "unscoped",
       "to": "libs/policy-store/project.json"
     },
     {
@@ -15639,11 +15599,6 @@
       "from": "doc/ccp/slices/CCP-A3-pre-execution.md",
       "status": "unscoped",
       "to": "libs/identity/prisma/seed.ts"
-    },
-    {
-      "from": "doc/ccp/slices/CCP-A3-pre-execution.md",
-      "status": "unscoped",
-      "to": "libs/identity/src/lib/dto/scope.dto.ts"
     },
     {
       "from": "doc/ccp/slices/CCP-A3-pre-execution.md",
@@ -16713,11 +16668,6 @@
     {
       "from": "doc/ccp/slices/CCP-A9-acceptance.md",
       "status": "unscoped",
-      "to": "libs/identity/src/lib/util/tenant-last-owner.ts"
-    },
-    {
-      "from": "doc/ccp/slices/CCP-A9-acceptance.md",
-      "status": "unscoped",
       "to": "libs/identity/src/tests/ccp-a1-commercial-role-catalog-migration.integration.spec.ts"
     },
     {
@@ -16839,11 +16789,6 @@
       "from": "doc/ccp/slices/CCP-A9-pre-execution.md",
       "status": "unscoped",
       "to": "libs/identity/prisma/seed.ts"
-    },
-    {
-      "from": "doc/ccp/slices/CCP-A9-pre-execution.md",
-      "status": "unscoped",
-      "to": "libs/identity/src/lib/dto/role.dto.ts"
     },
     {
       "from": "doc/ccp/slices/CCP-A9-pre-execution.md",
@@ -19023,11 +18968,6 @@
     {
       "from": "doc/ccp/slices/CCP-C8PR-acceptance.md",
       "status": "unscoped",
-      "to": "libs/identity/src/lib/dto/scope.dto.ts"
-    },
-    {
-      "from": "doc/ccp/slices/CCP-C8PR-acceptance.md",
-      "status": "unscoped",
       "to": "libs/identity/src/tests/fixtures/ccp-a1a2-compensating.sql"
     },
     {
@@ -20058,11 +19998,6 @@
     {
       "from": "doc/ccp/slices/CCP-R3-acceptance.md",
       "status": "unscoped",
-      "to": "libs/identity/src/lib/dto/scope.dto.ts"
-    },
-    {
-      "from": "doc/ccp/slices/CCP-R3-acceptance.md",
-      "status": "unscoped",
       "to": "libs/identity/src/tests/ccp-a1-commercial-role-catalog-migration.integration.spec.ts"
     },
     {
@@ -20496,11 +20431,6 @@
       "from": "doc/directives/Aramo-Email-Notifications-Reusable-Templates-V1-Implementation-Directive-v1_0-LOCKED.md",
       "status": "unscoped",
       "to": "libs/fe-foundation/src/ui/AppShell.tsx"
-    },
-    {
-      "from": "doc/directives/Aramo-Email-Notifications-Reusable-Templates-V1-Implementation-Directive-v1_0-LOCKED.md",
-      "status": "unscoped",
-      "to": "libs/identity/src/lib/dto/scope.dto.ts"
     },
     {
       "from": "doc/directives/Aramo-Email-Notifications-Reusable-Templates-V1-Implementation-Directive-v1_0-LOCKED.md",
@@ -21145,16 +21075,6 @@
     {
       "from": "doc/governance/recon/2026-08-09/SEG-05-scope-errors.md",
       "status": "unscoped",
-      "to": "libs/identity/src/lib/dto/role.dto.ts"
-    },
-    {
-      "from": "doc/governance/recon/2026-08-09/SEG-05-scope-errors.md",
-      "status": "unscoped",
-      "to": "libs/identity/src/lib/dto/scope.dto.ts"
-    },
-    {
-      "from": "doc/governance/recon/2026-08-09/SEG-05-scope-errors.md",
-      "status": "unscoped",
       "to": "libs/identity/src/tests/scope-catalog-parity.spec.ts"
     },
     {
@@ -21345,11 +21265,6 @@
     {
       "from": "doc/governance/recon/2026-08-09/SEG-07-test-deploy.md",
       "status": "unscoped",
-      "to": "libs/identity/src/lib/dto/scope.dto.ts"
-    },
-    {
-      "from": "doc/governance/recon/2026-08-09/SEG-07-test-deploy.md",
-      "status": "unscoped",
       "to": "libs/reporting/src/tests/capacity-projection-edge.integration.spec.ts"
     },
     {
@@ -21478,11 +21393,6 @@
       "from": "doc/l2-i-closure-record-draft.md",
       "status": "unscoped",
       "to": "scripts/verify-vocabulary.sh"
-    },
-    {
-      "from": "doc/lane-7-commercial-extraction-register.md",
-      "status": "unscoped",
-      "to": "libs/identity/src/lib/dto/scope.dto.ts"
     },
     {
       "from": "doc/lane-7-commercial-extraction-register.md",
@@ -21796,11 +21706,6 @@
       "from": "doc/platform-console/platform-console-architecture-inventory.md",
       "status": "unscoped",
       "to": "libs/identity/src/lib/tenant.service.ts"
-    },
-    {
-      "from": "doc/platform-console/platform-console-architecture-inventory.md",
-      "status": "unscoped",
-      "to": "libs/identity/src/lib/util/tenant-slug.ts"
     },
     {
       "from": "doc/platform-console/platform-console-architecture-inventory.md",
@@ -22520,11 +22425,6 @@
     {
       "from": "doc/recon/as-built/D03-backend-api-surface.md",
       "status": "unscoped",
-      "to": "libs/identity/src/lib/authorization/esign-sender-boundary.ts"
-    },
-    {
-      "from": "doc/recon/as-built/D03-backend-api-surface.md",
-      "status": "unscoped",
       "to": "libs/identity/src/lib/domain-verification/domain-verification-delegate.controller.ts"
     },
     {
@@ -22875,16 +22775,6 @@
     {
       "from": "doc/recon/as-built/D04-security-identity-authz.md",
       "status": "unscoped",
-      "to": "libs/identity/src/lib/authorization/consumer-scope-policy.ts"
-    },
-    {
-      "from": "doc/recon/as-built/D04-security-identity-authz.md",
-      "status": "unscoped",
-      "to": "libs/identity/src/lib/authorization/esign-sender-boundary.ts"
-    },
-    {
-      "from": "doc/recon/as-built/D04-security-identity-authz.md",
-      "status": "unscoped",
       "to": "libs/identity/src/lib/authorization/identity-effective-authorization-resolver.ts"
     },
     {
@@ -22910,16 +22800,6 @@
     {
       "from": "doc/recon/as-built/D04-security-identity-authz.md",
       "status": "unscoped",
-      "to": "libs/identity/src/lib/dto/role.dto.ts"
-    },
-    {
-      "from": "doc/recon/as-built/D04-security-identity-authz.md",
-      "status": "unscoped",
-      "to": "libs/identity/src/lib/dto/scope.dto.ts"
-    },
-    {
-      "from": "doc/recon/as-built/D04-security-identity-authz.md",
-      "status": "unscoped",
       "to": "libs/identity/src/lib/identity-provider-policy.service.ts"
     },
     {
@@ -22930,27 +22810,7 @@
     {
       "from": "doc/recon/as-built/D04-security-identity-authz.md",
       "status": "unscoped",
-      "to": "libs/identity/src/lib/personal/personal-otp.ts"
-    },
-    {
-      "from": "doc/recon/as-built/D04-security-identity-authz.md",
-      "status": "unscoped",
-      "to": "libs/identity/src/lib/personal/personal-risk-rating.ts"
-    },
-    {
-      "from": "doc/recon/as-built/D04-security-identity-authz.md",
-      "status": "unscoped",
       "to": "libs/identity/src/lib/personal/personal-risk.service.ts"
-    },
-    {
-      "from": "doc/recon/as-built/D04-security-identity-authz.md",
-      "status": "unscoped",
-      "to": "libs/identity/src/lib/personal/robot-check.port.ts"
-    },
-    {
-      "from": "doc/recon/as-built/D04-security-identity-authz.md",
-      "status": "unscoped",
-      "to": "libs/identity/src/lib/personal/sms-verification.port.ts"
     },
     {
       "from": "doc/recon/as-built/D04-security-identity-authz.md",
@@ -22961,21 +22821,6 @@
       "from": "doc/recon/as-built/D04-security-identity-authz.md",
       "status": "unscoped",
       "to": "libs/identity/src/lib/tenant.service.ts"
-    },
-    {
-      "from": "doc/recon/as-built/D04-security-identity-authz.md",
-      "status": "unscoped",
-      "to": "libs/identity/src/lib/util/personal-eligibility.ts"
-    },
-    {
-      "from": "doc/recon/as-built/D04-security-identity-authz.md",
-      "status": "unscoped",
-      "to": "libs/identity/src/lib/util/tenant-kind.ts"
-    },
-    {
-      "from": "doc/recon/as-built/D04-security-identity-authz.md",
-      "status": "unscoped",
-      "to": "libs/identity/src/lib/util/tenant-last-owner.ts"
     },
     {
       "from": "doc/recon/as-built/D04-security-identity-authz.md",
@@ -23415,11 +23260,6 @@
     {
       "from": "doc/recon/as-built/D07-pipeline-placement-selection.md",
       "status": "unscoped",
-      "to": "libs/identity/src/lib/dto/scope.dto.ts"
-    },
-    {
-      "from": "doc/recon/as-built/D07-pipeline-placement-selection.md",
-      "status": "unscoped",
       "to": "libs/pipeline/prisma/migrations/20261016180300_s2_pipeline_history_erasure_redaction/migration.sql"
     },
     {
@@ -23616,11 +23456,6 @@
       "from": "doc/recon/as-built/D08-submittal-engagement-policy.md",
       "status": "unscoped",
       "to": "libs/engagement/src/lib/engagement-policy.service.ts"
-    },
-    {
-      "from": "doc/recon/as-built/D08-submittal-engagement-policy.md",
-      "status": "unscoped",
-      "to": "libs/identity/src/lib/dto/scope.dto.ts"
     },
     {
       "from": "doc/recon/as-built/D08-submittal-engagement-policy.md",
@@ -24081,26 +23916,6 @@
       "from": "doc/recon/as-built/D10-documents-esignature.md",
       "status": "unscoped",
       "to": "libs/identity/prisma/seed.ts"
-    },
-    {
-      "from": "doc/recon/as-built/D10-documents-esignature.md",
-      "status": "unscoped",
-      "to": "libs/identity/src/lib/authorization/esign-sender-boundary.ts"
-    },
-    {
-      "from": "doc/recon/as-built/D10-documents-esignature.md",
-      "status": "unscoped",
-      "to": "libs/identity/src/lib/dto/esign-permissions.ts"
-    },
-    {
-      "from": "doc/recon/as-built/D10-documents-esignature.md",
-      "status": "unscoped",
-      "to": "libs/identity/src/lib/dto/role.dto.ts"
-    },
-    {
-      "from": "doc/recon/as-built/D10-documents-esignature.md",
-      "status": "unscoped",
-      "to": "libs/identity/src/lib/dto/scope.dto.ts"
     },
     {
       "from": "doc/recon/as-built/D10-documents-esignature.md",
@@ -24596,11 +24411,6 @@
       "from": "doc/recon/as-built/D12-sourcing-ingestion-import.md",
       "status": "unscoped",
       "to": "libs/cold-ingest-extraction/src/lib/cold-ingest-extraction.processor.ts"
-    },
-    {
-      "from": "doc/recon/as-built/D12-sourcing-ingestion-import.md",
-      "status": "unscoped",
-      "to": "libs/identity/src/lib/dto/scope.dto.ts"
     },
     {
       "from": "doc/recon/as-built/D12-sourcing-ingestion-import.md",
@@ -25200,21 +25010,6 @@
     {
       "from": "doc/recon/as-built/D14-cross-cutting-platform-integrations.md",
       "status": "unscoped",
-      "to": "libs/identity/src/lib/personal/geo-ip.port.ts"
-    },
-    {
-      "from": "doc/recon/as-built/D14-cross-cutting-platform-integrations.md",
-      "status": "unscoped",
-      "to": "libs/identity/src/lib/personal/robot-check.port.ts"
-    },
-    {
-      "from": "doc/recon/as-built/D14-cross-cutting-platform-integrations.md",
-      "status": "unscoped",
-      "to": "libs/identity/src/lib/personal/sms-verification.port.ts"
-    },
-    {
-      "from": "doc/recon/as-built/D14-cross-cutting-platform-integrations.md",
-      "status": "unscoped",
       "to": "libs/integration/src/lib/secrets/aws-secrets-manager.adapter.ts"
     },
     {
@@ -25756,16 +25551,6 @@
       "from": "doc/recon/as-designed/D04-security-identity-authz.md",
       "status": "unscoped",
       "to": "libs/field-masking/src/lib/compensation-scope.ts"
-    },
-    {
-      "from": "doc/recon/as-designed/D04-security-identity-authz.md",
-      "status": "unscoped",
-      "to": "libs/identity/src/lib/dto/role.dto.ts"
-    },
-    {
-      "from": "doc/recon/as-designed/D04-security-identity-authz.md",
-      "status": "unscoped",
-      "to": "libs/identity/src/lib/dto/scope.dto.ts"
     },
     {
       "from": "doc/recon/as-designed/D04-security-identity-authz.md",
@@ -26423,16 +26208,6 @@
       "to": "libs/fe-foundation/src/auth/consumer.ts"
     },
     {
-      "from": "doc/recon/coverage/C1-coverage-completeness.md",
-      "status": "unscoped",
-      "to": "libs/identity/src/lib/dto/role.dto.ts"
-    },
-    {
-      "from": "doc/recon/coverage/C1-coverage-completeness.md",
-      "status": "unscoped",
-      "to": "libs/identity/src/lib/dto/scope.dto.ts"
-    },
-    {
       "from": "doc/recon/coverage/_fragments/D01-system-context-topology.coverage.md",
       "status": "unscoped",
       "to": "deploy/geoip/docker-compose.geoip.yml"
@@ -26521,16 +26296,6 @@
       "from": "doc/recon/coverage/_fragments/D04-security-identity-authz.coverage.md",
       "status": "unscoped",
       "to": "libs/fe-foundation/src/api/client.ts"
-    },
-    {
-      "from": "doc/recon/coverage/_fragments/D04-security-identity-authz.coverage.md",
-      "status": "unscoped",
-      "to": "libs/identity/src/lib/dto/role.dto.ts"
-    },
-    {
-      "from": "doc/recon/coverage/_fragments/D04-security-identity-authz.coverage.md",
-      "status": "unscoped",
-      "to": "libs/identity/src/lib/dto/scope.dto.ts"
     },
     {
       "from": "doc/recon/coverage/_fragments/D04-security-identity-authz.coverage.md",
@@ -26631,11 +26396,6 @@
       "from": "doc/recon/coverage/_fragments/D10-documents-esignature.coverage.md",
       "status": "unscoped",
       "to": "libs/identity/prisma/seed.ts"
-    },
-    {
-      "from": "doc/recon/coverage/_fragments/D10-documents-esignature.coverage.md",
-      "status": "unscoped",
-      "to": "libs/identity/src/lib/dto/scope.dto.ts"
     },
     {
       "from": "doc/recon/coverage/_fragments/D10-documents-esignature.coverage.md",
@@ -27205,27 +26965,7 @@
     {
       "from": "doc/recon/gaps/G1-gap-register.md",
       "status": "unscoped",
-      "to": "libs/identity/src/lib/authorization/esign-sender-boundary.ts"
-    },
-    {
-      "from": "doc/recon/gaps/G1-gap-register.md",
-      "status": "unscoped",
       "to": "libs/identity/src/lib/domain-verification/domain-verification-delegate.controller.ts"
-    },
-    {
-      "from": "doc/recon/gaps/G1-gap-register.md",
-      "status": "unscoped",
-      "to": "libs/identity/src/lib/dto/role.dto.ts"
-    },
-    {
-      "from": "doc/recon/gaps/G1-gap-register.md",
-      "status": "unscoped",
-      "to": "libs/identity/src/lib/dto/scope.dto.ts"
-    },
-    {
-      "from": "doc/recon/gaps/G1-gap-register.md",
-      "status": "unscoped",
-      "to": "libs/identity/src/lib/personal/sms-verification.port.ts"
     },
     {
       "from": "doc/recon/gaps/G1-gap-register.md",
@@ -27816,16 +27556,6 @@
     {
       "from": "doc/recon/gaps/_fragments/D04-security-identity-authz.gaps.md",
       "status": "unscoped",
-      "to": "libs/identity/src/lib/dto/role.dto.ts"
-    },
-    {
-      "from": "doc/recon/gaps/_fragments/D04-security-identity-authz.gaps.md",
-      "status": "unscoped",
-      "to": "libs/identity/src/lib/dto/scope.dto.ts"
-    },
-    {
-      "from": "doc/recon/gaps/_fragments/D04-security-identity-authz.gaps.md",
-      "status": "unscoped",
       "to": "libs/visibility/src/lib/visibility-resolver.service.ts"
     },
     {
@@ -28091,11 +27821,6 @@
     {
       "from": "doc/recon/gaps/_fragments/D10-documents-esignature.gaps.md",
       "status": "unscoped",
-      "to": "libs/identity/src/lib/authorization/esign-sender-boundary.ts"
-    },
-    {
-      "from": "doc/recon/gaps/_fragments/D10-documents-esignature.gaps.md",
-      "status": "unscoped",
       "to": "libs/sign/src/lib/outbox.service.ts"
     },
     {
@@ -28217,11 +27942,6 @@
       "from": "doc/recon/gaps/_fragments/D12-sourcing-ingestion-import.gaps.md",
       "status": "unscoped",
       "to": "libs/cold-ingest-extraction/src/lib/cold-ingest-extraction.processor.ts"
-    },
-    {
-      "from": "doc/recon/gaps/_fragments/D12-sourcing-ingestion-import.gaps.md",
-      "status": "unscoped",
-      "to": "libs/identity/src/lib/dto/scope.dto.ts"
     },
     {
       "from": "doc/recon/gaps/_fragments/D12-sourcing-ingestion-import.gaps.md",
@@ -28427,11 +28147,6 @@
       "from": "doc/recon/gaps/_fragments/D14-cross-cutting-platform-integrations.gaps.md",
       "status": "unscoped",
       "to": "libs/events/src/lib/events.module.ts"
-    },
-    {
-      "from": "doc/recon/gaps/_fragments/D14-cross-cutting-platform-integrations.gaps.md",
-      "status": "unscoped",
-      "to": "libs/identity/src/lib/personal/sms-verification.port.ts"
     },
     {
       "from": "doc/recon/gaps/_fragments/D14-cross-cutting-platform-integrations.gaps.md",
@@ -29714,11 +29429,6 @@
       "to": "deploy/backup/aramo-deletion-replay.sh"
     },
     {
-      "from": "doc/runbooks/sign/privacy-requests.md",
-      "status": "unscoped",
-      "to": "libs/identity/src/lib/privacy/privacy-request.model.ts"
-    },
-    {
       "from": "doc/runbooks/sign/purge-and-party-deletion.md",
       "status": "unscoped",
       "to": "infrastructure-lightsail/sign-artifacts.tf"
@@ -30336,26 +30046,31 @@
       "status": "unscoped",
       "to": "libs/export/src/tests/field-catalog.spec.ts"
     },
+    {
+      "from": "eslint.config.mjs",
+      "status": "unscoped",
+      "to": "libs/identity-contracts/src/lib/dto/role.dto.ts"
+    },
+    {
+      "from": "eslint.config.mjs",
+      "status": "unscoped",
+      "to": "libs/identity-contracts/src/lib/dto/scope.dto.ts"
+    },
+    {
+      "from": "eslint.config.mjs",
+      "status": "unscoped",
+      "to": "libs/identity-contracts/src/lib/util/tenant-slug.ts"
+    },
+    {
+      "from": "eslint.config.mjs",
+      "status": "unscoped",
+      "to": "libs/identity-contracts/src/tests/tenant-slug.spec.ts"
+    },
     { "from": "eslint.config.mjs", "status": "unscoped", "to": "libs/identity/prisma/seed.ts" },
     {
       "from": "eslint.config.mjs",
       "status": "unscoped",
-      "to": "libs/identity/src/lib/dto/role.dto.ts"
-    },
-    {
-      "from": "eslint.config.mjs",
-      "status": "unscoped",
-      "to": "libs/identity/src/lib/dto/scope.dto.ts"
-    },
-    {
-      "from": "eslint.config.mjs",
-      "status": "unscoped",
       "to": "libs/identity/src/lib/role-catalog/role-catalog.view.ts"
-    },
-    {
-      "from": "eslint.config.mjs",
-      "status": "unscoped",
-      "to": "libs/identity/src/lib/util/tenant-slug.ts"
     },
     {
       "from": "eslint.config.mjs",
@@ -30371,11 +30086,6 @@
       "from": "eslint.config.mjs",
       "status": "unscoped",
       "to": "libs/identity/src/tests/seed.spec.ts"
-    },
-    {
-      "from": "eslint.config.mjs",
-      "status": "unscoped",
-      "to": "libs/identity/src/tests/tenant-slug.spec.ts"
     },
     {
       "from": "eslint.config.mjs",
@@ -32110,6 +31820,52 @@
       "to": "libs/field-placement-web/tsconfig.lib.json"
     },
     {
+      "from": "libs/identity-contracts/project.json",
+      "status": "unscoped",
+      "to": "libs/identity-contracts/src/index.ts"
+    },
+    {
+      "from": "libs/identity-contracts/project.json",
+      "status": "unscoped",
+      "to": "libs/identity-contracts/tsconfig.lib.json"
+    },
+    {
+      "from": "libs/identity-contracts/src/lib/dto/role.dto.ts",
+      "status": "production",
+      "to": "scripts/verify-vocabulary.sh"
+    },
+    {
+      "from": "libs/identity-contracts/src/lib/dto/scope.dto.ts",
+      "status": "production",
+      "to": "libs/identity/prisma/seed.ts"
+    },
+    {
+      "from": "libs/identity-contracts/src/lib/dto/user.dto.ts",
+      "status": "production",
+      "to": "libs/identity/prisma/schema.prisma"
+    },
+    {
+      "from": "libs/identity-contracts/src/lib/util/tenant-lifecycle.ts",
+      "status": "production",
+      "to": "doc/architecture/aramo-platform-console-enterprise-architecture.md"
+    },
+    {
+      "from": "libs/identity-contracts/src/lib/util/tenant-lifecycle.ts",
+      "status": "production",
+      "to": "libs/identity/prisma/seed.ts"
+    },
+    {
+      "from": "libs/identity-contracts/src/lib/util/tenant-slug.ts",
+      "status": "production",
+      "to": "scripts/verify-vocabulary.sh"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "libs/identity-contracts/src/tests/email-domain.spec.ts",
+      "status": "excluded",
+      "to": "vendor/npm/free-email-domains-1.9.47-aramo.1.tgz"
+    },
+    {
       "from": "libs/identity/prisma/migrations/20261015000000_ic1_user_tenant_owner_expand/migration.sql",
       "status": "unscoped",
       "to": "deploy/migrate-prod.sh"
@@ -32118,11 +31874,6 @@
       "from": "libs/identity/prisma/migrations/20261015000001_ic1_user_tenant_owner_backfill/migration.sql",
       "status": "unscoped",
       "to": "deploy/migrate-prod.sh"
-    },
-    {
-      "from": "libs/identity/prisma/migrations/20261015000002_ic4_tenant_kind/migration.sql",
-      "status": "unscoped",
-      "to": "libs/identity/src/lib/util/tenant-kind.ts"
     },
     {
       "from": "libs/identity/prisma/migrations/20261021120100_roles1_last_owner_invariant/migration.sql",
@@ -32182,32 +31933,17 @@
     {
       "from": "libs/identity/scripts/scope-catalog-consistency.mjs",
       "status": "unscoped",
-      "to": "libs/identity/prisma/seed.ts"
+      "to": "libs/identity-contracts/src/lib/dto/scope.dto.ts"
     },
     {
       "from": "libs/identity/scripts/scope-catalog-consistency.mjs",
       "status": "unscoped",
-      "to": "libs/identity/src/lib/dto/scope.dto.ts"
+      "to": "libs/identity/prisma/seed.ts"
     },
     {
       "from": "libs/identity/scripts/scope-catalog-consistency.mjs",
       "status": "unscoped",
       "to": "libs/identity/src/tests/seed-scrub.integration.spec.ts"
-    },
-    {
-      "from": "libs/identity/src/lib/dto/role.dto.ts",
-      "status": "production",
-      "to": "scripts/verify-vocabulary.sh"
-    },
-    {
-      "from": "libs/identity/src/lib/dto/scope.dto.ts",
-      "status": "production",
-      "to": "libs/identity/prisma/seed.ts"
-    },
-    {
-      "from": "libs/identity/src/lib/dto/user.dto.ts",
-      "status": "production",
-      "to": "libs/identity/prisma/schema.prisma"
     },
     {
       "from": "libs/identity/src/lib/identity.repository.ts",
@@ -32228,21 +31964,6 @@
       "from": "libs/identity/src/lib/util/identity-audit-cursor.ts",
       "status": "production",
       "to": "libs/consent/src/lib/util/history-cursor.ts"
-    },
-    {
-      "from": "libs/identity/src/lib/util/tenant-lifecycle.ts",
-      "status": "production",
-      "to": "doc/architecture/aramo-platform-console-enterprise-architecture.md"
-    },
-    {
-      "from": "libs/identity/src/lib/util/tenant-lifecycle.ts",
-      "status": "production",
-      "to": "libs/identity/prisma/seed.ts"
-    },
-    {
-      "from": "libs/identity/src/lib/util/tenant-slug.ts",
-      "status": "production",
-      "to": "scripts/verify-vocabulary.sh"
     },
     {
       "excludedBy": "src/tests/**/*",
@@ -32525,12 +32246,6 @@
       "from": "libs/identity/src/tests/doclib-t5-remove-sign-template-scopes-migration.integration.spec.ts",
       "status": "excluded",
       "to": "libs/identity/prisma/migrations/20261021160100_doclib_t5_remove_sign_template_scopes/migration.sql"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
-      "from": "libs/identity/src/tests/email-domain.spec.ts",
-      "status": "excluded",
-      "to": "vendor/npm/free-email-domains-1.9.47-aramo.1.tgz"
     },
     {
       "excludedBy": "src/tests/**/*",
@@ -33765,7 +33480,7 @@
     {
       "from": "libs/requisition/src/lib/compensation-edit-gate.ts",
       "status": "production",
-      "to": "libs/identity/src/lib/dto/scope.dto.ts"
+      "to": "libs/identity-contracts/src/lib/dto/scope.dto.ts"
     },
     {
       "from": "libs/requisition/src/lib/dto/create-requisition-request.dto.ts",
@@ -34034,13 +33749,13 @@
     {
       "from": "libs/sourced-talent/src/lib/sourced-talent.repository.ts",
       "status": "production",
-      "to": "libs/identity/src/lib/util/email-domain.ts"
+      "to": "libs/identity-contracts/src/lib/util/email-domain.ts"
     },
     {
       "excludedBy": "src/tests/**/*",
       "from": "libs/sourced-talent/src/tests/sourced-talent.integration.spec.ts",
       "status": "excluded",
-      "to": "libs/identity/src/lib/util/email-domain.ts"
+      "to": "libs/identity-contracts/src/lib/util/email-domain.ts"
     },
     {
       "from": "libs/submittal-eligibility/project.json",
@@ -38346,27 +38061,32 @@
     {
       "from": "scripts/verify-vocabulary.sh",
       "status": "unscoped",
+      "to": "libs/identity-contracts/src/lib/dto/role.dto.ts"
+    },
+    {
+      "from": "scripts/verify-vocabulary.sh",
+      "status": "unscoped",
+      "to": "libs/identity-contracts/src/lib/dto/scope.dto.ts"
+    },
+    {
+      "from": "scripts/verify-vocabulary.sh",
+      "status": "unscoped",
+      "to": "libs/identity-contracts/src/lib/util/tenant-slug.ts"
+    },
+    {
+      "from": "scripts/verify-vocabulary.sh",
+      "status": "unscoped",
+      "to": "libs/identity-contracts/src/tests/tenant-slug.spec.ts"
+    },
+    {
+      "from": "scripts/verify-vocabulary.sh",
+      "status": "unscoped",
       "to": "libs/identity/prisma/seed.ts"
     },
     {
       "from": "scripts/verify-vocabulary.sh",
       "status": "unscoped",
-      "to": "libs/identity/src/lib/dto/role.dto.ts"
-    },
-    {
-      "from": "scripts/verify-vocabulary.sh",
-      "status": "unscoped",
-      "to": "libs/identity/src/lib/dto/scope.dto.ts"
-    },
-    {
-      "from": "scripts/verify-vocabulary.sh",
-      "status": "unscoped",
       "to": "libs/identity/src/lib/role-catalog/role-catalog.view.ts"
-    },
-    {
-      "from": "scripts/verify-vocabulary.sh",
-      "status": "unscoped",
-      "to": "libs/identity/src/lib/util/tenant-slug.ts"
     },
     {
       "from": "scripts/verify-vocabulary.sh",
@@ -38387,11 +38107,6 @@
       "from": "scripts/verify-vocabulary.sh",
       "status": "unscoped",
       "to": "libs/identity/src/tests/seed.spec.ts"
-    },
-    {
-      "from": "scripts/verify-vocabulary.sh",
-      "status": "unscoped",
-      "to": "libs/identity/src/tests/tenant-slug.spec.ts"
     },
     {
       "from": "scripts/verify-vocabulary.sh",
@@ -38969,6 +38684,11 @@
       "status": "unscoped",
       "to": "libs/field-placement-web/src/index.ts"
     },
+    {
+      "from": "tsconfig.base.json",
+      "status": "unscoped",
+      "to": "libs/identity-contracts/src/index.ts"
+    },
     { "from": "tsconfig.base.json", "status": "unscoped", "to": "libs/identity/src/index.ts" },
     { "from": "tsconfig.base.json", "status": "unscoped", "to": "libs/import/src/index.ts" },
     { "from": "tsconfig.base.json", "status": "unscoped", "to": "libs/ingestion/src/index.ts" },
@@ -39258,6 +38978,11 @@
       "from": "vitest.shared.ts",
       "status": "unscoped",
       "to": "libs/field-placement-web/src/index.ts"
+    },
+    {
+      "from": "vitest.shared.ts",
+      "status": "unscoped",
+      "to": "libs/identity-contracts/src/index.ts"
     },
     { "from": "vitest.shared.ts", "status": "unscoped", "to": "libs/identity/src/index.ts" },
     { "from": "vitest.shared.ts", "status": "unscoped", "to": "libs/import/src/index.ts" },

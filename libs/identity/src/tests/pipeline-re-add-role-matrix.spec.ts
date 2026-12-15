@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { SEED_SCOPE_KEYS } from '@aramo/identity-contracts';
 
 import { PIPELINE_RE_ADD_SEED_BUNDLES, runIdentitySeed, SEED_IDS } from '../../prisma/seed.js';
-import { SEED_SCOPE_KEYS } from '../lib/dto/index.js';
 
 // Pipeline & RTR Recon Remediation Directive v1.0 LOCKED §2 R3 (DEF-15(b); PO ruling 2026-10-21) —
 // the pipeline:re-add role matrix. Re-adding a Talent whose episode on a requisition ENDED is

@@ -1,18 +1,20 @@
 import { Injectable } from '@nestjs/common';
 import { v7 as uuidv7 } from 'uuid';
+import {
+  type ExternalIdentityDto,
+  type InvitationDto,
+  type MembershipDto,
+  type UserDto,
+  rethrowTenantLastOwner,
+} from '@aramo/identity-contracts';
 
+import { PrismaService } from './prisma/prisma.service.js';
+import { assertPersonalSeatFreeTx, personalTenantSeatTaken } from './tenant-user/personal-single-user.js';
+import { countSignSeatsTx, type SeatGuard } from './tenant-user/seat-limit.port.js';
 import {
   bumpPrincipalVersion,
   ensureBaselineVersion,
 } from './authorization-version.ops.js';
-import type { ExternalIdentityDto } from './dto/external-identity.dto.js';
-import type { InvitationDto } from './dto/invitation.dto.js';
-import type { MembershipDto } from './dto/membership.dto.js';
-import type { UserDto } from './dto/user.dto.js';
-import { PrismaService } from './prisma/prisma.service.js';
-import { assertPersonalSeatFreeTx, personalTenantSeatTaken } from './tenant-user/personal-single-user.js';
-import { countSignSeatsTx, type SeatGuard } from './tenant-user/seat-limit.port.js';
-import { rethrowTenantLastOwner } from './util/tenant-last-owner.js';
 
 // Repository for User / ExternalIdentity reads + (AUTHZ-2) the FIRST
 // runtime User-write path.

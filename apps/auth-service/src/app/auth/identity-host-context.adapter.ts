@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import { TenantService, extractTenantSlugFromHost } from '@aramo/identity';
+import { TenantService } from '@aramo/identity';
+import { extractTenantSlugFromHost } from '@aramo/identity-contracts';
 import type {
   HostContext,
   HostContextDirectory,

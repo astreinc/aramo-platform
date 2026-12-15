@@ -17,7 +17,7 @@ import {
   type EffectiveAuthorizationResolver,
 } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
-import { filterScopesForConsumer } from '@aramo/identity';
+import { filterScopesForConsumer } from '@aramo/identity-contracts';
 import { BillingCommandError, BillingCommandService, BillingWebhookInboxQueryError, BillingWebhookInboxService } from '@aramo/subscription';
 
 import { PlatformCommercialBillingController } from '../app/platform/platform-commercial-billing.controller.js';

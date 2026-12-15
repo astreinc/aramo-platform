@@ -11,10 +11,9 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { EFFECTIVE_AUTHORIZATION_RESOLVER, PLATFORM_TENANT_SENTINEL_ID } from '@aramo/auth';
 import { ARAMO_POSTGRES_TEST_IMAGE, AramoExceptionFilter, resolveIdentityMigrations } from '@aramo/common';
 import { EntitlementRepository } from '@aramo/entitlement';
+import { EsignSenderBoundary, ORG_ADMIN_SCOPE_KEYS } from '@aramo/identity-contracts';
 
 import { AuthorizationVersionService } from '../lib/authorization-version.service.js';
-import { EsignSenderBoundary } from '../lib/authorization/esign-sender-boundary.js';
-import { ORG_ADMIN_SCOPE_KEYS } from '../lib/dto/role.dto.js';
 import { IdentityEffectiveAuthorizationResolver } from '../lib/authorization/identity-effective-authorization-resolver.js';
 import { InMemoryScopeCache } from '../lib/authorization/in-memory-scope-cache.js';
 import { IdentityRepository } from '../lib/identity.repository.js';

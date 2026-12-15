@@ -9,7 +9,7 @@ import { AramoError } from '@aramo/common';
 import type { AuthContextType } from '@aramo/auth';
 import type { TenantRepository } from '@aramo/identity';
 import { TenantWriteFreezeInterceptor } from '@aramo/identity';
-import { ALLOW_WHEN_SUSPENDED_KEY } from '@aramo/identity';
+import { ALLOW_WHEN_SUSPENDED_KEY } from '@aramo/identity-contracts';
 
 // Inc-3 PR-3.7 — the decision-ladder unit matrix. The interceptor is the only
 // unit under test; TenantRepository + Reflector are mocked so each rung is

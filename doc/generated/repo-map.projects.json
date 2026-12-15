@@ -1,5 +1,5 @@
 {
-  "aliasTotals": { "apps": 0, "libs": 0, "total": 102 },
+  "aliasTotals": { "apps": 0, "libs": 0, "total": 103 },
   "aliases": {
     "@aramo/activity": "./libs/activity/src/index.ts",
     "@aramo/ai-draft": "./libs/ai-draft/src/index.ts",
@@ -44,6 +44,7 @@
     "@aramo/field-masking": "./libs/field-masking/src/index.ts",
     "@aramo/field-placement-web": "./libs/field-placement-web/src/index.ts",
     "@aramo/identity": "./libs/identity/src/index.ts",
+    "@aramo/identity-contracts": "./libs/identity-contracts/src/index.ts",
     "@aramo/import": "./libs/import/src/index.ts",
     "@aramo/ingestion": "./libs/ingestion/src/index.ts",
     "@aramo/integration": "./libs/integration/src/index.ts",
@@ -1406,51 +1407,24 @@
     ],
     "@aramo/identity": [
       "ACTOR_TYPES",
-      "ALLOW_WHEN_SUSPENDED_KEY",
       "ATS_ENTRY_PATH",
-      "ATS_PRODUCT_ROLE_KEYS",
       "AUDIT_FINANCIALS_GATE",
-      "AUTHORITY_STATEMENT_VERSION",
       "AUTHORIZATION_SCOPE_CACHE",
       "AUTHZ_RESOLVER_CONFIG",
-      "AllowWhenSuspended",
       "AuthorizationResolverModule",
       "AuthorizationVersionService",
-      "BILLING_REGION_US",
-      "CognitoIdentityRetirement",
       "CursorDecodeError",
-      "DEFAULT_PERSONAL_ALLOWED_COUNTRIES",
-      "DEFAULT_PERSONAL_PILOT_CAP",
-      "DEFAULT_PERSONAL_RISK_CONFIG",
       "DEFAULT_SIGN_ENTRY_URL",
-      "DEFAULT_SMS_AWS_COUNTRIES",
-      "DEFAULT_TENANT_KIND",
       "DNS_RESOLVER_PORT",
       "DOMAIN_CLAIM_PROVISIONAL_DAYS",
       "DOMAIN_CLAIM_STATES",
       "DOMAIN_VERIFICATION_STATUSES",
-      "DisabledRobotCheck",
-      "DisabledSmsAdapter",
       "DnsResolverModule",
       "DomainClaimService",
       "DomainVerificationService",
-      "ESIGN_PRODUCT_ROLE_KEYS",
-      "ESIGN_ROLE_DISPLAY",
-      "ESIGN_ROLE_KEYS",
-      "ESIGN_ROLE_PERMISSIONS",
-      "ESIGN_SCOPE",
-      "ESIGN_SCOPE_PREFIX",
-      "ESIGN_SENDER_SCOPE_KEY",
       "EVENT_TYPES",
-      "EsignSenderBoundary",
-      "EsignSenderConsumerGuard",
       "FEDERATED_IDPS",
-      "GEOIP_RECHECK_MS",
-      "GEO_IP_PORT",
-      "GooglePlayIntegrityDecoder",
-      "HOSTING_ASN_KEYWORDS",
       "IDENTITY_DEPENDENCY_CODES",
-      "IDENTITY_RETIREMENT_PORT",
       "INVITE_STATUSES",
       "IdentityAuditRepository",
       "IdentityAuditService",
@@ -1466,100 +1440,41 @@
       "InvitationLifecycleService",
       "LINK_OTP_MAX_ATTEMPTS",
       "LINK_OTP_TTL_MS",
-      "LogSmsAdapter",
-      "MINT_DENYING_STATUSES",
       "ManagementEdgeRepository",
-      "MaxmindGeoIpAdapter",
-      "NATIVE_INTEGRITY_CHECK",
       "NodeDnsAdapter",
-      "NotConfiguredIdentityRetirement",
-      "ORGANIZATION_BILLING_REGIONS",
-      "ORGANIZATION_COUNTRY_NOT_SUPPORTED",
-      "ORGANIZATION_DETAILS_INVALID",
-      "ORGANIZATION_PROFILE_INCOMPLETE",
-      "ORG_ADMIN_SCOPE_KEYS",
       "ORG_ENTRY_PATH",
-      "ORG_ROLE_KEYS",
-      "ORG_SESSION_DOCUMENT_TEMPLATE_SCOPE_KEYS",
-      "ORG_SESSION_INTEGRATIONS_SCOPE_KEYS",
       "ORG_TEMPLATES_ENTRY_PATH",
       "OrganizationRegionService",
       "PENDING_LINK_TTL_MS",
-      "PERSONAL_ABANDONED_PURGE_DAYS",
-      "PERSONAL_ABANDONED_STATUSES",
-      "PERSONAL_ALLOWED_COUNTRIES",
-      "PERSONAL_INVITE_TTL_MS",
-      "PERSONAL_OTP_DIGITS",
-      "PERSONAL_OTP_MAX_ATTEMPTS",
-      "PERSONAL_OTP_MAX_SENDS_PER_DAY",
-      "PERSONAL_OTP_RESEND_GAP_MS",
-      "PERSONAL_OTP_TTL_MS",
-      "PERSONAL_PROVISIONING_STALE_MS",
-      "PERSONAL_REFUSED_RETENTION_DAYS",
-      "PERSONAL_RISK_DECISIONS",
-      "PERSONAL_SIGNUP_MODES",
-      "PERSONAL_SIGNUP_TTL_MS",
-      "PERSONAL_TENANT_CAPABILITIES",
-      "PERSONAL_UNBOUND_LAPSE_DAYS",
-      "PLATFORM_ROLE_KEYS",
-      "PLATFORM_SCOPE_PREFIX",
       "PRIVACY_OUTCOME_TEXT_MAX",
       "PRIVACY_PROOF_TTL_MS",
       "PRODUCT_KEYS",
       "PersonalRiskService",
       "PersonalSignupRepository",
-      "PlayIntegrityCheck",
       "PrismaService",
       "PrivacyRequestService",
       "PrivacySubjectService",
       "ProductAvailabilityService",
-      "RETIRED_ROLE_KEYS",
-      "ROBOT_CHECK_PORT",
       "RedisScopeCache",
       "RoleBundleValidator",
       "RoleRepository",
       "RoleService",
-      "SCOPE_KEY_FORMAT",
       "SEAT_LIMIT_PORT",
       "SEAT_LIMIT_REACHED_REASON",
-      "SEED_ROLE_KEYS",
-      "SEED_SCOPE_KEYS",
       "SEE_ALL_ROLE_KEYS",
       "SEND_LOCATION_YOUNG_ACCOUNT_DAYS",
-      "SIGNUP_PHONE_VERIFY_ENV",
       "SIGNUP_PROVISIONING_STALE_MS",
-      "SIGNUP_SMS_SENDER",
-      "SIGN_CUSTOM_ROLES_PER_TENANT_MAX",
-      "SIGN_CUSTOM_ROLE_COMPOSABLE_SCOPES",
-      "SIGN_CUSTOM_ROLE_DESCRIPTION_MAX",
-      "SIGN_CUSTOM_ROLE_NAME_MAX",
       "SIGN_NATIVE_SESSION_CONSUMER",
-      "SIGN_ORGANIZATION_ROLE_DISPLAY",
-      "SIGN_ORGANIZATION_ROLE_KEYS",
-      "SIGN_PLAY_INTEGRITY_DEFAULT_MAX_AGE_SECONDS",
-      "SIGN_PLAY_INTEGRITY_DEFAULT_PACKAGE",
-      "SIGN_PLAY_INTEGRITY_FUTURE_SKEW_MS",
       "SIGN_SEAT_ROLE_KEYS",
-      "SIGN_SESSION_DOCUMENT_TEMPLATE_SCOPE_KEYS",
-      "SMS_AWS_COUNTRIES_ENV",
-      "SMS_VERIFICATION_PORT",
       "SeatLimitReachedError",
       "SignCustomRoleService",
       "SignupRequestRepository",
       "StubAuditFinancialsGateAdapter",
       "StubDnsAdapter",
       "StubTenantCognitoAdapter",
-      "TENANT_ACTIVATING_OWNER_ROLE_KEYS",
-      "TENANT_ASSIGNABLE_ROLE_KEYS",
       "TENANT_COGNITO_PORT",
-      "TENANT_KINDS",
-      "TENANT_LAST_OWNER_DB_MARKER",
-      "TENANT_OWNER_ROLE_KEY",
       "TENANT_RISK_STATES",
       "TENANT_SCOPED_EVENT_TYPES",
-      "TENANT_STATUSES",
-      "TENANT_TRANSITIONS",
-      "TURNSTILE_SITEVERIFY_URL",
       "TeamRepository",
       "TenantCognitoAdapter",
       "TenantEntitlementReader",
@@ -1568,112 +1483,47 @@
       "TenantSubdomainService",
       "TenantUserLifecycleService",
       "TenantWriteFreezeInterceptor",
-      "TestModeRobotCheck",
-      "TurnstileRobotCheckAdapter",
-      "US_ONLY",
-      "US_STATE_CODES",
-      "UnconfiguredNativeIntegrityCheck",
       "assertSeatAvailableTx",
-      "authorityStatement",
-      "awsSmsServes",
       "bumpPrincipalVersion",
       "bumpPrincipalsWithRoleVersion",
-      "canonicalEmailForDuplicates",
-      "certificateDigestHex",
-      "checkCustomRoleScopes",
-      "checkPersonalOtp",
-      "cognitoCreateUserAttributes",
-      "composableScopesOf",
-      "consumerAllowedForTenantKind",
       "countSignSeatsTx",
-      "decisionForPoints",
       "decodeCursor",
-      "decryptPrivacyEmail",
       "dependencyEvidence",
-      "deriveAllowedDomainOrThrow",
-      "deriveSlugOrThrow",
       "domainUnavailableError",
       "encodeCursor",
       "ensureBaselineVersion",
-      "evaluateEsignSenderAuthorization",
       "evaluatePersonalSend",
-      "evaluatePlayIntegrityPayload",
-      "extractEmailDomain",
-      "extractTenantSlugFromHost",
-      "filterScopesForConsumer",
       "generateDomainVerificationToken",
       "generatePersonalInviteCode",
-      "generatePersonalOtp",
       "geoEvidenceFromJson",
-      "geoEvidenceOf",
       "hashLinkHandle",
       "hashPersonalInviteCode",
-      "hashPersonalOtp",
       "holdsSignSendAccess",
-      "identityRetirementFromEnv",
       "idpAllowedForTenantKind",
       "initialRiskState",
-      "isComposableSignScope",
       "isDomainVerificationStatus",
-      "isEsignRoleKey",
       "isHolderIndexViolation",
       "isInviteStatus",
-      "isLegalTransition",
-      "isPersonalOrDisposableDomain",
-      "isPlausibleEmail",
       "isRetiredEmailTombstone",
-      "isTenantKind",
-      "isTenantLastOwnerViolation",
-      "isTenantStatus",
-      "linkedProviderCount",
-      "lockedProfileIneligibility",
-      "looksRandom",
-      "mayResendPersonalOtp",
-      "mmdbVersion",
-      "nativeIntegrityCheckFromEnv",
-      "nativeSignupCanonicalRequest",
-      "nativeSignupRequestHash",
-      "normalizeCertificateHex",
       "normalizeClaimDomain",
-      "normalizeCustomRoleText",
-      "normalizeE164",
-      "normalizeEmail",
       "normalizeIdp",
-      "normalizeInPhone",
-      "normalizePrivacyEmail",
-      "normalizeSlug",
-      "normalizeUsPhone",
-      "organizationProfileIneligibility",
-      "parseServiceAccount",
-      "personalPilotCap",
-      "personalRiskConfig",
-      "personalSignupMode",
-      "phoneRegion",
-      "privacyEmailHash",
-      "privacyEmailKeyAvailable",
-      "ratePersonalSignup",
-      "requiredCapabilityForConsumer",
       "restrictionInForce",
-      "rethrowTenantLastOwner",
       "retiredEmailTombstone",
-      "robotCheckAdapterFromEnv",
-      "safeGeoLookup",
-      "scopesActorLacks",
       "seatGuardOf",
       "seatLimitReachedError",
       "sendLocation",
       "signEntryActivated",
       "signEntryUrl",
-      "signupPhoneStep",
-      "signupPhoneVerifyEnabled",
-      "smsAwsCountries",
-      "smsVerificationAdapterFromEnv",
       "stepUpOutstanding",
-      "subdomainError",
-      "unknownGeoEvidence",
-      "usProfileIneligibility",
-      "validateOrganizationDetails",
-      "validateUsOrganizationDetails"
+      "subdomainError"
+    ],
+    "@aramo/identity-contracts": [
+      "MINT_DENYING_STATUSES",
+      "SYSTEM_SERVICE_ACCOUNT_ID",
+      "TENANT_STATUSES",
+      "TENANT_TRANSITIONS",
+      "isLegalTransition",
+      "isTenantStatus"
     ],
     "@aramo/import": [
       "CANONICAL_REQUISITION_IMPORT_KEYS",
@@ -5754,6 +5604,7 @@
         "status": "excluded"
       },
       { "project": "identity", "status": "production" },
+      { "project": "identity-contracts", "status": "production" },
       { "project": "import", "status": "production" },
       { "project": "ingestion", "status": "production" },
       { "project": "integration", "status": "production" },
@@ -6878,6 +6729,7 @@
         "status": "excluded"
       },
       { "project": "identity", "status": "production" },
+      { "project": "identity-contracts", "status": "production" },
       { "project": "import", "status": "production" },
       { "project": "integration", "status": "production" },
       { "project": "org-service", "status": "production" },
@@ -9350,6 +9202,7 @@
         "status": "excluded"
       },
       { "project": "identity", "status": "production" },
+      { "project": "identity-contracts", "status": "production" },
       {
         "excludedBy": "src/tests/**/*",
         "from": "libs/import/src/tests/no-llm-boundary.spec.ts",
@@ -12352,6 +12205,7 @@
         "status": "excluded"
       },
       { "project": "identity", "status": "production" },
+      { "project": "identity-contracts", "status": "production" },
       { "project": "import", "status": "production" },
       { "project": "integration", "status": "production" },
       { "project": "intelligence-integration", "status": "production" },
@@ -13874,12 +13728,6 @@
       },
       {
         "excludedBy": "src/tests/**/*",
-        "from": "apps/ats-service/src/tests/ccp-a1-platform-governance-authorization.spec.ts",
-        "project": "ats-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
         "from": "apps/ats-service/src/tests/general-talent-contact-draft.service.spec.ts",
         "project": "ats-service",
         "status": "excluded"
@@ -14017,12 +13865,6 @@
         "project": "auth-service",
         "status": "excluded"
       },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/auth-service/src/tests/session-scope-parity.spec.ts",
-        "project": "auth-service",
-        "status": "excluded"
-      },
       { "project": "auth-service", "status": "production" },
       {
         "excludedBy": "src/tests/**/*",
@@ -14040,12 +13882,6 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/documents-service/src/tests/a3-9-no-direct-identity-reads.guard.spec.ts",
-        "project": "documents-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/documents-service/src/tests/ccp-a1-platform-governance-authorization.spec.ts",
         "project": "documents-service",
         "status": "excluded"
       },
@@ -14093,6 +13929,537 @@
         "status": "excluded"
       },
       { "project": "org-service", "status": "production" },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/platform-admin/src/tests/ccp-a1-platform-role-authorization.spec.ts",
+        "project": "platform-admin",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/platform-admin/src/tests/dashboard.integration.spec.ts",
+        "project": "platform-admin",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/platform-admin/src/tests/legal-change-notice.integration.spec.ts",
+        "project": "platform-admin",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/platform-admin/src/tests/m-a7-privacy-requests-operator.spec.ts",
+        "project": "platform-admin",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/platform-admin/src/tests/personal-signup-attempt-purge-sweeper.spec.ts",
+        "project": "platform-admin",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/platform-admin/src/tests/personal-signup-native.spec.ts",
+        "project": "platform-admin",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/platform-admin/src/tests/personal-signup.integration.spec.ts",
+        "project": "platform-admin",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/platform-admin/src/tests/phone-at-signup-1.spec.ts",
+        "project": "platform-admin",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/platform-admin/src/tests/platform-me.integration.spec.ts",
+        "project": "platform-admin",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/platform-admin/src/tests/platform-sign.controller.spec.ts",
+        "project": "platform-admin",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/platform-admin/src/tests/platform.controller.spec.ts",
+        "project": "platform-admin",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/platform-admin/src/tests/platform.integration.spec.ts",
+        "project": "platform-admin",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/platform-admin/src/tests/priv-admin-1-privacy-requests-operator.spec.ts",
+        "project": "platform-admin",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/platform-admin/src/tests/sign-seat-limit-console-invite.spec.ts",
+        "project": "platform-admin",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/platform-admin/src/tests/sign-signup.integration.spec.ts",
+        "project": "platform-admin",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/platform-admin/src/tests/tenant-lifecycle.integration.spec.ts",
+        "project": "platform-admin",
+        "status": "excluded"
+      },
+      { "project": "platform-admin", "status": "production" },
+      { "project": "portal", "status": "production" },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/a4-legacy-render-archive.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/billing.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/ccp-c1-billing-commands.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/ccp-c7-self-service.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/india-billing-razorpay-webhook.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/india-billing-routing.controller.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/launch-lifecycle.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/m-a12-store-billing.controller.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/m-a8-personal-deletion.integration.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/organization-billing-profile.adapter.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/personal-free.integration.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/personal-legal-status.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/priv-admin-1-sign-privacy.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/sign-account.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/sign-billing-terms.controller.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/sign-business-per-seat.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/sign-personal-paid-billing.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/sign-privacy-flag-off.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/sign-privacy-requests.integration.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/sign-renewal-notice.worker.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/sign-whatsapp-plan.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/sms-consent-1.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/storage-quota.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      { "project": "sign-service", "status": "production" },
+      { "project": "visibility", "status": "production" }
+    ],
+    "@aramo/identity-contracts": [
+      {
+        "from": "pact/provider/src/verify-platform-admin.ts",
+        "project": "aramo-pact-provider",
+        "status": "unscoped"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/ats-service/src/tests/ccp-a1-platform-governance-authorization.spec.ts",
+        "project": "ats-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/ats-service/src/tests/tenant-write-freeze.interceptor.spec.ts",
+        "project": "ats-service",
+        "status": "excluded"
+      },
+      { "project": "ats-service", "status": "production" },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/auth-service/src/tests/host-auth-profile.slug-null-agreement.spec.ts",
+        "project": "auth-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/auth-service/src/tests/session-scope-parity.spec.ts",
+        "project": "auth-service",
+        "status": "excluded"
+      },
+      { "project": "auth-service", "status": "production" },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/documents-service/src/tests/ccp-a1-platform-governance-authorization.spec.ts",
+        "project": "documents-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/identity/src/tests/app-attest.spec.ts",
+        "project": "identity",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/identity/src/tests/ccp-a1-commercial-role-catalog.spec.ts",
+        "project": "identity",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/identity/src/tests/ccp-a9-platform-last-owner.spec.ts",
+        "project": "identity",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/identity/src/tests/commercial-scope-seed.spec.ts",
+        "project": "identity",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/identity/src/tests/d5-non-invertibility.spec.ts",
+        "project": "identity",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/identity/src/tests/domain-verification-delegation.spec.ts",
+        "project": "identity",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/identity/src/tests/f-p4-1-sign-scope-inspector.spec.ts",
+        "project": "identity",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/identity/src/tests/ic3-pr8-esign-sender-boundary.integration.spec.ts",
+        "project": "identity",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/identity/src/tests/ic4-pr9-personal-tenant.integration.spec.ts",
+        "project": "identity",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/identity/src/tests/identity.integration.spec.ts",
+        "project": "identity",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/identity/src/tests/identity.service.spec.ts",
+        "project": "identity",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/identity/src/tests/m-a8-identity-dependency-inspector.spec.ts",
+        "project": "identity",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/identity/src/tests/native-integrity.spec.ts",
+        "project": "identity",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/identity/src/tests/org-integrations-scope.spec.ts",
+        "project": "identity",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/identity/src/tests/org-ux-1-template-author-grants-migration.integration.spec.ts",
+        "project": "identity",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/identity/src/tests/personal-free.integration.spec.ts",
+        "project": "identity",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/identity/src/tests/personal-free.spec.ts",
+        "project": "identity",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/identity/src/tests/personal-step-up-code.spec.ts",
+        "project": "identity",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/identity/src/tests/phone-at-signup-1.spec.ts",
+        "project": "identity",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/identity/src/tests/pipeline-re-add-role-matrix.spec.ts",
+        "project": "identity",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/identity/src/tests/pipeline-resume-select-role-matrix.spec.ts",
+        "project": "identity",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/identity/src/tests/portal-role-scope-parity.spec.ts",
+        "project": "identity",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/identity/src/tests/px3-esign-sender-authz.integration.spec.ts",
+        "project": "identity",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/identity/src/tests/role-catalog.spec.ts",
+        "project": "identity",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/identity/src/tests/roles1-owner-grant-rule.spec.ts",
+        "project": "identity",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/identity/src/tests/roles1-role-model-migration.integration.spec.ts",
+        "project": "identity",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/identity/src/tests/roles1-role-model.spec.ts",
+        "project": "identity",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/identity/src/tests/saved-list-seed.spec.ts",
+        "project": "identity",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/identity/src/tests/scope-catalog-parity.spec.ts",
+        "project": "identity",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/identity/src/tests/screening-role-matrix.spec.ts",
+        "project": "identity",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/identity/src/tests/search-pr1-seed.spec.ts",
+        "project": "identity",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/identity/src/tests/seed.spec.ts",
+        "project": "identity",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/identity/src/tests/settings-d1-import-export-seed.spec.ts",
+        "project": "identity",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/identity/src/tests/settings-d2-audit-read-seed.spec.ts",
+        "project": "identity",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/identity/src/tests/settings-d3-profile-scope-seed.spec.ts",
+        "project": "identity",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/identity/src/tests/settings-d4-sites-scope-seed.spec.ts",
+        "project": "identity",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/identity/src/tests/sign-custom-role.integration.spec.ts",
+        "project": "identity",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/identity/src/tests/sign-seat-limit.spec.ts",
+        "project": "identity",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/identity/src/tests/tasks-seed.spec.ts",
+        "project": "identity",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/identity/src/tests/tenant-lifecycle.spec.ts",
+        "project": "identity",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/identity/src/tests/tenant-user-lifecycle.service.spec.ts",
+        "project": "identity",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/identity/src/tests/tenant.service.spec.ts",
+        "project": "identity",
+        "status": "excluded"
+      },
+      { "project": "identity", "status": "production" },
+      { "from": "libs/identity/prisma/seed.ts", "project": "identity", "status": "unscoped" },
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/platform-admin/src/tests/ccp-a1-platform-role-authorization.spec.ts",
@@ -14257,31 +14624,7 @@
       },
       {
         "excludedBy": "src/tests/**/*",
-        "from": "apps/platform-admin/src/tests/dashboard.integration.spec.ts",
-        "project": "platform-admin",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
         "from": "apps/platform-admin/src/tests/india-billing-regions-authorization.spec.ts",
-        "project": "platform-admin",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/platform-admin/src/tests/legal-change-notice.integration.spec.ts",
-        "project": "platform-admin",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/platform-admin/src/tests/m-a7-privacy-requests-operator.spec.ts",
-        "project": "platform-admin",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/platform-admin/src/tests/personal-signup-attempt-purge-sweeper.spec.ts",
         "project": "platform-admin",
         "status": "excluded"
       },
@@ -14303,62 +14646,7 @@
         "project": "platform-admin",
         "status": "excluded"
       },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/platform-admin/src/tests/platform-me.integration.spec.ts",
-        "project": "platform-admin",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/platform-admin/src/tests/platform-sign.controller.spec.ts",
-        "project": "platform-admin",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/platform-admin/src/tests/platform.controller.spec.ts",
-        "project": "platform-admin",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/platform-admin/src/tests/platform.integration.spec.ts",
-        "project": "platform-admin",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/platform-admin/src/tests/priv-admin-1-privacy-requests-operator.spec.ts",
-        "project": "platform-admin",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/platform-admin/src/tests/sign-seat-limit-console-invite.spec.ts",
-        "project": "platform-admin",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/platform-admin/src/tests/sign-signup.integration.spec.ts",
-        "project": "platform-admin",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/platform-admin/src/tests/tenant-lifecycle.integration.spec.ts",
-        "project": "platform-admin",
-        "status": "excluded"
-      },
       { "project": "platform-admin", "status": "production" },
-      { "project": "portal", "status": "production" },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/a4-legacy-render-archive.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/apple-go-live-r8-revoke.spec.ts",
@@ -14367,49 +14655,7 @@
       },
       {
         "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/billing.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/ccp-c1-billing-commands.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/ccp-c7-self-service.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/esign-sender.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/india-billing-razorpay-webhook.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/india-billing-routing.controller.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/launch-lifecycle.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/m-a12-store-billing.controller.spec.ts",
         "project": "sign-service",
         "status": "excluded"
       },
@@ -14433,12 +14679,6 @@
       },
       {
         "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/organization-billing-profile.adapter.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/personal-free.integration.spec.ts",
         "project": "sign-service",
         "status": "excluded"
@@ -14446,18 +14686,6 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/personal-free.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/personal-legal-status.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/priv-admin-1-sign-privacy.spec.ts",
         "project": "sign-service",
         "status": "excluded"
       },
@@ -14481,25 +14709,7 @@
       },
       {
         "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/sign-account.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/sign-api.integration.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/sign-billing-terms.controller.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/sign-business-per-seat.spec.ts",
         "project": "sign-service",
         "status": "excluded"
       },
@@ -14565,12 +14775,6 @@
       },
       {
         "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/sign-personal-paid-billing.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/sign-privacy-flag-off.spec.ts",
         "project": "sign-service",
         "status": "excluded"
@@ -14589,19 +14793,7 @@
       },
       {
         "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/sign-renewal-notice.worker.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/sign-webhooks.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/sign-whatsapp-plan.spec.ts",
         "project": "sign-service",
         "status": "excluded"
       },
@@ -14611,14 +14803,7 @@
         "project": "sign-service",
         "status": "excluded"
       },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/storage-quota.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      { "project": "sign-service", "status": "production" },
-      { "project": "visibility", "status": "production" }
+      { "project": "sign-service", "status": "production" }
     ],
     "@aramo/import": [
       {
@@ -19044,7 +19229,8 @@
     "@aramo/tenant-address": [
       { "project": "aramo-platform-web", "status": "production" },
       { "project": "aramo-sign-web", "status": "production" },
-      { "project": "identity", "status": "production" }
+      { "project": "identity", "status": "production" },
+      { "project": "identity-contracts", "status": "production" }
     ],
     "@aramo/tenant-reset": [
       {
@@ -19442,6 +19628,13 @@
       "name": "identity",
       "root": "libs/identity",
       "sourceRoot": "libs/identity/src",
+      "tags": ["scope:shared"],
+      "targets": ["build", "lint", "test"]
+    },
+    {
+      "name": "identity-contracts",
+      "root": "libs/identity-contracts",
+      "sourceRoot": "libs/identity-contracts/src",
       "tags": ["scope:shared"],
       "targets": ["build", "lint", "test"]
     },

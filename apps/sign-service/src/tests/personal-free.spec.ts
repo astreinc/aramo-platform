@@ -1,6 +1,6 @@
 import { PDFDocument, PDFName, PDFString, StandardFonts } from 'pdf-lib';
 import { describe, expect, it, vi } from 'vitest';
-import type { TenantDto } from '@aramo/identity';
+import type { TenantDto } from '@aramo/identity-contracts';
 import { weighReport, DEFAULT_ABUSE_REPORT_CONFIG } from '@aramo/sign';
 
 import { AramoSignAllowanceGate } from '../app/aramo-sign-allowance.gate.js';

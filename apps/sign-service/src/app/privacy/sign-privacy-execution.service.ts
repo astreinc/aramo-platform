@@ -1,22 +1,24 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import {
-  IDENTITY_RETIREMENT_PORT,
   IdentityDependencyInspector,
-  PRIVACY_EXECUTION_MAX_ATTEMPTS,
   PersonalRiskService,
   PrivacyRequestService,
   PrivacySubjectService,
   TenantService,
   dependencyEvidence,
   isRetiredEmailTombstone,
-  privacyDeletionExecutionEnabled,
   type IdentityDependencyReport,
-  type IdentityRetirementOutcome,
-  type IdentityRetirementPort,
   type PrivacyActor,
   type PrivacyRequestRecord,
   type PrivacySubjectContext,
 } from '@aramo/identity';
+import {
+  IDENTITY_RETIREMENT_PORT,
+  PRIVACY_EXECUTION_MAX_ATTEMPTS,
+  privacyDeletionExecutionEnabled,
+  type IdentityRetirementOutcome,
+  type IdentityRetirementPort,
+} from '@aramo/identity-contracts';
 import {
   DOCUMENT_STORAGE_PORT,
   EsignSenderRepository,

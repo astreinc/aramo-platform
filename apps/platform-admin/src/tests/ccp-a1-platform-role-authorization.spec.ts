@@ -24,13 +24,12 @@ import {
   DomainClaimService,
   IdentityAuditRepository,
   IdentityRepository,
-  PLATFORM_ROLE_KEYS,
   PersonalRiskService,
   PersonalSignupRepository,
   TenantRepository,
   TenantService,
-  filterScopesForConsumer,
 } from '@aramo/identity';
+import { PLATFORM_ROLE_KEYS, filterScopesForConsumer } from '@aramo/identity-contracts';
 import { AbuseReportService } from '@aramo/sign';
 import { SubscriptionLifecycleService } from '@aramo/subscription';
 

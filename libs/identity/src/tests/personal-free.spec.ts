@@ -3,41 +3,41 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
-
-import { canonicalEmailForDuplicates, classifyEmailDomain, isPersonalOrDisposableDomain } from '../lib/util/email-domain.js';
 import {
+  canonicalEmailForDuplicates,
+  classifyEmailDomain,
+  isPersonalOrDisposableDomain,
   PERSONAL_ALLOWED_COUNTRIES,
   normalizeE164,
   personalPilotCap,
   personalSignupMode,
   phoneRegion,
-} from '../lib/util/personal-eligibility.js';
-import {
   DEFAULT_PERSONAL_RISK_CONFIG,
   decisionForPoints,
   looksRandom,
   personalRiskConfig,
   ratePersonalSignup,
   type PersonalSignupSignalsInput,
-} from '../lib/personal/personal-risk-rating.js';
-import {
   PERSONAL_OTP_MAX_ATTEMPTS,
   PERSONAL_OTP_TTL_MS,
   checkPersonalOtp,
   generatePersonalOtp,
   hashPersonalOtp,
   mayResendPersonalOtp,
-} from '../lib/personal/personal-otp.js';
-import { evaluatePersonalSend, restrictionInForce, type TenantRiskStateView } from '../lib/personal/personal-risk.service.js';
-import { generatePersonalInviteCode, hashPersonalInviteCode, initialRiskState } from '../lib/personal/personal-signup.repository.js';
-import { DisabledSmsAdapter, LogSmsAdapter, smsVerificationAdapterFromEnv } from '../lib/personal/sms-verification.port.js';
-import {
+  DisabledSmsAdapter,
+  LogSmsAdapter,
+  smsVerificationAdapterFromEnv,
   DisabledRobotCheck,
   TestModeRobotCheck,
   TurnstileRobotCheckAdapter,
   robotCheckAdapterFromEnv,
-} from '../lib/personal/robot-check.port.js';
-import { MaxmindGeoIpAdapter, safeGeoLookup, type GeoIpPort } from '../lib/personal/geo-ip.port.js';
+  MaxmindGeoIpAdapter,
+  safeGeoLookup,
+  type GeoIpPort,
+} from '@aramo/identity-contracts';
+
+import { generatePersonalInviteCode, hashPersonalInviteCode, initialRiskState } from '../lib/personal/personal-signup.repository.js';
+import { evaluatePersonalSend, restrictionInForce, type TenantRiskStateView } from '../lib/personal/personal-risk.service.js';
 import { PersonalRiskService } from '../lib/personal/personal-risk.service.js';
 
 // Aramo-Sign-Personal-Free-Launch-Directive-v1_1 (LOCKED) — unit coverage of the
