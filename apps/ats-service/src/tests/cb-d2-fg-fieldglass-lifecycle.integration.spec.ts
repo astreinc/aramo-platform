@@ -27,7 +27,6 @@ import { LifecyclePollProducer } from '../requisition-integration/lifecycle-poll
 
 import { ensureWriteFreezeTenant } from './write-freeze-tenant.js';
 import { placementCapacityMigrations } from './support/placement-capacity-migrations.js';
-
 import { withAtsInProcessOrgDirectory } from './support/in-process-org-directory.js';
 
 // CB-D2-FG (ADR-0030) — the SAP Fieldglass PULL/delta STATE-OBSERVATION lifecycle

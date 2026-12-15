@@ -28,7 +28,6 @@ import { applyPipelineSchema, seedLivePipelineEpisode } from './sw1-live-pipelin
 import { ConfigurableTestResolver } from './support/test-auth-harness.js';
 import { ensureWriteFreezeTenant } from './write-freeze-tenant.js';
 import { ensureAtsEntitlement } from './ats-entitlement.js';
-
 import { withAtsInProcessOrgDirectory } from './support/in-process-org-directory.js';
 
 // M4 PR-3 §4.7 — Companion negative-shape integration test for the new

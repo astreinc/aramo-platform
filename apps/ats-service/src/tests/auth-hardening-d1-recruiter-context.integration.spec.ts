@@ -50,7 +50,6 @@ import { AppModule } from '../app.module.js';
 //     same real resolver, never a bypass.
 
 import { placementCapacityMigrations } from './support/placement-capacity-migrations.js';
-
 import { withAtsInProcessOrgDirectory } from './support/in-process-org-directory.js';
 
 // §5 Auth-Hardening Directive 1 — Recruiter login verified (the foundational

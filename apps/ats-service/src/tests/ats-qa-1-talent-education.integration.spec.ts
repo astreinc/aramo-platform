@@ -20,7 +20,6 @@ import { EFFECTIVE_AUTHORIZATION_RESOLVER } from '@aramo/auth';
 import { AppModule } from '../app.module.js';
 
 import { ConfigurableTestResolver } from './support/test-auth-harness.js';
-
 import { withAtsInProcessOrgDirectory } from './support/in-process-org-directory.js';
 
 // ATS-QA-1 I-4 (L2, amendment A3) — education read through Talent 360 and recruiter

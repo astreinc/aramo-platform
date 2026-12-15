@@ -21,7 +21,6 @@ import { ZOOM_WEBHOOK_ROUTE, ZOOM_WEBHOOK_MAX_BODY_BYTES } from '../communicatio
 
 import { ConfigurableTestResolver } from './support/test-auth-harness.js';
 import { ensureWriteFreezeTenant } from './write-freeze-tenant.js';
-
 import { withAtsInProcessOrgDirectory } from './support/in-process-org-directory.js';
 
 // HF-AUTH-1 — compact tokens carry no scopes; guard resolves via this resolver.

@@ -17,7 +17,6 @@ import { AppModule } from '../app.module.js';
 
 import { seedLivePipelineEpisode } from './sw1-live-pipeline.fixture.js';
 import { ConfigurableTestResolver } from './support/test-auth-harness.js';
-
 import { withAtsInProcessOrgDirectory } from './support/in-process-org-directory.js';
 
 // SW-7 §22 — GET /v1/submittals/:id/workspace FULL-STACK HTTP regression. Boots the

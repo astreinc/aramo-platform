@@ -25,7 +25,6 @@ import { AppModule } from '../app.module.js';
 
 import { ConfigurableTestResolver } from './support/test-auth-harness.js';
 import { applyTalentRecordMigrations } from './talent-record-fixtures.js';
-
 import { withAtsInProcessOrgDirectory } from './support/in-process-org-directory.js';
 
 // Portal P1 PR-2a — Portal records + R10 negative-shape integration test

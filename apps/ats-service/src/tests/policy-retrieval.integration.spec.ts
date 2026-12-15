@@ -23,7 +23,6 @@ import { ConfigurableTestResolver } from './support/test-auth-harness.js';
 import { ensureWriteFreezeTenant } from './write-freeze-tenant.js';
 import { publishLifecyclePackage } from './publish-lifecycle-package.js';
 import { applyTalentRecordMigrations, seedTalentRecord } from './talent-record-fixtures.js';
-
 import { withAtsInProcessOrgDirectory } from './support/in-process-org-directory.js';
 
 // HF-AUTH-1 — compact tokens carry no scopes; guard resolves via this resolver.

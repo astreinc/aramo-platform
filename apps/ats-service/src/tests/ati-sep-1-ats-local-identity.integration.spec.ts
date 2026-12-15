@@ -31,7 +31,6 @@ import { PromotionService } from '../talent-identity/promotion.service.js';
 import { SourcingService } from '../talent-identity/sourcing.service.js';
 
 import { ConfigurableTestResolver } from './support/test-auth-harness.js';
-
 import { withAtsInProcessOrgDirectory } from './support/in-process-org-directory.js';
 
 // ATI-SEP-1 T10 WP2 (Addenda A2 F-1 / A3) — ATS-local identity, end-to-end on

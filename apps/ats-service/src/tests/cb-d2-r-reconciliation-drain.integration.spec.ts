@@ -27,7 +27,6 @@ import { RequisitionIdentityEstablishmentService } from '../requisition-integrat
 
 import { ensureWriteFreezeTenant } from './write-freeze-tenant.js';
 import { placementCapacityMigrations } from './support/placement-capacity-migrations.js';
-
 import { withAtsInProcessOrgDirectory } from './support/in-process-org-directory.js';
 
 // CB-D2-R (ADR-0030) — the reconciliation-DRAINING worker, end-to-end against real

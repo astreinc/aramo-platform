@@ -13,8 +13,8 @@ import {
   PrismaService,
   type PublishPolicyVersionInput,
 } from '@aramo/policy-store';
-
 import type { OrgIdentityDirectory } from '@aramo/org-connections';
+
 import { TenantPolicyCoverageRepository } from '../policy/tenant-policy-coverage.repository.js';
 
 // ADR-0024 PR-4a-2 — the startup coverage anti-join against real Postgres.

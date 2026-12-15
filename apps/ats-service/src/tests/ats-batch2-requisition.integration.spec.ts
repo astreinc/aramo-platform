@@ -30,7 +30,6 @@ import { publishLifecyclePackage } from './publish-lifecycle-package.js';
 import { placementCapacityMigrations } from './support/placement-capacity-migrations.js';
 import { establishOpenRequisition } from './support/establish-open-requisition.js';
 import { TEST_HOLD } from './helpers/hold-fixture.js';
-
 import { withAtsInProcessOrgDirectory } from './support/in-process-org-directory.js';
 
 // HF-AUTH-1 — compact tokens carry no scopes; guard resolves via this resolver.

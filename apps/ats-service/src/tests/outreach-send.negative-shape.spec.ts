@@ -30,7 +30,6 @@ import {
   seedTalentRecord,
 } from './talent-record-fixtures.js';
 import { ensureWriteFreezeTenant } from './write-freeze-tenant.js';
-
 import { withAtsInProcessOrgDirectory } from './support/in-process-org-directory.js';
 
 // M5 PR-6 §4.15 — negative-shape integration test for POST

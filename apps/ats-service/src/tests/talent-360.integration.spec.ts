@@ -20,7 +20,6 @@ import { AppModule } from '../app.module.js';
 
 import { establishOpenRequisition } from './support/establish-open-requisition.js';
 import { ConfigurableTestResolver } from './support/test-auth-harness.js';
-
 import { withAtsInProcessOrgDirectory } from './support/in-process-org-directory.js';
 
 // GET /v1/talent-360/:id — the person-centric recruiter workspace composition,

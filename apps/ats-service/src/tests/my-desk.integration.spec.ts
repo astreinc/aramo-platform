@@ -28,7 +28,6 @@ import { AppModule } from '../app.module.js';
 import { establishOpenRequisition } from './support/establish-open-requisition.js';
 import { ConfigurableTestResolver } from './support/test-auth-harness.js';
 import { publishRtrPolicy } from './helpers/rtr-readiness-harness.js';
-
 import { withAtsInProcessOrgDirectory } from './support/in-process-org-directory.js';
 
 // GET /v1/my-desk — recruiter command-center READ composition, proven against

@@ -20,7 +20,6 @@ import { AppModule } from '../app.module.js';
 
 import { establishOpenRequisition } from './support/establish-open-requisition.js';
 import { ConfigurableTestResolver } from './support/test-auth-harness.js';
-
 import { withAtsInProcessOrgDirectory } from './support/in-process-org-directory.js';
 
 // ATS-QA-1 D1/D2 — GET /v1/talent-360/:id surfaces the pipeline milestones

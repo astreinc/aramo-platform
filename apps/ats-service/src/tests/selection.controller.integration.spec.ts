@@ -30,7 +30,6 @@ import {
   applyTalentRecordMigrations,
   seedTalentRecord,
 } from './talent-record-fixtures.js';
-
 import { withAtsInProcessOrgDirectory } from './support/in-process-org-directory.js';
 
 // M5 PR-4 §4.11 — SelectionController integration spec.
