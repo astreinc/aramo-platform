@@ -39,7 +39,9 @@ import {
 } from '@aramo/identity';
 import { ARAMO_POSTGRES_TEST_IMAGE, applySignupTestSchema } from '@aramo/common';
 import {
+  InMemoryPersonalSignupRiskState,
   NATIVE_INTEGRITY_CHECK,
+  PERSONAL_SIGNUP_RISK_STATE,
   canonicalEmailForDuplicates,
   hashPersonalOtp,
   unknownGeoEvidence,
@@ -490,9 +492,24 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
     }
 
     // Every interaction starts from an empty organization floor (the identity rows the states
-    // seed); entitlements seeded in beforeAll persist.
+    // seed); entitlements seeded in beforeAll persist, and the verifier tenant's 'ats' + 'core'
+    // grants are restored here (the tenants/capabilities state narrows the tenant to core + sign).
     async function resetAllRows(c: Client): Promise<void> {
       await resetOrgAdminRows(c);
+      await grantBaselineCapabilities(c);
+    }
+
+    // PC-4 / PC-4b — the 'ats' (identity teams, @RequireCapability('ats')) and 'core'
+    // (every other organization controller, @RequireCapability('core')) capabilities so the
+    // verifier tenant traverses EntitlementGuard — the same rows verify-api.ts seeds.
+    async function grantBaselineCapabilities(c: Client): Promise<void> {
+      for (const capability of ['ats', 'core']) {
+        await c.query(
+          `INSERT INTO entitlement."TenantEntitlement" (tenant_id, capability, granted_source)
+           VALUES ($1::uuid, $2, 'PROVISIONING') ON CONFLICT DO NOTHING`,
+          [PACT_TENANT_ID, capability],
+        );
+      }
     }
 
     beforeAll(async () => {
@@ -507,16 +524,7 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
       for (const migrationPath of ORG_SERVICE_MIGRATIONS) {
         await setup.query(readFileSync(migrationPath, 'utf8'));
       }
-      // PC-4 / PC-4b — the 'ats' (identity teams, @RequireCapability('ats')) and 'core'
-      // (every other organization controller, @RequireCapability('core')) capabilities so the
-      // verifier tenant traverses EntitlementGuard — the same rows verify-api.ts seeds.
-      for (const capability of ['ats', 'core']) {
-        await setup.query(
-          `INSERT INTO entitlement."TenantEntitlement" (tenant_id, capability, granted_source)
-           VALUES ($1::uuid, $2, 'PROVISIONING') ON CONFLICT DO NOTHING`,
-          [PACT_TENANT_ID, capability],
-        );
-      }
+      await grantBaselineCapabilities(setup);
       await setup.end();
 
       const kp = await generateKeyPair(ALG);
@@ -747,6 +755,8 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
       // Documents-Service Amendment A1-3 — ats-org-branding + documents-org-branding
       // (GET /internal/org/tenants/branding, aramo-org-s2s-v2).
       // ===============================================================
+      // The organization is ACTIVE: platform-admin's tenant suspension (POST /internal/org/tenants/lifecycle)
+      // moves it ACTIVE → SUSPENDED; every other interaction of this state matches the status by pattern.
       'an organization with branding and an owner exists': async () => {
         await withClient(async (c) => {
           await resetAllRows(c);
@@ -756,7 +766,7 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
                 SET display_name = 'Astre', legal_name = 'Astre Consulting Services Inc.',
                     logo_url = 'https://cdn.astre.example/logo.png', address_line1 = '1 Main St',
                     address_line2 = NULL, city = 'Iselin', state_province = 'NJ', postal_code = '08830',
-                    country_code = 'US'
+                    country_code = 'US', status = 'ACTIVE'
               WHERE id = $1`,
             [PACT_TENANT_ID],
           );
@@ -854,7 +864,9 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
           await seedAtsWebTeamMembership(c, { id: DIR_TEAM_OWNER_MEMBER_ID, teamId: DIR_TEAM_ID, userId: DIR_OWNER_ID });
           await seedAtsWebTeamMembership(c, { id: DIR_TEAM_REPORT_MEMBER_ID, teamId: DIR_TEAM_ID, userId: DIR_REPORT_ID });
           await seedAtsWebManagementEdge(c, { id: DIR_EDGE_ID, managerUserId: DIR_OWNER_ID, reportUserId: DIR_REPORT_ID });
-          // PO ruling 2026-12-15 — tenants/capabilities (the Sign API token plan check): core + sign granted.
+          // PO ruling 2026-12-15 — tenants/capabilities (the Sign API token plan check): exactly core + sign
+          // granted (the baseline 'ats' grant is withdrawn here and restored by the next resetAllRows).
+          await c.query(`DELETE FROM entitlement."TenantEntitlement" WHERE tenant_id = $1::uuid AND capability = 'ats'`, [PACT_TENANT_ID]);
           await c.query(
             `INSERT INTO entitlement."TenantEntitlement" (tenant_id, capability, granted_source)
              VALUES ($1::uuid, 'core', 'PROVISIONING'), ($1::uuid, 'sign', 'PROVISIONING') ON CONFLICT DO NOTHING`,
@@ -1319,6 +1331,7 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
 // gated signup specs use — while the boot above keeps its curated organization footprint untouched.
 // Replaced ports (test doubles bound in this harness only): the native integrity verifier (PactNativeIntegrity;
 // production binds the Google / Apple decoders, libs/identity native-integrity.spec.ts asserts them), the
+// Personal risk state (Sign's, InMemoryPersonalSignupRiskState), the
 // signup store's sign-in link count (in-process — no auth-service here; auth-service's facts route is its own
 // contract, verify.ts), and the backends the boot above also replaces. Signup mode is `open` while it runs.
 // Provider states seed signup rows through PersonalSignupRepository (the production writer) and re-key them to
@@ -1446,6 +1459,11 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
         .useValue({ send: async () => ({ message_id: 'pact-mock-message-id' }) })
         .overrideProvider(NATIVE_INTEGRITY_CHECK)
         .useValue(nativeIntegrity)
+        // D-7(b) S4b (R-5) — the tenant's Personal risk state is Sign's (sign-service's /internal/sign/personal-risk/*
+        // in production); no sign-service here, so the signup store's port answers from the in-memory stand-in
+        // (as apps/org-service's personal-signup spec binds it).
+        .overrideProvider(PERSONAL_SIGNUP_RISK_STATE)
+        .useValue(new InMemoryPersonalSignupRiskState())
         .compile();
       app = module.createNestApplication();
       // Mirror apps/org-service/src/main.ts: cookieParser() before the ValidationPipe.

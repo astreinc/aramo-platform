@@ -12,8 +12,8 @@ import { AUTH_STORAGE_SIGN_IN_LINKS_MIGRATION, resolveIdentityMigrations } from 
 //   - the full identity set (resolveIdentityMigrations), statement by statement;
 //   - the hand-listed early entitlement DDL plus the CCP-A7 provenance migration, statement by statement;
 //   - the tenant_owner and tenant_admin roles (signup gives the owner tenant_owner, Business adds tenant_admin);
-//   - the metering + subscription migrations the legal-acceptance store and the plan-version projection read,
-//     each applied whole-file.
+//   - the metering + subscription migrations the legal-acceptance store (with the in-app acceptance origin) and
+//     the plan-version projection read, each applied whole-file.
 // Driver-free: the caller passes how to run one statement and one whole file.
 
 /** ROLES-1 — the role rows signup assigns (ids as seeded by the identity role catalog). */
@@ -36,6 +36,9 @@ const SUBSCRIPTION_MIGRATIONS: readonly string[] = [
   'libs/subscription/prisma/migrations/20261020130300_sign_naming_keys/migration.sql',
   // CCP-A5 — the plan-version content projection reads PlanAllowanceWindow (created here).
   'libs/subscription/prisma/migrations/20261023100000_sign_personal_free/migration.sql',
+  // The in-app legal acceptance origin: a signup completion from the Sign app records the acceptances' client
+  // origin (subscription.LegalAcceptanceOrigin, LegalAcceptanceService.record).
+  'libs/subscription/prisma/migrations/20261023120000_legal_acceptance_in_app/migration.sql',
   // CCP-A4 — the product dimension (the subscription Prisma client selects product_key).
   'libs/subscription/prisma/migrations/20261025140000_ccp_a4_product_dimension/migration.sql',
   // CCP-A5 — plan versions + the v1 backfill (the subscription Prisma client selects plan_version_id).
