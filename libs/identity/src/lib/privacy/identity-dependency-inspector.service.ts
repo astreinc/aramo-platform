@@ -151,16 +151,6 @@ export class IdentityDependencyInspector {
 
     // (e)
     const lookup = await this.pool.lookup({ cognito_sub, email });
-    const e_cognito: IdentityDependencyReport['e_cognito'] =
-      lookup.status !== 'ok'
-        ? { status: 'unverified', pool: lookup.status, subject_found: false, linked_providers: 0, other_users_same_email: 0 }
-        : {
-            status: lookup.linked_providers > 0 || lookup.other_users_same_email > 0 ? 'linked' : 'clear',
-            pool: 'ok',
-            subject_found: lookup.subject_found,
-            linked_providers: lookup.linked_providers,
-            other_users_same_email: lookup.other_users_same_email,
-          };
 
     // (f) — the ATS document check is skipped entirely in the Sign scope (F-P4-1); otherwise the
     // ATS answers it through its privacy read API (A3-5), never a read of its schema.
@@ -170,7 +160,6 @@ export class IdentityDependencyInspector {
       if (ats === undefined) throw new Error('identity_dependency_ats_legal_hold_reader_missing');
       document_artifacts = await ats.countOnLegalHold(tenant_id);
     }
-    const legal_hold = tenant.legal_hold || document_artifacts > 0;
 
     // (g)
     const g_preserved = { agreements_awaiting_user: 0, agreements_sent_open: 0, completed_agreements: 0, signed_signer_records: 0 };
@@ -192,28 +181,72 @@ export class IdentityDependencyInspector {
       );
     }
 
-    const dependencies: IdentityDependencyCode[] = [];
-    if (a_other_products.length > 0) dependencies.push(IDENTITY_DEPENDENCY_CODES.a);
-    if (b_other_memberships > 0) dependencies.push(IDENTITY_DEPENDENCY_CODES.b);
-    if (c_shared_identity_users > 0) dependencies.push(IDENTITY_DEPENDENCY_CODES.c);
-    if (d_platform_roles.length > 0) dependencies.push(IDENTITY_DEPENDENCY_CODES.d);
-    if (e_cognito.status !== 'clear') dependencies.push(IDENTITY_DEPENDENCY_CODES.e);
-
-    return {
-      dependencies,
-      legal_hold,
-      retire_identity: dependencies.length === 0 && !legal_hold,
-      may_close_tenant: a_other_products.length === 0,
+    return assembleIdentityDependencyReport({
       a_other_products,
       b_other_memberships,
       c_shared_identity_users,
       d_platform_roles,
-      e_cognito,
-      f_legal_hold: { tenant: tenant.legal_hold, document_artifacts },
-      g_preserved,
+      tenant_legal_hold: tenant.legal_hold,
       cognito_sub,
-    };
+      pool: lookup,
+      document_artifacts,
+      g_preserved,
+    });
   }
+}
+
+/** The parts of an inspection, wherever each is read (org-service, auth-service, the Cognito pool, Sign). */
+export interface IdentityDependencyParts {
+  a_other_products: string[];
+  b_other_memberships: number;
+  c_shared_identity_users: number;
+  d_platform_roles: string[];
+  tenant_legal_hold: boolean;
+  cognito_sub: string | null;
+  pool: IdentityPoolLookup;
+  document_artifacts: number;
+  g_preserved: IdentityDependencyReport['g_preserved'];
+}
+
+/**
+ * The ONE rule that turns the parts into the report (M-A8 §3.2). D-7(b) S3b: the inspector above and
+ * the callers that read the parts through contracts (sign-service execution, the platform preview:
+ * org-service's privacy-requests/dependencies for (a) (b) (c) (d) + tenant hold, their own Cognito
+ * pool lookup for (e), their own Sign counts for (g)) all assemble through it.
+ */
+export function assembleIdentityDependencyReport(p: IdentityDependencyParts): IdentityDependencyReport {
+  const lookup = p.pool;
+  const e_cognito: IdentityDependencyReport['e_cognito'] =
+    lookup.status !== 'ok'
+      ? { status: 'unverified', pool: lookup.status, subject_found: false, linked_providers: 0, other_users_same_email: 0 }
+      : {
+          status: lookup.linked_providers > 0 || lookup.other_users_same_email > 0 ? 'linked' : 'clear',
+          pool: 'ok',
+          subject_found: lookup.subject_found,
+          linked_providers: lookup.linked_providers,
+          other_users_same_email: lookup.other_users_same_email,
+        };
+  const legal_hold = p.tenant_legal_hold || p.document_artifacts > 0;
+  const dependencies: IdentityDependencyCode[] = [];
+  if (p.a_other_products.length > 0) dependencies.push(IDENTITY_DEPENDENCY_CODES.a);
+  if (p.b_other_memberships > 0) dependencies.push(IDENTITY_DEPENDENCY_CODES.b);
+  if (p.c_shared_identity_users > 0) dependencies.push(IDENTITY_DEPENDENCY_CODES.c);
+  if (p.d_platform_roles.length > 0) dependencies.push(IDENTITY_DEPENDENCY_CODES.d);
+  if (e_cognito.status !== 'clear') dependencies.push(IDENTITY_DEPENDENCY_CODES.e);
+  return {
+    dependencies,
+    legal_hold,
+    retire_identity: dependencies.length === 0 && !legal_hold,
+    may_close_tenant: p.a_other_products.length === 0,
+    a_other_products: p.a_other_products,
+    b_other_memberships: p.b_other_memberships,
+    c_shared_identity_users: p.c_shared_identity_users,
+    d_platform_roles: p.d_platform_roles,
+    e_cognito,
+    f_legal_hold: { tenant: p.tenant_legal_hold, document_artifacts: p.document_artifacts },
+    g_preserved: p.g_preserved,
+    cognito_sub: p.cognito_sub,
+  };
 }
 
 /** The report as counts and codes only (no subject, no email) — for request evidence. */

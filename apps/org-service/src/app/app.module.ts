@@ -16,6 +16,7 @@ import { OrgTenantBrandingModule } from './branding/org-tenant-branding.module.j
 import { OrgIdentityReadsModule } from './directory/org-identity-reads.module.js';
 import { OrgIdentityCommandsModule } from './commands/org-identity-commands.module.js';
 import { OrgSignInModule } from './sign-in/org-sign-in.module.js';
+import { OrgPrivacyModule } from './privacy/org-privacy.module.js';
 import { OrgMicrosoftModule } from './microsoft/microsoft.module.js';
 import { AtsAuditFinancialsGateClient } from './organization/ats-audit-financials-gate.client.js';
 import { PublicInvitationController } from './organization/public-invitation.controller.js';
@@ -65,6 +66,9 @@ import { SignSeatLimitAdapter } from './organization/sign-seat-limit.adapter.js'
     OrgIdentityCommandsModule,
     // D-7(b) (LOCKED) R-2 — the sign-in contracts (caller auth).
     OrgSignInModule,
+    // D-7(b) (LOCKED) D-8 + PO ruling H1 — the privacy-request contracts (callers sign, platform) and the
+    // account-retirement orchestration (auth-service removes the sign-in links).
+    OrgPrivacyModule,
   ],
   controllers: [PublicInvitationController],
   providers: [

@@ -486,6 +486,25 @@ export class PrivacyRequestService {
     };
   }
 
+  /** D-7(b) D-8 — an email proof by id (org-service creates a WEB request from a consumed proof). */
+  async findEmailProof(id: string): Promise<{ id: string; consumed_at: Date | null; request_id: string | null; product: string; request_type: string; email_hash: string; email_ciphertext: string } | null> {
+    return this.prisma.privacyRequestEmailProof.findUnique({
+      where: { id },
+      select: { id: true, consumed_at: true, request_id: true, product: true, request_type: true, email_hash: true, email_ciphertext: true },
+    });
+  }
+
+  /** D-7(b) H1 — whether `event_type` was recorded since the request last entered EXECUTING. */
+  async eventSinceExecuting(request_id: string, event_type: string): Promise<boolean> {
+    const entered = await this.prisma.privacyRequestEvent.findFirst({
+      where: { request_id, event_type: 'STATUS_CHANGED', to_status: 'EXECUTING' },
+      orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
+      select: { created_at: true },
+    });
+    if (entered === null) return false;
+    return (await this.prisma.privacyRequestEvent.count({ where: { request_id, event_type, created_at: { gte: entered.created_at } } })) > 0;
+  }
+
   async linkProof(proof_id: string, request_id: string): Promise<void> {
     await this.prisma.privacyRequestEmailProof.update({ where: { id: proof_id }, data: { request_id } });
   }

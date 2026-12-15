@@ -175,6 +175,24 @@ describe('the route caller lists', () => {
       '/internal/org/sign-in/idp-policy': ['auth'],
       '/internal/org/invitations/activate-accepted': ['auth'],
       '/internal/org/tenants/status/transition': ['auth'],
+      // D-7(b) D-8 + PO ruling H1 — the privacy-request contracts.
+      '/internal/org/privacy-requests/create': ['sign', 'platform'],
+      '/internal/org/privacy-requests/transition': ['sign', 'platform'],
+      '/internal/org/privacy-requests/event': ['sign', 'platform'],
+      '/internal/org/privacy-requests/assign': ['platform'],
+      '/internal/org/privacy-requests/find': ['sign', 'platform'],
+      '/internal/org/privacy-requests/list': ['sign', 'platform'],
+      '/internal/org/privacy-requests/events': ['platform'],
+      '/internal/org/privacy-requests/execution-attempts': ['sign', 'platform'],
+      '/internal/org/privacy-requests/contact': ['platform'],
+      '/internal/org/privacy-requests/availability': ['sign', 'platform'],
+      '/internal/org/privacy-requests/email-proofs/count': ['sign'],
+      '/internal/org/privacy-requests/email-proofs/issue': ['sign'],
+      '/internal/org/privacy-requests/email-proofs/consume': ['sign'],
+      '/internal/org/privacy-requests/subject': ['sign', 'platform'],
+      '/internal/org/privacy-requests/dependencies': ['sign', 'platform'],
+      '/internal/org/privacy-requests/close-tenant': ['sign'],
+      '/internal/org/privacy-requests/retire-account': ['sign'],
     });
     expect(orgS2sRouteCallers(ORG_MICROSOFT_CONNECTION_PATH)).toEqual(['sign']);
   });

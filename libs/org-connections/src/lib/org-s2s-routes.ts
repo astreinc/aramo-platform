@@ -38,6 +38,25 @@ import {
 import { ORG_MICROSOFT_CONNECTION_PATH, ORG_MICROSOFT_TOKEN_PATH } from './microsoft-contract.js';
 import { ORG_AUDIT_EVENTS_PATH, ORG_TENANT_STATUS_PATH, ORG_USER_DISPLAY_NAME_PATH } from './org-directory-contract.js';
 import type { OrgS2sCaller } from './org-s2s.js';
+import {
+  ORG_PRIVACY_ASSIGN_PATH,
+  ORG_PRIVACY_ATTEMPTS_PATH,
+  ORG_PRIVACY_AVAILABILITY_PATH,
+  ORG_PRIVACY_CLOSE_TENANT_PATH,
+  ORG_PRIVACY_CONTACT_PATH,
+  ORG_PRIVACY_CREATE_PATH,
+  ORG_PRIVACY_DEPENDENCIES_PATH,
+  ORG_PRIVACY_EVENT_PATH,
+  ORG_PRIVACY_EVENTS_PATH,
+  ORG_PRIVACY_FIND_PATH,
+  ORG_PRIVACY_LIST_PATH,
+  ORG_PRIVACY_PROOF_CONSUME_PATH,
+  ORG_PRIVACY_PROOF_COUNT_PATH,
+  ORG_PRIVACY_PROOF_ISSUE_PATH,
+  ORG_PRIVACY_RETIRE_ACCOUNT_PATH,
+  ORG_PRIVACY_SUBJECT_PATH,
+  ORG_PRIVACY_TRANSITION_PATH,
+} from './privacy-requests-contract.js';
 import { ORG_TENANT_BRANDING_PATH } from './tenant-branding-contract.js';
 
 // Aramo-Org-Microsoft-SharePoint-Phase-3-Amendment-A2-Close-Out-v1_0-LOCKED A2-1 — who may call each
@@ -73,6 +92,11 @@ import { ORG_TENANT_BRANDING_PATH } from './tenant-branding-contract.js';
 //                         ORG_TENANT_STATUS_TRANSITION_CALLER_POLICY_V1): auth (the compact-token minter's
 //                         principal directory and host context); audit-events: auth (session + link
 //                         events, allowlist version 2)
+//   D-7(b) D-8 / H1       privacy-requests (S3b): create, transition, event, find, list, execution-attempts,
+//                         availability, subject, dependencies: sign (Aramo Sign's privacy flows) + platform
+//                         (the privacy-team console); assign, events, contact: platform; email-proofs
+//                         (count / issue / consume), close-tenant, retire-account: sign (per-caller policy
+//                         ORG_PRIVACY_CALLER_POLICY_V1 in org-service)
 export const ORG_S2S_ROUTE_CALLERS: Readonly<Record<string, readonly OrgS2sCaller[]>> = {
   [ORG_MICROSOFT_TOKEN_PATH]: ['sign'],
   [ORG_MICROSOFT_CONNECTION_PATH]: ['sign'],
@@ -111,6 +135,23 @@ export const ORG_S2S_ROUTE_CALLERS: Readonly<Record<string, readonly OrgS2sCalle
   [ORG_SIGN_IN_IDP_POLICY_PATH]: ['auth'],
   [ORG_INVITATIONS_ACTIVATE_ACCEPTED_PATH]: ['auth'],
   [ORG_TENANT_STATUS_TRANSITION_PATH]: ['auth'],
+  [ORG_PRIVACY_CREATE_PATH]: ['sign', 'platform'],
+  [ORG_PRIVACY_TRANSITION_PATH]: ['sign', 'platform'],
+  [ORG_PRIVACY_EVENT_PATH]: ['sign', 'platform'],
+  [ORG_PRIVACY_ASSIGN_PATH]: ['platform'],
+  [ORG_PRIVACY_FIND_PATH]: ['sign', 'platform'],
+  [ORG_PRIVACY_LIST_PATH]: ['sign', 'platform'],
+  [ORG_PRIVACY_EVENTS_PATH]: ['platform'],
+  [ORG_PRIVACY_ATTEMPTS_PATH]: ['sign', 'platform'],
+  [ORG_PRIVACY_CONTACT_PATH]: ['platform'],
+  [ORG_PRIVACY_AVAILABILITY_PATH]: ['sign', 'platform'],
+  [ORG_PRIVACY_PROOF_COUNT_PATH]: ['sign'],
+  [ORG_PRIVACY_PROOF_ISSUE_PATH]: ['sign'],
+  [ORG_PRIVACY_PROOF_CONSUME_PATH]: ['sign'],
+  [ORG_PRIVACY_SUBJECT_PATH]: ['sign', 'platform'],
+  [ORG_PRIVACY_DEPENDENCIES_PATH]: ['sign', 'platform'],
+  [ORG_PRIVACY_CLOSE_TENANT_PATH]: ['sign'],
+  [ORG_PRIVACY_RETIRE_ACCOUNT_PATH]: ['sign'],
 };
 
 /** The callers a route takes (an unlisted path takes none). */

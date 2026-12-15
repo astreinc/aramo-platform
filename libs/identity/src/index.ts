@@ -314,7 +314,17 @@ export {
   type IdentityDependencyReport,
   type IdentityDependencyInspectOptions,
   type AtsDocumentLegalHoldReader,
+  assembleIdentityDependencyReport,
+  type IdentityDependencyParts,
 } from './lib/privacy/identity-dependency-inspector.service.js';
+// D-7(b) D-8 + PO ruling H1 — org-service's side of the privacy-request contracts.
+export {
+  OrgPrivacyService,
+  PRIVACY_SIGN_IN_LINKS,
+  orgPrivacyWire,
+  type OrgPrivacyCaller,
+  type PrivacySignInLinks,
+} from './lib/privacy/org-privacy.service.js';
 
 // Aramo Sign Feature-Parity Program Directive v1.0 (LOCKED) §1.21 — custom Sign roles.
 export {
@@ -352,6 +362,8 @@ export { withInProcessOrgIdentityDirectory } from './lib/org-directory/in-proces
 // in-process test binding of ORG_IDENTITY_COMMANDS (replaced by the S7 shared contract fake).
 export { OrgIdentityCommandsService } from './lib/org-commands/org-identity-commands.service.js';
 export { withInProcessOrgIdentityCommands } from './lib/org-commands/in-process-commands.testing.js';
+// D-7(b) D-8 — TEST SUPPORT ONLY: ORG_PRIVACY_REQUESTS answered in-process (interim; S7 replaces it).
+export { withInProcessOrgPrivacy } from './lib/privacy/in-process-privacy.testing.js';
 // D-7(b) (LOCKED) R-2 — the owner's answers to auth-service's sign-in contracts (org-service serves them)
 // and, TEST SUPPORT ONLY, the in-process ORG_SIGN_IN_DIRECTORY binding for auth-service specs.
 export { OrgSignInService } from './lib/org-sign-in/org-sign-in.service.js';

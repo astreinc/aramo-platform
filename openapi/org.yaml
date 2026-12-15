@@ -3504,6 +3504,1247 @@ paths:
             application/json:
               schema:
                 $ref: 'common.yaml#/components/schemas/ErrorResponse'
+  /internal/org/privacy-requests/create:
+    post:
+      operationId: createOrgPrivacyRequest
+      security: []
+      summary: "Create a privacy request. (D-7(b) S3b, D-8)"
+      description: >
+        Private-network service-to-service call (aramo-org-s2s-v2, the same signing as /internal/org/authorization/effective: one key per caller, constant-time verification within ±300s). Never cached (Cache-Control no-store); the caller fails closed on a timeout, a transport error, a 5xx, a refused signature or a malformed answer. D-7(b) S3b (D-8 + PO ruling H1): privacy request records stay in the organization (org-service); the JSON body is bound by the signed `body_sha256` query parameter. The per-caller policy is org-service's (ORG_PRIVACY_CALLER_POLICY_V1), applied to the VERIFIED caller. sign: IN_APP (the subject in its tenant) or WEB (from a consumed, unlinked email proof — the protected contact is copied from the proof, never sent); platform: OPERATOR with the plain contact email (stored only as keyed hash + ciphertext).
+      parameters:
+        - name: body_sha256
+          in: query
+          required: true
+          schema: { type: string, pattern: '^[0-9a-f]{64}$' }
+        - name: X-Aramo-Org-S2S-Caller
+          in: header
+          required: true
+          description: The calling service. Only sign / platform are allowed on this route; any other caller is refused (403) before the signature is checked.
+          schema:
+            type: string
+            enum: [sign, platform]
+        - name: X-Aramo-Org-S2S-Timestamp
+          in: header
+          required: true
+          description: Unix epoch seconds when the request was signed. Rejected if outside ±300s of now.
+          schema:
+            type: string
+        - name: X-Aramo-Org-S2S-Signature
+          in: header
+          required: true
+          description: base64(HMAC-SHA256(caller key, canonical aramo-org-s2s-v2 string)).
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrgPrivacyCreateRequestV1'
+      responses:
+        '200':
+          description: The V1 answer. Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgPrivacyRequestV1'
+        '400':
+          description: 'body_sha256 missing (`missing_body_digest`), or the body is not the V1 request (VALIDATION_ERROR, `details.reason` `invalid_<field>`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '401':
+          description: 'Missing, malformed, stale or invalid signature, or a body that does not match body_sha256 (AUTH_REQUIRED).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: 'A caller that is not allowed on this route (INSUFFICIENT_PERMISSIONS, `details.reason` `caller_not_allowed`), or a change the caller policy does not allow.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '404':
+          description: 'No such privacy request, or the subject is not in the tenant (NOT_FOUND).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '409':
+          description: 'A status or precondition conflict (CONFLICT, `details.reason` names it).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '503':
+          description: '`ORG_SERVICE_UNAVAILABLE` (`not_configured`) — request authentication is not configured; `ESIGN_SEND_UNAVAILABLE` (`privacy_requests_unavailable`) — PRIVACY_REQUEST_EMAIL_KEY is not configured on org-service.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+
+  /internal/org/privacy-requests/transition:
+    post:
+      operationId: transitionOrgPrivacyRequest
+      security: []
+      summary: "Move a privacy request to another status. (D-7(b) S3b, D-8)"
+      description: >
+        Private-network service-to-service call (aramo-org-s2s-v2, the same signing as /internal/org/authorization/effective: one key per caller, constant-time verification within ±300s). Never cached (Cache-Control no-store); the caller fails closed on a timeout, a transport error, a 5xx, a refused signature or a malformed answer. D-7(b) S3b (D-8 + PO ruling H1): privacy request records stay in the organization (org-service); the JSON body is bound by the signed `body_sha256` query parameter. The per-caller policy is org-service's (ORG_PRIVACY_CALLER_POLICY_V1), applied to the VERIFIED caller. Sign may move only to IDENTITY_VALIDATED, DATA_INVENTORY, REFERRED_TO_ORGANIZATION, EXECUTING and COMPLETED (from EXECUTING); the platform operator moves through the full lifecycle.
+      parameters:
+        - name: body_sha256
+          in: query
+          required: true
+          schema: { type: string, pattern: '^[0-9a-f]{64}$' }
+        - name: X-Aramo-Org-S2S-Caller
+          in: header
+          required: true
+          description: The calling service. Only sign / platform are allowed on this route; any other caller is refused (403) before the signature is checked.
+          schema:
+            type: string
+            enum: [sign, platform]
+        - name: X-Aramo-Org-S2S-Timestamp
+          in: header
+          required: true
+          description: Unix epoch seconds when the request was signed. Rejected if outside ±300s of now.
+          schema:
+            type: string
+        - name: X-Aramo-Org-S2S-Signature
+          in: header
+          required: true
+          description: base64(HMAC-SHA256(caller key, canonical aramo-org-s2s-v2 string)).
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrgPrivacyTransitionRequestV1'
+      responses:
+        '200':
+          description: The V1 answer. Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgPrivacyRequestV1'
+        '400':
+          description: 'body_sha256 missing (`missing_body_digest`), or the body is not the V1 request (VALIDATION_ERROR, `details.reason` `invalid_<field>`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '401':
+          description: 'Missing, malformed, stale or invalid signature, or a body that does not match body_sha256 (AUTH_REQUIRED).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: 'A caller that is not allowed on this route (INSUFFICIENT_PERMISSIONS, `details.reason` `caller_not_allowed`), or a change the caller policy does not allow.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '404':
+          description: 'No such privacy request, or the subject is not in the tenant (NOT_FOUND).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '409':
+          description: 'A status or precondition conflict (CONFLICT, `details.reason` names it).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '503':
+          description: '`ORG_SERVICE_UNAVAILABLE` (`not_configured`) — request authentication is not configured.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+
+  /internal/org/privacy-requests/event:
+    post:
+      operationId: recordOrgPrivacyRequestEvent
+      security: []
+      summary: "Append an event to a privacy request. (D-7(b) S3b, D-8)"
+      description: >
+        Private-network service-to-service call (aramo-org-s2s-v2, the same signing as /internal/org/authorization/effective: one key per caller, constant-time verification within ±300s). Never cached (Cache-Control no-store); the caller fails closed on a timeout, a transport error, a 5xx, a refused signature or a malformed answer. D-7(b) S3b (D-8 + PO ruling H1): privacy request records stay in the organization (org-service); the JSON body is bound by the signed `body_sha256` query parameter. The per-caller policy is org-service's (ORG_PRIVACY_CALLER_POLICY_V1), applied to the VERIFIED caller. Only the events listed for the caller (ORG_PRIVACY_CALLER_EVENTS); `touch` also stamps updated_at.
+      parameters:
+        - name: body_sha256
+          in: query
+          required: true
+          schema: { type: string, pattern: '^[0-9a-f]{64}$' }
+        - name: X-Aramo-Org-S2S-Caller
+          in: header
+          required: true
+          description: The calling service. Only sign / platform are allowed on this route; any other caller is refused (403) before the signature is checked.
+          schema:
+            type: string
+            enum: [sign, platform]
+        - name: X-Aramo-Org-S2S-Timestamp
+          in: header
+          required: true
+          description: Unix epoch seconds when the request was signed. Rejected if outside ±300s of now.
+          schema:
+            type: string
+        - name: X-Aramo-Org-S2S-Signature
+          in: header
+          required: true
+          description: base64(HMAC-SHA256(caller key, canonical aramo-org-s2s-v2 string)).
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrgPrivacyEventRequestV1'
+      responses:
+        '200':
+          description: The V1 answer. Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgPrivacyEventRecordedV1'
+        '400':
+          description: 'body_sha256 missing (`missing_body_digest`), or the body is not the V1 request (VALIDATION_ERROR, `details.reason` `invalid_<field>`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '401':
+          description: 'Missing, malformed, stale or invalid signature, or a body that does not match body_sha256 (AUTH_REQUIRED).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: 'A caller that is not allowed on this route (INSUFFICIENT_PERMISSIONS, `details.reason` `caller_not_allowed`), or a change the caller policy does not allow.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '404':
+          description: 'No such privacy request, or the subject is not in the tenant (NOT_FOUND).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '503':
+          description: '`ORG_SERVICE_UNAVAILABLE` (`not_configured`) — request authentication is not configured.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+
+  /internal/org/privacy-requests/assign:
+    post:
+      operationId: assignOrgPrivacyRequest
+      security: []
+      summary: "Assign a privacy request to an operator. (D-7(b) S3b, D-8)"
+      description: >
+        Private-network service-to-service call (aramo-org-s2s-v2, the same signing as /internal/org/authorization/effective: one key per caller, constant-time verification within ±300s). Never cached (Cache-Control no-store); the caller fails closed on a timeout, a transport error, a 5xx, a refused signature or a malformed answer. D-7(b) S3b (D-8 + PO ruling H1): privacy request records stay in the organization (org-service); the JSON body is bound by the signed `body_sha256` query parameter. The per-caller policy is org-service's (ORG_PRIVACY_CALLER_POLICY_V1), applied to the VERIFIED caller. Platform operators only.
+      parameters:
+        - name: body_sha256
+          in: query
+          required: true
+          schema: { type: string, pattern: '^[0-9a-f]{64}$' }
+        - name: X-Aramo-Org-S2S-Caller
+          in: header
+          required: true
+          description: The calling service. Only platform is allowed on this route; any other caller is refused (403) before the signature is checked.
+          schema:
+            type: string
+            enum: [platform]
+        - name: X-Aramo-Org-S2S-Timestamp
+          in: header
+          required: true
+          description: Unix epoch seconds when the request was signed. Rejected if outside ±300s of now.
+          schema:
+            type: string
+        - name: X-Aramo-Org-S2S-Signature
+          in: header
+          required: true
+          description: base64(HMAC-SHA256(caller key, canonical aramo-org-s2s-v2 string)).
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrgPrivacyAssignRequestV1'
+      responses:
+        '200':
+          description: The V1 answer. Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgPrivacyRequestV1'
+        '400':
+          description: 'body_sha256 missing (`missing_body_digest`), or the body is not the V1 request (VALIDATION_ERROR, `details.reason` `invalid_<field>`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '401':
+          description: 'Missing, malformed, stale or invalid signature, or a body that does not match body_sha256 (AUTH_REQUIRED).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: 'A caller that is not allowed on this route (INSUFFICIENT_PERMISSIONS, `details.reason` `caller_not_allowed`), or a change the caller policy does not allow.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '404':
+          description: 'No such privacy request, or the subject is not in the tenant (NOT_FOUND).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '409':
+          description: 'A status or precondition conflict (CONFLICT, `details.reason` names it).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '503':
+          description: '`ORG_SERVICE_UNAVAILABLE` (`not_configured`) — request authentication is not configured.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+
+  /internal/org/privacy-requests/find:
+    post:
+      operationId: findOrgPrivacyRequest
+      security: []
+      summary: "Find one privacy request. (D-7(b) S3b, D-8)"
+      description: >
+        Private-network service-to-service call (aramo-org-s2s-v2, the same signing as /internal/org/authorization/effective: one key per caller, constant-time verification within ±300s). Never cached (Cache-Control no-store); the caller fails closed on a timeout, a transport error, a 5xx, a refused signature or a malformed answer. D-7(b) S3b (D-8 + PO ruling H1): privacy request records stay in the organization (org-service); the JSON body is bound by the signed `body_sha256` query parameter. The per-caller policy is org-service's (ORG_PRIVACY_CALLER_POLICY_V1), applied to the VERIFIED caller. By id, by reference, or by reference + contact_email (keyed-hash match; a mismatch is `request: null`).
+      parameters:
+        - name: body_sha256
+          in: query
+          required: true
+          schema: { type: string, pattern: '^[0-9a-f]{64}$' }
+        - name: X-Aramo-Org-S2S-Caller
+          in: header
+          required: true
+          description: The calling service. Only sign / platform are allowed on this route; any other caller is refused (403) before the signature is checked.
+          schema:
+            type: string
+            enum: [sign, platform]
+        - name: X-Aramo-Org-S2S-Timestamp
+          in: header
+          required: true
+          description: Unix epoch seconds when the request was signed. Rejected if outside ±300s of now.
+          schema:
+            type: string
+        - name: X-Aramo-Org-S2S-Signature
+          in: header
+          required: true
+          description: base64(HMAC-SHA256(caller key, canonical aramo-org-s2s-v2 string)).
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrgPrivacyFindRequestV1'
+      responses:
+        '200':
+          description: The V1 answer. Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgPrivacyFoundV1'
+        '400':
+          description: 'body_sha256 missing (`missing_body_digest`), or the body is not the V1 request (VALIDATION_ERROR, `details.reason` `invalid_<field>`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '401':
+          description: 'Missing, malformed, stale or invalid signature, or a body that does not match body_sha256 (AUTH_REQUIRED).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: 'A caller that is not allowed on this route (INSUFFICIENT_PERMISSIONS, `details.reason` `caller_not_allowed`), or a change the caller policy does not allow.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '503':
+          description: '`ORG_SERVICE_UNAVAILABLE` (`not_configured`) — request authentication is not configured.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+
+  /internal/org/privacy-requests/list:
+    post:
+      operationId: listOrgPrivacyRequests
+      security: []
+      summary: "List privacy requests. (D-7(b) S3b, D-8)"
+      description: >
+        Private-network service-to-service call (aramo-org-s2s-v2, the same signing as /internal/org/authorization/effective: one key per caller, constant-time verification within ±300s). Never cached (Cache-Control no-store); the caller fails closed on a timeout, a transport error, a 5xx, a refused signature or a malformed answer. D-7(b) S3b (D-8 + PO ruling H1): privacy request records stay in the organization (org-service); the JSON body is bound by the signed `body_sha256` query parameter. The per-caller policy is org-service's (ORG_PRIVACY_CALLER_POLICY_V1), applied to the VERIFIED caller. sign: by subject, open_for_subject or executing; platform: the operator queue.
+      parameters:
+        - name: body_sha256
+          in: query
+          required: true
+          schema: { type: string, pattern: '^[0-9a-f]{64}$' }
+        - name: X-Aramo-Org-S2S-Caller
+          in: header
+          required: true
+          description: The calling service. Only sign / platform are allowed on this route; any other caller is refused (403) before the signature is checked.
+          schema:
+            type: string
+            enum: [sign, platform]
+        - name: X-Aramo-Org-S2S-Timestamp
+          in: header
+          required: true
+          description: Unix epoch seconds when the request was signed. Rejected if outside ±300s of now.
+          schema:
+            type: string
+        - name: X-Aramo-Org-S2S-Signature
+          in: header
+          required: true
+          description: base64(HMAC-SHA256(caller key, canonical aramo-org-s2s-v2 string)).
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrgPrivacyListRequestV1'
+      responses:
+        '200':
+          description: The V1 answer. Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgPrivacyRequestListV1'
+        '400':
+          description: 'body_sha256 missing (`missing_body_digest`), or the body is not the V1 request (VALIDATION_ERROR, `details.reason` `invalid_<field>`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '401':
+          description: 'Missing, malformed, stale or invalid signature, or a body that does not match body_sha256 (AUTH_REQUIRED).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: 'A caller that is not allowed on this route (INSUFFICIENT_PERMISSIONS, `details.reason` `caller_not_allowed`), or a change the caller policy does not allow.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '503':
+          description: '`ORG_SERVICE_UNAVAILABLE` (`not_configured`) — request authentication is not configured.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+
+  /internal/org/privacy-requests/events:
+    post:
+      operationId: listOrgPrivacyRequestEvents
+      security: []
+      summary: "The event history of a privacy request. (D-7(b) S3b, D-8)"
+      description: >
+        Private-network service-to-service call (aramo-org-s2s-v2, the same signing as /internal/org/authorization/effective: one key per caller, constant-time verification within ±300s). Never cached (Cache-Control no-store); the caller fails closed on a timeout, a transport error, a 5xx, a refused signature or a malformed answer. D-7(b) S3b (D-8 + PO ruling H1): privacy request records stay in the organization (org-service); the JSON body is bound by the signed `body_sha256` query parameter. The per-caller policy is org-service's (ORG_PRIVACY_CALLER_POLICY_V1), applied to the VERIFIED caller. Platform operators only.
+      parameters:
+        - name: body_sha256
+          in: query
+          required: true
+          schema: { type: string, pattern: '^[0-9a-f]{64}$' }
+        - name: X-Aramo-Org-S2S-Caller
+          in: header
+          required: true
+          description: The calling service. Only platform is allowed on this route; any other caller is refused (403) before the signature is checked.
+          schema:
+            type: string
+            enum: [platform]
+        - name: X-Aramo-Org-S2S-Timestamp
+          in: header
+          required: true
+          description: Unix epoch seconds when the request was signed. Rejected if outside ±300s of now.
+          schema:
+            type: string
+        - name: X-Aramo-Org-S2S-Signature
+          in: header
+          required: true
+          description: base64(HMAC-SHA256(caller key, canonical aramo-org-s2s-v2 string)).
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrgPrivacyRequestRefV1'
+      responses:
+        '200':
+          description: The V1 answer. Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgPrivacyEventsV1'
+        '400':
+          description: 'body_sha256 missing (`missing_body_digest`), or the body is not the V1 request (VALIDATION_ERROR, `details.reason` `invalid_<field>`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '401':
+          description: 'Missing, malformed, stale or invalid signature, or a body that does not match body_sha256 (AUTH_REQUIRED).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: 'A caller that is not allowed on this route (INSUFFICIENT_PERMISSIONS, `details.reason` `caller_not_allowed`), or a change the caller policy does not allow.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '404':
+          description: 'No such privacy request, or the subject is not in the tenant (NOT_FOUND).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '503':
+          description: '`ORG_SERVICE_UNAVAILABLE` (`not_configured`) — request authentication is not configured.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+
+  /internal/org/privacy-requests/execution-attempts:
+    post:
+      operationId: listOrgPrivacyExecutionAttempts
+      security: []
+      summary: "Failed execution attempts since each request last entered EXECUTING. (D-7(b) S3b, D-8)"
+      description: >
+        Private-network service-to-service call (aramo-org-s2s-v2, the same signing as /internal/org/authorization/effective: one key per caller, constant-time verification within ±300s). Never cached (Cache-Control no-store); the caller fails closed on a timeout, a transport error, a 5xx, a refused signature or a malformed answer. D-7(b) S3b (D-8 + PO ruling H1): privacy request records stay in the organization (org-service); the JSON body is bound by the signed `body_sha256` query parameter. The per-caller policy is org-service's (ORG_PRIVACY_CALLER_POLICY_V1), applied to the VERIFIED caller. Feeds the Sign worker back-off.
+      parameters:
+        - name: body_sha256
+          in: query
+          required: true
+          schema: { type: string, pattern: '^[0-9a-f]{64}$' }
+        - name: X-Aramo-Org-S2S-Caller
+          in: header
+          required: true
+          description: The calling service. Only sign / platform are allowed on this route; any other caller is refused (403) before the signature is checked.
+          schema:
+            type: string
+            enum: [sign, platform]
+        - name: X-Aramo-Org-S2S-Timestamp
+          in: header
+          required: true
+          description: Unix epoch seconds when the request was signed. Rejected if outside ±300s of now.
+          schema:
+            type: string
+        - name: X-Aramo-Org-S2S-Signature
+          in: header
+          required: true
+          description: base64(HMAC-SHA256(caller key, canonical aramo-org-s2s-v2 string)).
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrgPrivacyAttemptsRequestV1'
+      responses:
+        '200':
+          description: The V1 answer. Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgPrivacyExecutionAttemptsV1'
+        '400':
+          description: 'body_sha256 missing (`missing_body_digest`), or the body is not the V1 request (VALIDATION_ERROR, `details.reason` `invalid_<field>`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '401':
+          description: 'Missing, malformed, stale or invalid signature, or a body that does not match body_sha256 (AUTH_REQUIRED).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: 'A caller that is not allowed on this route (INSUFFICIENT_PERMISSIONS, `details.reason` `caller_not_allowed`), or a change the caller policy does not allow.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '503':
+          description: '`ORG_SERVICE_UNAVAILABLE` (`not_configured`) — request authentication is not configured.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+
+  /internal/org/privacy-requests/contact:
+    post:
+      operationId: revealOrgPrivacyRequestContact
+      security: []
+      summary: "The decrypted contact email of a privacy request. (D-7(b) S3b, D-8)"
+      description: >
+        Private-network service-to-service call (aramo-org-s2s-v2, the same signing as /internal/org/authorization/effective: one key per caller, constant-time verification within ±300s). Never cached (Cache-Control no-store); the caller fails closed on a timeout, a transport error, a 5xx, a refused signature or a malformed answer. D-7(b) S3b (D-8 + PO ruling H1): privacy request records stay in the organization (org-service); the JSON body is bound by the signed `body_sha256` query parameter. The per-caller policy is org-service's (ORG_PRIVACY_CALLER_POLICY_V1), applied to the VERIFIED caller. Platform operators only (the console records CONTACT_REVEALED).
+      parameters:
+        - name: body_sha256
+          in: query
+          required: true
+          schema: { type: string, pattern: '^[0-9a-f]{64}$' }
+        - name: X-Aramo-Org-S2S-Caller
+          in: header
+          required: true
+          description: The calling service. Only platform is allowed on this route; any other caller is refused (403) before the signature is checked.
+          schema:
+            type: string
+            enum: [platform]
+        - name: X-Aramo-Org-S2S-Timestamp
+          in: header
+          required: true
+          description: Unix epoch seconds when the request was signed. Rejected if outside ±300s of now.
+          schema:
+            type: string
+        - name: X-Aramo-Org-S2S-Signature
+          in: header
+          required: true
+          description: base64(HMAC-SHA256(caller key, canonical aramo-org-s2s-v2 string)).
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrgPrivacyRequestRefV1'
+      responses:
+        '200':
+          description: The V1 answer. Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgPrivacyContactV1'
+        '400':
+          description: 'body_sha256 missing (`missing_body_digest`), or the body is not the V1 request (VALIDATION_ERROR, `details.reason` `invalid_<field>`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '401':
+          description: 'Missing, malformed, stale or invalid signature, or a body that does not match body_sha256 (AUTH_REQUIRED).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: 'A caller that is not allowed on this route (INSUFFICIENT_PERMISSIONS, `details.reason` `caller_not_allowed`), or a change the caller policy does not allow.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '404':
+          description: 'No such privacy request, or the subject is not in the tenant (NOT_FOUND).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '503':
+          description: '`ORG_SERVICE_UNAVAILABLE` (`not_configured`) — request authentication is not configured; `ESIGN_SEND_UNAVAILABLE` (`privacy_requests_unavailable`) — PRIVACY_REQUEST_EMAIL_KEY is not configured on org-service.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+
+  /internal/org/privacy-requests/email-proofs/count:
+    post:
+      operationId: countOrgPrivacyEmailProofs
+      security: []
+      summary: "Email proofs issued for an email since a time. (D-7(b) S3b, D-8)"
+      description: >
+        Private-network service-to-service call (aramo-org-s2s-v2, the same signing as /internal/org/authorization/effective: one key per caller, constant-time verification within ±300s). Never cached (Cache-Control no-store); the caller fails closed on a timeout, a transport error, a 5xx, a refused signature or a malformed answer. D-7(b) S3b (D-8 + PO ruling H1): privacy request records stay in the organization (org-service); the JSON body is bound by the signed `body_sha256` query parameter. The per-caller policy is org-service's (ORG_PRIVACY_CALLER_POLICY_V1), applied to the VERIFIED caller. The WEB request rate limit (Sign).
+      parameters:
+        - name: body_sha256
+          in: query
+          required: true
+          schema: { type: string, pattern: '^[0-9a-f]{64}$' }
+        - name: X-Aramo-Org-S2S-Caller
+          in: header
+          required: true
+          description: The calling service. Only sign is allowed on this route; any other caller is refused (403) before the signature is checked.
+          schema:
+            type: string
+            enum: [sign]
+        - name: X-Aramo-Org-S2S-Timestamp
+          in: header
+          required: true
+          description: Unix epoch seconds when the request was signed. Rejected if outside ±300s of now.
+          schema:
+            type: string
+        - name: X-Aramo-Org-S2S-Signature
+          in: header
+          required: true
+          description: base64(HMAC-SHA256(caller key, canonical aramo-org-s2s-v2 string)).
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrgPrivacyProofCountRequestV1'
+      responses:
+        '200':
+          description: The V1 answer. Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgPrivacyProofCountV1'
+        '400':
+          description: 'body_sha256 missing (`missing_body_digest`), or the body is not the V1 request (VALIDATION_ERROR, `details.reason` `invalid_<field>`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '401':
+          description: 'Missing, malformed, stale or invalid signature, or a body that does not match body_sha256 (AUTH_REQUIRED).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: 'A caller that is not allowed on this route (INSUFFICIENT_PERMISSIONS, `details.reason` `caller_not_allowed`), or a change the caller policy does not allow.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '503':
+          description: '`ORG_SERVICE_UNAVAILABLE` (`not_configured`) — request authentication is not configured; `ESIGN_SEND_UNAVAILABLE` (`privacy_requests_unavailable`) — PRIVACY_REQUEST_EMAIL_KEY is not configured on org-service.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+
+  /internal/org/privacy-requests/email-proofs/issue:
+    post:
+      operationId: issueOrgPrivacyEmailProof
+      security: []
+      summary: "Issue an email proof (WEB request). (D-7(b) S3b, D-8)"
+      description: >
+        Private-network service-to-service call (aramo-org-s2s-v2, the same signing as /internal/org/authorization/effective: one key per caller, constant-time verification within ±300s). Never cached (Cache-Control no-store); the caller fails closed on a timeout, a transport error, a 5xx, a refused signature or a malformed answer. D-7(b) S3b (D-8 + PO ruling H1): privacy request records stay in the organization (org-service); the JSON body is bound by the signed `body_sha256` query parameter. The per-caller policy is org-service's (ORG_PRIVACY_CALLER_POLICY_V1), applied to the VERIFIED caller. The token is returned once, for Sign to mail; only its hash is stored.
+      parameters:
+        - name: body_sha256
+          in: query
+          required: true
+          schema: { type: string, pattern: '^[0-9a-f]{64}$' }
+        - name: X-Aramo-Org-S2S-Caller
+          in: header
+          required: true
+          description: The calling service. Only sign is allowed on this route; any other caller is refused (403) before the signature is checked.
+          schema:
+            type: string
+            enum: [sign]
+        - name: X-Aramo-Org-S2S-Timestamp
+          in: header
+          required: true
+          description: Unix epoch seconds when the request was signed. Rejected if outside ±300s of now.
+          schema:
+            type: string
+        - name: X-Aramo-Org-S2S-Signature
+          in: header
+          required: true
+          description: base64(HMAC-SHA256(caller key, canonical aramo-org-s2s-v2 string)).
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrgPrivacyProofIssueRequestV1'
+      responses:
+        '200':
+          description: The V1 answer. Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgPrivacyProofIssuedV1'
+        '400':
+          description: 'body_sha256 missing (`missing_body_digest`), or the body is not the V1 request (VALIDATION_ERROR, `details.reason` `invalid_<field>`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '401':
+          description: 'Missing, malformed, stale or invalid signature, or a body that does not match body_sha256 (AUTH_REQUIRED).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: 'A caller that is not allowed on this route (INSUFFICIENT_PERMISSIONS, `details.reason` `caller_not_allowed`), or a change the caller policy does not allow.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '503':
+          description: '`ORG_SERVICE_UNAVAILABLE` (`not_configured`) — request authentication is not configured; `ESIGN_SEND_UNAVAILABLE` (`privacy_requests_unavailable`) — PRIVACY_REQUEST_EMAIL_KEY is not configured on org-service.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+
+  /internal/org/privacy-requests/email-proofs/consume:
+    post:
+      operationId: consumeOrgPrivacyEmailProof
+      security: []
+      summary: "Consume an email proof. (D-7(b) S3b, D-8)"
+      description: >
+        Private-network service-to-service call (aramo-org-s2s-v2, the same signing as /internal/org/authorization/effective: one key per caller, constant-time verification within ±300s). Never cached (Cache-Control no-store); the caller fails closed on a timeout, a transport error, a 5xx, a refused signature or a malformed answer. D-7(b) S3b (D-8 + PO ruling H1): privacy request records stay in the organization (org-service); the JSON body is bound by the signed `body_sha256` query parameter. The per-caller policy is org-service's (ORG_PRIVACY_CALLER_POLICY_V1), applied to the VERIFIED caller. `fresh` (first use; the proven email), `repeat` (already linked to a request) or `none`.
+      parameters:
+        - name: body_sha256
+          in: query
+          required: true
+          schema: { type: string, pattern: '^[0-9a-f]{64}$' }
+        - name: X-Aramo-Org-S2S-Caller
+          in: header
+          required: true
+          description: The calling service. Only sign is allowed on this route; any other caller is refused (403) before the signature is checked.
+          schema:
+            type: string
+            enum: [sign]
+        - name: X-Aramo-Org-S2S-Timestamp
+          in: header
+          required: true
+          description: Unix epoch seconds when the request was signed. Rejected if outside ±300s of now.
+          schema:
+            type: string
+        - name: X-Aramo-Org-S2S-Signature
+          in: header
+          required: true
+          description: base64(HMAC-SHA256(caller key, canonical aramo-org-s2s-v2 string)).
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrgPrivacyProofConsumeRequestV1'
+      responses:
+        '200':
+          description: The V1 answer. Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgPrivacyProofConsumedV1'
+        '400':
+          description: 'body_sha256 missing (`missing_body_digest`), or the body is not the V1 request (VALIDATION_ERROR, `details.reason` `invalid_<field>`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '401':
+          description: 'Missing, malformed, stale or invalid signature, or a body that does not match body_sha256 (AUTH_REQUIRED).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: 'A caller that is not allowed on this route (INSUFFICIENT_PERMISSIONS, `details.reason` `caller_not_allowed`), or a change the caller policy does not allow.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '503':
+          description: '`ORG_SERVICE_UNAVAILABLE` (`not_configured`) — request authentication is not configured.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+
+  /internal/org/privacy-requests/subject:
+    post:
+      operationId: findOrgPrivacySubject
+      security: []
+      summary: "The privacy context of a subject. (D-7(b) S3b, D-8)"
+      description: >
+        Private-network service-to-service call (aramo-org-s2s-v2, the same signing as /internal/org/authorization/effective: one key per caller, constant-time verification within ±300s). Never cached (Cache-Control no-store); the caller fails closed on a timeout, a transport error, a 5xx, a refused signature or a malformed answer. D-7(b) S3b (D-8 + PO ruling H1): privacy request records stay in the organization (org-service); the JSON body is bound by the signed `body_sha256` query parameter. The per-caller policy is org-service's (ORG_PRIVACY_CALLER_POLICY_V1), applied to the VERIFIED caller. { user_id, tenant_id } — the subject in its tenant; { email } — the account whose sign-in email it is, in any tenant (typed divergence D7B-S3B-DV-1, limited to the privacy callers).
+      parameters:
+        - name: body_sha256
+          in: query
+          required: true
+          schema: { type: string, pattern: '^[0-9a-f]{64}$' }
+        - name: X-Aramo-Org-S2S-Caller
+          in: header
+          required: true
+          description: The calling service. Only sign / platform are allowed on this route; any other caller is refused (403) before the signature is checked.
+          schema:
+            type: string
+            enum: [sign, platform]
+        - name: X-Aramo-Org-S2S-Timestamp
+          in: header
+          required: true
+          description: Unix epoch seconds when the request was signed. Rejected if outside ±300s of now.
+          schema:
+            type: string
+        - name: X-Aramo-Org-S2S-Signature
+          in: header
+          required: true
+          description: base64(HMAC-SHA256(caller key, canonical aramo-org-s2s-v2 string)).
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrgPrivacySubjectRequestV1'
+      responses:
+        '200':
+          description: The V1 answer. Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgPrivacySubjectFoundV1'
+        '400':
+          description: 'body_sha256 missing (`missing_body_digest`), or the body is not the V1 request (VALIDATION_ERROR, `details.reason` `invalid_<field>`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '401':
+          description: 'Missing, malformed, stale or invalid signature, or a body that does not match body_sha256 (AUTH_REQUIRED).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: 'A caller that is not allowed on this route (INSUFFICIENT_PERMISSIONS, `details.reason` `caller_not_allowed`), or a change the caller policy does not allow.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '503':
+          description: '`ORG_SERVICE_UNAVAILABLE` (`not_configured`) — request authentication is not configured.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+
+  /internal/org/privacy-requests/dependencies:
+    post:
+      operationId: inspectOrgPrivacyDependencies
+      security: []
+      summary: "The organization part of the identity dependency inspection. (D-7(b) S3b, D-8)"
+      description: >
+        Private-network service-to-service call (aramo-org-s2s-v2, the same signing as /internal/org/authorization/effective: one key per caller, constant-time verification within ±300s). Never cached (Cache-Control no-store); the caller fails closed on a timeout, a transport error, a 5xx, a refused signature or a malformed answer. D-7(b) S3b (D-8 + PO ruling H1): privacy request records stay in the organization (org-service); the JSON body is bound by the signed `body_sha256` query parameter. The per-caller policy is org-service's (ORG_PRIVACY_CALLER_POLICY_V1), applied to the VERIFIED caller. (a) other products, (b) other memberships, (c) shared sign-in identity (from auth-service), (d) platform roles, and the tenant legal hold; the linked Cognito subject for Sign retirement step.
+      parameters:
+        - name: body_sha256
+          in: query
+          required: true
+          schema: { type: string, pattern: '^[0-9a-f]{64}$' }
+        - name: X-Aramo-Org-S2S-Caller
+          in: header
+          required: true
+          description: The calling service. Only sign / platform are allowed on this route; any other caller is refused (403) before the signature is checked.
+          schema:
+            type: string
+            enum: [sign, platform]
+        - name: X-Aramo-Org-S2S-Timestamp
+          in: header
+          required: true
+          description: Unix epoch seconds when the request was signed. Rejected if outside ±300s of now.
+          schema:
+            type: string
+        - name: X-Aramo-Org-S2S-Signature
+          in: header
+          required: true
+          description: base64(HMAC-SHA256(caller key, canonical aramo-org-s2s-v2 string)).
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrgPrivacyDependenciesRequestV1'
+      responses:
+        '200':
+          description: The V1 answer. Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgPrivacyDependenciesV1'
+        '400':
+          description: 'body_sha256 missing (`missing_body_digest`), or the body is not the V1 request (VALIDATION_ERROR, `details.reason` `invalid_<field>`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '401':
+          description: 'Missing, malformed, stale or invalid signature, or a body that does not match body_sha256 (AUTH_REQUIRED).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: 'A caller that is not allowed on this route (INSUFFICIENT_PERMISSIONS, `details.reason` `caller_not_allowed`), or a change the caller policy does not allow.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '404':
+          description: 'No such privacy request, or the subject is not in the tenant (NOT_FOUND).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '503':
+          description: '`ORG_SERVICE_UNAVAILABLE` (`not_configured`) — request authentication is not configured; `AUTH_SERVICE_UNAVAILABLE` — the sign-in links (auth-service, aramo-auth-s2s-v1) could not be reached.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+
+  /internal/org/privacy-requests/close-tenant:
+    post:
+      operationId: closeOrgPrivacyTenant
+      security: []
+      summary: "Close the Personal tenant of a retired account holder. (D-7(b) S3b, D-8)"
+      description: >
+        Private-network service-to-service call (aramo-org-s2s-v2, the same signing as /internal/org/authorization/effective: one key per caller, constant-time verification within ±300s). Never cached (Cache-Control no-store); the caller fails closed on a timeout, a transport error, a 5xx, a refused signature or a malformed answer. D-7(b) S3b (D-8 + PO ruling H1): privacy request records stay in the organization (org-service); the JSON body is bound by the signed `body_sha256` query parameter. The per-caller policy is org-service's (ORG_PRIVACY_CALLER_POLICY_V1), applied to the VERIFIED caller. Only for an EXECUTING Sign deletion of a Personal account holder, no legal hold, after Sign recorded SIGN_DATA_DELETED; a tenant carrying another product is refused (409). Idempotent.
+      parameters:
+        - name: body_sha256
+          in: query
+          required: true
+          schema: { type: string, pattern: '^[0-9a-f]{64}$' }
+        - name: X-Aramo-Org-S2S-Caller
+          in: header
+          required: true
+          description: The calling service. Only sign is allowed on this route; any other caller is refused (403) before the signature is checked.
+          schema:
+            type: string
+            enum: [sign]
+        - name: X-Aramo-Org-S2S-Timestamp
+          in: header
+          required: true
+          description: Unix epoch seconds when the request was signed. Rejected if outside ±300s of now.
+          schema:
+            type: string
+        - name: X-Aramo-Org-S2S-Signature
+          in: header
+          required: true
+          description: base64(HMAC-SHA256(caller key, canonical aramo-org-s2s-v2 string)).
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrgPrivacyRequestRefV1'
+      responses:
+        '200':
+          description: The V1 answer. Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgPrivacyTenantClosedV1'
+        '400':
+          description: 'body_sha256 missing (`missing_body_digest`), or the body is not the V1 request (VALIDATION_ERROR, `details.reason` `invalid_<field>`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '401':
+          description: 'Missing, malformed, stale or invalid signature, or a body that does not match body_sha256 (AUTH_REQUIRED).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: 'A caller that is not allowed on this route (INSUFFICIENT_PERMISSIONS, `details.reason` `caller_not_allowed`), or a change the caller policy does not allow.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '404':
+          description: 'No such privacy request, or the subject is not in the tenant (NOT_FOUND).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '409':
+          description: 'A status or precondition conflict (CONFLICT, `details.reason` names it).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '503':
+          description: '`ORG_SERVICE_UNAVAILABLE` (`not_configured`) — request authentication is not configured.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+
+  /internal/org/privacy-requests/retire-account:
+    post:
+      operationId: retireOrgPrivacyAccount
+      security: []
+      summary: "Retire the account holder (PO ruling H1). (D-7(b) S3b, D-8)"
+      description: >
+        Private-network service-to-service call (aramo-org-s2s-v2, the same signing as /internal/org/authorization/effective: one key per caller, constant-time verification within ±300s). Never cached (Cache-Control no-store); the caller fails closed on a timeout, a transport error, a 5xx, a refused signature or a malformed answer. D-7(b) S3b (D-8 + PO ruling H1): privacy request records stay in the organization (org-service); the JSON body is bound by the signed `body_sha256` query parameter. The per-caller policy is org-service's (ORG_PRIVACY_CALLER_POLICY_V1), applied to the VERIFIED caller. Same preconditions as close-tenant. `deactivate` re-checks the dependencies and deactivates membership and user; `complete` (after Sign retired the Cognito user) tombstones the email and has auth-service remove every sign-in link (POST /internal/auth/sign-in-links/remove). Each step is idempotent.
+      parameters:
+        - name: body_sha256
+          in: query
+          required: true
+          schema: { type: string, pattern: '^[0-9a-f]{64}$' }
+        - name: X-Aramo-Org-S2S-Caller
+          in: header
+          required: true
+          description: The calling service. Only sign is allowed on this route; any other caller is refused (403) before the signature is checked.
+          schema:
+            type: string
+            enum: [sign]
+        - name: X-Aramo-Org-S2S-Timestamp
+          in: header
+          required: true
+          description: Unix epoch seconds when the request was signed. Rejected if outside ±300s of now.
+          schema:
+            type: string
+        - name: X-Aramo-Org-S2S-Signature
+          in: header
+          required: true
+          description: base64(HMAC-SHA256(caller key, canonical aramo-org-s2s-v2 string)).
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrgPrivacyRetireAccountRequestV1'
+      responses:
+        '200':
+          description: The V1 answer. Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgPrivacyAccountRetiredV1'
+        '400':
+          description: 'body_sha256 missing (`missing_body_digest`), or the body is not the V1 request (VALIDATION_ERROR, `details.reason` `invalid_<field>`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '401':
+          description: 'Missing, malformed, stale or invalid signature, or a body that does not match body_sha256 (AUTH_REQUIRED).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: 'A caller that is not allowed on this route (INSUFFICIENT_PERMISSIONS, `details.reason` `caller_not_allowed`), or a change the caller policy does not allow.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '404':
+          description: 'No such privacy request, or the subject is not in the tenant (NOT_FOUND).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '409':
+          description: 'A status or precondition conflict (CONFLICT, `details.reason` names it).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '503':
+          description: '`ORG_SERVICE_UNAVAILABLE` (`not_configured`) — request authentication is not configured; `AUTH_SERVICE_UNAVAILABLE` — the sign-in links (auth-service, aramo-auth-s2s-v1) could not be reached.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+
+  /internal/org/privacy-requests/availability:
+    get:
+      operationId: getOrgPrivacyAvailability
+      security: []
+      summary: "Whether privacy requests can be taken (D-7(b) S3b, D-8)."
+      description: >
+        Private-network service-to-service call (aramo-org-s2s-v2, the same signing as /internal/org/authorization/effective: one key per caller, constant-time verification within ±300s). Never cached (Cache-Control no-store); the caller fails closed on a timeout, a transport error, a 5xx, a refused signature or a malformed answer. D-7(b) S3b (D-8): whether org-service holds PRIVACY_REQUEST_EMAIL_KEY (the WEB and OPERATOR channels need it).
+      parameters:
+        - name: X-Aramo-Org-S2S-Caller
+          in: header
+          required: true
+          description: The calling service. Only sign / platform are allowed on this route; any other caller is refused (403) before the signature is checked.
+          schema:
+            type: string
+            enum: [sign, platform]
+        - name: X-Aramo-Org-S2S-Timestamp
+          in: header
+          required: true
+          description: Unix epoch seconds when the request was signed. Rejected if outside ±300s of now.
+          schema:
+            type: string
+        - name: X-Aramo-Org-S2S-Signature
+          in: header
+          required: true
+          description: base64(HMAC-SHA256(caller key, canonical aramo-org-s2s-v2 string)).
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The V1 answer. Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgPrivacyAvailabilityV1'
+        '401':
+          description: 'Missing, malformed, stale or invalid signature (AUTH_REQUIRED).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: 'A caller that is not allowed on this route (INSUFFICIENT_PERMISSIONS, `details.reason` `caller_not_allowed`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '503':
+          description: '`ORG_SERVICE_UNAVAILABLE` (`not_configured`) — request authentication is not configured.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+
 components:
   securitySchemes:
     # Duplicated byte-for-byte from openapi/common.yaml per locked invariant
@@ -4289,6 +5530,327 @@ components:
         domain_claim_conflict:
           type: boolean
     # ── TIP-E2E INC-3 — Manual Technical Screening (ARAMO-TIP-E2E-INC-3-v1.0-LOCKED §4/§9) ──
+    OrgPrivacyActorV1:
+      type: object
+      additionalProperties: false
+      required: [actor_type, actor_id]
+      properties:
+        actor_type: { type: string, enum: [SUBJECT, OPERATOR, SYSTEM] }
+        actor_id: { type: [string, 'null'], format: uuid }
+    OrgPrivacyRequestV1:
+      type: object
+      additionalProperties: false
+      required: [id, reference, product, request_type, subject_kind, channel, status, status_label, subject_user_id, subject_tenant_id, referred_tenant_id, contact_present, due_at, assigned_operator_id, inventory, completion_evidence, outcome_code, outcome_text, identity_validated_at, completed_at, created_at, updated_at]
+      properties:
+        id: { type: string, format: uuid }
+        reference: { type: string }
+        product: { type: string, enum: [SIGN] }
+        request_type: { type: string, enum: [DELETION, ACCESS, EXPORT, CORRECTION] }
+        subject_kind: { type: string, enum: [ACCOUNT_HOLDER, BUSINESS_MEMBER, GUEST_SIGNER, FORMER_USER, AUTHORIZED_REPRESENTATIVE] }
+        channel: { type: string, enum: [IN_APP, WEB, OPERATOR] }
+        status: { type: string, enum: [RECEIVED, IDENTITY_VALIDATED, DATA_INVENTORY, REFERRED_TO_ORGANIZATION, EXECUTING, COMPLETED, DENIED_WITH_REASON, CANCELLED] }
+        status_label: { type: string }
+        subject_user_id: { type: [string, 'null'], format: uuid }
+        subject_tenant_id: { type: [string, 'null'], format: uuid }
+        referred_tenant_id: { type: [string, 'null'], format: uuid }
+        contact_present: { type: boolean, description: 'The contact email itself is never part of the record on the wire.' }
+        due_at: { type: string, format: date-time }
+        assigned_operator_id: { type: [string, 'null'], format: uuid }
+        inventory: { type: [object, 'null'], additionalProperties: true }
+        completion_evidence: { type: [object, 'null'], additionalProperties: true }
+        outcome_code: { type: [string, 'null'] }
+        outcome_text: { type: [string, 'null'] }
+        identity_validated_at: { type: [string, 'null'], format: date-time }
+        completed_at: { type: [string, 'null'], format: date-time }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    OrgPrivacyPatchV1:
+      type: object
+      additionalProperties: false
+      properties:
+        subject_kind: { type: string, enum: [ACCOUNT_HOLDER, BUSINESS_MEMBER, GUEST_SIGNER, FORMER_USER, AUTHORIZED_REPRESENTATIVE] }
+        subject_user_id: { type: [string, 'null'], format: uuid }
+        subject_tenant_id: { type: [string, 'null'], format: uuid }
+        referred_tenant_id: { type: [string, 'null'], format: uuid }
+        inventory: { type: object, additionalProperties: true }
+        completion_evidence: { type: object, additionalProperties: true }
+        outcome_code: { type: [string, 'null'] }
+        outcome_text: { type: [string, 'null'] }
+    OrgPrivacyCreateRequestV1:
+      type: object
+      required: [request_id, product, request_type, subject_kind, channel, actor]
+      properties:
+        request_id: { type: string, minLength: 1, maxLength: 128 }
+        product: { type: string, enum: [SIGN] }
+        request_type: { type: string, enum: [DELETION, ACCESS, EXPORT, CORRECTION] }
+        subject_kind: { type: string, enum: [ACCOUNT_HOLDER, BUSINESS_MEMBER, GUEST_SIGNER, FORMER_USER, AUTHORIZED_REPRESENTATIVE] }
+        channel: { type: string, enum: [IN_APP, WEB, OPERATOR] }
+        subject_user_id: { type: [string, 'null'], format: uuid }
+        subject_tenant_id: { type: [string, 'null'], format: uuid }
+        contact_email: { type: [string, 'null'], maxLength: 320, description: 'OPERATOR requests (platform) only.' }
+        email_proof_id: { type: [string, 'null'], format: uuid, description: 'WEB requests (sign) only: the consumed proof the protected contact is copied from.' }
+        actor: { $ref: '#/components/schemas/OrgPrivacyActorV1' }
+        payload: { type: object, additionalProperties: true }
+    OrgPrivacyTransitionRequestV1:
+      type: object
+      required: [request_id, id, to, actor]
+      properties:
+        request_id: { type: string, minLength: 1, maxLength: 128 }
+        id: { type: string, format: uuid }
+        to: { type: string, enum: [RECEIVED, IDENTITY_VALIDATED, DATA_INVENTORY, REFERRED_TO_ORGANIZATION, EXECUTING, COMPLETED, DENIED_WITH_REASON, CANCELLED] }
+        actor: { $ref: '#/components/schemas/OrgPrivacyActorV1' }
+        patch: { $ref: '#/components/schemas/OrgPrivacyPatchV1' }
+        payload: { type: object, additionalProperties: true }
+        from: { type: array, items: { type: string, enum: [RECEIVED, IDENTITY_VALIDATED, DATA_INVENTORY, REFERRED_TO_ORGANIZATION, EXECUTING, COMPLETED, DENIED_WITH_REASON, CANCELLED] } }
+    OrgPrivacyEventRequestV1:
+      type: object
+      required: [request_id, id, event_type, actor]
+      properties:
+        request_id: { type: string, minLength: 1, maxLength: 128 }
+        id: { type: string, format: uuid }
+        event_type: { type: string, description: 'One of the caller''s ORG_PRIVACY_CALLER_EVENTS.' }
+        actor: { $ref: '#/components/schemas/OrgPrivacyActorV1' }
+        payload: { type: object, additionalProperties: true }
+        touch: { type: boolean }
+    OrgPrivacyEventRecordedV1:
+      type: object
+      additionalProperties: false
+      required: [id, recorded]
+      properties:
+        id: { type: string, format: uuid }
+        recorded: { type: boolean, enum: [true] }
+    OrgPrivacyAssignRequestV1:
+      type: object
+      required: [request_id, id, operator_id, actor]
+      properties:
+        request_id: { type: string, minLength: 1, maxLength: 128 }
+        id: { type: string, format: uuid }
+        operator_id: { type: string, format: uuid }
+        actor: { $ref: '#/components/schemas/OrgPrivacyActorV1' }
+    OrgPrivacyFindRequestV1:
+      type: object
+      required: [request_id]
+      properties:
+        request_id: { type: string, minLength: 1, maxLength: 128 }
+        id: { type: string, format: uuid }
+        reference: { type: string }
+        contact_email: { type: string, maxLength: 320 }
+    OrgPrivacyFoundV1:
+      type: object
+      additionalProperties: false
+      required: [request]
+      properties:
+        request: { oneOf: [{ $ref: '#/components/schemas/OrgPrivacyRequestV1' }, { type: 'null' }] }
+    OrgPrivacyListRequestV1:
+      type: object
+      description: 'sign: by subject | open_for_subject | executing; platform: by queue (status, request_type, include_closed, channel, subject_kind, assigned_operator_id, overdue, reference).'
+      required: [request_id, by]
+      properties:
+        request_id: { type: string, minLength: 1, maxLength: 128 }
+        by: { type: string, enum: [subject, open_for_subject, executing, queue] }
+        subject_user_id: { type: string, format: uuid }
+        subject_tenant_id: { type: string, format: uuid }
+        request_type: { type: string, enum: [DELETION, ACCESS, EXPORT, CORRECTION] }
+        product: { type: string, enum: [SIGN] }
+        status: { type: string, enum: [RECEIVED, IDENTITY_VALIDATED, DATA_INVENTORY, REFERRED_TO_ORGANIZATION, EXECUTING, COMPLETED, DENIED_WITH_REASON, CANCELLED] }
+        include_closed: { type: boolean }
+        limit: { type: integer, minimum: 1 }
+        channel: { type: string, enum: [IN_APP, WEB, OPERATOR] }
+        subject_kind: { type: string, enum: [ACCOUNT_HOLDER, BUSINESS_MEMBER, GUEST_SIGNER, FORMER_USER, AUTHORIZED_REPRESENTATIVE] }
+        assigned_operator_id: { type: string, format: uuid }
+        overdue: { type: boolean }
+        reference: { type: string }
+    OrgPrivacyRequestListV1:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/OrgPrivacyRequestV1' } }
+    OrgPrivacyRequestRefV1:
+      type: object
+      required: [request_id, id]
+      properties:
+        request_id: { type: string, minLength: 1, maxLength: 128 }
+        id: { type: string, format: uuid }
+    OrgPrivacyEventV1:
+      type: object
+      additionalProperties: false
+      required: [id, event_type, from_status, to_status, actor_type, actor_id, payload, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        event_type: { type: string }
+        from_status: { type: [string, 'null'] }
+        to_status: { type: [string, 'null'] }
+        actor_type: { type: string }
+        actor_id: { type: [string, 'null'] }
+        payload: { type: object, additionalProperties: true }
+        created_at: { type: string, format: date-time }
+    OrgPrivacyEventsV1:
+      type: object
+      additionalProperties: false
+      required: [id, events]
+      properties:
+        id: { type: string, format: uuid }
+        events: { type: array, items: { $ref: '#/components/schemas/OrgPrivacyEventV1' } }
+    OrgPrivacyAttemptsRequestV1:
+      type: object
+      required: [request_id, ids]
+      properties:
+        request_id: { type: string, minLength: 1, maxLength: 128 }
+        ids: { type: array, items: { type: string, format: uuid } }
+    OrgPrivacyExecutionAttemptsV1:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, attempts, last_failure_at, last_error]
+            properties:
+              id: { type: string, format: uuid }
+              attempts: { type: integer, minimum: 0 }
+              last_failure_at: { type: [string, 'null'], format: date-time }
+              last_error: { type: [string, 'null'] }
+    OrgPrivacyContactV1:
+      type: object
+      additionalProperties: false
+      required: [id, contact_email]
+      properties:
+        id: { type: string, format: uuid }
+        contact_email: { type: [string, 'null'] }
+    OrgPrivacyAvailabilityV1:
+      type: object
+      additionalProperties: false
+      required: [email_key]
+      properties:
+        email_key: { type: boolean }
+    OrgPrivacyProofCountRequestV1:
+      type: object
+      required: [request_id, email, since]
+      properties:
+        request_id: { type: string, minLength: 1, maxLength: 128 }
+        email: { type: string, maxLength: 320 }
+        since: { type: string, format: date-time }
+    OrgPrivacyProofCountV1:
+      type: object
+      additionalProperties: false
+      required: [count]
+      properties:
+        count: { type: integer, minimum: 0 }
+    OrgPrivacyProofIssueRequestV1:
+      type: object
+      required: [request_id, email, request_type, product]
+      properties:
+        request_id: { type: string, minLength: 1, maxLength: 128 }
+        email: { type: string, maxLength: 320 }
+        request_type: { type: string, enum: [DELETION, ACCESS, EXPORT, CORRECTION] }
+        product: { type: string, enum: [SIGN] }
+    OrgPrivacyProofIssuedV1:
+      type: object
+      additionalProperties: false
+      required: [token, proof_id, expires_at]
+      properties:
+        token: { type: string }
+        proof_id: { type: string, format: uuid }
+        expires_at: { type: string, format: date-time }
+    OrgPrivacyProofConsumeRequestV1:
+      type: object
+      required: [request_id, token]
+      properties:
+        request_id: { type: string, minLength: 1, maxLength: 128 }
+        token: { type: string }
+    OrgPrivacyProofConsumedV1:
+      type: object
+      description: '`fresh` carries proof_id, email, request_type, product; `repeat` carries request_id (the request the proof already started); `none` carries nothing.'
+      required: [kind]
+      properties:
+        kind: { type: string, enum: [fresh, repeat, none] }
+        proof_id: { type: string, format: uuid }
+        email: { type: string }
+        request_type: { type: string, enum: [DELETION, ACCESS, EXPORT, CORRECTION] }
+        product: { type: string, enum: [SIGN] }
+        request_id: { type: string }
+    OrgPrivacySubjectRequestV1:
+      type: object
+      required: [request_id]
+      properties:
+        request_id: { type: string, minLength: 1, maxLength: 128 }
+        user_id: { type: string, format: uuid }
+        tenant_id: { type: string, format: uuid }
+        email: { type: string, maxLength: 320 }
+    OrgPrivacySubjectV1:
+      type: object
+      additionalProperties: false
+      required: [user_id, tenant_id, email, user_active, tenant_kind, tenant_status, legal_hold, membership_id, membership_active, role_keys, is_owner]
+      properties:
+        user_id: { type: string, format: uuid }
+        tenant_id: { type: string, format: uuid }
+        email: { type: string }
+        user_active: { type: boolean }
+        tenant_kind: { type: string }
+        tenant_status: { type: string }
+        legal_hold: { type: boolean }
+        membership_id: { type: [string, 'null'], format: uuid }
+        membership_active: { type: boolean }
+        role_keys: { type: array, items: { type: string } }
+        is_owner: { type: boolean }
+    OrgPrivacySubjectFoundV1:
+      type: object
+      additionalProperties: false
+      required: [subject]
+      properties:
+        subject: { oneOf: [{ $ref: '#/components/schemas/OrgPrivacySubjectV1' }, { type: 'null' }] }
+    OrgPrivacyDependenciesRequestV1:
+      type: object
+      required: [request_id, user_id, tenant_id]
+      properties:
+        request_id: { type: string, minLength: 1, maxLength: 128 }
+        user_id: { type: string, format: uuid }
+        tenant_id: { type: string, format: uuid }
+    OrgPrivacyDependenciesV1:
+      type: object
+      additionalProperties: false
+      required: [user_id, tenant_id, a_other_products, b_other_memberships, c_shared_identity_users, d_platform_roles, tenant_legal_hold, cognito_sub]
+      properties:
+        user_id: { type: string, format: uuid }
+        tenant_id: { type: string, format: uuid }
+        a_other_products: { type: array, items: { type: string } }
+        b_other_memberships: { type: integer, minimum: 0 }
+        c_shared_identity_users: { type: integer, minimum: 0 }
+        d_platform_roles: { type: array, items: { type: string } }
+        tenant_legal_hold: { type: boolean }
+        cognito_sub: { type: [string, 'null'], description: 'For Sign retirement step only; never evidence.' }
+    OrgPrivacyTenantClosedV1:
+      type: object
+      additionalProperties: false
+      required: [id, tenant_closed]
+      properties:
+        id: { type: string, format: uuid }
+        tenant_closed: { type: boolean }
+    OrgPrivacyRetireAccountRequestV1:
+      type: object
+      required: [request_id, id, step]
+      properties:
+        request_id: { type: string, minLength: 1, maxLength: 128 }
+        id: { type: string, format: uuid }
+        step: { type: string, enum: [deactivate, complete] }
+        idp_retirement: { type: string, enum: [deleted, not_found, no_cognito_subject, already_retired], description: 'Required with step complete: what Sign did with the Cognito user.' }
+    OrgPrivacyAccountRetiredV1:
+      type: object
+      description: '`deactivate` carries memberships_deactivated, users_deactivated; `complete` carries email_tombstoned and the sign-in link counts auth-service removed.'
+      required: [id, step]
+      properties:
+        id: { type: string, format: uuid }
+        step: { type: string, enum: [deactivate, complete] }
+        memberships_deactivated: { type: integer, minimum: 0 }
+        users_deactivated: { type: integer, minimum: 0 }
+        email_tombstoned: { type: integer, minimum: 0 }
+        external_identities_removed: { type: integer, minimum: 0 }
+        external_identity_idps_removed: { type: integer, minimum: 0 }
+        pending_links_removed: { type: integer, minimum: 0 }
   responses:
     OrgMicrosoftNotAvailable:
       description: '`ORG_MICROSOFT_NOT_AVAILABLE` (`not_available`) — ORG_MICROSOFT_ENABLED is unset on org-service.'

@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { ESIGN_ROLE_KEYS, TENANT_OWNER_ROLE_KEY, normalizePrivacyEmail } from '@aramo/identity-contracts';
+import { ESIGN_ROLE_KEYS, PLATFORM_ROLE_KEYS, TENANT_OWNER_ROLE_KEY, normalizePrivacyEmail } from '@aramo/identity-contracts';
 
 import { PrismaService } from '../prisma/prisma.service.js';
 import { bumpPrincipalVersion } from '../authorization-version.ops.js';
@@ -101,6 +101,42 @@ export class PrivacySubjectService {
       const x = await tx.externalIdentity.deleteMany({ where: { user_id } });
       if (e + x.count > 0) await bumpPrincipalVersion(tx, { tenant_id, principal_id: user_id });
       return { email_tombstoned: e, external_identities_removed: x.count };
+    });
+  }
+
+  /**
+   * D-7(b) D-8 — the identity facts of the M-A8 §3.2 inspection org-service answers: the subject's email,
+   * the tenant hold, (b) active memberships in another tenant, (d) platform roles. Null when the user does
+   * not belong to the tenant. Same reads the IdentityDependencyInspector makes.
+   */
+  async dependencyFacts(user_id: string, tenant_id: string): Promise<{ email: string; legal_hold: boolean; b_other_memberships: number; d_platform_roles: string[] } | null> {
+    const user = await this.prisma.user.findUnique({ where: { id: user_id }, select: { email: true, tenant_id: true } });
+    const tenant = await this.prisma.tenant.findUnique({ where: { id: tenant_id }, select: { legal_hold: true } });
+    if (user === null || tenant === null || user.tenant_id !== tenant_id) return null;
+    const b_other_memberships = await this.prisma.userTenantMembership.count({ where: { user_id, tenant_id: { not: tenant_id }, is_active: true } });
+    const roles = await this.prisma.userTenantMembershipRole.findMany({
+      where: { membership: { user_id }, role: { key: { in: [...PLATFORM_ROLE_KEYS] } } },
+      select: { role: { select: { key: true } } },
+    });
+    return { email: user.email, legal_hold: tenant.legal_hold, b_other_memberships, d_platform_roles: [...new Set(roles.map((r) => r.role.key))].sort() };
+  }
+
+  /**
+   * D-7(b) S3b (PO ruling H1) — the org-service half of the M-A8 §3.3 identity record of a retired
+   * Personal account: `User.email` becomes the tombstone (idempotent, principal version bumped). The
+   * sign-in links (ExternalIdentity / ExternalIdentityIdp / PendingIdentityLink) are auth-service's
+   * and are removed by its POST /internal/auth/sign-in-links/remove, which org-service calls next.
+   * Refuses an active user: the caller deactivates first.
+   */
+  async tombstoneRetiredEmail(user_id: string, tenant_id: string): Promise<{ email_tombstoned: number }> {
+    return this.prisma.$transaction(async (tx) => {
+      const user = await tx.user.findUnique({ where: { id: user_id }, select: { tenant_id: true, is_active: true, email: true } });
+      if (user === null || user.tenant_id !== tenant_id) throw new Error('privacy_subject_not_in_tenant');
+      if (user.is_active) throw new Error('privacy_subject_still_active');
+      const tombstone = retiredEmailTombstone(user_id);
+      const e = user.email === tombstone ? 0 : (await tx.user.updateMany({ where: { id: user_id, tenant_id }, data: { email: tombstone } })).count;
+      if (e > 0) await bumpPrincipalVersion(tx, { tenant_id, principal_id: user_id });
+      return { email_tombstoned: e };
     });
   }
 

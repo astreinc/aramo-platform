@@ -399,7 +399,7 @@ export interface OrgIdentityCommandsClientOptions {
 }
 
 /** A refusal the person must see; a transport-level refusal (signature, caller list) is not one. */
-function personRefusal(status: number, body: unknown): OrgCommandRefusal | null {
+export function orgCommandPersonRefusal(status: number, body: unknown): OrgCommandRefusal | null {
   if (status < 400 || status >= 500 || status === 401) return null;
   if (!isObj(body) || !isObj(body['error'])) return null;
   const e = body['error'];
@@ -514,7 +514,7 @@ export class OrgIdentityCommandsHttpClient implements OrgIdentityCommands {
       throw this.fail(what, res.ok ? 'org_malformed' : `status_${String(res.status)}`, requestId);
     }
     if (res.ok) return body;
-    const refusal = personRefusal(res.status, body);
+    const refusal = orgCommandPersonRefusal(res.status, body);
     if (refusal === null) throw this.fail(what, `status_${String(res.status)}`, requestId);
     this.options.onFailure?.(what, `refused_${refusal.code}`);
     throw this.options.refused?.(refusal, requestId) ?? new OrgCommandRefusedError(refusal, requestId);
