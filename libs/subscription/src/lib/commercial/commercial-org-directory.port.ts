@@ -60,7 +60,7 @@ export interface CommercialPlatformRoles {
   grant(tx: unknown, q: { platform_tenant_id: string; membership_id: string; user_id: string; role_key: string; id: string }): Promise<CommercialPlatformRoleWrite>;
   /** Removes `role_key` from the membership (the DB last-owner trigger is the authority) and bumps AuthorizationVersion. */
   revoke(tx: unknown, q: { platform_tenant_id: string; membership_id: string; user_id: string; role_key: string }): Promise<CommercialPlatformRoleWrite>;
-  /** The bootstrap target candidates: users with `email` holding `role_key` in the platform tenant (any activity). */
+  /** The possible bootstrap targets: users with `email` holding `role_key` in the platform tenant (any activity). */
   bootstrapTargets(tx: unknown, q: { email: string; platform_tenant_id: string; role_key: string }): Promise<Array<{ user_id: string; user_active: boolean; membership_active: boolean }>>;
   /** The user's membership id in the platform tenant (any activity), or null. */
   membershipId(tx: unknown, q: { platform_tenant_id: string; user_id: string }): Promise<string | null>;
