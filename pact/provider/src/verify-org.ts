@@ -256,6 +256,15 @@ const SIGN_IN_MEMBER_ID = '00000000-0000-7000-8000-05190000e002';
 const SIGN_IN_OWNER_MEMBERSHIP_ID = '00000000-0000-7000-8000-05190000e011';
 const SIGN_IN_MEMBER_MEMBERSHIP_ID = '00000000-0000-7000-8000-05190000e012';
 const SIGN_IN_OWNER_ROLE_LINK_ID = '00000000-0000-7000-8000-05190000e021';
+// Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-6 / S5 — consumer sign-service
+// (pact/consumers/org-sign-retention) → Sign's batch-job reads (GET tenants/legal-holds; POST users/lifecycle).
+// They join SIGN_ORG_TOKEN_PACT. RETURNED SHAPES REGISTERED HERE (engineering law: a new route's returned shape
+// is registered with its provider verifier): OrgTenantLegalHoldsV1 { tenant_ids[] } · OrgUsersLifecycleV1
+// { as_of, items[{ tenant_id, user_id, tenant_closed, membership_inactive, user_inactive }] }; 400
+// VALIDATION_ERROR invalid_<field> / missing_body_digest. All from the identity migrations listed above (no
+// new migration).
+const SIGN_RETENTION_MEMBER_ID = '00000000-0000-7000-8000-05e700000001';
+const SIGN_RETENTION_MEMBERSHIP_ID = '00000000-0000-7000-8000-05e700000011';
 const AUTHZ_HOLDER_ID = '00000000-0000-7000-8000-0a2e00000001';
 const AUTHZ_MOVED_ID = '00000000-0000-7000-8000-0a2e00000002';
 const AUTHZ_UNRECORDED_ID = '00000000-0000-7000-8000-0a2e00000003';
@@ -725,6 +734,22 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
              VALUES ('00000000-0000-7000-8000-05190000e031', $1, $2, 3, now())`,
             [PACT_TENANT_ID, SIGN_IN_MEMBER_ID],
           );
+        });
+      },
+
+      // ===============================================================
+      // D-7(b) (LOCKED) R-6 / S5 — org-sign-retention (sign-service). The pact tenant under legal hold, with a
+      // member whose account and membership were deactivated on 2026-01-01 (the tenant stays ACTIVE).
+      // ===============================================================
+      'a tenant under legal hold with a deactivated member exists': async () => {
+        await withClient(async (c) => {
+          await resetAllRows(c);
+          await seedAtsWebTenant(c);
+          await c.query(`UPDATE identity."Tenant" SET legal_hold = true WHERE id = $1`, [PACT_TENANT_ID]);
+          await seedAtsWebUser(c, { id: SIGN_RETENTION_MEMBER_ID, email: 'grace.retention@astre.example', displayName: 'Grace Hopper' });
+          await seedAtsWebMembership(c, { id: SIGN_RETENTION_MEMBERSHIP_ID, userId: SIGN_RETENTION_MEMBER_ID });
+          await c.query(`UPDATE identity."User" SET is_active = false, deactivated_at = '2026-01-01T00:00:00Z' WHERE id = $1`, [SIGN_RETENTION_MEMBER_ID]);
+          await c.query(`UPDATE identity."UserTenantMembership" SET is_active = false, deactivated_at = '2026-01-01T00:00:00Z' WHERE id = $1`, [SIGN_RETENTION_MEMBERSHIP_ID]);
         });
       },
 

@@ -174,6 +174,9 @@ describe('the route caller lists', () => {
       '/internal/org/sign-in/idp-policy': ['auth'],
       '/internal/org/invitations/activate-accepted': ['auth'],
       '/internal/org/tenants/status/transition': ['auth'],
+      // D-7(b) (LOCKED) R-6 — Sign's batch-job reads (S5).
+      '/internal/org/tenants/legal-holds': ['sign'],
+      '/internal/org/users/lifecycle': ['sign'],
     });
     expect(orgS2sRouteCallers(ORG_MICROSOFT_CONNECTION_PATH)).toEqual(['sign']);
   });

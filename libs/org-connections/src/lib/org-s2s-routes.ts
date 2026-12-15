@@ -35,6 +35,7 @@ import {
   ORG_TENANT_STATUS_TRANSITION_PATH,
 } from './sign-in-directory-contract.js';
 import { ORG_MICROSOFT_CONNECTION_PATH, ORG_MICROSOFT_TOKEN_PATH } from './microsoft-contract.js';
+import { ORG_TENANT_LEGAL_HOLDS_PATH, ORG_USERS_LIFECYCLE_PATH } from './sign-retention-directory-contract.js';
 import { ORG_AUDIT_EVENTS_PATH, ORG_TENANT_STATUS_PATH, ORG_USER_DISPLAY_NAME_PATH } from './org-directory-contract.js';
 import type { OrgS2sCaller } from './org-s2s.js';
 import { ORG_TENANT_BRANDING_PATH } from './tenant-branding-contract.js';
@@ -71,6 +72,8 @@ import { ORG_TENANT_BRANDING_PATH } from './tenant-branding-contract.js';
 //                         ORG_TENANT_STATUS_TRANSITION_CALLER_POLICY_V1): auth (the compact-token minter's
 //                         principal directory and host context); audit-events: auth (session + link
 //                         events, allowlist version 2)
+//   D-7(b) R-6 Sign jobs  tenants under legal hold, (tenant, user) lifecycle at an instant: sign (retention
+//                         purge, convenience-data retention, talent-erasure hold check)
 export const ORG_S2S_ROUTE_CALLERS: Readonly<Record<string, readonly OrgS2sCaller[]>> = {
   [ORG_MICROSOFT_TOKEN_PATH]: ['sign'],
   [ORG_MICROSOFT_CONNECTION_PATH]: ['sign'],
@@ -108,6 +111,8 @@ export const ORG_S2S_ROUTE_CALLERS: Readonly<Record<string, readonly OrgS2sCalle
   [ORG_SIGN_IN_IDP_POLICY_PATH]: ['auth'],
   [ORG_INVITATIONS_ACTIVATE_ACCEPTED_PATH]: ['auth'],
   [ORG_TENANT_STATUS_TRANSITION_PATH]: ['auth'],
+  [ORG_TENANT_LEGAL_HOLDS_PATH]: ['sign'],
+  [ORG_USERS_LIFECYCLE_PATH]: ['sign'],
 };
 
 /** The callers a route takes (an unlisted path takes none). */

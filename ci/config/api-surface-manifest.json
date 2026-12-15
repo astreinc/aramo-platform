@@ -218,7 +218,8 @@
     "libs/submittal/src/lib/submittal.controller.ts": "AP",
     "libs/talent-record/src/lib/talent-record.controller.ts": "AP",
     "libs/talent-record/src/lib/talent-intake/talent-intake.controller.ts": "AP",
-    "libs/task/src/lib/task.controller.ts": "AP"
+    "libs/task/src/lib/task.controller.ts": "AP",
+    "apps/org-service/src/app/sign-retention/org-sign-retention-reads.controller.ts": "SS"
   },
   "routeOverrides": [
     {

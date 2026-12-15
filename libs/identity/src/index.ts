@@ -356,3 +356,7 @@ export { withInProcessOrgIdentityCommands } from './lib/org-commands/in-process-
 // and, TEST SUPPORT ONLY, the in-process ORG_SIGN_IN_DIRECTORY binding for auth-service specs.
 export { OrgSignInService } from './lib/org-sign-in/org-sign-in.service.js';
 export { withInProcessOrgSignIn } from './lib/org-sign-in/in-process-sign-in.testing.js';
+// D-7(b) (LOCKED) R-6 / S5 — the owner's answers to Sign's batch-job reads (org-service serves them) and,
+// TEST SUPPORT ONLY, the in-process ORG_SIGN_RETENTION_DIRECTORY binding for sign-service specs.
+export { OrgSignRetentionReadsService } from './lib/org-sign-retention/org-sign-retention-reads.service.js';
+export { withInProcessOrgSignRetention } from './lib/org-sign-retention/in-process-sign-retention.testing.js';

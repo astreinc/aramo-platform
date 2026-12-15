@@ -50,6 +50,7 @@ import { ProductAvailabilityService } from './authorization/product-availability
 import { OrgIdentityReadsService } from './org-directory/org-identity-reads.service.js';
 import { OrgSignInService } from './org-sign-in/org-sign-in.service.js';
 import { OrgIdentityCommandsService } from './org-commands/org-identity-commands.service.js';
+import { OrgSignRetentionReadsService } from './org-sign-retention/org-sign-retention-reads.service.js';
 
 // IdentityCoreModule — the SHARED identity read surface (Auth-Hardening
 // IdentityModule-Split Directive v1.0, Option c).
@@ -153,6 +154,8 @@ import { OrgIdentityCommandsService } from './org-commands/org-identity-commands
     // D-7(b) (LOCKED) R-2 — the owner's answers to auth-service's sign-in contracts (org-service's
     // /internal/org/sign-in/* controllers; auth-service's in-process spec binding until the S7 shared fake).
     OrgSignInService,
+    // D-7(b) (LOCKED) R-6 — the owner's answers to Sign's batch-job reads (legal holds, user lifecycle).
+    OrgSignRetentionReadsService,
     {
       provide: 'IdentityAuditServiceLogger',
       useFactory: () => createAramoLogger(IdentityAuditService.name),
@@ -187,6 +190,7 @@ import { OrgIdentityCommandsService } from './org-commands/org-identity-commands
     OrgIdentityReadsService,
     OrgIdentityCommandsService,
     OrgSignInService,
+    OrgSignRetentionReadsService,
     // Platform-Console Increment-2 PR-2 (G1) — exported so the platform-admin
     // PlatformController can inject it for the tenant lifecycle audit read
     // (GET /platform/tenants/:id/audit).

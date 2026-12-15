@@ -283,3 +283,25 @@ export {
   type OrgTenantStatusTransitionResultV1,
   type OrgTenantStatusTransitionCallerPolicyV1,
 } from './lib/sign-in-directory-contract.js';
+// D-7(b) (LOCKED) R-6 / S5 — the set-based reads Sign's batch jobs (retention, purge, privacy holds) read
+// through (caller sign): the tenants under legal hold and the (tenant, user) lifecycle at an instant.
+export {
+  ORG_TENANT_LEGAL_HOLDS_PATH,
+  ORG_USERS_LIFECYCLE_PATH,
+  ORG_USERS_LIFECYCLE_MAX,
+  ORG_SIGN_RETENTION_DIRECTORY,
+  ORG_SIGN_RETENTION_TIMEOUT_MS,
+  OrgSignRetentionDirectoryHttpClient,
+  buildOrgUsersLifecycleRequest,
+  isOrgTenantLegalHoldsV1,
+  isOrgUserLifecycleV1,
+  isOrgUsersLifecycleV1,
+  orgUsersLifecycleRequestProblem,
+  type OrgSignRetentionDirectory,
+  type OrgSignRetentionDirectoryClientOptions,
+  type OrgTenantLegalHoldsV1,
+  type OrgTenantUserPairV1,
+  type OrgUsersLifecycleRequestV1,
+  type OrgUserLifecycleV1,
+  type OrgUsersLifecycleV1,
+} from './lib/sign-retention-directory-contract.js';
