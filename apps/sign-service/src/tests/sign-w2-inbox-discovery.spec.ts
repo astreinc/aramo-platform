@@ -167,7 +167,7 @@ describe('W2 §A3.1 / §A3.4 — discovered items and their handles', () => {
   it('the repository is asked with the proof (rules 2-5 run there) and the caller id', async () => {
     const { svc, repo } = inbox({ discovered: [found()] });
     await svc.list(auth());
-    expect(repo.verifiedEmailProof).toHaveBeenCalledWith(USER);
+    expect(repo.verifiedEmailProof).toHaveBeenCalledWith(USER, USER_TENANT);
     expect(repo.listDiscoveredForUser).toHaveBeenCalledWith(USER, PROOF, expect.any(Date));
   });
 
@@ -221,7 +221,7 @@ describe('W2 §A3.3 — POST /v1/sign/inbox/{handle}/sign', () => {
   it('a valid handle mints through the binding-less revalidating path; same response shape as a bound item', async () => {
     const { svc, repo } = inbox();
     await expect(svc.sign(auth(), handle(), 'r')).resolves.toEqual({ signing_url: 'https://sign.example.test/s/rawsession', expires_at: '2026-11-03T10:30:00.000Z' });
-    expect(repo.issueDiscoveredRecipientSession).toHaveBeenCalledWith(USER, FOUND_SIGNER);
+    expect(repo.issueDiscoveredRecipientSession).toHaveBeenCalledWith(USER, USER_TENANT, FOUND_SIGNER);
     expect(repo.issueRevalidatedRecipientSession).not.toHaveBeenCalled();
   });
 
@@ -391,7 +391,7 @@ describe('W2 (orchestrator addition) — sender list my_inbox_item_id', () => {
     expect(openInboxHandle(KEY, handle, OTHER_USER)).toBeNull();
     const mine = inbox();
     await expect(mine.svc.sign(auth(), handle, 'r')).resolves.toMatchObject({ signing_url: expect.any(String) });
-    expect(mine.repo.issueDiscoveredRecipientSession).toHaveBeenCalledWith(USER, real);
+    expect(mine.repo.issueDiscoveredRecipientSession).toHaveBeenCalledWith(USER, USER_TENANT, real);
     const theirs = inbox();
     await expect(theirs.svc.sign(auth(OTHER_USER), handle, 'r')).rejects.toMatchObject({ statusCode: 404, context: { details: { reason: 'inbox_item_not_found' } } });
     expect(theirs.repo.issueDiscoveredRecipientSession).not.toHaveBeenCalled();

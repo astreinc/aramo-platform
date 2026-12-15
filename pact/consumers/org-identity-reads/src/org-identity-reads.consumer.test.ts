@@ -20,8 +20,11 @@ import {
   ORG_USER_BY_EMAIL_PATH,
   ORG_USER_BY_ID_PATH,
   ORG_USERS_BATCH_PATH,
+  ORG_USERS_VERIFIED_BY_EMAIL_PATH,
   ORG_VISIBILITY_PATH,
   OrgIdentityDirectoryHttpClient,
+  OrgVerifiedEmailHttpClient,
+  buildOrgVerifiedByEmailRequest,
   buildOrgDirectoryGet,
   buildOrgTenantStatusRequest,
   buildOrgUsersBatchRequest,
@@ -41,7 +44,8 @@ const { regex, like, integer } = MatchersV3;
 //   ats-service       users/by-id, users/batch, tenants/by-id, tenants/by-slug, memberships,
 //                     tenants/users, visibility, teams, me, tenants/status (the write freeze)
 //   sign-service      users/by-id, users/batch, users/by-email, tenants/by-id, memberships,
-//                     tenants/users, tenants/seats
+//                     tenants/users, tenants/seats, users/verified-by-email (S4b part 2, PO ruling
+//                     2026-12-15: the verified-email lookup)
 //   documents-service memberships (template authority)
 //   platform-admin    account-holders (legal change notices) — a new pact file
 // Provider: aramo-org-service (apps/org-service directory controllers behind OrgS2sRequestGuard;
@@ -367,6 +371,27 @@ describe('sign-service → org identity reads (R-3)', () => {
     await readGet('sign', 'a user-by-email read from sign-service', ORG_USER_BY_EMAIL_PATH, q, { user_id: IDS.owner, is_active: true }, async (c) => {
       expect(await c.userByEmail(q)).toEqual({ user_id: IDS.owner, is_active: true });
     });
+  });
+
+  // S4b part 2 — PO ruling 2026-12-15 (the verified-email lookup): the ONE active account that owns and has
+  // proven the email (the provider's auth-service link evidence is a fixed fake naming the owner).
+  it('users/verified-by-email: the one account that proved an email', async () => {
+    const body = { email: IDS.ownerEmail, request_id: 'pact-verified-email' };
+    const signed = buildOrgVerifiedByEmailRequest({ baseUrl: 'http://org-service:3005', body, secret: SECRET, nowSec: Math.floor(Date.now() / 1000) });
+    await pacts.sign
+      .addInteraction()
+      .given(STATE)
+      .uponReceiving('a verified-email lookup from sign-service')
+      .withRequest('POST', ORG_USERS_VERIFIED_BY_EMAIL_PATH, (b) => {
+        b.query({ [ORG_S2S_BODY_DIGEST_PARAM]: orgS2sBodyDigest(body) }).headers(signedHeaders(signed.headers, 'sign', true)).jsonBody(body);
+      })
+      .willRespondWith(200, (b) => {
+        b.jsonBody({ match: { user_id: IDS.owner, tenant_id: IDS.tenant } });
+      })
+      .executeTest(async (mock) => {
+        const c = new OrgVerifiedEmailHttpClient({ env: { ORG_SERVICE_URL: mock.url, [KEY_ENV.sign]: SECRET } as NodeJS.ProcessEnv, timeoutMs: 10_000 });
+        expect(await c.verifiedUserByEmail(body)).toEqual({ match: { user_id: IDS.owner, tenant_id: IDS.tenant } });
+      });
   });
 
   it('tenants/by-id: the sending organization', async () => {

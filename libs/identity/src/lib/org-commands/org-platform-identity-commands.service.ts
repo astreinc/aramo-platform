@@ -1,6 +1,8 @@
 import { Injectable, Logger, Optional } from '@nestjs/common';
+import { v7 as uuidv7 } from 'uuid';
 import { PLATFORM_TENANT_SENTINEL_ID } from '@aramo/auth';
 import { AramoError } from '@aramo/common';
+import { normalizeEmail } from '@aramo/identity-contracts';
 import type {
   OrgDomainClaimOperatorViewV1,
   OrgDomainClaimPromoteRequestV1,
@@ -40,6 +42,22 @@ import { holdsSignSendAccess, seatGuardOf, type SeatLimitPort } from '../tenant-
 //                        tenant); the Sign per-seat guard of a tenant-pool invite with Sign send access (the
 //                        seat-limit port the caller passes; unbound = no limit).
 //   the rest             one owner call each.
+//
+// D-7(b) R-2 / R-5 (S4b part 2) — the new user's Cognito link (provider `cognito`, the subject platform-admin's
+// AdminCreateUser returned) is auth-service's sign-in link data now, no longer written in the identity
+// transaction. Order (typed divergence S4B2-DV-2, the atomicity change): the user id is chosen first; auth-service
+// links the subject to it (POST /internal/auth/sign-in-links/link, caller org); then the identity transaction
+// creates the user under that id. A refusal or failure after the link removes it again (best effort,
+// POST /internal/auth/sign-in-links/remove). auth-service unreachable before the link ⇒ nothing is written and
+// the command fails (503), so platform-admin compensates its Cognito user as for any other failure. A subject
+// already linked to ANOTHER user is refused (formerly the identity transaction's unique-key failure).
+
+/** The sign-in link operations the account-creating commands need from auth-service (caller org). */
+export const PLATFORM_USER_SIGN_IN_LINKS = 'PLATFORM_USER_SIGN_IN_LINKS';
+export interface PlatformUserSignInLinks {
+  createLink(req: { user_id: string; provider: string; provider_subject: string; email_snapshot: string | null; request_id: string }): Promise<{ user_id: string; outcome: 'linked' | 'already_linked' | 'subject_linked_to_other_user' }>;
+  removeForUser(req: { user_id: string; request_id: string }): Promise<unknown>;
+}
 
 const OWNER_ROLE_KEYS = ['tenant_owner', 'tenant_admin'] as const;
 
@@ -60,7 +78,32 @@ export class OrgPlatformIdentityCommandsService {
 
   // ── tenants ──
 
-  async provisionTenant(req: OrgTenantProvisionRequestV1): Promise<OrgTenantProvisionResultV1> {
+  /**
+   * Link the Cognito subject to a fresh user id (auth-service), run `create` under that id, and remove the link
+   * again when `create` fails (S4B2-DV-2).
+   */
+  private async withCognitoLink<T>(
+    links: PlatformUserSignInLinks | undefined,
+    args: { email: string; provider_subject: string; request_id: string },
+    create: (user_id: string) => Promise<T>,
+  ): Promise<T> {
+    if (links === undefined) throw new AramoError('INTERNAL_ERROR', 'Sign-in links unavailable', 500, { requestId: args.request_id });
+    const user_id = uuidv7();
+    const linked = await links.createLink({ user_id, provider: 'cognito', provider_subject: args.provider_subject, email_snapshot: normalizeEmail(args.email), request_id: args.request_id });
+    if (linked.outcome === 'subject_linked_to_other_user') {
+      throw new AramoError('INTERNAL_ERROR', 'This sign-in identity already belongs to another account', 500, { requestId: args.request_id, details: { reason: 'identity_already_linked' } });
+    }
+    try {
+      return await create(user_id);
+    } catch (err) {
+      await links.removeForUser({ user_id, request_id: args.request_id }).catch((rmErr: unknown) => {
+        this.log.warn(`sign-in link compensation failed for ${user_id} (request ${args.request_id}): ${(rmErr as Error).message}`);
+      });
+      throw err;
+    }
+  }
+
+  async provisionTenant(req: OrgTenantProvisionRequestV1, links?: PlatformUserSignInLinks): Promise<OrgTenantProvisionResultV1> {
     const role_ids = await this.identity.resolveRoleIdsByKeys([...OWNER_ROLE_KEYS]);
     let createdTenantId: string | undefined;
     try {
@@ -73,7 +116,8 @@ export class OrgPlatformIdentityCommandsService {
         kind: req.kind,
       });
       createdTenantId = tenant.id;
-      const created = await this.identity.createUserFromInvitation({
+      const created = await this.withCognitoLink(links, { email: req.owner_email, provider_subject: req.provider_subject, request_id: req.request_id }, (user_id) => this.identity.createUserFromInvitation({
+        user_id,
         // ROLES-1 PR-1 (§4.2) — the platform tier may grant tenant_owner.
         owner_role_authority: 'platform',
         email: req.owner_email,
@@ -87,7 +131,7 @@ export class OrgPlatformIdentityCommandsService {
         request_id: req.request_id,
         // D-ORG (§3.F) — the product gate evaluates against the set the saga is about to grant.
         provisioning_capabilities: req.capabilities,
-      });
+      }));
       return { tenant_id: tenant.id, kind: req.kind, owner_user_id: created.user.id, membership_id: created.membership_id };
     } catch (err) {
       // Domain-Enforcement P3 §3 — a tenant row that never got its owner does not keep holding the domain.
@@ -137,7 +181,7 @@ export class OrgPlatformIdentityCommandsService {
 
   // ── users / invitations ──
 
-  async createUser(req: OrgUserCreateRequestV1, seatLimit?: SeatLimitPort): Promise<OrgUserCreatedV1> {
+  async createUser(req: OrgUserCreateRequestV1, seatLimit?: SeatLimitPort, links?: PlatformUserSignInLinks): Promise<OrgUserCreatedV1> {
     // The platform pool is the platform sentinel tenant's, and only there may platform-tier roles be granted.
     if ((req.pool === 'platform') !== (req.tenant_id === PLATFORM_TENANT_SENTINEL_ID)) {
       throw new AramoError('VALIDATION_ERROR', 'The user pool does not match the tenant', 400, { requestId: req.request_id, details: { reason: 'pool_tenant_mismatch', field: 'pool' } });
@@ -145,7 +189,8 @@ export class OrgPlatformIdentityCommandsService {
     const role_ids = await this.identity.resolveRoleIdsByKeys(req.role_keys);
     // Sign per-seat pricing (§3.2.4) — a tenant-pool invite with Sign send access needs a free seat.
     const seat_guard = req.pool === 'tenant' && holdsSignSendAccess(req.role_keys) ? seatGuardOf(seatLimit, req.tenant_id) : undefined;
-    const created = await this.identity.createUserFromInvitation({
+    const created = await this.withCognitoLink(links, { email: req.email, provider_subject: req.provider_subject, request_id: req.request_id }, (user_id) => this.identity.createUserFromInvitation({
+      user_id,
       // ROLES-1 PR-1 (§4.2) — the platform tier (platform:tenant:provision) may grant tenant_owner.
       owner_role_authority: 'platform',
       email: req.email,
@@ -159,7 +204,7 @@ export class OrgPlatformIdentityCommandsService {
       request_id: req.request_id,
       allow_platform_roles: req.pool === 'platform',
       ...(seat_guard === undefined ? {} : { seat_guard }),
-    });
+    }));
     return { tenant_id: req.tenant_id, user_id: created.user.id, membership_id: created.membership_id };
   }
 

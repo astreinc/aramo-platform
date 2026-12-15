@@ -7,7 +7,10 @@ import {
   AUTH_S2S_CALLER_HEADER,
   AUTH_S2S_SIGNATURE_HEADER,
   AUTH_S2S_TIMESTAMP_HEADER,
+  AUTH_SIGN_IN_EMAIL_MATCHES_PATH,
+  AUTH_SIGN_IN_EMAIL_PROOF_PATH,
   AUTH_SIGN_IN_IDPS_PATH,
+  AUTH_SIGN_IN_LINK_CREATE_PATH,
   AUTH_SIGN_IN_LINK_FACTS_PATH,
   AUTH_SIGN_IN_LINKS_REMOVE_PATH,
   AuthSignInLinksHttpClient,
@@ -26,7 +29,10 @@ const { regex, like, integer, eachLike } = MatchersV3;
 // Consumers:
 //   org-service   POST /internal/auth/sign-in-links/remove (account retirement removes the links)
 //                 POST /internal/auth/sign-in-links/facts  (the retirement dependency facts)
+//                 POST /internal/auth/sign-in-links/email-matches (S4b part 2: the verified-email lookup)
+//                 POST /internal/auth/sign-in-links/link   (S4b part 2: operator-created accounts' Cognito link)
 //   sign-service  GET  /internal/auth/sign-in-links/idps   (the sender's recorded sign-in providers)
+//                 POST /internal/auth/sign-in-links/email-proof (S4b part 2: W2 rule 1 email proof)
 // Provider: aramo-auth-service (apps/auth-service AuthSignInLinksController behind AuthS2sRequestGuard;
 // verified by pact/provider/src/verify.ts, which re-signs each replayed request with its test key).
 
@@ -110,9 +116,68 @@ describe('org-service → auth sign-in links (H1)', () => {
         expect(out.user_id).toBe(IDS.user);
       });
   });
+
+  it('email-matches: which of the users hold a federated link proving the email', async () => {
+    const request = { user_ids: [IDS.user], email: IDS.email, request_id: REQUEST_ID };
+    await pacts.org
+      .addInteraction()
+      .given(STATE)
+      .uponReceiving('a federated email-matches read from org-service')
+      .withRequest('POST', AUTH_SIGN_IN_EMAIL_MATCHES_PATH, (b) => {
+        b.query({ [AUTH_S2S_BODY_DIGEST_PARAM]: regex(SHA_FORMAT, authS2sBodyDigest(request)) })
+          .headers(postHeaders('org', AUTH_SIGN_IN_EMAIL_MATCHES_PATH, request))
+          .jsonBody(request);
+      })
+      .willRespondWith(200, (b) => {
+        b.jsonBody({ user_ids: [IDS.user] });
+      })
+      .executeTest(async (mock) => {
+        expect(await client('org', mock.url).emailMatches(request)).toEqual({ user_ids: [IDS.user] });
+      });
+  });
+
+  it('link: an operator-created account is linked to its Cognito subject', async () => {
+    const request = { user_id: IDS.user, provider: 'cognito', provider_subject: 'pact-new-cognito-sub', email_snapshot: IDS.email, request_id: REQUEST_ID };
+    await pacts.org
+      .addInteraction()
+      .given(STATE)
+      .uponReceiving('a sign-in link create from org-service')
+      .withRequest('POST', AUTH_SIGN_IN_LINK_CREATE_PATH, (b) => {
+        b.query({ [AUTH_S2S_BODY_DIGEST_PARAM]: regex(SHA_FORMAT, authS2sBodyDigest(request)) })
+          .headers(postHeaders('org', AUTH_SIGN_IN_LINK_CREATE_PATH, request))
+          .jsonBody(request);
+      })
+      .willRespondWith(200, (b) => {
+        b.jsonBody({ user_id: IDS.user, outcome: 'linked' });
+      })
+      .executeTest(async (mock) => {
+        expect(await client('org', mock.url).createLink(request)).toEqual({ user_id: IDS.user, outcome: 'linked' });
+      });
+  });
 });
 
 describe('sign-service → auth sign-in links', () => {
+  it('email-proof: when a federated link proved the account email', async () => {
+    const request = { user_id: IDS.user, email: IDS.email, request_id: REQUEST_ID };
+    await pacts.sign
+      .addInteraction()
+      .given(STATE)
+      .uponReceiving('an email-proof read from sign-service')
+      .withRequest('POST', AUTH_SIGN_IN_EMAIL_PROOF_PATH, (b) => {
+        b.query({ [AUTH_S2S_BODY_DIGEST_PARAM]: regex(SHA_FORMAT, authS2sBodyDigest(request)) })
+          .headers(postHeaders('sign', AUTH_SIGN_IN_EMAIL_PROOF_PATH, request))
+          .jsonBody(request);
+      })
+      .willRespondWith(200, (b) => {
+        b.jsonBody({ user_id: IDS.user, proven_at: like('2026-01-02T03:04:05.000Z') });
+      })
+      .executeTest(async (mock) => {
+        const out = await client('sign', mock.url).emailProof(request);
+        expect(out.user_id).toBe(IDS.user);
+        expect(typeof out.proven_at).toBe('string');
+      });
+  });
+
   it('idps: the sign-in providers recorded for the user', async () => {
     const query = { user_id: IDS.user };
     const signed = buildAuthS2sGet({ baseUrl: 'http://auth-service:3001', path: AUTH_SIGN_IN_IDPS_PATH, query, caller: 'sign', secret: SECRET, nowSec: Math.floor(Date.now() / 1000) });

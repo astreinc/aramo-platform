@@ -1556,6 +1556,74 @@ paths:
               schema:
                 $ref: 'common.yaml#/components/schemas/ErrorResponse'
 
+  /internal/org/users/verified-by-email:
+    post:
+      operationId: getOrgUserVerifiedByEmail
+      security: []
+      summary: "The ONE active account that owns and has proven an email (PO ruling 2026-12-15; D-7(b) S4b part 2)."
+      description: >
+        Private-network service-to-service call (aramo-org-s2s-v2, caller sign only, sign-service's own key ORG_S2S_KEY_SIGN; constant-time verification within ±300s). Never cached (Cache-Control no-store). The JSON body is bound by the signed `body_sha256` query parameter. Aramo Sign's guest saved marks and signer reuse values ask which ONE active Aramo account owns this email and has proven it. The email is compared normalized (lower-cased, trimmed). The user is active and not deactivated. Proven = a federated link with a recorded provider (google, microsoft or apple) whose email snapshot equals the user's email (auth-service answers that part), or a Personal signup request owned by the user with a verified email equal to it. Exactly one such user, else `match` null; a user without an owning tenant is no match. Nothing else is returned.
+      parameters:
+        - name: body_sha256
+          in: query
+          required: true
+          schema: { type: string, pattern: '^[0-9a-f]{64}$' }
+        - name: X-Aramo-Org-S2S-Caller
+          in: header
+          required: true
+          description: The calling service. Only sign is allowed on this route; any other caller is refused (403) before the signature is checked.
+          schema:
+            type: string
+            enum: [sign]
+        - name: X-Aramo-Org-S2S-Timestamp
+          in: header
+          required: true
+          description: Unix epoch seconds when the request was signed. Rejected if outside ±300s of now.
+          schema:
+            type: string
+        - name: X-Aramo-Org-S2S-Signature
+          in: header
+          required: true
+          description: base64(HMAC-SHA256(caller key, canonical aramo-org-s2s-v2 string)).
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrgVerifiedByEmailRequestV1'
+      responses:
+        '200':
+          description: The V1 result. Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgVerifiedByEmailV1'
+        '400':
+          description: 'body_sha256 missing (`missing_body_digest`), or the body is not the V1 request (VALIDATION_ERROR, `details.reason` `invalid_<field>`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '401':
+          description: 'Missing, malformed, stale or invalid signature, or a body that does not match body_sha256 (AUTH_REQUIRED).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: 'A caller that is not allowed on this route (INSUFFICIENT_PERMISSIONS, `caller_not_allowed`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '503':
+          description: '`ORG_SERVICE_UNAVAILABLE` (`not_configured`) — request authentication is not configured, or `AUTH_SERVICE_UNAVAILABLE` when auth-service (the link evidence) cannot be reached.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
   /internal/org/users/by-email:
     get:
       operationId: getOrgUserByEmail
@@ -3371,6 +3439,74 @@ paths:
                 $ref: 'common.yaml#/components/schemas/ErrorResponse'
         '403':
           description: 'A caller that is not allowed on this route (`caller_not_allowed`), or a tenant the user is not an active member of (INSUFFICIENT_PERMISSIONS, `tenant_not_member`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '503':
+          description: '`ORG_SERVICE_UNAVAILABLE` (`not_configured`) — request authentication is not configured.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+  /internal/org/sign-in/link-attach-policy:
+    post:
+      operationId: getOrgSignInLinkAttachPolicy
+      security: []
+      summary: "The org facts a proven account link is decided on (Apple Go-Live A1 L-5; D-7(b) S4b part 2)."
+      description: >
+        Private-network service-to-service call (aramo-org-s2s-v2, caller auth only, auth-service's own key ORG_S2S_KEY_AUTH; constant-time verification within ±300s). Never cached (Cache-Control no-store). The JSON body is bound by the signed `body_sha256` query parameter. D-7(b) R-2: org-service never reads auth-service's sign-in link tables. auth-service, which writes the link, asks for the facts org-service owns: whether the user is active (and not deactivated), the account email, and whether the user's tenant permits the provider (the tenant kind rule and an enforced pin). Read-only. An unknown user answers active false, account_email null, idp_permitted false.
+      parameters:
+        - name: body_sha256
+          in: query
+          required: true
+          schema: { type: string, pattern: '^[0-9a-f]{64}$' }
+        - name: X-Aramo-Org-S2S-Caller
+          in: header
+          required: true
+          description: The calling service. Only auth is allowed on this route; any other caller is refused (403) before the signature is checked.
+          schema:
+            type: string
+            enum: [auth]
+        - name: X-Aramo-Org-S2S-Timestamp
+          in: header
+          required: true
+          description: Unix epoch seconds when the request was signed. Rejected if outside ±300s of now.
+          schema:
+            type: string
+        - name: X-Aramo-Org-S2S-Signature
+          in: header
+          required: true
+          description: base64(HMAC-SHA256(caller key, canonical aramo-org-s2s-v2 string)).
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrgSignInLinkAttachPolicyRequestV1'
+      responses:
+        '200':
+          description: The V1 result. Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgSignInLinkAttachPolicyV1'
+        '400':
+          description: 'body_sha256 missing (`missing_body_digest`), or the body is not the V1 request (VALIDATION_ERROR, `details.reason` `invalid_<field>`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '401':
+          description: 'Missing, malformed, stale or invalid signature, or a body that does not match body_sha256 (AUTH_REQUIRED).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: 'A caller that is not allowed on this route (INSUFFICIENT_PERMISSIONS, `caller_not_allowed`).'
           content:
             application/json:
               schema:
@@ -7392,6 +7528,44 @@ components:
       properties:
         tenant_id: { type: string, format: uuid }
         identity_provider: { type: [string, 'null'] }
+    OrgSignInLinkAttachPolicyRequestV1:
+      type: object
+      additionalProperties: false
+      required: [user_id, idp, request_id]
+      properties:
+        user_id: { type: string, format: uuid }
+        idp: { type: string, minLength: 1, maxLength: 64 }
+        request_id: { type: string, minLength: 1, maxLength: 128 }
+    OrgSignInLinkAttachPolicyV1:
+      type: object
+      additionalProperties: false
+      required: [user_id, active, account_email, idp_permitted]
+      properties:
+        user_id: { type: string, format: uuid }
+        active: { type: boolean }
+        account_email: { type: [string, 'null'] }
+        idp_permitted: { type: boolean }
+    OrgVerifiedByEmailRequestV1:
+      type: object
+      additionalProperties: false
+      required: [email, request_id]
+      properties:
+        email: { type: string, minLength: 1, maxLength: 320 }
+        request_id: { type: string, minLength: 1, maxLength: 128 }
+    OrgVerifiedByEmailV1:
+      type: object
+      additionalProperties: false
+      required: [match]
+      properties:
+        match:
+          oneOf:
+            - type: 'null'
+            - type: object
+              additionalProperties: false
+              required: [user_id, tenant_id]
+              properties:
+                user_id: { type: string, format: uuid }
+                tenant_id: { type: string, format: uuid }
     OrgSignInIdpPolicyRequestV1:
       type: object
       additionalProperties: false

@@ -134,8 +134,8 @@ export class RecipientInboxRepository {
   }
 
   // W2 rule 1 — see VerifiedEmailProof (SignVerifiedEmailPort).
-  verifiedEmailProof(user_id: string): Promise<VerifiedEmailProof | null> {
-    return this.verified.verifiedEmailProof(user_id);
+  verifiedEmailProof(user_id: string, user_tenant_id: string): Promise<VerifiedEmailProof | null> {
+    return this.verified.verifiedEmailProof(user_id, user_tenant_id);
   }
 
   // The user's live bindings, each with its turn and link liveness.
@@ -379,7 +379,7 @@ export class RecipientInboxRepository {
   //   session_revoked / link_expired   W-3: no live emailed link for this recipient.
   // Rule 6 (party deletion) applies to terminal envelopes only, which are refused above.
   // Recipient authentication (access code, ID verification, SMS OTP) stays on the token path.
-  async issueDiscoveredRecipientSession(user_id: string, signer_id: string, now: Date = new Date()): Promise<IssuedRecipientSession> {
+  async issueDiscoveredRecipientSession(user_id: string, user_tenant_id: string, signer_id: string, now: Date = new Date()): Promise<IssuedRecipientSession> {
     return this.prisma.$transaction(async (tx) => {
       const located = await tx.signer.findFirst({ where: { id: signer_id }, select: { tenant_id: true, envelope_id: true } });
       if (located === null) throw new InboxSigningRefusedError('signer_ineligible');
@@ -389,7 +389,7 @@ export class RecipientInboxRepository {
       // envelope row lock, before any check that uses it). It never shared a lock with the envelope: the
       // identity rows were read without FOR UPDATE under READ COMMITTED, i.e. their latest committed state at
       // this statement — exactly what the port answers now.
-      const proof = await this.verified.verifiedEmailProof(user_id);
+      const proof = await this.verified.verifiedEmailProof(user_id, user_tenant_id);
       if (proof === null) throw new InboxSigningRefusedError('association_inactive');
       // SIGN-CORRECT-1 L-5 — the same "sent at" as discovery: a corrected or added recipient counts
       // from their correction.

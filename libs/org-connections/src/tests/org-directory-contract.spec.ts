@@ -92,7 +92,7 @@ describe('A3-9 — org directory contract', () => {
   });
 
   it('D-7(b) R-4 — the per-caller allowlist (version 3): each caller only its own event types; a caller with no list nothing', () => {
-    expect(ORG_AUDIT_EVENT_ALLOWLIST_VERSION).toBe(3);
+    expect(ORG_AUDIT_EVENT_ALLOWLIST_VERSION).toBe(4);
     expect(orgAuditEventRequestProblem({ ...EVENT, event_type: 'identity.contact.restored' }, 'ats')).toBeNull();
     expect(orgAuditEventRequestProblem({ ...EVENT, event_type: 'identity.team.client_ownership.removed' }, 'ats')).toBeNull();
     expect(orgAuditEventRequestProblem(EVENT, 'ats')).toBe('event_type');

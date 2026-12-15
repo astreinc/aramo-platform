@@ -13,6 +13,7 @@ import cookieParser from 'cookie-parser';
 import type { NextFunction, Request, Response } from 'express';
 import { v7 as uuidv7 } from 'uuid';
 import { Verifier } from '@pact-foundation/pact';
+import { Client } from 'pg';
 import { afterAll, beforeAll, describe, it } from 'vitest';
 import { RequestIdMiddleware } from '@aramo/common';
 import {
@@ -172,6 +173,13 @@ const AUTH_STORAGE_HANDBACK_MIGRATION = resolve(
   ROOT,
   'libs/auth-storage/prisma/migrations/20261129120000_auth_handback_code/migration.sql',
 );
+// D-7(b) S4b part 2 — the sign-in link tables move to auth_storage (copy / verify / drop of the identity
+// tables; empty here). auth-service's account-link adapter reads and writes them there. Applied
+// WHOLE-FILE (its move and grant blocks are $$-quoted; splitDdl below is $$-blind).
+const AUTH_STORAGE_SIGN_IN_LINKS_MIGRATION = resolve(
+  ROOT,
+  'libs/auth-storage/prisma/migrations/20261215140000_d7b_sign_in_links_to_auth_storage/migration.sql',
+);
 const PACT_FILE = resolve(
   ROOT,
   'pact/pacts/auth-service-consumer-aramo-auth-service.json',
@@ -198,6 +206,7 @@ const ORG_SERVICE_AUTH_PACT_FILE = resolve(ROOT, 'pact/pacts/org-service-aramo-a
 const SIGN_SERVICE_AUTH_PACT_FILE = resolve(ROOT, 'pact/pacts/sign-service-aramo-auth-service.json');
 // The user the auth-sign-in-links consumer names (AUTH_SIGN_IN_LINKS_PACT_IDS).
 const LINKS_PACT_USER_ID = '00000000-0000-7000-8000-0a5100000001';
+const LINKS_PACT_EMAIL = 'ada.links@astre.example';
 // TEST-ONLY aramo-auth-s2s-v1 keys, one per caller.
 const PACT_AUTH_S2S_KEYS: Readonly<Record<AuthS2sCaller, string>> = {
   org: 'pact-test-auth-s2s-key-org',
@@ -253,6 +262,10 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
         await setup.$executeRawUnsafe(t);
       }
       await setup.$disconnect();
+      const whole = new Client({ connectionString: url });
+      await whole.connect();
+      await whole.query(readFileSync(AUTH_STORAGE_SIGN_IN_LINKS_MIGRATION, 'utf8'));
+      await whole.end();
 
       const { privatePem, publicPem } = generateTestKeyPair();
 
@@ -397,6 +410,8 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
               mint: (q) => svc.mint(q),
               hostBySlug: (slug) => svc.hostBySlug(slug),
               idpPolicy: (req) => svc.idpDecision(req, req.request_id),
+              // S4b part 2 — no account-link interaction in these pacts; the fact read is fail-closed.
+              linkAttachPolicy: async (req) => ({ user_id: req.user_id, active: false, account_email: null, idp_permitted: false }),
               activateAccepted: (req) => svc.activateAccepted(req),
               transitionTenantStatus: (req) => svc.transitionTenantStatus('auth', req, req.request_id),
               recordAudit: async (e) => {
@@ -412,7 +427,7 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
         .overrideProvider(SIGN_IN_LINK_STORE)
         .useValue({
           userIdBySubject: async () => (await identityStub.resolveUser()).id,
-          link: async () => ({ id: 'pact-link' }),
+          link: async (args: { user_id: string }) => ({ id: 'pact-link', user_id: args.user_id, created: true }),
           recordLinkIdp: async () => undefined,
           recordReturningLinkIdp: async () => false,
           // S3b — the auth-sign-in-links consumer's user has one recorded Google link; everyone else none.
@@ -426,6 +441,12 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
             user_id === LINKS_PACT_USER_ID
               ? { cognito_sub: 'pact-cognito-sub', links: 1, shared_identity_users: 0 }
               : { cognito_sub: null, links: 0, shared_identity_users: 0 },
+          // S4b part 2 — the email-proof (sign) and email-matches (org) reads: the links consumer's user
+          // holds one Google link proving its email.
+          emailProvenAt: async (user_id: string, email: string) =>
+            user_id === LINKS_PACT_USER_ID && email.trim().toLowerCase() === LINKS_PACT_EMAIL ? new Date('2026-01-02T03:04:05.000Z') : null,
+          usersWithFederatedEmailLink: async (user_ids: readonly string[], email: string) =>
+            email.trim().toLowerCase() === LINKS_PACT_EMAIL ? user_ids.filter((u) => u === LINKS_PACT_USER_ID) : [],
         } satisfies SignInLinkStore)
         // M-A1 — the sign-mobile pact. Cognito is a fake behind the exchange port;
         // the ID token is checked by the real verifier against the fake's local

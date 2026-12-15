@@ -71,6 +71,14 @@
 -- aramo_platform_rw (the operator console now acts through sign-service's /internal/sign/personal-risk/*
 -- routes) and every other role, and the postcondition proves it.
 --
+-- auth_storage."ExternalIdentity", "ExternalIdentityIdp", "PendingIdentityLink"
+-- (Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-2 / R-5, S4b part 2): the sign-in link data,
+-- moved from identity by migration 20261215140000_d7b_sign_in_links_to_auth_storage. aramo_auth_rw ONLY, of
+-- the group roles: the separate $auth_sign_in_links$ block below revokes the three tables from every other
+-- role (org-service and sign-service reach them through auth-service's signed /internal/auth/sign-in-links/*
+-- routes; aramo_sign_rw and aramo_org_rw keep the rest of auth_storage as before), and the postcondition proves
+-- it and that the identity copies are gone.
+--
 -- The migration owner keeps ownership of every object; no group role owns or can ALTER/DROP
 -- anything. Table privileges are SELECT, INSERT, UPDATE, DELETE (no TRUNCATE, REFERENCES or
 -- TRIGGER); sequences USAGE, SELECT, UPDATE. EXECUTE stays as each migration set it (PUBLIC by
@@ -199,6 +207,26 @@ BEGIN
   END IF;
 END
 $sign_risk_state$;
+
+-- D-7(b) (LOCKED) R-2 / R-5 (S4b part 2) — the sign-in link tables in auth_storage are reached by aramo_auth_rw
+-- ONLY, of the group roles. Same shape as $sign_risk_state$: revoke from every other group role and PUBLIC on
+-- each run (idempotent, converging), re-grant aramo_auth_rw its four table privileges.
+DO $auth_sign_in_links$
+DECLARE
+  t TEXT;
+  r TEXT;
+BEGIN
+  FOREACH t IN ARRAY ARRAY['ExternalIdentity', 'ExternalIdentityIdp', 'PendingIdentityLink'] LOOP
+    IF to_regclass(format('auth_storage.%I', t)) IS NOT NULL THEN
+      EXECUTE format('REVOKE ALL ON TABLE auth_storage.%I FROM PUBLIC', t);
+      FOREACH r IN ARRAY ARRAY['aramo_ats_rw', 'aramo_sign_rw', 'aramo_platform_rw', 'aramo_org_rw', 'aramo_documents_rw'] LOOP
+        EXECUTE format('REVOKE ALL ON TABLE auth_storage.%I FROM %I', t, r);
+      END LOOP;
+      EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE auth_storage.%I TO aramo_auth_rw', t);
+    END IF;
+  END LOOP;
+END
+$auth_sign_in_links$;
 
 -- Org Phase 3 Amendment A2-3 (LOCKED, D-2 (a)) — sign-service no longer reads org_integration (it
 -- calls org-service's signed connection route). This block revokes every privilege the earlier
@@ -481,6 +509,30 @@ BEGIN
   IF to_regclass('identity."TenantRiskState"') IS NOT NULL THEN
     RAISE EXCEPTION 'domain roles: identity."TenantRiskState" still exists (D-7(b) R-5: run migration 20261215120000_d7b_tenant_risk_state_to_sign first)';
   END IF;
+  -- D-7(b) R-2 / R-5 (S4b part 2) — the sign-in link tables: aramo_auth_rw only (no other group role, no PUBLIC),
+  -- and the identity copies are gone (the move migration dropped them).
+  DECLARE
+    t TEXT;
+  BEGIN
+    FOREACH t IN ARRAY ARRAY['ExternalIdentity', 'ExternalIdentityIdp', 'PendingIdentityLink'] LOOP
+      IF to_regclass(format('identity.%I', t)) IS NOT NULL THEN
+        RAISE EXCEPTION 'domain roles: identity.% still exists (D-7(b) R-5: run migration 20261215140000_d7b_sign_in_links_to_auth_storage first)', t;
+      END IF;
+      IF to_regclass(format('auth_storage.%I', t)) IS NOT NULL THEN
+        v_hit := NULL;
+        SELECT r INTO v_hit
+          FROM unnest(ARRAY['aramo_ats_rw', 'aramo_sign_rw', 'aramo_platform_rw', 'aramo_org_rw', 'aramo_documents_rw', 'public']) AS r
+         WHERE has_table_privilege(r, format('auth_storage.%I', t), 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+         LIMIT 1;
+        IF v_hit IS NOT NULL THEN
+          RAISE EXCEPTION 'domain roles: % reaches auth_storage.% (D-7(b) R-5: aramo_auth_rw only)', v_hit, t;
+        END IF;
+        IF NOT has_table_privilege('aramo_auth_rw', format('auth_storage.%I', t), 'SELECT,INSERT,UPDATE,DELETE') THEN
+          RAISE EXCEPTION 'domain roles: aramo_auth_rw needs SELECT, INSERT, UPDATE and DELETE on auth_storage.%', t;
+        END IF;
+      END IF;
+    END LOOP;
+  END;
   IF (EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'sign') AND has_schema_privilege('aramo_documents_rw', 'sign', 'USAGE'))
      OR (EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'org_integration') AND has_schema_privilege('aramo_documents_rw', 'org_integration', 'USAGE')) THEN
     RAISE EXCEPTION 'domain roles: aramo_documents_rw must not reach sign or org_integration';

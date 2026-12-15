@@ -28,7 +28,11 @@ import { EFFECTIVE_AUTHORIZATION_RESOLVER } from '@aramo/auth';
 import {
   TENANT_COGNITO_PORT,
   AUDIT_FINANCIALS_GATE,
+  PLATFORM_USER_SIGN_IN_LINKS,
   PRIVACY_SIGN_IN_LINKS,
+  VERIFIED_EMAIL_SIGN_IN_LINKS,
+  type PlatformUserSignInLinks,
+  type VerifiedEmailSignInLinks,
   PersonalSignupRepository,
   withInProcessPersonalSignupSignInLinks,
   type PrivacySignInLinks,
@@ -282,6 +286,12 @@ const CMD_TENANT_ADMIN_ROLE_ID = '00000000-0000-7000-8000-0c0d00000022';
 // caller_has_no_status_policy / transition_not_allowed / membership_not_active / owner_role_required,
 // 404 user_not_found / membership_not_found / tenant_not_found. All from the identity + entitlement
 // migrations listed above (no new migration).
+// D-7(b) S4b part 2 — consumer auth-service: POST sign-in/link-attach-policy → OrgSignInLinkAttachPolicyV1
+// { user_id, active, account_email, idp_permitted } (same state, read-only). Consumer sign-service
+// (org-identity-reads, PO ruling 2026-12-15): POST users/verified-by-email → OrgVerifiedByEmailV1
+// { match: { user_id, tenant_id } | null } (the directory state; auth-service's link evidence is the fake
+// VERIFIED_EMAIL_SIGN_IN_LINKS below). RETURNED SHAPES REGISTERED HERE. The sign-in link tables leave the
+// identity schema (auth_storage, migration 20261215140000); org-service reads none of them.
 const SIGN_IN_OWNER_ID = '00000000-0000-7000-8000-05190000e001';
 const SIGN_IN_MEMBER_ID = '00000000-0000-7000-8000-05190000e002';
 const SIGN_IN_OWNER_MEMBERSHIP_ID = '00000000-0000-7000-8000-05190000e011';
@@ -594,12 +604,26 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
         removeForUser: async (q) => ({ user_id: q.user_id, external_identities: 1, external_identity_idps: 1, pending_links: 0 }),
         facts: async (q) => ({ user_id: q.user_id, cognito_sub: 'pact-cognito-sub', links: 1, shared_identity_users: 0 }),
       };
+      // D-7(b) S4b part 2 — auth-service's link writes for operator-created accounts and its federated
+      // email-proof evidence (its own contracts, verified by verify.ts): fixed answers. The verified-email
+      // lookup's evidence names the directory owner for its own email (PO ruling 2026-12-15).
+      const fakePlatformUserSignInLinks: PlatformUserSignInLinks = {
+        createLink: async (q) => ({ user_id: q.user_id, outcome: 'linked' }),
+        removeForUser: async (q) => ({ user_id: q.user_id, external_identities: 1, external_identity_idps: 0, pending_links: 0 }),
+      };
+      const fakeVerifiedEmailSignInLinks: VerifiedEmailSignInLinks = {
+        emailMatches: async (q) => ({ user_ids: q.email.trim().toLowerCase() === 'ada.directory@astre.example' ? q.user_ids.filter((u) => u === DIR_OWNER_ID) : [] }),
+      };
 
       module = await Test.createTestingModule({
         imports: [AppModule],
       })
         .overrideProvider(PRIVACY_SIGN_IN_LINKS)
         .useValue(fakeSignInLinks)
+        .overrideProvider(PLATFORM_USER_SIGN_IN_LINKS)
+        .useValue(fakePlatformUserSignInLinks)
+        .overrideProvider(VERIFIED_EMAIL_SIGN_IN_LINKS)
+        .useValue(fakeVerifiedEmailSignInLinks)
         .overrideProvider(TENANT_COGNITO_PORT)
         .useValue(mockTenantCognito)
         .overrideProvider(AUDIT_FINANCIALS_GATE)
@@ -1372,6 +1396,10 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
       module = await withInProcessPersonalSignupSignInLinks(Test.createTestingModule({ imports: [AppModule] }))
         .overrideProvider(PRIVACY_SIGN_IN_LINKS)
         .useValue(noSignInLinks)
+        .overrideProvider(PLATFORM_USER_SIGN_IN_LINKS)
+        .useValue({ createLink: async (q: { user_id: string }) => ({ user_id: q.user_id, outcome: 'linked' as const }), removeForUser: async () => undefined } satisfies PlatformUserSignInLinks)
+        .overrideProvider(VERIFIED_EMAIL_SIGN_IN_LINKS)
+        .useValue({ emailMatches: async () => ({ user_ids: [] }) } satisfies VerifiedEmailSignInLinks)
         .overrideProvider(TENANT_COGNITO_PORT)
         .useValue({ adminCreateUser: async () => ({ cognito_sub: '00000000-0000-7000-8000-c09000000002' }), adminDeleteUser: async () => undefined, adminDisableUser: async () => undefined, adminEnableUser: async () => undefined })
         .overrideProvider(AUDIT_FINANCIALS_GATE)

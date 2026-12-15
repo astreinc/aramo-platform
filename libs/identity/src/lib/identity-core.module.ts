@@ -27,7 +27,6 @@ import { RoleRepository } from './role.repository.js';
 import { SignupRequestRepository } from './signup-request.repository.js';
 import { IdentityProviderPolicyService } from './identity-provider-policy.service.js';
 // Apple Go-Live Amendment A1 — proven account linking (pending links, attach policy, methods).
-import { IdentityLinkService } from './account-link/identity-link.service.js';
 import { OrganizationRegionService } from './organization-region.service.js';
 import { DomainClaimService } from './domain-claim/domain-claim.service.js';
 import { PrivacyRequestService } from './privacy/privacy-request.service.js';
@@ -92,7 +91,6 @@ import { OrgPlatformIdentityCommandsService } from './org-commands/org-platform-
     // Aramo Sign launch — self-service signup requests (platform-admin public signup).
     SignupRequestRepository,
     IdentityProviderPolicyService,
-    IdentityLinkService,
     // Sign Signup Amendment A1 — billing-region lock + authority attestation.
     OrganizationRegionService,
     // Domain-Enforcement P3 (LOCKED) — one organization per email domain (the claim).
@@ -179,7 +177,6 @@ import { OrgPlatformIdentityCommandsService } from './org-commands/org-platform-
     ROBOT_CHECK_PORT,
     NATIVE_INTEGRITY_CHECK,
     IdentityProviderPolicyService,
-    IdentityLinkService,
     OrganizationRegionService,
     DomainClaimService,
     IdentityService,

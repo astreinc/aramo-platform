@@ -11,6 +11,7 @@ import {
   ORG_S2S_TIMESTAMP_HEADER,
   ORG_SIGN_IN_HOST_PATH,
   ORG_SIGN_IN_IDP_POLICY_PATH,
+  ORG_SIGN_IN_LINK_ATTACH_POLICY_PATH,
   ORG_SIGN_IN_MINT_PATH,
   ORG_SIGN_IN_TENANTS_PATH,
   ORG_SIGN_IN_USER_BY_EMAIL_PATH,
@@ -22,6 +23,7 @@ import {
   orgS2sBodyDigest,
   type OrgAuditEventRequestV1,
   type OrgSignInIdpPolicyRequestV1,
+  type OrgSignInLinkAttachPolicyRequestV1,
   type OrgTenantStatusTransitionRequestV1,
 } from '@aramo/org-connections';
 
@@ -161,6 +163,27 @@ describe('auth-service → org sign-in commands (R-2 / R-4)', () => {
       })
       .executeTest(async (mock) => {
         expect(await client(mock.url).idpPolicy(body)).toEqual({ ok: true, pinned_now: false });
+      });
+  });
+
+  // D-7(b) S4b part 2 — proven account linking (Apple Go-Live A1 L-5) writes auth-service's link tables; the
+  // organization facts it is decided on come from org-service (read-only).
+  it('link-attach-policy: the organization facts a proven account link is decided on', async () => {
+    const body: OrgSignInLinkAttachPolicyRequestV1 = { user_id: IDS.owner, idp: 'google', request_id: 'pact-link-attach' };
+    const signed = buildOrgSignInPost({ baseUrl: BASE, path: ORG_SIGN_IN_LINK_ATTACH_POLICY_PATH, body, secret: SECRET, nowSec: nowSec() });
+    await pact
+      .addInteraction()
+      .given(STATE)
+      .uponReceiving('a link-attach policy read from auth-service')
+      .withRequest('POST', ORG_SIGN_IN_LINK_ATTACH_POLICY_PATH, (b) => {
+        b.query({ [ORG_S2S_BODY_DIGEST_PARAM]: orgS2sBodyDigest(body) }).headers(signedHeaders(signed.headers, true)).jsonBody(body);
+      })
+      .willRespondWith(200, (b) => {
+        b.jsonBody({ user_id: IDS.owner, active: true, account_email: IDS.ownerEmail, idp_permitted: like(true) });
+      })
+      .executeTest(async (mock) => {
+        const out = await client(mock.url).linkAttachPolicy(body);
+        expect(out).toMatchObject({ user_id: IDS.owner, active: true, account_email: IDS.ownerEmail });
       });
   });
 

@@ -221,21 +221,8 @@ export {
   type FederatedIdp,
   type IdpDecision,
 } from './lib/identity-provider-policy.service.js';
-// Apple Go-Live Amendment A1 (LOCKED) — proven account linking.
-export {
-  IdentityLinkService,
-  PENDING_LINK_TTL_MS,
-  hashLinkHandle,
-  type AttachOutcome,
-  type AttachRefusalReason,
-  type EmailProofVerifyOutcome,
-  type LinkProof,
-  type PendingIdentity,
-  type PendingLinkReason,
-  type RemoveSignInMethodOutcome,
-  type SignInMethod,
-} from './lib/account-link/identity-link.service.js';
-export { LINK_OTP_MAX_ATTEMPTS, LINK_OTP_TTL_MS } from './lib/account-link/link-otp.js';
+// Apple Go-Live Amendment A1 (LOCKED) — proven account linking moved to auth-service with the sign-in link
+// tables (D-7(b) S4b part 2): libs/auth-storage SignInLinkRepository + apps/auth-service's account-link adapter.
 
 // Sign Signup Amendment A1 (LOCKED) — organization details at signup, US only.
 export { OrganizationRegionService } from './lib/organization-region.service.js';
@@ -361,11 +348,14 @@ export { OrgIdentityCommandsService } from './lib/org-commands/org-identity-comm
 export { inProcessOrgIdentityCommandsProvider, withInProcessOrgIdentityCommands } from './lib/org-commands/in-process-commands.testing.js';
 // D-7(b) D-8 — TEST SUPPORT ONLY: ORG_PRIVACY_REQUESTS answered in-process (interim; S7 replaces it).
 export { withInProcessOrgPrivacy } from './lib/privacy/in-process-privacy.testing.js';
-export { OrgPlatformIdentityCommandsService } from './lib/org-commands/org-platform-identity-commands.service.js';
+export { inProcessAuthSignInLinks, type InProcessAuthSignInLinks } from './lib/testing-support-auth-sign-in-links.testing.js';
+export { OrgPlatformIdentityCommandsService, PLATFORM_USER_SIGN_IN_LINKS, type PlatformUserSignInLinks } from './lib/org-commands/org-platform-identity-commands.service.js';
 export { inProcessOrgPlatformCommandsProvider, withInProcessOrgPlatformCommands } from './lib/org-commands/in-process-platform-commands.testing.js';
 // D-7(b) (LOCKED) R-2 — the owner's answers to auth-service's sign-in contracts (org-service serves them)
 // and, TEST SUPPORT ONLY, the in-process ORG_SIGN_IN_DIRECTORY binding for auth-service specs.
 export { OrgSignInService } from './lib/org-sign-in/org-sign-in.service.js';
+// D-7(b) S4b part 2 — PO ruling 2026-12-15: the verified-email lookup (org-service, caller sign).
+export { OrgVerifiedEmailService, VERIFIED_EMAIL_SIGN_IN_LINKS, type VerifiedEmailSignInLinks } from './lib/org-sign-in/org-verified-email.service.js';
 export { withInProcessOrgSignIn } from './lib/org-sign-in/in-process-sign-in.testing.js';
 // D-7(b) (LOCKED) R-6 / S5 — the owner's answers to Sign's batch-job reads (org-service serves them) and,
 // TEST SUPPORT ONLY, the in-process ORG_SIGN_RETENTION_DIRECTORY binding for sign-service specs.

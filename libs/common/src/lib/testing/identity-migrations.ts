@@ -199,6 +199,11 @@ export const AUTH_STORAGE_MIGRATIONS: readonly string[] = [
   // Aramo Sign Mobile M-A1 — native device sessions + redeemed-code ledger
   // (additive: two new tables, RefreshToken untouched).
   'libs/auth-storage/prisma/migrations/20261025120000_native_device_sessions/migration.sql',
+  // Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-2 / R-5 (S4b part 2) — the sign-in link
+  // tables (ExternalIdentity, ExternalIdentityIdp, PendingIdentityLink) move from identity to auth_storage:
+  // copy, verify, drop. Applied AFTER the identity set (it moves the identity rows that exist then); on a
+  // database without the identity tables it only creates the empty auth_storage tables.
+  'libs/auth-storage/prisma/migrations/20261215140000_d7b_sign_in_links_to_auth_storage/migration.sql',
 ];
 
 // Resolve the ordered auth-storage migration .sql paths against a repo root

@@ -11,10 +11,19 @@ import {
   authS2sKey,
   authS2sRefusalStatus,
   authS2sRouteCallers,
+  authSignInEmailMatchesRequestProblem,
+  authSignInEmailProofRequestProblem,
+  authSignInLinkCreateRequestProblem,
   authSignInLinkFactsRequestProblem,
   authSignInLinksRemoveRequestProblem,
   verifyAuthServiceRequest,
+  type AuthSignInEmailMatchesRequestV1,
+  type AuthSignInEmailMatchesV1,
+  type AuthSignInEmailProofRequestV1,
+  type AuthSignInEmailProofV1,
   type AuthSignInIdpsV1,
+  type AuthSignInLinkCreatedV1,
+  type AuthSignInLinkCreateRequestV1,
   type AuthSignInLinkFactsRequestV1,
   type AuthSignInLinkFactsV1,
   type AuthSignInLinksRemovedV1,
@@ -31,9 +40,11 @@ import { SIGN_IN_LINK_STORE, type SignInLinkStore } from './sign-in-link-store.a
 //   POST /internal/auth/sign-in-links/remove   caller org   H1 account retirement: every link of the user removed
 //   POST /internal/auth/sign-in-links/facts    caller org   the retirement dependency check's sign-in facts
 //   GET  /internal/auth/sign-in-links/idps     caller sign  the providers recorded on the user's links
+//   POST /internal/auth/sign-in-links/email-proof    caller sign  W2 rule 1: when a federated link proved the email (S4b part 2)
+//   POST /internal/auth/sign-in-links/email-matches  caller org   the verified-email lookup's link part (PO ruling 2026-12-15)
+//   POST /internal/auth/sign-in-links/link           caller org   the operator console's new user's Cognito link (S4b part 2)
 //
-// The work is the SIGN_IN_LINK_STORE port's (auth-service's own link data; the interim binding reads the
-// identity-schema tables until the R-5 move to auth_storage).
+// The work is the SIGN_IN_LINK_STORE port's (auth-service's own link data in auth_storage, S4b part 2).
 
 function firstHeader(v: string | string[] | undefined): string | undefined {
   return Array.isArray(v) ? v[0] : v;
@@ -118,6 +129,35 @@ export class AuthSignInLinksController {
   async facts(@Body() body: unknown, @Query(AUTH_S2S_BODY_DIGEST_PARAM) digest: string | undefined, @RequestId() requestId: string): Promise<AuthSignInLinkFactsV1> {
     const r = signedBody<AuthSignInLinkFactsRequestV1>(body, digest, authSignInLinkFactsRequestProblem, requestId);
     return { user_id: r.user_id, ...(await this.links.retirementFacts(r.user_id, r.emails)) };
+  }
+
+  @Post('email-proof')
+  @HttpCode(HttpStatus.OK)
+  @Header('Cache-Control', 'no-store')
+  async emailProof(@Body() body: unknown, @Query(AUTH_S2S_BODY_DIGEST_PARAM) digest: string | undefined, @RequestId() requestId: string): Promise<AuthSignInEmailProofV1> {
+    const r = signedBody<AuthSignInEmailProofRequestV1>(body, digest, authSignInEmailProofRequestProblem, requestId);
+    const at = await this.links.emailProvenAt(r.user_id, r.email);
+    return { user_id: r.user_id, proven_at: at === null ? null : at.toISOString() };
+  }
+
+  @Post('email-matches')
+  @HttpCode(HttpStatus.OK)
+  @Header('Cache-Control', 'no-store')
+  async emailMatches(@Body() body: unknown, @Query(AUTH_S2S_BODY_DIGEST_PARAM) digest: string | undefined, @RequestId() requestId: string): Promise<AuthSignInEmailMatchesV1> {
+    const r = signedBody<AuthSignInEmailMatchesRequestV1>(body, digest, authSignInEmailMatchesRequestProblem, requestId);
+    return { user_ids: [...new Set(await this.links.usersWithFederatedEmailLink(r.user_ids, r.email))].filter((u) => r.user_ids.includes(u)).sort() };
+  }
+
+  @Post('link')
+  @HttpCode(HttpStatus.OK)
+  @Header('Cache-Control', 'no-store')
+  async link(@Body() body: unknown, @Query(AUTH_S2S_BODY_DIGEST_PARAM) digest: string | undefined, @RequestId() requestId: string): Promise<AuthSignInLinkCreatedV1> {
+    const r = signedBody<AuthSignInLinkCreateRequestV1>(body, digest, authSignInLinkCreateRequestProblem, requestId);
+    const row = await this.links.link({ user_id: r.user_id, provider: r.provider, provider_subject: r.provider_subject, email_snapshot: r.email_snapshot });
+    const outcome = row.user_id !== r.user_id ? 'subject_linked_to_other_user' : row.created ? 'linked' : 'already_linked';
+    // Never the subject or an email in the log.
+    this.logger.log(`sign-in link ${outcome} for an operator-created account (request ${r.request_id})`);
+    return { user_id: r.user_id, outcome };
   }
 
   @Get('idps')

@@ -5,7 +5,6 @@ import {
   ATS_PRODUCT_ROLE_KEYS,
   ESIGN_PRODUCT_ROLE_KEYS,
   PLATFORM_ROLE_KEYS,
-  type ExternalIdentityDto,
   type InvitationDto,
   type MembershipDto,
   type UserDto,
@@ -163,12 +162,7 @@ export class IdentityService {
     private readonly entitlements: TenantEntitlementReader,
   ) {}
 
-  async resolveUser(args: {
-    provider: string;
-    provider_subject: string;
-  }): Promise<UserDto | null> {
-    return this.identityRepo.findUserByExternalIdentity(args);
-  }
+  // D-7(b) S4b part 2 — resolve-by-subject (resolveUser) is auth-service's (its sign-in link data).
 
   async findUserByEmail(email: string): Promise<UserDto | null> {
     return this.identityRepo.findUserByEmail(email);
@@ -372,25 +366,8 @@ export class IdentityService {
     return this.identityRepo.findTenantOwner(tenant_id);
   }
 
-  // §5 Auth-Hardening D2 — the reconcile-by-verified-email spine's link step.
-  // Links a federated sub to an EXISTING User (resolved by verified email).
-  // Delegates to the repository's NO-OP linkExternalIdentity: an idempotent
-  // upsert on the (provider, provider_subject) unique key whose `update: {}`
-  // REFUSES to re-point an already-linked sub (link-if-absent only). Creates
-  // no User and no membership — the User must already exist (the caller
-  // matched it by verified email; open JIT / tenant auto-create is NOT here).
-  // The reconcile fires only on a resolveUser-by-sub MISS, so the (provider,
-  // sub) row is absent and only the upsert's create branch is reached — the
-  // no-op is therefore byte-equivalent on this path AND forecloses account-
-  // takeover by re-point (§5 D2 §B; the recon's load-bearing instruction).
-  async linkExternalIdentity(args: {
-    user_id: string;
-    provider: string;
-    provider_subject: string;
-    email_snapshot: string | null;
-  }): Promise<ExternalIdentityDto> {
-    return this.identityRepo.linkExternalIdentity(args);
-  }
+  // D-7(b) R-2 / R-5 (S4b part 2) — the reconcile link step (linkExternalIdentity) moved to auth-service with
+  // the sign-in link tables.
 
   async findUserById(user_id: string): Promise<UserDto | null> {
     return this.identityRepo.findUserById(user_id);
@@ -734,6 +711,9 @@ export class IdentityService {
     owner_role_authority?: OwnerRoleAuthority;
     // Sign per-seat pricing (directive v1.0 §3.2) — the seat-limit guard (platform-console invites).
     seat_guard?: SeatGuard;
+    // D-7(b) S4b part 2 — the user id the caller already linked the Cognito subject to (auth-service's link,
+    // written before this call). Omitted: a fresh uuid v7.
+    user_id?: string;
   }): Promise<{ user: UserDto; membership_id: string }> {
     await this.assertRoleKeysAssignable(args);
     // D5 integrity gate — in-service. No-ops at length<2; rejects an
@@ -759,16 +739,14 @@ export class IdentityService {
     };
     await this.assertInviteEmailAvailable(guardArgs);
 
-    const user_id = uuidv7();
+    const user_id = args.user_id ?? uuidv7();
     let result;
     try {
       result =
-        await this.identityRepo.createUserWithExternalIdentityAndMembership({
+        await this.identityRepo.createUserAndMembershipForInvitation({
           user_id,
           email,
           display_name: args.display_name,
-          provider: args.provider,
-          provider_subject: args.provider_subject,
           tenant_id: args.tenant_id,
           role_ids: args.role_ids,
           ...(args.seat_guard !== undefined ? { seat_guard: args.seat_guard } : {}),

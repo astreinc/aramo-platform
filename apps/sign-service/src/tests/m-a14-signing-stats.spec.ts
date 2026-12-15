@@ -89,7 +89,7 @@ describe('M-A14 R-4 — signing stats are this account only', () => {
     // Every read is keyed by this session's subject (and tenant for self-sign) — never another.
     expect(repo.selfSignedEnvelopeIds).toHaveBeenCalledWith(MY_TENANT, ME);
     expect(repo.listForUser).toHaveBeenCalledWith(ME);
-    expect(repo.verifiedEmailProof).toHaveBeenCalledWith(ME);
+    expect(repo.verifiedEmailProof).toHaveBeenCalledWith(ME, MY_TENANT);
     expect(repo.listDiscoveredForUser).toHaveBeenCalledWith(ME, PROOF);
     const asked = repo.documentPageCounts.mock.calls[0]?.[0] ?? [];
     expect([...asked].sort()).toEqual(['env-both', 'env-found', 'env-received', 'env-self-1']);

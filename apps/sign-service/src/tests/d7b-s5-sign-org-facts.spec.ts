@@ -1,11 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { InterimInProcessSignVerifiedEmailAdapter } from '../app/org-directory/interim-sign-verified-email.adapter.js';
+import { ContractSignVerifiedEmailAdapter } from '../app/org-directory/sign-verified-email.adapter.js';
 import { SignOrgFactsAdapter } from '../app/org-directory/sign-org-facts.js';
 
 // Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-6 / S5 — sign-service's bindings of libs/sign's
 // ports: SignOrgFactsAdapter over org-service's contracts (R-3 users/by-id, users/batch, tenants/by-id; R-6
-// tenants/legal-holds, users/lifecycle) and the INTERIM verified-email adapter (merge dependency).
+// tenants/legal-holds, users/lifecycle) and, S4b part 2 (PO ruling 2026-12-15: the verified-email lookup), the
+// verified-email adapter over org-service's users/verified-by-email + users/by-id and auth-service's email-proof.
 
 const T = '01900000-0000-7000-8000-0000000000c1';
 const U = '01900000-0000-7000-8000-0000000000c2';
@@ -66,32 +67,46 @@ describe('SignOrgFactsAdapter (org-service contracts, caller sign)', () => {
   });
 });
 
-describe('InterimInProcessSignVerifiedEmailAdapter (merge dependency: auth link read + D-5 signup read)', () => {
-  it('verifiedUserByEmail: normalized email; both proofs in the one statement; exactly one qualifying user', async () => {
-    const query = vi.fn(async () => [{ user_id: U, tenant_id: T }]);
-    const a = new InterimInProcessSignVerifiedEmailAdapter({ $queryRawUnsafe: query } as never);
-    expect(await a.verifiedUserByEmail(' Pat@Example.TEST ')).toEqual({ user_id: U, tenant_id: T });
-    const [sql, email] = query.mock.calls[0] as unknown as [string, string];
-    expect(email).toBe('pat@example.test');
-    expect(sql).toContain('ExternalIdentity');
-    expect(sql).toContain('PersonalSignupRequest');
-    expect(sql).toContain('email_verified_at IS NOT NULL');
-    expect(sql).toContain('LIMIT 2');
+function verifiedAdapter(over: { match?: unknown; matchError?: Error; user?: unknown; proven_at?: string | null } = {}) {
+  const verified = {
+    verifiedUserByEmail: vi.fn(async () => {
+      if (over.matchError !== undefined) throw over.matchError;
+      return { match: over.match === undefined ? { user_id: U, tenant_id: T } : over.match };
+    }),
+  };
+  const org = { user: vi.fn(async () => (over.user === undefined ? { user_id: U, tenant_id: T, email: ' Pat@Example.TEST ', is_active: true, deactivated_at: null } : over.user)) };
+  const links = { emailProof: vi.fn(async (q: { user_id: string }) => ({ user_id: q.user_id, proven_at: over.proven_at === undefined ? '2026-02-01T00:00:00.000Z' : over.proven_at })) };
+  return { a: new ContractSignVerifiedEmailAdapter(verified as never, org as never, links as never), verified, org, links };
+}
+
+describe('ContractSignVerifiedEmailAdapter (S4b part 2 — org users/verified-by-email + auth email-proof)', () => {
+  it('verifiedUserByEmail: the normalized email goes to org-service; its match is the answer', async () => {
+    const x = verifiedAdapter();
+    expect(await x.a.verifiedUserByEmail(' Pat@Example.TEST ')).toEqual({ user_id: U, tenant_id: T });
+    expect(x.verified.verifiedUserByEmail).toHaveBeenCalledWith({ email: 'pat@example.test', request_id: expect.stringMatching(/^sign-verified-email-/) });
+    expect(await verifiedAdapter({ match: null }).a.verifiedUserByEmail('a@b.test')).toBeNull();
   });
 
-  it('verifiedUserByEmail: none, more than one, a user without a tenant, or an empty email ⇒ null', async () => {
-    for (const rows of [[], [{ user_id: U, tenant_id: T }, { user_id: V, tenant_id: T }], [{ user_id: U, tenant_id: null }]]) {
-      expect(await new InterimInProcessSignVerifiedEmailAdapter({ $queryRawUnsafe: vi.fn(async () => rows) } as never).verifiedUserByEmail('a@b.test')).toBeNull();
+  it('verifiedUserByEmail: an empty email is never sent; an org-service failure is no match (fail closed: no offer — S4B2-DV-3)', async () => {
+    const empty = verifiedAdapter();
+    expect(await empty.a.verifiedUserByEmail('  ')).toBeNull();
+    expect(empty.verified.verifiedUserByEmail).not.toHaveBeenCalled();
+    expect(await verifiedAdapter({ matchError: Object.assign(new Error('down'), { code: 'ORG_SERVICE_UNAVAILABLE' }) }).a.verifiedUserByEmail('a@b.test')).toBeNull();
+  });
+
+  it('verifiedEmailProof: the active account email (users/by-id under its tenant), proven by auth-service', async () => {
+    const x = verifiedAdapter();
+    expect(await x.a.verifiedEmailProof(U, T)).toEqual({ email: 'pat@example.test', proven_at: new Date('2026-02-01T00:00:00.000Z') });
+    expect(x.org.user).toHaveBeenCalledWith({ tenant_id: T, user_id: U }, expect.any(String));
+    expect(x.links.emailProof).toHaveBeenCalledWith({ user_id: U, email: 'pat@example.test', request_id: expect.any(String) });
+  });
+
+  it('verifiedEmailProof: unknown, inactive or deactivated user, or no proving link ⇒ null (auth never asked for a non-active user)', async () => {
+    for (const user of [null, { user_id: U, tenant_id: T, email: 'a@b.test', is_active: false, deactivated_at: null }, { user_id: U, tenant_id: T, email: 'a@b.test', is_active: true, deactivated_at: '2026-01-01T00:00:00.000Z' }]) {
+      const x = verifiedAdapter({ user });
+      expect(await x.a.verifiedEmailProof(U, T)).toBeNull();
+      expect(x.links.emailProof).not.toHaveBeenCalled();
     }
-    const query = vi.fn(async () => []);
-    expect(await new InterimInProcessSignVerifiedEmailAdapter({ $queryRawUnsafe: query } as never).verifiedUserByEmail('  ')).toBeNull();
-    expect(query).not.toHaveBeenCalled();
-  });
-
-  it('verifiedEmailProof: the earliest qualifying link of the active user; none ⇒ null', async () => {
-    const proven_at = new Date('2026-02-01T00:00:00.000Z');
-    const a = new InterimInProcessSignVerifiedEmailAdapter({ $queryRawUnsafe: vi.fn(async () => [{ email: 'pat@example.test', proven_at }]) } as never);
-    expect(await a.verifiedEmailProof(U)).toEqual({ email: 'pat@example.test', proven_at });
-    expect(await new InterimInProcessSignVerifiedEmailAdapter({ $queryRawUnsafe: vi.fn(async () => []) } as never).verifiedEmailProof(U)).toBeNull();
+    expect(await verifiedAdapter({ proven_at: null }).a.verifiedEmailProof(U, T)).toBeNull();
   });
 });

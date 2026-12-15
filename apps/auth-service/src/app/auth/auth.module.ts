@@ -37,8 +37,8 @@ import { IdentityPrincipalDirectoryAdapter } from './identity-principal-director
 import { PortalDeferredEligibilityAdapter } from './portal-deferred-eligibility.adapter.js';
 import { IdentityHostContextAdapter } from './identity-host-context.adapter.js';
 import { IdentityAuditSinkAdapter } from './identity-audit-sink.adapter.js';
-import { IdentityAccountLinkAdapter } from './identity-account-link.adapter.js';
-import { IdentitySchemaSignInLinkStore, SIGN_IN_LINK_STORE } from './sign-in-link-store.adapter.js';
+import { AccountLinkAdapter } from './account-link.adapter.js';
+import { AuthStorageSignInLinkStore, SIGN_IN_LINK_STORE } from './sign-in-link-store.adapter.js';
 import { AuthS2sRequestGuard, AuthSignInLinksController } from './sign-in-links.controller.js';
 
 // PR-8.0a-Reground apps/auth-service local module. Wires the orchestrators,
@@ -108,8 +108,9 @@ import { AuthS2sRequestGuard, AuthSignInLinksController } from './sign-in-links.
       provide: ORG_SIGN_IN_DIRECTORY,
       useFactory: () => new OrgSignInDirectoryHttpClient({ onFailure: (what, reason) => new Logger('OrgSignIn').warn(`org sign-in ${what} failed: ${reason}`) }),
     },
-    IdentitySchemaSignInLinkStore,
-    { provide: SIGN_IN_LINK_STORE, useExisting: IdentitySchemaSignInLinkStore },
+    // S4b part 2 — the link data is in auth_storage (AuthStorageModule's SignInLinkRepository).
+    AuthStorageSignInLinkStore,
+    { provide: SIGN_IN_LINK_STORE, useExisting: AuthStorageSignInLinkStore },
     AuthS2sRequestGuard,
     IdentityPrincipalDirectoryAdapter,
     IdentityAuditSinkAdapter,
@@ -130,10 +131,10 @@ import { AuthS2sRequestGuard, AuthSignInLinksController } from './sign-in-links.
     NativeAuthService,
     JwtAuthGuard,
     { provide: NATIVE_CODE_EXCHANGE, useClass: CognitoNativeCodeExchangeAdapter },
-    // Apple Go-Live Amendment A1 — proven account linking. The port is bound to the
-    // identity-backed adapter (the only code here importing IdentityLinkService);
+    // Apple Go-Live Amendment A1 — proven account linking. D-7(b) S4b part 2: the port is bound to
+    // auth-service's own adapter over its auth_storage link data + org-service's sign-in contracts;
     // the orchestrators take AccountLinkService optionally.
-    { provide: ACCOUNT_LINK_DIRECTORY, useClass: IdentityAccountLinkAdapter },
+    { provide: ACCOUNT_LINK_DIRECTORY, useClass: AccountLinkAdapter },
     AccountLinkService,
     LinkEmailBudget,
     { provide: APP_FILTER, useClass: AramoExceptionFilter },

@@ -36,7 +36,7 @@ export class SignMeSigningStatsService {
     const envelopes = new Set<string>(await this.repo.selfSignedEnvelopeIds(auth.tenant_id, auth.sub));
     for (const r of await this.repo.listForUser(auth.sub)) if (r.signer.status === 'SIGNED') envelopes.add(r.envelope_id);
     if (inboxHandleKey() !== null) {
-      const proof = await this.repo.verifiedEmailProof(auth.sub);
+      const proof = await this.repo.verifiedEmailProof(auth.sub, auth.tenant_id);
       if (proof !== null) {
         for (const r of await this.repo.listDiscoveredForUser(auth.sub, proof)) if (r.signer.status === 'SIGNED') envelopes.add(r.envelope_id);
       }

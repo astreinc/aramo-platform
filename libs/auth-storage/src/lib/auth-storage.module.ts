@@ -9,6 +9,7 @@ import { NativeDeviceSessionService } from './native-device-session.service.js';
 import { PrismaService } from './prisma/prisma.service.js';
 import { RefreshTokenRepository } from './refresh-token.repository.js';
 import { RefreshTokenService } from './refresh-token.service.js';
+import { SignInLinkRepository } from './sign-in-link.repository.js';
 
 // PR-8.0a-Reground §7. AuthStorageModule exports RefreshTokenService only;
 // PrismaService and RefreshTokenRepository are internal implementation
@@ -31,7 +32,9 @@ import { RefreshTokenService } from './refresh-token.service.js';
     NativeDeviceSessionService,
     // AUTH-SIGNIN-1 Amendment A1 — the single-use central sign-in hand-back.
     HandbackCodeService,
+    // D-7(b) R-2 / R-5 (S4b part 2) — auth-service's sign-in link data (moved from identity).
+    SignInLinkRepository,
   ],
-  exports: [RefreshTokenService, HostAuthProfileStore, NativeDeviceSessionService, HandbackCodeService],
+  exports: [RefreshTokenService, HostAuthProfileStore, NativeDeviceSessionService, HandbackCodeService, SignInLinkRepository],
 })
 export class AuthStorageModule {}

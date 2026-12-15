@@ -503,7 +503,7 @@ export class SenderEnvelopeService {
     const counts = await this.repo.countByStatus(auth.tenant_id, createdBy);
     // W2 §A3.5 — "Waiting for you": read the proof only when some envelope is still open.
     const open = rows.some((e) => e.status === 'SENT' || e.status === 'IN_PROGRESS');
-    const proof = open && this.inbox !== undefined ? await this.inbox.verifiedEmailProof(auth.sub).catch(() => null) : null;
+    const proof = open && this.inbox !== undefined ? await this.inbox.verifiedEmailProof(auth.sub, auth.tenant_id).catch(() => null) : null;
     const now = new Date();
     const mine = await this.myInboxItemIds(auth.sub, rows, proof, now);
     // Client Rule Consolidation C1 — one facts read per page; Deleted-folder membership from
@@ -681,7 +681,7 @@ export class SenderEnvelopeService {
     const deleted = this.purges !== undefined && facts.purge_enabled ? await this.purges.isDeletedBy(env.id, { kind: 'SENDER', key: auth.tenant_id }) : false;
     let inbox_item = false;
     if ((env.status === 'SENT' || env.status === 'IN_PROGRESS') && this.inbox !== undefined) {
-      const proof = await this.inbox.verifiedEmailProof(auth.sub).catch(() => null);
+      const proof = await this.inbox.verifiedEmailProof(auth.sub, auth.tenant_id).catch(() => null);
       inbox_item = ((await this.myInboxItemIds(auth.sub, [env], proof, new Date())).get(env.id) ?? null) !== null;
     }
     return senderActions(auth, actionEnvelopeOf(env), { ...facts, deleted, can_self_sign_now: canSelfSignNow(auth, env), inbox_item });

@@ -189,7 +189,8 @@ describe('inbox — the verified-email proof comes from the port', () => {
     const proof = { email: 'pat@example.test', proven_at: new Date('2026-01-01T00:00:00.000Z') };
     const verified = { verifiedEmailProof: vi.fn(async () => proof), verifiedUserByEmail: vi.fn() };
     const repo = new RecipientInboxRepository({} as never, {} as never, verified as never);
-    expect(await repo.verifiedEmailProof(U1)).toBe(proof);
-    expect(verified.verifiedEmailProof).toHaveBeenCalledWith(U1);
+    // S4b part 2 — the account's tenant rides along (org-service's users/{id} read is tenant-keyed).
+    expect(await repo.verifiedEmailProof(U1, T1)).toBe(proof);
+    expect(verified.verifiedEmailProof).toHaveBeenCalledWith(U1, T1);
   });
 });

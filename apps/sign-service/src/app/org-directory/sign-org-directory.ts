@@ -7,6 +7,9 @@ import {
   ORG_IDENTITY_DIRECTORY,
   ORG_PRIVACY_REQUESTS,
   ORG_UUID_RE,
+  ORG_VERIFIED_EMAIL_DIRECTORY,
+  OrgVerifiedEmailHttpClient,
+  type OrgVerifiedEmailDirectory,
   OrgIdentityCommandsHttpClient,
   OrgIdentityDirectoryHttpClient,
   OrgPrivacyRequestsHttpClient,
@@ -90,8 +93,15 @@ export function signOrgCommandRefused(refusal: OrgCommandRefusal, requestId: str
           onFailure: (what, reason) => new Logger('OrgPrivacyRequests').warn(`organization ${what} failed (fail closed): ${reason}`),
         }),
     },
+    {
+      // D-7(b) S4b part 2 — PO ruling 2026-12-15: the verified-email lookup (guest saved marks, signer reuse
+      // values) is org-service's POST /internal/org/users/verified-by-email (as `sign`, ORG_S2S_KEY_SIGN).
+      provide: ORG_VERIFIED_EMAIL_DIRECTORY,
+      useFactory: (): OrgVerifiedEmailDirectory =>
+        new OrgVerifiedEmailHttpClient({ onFailure: (reason) => new Logger('OrgVerifiedEmail').warn(`verified-email lookup failed (fail closed): ${reason}`) }),
+    },
   ],
-  exports: [ORG_IDENTITY_DIRECTORY, ORG_IDENTITY_COMMANDS, AUTH_SIGN_IN_LINKS, ORG_PRIVACY_REQUESTS],
+  exports: [ORG_IDENTITY_DIRECTORY, ORG_IDENTITY_COMMANDS, AUTH_SIGN_IN_LINKS, ORG_PRIVACY_REQUESTS, ORG_VERIFIED_EMAIL_DIRECTORY],
 })
 export class SignOrgDirectoryModule {}
 

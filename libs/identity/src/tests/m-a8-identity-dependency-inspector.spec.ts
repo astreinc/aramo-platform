@@ -40,17 +40,12 @@ function build(w: World) {
   const queryRaw = vi.fn(async (strings: TemplateStringsArray, ...values: unknown[]) => {
     const sql = strings.join('?');
     if (sql.includes('to_regclass')) return [{ present: w.signPresent }];
-    if (sql.includes('ExternalIdentityIdp')) return [{ n: BigInt(w.federatedSameEmail) }];
     return [{ n: 0n }];
   });
   const prisma = {
     user: { findUnique: vi.fn(async () => ({ email: 'Pat@Gmail.com', tenant_id: TENANT })) },
     tenant: { findUnique: vi.fn(async () => ({ legal_hold: w.tenantHold })) },
     userTenantMembership: { count: vi.fn(async () => w.otherMemberships) },
-    externalIdentity: {
-      findMany: vi.fn(async () => [{ provider: 'cognito', provider_subject: SUB, email_snapshot: 'pat@gmail.com' }]),
-      count: vi.fn(async () => w.sameSubject),
-    },
     userTenantMembershipRole: { findMany: vi.fn(async () => w.platformRoles.map((key) => ({ role: { key } }))) },
     $queryRaw: queryRaw,
   };
@@ -59,11 +54,17 @@ function build(w: World) {
   // Documents Amendment A3-5 — the (f) ATS document count comes from the ATS privacy read API
   // (the reader the platform scope is given), never from a read of the ATS schema.
   const ats = { countOnLegalHold: vi.fn(async () => w.docHolds) };
-  const real = new IdentityDependencyInspector(prisma as never, entitlements as never, pool);
+  // D-7(b) S4b part 2 — (c) is auth-service's sign-in link data, through its facts route (PRIVACY_SIGN_IN_LINKS):
+  // the user's Cognito subject and the other users sharing a subject or holding a federated link for the email.
+  const links = {
+    removeForUser: vi.fn(),
+    facts: vi.fn(async (q: { user_id: string }) => ({ user_id: q.user_id, cognito_sub: SUB, links: 1, shared_identity_users: w.sameSubject + w.federatedSameEmail })),
+  };
+  const real = new IdentityDependencyInspector(prisma as never, entitlements as never, pool, links);
   const inspector = {
     inspect: (user_id: string, tenant_id: string, opts: IdentityDependencyInspectOptions = {}) => real.inspect(user_id, tenant_id, { ats_document_legal_holds: ats, ...opts }),
   };
-  return { inspector, real, ats, pool, prisma, queryRaw };
+  return { inspector, real, ats, pool, prisma, queryRaw, links };
 }
 
 describe('M-A8 §3.2 — IdentityDependencyInspector', () => {
@@ -148,5 +149,15 @@ describe('M-A8 §3.2 — IdentityDependencyInspector', () => {
     expect(e['dependency_codes']).toEqual([IDENTITY_DEPENDENCY_CODES.d]);
     expect(JSON.stringify(e)).not.toContain(SUB);
     expect(JSON.stringify(e).toLowerCase()).not.toContain('pat@gmail.com');
+  });
+
+  it('D-7(b) S4b part 2 — (c) asks auth-service for the normalized email; with no facts port it fails closed', async () => {
+    const { inspector, links } = build(clear());
+    await inspector.inspect(USER, TENANT);
+    expect(links.facts).toHaveBeenCalledWith({ user_id: USER, emails: ['pat@gmail.com'], request_id: `identity-dependency-${USER}` });
+    const w = clear();
+    const { prisma } = build(w);
+    const unbound = new IdentityDependencyInspector(prisma as never, { getCapabilities: vi.fn(async () => new Set(w.caps)) } as never, { lookup: vi.fn(async () => w.pool), retire: vi.fn() });
+    await expect(unbound.inspect(USER, TENANT, { scope: 'sign' })).rejects.toThrow(/identity_dependency_sign_in_links_missing/);
   });
 });

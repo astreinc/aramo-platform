@@ -14,7 +14,7 @@ import { SignJWT, exportSPKI, generateKeyPair } from 'jose';
 import { PDFDocument } from 'pdf-lib';
 import { afterAll, beforeAll, describe, it } from 'vitest';
 import { AppModule, SIGN_CURRENT_AUTHORIZATION } from '@aramo/sign-service';
-import { DOCUMENT_STORAGE_PORT, type DocumentStoragePort, INBOX_HANDLE_KEY_ENV, mintInboxHandle, PERSONAL_RISK_AUDIT, type PutOwnedSourceInput } from '@aramo/sign';
+import { DOCUMENT_STORAGE_PORT, type DocumentStoragePort, INBOX_HANDLE_KEY_ENV, mintInboxHandle, PERSONAL_RISK_AUDIT, type PutOwnedSourceInput, SIGN_VERIFIED_EMAIL_PORT, type SignVerifiedEmailPort } from '@aramo/sign';
 import { SIGN_S2S_CALLER_PARAM, SIGN_S2S_KEY_ENV, SIGN_S2S_SIGNATURE_HEADER, SIGN_S2S_TIMESTAMP_HEADER, isSignS2sCaller, signSignServiceRequest, type SignS2sCaller } from '@aramo/identity-contracts';
 import { withInProcessEffectiveAuthorization } from '@aramo/identity';
 import { effectiveLegalDocument } from '@aramo/subscription';
@@ -68,6 +68,33 @@ function migrationsOf(lib: string): string[] {
     .map((n) => resolve(dir, n, 'migration.sql'));
 }
 const PACT_FILE = resolve(ROOT, 'pact/pacts/aramo-core-sign-service.json');
+
+// D-7(b) S4b part 2 — SignVerifiedEmailPort answered from the harness database with the owners' statements
+// (org-service: the active account and its email; auth-service: the earliest federated link proving it).
+function pactVerifiedEmail(db: Client): SignVerifiedEmailPort {
+  return {
+    async verifiedUserByEmail() {
+      return null;
+    },
+    async verifiedEmailProof(user_id: string, user_tenant_id: string) {
+      const u = await db.query<{ email: string }>(
+        `SELECT lower(btrim(email)) AS email FROM identity."User" WHERE id = $1::uuid AND tenant_id = $2::uuid AND is_active = true AND deactivated_at IS NULL`,
+        [user_id, user_tenant_id],
+      );
+      const email = u.rows[0]?.email;
+      if (email === undefined || email.length === 0) return null;
+      const p = await db.query<{ proven_at: Date | null }>(
+        `SELECT min(e.created_at) AS proven_at FROM auth_storage."ExternalIdentity" e
+           JOIN auth_storage."ExternalIdentityIdp" p ON p.external_identity_id = e.id
+          WHERE e.user_id = $1::uuid AND p.idp IN ('google', 'microsoft', 'apple') AND e.email_snapshot IS NOT NULL
+            AND lower(btrim(e.email_snapshot)) = $2`,
+        [user_id, email],
+      );
+      const at = p.rows[0]?.proven_at ?? null;
+      return at === null ? null : { email, proven_at: at };
+    },
+  };
+}
 // DOC-4C (R1 seam A) — the sign-web → sign-service signer-session pact.
 const SIGN_WEB_PACT_FILE = resolve(ROOT, 'pact/pacts/sign-web-sign-service.json');
 // PX-1 (PX-V1 §12) — the esign-web → sign-service sender-console pact.
@@ -255,8 +282,8 @@ const childId = (envelopeId: string, n: number): string => `${envelopeId.slice(0
 // pact/consumers/sign-mobile/src/sign-service.consumer.test.ts. The consumer sends a
 // PLACEHOLDER bearer; the requestFilter swaps in a native access token (the `sign`
 // token above plus client 'native' and a device session id, M-A1 §3.6) for the
-// seeded sender. No auth_storage schema here, so the device session reads as
-// 'unknown' and push registration relies on the sign-side checks alone.
+// seeded sender. No auth_storage device-session table here (only the sign-in link tables, S4b part 2), so
+// the device session reads as 'unknown' and push registration relies on the sign-side checks alone.
 const SIGN_MOBILE_BEARER = 'Bearer pact-native-sign-access-token';
 const SIGN_MOBILE_DSID = 'e6000000-0000-7000-8000-0000000000f0';
 const SIGN_MOBILE_NOTIFICATION_ID = 'e6000000-0000-7000-8000-000000000011';
@@ -689,11 +716,11 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
         );
       }
       await db.query(
-        `INSERT INTO identity."ExternalIdentity" (id, provider, provider_subject, user_id, email_snapshot, created_at, updated_at)
+        `INSERT INTO auth_storage."ExternalIdentity" (id, provider, provider_subject, user_id, email_snapshot, created_at, updated_at)
          VALUES ($1, 'cognito', $2, $3, $4, '2026-01-01T00:00:00Z', now()) ON CONFLICT (id) DO NOTHING`,
         [u.link, `pact-w2-${u.link}`, u.user, u.email],
       );
-      await db.query(`INSERT INTO identity."ExternalIdentityIdp" (external_identity_id, idp) VALUES ($1, 'google') ON CONFLICT (external_identity_id) DO NOTHING`, [u.link]);
+      await db.query(`INSERT INTO auth_storage."ExternalIdentityIdp" (external_identity_id, idp) VALUES ($1, 'google') ON CONFLICT (external_identity_id) DO NOTHING`, [u.link]);
     }
     // Another organization's SENT envelope addressed to the recipient's email (different case:
     // matching is normalized). `first` adds an earlier pending signer (SEQUENTIAL ⇒ upcoming);
@@ -1244,6 +1271,11 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
       for (const m of [...migrationsOf('identity'), ...migrationsOf('entitlement')]) {
         await db.query(readFileSync(m, 'utf8'));
       }
+      // D-7(b) R-2 / R-5 (S4b part 2) — the sign-in link tables are auth-service's (auth_storage); the W2
+      // recipient's federated link is seeded there. ONLY the link tables (the move migration on an empty
+      // schema): the rest of auth_storage stays absent, so the device-session read below still answers 'unknown'.
+      await db.query('CREATE SCHEMA IF NOT EXISTS auth_storage');
+      await db.query(readFileSync(resolve(ROOT, 'libs/auth-storage/prisma/migrations/20261215140000_d7b_sign_in_links_to_auth_storage/migration.sql'), 'utf8'));
       // Multi-Provider E-Sign §B — every Aramo Sign send is charged against the plan
       // allowance (AramoSignAllowanceGate), so the verifier carries the usage stream +
       // subscription schema; the sender tenant gets a DEVELOPMENT subscription below.
@@ -1390,6 +1422,11 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
         // no org-service in this harness, so the audit port records nothing.
         .overrideProvider(PERSONAL_RISK_AUDIT)
         .useValue({ record: async () => undefined })
+        // D-7(b) S4b part 2 — in production the verified-email facts come from org-service (users/{id},
+        // users/verified-by-email) and auth-service (email-proof). No org-service or auth-service in this
+        // harness: the port answers from the seeded rows with the owners' statements (the W2 inbox states).
+        .overrideProvider(SIGN_VERIFIED_EMAIL_PORT)
+        .useValue(pactVerifiedEmail(db))
         .compile();
       app = module.createNestApplication<NestExpressApplication>();
       // Mirror apps/sign-service/src/main.ts: JSON body ceiling for base64 PDF

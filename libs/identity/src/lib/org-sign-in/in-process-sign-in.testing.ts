@@ -39,6 +39,7 @@ class LazyInProcessSignIn implements OrgSignInDirectory {
   mint: OrgSignInDirectory['mint'] = (q) => this.c.svc.mint(q);
   hostBySlug: OrgSignInDirectory['hostBySlug'] = (slug) => this.c.svc.hostBySlug(slug);
   idpPolicy: OrgSignInDirectory['idpPolicy'] = (req) => this.c.svc.idpDecision(req, req.request_id);
+  linkAttachPolicy: OrgSignInDirectory['linkAttachPolicy'] = (req) => this.c.svc.linkAttachPolicy(req);
   activateAccepted: OrgSignInDirectory['activateAccepted'] = (req) => this.c.svc.activateAccepted(req);
   transitionTenantStatus: OrgSignInDirectory['transitionTenantStatus'] = (req) => this.c.svc.transitionTenantStatus('auth', req, req.request_id);
   recordAudit: OrgSignInDirectory['recordAudit'] = async (e) => {

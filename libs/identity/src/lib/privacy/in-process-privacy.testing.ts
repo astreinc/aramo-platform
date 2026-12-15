@@ -2,7 +2,8 @@ import { ModuleRef } from '@nestjs/core';
 import { ORG_PRIVACY_REQUESTS, type OrgPrivacyRequests } from '@aramo/org-connections';
 
 import type { InProcessAuthorizationOverridable } from '../authorization/in-process-resolver.testing.js';
-import { IdentityRepository } from '../identity.repository.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+import { inProcessAuthSignInLinks } from '../testing-support-auth-sign-in-links.testing.js';
 import { TenantEntitlementReader } from '../tenant-entitlement-reader.service.js';
 import { TenantService } from '../tenant.service.js';
 
@@ -17,8 +18,8 @@ import { PrivacySubjectService } from './privacy-subject.service.js';
 // database, with no org-service (and no auth-service) to call, overrides the token with THIS: the same
 // OrgPrivacyService org-service's privacy controller calls, built lazily from the app graph
 // (IdentityCoreModule), with the app's caller id passed exactly as the org-service guard passes the
-// verified caller, and auth-service's sign-in link operations answered by the same IdentityRepository
-// methods auth-service's link store calls. Interim: the S7 shared contract fake replaces it.
+// verified caller, and auth-service's sign-in link operations answered by the same statements auth-service's
+// link store runs (inProcessAuthSignInLinks, on the test database's auth_storage tables). Interim: the S7 shared contract fake replaces it.
 
 class LazyInProcessPrivacy {
   private inner: OrgPrivacyService | undefined;
@@ -35,10 +36,10 @@ class LazyInProcessPrivacy {
         if (found === undefined) throw new Error(`${t.name} is not in the application graph (IdentityCoreModule)`);
         return found;
       };
-      const repo = get(IdentityRepository);
+      const auth = inProcessAuthSignInLinks(get(PrismaService));
       const links: PrivacySignInLinks = {
-        removeForUser: async (q) => ({ user_id: q.user_id, ...(await repo.removeSignInLinksOfUser(q.user_id)) }),
-        facts: async (q) => ({ user_id: q.user_id, ...(await repo.signInLinkFacts(q.user_id, q.emails)) }),
+        removeForUser: async (q) => ({ user_id: q.user_id, ...(await auth.removeAllForUser(q.user_id)) }),
+        facts: async (q) => ({ user_id: q.user_id, ...(await auth.retirementFacts(q.user_id, q.emails)) }),
       };
       this.inner = new OrgPrivacyService(get(PrivacyRequestService), get(PrivacySubjectService), get(TenantService), get(TenantEntitlementReader), links);
     }

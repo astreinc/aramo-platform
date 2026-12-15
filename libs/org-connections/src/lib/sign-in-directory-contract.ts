@@ -18,6 +18,7 @@ import { orgS2sKey, signOrgServiceRequest } from './org-s2s.js';
 //   /internal/org/sign-in/host?slug=                            → OrgSignInHostV1     (active tenants; 404 tenant_not_found)
 // Commands (POST; the body is bound by the signed body_sha256):
 //   /internal/org/sign-in/idp-policy                            → OrgSignInIdpDecisionV1
+//   /internal/org/sign-in/link-attach-policy                    → OrgSignInLinkAttachPolicyV1 (D-7(b) S4b part 2)
 //   /internal/org/invitations/activate-accepted                 → OrgActivateAcceptedResultV1
 //   /internal/org/tenants/status/transition                     → OrgTenantStatusTransitionResultV1
 // Audit: the existing POST /internal/org/audit-events, with auth-service's session and link event types on
@@ -42,6 +43,13 @@ import { orgS2sKey, signOrgServiceRequest } from './org-s2s.js';
 // legacy link without a recorded provider exists); org-service owns the tenant's policy and pin, and
 // writes the pin (compare-and-set) when the tenant's owner first federates.
 //
+// The link-attach facts (Apple Go-Live A1 L-5, D-7(b) S4b part 2): proven account linking writes auth-service's
+// link tables, and the organization facts its attach policy reads come from here — whether the user is
+// active (is_active and not deactivated), the account email (auth-service's security email and the code
+// target), and whether the tenant permits the provider (PERSONAL: google | apple only; an enforced BUSINESS
+// tenant with a pin: only the pinned provider). Read-only: it never pins a provider (idp-policy does that on
+// the owner's first federation, not on a proven link).
+//
 // The status transition takes a per-caller policy (ORG_TENANT_STATUS_TRANSITION_CALLER_POLICY_V1): `auth`
 // may only take a PROVISIONED tenant ACTIVE on the owner's first session (source owner_first_session),
 // with the system actor, when org-service finds the user holds the activating owner role there.
@@ -55,6 +63,7 @@ export const ORG_SIGN_IN_TENANTS_PATH = '/internal/org/sign-in/tenants';
 export const ORG_SIGN_IN_MINT_PATH = '/internal/org/sign-in/mint';
 export const ORG_SIGN_IN_HOST_PATH = '/internal/org/sign-in/host';
 export const ORG_SIGN_IN_IDP_POLICY_PATH = '/internal/org/sign-in/idp-policy';
+export const ORG_SIGN_IN_LINK_ATTACH_POLICY_PATH = '/internal/org/sign-in/link-attach-policy';
 export const ORG_INVITATIONS_ACTIVATE_ACCEPTED_PATH = '/internal/org/invitations/activate-accepted';
 export const ORG_TENANT_STATUS_TRANSITION_PATH = '/internal/org/tenants/status/transition';
 
@@ -114,6 +123,23 @@ export type OrgSignInIdpDecisionV1 =
   | { ok: true; pinned_now: boolean }
   | { ok: false; reason: 'idp_not_permitted_for_tenant' | 'idp_identity_conflict' };
 
+export interface OrgSignInLinkAttachPolicyRequestV1 {
+  user_id: string;
+  /** The provider to attach, as auth-service normalized it ('google' | 'microsoft' | 'apple'). */
+  idp: string;
+  request_id: string;
+}
+
+export interface OrgSignInLinkAttachPolicyV1 {
+  user_id: string;
+  /** The user exists, is active and is not deactivated. */
+  active: boolean;
+  /** The account email (null when no user is on record). */
+  account_email: string | null;
+  /** The user's tenant permits this provider (false when no user is on record). */
+  idp_permitted: boolean;
+}
+
 export interface OrgActivateAcceptedRequestV1 {
   user_id: string;
   request_id: string;
@@ -168,6 +194,7 @@ export interface OrgSignInDirectory {
   mint(q: { tenant_id: string; user_id: string; consumer: string }, requestId?: string): Promise<OrgSignInMintV1 | null>;
   hostBySlug(slug: string, requestId?: string): Promise<OrgSignInHostV1 | null>;
   idpPolicy(req: OrgSignInIdpPolicyRequestV1): Promise<OrgSignInIdpDecisionV1>;
+  linkAttachPolicy(req: OrgSignInLinkAttachPolicyRequestV1): Promise<OrgSignInLinkAttachPolicyV1>;
   activateAccepted(req: OrgActivateAcceptedRequestV1): Promise<OrgActivateAcceptedResultV1>;
   transitionTenantStatus(req: OrgTenantStatusTransitionRequestV1): Promise<OrgTenantStatusTransitionResultV1>;
   recordAudit(event: OrgAuditEventRequestV1): Promise<{ id: string }>;
@@ -209,6 +236,16 @@ export function orgSignInIdpPolicyRequestProblem(v: unknown): string | null {
   const r = v['recorded_idps'];
   if (!isStrArr(r) || r.length > 16 || !r.every(isShortStr(64))) return 'recorded_idps';
   if (!isBool(v['has_unrecorded_link'])) return 'has_unrecorded_link';
+  if (!isRequestId(v['request_id'])) return 'request_id';
+  return null;
+}
+
+export function orgSignInLinkAttachPolicyRequestProblem(v: unknown): string | null {
+  if (!isObj(v)) return 'body';
+  const extra = unknownKey(v, ['user_id', 'idp', 'request_id']);
+  if (extra !== null) return extra;
+  if (!isUuid(v['user_id'])) return 'user_id';
+  if (!isShortStr(64)(v['idp'])) return 'idp';
   if (!isRequestId(v['request_id'])) return 'request_id';
   return null;
 }
@@ -269,6 +306,10 @@ export function isOrgSignInIdpDecisionV1(v: unknown): v is OrgSignInIdpDecisionV
   if (!isObj(v)) return false;
   if (v['ok'] === true) return isBool(v['pinned_now']);
   return v['ok'] === false && (v['reason'] === 'idp_not_permitted_for_tenant' || v['reason'] === 'idp_identity_conflict');
+}
+
+export function isOrgSignInLinkAttachPolicyV1(v: unknown): v is OrgSignInLinkAttachPolicyV1 {
+  return isObj(v) && isStr(v['user_id']) && isBool(v['active']) && isNStr(v['account_email']) && isBool(v['idp_permitted']);
 }
 
 export function isOrgActivateAcceptedResultV1(v: unknown): v is OrgActivateAcceptedResultV1 {
@@ -381,6 +422,12 @@ export class OrgSignInDirectoryHttpClient implements OrgSignInDirectory {
   async idpPolicy(req: OrgSignInIdpPolicyRequestV1): Promise<OrgSignInIdpDecisionV1> {
     const body = await this.command(ORG_SIGN_IN_IDP_POLICY_PATH, req, req.request_id, 'provider decision');
     if (!isOrgSignInIdpDecisionV1(body)) throw this.fail('provider decision', 'org_malformed', req.request_id);
+    return body;
+  }
+
+  async linkAttachPolicy(req: OrgSignInLinkAttachPolicyRequestV1): Promise<OrgSignInLinkAttachPolicyV1> {
+    const body = await this.command(ORG_SIGN_IN_LINK_ATTACH_POLICY_PATH, req, req.request_id, 'link attach policy');
+    if (!isOrgSignInLinkAttachPolicyV1(body) || body.user_id !== req.user_id) throw this.fail('link attach policy', 'org_malformed', req.request_id);
     return body;
   }
 

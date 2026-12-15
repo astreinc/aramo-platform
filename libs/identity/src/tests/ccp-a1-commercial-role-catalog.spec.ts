@@ -131,7 +131,9 @@ function makeRecordingPrisma(rec: Recorded) {
           },
       },
     );
-  return new Proxy({}, { get: (_t, p: string | symbol) => modelProxy(String(p)) }) as Parameters<
+  // D-7(b) S4b part 2 — the seed reaches the auth_storage sign-in link by raw SQL ($queryRawUnsafe /
+  // $executeRawUnsafe): answered empty here (no link table, so no link is written).
+  return new Proxy({}, { get: (_t, p: string | symbol) => (String(p).startsWith('$') ? () => Promise.resolve([]) : modelProxy(String(p))) }) as Parameters<
     typeof runIdentitySeed
   >[0];
 }

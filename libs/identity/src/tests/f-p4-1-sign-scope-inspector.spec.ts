@@ -25,7 +25,6 @@ function build(opts: { tenantHold: boolean; docHolds: number }) {
     user: { findUnique: vi.fn(async () => ({ email: 'pat@gmail.com', tenant_id: TENANT })) },
     tenant: { findUnique: vi.fn(async () => ({ legal_hold: opts.tenantHold })) },
     userTenantMembership: { count: vi.fn(async () => 0) },
-    externalIdentity: { findMany: vi.fn(async () => []), count: vi.fn(async () => 0) },
     userTenantMembershipRole: { findMany: vi.fn(async () => []) },
     $queryRaw: queryRaw,
   };
@@ -35,7 +34,9 @@ function build(opts: { tenantHold: boolean; docHolds: number }) {
     retire: vi.fn(),
   };
   const ats = { countOnLegalHold: vi.fn(async () => opts.docHolds) };
-  return { inspector: new IdentityDependencyInspector(prisma as never, entitlements as never, pool), sqls, ats };
+  // D-7(b) S4b part 2 — (c) comes from auth-service's facts route (PRIVACY_SIGN_IN_LINKS).
+  const links = { removeForUser: vi.fn(), facts: vi.fn(async (q: { user_id: string }) => ({ user_id: q.user_id, cognito_sub: null, links: 0, shared_identity_users: 0 })) };
+  return { inspector: new IdentityDependencyInspector(prisma as never, entitlements as never, pool, links), sqls, ats };
 }
 
 describe('F-P4-1 — IdentityDependencyInspector Sign scope', () => {

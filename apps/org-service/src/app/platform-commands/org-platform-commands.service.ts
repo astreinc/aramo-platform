@@ -1,6 +1,6 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { PLATFORM_TENANT_SENTINEL_ID } from '@aramo/auth';
-import { OrgPlatformIdentityCommandsService, SEAT_LIMIT_PORT, type SeatLimitPort } from '@aramo/identity';
+import { OrgPlatformIdentityCommandsService, PLATFORM_USER_SIGN_IN_LINKS, SEAT_LIMIT_PORT, type PlatformUserSignInLinks, type SeatLimitPort } from '@aramo/identity';
 import type {
   OrgCommercialRoleChangeApplyRequestV1,
   OrgCommercialRoleChangeApplyResultV1,
@@ -56,6 +56,8 @@ export class OrgPlatformCommandsService implements OrgPlatformCommandHandler {
     private readonly changeRequests: CommercialChangeRequestService,
     private readonly subscriptionPrisma: SubscriptionPrismaService,
     @Optional() @Inject(SEAT_LIMIT_PORT) private readonly seatLimit?: SeatLimitPort,
+    // D-7(b) S4b part 2 — the new user's Cognito link is auth-service's (caller org).
+    @Optional() @Inject(PLATFORM_USER_SIGN_IN_LINKS) private readonly signInLinks?: PlatformUserSignInLinks,
   ) {}
 
   // ── CCP (PO ruling H2) ──
@@ -88,7 +90,7 @@ export class OrgPlatformCommandsService implements OrgPlatformCommandHandler {
   // ── the organization commands: the identity owner's handler (libs/identity), unchanged rules ──
 
   provisionTenant(req: OrgTenantProvisionRequestV1): Promise<OrgTenantProvisionResultV1> {
-    return this.identityCommands.provisionTenant(req);
+    return this.identityCommands.provisionTenant(req, this.signInLinks);
   }
 
   deactivateTenant(req: OrgTenantDeactivateRequestV1): Promise<OrgTenantDeactivatedV1> {
@@ -109,7 +111,7 @@ export class OrgPlatformCommandsService implements OrgPlatformCommandHandler {
 
   /** Sign per-seat pricing (§3.2.4) — org-service's seat-limit port (SignSeatLimitAdapter) guards the write. */
   createUser(req: OrgUserCreateRequestV1): Promise<OrgUserCreatedV1> {
-    return this.identityCommands.createUser(req, this.seatLimit);
+    return this.identityCommands.createUser(req, this.seatLimit, this.signInLinks);
   }
 
   rejectCrossTenantInvitation(req: OrgInvitationRejectCrossTenantRequestV1): Promise<never> {

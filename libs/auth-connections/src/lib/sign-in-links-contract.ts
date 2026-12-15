@@ -23,6 +23,18 @@ import {
 //   GET  /internal/auth/sign-in-links/idps?user_id=          caller sign  → AuthSignInIdpsV1
 //        The providers recorded on the user's links (Sign's "Signed in with …" label). Minimal: the
 //        provider names only.
+//   POST /internal/auth/sign-in-links/email-proof?body_sha256=   caller sign  → AuthSignInEmailProofV1
+//        D-7(b) S4b part 2 — W2 rule 1: when the user's earliest federated link (recorded provider google |
+//        microsoft | apple) whose email snapshot equals the given email (the account's current email, which
+//        Sign reads from org-service) was made; null when none. Nothing else of the link leaves.
+//   POST /internal/auth/sign-in-links/email-matches?body_sha256= caller org   → AuthSignInEmailMatchesV1
+//        D-7(b) S4b part 2 (PO ruling 2026-12-15, the verified-email lookup) — which of the given users hold
+//        such a federated link for the given email. org-service owns the account and Personal signup facts
+//        of the lookup; this is the link part only.
+//   POST /internal/auth/sign-in-links/link?body_sha256=          caller org   → AuthSignInLinkCreatedV1
+//        D-7(b) S4b part 2 — the operator console's account creation links the new user's Cognito subject
+//        (formerly written by @aramo/identity in the same transaction as the user). Never re-points an
+//        existing (provider, subject) link: `subject_linked_to_other_user` then, nothing written.
 //
 // Callers fail closed: an unconfigured key, an unreachable auth-service, a non-2xx or a malformed answer
 // raises the caller's `unavailable` error.
@@ -30,12 +42,18 @@ import {
 export const AUTH_SIGN_IN_LINKS_REMOVE_PATH = '/internal/auth/sign-in-links/remove';
 export const AUTH_SIGN_IN_LINK_FACTS_PATH = '/internal/auth/sign-in-links/facts';
 export const AUTH_SIGN_IN_IDPS_PATH = '/internal/auth/sign-in-links/idps';
+export const AUTH_SIGN_IN_EMAIL_PROOF_PATH = '/internal/auth/sign-in-links/email-proof';
+export const AUTH_SIGN_IN_EMAIL_MATCHES_PATH = '/internal/auth/sign-in-links/email-matches';
+export const AUTH_SIGN_IN_LINK_CREATE_PATH = '/internal/auth/sign-in-links/link';
 
 /** Who may call each /internal/auth/ route (auth-service's AuthS2sRequestGuard looks the exact path up here). */
 export const AUTH_S2S_ROUTE_CALLERS: Readonly<Record<string, readonly AuthS2sCaller[]>> = {
   [AUTH_SIGN_IN_LINKS_REMOVE_PATH]: ['org'],
   [AUTH_SIGN_IN_LINK_FACTS_PATH]: ['org'],
   [AUTH_SIGN_IN_IDPS_PATH]: ['sign'],
+  [AUTH_SIGN_IN_EMAIL_PROOF_PATH]: ['sign'],
+  [AUTH_SIGN_IN_EMAIL_MATCHES_PATH]: ['org'],
+  [AUTH_SIGN_IN_LINK_CREATE_PATH]: ['org'],
 };
 
 /** The callers a route takes (an unlisted path takes none). */
@@ -50,6 +68,8 @@ export const AUTH_SERVICE_URL_ENV = 'AUTH_SERVICE_URL';
 export const DEFAULT_AUTH_SERVICE_URL = 'http://auth-service:3001';
 /** The most emails one facts request carries (the user's email plus its link snapshots). */
 export const AUTH_SIGN_IN_LINK_FACTS_EMAILS_MAX = 20;
+/** The most users one email-matches request names (the verified-email lookup's accounts). */
+export const AUTH_SIGN_IN_EMAIL_MATCHES_USERS_MAX = 20;
 
 export interface AuthSignInLinksRemoveRequestV1 {
   user_id: string;
@@ -87,11 +107,53 @@ export interface AuthSignInIdpsV1 {
   idps: string[];
 }
 
+export interface AuthSignInEmailProofRequestV1 {
+  user_id: string;
+  /** The account's current email (lower-cased, trimmed by auth-service before the comparison). */
+  email: string;
+  request_id: string;
+}
+
+export interface AuthSignInEmailProofV1 {
+  user_id: string;
+  /** ISO 8601 created_at of the earliest qualifying link, or null (no proof). */
+  proven_at: string | null;
+}
+
+export interface AuthSignInEmailMatchesRequestV1 {
+  /** 1..AUTH_SIGN_IN_EMAIL_MATCHES_USERS_MAX distinct user ids. */
+  user_ids: string[];
+  email: string;
+  request_id: string;
+}
+
+export interface AuthSignInEmailMatchesV1 {
+  /** The subset of the requested users holding a qualifying federated link for the email (sorted). */
+  user_ids: string[];
+}
+
+export interface AuthSignInLinkCreateRequestV1 {
+  user_id: string;
+  provider: string;
+  provider_subject: string;
+  email_snapshot: string | null;
+  request_id: string;
+}
+
+export interface AuthSignInLinkCreatedV1 {
+  user_id: string;
+  /** linked = written now; already_linked = this exact link existed; subject_linked_to_other_user = refused. */
+  outcome: 'linked' | 'already_linked' | 'subject_linked_to_other_user';
+}
+
 /** The port the callers bind (AUTH_SIGN_IN_LINKS). */
 export interface AuthSignInLinks {
   removeForUser(req: AuthSignInLinksRemoveRequestV1): Promise<AuthSignInLinksRemovedV1>;
   facts(req: AuthSignInLinkFactsRequestV1): Promise<AuthSignInLinkFactsV1>;
   recordedIdps(q: { user_id: string }, requestId?: string): Promise<AuthSignInIdpsV1>;
+  emailProof(req: AuthSignInEmailProofRequestV1): Promise<AuthSignInEmailProofV1>;
+  emailMatches(req: AuthSignInEmailMatchesRequestV1): Promise<AuthSignInEmailMatchesV1>;
+  createLink(req: AuthSignInLinkCreateRequestV1): Promise<AuthSignInLinkCreatedV1>;
 }
 
 // ── server-side body checks: the first bad field, or null ─────────────────────────────────────────
@@ -130,6 +192,41 @@ export function authSignInLinkFactsRequestProblem(v: unknown): string | null {
   return null;
 }
 
+const isEmail = (v: unknown): v is string => isStr(v) && v.trim().length > 0 && v.length <= 320;
+
+export function authSignInEmailProofRequestProblem(v: unknown): string | null {
+  if (!isObj(v)) return 'body';
+  const extra = unknownKey(v, ['user_id', 'email', 'request_id']);
+  if (extra !== null) return extra;
+  if (!isStr(v['user_id']) || !AUTH_UUID_RE.test(v['user_id'])) return 'user_id';
+  if (!isEmail(v['email'])) return 'email';
+  if (!isRequestId(v['request_id'])) return 'request_id';
+  return null;
+}
+
+export function authSignInEmailMatchesRequestProblem(v: unknown): string | null {
+  if (!isObj(v)) return 'body';
+  const extra = unknownKey(v, ['user_ids', 'email', 'request_id']);
+  if (extra !== null) return extra;
+  const u = v['user_ids'];
+  if (!Array.isArray(u) || u.length === 0 || u.length > AUTH_SIGN_IN_EMAIL_MATCHES_USERS_MAX || !u.every((x) => isStr(x) && AUTH_UUID_RE.test(x)) || new Set(u).size !== u.length) return 'user_ids';
+  if (!isEmail(v['email'])) return 'email';
+  if (!isRequestId(v['request_id'])) return 'request_id';
+  return null;
+}
+
+export function authSignInLinkCreateRequestProblem(v: unknown): string | null {
+  if (!isObj(v)) return 'body';
+  const extra = unknownKey(v, ['user_id', 'provider', 'provider_subject', 'email_snapshot', 'request_id']);
+  if (extra !== null) return extra;
+  if (!isStr(v['user_id']) || !AUTH_UUID_RE.test(v['user_id'])) return 'user_id';
+  if (!isStr(v['provider']) || v['provider'].length === 0 || v['provider'].length > 64) return 'provider';
+  if (!isStr(v['provider_subject']) || v['provider_subject'].length === 0 || v['provider_subject'].length > 255) return 'provider_subject';
+  if (v['email_snapshot'] !== null && !isEmail(v['email_snapshot'])) return 'email_snapshot';
+  if (!isRequestId(v['request_id'])) return 'request_id';
+  return null;
+}
+
 // ── answer shape checks ───────────────────────────────────────────────────────────────────────────
 
 export function isAuthSignInLinksRemovedV1(v: unknown): v is AuthSignInLinksRemovedV1 {
@@ -148,6 +245,18 @@ export function isAuthSignInLinkFactsV1(v: unknown): v is AuthSignInLinkFactsV1 
 
 export function isAuthSignInIdpsV1(v: unknown): v is AuthSignInIdpsV1 {
   return isObj(v) && isStr(v['user_id']) && Array.isArray(v['idps']) && v['idps'].every((x) => isStr(x));
+}
+
+export function isAuthSignInEmailProofV1(v: unknown): v is AuthSignInEmailProofV1 {
+  return isObj(v) && isStr(v['user_id']) && (v['proven_at'] === null || (isStr(v['proven_at']) && !Number.isNaN(Date.parse(v['proven_at']))));
+}
+
+export function isAuthSignInEmailMatchesV1(v: unknown): v is AuthSignInEmailMatchesV1 {
+  return isObj(v) && Array.isArray(v['user_ids']) && v['user_ids'].every((x) => isStr(x));
+}
+
+export function isAuthSignInLinkCreatedV1(v: unknown): v is AuthSignInLinkCreatedV1 {
+  return isObj(v) && isStr(v['user_id']) && (v['outcome'] === 'linked' || v['outcome'] === 'already_linked' || v['outcome'] === 'subject_linked_to_other_user');
 }
 
 // ── request builders (the client and the Pact consumers use these) ────────────────────────────────
@@ -230,6 +339,28 @@ export class AuthSignInLinksHttpClient implements AuthSignInLinks {
     const req = buildAuthS2sGet({ baseUrl: this.baseUrl(), path: AUTH_SIGN_IN_IDPS_PATH, query: { user_id: q.user_id }, caller: this.options.caller, secret: this.secret(requestId, what), nowSec: nowSec() });
     const body = await this.send(req, requestId, what);
     if (!isAuthSignInIdpsV1(body) || body.user_id !== q.user_id) throw this.fail(what, 'auth_malformed', requestId);
+    return body;
+  }
+
+  async emailProof(req: AuthSignInEmailProofRequestV1): Promise<AuthSignInEmailProofV1> {
+    const what = 'sign-in email proof';
+    const body = await this.post(AUTH_SIGN_IN_EMAIL_PROOF_PATH, req, req.request_id, what);
+    if (!isAuthSignInEmailProofV1(body) || body.user_id !== req.user_id) throw this.fail(what, 'auth_malformed', req.request_id);
+    return body;
+  }
+
+  async emailMatches(req: AuthSignInEmailMatchesRequestV1): Promise<AuthSignInEmailMatchesV1> {
+    const what = 'sign-in email matches';
+    const body = await this.post(AUTH_SIGN_IN_EMAIL_MATCHES_PATH, req, req.request_id, what);
+    // Only users that were asked about may come back.
+    if (!isAuthSignInEmailMatchesV1(body) || !body.user_ids.every((u) => req.user_ids.includes(u))) throw this.fail(what, 'auth_malformed', req.request_id);
+    return body;
+  }
+
+  async createLink(req: AuthSignInLinkCreateRequestV1): Promise<AuthSignInLinkCreatedV1> {
+    const what = 'sign-in link creation';
+    const body = await this.post(AUTH_SIGN_IN_LINK_CREATE_PATH, req, req.request_id, what);
+    if (!isAuthSignInLinkCreatedV1(body) || body.user_id !== req.user_id) throw this.fail(what, 'auth_malformed', req.request_id);
     return body;
   }
 

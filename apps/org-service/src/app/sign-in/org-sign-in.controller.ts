@@ -10,12 +10,15 @@ import {
   orgS2sBodyDigest,
   orgSignInEmailProblem,
   orgSignInIdpPolicyRequestProblem,
+  orgSignInLinkAttachPolicyRequestProblem,
   orgTenantStatusTransitionRequestProblem,
   type OrgActivateAcceptedRequestV1,
   type OrgActivateAcceptedResultV1,
   type OrgSignInHostV1,
   type OrgSignInIdpDecisionV1,
   type OrgSignInIdpPolicyRequestV1,
+  type OrgSignInLinkAttachPolicyRequestV1,
+  type OrgSignInLinkAttachPolicyV1,
   type OrgSignInMintV1,
   type OrgSignInTenantsV1,
   type OrgSignInUserV1,
@@ -37,6 +40,7 @@ import { OrgS2sRequestGuard, verifiedOrgS2sCaller } from '../microsoft/org-servi
 //   GET  /internal/org/sign-in/mint                     entitlement, then scopes + current authz_version (404 membership_not_found)
 //   GET  /internal/org/sign-in/host                     an active tenant's id + pinned provider (404 tenant_not_found)
 //   POST /internal/org/sign-in/idp-policy               the provider decision (403 tenant_not_member)
+//   POST /internal/org/sign-in/link-attach-policy       proven linking's organization facts (D-7(b) S4b part 2)
 //   POST /internal/org/invitations/activate-accepted    accepted memberships → active
 //   POST /internal/org/tenants/status/transition        per-caller policy; owner check here (403 / 404)
 // A missing digest or malformed parameter / body is 400 VALIDATION_ERROR; a body that does not match its
@@ -163,6 +167,19 @@ export class OrgSignInIdpPolicyController {
   }
 }
 
+@Controller('internal/org/sign-in/link-attach-policy')
+@UseGuards(OrgS2sRequestGuard)
+export class OrgSignInLinkAttachPolicyController {
+  constructor(private readonly signIn: OrgSignInService) {}
+
+  @Post()
+  @HttpCode(HttpStatus.OK)
+  @Header('Cache-Control', 'no-store')
+  async facts(@Body() body: unknown, @Query(ORG_S2S_BODY_DIGEST_PARAM) digest: string | undefined, @RequestId() requestId: string): Promise<OrgSignInLinkAttachPolicyV1> {
+    return this.signIn.linkAttachPolicy(signedBody<OrgSignInLinkAttachPolicyRequestV1>(body, digest, orgSignInLinkAttachPolicyRequestProblem, requestId));
+  }
+}
+
 @Controller('internal/org/invitations/activate-accepted')
 @UseGuards(OrgS2sRequestGuard)
 export class OrgActivateAcceptedController {
@@ -197,6 +214,7 @@ export const ORG_SIGN_IN_CONTROLLERS = [
   OrgSignInMintController,
   OrgSignInHostController,
   OrgSignInIdpPolicyController,
+  OrgSignInLinkAttachPolicyController,
   OrgActivateAcceptedController,
   OrgTenantStatusTransitionController,
 ];

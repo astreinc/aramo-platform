@@ -170,7 +170,7 @@ describe('ROLES-1 §4.2 — invite as tenant_owner (assertRoleKeysAssignable on 
   it('createUserFromInvitation under platform authority grants tenant_owner (provisioning path preserved)', async () => {
     const { identity, repo } = fixture({ actorKeys: [], targetKeys: [] });
     const err = new Error('stop after the gates');
-    (repo as unknown as { createUserWithExternalIdentityAndMembership: ReturnType<typeof vi.fn> }).createUserWithExternalIdentityAndMembership = vi.fn().mockRejectedValue(err);
+    (repo as unknown as { createUserAndMembershipForInvitation: ReturnType<typeof vi.fn> }).createUserAndMembershipForInvitation = vi.fn().mockRejectedValue(err);
     await expect(
       identity.createUserFromInvitation({ email: 'owner@acme.test', display_name: null, provider: 'cognito', provider_subject: 's', tenant_id: TENANT, role_keys: ['tenant_owner'], role_ids: ['rid'], actor_user_id: 'platform-actor', request_id: REQ, owner_role_authority: 'platform' }),
     ).rejects.toBe(err); // passed every gate and reached the write

@@ -147,6 +147,7 @@ describe('the route caller lists', () => {
       '/internal/org/users/by-id': ['ats', 'sign'],
       '/internal/org/users/batch': ['ats', 'sign'],
       '/internal/org/users/by-email': ['sign'],
+      '/internal/org/users/verified-by-email': ['sign'],
       '/internal/org/tenants/by-id': ['ats', 'sign'],
       '/internal/org/tenants/by-slug': ['ats'],
       '/internal/org/memberships': ['ats', 'sign', 'documents'],
@@ -173,6 +174,7 @@ describe('the route caller lists', () => {
       '/internal/org/sign-in/mint': ['auth'],
       '/internal/org/sign-in/host': ['auth'],
       '/internal/org/sign-in/idp-policy': ['auth'],
+      '/internal/org/sign-in/link-attach-policy': ['auth'],
       '/internal/org/invitations/activate-accepted': ['auth'],
       '/internal/org/tenants/status/transition': ['auth'],
       // D-7(b) D-8 + PO ruling H1 — the privacy-request contracts.

@@ -9,16 +9,15 @@ import { bumpPrincipalVersion } from '../authorization-version.ops.js';
 //   - retireAccountHolder  the Personal account holder's membership and user are
 //                          deactivated (only when the M-A8 §3.2
 //                          IdentityDependencyInspector found no dependency);
-//   - tombstoneRetiredUser M-A8 §3.3 — the retired user's email tombstoned and its
-//                          ExternalIdentity rows removed (after identity retirement);
+//   - tombstoneRetiredEmail M-A8 §3.3 — the retired user's email tombstoned (its sign-in
+//                          links are auth-service's, removed through auth-service, H1);
 //   - removeSignAccess     a Business member's Sign-only roles are removed; the
 //                          organization-wide roles (which also carry other
 //                          products) are never touched. PRIV-ADMIN-1 OD-3: the
 //                          privacy execution no longer calls it (Sign access removal
 //                          is the organization's route, M-A8 §2.3).
 // Every write bumps the principal's authorization version in the same transaction,
-// so cached scopes are invalidated immediately. Only tombstoneRetiredUser deletes rows
-// (the retired user's ExternalIdentity links).
+// so cached scopes are invalidated immediately. Nothing here deletes rows (D-7(b) S4b part 2).
 
 export interface PrivacySubjectContext {
   user_id: string;
@@ -83,26 +82,9 @@ export class PrivacySubjectService {
     };
   }
 
-  /**
-   * M-A8 §3.3 — the identity record of a retired Personal account (idempotent, one
-   * transaction): `User.email` becomes the tombstone `retired+<user_id>@invalid.aramo`
-   * and every ExternalIdentity row (ExternalIdentityIdp cascades) is removed, so the
-   * address can sign up again and nothing maps the old Cognito subject to the retired
-   * user. Signing evidence (Signer rows, certificates) is never rewritten here.
-   * Refuses an active user: the caller deactivates first.
-   */
-  async tombstoneRetiredUser(user_id: string, tenant_id: string): Promise<{ email_tombstoned: number; external_identities_removed: number }> {
-    return this.prisma.$transaction(async (tx) => {
-      const user = await tx.user.findUnique({ where: { id: user_id }, select: { tenant_id: true, is_active: true, email: true } });
-      if (user === null || user.tenant_id !== tenant_id) throw new Error('privacy_subject_not_in_tenant');
-      if (user.is_active) throw new Error('privacy_subject_still_active');
-      const tombstone = retiredEmailTombstone(user_id);
-      const e = user.email === tombstone ? 0 : (await tx.user.updateMany({ where: { id: user_id, tenant_id }, data: { email: tombstone } })).count;
-      const x = await tx.externalIdentity.deleteMany({ where: { user_id } });
-      if (e + x.count > 0) await bumpPrincipalVersion(tx, { tenant_id, principal_id: user_id });
-      return { email_tombstoned: e, external_identities_removed: x.count };
-    });
-  }
+  // D-7(b) S4b part 2 — tombstoneRetiredUser (email tombstone + ExternalIdentity delete in one transaction) is
+  // gone: the email tombstone is tombstoneRetiredEmail below, and the sign-in links are auth-service's, removed
+  // by OrgPrivacyService's retire-account step through POST /internal/auth/sign-in-links/remove (PO ruling H1).
 
   /**
    * D-7(b) D-8 — the identity facts of the M-A8 §3.2 inspection org-service answers: the subject's email,

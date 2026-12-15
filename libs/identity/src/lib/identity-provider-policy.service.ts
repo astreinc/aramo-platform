@@ -97,45 +97,30 @@ export class IdentityProviderPolicyService {
     return { enforced: policy !== null, pin: tenant?.identity_provider ?? null, kind: tenant?.kind ?? null };
   }
 
-  /** Providers recorded for a user's links (legacy links have none). */
-  async recordedIdpsOf(user_id: string): Promise<string[]> {
-    const rows = await this.prisma.$queryRaw<{ idp: string }[]>`
-      SELECT DISTINCT p.idp FROM "identity"."ExternalIdentityIdp" p
-      JOIN "identity"."ExternalIdentity" e ON e.id = p.external_identity_id
-      WHERE e.user_id = ${user_id}::uuid`;
-    return rows.map((r) => r.idp);
-  }
-
-  /** True when the user holds a link with no recorded provider (created before R2). */
-  async hasUnrecordedLink(user_id: string): Promise<boolean> {
-    const rows = await this.prisma.$queryRaw<{ n: bigint }[]>`
-      SELECT count(*)::bigint AS n FROM "identity"."ExternalIdentity" e
-      WHERE e.user_id = ${user_id}::uuid
-        AND NOT EXISTS (SELECT 1 FROM "identity"."ExternalIdentityIdp" p WHERE p.external_identity_id = e.id)`;
-    return (rows[0]?.n ?? 0n) > 0n;
-  }
-
-  /** Record which provider authenticated a newly created link (idempotent). */
-  async recordLinkIdp(external_identity_id: string, idp: FederatedIdp): Promise<void> {
-    await this.prisma.externalIdentityIdp.createMany({ data: [{ external_identity_id, idp }], skipDuplicates: true });
-  }
+  // D-7(b) R-2 / R-5 (S4b part 2) — the link facts (recorded providers, legacy links) and the provider records
+  // are auth-service's (libs/auth-storage SignInLinkRepository); they arrive here with each request.
 
   /**
-   * W2 (locked/Aramo-Sign-W2-Inbox-Discovery-…-v1_0-LOCKED.md, C1 "re-establish that proof") and the
-   * PO's approval of 2026-11-03: a RETURNING sign-in (resolved by subject) records the provider of the
-   * link it used when that link has none (a pre-R2 legacy link). Same rule as at link creation: only a
-   * single resolved provider (`google` | `microsoft` | `apple`) is ever recorded; the caller has already checked
-   * that the token's verified email equals the account email. Idempotent; returns true when a row
-   * was written. It records which provider authenticated this link now, not mailbox ownership before.
+   * Apple Go-Live A1 L-5 — the organization facts of a proven-link attach (D-7(b) S4b part 2, the org half of
+   * the former IdentityLinkService.attachIdentity): the user is active (and not deactivated), the account
+   * email, and whether the user's tenant permits `idp` — PERSONAL: {google, apple}; an enforced BUSINESS
+   * tenant with a pin: the pinned provider only. Read-only (never pins).
    */
-  async recordReturningLinkIdp(args: { user_id: string; provider: string; provider_subject: string; idp: FederatedIdp }): Promise<boolean> {
-    const n = await this.prisma.$executeRaw`
-      INSERT INTO "identity"."ExternalIdentityIdp" ("external_identity_id", "idp")
-      SELECT e."id", ${args.idp} FROM "identity"."ExternalIdentity" e
-      WHERE e."provider" = ${args.provider} AND e."provider_subject" = ${args.provider_subject}
-        AND e."user_id" = ${args.user_id}::uuid
-        AND NOT EXISTS (SELECT 1 FROM "identity"."ExternalIdentityIdp" p WHERE p."external_identity_id" = e."id")`;
-    return n > 0;
+  async linkAttachFacts(user_id: string, rawIdp: string): Promise<{ active: boolean; account_email: string | null; idp_permitted: boolean }> {
+    const user = await this.prisma.user.findUnique({ where: { id: user_id }, select: { email: true, is_active: true, deactivated_at: true, tenant_id: true } });
+    if (user === null) return { active: false, account_email: null, idp_permitted: false };
+    const active = user.is_active && user.deactivated_at === null;
+    const idp = normalizeIdp(rawIdp);
+    if (idp === null || idp === 'ambiguous') return { active, account_email: user.email, idp_permitted: false };
+    const [tenant, policy] = await Promise.all([
+      this.prisma.tenant.findUnique({ where: { id: user.tenant_id }, select: { kind: true, identity_provider: true } }),
+      this.prisma.tenantIdentityProviderPolicy.findUnique({ where: { tenant_id: user.tenant_id }, select: { tenant_id: true } }),
+    ]);
+    const kind = tenant?.kind ?? null;
+    let idp_permitted = idpAllowedForTenantKind(kind, idp);
+    const pin = tenant?.identity_provider ?? null;
+    if (idp_permitted && kind !== 'PERSONAL' && policy !== null && pin !== null && pin.trim().toLowerCase() !== idp) idp_permitted = false;
+    return { active, account_email: user.email, idp_permitted };
   }
 
   /** D-7(b) R-2 — whether the user holds an active membership in the tenant (the sign-in tenant check). */
@@ -157,17 +142,6 @@ export class IdentityProviderPolicyService {
       JOIN "identity"."Role" r ON r.id = mr.role_id
       WHERE m.user_id = ${user_id}::uuid AND m.tenant_id = ${tenant_id}::uuid AND m.is_active = true`;
     return rows.some((r) => PIN_OWNER_ROLE_KEYS.has(r.key));
-  }
-
-  /**
-   * Decide whether `idp` may authenticate `user_id` into `tenant_id`, reading the user's sign-in link facts
-   * from the link tables. D-7(b) S4: the production sign-in path no longer calls this — auth-service sends
-   * its link facts and org-service runs decide() (POST /internal/org/sign-in/idp-policy). Kept for the
-   * library's own specs until the link tables leave the identity schema (R-5), when it goes with them.
-   */
-  async evaluate(input: { user_id: string; tenant_id?: string; idp: string | null | undefined; linking: boolean }): Promise<IdpDecision> {
-    const [recorded_idps, has_unrecorded_link] = await Promise.all([this.recordedIdpsOf(input.user_id), this.hasUnrecordedLink(input.user_id)]);
-    return this.decide({ ...input, recorded_idps, has_unrecorded_link });
   }
 
   /**

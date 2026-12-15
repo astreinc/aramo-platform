@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import {
   PLATFORM_ROLE_KEYS,
   IDENTITY_RETIREMENT_PORT,
@@ -8,6 +8,8 @@ import {
 
 import { PrismaService } from '../prisma/prisma.service.js';
 import { TenantEntitlementReader } from '../tenant-entitlement-reader.service.js';
+
+import { PRIVACY_SIGN_IN_LINKS, type PrivacySignInLinks } from './org-privacy.service.js';
 
 
 // Aramo-Sign-Mobile-Amendment-M-A8 §3.2 — the identity-owned dependency inspection
@@ -105,6 +107,9 @@ export class IdentityDependencyInspector {
     private readonly prisma: PrismaService,
     private readonly entitlements: TenantEntitlementReader,
     @Inject(IDENTITY_RETIREMENT_PORT) private readonly pool: IdentityRetirementPort,
+    // D-7(b) R-2 / R-5 (S4b part 2) — (c) is auth-service's sign-in link data, read through its signed facts
+    // route (PRIVACY_SIGN_IN_LINKS, caller org). Unbound ⇒ inspect() fails closed (throws).
+    @Optional() @Inject(PRIVACY_SIGN_IN_LINKS) private readonly links?: PrivacySignInLinks,
   ) {}
 
   private async present(table: string): Promise<boolean> {
@@ -127,20 +132,13 @@ export class IdentityDependencyInspector {
     const b_other_memberships = await this.prisma.userTenantMembership.count({ where: { user_id, tenant_id: { not: tenant_id }, is_active: true } });
 
     // (c)
-    const links = await this.prisma.externalIdentity.findMany({ where: { user_id }, select: { provider: true, provider_subject: true, email_snapshot: true }, orderBy: { created_at: 'asc' } });
-    const cognito_sub = links.find((l) => l.provider === COGNITO_PROVIDER)?.provider_subject ?? null;
-    const sameSubject =
-      links.length === 0
-        ? 0
-        : await this.prisma.externalIdentity.count({ where: { user_id: { not: user_id }, OR: links.map((l) => ({ provider: l.provider, provider_subject: l.provider_subject })) } });
-    const emails = [...new Set([email, ...links.map((l) => (l.email_snapshot ?? '').trim().toLowerCase()).filter((e) => e !== '')])];
-    const federatedSameEmail = num(
-      await this.prisma.$queryRaw<Count>`
-        SELECT count(DISTINCT e.user_id) AS n FROM "identity"."ExternalIdentity" e
-          JOIN "identity"."ExternalIdentityIdp" p ON p.external_identity_id = e.id
-         WHERE e.user_id <> ${user_id}::uuid AND lower(e.email_snapshot) = ANY(${emails}::text[])`,
-    );
-    const c_shared_identity_users = sameSubject + federatedSameEmail;
+    // The facts route answers exactly the former reads: the Cognito subject; other users sharing one of the
+    // user's (provider, subject) pairs; other users with a provider-recorded link for the email or one of the
+    // user's own link snapshots.
+    if (this.links === undefined) throw new Error('identity_dependency_sign_in_links_missing');
+    const facts = await this.links.facts({ user_id, emails: [email], request_id: `identity-dependency-${user_id}` });
+    const cognito_sub = facts.cognito_sub;
+    const c_shared_identity_users = facts.shared_identity_users;
 
     // (d)
     const platformRoles = await this.prisma.userTenantMembershipRole.findMany({

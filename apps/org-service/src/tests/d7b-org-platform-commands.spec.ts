@@ -113,6 +113,16 @@ function identityOwner(over: { tenant?: unknown; createFails?: Error; ownership?
   return { svc, tenants, identity, domainClaims, subdomains };
 }
 
+// D-7(b) S4b part 2 (S4B2-DV-2) — the new account's Cognito link is auth-service's (POST
+// /internal/auth/sign-in-links/link, caller org), written BEFORE the identity transaction under the user id
+// org-service chose; a failed account write removes it again (compensation).
+function signInLinks(outcome: 'linked' | 'already_linked' | 'subject_linked_to_other_user' = 'linked') {
+  return {
+    createLink: vi.fn(async (q: { user_id: string }) => ({ user_id: outcome === 'subject_linked_to_other_user' ? 'someone-else' : q.user_id, outcome })),
+    removeForUser: vi.fn(async () => undefined),
+  };
+}
+
 describe('the platform command routes are signed with aramo-org-s2s-v2 for `platform` only', () => {
   const guard = new OrgS2sRequestGuard();
   const now = (): number => Math.floor(Date.now() / 1000);
@@ -151,7 +161,8 @@ describe('the bodies are bound by the signed digest and shape-checked', () => {
 describe('tenant provisioning (the owner rules unchanged)', () => {
   it('creates the tenant, then the owner with tenant_owner + tenant_admin under platform owner authority and the provisioning capabilities as the product gate', async () => {
     const o = identityOwner();
-    const out = await o.svc.provisionTenant(provisionBody({ slug: 'acme' }) as never);
+    const links = signInLinks();
+    const out = await o.svc.provisionTenant(provisionBody({ slug: 'acme' }) as never, links);
     expect(out).toEqual({ tenant_id: TENANT, kind: 'BUSINESS', owner_user_id: OWNER, membership_id: 'mem-1' });
     expect(o.tenants.provisionTenant).toHaveBeenCalledWith({ name: 'Acme', owner_email: 'owner@acme.test', actor_user_id: ACTOR, invitation_sent: true, slug: 'acme', kind: 'BUSINESS' });
     expect(o.identity.createUserFromInvitation).toHaveBeenCalledWith(
@@ -166,11 +177,30 @@ describe('tenant provisioning (the owner rules unchanged)', () => {
       }),
     );
     expect(o.domainClaims.lapse).not.toHaveBeenCalled();
+    // The link first, under the user id the account is then created with (normalized email snapshot).
+    const linkReq = links.createLink.mock.calls[0]?.[0] as { user_id: string; provider: string; provider_subject: string; email_snapshot: string };
+    expect(linkReq).toMatchObject({ provider: 'cognito', provider_subject: 'cog-sub-1', email_snapshot: 'owner@acme.test' });
+    expect(o.identity.createUserFromInvitation).toHaveBeenCalledWith(expect.objectContaining({ user_id: linkReq.user_id }));
+    expect(links.createLink.mock.invocationCallOrder[0]).toBeLessThan(o.identity.createUserFromInvitation.mock.invocationCallOrder[0] ?? 0);
+    expect(links.removeForUser).not.toHaveBeenCalled();
+  });
+
+  it('S4B2-DV-2: a subject linked to another account is refused (500) before any account write; no link ⇒ 500', async () => {
+    const o = identityOwner();
+    await expect(o.svc.provisionTenant(provisionBody() as never, signInLinks('subject_linked_to_other_user'))).rejects.toMatchObject({ statusCode: 500, context: { details: { reason: 'identity_already_linked' } } });
+    expect(o.identity.createUserFromInvitation).not.toHaveBeenCalled();
+    expect(o.domainClaims.lapse).toHaveBeenCalledWith(TENANT, 'provisioning_failed');
+    const n = identityOwner();
+    await expect(n.svc.provisionTenant(provisionBody() as never)).rejects.toMatchObject({ statusCode: 500 });
+    expect(n.identity.createUserFromInvitation).not.toHaveBeenCalled();
   });
 
   it('a null slug is not passed (slug NULL); an owner write that fails lapses the new tenant domain claim (P3 §3) and the refusal is re-thrown', async () => {
     const o = identityOwner({ createFails: new Error('owner write failed') });
-    await expect(o.svc.provisionTenant(provisionBody() as never)).rejects.toThrow('owner write failed');
+    const links = signInLinks();
+    await expect(o.svc.provisionTenant(provisionBody() as never, links)).rejects.toThrow('owner write failed');
+    // S4B2-DV-2 — the link written for the failed account is removed again.
+    expect(links.removeForUser).toHaveBeenCalledWith({ user_id: (links.createLink.mock.calls[0]?.[0] as { user_id: string }).user_id, request_id: expect.any(String) });
     expect((o.tenants.provisionTenant.mock.calls[0] as unknown[] | undefined)?.[0]).not.toHaveProperty('slug');
     expect(o.domainClaims.lapse).toHaveBeenCalledWith(TENANT, 'provisioning_failed');
   });
@@ -201,7 +231,7 @@ describe('users/create — the pool rule and the Sign seat guard', () => {
 
   it('a tenant-pool invite with Sign send access carries the seat guard, which refuses at the limit; the platform pool never allows the tier-mismatched keys', async () => {
     const o = identityOwner();
-    await o.svc.createUser(create() as never, PORT);
+    await o.svc.createUser(create() as never, PORT, signInLinks());
     const guard = guardOf(o.identity.createUserFromInvitation) as (tx: SeatLimitTx) => Promise<void>;
     expect(typeof guard).toBe('function');
     await expect(guard({ $queryRaw: vi.fn().mockResolvedValue([]) } as unknown as SeatLimitTx)).rejects.toMatchObject({ name: 'SeatLimitReachedError' });
@@ -213,7 +243,7 @@ describe('users/create — the pool rule and the Sign seat guard', () => {
       [['sign_sender'], 'tenant', TENANT, undefined],
     ] as const) {
       const n = identityOwner();
-      await n.svc.createUser(create({ role_keys: [...role_keys], pool, tenant_id }) as never, port);
+      await n.svc.createUser(create({ role_keys: [...role_keys], pool, tenant_id }) as never, port, signInLinks());
       expect(guardOf(n.identity.createUserFromInvitation)).toBeUndefined();
       expect(n.identity.createUserFromInvitation).toHaveBeenCalledWith(expect.objectContaining({ allow_platform_roles: pool === 'platform' }));
     }

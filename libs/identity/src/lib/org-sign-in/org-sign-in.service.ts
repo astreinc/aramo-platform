@@ -9,6 +9,8 @@ import {
   type OrgSignInHostV1,
   type OrgSignInIdpDecisionV1,
   type OrgSignInIdpPolicyRequestV1,
+  type OrgSignInLinkAttachPolicyRequestV1,
+  type OrgSignInLinkAttachPolicyV1,
   type OrgSignInMintV1,
   type OrgSignInTenantsV1,
   type OrgSignInUserV1,
@@ -37,6 +39,8 @@ import { TenantService } from '../tenant.service.js';
 //                            custom Sign role scopes) and AuthorizationVersionService.getCurrentVersion
 //   hostBySlug               TenantService.findActiveBySlug → { tenant_id, identity_provider }
 //   idpPolicy                IdentityProviderPolicyService.decide with auth-service's link facts
+//   linkAttachPolicy         IdentityProviderPolicyService.linkAttachFacts — the organization half of the former
+//                            IdentityLinkService.attachIdentity (D-7(b) S4b part 2); read-only
 //   activateAccepted         IdentityService.activateAcceptedMembershipsOnSession
 //   transitionTenantStatus   the caller's policy, then the owner check HERE, then TenantService.transitionTenantStatus
 //
@@ -129,6 +133,10 @@ export class OrgSignInService {
       recorded_idps: req.recorded_idps,
       has_unrecorded_link: req.has_unrecorded_link,
     });
+  }
+
+  async linkAttachPolicy(req: OrgSignInLinkAttachPolicyRequestV1): Promise<OrgSignInLinkAttachPolicyV1> {
+    return { user_id: req.user_id, ...(await this.idpPolicy.linkAttachFacts(req.user_id, req.idp)) };
   }
 
   async activateAccepted(req: OrgActivateAcceptedRequestV1): Promise<OrgActivateAcceptedResultV1> {

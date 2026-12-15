@@ -5,18 +5,17 @@
 // e9c67ca8-1fc9-4fdd-8a00-e7e6e6367c8f (tools/enable-e2e-recruiter.ts) and the
 // PO has created + Confirmed the Cognito user (email_verified). This tool only
 // attaches the (provider='cognito', provider_subject=<real sub>) link via the
-// REAL IdentityRepository.linkExternalIdentity (idempotent upsert on the
-// [provider, provider_subject] unique key) — NOT a raw INSERT. Admin's rows are
-// untouched. Seeds ONLY the real-sub row (no fixed-dev placeholder).
+// REAL link store — D-7(b) S4b part 2: auth-service's SignInLinkRepository.link
+// (@aramo/auth-storage, auth_storage."ExternalIdentity"; idempotent upsert on the
+// [provider, provider_subject] unique key, never re-points) — NOT a raw INSERT.
+// Admin's rows are untouched. Seeds ONLY the real-sub row (no fixed-dev placeholder).
 //
 // RUN (local stack only; env loaded; dist built):
 //   set -a && source .env && set +a
 //   node --import jiti/register tools/link-e2e-recruiter-sub.ts --sub <recruiter-cognito-sub>
 
 import { NestFactory } from '@nestjs/core';
-import { IdentityRepository, PrismaService } from '@aramo/identity';
-
-import { AppModule } from '../dist/apps/ats-service/src/app.module.js';
+import { AuthStorageModule, SignInLinkRepository } from '@aramo/auth-storage';
 
 import { assertNonProd } from './seed-e2e-data.lib.js';
 
@@ -61,38 +60,32 @@ async function main(): Promise<void> {
     `[link] env=${process.env['ARAMO_ENV']} · local DB OK · user=${RECRUITER_USER_ID} sub=${sub}`,
   );
 
-  const app = await NestFactory.createApplicationContext(AppModule, {
+  const app = await NestFactory.createApplicationContext(AuthStorageModule, {
     logger: ['error', 'warn'],
   });
   try {
-    const repo = app.get(IdentityRepository);
-    const prisma = app.get(PrismaService);
+    const links = app.get(SignInLinkRepository);
 
-    const row = await repo.linkExternalIdentity({
+    const row = await links.link({
       provider: PROVIDER,
       provider_subject: sub,
       user_id: RECRUITER_USER_ID,
       email_snapshot: RECRUITER_EMAIL,
     });
+    if (row.user_id !== RECRUITER_USER_ID) {
+      throw new Error('this Cognito sub is already linked to another user — refusing (links are never re-pointed)');
+    }
 
-    // Confirm admin's two rows are intact (untouched, additive write).
-    const adminRows = await prisma.externalIdentity.findMany({
-      where: { user_id: ADMIN_USER_ID },
-      select: { provider_subject: true },
-      orderBy: { created_at: 'asc' },
-    });
+    // Confirm admin's links are intact (untouched, additive write).
+    const adminFacts = await links.retirementFacts(ADMIN_USER_ID, []);
 
     console.log('\n[link] DONE — ExternalIdentity linked (real-sub only):');
-    console.log(`        id               = ${row.id}`);
-    console.log(`        provider         = ${row.provider}`);
-    console.log(`        provider_subject = ${row.provider_subject}`);
+    console.log(`        id               = ${row.id} (${row.created ? 'created' : 'already present'})`);
+    console.log(`        provider         = ${PROVIDER}`);
+    console.log(`        provider_subject = ${sub}`);
     console.log(`        user_id          = ${row.user_id}`);
-    console.log(`        email_snapshot   = ${row.email_snapshot}`);
-    console.log(
-      `        admin rows intact = ${adminRows.length} (${adminRows
-        .map((r) => r.provider_subject)
-        .join(', ')})`,
-    );
+    console.log(`        email_snapshot   = ${RECRUITER_EMAIL}`);
+    console.log(`        admin links intact = ${adminFacts.links}`);
     console.log(
       '\n[link] recruiter@aramo.dev hosted-UI login should now resolve-by-sub → recruiter user → recruiter scopes.',
     );

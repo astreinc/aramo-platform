@@ -1,7 +1,10 @@
 import type { ExecutionContext } from '@nestjs/common';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  AUTH_SIGN_IN_EMAIL_MATCHES_PATH,
+  AUTH_SIGN_IN_EMAIL_PROOF_PATH,
   AUTH_SIGN_IN_IDPS_PATH,
+  AUTH_SIGN_IN_LINK_CREATE_PATH,
   AUTH_SIGN_IN_LINK_FACTS_PATH,
   AUTH_SIGN_IN_LINKS_REMOVE_PATH,
   authS2sBodyDigest,
@@ -96,5 +99,68 @@ describe('AuthSignInLinksController', () => {
   it('idps: distinct, sorted provider names only', async () => {
     await expect(c.idps(USER, 'rq')).resolves.toEqual({ user_id: USER, idps: ['apple', 'google'] });
     await expect(c.idps('x', 'rq')).rejects.toMatchObject({ statusCode: 400 });
+  });
+});
+
+// D-7(b) S4b part 2 — the three routes the move adds: email-proof (caller sign; W2 rule 1), email-matches (caller org;
+// PO ruling 2026-12-15, the verified-email lookup) and link (caller org; operator-created accounts, S4B2-DV-2).
+describe('S4b part 2 routes — callers', () => {
+  beforeEach(() => {
+    for (const [k, v] of Object.entries(KEYS)) vi.stubEnv(k, v);
+  });
+  afterEach(() => vi.unstubAllEnvs());
+  const guard = new AuthS2sRequestGuard();
+  const proof = { user_id: USER, email: 'ada@example.com', request_id: 'r' };
+  const matches = { user_ids: [USER], email: 'ada@example.com', request_id: 'r' };
+  const link = { user_id: USER, provider: 'cognito', provider_subject: 'sub-1', email_snapshot: null, request_id: 'r' };
+
+  it('email-proof admits sign only; email-matches and link admit org only (403 otherwise)', () => {
+    expect(guard.canActivate(ctx(signedPost('sign', KEYS.AUTH_S2S_KEY_SIGN, AUTH_SIGN_IN_EMAIL_PROOF_PATH, proof)))).toBe(true);
+    expect(guard.canActivate(ctx(signedPost('org', KEYS.AUTH_S2S_KEY_ORG, AUTH_SIGN_IN_EMAIL_MATCHES_PATH, matches)))).toBe(true);
+    expect(guard.canActivate(ctx(signedPost('org', KEYS.AUTH_S2S_KEY_ORG, AUTH_SIGN_IN_LINK_CREATE_PATH, link)))).toBe(true);
+    const refused = expect.objectContaining({ statusCode: 403 }) as unknown as Error;
+    expect(() => guard.canActivate(ctx(signedPost('org', KEYS.AUTH_S2S_KEY_ORG, AUTH_SIGN_IN_EMAIL_PROOF_PATH, proof)))).toThrow(refused);
+    expect(() => guard.canActivate(ctx(signedPost('sign', KEYS.AUTH_S2S_KEY_SIGN, AUTH_SIGN_IN_EMAIL_MATCHES_PATH, matches)))).toThrow(refused);
+    expect(() => guard.canActivate(ctx(signedPost('sign', KEYS.AUTH_S2S_KEY_SIGN, AUTH_SIGN_IN_LINK_CREATE_PATH, link)))).toThrow(refused);
+  });
+});
+
+describe('S4b part 2 routes — AuthSignInLinksController', () => {
+  const OTHER = '00000000-0000-7000-8000-00000000b002';
+  function controller(over: { proven?: Date | null; matched?: string[]; linked?: { user_id: string; created: boolean } } = {}) {
+    const store = {
+      emailProvenAt: vi.fn(async () => (over.proven === undefined ? new Date('2026-01-02T03:04:05.000Z') : over.proven)),
+      usersWithFederatedEmailLink: vi.fn(async () => over.matched ?? [USER]),
+      link: vi.fn(async () => ({ id: 'l-1', ...(over.linked ?? { user_id: USER, created: true }) })),
+    } as unknown as SignInLinkStore & Record<string, ReturnType<typeof vi.fn>>;
+    return { c: new AuthSignInLinksController(store), store };
+  }
+
+  it('email-proof: the earliest proving link as ISO, or null; a bad or tampered body never reaches the store', async () => {
+    const body = { user_id: USER, email: 'ada@example.com', request_id: 'r' };
+    const x = controller();
+    await expect(x.c.emailProof(body, authS2sBodyDigest(body), 'rq')).resolves.toEqual({ user_id: USER, proven_at: '2026-01-02T03:04:05.000Z' });
+    expect(x.store['emailProvenAt']).toHaveBeenCalledWith(USER, 'ada@example.com');
+    await expect(controller({ proven: null }).c.emailProof(body, authS2sBodyDigest(body), 'rq')).resolves.toEqual({ user_id: USER, proven_at: null });
+    const y = controller();
+    await expect(y.c.emailProof(body, authS2sBodyDigest({ ...body, email: 'eve@example.com' }), 'rq')).rejects.toMatchObject({ statusCode: 401 });
+    const extra = { ...body, extra: 1 };
+    await expect(y.c.emailProof(extra, authS2sBodyDigest(extra), 'rq')).rejects.toMatchObject({ statusCode: 400 });
+    expect(y.store['emailProvenAt']).not.toHaveBeenCalled();
+  });
+
+  it('email-matches: only requested ids come back, distinct and sorted; more than 20 ids is 400', async () => {
+    const body = { user_ids: [OTHER, USER], email: 'ada@example.com', request_id: 'r' };
+    const x = controller({ matched: [USER, USER, '00000000-0000-7000-8000-00000000ffff'] });
+    await expect(x.c.emailMatches(body, authS2sBodyDigest(body), 'rq')).resolves.toEqual({ user_ids: [USER] });
+    const tooMany = { user_ids: Array.from({ length: 21 }, (_, i) => `00000000-0000-7000-8000-${String(i).padStart(12, '0')}`), email: 'ada@example.com', request_id: 'r' };
+    await expect(x.c.emailMatches(tooMany, authS2sBodyDigest(tooMany), 'rq')).rejects.toMatchObject({ statusCode: 400 });
+  });
+
+  it('link: linked / already_linked / subject_linked_to_other_user (an existing link is never re-pointed)', async () => {
+    const body = { user_id: USER, provider: 'cognito', provider_subject: 'sub-1', email_snapshot: 'ada@example.com', request_id: 'r' };
+    await expect(controller().c.link(body, authS2sBodyDigest(body), 'rq')).resolves.toEqual({ user_id: USER, outcome: 'linked' });
+    await expect(controller({ linked: { user_id: USER, created: false } }).c.link(body, authS2sBodyDigest(body), 'rq')).resolves.toEqual({ user_id: USER, outcome: 'already_linked' });
+    await expect(controller({ linked: { user_id: OTHER, created: false } }).c.link(body, authS2sBodyDigest(body), 'rq')).resolves.toEqual({ user_id: USER, outcome: 'subject_linked_to_other_user' });
   });
 });

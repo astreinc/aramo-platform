@@ -1556,6 +1556,210 @@ paths:
             application/json:
               schema:
                 $ref: 'common.yaml#/components/schemas/ErrorResponse'
+  /internal/auth/sign-in-links/email-proof:
+    post:
+      operationId: getAuthSignInEmailProof
+      security: []
+      summary: When a federated link proved the account email (Sign W2 rule 1).
+      description: >
+        Private-network service-to-service call (aramo-auth-s2s-v1: the caller is named in a header and signed into the canonical string, one key per caller, constant-time verification within ±300s). Never proxied by nginx; never cached (Cache-Control no-store). D-7(b) (LOCKED) R-2 / R-5, S4b part 2: the sign-in link data is auth-service's own (auth_storage). Called by sign-service with the account's CURRENT email (read from org-service): the created_at of the user's earliest link with a recorded provider (google, microsoft or apple) whose email snapshot equals that email (both lower-cased and trimmed), or null. Nothing else of the link is returned.
+      parameters:
+        - name: body_sha256
+          in: query
+          required: true
+          schema: { type: string, pattern: '^[0-9a-f]{64}$' }
+        - name: X-Aramo-Auth-S2S-Caller
+          in: header
+          required: true
+          description: The calling service. Only sign is allowed on this route; any other caller is refused (403) before the signature is checked.
+          schema:
+            type: string
+            enum: [sign]
+        - name: X-Aramo-Auth-S2S-Timestamp
+          in: header
+          required: true
+          description: Unix epoch seconds when the request was signed. Rejected if outside ±300s of now.
+          schema:
+            type: string
+        - name: X-Aramo-Auth-S2S-Signature
+          in: header
+          required: true
+          description: base64(HMAC-SHA256(caller key, canonical aramo-auth-s2s-v1 string)).
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AuthSignInEmailProofRequestV1'
+      responses:
+        '200':
+          description: The proof time, or null. Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthSignInEmailProofV1'
+        '400':
+          description: 'body_sha256 missing (`missing_body_digest`) or the request is not the V1 shape (VALIDATION_ERROR, `details.reason` `invalid_<field>`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '401':
+          description: 'Missing, malformed, stale or invalid signature, or a body that does not match body_sha256 (AUTH_REQUIRED).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: 'A caller that is not allowed on this route (INSUFFICIENT_PERMISSIONS, `caller_not_allowed`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '503':
+          description: 'AUTH_SERVICE_UNAVAILABLE (`not_configured`): the verifying key is not set.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+  /internal/auth/sign-in-links/email-matches:
+    post:
+      operationId: getAuthSignInEmailMatches
+      security: []
+      summary: Which users hold a federated link proving an email (the verified-email lookup).
+      description: >
+        Private-network service-to-service call (aramo-auth-s2s-v1: the caller is named in a header and signed into the canonical string, one key per caller, constant-time verification within ±300s). Never proxied by nginx; never cached (Cache-Control no-store). D-7(b) (LOCKED) S4b part 2, PO ruling 2026-12-15 (the verified-email lookup). Called by org-service for the accounts holding the email: the subset of the given user ids (1 to 20) that hold a link with a recorded provider (google, microsoft or apple) whose email snapshot equals the given email (both lower-cased and trimmed). Only requested ids come back.
+      parameters:
+        - name: body_sha256
+          in: query
+          required: true
+          schema: { type: string, pattern: '^[0-9a-f]{64}$' }
+        - name: X-Aramo-Auth-S2S-Caller
+          in: header
+          required: true
+          description: The calling service. Only org is allowed on this route; any other caller is refused (403) before the signature is checked.
+          schema:
+            type: string
+            enum: [org]
+        - name: X-Aramo-Auth-S2S-Timestamp
+          in: header
+          required: true
+          description: Unix epoch seconds when the request was signed. Rejected if outside ±300s of now.
+          schema:
+            type: string
+        - name: X-Aramo-Auth-S2S-Signature
+          in: header
+          required: true
+          description: base64(HMAC-SHA256(caller key, canonical aramo-auth-s2s-v1 string)).
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AuthSignInEmailMatchesRequestV1'
+      responses:
+        '200':
+          description: The matching user ids, sorted. Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthSignInEmailMatchesV1'
+        '400':
+          description: 'body_sha256 missing (`missing_body_digest`) or the request is not the V1 shape (VALIDATION_ERROR, `details.reason` `invalid_<field>`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '401':
+          description: 'Missing, malformed, stale or invalid signature, or a body that does not match body_sha256 (AUTH_REQUIRED).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: 'A caller that is not allowed on this route (INSUFFICIENT_PERMISSIONS, `caller_not_allowed`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '503':
+          description: 'AUTH_SERVICE_UNAVAILABLE (`not_configured`): the verifying key is not set.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+  /internal/auth/sign-in-links/link:
+    post:
+      operationId: createAuthSignInLink
+      security: []
+      summary: Link an operator-created account to its Cognito subject.
+      description: >
+        Private-network service-to-service call (aramo-auth-s2s-v1: the caller is named in a header and signed into the canonical string, one key per caller, constant-time verification within ±300s). Never proxied by nginx; never cached (Cache-Control no-store). D-7(b) (LOCKED) R-2 / R-5, S4b part 2. Called by org-service's account-creating operator commands (tenant provisioning, user creation) before the identity transaction, under the user id org-service chose. Idempotent; an existing (provider, provider_subject) link is never re-pointed: `subject_linked_to_other_user` then, nothing written.
+      parameters:
+        - name: body_sha256
+          in: query
+          required: true
+          schema: { type: string, pattern: '^[0-9a-f]{64}$' }
+        - name: X-Aramo-Auth-S2S-Caller
+          in: header
+          required: true
+          description: The calling service. Only org is allowed on this route; any other caller is refused (403) before the signature is checked.
+          schema:
+            type: string
+            enum: [org]
+        - name: X-Aramo-Auth-S2S-Timestamp
+          in: header
+          required: true
+          description: Unix epoch seconds when the request was signed. Rejected if outside ±300s of now.
+          schema:
+            type: string
+        - name: X-Aramo-Auth-S2S-Signature
+          in: header
+          required: true
+          description: base64(HMAC-SHA256(caller key, canonical aramo-auth-s2s-v1 string)).
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AuthSignInLinkCreateRequestV1'
+      responses:
+        '200':
+          description: The outcome. Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthSignInLinkCreatedV1'
+        '400':
+          description: 'body_sha256 missing (`missing_body_digest`) or the request is not the V1 shape (VALIDATION_ERROR, `details.reason` `invalid_<field>`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '401':
+          description: 'Missing, malformed, stale or invalid signature, or a body that does not match body_sha256 (AUTH_REQUIRED).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: 'A caller that is not allowed on this route (INSUFFICIENT_PERMISSIONS, `caller_not_allowed`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '503':
+          description: 'AUTH_SERVICE_UNAVAILABLE (`not_configured`): the verifying key is not set.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
 
 components:
   securitySchemes:
@@ -1904,3 +2108,62 @@ components:
         idps:
           type: array
           items: { type: string }
+
+    AuthSignInEmailProofRequestV1:
+      type: object
+      additionalProperties: false
+      required: [user_id, email, request_id]
+      properties:
+        user_id: { type: string, format: uuid }
+        email: { type: string, minLength: 1, maxLength: 320 }
+        request_id: { type: string, minLength: 1, maxLength: 128 }
+
+    AuthSignInEmailProofV1:
+      type: object
+      additionalProperties: false
+      required: [user_id, proven_at]
+      properties:
+        user_id: { type: string, format: uuid }
+        proven_at: { type: [string, 'null'], format: date-time, description: 'The created_at of the earliest qualifying link; null = no proof.' }
+
+    AuthSignInEmailMatchesRequestV1:
+      type: object
+      additionalProperties: false
+      required: [user_ids, email, request_id]
+      properties:
+        user_ids:
+          type: array
+          minItems: 1
+          maxItems: 20
+          uniqueItems: true
+          items: { type: string, format: uuid }
+        email: { type: string, minLength: 1, maxLength: 320 }
+        request_id: { type: string, minLength: 1, maxLength: 128 }
+
+    AuthSignInEmailMatchesV1:
+      type: object
+      additionalProperties: false
+      required: [user_ids]
+      properties:
+        user_ids:
+          type: array
+          items: { type: string, format: uuid }
+
+    AuthSignInLinkCreateRequestV1:
+      type: object
+      additionalProperties: false
+      required: [user_id, provider, provider_subject, email_snapshot, request_id]
+      properties:
+        user_id: { type: string, format: uuid }
+        provider: { type: string, minLength: 1, maxLength: 64 }
+        provider_subject: { type: string, minLength: 1, maxLength: 255 }
+        email_snapshot: { type: [string, 'null'], maxLength: 320 }
+        request_id: { type: string, minLength: 1, maxLength: 128 }
+
+    AuthSignInLinkCreatedV1:
+      type: object
+      additionalProperties: false
+      required: [user_id, outcome]
+      properties:
+        user_id: { type: string, format: uuid }
+        outcome: { type: string, enum: [linked, already_linked, subject_linked_to_other_user] }

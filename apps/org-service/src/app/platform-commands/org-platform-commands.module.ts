@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
-import { CommonModule } from '@aramo/common';
-import { IdentityCoreModule, SEAT_LIMIT_PORT } from '@aramo/identity';
+import { AramoError, CommonModule } from '@aramo/common';
+import { IdentityCoreModule, PLATFORM_USER_SIGN_IN_LINKS, SEAT_LIMIT_PORT } from '@aramo/identity';
+import { AuthSignInLinksHttpClient } from '@aramo/auth-connections';
 import { SubscriptionModule, SubscriptionPrismaService } from '@aramo/subscription';
 
 import { OrgS2sRequestGuard } from '../microsoft/org-service-request.guard.js';
@@ -19,6 +20,17 @@ import { OrgPlatformCommandsService } from './org-platform-commands.service.js';
 @Module({
   imports: [CommonModule, IdentityCoreModule, SubscriptionModule],
   controllers: [OrgPlatformCommandsController],
-  providers: [OrgS2sRequestGuard, OrgPlatformCommandsService, SubscriptionPrismaService, { provide: SEAT_LIMIT_PORT, useClass: SignSeatLimitAdapter }, DomainClaimSweeper],
+  providers: [OrgS2sRequestGuard, OrgPlatformCommandsService, SubscriptionPrismaService, { provide: SEAT_LIMIT_PORT, useClass: SignSeatLimitAdapter },
+    // D-7(b) S4b part 2 — the operator console's new users get their Cognito link from auth-service
+    // (aramo-auth-s2s-v1, caller org, key AUTH_S2S_KEY_ORG); unreachable ⇒ 503 before anything is written.
+    {
+      provide: PLATFORM_USER_SIGN_IN_LINKS,
+      useFactory: () =>
+        new AuthSignInLinksHttpClient({
+          caller: 'org',
+          unavailable: (reason, requestId) =>
+            new AramoError('AUTH_SERVICE_UNAVAILABLE', 'The sign-in links could not be reached', 503, { requestId, details: { reason } }),
+        }),
+    }, DomainClaimSweeper],
 })
 export class OrgPlatformCommandsModule {}

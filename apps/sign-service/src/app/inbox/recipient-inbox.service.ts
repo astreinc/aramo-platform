@@ -185,7 +185,7 @@ export class RecipientInboxService {
   // current email), each with a fresh handle bound to this user.
   private async discovered(auth: AuthContextType, key: Buffer | null): Promise<Array<{ row: RecipientInboxEntry; id: string }>> {
     if (key === null) return [];
-    const proof = await this.repo.verifiedEmailProof(auth.sub);
+    const proof = await this.repo.verifiedEmailProof(auth.sub, auth.tenant_id);
     if (proof === null) return [];
     const now = new Date();
     const rows = await this.repo.listDiscoveredForUser(auth.sub, proof, now);
@@ -254,7 +254,7 @@ export class RecipientInboxService {
     }
     let issued: Awaited<ReturnType<RecipientInboxRepository['issueDiscoveredRecipientSession']>>;
     try {
-      issued = await this.repo.issueDiscoveredRecipientSession(auth.sub, claims.signer_id);
+      issued = await this.repo.issueDiscoveredRecipientSession(auth.sub, auth.tenant_id, claims.signer_id);
     } catch (e) {
       if (e instanceof InboxSigningRefusedError) {
         this.log.log(`recipient session refused origin=inbox discovery=verified_account_email user=${auth.sub} reason=${e.reason} request=${requestId}`);
@@ -318,7 +318,7 @@ export class RecipientInboxService {
     const key = inboxHandleKey();
     const claims = key === null ? null : openInboxHandle(key, handle, auth.sub);
     if (claims === null) return null;
-    const proof = await this.repo.verifiedEmailProof(auth.sub);
+    const proof = await this.repo.verifiedEmailProof(auth.sub, auth.tenant_id);
     if (proof === null) return null;
     return (await this.repo.listDiscoveredForUser(auth.sub, proof)).find((d) => d.signer_id === claims.signer_id) ?? null;
   }

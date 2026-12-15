@@ -6,7 +6,11 @@ import {
   AUTH_S2S_ROUTE_CALLERS,
   AUTH_S2S_SIGNATURE_HEADER,
   AUTH_S2S_TIMESTAMP_HEADER,
+  AUTH_SIGN_IN_EMAIL_MATCHES_PATH,
+  AUTH_SIGN_IN_EMAIL_MATCHES_USERS_MAX,
+  AUTH_SIGN_IN_EMAIL_PROOF_PATH,
   AUTH_SIGN_IN_IDPS_PATH,
+  AUTH_SIGN_IN_LINK_CREATE_PATH,
   AUTH_SIGN_IN_LINK_FACTS_PATH,
   AUTH_SIGN_IN_LINKS_REMOVE_PATH,
   AuthServiceUnavailableError,
@@ -15,6 +19,9 @@ import {
   authS2sBodyDigest,
   authS2sRefusalStatus,
   authS2sRouteCallers,
+  authSignInEmailMatchesRequestProblem,
+  authSignInEmailProofRequestProblem,
+  authSignInLinkCreateRequestProblem,
   authSignInLinkFactsRequestProblem,
   authSignInLinksRemoveRequestProblem,
   missingAuthS2sKeys,
@@ -139,5 +146,42 @@ describe('AuthSignInLinksHttpClient', () => {
       return { ok: true, status: 200, json: async () => ({ user_id: USER, idps: ['google'] }) };
     }, 'sign');
     expect((await c.recordedIdps({ user_id: USER })).idps).toEqual(['google']);
+  });
+});
+
+// D-7(b) S4b part 2 — email-proof (sign), email-matches (org; PO ruling 2026-12-15) and link (org).
+describe('S4b part 2 contracts', () => {
+  const OTHER = '00000000-0000-7000-8000-00000000a0ff';
+  function client(fetchFn: AuthS2sFetch, caller: AuthS2sCaller) {
+    return new AuthSignInLinksHttpClient({ caller, fetchFn, env: { AUTH_S2S_KEY_ORG: 'k-org', AUTH_S2S_KEY_SIGN: 'k-sign', AUTH_SERVICE_URL: 'http://auth:1' } });
+  }
+  const answer = (b: unknown): AuthS2sFetch => async () => ({ ok: true, status: 200, json: async () => b });
+
+  it('caller lists: email-proof sign only; email-matches and link org only', () => {
+    expect(AUTH_S2S_ROUTE_CALLERS[AUTH_SIGN_IN_EMAIL_PROOF_PATH]).toEqual(['sign']);
+    expect(AUTH_S2S_ROUTE_CALLERS[AUTH_SIGN_IN_EMAIL_MATCHES_PATH]).toEqual(['org']);
+    expect(AUTH_S2S_ROUTE_CALLERS[AUTH_SIGN_IN_LINK_CREATE_PATH]).toEqual(['org']);
+  });
+
+  it('request checks: exact keys, uuids, bounded distinct ids, nullable snapshot', () => {
+    expect(authSignInEmailProofRequestProblem({ user_id: USER, email: 'a@b.c', request_id: 'r' })).toBeNull();
+    expect(authSignInEmailProofRequestProblem({ user_id: USER, email: 'a@b.c', request_id: 'r', x: 1 })).toBe('x');
+    expect(authSignInEmailProofRequestProblem({ user_id: 'u', email: 'a@b.c', request_id: 'r' })).toBe('user_id');
+    expect(authSignInEmailMatchesRequestProblem({ user_ids: [USER], email: 'a@b.c', request_id: 'r' })).toBeNull();
+    expect(authSignInEmailMatchesRequestProblem({ user_ids: [], email: 'a@b.c', request_id: 'r' })).toBe('user_ids');
+    expect(authSignInEmailMatchesRequestProblem({ user_ids: [USER, USER], email: 'a@b.c', request_id: 'r' })).toBe('user_ids');
+    const many = Array.from({ length: AUTH_SIGN_IN_EMAIL_MATCHES_USERS_MAX + 1 }, (_, i) => `00000000-0000-7000-8000-${String(i).padStart(12, '0')}`);
+    expect(authSignInEmailMatchesRequestProblem({ user_ids: many, email: 'a@b.c', request_id: 'r' })).toBe('user_ids');
+    expect(authSignInLinkCreateRequestProblem({ user_id: USER, provider: 'cognito', provider_subject: 's', email_snapshot: null, request_id: 'r' })).toBeNull();
+    expect(authSignInLinkCreateRequestProblem({ user_id: USER, provider: 'cognito', provider_subject: '', email_snapshot: null, request_id: 'r' })).toBe('provider_subject');
+  });
+
+  it('clients: shapes checked; an answer for another user or an id that was not asked about fails closed', async () => {
+    expect(await client(answer({ user_id: USER, proven_at: null }), 'sign').emailProof({ user_id: USER, email: 'a@b.c', request_id: 'r' })).toEqual({ user_id: USER, proven_at: null });
+    await expect(client(answer({ user_id: OTHER, proven_at: null }), 'sign').emailProof({ user_id: USER, email: 'a@b.c', request_id: 'r' })).rejects.toBeInstanceOf(AuthServiceUnavailableError);
+    expect(await client(answer({ user_ids: [USER] }), 'org').emailMatches({ user_ids: [USER], email: 'a@b.c', request_id: 'r' })).toEqual({ user_ids: [USER] });
+    await expect(client(answer({ user_ids: [OTHER] }), 'org').emailMatches({ user_ids: [USER], email: 'a@b.c', request_id: 'r' })).rejects.toBeInstanceOf(AuthServiceUnavailableError);
+    expect(await client(answer({ user_id: USER, outcome: 'linked' }), 'org').createLink({ user_id: USER, provider: 'cognito', provider_subject: 's', email_snapshot: null, request_id: 'r' })).toEqual({ user_id: USER, outcome: 'linked' });
+    await expect(client(answer({ user_id: USER, outcome: 'relinked' }), 'org').createLink({ user_id: USER, provider: 'cognito', provider_subject: 's', email_snapshot: null, request_id: 'r' })).rejects.toBeInstanceOf(AuthServiceUnavailableError);
   });
 });

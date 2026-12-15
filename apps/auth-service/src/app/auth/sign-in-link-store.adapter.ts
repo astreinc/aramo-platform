@@ -1,16 +1,16 @@
 import { Injectable } from '@nestjs/common';
-import { IdentityProviderPolicyService, IdentityRepository, type FederatedIdp } from '@aramo/identity';
+import { SignInLinkRepository } from '@aramo/auth-storage';
+import type { FederatedIdp } from '@aramo/identity';
 
 // Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-2 / R-5 — auth-service's sign-in link data
 // (ExternalIdentity, ExternalIdentityIdp, PendingIdentityLink) is auth-service's own: org-service never reads
 // it, and every organization fact a sign-in needs comes from org-service's sign-in contracts keyed by the
-// Aramo user_id. This port is the ONE place auth-service's principal directory touches its link data.
+// Aramo user_id. This port is the ONE place auth-service's principal directory and its signed
+// /internal/auth/sign-in-links/* routes touch the link data.
 //
-// The tables still sit in the `identity` schema until the R-5 move to `auth_storage` (typed divergence
-// D7B-S4-DV-5: the physical move is held — its other readers, Personal signup (S3b, D-5), account retirement
-// (S3b, PO ruling H1) and libs/sign raw SQL (S5), must move first, or the drop breaks them). Until then the
-// binding below reads and writes them through @aramo/identity's link methods; at the move it is replaced by
-// an auth_storage implementation of the same port, and nothing else in auth-service changes.
+// S4b part 2 — the tables are in auth_storage now (migration 20261215140000_d7b_sign_in_links_to_auth_storage),
+// read and written through @aramo/auth-storage's SignInLinkRepository on auth-service's own login. The interim
+// binding over the identity schema (IdentitySchemaSignInLinkStore, typed divergence D7B-S4-DV-5) is gone.
 
 export const SIGN_IN_LINK_STORE = 'SIGN_IN_LINK_STORE';
 
@@ -18,10 +18,10 @@ export interface SignInLinkStore {
   /** The user a federated (provider, subject) is linked to, or null (resolve-by-sub miss). */
   userIdBySubject(args: { provider: string; provider_subject: string }): Promise<string | null>;
   /**
-   * Link a federated subject to a user. Reached only on a resolve-by-sub MISS; an existing (provider, subject)
-   * link is never re-pointed (account-takeover guard).
+   * Link a federated subject to a user. An existing (provider, subject) link is never re-pointed
+   * (account-takeover guard): the existing row comes back with its own user_id and created=false.
    */
-  link(args: { user_id: string; provider: string; provider_subject: string; email_snapshot: string }): Promise<{ id: string }>;
+  link(args: { user_id: string; provider: string; provider_subject: string; email_snapshot: string | null }): Promise<{ id: string; user_id: string; created: boolean }>;
   /** Record the provider that authenticated a newly created link (idempotent). */
   recordLinkIdp(link_id: string, idp: FederatedIdp): Promise<void>;
   /** W2 C1 — record a returning link's provider when it has none (pre-R2 legacy). True when written. */
@@ -37,47 +37,54 @@ export interface SignInLinkStore {
   removeAllForUser(user_id: string): Promise<{ external_identities: number; external_identity_idps: number; pending_links: number }>;
   /** M-A8 §3.2 (c) — the retirement dependency check's sign-in facts (Cognito subject, shared-identity users). */
   retirementFacts(user_id: string, emails: readonly string[]): Promise<{ cognito_sub: string | null; links: number; shared_identity_users: number }>;
+  /** W2 rule 1 — when the user's earliest federated link proving `email` was made, or null. */
+  emailProvenAt(user_id: string, email: string): Promise<Date | null>;
+  /** M-A15 §3.2 (a) — which of the users hold a federated link proving `email`. */
+  usersWithFederatedEmailLink(user_ids: readonly string[], email: string): Promise<string[]>;
 }
 
-/** The interim binding (link tables in `identity` until the R-5 move; see above). */
+/** The auth_storage binding (S4b part 2). */
 @Injectable()
-export class IdentitySchemaSignInLinkStore implements SignInLinkStore {
-  constructor(
-    private readonly identityRepo: IdentityRepository,
-    private readonly linkIdps: IdentityProviderPolicyService,
-  ) {}
+export class AuthStorageSignInLinkStore implements SignInLinkStore {
+  constructor(private readonly repo: SignInLinkRepository) {}
 
-  async userIdBySubject(args: { provider: string; provider_subject: string }): Promise<string | null> {
-    const link = await this.identityRepo.findExternalIdentity(args);
-    return link === null ? null : link.user_id;
+  userIdBySubject(args: { provider: string; provider_subject: string }): Promise<string | null> {
+    return this.repo.userIdBySubject(args);
   }
 
-  async link(args: { user_id: string; provider: string; provider_subject: string; email_snapshot: string }): Promise<{ id: string }> {
-    const row = await this.identityRepo.linkExternalIdentity(args);
-    return { id: row.id };
+  link(args: { user_id: string; provider: string; provider_subject: string; email_snapshot: string | null }): Promise<{ id: string; user_id: string; created: boolean }> {
+    return this.repo.link(args);
   }
 
   recordLinkIdp(link_id: string, idp: FederatedIdp): Promise<void> {
-    return this.linkIdps.recordLinkIdp(link_id, idp);
+    return this.repo.recordLinkIdp(link_id, idp);
   }
 
   recordReturningLinkIdp(args: { user_id: string; provider: string; provider_subject: string; idp: FederatedIdp }): Promise<boolean> {
-    return this.linkIdps.recordReturningLinkIdp(args);
+    return this.repo.recordReturningLinkIdp(args);
   }
 
   recordedIdps(user_id: string): Promise<string[]> {
-    return this.linkIdps.recordedIdpsOf(user_id);
+    return this.repo.recordedIdps(user_id);
   }
 
   hasUnrecordedLink(user_id: string): Promise<boolean> {
-    return this.linkIdps.hasUnrecordedLink(user_id);
+    return this.repo.hasUnrecordedLink(user_id);
   }
 
   removeAllForUser(user_id: string): Promise<{ external_identities: number; external_identity_idps: number; pending_links: number }> {
-    return this.identityRepo.removeSignInLinksOfUser(user_id);
+    return this.repo.removeAllForUser(user_id);
   }
 
   retirementFacts(user_id: string, emails: readonly string[]): Promise<{ cognito_sub: string | null; links: number; shared_identity_users: number }> {
-    return this.identityRepo.signInLinkFacts(user_id, emails);
+    return this.repo.retirementFacts(user_id, emails);
+  }
+
+  emailProvenAt(user_id: string, email: string): Promise<Date | null> {
+    return this.repo.emailProvenAt(user_id, email);
+  }
+
+  usersWithFederatedEmailLink(user_ids: readonly string[], email: string): Promise<string[]> {
+    return this.repo.usersWithFederatedEmailLink(user_ids, email);
   }
 }

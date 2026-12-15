@@ -96,7 +96,7 @@ import { TrustedTimestampRetryWorker } from './trusted-timestamp/trusted-timesta
 import { IdentitySenderDirectoryAdapter } from './identity-sender-directory.adapter.js';
 import { SignOrgDirectoryModule } from './org-directory/sign-org-directory.js';
 import { SignOrgFactsModule } from './org-directory/sign-org-facts.js';
-import { InterimInProcessSignVerifiedEmailAdapter } from './org-directory/interim-sign-verified-email.adapter.js';
+import { ContractSignVerifiedEmailAdapter } from './org-directory/sign-verified-email.adapter.js';
 import { EsignSenderController } from './sender/esign-sender.controller.js';
 import { SenderContextService } from './sender/sender-context.service.js';
 import { SenderEnvelopeService } from './sender/sender-envelope.service.js';
@@ -366,9 +366,9 @@ import { StripeConnectPaymentProvider } from './payments/stripe-connect-payment.
         // Aramo Sign launch — lifecycle notifications (with delivery records), the
         // console-sender directory, and the envelope expiry sweep.
         { provide: SENDER_DIRECTORY_PORT, useClass: IdentitySenderDirectoryAdapter },
-        // D-7(b) R-6 / S5 — INTERIM (merge dependency): the verified-email facts (sign-in links + Personal
-        // signup evidence) until auth-service's link read and the D-5 signup read exist.
-        { provide: SIGN_VERIFIED_EMAIL_PORT, useClass: InterimInProcessSignVerifiedEmailAdapter },
+        // D-7(b) R-6 / S4b part 2 — the verified-email facts from the owners' contracts (org-service users/{id}
+        // and verified-by-email, auth-service email-proof; PO ruling 2026-12-15).
+        { provide: SIGN_VERIFIED_EMAIL_PORT, useClass: ContractSignVerifiedEmailAdapter },
         { provide: ENVELOPE_NOTIFICATION_SERVICE, useClass: EnvelopeNotificationService },
         EsignExpiryWorker,
         // Multi-Signer §4 — retries undelivered SEQUENTIAL next-signer invitations.

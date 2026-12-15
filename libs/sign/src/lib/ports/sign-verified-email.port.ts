@@ -2,9 +2,9 @@
 // reads for saved marks (M-A15 §3.2), reuse values and inbox discovery (W2 rule 1). They join the account
 // (org-owned User) with sign-in link evidence (ExternalIdentity / ExternalIdentityIdp — moving to
 // auth-service, R-2 / R-5) and Personal signup evidence (PersonalSignupRequest — decision D-5 (a), the signup
-// flow moving into org-service). The directive forbids reading the sign-in link tables through org-service,
-// so this port is bound in sign-service to an INTERIM in-process adapter until those owners publish their
-// read contracts (merge dependency recorded in the S5 report). libs/sign itself reads no identity table.
+// flow moving into org-service). S4b part 2: sign-service binds it to the owners' contracts
+// (ContractSignVerifiedEmailAdapter: org-service users/{id} + verified-by-email, auth-service email-proof; PO
+// ruling 2026-12-15). libs/sign itself reads no identity or auth_storage table.
 
 export const SIGN_VERIFIED_EMAIL_PORT = 'SIGN_VERIFIED_EMAIL_PORT';
 
@@ -26,6 +26,9 @@ export interface SignVerifiedEmailPort {
    * is that user — with the user's own tenant. Null when none, or when more than one qualifies.
    */
   verifiedUserByEmail(email: string): Promise<{ user_id: string; tenant_id: string } | null>;
-  /** W2 rule 1 — see VerifiedEmailProof. */
-  verifiedEmailProof(user_id: string): Promise<VerifiedEmailProof | null>;
+  /**
+   * W2 rule 1 — see VerifiedEmailProof. `user_tenant_id` is the user's own tenant (IC-1; the signed-in session's
+   * tenant): org-service's user read is tenant-keyed (D-7(b) R-3).
+   */
+  verifiedEmailProof(user_id: string, user_tenant_id: string): Promise<VerifiedEmailProof | null>;
 }

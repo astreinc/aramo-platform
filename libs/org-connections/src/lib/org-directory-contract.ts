@@ -33,7 +33,7 @@ export const ORG_AUDIT_EVENTS_PATH = '/internal/org/audit-events';
 export const ORG_AUDIT_EVENT_TYPE_PREFIX = 'identity.document_template.';
 
 /** The version of the per-caller audit allowlist below (a change to a list is a new version). */
-export const ORG_AUDIT_EVENT_ALLOWLIST_VERSION = 3;
+export const ORG_AUDIT_EVENT_ALLOWLIST_VERSION = 4;
 
 /**
  * D-7(b) (LOCKED) R-4 — the organization audit events each product may record through org-service
@@ -74,6 +74,9 @@ export const ORG_AUDIT_EVENT_TYPES_BY_CALLER_V1: Readonly<Partial<Record<OrgS2sP
     'identity.session.revoked',
     'identity.session.reuse_detected',
     'identity.external_identity.linked',
+    // Version 4 (D-7(b) S4b part 2) — proven account linking moved to auth-service with the link tables: the
+    // removal of a sign-in method (account-link.adapter.ts), formerly written in-process by IdentityLinkService.
+    'identity.external_identity.unlinked',
   ],
   // Version 3 (D-7(b) S4b, R-5) — sign-service: the Personal risk events of PersonalRiskService (@aramo/sign),
   // which moved to Sign with TenantRiskState. Tenant-scoped (the Personal tenant). Recorded before the
@@ -97,15 +100,15 @@ export const ORG_AUDIT_EVENT_TYPES_BY_CALLER_V1: Readonly<Partial<Record<OrgS2sP
  */
 export const ORG_AUDIT_GLOBAL_EVENT_TYPES_BY_CALLER_V1: Readonly<Partial<Record<OrgS2sProductCaller, readonly string[]>>> = {
   // The ledger maps the session events to a tenant (TENANT_SCOPED_EVENT_TYPES) and the link event to none.
-  auth: ['identity.external_identity.linked'],
+  auth: ['identity.external_identity.linked', 'identity.external_identity.unlinked'],
 };
 
-/** True when `caller` may record `event_type` (allowlist version 3). */
+/** True when `caller` may record `event_type` (allowlist version 4). */
 export function orgAuditEventAllowed(caller: OrgS2sProductCaller, event_type: string): boolean {
   return ORG_AUDIT_EVENT_TYPES_BY_CALLER_V1[caller]?.includes(event_type) === true;
 }
 
-/** True when `caller` may record `event_type` with no tenant (allowlist version 2). */
+/** True when `caller` may record `event_type` with no tenant (allowlist version 4). */
 export function orgAuditGlobalEventAllowed(caller: OrgS2sProductCaller, event_type: string): boolean {
   return ORG_AUDIT_GLOBAL_EVENT_TYPES_BY_CALLER_V1[caller]?.includes(event_type) === true;
 }
