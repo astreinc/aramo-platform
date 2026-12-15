@@ -1,6 +1,9 @@
 import { Module } from '@nestjs/common';
 import { CommonModule } from '@aramo/common';
-import { IdentityCoreModule } from '@aramo/identity';
+import { IdentityCoreModule, SEAT_LIMIT_PORT } from '@aramo/identity';
+import { SubscriptionModule } from '@aramo/subscription';
+
+import { SignSeatLimitAdapter } from '../organization/sign-seat-limit.adapter.js';
 
 import { OrgS2sRequestGuard } from '../microsoft/org-service-request.guard.js';
 
@@ -11,8 +14,9 @@ import { ORG_IDENTITY_COMMAND_CONTROLLERS } from './org-identity-commands.contro
 // (IdentityCoreModule); the actor's Sign scopes come from the @Global in-process resolver org-service binds
 // at its root (AuthorizationResolverModule).
 @Module({
-  imports: [CommonModule, IdentityCoreModule],
+  imports: [CommonModule, IdentityCoreModule, SubscriptionModule],
   controllers: [...ORG_IDENTITY_COMMAND_CONTROLLERS],
-  providers: [OrgS2sRequestGuard],
+  // D-7(b) S3b — the seat limit of platform's roles/replace (ORG_ROLES_REPLACE_CALLER_POLICY_V1 seat_guard).
+  providers: [OrgS2sRequestGuard, { provide: SEAT_LIMIT_PORT, useClass: SignSeatLimitAdapter }],
 })
 export class OrgIdentityCommandsModule {}

@@ -14,10 +14,11 @@ import { orgS2sKey, signOrgServiceRequest, type OrgS2sProductCaller } from './or
 // answers a versioned result:
 //
 //   POST /internal/org/roles/replace?body_sha256=                 → OrgRolesReplaceResultV1
-//        caller sign (the subscribing-owner activation). A caller may only make the role changes its
-//        policy allows (ORG_ROLES_REPLACE_CALLER_POLICY_V1): `sign` may ADD tenant_owner, with the
-//        'system' owner authority, to an active member who already holds tenant_owner or tenant_admin —
-//        nothing else. Audit identity.tenant_user.role_assigned / role_removed (one per non-empty delta).
+//        callers sign (the subscribing-owner activation) and platform (the operator invite's same-tenant
+//        role reconcile, D-7(b) S3b). A caller may only make the role changes its policy allows
+//        (ORG_ROLES_REPLACE_CALLER_POLICY_V1): `sign` may ADD tenant_owner, with the 'system' owner
+//        authority, to an active member who already holds tenant_owner or tenant_admin — nothing else.
+//        Audit identity.tenant_user.role_assigned / role_removed (one per non-empty delta).
 //   GET  /internal/org/sign-custom-roles?tenant_id=               → OrgSignCustomRolesV1
 //   GET  /internal/org/sign-custom-roles/members?tenant_id=       → OrgSignCustomRoleMembersV1
 //   POST /internal/org/sign-custom-roles/create?body_sha256=      → OrgSignCustomRoleResultV1
@@ -57,7 +58,10 @@ const REQUEST_ID_MAX = 128;
 
 // ── roles/replace ─────────────────────────────────────────────────────────────────────────────────
 
-export type OrgOwnerRoleAuthority = 'system';
+export type OrgOwnerRoleAuthority = 'system' | 'platform';
+
+/** In a policy's may_add / may_remove: any role key (the in-service assignability gate still applies). */
+export const ORG_ROLES_REPLACE_ANY_KEY = '*';
 
 export interface OrgRolesReplaceCallerPolicyV1 {
   /** Role keys the caller may add (anything else added is refused). */
@@ -68,15 +72,23 @@ export interface OrgRolesReplaceCallerPolicyV1 {
   requires_any_held: readonly string[];
   /** The owner authority the change runs with (ROLES-1 §4.2). */
   owner_role_authority: OrgOwnerRoleAuthority;
+  /** Sign per-seat pricing: a change that newly gives Sign send access takes a free seat (absent = no seat check). */
+  seat_guard?: true;
+  /** The membership / user may be inactive (absent = an active membership of an active user is required). */
+  allows_inactive_member?: true;
 }
 
 /**
  * Who may change which roles through roles/replace (version 1). A caller with no entry is refused.
- * D-7(b) S3a: Sign's subscribing-owner activation only. platform-admin's invitation role writes and the
- * CCP role change join in S3b (with their own entries).
+ * D-7(b) S3a: Sign's subscribing-owner activation. D-7(b) S3b: platform-admin's same-tenant operator invite
+ * (tenant pool only — a platform-pool member is refused before; platform-tier keys stay refused by the
+ * in-service assignability gate): any tenant role, the platform owner authority, the seat check, the
+ * membership as on record (the operator console reconciled inactive members too). The CCP role change is NOT
+ * a roles/replace caller: PO ruling H2 made it its own command (commercial/role-change/apply).
  */
 export const ORG_ROLES_REPLACE_CALLER_POLICY_V1: Readonly<Partial<Record<OrgS2sProductCaller, OrgRolesReplaceCallerPolicyV1>>> = {
   sign: { may_add: ['tenant_owner'], may_remove: [], requires_any_held: ['tenant_owner', 'tenant_admin'], owner_role_authority: 'system' },
+  platform: { may_add: [ORG_ROLES_REPLACE_ANY_KEY], may_remove: [ORG_ROLES_REPLACE_ANY_KEY], requires_any_held: [], owner_role_authority: 'platform', seat_guard: true, allows_inactive_member: true },
 };
 
 export interface OrgCommandActorV1 {

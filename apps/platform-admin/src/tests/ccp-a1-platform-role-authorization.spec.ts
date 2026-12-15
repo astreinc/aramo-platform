@@ -31,6 +31,7 @@ import {
 } from '@aramo/identity';
 import { PLATFORM_ROLE_KEYS, filterScopesForConsumer } from '@aramo/identity-contracts';
 import { AbuseReportService } from '@aramo/sign';
+import { ORG_PLATFORM_COMMANDS } from '@aramo/org-connections';
 import { SubscriptionLifecycleService } from '@aramo/subscription';
 
 import { InviteUserRequestDto } from '../app/platform/dto/invite-user.request.dto.js';
@@ -137,12 +138,18 @@ describe('CCP A1 §4.2.1 — per-role platform-admin authorization (real JwtAuth
     risk: { reviewClearsStepUp: vi.fn(() => false), phoneVerificationAvailable: vi.fn(() => false) },
     signups: { reviewQueue: vi.fn(async () => []) },
     reports: { listQueue: vi.fn(async () => []) },
+    // D-7(b) — the operator writes are org-service commands (signed as `platform`).
+    org: {
+      transitionTenantLifecycle: vi.fn(), releaseDomainClaim: vi.fn(), promoteDomainClaim: vi.fn(),
+      grantDomainException: vi.fn(), revokeDomainException: vi.fn(), setTenantSubdomain: vi.fn(),
+    },
   };
   // The services behind every REFUSED route: none may ever be reached for a CCP role.
   const refusedRouteServices = [
     svc.invitations.provisionTenantAndInviteOwner, svc.invitations.inviteUserIntoTenant, svc.invitations.resendOwnerInvite,
     svc.invitations.invitePlatformAdmin, svc.tenantSvc.suspendTenant, svc.tenantSvc.reactivateTenant,
     svc.tenantSvc.startOffboarding, svc.tenantSvc.closeTenant, svc.signups.reviewQueue, svc.reports.listQueue,
+    svc.org.transitionTenantLifecycle,
   ];
 
   async function tokenFor(role: string): Promise<string> {
@@ -190,6 +197,7 @@ describe('CCP A1 §4.2.1 — per-role platform-admin authorization (real JwtAuth
         { provide: PersonalRiskService, useValue: svc.risk },
         { provide: PersonalSignupRepository, useValue: svc.signups },
         { provide: AbuseReportService, useValue: svc.reports },
+        { provide: ORG_PLATFORM_COMMANDS, useValue: svc.org },
       ],
     }).compile();
     app = moduleRef.createNestApplication({ logger: false });

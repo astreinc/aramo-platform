@@ -63,6 +63,7 @@ import {
   readPlatformSubject,
   revokePlatformRole,
 } from './commercial-role-change.js';
+import { COMMERCIAL_ROLE_CHANGE_COMMAND, type CommercialRoleChangeCommand } from './commercial-role-change.command.js';
 
 // CCP-A3 (PBD §5.1 row A3) — the change-request and approval service. Every write runs in
 // ONE subscription transaction that locks the request row (`SELECT … FOR UPDATE`), reads
@@ -327,6 +328,9 @@ export class CommercialChangeRequestService {
     // CCP Billing Products Directive v1.0 (LOCKED) — the publish-time billing-product rules (BP-2 / BP-3 /
     // BP-5 / BP-7 / BP-11). Unbound: a request carrying billing_products is refused (fail closed).
     @Optional() @Inject(BillingProductsService) private readonly billingProducts?: BillingProductsService,
+    // D-7(b) (LOCKED) R-6 + PO ruling H2 — the governed role-change apply is org-service's command (the whole
+    // change in ONE transaction there). platform-admin binds the signed client; unbound = refused (fail closed).
+    @Optional() @Inject(COMMERCIAL_ROLE_CHANGE_COMMAND) private readonly roleChangeCommand?: CommercialRoleChangeCommand,
   ) {
     this.now = clock ?? (() => new Date());
   }
@@ -874,9 +878,10 @@ export class CommercialChangeRequestService {
     });
     if (out.kind === 'not_bootstrapped') throw new CommercialNotBootstrappedError(out.detail);
     if (out.kind === 'refused') throw new CommercialApprovalRefusedError(out.refusal, out.detail);
-    // CCP-A9: a completed role change applies in its own transaction (TD-A9-1).
+    // CCP-A9: a completed role change applies in its own transaction (TD-A9-1) — D-7(b) / PO ruling H2: that
+    // transaction is org-service's (the role-change command), never this process's.
     if (out.request.state === 'APPROVED' && (COMMERCIAL_ROLE_CHANGE_ACTIONS as readonly string[]).includes(out.request.action_type)) {
-      const apply = await this.applyRoleChange(actor, id, ctx);
+      const apply = await this.applyRoleChangeThroughOwner(actor, id, ctx);
       return { request: apply.request, approval: out.approval, apply };
     }
     // CCP-B5-R (TD-B5-1): a completed POLICY_ACTIVATE stays APPROVED here; its requester applies it.
@@ -965,6 +970,31 @@ export class CommercialChangeRequestService {
         const current = await this.lock(tx, id);
         await this.appendEvent(tx, actor, current, 'COMMERCIAL_CHANGE_REQUEST_APPLY_REFUSED', { reason, detail }, ctx);
         return current;
+      });
+      return { applied: false, request: req, reason, detail };
+    }
+  }
+
+  /**
+   * D-7(b) (LOCKED) R-6 + PO ruling H2 — the approval's apply step outside org-service: org-service's
+   * role-change command runs `applyRoleChange` (above) in ONE transaction there, refusals included (it records
+   * the APPLY_REFUSED event itself). Only when the command cannot be reached or answered is the refusal recorded
+   * here — after re-reading the request, so a change org-service did commit is reported as applied.
+   */
+  private async applyRoleChangeThroughOwner(actor: CommercialActor, id: string, ctx: CommercialCallContext): Promise<RoleChangeApplyOutcome> {
+    try {
+      if (this.roleChangeCommand === undefined) throw new Error('the organization role-change command is not bound (org-service applies role changes)');
+      const r = await this.roleChangeCommand.apply({ actor, change_request_id: id, ctx, request_id: ctx.correlation_id });
+      const request = (await this.prisma.commercialChangeRequest.findUniqueOrThrow({ where: { id } })) as CommercialChangeRequestRow;
+      return { applied: r.applied, request, reason: r.reason, detail: r.detail };
+    } catch (e) {
+      const current = (await this.prisma.commercialChangeRequest.findUnique({ where: { id } })) as CommercialChangeRequestRow | null;
+      if (current !== null && current.state === 'APPLIED') return { applied: true, request: current, reason: null, detail: {} };
+      const { reason, detail } = classifyApplyRefusal(e);
+      const req = await this.tx(async (tx) => {
+        const locked = await this.lock(tx, id);
+        await this.appendEvent(tx, actor, locked, 'COMMERCIAL_CHANGE_REQUEST_APPLY_REFUSED', { reason, detail }, ctx);
+        return locked;
       });
       return { applied: false, request: req, reason, detail };
     }

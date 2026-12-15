@@ -904,12 +904,19 @@ export {
   BOOTSTRAP_TARGET_EMAIL,
   PLATFORM_OWNER_BOOTSTRAP_EVENT,
   PlatformOwnerBootstrapRefusedError,
+  assertBootstrapArguments,
   parseBootstrapArgs,
   runPlatformOwnerBootstrap,
   type PlatformOwnerBootstrapInput,
   type PlatformOwnerBootstrapRefusal,
   type PlatformOwnerBootstrapResult,
 } from './lib/commercial/commercial-platform-owner-bootstrap.js';
+// D-7(b) (LOCKED) R-6 + PO ruling H2 — the port the governed role-change apply reaches org-service's command through.
+export {
+  COMMERCIAL_ROLE_CHANGE_COMMAND,
+  type CommercialRoleChangeCommand,
+  type CommercialRoleChangeCommandResult,
+} from './lib/commercial/commercial-role-change.command.js';
 // CCP-D1 (PBD §5.4 row D1) — the usage metric registry, the watermark roll-up worker, the
 // reconciliation check and the read side (read-only until reconciled; no pricing).
 export {

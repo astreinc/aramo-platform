@@ -41,6 +41,8 @@ import { PlatformCommercialGovernanceController } from '../app/platform/platform
 import { CCP_BUNDLES, POLICY_V1, addOperator, applyCcpA6Schema, revokeRole } from '../../../../libs/subscription/src/tests/support/ccp-a3-database.js';
 
 import { generateTestKeyPair } from './test-keys.js';
+// eslint-disable-next-line @nx/enforce-module-boundaries -- test-only: the D-7(b) H2 in-process role-change binding shared with the libs/subscription specs
+import { changeRequestsWithInProcessRoleChange } from '../../../../libs/subscription/src/tests/support/role-change-in-process.js';
 
 // CCP-B5 (PBD §5.3 row B5, mandatory tests: per-role allowed/refused for every action, the
 // last-owner refusal surfaced, the export read-only, the POLICY_ACTIVATE apply) — the B5
@@ -104,7 +106,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-B5 — policy
     const audit = new CommercialAuditRepository(prisma);
     const policies = new CommercialPolicyRepository(prisma);
     const operators = new CommercialOperatorRepository(prisma, audit, policies);
-    const changeRequests = new CommercialChangeRequestService(prisma, audit, policies, operators);
+    // D-7(b) H2 — the role-change apply is org-service's command; bound in-process here (one database).
+    const changeRequests = changeRequestsWithInProcessRoleChange(prisma, audit, policies, operators);
     const keys = generateTestKeyPair();
     privatePem = keys.privatePem;
     for (const k of ['AUTH_AUDIENCE', 'AUTH_PUBLIC_KEY']) saved[k] = process.env[k];

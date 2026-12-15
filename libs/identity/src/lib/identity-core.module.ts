@@ -50,6 +50,7 @@ import { ProductAvailabilityService } from './authorization/product-availability
 import { OrgIdentityReadsService } from './org-directory/org-identity-reads.service.js';
 import { OrgSignInService } from './org-sign-in/org-sign-in.service.js';
 import { OrgIdentityCommandsService } from './org-commands/org-identity-commands.service.js';
+import { OrgPlatformIdentityCommandsService } from './org-commands/org-platform-identity-commands.service.js';
 
 // IdentityCoreModule — the SHARED identity read surface (Auth-Hardening
 // IdentityModule-Split Directive v1.0, Option c).
@@ -150,6 +151,9 @@ import { OrgIdentityCommandsService } from './org-commands/org-identity-commands
     // D-7(b) (LOCKED) R-4 — the owner's command handler (org-service's /internal/org/ command
     // controllers; a non-org spec's in-process binding until the S7 shared fake).
     OrgIdentityCommandsService,
+    // D-7(b) (LOCKED) R-4 + D-7 (a) — the operator console's organization commands (org-service's
+    // /internal/org/tenants|users|invitations|domain-claims controllers; a non-org spec's in-process binding).
+    OrgPlatformIdentityCommandsService,
     // D-7(b) (LOCKED) R-2 — the owner's answers to auth-service's sign-in contracts (org-service's
     // /internal/org/sign-in/* controllers; auth-service's in-process spec binding until the S7 shared fake).
     OrgSignInService,
@@ -186,6 +190,7 @@ import { OrgIdentityCommandsService } from './org-commands/org-identity-commands
     ProductAvailabilityService,
     OrgIdentityReadsService,
     OrgIdentityCommandsService,
+    OrgPlatformIdentityCommandsService,
     OrgSignInService,
     // Platform-Console Increment-2 PR-2 (G1) — exported so the platform-admin
     // PlatformController can inject it for the tenant lifecycle audit read

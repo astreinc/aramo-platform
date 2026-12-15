@@ -351,7 +351,9 @@ export { withInProcessOrgIdentityDirectory } from './lib/org-directory/in-proces
 // D-7(b) (LOCKED) R-4 — the owner's command handler (org-service's command controllers) and the interim
 // in-process test binding of ORG_IDENTITY_COMMANDS (replaced by the S7 shared contract fake).
 export { OrgIdentityCommandsService } from './lib/org-commands/org-identity-commands.service.js';
-export { withInProcessOrgIdentityCommands } from './lib/org-commands/in-process-commands.testing.js';
+export { inProcessOrgIdentityCommandsProvider, withInProcessOrgIdentityCommands } from './lib/org-commands/in-process-commands.testing.js';
+export { OrgPlatformIdentityCommandsService } from './lib/org-commands/org-platform-identity-commands.service.js';
+export { inProcessOrgPlatformCommandsProvider, withInProcessOrgPlatformCommands } from './lib/org-commands/in-process-platform-commands.testing.js';
 // D-7(b) (LOCKED) R-2 — the owner's answers to auth-service's sign-in contracts (org-service serves them)
 // and, TEST SUPPORT ONLY, the in-process ORG_SIGN_IN_DIRECTORY binding for auth-service specs.
 export { OrgSignInService } from './lib/org-sign-in/org-sign-in.service.js';

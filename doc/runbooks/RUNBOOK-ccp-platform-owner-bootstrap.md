@@ -93,14 +93,18 @@ printf '%s' '<the operator's private human reference>' | shasum -a 256 | cut -d'
 
 ## 4. Run (only with the PO authorization; D5-DEF-3 is fixed, §1)
 
-From `/opt/aramo`, in the box form used by `deploy/seed-prod.sh` (node container on the compose network; `DBURL`
-as in `RUNBOOK-ccp-migration-validation.md` §3 P3, never echoed):
+D-7(b) (LOCKED) S3b + PO ruling H2: the CLI no longer touches the database. It validates its arguments and
+calls org-service's signed command `POST /internal/org/commercial/platform-owner-bootstrap` (caller platform,
+`ORG_S2S_KEY_PLATFORM`), which runs the whole bootstrap in ONE transaction on org-service's login. From
+`/opt/aramo`, in the box form used by `deploy/seed-prod.sh` (node container on the compose network), with the
+key passed through from `.env` by name (never echoed):
 
 ```bash
-sudo docker run --rm --network aramo-singlebox_default -v /opt/aramo:/repo -w /repo -e DATABASE_URL="$DBURL" \
+set -a; . ./.env; set +a
+sudo -E docker run --rm --network aramo-singlebox_default -v /opt/aramo:/repo -w /repo \
+  -e ORG_S2S_KEY_PLATFORM -e ORG_SERVICE_URL=http://org-service:3005 \
   node:22-bookworm npm run -s ccp:bootstrap-platform-owner -- \
   --po-authorization-ref "<PO authorization reference>" --human-ref-hash <64 lowercase hex>
-unset DBURL
 ```
 
 | Outcome | Output | Exit |
@@ -108,7 +112,7 @@ unset DBURL
 | granted | `[ccp-bootstrap] granted platform_owner to <user>; attestation <id>; audit event <id>.` | 0 |
 | already the operator's role | `[ccp-bootstrap] no-op: <user> already holds platform_owner (nothing written).` | 0 |
 | refused | `[ccp-bootstrap] REFUSED: <code> <detail>` | 2 |
-| error | `[ccp-bootstrap] FATAL: <message>` (for example no `DATABASE_URL`, or no ACTIVE policy) | 1 |
+| error | `[ccp-bootstrap] FATAL: <message>` (for example no `ORG_S2S_KEY_PLATFORM`, org-service unreachable, or no ACTIVE policy) | 1 |
 
 ## 5. Refusals
 

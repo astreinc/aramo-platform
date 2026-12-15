@@ -19,7 +19,12 @@ import {
 import { AuthModule, EFFECTIVE_AUTHORIZATION_RESOLVER } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
 import { EntitlementModule } from '@aramo/entitlement';
-import { IdentityCoreModule, PrismaService as IdentityPrismaService } from '@aramo/identity';
+import {
+  IdentityCoreModule,
+  PrismaService as IdentityPrismaService,
+  inProcessOrgIdentityCommandsProvider,
+  inProcessOrgPlatformCommandsProvider,
+} from '@aramo/identity';
 import { MAILER_PORT } from '@aramo/mailer';
 import {
   LEGAL_DOCUMENTS,
@@ -150,6 +155,9 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('platform-admin â€
         { provide: MAILER_PORT, useValue: { send: async (m: { to: string; subject: string; html: string }) => (mail.push(m), { message_id: 'm' }) } },
         { provide: EFFECTIVE_AUTHORIZATION_RESOLVER, useValue: new ConfigurableAuthzResolver() },
         { provide: APP_FILTER, useClass: AramoExceptionFilter },
+        // D-7(b) (LOCKED) R-4 â€” PlatformInvitationService's organization writes, in-process here (one database).
+        inProcessOrgPlatformCommandsProvider(),
+        inProcessOrgIdentityCommandsProvider('platform'),
       ],
     })
       .overrideProvider(CognitoAdminService)

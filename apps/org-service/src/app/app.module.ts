@@ -16,6 +16,7 @@ import { OrgTenantBrandingModule } from './branding/org-tenant-branding.module.j
 import { OrgIdentityReadsModule } from './directory/org-identity-reads.module.js';
 import { OrgIdentityCommandsModule } from './commands/org-identity-commands.module.js';
 import { OrgSignInModule } from './sign-in/org-sign-in.module.js';
+import { OrgPlatformCommandsModule } from './platform-commands/org-platform-commands.module.js';
 import { OrgMicrosoftModule } from './microsoft/microsoft.module.js';
 import { AtsAuditFinancialsGateClient } from './organization/ats-audit-financials-gate.client.js';
 import { PublicInvitationController } from './organization/public-invitation.controller.js';
@@ -65,6 +66,9 @@ import { SignSeatLimitAdapter } from './organization/sign-seat-limit.adapter.js'
     OrgIdentityCommandsModule,
     // D-7(b) (LOCKED) R-2 — the sign-in contracts (caller auth).
     OrgSignInModule,
+    // D-7(b) (LOCKED) R-4 + D-7 (a) — the operator console's commands (caller platform), the CCP role-change
+    // apply and platform-owner bootstrap (PO ruling H2), and the domain-claim expiry sweep.
+    OrgPlatformCommandsModule,
   ],
   controllers: [PublicInvitationController],
   providers: [

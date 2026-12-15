@@ -8,8 +8,14 @@ import type { PrismaService } from '../prisma/prisma.service.js';
 // A1-4) — the identity-side writes of a platform role change, run inside the CALLER's
 // subscription transaction as raw cross-schema SQL (the TD-A3-4 precedent: no
 // @aramo/identity import, so no nx edge). Two callers only:
-//   - the governed ROLE_GRANT / ROLE_REVOKE apply (CommercialChangeRequestService), and
+//   - the governed ROLE_GRANT / ROLE_REVOKE apply (CommercialChangeRequestService.applyRoleChange), and
 //   - the single D7 bootstrap command (commercial-platform-owner-bootstrap.ts).
+// Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-6 + PO ruling H2 (2026-12-15): both callers
+// execute ONLY inside org-service — its commands POST /internal/org/commercial/role-change/apply and
+// /internal/org/commercial/platform-owner-bootstrap, on org-service's own login (aramo_org_rw reaches
+// `subscription` and `identity`), so the whole change stays ONE transaction in the identity owner.
+// platform-admin and the bootstrap CLI reach them only through those signed commands
+// (COMMERCIAL_ROLE_CHANGE_COMMAND; @aramo/org-connections OrgPlatformCommandsHttpClient).
 // Every role write bumps the subject's AuthorizationVersion in the same transaction (the
 // HF-AUTH-1 rule every identity role write follows). The last-effective-platform_owner
 // trigger (identity migration 20261025180000) is the DB authority for removals.
