@@ -11,7 +11,7 @@ import { orgS2sKey, signOrgServiceRequest, type OrgS2sProductCaller } from './or
 //
 //   GET  /internal/org/users/by-id?tenant_id=&user_id=        → OrgUserV1            (404 user_not_found)
 //   POST /internal/org/users/batch?body_sha256=               → OrgUsersBatchV1      ({ tenant_id, user_ids ≤ 200 })
-//   GET  /internal/org/users/by-email?tenant_id=&email=       → OrgUserV1            (404 user_not_found)
+//   GET  /internal/org/users/by-email?tenant_id=&email=       → OrgUserByEmailV1     (404 user_not_found)
 //   GET  /internal/org/tenants/by-id?tenant_id=               → OrgTenantV1          (404 tenant_not_found)
 //   GET  /internal/org/tenants/by-slug?slug=                  → OrgTenantV1          (active tenants only; 404)
 //   GET  /internal/org/memberships?tenant_id=&user_id=        → OrgMembershipV1      (404 membership_not_found)
@@ -28,7 +28,10 @@ import { orgS2sKey, signOrgServiceRequest, type OrgS2sProductCaller } from './or
 // D7B-S2-DV-4 / DV-5): users/by-email answers the Aramo account holding an email in ANY tenant (Sign's
 // R-5 signer SMS consent looks up a signer who may belong to another organization; the requested
 // tenant is still signed and must exist), and tenants/by-slug resolves a host's slug (the caller does
-// not know the tenant yet). account-holders is the platform operator's cross-tenant notice list
+// not know the tenant yet). DV-4 narrowed per PO ruling 2026-12-15: the PO accepted the cross-tenant
+// by-email read ON CONDITION it is caller `sign` only AND answers only what the Sign SMS consent rule
+// uses — its own V1 shape OrgUserByEmailV1 { user_id, is_active } (no email, name, tenant or dates),
+// superseding R-3's "same shape" for this one route. account-holders is the platform operator's cross-tenant notice list
 // (caller platform only).
 //
 // Callers FAIL CLOSED: an unconfigured key, an unreachable org-service, a non-2xx other than a read's
@@ -69,6 +72,15 @@ export interface OrgUserV1 {
   display_name: string | null;
   is_active: boolean;
   deactivated_at: string | null;
+}
+
+/**
+ * DV-4 narrowed per PO ruling 2026-12-15 — the cross-tenant by-email answer carries only what the Sign
+ * SMS consent rule (sign-service sms-consent-rules.ts) uses: which account, and whether it is active.
+ */
+export interface OrgUserByEmailV1 {
+  user_id: string;
+  is_active: boolean;
 }
 
 export interface OrgUsersBatchRequestV1 {
@@ -222,7 +234,8 @@ export interface OrgIdentityDirectory {
   user(q: { tenant_id: string; user_id: string }, requestId?: string): Promise<OrgUserV1 | null>;
   /** Any number of ids (the HTTP client sends batches of ≤ ORG_USERS_BATCH_MAX). */
   users(q: { tenant_id: string; user_ids: readonly string[] }, requestId?: string): Promise<OrgUserV1[]>;
-  userByEmail(q: { tenant_id: string; email: string }, requestId?: string): Promise<OrgUserV1 | null>;
+  /** DV-4 (narrowed): caller `sign` only; the account's id and active flag, never its other fields. */
+  userByEmail(q: { tenant_id: string; email: string }, requestId?: string): Promise<OrgUserByEmailV1 | null>;
   tenant(q: { tenant_id: string }, requestId?: string): Promise<OrgTenantV1 | null>;
   tenantBySlug(q: { slug: string }, requestId?: string): Promise<OrgTenantV1 | null>;
   membership(q: { tenant_id: string; user_id: string }, requestId?: string): Promise<OrgMembershipV1 | null>;
@@ -312,6 +325,13 @@ export function isOrgUserV1(v: unknown): v is OrgUserV1 {
     isBool(v['is_active']) &&
     isNStr(v['deactivated_at'])
   );
+}
+
+/** Exactly the two keys of OrgUserByEmailV1 (anything more is malformed: the narrowing is the contract). */
+export function isOrgUserByEmailV1(v: unknown): v is OrgUserByEmailV1 {
+  if (!isObj(v)) return false;
+  const keys = Object.keys(v).sort();
+  return keys.length === 2 && keys[0] === 'is_active' && keys[1] === 'user_id' && isStr(v['user_id']) && isBool(v['is_active']);
 }
 
 export function isOrgUsersBatchV1(v: unknown): v is OrgUsersBatchV1 {
@@ -504,11 +524,11 @@ export class OrgIdentityDirectoryHttpClient implements OrgIdentityDirectory {
     return out;
   }
 
-  async userByEmail(q: { tenant_id: string; email: string }, requestId = 'unknown'): Promise<OrgUserV1 | null> {
+  async userByEmail(q: { tenant_id: string; email: string }, requestId = 'unknown'): Promise<OrgUserByEmailV1 | null> {
     const body = await this.get(ORG_USER_BY_EMAIL_PATH, { tenant_id: q.tenant_id, email: q.email }, requestId, true);
     if (body === null) return null;
-    if (!isOrgUserV1(body)) throw this.fail('user read by email', 'org_malformed', requestId);
-    return body;
+    if (!isOrgUserByEmailV1(body)) throw this.fail('user read by email', 'org_malformed', requestId);
+    return { user_id: body.user_id, is_active: body.is_active };
   }
 
   async tenant(q: { tenant_id: string }, requestId = 'unknown'): Promise<OrgTenantV1 | null> {

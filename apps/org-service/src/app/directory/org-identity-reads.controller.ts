@@ -17,6 +17,7 @@ import {
   type OrgTenantUsersPageV1,
   type OrgTenantV1,
   type OrgUsersBatchRequestV1,
+  type OrgUserByEmailV1,
   type OrgUsersBatchV1,
   type OrgUserV1,
   type OrgVisibilityV1,
@@ -32,7 +33,7 @@ import { OrgS2sRequestGuard } from '../microsoft/org-service-request.guard.js';
 // needs literals). Answers come from OrgIdentityReadsService (libs/identity), tenant-scoped:
 //   GET  /internal/org/users/by-id          callers ats, sign
 //   POST /internal/org/users/batch          callers ats, sign
-//   GET  /internal/org/users/by-email       caller sign
+//   GET  /internal/org/users/by-email       caller sign (DV-4 narrowed per PO ruling 2026-12-15: { user_id, is_active })
 //   GET  /internal/org/tenants/by-id        callers ats, sign
 //   GET  /internal/org/tenants/by-slug      caller ats
 //   GET  /internal/org/memberships          callers ats, sign, documents
@@ -113,7 +114,7 @@ export class OrgUserByEmailController {
   @Get()
   @HttpCode(HttpStatus.OK)
   @Header('Cache-Control', 'no-store')
-  async read(@Query('tenant_id') tenantId: string | undefined, @Query('email') email: string | undefined, @RequestId() requestId: string): Promise<OrgUserV1> {
+  async read(@Query('tenant_id') tenantId: string | undefined, @Query('email') email: string | undefined, @RequestId() requestId: string): Promise<OrgUserByEmailV1> {
     const tenant_id = uuid(tenantId, 'tenant_id', requestId);
     if (typeof email !== 'string' || email.trim().length === 0 || email.length > EMAIL_MAX || !email.includes('@')) throw invalid('email', requestId);
     const r = await this.reads.userByEmail({ tenant_id, email });

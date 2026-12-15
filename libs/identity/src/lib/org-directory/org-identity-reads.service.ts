@@ -13,6 +13,7 @@ import {
   type OrgTenantUsersPageV1,
   type OrgTenantV1,
   type OrgUserV1,
+  type OrgUserByEmailV1,
   type OrgVisibilityV1,
 } from '@aramo/org-connections';
 
@@ -34,7 +35,8 @@ import { TeamRepository } from '../team.repository.js';
 // The tenant check (R-3): every read is keyed by the requested tenant and answers rows of that tenant
 // only. A user belongs to the tenant that owns it (IC-1 `User.tenant_id`, one user one tenant). Two reads
 // are deliberately not tenant-keyed (typed divergences D7B-S2-DV-4 / DV-5): userByEmail (Sign signer SMS
-// consent, cross-organization by purpose; the requested tenant must exist) and tenantBySlug (a host's
+// consent, cross-organization by purpose; the requested tenant must exist; DV-4 narrowed per PO ruling
+// 2026-12-15 to { user_id, is_active }) and tenantBySlug (a host's
 // slug, before the tenant is known). accountHolders is the platform operator's cross-tenant list.
 //
 // Each answer reproduces the in-process read it replaces:
@@ -73,11 +75,13 @@ export class OrgIdentityReadsService implements OrgIdentityDirectory {
     return rows.map(toUser);
   }
 
-  async userByEmail(q: { tenant_id: string; email: string }): Promise<OrgUserV1 | null> {
+  // DV-4 narrowed per PO ruling 2026-12-15 — the account's id and active flag only (the Sign SMS consent
+  // rule's inputs); nothing else of a user of another tenant leaves org-service.
+  async userByEmail(q: { tenant_id: string; email: string }): Promise<OrgUserByEmailV1 | null> {
     const tenant = await this.prisma.tenant.findUnique({ where: { id: q.tenant_id }, select: { id: true } });
     if (tenant === null) return null;
-    const row = await this.prisma.user.findUnique({ where: { email: q.email } });
-    return row === null ? null : toUser(row);
+    const row = await this.prisma.user.findUnique({ where: { email: q.email }, select: { id: true, is_active: true } });
+    return row === null ? null : { user_id: row.id, is_active: row.is_active };
   }
 
   async tenant(q: { tenant_id: string }): Promise<OrgTenantV1 | null> {

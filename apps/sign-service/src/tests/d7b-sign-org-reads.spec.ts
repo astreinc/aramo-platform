@@ -99,10 +99,11 @@ describe('D-7(b) S2 — tenants', () => {
   });
 });
 
-describe('D-7(b) S2 — SMS consent (users/by-email, DV-4 accepted by PO 2026-12-15)', () => {
+describe('D-7(b) S2 — SMS consent (users/by-email, DV-4 accepted and narrowed by PO 2026-12-15)', () => {
   it('looks the signer up by email for the envelope tenant and uses only the user id and active flag', async () => {
     const repo = { signerEmail: vi.fn(async () => 'Signer@Example.test'), consentOf: vi.fn(async () => null) };
-    const userByEmail = vi.fn(async () => user(U2, { tenant_id: '01900000-0000-7000-8000-0000000000ff' }));
+    // DV-4 narrowed: the answer is { user_id, is_active } only.
+    const userByEmail = vi.fn(async () => ({ user_id: U2, is_active: true }));
     const facts = new SmsConsentFacts(repo as never, { userByEmail } as never);
     expect(await facts.consentedNumberOfSigner(T, 's1')).toBeNull();
     expect(userByEmail).toHaveBeenCalledWith({ tenant_id: T, email: 'signer@example.test' });
@@ -111,7 +112,7 @@ describe('D-7(b) S2 — SMS consent (users/by-email, DV-4 accepted by PO 2026-12
 
   it('an inactive account or a failed lookup: no number (the sender-typed number is used)', async () => {
     const repo = { signerEmail: vi.fn(async () => 'a@b.test'), consentOf: vi.fn() };
-    expect(await new SmsConsentFacts(repo as never, { userByEmail: vi.fn(async () => user(U2, { is_active: false })) } as never).consentedNumberOfSigner(T, 's1')).toBeNull();
+    expect(await new SmsConsentFacts(repo as never, { userByEmail: vi.fn(async () => ({ user_id: U2, is_active: false })) } as never).consentedNumberOfSigner(T, 's1')).toBeNull();
     expect(await new SmsConsentFacts(repo as never, { userByEmail: vi.fn(async () => { throw new Error('org down'); }) } as never).consentedNumberOfSigner(T, 's1')).toBeNull();
     expect(repo.consentOf).not.toHaveBeenCalled();
   });

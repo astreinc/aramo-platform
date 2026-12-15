@@ -362,8 +362,9 @@ describe('sign-service → org identity reads (R-3)', () => {
 
   it('users/by-email: a signer by address', async () => {
     const q = { tenant_id: IDS.tenant, email: IDS.ownerEmail };
-    await readGet('sign', 'a user-by-email read from sign-service', ORG_USER_BY_EMAIL_PATH, q, user(IDS.owner, IDS.ownerEmail, 'Ada Lovelace'), async (c) => {
-      expect((await c.userByEmail(q))?.user_id).toBe(IDS.owner);
+    // DV-4 narrowed per PO ruling 2026-12-15 — the answer is { user_id, is_active } only.
+    await readGet('sign', 'a user-by-email read from sign-service', ORG_USER_BY_EMAIL_PATH, q, { user_id: IDS.owner, is_active: true }, async (c) => {
+      expect(await c.userByEmail(q)).toEqual({ user_id: IDS.owner, is_active: true });
     });
   });
 

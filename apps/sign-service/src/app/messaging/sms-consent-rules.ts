@@ -16,7 +16,8 @@ import { SMS_CERTIFICATION_WORDING_VERSION, SMS_CONSENT_WORDING_VERSION } from '
 // D-7(b) R-3 — the signer's Aramo account is read from org-service's users/by-email contract (caller
 // `sign` only). It is the one read that is not tenant-keyed (the signer may hold an account in another
 // organization; typed divergence D7B-S2-DV-4, accepted by PO 2026-12-15): the requested tenant is the
-// envelope's, which org-service requires to exist. Only user_id and is_active are used here.
+// envelope's, which org-service requires to exist. Only user_id and is_active are used here — and,
+// DV-4 narrowed per PO ruling 2026-12-15, they are all org-service answers (OrgUserByEmailV1).
 
 export function isCertificationCurrent(row: Pick<SmsCertificationRow, 'withdrawn_at' | 'wording_version'> | null | undefined): boolean {
   return row != null && row.withdrawn_at === null && row.wording_version === SMS_CERTIFICATION_WORDING_VERSION;

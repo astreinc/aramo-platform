@@ -1542,7 +1542,7 @@ paths:
         /internal/org/authorization/effective: one key per caller, constant-time verification within ±300s;
         the requested tenant_id travels in the signed query). org-service answers from its in-process
         identity services; the answer is never cached by the caller (Cache-Control no-store) and the caller
-        fails closed on a timeout, a transport error, a non-2xx answer or a malformed body. The answer may name a user of another tenant (Sign signer consent, R-5); the requesting tenant must exist.
+        fails closed on a timeout, a transport error, a non-2xx answer or a malformed body. The answer may name a user of another tenant (Sign signer consent, R-5); the requesting tenant must exist. DV-4 narrowed per PO ruling 2026-12-15: caller sign only, and the answer is OrgUserByEmailV1 { user_id, is_active } (the fields the Sign SMS consent rule uses), never the full OrgUserV1.
       parameters:
         - name: tenant_id
           in: query
@@ -1577,7 +1577,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/OrgUserV1'
+                $ref: '#/components/schemas/OrgUserByEmailV1'
         '400':
           description: 'A missing or malformed parameter (VALIDATION_ERROR, `details.reason` `invalid_<field>`).'
           content:
@@ -2293,6 +2293,14 @@ components:
         display_name: { type: [string, 'null'] }
         is_active: { type: boolean }
         deactivated_at: { type: [string, 'null'], format: date-time }
+    OrgUserByEmailV1:
+      type: object
+      additionalProperties: false
+      description: DV-4 narrowed per PO ruling 2026-12-15 — the cross-tenant by-email answer carries only the account id and its active flag.
+      required: [user_id, is_active]
+      properties:
+        user_id: { type: string, format: uuid }
+        is_active: { type: boolean }
     OrgUsersBatchRequestV1:
       type: object
       additionalProperties: false

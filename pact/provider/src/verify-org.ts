@@ -196,7 +196,8 @@ const AUTH_SERVICE_ORG_PACT = resolve(ROOT, 'pact/pacts/auth-service-aramo-org-s
 // documents-service interactions join their existing pact files; platform-admin's are a new file.
 // RETURNED SHAPES REGISTERED HERE (engineering law: a new route's returned shape is registered with
 // its provider verifier): OrgUserV1 { user_id, tenant_id, email, display_name, is_active,
-// deactivated_at } · OrgUsersBatchV1 { tenant_id, users[] } · OrgTenantV1 { tenant_id, kind, status,
+// deactivated_at } · OrgUserByEmailV1 { user_id, is_active } (users/by-email — DV-4 narrowed per PO ruling
+// 2026-12-15: caller sign only, the Sign SMS consent rule's fields only) · OrgUsersBatchV1 { tenant_id, users[] } · OrgTenantV1 { tenant_id, kind, status,
 // is_active, name, display_name, legal_name, organization_name, slug, legal_hold, owner_user_id,
 // profile{ address_line1, address_line2, city, state_province, postal_code, country_code,
 // primary_contact_email }, created_at } · OrgMembershipV1 { membership_id, user_id, tenant_id, is_active,

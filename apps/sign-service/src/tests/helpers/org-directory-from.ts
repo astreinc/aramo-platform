@@ -154,7 +154,8 @@ export function orgDirectoryFrom(tenants?: unknown, identity?: unknown, roles?: 
     },
     async userByEmail(q) {
       const row = await call<Record<string, unknown> | null>(i, 'findUserByEmail', q.email);
-      return row === null || row === undefined ? null : toUser(row, String(row['tenant_id'] ?? q.tenant_id));
+      // DV-4 narrowed per PO ruling 2026-12-15 — { user_id, is_active } only.
+      return row === null || row === undefined ? null : { user_id: String(row['id']), is_active: row['is_active'] !== false };
     },
     tenant,
     async tenantBySlug() {

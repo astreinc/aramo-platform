@@ -51,6 +51,12 @@ function client(fetchFn: OrgDirectoryFetch, env: NodeJS.ProcessEnv = ENV) {
 }
 
 describe('OrgIdentityDirectoryHttpClient', () => {
+  it('users/by-email (DV-4 narrowed per PO ruling 2026-12-15): exactly { user_id, is_active }; a wider answer is malformed', async () => {
+    await expect(client(respond(200, { user_id: USER, is_active: true })).userByEmail({ tenant_id: TENANT, email: 'a@example.test' })).resolves.toEqual({ user_id: USER, is_active: true });
+    await expect(client(respond(200, USER_ROW)).userByEmail({ tenant_id: TENANT, email: 'a@example.test' })).rejects.toBeInstanceOf(OrgDirectoryUnavailableError);
+    await expect(client(respond(404, {})).userByEmail({ tenant_id: TENANT, email: 'a@example.test' })).resolves.toBeNull();
+  });
+
   it('signs the read as the caller with the tenant in the signed query', async () => {
     const f = respond(200, USER_ROW);
     await expect(client(f).user({ tenant_id: TENANT, user_id: USER })).resolves.toEqual(USER_ROW);

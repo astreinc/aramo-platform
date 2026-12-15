@@ -174,8 +174,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('D-7(b) R-3 — or
     expect(batch.map((x) => x.user_id).sort()).toEqual([OWNER, MEMBER].sort());
   });
 
-  it('(2) users by email — any tenant (D7B-S2-DV-4); the requested tenant must exist', async () => {
-    await expect(dir('sign').userByEmail({ tenant_id: TENANT, email: `${FOREIGN}@d7c.example` })).resolves.toMatchObject({ user_id: FOREIGN, tenant_id: OTHER_TENANT });
+  it('(2) users by email — any tenant (D7B-S2-DV-4, narrowed per PO ruling 2026-12-15 to { user_id, is_active }); the requested tenant must exist', async () => {
+    await expect(dir('sign').userByEmail({ tenant_id: TENANT, email: `${FOREIGN}@d7c.example` })).resolves.toEqual({ user_id: FOREIGN, is_active: true });
     await expect(dir('sign').userByEmail({ tenant_id: '01900000-0000-7000-8000-0000000d7cff', email: `${OWNER}@d7c.example` })).resolves.toBeNull();
     await expect(dir('sign').userByEmail({ tenant_id: TENANT, email: 'nobody@d7c.example' })).resolves.toBeNull();
   });

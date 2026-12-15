@@ -60,7 +60,7 @@ function reads(over: Record<string, unknown> = {}) {
   return {
     user: vi.fn(async () => USER_ROW),
     users: vi.fn(async () => [USER_ROW]),
-    userByEmail: vi.fn(async () => USER_ROW),
+    userByEmail: vi.fn(async () => ({ user_id: USER, is_active: true })),
     tenant: vi.fn(async () => ({ tenant_id: TENANT })),
     tenantBySlug: vi.fn(async () => ({ tenant_id: TENANT, slug: 'acme' })),
     membership: vi.fn(async () => ({ membership_id: OTHER })),
@@ -100,10 +100,10 @@ describe('the read controllers', () => {
     await expect(ctl.read(extra, orgS2sBodyDigest(extra), 'r')).rejects.toMatchObject({ statusCode: 400, context: { details: { field: 'scopes' } } });
   });
 
-  it('users/by-email: a plausible email and a tenant; 404 when none', async () => {
+  it('users/by-email: a plausible email and a tenant; 404 when none; DV-4 narrowed — { user_id, is_active } only', async () => {
     const ctl = new OrgUserByEmailController(reads() as never);
     await expect(ctl.read(TENANT, 'no-at-sign', 'r')).rejects.toMatchObject({ statusCode: 400, context: { details: { field: 'email' } } });
-    await expect(ctl.read(TENANT, 'a@example.test', 'r')).resolves.toEqual(USER_ROW);
+    await expect(ctl.read(TENANT, 'a@example.test', 'r')).resolves.toEqual({ user_id: USER, is_active: true });
     await expect(new OrgUserByEmailController(reads({ userByEmail: vi.fn(async () => null) }) as never).read(TENANT, 'a@example.test', 'r')).rejects.toMatchObject({ statusCode: 404 });
   });
 
