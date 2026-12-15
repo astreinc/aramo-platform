@@ -2,10 +2,13 @@ import { type CanActivate, Controller, type ExecutionContext, Get, Injectable, L
 import type { Request } from 'express';
 import { AramoError, RequestId } from '@aramo/common';
 import {
-  ORG_S2S_SECRET_ENV,
+  ORG_S2S_CALLER_HEADER,
   ORG_S2S_SIGNATURE_HEADER,
   ORG_S2S_TIMESTAMP_HEADER,
   type AtsAuditFinancialsResponseV1,
+  orgS2sKey,
+  orgS2sRefusalStatus,
+  orgS2sRouteCallers,
   verifyOrgServiceRequest,
 } from '@aramo/org-connections';
 import { TenantSettingService } from '@aramo/settings';
@@ -13,8 +16,10 @@ import { TenantSettingService } from '@aramo/settings';
 // Aramo-Org-Microsoft-SharePoint-Phase-3-Directive-v1_0-LOCKED M-4 — the ONE ATS read the
 // organization service makes: is the financials audit enabled for a tenant (the Settings S4
 // precondition for the auditor-with-financials role). org-service never reads ATS tables; it calls
-// this over the private network with an `aramo-org-s2s-v1` signed request and fails closed.
+// this over the private network with an `aramo-org-s2s-v2` signed request and fails closed.
 // /internal/ is never exposed by nginx (no location proxies it).
+// Phase 3 Amendment A2-1 (LOCKED) — the route takes ONE caller, `org` (ORG_S2S_ROUTE_CALLERS), verified
+// with ORG_TO_ATS_S2S_KEY only: a product key (sign / ats / documents) can never open it (403).
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -29,10 +34,6 @@ export class OrgServiceRequestGuard implements CanActivate {
   canActivate(context: ExecutionContext): boolean {
     const req = context.switchToHttp().getRequest<Request & { requestId?: string }>();
     const requestId = req.requestId ?? 'unknown';
-    const secret = process.env[ORG_S2S_SECRET_ENV];
-    if (secret === undefined || secret.length === 0) {
-      throw new AramoError('ORG_SERVICE_UNAVAILABLE', 'organization service request authentication is not configured', 503, { requestId });
-    }
     const raw = req.originalUrl ?? req.url;
     const q = raw.indexOf('?');
     const path = q === -1 ? raw : raw.slice(0, q);
@@ -40,13 +41,23 @@ export class OrgServiceRequestGuard implements CanActivate {
       method: req.method,
       path,
       rawQuery: q === -1 ? '' : raw.slice(q + 1),
+      callerHeader: firstHeader(req.headers[ORG_S2S_CALLER_HEADER]),
       timestampHeader: firstHeader(req.headers[ORG_S2S_TIMESTAMP_HEADER]),
       signatureHeader: firstHeader(req.headers[ORG_S2S_SIGNATURE_HEADER]),
-      secret,
+      allowedCallers: orgS2sRouteCallers(path),
+      // ats-service verifies only org-service (ORG_TO_ATS_S2S_KEY); it holds no other caller's key here.
+      keyFor: (caller) => (caller === 'org' ? orgS2sKey('org') : undefined),
       nowSec: Math.floor(Date.now() / 1000),
     });
     if (verdict.ok) return true;
     this.logger.warn(`refused organization service request ${req.method} ${path}: ${verdict.reason}`);
+    const status = orgS2sRefusalStatus(verdict.reason);
+    if (status === 503) {
+      throw new AramoError('ORG_SERVICE_UNAVAILABLE', 'organization service request authentication is not configured', 503, { requestId });
+    }
+    if (status === 403) {
+      throw new AramoError('INSUFFICIENT_PERMISSIONS', 'this service may not call this route', 403, { requestId, details: { reason: 'caller_not_allowed' } });
+    }
     throw new AramoError('AUTH_REQUIRED', 'organization service request signature required', 401, { requestId });
   }
 }

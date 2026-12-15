@@ -3,9 +3,13 @@ import { describe, expect, it } from 'vitest';
 import {
   ORG_MICROSOFT_TOKEN_PATH,
   ORG_S2S_BODY_DIGEST_PARAM,
+  ORG_S2S_CALLER_HEADER,
   ORG_S2S_SIGNATURE_HEADER,
   ORG_S2S_TIMESTAMP_HEADER,
+  ORG_MICROSOFT_CONNECTION_PATH,
+  buildOrgMicrosoftConnectionRequest,
   buildOrgMicrosoftTokenRequest,
+  isOrgMicrosoftConnectionV1,
   isOrgMicrosoftTokenResponseV1,
   orgS2sBodyDigest,
   verifyOrgServiceRequest,
@@ -27,12 +31,14 @@ describe('buildOrgMicrosoftTokenRequest', () => {
       method: 'POST',
       path: u.pathname,
       rawQuery: u.search,
+      callerHeader: req.headers[ORG_S2S_CALLER_HEADER],
       timestampHeader: req.headers[ORG_S2S_TIMESTAMP_HEADER],
       signatureHeader: req.headers[ORG_S2S_SIGNATURE_HEADER],
-      secret: SECRET,
+      allowedCallers: ['sign'],
+      keyFor: () => SECRET,
       nowSec: NOW,
     });
-    expect(verdict).toEqual({ ok: true });
+    expect(verdict).toEqual({ ok: true, caller: 'sign' });
   });
 
   it('the digest is key-order independent and changes with any value', () => {
@@ -47,9 +53,11 @@ describe('buildOrgMicrosoftTokenRequest', () => {
       method: 'POST',
       path: ORG_MICROSOFT_TOKEN_PATH,
       rawQuery: `${ORG_S2S_BODY_DIGEST_PARAM}=${'0'.repeat(64)}`,
+      callerHeader: req.headers[ORG_S2S_CALLER_HEADER],
       timestampHeader: req.headers[ORG_S2S_TIMESTAMP_HEADER],
       signatureHeader: req.headers[ORG_S2S_SIGNATURE_HEADER],
-      secret: SECRET,
+      allowedCallers: ['sign'],
+      keyFor: () => SECRET,
       nowSec: NOW,
     });
     expect(verdict).toEqual({ ok: false, reason: 'BAD_SIGNATURE' });
@@ -63,5 +71,49 @@ describe('isOrgMicrosoftTokenResponseV1', () => {
     expect(isOrgMicrosoftTokenResponseV1({ access_token: 'a', expires_at: 'soon' })).toBe(false);
     expect(isOrgMicrosoftTokenResponseV1({ access_token: 'a', expires_at: '2026-12-14T10:00:00Z', extra: 1 })).toBe(false);
     expect(isOrgMicrosoftTokenResponseV1(null)).toBe(false);
+  });
+});
+
+// Phase 3 Amendment A2-2 — the signed connection read (caller sign) and its v1 shape guard.
+describe('buildOrgMicrosoftConnectionRequest', () => {
+  it('GETs the connection path for the tenant, signed as caller sign', () => {
+    const req = buildOrgMicrosoftConnectionRequest({ baseUrl: 'http://org-service:3005/', tenant_id: T, secret: SECRET, nowSec: NOW });
+    const u = new URL(req.url);
+    expect(ORG_MICROSOFT_CONNECTION_PATH).toBe('/internal/org/microsoft/connection');
+    expect(u.pathname).toBe(ORG_MICROSOFT_CONNECTION_PATH);
+    expect(u.searchParams.get('tenant_id')).toBe(T);
+    expect(req.method).toBe('GET');
+    expect(req.headers[ORG_S2S_CALLER_HEADER]).toBe('sign');
+    const verdict = verifyOrgServiceRequest({
+      method: 'GET',
+      path: u.pathname,
+      rawQuery: u.search,
+      callerHeader: req.headers[ORG_S2S_CALLER_HEADER],
+      timestampHeader: req.headers[ORG_S2S_TIMESTAMP_HEADER],
+      signatureHeader: req.headers[ORG_S2S_SIGNATURE_HEADER],
+      allowedCallers: ['sign'],
+      keyFor: () => SECRET,
+      nowSec: NOW,
+    });
+    expect(verdict).toEqual({ ok: true, caller: 'sign' });
+  });
+});
+
+describe('isOrgMicrosoftConnectionV1', () => {
+  const site = { site_id: 's1', site_url: 'https://x.sharepoint.com/sites/a', display_name: 'A', granted: true, granted_at: '2026-12-14T10:00:00.000Z', revoked_at: null };
+  const conn = { status: 'CONNECTED', ms_tenant_id: 'm', sign_enabled: true, ats_enabled: false, sites: [site] };
+  it('accepts exactly the v1 shape', () => {
+    expect(isOrgMicrosoftConnectionV1(conn)).toBe(true);
+    expect(isOrgMicrosoftConnectionV1({ ...conn, ms_tenant_id: null, sites: [] })).toBe(true);
+  });
+  it('refuses an extra or missing key, an unknown status, or a malformed site', () => {
+    expect(isOrgMicrosoftConnectionV1({ ...conn, extra: 1 })).toBe(false);
+    const { sites: _sites, ...noSites } = conn;
+    expect(isOrgMicrosoftConnectionV1(noSites)).toBe(false);
+    expect(isOrgMicrosoftConnectionV1({ ...conn, status: 'ACTIVE' })).toBe(false);
+    expect(isOrgMicrosoftConnectionV1({ ...conn, sites: [{ ...site, granted: 'yes' }] })).toBe(false);
+    expect(isOrgMicrosoftConnectionV1({ ...conn, sites: [{ ...site, granted_at: 'soon' }] })).toBe(false);
+    expect(isOrgMicrosoftConnectionV1({ ...conn, sites: [{ ...site, tenant_id: 't' }] })).toBe(false);
+    expect(isOrgMicrosoftConnectionV1(null)).toBe(false);
   });
 });

@@ -26,16 +26,22 @@ export interface OrgMicrosoftConnectionV1 {
   sites: OrgSharePointSiteV1[];
 }
 
-/** R-4 — the versioned read port. sign-service binds the in-process implementation (SELECT grant). */
+/** R-4 — the versioned read port. Amendment A2-2: sign-service binds it to the signed HTTP client of
+ *  GET /internal/org/microsoft/connection (OrgMicrosoftConnectionClient); it never reads org_integration. */
 export interface OrgMicrosoftReaderV1 {
   connection(tenant_id: string): Promise<OrgMicrosoftConnectionV1 | null>;
 }
 
 export const ORG_MICROSOFT_READER_V1 = Symbol('ORG_MICROSOFT_READER_V1');
 
-// ── R-4 token endpoint (private network, aramo-org-s2s-v1) ──────────────────────────────────────
+// ── R-4 token endpoint (private network, aramo-org-s2s-v2, caller sign only) ────────────────────
 
 export const ORG_MICROSOFT_TOKEN_PATH = '/internal/org/microsoft/token';
+
+// ── Amendment A2-2 connection read (private network, aramo-org-s2s-v2, caller sign only) ─────────
+//   GET /internal/org/microsoft/connection?tenant_id=<uuid> → OrgMicrosoftConnectionV1, or 404
+//   NOT_FOUND details.reason not_connected when the tenant has no connection (the caller reads null).
+export const ORG_MICROSOFT_CONNECTION_PATH = '/internal/org/microsoft/connection';
 
 export interface OrgMicrosoftTokenRequestV1 {
   tenant_id: string;

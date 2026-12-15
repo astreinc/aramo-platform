@@ -16,7 +16,7 @@ import { OrgDirectoryService } from './org-directory.service.js';
 
 // Aramo-Documents-Service-Amendment-A3-Complete-Separation-v1_0-LOCKED A3-9 / D-8 — the private user display
 // name, tenant status and organization audit-event operations (the A1-3 organization-branding contract
-// family). Private network only, never proxied by nginx; authenticated by `aramo-org-s2s-v1`
+// family). Private network only, never proxied by nginx; authenticated by `aramo-org-s2s-v2`
 // (OrgS2sRequestGuard: method, exact path, the query and the timestamp are signed; the audit write's body
 // is bound by the signed body_sha256). The literal paths equal @aramo/org-connections
 // ORG_USER_DISPLAY_NAME_PATH / ORG_TENANT_STATUS_PATH / ORG_AUDIT_EVENTS_PATH (contract parity needs literals).

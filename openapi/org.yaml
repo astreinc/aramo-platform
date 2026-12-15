@@ -819,9 +819,10 @@ paths:
       summary: An app-only Microsoft Graph token for an organization — called by sign-service only (Phase 3 LOCKED R-4).
       description: >
         Private-network service-to-service call; nginx exposes no /internal/ location. Every request
-        carries `X-Aramo-Org-S2S-Timestamp` (unix seconds) and `X-Aramo-Org-S2S-Signature`: base64
-        HMAC-SHA256, keyed by ORG_S2S_SIGNING_SECRET, over the newline-joined canonical string
-        `aramo-org-s2s-v1`, the upper-case method, the exact path, the normalized query and the
+        carries `X-Aramo-Org-S2S-Caller` (the calling service), `X-Aramo-Org-S2S-Timestamp` (unix seconds) and
+        `X-Aramo-Org-S2S-Signature`: base64 HMAC-SHA256, keyed by the calling service's own key (Org
+        Phase 3 Amendment A2-1 — one key per caller, never shared), over the newline-joined canonical
+        string `aramo-org-s2s-v2`, the caller, the upper-case method, the exact path, the normalized query and the
         timestamp, verified in constant time within ±300s. The JSON body is bound by the signed
         `body_sha256` query parameter (sha256 hex of the key-sorted canonical JSON body); a body
         that does not match is refused (401). The token is minted with client credentials and the
@@ -834,6 +835,13 @@ paths:
           schema:
             type: string
             pattern: '^[0-9a-f]{64}$'
+        - name: X-Aramo-Org-S2S-Caller
+          in: header
+          required: true
+          description: The calling service. Only sign is allowed on this route; any other caller is refused (403) before the signature is checked.
+          schema:
+            type: string
+            enum: [sign]
         - name: X-Aramo-Org-S2S-Timestamp
           in: header
           required: true
@@ -843,7 +851,7 @@ paths:
         - name: X-Aramo-Org-S2S-Signature
           in: header
           required: true
-          description: base64(HMAC-SHA256(secret, canonical aramo-org-s2s-v1 string)).
+          description: base64(HMAC-SHA256(caller key, canonical aramo-org-s2s-v2 string)).
           schema:
             type: string
       requestBody:
@@ -871,6 +879,12 @@ paths:
             application/json:
               schema:
                 $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: 'A caller that is not allowed on this route (INSUFFICIENT_PERMISSIONS, `details.reason` `caller_not_allowed`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
         '409':
           description: '`ORG_MICROSOFT_CONFLICT` with `details.reason` `not_connected` or `product_not_enabled`.'
           content:
@@ -879,6 +893,87 @@ paths:
                 $ref: 'common.yaml#/components/schemas/ErrorResponse'
         '503':
           description: '`ORG_MICROSOFT_NOT_AVAILABLE` (`not_available`), or `ORG_SERVICE_UNAVAILABLE` (request authentication not configured, or Microsoft did not issue a token: `microsoft_unreachable`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+
+  # Org Phase 3 Amendment A2-2 — the organization Microsoft 365 connection for Sign over a signed
+  # route (sign-service no longer reads org_integration).
+  /internal/org/microsoft/connection:
+    get:
+      operationId: readOrgMicrosoftConnectionInternal
+      security: []
+      summary: An organization's Microsoft 365 connection — called by sign-service only (Org Phase 3 Amendment A2-2).
+      description: >
+        Private-network service-to-service read; nginx exposes no /internal/ location. Every request
+        carries `X-Aramo-Org-S2S-Caller` (the calling service), `X-Aramo-Org-S2S-Timestamp` (unix seconds) and
+        `X-Aramo-Org-S2S-Signature`: base64 HMAC-SHA256, keyed by the calling service's own key (Org
+        Phase 3 Amendment A2-1 — one key per caller, never shared), over the newline-joined canonical
+        string `aramo-org-s2s-v2`, the caller, the upper-case method, the exact path, the normalized
+        query (tenant_id) and the timestamp, verified in constant time within ±300s. Answers the
+        version-pinned OrgMicrosoftConnectionV1 (libs/org-connections) the Sign SharePoint port reads;
+        any status (PENDING, CONNECTED, REVOKED) is returned as stored and the caller decides. No token,
+        no secret, no Microsoft call. Not gated by ORG_MICROSOFT_ENABLED. Read-only.
+      parameters:
+        - name: tenant_id
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: X-Aramo-Org-S2S-Caller
+          in: header
+          required: true
+          description: The calling service. Only sign is allowed on this route; any other caller is refused (403) before the signature is checked.
+          schema:
+            type: string
+            enum: [sign]
+        - name: X-Aramo-Org-S2S-Timestamp
+          in: header
+          required: true
+          description: Unix epoch seconds when the request was signed. Rejected if outside ±300s of now.
+          schema:
+            type: string
+        - name: X-Aramo-Org-S2S-Signature
+          in: header
+          required: true
+          description: base64(HMAC-SHA256(caller key, canonical aramo-org-s2s-v2 string)).
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 'The connection (Cache-Control no-store).'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgMicrosoftConnection'
+        '400':
+          description: 'tenant_id missing or not a uuid (VALIDATION_ERROR, `invalid_tenant_id`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '401':
+          description: 'Missing, malformed, stale or invalid signature, or no caller header (AUTH_REQUIRED).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: 'A caller that is not allowed on this route (INSUFFICIENT_PERMISSIONS, `details.reason` `caller_not_allowed`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '404':
+          description: 'The organization has no Microsoft 365 connection (NOT_FOUND, `details.reason` `not_connected`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '503':
+          description: '`ORG_SERVICE_UNAVAILABLE` (`not_configured`) — request authentication is not configured.'
           content:
             application/json:
               schema:
@@ -893,9 +988,10 @@ paths:
       summary: A tenant's branding as stored — called by ats-service and documents-service only (Documents-Service Amendment A1-3).
       description: >
         Private-network service-to-service call; nginx exposes no /internal/ location. Every request
-        carries `X-Aramo-Org-S2S-Timestamp` (unix seconds) and `X-Aramo-Org-S2S-Signature`: base64
-        HMAC-SHA256, keyed by ORG_S2S_SIGNING_SECRET, over the newline-joined canonical string
-        `aramo-org-s2s-v1`, the upper-case method, the exact path, the normalized query (tenant_id)
+        carries `X-Aramo-Org-S2S-Caller` (the calling service), `X-Aramo-Org-S2S-Timestamp` (unix seconds) and
+        `X-Aramo-Org-S2S-Signature`: base64 HMAC-SHA256, keyed by the calling service's own key (Org
+        Phase 3 Amendment A2-1 — one key per caller, never shared), over the newline-joined canonical
+        string `aramo-org-s2s-v2`, the caller, the upper-case method, the exact path, the normalized query (tenant_id)
         and the timestamp, verified in constant time within ±300s. Returns the tenant's names, logo
         URL, kind, address and the tenant owner's display name exactly as stored; the
         organization-name rule (display name → legal name → name; a Personal tenant's holder name)
@@ -908,6 +1004,13 @@ paths:
           schema:
             type: string
             format: uuid
+        - name: X-Aramo-Org-S2S-Caller
+          in: header
+          required: true
+          description: The calling service. Only ats, sign, documents are allowed on this route; any other caller is refused (403) before the signature is checked.
+          schema:
+            type: string
+            enum: [ats, sign, documents]
         - name: X-Aramo-Org-S2S-Timestamp
           in: header
           required: true
@@ -917,7 +1020,7 @@ paths:
         - name: X-Aramo-Org-S2S-Signature
           in: header
           required: true
-          description: base64(HMAC-SHA256(secret, canonical aramo-org-s2s-v1 string)).
+          description: base64(HMAC-SHA256(caller key, canonical aramo-org-s2s-v2 string)).
           schema:
             type: string
       responses:
@@ -935,6 +1038,12 @@ paths:
                 $ref: 'common.yaml#/components/schemas/ErrorResponse'
         '401':
           description: Missing, malformed, stale or invalid signature (AUTH_REQUIRED).
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: 'A caller that is not allowed on this route (INSUFFICIENT_PERMISSIONS, `details.reason` `caller_not_allowed`).'
           content:
             application/json:
               schema:
@@ -959,9 +1068,10 @@ paths:
       summary: A user's display name as stored — called by ats-service and sign-service only (Documents Amendment A3-9).
       description: >
         Private-network service-to-service call; nginx exposes no /internal/ location. Every request
-        carries `X-Aramo-Org-S2S-Timestamp` (unix seconds) and `X-Aramo-Org-S2S-Signature`: base64
-        HMAC-SHA256, keyed by ORG_S2S_SIGNING_SECRET, over the newline-joined canonical string
-        `aramo-org-s2s-v1`, the upper-case method, the exact path, the normalized query and the
+        carries `X-Aramo-Org-S2S-Caller` (the calling service), `X-Aramo-Org-S2S-Timestamp` (unix seconds) and
+        `X-Aramo-Org-S2S-Signature`: base64 HMAC-SHA256, keyed by the calling service's own key (Org
+        Phase 3 Amendment A2-1 — one key per caller, never shared), over the newline-joined canonical
+        string `aramo-org-s2s-v2`, the caller, the upper-case method, the exact path, the normalized query and the
         timestamp, verified in constant time within ±300s. Returns the user's display name exactly as stored (the
         ATS's sending recruiter in an RTR / offer; Sign's Personal workspace label). A caller fails
         closed (503 ORG_SERVICE_UNAVAILABLE) on any other answer than 200 / 404.
@@ -972,6 +1082,13 @@ paths:
           schema:
             type: string
             format: uuid
+        - name: X-Aramo-Org-S2S-Caller
+          in: header
+          required: true
+          description: The calling service. Only ats, sign are allowed on this route; any other caller is refused (403) before the signature is checked.
+          schema:
+            type: string
+            enum: [ats, sign]
         - name: X-Aramo-Org-S2S-Timestamp
           in: header
           required: true
@@ -981,7 +1098,7 @@ paths:
         - name: X-Aramo-Org-S2S-Signature
           in: header
           required: true
-          description: base64(HMAC-SHA256(secret, canonical aramo-org-s2s-v1 string)).
+          description: base64(HMAC-SHA256(caller key, canonical aramo-org-s2s-v2 string)).
           schema:
             type: string
       responses:
@@ -999,6 +1116,12 @@ paths:
                 $ref: 'common.yaml#/components/schemas/ErrorResponse'
         '401':
           description: 'Missing, malformed, stale or invalid signature (AUTH_REQUIRED).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: 'A caller that is not allowed on this route (INSUFFICIENT_PERMISSIONS, `details.reason` `caller_not_allowed`).'
           content:
             application/json:
               schema:
@@ -1023,9 +1146,10 @@ paths:
       summary: A tenant's kind and lifecycle status as stored — called by documents-service only (Documents Amendment A3-9).
       description: >
         Private-network service-to-service call; nginx exposes no /internal/ location. Every request
-        carries `X-Aramo-Org-S2S-Timestamp` (unix seconds) and `X-Aramo-Org-S2S-Signature`: base64
-        HMAC-SHA256, keyed by ORG_S2S_SIGNING_SECRET, over the newline-joined canonical string
-        `aramo-org-s2s-v1`, the upper-case method, the exact path, the normalized query and the
+        carries `X-Aramo-Org-S2S-Caller` (the calling service), `X-Aramo-Org-S2S-Timestamp` (unix seconds) and
+        `X-Aramo-Org-S2S-Signature`: base64 HMAC-SHA256, keyed by the calling service's own key (Org
+        Phase 3 Amendment A2-1 — one key per caller, never shared), over the newline-joined canonical
+        string `aramo-org-s2s-v2`, the caller, the upper-case method, the exact path, the normalized query and the
         timestamp, verified in constant time within ±300s. Returns the tenant's kind, lifecycle status and is_active
         exactly as stored (documents-service's tenant existence / kind checks and its tenant write
         freeze). A caller fails closed (503 ORG_SERVICE_UNAVAILABLE) on any other answer than 200 / 404.
@@ -1036,6 +1160,13 @@ paths:
           schema:
             type: string
             format: uuid
+        - name: X-Aramo-Org-S2S-Caller
+          in: header
+          required: true
+          description: The calling service. Only documents is allowed on this route; any other caller is refused (403) before the signature is checked.
+          schema:
+            type: string
+            enum: [documents]
         - name: X-Aramo-Org-S2S-Timestamp
           in: header
           required: true
@@ -1045,7 +1176,7 @@ paths:
         - name: X-Aramo-Org-S2S-Signature
           in: header
           required: true
-          description: base64(HMAC-SHA256(secret, canonical aramo-org-s2s-v1 string)).
+          description: base64(HMAC-SHA256(caller key, canonical aramo-org-s2s-v2 string)).
           schema:
             type: string
       responses:
@@ -1063,6 +1194,12 @@ paths:
                 $ref: 'common.yaml#/components/schemas/ErrorResponse'
         '401':
           description: 'Missing, malformed, stale or invalid signature (AUTH_REQUIRED).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: 'A caller that is not allowed on this route (INSUFFICIENT_PERMISSIONS, `details.reason` `caller_not_allowed`).'
           content:
             application/json:
               schema:
@@ -1087,9 +1224,10 @@ paths:
       summary: Records an organization-visible audit event — called by documents-service only (Documents Amendment A3-9).
       description: >
         Private-network service-to-service call; nginx exposes no /internal/ location. Every request
-        carries `X-Aramo-Org-S2S-Timestamp` (unix seconds) and `X-Aramo-Org-S2S-Signature`: base64
-        HMAC-SHA256, keyed by ORG_S2S_SIGNING_SECRET, over the newline-joined canonical string
-        `aramo-org-s2s-v1`, the upper-case method, the exact path, the normalized query and the
+        carries `X-Aramo-Org-S2S-Caller` (the calling service), `X-Aramo-Org-S2S-Timestamp` (unix seconds) and
+        `X-Aramo-Org-S2S-Signature`: base64 HMAC-SHA256, keyed by the calling service's own key (Org
+        Phase 3 Amendment A2-1 — one key per caller, never shared), over the newline-joined canonical
+        string `aramo-org-s2s-v2`, the caller, the upper-case method, the exact path, the normalized query and the
         timestamp, verified in constant time within ±300s. The JSON body is bound by the signed
         `body_sha256` query parameter (sha256 hex of the key-sorted canonical JSON body); a body that
         does not match is refused (401). Only an `identity.document_template.*` event of a tenant is
@@ -1103,6 +1241,13 @@ paths:
           schema:
             type: string
             pattern: '^[0-9a-f]{64}$'
+        - name: X-Aramo-Org-S2S-Caller
+          in: header
+          required: true
+          description: The calling service. Only documents is allowed on this route; any other caller is refused (403) before the signature is checked.
+          schema:
+            type: string
+            enum: [documents]
         - name: X-Aramo-Org-S2S-Timestamp
           in: header
           required: true
@@ -1112,7 +1257,7 @@ paths:
         - name: X-Aramo-Org-S2S-Signature
           in: header
           required: true
-          description: base64(HMAC-SHA256(secret, canonical aramo-org-s2s-v1 string)).
+          description: base64(HMAC-SHA256(caller key, canonical aramo-org-s2s-v2 string)).
           schema:
             type: string
       requestBody:
@@ -1136,6 +1281,12 @@ paths:
                 $ref: 'common.yaml#/components/schemas/ErrorResponse'
         '401':
           description: 'Missing, malformed, stale or invalid signature, or a body that does not match body_sha256 (AUTH_REQUIRED).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: 'A caller that is not allowed on this route (INSUFFICIENT_PERMISSIONS, `details.reason` `caller_not_allowed`).'
           content:
             application/json:
               schema:

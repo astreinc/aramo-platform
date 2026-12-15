@@ -1,7 +1,7 @@
-// FIELD-PARITY-2 A-3 (G-4) — the Send flow's upload options (sign-web's two choices) and a sync
-// that keeps the fields the server made: after an opted-in upload the server's fields are the
-// base, local edits apply on top, and a replace-all fields PUT never removes a server-made field
-// the user did not delete (an offline edit and a re-sync included).
+// Org Phase 3 Amendment A2-5 (D-3 (a)) — text tags and fillable-PDF import are template authoring
+// only: the Send flow's upload sends the file and nothing else (the server refuses either option
+// flag, 400 upload_option_templates_only). A draft saved by an earlier version with the old flags
+// on a pending upload still uploads without them. PDF-ATTACH-1 notices below.
 import { createDraftStore } from '../../../state/draftStore';
 import { createEncryptedStore } from '../../../state/encryptedStore';
 import { memoryFiles, memoryKv, nodeAesGcm, type RecordedRequest } from '../../../testing/fakes';
@@ -37,105 +37,47 @@ function setup(serverOpts: Parameters<typeof fakeSenderServer>[0] = {}) {
 }
 
 const writes = (calls: readonly RecordedRequest[]) => calls.filter((r) => r.method !== 'GET');
-const path = (r: RecordedRequest) => `${r.method} ${(r.url.split('/envelopes')[1] ?? '').replace(/^\/[^/]+/, '')}`;
-const lastFieldsPut = (calls: readonly RecordedRequest[]) =>
-  (writes(calls).filter((r) => r.url.endsWith('/fields')).at(-1)?.body?.['fields'] ?? []) as Record<string, unknown>[];
-
-async function preparedWithImport(c: SendFlowController) {
-  await c.open();
-  c.setUploadOptions({ importFields: true, applyTextTags: false });
-  await c.addDocument({ title: 'Lease', filename: 'Lease.pdf', bytes: PDF });
-  c.setStep('recipients');
-  expect(c.addRecipient({ name: 'Dana Lee', email: 'dana@example.com' })).toBe('added');
-  const p = c.snapshot.draft!.payload;
-  c.setFields([
-    { key: 'mine', docKey: p.documents[0]!.key, page: 0, recipientKey: p.recipients[0]!.key, type: 'INITIALS', x: 400, y: 700, width: 60, height: 30, required: true },
-  ]);
-  await c.flush();
-}
-
-describe('upload options (FIELD-PARITY-2 A-3)', () => {
-  it('a chosen option goes with the upload; an unchosen one is never sent', async () => {
+describe('A2-5 — an upload sends the file only', () => {
+  it('no option flag is ever sent', async () => {
     const t = setup();
     await t.c.open();
     // Offline, so both wait for upload (online, a PDF is uploaded as it is added; UAT DOC-06).
     t.setOnline(false);
     await t.c.addDocument({ title: 'Plain', filename: 'Plain.pdf', bytes: PDF });
-    t.c.setUploadOptions({ importFields: false, applyTextTags: true });
     await t.c.addDocument({ title: 'Tagged', filename: 'Tagged.pdf', bytes: PDF });
     t.setOnline(true);
-    const docs = t.c.snapshot.draft!.payload.documents;
-    // A pending document follows the options until it is uploaded.
-    expect(docs.map((d) => d.pendingUpload && { i: d.pendingUpload.importFields, t: d.pendingUpload.applyTextTags })).toEqual([
-      { i: undefined, t: true },
-      { i: undefined, t: true },
-    ]);
+    expect(t.c.snapshot.draft!.payload.documents.map((d) => d.pendingUpload && Object.keys(d.pendingUpload))).toEqual([['idempotencyKey'], ['idempotencyKey']]);
     t.c.setStep('recipients');
     t.c.addRecipient({ name: 'Dana Lee', email: 'dana@example.com' });
     expect(await t.c.sync()).toBe(true);
     const uploads = writes(t.server.calls).filter((r) => r.url.endsWith('/documents'));
-    expect(uploads.map((u) => [u.body?.['import_fields'], u.body?.['apply_text_tags']])).toEqual([
-      [undefined, true],
-      [undefined, true],
-    ]);
+    expect(uploads).toHaveLength(2);
+    for (const u of uploads) expect(Object.keys(u.body ?? {}).sort()).toEqual(['content_base64', 'filename', 'title']);
   });
 
-  it('recipients go before an opted-in upload; the server-made fields join the draft and the PUT', async () => {
-    const t = setup();
-    await preparedWithImport(t.c);
-    expect(await t.c.sync()).toBe(true);
-    // Adding the document online created the envelope (UAT DOC-06); its opted-in upload waited
-    // for a signing recipient, so the recipients still go before it.
-    expect(writes(t.server.calls).map(path)).toEqual(['POST ', 'PATCH ', 'PUT /recipients', 'POST /documents', 'PUT /fields']);
-    // The local field and both server-made fields, with their settings.
-    const put = lastFieldsPut(t.server.calls);
-    expect(put.map((f) => f['field_type'])).toEqual(['INITIALS', 'TEXT', 'SIGNATURE']);
-    expect(put[1]).toMatchObject({ label: 'Full name', tooltip: 'As on your ID', x: 100, y: 500 });
-    const p = t.c.snapshot.draft!.payload;
-    expect(p.fields.map((f) => f.type)).toEqual(['INITIALS', 'TEXT', 'SIGNATURE']);
-    expect(t.server.envelope!.fields).toHaveLength(3);
-    // The import summary, in the shared words.
-    expect(t.c.snapshot.notice).toMatch(/^Lease: 2 fields added · 1 warning · active content removed\nA hidden form field was skipped\.$/);
-  });
-
-  it('a server-made field survives an offline edit and a re-sync; one the user deleted is gone', async () => {
-    const t = setup();
-    await preparedWithImport(t.c);
-    expect(await t.c.sync()).toBe(true);
-    // Offline: move the user's own field (the draft is saved on the device).
-    t.setOnline(false);
-    const p = t.c.snapshot.draft!.payload;
-    t.c.setFields(p.fields.map((f) => (f.key === 'mine' ? { ...f, x: f.x + 20 } : f)));
-    await t.c.flush();
-    expect(await t.c.sync()).toBe(false);
-    // Back online: the replace-all PUT keeps both server-made fields.
-    t.setOnline(true);
-    expect(await t.c.sync()).toBe(true);
-    let put = lastFieldsPut(t.server.calls);
-    expect(put.map((f) => f['field_type'])).toEqual(['INITIALS', 'TEXT', 'SIGNATURE']);
-    expect(put[0]).toMatchObject({ x: 420 });
-    expect(put[1]).toMatchObject({ label: 'Full name', tooltip: 'As on your ID' });
-    // The user deletes the imported text field: only that one goes.
-    const q = t.c.snapshot.draft!.payload;
-    t.c.setFields(q.fields.filter((f) => f.type !== 'TEXT'));
-    expect(await t.c.sync()).toBe(true);
-    put = lastFieldsPut(t.server.calls);
-    expect(put.map((f) => f['field_type'])).toEqual(['INITIALS', 'SIGNATURE']);
-  });
-
-  it('with no signing recipient yet an opted-in upload waits (and so do the fields)', async () => {
+  it('a pending upload saved by an earlier version with the old flags uploads without them', async () => {
     const t = setup();
     await t.c.open();
-    t.c.setUploadOptions({ importFields: true, applyTextTags: false });
+    t.setOnline(false);
     await t.c.addDocument({ title: 'Lease', filename: 'Lease.pdf', bytes: PDF });
-    expect(await t.c.sync()).toBe(true);
-    expect(writes(t.server.calls).map(path)).toEqual(['POST ', 'PATCH ']);
-    expect(t.c.snapshot.draft!.payload.documents[0]!.pendingUpload).not.toBeNull();
+    const d = t.c.snapshot.draft!;
+    const legacy = {
+      ...d,
+      payload: {
+        ...d.payload,
+        uploadOptions: { importFields: true, applyTextTags: true },
+        documents: d.payload.documents.map((x) => ({ ...x, pendingUpload: { ...x.pendingUpload!, importFields: true, applyTextTags: true } })),
+      },
+    } as typeof d;
+    (t.c as unknown as { set: (s: { draft: typeof d }) => void }).set({ draft: legacy });
+    t.setOnline(true);
     t.c.setStep('recipients');
     t.c.addRecipient({ name: 'Dana Lee', email: 'dana@example.com' });
     expect(await t.c.sync()).toBe(true);
-    expect(writes(t.server.calls).map(path).slice(2)).toEqual(['PUT /recipients', 'POST /documents', 'PUT /fields']);
-    expect(t.c.snapshot.draft!.payload.fields.map((f) => f.type)).toEqual(['TEXT', 'SIGNATURE']);
+    const uploads = writes(t.server.calls).filter((r) => r.url.endsWith('/documents'));
+    expect(uploads).toHaveLength(1);
+    expect(uploads[0]!.body).not.toHaveProperty('import_fields');
+    expect(uploads[0]!.body).not.toHaveProperty('apply_text_tags');
   });
 });
 

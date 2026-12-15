@@ -24,7 +24,7 @@ import { personalWorkspaceLabel } from './sender-context.service.js';
 // Sign fills its own templates. The template comes from documents-service's ONE approved-template
 // contract (DocumentTemplatesHttpAdapter.approved, aramo-sign-s2s-v1); the organization details from
 // org-service's organization-branding contract (ORG_BRANDING_READER → OrgBrandingHttpClient,
-// aramo-org-s2s-v1); the fill-in is the shared @aramo/template-fill code documents-service ran before
+// aramo-org-s2s-v2); the fill-in is the shared @aramo/template-fill code documents-service ran before
 // (TemplateFill: bindProvided, the sample preview, fixed-form stamping), rendered with the
 // PdfLibDocumentRenderingAdapter sign-service already binds. No Sign value leaves Sign (D-3), and
 // nothing is written here: SenderTemplatesService stores the "Use" PDF as an OWNED

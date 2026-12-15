@@ -1,17 +1,15 @@
-import { Inject, Injectable } from '@nestjs/common';
 import type {
   OrgMicrosoftConnectionStatusV1,
   OrgMicrosoftConnectionV1,
-  OrgMicrosoftReaderV1,
   OrgSharePointSiteV1,
 } from '@aramo/org-connections';
 
-import { OrgIntegrationPrismaService } from './prisma/org-integration-prisma.service.js';
-
-// Aramo-Org-Microsoft-SharePoint-Phase-3-Directive-v1_0-LOCKED R-4 — the in-process implementation
-// of the versioned read port OrgMicrosoftReaderV1. READ-ONLY: one findUnique, nothing written.
-// sign-service binds it over its SELECT-only grant on org_integration; org-service uses the same
-// mapping for its status route, so both see the same v1 shape (frozen by the shape-pinning test).
+// Aramo-Org-Microsoft-SharePoint-Phase-3-Directive-v1_0-LOCKED R-4 — the mapping of a stored
+// org_integration connection to the versioned OrgMicrosoftConnectionV1 shape (frozen by the
+// shape-pinning test). org-service is its only user: its status route and — Amendment A2-2 (LOCKED) —
+// the signed GET /internal/org/microsoft/connection route Sign reads. The in-process reader Sign bound
+// (OrgMicrosoftReaderV1Impl, OrgMicrosoftReaderModule) was deleted by A2-2: no service other than
+// org-service reads org_integration.
 
 /** The row shape the reader needs (a structural subset of the generated client's types). */
 export interface OrgMicrosoftConnectionRow {
@@ -26,16 +24,6 @@ export interface OrgMicrosoftConnectionRow {
     granted_at: Date;
     revoked_at: Date | null;
   }>;
-}
-
-/** The query surface the reader uses — the generated client satisfies it; tests pass a fake. */
-export interface OrgMicrosoftReadClient {
-  microsoftConnection: {
-    findUnique(args: {
-      where: { tenant_id: string };
-      select: Record<string, unknown>;
-    }): Promise<OrgMicrosoftConnectionRow | null>;
-  };
 }
 
 const STATUSES: readonly OrgMicrosoftConnectionStatusV1[] = ['PENDING', 'CONNECTED', 'REVOKED'];
@@ -71,20 +59,4 @@ export function toOrgMicrosoftConnectionV1(row: OrgMicrosoftConnectionRow): OrgM
     ats_enabled: row.ats_enabled,
     sites,
   };
-}
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-@Injectable()
-export class OrgMicrosoftReaderV1Impl implements OrgMicrosoftReaderV1 {
-  constructor(@Inject(OrgIntegrationPrismaService) private readonly prisma: OrgMicrosoftReadClient) {}
-
-  async connection(tenant_id: string): Promise<OrgMicrosoftConnectionV1 | null> {
-    if (typeof tenant_id !== 'string' || !UUID.test(tenant_id)) return null;
-    const row = await this.prisma.microsoftConnection.findUnique({
-      where: { tenant_id },
-      select: ORG_MICROSOFT_CONNECTION_SELECT,
-    });
-    return row === null ? null : toOrgMicrosoftConnectionV1(row);
-  }
 }

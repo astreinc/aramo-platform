@@ -84,6 +84,6 @@ describe('A1-4 — ats-service reads no template data and no tenant branding dir
   it('the RTR path reads through the two contracts', () => {
     const module = readFileSync(join(ATS_SRC, 'rtr/rtr.module.ts'), 'utf8');
     expect(module).toMatch(/new DocumentsTemplateHttpClient\(\)/);
-    expect(module).toMatch(/new OrgBrandingHttpClient\(\)/);
+    expect(module).toMatch(/new OrgBrandingHttpClient\('ats'\)/);
   });
 });

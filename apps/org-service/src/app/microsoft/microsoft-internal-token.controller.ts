@@ -7,7 +7,7 @@ import { OrgS2sRequestGuard } from './org-service-request.guard.js';
 
 // Aramo-Org-Microsoft-SharePoint-Phase-3-Directive-v1_0-LOCKED R-4 — the token endpoint for products
 // (Sign): POST /internal/org/microsoft/token?body_sha256=<hex> (literal = ORG_MICROSOFT_TOKEN_PATH),
-// private network only, never proxied by nginx. Authenticated by `aramo-org-s2s-v1`
+// private network only, never proxied by nginx. Authenticated by `aramo-org-s2s-v2`
 // (OrgS2sRequestGuard); the JSON body { tenant_id, product: 'sign' } is bound by the signed
 // body_sha256 (the aramo-sign-s2s-v1 studio precedent), so a captured request cannot be replayed
 // with another tenant and the whole request is stale after ±300 s. Answers an app-only Graph token

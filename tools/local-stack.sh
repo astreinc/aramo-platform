@@ -77,6 +77,13 @@ load_env() {
   export INTELLIGENCE_DB_PASSWORD="${INTELLIGENCE_DB_PASSWORD:-aramo-intelligence-local-dev}"
   export INTELLIGENCE_DATABASE_URL="${INTELLIGENCE_DATABASE_URL:-postgresql://${INTELLIGENCE_DB_USER}:${INTELLIGENCE_DB_PASSWORD}@localhost:5432/aramo_intelligence}"
   export INTELLIGENCE_SERVICE_URL="${INTELLIGENCE_SERVICE_URL:-http://localhost:3004}"
+  # Org Phase 3 Amendment A2-1 — per-caller organization service keys (aramo-org-s2s-v2): ats-service,
+  # sign-service, documents-service and org-service refuse to start without theirs. Fixed LOCAL-ONLY
+  # defaults (one distinct value each) unless .env sets them — never production values.
+  export ORG_S2S_KEY_SIGN="${ORG_S2S_KEY_SIGN:-local-dev-org-s2s-key-sign}"
+  export ORG_S2S_KEY_ATS="${ORG_S2S_KEY_ATS:-local-dev-org-s2s-key-ats}"
+  export ORG_S2S_KEY_DOCUMENTS="${ORG_S2S_KEY_DOCUMENTS:-local-dev-org-s2s-key-documents}"
+  export ORG_TO_ATS_S2S_KEY="${ORG_TO_ATS_S2S_KEY:-local-dev-org-to-ats-s2s-key}"
 }
 
 compose() { docker compose "$@"; }

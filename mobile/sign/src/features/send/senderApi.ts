@@ -52,10 +52,6 @@ export interface UploadInput {
   readonly filename: string;
   readonly contentBase64: string;
   readonly idempotencyKey: string;
-  /** FIELD-PARITY-2 A-3 — import the PDF's form fields (sent only when true). */
-  readonly importFields?: boolean;
-  /** FIELD-PARITY-2 A-3 — turn {{…}} text tags into fields (sent only when true). */
-  readonly applyTextTags?: boolean;
 }
 
 /** Where a cloud import comes from: a connected provider, or (Org Microsoft SharePoint Phase 3 R-7)
@@ -67,19 +63,10 @@ export type CloudImportInput = CloudImportSource & {
   readonly idempotencyKey: string;
 };
 
-/** FIELD-PARITY-1 P2-5 / P2-6 — what an opted-in upload created and why anything was skipped. */
-export interface FieldImportResult {
-  readonly fields: readonly unknown[];
-  readonly warnings: readonly { readonly code: string; readonly message: string }[];
-  readonly stripped: readonly string[];
-}
-
 export interface UploadedDocument {
   readonly id: string;
   readonly title: string;
   readonly pages: PageSize[];
-  /** Present only on an upload sent with an option (FIELD-PARITY-2 A-3). */
-  readonly fieldImport?: FieldImportResult;
   /** PDF-ATTACH-1 ATT-6 — present only when attached files were removed from the PDF. */
   readonly attachmentsRemoved?: number;
 }
@@ -203,7 +190,6 @@ type UploadResponse =
 
 /** The upload's answer (a device upload and a cloud import answer the same). */
 function uploadedOf(out: UploadResponse): UploadedDocument {
-  const fi = out.field_import;
   return {
     id: out.id,
     title: out.title,
@@ -211,15 +197,6 @@ function uploadedOf(out: UploadResponse): UploadedDocument {
       .map((p) => ({ width: p.width ?? 0, height: p.height ?? 0 }))
       .filter((p) => p.width > 0 && p.height > 0),
     ...(out.attachments_removed !== undefined && out.attachments_removed > 0 ? { attachmentsRemoved: out.attachments_removed } : {}),
-    ...(fi
-      ? {
-          fieldImport: {
-            fields: fi.fields,
-            warnings: fi.warnings.map((w) => ({ code: w.code, message: w.message })),
-            stripped: fi.stripped,
-          },
-        }
-      : {}),
   };
 }
 
@@ -252,9 +229,6 @@ export function createSenderApi(workspace: WorkspaceClient): SenderApi {
           title: input.title,
           filename: input.filename,
           content_base64: input.contentBase64,
-          // FIELD-PARITY-2 A-3 — a flag goes only when chosen (an unchosen one leaves the upload unchanged).
-          ...(input.importFields ? { import_fields: true } : {}),
-          ...(input.applyTextTags ? { apply_text_tags: true } : {}),
         },
         ifMatch,
         idempotencyKey: input.idempotencyKey,

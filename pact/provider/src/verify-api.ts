@@ -49,9 +49,10 @@ import { MICROSOFT_CALENDAR_PORT, MICROSOFT_GRAPH_PORT, DelegatedAuthorizationSe
 // different hash. Single source of truth keeps the hash semantics
 // aligned between seed + lookup.
 import { hashCanonicalizedBody, resolveAtsDocumentsMigrations } from '@aramo/common';
-// Phase-3 M-4 / M-8 — the org-service → ats-service S2S read (aramo-org-s2s-v1).
+// Phase-3 M-4 / M-8 — the org-service → ats-service S2S read (aramo-org-s2s-v2).
 import {
-  ORG_S2S_SECRET_ENV,
+  ORG_S2S_CALLER_HEADER,
+  ORG_S2S_KEY_ENV,
   ORG_S2S_SIGNATURE_HEADER,
   ORG_S2S_TIMESTAMP_HEADER,
   signOrgServiceRequest,
@@ -1374,9 +1375,10 @@ const INTELLIGENCE_WEBHOOK_PACT = resolve(ROOT, 'pact/pacts/intelligence-webhook
 // pact/consumers/org-ats-settings). The ats-web organization-route interactions verify against
 // org-service instead (ats-web-aramo-org-service.json, pact/provider/src/verify-org.ts).
 const ORG_ATS_SETTINGS_PACT = resolve(ROOT, 'pact/pacts/org-service-aramo-core.json');
-// TEST-ONLY aramo-org-s2s-v1 key — matches the consumer's signing secret; set as
-// ORG_S2S_SIGNING_SECRET below and used by the requestFilter re-sign.
+// TEST-ONLY aramo-org-s2s-v2 org → ATS key (Phase 3 Amendment A2-1: caller `org`); set as
+// ORG_TO_ATS_S2S_KEY below and used by the requestFilter re-sign.
 const PACT_ORG_S2S_SECRET = 'pact-test-org-s2s-secret';
+const ORG_TO_ATS_KEY_ENV = ORG_S2S_KEY_ENV.org;
 // Documents Amendment A3-5 / A3-8 — platform-admin → ats-service ATS privacy read API (consumer
 // platform-admin, pact/consumers/platform-admin-ats-privacy): the tenant's ATS document legal holds.
 const PLATFORM_ADMIN_ATS_PRIVACY_PACT = resolve(ROOT, 'pact/pacts/platform-admin-aramo-core.json');
@@ -4100,7 +4102,7 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
         AUTH_AUDIENCE: process.env['AUTH_AUDIENCE'],
         AUTH_PUBLIC_KEY: process.env['AUTH_PUBLIC_KEY'],
         MAILER_PROVIDER: process.env['MAILER_PROVIDER'],
-        [ORG_S2S_SECRET_ENV]: process.env[ORG_S2S_SECRET_ENV],
+        [ORG_TO_ATS_KEY_ENV]: process.env[ORG_TO_ATS_KEY_ENV],
         [ATS_PRIVACY_S2S_SECRET_ENV]: process.env[ATS_PRIVACY_S2S_SECRET_ENV],
       };
       process.env['DATABASE_URL'] = url;
@@ -4121,9 +4123,9 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
       // never weakened for Pact. TEST-ONLY secret; matches the value the
       // consumer/requestFilter sign with.
       process.env['SIGN_EVENTS_SUBSCRIPTION_SECRET'] = PACT_SIGN_SUBSCRIPTION_SECRET;
-      // Phase-3 M-4 — the org-service S2S read (OrgServiceRequestGuard, aramo-org-s2s-v1).
-      // The requestFilter re-signs each replayed request with this TEST-ONLY secret.
-      process.env[ORG_S2S_SECRET_ENV] = PACT_ORG_S2S_SECRET;
+      // Phase-3 M-4 — the org-service S2S read (OrgServiceRequestGuard, aramo-org-s2s-v2, caller org).
+      // The requestFilter re-signs each replayed request with this TEST-ONLY key.
+      process.env[ORG_TO_ATS_KEY_ENV] = PACT_ORG_S2S_SECRET;
       // Documents Amendment A3-5 — the platform-admin ATS privacy read (AtsPrivacyRequestGuard,
       // aramo-ats-privacy-s2s-v1). The requestFilter re-signs each replayed request with this TEST-ONLY secret.
       process.env[ATS_PRIVACY_S2S_SECRET_ENV] = PACT_ATS_PRIVACY_S2S_SECRET;
@@ -9331,13 +9333,15 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
         req.headers['authorization'] = `Bearer ${platformJwt}`;
       }
       // Phase-3 M-4 / M-8 — re-sign the org-service financials-audit read
-      // (aramo-org-s2s-v1) the same way: a FRESH timestamp over the replayed
-      // method + path + query with the test ORG_S2S_SIGNING_SECRET, verified by
-      // the STRICT, unchanged production OrgServiceRequestGuard.
-      if (req.headers[ORG_S2S_SIGNATURE_HEADER] !== undefined) {
+      // (aramo-org-s2s-v2) the same way: a FRESH timestamp over the replayed
+      // caller + method + path + query with the test ORG_TO_ATS_S2S_KEY, verified by
+      // the STRICT, unchanged production OrgServiceRequestGuard. The recorded caller
+      // header (pinned `org` by the consumer) is kept: only `org` re-signs here.
+      if (req.headers[ORG_S2S_SIGNATURE_HEADER] !== undefined && req.headers[ORG_S2S_CALLER_HEADER] === 'org') {
         const resigned = signOrgServiceRequest({
           method: req.method,
           url: `http://pact-provider${req.url}`,
+          caller: 'org',
           secret: PACT_ORG_S2S_SECRET,
           nowSec: Math.floor(Date.now() / 1000),
         });

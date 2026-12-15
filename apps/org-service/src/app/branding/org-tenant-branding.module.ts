@@ -10,7 +10,7 @@ import { OrgTenantBrandingController } from './org-tenant-branding.controller.js
 import { OrgTenantBrandingService } from './org-tenant-branding.service.js';
 
 // Aramo-Documents-Service-Amendment-A1-Template-And-Org-Contracts-v1_0-LOCKED A1-3 — the private
-// organization-branding contract (one route, aramo-org-s2s-v1). Documents Amendment A3 (LOCKED) A3-9 / D-8 —
+// organization-branding contract (one route, aramo-org-s2s-v2). Documents Amendment A3 (LOCKED) A3-9 / D-8 —
 // plus the user display name, tenant status and organization audit-event operations of the same family.
 @Module({
   imports: [CommonModule, IdentityCoreModule],

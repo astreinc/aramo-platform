@@ -176,7 +176,7 @@ export class SenderContextService {
     private readonly tenants: TenantRepository,
     private readonly identity: IdentityRepository,
     // Documents Amendment A3 (LOCKED) A3-9 / D-8 — the Personal workspace label's name comes from
-    // org-service's user display-name operation (aramo-org-s2s-v1, fail closed).
+    // org-service's user display-name operation (aramo-org-s2s-v2, fail closed).
     @Inject(ORG_USER_DISPLAY_NAME_READER) private readonly users: OrgUserDisplayNameReader,
     // DOC-TEMPLATE-LIB-1 T-5 — optional so existing compositions/tests keep working; absent
     // ⇒ the production registry (sign.templates NOT_AVAILABLE until activation).

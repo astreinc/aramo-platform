@@ -4,6 +4,7 @@ import { PactV4, MatchersV3 } from '@pact-foundation/pact';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   ATS_AUDIT_FINANCIALS_PATH,
+  ORG_S2S_CALLER_HEADER,
   ORG_S2S_SIGNATURE_HEADER,
   ORG_S2S_TIMESTAMP_HEADER,
   isAtsAuditFinancialsResponseV1,
@@ -23,7 +24,7 @@ const { regex } = MatchersV3;
 //                          OrgServiceRequestGuard).
 //
 // Mirrors the EXACT request the client issues: GET with a tenant_id query and an accept header,
-// signed with aramo-org-s2s-v1 (timestamp + signature headers, keyed by ORG_S2S_SIGNING_SECRET).
+// signed with aramo-org-s2s-v2 (timestamp + signature headers, caller org, keyed by ORG_TO_ATS_S2S_KEY — Phase 3 Amendment A2-1).
 // The signature is dynamic, so the contract pins the header FORMAT; the provider re-signs the
 // replayed request with its test secret (verify-api.ts requestFilter) against the STRICT
 // production guard (sign-source-consumer ES-2 precedent).
@@ -35,12 +36,13 @@ const SIG_FORMAT = '^[A-Za-z0-9+/]{43}=$';
 const TENANT_ID = '11111111-1111-7111-8111-111111111111';
 
 function signedHeaders(url: string): Record<string, string> {
-  return signOrgServiceRequest({ method: 'GET', url, secret: SECRET, nowSec: Math.floor(Date.now() / 1000) });
+  return signOrgServiceRequest({ method: 'GET', url, caller: 'org', secret: SECRET, nowSec: Math.floor(Date.now() / 1000) });
 }
 
 function headerMatchers(url: string) {
   const h = signedHeaders(url);
   return {
+    [ORG_S2S_CALLER_HEADER]: 'org',
     [ORG_S2S_TIMESTAMP_HEADER]: regex(TS_FORMAT, h[ORG_S2S_TIMESTAMP_HEADER] ?? ''),
     [ORG_S2S_SIGNATURE_HEADER]: regex(SIG_FORMAT, h[ORG_S2S_SIGNATURE_HEADER] ?? ''),
     accept: 'application/json',

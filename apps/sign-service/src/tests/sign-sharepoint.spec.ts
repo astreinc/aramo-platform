@@ -9,6 +9,7 @@ import { CLOUD_PROVIDER_FEATURE_KEYS, SHAREPOINT_FEATURE_KEY } from '@aramo/sign
 import { FEATURE_AVAILABILITY } from '@aramo/subscription';
 import { describe, expect, it, vi } from 'vitest';
 
+import { OrgMicrosoftConnectionClient } from '../app/sharepoint/org-microsoft-connection.client.js';
 import { OrgMicrosoftTokenClient, OrgMicrosoftTokenError } from '../app/sharepoint/org-microsoft-token.client.js';
 import { SHAREPOINT_LEASE_MS, SignSharePointFilingWorker } from '../app/sharepoint/sharepoint-filing.worker.js';
 import { SignSharePointService } from '../app/sharepoint/sharepoint.service.js';
@@ -27,7 +28,7 @@ const NOW = new Date('2026-12-14T12:00:00.000Z');
 const COMPLETED = new Date('2026-12-02T09:00:00.000Z');
 const G = 'https://graph.microsoft.com/v1.0';
 const S2S = 'org-s2s-test-secret';
-const ENV: NodeJS.ProcessEnv = { ORG_S2S_SIGNING_SECRET: S2S, SIGN_CLOUD_PREVIEW_USERS: ADMIN };
+const ENV: NodeJS.ProcessEnv = { ORG_S2S_KEY_SIGN: S2S, SIGN_CLOUD_PREVIEW_USERS: ADMIN };
 
 const ADMIN_AUTH = { sub: ADMIN, tenant_id: TENANT, scopes: ['sign:envelope:read', 'sign:envelope:create', 'sign:settings:manage'], consumer_type: 'sign' } as unknown as AuthContextType;
 const MEMBER_AUTH = { sub: MEMBER, tenant_id: TENANT, scopes: ['sign:envelope:read', 'sign:envelope:create'], consumer_type: 'sign' } as unknown as AuthContextType;
@@ -183,7 +184,7 @@ describe('plan key sign.cloud_sharepoint (R-8)', () => {
   });
 
   it('is enforced on the setting, the picker and filing', async () => {
-    const b = build({ env: { ORG_S2S_SIGNING_SECRET: S2S } });
+    const b = build({ env: { ORG_S2S_KEY_SIGN: S2S } });
     const put = await refusalOf(b.svc.putFiling(ADMIN_AUTH, { site_id: SITE_A.site_id, drive_id: 'drive-1' }, 'r'));
     expect(put.code).toBe('ESIGN_FEATURE_NOT_AVAILABLE');
     expect((put.context.details as { feature_key?: string }).feature_key).toBe('sign.cloud_sharepoint');
@@ -461,10 +462,10 @@ describe('Filed in SharePoint (agreement page)', () => {
   });
 });
 
-describe('org-service token client (R-4, aramo-org-s2s-v1)', () => {
+describe('org-service token client (R-4, aramo-org-s2s-v2 caller sign)', () => {
   it('signs POST /internal/org/microsoft/token, binds the body by body_sha256, and caches until a minute before expiry', async () => {
     const f = fetchOf((url) => (url.includes('/internal/org/microsoft/token') ? json({ access_token: 'T1', expires_at: '2026-12-14T13:00:00.000Z' }) : undefined));
-    const c = new OrgMicrosoftTokenClient(f, { ORG_S2S_SIGNING_SECRET: S2S, ORG_SERVICE_URL: 'http://org.internal:3005/' });
+    const c = new OrgMicrosoftTokenClient(f, { ORG_S2S_KEY_SIGN: S2S, ORG_SERVICE_URL: 'http://org.internal:3005/' });
     expect(await c.token(TENANT, NOW)).toBe('T1');
     expect(await c.token(TENANT, new Date('2026-12-14T12:58:00.000Z'))).toBe('T1');
     expect(f.calls).toHaveLength(1);
@@ -481,12 +482,14 @@ describe('org-service token client (R-4, aramo-org-s2s-v1)', () => {
       method: 'POST',
       path: u.pathname,
       rawQuery: u.search,
+      callerHeader: h.get('x-aramo-org-s2s-caller') ?? undefined,
       timestampHeader: h.get('x-aramo-org-s2s-timestamp') ?? undefined,
       signatureHeader: h.get('x-aramo-org-s2s-signature') ?? undefined,
-      secret: S2S,
+      allowedCallers: ['sign'],
+      keyFor: () => S2S,
       nowSec: Math.floor(NOW.getTime() / 1000),
     });
-    expect(verdict).toEqual({ ok: true });
+    expect(verdict).toEqual({ ok: true, caller: 'sign' });
     // Past the cache (less than a minute left): asks again.
     await c.token(TENANT, new Date('2026-12-14T12:59:30.000Z'));
     expect(f.calls).toHaveLength(2);
@@ -494,7 +497,7 @@ describe('org-service token client (R-4, aramo-org-s2s-v1)', () => {
 
   it('defaults to http://org-service:3005; no secret sends nothing (fail closed)', async () => {
     const f = fetchOf(TOKEN_ROUTE);
-    await new OrgMicrosoftTokenClient(f, { ORG_S2S_SIGNING_SECRET: S2S }).token(TENANT, NOW);
+    await new OrgMicrosoftTokenClient(f, { ORG_S2S_KEY_SIGN: S2S }).token(TENANT, NOW);
     expect(f.calls[0]?.url.startsWith('http://org-service:3005/internal/org/microsoft/token?body_sha256=')).toBe(true);
     const none = fetchOf();
     await expect(new OrgMicrosoftTokenClient(none, {}).token(TENANT, NOW)).rejects.toMatchObject({ reason: 'unavailable' });
@@ -502,7 +505,7 @@ describe('org-service token client (R-4, aramo-org-s2s-v1)', () => {
   });
 
   it('maps the contract refusals and failures', async () => {
-    const answer = (status: number, body: unknown) => new OrgMicrosoftTokenClient(fetchOf(() => json(body, status)), { ORG_S2S_SIGNING_SECRET: S2S });
+    const answer = (status: number, body: unknown) => new OrgMicrosoftTokenClient(fetchOf(() => json(body, status)), { ORG_S2S_KEY_SIGN: S2S });
     await expect(answer(409, { error: { details: { reason: 'not_connected' } } }).token(TENANT, NOW)).rejects.toMatchObject({ reason: 'not_connected' });
     await expect(answer(409, { error: { details: { reason: 'product_not_enabled' } } }).token(TENANT, NOW)).rejects.toMatchObject({ reason: 'product_not_enabled' });
     await expect(answer(503, { error: { details: { reason: 'not_available' } } }).token(TENANT, NOW)).rejects.toMatchObject({ reason: 'not_available' });
@@ -514,10 +517,83 @@ describe('org-service token client (R-4, aramo-org-s2s-v1)', () => {
 
   it('invalidate() forgets the cached token', async () => {
     const f = fetchOf(TOKEN_ROUTE);
-    const c = new OrgMicrosoftTokenClient(f, { ORG_S2S_SIGNING_SECRET: S2S });
+    const c = new OrgMicrosoftTokenClient(f, { ORG_S2S_KEY_SIGN: S2S });
     await c.token(TENANT, NOW);
     c.invalidate(TENANT);
     await c.token(TENANT, NOW);
     expect(f.calls).toHaveLength(2);
+  });
+});
+
+// Phase 3 Amendment A2-2 (LOCKED) — the connection is read from org-service's signed route (caller sign),
+// never from org_integration; 404 not_connected ⇒ null, anything else fails closed; nothing cached.
+describe('org-service connection client (A2-2, aramo-org-s2s-v2 caller sign)', () => {
+  const CONN_ROUTE = (body: unknown, status = 200): Route => (url) => (url.includes('/internal/org/microsoft/connection') ? json(body, status) : undefined);
+
+  it('signs GET /internal/org/microsoft/connection for the tenant and returns the v1 connection', async () => {
+    const f = fetchOf(CONN_ROUTE(connection()));
+    const c = new OrgMicrosoftConnectionClient(f, { ORG_S2S_KEY_SIGN: S2S, ORG_SERVICE_URL: 'http://org.internal:3005/' });
+    expect(await c.connection(TENANT, NOW)).toEqual(connection());
+    const call = f.calls[0];
+    const u = new URL(call?.url ?? '');
+    expect(`${u.origin}${u.pathname}`).toBe('http://org.internal:3005/internal/org/microsoft/connection');
+    expect(u.searchParams.get('tenant_id')).toBe(TENANT);
+    expect(call?.method).toBe('GET');
+    const h = new Headers(call?.init?.headers);
+    expect(h.get('x-aramo-org-s2s-caller')).toBe('sign');
+    const verdict = verifyOrgServiceRequest({
+      method: 'GET',
+      path: u.pathname,
+      rawQuery: u.search,
+      callerHeader: h.get('x-aramo-org-s2s-caller') ?? undefined,
+      timestampHeader: h.get('x-aramo-org-s2s-timestamp') ?? undefined,
+      signatureHeader: h.get('x-aramo-org-s2s-signature') ?? undefined,
+      allowedCallers: ['sign'],
+      keyFor: () => S2S,
+      nowSec: Math.floor(NOW.getTime() / 1000),
+    });
+    expect(verdict).toEqual({ ok: true, caller: 'sign' });
+  });
+
+  it('every read is live (no cache): two reads, two requests', async () => {
+    const f = fetchOf(CONN_ROUTE(connection()));
+    const c = new OrgMicrosoftConnectionClient(f, { ORG_S2S_KEY_SIGN: S2S });
+    await c.connection(TENANT, NOW);
+    await c.connection(TENANT, NOW);
+    expect(f.calls).toHaveLength(2);
+    expect(f.calls[0]?.url.startsWith('http://org-service:3005/internal/org/microsoft/connection?tenant_id=')).toBe(true);
+  });
+
+  it('404 not_connected ⇒ null (what the in-process port answered)', async () => {
+    const f = fetchOf(CONN_ROUTE({ error: { code: 'NOT_FOUND', details: { reason: 'not_connected' } } }, 404));
+    expect(await new OrgMicrosoftConnectionClient(f, { ORG_S2S_KEY_SIGN: S2S }).connection(TENANT, NOW)).toBeNull();
+  });
+
+  it('fails closed (503 ORG_SERVICE_UNAVAILABLE): no key (nothing sent), unreachable, refused, another 404, malformed', async () => {
+    const none = fetchOf();
+    await expect(new OrgMicrosoftConnectionClient(none, { ORG_S2S_SIGNING_SECRET: S2S }).connection(TENANT, NOW)).rejects.toMatchObject({
+      code: 'ORG_SERVICE_UNAVAILABLE',
+      statusCode: 503,
+      context: { details: { reason: 'not_configured' } },
+    });
+    expect(none.calls).toHaveLength(0);
+    const down = fetchOf(() => {
+      throw new Error('ECONNREFUSED');
+    });
+    await expect(new OrgMicrosoftConnectionClient(down, { ORG_S2S_KEY_SIGN: S2S }).connection(TENANT, NOW)).rejects.toMatchObject({ context: { details: { reason: 'org_unreachable' } } });
+    for (const [status, body] of [
+      [403, { error: { details: { reason: 'caller_not_allowed' } } }],
+      [401, {}],
+      [404, { error: { details: { reason: 'route_missing' } } }],
+      [503, {}],
+    ] as const) {
+      await expect(new OrgMicrosoftConnectionClient(fetchOf(CONN_ROUTE(body, status)), { ORG_S2S_KEY_SIGN: S2S }).connection(TENANT, NOW)).rejects.toMatchObject({
+        statusCode: 503,
+        context: { details: { reason: 'org_unreachable' } },
+      });
+    }
+    await expect(new OrgMicrosoftConnectionClient(fetchOf(CONN_ROUTE({ ...connection(), extra: true })), { ORG_S2S_KEY_SIGN: S2S }).connection(TENANT, NOW)).rejects.toMatchObject({
+      context: { details: { reason: 'org_malformed' } },
+    });
   });
 });

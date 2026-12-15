@@ -25,7 +25,7 @@ import { SignSeatLimitAdapter } from './organization/sign-seat-limit.adapter.js'
 // organization audit) keep their paths, shapes, scopes, guards and error codes. IdentityModule.forRoot
 // is registered HERE ONLY (no other service registers organization controllers):
 //   - cognitoAdapter       — the tenant-pool Cognito adapter (M-3, now in libs/identity);
-//   - auditFinancialsGate  — the ATS financials-audit read over aramo-org-s2s-v1, fail closed (M-4);
+//   - auditFinancialsGate  — the ATS financials-audit read over aramo-org-s2s-v2, fail closed (M-4);
 //   - seatLimit            — the Sign seat limit on invite / grant / re-enable (M-5).
 // The tenant WRITE-freeze runs first, exactly as it did in ats-service (Inc-3 PR-3.7).
 @Module({

@@ -41,7 +41,7 @@ import { RtrTemplateTenantBrandingService } from './rtr-template-tenant-branding
 // recorded in the organization audit ledger Org Home's audit log reads. Documents Amendment A3
 // (LOCKED) A3-9 / D-8 closes the Phase 4a exception: that record goes through org-service's
 // organization audit-event contract (ORG_AUDIT_EVENT_WRITER, POST /internal/org/audit-events,
-// aramo-org-s2s-v1, fail closed) — documents-service writes NO identity table. Global events
+// aramo-org-s2s-v2, fail closed) — documents-service writes NO identity table. Global events
 // (tenant_id NULL: Aramo default withdrawal / import / publish / delete, Platform Admin document
 // types) are written to the own store only. Both writes are non-swallowing; the organization write
 // goes FIRST, so org-service's event-type / tenant-mapping checks refuse exactly as before.
@@ -208,17 +208,17 @@ export function templateAuditFromStores(
   providers: [
     RtrTemplateCapabilities,
     { provide: TEMPLATE_CAPABILITIES, useExisting: RtrTemplateCapabilities },
-    // A3-9 / D-8 — org-service's organization audit-event contract (ORG_SERVICE_URL, aramo-org-s2s-v1).
-    { provide: ORG_AUDIT_EVENT_WRITER, useFactory: (): OrgAuditEventWriter => new OrgAuditEventHttpClient() },
+    // A3-9 / D-8 — org-service's organization audit-event contract (ORG_SERVICE_URL, aramo-org-s2s-v2).
+    { provide: ORG_AUDIT_EVENT_WRITER, useFactory: (): OrgAuditEventWriter => new OrgAuditEventHttpClient('documents') },
     // A3-9 / D-8 — org-service's tenant-status contract: tenant existence and kind (Sign template library /
     // Studio) and the tenant write freeze (AppModule's TenantWriteFreezeInterceptor). Fail closed.
-    { provide: ORG_TENANT_STATUS_READER, useFactory: (): OrgTenantStatusHttpClient => new OrgTenantStatusHttpClient() },
+    { provide: ORG_TENANT_STATUS_READER, useFactory: (): OrgTenantStatusHttpClient => new OrgTenantStatusHttpClient('documents') },
     { provide: TEMPLATE_AUDIT, useFactory: templateAuditFromStores, inject: [TemplateAuditRepository, ORG_AUDIT_EVENT_WRITER] },
     // Aramo-Documents-Service-Amendment-A1-Template-And-Org-Contracts-v1_0-LOCKED A1-3 / A1-4 — the
     // tenant branding (names, logo URL, address, the Personal holder's name) is read ONLY through
-    // org-service's organization-branding contract (ORG_SERVICE_URL, aramo-org-s2s-v1 with
-    // ORG_S2S_SIGNING_SECRET), never from identity tables. Fails closed (ORG_SERVICE_UNAVAILABLE).
-    { provide: ORG_BRANDING_READER, useFactory: (): OrgBrandingReader => new OrgBrandingHttpClient() },
+    // org-service's organization-branding contract (ORG_SERVICE_URL, aramo-org-s2s-v2 with the
+    // caller key ORG_S2S_KEY_DOCUMENTS), never from identity tables. Fails closed (ORG_SERVICE_UNAVAILABLE).
+    { provide: ORG_BRANDING_READER, useFactory: (): OrgBrandingReader => new OrgBrandingHttpClient('documents') },
     // A1 §2.4 — tenant-profile logo capture/read over the documents object storage.
     {
       provide: TEMPLATE_TENANT_LOGO,

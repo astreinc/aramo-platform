@@ -3,10 +3,15 @@ import { Logger, ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import cookieParser from 'cookie-parser';
 import type { NestExpressApplication } from '@nestjs/platform-express';
+import { assertOrgS2sKeys } from '@aramo/org-connections';
 
 import { AppModule } from './app/app.module.js';
 
 async function bootstrap(): Promise<void> {
+  // Aramo-Org-Microsoft-SharePoint-Phase-3-Amendment-A2-Close-Out-v1_0-LOCKED A2-1 — the organization
+  // service-to-service keys this service holds (one per direction). A missing key refuses boot; an
+  // unset key is never treated as "skip".
+  assertOrgS2sKeys('sign-service');
   const port = process.env['PORT'] ?? 3003;
   // Aramo Sign launch — rawBody keeps the exact bytes of each request so the
   // billing webhook verifies the provider signature over what was actually sent.

@@ -269,12 +269,14 @@ services:
       # REQUIRED — loadDnsConfig fails LOUD if unset (api crash-loops). api-only;
       # auth-service does not load the DNS module.
       - DNS_PROVIDER
-      # Phase 3 (LOCKED) M-4 — verifies org-service's signed read of the financials-audit setting
-      # (GET /internal/ats/settings/audit-financials). Same value as org-service's.
-      # Documents-Service Amendment A1-3 (LOCKED) — also signs the ATS's organization-branding read
-      # (GET /internal/org/tenants/branding at ORG_SERVICE_URL) for the RTR organization name and
-      # letterhead. Unset ⇒ an RTR request / compose answers 503 ORG_SERVICE_UNAVAILABLE (fail closed).
-      - ORG_S2S_SIGNING_SECRET
+      # Org Phase 3 Amendment A2-1 — per-caller organization service keys (aramo-org-s2s-v2). The
+      # ATS holds only its own two: ORG_S2S_KEY_ATS signs its organization-branding and user
+      # display-name reads at ORG_SERVICE_URL (same value as org-service's ORG_S2S_KEY_ATS);
+      # ORG_TO_ATS_S2S_KEY verifies org-service's signed read of the financials-audit setting
+      # (GET /internal/ats/settings/audit-financials; same value as org-service's). REQUIRED —
+      # ats-service refuses to start without either.
+      - ORG_S2S_KEY_ATS
+      - ORG_TO_ATS_S2S_KEY
       - ORG_SERVICE_URL=${ORG_SERVICE_URL:-http://org-service:3005}
       # Documents-Service Amendment A1-2 (LOCKED) — the ATS gets the approved RTR template ONLY through
       # documents-service's approved-template contract (private network, DOCUMENTS_SERVICE_URL), signed
@@ -800,12 +802,14 @@ services:
       - SIGN_CLOUD_SAVE_BACK_ENABLED
       - SIGN_CLOUD_SAVE_BACK_INTERVAL_MS
       # Aramo-Org-Microsoft-SharePoint-Phase-3-Directive-v1_0-LOCKED R-4 / R-7 — SharePoint for an
-      # organization. sign-service asks org-service (private network) for an app-only Graph token,
-      # signed aramo-org-s2s-v1 with ORG_S2S_SIGNING_SECRET (unset ⇒ no SharePoint use, fail closed).
+      # organization. sign-service asks org-service (private network) for the organization's
+      # connection and an app-only Graph token, signed aramo-org-s2s-v2 with its own key
+      # ORG_S2S_KEY_SIGN (Amendment A2-1/A2-2; same value as org-service's ORG_S2S_KEY_SIGN; it also
+      # signs the branding and display-name reads). REQUIRED — sign-service refuses to start without it.
       # SharePoint filing is OFF unless SIGN_SHAREPOINT_FILING_ENABLED=1 (PO activation);
       # SIGN_SHAREPOINT_FILING_INTERVAL_MS default 30000.
       - ORG_SERVICE_URL=${ORG_SERVICE_URL:-http://org-service:3005}
-      - ORG_S2S_SIGNING_SECRET
+      - ORG_S2S_KEY_SIGN
       - SIGN_SHAREPOINT_FILING_ENABLED
       - SIGN_SHAREPOINT_FILING_INTERVAL_MS
       # Aramo-Sign-Public-API-Phase-1-Directive-v1_0-LOCKED R-9 — third-party applications may use
@@ -1125,8 +1129,12 @@ services:
       - AUTH_COGNITO_TENANT_USER_POOL_ID
       - AUTH_COGNITO_ENDPOINT
       - AWS_REGION
-      - AWS_ACCESS_KEY_ID
-      - AWS_SECRET_ACCESS_KEY
+      # Org Phase 3 Amendment A2-4 (v1.1) — org-service's OWN principal (IAM user aramo-org-prod,
+      # infrastructure-lightsail/org-service-iam.tf): the "Aramo" certificate (aramo/<env>/org/*), the
+      # tenant-pool user disable / enable and invitation mail (SES), nothing else. Never the box-wide
+      # AWS_* key. Unset ⇒ compose refuses to start the service.
+      - AWS_ACCESS_KEY_ID=${ORG_AWS_ACCESS_KEY_ID:?ORG_AWS_ACCESS_KEY_ID must be set (Org Phase 3 A2-4, org-service principal)}
+      - AWS_SECRET_ACCESS_KEY=${ORG_AWS_SECRET_ACCESS_KEY:?ORG_AWS_SECRET_ACCESS_KEY must be set (Org Phase 3 A2-4, org-service principal)}
       - ARAMO_ENV
       # Invitation emails (shared mailer, SES) and their links.
       - MAILER_PROVIDER
@@ -1138,10 +1146,15 @@ services:
       - ARAMO_SIGN_BASE_URL
       - ARAMO_SIGN_ENTRY_ENABLED=${ARAMO_SIGN_ENTRY_ENABLED:-false}
       - ARAMO_SIGN_ENTRY_URL=${ARAMO_SIGN_ENTRY_URL:-https://sign.aramo.ai/}
-      # M-4 — the ATS financials-audit read (aramo-org-s2s-v1). Unset secret ⇒ the role grant
-      # that needs it is refused (fail closed, 503).
+      # Org Phase 3 Amendment A2-1 — per-caller organization service keys (aramo-org-s2s-v2).
+      # org-service verifies each product with that product's own key (ORG_S2S_KEY_SIGN / _ATS /
+      # _DOCUMENTS, same values as the product's) and signs its own M-4 financials-audit read of
+      # ats-service with ORG_TO_ATS_S2S_KEY. REQUIRED — org-service refuses to start without any.
       - ATS_SERVICE_URL=${ATS_SERVICE_URL:-http://ats-service:3000}
-      - ORG_S2S_SIGNING_SECRET
+      - ORG_S2S_KEY_SIGN
+      - ORG_S2S_KEY_ATS
+      - ORG_S2S_KEY_DOCUMENTS
+      - ORG_TO_ATS_S2S_KEY
       # Phase 3b R-3 / R-5 / R-8 — the organization Microsoft 365 connection. Unset switch ⇒ dark
       # (status available:false, writes and the Sign token endpoint 503). The "Aramo" app certificate
       # is read from Secrets Manager aramo/${ARAMO_ENV}/org/microsoft-app (AWS_REGION + the box-wide
@@ -1201,10 +1214,11 @@ services:
       - DOCUMENTS_S2S_SIGNING_SECRET
       # Documents-Service Amendment A1-3 (LOCKED) — tenant branding (logo URL, names, address, the
       # Personal holder's name) is read ONLY from org-service's organization-branding contract,
-      # signed aramo-org-s2s-v1 (same value as org-service). Unset ⇒ 503 ORG_SERVICE_UNAVAILABLE where
-      # branding is needed (logo capture, previews, the Sign render letterhead) — fail closed.
+      # signed aramo-org-s2s-v2 with documents-service's own key ORG_S2S_KEY_DOCUMENTS (Org Phase 3
+      # Amendment A2-1; same value as org-service's ORG_S2S_KEY_DOCUMENTS; also the tenant status
+      # and audit-event calls). REQUIRED — documents-service refuses to start without it.
       - ORG_SERVICE_URL=${ORG_SERVICE_URL:-http://org-service:3005}
-      - ORG_S2S_SIGNING_SECRET
+      - ORG_S2S_KEY_DOCUMENTS
     depends_on:
       postgres:
         condition: service_healthy

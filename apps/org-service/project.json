@@ -26,7 +26,9 @@
         "default",
         "^production",
         "{workspaceRoot}/deploy/db-roles/aramo-domain-roles.sql",
-        "{workspaceRoot}/libs/org-connections-store/prisma/migrations/**/*"
+        "{workspaceRoot}/libs/org-connections-store/prisma/migrations/**/*",
+        "{workspaceRoot}/docker-compose.prod.yml",
+        "{workspaceRoot}/infrastructure-lightsail/org-service-iam.tf"
       ],
       "options": {
         "command": "vitest run --passWithNoTests --root apps/org-service"

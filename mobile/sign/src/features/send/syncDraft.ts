@@ -13,10 +13,8 @@ import { editorToWire } from '../editor/geometry';
 import type { DocumentBytesStore } from './documentBytes';
 import {
   CLEAN,
-  editorFieldsFromServer,
   effectiveSubject,
   fieldKeyOf,
-  uploadMakesFields,
   type DraftDocument,
   type SendDraft,
   type SendDraftPayload,
@@ -29,7 +27,6 @@ import {
   revisionMismatch,
   type FieldWire,
   type SenderApi,
-  type FieldImportResult,
   type UploadedDocument,
 } from './senderApi';
 
@@ -55,8 +52,6 @@ export interface SyncResult {
   readonly draft: SendDraft;
   /** The envelope as of the last write (null when nothing needed writing). */
   readonly server: ServerEnvelope | null;
-  /** FIELD-PARITY-2 A-3 — what each opted-in upload of this sync created (empty when none). */
-  readonly imports: readonly SyncImport[];
   /** PDF-ATTACH-1 ATT-8 — each upload of this sync whose attached files were removed (empty when none). */
   readonly removedAttachments: readonly SyncRemovedAttachments[];
 }
@@ -65,18 +60,6 @@ export interface SyncResult {
 export interface SyncRemovedAttachments {
   readonly title: string;
   readonly count: number;
-}
-
-/** FIELD-PARITY-2 A-3 — the result of one opted-in upload, for the import summary. */
-export interface SyncImport {
-  readonly docKey: string;
-  readonly title: string;
-  readonly result: FieldImportResult;
-}
-
-/** The envelope has a signing recipient on the server (an opted-in upload needs one). */
-function hasServerSigner(p: SendDraftPayload): boolean {
-  return p.recipients.some((r) => r.serverId !== null && r.kind !== 'RECEIVES_COPY');
 }
 
 export const UPLOAD_ATTEMPTS = 3;
@@ -224,37 +207,6 @@ export function configWire(f: EditorField): Partial<FieldWire> {
   };
 }
 
-/**
- * FIELD-PARITY-2 A-3 — the fields an upload created on its document (imported form fields, text
- * tags), adopted into the local draft: the server's list is the base for that document, and the
- * user's later edits apply to it. A field this editor can't hold (an unknown recipient, unknown
- * pages, an engine type) is kept exactly as stored, so a replace-all PUT never removes it.
- */
-export function adoptUploadFields(
-  p: SendDraftPayload,
-  env: ServerEnvelope,
-  doc: DraftDocument,
-): Pick<SendDraftPayload, 'fields' | 'preservedFields'> | Record<string, never> {
-  const made = env.fields.filter((f) => f.envelope_document_id === doc.serverId);
-  if (made.length === 0) return {};
-  const local = new Map(p.recipients.filter((r) => r.serverId !== null).map((r) => [r.serverId as string, r.key]));
-  const known = made.filter((f) => f.signer_id === null || local.has(f.signer_id));
-  const keyOf = (id: string) => (id === doc.serverId ? doc.key : (local.get(id) ?? id));
-  const pages = new Map([[doc.serverId as string, doc.pages ?? []]]);
-  const taken = new Set(p.fields.map((f) => f.key));
-  const { fields, preservedFields, pendingFields } = editorFieldsFromServer(known, pages, keyOf, (f, i) => {
-    let k = `imp-${f.id || `${doc.key}-${i}`}`;
-    while (taken.has(k)) k = `${k}-${i}`;
-    taken.add(k);
-    return k;
-  });
-  const kept = [...preservedFields, ...pendingFields, ...made.filter((f) => !known.includes(f))];
-  return {
-    fields: [...p.fields, ...fields],
-    ...(kept.length > 0 || p.preservedFields ? { preservedFields: [...(p.preservedFields ?? []), ...kept] } : {}),
-  };
-}
-
 export async function syncDraft(deps: SyncDeps, input: SendDraft): Promise<SyncResult> {
   const { api, bytes } = deps;
   const now = deps.now ?? (() => new Date());
@@ -324,21 +276,13 @@ export async function syncDraft(deps: SyncDeps, input: SendDraft): Promise<SyncR
     await save({ etag: v.etag });
   }
 
-  // 2. Documents waiting for upload. FIELD-PARITY-2 A-3 — an upload with an option creates
-  // fields for a signing recipient, so the recipients go first; with no signing recipient yet it
-  // waits (and so do the fields). The fields it created are adopted into the local draft, so the
-  // replace-all fields PUT keeps every one the user did not delete.
-  const imports: SyncImport[] = [];
+  // 2. Documents waiting for upload. Org Phase 3 Amendment A2-5 — an upload sends the file only
+  // (text tags and fillable-PDF import are template authoring; the server refuses either flag), so
+  // an upload creates no field.
   const removedAttachments: SyncRemovedAttachments[] = [];
-  if (p.dirty.recipients && p.documents.some((d) => uploadMakesFields(d.pendingUpload))) await syncRecipients();
-  let deferred = false;
   for (const doc of p.documents) {
     if (doc.pendingUpload === null) continue;
     const pending = doc.pendingUpload;
-    if (uploadMakesFields(pending) && !hasServerSigner(p)) {
-      deferred = true;
-      continue;
-    }
     const content = await bytes.get(doc.key);
     if (content === null) throw new SendFlowError('document_bytes_missing');
     const before = revisionOf(p.etag);
@@ -350,8 +294,6 @@ export async function syncDraft(deps: SyncDeps, input: SendDraft): Promise<SyncR
           filename: doc.filename,
           contentBase64: content,
           idempotencyKey: pending.idempotencyKey,
-          ...(pending.importFields ? { importFields: true } : {}),
-          ...(pending.applyTextTags ? { applyTextTags: true } : {}),
         }),
       deps.sleep,
     );
@@ -368,13 +310,10 @@ export async function syncDraft(deps: SyncDeps, input: SendDraft): Promise<SyncR
       pages: up.pages.length > 0 ? up.pages : doc.pages,
       pendingUpload: null,
     };
-    const adopted = adoptUploadFields(p, v.env, uploaded);
     await save({
       etag: v.etag,
       documents: p.documents.map((d) => (d.key === doc.key ? uploaded : d)),
-      ...adopted,
     });
-    if (up.fieldImport) imports.push({ docKey: doc.key, title: doc.title, result: up.fieldImport });
     if (up.attachmentsRemoved !== undefined && up.attachmentsRemoved > 0) removedAttachments.push({ title: doc.title, count: up.attachmentsRemoved });
     await bytes.remove(doc.key);
   }
@@ -426,12 +365,12 @@ export async function syncDraft(deps: SyncDeps, input: SendDraft): Promise<SyncR
     });
   }
 
-  // 5. Fields (replaced as a whole). Not while a document waits for its upload (step 2).
-  if (p.dirty.fields && !deferred) {
+  // 5. Fields (replaced as a whole).
+  if (p.dirty.fields) {
     const v = await api.putFields(envelopeId, p.etag as string, fieldsToWire(p));
     server = v.env;
     await save({ etag: v.etag, dirty: CLEAN });
   }
 
-  return { draft, server, imports, removedAttachments };
+  return { draft, server, removedAttachments };
 }

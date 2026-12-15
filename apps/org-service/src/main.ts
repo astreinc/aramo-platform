@@ -5,6 +5,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import cookieParser from 'cookie-parser';
 import express from 'express';
 import { resolveReleaseRevision } from '@aramo/common';
+import { assertOrgS2sKeys } from '@aramo/org-connections';
 
 import { AppModule } from './app/app.module.js';
 import { applyTrustProxy } from './trust-proxy.js';
@@ -13,6 +14,10 @@ import { applyTrustProxy } from './trust-proxy.js';
 // service (:3005). It serves the organization administration that moved from ats-service, with the
 // same parsers, ValidationPipe options and trust-proxy hop, so every moved route behaves the same.
 async function bootstrap(): Promise<void> {
+  // Aramo-Org-Microsoft-SharePoint-Phase-3-Amendment-A2-Close-Out-v1_0-LOCKED A2-1 — the organization
+  // service-to-service keys this service holds (one per direction). A missing key refuses boot; an
+  // unset key is never treated as "skip".
+  assertOrgS2sKeys('org-service');
   const port = process.env['PORT'] ?? 3005;
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { bodyParser: false });
   applyTrustProxy(app);

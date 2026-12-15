@@ -227,7 +227,8 @@ describe('the Add documents sheet has no upload options', () => {
     expect(screen.queryByTestId('upload-opt-import_fields')).toBeNull();
     expect(screen.queryByTestId('upload-opt-apply_text_tags')).toBeNull();
     expect(screen.queryByText('When uploading')).toBeNull();
-    expect(c.uploadOptions).toEqual({ importFields: false, applyTextTags: false });
+    // Org Phase 3 Amendment A2-5 — the controller has no upload options at all.
+    expect('uploadOptions' in c).toBe(false);
   });
 });
 

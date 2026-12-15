@@ -59,7 +59,7 @@ const RTR_SIGNING = 'RTR_SIGNING';
 // identity tables: the approved template comes from documents-service's approved-template contract
 // (RTR_APPROVED_TEMPLATE_SOURCE, DOCUMENTS_SERVICE_URL + DOCUMENTS_S2S_SIGNING_SECRET) and the
 // branding from org-service's organization-branding contract (ORG_BRANDING_READER, ORG_SERVICE_URL +
-// ORG_S2S_SIGNING_SECRET). The ATS fills, renders and stores the RTR itself (the shared fill-in
+// ORG_S2S_KEY_ATS). The ATS fills, renders and stores the RTR itself (the shared fill-in
 // libraries); the frozen copy and the signed record stay in `documents` until 4b (A1-5 T-1).
 @Module({
   // EntitlementModule — EntitlementGuard for the RTR controller's `sign` capability
@@ -89,9 +89,9 @@ const RTR_SIGNING = 'RTR_SIGNING';
     // Amendment A1-2 — the approved-template contract (documents-service).
     { provide: RTR_APPROVED_TEMPLATE_SOURCE, useFactory: (): ApprovedTemplateSource => new DocumentsTemplateHttpClient() },
     // Amendment A1-3 — the organization-branding contract (org-service).
-    { provide: ORG_BRANDING_READER, useFactory: (): OrgBrandingReader => new OrgBrandingHttpClient() },
+    { provide: ORG_BRANDING_READER, useFactory: (): OrgBrandingReader => new OrgBrandingHttpClient('ats') },
     // Documents Amendment A3 (LOCKED) A3-9 / D-8 — the user display-name operation (org-service).
-    { provide: ORG_USER_DISPLAY_NAME_READER, useFactory: (): OrgUserDisplayNameReader => new OrgUserDisplayNameHttpClient() },
+    { provide: ORG_USER_DISPLAY_NAME_READER, useFactory: (): OrgUserDisplayNameReader => new OrgUserDisplayNameHttpClient('ats') },
     {
       provide: RtrTemplateBindingService,
       useFactory: (

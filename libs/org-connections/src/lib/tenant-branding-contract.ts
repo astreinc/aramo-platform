@@ -1,4 +1,4 @@
-import { signOrgServiceRequest } from './org-s2s.js';
+import { signOrgServiceRequest, type OrgS2sProductCaller } from './org-s2s.js';
 
 // Aramo-Documents-Service-Amendment-A1-Template-And-Org-Contracts-v1_0-LOCKED A1-3 — the
 // organization-branding contract. org-service owns tenant identity and branding; a product that
@@ -6,7 +6,8 @@ import { signOrgServiceRequest } from './org-s2s.js';
 // documents-service for template authoring and previews)
 // reads a tenant's branding ONLY through this private read, never from identity tables.
 //
-//   GET /internal/org/tenants/branding?tenant_id=<uuid>   (aramo-org-s2s-v1, private network only)
+//   GET /internal/org/tenants/branding?tenant_id=<uuid>   (aramo-org-s2s-v2, private network only;
+//   Phase 3 Amendment A2-1: callers ats, sign and documents, each with its own key)
 //
 // The fields are returned AS STORED — the organization-name rule (display name → legal name → name;
 // a Personal tenant's account holder name) stays in the shared fill-in library
@@ -53,16 +54,17 @@ const NULLABLE_STRING_FIELDS = [
   'owner_display_name',
 ] as const;
 
-/** Builds the signed branding read (the ATS / Sign / documents-service clients and the Pact consumers use this). */
+/** Builds the signed branding read (the ATS / Sign / documents-service clients and the Pact consumers use this). `secret` = the caller's key. */
 export function buildOrgTenantBrandingRequest(input: {
   baseUrl: string;
   tenant_id: string;
+  caller: OrgS2sProductCaller;
   secret: string;
   nowSec: number;
 }): { url: string; method: 'GET'; headers: Record<string, string> } {
   const base = input.baseUrl.replace(/\/+$/, '');
   const url = `${base}${ORG_TENANT_BRANDING_PATH}?tenant_id=${encodeURIComponent(input.tenant_id)}`;
-  const signed = signOrgServiceRequest({ method: 'GET', url, secret: input.secret, nowSec: input.nowSec });
+  const signed = signOrgServiceRequest({ method: 'GET', url, caller: input.caller, secret: input.secret, nowSec: input.nowSec });
   return { url, method: 'GET', headers: { ...signed, accept: 'application/json' } };
 }
 

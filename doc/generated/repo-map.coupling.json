@@ -59,6 +59,11 @@
     {
       "from": ".env.prod.example",
       "status": "unscoped",
+      "to": "infrastructure-lightsail/org-service-iam.tf"
+    },
+    {
+      "from": ".env.prod.example",
+      "status": "unscoped",
       "to": "infrastructure-lightsail/ses-mailer-iam.json"
     },
     {
@@ -10293,6 +10298,11 @@
       "to": "deploy/db-roles/aramo-domain-roles.sql"
     },
     {
+      "from": "apps/org-service/project.json",
+      "status": "unscoped",
+      "to": "infrastructure-lightsail/org-service-iam.tf"
+    },
+    {
       "from": "apps/org-service/src/app/app.module.ts",
       "status": "production",
       "to": "pact/provider/src/verify-org.ts"
@@ -10302,6 +10312,24 @@
       "from": "apps/org-service/src/org-negative-control/org-imports-ats.fixture.ts",
       "status": "excluded",
       "to": "apps/org-service/tsconfig.app.json"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/a2-4-own-aws-principal.spec.ts",
+      "status": "excluded",
+      "to": "ci/scripts/verify-env-passthrough.ts"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/a2-4-own-aws-principal.spec.ts",
+      "status": "excluded",
+      "to": "infrastructure-lightsail/org-service-iam.tf"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/org-service/src/tests/a2-org-microsoft-s2s.integration.spec.ts",
+      "status": "excluded",
+      "to": "deploy/db-roles/aramo-domain-roles.sql"
     },
     {
       "excludedBy": "src/tests/**/*",
@@ -12093,6 +12121,11 @@
       "from": "ci/config/api-surface-manifest.json",
       "status": "unscoped",
       "to": "apps/org-service/src/app/microsoft/microsoft-connection.controller.ts"
+    },
+    {
+      "from": "ci/config/api-surface-manifest.json",
+      "status": "unscoped",
+      "to": "apps/org-service/src/app/microsoft/microsoft-internal-connection.controller.ts"
     },
     {
       "from": "ci/config/api-surface-manifest.json",
@@ -30111,6 +30144,11 @@
     {
       "from": "docker-compose.prod.yml",
       "status": "unscoped",
+      "to": "infrastructure-lightsail/org-service-iam.tf"
+    },
+    {
+      "from": "docker-compose.prod.yml",
+      "status": "unscoped",
       "to": "tools/db-sync-intelligence.sh"
     },
     {
@@ -30536,6 +30574,26 @@
       "from": "infrastructure-lightsail/main.tf",
       "status": "unscoped",
       "to": "doc/runbooks/frontdoor-pr0-apply.md"
+    },
+    {
+      "from": "infrastructure-lightsail/org-service-iam.tf",
+      "status": "unscoped",
+      "to": "apps/org-service/src/app/microsoft/microsoft-app-credential.source.ts"
+    },
+    {
+      "from": "infrastructure-lightsail/org-service-iam.tf",
+      "status": "unscoped",
+      "to": "libs/identity/src/lib/tenant-user/tenant-cognito.adapter.ts"
+    },
+    {
+      "from": "infrastructure-lightsail/org-service-iam.tf",
+      "status": "unscoped",
+      "to": "libs/identity/src/lib/tenant-user/tenant-user-lifecycle.service.ts"
+    },
+    {
+      "from": "infrastructure-lightsail/org-service-iam.tf",
+      "status": "unscoped",
+      "to": "libs/mailer/src/lib/ses-mailer.adapter.ts"
     },
     {
       "from": "infrastructure-lightsail/outputs.tf",
@@ -35415,11 +35473,6 @@
     {
       "from": "mobile/sign/src/api/generated/sign.ts",
       "status": "unscoped",
-      "to": "doc/sign/text-tags.md"
-    },
-    {
-      "from": "mobile/sign/src/api/generated/sign.ts",
-      "status": "unscoped",
       "to": "openapi/sign.yaml"
     },
     {
@@ -35557,7 +35610,6 @@
       "to": "ci/scripts/generate-sign-public-openapi.ts"
     },
     { "from": "openapi/sign-public.yaml", "status": "unscoped", "to": "openapi/sign.yaml" },
-    { "from": "openapi/sign.yaml", "status": "unscoped", "to": "doc/sign/text-tags.md" },
     {
       "from": "package.json",
       "status": "unscoped",
@@ -36059,6 +36111,11 @@
     },
     {
       "from": "pact/consumers/sign-org-branding/src/org-tenant-branding.consumer.test.ts",
+      "status": "unscoped",
+      "to": "pact/provider/src/verify-org.ts"
+    },
+    {
+      "from": "pact/consumers/sign-org-microsoft-connection/src/org-microsoft-connection.consumer.test.ts",
       "status": "unscoped",
       "to": "pact/provider/src/verify-org.ts"
     },

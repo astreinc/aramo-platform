@@ -1,14 +1,15 @@
 import { Logger } from '@nestjs/common';
 import { AramoError } from '@aramo/common';
 import {
-  ORG_S2S_SECRET_ENV,
   buildOrgAuditEventRequest,
   buildOrgTenantStatusRequest,
   buildOrgUserDisplayNameRequest,
   isOrgAuditEventResponseV1,
   isOrgTenantStatusV1,
   isOrgUserDisplayNameV1,
+  orgS2sKey,
   type OrgAuditEventRequestV1,
+  type OrgS2sProductCaller,
   type OrgTenantStatusV1,
 } from '@aramo/org-connections';
 
@@ -16,8 +17,9 @@ import { DEFAULT_ORG_SERVICE_URL, ORG_SERVICE_URL_ENV } from './org-branding.cli
 
 // Aramo-Documents-Service-Amendment-A3-Complete-Separation-v1_0-LOCKED A3-9 / D-8 — the clients of
 // org-service's user display name, tenant status and organization audit-event operations (the same
-// contract family and transport as the A1-3 OrgBrandingHttpClient: ORG_SERVICE_URL, aramo-org-s2s-v1
-// with ORG_S2S_SIGNING_SECRET). No identity table is read or written by any caller.
+// contract family and transport as the A1-3 OrgBrandingHttpClient: ORG_SERVICE_URL, aramo-org-s2s-v2
+// signed with the constructing service's own caller id and key — Phase 3 Amendment A2-1). No identity
+// table is read or written by any caller.
 //
 //   - OrgUserDisplayNameHttpClient  the ATS (the sending recruiter's name in an RTR / offer) and Sign
 //                                   (the Personal workspace label);
@@ -65,13 +67,14 @@ abstract class OrgClientBase {
   protected readonly logger = new Logger(this.constructor.name);
 
   constructor(
+    protected readonly caller: OrgS2sProductCaller,
     protected readonly fetchFn: OrgPostFetch,
     protected readonly env: NodeJS.ProcessEnv,
   ) {}
 
   protected secret(requestId: string): string {
-    const s = this.env[ORG_S2S_SECRET_ENV];
-    if (s === undefined || s.length === 0) throw unavailable('not_configured', requestId);
+    const s = orgS2sKey(this.caller, this.env);
+    if (s === undefined) throw unavailable('not_configured', requestId);
     return s;
   }
 
@@ -103,12 +106,12 @@ abstract class OrgClientBase {
 }
 
 export class OrgUserDisplayNameHttpClient extends OrgClientBase implements OrgUserDisplayNameReader {
-  constructor(fetchFn: OrgPostFetch = (url, init) => fetch(url, init), env: NodeJS.ProcessEnv = process.env) {
-    super(fetchFn, env);
+  constructor(caller: OrgS2sProductCaller, fetchFn: OrgPostFetch = (url, init) => fetch(url, init), env: NodeJS.ProcessEnv = process.env) {
+    super(caller, fetchFn, env);
   }
 
   async displayName(user_id: string, requestId = 'unknown'): Promise<string | null> {
-    const req = buildOrgUserDisplayNameRequest({ baseUrl: this.baseUrl(), user_id, secret: this.secret(requestId), nowSec: Math.floor(Date.now() / 1000) });
+    const req = buildOrgUserDisplayNameRequest({ baseUrl: this.baseUrl(), user_id, caller: this.caller, secret: this.secret(requestId), nowSec: Math.floor(Date.now() / 1000) });
     const body = await this.send(req, requestId, 'user display name read');
     if (body === null) return null;
     if (!isOrgUserDisplayNameV1(body) || body.user_id !== user_id) throw unavailable('org_malformed', requestId);
@@ -117,12 +120,12 @@ export class OrgUserDisplayNameHttpClient extends OrgClientBase implements OrgUs
 }
 
 export class OrgTenantStatusHttpClient extends OrgClientBase implements OrgTenantStatusReader {
-  constructor(fetchFn: OrgPostFetch = (url, init) => fetch(url, init), env: NodeJS.ProcessEnv = process.env) {
-    super(fetchFn, env);
+  constructor(caller: OrgS2sProductCaller, fetchFn: OrgPostFetch = (url, init) => fetch(url, init), env: NodeJS.ProcessEnv = process.env) {
+    super(caller, fetchFn, env);
   }
 
   async read(tenant_id: string, requestId = 'unknown'): Promise<OrgTenantStatusV1 | null> {
-    const req = buildOrgTenantStatusRequest({ baseUrl: this.baseUrl(), tenant_id, secret: this.secret(requestId), nowSec: Math.floor(Date.now() / 1000) });
+    const req = buildOrgTenantStatusRequest({ baseUrl: this.baseUrl(), tenant_id, caller: this.caller, secret: this.secret(requestId), nowSec: Math.floor(Date.now() / 1000) });
     const body = await this.send(req, requestId, 'tenant status read');
     if (body === null) return null;
     if (!isOrgTenantStatusV1(body) || body.tenant_id !== tenant_id) throw unavailable('org_malformed', requestId);
@@ -137,12 +140,12 @@ export class OrgTenantStatusHttpClient extends OrgClientBase implements OrgTenan
 }
 
 export class OrgAuditEventHttpClient extends OrgClientBase implements OrgAuditEventWriter {
-  constructor(fetchFn: OrgPostFetch = (url, init) => fetch(url, init), env: NodeJS.ProcessEnv = process.env) {
-    super(fetchFn, env);
+  constructor(caller: OrgS2sProductCaller, fetchFn: OrgPostFetch = (url, init) => fetch(url, init), env: NodeJS.ProcessEnv = process.env) {
+    super(caller, fetchFn, env);
   }
 
   async write(event: OrgAuditEventRequestV1, requestId = 'unknown'): Promise<void> {
-    const req = buildOrgAuditEventRequest({ baseUrl: this.baseUrl(), event, secret: this.secret(requestId), nowSec: Math.floor(Date.now() / 1000) });
+    const req = buildOrgAuditEventRequest({ baseUrl: this.baseUrl(), event, caller: this.caller, secret: this.secret(requestId), nowSec: Math.floor(Date.now() / 1000) });
     const body = await this.send(req, requestId, 'audit event write');
     if (!isOrgAuditEventResponseV1(body)) throw unavailable('org_malformed', requestId);
   }

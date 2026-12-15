@@ -2223,12 +2223,17 @@
       "ORG_INTEGRATIONS_SCOPE",
       "ORG_MICROSOFT_BASE_PATH",
       "ORG_MICROSOFT_CALLBACK_PATH",
+      "ORG_MICROSOFT_CONNECTION_PATH",
       "ORG_MICROSOFT_ENABLED_ENV",
       "ORG_MICROSOFT_READER_V1",
       "ORG_MICROSOFT_TOKEN_PATH",
       "ORG_S2S_BODY_DIGEST_PARAM",
+      "ORG_S2S_CALLERS",
+      "ORG_S2S_CALLER_HEADER",
+      "ORG_S2S_KEY_ENV",
+      "ORG_S2S_ROUTE_CALLERS",
       "ORG_S2S_SCHEME",
-      "ORG_S2S_SECRET_ENV",
+      "ORG_S2S_SERVICE_KEYS",
       "ORG_S2S_SIGNATURE_HEADER",
       "ORG_S2S_TIMESTAMP_HEADER",
       "ORG_S2S_TIMESTAMP_TOLERANCE_SEC",
@@ -2236,28 +2241,34 @@
       "ORG_TENANT_STATUS_PATH",
       "ORG_USER_DISPLAY_NAME_PATH",
       "SIGN_CLOUD_SHAREPOINT_FEATURE",
+      "assertOrgS2sKeys",
       "buildOrgAuditEventRequest",
+      "buildOrgMicrosoftConnectionRequest",
       "buildOrgMicrosoftTokenRequest",
       "buildOrgTenantBrandingRequest",
       "buildOrgTenantStatusRequest",
       "buildOrgUserDisplayNameRequest",
       "isAtsAuditFinancialsResponseV1",
       "isOrgAuditEventResponseV1",
+      "isOrgMicrosoftConnectionV1",
       "isOrgMicrosoftTokenResponseV1",
+      "isOrgS2sCaller",
       "isOrgTenantBrandingV1",
       "isOrgTenantStatusV1",
       "isOrgUserDisplayNameV1",
+      "missingOrgS2sKeys",
       "normalizeOrgS2sQuery",
       "orgAuditEventRequestProblem",
       "orgS2sBodyDigest",
+      "orgS2sKey",
+      "orgS2sRefusalStatus",
+      "orgS2sRouteCallers",
       "signOrgServiceRequest",
       "verifyOrgServiceRequest"
     ],
     "@aramo/org-connections-store": [
       "ORG_MICROSOFT_CONNECTION_SELECT",
       "OrgIntegrationPrismaService",
-      "OrgMicrosoftReaderModule",
-      "OrgMicrosoftReaderV1Impl",
       "toOrgMicrosoftConnectionV1"
     ],
     "@aramo/org-service": [
@@ -5748,6 +5759,12 @@
       { "project": "integration", "status": "production" },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/org-service/src/tests/a2-org-microsoft-s2s.integration.spec.ts",
+        "project": "org-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/org-service/src/tests/auth-hardening-d4b-name-resolver.integration.spec.ts",
         "project": "org-service",
         "status": "excluded"
@@ -6086,6 +6103,12 @@
       { "project": "selection", "status": "production" },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/a2-5-upload-option-refusal.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/a2-sign-template-fill.spec.ts",
         "project": "sign-service",
         "status": "excluded"
@@ -6141,12 +6164,6 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/field-parity-2-conditions.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/field-parity-p2-upload-import.spec.ts",
         "project": "sign-service",
         "status": "excluded"
       },
@@ -9425,6 +9442,12 @@
       { "project": "object-storage", "status": "production" },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/org-service/src/tests/a2-org-microsoft-s2s.integration.spec.ts",
+        "project": "org-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/org-service/src/tests/ats-audit-financials-gate.client.spec.ts",
         "project": "org-service",
         "status": "excluded"
@@ -12110,12 +12133,6 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/a2-sign-template-fill.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/field-parity-p2-upload-import.spec.ts",
         "project": "sign-service",
         "status": "excluded"
       },
@@ -15364,6 +15381,7 @@
         "project": "documents-service",
         "status": "excluded"
       },
+      { "project": "documents-service", "status": "production" },
       {
         "excludedBy": "src/**/*.spec.tsx",
         "from": "libs/org-admin-web/src/microsoft/MicrosoftConnectionPanel.spec.tsx",
@@ -15391,6 +15409,12 @@
       { "project": "org-connections-store", "status": "production" },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/org-service/src/tests/a2-org-microsoft-s2s.integration.spec.ts",
+        "project": "org-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/org-service/src/tests/a3-9-org-directory.spec.ts",
         "project": "org-service",
         "status": "excluded"
@@ -15398,6 +15422,12 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/org-service/src/tests/ats-audit-financials-gate.client.spec.ts",
+        "project": "org-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/org-service/src/tests/org-microsoft-internal-connection.spec.ts",
         "project": "org-service",
         "status": "excluded"
       },
@@ -15417,6 +15447,11 @@
       {
         "from": "pact/consumers/sign-org-branding/src/org-tenant-branding.consumer.test.ts",
         "project": "sign-org-branding-pact",
+        "status": "unscoped"
+      },
+      {
+        "from": "pact/consumers/sign-org-microsoft-connection/src/org-microsoft-connection.consumer.test.ts",
+        "project": "sign-org-microsoft-connection-pact",
         "status": "unscoped"
       },
       {
@@ -15451,10 +15486,7 @@
       },
       { "project": "template-fill", "status": "production" }
     ],
-    "@aramo/org-connections-store": [
-      { "project": "org-service", "status": "production" },
-      { "project": "sign-service", "status": "production" }
-    ],
+    "@aramo/org-connections-store": [{ "project": "org-service", "status": "production" }],
     "@aramo/org-service": [
       {
         "from": "pact/provider/src/verify-org.ts",
@@ -19791,6 +19823,13 @@
       "name": "sign-org-branding-pact",
       "root": "pact/consumers/sign-org-branding",
       "sourceRoot": "pact/consumers/sign-org-branding/src",
+      "tags": ["pact-consumer"],
+      "targets": ["lint", "pact-test", "test"]
+    },
+    {
+      "name": "sign-org-microsoft-connection-pact",
+      "root": "pact/consumers/sign-org-microsoft-connection",
+      "sourceRoot": "pact/consumers/sign-org-microsoft-connection/src",
       "tags": ["pact-consumer"],
       "targets": ["lint", "pact-test", "test"]
     },

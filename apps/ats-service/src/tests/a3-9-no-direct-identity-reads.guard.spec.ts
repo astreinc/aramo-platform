@@ -60,7 +60,7 @@ describe('A3-9 — the ATS template fill reads the recruiter name through org-se
     expect(binding).toMatch(/private readonly users: OrgUserDisplayNameReader/);
     expect(binding).toMatch(/await this\.users\.displayName\(input\.recruiter_user_id, input\.requestId\)/);
     const mod = stripComments(readFileSync(join(ATS_SRC, 'rtr/rtr.module.ts'), 'utf8'));
-    expect(mod).toMatch(/provide: ORG_USER_DISPLAY_NAME_READER, useFactory: \(\): OrgUserDisplayNameReader => new OrgUserDisplayNameHttpClient\(\)/);
+    expect(mod).toMatch(/provide: ORG_USER_DISPLAY_NAME_READER, useFactory: \(\): OrgUserDisplayNameReader => new OrgUserDisplayNameHttpClient\('ats'\)/);
     expect(mod).toMatch(/inject: \[TalentRecordRepository, RequisitionRepository, CompanyRepository, ORG_BRANDING_READER, ORG_USER_DISPLAY_NAME_READER\]/);
   });
 });

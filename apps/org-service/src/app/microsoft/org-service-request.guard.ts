@@ -2,20 +2,36 @@ import { type CanActivate, type ExecutionContext, Injectable, Logger } from '@ne
 import type { Request } from 'express';
 import { AramoError } from '@aramo/common';
 import {
-  ORG_S2S_SECRET_ENV,
+  ORG_S2S_CALLER_HEADER,
   ORG_S2S_SIGNATURE_HEADER,
   ORG_S2S_TIMESTAMP_HEADER,
+  orgS2sKey,
+  orgS2sRefusalStatus,
+  orgS2sRouteCallers,
   verifyOrgServiceRequest,
+  type OrgS2sCaller,
 } from '@aramo/org-connections';
 
-// Aramo-Org-Microsoft-SharePoint-Phase-3-Directive-v1_0-LOCKED R-4 — org-service's verifier for
-// `aramo-org-s2s-v1` signed requests (the guard pattern of ats-service's OrgServiceRequestGuard,
-// /internal/ats/settings/audit-financials). Method, exact path, the normalized query and the
-// timestamp (±300 s) are verified in constant time with ORG_S2S_SIGNING_SECRET. Unset secret ⇒ 503
-// (fail closed). /internal/ is never exposed by nginx (no location proxies it).
+// Aramo-Org-Microsoft-SharePoint-Phase-3-Directive-v1_0-LOCKED R-4, Amendment A2-1 (LOCKED) —
+// org-service's verifier for `aramo-org-s2s-v2` signed requests on its /internal/org/ routes.
+//
+//   1. The declared caller (x-aramo-org-s2s-caller) must be one this route lists
+//      (@aramo/org-connections ORG_S2S_ROUTE_CALLERS, looked up by the exact path). An unknown
+//      caller, or a caller not on the list, is refused 403 BEFORE the signature is checked.
+//   2. The key is picked BY THE DECLARED CALLER: ORG_S2S_KEY_SIGN / ORG_S2S_KEY_ATS /
+//      ORG_S2S_KEY_DOCUMENTS. org-service never verifies with the org → ATS key.
+//   3. Caller, method, exact path, the normalized query and the timestamp (±300 s) are verified in
+//      constant time; anything else is 401. An unset key ⇒ 503 (org-service also refuses to boot
+//      without its keys — main.ts assertOrgS2sKeys).
+// /internal/ is never exposed by nginx (no location proxies it).
 
 function firstHeader(v: string | string[] | undefined): string | undefined {
   return Array.isArray(v) ? v[0] : v;
+}
+
+/** The keys org-service verifies with: every product caller, never `org` (that key signs org → ATS). */
+function productKey(caller: OrgS2sCaller): string | undefined {
+  return caller === 'org' ? undefined : orgS2sKey(caller);
 }
 
 @Injectable()
@@ -25,10 +41,6 @@ export class OrgS2sRequestGuard implements CanActivate {
   canActivate(context: ExecutionContext): boolean {
     const req = context.switchToHttp().getRequest<Request & { requestId?: string }>();
     const requestId = req.requestId ?? 'unknown';
-    const secret = process.env[ORG_S2S_SECRET_ENV];
-    if (secret === undefined || secret.length === 0) {
-      throw new AramoError('ORG_SERVICE_UNAVAILABLE', 'organization service request authentication is not configured', 503, { requestId, details: { reason: 'not_configured' } });
-    }
     const raw = req.originalUrl ?? req.url;
     const q = raw.indexOf('?');
     const path = q === -1 ? raw : raw.slice(0, q);
@@ -36,13 +48,22 @@ export class OrgS2sRequestGuard implements CanActivate {
       method: req.method,
       path,
       rawQuery: q === -1 ? '' : raw.slice(q + 1),
+      callerHeader: firstHeader(req.headers[ORG_S2S_CALLER_HEADER]),
       timestampHeader: firstHeader(req.headers[ORG_S2S_TIMESTAMP_HEADER]),
       signatureHeader: firstHeader(req.headers[ORG_S2S_SIGNATURE_HEADER]),
-      secret,
+      allowedCallers: orgS2sRouteCallers(path),
+      keyFor: productKey,
       nowSec: Math.floor(Date.now() / 1000),
     });
     if (verdict.ok) return true;
     this.logger.warn(`refused organization service request ${req.method} ${path}: ${verdict.reason}`);
+    const status = orgS2sRefusalStatus(verdict.reason);
+    if (status === 503) {
+      throw new AramoError('ORG_SERVICE_UNAVAILABLE', 'organization service request authentication is not configured', 503, { requestId, details: { reason: 'not_configured' } });
+    }
+    if (status === 403) {
+      throw new AramoError('INSUFFICIENT_PERMISSIONS', 'this service may not call this organization route', 403, { requestId, details: { reason: 'caller_not_allowed' } });
+    }
     throw new AramoError('AUTH_REQUIRED', 'organization service request signature required', 401, { requestId });
   }
 }
