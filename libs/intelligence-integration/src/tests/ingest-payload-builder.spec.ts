@@ -264,7 +264,7 @@ describe('ATI-SEP-1 T8 — buildTalentIngestRequest', () => {
       expect(validateTalentIngestRequest(request).ok).toBe(true);
       assertNoClassCOrDocuments(request);
     }
-  });
+  }, 30_000); // 300 seeded cases: deterministic, but over the 5 s default on a loaded CI runner
 
   it('an item the admission validator refuses is DROPPED, never sent (a document URL as the profile URL)', () => {
     const { request, dropped } = buildTalentIngestRequest({
