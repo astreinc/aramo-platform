@@ -18,7 +18,7 @@ import {
 import { MAILER_PORT, type SendEmailInput } from '@aramo/mailer';
 import { DOCUMENT_STORAGE_PORT, hashSigningToken } from '@aramo/sign';
 import cookieParser from 'cookie-parser';
-import { SignJWT, exportSPKI, generateKeyPair, type KeyLike } from 'jose';
+import { SignJWT, exportSPKI, generateKeyPair } from 'jose';
 import { Client } from 'pg';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -63,7 +63,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('sign-service — 
   let db: Client;
   let module: TestingModule;
   let app: NestExpressApplication;
-  let key: KeyLike;
+  let key: CryptoKey;
   const saved: Record<string, string | undefined> = {};
   const mails: SendEmailInput[] = [];
   const deletedObjects: string[] = [];

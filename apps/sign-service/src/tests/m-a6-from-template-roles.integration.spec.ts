@@ -12,7 +12,7 @@ import { DOCUMENT_SOURCE_PROVIDER_PORT, DOCUMENT_STORAGE_PORT, generateSigningTo
 import { type FilledTemplateDocument } from '@aramo/template-fill';
 import { ESIGN_ROLE_PERMISSIONS } from '@aramo/identity-contracts';
 import cookieParser from 'cookie-parser';
-import { SignJWT, exportSPKI, generateKeyPair, type KeyLike } from 'jose';
+import { SignJWT, exportSPKI, generateKeyPair } from 'jose';
 import { PDFDocument } from 'pdf-lib';
 import { Client } from 'pg';
 import request from 'supertest';
@@ -70,7 +70,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('M-A6 from-templat
   let db: Client;
   let module: TestingModule;
   let app: NestExpressApplication;
-  let key: KeyLike;
+  let key: CryptoKey;
   let pdf: Uint8Array = new Uint8Array();
   let renders = 0;
   // FIELD-PARITY-1 P1-4 — the placed field definitions the next render returns (default none).

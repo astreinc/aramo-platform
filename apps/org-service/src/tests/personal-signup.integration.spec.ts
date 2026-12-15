@@ -19,7 +19,6 @@ import { AuthorizationModule } from '@aramo/authorization';
 import { EntitlementModule } from '@aramo/entitlement';
 import {
   IdentityCoreModule,
-  PersonalRiskService,
   PersonalSignupRepository,
   PrismaService as IdentityPrismaService,
   withInProcessPersonalSignupSignInLinks,
@@ -29,7 +28,11 @@ import {
   LogSmsAdapter,
   DisabledSmsAdapter,
   ROBOT_CHECK_PORT,
+  PERSONAL_SIGNUP_RISK_STATE,
   SMS_VERIFICATION_PORT,
+  type PersonalSignupRiskSeed,
+  type PersonalSignupRiskState,
+  type SignPersonalRiskReviewStatesV1,
   type SmsVerificationPort,
 } from '@aramo/identity-contracts';
 import { MAILER_PORT } from '@aramo/mailer';
@@ -69,7 +72,8 @@ import { ConfigurableTestResolver, generateTestKeyPair } from './support/test-au
 // D-7(b) D-5 (a) — moved from platform-admin with the signup. The operator ROUTES stay in platform-admin
 // (apps/platform-admin/src/tests/platform-personal.integration.spec.ts pins their guard, mapping and
 // refusals); here the operator steps a signup case needs are the identity calls those routes make
-// (PersonalSignupRepository.reviewQueue / issueInvite, PersonalRiskService.clearReview). The sign-in link
+// (PersonalSignupRepository.reviewQueue / issueInvite); the Sign risk state is Sign's (S4b) and is bound
+// to an in-memory PERSONAL_SIGNUP_RISK_STATE fake here. The sign-in link
 // port is bound in-process (withInProcessPersonalSignupSignInLinks) — no auth-service in this spec.
 
 const ROOT = resolve(__dirname, '../../../..');
@@ -112,9 +116,59 @@ const smsStub: SmsVerificationPort = {
 };
 
 
+
+// D-7(b) (LOCKED) R-5 (S4b) — the Personal risk state is Sign's: org-service's signup reaches it only through the
+// PERSONAL_SIGNUP_RISK_STATE port (sign-service's /internal/sign/personal-risk/* contract in production). This spec
+// has no sign-service, so the port is an in-memory stand-in that records what the signup seeds and answers the
+// review queue from it. The Sign-side risk rules (step-up, clear-review, the send gate) are sign-service's and
+// covered there (apps/sign-service/src/tests/personal-free.spec.ts, sender-phone-step-up.spec.ts).
+class InMemoryPersonalRiskState implements PersonalSignupRiskState {
+  readonly states = new Map<string, PersonalSignupRiskSeed>();
+
+  stateOf(tenant_id: string): (PersonalSignupRiskSeed & { restricted_until: null; decided_by: null }) | null {
+    const s = this.states.get(tenant_id);
+    return s === undefined ? null : { ...s, restricted_until: null, decided_by: null };
+  }
+
+  async phoneHeldByTenant(phone_e164: string, except_tenant_id: string | null): Promise<boolean> {
+    return [...this.states.values()].some((s) => s.phone_e164 === phone_e164 && s.tenant_id !== except_tenant_id);
+  }
+
+  async closedTenantIds(tenant_ids: readonly string[]): Promise<string[]> {
+    return tenant_ids.filter((id) => this.states.get(id)?.state === 'closed');
+  }
+
+  async seed(input: PersonalSignupRiskSeed): Promise<void> {
+    this.states.set(input.tenant_id, { ...input });
+  }
+
+  async reviewStates(limit: number): Promise<SignPersonalRiskReviewStatesV1> {
+    const iso = (d: Date | null): string | null => (d === null ? null : d.toISOString());
+    const items = [...this.states.values()]
+      .filter((s) => s.state === 'review' || s.state === 'restricted')
+      .slice(0, limit)
+      .map((s) => ({
+        tenant_id: s.tenant_id,
+        state: s.state,
+        step_up_required: s.step_up_required,
+        review_pending: s.state === 'review',
+        phone_verified_at: iso(s.phone_verified_at),
+        restricted_until: null,
+        reason: s.reason,
+        decided_by: null,
+        step_up_cleared_by: null,
+        review_clears_phone_step: false,
+        created_at: s.now.toISOString(),
+        updated_at: s.now.toISOString(),
+      }));
+    return { items, phone_verification_available: false };
+  }
+}
+
 describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('org-service — Sign Personal (Free) signup (real Postgres 17)', () => {
   let container: StartedPostgreSqlContainer;
   let module: TestingModule;
+  const riskState = new InMemoryPersonalRiskState();
   let app: INestApplication;
   let db: IdentityPrismaService;
   let sql: import('pg').Client;
@@ -174,6 +228,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('org-service — S
       .useValue(robotStub)
       .overrideProvider(SMS_VERIFICATION_PORT)
       .useValue(smsStub)
+      .overrideProvider(PERSONAL_SIGNUP_RISK_STATE)
+      .useValue(riskState)
       .compile();
     app = module.createNestApplication();
     app.use((req: never, res: never, next: () => void) => new RequestIdMiddleware().use(req, res, next));
@@ -233,7 +289,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('org-service — S
   const complete = (signup_id: string, accept: unknown = ACCEPT_ALL) => http().post('/v1/signup/sign/personal/complete').send({ signup_id, accept });
 
   // The identity calls the platform-admin operator routes make (their HTTP surface: platform-personal.integration.spec).
-  const reviewItem = async (tenant_id: string) => (await module.get(PersonalSignupRepository).reviewQueue()).find((i) => i.tenant_id === tenant_id);
+  const reviewItem = async (tenant_id: string) => (await module.get(PersonalSignupRepository).reviewQueue()).items.find((i) => i.tenant_id === tenant_id);
   const issueInvite = (email: unknown) => module.get(PersonalSignupRepository).issueInvite(email as string, OPERATOR, new Date());
   const reason = (r: request.Response) => (r.body as { error?: { details?: { reason?: string } } }).error?.details?.reason;
 
@@ -282,7 +338,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('org-service — S
     const acc = (await sql.query(`SELECT document_key, version, context, context_ref FROM subscription."LegalAcceptance" WHERE tenant_id = $1 ORDER BY 1`, [tenant!.id])).rows;
     expect(acc.map((a) => a.document_key)).toEqual(APPROVED.map((d) => d.key).sort());
     expect(acc.every((a) => a.context === 'SIGNUP' && a.context_ref === p.signup_id)).toBe(true);
-    expect(await module.get(PersonalRiskService).riskStateOf(tenant!.id)).toMatchObject({ state: 'clear', step_up_required: false, phone_verified_at: null });
+    expect(riskState.stateOf(tenant!.id)).toMatchObject({ state: 'clear', step_up_required: false, phone_verified_at: null });
     expect(await db.identityAuditEvent.count({ where: { tenant_id: tenant!.id, event_type: 'identity.personal.signup.provisioned' } })).toBe(1);
     expect(mail.some((m) => m.to === p.email && /ready/.test(m.subject) && m.text?.includes(`Sign in with the Google account for ${p.email}`))).toBe(true);
 
@@ -425,7 +481,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('org-service — S
 
   // ── step-up / review held accounts (§6.3) ────────────────────────────────────
 
-  it('step-up with SMS disabled: opens clear (PERSONAL-NO-SMS-1 NS-5); a later no-SMS step-up still goes to review, and clear-review lifts it without phone assurance', async () => {
+  it('step-up with SMS disabled: opens clear (PERSONAL-NO-SMS-1 NS-5) — the signup seeds a clear Sign risk state', async () => {
     const p = await startedAndVerified({ elapsed_ms: 1000 });
     // NS-5 — no SMS: no phone step and no review at signup; the account opens clear.
     expect(p.next).toBe('terms');
@@ -434,51 +490,20 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('org-service — S
     expect(done.body).toMatchObject({ status: 'PROVISIONED', held: null });
     const row = await db.personalSignupRequest.findUnique({ where: { id: p.signup_id } });
     expect(row).toMatchObject({ decision: 'step_up' });
-    const risk = module.get(PersonalRiskService);
-    expect(await risk.riskStateOf(row!.tenant_id!)).toMatchObject({ state: 'clear', step_up_required: false, phone_verified_at: null });
-    // NS-7 — accounts already routed to review stay with the operator: identity's own no-SMS
-    // step-up (the pre-NO-SMS-1 path) still queues, and clear-review still lifts it.
-    await risk.requireStepUp(row!.tenant_id!, 'young_account_pdf_links');
-    expect(await risk.riskStateOf(row!.tenant_id!)).toMatchObject({ state: 'review', step_up_required: true, phone_verified_at: null, reason: 'step_up_phone_unavailable' });
-
-    expect(risk.phoneVerificationAvailable()).toBe(false);
-    const item = await reviewItem(row!.tenant_id!);
-    expect(risk.reviewClearsStepUp(item!)).toBe(true);
-    expect(item).toMatchObject({
-      owner_email: p.email,
-      state: 'review',
-      reason: 'step_up_phone_unavailable',
-      risk_points: 40,
-      signals: [{ key: 'fast_form', points: 40, detail: '1000' }],
-      phone_verified_at: null,
-      step_up_cleared_by: null,
-    });
-
-    const cleared = await risk.clearReview(row!.tenant_id!, OPERATOR, 'reviewed');
-    expect(cleared).toMatchObject({ state: 'clear', phone_verified_at: null, step_up_required: false, step_up_cleared_by: 'review' });
-    const ev = await db.identityAuditEvent.findFirst({ where: { tenant_id: row!.tenant_id!, event_type: 'identity.personal.risk.review_cleared' } });
-    expect(ev).toMatchObject({ actor_id: OPERATOR });
-    expect(ev!.event_payload).toMatchObject({ step_up_cleared: true, step_up_cleared_by: 'review', phone_verified: false });
-    expect(await risk.phoneVerified(row!.tenant_id!)).toBe(false);
-    // Young account (< 7 days) in the US sends; only the location rule would hold it.
-    expect(await risk.assertPersonalSendAllowed(row!.tenant_id!, { ip_country: 'US', now: new Date() })).toEqual({ ok: true, location: 'inside' });
+    expect(riskState.stateOf(row!.tenant_id!)).toMatchObject({ state: 'clear', step_up_required: false, phone_verified_at: null });
+    // NS-7 (the later no-SMS step-up, clear-review and the send gate) are Sign's rules: sign-service specs.
   });
 
-  it('step-up with SMS configured but the phone never verified: held for the phone; clear-review does NOT lift the phone step', async () => {
+  it('step-up with SMS configured but the phone never verified: held for the phone; the Sign risk state is seeded in review', async () => {
     smsImpl = logSms;
     const p = await startedAndVerified({ elapsed_ms: 1000 });
     expect(p.next).toBe('phone');
     const done = await complete(p.signup_id);
     expect(done.body).toMatchObject({ status: 'PROVISIONED', held: 'phone_verification_required' });
     const t = (await db.personalSignupRequest.findUnique({ where: { id: p.signup_id } }))!.tenant_id!;
-    const risk = module.get(PersonalRiskService);
-    expect(risk.phoneVerificationAvailable()).toBe(true);
+    expect(riskState.stateOf(t)).toMatchObject({ step_up_required: true, phone_verified_at: null });
     const item = await reviewItem(t);
     expect(item).toMatchObject({ reason: 'signup_step_up_unverified' });
-    expect(risk.reviewClearsStepUp(item!)).toBe(false);
-    const cleared = await risk.clearReview(t, OPERATOR, 'reviewed');
-    expect(cleared).toMatchObject({ state: 'clear', phone_verified_at: null, step_up_required: true, step_up_cleared_by: null });
-    expect(await module.get(PersonalRiskService).assertPersonalSendAllowed(t, { ip_country: 'US', now: new Date() })).toEqual({ ok: false, reason: 'phone_verification_required', location: 'inside' });
   });
 
   it('step-up with SMS (log adapter): phone code verified → next terms → complete not held, phone assurance recorded', async () => {
@@ -492,7 +517,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('org-service — S
     const done = await complete(p.signup_id);
     expect(done.body.held).toBeNull();
     const row = await db.personalSignupRequest.findUnique({ where: { id: p.signup_id } });
-    expect(await module.get(PersonalRiskService).riskStateOf(row!.tenant_id!)).toMatchObject({ state: 'clear', step_up_required: true, phone_verified_at: expect.any(Date) });
+    expect(riskState.stateOf(row!.tenant_id!)).toMatchObject({ state: 'clear', step_up_required: true, phone_verified_at: expect.any(Date) });
   });
 
   it('review decision proceeds to terms + complete and is held for review', async () => {
@@ -583,7 +608,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('org-service — S
     const p = await startedAndVerified();
     await complete(p.signup_id);
     const first = (await db.personalSignupRequest.findUnique({ where: { id: p.signup_id } }))!;
-    await module.get(PersonalRiskService).restrict(first.tenant_id!, 'old', null);
+    // The Sign risk state was left restricted (Sign's rule — the fake stands for sign-service's port).
+    riskState.states.set(first.tenant_id!, { ...riskState.states.get(first.tenant_id!)!, state: 'restricted', reason: 'old' });
     await db.personalSignupRequest.update({ where: { id: first.id }, data: { provisioned_at: new Date(Date.now() - 8 * 24 * 3600_000) } });
     expect(await module.get(PersonalLapseSweeper).tick()).toBeGreaterThanOrEqual(1);
     expect((await db.tenant.findUnique({ where: { id: first.tenant_id! } }))?.is_active).toBe(false);
@@ -605,7 +631,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('org-service — S
     expect((await db.personalSignupRequest.findUnique({ where: { id: first.id } }))?.status).toBe('LAPSED');
     expect(await db.tenant.findUnique({ where: { id: first.tenant_id! } })).toMatchObject({ is_active: true, status: 'PROVISIONED', kind: 'PERSONAL', identity_provider: null });
     expect((await sql.query(`SELECT count(*)::int AS n FROM auth_storage."ExternalIdentity" WHERE user_id = $1`, [first.owner_user_id])).rows[0].n).toBe(0);
-    expect(await module.get(PersonalRiskService).riskStateOf(first.tenant_id!)).toMatchObject({ state: 'clear', restricted_until: null, decided_by: null });
+    expect(riskState.stateOf(first.tenant_id!)).toMatchObject({ state: 'clear', restricted_until: null, decided_by: null });
     const acc = (await sql.query(`SELECT count(*)::int AS n FROM subscription."LegalAcceptance" WHERE tenant_id = $1 AND context_ref = $2`, [first.tenant_id, second.id])).rows[0].n;
     expect(acc).toBe(3);
     const ev = await db.identityAuditEvent.findMany({ where: { tenant_id: first.tenant_id!, event_type: 'identity.personal.signup.provisioned' }, orderBy: { created_at: 'asc' } });

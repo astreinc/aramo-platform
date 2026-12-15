@@ -92,7 +92,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('SX-2 artifact cus
     expect(ex.custody_retain_until).not.toBeNull();
     expect(cert.custody_object_key).toBe(`tenants/${TENANT}/envelopes/${envelope_id}/certificate/${cert.certificate_sha256}.pdf`);
     // The DB bytes are kept (PostgreSQL stays authoritative).
-    expect(ex.executed_bytes.byteLength).toBe(ex.byte_size);
+    expect(ex.executed_bytes!.byteLength).toBe(ex.byte_size);
 
     const events = await prisma.signatureEvent.findMany({ where: { envelope_id }, orderBy: [{ occurred_at: 'asc' }, { id: 'asc' }] });
     const custodyEvents = events.filter((e) => e.event_type === EXECUTED_ARTIFACT_CUSTODY_EVENT_TYPE);

@@ -10,7 +10,7 @@ import { ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
 import { DOCUMENT_STORAGE_PORT, type DocumentStoragePort, type PutOwnedSourceInput } from '@aramo/sign';
 import { ESIGN_ROLE_PERMISSIONS } from '@aramo/identity-contracts';
 import cookieParser from 'cookie-parser';
-import { SignJWT, exportSPKI, generateKeyPair, type KeyLike } from 'jose';
+import { SignJWT, exportSPKI, generateKeyPair } from 'jose';
 import { PDFDocument } from 'pdf-lib';
 import { Client } from 'pg';
 import request from 'supertest';
@@ -50,7 +50,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign Mobile sende
   let db: Client;
   let module: TestingModule;
   let app: NestExpressApplication;
-  let key: KeyLike;
+  let key: CryptoKey;
   let twoPagePdf = '';
   let onePagePdf: Uint8Array = new Uint8Array();
   const saved: Record<string, string | undefined> = {};

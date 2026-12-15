@@ -11,7 +11,7 @@ import { DOCUMENT_STORAGE_PORT, type DocumentStoragePort, type PutOwnedSourceInp
 import { ESIGN_ROLE_PERMISSIONS } from '@aramo/identity-contracts';
 import { AllowanceService, ESIGN_ENVELOPE_ALLOWANCE, ESIGN_ENVELOPE_SENT_EVENT, SIGN_PRODUCT_KEY } from '@aramo/subscription';
 import cookieParser from 'cookie-parser';
-import { SignJWT, exportSPKI, generateKeyPair, type KeyLike } from 'jose';
+import { SignJWT, exportSPKI, generateKeyPair } from 'jose';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
 import { Client } from 'pg';
 import request from 'supertest';
@@ -51,7 +51,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign Mobile envel
   let db: Client;
   let module: TestingModule;
   let app: NestExpressApplication;
-  let key: KeyLike;
+  let key: CryptoKey;
   let pdfBase64 = '';
   const saved: Record<string, string | undefined> = {};
   const owned = new Map<string, Uint8Array>();
@@ -80,7 +80,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign Mobile envel
       .sign(key);
   };
   const http = () => request(app.getHttpServer());
-  const H = async (sub: string, tenant = TENANT, native = false) => ({ Authorization: `Bearer ${await jwt(sub, tenant, native)}`, 'X-Aramo-Consumer': 'sign' });
+  const H = async (sub: string, tenant: string = TENANT, native = false) => ({ Authorization: `Bearer ${await jwt(sub, tenant, native)}`, 'X-Aramo-Consumer': 'sign' });
 
   async function member(userId: string, email: string, tenant: string): Promise<void> {
     const m = randomUUID();
