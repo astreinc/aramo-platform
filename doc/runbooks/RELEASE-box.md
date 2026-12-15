@@ -794,6 +794,38 @@ authorization.
 5. Rollback: restore the previous images of the six services together (the previous images resolve
    in-process). The two keys can stay in `.env` (unused by the previous images).
 
+## ONE-TIME: D-7(b) S3b — sign-in links behind auth-service, privacy records behind org-service (same directive, S3b part 1)
+
+auth-service gains its own inbound service-to-service scheme `aramo-auth-s2s-v1` (routes under
+`/internal/auth/sign-in-links/`): org-service removes a retired account's sign-in links through it
+(PO ruling H1) and sign-service reads a user's recorded sign-in providers through it. The privacy-request
+records (D-8) become org-service commands under `/internal/org/privacy-requests/`; sign-service and
+platform-admin no longer read or write them. Separate PO authorization.
+
+1. Before STEP 2 (never print values): add two NEW keys to `.env`, each generated separately with
+   `openssl rand -base64 32` (never one value for two keys, never a value already used by another key):
+   `AUTH_S2S_KEY_ORG` (org-service → auth-service) and `AUTH_S2S_KEY_SIGN` (sign-service → auth-service).
+   Compose passes each to its caller AND to auth-service. Check by key name only:
+   `grep -c '^AUTH_S2S_KEY_ORG=.\|^AUTH_S2S_KEY_SIGN=.' .env` → 2.
+   auth-service, org-service and sign-service refuse to start without their keys.
+2. `PRIVACY_REQUEST_EMAIL_KEY` MOVES to org-service: keep the EXISTING value in `.env` (never generate
+   a new one — the stored requests' contact emails are keyed with it). Compose now passes it to
+   org-service only; sign-service and platform-admin no longer receive it. Check by name only:
+   `grep -c '^PRIVACY_REQUEST_EMAIL_KEY=.' .env` → 1.
+3. `AUTH_SERVICE_URL` defaults to `http://auth-service:3001` for org-service and sign-service; set it
+   only if the box differs.
+4. Order: recreate `auth-service` FIRST (it must serve the new routes and hold both new keys), then
+   `org-service` (the privacy routes), then `sign-service` and `platform-admin`. A Sign privacy request or
+   a console queue read made before org-service is up answers 503 (fail closed); nothing is lost (the
+   execution worker retries with back-off).
+5. Verify: Sign web Settings shows "Signed in with …" for a federated user; the Sign delete-account page
+   and the console privacy queue load; org-service logs no
+   `refused organization service request POST /internal/org/privacy-requests/` line and auth-service no
+   refused `aramo-auth-s2s-v1` request.
+6. Rollback: restore the previous images of the four services together (the previous images read the
+   identity schema in-process). Restore `PRIVACY_REQUEST_EMAIL_KEY` to sign-service and platform-admin
+   by restoring the previous compose file with them. The two new keys can stay in `.env`.
+
 ## ROLLBACK (if STEP 7 shows recreated services crash-looping and they won't recover)
 
 1. **Capture first:** `docker logs --tail 60 <container>` — record why it's failing.

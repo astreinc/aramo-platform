@@ -12063,6 +12063,11 @@
     {
       "from": "ci/config/api-surface-manifest.json",
       "status": "unscoped",
+      "to": "apps/auth-service/src/app/auth/sign-in-links.controller.ts"
+    },
+    {
+      "from": "ci/config/api-surface-manifest.json",
+      "status": "unscoped",
       "to": "apps/documents-service/src/app/approved-template/approved-template.controller.ts"
     },
     {
@@ -12149,6 +12154,11 @@
       "from": "ci/config/api-surface-manifest.json",
       "status": "unscoped",
       "to": "apps/org-service/src/app/organization/public-invitation.controller.ts"
+    },
+    {
+      "from": "ci/config/api-surface-manifest.json",
+      "status": "unscoped",
+      "to": "apps/org-service/src/app/privacy/org-privacy.controller.ts"
     },
     {
       "from": "ci/config/api-surface-manifest.json",
@@ -30536,6 +30546,16 @@
       "to": "libs/audit/tsconfig.lib.json"
     },
     {
+      "from": "libs/auth-connections/project.json",
+      "status": "unscoped",
+      "to": "libs/auth-connections/src/index.ts"
+    },
+    {
+      "from": "libs/auth-connections/project.json",
+      "status": "unscoped",
+      "to": "libs/auth-connections/tsconfig.lib.json"
+    },
+    {
       "from": "libs/auth-core/project.json",
       "status": "unscoped",
       "to": "libs/auth-core/src/index.ts"
@@ -35748,6 +35768,11 @@
       "to": "pact/provider/src/verify.ts"
     },
     {
+      "from": "pact/consumers/auth-sign-in-links/src/auth-sign-in-links.consumer.test.ts",
+      "status": "unscoped",
+      "to": "pact/provider/src/verify.ts"
+    },
+    {
       "from": "pact/consumers/documents-org-branding/src/org-tenant-branding.consumer.test.ts",
       "status": "unscoped",
       "to": "pact/provider/src/verify-org.ts"
@@ -37540,12 +37565,22 @@
     {
       "from": "pact/provider/src/verify-org.ts",
       "status": "unscoped",
+      "to": "libs/identity/prisma/migrations/20261020200000_sign_signup_idp_pin/migration.sql"
+    },
+    {
+      "from": "pact/provider/src/verify-org.ts",
+      "status": "unscoped",
       "to": "libs/identity/prisma/migrations/20261022100000_sign_signup_org_details/migration.sql"
     },
     {
       "from": "pact/provider/src/verify-org.ts",
       "status": "unscoped",
       "to": "libs/identity/prisma/migrations/20261022110000_domain_enforcement_p3/migration.sql"
+    },
+    {
+      "from": "pact/provider/src/verify-org.ts",
+      "status": "unscoped",
+      "to": "libs/identity/prisma/migrations/20261030030000_privacy_requests/migration.sql"
     },
     {
       "from": "pact/provider/src/verify-org.ts",
@@ -38629,6 +38664,11 @@
     { "from": "tsconfig.base.json", "status": "unscoped", "to": "libs/ats-documents/src/index.ts" },
     { "from": "tsconfig.base.json", "status": "unscoped", "to": "libs/attachment/src/index.ts" },
     { "from": "tsconfig.base.json", "status": "unscoped", "to": "libs/audit/src/index.ts" },
+    {
+      "from": "tsconfig.base.json",
+      "status": "unscoped",
+      "to": "libs/auth-connections/src/index.ts"
+    },
     { "from": "tsconfig.base.json", "status": "unscoped", "to": "libs/auth-core/src/index.ts" },
     { "from": "tsconfig.base.json", "status": "unscoped", "to": "libs/auth-storage/src/index.ts" },
     { "from": "tsconfig.base.json", "status": "unscoped", "to": "libs/auth/src/index.ts" },
@@ -38928,6 +38968,11 @@
     { "from": "vitest.shared.ts", "status": "unscoped", "to": "libs/ats-documents/src/index.ts" },
     { "from": "vitest.shared.ts", "status": "unscoped", "to": "libs/attachment/src/index.ts" },
     { "from": "vitest.shared.ts", "status": "unscoped", "to": "libs/audit/src/index.ts" },
+    {
+      "from": "vitest.shared.ts",
+      "status": "unscoped",
+      "to": "libs/auth-connections/src/index.ts"
+    },
     { "from": "vitest.shared.ts", "status": "unscoped", "to": "libs/auth-core/src/index.ts" },
     { "from": "vitest.shared.ts", "status": "unscoped", "to": "libs/auth-storage/src/index.ts" },
     { "from": "vitest.shared.ts", "status": "unscoped", "to": "libs/auth/src/index.ts" },

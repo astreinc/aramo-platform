@@ -1,5 +1,5 @@
 {
-  "aliasTotals": { "apps": 0, "libs": 0, "total": 103 },
+  "aliasTotals": { "apps": 0, "libs": 0, "total": 104 },
   "aliases": {
     "@aramo/activity": "./libs/activity/src/index.ts",
     "@aramo/ai-draft": "./libs/ai-draft/src/index.ts",
@@ -8,6 +8,7 @@
     "@aramo/attachment": "./libs/attachment/src/index.ts",
     "@aramo/audit": "./libs/audit/src/index.ts",
     "@aramo/auth": "./libs/auth/src/index.ts",
+    "@aramo/auth-connections": "./libs/auth-connections/src/index.ts",
     "@aramo/auth-core": "./libs/auth-core/src/index.ts",
     "@aramo/auth-service": "./apps/auth-service/src/app/auth/auth.module.ts",
     "@aramo/auth-storage": "./libs/auth-storage/src/index.ts",
@@ -230,6 +231,46 @@
       "refreshCookieName",
       "selectAccessCookie",
       "verifySignupProof"
+    ],
+    "@aramo/auth-connections": [
+      "AUTH_S2S_BODY_DIGEST_PARAM",
+      "AUTH_S2S_CALLERS",
+      "AUTH_S2S_CALLER_HEADER",
+      "AUTH_S2S_KEY_ENV",
+      "AUTH_S2S_ROUTE_CALLERS",
+      "AUTH_S2S_SCHEME",
+      "AUTH_S2S_SERVICE_KEYS",
+      "AUTH_S2S_SIGNATURE_HEADER",
+      "AUTH_S2S_TIMESTAMP_HEADER",
+      "AUTH_S2S_TIMESTAMP_TOLERANCE_SEC",
+      "AUTH_SERVICE_URL_ENV",
+      "AUTH_SIGN_IN_IDPS_PATH",
+      "AUTH_SIGN_IN_LINKS",
+      "AUTH_SIGN_IN_LINKS_REMOVE_PATH",
+      "AUTH_SIGN_IN_LINKS_TIMEOUT_MS",
+      "AUTH_SIGN_IN_LINK_FACTS_EMAILS_MAX",
+      "AUTH_SIGN_IN_LINK_FACTS_PATH",
+      "AUTH_UUID_RE",
+      "AuthServiceUnavailableError",
+      "AuthSignInLinksHttpClient",
+      "DEFAULT_AUTH_SERVICE_URL",
+      "assertAuthS2sKeys",
+      "authS2sBodyDigest",
+      "authS2sKey",
+      "authS2sRefusalStatus",
+      "authS2sRouteCallers",
+      "authSignInLinkFactsRequestProblem",
+      "authSignInLinksRemoveRequestProblem",
+      "buildAuthS2sGet",
+      "buildAuthS2sPost",
+      "isAuthS2sCaller",
+      "isAuthSignInIdpsV1",
+      "isAuthSignInLinkFactsV1",
+      "isAuthSignInLinksRemovedV1",
+      "missingAuthS2sKeys",
+      "normalizeAuthS2sQuery",
+      "signAuthServiceRequest",
+      "verifyAuthServiceRequest"
     ],
     "@aramo/auth-core": [
       "ACCESS_TOKEN_TTL_SECONDS",
@@ -1448,11 +1489,13 @@
       "ORG_TEMPLATES_ENTRY_PATH",
       "OrgIdentityCommandsService",
       "OrgIdentityReadsService",
+      "OrgPrivacyService",
       "OrgSignInService",
       "OrganizationRegionService",
       "PENDING_LINK_TTL_MS",
       "PRIVACY_OUTCOME_TEXT_MAX",
       "PRIVACY_PROOF_TTL_MS",
+      "PRIVACY_SIGN_IN_LINKS",
       "PRODUCT_KEYS",
       "PersonalRiskService",
       "PersonalSignupRepository",
@@ -1488,6 +1531,7 @@
       "TenantSubdomainService",
       "TenantUserLifecycleService",
       "TenantWriteFreezeInterceptor",
+      "assembleIdentityDependencyReport",
       "assertSeatAvailableTx",
       "bumpPrincipalVersion",
       "bumpPrincipalsWithRoleVersion",
@@ -1513,6 +1557,7 @@
       "isRosterCursor",
       "normalizeClaimDomain",
       "normalizeIdp",
+      "orgPrivacyWire",
       "restrictionInForce",
       "retiredEmailTombstone",
       "seatGuardOf",
@@ -1525,6 +1570,7 @@
       "withInProcessEffectiveAuthorization",
       "withInProcessOrgIdentityCommands",
       "withInProcessOrgIdentityDirectory",
+      "withInProcessOrgPrivacy",
       "withInProcessOrgSignIn"
     ],
     "@aramo/identity-contracts": [
@@ -2105,6 +2151,34 @@
       "ORG_MICROSOFT_ENABLED_ENV",
       "ORG_MICROSOFT_READER_V1",
       "ORG_MICROSOFT_TOKEN_PATH",
+      "ORG_PRIVACY_ACTOR_TYPES",
+      "ORG_PRIVACY_ANSWER_CHECKS",
+      "ORG_PRIVACY_ASSIGN_PATH",
+      "ORG_PRIVACY_ATTEMPTS_PATH",
+      "ORG_PRIVACY_AVAILABILITY_PATH",
+      "ORG_PRIVACY_CALLER_EVENTS",
+      "ORG_PRIVACY_CHANNELS",
+      "ORG_PRIVACY_CLOSE_TENANT_PATH",
+      "ORG_PRIVACY_CONTACT_PATH",
+      "ORG_PRIVACY_CREATE_PATH",
+      "ORG_PRIVACY_DEPENDENCIES_PATH",
+      "ORG_PRIVACY_EVENTS_PATH",
+      "ORG_PRIVACY_EVENT_PATH",
+      "ORG_PRIVACY_FIND_PATH",
+      "ORG_PRIVACY_IDP_RETIREMENTS",
+      "ORG_PRIVACY_LIST_PATH",
+      "ORG_PRIVACY_PRODUCTS",
+      "ORG_PRIVACY_PROOF_CONSUME_PATH",
+      "ORG_PRIVACY_PROOF_COUNT_PATH",
+      "ORG_PRIVACY_PROOF_ISSUE_PATH",
+      "ORG_PRIVACY_REQUESTS",
+      "ORG_PRIVACY_REQUEST_TYPES",
+      "ORG_PRIVACY_RETIRE_ACCOUNT_PATH",
+      "ORG_PRIVACY_SIGN_DATA_DELETED",
+      "ORG_PRIVACY_STATUSES",
+      "ORG_PRIVACY_SUBJECT_KINDS",
+      "ORG_PRIVACY_SUBJECT_PATH",
+      "ORG_PRIVACY_TRANSITION_PATH",
       "ORG_ROLES_REPLACE_CALLER_POLICY_V1",
       "ORG_ROLES_REPLACE_PATH",
       "ORG_S2S_BODY_DIGEST_PARAM",
@@ -2138,6 +2212,7 @@
       "ORG_TENANT_BRANDING_PATH",
       "ORG_TENANT_BY_ID_PATH",
       "ORG_TENANT_BY_SLUG_PATH",
+      "ORG_TENANT_IDP_POLICY_PATH",
       "ORG_TENANT_SEATS_PATH",
       "ORG_TENANT_STATUS_PATH",
       "ORG_TENANT_STATUS_TRANSITION_CALLER_POLICY_V1",
@@ -2158,6 +2233,7 @@
       "OrgEffectiveAuthorizationHttpClient",
       "OrgIdentityCommandsHttpClient",
       "OrgIdentityDirectoryHttpClient",
+      "OrgPrivacyRequestsHttpClient",
       "OrgSignInDirectoryHttpClient",
       "OrgSignInUnavailableError",
       "SIGN_CLOUD_SHAREPOINT_FEATURE",
@@ -2169,6 +2245,8 @@
       "buildOrgEffectiveAuthorizationRequest",
       "buildOrgMicrosoftConnectionRequest",
       "buildOrgMicrosoftTokenRequest",
+      "buildOrgPrivacyAvailabilityGet",
+      "buildOrgPrivacyPost",
       "buildOrgSignInGet",
       "buildOrgSignInPost",
       "buildOrgTenantBrandingRequest",
@@ -2184,6 +2262,9 @@
       "isOrgMembershipV1",
       "isOrgMicrosoftConnectionV1",
       "isOrgMicrosoftTokenResponseV1",
+      "isOrgPrivacyRequestV1",
+      "isOrgPrivacyStatus",
+      "isOrgPrivacySubjectV1",
       "isOrgRolesReplaceResultV1",
       "isOrgS2sCaller",
       "isOrgSignCustomRoleAssignedV1",
@@ -2200,6 +2281,7 @@
       "isOrgSignInUserV1",
       "isOrgTeamsV1",
       "isOrgTenantBrandingV1",
+      "isOrgTenantIdpPolicyV1",
       "isOrgTenantSeatsV1",
       "isOrgTenantStatusTransitionResultV1",
       "isOrgTenantStatusV1",
@@ -2218,7 +2300,24 @@
       "orgAuditEventAllowed",
       "orgAuditEventRequestProblem",
       "orgAuditGlobalEventAllowed",
+      "orgCommandPersonRefusal",
       "orgEffectiveAuthorizationRequestProblem",
+      "orgPrivacyAssignRequestProblem",
+      "orgPrivacyAttemptsRequestProblem",
+      "orgPrivacyCreateRequestProblem",
+      "orgPrivacyDependenciesRequestProblem",
+      "orgPrivacyEventRequestProblem",
+      "orgPrivacyFindRequestProblem",
+      "orgPrivacyFrom",
+      "orgPrivacyListRequestProblem",
+      "orgPrivacyProofConsumeRequestProblem",
+      "orgPrivacyProofCountRequestProblem",
+      "orgPrivacyProofIssueRequestProblem",
+      "orgPrivacyRefRequestProblem",
+      "orgPrivacyRequestView",
+      "orgPrivacyRetireAccountRequestProblem",
+      "orgPrivacySubjectRequestProblem",
+      "orgPrivacyTransitionRequestProblem",
       "orgRolesReplaceRequestProblem",
       "orgS2sBodyDigest",
       "orgS2sKey",
@@ -2229,6 +2328,7 @@
       "orgSignInIdpPolicyRequestProblem",
       "orgTenantStatusTransitionRequestProblem",
       "orgUsersBatchRequestProblem",
+      "privacyWire",
       "signOrgServiceRequest",
       "verifyOrgServiceRequest"
     ],
@@ -6513,6 +6613,27 @@
       { "project": "task", "status": "production" },
       { "project": "visibility", "status": "production" }
     ],
+    "@aramo/auth-connections": [
+      {
+        "from": "pact/provider/src/verify.ts",
+        "project": "aramo-pact-provider",
+        "status": "unscoped"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/auth-service/src/tests/d7b-auth-sign-in-links.spec.ts",
+        "project": "auth-service",
+        "status": "excluded"
+      },
+      { "project": "auth-service", "status": "production" },
+      {
+        "from": "pact/consumers/auth-sign-in-links/src/auth-sign-in-links.consumer.test.ts",
+        "project": "auth-sign-in-links-pact",
+        "status": "unscoped"
+      },
+      { "project": "org-service", "status": "production" },
+      { "project": "sign-service", "status": "production" }
+    ],
     "@aramo/auth-core": [
       {
         "from": "pact/provider/src/support/native-auth-states.ts",
@@ -9194,6 +9315,18 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "libs/identity/src/tests/d4a.controller.read.spec.ts",
+        "project": "identity",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/identity/src/tests/d7b-org-privacy.integration.spec.ts",
+        "project": "identity",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/identity/src/tests/d7b-sign-in-link-retirement.integration.spec.ts",
         "project": "identity",
         "status": "excluded"
       },
@@ -14081,6 +14214,12 @@
       },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/org-service/src/tests/d7b-org-privacy.spec.ts",
+        "project": "org-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/org-service/src/tests/d7b-org-sign-in.spec.ts",
         "project": "org-service",
         "status": "excluded"
@@ -14313,12 +14452,6 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/sign-personal-paid-billing.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/sign-privacy-flag-off.spec.ts",
         "project": "sign-service",
         "status": "excluded"
       },
@@ -15923,6 +16056,12 @@
       },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/org-service/src/tests/d7b-org-privacy.spec.ts",
+        "project": "org-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/org-service/src/tests/d7b-org-sign-in.integration.spec.ts",
         "project": "org-service",
         "status": "excluded"
@@ -15963,6 +16102,18 @@
         "project": "platform-admin",
         "status": "excluded"
       },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/platform-admin/src/tests/m-a7-privacy-requests-operator.spec.ts",
+        "project": "platform-admin",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/platform-admin/src/tests/priv-admin-1-privacy-requests-operator.spec.ts",
+        "project": "platform-admin",
+        "status": "excluded"
+      },
       { "project": "platform-admin", "status": "production" },
       { "project": "portal", "status": "production" },
       {
@@ -15988,7 +16139,19 @@
       },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/a4-legacy-render-archive.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/billing.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/d7b-privacy-retirement.spec.ts",
         "project": "sign-service",
         "status": "excluded"
       },
@@ -16000,7 +16163,25 @@
       },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/f-p4-1-sign-privacy-scope.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/helpers/org-directory-from.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/priv-admin-1-sign-privacy.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/sign-privacy-flag-off.spec.ts",
         "project": "sign-service",
         "status": "excluded"
       },
@@ -19735,6 +19916,13 @@
       "targets": ["build", "lint", "test"]
     },
     {
+      "name": "auth-connections",
+      "root": "libs/auth-connections",
+      "sourceRoot": "libs/auth-connections/src",
+      "tags": ["scope:shared"],
+      "targets": ["build", "lint", "test"]
+    },
+    {
       "name": "auth-core",
       "root": "libs/auth-core",
       "sourceRoot": "libs/auth-core/src",
@@ -19752,6 +19940,13 @@
       "name": "auth-service-consumer-pact",
       "root": "pact/consumers/auth-service-consumer",
       "sourceRoot": "pact/consumers/auth-service-consumer/src",
+      "tags": ["pact-consumer"],
+      "targets": ["lint", "pact-test", "test"]
+    },
+    {
+      "name": "auth-sign-in-links-pact",
+      "root": "pact/consumers/auth-sign-in-links",
+      "sourceRoot": "pact/consumers/auth-sign-in-links/src",
       "tags": ["pact-consumer"],
       "targets": ["lint", "pact-test", "test"]
     },
