@@ -313,7 +313,7 @@
       "runRefreshReuseCascade",
       "sanitizeReturnTo"
     ],
-    "@aramo/auth-service": ["AuthServiceModule"],
+    "@aramo/auth-service": ["AuthServiceModule", "SIGN_IN_LINK_STORE"],
     "@aramo/auth-storage": [
       "AuthStorageModule",
       "DEFAULT_PLATFORM_HOST",
@@ -1448,6 +1448,7 @@
       "ORG_TEMPLATES_ENTRY_PATH",
       "OrgIdentityCommandsService",
       "OrgIdentityReadsService",
+      "OrgSignInService",
       "OrganizationRegionService",
       "PENDING_LINK_TTL_MS",
       "PRIVACY_OUTCOME_TEXT_MAX",
@@ -1523,7 +1524,8 @@
       "subdomainError",
       "withInProcessEffectiveAuthorization",
       "withInProcessOrgIdentityCommands",
-      "withInProcessOrgIdentityDirectory"
+      "withInProcessOrgIdentityDirectory",
+      "withInProcessOrgSignIn"
     ],
     "@aramo/identity-contracts": [
       "MINT_DENYING_STATUSES",
@@ -2083,6 +2085,7 @@
       "ORG_AUDIT_EVENT_ALLOWLIST_VERSION",
       "ORG_AUDIT_EVENT_TYPES_BY_CALLER_V1",
       "ORG_AUDIT_EVENT_TYPE_PREFIX",
+      "ORG_AUDIT_GLOBAL_EVENT_TYPES_BY_CALLER_V1",
       "ORG_AUTHORIZATION_ACTOR_KINDS",
       "ORG_AUTHORIZATION_CONSUMER_TYPES",
       "ORG_COMMANDS_TIMEOUT_MS",
@@ -2093,6 +2096,7 @@
       "ORG_IDENTITY_COMMANDS",
       "ORG_IDENTITY_DIRECTORY",
       "ORG_INTEGRATIONS_SCOPE",
+      "ORG_INVITATIONS_ACTIVATE_ACCEPTED_PATH",
       "ORG_MEMBERSHIP_PATH",
       "ORG_ME_PATH",
       "ORG_MICROSOFT_BASE_PATH",
@@ -2121,12 +2125,23 @@
       "ORG_SIGN_CUSTOM_ROLE_MEMBERS_PATH",
       "ORG_SIGN_CUSTOM_ROLE_UNASSIGN_PATH",
       "ORG_SIGN_CUSTOM_ROLE_UPDATE_PATH",
+      "ORG_SIGN_IN_CONSUMER_RE",
+      "ORG_SIGN_IN_DIRECTORY",
+      "ORG_SIGN_IN_HOST_PATH",
+      "ORG_SIGN_IN_IDP_POLICY_PATH",
+      "ORG_SIGN_IN_MINT_PATH",
+      "ORG_SIGN_IN_TENANTS_PATH",
+      "ORG_SIGN_IN_TIMEOUT_MS",
+      "ORG_SIGN_IN_USER_BY_EMAIL_PATH",
+      "ORG_SIGN_IN_USER_BY_ID_PATH",
       "ORG_TEAMS_PATH",
       "ORG_TENANT_BRANDING_PATH",
       "ORG_TENANT_BY_ID_PATH",
       "ORG_TENANT_BY_SLUG_PATH",
       "ORG_TENANT_SEATS_PATH",
       "ORG_TENANT_STATUS_PATH",
+      "ORG_TENANT_STATUS_TRANSITION_CALLER_POLICY_V1",
+      "ORG_TENANT_STATUS_TRANSITION_PATH",
       "ORG_TENANT_USERS_PAGE_MAX",
       "ORG_TENANT_USERS_PATH",
       "ORG_USERS_BATCH_MAX",
@@ -2143,6 +2158,8 @@
       "OrgEffectiveAuthorizationHttpClient",
       "OrgIdentityCommandsHttpClient",
       "OrgIdentityDirectoryHttpClient",
+      "OrgSignInDirectoryHttpClient",
+      "OrgSignInUnavailableError",
       "SIGN_CLOUD_SHAREPOINT_FEATURE",
       "assertOrgS2sKeys",
       "buildOrgAuditEventRequest",
@@ -2152,12 +2169,15 @@
       "buildOrgEffectiveAuthorizationRequest",
       "buildOrgMicrosoftConnectionRequest",
       "buildOrgMicrosoftTokenRequest",
+      "buildOrgSignInGet",
+      "buildOrgSignInPost",
       "buildOrgTenantBrandingRequest",
       "buildOrgTenantStatusRequest",
       "buildOrgUserDisplayNameRequest",
       "buildOrgUsersBatchRequest",
       "isAtsAuditFinancialsResponseV1",
       "isOrgAccountHoldersPageV1",
+      "isOrgActivateAcceptedResultV1",
       "isOrgAuditEventResponseV1",
       "isOrgEffectiveAuthorizationResponseV1",
       "isOrgMeV1",
@@ -2173,9 +2193,15 @@
       "isOrgSignCustomRoleUnassignedV1",
       "isOrgSignCustomRoleV1",
       "isOrgSignCustomRolesV1",
+      "isOrgSignInHostV1",
+      "isOrgSignInIdpDecisionV1",
+      "isOrgSignInMintV1",
+      "isOrgSignInTenantsV1",
+      "isOrgSignInUserV1",
       "isOrgTeamsV1",
       "isOrgTenantBrandingV1",
       "isOrgTenantSeatsV1",
+      "isOrgTenantStatusTransitionResultV1",
       "isOrgTenantStatusV1",
       "isOrgTenantUserV1",
       "isOrgTenantUsersPageV1",
@@ -2188,8 +2214,10 @@
       "listAllOrgTenantUsers",
       "missingOrgS2sKeys",
       "normalizeOrgS2sQuery",
+      "orgActivateAcceptedRequestProblem",
       "orgAuditEventAllowed",
       "orgAuditEventRequestProblem",
+      "orgAuditGlobalEventAllowed",
       "orgEffectiveAuthorizationRequestProblem",
       "orgRolesReplaceRequestProblem",
       "orgS2sBodyDigest",
@@ -2197,6 +2225,9 @@
       "orgS2sRefusalStatus",
       "orgS2sRouteCallers",
       "orgSignCustomRoleRequestProblem",
+      "orgSignInEmailProblem",
+      "orgSignInIdpPolicyRequestProblem",
+      "orgTenantStatusTransitionRequestProblem",
       "orgUsersBatchRequestProblem",
       "signOrgServiceRequest",
       "verifyOrgServiceRequest"
@@ -5738,6 +5769,12 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/org-service/src/tests/d7b-org-identity-reads.integration.spec.ts",
+        "project": "org-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/org-service/src/tests/d7b-org-sign-in.integration.spec.ts",
         "project": "org-service",
         "status": "excluded"
       },
@@ -9453,6 +9490,12 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/org-service/src/tests/d7b-org-identity-reads.integration.spec.ts",
+        "project": "org-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/org-service/src/tests/d7b-org-sign-in.integration.spec.ts",
         "project": "org-service",
         "status": "excluded"
       },
@@ -13975,6 +14018,12 @@
       },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/auth-service/src/tests/org-sign-in.test-support.ts",
+        "project": "auth-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/auth-service/src/tests/portal-login.integration.spec.ts",
         "project": "auth-service",
         "status": "excluded"
@@ -14027,6 +14076,12 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/org-service/src/tests/d7b-org-identity-commands.spec.ts",
+        "project": "org-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/org-service/src/tests/d7b-org-sign-in.spec.ts",
         "project": "org-service",
         "status": "excluded"
       },
@@ -14598,6 +14653,12 @@
       },
       { "project": "identity", "status": "production" },
       { "from": "libs/identity/prisma/seed.ts", "project": "identity", "status": "unscoped" },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/org-service/src/tests/d7b-org-sign-in.spec.ts",
+        "project": "org-service",
+        "status": "excluded"
+      },
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/platform-admin/src/tests/ccp-a1-platform-role-authorization.spec.ts",
@@ -15682,6 +15743,11 @@
         "status": "unscoped"
       },
       {
+        "from": "pact/provider/src/verify.ts",
+        "project": "aramo-pact-provider",
+        "status": "unscoped"
+      },
+      {
         "from": "pact/consumers/ats-org-branding/src/org-tenant-branding.consumer.test.ts",
         "project": "ats-org-branding-pact",
         "status": "unscoped"
@@ -15729,6 +15795,24 @@
         "status": "excluded"
       },
       { "project": "ats-service", "status": "production" },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/auth-service/src/tests/auth.site-axis.integration.spec.ts",
+        "project": "auth-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/auth-service/src/tests/m-a8-sign-access-removed-refresh.integration.spec.ts",
+        "project": "auth-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/auth-service/src/tests/org-sign-in.test-support.ts",
+        "project": "auth-service",
+        "status": "excluded"
+      },
       { "project": "auth-service", "status": "production" },
       {
         "from": "pact/consumers/documents-org-branding/src/org-tenant-branding.consumer.test.ts",
@@ -15839,6 +15923,18 @@
       },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/org-service/src/tests/d7b-org-sign-in.integration.spec.ts",
+        "project": "org-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/org-service/src/tests/d7b-org-sign-in.spec.ts",
+        "project": "org-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/org-service/src/tests/org-microsoft-internal-connection.spec.ts",
         "project": "org-service",
         "status": "excluded"
@@ -15856,6 +15952,11 @@
         "status": "excluded"
       },
       { "project": "org-service", "status": "production" },
+      {
+        "from": "pact/consumers/org-sign-in/src/org-sign-in.consumer.test.ts",
+        "project": "org-sign-in-pact",
+        "status": "unscoped"
+      },
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/platform-admin/src/tests/legal-change-notice.integration.spec.ts",
@@ -20087,6 +20188,13 @@
       "sourceRoot": "apps/org-service/src",
       "tags": ["scope:org"],
       "targets": ["build", "lint", "test"]
+    },
+    {
+      "name": "org-sign-in-pact",
+      "root": "pact/consumers/org-sign-in",
+      "sourceRoot": "pact/consumers/org-sign-in/src",
+      "tags": ["pact-consumer"],
+      "targets": ["lint", "pact-test", "test"]
     },
     {
       "name": "outbox-publisher",

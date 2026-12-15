@@ -9990,6 +9990,11 @@
       "to": "apps/auth-service/tsconfig.app.json"
     },
     {
+      "from": "apps/auth-service/src/app/auth/auth.module.ts",
+      "status": "production",
+      "to": "pact/provider/src/verify.ts"
+    },
+    {
       "excludedBy": "src/tests/**/*",
       "from": "apps/auth-service/src/tests/ccp-a7-revoke-refresh.integration.spec.ts",
       "status": "excluded",
@@ -12144,6 +12149,11 @@
       "from": "ci/config/api-surface-manifest.json",
       "status": "unscoped",
       "to": "apps/org-service/src/app/organization/public-invitation.controller.ts"
+    },
+    {
+      "from": "ci/config/api-surface-manifest.json",
+      "status": "unscoped",
+      "to": "apps/org-service/src/app/sign-in/org-sign-in.controller.ts"
     },
     {
       "from": "ci/config/api-surface-manifest.json",
@@ -35774,6 +35784,11 @@
     },
     {
       "from": "pact/consumers/org-identity-reads/src/org-identity-reads.consumer.test.ts",
+      "status": "unscoped",
+      "to": "pact/provider/src/verify-org.ts"
+    },
+    {
+      "from": "pact/consumers/org-sign-in/src/org-sign-in.consumer.test.ts",
       "status": "unscoped",
       "to": "pact/provider/src/verify-org.ts"
     },
