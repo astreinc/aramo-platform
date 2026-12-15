@@ -1,11 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AuthContextType } from '@aramo/auth';
-import type { PrivacyRequestRecord } from '@aramo/identity';
 import { type IdentityDependencyReport } from '@aramo/identity-contracts';
 import { orgPrivacyFrom } from '@aramo/org-connections';
 import type { SignPrivacyRepository } from '@aramo/sign';
 
 import { PlatformPrivacyRequestsController } from '../app/platform/platform-privacy-requests.controller.js';
+
+import type { PrivacyRequestRowDouble as PrivacyRequestRecord } from './support/org-contract-fake.js';
 
 // PRIV-ADMIN-1 (LOCKED) §1.1 — the operator API behind the console: queue filters and
 // the failing count, a detail without the contact email (OD-8), the audited reveal, the

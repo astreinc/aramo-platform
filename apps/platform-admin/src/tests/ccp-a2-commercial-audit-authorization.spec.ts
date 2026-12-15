@@ -148,7 +148,7 @@ describe('CCP-A2 — per-role authorization on GET /platform/commercial/audit-ev
 
   it('CCP-R3 (CCP-A1 Amendment A1, FA-1 / FA-5) a CREDIT amount in an event (its chain basis) reaches an amount holder; a caller with the audit scope but without the amount scope gets the marker and no figure', async () => {
     const credit = { ...ROW, id: '019a0000-0000-7000-8000-0000000cc204', event_type: 'COMMERCIAL_CHANGE_REQUEST_CREATED', payload: { action_type: 'CREDIT', chain_basis: { amount_minor: 35000, currency: 'USD', escalates: false } } };
-    repo.list.mockResolvedValue({ events: [credit], next_cursor: null });
+    repo.list.mockResolvedValue({ events: [credit as never], next_cursor: null });
     for (const role of ALLOWED) {
       const res = await get(role);
       expect(res.body.events[0].payload.chain_basis, role).toEqual({ amount_minor: 35000, currency: 'USD', escalates: false });

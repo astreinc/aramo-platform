@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { expect } from 'vitest';
 
 import { BUSINESS, CR, INCLUDED, clock, type D4Harness } from './ccp-d4-harness.js';
+import { seedFakeTenant } from './ccp-org-fake.js';
 
 // CCP-D4 — one scenario per commercial action type (the closed COMMERCIAL_ACTION_TYPES list), each
 // built ONLY through the HTTP surface of the real AppModule (fixtures that model pre-existing
@@ -36,9 +37,9 @@ export interface Scenario {
 let seq = 0;
 export const key = (p = 'd4'): string => `${p}-${String(++seq).padStart(6, '0')}-${randomUUID().slice(0, 8)}`;
 
+/** A BUSINESS tenant — an organization fact, seeded on the harness's org contract fake (D-7(b) R-8). */
 export async function tenant(h: D4Harness, name = 'D4 tenant'): Promise<string> {
-  const r = await h.pg.query(`INSERT INTO identity."Tenant" (id, name, kind, updated_at) VALUES (gen_random_uuid(), $1, 'BUSINESS', now()) RETURNING id`, [name]);
-  return r.rows[0].id as string;
+  return seedFakeTenant(h.org, name);
 }
 export async function version(h: D4Harness, plan_key: string): Promise<string> {
   const r = await h.pg.query(`SELECT v.id FROM subscription."PlanVersion" v JOIN subscription."Plan" p ON p.id = v.plan_id WHERE p.key = $1 AND v.status = 'PUBLISHED'`, [plan_key]);

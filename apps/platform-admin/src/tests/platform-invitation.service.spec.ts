@@ -1,6 +1,13 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { AramoError } from '@aramo/common';
-import { OrgPlatformConsoleReadsService } from '@aramo/identity';
+import { deriveAllowedDomainOrThrow, deriveSlugOrThrow, extractEmailDomain, normalizeEmail } from '@aramo/identity-contracts';
+import type {
+  OrgPlatformInvitePrecheckRequestV1,
+  OrgPlatformInvitePrecheckV1,
+  OrgPlatformOwnerInviteV1,
+  OrgPlatformProvisionPrecheckRequestV1,
+  OrgPlatformProvisionPrecheckV1,
+} from '@aramo/org-connections';
 
 import {
   PlatformInvitationService,
@@ -24,37 +31,52 @@ import type { CognitoAdminService } from '../app/platform/cognito/cognito-admin.
 
 const TEST_REQUEST_ID = 'rq-plat-001';
 
+// A vi.fn() the spec both calls (the stand-ins below) and programs (mockResolvedValue …).
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- the persistence doubles take and return any shape
+type Fn = Mock<(...args: any[]) => any>;
+
 interface Mocks {
   cognito: {
-    adminCreateUser: ReturnType<typeof vi.fn>;
-    adminGetUser: ReturnType<typeof vi.fn>;
-    adminDeleteUser: ReturnType<typeof vi.fn>;
+    adminCreateUser: Fn;
+    adminGetUser: Fn;
+    adminDeleteUser: Fn;
   };
   tenantSvc: {
-    findByNameCaseInsensitive: ReturnType<typeof vi.fn>;
-    provisionTenant: ReturnType<typeof vi.fn>;
-    deactivateTenant: ReturnType<typeof vi.fn>;
-    recordOwnerInviteSent: ReturnType<typeof vi.fn>;
-    hasOwnerInviteBeenSent: ReturnType<typeof vi.fn>;
+    findByNameCaseInsensitive: Fn;
+    provisionTenant: Fn;
+    deactivateTenant: Fn;
+    recordOwnerInviteSent: Fn;
+    hasOwnerInviteBeenSent: Fn;
   };
   identitySvc: {
-    resolveRoleIdsByKeys: ReturnType<typeof vi.fn>;
-    createUserFromInvitation: ReturnType<typeof vi.fn>;
-    assertPersonalSeatAvailable: ReturnType<typeof vi.fn>;
-    findUserByEmail: ReturnType<typeof vi.fn>;
-    findRoleIdsForMembership: ReturnType<typeof vi.fn>;
+    resolveRoleIdsByKeys: Fn;
+    createUserFromInvitation: Fn;
+    assertPersonalSeatAvailable: Fn;
+    findUserByEmail: Fn;
+    findRoleIdsForMembership: Fn;
     // IC-1 PR-1 — the ownership classification + governed cross-tenant
     // refusal (addMembershipForExistingUser is RETIRED and absent here).
-    classifyInviteEmailOwnership: ReturnType<typeof vi.fn>;
-    rejectCrossTenantInvitation: ReturnType<typeof vi.fn>;
-    replaceMembershipRoles: ReturnType<typeof vi.fn>;
+    classifyInviteEmailOwnership: Fn;
+    rejectCrossTenantInvitation: Fn;
+    replaceMembershipRoles: Fn;
   };
   entitlementRepo: {
-    grantCapabilities: ReturnType<typeof vi.fn>;
+    grantCapabilities: Fn;
   };
   // ADR-0024 PR-4a-2 — step 4 (the requisition-lifecycle template copy).
   policyProvisioning: {
-    publishDefaultLifecyclePackage: ReturnType<typeof vi.fn>;
+    publishDefaultLifecyclePackage: Fn;
+  };
+  // Domain-Enforcement P3 — the org-service side of the one-organization-per-domain check.
+  domainClaims: {
+    isDomainHeld: Fn;
+    lapse: Fn;
+  };
+  // CCP-A9 — the live inviter roster read and the D9 attestation store.
+  operators: {
+    readOperatorNow: Fn;
+    isHumanRefActive: Fn;
+    recordAttestation: Fn;
   };
 }
 
@@ -215,26 +237,55 @@ function orgStandIn(mocks: Mocks) {
   };
 }
 
-// D-7(b) (LOCKED) R-3 — the pre-checks are org contract reads now (ORG_PLATFORM_CONSOLE). This stand-in runs
-// org-service's OWN handler (OrgPlatformConsoleReadsService) over the persistence mocks above, so the orchestration
-// proofs below keep asserting the identity-side reads (the in-process test binding S7 replaces).
+// D-7(b) (LOCKED) R-3 / S7 — the pre-checks are org contract reads now (ORG_PLATFORM_CONSOLE). This stand-in answers
+// them with org-service's rules (apps/org-service platform-console reads: the provision pre-check's name / domain /
+// slug / one-user / one-organization-per-domain order, the invite pre-check's seat + ownership classification, the
+// owner-invite context) over the persistence mocks above, so the orchestration proofs below keep asserting the
+// org-side calls. org-service's own specs cover the handler itself (R-8 owner coverage).
 function consoleStandIn(mocks: Mocks) {
-  const m = mocks as unknown as { subdomains?: unknown; domainClaims: unknown };
-  const reads = new OrgPlatformConsoleReadsService(
-    null as never,
-    null as never,
-    mocks.identitySvc as never,
-    mocks.tenantSvc as never,
-    null as never,
-    null as never,
-    m.domainClaims as never,
-    (m.subdomains ?? { availability: async () => ({ available: true, reason: null }) }) as never,
-    null as never,
-  );
+  const t = mocks.tenantSvc as Mocks['tenantSvc'] & { getTenantById?: Fn };
+  const i = mocks.identitySvc as Mocks['identitySvc'] & { findTenantOwner?: Fn };
   return {
-    provisionPrecheck: vi.fn((req: Parameters<OrgPlatformConsoleReadsService['provisionPrecheck']>[0]) => reads.provisionPrecheck(req)),
-    invitePrecheck: vi.fn((req: Parameters<OrgPlatformConsoleReadsService['invitePrecheck']>[0]) => reads.invitePrecheck(req)),
-    ownerInvite: vi.fn((q: { tenant_id: string }) => reads.ownerInvite(q)),
+    provisionPrecheck: vi.fn(async (req: OrgPlatformProvisionPrecheckRequestV1): Promise<OrgPlatformProvisionPrecheckV1> => {
+      const existing = await t.findByNameCaseInsensitive(req.name);
+      if (existing !== null && existing !== undefined) {
+        throw new AramoError('TENANT_ALREADY_EXISTS', 'A tenant with this name already exists', 409, {
+          requestId: 'platform.provision',
+          details: { name: req.name, existing_tenant_id: existing.id },
+        });
+      }
+      if (req.kind !== 'PERSONAL') deriveAllowedDomainOrThrow(req.owner_email, 'platform.provision');
+      if (req.slug !== null) deriveSlugOrThrow(req.slug, req.request_id);
+      const ownerEmail = normalizeEmail(req.owner_email);
+      if ((await i.findUserByEmail(ownerEmail)) !== null) {
+        throw new AramoError('EMAIL_UNAVAILABLE', 'This email address is not available for invitation', 409, { requestId: req.request_id, details: {} });
+      }
+      if (req.kind !== 'PERSONAL' && (await mocks.domainClaims.isDomainHeld(extractEmailDomain(ownerEmail)))) {
+        throw new AramoError('TENANT_DOMAIN_UNAVAILABLE', 'An organization for this email domain already exists on Aramo', 409, {
+          requestId: req.request_id,
+          details: { reason: 'organization_domain_taken' },
+        });
+      }
+      return { passed: true };
+    }),
+    invitePrecheck: vi.fn(async (req: OrgPlatformInvitePrecheckRequestV1): Promise<OrgPlatformInvitePrecheckV1> => {
+      await i.assertPersonalSeatAvailable({ tenant_id: req.tenant_id, request_id: req.request_id });
+      const role_ids: string[] = await i.resolveRoleIdsByKeys(req.role_keys);
+      const ownership = await i.classifyInviteEmailOwnership({ email: normalizeEmail(req.email), tenant_id: req.tenant_id });
+      if (ownership.kind !== 'same_tenant') {
+        return { tenant_id: req.tenant_id, ownership: ownership.kind, user_id: null, membership_id: null, same_role_set: null };
+      }
+      const existing = new Set<string>(await i.findRoleIdsForMembership(ownership.membership.id));
+      const want = new Set(role_ids);
+      const same_role_set = existing.size === want.size && [...existing].every((id) => want.has(id));
+      return { tenant_id: req.tenant_id, ownership: 'same_tenant', user_id: ownership.user.id, membership_id: ownership.membership.id, same_role_set };
+    }),
+    ownerInvite: vi.fn(async (q: { tenant_id: string }): Promise<OrgPlatformOwnerInviteV1 | null> => {
+      const tenant = await t.getTenantById?.(q.tenant_id);
+      if (tenant === null || tenant === undefined) return null;
+      const [owner, owner_invite_sent] = await Promise.all([i.findTenantOwner?.(q.tenant_id) ?? null, t.hasOwnerInviteBeenSent(q.tenant_id)]);
+      return { tenant_id: q.tenant_id, status: tenant.status, owner: owner === null ? null : { user_id: owner.user_id, email: owner.email }, owner_invite_sent };
+    }),
   };
 }
 

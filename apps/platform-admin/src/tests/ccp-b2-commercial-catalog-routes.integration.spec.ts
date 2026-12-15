@@ -31,13 +31,14 @@ import {
   PlanVersionRepository,
   SubscriptionPrismaService,
 } from '@aramo/subscription';
-import { sqlCommercialOrgDirectory } from '@aramo/identity';
 
 import { PlatformCommercialCatalogController } from '../app/platform/platform-commercial-catalog.controller.js';
 import { PlatformCommercialChangeRequestController } from '../app/platform/platform-commercial-change-request.controller.js';
 // eslint-disable-next-line @nx/enforce-module-boundaries -- test-only real-Postgres support shared with the CCP specs (TD-A3-19 precedent)
-import { CCP_BUNDLES, TENANT_1, TENANT_2, addOperator, applyCcpCatalogSchema } from '../../../../libs/subscription/src/tests/support/ccp-a3-database.js';
+import { CCP_BUNDLES, TENANT_1, TENANT_2, applyCcpCatalogSchema } from '../../../../libs/subscription/src/tests/support/ccp-a3-database.js';
 
+import { addFakeOperator, ccpOrgDirectory, resetCcpOrg } from './support/ccp-org-fake.js';
+import { newPlatformOrgFake } from './support/org-contract-fake.js';
 import { generateTestKeyPair } from './test-keys.js';
 
 // CCP-B2 (PBD §5.3 row B2: "Publish only through the chain; published versions read-only") —
@@ -78,6 +79,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-B2 — catalo
   const audience = 'aramo-platform-ccp-b2-int';
   const saved: Record<string, string | undefined> = {};
   const resolver = new RoleBundleResolver();
+  // D-7(b) (LOCKED) R-8 (S7) — the operator roster and the tenant names are org-service's: seeded on the contract fake.
+  const org = newPlatformOrgFake();
   const user: Record<string, string> = {};
   let keyN = 0;
   const key = () => `b2-route-key-${String(++keyN).padStart(6, '0')}`;
@@ -140,7 +143,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-B2 — catalo
     await prisma.$connect();
     const audit = new CommercialAuditRepository(prisma);
     const policies = new CommercialPolicyRepository(prisma);
-    const operators = new CommercialOperatorRepository(prisma, audit, policies, sqlCommercialOrgDirectory(prisma));
+    const operators = new CommercialOperatorRepository(prisma, audit, policies, ccpOrgDirectory(org));
     versions = new PlanVersionRepository(prisma);
     const changeRequests = new CommercialChangeRequestService(prisma, audit, policies, operators);
     const catalogService = new CommercialCatalogService(prisma, versions, policies, audit, operators);
@@ -184,9 +187,10 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-B2 — catalo
 
   beforeEach(async () => {
     await applyCcpCatalogSchema(pg);
+    resetCcpOrg(org);
     resolver.roleOf.clear();
     for (const role of [...ROLES, 'super_admin']) {
-      user[role] = await addOperator(pg, [role]);
+      user[role] = await addFakeOperator(org, pg, [role]);
       resolver.roleOf.set(user[role] as string, role);
     }
   }, 180_000);

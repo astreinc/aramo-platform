@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AuthContextType } from '@aramo/auth';
-import type { PrivacyRequestRecord } from '@aramo/identity';
 import { orgPrivacyFrom } from '@aramo/org-connections';
 import type { SignPrivacyRepository } from '@aramo/sign';
 
 import { PlatformPrivacyRequestsController } from '../app/platform/platform-privacy-requests.controller.js';
+
+import type { PrivacyRequestRowDouble as PrivacyRequestRecord } from './support/org-contract-fake.js';
 
 // Aramo-Sign-Mobile-Amendment-M-A7 §3 — the privacy team's operator actions. The
 // staged deletion is never authorized while SIGN_PRIVACY_DELETION_EXECUTION_ENABLED is
