@@ -27,6 +27,8 @@ import {
   ReminderLimitError,
 } from '../lib/domain/envelope-contract-errors.js';
 
+import { SeededIdentityFacts } from './support/seeded-identity-facts.js';
+
 // Aramo Sign Mobile — the envelope contracts on real Postgres 17:
 //   M-A3 §6  the DB-owned revision: exactly +1 per transaction on EVERY write path
 //            (enumerated below, plus the trigger inventory), If-Match under the row lock;
@@ -101,7 +103,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign Mobile envel
     repo = new EsignRepository(prisma);
     service = new EsignService(prisma, repo, new SoftwareEvidenceManifestSigner());
     sender = new EsignSenderRepository(prisma, repo);
-    inbox = new RecipientInboxRepository(prisma, repo);
+    inbox = new RecipientInboxRepository(prisma, repo, new SeededIdentityFacts(prisma));
     idem = new SignIdempotencyRepository(prisma);
     saved = new SignSavedSignatureRepository(prisma);
     contacts = new SignContactRepository(prisma);

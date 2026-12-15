@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { envelopeOpenForSigning, signerMayStillSign } from '@aramo/sign-client';
 
 import { PrismaService } from './prisma/prisma.service.js';
@@ -9,6 +9,7 @@ import { EsignRepository } from './esign.repository.js';
 import { LIVE_SESSION_STATUSES } from './domain/envelope-lifecycle.js';
 import { InboxSigningRefusedError } from './domain/envelope-contract-errors.js';
 import { isLinkSigner, mayActNow } from './domain/recipients.js';
+import { SIGN_VERIFIED_EMAIL_PORT, type SignVerifiedEmailPort, type VerifiedEmailProof } from './ports/sign-verified-email.port.js';
 
 // Sign Unified Product S-7 (Aramo-Sign-Unified-Product-Permission-Contract-
 // Platform-API-Directive-v1_0-LOCKED §4.6, mandatory refinement B) — persistence
@@ -69,38 +70,12 @@ export interface RecipientInboxEntry extends RecipientInboxRow {
   link_live: boolean;
 }
 
-// W-1 / W-2 (Lead C1, C2) — the signed-in user's proof of control of the CURRENT account
-// email: `email` is that email normalized (lower(btrim)), `proven_at` the created_at of the
-// earliest qualifying link. A qualifying link is a federated link with a recorded provider
-// (google | microsoft | apple — Apple Go-Live R-6) whose verified email at link time equals the current account email.
-// The link time marks the start of recorded verification only; envelopes sent before it are
-// never discovered. Null when the user is inactive or deactivated or holds no such link.
-export interface VerifiedEmailProof {
-  email: string;
-  proven_at: Date;
-}
-
-type RawClient = Pick<PrismaService, '$queryRawUnsafe'>;
-
-export async function readVerifiedEmailProof(client: RawClient, user_id: string): Promise<VerifiedEmailProof | null> {
-  const rows = await client.$queryRawUnsafe<Array<{ email: string; proven_at: Date }>>(
-    `SELECT lower(btrim(u.email)) AS email, min(e.created_at) AS proven_at
-       FROM identity."User" u
-       JOIN identity."ExternalIdentity" e ON e.user_id = u.id
-       JOIN identity."ExternalIdentityIdp" p ON p.external_identity_id = e.id
-      WHERE u.id = $1::uuid
-        AND u.is_active = true
-        AND u.deactivated_at IS NULL
-        AND p.idp IN ('google', 'microsoft', 'apple')
-        AND e.email_snapshot IS NOT NULL
-        AND lower(btrim(e.email_snapshot)) = lower(btrim(u.email))
-      GROUP BY lower(btrim(u.email))`,
-    user_id,
-  );
-  const r = rows[0];
-  if (r === undefined || r.email.length === 0) return null;
-  return { email: r.email, proven_at: r.proven_at };
-}
+// W-1 / W-2 (Lead C1, C2) — the signed-in user's proof of control of the CURRENT account email
+// (VerifiedEmailProof, defined with its port). D-7(b) R-6 / S5: it joins the account (org-owned User) with
+// sign-in link evidence (ExternalIdentity / ExternalIdentityIdp, auth-owned after R-2), so libs/sign reads it
+// through SignVerifiedEmailPort — bound in sign-service to an INTERIM in-process adapter (merge dependency on
+// auth-service's link read contract). No identity table is read here.
+export type { VerifiedEmailProof } from './ports/sign-verified-email.port.js';
 
 const ENVELOPE_SELECT = {
   subject: true, status: true, sent_at: true, completed_at: true, expires_at: true, routing_mode: true, created_by: true,
@@ -116,7 +91,8 @@ export class RecipientInboxRepository {
 
   constructor(
     private readonly prisma: PrismaService,
-    esign?: EsignRepository,
+    @Inject(EsignRepository) esign: EsignRepository | undefined,
+    @Inject(SIGN_VERIFIED_EMAIL_PORT) private readonly verified: SignVerifiedEmailPort,
   ) {
     this.esign = esign ?? new EsignRepository(prisma);
   }
@@ -157,9 +133,9 @@ export class RecipientInboxRepository {
     return new Set(rows.map((r) => r.signer_id));
   }
 
-  // W2 rule 1 — see readVerifiedEmailProof.
+  // W2 rule 1 — see VerifiedEmailProof (SignVerifiedEmailPort).
   verifiedEmailProof(user_id: string): Promise<VerifiedEmailProof | null> {
-    return readVerifiedEmailProof(this.prisma, user_id);
+    return this.verified.verifiedEmailProof(user_id);
   }
 
   // The user's live bindings, each with its turn and link liveness.
@@ -186,7 +162,7 @@ export class RecipientInboxRepository {
 
   // W2 §A3.1 — the recipient rows DISCOVERED for this user (never persisted; no binding,
   // claim or record in the user's organization is created). All of:
-  //   1  `proof` (the caller reads it with readVerifiedEmailProof): active user, qualifying link;
+  //   1  `proof` (the caller reads it with verifiedEmailProof): active user, qualifying link;
   //   2  the recipient email equals the proven email (normalized), kind SIGNER or WITNESS;
   //   3  the envelope is SENT / IN_PROGRESS, or terminal where this recipient SIGNED;
   //   4  the envelope was sent at or after proof.proven_at;
@@ -409,7 +385,11 @@ export class RecipientInboxRepository {
       if (located === null) throw new InboxSigningRefusedError('signer_ineligible');
       const { tenant_id, envelope_id } = located;
       const env = await this.lockSignableEnvelope(tx, tenant_id, envelope_id, now);
-      const proof = await readVerifiedEmailProof(tx, user_id);
+      // D-7(b) R-6 / S5 — the proof is read through the port at the same point of the transaction (after the
+      // envelope row lock, before any check that uses it). It never shared a lock with the envelope: the
+      // identity rows were read without FOR UPDATE under READ COMMITTED, i.e. their latest committed state at
+      // this statement — exactly what the port answers now.
+      const proof = await this.verified.verifiedEmailProof(user_id);
       if (proof === null) throw new InboxSigningRefusedError('association_inactive');
       // SIGN-CORRECT-1 L-5 — the same "sent at" as discovery: a corrected or added recipient counts
       // from their correction.

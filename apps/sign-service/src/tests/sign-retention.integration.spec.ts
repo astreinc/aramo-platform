@@ -11,6 +11,8 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { SignRetentionService } from '../app/retention/sign-retention.service.js';
 import { SignRetentionWorker } from '../app/retention/sign-retention.worker.js';
 
+import { SeededOrgFacts } from './support/seeded-org-facts.js';
+
 // Privacy Notice 1.1 remediation — retention cleanup E-1 to E-4 against real Postgres
 // (Aramo-Privacy-Notice-1_1-Remediation-Directive-v1_0-LOCKED §4/§5: "verify the
 // retention jobs against real database fixtures, tenant isolation, holds, retries,
@@ -163,9 +165,9 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign retention cl
     prismaB = new PrismaService(url);
     await prismaA.$connect();
     await prismaB.$connect();
-    repo = new SignRetentionRepository(prismaA);
+    repo = new SignRetentionRepository(prismaA, new SeededOrgFacts(prismaA));
     svc = new SignRetentionService(repo);
-    svcB = new SignRetentionService(new SignRetentionRepository(prismaB));
+    svcB = new SignRetentionService(new SignRetentionRepository(prismaB, new SeededOrgFacts(prismaB)));
     for (const k of ['SIGN_RETENTION_WORKER_ENABLED', 'SIGN_RETENTION_QUEUE_CLEANUP_ENABLED', 'SIGN_RETENTION_INTERVAL_MS']) savedEnv[k] = process.env[k];
   }, 300_000);
 

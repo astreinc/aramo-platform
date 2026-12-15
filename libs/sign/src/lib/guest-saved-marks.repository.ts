@@ -1,8 +1,10 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 
 import type { SessionContext } from './esign.service.js';
 import { PrismaService } from './prisma/prisma.service.js';
 import { recipientKindOf } from './domain/recipients.js';
+import { SIGN_ORG_FACTS_PORT, type SignOrgFactsPort } from './ports/sign-org-facts.port.js';
+import { SIGN_VERIFIED_EMAIL_PORT, type SignVerifiedEmailPort } from './ports/sign-verified-email.port.js';
 
 // Aramo-Sign-Mobile-Amendment-M-A15-Guest-Saved-Signature-v1_0 §3 — whose saved
 // signature a signing session may use. The guest page stays session-free: the server
@@ -25,69 +27,27 @@ import { recipientKindOf } from './domain/recipients.js';
 //   §3.3 never                  → HOSTED sessions; recipients other than SIGNER / WITNESS.
 //
 // The marks are read under the user's OWN tenant (User.tenant_id; IC-1 one tenant per user).
+//
+// D-7(b) R-6 / S5 — no identity SQL here. §3.1: the SELF session's user is read through SignOrgFactsPort
+// (org-service users/by-id, under the session's tenant: a SELF session is minted only for the sender's
+// bound recipient in the sender's own tenant, and IC-1 — UserTenantMembership(user_id, tenant_id) →
+// User(id, tenant_id), one membership per user — makes that tenant the user's own). §3.2: the verified-email
+// match is SignVerifiedEmailPort (interim in-process binding; merge dependency on the auth-service link
+// read and the D-5 signup move).
 
 export type SavedMarksBinding =
   | { kind: 'signed_in'; user_id: string; tenant_id: string }
   | { kind: 'email_match'; user_id: string; tenant_id: string };
 
-type RawClient = Pick<PrismaService, '$queryRawUnsafe'>;
-
 const OFFERED_KINDS = new Set(['SIGNER', 'WITNESS']);
-
-/** The active user's own tenant, or null (inactive, deactivated or unknown). */
-export async function activeUserTenant(client: RawClient, user_id: string): Promise<string | null> {
-  const rows = await client.$queryRawUnsafe<Array<{ tenant_id: string | null }>>(
-    `SELECT u.tenant_id::text AS tenant_id
-       FROM identity."User" u
-      WHERE u.id = $1::uuid AND u.is_active = true AND u.deactivated_at IS NULL`,
-    user_id,
-  );
-  return rows[0]?.tenant_id ?? null;
-}
-
-/**
- * §3.2 — the one active user whose verified email equals `email` (normalized), with
- * their own tenant. Null when none, or when more than one qualifies.
- */
-export async function verifiedUserByEmail(client: RawClient, email: string): Promise<{ user_id: string; tenant_id: string } | null> {
-  const normalized = email.trim().toLowerCase();
-  if (normalized.length === 0) return null;
-  const rows = await client.$queryRawUnsafe<Array<{ user_id: string; tenant_id: string | null }>>(
-    `SELECT u.id::text AS user_id, u.tenant_id::text AS tenant_id
-       FROM identity."User" u
-      WHERE lower(btrim(u.email)) = $1
-        AND u.is_active = true
-        AND u.deactivated_at IS NULL
-        AND (
-          EXISTS (
-            SELECT 1
-              FROM identity."ExternalIdentity" e
-              JOIN identity."ExternalIdentityIdp" p ON p.external_identity_id = e.id
-             WHERE e.user_id = u.id
-               AND p.idp IN ('google', 'microsoft', 'apple')
-               AND e.email_snapshot IS NOT NULL
-               AND lower(btrim(e.email_snapshot)) = lower(btrim(u.email))
-          )
-          OR EXISTS (
-            SELECT 1
-              FROM identity."PersonalSignupRequest" s
-             WHERE s.owner_user_id = u.id
-               AND s.email_verified_at IS NOT NULL
-               AND lower(btrim(s.email)) = lower(btrim(u.email))
-          )
-        )
-      LIMIT 2`,
-    normalized,
-  );
-  if (rows.length !== 1) return null;
-  const r = rows[0];
-  if (r === undefined || r.tenant_id === null) return null;
-  return { user_id: r.user_id, tenant_id: r.tenant_id };
-}
 
 @Injectable()
 export class GuestSavedMarksRepository {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Inject(SIGN_ORG_FACTS_PORT) private readonly org: SignOrgFactsPort,
+    @Inject(SIGN_VERIFIED_EMAIL_PORT) private readonly verified: SignVerifiedEmailPort,
+  ) {}
 
   /**
    * M-A16 §3 — "Save to my Aramo inbox" applies to an emailed-link session only (LINK,
@@ -129,13 +89,13 @@ export class GuestSavedMarksRepository {
     if (session.origin === 'HOSTED') return null;
     if (session.origin === 'SELF') {
       if (session.authenticated_user_id === null) return null;
-      const tenant_id = await activeUserTenant(this.prisma, session.authenticated_user_id);
-      return tenant_id === null ? null : { kind: 'signed_in', user_id: session.authenticated_user_id, tenant_id };
+      const active = await this.org.activeUserEmail({ tenant_id: ctx.tenant_id, user_id: session.authenticated_user_id });
+      return active === null ? null : { kind: 'signed_in', user_id: session.authenticated_user_id, tenant_id: ctx.tenant_id };
     }
     // §3.2 — an emailed link (LINK) or a legacy session (NULL); D-1 — an INBOX session.
     if (session.origin !== null && session.origin !== 'LINK' && session.origin !== 'INBOX') return null;
     if (signer.email === null) return null;
-    const match = await verifiedUserByEmail(this.prisma, signer.email);
+    const match = await this.verified.verifiedUserByEmail(signer.email);
     if (match === null) return null;
     return session.origin === 'INBOX' ? { kind: 'signed_in', ...match } : { kind: 'email_match', ...match };
   }

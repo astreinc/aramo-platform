@@ -14,6 +14,8 @@ import { EsignSenderRepository, type SenderRecipientInput } from '../lib/sender-
 import { GuestSavedMarksRepository } from '../lib/guest-saved-marks.repository.js';
 import { SoftwareEvidenceManifestSigner } from '../lib/ports/evidence-manifest-signer.port.js';
 
+import { SeededIdentityFacts } from './support/seeded-identity-facts.js';
+
 // Aramo-Sign-Mobile-Amendment-M-A15-Guest-Saved-Signature-v1_0 §3 against real
 // identity + sign migrations: whose saved signature a signing session may use.
 
@@ -45,7 +47,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('M-A15 saved signa
     const repo = new EsignRepository(prisma);
     service = new EsignService(prisma, repo, new SoftwareEvidenceManifestSigner());
     sender = new EsignSenderRepository(prisma, repo);
-    bindings = new GuestSavedMarksRepository(prisma);
+    bindings = new GuestSavedMarksRepository(prisma, new SeededIdentityFacts(prisma), new SeededIdentityFacts(prisma));
   }, 180_000);
 
   afterAll(async () => {

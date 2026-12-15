@@ -258,6 +258,10 @@ export {
   EXECUTED_ACCESS_TTL_DAYS_DEFAULT,
 } from './lib/envelope-notification.service.js';
 export { SENDER_DIRECTORY_PORT, type SenderDirectoryPort, type SenderContact } from './lib/ports/sender-directory.port.js';
+// D-7(b) (LOCKED) R-6 / S5 — the organization facts and the verified-email facts libs/sign reads through ports
+// (bound in sign-service: org-service contracts; the verified-email port's interim in-process adapter).
+export { SIGN_ORG_FACTS_PORT, type SignOrgFactsPort, type SignTenantUser, type SignConvenienceLifecycle } from './lib/ports/sign-org-facts.port.js';
+export { SIGN_VERIFIED_EMAIL_PORT, type SignVerifiedEmailPort } from './lib/ports/sign-verified-email.port.js';
 export { STORAGE_ACCOUNTING_PORT, type StorageAccountingPort } from './lib/ports/storage-accounting.port.js';
 
 // Sign Unified Product S-2 — the one Sign base-URL setting.
@@ -295,7 +299,6 @@ export {
 export { RecipientInboxRepository, RECIPIENT_SESSION_TTL_MS, RECIPIENT_COPY_TTL_MS, type RecipientInboxRow } from './lib/recipient-inbox.repository.js';
 // Aramo Sign W2 — inbox discovery (verified current email) and the opaque discovered-item handle.
 export {
-  readVerifiedEmailProof,
   type RecipientInboxEntry,
   type VerifiedEmailProof,
 } from './lib/recipient-inbox.repository.js';
@@ -454,8 +457,6 @@ export {
 // M-A15 — saved signature on the web signing page (whose marks a session may use).
 export {
   GuestSavedMarksRepository,
-  activeUserTenant,
-  verifiedUserByEmail,
   type SavedMarksBinding,
 } from './lib/guest-saved-marks.repository.js';
 export {

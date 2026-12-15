@@ -64,15 +64,21 @@ function repoWith(opts: { template_ref?: string | null; source?: Record<string, 
   const prisma = {
     signatureEnvelope: { findFirst: envelopeFindFirst },
     signatureField: { findMany: fieldFindMany },
-    $queryRawUnsafe: vi.fn(async (sql: string) => (sql.includes('lower(btrim(u.email)) = $1') ? (opts.verifiedUser === null ? [] : [{ user_id: opts.verifiedUser ?? USER, tenant_id: 'tenant-own' }]) : [{ email: 'Sam@Example.com' }])),
   };
-  return { repo: new SignerReuseValuesRepository(prisma as never), envelopeFindFirst, fieldFindMany };
+  // D-7(b) R-6 — the account's email (org-service users/by-id, the account's own tenant) and its verification
+  // (the verified-email port) come through the repository's ports.
+  const org = { activeUserEmail: vi.fn(async () => 'Sam@Example.com') };
+  const verified = { verifiedUserByEmail: vi.fn(async () => (opts.verifiedUser === null ? null : { user_id: opts.verifiedUser ?? USER, tenant_id: 'tenant-own' })) };
+  return { repo: new SignerReuseValuesRepository(prisma as never, org as never, verified as never), envelopeFindFirst, fieldFindMany, org, verified };
 }
 
 describe('§3 — SignerReuseValuesRepository.sourceFor', () => {
   it('the latest completed envelope (completed_at desc); source values only where filled; the caller’s own target fields', async () => {
-    const { repo, envelopeFindFirst, fieldFindMany } = repoWith();
-    const read = await repo.sourceFor(ctx, USER);
+    const { repo, envelopeFindFirst, fieldFindMany, org, verified } = repoWith();
+    const read = await repo.sourceFor(ctx, USER, 'tenant-own');
+    // The account is read under its OWN tenant; the email it holds is what gets verified.
+    expect(org.activeUserEmail).toHaveBeenCalledWith({ tenant_id: 'tenant-own', user_id: USER });
+    expect(verified.verifiedUserByEmail).toHaveBeenCalledWith('Sam@Example.com');
     expect(read).toEqual({
       source_envelope_id: SOURCE,
       source_completed_at: completed,
@@ -93,30 +99,39 @@ describe('§3 — SignerReuseValuesRepository.sourceFor', () => {
 
   it('an envelope not made from a template: nothing, and no source query', async () => {
     const { repo, envelopeFindFirst } = repoWith({ template_ref: null });
-    expect(await repo.sourceFor(ctx, USER)).toBeNull();
+    expect(await repo.sourceFor(ctx, USER, 'tenant-own')).toBeNull();
     expect(envelopeFindFirst).toHaveBeenCalledTimes(1);
   });
 
   it('no qualifying envelope: nothing', async () => {
     const { repo } = repoWith({ source: null });
-    expect(await repo.sourceFor(ctx, USER)).toBeNull();
+    expect(await repo.sourceFor(ctx, USER, 'tenant-own')).toBeNull();
   });
 
   it('a purged source (isPurgeExecuted) is never used, whatever the query returned', async () => {
     const { repo } = repoWith({ source: { id: SOURCE, completed_at: completed, purge_state: 'EXECUTED', signers: [{ id: 'sg-old' }] } });
-    expect(await repo.sourceFor(ctx, USER)).toBeNull();
+    expect(await repo.sourceFor(ctx, USER, 'tenant-own')).toBeNull();
   });
 
   it('a queued (not yet executed) purge still offers', async () => {
     const { repo } = repoWith({ source: { id: SOURCE, completed_at: completed, purge_state: 'QUEUED', signers: [{ id: 'sg-old' }] } });
-    expect(await repo.sourceFor(ctx, USER)).not.toBeNull();
+    expect(await repo.sourceFor(ctx, USER, 'tenant-own')).not.toBeNull();
   });
 
   it('an email verified for ANOTHER account never matches by email', async () => {
     const { repo, envelopeFindFirst } = repoWith({ verifiedUser: '33333333-3333-4333-8333-333333333333' });
-    await repo.sourceFor(ctx, USER);
+    await repo.sourceFor(ctx, USER, 'tenant-own');
     const where = (envelopeFindFirst.mock.calls[1]?.[0] as { where: { signers: { some: { OR: unknown[] } } } }).where;
     expect(where.signers.some.OR).toHaveLength(3);
+  });
+
+  it('D-7(b) R-6 — an inactive, deactivated or unknown account (no email from org-service) never matches by email, and nothing is verified', async () => {
+    const { repo, envelopeFindFirst, org, verified } = repoWith();
+    org.activeUserEmail.mockResolvedValueOnce(null as never);
+    await repo.sourceFor(ctx, USER, 'tenant-own');
+    const where = (envelopeFindFirst.mock.calls[1]?.[0] as { where: { signers: { some: { OR: unknown[] } } } }).where;
+    expect(where.signers.some.OR).toHaveLength(3);
+    expect(verified.verifiedUserByEmail).not.toHaveBeenCalled();
   });
 });
 
