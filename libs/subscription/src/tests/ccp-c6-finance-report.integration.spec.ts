@@ -51,7 +51,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-C6 Finance re
     );
     await h.changeRequests.submit(as(OPS, 'commercial_ops'), r.request.id, A6_CTX);
     await h.changeRequests.approve(as(FA, 'finance_admin'), r.request.id, { step_index: 0 }, A6_CTX);
-    return (await h.apply.apply(as(OPS, 'commercial_ops'), r.request.id, A6_CTX)).application.subscription_id as string;
+    return (await h.apply.apply(as(OPS, 'commercial_ops'), r.request.id, A6_CTX)).application!.subscription_id as string;
   }
   /** A self-service row opened through checkout + the provider state (fake Stripe, test mode). */
   async function selfService(t: string, provider_status = 'active'): Promise<{ id: string; ref: string }> {

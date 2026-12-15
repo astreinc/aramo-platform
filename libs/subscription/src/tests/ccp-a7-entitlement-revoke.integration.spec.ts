@@ -102,7 +102,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-A7 governed e
     const t = await newTenant(pg);
     const open_id = await approved('SUBSCRIPTION_OPEN', t, { plan_key: INCLUDED, plan_version_id: await publishedVersion(pg, INCLUDED), replaces_subscription_id: null });
     const out = await applyAs(open_id);
-    return { t, open_id, subscription_id: out.application.subscription_id as string };
+    return { t, open_id, subscription_id: out.application!.subscription_id as string };
   }
 
   it('A7-PROV-1 governed grants carry commercial provenance: SUBSCRIPTION_OPEN grants the bundle as PLAN, ENTITLEMENT_GRANT as MANUAL, each with its change request', async () => {
@@ -146,7 +146,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-A7 governed e
     const before = await domainSnapshot(pg, t, id);
     const again = await applyAs(id);
     expect(again.replayed).toBe(true);
-    expect(again.application.id).toBe(out.application.id);
+    expect(again.application!.id).toBe(out.application!.id);
     expect(await domainSnapshot(pg, t, id)).toEqual(before);
   });
 

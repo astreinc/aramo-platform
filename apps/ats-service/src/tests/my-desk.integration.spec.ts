@@ -483,53 +483,53 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       );
       // --- Priority queue: tasks ---
       await seedTask({ tenant: TENANT_A, assignee: RECRUITER, owner_type: 'requisition', owner_id: reqA1, title: 'Send RTR reminder', type: 'follow_up', dueMs: now - 3 * DAY }); // overdue
-      await seedTask({ tenant: TENANT_A, assignee: RECRUITER, owner_type: 'talent_record', owner_id: tal['kevin'], title: 'Log qualifying call', type: 'call', dueMs: now }); // today + enriched (Kevin on 1 pipeline)
-      await seedTask({ tenant: TENANT_A, assignee: RECRUITER, owner_type: 'talent_record', owner_id: tal['marcus'], title: 'Log call', type: 'call', dueMs: now }); // today + AMBIGUOUS (Marcus on 2 pipelines)
+      await seedTask({ tenant: TENANT_A, assignee: RECRUITER, owner_type: 'talent_record', owner_id: tal['kevin']!, title: 'Log qualifying call', type: 'call', dueMs: now }); // today + enriched (Kevin on 1 pipeline)
+      await seedTask({ tenant: TENANT_A, assignee: RECRUITER, owner_type: 'talent_record', owner_id: tal['marcus']!, title: 'Log call', type: 'call', dueMs: now }); // today + AMBIGUOUS (Marcus on 2 pipelines)
       // CRM-6 §10 rule 5 — EXPLICIT requisition context wins over the ambiguous
       // single-pipeline derivation (Marcus is on 2 pipelines → derivation=null).
-      await seedTask({ tenant: TENANT_A, assignee: RECRUITER, owner_type: 'talent_record', owner_id: tal['marcus'], title: 'Follow up re Freddie Mac', type: 'follow_up', dueMs: now, requisitionId: reqA1 });
+      await seedTask({ tenant: TENANT_A, assignee: RECRUITER, owner_type: 'talent_record', owner_id: tal['marcus']!, title: 'Follow up re Freddie Mac', type: 'follow_up', dueMs: now, requisitionId: reqA1 });
       await seedTask({ tenant: TENANT_A, assignee: RECRUITER, owner_type: 'requisition', owner_id: reqU, title: 'HIDDEN unassigned req task', type: 'admin', dueMs: now }); // visibility-hidden
       await seedTask({ tenant: TENANT_A, assignee: RECRUITER_OTHER, owner_type: 'requisition', owner_id: reqA1, title: 'HIDDEN other-recruiter task', type: 'admin', dueMs: now }); // ownership-hidden
       await seedTask({ tenant: TENANT_B, assignee: RECRUITER, owner_type: 'requisition', owner_id: reqA1, title: 'HIDDEN tenant-B task', type: 'admin', dueMs: now }); // tenant-hidden
 
       // --- Pipelines: Kevin single active (enrich), Marcus two active (ambiguous), + counts on reqA1 ---
-      await seedPipeline(TENANT_A, reqA1, tal['kevin'], 'qualifying');
-      await seedPipeline(TENANT_A, reqA1, tal['marcus'], 'qualifying');
-      await seedPipeline(TENANT_A, reqA2, tal['marcus'], 'contacted');
-      await seedPipeline(TENANT_A, reqA1, tal['kiran'], 'qualified');
-      await seedPipeline(TENANT_A, reqA1, tal['emily'], 'qualified');
-      await seedPipeline(TENANT_A, reqA1, tal['samuel'], 'voided'); // terminal — excluded from count
+      await seedPipeline(TENANT_A, reqA1, tal['kevin']!, 'qualifying');
+      await seedPipeline(TENANT_A, reqA1, tal['marcus']!, 'qualifying');
+      await seedPipeline(TENANT_A, reqA2, tal['marcus']!, 'contacted');
+      await seedPipeline(TENANT_A, reqA1, tal['kiran']!, 'qualified');
+      await seedPipeline(TENANT_A, reqA1, tal['emily']!, 'qualified');
+      await seedPipeline(TENANT_A, reqA1, tal['samuel']!, 'voided'); // terminal — excluded from count
 
       // --- Submittal-ready (derived kind): Hannah is qualified on reqA2 with a
       // selected resume, no RTR requirement, no restriction, no policy → every
       // applicable gate satisfied → 'ready_to_submit'. On reqA2 so the reqA1
       // count assertions are undisturbed.
-      await seedPipeline(TENANT_A, reqA2, tal['hannah'], 'qualified');
+      await seedPipeline(TENANT_A, reqA2, tal['hannah']!, 'qualified');
       await seedSubmittal({
         tenant: TENANT_A,
-        talent: tal['hannah'],
+        talent: tal['hannah']!,
         req: reqA2,
         resume_edition_id: randomUUID(),
         state: 'ready_for_review',
       });
 
       // --- Interviews: today (visible), tomorrow (window-excluded), unassigned (hidden) ---
-      await seedInterview({ tenant: TENANT_A, req: reqA1, talent: tal['rahul'], whenMs: now, state: 'SCHEDULED' });
-      await seedInterview({ tenant: TENANT_A, req: reqA1, talent: tal['marcus'], whenMs: now + 2 * DAY, state: 'SCHEDULED' });
-      await seedInterview({ tenant: TENANT_A, req: reqU, talent: tal['kevin'], whenMs: now, state: 'SCHEDULED' });
+      await seedInterview({ tenant: TENANT_A, req: reqA1, talent: tal['rahul']!, whenMs: now, state: 'SCHEDULED' });
+      await seedInterview({ tenant: TENANT_A, req: reqA1, talent: tal['marcus']!, whenMs: now + 2 * DAY, state: 'SCHEDULED' });
+      await seedInterview({ tenant: TENANT_A, req: reqU, talent: tal['kevin']!, whenMs: now, state: 'SCHEDULED' });
 
       // --- Awaiting client: old (8d) + new (3d) on reqA1; unassigned (hidden); SELECTED (excluded) ---
-      await seedSelection({ tenant: TENANT_A, req: reqA1, talent: tal['kiran'], state: 'CLIENT_REVIEW', createdMs: now - 8 * DAY });
-      await seedSelection({ tenant: TENANT_A, req: reqA1, talent: tal['emily'], state: 'CLIENT_REVIEW', createdMs: now - 3 * DAY });
-      await seedSelection({ tenant: TENANT_A, req: reqU, talent: tal['rahul'], state: 'CLIENT_REVIEW', createdMs: now - 5 * DAY });
-      await seedSelection({ tenant: TENANT_A, req: reqA1, talent: tal['samuel'], state: 'SELECTED', createdMs: now - 9 * DAY });
+      await seedSelection({ tenant: TENANT_A, req: reqA1, talent: tal['kiran']!, state: 'CLIENT_REVIEW', createdMs: now - 8 * DAY });
+      await seedSelection({ tenant: TENANT_A, req: reqA1, talent: tal['emily']!, state: 'CLIENT_REVIEW', createdMs: now - 3 * DAY });
+      await seedSelection({ tenant: TENANT_A, req: reqU, talent: tal['rahul']!, state: 'CLIENT_REVIEW', createdMs: now - 5 * DAY });
+      await seedSelection({ tenant: TENANT_A, req: reqA1, talent: tal['samuel']!, state: 'SELECTED', createdMs: now - 9 * DAY });
 
       // --- Exceptions: BLOCKED placement + expiring SENT offer; excluded variants ---
-      await seedPlacement({ tenant: TENANT_A, req: reqA1, talent: tal['samuel'], state: 'BLOCKED', startDate: new Date(now + 7 * DAY).toISOString().slice(0, 10) });
-      await seedPlacement({ tenant: TENANT_A, req: reqA1, talent: tal['kiran'], state: 'STARTED', startDate: null });
-      await seedOffer({ tenant: TENANT_A, req: reqA1, talent: tal['liam'], state: 'SENT', expiresMs: now + 3 * DAY }); // expiring
-      await seedOffer({ tenant: TENANT_A, req: reqA1, talent: tal['emily'], state: 'ACCEPTED', expiresMs: now + 3 * DAY }); // excluded (state)
-      await seedOffer({ tenant: TENANT_A, req: reqA1, talent: tal['kevin'], state: 'SENT', expiresMs: now + 60 * DAY }); // excluded (window)
+      await seedPlacement({ tenant: TENANT_A, req: reqA1, talent: tal['samuel']!, state: 'BLOCKED', startDate: new Date(now + 7 * DAY).toISOString().slice(0, 10) });
+      await seedPlacement({ tenant: TENANT_A, req: reqA1, talent: tal['kiran']!, state: 'STARTED', startDate: null });
+      await seedOffer({ tenant: TENANT_A, req: reqA1, talent: tal['liam']!, state: 'SENT', expiresMs: now + 3 * DAY }); // expiring
+      await seedOffer({ tenant: TENANT_A, req: reqA1, talent: tal['emily']!, state: 'ACCEPTED', expiresMs: now + 3 * DAY }); // excluded (state)
+      await seedOffer({ tenant: TENANT_A, req: reqA1, talent: tal['kevin']!, state: 'SENT', expiresMs: now + 60 * DAY }); // excluded (window)
     }, 300_000);
 
     afterAll(async () => {

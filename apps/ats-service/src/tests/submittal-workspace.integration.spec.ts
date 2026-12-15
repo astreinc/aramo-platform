@@ -137,6 +137,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       scopes: new Set(['talent:read', 'compensation:view:bill']),
       submit_authority: true,
       request_id: 'it-1',
+      time_zone: 'UTC',
       ...o,
     });
 

@@ -213,7 +213,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       });
       const expected = [...rows].sort((a, b) =>
         b.selected_at.getTime() - a.selected_at.getTime() || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0),
-      )[0].resume_edition_id;
+      )[0]!.resume_edition_id;
       const viaRead = await ctl.getResumeEdition(auth(), pl, 'rq', visible([req]));
       const viaBatch = await pipelines.listCurrentRequisitionResumes({ tenant_id: TENANT, requisition_id: req, talent_record_ids: [talent] });
       expect(viaRead.selected_edition_id).toBe(expected);

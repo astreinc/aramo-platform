@@ -694,7 +694,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       expect(archive.entities['placement."PlacementProcess"']).toHaveLength(1);
       // The free-text offer PII is captured in the forensic archive before erasure.
       expect(
-        (archive.entities['placement."PlacementProcess"'][0] as { offer_terms_summary: string }).offer_terms_summary,
+        (archive.entities['placement."PlacementProcess"']![0] as { offer_terms_summary: string }).offer_terms_summary,
       ).toBe(`signing bonus note for ${T}`);
 
       // (12) orphan verification reports zero remaining for each placement table.

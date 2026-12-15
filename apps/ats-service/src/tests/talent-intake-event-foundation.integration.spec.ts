@@ -241,8 +241,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       expect(await draftRows()).toHaveLength(1);
       expect(await outboxRows()).toHaveLength(1); // emitted only on first creation
       const [draft] = await draftRows();
-      expect(draft.storage_key).toBeNull(); // no fabricated artifact
-      expect(draft.source_event_id).toBe('evt-1');
+      expect(draft!.storage_key).toBeNull(); // no fabricated artifact
+      expect(draft!.source_event_id).toBe('evt-1');
     });
 
     it('CONCURRENT duplicate admission → exactly one winner, one draft, one outbox event', async () => {
@@ -328,8 +328,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       expect(outcome.quarantined).toBe(1);
       expect(outcome.failed).toBe(1);
       const [row] = await outboxRows();
-      expect(row.quarantined_at).not.toBeNull();
-      expect(row.quarantine_reason).toBe('max_publish_attempts_exceeded');
+      expect(row!.quarantined_at).not.toBeNull();
+      expect(row!.quarantine_reason).toBe('max_publish_attempts_exceeded');
 
       // A quarantined row is NOT claimed again, even by a recovered publisher.
       const outcome2 = await makeDrain(new FakeOutboxPublisher(), { max_attempts: 1 }).drainOnce();
@@ -345,12 +345,12 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       // DB now() has advanced, so the row is reclaimable (crash-recovery path).
       const claim1 = await repo.claimTalentIntakeOutboxBatch({ limit: 10, lease_seconds: 0, max_attempts: 5 });
       expect(claim1).toHaveLength(1);
-      expect(claim1[0].publish_attempts).toBe(1);
+      expect(claim1[0]!.publish_attempts).toBe(1);
 
       const claim2 = await repo.claimTalentIntakeOutboxBatch({ limit: 10, lease_seconds: 60, max_attempts: 5 });
       expect(claim2).toHaveLength(1); // reclaimed after expiry
-      expect(claim2[0].id).toBe(claim1[0].id);
-      expect(claim2[0].publish_attempts).toBe(2); // attempt count persisted + incremented
+      expect(claim2[0]!.id).toBe(claim1[0]!.id);
+      expect(claim2[0]!.publish_attempts).toBe(2); // attempt count persisted + incremented
     });
 
     it('an unexpired lease is NOT reclaimable by a concurrent publisher', async () => {

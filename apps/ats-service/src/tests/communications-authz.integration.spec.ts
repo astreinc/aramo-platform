@@ -331,13 +331,13 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       // ONLY the ratified provider is surfaced — no excluded/non-ratified vendor.
       expect(body.items.map((i) => i.provider_key)).toEqual(['zoom_phone']);
       const zoom = body.items[0];
-      expect(zoom.configuration_state).toBe('configured');
-      expect(zoom.credential_configured).toBe(true);
-      expect(zoom.capabilities.voice.execution).toBe('available');
+      expect(zoom!.configuration_state).toBe('configured');
+      expect(zoom!.credential_configured).toBe(true);
+      expect(zoom!.capabilities.voice.execution).toBe('available');
       // SMS declared by the adapter but NOT executable in PR-1.
-      expect(zoom.capabilities.sms.supported).toBe(true);
-      expect(zoom.capabilities.sms.execution).toBe('not_available');
-      expect(zoom.recruiter_mapping_count).toBeGreaterThanOrEqual(1);
+      expect(zoom!.capabilities.sms.supported).toBe(true);
+      expect(zoom!.capabilities.sms.execution).toBe('not_available');
+      expect(zoom!.recruiter_mapping_count).toBeGreaterThanOrEqual(1);
     });
 
     it('providers (admin list): un-provisioned tenant → 200 not_configured (tolerant, NOT 409)', async () => {

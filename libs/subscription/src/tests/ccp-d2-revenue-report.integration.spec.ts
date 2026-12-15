@@ -54,7 +54,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-D2 revenue re
     await h.changeRequests.approve(as(FA, 'finance_admin'), r.request.id, { step_index: 0 }, A6_CTX);
     const applied = await h.apply.apply(as(OPS, 'commercial_ops'), r.request.id, A6_CTX);
     expect(applied.request.state).toBe('APPLIED');
-    return applied.application.subscription_id as string;
+    return applied.application!.subscription_id as string;
   }
   async function selfService(t: string, provider_status = 'active'): Promise<{ id: string; ref: string }> {
     expect(await checkout(t)).toBeDefined();

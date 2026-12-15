@@ -47,7 +47,7 @@ function splitDdl(sql: string): string[] {
 const VTT = ['WEBVTT', '', '1', '00:00:00.000 --> 00:00:02.000', '<v Recruiter>hi, um, still interested?', '', '2', '00:00:02.000 --> 00:00:04.000', '<v Speaker 2>yeah i think so', ''].join('\n');
 
 function vttResponse(status = 200, body: Buffer = Buffer.from(VTT)): FetchResponseLike {
-  return { status, headers: { get: (n) => (n.toLowerCase() === 'content-type' ? 'text/vtt' : null) }, arrayBuffer: async () => body };
+  return { status, headers: { get: (n) => (n.toLowerCase() === 'content-type' ? 'text/vtt' : null) }, arrayBuffer: async () => body as unknown as ArrayBuffer };
 }
 
 const tokens: ZoomAccessTokenProvider = { getAccessToken: async () => 't', refreshAccessToken: async () => 't2' };

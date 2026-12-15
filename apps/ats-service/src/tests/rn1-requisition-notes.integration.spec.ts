@@ -309,13 +309,13 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
 
       const evs = await events(id);
       expect(evs).toHaveLength(1);
-      expect(evs[0].event_type).toBe('CREATED');
-      expect(evs[0].actor_user_id).toBe(AUTHOR); // AC-12 server-derived actor
-      expect(evs[0].tenant_id).toBe(TENANT); // AC-12 trusted-context tenant
+      expect(evs[0]!.event_type).toBe('CREATED');
+      expect(evs[0]!.actor_user_id).toBe(AUTHOR); // AC-12 server-derived actor
+      expect(evs[0]!.tenant_id).toBe(TENANT); // AC-12 trusted-context tenant
       // AC-12 no-content: the event row carries no substring of the note body.
       expect(JSON.stringify(evs[0])).not.toContain('private detail alpha');
       // metadata carries only IDs/enums/booleans (allowed non-content).
-      expect(Object.keys(evs[0].metadata as object).sort()).toEqual([
+      expect(Object.keys(evs[0]!.metadata as object).sort()).toEqual([
         'category',
         'is_pinned',
         'visibility',
@@ -329,8 +329,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       const id = res.body['id'] as string;
       const evs = await events(id);
       expect(evs).toHaveLength(1);
-      expect(evs[0].event_type).toBe('CREATED');
-      expect((evs[0].metadata as { is_pinned: boolean }).is_pinned).toBe(true);
+      expect(evs[0]!.event_type).toBe('CREATED');
+      expect((evs[0]!.metadata as { is_pinned: boolean }).is_pinned).toBe(true);
       expect((await noteRow(id))?.is_pinned).toBe(true);
     });
 

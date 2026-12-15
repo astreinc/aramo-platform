@@ -247,7 +247,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       expect(outcome.failed).toBe(0);
       expect(processing).toHaveBeenCalledTimes(1);
       const [ob] = await outboxRows();
-      expect(ob.published_at).not.toBeNull();
+      expect(ob!.published_at).not.toBeNull();
       // nothing left to drain
       expect((await singleboxDrain(handler).drainOnce()).claimed).toBe(0);
       expect(draftId).toBeTruthy();
@@ -260,7 +260,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       const outcome = await singleboxDrain(handler).drainOnce();
       expect(outcome.published).toBe(1); // 'skipped' is acknowledged (no loop)
       const [ob] = await outboxRows();
-      expect(ob.published_at).not.toBeNull();
+      expect(ob!.published_at).not.toBeNull();
       expect(processing).toHaveBeenCalledTimes(1);
     });
 
@@ -272,7 +272,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       const outcome = await singleboxDrain(handler, { lease_seconds: 0 }).drainOnce();
       expect(outcome.failed).toBe(1);
       const [ob] = await outboxRows();
-      expect(ob.published_at).toBeNull(); // retryable, never lost
+      expect(ob!.published_at).toBeNull(); // retryable, never lost
       // lease_seconds 0 → immediately re-claimable on the next tick
       expect((await singleboxDrain(handler, { lease_seconds: 0 }).drainOnce()).claimed).toBe(1);
     });
@@ -292,7 +292,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         (await singleboxDrain(failing, { lease_seconds: 0, max_attempts: 5 }).drainOnce()).claimed,
       ).toBe(0);
       const beforeRedrive = (await outboxRows())[0];
-      expect(beforeRedrive.published_at).toBeNull();
+      expect(beforeRedrive!.published_at).toBeNull();
 
       // GOVERNED redrive — resets delivery state for the draft's unpublished outbox.
       const reset = await repo.redriveTalentIntakeOutboxByDraft({
@@ -306,7 +306,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       const delivered = await singleboxDrain(healthy, { max_attempts: 5 }).drainOnce();
       expect(delivered.claimed).toBe(1);
       expect(delivered.published).toBe(1);
-      expect((await outboxRows())[0].published_at).not.toBeNull();
+      expect((await outboxRows())[0]!.published_at).not.toBeNull();
     });
 
     it('§redrive never touches an already-published outbox (idempotent no-op)', async () => {
@@ -319,7 +319,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         draft_id: draftId,
       });
       expect(reset).toBe(0); // published row is left delivered
-      expect((await outboxRows())[0].published_at).not.toBeNull();
+      expect((await outboxRows())[0]!.published_at).not.toBeNull();
     });
 
     // REGRESSION — the recruiter UPLOAD path (completeUploadWithOutbox) historically
@@ -338,7 +338,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
           // subject_id intentionally omitted (NULL) — the pre-fix upload shape.
         },
       });
-      expect((await outboxRows())[0].subject_id).toBeNull(); // sanity: truly legacy
+      expect((await outboxRows())[0]!.subject_id).toBeNull(); // sanity: truly legacy
 
       const failing = handlerWith(async () => {
         throw new Error('persistent');
@@ -389,7 +389,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         event_payload: { draft_id: draftId, correlation_id: `corr-upload-${draftId}` },
       });
       expect(res.enqueued).toBe(true);
-      expect((await outboxRows())[0].subject_id).toBe(draftId); // forward-fix persists it
+      expect((await outboxRows())[0]!.subject_id).toBe(draftId); // forward-fix persists it
 
       const failing = handlerWith(async () => {
         throw new Error('persistent');

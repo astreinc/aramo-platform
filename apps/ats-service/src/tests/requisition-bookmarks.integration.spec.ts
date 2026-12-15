@@ -293,17 +293,17 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
           await fetch(`http://127.0.0.1:${port}/v1/requisitions?site_id=${SITE}`, {
             headers: { Authorization: `Bearer ${jwtA}` },
           })
-        ).json()
+        ).json() as { items: { id: string; bookmarked: boolean }[] }
       ).items.find((r: { id: string }) => r.id === reqId);
       const inBList = (
         await (
           await fetch(`http://127.0.0.1:${port}/v1/requisitions?site_id=${SITE}`, {
             headers: { Authorization: `Bearer ${jwtB}` },
           })
-        ).json()
+        ).json() as { items: { id: string; bookmarked: boolean }[] }
       ).items.find((r: { id: string }) => r.id === reqId);
-      expect(inAList.bookmarked).toBe(true);
-      expect(inBList.bookmarked).toBe(false);
+      expect(inAList!.bookmarked).toBe(true);
+      expect(inBList!.bookmarked).toBe(false);
     });
 
     it('toggle is idempotent — repeated set converges to a single state row', async () => {

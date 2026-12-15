@@ -67,7 +67,7 @@ class FakeBilling implements BillingProviderPort {
     this.last = req;
     return { session_ref: `cs_${req.intent_id}`, url: `https://checkout.test/${req.intent_id}` };
   }
-  async createPortalSession() {
+  async createPortalSession(_account_ref?: string, _return_url?: string, _configuration?: string) {
     return { url: 'https://portal.test' };
   }
   async retrieveSubscription(ref: string) {
