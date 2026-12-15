@@ -136,3 +136,7 @@ import { IdentitySchemaSignInLinkStore, SIGN_IN_LINK_STORE } from './sign-in-lin
   ],
 })
 export class AuthServiceModule {}
+
+// The sign-in link store port, re-exported through the @aramo/auth-service alias for the auth-service
+// provider verifier (pact/provider/src/verify.ts), which binds it over its stubs.
+export { SIGN_IN_LINK_STORE, type SignInLinkStore } from './sign-in-link-store.adapter.js';

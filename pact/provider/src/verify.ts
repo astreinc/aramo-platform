@@ -18,14 +18,17 @@ import { RequestIdMiddleware } from '@aramo/common';
 import {
   AuthorizationResolverModule,
   AuthorizationVersionService,
+  IdentityAuditService,
   IdentityProviderPolicyService,
   IdentityService,
+  OrgSignInService,
   PrismaService as IdentityPrismaService,
   RoleService,
   TenantEntitlementReader,
   TenantService,
 } from '@aramo/identity';
-import { AuthServiceModule } from '@aramo/auth-service';
+import { AuthServiceModule, SIGN_IN_LINK_STORE, type SignInLinkStore } from '@aramo/auth-service';
+import { ORG_SIGN_IN_DIRECTORY, type OrgSignInDirectory } from '@aramo/org-connections';
 import {
   CognitoVerifierService,
   JwtIssuerService,
@@ -272,6 +275,53 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
       // expects. Overrides isolate identity/tenant/role lookups.
       fakeCognito = new PactFakeCognito('auth.example.com');
       const nativeVerifier = await fakeCognito.verifier();
+      // D-7(b) R-2 — the stubbed identity / tenant / role reads are also what org-service's sign-in
+      // contracts (ORG_SIGN_IN_DIRECTORY) and auth-service's link store (SIGN_IN_LINK_STORE) answer here: the
+      // same OrgSignInService org-service's controllers call, over these stubs (the audit write stays real).
+      const identityStub = {
+          resolveUser: async () => ({
+            id: FIXED_USER_ID,
+            email: 'pact@aramo.dev',
+            display_name: 'Pact Provider User',
+            is_active: true,
+            deactivated_at: null,
+            created_at: '',
+            updated_at: '',
+          }),
+          // M-A1 — the native refresh re-proves eligibility (User.is_active).
+          findUserById: async () => ({ id: FIXED_USER_ID, is_active: true }),
+        };
+      const tenantStub = {
+          getTenantsByUser: async () => [
+            {
+              id: FIXED_TENANT_ID,
+              name: 'Pact Provider Tenant',
+              is_active: true,
+              created_at: '',
+              updated_at: '',
+            },
+          ],
+        };
+      const roleStub = {
+          // M-A8 §2.4 — a sign / sign_native refresh needs Sign authority, so the
+          // pact principal (a Sign mobile user) holds one Sign scope.
+          getScopesByUserAndTenant: async () => ['auth:session:read', 'sign:envelope:read'],
+          // HF-AUTH-1 — the server-side resolver resolves via the site-aware
+          // reader; return the same fixed session scopes for the pact principal.
+          getScopesByUserTenantAndSite: async () => ['auth:session:read', 'sign:envelope:read'],
+          // M-A1 — the native mint/refresh paths stamp the site axis (tenant-wide here).
+          findActiveMembershipSite: async () => null,
+          // Feature-Parity §1.21 — the sign consumer also adds custom-role scopes; the pact
+          // principal holds no custom Sign role.
+          getSignCustomRoleScopes: async () => [],
+        };
+      const entitlementStub = { getCapabilities: async () => new Set(['core', 'ats', 'sign']) };
+      const idpPolicyStub = {
+        evaluate: async () => ({ ok: true, pinned_now: false }),
+        decide: async () => ({ ok: true, pinned_now: false }),
+        isActiveMember: async () => true,
+        recordLinkIdp: async () => undefined,
+      };
       module = await Test.createTestingModule({
         // HF-AUTH-1 — production bootstraps AuthServiceModule via AppModule, which
         // @Global-binds the resolver; importing AuthServiceModule directly here
@@ -287,45 +337,56 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
         ],
       })
         .overrideProvider(IdentityService)
-        .useValue({
-          resolveUser: async () => ({
-            id: FIXED_USER_ID,
-            email: 'pact@aramo.dev',
-            display_name: 'Pact Provider User',
-            is_active: true,
-            deactivated_at: null,
-            created_at: '',
-            updated_at: '',
-          }),
-          // M-A1 — the native refresh re-proves eligibility (User.is_active).
-          findUserById: async () => ({ id: FIXED_USER_ID, is_active: true }),
-        })
+        .useValue(identityStub)
         .overrideProvider(TenantService)
-        .useValue({
-          getTenantsByUser: async () => [
-            {
-              id: FIXED_TENANT_ID,
-              name: 'Pact Provider Tenant',
-              is_active: true,
-              created_at: '',
-              updated_at: '',
-            },
-          ],
-        })
+        .useValue(tenantStub)
         .overrideProvider(RoleService)
-        .useValue({
-          // M-A8 §2.4 — a sign / sign_native refresh needs Sign authority, so the
-          // pact principal (a Sign mobile user) holds one Sign scope.
-          getScopesByUserAndTenant: async () => ['auth:session:read', 'sign:envelope:read'],
-          // HF-AUTH-1 — the server-side resolver resolves via the site-aware
-          // reader; return the same fixed session scopes for the pact principal.
-          getScopesByUserTenantAndSite: async () => ['auth:session:read', 'sign:envelope:read'],
-          // M-A1 — the native mint/refresh paths stamp the site axis (tenant-wide here).
-          findActiveMembershipSite: async () => null,
-          // Feature-Parity §1.21 — the sign consumer also adds custom-role scopes; the pact
-          // principal holds no custom Sign role.
-          getSignCustomRoleScopes: async () => [],
+        .useValue(roleStub)
+        .overrideProvider(ORG_SIGN_IN_DIRECTORY)
+        .useFactory({
+          factory: (audit: IdentityAuditService, versions: AuthorizationVersionService): OrgSignInDirectory => {
+            const svc = new OrgSignInService(
+              {
+                findUserById: identityStub.findUserById,
+                findMembership: async (q: { user_id: string; tenant_id: string }) => ({ id: 'pact-membership', ...q, is_active: true }),
+                findRoleKeysForMembership: async () => [],
+              } as never,
+              { findUserByEmail: async () => null, activateAcceptedMembershipsOnSession: async () => ({ activated: 0 }) } as never,
+              { findById: async () => null } as never,
+              { ...tenantStub, findActiveBySlug: async () => null } as never,
+              roleStub as never,
+              versions,
+              entitlementStub as never,
+              idpPolicyStub as never,
+            );
+            return {
+              userById: (id) => svc.userById(id),
+              userByEmail: (email) => svc.userByEmail(email),
+              tenantsOfUser: (id) => svc.tenantsOfUser(id),
+              mint: (q) => svc.mint(q),
+              hostBySlug: (slug) => svc.hostBySlug(slug),
+              idpPolicy: (req) => svc.idpDecision(req, req.request_id),
+              activateAccepted: (req) => svc.activateAccepted(req),
+              transitionTenantStatus: (req) => svc.transitionTenantStatus('auth', req, req.request_id),
+              recordAudit: async (e) => {
+                const base = { event_type: e.event_type as never, actor_type: e.actor_type as never, actor_id: e.actor_id as string, subject_id: e.subject_id, payload: e.event_payload };
+                if (e.tenant_id === null) await audit.writeGlobalEvent(base);
+                else await audit.writeEvent({ ...base, tenant_id: e.tenant_id });
+                return { id: 'pact-audit' };
+              },
+            };
+          },
+          inject: [IdentityAuditService, AuthorizationVersionService],
         })
+        .overrideProvider(SIGN_IN_LINK_STORE)
+        .useValue({
+          userIdBySubject: async () => (await identityStub.resolveUser()).id,
+          link: async () => ({ id: 'pact-link' }),
+          recordLinkIdp: async () => undefined,
+          recordReturningLinkIdp: async () => false,
+          recordedIdps: async () => [],
+          hasUnrecordedLink: async () => false,
+        } satisfies SignInLinkStore)
         // M-A1 — the sign-mobile pact. Cognito is a fake behind the exchange port;
         // the ID token is checked by the real verifier against the fake's local
         // key set. The tenant holds `sign`; the provider policy admits Google
@@ -335,9 +396,9 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
         .overrideProvider(CognitoVerifierService)
         .useValue(nativeVerifier)
         .overrideProvider(TenantEntitlementReader)
-        .useValue({ getCapabilities: async () => new Set(['core', 'ats', 'sign']) })
+        .useValue(entitlementStub)
         .overrideProvider(IdentityProviderPolicyService)
-        .useValue({ evaluate: async () => ({ ok: true, pinned_now: false }), recordLinkIdp: async () => undefined })
+        .useValue(idpPolicyStub)
         .compile();
 
       app = module.createNestApplication();
