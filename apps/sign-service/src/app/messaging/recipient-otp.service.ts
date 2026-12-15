@@ -11,6 +11,7 @@ import {
   checkPersonalOtp,
   generatePersonalOtp,
   hashPersonalOtp,
+  maskPhone,
   mayResendPersonalOtp,
 } from '@aramo/identity-contracts';
 import {
@@ -24,7 +25,6 @@ import {
   SMS_OTP_METHOD,
   SignMessagingRepository,
   maskOtpEmail,
-  maskPhone,
   phoneHash,
   type LedgerAppend,
   type RecipientOtpMethod,

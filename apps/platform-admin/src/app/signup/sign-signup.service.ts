@@ -30,12 +30,12 @@ import {
   signupPhoneVerifyEnabled,
   BILLING_REGION_IN,
   BILLING_REGION_US,
+  maskPhone,
   validateOrganizationDetails,
   type OrganizationDetails,
   type SignupSmsSender,
 } from '@aramo/identity-contracts';
 import { MAILER_PORT, type MailerPort } from '@aramo/mailer';
-import { maskPhone } from '@aramo/sign';
 import {
   BillingRegionService,
   LEGAL_DOCUMENTS,

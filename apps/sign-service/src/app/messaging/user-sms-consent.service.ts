@@ -11,9 +11,10 @@ import {
   checkPersonalOtp,
   generatePersonalOtp,
   hashPersonalOtp,
+  maskPhone,
   mayResendPersonalOtp,
 } from '@aramo/identity-contracts';
-import { OUTBOUND_MESSAGING_PORT, SignMessagingRepository, SignSmsConsentRepository, isE164, maskPhone, phoneHash, type OutboundMessagingPort, type OutboundSendResult } from '@aramo/sign';
+import { OUTBOUND_MESSAGING_PORT, SignMessagingRepository, SignSmsConsentRepository, isE164, phoneHash, type OutboundMessagingPort, type OutboundSendResult } from '@aramo/sign';
 import { SMS_CONSENT_WORDING, SMS_CONSENT_WORDING_VERSION, isSmsConsentChannel, type UserSmsCodeSent, type UserSmsConsentView } from '@aramo/sign-client';
 
 import { SmsConsentFacts, isConsentActive } from './sms-consent-rules.js';

@@ -1,5 +1,6 @@
 // PHONE-AT-SIGNUP-1 (LOCKED) B1 — the wire contract of sign-service's internal signup-SMS route,
-// ONE definition for the caller (apps/platform-admin) and the server (apps/sign-service).
+// ONE definition for the caller (apps/org-service, which hosts signup since D-7(b) D-5) and the server
+// (apps/sign-service). Moved here from libs/sign so the caller imports no Sign-owned lib.
 // Signed with the aramo-sign-s2s-v1 scheme (@aramo/documents-contracts) keyed by
 // SIGN_SIGNUP_SMS_SECRET; the body is bound by the signed `body_sha256` query parameter.
 

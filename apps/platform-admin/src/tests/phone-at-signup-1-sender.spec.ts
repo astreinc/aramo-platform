@@ -1,5 +1,5 @@
 import { signTemplateBodyDigest, verifyEsignServiceRequest } from '@aramo/documents-contracts';
-import { SIGNUP_SMS_PATH } from '@aramo/sign';
+import { SIGNUP_SMS_PATH } from '@aramo/identity-contracts';
 import { describe, expect, it, vi } from 'vitest';
 
 import { SignServiceSignupSmsSender, signupSmsSenderFromEnv } from '../app/signup/sign-service-signup-sms.js';

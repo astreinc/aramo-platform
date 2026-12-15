@@ -1,17 +1,15 @@
 import { Logger } from '@nestjs/common';
 import { signEsignServiceRequest, signTemplateBodyDigest, SIGN_TEMPLATE_BODY_DIGEST_PARAM } from '@aramo/documents-contracts';
 import {
-  signupPhoneVerifyEnabled,
-  type SignupSmsOutcome,
-  type SignupSmsSender,
-} from '@aramo/identity-contracts';
-import {
   SIGNUP_SMS_OUTCOMES,
   SIGNUP_SMS_PATH,
   SIGNUP_SMS_SECRET_ENV,
+  signupPhoneVerifyEnabled,
+  type SignupSmsOutcome,
   type SignupSmsReachResponse,
   type SignupSmsSendResponse,
-} from '@aramo/sign';
+  type SignupSmsSender,
+} from '@aramo/identity-contracts';
 
 // PHONE-AT-SIGNUP-1 (LOCKED 31706c5d) B1 / P-1 option 1 — signup's binding of the one-sender
 // port: sign-service's internal route (compose-internal SIGN_SERVICE_URL), signed with the

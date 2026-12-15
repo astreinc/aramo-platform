@@ -8,10 +8,11 @@ import {
   PERSONAL_OTP_RESEND_GAP_MS,
   PERSONAL_OTP_TTL_MS,
   TENANT_OWNER_ROLE_KEY,
+  maskPhone,
   normalizeE164,
   phoneRegion,
 } from '@aramo/identity-contracts';
-import { OUTBOUND_MESSAGING_PORT, maskPhone, type OutboundMessagingPort } from '@aramo/sign';
+import { OUTBOUND_MESSAGING_PORT, type OutboundMessagingPort } from '@aramo/sign';
 
 import { activeRoleKeysOf } from '../org-directory/sign-org-directory.js';
 

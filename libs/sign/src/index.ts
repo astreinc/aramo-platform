@@ -600,8 +600,8 @@ export {
 } from './lib/ports/usage-recorder.port.js';
 export { SIGNER_LINK_MESSAGING_PORT, type SignerLinkMessage, type SignerLinkMessagingPort } from './lib/ports/signer-link-messaging.port.js';
 export * from './lib/messaging/messaging-rules.js';
-// PHONE-AT-SIGNUP-1 (LOCKED) B1 — the internal signup-SMS route contract (platform-admin → sign-service).
-export * from './lib/messaging/signup-sms.contract.js';
+// PHONE-AT-SIGNUP-1 (LOCKED) B1 — the internal signup-SMS route contract (org-service → sign-service) moved to
+// @aramo/identity-contracts (D-7(b) D-5: the caller is org-service, which may not import this Sign lib).
 export {
   SignMessagingRepository,
   type DeliveryStatus,

@@ -23,6 +23,7 @@ export * from './lib/personal/personal-risk-rating.js';
 export * from './lib/personal/personal-signup.constants.js';
 export * from './lib/personal/robot-check.port.js';
 export * from './lib/personal/signup-phone.js';
+export * from './lib/personal/signup-sms.contract.js';
 export * from './lib/personal/sms-verification.port.js';
 export * from './lib/privacy/identity-retirement.port.js';
 export * from './lib/privacy/privacy-request-crypto.js';

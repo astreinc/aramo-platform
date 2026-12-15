@@ -72,3 +72,13 @@ export interface SignupSmsSender {
   /** Text the verification code (the shared wording). Never throws. */
   sendCode(input: { to_e164: string; code: string; ttl_minutes: number; reference: string }): Promise<SignupSmsOutcome>;
 }
+
+/**
+ * "+14155550123" → "+1•••••••23". Shown in the console, the ledger and the certificate, and in the signup
+ * phone step. Moved from libs/sign (D-7(b) D-5) so Sign and org-service's signup mask with ONE definition.
+ */
+export function maskPhone(e164: string): string {
+  const digits = e164.slice(1);
+  if (digits.length < 4) return '+••';
+  return `+${digits[0]}${'•'.repeat(digits.length - 3)}${digits.slice(-2)}`;
+}

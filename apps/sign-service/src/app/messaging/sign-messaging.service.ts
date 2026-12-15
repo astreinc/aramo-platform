@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
+import { maskPhone } from '@aramo/identity-contracts';
 import { SIGNER_VERIFIED_NUMBER_DESTINATION, SIGNER_VERIFIED_NUMBER_LABEL } from '@aramo/sign-client';
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import {
@@ -12,7 +13,6 @@ import {
   SIGN_USAGE_RECORDER_PORT,
   SignMessagingRepository,
   isQuietHours,
-  maskPhone,
   parseInboundKeyword,
   phoneHash,
   quietHoursFromEnv,

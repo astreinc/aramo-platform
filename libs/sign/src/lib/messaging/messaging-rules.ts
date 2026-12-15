@@ -52,12 +52,8 @@ export function isE164(value: unknown): value is string {
   return typeof value === 'string' && E164.test(value);
 }
 
-/** "+14155550123" → "+1•••••••23". Shown in the console, the ledger and the certificate. */
-export function maskPhone(e164: string): string {
-  const digits = e164.slice(1);
-  if (digits.length < 4) return '+••';
-  return `+${digits[0]}${'•'.repeat(digits.length - 3)}${digits.slice(-2)}`;
-}
+// maskPhone ("+14155550123" → "+1•••••••23") moved to @aramo/identity-contracts (D-7(b) D-5): Sign and
+// org-service's signup both mask with the ONE definition.
 
 /**
  * The lookup key of a number in the opt-out list and the delivery records. A plain,
