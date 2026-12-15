@@ -8,7 +8,8 @@ import { OrgS2sRequestGuard } from '../app/microsoft/org-service-request.guard.j
 
 // Documents-Service Amendment A1 (LOCKED) A1-3 — the private organization-branding read: fields as
 // stored (names, logo, kind, address, the owner's display name), 404 for an unknown tenant, a
-// tenant_id that is not a uuid refused, and the route signed with aramo-org-s2s-v1 (tenant bound).
+// tenant_id that is not a uuid refused, and the route signed with aramo-org-s2s-v2 (tenant bound; Phase 3
+// Amendment A2-1: callers ats, sign and documents, each with its own key).
 
 const SAVED = { ...process.env };
 const SECRET = 'org-s2s-branding-test-secret';
@@ -17,7 +18,9 @@ const OTHER = '01900000-0000-7000-8000-0000000000b2';
 const OWNER = '01900000-0000-7000-8000-0000000000b3';
 
 beforeEach(() => {
-  process.env['ORG_S2S_SIGNING_SECRET'] = SECRET;
+  process.env['ORG_S2S_KEY_ATS'] = SECRET;
+  process.env['ORG_S2S_KEY_SIGN'] = SECRET;
+  process.env['ORG_S2S_KEY_DOCUMENTS'] = SECRET;
 });
 afterEach(() => {
   process.env = { ...SAVED };
@@ -93,20 +96,27 @@ function ctx(req: Record<string, unknown>): ExecutionContext {
   return { switchToHttp: () => ({ getRequest: () => req }) } as unknown as ExecutionContext;
 }
 
-function signed(tenant: string, nowSec: number): Record<string, unknown> {
-  const r = buildOrgTenantBrandingRequest({ baseUrl: 'http://org-service:3005', tenant_id: tenant, secret: SECRET, nowSec });
+function signed(tenant: string, nowSec: number, caller: 'ats' | 'sign' | 'documents' = 'ats'): Record<string, unknown> {
+  const r = buildOrgTenantBrandingRequest({ baseUrl: 'http://org-service:3005', tenant_id: tenant, caller, secret: SECRET, nowSec });
   const u = new URL(r.url);
   return { method: 'GET', originalUrl: `${u.pathname}${u.search}`, url: `${u.pathname}${u.search}`, headers: r.headers, requestId: 'r' };
 }
 
-describe('the branding route is signed with aramo-org-s2s-v1', () => {
+describe('the branding route is signed with aramo-org-s2s-v2', () => {
   const guard = new OrgS2sRequestGuard();
   const now = (): number => Math.floor(Date.now() / 1000);
 
-  it('the builder targets the contract path and the guard accepts it', () => {
+  it('the builder targets the contract path and the guard accepts each of its three callers', () => {
     const req = signed(TENANT, now());
     expect(String(req['originalUrl'])).toBe(`${ORG_TENANT_BRANDING_PATH}?tenant_id=${TENANT}`);
-    expect(guard.canActivate(ctx(req))).toBe(true);
+    for (const caller of ['ats', 'sign', 'documents'] as const) expect(guard.canActivate(ctx(signed(TENANT, now(), caller)))).toBe(true);
+  });
+
+  it('Amendment A2-1 — a sign key with a mismatched caller header is refused 401 (the key follows the declared caller)', () => {
+    process.env['ORG_S2S_KEY_ATS'] = 'the-ats-key';
+    const req = signed(TENANT, now(), 'sign');
+    const lied = { ...req, headers: { ...(req['headers'] as Record<string, string>), 'x-aramo-org-s2s-caller': 'ats' } };
+    expect(() => guard.canActivate(ctx(lied))).toThrow(expect.objectContaining({ code: 'AUTH_REQUIRED', statusCode: 401 }));
   });
 
   it('a request re-targeted to another tenant is refused 401', () => {
@@ -115,8 +125,9 @@ describe('the branding route is signed with aramo-org-s2s-v1', () => {
     expect(() => guard.canActivate(ctx(swapped))).toThrow(expect.objectContaining({ code: 'AUTH_REQUIRED', statusCode: 401 }));
   });
 
-  it('no signing secret configured ⇒ 503 ORG_SERVICE_UNAVAILABLE (fail closed)', () => {
-    delete process.env['ORG_S2S_SIGNING_SECRET'];
+  it('the caller key unset ⇒ 503 ORG_SERVICE_UNAVAILABLE (fail closed); the retired shared key does not count', () => {
+    delete process.env['ORG_S2S_KEY_ATS'];
+    process.env['ORG_S2S_SIGNING_SECRET'] = SECRET;
     expect(() => guard.canActivate(ctx(signed(TENANT, now())))).toThrow(expect.objectContaining({ code: 'ORG_SERVICE_UNAVAILABLE', statusCode: 503 }));
   });
 });

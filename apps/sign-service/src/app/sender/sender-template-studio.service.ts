@@ -31,7 +31,7 @@ import { SenderTemplatesService } from './sender-templates.service.js';
 // Letterhead (§8.2): a Personal account's letterhead is the person's name — the Personal
 // workspace label (personalWorkspaceLabel), never the stored tenant handle. Documents Amendment A3
 // (LOCKED) A3-9 / D-8 — the person's display name comes from org-service's user display-name operation
-// (ORG_USER_DISPLAY_NAME_READER, aramo-org-s2s-v1, fail closed), never from an identity table.
+// (ORG_USER_DISPLAY_NAME_READER, aramo-org-s2s-v2, fail closed), never from an identity table.
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

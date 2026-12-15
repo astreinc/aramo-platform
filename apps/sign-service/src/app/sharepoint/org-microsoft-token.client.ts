@@ -1,15 +1,16 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import {
-  ORG_S2S_SECRET_ENV,
   buildOrgMicrosoftTokenRequest,
   isOrgMicrosoftTokenResponseV1,
+  orgS2sKey,
   type OrgMicrosoftTokenRefusalV1,
 } from '@aramo/org-connections';
 
 // Aramo-Org-Microsoft-SharePoint-Phase-3-Directive-v1_0-LOCKED R-4 — Sign never holds the "Aramo"
 // app credential. When it needs Graph access to a granted SharePoint site it asks org-service for
 // an app-only token: POST /internal/org/microsoft/token on the private network (nginx never exposes
-// /internal/), signed with aramo-org-s2s-v1 (ORG_S2S_SIGNING_SECRET). The JSON body is bound to the
+// /internal/), signed with aramo-org-s2s-v2 as caller `sign` with ORG_S2S_KEY_SIGN (Phase 3 Amendment
+// A2-1: the token route takes no other caller). The JSON body is bound to the
 // signature through the signed `body_sha256` query parameter (sha256 hex of its key-sorted canonical
 // JSON, the aramo-sign-s2s-v1 precedent). The request is built by the ONE helper org-service verifies
 // with (@aramo/org-connections buildOrgMicrosoftTokenRequest), so the two sides cannot drift. The
@@ -64,8 +65,8 @@ export class OrgMicrosoftTokenClient {
     const hit = this.cache.get(tenant_id);
     if (hit !== undefined && hit.until > now.getTime()) return hit.token;
     this.cache.delete(tenant_id);
-    const secret = this.env[ORG_S2S_SECRET_ENV];
-    if (secret === undefined || secret.length === 0) throw new OrgMicrosoftTokenError('unavailable');
+    const secret = orgS2sKey('sign', this.env);
+    if (secret === undefined) throw new OrgMicrosoftTokenError('unavailable');
     const req = buildOrgMicrosoftTokenRequest({ baseUrl: this.baseUrl(), tenant_id, secret, nowSec: Math.floor(now.getTime() / 1000) });
     let res: Response;
     try {

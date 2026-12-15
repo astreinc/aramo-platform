@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AramoError } from '@aramo/common';
 import {
   ATS_AUDIT_FINANCIALS_PATH,
-  ORG_S2S_SECRET_ENV,
+  ORG_S2S_CALLER_HEADER,
+  ORG_S2S_KEY_ENV,
   ORG_S2S_SIGNATURE_HEADER,
   ORG_S2S_TIMESTAMP_HEADER,
   verifyOrgServiceRequest,
@@ -11,12 +12,14 @@ import {
 import { ATS_SERVICE_URL_ENV, AtsAuditFinancialsGateClient } from '../app/organization/ats-audit-financials-gate.client.js';
 
 // Aramo-Org-Microsoft-SharePoint-Phase-3-Directive-v1_0-LOCKED M-4 — the financials-audit gate
-// org-service binds into IdentityModule.forRoot. It asks ats-service over aramo-org-s2s-v1 and FAILS
+// org-service binds into IdentityModule.forRoot. It asks ats-service over aramo-org-s2s-v2 and FAILS
 // CLOSED: every unconfigured / unreachable / non-2xx / malformed answer refuses with 503
 // ORG_SERVICE_UNAVAILABLE (never "enabled" by mistake). The network is the replaceable `fetchFn`.
 
 const TENANT = '01900000-0000-7000-8000-0000000000a1';
 const SECRET = 'org-s2s-unit-test-secret';
+// Phase 3 Amendment A2-1 — org → ATS has its own key (ORG_TO_ATS_S2S_KEY), signed as caller `org`.
+const ORG_S2S_SECRET_ENV = ORG_S2S_KEY_ENV.org;
 
 type FetchInit = { method: string; headers: Record<string, string>; signal: AbortSignal };
 type FetchResult = { ok: boolean; status: number; json(): Promise<unknown> };
@@ -44,7 +47,7 @@ async function expectUnavailable(p: Promise<unknown>, reason: string): Promise<v
   expect(e.context.details).toEqual({ reason });
 }
 
-describe('AtsAuditFinancialsGateClient (org-service → ats-service, aramo-org-s2s-v1, fail closed)', () => {
+describe('AtsAuditFinancialsGateClient (org-service → ats-service, aramo-org-s2s-v2, fail closed)', () => {
   const saved: Record<string, string | undefined> = {};
   beforeEach(() => {
     saved[ORG_S2S_SECRET_ENV] = process.env[ORG_S2S_SECRET_ENV];
@@ -59,7 +62,7 @@ describe('AtsAuditFinancialsGateClient (org-service → ats-service, aramo-org-s
     }
   });
 
-  it('signs a GET to the exact path + tenant_id query with valid aramo-org-s2s-v1 headers', async () => {
+  it('signs a GET to the exact path + tenant_id query with valid aramo-org-s2s-v2 headers', async () => {
     const { client, fetchFn } = clientWith(async () => jsonResponse(200, { enabled: true }));
     await client.isFinancialsAuditEnabled(TENANT);
 
@@ -73,6 +76,7 @@ describe('AtsAuditFinancialsGateClient (org-service → ats-service, aramo-org-s
     expect(u.searchParams.get('tenant_id')).toBe(TENANT);
     expect([...u.searchParams.keys()]).toEqual(['tenant_id']);
     expect(init.method).toBe('GET');
+    expect(init.headers[ORG_S2S_CALLER_HEADER]).toBe('org');
     expect(init.headers[ORG_S2S_TIMESTAMP_HEADER]).toMatch(/^\d+$/);
     expect(init.headers[ORG_S2S_SIGNATURE_HEADER]?.length).toBeGreaterThan(0);
 
@@ -81,21 +85,25 @@ describe('AtsAuditFinancialsGateClient (org-service → ats-service, aramo-org-s
       method: 'GET',
       path: u.pathname,
       rawQuery: u.search,
+      callerHeader: init.headers[ORG_S2S_CALLER_HEADER],
       timestampHeader: init.headers[ORG_S2S_TIMESTAMP_HEADER],
       signatureHeader: init.headers[ORG_S2S_SIGNATURE_HEADER],
-      secret: SECRET,
+      allowedCallers: ['org'],
+      keyFor: () => SECRET,
       nowSec: Math.floor(Date.now() / 1000),
     });
-    expect(verdict).toEqual({ ok: true });
+    expect(verdict).toEqual({ ok: true, caller: 'org' });
     // …and NOT under a different key.
     expect(
       verifyOrgServiceRequest({
         method: 'GET',
         path: u.pathname,
         rawQuery: u.search,
+        callerHeader: init.headers[ORG_S2S_CALLER_HEADER],
         timestampHeader: init.headers[ORG_S2S_TIMESTAMP_HEADER],
         signatureHeader: init.headers[ORG_S2S_SIGNATURE_HEADER],
-        secret: 'another-secret',
+        allowedCallers: ['org'],
+        keyFor: () => 'another-secret',
         nowSec: Math.floor(Date.now() / 1000),
       }).ok,
     ).toBe(false);

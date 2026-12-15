@@ -31,7 +31,7 @@ export {
   type OrgBrandingFetch,
 } from './lib/org-branding.client.js';
 // Documents Amendment A3 (LOCKED) A3-9 / D-8 — the user display name, tenant status and organization
-// audit-event clients (org-service, aramo-org-s2s-v1).
+// audit-event clients (org-service, aramo-org-s2s-v2).
 export {
   OrgUserDisplayNameHttpClient,
   OrgTenantStatusHttpClient,

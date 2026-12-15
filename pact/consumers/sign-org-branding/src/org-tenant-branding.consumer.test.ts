@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { PactV4, MatchersV3 } from '@pact-foundation/pact';
 import { describe, expect, it } from 'vitest';
 import {
+  ORG_S2S_CALLER_HEADER,
   ORG_S2S_SIGNATURE_HEADER,
   ORG_S2S_TIMESTAMP_HEADER,
   ORG_TENANT_BRANDING_PATH,
@@ -29,7 +30,7 @@ const { regex, like } = MatchersV3;
 //                                OrgS2sRequestGuard; verified by pact/provider/src/verify-org.ts).
 //
 // The request is the exact one the client issues (buildOrgTenantBrandingRequest — the same builder
-// OrgBrandingHttpClient uses): GET with the tenant_id query, aramo-org-s2s-v1 timestamp + signature
+// OrgBrandingHttpClient uses): GET with the tenant_id query, aramo-org-s2s-v2 caller (pinned: sign) + timestamp + signature
 // headers and an accept header. The signature is dynamic, so the contract pins the header FORMAT;
 // the provider re-signs the replayed request with its test secret against the STRICT production
 // guard (sign-org-token / org-ats-settings precedent). This consumer imports only the pure
@@ -51,8 +52,9 @@ const provider = new PactV4({
 });
 
 function headers(tenantId: string) {
-  const signed = buildOrgTenantBrandingRequest({ baseUrl: 'http://org-service:3005', tenant_id: tenantId, secret: SECRET, nowSec: Math.floor(Date.now() / 1000) });
+  const signed = buildOrgTenantBrandingRequest({ baseUrl: 'http://org-service:3005', tenant_id: tenantId, caller: 'sign', secret: SECRET, nowSec: Math.floor(Date.now() / 1000) });
   return {
+    [ORG_S2S_CALLER_HEADER]: 'sign',
     [ORG_S2S_TIMESTAMP_HEADER]: regex(TS_FORMAT, signed.headers[ORG_S2S_TIMESTAMP_HEADER] ?? ''),
     [ORG_S2S_SIGNATURE_HEADER]: regex(SIG_FORMAT, signed.headers[ORG_S2S_SIGNATURE_HEADER] ?? ''),
     accept: 'application/json',
@@ -60,7 +62,7 @@ function headers(tenantId: string) {
 }
 
 async function read(mockUrl: string, tenantId: string): Promise<{ status: number; body: unknown }> {
-  const req = buildOrgTenantBrandingRequest({ baseUrl: mockUrl, tenant_id: tenantId, secret: SECRET, nowSec: Math.floor(Date.now() / 1000) });
+  const req = buildOrgTenantBrandingRequest({ baseUrl: mockUrl, tenant_id: tenantId, caller: 'sign', secret: SECRET, nowSec: Math.floor(Date.now() / 1000) });
   const res = await fetch(req.url, { method: req.method, headers: req.headers });
   return { status: res.status, body: await res.json() };
 }
@@ -118,15 +120,16 @@ describe('sign-service → GET /internal/org/tenants/branding', () => {
 });
 
 // Documents Amendment A3 (LOCKED) A3-9 / D-8 — sign-service reads a user's display name (the Personal workspace label) through
-// org-service's user display-name operation (GET /internal/org/users/display-name, aramo-org-s2s-v1;
+// org-service's user display-name operation (GET /internal/org/users/display-name, aramo-org-s2s-v2;
 // OrgUserDisplayNameHttpClient), never from identity tables. States seeded by verify-org.ts: the
 // branding state's tenant owner (BRANDING_OWNER_ID, 'Ada Lovelace') and an empty floor.
 const OWNER_USER = '00000000-0000-7000-8000-0b0a00000001';
 const USER_UNKNOWN = '33333333-3333-7333-8333-333333333304';
 
 function nameHeaders(userId: string) {
-  const signed = buildOrgUserDisplayNameRequest({ baseUrl: 'http://org-service:3005', user_id: userId, secret: SECRET, nowSec: Math.floor(Date.now() / 1000) });
+  const signed = buildOrgUserDisplayNameRequest({ baseUrl: 'http://org-service:3005', user_id: userId, caller: 'sign', secret: SECRET, nowSec: Math.floor(Date.now() / 1000) });
   return {
+    [ORG_S2S_CALLER_HEADER]: 'sign',
     [ORG_S2S_TIMESTAMP_HEADER]: regex(TS_FORMAT, signed.headers[ORG_S2S_TIMESTAMP_HEADER] ?? ''),
     [ORG_S2S_SIGNATURE_HEADER]: regex(SIG_FORMAT, signed.headers[ORG_S2S_SIGNATURE_HEADER] ?? ''),
     accept: 'application/json',
@@ -134,7 +137,7 @@ function nameHeaders(userId: string) {
 }
 
 async function readName(mockUrl: string, userId: string): Promise<{ status: number; body: unknown }> {
-  const req = buildOrgUserDisplayNameRequest({ baseUrl: mockUrl, user_id: userId, secret: SECRET, nowSec: Math.floor(Date.now() / 1000) });
+  const req = buildOrgUserDisplayNameRequest({ baseUrl: mockUrl, user_id: userId, caller: 'sign', secret: SECRET, nowSec: Math.floor(Date.now() / 1000) });
   const res = await fetch(req.url, { method: req.method, headers: req.headers });
   return { status: res.status, body: await res.json() };
 }

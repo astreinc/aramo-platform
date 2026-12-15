@@ -1,10 +1,11 @@
 import { ORG_S2S_BODY_DIGEST_PARAM, orgS2sBodyDigest } from './microsoft-token-request.js';
-import { signOrgServiceRequest } from './org-s2s.js';
+import { signOrgServiceRequest, type OrgS2sProductCaller } from './org-s2s.js';
 
 // Aramo-Documents-Service-Amendment-A3-Complete-Separation-v1_0-LOCKED A3-9 / D-8 — the last direct
 // `identity` reads of the ATS, documents-service and Sign close through org-service, which owns tenant
 // identity (the same contract family as the A1-3 organization-branding read; same transport, private
-// network only, signed `aramo-org-s2s-v1` with ORG_S2S_SIGNING_SECRET; nginx exposes no /internal/):
+// network only, signed `aramo-org-s2s-v2` with the caller's own key — Phase 3 Amendment A2-1; nginx
+// exposes no /internal/):
 //
 //   GET  /internal/org/users/display-name?user_id=<uuid>      → { user_id, display_name }
 //        the user's display name as stored (the ATS's sending recruiter for an RTR / offer; Sign's
@@ -57,33 +58,34 @@ export interface OrgAuditEventResponseV1 {
 
 type SignedGet = { url: string; method: 'GET'; headers: Record<string, string> };
 
-function signedGet(baseUrl: string, path: string, query: string, secret: string, nowSec: number): SignedGet {
+function signedGet(baseUrl: string, path: string, query: string, caller: OrgS2sProductCaller, secret: string, nowSec: number): SignedGet {
   const base = baseUrl.replace(/\/+$/, '');
   const url = `${base}${path}?${query}`;
-  const signed = signOrgServiceRequest({ method: 'GET', url, secret, nowSec });
+  const signed = signOrgServiceRequest({ method: 'GET', url, caller, secret, nowSec });
   return { url, method: 'GET', headers: { ...signed, accept: 'application/json' } };
 }
 
-/** Builds the signed display-name read (the clients and the Pact consumers use this). */
-export function buildOrgUserDisplayNameRequest(input: { baseUrl: string; user_id: string; secret: string; nowSec: number }): SignedGet {
-  return signedGet(input.baseUrl, ORG_USER_DISPLAY_NAME_PATH, `user_id=${encodeURIComponent(input.user_id)}`, input.secret, input.nowSec);
+/** Builds the signed display-name read (the clients and the Pact consumers use this). `secret` = the caller's key. */
+export function buildOrgUserDisplayNameRequest(input: { baseUrl: string; user_id: string; caller: OrgS2sProductCaller; secret: string; nowSec: number }): SignedGet {
+  return signedGet(input.baseUrl, ORG_USER_DISPLAY_NAME_PATH, `user_id=${encodeURIComponent(input.user_id)}`, input.caller, input.secret, input.nowSec);
 }
 
-/** Builds the signed tenant-status read (the client and the Pact consumer use this). */
-export function buildOrgTenantStatusRequest(input: { baseUrl: string; tenant_id: string; secret: string; nowSec: number }): SignedGet {
-  return signedGet(input.baseUrl, ORG_TENANT_STATUS_PATH, `tenant_id=${encodeURIComponent(input.tenant_id)}`, input.secret, input.nowSec);
+/** Builds the signed tenant-status read (the client and the Pact consumer use this). `secret` = the caller's key. */
+export function buildOrgTenantStatusRequest(input: { baseUrl: string; tenant_id: string; caller: OrgS2sProductCaller; secret: string; nowSec: number }): SignedGet {
+  return signedGet(input.baseUrl, ORG_TENANT_STATUS_PATH, `tenant_id=${encodeURIComponent(input.tenant_id)}`, input.caller, input.secret, input.nowSec);
 }
 
 /** Builds the signed audit-event write, the body bound by body_sha256 (the client and the Pact consumer use this). */
 export function buildOrgAuditEventRequest(input: {
   baseUrl: string;
   event: OrgAuditEventRequestV1;
+  caller: OrgS2sProductCaller;
   secret: string;
   nowSec: number;
 }): { url: string; method: 'POST'; headers: Record<string, string>; body: string } {
   const base = input.baseUrl.replace(/\/+$/, '');
   const url = `${base}${ORG_AUDIT_EVENTS_PATH}?${ORG_S2S_BODY_DIGEST_PARAM}=${orgS2sBodyDigest(input.event)}`;
-  const signed = signOrgServiceRequest({ method: 'POST', url, secret: input.secret, nowSec: input.nowSec });
+  const signed = signOrgServiceRequest({ method: 'POST', url, caller: input.caller, secret: input.secret, nowSec: input.nowSec });
   return {
     url,
     method: 'POST',

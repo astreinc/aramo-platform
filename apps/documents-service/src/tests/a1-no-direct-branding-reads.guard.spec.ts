@@ -83,6 +83,6 @@ describe('A1-4 — documents-service and the shared fill-in libraries read no br
 
   it('documents-service binds its branding reader to the organization-branding contract', () => {
     const caps = readFileSync(resolve(ROOT, 'apps/documents-service/src/app/template-engine/rtr-template-capabilities.module.ts'), 'utf8');
-    expect(caps).toMatch(/provide: ORG_BRANDING_READER, useFactory: \(\): OrgBrandingReader => new OrgBrandingHttpClient\(\)/);
+    expect(caps).toMatch(/provide: ORG_BRANDING_READER, useFactory: \(\): OrgBrandingReader => new OrgBrandingHttpClient\('documents'\)/);
   });
 });

@@ -109,8 +109,8 @@ describe('A3-9 — documents-service reads no identity for tenant status, users 
     expect(app).toMatch(/new TenantWriteFreezeInterceptor\(tenantStatus, reflector\)/);
     expect(app).toMatch(/inject: \[ORG_TENANT_STATUS_READER, Reflector\]/);
     const caps = readFileSync(resolve(ROOT, 'apps/documents-service/src/app/template-engine/rtr-template-capabilities.module.ts'), 'utf8');
-    expect(caps).toMatch(/provide: ORG_TENANT_STATUS_READER, useFactory: \(\): OrgTenantStatusHttpClient => new OrgTenantStatusHttpClient\(\)/);
-    expect(caps).toMatch(/provide: ORG_AUDIT_EVENT_WRITER, useFactory: \(\): OrgAuditEventWriter => new OrgAuditEventHttpClient\(\)/);
+    expect(caps).toMatch(/provide: ORG_TENANT_STATUS_READER, useFactory: \(\): OrgTenantStatusHttpClient => new OrgTenantStatusHttpClient\('documents'\)/);
+    expect(caps).toMatch(/provide: ORG_AUDIT_EVENT_WRITER, useFactory: \(\): OrgAuditEventWriter => new OrgAuditEventHttpClient\('documents'\)/);
     expect(caps).toMatch(/inject: \[TemplateAuditRepository, ORG_AUDIT_EVENT_WRITER\]/);
     for (const m of ['documents-esign-templates.module.ts', 'documents-esign-template-studio.module.ts']) {
       expect(readFileSync(resolve(ROOT, 'apps/documents-service/src/app/documents', m), 'utf8')).toContain('ORG_TENANT_STATUS_READER,');

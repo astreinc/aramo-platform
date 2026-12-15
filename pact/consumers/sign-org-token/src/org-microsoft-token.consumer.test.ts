@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import {
   ORG_MICROSOFT_TOKEN_PATH,
   ORG_S2S_BODY_DIGEST_PARAM,
+  ORG_S2S_CALLER_HEADER,
   ORG_S2S_SIGNATURE_HEADER,
   ORG_S2S_TIMESTAMP_HEADER,
   buildOrgMicrosoftTokenRequest,
@@ -24,7 +25,7 @@ const { regex, like } = MatchersV3;
 //
 // The request is the exact one the client issues: POST, JSON body { tenant_id, product: 'sign' },
 // the body's canonical SHA-256 pinned in the signed body_sha256 query (deterministic for the fixed
-// tenant), aramo-org-s2s-v1 timestamp + signature headers. The signature is dynamic, so the
+// tenant), aramo-org-s2s-v2 caller (pinned: sign) + timestamp + signature headers. The signature is dynamic, so the
 // contract pins the header FORMAT; the provider re-signs the replayed request with its test secret
 // against the STRICT production guard (org-ats-settings / sign-source-consumer precedent).
 
@@ -52,6 +53,7 @@ function interactionRequest(tenantId: string) {
     body: { tenant_id: tenantId, product: 'sign' as const },
     digest: orgS2sBodyDigest({ tenant_id: tenantId, product: 'sign' }),
     headers: {
+      [ORG_S2S_CALLER_HEADER]: 'sign',
       [ORG_S2S_TIMESTAMP_HEADER]: regex(TS_FORMAT, signed.headers[ORG_S2S_TIMESTAMP_HEADER] ?? ''),
       [ORG_S2S_SIGNATURE_HEADER]: regex(SIG_FORMAT, signed.headers[ORG_S2S_SIGNATURE_HEADER] ?? ''),
       'content-type': 'application/json',

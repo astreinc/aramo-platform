@@ -75,6 +75,6 @@ describe('A3-9 — Sign\'s Personal workspace label is read through org-service'
     expect(context).toMatch(/@Inject\(ORG_USER_DISPLAY_NAME_READER\) private readonly users: OrgUserDisplayNameReader/);
     expect(context).not.toMatch(/personalLabelOf/);
     const app = stripComments(readFileSync(join(SIGN_SRC, 'app/app.module.ts'), 'utf8'));
-    expect(app).toMatch(/provide: ORG_USER_DISPLAY_NAME_READER, useFactory: \(\): OrgUserDisplayNameReader => new OrgUserDisplayNameHttpClient\(\)/);
+    expect(app).toMatch(/provide: ORG_USER_DISPLAY_NAME_READER, useFactory: \(\): OrgUserDisplayNameReader => new OrgUserDisplayNameHttpClient\('sign'\)/);
   });
 });

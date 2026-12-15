@@ -5,10 +5,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AramoError } from '@aramo/common';
 import {
   ATS_AUDIT_FINANCIALS_PATH,
-  ORG_S2S_SECRET_ENV,
+  ORG_S2S_CALLER_HEADER,
+  ORG_S2S_KEY_ENV,
   ORG_S2S_SIGNATURE_HEADER,
   ORG_S2S_TIMESTAMP_HEADER,
   signOrgServiceRequest,
+  type OrgS2sCaller,
 } from '@aramo/org-connections';
 import type { TenantSettingService } from '@aramo/settings';
 
@@ -18,7 +20,9 @@ import {
 } from '../controllers/ats-internal-settings.controller.js';
 
 // Aramo-Org-Microsoft-SharePoint-Phase-3-Directive-v1_0-LOCKED M-4 — the ONE ATS read org-service
-// makes: GET /internal/ats/settings/audit-financials?tenant_id=, guarded by aramo-org-s2s-v1.
+// makes: GET /internal/ats/settings/audit-financials?tenant_id=, guarded by aramo-org-s2s-v2.
+// Phase 3 Amendment A2-1 (LOCKED) — the route takes ONE caller, `org`, verified with ORG_TO_ATS_S2S_KEY
+// only; a product caller (ats / sign / documents) is refused 403 before the signature is checked.
 //   - the guard refuses a missing / bad signature (401 AUTH_REQUIRED) and an unconfigured secret
 //     (503 ORG_SERVICE_UNAVAILABLE) — it never lets an unsigned caller through;
 //   - a validly signed request reaches the handler, which answers { enabled } from
@@ -26,6 +30,8 @@ import {
 //   - a missing / malformed tenant_id is a 400 VALIDATION_ERROR (no settings read).
 
 const SECRET = 'org-s2s-ats-guard-unit-secret';
+// The env var of the org → ATS key (ORG_TO_ATS_S2S_KEY).
+const KEY_ENV = ORG_S2S_KEY_ENV.org;
 const TENANT = '01900000-0000-7000-8000-0000000000a1';
 
 interface FakeRequest {
@@ -42,11 +48,12 @@ function contextFor(req: FakeRequest): ExecutionContext {
   } as unknown as ExecutionContext;
 }
 
-function signedRequest(pathAndQuery: string, opts: { secret?: string; method?: string; nowSec?: number } = {}): FakeRequest {
+function signedRequest(pathAndQuery: string, opts: { secret?: string; method?: string; nowSec?: number; caller?: OrgS2sCaller } = {}): FakeRequest {
   const method = opts.method ?? 'GET';
   const headers = signOrgServiceRequest({
     method,
     url: `http://ats-service:3000${pathAndQuery}`,
+    caller: opts.caller ?? 'org',
     secret: opts.secret ?? SECRET,
     nowSec: opts.nowSec ?? Math.floor(Date.now() / 1000),
   });
@@ -65,16 +72,16 @@ function thrown(fn: () => unknown): AramoError {
 
 const PATH_WITH_TENANT = `${ATS_AUDIT_FINANCIALS_PATH}?tenant_id=${TENANT}`;
 
-describe('OrgServiceRequestGuard (aramo-org-s2s-v1 on /internal/ats/settings/audit-financials)', () => {
+describe('OrgServiceRequestGuard (aramo-org-s2s-v2 on /internal/ats/settings/audit-financials)', () => {
   const guard = new OrgServiceRequestGuard();
   let saved: string | undefined;
   beforeEach(() => {
-    saved = process.env[ORG_S2S_SECRET_ENV];
-    process.env[ORG_S2S_SECRET_ENV] = SECRET;
+    saved = process.env[KEY_ENV];
+    process.env[KEY_ENV] = SECRET;
   });
   afterEach(() => {
-    if (saved === undefined) delete process.env[ORG_S2S_SECRET_ENV];
-    else process.env[ORG_S2S_SECRET_ENV] = saved;
+    if (saved === undefined) delete process.env[KEY_ENV];
+    else process.env[KEY_ENV] = saved;
   });
 
   it('the controller is mounted at the contract path and carries the guard', () => {
@@ -86,8 +93,38 @@ describe('OrgServiceRequestGuard (aramo-org-s2s-v1 on /internal/ats/settings/aud
     expect(guard.canActivate(contextFor(signedRequest(PATH_WITH_TENANT)))).toBe(true);
   });
 
+  it('a product caller (ats / sign / documents), even with a valid signature under its own key → 403 before the signature', () => {
+    for (const caller of ['ats', 'sign', 'documents'] as const) {
+      const e = thrown(() => guard.canActivate(contextFor(signedRequest(PATH_WITH_TENANT, { caller }))));
+      expect(e.statusCode).toBe(403);
+      expect(e.code).toBe('INSUFFICIENT_PERMISSIONS');
+    }
+    const unknown = signedRequest(PATH_WITH_TENANT);
+    unknown.headers[ORG_S2S_CALLER_HEADER] = 'billing';
+    expect(thrown(() => guard.canActivate(contextFor(unknown))).statusCode).toBe(403);
+  });
+
+  it('a request without the caller header (what a v1 signer sent) → 401 AUTH_REQUIRED', () => {
+    const req = signedRequest(PATH_WITH_TENANT);
+    delete req.headers[ORG_S2S_CALLER_HEADER];
+    const e = thrown(() => guard.canActivate(contextFor(req)));
+    expect(e.code).toBe('AUTH_REQUIRED');
+    expect(e.statusCode).toBe(401);
+  });
+
+  it('the retired shared key configures nothing: ORG_S2S_SIGNING_SECRET alone → 503', () => {
+    const req = signedRequest(PATH_WITH_TENANT);
+    delete process.env[KEY_ENV];
+    process.env['ORG_S2S_SIGNING_SECRET'] = SECRET;
+    try {
+      expect(thrown(() => guard.canActivate(contextFor(req))).statusCode).toBe(503);
+    } finally {
+      delete process.env['ORG_S2S_SIGNING_SECRET'];
+    }
+  });
+
   it('missing signature headers → 401 AUTH_REQUIRED', () => {
-    const req: FakeRequest = { method: 'GET', url: PATH_WITH_TENANT, originalUrl: PATH_WITH_TENANT, headers: {} };
+    const req: FakeRequest = { method: 'GET', url: PATH_WITH_TENANT, originalUrl: PATH_WITH_TENANT, headers: { [ORG_S2S_CALLER_HEADER]: 'org' } };
     const e = thrown(() => guard.canActivate(contextFor(req)));
     expect(e.code).toBe('AUTH_REQUIRED');
     expect(e.statusCode).toBe(401);
@@ -126,7 +163,7 @@ describe('OrgServiceRequestGuard (aramo-org-s2s-v1 on /internal/ats/settings/aud
 
   it('secret unset on ats-service → 503 ORG_SERVICE_UNAVAILABLE (even for a request signed with some key)', () => {
     const req = signedRequest(PATH_WITH_TENANT);
-    delete process.env[ORG_S2S_SECRET_ENV];
+    delete process.env[KEY_ENV];
     const e = thrown(() => guard.canActivate(contextFor(req)));
     expect(e.code).toBe('ORG_SERVICE_UNAVAILABLE');
     expect(e.statusCode).toBe(503);
@@ -134,7 +171,7 @@ describe('OrgServiceRequestGuard (aramo-org-s2s-v1 on /internal/ats/settings/aud
 
   it('secret empty on ats-service → 503 ORG_SERVICE_UNAVAILABLE', () => {
     const req = signedRequest(PATH_WITH_TENANT);
-    process.env[ORG_S2S_SECRET_ENV] = '';
+    process.env[KEY_ENV] = '';
     const e = thrown(() => guard.canActivate(contextFor(req)));
     expect(e.code).toBe('ORG_SERVICE_UNAVAILABLE');
     expect(e.statusCode).toBe(503);

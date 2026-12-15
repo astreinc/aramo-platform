@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { PactV4, MatchersV3 } from '@pact-foundation/pact';
 import { describe, expect, it } from 'vitest';
 import {
+  ORG_S2S_CALLER_HEADER,
   ORG_S2S_SIGNATURE_HEADER,
   ORG_S2S_TIMESTAMP_HEADER,
   ORG_AUDIT_EVENTS_PATH,
@@ -31,7 +32,7 @@ const { regex, like } = MatchersV3;
 //                                OrgS2sRequestGuard; verified by pact/provider/src/verify-org.ts).
 //
 // The request is the exact one the client issues (buildOrgTenantBrandingRequest — the same builder
-// OrgBrandingHttpClient uses): GET with the tenant_id query, aramo-org-s2s-v1 timestamp + signature
+// OrgBrandingHttpClient uses): GET with the tenant_id query, aramo-org-s2s-v2 caller (pinned: documents) + timestamp + signature
 // headers and an accept header. The signature is dynamic, so the contract pins the header FORMAT;
 // the provider re-signs the replayed request with its test secret against the STRICT production
 // guard (sign-org-token / org-ats-settings precedent). This consumer imports only the pure
@@ -53,8 +54,9 @@ const provider = new PactV4({
 });
 
 function headers(tenantId: string) {
-  const signed = buildOrgTenantBrandingRequest({ baseUrl: 'http://org-service:3005', tenant_id: tenantId, secret: SECRET, nowSec: Math.floor(Date.now() / 1000) });
+  const signed = buildOrgTenantBrandingRequest({ baseUrl: 'http://org-service:3005', tenant_id: tenantId, caller: 'documents', secret: SECRET, nowSec: Math.floor(Date.now() / 1000) });
   return {
+    [ORG_S2S_CALLER_HEADER]: 'documents',
     [ORG_S2S_TIMESTAMP_HEADER]: regex(TS_FORMAT, signed.headers[ORG_S2S_TIMESTAMP_HEADER] ?? ''),
     [ORG_S2S_SIGNATURE_HEADER]: regex(SIG_FORMAT, signed.headers[ORG_S2S_SIGNATURE_HEADER] ?? ''),
     accept: 'application/json',
@@ -62,7 +64,7 @@ function headers(tenantId: string) {
 }
 
 async function read(mockUrl: string, tenantId: string): Promise<{ status: number; body: unknown }> {
-  const req = buildOrgTenantBrandingRequest({ baseUrl: mockUrl, tenant_id: tenantId, secret: SECRET, nowSec: Math.floor(Date.now() / 1000) });
+  const req = buildOrgTenantBrandingRequest({ baseUrl: mockUrl, tenant_id: tenantId, caller: 'documents', secret: SECRET, nowSec: Math.floor(Date.now() / 1000) });
   const res = await fetch(req.url, { method: req.method, headers: req.headers });
   return { status: res.status, body: await res.json() };
 }
@@ -125,8 +127,9 @@ describe('documents-service → GET /internal/org/tenants/branding', () => {
 // (OrgAuditEventHttpClient, the body bound by body_sha256), never from / into identity tables.
 
 function statusHeaders(tenantId: string) {
-  const signed = buildOrgTenantStatusRequest({ baseUrl: 'http://org-service:3005', tenant_id: tenantId, secret: SECRET, nowSec: Math.floor(Date.now() / 1000) });
+  const signed = buildOrgTenantStatusRequest({ baseUrl: 'http://org-service:3005', tenant_id: tenantId, caller: 'documents', secret: SECRET, nowSec: Math.floor(Date.now() / 1000) });
   return {
+    [ORG_S2S_CALLER_HEADER]: 'documents',
     [ORG_S2S_TIMESTAMP_HEADER]: regex(TS_FORMAT, signed.headers[ORG_S2S_TIMESTAMP_HEADER] ?? ''),
     [ORG_S2S_SIGNATURE_HEADER]: regex(SIG_FORMAT, signed.headers[ORG_S2S_SIGNATURE_HEADER] ?? ''),
     accept: 'application/json',
@@ -134,7 +137,7 @@ function statusHeaders(tenantId: string) {
 }
 
 async function readStatus(mockUrl: string, tenantId: string): Promise<{ status: number; body: unknown }> {
-  const req = buildOrgTenantStatusRequest({ baseUrl: mockUrl, tenant_id: tenantId, secret: SECRET, nowSec: Math.floor(Date.now() / 1000) });
+  const req = buildOrgTenantStatusRequest({ baseUrl: mockUrl, tenant_id: tenantId, caller: 'documents', secret: SECRET, nowSec: Math.floor(Date.now() / 1000) });
   const res = await fetch(req.url, { method: req.method, headers: req.headers });
   return { status: res.status, body: await res.json() };
 }
@@ -195,7 +198,7 @@ const AUDIT_EVENT: OrgAuditEventRequestV1 = {
 
 describe('documents-service → POST /internal/org/audit-events (A3-9)', () => {
   it('an organization-visible template event is recorded in the organization audit ledger', async () => {
-    const signed = buildOrgAuditEventRequest({ baseUrl: 'http://org-service:3005', event: AUDIT_EVENT, secret: SECRET, nowSec: Math.floor(Date.now() / 1000) });
+    const signed = buildOrgAuditEventRequest({ baseUrl: 'http://org-service:3005', event: AUDIT_EVENT, caller: 'documents', secret: SECRET, nowSec: Math.floor(Date.now() / 1000) });
     await provider
       .addInteraction()
       .given('an organization with branding and an owner exists')
@@ -203,6 +206,7 @@ describe('documents-service → POST /internal/org/audit-events (A3-9)', () => {
       .withRequest('POST', ORG_AUDIT_EVENTS_PATH, (b) => {
         b.query({ [ORG_S2S_BODY_DIGEST_PARAM]: orgS2sBodyDigest(AUDIT_EVENT) })
           .headers({
+            [ORG_S2S_CALLER_HEADER]: 'documents',
             [ORG_S2S_TIMESTAMP_HEADER]: regex(TS_FORMAT, signed.headers[ORG_S2S_TIMESTAMP_HEADER] ?? ''),
             [ORG_S2S_SIGNATURE_HEADER]: regex(SIG_FORMAT, signed.headers[ORG_S2S_SIGNATURE_HEADER] ?? ''),
             'content-type': 'application/json',
@@ -214,7 +218,7 @@ describe('documents-service → POST /internal/org/audit-events (A3-9)', () => {
         b.jsonBody({ id: like('00000000-0000-7000-8000-00000000a001') });
       })
       .executeTest(async (mock) => {
-        const req = buildOrgAuditEventRequest({ baseUrl: mock.url, event: AUDIT_EVENT, secret: SECRET, nowSec: Math.floor(Date.now() / 1000) });
+        const req = buildOrgAuditEventRequest({ baseUrl: mock.url, event: AUDIT_EVENT, caller: 'documents', secret: SECRET, nowSec: Math.floor(Date.now() / 1000) });
         const res = await fetch(req.url, { method: req.method, headers: req.headers, body: req.body });
         expect(res.status).toBe(201);
         expect(isOrgAuditEventResponseV1(await res.json())).toBe(true);

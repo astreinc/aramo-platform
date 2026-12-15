@@ -27,10 +27,12 @@ import { EFFECTIVE_AUTHORIZATION_RESOLVER } from '@aramo/auth';
 // is a plain string ('MAILER_PORT'), overridden by string literal below.
 import { TENANT_COGNITO_PORT, AUDIT_FINANCIALS_GATE } from '@aramo/identity';
 import {
-  ORG_S2S_SECRET_ENV,
+  ORG_S2S_CALLER_HEADER,
+  ORG_S2S_KEY_ENV,
   ORG_S2S_SIGNATURE_HEADER,
   ORG_S2S_TIMESTAMP_HEADER,
   signOrgServiceRequest,
+  type OrgS2sProductCaller,
 } from '@aramo/org-connections';
 
 import { PactConfigurableResolver } from './auth-helpers.js';
@@ -83,7 +85,7 @@ import {
 // helper live in ./support/org-admin-fixtures.ts (no copy-paste).
 //
 // The financials-audit gate is faked here exactly as verify-api.ts faked it before the move
-// (gated-ON). The real gate is now an HTTP read of ats-service (aramo-org-s2s-v1); that read is
+// (gated-ON). The real gate is now an HTTP read of ats-service (aramo-org-s2s-v2, caller org); that read is
 // its own contract — consumer org-service → provider aramo-core
 // (pact/consumers/org-ats-settings), verified by verify-api.ts.
 
@@ -144,6 +146,7 @@ const BRANDING_OWNER_ROLE_LINK_ID = '00000000-0000-7000-8000-0b0a00000003';
 const TENANT_OWNER_ROLE_ID = '00000000-0000-7000-8000-0b0a00000004';
 // Phase 3b R-4 — consumer sign-service (pact/consumers/sign-org-token) → POST
 // /internal/org/microsoft/token. The tenants the consumer addresses (its SIGN_ORG_TOKEN_TENANTS).
+// (Amendment A2-1: every org S2S interaction is signed aramo-org-s2s-v2 by its own caller.)
 // Documents-Service Amendment A2-5 (LOCKED) — the same pact file also holds consumer sign-service's
 // organization-branding reads (pact/consumers/sign-org-branding → GET /internal/org/tenants/branding,
 // states 'an organization with branding and an owner exists' / 'no organization exists for the tenant').
@@ -151,9 +154,25 @@ const SIGN_ORG_TOKEN_PACT = resolve(ROOT, 'pact/pacts/sign-service-aramo-org-ser
 const SOT_CONNECTED = '22222222-2222-7222-8222-222222222201';
 const SOT_SIGN_OFF = '22222222-2222-7222-8222-222222222202';
 const SOT_MS_TENANT = '72f988bf-86f1-41af-91ab-2d7cd011db47';
-// TEST-ONLY aramo-org-s2s-v1 key — matches the consumer's signing secret; the requestFilter re-signs
-// each replayed token request with it (the verify-api.ts org-ats-settings precedent).
-const PACT_ORG_S2S_SECRET = 'pact-test-org-s2s-secret';
+// Phase 3 Amendment A2-2 (LOCKED) — consumer sign-service (pact/consumers/sign-org-microsoft-connection)
+// → GET /internal/org/microsoft/connection, in the same sign-service pact file. RETURNED SHAPE
+// REGISTERED HERE (engineering law: a new route's returned shape is registered with its provider
+// verifier): OrgMicrosoftConnectionV1 { status, ms_tenant_id, sign_enabled, ats_enabled,
+// sites[{ site_id, site_url, display_name, granted, granted_at, revoked_at }] } from the
+// org_integration migrations listed above (no new migration); 404 NOT_FOUND details.reason
+// not_connected. The tenants its states seed (the consumer's SIGN_ORG_CONNECTION_TENANTS; the
+// Sign-not-enabled and no-connection states are shared with sign-org-token):
+const SOC_CONNECTED_WITH_SITES = '22222222-2222-7222-8222-222222222211';
+const SOC_REVOKED = '22222222-2222-7222-8222-222222222214';
+// TEST-ONLY aramo-org-s2s-v2 keys, one per product caller (Phase 3 Amendment A2-1). The requestFilter
+// re-signs each replayed request with the key of the caller it declares (the pinned
+// x-aramo-org-s2s-caller), so the STRICT production OrgS2sRequestGuard verifies the declared caller
+// against the route's caller list (the verify-api.ts org-ats-settings precedent).
+const PACT_ORG_S2S_KEYS: Readonly<Record<OrgS2sProductCaller, string>> = {
+  sign: 'pact-test-org-s2s-key-sign',
+  ats: 'pact-test-org-s2s-key-ats',
+  documents: 'pact-test-org-s2s-key-documents',
+};
 
 // Same issuer / audience / recruiter principal as verify-api.ts.
 const ISSUER = 'Aramo Core Auth';
@@ -191,12 +210,23 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
       await c.query('DELETE FROM org_integration."MicrosoftOAuthState"');
       await c.query('DELETE FROM org_integration."MicrosoftConnection"');
     }
-    async function seedMicrosoftConnection(c: Client, tenantId: string, signEnabled: boolean): Promise<void> {
-      await c.query(
+    async function seedMicrosoftConnection(c: Client, tenantId: string, signEnabled: boolean, status: 'CONNECTED' | 'REVOKED' = 'CONNECTED'): Promise<string> {
+      const r = await c.query<{ id: string }>(
         `INSERT INTO org_integration."MicrosoftConnection"
            (id, tenant_id, ms_tenant_id, status, app, sign_enabled, consented_at, updated_at)
-         VALUES (gen_random_uuid(), $1::uuid, $2, 'CONNECTED', 'aramo', $3, NOW(), NOW())`,
-        [tenantId, SOT_MS_TENANT, signEnabled],
+         VALUES (gen_random_uuid(), $1::uuid, $2, $4, 'aramo', $3, NOW(), NOW())
+         RETURNING id::text`,
+        [tenantId, SOT_MS_TENANT, signEnabled, status],
+      );
+      return r.rows[0]?.id ?? '';
+    }
+    // Amendment A2-2 — a granted SharePoint site (revoked_at null) on a connection.
+    async function seedGrantedSite(c: Client, connectionId: string, site: { siteId: string; url: string; name: string; grantedAt: string }): Promise<void> {
+      await c.query(
+        `INSERT INTO org_integration."SharePointSite"
+           (id, connection_id, site_id, site_url, display_name, granted_role, permission_id, granted_by, granted_at, updated_at)
+         VALUES (gen_random_uuid(), $1::uuid, $2, $3, $4, 'write', 'pact-permission', $5::uuid, $6::timestamptz, NOW())`,
+        [connectionId, site.siteId, site.url, site.name, RECRUITER_ID, site.grantedAt],
       );
     }
 
@@ -239,7 +269,9 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
         AUTH_AUDIENCE: process.env['AUTH_AUDIENCE'],
         AUTH_PUBLIC_KEY: process.env['AUTH_PUBLIC_KEY'],
         MAILER_PROVIDER: process.env['MAILER_PROVIDER'],
-        [ORG_S2S_SECRET_ENV]: process.env[ORG_S2S_SECRET_ENV],
+        [ORG_S2S_KEY_ENV.sign]: process.env[ORG_S2S_KEY_ENV.sign],
+        [ORG_S2S_KEY_ENV.ats]: process.env[ORG_S2S_KEY_ENV.ats],
+        [ORG_S2S_KEY_ENV.documents]: process.env[ORG_S2S_KEY_ENV.documents],
         ORG_MICROSOFT_ENABLED: process.env['ORG_MICROSOFT_ENABLED'],
         ORG_MICROSOFT_CLIENT_ID: process.env['ORG_MICROSOFT_CLIENT_ID'],
       };
@@ -249,8 +281,9 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
       // TR-3 B2 — pin the STUB mailer (MailerModule's MAILER_PORT factory reads it at binding;
       // the value is overridden below anyway).
       process.env['MAILER_PROVIDER'] = 'stub';
-      // Phase 3b R-4 / R-8 — the token endpoint: switch on, a test client id, the TEST-ONLY S2S key.
-      process.env[ORG_S2S_SECRET_ENV] = PACT_ORG_S2S_SECRET;
+      // Phase 3b R-4 / R-8 — the token endpoint: switch on, a test client id; Amendment A2-1 — the
+      // TEST-ONLY per-caller S2S keys.
+      for (const caller of ['sign', 'ats', 'documents'] as const) process.env[ORG_S2S_KEY_ENV[caller]] = PACT_ORG_S2S_KEYS[caller];
       process.env['ORG_MICROSOFT_ENABLED'] = '1';
       process.env['ORG_MICROSOFT_CLIENT_ID'] = '11111111-2222-3333-4444-555555555555';
 
@@ -391,8 +424,37 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
       },
 
       // ===============================================================
+      // Phase 3 Amendment A2-2 — sign-org-microsoft-connection (sign-service → GET
+      // /internal/org/microsoft/connection). 'Sign not enabled' and 'no connection' are shared above.
+      // ===============================================================
+      'an organization has a connected Microsoft 365 with two granted SharePoint sites': async () => {
+        await withClient(async (c) => {
+          await resetOrgIntegration(c);
+          const id = await seedMicrosoftConnection(c, SOC_CONNECTED_WITH_SITES, true);
+          await seedGrantedSite(c, id, {
+            siteId: 'contoso.sharepoint.com,11111111-1111-4111-8111-111111111111,22222222-2222-4222-8222-222222222222',
+            url: 'https://contoso.sharepoint.com/sites/legal',
+            name: 'Legal',
+            grantedAt: '2026-12-14T10:00:00.000Z',
+          });
+          await seedGrantedSite(c, id, {
+            siteId: 'contoso.sharepoint.com,33333333-3333-4333-8333-333333333333,44444444-4444-4444-8444-444444444444',
+            url: 'https://contoso.sharepoint.com/sites/hr',
+            name: 'HR',
+            grantedAt: '2026-12-14T11:00:00.000Z',
+          });
+        });
+      },
+      'an organization has a revoked Microsoft 365 connection': async () => {
+        await withClient(async (c) => {
+          await resetOrgIntegration(c);
+          await seedMicrosoftConnection(c, SOC_REVOKED, true, 'REVOKED');
+        });
+      },
+
+      // ===============================================================
       // Documents-Service Amendment A1-3 — ats-org-branding + documents-org-branding
-      // (GET /internal/org/tenants/branding, aramo-org-s2s-v1).
+      // (GET /internal/org/tenants/branding, aramo-org-s2s-v2).
       // ===============================================================
       'an organization with branding and an owner exists': async () => {
         await withClient(async (c) => {
@@ -689,15 +751,19 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
         // best-effort; a read interaction that never touches identity.Tenant is
         // unaffected either way.
       }
-      // Phase 3b R-4 — the recorded aramo-org-s2s-v1 signature is dynamic: re-sign method + path +
-      // query (body_sha256 stays the recorded, deterministic digest) with the TEST-ONLY key, then
-      // the STRICT production OrgS2sRequestGuard and the digest check verify it unchanged.
+      // Phase 3b R-4 / Amendment A2-1 — the recorded aramo-org-s2s-v2 signature is dynamic: re-sign
+      // caller + method + path + query (body_sha256 stays the recorded, deterministic digest) with the
+      // TEST-ONLY key of the caller the interaction declares (pinned by the consumer), then the STRICT
+      // production OrgS2sRequestGuard (route caller list included) and the digest check verify it
+      // unchanged. An undeclared or unknown caller is left as recorded (the guard refuses it).
       const r = req as unknown as { method: string; url: string };
-      if (req.headers[ORG_S2S_SIGNATURE_HEADER] !== undefined) {
+      const declared = req.headers[ORG_S2S_CALLER_HEADER];
+      if (req.headers[ORG_S2S_SIGNATURE_HEADER] !== undefined && (declared === 'sign' || declared === 'ats' || declared === 'documents')) {
         const resigned = signOrgServiceRequest({
           method: r.method,
           url: `http://pact-provider${r.url}`,
-          secret: PACT_ORG_S2S_SECRET,
+          caller: declared,
+          secret: PACT_ORG_S2S_KEYS[declared],
           nowSec: Math.floor(Date.now() / 1000),
         });
         req.headers[ORG_S2S_TIMESTAMP_HEADER] = resigned[ORG_S2S_TIMESTAMP_HEADER];
@@ -714,7 +780,7 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
     }
 
     it(
-      'verifies all interactions from the 4 aramo-org-service pacts (ats-web, sign-org-token, ats-org-branding, documents-org-branding)',
+      'verifies all interactions from the 4 aramo-org-service pacts (ats-web, sign-service: sign-org-token + sign-org-branding + sign-org-microsoft-connection, ats-org-branding, documents-org-branding)',
       async () => {
         const verifier = new Verifier({
           providerBaseUrl: `http://127.0.0.1:${port}`,

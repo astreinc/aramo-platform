@@ -1,7 +1,7 @@
 import { createVerify } from 'node:crypto';
 
 import type { ExecutionContext } from '@nestjs/common';
-import { buildOrgMicrosoftTokenRequest, orgS2sBodyDigest } from '@aramo/org-connections';
+import { ORG_S2S_CALLER_HEADER, buildOrgMicrosoftTokenRequest, orgS2sBodyDigest, signOrgServiceRequest } from '@aramo/org-connections';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { OrgMicrosoftInternalTokenController } from '../app/microsoft/microsoft-internal-token.controller.js';
@@ -17,7 +17,7 @@ const SAVED = { ...process.env };
 const SECRET = 'org-s2s-test-secret';
 const TOKEN_URL = `https://login.microsoftonline.com/${MS_TENANT}/oauth2/v2.0/token`;
 
-beforeEach(() => setMicrosoftEnv({ ORG_S2S_SIGNING_SECRET: SECRET }));
+beforeEach(() => setMicrosoftEnv({ ORG_S2S_KEY_SIGN: SECRET, ORG_S2S_KEY_ATS: 'ats-key', ORG_S2S_KEY_DOCUMENTS: 'documents-key' }));
 afterEach(() => {
   process.env = { ...SAVED };
   vi.useRealTimers();
@@ -104,7 +104,7 @@ function signedRequest(nowSec: number, tenant = TENANT): { req: Record<string, u
   return { req: { method: 'POST', originalUrl: `${u.pathname}${u.search}`, url: `${u.pathname}${u.search}`, headers: r.headers, requestId: 'r' }, body: JSON.parse(r.body) as Record<string, unknown>, digest: u.searchParams.get('body_sha256') ?? '' };
 }
 
-describe('OrgS2sRequestGuard (aramo-org-s2s-v1)', () => {
+describe('OrgS2sRequestGuard (aramo-org-s2s-v2)', () => {
   const guard = new OrgS2sRequestGuard();
   const now = (): number => Math.floor(Date.now() / 1000);
 
@@ -120,16 +120,38 @@ describe('OrgS2sRequestGuard (aramo-org-s2s-v1)', () => {
 
   it('a wrong key, a changed digest, a missing signature are refused 401', () => {
     const r = signedRequest(now());
-    process.env['ORG_S2S_SIGNING_SECRET'] = 'another-secret';
+    process.env['ORG_S2S_KEY_SIGN'] = 'another-secret';
     expect(() => guard.canActivate(ctx(r.req))).toThrow(expect.objectContaining({ code: 'AUTH_REQUIRED' }));
-    process.env['ORG_S2S_SIGNING_SECRET'] = SECRET;
+    process.env['ORG_S2S_KEY_SIGN'] = SECRET;
     const tampered = { ...r.req, originalUrl: `/internal/org/microsoft/token?body_sha256=${'0'.repeat(64)}` };
     expect(() => guard.canActivate(ctx(tampered))).toThrow(expect.objectContaining({ code: 'AUTH_REQUIRED' }));
     expect(() => guard.canActivate(ctx({ ...r.req, headers: {} }))).toThrow(expect.objectContaining({ code: 'AUTH_REQUIRED' }));
   });
 
+  // Phase 3 Amendment A2-1 (LOCKED) — only Sign may ask for a Microsoft token.
+  it('an ats or documents key on the token route is refused 403 (before the signature is checked)', () => {
+    const r = signedRequest(now());
+    const url = `http://org-service:3005${String(r.req['originalUrl'])}`;
+    for (const [caller, key] of [['ats', 'ats-key'], ['documents', 'documents-key']] as const) {
+      const headers = { ...(r.req['headers'] as Record<string, string>), ...signOrgServiceRequest({ method: 'POST', url, caller, secret: key, nowSec: now() }) };
+      expect(() => guard.canActivate(ctx({ ...r.req, headers }))).toThrow(expect.objectContaining({ code: 'INSUFFICIENT_PERMISSIONS', statusCode: 403 }));
+    }
+  });
+
+  it('a sign-signed request whose caller header is changed is refused (403 on this route; never accepted)', () => {
+    const r = signedRequest(now());
+    const headers = { ...(r.req['headers'] as Record<string, string>), [ORG_S2S_CALLER_HEADER]: 'ats' };
+    expect(() => guard.canActivate(ctx({ ...r.req, headers }))).toThrow(expect.objectContaining({ statusCode: 403 }));
+  });
+
+  it('a v1-signed request (no caller header) is refused 401', () => {
+    const r = signedRequest(now());
+    const { [ORG_S2S_CALLER_HEADER]: _dropped, ...v1 } = r.req['headers'] as Record<string, string>;
+    expect(() => guard.canActivate(ctx({ ...r.req, headers: v1 }))).toThrow(expect.objectContaining({ code: 'AUTH_REQUIRED', statusCode: 401 }));
+  });
+
   it('no secret configured ⇒ 503 (fail closed)', () => {
-    delete process.env['ORG_S2S_SIGNING_SECRET'];
+    delete process.env['ORG_S2S_KEY_SIGN'];
     expect(() => guard.canActivate(ctx(signedRequest(now()).req))).toThrow(expect.objectContaining({ code: 'ORG_SERVICE_UNAVAILABLE', statusCode: 503 }));
   });
 });

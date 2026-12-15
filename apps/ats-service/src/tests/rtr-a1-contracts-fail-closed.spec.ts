@@ -178,9 +178,9 @@ describe('A1-7 (4) — a service down means nothing is sent and nothing is store
 
   it('org-service down (unreachable / unconfigured) ⇒ 503 ORG_SERVICE_UNAVAILABLE; nothing written', async () => {
     for (const org of [
-      new OrgBrandingHttpClient(async () => Promise.reject(new Error('ECONNREFUSED')), { ORG_S2S_SIGNING_SECRET: ORG_SECRET } as NodeJS.ProcessEnv),
-      new OrgBrandingHttpClient(async () => ({ ok: false, status: 502, json: async () => ({}) }), { ORG_S2S_SIGNING_SECRET: ORG_SECRET } as NodeJS.ProcessEnv),
-      new OrgBrandingHttpClient(async () => ({ ok: true, status: 200, json: async () => ({}) }), {} as NodeJS.ProcessEnv),
+      new OrgBrandingHttpClient('ats', async () => Promise.reject(new Error('ECONNREFUSED')), { ORG_S2S_KEY_ATS: ORG_SECRET } as NodeJS.ProcessEnv),
+      new OrgBrandingHttpClient('ats', async () => ({ ok: false, status: 502, json: async () => ({}) }), { ORG_S2S_KEY_ATS: ORG_SECRET } as NodeJS.ProcessEnv),
+      new OrgBrandingHttpClient('ats', async () => ({ ok: true, status: 200, json: async () => ({}) }), {} as NodeJS.ProcessEnv),
     ]) {
       await expect(orchestrator(fixedTemplateSource(RESOLVED), org).request(base)).rejects.toMatchObject({ code: 'ORG_SERVICE_UNAVAILABLE', statusCode: 503 });
     }
@@ -199,7 +199,7 @@ describe('A1-7 (4) — a service down means nothing is sent and nothing is store
   it('a letterhead with org-service down ⇒ ORG_SERVICE_UNAVAILABLE even when no organization value is used', async () => {
     const plain: ResolvedRtrTemplate = { ...RESOLVED, render_schema_version: RTR_HTML_SCHEMA_V1, content: { render_schema_version: RTR_HTML_SCHEMA_V1, title: 'RTR', html: '<p>Hi <span data-field="talent.full_name"></span></p>', logo: null } };
     const letterhead = { image_bytes: new Uint8Array([1]), image_format: 'PNG' as const, image_sha256: 'a'.repeat(64), name: null };
-    const down = new OrgBrandingHttpClient(async () => Promise.reject(new Error('down')), { ORG_S2S_SIGNING_SECRET: ORG_SECRET } as NodeJS.ProcessEnv);
+    const down = new OrgBrandingHttpClient('ats', async () => Promise.reject(new Error('down')), { ORG_S2S_KEY_ATS: ORG_SECRET } as NodeJS.ProcessEnv);
     await expect(orchestrator(fixedTemplateSource(plain, letterhead), down).request(base)).rejects.toMatchObject({ code: 'ORG_SERVICE_UNAVAILABLE' });
     assertNothingSentOrStored();
   });

@@ -4,6 +4,7 @@ import {
   ORG_AUDIT_EVENTS_PATH,
   ORG_AUDIT_EVENT_TYPE_PREFIX,
   ORG_S2S_BODY_DIGEST_PARAM,
+  ORG_S2S_CALLER_HEADER,
   ORG_S2S_SIGNATURE_HEADER,
   ORG_S2S_TIMESTAMP_HEADER,
   ORG_TENANT_STATUS_PATH,
@@ -21,7 +22,7 @@ import {
 } from '../index.js';
 
 // Documents Amendment A3 (LOCKED) A3-9 / D-8 — the user display name, tenant status and organization
-// audit-event operations of the org-service contract family (aramo-org-s2s-v1).
+// audit-event operations of the org-service contract family (aramo-org-s2s-v2, Phase 3 Amendment A2-1).
 
 const SECRET = 'org-directory-contract-secret';
 const NOW = 1_800_000_000;
@@ -44,9 +45,11 @@ function verifies(r: { url: string; method: string; headers: Record<string, stri
       method: r.method,
       path: u.pathname,
       rawQuery: u.search,
+      callerHeader: r.headers[ORG_S2S_CALLER_HEADER],
       timestampHeader: r.headers[ORG_S2S_TIMESTAMP_HEADER],
       signatureHeader: r.headers[ORG_S2S_SIGNATURE_HEADER],
-      secret: SECRET,
+      allowedCallers: ['ats', 'sign', 'documents'],
+      keyFor: () => SECRET,
       nowSec: NOW,
     }).ok === true
   );
@@ -61,13 +64,13 @@ describe('A3-9 — org directory contract', () => {
   });
 
   it('the builders sign exactly the user / tenant / body asked (trailing slash on the base tolerated)', () => {
-    const n = buildOrgUserDisplayNameRequest({ baseUrl: 'http://org-service:3005/', user_id: U, secret: SECRET, nowSec: NOW });
+    const n = buildOrgUserDisplayNameRequest({ baseUrl: 'http://org-service:3005/', user_id: U, caller: 'ats', secret: SECRET, nowSec: NOW });
     expect(n.url).toBe(`http://org-service:3005${ORG_USER_DISPLAY_NAME_PATH}?user_id=${U}`);
     expect(verifies(n)).toBe(true);
-    const t = buildOrgTenantStatusRequest({ baseUrl: 'http://org-service:3005', tenant_id: T, secret: SECRET, nowSec: NOW });
+    const t = buildOrgTenantStatusRequest({ baseUrl: 'http://org-service:3005', tenant_id: T, caller: 'documents', secret: SECRET, nowSec: NOW });
     expect(t.url).toBe(`http://org-service:3005${ORG_TENANT_STATUS_PATH}?tenant_id=${T}`);
     expect(verifies(t)).toBe(true);
-    const a = buildOrgAuditEventRequest({ baseUrl: 'http://org-service:3005', event: EVENT, secret: SECRET, nowSec: NOW });
+    const a = buildOrgAuditEventRequest({ baseUrl: 'http://org-service:3005', event: EVENT, caller: 'documents', secret: SECRET, nowSec: NOW });
     expect(a.url).toBe(`http://org-service:3005${ORG_AUDIT_EVENTS_PATH}?${ORG_S2S_BODY_DIGEST_PARAM}=${orgS2sBodyDigest(EVENT)}`);
     expect(a.method).toBe('POST');
     expect(JSON.parse(a.body)).toEqual(EVENT);

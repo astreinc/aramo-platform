@@ -1,19 +1,24 @@
 import { Logger } from '@nestjs/common';
 import { AramoError } from '@aramo/common';
 import {
-  ORG_S2S_SECRET_ENV,
   buildOrgTenantBrandingRequest,
   isOrgTenantBrandingV1,
+  orgS2sKey,
+  type OrgS2sProductCaller,
   type OrgTenantBrandingV1,
 } from '@aramo/org-connections';
 
 // Aramo-Documents-Service-Amendment-A1-Template-And-Org-Contracts-v1_0-LOCKED A1-3 — the ONE client of
-// org-service's organization-branding contract (GET /internal/org/tenants/branding, aramo-org-s2s-v1),
-// used by both callers the amendment names: ats-service (the RTR organization name, organization.*
-// values and letterhead name) and documents-service (the tenant logo captured at template authoring,
-// and its previews' organization name). No identity table is read here or by any caller.
+// org-service's organization-branding contract (GET /internal/org/tenants/branding, aramo-org-s2s-v2),
+// used by ats-service (the RTR organization name, organization.* values and letterhead name),
+// sign-service (its own template fill-in) and documents-service (the tenant logo captured at template
+// authoring, and its previews' organization name). No identity table is read here or by any caller.
 //
-// Fails CLOSED: an unconfigured secret, an unreachable org-service, a non-2xx other than 404 or a
+// Phase 3 Amendment A2-1 (LOCKED) — each service constructs the client with ITS caller id
+// ('ats' | 'sign' | 'documents'); the request is signed with that caller's own key
+// (ORG_S2S_KEY_ATS / ORG_S2S_KEY_SIGN / ORG_S2S_KEY_DOCUMENTS) and names it in x-aramo-org-s2s-caller.
+//
+// Fails CLOSED: an unconfigured key, an unreachable org-service, a non-2xx other than 404 or a
 // malformed body ⇒ 503 ORG_SERVICE_UNAVAILABLE (the code that already exists). 404 (tenant unknown)
 // ⇒ null — exactly what the in-process read returned before A1 for an unknown tenant.
 
@@ -37,15 +42,16 @@ export class OrgBrandingHttpClient implements OrgBrandingReader {
   private readonly logger = new Logger(OrgBrandingHttpClient.name);
 
   constructor(
+    private readonly caller: OrgS2sProductCaller,
     private readonly fetchFn: OrgBrandingFetch = (url, init) => fetch(url, init),
     private readonly env: NodeJS.ProcessEnv = process.env,
   ) {}
 
   async read(tenant_id: string, requestId = 'unknown'): Promise<OrgTenantBrandingV1 | null> {
-    const secret = this.env[ORG_S2S_SECRET_ENV];
-    if (secret === undefined || secret.length === 0) throw unavailable('not_configured', requestId);
+    const secret = orgS2sKey(this.caller, this.env);
+    if (secret === undefined) throw unavailable('not_configured', requestId);
     const baseUrl = this.env[ORG_SERVICE_URL_ENV] ?? DEFAULT_ORG_SERVICE_URL;
-    const req = buildOrgTenantBrandingRequest({ baseUrl, tenant_id, secret, nowSec: Math.floor(Date.now() / 1000) });
+    const req = buildOrgTenantBrandingRequest({ baseUrl, tenant_id, caller: this.caller, secret, nowSec: Math.floor(Date.now() / 1000) });
     let status: number;
     let body: unknown;
     try {
