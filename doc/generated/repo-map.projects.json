@@ -207,6 +207,7 @@
       "CONSUMER_HEADER",
       "CONSUMER_TYPES",
       "EFFECTIVE_AUTHORIZATION_RESOLVER",
+      "EffectiveAuthorizationResolverModule",
       "JwtAuthGuard",
       "LEGACY_ACCESS_COOKIE",
       "LEGACY_PKCE_COOKIE",
@@ -1515,7 +1516,8 @@
       "signEntryActivated",
       "signEntryUrl",
       "stepUpOutstanding",
-      "subdomainError"
+      "subdomainError",
+      "withInProcessEffectiveAuthorization"
     ],
     "@aramo/identity-contracts": [
       "MINT_DENYING_STATUSES",
@@ -2068,8 +2070,13 @@
     ],
     "@aramo/org-connections": [
       "ATS_AUDIT_FINANCIALS_PATH",
+      "DEFAULT_ORG_SERVICE_URL",
       "ORG_AUDIT_EVENTS_PATH",
       "ORG_AUDIT_EVENT_TYPE_PREFIX",
+      "ORG_AUTHORIZATION_ACTOR_KINDS",
+      "ORG_AUTHORIZATION_CONSUMER_TYPES",
+      "ORG_EFFECTIVE_AUTHORIZATION_PATH",
+      "ORG_EFFECTIVE_AUTHORIZATION_TIMEOUT_MS",
       "ORG_INTEGRATIONS_SCOPE",
       "ORG_MICROSOFT_BASE_PATH",
       "ORG_MICROSOFT_CALLBACK_PATH",
@@ -2087,12 +2094,15 @@
       "ORG_S2S_SIGNATURE_HEADER",
       "ORG_S2S_TIMESTAMP_HEADER",
       "ORG_S2S_TIMESTAMP_TOLERANCE_SEC",
+      "ORG_SERVICE_URL_ENV",
       "ORG_TENANT_BRANDING_PATH",
       "ORG_TENANT_STATUS_PATH",
       "ORG_USER_DISPLAY_NAME_PATH",
+      "OrgEffectiveAuthorizationHttpClient",
       "SIGN_CLOUD_SHAREPOINT_FEATURE",
       "assertOrgS2sKeys",
       "buildOrgAuditEventRequest",
+      "buildOrgEffectiveAuthorizationRequest",
       "buildOrgMicrosoftConnectionRequest",
       "buildOrgMicrosoftTokenRequest",
       "buildOrgTenantBrandingRequest",
@@ -2100,6 +2110,7 @@
       "buildOrgUserDisplayNameRequest",
       "isAtsAuditFinancialsResponseV1",
       "isOrgAuditEventResponseV1",
+      "isOrgEffectiveAuthorizationResponseV1",
       "isOrgMicrosoftConnectionV1",
       "isOrgMicrosoftTokenResponseV1",
       "isOrgS2sCaller",
@@ -2109,6 +2120,7 @@
       "missingOrgS2sKeys",
       "normalizeOrgS2sQuery",
       "orgAuditEventRequestProblem",
+      "orgEffectiveAuthorizationRequestProblem",
       "orgS2sBodyDigest",
       "orgS2sKey",
       "orgS2sRefusalStatus",
@@ -3527,7 +3539,7 @@
       "usableTriggerIndexes",
       "wrapTextToWidth"
     ],
-    "@aramo/sign-service": ["AppModule"],
+    "@aramo/sign-service": ["AppModule", "SIGN_CURRENT_AUTHORIZATION"],
     "@aramo/signature-routing": [
       "DEFAULT_SIGNATURE_PROVIDER",
       "SIGNATURE_PROVIDERS",
@@ -4875,6 +4887,12 @@
       },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/ats-service/src/tests/auth-hardening-d1-recruiter-context.integration.spec.ts",
+        "project": "ats-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/ats-service/src/tests/auth-hardening-d4-assignable-users.integration.spec.ts",
         "project": "ats-service",
         "status": "excluded"
@@ -5623,6 +5641,18 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/org-service/src/tests/authz-d4a-team-models.integration.spec.ts",
+        "project": "org-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/org-service/src/tests/d7b-org-effective-authorization.integration.spec.ts",
+        "project": "org-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/org-service/src/tests/d7b-org-effective-authorization.spec.ts",
         "project": "org-service",
         "status": "excluded"
       },
@@ -9320,6 +9350,12 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/org-service/src/tests/authz-d4a-team-models.integration.spec.ts",
+        "project": "org-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/org-service/src/tests/d7b-org-effective-authorization.integration.spec.ts",
         "project": "org-service",
         "status": "excluded"
       },
@@ -13704,6 +13740,11 @@
         "status": "unscoped"
       },
       {
+        "from": "pact/provider/src/verify-sign.ts",
+        "project": "aramo-pact-provider",
+        "status": "unscoped"
+      },
+      {
         "from": "pact/provider/src/verify.ts",
         "project": "aramo-pact-provider",
         "status": "unscoped"
@@ -14021,6 +14062,12 @@
       },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/platform-admin/src/tests/support/ccp-d4-harness.ts",
+        "project": "platform-admin",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/platform-admin/src/tests/tenant-lifecycle.integration.spec.ts",
         "project": "platform-admin",
         "status": "excluded"
@@ -14162,6 +14209,12 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/storage-quota.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/support/in-process-authorization.ts",
         "project": "sign-service",
         "status": "excluded"
       },
@@ -15555,6 +15608,7 @@
         "status": "excluded"
       },
       { "project": "ats-service", "status": "production" },
+      { "project": "auth-service", "status": "production" },
       {
         "from": "pact/consumers/documents-org-branding/src/org-tenant-branding.consumer.test.ts",
         "project": "documents-org-branding-pact",
@@ -15593,6 +15647,11 @@
       },
       { "project": "org-connections-store", "status": "production" },
       {
+        "from": "pact/consumers/org-effective-authorization/src/org-effective-authorization.consumer.test.ts",
+        "project": "org-effective-authorization-pact",
+        "status": "unscoped"
+      },
+      {
         "excludedBy": "src/tests/**/*",
         "from": "apps/org-service/src/tests/a2-org-microsoft-s2s.integration.spec.ts",
         "project": "org-service",
@@ -15607,6 +15666,18 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/org-service/src/tests/ats-audit-financials-gate.client.spec.ts",
+        "project": "org-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/org-service/src/tests/d7b-org-effective-authorization.integration.spec.ts",
+        "project": "org-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/org-service/src/tests/d7b-org-effective-authorization.spec.ts",
         "project": "org-service",
         "status": "excluded"
       },
@@ -15629,6 +15700,7 @@
         "status": "excluded"
       },
       { "project": "org-service", "status": "production" },
+      { "project": "platform-admin", "status": "production" },
       {
         "from": "pact/consumers/sign-org-branding/src/org-tenant-branding.consumer.test.ts",
         "project": "sign-org-branding-pact",
@@ -19798,6 +19870,13 @@
       "sourceRoot": "libs/org-connections-store/src",
       "tags": ["scope:shared"],
       "targets": ["build", "lint", "test"]
+    },
+    {
+      "name": "org-effective-authorization-pact",
+      "root": "pact/consumers/org-effective-authorization",
+      "sourceRoot": "pact/consumers/org-effective-authorization/src",
+      "tags": ["pact-consumer"],
+      "targets": ["lint", "pact-test", "test"]
     },
     {
       "name": "org-service",

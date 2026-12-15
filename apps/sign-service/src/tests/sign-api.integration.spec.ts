@@ -20,6 +20,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AppModule } from '../app/app.module.js';
 import { SIGN_PLAN_FEATURE_READER, SubscriptionPlanFeatureReader } from '../app/custom-roles/sign-custom-roles.gate.js';
 
+import { withSignInProcessAuthorization } from './support/in-process-authorization.js';
+
 // Sign Unified Product S-4 — END-TO-END on real Postgres 17 with the real
 // AppModule, real migrations, real RBAC resolution and real RS256 user tokens:
 //   ATS (first-party, USER mode): a recruiter's Aramo access token is exchanged
@@ -143,7 +145,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign API — end 
     process.env['AUTH_PUBLIC_KEY'] = await exportSPKI(kp.publicKey);
     delete process.env['REDIS_URL'];
 
-    module = await Test.createTestingModule({ imports: [AppModule] })
+    module = await withSignInProcessAuthorization(Test.createTestingModule({ imports: [AppModule] }))
       .overrideProvider(DOCUMENT_STORAGE_PORT)
       .useValue(storage)
       // Public API Phase 1 (R-7) — this organization's plan includes the API; every other key is read for real.

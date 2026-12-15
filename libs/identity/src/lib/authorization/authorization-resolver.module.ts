@@ -46,12 +46,21 @@ export class AuthorizationResolverModule {
               : new InMemoryScopeCache();
           },
         },
+        // D-7(b) (LOCKED) R-1 — the resolver is also provided under its class so org-service's
+        // authorization endpoint runs THIS resolver (one instance, one scope cache) even when a test
+        // overrides the port token for the JwtAuthGuard.
+        IdentityEffectiveAuthorizationResolver,
         {
           provide: EFFECTIVE_AUTHORIZATION_RESOLVER,
-          useClass: IdentityEffectiveAuthorizationResolver,
+          useExisting: IdentityEffectiveAuthorizationResolver,
         },
       ],
-      exports: [EFFECTIVE_AUTHORIZATION_RESOLVER, AUTHORIZATION_SCOPE_CACHE, AUTHZ_RESOLVER_CONFIG],
+      exports: [
+        EFFECTIVE_AUTHORIZATION_RESOLVER,
+        IdentityEffectiveAuthorizationResolver,
+        AUTHORIZATION_SCOPE_CACHE,
+        AUTHZ_RESOLVER_CONFIG,
+      ],
     };
   }
 }

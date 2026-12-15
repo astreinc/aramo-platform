@@ -19,6 +19,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AppModule } from '../app/app.module.js';
 
 import { acceptTosV20 } from './fixtures/tos-v20-acceptance.js';
+import { withSignInProcessAuthorization } from './support/in-process-authorization.js';
 
 // Aramo Sign Mobile (W7) — sender draft contracts END TO END over HTTP (real
 // AppModule, real migrations, real RBAC, RS256 browser and native tokens):
@@ -155,7 +156,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign Mobile sende
     process.env['AUTH_AUDIENCE'] = AUDIENCE;
     process.env['AUTH_PUBLIC_KEY'] = await exportSPKI(kp.publicKey);
     delete process.env['REDIS_URL'];
-    module = await Test.createTestingModule({ imports: [AppModule] }).overrideProvider(DOCUMENT_STORAGE_PORT).useValue(storage).compile();
+    module = await withSignInProcessAuthorization(Test.createTestingModule({ imports: [AppModule] })).overrideProvider(DOCUMENT_STORAGE_PORT).useValue(storage).compile();
     app = module.createNestApplication<NestExpressApplication>();
     app.useBodyParser('json', { limit: '36mb' });
     app.use(cookieParser());

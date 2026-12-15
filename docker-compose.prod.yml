@@ -481,6 +481,12 @@ services:
       - AWS_REGION
       - AWS_ACCESS_KEY_ID
       - AWS_SECRET_ACCESS_KEY
+      # Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-1 — /session (and every
+      # compact-token resolution) asks org-service's authorization endpoint (private network,
+      # ORG_SERVICE_URL), signed aramo-org-s2s-v2 with auth-service's own key ORG_S2S_KEY_AUTH (same
+      # value as org-service's). REQUIRED — auth-service refuses to start without it.
+      - ORG_SERVICE_URL=${ORG_SERVICE_URL:-http://org-service:3005}
+      - ORG_S2S_KEY_AUTH
     depends_on:
       postgres:
         condition: service_healthy
@@ -1048,6 +1054,12 @@ services:
       # Unset ⇒ that read fails closed (503 ATS_SERVICE_UNAVAILABLE).
       - ATS_SERVICE_URL=${ATS_SERVICE_URL:-http://ats-service:3000}
       - ATS_PRIVACY_S2S_SIGNING_SECRET
+      # Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-1 — every operator request's
+      # authorization is resolved by org-service's authorization endpoint (private network,
+      # ORG_SERVICE_URL), signed aramo-org-s2s-v2 with platform-admin's own key ORG_S2S_KEY_PLATFORM
+      # (same value as org-service's). REQUIRED — platform-admin refuses to start without it.
+      - ORG_SERVICE_URL=${ORG_SERVICE_URL:-http://org-service:3005}
+      - ORG_S2S_KEY_PLATFORM
       - SIGN_TURNSTILE_SECRET
       # Aramo-Sign-Mobile-Amendment-M-A11 §2.1 — the Android app's Play Integrity check
       # (replaces Turnstile for client=android). CERT_SHA256 (Play app-signing cert) and
@@ -1150,10 +1162,14 @@ services:
       # org-service verifies each product with that product's own key (ORG_S2S_KEY_SIGN / _ATS /
       # _DOCUMENTS, same values as the product's) and signs its own M-4 financials-audit read of
       # ats-service with ORG_TO_ATS_S2S_KEY. REQUIRED — org-service refuses to start without any.
+      # D-7(b) (LOCKED) R-1 — plus ORG_S2S_KEY_AUTH / ORG_S2S_KEY_PLATFORM: auth-service and
+      # platform-admin call the authorization endpoint with their own keys.
       - ATS_SERVICE_URL=${ATS_SERVICE_URL:-http://ats-service:3000}
       - ORG_S2S_KEY_SIGN
       - ORG_S2S_KEY_ATS
       - ORG_S2S_KEY_DOCUMENTS
+      - ORG_S2S_KEY_AUTH
+      - ORG_S2S_KEY_PLATFORM
       - ORG_TO_ATS_S2S_KEY
       # Phase 3b R-3 / R-5 / R-8 — the organization Microsoft 365 connection. Unset switch ⇒ dark
       # (status available:false, writes and the Sign token endpoint 503). The "Aramo" app certificate

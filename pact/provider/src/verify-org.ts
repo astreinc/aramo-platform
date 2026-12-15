@@ -124,6 +124,8 @@ const ORG_SERVICE_MIGRATIONS = [
   'libs/identity/prisma/migrations/20261015000002_ic4_tenant_kind/migration.sql',
   'libs/identity/prisma/migrations/20261022100000_sign_signup_org_details/migration.sql',
   'libs/identity/prisma/migrations/20261022110000_domain_enforcement_p3/migration.sql',
+  // D-7(b) (LOCKED) R-1 — the authorization endpoint reads the Sign custom roles (consumer `sign`).
+  'libs/identity/prisma/migrations/20261101150000_sign_custom_roles/migration.sql',
   'libs/identity/prisma/migrations/20261210120000_phone_at_signup/migration.sql',
   // Phase 3b R-2 — org-service's own schema (the sign-org-token interactions read it).
   'libs/org-connections-store/prisma/migrations/20261214120000_org_integration_microsoft/migration.sql',
@@ -172,7 +174,26 @@ const PACT_ORG_S2S_KEYS: Readonly<Record<OrgS2sProductCaller, string>> = {
   sign: 'pact-test-org-s2s-key-sign',
   ats: 'pact-test-org-s2s-key-ats',
   documents: 'pact-test-org-s2s-key-documents',
+  auth: 'pact-test-org-s2s-key-auth',
+  platform: 'pact-test-org-s2s-key-platform',
 };
+const PACT_ORG_S2S_PRODUCT_CALLERS = Object.keys(PACT_ORG_S2S_KEYS) as OrgS2sProductCaller[];
+// Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-1 — consumers auth-service and
+// sign-service (pact/consumers/org-effective-authorization) → POST /internal/org/authorization/effective.
+// auth-service's interactions are their own pact file; sign-service's join SIGN_ORG_TOKEN_PACT. The
+// endpoint runs the REAL IdentityEffectiveAuthorizationResolver class (not the PactConfigurableResolver
+// bound over the EFFECTIVE_AUTHORIZATION_RESOLVER token below), so the states seed real RBAC rows.
+// RETURNED SHAPE REGISTERED HERE (engineering law: a new route's returned shape is registered with its
+// provider verifier): OrgEffectiveAuthorizationResponseV1 { status: 'ok', scopes[] } | { status: 'stale' }
+// | { status: 'unresolvable' } from the identity + entitlement migrations listed above (no new migration;
+// the Sign custom-roles migration is added to the list because the endpoint reads it).
+const AUTH_SERVICE_ORG_PACT = resolve(ROOT, 'pact/pacts/auth-service-aramo-org-service.json');
+const AUTHZ_HOLDER_ID = '00000000-0000-7000-8000-0a2e00000001';
+const AUTHZ_MOVED_ID = '00000000-0000-7000-8000-0a2e00000002';
+const AUTHZ_UNRECORDED_ID = '00000000-0000-7000-8000-0a2e00000003';
+const AUTHZ_MEMBERSHIP_ID = '00000000-0000-7000-8000-0a2e00000011';
+const AUTHZ_ROLE_ID = '00000000-0000-7000-8000-0a2e00000021';
+const AUTHZ_SCOPE_ID = '00000000-0000-7000-8000-0a2e00000031';
 
 // Same issuer / audience / recruiter principal as verify-api.ts.
 const ISSUER = 'Aramo Core Auth';
@@ -272,6 +293,8 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
         [ORG_S2S_KEY_ENV.sign]: process.env[ORG_S2S_KEY_ENV.sign],
         [ORG_S2S_KEY_ENV.ats]: process.env[ORG_S2S_KEY_ENV.ats],
         [ORG_S2S_KEY_ENV.documents]: process.env[ORG_S2S_KEY_ENV.documents],
+        [ORG_S2S_KEY_ENV.auth]: process.env[ORG_S2S_KEY_ENV.auth],
+        [ORG_S2S_KEY_ENV.platform]: process.env[ORG_S2S_KEY_ENV.platform],
         ORG_MICROSOFT_ENABLED: process.env['ORG_MICROSOFT_ENABLED'],
         ORG_MICROSOFT_CLIENT_ID: process.env['ORG_MICROSOFT_CLIENT_ID'],
       };
@@ -283,7 +306,7 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
       process.env['MAILER_PROVIDER'] = 'stub';
       // Phase 3b R-4 / R-8 — the token endpoint: switch on, a test client id; Amendment A2-1 — the
       // TEST-ONLY per-caller S2S keys.
-      for (const caller of ['sign', 'ats', 'documents'] as const) process.env[ORG_S2S_KEY_ENV[caller]] = PACT_ORG_S2S_KEYS[caller];
+      for (const caller of PACT_ORG_S2S_PRODUCT_CALLERS) process.env[ORG_S2S_KEY_ENV[caller]] = PACT_ORG_S2S_KEYS[caller];
       process.env['ORG_MICROSOFT_ENABLED'] = '1';
       process.env['ORG_MICROSOFT_CLIENT_ID'] = '11111111-2222-3333-4444-555555555555';
 
@@ -490,6 +513,46 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
       // read for a user that is not on record starts from the empty floor.
       'no user is on record': async () => {
         await withClient((c) => resetAllRows(c));
+      },
+
+      // ===============================================================
+      // D-7(b) (LOCKED) R-1 — org-effective-authorization (auth-service, sign-service)
+      // (POST /internal/org/authorization/effective, aramo-org-s2s-v2).
+      // ===============================================================
+      'a tenant user holds a role with a recruiter scope': async () => {
+        await withClient(async (c) => {
+          await resetAllRows(c);
+          await c.query('DELETE FROM identity."AuthorizationVersion"');
+          await seedAtsWebTenant(c);
+          await seedAtsWebUser(c, { id: AUTHZ_HOLDER_ID, email: 'authz.holder@astre.example' });
+          await seedAtsWebMembership(c, { id: AUTHZ_MEMBERSHIP_ID, userId: AUTHZ_HOLDER_ID });
+          await seedAtsWebRole(c, { id: AUTHZ_ROLE_ID, key: 'pact_authz_recruiter' });
+          await c.query(`INSERT INTO identity."Scope" (id, key) VALUES ($1, 'requisition:read') ON CONFLICT (key) DO NOTHING`, [AUTHZ_SCOPE_ID]);
+          await c.query(
+            `INSERT INTO identity."RoleScope" (id, role_id, scope_id)
+             SELECT gen_random_uuid(), $1, s.id FROM identity."Scope" s WHERE s.key = 'requisition:read'
+             ON CONFLICT (role_id, scope_id) DO NOTHING`,
+            [AUTHZ_ROLE_ID],
+          );
+          await seedAtsWebMembershipRole(c, { id: '00000000-0000-7000-8000-0a2e00000041', membershipId: AUTHZ_MEMBERSHIP_ID, roleId: AUTHZ_ROLE_ID });
+        });
+      },
+      'a tenant user whose authorization revision moved on': async () => {
+        await withClient(async (c) => {
+          await resetAllRows(c);
+          await c.query('DELETE FROM identity."AuthorizationVersion"');
+          await c.query(
+            `INSERT INTO identity."AuthorizationVersion" (id, tenant_id, principal_id, version, updated_at)
+             VALUES ('00000000-0000-7000-8000-0a2e00000051', $1, $2, 2, now())`,
+            [PACT_TENANT_ID, AUTHZ_MOVED_ID],
+          );
+        });
+      },
+      'no authorization is on record for the principal': async () => {
+        await withClient(async (c) => {
+          await resetAllRows(c);
+          await c.query('DELETE FROM identity."AuthorizationVersion" WHERE principal_id = $1', [AUTHZ_UNRECORDED_ID]);
+        });
       },
 
       // ===============================================================
@@ -758,12 +821,12 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
       // unchanged. An undeclared or unknown caller is left as recorded (the guard refuses it).
       const r = req as unknown as { method: string; url: string };
       const declared = req.headers[ORG_S2S_CALLER_HEADER];
-      if (req.headers[ORG_S2S_SIGNATURE_HEADER] !== undefined && (declared === 'sign' || declared === 'ats' || declared === 'documents')) {
+      if (req.headers[ORG_S2S_SIGNATURE_HEADER] !== undefined && typeof declared === 'string' && (PACT_ORG_S2S_PRODUCT_CALLERS as readonly string[]).includes(declared)) {
         const resigned = signOrgServiceRequest({
           method: r.method,
           url: `http://pact-provider${r.url}`,
-          caller: declared,
-          secret: PACT_ORG_S2S_KEYS[declared],
+          caller: declared as OrgS2sProductCaller,
+          secret: PACT_ORG_S2S_KEYS[declared as OrgS2sProductCaller],
           nowSec: Math.floor(Date.now() / 1000),
         });
         req.headers[ORG_S2S_TIMESTAMP_HEADER] = resigned[ORG_S2S_TIMESTAMP_HEADER];
@@ -780,11 +843,11 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
     }
 
     it(
-      'verifies all interactions from the 4 aramo-org-service pacts (ats-web, sign-service: sign-org-token + sign-org-branding + sign-org-microsoft-connection, ats-org-branding, documents-org-branding)',
+      'verifies all interactions from the 5 aramo-org-service pacts (ats-web, sign-service: sign-org-token + sign-org-branding + sign-org-microsoft-connection + org-effective-authorization, ats-org-branding, documents-org-branding, auth-service: org-effective-authorization)',
       async () => {
         const verifier = new Verifier({
           providerBaseUrl: `http://127.0.0.1:${port}`,
-          pactUrls: [ATS_WEB_ORG_PACT, SIGN_ORG_TOKEN_PACT, ATS_ORG_BRANDING_PACT, DOCUMENTS_ORG_BRANDING_PACT],
+          pactUrls: [ATS_WEB_ORG_PACT, SIGN_ORG_TOKEN_PACT, ATS_ORG_BRANDING_PACT, DOCUMENTS_ORG_BRANDING_PACT, AUTH_SERVICE_ORG_PACT],
           stateHandlers,
           requestFilter: requestFilter as never,
           logLevel: 'warn',

@@ -16,6 +16,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { AppModule } from '../app/app.module.js';
 
+import { withSignInProcessAuthorization } from './support/in-process-authorization.js';
+
 // Sign Unified Product S-7 â€” END-TO-END: a user of tenant B receives a document
 // from tenant A. Binding needs the live signing link AND the user's own email;
 // the binding gives recipient-only access (no tenant A data beyond its name, no
@@ -97,7 +99,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Recipient inbox â
     process.env['AUTH_PUBLIC_KEY'] = await exportSPKI(kp.publicKey);
     process.env['ARAMO_SIGN_BASE_URL'] = 'https://sign.example.test';
     delete process.env['REDIS_URL'];
-    module = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    module = await withSignInProcessAuthorization(Test.createTestingModule({ imports: [AppModule] })).compile();
     app = module.createNestApplication<NestExpressApplication>();
     app.use(cookieParser());
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));

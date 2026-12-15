@@ -24,7 +24,7 @@ import {
 
 // Phase 3 Amendment A2-1 (LOCKED) — the aramo-org-s2s-v2 scheme: the caller is signed and named in a
 // header, one key per caller, each route lists its callers.
-const KEYS: Record<OrgS2sCaller, string> = { sign: 'k-sign', ats: 'k-ats', documents: 'k-documents', org: 'k-org' };
+const KEYS: Record<OrgS2sCaller, string> = { sign: 'k-sign', ats: 'k-ats', documents: 'k-documents', auth: 'k-auth', platform: 'k-platform', org: 'k-org' };
 const NOW = 1_800_000_000;
 const URL_ = 'http://ats-service:3000/internal/ats/settings/audit-financials?tenant_id=t1';
 
@@ -141,6 +141,7 @@ describe('the route caller lists', () => {
       '/internal/org/audit-events': ['documents'],
       '/internal/org/tenants/branding': ['ats', 'sign', 'documents'],
       '/internal/ats/settings/audit-financials': ['org'],
+      '/internal/org/authorization/effective': ['ats', 'auth', 'documents', 'platform', 'sign'],
     });
     expect(orgS2sRouteCallers(ORG_MICROSOFT_CONNECTION_PATH)).toEqual(['sign']);
   });
@@ -153,14 +154,14 @@ describe('the route caller lists', () => {
 
 describe('the keys (one per direction) and the boot check', () => {
   it('names one env var per caller', () => {
-    expect(ORG_S2S_KEY_ENV).toEqual({ sign: 'ORG_S2S_KEY_SIGN', ats: 'ORG_S2S_KEY_ATS', documents: 'ORG_S2S_KEY_DOCUMENTS', org: 'ORG_TO_ATS_S2S_KEY' });
+    expect(ORG_S2S_KEY_ENV).toEqual({ sign: 'ORG_S2S_KEY_SIGN', ats: 'ORG_S2S_KEY_ATS', documents: 'ORG_S2S_KEY_DOCUMENTS', auth: 'ORG_S2S_KEY_AUTH', platform: 'ORG_S2S_KEY_PLATFORM', org: 'ORG_TO_ATS_S2S_KEY' });
     expect(orgS2sKey('sign', { ORG_S2S_KEY_SIGN: 'x' })).toBe('x');
     expect(orgS2sKey('sign', { ORG_S2S_KEY_SIGN: '' })).toBeUndefined();
     expect(orgS2sKey('sign', { ORG_S2S_SIGNING_SECRET: 'x' })).toBeUndefined();
   });
 
   it('each service fails to boot when one of its keys is missing (and needs only its own)', () => {
-    const all = { ORG_S2S_KEY_SIGN: 'a', ORG_S2S_KEY_ATS: 'b', ORG_S2S_KEY_DOCUMENTS: 'c', ORG_TO_ATS_S2S_KEY: 'd' };
+    const all = { ORG_S2S_KEY_SIGN: 'a', ORG_S2S_KEY_ATS: 'b', ORG_S2S_KEY_DOCUMENTS: 'c', ORG_S2S_KEY_AUTH: 'e', ORG_S2S_KEY_PLATFORM: 'f', ORG_TO_ATS_S2S_KEY: 'd' };
     expect(() => assertOrgS2sKeys('org-service', all)).not.toThrow();
     expect(() => assertOrgS2sKeys('org-service', { ...all, ORG_S2S_KEY_DOCUMENTS: '' })).toThrow(/org-service refuses to start: .*ORG_S2S_KEY_DOCUMENTS/);
     expect(() => assertOrgS2sKeys('sign-service', { ORG_S2S_KEY_SIGN: 'a' })).not.toThrow();
@@ -170,6 +171,13 @@ describe('the keys (one per direction) and the boot check', () => {
     expect(missingOrgS2sKeys('ats-service', { ORG_S2S_KEY_ATS: 'b' })).toEqual(['ORG_TO_ATS_S2S_KEY']);
     expect(() => assertOrgS2sKeys('documents-service', { ORG_S2S_KEY_DOCUMENTS: 'c' })).not.toThrow();
     expect(() => assertOrgS2sKeys('documents-service', { ORG_S2S_KEY_SIGN: 'a' })).toThrow(/ORG_S2S_KEY_DOCUMENTS/);
+    // D-7(b) (LOCKED) S1 — the two new callers of the effective-authorization route.
+    expect(() => assertOrgS2sKeys('org-service', { ...all, ORG_S2S_KEY_AUTH: '' })).toThrow(/org-service refuses to start: .*ORG_S2S_KEY_AUTH/);
+    expect(() => assertOrgS2sKeys('org-service', { ...all, ORG_S2S_KEY_PLATFORM: '' })).toThrow(/org-service refuses to start: .*ORG_S2S_KEY_PLATFORM/);
+    expect(() => assertOrgS2sKeys('auth-service', { ORG_S2S_KEY_AUTH: 'e' })).not.toThrow();
+    expect(() => assertOrgS2sKeys('auth-service', { ORG_S2S_KEY_SIGN: 'a' })).toThrow(/auth-service refuses to start: .*ORG_S2S_KEY_AUTH/);
+    expect(() => assertOrgS2sKeys('platform-admin', { ORG_S2S_KEY_PLATFORM: 'f' })).not.toThrow();
+    expect(() => assertOrgS2sKeys('platform-admin', {})).toThrow(/platform-admin refuses to start: .*ORG_S2S_KEY_PLATFORM/);
   });
 
   it('the boot error names the keys, never a value', () => {

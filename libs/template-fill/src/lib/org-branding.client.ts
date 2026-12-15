@@ -1,6 +1,8 @@
 import { Logger } from '@nestjs/common';
 import { AramoError } from '@aramo/common';
 import {
+  DEFAULT_ORG_SERVICE_URL,
+  ORG_SERVICE_URL_ENV,
   buildOrgTenantBrandingRequest,
   isOrgTenantBrandingV1,
   orgS2sKey,
@@ -22,10 +24,10 @@ import {
 // malformed body ⇒ 503 ORG_SERVICE_UNAVAILABLE (the code that already exists). 404 (tenant unknown)
 // ⇒ null — exactly what the in-process read returned before A1 for an unknown tenant.
 
-export const ORG_SERVICE_URL_ENV = 'ORG_SERVICE_URL';
+// D-7(b) R-1 — one definition of the org-service URL setting (@aramo/org-connections).
+export { ORG_SERVICE_URL_ENV, DEFAULT_ORG_SERVICE_URL };
 // The Nest injection token a service binds its OrgBrandingReader under (a test overrides it).
 export const ORG_BRANDING_READER = 'ORG_BRANDING_READER';
-export const DEFAULT_ORG_SERVICE_URL = 'http://org-service:3005';
 const TIMEOUT_MS = 5_000;
 
 /** The organization-branding read a template fill-in uses (the contract, or a test fake). */

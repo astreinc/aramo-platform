@@ -17,6 +17,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { AppModule } from '../app/app.module.js';
 
+import { withSignInProcessAuthorization } from './support/in-process-authorization.js';
+
 // Privacy Notice 1.1 remediation E-6 — the in-service notice (v1/sign/legal/notices) on real
 // Postgres 17 with the real AppModule, every module's real migrations and real RS256 sign-consumer
 // tokens. The upcoming-change source is bound to a test list (the shipped default is empty):
@@ -121,7 +123,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('sign-service — 
     process.env['AUTH_PUBLIC_KEY'] = await exportSPKI(kp.publicKey);
     delete process.env['REDIS_URL'];
 
-    module = await Test.createTestingModule({ imports: [AppModule] })
+    module = await withSignInProcessAuthorization(Test.createTestingModule({ imports: [AppModule] }))
       .overrideProvider(UPCOMING_LEGAL_CHANGE_SOURCE)
       .useValue(
         new StaticUpcomingLegalChangeSource([

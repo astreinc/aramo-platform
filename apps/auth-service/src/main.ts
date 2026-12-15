@@ -3,11 +3,16 @@ import { Logger, ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import cookieParser from 'cookie-parser';
+import { assertOrgS2sKeys } from '@aramo/org-connections';
 
 import { AppModule } from './app/app.module.js';
 import { applyTrustProxy } from './trust-proxy.js';
 
 async function bootstrap(): Promise<void> {
+  // Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-1 — every authorization resolution is a
+  // signed call to org-service with this service's own key (ORG_S2S_KEY_AUTH). A missing key refuses boot;
+  // an unset key is never treated as "skip".
+  assertOrgS2sKeys('auth-service');
   const port = process.env['PORT'] ?? 3001;
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
   // Front-Door PR-1 (D-PROXY-IP-1 / Ruling 3): trust exactly one proxy hop

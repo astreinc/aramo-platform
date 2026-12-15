@@ -1,7 +1,6 @@
-import { Injectable, Logger, Optional } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { AramoError } from '@aramo/common';
-import { JwtAuthGuard, type AuthContextType } from '@aramo/auth';
-import { AuthorizationVersionService } from '@aramo/identity';
+import type { OrgEffectiveAuthorizationResponseV1 } from '@aramo/org-connections';
 import { SignIntegrationRepository, SignUserGrantRepository, type UserGrantWithApp } from '@aramo/sign';
 
 import { SignClientMetadataResolver } from '../mcp/client-metadata.js';
@@ -65,6 +64,15 @@ function refuse(code: 'AUTH_REQUIRED' | 'INSUFFICIENT_PERMISSIONS' | 'VALIDATION
 const invalidClient = (requestId: string) => refuse('AUTH_REQUIRED', 401, 'invalid_client', requestId, 'Client authentication failed');
 const invalidGrant = (requestId: string) => refuse('VALIDATION_ERROR', 400, 'invalid_grant', requestId, 'The grant is not valid');
 
+// Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-1 — a delegated grant holds no access
+// token, so its refresh asks org-service's authorization endpoint for the user's Sign scopes at the
+// CURRENT authorization version (OrgEffectiveAuthorizationHttpClient.resolveCurrent; typed divergence
+// D7B-S1-DV-1). No identity table is read here.
+export const SIGN_CURRENT_AUTHORIZATION = 'SIGN_CURRENT_AUTHORIZATION';
+export interface SignCurrentAuthorization {
+  resolveCurrent(input: { tenant_id: string; principal_id: string; consumer_type: 'sign'; actor_kind: 'user' }): Promise<OrgEffectiveAuthorizationResponseV1>;
+}
+
 @Injectable()
 export class SignUserGrantTokenService {
   private readonly log = new Logger(SignUserGrantTokenService.name);
@@ -73,8 +81,7 @@ export class SignUserGrantTokenService {
     private readonly grants: SignUserGrantRepository,
     private readonly integrations: SignIntegrationRepository,
     private readonly gate: SignPublicApiGate,
-    private readonly jwt: JwtAuthGuard,
-    private readonly versions: AuthorizationVersionService,
+    @Inject(SIGN_CURRENT_AUTHORIZATION) private readonly currentAuthorization: SignCurrentAuthorization,
     // MCP Phase 2 (R-2) — Client ID Metadata Documents (allowlisted hosts only).
     @Optional() private readonly clientMetadata?: SignClientMetadataResolver,
   ) {}
@@ -148,7 +155,7 @@ export class SignUserGrantTokenService {
     await this.gate.assertThirdParty(cred.application.kind, grant.tenant_id, audience === SIGN_MCP_AUDIENCE ? SIGN_MCP_FEATURE : SIGN_API_FEATURE, requestId);
 
     // The user's CURRENT Sign authority: a removed role narrows (or ends) the application's access.
-    const current = await this.currentUserSignScopes(grant.tenant_id, grant.user_id, requestId);
+    const current = await this.currentUserSignScopes(grant.tenant_id, grant.user_id);
     const authority = effectiveAuthority({ mode: 'USER', application: cred.application, installation, user_sign_scopes: current, user_platform_scopes: [] });
     const effective = authority.ok ? scopes.filter((s) => authority.scopes.includes(s)).sort() : [];
     if (effective.length === 0) {
@@ -214,13 +221,14 @@ export class SignUserGrantTokenService {
     return {};
   }
 
-  private async currentUserSignScopes(tenant_id: string, user_id: string, requestId: string): Promise<string[]> {
+  // Fail closed: anything but `ok` (unreachable org-service, timeout, unknown user) yields no scopes.
+  private async currentUserSignScopes(tenant_id: string, user_id: string): Promise<string[]> {
     try {
-      const version = await this.versions.getCurrentVersion({ tenant_id, principal_id: user_id });
-      const ctx: AuthContextType = { sub: user_id, consumer_type: 'sign', actor_kind: 'user', tenant_id, scopes: [], iat: 0, exp: 0 };
-      return await this.jwt.resolveScopesForConsumer(ctx, 'sign', version, requestId);
+      const r = await this.currentAuthorization.resolveCurrent({ tenant_id, principal_id: user_id, consumer_type: 'sign', actor_kind: 'user' });
+      return r.status === 'ok' ? r.scopes : [];
     } catch {
       return [];
     }
   }
+
 }

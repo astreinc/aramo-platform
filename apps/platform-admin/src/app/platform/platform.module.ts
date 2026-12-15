@@ -1,10 +1,11 @@
-import { Module } from '@nestjs/common';
+import { Logger, Module } from '@nestjs/common';
 import { APP_FILTER } from '@nestjs/core';
 import { AramoExceptionFilter, CommonModule } from '@aramo/common';
-import { AuthModule } from '@aramo/auth';
+import { AuthModule, EffectiveAuthorizationResolverModule } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
 import { EntitlementModule } from '@aramo/entitlement';
-import { AuthorizationResolverModule, IdentityCoreModule, SEAT_LIMIT_PORT } from '@aramo/identity';
+import { IdentityCoreModule, SEAT_LIMIT_PORT } from '@aramo/identity';
+import { OrgEffectiveAuthorizationHttpClient } from '@aramo/org-connections';
 import {
   PolicyStore,
   PrismaService as PolicyStorePrismaService,
@@ -85,12 +86,19 @@ import { UsageRollupWorker } from './usage-rollup-worker.service.js';
     // HF-AUTH-1 — the shared JwtAuthGuard (via AuthModule) resolves effective
     // scopes SERVER-SIDE through this port; without it every platform-admin route
     // would fail closed. Platform operators are consumer_type='platform', resolved
-    // from the sentinel-tenant RBAC (UserTenantMembership→role→scope) by the real
-    // resolver — no portal sessions here, so portalScopes is empty.
-    AuthorizationResolverModule.forRoot({
-      portalScopes: [],
-      scopeCacheTtlSeconds: 300,
-    }),
+    // from the sentinel-tenant RBAC (UserTenantMembership→role→scope) by org-service
+    // — no portal sessions here, so portalScopes is empty.
+    // Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-1 — the compact-token authorization
+    // resolver is org-service's authorization endpoint (signed aramo-org-s2s-v2 as `platform`, 1 s, no
+    // caching, fail closed); the portal consumer resolves locally to the fixed portal scopes.
+    EffectiveAuthorizationResolverModule.forRoot(
+      () =>
+        new OrgEffectiveAuthorizationHttpClient({
+          caller: 'platform',
+          portalScopes: [],
+          onFailure: (reason) => new Logger('OrgEffectiveAuthorization').warn(`authorization unresolvable: ${reason}`),
+        }),
+    ),
   ],
   // CCP-A2 — the read-only commercial audit feed (platform:commercial:audit:read).
   // CCP-A3 — commercial change requests and approvals (platform:approval:read gate).

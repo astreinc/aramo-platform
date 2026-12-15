@@ -1298,6 +1298,89 @@ paths:
               schema:
                 $ref: 'common.yaml#/components/schemas/ErrorResponse'
 
+  /internal/org/authorization/effective:
+    post:
+      operationId: resolveOrgEffectiveAuthorization
+      security: []
+      summary: Resolves a principal's effective scopes — called by ats-service, auth-service, documents-service, platform-admin and sign-service (D-7(b) R-1).
+      description: >
+        Private-network service-to-service call; nginx exposes no /internal/ location. Every request
+        carries `X-Aramo-Org-S2S-Caller` (the calling service), `X-Aramo-Org-S2S-Timestamp` (unix seconds) and
+        `X-Aramo-Org-S2S-Signature`: base64 HMAC-SHA256, keyed by the calling service's own key (one key per
+        caller, never shared), over the newline-joined canonical string `aramo-org-s2s-v2`, the caller, the
+        upper-case method, the exact path, the normalized query and the timestamp, verified in constant time
+        within ±300s. The JSON body is bound by the signed `body_sha256` query parameter (sha256 hex of the
+        key-sorted canonical JSON body); a body that does not match is refused (401). org-service runs the
+        effective-authorization resolver it runs in-process: the authorization-revision check, the role-based
+        scope union (plus the custom Sign role scopes for consumer `sign`), the consumer scope policy and, for
+        consumer `sign`, the live entitlement read. The answer is never cached by the caller; the caller treats
+        a timeout (1 s), a transport error, a non-2xx answer or a malformed body as `unresolvable` (fail closed).
+        The portal consumer is resolved by the caller and is never sent. `token_authz_version: null` (resolve at
+        the current revision) is accepted from caller `sign` only.
+      parameters:
+        - name: body_sha256
+          in: query
+          required: true
+          schema:
+            type: string
+            pattern: '^[0-9a-f]{64}$'
+        - name: X-Aramo-Org-S2S-Caller
+          in: header
+          required: true
+          description: The calling service. Only ats, auth, documents, platform and sign are allowed on this route; any other caller is refused (403) before the signature is checked.
+          schema:
+            type: string
+            enum: [ats, auth, documents, platform, sign]
+        - name: X-Aramo-Org-S2S-Timestamp
+          in: header
+          required: true
+          description: Unix epoch seconds when the request was signed. Rejected if outside ±300s of now.
+          schema:
+            type: string
+        - name: X-Aramo-Org-S2S-Signature
+          in: header
+          required: true
+          description: base64(HMAC-SHA256(caller key, canonical aramo-org-s2s-v2 string)).
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrgEffectiveAuthorizationRequest'
+      responses:
+        '200':
+          description: 'The resolution — ok with the effective scopes, stale (the token revision is not the current one) or unresolvable (the authority could not be read; the caller fails closed). Cache-Control no-store.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgEffectiveAuthorizationResponse'
+        '400':
+          description: 'body_sha256 missing (`missing_body_digest`), or the body is not the V1 request (VALIDATION_ERROR, `invalid_authorization_request`, `details.field`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '401':
+          description: 'Missing, malformed, stale or invalid signature, or a body that does not match body_sha256 (AUTH_REQUIRED).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: 'A caller that is not allowed on this route (INSUFFICIENT_PERMISSIONS, `details.reason` `caller_not_allowed`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '503':
+          description: '`ORG_SERVICE_UNAVAILABLE` (`not_configured`) — request authentication is not configured.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+
   # ── CONTACTS-1 (C-1) — ATS Contacts ──
   # Contact authority is ATS (`contact` schema, libs/contact). Every route is
   # tenant-scoped and D4b visibility-scoped: a contact whose company is outside
@@ -1450,6 +1533,39 @@ components:
       required: [id]
       properties:
         id: { type: string }
+    OrgEffectiveAuthorizationRequest:
+      type: object
+      additionalProperties: false
+      required: [tenant_id, principal_id, consumer_type, actor_kind, token_authz_version]
+      properties:
+        tenant_id: { type: string, format: uuid }
+        principal_id: { type: string, format: uuid }
+        consumer_type:
+          type: string
+          enum: [recruiter, ingestion, platform, sign, org]
+        actor_kind:
+          type: string
+          enum: [system, service_account, user]
+        site_id: { type: string, format: uuid }
+        token_authz_version:
+          type: [integer, 'null']
+          minimum: 0
+          description: The authorization revision the token was minted at; null = no token, resolve at the current revision (caller sign only).
+    OrgEffectiveAuthorizationResponse:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [status, scopes]
+          properties:
+            status: { type: string, enum: [ok] }
+            scopes:
+              type: array
+              items: { type: string }
+        - type: object
+          additionalProperties: false
+          required: [status]
+          properties:
+            status: { type: string, enum: [stale, unresolvable] }
     OrgTenantBranding:
       type: object
       additionalProperties: false

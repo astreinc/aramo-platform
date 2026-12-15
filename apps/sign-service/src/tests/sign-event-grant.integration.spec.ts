@@ -17,6 +17,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AppModule } from '../app/app.module.js';
 import { encryptWebhookSecret } from '../app/integrations/webhook-secrets.js';
 
+import { withSignInProcessAuthorization } from './support/in-process-authorization.js';
+
 // Addendum S6 ruling 1 — END-TO-END on real Postgres 17 with the real AppModule:
 // the event-bound executed-artifact read grant. The ATS authenticates as its own
 // first-party client and presents a completion event Sign delivered to it; Sign
@@ -119,7 +121,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Addendum S6 — e
     ids['ats_sub'] = (await subs.createSubscription({ application_id: ids['ats_app'], installation_id: null, tenant_id: null, target_url: 'http://ats-service:3000/v1/integrations/sign/webhooks', event_types: [], secret_ciphertext: encryptWebhookSecret('whs_ats'), internal: true, created_by: null })).id;
     ids['acme_sub'] = (await subs.createSubscription({ application_id: ids['acme_app'], installation_id: ids['acme_inst'], tenant_id: TENANT_A, target_url: 'https://hooks.acme.test/x', event_types: [], secret_ciphertext: encryptWebhookSecret('whs_acme'), internal: false, created_by: null })).id;
 
-    module = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    module = await withSignInProcessAuthorization(Test.createTestingModule({ imports: [AppModule] })).compile();
     app = module.createNestApplication<NestExpressApplication>();
     app.use(cookieParser());
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));

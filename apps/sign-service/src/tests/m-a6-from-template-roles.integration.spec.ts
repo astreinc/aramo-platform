@@ -23,6 +23,7 @@ import { DOCUMENT_TEMPLATES_PORT, type DocumentTemplatesPort } from '../app/docu
 import { SIGN_TEMPLATES_FEATURE, SignFeatureGate } from '../app/sign-feature.gate.js';
 
 import { acceptTosV20 } from './fixtures/tos-v20-acceptance.js';
+import { withSignInProcessAuthorization } from './support/in-process-authorization.js';
 
 // Amendment M-A6 (LOCKED) §3.5–§3.6 — from-template with role binding, END TO END over
 // HTTP (real AppModule, real sign migrations, real RBAC). The template fill-in (Documents Amendment
@@ -190,7 +191,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('M-A6 from-templat
     process.env['AUTH_AUDIENCE'] = AUDIENCE;
     process.env['AUTH_PUBLIC_KEY'] = await exportSPKI(kp.publicKey);
     delete process.env['REDIS_URL'];
-    module = await Test.createTestingModule({ imports: [AppModule] })
+    module = await withSignInProcessAuthorization(Test.createTestingModule({ imports: [AppModule] }))
       .overrideProvider(DOCUMENT_TEMPLATES_PORT)
       .useValue(documents)
       .overrideProvider(DOCUMENT_STORAGE_PORT)

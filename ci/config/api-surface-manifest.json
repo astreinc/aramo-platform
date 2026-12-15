@@ -31,6 +31,7 @@
     "apps/org-service/src/app/microsoft/microsoft-internal-connection.controller.ts": "SS",
     "apps/org-service/src/app/branding/org-tenant-branding.controller.ts": "SS",
     "apps/org-service/src/app/branding/org-directory.controller.ts": "SS",
+    "apps/org-service/src/app/authorization/org-effective-authorization.controller.ts": "SS",
     "apps/ats-service/src/controllers/ats-internal-settings.controller.ts": "SS",
     "apps/ats-service/src/controllers/ats-internal-privacy.controller.ts": "SS",
     "apps/ats-service/src/controllers/public-verification.controller.ts": "PZ",

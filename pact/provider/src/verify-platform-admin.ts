@@ -14,7 +14,7 @@ import { SignJWT, exportSPKI, generateKeyPair } from 'jose';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
-import { PersonalSignupRepository } from '@aramo/identity';
+import { PersonalSignupRepository, withInProcessEffectiveAuthorization } from '@aramo/identity';
 import {
   NATIVE_INTEGRITY_CHECK,
   canonicalEmailForDuplicates,
@@ -744,7 +744,7 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
       for (const role of Object.keys(OP) as Role[]) tokens.set(role, await signToken(OP[role], 'platform', PLATFORM_TENANT, kp.privateKey));
       tokens.set('recruiter', await signToken(RECRUITER_ID, 'recruiter', TENANT_2, kp.privateKey));
 
-      module = await Test.createTestingModule({ imports: [AppModule] })
+      module = await withInProcessEffectiveAuthorization(Test.createTestingModule({ imports: [AppModule] }), { portalScopes: [], scopeCacheTtlSeconds: 300 })
         .overrideProvider(BILLING_PROVIDER_READ_PORT)
         .useValue(billingReader)
         // CCP-C4-R — the refund resolution's authoritative read (no execution).

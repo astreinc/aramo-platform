@@ -18,6 +18,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AppModule } from '../app/app.module.js';
 import { PersonalLegalStatusService } from '../app/legal/personal-legal-status.service.js';
 
+import { withSignInProcessAuthorization } from './support/in-process-authorization.js';
+
 // Aramo Sign Personal (Free) — v1/sign/legal on real Postgres 17 with the real
 // AppModule, every module's real migrations and real RS256 sign-consumer tokens:
 //   - a Personal owner who accepted the current versions at signup has nothing pending;
@@ -132,7 +134,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('sign-service — 
     process.env['AUTH_PUBLIC_KEY'] = await exportSPKI(kp.publicKey);
     delete process.env['REDIS_URL'];
 
-    module = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    module = await withSignInProcessAuthorization(Test.createTestingModule({ imports: [AppModule] })).compile();
     app = module.createNestApplication<NestExpressApplication>();
     app.use(cookieParser());
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));

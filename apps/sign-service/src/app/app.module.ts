@@ -1,6 +1,6 @@
-import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
+import { Logger, MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { CommonModule, RequestIdMiddleware } from '@aramo/common';
-import { ORG_MICROSOFT_READER_V1 } from '@aramo/org-connections';
+import { ORG_MICROSOFT_READER_V1, OrgEffectiveAuthorizationHttpClient } from '@aramo/org-connections';
 import {
   DOCUMENT_SEAL_SIGNING_PROVIDER,
   DOCUMENT_SEAL_TIMESTAMP_SOURCE,
@@ -57,10 +57,10 @@ import {
 } from '@aramo/template-fill';
 import { MailerModule } from '@aramo/mailer';
 import { BILLING_COUNTRY_PORT, ORGANIZATION_BILLING_PROFILE_PORT, PLAN_ELIGIBILITY_PORT, RegistryUpcomingLegalChangeSource, SubscriptionModule, TENANT_MEMBERSHIP_PORT, UPCOMING_LEGAL_CHANGE_SOURCE } from '@aramo/subscription';
-import { AuthModule } from '@aramo/auth';
+import { AuthModule, EffectiveAuthorizationResolverModule } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
 import { EntitlementModule } from '@aramo/entitlement';
-import { AuthorizationResolverModule, IdentityCoreModule } from '@aramo/identity';
+import { IdentityCoreModule } from '@aramo/identity';
 
 import { EsignProviderController, EsignSignerController } from './esign-http.controller.js';
 import { SignIdentityVerificationController } from './identity-verification/sign-identity-verification.controller.js';
@@ -133,7 +133,7 @@ import { McpToolsService } from './mcp/mcp-tools.service.js';
 import { SignClientMetadataResolver } from './mcp/client-metadata.js';
 import { SignApiRateLimiter } from './integrations/rate-limit.js';
 import { SignWebhookDisabledNotice } from './integrations/webhook-disabled-notice.js';
-import { SignUserGrantTokenService } from './integrations/user-grant-token.service.js';
+import { SIGN_CURRENT_AUTHORIZATION, SignUserGrantTokenService } from './integrations/user-grant-token.service.js';
 import { SignWebhookDeliveryService } from './integrations/webhook-delivery.service.js';
 import { DOCUMENT_TEMPLATES_CONTRACT, DOCUMENT_TEMPLATES_PORT, DocumentTemplatesHttpAdapter } from './document-templates-http.adapter.js';
 // TEMPLATE-PRODUCT-1 §8.3 / §8.5 — the Studio + "Use as it is" calls (signed S2S to apps/ats-service).
@@ -268,15 +268,25 @@ import { StripeConnectPaymentProvider } from './payments/stripe-connect-payment.
       ],
     }),
     // PX-V1 §8 (D-2) — the authenticated sender zone (v1/sign/sender/*). The
-    // shared JwtAuthGuard resolves effective scopes SERVER-SIDE through the
-    // authorization resolver (identity + entitlement reads, same DATABASE_URL);
+    // shared JwtAuthGuard resolves effective scopes SERVER-SIDE through org-service's
+    // authorization endpoint (D-7(b) R-1; the entitlement read runs there too);
     // EntitlementGuard enforces the tenant `sign` capability; RolesGuard the scope.
     // Signer + internal surfaces mount none of these guards and are unchanged.
     AuthModule,
     AuthorizationModule,
     IdentityCoreModule,
     EntitlementModule,
-    AuthorizationResolverModule.forRoot({ portalScopes: [], scopeCacheTtlSeconds: 300 }),
+    // Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-1 — the compact-token authorization
+    // resolver is org-service's authorization endpoint (signed aramo-org-s2s-v2 as `sign`, 1 s, no
+    // caching, fail closed); the portal consumer resolves locally to the fixed portal scopes.
+    EffectiveAuthorizationResolverModule.forRoot(
+      () =>
+        new OrgEffectiveAuthorizationHttpClient({
+          caller: 'sign',
+          portalScopes: [],
+          onFailure: (reason) => new Logger('OrgEffectiveAuthorization').warn(`authorization unresolvable: ${reason}`),
+        }),
+    ),
     EsignModule.forRoot({
       // IdentityCoreModule: the sender directory resolves console senders' contacts.
       // SubscriptionModule: A1 storage measurement of signed copies / certificates.
@@ -438,6 +448,17 @@ import { StripeConnectPaymentProvider } from './payments/stripe-connect-payment.
     SignWebhookDisabledNotice,
     SignOAuthAuthorizeService,
     SignUserGrantTokenService,
+    // D-7(b) R-1 — a delegated grant's refresh reads the user's current Sign scopes from org-service's
+    // authorization endpoint (stateless client, no caching, 1 s, fail closed).
+    {
+      provide: SIGN_CURRENT_AUTHORIZATION,
+      useFactory: () =>
+        new OrgEffectiveAuthorizationHttpClient({
+          caller: 'sign',
+          portalScopes: [],
+          onFailure: (reason) => new Logger('OrgEffectiveAuthorization').warn(`authorization unresolvable: ${reason}`),
+        }),
+    },
     SignApiService,
     IntegrationAdminService,
     // Sign Unified Product S-7 — the recipient inbox.
@@ -554,3 +575,7 @@ export class AppModule implements NestModule {
     consumer.apply(RequestIdMiddleware).forRoutes('*');
   }
 }
+
+// D-7(b) (LOCKED) S1 — re-exported for a test bootstrap of this AppModule (pact/provider/src/verify-sign.ts may
+// import sign-service only through @aramo/sign-service): the delegated-grant refresh's authorization binding.
+export { SIGN_CURRENT_AUTHORIZATION } from './integrations/user-grant-token.service.js';

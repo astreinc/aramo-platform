@@ -6,6 +6,7 @@ import {
   PostgreSqlContainer,
   type StartedPostgreSqlContainer,
 } from '@testcontainers/postgresql';
+import { PORTAL_SESSION_SCOPES } from '@aramo/auth';
 import { ARAMO_POSTGRES_TEST_IMAGE, resolveEntitlementMigrations } from '@aramo/common';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { ValidationPipe, type INestApplication } from '@nestjs/common';
@@ -20,7 +21,7 @@ import {
   type KeyObject,
 } from 'jose';
 import { v7 as uuidv7 } from 'uuid';
-import { IdentityService } from '@aramo/identity';
+import { IdentityService, withInProcessEffectiveAuthorization } from '@aramo/identity';
 
 import { AppModule } from '../app.module.js';
 
@@ -779,7 +780,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       // MODE B — NO resolver override. AppModule binds the real
       // IdentityEffectiveAuthorizationResolver. (No Cognito port: ats-service no
       // longer hosts the invite saga — Phase 3 M-2.)
-      module = await Test.createTestingModule({ imports: [AppModule] }).compile();
+      module = await withInProcessEffectiveAuthorization(Test.createTestingModule({ imports: [AppModule] }), { portalScopes: PORTAL_SESSION_SCOPES, scopeCacheTtlSeconds: 300 }).compile();
       app = module.createNestApplication();
       app.use(cookieParser());
       app.useGlobalPipes(

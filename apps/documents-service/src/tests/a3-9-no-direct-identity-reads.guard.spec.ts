@@ -14,9 +14,10 @@ import { describe, expect, it } from 'vitest';
 // A1-3 organization-branding contract. The ONLY @aramo/identity imports left in non-test source are the
 // D-7 authorization-resolver sites, listed EXACTLY below (a new import, or a new identifier at a listed
 // site, fails this spec):
-//   - app.module.ts: AuthorizationResolverModule (the effective-authorization resolver: RoleService,
-//     AuthorizationVersionService, TenantEntitlementReader), IdentityCoreModule (its providers) and
-//     TenantWriteFreezeInterceptor (the freeze's code — bound over the org-service tenant-status reader);
+//   - app.module.ts: IdentityCoreModule (its providers) and TenantWriteFreezeInterceptor (the freeze's
+//     code — bound over the org-service tenant-status reader). D-7(b) (LOCKED) S1 retired
+//     AuthorizationResolverModule here: the effective authorization is now org-service's
+//     POST /internal/org/authorization/effective through OrgEffectiveAuthorizationHttpClient;
 //   - documents-esign-template-studio.module.ts: IdentityCoreModule, RoleService (the person's live role
 //     grants for the Sign Studio — D-7);
 //   - sign-template-studio.service.ts: RoleService (type only, same D-7 read).
@@ -24,7 +25,7 @@ import { describe, expect, it } from 'vitest';
 const ROOT = resolve(__dirname, '../../../..');
 
 const D7_ALLOWLIST: Readonly<Record<string, readonly string[]>> = {
-  'apps/documents-service/src/app/app.module.ts': ['AuthorizationResolverModule', 'IdentityCoreModule', 'TenantWriteFreezeInterceptor'],
+  'apps/documents-service/src/app/app.module.ts': ['IdentityCoreModule', 'TenantWriteFreezeInterceptor'],
   'apps/documents-service/src/app/documents/documents-esign-template-studio.module.ts': ['IdentityCoreModule', 'RoleService'],
   'apps/documents-service/src/app/documents/sign-template-studio.service.ts': ['RoleService'],
 };

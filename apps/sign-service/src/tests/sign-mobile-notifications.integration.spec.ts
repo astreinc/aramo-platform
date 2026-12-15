@@ -22,6 +22,8 @@ import type { LogPushDelivery } from '../app/push/push-delivery.adapters.js';
 import { ConvenienceDataPurgeService } from '../app/push/convenience-data-purge.service.js';
 import { DEVICE_SESSION_LIVENESS, type DeviceSessionLiveness } from '../app/push/device-session-liveness.js';
 
+import { withSignInProcessAuthorization } from './support/in-process-authorization.js';
+
 // Aramo Sign Mobile — notification feed, devices, preferences and push, END TO END
 // against Postgres (M-A3 §1, §2, §9): ledger events land in the notification outbox
 // in their own transaction; the fan-out writes feed rows only for the right users
@@ -145,7 +147,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign mobile — n
     process.env['SIGN_PUSH_TOKEN_KEY'] = randomBytes(32).toString('base64');
     process.env['SIGN_NOTIFICATION_WORKER_ENABLED'] = '0'; // ticks are driven by the test
     delete process.env['REDIS_URL'];
-    module = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    module = await withSignInProcessAuthorization(Test.createTestingModule({ imports: [AppModule] })).compile();
     app = module.createNestApplication<NestExpressApplication>();
     app.use(cookieParser());
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));

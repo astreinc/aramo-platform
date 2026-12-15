@@ -19,7 +19,7 @@ import {
 //      (@aramo/org-connections ORG_S2S_ROUTE_CALLERS, looked up by the exact path). An unknown
 //      caller, or a caller not on the list, is refused 403 BEFORE the signature is checked.
 //   2. The key is picked BY THE DECLARED CALLER: ORG_S2S_KEY_SIGN / ORG_S2S_KEY_ATS /
-//      ORG_S2S_KEY_DOCUMENTS. org-service never verifies with the org → ATS key.
+//      ORG_S2S_KEY_DOCUMENTS / ORG_S2S_KEY_AUTH / ORG_S2S_KEY_PLATFORM (D-7(b) S1). org-service never verifies with the org → ATS key.
 //   3. Caller, method, exact path, the normalized query and the timestamp (±300 s) are verified in
 //      constant time; anything else is 401. An unset key ⇒ 503 (org-service also refuses to boot
 //      without its keys — main.ts assertOrgS2sKeys).

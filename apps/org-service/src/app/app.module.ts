@@ -11,6 +11,7 @@ import {
 } from '@aramo/identity';
 import { SubscriptionModule } from '@aramo/subscription';
 
+import { OrgEffectiveAuthorizationModule } from './authorization/org-effective-authorization.module.js';
 import { OrgTenantBrandingModule } from './branding/org-tenant-branding.module.js';
 import { OrgMicrosoftModule } from './microsoft/microsoft.module.js';
 import { AtsAuditFinancialsGateClient } from './organization/ats-audit-financials-gate.client.js';
@@ -32,8 +33,9 @@ import { SignSeatLimitAdapter } from './organization/sign-seat-limit.adapter.js'
   imports: [
     CommonModule,
     AuthModule,
-    // HF-AUTH-1 — the same @Global compact-token authorization resolver ats-service binds (same
-    // config), so JwtAuthGuard hydrates AuthContext.scopes identically on the moved routes.
+    // HF-AUTH-1 — the @Global compact-token authorization resolver, in-process: org-service owns the
+    // identity schema. D-7(b) (LOCKED) R-1 — the same resolver answers the authorization endpoint the
+    // other services call (OrgEffectiveAuthorizationModule).
     AuthorizationResolverModule.forRoot({
       portalScopes: PORTAL_SESSION_SCOPES,
       scopeCacheTtlSeconds: 300,
@@ -49,6 +51,9 @@ import { SignSeatLimitAdapter } from './organization/sign-seat-limit.adapter.js'
     OrgMicrosoftModule,
     // Documents-Service Amendment A1 (LOCKED) A1-3 — the private organization-branding read.
     OrgTenantBrandingModule,
+    // Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-1 — the one authorization endpoint
+    // every other service resolves through (POST /internal/org/authorization/effective).
+    OrgEffectiveAuthorizationModule,
   ],
   controllers: [PublicInvitationController],
   providers: [

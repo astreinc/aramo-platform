@@ -767,6 +767,33 @@ authorization.
    role script. The previous compose passes org-service the box-wide key again; the org IAM user can
    stay (unused).
 
+## ONE-TIME: D-7(b) — identity behind org contracts (Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED, S1)
+
+Every service other than org-service now resolves a principal's effective scopes through org-service's
+signed route `POST /internal/org/authorization/effective` (`aramo-org-s2s-v2`) instead of reading the
+identity schema itself. Two NEW callers sign that route: auth-service and platform-admin. Separate PO
+authorization.
+
+1. Before STEP 2 (never print values): add two NEW keys to `.env`, each generated separately with
+   `openssl rand -base64 32` (32 random bytes; never one value for two keys, never a value already used
+   by another key): `ORG_S2S_KEY_AUTH` (auth-service → org-service) and `ORG_S2S_KEY_PLATFORM`
+   (platform-admin → org-service). Compose passes each to its caller AND to org-service (org-service
+   now holds all six organization keys). Check by key name only:
+   `grep -c '^ORG_S2S_KEY_AUTH=.\|^ORG_S2S_KEY_PLATFORM=.' .env` → 2.
+   org-service, auth-service and platform-admin refuse to start without their keys.
+2. `ORG_SERVICE_URL` defaults to `http://org-service:3005` for auth-service and platform-admin; set it
+   only if the box differs.
+3. Order: recreate `org-service` FIRST (it must serve the new route and hold both new keys), then
+   `auth-service`, `platform-admin`, `ats-service`, `documents-service` and `sign-service`. A caller
+   recreated before org-service answers every authenticated request 401 (`authz_unresolvable`, fail
+   closed) until org-service is up.
+4. Verify: sign in to ats-web, Org Home, the platform console and Sign web; each loads its home page.
+   A revoked role still takes effect on the next request. org-service logs no
+   `refused organization service request POST /internal/org/authorization/effective` line; the callers
+   log no `authorization unresolvable` warning.
+5. Rollback: restore the previous images of the six services together (the previous images resolve
+   in-process). The two keys can stay in `.env` (unused by the previous images).
+
 ## ROLLBACK (if STEP 7 shows recreated services crash-looping and they won't recover)
 
 1. **Capture first:** `docker logs --tail 60 <container>` — record why it's failing.

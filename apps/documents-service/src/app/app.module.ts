@@ -1,12 +1,13 @@
-import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
+import { Logger, MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { APP_FILTER, APP_INTERCEPTOR, Reflector } from '@nestjs/core';
-import { AuthModule, PORTAL_SESSION_SCOPES } from '@aramo/auth';
+import { AuthModule, PORTAL_SESSION_SCOPES, EffectiveAuthorizationResolverModule } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
 import { AramoExceptionFilter, CommonModule, RequestIdMiddleware } from '@aramo/common';
 import { DocumentTemplatesModule } from '@aramo/documents';
 import { ORG_TENANT_STATUS_READER, type OrgTenantStatusHttpClient } from '@aramo/documents-runtime';
 import { EntitlementModule } from '@aramo/entitlement';
-import { AuthorizationResolverModule, IdentityCoreModule, TenantWriteFreezeInterceptor } from '@aramo/identity';
+import { IdentityCoreModule, TenantWriteFreezeInterceptor } from '@aramo/identity';
+import { OrgEffectiveAuthorizationHttpClient } from '@aramo/org-connections';
 import { ObjectStorageModule } from '@aramo/object-storage';
 
 import { ApprovedTemplateModule } from './approved-template/approved-template.module.js';
@@ -40,8 +41,8 @@ import { TemplateCapabilitiesModule } from './template-engine/rtr-template-capab
 // Global request behaviour copied from ats-service for these routes (each decided explicitly):
 //   - AramoExceptionFilter (APP_FILTER) — ats-service gets it through ConsentModule; without it an
 //     AramoError would surface as a 500 (the Phase 3a lesson);
-//   - AuthorizationResolverModule.forRoot — the same @Global compact-token resolver config, so
-//     JwtAuthGuard hydrates AuthContext.scopes identically; AuthModule / AuthorizationModule /
+//   - EffectiveAuthorizationResolverModule.forRoot — the @Global compact-token resolver (D-7(b) R-1:
+//     org-service's authorization endpoint), so JwtAuthGuard hydrates AuthContext.scopes identically; AuthModule / AuthorizationModule /
 //     EntitlementModule supply JwtAuthGuard, RolesGuard and EntitlementGuard;
 //   - TenantWriteFreezeInterceptor (APP_INTERCEPTOR, first) — a SUSPENDED / CLOSED tenant's write
 //     is refused 403 before the handler, exactly as in ats-service; Documents Amendment A3 (LOCKED)
@@ -61,10 +62,17 @@ import { TemplateCapabilitiesModule } from './template-engine/rtr-template-capab
   imports: [
     CommonModule,
     AuthModule,
-    AuthorizationResolverModule.forRoot({
-      portalScopes: PORTAL_SESSION_SCOPES,
-      scopeCacheTtlSeconds: 300,
-    }),
+    // Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-1 — the compact-token authorization
+    // resolver is org-service's authorization endpoint (signed aramo-org-s2s-v2 as `documents`, 1 s, no
+    // caching, fail closed); the portal consumer resolves locally to the fixed portal scopes.
+    EffectiveAuthorizationResolverModule.forRoot(
+      () =>
+        new OrgEffectiveAuthorizationHttpClient({
+          caller: 'documents',
+          portalScopes: PORTAL_SESSION_SCOPES,
+          onFailure: (reason) => new Logger('OrgEffectiveAuthorization').warn(`authorization unresolvable: ${reason}`),
+        }),
+    ),
     AuthorizationModule,
     EntitlementModule,
     IdentityCoreModule,

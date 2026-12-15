@@ -11460,6 +11460,11 @@
       "to": "apps/sign-service/tsconfig.app.json"
     },
     {
+      "from": "apps/sign-service/src/app/app.module.ts",
+      "status": "production",
+      "to": "pact/provider/src/verify-sign.ts"
+    },
+    {
       "from": "apps/sign-service/src/ops/executed-document-reissue.ts",
       "status": "production",
       "to": "deploy/jiti-tsconfig-runner.mjs"
@@ -12101,6 +12106,11 @@
       "from": "ci/config/api-surface-manifest.json",
       "status": "unscoped",
       "to": "apps/documents-service/src/app/documents/tenant-fixed-forms.controller.ts"
+    },
+    {
+      "from": "ci/config/api-surface-manifest.json",
+      "status": "unscoped",
+      "to": "apps/org-service/src/app/authorization/org-effective-authorization.controller.ts"
     },
     {
       "from": "ci/config/api-surface-manifest.json",
@@ -35755,6 +35765,11 @@
       "to": "libs/intelligence-integration/src/client.ts"
     },
     {
+      "from": "pact/consumers/org-effective-authorization/src/org-effective-authorization.consumer.test.ts",
+      "status": "unscoped",
+      "to": "pact/provider/src/verify-org.ts"
+    },
+    {
       "from": "pact/consumers/platform-web-consumer/src/platform-commercial-billing-regions.consumer.test.ts",
       "status": "unscoped",
       "to": "apps/platform-web/src/commercial/billing-regions/billing-regions-api.ts"
@@ -37508,6 +37523,11 @@
       "from": "pact/provider/src/verify-org.ts",
       "status": "unscoped",
       "to": "libs/identity/prisma/migrations/20261022110000_domain_enforcement_p3/migration.sql"
+    },
+    {
+      "from": "pact/provider/src/verify-org.ts",
+      "status": "unscoped",
+      "to": "libs/identity/prisma/migrations/20261101150000_sign_custom_roles/migration.sql"
     },
     {
       "from": "pact/provider/src/verify-org.ts",

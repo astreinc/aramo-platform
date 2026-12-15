@@ -11,6 +11,7 @@ import { Client } from 'pg';
 import request from 'supertest';
 import { ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
 import { REQUIRED_SCOPES_KEY } from '@aramo/authorization';
+import { withInProcessEffectiveAuthorization } from '@aramo/identity';
 import {
   BILLING_PROVIDER_READ_PORT,
   COMMERCIAL_CLOCK,
@@ -188,7 +189,7 @@ export async function startD4(): Promise<D4Harness> {
     else process.env[k] = v;
   }
   const reader = new D4BillingReader();
-  const module: TestingModule = await Test.createTestingModule({ imports: [D4ClockModule, AppModule] }).overrideProvider(BILLING_PROVIDER_READ_PORT).useValue(reader).compile();
+  const module: TestingModule = await withInProcessEffectiveAuthorization(Test.createTestingModule({ imports: [D4ClockModule, AppModule] }), { portalScopes: [], scopeCacheTtlSeconds: 300 }).overrideProvider(BILLING_PROVIDER_READ_PORT).useValue(reader).compile();
   const app = module.createNestApplication<NestExpressApplication>({ logger: ['error'] });
   app.use(cookieParser());
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));

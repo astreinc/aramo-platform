@@ -237,9 +237,9 @@ function tokenHarness(opts: { credential?: ReturnType<typeof cred>; userScopes?:
     findTokenByHash: vi.fn(async () => null),
     revokeAccessToken: vi.fn(async () => undefined),
   };
-  const jwt = { resolveScopesForConsumer: vi.fn(async () => opts.userScopes ?? ['sign:envelope:read', 'sign:envelope:create', 'sign:envelope:send']) };
-  const versions = { getCurrentVersion: vi.fn(async () => 3) };
-  const svc = new SignUserGrantTokenService(grants as never, integrations as never, gate(true), jwt as never, versions as never);
+  // D-7(b) R-1 — the user's current Sign scopes come from org-service's authorization endpoint.
+  const currentAuthorization = { resolveCurrent: vi.fn(async () => ({ status: 'ok' as const, scopes: opts.userScopes ?? ['sign:envelope:read', 'sign:envelope:create', 'sign:envelope:send'] })) };
+  const svc = new SignUserGrantTokenService(grants as never, integrations as never, gate(true), currentAuthorization);
   return { svc, grants, integrations };
 }
 const codeReq = (over: Record<string, unknown> = {}) => ({ grant_type: 'authorization_code', client_id: 'sgc_example', client_secret: SECRET, code: 'sgz_x', redirect_uri: REDIRECT, code_verifier: VERIFIER, ...over });

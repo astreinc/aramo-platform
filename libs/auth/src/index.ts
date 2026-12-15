@@ -33,6 +33,8 @@ export {
   type EffectiveAuthorizationResolution,
   type EffectiveAuthorizationResolver,
 } from './lib/effective-authorization-resolver.port.js';
+// D-7(b) R-1 — the app-root binding for a service that resolves authorization through org-service.
+export { EffectiveAuthorizationResolverModule } from './lib/effective-authorization-resolver.module.js';
 // SIGNUP-PROVIDER-FIRST-1 (LOCKED) PF-1 / PF-2 — the Personal signup proof (issued by
 // auth-service, verified by platform-admin at signup start).
 export {

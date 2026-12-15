@@ -66,6 +66,11 @@ export {
   type AuthzResolverConfig,
 } from './lib/authorization/identity-effective-authorization-resolver.js';
 export { InMemoryScopeCache } from './lib/authorization/in-memory-scope-cache.js';
+// D-7(b) S1 — TEST SUPPORT: the in-process resolver override for specs that boot a non-org AppModule.
+export {
+  withInProcessEffectiveAuthorization,
+  type InProcessAuthorizationOverridable,
+} from './lib/authorization/in-process-resolver.testing.js';
 export { RedisScopeCache } from './lib/authorization/redis-scope-cache.js';
 export {
   AUTHORIZATION_SCOPE_CACHE,

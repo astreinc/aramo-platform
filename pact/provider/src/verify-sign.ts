@@ -13,8 +13,9 @@ import { Verifier } from '@pact-foundation/pact';
 import { SignJWT, exportSPKI, generateKeyPair } from 'jose';
 import { PDFDocument } from 'pdf-lib';
 import { afterAll, beforeAll, describe, it } from 'vitest';
-import { AppModule } from '@aramo/sign-service';
+import { AppModule, SIGN_CURRENT_AUTHORIZATION } from '@aramo/sign-service';
 import { DOCUMENT_STORAGE_PORT, type DocumentStoragePort, INBOX_HANDLE_KEY_ENV, mintInboxHandle, type PutOwnedSourceInput } from '@aramo/sign';
+import { withInProcessEffectiveAuthorization } from '@aramo/identity';
 import { effectiveLegalDocument } from '@aramo/subscription';
 
 // DOC-3 — Pact provider verifier for apps/sign-service.
@@ -1358,7 +1359,7 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
       const pactTemplates = {
         list: async () => ({ items: [{ template_id: SIGN_MOBILE_TEMPLATE_ID, owner_scope: 'TENANT', name: 'NDA', signing: null }], unavailable: [] }),
       };
-      module = await Test.createTestingModule({ imports: [AppModule] })
+      module = await withInProcessEffectiveAuthorization(Test.createTestingModule({ imports: [AppModule] }), { portalScopes: [], scopeCacheTtlSeconds: 300 }, [SIGN_CURRENT_AUTHORIZATION])
         .overrideProvider(DOCUMENT_STORAGE_PORT)
         .useValue(inMemoryStorage)
         // The DOCUMENT_TEMPLATES_PORT token (apps/sign-service/src/app/document-templates-http.adapter.ts).

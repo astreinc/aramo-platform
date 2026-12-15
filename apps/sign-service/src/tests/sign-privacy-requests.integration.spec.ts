@@ -21,6 +21,8 @@ import { AppModule } from '../app/app.module.js';
 import { PrivacyWebBudget } from '../app/privacy/sign-privacy-request.service.js';
 import { SignPrivacyExecutionWorker } from '../app/privacy/sign-privacy-execution.worker.js';
 
+import { withSignInProcessAuthorization } from './support/in-process-authorization.js';
+
 // Aramo-Sign-Mobile-Amendment-M-A7 §3 (R-1..R-4, R-17) — privacy requests and the
 // staged deletion execution, on real Postgres 17 with the real AppModule, every
 // module's real migrations (incl. identity 20261030030000_privacy_requests and the
@@ -230,7 +232,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('sign-service — 
     delete process.env['REDIS_URL'];
     delete process.env[FLAG];
 
-    module = await Test.createTestingModule({ imports: [AppModule] })
+    module = await withSignInProcessAuthorization(Test.createTestingModule({ imports: [AppModule] }))
       .overrideProvider(MAILER_PORT)
       .useValue({ send: async (m: SendEmailInput) => (mails.push(m), { message_id: `m-${mails.length}` }) })
       .overrideProvider(IDENTITY_RETIREMENT_PORT)

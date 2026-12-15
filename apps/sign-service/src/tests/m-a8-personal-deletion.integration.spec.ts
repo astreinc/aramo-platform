@@ -28,6 +28,8 @@ import { PrivacyWebBudget } from '../app/privacy/sign-privacy-request.service.js
 import { SignPrivacyExecutionService } from '../app/privacy/sign-privacy-execution.service.js';
 import { SignPrivacyExecutionWorker } from '../app/privacy/sign-privacy-execution.worker.js';
 
+import { withSignInProcessAuthorization } from './support/in-process-authorization.js';
+
 // Aramo-Sign-Mobile-Amendment-M-A8 §3 + §5 (Personal) — "Delete my account" with the
 // identity-owned dependency inspection, END TO END on real Postgres 17 with the real
 // AppModule and every module's real migrations. The identity retirement port (the one
@@ -276,7 +278,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('sign-service — 
     process.env['ARAMO_SIGN_BASE_URL'] = 'https://sign.example.test';
     delete process.env['REDIS_URL'];
 
-    module = await Test.createTestingModule({ imports: [AppModule] })
+    module = await withSignInProcessAuthorization(Test.createTestingModule({ imports: [AppModule] }))
       .overrideProvider(MAILER_PORT)
       .useValue({ send: async (m: SendEmailInput) => (mails.push(m), { message_id: `m-${mails.length}` }) })
       .overrideProvider(IDENTITY_RETIREMENT_PORT)

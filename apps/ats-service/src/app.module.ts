@@ -1,4 +1,4 @@
-import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
+import { Logger, MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { APP_INTERCEPTOR } from '@nestjs/core';
 import {
   CommonModule,
@@ -10,7 +10,7 @@ import {
 import { VisibilityInterceptor, VisibilityModule } from '@aramo/visibility';
 import { ActivityModule } from '@aramo/activity';
 import { AttachmentModule } from '@aramo/attachment';
-import { AuthModule, PORTAL_SESSION_SCOPES } from '@aramo/auth';
+import { AuthModule, PORTAL_SESSION_SCOPES, EffectiveAuthorizationResolverModule } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
 import { CalendarModule } from '@aramo/calendar';
 import { CanonicalizationModule } from '@aramo/canonicalization';
@@ -21,7 +21,8 @@ import { ContactModule } from '@aramo/contact';
 import { SelectionModule } from '@aramo/selection';
 import { EntitlementModule } from '@aramo/entitlement';
 import { ExportModule } from '@aramo/export';
-import { IdentityCoreModule, AuthorizationResolverModule } from '@aramo/identity';
+import { IdentityCoreModule } from '@aramo/identity';
+import { OrgEffectiveAuthorizationHttpClient } from '@aramo/org-connections';
 // HF-AUTH-1 — the fixed portal session scope set, passed to the resolver so a
 // version-1 portal token resolves to it server-side (portal carries no scopes).
 import { PortalIdentityModule } from '@aramo/portal-identity';
@@ -186,13 +187,18 @@ import { PolicyStartupModule } from './policy/policy-startup.module.js';
     CommonModule,
     AuthModule,
     // HF-AUTH-1 — @Global binding of the compact-token authorization resolver, so
-    // the JwtAuthGuard (used app-wide) can hydrate AuthContext.scopes server-side
-    // from canonical RBAC via the versioned cache. TTL 300s: entries are immutable
-    // per authz_version, so a bump simply uses a new key and stale entries expire.
-    AuthorizationResolverModule.forRoot({
-      portalScopes: PORTAL_SESSION_SCOPES,
-      scopeCacheTtlSeconds: 300,
-    }),
+    // the JwtAuthGuard (used app-wide) can hydrate AuthContext.scopes server-side.
+    // Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-1 — the compact-token authorization
+    // resolver is org-service's authorization endpoint (signed aramo-org-s2s-v2 as `ats`, 1 s, no
+    // caching, fail closed); the portal consumer resolves locally to the fixed portal scopes.
+    EffectiveAuthorizationResolverModule.forRoot(
+      () =>
+        new OrgEffectiveAuthorizationHttpClient({
+          caller: 'ats',
+          portalScopes: PORTAL_SESSION_SCOPES,
+          onFailure: (reason) => new Logger('OrgEffectiveAuthorization').warn(`authorization unresolvable: ${reason}`),
+        }),
+    ),
     // PR-A1a §3 — AuthorizationModule provides RolesGuard for the
     // @RequireScopes / @RequireSiteMatch decorators applied to
     // controllers. Leaf lib: depends only on @aramo/auth and

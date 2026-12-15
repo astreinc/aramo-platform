@@ -93,3 +93,24 @@ export {
   type OrgAuditEventRequestV1,
   type OrgAuditEventResponseV1,
 } from './lib/org-directory-contract.js';
+// Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-1 — the one authorization endpoint and the
+// EffectiveAuthorizationResolver every service except org-service binds (no caching, 1 s, fail closed).
+export {
+  ORG_EFFECTIVE_AUTHORIZATION_PATH,
+  ORG_EFFECTIVE_AUTHORIZATION_TIMEOUT_MS,
+  ORG_SERVICE_URL_ENV,
+  DEFAULT_ORG_SERVICE_URL,
+  ORG_AUTHORIZATION_CONSUMER_TYPES,
+  ORG_AUTHORIZATION_ACTOR_KINDS,
+  buildOrgEffectiveAuthorizationRequest,
+  orgEffectiveAuthorizationRequestProblem,
+  isOrgEffectiveAuthorizationResponseV1,
+  OrgEffectiveAuthorizationHttpClient,
+  type OrgAuthorizationConsumerType,
+  type OrgAuthorizationActorKind,
+  type OrgEffectiveAuthorizationRequestV1,
+  type OrgEffectiveAuthorizationResponseV1,
+  type OrgEffectiveAuthorizationInput,
+  type OrgEffectiveAuthorizationFetch,
+  type OrgEffectiveAuthorizationClientOptions,
+} from './lib/effective-authorization-contract.js';

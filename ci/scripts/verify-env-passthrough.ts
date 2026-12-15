@@ -68,6 +68,8 @@ export const REQUIRED_PASSTHROUGH: Record<string, string[]> = {
   // the ATS privacy read API; without its key that read fails closed.
   'platform-admin': [
     'ATS_PRIVACY_S2S_SIGNING_SECRET', // signs the ATS privacy read (aramo-ats-privacy-s2s-v1)
+    // D-7(b) (LOCKED) R-1 — signs the authorization endpoint calls; assertOrgS2sKeys refuses boot without it.
+    'ORG_S2S_KEY_PLATFORM',
   ],
   // Documents-Service Amendment A1-2 / A1-3 — the approved-template contract refuses the ATS without
   // its key, and every branding read (logo capture, previews, the Sign render letterhead) needs the
@@ -78,7 +80,8 @@ export const REQUIRED_PASSTHROUGH: Record<string, string[]> = {
   ],
   // Org Phase 3 Amendment A2-1 — org-service verifies each product with its own key and signs its
   // financials-audit read of the ATS; assertOrgS2sKeys('org-service') refuses boot without any.
-  'org-service': ['ORG_S2S_KEY_SIGN', 'ORG_S2S_KEY_ATS', 'ORG_S2S_KEY_DOCUMENTS', 'ORG_TO_ATS_S2S_KEY'],
+  // D-7(b) (LOCKED) R-1 — plus the auth-service and platform-admin keys (authorization endpoint callers).
+  'org-service': ['ORG_S2S_KEY_SIGN', 'ORG_S2S_KEY_ATS', 'ORG_S2S_KEY_DOCUMENTS', 'ORG_S2S_KEY_AUTH', 'ORG_S2S_KEY_PLATFORM', 'ORG_TO_ATS_S2S_KEY'],
   'sign-service': [
     // Documents Amendment A3-3 (D-4) — sign-service refuses to boot without the Sign bucket.
     'SIGN_ARTIFACT_BUCKET',
@@ -93,6 +96,8 @@ export const REQUIRED_PASSTHROUGH: Record<string, string[]> = {
   'auth-service': [
     'ARAMO_IDENTITY_PEPPER', // shared pepper (Portal P1 eligibility fingerprint) — must match api
     'MAILER_PROVIDER', // portal login mail rides the SES mailer path
+    // D-7(b) (LOCKED) R-1 — signs the authorization endpoint calls; assertOrgS2sKeys refuses boot without it.
+    'ORG_S2S_KEY_AUTH',
   ],
 };
 
