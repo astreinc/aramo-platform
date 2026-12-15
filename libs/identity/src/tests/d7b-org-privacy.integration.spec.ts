@@ -81,6 +81,9 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('D-7(b) org-servic
     for (const to of ['IDENTITY_VALIDATED', 'DATA_INVENTORY', 'EXECUTING'] as const) r = await svc.transition('sign', { request_id: 'rq', id: r.id, to, actor: SYS });
     await expect(svc.retireAccount({ request_id: 'rq', id: r.id, step: 'deactivate' })).rejects.toMatchObject({ statusCode: 409 });
     await svc.recordEvent('sign', { request_id: 'rq', id: r.id, event_type: 'SIGN_DATA_DELETED', actor: SYS });
+    // Production closes the tenant first (closeTenant → CLOSED) and the ROLES-1 last-owner trigger guards only
+    // ACTIVE / PROVISIONED tenants; the `tenants` stub above does not write, so close it here as closeTenant would.
+    await prisma.$executeRawUnsafe(`UPDATE identity."Tenant" SET status = 'CLOSED' WHERE id = '${tenant}'`);
     expect(await svc.retireAccount({ request_id: 'rq', id: r.id, step: 'deactivate' })).toEqual({ id: r.id, step: 'deactivate', memberships_deactivated: 1, users_deactivated: 1 });
     expect(await svc.retireAccount({ request_id: 'rq', id: r.id, step: 'complete', idp_retirement: 'deleted' })).toEqual({
       id: r.id,

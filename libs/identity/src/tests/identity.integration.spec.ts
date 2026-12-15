@@ -2387,6 +2387,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         'identity.team.created',
         'identity.team.membership.added',
         'identity.team.membership.removed',
+        // D-7(b) R-4 — org-service's billing-region lock command (caller sign).
+        'identity.tenant.billing_region_locked',
         'identity.tenant.created',
         // SUBDOMAIN-1 S-2 — an organization's Aramo address set.
         'identity.tenant.subdomain.set',
