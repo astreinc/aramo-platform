@@ -2,7 +2,7 @@ import { Inject, Injectable, Optional } from '@nestjs/common';
 import { AramoError } from '@aramo/common';
 import type { AuthContextType } from '@aramo/auth';
 import { AUTH_SIGN_IN_LINKS, type AuthSignInLinks } from '@aramo/auth-connections';
-import { normalizeIdp } from '@aramo/identity';
+import { normalizeIdp } from '@aramo/identity-contracts';
 import { ESIGN_SCOPE, type TenantDto } from '@aramo/identity-contracts';
 import { ORG_IDENTITY_DIRECTORY, type OrgIdentityDirectory } from '@aramo/org-connections';
 import { SignTemplateEntitlementService } from '@aramo/subscription';

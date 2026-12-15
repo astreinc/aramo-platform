@@ -4,7 +4,12 @@ import {
   dependencyEvidence,
   isRetiredEmailTombstone,
   type IdentityDependencyReport,
-} from '@aramo/identity';
+  IDENTITY_RETIREMENT_PORT,
+  PRIVACY_EXECUTION_MAX_ATTEMPTS,
+  privacyDeletionExecutionEnabled,
+  type IdentityRetirementOutcome,
+  type IdentityRetirementPort,
+} from '@aramo/identity-contracts';
 import {
   ORG_PRIVACY_REQUESTS,
   ORG_PRIVACY_SIGN_DATA_DELETED,
@@ -13,13 +18,6 @@ import {
   type OrgPrivacyRequestV1,
   type OrgPrivacySubjectV1,
 } from '@aramo/org-connections';
-import {
-  IDENTITY_RETIREMENT_PORT,
-  PRIVACY_EXECUTION_MAX_ATTEMPTS,
-  privacyDeletionExecutionEnabled,
-  type IdentityRetirementOutcome,
-  type IdentityRetirementPort,
-} from '@aramo/identity-contracts';
 import {
   DOCUMENT_STORAGE_PORT,
   EsignSenderRepository,

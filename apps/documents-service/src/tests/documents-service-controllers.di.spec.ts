@@ -5,7 +5,7 @@ import { Test, type TestingModule } from '@nestjs/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AramoExceptionFilter } from '@aramo/common';
 import { ORG_TENANT_STATUS_READER, OrgTenantStatusHttpClient } from '@aramo/documents-runtime';
-import { TenantWriteFreezeInterceptor } from '@aramo/identity';
+import { TenantWriteFreezeInterceptor } from '@aramo/identity-contracts';
 
 import { AppModule } from '../app/app.module.js';
 

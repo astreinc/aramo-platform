@@ -1,10 +1,9 @@
 import { ModuleRef } from '@nestjs/core';
+import { PERSONAL_SIGNUP_SIGN_IN_LINKS, type PersonalSignupSignInLinks } from '@aramo/identity-contracts';
 
 import type { InProcessAuthorizationOverridable } from '../authorization/in-process-resolver.testing.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { inProcessAuthSignInLinks, type InProcessAuthSignInLinks } from '../testing-support-auth-sign-in-links.testing.js';
-
-import { PERSONAL_SIGNUP_SIGN_IN_LINKS, type PersonalSignupSignInLinks } from './personal-signup.ports.js';
 
 // TEST SUPPORT ONLY — Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED D-5 (a).
 //

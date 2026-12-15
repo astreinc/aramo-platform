@@ -64,10 +64,9 @@ export const REQUIRED_PASSTHROUGH: Record<string, string[]> = {
     // Documents Amendment A3-5 — verifies platform-admin's ATS privacy read (aramo-ats-privacy-s2s-v1).
     'ATS_PRIVACY_S2S_SIGNING_SECRET',
   ],
-  // Documents Amendment A3-5 — the privacy inspector's ATS document legal holds are read only through
-  // the ATS privacy read API; without its key that read fails closed.
+  // D-7(b) (LOCKED) S6 — the privacy console's ATS legal-hold reader had no caller after S3b (the Sign-scope
+  // dependency rule never reads ATS documents) and is deleted, so platform-admin signs no ATS privacy read.
   'platform-admin': [
-    'ATS_PRIVACY_S2S_SIGNING_SECRET', // signs the ATS privacy read (aramo-ats-privacy-s2s-v1)
     // D-7(b) (LOCKED) R-1 — signs the authorization endpoint calls; assertOrgS2sKeys refuses boot without it.
     'ORG_S2S_KEY_PLATFORM',
     // D-7(b) (LOCKED) R-5 (S4b) — signs the personal-risk console calls (aramo-sign-s2s-v1); assertSignS2sKeys refuses boot.

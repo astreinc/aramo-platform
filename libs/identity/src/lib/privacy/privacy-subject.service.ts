@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { ESIGN_ROLE_KEYS, PLATFORM_ROLE_KEYS, TENANT_OWNER_ROLE_KEY, normalizePrivacyEmail } from '@aramo/identity-contracts';
+import { ESIGN_ROLE_KEYS, PLATFORM_ROLE_KEYS, TENANT_OWNER_ROLE_KEY, normalizePrivacyEmail, retiredEmailTombstone } from '@aramo/identity-contracts';
 
 import { PrismaService } from '../prisma/prisma.service.js';
 import { bumpPrincipalVersion } from '../authorization-version.ops.js';
@@ -31,15 +31,6 @@ export interface PrivacySubjectContext {
   membership_active: boolean;
   role_keys: string[];
   is_owner: boolean;
-}
-
-/** M-A8 §3.3 — the `User.email` of a retired Personal account. */
-export function retiredEmailTombstone(user_id: string): string {
-  return `retired+${user_id}@invalid.aramo`;
-}
-
-export function isRetiredEmailTombstone(user_id: string, email: string): boolean {
-  return email === retiredEmailTombstone(user_id);
 }
 
 @Injectable()

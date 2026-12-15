@@ -14,7 +14,7 @@ import {
   type AttachPolicy,
   type ConsumedPendingIdentity,
 } from '@aramo/auth-storage';
-import { normalizeIdp, type FederatedIdp } from '@aramo/identity';
+import { normalizeIdp, type FederatedIdp } from '@aramo/identity-contracts';
 import { ORG_SIGN_IN_DIRECTORY, orgSignInEmailProblem, type OrgSignInDirectory } from '@aramo/org-connections';
 import type {
   AccountLinkAttachResult,

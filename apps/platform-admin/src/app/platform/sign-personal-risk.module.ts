@@ -1,7 +1,12 @@
 import { Global, Logger, Module } from '@nestjs/common';
 import { AramoError } from '@aramo/common';
-import { PERSONAL_SIGNUP_RISK_STATE, personalSignupRiskStateFrom, type PersonalSignupRiskState } from '@aramo/identity';
-import { SignPersonalRiskHttpClient, type SignPersonalRisk } from '@aramo/identity-contracts';
+import {
+  PERSONAL_SIGNUP_RISK_STATE,
+  personalSignupRiskStateFrom,
+  type PersonalSignupRiskState,
+  SignPersonalRiskHttpClient,
+  type SignPersonalRisk,
+} from '@aramo/identity-contracts';
 
 // Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-5 (S4b) — the Personal risk state is Sign's
 // (the Sign-owned TenantRiskState table). The operator console reaches it only through sign-service's private

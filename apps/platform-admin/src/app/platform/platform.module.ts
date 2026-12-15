@@ -44,7 +44,6 @@ import { PlatformPersonalController } from './platform-personal.controller.js';
 import { PlatformController } from './platform.controller.js';
 import { PlatformSignController } from './platform-sign.controller.js';
 import { PlatformPrivacyRequestsController } from './platform-privacy-requests.controller.js';
-import { ATS_DOCUMENT_LEGAL_HOLD_READER, AtsDocumentLegalHoldHttpClient } from './ats-document-legal-hold.client.js';
 import { platformOrgPrivacyRequests } from './platform-org-privacy.client.js';
 import { PlatformInvitationService } from './platform-invitation.service.js';
 import { PlatformOrgCommandsModule } from './org-platform-commands.module.js';
@@ -128,9 +127,6 @@ import { PlatformSignPersonalRiskModule } from './sign-personal-risk.module.js';
     AbuseReportService,
     // Aramo-Sign-Mobile-Amendment-M-A7 §3 — the privacy team's queue reads the Sign inventory (counts only).
     SignPrivacyRepository,
-    // Documents Amendment A3-5 (LOCKED) — the privacy inspector's ATS legal holds come from the ATS
-    // privacy read API (aramo-ats-privacy-s2s-v1), never from an ATS or documents table.
-    { provide: ATS_DOCUMENT_LEGAL_HOLD_READER, useFactory: () => new AtsDocumentLegalHoldHttpClient() },
     // D-7(b) D-8 + PO ruling H1 — the privacy-request records and the privacy subject are org-service's:
     // the privacy-team console calls its signed privacy commands (aramo-org-s2s-v2, caller platform).
     platformOrgPrivacyRequests,

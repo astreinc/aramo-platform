@@ -7,8 +7,9 @@ import {
   IdentityCoreModule,
   IdentityModule,
   TenantCognitoAdapter,
-  TenantWriteFreezeInterceptor,
+  TenantRepository,
 } from '@aramo/identity';
+import { TENANT_LIFECYCLE_READER, TenantWriteFreezeInterceptor } from '@aramo/identity-contracts';
 import { SubscriptionModule } from '@aramo/subscription';
 
 import { OrgEffectiveAuthorizationModule } from './authorization/org-effective-authorization.module.js';
@@ -89,6 +90,9 @@ import { SignSeatLimitAdapter } from './organization/sign-seat-limit.adapter.js'
     // AramoError (403 INSUFFICIENT_PERMISSIONS, 409 EMAIL_UNAVAILABLE …) would surface as a 500 —
     // not behaviour-identical (M-1). Caught by the moved integration specs in CI.
     { provide: APP_FILTER, useClass: AramoExceptionFilter },
+    // D-7(b) R-7 / S6 — the interceptor is @aramo/identity-contracts'; org-service, the owner, answers its
+    // lifecycle read from its own TenantRepository.
+    { provide: TENANT_LIFECYCLE_READER, useExisting: TenantRepository },
     {
       provide: APP_INTERCEPTOR,
       useClass: TenantWriteFreezeInterceptor,

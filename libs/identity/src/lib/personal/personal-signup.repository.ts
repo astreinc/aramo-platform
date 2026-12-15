@@ -24,7 +24,7 @@ import {
   PERSONAL_SIGNUP_SIGN_IN_LINKS,
   type PersonalSignupRiskState,
   type PersonalSignupSignInLinks,
-} from './personal-signup.ports.js';
+} from '@aramo/identity-contracts';
 
 // Aramo-Sign-Personal-Free-Launch-Directive-v1_1 (LOCKED) §3 / §7 / §10 — the
 // Personal signup request store, the pilot invites and the unbound-lapse sweep.

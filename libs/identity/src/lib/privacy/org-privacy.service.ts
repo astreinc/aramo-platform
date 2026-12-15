@@ -6,6 +6,7 @@ import {
   normalizePrivacyReference,
   privacyEmailKeyAvailable,
   type PrivacyRequestStatus,
+  isRetiredEmailTombstone,
 } from '@aramo/identity-contracts';
 import {
   ORG_PRIVACY_CALLER_EVENTS,
@@ -46,7 +47,7 @@ import { TenantEntitlementReader } from '../tenant-entitlement-reader.service.js
 import { TenantService } from '../tenant.service.js';
 
 import { PrivacyRequestService, type PrivacyActor, type PrivacyRequestRecord } from './privacy-request.service.js';
-import { PrivacySubjectService, isRetiredEmailTombstone, type PrivacySubjectContext } from './privacy-subject.service.js';
+import { PrivacySubjectService, type PrivacySubjectContext } from './privacy-subject.service.js';
 
 // Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED D-8 + PO ruling H1 (2026-12-15) — the
 // org-service side of the privacy-request contracts (@aramo/org-connections privacy-requests-contract).

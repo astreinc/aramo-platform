@@ -1,4 +1,4 @@
-import type { SignPersonalRisk, SignPersonalRiskReviewStatesV1, TenantRiskStateValueV1 } from '@aramo/identity-contracts';
+import type { SignPersonalRisk, SignPersonalRiskReviewStatesV1, TenantRiskStateValueV1 } from './personal-risk.contract.js';
 
 // Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED §2 / D-5 (a) — the Personal signup store
 // (PersonalSignupRequest, PersonalSignupInvite) is org-service's: the signup flow runs there. Two facts it

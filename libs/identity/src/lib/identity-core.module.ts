@@ -31,7 +31,6 @@ import { OrganizationRegionService } from './organization-region.service.js';
 import { DomainClaimService } from './domain-claim/domain-claim.service.js';
 import { PrivacyRequestService } from './privacy/privacy-request.service.js';
 import { PrivacySubjectService } from './privacy/privacy-subject.service.js';
-import { IdentityDependencyInspector } from './privacy/identity-dependency-inspector.service.js';
 import { PersonalSignupRepository } from './personal/personal-signup.repository.js';
 // Apple Go-Live R-9 — the production binding routes android → Play Integrity, ios → App Attest.
 import { nativeIntegrityChecksFromEnv } from './personal/app-attest.js';
@@ -109,7 +108,6 @@ import { OrgPlatformIdentityCommandsService } from './org-commands/org-platform-
     SignCustomRoleService,
     // M-A8 §3.2 / §3.5 — dependency inspection + the identity-owned retirement port (the
     // one AWS adapter, chosen from AUTH_COGNITO_TENANT_USER_POOL_ID; opens nothing until use).
-    IdentityDependencyInspector,
     { provide: IDENTITY_RETIREMENT_PORT, useFactory: () => identityRetirementFromEnv(process.env) },
     { provide: GEO_IP_PORT, useFactory: () => new MaxmindGeoIpAdapter() },
     { provide: SMS_VERIFICATION_PORT, useFactory: () => smsVerificationAdapterFromEnv() },
@@ -169,7 +167,6 @@ import { OrgPlatformIdentityCommandsService } from './org-commands/org-platform-
     PrivacyRequestService,
     PrivacySubjectService,
     SignCustomRoleService,
-    IdentityDependencyInspector,
     IDENTITY_RETIREMENT_PORT,
     PersonalSignupRepository,
     GEO_IP_PORT,

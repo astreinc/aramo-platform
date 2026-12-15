@@ -7,8 +7,6 @@ import {
   assembleIdentityDependencyReport,
   isRetiredEmailTombstone,
   type IdentityDependencyReport,
-} from '@aramo/identity';
-import {
   IDENTITY_RETIREMENT_PORT,
   PRIVACY_CHANNELS,
   isPrivacyRequestStatus,

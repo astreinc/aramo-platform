@@ -1025,12 +1025,6 @@ services:
       # CCP-D1 — opt-in usage roll-up worker (unset ⇒ off; roll-ups are derived).
       - CCP_USAGE_ROLLUP_ENABLED
       - CCP_USAGE_ROLLUP_INTERVAL_MS
-      # Documents Amendment A3 (LOCKED) A3-5 — the privacy inspector's ATS document legal holds come
-      # only from the ATS privacy read API (ATS_SERVICE_URL, compose-internal), signed
-      # aramo-ats-privacy-s2s-v1 with ATS_PRIVACY_S2S_SIGNING_SECRET (same value as ats-service's).
-      # Unset ⇒ that read fails closed (503 ATS_SERVICE_UNAVAILABLE).
-      - ATS_SERVICE_URL=${ATS_SERVICE_URL:-http://ats-service:3000}
-      - ATS_PRIVACY_S2S_SIGNING_SECRET
       # Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-1 — every operator request's
       # authorization is resolved by org-service's authorization endpoint (private network,
       # ORG_SERVICE_URL), signed aramo-org-s2s-v2 with platform-admin's own key ORG_S2S_KEY_PLATFORM

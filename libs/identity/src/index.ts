@@ -211,16 +211,8 @@ export {
 } from './lib/signup-request.repository.js';
 
 // AUTH-SIGNIN-1 R1/R2 — provider pin cohort + no cross-provider merge.
-export {
-  IdentityProviderPolicyService,
-  FEDERATED_IDPS,
-  // Apple Go-Live R-4 — the PERSONAL provider set + its predicate.
-  PERSONAL_IDPS,
-  idpAllowedForTenantKind,
-  normalizeIdp,
-  type FederatedIdp,
-  type IdpDecision,
-} from './lib/identity-provider-policy.service.js';
+// D-7(b) R-7 / S6 — the provider vocabulary (FEDERATED_IDPS, normalizeIdp, ...) is @aramo/identity-contracts'.
+export { IdentityProviderPolicyService, type IdpDecision } from './lib/identity-provider-policy.service.js';
 // Apple Go-Live Amendment A1 (LOCKED) — proven account linking moved to auth-service with the sign-in link
 // tables (D-7(b) S4b part 2): libs/auth-storage SignInLinkRepository + apps/auth-service's account-link adapter.
 
@@ -262,16 +254,8 @@ export {
   type PersonalSignupStatus,
   type PersonalReviewItem,
 } from './lib/personal/personal-signup.repository.js';
-// D-7(b) (LOCKED) D-5 / S4b — the signup store's two non-org facts, as ports: sign-in links (auth-service;
-// org-service binds the signed facts route) and the Personal risk state (Sign's; the /internal/sign/personal-risk contract).
-export {
-  PERSONAL_SIGNUP_SIGN_IN_LINKS,
-  PERSONAL_SIGNUP_RISK_STATE,
-  personalSignupRiskStateFrom,
-  type PersonalSignupSignInLinks,
-  type PersonalSignupRiskState,
-  type PersonalSignupRiskSeed,
-} from './lib/personal/personal-signup.ports.js';
+// D-7(b) (LOCKED) D-5 / S4b — the signup store's two non-org fact ports (PERSONAL_SIGNUP_SIGN_IN_LINKS,
+// PERSONAL_SIGNUP_RISK_STATE) are @aramo/identity-contracts' (S6).
 // TEST SUPPORT ONLY — the in-process PERSONAL_SIGNUP_SIGN_IN_LINKS binding (interim; S7 replaces it).
 export { inProcessPersonalSignupSignInLinks, withInProcessPersonalSignupSignInLinks } from './lib/personal/in-process-signup-sign-in-links.testing.js';
 
@@ -288,19 +272,9 @@ export {
   type PrivacyRequestView,
   type PrivacyTransitionPatch,
 } from './lib/privacy/privacy-request.service.js';
-export { PrivacySubjectService, isRetiredEmailTombstone, retiredEmailTombstone, type PrivacySubjectContext } from './lib/privacy/privacy-subject.service.js';
-// Aramo-Sign-Mobile-Amendment-M-A8 §3.2 / §3.5 — dependency inspection + identity-owned retirement.
-export {
-  IDENTITY_DEPENDENCY_CODES,
-  IdentityDependencyInspector,
-  dependencyEvidence,
-  type IdentityDependencyCode,
-  type IdentityDependencyReport,
-  type IdentityDependencyInspectOptions,
-  type AtsDocumentLegalHoldReader,
-  assembleIdentityDependencyReport,
-  type IdentityDependencyParts,
-} from './lib/privacy/identity-dependency-inspector.service.js';
+export { PrivacySubjectService, type PrivacySubjectContext } from './lib/privacy/privacy-subject.service.js';
+// M-A8 §3.2 — the dependency rule (assembleIdentityDependencyReport, the codes, the retired-email tombstone)
+// is @aramo/identity-contracts' (D-7(b) S6); the in-process IdentityDependencyInspector is deleted.
 // D-7(b) D-8 + PO ruling H1 — org-service's side of the privacy-request contracts.
 export {
   OrgPrivacyService,
@@ -337,7 +311,6 @@ export {
 } from './lib/tenant-user/seat-limit.port.js';
 // Phase 3 (LOCKED) M-1 — the tenant WRITE-freeze (Inc-3 PR-3.7), moved from apps/ats-service so
 // every service that serves tenant writes (ats-service, org-service) applies the same rule.
-export { TenantWriteFreezeInterceptor, type TenantLifecycleReader } from './lib/tenant-write-freeze/tenant-write-freeze.interceptor.js';
 // D-7(b) (LOCKED) R-3 — the owner's answers to the read contracts (org-service serves them) and, TEST SUPPORT
 // ONLY, the in-process ORG_IDENTITY_DIRECTORY binding for specs that boot a non-org AppModule.
 export { OrgIdentityReadsService, isRosterCursor } from './lib/org-directory/org-identity-reads.service.js';

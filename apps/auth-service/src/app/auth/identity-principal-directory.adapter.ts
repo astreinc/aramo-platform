@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { normalizeIdp } from '@aramo/identity';
+import { normalizeIdp } from '@aramo/identity-contracts';
 import { consumerAllowedForTenantKind, requiredCapabilityForConsumer } from '@aramo/identity-contracts';
 import { ORG_SIGN_IN_DIRECTORY, type OrgSignInDirectory, type OrgSignInUserV1 } from '@aramo/org-connections';
 import {

@@ -2,15 +2,16 @@ import { Global, Logger, Module } from '@nestjs/common';
 import { AramoError, CommonModule } from '@aramo/common';
 import { AuthSignInLinksHttpClient } from '@aramo/auth-connections';
 import { EntitlementModule } from '@aramo/entitlement';
+import { IdentityCoreModule } from '@aramo/identity';
 import {
-  IdentityCoreModule,
   PERSONAL_SIGNUP_RISK_STATE,
   PERSONAL_SIGNUP_SIGN_IN_LINKS,
   personalSignupRiskStateFrom,
   type PersonalSignupRiskState,
   type PersonalSignupSignInLinks,
-} from '@aramo/identity';
-import { SIGNUP_SMS_SENDER, SignPersonalRiskHttpClient } from '@aramo/identity-contracts';
+  SIGNUP_SMS_SENDER,
+  SignPersonalRiskHttpClient,
+} from '@aramo/identity-contracts';
 import { MailerModule } from '@aramo/mailer';
 import { SubscriptionModule } from '@aramo/subscription';
 

@@ -1,7 +1,7 @@
 // Inc-3 PR-3.7 — shared test seed for the global TenantWriteFreezeInterceptor.
 //
 // documents-service copy (Aramo-Documents-Service-Directive-v1_0-LOCKED, Phase 4a): documents-service
-// registers the same TenantWriteFreezeInterceptor (libs/identity) as APP_INTERCEPTOR, so its
+// registers the same TenantWriteFreezeInterceptor (libs/identity-contracts) as APP_INTERCEPTOR, so its
 // integration specs need the same seed. Verbatim copy of apps/ats-service/src/tests/write-freeze-tenant.ts
 // (documents-service may not import ats-service test files — the DOCUMENTS⊥ATS wall, R-1); keep the copies identical.
 //

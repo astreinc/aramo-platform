@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { SignInLinkRepository } from '@aramo/auth-storage';
-import type { FederatedIdp } from '@aramo/identity';
+import type { FederatedIdp } from '@aramo/identity-contracts';
 
 // Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-2 / R-5 — auth-service's sign-in link data
 // (ExternalIdentity, ExternalIdentityIdp, PendingIdentityLink) is auth-service's own: org-service never reads

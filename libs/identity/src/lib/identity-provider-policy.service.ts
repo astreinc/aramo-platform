@@ -1,5 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 
+import { idpAllowedForTenantKind, normalizeIdp, type FederatedIdp } from '@aramo/identity-contracts';
+
 import { PrismaService } from './prisma/prisma.service.js';
 
 // AUTH-SIGNIN-1 (LOCKED) R1/R2 + Lead Architect HALT disposition 2026-10-20.
@@ -30,12 +32,6 @@ import { PrismaService } from './prisma/prisma.service.js';
 //     user's recorded links (a provider attached by proven linking, A1 L-1).
 //     BUSINESS enforced tenants keep strict pin equality.
 
-export const FEDERATED_IDPS = ['google', 'microsoft', 'apple'] as const;
-export type FederatedIdp = (typeof FEDERATED_IDPS)[number];
-// Apple Go-Live R-4 — the providers a PERSONAL tenant may use.
-export const PERSONAL_IDPS: readonly FederatedIdp[] = ['google', 'apple'];
-// Cognito provider names that alias an Aramo value (lowercased).
-const IDP_ALIASES: Readonly<Record<string, FederatedIdp>> = { signinwithapple: 'apple' };
 // Owner roles that may establish a cohort tenant's first pin. ROLES-1 PR-2 (§3.4;
 // Conforming Amendment 7): only the organization owner, tenant_owner.
 const PIN_OWNER_ROLE_KEYS = new Set(['tenant_owner']);
@@ -43,20 +39,6 @@ const PIN_OWNER_ROLE_KEYS = new Set(['tenant_owner']);
 export type IdpDecision =
   | { ok: true; pinned_now: boolean }
   | { ok: false; reason: 'idp_not_permitted_for_tenant' | 'idp_identity_conflict' };
-
-export function normalizeIdp(raw: string | null | undefined): FederatedIdp | 'ambiguous' | null {
-  if (raw === null || raw === undefined) return null;
-  const v = raw.trim().toLowerCase();
-  if (v === 'ambiguous') return 'ambiguous';
-  const aliased = IDP_ALIASES[v];
-  if (aliased !== undefined) return aliased;
-  return (FEDERATED_IDPS as readonly string[]).includes(v) ? (v as FederatedIdp) : null;
-}
-
-/** Apple Go-Live R-4 — may a tenant of this kind use this provider at all? */
-export function idpAllowedForTenantKind(kind: string | null | undefined, idp: FederatedIdp): boolean {
-  return kind === 'PERSONAL' ? PERSONAL_IDPS.includes(idp) : true;
-}
 
 @Injectable()
 export class IdentityProviderPolicyService {

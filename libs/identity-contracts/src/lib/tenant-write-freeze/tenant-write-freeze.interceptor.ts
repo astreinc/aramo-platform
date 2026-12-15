@@ -11,9 +11,10 @@ import type { Request } from 'express';
 import type { Observable } from 'rxjs';
 import { AramoError } from '@aramo/common';
 import type { AuthContextType } from '@aramo/auth';
-import { MINT_DENYING_STATUSES, isTenantStatus, ALLOW_WHEN_SUSPENDED_KEY } from '@aramo/identity-contracts';
 
-import { TenantRepository } from '../tenant.repository.js';
+import { MINT_DENYING_STATUSES, isTenantStatus } from '../util/tenant-lifecycle.js';
+
+import { ALLOW_WHEN_SUSPENDED_KEY } from './allow-when-suspended.decorator.js';
 
 
 // Inc-3 PR-3.7 (Ruling R12 + Recon Surface 4) — the tenant WRITE-freeze.
@@ -33,9 +34,12 @@ import { TenantRepository } from '../tenant.repository.js';
 // accepted per R12, no cache invented here).
 const READ_METHODS: ReadonlySet<string> = new Set(['GET', 'HEAD', 'OPTIONS']);
 
-// Documents Amendment A3 (LOCKED) A3-9 / D-8 — the lifecycle read is an interface: ats-service binds
-// TenantRepository (its own in-process read, unchanged); documents-service, which reads no identity
-// table for this, binds org-service's tenant-status contract (OrgTenantStatusHttpClient, fail closed).
+// Documents Amendment A3 (LOCKED) A3-9 / D-8 — the lifecycle read is an interface. D-7(b) (LOCKED) R-7 / S6:
+// the interceptor lives in @aramo/identity-contracts (database-free) and injects the reader by the
+// TENANT_LIFECYCLE_READER token: org-service binds its own TenantRepository (the owner's read); ats-service and
+// documents-service construct it over org-service's tenant-status contract (OrgTenantStatusHttpClient, fail closed).
+export const TENANT_LIFECYCLE_READER = 'TENANT_LIFECYCLE_READER';
+
 export interface TenantLifecycleReader {
   findLifecycleById(
     tenant_id: string,
@@ -48,7 +52,7 @@ export class TenantWriteFreezeInterceptor implements NestInterceptor {
   private readonly logger = new Logger(TenantWriteFreezeInterceptor.name);
 
   constructor(
-    @Inject(TenantRepository) private readonly tenantRepo: TenantLifecycleReader,
+    @Inject(TENANT_LIFECYCLE_READER) private readonly tenantRepo: TenantLifecycleReader,
     private readonly reflector: Reflector,
   ) {}
 

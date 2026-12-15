@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AuthContextType } from '@aramo/auth';
-import type { IdentityDependencyReport, PrivacyRequestRecord } from '@aramo/identity';
+import type { PrivacyRequestRecord } from '@aramo/identity';
+import { type IdentityDependencyReport } from '@aramo/identity-contracts';
 import { orgPrivacyFrom } from '@aramo/org-connections';
 import type { SignPrivacyRepository } from '@aramo/sign';
 

@@ -5,7 +5,7 @@ import {
   PERSONAL_IDPS,
   idpAllowedForTenantKind,
   normalizeIdp,
-} from '../lib/identity-provider-policy.service.js';
+} from '../lib/sign-in/federated-idp.js';
 
 // Apple Go-Live (LOCKED) R-1 / R-4 and Amendment A1 (LOCKED) L-4 — pure units.
 
