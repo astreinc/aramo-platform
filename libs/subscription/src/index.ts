@@ -2,6 +2,7 @@ export { SubscriptionModule } from './lib/subscription.module.js';
 // D-7(b) (LOCKED) R-6 + R-7 — the organization facts the commercial services read through the hosting app's binding.
 export {
   COMMERCIAL_ORG_DIRECTORY,
+  CommercialOrgDirectoryMethodUnavailableError,
   CommercialOrgDirectoryUnboundError,
   commercialTenant,
   commercialTenantNames,

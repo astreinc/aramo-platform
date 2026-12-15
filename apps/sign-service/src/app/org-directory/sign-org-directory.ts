@@ -1,6 +1,7 @@
 import { Global, Logger, Module } from '@nestjs/common';
 import { AUTH_SIGN_IN_LINKS, AuthSignInLinksHttpClient, type AuthSignInLinks } from '@aramo/auth-connections';
 import { AramoError, ERROR_CODES } from '@aramo/common';
+import { COMMERCIAL_ORG_DIRECTORY, CommercialOrgDirectoryMethodUnavailableError, type CommercialOrgDirectory } from '@aramo/subscription';
 import type { TenantDto } from '@aramo/identity-contracts';
 import {
   ORG_IDENTITY_COMMANDS,
@@ -44,6 +45,33 @@ const KNOWN_CODES: ReadonlySet<string> = new Set<string>(ERROR_CODES);
 export function signOrgCommandRefused(refusal: OrgCommandRefusal, requestId: string): AramoError {
   if (!KNOWN_CODES.has(refusal.code)) return signOrgDirectoryUnavailable('org_refusal_unknown_code', requestId);
   return new AramoError(refusal.code as SignErrorCode, refusal.message, refusal.status, { requestId, details: refusal.details });
+}
+
+/**
+ * D-7(b) R-6 — libs/subscription's commercial organization directory as sign-service serves it. The one
+ * reachable read is the tenant kind of a governed conversion completed by a provider confirmation (the Stripe
+ * webhook / store confirmation → SubscriptionLifecycleService → CommercialConversionLedger.completeConfirmedInTx
+ * → pinnedGovernedVersion): served by org-service's tenants/by-id read (signed as `sign`, never cached; an
+ * outage throws and the confirmation's transaction rolls back, so the provider retries). The user names and the
+ * operator roster belong to the CCP console (platform-admin / org-service) and are refused here (fail closed).
+ */
+export function signCommercialOrgDirectory(org: Pick<OrgIdentityDirectory, 'tenant'>): CommercialOrgDirectory {
+  return {
+    tenants: async (ids) => {
+      const out = new Map<string, { tenant_id: string; name: string; slug: string | null; kind: string; status: string }>();
+      for (const tenant_id of new Set(ids)) {
+        const t = await org.tenant({ tenant_id });
+        if (t !== null) out.set(t.tenant_id, { tenant_id: t.tenant_id, name: t.name, slug: t.slug, kind: t.kind, status: t.status });
+      }
+      return out;
+    },
+    users: async () => {
+      throw new CommercialOrgDirectoryMethodUnavailableError('sign-service', 'users');
+    },
+    operators: async () => {
+      throw new CommercialOrgDirectoryMethodUnavailableError('sign-service', 'operators');
+    },
+  };
 }
 
 @Global()
@@ -100,8 +128,14 @@ export function signOrgCommandRefused(refusal: OrgCommandRefusal, requestId: str
       useFactory: (): OrgVerifiedEmailDirectory =>
         new OrgVerifiedEmailHttpClient({ onFailure: (reason) => new Logger('OrgVerifiedEmail').warn(`verified-email lookup failed (fail closed): ${reason}`) }),
     },
+    {
+      // D-7(b) R-6 — the commercial services of SubscriptionModule.forRoot read the tenant kind through org-service.
+      provide: COMMERCIAL_ORG_DIRECTORY,
+      useFactory: (org: OrgIdentityDirectory): CommercialOrgDirectory => signCommercialOrgDirectory(org),
+      inject: [ORG_IDENTITY_DIRECTORY],
+    },
   ],
-  exports: [ORG_IDENTITY_DIRECTORY, ORG_IDENTITY_COMMANDS, AUTH_SIGN_IN_LINKS, ORG_PRIVACY_REQUESTS, ORG_VERIFIED_EMAIL_DIRECTORY],
+  exports: [ORG_IDENTITY_DIRECTORY, ORG_IDENTITY_COMMANDS, AUTH_SIGN_IN_LINKS, ORG_PRIVACY_REQUESTS, ORG_VERIFIED_EMAIL_DIRECTORY, COMMERCIAL_ORG_DIRECTORY],
 })
 export class SignOrgDirectoryModule {}
 

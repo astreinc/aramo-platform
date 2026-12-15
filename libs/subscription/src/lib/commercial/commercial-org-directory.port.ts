@@ -53,6 +53,17 @@ export class CommercialOrgDirectoryUnboundError extends Error {
   }
 }
 
+/**
+ * A binding that serves only the reads its hosting service's reachable paths need (sign-service: `tenants`)
+ * refuses the others with this error (fail closed; never an in-process identity read).
+ */
+export class CommercialOrgDirectoryMethodUnavailableError extends Error {
+  constructor(service: string, method: keyof CommercialOrgDirectory) {
+    super(`the commercial organization directory does not serve ${String(method)}() in ${service}`);
+    this.name = 'CommercialOrgDirectoryMethodUnavailableError';
+  }
+}
+
 /** The bound directory, or a fail-closed refusal (never an in-process identity read). */
 export function requireCommercialOrg(dir: CommercialOrgDirectory | undefined): CommercialOrgDirectory {
   if (dir === undefined) throw new CommercialOrgDirectoryUnboundError();
