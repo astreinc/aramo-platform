@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import type { AddressInfo } from 'node:net';
 
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
-import { ARAMO_POSTGRES_TEST_IMAGE, resolveEntitlementMigrations, resolveIdentityMigrations } from '@aramo/common';
+import { ARAMO_POSTGRES_TEST_IMAGE, resolveEntitlementMigrations } from '@aramo/common';
 import { signEsignServiceRequest, signTemplateBodyDigest } from '@aramo/documents-contracts';
 import { ObjectStorageService } from '@aramo/object-storage';
 import { Test, type TestingModule } from '@nestjs/testing';
@@ -15,9 +15,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { AppModule } from '../app/app.module.js';
 
-import { withInProcessOrgBranding } from './helpers/in-process-org-branding.js';
 import { grantTemplateProductEntitlements } from './helpers/template-product-entitlements.js';
-import { ensureWriteFreezeTenant } from './write-freeze-tenant.js';
+import { documentsMigrationTenantGate, newDocumentsOrgFake, withDocumentsOrgContractFake } from './support/org-contract-fake.js';
 
 // Aramo-TEMPLATE-PRODUCT-1 Implementation Directive v1.0 (LOCKED) §8.3 / §8.5 — the signed
 // Documents endpoints of the Sign template Studio and "Use as it is", through a booted AppModule
@@ -32,8 +31,8 @@ import { ensureWriteFreezeTenant } from './write-freeze-tenant.js';
 //   - the Studio is PERSONAL-only (BUSINESS 403 organization_templates_in_org_home) and drives
 //     the existing tenant template code end to end: adopt → edit → preview → "Use this version";
 //     a draft can be discarded; Documents owns every row (no Sign table is touched).
-// Authority comes from the person's live role grants (identity Role / RoleScope rows seeded
-// here). Object storage is overridden in memory. Skipped unless ARAMO_RUN_INTEGRATION=1.
+// Authority comes from the person's live role grants, read through org-service's memberships
+// contract (D-7(b) S7: roles and people seeded on the org-service contract fake). Object storage is overridden in memory. Skipped unless ARAMO_RUN_INTEGRATION=1.
 const ROOT = resolve(__dirname, '../../../..');
 const ENTITLEMENT_MIGRATIONS = resolveEntitlementMigrations(ROOT);
 function documentsMigrations(): string[] {
@@ -67,6 +66,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('TEMPLATE-PRODUCT-
   let port = 0;
   let savedEnv: Partial<Record<string, string | undefined>> = {};
   let defaultId = '';
+  const org = newDocumentsOrgFake();
 
   const url = (p: string): string => `http://127.0.0.1:${port}${p}`;
   const code = (b: Record<string, unknown>): unknown => (b['error'] as { code?: unknown } | undefined)?.code;
@@ -86,25 +86,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('TEMPLATE-PRODUCT-
   const tenantTemplates = async (tenant: string) =>
     (await db.query(`SELECT id::text, status, owner_scope, adopted_from_template_id::text, current_version_id::text FROM documents."DocumentTemplate" WHERE tenant_id = $1 ORDER BY created_at`, [tenant])).rows;
 
-  async function person(tenant: string, user: string, email: string, roleKey: string): Promise<void> {
-    await db.query(`INSERT INTO identity."User" (id, email, display_name, tenant_id, updated_at) VALUES ($1, $2, $3, $4, now()) ON CONFLICT (id) DO NOTHING`, [user, email, email.split('@')[0], tenant]);
-    const membership = randomUUID();
-    await db.query(`INSERT INTO identity."UserTenantMembership" (id, user_id, tenant_id, is_active, updated_at) VALUES ($1, $2, $3, true, now())`, [membership, user, tenant]);
-    const role = await db.query(`SELECT id::text FROM identity."Role" WHERE key = $1`, [roleKey]);
-    await db.query(`INSERT INTO identity."UserTenantMembershipRole" (id, membership_id, role_id) VALUES ($1, $2, $3)`, [randomUUID(), membership, role.rows[0].id]);
-  }
-
-  async function role(key: string, scopes: string[]): Promise<void> {
-    await db.query(`INSERT INTO identity."Role" (id, key, description, is_active, updated_at) VALUES ($1, $2, 'TP-7 spec role', true, now()) ON CONFLICT (key) DO NOTHING`, [randomUUID(), key]);
-    for (const s of scopes) {
-      await db.query(`INSERT INTO identity."Scope" (id, key, description) VALUES ($1, $2, 'TP-7 spec scope') ON CONFLICT (key) DO NOTHING`, [randomUUID(), s]);
-      await db.query(
-        `INSERT INTO identity."RoleScope" (id, role_id, scope_id)
-         SELECT $1, r.id, s.id FROM identity."Role" r, identity."Scope" s WHERE r.key = $2 AND s.key = $3
-         ON CONFLICT (role_id, scope_id) DO NOTHING`,
-        [randomUUID(), key, s],
-      );
-    }
+  function person(tenant: string, user: string, email: string, roleKey: string): void {
+    org.seedMember({ tenant_id: tenant, user_id: user, email, display_name: email.split('@')[0], role_keys: [roleKey] });
   }
 
   beforeAll(async () => {
@@ -112,23 +95,25 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('TEMPLATE-PRODUCT-
     const dburl = container.getConnectionUri();
     db = new Client({ connectionString: dburl });
     await db.connect();
-    for (const p of resolveIdentityMigrations(ROOT)) await db.query(readFileSync(p, 'utf8'));
+    // D-7(b) S7 — the documents migrations' Tenant gate (no rows) so the T-3 conversion creates the Aramo RTR default.
+    await db.query(readFileSync(documentsMigrationTenantGate(ROOT), 'utf8'));
     for (const p of ENTITLEMENT_MIGRATIONS) await db.query(readFileSync(p, 'utf8'));
     for (const p of documentsMigrations()) await db.query(readFileSync(p, 'utf8'));
-    for (const t of [PERSONAL_A, PERSONAL_S, BUSINESS_B]) await ensureWriteFreezeTenant((s) => db.query(s), t);
     // TEMPLATE-PRODUCT-1 §6.3 (TP-5) — the Studio drives the same library / adopt code as Org
     // Home, which offers only defaults whose products ∩ E ≠ ∅. A Sign account holds `sign` (a
     // sign session requires it), so each tenant here is entitled to `sign` only.
     for (const t of [PERSONAL_A, PERSONAL_S, BUSINESS_B]) await grantTemplateProductEntitlements((q, params) => db.query(q, params), t, ['sign']);
-    await db.query(`UPDATE identity."Tenant" SET kind = 'PERSONAL' WHERE id IN ($1, $2)`, [PERSONAL_A, PERSONAL_S]);
-    await db.query(`UPDATE identity."Tenant" SET kind = 'BUSINESS', display_name = 'Beta Org' WHERE id = $1`, [BUSINESS_B]);
+    for (const t of [PERSONAL_A, PERSONAL_S]) org.seedTenant({ tenant_id: t, kind: 'PERSONAL' });
+    org.seedTenant({ tenant_id: BUSINESS_B, kind: 'BUSINESS', display_name: 'Beta Org' });
 
-    await role('tp7_spec_owner', ['document_template:read', 'document_template:author', 'document_template:manage']);
-    await role('tp7_spec_author', ['document_template:read', 'document_template:author']);
-    await person(PERSONAL_A, OWNER_A, 'pat.a@example.test', 'tp7_spec_owner');
-    await person(PERSONAL_S, OWNER_S, 'pat.s@example.test', 'tp7_spec_owner');
-    await person(BUSINESS_B, ADMIN_B, 'admin.b@example.test', 'tp7_spec_owner');
-    await person(BUSINESS_B, AUTHOR_B, 'author.b@example.test', 'tp7_spec_author');
+    org.defineRoles({
+      tp7_spec_owner: ['document_template:read', 'document_template:author', 'document_template:manage'],
+      tp7_spec_author: ['document_template:read', 'document_template:author'],
+    });
+    person(PERSONAL_A, OWNER_A, 'pat.a@example.test', 'tp7_spec_owner');
+    person(PERSONAL_S, OWNER_S, 'pat.s@example.test', 'tp7_spec_owner');
+    person(BUSINESS_B, ADMIN_B, 'admin.b@example.test', 'tp7_spec_owner');
+    person(BUSINESS_B, AUTHOR_B, 'author.b@example.test', 'tp7_spec_author');
 
     // The Aramo Right to Represent default (created by the T-3 migration), tagged for Sign.
     const def = await db.query(`SELECT id::text FROM documents."DocumentTemplate" WHERE owner_scope = 'PLATFORM' AND document_type_id = $1`, [RTR]);
@@ -150,7 +135,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('TEMPLATE-PRODUCT-
       },
       getObjectBytes: async (i: { storage_key: string }) => objects.get(i.storage_key) ?? Buffer.alloc(0),
     };
-    module = await withInProcessOrgBranding(Test.createTestingModule({ imports: [AppModule] })).overrideProvider(ObjectStorageService).useValue(storage).compile();
+    module = await withDocumentsOrgContractFake(Test.createTestingModule({ imports: [AppModule] }), org).overrideProvider(ObjectStorageService).useValue(storage).compile();
     app = module.createNestApplication({ bodyParser: false });
     (app.getHttpAdapter().getInstance() as ReturnType<typeof express>).use(express.json());
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
@@ -207,9 +192,11 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('TEMPLATE-PRODUCT-
     expect(rows).toEqual([{ id: template.id, status: 'ACTIVE', owner_scope: 'TENANT', adopted_from_template_id: defaultId, current_version_id: template.current_version_id }]);
     const sel = await db.query(`SELECT template_id::text FROM documents."TenantTemplateSelection" WHERE tenant_id = $1 AND document_type_id = $2 AND client_id IS NULL`, [PERSONAL_A, RTR]);
     expect(sel.rows).toEqual([{ template_id: template.id }]);
-    const audit = await db.query(`SELECT event_type, actor_id::text FROM identity."IdentityAuditEvent" WHERE tenant_id = $1 ORDER BY created_at`, [PERSONAL_A]);
-    expect(audit.rows.map((r: { event_type: string }) => r.event_type).sort()).toEqual(['identity.document_template.adopted', 'identity.document_template.version_activated']);
-    expect(new Set(audit.rows.map((r: { actor_id: string }) => r.actor_id))).toEqual(new Set([OWNER_A]));
+    // The organization audit events documents-service sent to org-service (caller documents).
+    const audit = org.auditEvents.filter((e) => e.tenant_id === PERSONAL_A);
+    expect(audit.map((e) => e.event_type).sort()).toEqual(['identity.document_template.adopted', 'identity.document_template.version_activated']);
+    expect(new Set(audit.map((e) => e.actor_id))).toEqual(new Set([OWNER_A]));
+    expect(new Set(audit.map((e) => e.caller))).toEqual(new Set(['documents']));
 
     const listed = await call('GET', LIB, { tenant_id: PERSONAL_A });
     expect(listed.body['items']).toEqual([expect.objectContaining({ template_id: defaultId, adopted_template_id: template.id })]);

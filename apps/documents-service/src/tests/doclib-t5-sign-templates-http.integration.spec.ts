@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import type { AddressInfo } from 'node:net';
 
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
-import { ARAMO_POSTGRES_TEST_IMAGE, resolveIdentityMigrations, resolveEntitlementMigrations } from '@aramo/common';
+import { ARAMO_POSTGRES_TEST_IMAGE, resolveEntitlementMigrations } from '@aramo/common';
 import { DOCUMENTS_APPROVED_TEMPLATE_PATH, documentsS2sBodyDigest, signEsignServiceRequest } from '@aramo/documents-contracts';
 import { ORG_BRANDING_READER, type OrgBrandingReader } from '@aramo/template-fill';
 import { ObjectStorageService } from '@aramo/object-storage';
@@ -16,9 +16,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { AppModule } from '../app/app.module.js';
 
-import { withInProcessOrgBranding } from './helpers/in-process-org-branding.js';
 import { signFillOverContract } from './helpers/sign-fill-over-contract.js';
-import { ensureWriteFreezeTenant } from './write-freeze-tenant.js';
+import { documentsMigrationTenantGate, newDocumentsOrgFake, withDocumentsOrgContractFake } from './support/org-contract-fake.js';
 import { grantLegacyPlatformSelection } from './helpers/legacy-template-selection.js';
 
 // DOC-TEMPLATE-LIB-1 T-5 — Implementation Directive v1.0 (LOCKED) §7.1 (ADR-0034 D6, D8,
@@ -87,6 +86,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('DOC-TEMPLATE-LIB-
   let rolesCVersion = '';
   let draftC = '';
   const objects = new Map<string, Buffer>();
+  const org = newDocumentsOrgFake();
 
   const url = (p: string): string => `http://127.0.0.1:${port}${p}`;
   const errorCode = (b: Record<string, unknown>): unknown => (b['error'] as { code?: unknown } | undefined)?.code;
@@ -118,11 +118,12 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('DOC-TEMPLATE-LIB-
     const dburl = container.getConnectionUri();
     db = new Client({ connectionString: dburl });
     await db.connect();
-    for (const p of resolveIdentityMigrations(ROOT)) await db.query(readFileSync(p, 'utf8'));
+    // D-7(b) S7 — the documents migrations' Tenant gate (no rows) so the T-3 conversion creates the Aramo RTR default.
+    await db.query(readFileSync(documentsMigrationTenantGate(ROOT), 'utf8'));
     for (const entitlementMigration of ENTITLEMENT_MIGRATIONS) await db.query(readFileSync(entitlementMigration, 'utf8'));
     for (const p of documentsMigrations()) await db.query(readFileSync(p, 'utf8'));
-    for (const t of [TENANT_A, TENANT_B, TENANT_C]) await ensureWriteFreezeTenant((s) => db.query(s), t);
-    await db.query(`UPDATE identity."Tenant" SET display_name = 'Acme Branded Staffing', legal_name = 'Acme Staffing LLC', city = 'Springfield' WHERE id = $1`, [TENANT_A]);
+    for (const t of [TENANT_A, TENANT_B, TENANT_C]) org.seedTenant({ tenant_id: t });
+    org.seedTenant({ tenant_id: TENANT_A, display_name: 'Acme Branded Staffing', legal_name: 'Acme Staffing LLC', profile: { city: 'Springfield' } });
 
     const def = await db.query(`SELECT id::text FROM documents."DocumentTemplate" WHERE owner_scope = 'PLATFORM' AND document_type_id = $1`, [RTR]);
     expect(def.rows).toHaveLength(1);
@@ -216,7 +217,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('DOC-TEMPLATE-LIB-
       },
       getObjectBytes: async (i: { storage_key: string }) => objects.get(i.storage_key) ?? Buffer.alloc(0),
     };
-    module = await withInProcessOrgBranding(Test.createTestingModule({ imports: [AppModule] })).overrideProvider(ObjectStorageService).useValue(storage).compile();
+    module = await withDocumentsOrgContractFake(Test.createTestingModule({ imports: [AppModule] }), org).overrideProvider(ObjectStorageService).useValue(storage).compile();
     app = module.createNestApplication({ bodyParser: false });
     (app.getHttpAdapter().getInstance() as ReturnType<typeof express>).use(express.json());
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));

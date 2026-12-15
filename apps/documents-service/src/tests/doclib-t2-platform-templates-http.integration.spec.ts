@@ -14,9 +14,8 @@ import { EFFECTIVE_AUTHORIZATION_RESOLVER, PLATFORM_TENANT_SENTINEL_ID } from '@
 
 import { AppModule } from '../app/app.module.js';
 
-import { withInProcessOrgBranding } from './helpers/in-process-org-branding.js';
+import { newDocumentsOrgFake, withDocumentsOrgContractFake } from './support/org-contract-fake.js';
 import { ConfigurableTestResolver } from './support/test-auth-harness.js';
-import { ensureWriteFreezeTenant } from './write-freeze-tenant.js';
 
 // HF-AUTH-1 — compact tokens carry no scopes; the guard resolves via this resolver.
 const __authzTestResolver = new ConfigurableTestResolver();
@@ -32,7 +31,6 @@ const AUDIENCE = 'aramo-doclib-t2-http-spec';
 const ALG = 'RS256';
 // CCP-A7 — the full entitlement set (the shared helper; the repository reads A7 columns).
 const ENTITLEMENT_MIGRATIONS = resolveEntitlementMigrations(ROOT);
-const IDENTITY_INIT = resolve(ROOT, 'libs/identity/prisma/migrations/20260512000000_init_identity_model/migration.sql');
 function documentsMigrations(): string[] {
   const dir = resolve(ROOT, 'libs/documents/prisma/migrations');
   return readdirSync(dir).filter((n) => /^\d/.test(n)).sort().map((n) => resolve(dir, n, 'migration.sql'));
@@ -57,6 +55,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
     let readOnlyJwt = '';
     let otherPlatformJwt = '';
     let tenantJwt = '';
+    const org = newDocumentsOrgFake();
 
     async function signJwt(key: unknown, args: { sub: string; consumer: string; tenant: string; scopes: string[] }): Promise<string> {
       return new SignJWT({
@@ -81,12 +80,10 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       await db.connect();
       for (const entitlementMigration of ENTITLEMENT_MIGRATIONS) await db.query(readFileSync(entitlementMigration, 'utf8'));
       for (const p of documentsMigrations()) await db.query(readFileSync(p, 'utf8'));
-      // TEMPLATE-SYNC-1 S-13 — publish writes its audit event to the identity audit ledger. The
-      // identity init runs AFTER the documents migrations (as doclib-t6-withdrawal-http), so the
-      // T-3 RTR conversion stays a no-op and no seeded RTR default is live.
-      await db.query(readFileSync(IDENTITY_INIT, 'utf8'));
-      await ensureWriteFreezeTenant((s) => db.query(s), TENANT);
-      await ensureWriteFreezeTenant((s) => db.query(s), PLATFORM_TENANT_SENTINEL_ID);
+      // D-7(b) S7 — no identity schema: the T-3 RTR conversion stays a no-op (no seeded RTR default
+      // is live) and the write freeze reads the tenants from the org-service contract fake.
+      org.seedTenant({ tenant_id: TENANT });
+      org.seedTenant({ tenant_id: PLATFORM_TENANT_SENTINEL_ID });
       await db.query(`INSERT INTO entitlement."TenantEntitlement" (tenant_id, capability, granted_source) VALUES ($1::uuid,'core', 'PROVISIONING') ON CONFLICT DO NOTHING`, [TENANT]);
 
       const kp = await generateKeyPair(ALG);
@@ -98,7 +95,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       otherPlatformJwt = await signJwt(kp.privateKey, { sub: '00000000-0000-7000-8000-00000000d2a3', consumer: 'platform', tenant: PLATFORM_TENANT_SENTINEL_ID, scopes: ['platform:tenant:read', 'platform:skill:manage'] });
       tenantJwt = await signJwt(kp.privateKey, { sub: TENANT_ADMIN, consumer: 'recruiter', tenant: TENANT, scopes: ['document_template:read', 'document_template:manage', READ, MANAGE] });
 
-      module = await withInProcessOrgBranding(Test.createTestingModule({ imports: [AppModule] }))
+      module = await withDocumentsOrgContractFake(Test.createTestingModule({ imports: [AppModule] }), org)
         .overrideProvider(EFFECTIVE_AUTHORIZATION_RESOLVER)
         .useValue(__authzTestResolver).compile();
       app = module.createNestApplication();

@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import type { AddressInfo } from 'node:net';
 
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
-import { ARAMO_POSTGRES_TEST_IMAGE, resolveIdentityMigrations, resolveEntitlementMigrations } from '@aramo/common';
+import { ARAMO_POSTGRES_TEST_IMAGE, resolveEntitlementMigrations } from '@aramo/common';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { ValidationPipe, type INestApplication } from '@nestjs/common';
 import cookieParser from 'cookie-parser';
@@ -14,9 +14,8 @@ import { EFFECTIVE_AUTHORIZATION_RESOLVER } from '@aramo/auth';
 
 import { AppModule } from '../app/app.module.js';
 
-import { withInProcessOrgBranding } from './helpers/in-process-org-branding.js';
+import { documentsMigrationTenantGate, newDocumentsOrgFake, withDocumentsOrgContractFake } from './support/org-contract-fake.js';
 import { ConfigurableTestResolver } from './support/test-auth-harness.js';
-import { ensureWriteFreezeTenant } from './write-freeze-tenant.js';
 import { grantTemplateProductEntitlements } from './helpers/template-product-entitlements.js';
 
 const __authzTestResolver = new ConfigurableTestResolver();
@@ -77,6 +76,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
     let defaultVersionId = '';
     let ownId = '';
     let ownVersionId = '';
+    const org = newDocumentsOrgFake();
 
     async function signJwt(key: unknown, args: { sub: string; tenant: string; scopes: string[] }): Promise<string> {
       return new SignJWT({
@@ -107,21 +107,18 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       const dburl = container.getConnectionUri();
       db = new Client({ connectionString: dburl });
       await db.connect();
-      // The identity schema first (the branding read selects the profile columns); no
-      // platform sentinel row, so the T-3 conversion creates the Aramo RTR default.
-      for (const p of resolveIdentityMigrations(ROOT)) await db.query(readFileSync(p, 'utf8'));
+      // D-7(b) S7 — the documents migrations' Tenant gate first (no rows, no platform sentinel), so
+      // the T-3 conversion creates the Aramo RTR default; branding comes from the org-service fake.
+      await db.query(readFileSync(documentsMigrationTenantGate(ROOT), 'utf8'));
       for (const entitlementMigration of ENTITLEMENT_MIGRATIONS) await db.query(readFileSync(entitlementMigration, 'utf8'));
       for (const p of documentsMigrations()) await db.query(readFileSync(p, 'utf8'));
       for (const t of [TENANT_A, TENANT_B]) {
-        await ensureWriteFreezeTenant((s) => db.query(s), t);
+        org.seedTenant({ tenant_id: t });
         await db.query(`INSERT INTO entitlement."TenantEntitlement" (tenant_id, capability, granted_source) VALUES ($1::uuid,'core', 'PROVISIONING') ON CONFLICT DO NOTHING`, [t]);
         // TEMPLATE-PRODUCT-1 §6.3 — the defaults are offered only for entitled products.
         await grantTemplateProductEntitlements((q, params) => db.query(q, params), t);
       }
-      await db.query(
-        `UPDATE identity."Tenant" SET display_name = 'Acme Branded Staffing', city = 'Springfield' WHERE id = $1`,
-        [TENANT_A],
-      );
+      org.seedTenant({ tenant_id: TENANT_A, display_name: 'Acme Branded Staffing', profile: { city: 'Springfield' } });
       const def = await db.query(
         `SELECT id::text, current_version_id::text FROM "documents"."DocumentTemplate" WHERE owner_scope = 'PLATFORM' AND document_type_id = $1`,
         [RTR],
@@ -139,7 +136,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       readerA = await signJwt(kp.privateKey, { sub: READER_A, tenant: TENANT_A, scopes: ['auth:session:read', 'document_template:read'] });
       adminB = await signJwt(kp.privateKey, { sub: ADMIN_B, tenant: TENANT_B, scopes: ['auth:session:read', 'document_template:read', 'document_template:author', 'document_template:manage'] });
 
-      module = await withInProcessOrgBranding(Test.createTestingModule({ imports: [AppModule] }))
+      module = await withDocumentsOrgContractFake(Test.createTestingModule({ imports: [AppModule] }), org)
         .overrideProvider(EFFECTIVE_AUTHORIZATION_RESOLVER)
         .useValue(__authzTestResolver).compile();
       app = module.createNestApplication();
