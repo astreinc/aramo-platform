@@ -3,6 +3,7 @@ import { EFFECTIVE_AUTHORIZATION_RESOLVER, type EffectiveAuthorizationResolver }
 import { AramoError } from '@aramo/common';
 import { ESIGN_SCOPE } from '@aramo/identity-contracts';
 import {
+  ORG_ROLES_REPLACE_ANY_KEY,
   ORG_ROLES_REPLACE_CALLER_POLICY_V1,
   type OrgIdentityCommandHandler,
   type OrgRolesReplaceRequestV1,
@@ -27,6 +28,7 @@ import { IdentityRepository } from '../identity.repository.js';
 import { IdentityService } from '../identity.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { SignCustomRoleService, type SignCustomRoleActor, type SignCustomRoleView } from '../sign-custom-role/sign-custom-role.service.js';
+import { holdsSignSendAccess, seatGuardOf, type SeatLimitPort } from '../tenant-user/seat-limit.port.js';
 
 // Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-4 — the owner's command handler.
 // org-service's /internal/org/ command controllers call exactly this (signed aramo-org-s2s-v2, caller
@@ -82,13 +84,18 @@ export class OrgIdentityCommandsService implements OrgIdentityCommandHandler {
 
   // ── roles/replace ──
 
-  async replaceRoles(caller: OrgS2sProductCaller, req: OrgRolesReplaceRequestV1): Promise<OrgRolesReplaceResultV1> {
+  /**
+   * `seatLimit` — the Sign seat limit org-service binds (the route passes it): applied only when the caller's
+   * policy carries `seat_guard` and the change newly gives Sign send access (D-7(b) S3b, the operator invite).
+   */
+  async replaceRoles(caller: OrgS2sProductCaller, req: OrgRolesReplaceRequestV1, seatLimit?: SeatLimitPort): Promise<OrgRolesReplaceResultV1> {
     const requestId = req.request_id;
     const policy = ORG_ROLES_REPLACE_CALLER_POLICY_V1[caller];
     if (policy === undefined) throw notAllowed(requestId, 'role_change_not_allowed');
     const membership = await this.identity.findMembership({ user_id: req.user_id, tenant_id: req.tenant_id });
     const user = await this.prisma.user.findUnique({ where: { id: req.user_id }, select: { tenant_id: true, is_active: true } });
-    if (membership === null || !membership.is_active || user === null || !user.is_active || user.tenant_id !== req.tenant_id) {
+    const activeRequired = policy.allows_inactive_member !== true;
+    if (membership === null || (activeRequired && !membership.is_active) || user === null || (activeRequired && !user.is_active) || user.tenant_id !== req.tenant_id) {
       throw new AramoError('NOT_FOUND', 'The user has no active membership in this tenant', 404, { requestId, details: { reason: 'membership_not_found' } });
     }
     const before = sorted(await this.identity.findRoleKeysForMembership(membership.id));
@@ -97,13 +104,17 @@ export class OrgIdentityCommandsService implements OrgIdentityCommandHandler {
     const removed = before.filter((k) => !after.includes(k));
     const base = { tenant_id: req.tenant_id, user_id: req.user_id, membership_id: membership.id, before_role_keys: before, role_keys: before };
     if (added.length === 0 && removed.length === 0) return { ...base, changed: false };
-    const outside = [...added.filter((k) => !policy.may_add.includes(k)), ...removed.filter((k) => !policy.may_remove.includes(k))];
+    const allows = (list: readonly string[], k: string): boolean => list.includes(ORG_ROLES_REPLACE_ANY_KEY) || list.includes(k);
+    const outside = [...added.filter((k) => !allows(policy.may_add, k)), ...removed.filter((k) => !allows(policy.may_remove, k))];
     if (outside.length > 0) throw notAllowed(requestId, 'role_change_not_allowed', { role_keys: outside });
     if (policy.requires_any_held.length > 0 && !before.some((k) => policy.requires_any_held.includes(k))) {
       throw notAllowed(requestId, 'role_change_precondition_failed');
     }
     const role_ids = await this.identityService.resolveRoleIdsByKeys(after);
+    const takesSeat = policy.seat_guard === true && holdsSignSendAccess(after) && !holdsSignSendAccess(before);
+    const seat_guard = takesSeat ? seatGuardOf(seatLimit, req.tenant_id) : undefined;
     await this.identityService.replaceMembershipRoles({
+      ...(seat_guard === undefined ? {} : { seat_guard }),
       membership_id: membership.id,
       tenant_id: req.tenant_id,
       role_keys: after,

@@ -24,6 +24,7 @@ import { CommercialPolicyGovernanceService } from '../lib/commercial/commercial-
 import { CommercialPolicyRepository } from '../lib/commercial/commercial-policy.repository.js';
 import { commercialPolicyChecksum } from '../lib/commercial/commercial-policy.js';
 import { PrismaService } from '../lib/prisma/prisma.service.js';
+import { changeRequestsWithInProcessRoleChange } from '../index.js';
 
 import { CCP_BUNDLES, PLATFORM_TENANT, POLICY_V1, TENANT_1, addOperator, applyCcpA6Schema, grantRole, revokeRole } from './support/ccp-a3-database.js';
 
@@ -109,7 +110,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-B5 policy act
     const audit = new CommercialAuditRepository(prisma);
     policies = new CommercialPolicyRepository(prisma);
     const operators = new CommercialOperatorRepository(prisma, audit, policies);
-    svc = new CommercialChangeRequestService(prisma, audit, policies, operators);
+    // D-7(b) H2 — the role-change apply is org-service's command; bound in-process here (one database).
+    svc = changeRequestsWithInProcessRoleChange(prisma, audit, policies, operators);
     gov = new CommercialPolicyGovernanceService(prisma, policies, audit, operators, svc);
     exporter = new CommercialAuditExportService(prisma, audit, policies, operators);
     roster = new CommercialOperatorRosterService(prisma, operators, policies);

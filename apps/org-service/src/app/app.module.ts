@@ -18,6 +18,7 @@ import { OrgIdentityCommandsModule } from './commands/org-identity-commands.modu
 import { OrgSignInModule } from './sign-in/org-sign-in.module.js';
 import { OrgPrivacyModule } from './privacy/org-privacy.module.js';
 import { OrgSignRetentionReadsModule } from './sign-retention/org-sign-retention-reads.module.js';
+import { OrgPlatformCommandsModule } from './platform-commands/org-platform-commands.module.js';
 import { OrgMicrosoftModule } from './microsoft/microsoft.module.js';
 import { AtsAuditFinancialsGateClient } from './organization/ats-audit-financials-gate.client.js';
 import { PublicInvitationController } from './organization/public-invitation.controller.js';
@@ -72,6 +73,9 @@ import { SignSeatLimitAdapter } from './organization/sign-seat-limit.adapter.js'
     OrgPrivacyModule,
     // D-7(b) (LOCKED) R-6 — Sign's batch-job reads (legal holds, user lifecycle; caller sign).
     OrgSignRetentionReadsModule,
+    // D-7(b) (LOCKED) R-4 + D-7 (a) — the operator console's commands (caller platform), the CCP role-change
+    // apply and platform-owner bootstrap (PO ruling H2), and the domain-claim expiry sweep.
+    OrgPlatformCommandsModule,
   ],
   controllers: [PublicInvitationController],
   providers: [

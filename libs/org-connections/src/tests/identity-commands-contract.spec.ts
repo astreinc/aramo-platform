@@ -109,9 +109,11 @@ describe('the command body checks and the caller policy', () => {
     expect(orgSignCustomRoleRequestProblem('delete', { ...base, custom_role_id: 'c', user_id: USER })).toBe('user_id');
   });
 
-  it('version 1: only sign has a roles/replace policy — add tenant_owner to an organization authority holder, nothing else', () => {
+  it('version 1: sign may add tenant_owner to an organization authority holder, nothing else; platform (S3b, the operator invite reconcile) any role with the platform authority and the seat check', () => {
     expect(ORG_ROLES_REPLACE_CALLER_POLICY_V1).toEqual({
       sign: { may_add: ['tenant_owner'], may_remove: [], requires_any_held: ['tenant_owner', 'tenant_admin'], owner_role_authority: 'system' },
+      platform: { may_add: ['*'], may_remove: ['*'], requires_any_held: [], owner_role_authority: 'platform', seat_guard: true, allows_inactive_member: true },
     });
+    expect(Object.keys(ORG_ROLES_REPLACE_CALLER_POLICY_V1).sort()).toEqual(['platform', 'sign']);
   });
 });

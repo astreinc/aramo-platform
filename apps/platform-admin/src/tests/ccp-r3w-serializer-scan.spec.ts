@@ -60,6 +60,7 @@ const EXPECTED: Record<string, { count: number; helper: string | null; why: stri
   'platform-personal.controller.ts v.reason': { count: 1, helper: null, why: 'Personal (Sign) risk review reason — not CCP' },
   'platform-personal.controller.ts r.reason': { count: 1, helper: null, why: 'Personal (Sign) report reason — not CCP' },
   'platform.controller.ts v.claim.reason': { count: 1, helper: null, why: 'domain-claim reason — not CCP' },
+  'org-platform-commands.module.ts r.reason': { count: 1, helper: null, why: 'D-7(b) role-change apply refusal code relayed from org-service (not financial)' },
 };
 
 describe('CCP-R3-W — no bypass: source scan and route enumeration', () => {

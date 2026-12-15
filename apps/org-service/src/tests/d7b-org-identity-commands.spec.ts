@@ -93,7 +93,7 @@ const replaceBody = (role_keys: string[], extra: Record<string, unknown> = {}) =
 describe('the command routes are signed with aramo-org-s2s-v2 for exactly their callers', () => {
   const guard = new OrgS2sRequestGuard();
   const now = (): number => Math.floor(Date.now() / 1000);
-  const POSTS = [ORG_ROLES_REPLACE_PATH, ORG_SIGN_CUSTOM_ROLE_CREATE_PATH, ORG_SIGN_CUSTOM_ROLE_UPDATE_PATH, ORG_SIGN_CUSTOM_ROLE_DELETE_PATH, ORG_SIGN_CUSTOM_ROLE_ASSIGN_PATH, ORG_SIGN_CUSTOM_ROLE_UNASSIGN_PATH];
+  const POSTS = [ORG_SIGN_CUSTOM_ROLE_CREATE_PATH, ORG_SIGN_CUSTOM_ROLE_UPDATE_PATH, ORG_SIGN_CUSTOM_ROLE_DELETE_PATH, ORG_SIGN_CUSTOM_ROLE_ASSIGN_PATH, ORG_SIGN_CUSTOM_ROLE_UNASSIGN_PATH];
   const GETS = [ORG_SIGN_CUSTOM_ROLES_PATH, ORG_SIGN_CUSTOM_ROLE_MEMBERS_PATH];
 
   it.each([...POSTS, ...GETS])('%s lists [sign]; sign passes (and is recorded as the verified caller), every other product is 403', (path) => {
@@ -105,6 +105,19 @@ describe('the command routes are signed with aramo-org-s2s-v2 for exactly their 
       if (caller === 'sign') {
         expect(guard.canActivate(ctx(r))).toBe(true);
         expect(r['orgS2sVerifiedCaller']).toBe('sign');
+      } else {
+        expect(() => guard.canActivate(ctx(r))).toThrow(expect.objectContaining({ statusCode: 403 }));
+      }
+    }
+  });
+
+  it('/internal/org/roles/replace lists [sign, platform] (D-7(b) S3b adds the operator invite reconcile); every other product is 403', () => {
+    expect(orgS2sRouteCallers(ORG_ROLES_REPLACE_PATH)).toEqual(['sign', 'platform']);
+    for (const caller of ['ats', 'auth', 'documents', 'platform', 'sign'] as const) {
+      const r = asRequest(buildOrgCommandRequest({ baseUrl: 'http://org-service:3005', path: ORG_ROLES_REPLACE_PATH, body: replaceBody([]), caller, secret: SECRET, nowSec: now() }));
+      if (caller === 'sign' || caller === 'platform') {
+        expect(guard.canActivate(ctx(r))).toBe(true);
+        expect(r['orgS2sVerifiedCaller']).toBe(caller);
       } else {
         expect(() => guard.canActivate(ctx(r))).toThrow(expect.objectContaining({ statusCode: 403 }));
       }
@@ -159,6 +172,26 @@ describe('roles/replace — the verified caller\'s change policy (version 1)', (
     const s = service(held === undefined ? {} : { roleKeys: held });
     await expect(s.svc.replaceRoles('sign', replaceBody(keys) as never)).rejects.toMatchObject({ statusCode: 403, code: 'INSUFFICIENT_PERMISSIONS' });
     expect(s.identityService.replaceMembershipRoles).not.toHaveBeenCalled();
+  });
+
+  it('platform (D-7(b) S3b, the operator invite reconcile): any role added or removed, platform owner authority, no audit-precondition; an inactive member on record is reconciled', async () => {
+    const s = service({ roleKeys: ['sign_sender'], membership: { id: MEMBERSHIP, is_active: false }, user: { tenant_id: TENANT, is_active: false } });
+    const body = replaceBody(['tenant_admin'], { actor: { actor_type: 'user', actor_id: ACTOR } });
+    const r = await new OrgRolesReplaceController(s.svc).replace(body, orgS2sBodyDigest(body), { orgS2sVerifiedCaller: 'platform' } as never, 'r');
+    expect(r).toMatchObject({ before_role_keys: ['sign_sender'], role_keys: ['tenant_admin'], changed: true });
+    expect(s.identityService.replaceMembershipRoles).toHaveBeenCalledWith(expect.objectContaining({ owner_role_authority: 'platform', role_keys: ['tenant_admin'] }));
+    expect(s.identityService.replaceMembershipRoles.mock.calls[0]?.[0]).not.toHaveProperty('seat_guard');
+    expect(s.audit.writeEvent).toHaveBeenCalledTimes(2);
+  });
+
+  it('platform: a change that newly gives Sign send access takes the seat guard of the bound seat limit (sign never does)', async () => {
+    const seatLimit = { check: vi.fn(async () => ({ limited: false as const })) };
+    const p = service({ roleKeys: ['tenant_member'] });
+    await p.svc.replaceRoles('platform', replaceBody(['tenant_member', 'sign_sender'], { actor: { actor_type: 'user', actor_id: ACTOR } }) as never, seatLimit);
+    expect(typeof (p.identityService.replaceMembershipRoles.mock.calls[0]?.[0] as { seat_guard?: unknown }).seat_guard).toBe('function');
+    const q = service();
+    await q.svc.replaceRoles('sign', replaceBody(['tenant_admin', 'sign_sender', 'tenant_owner']) as never, seatLimit);
+    expect(q.identityService.replaceMembershipRoles.mock.calls[0]?.[0]).not.toHaveProperty('seat_guard');
   });
 
   it('a caller with no policy is refused 403 (the guard already refuses it; defence in depth)', async () => {

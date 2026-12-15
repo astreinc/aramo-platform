@@ -1029,10 +1029,6 @@ services:
       - CCP_ALERTS_INTERVAL_MS
       - CCP_ALERT_PENDING_PROVIDER_STUCK_MINUTES
       - CCP_ALERT_APPROVAL_EXPIRY_LEAD_MINUTES
-      # Domain-Enforcement P3 — opt-in expiry sweep of PROVISIONAL domain claims
-      # (unset ⇒ off; an expired claim still lapses on the next claim attempt).
-      - DOMAIN_CLAIM_SWEEP_ENABLED
-      - DOMAIN_CLAIM_SWEEP_INTERVAL_MS
       # CCP-D1 — opt-in usage roll-up worker (unset ⇒ off; roll-ups are derived).
       - CCP_USAGE_ROLLUP_ENABLED
       - CCP_USAGE_ROLLUP_INTERVAL_MS
@@ -1191,6 +1187,11 @@ services:
       - AUTH_SERVICE_URL=${AUTH_SERVICE_URL:-http://auth-service:3001}
       - AUTH_S2S_KEY_ORG
       - PRIVACY_REQUEST_EMAIL_KEY
+      # Domain-Enforcement P3 — opt-in expiry sweep of PROVISIONAL domain claims (unset ⇒ off; an expired
+      # claim still lapses on the next claim attempt). D-7(b) (LOCKED) S3b — moved from platform-admin: the
+      # sweep writes the identity schema, so it runs in its owner.
+      - DOMAIN_CLAIM_SWEEP_ENABLED
+      - DOMAIN_CLAIM_SWEEP_INTERVAL_MS
       # Phase 3b R-3 / R-5 / R-8 — the organization Microsoft 365 connection. Unset switch ⇒ dark
       # (status available:false, writes and the Sign token endpoint 503). The "Aramo" app certificate
       # is read from Secrets Manager aramo/${ARAMO_ENV}/org/microsoft-app (AWS_REGION + the box-wide

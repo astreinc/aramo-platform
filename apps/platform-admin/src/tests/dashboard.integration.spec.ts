@@ -27,6 +27,8 @@ import { EntitlementModule } from '@aramo/entitlement';
 import {
   IdentityCoreModule,
   PrismaService as IdentityPrismaService,
+  inProcessOrgIdentityCommandsProvider,
+  inProcessOrgPlatformCommandsProvider,
 } from '@aramo/identity';
 
 import { CognitoAdminService } from '../app/platform/cognito/cognito-admin.service.js';
@@ -269,6 +271,9 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
           // HF-AUTH-1 — bind the MODE A resolver so the guard hydrates scopes.
           { provide: EFFECTIVE_AUTHORIZATION_RESOLVER, useValue: __authzResolver },
           { provide: APP_FILTER, useClass: AramoExceptionFilter },
+          // D-7(b) (LOCKED) R-4 — the organization writes are org-service commands; in-process here (one database).
+          inProcessOrgPlatformCommandsProvider(),
+          inProcessOrgIdentityCommandsProvider('platform'),
         ],
       })
         .overrideProvider(CognitoAdminService)

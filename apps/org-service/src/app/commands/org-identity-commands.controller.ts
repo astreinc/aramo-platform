@@ -1,7 +1,7 @@
-import { Body, Controller, Get, Header, HttpCode, HttpStatus, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Header, HttpCode, HttpStatus, Inject, Optional, Post, Query, Req, UseGuards } from '@nestjs/common';
 import type { Request } from 'express';
 import { AramoError, RequestId } from '@aramo/common';
-import { OrgIdentityCommandsService } from '@aramo/identity';
+import { OrgIdentityCommandsService, SEAT_LIMIT_PORT, type SeatLimitPort } from '@aramo/identity';
 import {
   ORG_COMMAND_UUID_RE,
   ORG_S2S_BODY_DIGEST_PARAM,
@@ -30,7 +30,7 @@ import { OrgS2sRequestGuard, verifiedOrgS2sCaller } from '../microsoft/org-servi
 // timestamp signed; every command body is bound by the signed body_sha256 and carries the tenant). The
 // literal paths equal the @aramo/org-connections ORG_*_PATH constants (contract parity needs literals).
 // The work is OrgIdentityCommandsService's (libs/identity), with the VERIFIED caller passed in:
-//   POST /internal/org/roles/replace                  caller sign (per-caller change policy)
+//   POST /internal/org/roles/replace                  callers sign, platform (per-caller change policy)
 //   GET  /internal/org/sign-custom-roles              caller sign
 //   GET  /internal/org/sign-custom-roles/members      caller sign
 //   POST /internal/org/sign-custom-roles/create       caller sign
@@ -65,14 +65,18 @@ function tenantOf(v: string | undefined, requestId: string): string {
 @Controller('internal/org/roles/replace')
 @UseGuards(OrgS2sRequestGuard)
 export class OrgRolesReplaceController {
-  constructor(private readonly commands: OrgIdentityCommandsService) {}
+  constructor(
+    private readonly commands: OrgIdentityCommandsService,
+    // D-7(b) S3b — the Sign seat limit a `seat_guard` policy (platform's operator invite) applies.
+    @Optional() @Inject(SEAT_LIMIT_PORT) private readonly seatLimit?: SeatLimitPort,
+  ) {}
 
   @Post()
   @HttpCode(HttpStatus.OK)
   @Header('Cache-Control', 'no-store')
   async replace(@Body() body: unknown, @Query(ORG_S2S_BODY_DIGEST_PARAM) digest: string | undefined, @Req() req: Request, @RequestId() requestId: string): Promise<OrgRolesReplaceResultV1> {
     const r = signedBody<OrgRolesReplaceRequestV1>(body, digest, orgRolesReplaceRequestProblem, requestId);
-    return this.commands.replaceRoles(verifiedOrgS2sCaller(req), r);
+    return this.commands.replaceRoles(verifiedOrgS2sCaller(req), r, this.seatLimit);
   }
 }
 

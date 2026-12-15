@@ -58,6 +58,21 @@ import {
   ORG_PRIVACY_SUBJECT_PATH,
   ORG_PRIVACY_TRANSITION_PATH,
 } from './privacy-requests-contract.js';
+import {
+  ORG_COMMERCIAL_PLATFORM_OWNER_BOOTSTRAP_PATH,
+  ORG_COMMERCIAL_ROLE_CHANGE_APPLY_PATH,
+  ORG_DOMAIN_CLAIM_PROMOTE_PATH,
+  ORG_DOMAIN_CLAIM_RELEASE_PATH,
+  ORG_DOMAIN_EXCEPTION_GRANT_PATH,
+  ORG_DOMAIN_EXCEPTION_REVOKE_PATH,
+  ORG_INVITATION_REJECT_CROSS_TENANT_PATH,
+  ORG_TENANT_DEACTIVATE_PATH,
+  ORG_TENANT_LIFECYCLE_PATH,
+  ORG_TENANT_OWNER_INVITE_RECORDED_PATH,
+  ORG_TENANT_PROVISION_PATH,
+  ORG_TENANT_SUBDOMAIN_PATH,
+  ORG_USER_CREATE_PATH,
+} from './platform-commands-contract.js';
 import { ORG_TENANT_BRANDING_PATH } from './tenant-branding-contract.js';
 
 // Aramo-Org-Microsoft-SharePoint-Phase-3-Amendment-A2-Close-Out-v1_0-LOCKED A2-1 — who may call each
@@ -100,6 +115,11 @@ import { ORG_TENANT_BRANDING_PATH } from './tenant-branding-contract.js';
 //                         ORG_PRIVACY_CALLER_POLICY_V1 in org-service)
 //   D-7(b) R-6 Sign jobs  tenants under legal hold, (tenant, user) lifecycle at an instant: sign (retention
 //                         purge, convenience-data retention, talent-erasure hold check)
+//   D-7(b) S3b commands   platform (the operator console; D-7 (a), no operator exception): commercial role-change
+//                         apply + platform-owner bootstrap (PO ruling H2; the bootstrap CLI signs as platform),
+//                         tenant provision / deactivate / lifecycle / subdomain / owner-invite record, user
+//                         create, the audited cross-tenant invite refusal, domain-claim release / promote /
+//                         exception grant / revoke; roles/replace gains `platform` (operator invite reconcile)
 export const ORG_S2S_ROUTE_CALLERS: Readonly<Record<string, readonly OrgS2sCaller[]>> = {
   [ORG_MICROSOFT_TOKEN_PATH]: ['sign'],
   [ORG_MICROSOFT_CONNECTION_PATH]: ['sign'],
@@ -122,7 +142,7 @@ export const ORG_S2S_ROUTE_CALLERS: Readonly<Record<string, readonly OrgS2sCalle
   [ORG_TEAMS_PATH]: ['ats'],
   [ORG_ME_PATH]: ['ats'],
   [ORG_ACCOUNT_HOLDERS_PATH]: ['platform'],
-  [ORG_ROLES_REPLACE_PATH]: ['sign'],
+  [ORG_ROLES_REPLACE_PATH]: ['sign', 'platform'],
   [ORG_SIGN_CUSTOM_ROLES_PATH]: ['sign'],
   [ORG_SIGN_CUSTOM_ROLE_MEMBERS_PATH]: ['sign'],
   [ORG_SIGN_CUSTOM_ROLE_CREATE_PATH]: ['sign'],
@@ -157,6 +177,19 @@ export const ORG_S2S_ROUTE_CALLERS: Readonly<Record<string, readonly OrgS2sCalle
   [ORG_PRIVACY_RETIRE_ACCOUNT_PATH]: ['sign'],
   [ORG_TENANT_LEGAL_HOLDS_PATH]: ['sign'],
   [ORG_USERS_LIFECYCLE_PATH]: ['sign'],
+  [ORG_COMMERCIAL_ROLE_CHANGE_APPLY_PATH]: ['platform'],
+  [ORG_COMMERCIAL_PLATFORM_OWNER_BOOTSTRAP_PATH]: ['platform'],
+  [ORG_TENANT_PROVISION_PATH]: ['platform'],
+  [ORG_TENANT_DEACTIVATE_PATH]: ['platform'],
+  [ORG_TENANT_LIFECYCLE_PATH]: ['platform'],
+  [ORG_TENANT_SUBDOMAIN_PATH]: ['platform'],
+  [ORG_TENANT_OWNER_INVITE_RECORDED_PATH]: ['platform'],
+  [ORG_USER_CREATE_PATH]: ['platform'],
+  [ORG_INVITATION_REJECT_CROSS_TENANT_PATH]: ['platform'],
+  [ORG_DOMAIN_CLAIM_RELEASE_PATH]: ['platform'],
+  [ORG_DOMAIN_CLAIM_PROMOTE_PATH]: ['platform'],
+  [ORG_DOMAIN_EXCEPTION_GRANT_PATH]: ['platform'],
+  [ORG_DOMAIN_EXCEPTION_REVOKE_PATH]: ['platform'],
 };
 
 /** The callers a route takes (an unlisted path takes none). */

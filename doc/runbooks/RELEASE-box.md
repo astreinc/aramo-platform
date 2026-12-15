@@ -826,6 +826,33 @@ platform-admin no longer read or write them. Separate PO authorization.
    identity schema in-process). Restore `PRIVACY_REQUEST_EMAIL_KEY` to sign-service and platform-admin
    by restoring the previous compose file with them. The two new keys can stay in `.env`.
 
+## ONE-TIME: D-7(b) S3b — the operator console writes through org-service (R-4, D-7 (a), PO ruling H2)
+
+The platform console (platform-admin) no longer writes the identity schema: tenant provisioning, the
+provisioning compensation, the lifecycle actions, the console address, the owner-invite record, user
+creation for an invitation, the same-tenant role reconcile, the cross-tenant refusal record and the four
+domain-claim actions are org-service commands (`POST /internal/org/tenants/*`, `users/create`,
+`invitations/reject-cross-tenant`, `domain-claims/*`, `roles/replace` with the `platform` policy), signed
+`aramo-org-s2s-v2` with the EXISTING key `ORG_S2S_KEY_PLATFORM` (no new key). The governed CCP role change
+(ROLE_GRANT / ROLE_REVOKE) is applied by org-service in ONE transaction
+(`POST /internal/org/commercial/role-change/apply`); the CCP bootstrap CLI calls
+`POST /internal/org/commercial/platform-owner-bootstrap` and no longer touches the database. Separate PO
+authorization.
+
+1. Keys: none new. Check by key name only: `grep -c '^ORG_S2S_KEY_PLATFORM=.' .env` → 1.
+2. The domain-claim expiry sweep moved to org-service: `DOMAIN_CLAIM_SWEEP_ENABLED` /
+   `DOMAIN_CLAIM_SWEEP_INTERVAL_MS` are now passed to org-service (compose), not platform-admin. Values in
+   `.env` are unchanged.
+3. Order: recreate `org-service` FIRST (it must serve the new routes), then `platform-admin`. A
+   platform-admin recreated before org-service answers every console write 503 `ORG_SERVICE_UNAVAILABLE`
+   (fail closed; nothing half-written) until org-service is up; reads are unaffected.
+4. Verify: in the console, resend an owner invitation and suspend + reactivate a test tenant; both
+   succeed and the tenant audit shows the events. org-service logs no
+   `refused organization service request POST /internal/org/` line for caller platform; platform-admin logs
+   no `organization ... failed` warning.
+5. Rollback: restore the previous images of org-service and platform-admin together (the previous
+   platform-admin writes in-process; move the two sweep variables back to platform-admin in compose).
+
 ## ROLLBACK (if STEP 7 shows recreated services crash-looping and they won't recover)
 
 1. **Capture first:** `docker logs --tail 60 <container>` — record why it's failing.

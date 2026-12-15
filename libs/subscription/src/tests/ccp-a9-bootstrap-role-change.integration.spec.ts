@@ -23,6 +23,7 @@ import {
   runPlatformOwnerBootstrap,
 } from '../lib/commercial/commercial-platform-owner-bootstrap.js';
 import { PrismaService } from '../lib/prisma/prisma.service.js';
+import { changeRequestsWithInProcessRoleChange } from '../index.js';
 
 import { CCP_BUNDLES, PLATFORM_TENANT, POLICY_V1, addOperator, grantRole, humanRef, revokeRole } from './support/ccp-a3-database.js';
 import {
@@ -115,7 +116,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-A9 bootstrap 
     await prisma.$connect();
     const audit = new CommercialAuditRepository(prisma);
     const policies = new CommercialPolicyRepository(prisma);
-    svc = new CommercialChangeRequestService(prisma, audit, policies, new CommercialOperatorRepository(prisma, audit, policies));
+    // D-7(b) H2 — the role-change apply is org-service's command; bound in-process here (one database).
+    svc = changeRequestsWithInProcessRoleChange(prisma, audit, policies, new CommercialOperatorRepository(prisma, audit, policies));
   }, 180_000);
 
   afterAll(async () => {

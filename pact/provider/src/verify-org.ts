@@ -242,6 +242,16 @@ const CMD_ADMIN_MEMBERSHIP_ID = '00000000-0000-7000-8000-0c0d00000011';
 const CMD_MANAGER_MEMBERSHIP_ID = '00000000-0000-7000-8000-0c0d00000012';
 const CMD_ADMIN_ROLE_LINK_ID = '00000000-0000-7000-8000-0c0d00000021';
 const CMD_TENANT_ADMIN_ROLE_ID = '00000000-0000-7000-8000-0c0d00000022';
+// Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-4 + D-7 (a) / S3b — consumer platform-admin
+// (pact/consumers/org-platform-commands) → the operator console's organization commands (caller platform), in
+// platform-admin's existing aramo-org-service pact file. RETURNED SHAPES REGISTERED HERE (engineering law: a new
+// route's returned shape is registered with its provider verifier): OrgOwnerInviteRecordedV1 { tenant_id,
+// recorded } · OrgTenantLifecycleResultV1 { tenant_id, from, to, changed }; the other twelve command answers
+// (OrgCommercialRoleChangeApplyResultV1, OrgPlatformOwnerBootstrapResultV1, OrgTenantProvisionResultV1,
+// OrgTenantDeactivatedV1, OrgTenantSubdomainV1, OrgUserCreatedV1, OrgDomainClaimOperatorViewV1, the
+// reject-cross-tenant 409) are documented in openapi/org.yaml and shape-checked by the client
+// (isOrg*V1). Both interactions reuse the state 'an organization with branding and an owner exists' (an
+// ACTIVE tenant and its owner); no new migration.
 // Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-2 / S4 — consumer auth-service
 // (pact/consumers/org-sign-in) → the sign-in contracts (GET sign-in/users/by-email, sign-in/tenants,
 // sign-in/mint, sign-in/host; POST sign-in/idp-policy, invitations/activate-accepted,

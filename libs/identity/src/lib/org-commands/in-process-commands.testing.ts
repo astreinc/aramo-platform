@@ -1,3 +1,4 @@
+import type { Provider } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
 import { ORG_IDENTITY_COMMANDS, type OrgIdentityCommands, type OrgS2sProductCaller } from '@aramo/org-connections';
 
@@ -50,4 +51,9 @@ export function withInProcessOrgIdentityCommands<B extends InProcessAuthorizatio
     factory: (ref: ModuleRef) => new LazyInProcessCommands(ref, caller),
     inject: [ModuleRef],
   });
+}
+
+/** TEST SUPPORT ONLY — the same binding as a provider, for a slim spec module that does not bind the token at all. */
+export function inProcessOrgIdentityCommandsProvider(caller: OrgS2sProductCaller): Provider {
+  return { provide: ORG_IDENTITY_COMMANDS, useFactory: (ref: ModuleRef) => new LazyInProcessCommands(ref, caller), inject: [ModuleRef] };
 }

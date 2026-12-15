@@ -9,6 +9,8 @@ import { DomainClaimService } from '@aramo/identity';
 // DOMAIN_CLAIM_SWEEP_INTERVAL_MS (default 1 hour). Same shape as the Sign expiry
 // worker: a plain interval with an overlap latch; running more than one process
 // is safe (each lapse takes the domain's advisory lock and re-checks expiry).
+// Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED D-7 (a) — moved unchanged from platform-admin to
+// org-service, the owner of the claims it lapses (same switch and interval env, now on org-service).
 export const DOMAIN_CLAIM_SWEEP_DEFAULT_INTERVAL_MS = 3_600_000;
 
 export function domainClaimSweepIntervalMs(env: NodeJS.ProcessEnv = process.env): number {

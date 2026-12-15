@@ -72,13 +72,22 @@ export type PlatformOwnerBootstrapResult =
 
 const SHA256_HEX = /^[0-9a-f]{64}$/;
 
-export async function runPlatformOwnerBootstrap(prisma: PrismaService, input: PlatformOwnerBootstrapInput): Promise<PlatformOwnerBootstrapResult> {
+/** The argument checks (the CLI runs them before it calls org-service; the command runs them again). */
+export function assertBootstrapArguments(input: { po_authorization_ref: unknown; human_ref_hash: unknown }): void {
   if (typeof input.po_authorization_ref !== 'string' || input.po_authorization_ref.trim().length < 3 || input.po_authorization_ref.length > 500) {
     throw new PlatformOwnerBootstrapRefusedError('INVALID_ARGUMENT', { argument: 'po_authorization_ref' });
   }
   if (typeof input.human_ref_hash !== 'string' || !SHA256_HEX.test(input.human_ref_hash)) {
     throw new PlatformOwnerBootstrapRefusedError('INVALID_ARGUMENT', { argument: 'human_ref_hash' });
   }
+}
+
+/**
+ * D-7(b) (LOCKED) + PO ruling H2 — runs ONLY inside org-service (POST /internal/org/commercial/platform-owner-bootstrap,
+ * on its aramo_org_rw login): the CLI reaches it through that signed command, never against the database.
+ */
+export async function runPlatformOwnerBootstrap(prisma: PrismaService, input: PlatformOwnerBootstrapInput): Promise<PlatformOwnerBootstrapResult> {
+  assertBootstrapArguments(input);
   // A1-2(5): no ACTIVE commercial policy → the audit stream cannot record the event: fail closed.
   const policy = await new CommercialPolicyRepository(prisma).getActivePolicy();
   const now = input.now ?? new Date();

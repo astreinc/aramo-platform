@@ -20,3 +20,6 @@ openapi/sign.yaml:
 openapi/org.yaml:
   operation-2xx-response:
     - '#/paths/~1v1~1org~1microsoft~1callback/get/responses'
+    # D-7(b) (LOCKED) R-4 — the operator console's cross-tenant invitation refusal is a recorded refusal: 409
+    # EMAIL_UNAVAILABLE is its only answer (the client treats a 2xx as malformed).
+    - '#/paths/~1internal~1org~1invitations~1reject-cross-tenant/post/responses'

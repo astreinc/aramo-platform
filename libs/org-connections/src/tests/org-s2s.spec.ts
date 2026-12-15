@@ -158,7 +158,7 @@ describe('the route caller lists', () => {
       '/internal/org/me': ['ats'],
       '/internal/org/account-holders': ['platform'],
       // D-7(b) (LOCKED) R-4 — the command contracts (S3a).
-      '/internal/org/roles/replace': ['sign'],
+      '/internal/org/roles/replace': ['sign', 'platform'],
       '/internal/org/sign-custom-roles': ['sign'],
       '/internal/org/sign-custom-roles/members': ['sign'],
       '/internal/org/sign-custom-roles/create': ['sign'],
@@ -196,6 +196,20 @@ describe('the route caller lists', () => {
       // D-7(b) (LOCKED) R-6 — Sign's batch-job reads (S5).
       '/internal/org/tenants/legal-holds': ['sign'],
       '/internal/org/users/lifecycle': ['sign'],
+      // D-7(b) (LOCKED) R-4 + D-7 (a) — the operator console's commands (S3b; PO ruling H2 for the CCP pair).
+      '/internal/org/commercial/role-change/apply': ['platform'],
+      '/internal/org/commercial/platform-owner-bootstrap': ['platform'],
+      '/internal/org/tenants/provision': ['platform'],
+      '/internal/org/tenants/deactivate': ['platform'],
+      '/internal/org/tenants/lifecycle': ['platform'],
+      '/internal/org/tenants/subdomain': ['platform'],
+      '/internal/org/tenants/owner-invite-recorded': ['platform'],
+      '/internal/org/users/create': ['platform'],
+      '/internal/org/invitations/reject-cross-tenant': ['platform'],
+      '/internal/org/domain-claims/release': ['platform'],
+      '/internal/org/domain-claims/promote': ['platform'],
+      '/internal/org/domain-claims/exception/grant': ['platform'],
+      '/internal/org/domain-claims/exception/revoke': ['platform'],
     });
     expect(orgS2sRouteCallers(ORG_MICROSOFT_CONNECTION_PATH)).toEqual(['sign']);
   });

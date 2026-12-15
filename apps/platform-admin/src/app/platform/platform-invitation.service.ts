@@ -16,6 +16,12 @@ import {
   domainUnavailableError,
 } from '@aramo/identity';
 import {
+  ORG_IDENTITY_COMMANDS,
+  ORG_PLATFORM_COMMANDS,
+  type OrgIdentityCommands,
+  type OrgPlatformCommands,
+} from '@aramo/org-connections';
+import {
   PLATFORM_ROLE_KEYS,
   deriveAllowedDomainOrThrow,
   DEFAULT_TENANT_KIND,
@@ -26,7 +32,6 @@ import {
   normalizeEmail,
 } from '@aramo/identity-contracts';
 import { COMMERCIAL_ROLE_CHANGE_ROLE_KEYS, CommercialOperatorRepository, PLATFORM_OWNER_ROLE_KEY } from '@aramo/subscription';
-import { SEAT_LIMIT_PORT, type SeatGuard, type SeatLimitPort, holdsSignSendAccess, seatGuardOf } from '@aramo/identity';
 
 import { CognitoAdminService } from './cognito/cognito-admin.service.js';
 import { TenantPolicyProvisioningService } from './tenant-policy-provisioning.service.js';
@@ -47,6 +52,13 @@ export function platformAdminEmailDomains(
   return parsed.length > 0 ? parsed : DEFAULT_PLATFORM_ADMIN_EMAIL_DOMAINS;
 }
 
+// Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-4 + D-7 (a) — every IDENTITY write of this saga
+// is an org-service command (ORG_PLATFORM_COMMANDS / ORG_IDENTITY_COMMANDS, signed as `platform`): tenant
+// provisioning with its owner (and the orphan domain-claim lapse), the compensating deactivation, user creation,
+// the same-tenant role reconcile (roles/replace, policy `platform`: the seat check runs there), the audited
+// cross-tenant refusal and the owner-invite record. Cognito, the entitlement grant and the policy package stay
+// here (platform-admin's own stores and principal); the reads before the Cognito side effect are unchanged.
+//
 // PlatformInvitationService — orchestrates the cross-schema saga (Lead
 // ruling 7):
 //   1. Cognito (TENANT or PLATFORM pool) — AdminCreateUser (Pattern A,
@@ -125,23 +137,17 @@ export class PlatformInvitationService {
     private readonly policyProvisioning: TenantPolicyProvisioningService,
     // Domain-Enforcement P3 (LOCKED) — the one-organization-per-domain pre-check.
     private readonly domainClaims: DomainClaimService,
+    // D-7(b) (LOCKED) R-4 — the organization commands (signed as `platform`).
+    @Inject(ORG_PLATFORM_COMMANDS) private readonly org: OrgPlatformCommands,
+    @Inject(ORG_IDENTITY_COMMANDS) private readonly orgRoles: OrgIdentityCommands,
     // CCP-A9 — the live inviter roster read and the D9 attestation store. PlatformModule
     // always provides it (SubscriptionModule). Optional only so slim test modules that never
     // mint a commercial role keep compiling; without it a commercial-role invite is refused
     // (fail closed), never minted unattested.
     @Optional() private readonly operators?: CommercialOperatorRepository,
-    // Sign Business per-seat pricing (directive v1.0 §3.2.4) — the seat limit of a console invite into a
-    // tenant (PlatformModule binds it; unbound = no limit).
-    @Optional() @Inject(SEAT_LIMIT_PORT) private readonly seatLimit?: SeatLimitPort,
     // SUBDOMAIN-1 (LOCKED) S-5 — the address availability pre-check (IdentityCoreModule export).
     @Optional() private readonly subdomains?: TenantSubdomainService,
   ) {}
-
-  /** Sign per-seat pricing — the seat guard of a tenant-pool write that gives Sign send access to someone without it. */
-  private seatGuard(pool: 'tenant' | 'platform', tenant_id: string, takesSeat: boolean): { seat_guard?: SeatGuard } {
-    const guard = pool === 'tenant' && takesSeat ? seatGuardOf(this.seatLimit, tenant_id) : undefined;
-    return guard === undefined ? {} : { seat_guard: guard };
-  }
 
   async provisionTenantAndInviteOwner(args: {
     name: string;
@@ -226,8 +232,8 @@ export class PlatformInvitationService {
     // or not the tenant is ATS-entitled (formerly tenant_owner for ATS tenants and
     // the product-neutral org_admin otherwise). Both are organization roles
     // (ORG_ROLE_KEYS), assignable in any tenant; each product's rights are exercised
-    // only through a consumer whose product the tenant holds.
-    const ownerRoleKeys = ['tenant_owner', 'tenant_admin'] as const;
+    // only through a consumer whose product the tenant holds. D-7(b): org-service's provisioning command
+    // grants them (the operator console no longer writes identity).
 
     // 0a. Pre-check tenant name uniqueness (the service-layer raise still
     // re-checks — this avoids the Cognito side-effect for an obvious
@@ -310,10 +316,6 @@ export class PlatformInvitationService {
       throw domainUnavailableError(args.request_id);
     }
 
-    // 0b. Resolve role IDs (the Tenant-Owner-first invite hard-fixes
-    // the roles to tenant_owner + tenant_admin — ROLES-1 PR-2 §6).
-    const role_ids = await this.identitySvc.resolveRoleIdsByKeys([...ownerRoleKeys]);
-
     // 1. Cognito (TENANT pool) — AdminCreateUser. Pattern A: Cognito
     // owns the credential + invitation email; Aramo never holds a
     // password.
@@ -348,63 +350,32 @@ export class PlatformInvitationService {
       );
     }
 
-    // 2. Identity tx — Tenant + User + ExternalIdentity + Membership +
-    // MembershipRole. On failure -> compensate Cognito (AdminDeleteUser).
+    // 2. Identity — org-service's provisioning command (D-7(b) R-4): Tenant (+ domain claim) + owner User +
+    // ExternalIdentity + Membership + MembershipRole (tenant_owner + tenant_admin, platform owner authority, the
+    // provisioning capabilities as the product gate). A failure after the tenant row exists lapses its domain
+    // claim inside org-service (P3 §3). On any failure -> compensate Cognito (AdminDeleteUser).
     let tenant_id: string;
-    // P3 — set once the tenant row (and its domain claim) exists.
-    let createdTenantId: string | undefined;
     let owner_user_id: string;
     let membership_id: string;
     try {
-      const tenant = await this.tenantSvc.provisionTenant({
+      const provisioned = await this.org.provisionTenant({
         name: args.name,
         owner_email: args.owner_email,
-        actor_user_id: args.actor_user_id,
+        owner_display_name: args.owner_display_name ?? null,
+        provider_subject: cognito_sub,
+        kind,
+        // IC-2 PR-4 (F-4) — only forwarded when supplied (slug NULL otherwise).
+        slug: args.slug ?? null,
         // B2 — record on the provision event whether the invite went out.
         invitation_sent: args.invite_owner,
-        // IC-2 PR-4 (F-4) — only forwarded when supplied (slug NULL otherwise).
-        ...(args.slug === undefined ? {} : { slug: args.slug }),
-        // IC-4 PR-9 — the kind reaches the identity spine (allowed_domain NULL
-        // for PERSONAL is decided THERE, the single-source placement).
-        kind,
-        ...(args.audit_source === undefined ? {} : { audit_source: args.audit_source }),
-        ...(args.actor_type === undefined ? {} : { actor_type: args.actor_type }),
-      });
-      tenant_id = tenant.id;
-      createdTenantId = tenant.id;
-      // D-AUTHZ-PLATFORM-INVITE-1: role_keys + request_id threaded so the
-      // in-service D5 union-non-invertibility check has what it needs. The
-      // owner roles are hard-fixed to ['tenant_owner', 'tenant_admin'] (see-all-tier roles
-      // exempted by the validator's bypass) so the bundle math is trivially
-      // safe — but the threading is uniform across all callers.
-      const created = await this.identitySvc.createUserFromInvitation({
-        // ROLES-1 PR-1 (§4.2) — the platform tier (platform:tenant:provision) may grant tenant_owner.
-        owner_role_authority: 'platform',
-        email: args.owner_email,
-        display_name: args.owner_display_name ?? null,
-        provider: 'cognito',
-        provider_subject: cognito_sub,
-        tenant_id,
-        role_keys: [...ownerRoleKeys],
-        role_ids,
+        capabilities: [...desired],
         actor_user_id: args.actor_user_id,
         request_id: args.request_id,
-        // D-ORG (§3.F) — the entitlement rows are written in step 3, so the product
-        // gate evaluates against the set this saga is about to grant (ROLES-1 PR-2:
-        // the owner roles are organization roles and pass it in any tenant).
-        provisioning_capabilities: desired,
       });
-      owner_user_id = created.user.id;
-      membership_id = created.membership_id;
+      tenant_id = provisioned.tenant_id;
+      owner_user_id = provisioned.owner_user_id;
+      membership_id = provisioned.membership_id;
     } catch (err) {
-      // Domain-Enforcement P3 §3 — a tenant row that was created but never got
-      // its owner does not keep holding the domain (the name stays — D3).
-      if (createdTenantId !== undefined) {
-        const orphan = createdTenantId;
-        await this.domainClaims.lapse(orphan, 'provisioning_failed').catch((lapseErr: unknown) => {
-          this.logger.warn(`domain claim lapse failed for ${orphan}: ${(lapseErr as Error).message}`);
-        });
-      }
       await this.compensateCognito({
         email: args.owner_email,
         pool: 'tenant',
@@ -436,11 +407,11 @@ export class PlatformInvitationService {
           (err as Error).message
         }`,
       );
-      await this.tenantSvc.deactivateTenant({
+      await this.org.deactivateTenant({
         tenant_id,
         actor_user_id: args.actor_user_id,
         reason: 'entitlement_grant_failed',
-        ...(args.actor_type === undefined ? {} : { actor_type: args.actor_type }),
+        request_id: args.request_id,
       });
       throw new AramoError(
         'INTERNAL_ERROR',
@@ -475,10 +446,11 @@ export class PlatformInvitationService {
             (err as Error).message
           }`,
         );
-        await this.tenantSvc.deactivateTenant({
+        await this.org.deactivateTenant({
           tenant_id,
           actor_user_id: args.actor_user_id,
           reason: 'policy_package_publish_failed',
+          request_id: args.request_id,
         });
         throw new AramoError(
           'INTERNAL_ERROR',
@@ -499,12 +471,12 @@ export class PlatformInvitationService {
     }
 
     if (args.invite_owner) {
-      await this.tenantSvc.recordOwnerInviteSent({
+      await this.org.recordOwnerInviteSent({
         tenant_id,
         owner_user_id,
-        actor_id: args.actor_user_id,
+        actor_user_id: args.actor_user_id,
         reason: 'first_send',
-        ...(args.actor_type === undefined ? {} : { actor_type: args.actor_type }),
+        request_id: args.request_id,
       });
     }
 
@@ -576,16 +548,12 @@ export class PlatformInvitationService {
       // Cross-tenant collision (Amendment A1 §4): tenant-scoped audit with
       // the actual reason + 409 EMAIL_UNAVAILABLE, `details: {}`. The former
       // "new tenant for existing user" (membership_added) branch is RETIRED.
-      await this.identitySvc.rejectCrossTenantInvitation({
+      // D-7(b) — org-service writes the audited refusal (it re-classifies the email itself) and answers the 409.
+      await this.org.rejectCrossTenantInvitation({
         tenant_id: args.tenant_id,
+        email,
         actor_user_id: args.actor_user_id,
         request_id: args.request_id,
-        tier: 'platform',
-        existing: ownership,
-        reason:
-          ownership.membership_tenant_ids.length === 0
-            ? 'existing_user_without_membership'
-            : 'existing_user_owned_by_other_tenant',
       });
     }
 
@@ -633,26 +601,17 @@ export class PlatformInvitationService {
           },
         );
       }
-      // Same-tenant role replacement (Lead ruling 8 case 2).
-      // D-AUTHZ-PLATFORM-INVITE-1: role_keys + request_id threaded for
-      // the in-service D5 union-non-invertibility check.
-      // Sign per-seat pricing — granting Sign send access needs a free seat.
-      const grantsSeat =
-        args.pool === 'tenant' &&
-        this.seatLimit !== undefined &&
-        holdsSignSendAccess(args.role_keys) &&
-        !holdsSignSendAccess(await this.identitySvc.findRoleKeysForMembership(membership.id));
-      await this.identitySvc.replaceMembershipRoles({
-        ...this.seatGuard(args.pool, args.tenant_id, grantsSeat),
-        // ROLES-1 PR-1 (§4.2) — the platform tier (platform:tenant:provision) may grant tenant_owner.
-        owner_role_authority: 'platform',
-        membership_id: membership.id,
+      // Same-tenant role replacement (Lead ruling 8 case 2) — D-7(b): org-service's roles/replace with the
+      // `platform` caller policy (any tenant role, platform owner authority, the membership as on record; the
+      // in-service D5 union check and the platform-tier refusal; Sign per-seat pricing — granting Sign send
+      // access takes a free seat — decided there). Only the tenant pool reaches here (a platform-pool member
+      // was refused above).
+      await this.orgRoles.replaceRoles({
         tenant_id: args.tenant_id,
-        role_keys: args.role_keys,
-        role_ids,
+        user_id: ownership.user.id,
+        role_keys: [...args.role_keys],
+        actor: { actor_type: 'user', actor_id: args.actor_user_id },
         request_id: args.request_id,
-        // IC-2 PR-5 — platform-tier keys only for the platform pool/sentinel.
-        allow_platform_roles: args.pool === 'platform',
       });
       return {
         tenant_id: args.tenant_id,
@@ -677,25 +636,21 @@ export class PlatformInvitationService {
       // the write.
       // D-AUTHZ-PLATFORM-INVITE-1: role_keys + request_id threaded for
       // the in-service D5 union-non-invertibility check.
-      const created = await this.identitySvc.createUserFromInvitation({
-        // ROLES-1 PR-1 (§4.2) — the platform tier (platform:tenant:provision) may grant tenant_owner.
-        owner_role_authority: 'platform',
+      // D-7(b) — org-service's users/create (platform owner authority; platform-tier keys only for the platform
+      // pool; the seat check of a tenant-pool invite with Sign send access runs there).
+      const created = await this.org.createUser({
+        tenant_id: args.tenant_id,
         email,
         display_name: args.display_name ?? null,
-        provider: 'cognito',
         provider_subject: cognitoExisting.cognito_sub,
-        tenant_id: args.tenant_id,
-        role_keys: args.role_keys,
-        role_ids,
+        role_keys: [...args.role_keys],
+        pool: args.pool,
         actor_user_id: args.actor_user_id,
         request_id: args.request_id,
-        allow_platform_roles: args.pool === 'platform',
-        // Sign per-seat pricing (§3.2.4) — a console invite with Sign send access needs a free seat.
-        ...this.seatGuard(args.pool, args.tenant_id, holdsSignSendAccess(args.role_keys)),
       });
       return {
         tenant_id: args.tenant_id,
-        user_id: created.user.id,
+        user_id: created.user_id,
         membership_id: created.membership_id,
         role_keys: [...args.role_keys],
         status: 'invitation_sent',
@@ -737,21 +692,16 @@ export class PlatformInvitationService {
       // lost between the probe above and the insert surfaces from inside
       // createUserFromInvitation as the governed 409 (EMAIL_UNAVAILABLE /
       // INVITATION_ALREADY_EXISTS) — the same rollback applies.
-      created = await this.identitySvc.createUserFromInvitation({
-        // ROLES-1 PR-1 (§4.2) — the platform tier (platform:tenant:provision) may grant tenant_owner.
-        owner_role_authority: 'platform',
+      // D-7(b) — org-service's users/create (see the drift branch above).
+      created = await this.org.createUser({
+        tenant_id: args.tenant_id,
         email,
         display_name: args.display_name ?? null,
-        provider: 'cognito',
         provider_subject: cognito_sub,
-        tenant_id: args.tenant_id,
-        role_keys: args.role_keys,
-        role_ids,
+        role_keys: [...args.role_keys],
+        pool: args.pool,
         actor_user_id: args.actor_user_id,
         request_id: args.request_id,
-        allow_platform_roles: args.pool === 'platform',
-        // Sign per-seat pricing (§3.2.4) — a console invite with Sign send access needs a free seat.
-        ...this.seatGuard(args.pool, args.tenant_id, holdsSignSendAccess(args.role_keys)),
       });
     } catch (err) {
       await this.compensateCognito({
@@ -769,7 +719,7 @@ export class PlatformInvitationService {
     }
     return {
       tenant_id: args.tenant_id,
-      user_id: created.user.id,
+      user_id: created.user_id,
       membership_id: created.membership_id,
       role_keys: [...args.role_keys],
       status: 'invitation_sent',
@@ -849,11 +799,12 @@ export class PlatformInvitationService {
     // or not a message was sent at creation).
     const priorSent = await this.tenantSvc.hasOwnerInviteBeenSent(args.tenant_id);
     await this.cognito.adminResendInvite({ pool: 'tenant', email: owner.email });
-    await this.tenantSvc.recordOwnerInviteSent({
+    await this.org.recordOwnerInviteSent({
       tenant_id: args.tenant_id,
       owner_user_id: owner.user_id,
-      actor_id: args.actor_user_id,
+      actor_user_id: args.actor_user_id,
       reason: priorSent ? 'resend' : 'first_send',
+      request_id: args.request_id,
     });
     return {
       tenant_id: args.tenant_id,

@@ -4,7 +4,7 @@ import { AramoExceptionFilter, CommonModule } from '@aramo/common';
 import { AuthModule, EffectiveAuthorizationResolverModule } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
 import { EntitlementModule } from '@aramo/entitlement';
-import { IdentityCoreModule, SEAT_LIMIT_PORT } from '@aramo/identity';
+import { IdentityCoreModule } from '@aramo/identity';
 import { OrgEffectiveAuthorizationHttpClient } from '@aramo/org-connections';
 import {
   PolicyStore,
@@ -14,7 +14,6 @@ import { AbuseReportService, PrismaService as SignPrismaService, SignPrivacyRepo
 import { SubscriptionModule } from '@aramo/subscription';
 
 import { CognitoAdminService } from './cognito/cognito-admin.service.js';
-import { DomainClaimSweeper } from './domain-claim-sweeper.service.js';
 import { BillingSyncWorker } from './billing-sync-worker.service.js';
 import { PersonalLapseSweeper } from './personal-lapse-sweeper.service.js';
 import { PersonalSignupAttemptPurgeSweeper } from './personal-signup-attempt-purge-sweeper.service.js';
@@ -50,7 +49,7 @@ import { PlatformPrivacyRequestsController } from './platform-privacy-requests.c
 import { ATS_DOCUMENT_LEGAL_HOLD_READER, AtsDocumentLegalHoldHttpClient } from './ats-document-legal-hold.client.js';
 import { platformOrgPrivacyRequests } from './platform-org-privacy.client.js';
 import { PlatformInvitationService } from './platform-invitation.service.js';
-import { SignSeatLimitAdapter } from './sign-seat-limit.adapter.js';
+import { PlatformOrgCommandsModule } from './org-platform-commands.module.js';
 import { TenantPolicyProvisioningService } from './tenant-policy-provisioning.service.js';
 import { UsageRollupWorker } from './usage-rollup-worker.service.js';
 
@@ -100,6 +99,9 @@ import { UsageRollupWorker } from './usage-rollup-worker.service.js';
           onFailure: (reason) => new Logger('OrgEffectiveAuthorization').warn(`authorization unresolvable: ${reason}`),
         }),
     ),
+    // D-7(b) (LOCKED) R-4 + D-7 (a) — the organization commands every identity write goes through (and the CCP
+    // role-change port, PO ruling H2). @Global.
+    PlatformOrgCommandsModule,
   ],
   // CCP-A2 — the read-only commercial audit feed (platform:commercial:audit:read).
   // CCP-A3 — commercial change requests and approvals (platform:approval:read gate).
@@ -132,8 +134,8 @@ import { UsageRollupWorker } from './usage-rollup-worker.service.js';
     platformOrgPrivacyRequests,
     CognitoAdminService,
     PlatformInvitationService,
-    // Sign Business per-seat pricing (directive v1.0 §3.2.4) — the seat limit of console invites.
-    { provide: SEAT_LIMIT_PORT, useClass: SignSeatLimitAdapter },
+    // Sign Business per-seat pricing (directive v1.0 §3.2.4) — the seat limit of console invites is applied by
+    // org-service's users/create and roles/replace commands (D-7(b)), no longer here.
     // ADR-0024 PR-4a-2 — policy-store access for the provisioning-time
     // template copy (scope:platform → scope:boundary is wall-legal). PolicyStore
     // takes the policy-store PrismaService (its own generated client; lazy
@@ -141,8 +143,7 @@ import { UsageRollupWorker } from './usage-rollup-worker.service.js';
     PolicyStorePrismaService,
     PolicyStore,
     TenantPolicyProvisioningService,
-    // Domain-Enforcement P3 — opt-in expiry sweep (DOMAIN_CLAIM_SWEEP_ENABLED=1).
-    DomainClaimSweeper,
+    // Domain-Enforcement P3 — the opt-in expiry sweep (DOMAIN_CLAIM_SWEEP_ENABLED=1) moved to org-service (D-7(b)).
     // Sign Personal (Free) Launch v1.1 — opt-in unbound lapse (SIGN_PERSONAL_LAPSE_SWEEP_ENABLED=1).
     PersonalLapseSweeper,
     // PO / Lead 2026-10-22 — Personal signup-attempt cleanup: abandoned attempts 3 days

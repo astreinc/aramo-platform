@@ -5,7 +5,7 @@ import {
   Get,
   HttpCode,
   HttpStatus,
-  Optional,
+  Inject,
   Param,
   ParseUUIDPipe,
   Post,
@@ -25,11 +25,11 @@ import {
   IdentityRepository,
   TenantRepository,
   TenantService,
-  TenantSubdomainService,
   type AuditEventRow,
   type SubdomainStatus,
   type PlatformDashboardData,
 } from '@aramo/identity';
+import { ORG_PLATFORM_COMMANDS, type OrgPlatformCommands, type OrgTenantLifecycleRequestV1 } from '@aramo/org-connections';
 
 import {
   InvitePlatformAdminRequestDto,
@@ -86,9 +86,31 @@ export class PlatformController {
     // IdentityCoreModule exports; no identity-lib change.
     private readonly identityRepo: IdentityRepository,
     private readonly tenantRepo: TenantRepository,
-    // SUBDOMAIN-1 (LOCKED) S-5 — the operator's "Set subdomain" (IdentityCoreModule export).
-    @Optional() private readonly subdomains?: TenantSubdomainService,
+    // Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-4 + D-7 (a) — the tenant lifecycle, domain-claim
+    // and subdomain WRITES are org-service commands (signed as `platform`); the reads here are unchanged.
+    @Inject(ORG_PLATFORM_COMMANDS) private readonly org: OrgPlatformCommands,
   ) {}
+
+  /** D-7(b) — a console lifecycle action through org-service (source platform_console, actor the operator). */
+  private async lifecycle(
+    tenant_id: string,
+    to: OrgTenantLifecycleRequestV1['to'],
+    authCtx: AuthContextType,
+    requestId: string,
+    extra: { reasonCode?: string; reasonText?: string; retentionPolicyCode?: string; closeAt?: string } = {},
+  ): Promise<TenantLifecycleActionResponseDto> {
+    const r = await this.org.transitionTenantLifecycle({
+      tenant_id,
+      to,
+      actor_user_id: authCtx.sub,
+      reason_code: extra.reasonCode ?? null,
+      reason_text: extra.reasonText ?? null,
+      retention_policy_code: extra.retentionPolicyCode ?? null,
+      close_at: extra.closeAt === undefined ? null : new Date(extra.closeAt).toISOString(),
+      request_id: requestId,
+    });
+    return { tenant_id, from: r.from, to: r.to, status: r.to, changed: r.changed } as TenantLifecycleActionResponseDto;
+  }
 
   // PLATFORM-UX-1 B-1a (directive R-6) — the signed-in operator's own identity
   // for the console chrome (environment bar + account menu). Caller-only by
@@ -311,17 +333,7 @@ export class PlatformController {
     @RequestId() requestId: string,
   ): Promise<TenantLifecycleActionResponseDto> {
     this.assertConsumerIsPlatform(authCtx, requestId);
-    const r = await this.tenantSvc.transitionTenantStatus({
-      tenant_id,
-      to: 'SUSPENDED',
-      actor_id: authCtx.sub,
-      actor_type: 'user',
-      source: 'platform_console',
-      reason_code: body.reasonCode,
-      reason_text: body.reasonText,
-      request_id: requestId,
-    });
-    return { tenant_id, from: r.from, to: r.to, status: r.to, changed: r.changed };
+    return this.lifecycle(tenant_id, 'SUSPENDED', authCtx, requestId, { reasonCode: body.reasonCode, reasonText: body.reasonText });
   }
 
   @Post('tenants/:tenant_id/reactivate')
@@ -334,16 +346,7 @@ export class PlatformController {
     @RequestId() requestId: string,
   ): Promise<TenantLifecycleActionResponseDto> {
     this.assertConsumerIsPlatform(authCtx, requestId);
-    const r = await this.tenantSvc.transitionTenantStatus({
-      tenant_id,
-      to: 'ACTIVE',
-      actor_id: authCtx.sub,
-      actor_type: 'user',
-      source: 'platform_console',
-      reason_code: body.reasonCode,
-      request_id: requestId,
-    });
-    return { tenant_id, from: r.from, to: r.to, status: r.to, changed: r.changed };
+    return this.lifecycle(tenant_id, 'ACTIVE', authCtx, requestId, { reasonCode: body.reasonCode });
   }
 
   @Post('tenants/:tenant_id/start-offboarding')
@@ -356,19 +359,7 @@ export class PlatformController {
     @RequestId() requestId: string,
   ): Promise<TenantLifecycleActionResponseDto> {
     this.assertConsumerIsPlatform(authCtx, requestId);
-    const r = await this.tenantSvc.transitionTenantStatus({
-      tenant_id,
-      to: 'OFFBOARDING',
-      actor_id: authCtx.sub,
-      actor_type: 'user',
-      source: 'platform_console',
-      reason_code: body.reasonCode,
-      reason_text: body.reasonText,
-      retention_policy_code: body.retentionPolicyCode,
-      close_at: new Date(body.closeAt),
-      request_id: requestId,
-    });
-    return { tenant_id, from: r.from, to: r.to, status: r.to, changed: r.changed };
+    return this.lifecycle(tenant_id, 'OFFBOARDING', authCtx, requestId, { reasonCode: body.reasonCode, reasonText: body.reasonText, retentionPolicyCode: body.retentionPolicyCode, closeAt: body.closeAt });
   }
 
   @Post('tenants/:tenant_id/close')
@@ -381,17 +372,7 @@ export class PlatformController {
     @RequestId() requestId: string,
   ): Promise<TenantLifecycleActionResponseDto> {
     this.assertConsumerIsPlatform(authCtx, requestId);
-    const r = await this.tenantSvc.transitionTenantStatus({
-      tenant_id,
-      to: 'CLOSED',
-      actor_id: authCtx.sub,
-      actor_type: 'user',
-      source: 'platform_console',
-      reason_code: body.reasonCode,
-      reason_text: body.reasonText,
-      request_id: requestId,
-    });
-    return { tenant_id, from: r.from, to: r.to, status: r.to, changed: r.changed };
+    return this.lifecycle(tenant_id, 'CLOSED', authCtx, requestId, { reasonCode: body.reasonCode, reasonText: body.reasonText });
   }
 
   // Domain-Enforcement P3 (LOCKED) §6 — the operator's view of a tenant's email-
@@ -422,8 +403,7 @@ export class PlatformController {
   ): Promise<TenantDomainResponseDto> {
     this.assertConsumerIsPlatform(authCtx, requestId);
     await this.assertTenantExists(tenant_id, requestId);
-    await this.domainClaims.release(tenant_id, authCtx.sub, body.reason);
-    return this.domainView(tenant_id);
+    return this.org.releaseDomainClaim({ tenant_id, actor_user_id: authCtx.sub, reason: body.reason, request_id: requestId });
   }
 
   @Post('tenants/:tenant_id/domain/promote')
@@ -437,8 +417,7 @@ export class PlatformController {
   ): Promise<TenantDomainResponseDto> {
     this.assertConsumerIsPlatform(authCtx, requestId);
     await this.assertTenantExists(tenant_id, requestId);
-    await this.domainClaims.promoteWithEvidence(tenant_id, authCtx.sub, body.evidence_ref);
-    return this.domainView(tenant_id);
+    return this.org.promoteDomainClaim({ tenant_id, actor_user_id: authCtx.sub, evidence_ref: body.evidence_ref, request_id: requestId });
   }
 
   @Post('tenants/:tenant_id/domain/exception')
@@ -452,8 +431,7 @@ export class PlatformController {
   ): Promise<TenantDomainResponseDto> {
     this.assertConsumerIsPlatform(authCtx, requestId);
     await this.assertTenantExists(tenant_id, requestId);
-    await this.domainClaims.grantException(tenant_id, authCtx.sub, body.justification, body.evidence_ref);
-    return this.domainView(tenant_id);
+    return this.org.grantDomainException({ tenant_id, actor_user_id: authCtx.sub, justification: body.justification, evidence_ref: body.evidence_ref, request_id: requestId });
   }
 
   @Delete('tenants/:tenant_id/domain/exception')
@@ -466,8 +444,7 @@ export class PlatformController {
   ): Promise<TenantDomainResponseDto> {
     this.assertConsumerIsPlatform(authCtx, requestId);
     await this.assertTenantExists(tenant_id, requestId);
-    await this.domainClaims.revokeException(tenant_id, authCtx.sub);
-    return this.domainView(tenant_id);
+    return this.org.revokeDomainException({ tenant_id, actor_user_id: authCtx.sub, request_id: requestId });
   }
 
   // SUBDOMAIN-1 (LOCKED) S-5 — set a slug-less BUSINESS organization's Aramo address,
@@ -490,8 +467,7 @@ export class PlatformController {
     if (typeof raw !== 'string' || raw.length > 100) {
       throw new AramoError('VALIDATION_ERROR', 'Enter a subdomain', 400, { requestId, details: { reason: 'invalid_slug', field: 'subdomain' } });
     }
-    if (this.subdomains === undefined) throw new AramoError('INTERNAL_ERROR', 'Subdomain service unavailable', 500, { requestId });
-    return this.subdomains.setOnce({ tenant_id, subdomain: raw, actor_id: authCtx.sub, actor_type: 'user', source: 'platform', request_id: requestId });
+    return this.org.setTenantSubdomain({ tenant_id, subdomain: raw, actor_user_id: authCtx.sub, request_id: requestId });
   }
 
   private async assertTenantExists(tenant_id: string, requestId: string): Promise<void> {

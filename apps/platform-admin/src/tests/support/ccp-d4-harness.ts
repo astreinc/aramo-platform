@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { Global, Module, RequestMethod, ValidationPipe } from '@nestjs/common';
 import { METHOD_METADATA, MODULE_METADATA, PATH_METADATA } from '@nestjs/common/constants';
 import type { NestExpressApplication } from '@nestjs/platform-express';
+import { ModuleRef } from '@nestjs/core';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import cookieParser from 'cookie-parser';
@@ -11,19 +12,22 @@ import { Client } from 'pg';
 import request from 'supertest';
 import { ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
 import { REQUIRED_SCOPES_KEY } from '@aramo/authorization';
-import { withInProcessEffectiveAuthorization } from '@aramo/identity';
+import { withInProcessEffectiveAuthorization, withInProcessOrgIdentityCommands, withInProcessOrgPlatformCommands } from '@aramo/identity';
 import {
   BILLING_PROVIDER_READ_PORT,
   COMMERCIAL_CLOCK,
+  COMMERCIAL_ROLE_CHANGE_COMMAND,
   type BillingProviderReadPort,
   type ProviderInvoiceState,
   type ProviderPortalConfigurationState,
   type ProviderSubscriptionState,
 } from '@aramo/subscription';
+import { inProcessRoleChangeCommandOf } from '@aramo/subscription';
 
 import { AppModule } from '../../app/app.module.js';
 // eslint-disable-next-line @nx/enforce-module-boundaries -- test-only real-Postgres support shared with the libs/subscription CCP specs (TD-A3-19 precedent; CLAUDE.md "one shared test helper")
 import { PLATFORM_TENANT, addOperator, applyCcpA6Schema } from '../../../../../libs/subscription/src/tests/support/ccp-a3-database.js';
+ 
 
 // CCP-D4 (Aramo-CCP-Program-Build-Directive-v1_0-LOCKED §5.4 row D4) — ONE shared harness for the
 // program-level D4 suites (CLAUDE.md: one shared test helper, not N duplicated edits).
@@ -189,7 +193,18 @@ export async function startD4(): Promise<D4Harness> {
     else process.env[k] = v;
   }
   const reader = new D4BillingReader();
-  const module: TestingModule = await withInProcessEffectiveAuthorization(Test.createTestingModule({ imports: [D4ClockModule, AppModule] }), { portalScopes: [], scopeCacheTtlSeconds: 300 }).overrideProvider(BILLING_PROVIDER_READ_PORT).useValue(reader).compile();
+  // D-7(b) (LOCKED) R-4 + H2 — no org-service in this harness: the organization commands and the governed
+  // role-change apply bind to the same owner code in-process (one database).
+  const builder = withInProcessOrgIdentityCommands(
+    withInProcessOrgPlatformCommands(withInProcessEffectiveAuthorization(Test.createTestingModule({ imports: [D4ClockModule, AppModule] }), { portalScopes: [], scopeCacheTtlSeconds: 300 })),
+    'platform',
+  );
+  const module: TestingModule = await builder
+    .overrideProvider(COMMERCIAL_ROLE_CHANGE_COMMAND)
+    .useFactory({ factory: (ref: ModuleRef) => inProcessRoleChangeCommandOf(ref), inject: [ModuleRef] })
+    .overrideProvider(BILLING_PROVIDER_READ_PORT)
+    .useValue(reader)
+    .compile();
   const app = module.createNestApplication<NestExpressApplication>({ logger: ['error'] });
   app.use(cookieParser());
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
