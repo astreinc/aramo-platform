@@ -705,7 +705,8 @@ export interface BillingPlan {
   // available is never advertised (A1 review: entitlement ≠ launch availability).
   allowances: { allowance_key: string; included_quantity: number | null; unlimited: boolean; period: string; available?: boolean }[];
   capacities: { capacity_key: string; limit: number | null; unlimited: boolean; available?: boolean }[];
-  features: { feature_key: string; enabled: boolean; available?: boolean }[];
+  // COMING-SOON-1 R-4 — `label` is the server's name for the feature (the web keeps no names of its own).
+  features: { feature_key: string; label: string; enabled: boolean; available?: boolean }[];
   purchasable: boolean;
   // Sign Business per-seat directive §3.3.4 — how the list price is charged (SEAT = per user).
   // Optional only for older backends; absent reads as ACCOUNT (per organization).
@@ -741,6 +742,8 @@ export interface BillingCatalog {
   // gateway and currency. Absent on older backends (read as STRIPE / USD).
   billing_gateway?: 'STRIPE' | 'RAZORPAY';
   billing_currency?: string;
+  /** COMING-SOON-1 R-3 — planned, not yet launched; decided by the server for this tenant's kind. */
+  coming_soon?: { key: string; label: string }[];
 }
 
 export type SubscriptionStatus = 'TRIALING' | 'ACTIVE' | 'PAST_DUE' | 'CANCELED' | 'INCOMPLETE';

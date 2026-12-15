@@ -18,9 +18,10 @@ export function plan(key: string, over: Partial<Plan> = {}): Plan {
     allowances: [{ allowance_key: 'sign.envelopes', included_quantity: key === 'free' ? 5 : null, unlimited: key !== 'free', period: 'MONTHLY', available: true }],
     capacities: key === 'free' ? [] : [{ capacity_key: 'sign.templates', limit: null, unlimited: true, available: true }],
     features: [
-      { feature_key: 'sign.ai_assist_summary', enabled: true, available: false },
-      { feature_key: 'sign.ai_assist_summary', enabled: true, available: true },
-      { feature_key: 'sign.custom_domain', enabled: true, available: true },
+      // COMING-SOON-1 R-4 — the server names each feature and never marks an AI feature available (D-4).
+      { feature_key: 'sign.ai_assist_summary', label: 'AI assist summary', enabled: true, available: false },
+      { feature_key: 'sign.team_collaboration', label: 'Team collaboration', enabled: false, available: true },
+      { feature_key: 'sign.custom_domain', label: 'Custom domain', enabled: true, available: true },
     ],
     purchasable: true,
     store_products:

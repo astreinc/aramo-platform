@@ -368,6 +368,17 @@ export {
   type UpcomingLegalNotice,
 } from './lib/legal/upcoming-legal-changes.js';
 export { FEATURE_AVAILABILITY, FEATURE_PREVIEW, isFeatureAvailable, type FeatureAvailability } from './lib/feature-availability.js';
+// COMING-SOON-1 (LOCKED d81df592) — the one "coming soon" list and the one set of feature names.
+export {
+  SIGN_ROADMAP,
+  SIGN_FEATURE_LABELS,
+  advertisingHeld,
+  featureLabel,
+  signComingSoon,
+  type ComingSoonItem,
+  type RoadmapTenantKind,
+  type SignRoadmapEntry,
+} from './lib/sign-roadmap.js';
 // Sign Signup Amendment A1 (Organization Details, US only) §2.6 — the organization billing profile port.
 export {
   ORGANIZATION_BILLING_PROFILE_PORT,

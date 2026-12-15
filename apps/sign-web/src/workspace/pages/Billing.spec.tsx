@@ -20,10 +20,10 @@ const GiB = 1024 ** 3;
 // storage and team collaboration are built; forms, templates and AI assist are not.
 const unl = (k: string) => ({ allowance_key: k, included_quantity: null, unlimited: true, period: 'MONTHLY', available: k === 'sign.envelopes' });
 const feats = [
-  { feature_key: 'sign.ai_assist_summary', enabled: true, available: false },
-  { feature_key: 'sign.advanced_analytics', enabled: false, available: false },
-  { feature_key: 'sign.team_collaboration', enabled: true, available: true },
-  { feature_key: 'sign.custom_domain', enabled: false, available: false },
+  { feature_key: 'sign.ai_assist_summary', label: 'AI assist summary', enabled: true, available: false },
+  { feature_key: 'sign.advanced_analytics', label: 'Advanced analytics', enabled: false, available: false },
+  { feature_key: 'sign.team_collaboration', label: 'Team collaboration', enabled: true, available: true },
+  { feature_key: 'sign.custom_domain', label: 'Custom domain', enabled: false, available: false },
 ];
 const caps = (storage: number) => [
   { capacity_key: 'sign.templates', limit: null, unlimited: true, available: false },
@@ -38,7 +38,13 @@ const BUSINESS: BillingPlan = {
 const PRO: BillingPlan = { ...BUSINESS, key: 'aramo-sign-standard-professional-v1', name: 'Standard Professional', price: { amount_minor: 1500, currency: 'USD', interval: 'MONTH' }, eligibility: 'ATS_SUBSCRIPTION', eligible: false, purchasable: false, capacities: caps(25 * GiB) };
 const ENTERPRISE: BillingPlan = { ...BUSINESS, key: 'aramo-sign-enterprise-v1', name: 'Enterprise', sales_model: 'CONTACT_SALES', price: null, commitment_months: null, support_tier: 'CONTRACTED', allowances: [], capacities: [], features: [], purchasable: false };
 const FREE: BillingPlan = { ...BUSINESS, key: 'aramo-sign-free-personal-v1', name: 'Free Personal', tenant_kind: 'PERSONAL', sales_model: 'FREE', status: 'INACTIVE', purchasable: false };
-const CATALOG = { plans: [FREE, BUSINESS, PRO, ENTERPRISE], terms: null, sales_contact_url: null };
+// COMING-SOON-1 R-3 — the server's "coming soon" list (the web renders it as it is).
+const COMING_SOON = [
+  { key: 'forms', label: 'Forms' },
+  { key: 'bulk_send', label: 'Bulk send & bulk sign' },
+  { key: 'recipient_verification', label: 'Recipient verification (SMS, ID, knowledge-based)' },
+];
+const CATALOG = { plans: [FREE, BUSINESS, PRO, ENTERPRISE], terms: null, sales_contact_url: null, coming_soon: COMING_SOON };
 const PLAN = BUSINESS;
 
 function account(over: Partial<BillingAccount> = {}): BillingAccount {
@@ -143,16 +149,27 @@ describe('BillingPanel', () => {
     expect(business).not.toHaveTextContent('$30');
     // Free Personal is not offered to a business organization.
     expect(screen.queryByTestId(`billing-plan-${FREE.key}`)).toBeNull();
-    // Catalog v2 P-1 — unbuilt features only in the separate, unsold "Coming soon" card.
+    // Catalog v2 P-1 — unbuilt features only in the separate, unsold "Coming soon" card;
+    // COMING-SOON-1 R-5 — exactly the server's list (Templates is launched, so it is not on it).
     const soon = screen.getByTestId('plans-coming-soon');
     expect(soon).toHaveTextContent('Not included in any plan yet');
-    expect(soon).toHaveTextContent('Templates');
+    expect(soon).not.toHaveTextContent('Templates');
+    expect(soon.querySelectorAll('li')).toHaveLength(3);
     expect(soon).toHaveTextContent('Bulk send & bulk sign');
     expect(soon).toHaveTextContent('Recipient verification (SMS, ID, knowledge-based)');
     fireEvent.click(screen.getByTestId(`billing-subscribe-${BUSINESS.key}`));
     await waitFor(() => expect(assign).toHaveBeenCalledWith('https://checkout.stripe.test/cs_1'));
     const call = fetch.mock.calls.find(([u]) => String(u).endsWith('/checkout'))!;
     expect(JSON.parse(String((call[1] as RequestInit).body))).toEqual({ plan_key: BUSINESS.key });
+  });
+
+  it('COMING-SOON-1 R-5 — nothing pending: no "Coming soon" card', async () => {
+    catalogFor = () => ({ ...CATALOG, coming_soon: [] });
+    vi.stubGlobal('fetch', stub([account()]));
+    render(<BillingPanel />);
+    await screen.findByTestId(`billing-plan-${BUSINESS.key}`);
+    expect(screen.queryByTestId('plans-coming-soon')).toBeNull();
+    catalogFor = () => CATALOG;
   });
 
   it('Standard Professional without ATS shows the requirement and no Subscribe; Enterprise is contact sales', async () => {

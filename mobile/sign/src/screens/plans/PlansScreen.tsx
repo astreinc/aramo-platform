@@ -23,6 +23,7 @@ import { Segments } from '../../features/inbox/ui';
 import {
   arrangedLabel,
   businessWebLinks,
+  COMING_SOON_COPY,
   featureLines,
   initialPlanKey,
   intervalLabel,
@@ -39,6 +40,7 @@ import {
   storeBillingAvailable,
   visiblePlans,
   type Account,
+  type ComingSoonItem,
   type Plan,
 } from '../../features/plans/plansModel';
 import { buy, createStoreBillingApi, restore } from '../../features/plans/purchaseFlow';
@@ -64,7 +66,7 @@ export function PlansScreen() {
   const plans = useQuery({ queryKey: plansKey, queryFn: () => api.plans() });
   const store = FEATURES.storePurchase ? (iap ?? null) : null;
   const account = (billing.data ?? null) as Account | null;
-  const list = visiblePlans(plans.data ?? []);
+  const list = visiblePlans(plans.data?.plans ?? []);
   const storeOn = !!store && storeBillingAvailable(account, list);
   const [products, setProducts] = useState<Record<string, StoreProductInfo>>({});
   const [busy, setBusy] = useState<'buy' | 'restore' | null>(null);
@@ -131,6 +133,7 @@ export function PlansScreen() {
   return (
     <PlansView
       plans={list}
+      comingSoon={plans.data?.coming_soon ?? []}
       account={account}
       platform={store?.platform ?? null}
       storeOn={storeOn}
@@ -148,6 +151,7 @@ export function PlansScreen() {
 
 export function PlansView({
   plans,
+  comingSoon = [],
   account,
   platform,
   storeOn,
@@ -161,6 +165,8 @@ export function PlansView({
   onManage,
 }: {
   readonly plans: readonly Plan[];
+  /** COMING-SOON-1 R-6 — the server's "coming soon" list (shown as it is; none → no card). */
+  readonly comingSoon?: readonly ComingSoonItem[];
   readonly account: Account | null;
   /** The store's platform, or null when no store is available on this device. */
   readonly platform: StorePlatform | null;
@@ -336,6 +342,18 @@ export function PlansView({
             />
           ) : null}
         </>
+      ) : null}
+      {comingSoon.length > 0 ? (
+        <Card style={styles.card}>
+          <View testID="plans-coming-soon" accessibilityLabel={COMING_SOON_COPY.title} style={{ gap: 8 }}>
+            <Text style={[text, { fontSize: 17, fontWeight: '600' }]}>{COMING_SOON_COPY.title}</Text>
+            <Text style={[secondary, { fontSize: 13 }]}>{COMING_SOON_COPY.tag}</Text>
+            <Text style={[secondary, { fontSize: 15, lineHeight: 21 }]}>{COMING_SOON_COPY.body}</Text>
+            {comingSoon.map((f) => (
+              <Text key={f.key} style={[secondary, { fontSize: 15 }]}>{`•  ${f.label}`}</Text>
+            ))}
+          </View>
+        </Card>
       ) : null}
     </ScrollView>
   );

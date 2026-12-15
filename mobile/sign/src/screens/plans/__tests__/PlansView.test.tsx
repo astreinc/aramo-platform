@@ -3,7 +3,7 @@
 // fallback (no price, no link) while store billing is off.
 import { fireEvent, render, screen } from '@testing-library/react-native';
 
-import { BUSINESS_MEMBERS_URL, BUSINESS_PLAN_URL, BUSINESS_WEB_COPY, MANAGE_ON_WEB, ORG_PLAN_COPY, PLANS_COPY, STORE_NOTE } from '../../../features/plans/plansModel';
+import { BUSINESS_MEMBERS_URL, BUSINESS_PLAN_URL, BUSINESS_WEB_COPY, COMING_SOON_COPY, MANAGE_ON_WEB, ORG_PLAN_COPY, PLANS_COPY, STORE_NOTE } from '../../../features/plans/plansModel';
 import { account, plan } from '../../../features/plans/__tests__/plansFixtures';
 import type { StoreProductInfo } from '../../../features/plans/storePort';
 import { PlansView } from '../PlansScreen';
@@ -141,5 +141,22 @@ describe('PlansView', () => {
     expect(screen.getByTestId('plan-blocked').props.children).toBe(ORG_PLAN_COPY);
     expect(screen.queryByTestId('plans-business-web')).toBeNull();
     expect(screen.queryByTestId('plans-restore')).toBeNull();
+  });
+
+  // COMING-SOON-1 (LOCKED d81df592) R-6 / K-D3 — the app shows the server's "coming soon" list as it is,
+  // in the web's words; nothing pending → no card.
+  it('shows the server’s "coming soon" list, worded as on the web', () => {
+    render(<PlansView {...props({ comingSoon: [{ key: 'forms', label: 'Forms' }, { key: 'sdks', label: 'SDKs' }] })} />);
+    expect(screen.getByTestId('plans-coming-soon')).toBeTruthy();
+    expect(screen.getByText(COMING_SOON_COPY.title)).toBeTruthy();
+    expect(screen.getByText(COMING_SOON_COPY.tag)).toBeTruthy();
+    expect(screen.getByText(COMING_SOON_COPY.body)).toBeTruthy();
+    expect(screen.getByText('•  Forms')).toBeTruthy();
+    expect(screen.getByText('•  SDKs')).toBeTruthy();
+  });
+
+  it('no card when nothing is pending', () => {
+    render(<PlansView {...props({ comingSoon: [] })} />);
+    expect(screen.queryByTestId('plans-coming-soon')).toBeNull();
   });
 });

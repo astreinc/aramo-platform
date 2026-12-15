@@ -78,7 +78,8 @@ describe('PersonalPlanPanel', () => {
       features: [],
     },
   ];
-  const plans = (url: string) => (url.endsWith('/v1/sign/billing/plans') ? json({ plans: CATALOG, terms: TERMS, sales_contact_url: null }) : undefined);
+  // COMING-SOON-1 R-3 — the server's list for a Personal account.
+  const plans = (url: string) => (url.endsWith('/v1/sign/billing/plans') ? json({ plans: CATALOG, terms: TERMS, sales_contact_url: null, coming_soon: [{ key: 'forms', label: 'Forms' }] }) : undefined);
   const refusal = (status: number, code: string, reason: string) => json({ error: { code, message: 'refused', details: { reason } } }, status);
 
   it('Free: shows the free terms (no templates), the Standard offer and disclosure, and Coming soon; Upgrade needs "I agree" and sends accept_terms', async () => {
@@ -104,7 +105,7 @@ describe('PersonalPlanPanel', () => {
     expect(disclosure).toHaveTextContent('You then return to Free');
     expect(offer.querySelector('s')).toBeNull();
     expect(screen.getByRole('link', { name: 'Create a Business organization' })).toHaveAttribute('href', '/signup');
-    expect(screen.getByTestId('plans-coming-soon')).toHaveTextContent('Templates');
+    expect(screen.getByTestId('plans-coming-soon')).toHaveTextContent('Forms');
     expect(await screen.findByTestId('personal-plan-terms-link')).toHaveAttribute('href', TERMS.url);
     expect(screen.getByTestId('personal-plan-terms')).toHaveTextContent('(version 1.0)');
     const btn = screen.getByTestId('personal-plan-upgrade-btn');
