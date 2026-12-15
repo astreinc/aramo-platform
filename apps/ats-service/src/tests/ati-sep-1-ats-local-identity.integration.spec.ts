@@ -31,7 +31,7 @@ import { PromotionService } from '../talent-identity/promotion.service.js';
 import { SourcingService } from '../talent-identity/sourcing.service.js';
 
 import { ConfigurableTestResolver } from './support/test-auth-harness.js';
-import { withAtsInProcessOrgDirectory } from './support/in-process-org-directory.js';
+import { atsOrg, withAtsOrgContractFake } from './support/org-contract-fake.js';
 
 // ATI-SEP-1 T10 WP2 (Addenda A2 F-1 / A3) — ATS-local identity, end-to-end on
 // real Postgres 17: canonicalize → sourced_talent (idempotent per external id),
@@ -55,10 +55,6 @@ function migrationsFor(lib: string): string[] {
 }
 
 const MIGRATIONS = [
-  'libs/identity/prisma/migrations/20260512000000_init_identity_model/migration.sql',
-  'libs/identity/prisma/migrations/20260627000000_add_tenant_identity_provider/migration.sql',
-  'libs/identity/prisma/migrations/20260709130000_add_tenant_lifecycle_status/migration.sql',
-  'libs/identity/prisma/migrations/20261015000002_ic4_tenant_kind/migration.sql',
   ...resolveEntitlementMigrations(ROOT),
 ].map(M)
   .concat(migrationsFor('ingestion'))
@@ -276,11 +272,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       await db.connect();
       for (const p of MIGRATIONS) await db.query(readFileSync(p, 'utf8'));
       for (const id of [TENANT_A, TENANT_B]) {
-        await db.query(
-          `INSERT INTO identity."Tenant" (id, name, updated_at)
-           VALUES ($1::uuid, 'WP2 Tenant', CURRENT_TIMESTAMP) ON CONFLICT (id) DO NOTHING`,
-          [id],
-        );
+        // D-7(b) S7 — the tenant the write freeze reads lives on the fake org-service (tenants/status contract).
+        atsOrg().seedTenant({ tenant_id: id, name: 'WP2 Tenant', status: 'PROVISIONED' });
         await db.query(
           `INSERT INTO entitlement."TenantEntitlement" (tenant_id, capability, granted_source)
            VALUES ($1::uuid, 'core', 'PROVISIONING') ON CONFLICT (tenant_id, capability) DO NOTHING`,
@@ -300,7 +293,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       process.env['AUTH_AUDIENCE'] = AUDIENCE;
       process.env['AUTH_PUBLIC_KEY'] = publicPem;
 
-      module = await withAtsInProcessOrgDirectory(Test.createTestingModule({ imports: [AppModule] }))
+      module = await withAtsOrgContractFake(Test.createTestingModule({ imports: [AppModule] }))
         .overrideProvider(EFFECTIVE_AUTHORIZATION_RESOLVER)
         .useValue(__authzTestResolver)
         .compile();

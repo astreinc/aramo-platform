@@ -6,7 +6,7 @@ import {
   PostgreSqlContainer,
   type StartedPostgreSqlContainer,
 } from '@testcontainers/postgresql';
-import { PORTAL_SESSION_SCOPES } from '@aramo/auth';
+import { EFFECTIVE_AUTHORIZATION_RESOLVER, PORTAL_SESSION_SCOPES } from '@aramo/auth';
 import { ARAMO_POSTGRES_TEST_IMAGE, resolveEntitlementMigrations } from '@aramo/common';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { ValidationPipe, type INestApplication } from '@nestjs/common';
@@ -21,7 +21,6 @@ import {
   type KeyObject,
 } from 'jose';
 import { v7 as uuidv7 } from 'uuid';
-import { IdentityService, identityOwnerRef, withInProcessEffectiveAuthorization } from '@aramo/identity';
 
 import { AppModule } from '../app.module.js';
 
@@ -31,26 +30,28 @@ import { AppModule } from '../app.module.js';
 // proofs that drive those routes — A (the invite saga), IC-1 PR-1 (cross-tenant refusal) and
 // the B2 deny/control at those four endpoints — run unchanged in
 // apps/org-service/src/tests/auth-hardening-d1-recruiter-context.integration.spec.ts. This
-// ats-service half keeps B1/B3, B4 and B2 at tenant/settings. Its recruiters are provisioned
-// through IdentityService.createInvitedUserNoSub — the SAME identity write the invite saga
-// performs (step 2: no-sub User ↔ Membership[INVITED] ↔ roles + Invitation token), from
-// IdentityCoreModule which ats-service imports — so B4 still derives the bundle from a real
-// saga-shaped membership chain.
+// ats-service half keeps B1/B3, B4 and B2 at tenant/settings.
 //
-// HF-AUTH-1 — MODE B. This is the flagship RBAC-DERIVATION proof: it must run the
-// REAL identity-backed EffectiveAuthorizationResolver (bound by AppModule) against
-// SEEDED RBAC, NOT the ConfigurableTestResolver. The compact token carries only an
-// authz_version; the guard resolves the effective scope set server-side from the
-// UserTenantMembership→role→scope join. Both principals under test are real:
-//   - the recruiter is provisioned through the actual invite saga (its membership,
-//     roles, and AuthorizationVersion baseline are written to Postgres), so B1–B4
-//     prove the END-TO-END derivation, not a stubbed grant;
-//   - the admin (the invite-authorizing principal) is seeded with a real admin
-//     membership + role + scopes below, so its setup calls are authorized by the
-//     same real resolver, never a bypass.
+// D-7(b) S7 (R-8) — ats-service resolves a principal's effective authorization through org-service's
+// R-1 contract (EFFECTIVE_AUTHORIZATION_RESOLVER) and reads people through its directory contract.
+// This spec therefore binds BOTH to the spec file's fake org-service: the role catalog (recruiter,
+// tenant_admin → scopes), the admin and the two recruiters (the saga-shaped no-sub User ↔
+// Membership[INVITED] ↔ recruiter role the invite saga writes) and their authorization versions
+// are seeds on the fake. The saga's own identity write and the seeded catalog's 44-scope truth are
+// org-service's, proven by its specs (apps/org-service/src/tests/auth-hardening-d1-recruiter-context
+// .integration.spec.ts; the bundle pin in the identity lib's own integration spec).
+//
+// HF-AUTH-1 — MODE B. This is the flagship RBAC-DERIVATION proof: the compact token carries only
+// an authz_version; the guard resolves the effective scope set server-side through the R-1 answer
+// (version check, membership → role → scope union, the recruiter consumer scope policy), NOT the
+// ConfigurableTestResolver. Both principals under test resolve through it:
+//   - the recruiters are seeded as invited members holding the recruiter role, so B1–B4 prove the
+//     consumer-side derivation END-TO-END through the contract, not a stubbed grant;
+//   - the admin (the setup principal) holds a tenant_admin membership, so its setup calls are
+//     authorized by the same answer, never a bypass.
 
 import { placementCapacityMigrations } from './support/placement-capacity-migrations.js';
-import { withAtsInProcessOrgDirectory } from './support/in-process-org-directory.js';
+import { newAtsOrgFake, withAtsOrgContractFake } from './support/org-contract-fake.js';
 
 // §5 Auth-Hardening Directive 1 — Recruiter login verified (the foundational
 // unblock). Baseline: main 9d528f6.
@@ -108,84 +109,8 @@ const ROOT = resolve(__dirname, '../../../..');
 
 // --- Migrations (union of the D4b visibility-matrix set + the Task model;
 // the recruiter "My X" reads run through requisitions + tasks, and the
-// requisition/task visibility predicate reads the D4a substrate). ---
-const IDENTITY_INIT = resolve(
-  ROOT,
-  'libs/identity/prisma/migrations/20260512000000_init_identity_model/migration.sql',
-);
-// Domain-Enforcement P1 — additive Tenant.allowed_domain column.
-const IDENTITY_ALLOWED_DOMAIN = resolve(
-  ROOT,
-  'libs/identity/prisma/migrations/20260625000000_add_tenant_allowed_domain/migration.sql',
-);
-// Domain-Enforcement P2b — additive Tenant domain-verification columns.
-const IDENTITY_DOMAIN_VERIFICATION = resolve(
-  ROOT,
-  'libs/identity/prisma/migrations/20260626000000_add_tenant_domain_verification/migration.sql',
-);
-const IDENTITY_SLUG = resolve(
-  ROOT,
-  'libs/identity/prisma/migrations/20260626120000_add_tenant_slug/migration.sql',
-);
-// Subdomain-Identity Directive B — additive Tenant.identity_provider column.
-const IDENTITY_IDP = resolve(
-  ROOT,
-  'libs/identity/prisma/migrations/20260627000000_add_tenant_identity_provider/migration.sql',
-);
-const IDENTITY_IDP_LC = resolve(ROOT, 'libs/identity/prisma/migrations/20260709130000_add_tenant_lifecycle_status/migration.sql');
-const IDENTITY_INVITATION_MIG = resolve(
-  ROOT,
-  'libs/identity/prisma/migrations/20260624000000_add_invitation_and_invite_status/migration.sql',
-);
-const IDENTITY_SITE_AXIS = resolve(
-  ROOT,
-  'libs/identity/prisma/migrations/20260601000000_add_site_axis/migration.sql',
-);
-const IDENTITY_D4A = resolve(
-  ROOT,
-  'libs/identity/prisma/migrations/20260604000000_add_authz_team_models/migration.sql',
-);
-const IDENTITY_PROFILE = resolve(
-  ROOT,
-  'libs/identity/prisma/migrations/20260619000000_add_tenant_profile/migration.sql',
-);
-const IDENTITY_SITE_HIERARCHY = resolve(
-  ROOT,
-  'libs/identity/prisma/migrations/20260620000000_add_site_hierarchy/migration.sql',
-);
-// HF-AUTH-1 — the AuthorizationVersion table. The invite saga's ensureBaselineVersion
-// writes here, and the real resolver (MODE B) reads the authoritative version from it.
-const IDENTITY_AUTHZ_VERSION = resolve(
-  ROOT,
-  'libs/identity/prisma/migrations/20260901000000_hf_auth_1_authorization_version/migration.sql',
-);
-// IC-1 PR-2 — owning tenant on User (nullable expand + backfill). The regenerated
-// identity client SELECTs User.tenant_id on every User read (the invite saga, /v1/me,
-// the roster), so this interleaved hand-list must carry the expand file; the backfill
-// meets an empty table at apply time (no-op) and is included so the schema matches a
-// post-migration production. (Interleaved multi-stack list → stays hand-listed, per the
-// PR-1.5 Workstream C convention.)
-const IDENTITY_USER_TENANT_OWNER_EXPAND = resolve(
-  ROOT,
-  'libs/identity/prisma/migrations/20261015000000_ic1_user_tenant_owner_expand/migration.sql',
-);
-const IDENTITY_USER_TENANT_OWNER_BACKFILL = resolve(
-  ROOT,
-  'libs/identity/prisma/migrations/20261015000001_ic1_user_tenant_owner_backfill/migration.sql',
-);
-// IC-1 PR-3 — restrict + immutability trigger (applied whole-file through pg).
-const IDENTITY_USER_TENANT_CARDINALITY = resolve(
-  ROOT,
-  'libs/identity/prisma/migrations/20261016000000_ic1_user_tenant_cardinality/migration.sql',
-);
-const IDENTITY_USER_TENANT_IMMUTABLE = resolve(
-  ROOT,
-  'libs/identity/prisma/migrations/20261016000001_ic1_user_tenant_immutable/migration.sql',
-);
-// PHONE-AT-SIGNUP-1 — User.phone_e164 / phone_verified_at (every User read selects them).
-const IDENTITY_PHONE_AT_SIGNUP = resolve(ROOT, 'libs/identity/prisma/migrations/20261210120000_phone_at_signup/migration.sql');
-// IC-4 PR-9 — Tenant.kind (additive, defaulted); the client SELECTs it on every Tenant read.
-const IDENTITY_IC4_TENANT_KIND = resolve(ROOT, 'libs/identity/prisma/migrations/20261015000002_ic4_tenant_kind/migration.sql');
+// requisition/task visibility predicate reads the D4a substrate). The identity
+// facts are the fake org-service's (D-7(b) S7): no identity migration. ---
 // CCP-A7 — the full entitlement set (the shared helper; the repository reads A7 columns).
 const ENTITLEMENT_MIGRATIONS = resolveEntitlementMigrations(ROOT);
 const COMPANY_INIT = resolve(
@@ -314,7 +239,7 @@ const SITE_A = '33333333-3333-7333-8333-3333333333aa';
 
 // The tenant-admin world-builder. A pure-JWT principal (no DB user row is
 // required — its scopes are carried in the token, and the assignment/audit
-// writes that reference it as actor do not FK to identity.User). This is the
+// writes that reference it as actor do not FK to an identity row). This is the
 // "admin token holds every scope" status quo the directive contrasts against.
 const TENANT_ADMIN = '00000000-0000-7000-8000-0000000000a1';
 const TENANT_ADMIN_SCOPES = [
@@ -338,10 +263,10 @@ const TENANT_ADMIN_SCOPES = [
   'task:write',
 ];
 
-// The canonical recruiter bundle — mirrors the source-of-truth assertion in
-// libs/identity/src/tests/identity.integration.spec.ts (44 scopes). The
-// provisioned recruiter's DERIVED effective scopes are asserted to equal this
-// (B4); the principal under test is then signed with exactly this set.
+// The canonical recruiter bundle — mirrors the source-of-truth assertion in the
+// identity lib's own integration spec (44 scopes; org-service-owned). The
+// provisioned recruiter's RESOLVED effective scopes are asserted to equal this
+// (B4); the principal under test is then signed at its authz_version.
 const RECRUITER_BUNDLE = [
   'activity:create',
   'activity:read',
@@ -431,24 +356,22 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
     let taskOther = ''; //   assignee = the other recruiter
 
 
-    // Read the principal's CURRENT authoritative authz_version straight from the
-    // AuthorizationVersion table (the same authority the real resolver reads). A
-    // seeded/provisioned principal is at the baseline (1); reading it rather than
-    // hardcoding keeps the token honestly pinned to the DB authority.
-    async function currentAuthzVersion(sub: string): Promise<number> {
-      const res = await db.query<{ version: number }>(
-        `SELECT version FROM identity."AuthorizationVersion"
-          WHERE tenant_id = $1::uuid AND principal_id = $2::uuid`,
-        [TENANT_ATS, sub],
-      );
-      return res.rows[0]?.version ?? 1;
+    // The spec file's fake org-service: the R-1 answer (with the portal scope set the real resolver
+    // carries) and the directory, both bound on the AppModule below.
+    const org = newAtsOrgFake({ portalScopes: PORTAL_SESSION_SCOPES });
+
+    // Read the principal's CURRENT authoritative authz_version from org-service (the same authority
+    // the R-1 answer checks). A seeded principal is at the baseline (1); reading it rather than
+    // hardcoding keeps the token honestly pinned to the authority.
+    function currentAuthzVersion(sub: string): number {
+      return org.authzVersion(TENANT_ATS, sub);
     }
 
     // MODE B — the compact token carries ONLY identity + the real authz_version.
-    // No scopes claim; the guard resolves effective scopes server-side from the
-    // seeded/provisioned RBAC via the real EffectiveAuthorizationResolver.
+    // No scopes claim; the guard resolves effective scopes server-side through
+    // org-service's R-1 answer over the seeded RBAC.
     async function signJwt(args: { sub: string }): Promise<string> {
-      const authz_version = await currentAuthzVersion(args.sub);
+      const authz_version = currentAuthzVersion(args.sub);
       return new SignJWT({
         sub: args.sub,
         consumer_type: 'recruiter',
@@ -465,139 +388,41 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         .sign(privateKey);
     }
 
-    // ---- raw-SQL seed of the recruiter role catalog (the invite saga
-    // resolves role_keys → role_ids from these rows, and B4 derives the
-    // effective bundle from the resulting membership→role→rolescope chain). ----
-    async function seedRecruiterCatalog(): Promise<string> {
-      const roleId = uuidv7();
-      await db.query(
-        `INSERT INTO identity."Role" (id, key, description, is_active, updated_at)
-         VALUES ($1::uuid, 'recruiter', 'Recruiter', true, CURRENT_TIMESTAMP)
-         ON CONFLICT (id) DO NOTHING`,
-        [roleId],
-      );
-      for (const key of RECRUITER_BUNDLE) {
-        const scopeId = uuidv7();
-        await db.query(
-          `INSERT INTO identity."Scope" (id, key, description)
-           VALUES ($1::uuid, $2, $2)
-           ON CONFLICT (id) DO NOTHING`,
-          [scopeId, key],
-        );
-        await db.query(
-          `INSERT INTO identity."RoleScope" (id, role_id, scope_id)
-           VALUES ($1::uuid, $2::uuid, $3::uuid)
-           ON CONFLICT (id) DO NOTHING`,
-          [uuidv7(), roleId, scopeId],
-        );
-      }
-      return roleId;
+    // ---- the role catalog on the fake org-service: recruiter → the recruiter bundle,
+    // tenant_admin → the admin scopes. ----
+    function seedRoleCatalog(): void {
+      org.defineRoles({ recruiter: RECRUITER_BUNDLE, tenant_admin: TENANT_ADMIN_SCOPES });
     }
 
-    // ---- MODE B admin principal. The invite-authorizing admin must be a REAL
-    // resolvable principal now that the guard resolves scopes server-side: a
-    // tenant-wide (site_id NULL), active membership bound to an admin role that
-    // carries TENANT_ADMIN_SCOPES. getCurrentVersion falls back to 1 with no
-    // AuthorizationVersion row, but we insert the baseline explicitly so the
-    // admin token's version read is authoritative (not a fallback). ----
-    async function seedAdminPrincipal(): Promise<void> {
-      await db.query(
-        `INSERT INTO identity."User" (id, email, display_name, is_active, tenant_id, updated_at)
-         VALUES ($1::uuid, $2, $3, true, $4::uuid, CURRENT_TIMESTAMP)
-         ON CONFLICT (id) DO NOTHING`,
-        [TENANT_ADMIN, 'tenant.admin.d1@aramo.dev', 'D1 Tenant Admin', TENANT_ATS],
-      );
-      const membershipId = uuidv7();
-      await db.query(
-        `INSERT INTO identity."UserTenantMembership"
-           (id, user_id, tenant_id, site_id, is_active, invite_status, updated_at)
-         VALUES ($1::uuid, $2::uuid, $3::uuid, NULL, true, 'ACTIVE', CURRENT_TIMESTAMP)
-         ON CONFLICT (id) DO NOTHING`,
-        [membershipId, TENANT_ADMIN, TENANT_ATS],
-      );
-      const adminRoleId = uuidv7();
-      await db.query(
-        `INSERT INTO identity."Role" (id, key, description, is_active, updated_at)
-         VALUES ($1::uuid, 'tenant_admin', 'Tenant Admin', true, CURRENT_TIMESTAMP)
-         ON CONFLICT (id) DO NOTHING`,
-        [adminRoleId],
-      );
-      for (const key of TENANT_ADMIN_SCOPES) {
-        const scopeId = uuidv7();
-        await db.query(
-          `INSERT INTO identity."Scope" (id, key, description)
-           VALUES ($1::uuid, $2, $2)
-           ON CONFLICT (key) DO NOTHING`,
-          [scopeId, key],
-        );
-        await db.query(
-          `INSERT INTO identity."RoleScope" (id, role_id, scope_id)
-           SELECT $1::uuid, $2::uuid, s.id FROM identity."Scope" s WHERE s.key = $3
-           ON CONFLICT (id) DO NOTHING`,
-          [uuidv7(), adminRoleId, key],
-        );
-      }
-      await db.query(
-        `INSERT INTO identity."UserTenantMembershipRole" (id, membership_id, role_id)
-         VALUES ($1::uuid, $2::uuid, $3::uuid)
-         ON CONFLICT (id) DO NOTHING`,
-        [uuidv7(), membershipId, adminRoleId],
-      );
-      await db.query(
-        `INSERT INTO identity."AuthorizationVersion"
-           (id, tenant_id, principal_id, version, updated_at)
-         VALUES ($1::uuid, $2::uuid, $3::uuid, 1, CURRENT_TIMESTAMP)
-         ON CONFLICT (tenant_id, principal_id) DO NOTHING`,
-        [uuidv7(), TENANT_ATS, TENANT_ADMIN],
-      );
+    // ---- MODE B admin principal: a tenant-wide (site_id null), active membership bound to the
+    // tenant_admin role, at the baseline authz_version 1. ----
+    function seedAdminPrincipal(): void {
+      org.seedUser({ user_id: TENANT_ADMIN, tenant_id: TENANT_ATS, email: 'tenant.admin.d1@aramo.dev', display_name: 'D1 Tenant Admin', is_active: true });
+      org.seedMembership({ tenant_id: TENANT_ATS, user_id: TENANT_ADMIN, site_id: null, is_active: true, invite_status: 'ACTIVE', role_keys: ['tenant_admin'] });
+      org.setAuthzVersion(TENANT_ATS, TENANT_ADMIN, 1);
     }
 
-    // Derive a membership's effective scope set from the real DB join — the
-    // exact scopes the provisioned recruiter's principal carries.
-    async function deriveEffectiveScopes(userId: string): Promise<string[]> {
-      const res = await db.query<{ key: string }>(
-        `SELECT DISTINCT s.key
-           FROM identity."UserTenantMembership" m
-           JOIN identity."UserTenantMembershipRole" mr ON mr.membership_id = m.id
-           JOIN identity."RoleScope" rs ON rs.role_id = mr.role_id
-           JOIN identity."Scope" s ON s.id = rs.scope_id
-          WHERE m.user_id = $1::uuid AND m.tenant_id = $2::uuid
-          ORDER BY s.key`,
-        [userId, TENANT_ATS],
-      );
-      return res.rows.map((r) => r.key);
-    }
-
-    // Provision a recruiter through the invite saga's identity write
-    // (IdentityService.createInvitedUserNoSub — role keys resolved exactly as the
-    // saga resolves them; the admin is the actor). The invite ROUTE itself is
-    // org-service's and is proven there (proof A). Invite-S2 (Pattern-2): no
-    // Cognito user is minted at invite time.
-    async function inviteRecruiter(email: string): Promise<{
-      user_id: string;
-      membership_id: string;
-      invitation_id: string;
-    }> {
-      // D-7(b) S6 — ats-service's AppModule no longer imports IdentityCoreModule: the owner's service comes
-      // from the identity owner context (identityOwnerRef).
-      const identity = (await identityOwnerRef(module)).get<IdentityService>(IdentityService);
-      const role_keys = ['recruiter'];
-      const role_ids = await identity.resolveRoleIdsByKeys(role_keys);
-      const created = await identity.createInvitedUserNoSub({
-        email,
-        display_name: email,
+    // Resolve a principal's effective scope set through org-service's R-1 answer (consumer
+    // `recruiter`, the recruiter consumer scope policy applied) — the exact scopes the guard sees.
+    async function resolveEffectiveScopes(userId: string): Promise<string[]> {
+      const answer = await org.authorization.resolve({
         tenant_id: TENANT_ATS,
-        role_keys,
-        role_ids,
-        actor_user_id: TENANT_ADMIN,
-        request_id: 'auth-hardening-d1-seed',
-        owner_role_authority: { actor_user_id: TENANT_ADMIN },
+        principal_id: userId,
+        consumer_type: 'recruiter',
+        site_id: SITE_A,
+        token_authz_version: currentAuthzVersion(userId),
       });
-      return {
-        user_id: created.user.id,
-        membership_id: created.membership_id,
-        invitation_id: created.invitation_id,
-      };
+      if (answer.status !== 'ok') throw new Error(`recruiter authorization did not resolve: ${answer.status}`);
+      return [...answer.scopes].sort();
+    }
+
+    // Provision a recruiter the way the invite saga leaves it (org-service's write, proven there):
+    // a no-sub User ↔ Membership[INVITED] ↔ the recruiter role, at the baseline authz_version.
+    function inviteRecruiter(email: string): { user_id: string } {
+      const user_id = uuidv7();
+      org.seedUser({ user_id, tenant_id: TENANT_ATS, email, display_name: email, is_active: true, cognito_sub: null });
+      org.seedMembership({ tenant_id: TENANT_ATS, user_id, site_id: null, is_active: true, invite_status: 'INVITED', role_keys: ['recruiter'] });
+      return { user_id };
     }
 
     async function createCompany(name: string): Promise<string> {
@@ -697,20 +522,6 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       await db.connect();
 
       for (const p of [
-        IDENTITY_INIT,
-        IDENTITY_ALLOWED_DOMAIN, IDENTITY_DOMAIN_VERIFICATION, IDENTITY_SLUG, IDENTITY_IDP, IDENTITY_IDP_LC,
-        IDENTITY_INVITATION_MIG,
-        IDENTITY_SITE_AXIS,
-        IDENTITY_D4A,
-        IDENTITY_PROFILE,
-        IDENTITY_SITE_HIERARCHY,
-        IDENTITY_AUTHZ_VERSION,
-        IDENTITY_USER_TENANT_OWNER_EXPAND,
-        IDENTITY_USER_TENANT_OWNER_BACKFILL,
-        IDENTITY_USER_TENANT_CARDINALITY,
-        IDENTITY_USER_TENANT_IMMUTABLE,
-        IDENTITY_PHONE_AT_SIGNUP,
-        IDENTITY_IC4_TENANT_KIND,
         ...ENTITLEMENT_MIGRATIONS,
         COMPANY_INIT,
         COMPANY_FIELD_EXPANSION,
@@ -740,13 +551,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         await db.query(readFileSync(p, 'utf8'));
       }
 
-      // The tenant must exist (Membership FKs identity."Tenant").
-      await db.query(
-        `INSERT INTO identity."Tenant" (id, name, updated_at)
-         VALUES ($1::uuid, 'Auth-Hardening D1 Tenant', CURRENT_TIMESTAMP)
-         ON CONFLICT (id) DO NOTHING`,
-        [TENANT_ATS],
-      );
+      // The tenant (org-service's; the write freeze reads its status through the contract).
+      org.seedTenant({ tenant_id: TENANT_ATS, name: 'Auth-Hardening D1 Tenant', status: 'PROVISIONED' });
 
       // Entitle the tenant to BOTH capabilities: `ats` (recruiter surface) and
       // `core` (admin surface). With `core` present, the admin-deny 403s are
@@ -760,10 +566,10 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         );
       }
 
-      await seedRecruiterCatalog();
-      // MODE B — seed the admin as a real resolvable principal BEFORE minting its
-      // token, so the real resolver authorizes the invite/setup calls below.
-      await seedAdminPrincipal();
+      seedRoleCatalog();
+      // MODE B — seed the admin as a resolvable principal BEFORE minting its
+      // token, so the R-1 answer authorizes the setup calls below.
+      seedAdminPrincipal();
 
       const kp = await generateKeyPair(ALG);
       const publicPem = await exportSPKI(kp.publicKey as never);
@@ -780,10 +586,13 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
 
       adminJwt = await signJwt({ sub: TENANT_ADMIN });
 
-      // MODE B — NO resolver override. AppModule binds the real
-      // IdentityEffectiveAuthorizationResolver. (No Cognito port: ats-service no
-      // longer hosts the invite saga — Phase 3 M-2.)
-      module = await withInProcessEffectiveAuthorization(withAtsInProcessOrgDirectory(Test.createTestingModule({ imports: [AppModule] })), { portalScopes: PORTAL_SESSION_SCOPES, scopeCacheTtlSeconds: 300 }).compile();
+      // MODE B — NO ConfigurableTestResolver. The resolver is org-service's R-1 answer
+      // (the fake's), over the seeded RBAC. (No Cognito port: ats-service no longer
+      // hosts the invite saga — Phase 3 M-2.)
+      module = await withAtsOrgContractFake(Test.createTestingModule({ imports: [AppModule] }), org)
+        .overrideProvider(EFFECTIVE_AUTHORIZATION_RESOLVER)
+        .useValue(org.authorization)
+        .compile();
       app = module.createNestApplication();
       app.use(cookieParser());
       app.useGlobalPipes(
@@ -797,16 +606,16 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       const server = await app.listen(0);
       port = (server.address() as AddressInfo).port;
 
-      // --- provision the recruiter (and a second one) via the saga's identity write ---
-      const primary = await inviteRecruiter('recruiter.d1@aramo.dev');
+      // --- provision the recruiter (and a second one) as the invite saga leaves them ---
+      const primary = inviteRecruiter('recruiter.d1@aramo.dev');
       recruiterUserId = primary.user_id;
 
-      const other = await inviteRecruiter('recruiter.d1.other@aramo.dev');
+      const other = inviteRecruiter('recruiter.d1.other@aramo.dev');
       otherUserId = other.user_id;
 
-      // Derive the provisioned recruiter's effective scopes from the real
-      // membership chain and sign the principal with exactly that set.
-      recruiterScopes = await deriveEffectiveScopes(recruiterUserId);
+      // Resolve the provisioned recruiter's effective scopes through the R-1
+      // answer and sign the principal at its authz_version.
+      recruiterScopes = await resolveEffectiveScopes(recruiterUserId);
       recruiterJwt = await signJwt({ sub: recruiterUserId });
 
       // --- Seed the world (admin does all writes) ---
@@ -841,7 +650,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
     // B4 — no over-grant / no under-grant (assert the real recruiter bundle)
     // ======================================================================
     it('B4 — the provisioned recruiter holds EXACTLY the recruiter bundle (no over/under-grant)', () => {
-      // Derived from the real membership→role→rolescope→scope join.
+      // Resolved through the R-1 answer (membership → role → scope, the recruiter consumer policy).
       expect(recruiterScopes).toEqual(RECRUITER_BUNDLE);
 
       // None of the admin scopes leaked into the bundle.

@@ -30,7 +30,7 @@ import {
   seedTalentRecord,
 } from './talent-record-fixtures.js';
 import { ensureWriteFreezeTenant } from './write-freeze-tenant.js';
-import { withAtsInProcessOrgDirectory } from './support/in-process-org-directory.js';
+import { withAtsOrgContractFake } from './support/org-contract-fake.js';
 
 // HF-AUTH-1 — compact tokens carry no scopes; guard resolves via this resolver.
 const __authzTestResolver = new ConfigurableTestResolver();
@@ -176,9 +176,9 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         }
       }
 
-      // Inc-3 PR-3.7 — the global write-freeze interceptor reads identity.Tenant
-      // status on every mutation; seed an ACTIVE tenant for each forged tenant_id.
-      await ensureWriteFreezeTenant((s) => setup.query(s), TENANT_A);
+      // Inc-3 PR-3.7 — the global write-freeze interceptor reads the tenant status (org-service contract)
+      // on every mutation; seed an ACTIVE tenant (fake org-service) for each forged tenant_id.
+      await ensureWriteFreezeTenant(TENANT_A);
       // 4e-selection-key — selection.talent_id now references TalentRecord.
       await applyTalentRecordMigrations(setup);
 
@@ -284,7 +284,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         },
       };
 
-      module = await withAtsInProcessOrgDirectory(Test.createTestingModule({ imports: [AppModule] }))
+      module = await withAtsOrgContractFake(Test.createTestingModule({ imports: [AppModule] }))
         .overrideProvider(EFFECTIVE_AUTHORIZATION_RESOLVER)
         .useValue(__authzTestResolver)
         .overrideProvider('DRAFT_PROVIDER_TOKEN')

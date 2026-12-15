@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import type { IdentityRepository } from '@aramo/identity';
+import type { OrgIdentityDirectory } from '@aramo/org-connections';
 import type { TalentRecordRepository } from '@aramo/talent-record';
 
 import { GeneralTalentContactDraftService } from '../communications/general-talent-contact-draft.service.js';
@@ -26,7 +26,7 @@ function makeService(opts: {
   const identity = {
     user: async () => ({ display_name: 'Purush' }),
     tenant: async () => ({ display_name: 'Astre Consulting', name: 'astre' }),
-  } as unknown as IdentityRepository;
+  } as unknown as OrgIdentityDirectory;
   const templateResolver = {
     resolveSource:
       opts.resolveSource ??

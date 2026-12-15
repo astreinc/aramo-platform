@@ -247,8 +247,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('S2 — talent era
     await db.query(`UPDATE pipeline."OutboxEvent" SET published_at = now() WHERE id = $1`, [ev]);
     expect((await erasure.execute(pg, TENANT, drain, okStore())).outcome).toBe('COMPLETED');
     expect(await count('pipeline."OutboxEvent"', 'id = $1', [ev])).toBe(0);
-    // A tenant under legal hold blocks every erasure in it.
-    await seed('identity."Tenant"', { id: HOLD_TENANT, name: 'Hold Co', legal_hold: true });
+    // A tenant under legal hold blocks every erasure in it (HOLD_TENANT is held on org-service's
+    // tenants/legal-holds answer — fakeTenantLegalHolds above; D-7(b) S7: no identity row is seeded).
     const held = await talent(HOLD_TENANT);
     const h = await erasure.execute(pg, HOLD_TENANT, held, okStore());
     expect([h.outcome, h.blockers.map((b) => b.classification)]).toEqual(['BLOCKED', ['LEGAL_HOLD']]);

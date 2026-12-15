@@ -1,11 +1,4 @@
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
-
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import {
-  PostgreSqlContainer,
-  type StartedPostgreSqlContainer,
-} from '@testcontainers/postgresql';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { APP_FILTER, APP_INTERCEPTOR } from '@nestjs/core';
 import {
@@ -20,17 +13,24 @@ import {
 } from '@nestjs/common';
 import request from 'supertest';
 import { v7 as uuidv7 } from 'uuid';
-import {
-  ARAMO_POSTGRES_TEST_IMAGE, AramoExceptionFilter, resolveIdentityMigrations } from '@aramo/common';
-import { PrismaService, TenantRepository } from '@aramo/identity';
+import { AramoExceptionFilter } from '@aramo/common';
 import { TENANT_LIFECYCLE_READER, TenantWriteFreezeInterceptor } from '@aramo/identity-contracts';
 
-// Inc-3 PR-3.7 §4 — the live write-freeze proof against real Postgres. A stub
+import { atsOrg } from './support/org-contract-fake.js';
+import { ensureWriteFreezeTenant } from './write-freeze-tenant.js';
+
+// Inc-3 PR-3.7 §4 — the live write-freeze proof. A stub
 // guard stands in for JwtAuthGuard: it populates request.authContext for a fixed
 // tenant/consumer (the "still-valid token" — the point is that the interceptor
 // reads LIVE tenant status, not the token, so a token minted before suspension
 // is frozen the instant the tenant flips). The interceptor + AramoExceptionFilter
 // are wired exactly as apps/ats-service wires them, so the 403 envelope is real.
+//
+// D-7(b) S7 (R-8) — ats-service reads the tenant lifecycle through org-service's tenants/status
+// contract (ORG_TENANT_STATUS_READER → the interceptor's TENANT_LIFECYCLE_READER), so the reader is the
+// spec file's fake org-service and the status flips are seeds on it (no Postgres, no identity table:
+// the spec runs in the unit suite). The flip-on-the-live-row behaviour of the stored tenant is
+// org-service's, covered by its own specs.
 
 const TENANT_ID = uuidv7();
 let CONSUMER: 'recruiter' | 'platform' = 'recruiter';
@@ -69,60 +69,33 @@ class ProbeController {
   }
 }
 
-function splitDdl(sql: string): string[] {
-  return sql.replace(/--[^\n]*$/gm, '').split(/;\s*\n/);
-}
-
-describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
-  'TenantWriteFreezeInterceptor — live suspend/reactivate (real Postgres)',
+describe(
+  'TenantWriteFreezeInterceptor — live suspend/reactivate (org-service tenants/status contract)',
   () => {
-    let container: StartedPostgreSqlContainer;
     let app: INestApplication;
     let module: TestingModule;
-    let prisma: PrismaService;
 
     beforeAll(async () => {
-      container = await new PostgreSqlContainer(ARAMO_POSTGRES_TEST_IMAGE).start();
-      const url = container.getConnectionUri();
-      const repoRoot = resolve(__dirname, '../../../..');
-      const setup = new PrismaService(url);
-      await setup.$connect();
-      for (const migrationPath of resolveIdentityMigrations(repoRoot)) {
-        for (const stmt of splitDdl(readFileSync(migrationPath, 'utf8'))) {
-          const t = stmt.trim();
-          if (t.length === 0) continue;
-          await setup.$executeRawUnsafe(t);
-        }
-      }
       // Seed the tenant ACTIVE.
-      await setup.tenant.create({
-        data: { id: TENANT_ID, name: 'Write Freeze Co', status: 'ACTIVE' },
-      });
-      await setup.$disconnect();
-
-      prisma = new PrismaService(url);
-      await prisma.$connect();
+      atsOrg().seedTenant({ tenant_id: TENANT_ID, name: 'Write Freeze Co', status: 'ACTIVE' });
 
       module = await Test.createTestingModule({
         controllers: [ProbeController],
         providers: [
-          { provide: PrismaService, useValue: prisma },
-          TenantRepository,
-          // D-7(b) S6 — the interceptor (@aramo/identity-contracts) injects its reader by token.
-          { provide: TENANT_LIFECYCLE_READER, useExisting: TenantRepository },
+          // D-7(b) S6 — the interceptor (@aramo/identity-contracts) injects its reader by token;
+          // ats-service binds it to org-service's tenants/status contract (here the fake's).
+          { provide: TENANT_LIFECYCLE_READER, useValue: atsOrg().tenantStatus },
           { provide: APP_INTERCEPTOR, useClass: TenantWriteFreezeInterceptor },
           { provide: APP_FILTER, useClass: AramoExceptionFilter },
         ],
       }).compile();
       app = module.createNestApplication();
       await app.init();
-    }, 180_000);
+    });
 
     afterAll(async () => {
       await app?.close();
-      await prisma?.$disconnect();
-      await container?.stop();
-    }, 60_000);
+    });
 
     it('ACTIVE tenant: POST writes (200)', async () => {
       CONSUMER = 'recruiter';
@@ -133,10 +106,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
 
     it('SUSPENDED tenant: POST is frozen (403 TENANT_SUSPENDED) but GET still reads (200)', async () => {
       CONSUMER = 'recruiter';
-      await prisma.tenant.update({
-        where: { id: TENANT_ID },
-        data: { status: 'SUSPENDED' },
-      });
+      await ensureWriteFreezeTenant(TENANT_ID, 'SUSPENDED');
 
       const post = await request(app.getHttpServer())
         .post('/__test/write-freeze')
@@ -157,11 +127,12 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       CONSUMER = 'recruiter';
     });
 
+    it('the lifecycle is read through the contract on every mutation', () => {
+      expect(atsOrg().calls.filter((c) => c.port === 'tenantStatus' && c.method === 'findLifecycleById').length).toBeGreaterThan(0);
+    });
+
     it('CLOSED tenant: POST is frozen (403 TENANT_CLOSED)', async () => {
-      await prisma.tenant.update({
-        where: { id: TENANT_ID },
-        data: { status: 'CLOSED' },
-      });
+      await ensureWriteFreezeTenant(TENANT_ID, 'CLOSED');
       const post = await request(app.getHttpServer())
         .post('/__test/write-freeze')
         .expect(403);
@@ -169,10 +140,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
     });
 
     it('reactivate → POST writes again (200)', async () => {
-      await prisma.tenant.update({
-        where: { id: TENANT_ID },
-        data: { status: 'ACTIVE' },
-      });
+      await ensureWriteFreezeTenant(TENANT_ID, 'ACTIVE');
       await request(app.getHttpServer())
         .post('/__test/write-freeze')
         .expect(201);

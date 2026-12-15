@@ -19,7 +19,7 @@ import { ConfigurableTestResolver } from './support/test-auth-harness.js';
 import { ensureWriteFreezeTenant } from './write-freeze-tenant.js';
 import { placementCapacityMigrations } from './support/placement-capacity-migrations.js';
 import { TEST_HOLD } from './helpers/hold-fixture.js';
-import { withAtsInProcessOrgDirectory } from './support/in-process-org-directory.js';
+import { withAtsOrgContractFake } from './support/org-contract-fake.js';
 
 // HF-AUTH-1 — compact tokens carry no scopes; guard resolves via this resolver.
 const __authzTestResolver = new ConfigurableTestResolver();
@@ -142,7 +142,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       db = new Client({ connectionString: url });
       await db.connect();
       for (const p of MIGRATIONS) await db.query(readFileSync(p, 'utf8'));
-      await ensureWriteFreezeTenant((s) => db.query(s), TENANT);
+      await ensureWriteFreezeTenant(TENANT);
       await db.query(`INSERT INTO entitlement."TenantEntitlement" (tenant_id, capability, granted_source) VALUES ($1,'ats', 'PROVISIONING') ON CONFLICT DO NOTHING`, [TENANT]);
       storePrisma = new PolicyStorePrismaService(url);
       await storePrisma.$connect();
@@ -155,7 +155,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       savedEnv = { DATABASE_URL: process.env['DATABASE_URL'], AUTH_AUDIENCE: process.env['AUTH_AUDIENCE'], AUTH_PUBLIC_KEY: process.env['AUTH_PUBLIC_KEY'] };
       process.env['DATABASE_URL'] = url; process.env['AUTH_AUDIENCE'] = AUDIENCE; process.env['AUTH_PUBLIC_KEY'] = pem;
 
-      const mod: TestingModule = await withAtsInProcessOrgDirectory(Test.createTestingModule({ imports: [AppModule] }))
+      const mod: TestingModule = await withAtsOrgContractFake(Test.createTestingModule({ imports: [AppModule] }))
         .overrideProvider(EFFECTIVE_AUTHORIZATION_RESOLVER)
         .useValue(__authzTestResolver).compile();
       app = mod.createNestApplication();
@@ -415,7 +415,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
 
     it('§D17b — a transition decision made under v4.0.0 still names it after v6.0.0 is published (re-read from the DB)', async () => {
       const T = '01900000-0000-7000-8000-0000000000d9';
-      await ensureWriteFreezeTenant((s) => db.query(s), T);
+      await ensureWriteFreezeTenant(T);
       await db.query(`INSERT INTO entitlement."TenantEntitlement" (tenant_id, capability, granted_source) VALUES ($1,'ats', 'PROVISIONING') ON CONFLICT DO NOTHING`, [T]);
       // Publish a v4.0.0 window first, make a CLOSE decision under it.
       await store.publish({ tenant_id: T, definition: { ...REQUISITION_LIFECYCLE_PACKAGE, version: '4.0.0' }, published_by: SYSTEM, effective_from: new Date('2026-01-01T00:00:00Z') });

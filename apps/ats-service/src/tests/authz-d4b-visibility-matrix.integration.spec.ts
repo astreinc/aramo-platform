@@ -26,7 +26,7 @@ import { AppModule } from '../app.module.js';
 import { ConfigurableTestResolver } from './support/test-auth-harness.js';
 import { ensureWriteFreezeTenant } from './write-freeze-tenant.js';
 import { placementCapacityMigrations } from './support/placement-capacity-migrations.js';
-import { withAtsInProcessOrgDirectory } from './support/in-process-org-directory.js';
+import { atsOrg, withAtsOrgContractFake } from './support/org-contract-fake.js';
 
 // HF-AUTH-1 — compact tokens carry no scopes; guard resolves via this resolver.
 const __authzTestResolver = new ConfigurableTestResolver();
@@ -55,53 +55,6 @@ type SignKey = CryptoKey | KeyObject;
 
 const ROOT = resolve(__dirname, '../../../..');
 
-const IDENTITY_INIT = resolve(
-  ROOT,
-  'libs/identity/prisma/migrations/20260512000000_init_identity_model/migration.sql',
-);
-// Domain-Enforcement P1 — additive Tenant.allowed_domain column.
-const IDENTITY_ALLOWED_DOMAIN = resolve(
-  ROOT,
-  'libs/identity/prisma/migrations/20260625000000_add_tenant_allowed_domain/migration.sql',
-);
-// Domain-Enforcement P2b — additive Tenant domain-verification columns.
-const IDENTITY_DOMAIN_VERIFICATION = resolve(
-  ROOT,
-  'libs/identity/prisma/migrations/20260626000000_add_tenant_domain_verification/migration.sql',
-);
-const IDENTITY_SLUG = resolve(
-  ROOT,
-  'libs/identity/prisma/migrations/20260626120000_add_tenant_slug/migration.sql',
-);
-// Subdomain-Identity Directive B — additive Tenant.identity_provider column.
-const IDENTITY_IDP = resolve(
-  ROOT,
-  'libs/identity/prisma/migrations/20260627000000_add_tenant_identity_provider/migration.sql',
-);
-const IDENTITY_IDP_LC = resolve(ROOT, 'libs/identity/prisma/migrations/20260709130000_add_tenant_lifecycle_status/migration.sql');
-// IC-4 PR-9 — Tenant.kind (additive, defaulted); the client SELECTs it on every Tenant read.
-const IDENTITY_IC4_TENANT_KIND = resolve(ROOT, 'libs/identity/prisma/migrations/20261015000002_ic4_tenant_kind/migration.sql');
-const IDENTITY_INVITATION_MIG = resolve(
-  ROOT,
-  'libs/identity/prisma/migrations/20260624000000_add_invitation_and_invite_status/migration.sql',
-);
-const IDENTITY_SITE_AXIS = resolve(
-  ROOT,
-  'libs/identity/prisma/migrations/20260601000000_add_site_axis/migration.sql',
-);
-const IDENTITY_D4A = resolve(
-  ROOT,
-  'libs/identity/prisma/migrations/20260604000000_add_authz_team_models/migration.sql',
-);
-// Settings Rebuild D3 — additive tenant-profile columns (Prisma SELECTs them).
-const IDENTITY_PROFILE = resolve(
-  ROOT,
-  'libs/identity/prisma/migrations/20260619000000_add_tenant_profile/migration.sql',
-);
-const IDENTITY_SITE_HIERARCHY = resolve(
-  ROOT,
-  'libs/identity/prisma/migrations/20260620000000_add_site_hierarchy/migration.sql',
-);
 // CCP-A7 — the full entitlement set (the shared helper; the repository reads A7 columns).
 const ENTITLEMENT_MIGRATIONS = resolveEntitlementMigrations(ROOT);
 const COMPANY_INIT = resolve(
@@ -310,13 +263,9 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         .sign(privateKey);
     }
 
-    async function seedUser(userId: string): Promise<void> {
-      await setupClient.query(
-        `INSERT INTO identity."User" (id, email, display_name, is_active, updated_at)
-         VALUES ($1::uuid, $2, $3, true, CURRENT_TIMESTAMP)
-         ON CONFLICT (id) DO NOTHING`,
-        [userId, `${userId.slice(-8)}@d4b.test`, `User ${userId.slice(-4)}`],
-      );
+    // D-7(b) S7 (R-8) — the people are org-service's: seeded on the spec file's fake org-service.
+    function seedUser(userId: string): void {
+      atsOrg().seedUser({ user_id: userId, tenant_id: TENANT_ATS, email: `${userId.slice(-8)}@d4b.test`, display_name: `User ${userId.slice(-4)}`, is_active: true });
     }
 
     async function createCompany(jwt: string, name: string): Promise<string> {
@@ -375,44 +324,20 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
 
     // Phase 3 (Aramo-Org-Microsoft-SharePoint-Phase-3-Directive-v1_0-LOCKED M-9) — the
     // management-line and team ROUTES (/v1/management/edges, /v1/teams, /v1/teams/:id/members)
-    // are served by org-service now, so this ats-service spec seeds the D4a substrate rows
-    // (identity."ManagementEdge", identity."Team", identity."TeamMembership") directly, with
-    // the tenant admin as creator — the same rows those routes write. The route-level proofs
-    // (scopes, cycle refusal, 201s) run in
-    // apps/org-service/src/tests/authz-d4a-team-models.integration.spec.ts. The read-side
-    // visibility assertions below are unchanged.
-    async function setManagementEdge(
-      manager_user_id: string,
-      report_user_id: string,
-    ): Promise<void> {
-      const res = await setupClient.query(
-        `INSERT INTO identity."ManagementEdge" (tenant_id, manager_user_id, report_user_id, created_by_id)
-         VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid)
-         ON CONFLICT (manager_user_id, report_user_id) DO NOTHING`,
-        [TENANT_ATS, manager_user_id, report_user_id, TENANT_ADMIN_U],
+    // are served by org-service now. D-7(b) S7 (R-8) — ats-service reads the management lines and
+    // pods through org-service's visibility / teams contracts, so this spec seeds them on the spec
+    // file's fake org-service (the facts those routes record). The route-level proofs (scopes, cycle
+    // refusal, 201s) run in apps/org-service/src/tests/authz-d4a-team-models.integration.spec.ts.
+    // The read-side visibility assertions below are unchanged.
+    function setManagementEdge(manager_user_id: string, report_user_id: string): void {
+      const known = atsOrg().managementEdges.some(
+        (e) => e.tenant_id === TENANT_ATS && e.manager_user_id === manager_user_id && e.report_user_id === report_user_id,
       );
-      expect([0, 1]).toContain(res.rowCount);
+      if (!known) atsOrg().addManagementEdge(TENANT_ATS, manager_user_id, report_user_id);
     }
 
-    async function createPodWithOwnerAndMember(
-      owner_user_id: string,
-      member_user_id: string,
-      name: string,
-    ): Promise<string> {
-      const team = await setupClient.query<{ id: string }>(
-        `INSERT INTO identity."Team" (tenant_id, name, owner_user_id, is_active, updated_at)
-         VALUES ($1::uuid, $2, $3::uuid, true, CURRENT_TIMESTAMP)
-         RETURNING id`,
-        [TENANT_ATS, name, owner_user_id],
-      );
-      const team_id = team.rows[0]?.id;
-      if (team_id === undefined) throw new Error('team insert returned no id');
-      await setupClient.query(
-        `INSERT INTO identity."TeamMembership" (tenant_id, team_id, user_id, added_by_id)
-         VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid)`,
-        [TENANT_ATS, team_id, member_user_id, TENANT_ADMIN_U],
-      );
-      return team_id;
+    function createPodWithMember(member_user_id: string, name: string): string {
+      return atsOrg().seedTeam({ tenant_id: TENANT_ATS, name, is_active: true, member_user_ids: [member_user_id] }).team_id;
     }
 
     async function podOwnsCompany(
@@ -514,13 +439,6 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       await setupClient.connect();
 
       for (const p of [
-        IDENTITY_INIT,
-        IDENTITY_ALLOWED_DOMAIN, IDENTITY_DOMAIN_VERIFICATION, IDENTITY_SLUG, IDENTITY_IDP, IDENTITY_IDP_LC, IDENTITY_IC4_TENANT_KIND,
-        IDENTITY_INVITATION_MIG,
-        IDENTITY_SITE_AXIS,
-        IDENTITY_D4A,
-        IDENTITY_PROFILE,
-        IDENTITY_SITE_HIERARCHY,
         ...ENTITLEMENT_MIGRATIONS,
         COMPANY_INIT,
         COMPANY_FIELD_EXPANSION,
@@ -541,9 +459,9 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         await setupClient.query(readFileSync(p, 'utf8'));
       }
 
-      // Inc-3 PR-3.7 — the global write-freeze interceptor reads identity.Tenant
-      // status on every mutation; seed an ACTIVE tenant for each forged tenant_id.
-      await ensureWriteFreezeTenant((s) => setupClient.query(s), TENANT_ATS);
+      // Inc-3 PR-3.7 — the global write-freeze interceptor reads the tenant status
+      // on every mutation; seed an ACTIVE tenant (fake org-service) for each forged tenant_id.
+      await ensureWriteFreezeTenant(TENANT_ATS);
 
       await setupClient.query(
         `INSERT INTO entitlement."TenantEntitlement" (tenant_id, capability, granted_source)
@@ -562,7 +480,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         MULTI_ACTOR,
         REC_A3,
       ]) {
-        await seedUser(u);
+        seedUser(u);
       }
 
       const kp = await generateKeyPair(ALG);
@@ -603,7 +521,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         scopes: RECRUITER_BASIC_SCOPES,
       });
 
-      module = await withAtsInProcessOrgDirectory(Test.createTestingModule({ imports: [AppModule] }))
+      module = await withAtsOrgContractFake(Test.createTestingModule({ imports: [AppModule] }))
         .overrideProvider(EFFECTIVE_AUTHORIZATION_RESOLVER)
         .useValue(__authzTestResolver)
         .compile();
@@ -637,28 +555,20 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       await assignUserToCompany(RECRUITER_DIRECT, companyA);
 
       // REC_MANAGER — owns 2 reports; reports are directly assigned to A + B.
-      await setManagementEdge(REC_MANAGER, REC_REPORT_1);
-      await setManagementEdge(REC_MANAGER, REC_REPORT_2);
+      setManagementEdge(REC_MANAGER, REC_REPORT_1);
+      setManagementEdge(REC_MANAGER, REC_REPORT_2);
       await assignUserToCompany(REC_REPORT_1, companyA);
       await assignUserToCompany(REC_REPORT_2, companyB);
 
       // ACCOUNT_MANAGER — owns a pod that owns A + C.
-      const pod = await createPodWithOwnerAndMember(
-        ACCOUNT_MANAGER,
-        ACCOUNT_MANAGER,
-        'D4b AM Pod',
-      );
+      const pod = createPodWithMember(ACCOUNT_MANAGER, 'D4b AM Pod');
       await podOwnsCompany(pod, companyA);
       await podOwnsCompany(pod, companyC);
 
       // MULTI_ACTOR — has all 3 axes pointing at A / B / C respectively.
       await assignUserToCompany(MULTI_ACTOR, companyA);
-      await setManagementEdge(MULTI_ACTOR, REC_REPORT_2); // gets B via report
-      const multiPod = await createPodWithOwnerAndMember(
-        MULTI_ACTOR,
-        MULTI_ACTOR,
-        'D4b Multi Pod',
-      );
+      setManagementEdge(MULTI_ACTOR, REC_REPORT_2); // gets B via report
+      const multiPod = createPodWithMember(MULTI_ACTOR, 'D4b Multi Pod');
       await podOwnsCompany(multiPod, companyC);
 
       // REC_A3 — NO client assignments / pods / reports; but DIRECTLY

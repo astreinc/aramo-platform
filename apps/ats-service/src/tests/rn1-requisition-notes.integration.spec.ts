@@ -25,7 +25,7 @@ import { AppModule } from '../app.module.js';
 
 import { ConfigurableTestResolver } from './support/test-auth-harness.js';
 import { ensureWriteFreezeTenant } from './write-freeze-tenant.js';
-import { withAtsInProcessOrgDirectory } from './support/in-process-org-directory.js';
+import { withAtsOrgContractFake } from './support/org-contract-fake.js';
 
 // RN-1 Requisition Enterprise Notes (+ RN-1-A1 ActivityNoteEvent ledger) —
 // end-to-end runtime proofs against real Postgres 17. Skipped unless
@@ -209,7 +209,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         [LEGACY_ID, TENANT, REQ_SUBJECT],
       );
       for (const p of MIGRATIONS_POST_EXTENSION) await db.query(readFileSync(p, 'utf8'));
-      await ensureWriteFreezeTenant((s) => db.query(s), TENANT);
+      await ensureWriteFreezeTenant(TENANT);
       await db.query(
         `INSERT INTO entitlement."TenantEntitlement" (tenant_id, capability, granted_source)
          VALUES ($1::uuid, 'ats', 'PROVISIONING') ON CONFLICT (tenant_id, capability) DO NOTHING`,
@@ -230,7 +230,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       process.env['AUTH_PUBLIC_KEY'] = pem;
       process.env['MAILER_PROVIDER'] = 'stub';
 
-      module = await withAtsInProcessOrgDirectory(Test.createTestingModule({ imports: [AppModule] }))
+      module = await withAtsOrgContractFake(Test.createTestingModule({ imports: [AppModule] }))
         .overrideProvider(EFFECTIVE_AUTHORIZATION_RESOLVER)
         .useValue(__authzTestResolver)
         .compile();

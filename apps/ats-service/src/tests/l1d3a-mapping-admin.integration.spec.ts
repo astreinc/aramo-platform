@@ -22,7 +22,7 @@ import { ExternalLifecycleReconciler } from '../requisition-integration/external
 
 import { ensureWriteFreezeTenant } from './write-freeze-tenant.js';
 import { placementCapacityMigrations } from './support/placement-capacity-migrations.js';
-import { withAtsInProcessOrgDirectory } from './support/in-process-org-directory.js';
+import { withAtsOrgContractFake } from './support/org-contract-fake.js';
 
 // L1-D3-A — VMS Lifecycle Mapping Administration, end-to-end against real Postgres
 // 17 through the full app. Proves the versioned mapping-set substrate + admin
@@ -143,7 +143,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       await db.connect();
       for (const p of MIGRATIONS) await db.query(readFileSync(p, 'utf8'));
       for (const t of [TENANT_A, TENANT_B]) {
-        await ensureWriteFreezeTenant((s) => db.query(s), t);
+        await ensureWriteFreezeTenant(t);
         await db.query(
           `INSERT INTO entitlement."TenantEntitlement" (tenant_id, capability, granted_source) VALUES ($1,'ats', 'PROVISIONING') ON CONFLICT DO NOTHING`,
           [t],
@@ -167,7 +167,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       process.env['AUTH_AUDIENCE'] = 'aramo-l1d3a-spec';
       process.env['AUTH_PUBLIC_KEY'] = pem;
 
-      const mod: TestingModule = await withAtsInProcessOrgDirectory(Test.createTestingModule({ imports: [AppModule] })).compile();
+      const mod: TestingModule = await withAtsOrgContractFake(Test.createTestingModule({ imports: [AppModule] })).compile();
       app = mod.createNestApplication();
       await app.init();
       admin = app.get(RequisitionLifecycleMappingAdminService);

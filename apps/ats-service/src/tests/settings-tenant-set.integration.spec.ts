@@ -25,7 +25,7 @@ import { AppModule } from '../app.module.js';
 
 import { ConfigurableTestResolver } from './support/test-auth-harness.js';
 import { ensureWriteFreezeTenant } from './write-freeze-tenant.js';
-import { withAtsInProcessOrgDirectory } from './support/in-process-org-directory.js';
+import { atsOrg, withAtsOrgContractFake } from './support/org-contract-fake.js';
 
 // HF-AUTH-1 — compact tokens carry no scopes; guard resolves via this resolver.
 const __authzTestResolver = new ConfigurableTestResolver();
@@ -54,41 +54,6 @@ type SignKey = CryptoKey | KeyObject;
 
 const ROOT = resolve(__dirname, '../../../..');
 
-const IDENTITY_INIT = resolve(
-  ROOT,
-  'libs/identity/prisma/migrations/20260512000000_init_identity_model/migration.sql',
-);
-// Domain-Enforcement P1 — additive Tenant.allowed_domain column.
-const IDENTITY_ALLOWED_DOMAIN = resolve(
-  ROOT,
-  'libs/identity/prisma/migrations/20260625000000_add_tenant_allowed_domain/migration.sql',
-);
-// Domain-Enforcement P2b — additive Tenant domain-verification columns.
-const IDENTITY_DOMAIN_VERIFICATION = resolve(
-  ROOT,
-  'libs/identity/prisma/migrations/20260626000000_add_tenant_domain_verification/migration.sql',
-);
-const IDENTITY_SLUG = resolve(
-  ROOT,
-  'libs/identity/prisma/migrations/20260626120000_add_tenant_slug/migration.sql',
-);
-// Subdomain-Identity Directive B — additive Tenant.identity_provider column.
-const IDENTITY_IDP = resolve(
-  ROOT,
-  'libs/identity/prisma/migrations/20260627000000_add_tenant_identity_provider/migration.sql',
-);
-const IDENTITY_IDP_LC = resolve(ROOT, 'libs/identity/prisma/migrations/20260709130000_add_tenant_lifecycle_status/migration.sql');
-// IC-4 PR-9 — Tenant.kind (additive, defaulted); the client SELECTs it on every Tenant read.
-const IDENTITY_IC4_TENANT_KIND = resolve(ROOT, 'libs/identity/prisma/migrations/20261015000002_ic4_tenant_kind/migration.sql');
-const IDENTITY_INVITATION_MIG = resolve(
-  ROOT,
-  'libs/identity/prisma/migrations/20260624000000_add_invitation_and_invite_status/migration.sql',
-);
-// Settings Rebuild D3 — additive tenant-profile columns (Prisma SELECTs them).
-const IDENTITY_PROFILE = resolve(
-  ROOT,
-  'libs/identity/prisma/migrations/20260619000000_add_tenant_profile/migration.sql',
-);
 // CCP-A7 — the full entitlement set (the shared helper; the repository reads A7 columns).
 const ENTITLEMENT_MIGRATIONS = resolveEntitlementMigrations(ROOT);
 const SETTINGS_INIT = resolve(
@@ -148,15 +113,16 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       // Migrations the endpoint touches:
       //   - entitlement  → @RequireCapability('core') gate
       //   - settings     → TenantSettingService read+write
-      //   - identity     → IdentityAuditEvent (the audit two-call seam)
-      for (const p of [IDENTITY_INIT, IDENTITY_ALLOWED_DOMAIN, IDENTITY_DOMAIN_VERIFICATION, IDENTITY_SLUG, IDENTITY_IDP, IDENTITY_IDP_LC, IDENTITY_IC4_TENANT_KIND, IDENTITY_INVITATION_MIG, IDENTITY_PROFILE, ...ENTITLEMENT_MIGRATIONS, SETTINGS_INIT]) {
+      // The audit two-call seam is org-service's audit-events contract (ORG_AUDIT_EVENT_WRITER,
+      // caller `ats`), answered by the spec file's fake org-service (D-7(b) S7 — no identity migration).
+      for (const p of [...ENTITLEMENT_MIGRATIONS, SETTINGS_INIT]) {
         await setupClient.query(readFileSync(p, 'utf8'));
       }
 
-      // Inc-3 PR-3.7 — the global write-freeze interceptor reads identity.Tenant
-      // status on every mutation; seed an ACTIVE tenant for each forged tenant_id.
-      await ensureWriteFreezeTenant((s) => setupClient.query(s), TENANT_A);
-      await ensureWriteFreezeTenant((s) => setupClient.query(s), TENANT_B);
+      // Inc-3 PR-3.7 — the global write-freeze interceptor reads the tenant status
+      // on every mutation; seed an ACTIVE tenant (fake org-service) for each forged tenant_id.
+      await ensureWriteFreezeTenant(TENANT_A);
+      await ensureWriteFreezeTenant(TENANT_B);
 
       // Entitle both tenants with `core` (the baseline tenant capability).
       for (const tenant of [TENANT_A, TENANT_B]) {
@@ -195,7 +161,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         scopes: ['requisition:read', 'company:read'],
       });
 
-      module = await withAtsInProcessOrgDirectory(Test.createTestingModule({ imports: [AppModule] }))
+      module = await withAtsOrgContractFake(Test.createTestingModule({ imports: [AppModule] }))
         .overrideProvider(EFFECTIVE_AUTHORIZATION_RESOLVER)
         .useValue(__authzTestResolver)
         .compile();
@@ -252,27 +218,18 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       expect(setting.rows[0]?.value).toBe('spread');
       expect(setting.rows[0]?.last_modified_by).toBe(TENANT_ADMIN_A_SUB);
 
-      // The audit event committed with the {key, value, previous_value}
-      // payload + the correct tenant scope + actor. subject_id is the
-      // tenant_id (the @db.Uuid column cannot carry the string setting
-      // key — the key lives in the payload), so the WHERE filters on
-      // (event_type, tenant_id, payload->>'key') instead.
-      const audit = await setupClient.query(
-        `SELECT tenant_id, actor_id, event_type, subject_id, event_payload
-         FROM identity."IdentityAuditEvent"
-         WHERE event_type = $1
-           AND tenant_id = $2
-           AND event_payload->>'key' = $3`,
-        [
-          'identity.tenant_setting.updated',
-          TENANT_A,
-          'compensation.display_default',
-        ],
-      );
-      expect(audit.rows).toHaveLength(1);
-      expect(audit.rows[0]?.actor_id).toBe(TENANT_ADMIN_A_SUB);
-      expect(audit.rows[0]?.subject_id).toBe(TENANT_A);
-      expect(audit.rows[0]?.event_payload).toEqual({
+      // The audit event was recorded with org-service (the audit-events contract, caller `ats`,
+      // the per-caller allowlist applied by the fake) with the {key, value, previous_value}
+      // payload + the correct tenant scope + actor. subject_id is the tenant_id (the key lives in
+      // the payload), so the filter is (event_type, tenant_id, payload.key).
+      const audit = atsOrg()
+        .auditOf('identity.tenant_setting.updated')
+        .filter((e) => e.tenant_id === TENANT_A && (e.event_payload as { key?: unknown } | null)?.key === 'compensation.display_default');
+      expect(audit).toHaveLength(1);
+      expect(audit[0]?.caller).toBe('ats');
+      expect(audit[0]?.actor_id).toBe(TENANT_ADMIN_A_SUB);
+      expect(audit[0]?.subject_id).toBe(TENANT_A);
+      expect(audit[0]?.event_payload).toEqual({
         key: 'compensation.display_default',
         value: 'spread',
         previous_value: null,
