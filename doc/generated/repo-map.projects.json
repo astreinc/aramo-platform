@@ -1505,12 +1505,14 @@
       "IdentityService",
       "InMemoryScopeCache",
       "InvitationLifecycleService",
+      "LazyInProcessPlatformConsole",
       "ManagementEdgeRepository",
       "NodeDnsAdapter",
       "ORG_ENTRY_PATH",
       "ORG_TEMPLATES_ENTRY_PATH",
       "OrgIdentityCommandsService",
       "OrgIdentityReadsService",
+      "OrgPlatformConsoleReadsService",
       "OrgPlatformIdentityCommandsService",
       "OrgPrivacyService",
       "OrgSignInService",
@@ -1570,6 +1572,7 @@
       "inProcessAuthSignInLinks",
       "inProcessOrgIdentityCommandsProvider",
       "inProcessOrgPlatformCommandsProvider",
+      "inProcessOrgPlatformConsoleProvider",
       "inProcessPersonalSignupSignInLinks",
       "initialRiskState",
       "isDomainVerificationStatus",
@@ -1578,15 +1581,18 @@
       "isRosterCursor",
       "normalizeClaimDomain",
       "orgPrivacyWire",
+      "readOperatorRoster",
       "seatGuardOf",
       "seatLimitReachedError",
       "signEntryActivated",
       "signEntryUrl",
+      "sqlCommercialOrgDirectory",
       "subdomainError",
       "withInProcessEffectiveAuthorization",
       "withInProcessOrgIdentityCommands",
       "withInProcessOrgIdentityDirectory",
       "withInProcessOrgPlatformCommands",
+      "withInProcessOrgPlatformConsole",
       "withInProcessOrgPrivacy",
       "withInProcessOrgSignIn",
       "withInProcessOrgSignRetention",
@@ -2178,8 +2184,28 @@
       "ORG_MICROSOFT_ENABLED_ENV",
       "ORG_MICROSOFT_READER_V1",
       "ORG_MICROSOFT_TOKEN_PATH",
+      "ORG_PLATFORM_BATCH_MAX",
       "ORG_PLATFORM_COMMANDS",
       "ORG_PLATFORM_COMMANDS_TIMEOUT_MS",
+      "ORG_PLATFORM_CONSOLE",
+      "ORG_PLATFORM_CONSOLE_PATHS",
+      "ORG_PLATFORM_CONSOLE_TIMEOUT_MS",
+      "ORG_PLATFORM_DASHBOARD_PATH",
+      "ORG_PLATFORM_INVITE_PRECHECK_PATH",
+      "ORG_PLATFORM_ME_PATH",
+      "ORG_PLATFORM_OPERATORS_PATH",
+      "ORG_PLATFORM_PERSONAL_INVITE_ISSUE_PATH",
+      "ORG_PLATFORM_PERSONAL_REVIEW_EVIDENCE_PATH",
+      "ORG_PLATFORM_PROVISION_PRECHECK_PATH",
+      "ORG_PLATFORM_QUERY_TEXT",
+      "ORG_PLATFORM_QUERY_UUID",
+      "ORG_PLATFORM_TENANTS_BATCH_PATH",
+      "ORG_PLATFORM_TENANTS_PATH",
+      "ORG_PLATFORM_TENANT_AUDIT_PATH",
+      "ORG_PLATFORM_TENANT_DETAIL_PATH",
+      "ORG_PLATFORM_TENANT_DOMAIN_PATH",
+      "ORG_PLATFORM_TENANT_OWNER_INVITE_PATH",
+      "ORG_PLATFORM_USERS_BATCH_PATH",
       "ORG_PRIVACY_ACTOR_TYPES",
       "ORG_PRIVACY_ANSWER_CHECKS",
       "ORG_PRIVACY_ASSIGN_PATH",
@@ -2280,6 +2306,7 @@
       "OrgIdentityCommandsHttpClient",
       "OrgIdentityDirectoryHttpClient",
       "OrgPlatformCommandsHttpClient",
+      "OrgPlatformConsoleHttpClient",
       "OrgPrivacyRequestsHttpClient",
       "OrgSignInDirectoryHttpClient",
       "OrgSignInUnavailableError",
@@ -2317,7 +2344,20 @@
       "isOrgMicrosoftConnectionV1",
       "isOrgMicrosoftTokenResponseV1",
       "isOrgOwnerInviteRecordedV1",
+      "isOrgPlatformDashboardV1",
+      "isOrgPlatformInvitePrecheckV1",
+      "isOrgPlatformMeV1",
+      "isOrgPlatformOperatorsV1",
       "isOrgPlatformOwnerBootstrapResultV1",
+      "isOrgPlatformOwnerInviteV1",
+      "isOrgPlatformPersonalInviteV1",
+      "isOrgPlatformPersonalReviewEvidenceV1",
+      "isOrgPlatformProvisionPrecheckV1",
+      "isOrgPlatformTenantAuditV1",
+      "isOrgPlatformTenantDetailV1",
+      "isOrgPlatformTenantListV1",
+      "isOrgPlatformTenantsBatchV1",
+      "isOrgPlatformUsersBatchV1",
       "isOrgPrivacyRequestV1",
       "isOrgPrivacyStatus",
       "isOrgPrivacySubjectV1",
@@ -2372,7 +2412,15 @@
       "orgEffectiveAuthorizationRequestProblem",
       "orgInvitationRejectCrossTenantRequestProblem",
       "orgOwnerInviteRecordedRequestProblem",
+      "orgPlatformInvitePrecheckRequestProblem",
+      "orgPlatformOperatorsRequestProblem",
       "orgPlatformOwnerBootstrapRequestProblem",
+      "orgPlatformPersonalInviteIssueRequestProblem",
+      "orgPlatformPersonalReviewEvidenceRequestProblem",
+      "orgPlatformProvisionPrecheckRequestProblem",
+      "orgPlatformQueryProblem",
+      "orgPlatformTenantsBatchRequestProblem",
+      "orgPlatformUsersBatchRequestProblem",
       "orgPrivacyAssignRequestProblem",
       "orgPrivacyAttemptsRequestProblem",
       "orgPrivacyCreateRequestProblem",
@@ -4028,6 +4076,7 @@
       "COMMERCIAL_CHANGE_REQUEST_STATES",
       "COMMERCIAL_CLOCK",
       "COMMERCIAL_OPEN_STATES",
+      "COMMERCIAL_ORG_DIRECTORY",
       "COMMERCIAL_PAYMENT_CLOCK",
       "COMMERCIAL_POLICY_APPLY_FAULT_HOOK",
       "COMMERCIAL_POLICY_FORMAT_VERSION",
@@ -4081,6 +4130,7 @@
       "CommercialNotBootstrappedError",
       "CommercialOperatorRepository",
       "CommercialOperatorRosterService",
+      "CommercialOrgDirectoryUnboundError",
       "CommercialPayloadError",
       "CommercialPolicyApplyService",
       "CommercialPolicyGovernanceService",
@@ -4361,6 +4411,8 @@
       "commercialAlertThresholds",
       "commercialAlertTypesOf",
       "commercialPolicyChecksum",
+      "commercialTenant",
+      "commercialTenantNames",
       "computeRevenue",
       "conversionPayloadErrors",
       "creditEscalation",
@@ -4500,6 +4552,7 @@
       "renderRenewalNotice",
       "renewalNoticeLeadDays",
       "renewalNoticesEnabled",
+      "requireCommercialOrg",
       "resolveLegalChangeNotice",
       "resolvePaymentRecordChain",
       "resolvePriceToVersion",
@@ -5972,6 +6025,12 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/org-service/src/tests/d7b-org-platform-commands.spec.ts",
+        "project": "org-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/org-service/src/tests/d7b-org-platform-console.integration.spec.ts",
         "project": "org-service",
         "status": "excluded"
       },
@@ -9774,6 +9833,12 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/org-service/src/tests/d7b-org-identity-reads.integration.spec.ts",
+        "project": "org-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/org-service/src/tests/d7b-org-platform-console.integration.spec.ts",
         "project": "org-service",
         "status": "excluded"
       },
@@ -14379,6 +14444,12 @@
       },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/org-service/src/tests/d7b-h2-commercial-role-change.integration.spec.ts",
+        "project": "org-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/org-service/src/tests/d7b-org-identity-commands.spec.ts",
         "project": "org-service",
         "status": "excluded"
@@ -14470,6 +14541,42 @@
       },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/platform-admin/src/tests/ccp-a3-commercial-change-request-routes.integration.spec.ts",
+        "project": "platform-admin",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/platform-admin/src/tests/ccp-a6-commercial-apply-routes.integration.spec.ts",
+        "project": "platform-admin",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/platform-admin/src/tests/ccp-a8-support-extension-routes.integration.spec.ts",
+        "project": "platform-admin",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/platform-admin/src/tests/ccp-a9-role-change-routes.integration.spec.ts",
+        "project": "platform-admin",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/platform-admin/src/tests/ccp-b2-commercial-catalog-routes.integration.spec.ts",
+        "project": "platform-admin",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/platform-admin/src/tests/ccp-b5-governance-routes.integration.spec.ts",
+        "project": "platform-admin",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/platform-admin/src/tests/dashboard.integration.spec.ts",
         "project": "platform-admin",
         "status": "excluded"
@@ -14488,6 +14595,12 @@
       },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/platform-admin/src/tests/platform-invitation.service.spec.ts",
+        "project": "platform-admin",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/platform-admin/src/tests/platform-me.integration.spec.ts",
         "project": "platform-admin",
         "status": "excluded"
@@ -14495,12 +14608,6 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/platform-admin/src/tests/platform-personal.integration.spec.ts",
-        "project": "platform-admin",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/platform-admin/src/tests/platform-sign.controller.spec.ts",
         "project": "platform-admin",
         "status": "excluded"
       },
@@ -14534,7 +14641,6 @@
         "project": "platform-admin",
         "status": "excluded"
       },
-      { "project": "platform-admin", "status": "production" },
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/a4-legacy-render-archive.spec.ts",
@@ -16255,6 +16361,11 @@
         "status": "unscoped"
       },
       {
+        "from": "pact/consumers/org-platform-console/src/org-platform-console.consumer.test.ts",
+        "project": "org-platform-console-pact",
+        "status": "unscoped"
+      },
+      {
         "from": "pact/consumers/org-privacy-requests/src/org-privacy-requests.consumer.test.ts",
         "project": "org-privacy-requests-pact",
         "status": "unscoped"
@@ -16316,6 +16427,18 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/org-service/src/tests/d7b-org-platform-commands.spec.ts",
+        "project": "org-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/org-service/src/tests/d7b-org-platform-console.integration.spec.ts",
+        "project": "org-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/org-service/src/tests/d7b-org-platform-console.spec.ts",
         "project": "org-service",
         "status": "excluded"
       },
@@ -18840,6 +18963,12 @@
       },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/org-service/src/tests/d7b-org-platform-console.integration.spec.ts",
+        "project": "org-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/org-service/src/tests/personal-signup-native.spec.ts",
         "project": "org-service",
         "status": "excluded"
@@ -20692,6 +20821,13 @@
       "name": "org-platform-commands-pact",
       "root": "pact/consumers/org-platform-commands",
       "sourceRoot": "pact/consumers/org-platform-commands/src",
+      "tags": ["pact-consumer"],
+      "targets": ["lint", "pact-test", "test"]
+    },
+    {
+      "name": "org-platform-console-pact",
+      "root": "pact/consumers/org-platform-console",
+      "sourceRoot": "pact/consumers/org-platform-console/src",
       "tags": ["pact-consumer"],
       "targets": ["lint", "pact-test", "test"]
     },
