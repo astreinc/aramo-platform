@@ -1,6 +1,5 @@
 import { createHmac } from 'node:crypto';
 
-import type { IdentityRepository } from '@aramo/identity';
 import { BillingProviderUnavailableError, StripeBillingProvider, type BillingCommandService, type BillingWebhookInboxService, type SubscriptionLifecycleService } from '@aramo/subscription';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -37,7 +36,7 @@ describe('CCP-C1 webhook route → inbox', () => {
     const lifecycle = { handleEvent: vi.fn() } as unknown as SubscriptionLifecycleService;
     const owners = { activate: vi.fn(async () => 'GRANTED') } as unknown as EsignOwnerActivationService;
     const inbox = { receive: vi.fn(receive) } as unknown as BillingWebhookInboxService;
-    const controller = new EsignBillingController(lifecycle, new StripeBillingProvider(), owners, {} as SenderContextService, orgDirectoryFrom(undefined, {} as IdentityRepository) as never, undefined, inbox);
+    const controller = new EsignBillingController(lifecycle, new StripeBillingProvider(), owners, {} as SenderContextService, orgDirectoryFrom(undefined, {}) as never, undefined, inbox);
     return { controller, lifecycle, owners, inbox };
   }
 

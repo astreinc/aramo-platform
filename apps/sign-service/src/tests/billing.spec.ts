@@ -2,7 +2,6 @@ import { createHmac } from 'node:crypto';
 
 import { AramoError } from '@aramo/common';
 import type { AuthContextType } from '@aramo/auth';
-import type { IdentityRepository, IdentityService } from '@aramo/identity';
 import { OrgCommandRefusedError } from '@aramo/org-connections';
 import { BillingProviderUnavailableError, BillingRefusedError, StripeBillingProvider, type SubscriptionLifecycleService } from '@aramo/subscription';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -52,7 +51,7 @@ function setup(over: Partial<Record<string, unknown>> = {}) {
     assertBusiness: vi.fn(async () => undefined),
     assertCanAuthorTenant: vi.fn(async () => ({ id: 't-1', kind: 'BUSINESS', status: 'ACTIVE' })),
   } as unknown as SenderContextService;
-  const identity = { findUserById: vi.fn(async () => ({ id: 'u-owner', email: 'owner@astre.test' })) } as unknown as IdentityRepository;
+  const identity = { findUserById: vi.fn(async () => ({ id: 'u-owner', email: 'owner@astre.test' })) } as never;
   const controller = new EsignBillingController(lifecycle, new StripeBillingProvider(), owners, ctx, orgDirectoryFrom(undefined, identity) as never);
   return { controller, lifecycle, owners, ctx };
 }
@@ -219,10 +218,10 @@ describe('EsignOwnerActivationService', () => {
     const repo = {
       findMembership: vi.fn(async () => (o.member === false ? null : { id: 'm-1', is_active: o.active !== false })),
       findUserById: vi.fn(async () => ({ id: 'u', is_active: o.userActive !== false })),
-    } as unknown as IdentityRepository;
+    } as never;
     const identity = {
       findRoleKeysForMembership: vi.fn(async () => o.keys ?? ['tenant_admin']),
-    } as unknown as IdentityService;
+    } as never;
     const commands = {
       replaceRoles: vi.fn(async (req: { tenant_id: string; user_id: string; role_keys: string[] }) => {
         if (o.fail) throw new Error('esign_role_not_entitled');

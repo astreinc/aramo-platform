@@ -1,6 +1,5 @@
 import { AramoError } from '@aramo/common';
 import type { AuthContextType } from '@aramo/auth';
-import type { IdentityRepository } from '@aramo/identity';
 import { SelfServiceRefusedError, StripeBillingProvider, type SelfServiceBillingService, type SelfServiceRefusal, type SubscriptionLifecycleService } from '@aramo/subscription';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -51,7 +50,7 @@ function setup(o: { business?: boolean; personalOpen?: boolean } = {}) {
     new StripeBillingProvider(),
     {} as EsignOwnerActivationService,
     ctx,
-    orgDirectoryFrom(undefined, {} as IdentityRepository) as never,
+    orgDirectoryFrom(undefined, {}) as never,
     undefined,
     undefined,
     selfService,
@@ -152,7 +151,7 @@ describe('CCP-C7 sign-service self-service billing', () => {
         tenantOf: vi.fn(async () => ({ kind: 'BUSINESS' })),
         assertCanAuthorTenant: vi.fn(async () => ({ kind: 'BUSINESS' })),
       } as unknown as SenderContextService,
-      orgDirectoryFrom(undefined, {} as IdentityRepository) as never,
+      orgDirectoryFrom(undefined, {}) as never,
     );
     expect(await outcome(controller.selfServiceCancel(auth(OWNER), 'r'))).toBe('ESIGN_BILLING_UNAVAILABLE:503:BILLING_UNAVAILABLE');
   });

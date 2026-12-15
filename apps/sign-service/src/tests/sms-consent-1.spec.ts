@@ -4,7 +4,6 @@ import { describe, expect, it, vi } from 'vitest';
 import { AramoError } from '@aramo/common';
 import { JwtAuthGuard, type AuthContextType } from '@aramo/auth';
 import { REQUIRED_SCOPES_KEY } from '@aramo/authorization';
-import { type IdentityRepository, type TenantRepository } from '@aramo/identity';
 import { EsignSenderConsumerGuard } from '@aramo/identity-contracts';
 import { SIGNER_VERIFIED_NUMBER_LABEL } from '@aramo/sign-client';
 import { FEATURE_AVAILABILITY } from '@aramo/subscription';
@@ -249,7 +248,7 @@ class StubPort implements OutboundMessagingPort {
   }
 }
 
-const tenantsOf = (kind: string) => ({ findById: async () => ({ id: TENANT, kind, name: 'Acme', status: 'ACTIVE', is_active: true }) }) as unknown as TenantRepository;
+const tenantsOf = (kind: string) => ({ findById: async () => ({ id: TENANT, kind, name: 'Acme', status: 'ACTIVE', is_active: true }) }) as never;
 const reader = (setting: boolean | null | Error): SignPlanFeatureReader => ({
   planFeatureEnabled: async () => setting === true,
   planFeatureSetting: async () => {
@@ -267,7 +266,7 @@ const identityWith = (users: Record<string, { id: string; display_name?: string 
       const u = Object.values(users).find((x) => x.id === id);
       return u === undefined ? null : { id, email: 'x@acme.test', display_name: u.display_name ?? null, is_active: true };
     }),
-  }) as unknown as IdentityRepository;
+  });
 
 function world(opts: { kind?: string; gate?: SignFeatureGate; port?: OutboundMessagingPort | undefined; plan?: boolean | null; users?: Record<string, { id: string; display_name?: string | null; is_active?: boolean }> } = {}) {
   const consent = new FakeConsentRepo();

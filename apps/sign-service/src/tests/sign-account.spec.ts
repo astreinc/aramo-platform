@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { IdentityRepository, IdentityService, TenantRepository } from '@aramo/identity';
 import type { PersonalRiskService } from '@aramo/sign';
 
 import { SignAccountService } from '../app/account/sign-account.service.js';
@@ -17,11 +16,11 @@ const T0 = new Date('2026-10-22T10:00:00.000Z');
 function make(opts: { kind?: string | null; roles?: string[]; membershipActive?: boolean; state?: string | null; closeThrows?: boolean } = {}) {
   const kind = opts.kind === undefined ? 'PERSONAL' : opts.kind;
   let state = opts.state === undefined ? 'clear' : opts.state;
-  const tenants = { findById: vi.fn(async () => (kind === null ? null : { id: TENANT, kind })) } as unknown as TenantRepository;
+  const tenants = { findById: vi.fn(async () => (kind === null ? null : { id: TENANT, kind })) } as never;
   const repo = {
     findMembership: vi.fn(async () => (opts.membershipActive === undefined || opts.membershipActive ? { id: 'm1', is_active: true } : { id: 'm1', is_active: false })),
-  } as unknown as IdentityRepository;
-  const identity = { findRoleKeysForMembership: vi.fn(async () => opts.roles ?? ['tenant_owner']) } as unknown as IdentityService;
+  } as never;
+  const identity = { findRoleKeysForMembership: vi.fn(async () => opts.roles ?? ['tenant_owner']) } as never;
   const close = vi.fn(async () => {
     if (opts.closeThrows) {
       state = 'closed';

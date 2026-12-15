@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { MailerPort } from '@aramo/mailer';
 import type { DocumentSourceProviderPort, EnvelopeNotificationService, EsignRepository, EsignService, SessionContext } from '@aramo/sign';
-import type { IdentityRepository } from '@aramo/identity';
 
 import { MailerSigningNotificationAdapter, renderSigningNotification } from '../app/mailer-signing-notification.adapter.js';
 import { EsignExpiryWorker } from '../app/esign-expiry.worker.js';
@@ -74,7 +73,7 @@ describe('IdentitySenderDirectoryAdapter', () => {
     ({
       findMembership: vi.fn(async () => (opts.member ? { id: 'm' } : null)),
       findUserById: vi.fn(async () => ({ id: 'u', email: 'sam@acme.test', display_name: 'Sam', is_active: opts.active })),
-    }) as unknown as IdentityRepository;
+    }) as never;
 
   it('returns the contact of an active member of the envelope tenant', async () => {
     expect(await new IdentitySenderDirectoryAdapter(orgDirectoryFrom(undefined, identity({ member: true, active: true })) as never).findSender('t1', 'u')).toEqual({ email: 'sam@acme.test', name: 'Sam' });

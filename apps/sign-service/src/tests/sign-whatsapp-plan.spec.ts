@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import type { TenantRepository } from '@aramo/identity';
 
 import { SignWhatsappPlanGate, whatsappEntitlementOf } from '../app/messaging/whatsapp-plan.gate.js';
 import type { SignPlanFeatureReader } from '../app/custom-roles/sign-custom-roles.gate.js';
@@ -9,7 +8,7 @@ import { orgDirectoryFrom } from './helpers/org-directory-from.js';
 // SIGN-FREE-PARITY-1 S5 (LOCKED 2026-11-27, FP-R3) — WhatsApp delivery per plan: the plan's explicit
 // entitlement wins; a version without the key falls back to the account kind (BUSINESS on, PERSONAL off).
 
-const tenants = (kind: string | null) => ({ findById: async () => (kind === null ? null : { id: 't', kind }) }) as unknown as TenantRepository;
+const tenants = (kind: string | null) => ({ findById: async () => (kind === null ? null : { id: 't', kind }) }) as never;
 const reader = (setting: boolean | null | Error): SignPlanFeatureReader => ({
   planFeatureEnabled: async () => setting === true,
   planFeatureSetting: async () => {

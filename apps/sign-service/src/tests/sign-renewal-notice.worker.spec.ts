@@ -1,4 +1,3 @@
-import type { IdentityRepository } from '@aramo/identity';
 import type { MailerPort } from '@aramo/mailer';
 import type { RenewalNoticeRepository } from '@aramo/subscription';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -79,7 +78,7 @@ describe('SignRenewalNoticeRecipients', () => {
       findUserById: vi.fn(async () => u),
       findMembership: vi.fn(async () => member),
       findTenantOwner: vi.fn(async () => owner),
-    }) as unknown as IdentityRepository;
+    }) as never;
 
   it('the subscribing owner while active in the tenant', async () => {
     const r = new SignRenewalNoticeRecipients(orgDirectoryFrom(undefined, identity(user(), { is_active: true }, { user_id: 'o', email: 'owner@acme.test' })) as never);

@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { AramoError } from '@aramo/common';
-import type { IdentityRepository, TenantRepository } from '@aramo/identity';
 import { LEGAL_DOCUMENTS, type LegalAcceptanceService, type LegalDocumentVersion } from '@aramo/subscription';
 
 import { LEGAL_ACCEPTANCE_REQUIRED_REASON, PersonalLegalStatusService, legalAcceptanceRequired } from '../app/legal/personal-legal-status.service.js';
@@ -41,8 +40,8 @@ function harness(registry: readonly LegalDocumentVersion[] = LEGAL_DOCUMENTS, cl
       return 'RECORDED';
     },
   } as unknown as LegalAcceptanceService;
-  const tenants = { findById: async (id: string) => (kinds.has(id) ? { id, kind: kinds.get(id) } : null) } as unknown as TenantRepository;
-  const identity = { findUserById: async () => ({ email: 'pat@gmail.com' }) } as unknown as IdentityRepository;
+  const tenants = { findById: async (id: string) => (kinds.has(id) ? { id, kind: kinds.get(id) } : null) } as never;
+  const identity = { findUserById: async () => ({ email: 'pat@gmail.com' }) } as never;
   return { rows, svc: new PersonalLegalStatusService(acceptances, orgDirectoryFrom(tenants, identity) as never, registry, clock) };
 }
 
