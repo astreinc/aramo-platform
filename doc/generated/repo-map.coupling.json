@@ -10641,6 +10641,12 @@
     },
     {
       "excludedBy": "src/tests/**/*",
+      "from": "apps/platform-admin/src/tests/platform.integration.spec.ts",
+      "status": "excluded",
+      "to": "apps/platform-admin/src/main.ts"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
       "from": "apps/platform-admin/src/tests/subdomain-1-console.spec.ts",
       "status": "excluded",
       "to": "apps/org-service/src/tests/subdomain-1-signup.spec.ts"
