@@ -51,12 +51,15 @@ import { MICROSOFT_CALENDAR_PORT, MICROSOFT_GRAPH_PORT, DelegatedAuthorizationSe
 import { hashCanonicalizedBody, resolveAtsDocumentsMigrations } from '@aramo/common';
 // Phase-3 M-4 / M-8 — the org-service → ats-service S2S read (aramo-org-s2s-v2).
 import {
+  ORG_IDENTITY_DIRECTORY,
   ORG_S2S_CALLER_HEADER,
   ORG_S2S_KEY_ENV,
   ORG_S2S_SIGNATURE_HEADER,
   ORG_S2S_TIMESTAMP_HEADER,
   signOrgServiceRequest,
 } from '@aramo/org-connections';
+// D-7(b) (LOCKED) R-3 / R-8 — ats-service's org-service contract tokens, bound to the shared org contract fake.
+import { ORG_AUDIT_EVENT_WRITER, ORG_TENANT_STATUS_READER } from '@aramo/template-fill';
 // Documents Amendment A3-5 — the platform-admin → ats-service ATS privacy read (aramo-ats-privacy-s2s-v1).
 import {
   ATS_PRIVACY_S2S_SECRET_ENV,
@@ -66,17 +69,8 @@ import {
 } from '@aramo/documents-contracts';
 
 import { PactConfigurableResolver } from './auth-helpers.js';
-import {
-  ATSW_ROLE_ID,
-  backfillActiveTenant,
-  orgAdminSharedStateHandlers,
-  resetOrgAdminRows,
-  seedAtsWebMembership,
-  seedAtsWebMembershipRole,
-  seedAtsWebRole,
-  seedAtsWebTenant,
-  seedAtsWebUser,
-} from './support/org-admin-fixtures.js';
+import { ATSW_ROLE_ID, orgAdminSharedStateHandlers } from './support/org-admin-fixtures.js';
+import { PactAtsOrg } from './support/ats-org-fake.js';
 import { TI_STUB_CLIENT_ID, TI_STUB_CLIENT_SECRET, TiStub, tiReferencePath, tiRefusal } from './support/ti-stub.js';
 
 // M5 PR-6 §4.14 — string-DI-token literals overridden so the verify
@@ -1681,6 +1675,11 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
     // (MODE A). Each token below is minted with an authz_version returned by
     // grant(...), which registers that token's scopes for server-side resolution.
     const pactAuthzResolver = new PactConfigurableResolver();
+    // D-7(b) (LOCKED) R-8 — ats-service reads organization facts (tenants, users, memberships, roles,
+    // visibility, /v1/me, the write-freeze tenant status) only through org-service's contracts. The
+    // verifier binds ORG_IDENTITY_DIRECTORY / ORG_TENANT_STATUS_READER / ORG_AUDIT_EVENT_WRITER to ONE
+    // shared org contract fake; the states seed the organization facts on it (./support/ats-org-fake.ts).
+    const pactOrg = new PactAtsOrg();
     // ATI-SEP-1 (ADR-0036 §3) — the in-process Talent Intelligence stub the ATS
     // IntelligenceClient calls (INTELLIGENCE_SERVICE_URL). resetAllRows resets it;
     // TI-backed states program it. `tiConfigured` backs the overridden integration
@@ -2007,11 +2006,9 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
       // cluster ref, no FK dependents.
       await c.query('TRUNCATE TABLE portal_identity."PortalUser" CASCADE');
       await c.query('TRUNCATE TABLE saved_list."SavedList" CASCADE');
-      // PC-7b/PC-7c — identity (Tenant/Site/memberships/teams/edges/invitations,
-      // IdentityAuditEvent, User, Role + the write-freeze status column) via the
-      // shared reset (./support/org-admin-fixtures.ts, also used by verify-org.ts);
-      // settings.TenantSetting is standalone.
-      await resetOrgAdminRows(c);
+      // D-7(b) R-8 — the organization facts (tenant, users, memberships, roles) live on
+      // the shared org contract fake, emptied here; settings.TenantSetting is standalone.
+      pactOrg.reset();
       await c.query('TRUNCATE TABLE settings."TenantSetting" CASCADE');
       // PC-7d — import model. TRUNCATE ImportBatch CASCADE; ImportFailure is
       // truncated explicitly (its import_batch_id FK is not declared ON DELETE
@@ -4723,6 +4720,14 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
         // provider verifies contract shape, not RBAC derivation.
         .overrideProvider(EFFECTIVE_AUTHORIZATION_RESOLVER)
         .useValue(pactAuthzResolver)
+        // D-7(b) (LOCKED) R-3 / R-8 — org-service's read contracts, the write-freeze tenant status and the
+        // organization audit events (caller ats) answer from the shared org contract fake.
+        .overrideProvider(ORG_IDENTITY_DIRECTORY)
+        .useValue(pactOrg.org.directory)
+        .overrideProvider(ORG_TENANT_STATUS_READER)
+        .useValue(pactOrg.org.tenantStatus)
+        .overrideProvider(ORG_AUDIT_EVENT_WRITER)
+        .useValue(pactOrg.org.audit('ats'))
         // ATI-SEP-1 — the ATS-side TI integration config (string DI token). Points
         // at the stub; `configured` is a live getter so a provider state can turn
         // Talent Intelligence NOT_CONFIGURED. Background syncs stay off (0).
@@ -5743,12 +5748,7 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
                ON CONFLICT (id) DO NOTHING`,
               [pipeline, TENANT_ID, talent, requisition],
             );
-            await c.query(
-              `INSERT INTO identity."User" (id, email, display_name, tenant_id, updated_at)
-               VALUES ($1,'recruiter-pact@example.test','Purush Pichaimuthu',$2,NOW())
-               ON CONFLICT (id) DO NOTHING`,
-              [RECRUITER_ID, TENANT_ID],
-            );
+            await pactOrg.user({ id: RECRUITER_ID, email: 'recruiter-pact@example.test', displayName: 'Purush Pichaimuthu', tenantId: TENANT_ID });
           });
         },
       // COMM-RECRUITER-W1 (W1-A2) — the General Talent Contact draft reads a live
@@ -5764,12 +5764,7 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
                ON CONFLICT (id) DO NOTHING`,
               [PACT_TALENT_ID, TENANT_ID],
             );
-            await c.query(
-              `INSERT INTO identity."User" (id, email, display_name, tenant_id, updated_at)
-               VALUES ($1,'recruiter-pact@example.test','Purush Pichaimuthu',$2,NOW())
-               ON CONFLICT (id) DO NOTHING`,
-              [RECRUITER_ID, TENANT_ID],
-            );
+            await pactOrg.user({ id: RECRUITER_ID, email: 'recruiter-pact@example.test', displayName: 'Purush Pichaimuthu', tenantId: TENANT_ID });
           });
         },
       // COMM-C2A — a voice interaction (connected) associated to BOTH the Talent
@@ -8864,7 +8859,7 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
       'an ats-web admin and tenant settings exist': async () => {
         await withClient(async (c) => {
           await resetAllRows(c);
-          await seedAtsWebTenant(c);
+          await pactOrg.tenant();
           await seedAtsWebTenantSetting(c, {
             key: 'compensation.display_default',
             value: 'both',
@@ -8883,7 +8878,7 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
       // pact/provider/src/verify-org.ts (provider aramo-org-service). The two
       // states interactions in BOTH pacts use come from the shared module.
       // ===============================================================
-      ...orgAdminSharedStateHandlers({ withClient, resetAllRows }),
+      ...orgAdminSharedStateHandlers({ withClient, resetAllRows, seeder: () => pactOrg }),
 
       // ===============================================================
       // PC-7d — reporting + me + export + import + public invitation-accept.
@@ -8898,7 +8893,7 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
       'an ats-web recruiter and tenant reporting data exist': async () => {
         await withClient(async (c) => {
           await resetAllRows(c);
-          await seedAtsWebTenant(c);
+          await pactOrg.tenant();
           await seedAtsWebCompany(c, { id: ATSW_COMPANY_ID, name: 'Acme Corp' });
           await seedAtsWebTalentRecord(c, {
             id: ATSW_TALENT_ID,
@@ -8925,7 +8920,7 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
       'an ats-web recruiter and a fully-filled requisition exist': async () => {
         await withClient(async (c) => {
           await resetAllRows(c);
-          await seedAtsWebTenant(c);
+          await pactOrg.tenant();
           await seedAtsWebCompany(c, { id: ATSW_COMPANY_ID, name: 'Acme Corp' });
           await seedAtsWebTalentRecord(c, {
             id: ATSW_TALENT_ID,
@@ -8978,7 +8973,7 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
       'an ats-web recruiter and a fallen-through placement exist': async () => {
         await withClient(async (c) => {
           await resetAllRows(c);
-          await seedAtsWebTenant(c);
+          await pactOrg.tenant();
           const pp = '00000000-0000-7000-8000-fa1100000001';
           await c.query(
             `INSERT INTO placement."PlacementProcess"
@@ -9020,7 +9015,7 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
       'an ats-web recruiter and assignment-pipeline placements exist': async () => {
         await withClient(async (c) => {
           await resetAllRows(c);
-          await seedAtsWebTenant(c);
+          await pactOrg.tenant();
           const AP_REQ = '00000000-0000-7000-8000-a91100000001';
           const FILL = '00000000-0000-7000-8000-a9110000ffff';
           const rows: Array<[string, string, string | null]> = [
@@ -9063,7 +9058,7 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
       'an ats-web recruiter and a commercialized contract assignment exist': async () => {
         await withClient(async (c) => {
           await resetAllRows(c);
-          await seedAtsWebTenant(c);
+          await pactOrg.tenant();
           const M_REQ = '00000000-0000-7000-8000-a91200000001';
           const M_PP = '00000000-0000-7000-8000-a91200000002';
           const M_CA = '00000000-0000-7000-8000-a91200000003';
@@ -9097,20 +9092,20 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
       'an ats-web user with a membership and a role exist': async () => {
         await withClient(async (c) => {
           await resetAllRows(c);
-          await seedAtsWebTenant(c);
-          await seedAtsWebUser(c, {
+          await pactOrg.tenant();
+          await pactOrg.user({
             id: RECRUITER_ID,
             email: 'recruiter@astre.example',
             displayName: 'Rita Recruiter',
           });
-          await seedAtsWebMembership(c, {
+          await pactOrg.membership({
             id: '00000000-0000-7000-8000-33b0000000bb',
             userId: RECRUITER_ID,
             isActive: true,
             inviteStatus: 'ACTIVE',
           });
-          await seedAtsWebRole(c, { id: ATSW_ROLE_ID, key: 'recruiter' });
-          await seedAtsWebMembershipRole(c, {
+          await pactOrg.role({ id: ATSW_ROLE_ID, key: 'recruiter' });
+          await pactOrg.membershipRole({
             id: '00000000-0000-7000-8000-4a0000000bb1',
             membershipId: '00000000-0000-7000-8000-33b0000000bb',
             roleId: ATSW_ROLE_ID,
@@ -9123,7 +9118,7 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
       'an ats-web talent record exists for export': async () => {
         await withClient(async (c) => {
           await resetAllRows(c);
-          await seedAtsWebTenant(c);
+          await pactOrg.tenant();
           await seedAtsWebTalentRecord(c, {
             id: ATSW_TALENT_ID,
             firstName: 'Ada',
@@ -9138,7 +9133,7 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
       'an ats-web import batch exists': async () => {
         await withClient(async (c) => {
           await resetAllRows(c);
-          await seedAtsWebTenant(c);
+          await pactOrg.tenant();
           await seedAtsWebImportBatch(c, {
             id: ATSW_IMPORT_BATCH_ID,
             importedById: RECRUITER_ID,
@@ -9156,7 +9151,7 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
       'an ats-web import batch with a failure exists': async () => {
         await withClient(async (c) => {
           await resetAllRows(c);
-          await seedAtsWebTenant(c);
+          await pactOrg.tenant();
           await seedAtsWebImportBatch(c, {
             id: ATSW_IMPORT_BATCH_ID,
             importedById: RECRUITER_ID,
@@ -9187,7 +9182,7 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
       'an organization tenant has the financials audit enabled': async () => {
         await withClient(async (c) => {
           await resetAllRows(c);
-          await seedAtsWebTenant(c);
+          await pactOrg.tenant();
           await seedAtsWebTenantSetting(c, {
             key: 'audit.financials_enabled',
             value: true,
@@ -9197,7 +9192,7 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
       'an organization tenant has no financials audit setting': async () => {
         await withClient(async (c) => {
           await resetAllRows(c);
-          await seedAtsWebTenant(c);
+          await pactOrg.tenant();
         });
       },
 
@@ -9211,7 +9206,7 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
       'a tenant has 2 ATS document artifacts under legal hold': async () => {
         await withClient(async (c) => {
           await resetAllRows(c);
-          await seedAtsWebTenant(c);
+          await pactOrg.tenant();
           await seedAtsDocumentArtifact(c, { tenantId: TENANT_ID, legalHold: true });
           await seedAtsDocumentArtifact(c, { tenantId: TENANT_ID, legalHold: true });
           await seedAtsDocumentArtifact(c, { tenantId: TENANT_ID, legalHold: false });
@@ -9221,7 +9216,7 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
       'a tenant has no ATS document artifact under legal hold': async () => {
         await withClient(async (c) => {
           await resetAllRows(c);
-          await seedAtsWebTenant(c);
+          await pactOrg.tenant();
           await seedAtsDocumentArtifact(c, { tenantId: TENANT_ID, legalHold: false });
           await seedAtsDocumentArtifact(c, { tenantId: ATS_PRIVACY_OTHER_TENANT_ID, legalHold: true });
         });
@@ -9249,20 +9244,13 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
       _res: unknown,
       next: () => void,
     ): Promise<void> {
-      // Inc-3 PR-3.7 — runs AFTER the state handler's own seeds (on a fresh
-      // withClient connection — the state handlers use short-lived clients, there
-      // is no persistent one here). Backfills an ACTIVE tenant ONLY when the
-      // interaction seeded none (ON CONFLICT DO NOTHING never clobbers a
-      // state-seeded tenant — that row stays PROVISIONED, which the write-freeze
-      // interceptor lets write). Closes the null-tenant fail-closed (403
-      // TENANT_CLOSED) on mutation interactions with no tenant. The ALTER guards
-      // interactions with no `given` state (resetAllRows never ran).
-      try {
-        await withClient((client) => backfillActiveTenant(client));
-      } catch {
-        // best-effort; a read interaction that never touches identity.Tenant is
-        // unaffected either way.
-      }
+      // Inc-3 PR-3.7 — runs AFTER the state handler's own seeds. Backfills an ACTIVE
+      // tenant ONLY when the interaction seeded none (a state-seeded tenant is never
+      // replaced — it stays PROVISIONED, which the write-freeze interceptor lets write).
+      // Closes the null-tenant fail-closed (403 TENANT_CLOSED) on mutation interactions
+      // with no tenant. D-7(b) R-8 — the tenant lives on the shared org contract fake
+      // (the write freeze reads it through ORG_TENANT_STATUS_READER).
+      pactOrg.backfillActiveTenant();
       const cookieHeader = req.headers['cookie'] ?? req.headers['Cookie'];
       if (
         typeof cookieHeader === 'string' &&
