@@ -135,7 +135,10 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('M-A15 saved signa
   });
 
   it('§3.1 a SELF session is the authenticated user, with no email match', async () => {
-    const me = await account('someone.else@example.test');
+    // A SELF session is minted only for the sender's own bound recipient, so its user is a member of the
+    // sender's tenant (IC-1: that is the user's own tenant); org-service's users/by-id read is under it.
+    const me = { id: randomUUID(), tenant_id: SENDER_TENANT };
+    org.seedUser({ user_id: me.id, tenant_id: SENDER_TENANT, email: 'someone.else@example.test', display_name: 'U', is_active: true });
     const ctx = await sessionFor('recipient@example.test');
     await setOrigin(ctx, 'SELF', me.id);
     expect(await bindings.bindingFor(ctx)).toEqual({ kind: 'signed_in', user_id: me.id, tenant_id: me.tenant_id });

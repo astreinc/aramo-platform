@@ -50,9 +50,10 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('D-7(b) R-5 — Te
   }
 
   beforeEach(async () => {
+    // Close the previous client BEFORE stopping its container (else 57P01 surfaces as an unhandled error).
+    if (db !== undefined) await db.end().catch(() => undefined);
     await container?.stop();
     container = await new PostgreSqlContainer(ARAMO_POSTGRES_TEST_IMAGE).start();
-    if (db !== undefined) await db.end().catch(() => undefined);
     db = new Client({ connectionString: container.getConnectionUri() });
     await db.connect();
     for (const m of migrationsOf('identity')) await db.query(readFileSync(m.path, 'utf8'));
