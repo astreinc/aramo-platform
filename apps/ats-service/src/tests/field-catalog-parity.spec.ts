@@ -105,7 +105,8 @@ describe('FIELD-PARITY-1 P1-2 — catalog parity: OpenAPI enums', () => {
     { where: 'platform.yaml', schemas: PLATFORM, schema: 'FixedFormField', path: ['field_type'], surface: 'template_fixed_form' },
     // FIELD-PARITY-1 P2-5 / P2-6 — the fields an opted-in upload imports (never PAYMENT: imports are not gated).
     { where: 'platform.yaml', schemas: PLATFORM, schema: 'FixedFormImportedField', path: ['field_type'], surface: 'template_fixed_form' },
-    { where: 'sign.yaml', schemas: SIGN, schema: 'SenderImportedField', path: ['field_type'], surface: 'send_web' },
+    // Org Phase 3 Amendment A2-5 — sign.yaml SenderImportedField is gone (a Sign send upload imports
+    // no field; text tags and fillable-PDF import are template authoring only).
   ];
 
   it.each(CASES.map((c) => [`${c.where} ${c.schema}.${c.path.join('.')}`, c] as const))('%s = its catalog projection', (_name, c) => {
@@ -114,9 +115,11 @@ describe('FIELD-PARITY-1 P1-2 — catalog parity: OpenAPI enums', () => {
 });
 
 describe('FIELD-PARITY-1 P2-5 / P2-6 — the import warning codes', () => {
-  it('both OpenAPI FieldImportWarning enums = FIELD_IMPORT_WARNING_CODES', () => {
+  // Org Phase 3 Amendment A2-5 — the import is template authoring only, so FieldImportWarning lives in
+  // platform.yaml alone (sign.yaml dropped it with the Sign-send import).
+  it('the OpenAPI FieldImportWarning enum = FIELD_IMPORT_WARNING_CODES, and sign.yaml has none', () => {
     expect(sorted(enumAt(PLATFORM, 'FieldImportWarning', ['code']))).toEqual(sorted(FIELD_IMPORT_WARNING_CODES));
-    expect(sorted(enumAt(SIGN, 'FieldImportWarning', ['code']))).toEqual(sorted(FIELD_IMPORT_WARNING_CODES));
+    expect(SIGN['FieldImportWarning']).toBeUndefined();
   });
 });
 

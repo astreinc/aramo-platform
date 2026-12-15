@@ -50,28 +50,12 @@ export interface DraftDocument {
 }
 
 /**
- * A document waiting for upload. FIELD-PARITY-2 A-3 — the upload options chosen when it was
- * added (sign-web's two choices), kept with it so every retry sends the same request.
+ * A document waiting for upload. Org Phase 3 Amendment A2-5 — the file only: text tags and
+ * fillable-PDF import are template authoring (a draft saved by an earlier version may still carry
+ * the old option flags; they are ignored and never sent).
  */
 export interface PendingUpload {
   readonly idempotencyKey: string;
-  /** Import the PDF's form fields (import_fields). */
-  readonly importFields?: boolean;
-  /** Turn {{…}} text tags into fields (apply_text_tags). */
-  readonly applyTextTags?: boolean;
-}
-
-/** FIELD-PARITY-2 A-3 — the upload options (sign-web's "When uploading" choices). */
-export interface UploadOptions {
-  readonly importFields: boolean;
-  readonly applyTextTags: boolean;
-}
-
-export const NO_UPLOAD_OPTIONS: UploadOptions = { importFields: false, applyTextTags: false };
-
-/** The upload creates fields on the server (and so needs a signing recipient there first). */
-export function uploadMakesFields(u: PendingUpload | null): boolean {
-  return u !== null && (u.importFields === true || u.applyTextTags === true);
 }
 
 /**
@@ -180,8 +164,6 @@ export interface SendDraftPayload {
    * read: the settings sheet offers sender-filled (and read-only) only while it is true.
    */
   readonly senderFilledEnabled?: boolean;
-  /** FIELD-PARITY-2 A-3 — the upload options for documents added from now on (absent: both off). */
-  readonly uploadOptions?: UploadOptions;
 }
 
 export type SendDraft = LocalDraft<SendDraftPayload>;

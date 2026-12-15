@@ -508,12 +508,6 @@ export interface UploadedDocument {
   byte_size: number | null;
   page_count: number;
   pages: { width: number; height: number }[];
-  /** FIELD-PARITY-1 P2-5 / P2-6 — present only on an upload sent with import_fields / apply_text_tags. */
-  field_import?: {
-    fields: unknown[];
-    warnings: { code: string; message: string; name?: string; page_number?: number }[];
-    stripped: string[];
-  };
   /** PDF-ATTACH-1 ATT-6 — present only when attached files were removed from the PDF. */
   attachments_removed?: number;
 }
@@ -1088,9 +1082,10 @@ export const senderApi = {
   // Sign Mobile M-A3 §3 — the sender message (server sanitizes; > ENVELOPE_MESSAGE_MAX is refused; null clears).
   setMessage: (id: string, message: string | null) => apiClient.patch<EnvelopeDetail>(`${BASE}/envelopes/${enc(id)}`, { message }),
   events: (id: string) => apiClient.get<{ items: LedgerEvent[] }>(`${BASE}/envelopes/${enc(id)}/events`),
-  // FIELD-PARITY-1 P2-5 / P2-6 — `options` holds only the ticked flags; without them the body is unchanged.
-  upload: (id: string, file: { filename: string; title: string; content_base64: string }, options: { import_fields?: true; apply_text_tags?: true } = {}) =>
-    apiClient.post<UploadedDocument>(`${BASE}/envelopes/${enc(id)}/documents`, { ...file, ...options }),
+  // Org Phase 3 Amendment A2-5 — the file only: text tags and fillable-PDF import are template
+  // authoring (the server refuses either flag, 400 upload_option_templates_only).
+  upload: (id: string, file: { filename: string; title: string; content_base64: string }) =>
+    apiClient.post<UploadedDocument>(`${BASE}/envelopes/${enc(id)}/documents`, file),
   // FIELD-PARITY-1 P2-4 — the deterministic detector (labels, lines, boxes, glyphs) for Prepare.
   fieldSuggestions: (id: string, docId: string) =>
     apiClient.get<DocumentFieldSuggestions>(`${BASE}/envelopes/${enc(id)}/documents/${enc(docId)}/field-suggestions?detect=all`),

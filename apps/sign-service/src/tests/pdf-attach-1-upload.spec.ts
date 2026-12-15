@@ -90,11 +90,14 @@ describe('PDF-ATTACH-1 — Sign send upload', () => {
     expect(h.stored).toHaveLength(0);
   });
 
-  it('the opt-in import path removes the attachment too, and still imports the form fields', async () => {
+  // Org Phase 3 Amendment A2-5 — the opt-in import path is gone; a fillable PDF with an attached
+  // file takes the one path: the attachment is removed and the form drawn into its pages.
+  it('a fillable PDF with an attached file: the attachment is removed and no field is imported', async () => {
     const h = sendHarness();
-    const out = (await h.svc.upload(AUTH, 'e1', { filename: 'a.pdf', content_base64: b64(await pdf({ attachment: true, form: true })), import_fields: true }, 'r')) as { attachments_removed?: number; field_import?: { fields: unknown[] } };
-    expect(out.attachments_removed).toBe(1);
-    expect(out.field_import?.fields).toHaveLength(1);
+    const out = (await h.svc.upload(AUTH, 'e1', { filename: 'a.pdf', content_base64: b64(await pdf({ attachment: true, form: true })) }, 'r')) as Record<string, unknown>;
+    expect(out['attachments_removed']).toBe(1);
+    expect(out).not.toHaveProperty('field_import');
+    expect(h.repo.addDraftDocument.mock.calls[0]?.[0]).not.toHaveProperty('fields');
     expect(await hasAttachment(h.stored[0] ?? new Uint8Array())).toBe(false);
   });
 });

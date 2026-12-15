@@ -11,7 +11,7 @@
 //   - A 412 (revision_mismatch) reloads the envelope from the server, shows "This
 //     envelope changed elsewhere", and never overwrites it.
 //   - Send is an explicit user action, online only. Nothing is ever sent silently.
-import { CLOUD_PICKER_COPY, attachmentsRemovedNotice, fieldImportSummary, fieldImportWarningText } from '@aramo/sign-client';
+import { CLOUD_PICKER_COPY, attachmentsRemovedNotice } from '@aramo/sign-client';
 
 import { ApiError, isApiError } from '../../api/errors';
 import { WORD_COPY, refusalMessage } from '../../api/refusalMessages';
@@ -32,10 +32,8 @@ import {
   emptyPayload,
   furthestStep,
   isDirty,
-  NO_UPLOAD_OPTIONS,
   payloadFromServer,
   withMessaging,
-  type UploadOptions,
   type CopyDelivery,
   type IdentityCheck,
   type MessagingBySigner,
@@ -62,7 +60,7 @@ import {
   type AddCheck,
 } from './recipientRoles';
 import { isRevisionMismatch, type CloudImportSource, type SenderApi, type Versioned } from './senderApi';
-import { revisionOf, syncDraft, SendFlowError, type SyncImport, type SyncRemovedAttachments } from './syncDraft';
+import { revisionOf, syncDraft, SendFlowError, type SyncRemovedAttachments } from './syncDraft';
 
 export const CHANGED_ELSEWHERE = 'This envelope changed elsewhere. Showing the latest version.';
 
@@ -457,8 +455,6 @@ export class SendFlowController {
     readonly filename: string;
     readonly bytes: Uint8Array;
     readonly pages?: readonly PageSize[];
-    /** FIELD-PARITY-2 A-3 — the upload options for this document (default: the draft's). */
-    readonly options?: UploadOptions;
   }): Promise<string | null> {
     const key = await this.addLocal(input);
     if (key === null || !this.deps.isOnline()) return key;
@@ -488,8 +484,6 @@ export class SendFlowController {
     readonly filename: string;
     readonly bytes: Uint8Array;
     readonly pages?: readonly PageSize[];
-    /** FIELD-PARITY-2 A-3 — the upload options for this document (default: the draft's). */
-    readonly options?: UploadOptions;
   }): Promise<string | null> {
     this.set({ busy: 'adding', error: null });
     try {
@@ -515,7 +509,7 @@ export class SendFlowController {
             title: input.title.slice(0, SUBJECT_MAX),
             filename: input.filename,
             pages,
-            pendingUpload: { idempotencyKey: newIdempotencyKey(), ...uploadFlags(input.options ?? this.uploadOptions) },
+            pendingUpload: { idempotencyKey: newIdempotencyKey() },
           },
         ],
       }));
@@ -543,11 +537,7 @@ export class SendFlowController {
       this.set({ error: WORD_NEEDS_CONNECTION });
       return;
     }
-    // FIELD-PARITY-2 A-3 — a Word file is uploaded at once, so its options apply only when the
-    // draft already has a signing recipient (the fields they create need one); otherwise it is
-    // uploaded plain rather than left waiting.
-    const signer = this.payload.recipients.some((r) => r.kind !== 'RECEIVES_COPY');
-    const key = await this.addLocal({ ...input, options: signer ? this.uploadOptions : NO_UPLOAD_OPTIONS });
+    const key = await this.addLocal(input);
     if (key === null) return;
     // Never render the Word bytes: the asset comes from the server once uploaded.
     this.assets.delete(key);
@@ -619,25 +609,6 @@ export class SendFlowController {
     } finally {
       this.set({ busy: null });
     }
-  }
-
-  /** FIELD-PARITY-2 A-3 — the upload options (sign-web's two choices) for documents added from now on. */
-  get uploadOptions(): UploadOptions {
-    return this.state.draft?.payload.uploadOptions ?? NO_UPLOAD_OPTIONS;
-  }
-
-  /**
-   * FIELD-PARITY-2 A-3 — choose the upload options. They apply to documents added from now on
-   * and to the documents still waiting for upload (an uploaded one keeps what it was sent with).
-   */
-  setUploadOptions(options: UploadOptions): void {
-    this.update((p) => ({
-      ...p,
-      uploadOptions: options,
-      documents: p.documents.map((d) =>
-        d.pendingUpload === null ? d : { ...d, pendingUpload: { idempotencyKey: d.pendingUpload.idempotencyKey, ...uploadFlags(options) } },
-      ),
-    }));
   }
 
   /** Remove a document and its fields. An uploaded one is removed on the server (If-Match). */
@@ -957,7 +928,7 @@ export class SendFlowController {
         { ...d, step: this.state.step },
       );
       const { draft, server } = result;
-      const shown = [importNotice(result.imports), removedAttachmentsNotice(result.removedAttachments)].filter((n): n is string => n !== null);
+      const shown = [removedAttachmentsNotice(result.removedAttachments)].filter((n): n is string => n !== null);
       this.set({ draft, ...(server ? { server } : {}), ...(shown.length > 0 ? { notice: shown.join('\n') } : {}) });
       return true;
     } catch (e) {
@@ -1109,15 +1080,6 @@ function cloudImportMessage(e: unknown): string {
   return isApiError(e) && e.isNetwork ? CLOUD_NEEDS_CONNECTION : messageFor(e);
 }
 
-/** FIELD-PARITY-2 A-3 — the upload flags a pending upload carries (only the chosen ones). */
-function uploadFlags(o: UploadOptions): { importFields?: true; applyTextTags?: true } {
-  return { ...(o.importFields ? { importFields: true as const } : {}), ...(o.applyTextTags ? { applyTextTags: true as const } : {}) };
-}
-
-/**
- * FIELD-PARITY-1 P2-5 / P2-6 — the result of each opted-in upload in plain language (the shared
- * copy): "Lease: 3 fields added · 1 warning", then each warning. Null when nothing was opted in.
- */
 /**
  * PDF-ATTACH-1 ATT-8 — the shared notice for each upload whose attached files the server removed:
  * "Lease: We removed 1 attached file from this PDF. …". Null when none were.
@@ -1128,11 +1090,4 @@ export function removedAttachmentsNotice(removed: readonly SyncRemovedAttachment
     return text === null ? [] : [`${r.title}: ${text}`];
   });
   return lines.length > 0 ? lines.join('\n') : null;
-}
-
-export function importNotice(imports: readonly SyncImport[]): string | null {
-  if (imports.length === 0) return null;
-  return imports
-    .flatMap((i) => [`${i.title}: ${fieldImportSummary(i.result)}`, ...i.result.warnings.map((w) => fieldImportWarningText(w.code))])
-    .join('\n');
 }

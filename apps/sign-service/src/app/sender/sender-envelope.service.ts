@@ -88,7 +88,7 @@ import {
   isExpiringSoon,
 } from '@aramo/sign-client';
 import { SafePdfPipeline, UnsafePdfError, flattenPdfForm } from '@aramo/documents-rendering';
-import { checkboxGroupIssues, fieldConditionIssues, fieldTypesFor, fieldValueRefusal, isFieldKey, parseFieldSettings, senderFilledFieldsEnabled, FIELD_KEY_MAX, type FieldCondition, type FieldImportWarning } from '@aramo/sign-fields';
+import { checkboxGroupIssues, fieldConditionIssues, fieldTypesFor, fieldValueRefusal, isFieldKey, parseFieldSettings, senderFilledFieldsEnabled, FIELD_KEY_MAX, type FieldCondition } from '@aramo/sign-fields';
 import { PDFDocument } from 'pdf-lib';
 
 import { AramoSignStorageGate } from '../billing/aramo-sign-storage.gate.js';
@@ -113,7 +113,6 @@ import { WORD_CONVERSION_PORT, WordConversionError, disabledWordConversion, isWo
 import { SignCorrectPlanGate } from './correct-plan.gate.js';
 import { ESIGN_SEND_SCOPE, SenderContextService } from './sender-context.service.js';
 import { SIGNING_LINK_VALID_DAYS, expectedRevision, sanitizeMessage } from './envelope-contracts.js';
-import { bindImportedFields, fieldRowOf, importUploadFields, uploadImportOptions, type BoundImportedField } from './upload-field-import.js';
 import {
   SIGN_APPLICATION,
   canRemindRecipient,
@@ -240,9 +239,24 @@ export interface UploadDocumentBody {
   title?: unknown;
   filename?: unknown;
   content_base64?: unknown;
-  // FIELD-PARITY-1 P2-5 / P2-6 — opt-in, default false (upload-field-import.ts).
+  // Org Phase 3 Amendment A2-5 (D-3 (a)) — text tags and fillable-PDF field import are template
+  // authoring only (PO 2026-11-25): a body carrying either flag, with any value, is refused 400
+  // (refuseUploadImportFlags). Typed here only so the refusal can see them.
   import_fields?: unknown;
   apply_text_tags?: unknown;
+}
+
+// Org Phase 3 Amendment A2-5 — the refusal of the retired Sign-send upload options.
+export const UPLOAD_OPTION_TEMPLATES_ONLY_MESSAGE =
+  'Text tags and fillable-PDF fields are for document templates. Upload the PDF without them, or build a template.';
+
+function refuseUploadImportFlags(body: UploadDocumentBody | undefined, requestId: string): void {
+  if (body === null || typeof body !== 'object') return;
+  for (const field of ['import_fields', 'apply_text_tags'] as const) {
+    if (Object.prototype.hasOwnProperty.call(body, field)) {
+      throw bad(requestId, UPLOAD_OPTION_TEMPLATES_ONLY_MESSAGE, { reason: 'upload_option_templates_only', field });
+    }
+  }
 }
 
 @Injectable()
@@ -1261,8 +1275,8 @@ export class SenderEnvelopeService {
   }
 
   private async uploadOnce(auth: AuthContextType, envelope_id: string, body: UploadDocumentBody, requestId: string, expected: number | undefined) {
+    refuseUploadImportFlags(body, requestId);
     if (typeof body?.content_base64 !== 'string' || body.content_base64.length === 0) throw bad(requestId, 'content_base64 is required');
-    const importOpts = uploadImportOptions(body, requestId);
     // M-A3 §8 — PDF only; a Word document is refused with a stable reason.
     // M-A13 R-4 — unless Word conversion is on: a .docx / .doc is converted to PDF and the
     // PDF becomes the source (the Word file is never stored); the title keeps the file name.
@@ -1277,8 +1291,8 @@ export class SenderEnvelopeService {
     let bytes: Uint8Array = new Uint8Array(Buffer.from(body.content_base64, 'base64'));
     if (word) bytes = await this.convertWord(words, bytes, given, requestId);
     else if (isWordDocument(bytes)) throw bad(requestId, 'Only PDF files can be signed. Save the document as a PDF and upload it again.', { reason: 'unsupported_file_type' });
-    // PDF-ATTACH-1 ATT-2 — attached files are removed before the gate (every gate run here,
-    // the import path's included); the count is reported (ATT-6 / ATT-7).
+    // PDF-ATTACH-1 ATT-2 — attached files are removed before the gate; the count is reported
+    // (ATT-6 / ATT-7).
     let attachments_removed = 0;
     const gate = async (b: Uint8Array): Promise<Uint8Array> => {
       try {
@@ -1290,27 +1304,9 @@ export class SenderEnvelopeService {
         throw e;
       }
     };
-    // FIELD-PARITY-1 P2-5 / P2-6 — the opt-in field import (both flags OFF: the gate alone,
-    // exactly as before).
-    const importing = importOpts.import_fields || importOpts.apply_text_tags;
-    let accepted: Uint8Array;
-    let imported: { rows: BoundImportedField[]; warnings: FieldImportWarning[]; stripped: string[] } | null = null;
-    if (!importing) {
-      // FORM-FLATTEN-1 FF-3 — after the gate accepts: a fillable PDF's live form is drawn into
-      // its pages (a digitally signed form is kept as it is). The import path already flattens.
-      accepted = (await flattenPdfForm(await gate(bytes), { keepSigned: true })).bytes;
-    } else {
-      const env = await this.repo.getEnvelopeDetail(auth.tenant_id, envelope_id);
-      const existing = env.documents.flatMap((d) => d.fields);
-      const found = await importUploadFields(bytes, importOpts, new Set(existing.flatMap((f) => (f.group_key === null ? [] : [f.group_key]))), gate, requestId);
-      accepted = found.bytes;
-      const recipients = signingRecipients(env.signers).map((r) => ({ id: r.id, name: r.name, email: r.email, signer_role: r.signer_role }));
-      const room = Math.max(0, MAX_FIELDS - existing.length);
-      const bound = bindImportedFields(found.fields.slice(0, room), recipients, requestId);
-      const warnings = [...found.warnings, ...bound.warnings];
-      if (found.fields.length > room) warnings.push({ code: 'too_many_fields', message: `An envelope holds at most ${MAX_FIELDS} fields; ${found.fields.length - room} found fields were not added.` });
-      imported = { rows: bound.rows, warnings, stripped: found.stripped };
-    }
+    // FORM-FLATTEN-1 FF-3 — after the gate accepts: a fillable PDF's live form is drawn into
+    // its pages (a digitally signed form is kept as it is).
+    const accepted = (await flattenPdfForm(await gate(bytes), { keepSigned: true })).bytes;
     const pages = await measurePages(accepted);
     // A1 — the plan's storage allocation: reserve the bytes before writing the
     // object (the object id fixes the ledger reference), release on failure.
@@ -1338,7 +1334,6 @@ export class SenderEnvelopeService {
         source_sha256: stored.source_sha256,
         pages,
         ...(attachments_removed > 0 ? { attachments_removed } : {}),
-        ...(imported !== null && imported.rows.length > 0 ? { fields: imported.rows.map(fieldRowOf) } : {}),
         ...(expected !== undefined ? { expected_revision: expected } : {}),
       });
     } catch (e) {
@@ -1347,7 +1342,7 @@ export class SenderEnvelopeService {
     }
     // Sign Mobile D-W6-1 — the envelope revision after this upload (the controller
     // sets ETag "{envelope_id}.{revision}"), so the next write chains its If-Match.
-    const out = {
+    return {
       id: row.id,
       envelope_id,
       title: row.title,
@@ -1358,37 +1353,6 @@ export class SenderEnvelopeService {
       revision: row.revision,
       // PDF-ATTACH-1 ATT-6 — present only when attached files were removed.
       ...(attachments_removed > 0 ? { attachments_removed } : {}),
-    };
-    if (imported === null) return out;
-    // FIELD-PARITY-1 P2-5 / P2-6 — only when a flag was set: the fields created and why
-    // anything found was not (or was differently) imported.
-    const ids = row.field_ids ?? [];
-    return {
-      ...out,
-      field_import: {
-        fields: imported.rows.map((f, i) => ({
-          id: ids[i] ?? null,
-          source: f.source,
-          source_name: f.name,
-          envelope_document_id: row.id,
-          signer_id: f.signer_id,
-          field_type: f.field_type,
-          page_number: f.page_number,
-          x: f.x,
-          y: f.y,
-          width: f.width,
-          height: f.height,
-          required: f.required,
-          label: f.label,
-          group_key: f.group_key,
-          group_rule: f.group_rule,
-          min_selected: f.min_selected,
-          name_mode: f.name_mode,
-          options: f.options,
-        })),
-        warnings: imported.warnings,
-        stripped: imported.stripped,
-      },
     };
   }
 
