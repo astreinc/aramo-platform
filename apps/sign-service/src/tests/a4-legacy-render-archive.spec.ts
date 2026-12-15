@@ -91,7 +91,7 @@ function execution(opts: { ctx: unknown; storage?: unknown; keys?: string[]; ord
       order.push(`keys:${tenant_id}`);
       return opts.keys ?? [];
     }),
-    eraseUnenveloped: vi.fn(async (tenant_id: string) => {
+    eraseUnenveloped: vi.fn(async ({ tenant_id }: { tenant_id: string }) => {
       order.push(`rows:${tenant_id}`);
       return 5;
     }),
@@ -133,7 +133,7 @@ describe('A4-1 — account deletion removes the never-sent legacy renders', () =
     const { svc, legacyRenders, evidence } = execution({ ctx: personalCtx, storage: { deleteLegacyRender }, keys: [k1, k2], order });
     expect((await svc.execute('r1', NOW)).status).toBe('completed');
     expect(order).toEqual(['keys:t1', `object:${k1}`, `object:${k2}`, 'rows:t1']);
-    expect(legacyRenders.eraseUnenveloped).toHaveBeenCalledWith('t1');
+    expect(legacyRenders.eraseUnenveloped).toHaveBeenCalledWith({ tenant_id: 't1', request_id: 'r1' });
     expect(evidence()).toMatchObject({ path: 'personal', legacy_render_objects_deleted: 2, legacy_render_records_deleted: 5 });
   });
 

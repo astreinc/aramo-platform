@@ -8,18 +8,22 @@ import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { PrismaService } from '../index.js';
+import type { SignOrgFactsPort } from '../lib/ports/sign-org-facts.port.js';
 import { SignLegacyRenderArchiveRepository } from '../lib/privacy/sign-legacy-render-archive.repository.js';
+import { decideLegacyRenderErasure, LEGACY_RENDER_ERASURE_LOCK_SQL, type LegacyRenderErasureAdmission } from '../lib/privacy/sign-legacy-render-erasure.js';
 import { SignTalentErasureRepository } from '../lib/privacy/sign-talent-erasure.repository.js';
-
-import { SeededIdentityFacts } from './support/seeded-identity-facts.js';
 
 // Aramo-Documents-Service-Amendment-A4-Sign-Render-History-Moves-Into-Sign-v1_0-LOCKED A4-1 / A4-5 —
 // sign."LegacyRenderRecord" on real Postgres 17 with the full sign migration chain:
 //   - the guard rejects every UPDATE and TRUNCATE, and every DELETE outside Sign's erasure paths;
 //   - the row integrity checks (row_md5 = md5(row text), row id / tenant = the columns, the D-2 key);
-//   - account deletion (path 2): while a PERSONAL tenant's Sign DELETION request is EXECUTING,
-//     eraseUnenveloped removes that tenant's never-sent rows only (an envelope-linked row and
-//     another tenant's rows stay; a BUSINESS tenant is refused);
+//   - account deletion (path 2, D-7(b) PO ruling 2026-12-15: sign migration
+//     20261215150000_sign_legacy_render_guard_lock): Sign decides from org-service's answer
+//     (decideLegacyRenderErasure, unit-proven in apps/sign-service d7b-legacy-render-erasure-lock.spec.ts)
+//     and eraseUnenveloped deletes under the tenant's account-deletion lock: the tenant's never-sent
+//     rows only (an envelope-linked row and another tenant's rows stay); the same DELETE without the
+//     lock, the lock of another tenant, or the lock taken in another transaction is refused. The guard
+//     reads nothing outside sign: no identity stand-in schema exists in this database;
 //   - the talent-erasure contract (path 3): erase() removes the archived IdempotencyKey / OutboxEvent
 //     rows naming the record, counted in the existing counters; the same DELETE outside the
 //     contract's lock is refused.
@@ -47,20 +51,15 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('A4-1 sign."Legacy
     const url = container.getConnectionUri();
     db = new Client({ connectionString: url });
     await db.connect();
-    // Minimal identity stand-ins: the tenant kind / legal hold and the privacy request the guard reads.
-    await db.query(
-      `CREATE SCHEMA identity;
-       CREATE TABLE identity."Tenant" (id uuid PRIMARY KEY, kind text NOT NULL, legal_hold boolean NOT NULL DEFAULT false);
-       CREATE TABLE identity."PrivacyRequest" (id uuid PRIMARY KEY, product text NOT NULL, request_type text NOT NULL, status text NOT NULL, subject_tenant_id uuid)`,
-    );
-    for (const [id, kind] of [[PERSONAL, 'PERSONAL'], [BUSINESS, 'BUSINESS'], [OTHER, 'PERSONAL']] as const) {
-      await db.query(`INSERT INTO identity."Tenant" (id, kind) VALUES ($1, $2)`, [id, kind]);
-    }
+    // No identity schema at all: after migration 20261215150000 the guard reads nothing outside sign.
+    // The applied A4 function body referenced it, but PL/pgSQL resolves tables only when a statement runs,
+    // and the later CREATE OR REPLACE replaces that body before any DELETE here.
     for (const m of migrations()) await db.query(readFileSync(m, 'utf8'));
     prisma = new PrismaService(url);
     await prisma.$connect();
     archive = new SignLegacyRenderArchiveRepository(prisma);
-    erasure = new SignTalentErasureRepository(prisma, new SeededIdentityFacts(prisma));
+    // No tenant is under legal hold here (the hold itself is proven in the talent-erasure specs).
+    erasure = new SignTalentErasureRepository(prisma, { tenantUnderLegalHold: async () => false } as unknown as SignOrgFactsPort);
   }, 180_000);
 
   afterAll(async () => {
@@ -129,7 +128,18 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('A4-1 sign."Legacy
     ).resolves.toBeDefined();
   });
 
-  it('account deletion: a PERSONAL tenant with an EXECUTING Sign DELETION request loses its never-sent rows only', async () => {
+  // An admission as sign-service builds it from org-service's answer (find + subject).
+  const admit = (tenant: string, kind = 'PERSONAL'): LegacyRenderErasureAdmission => {
+    const d = decideLegacyRenderErasure({
+      tenant_id: tenant,
+      request: { id: randomUUID(), product: 'SIGN', request_type: 'DELETION', status: 'EXECUTING', subject_tenant_id: tenant },
+      subject: { tenant_id: tenant, tenant_kind: kind },
+    });
+    if (!d.admitted) throw new Error(`not admitted: ${d.reason}`);
+    return d.admission;
+  };
+
+  it('account deletion: under the tenant lock a PERSONAL tenant loses its never-sent rows only', async () => {
     const doc = randomUUID();
     const artifact = randomUUID();
     await put({ tenant: PERSONAL, table: 'DocumentEvent', doc });
@@ -142,29 +152,54 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('A4-1 sign."Legacy
     await put({ tenant: OTHER, table: 'Document' });
     await put({ tenant: BUSINESS, table: 'Document' });
 
-    // No request yet: refused.
-    await expect(archive.eraseUnenveloped(PERSONAL)).rejects.toThrow(/DELETE only through/);
+    // Without the lock: refused.
+    await expect(db.query(`DELETE FROM "sign"."LegacyRenderRecord" WHERE tenant_id = $1 AND envelope_document_id IS NULL`, [PERSONAL])).rejects.toThrow(/DELETE only through/);
+    // The lock of ANOTHER tenant: refused.
+    await db.query('BEGIN');
+    try {
+      await db.query(LEGACY_RENDER_ERASURE_LOCK_SQL, [OTHER]);
+      await expect(db.query(`DELETE FROM "sign"."LegacyRenderRecord" WHERE tenant_id = $1 AND envelope_document_id IS NULL`, [PERSONAL])).rejects.toThrow(/DELETE only through/);
+    } finally {
+      await db.query('ROLLBACK');
+    }
+    // The lock taken in an EARLIER transaction (released at its end): refused.
+    await db.query('BEGIN');
+    await db.query(LEGACY_RENDER_ERASURE_LOCK_SQL, [PERSONAL]);
+    await db.query('COMMIT');
+    await expect(db.query(`DELETE FROM "sign"."LegacyRenderRecord" WHERE tenant_id = $1 AND envelope_document_id IS NULL`, [PERSONAL])).rejects.toThrow(/DELETE only through/);
+    // The lock admits never-sent rows only: an envelope-linked row is refused even under it.
+    await db.query('BEGIN');
+    try {
+      await db.query(LEGACY_RENDER_ERASURE_LOCK_SQL, [PERSONAL]);
+      await expect(db.query(`DELETE FROM "sign"."LegacyRenderRecord" WHERE id = $1`, [linked])).rejects.toThrow(/DELETE only through/);
+    } finally {
+      await db.query('ROLLBACK');
+    }
     expect(await archive.unenvelopedObjectKeys(PERSONAL)).toEqual([`tenants/${PERSONAL}/legacy-renders/${doc}/${artifact}`]);
     expect(await archive.countForSubject({ tenant_id: PERSONAL, user_id: AUTHOR })).toBeGreaterThan(0);
 
-    await db.query(`INSERT INTO identity."PrivacyRequest" (id, product, request_type, status, subject_tenant_id) VALUES ($1, 'SIGN', 'DELETION', 'EXECUTING', $2)`, [randomUUID(), PERSONAL]);
     const before = await count(PERSONAL);
-    const deleted = await archive.eraseUnenveloped(PERSONAL);
+    const deleted = await archive.eraseUnenveloped(admit(PERSONAL));
     expect(deleted).toBe(before - 1);
     const left = await db.query(`SELECT id FROM "sign"."LegacyRenderRecord" WHERE tenant_id = $1`, [PERSONAL]);
     expect(left.rows.map((r) => r.id)).toEqual([linked]);
     expect(await count(OTHER)).toBe(1);
-    expect(await archive.eraseUnenveloped(PERSONAL)).toBe(0); // idempotent
-
-    // A BUSINESS tenant's rows are never admitted by this path, even with an EXECUTING request.
-    await db.query(`INSERT INTO identity."PrivacyRequest" (id, product, request_type, status, subject_tenant_id) VALUES ($1, 'SIGN', 'DELETION', 'EXECUTING', $2)`, [randomUUID(), BUSINESS]);
-    await expect(archive.eraseUnenveloped(BUSINESS)).rejects.toThrow(/DELETE only through/);
     expect(await count(BUSINESS)).toBe(1);
+    expect(await archive.eraseUnenveloped(admit(PERSONAL))).toBe(0); // idempotent
+
+    // A BUSINESS tenant never gets an admission (Sign's rule), so it never reaches the locked DELETE.
+    expect(() => admit(BUSINESS, 'BUSINESS')).toThrow(/tenant_not_personal/);
+    expect(await count(BUSINESS)).toBe(1);
+  });
+
+  it('the guard function reads nothing outside the sign schema', async () => {
+    const src = (await db.query(`SELECT prosrc FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'sign' AND p.proname = 'legacy_render_record_guard'`)).rows[0].prosrc as string;
+    expect(src).not.toMatch(/identity/i);
+    expect(src).toContain(`hashtextextended('sign.legacy-render-erasure:' || OLD.tenant_id::text, 0)`);
   });
 
   it('talent erasure: the archived replay caches / outbox events naming the record go, counted in the existing counters', async () => {
     const tenant = randomUUID();
-    await db.query(`INSERT INTO identity."Tenant" (id, kind) VALUES ($1, 'BUSINESS')`, [tenant]);
     const record = randomUUID();
     const key = await put({ tenant, table: 'IdempotencyKey', doc: null, extra: { key: 'sign-template-render:x', response_body: { talent: record } } });
     await put({ tenant, table: 'OutboxEvent', doc: null, extra: { event_payload: { record_id: record }, published_at: null } });

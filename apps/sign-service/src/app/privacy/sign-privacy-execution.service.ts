@@ -19,8 +19,11 @@ import {
   type OrgPrivacySubjectV1,
 } from '@aramo/org-connections';
 import {
+  decideLegacyRenderErasure,
   DOCUMENT_STORAGE_PORT,
   EsignSenderRepository,
+  legacyRenderErasureRefused,
+  type LegacyRenderErasureAdmission,
   SignContactRepository,
   SignLegacyRenderArchiveRepository,
   SignNotificationRepository,
@@ -256,7 +259,7 @@ export class SignPrivacyExecutionService {
     });
   }
 
-  private async deletePersonalSignData(ctx: OrgPrivacySubjectV1): Promise<Record<string, unknown>> {
+  private async deletePersonalSignData(request_id: string, ctx: OrgPrivacySubjectV1): Promise<Record<string, unknown>> {
     const owner = { tenant_id: ctx.tenant_id, user_id: ctx.user_id };
     const sessions = await this.sign.revokeSignSessions({ ...owner, reason: PRIVACY_DELETION_REASON });
     const convenience = await this.purgeConvenience(owner);
@@ -281,19 +284,26 @@ export class SignPrivacyExecutionService {
         await this.storageGate?.release(ctx.tenant_id, key).catch(() => undefined);
       }
     }
-    const legacy = await this.deleteLegacyRenders(ctx.tenant_id);
+    const legacy = await this.deleteLegacyRenders(request_id, ctx);
     // OD-13 (C-4) — `sessions` keeps null for a store that could not be read.
     return { ...sessions, ...convenience, recipient_bindings_deleted, drafts_deleted, draft_documents_deleted, stored_objects_deleted, stored_objects_not_deleted, ...legacy };
   }
 
   // Documents Amendment A4-1 / A4-3 — the Personal tenant's pre-A2 Sign renders that never became
   // an envelope are never-sent documents: their Sign-bucket PDFs (D-2) are deleted first, then their
-  // archive rows (sign."LegacyRenderRecord"), whose guard admits the DELETE only while this
-  // request is EXECUTING. Rows of renders that became an envelope follow that envelope's retention
-  // (the purge removes them with its metadata). Idempotent; counts only (OD-13: an object is
-  // counted only when the storage port deleted it).
-  private async deleteLegacyRenders(tenant_id: string): Promise<Record<string, number>> {
+  // archive rows (sign."LegacyRenderRecord"). Rows of renders that became an envelope follow that
+  // envelope's retention (the purge removes them with its metadata). Idempotent; counts only (OD-13:
+  // an object is counted only when the storage port deleted it).
+  // D-7(b) (PO ruling 2026-12-15) — the authorization is Sign's, from org-service's answer: before any of
+  // it, the request and its subject are re-read (privacy-requests find + subject) and the ONE rule
+  // (decideLegacyRenderErasure) must admit it — an EXECUTING Aramo Sign DELETION request whose subject tenant
+  // is this PERSONAL tenant. A refusal or an org-service failure throws (fail closed: nothing is deleted, the
+  // request stays EXECUTING, the worker retries). The repository then takes the tenant's account-deletion
+  // lock in the DELETE's own transaction, the only thing the archive's guard admits that DELETE on.
+  private async deleteLegacyRenders(request_id: string, ctx: OrgPrivacySubjectV1): Promise<Record<string, number>> {
     if (this.legacyRenders === undefined) return {};
+    const admission = await this.admitLegacyRenderErasure(request_id, ctx);
+    const tenant_id = admission.tenant_id;
     let legacy_render_objects_deleted = 0;
     let legacy_render_objects_not_deleted = 0;
     for (const key of await this.legacyRenders.unenvelopedObjectKeys(tenant_id)) {
@@ -308,8 +318,19 @@ export class SignPrivacyExecutionService {
     if (legacy_render_objects_not_deleted > 0) {
       throw Object.assign(new Error('legacy render objects not deleted'), { name: 'LegacyRenderStorageUnavailable' });
     }
-    const legacy_render_records_deleted = await this.legacyRenders.eraseUnenveloped(tenant_id);
+    const legacy_render_records_deleted = await this.legacyRenders.eraseUnenveloped(admission);
     return { legacy_render_records_deleted, legacy_render_objects_deleted };
+  }
+
+  /** D-7(b) — org-service's fresh answer, decided by the ONE rule; anything but an admission throws. */
+  private async admitLegacyRenderErasure(request_id: string, ctx: OrgPrivacySubjectV1): Promise<LegacyRenderErasureAdmission> {
+    const request = (await this.org.find({ request_id: rid(request_id), id: request_id })).request;
+    const subject = request === null || request.subject_user_id === null
+      ? null
+      : (await this.org.subject({ request_id: rid(request_id), user_id: request.subject_user_id, tenant_id: ctx.tenant_id })).subject;
+    const decision = decideLegacyRenderErasure({ tenant_id: ctx.tenant_id, request, subject });
+    if (!decision.admitted) throw legacyRenderErasureRefused(decision.reason);
+    return decision.admission;
   }
 
   /** Risk state closed (sending ends) and the tenant lifecycle CLOSED by org-service (sign-in ends). */
@@ -326,7 +347,7 @@ export class SignPrivacyExecutionService {
 
   // M-A8 §3.3 — no dependency: full retirement (H1: Sign's data first, then org-service's identity side).
   private async executePersonalRetirement(request_id: string, ctx: OrgPrivacySubjectV1, report: IdentityDependencyReport, alreadyRetired: boolean, now: Date): Promise<Record<string, unknown>> {
-    const data = await this.deletePersonalSignData(ctx);
+    const data = await this.deletePersonalSignData(request_id, ctx);
     await this.reportSignDataDeleted(request_id);
     const closed = await this.closePersonalAccount(request_id, ctx, now);
     const deactivated = await this.org.retireAccount({ request_id: rid(request_id), id: request_id, step: 'deactivate' });
@@ -366,7 +387,7 @@ export class SignPrivacyExecutionService {
   // M-A8 §3.4 — dependencies exist: Sign-specific data only; the Personal Sign tenant is
   // closed only when (a) is clear; every other access is preserved; no identity retirement.
   private async executePersonalRetain(request_id: string, ctx: OrgPrivacySubjectV1, report: IdentityDependencyReport, now: Date): Promise<Record<string, unknown>> {
-    const data = await this.deletePersonalSignData(ctx);
+    const data = await this.deletePersonalSignData(request_id, ctx);
     await this.reportSignDataDeleted(request_id);
     const closed = report.may_close_tenant ? await this.closePersonalAccount(request_id, ctx, now) : { risk_closed: await this.closeRiskOnly(ctx, now), tenant_closed: false };
     return {

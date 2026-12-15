@@ -521,6 +521,7 @@ export * from './lib/privacy/sign-privacy.repository.js';
 export * from './lib/privacy/sign-talent-erasure.repository.js';
 // Documents Amendment A4-1 — Sign's archive of the pre-A2 render records (privacy paths only).
 export * from './lib/privacy/sign-legacy-render-archive.repository.js';
+export * from './lib/privacy/sign-legacy-render-erasure.js';
 // Retention and Purge directive (ebd41d99) R-14/LD-8 — the purge lifecycle event.
 export {
   SIGN_ENVELOPE_PURGE_EVENT_TYPE,

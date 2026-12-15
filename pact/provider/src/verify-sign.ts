@@ -46,6 +46,9 @@ const ROOT = resolve(__dirname, '../../..');
 // Documents Amendment A4-1 (20261214190000_sign_a4_legacy_render_record: the append-only archive
 // sign."LegacyRenderRecord", its guard trigger and grants) is applied by this scan too. No returned
 // shape changes (no UI or API reads the archive, A4 D-3), so no interaction changes.
+// D-7(b) (PO ruling 2026-12-15: 20261215150000_sign_legacy_render_guard_lock replaces that archive's guard
+// function only, its account-deletion DELETE now admitted under a Sign advisory lock) is applied by this scan
+// too. No returned shape changes, so no interaction changes.
 function esignMigrations(): string[] {
   const dir = resolve(ROOT, 'libs/sign/prisma/migrations');
   return readdirSync(dir)
