@@ -12103,6 +12103,11 @@
     {
       "from": "ci/config/api-surface-manifest.json",
       "status": "unscoped",
+      "to": "apps/org-service/src/app/microsoft/microsoft-internal-connection.controller.ts"
+    },
+    {
+      "from": "ci/config/api-surface-manifest.json",
+      "status": "unscoped",
       "to": "apps/org-service/src/app/microsoft/microsoft-internal-token.controller.ts"
     },
     {
