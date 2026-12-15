@@ -47,6 +47,7 @@ import { TenantSubdomainService } from './tenant-subdomain/tenant-subdomain.serv
 import { RoleBundleValidator } from './tenant-user/role-bundle-validator.js';
 import { TenantEntitlementReader } from './tenant-entitlement-reader.service.js';
 import { ProductAvailabilityService } from './authorization/product-availability.service.js';
+import { OrgIdentityReadsService } from './org-directory/org-identity-reads.service.js';
 
 // IdentityCoreModule — the SHARED identity read surface (Auth-Hardening
 // IdentityModule-Split Directive v1.0, Option c).
@@ -141,6 +142,9 @@ import { ProductAvailabilityService } from './authorization/product-availability
     // gate and the resolver's esign namespace check (EntitlementModule imported).
     TenantEntitlementReader,
     ProductAvailabilityService,
+    // D-7(b) (LOCKED) R-3 — the owner's answers to the read contracts (org-service's /internal/org/*
+    // read controllers; a non-org spec's in-process binding until the S7 shared fake).
+    OrgIdentityReadsService,
     {
       provide: 'IdentityAuditServiceLogger',
       useFactory: () => createAramoLogger(IdentityAuditService.name),
@@ -172,6 +176,7 @@ import { ProductAvailabilityService } from './authorization/product-availability
     IdentityAuditService,
     TenantEntitlementReader,
     ProductAvailabilityService,
+    OrgIdentityReadsService,
     // Platform-Console Increment-2 PR-2 (G1) — exported so the platform-admin
     // PlatformController can inject it for the tenant lifecycle audit read
     // (GET /platform/tenants/:id/audit).

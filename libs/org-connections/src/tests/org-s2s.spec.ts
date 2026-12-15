@@ -137,11 +137,24 @@ describe('the route caller lists', () => {
       '/internal/org/microsoft/token': ['sign'],
       '/internal/org/microsoft/connection': ['sign'],
       '/internal/org/users/display-name': ['ats', 'sign'],
-      '/internal/org/tenants/status': ['documents'],
+      '/internal/org/tenants/status': ['documents', 'ats'],
       '/internal/org/audit-events': ['documents'],
       '/internal/org/tenants/branding': ['ats', 'sign', 'documents'],
       '/internal/ats/settings/audit-financials': ['org'],
       '/internal/org/authorization/effective': ['ats', 'auth', 'documents', 'platform', 'sign'],
+      // D-7(b) (LOCKED) R-3 — the read contracts.
+      '/internal/org/users/by-id': ['ats', 'sign'],
+      '/internal/org/users/batch': ['ats', 'sign'],
+      '/internal/org/users/by-email': ['sign'],
+      '/internal/org/tenants/by-id': ['ats', 'sign'],
+      '/internal/org/tenants/by-slug': ['ats'],
+      '/internal/org/memberships': ['ats', 'sign', 'documents'],
+      '/internal/org/tenants/users': ['ats', 'sign'],
+      '/internal/org/tenants/seats': ['sign'],
+      '/internal/org/visibility': ['ats'],
+      '/internal/org/teams': ['ats'],
+      '/internal/org/me': ['ats'],
+      '/internal/org/account-holders': ['platform'],
     });
     expect(orgS2sRouteCallers(ORG_MICROSOFT_CONNECTION_PATH)).toEqual(['sign']);
   });

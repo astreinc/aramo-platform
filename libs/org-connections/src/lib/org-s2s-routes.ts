@@ -1,5 +1,19 @@
 import { ATS_AUDIT_FINANCIALS_PATH } from './audit-financials-contract.js';
 import { ORG_EFFECTIVE_AUTHORIZATION_PATH } from './effective-authorization-contract.js';
+import {
+  ORG_ACCOUNT_HOLDERS_PATH,
+  ORG_ME_PATH,
+  ORG_MEMBERSHIP_PATH,
+  ORG_TEAMS_PATH,
+  ORG_TENANT_BY_ID_PATH,
+  ORG_TENANT_BY_SLUG_PATH,
+  ORG_TENANT_SEATS_PATH,
+  ORG_TENANT_USERS_PATH,
+  ORG_USER_BY_EMAIL_PATH,
+  ORG_USER_BY_ID_PATH,
+  ORG_USERS_BATCH_PATH,
+  ORG_VISIBILITY_PATH,
+} from './identity-directory-contract.js';
 import { ORG_MICROSOFT_CONNECTION_PATH, ORG_MICROSOFT_TOKEN_PATH } from './microsoft-contract.js';
 import { ORG_AUDIT_EVENTS_PATH, ORG_TENANT_STATUS_PATH, ORG_USER_DISPLAY_NAME_PATH } from './org-directory-contract.js';
 import type { OrgS2sCaller } from './org-s2s.js';
@@ -13,21 +27,41 @@ import { ORG_TENANT_BRANDING_PATH } from './tenant-branding-contract.js';
 //
 //   token, connection     sign-service SharePoint (OrgMicrosoftTokenClient, OrgMicrosoftConnectionClient)
 //   users/display-name    ats-service RTR / offer recruiter name, sign-service Personal workspace label
-//   tenants/status        documents-service tenant checks and the write freeze
+//   tenants/status        documents-service tenant checks and the write freeze; ats-service write freeze
+//                         (D-7(b) S2, as documents-service already does)
 //   audit-events          documents-service organization-visible template audit events
 //   tenants/branding      ats-service RTR, sign-service template fill-in, documents-service logo / previews
 //   ats settings read     org-service (the financials-audit precondition), verified by ats-service
 //   authorization         D-7(b) R-1: every service's JwtAuthGuard resolution (OrgEffectiveAuthorizationHttpClient)
 //                         — ats-service, auth-service (/session), documents-service, platform-admin, sign-service
+//   D-7(b) R-3 reads      users by id / batch: ats (draft-email recruiter, Talent-360 names), sign (senders,
+//                         recipients, report names); users by email: sign (signer SMS consent); tenants by id:
+//                         ats (draft emails, portal, coverage, erasure legal hold), sign (kind/status/profile);
+//                         tenants by slug: ats (Indeed webhook host); memberships: ats (task assignee), sign
+//                         (owner / admin checks, template authority), documents (Studio template authority);
+//                         tenant roster: ats (assignable pickers, roster validators), sign (in-app purchase);
+//                         seats: sign; visibility, teams, me: ats; account holders: platform (legal notice)
 export const ORG_S2S_ROUTE_CALLERS: Readonly<Record<string, readonly OrgS2sCaller[]>> = {
   [ORG_MICROSOFT_TOKEN_PATH]: ['sign'],
   [ORG_MICROSOFT_CONNECTION_PATH]: ['sign'],
   [ORG_USER_DISPLAY_NAME_PATH]: ['ats', 'sign'],
-  [ORG_TENANT_STATUS_PATH]: ['documents'],
+  [ORG_TENANT_STATUS_PATH]: ['documents', 'ats'],
   [ORG_AUDIT_EVENTS_PATH]: ['documents'],
   [ORG_TENANT_BRANDING_PATH]: ['ats', 'sign', 'documents'],
   [ATS_AUDIT_FINANCIALS_PATH]: ['org'],
   [ORG_EFFECTIVE_AUTHORIZATION_PATH]: ['ats', 'auth', 'documents', 'platform', 'sign'],
+  [ORG_USER_BY_ID_PATH]: ['ats', 'sign'],
+  [ORG_USERS_BATCH_PATH]: ['ats', 'sign'],
+  [ORG_USER_BY_EMAIL_PATH]: ['sign'],
+  [ORG_TENANT_BY_ID_PATH]: ['ats', 'sign'],
+  [ORG_TENANT_BY_SLUG_PATH]: ['ats'],
+  [ORG_MEMBERSHIP_PATH]: ['ats', 'sign', 'documents'],
+  [ORG_TENANT_USERS_PATH]: ['ats', 'sign'],
+  [ORG_TENANT_SEATS_PATH]: ['sign'],
+  [ORG_VISIBILITY_PATH]: ['ats'],
+  [ORG_TEAMS_PATH]: ['ats'],
+  [ORG_ME_PATH]: ['ats'],
+  [ORG_ACCOUNT_HOLDERS_PATH]: ['platform'],
 };
 
 /** The callers a route takes (an unlisted path takes none). */

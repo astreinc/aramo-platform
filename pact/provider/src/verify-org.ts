@@ -188,6 +188,35 @@ const PACT_ORG_S2S_PRODUCT_CALLERS = Object.keys(PACT_ORG_S2S_KEYS) as OrgS2sPro
 // | { status: 'unresolvable' } from the identity + entitlement migrations listed above (no new migration;
 // the Sign custom-roles migration is added to the list because the endpoint reads it).
 const AUTH_SERVICE_ORG_PACT = resolve(ROOT, 'pact/pacts/auth-service-aramo-org-service.json');
+// Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-3 / S2 — consumers ats-service,
+// sign-service, documents-service and platform-admin (pact/consumers/org-identity-reads) → the
+// identity read contracts (GET users/by-id, users/by-email, tenants/by-id, tenants/by-slug,
+// memberships, tenants/users, tenants/seats, visibility, teams, me, account-holders; POST
+// users/batch; ats-service's GET tenants/status for the write freeze). ats-service, sign-service and
+// documents-service interactions join their existing pact files; platform-admin's are a new file.
+// RETURNED SHAPES REGISTERED HERE (engineering law: a new route's returned shape is registered with
+// its provider verifier): OrgUserV1 { user_id, tenant_id, email, display_name, is_active,
+// deactivated_at } · OrgUsersBatchV1 { tenant_id, users[] } · OrgTenantV1 { tenant_id, kind, status,
+// is_active, name, display_name, legal_name, organization_name, slug, legal_hold, owner_user_id,
+// profile{ address_line1, address_line2, city, state_province, postal_code, country_code,
+// primary_contact_email } } · OrgMembershipV1 { membership_id, user_id, tenant_id, is_active,
+// invite_status, deactivated_at, role_keys[], scopes[] } · OrgTenantUsersPageV1 { tenant_id, items[],
+// next_cursor } · OrgTenantSeatsV1 { tenant_id, product, used } · OrgVisibilityV1 { tenant_id,
+// principal_id, report_user_ids[], team_ids[] } · OrgTeamsV1 { tenant_id, teams[{ team_id, name,
+// is_active, member_user_ids[] }] } · OrgMeV1 { tenant_id, principal_id, me, products } ·
+// OrgAccountHoldersPageV1 { items[{ user_id, tenant_id, email, tenant_kind }], next_after_user_id };
+// 404 NOT_FOUND details.reason user_not_found / tenant_not_found / membership_not_found. All from the
+// identity + entitlement migrations listed above (no new migration).
+const PLATFORM_ADMIN_ORG_PACT = resolve(ROOT, 'pact/pacts/platform-admin-aramo-org-service.json');
+const DIR_OWNER_ID = '00000000-0000-7000-8000-0d1e00000001';
+const DIR_REPORT_ID = '00000000-0000-7000-8000-0d1e00000002';
+const DIR_OWNER_MEMBERSHIP_ID = '00000000-0000-7000-8000-0d1e00000011';
+const DIR_REPORT_MEMBERSHIP_ID = '00000000-0000-7000-8000-0d1e00000012';
+const DIR_OWNER_ROLE_LINK_ID = '00000000-0000-7000-8000-0d1e00000021';
+const DIR_TEAM_ID = '00000000-0000-7000-8000-0d1e00000031';
+const DIR_TEAM_OWNER_MEMBER_ID = '00000000-0000-7000-8000-0d1e00000041';
+const DIR_TEAM_REPORT_MEMBER_ID = '00000000-0000-7000-8000-0d1e00000042';
+const DIR_EDGE_ID = '00000000-0000-7000-8000-0d1e00000051';
 const AUTHZ_HOLDER_ID = '00000000-0000-7000-8000-0a2e00000001';
 const AUTHZ_MOVED_ID = '00000000-0000-7000-8000-0a2e00000002';
 const AUTHZ_UNRECORDED_ID = '00000000-0000-7000-8000-0a2e00000003';
@@ -556,6 +585,40 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
       },
 
       // ===============================================================
+      // D-7(b) (LOCKED) R-3 / S2 — org-identity-reads (ats-service, sign-service, documents-service,
+      // platform-admin). One organization: an owner (tenant_owner) managing a report, both on one team.
+      // ===============================================================
+      'an organization directory with an owner, a report and a team exists': async () => {
+        await withClient(async (c) => {
+          await resetAllRows(c);
+          await seedAtsWebTenant(c);
+          await c.query(
+            `UPDATE identity."Tenant"
+                SET display_name = 'Astre', legal_name = 'Astre Consulting Services Inc.', slug = 'astre-pact',
+                    address_line1 = '1 Main St', address_line2 = NULL, city = 'Iselin', state_province = 'NJ',
+                    postal_code = '08830', country_code = 'US', primary_contact_email = 'ops@astre.example'
+              WHERE id = $1`,
+            [PACT_TENANT_ID],
+          );
+          await seedAtsWebUser(c, { id: DIR_OWNER_ID, email: 'ada.directory@astre.example', displayName: 'Ada Lovelace' });
+          await seedAtsWebUser(c, { id: DIR_REPORT_ID, email: 'grace.directory@astre.example', displayName: 'Grace Hopper' });
+          await seedAtsWebMembership(c, { id: DIR_OWNER_MEMBERSHIP_ID, userId: DIR_OWNER_ID });
+          await seedAtsWebMembership(c, { id: DIR_REPORT_MEMBERSHIP_ID, userId: DIR_REPORT_ID });
+          await c.query(
+            `INSERT INTO identity."Role" (id, key, is_active, updated_at) VALUES ($1, 'tenant_owner', true, NOW())
+             ON CONFLICT (key) DO UPDATE SET is_active = true`,
+            [TENANT_OWNER_ROLE_ID],
+          );
+          const role = await c.query<{ id: string }>(`SELECT id::text FROM identity."Role" WHERE key = 'tenant_owner'`);
+          await seedAtsWebMembershipRole(c, { id: DIR_OWNER_ROLE_LINK_ID, membershipId: DIR_OWNER_MEMBERSHIP_ID, roleId: role.rows[0]?.id ?? TENANT_OWNER_ROLE_ID });
+          await seedAtsWebIdentityTeam(c, { id: DIR_TEAM_ID, name: 'Alpha Pod', ownerUserId: DIR_OWNER_ID });
+          await seedAtsWebTeamMembership(c, { id: DIR_TEAM_OWNER_MEMBER_ID, teamId: DIR_TEAM_ID, userId: DIR_OWNER_ID });
+          await seedAtsWebTeamMembership(c, { id: DIR_TEAM_REPORT_MEMBER_ID, teamId: DIR_TEAM_ID, userId: DIR_REPORT_ID });
+          await seedAtsWebManagementEdge(c, { id: DIR_EDGE_ID, managerUserId: DIR_OWNER_ID, reportUserId: DIR_REPORT_ID });
+        });
+      },
+
+      // ===============================================================
       // PC-7b — settings surface (tenant profile/roles/audit/domain/sites).
       // @RequireCapability('core') + tenant:admin:* scopes.
       // ===============================================================
@@ -843,11 +906,11 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
     }
 
     it(
-      'verifies all interactions from the 5 aramo-org-service pacts (ats-web, sign-service: sign-org-token + sign-org-branding + sign-org-microsoft-connection + org-effective-authorization, ats-org-branding, documents-org-branding, auth-service: org-effective-authorization)',
+      'verifies all interactions from the 6 aramo-org-service pacts (ats-web, sign-service: sign-org-token + sign-org-branding + sign-org-microsoft-connection + org-effective-authorization + org-identity-reads, ats-service: ats-org-branding + org-identity-reads, documents-service: documents-org-branding + org-identity-reads, auth-service: org-effective-authorization, platform-admin: org-identity-reads)',
       async () => {
         const verifier = new Verifier({
           providerBaseUrl: `http://127.0.0.1:${port}`,
-          pactUrls: [ATS_WEB_ORG_PACT, SIGN_ORG_TOKEN_PACT, ATS_ORG_BRANDING_PACT, DOCUMENTS_ORG_BRANDING_PACT, AUTH_SERVICE_ORG_PACT],
+          pactUrls: [ATS_WEB_ORG_PACT, SIGN_ORG_TOKEN_PACT, ATS_ORG_BRANDING_PACT, DOCUMENTS_ORG_BRANDING_PACT, AUTH_SERVICE_ORG_PACT, PLATFORM_ADMIN_ORG_PACT],
           stateHandlers,
           requestFilter: requestFilter as never,
           logLevel: 'warn',

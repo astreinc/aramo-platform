@@ -13,6 +13,7 @@ import { SubscriptionModule } from '@aramo/subscription';
 
 import { OrgEffectiveAuthorizationModule } from './authorization/org-effective-authorization.module.js';
 import { OrgTenantBrandingModule } from './branding/org-tenant-branding.module.js';
+import { OrgIdentityReadsModule } from './directory/org-identity-reads.module.js';
 import { OrgMicrosoftModule } from './microsoft/microsoft.module.js';
 import { AtsAuditFinancialsGateClient } from './organization/ats-audit-financials-gate.client.js';
 import { PublicInvitationController } from './organization/public-invitation.controller.js';
@@ -54,6 +55,9 @@ import { SignSeatLimitAdapter } from './organization/sign-seat-limit.adapter.js'
     // Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-1 — the one authorization endpoint
     // every other service resolves through (POST /internal/org/authorization/effective).
     OrgEffectiveAuthorizationModule,
+    // D-7(b) (LOCKED) R-3 — the read contracts (users, tenants, memberships, rosters, Sign seats, ATS
+    // visibility, teams, /v1/me, the operator account-holder list), signed and tenant-scoped.
+    OrgIdentityReadsModule,
   ],
   controllers: [PublicInvitationController],
   providers: [

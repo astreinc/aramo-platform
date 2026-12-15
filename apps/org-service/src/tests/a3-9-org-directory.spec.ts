@@ -179,15 +179,17 @@ describe('the directory routes are signed with aramo-org-s2s-v2', () => {
   });
 
   it('Amendment A2-1 — each route takes only its listed callers (403 before the signature)', () => {
-    // display-name: ats + sign; status and audit-events: documents only.
+    // display-name: ats + sign; status: documents + ats; audit-events: documents only.
     expect(guard.canActivate(ctx(asRequest(buildOrgUserDisplayNameRequest({ baseUrl: base, user_id: USER, caller: 'sign', secret: SECRET, nowSec: now() }))))).toBe(true);
     expect(() => guard.canActivate(ctx(asRequest(buildOrgUserDisplayNameRequest({ baseUrl: base, user_id: USER, caller: 'documents', secret: SECRET, nowSec: now() }))))).toThrow(
       expect.objectContaining({ code: 'INSUFFICIENT_PERMISSIONS', statusCode: 403 }),
     );
+    // D-7(b) S2 (R-3) — ats-service's write freeze reads tenants/status too: documents + ats.
+    expect(guard.canActivate(ctx(asRequest(buildOrgTenantStatusRequest({ baseUrl: base, tenant_id: TENANT, caller: 'ats', secret: SECRET, nowSec: now() }))))).toBe(true);
+    expect(() => guard.canActivate(ctx(asRequest(buildOrgTenantStatusRequest({ baseUrl: base, tenant_id: TENANT, caller: 'sign', secret: SECRET, nowSec: now() }))))).toThrow(
+      expect.objectContaining({ statusCode: 403 }),
+    );
     for (const caller of ['ats', 'sign'] as const) {
-      expect(() => guard.canActivate(ctx(asRequest(buildOrgTenantStatusRequest({ baseUrl: base, tenant_id: TENANT, caller, secret: SECRET, nowSec: now() }))))).toThrow(
-        expect.objectContaining({ statusCode: 403 }),
-      );
       expect(() => guard.canActivate(ctx(asRequest(buildOrgAuditEventRequest({ baseUrl: base, event: EVENT, caller, secret: SECRET, nowSec: now() }))))).toThrow(
         expect.objectContaining({ statusCode: 403 }),
       );

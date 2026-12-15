@@ -344,3 +344,7 @@ export {
 // Phase 3 (LOCKED) M-1 — the tenant WRITE-freeze (Inc-3 PR-3.7), moved from apps/ats-service so
 // every service that serves tenant writes (ats-service, org-service) applies the same rule.
 export { TenantWriteFreezeInterceptor, type TenantLifecycleReader } from './lib/tenant-write-freeze/tenant-write-freeze.interceptor.js';
+// D-7(b) (LOCKED) R-3 — the owner's answers to the read contracts (org-service serves them) and, TEST SUPPORT
+// ONLY, the in-process ORG_IDENTITY_DIRECTORY binding for specs that boot a non-org AppModule.
+export { OrgIdentityReadsService, isRosterCursor } from './lib/org-directory/org-identity-reads.service.js';
+export { withInProcessOrgIdentityDirectory } from './lib/org-directory/in-process-directory.testing.js';
