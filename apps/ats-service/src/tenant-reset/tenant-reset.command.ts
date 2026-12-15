@@ -14,6 +14,8 @@ import {
   type ResetReport,
 } from '@aramo/tenant-reset';
 
+import { tenantResetCommitFromEnv, tenantResetEnvProblem } from './tenant-reset-env.js';
+
 // Track-0 (Tenant Reset & Archive, Directive v1.0 LOCKED) — the
 // `tenant-reset` admin CLI. NO HTTP surface. It permanently destroys
 // requisition-domain data for ONE explicitly-supplied tenant, after
@@ -25,15 +27,22 @@ import {
 //
 // DRY-RUN IS THE DEFAULT (§4). A real run needs THREE independent inputs
 // so no single mistake destroys data: the `--execute` flag, the tenant id
-// re-typed as a confirmation string, AND a recorded `--approved-by`. The
-// production DATABASE_URL is supplied at run time from the approved Mac —
-// never in source, this file, or any commit (§4).
+// re-typed as a confirmation string, AND a recorded `--approved-by`.
 //
-// Usage (after build):
-//   node dist/apps/ats-service/src/tenant-reset/tenant-reset.command.js \
+// PO ruling 2026-12-15 (D-7(b) LOCKED): it runs INSIDE the server, in the
+// running ats-service container, on that container's own environment
+// (DATABASE_URL = the aramo_ats_rw login; ORG_SERVICE_URL + ORG_S2S_KEY_ATS
+// for the organization read). Never from the Mac with a DATABASE_URL. A
+// missing variable refuses the run before any connection (tenant-reset-env.ts).
+// Runbook: doc/runbooks/RELEASE-box.md, "Tenant reset CLI".
+//
+// Usage (on the box; the image ships the compiled CLI at this path):
+//   docker compose -p aramo-singlebox -f docker-compose.prod.yml exec ats-service \
+//     node dist/apps/ats-service/src/tenant-reset/tenant-reset.command.js \
 //     <tenant_id> --approved-by "<human>" [--archive <path>]
-//   node dist/apps/ats-service/src/tenant-reset/tenant-reset.command.js \
-//     <tenant_id> --approved-by "<human>" --archive <path> \
+//   docker compose -p aramo-singlebox -f docker-compose.prod.yml exec ats-service \
+//     node dist/apps/ats-service/src/tenant-reset/tenant-reset.command.js \
+//     <tenant_id> --approved-by "<human>" --archive /tmp/<file> \
 //     --execute <tenant_id-as-confirmation> [--override]
 
 interface Args {
@@ -77,9 +86,8 @@ function parseArgs(argv: string[]): Args {
 }
 
 function resolveCommit(explicit: string | undefined): string {
-  if (explicit !== undefined && explicit.length > 0) return explicit;
-  const env = process.env['ARAMO_EXECUTION_COMMIT'];
-  if (env !== undefined && env.length > 0) return env;
+  const fromEnv = tenantResetCommitFromEnv(explicit, process.env);
+  if (fromEnv !== null) return fromEnv;
   try {
     return execSync('git rev-parse HEAD', { encoding: 'utf8' }).trim();
   } catch {
@@ -135,12 +143,13 @@ async function main(): Promise<void> {
     return;
   }
 
-  const databaseUrl = process.env['DATABASE_URL'];
-  if (databaseUrl === undefined || databaseUrl.length === 0) {
-    logger.error('DATABASE_URL is required (supplied at run time from the approved Mac — never from source, §4)');
+  const envProblem = tenantResetEnvProblem(process.env);
+  if (envProblem !== null) {
+    logger.error(envProblem);
     process.exitCode = 1;
     return;
   }
+  const databaseUrl = process.env['DATABASE_URL'] as string;
 
   const client = new Client({ connectionString: databaseUrl });
   await client.connect();
@@ -154,7 +163,7 @@ async function main(): Promise<void> {
   const store = new ResetBatchStore(prisma);
   // Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-3 + R-7 — the tenant is organization data: its
   // existence (the §3.1 assertion and the preserved tenant row) is org-service's tenant read (aramo-org-s2s-v2,
-  // caller ats; ORG_SERVICE_URL + ORG_S2S_KEY_ATS at run time). Unreachable ⇒ the run refuses before any work.
+  // caller ats; ORG_SERVICE_URL + ORG_S2S_KEY_ATS from the container). Unreachable ⇒ the run refuses before any work.
   const directory = new OrgIdentityDirectoryHttpClient({ caller: 'ats' });
   const org: TenantResetOrgDirectory = {
     tenantExists: async (tenantId) => (await directory.tenant({ tenant_id: tenantId }, 'tenant-reset')) !== null,

@@ -1035,6 +1035,31 @@ LAST, after every other D-7(b) step of the release.
 5. Stop condition (no restore path): the gate stays on. A failure in step 3 or 4 is a defect in the service that
    still reads `identity`: STOP and report it with the log line; do not reset the gate without a new PO ruling.
 
+## Tenant reset CLI — runs inside the server (Track-0 Tenant Reset & Archive; D-7(b) PO ruling 2026-12-15)
+
+The `tenant-reset` CLI permanently destroys one tenant's requisition-domain data after archiving it. A real
+run needs its own PO approval (Track-0 §8); this section only says WHERE and HOW it runs.
+
+It runs on the box, inside the running `ats-service` container, on that container's own environment:
+`DATABASE_URL` (the `aramo_ats_rw` login), `ORG_SERVICE_URL` and `ORG_S2S_KEY_ATS` (the organization read that
+proves the tenant exists, caller ats). Never from the Mac with a `DATABASE_URL`: the CLI refuses when any of the
+three is missing, naming the variable and never printing a value. The ats-service image ships the compiled CLI
+at `/app/dist/apps/ats-service/src/tenant-reset/tenant-reset.command.js` (working directory `/app`, user
+`node`); the reset batch records the image's `ARAMO_RELEASE_REVISION` as the execution commit unless `--commit`
+is given.
+
+```bash
+C="docker compose -p aramo-singlebox -f docker-compose.prod.yml"
+CLI="node dist/apps/ats-service/src/tenant-reset/tenant-reset.command.js"
+# 1. Dry run (the default) — zero mutations; review the report.
+$C exec ats-service $CLI <tenant_id> --approved-by "<human>"
+# 2. Execute — only with the PO approval for this tenant. The archive is written inside the container.
+$C exec ats-service $CLI <tenant_id> --approved-by "<human>" \
+  --archive /tmp/tenant-reset-<tenant_id>.json --execute <tenant_id>
+# 3. Copy the archive out of the container before anything restarts it (its filesystem does not survive a recreate).
+$C cp ats-service:/tmp/tenant-reset-<tenant_id>.json ./tenant-reset-<tenant_id>.json
+```
+
 ## ROLLBACK (if STEP 7 shows recreated services crash-looping and they won't recover)
 
 1. **Capture first:** `docker logs --tail 60 <container>` — record why it's failing.
