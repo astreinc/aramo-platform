@@ -120,7 +120,16 @@ jobs:
         run: npm test -- --ci
       - name: assembleDebug + assembleRelease (no signing credentials; release unsigned, R8 on)
         working-directory: mobile/sign/android
-        run: ./gradlew assembleDebug assembleRelease -Paramo.unsignedReleaseCheck=true --no-daemon --stacktrace
+        # Retries ONLY the Gradle Plugin Portal resolution failure of the foojay toolchain plugin that
+        # @react-native/gradle-plugin's settings pull in (intermittent on hosted runners); any other
+        # failure fails at once.
+        run: |
+          for attempt in 1 2 3; do
+            if ./gradlew assembleDebug assembleRelease -Paramo.unsignedReleaseCheck=true --no-daemon --stacktrace 2>&1 | tee "$RUNNER_TEMP/gradle.log"; [ "${PIPESTATUS[0]}" -eq 0 ]; then exit 0; fi
+            if ! grep -q "foojay-resolver-convention.*was not found" "$RUNNER_TEMP/gradle.log" || [ "$attempt" -eq 3 ]; then exit 1; fi
+            echo "::warning::Gradle Plugin Portal could not resolve the foojay plugin (attempt $attempt); retrying in $((attempt * 30)) s"
+            sleep $((attempt * 30))
+          done
       - name: release guards (M-A7 §4 R-5, R-6, R-13)
         working-directory: mobile/sign/android
         run: |
