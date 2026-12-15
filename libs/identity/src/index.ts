@@ -264,22 +264,7 @@ export {
 // PHONE-AT-SIGNUP-1 (LOCKED) — the signup phone rule (A1), its switch (A8), the AWS SMS countries
 // (B2) and the one-sender port (B1).
 // Aramo-Sign-Mobile-Amendment-M-A11 §2.1 — the native (Play Integrity Standard) check.
-export {
-  PersonalRiskService,
-  TENANT_RISK_STATES,
-  evaluatePersonalSend,
-  stepUpOutstanding,
-  type PhoneStepUpCodeStart,
-  type PhoneStepUpCodeCheck,
-  restrictionInForce,
-  sendLocation,
-  SEND_LOCATION_YOUNG_ACCOUNT_DAYS,
-  type SendLocation,
-  type TenantRiskStateValue,
-  type TenantRiskStateView,
-  type PersonalSendRefusal,
-  type PersonalSendVerdict,
-} from './lib/personal/personal-risk.service.js';
+// D-7(b) S4b — the Personal risk state (PersonalRiskService, the send gate) moved to @aramo/sign (R-5).
 export {
   PersonalSignupRepository,
   generatePersonalInviteCode,
@@ -291,11 +276,11 @@ export {
   type PersonalReviewItem,
 } from './lib/personal/personal-signup.repository.js';
 // D-7(b) (LOCKED) D-5 / S4b — the signup store's two non-org facts, as ports: sign-in links (auth-service;
-// org-service binds the signed facts route) and the Personal risk state (interim in-process binding until S4b).
+// org-service binds the signed facts route) and the Personal risk state (Sign's; the /internal/sign/personal-risk contract).
 export {
   PERSONAL_SIGNUP_SIGN_IN_LINKS,
   PERSONAL_SIGNUP_RISK_STATE,
-  IdentitySchemaPersonalSignupRiskState,
+  personalSignupRiskStateFrom,
   type PersonalSignupSignInLinks,
   type PersonalSignupRiskState,
   type PersonalSignupRiskSeed,

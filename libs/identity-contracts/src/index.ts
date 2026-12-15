@@ -20,6 +20,7 @@ export * from './lib/personal/geo-ip.port.js';
 export * from './lib/personal/native-integrity.port.js';
 export * from './lib/personal/personal-otp.js';
 export * from './lib/personal/personal-risk-rating.js';
+export * from './lib/personal/personal-risk.contract.js';
 export * from './lib/personal/personal-signup.constants.js';
 export * from './lib/personal/robot-check.port.js';
 export * from './lib/personal/signup-phone.js';

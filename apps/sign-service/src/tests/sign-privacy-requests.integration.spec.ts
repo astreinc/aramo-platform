@@ -110,7 +110,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('sign-service — 
     for (const c of caps) {
       await db.query(`INSERT INTO entitlement."TenantEntitlement" (tenant_id, capability, granted_source) VALUES ($1, $2::entitlement."Capability", 'PROVISIONING')`, [tenant, c]);
     }
-    if (kind === 'PERSONAL') await db.query(`INSERT INTO identity."TenantRiskState" (tenant_id, state) VALUES ($1, 'clear')`, [tenant]);
+    if (kind === 'PERSONAL') await db.query(`INSERT INTO sign."TenantRiskState" (tenant_id, state) VALUES ($1, 'clear')`, [tenant]);
     const owner = await member(tenant, kind === 'PERSONAL' ? 'tenant_owner' : 'sign_sender');
     return { tenant, ...owner };
   }
@@ -188,7 +188,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('sign-service — 
   const liveTokens = (user_id: string) => n(`SELECT count(*) AS n FROM auth_storage."RefreshToken" WHERE user_id=$1 AND revoked_at IS NULL`, [user_id]);
   const tenantStatus = async (id: string) => (await q<{ status: string }>(`SELECT status FROM identity."Tenant" WHERE id=$1`, [id]))[0]?.status;
   const userActive = async (id: string) => (await q<{ is_active: boolean }>(`SELECT is_active FROM identity."User" WHERE id=$1`, [id]))[0]?.is_active;
-  const riskState = async (id: string) => (await q<{ state: string }>(`SELECT state FROM identity."TenantRiskState" WHERE tenant_id=$1`, [id]))[0]?.state;
+  const riskState = async (id: string) => (await q<{ state: string }>(`SELECT state FROM sign."TenantRiskState" WHERE tenant_id=$1`, [id]))[0]?.state;
   const events = async (reference: string) =>
     q<{ event_type: string; from_status: string | null; to_status: string | null }>(
       `SELECT e.event_type, e.from_status, e.to_status FROM identity."PrivacyRequestEvent" e JOIN identity."PrivacyRequest" r ON r.id = e.request_id WHERE r.reference=$1 ORDER BY e.created_at, e.id`,

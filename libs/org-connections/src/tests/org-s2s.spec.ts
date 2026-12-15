@@ -139,7 +139,7 @@ describe('the route caller lists', () => {
       '/internal/org/users/display-name': ['ats', 'sign'],
       '/internal/org/tenants/status': ['documents', 'ats'],
       // D-7(b) R-4 — ats joins the audit route (its own allowlist of event types).
-      '/internal/org/audit-events': ['documents', 'ats', 'auth'],
+      '/internal/org/audit-events': ['documents', 'ats', 'auth', 'sign'],
       '/internal/org/tenants/branding': ['ats', 'sign', 'documents'],
       '/internal/ats/settings/audit-financials': ['org'],
       '/internal/org/authorization/effective': ['ats', 'auth', 'documents', 'platform', 'sign'],

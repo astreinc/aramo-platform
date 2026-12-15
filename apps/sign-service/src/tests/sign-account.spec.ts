@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { IdentityRepository, IdentityService, PersonalRiskService, TenantRepository } from '@aramo/identity';
+import type { IdentityRepository, IdentityService, TenantRepository } from '@aramo/identity';
+import type { PersonalRiskService } from '@aramo/sign';
 
 import { SignAccountService } from '../app/account/sign-account.service.js';
 

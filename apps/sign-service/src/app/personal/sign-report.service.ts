@@ -1,6 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { AramoError } from '@aramo/common';
-import { PersonalRiskService } from '@aramo/identity';
 import { ORG_IDENTITY_DIRECTORY, type OrgIdentityDirectory } from '@aramo/org-connections';
 import { isPersonalOrDisposableDomain } from '@aramo/identity-contracts';
 import {
@@ -12,6 +11,7 @@ import {
   isAbuseReportReason,
   type AbuseReportConfig,
   type AbuseReportReason,
+  PersonalRiskService,
 } from '@aramo/sign';
 
 // Aramo-Sign-Personal-Free-Launch-Directive-v1_1-LOCKED §6.4 (correction D) and

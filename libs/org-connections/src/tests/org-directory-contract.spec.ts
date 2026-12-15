@@ -91,8 +91,8 @@ describe('A3-9 — org directory contract', () => {
     expect(isOrgAuditEventResponseV1({ id: 1 })).toBe(false);
   });
 
-  it('D-7(b) R-4 — the per-caller allowlist (version 2): each caller only its own event types; a caller with no list nothing', () => {
-    expect(ORG_AUDIT_EVENT_ALLOWLIST_VERSION).toBe(2);
+  it('D-7(b) R-4 — the per-caller allowlist (version 3): each caller only its own event types; a caller with no list nothing', () => {
+    expect(ORG_AUDIT_EVENT_ALLOWLIST_VERSION).toBe(3);
     expect(orgAuditEventRequestProblem({ ...EVENT, event_type: 'identity.contact.restored' }, 'ats')).toBeNull();
     expect(orgAuditEventRequestProblem({ ...EVENT, event_type: 'identity.team.client_ownership.removed' }, 'ats')).toBeNull();
     expect(orgAuditEventRequestProblem(EVENT, 'ats')).toBe('event_type');
@@ -124,5 +124,15 @@ describe('A3-9 — org directory contract', () => {
     expect(orgAuditEventRequestProblem({ ...EVENT, event_type: 'identity.contact.deleted', tenant_id: null }, 'ats')).toBe('tenant_id');
     expect(orgAuditEventRequestProblem({ ...EVENT, event_type: 'identity.external_identity.linked', tenant_id: null }, 'documents')).toBe('event_type');
     expect(orgAuditEventRequestProblem({ ...session, tenant_id: 'not-a-uuid' }, 'auth')).toBe('tenant_id');
+  });
+
+  it('D-7(b) S4b (version 3) — sign records the Personal risk events, per tenant only; no other caller may', () => {
+    const risk = { ...EVENT, event_type: 'identity.personal.risk.restricted' };
+    expect(orgAuditEventRequestProblem(risk, 'sign')).toBeNull();
+    expect(orgAuditEventRequestProblem({ ...risk, event_type: 'identity.personal.risk.send_location_signal', actor_type: 'system', actor_id: null }, 'sign')).toBeNull();
+    expect(orgAuditEventRequestProblem({ ...risk, tenant_id: null }, 'sign')).toBe('tenant_id');
+    expect(orgAuditEventRequestProblem(risk, 'ats')).toBe('event_type');
+    expect(orgAuditEventRequestProblem({ ...EVENT, event_type: 'identity.personal.signup.provisioned' }, 'sign')).toBe('event_type');
+    expect(ORG_AUDIT_EVENT_TYPES_BY_CALLER_V1.sign).toHaveLength(8);
   });
 });

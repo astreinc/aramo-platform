@@ -65,6 +65,12 @@
 -- separate $sign_legacy_archive$ block below revokes it from aramo_platform_rw (which otherwise reaches
 -- every sign table) and every other role, and the postcondition proves it.
 --
+-- sign."TenantRiskState" (Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-5, S4b): the
+-- Personal risk state, moved from identity by migration 20261215120000_d7b_tenant_risk_state_to_sign.
+-- aramo_sign_rw ONLY, of the group roles: the separate $sign_risk_state$ block below revokes it from
+-- aramo_platform_rw (the operator console now acts through sign-service's /internal/sign/personal-risk/*
+-- routes) and every other role, and the postcondition proves it.
+--
 -- The migration owner keeps ownership of every object; no group role owns or can ALTER/DROP
 -- anything. Table privileges are SELECT, INSERT, UPDATE, DELETE (no TRUNCATE, REFERENCES or
 -- TRIGGER); sequences USAGE, SELECT, UPDATE. EXECUTE stays as each migration set it (PUBLIC by
@@ -175,6 +181,24 @@ BEGIN
   END IF;
 END
 $sign_legacy_archive$;
+
+-- D-7(b) (LOCKED) R-5 (S4b) — sign."TenantRiskState" is reached by aramo_sign_rw ONLY, of the group roles.
+-- platform-admin (operator console) and org-service (Personal signup) reach it through sign-service's
+-- signed aramo-sign-s2s-v1 routes. Same shape as $sign_legacy_archive$: revoke from every other group
+-- role and PUBLIC on each run (idempotent, converging), re-grant aramo_sign_rw its four table privileges.
+DO $sign_risk_state$
+DECLARE
+  r TEXT;
+BEGIN
+  IF to_regclass('sign."TenantRiskState"') IS NOT NULL THEN
+    REVOKE ALL ON TABLE sign."TenantRiskState" FROM PUBLIC;
+    FOREACH r IN ARRAY ARRAY['aramo_ats_rw', 'aramo_auth_rw', 'aramo_platform_rw', 'aramo_org_rw', 'aramo_documents_rw'] LOOP
+      EXECUTE format('REVOKE ALL ON TABLE sign."TenantRiskState" FROM %I', r);
+    END LOOP;
+    GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE sign."TenantRiskState" TO aramo_sign_rw;
+  END IF;
+END
+$sign_risk_state$;
 
 -- Org Phase 3 Amendment A2-3 (LOCKED, D-2 (a)) — sign-service no longer reads org_integration (it
 -- calls org-service's signed connection route). This block revokes every privilege the earlier
@@ -439,6 +463,23 @@ BEGIN
        OR NOT has_table_privilege('aramo_sign_rw', 'sign."LegacyRenderRecord"', 'DELETE') THEN
       RAISE EXCEPTION 'domain roles: aramo_sign_rw needs SELECT and DELETE on sign."LegacyRenderRecord" (its erasure and purge paths)';
     END IF;
+  END IF;
+  -- D-7(b) R-5 (S4b) — sign."TenantRiskState": aramo_sign_rw only (no other group role, no PUBLIC), and the
+  -- identity copy is gone (the move migration dropped it).
+  IF to_regclass('sign."TenantRiskState"') IS NOT NULL THEN
+    SELECT r INTO v_hit
+      FROM unnest(ARRAY['aramo_ats_rw', 'aramo_auth_rw', 'aramo_platform_rw', 'aramo_org_rw', 'aramo_documents_rw', 'public']) AS r
+     WHERE has_table_privilege(r, 'sign."TenantRiskState"', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+     LIMIT 1;
+    IF v_hit IS NOT NULL THEN
+      RAISE EXCEPTION 'domain roles: % reaches sign."TenantRiskState" (D-7(b) R-5: aramo_sign_rw only)', v_hit;
+    END IF;
+    IF NOT has_table_privilege('aramo_sign_rw', 'sign."TenantRiskState"', 'SELECT,INSERT,UPDATE,DELETE') THEN
+      RAISE EXCEPTION 'domain roles: aramo_sign_rw needs SELECT, INSERT, UPDATE and DELETE on sign."TenantRiskState"';
+    END IF;
+  END IF;
+  IF to_regclass('identity."TenantRiskState"') IS NOT NULL THEN
+    RAISE EXCEPTION 'domain roles: identity."TenantRiskState" still exists (D-7(b) R-5: run migration 20261215120000_d7b_tenant_risk_state_to_sign first)';
   END IF;
   IF (EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'sign') AND has_schema_privilege('aramo_documents_rw', 'sign', 'USAGE'))
      OR (EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'org_integration') AND has_schema_privilege('aramo_documents_rw', 'org_integration', 'USAGE')) THEN

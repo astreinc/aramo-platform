@@ -75,7 +75,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('sign-service — 
       await db.query(`INSERT INTO entitlement."TenantEntitlement" (tenant_id, capability, granted_source) VALUES ($1, $2::entitlement."Capability", 'PROVISIONING')`, [tenant, c]);
     }
     const riskState = opts.riskState === undefined ? (kind === 'PERSONAL' ? 'clear' : null) : opts.riskState;
-    if (riskState !== null) await db.query(`INSERT INTO identity."TenantRiskState" (tenant_id, state) VALUES ($1, $2)`, [tenant, riskState]);
+    if (riskState !== null) await db.query(`INSERT INTO sign."TenantRiskState" (tenant_id, state) VALUES ($1, $2)`, [tenant, riskState]);
     return { tenant, user: await member(tenant, 'tenant_owner') };
   }
 
@@ -83,7 +83,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('sign-service — 
   const status = async (o: { tenant: string; user: string }) => http().get('/v1/sign/account/status').set('Authorization', `Bearer ${await jwt(o.user, o.tenant)}`);
   const close = async (o: { tenant: string; user: string }, body: unknown) =>
     http().post('/v1/sign/account/close').set('Authorization', `Bearer ${await jwt(o.user, o.tenant)}`).send(body as object);
-  const riskOf = async (tenant: string) => (await db.query(`SELECT state, reason, decided_by FROM identity."TenantRiskState" WHERE tenant_id = $1`, [tenant])).rows[0];
+  const riskOf = async (tenant: string) => (await db.query(`SELECT state, reason, decided_by FROM sign."TenantRiskState" WHERE tenant_id = $1`, [tenant])).rows[0];
   const closedEvents = async (tenant: string) =>
     (await db.query(`SELECT actor_id, actor_type, event_payload FROM identity."IdentityAuditEvent" WHERE tenant_id = $1 AND event_type = 'identity.personal.risk.closed'`, [tenant])).rows;
 

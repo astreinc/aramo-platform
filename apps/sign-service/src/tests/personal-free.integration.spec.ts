@@ -8,11 +8,11 @@ import { ValidationPipe } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
 import type { AuthContextType } from '@aramo/auth';
-import { PersonalRiskService, withInProcessOrgIdentityCommands, withInProcessOrgIdentityDirectory, withInProcessOrgSignRetention } from '@aramo/identity';
+import { withInProcessOrgIdentityCommands, withInProcessOrgIdentityDirectory, withInProcessOrgSignRetention } from '@aramo/identity';
 import { GEO_IP_PORT, SMS_VERIFICATION_PORT } from '@aramo/identity-contracts';
 import { MAILER_PORT } from '@aramo/mailer';
 import { ORG_USER_DISPLAY_NAME_READER } from '@aramo/template-fill';
-import { AbuseReportService, DOCUMENT_STORAGE_PORT, hashSigningToken, type DocumentStoragePort, type PutOwnedSourceInput } from '@aramo/sign';
+import { AbuseReportService, DOCUMENT_STORAGE_PORT, PersonalRiskService, hashSigningToken, type DocumentStoragePort, type PutOwnedSourceInput } from '@aramo/sign';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
 import { Client } from 'pg';
 import request from 'supertest';
@@ -123,7 +123,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('sign-service — 
     over: Partial<{ state: string; step_up_required: boolean; phone_verified_at: Date | null; restricted_until: Date | null; created_days_ago: number }> = {},
   ): Promise<void> {
     await db.query(
-      `INSERT INTO identity."TenantRiskState" (tenant_id, state, step_up_required, phone_e164, phone_verified_at, restricted_until, created_at)
+      `INSERT INTO sign."TenantRiskState" (tenant_id, state, step_up_required, phone_e164, phone_verified_at, restricted_until, created_at)
        VALUES ($1, $2, $3, '+14155550100', $4, $5, now() - ($6 || ' days')::interval)
        ON CONFLICT (tenant_id) DO UPDATE SET state = EXCLUDED.state, step_up_required = EXCLUDED.step_up_required, phone_verified_at = EXCLUDED.phone_verified_at, restricted_until = EXCLUDED.restricted_until, created_at = EXCLUDED.created_at`,
       [tenant_id, over.state ?? 'clear', over.step_up_required ?? false, over.phone_verified_at ?? null, over.restricted_until ?? null, String(over.created_days_ago ?? 0)],
@@ -549,6 +549,6 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('sign-service — 
     const account = await billing.account(b.a, 'r');
     expect(account.allowance).toMatchObject({ subscribed: true, limit: 100, used: 4 });
     expect('daily' in account.allowance).toBe(false);
-    expect(await db.query(`SELECT count(*)::int AS n FROM identity."TenantRiskState" WHERE tenant_id = $1`, [b.id]).then((r) => r.rows[0].n)).toBe(0);
+    expect(await db.query(`SELECT count(*)::int AS n FROM sign."TenantRiskState" WHERE tenant_id = $1`, [b.id]).then((r) => r.rows[0].n)).toBe(0);
   });
 });

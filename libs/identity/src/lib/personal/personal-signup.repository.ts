@@ -14,10 +14,11 @@ import {
   PERSONAL_ABANDONED_STATUSES,
   PERSONAL_PROVISIONING_STALE_MS,
 } from '@aramo/identity-contracts';
+import type { TenantRiskStateValueV1 as TenantRiskStateValue } from '@aramo/identity-contracts';
 
 import { PrismaService } from '../prisma/prisma.service.js';
 
-import { writePersonalAudit, type TenantRiskStateValue } from './personal-risk.service.js';
+import { writePersonalAudit } from './personal-audit.js';
 import {
   PERSONAL_SIGNUP_RISK_STATE,
   PERSONAL_SIGNUP_SIGN_IN_LINKS,
@@ -91,6 +92,8 @@ export interface PersonalReviewItem {
   review_pending: boolean;
   // 'review' = an operator's review lifted the phone step while SMS was unavailable.
   step_up_cleared_by: string | null;
+  // Would clearing the review also lift the phone step (Sign decides: SMS unavailable, step outstanding)?
+  review_clears_phone_step: boolean;
   // The signup's GeoLite2 evidence (country null = UNKNOWN), when recorded.
   geo: GeoEvidence | null;
   risk_points: number | null;
@@ -148,7 +151,8 @@ export class PersonalSignupRepository {
     // need it throw (fail closed). Optional so the other services' copies of this store (the review queue,
     // the declared residence) still construct.
     @Optional() @Inject(PERSONAL_SIGNUP_SIGN_IN_LINKS) private readonly signInLinks?: PersonalSignupSignInLinks,
-    // D-7(b) S4b — the Personal risk state (interim binding: the identity-schema table, IdentityCoreModule).
+    // D-7(b) S4b — the Personal risk state (Sign's): bound to sign-service's /internal/sign/personal-risk/* contract
+    // by org-service (caller org) and platform-admin (caller platform). Unbound ⇒ the methods that need it throw.
     @Optional() @Inject(PERSONAL_SIGNUP_RISK_STATE) private readonly riskState?: PersonalSignupRiskState,
   ) {}
 
@@ -430,7 +434,7 @@ export class PersonalSignupRepository {
     client?: 'android' | 'ios';
     record_user_phone?: boolean;
   }): Promise<void> {
-    // D-7(b) — the tenant's risk state is not org data (TenantRiskState; Sign's after S4b): it is seeded
+    // D-7(b) — the tenant's risk state is not org data (TenantRiskState, Sign's since S4b): it is seeded
     // through the risk-state port BEFORE this store's transaction commits PROVISIONED. A failure here leaves
     // the signup PROVISIONING (the caller marks it FAILED; a retry re-seeds — the seed is idempotent), so a
     // tenant is never PROVISIONED without its risk state (fail closed). The resume preconditions are checked
@@ -554,16 +558,12 @@ export class PersonalSignupRepository {
   }
 
   // ── operator review queue (§6.5) ───────────────────────────────────────────
-  // D-7(b) S4b — the review queue's TenantRiskState read stays here until S4b moves the table and the
-  // operator console reads Sign's /internal/sign/personal-risk contract (R-5).
+  // D-7(b) S4b — the risk states come from Sign (PERSONAL_SIGNUP_RISK_STATE → /internal/sign/personal-risk/
+  // review-states); the tenant names and the signup evidence are this store's.
 
-  async reviewQueue(limit = 200): Promise<PersonalReviewItem[]> {
-    const states = await this.prisma.tenantRiskState.findMany({
-      where: { state: { in: ['review', 'restricted'] } },
-      orderBy: { updated_at: 'asc' },
-      take: limit,
-    });
-    if (states.length === 0) return [];
+  async reviewQueue(limit = 200, request_id = 'personal.review'): Promise<{ items: PersonalReviewItem[]; phone_verification_available: boolean }> {
+    const { items: states, phone_verification_available } = await this.risk().reviewStates(limit, request_id);
+    if (states.length === 0) return { items: [], phone_verification_available };
     const ids = states.map((s) => s.tenant_id);
     const [tenants, signups] = await Promise.all([
       this.prisma.tenant.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, status: true } }),
@@ -572,7 +572,8 @@ export class PersonalSignupRepository {
     ]);
     const tenantById = new Map(tenants.map((t) => [t.id, t]));
     const signupByTenant = new Map(signups.map((s) => [s.tenant_id!, s]));
-    return states.map((s) => {
+    const date = (v: string | null): Date | null => (v === null ? null : new Date(v));
+    const items = states.map((s) => {
       const t = tenantById.get(s.tenant_id);
       const r = signupByTenant.get(s.tenant_id);
       const signals = Array.isArray(r?.risk_signals)
@@ -585,22 +586,24 @@ export class PersonalSignupRepository {
         tenant_name: t?.name ?? null,
         tenant_status: t?.status ?? null,
         owner_email: r?.email ?? null,
-        state: s.state as TenantRiskStateValue,
+        state: s.state,
         reason: s.reason,
         step_up_required: s.step_up_required,
         review_pending: s.review_pending,
         step_up_cleared_by: s.step_up_cleared_by,
+        review_clears_phone_step: s.review_clears_phone_step,
         geo: geoEvidenceFromJson(r?.geo_evidence),
         risk_points: r?.risk_points ?? null,
         decision: r?.decision ?? null,
         signals,
-        phone_verified_at: s.phone_verified_at,
-        restricted_until: s.restricted_until,
+        phone_verified_at: date(s.phone_verified_at),
+        restricted_until: date(s.restricted_until),
         decided_by: s.decided_by,
-        created_at: s.created_at,
-        updated_at: s.updated_at,
+        created_at: new Date(s.created_at),
+        updated_at: new Date(s.updated_at),
       };
     });
+    return { items, phone_verification_available };
   }
 
   // ── signup-attempt cleanup (PO 2026-10-22; Lead ruling 2026-10-22) ───────

@@ -233,8 +233,10 @@ export const EVENT_TYPES = [
   'identity.domain.verification.delegation.used',
   'identity.domain.verification.delegation.revoked',
   // Sign Personal (Free) Launch v1.1 (LOCKED) §6.2–§6.5 / §10 — the Personal signup and
-  // risk-state lifecycle. Inserted IN THE SAME transaction as the state write
-  // (PersonalRiskService / PersonalSignupRepository). Tenant-scoped (subject_id = the
+  // risk-state lifecycle. Inserted IN THE SAME transaction as the signup write
+  // (PersonalSignupRepository); the risk events (identity.personal.risk.*) by Sign's
+  // PersonalRiskService through org-service's audit-events command (caller sign, D-7(b) S4b),
+  // before its risk-state transaction commits. Tenant-scoped (subject_id = the
   // tenant), except the pilot invite issue, which is GLOBAL (no tenant exists yet;
   // subject_id = the invite id; the payload never carries the code).
   'identity.personal.signup.provisioned',

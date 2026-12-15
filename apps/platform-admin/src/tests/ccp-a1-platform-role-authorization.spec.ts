@@ -24,7 +24,6 @@ import {
   DomainClaimService,
   IdentityAuditRepository,
   IdentityRepository,
-  PersonalRiskService,
   PersonalSignupRepository,
   TenantRepository,
   TenantService,
@@ -39,6 +38,7 @@ import { PlatformController } from '../app/platform/platform.controller.js';
 import { PlatformInvitationService } from '../app/platform/platform-invitation.service.js';
 import { PlatformPersonalController } from '../app/platform/platform-personal.controller.js';
 import { PlatformSignController } from '../app/platform/platform-sign.controller.js';
+import { SIGN_PERSONAL_RISK } from '../app/platform/sign-personal-risk.module.js';
 
 import { generateTestKeyPair } from './test-keys.js';
 
@@ -135,8 +135,8 @@ describe('CCP A1 §4.2.1 — per-role platform-admin authorization (real JwtAuth
     tenantRepo: { findSlugById: vi.fn(async () => 'acme') },
     entitlements: { getCapabilities: vi.fn(async () => new Set(['core', 'sign'])) },
     lifecycle: { account: vi.fn(async () => ({ subscription: null, allowance: null, storage: null, billing_available: false })), recentBillingEvents: vi.fn(async () => []) },
-    risk: { reviewClearsStepUp: vi.fn(() => false), phoneVerificationAvailable: vi.fn(() => false) },
-    signups: { reviewQueue: vi.fn(async () => []) },
+    risk: { state: vi.fn(async () => null) },
+    signups: { reviewQueue: vi.fn(async () => ({ items: [], phone_verification_available: false })) },
     reports: { listQueue: vi.fn(async () => []) },
     // D-7(b) — the operator writes are org-service commands (signed as `platform`).
     org: {
@@ -194,7 +194,7 @@ describe('CCP A1 §4.2.1 — per-role platform-admin authorization (real JwtAuth
         { provide: TenantRepository, useValue: svc.tenantRepo },
         { provide: EntitlementRepository, useValue: svc.entitlements },
         { provide: SubscriptionLifecycleService, useValue: svc.lifecycle },
-        { provide: PersonalRiskService, useValue: svc.risk },
+        { provide: SIGN_PERSONAL_RISK, useValue: svc.risk },
         { provide: PersonalSignupRepository, useValue: svc.signups },
         { provide: AbuseReportService, useValue: svc.reports },
         { provide: ORG_PLATFORM_COMMANDS, useValue: svc.org },

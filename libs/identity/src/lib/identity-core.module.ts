@@ -30,12 +30,10 @@ import { IdentityProviderPolicyService } from './identity-provider-policy.servic
 import { IdentityLinkService } from './account-link/identity-link.service.js';
 import { OrganizationRegionService } from './organization-region.service.js';
 import { DomainClaimService } from './domain-claim/domain-claim.service.js';
-import { PersonalRiskService } from './personal/personal-risk.service.js';
 import { PrivacyRequestService } from './privacy/privacy-request.service.js';
 import { PrivacySubjectService } from './privacy/privacy-subject.service.js';
 import { IdentityDependencyInspector } from './privacy/identity-dependency-inspector.service.js';
 import { PersonalSignupRepository } from './personal/personal-signup.repository.js';
-import { IdentitySchemaPersonalSignupRiskState, PERSONAL_SIGNUP_RISK_STATE } from './personal/personal-signup.ports.js';
 // Apple Go-Live R-9 — the production binding routes android → Play Integrity, ios → App Attest.
 import { nativeIntegrityChecksFromEnv } from './personal/app-attest.js';
 import { RoleService } from './role.service.js';
@@ -99,14 +97,13 @@ import { OrgPlatformIdentityCommandsService } from './org-commands/org-platform-
     OrganizationRegionService,
     // Domain-Enforcement P3 (LOCKED) — one organization per email domain (the claim).
     DomainClaimService,
-    // Sign Personal (Free) Launch v1.1 (LOCKED) — risk state + signup store, and the
+    // Sign Personal (Free) Launch v1.1 (LOCKED) — the signup store, and the
     // three eligibility ports (offline GeoLite2, SMS delivery, robot check). The
     // adapters are chosen from env at bootstrap and open nothing until first use.
-    PersonalRiskService,
+    // (D-7(b) S4b: the risk state, PersonalRiskService, is Sign's — @aramo/sign.)
     PersonalSignupRepository,
-    // D-7(b) S4b — INTERIM binding of the signup store's risk-state port (TenantRiskState still in `identity`;
-    // S4b moves it to `sign` and binds the Sign contract). The sign-in link port is bound by org-service only.
-    { provide: PERSONAL_SIGNUP_RISK_STATE, useClass: IdentitySchemaPersonalSignupRiskState },
+    // D-7(b) S4b — the signup store's risk-state port (PERSONAL_SIGNUP_RISK_STATE) and sign-in link port are
+    // bound by the hosting service to the Sign / auth contracts (org-service; platform-admin the risk state).
     // Aramo-Sign-Mobile-Amendment-M-A7 §3 — the platform privacy-request capability.
     PrivacyRequestService,
     PrivacySubjectService,
@@ -171,7 +168,6 @@ import { OrgPlatformIdentityCommandsService } from './org-commands/org-platform-
   ],
   exports: [
     SignupRequestRepository,
-    PersonalRiskService,
     PrivacyRequestService,
     PrivacySubjectService,
     SignCustomRoleService,

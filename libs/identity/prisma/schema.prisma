@@ -806,41 +806,8 @@ model PersonalSignupRequest {
   @@schema("identity")
 }
 
-// Directive v1.1 §6.3 / §6.4 / §6.5 — a Personal tenant's risk state. Phone
-// assurance (phone_verified_at) is its own column: an operator clearing review
-// NEVER sets it. step_up_required = the signup (or a young-account send check)
-// asked for phone assurance. restricted_until NULL with state 'restricted' = an
-// operator-confirmed restriction; a future time = a temporary automatic pause.
-model TenantRiskState {
-  tenant_id         String    @id @db.Uuid
-  // CHECK: clear | review | restricted | closed
-  state             String
-  step_up_required  Boolean   @default(false)
-  // A review still owed while a temporary restriction is in force.
-  review_pending    Boolean   @default(false)
-  phone_e164        String?
-  phone_verified_at DateTime? @db.Timestamptz(6)
-  restricted_until  DateTime? @db.Timestamptz(6)
-  reason            String?
-  decided_by         String?   @db.Uuid
-  // CHECK: NULL | 'review' — review lifted the phone step while SMS was
-  // unavailable; never phone assurance (phone_verified_at stays NULL).
-  step_up_cleared_by String?
-  created_at         DateTime  @default(now()) @db.Timestamptz(6)
-  updated_at         DateTime  @default(now()) @db.Timestamptz(6)
-  // SIGN-FREE-PARITY-1 S2 — the sender's own step-up phone code (SHA-256 only;
-  // personal-otp.ts limits). window_start / sends = the 24-hour send count.
-  step_up_code_hash         String?
-  step_up_code_phone_e164   String?
-  step_up_code_expires_at   DateTime? @db.Timestamptz(6)
-  step_up_code_attempts     Int       @default(0)
-  step_up_code_last_sent_at DateTime? @db.Timestamptz(6)
-  step_up_code_window_start DateTime? @db.Timestamptz(6)
-  step_up_code_sends        Int       @default(0)
-
-  @@index([state])
-  @@schema("identity")
-}
+// D-7(b) (LOCKED) R-5 (S4b) — TenantRiskState (a Personal tenant's risk state) moved to Sign:
+// libs/sign/prisma/schema.prisma, sign."TenantRiskState" (migration 20261215120000_d7b_tenant_risk_state_to_sign).
 
 // Directive v1.1 §10 — `invite` mode: an operator-issued one-time code bound to
 // one email, expiring after 7 days. Only the SHA-256 of the code is stored.

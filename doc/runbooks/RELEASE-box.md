@@ -894,6 +894,51 @@ approved legal texts (`/app/doc/legal`) are now in the org-service image. Separa
    previous compose file (the env and the `/geoip` volume back on platform-admin). Restore nginx LAST so
    no request reaches a platform-admin without the signup routes. Nothing in the database changes.
 
+## ONE-TIME: D-7(b) S4b — the Personal risk state moves to Sign (same directive, R-5)
+
+The Personal risk state (`TenantRiskState`: review hold, restriction, closure, phone step) is Sign's. Migration
+`20261215120000_d7b_tenant_risk_state_to_sign` (libs/sign) moves it from `identity."TenantRiskState"` to
+`sign."TenantRiskState"` in ONE transaction: copy every row (ids and timestamps preserved), verify row count
+and an md5 checksum over every column, refuse (roll back, nothing moved) on any difference, then drop the
+identity table. Only sign-service touches it afterwards: platform-admin's Personal risk console and
+org-service's Personal signup reach it through sign-service's private routes `/internal/sign/personal-risk/*`
+(scheme `aramo-sign-s2s-v1`, per-caller keys). The role script revokes it from every group role except
+`aramo_sign_rw`. The risk audit events are recorded through org-service's audit-events command (caller
+`sign`). Separate PO authorization. (The sign-in link tables' move to `auth_storage` is NOT in this
+section; it ships with its own section.)
+
+1. Keys, before STEP 2 (never print values): add two NEW keys to `.env`, each generated separately with
+   `openssl rand -base64 32` (never one value for two keys, never a value used by another key):
+   `SIGN_S2S_KEY_ORG` (org-service → sign-service) and `SIGN_S2S_KEY_PLATFORM` (platform-admin →
+   sign-service). Compose passes each to its caller AND to sign-service. Check by key name only:
+   `grep -c '^SIGN_S2S_KEY_ORG=.\|^SIGN_S2S_KEY_PLATFORM=.' .env` → 2. sign-service, org-service and
+   platform-admin refuse to start without their keys. `SIGN_SERVICE_URL` defaults to
+   `http://sign-service:3003` for org-service and platform-admin; set it only if the box differs.
+2. Backup (in addition to the STEP 2 full backup): before migrating, dump the one table as the owner, to
+   `/opt/aramo-backups/` (encrypted like the full backup; never print its content):
+   `pg_dump --table='identity."TenantRiskState"' --data-only` and `--schema-only` (two files). Record the row
+   count by number only: `SELECT count(*) FROM identity."TenantRiskState"`.
+3. Order (one window; the previous sign-service, org-service and platform-admin images read
+   `identity."TenantRiskState"`, which the migration drops):
+   a. stop nothing yet; run `bash deploy/migrate-prod.sh` (it applies the move, then re-runs the role
+      script, whose postcondition refuses if `identity."TenantRiskState"` still exists or any role other
+      than `aramo_sign_rw` reaches `sign."TenantRiskState"`). A refusal (`copy verification failed` or
+      `already holds rows`) rolls the move back: STOP, nothing changed, report.
+   b. immediately recreate `sign-service` FIRST (it reads the new table and serves the routes), then
+      `org-service`, then `platform-admin`. Between a. and b. a Personal send, a Personal signup and the
+      console's Personal queue fail (the old images find no table); nothing is half-written.
+4. Verify: `SELECT count(*) FROM sign."TenantRiskState"` equals the count recorded in 2 (number only); the
+   console's Personal review queue loads; a Personal send by a clear account succeeds; sign-service logs
+   no refused `aramo-sign-s2s-v1` request; org-service and platform-admin log no `SIGN_SERVICE_UNAVAILABLE`
+   / `Personal risk ... failed` line; org-service logs no refused audit-events request from caller `sign`.
+5. Rollback (the move is one-way in SQL; restore from the dumps in 2): stop sign-service, org-service and
+   platform-admin; as the owner restore the schema-only dump then the data-only dump of
+   `identity."TenantRiskState"`; carry any change made since the window back with
+   `INSERT INTO identity."TenantRiskState" SELECT * FROM sign."TenantRiskState" ON CONFLICT (tenant_id) DO
+   UPDATE SET ...` (every column); `DROP TABLE sign."TenantRiskState"`; delete the migration's row from
+   `public._local_migrations`; restore the previous images of the three services and the previous role script, then
+   re-run it. The two new keys can stay in `.env`.
+
 ## ROLLBACK (if STEP 7 shows recreated services crash-looping and they won't recover)
 
 1. **Capture first:** `docker logs --tail 60 <container>` — record why it's failing.

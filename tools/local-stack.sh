@@ -91,6 +91,10 @@ load_env() {
   # without its own. LOCAL-ONLY defaults unless .env sets them — never production values.
   export AUTH_S2S_KEY_ORG="${AUTH_S2S_KEY_ORG:-local-dev-auth-s2s-key-org}"
   export AUTH_S2S_KEY_SIGN="${AUTH_S2S_KEY_SIGN:-local-dev-auth-s2s-key-sign}"
+  # D-7(b) R-5 (S4b) — sign-service's personal-risk contracts (aramo-sign-s2s-v1): sign-service holds both
+  # keys, org-service SIGN_S2S_KEY_ORG, platform-admin SIGN_S2S_KEY_PLATFORM. LOCAL-ONLY defaults.
+  export SIGN_S2S_KEY_ORG="${SIGN_S2S_KEY_ORG:-local-dev-sign-s2s-key-org}"
+  export SIGN_S2S_KEY_PLATFORM="${SIGN_S2S_KEY_PLATFORM:-local-dev-sign-s2s-key-platform}"
   export AUTH_SERVICE_URL="${AUTH_SERVICE_URL:-http://localhost:3001}"
 }
 

@@ -1,6 +1,5 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { AramoError } from '@aramo/common';
-import { v7 as uuidv7 } from 'uuid';
 import {
   PERSONAL_ALLOWED_COUNTRIES,
   type GeoEvidence,
@@ -12,12 +11,53 @@ import {
   mayResendPersonalOtp,
   SMS_VERIFICATION_PORT,
   smsVerificationAdapterFromEnv,
+  TENANT_RISK_STATE_VALUES,
+  type SignPersonalRiskStateV1,
   type SmsVerificationPort,
 } from '@aramo/identity-contracts';
 
 import { PrismaService } from '../prisma/prisma.service.js';
-import type { EventType } from '../audit/identity-audit.repository.js';
 import type { PrismaClient } from '../../../prisma/generated/client/client.js';
+
+// Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED §2 / R-5 (S4b) — MOVED from libs/identity:
+// TenantRiskState is Sign's (sign."TenantRiskState"), and this service is the one place that reads and
+// writes it. sign-service runs it in-process; org-service (Personal signup) and platform-admin (the operator
+// console) reach it only through sign-service's /internal/sign/personal-risk/* routes.
+//
+// The audit events (identity.personal.risk.*) stay in the organization audit ledger, which is org-service's
+// (IdentityAuditEvent). They are recorded through PERSONAL_RISK_AUDIT — bound by sign-service to org-service's
+// audit-events command (R-4, caller sign) — INSIDE the risk-state transaction, before it commits: a change
+// whose audit event cannot be recorded is rolled back (typed divergence S4B-DV-2: one transaction across
+// two owners is no longer possible, so "no change without its event" is kept by audit-before-commit).
+
+/** The organization audit event a risk change records (org-service's ledger, R-4 audit-events). */
+export interface PersonalRiskAuditEvent {
+  event_type: PersonalRiskEventType;
+  tenant_id: string;
+  subject_id: string;
+  actor_id: string | null;
+  payload: Record<string, unknown>;
+}
+
+export const PERSONAL_RISK_EVENT_TYPES = [
+  'identity.personal.risk.review_flagged',
+  'identity.personal.risk.step_up_required',
+  'identity.personal.risk.phone_verified',
+  'identity.personal.risk.restricted',
+  'identity.personal.risk.review_cleared',
+  'identity.personal.risk.reinstated',
+  'identity.personal.risk.closed',
+  'identity.personal.risk.send_location_signal',
+] as const;
+export type PersonalRiskEventType = (typeof PERSONAL_RISK_EVENT_TYPES)[number];
+
+/** The DI token sign-service binds to org-service's audit-events command (caller sign). */
+export const PERSONAL_RISK_AUDIT = 'PERSONAL_RISK_AUDIT';
+
+export interface PersonalRiskAudit {
+  /** Records the event; throws when it cannot (the caller's change is then rolled back). */
+  record(event: PersonalRiskAuditEvent): Promise<void>;
+}
 
 // Aramo-Sign-Personal-Free-Launch-Directive-v1_1 (LOCKED) §6.3–§6.6 — the Personal
 // tenant's risk state and the send-time gate.
@@ -32,10 +72,9 @@ import type { PrismaClient } from '../../../prisma/generated/client/client.js';
 //                    lifted the phone step (PO 2026-10-21 "Review replaces phone").
 //                    phone_verified_at stays NULL: review is never phone assurance.
 //
-// Every write inserts its IdentityAuditEvent IN THE SAME transaction (the
-// DomainClaimService pattern), never through the best-effort audit service.
+// Every write records its organization audit event before its transaction commits (see above).
 
-export const TENANT_RISK_STATES = ['clear', 'review', 'restricted', 'closed'] as const;
+export const TENANT_RISK_STATES = TENANT_RISK_STATE_VALUES;
 export type TenantRiskStateValue = (typeof TENANT_RISK_STATES)[number];
 
 export interface TenantRiskStateView {
@@ -122,7 +161,7 @@ export function evaluatePersonalSend(
   return { ok: true, location };
 }
 
-export type RiskTx = Pick<PrismaClient, 'tenantRiskState' | 'identityAuditEvent'>;
+export type RiskTx = Pick<PrismaClient, 'tenantRiskState'>;
 
 // SIGN-FREE-PARITY-1 S2 — the sender's own step-up code (Personal phone code rules).
 export type PhoneStepUpCodeStart =
@@ -144,23 +183,6 @@ function stepUpCodeSubject(tenant_id: string, phone_e164: string): string {
   return `step-up:${tenant_id}:${phone_e164}`;
 }
 
-export async function writePersonalAudit(
-  tx: Pick<PrismaClient, 'identityAuditEvent'>,
-  e: { event_type: EventType; tenant_id: string | null; subject_id: string; actor_id: string | null; payload: Record<string, unknown> },
-): Promise<void> {
-  await tx.identityAuditEvent.create({
-    data: {
-      id: uuidv7(),
-      tenant_id: e.tenant_id,
-      actor_id: e.actor_id,
-      actor_type: e.actor_id === null ? 'system' : 'user',
-      event_type: e.event_type,
-      subject_id: e.subject_id,
-      event_payload: e.payload as never,
-    },
-  });
-}
-
 function toView(r: {
   tenant_id: string;
   state: string;
@@ -175,7 +197,7 @@ function toView(r: {
   created_at: Date;
   updated_at: Date;
 }): TenantRiskStateView {
-  // Fields are picked, never spread: the step-up code columns (hash, attempts) never leave identity.
+  // Fields are picked, never spread: the step-up code columns (hash, attempts) never leave Sign.
   return {
     tenant_id: r.tenant_id,
     state: r.state as TenantRiskStateValue,
@@ -212,6 +234,7 @@ export class PersonalRiskService {
 
   constructor(
     private readonly prisma: PrismaService,
+    @Inject(PERSONAL_RISK_AUDIT) private readonly audit: PersonalRiskAudit,
     @Optional() @Inject(SMS_VERIFICATION_PORT) sms?: SmsVerificationPort,
   ) {
     this.sms = sms ?? smsVerificationAdapterFromEnv();
@@ -258,19 +281,17 @@ export class PersonalRiskService {
     if (!verdict.ok && verdict.flag_review !== undefined) {
       await this.flagForReview(tenant_id, verdict.flag_review, input.now, { geo, location: verdict.location });
     }
-    await this.prisma.$transaction(async (tx) => {
-      await writePersonalAudit(tx, {
-        event_type: 'identity.personal.risk.send_location_signal',
-        tenant_id,
-        subject_id: tenant_id,
-        actor_id: null,
-        payload: {
-          location: verdict.location,
-          outcome: verdict.ok ? 'allowed' : verdict.flag_review !== undefined ? 'flagged_for_review' : 'refused',
-          ...(verdict.ok ? {} : { refusal: verdict.reason }),
-          geo,
-        },
-      });
+    await this.audit.record({
+      event_type: 'identity.personal.risk.send_location_signal',
+      tenant_id,
+      subject_id: tenant_id,
+      actor_id: null,
+      payload: {
+        location: verdict.location,
+        outcome: verdict.ok ? 'allowed' : verdict.flag_review !== undefined ? 'flagged_for_review' : 'refused',
+        ...(verdict.ok ? {} : { refusal: verdict.reason }),
+        geo,
+      },
     });
     return verdict;
   }
@@ -297,7 +318,7 @@ export class PersonalRiskService {
         cur === null
           ? await tx.tenantRiskState.create({ data: { tenant_id, ...data, created_at: now } })
           : await tx.tenantRiskState.update({ where: { tenant_id }, data });
-      await writePersonalAudit(tx, {
+      await this.audit.record({
         event_type: 'identity.personal.risk.restricted',
         tenant_id,
         subject_id: tenant_id,
@@ -336,7 +357,7 @@ export class PersonalRiskService {
           ...(liftStep ? { step_up_required: false, step_up_cleared_by: 'review' } : {}),
         },
       });
-      await writePersonalAudit(tx, {
+      await this.audit.record({
         event_type: 'identity.personal.risk.review_cleared',
         tenant_id,
         subject_id: tenant_id,
@@ -393,7 +414,7 @@ export class PersonalRiskService {
       if (cur === null) throw notPersonal(tenant_id);
       if (cur.step_up_required) return toView(cur);
       const row = await tx.tenantRiskState.update({ where: { tenant_id }, data: { step_up_required: true, step_up_cleared_by: null, reason, updated_at: now } });
-      await writePersonalAudit(tx, {
+      await this.audit.record({
         event_type: 'identity.personal.risk.step_up_required',
         tenant_id,
         subject_id: tenant_id,
@@ -414,7 +435,7 @@ export class PersonalRiskService {
    * event with sms_available false and waived 'no_sms'); the risk state is unchanged.
    */
   async recordStepUpWaived(tenant_id: string, reason: string, now: Date = new Date(), evidence: Record<string, unknown> = {}): Promise<void> {
-    await writePersonalAudit(this.prisma, {
+    await this.audit.record({
       event_type: 'identity.personal.risk.step_up_required',
       tenant_id,
       subject_id: tenant_id,
@@ -457,7 +478,7 @@ export class PersonalRiskService {
         cur.state === 'restricted'
           ? await tx.tenantRiskState.update({ where: { tenant_id }, data: { review_pending: true, reason, updated_at: now } })
           : await tx.tenantRiskState.update({ where: { tenant_id }, data: { state: 'review', reason, decided_by: null, updated_at: now } });
-      await writePersonalAudit(tx, {
+      await this.audit.record({
         event_type: 'identity.personal.risk.review_flagged',
         tenant_id,
         subject_id: tenant_id,
@@ -477,7 +498,7 @@ export class PersonalRiskService {
       const cur = await tx.tenantRiskState.findUnique({ where: { tenant_id } });
       if (cur === null) throw notPersonal(tenant_id);
       const row = await tx.tenantRiskState.update({ where: { tenant_id }, data: { phone_e164, phone_verified_at: now, updated_at: now } });
-      await writePersonalAudit(tx, {
+      await this.audit.record({
         event_type: 'identity.personal.risk.phone_verified',
         tenant_id,
         subject_id: tenant_id,
@@ -562,7 +583,7 @@ export class PersonalRiskService {
           step_up_code_attempts: 0,
         },
       });
-      await writePersonalAudit(tx, {
+      await this.audit.record({
         event_type: 'identity.personal.risk.phone_verified',
         tenant_id,
         subject_id: tenant_id,
@@ -573,11 +594,91 @@ export class PersonalRiskService {
     });
   }
 
+  // ── D-7(b) S4b — the reads and the seed other services reach through /internal/sign/personal-risk/* ──
+
+  /** The operator review queue's states: held for review or restricted, oldest change first. */
+  async reviewStates(limit: number): Promise<TenantRiskStateView[]> {
+    const rows = await this.prisma.tenantRiskState.findMany({
+      where: { state: { in: ['review', 'restricted'] } },
+      orderBy: { updated_at: 'asc' },
+      take: limit,
+    });
+    return rows.map(toView);
+  }
+
+  /** Of the given tenants, those whose risk state is `closed` (owner- or operator-closed). */
+  async closedTenantIds(tenant_ids: readonly string[]): Promise<string[]> {
+    if (tenant_ids.length === 0) return [];
+    const rows = await this.prisma.tenantRiskState.findMany({
+      where: { tenant_id: { in: [...tenant_ids] }, state: 'closed' },
+      select: { tenant_id: true },
+    });
+    return rows.map((r) => r.tenant_id);
+  }
+
+  /** §6.2 "Phone already used by another account": a tenant other than `except_tenant_id` holds the number. */
+  async phoneHeldByTenant(phone_e164: string, except_tenant_id: string | null): Promise<boolean> {
+    const held = await this.prisma.tenantRiskState.count({
+      where: { phone_e164, ...(except_tenant_id === null ? {} : { tenant_id: { not: except_tenant_id } }) },
+    });
+    return held > 0;
+  }
+
+  /**
+   * A provisioned Personal tenant's fresh risk state (org-service's signup completion): created, or reset
+   * when one exists (a resumed lapsed tenant, or a retry after a failed provisioning). Idempotent for the
+   * same input. Not an audited risk change (the signup's own provisioning event is org-service's).
+   */
+  async seed(input: {
+    tenant_id: string;
+    state: TenantRiskStateValue;
+    step_up_required: boolean;
+    phone_e164: string | null;
+    phone_verified_at: Date | null;
+    reason: string | null;
+    now: Date;
+  }): Promise<void> {
+    const fresh = {
+      state: input.state,
+      step_up_required: input.step_up_required,
+      phone_e164: input.phone_e164,
+      phone_verified_at: input.phone_verified_at,
+      restricted_until: null,
+      reason: input.reason,
+      decided_by: null,
+      step_up_cleared_by: null,
+      updated_at: input.now,
+    };
+    await this.prisma.tenantRiskState.upsert({
+      where: { tenant_id: input.tenant_id },
+      create: { tenant_id: input.tenant_id, ...fresh, created_at: input.now },
+      update: fresh,
+    });
+  }
+
+  /** The wire view (the phone number and the step-up code columns never leave Sign). */
+  toWire(v: TenantRiskStateView): SignPersonalRiskStateV1 {
+    return {
+      tenant_id: v.tenant_id,
+      state: v.state,
+      step_up_required: v.step_up_required,
+      review_pending: v.review_pending,
+      phone_verified_at: v.phone_verified_at?.toISOString() ?? null,
+      restricted_until: v.restricted_until?.toISOString() ?? null,
+      reason: v.reason,
+      decided_by: v.decided_by,
+      step_up_cleared_by: v.step_up_cleared_by,
+      review_clears_phone_step: this.reviewClearsStepUp(v),
+      created_at: v.created_at.toISOString(),
+      updated_at: v.updated_at.toISOString(),
+    };
+  }
+
   private async transition(
     tenant_id: string,
     from: readonly TenantRiskStateValue[],
     to: TenantRiskStateValue,
-    event_type: EventType,
+    event_type: PersonalRiskEventType,
     action: string,
     actor_id: string,
     reason: string | null,
@@ -593,7 +694,7 @@ export class PersonalRiskService {
         where: { tenant_id },
         data: { state: to, restricted_until: null, review_pending: false, reason, decided_by: actor_id, updated_at: now },
       });
-      await writePersonalAudit(tx, {
+      await this.audit.record({
         event_type,
         tenant_id,
         subject_id: tenant_id,

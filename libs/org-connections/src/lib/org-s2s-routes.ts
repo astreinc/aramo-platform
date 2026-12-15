@@ -107,7 +107,8 @@ import { ORG_TENANT_BRANDING_PATH } from './tenant-branding-contract.js';
 //                         accepted-membership activation, tenant status transition (per-caller policy
 //                         ORG_TENANT_STATUS_TRANSITION_CALLER_POLICY_V1): auth (the compact-token minter's
 //                         principal directory and host context); audit-events: auth (session + link
-//                         events, allowlist version 2)
+//                         events, allowlist version 2); sign (the Personal risk events, D-7(b) S4b,
+//                         allowlist version 3)
 //   D-7(b) D-8 / H1       privacy-requests (S3b): create, transition, event, find, list, execution-attempts,
 //                         availability, subject, dependencies: sign (Aramo Sign's privacy flows) + platform
 //                         (the privacy-team console); assign, events, contact: platform; email-proofs
@@ -125,7 +126,7 @@ export const ORG_S2S_ROUTE_CALLERS: Readonly<Record<string, readonly OrgS2sCalle
   [ORG_MICROSOFT_CONNECTION_PATH]: ['sign'],
   [ORG_USER_DISPLAY_NAME_PATH]: ['ats', 'sign'],
   [ORG_TENANT_STATUS_PATH]: ['documents', 'ats'],
-  [ORG_AUDIT_EVENTS_PATH]: ['documents', 'ats', 'auth'],
+  [ORG_AUDIT_EVENTS_PATH]: ['documents', 'ats', 'auth', 'sign'],
   [ORG_TENANT_BRANDING_PATH]: ['ats', 'sign', 'documents'],
   [ATS_AUDIT_FINANCIALS_PATH]: ['org'],
   [ORG_EFFECTIVE_AUTHORIZATION_PATH]: ['ats', 'auth', 'documents', 'platform', 'sign'],

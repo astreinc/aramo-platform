@@ -1,23 +1,20 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, HttpStatus, Inject, Param, ParseUUIDPipe, Post, Query, UseGuards } from '@nestjs/common';
 import { ABUSE_REPORT_OUTCOMES, AbuseReportService, type AbuseReportOutcome, type AbuseReportView } from '@aramo/sign';
 import { AramoError, RequestId } from '@aramo/common';
 import { AuthContext, JwtAuthGuard, type AuthContextType } from '@aramo/auth';
 import { RequireScopes, RolesGuard } from '@aramo/authorization';
-import {
-  PersonalRiskService,
-  PersonalSignupRepository,
-  TenantRepository,
-  type PersonalReviewItem,
-  type TenantRiskStateView,
-} from '@aramo/identity';
+import { PersonalSignupRepository, TenantRepository, type PersonalReviewItem } from '@aramo/identity';
 import {
   classifyEmailDomain,
   extractEmailDomain,
   normalizeEmail,
   personalPilotCap,
+  type SignPersonalRisk,
+  type SignPersonalRiskStateV1,
 } from '@aramo/identity-contracts';
 
 import { DecideAbuseReportRequestDto, IssuePersonalInviteRequestDto, PersonalRiskActionRequestDto } from './dto/personal.request.dto.js';
+import { SIGN_PERSONAL_RISK } from './sign-personal-risk.module.js';
 
 // Aramo-Sign-Personal-Free-Launch-Directive-v1_1 (LOCKED) §6.5 / §10 — the
 // operator's Personal surface: the review queue (accounts held for review and
@@ -29,12 +26,18 @@ import { DecideAbuseReportRequestDto, IssuePersonalInviteRequestDto, PersonalRis
 // While SMS is unavailable it lifts an outstanding phone step instead (PO
 // 2026-10-21 "Review replaces phone"; step_up_cleared_by 'review'); each queue
 // item says whether clearing it would (review_clears_phone_step).
+//
+// D-7(b) (LOCKED) R-5 (S4b) — the risk state is Sign's (sign."TenantRiskState"): the queue's states, the
+// four actions and the state check go to sign-service's /internal/sign/personal-risk/* routes (caller
+// platform), which run PersonalRiskService and record the audit events; Sign decides
+// review_clears_phone_step and phone_verification_available (its SMS configuration). The operator's checks
+// (platform consumer, lifecycle scope) stay here.
 
 @Controller('platform')
 @UseGuards(JwtAuthGuard, RolesGuard)
 export class PlatformPersonalController {
   constructor(
-    private readonly risk: PersonalRiskService,
+    @Inject(SIGN_PERSONAL_RISK) private readonly risk: SignPersonalRisk,
     private readonly signups: PersonalSignupRepository,
     // §6.4 — abuse reports live in the sign schema; the operator reads them and
     // records outcomes (FALSE_REPORT lowers that reporter's future weight).
@@ -48,13 +51,9 @@ export class PlatformPersonalController {
   async reviewQueue(
     @AuthContext() auth: AuthContextType,
     @RequestId() requestId: string,
-  ): Promise<{ items: (PersonalReviewItem & { review_clears_phone_step: boolean })[]; phone_verification_available: boolean }> {
+  ): Promise<{ items: PersonalReviewItem[]; phone_verification_available: boolean }> {
     assertPlatform(auth, requestId);
-    const items = await this.signups.reviewQueue();
-    return {
-      items: items.map((i) => ({ ...i, review_clears_phone_step: this.risk.reviewClearsStepUp(i) })),
-      phone_verification_available: this.risk.phoneVerificationAvailable(),
-    };
+    return this.signups.reviewQueue(200, requestId);
   }
 
   @Post('personal-invites')
@@ -79,7 +78,7 @@ export class PlatformPersonalController {
   async clearReview(@Param('tenant_id', new ParseUUIDPipe()) tenant_id: string, @Body() body: PersonalRiskActionRequestDto, @AuthContext() auth: AuthContextType, @RequestId() requestId: string) {
     assertPlatform(auth, requestId);
     await this.mustExist(tenant_id, requestId);
-    return view(await this.risk.clearReview(tenant_id, auth.sub, body.reason));
+    return view(await this.risk.clearReview({ tenant_id, actor_id: auth.sub, reason: body.reason ?? null }, requestId));
   }
 
   @Post('tenants/:tenant_id/personal/restrict')
@@ -95,7 +94,7 @@ export class PlatformPersonalController {
     if (until !== null && until.getTime() <= Date.now()) {
       throw new AramoError('VALIDATION_ERROR', 'The restriction end must be in the future', 400, { requestId, details: { reason: 'until_in_past' } });
     }
-    return view(await this.risk.restrict(tenant_id, body.reason, until, auth.sub));
+    return view(await this.risk.restrict({ tenant_id, actor_id: auth.sub, reason: body.reason, until: until === null ? null : until.toISOString() }, requestId));
   }
 
   @Post('tenants/:tenant_id/personal/reinstate')
@@ -104,7 +103,7 @@ export class PlatformPersonalController {
   async reinstate(@Param('tenant_id', new ParseUUIDPipe()) tenant_id: string, @Body() body: PersonalRiskActionRequestDto, @AuthContext() auth: AuthContextType, @RequestId() requestId: string) {
     assertPlatform(auth, requestId);
     await this.mustExist(tenant_id, requestId);
-    return view(await this.risk.reinstate(tenant_id, auth.sub, body.reason));
+    return view(await this.risk.reinstate({ tenant_id, actor_id: auth.sub, reason: body.reason ?? null }, requestId));
   }
 
   @Post('tenants/:tenant_id/personal/close')
@@ -113,7 +112,7 @@ export class PlatformPersonalController {
   async close(@Param('tenant_id', new ParseUUIDPipe()) tenant_id: string, @Body() body: PersonalRiskActionRequestDto, @AuthContext() auth: AuthContextType, @RequestId() requestId: string) {
     assertPlatform(auth, requestId);
     await this.mustExist(tenant_id, requestId);
-    return view(await this.risk.close(tenant_id, auth.sub, body.reason));
+    return view(await this.risk.close({ tenant_id, actor_id: auth.sub, reason: body.reason ?? null }, requestId));
   }
 
   @Get('tenants/:tenant_id/personal/reports')
@@ -159,8 +158,8 @@ export class PlatformPersonalController {
     return reportView(decided);
   }
 
-  private async mustExist(tenant_id: string, requestId: string): Promise<TenantRiskStateView> {
-    const cur = await this.risk.riskStateOf(tenant_id);
+  private async mustExist(tenant_id: string, requestId: string): Promise<SignPersonalRiskStateV1> {
+    const cur = await this.risk.state(tenant_id, requestId);
     if (cur === null) {
       throw new AramoError('NOT_FOUND', 'This tenant is not a personal account', 404, { requestId, details: { tenant_id, reason: 'no_personal_risk_state' } });
     }
@@ -178,17 +177,17 @@ function assertPlatform(auth: AuthContextType, requestId: string): void {
 }
 
 /** The operator view of a risk state (phone_e164 is never returned). */
-function view(v: TenantRiskStateView) {
+function view(v: SignPersonalRiskStateV1) {
   return {
     tenant_id: v.tenant_id,
     state: v.state,
     step_up_required: v.step_up_required,
-    phone_verified_at: v.phone_verified_at?.toISOString() ?? null,
-    restricted_until: v.restricted_until?.toISOString() ?? null,
+    phone_verified_at: v.phone_verified_at,
+    restricted_until: v.restricted_until,
     reason: v.reason,
     decided_by: v.decided_by,
     step_up_cleared_by: v.step_up_cleared_by,
-    updated_at: v.updated_at.toISOString(),
+    updated_at: v.updated_at,
   };
 }
 

@@ -1,6 +1,5 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import {
-  PersonalRiskService,
   assembleIdentityDependencyReport,
   dependencyEvidence,
   isRetiredEmailTombstone,
@@ -31,6 +30,7 @@ import {
   SignSavedSignatureRepository,
   SignUserProfileRepository,
   type DocumentStoragePort,
+  PersonalRiskService,
 } from '@aramo/sign';
 
 import { AramoSignStorageGate } from '../billing/aramo-sign-storage.gate.js';
