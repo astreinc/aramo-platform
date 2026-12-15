@@ -27,7 +27,7 @@ import {
 } from '@aramo/identity-contracts';
 import { EFFECTIVE_AUTHORIZATION_RESOLVER } from '@aramo/auth';
 import { FakePrivacyStore, InMemoryOrgService, fakeOrgPrivacyRequests } from '@aramo/common';
-import { ORG_IDENTITY_COMMANDS, ORG_IDENTITY_DIRECTORY, ORG_PRIVACY_REQUESTS, ORG_SIGN_RETENTION_DIRECTORY, ORG_VERIFIED_EMAIL_DIRECTORY } from '@aramo/org-connections';
+import { ORG_IDENTITY_COMMANDS, ORG_IDENTITY_DIRECTORY, ORG_PRIVACY_REQUESTS, ORG_SIGN_RETENTION_DIRECTORY, ORG_TENANT_CAPABILITIES, ORG_VERIFIED_EMAIL_DIRECTORY } from '@aramo/org-connections';
 import { ORG_BRANDING_READER, ORG_USER_DISPLAY_NAME_READER, type OrgUserDisplayNameReader } from '@aramo/template-fill';
 import { effectiveLegalDocument } from '@aramo/subscription';
 
@@ -1353,6 +1353,10 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
         .useValue(org.verifiedEmail)
         .overrideProvider(ORG_SIGN_RETENTION_DIRECTORY)
         .useValue(org.signRetention)
+        // D-7(b) (PO ruling 2026-12-15) — the Sign API-token plan check reads org-service's tenants/capabilities
+        // (the capabilities each provider state seeds on the fake through orgTenant).
+        .overrideProvider(ORG_TENANT_CAPABILITIES)
+        .useValue(org.tenantCapabilities)
         .overrideProvider(ORG_BRANDING_READER)
         .useValue(org.branding)
         .overrideProvider(ORG_USER_DISPLAY_NAME_READER)
