@@ -1491,6 +1491,7 @@
       "OrgIdentityReadsService",
       "OrgPrivacyService",
       "OrgSignInService",
+      "OrgSignRetentionReadsService",
       "OrganizationRegionService",
       "PENDING_LINK_TTL_MS",
       "PRIVACY_OUTCOME_TEXT_MAX",
@@ -1571,7 +1572,8 @@
       "withInProcessOrgIdentityCommands",
       "withInProcessOrgIdentityDirectory",
       "withInProcessOrgPrivacy",
-      "withInProcessOrgSignIn"
+      "withInProcessOrgSignIn",
+      "withInProcessOrgSignRetention"
     ],
     "@aramo/identity-contracts": [
       "MINT_DENYING_STATUSES",
@@ -2208,11 +2210,14 @@
       "ORG_SIGN_IN_TIMEOUT_MS",
       "ORG_SIGN_IN_USER_BY_EMAIL_PATH",
       "ORG_SIGN_IN_USER_BY_ID_PATH",
+      "ORG_SIGN_RETENTION_DIRECTORY",
+      "ORG_SIGN_RETENTION_TIMEOUT_MS",
       "ORG_TEAMS_PATH",
       "ORG_TENANT_BRANDING_PATH",
       "ORG_TENANT_BY_ID_PATH",
       "ORG_TENANT_BY_SLUG_PATH",
       "ORG_TENANT_IDP_POLICY_PATH",
+      "ORG_TENANT_LEGAL_HOLDS_PATH",
       "ORG_TENANT_SEATS_PATH",
       "ORG_TENANT_STATUS_PATH",
       "ORG_TENANT_STATUS_TRANSITION_CALLER_POLICY_V1",
@@ -2221,6 +2226,8 @@
       "ORG_TENANT_USERS_PATH",
       "ORG_USERS_BATCH_MAX",
       "ORG_USERS_BATCH_PATH",
+      "ORG_USERS_LIFECYCLE_MAX",
+      "ORG_USERS_LIFECYCLE_PATH",
       "ORG_USER_BY_EMAIL_PATH",
       "ORG_USER_BY_ID_PATH",
       "ORG_USER_DISPLAY_NAME_PATH",
@@ -2236,6 +2243,7 @@
       "OrgPrivacyRequestsHttpClient",
       "OrgSignInDirectoryHttpClient",
       "OrgSignInUnavailableError",
+      "OrgSignRetentionDirectoryHttpClient",
       "SIGN_CLOUD_SHAREPOINT_FEATURE",
       "assertOrgS2sKeys",
       "buildOrgAuditEventRequest",
@@ -2253,6 +2261,7 @@
       "buildOrgTenantStatusRequest",
       "buildOrgUserDisplayNameRequest",
       "buildOrgUsersBatchRequest",
+      "buildOrgUsersLifecycleRequest",
       "isAtsAuditFinancialsResponseV1",
       "isOrgAccountHoldersPageV1",
       "isOrgActivateAcceptedResultV1",
@@ -2282,6 +2291,7 @@
       "isOrgTeamsV1",
       "isOrgTenantBrandingV1",
       "isOrgTenantIdpPolicyV1",
+      "isOrgTenantLegalHoldsV1",
       "isOrgTenantSeatsV1",
       "isOrgTenantStatusTransitionResultV1",
       "isOrgTenantStatusV1",
@@ -2290,8 +2300,10 @@
       "isOrgTenantV1",
       "isOrgUserByEmailV1",
       "isOrgUserDisplayNameV1",
+      "isOrgUserLifecycleV1",
       "isOrgUserV1",
       "isOrgUsersBatchV1",
+      "isOrgUsersLifecycleV1",
       "isOrgVisibilityV1",
       "listAllOrgTenantUsers",
       "missingOrgS2sKeys",
@@ -2328,6 +2340,7 @@
       "orgSignInIdpPolicyRequestProblem",
       "orgTenantStatusTransitionRequestProblem",
       "orgUsersBatchRequestProblem",
+      "orgUsersLifecycleRequestProblem",
       "privacyWire",
       "signOrgServiceRequest",
       "verifyOrgServiceRequest"
@@ -2890,10 +2903,12 @@
       "SIGN_IDEMPOTENCY_TTL_MS",
       "SIGN_ID_VERIFICATION_ATTEMPT_METER",
       "SIGN_KBA_ATTEMPT_METER",
+      "SIGN_ORG_FACTS_PORT",
       "SIGN_PAYMENT_PROVIDER_PORT",
       "SIGN_REMINDER_LIMITS",
       "SIGN_USAGE_RECORDER_PORT",
       "SIGN_USAGE_UNITS",
+      "SIGN_VERIFIED_EMAIL_PORT",
       "STORAGE_ACCOUNTING_PORT",
       "STRIPE_IDENTITY_API_VERSION",
       "SenderFieldPassthroughRefusedError",
@@ -2939,7 +2954,6 @@
       "WITNESS_ATTESTED_EVENT",
       "abuseReportConfig",
       "abuseReporterKey",
-      "activeUserTenant",
       "allSigningRecipientsSigned",
       "applyReminderLimits",
       "assertIdentityVerificationCleared",
@@ -3016,7 +3030,6 @@
       "purgeStateFor",
       "qesSigningDigest",
       "qesView",
-      "readVerifiedEmailProof",
       "readableTextOn",
       "recipientKindOf",
       "reminderHistory",
@@ -3040,7 +3053,6 @@
       "toPublicWebhookPayload",
       "validateBrandingLogo",
       "verifiedNameMatches",
-      "verifiedUserByEmail",
       "verifyAccessCode",
       "verifyEventChain",
       "verifyKmsEvidenceSignatureWithPublicKey",
@@ -5875,6 +5887,12 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/org-service/src/tests/d7b-org-sign-in.integration.spec.ts",
+        "project": "org-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/org-service/src/tests/d7b-org-sign-retention.integration.spec.ts",
         "project": "org-service",
         "status": "excluded"
       },
@@ -9629,6 +9647,12 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/org-service/src/tests/d7b-org-sign-in.integration.spec.ts",
+        "project": "org-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/org-service/src/tests/d7b-org-sign-retention.integration.spec.ts",
         "project": "org-service",
         "status": "excluded"
       },
@@ -16001,6 +16025,11 @@
         "status": "unscoped"
       },
       {
+        "from": "pact/consumers/org-privacy-requests/src/org-privacy-requests.consumer.test.ts",
+        "project": "org-privacy-requests-pact",
+        "status": "unscoped"
+      },
+      {
         "excludedBy": "src/tests/**/*",
         "from": "apps/org-service/src/tests/a2-org-microsoft-s2s.integration.spec.ts",
         "project": "org-service",
@@ -16074,6 +16103,18 @@
       },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/org-service/src/tests/d7b-org-sign-retention.integration.spec.ts",
+        "project": "org-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/org-service/src/tests/d7b-org-sign-retention.spec.ts",
+        "project": "org-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/org-service/src/tests/org-microsoft-internal-connection.spec.ts",
         "project": "org-service",
         "status": "excluded"
@@ -16094,6 +16135,11 @@
       {
         "from": "pact/consumers/org-sign-in/src/org-sign-in.consumer.test.ts",
         "project": "org-sign-in-pact",
+        "status": "unscoped"
+      },
+      {
+        "from": "pact/consumers/org-sign-retention/src/org-sign-retention.consumer.test.ts",
+        "project": "org-sign-retention-pact",
         "status": "unscoped"
       },
       {
@@ -17637,6 +17683,12 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/sms-consent-1.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/support/seeded-org-facts.ts",
         "project": "sign-service",
         "status": "excluded"
       },
@@ -20378,6 +20430,13 @@
       "targets": ["lint", "pact-test", "test"]
     },
     {
+      "name": "org-privacy-requests-pact",
+      "root": "pact/consumers/org-privacy-requests",
+      "sourceRoot": "pact/consumers/org-privacy-requests/src",
+      "tags": ["pact-consumer"],
+      "targets": ["lint", "pact-test", "test"]
+    },
+    {
       "name": "org-service",
       "root": "apps/org-service",
       "sourceRoot": "apps/org-service/src",
@@ -20388,6 +20447,13 @@
       "name": "org-sign-in-pact",
       "root": "pact/consumers/org-sign-in",
       "sourceRoot": "pact/consumers/org-sign-in/src",
+      "tags": ["pact-consumer"],
+      "targets": ["lint", "pact-test", "test"]
+    },
+    {
+      "name": "org-sign-retention-pact",
+      "root": "pact/consumers/org-sign-retention",
+      "sourceRoot": "pact/consumers/org-sign-retention/src",
       "tags": ["pact-consumer"],
       "targets": ["lint", "pact-test", "test"]
     },

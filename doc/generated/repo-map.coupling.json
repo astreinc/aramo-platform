@@ -12168,6 +12168,11 @@
     {
       "from": "ci/config/api-surface-manifest.json",
       "status": "unscoped",
+      "to": "apps/org-service/src/app/sign-retention/org-sign-retention-reads.controller.ts"
+    },
+    {
+      "from": "ci/config/api-surface-manifest.json",
+      "status": "unscoped",
       "to": "apps/platform-admin/src/app/platform/platform-commercial-apply.controller.ts"
     },
     {
@@ -35813,7 +35818,17 @@
       "to": "pact/provider/src/verify-org.ts"
     },
     {
+      "from": "pact/consumers/org-privacy-requests/src/org-privacy-requests.consumer.test.ts",
+      "status": "unscoped",
+      "to": "pact/provider/src/verify-org.ts"
+    },
+    {
       "from": "pact/consumers/org-sign-in/src/org-sign-in.consumer.test.ts",
+      "status": "unscoped",
+      "to": "pact/provider/src/verify-org.ts"
+    },
+    {
+      "from": "pact/consumers/org-sign-retention/src/org-sign-retention.consumer.test.ts",
       "status": "unscoped",
       "to": "pact/provider/src/verify-org.ts"
     },
