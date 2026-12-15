@@ -15,6 +15,8 @@ import { PortalIdentityRepository } from '@aramo/portal-identity';
 import { AppModule } from '../app.module.js';
 import { PortalRtbfService } from '../talent-identity/portal-rtbf.service.js';
 
+import { withAtsInProcessOrgDirectory } from './support/in-process-org-directory.js';
+
 // Portal P4 P4b (§PR-2, D-2/D-3) — the talent RTBF, end-to-end against a real
 // Postgres 17. Boots AppModule, applies every lib migration (glob — auto-includes
 // portal_identity incl. NoticeDelivery), seeds a full platform identity, and
@@ -79,7 +81,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       process.env['DATABASE_URL'] = url;
       process.env['MAILER_PROVIDER'] = 'stub';
 
-      module = await Test.createTestingModule({ imports: [AppModule] }).compile();
+      module = await withAtsInProcessOrgDirectory(Test.createTestingModule({ imports: [AppModule] })).compile();
       await module.init();
       rtbf = module.get(PortalRtbfService);
       portals = module.get(PortalIdentityRepository);

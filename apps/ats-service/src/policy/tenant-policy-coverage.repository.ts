@@ -1,7 +1,16 @@
-import { Injectable, Optional, OnModuleDestroy } from '@nestjs/common';
+import { Inject, Injectable, Optional, OnModuleDestroy } from '@nestjs/common';
+import {
+  ORG_IDENTITY_DIRECTORY,
+  type OrgIdentityDirectory,
+} from '@aramo/org-connections';
 import { Pool, type PoolClient } from 'pg';
 
 // ADR-0024 PR-4a-2 — startup coverage repository.
+//
+// D7b S2 — the identity side of this scan moved behind the org contract: the
+// SQL below no longer joins "identity"."Tenant"; it returns the ATS-entitled
+// tenant ids lacking an active package, and each one's is_active + name is read
+// through ORG_IDENTITY_DIRECTORY (GET /internal/org/tenants/by-id).
 //
 // Read-only cross-schema anti-join: ACTIVE identity tenants that hold the ATS
 // product (an unrevoked entitlement.TenantEntitlement 'ats' row — the same
@@ -28,17 +37,15 @@ const ATS_CAPABILITY = 'ats';
 // active-window predicate mirrors libs/policy-store/src/lib/window.ts
 // (effective_from <= now AND (effective_to IS NULL OR now < effective_to)).
 const UNCOVERED_TENANTS_SQL =
-  'SELECT t."id" AS tenant_id, t."name" AS tenant_name ' +
-  'FROM "identity"."Tenant" t ' +
-  'LEFT JOIN "policy_store"."StoredPolicyVersion" v ' +
-  '  ON v."tenant_id" = t."id" ' +
-  ' AND v."package_name" = $1 ' +
-  ' AND v."effective_from" <= now() ' +
-  ' AND (v."effective_to" IS NULL OR now() < v."effective_to") ' +
-  'WHERE t."is_active" = true AND v."id" IS NULL ' +
-  '  AND EXISTS (SELECT 1 FROM "entitlement"."TenantEntitlement" e ' +
-  '              WHERE e."tenant_id" = t."id" AND e."capability"::text = $2 ' +
-  '                AND e."revoked_at" IS NULL)';
+  'SELECT DISTINCT e."tenant_id"::text AS tenant_id ' +
+  'FROM "entitlement"."TenantEntitlement" e ' +
+  'WHERE e."capability"::text = $2 AND e."revoked_at" IS NULL ' +
+  '  AND NOT EXISTS (SELECT 1 FROM "policy_store"."StoredPolicyVersion" v ' +
+  '                  WHERE v."tenant_id" = e."tenant_id" ' +
+  '                    AND v."package_name" = $1 ' +
+  '                    AND v."effective_from" <= now() ' +
+  '                    AND (v."effective_to" IS NULL OR now() < v."effective_to")) ' +
+  'ORDER BY 1';
 
 export interface UncoveredTenant {
   tenant_id: string;
@@ -50,21 +57,40 @@ export class TenantPolicyCoverageRepository implements OnModuleDestroy {
   private readonly explicitUrl?: string;
   private pool: Pool | undefined;
 
-  constructor(@Optional() databaseUrl?: string) {
+  constructor(
+    @Optional() databaseUrl?: string,
+    @Optional()
+    @Inject(ORG_IDENTITY_DIRECTORY)
+    private readonly directory?: OrgIdentityDirectory,
+  ) {
     this.explicitUrl = databaseUrl;
   }
 
   async findUncoveredTenants(): Promise<UncoveredTenant[]> {
+    if (this.directory === undefined) {
+      // Fail closed: without the org directory the active-tenant filter cannot
+      // be applied. The guard catches + logs this (never fail-boot).
+      throw new Error('ORG_IDENTITY_DIRECTORY is not bound');
+    }
     const client = await this.acquireClient();
+    let ids: string[];
     try {
-      const { rows } = await client.query<UncoveredTenant>(
+      const { rows } = await client.query<{ tenant_id: string }>(
         UNCOVERED_TENANTS_SQL,
         [REQUISITION_LIFECYCLE_PACKAGE_NAME, ATS_CAPABILITY],
       );
-      return rows;
+      ids = rows.map((r) => r.tenant_id);
     } finally {
       client.release();
     }
+    const out: UncoveredTenant[] = [];
+    for (const tenant_id of ids) {
+      const tenant = await this.directory.tenant({ tenant_id });
+      if (tenant !== null && tenant.is_active) {
+        out.push({ tenant_id, tenant_name: tenant.name });
+      }
+    }
+    return out;
   }
 
   async onModuleDestroy(): Promise<void> {

@@ -17,6 +17,8 @@ import { AppModule } from '../app.module.js';
 import { ConfigurableTestResolver } from './support/test-auth-harness.js';
 import { ensureWriteFreezeTenant } from './write-freeze-tenant.js';
 
+import { withAtsInProcessOrgDirectory } from './support/in-process-org-directory.js';
+
 // D-EMAIL-TPL-1 (ET-4) — end-to-end authorization + tenant isolation for the
 // reusable email-template management API, against a booted AppModule + real
 // Postgres 17. Proves the full ET-4 bar: 403 without scope; read vs manage split;
@@ -149,7 +151,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       noScopeJwt = await signJwt(key, { sub: ADMIN_A, tenant_id: TENANT_A, scopes: NO_TEMPLATE });
       manageBJwt = await signJwt(key, { sub: ADMIN_B, tenant_id: TENANT_B, scopes: MANAGE });
 
-      module = await Test.createTestingModule({ imports: [AppModule] })
+      module = await withAtsInProcessOrgDirectory(Test.createTestingModule({ imports: [AppModule] }))
         .overrideProvider(EFFECTIVE_AUTHORIZATION_RESOLVER)
         .useValue(__resolver)
         .compile();

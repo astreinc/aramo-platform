@@ -23,6 +23,8 @@ import { ExternalLifecycleReconciler } from '../requisition-integration/external
 import { ensureWriteFreezeTenant } from './write-freeze-tenant.js';
 import { placementCapacityMigrations } from './support/placement-capacity-migrations.js';
 
+import { withAtsInProcessOrgDirectory } from './support/in-process-org-directory.js';
+
 // L1-D3-A — VMS Lifecycle Mapping Administration, end-to-end against real Postgres
 // 17 through the full app. Proves the versioned mapping-set substrate + admin
 // service + the runtime consumption change. Maps to the LOCKED directive DoD.
@@ -166,7 +168,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       process.env['AUTH_AUDIENCE'] = 'aramo-l1d3a-spec';
       process.env['AUTH_PUBLIC_KEY'] = pem;
 
-      const mod: TestingModule = await Test.createTestingModule({ imports: [AppModule] }).compile();
+      const mod: TestingModule = await withAtsInProcessOrgDirectory(Test.createTestingModule({ imports: [AppModule] })).compile();
       app = mod.createNestApplication();
       await app.init();
       admin = app.get(RequisitionLifecycleMappingAdminService);

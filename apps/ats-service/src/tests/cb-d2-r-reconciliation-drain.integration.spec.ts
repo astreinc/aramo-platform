@@ -28,6 +28,8 @@ import { RequisitionIdentityEstablishmentService } from '../requisition-integrat
 import { ensureWriteFreezeTenant } from './write-freeze-tenant.js';
 import { placementCapacityMigrations } from './support/placement-capacity-migrations.js';
 
+import { withAtsInProcessOrgDirectory } from './support/in-process-org-directory.js';
+
 // CB-D2-R (ADR-0030) — the reconciliation-DRAINING worker, end-to-end against real
 // Postgres 17 through the full app, driven by the drainBatch seam (the
 // talent-reconcile test-seam precedent — prove the drain without a live Redis
@@ -286,7 +288,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       savedEnv = { DATABASE_URL: process.env['DATABASE_URL'], AUTH_AUDIENCE: process.env['AUTH_AUDIENCE'], AUTH_PUBLIC_KEY: process.env['AUTH_PUBLIC_KEY'] };
       process.env['DATABASE_URL'] = url; process.env['AUTH_AUDIENCE'] = 'aramo-cbd2r-spec'; process.env['AUTH_PUBLIC_KEY'] = pem;
 
-      const mod: TestingModule = await Test.createTestingModule({ imports: [AppModule] }).compile();
+      const mod: TestingModule = await withAtsInProcessOrgDirectory(Test.createTestingModule({ imports: [AppModule] })).compile();
       app = mod.createNestApplication();
       await app.init();
       drain = app.get(RequisitionReconciliationDrainService);

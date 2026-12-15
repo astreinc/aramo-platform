@@ -3,13 +3,15 @@ import {
   Get,
   HttpCode,
   HttpStatus,
+  Inject,
   Query,
   UseGuards,
 } from '@nestjs/common';
 import { AuthContext, JwtAuthGuard, type AuthContextType } from '@aramo/auth';
 import { RequireScopes, RolesGuard } from '@aramo/authorization';
 import { EntitlementGuard, RequireCapability } from '@aramo/entitlement';
-import { IdentityService, type AssignableUserView } from '@aramo/identity';
+import { ORG_IDENTITY_DIRECTORY, listAllOrgTenantUsers, type OrgIdentityDirectory } from '@aramo/org-connections';
+import { RequestId } from '@aramo/common';
 import { UserClientAssignmentRepository } from '@aramo/company';
 
 // §5 Auth-Hardening D4 — AssignableUsersController (the recruiter assignable
@@ -23,6 +25,11 @@ import { UserClientAssignmentRepository } from '@aramo/company';
 // same placement rationale as TenantSettingsController. The identity half is
 // exposed via IdentityService; the company half via UserClientAssignmentRepository
 // (both already in the apps/ats-service module graph).
+//
+// D-7(b) (LOCKED) R-3 — the identity half is org-service's tenants/users contract (the
+// tenant's roster: active memberships kept, the server's display-name order unchanged;
+// the client-filtered mode keeps members mapped to the client who hold a req-carrying
+// role). No identity table is read here.
 //
 // TWO modes (one param-gated endpoint):
 //   • NO company_id → the BROAD roster: all ACTIVE tenant members. This serves
@@ -57,6 +64,12 @@ import { UserClientAssignmentRepository } from '@aramo/company';
 // (Lead ruling). Recruiter + Recruiter Lead carry requisitions; the broader
 // work-assigning tier (managers / AM / sourcer / back-office / delivery) does
 // NOT appear in a req's assignable roster.
+/** The least-data assignable-roster row: user_id + display_name ONLY. */
+export interface AssignableUserView {
+  user_id: string;
+  display_name: string | null;
+}
+
 const REQ_CARRYING_ROLE_KEYS = ['recruiter', 'lead_recruiter'] as const;
 
 @Controller('v1/tenant/assignable-users')
@@ -64,7 +77,7 @@ const REQ_CARRYING_ROLE_KEYS = ['recruiter', 'lead_recruiter'] as const;
 @RequireCapability('core')
 export class AssignableUsersController {
   constructor(
-    private readonly identity: IdentityService,
+    @Inject(ORG_IDENTITY_DIRECTORY) private readonly identity: OrgIdentityDirectory,
     private readonly clientAssignments: UserClientAssignmentRepository,
   ) {}
 
@@ -74,12 +87,11 @@ export class AssignableUsersController {
   async list(
     @AuthContext() authContext: AuthContextType,
     @Query('company_id') companyId?: string,
+    @RequestId() requestId?: string,
   ): Promise<{ items: AssignableUserView[] }> {
+    const active = (await listAllOrgTenantUsers(this.identity, authContext.tenant_id, requestId)).filter((u) => u.is_active);
     if (companyId === undefined || companyId.length === 0) {
-      const items = await this.identity.listAssignableTenantUsers(
-        authContext.tenant_id,
-      );
-      return { items };
+      return { items: active.map((u) => ({ user_id: u.user_id, display_name: u.display_name })) };
     }
     // Client-filtered (requisition picker): the user_ids mapped to this client
     // (tenant-scoped), intersected with active req-carrying members.
@@ -87,11 +99,10 @@ export class AssignableUsersController {
       tenant_id: authContext.tenant_id,
       company_id: companyId,
     });
-    const items = await this.identity.listAssignableTenantUsersByIdsAndRoles({
-      tenant_id: authContext.tenant_id,
-      user_ids: mapped.map((m) => m.user_id),
-      role_keys: REQ_CARRYING_ROLE_KEYS,
-    });
+    const mappedIds = new Set(mapped.map((m) => m.user_id));
+    const items = active
+      .filter((u) => mappedIds.has(u.user_id) && u.role_keys.some((k) => (REQ_CARRYING_ROLE_KEYS as readonly string[]).includes(k)))
+      .map((u) => ({ user_id: u.user_id, display_name: u.display_name }));
     return { items };
   }
 }

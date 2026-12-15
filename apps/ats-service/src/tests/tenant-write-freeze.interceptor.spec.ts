@@ -185,14 +185,15 @@ describe('TenantWriteFreezeInterceptor — decision ladder', () => {
 // provider-declaration order; the write-freeze MUST be first so a denied write
 // short-circuits before any enrichment work is spent. A cheap source assertion:
 // the TenantWriteFreezeInterceptor APP_INTERCEPTOR entry precedes the
-// VisibilityInterceptor entry in app.module.ts.
+// VisibilityInterceptor entry in app.module.ts (D-7(b) S2: a useFactory over the
+// org tenants/status reader, so the probe is the constructor call).
 describe('TenantWriteFreezeInterceptor — registration order', () => {
   it('is the FIRST APP_INTERCEPTOR (before VisibilityInterceptor)', () => {
     const source = readFileSync(
       resolve(__dirname, '../app.module.ts'),
       'utf8',
     );
-    const freeze = source.indexOf('useClass: TenantWriteFreezeInterceptor');
+    const freeze = source.indexOf('new TenantWriteFreezeInterceptor(');
     const visibility = source.indexOf('useClass: VisibilityInterceptor');
     expect(freeze).toBeGreaterThan(-1);
     expect(visibility).toBeGreaterThan(-1);

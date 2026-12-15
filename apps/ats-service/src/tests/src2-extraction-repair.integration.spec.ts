@@ -19,7 +19,7 @@ import { CanonicalizationModule, CanonicalizationService } from '@aramo/canonica
 import { TalentRecordModule } from '@aramo/talent-record';
 import { ConsentModule } from '@aramo/consent';
 import { ObjectStorageService, ObjectStorageModule } from '@aramo/object-storage';
-import { TenantService } from '@aramo/identity';
+import { ORG_IDENTITY_DIRECTORY } from '@aramo/org-connections';
 import {
   IngestionModule,
   IngestionRepository,
@@ -149,7 +149,9 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       },
     };
     const fakeTenants = {
-      findActiveBySlug: async (slug: string) => (slug === 'acme' ? { id: TENANT_ID } : null),
+      // D-7(b) S2 — the org tenants/by-slug contract (OrgTenantV1 subset).
+      tenantBySlug: async ({ slug }: { slug: string }) =>
+        slug === 'acme' ? { tenant_id: TENANT_ID, is_active: true } : null,
     };
 
     async function postWebhook(applyId: string, extraApplicant: Record<string, unknown> = {}): Promise<string> {
@@ -223,7 +225,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         controllers: [IndeedApplyController],
         providers: [
           IndeedApplyWebhookService,
-          { provide: TenantService, useValue: fakeTenants },
+          { provide: ORG_IDENTITY_DIRECTORY, useValue: fakeTenants },
         ],
       })
         .overrideProvider(ObjectStorageService)

@@ -31,6 +31,8 @@ import {
 } from './talent-record-fixtures.js';
 import { ensureWriteFreezeTenant } from './write-freeze-tenant.js';
 
+import { withAtsInProcessOrgDirectory } from './support/in-process-org-directory.js';
+
 // M5 PR-7 §4.11 — negative-shape integration test for POST
 // /v1/selections/{id}/response. F23 standing pattern: walk the 200
 // response recursively and assert no Match-Class forbidden keys leak.
@@ -252,7 +254,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         }),
       };
 
-      module = await Test.createTestingModule({ imports: [AppModule] })
+      module = await withAtsInProcessOrgDirectory(Test.createTestingModule({ imports: [AppModule] }))
         .overrideProvider('DRAFT_PROVIDER_TOKEN')
         .useValue(mockDraftProvider)
         .overrideProvider('DELIVERY_PROVIDER_TOKEN')

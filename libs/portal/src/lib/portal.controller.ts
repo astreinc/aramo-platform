@@ -5,6 +5,7 @@ import {
   Headers,
   HttpCode,
   HttpStatus,
+  Inject,
   Param,
   Post,
   Query,
@@ -20,7 +21,7 @@ import {
   type TalentConsentStateResponseDto,
 } from '@aramo/consent';
 import { EntitlementGuard, RequireCapability } from '@aramo/entitlement';
-import { TenantService } from '@aramo/identity';
+import { ORG_IDENTITY_DIRECTORY, type OrgIdentityDirectory } from '@aramo/org-connections';
 import { TalentRecordService } from '@aramo/talent-record';
 
 import {
@@ -65,8 +66,9 @@ export class PortalController {
     private readonly resolver: PortalTalentResolverService,
     private readonly talentRecordService: TalentRecordService,
     private readonly consentService: ConsentService,
-    // Portal P2 P2b — tenant_name enrichment (scope:ats → scope:shared, legal).
-    private readonly tenantService: TenantService,
+    // Portal P2 P2b — tenant_name enrichment. D-7(b) (LOCKED) R-3 — org-service's tenants/by-id
+    // contract (bound by the composing app, ORG_IDENTITY_DIRECTORY), never the identity Tenant table.
+    @Inject(ORG_IDENTITY_DIRECTORY) private readonly directory: OrgIdentityDirectory,
   ) {}
 
   // Portal P2 P2b — resolve the selection counterparty's human name. The
@@ -74,7 +76,7 @@ export class PortalController {
   // tenant row vanished. One indexed read; the callers already loop/await
   // per-record service calls, so this adds no new N+1 shape.
   private async resolveTenantName(tenantId: string): Promise<string | null> {
-    const tenant = await this.tenantService.getTenantById(tenantId);
+    const tenant = await this.directory.tenant({ tenant_id: tenantId });
     return tenant?.name ?? null;
   }
 

@@ -3,13 +3,14 @@ import {
   Get,
   HttpCode,
   HttpStatus,
+  Inject,
   UseGuards,
 } from '@nestjs/common';
 import { AramoError, RequestId } from '@aramo/common';
 import { AuthContext, JwtAuthGuard, type AuthContextType } from '@aramo/auth';
 import { RolesGuard } from '@aramo/authorization';
 import { EntitlementGuard, RequireCapability } from '@aramo/entitlement';
-import { IdentityService, ProductAvailabilityService, type MeView, type ProductAvailabilityView } from '@aramo/identity';
+import { ORG_IDENTITY_DIRECTORY, type OrgIdentityDirectory, type OrgMeV1, type OrgMeViewV1 } from '@aramo/org-connections';
 
 // Aramo-Identity-Me-Endpoint-UserMenu-Directive-v1_0 — GET /v1/me.
 //
@@ -38,14 +39,18 @@ import { IdentityService, ProductAvailabilityService, type MeView, type ProductA
 // auditor), so it cannot be gated behind any one role's scope; RolesGuard
 // no-ops without @RequireScopes (roles.guard.ts), and the self-read exposes
 // only the caller's own data, so no scope narrowing is needed or correct.
+//
+// Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-3 — both payloads come from org-service's
+// `me` contract (tenant + principal from the JWT, signed as `ats`): the identity view and the product
+// availability org-service computes from its own tables and entitlement read. Payload shapes unchanged.
+export type MeView = OrgMeViewV1;
+export type ProductAvailabilityView = OrgMeV1['products'];
+
 @Controller('v1/me')
 @UseGuards(JwtAuthGuard, EntitlementGuard, RolesGuard)
 @RequireCapability('core')
 export class MeController {
-  constructor(
-    private readonly identity: IdentityService,
-    private readonly productAvailability: ProductAvailabilityService,
-  ) {}
+  constructor(@Inject(ORG_IDENTITY_DIRECTORY) private readonly identity: OrgIdentityDirectory) {}
 
   @Get()
   @HttpCode(HttpStatus.OK)
@@ -53,10 +58,7 @@ export class MeController {
     @AuthContext() authContext: AuthContextType,
     @RequestId() requestId: string,
   ): Promise<MeView> {
-    const view = await this.identity.getMe({
-      user_id: authContext.sub,
-      tenant_id: authContext.tenant_id,
-    });
+    const { me: view } = await this.identity.me({ tenant_id: authContext.tenant_id, principal_id: authContext.sub }, requestId);
     if (view === null) {
       throw new AramoError('NOT_FOUND', 'Membership not found', 404, {
         requestId,
@@ -74,10 +76,7 @@ export class MeController {
   // is activated; exposes nothing else.
   @Get('products')
   @HttpCode(HttpStatus.OK)
-  async products(@AuthContext() authContext: AuthContextType): Promise<ProductAvailabilityView> {
-    return this.productAvailability.forPrincipal({
-      user_id: authContext.sub,
-      tenant_id: authContext.tenant_id,
-    });
+  async products(@AuthContext() authContext: AuthContextType, @RequestId() requestId: string): Promise<ProductAvailabilityView> {
+    return (await this.identity.me({ tenant_id: authContext.tenant_id, principal_id: authContext.sub }, requestId)).products;
   }
 }

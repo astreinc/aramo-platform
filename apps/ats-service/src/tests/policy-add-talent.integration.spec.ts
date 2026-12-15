@@ -17,6 +17,8 @@ import { ensureWriteFreezeTenant } from './write-freeze-tenant.js';
 import { publishLifecyclePackage } from './publish-lifecycle-package.js';
 import { applyTalentRecordMigrations, seedTalentRecord } from './talent-record-fixtures.js';
 
+import { withAtsInProcessOrgDirectory } from './support/in-process-org-directory.js';
+
 // HF-AUTH-1 — compact tokens carry no scopes; guard resolves via this resolver.
 const __authzTestResolver = new ConfigurableTestResolver();
 
@@ -129,7 +131,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
     }
 
     async function buildApp(): Promise<INestApplication> {
-      const mod: TestingModule = await Test.createTestingModule({ imports: [AppModule] })
+      const mod: TestingModule = await withAtsInProcessOrgDirectory(Test.createTestingModule({ imports: [AppModule] }))
         .overrideProvider(EFFECTIVE_AUTHORIZATION_RESOLVER)
         .useValue(__authzTestResolver)
         .compile();

@@ -1,9 +1,6 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import type { AuthContextType } from '@aramo/auth';
-import {
-  ManagementEdgeRepository,
-  TeamRepository,
-} from '@aramo/identity';
+import { ORG_IDENTITY_DIRECTORY, type OrgIdentityDirectory } from '@aramo/org-connections';
 import {
   TeamClientOwnershipRepository,
   UserClientAssignmentRepository,
@@ -38,13 +35,17 @@ import type { VisibilityContext } from './visibility-context.js';
 // service is stateless; the lifetime owner is the request.
 //
 // All reads are tenant-scoped.
+//
+// Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-3 — the two identity families (the
+// transitive management reports, the active teams) come from ONE org-service visibility read per
+// resolution (ORG_IDENTITY_DIRECTORY, bound by the composing app), never the identity tables. A failed
+// read is empty under safeRead — visibility falls CLOSED (under-restriction, never a leak).
 @Injectable()
 export class VisibilityResolverService {
   constructor(
     private readonly assignments: UserClientAssignmentRepository,
     private readonly ownerships: TeamClientOwnershipRepository,
-    private readonly edges: ManagementEdgeRepository,
-    private readonly teams: TeamRepository,
+    @Inject(ORG_IDENTITY_DIRECTORY) private readonly directory: OrgIdentityDirectory,
     private readonly requisitions: RequisitionRepository,
     private readonly pipelines: PipelineRepository,
     private readonly contacts: ContactRepository,
@@ -95,14 +96,14 @@ export class VisibilityResolverService {
       }),
     );
 
+    // The org-owned families, in one read: transitive reports (depth ≤ 3) + active teams.
+    const org = await safeRead(async () => {
+      const v = await this.directory.visibility({ tenant_id, principal_id: actor_user_id, max_depth: MAX_MANAGEMENT_DEPTH });
+      return [v];
+    });
+    const reportUserIds = new Set<string>(org[0]?.report_user_ids ?? []);
+
     // (2) Axis-1 — transitive reports' direct assignments (depth ≤ 3).
-    const reportUserIds = await safeReadSet(() =>
-      this.edges.findTransitiveReportUserIds({
-        tenant_id,
-        manager_user_id: actor_user_id,
-        max_depth: MAX_MANAGEMENT_DEPTH,
-      }),
-    );
     const reportIds = await safeRead(() =>
       this.assignments.findCompanyIdsForUsers({
         tenant_id,
@@ -111,12 +112,7 @@ export class VisibilityResolverService {
     );
 
     // (3) Axis-2 — pod-clients (active teams).
-    const teamIds = await safeRead(() =>
-      this.teams.findActiveTeamIdsForUser({
-        tenant_id,
-        user_id: actor_user_id,
-      }),
-    );
+    const teamIds = org[0]?.team_ids ?? [];
     const podIds = await safeRead(() =>
       this.ownerships.findCompanyIdsForTeams({
         tenant_id,
@@ -217,7 +213,7 @@ export class VisibilityResolverService {
   }
 }
 
-// safeRead / safeReadSet — fall-closed wrappers for the cross-schema
+// safeRead — the fall-closed wrapper for the cross-schema
 // reads. If the underlying table is missing (test environments without
 // the D4a migrations applied), return empty rather than propagate the
 // Prisma exception up the request stack. The SAFE failure mode: the
@@ -230,13 +226,5 @@ async function safeRead<T>(fn: () => Promise<T[]>): Promise<T[]> {
     return await fn();
   } catch {
     return [];
-  }
-}
-
-async function safeReadSet<T>(fn: () => Promise<Set<T>>): Promise<Set<T>> {
-  try {
-    return await fn();
-  } catch {
-    return new Set<T>();
   }
 }

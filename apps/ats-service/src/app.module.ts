@@ -1,5 +1,5 @@
 import { Logger, MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
-import { APP_INTERCEPTOR } from '@nestjs/core';
+import { APP_INTERCEPTOR, Reflector } from '@nestjs/core';
 import {
   CommonModule,
   createAramoLogger,
@@ -68,6 +68,7 @@ import {
 import { TaskModule } from '@aramo/task';
 import { SubscriptionModule } from '@aramo/subscription';
 import { TenantWriteFreezeInterceptor } from '@aramo/identity';
+import { ORG_TENANT_STATUS_READER, type OrgTenantStatusHttpClient } from '@aramo/template-fill';
 import { AramoS3DocumentStorageAdapter } from '@aramo/documents-runtime';
 
 import { DocumentsEsignModule } from './documents/documents-esign.module.js';
@@ -181,11 +182,15 @@ import { IndeedApplyWebhookService } from './webhooks/indeed-apply.service.js';
 // ADR-0024 PR-4a-2 — startup policy-coverage guard (logs loud on any active
 // tenant missing its requisition-lifecycle package; never fail-boots).
 import { PolicyStartupModule } from './policy/policy-startup.module.js';
+import { AtsOrgDirectoryModule } from './org-directory/ats-org-directory.module.js';
 
 @Module({
   imports: [
     CommonModule,
     AuthModule,
+    // D-7(b) (LOCKED) R-3 — @Global: org-service's read contracts (ORG_IDENTITY_DIRECTORY) and the
+    // tenant-status contract the write freeze reads (ORG_TENANT_STATUS_READER).
+    AtsOrgDirectoryModule,
     // HF-AUTH-1 — @Global binding of the compact-token authorization resolver, so
     // the JwtAuthGuard (used app-wide) can hydrate AuthContext.scopes server-side.
     // Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-1 — the compact-token authorization
@@ -756,9 +761,14 @@ import { PolicyStartupModule } from './policy/policy-startup.module.js';
     // Nest runs APP_INTERCEPTORs in provider-registration order; this MUST stay
     // above VisibilityInterceptor. TenantRepository resolves via the already-
     // imported IdentityCoreModule; Reflector is Nest-core (@AllowWhenSuspended).
+    //
+    // Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-3 — the lifecycle read is org-service's
+    // tenants/status contract (ORG_TENANT_STATUS_READER, AtsOrgDirectoryModule; signed as `ats`, fail
+    // closed), exactly as documents-service binds it — no identity table is read here.
     {
       provide: APP_INTERCEPTOR,
-      useClass: TenantWriteFreezeInterceptor,
+      useFactory: (tenantStatus: OrgTenantStatusHttpClient, reflector: Reflector) => new TenantWriteFreezeInterceptor(tenantStatus, reflector),
+      inject: [ORG_TENANT_STATUS_READER, Reflector],
     },
     // AUTHZ-D4b Gate 6 — register the VisibilityInterceptor as a global
     // interceptor (APP_INTERCEPTOR). Runs after JwtAuthGuard so the

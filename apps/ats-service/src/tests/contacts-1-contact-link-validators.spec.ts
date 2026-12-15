@@ -171,9 +171,11 @@ describe('TaskContactOwnerAdapter (SD-6)', () => {
 
 describe('ContactOwnerAdapter (V-3 owner_id)', () => {
   const identity = (activeIds: readonly string[]) => ({
-    listAssignableTenantUsers: vi.fn(async () =>
-      activeIds.map((id) => ({ user_id: id, display_name: null })),
-    ),
+    tenantUsers: vi.fn(async ({ tenant_id }: { tenant_id: string }) => ({
+      tenant_id,
+      items: activeIds.map((id) => ({ user_id: id, tenant_id, is_active: true, display_name: null, role_keys: [] })),
+      next_cursor: null,
+    })),
   });
   const run = (ids: readonly string[], user_id: string) => {
     const id = identity(ids);
@@ -191,7 +193,7 @@ describe('ContactOwnerAdapter (V-3 owner_id)', () => {
   it('ok — an active tenant member', async () => {
     const { p, id } = run(['u-1', 'u-2'], 'u-2');
     await expect(p).resolves.toBeUndefined();
-    expect(id.listAssignableTenantUsers).toHaveBeenCalledWith(TENANT);
+    expect(id.tenantUsers).toHaveBeenCalledWith({ tenant_id: TENANT, cursor: null, limit: 500 }, 'r');
   });
 
   it('refuses a user outside the active roster (inactive or cross-tenant) — 422 owner_not_assignable', async () => {

@@ -29,6 +29,8 @@ import { ConfigurableTestResolver } from './support/test-auth-harness.js';
 import { ensureWriteFreezeTenant } from './write-freeze-tenant.js';
 import { ensureAtsEntitlement } from './ats-entitlement.js';
 
+import { withAtsInProcessOrgDirectory } from './support/in-process-org-directory.js';
+
 // M4 PR-3 §4.7 — Companion negative-shape integration test for the new
 // POST /v1/submittals endpoint. F23 standing pattern: a Vitest end-to-end
 // test that boots AppModule + posts a real create request + walks the
@@ -412,9 +414,9 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         .setExpirationTime('1h')
         .sign(privateKey);
 
-      module = await Test.createTestingModule({
+      module = await withAtsInProcessOrgDirectory(Test.createTestingModule({
         imports: [AppModule],
-      })
+      }))
         .overrideProvider(EFFECTIVE_AUTHORIZATION_RESOLVER)
         .useValue(__authzTestResolver)
         .compile();

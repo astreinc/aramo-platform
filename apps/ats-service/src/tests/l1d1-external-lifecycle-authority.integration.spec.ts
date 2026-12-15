@@ -18,6 +18,8 @@ import { ExternalLifecycleReconciler } from '../requisition-integration/external
 import { ensureWriteFreezeTenant } from './write-freeze-tenant.js';
 import { placementCapacityMigrations } from './support/placement-capacity-migrations.js';
 
+import { withAtsInProcessOrgDirectory } from './support/in-process-org-directory.js';
+
 // L1-D1 (ADR-0030) — EXTERNAL LIFECYCLE AUTHORITY, end-to-end against real
 // Postgres 17 through the full app, fed by a synthetic ExternalLifecycleEventInput
 // pushed DIRECTLY into the orchestration seam (R-INGRESS — no live provider
@@ -218,7 +220,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       savedEnv = { DATABASE_URL: process.env['DATABASE_URL'], AUTH_AUDIENCE: process.env['AUTH_AUDIENCE'], AUTH_PUBLIC_KEY: process.env['AUTH_PUBLIC_KEY'] };
       process.env['DATABASE_URL'] = url; process.env['AUTH_AUDIENCE'] = 'aramo-l1d1-spec'; process.env['AUTH_PUBLIC_KEY'] = pem;
 
-      const mod: TestingModule = await Test.createTestingModule({ imports: [AppModule] }).compile();
+      const mod: TestingModule = await withAtsInProcessOrgDirectory(Test.createTestingModule({ imports: [AppModule] })).compile();
       app = mod.createNestApplication();
       await app.init();
       reconciler = app.get(ExternalLifecycleReconciler);

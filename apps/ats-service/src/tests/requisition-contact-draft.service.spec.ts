@@ -64,10 +64,10 @@ class FakePipelines {
   }
 }
 class FakeIdentity {
-  async findUserById() {
+  async user() {
     return { display_name: 'Purush Pichaimuthu' };
   }
-  async findTenantNameById() {
+  async tenant() {
     return { name: 'Astre', display_name: 'Astre Consulting Services Inc' };
   }
 }

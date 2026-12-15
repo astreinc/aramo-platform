@@ -1445,6 +1445,7 @@
       "NodeDnsAdapter",
       "ORG_ENTRY_PATH",
       "ORG_TEMPLATES_ENTRY_PATH",
+      "OrgIdentityReadsService",
       "OrganizationRegionService",
       "PENDING_LINK_TTL_MS",
       "PRIVACY_OUTCOME_TEXT_MAX",
@@ -1506,6 +1507,7 @@
       "isHolderIndexViolation",
       "isInviteStatus",
       "isRetiredEmailTombstone",
+      "isRosterCursor",
       "normalizeClaimDomain",
       "normalizeIdp",
       "restrictionInForce",
@@ -1517,7 +1519,8 @@
       "signEntryUrl",
       "stepUpOutstanding",
       "subdomainError",
-      "withInProcessEffectiveAuthorization"
+      "withInProcessEffectiveAuthorization",
+      "withInProcessOrgIdentityDirectory"
     ],
     "@aramo/identity-contracts": [
       "MINT_DENYING_STATUSES",
@@ -2071,13 +2074,19 @@
     "@aramo/org-connections": [
       "ATS_AUDIT_FINANCIALS_PATH",
       "DEFAULT_ORG_SERVICE_URL",
+      "ORG_ACCOUNT_HOLDERS_PAGE_MAX",
+      "ORG_ACCOUNT_HOLDERS_PATH",
       "ORG_AUDIT_EVENTS_PATH",
       "ORG_AUDIT_EVENT_TYPE_PREFIX",
       "ORG_AUTHORIZATION_ACTOR_KINDS",
       "ORG_AUTHORIZATION_CONSUMER_TYPES",
+      "ORG_DIRECTORY_TIMEOUT_MS",
       "ORG_EFFECTIVE_AUTHORIZATION_PATH",
       "ORG_EFFECTIVE_AUTHORIZATION_TIMEOUT_MS",
+      "ORG_IDENTITY_DIRECTORY",
       "ORG_INTEGRATIONS_SCOPE",
+      "ORG_MEMBERSHIP_PATH",
+      "ORG_ME_PATH",
       "ORG_MICROSOFT_BASE_PATH",
       "ORG_MICROSOFT_CALLBACK_PATH",
       "ORG_MICROSOFT_CONNECTION_PATH",
@@ -2095,28 +2104,57 @@
       "ORG_S2S_TIMESTAMP_HEADER",
       "ORG_S2S_TIMESTAMP_TOLERANCE_SEC",
       "ORG_SERVICE_URL_ENV",
+      "ORG_TEAMS_PATH",
       "ORG_TENANT_BRANDING_PATH",
+      "ORG_TENANT_BY_ID_PATH",
+      "ORG_TENANT_BY_SLUG_PATH",
+      "ORG_TENANT_SEATS_PATH",
       "ORG_TENANT_STATUS_PATH",
+      "ORG_TENANT_USERS_PAGE_MAX",
+      "ORG_TENANT_USERS_PATH",
+      "ORG_USERS_BATCH_MAX",
+      "ORG_USERS_BATCH_PATH",
+      "ORG_USER_BY_EMAIL_PATH",
+      "ORG_USER_BY_ID_PATH",
       "ORG_USER_DISPLAY_NAME_PATH",
+      "ORG_UUID_RE",
+      "ORG_VISIBILITY_MAX_DEPTH",
+      "ORG_VISIBILITY_PATH",
+      "OrgDirectoryUnavailableError",
       "OrgEffectiveAuthorizationHttpClient",
+      "OrgIdentityDirectoryHttpClient",
       "SIGN_CLOUD_SHAREPOINT_FEATURE",
       "assertOrgS2sKeys",
       "buildOrgAuditEventRequest",
+      "buildOrgDirectoryGet",
       "buildOrgEffectiveAuthorizationRequest",
       "buildOrgMicrosoftConnectionRequest",
       "buildOrgMicrosoftTokenRequest",
       "buildOrgTenantBrandingRequest",
       "buildOrgTenantStatusRequest",
       "buildOrgUserDisplayNameRequest",
+      "buildOrgUsersBatchRequest",
       "isAtsAuditFinancialsResponseV1",
+      "isOrgAccountHoldersPageV1",
       "isOrgAuditEventResponseV1",
       "isOrgEffectiveAuthorizationResponseV1",
+      "isOrgMeV1",
+      "isOrgMembershipV1",
       "isOrgMicrosoftConnectionV1",
       "isOrgMicrosoftTokenResponseV1",
       "isOrgS2sCaller",
+      "isOrgTeamsV1",
       "isOrgTenantBrandingV1",
+      "isOrgTenantSeatsV1",
       "isOrgTenantStatusV1",
+      "isOrgTenantUserV1",
+      "isOrgTenantUsersPageV1",
+      "isOrgTenantV1",
       "isOrgUserDisplayNameV1",
+      "isOrgUserV1",
+      "isOrgUsersBatchV1",
+      "isOrgVisibilityV1",
+      "listAllOrgTenantUsers",
       "missingOrgS2sKeys",
       "normalizeOrgS2sQuery",
       "orgAuditEventRequestProblem",
@@ -2125,6 +2163,7 @@
       "orgS2sKey",
       "orgS2sRefusalStatus",
       "orgS2sRouteCallers",
+      "orgUsersBatchRequestProblem",
       "signOrgServiceRequest",
       "verifyOrgServiceRequest"
     ],
@@ -5653,6 +5692,12 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/org-service/src/tests/d7b-org-effective-authorization.spec.ts",
+        "project": "org-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/org-service/src/tests/d7b-org-identity-reads.integration.spec.ts",
         "project": "org-service",
         "status": "excluded"
       },
@@ -9356,6 +9401,12 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/org-service/src/tests/d7b-org-effective-authorization.integration.spec.ts",
+        "project": "org-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/org-service/src/tests/d7b-org-identity-reads.integration.spec.ts",
         "project": "org-service",
         "status": "excluded"
       },
@@ -13781,19 +13832,7 @@
       },
       {
         "excludedBy": "src/tests/**/*",
-        "from": "apps/ats-service/src/tests/indeed-apply-webhook.integration.spec.ts",
-        "project": "ats-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/ats-service/src/tests/src1-e2e-closure.integration.spec.ts",
-        "project": "ats-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/ats-service/src/tests/src2-extraction-repair.integration.spec.ts",
+        "from": "apps/ats-service/src/tests/support/in-process-org-directory.ts",
         "project": "ats-service",
         "status": "excluded"
       },
@@ -15607,6 +15646,30 @@
         "project": "ats-service",
         "status": "excluded"
       },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/ats-service/src/tests/indeed-apply-webhook.integration.spec.ts",
+        "project": "ats-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/ats-service/src/tests/src1-e2e-closure.integration.spec.ts",
+        "project": "ats-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/ats-service/src/tests/src2-extraction-repair.integration.spec.ts",
+        "project": "ats-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/ats-service/src/tests/tenant-policy-coverage.integration.spec.ts",
+        "project": "ats-service",
+        "status": "excluded"
+      },
       { "project": "ats-service", "status": "production" },
       { "project": "auth-service", "status": "production" },
       {
@@ -15621,6 +15684,7 @@
         "status": "excluded"
       },
       { "project": "documents-service", "status": "production" },
+      { "project": "identity", "status": "production" },
       {
         "excludedBy": "src/**/*.spec.tsx",
         "from": "libs/org-admin-web/src/microsoft/MicrosoftConnectionPanel.spec.tsx",
@@ -15649,6 +15713,11 @@
       {
         "from": "pact/consumers/org-effective-authorization/src/org-effective-authorization.consumer.test.ts",
         "project": "org-effective-authorization-pact",
+        "status": "unscoped"
+      },
+      {
+        "from": "pact/consumers/org-identity-reads/src/org-identity-reads.consumer.test.ts",
+        "project": "org-identity-reads-pact",
         "status": "unscoped"
       },
       {
@@ -15683,6 +15752,18 @@
       },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/org-service/src/tests/d7b-org-identity-reads.integration.spec.ts",
+        "project": "org-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/org-service/src/tests/d7b-org-identity-reads.spec.ts",
+        "project": "org-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/org-service/src/tests/org-microsoft-internal-connection.spec.ts",
         "project": "org-service",
         "status": "excluded"
@@ -15701,6 +15782,7 @@
       },
       { "project": "org-service", "status": "production" },
       { "project": "platform-admin", "status": "production" },
+      { "project": "portal", "status": "production" },
       {
         "from": "pact/consumers/sign-org-branding/src/org-tenant-branding.consumer.test.ts",
         "project": "sign-org-branding-pact",
@@ -15741,7 +15823,8 @@
         "project": "template-fill",
         "status": "excluded"
       },
-      { "project": "template-fill", "status": "production" }
+      { "project": "template-fill", "status": "production" },
+      { "project": "visibility", "status": "production" }
     ],
     "@aramo/org-connections-store": [{ "project": "org-service", "status": "production" }],
     "@aramo/org-service": [
@@ -19024,6 +19107,13 @@
       { "project": "template-html", "status": "production" }
     ],
     "@aramo/template-fill": [
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/ats-service/src/tests/support/in-process-org-directory.ts",
+        "project": "ats-service",
+        "status": "excluded"
+      },
+      { "project": "ats-service", "status": "production" },
       { "project": "documents-runtime", "status": "production" },
       {
         "excludedBy": "src/tests/**/*",
@@ -19875,6 +19965,13 @@
       "name": "org-effective-authorization-pact",
       "root": "pact/consumers/org-effective-authorization",
       "sourceRoot": "pact/consumers/org-effective-authorization/src",
+      "tags": ["pact-consumer"],
+      "targets": ["lint", "pact-test", "test"]
+    },
+    {
+      "name": "org-identity-reads-pact",
+      "root": "pact/consumers/org-identity-reads",
+      "sourceRoot": "pact/consumers/org-identity-reads/src",
       "tags": ["pact-consumer"],
       "targets": ["lint", "pact-test", "test"]
     },

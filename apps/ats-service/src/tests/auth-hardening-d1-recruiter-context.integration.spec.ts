@@ -51,6 +51,8 @@ import { AppModule } from '../app.module.js';
 
 import { placementCapacityMigrations } from './support/placement-capacity-migrations.js';
 
+import { withAtsInProcessOrgDirectory } from './support/in-process-org-directory.js';
+
 // §5 Auth-Hardening Directive 1 — Recruiter login verified (the foundational
 // unblock). Baseline: main 9d528f6.
 //
@@ -780,7 +782,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       // MODE B — NO resolver override. AppModule binds the real
       // IdentityEffectiveAuthorizationResolver. (No Cognito port: ats-service no
       // longer hosts the invite saga — Phase 3 M-2.)
-      module = await withInProcessEffectiveAuthorization(Test.createTestingModule({ imports: [AppModule] }), { portalScopes: PORTAL_SESSION_SCOPES, scopeCacheTtlSeconds: 300 }).compile();
+      module = await withInProcessEffectiveAuthorization(withAtsInProcessOrgDirectory(Test.createTestingModule({ imports: [AppModule] })), { portalScopes: PORTAL_SESSION_SCOPES, scopeCacheTtlSeconds: 300 }).compile();
       app = module.createNestApplication();
       app.use(cookieParser());
       app.useGlobalPipes(

@@ -24,8 +24,8 @@ function makeService(opts: {
     findById: async () => (opts.talent === undefined ? { first_name: 'John', last_name: 'Doe' } : opts.talent),
   } as unknown as TalentRecordRepository;
   const identity = {
-    findUserById: async () => ({ display_name: 'Purush' }),
-    findTenantNameById: async () => ({ display_name: 'Astre Consulting', name: 'astre' }),
+    user: async () => ({ display_name: 'Purush' }),
+    tenant: async () => ({ display_name: 'Astre Consulting', name: 'astre' }),
   } as unknown as IdentityRepository;
   const templateResolver = {
     resolveSource:

@@ -21,6 +21,8 @@ import { AppModule } from '../app.module.js';
 
 import { ConfigurableTestResolver } from './support/test-auth-harness.js';
 
+import { withAtsInProcessOrgDirectory } from './support/in-process-org-directory.js';
+
 // ATS-QA-1 I-4 (L2, amendment A3) — education read through Talent 360 and recruiter
 // edit (add / correct / remove), proven against real Postgres 17 + the full
 // AppModule (real guards). Invariants under proof:
@@ -280,7 +282,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       process.env['AUTH_AUDIENCE'] = AUDIENCE;
       process.env['AUTH_PUBLIC_KEY'] = publicPem;
 
-      module = await Test.createTestingModule({ imports: [AppModule] })
+      module = await withAtsInProcessOrgDirectory(Test.createTestingModule({ imports: [AppModule] }))
         .overrideProvider(EFFECTIVE_AUTHORIZATION_RESOLVER)
         .useValue(__resolver)
         .compile();

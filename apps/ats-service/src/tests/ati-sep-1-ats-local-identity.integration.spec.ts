@@ -32,6 +32,8 @@ import { SourcingService } from '../talent-identity/sourcing.service.js';
 
 import { ConfigurableTestResolver } from './support/test-auth-harness.js';
 
+import { withAtsInProcessOrgDirectory } from './support/in-process-org-directory.js';
+
 // ATI-SEP-1 T10 WP2 (Addenda A2 F-1 / A3) — ATS-local identity, end-to-end on
 // real Postgres 17: canonicalize → sourced_talent (idempotent per external id),
 // the sourcing pool + drill-in, promotion (tenant dedupe 409 + the ATS advisory
@@ -299,7 +301,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       process.env['AUTH_AUDIENCE'] = AUDIENCE;
       process.env['AUTH_PUBLIC_KEY'] = publicPem;
 
-      module = await Test.createTestingModule({ imports: [AppModule] })
+      module = await withAtsInProcessOrgDirectory(Test.createTestingModule({ imports: [AppModule] }))
         .overrideProvider(EFFECTIVE_AUTHORIZATION_RESOLVER)
         .useValue(__authzTestResolver)
         .compile();

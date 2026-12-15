@@ -28,6 +28,8 @@ import { LifecyclePollProducer } from '../requisition-integration/lifecycle-poll
 import { ensureWriteFreezeTenant } from './write-freeze-tenant.js';
 import { placementCapacityMigrations } from './support/placement-capacity-migrations.js';
 
+import { withAtsInProcessOrgDirectory } from './support/in-process-org-directory.js';
+
 // CB-D2-FG (ADR-0030) — the SAP Fieldglass PULL/delta STATE-OBSERVATION lifecycle
 // adapter, end-to-end against real Postgres 17 through the full app. The FG token
 // endpoint + the Buyer Job Posting delta download connector are FAKED (global
@@ -259,7 +261,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         getSecretValue: async () => encodeFieldglassCredential(FG_BUNDLE),
       };
 
-      const mod: TestingModule = await Test.createTestingModule({ imports: [AppModule] })
+      const mod: TestingModule = await withAtsInProcessOrgDirectory(Test.createTestingModule({ imports: [AppModule] }))
         .overrideProvider(SECRETS_MANAGER_PORT)
         .useValue(fakeSecrets)
         .compile();

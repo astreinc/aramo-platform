@@ -14,6 +14,7 @@ import {
   type PublishPolicyVersionInput,
 } from '@aramo/policy-store';
 
+import type { OrgIdentityDirectory } from '@aramo/org-connections';
 import { TenantPolicyCoverageRepository } from '../policy/tenant-policy-coverage.repository.js';
 
 // ADR-0024 PR-4a-2 — the startup coverage anti-join against real Postgres.
@@ -59,19 +60,6 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       db = new Client({ connectionString: dbUrl });
       await db.connect();
       for (const p of MIGRATIONS) await db.query(readFileSync(p, 'utf8'));
-      // Minimal identity.Tenant — only the columns the coverage anti-join reads
-      // (id, name, is_active). The full identity schema is owned by libs/identity;
-      // reconstructing the three read columns keeps this test to the JOIN + active-
-      // window logic under test. Column names verified against the libs/identity
-      // Tenant model.
-      await db.query('CREATE SCHEMA IF NOT EXISTS "identity"');
-      await db.query(
-        'CREATE TABLE "identity"."Tenant" (id uuid PRIMARY KEY, name text NOT NULL, is_active boolean NOT NULL DEFAULT true)',
-      );
-      await db.query(
-        'INSERT INTO "identity"."Tenant" (id,name,is_active) VALUES ($1,$2,true),($3,$4,true),($5,$6,false),($7,$8,true),($9,$10,true)',
-        [COVERED, 'Covered Co', UNCOVERED, 'Uncovered Co', INACTIVE, 'Inactive Co', SIGN_ONLY, 'Sign Only Co', ATS_REVOKED, 'Revoked Co'],
-      );
       // Minimal entitlement.TenantEntitlement — the three columns the ATS-product
       // predicate reads (tenant_id, capability, revoked_at), same approach as Tenant,
       // plus granted_source (no default; CCP-R1 requires every INSERT to name it).
@@ -101,7 +89,21 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
     }, 60_000);
 
     it('returns ONLY active ATS tenants lacking an active requisition-lifecycle package', async () => {
-      const repo = new TenantPolicyCoverageRepository(dbUrl);
+      // D7b S2: tenant is_active + name come from the org directory contract.
+      const tenants: Record<string, { name: string; is_active: boolean }> = {
+        [COVERED]: { name: 'Covered Co', is_active: true },
+        [UNCOVERED]: { name: 'Uncovered Co', is_active: true },
+        [INACTIVE]: { name: 'Inactive Co', is_active: false },
+        [SIGN_ONLY]: { name: 'Sign Only Co', is_active: true },
+        [ATS_REVOKED]: { name: 'Revoked Co', is_active: true },
+      };
+      const directory = {
+        tenant: async ({ tenant_id }: { tenant_id: string }) => {
+          const t = tenants[tenant_id];
+          return t === undefined ? null : { tenant_id, ...t };
+        },
+      } as unknown as OrgIdentityDirectory;
+      const repo = new TenantPolicyCoverageRepository(dbUrl, directory);
       try {
         const rows = await repo.findUncoveredTenants();
         const ids = rows.map((r) => r.tenant_id);

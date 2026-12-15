@@ -26,6 +26,8 @@ import { AppModule } from '../app.module.js';
 import { ConfigurableTestResolver } from './support/test-auth-harness.js';
 import { applyTalentRecordMigrations } from './talent-record-fixtures.js';
 
+import { withAtsInProcessOrgDirectory } from './support/in-process-org-directory.js';
+
 // Portal P1 PR-2a — Portal records + R10 negative-shape integration test
 // (extends the M3 PR-9 F23 negative-shape spec onto the records surface).
 //
@@ -375,9 +377,9 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         .setExpirationTime('1h')
         .sign(privateKey);
 
-      module = await Test.createTestingModule({
+      module = await withAtsInProcessOrgDirectory(Test.createTestingModule({
         imports: [AppModule],
-      })
+      }))
         .overrideProvider(EFFECTIVE_AUTHORIZATION_RESOLVER)
         .useValue(__authzTestResolver)
         .compile();

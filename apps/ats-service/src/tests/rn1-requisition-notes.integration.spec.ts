@@ -26,6 +26,8 @@ import { AppModule } from '../app.module.js';
 import { ConfigurableTestResolver } from './support/test-auth-harness.js';
 import { ensureWriteFreezeTenant } from './write-freeze-tenant.js';
 
+import { withAtsInProcessOrgDirectory } from './support/in-process-org-directory.js';
+
 // RN-1 Requisition Enterprise Notes (+ RN-1-A1 ActivityNoteEvent ledger) —
 // end-to-end runtime proofs against real Postgres 17. Skipped unless
 // ARAMO_RUN_INTEGRATION=1. Drives the real controller (create / pin / unpin /
@@ -229,7 +231,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       process.env['AUTH_PUBLIC_KEY'] = pem;
       process.env['MAILER_PROVIDER'] = 'stub';
 
-      module = await Test.createTestingModule({ imports: [AppModule] })
+      module = await withAtsInProcessOrgDirectory(Test.createTestingModule({ imports: [AppModule] }))
         .overrideProvider(EFFECTIVE_AUTHORIZATION_RESOLVER)
         .useValue(__authzTestResolver)
         .compile();

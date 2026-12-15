@@ -31,6 +31,8 @@ import {
   seedTalentRecord,
 } from './talent-record-fixtures.js';
 
+import { withAtsInProcessOrgDirectory } from './support/in-process-org-directory.js';
+
 // M5 PR-4 §4.11 — SelectionController integration spec.
 //
 // Boots AppModule via NestJS Test against a Postgres 17 testcontainer
@@ -321,7 +323,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         .setExpirationTime('1h')
         .sign(privateKey);
 
-      module = await Test.createTestingModule({ imports: [AppModule] })
+      module = await withAtsInProcessOrgDirectory(Test.createTestingModule({ imports: [AppModule] }))
         // HF-AUTH-1 — bind the Mode-A configurable resolver so the guard hydrates
         // AuthContext.scopes from the per-token grants above (no RBAC seeding).
         .overrideProvider(EFFECTIVE_AUTHORIZATION_RESOLVER)

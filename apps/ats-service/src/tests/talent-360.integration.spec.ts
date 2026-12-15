@@ -21,6 +21,8 @@ import { AppModule } from '../app.module.js';
 import { establishOpenRequisition } from './support/establish-open-requisition.js';
 import { ConfigurableTestResolver } from './support/test-auth-harness.js';
 
+import { withAtsInProcessOrgDirectory } from './support/in-process-org-directory.js';
+
 // GET /v1/talent-360/:id — the person-centric recruiter workspace composition,
 // proven against real Postgres 17 + the full AppModule (real guards + visibility
 // interceptor + resolver). The invariant under proof: Talent 360 composes
@@ -374,7 +376,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       process.env['AUTH_AUDIENCE'] = AUDIENCE;
       process.env['AUTH_PUBLIC_KEY'] = publicPem;
 
-      module = await Test.createTestingModule({ imports: [AppModule] })
+      module = await withAtsInProcessOrgDirectory(Test.createTestingModule({ imports: [AppModule] }))
         .overrideProvider(EFFECTIVE_AUTHORIZATION_RESOLVER)
         .useValue(__resolver)
         .compile();

@@ -29,6 +29,8 @@ import { establishOpenRequisition } from './support/establish-open-requisition.j
 import { ConfigurableTestResolver } from './support/test-auth-harness.js';
 import { publishRtrPolicy } from './helpers/rtr-readiness-harness.js';
 
+import { withAtsInProcessOrgDirectory } from './support/in-process-org-directory.js';
+
 // GET /v1/my-desk — recruiter command-center READ composition, proven against
 // real Postgres 17 + the full AppModule (real guards + visibility interceptor +
 // resolver). Proof matrix (Architect ruling):
@@ -411,7 +413,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         scopes: [],
       });
 
-      module = await Test.createTestingModule({ imports: [AppModule] })
+      module = await withAtsInProcessOrgDirectory(Test.createTestingModule({ imports: [AppModule] }))
         .overrideProvider(EFFECTIVE_AUTHORIZATION_RESOLVER)
         .useValue(__resolver)
         .compile();

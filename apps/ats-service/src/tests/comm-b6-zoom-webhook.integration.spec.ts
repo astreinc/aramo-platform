@@ -18,6 +18,8 @@ import { ZOOM_WEBHOOK_ROUTE, ZOOM_WEBHOOK_MAX_BODY_BYTES } from '../communicatio
 
 import { ensureWriteFreezeTenant } from './write-freeze-tenant.js';
 
+import { withAtsInProcessOrgDirectory } from './support/in-process-org-directory.js';
+
 // COMM-B6 — Zoom webhook lifecycle, HTTP boundary + real Postgres 17. Proves the
 // LOCKED anti-oracle flow end-to-end against SYNTHETIC Zoom-shaped events whose
 // correlation ids are KNOWN (the real embed→id capture is the explicit B8 gap):
@@ -150,7 +152,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       process.env['DATABASE_URL'] = url;
       process.env['ARAMO_ENV'] = 'itest';
 
-      module = await Test.createTestingModule({ imports: [AppModule] })
+      module = await withAtsInProcessOrgDirectory(Test.createTestingModule({ imports: [AppModule] }))
         .overrideProvider(SECRETS_MANAGER_WRITER)
         .useValue(new FakeSecretsWriter())
         .overrideProvider(ZoomWebhookSecretResolver)

@@ -12125,6 +12125,11 @@
     {
       "from": "ci/config/api-surface-manifest.json",
       "status": "unscoped",
+      "to": "apps/org-service/src/app/directory/org-identity-reads.controller.ts"
+    },
+    {
+      "from": "ci/config/api-surface-manifest.json",
+      "status": "unscoped",
       "to": "apps/org-service/src/app/microsoft/microsoft-callback.controller.ts"
     },
     {
@@ -35766,6 +35771,11 @@
     },
     {
       "from": "pact/consumers/org-effective-authorization/src/org-effective-authorization.consumer.test.ts",
+      "status": "unscoped",
+      "to": "pact/provider/src/verify-org.ts"
+    },
+    {
+      "from": "pact/consumers/org-identity-reads/src/org-identity-reads.consumer.test.ts",
       "status": "unscoped",
       "to": "pact/provider/src/verify-org.ts"
     },

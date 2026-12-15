@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { renderTemplate } from '@aramo/communications';
-import { IdentityRepository } from '@aramo/identity';
+import { ORG_IDENTITY_DIRECTORY, type OrgIdentityDirectory } from '@aramo/org-connections';
 import { PipelineRepository } from '@aramo/pipeline';
 import { RequisitionRepository } from '@aramo/requisition';
 import { TalentRecordRepository } from '@aramo/talent-record';
@@ -65,7 +65,9 @@ export class RequisitionContactDraftService {
     private readonly talents: TalentRecordRepository,
     private readonly requisitions: RequisitionRepository,
     private readonly pipelines: PipelineRepository,
-    private readonly identity: IdentityRepository,
+    // D-7(b) (LOCKED) R-3 — the recruiter's name and the tenant's name come from org-service's
+    // users/by-id and tenants/by-id contracts (tenant-scoped, fail closed), never the identity tables.
+    @Inject(ORG_IDENTITY_DIRECTORY) private readonly identity: OrgIdentityDirectory,
     @Inject(REQUISITION_CONTACT_TEMPLATE_RESOLVER)
     private readonly template: RequisitionContactTemplateResolver,
     // ET-5 — D-1 Option C source decision (tenant override else code default).
@@ -100,8 +102,8 @@ export class RequisitionContactDraftService {
     const firstName = talent?.first_name ?? null;
     const displayName = talent === null ? null : `${talent.first_name} ${talent.last_name}`.trim() || null;
     // 5. Recruiter + tenant display identities.
-    const user = await this.identity.findUserById(args.recruiter_id);
-    const tenant = await this.identity.findTenantNameById(args.tenant_id);
+    const user = await this.identity.user({ tenant_id: args.tenant_id, user_id: args.recruiter_id });
+    const tenant = await this.identity.tenant({ tenant_id: args.tenant_id });
     // 6. Build the AUTHORITATIVE requisition-contact context (server-reloaded).
     const reference = `REQ-${req.requisition_number}`;
     const ctx: RequisitionContactContext = {

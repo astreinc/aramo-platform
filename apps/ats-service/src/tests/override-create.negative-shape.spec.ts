@@ -27,6 +27,8 @@ import { AppModule } from '../app.module.js';
 import { ConfigurableTestResolver } from './support/test-auth-harness.js';
 import { ensureWriteFreezeTenant } from './write-freeze-tenant.js';
 
+import { withAtsInProcessOrgDirectory } from './support/in-process-org-directory.js';
+
 // M4 PR-5 §4.11 — companion negative-shape integration test for POST
 // /v1/examinations/{examination_id}/overrides.
 //
@@ -344,9 +346,9 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         .setExpirationTime('1h')
         .sign(privateKey);
 
-      module = await Test.createTestingModule({
+      module = await withAtsInProcessOrgDirectory(Test.createTestingModule({
         imports: [AppModule],
-      })
+      }))
         .overrideProvider(EFFECTIVE_AUTHORIZATION_RESOLVER)
         .useValue(__authzTestResolver)
         .compile();

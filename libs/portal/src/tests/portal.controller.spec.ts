@@ -135,17 +135,13 @@ const TENANT_NAMES: Record<string, string> = {
   [TENANT_A]: 'Acme Corp',
   [TENANT_B]: 'Globex',
 };
+// D-7(b) S2 — the org directory's tenants/by-id read (OrgTenantV1 subset).
 function makeTenantService() {
   return {
-    getTenantById: async (id: string) => ({
-      id,
-      name: TENANT_NAMES[id] ?? null,
-      is_active: true,
-      created_at: '2026-01-01T00:00:00.000Z',
-      updated_at: '2026-01-01T00:00:00.000Z',
-      identity_provider: null,
-      status: 'active',
-    }),
+    tenant: async ({ tenant_id }: { tenant_id: string }) =>
+      TENANT_NAMES[tenant_id] === undefined
+        ? null
+        : { tenant_id, name: TENANT_NAMES[tenant_id], is_active: true },
   };
 }
 
