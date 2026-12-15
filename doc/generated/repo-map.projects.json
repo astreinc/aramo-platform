@@ -525,9 +525,12 @@
       "ReleaseIdentityService",
       "RequestId",
       "RequestIdMiddleware",
+      "SIGNUP_TEST_TENANT_ADMIN_ROLE_ID",
+      "SIGNUP_TEST_TENANT_OWNER_ROLE_ID",
       "SKILLS_TAXONOMY_MIGRATIONS",
       "TALENT_EVIDENCE_LATE_COLUMN_MIGRATIONS",
       "agingDaysInTimeZone",
+      "applySignupTestSchema",
       "assertModuleHasNoLlmImports",
       "civilDayUtcMs",
       "computeEmailFingerprint",
@@ -1478,6 +1481,7 @@
       "IdentityModule",
       "IdentityProviderPolicyService",
       "IdentityRepository",
+      "IdentitySchemaPersonalSignupRiskState",
       "IdentityService",
       "InMemoryScopeCache",
       "InvitationLifecycleService",
@@ -1495,6 +1499,8 @@
       "OrgSignRetentionReadsService",
       "OrganizationRegionService",
       "PENDING_LINK_TTL_MS",
+      "PERSONAL_SIGNUP_RISK_STATE",
+      "PERSONAL_SIGNUP_SIGN_IN_LINKS",
       "PRIVACY_OUTCOME_TEXT_MAX",
       "PRIVACY_PROOF_TTL_MS",
       "PRIVACY_SIGN_IN_LINKS",
@@ -1553,6 +1559,7 @@
       "idpAllowedForTenantKind",
       "inProcessOrgIdentityCommandsProvider",
       "inProcessOrgPlatformCommandsProvider",
+      "inProcessPersonalSignupSignInLinks",
       "initialRiskState",
       "isDomainVerificationStatus",
       "isHolderIndexViolation",
@@ -1577,7 +1584,8 @@
       "withInProcessOrgPlatformCommands",
       "withInProcessOrgPrivacy",
       "withInProcessOrgSignIn",
-      "withInProcessOrgSignRetention"
+      "withInProcessOrgSignRetention",
+      "withInProcessPersonalSignupSignInLinks"
     ],
     "@aramo/identity-contracts": [
       "MINT_DENYING_STATUSES",
@@ -5969,6 +5977,18 @@
       },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/org-service/src/tests/personal-signup-native.spec.ts",
+        "project": "org-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/org-service/src/tests/personal-signup.integration.spec.ts",
+        "project": "org-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/org-service/src/tests/settings-d2-audit-events.integration.spec.ts",
         "project": "org-service",
         "status": "excluded"
@@ -5988,6 +6008,12 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/org-service/src/tests/settings-d5-roles-catalog.integration.spec.ts",
+        "project": "org-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/org-service/src/tests/sign-signup.integration.spec.ts",
         "project": "org-service",
         "status": "excluded"
       },
@@ -6193,19 +6219,13 @@
       },
       {
         "excludedBy": "src/tests/**/*",
-        "from": "apps/platform-admin/src/tests/personal-signup-native.spec.ts",
-        "project": "platform-admin",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/platform-admin/src/tests/personal-signup.integration.spec.ts",
-        "project": "platform-admin",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
         "from": "apps/platform-admin/src/tests/platform-me.integration.spec.ts",
+        "project": "platform-admin",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/platform-admin/src/tests/platform-personal.integration.spec.ts",
         "project": "platform-admin",
         "status": "excluded"
       },
@@ -6235,13 +6255,7 @@
       },
       {
         "excludedBy": "src/tests/**/*",
-        "from": "apps/platform-admin/src/tests/sign-signup.integration.spec.ts",
-        "project": "platform-admin",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/platform-admin/src/tests/subdomain-1-signup-console.spec.ts",
+        "from": "apps/platform-admin/src/tests/subdomain-1-console.spec.ts",
         "project": "platform-admin",
         "status": "excluded"
       },
@@ -7082,6 +7096,18 @@
       { "project": "identity-contracts", "status": "production" },
       { "project": "import", "status": "production" },
       { "project": "integration", "status": "production" },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/org-service/src/tests/personal-signup.integration.spec.ts",
+        "project": "org-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/org-service/src/tests/sign-signup.integration.spec.ts",
+        "project": "org-service",
+        "status": "excluded"
+      },
       { "project": "org-service", "status": "production" },
       {
         "excludedBy": "src/tests/**/*",
@@ -7260,13 +7286,13 @@
       },
       {
         "excludedBy": "src/tests/**/*",
-        "from": "apps/platform-admin/src/tests/personal-signup.integration.spec.ts",
+        "from": "apps/platform-admin/src/tests/platform-me.integration.spec.ts",
         "project": "platform-admin",
         "status": "excluded"
       },
       {
         "excludedBy": "src/tests/**/*",
-        "from": "apps/platform-admin/src/tests/platform-me.integration.spec.ts",
+        "from": "apps/platform-admin/src/tests/platform-personal.integration.spec.ts",
         "project": "platform-admin",
         "status": "excluded"
       },
@@ -7284,13 +7310,7 @@
       },
       {
         "excludedBy": "src/tests/**/*",
-        "from": "apps/platform-admin/src/tests/sign-signup.integration.spec.ts",
-        "project": "platform-admin",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/platform-admin/src/tests/subdomain-1-signup-console.spec.ts",
+        "from": "apps/platform-admin/src/tests/subdomain-1-console.spec.ts",
         "project": "platform-admin",
         "status": "excluded"
       },
@@ -7598,6 +7618,11 @@
       { "project": "ai-draft", "status": "production" },
       {
         "from": "pact/provider/src/verify-api.ts",
+        "project": "aramo-pact-provider",
+        "status": "unscoped"
+      },
+      {
+        "from": "pact/provider/src/verify-org.ts",
         "project": "aramo-pact-provider",
         "status": "unscoped"
       },
@@ -9747,6 +9772,24 @@
       },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/org-service/src/tests/personal-signup-native.spec.ts",
+        "project": "org-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/org-service/src/tests/personal-signup.integration.spec.ts",
+        "project": "org-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/org-service/src/tests/phone-at-signup-1.spec.ts",
+        "project": "org-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/org-service/src/tests/settings-d2-audit-events.integration.spec.ts",
         "project": "org-service",
         "status": "excluded"
@@ -9766,6 +9809,12 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/org-service/src/tests/settings-d5-roles-catalog.integration.spec.ts",
+        "project": "org-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/org-service/src/tests/sign-signup.integration.spec.ts",
         "project": "org-service",
         "status": "excluded"
       },
@@ -10141,24 +10190,6 @@
       },
       {
         "excludedBy": "src/tests/**/*",
-        "from": "apps/platform-admin/src/tests/personal-signup-native.spec.ts",
-        "project": "platform-admin",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/platform-admin/src/tests/personal-signup.integration.spec.ts",
-        "project": "platform-admin",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/platform-admin/src/tests/phone-at-signup-1.spec.ts",
-        "project": "platform-admin",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
         "from": "apps/platform-admin/src/tests/platform-invitation.service.spec.ts",
         "project": "platform-admin",
         "status": "excluded"
@@ -10171,13 +10202,13 @@
       },
       {
         "excludedBy": "src/tests/**/*",
-        "from": "apps/platform-admin/src/tests/platform.integration.spec.ts",
+        "from": "apps/platform-admin/src/tests/platform-personal.integration.spec.ts",
         "project": "platform-admin",
         "status": "excluded"
       },
       {
         "excludedBy": "src/tests/**/*",
-        "from": "apps/platform-admin/src/tests/sign-signup.integration.spec.ts",
+        "from": "apps/platform-admin/src/tests/platform.integration.spec.ts",
         "project": "platform-admin",
         "status": "excluded"
       },
@@ -12166,13 +12197,14 @@
       { "project": "documents-service", "status": "production" },
       {
         "excludedBy": "src/tests/**/*",
-        "from": "apps/platform-admin/src/tests/a3-5-ats-document-legal-hold.client.spec.ts",
-        "project": "platform-admin",
+        "from": "apps/org-service/src/tests/phone-at-signup-1-sender.spec.ts",
+        "project": "org-service",
         "status": "excluded"
       },
+      { "project": "org-service", "status": "production" },
       {
         "excludedBy": "src/tests/**/*",
-        "from": "apps/platform-admin/src/tests/phone-at-signup-1-sender.spec.ts",
+        "from": "apps/platform-admin/src/tests/a3-5-ats-document-legal-hold.client.spec.ts",
         "project": "platform-admin",
         "status": "excluded"
       },
@@ -12607,6 +12639,18 @@
       { "project": "import", "status": "production" },
       { "project": "integration", "status": "production" },
       { "project": "intelligence-integration", "status": "production" },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/org-service/src/tests/personal-signup.integration.spec.ts",
+        "project": "org-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/org-service/src/tests/sign-signup.integration.spec.ts",
+        "project": "org-service",
+        "status": "excluded"
+      },
       { "project": "org-service", "status": "production" },
       { "project": "pipeline", "status": "production" },
       {
@@ -12618,12 +12662,6 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/platform-admin/src/tests/dashboard.integration.spec.ts",
-        "project": "platform-admin",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/platform-admin/src/tests/personal-signup.integration.spec.ts",
         "project": "platform-admin",
         "status": "excluded"
       },
@@ -12642,12 +12680,6 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/platform-admin/src/tests/platform.integration.spec.ts",
-        "project": "platform-admin",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/platform-admin/src/tests/sign-signup.integration.spec.ts",
         "project": "platform-admin",
         "status": "excluded"
       },
@@ -14339,7 +14371,37 @@
       },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/org-service/src/tests/personal-signup-attempt-purge-sweeper.spec.ts",
+        "project": "org-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/org-service/src/tests/personal-signup-native.spec.ts",
+        "project": "org-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/org-service/src/tests/personal-signup.integration.spec.ts",
+        "project": "org-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/org-service/src/tests/phone-at-signup-1.spec.ts",
+        "project": "org-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/org-service/src/tests/sign-seat-limit.adapter.spec.ts",
+        "project": "org-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/org-service/src/tests/sign-signup.integration.spec.ts",
         "project": "org-service",
         "status": "excluded"
       },
@@ -14370,31 +14432,13 @@
       },
       {
         "excludedBy": "src/tests/**/*",
-        "from": "apps/platform-admin/src/tests/personal-signup-attempt-purge-sweeper.spec.ts",
-        "project": "platform-admin",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/platform-admin/src/tests/personal-signup-native.spec.ts",
-        "project": "platform-admin",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/platform-admin/src/tests/personal-signup.integration.spec.ts",
-        "project": "platform-admin",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/platform-admin/src/tests/phone-at-signup-1.spec.ts",
-        "project": "platform-admin",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
         "from": "apps/platform-admin/src/tests/platform-me.integration.spec.ts",
+        "project": "platform-admin",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/platform-admin/src/tests/platform-personal.integration.spec.ts",
         "project": "platform-admin",
         "status": "excluded"
       },
@@ -14419,12 +14463,6 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/platform-admin/src/tests/priv-admin-1-privacy-requests-operator.spec.ts",
-        "project": "platform-admin",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/platform-admin/src/tests/sign-signup.integration.spec.ts",
         "project": "platform-admin",
         "status": "excluded"
       },
@@ -14585,7 +14623,7 @@
     ],
     "@aramo/identity-contracts": [
       {
-        "from": "pact/provider/src/verify-platform-admin.ts",
+        "from": "pact/provider/src/verify-org.ts",
         "project": "aramo-pact-provider",
         "status": "unscoped"
       },
@@ -14883,6 +14921,31 @@
       },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/org-service/src/tests/personal-signup-native.spec.ts",
+        "project": "org-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/org-service/src/tests/personal-signup.integration.spec.ts",
+        "project": "org-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/org-service/src/tests/phone-at-signup-1-sender.spec.ts",
+        "project": "org-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/org-service/src/tests/phone-at-signup-1.spec.ts",
+        "project": "org-service",
+        "status": "excluded"
+      },
+      { "project": "org-service", "status": "production" },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/platform-admin/src/tests/ccp-a1-platform-role-authorization.spec.ts",
         "project": "platform-admin",
         "status": "excluded"
@@ -15051,19 +15114,7 @@
       },
       {
         "excludedBy": "src/tests/**/*",
-        "from": "apps/platform-admin/src/tests/personal-signup-native.spec.ts",
-        "project": "platform-admin",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/platform-admin/src/tests/personal-signup.integration.spec.ts",
-        "project": "platform-admin",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/platform-admin/src/tests/phone-at-signup-1.spec.ts",
+        "from": "apps/platform-admin/src/tests/platform-personal.integration.spec.ts",
         "project": "platform-admin",
         "status": "excluded"
       },
@@ -15107,6 +15158,12 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/personal-free.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/phone-at-signup-1.spec.ts",
         "project": "sign-service",
         "status": "excluded"
       },
@@ -15700,19 +15757,20 @@
       },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/org-service/src/tests/personal-signup.integration.spec.ts",
+        "project": "org-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/org-service/src/tests/sign-signup.integration.spec.ts",
+        "project": "org-service",
+        "status": "excluded"
+      },
+      { "project": "org-service", "status": "production" },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/platform-admin/src/tests/legal-change-notice.integration.spec.ts",
-        "project": "platform-admin",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/platform-admin/src/tests/personal-signup.integration.spec.ts",
-        "project": "platform-admin",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/platform-admin/src/tests/sign-signup.integration.spec.ts",
         "project": "platform-admin",
         "status": "excluded"
       },
@@ -17336,13 +17394,7 @@
       },
       {
         "excludedBy": "src/tests/**/*",
-        "from": "apps/platform-admin/src/tests/personal-signup.integration.spec.ts",
-        "project": "platform-admin",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/platform-admin/src/tests/phone-at-signup-1-sender.spec.ts",
+        "from": "apps/platform-admin/src/tests/platform-personal.integration.spec.ts",
         "project": "platform-admin",
         "status": "excluded"
       },
@@ -18672,6 +18724,36 @@
         "project": "org-service",
         "status": "excluded"
       },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/org-service/src/tests/personal-signup-native.spec.ts",
+        "project": "org-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/org-service/src/tests/personal-signup-terms-v2.spec.ts",
+        "project": "org-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/org-service/src/tests/personal-signup.integration.spec.ts",
+        "project": "org-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/org-service/src/tests/phone-at-signup-1.spec.ts",
+        "project": "org-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/org-service/src/tests/sign-signup.integration.spec.ts",
+        "project": "org-service",
+        "status": "excluded"
+      },
       { "project": "org-service", "status": "production" },
       {
         "excludedBy": "src/tests/**/*",
@@ -18867,37 +18949,7 @@
       },
       {
         "excludedBy": "src/tests/**/*",
-        "from": "apps/platform-admin/src/tests/personal-signup-native.spec.ts",
-        "project": "platform-admin",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/platform-admin/src/tests/personal-signup-terms-v2.spec.ts",
-        "project": "platform-admin",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/platform-admin/src/tests/personal-signup.integration.spec.ts",
-        "project": "platform-admin",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/platform-admin/src/tests/phone-at-signup-1.spec.ts",
-        "project": "platform-admin",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
         "from": "apps/platform-admin/src/tests/platform-sign.controller.spec.ts",
-        "project": "platform-admin",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/platform-admin/src/tests/sign-signup.integration.spec.ts",
         "project": "platform-admin",
         "status": "excluded"
       },
