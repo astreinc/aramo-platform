@@ -24,6 +24,7 @@ import { OrgCommercialDirectoryModule } from './commercial-directory/org-commerc
 import { OrgPlatformConsoleModule } from './platform-console/org-platform-console.module.js';
 import { OrgMicrosoftModule } from './microsoft/microsoft.module.js';
 import { SignupModule } from './signup/signup.module.js';
+import { OrgTenantCapabilitiesModule } from './entitlement/org-tenant-capabilities.module.js';
 import { AtsAuditFinancialsGateClient } from './organization/ats-audit-financials-gate.client.js';
 import { PublicInvitationController } from './organization/public-invitation.controller.js';
 import { SignSeatLimitAdapter } from './organization/sign-seat-limit.adapter.js';
@@ -85,6 +86,8 @@ import { SignSeatLimitAdapter } from './organization/sign-seat-limit.adapter.js'
     OrgCommercialDirectoryModule,
     // D-7(b) (LOCKED) R-3 + R-4 + D-7 (a) — the operator console's reads (/internal/org/platform/*, caller platform).
     OrgPlatformConsoleModule,
+    // D-7(b) R-3 + D-4 — PO ruling 2026-12-15: the Sign API token plan check (tenants/capabilities, caller sign).
+    OrgTenantCapabilitiesModule,
     // D-7(b) (LOCKED) D-5 (a) — the Sign signup flow (Business and Personal, public /v1/signup/sign/*) and the
     // Personal sweeps, moved from platform-admin: org-service owns the signup tables and the tenants and users
     // signup creates.

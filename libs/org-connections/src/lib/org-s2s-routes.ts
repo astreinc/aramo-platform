@@ -93,6 +93,7 @@ import {
   ORG_PLATFORM_PERSONAL_INVITE_ISSUE_PATH,
 } from './platform-console-contract.js';
 import { ORG_USERS_VERIFIED_BY_EMAIL_PATH } from './verified-email-contract.js';
+import { ORG_TENANT_CAPABILITIES_PATH } from './tenant-capabilities-contract.js';
 
 // Aramo-Org-Microsoft-SharePoint-Phase-3-Amendment-A2-Close-Out-v1_0-LOCKED A2-1 — who may call each
 // internal route of the organization S2S family. The verifying guard (org-service OrgS2sRequestGuard,
@@ -141,6 +142,8 @@ import { ORG_USERS_VERIFIED_BY_EMAIL_PATH } from './verified-email-contract.js';
 //   D-7(b) S4b part 2     sign-in/link-attach-policy: auth (proven account linking's organization facts);
 //                         users/verified-by-email: sign ONLY (PO ruling 2026-12-15, the verified-email lookup
 //                         of guest saved marks and signer reuse values)
+//   D-7(b) R-3 + D-4      tenants/capabilities: sign ONLY (PO ruling 2026-12-15: the Sign API / MCP token plan
+//                         check — a token has no user, so the R-1 resolver does not fit; replaces SU-DV-1)
 //   D-7(b) S3b commands   platform (the operator console; D-7 (a), no operator exception): commercial role-change
 //                         apply + platform-owner bootstrap (PO ruling H2; the bootstrap CLI signs as platform),
 //                         tenant provision / deactivate / lifecycle / subdomain / owner-invite record, user
@@ -189,6 +192,7 @@ export const ORG_S2S_ROUTE_CALLERS: Readonly<Record<string, readonly OrgS2sCalle
   [ORG_SIGN_IN_IDP_POLICY_PATH]: ['auth'],
   [ORG_SIGN_IN_LINK_ATTACH_POLICY_PATH]: ['auth'],
   [ORG_USERS_VERIFIED_BY_EMAIL_PATH]: ['sign'],
+  [ORG_TENANT_CAPABILITIES_PATH]: ['sign'],
   [ORG_INVITATIONS_ACTIVATE_ACCEPTED_PATH]: ['auth'],
   [ORG_TENANT_STATUS_TRANSITION_PATH]: ['auth'],
   [ORG_PRIVACY_CREATE_PATH]: ['sign', 'platform'],

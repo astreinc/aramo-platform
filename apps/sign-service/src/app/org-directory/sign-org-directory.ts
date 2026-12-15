@@ -7,6 +7,7 @@ import {
   ORG_IDENTITY_COMMANDS,
   ORG_IDENTITY_DIRECTORY,
   ORG_PRIVACY_REQUESTS,
+  ORG_TENANT_CAPABILITIES,
   ORG_UUID_RE,
   ORG_VERIFIED_EMAIL_DIRECTORY,
   OrgVerifiedEmailHttpClient,
@@ -14,10 +15,12 @@ import {
   OrgIdentityCommandsHttpClient,
   OrgIdentityDirectoryHttpClient,
   OrgPrivacyRequestsHttpClient,
+  OrgTenantCapabilitiesHttpClient,
   type OrgCommandRefusal,
   type OrgIdentityCommands,
   type OrgIdentityDirectory,
   type OrgPrivacyRequests,
+  type OrgTenantCapabilitiesReader,
   type OrgTenantV1,
 } from '@aramo/org-connections';
 
@@ -129,13 +132,24 @@ export function signCommercialOrgDirectory(org: Pick<OrgIdentityDirectory, 'tena
         new OrgVerifiedEmailHttpClient({ onFailure: (reason) => new Logger('OrgVerifiedEmail').warn(`verified-email lookup failed (fail closed): ${reason}`) }),
     },
     {
+      // D-7(b) R-3 + D-4 — PO ruling 2026-12-15: the Sign API / MCP token plan check is org-service's
+      // GET /internal/org/tenants/capabilities (as `sign`, never cached; a failed read is 503 ORG_SERVICE_UNAVAILABLE
+      // and refuses the call).
+      provide: ORG_TENANT_CAPABILITIES,
+      useFactory: (): OrgTenantCapabilitiesReader =>
+        new OrgTenantCapabilitiesHttpClient({
+          unavailable: signOrgDirectoryUnavailable,
+          onFailure: (reason) => new Logger('OrgTenantCapabilities').warn(`plan check failed (fail closed): ${reason}`),
+        }),
+    },
+    {
       // D-7(b) R-6 — the commercial services of SubscriptionModule.forRoot read the tenant kind through org-service.
       provide: COMMERCIAL_ORG_DIRECTORY,
       useFactory: (org: OrgIdentityDirectory): CommercialOrgDirectory => signCommercialOrgDirectory(org),
       inject: [ORG_IDENTITY_DIRECTORY],
     },
   ],
-  exports: [ORG_IDENTITY_DIRECTORY, ORG_IDENTITY_COMMANDS, AUTH_SIGN_IN_LINKS, ORG_PRIVACY_REQUESTS, ORG_VERIFIED_EMAIL_DIRECTORY, COMMERCIAL_ORG_DIRECTORY],
+  exports: [ORG_IDENTITY_DIRECTORY, ORG_IDENTITY_COMMANDS, AUTH_SIGN_IN_LINKS, ORG_PRIVACY_REQUESTS, ORG_VERIFIED_EMAIL_DIRECTORY, ORG_TENANT_CAPABILITIES, COMMERCIAL_ORG_DIRECTORY],
 })
 export class SignOrgDirectoryModule {}
 

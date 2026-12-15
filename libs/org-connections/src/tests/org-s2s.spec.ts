@@ -154,6 +154,8 @@ describe('the route caller lists', () => {
       '/internal/org/tenants/users': ['ats', 'sign'],
       '/internal/org/tenants/seats': ['sign'],
       '/internal/org/tenants/idp-policy': ['sign'],
+      // PO ruling 2026-12-15 — the Sign API token plan check.
+      '/internal/org/tenants/capabilities': ['sign'],
       '/internal/org/visibility': ['ats'],
       '/internal/org/teams': ['ats'],
       '/internal/org/me': ['ats'],
