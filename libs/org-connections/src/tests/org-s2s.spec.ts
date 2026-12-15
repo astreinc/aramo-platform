@@ -152,6 +152,7 @@ describe('the route caller lists', () => {
       '/internal/org/memberships': ['ats', 'sign', 'documents'],
       '/internal/org/tenants/users': ['ats', 'sign'],
       '/internal/org/tenants/seats': ['sign'],
+      '/internal/org/tenants/idp-policy': ['sign'],
       '/internal/org/visibility': ['ats'],
       '/internal/org/teams': ['ats'],
       '/internal/org/me': ['ats'],

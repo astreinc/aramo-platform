@@ -14,6 +14,7 @@ import {
   ORG_TENANT_BY_ID_PATH,
   ORG_TENANT_BY_SLUG_PATH,
   ORG_TENANT_SEATS_PATH,
+  ORG_TENANT_IDP_POLICY_PATH,
   ORG_TENANT_STATUS_PATH,
   ORG_TENANT_USERS_PATH,
   ORG_USER_BY_EMAIL_PATH,
@@ -393,6 +394,13 @@ describe('sign-service → org identity reads (R-3)', () => {
     const q = { tenant_id: IDS.tenant, product: 'sign' };
     await readGet('sign', 'a seats read from sign-service', ORG_TENANT_SEATS_PATH, q, { tenant_id: IDS.tenant, product: 'sign', used: integer(0) }, async (c) => {
       expect(typeof (await c.seats({ tenant_id: IDS.tenant, product: 'sign' })).used).toBe('number');
+    });
+  });
+
+  it('tenants/idp-policy: the sign-in provider policy of a tenant', async () => {
+    const q = { tenant_id: IDS.tenant };
+    await readGet('sign', 'an idp-policy read from sign-service', ORG_TENANT_IDP_POLICY_PATH, q, { tenant_id: IDS.tenant, enforced: like(false), pin: null }, async (c) => {
+      expect((await c.idpPolicy({ tenant_id: IDS.tenant })).tenant_id).toBe(IDS.tenant);
     });
   });
 });

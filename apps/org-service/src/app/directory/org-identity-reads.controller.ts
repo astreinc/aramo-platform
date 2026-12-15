@@ -14,6 +14,7 @@ import {
   type OrgMeV1,
   type OrgTeamsV1,
   type OrgTenantSeatsV1,
+  type OrgTenantIdpPolicyV1,
   type OrgTenantUsersPageV1,
   type OrgTenantV1,
   type OrgUsersBatchRequestV1,
@@ -39,6 +40,7 @@ import { OrgS2sRequestGuard } from '../microsoft/org-service-request.guard.js';
 //   GET  /internal/org/memberships          callers ats, sign, documents
 //   GET  /internal/org/tenants/users        callers ats, sign
 //   GET  /internal/org/tenants/seats        caller sign
+//   GET  /internal/org/tenants/idp-policy   caller sign (D-7(b) S3b: the tenant's provider pin)
 //   GET  /internal/org/visibility           caller ats
 //   GET  /internal/org/teams                caller ats
 //   GET  /internal/org/me                   caller ats
@@ -204,6 +206,19 @@ export class OrgTenantSeatsController {
   }
 }
 
+@Controller('internal/org/tenants/idp-policy')
+@UseGuards(OrgS2sRequestGuard)
+export class OrgTenantIdpPolicyController {
+  constructor(private readonly reads: OrgIdentityReadsService) {}
+
+  @Get()
+  @HttpCode(HttpStatus.OK)
+  @Header('Cache-Control', 'no-store')
+  async read(@Query('tenant_id') tenantId: string | undefined, @RequestId() requestId: string): Promise<OrgTenantIdpPolicyV1> {
+    return this.reads.idpPolicy({ tenant_id: uuid(tenantId, 'tenant_id', requestId) });
+  }
+}
+
 @Controller('internal/org/visibility')
 @UseGuards(OrgS2sRequestGuard)
 export class OrgVisibilityController {
@@ -281,6 +296,7 @@ export const ORG_IDENTITY_READ_CONTROLLERS = [
   OrgMembershipController,
   OrgTenantUsersController,
   OrgTenantSeatsController,
+  OrgTenantIdpPolicyController,
   OrgVisibilityController,
   OrgTeamsController,
   OrgMeController,

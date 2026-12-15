@@ -180,6 +180,11 @@ export function orgDirectoryFrom(tenants?: unknown, identity?: unknown, roles?: 
     async seats(q) {
       return { tenant_id: q.tenant_id, product: 'sign', used: (await call<number>(i, 'countSignSeats', q.tenant_id)) ?? 0 };
     },
+    async idpPolicy(q) {
+      // D-7(b) S3b — the tenant's provider pin (a mock's IdentityProviderPolicyService-style policyOf, if any).
+      const p = (await call<{ enforced: boolean; pin: string | null }>(i, 'policyOf', q.tenant_id)) ?? { enforced: false, pin: null };
+      return { tenant_id: q.tenant_id, enforced: p.enforced, pin: p.pin };
+    },
     async visibility(q) {
       return { tenant_id: q.tenant_id, principal_id: q.principal_id, report_user_ids: [], team_ids: [] };
     },

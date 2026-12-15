@@ -3,6 +3,7 @@ import { Logger, ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import cookieParser from 'cookie-parser';
 import type { NestExpressApplication } from '@nestjs/platform-express';
+import { assertAuthS2sKeys } from '@aramo/auth-connections';
 import { assertOrgS2sKeys } from '@aramo/org-connections';
 
 import { AppModule } from './app/app.module.js';
@@ -12,6 +13,8 @@ async function bootstrap(): Promise<void> {
   // service-to-service keys this service holds (one per direction). A missing key refuses boot; an
   // unset key is never treated as "skip".
   assertOrgS2sKeys('sign-service');
+  // D-7(b) (LOCKED) R-2 — the sign-in provider read is signed aramo-auth-s2s-v1 with AUTH_S2S_KEY_SIGN.
+  assertAuthS2sKeys('sign-service');
   const port = process.env['PORT'] ?? 3003;
   // Aramo Sign launch — rawBody keeps the exact bytes of each request so the
   // billing webhook verifies the provider signature over what was actually sent.

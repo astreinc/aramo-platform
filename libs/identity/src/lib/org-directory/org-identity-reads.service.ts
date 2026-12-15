@@ -10,6 +10,7 @@ import {
   type OrgMeV1,
   type OrgTeamsV1,
   type OrgTenantSeatsV1,
+  type OrgTenantIdpPolicyV1,
   type OrgTenantUsersPageV1,
   type OrgTenantV1,
   type OrgUserV1,
@@ -46,6 +47,7 @@ import { TeamRepository } from '../team.repository.js';
 //   membership        IdentityRepository.findMembership + findRoleKeysForMembership + RoleService.getScopesByUserAndTenant
 //   tenantUsers       IdentityRepository.listTenantUsers (every membership), ordered as the assignable roster
 //   seats             IdentityRepository.countSignSeats
+//   idpPolicy         IdentityProviderPolicyService.policyOf (enforced + pin; D-7(b) S3b)
 //   visibility        ManagementEdgeRepository.findTransitiveReportUserIds + TeamRepository.findActiveTeamIdsForUser
 //   teams             TeamRepository.findAllTeamsForTenant + its memberships
 //   me                IdentityService.getMe + ProductAvailabilityService.forPrincipal
@@ -147,6 +149,15 @@ export class OrgIdentityReadsService implements OrgIdentityDirectory {
 
   async seats(q: { tenant_id: string; product: 'sign' }): Promise<OrgTenantSeatsV1> {
     return { tenant_id: q.tenant_id, product: q.product, used: await this.identity.countSignSeats(q.tenant_id) };
+  }
+
+  async idpPolicy(q: { tenant_id: string }): Promise<OrgTenantIdpPolicyV1> {
+    // IdentityProviderPolicyService.policyOf, verbatim: a pin is enforced when the policy row exists.
+    const [policy, tenant] = await Promise.all([
+      this.prisma.tenantIdentityProviderPolicy.findUnique({ where: { tenant_id: q.tenant_id } }),
+      this.prisma.tenant.findUnique({ where: { id: q.tenant_id }, select: { identity_provider: true } }),
+    ]);
+    return { tenant_id: q.tenant_id, enforced: policy !== null, pin: tenant?.identity_provider ?? null };
   }
 
   async visibility(q: { tenant_id: string; principal_id: string; max_depth: number }): Promise<OrgVisibilityV1> {

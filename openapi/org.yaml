@@ -1983,6 +1983,69 @@ paths:
               schema:
                 $ref: 'common.yaml#/components/schemas/ErrorResponse'
 
+  /internal/org/tenants/idp-policy:
+    get:
+      operationId: getOrgTenantIdpPolicy
+      security: []
+      summary: A tenant's sign-in provider pin (D-7(b) S3b, R-3).
+      description: >
+        Private-network service-to-service call (aramo-org-s2s-v2, the same signing as /internal/org/authorization/effective: one key per caller, constant-time verification within ±300s). Never cached (Cache-Control no-store); the caller fails closed on a timeout, a transport error, a 5xx, a refused signature or a malformed answer. The requested tenant_id travels in the signed query. Minimal: whether the tenant ENFORCES a provider pin (AUTH-SIGNIN-1 R1) and the pinned provider — what Sign's "Signed in with …" label uses when a user's links record no provider.
+      parameters:
+        - name: tenant_id
+          in: query
+          required: true
+          schema: { type: string, format: uuid }
+        - name: X-Aramo-Org-S2S-Caller
+          in: header
+          required: true
+          description: The calling service. Only sign is allowed on this route; any other caller is refused (403) before the signature is checked.
+          schema:
+            type: string
+            enum: [sign]
+        - name: X-Aramo-Org-S2S-Timestamp
+          in: header
+          required: true
+          description: Unix epoch seconds when the request was signed. Rejected if outside ±300s of now.
+          schema:
+            type: string
+        - name: X-Aramo-Org-S2S-Signature
+          in: header
+          required: true
+          description: base64(HMAC-SHA256(caller key, canonical aramo-org-s2s-v2 string)).
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The V1 answer. Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgTenantIdpPolicyV1'
+        '400':
+          description: 'A missing or malformed parameter (VALIDATION_ERROR, `details.reason` `invalid_<field>`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '401':
+          description: 'Missing, malformed, stale or invalid signature (AUTH_REQUIRED).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: 'A caller that is not allowed on this route (INSUFFICIENT_PERMISSIONS, `details.reason` `caller_not_allowed`).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '503':
+          description: '`ORG_SERVICE_UNAVAILABLE` (`not_configured`) — request authentication is not configured.'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+
   /internal/org/visibility:
     get:
       operationId: getOrgVisibility
@@ -3712,6 +3775,14 @@ components:
         tenant_id: { type: string, format: uuid }
         product: { type: string, enum: [sign] }
         used: { type: integer, minimum: 0 }
+    OrgTenantIdpPolicyV1:
+      type: object
+      additionalProperties: false
+      required: [tenant_id, enforced, pin]
+      properties:
+        tenant_id: { type: string, format: uuid }
+        enforced: { type: boolean }
+        pin: { type: [string, 'null'] }
     OrgVisibilityV1:
       type: object
       additionalProperties: false

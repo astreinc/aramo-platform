@@ -7,6 +7,7 @@ import {
   ORG_TEAMS_PATH,
   ORG_TENANT_BY_ID_PATH,
   ORG_TENANT_BY_SLUG_PATH,
+  ORG_TENANT_IDP_POLICY_PATH,
   ORG_TENANT_SEATS_PATH,
   ORG_TENANT_USERS_PATH,
   ORG_USER_BY_EMAIL_PATH,
@@ -62,7 +63,8 @@ import { ORG_TENANT_BRANDING_PATH } from './tenant-branding-contract.js';
 //                         tenants by slug: ats (Indeed webhook host); memberships: ats (task assignee), sign
 //                         (owner / admin checks, template authority), documents (Studio template authority);
 //                         tenant roster: ats (assignable pickers, roster validators), sign (in-app purchase);
-//                         seats: sign; visibility, teams, me: ats; account holders: platform (legal notice)
+//                         seats: sign; visibility, teams, me: ats; account holders: platform (legal notice);
+//                         tenants/idp-policy: sign ("Signed in with …", D-7(b) S3b)
 //   D-7(b) R-4 commands   roles/replace: sign (subscribing-owner activation; per-caller change policy
 //                         ORG_ROLES_REPLACE_CALLER_POLICY_V1); sign-custom-roles (reads + create / update /
 //                         delete / assign / unassign): sign (the Sign workspace custom-role screens)
@@ -88,6 +90,7 @@ export const ORG_S2S_ROUTE_CALLERS: Readonly<Record<string, readonly OrgS2sCalle
   [ORG_MEMBERSHIP_PATH]: ['ats', 'sign', 'documents'],
   [ORG_TENANT_USERS_PATH]: ['ats', 'sign'],
   [ORG_TENANT_SEATS_PATH]: ['sign'],
+  [ORG_TENANT_IDP_POLICY_PATH]: ['sign'],
   [ORG_VISIBILITY_PATH]: ['ats'],
   [ORG_TEAMS_PATH]: ['ats'],
   [ORG_ME_PATH]: ['ats'],

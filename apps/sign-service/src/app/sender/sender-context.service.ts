@@ -1,7 +1,8 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { AramoError } from '@aramo/common';
 import type { AuthContextType } from '@aramo/auth';
-import { IdentityProviderPolicyService, normalizeIdp } from '@aramo/identity';
+import { AUTH_SIGN_IN_LINKS, type AuthSignInLinks } from '@aramo/auth-connections';
+import { normalizeIdp } from '@aramo/identity';
 import { ESIGN_SCOPE, type TenantDto } from '@aramo/identity-contracts';
 import { ORG_IDENTITY_DIRECTORY, type OrgIdentityDirectory } from '@aramo/org-connections';
 import { SignTemplateEntitlementService } from '@aramo/subscription';
@@ -188,9 +189,10 @@ export class SenderContextService {
     // Personal Free v1.1 — optional so existing compositions/tests keep working;
     // absent ⇒ Personal authoring stays refused (today's behaviour).
     @Optional() private readonly personal?: PersonalSendGate,
-    // Sign Mobile B-11 — the provider recorded for the user's sign-in link. D-7(b): still in-process — the
-    // recorded providers are sign-in link data (ExternalIdentityIdp) that R-2 moves to auth-service in S4.
-    @Optional() private readonly idps?: IdentityProviderPolicyService,
+    // Sign Mobile B-11 — the provider recorded for the user's sign-in link. D-7(b) R-2 (S3b): the recorded
+    // providers are auth-service's sign-in link data, read through its signed contract (aramo-auth-s2s-v1 as
+    // `sign`); the tenant's pin comes from org-service's tenants/idp-policy read (ORG_IDENTITY_DIRECTORY).
+    @Optional() @Inject(AUTH_SIGN_IN_LINKS) private readonly idps?: AuthSignInLinks,
     // Sign 1.14 — payment availability (absent ⇒ payments off).
     @Optional() private readonly payments?: SignPaymentsGate,
     // TEMPLATE-PRODUCT-1 §8.1 / §8.5 — the template plan (P-6) and the person's live template
@@ -223,13 +225,13 @@ export class SenderContextService {
   async identityProviderOf(user_id: string, tenant_id: string): Promise<SignInProvider | null> {
     if (this.idps === undefined) return null;
     try {
-      const recorded = [...new Set((await this.idps.recordedIdpsOf(user_id)).map((x) => normalizeIdp(x)))];
+      const recorded = [...new Set((await this.idps.recordedIdps({ user_id })).idps.map((x) => normalizeIdp(x)))];
       if (recorded.length === 1) {
         const only = recorded[0];
         return only === 'google' || only === 'microsoft' || only === 'apple' ? only : null;
       }
       if (recorded.length > 1) return null;
-      const policy = await this.idps.policyOf(tenant_id);
+      const policy = await this.org.idpPolicy({ tenant_id });
       const pin = policy.enforced ? normalizeIdp(policy.pin) : null;
       return pin === 'google' || pin === 'microsoft' || pin === 'apple' ? pin : null;
     } catch {

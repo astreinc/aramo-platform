@@ -17,6 +17,7 @@ import { orgS2sKey, signOrgServiceRequest, type OrgS2sProductCaller } from './or
 //   GET  /internal/org/memberships?tenant_id=&user_id=        → OrgMembershipV1      (404 membership_not_found)
 //   GET  /internal/org/tenants/users?tenant_id=&cursor=&limit= → OrgTenantUsersPageV1 (paged roster)
 //   GET  /internal/org/tenants/seats?tenant_id=&product=sign  → OrgTenantSeatsV1
+//   GET  /internal/org/tenants/idp-policy?tenant_id=          → OrgTenantIdpPolicyV1 (D-7(b) S3b: Sign's "Signed in with …")
 //   GET  /internal/org/visibility?tenant_id=&principal_id=&max_depth= → OrgVisibilityV1
 //   GET  /internal/org/teams?tenant_id=                       → OrgTeamsV1
 //   GET  /internal/org/me?tenant_id=&principal_id=            → OrgMeV1
@@ -46,6 +47,7 @@ export const ORG_TENANT_BY_SLUG_PATH = '/internal/org/tenants/by-slug';
 export const ORG_MEMBERSHIP_PATH = '/internal/org/memberships';
 export const ORG_TENANT_USERS_PATH = '/internal/org/tenants/users';
 export const ORG_TENANT_SEATS_PATH = '/internal/org/tenants/seats';
+export const ORG_TENANT_IDP_POLICY_PATH = '/internal/org/tenants/idp-policy';
 export const ORG_VISIBILITY_PATH = '/internal/org/visibility';
 export const ORG_TEAMS_PATH = '/internal/org/teams';
 export const ORG_ME_PATH = '/internal/org/me';
@@ -167,6 +169,16 @@ export interface OrgTenantSeatsV1 {
   used: number;
 }
 
+/**
+ * D-7(b) S3b — a tenant's sign-in provider pin (AUTH-SIGNIN-1 R1): whether the tenant ENFORCES a pin and the
+ * pinned provider. Minimal: what Sign's "Signed in with …" label uses (sender-context identityProviderOf).
+ */
+export interface OrgTenantIdpPolicyV1 {
+  tenant_id: string;
+  enforced: boolean;
+  pin: string | null;
+}
+
 export interface OrgVisibilityV1 {
   tenant_id: string;
   principal_id: string;
@@ -241,6 +253,8 @@ export interface OrgIdentityDirectory {
   membership(q: { tenant_id: string; user_id: string }, requestId?: string): Promise<OrgMembershipV1 | null>;
   tenantUsers(q: { tenant_id: string; cursor?: string | null; limit?: number }, requestId?: string): Promise<OrgTenantUsersPageV1>;
   seats(q: { tenant_id: string; product: 'sign' }, requestId?: string): Promise<OrgTenantSeatsV1>;
+  /** D-7(b) S3b — caller `sign` only: the tenant's provider pin (enforced + pin). */
+  idpPolicy(q: { tenant_id: string }, requestId?: string): Promise<OrgTenantIdpPolicyV1>;
   visibility(q: { tenant_id: string; principal_id: string; max_depth: number }, requestId?: string): Promise<OrgVisibilityV1>;
   teams(q: { tenant_id: string }, requestId?: string): Promise<OrgTeamsV1>;
   me(q: { tenant_id: string; principal_id: string }, requestId?: string): Promise<OrgMeV1>;
@@ -390,6 +404,10 @@ export function isOrgTenantUsersPageV1(v: unknown): v is OrgTenantUsersPageV1 {
 
 export function isOrgTenantSeatsV1(v: unknown): v is OrgTenantSeatsV1 {
   return isObj(v) && isStr(v['tenant_id']) && v['product'] === 'sign' && typeof v['used'] === 'number' && Number.isSafeInteger(v['used']) && v['used'] >= 0;
+}
+
+export function isOrgTenantIdpPolicyV1(v: unknown): v is OrgTenantIdpPolicyV1 {
+  return isObj(v) && isStr(v['tenant_id']) && typeof v['enforced'] === 'boolean' && isNStr(v['pin']);
 }
 
 export function isOrgVisibilityV1(v: unknown): v is OrgVisibilityV1 {
@@ -564,6 +582,12 @@ export class OrgIdentityDirectoryHttpClient implements OrgIdentityDirectory {
     const body = await this.get(ORG_TENANT_SEATS_PATH, { tenant_id: q.tenant_id, product: q.product }, requestId, false);
     if (!isOrgTenantSeatsV1(body) || body.tenant_id !== q.tenant_id) throw this.fail('seat read', 'org_malformed', requestId);
     return body;
+  }
+
+  async idpPolicy(q: { tenant_id: string }, requestId = 'unknown'): Promise<OrgTenantIdpPolicyV1> {
+    const body = await this.get(ORG_TENANT_IDP_POLICY_PATH, { tenant_id: q.tenant_id }, requestId, false);
+    if (!isOrgTenantIdpPolicyV1(body) || body.tenant_id !== q.tenant_id) throw this.fail('provider pin read', 'org_malformed', requestId);
+    return { tenant_id: body.tenant_id, enforced: body.enforced, pin: body.pin };
   }
 
   async visibility(q: { tenant_id: string; principal_id: string; max_depth: number }, requestId = 'unknown'): Promise<OrgVisibilityV1> {

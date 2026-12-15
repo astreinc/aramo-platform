@@ -1,4 +1,5 @@
 import { Global, Logger, Module } from '@nestjs/common';
+import { AUTH_SIGN_IN_LINKS, AuthSignInLinksHttpClient, type AuthSignInLinks } from '@aramo/auth-connections';
 import { AramoError, ERROR_CODES } from '@aramo/common';
 import type { TenantDto } from '@aramo/identity-contracts';
 import {
@@ -62,8 +63,19 @@ export function signOrgCommandRefused(refusal: OrgCommandRefusal, requestId: str
           onFailure: (what, reason) => new Logger('OrgIdentityCommands').warn(`organization ${what} failed (fail closed): ${reason}`),
         }),
     },
+    {
+      // D-7(b) R-2 — the sign-in link data is auth-service's: the recorded sign-in providers of a user come
+      // from its signed read (aramo-auth-s2s-v1 as `sign`, AUTH_S2S_KEY_SIGN, fail closed).
+      provide: AUTH_SIGN_IN_LINKS,
+      useFactory: (): AuthSignInLinks =>
+        new AuthSignInLinksHttpClient({
+          caller: 'sign',
+          unavailable: (reason, requestId) => new AramoError('AUTH_SERVICE_UNAVAILABLE', 'The sign-in details could not be read. Try again in a moment.', 503, { requestId, details: { reason } }),
+          onFailure: (what, reason) => new Logger('AuthSignInLinks').warn(`${what} failed (fail closed): ${reason}`),
+        }),
+    },
   ],
-  exports: [ORG_IDENTITY_DIRECTORY, ORG_IDENTITY_COMMANDS],
+  exports: [ORG_IDENTITY_DIRECTORY, ORG_IDENTITY_COMMANDS, AUTH_SIGN_IN_LINKS],
 })
 export class SignOrgDirectoryModule {}
 

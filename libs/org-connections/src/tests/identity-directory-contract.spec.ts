@@ -132,6 +132,18 @@ describe('OrgIdentityDirectoryHttpClient', () => {
     expect(tenantUsers).toHaveBeenNthCalledWith(2, { tenant_id: TENANT, cursor: 'b186NTAw', limit: 500 }, undefined);
   });
 
+  it('tenants/idp-policy (D-7(b) S3b): { tenant_id, enforced, pin } only; a foreign tenant or a bad shape fails closed', async () => {
+    const ok = new OrgIdentityDirectoryHttpClient({ caller: 'sign', env: ENV, fetchFn: async (url) => {
+      expect(url).toBe(`http://org.test/internal/org/tenants/idp-policy?tenant_id=${TENANT}`);
+      return { ok: true, status: 200, json: async () => ({ tenant_id: TENANT, enforced: true, pin: 'google', extra: 1 }) };
+    } });
+    expect(await ok.idpPolicy({ tenant_id: TENANT })).toEqual({ tenant_id: TENANT, enforced: true, pin: 'google' });
+    const foreign = new OrgIdentityDirectoryHttpClient({ caller: 'sign', env: ENV, fetchFn: async () => ({ ok: true, status: 200, json: async () => ({ tenant_id: OTHER_TENANT, enforced: false, pin: null }) }) });
+    await expect(foreign.idpPolicy({ tenant_id: TENANT })).rejects.toBeInstanceOf(OrgDirectoryUnavailableError);
+    const bad = new OrgIdentityDirectoryHttpClient({ caller: 'sign', env: ENV, fetchFn: async () => ({ ok: true, status: 200, json: async () => ({ tenant_id: TENANT, enforced: 'yes', pin: null }) }) });
+    await expect(bad.idpPolicy({ tenant_id: TENANT })).rejects.toBeInstanceOf(OrgDirectoryUnavailableError);
+  });
+
   it('builds paths from the contract constants', () => {
     expect(ORG_TENANT_BY_ID_PATH).toBe('/internal/org/tenants/by-id');
   });

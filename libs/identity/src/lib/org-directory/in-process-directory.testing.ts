@@ -38,6 +38,7 @@ class LazyInProcessDirectory implements OrgIdentityDirectory {
   membership: OrgIdentityDirectory['membership'] = (q) => this.d.membership(q);
   tenantUsers: OrgIdentityDirectory['tenantUsers'] = (q) => this.d.tenantUsers(q);
   seats: OrgIdentityDirectory['seats'] = (q) => this.d.seats(q);
+  idpPolicy: OrgIdentityDirectory['idpPolicy'] = (q) => this.d.idpPolicy(q);
   visibility: OrgIdentityDirectory['visibility'] = (q) => this.d.visibility(q);
   teams: OrgIdentityDirectory['teams'] = (q) => this.d.teams(q);
   me: OrgIdentityDirectory['me'] = (q) => this.d.me(q);

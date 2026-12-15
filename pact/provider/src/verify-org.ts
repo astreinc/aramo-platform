@@ -122,6 +122,8 @@ const ORG_SERVICE_MIGRATIONS = [
   'libs/identity/prisma/migrations/20261016000000_ic1_user_tenant_cardinality/migration.sql',
   'libs/identity/prisma/migrations/20261016000001_ic1_user_tenant_immutable/migration.sql',
   'libs/identity/prisma/migrations/20261015000002_ic4_tenant_kind/migration.sql',
+  // D-7(b) (LOCKED) S3b — tenants/idp-policy (consumer `sign`) reads TenantIdentityProviderPolicy.
+  'libs/identity/prisma/migrations/20261020200000_sign_signup_idp_pin/migration.sql',
   'libs/identity/prisma/migrations/20261022100000_sign_signup_org_details/migration.sql',
   'libs/identity/prisma/migrations/20261022110000_domain_enforcement_p3/migration.sql',
   // D-7(b) (LOCKED) R-1 — the authorization endpoint reads the Sign custom roles (consumer `sign`).
@@ -191,7 +193,7 @@ const AUTH_SERVICE_ORG_PACT = resolve(ROOT, 'pact/pacts/auth-service-aramo-org-s
 // Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-3 / S2 — consumers ats-service,
 // sign-service, documents-service and platform-admin (pact/consumers/org-identity-reads) → the
 // identity read contracts (GET users/by-id, users/by-email, tenants/by-id, tenants/by-slug,
-// memberships, tenants/users, tenants/seats, visibility, teams, me, account-holders; POST
+// memberships, tenants/users, tenants/seats, tenants/idp-policy, visibility, teams, me, account-holders; POST
 // users/batch; ats-service's GET tenants/status for the write freeze). ats-service, sign-service and
 // documents-service interactions join their existing pact files; platform-admin's are a new file.
 // RETURNED SHAPES REGISTERED HERE (engineering law: a new route's returned shape is registered with
@@ -202,7 +204,8 @@ const AUTH_SERVICE_ORG_PACT = resolve(ROOT, 'pact/pacts/auth-service-aramo-org-s
 // profile{ address_line1, address_line2, city, state_province, postal_code, country_code,
 // primary_contact_email }, created_at } · OrgMembershipV1 { membership_id, user_id, tenant_id, is_active,
 // invite_status, deactivated_at, role_keys[], scopes[] } · OrgTenantUsersPageV1 { tenant_id, items[],
-// next_cursor } · OrgTenantSeatsV1 { tenant_id, product, used } · OrgVisibilityV1 { tenant_id,
+// next_cursor } · OrgTenantSeatsV1 { tenant_id, product, used } · OrgTenantIdpPolicyV1 { tenant_id, enforced,
+// pin } (S3b; reads TenantIdentityProviderPolicy, migration 20261020200000 added to the list) · OrgVisibilityV1 { tenant_id,
 // principal_id, report_user_ids[], team_ids[] } · OrgTeamsV1 { tenant_id, teams[{ team_id, name,
 // is_active, member_user_ids[] }] } · OrgMeV1 { tenant_id, principal_id, me, products } ·
 // OrgAccountHoldersPageV1 { items[{ user_id, tenant_id, email, tenant_kind }], next_after_user_id };

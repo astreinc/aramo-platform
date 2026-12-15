@@ -207,8 +207,12 @@ describe('B-11 — user.identity_provider on the sender context', () => {
       findUserById: vi.fn(async () => ({ id: BROWSER.sub, email: 'a@co.test', display_name: 'Ann' })),
       findMembership: vi.fn(async () => null),
       findRoleKeysForMembership: vi.fn(async () => []),
+      // D-7(b) S3b — the tenant's pin comes from org-service's tenants/idp-policy read.
+      policyOf: idps?.policyOf ?? (async () => ({ enforced: false, pin: null })),
     };
-    return new SenderContextService(orgDirectoryFrom(tenants, identity) as never, orgDisplayNamesFrom(identity), undefined, undefined, idps as never);
+    // D-7(b) S3b — the recorded providers come from auth-service's sign-in link read.
+    const links = idps === undefined ? undefined : { recordedIdps: async (q: { user_id: string }) => ({ user_id: q.user_id, idps: await idps.recordedIdpsOf(q.user_id) }) };
+    return new SenderContextService(orgDirectoryFrom(tenants, identity) as never, orgDisplayNamesFrom(identity), undefined, undefined, links as never);
   }
   const policy = (enforced: boolean, pin: string | null) => async () => ({ enforced, pin });
 
