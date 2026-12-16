@@ -19,6 +19,7 @@ import {
   SIGN_KBA_FEATURE,
   SIGN_QES_FEATURE,
   SIGN_REPORTS_FEATURE,
+  SIGN_FORMS_FEATURE,
   SIGN_SMS_DELIVERY_FEATURE,
   SIGN_SMS_OTP_FEATURE,
   SIGN_EMAIL_OTP_FEATURE,
@@ -114,6 +115,9 @@ export interface SenderContextView {
     qes: boolean;
     india_estamp: boolean;
     reports: boolean;
+    // FORMS-1 R-9 — sign.forms launched AND a plan that includes templates (Business or paid
+    // Personal; never Free) AND the caller may use templates, create and send.
+    forms: boolean;
   };
   // True only for a BUSINESS tenant whose principal holds create + send.
   can_send: boolean;
@@ -251,6 +255,24 @@ export class SenderContextService {
     return (await this.tenantOf(tenant_id, requestId)).kind;
   }
 
+  // FORMS-1 R-3 — the name a public form page shows for the publishing account: the organization's
+  // name, or for a Personal account the publisher's own name (personalWorkspaceLabel without the
+  // "— Personal" suffix, which means nothing to a respondent).
+  async publicAccountName(tenant_id: string, owner_user_id: string, requestId: string): Promise<string> {
+    const tenant = await this.tenantOf(tenant_id, requestId);
+    if (tenant.kind !== 'PERSONAL') return tenant.organization_name;
+    const name = ((await this.users.displayName(owner_user_id, requestId).catch(() => null)) ?? '').trim();
+    return name.length > 0 ? name : 'Aramo Sign';
+  }
+
+  // FORMS-1 R-4 — the publisher's email for the "form paused" notice, while their account is
+  // active in this tenant (null otherwise: the notice is skipped).
+  async activeUserEmail(tenant_id: string, user_id: string, requestId: string): Promise<{ email: string; name: string } | null> {
+    const user = await this.org.user({ tenant_id, user_id }, requestId).catch(() => null);
+    if (user === null || !user.is_active || user.deactivated_at !== null || user.email === null || user.email === undefined) return null;
+    return { email: user.email, name: user.display_name ?? user.email };
+  }
+
   /**
    * Client Rule Consolidation C1 — whether the tenant may author and change envelopes (BUSINESS,
    * or PERSONAL while Personal sending is open): the `author` check of the envelope actions.
@@ -357,6 +379,7 @@ export class SenderContextService {
         india_estamp: (this.features ?? new SignFeatureGate()).isAvailable(SIGN_INDIA_ESTAMP_FEATURE),
         // Feature-Parity §1.13 — plans B+: never true for a PERSONAL tenant.
         reports: business && (this.features ?? new SignFeatureGate()).isAvailable(SIGN_REPORTS_FEATURE),
+        forms: gate.isAvailable(SIGN_FORMS_FEATURE) && templatesAvailable && templates.template_plan === 'INCLUDED' && permissions.templates && permissions.create && permissions.send,
       },
       can_send: (business || personalOpen) && permissions.create && permissions.send,
       personal_sending_enabled: personalOpen,

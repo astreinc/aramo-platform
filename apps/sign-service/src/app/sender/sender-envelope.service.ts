@@ -67,6 +67,7 @@ import {
   type CorrectionInputOperation,
   type CorrectionResult,
   SignIntegrationRepository,
+  SignFormRepository,
 } from '@aramo/sign';
 import {
   correctionPausedByOtherCopy,
@@ -312,6 +313,8 @@ export class SenderEnvelopeService {
     @Optional() @Inject(ENVELOPE_NOTIFICATION_SERVICE) private readonly notifications?: EnvelopeNotificationService,
     // Public API Phase 1 (R-6) — application names for "via <app>" in the activity.
     @Optional() private readonly integrations?: SignIntegrationRepository,
+    // FORMS-1 R-4 — "via form": the form an envelope came from (absent ⇒ never tagged).
+    @Optional() private readonly formRecords?: SignFormRepository,
   ) {}
 
   /** Feature-Parity (Amendment A1) — the ownership check, for the QES / e-stamp sender routes. */
@@ -540,10 +543,13 @@ export class SenderEnvelopeService {
             sender_email: senders.get(e.created_by)?.email ?? null,
             document_titles: e.documents.map((d) => d.title),
           };
+    // FORMS-1 R-4 — the envelopes that came from a form carry the form's name ("via form").
+    const viaForm = this.formRecords !== undefined && rows.length > 0 ? await this.formRecords.formsOfEnvelopes(auth.tenant_id, rows.map((e) => e.id)).catch(() => new Map<string, { form_id: string; name: string }>()) : new Map<string, { form_id: string; name: string }>();
     return {
       items: rows.map((e) => ({
         ...listFacts(e),
         id: e.id,
+        via_form: viaForm.get(e.id) ?? null,
         subject: e.subject,
         status: e.status,
         created_at: e.created_at.toISOString(),
@@ -1786,7 +1792,9 @@ export class SenderEnvelopeService {
     await this.personal?.assertLegalAccepted(tenant, auth.sub, requestId);
   }
 
-  async send(auth: AuthContextType, envelope_id: string, body: { subject?: unknown }, requestId: string, meta: { ip?: string | null; ifMatch?: string } = {}) {
+  // FORMS-1 R-3 / R-4 — `meta.no_invitation_for`: a form's respondent (who signs straight away) gets
+  // no invitation email; `meta.ip` is then the RESPONDENT's address (the Personal risk gate).
+  async send(auth: AuthContextType, envelope_id: string, body: { subject?: unknown }, requestId: string, meta: { ip?: string | null; ifMatch?: string; no_invitation_for?: string } = {}) {
     const tenant = await this.context.assertCanAuthorTenant(auth, requestId);
     let expected = expectedRevision(auth, meta.ifMatch, envelope_id, requestId);
     let d = await this.assertMayChange(auth, envelope_id, requestId);
@@ -1863,7 +1871,11 @@ export class SenderEnvelopeService {
     // its automatic reminders (a system reminder has no IP and is never re-checked). A Personal
     // send reached here only because the check above passed; Business sends are not checked.
     const send_verdict: SendRiskVerdict = tenant.kind === 'PERSONAL' ? 'ALLOWED' : 'NOT_GATED';
-    await this.provider.sendEnvelope(auth.tenant_id, envelope_id, auth.sub, undefined, { auto_reminders: { send_verdict }, ...(expected !== undefined ? { expected_revision: expected } : {}) });
+    await this.provider.sendEnvelope(auth.tenant_id, envelope_id, auth.sub, undefined, {
+      auto_reminders: { send_verdict },
+      ...(expected !== undefined ? { expected_revision: expected } : {}),
+      ...(meta.no_invitation_for !== undefined ? { no_invitation_for: meta.no_invitation_for } : {}),
+    });
     // M-A3 §5 — the sender's saved contacts for these recipients were just used.
     await this.contactStore?.touchUsed(auth.tenant_id, auth.sub, d.recipients.flatMap((r) => (r.email === null ? [] : [r.email]))).catch(() => undefined);
     return this.detail(auth, envelope_id, requestId);

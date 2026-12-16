@@ -491,6 +491,9 @@ export {
   type SavedSignatureRow,
 } from './lib/sign-saved-signature.repository.js';
 export { SignContactRepository, SignContactDuplicateError, contactEmailKey, type SignContactRow } from './lib/sign-contact.repository.js';
+// FORMS-1 (Aramo-Sign-Forms-1-Directive-v1_0-LOCKED) — Sign Forms: the rules and the tables.
+export * from './lib/forms/form-rules.js';
+export { SignFormRepository, type SignFormRow, type SignFormCreate, type SignFormSettings, type SignFormResponseRow, type SignFormChallengeRow } from './lib/forms/sign-form.repository.js';
 // Aramo Sign Mobile M-A12 W1-E / W1-F — the user's Sign profile, settings, app-issue
 // metadata and template favorites.
 export {

@@ -71,6 +71,8 @@ import {
   MaxmindGeoIpAdapter,
   SMS_VERIFICATION_PORT,
   identityRetirementFromEnv,
+  ROBOT_CHECK_PORT,
+  robotCheckAdapterFromEnv,
   smsVerificationAdapterFromEnv,
 } from '@aramo/identity-contracts';
 
@@ -172,6 +174,9 @@ import { RegulatedSigningService } from './regulated/regulated-signing.service.j
 import { EsignSenderRegulatedController } from './regulated/esign-sender-regulated.controller.js';
 import { EsignSignerQesController } from './regulated/esign-signer-qes.controller.js';
 import { SenderTemplatesService } from './sender/sender-templates.service.js';
+import { EsignSenderFormsController } from './forms/esign-sender-forms.controller.js';
+import { SignFormsPublicController } from './forms/sign-forms-public.controller.js';
+import { SignFormsService } from './forms/sign-forms.service.js';
 import { SignTemplateFillService } from './sender/sign-template-fill.service.js';
 import { EsignSenderReportsController } from './sender/esign-sender-reports.controller.js';
 import { SenderReportsService } from './sender/sender-reports.service.js';
@@ -420,7 +425,7 @@ import { StripeConnectPaymentProvider } from './payments/stripe-connect-payment.
   // Sign Unified Product S-4 — the Sign token endpoint, the Sign API and the
   // workspace's installation administration.
   // DOC-TEMPLATE-LIB-1 T-5 — the sender's template routes (Documents API over the signed channel).
-  controllers: [EsignProviderController, EsignSignerController, EsignSenderController, EsignSenderTemplatesController, EsignSenderTemplateStudioController, EsignSenderReportsController, EsignBillingController, SignOAuthController, SignOAuthAuthorizeController, SignConnectedAppsController, SignAgentCopyController, SignApiController, SignMcpController, SignOAuthMetadataController, IntegrationAdminController, RecipientInboxController, SignFoldersController, SignReportController, SignLegalController, SignAccountController, SavedSignatureController, SignMeSigningStatsController, SignMeNotificationsController, SignAppleRevokeController, SignPrivacyRequestController, SignPrivacyPublicController, SignTalentErasureController, SignRetentionController, SignBrandingController, SignBrandingPublicController, SignCustomRolesController, SignSenderMessagingController, SignRecipientVerificationController, SignWhatsAppWebhookController, SignSmsInboundWebhookController, SignIdentityVerificationController, SignPaymentsSenderController, SignPaymentsPublicController, EsignSenderRegulatedController, EsignSignerQesController, SenderPhoneStepUpController, SignCloudStorageController, SignSharePointController, SignSmsCertificationController, SignUserSmsConsentController, SignPersonalRiskInternalController],
+  controllers: [EsignProviderController, EsignSignerController, EsignSenderController, EsignSenderTemplatesController, EsignSenderFormsController, SignFormsPublicController, EsignSenderTemplateStudioController, EsignSenderReportsController, EsignBillingController, SignOAuthController, SignOAuthAuthorizeController, SignConnectedAppsController, SignAgentCopyController, SignApiController, SignMcpController, SignOAuthMetadataController, IntegrationAdminController, RecipientInboxController, SignFoldersController, SignReportController, SignLegalController, SignAccountController, SavedSignatureController, SignMeSigningStatsController, SignMeNotificationsController, SignAppleRevokeController, SignPrivacyRequestController, SignPrivacyPublicController, SignTalentErasureController, SignRetentionController, SignBrandingController, SignBrandingPublicController, SignCustomRolesController, SignSenderMessagingController, SignRecipientVerificationController, SignWhatsAppWebhookController, SignSmsInboundWebhookController, SignIdentityVerificationController, SignPaymentsSenderController, SignPaymentsPublicController, EsignSenderRegulatedController, EsignSignerQesController, SenderPhoneStepUpController, SignCloudStorageController, SignSharePointController, SignSmsCertificationController, SignUserSmsConsentController, SignPersonalRiskInternalController],
   providers: [
     // D-7(b) (LOCKED) R-7 — the database-free adapters (were IdentityCoreModule's): the Personal send gate's
     // geo lookup, the privacy execution's Cognito retirement, the Personal risk step-up's SMS code.
@@ -505,6 +510,10 @@ import { StripeConnectPaymentProvider } from './payments/stripe-connect-payment.
     { provide: ORG_USER_DISPLAY_NAME_READER, useFactory: (): OrgUserDisplayNameReader => new OrgUserDisplayNameHttpClient('sign') },
     { provide: DOCUMENT_TEMPLATES_PORT, useClass: SignTemplateFillService },
     SenderTemplatesService,
+    // FORMS-1 — the Forms service and the robot check on a public form's start step (F-D4:
+    // SIGN_TURNSTILE_SECRET; unset ⇒ every start is refused, fail closed).
+    SignFormsService,
+    { provide: ROBOT_CHECK_PORT, useFactory: () => robotCheckAdapterFromEnv() },
     { provide: DOCUMENT_TEMPLATE_STUDIO_PORT, useClass: DocumentTemplateStudioHttpAdapter },
     SenderTemplateStudioService,
     // Aramo Sign Feature-Parity §1.21 — custom roles: launch availability + plan entitlement gate.
