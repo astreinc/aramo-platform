@@ -52,6 +52,11 @@ export const COMMERCIAL_ALERT_DEFINITIONS = {
   // receipt id. Auto-resolving (a SUBSCRIPTION_OPEN links it, or a CORRECT neutralizes it); the receipt is
   // never expired or deleted, and the alert carries no amount.
   PAYMENT_RECEIPT_UNLINKED: { family: 'BILLING', subject_kind: 'payment_receipt' },
+  // COMMERCE-OWNER-1 S4d (D-3, ruling RQ-1; migration 20261216100100): an APPLIED governed ROLE_GRANT / ROLE_REVOKE
+  // whose identity side org-service refused for good (subscription."CommercialRoleSync" REFUSED): the request reads
+  // APPLIED while the platform role is unchanged. Never reverted automatically; the condition is terminal, so the
+  // alert stays OPEN (the operators act through a new governed change).
+  ROLE_SYNC_REFUSED: { family: 'APPROVAL', subject_kind: 'change_request' },
 } as const satisfies Record<string, { family: CommercialAlertFamily; subject_kind: CommercialAlertSubjectKind }>;
 
 export type CommercialAlertType = keyof typeof COMMERCIAL_ALERT_DEFINITIONS;

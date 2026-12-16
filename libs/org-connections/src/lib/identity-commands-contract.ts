@@ -19,6 +19,17 @@ import { orgS2sKey, signOrgServiceRequest, type OrgS2sProductCaller } from './or
 //        (ORG_ROLES_REPLACE_CALLER_POLICY_V1): `sign` may ADD tenant_owner, with the 'system' owner
 //        authority, to an active member who already holds tenant_owner or tenant_admin — nothing else.
 //        Audit identity.tenant_user.role_assigned / role_removed (one per non-empty delta).
+//        COMMERCE-OWNER-1 (LOCKED bddec0fe) D-3 + ruling RQ-1 (S4d) — the GOVERNED PLATFORM MODE: a body with
+//        `change_request_id` is the identity side of a governed CCP ROLE_GRANT / ROLE_REVOKE that commerce-service
+//        has approved (and, unless `dry_run`, already committed). Caller commerce only
+//        (ORG_ROLES_REPLACE_PLATFORM_ROLE_POLICY_V1), the platform sentinel tenant only. Only the DIFFERENCE
+//        between `expected_role_keys` and `role_keys` is applied, against the member's LIVE platform roles, in ONE
+//        identity transaction (the UserTenantMembershipRole insert / delete, the AuthorizationVersion bump, the
+//        last-effective-platform_owner trigger as the DB authority). Idempotent on change_request_id: a replay of
+//        an applied change finds nothing to do and answers `changed: false`. `dry_run: true` is the read-only
+//        precheck: the same rules and the same trigger, then the transaction is rolled back. Refusals: 404
+//        membership_not_found (no active platform membership), 400 role_not_in_catalog, 409 TENANT_LAST_OWNER
+//        reason platform_last_owner, 403 role_change_not_allowed.
 //   GET  /internal/org/sign-custom-roles?tenant_id=               → OrgSignCustomRolesV1
 //   GET  /internal/org/sign-custom-roles/members?tenant_id=       → OrgSignCustomRoleMembersV1
 //   POST /internal/org/sign-custom-roles/create?body_sha256=      → OrgSignCustomRoleResultV1
@@ -92,13 +103,26 @@ export interface OrgRolesReplaceCallerPolicyV1 {
  * D-7(b) S3a: Sign's subscribing-owner activation (commerce-service since COMMERCE-OWNER-1 S4a). D-7(b) S3b: platform-admin's same-tenant operator invite
  * (tenant pool only — a platform-pool member is refused before; platform-tier keys stay refused by the
  * in-service assignability gate): any tenant role, the platform owner authority, the seat check, the
- * membership as on record (the operator console reconciled inactive members too). The CCP role change is NOT
- * a roles/replace caller: PO ruling H2 made it its own command (commercial/role-change/apply).
+ * membership as on record (the operator console reconciled inactive members too). The governed CCP platform role
+ * change is NOT under this policy: it is the governed platform mode (ORG_ROLES_REPLACE_PLATFORM_ROLE_POLICY_V1,
+ * COMMERCE-OWNER-1 S4d — the retired commercial/role-change/apply command of PO ruling H2 before it).
  */
 export const ORG_ROLES_REPLACE_CALLER_POLICY_V1: Readonly<Partial<Record<OrgS2sProductCaller, OrgRolesReplaceCallerPolicyV1>>> = {
   // COMMERCE-OWNER-1 S4a — the subscribing-owner activation moved with the Sign billing flows (R-6): same policy.
   commerce: { may_add: ['tenant_owner'], may_remove: [], requires_any_held: ['tenant_owner', 'tenant_admin'], owner_role_authority: 'system' },
   platform: { may_add: [ORG_ROLES_REPLACE_ANY_KEY], may_remove: [ORG_ROLES_REPLACE_ANY_KEY], requires_any_held: [], owner_role_authority: 'platform', seat_guard: true, allows_inactive_member: true },
+};
+
+/**
+ * COMMERCE-OWNER-1 S4d (D-3, RQ-1) — the governed platform mode of roles/replace (a body with change_request_id): the
+ * platform role keys a caller may add / remove. commerce: the CCP-governed operator roles (equal to libs/subscription
+ * COMMERCIAL_ROLE_CHANGE_ROLE_KEYS — pinned by commerce-service's spec). A caller with no entry is refused.
+ */
+export const ORG_ROLES_REPLACE_PLATFORM_ROLE_POLICY_V1: Readonly<Partial<Record<OrgS2sProductCaller, { may_add: readonly string[]; may_remove: readonly string[] }>>> = {
+  commerce: {
+    may_add: ['platform_owner', 'finance_admin', 'commercial_ops', 'catalog_manager', 'support_admin', 'read_only_auditor'],
+    may_remove: ['platform_owner', 'finance_admin', 'commercial_ops', 'catalog_manager', 'support_admin', 'read_only_auditor'],
+  },
 };
 
 export interface OrgCommandActorV1 {
@@ -109,10 +133,19 @@ export interface OrgCommandActorV1 {
 export interface OrgRolesReplaceRequestV1 {
   tenant_id: string;
   user_id: string;
-  /** The complete role set the membership must hold afterwards. */
+  /** The complete role set the membership must hold afterwards (governed platform mode: the set the change aims at). */
   role_keys: string[];
   actor: OrgCommandActorV1;
   request_id: string;
+  /**
+   * COMMERCE-OWNER-1 S4d — the governed platform mode (absent = the tenant mode above, unchanged): the CCP change
+   * request this role change applies; the idempotency key.
+   */
+  change_request_id?: string;
+  /** Governed platform mode (required there): the set the caller computed `role_keys` from; only the difference is applied. */
+  expected_role_keys?: string[];
+  /** Governed platform mode: the read-only precheck (the same rules and trigger, then rolled back). */
+  dry_run?: boolean;
 }
 
 export interface OrgRolesReplaceResultV1 {
@@ -123,6 +156,8 @@ export interface OrgRolesReplaceResultV1 {
   role_keys: string[];
   /** False when the membership already held exactly this set (nothing written, nothing bumped). */
   changed: boolean;
+  /** Governed platform mode: true when this was the precheck (nothing was kept). */
+  dry_run?: boolean;
 }
 
 // ── Sign custom roles ─────────────────────────────────────────────────────────────────────────────
@@ -277,8 +312,17 @@ function unknownKey(o: Obj, allowed: readonly string[]): string | null {
 
 export function orgRolesReplaceRequestProblem(v: unknown): string | null {
   if (!isObj(v)) return 'body';
-  const extra = unknownKey(v, ['tenant_id', 'user_id', 'role_keys', 'actor', 'request_id']);
+  const extra = unknownKey(v, ['tenant_id', 'user_id', 'role_keys', 'actor', 'request_id', 'change_request_id', 'expected_role_keys', 'dry_run']);
   if (extra !== null) return extra;
+  // COMMERCE-OWNER-1 S4d — the governed platform mode travels as a whole: change_request_id + expected_role_keys
+  // (+ an optional dry_run); neither of the two is accepted without the other.
+  const governed = v['change_request_id'] !== undefined;
+  if (governed && !isUuid(v['change_request_id'])) return 'change_request_id';
+  if (governed !== (v['expected_role_keys'] !== undefined)) return governed ? 'expected_role_keys' : 'change_request_id';
+  if (!governed && v['dry_run'] !== undefined) return 'dry_run';
+  if (v['dry_run'] !== undefined && typeof v['dry_run'] !== 'boolean') return 'dry_run';
+  const expected = v['expected_role_keys'];
+  if (governed && (!Array.isArray(expected) || expected.length > 32 || !expected.every((k) => isStr(k) && ROLE_KEY_RE.test(k)) || new Set(expected).size !== expected.length)) return 'expected_role_keys';
   if (!isUuid(v['tenant_id'])) return 'tenant_id';
   if (!isUuid(v['user_id'])) return 'user_id';
   const keys = v['role_keys'];
@@ -348,7 +392,8 @@ export function isOrgRolesReplaceResultV1(v: unknown): v is OrgRolesReplaceResul
     isStr(v['membership_id']) &&
     isStrArr(v['before_role_keys']) &&
     isStrArr(v['role_keys']) &&
-    isBool(v['changed'])
+    isBool(v['changed']) &&
+    (v['dry_run'] === undefined || isBool(v['dry_run']))
   );
 }
 

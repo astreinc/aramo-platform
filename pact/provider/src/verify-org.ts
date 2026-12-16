@@ -279,8 +279,8 @@ const CMD_TENANT_ADMIN_ROLE_ID = '00000000-0000-7000-8000-0c0d00000022';
 // (pact/consumers/org-platform-commands) → the operator console's organization commands (caller platform), in
 // platform-admin's existing aramo-org-service pact file. RETURNED SHAPES REGISTERED HERE (engineering law: a new
 // route's returned shape is registered with its provider verifier): OrgOwnerInviteRecordedV1 { tenant_id,
-// recorded } · OrgTenantLifecycleResultV1 { tenant_id, from, to, changed }; the other twelve command answers
-// (OrgCommercialRoleChangeApplyResultV1, OrgPlatformOwnerBootstrapResultV1, OrgTenantProvisionResultV1,
+// recorded } · OrgTenantLifecycleResultV1 { tenant_id, from, to, changed }; the other command answers
+// (OrgPlatformOwnerBootstrapResultV1 — OrgCommercialRoleChangeApplyResultV1 retired in COMMERCE-OWNER-1 S4d — OrgTenantProvisionResultV1,
 // OrgTenantDeactivatedV1, OrgTenantSubdomainV1, OrgUserCreatedV1, OrgDomainClaimOperatorViewV1, the
 // reject-cross-tenant 409) are documented in openapi/org.yaml and shape-checked by the client
 // (isOrg*V1). Both interactions reuse the state 'an organization with branding and an owner exists' (an

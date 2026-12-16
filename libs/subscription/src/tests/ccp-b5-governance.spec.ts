@@ -146,14 +146,15 @@ describe('CCP-B5 no grant path outside the governed request (PBD §5.3 B5 "Out: 
   ];
   const WRITES = /grantPlatformRole|revokePlatformRole|INSERT INTO identity|DELETE FROM identity|UPDATE identity|commercialOperatorAttestation\.(create|update)/;
 
-  it('B5-U-8 no B5 source writes an identity row, a role or an attestation; the identity role writers are called only by the governed apply and the one-time bootstrap', () => {
+  it('B5-U-8 no B5 source writes an identity row, a role or an attestation; the change-request service writes no identity row at all (COMMERCE-OWNER-1 S4d: the governed apply reaches org-service through the role-sync port)', () => {
     for (const f of B5_SOURCES) expect(WRITES.test(readFileSync(resolve(REPO, f), 'utf8')), f).toBe(false);
     const svc = readFileSync(resolve(REPO, 'libs/subscription/src/lib/commercial/commercial-change-request.service.ts'), 'utf8');
-    // In the change-request service the writers appear only inside applyRoleChange (the A9 governed apply).
-    const body = svc.slice(svc.indexOf('async applyRoleChange('), svc.indexOf('/** CCP-B5: fills the NC-5 target snapshot'));
-    expect(body).toContain('grantPlatformRole(');
-    expect(body).toContain('revokePlatformRole(');
-    const rest = svc.replace(body, '');
-    expect(/grantPlatformRole\(|revokePlatformRole\(/.test(rest.replace(/^import[\s\S]*?from '.\/commercial-role-change.js';/m, ''))).toBe(false);
+    // The identity role writers are gone from the change-request service: the platform role is org-service's.
+    expect(/grantPlatformRole\(|revokePlatformRole\(|INSERT INTO identity|DELETE FROM identity|UPDATE identity/.test(svc)).toBe(false);
+    // The governed apply reaches the identity side only through the role-sync port: the precheck inside the
+    // transaction, the sync after it.
+    const body = svc.slice(svc.indexOf('async applyRoleChange('), svc.indexOf('async syncRoleChange('));
+    expect(body).toContain('this.requireRoleSync().replace(roleSyncInput(req, ctx, actor.user_id, true))');
+    expect(body).toContain('this.syncRoleChange(id,');
   });
 });

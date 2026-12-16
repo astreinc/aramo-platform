@@ -883,12 +883,21 @@ export {
   type PlatformOwnerBootstrapRefusal,
   type PlatformOwnerBootstrapResult,
 } from './lib/commercial/commercial-platform-owner-bootstrap.js';
-// D-7(b) (LOCKED) R-6 + PO ruling H2 — the port the governed role-change apply reaches org-service's command through.
+// COMMERCE-OWNER-1 (LOCKED bddec0fe) D-3 + RQ-1 (S4d) — the identity side of the governed role change: org-service's
+// roles/replace (governed platform mode), the role-sync states and the retry backoff.
 export {
-  COMMERCIAL_ROLE_CHANGE_COMMAND,
-  type CommercialRoleChangeCommand,
-  type CommercialRoleChangeCommandResult,
-} from './lib/commercial/commercial-role-change.command.js';
+  COMMERCIAL_PLATFORM_ROLE_SYNC,
+  COMMERCIAL_ROLE_SYNC_BACKOFF_BASE_MS,
+  COMMERCIAL_ROLE_SYNC_BACKOFF_MAX_MS,
+  COMMERCIAL_ROLE_SYNC_STATES,
+  commercialPlatformRoleSyncOverOrg,
+  commercialRoleSyncBackoffMs,
+  type CommercialOrgRolesReplace,
+  type CommercialPlatformRoleSync,
+  type CommercialPlatformRoleSyncInput,
+  type CommercialPlatformRoleSyncResult,
+  type CommercialRoleSyncState,
+} from './lib/commercial/commercial-platform-role-sync.port.js';
 // CCP-D1 (PBD §5.4 row D1) — the usage metric registry, the watermark roll-up worker, the
 // reconciliation check and the read side (read-only until reconciled; no pricing).
 export {
@@ -1211,8 +1220,8 @@ export {
 export { findWebPin, pinTermFor, type PinTerm } from './lib/billing/provider-price.js';
 export { postCommitmentMonthlyPrice } from './lib/billing/renewal-notice.js';
 export { BillingTermRolloverService, rolloverVersion, termRolloverDue, type TermRolloverCounts, type TermRolloverRow } from './lib/billing/term-rollover.service.js';
-// D-7(b) (LOCKED) PO ruling H2 — TEST SUPPORT ONLY: COMMERCIAL_ROLE_CHANGE_COMMAND answered in-process for the
-// gated DB specs (one database for both sides; production binds the signed org-service client). Interim; S7 replaces it.
-export { changeRequestsWithInProcessRoleChange, inProcessRoleChangeCommandOf } from './lib/commercial/in-process-role-change.testing.js';
+// COMMERCE-OWNER-1 S4d — TEST SUPPORT ONLY: COMMERCIAL_PLATFORM_ROLE_SYNC answered in-process for the gated DB specs
+// (one database for both sides; production binds the signed org-service client). Interim; S7 replaces it.
+export { changeRequestsWithInProcessRoleChange, inProcessPlatformRoleSync } from './lib/commercial/in-process-role-change.testing.js';
 // COMMERCE-OWNER-1 (LOCKED) S4c / RQ-2 — the typed refusals the platform console contracts carry.
 export { CCP_WIRE_ERRORS } from './lib/commercial/ccp-wire-errors.js';

@@ -5107,80 +5107,6 @@ paths:
             application/json:
               schema:
                 $ref: 'common.yaml#/components/schemas/ErrorResponse'
-  /internal/org/commercial/role-change/apply:
-    post:
-      operationId: applyOrgCommercialRoleChange
-      security: []
-      summary: 'Applies an approved CCP role change (ROLE_GRANT / ROLE_REVOKE) in ONE org-service transaction (D-7(b) R-6, PO ruling H2).'
-      description: >
-        Private-network service-to-service call (aramo-org-s2s-v2, caller platform only, one key per caller, constant-time verification within 300s either way). Never cached (Cache-Control no-store); never retried; the caller fails closed (503 ORG_SERVICE_UNAVAILABLE) on a timeout, a transport error, a 5xx, a refused signature or a malformed answer, and re-raises a refusal meant for the operator with its code and details. The JSON body is bound by the signed `body_sha256` query parameter. The whole governed apply runs in one transaction of org-service: request lock and integrity, the NC-5 live re-check of the recorded approvals, APPROVED -> APPLYING -> APPLIED, the platform membership-role insert or delete, the AuthorizationVersion bump, the D9 attestation (grant), the last-effective-platform_owner database trigger and the audit event. A refusal rolls everything back and is answered 200 with applied false and the typed reason (the APPLY_REFUSED audit event is recorded).
-      parameters:
-        - name: body_sha256
-          in: query
-          required: true
-          schema: { type: string, pattern: '^[0-9a-f]{64}$' }
-        - name: X-Aramo-Org-S2S-Caller
-          in: header
-          required: true
-          description: The calling service. Only platform is allowed on this route; any other caller is refused (403) before the signature is checked.
-          schema:
-            type: string
-            enum: [platform]
-        - name: X-Aramo-Org-S2S-Timestamp
-          in: header
-          required: true
-          description: Unix epoch seconds when the request was signed. Rejected if outside 300s of now.
-          schema:
-            type: string
-        - name: X-Aramo-Org-S2S-Signature
-          in: header
-          required: true
-          description: base64(HMAC-SHA256(caller key, canonical aramo-org-s2s-v2 string)).
-          schema:
-            type: string
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/OrgCommercialRoleChangeApplyRequestV1'
-      responses:
-        '200':
-          description: The V1 result. Cache-Control no-store.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/OrgCommercialRoleChangeApplyResultV1'
-        '400':
-          description: 'body_sha256 missing (`missing_body_digest`), or the body is not the V1 request (VALIDATION_ERROR, `details.reason` `invalid_<field>`); the owner rules'' own validation refusals.'
-          content:
-            application/json:
-              schema:
-                $ref: 'common.yaml#/components/schemas/ErrorResponse'
-        '401':
-          description: 'Missing, malformed, stale or invalid signature, or a body that does not match body_sha256 (AUTH_REQUIRED).'
-          content:
-            application/json:
-              schema:
-                $ref: 'common.yaml#/components/schemas/ErrorResponse'
-        '403':
-          description: 'A caller that is not allowed on this route (`caller_not_allowed`), or a change the owner rules refuse.'
-          content:
-            application/json:
-              schema:
-                $ref: 'common.yaml#/components/schemas/ErrorResponse'
-        '404':
-          description: 'The tenant does not exist (NOT_FOUND).'
-          content:
-            application/json:
-              schema:
-                $ref: 'common.yaml#/components/schemas/ErrorResponse'
-        '409':
-          description: 'A state conflict the owner rules refuse (for example a taken name, address or domain, or the last owner).'
-          content:
-            application/json:
-              schema:
-                $ref: 'common.yaml#/components/schemas/ErrorResponse'
   /internal/org/commercial/platform-owner-bootstrap:
     post:
       operationId: bootstrapOrgPlatformOwner
@@ -7995,6 +7921,19 @@ components:
           items: { type: string, pattern: '^[a-z][a-z0-9_]{0,63}$' }
         actor: { $ref: '#/components/schemas/OrgCommandActorV1' }
         request_id: { type: string, minLength: 1, maxLength: 128 }
+        change_request_id:
+          type: string
+          format: uuid
+          description: COMMERCE-OWNER-1 S4d (D-3 + RQ-1) — the governed platform mode (caller commerce, the platform tenant only). Sent together with expected_role_keys; the idempotency key of the governed change.
+        expected_role_keys:
+          type: array
+          maxItems: 32
+          uniqueItems: true
+          items: { type: string, pattern: '^[a-z][a-z0-9_]{0,63}$' }
+          description: Governed platform mode only — the roles the change starts from. Only the difference to role_keys is applied, against the live platform roles (a grant [] -> [key], a revoke [key] -> []); live already equal to the target answers changed false with no write.
+        dry_run:
+          type: boolean
+          description: Governed platform mode only — runs the same transaction and rolls it back (commerce's precheck before it commits the change request).
     OrgRolesReplaceResultV1:
       type: object
       additionalProperties: false
@@ -8006,6 +7945,7 @@ components:
         before_role_keys: { type: array, items: { type: string } }
         role_keys: { type: array, items: { type: string } }
         changed: { type: boolean }
+        dry_run: { type: boolean, description: 'Governed platform mode — true when the answer is a rolled-back precheck.' }
     OrgBillingRegionLockRequestV1:
       type: object
       additionalProperties: false
@@ -8867,25 +8807,6 @@ components:
           enum: [UNVERIFIED, PENDING, VERIFIED]
         domain_claim_conflict:
           type: boolean
-    OrgCommercialRoleChangeApplyRequestV1:
-      type: object
-      additionalProperties: false
-      required: [change_request_id, actor, correlation_id, request_id]
-      properties:
-        change_request_id: { type: string, format: uuid }
-        actor: { type: object, additionalProperties: false, required: [user_id, actor_kind], properties: { user_id: { type: string, format: uuid }, actor_kind: { type: string, maxLength: 32 } } }
-        correlation_id: { type: string, minLength: 1, maxLength: 200 }
-        request_id: { type: string, minLength: 1, maxLength: 128 }
-    OrgCommercialRoleChangeApplyResultV1:
-      type: object
-      additionalProperties: false
-      required: [change_request_id, applied, state, reason, detail]
-      properties:
-        change_request_id: { type: string, format: uuid }
-        applied: { type: boolean }
-        state: { type: string }
-        reason: { type: [string, 'null'] }
-        detail: { type: object, additionalProperties: true }
     OrgPlatformOwnerBootstrapRequestV1:
       type: object
       additionalProperties: false

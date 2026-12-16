@@ -1,4 +1,5 @@
 import type { ExecutionContext } from '@nestjs/common';
+import { PLATFORM_TENANT_SENTINEL_ID } from '@aramo/auth';
 import { OrgIdentityCommandsService } from '@aramo/identity';
 import {
   ORG_ROLES_REPLACE_PATH,
@@ -355,5 +356,123 @@ describe('tenants/billing-region/lock — the verified caller\'s region policy (
     const extra = lockBody('US', { profile: {} });
     await expect(c.lock(extra, orgS2sBodyDigest(extra), SIGN_REQ, 'r')).rejects.toMatchObject({ statusCode: 400, context: { details: { field: 'profile' } } });
     expect(s.regions.lock).not.toHaveBeenCalled();
+  });
+});
+
+describe('roles/replace governed platform mode — the identity side of a governed CCP role change (COMMERCE-OWNER-1 S4d, D-3 / RQ-1)', () => {
+  const PLATFORM = PLATFORM_TENANT_SENTINEL_ID;
+  const CRID = '01900000-0000-7000-8000-0000000000c9';
+  const PLATFORM_MEMBERSHIP = '01900000-0000-7000-8000-0000000000ca';
+
+  /** A fake identity transaction answering the platform-role SQL (libs/identity commercial-platform-roles.ts). */
+  function governed(over: { member?: boolean; roles?: string[]; deleteFails?: Error } = {}) {
+    let roles = [...(over.roles ?? ['commercial_ops'])];
+    const writes: string[] = [];
+    const tx = {
+      $queryRawUnsafe: vi.fn(async (sql: string, ...args: unknown[]) => {
+        if (sql.includes('FROM identity."UserTenantMembership" m JOIN identity."User"')) return over.member === false ? [] : [{ membership_id: PLATFORM_MEMBERSHIP }];
+        if (sql.includes('FROM identity."UserTenantMembershipRole" mr JOIN identity."Role" r')) return roles.map((key) => ({ key }));
+        if (sql.includes('FROM identity."Role" WHERE key = $1')) return [{ id: `role:${String(args[0])}` }];
+        if (sql.startsWith('DELETE FROM identity."UserTenantMembershipRole"')) {
+          if (over.deleteFails !== undefined) throw over.deleteFails;
+          const key = String(args[1]).slice('role:'.length);
+          roles = roles.filter((k) => k !== key);
+          writes.push(`revoke:${key}`);
+          return [{ id: 'mr-1' }];
+        }
+        throw new Error(`unexpected query ${sql}`);
+      }),
+      $executeRawUnsafe: vi.fn(async (sql: string, ...args: unknown[]) => {
+        if (sql.startsWith('INSERT INTO identity."UserTenantMembershipRole"')) {
+          const key = String(args[2]).slice('role:'.length);
+          roles.push(key);
+          writes.push(`grant:${key}`);
+        } else if (sql.startsWith('INSERT INTO identity."AuthorizationVersion"')) writes.push('bump');
+        return 1;
+      }),
+    };
+    const s = service();
+    const committed: { roles: string[] } = { roles };
+    (s.prisma as unknown as { $transaction: unknown }).$transaction = vi.fn(async (fn: (t: unknown) => Promise<unknown>) => {
+      const snapshot = [...roles];
+      try {
+        const out = await fn(tx);
+        committed.roles = roles;
+        return out;
+      } catch (e) {
+        roles = snapshot; // rolled back
+        throw e;
+      }
+    });
+    return { ...s, tx, writes, rolesNow: () => roles };
+  }
+  const body = (extra: Record<string, unknown> = {}) => ({
+    tenant_id: PLATFORM,
+    user_id: USER,
+    role_keys: ['finance_admin'],
+    expected_role_keys: [],
+    change_request_id: CRID,
+    actor: { actor_type: 'user', actor_id: ACTOR },
+    request_id: 'req-g',
+    ...extra,
+  });
+
+  it('only commerce, only the platform sentinel tenant, only the CCP-governed operator roles', async () => {
+    const g = governed();
+    await expect(g.svc.replaceRoles('platform', body() as never)).rejects.toMatchObject({ statusCode: 403 });
+    await expect(g.svc.replaceRoles('sign', body() as never)).rejects.toMatchObject({ statusCode: 403 });
+    await expect(g.svc.replaceRoles('commerce', body({ tenant_id: TENANT }) as never)).rejects.toMatchObject({ statusCode: 403 });
+    await expect(g.svc.replaceRoles('commerce', body({ role_keys: ['super_admin'] }) as never)).rejects.toMatchObject({ statusCode: 403, context: { details: { reason: 'role_change_not_allowed', role_keys: ['super_admin'] } } });
+    expect(g.writes).toEqual([]);
+  });
+
+  it('a grant applies the difference against the LIVE roles in ONE transaction: the role row, the version bump, the audit row naming the change request', async () => {
+    const g = governed({ roles: ['commercial_ops'] });
+    await expect(g.svc.replaceRoles('commerce', body() as never)).resolves.toEqual({
+      tenant_id: PLATFORM,
+      user_id: USER,
+      membership_id: PLATFORM_MEMBERSHIP,
+      before_role_keys: ['commercial_ops'],
+      role_keys: ['commercial_ops', 'finance_admin'],
+      changed: true,
+    });
+    expect(g.writes).toEqual(['grant:finance_admin', 'bump']);
+    expect(g.audit.writeEvent).toHaveBeenCalledWith(
+      expect.objectContaining({ tenant_id: PLATFORM, event_type: 'identity.tenant_user.role_assigned', actor_type: 'user', actor_id: ACTOR, event_payload: expect.objectContaining({ change_request_id: CRID, added_role_keys: ['finance_admin'], source: 'commerce' }) }),
+    );
+    // A revoke is the same difference the other way.
+    const r = governed({ roles: ['commercial_ops', 'finance_admin'] });
+    await expect(r.svc.replaceRoles('commerce', body({ role_keys: [], expected_role_keys: ['finance_admin'] }) as never)).resolves.toMatchObject({ role_keys: ['commercial_ops'], changed: true });
+    expect(r.writes).toEqual(['revoke:finance_admin', 'bump']);
+  });
+
+  it('idempotent on change_request_id: a replay of an applied change finds nothing to do (changed false, nothing written, no audit)', async () => {
+    const g = governed({ roles: ['commercial_ops', 'finance_admin'] });
+    await expect(g.svc.replaceRoles('commerce', body() as never)).resolves.toMatchObject({ changed: false, role_keys: ['commercial_ops', 'finance_admin'] });
+    expect(g.writes).toEqual([]);
+    expect(g.audit.writeEvent).not.toHaveBeenCalled();
+  });
+
+  it('dry_run is the precheck: the same writes run, then the transaction is rolled back; the answer says what would change', async () => {
+    const g = governed({ roles: ['commercial_ops'] });
+    await expect(g.svc.replaceRoles('commerce', body({ dry_run: true }) as never)).resolves.toMatchObject({ changed: true, role_keys: ['commercial_ops', 'finance_admin'], dry_run: true });
+    expect(g.writes).toEqual(['grant:finance_admin', 'bump']);
+    expect(g.rolesNow()).toEqual(['commercial_ops']);
+    expect(g.audit.writeEvent).not.toHaveBeenCalled();
+  });
+
+  it('refusals: no active platform membership → 404; the last-effective-platform_owner trigger → 409 TENANT_LAST_OWNER platform_last_owner', async () => {
+    const none = governed({ member: false });
+    await expect(none.svc.replaceRoles('commerce', body() as never)).rejects.toMatchObject({ statusCode: 404, context: { details: { reason: 'membership_not_found' } } });
+    const last = governed({ roles: ['platform_owner'], deleteFails: new Error('platform_last_owner: the platform must keep at least one active platform_owner') });
+    const err = await last.svc.replaceRoles('commerce', body({ role_keys: [], expected_role_keys: ['platform_owner'] }) as never).catch((e: unknown) => e);
+    expect(err).toMatchObject({ statusCode: 409, code: 'TENANT_LAST_OWNER', context: { details: { reason: 'platform_last_owner' } } });
+    expect(last.rolesNow()).toEqual(['platform_owner']);
+  });
+
+  it('the tenant mode is unchanged: a body without change_request_id never takes the governed path', async () => {
+    const s = service({ roleKeys: ['tenant_admin'] });
+    await s.svc.replaceRoles('commerce', replaceBody(['tenant_admin', 'tenant_owner']) as never);
+    expect(s.identityService.replaceMembershipRoles).toHaveBeenCalled();
   });
 });

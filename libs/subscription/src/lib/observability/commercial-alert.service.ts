@@ -434,6 +434,28 @@ export class CommercialAlertService {
       });
     }
 
+    // ROLE_SYNC_REFUSED — COMMERCE-OWNER-1 S4d: an APPLIED governed role change org-service refused for good.
+    const roleSyncRefused = capped(
+      'ROLE_SYNC_REFUSED',
+      await tx.commercialRoleSync.findMany({
+        where: { role_sync_state: 'REFUSED' },
+        select: { change_request_id: true, role_sync_attempts: true, role_sync_last_error: true, role_sync_at: true, change_request: { select: { action_type: true, tenant_id: true, product_key: true } } },
+        orderBy: [{ created_at: 'asc' }, { change_request_id: 'asc' }],
+        take: cap + 1,
+      }),
+    );
+    for (const r of roleSyncRefused) {
+      out.push({
+        alert_type: 'ROLE_SYNC_REFUSED',
+        subject_id: r.change_request_id,
+        tenant_id: r.change_request.tenant_id,
+        product_key: r.change_request.product_key,
+        detail: `${r.change_request.action_type} is APPLIED but the organization refused the role change (${r.role_sync_last_error ?? 'no reason recorded'}); the role is unchanged`,
+        evidence: { state: 'APPLIED', role_sync_state: 'REFUSED', action_type: r.change_request.action_type, role_sync_attempts: r.role_sync_attempts, role_sync_at: iso(r.role_sync_at) },
+        threshold_minutes: null,
+      });
+    }
+
     // APPROVAL_NEARING_EXPIRY / APPROVAL_PAST_EXPIRY — PENDING_APPROVAL by expires_at.
     const leadUntil = new Date(at.getTime() + th.approval_expiry_lead_minutes * 60_000);
     const pendingSelect = { id: true, action_type: true, tenant_id: true, product_key: true, expires_at: true, submitted_at: true } as const;

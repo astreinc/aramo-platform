@@ -201,7 +201,6 @@ describe('the route caller lists', () => {
       '/internal/org/tenants/legal-holds': ['sign', 'ats'],
       '/internal/org/users/lifecycle': ['sign'],
       // D-7(b) (LOCKED) R-4 + D-7 (a) — the operator console's commands (S3b; PO ruling H2 for the CCP pair).
-      '/internal/org/commercial/role-change/apply': ['platform'],
       '/internal/org/commercial/platform-owner-bootstrap': ['platform'],
       '/internal/org/tenants/provision': ['platform'],
       '/internal/org/tenants/deactivate': ['platform'],

@@ -18,7 +18,7 @@ import {
 //   EFFECTIVE_AUTHORIZATION_RESOLVER  R-1 the platform token's effective scopes;
 //   ORG_PLATFORM_CONSOLE              R-3 the operator-console reads (and, through it, COMMERCIAL_ORG_DIRECTORY);
 //   ORG_PLATFORM_COMMANDS             R-4 tenant provisioning / lifecycle / domain / subdomain / user writes, and the
-//                                     CCP role change (COMMERCIAL_ROLE_CHANGE_COMMAND forwards to it in production);
+//                                     CCP platform-owner bootstrap;
 //   ORG_IDENTITY_COMMANDS             R-4 roles/replace as caller `platform`;
 //   ORG_PRIVACY_REQUESTS              D-8 the privacy-request queue, caller `platform`;
 //   ORG_IDENTITY_DIRECTORY            the legal change-notice CLI's account-holder enumeration.
@@ -39,8 +39,8 @@ export interface PlatformOrgFakeOptions {
   authorization?: boolean;
   /** The privacy store the `platform` privacy facade reads and writes (one per fake). */
   privacy?: FakePrivacyStore;
-  /** The CCP commands org-service runs for platform-admin (the governed role change, the owner bootstrap). */
-  commercial?: Partial<Pick<OrgPlatformCommands, 'applyCommercialRoleChange' | 'bootstrapPlatformOwner'>>;
+  /** The CCP command org-service runs for platform-admin (the owner bootstrap). */
+  commercial?: Partial<Pick<OrgPlatformCommands, 'bootstrapPlatformOwner'>>;
 }
 
 function bindings(org: InMemoryOrgService, opts: PlatformOrgFakeOptions): Array<{ provide: string | symbol; useValue: unknown }> {

@@ -1,11 +1,13 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
-import { EFFECTIVE_AUTHORIZATION_RESOLVER, type EffectiveAuthorizationResolver } from '@aramo/auth';
+import { v7 as uuidv7 } from 'uuid';
+import { EFFECTIVE_AUTHORIZATION_RESOLVER, PLATFORM_TENANT_SENTINEL_ID, type EffectiveAuthorizationResolver } from '@aramo/auth';
 import { AramoError } from '@aramo/common';
 import { ESIGN_SCOPE } from '@aramo/identity-contracts';
 import {
   ORG_BILLING_REGION_LOCK_CALLER_POLICY_V1,
   ORG_ROLES_REPLACE_ANY_KEY,
   ORG_ROLES_REPLACE_CALLER_POLICY_V1,
+  ORG_ROLES_REPLACE_PLATFORM_ROLE_POLICY_V1,
   type OrgBillingRegionLockRequestV1,
   type OrgBillingRegionLockResultV1,
   type OrgIdentityCommandHandler,
@@ -29,6 +31,7 @@ import { IdentityAuditRepository } from '../audit/identity-audit.repository.js';
 import { AuthorizationVersionService } from '../authorization-version.service.js';
 import { IdentityRepository } from '../identity.repository.js';
 import { IdentityService } from '../identity.service.js';
+import { inProcessCommercialPlatformRoles, type PlatformRolesSqlClient } from '../org-platform-console/commercial-platform-roles.js';
 import { OrganizationRegionService } from '../organization-region.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { SignCustomRoleService, type SignCustomRoleActor, type SignCustomRoleView } from '../sign-custom-role/sign-custom-role.service.js';
@@ -45,6 +48,10 @@ import { holdsSignSendAccess, seatGuardOf, type SeatLimitPort } from '../tenant-
 //                 last-owner backstop, AuthorizationVersion bump in its transaction) and records
 //                 identity.tenant_user.role_assigned / role_removed per non-empty delta (the Settings S3b
 //                 audit seam; best-effort after the commit, as there).
+//                 COMMERCE-OWNER-1 (LOCKED bddec0fe) D-3 + RQ-1 (S4d): a body with change_request_id is the
+//                 GOVERNED PLATFORM MODE (replaceGovernedPlatformRoles below) — the identity side of a governed
+//                 CCP ROLE_GRANT / ROLE_REVOKE (PO ruling H2's single transaction is now split: commerce commits
+//                 the change request, then calls this).
 // sign custom     the unchanged SignCustomRoleService (tenant-scoped, anti-escalation, audit +
 //   roles         AuthorizationVersion bump of the holders in each write's transaction), with the actor's
 //                 Sign scopes resolved HERE (the R-1 resolver at the actor's current version, consumer
@@ -74,6 +81,19 @@ function toWire(r: SignCustomRoleView): OrgSignCustomRoleV1 {
 
 const sorted = (keys: readonly string[]): string[] => [...new Set(keys)].sort();
 
+/** The DB last-effective-platform_owner refusal (identity.ccp_a9_assert_platform_keeps_owner, migration 20261025180000). */
+function isPlatformLastOwner(err: unknown): boolean {
+  const e = err as { message?: unknown; meta?: unknown; cause?: { message?: unknown } } | null;
+  let blob = typeof e?.message === 'string' ? e.message : '';
+  try {
+    blob += JSON.stringify(e?.meta ?? {});
+  } catch {
+    /* non-serialisable meta */
+  }
+  if (typeof e?.cause?.message === 'string') blob += e.cause.message;
+  return blob.includes('platform_last_owner');
+}
+
 @Injectable()
 export class OrgIdentityCommandsService implements OrgIdentityCommandHandler {
   private readonly log = new Logger('OrgIdentityCommands');
@@ -96,6 +116,7 @@ export class OrgIdentityCommandsService implements OrgIdentityCommandHandler {
    * policy carries `seat_guard` and the change newly gives Sign send access (D-7(b) S3b, the operator invite).
    */
   async replaceRoles(caller: OrgS2sProductCaller, req: OrgRolesReplaceRequestV1, seatLimit?: SeatLimitPort): Promise<OrgRolesReplaceResultV1> {
+    if (req.change_request_id !== undefined) return this.replaceGovernedPlatformRoles(caller, req);
     const requestId = req.request_id;
     const policy = ORG_ROLES_REPLACE_CALLER_POLICY_V1[caller];
     if (policy === undefined) throw notAllowed(requestId, 'role_change_not_allowed');
@@ -133,6 +154,80 @@ export class OrgIdentityCommandsService implements OrgIdentityCommandHandler {
     if (added.length > 0) await this.auditBestEffort(req, 'identity.tenant_user.role_assigned', { ...payload, added_role_keys: added });
     if (removed.length > 0) await this.auditBestEffort(req, 'identity.tenant_user.role_removed', { ...payload, removed_role_keys: removed });
     return { ...base, role_keys: after, changed: true };
+  }
+
+  /**
+   * COMMERCE-OWNER-1 (LOCKED bddec0fe) D-3 + RQ-1 (S4d) — the governed platform mode. The caller's platform policy
+   * (ORG_ROLES_REPLACE_PLATFORM_ROLE_POLICY_V1), the platform sentinel tenant only. In ONE identity transaction: the
+   * member's active platform membership (locked), the DIFFERENCE expected_role_keys → role_keys applied against the
+   * LIVE roles (each insert / delete with its AuthorizationVersion bump — the platform-role SQL the governed apply ran
+   * in-process before, libs/identity commercial-platform-roles.ts, unchanged), the last-effective-platform_owner
+   * trigger as the DB authority. Nothing left to do (a replay of an applied change_request_id) answers
+   * changed: false. dry_run runs the same transaction and rolls it back (the precheck). The audit rows carry the
+   * change_request_id (best-effort after the commit, as the tenant mode).
+   */
+  private async replaceGovernedPlatformRoles(caller: OrgS2sProductCaller, req: OrgRolesReplaceRequestV1): Promise<OrgRolesReplaceResultV1> {
+    const requestId = req.request_id;
+    const policy = ORG_ROLES_REPLACE_PLATFORM_ROLE_POLICY_V1[caller];
+    if (policy === undefined || req.tenant_id !== PLATFORM_TENANT_SENTINEL_ID) throw notAllowed(requestId, 'role_change_not_allowed');
+    const expected = sorted(req.expected_role_keys ?? []);
+    const target = sorted(req.role_keys);
+    const add = target.filter((k) => !expected.includes(k));
+    const remove = expected.filter((k) => !target.includes(k));
+    const outside = [...add.filter((k) => !policy.may_add.includes(k)), ...remove.filter((k) => !policy.may_remove.includes(k))];
+    if (outside.length > 0) throw notAllowed(requestId, 'role_change_not_allowed', { role_keys: outside });
+    const roles = inProcessCommercialPlatformRoles();
+    const dryRun = req.dry_run === true;
+    const ROLLBACK = Symbol('dry-run rollback');
+    let out: OrgRolesReplaceResultV1 | undefined;
+    try {
+      await this.prisma.$transaction(async (tx) => {
+        const c = tx as unknown as PlatformRolesSqlClient;
+        const subject = await roles.subject({ platform_tenant_id: req.tenant_id, user_id: req.user_id, lock: true }, c);
+        if (!subject.is_platform_member || subject.membership_id === null) {
+          throw new AramoError('NOT_FOUND', 'The user has no active platform membership', 404, { requestId, details: { reason: 'membership_not_found' } });
+        }
+        const before = sorted(subject.role_keys);
+        const after = sorted([...before.filter((k) => !remove.includes(k)), ...add]);
+        const toAdd = after.filter((k) => !before.includes(k));
+        const toRemove = before.filter((k) => !after.includes(k));
+        for (const role_key of toRemove) {
+          const w = await roles.revoke(c, { platform_tenant_id: req.tenant_id, membership_id: subject.membership_id, user_id: req.user_id, role_key });
+          if (!w.ok) throw this.platformRoleRefusal(w.reason, role_key, requestId);
+        }
+        for (const role_key of toAdd) {
+          const w = await roles.grant(c, { platform_tenant_id: req.tenant_id, membership_id: subject.membership_id, user_id: req.user_id, role_key, id: uuidv7() });
+          if (!w.ok) throw this.platformRoleRefusal(w.reason, role_key, requestId);
+        }
+        const changed = toAdd.length > 0 || toRemove.length > 0;
+        out = { tenant_id: req.tenant_id, user_id: req.user_id, membership_id: subject.membership_id, before_role_keys: before, role_keys: after, changed, ...(dryRun ? { dry_run: true } : {}) };
+        if (dryRun) throw ROLLBACK;
+      });
+    } catch (err) {
+      if (err !== ROLLBACK) {
+        if (err instanceof AramoError) throw err;
+        if (isPlatformLastOwner(err)) {
+          throw new AramoError('TENANT_LAST_OWNER', 'The platform must keep at least one active platform owner', 409, { requestId, details: { reason: 'platform_last_owner' } });
+        }
+        throw err;
+      }
+    }
+    const result = out as OrgRolesReplaceResultV1;
+    if (!dryRun && result.changed) {
+      const added = result.role_keys.filter((k) => !result.before_role_keys.includes(k));
+      const removed = result.before_role_keys.filter((k) => !result.role_keys.includes(k));
+      const payload = { membership_id: result.membership_id, before_role_keys: result.before_role_keys, after_role_keys: result.role_keys, request_id: requestId, source: caller, change_request_id: req.change_request_id };
+      if (added.length > 0) await this.auditBestEffort(req, 'identity.tenant_user.role_assigned', { ...payload, added_role_keys: added });
+      if (removed.length > 0) await this.auditBestEffort(req, 'identity.tenant_user.role_removed', { ...payload, removed_role_keys: removed });
+    }
+    return result;
+  }
+
+  private platformRoleRefusal(reason: 'ROLE_NOT_IN_CATALOG' | 'ROLE_NOT_HELD', role_key: string, requestId: string): AramoError {
+    // ROLE_NOT_HELD cannot follow the live read under the membership lock; it is refused rather than ignored.
+    return reason === 'ROLE_NOT_IN_CATALOG'
+      ? new AramoError('VALIDATION_ERROR', 'The role is not in the role catalog', 400, { requestId, details: { reason: 'role_not_in_catalog', role_key } })
+      : new AramoError('VALIDATION_ERROR', 'The member does not hold the role', 400, { requestId, details: { reason: 'role_not_held', role_key } });
   }
 
   private async auditBestEffort(req: OrgRolesReplaceRequestV1, event_type: 'identity.tenant_user.role_assigned' | 'identity.tenant_user.role_removed', event_payload: Record<string, unknown>): Promise<void> {

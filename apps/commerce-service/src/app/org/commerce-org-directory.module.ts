@@ -2,9 +2,12 @@ import { Global, Logger, Module } from '@nestjs/common';
 import { AramoError, ERROR_CODES } from '@aramo/common';
 import {
   COMMERCIAL_ORG_DIRECTORY,
+  COMMERCIAL_PLATFORM_ROLE_SYNC,
   CommercialOrgDirectoryMethodUnavailableError,
   PLATFORM_OWNER_ROLE_KEY,
+  commercialPlatformRoleSyncOverOrg,
   type CommercialOrgDirectory,
+  type CommercialPlatformRoleSync,
   type CommercialPlatformRoles,
 } from '@aramo/subscription';
 import {
@@ -52,7 +55,8 @@ export type CommercePlatformConsoleReads = Pick<OrgPlatformConsole, 'usersByIds'
  *              typed divergence PU-DV-3 as in platform-admin: no FOR SHARE across services)
  *   platformRoles  the read side of the governed platform role change from the same roster (the create-time target
  *              check, the roster's last-owner flag) — the platform-admin binding's rules (FX-DV-1) unchanged. The role
- *              writes and the bootstrap stay org-service's commands: refused here (fail closed).
+ *              writes and the bootstrap stay org-service's: refused here (fail closed). The governed role change
+ *              reaches the identity side through COMMERCIAL_PLATFORM_ROLE_SYNC (S4d, below) instead.
  * An outage throws 503 ORG_SERVICE_UNAVAILABLE (fail closed).
  */
 export function commerceCommercialOrgDirectory(org: Pick<OrgIdentityDirectory, 'tenant'>, console?: CommercePlatformConsoleReads): CommercialOrgDirectory {
@@ -132,12 +136,20 @@ function commercePlatformRoles(
           onFailure: (what, reason) => new Logger('OrgPlatformConsole').warn(`organization ${what} failed (fail closed): ${reason}`),
         }),
     },
+    // COMMERCE-OWNER-1 (LOCKED bddec0fe) D-3 + RQ-1 (S4d) — the identity side of the governed CCP role change:
+    // org-service's roles/replace, governed platform mode (precheck dry run, then the change, idempotent on
+    // change_request_id), through the same signed command client.
+    {
+      provide: COMMERCIAL_PLATFORM_ROLE_SYNC,
+      useFactory: (commands: OrgIdentityCommands): CommercialPlatformRoleSync => commercialPlatformRoleSyncOverOrg(commands),
+      inject: [ORG_IDENTITY_COMMANDS],
+    },
     {
       provide: COMMERCIAL_ORG_DIRECTORY,
       useFactory: (org: OrgIdentityDirectory, console: CommercePlatformConsoleReads): CommercialOrgDirectory => commerceCommercialOrgDirectory(org, console),
       inject: [ORG_IDENTITY_DIRECTORY, COMMERCE_PLATFORM_CONSOLE_READS],
     },
   ],
-  exports: [ORG_IDENTITY_DIRECTORY, ORG_IDENTITY_COMMANDS, COMMERCE_PLATFORM_CONSOLE_READS, COMMERCIAL_ORG_DIRECTORY],
+  exports: [ORG_IDENTITY_DIRECTORY, ORG_IDENTITY_COMMANDS, COMMERCE_PLATFORM_CONSOLE_READS, COMMERCIAL_PLATFORM_ROLE_SYNC, COMMERCIAL_ORG_DIRECTORY],
 })
 export class CommerceOrgDirectoryModule {}

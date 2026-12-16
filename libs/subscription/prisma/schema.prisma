@@ -641,6 +641,7 @@ model CommercialChangeRequest {
   policy_version    CommercialPolicyVersion @relation(fields: [policy_version_id], references: [id], onDelete: Restrict, onUpdate: Restrict)
   approvals         CommercialApproval[]
   audit_events      CommercialAuditEvent[]
+  role_sync         CommercialRoleSync?
 
   @@index([state, created_at(sort: Desc), id(sort: Desc)])
   @@index([requested_by, created_at(sort: Desc), id(sort: Desc)])
@@ -650,6 +651,29 @@ model CommercialChangeRequest {
 
 // CCP-A3 — one approval of one step (append-only evidence; UPDATE and DELETE rejected).
 // D8: UNIQUE(change_request_id, approver_user_id) and UNIQUE(change_request_id, step_index).
+// COMMERCE-OWNER-1 (LOCKED bddec0fe) D-3 + ruling RQ-1 (S4d; migration 20261216100000) — the identity side of an
+// APPLIED governed ROLE_GRANT / ROLE_REVOKE: org-service applies the role AFTER commerce commits the request
+// (roles/replace, governed platform mode, idempotent on change_request_id). One row per such request, written in
+// the transaction that makes it APPLIED. PENDING → DONE | REFUSED (both terminal; PENDING → PENDING on a transient
+// failure, the attempt counted). A sibling table, not columns on CommercialChangeRequest: an APPLIED request is
+// immutable (guard_commercial_change_request). Append-only (DELETE refused; guard trigger).
+model CommercialRoleSync {
+  change_request_id    String                  @id @db.Uuid
+  // PENDING | DONE | REFUSED. CHECK + guard trigger.
+  role_sync_state      String
+  role_sync_attempts   Int                     @default(0)
+  // The last failure (transient) or the refusal (REFUSED), bounded; null once DONE.
+  role_sync_last_error String?
+  // The last attempt.
+  role_sync_at         DateTime?               @db.Timestamptz(3)
+  created_at           DateTime                @db.Timestamptz(3)
+  updated_at           DateTime                @db.Timestamptz(3)
+  change_request       CommercialChangeRequest @relation(fields: [change_request_id], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([role_sync_state, updated_at])
+  @@schema("subscription")
+}
+
 model CommercialApproval {
   id                 String                        @id @db.Uuid
   change_request_id  String                        @db.Uuid

@@ -2293,7 +2293,6 @@
       "ORG_COMMANDS_TIMEOUT_MS",
       "ORG_COMMAND_UUID_RE",
       "ORG_COMMERCIAL_PLATFORM_OWNER_BOOTSTRAP_PATH",
-      "ORG_COMMERCIAL_ROLE_CHANGE_APPLY_PATH",
       "ORG_DIRECTORY_TIMEOUT_MS",
       "ORG_DOMAIN_CLAIM_PROMOTE_PATH",
       "ORG_DOMAIN_CLAIM_RELEASE_PATH",
@@ -2368,6 +2367,7 @@
       "ORG_ROLES_REPLACE_ANY_KEY",
       "ORG_ROLES_REPLACE_CALLER_POLICY_V1",
       "ORG_ROLES_REPLACE_PATH",
+      "ORG_ROLES_REPLACE_PLATFORM_ROLE_POLICY_V1",
       "ORG_S2S_BODY_DIGEST_PARAM",
       "ORG_S2S_CALLERS",
       "ORG_S2S_CALLER_HEADER",
@@ -2469,7 +2469,6 @@
       "isOrgActivateAcceptedResultV1",
       "isOrgAuditEventResponseV1",
       "isOrgBillingRegionLockResultV1",
-      "isOrgCommercialRoleChangeApplyResultV1",
       "isOrgDomainClaimOperatorViewV1",
       "isOrgEffectiveAuthorizationResponseV1",
       "isOrgMeV1",
@@ -2541,7 +2540,6 @@
       "orgAuditGlobalEventAllowed",
       "orgBillingRegionLockRequestProblem",
       "orgCommandPersonRefusal",
-      "orgCommercialRoleChangeApplyRequestProblem",
       "orgDomainCommandRequestProblem",
       "orgEffectiveAuthorizationRequestProblem",
       "orgInvitationRejectCrossTenantRequestProblem",
@@ -4208,13 +4206,16 @@
       "COMMERCIAL_OPEN_STATES",
       "COMMERCIAL_ORG_DIRECTORY",
       "COMMERCIAL_PAYMENT_CLOCK",
+      "COMMERCIAL_PLATFORM_ROLE_SYNC",
       "COMMERCIAL_POLICY_APPLY_FAULT_HOOK",
       "COMMERCIAL_POLICY_FORMAT_VERSION",
       "COMMERCIAL_POLICY_KEYS",
       "COMMERCIAL_REQUEST_PRODUCT_KEYS",
       "COMMERCIAL_ROLE_CHANGE_ACTIONS",
-      "COMMERCIAL_ROLE_CHANGE_COMMAND",
       "COMMERCIAL_ROLE_CHANGE_ROLE_KEYS",
+      "COMMERCIAL_ROLE_SYNC_BACKOFF_BASE_MS",
+      "COMMERCIAL_ROLE_SYNC_BACKOFF_MAX_MS",
+      "COMMERCIAL_ROLE_SYNC_STATES",
       "COMMERCIAL_TERMINAL_STATES",
       "COMMERCIAL_TRANSITIONS",
       "COMMITMENT_TERM_DETAIL",
@@ -4524,7 +4525,9 @@
       "classifyRevenueRow",
       "commercialAlertThresholds",
       "commercialAlertTypesOf",
+      "commercialPlatformRoleSyncOverOrg",
       "commercialPolicyChecksum",
+      "commercialRoleSyncBackoffMs",
       "commercialTenant",
       "commercialTenantNames",
       "computeRevenue",
@@ -4564,7 +4567,7 @@
       "graceStateAt",
       "hasExplicitTerms",
       "inAppContextRef",
-      "inProcessRoleChangeCommandOf",
+      "inProcessPlatformRoleSync",
       "invoicePaymentState",
       "isA6Applicable",
       "isAdjustmentCommandKind",
@@ -5857,6 +5860,12 @@
       },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/commerce-service/src/tests/commerce-s4d-role-sync.spec.ts",
+        "project": "commerce-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/commerce-service/src/tests/india-billing-routing.controller.spec.ts",
         "project": "commerce-service",
         "status": "excluded"
@@ -6170,7 +6179,7 @@
       },
       {
         "excludedBy": "src/tests/**/*",
-        "from": "apps/org-service/src/tests/d7b-h2-commercial-role-change.integration.spec.ts",
+        "from": "apps/org-service/src/tests/commerce-s4d-governed-role-change.integration.spec.ts",
         "project": "org-service",
         "status": "excluded"
       },
@@ -6189,6 +6198,12 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/org-service/src/tests/d7b-org-identity-commands.integration.spec.ts",
+        "project": "org-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/org-service/src/tests/d7b-org-identity-commands.spec.ts",
         "project": "org-service",
         "status": "excluded"
       },
@@ -10587,7 +10602,7 @@
       },
       {
         "excludedBy": "src/tests/**/*",
-        "from": "apps/org-service/src/tests/d7b-h2-commercial-role-change.integration.spec.ts",
+        "from": "apps/org-service/src/tests/commerce-s4d-governed-role-change.integration.spec.ts",
         "project": "org-service",
         "status": "excluded"
       },
@@ -14948,7 +14963,7 @@
       },
       {
         "excludedBy": "src/tests/**/*",
-        "from": "apps/org-service/src/tests/d7b-h2-commercial-role-change.integration.spec.ts",
+        "from": "apps/org-service/src/tests/commerce-s4d-governed-role-change.integration.spec.ts",
         "project": "org-service",
         "status": "excluded"
       },
@@ -16647,6 +16662,12 @@
       },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/commerce-service/src/tests/commerce-s4d-role-sync.spec.ts",
+        "project": "commerce-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/commerce-service/src/tests/commerce-service.di.spec.ts",
         "project": "commerce-service",
         "status": "excluded"
@@ -16921,12 +16942,6 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/platform-admin/src/tests/priv-admin-1-privacy-requests-operator.spec.ts",
-        "project": "platform-admin",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/platform-admin/src/tests/support/ccp-org-fake.ts",
         "project": "platform-admin",
         "status": "excluded"
       },
@@ -19417,6 +19432,12 @@
       },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/commerce-service/src/tests/commerce-s4d-role-sync.spec.ts",
+        "project": "commerce-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/commerce-service/src/tests/commerce-service.di.spec.ts",
         "project": "commerce-service",
         "status": "excluded"
@@ -19472,7 +19493,7 @@
       { "project": "commerce-service", "status": "production" },
       {
         "excludedBy": "src/tests/**/*",
-        "from": "apps/org-service/src/tests/d7b-h2-commercial-role-change.integration.spec.ts",
+        "from": "apps/org-service/src/tests/commerce-s4d-governed-role-change.integration.spec.ts",
         "project": "org-service",
         "status": "excluded"
       },

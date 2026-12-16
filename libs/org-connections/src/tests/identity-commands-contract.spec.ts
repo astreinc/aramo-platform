@@ -13,6 +13,7 @@ import {
   OrgIdentityCommandsHttpClient,
   orgBillingRegionLockRequestProblem,
   orgRolesReplaceRequestProblem,
+  ORG_ROLES_REPLACE_PLATFORM_ROLE_POLICY_V1,
   orgS2sBodyDigest,
   orgSignCustomRoleRequestProblem,
   verifyOrgServiceRequest,
@@ -114,6 +115,26 @@ describe('the command body checks and the caller policy', () => {
     expect(orgRolesReplaceRequestProblem({ ...REPLACE, role_keys: ['a', 'a'] })).toBe('role_keys');
     expect(orgRolesReplaceRequestProblem({ ...REPLACE, owner_role_authority: 'platform' })).toBe('owner_role_authority');
     expect(orgRolesReplaceRequestProblem({ ...REPLACE, tenant_id: 'x' })).toBe('tenant_id');
+  });
+
+  it('roles/replace governed platform mode (COMMERCE-OWNER-1 S4d): change_request_id and expected_role_keys travel together; dry_run only with them; the commerce platform policy is the 6 CCP-governed operator roles', () => {
+    const CRID = '01900000-0000-7000-8000-0000000000b9';
+    const governed = { ...REPLACE, role_keys: ['finance_admin'], expected_role_keys: [], change_request_id: CRID };
+    expect(orgRolesReplaceRequestProblem(governed)).toBeNull();
+    expect(orgRolesReplaceRequestProblem({ ...governed, dry_run: true })).toBeNull();
+    expect(orgRolesReplaceRequestProblem({ ...governed, role_keys: [], expected_role_keys: ['finance_admin'] })).toBeNull();
+    expect(orgRolesReplaceRequestProblem({ ...governed, change_request_id: 'x' })).toBe('change_request_id');
+    expect(orgRolesReplaceRequestProblem({ ...REPLACE, change_request_id: CRID })).toBe('expected_role_keys');
+    expect(orgRolesReplaceRequestProblem({ ...REPLACE, expected_role_keys: [] })).toBe('change_request_id');
+    expect(orgRolesReplaceRequestProblem({ ...REPLACE, dry_run: true })).toBe('dry_run');
+    expect(orgRolesReplaceRequestProblem({ ...governed, dry_run: 'yes' })).toBe('dry_run');
+    expect(orgRolesReplaceRequestProblem({ ...governed, expected_role_keys: ['a', 'a'] })).toBe('expected_role_keys');
+    expect(ORG_ROLES_REPLACE_PLATFORM_ROLE_POLICY_V1).toEqual({
+      commerce: {
+        may_add: ['platform_owner', 'finance_admin', 'commercial_ops', 'catalog_manager', 'support_admin', 'read_only_auditor'],
+        may_remove: ['platform_owner', 'finance_admin', 'commercial_ops', 'catalog_manager', 'support_admin', 'read_only_auditor'],
+      },
+    });
   });
 
   it('custom roles: never a scopes field (the actor\'s scopes are org-service\'s to resolve)', () => {

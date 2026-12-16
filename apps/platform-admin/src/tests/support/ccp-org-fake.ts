@@ -2,8 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import type { InMemoryOrgService } from '@aramo/common';
 import { fakeOrgPlatformConsole } from '@aramo/common';
-import type { OrgPlatformCommands } from '@aramo/org-connections';
-import type { CommercialOrgDirectory } from '@aramo/subscription';
+import { RoleChangeApplyError, type CommercialOrgDirectory, type CommercialPlatformRoleSync } from '@aramo/subscription';
 import type { Client } from 'pg';
 
 import { commercialOrgDirectoryOf } from '../../app/platform/org-platform-commands.module.js';
@@ -21,7 +20,7 @@ import { CCP_BUNDLES, PLATFORM_TENANT, TENANT_1, TENANT_2, attest, humanRef } fr
 //     row, written by ccp-a3-database `attest`);
 //   - ccpOrgDirectory: COMMERCIAL_ORG_DIRECTORY exactly as platform-admin binds it (commercialOrgDirectoryOf) over the
 //     fake's console reads;
-//   - fakeCommercialRoleChange: org-service's governed role-change command (PO ruling H2) over the fake — see below.
+//   - fakeCommercialPlatformRoleSync: the identity side of the governed role change (COMMERCE-OWNER-1 S4d) — see below.
 
 /** The CCP role catalog and the three tenants the subscription fixtures reference. */
 export function seedCcpOrg(org: InMemoryOrgService): InMemoryOrgService {
@@ -95,69 +94,32 @@ export function ccpOrgDirectory(org: InMemoryOrgService): CommercialOrgDirectory
 }
 
 /**
- * org-service's governed CCP role-change command (POST /internal/org/commercial/role-change/apply, PO ruling H2) over the
- * fake. In production org-service runs CommercialChangeRequestService.applyRoleChange in ONE transaction of its own login
- * (the request lock + integrity, the NC-5 apply-time re-check, the identity role write under the last-owner trigger, the
- * D9 attestation of a not-yet-attested grant subject, APPROVED → APPLYING → APPLIED and the audit events); libs/subscription
- * and org-service's own specs cover that (R-8 owner coverage). platform-admin only asks for it once the chain completes and
- * reports the answer, so this keeps the outcome the consumer relies on: the subject's role set on the fake (with the
- * authorization version bump every identity role write makes), the request APPLIED in `subscription`, the D9 attestation
- * row of a not-yet-attested grant subject, and the owner's refusal reasons (no APPLY_REFUSED event, no NC-5 re-check).
+ * COMMERCE-OWNER-1 S4d (D-3, RQ-1) — the identity side of the governed CCP role change over the fake: org-service's
+ * roles/replace, governed platform mode, as commerce-service's binding sees it (COMMERCIAL_PLATFORM_ROLE_SYNC). The
+ * change request, its NC-5 re-check, the D9 attestation and the role-sync record are the REAL service's, in
+ * `subscription`; this keeps the organization's part: the subject's active platform membership, the difference applied
+ * against the LIVE roles (with the authorization-version bump every identity role write makes), the last-owner refusal,
+ * `dry_run` keeping nothing — and org-service's permanent refusals as the binding raises them (RoleChangeApplyError).
  */
-export function fakeCommercialRoleChange(org: InMemoryOrgService, pg: Client): Pick<OrgPlatformCommands, 'applyCommercialRoleChange'> {
+export function fakeCommercialPlatformRoleSync(org: InMemoryOrgService): CommercialPlatformRoleSync {
   return {
-    applyCommercialRoleChange: async (req) => {
-      const row = (await pg.query(`SELECT state, action_type, payload FROM subscription."CommercialChangeRequest" WHERE id = $1`, [req.change_request_id])).rows[0] as
-        | { state: string; action_type: string; payload: { subject_user_id: string; role_key: string; human_ref_hash?: string } }
-        | undefined;
-      const refuse = (state: string, reason: string, detail: Record<string, unknown> = {}) => ({ change_request_id: req.change_request_id, applied: false, state, reason, detail });
-      if (row === undefined) return refuse('UNKNOWN', 'NOT_FOUND');
-      if (row.state !== 'APPROVED') return refuse(row.state, 'STATE_INVALID', { state: row.state });
-      const { subject_user_id, role_key, human_ref_hash } = row.payload;
-      const member = org.memberships.find((m) => m.tenant_id === PLATFORM_TENANT && m.user_id === subject_user_id && m.site_id === null && m.is_active);
-      if (member === undefined || org.users.get(subject_user_id)?.is_active === false) return refuse(row.state, 'SUBJECT_NOT_PLATFORM_MEMBER');
-      let next: string[];
-      let attestation: string | null = null;
-      if (row.action_type === 'ROLE_GRANT') {
-        if (!org.roleScopes.has(role_key)) return refuse(row.state, 'ROLE_NOT_IN_CATALOG');
-        if (member.role_keys.includes(role_key)) return refuse(row.state, 'ROLE_ALREADY_HELD');
-        const attested = (await pg.query(`SELECT 1 FROM subscription."CommercialOperatorAttestation" WHERE user_id = $1 AND revoked_at IS NULL`, [subject_user_id])).rows.length > 0;
-        if (!attested) {
-          if (human_ref_hash === undefined) return refuse(row.state, 'ATTESTATION_CONFLICT', { reason: 'human_ref_missing' });
-          attestation = human_ref_hash;
-        }
-        next = [...member.role_keys, role_key];
-      } else {
-        if (!member.role_keys.includes(role_key)) return refuse(row.state, 'ROLE_NOT_HELD');
-        if (role_key === 'platform_owner') {
-          const others = org.memberships.filter((m) => m.tenant_id === PLATFORM_TENANT && m.is_active && m.user_id !== subject_user_id && m.role_keys.includes('platform_owner'));
-          if (others.length === 0) return refuse(row.state, 'PLATFORM_LAST_OWNER');
-        }
-        next = member.role_keys.filter((k) => k !== role_key);
+    replace: async (input) => {
+      const member = org.memberships.find((m) => m.tenant_id === PLATFORM_TENANT && m.user_id === input.user_id && m.site_id === null && m.is_active);
+      if (member === undefined || org.users.get(input.user_id)?.is_active === false) throw new RoleChangeApplyError('SUBJECT_NOT_PLATFORM_MEMBER', { user_id: input.user_id });
+      for (const k of input.add) if (!org.roleScopes.has(k)) throw new RoleChangeApplyError('ROLE_NOT_IN_CATALOG', { role_key: k });
+      const before = [...member.role_keys].sort();
+      const after = [...new Set([...before.filter((k) => !input.remove.includes(k)), ...input.add])].sort();
+      if (before.includes('platform_owner') && !after.includes('platform_owner')) {
+        const others = org.memberships.filter((m) => m.tenant_id === PLATFORM_TENANT && m.is_active && m.user_id !== input.user_id && m.role_keys.includes('platform_owner'));
+        if (others.length === 0) throw new RoleChangeApplyError('PLATFORM_LAST_OWNER', {});
       }
-      // ONE transaction, as org-service's applyRoleChange: the D9 attestation of a not-yet-attested grant subject and
-      // the request's APPROVED → APPLYING (counting the attempt) → APPLIED — the only path the request's guard trigger
-      // admits for a role change (a direct APPROVED → APPLIED is refused by the DB). The fake's role write follows the
-      // commit, so a refused transaction leaves the roster unchanged.
-      await pg.query('BEGIN');
-      try {
-        if (attestation !== null) {
-          await pg.query(
-            `INSERT INTO subscription."CommercialOperatorAttestation" (id, user_id, human_ref_hash, statement_version, method, attested_by, attested_at) VALUES ($1, $2, $3, 'D9-v1', 'PLATFORM_OWNER', $4, now())`,
-            [randomUUID(), subject_user_id, attestation, req.actor.user_id],
-          );
-        }
-        await pg.query(`UPDATE subscription."CommercialChangeRequest" SET state = 'APPLYING', apply_attempts = apply_attempts + 1, updated_at = now() WHERE id = $1`, [req.change_request_id]);
-        await pg.query(`UPDATE subscription."CommercialChangeRequest" SET state = 'APPLIED', applied_at = now(), updated_at = now() WHERE id = $1`, [req.change_request_id]);
-        await pg.query('COMMIT');
-      } catch (e) {
-        await pg.query('ROLLBACK');
-        throw e;
+      const changed = before.join(',') !== after.join(',');
+      if (changed && !input.dry_run) {
+        member.role_keys = after;
+        member.updated_at = org.now();
+        org.bumpAuthzVersion(PLATFORM_TENANT, input.user_id);
       }
-      member.role_keys = next;
-      member.updated_at = org.now();
-      org.bumpAuthzVersion(PLATFORM_TENANT, subject_user_id);
-      return { change_request_id: req.change_request_id, applied: true, state: 'APPLIED', reason: null, detail: {} };
+      return { changed, before_role_keys: before, role_keys: after };
     },
   };
 }

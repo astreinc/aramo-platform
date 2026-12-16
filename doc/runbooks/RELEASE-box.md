@@ -834,8 +834,9 @@ creation for an invitation, the same-tenant role reconcile, the cross-tenant ref
 domain-claim actions are org-service commands (`POST /internal/org/tenants/*`, `users/create`,
 `invitations/reject-cross-tenant`, `domain-claims/*`, `roles/replace` with the `platform` policy), signed
 `aramo-org-s2s-v2` with the EXISTING key `ORG_S2S_KEY_PLATFORM` (no new key). The governed CCP role change
-(ROLE_GRANT / ROLE_REVOKE) is applied by org-service in ONE transaction
-(`POST /internal/org/commercial/role-change/apply`); the CCP bootstrap CLI calls
+(ROLE_GRANT / ROLE_REVOKE) was applied by org-service in ONE transaction (`commercial/role-change/apply`,
+retired by COMMERCE-OWNER-1 S4d: commerce-service commits the change request, then calls org `roles/replace`
+in its governed platform mode, idempotent on the change request id, with a retry worker); the CCP bootstrap CLI calls
 `POST /internal/org/commercial/platform-owner-bootstrap` and no longer touches the database. Separate PO
 authorization.
 

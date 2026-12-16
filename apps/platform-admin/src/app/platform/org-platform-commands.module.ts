@@ -14,18 +14,17 @@ import {
 } from '@aramo/org-connections';
 import {
   COMMERCIAL_ORG_DIRECTORY,
-  COMMERCIAL_ROLE_CHANGE_COMMAND,
   CommercialOrgDirectoryMethodUnavailableError,
   PLATFORM_OWNER_ROLE_KEY,
   type CommercialOrgDirectory,
   type CommercialPlatformRoles,
-  type CommercialRoleChangeCommand,
 } from '@aramo/subscription';
 
 // Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-4 + D-7 (a) (no operator exception) — every
 // organization write of the operator console is an org-service command (signed aramo-org-s2s-v2 as `platform`,
-// ORG_S2S_KEY_PLATFORM, never retried). @Global so SubscriptionModule's CommercialChangeRequestService receives the
-// role-change port (PO ruling H2: the governed CCP role change is org-service's ONE-transaction command).
+// ORG_S2S_KEY_PLATFORM, never retried). @Global so SubscriptionModule's services receive the organization directory.
+// (The governed CCP role change is no longer applied from here: COMMERCE-OWNER-1 S4c/S4d — the console calls
+// commerce-service, which commits it and calls org-service's roles/replace, governed platform mode.)
 //   - unavailable  → 503 ORG_SERVICE_UNAVAILABLE (fail closed);
 //   - refused      → org-service's refusal re-raised unchanged (code, status, message, details); an unknown code
 //                    fails closed as unavailable.
@@ -45,21 +44,6 @@ export function platformOrgReadUnavailable(reason: string, requestId: string): A
 export function platformOrgRefused(refusal: OrgCommandRefusal, requestId: string): AramoError {
   if (!KNOWN_CODES.has(refusal.code)) return platformOrgUnavailable('org_refusal_unknown_code', requestId);
   return new AramoError(refusal.code as PlatformErrorCode, refusal.message, refusal.status, { requestId, details: refusal.details });
-}
-
-/** The governed role change through org-service's command (H2); its answer is the apply outcome. */
-export function commercialRoleChangeCommandOf(commands: OrgPlatformCommands): CommercialRoleChangeCommand {
-  return {
-    apply: async ({ actor, change_request_id, ctx, request_id }) => {
-      const r = await commands.applyCommercialRoleChange({
-        change_request_id,
-        actor: { user_id: actor.user_id, actor_kind: actor.actor_kind },
-        correlation_id: ctx.correlation_id,
-        request_id,
-      });
-      return { applied: r.applied, reason: r.reason, detail: r.detail };
-    },
-  };
 }
 
 /**
@@ -125,7 +109,6 @@ export function platformRolesOf(console: OrgPlatformConsole): CommercialPlatform
           onFailure: (what, reason) => new Logger('OrgIdentityCommands').warn(`organization ${what} failed: ${reason}`),
         }),
     },
-    { provide: COMMERCIAL_ROLE_CHANGE_COMMAND, useFactory: commercialRoleChangeCommandOf, inject: [ORG_PLATFORM_COMMANDS] },
     // D-7(b) (LOCKED) R-3 + D-7 (a) — the console's organization READS: org-service's /internal/org/platform/* routes
     // (caller platform, never cached, fail closed 503 ORG_SERVICE_UNAVAILABLE; refusals re-raised unchanged).
     {
@@ -139,6 +122,6 @@ export function platformRolesOf(console: OrgPlatformConsole): CommercialPlatform
     },
     { provide: COMMERCIAL_ORG_DIRECTORY, useFactory: commercialOrgDirectoryOf, inject: [ORG_PLATFORM_CONSOLE] },
   ],
-  exports: [ORG_PLATFORM_COMMANDS, ORG_IDENTITY_COMMANDS, COMMERCIAL_ROLE_CHANGE_COMMAND, ORG_PLATFORM_CONSOLE, COMMERCIAL_ORG_DIRECTORY],
+  exports: [ORG_PLATFORM_COMMANDS, ORG_IDENTITY_COMMANDS, ORG_PLATFORM_CONSOLE, COMMERCIAL_ORG_DIRECTORY],
 })
 export class PlatformOrgCommandsModule {}

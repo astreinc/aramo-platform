@@ -56,15 +56,12 @@ import { requirePlatformRoles } from './commercial-org-directory.port.js';
 import { PaymentRecordRefusedError, initialReceiptFor, resolvePaymentRecordChain, resolvePaymentRecordInTx } from './commercial-payment-record.js';
 import { PLAN_CREATE_OPEN, PLAN_KEY_TAKEN } from './commercial-plan-create.js';
 import {
-  PLATFORM_OWNER_ROLE_KEY,
-  RoleChangeApplyError,
-  effectivePlatformOwners,
-  grantPlatformRole,
-  isPlatformLastOwnerViolation,
-  readPlatformSubject,
-  revokePlatformRole,
-} from './commercial-role-change.js';
-import { COMMERCIAL_ROLE_CHANGE_COMMAND, type CommercialRoleChangeCommand } from './commercial-role-change.command.js';
+  COMMERCIAL_PLATFORM_ROLE_SYNC,
+  commercialRoleSyncBackoffMs,
+  type CommercialPlatformRoleSync,
+  type CommercialRoleSyncState,
+} from './commercial-platform-role-sync.port.js';
+import { PLATFORM_OWNER_ROLE_KEY, RoleChangeApplyError, effectivePlatformOwners, isPlatformLastOwnerViolation, readPlatformSubject } from './commercial-role-change.js';
 
 // CCP-A3 (PBD §5.1 row A3) — the change-request and approval service. Every write runs in
 // ONE subscription transaction that locks the request row (`SELECT … FOR UPDATE`), reads
@@ -81,9 +78,11 @@ import { COMMERCIAL_ROLE_CHANGE_COMMAND, type CommercialRoleChangeCommand } from
 // platform_owner) can now be created; the requester's role and D9 attestation are read live
 // in the create transaction. A governed role change is APPLIED by `applyRoleChange` in its
 // own transaction right after the approval that completes the chain commits — the narrow A9
-// apply path (TD-A9-1): the NC-5 apply-time re-check, then the identity write, then
-// APPROVED → APPLYING → APPLIED. A refused apply rolls back, leaves the request APPROVED with
-// its signatures untouched and records one COMMERCIAL_CHANGE_REQUEST_APPLY_REFUSED event.
+// apply path (TD-A9-1): the NC-5 apply-time re-check, the organization's precheck, then
+// APPROVED → APPLYING → APPLIED with the role sync PENDING; the platform role itself is changed
+// by org-service after the commit (COMMERCE-OWNER-1 D-3 + RQ-1, S4d: `syncRoleChange`, retried by
+// the commerce worker). A refused apply rolls back, leaves the request APPROVED with its
+// signatures untouched and records one COMMERCIAL_CHANGE_REQUEST_APPLY_REFUSED event.
 //
 // CCP-B5-R (TD-B5-1, Architect APPROVED 2026-10-25): an approved POLICY_ACTIVATE is no longer
 // applied by the approval. Its REQUESTER applies it through the governed apply command
@@ -297,6 +296,26 @@ function isLockTimeout(e: unknown): boolean {
 }
 
 /** CCP-A9: the typed reason of a refused role-change apply. */
+/** The role-sync call of a governed ROLE_GRANT / ROLE_REVOKE: one role added or removed, keyed by the request. */
+function roleSyncInput(req: CommercialChangeRequestRow, ctx: CommercialCallContext, actor_user_id: string | null, dry_run: boolean) {
+  const p = req.payload as { subject_user_id: string; role_key: string };
+  const grant = req.action_type === 'ROLE_GRANT';
+  return {
+    platform_tenant_id: ctx.platform_tenant_id,
+    user_id: p.subject_user_id,
+    add: grant ? [p.role_key] : [],
+    remove: grant ? [] : [p.role_key],
+    change_request_id: req.id,
+    actor_user_id,
+    request_id: ctx.correlation_id.slice(0, 128),
+    dry_run,
+  };
+}
+
+function boundedError(e: unknown): string {
+  return String((e as Error)?.message ?? e).slice(0, 500);
+}
+
 function classifyApplyRefusal(e: unknown): { reason: string; detail: Record<string, unknown> } {
   if (e instanceof CommercialApplyRefusedError) return { reason: e.reason, detail: e.detail };
   if (e instanceof RoleChangeApplyError) return { reason: e.reason, detail: e.detail };
@@ -329,9 +348,10 @@ export class CommercialChangeRequestService {
     // CCP Billing Products Directive v1.0 (LOCKED) — the publish-time billing-product rules (BP-2 / BP-3 /
     // BP-5 / BP-7 / BP-11). Unbound: a request carrying billing_products is refused (fail closed).
     @Optional() @Inject(BillingProductsService) private readonly billingProducts?: BillingProductsService,
-    // D-7(b) (LOCKED) R-6 + PO ruling H2 — the governed role-change apply is org-service's command (the whole
-    // change in ONE transaction there). platform-admin binds the signed client; unbound = refused (fail closed).
-    @Optional() @Inject(COMMERCIAL_ROLE_CHANGE_COMMAND) private readonly roleChangeCommand?: CommercialRoleChangeCommand,
+    // COMMERCE-OWNER-1 (LOCKED bddec0fe) D-3 + RQ-1 (S4d) — the identity side of the governed role change:
+    // org-service's roles/replace (governed platform mode). commerce-service binds the signed client; unbound =
+    // the apply is refused (fail closed).
+    @Optional() @Inject(COMMERCIAL_PLATFORM_ROLE_SYNC) private readonly roleSync?: CommercialPlatformRoleSync,
   ) {
     this.now = clock ?? (() => new Date());
   }
@@ -879,10 +899,10 @@ export class CommercialChangeRequestService {
     });
     if (out.kind === 'not_bootstrapped') throw new CommercialNotBootstrappedError(out.detail);
     if (out.kind === 'refused') throw new CommercialApprovalRefusedError(out.refusal, out.detail);
-    // CCP-A9: a completed role change applies in its own transaction (TD-A9-1) — D-7(b) / PO ruling H2: that
-    // transaction is org-service's (the role-change command), never this process's.
+    // CCP-A9: a completed role change applies in its own transaction (TD-A9-1); COMMERCE-OWNER-1 S4d: the platform
+    // role follows through org-service after the commit (D-3).
     if (out.request.state === 'APPROVED' && (COMMERCIAL_ROLE_CHANGE_ACTIONS as readonly string[]).includes(out.request.action_type)) {
-      const apply = await this.applyRoleChangeThroughOwner(actor, id, ctx);
+      const apply = await this.applyRoleChange(actor, id, ctx);
       return { request: apply.request, approval: out.approval, apply };
     }
     // CCP-B5-R (TD-B5-1): a completed POLICY_ACTIVATE stays APPROVED here; its requester applies it.
@@ -892,17 +912,21 @@ export class CommercialChangeRequestService {
   // ---- CCP-A9 role-change apply (narrow apply path, TD-A9-1) ----------------------------
 
   /**
-   * Applies an APPROVED ROLE_GRANT / ROLE_REVOKE in ONE transaction: lock the request,
-   * integrity, the NC-5 apply-time re-check of every signature against the snapshotted
-   * chain and the live roster, APPROVED → APPLYING, the identity write (the last-owner
-   * trigger is the DB authority for a removal), the D9 attestation of a not-yet-attested
-   * grant subject, APPLYING → APPLIED, and the audit event. Any refusal rolls the whole
-   * transaction back: the request stays APPROVED, the approval rows are untouched, and one
-   * COMMERCIAL_CHANGE_REQUEST_APPLY_REFUSED event is written in a separate transaction.
+   * Applies an APPROVED ROLE_GRANT / ROLE_REVOKE. COMMERCE-OWNER-1 (LOCKED bddec0fe) D-3 + ruling RQ-1 (S4d): the
+   * request is commerce's, the platform role org-service's, so PO ruling H2's single transaction is two steps.
+   * In ONE subscription transaction: lock the request, integrity, the apply deadline, the NC-5 apply-time re-check
+   * of every signature against the snapshotted chain and the live roster, the organization's PRECHECK (roles/replace
+   * dry run: membership, catalog, the last-effective-platform_owner trigger — nothing kept), APPROVED → APPLYING,
+   * the D9 attestation of a not-yet-attested grant subject, APPLYING → APPLIED, the role sync PENDING
+   * (CommercialRoleSync) and the audit event. Any refusal rolls the whole transaction back: the request stays
+   * APPROVED, the approval rows are untouched, and one COMMERCIAL_CHANGE_REQUEST_APPLY_REFUSED event is written in a
+   * separate transaction. After the commit the role is synced (`syncRoleChange`); its state is in `detail.role_sync`
+   * (DONE, PENDING — the commerce worker retries — or REFUSED — the ROLE_SYNC_REFUSED alert).
    */
   async applyRoleChange(actor: CommercialActor, id: string, ctx: CommercialCallContext): Promise<RoleChangeApplyOutcome> {
+    let row: CommercialChangeRequestRow | { expired: CommercialChangeRequestRow };
     try {
-      const row = await this.tx(async (tx): Promise<CommercialChangeRequestRow | { expired: CommercialChangeRequestRow }> => {
+      row = await this.tx(async (tx): Promise<CommercialChangeRequestRow | { expired: CommercialChangeRequestRow }> => {
         const req = await this.lock(tx, id);
         this.verifyIntegrity(req);
         if (!(COMMERCIAL_ROLE_CHANGE_ACTIONS as readonly string[]).includes(req.action_type)) {
@@ -921,14 +945,16 @@ export class CommercialChangeRequestService {
           { id, state: req.state, requested_by: req.requested_by, subject_user_id: p.subject_user_id, required_chain: parseRequiredChain(req.required_chain), approvals: humans.approvals, ...humans.refs },
           roster,
         );
+        // COMMERCE-OWNER-1 S4d (RQ-1 step 1) — org-service's precheck: the same rules and trigger, nothing kept.
+        const grant = req.action_type === 'ROLE_GRANT';
+        const pre = await this.requireRoleSync().replace(roleSyncInput(req, ctx, actor.user_id, true));
+        if (!pre.changed) {
+          throw new RoleChangeApplyError(grant ? 'ROLE_ALREADY_HELD' : 'ROLE_NOT_HELD', { user_id: p.subject_user_id, role_key: p.role_key });
+        }
         const now = this.now();
         await tx.commercialChangeRequest.update({ where: { id }, data: { state: 'APPLYING', apply_attempts: { increment: 1 }, updated_at: now } });
-        const change =
-          req.action_type === 'ROLE_GRANT'
-            ? await grantPlatformRole(requirePlatformRoles(this.operators.orgDirectory()), tx, ctx.platform_tenant_id, { user_id: p.subject_user_id, role_key: p.role_key })
-            : await revokePlatformRole(requirePlatformRoles(this.operators.orgDirectory()), tx, ctx.platform_tenant_id, { user_id: p.subject_user_id, role_key: p.role_key });
         let attestation_id: string | null = null;
-        if (req.action_type === 'ROLE_GRANT') {
+        if (grant) {
           const existing = await tx.commercialOperatorAttestation.findFirst({ where: { user_id: p.subject_user_id, revoked_at: null }, select: { id: true } });
           if (existing === null) {
             if (p.human_ref_hash === undefined) throw new RoleChangeApplyError('ATTESTATION_CONFLICT', { reason: 'human_ref_missing' });
@@ -953,18 +979,18 @@ export class CommercialChangeRequestService {
           }
         }
         const done = (await tx.commercialChangeRequest.update({ where: { id }, data: { state: 'APPLIED', applied_at: now, updated_at: now } })) as CommercialChangeRequestRow;
+        // RQ-1 step 2 — the identity side follows the commit: PENDING until org-service confirms it.
+        await tx.commercialRoleSync.create({ data: { change_request_id: id, role_sync_state: 'PENDING', created_at: now, updated_at: now } });
         await this.appendEvent(
           tx,
           actor,
           req,
           'COMMERCIAL_CHANGE_REQUEST_APPLIED',
-          { change: req.action_type === 'ROLE_GRANT' ? 'GRANT' : 'REVOKE', subject_user_id: p.subject_user_id, role_key: p.role_key, membership_role_id: change.membership_role_id, attestation_id },
+          { change: grant ? 'GRANT' : 'REVOKE', subject_user_id: p.subject_user_id, role_key: p.role_key, attestation_id, role_sync: 'PENDING' },
           ctx,
         );
         return done;
       });
-      if ('expired' in row) return { applied: false, request: row.expired, reason: 'APPLY_EXPIRED', detail: { state: 'APPLY_EXPIRED', expired_by_this_attempt: true } };
-      return { applied: true, request: row, reason: null, detail: {} };
     } catch (e) {
       const { reason, detail } = classifyApplyRefusal(e);
       const req = await this.tx(async (tx) => {
@@ -974,31 +1000,99 @@ export class CommercialChangeRequestService {
       });
       return { applied: false, request: req, reason, detail };
     }
+    if ('expired' in row) return { applied: false, request: row.expired, reason: 'APPLY_EXPIRED', detail: { state: 'APPLY_EXPIRED', expired_by_this_attempt: true } };
+    // RQ-1 step 3 — the platform role, through org-service (idempotent on the change request id).
+    const sync = await this.syncRoleChange(id, { actor_user_id: actor.user_id, correlation_id: ctx.correlation_id, platform_tenant_id: ctx.platform_tenant_id });
+    return { applied: true, request: row, reason: null, detail: { role_sync: sync.state, ...(sync.error === null ? {} : { role_sync_error: sync.error }) } };
   }
 
   /**
-   * D-7(b) (LOCKED) R-6 + PO ruling H2 — the approval's apply step outside org-service: org-service's
-   * role-change command runs `applyRoleChange` (above) in ONE transaction there, refusals included (it records
-   * the APPLY_REFUSED event itself). Only when the command cannot be reached or answered is the refusal recorded
-   * here — after re-reading the request, so a change org-service did commit is reported as applied.
+   * COMMERCE-OWNER-1 S4d (D-3, RQ-1 step 3) — one attempt at the identity side of an APPLIED governed role change.
+   * PENDING only (DONE / REFUSED are terminal and returned as they are). org-service applies the change against the
+   * subject's live platform roles, idempotent on the change request id: success → DONE; a permanent refusal (the
+   * binding throws RoleChangeApplyError) → REFUSED, one COMMERCIAL_ROLE_SYNC_REFUSED event and the ROLE_SYNC_REFUSED
+   * operational alert at the next scan, never reverted automatically; anything else → still PENDING with the attempt
+   * counted (the retry worker calls this again after the backoff). The request and the worker may race on one row:
+   * each outcome is a conditional update of a PENDING row, so only one of them records it.
    */
-  private async applyRoleChangeThroughOwner(actor: CommercialActor, id: string, ctx: CommercialCallContext): Promise<RoleChangeApplyOutcome> {
+  async syncRoleChange(
+    id: string,
+    by: { actor_user_id: string | null; correlation_id: string; platform_tenant_id: string },
+  ): Promise<{ state: CommercialRoleSyncState; error: string | null }> {
+    const sync = await this.prisma.commercialRoleSync.findUnique({ where: { change_request_id: id } });
+    if (sync === null) throw new CommercialChangeRequestError('NOT_FOUND', 'no role sync is recorded for this change request', { id });
+    if (sync.role_sync_state !== 'PENDING') return { state: sync.role_sync_state as CommercialRoleSyncState, error: sync.role_sync_last_error };
+    const req = (await this.prisma.commercialChangeRequest.findUniqueOrThrow({ where: { id } })) as CommercialChangeRequestRow;
+    const ctx: CommercialCallContext = { platform_tenant_id: by.platform_tenant_id, correlation_id: by.correlation_id };
+    let outcome: { state: CommercialRoleSyncState; error: string | null; payload: Record<string, unknown> };
     try {
-      if (this.roleChangeCommand === undefined) throw new Error('the organization role-change command is not bound (org-service applies role changes)');
-      const r = await this.roleChangeCommand.apply({ actor, change_request_id: id, ctx, request_id: ctx.correlation_id });
-      const request = (await this.prisma.commercialChangeRequest.findUniqueOrThrow({ where: { id } })) as CommercialChangeRequestRow;
-      return { applied: r.applied, request, reason: r.reason, detail: r.detail };
+      const r = await this.requireRoleSync().replace(roleSyncInput(req, ctx, by.actor_user_id, false));
+      outcome = { state: 'DONE', error: null, payload: { changed: r.changed, role_keys: r.role_keys } };
     } catch (e) {
-      const current = (await this.prisma.commercialChangeRequest.findUnique({ where: { id } })) as CommercialChangeRequestRow | null;
-      if (current !== null && current.state === 'APPLIED') return { applied: true, request: current, reason: null, detail: {} };
-      const { reason, detail } = classifyApplyRefusal(e);
-      const req = await this.tx(async (tx) => {
-        const locked = await this.lock(tx, id);
-        await this.appendEvent(tx, actor, locked, 'COMMERCIAL_CHANGE_REQUEST_APPLY_REFUSED', { reason, detail }, ctx);
-        return locked;
-      });
-      return { applied: false, request: req, reason, detail };
+      if (e instanceof RoleChangeApplyError) {
+        outcome = { state: 'REFUSED', error: `${e.reason}`, payload: { reason: e.reason, detail: e.detail } };
+      } else {
+        outcome = { state: 'PENDING', error: boundedError(e), payload: {} };
+      }
     }
+    const now = this.now();
+    const recorded = await this.tx(async (tx) => {
+      const n = await tx.commercialRoleSync.updateMany({
+        where: { change_request_id: id, role_sync_state: 'PENDING' },
+        data: { role_sync_state: outcome.state, role_sync_attempts: { increment: 1 }, role_sync_last_error: outcome.error, role_sync_at: now, updated_at: now },
+      });
+      if (n.count === 0) return false;
+      if (outcome.state !== 'PENDING') {
+        const event_type = outcome.state === 'DONE' ? 'COMMERCIAL_ROLE_SYNC_DONE' : 'COMMERCIAL_ROLE_SYNC_REFUSED';
+        if (by.actor_user_id !== null) await this.appendEvent(tx, { user_id: by.actor_user_id, actor_kind: 'user', scopes: [] }, req, event_type, outcome.payload, ctx);
+        else {
+          // The retry worker: no human acted (the change was approved and applied before).
+          await this.audit.append(
+            {
+              actor: { id: null, type: 'system', role_keys: [] },
+              event_type,
+              tenant_id: req.tenant_id,
+              subject: SUBJECT(req.id),
+              change_request_id: req.id,
+              policy_version_id: req.policy_version_id,
+              payload: { action_type: req.action_type, ...outcome.payload },
+              correlation_id: ctx.correlation_id,
+            },
+            tx,
+          );
+        }
+      }
+      return true;
+    });
+    if (!recorded) {
+      const current = await this.prisma.commercialRoleSync.findUniqueOrThrow({ where: { change_request_id: id } });
+      return { state: current.role_sync_state as CommercialRoleSyncState, error: current.role_sync_last_error };
+    }
+    return { state: outcome.state, error: outcome.error };
+  }
+
+  /**
+   * COMMERCE-OWNER-1 S4d (RQ-1 step 4) — the retry worker's pass: every PENDING role sync whose backoff has elapsed
+   * (commercialRoleSyncBackoffMs of its attempts, from its last attempt — or its creation), oldest first, at most
+   * `limit`, one attempt each. The worker's actor is the system.
+   */
+  async retryPendingRoleSyncs(now: Date, ctx: { platform_tenant_id: string; correlation_id: string }, limit = 20): Promise<{ attempted: number; done: number; refused: number; pending: number }> {
+    const rows = await this.prisma.commercialRoleSync.findMany({ where: { role_sync_state: 'PENDING' }, orderBy: [{ updated_at: 'asc' }, { change_request_id: 'asc' }], take: Math.max(limit * 5, limit) });
+    const due = rows.filter((r) => (r.role_sync_at ?? r.created_at).getTime() + commercialRoleSyncBackoffMs(Math.max(1, r.role_sync_attempts)) <= now.getTime()).slice(0, limit);
+    const tally = { attempted: 0, done: 0, refused: 0, pending: 0 };
+    for (const r of due) {
+      tally.attempted += 1;
+      const out = await this.syncRoleChange(r.change_request_id, { actor_user_id: null, correlation_id: ctx.correlation_id, platform_tenant_id: ctx.platform_tenant_id });
+      if (out.state === 'DONE') tally.done += 1;
+      else if (out.state === 'REFUSED') tally.refused += 1;
+      else tally.pending += 1;
+    }
+    return tally;
+  }
+
+  private requireRoleSync(): CommercialPlatformRoleSync {
+    if (this.roleSync === undefined) throw new Error('the organization role-change command is not bound (org-service applies platform roles)');
+    return this.roleSync;
   }
 
   /** CCP-B5: fills the NC-5 target snapshot of a POLICY_ACTIVATE payload when it is absent. */

@@ -13,9 +13,9 @@ import { orgFakeRefusal, type FakeTenant, type InMemoryOrgService } from './org-
 // TEST SUPPORT ONLY — Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-3 + R-4 + D-7 (a), R-8.
 //
 // platform-admin's ORG_PLATFORM_CONSOLE (reads) and ORG_PLATFORM_COMMANDS (writes) over the shared contract
-// fake's in-memory state (org-contract-fake.ts). The commercial commands (role change, platform-owner
-// bootstrap) are the CCP's: a spec that applies them binds COMMERCIAL_ROLE_CHANGE_COMMAND itself, and passes
-// `commercial` here when it wants ORG_PLATFORM_COMMANDS to forward them.
+// fake's in-memory state (org-contract-fake.ts). The commercial command (the platform-owner bootstrap) is the
+// CCP's: a spec passes `commercial` here when it wants ORG_PLATFORM_COMMANDS to forward it. (The governed role
+// change is no longer an org-service platform command: COMMERCE-OWNER-1 S4d.)
 
 const iso = (d: Date | null): string | null => (d === null ? null : d.toISOString());
 
@@ -180,7 +180,7 @@ export function fakeOrgPlatformConsole(org: InMemoryOrgService): OrgPlatformCons
 /** ORG_PLATFORM_COMMANDS over the fake (caller `platform`). */
 export function fakeOrgPlatformCommands(
   org: InMemoryOrgService,
-  commercial: Partial<Pick<OrgPlatformCommands, 'applyCommercialRoleChange' | 'bootstrapPlatformOwner'>> = {},
+  commercial: Partial<Pick<OrgPlatformCommands, 'bootstrapPlatformOwner'>> = {},
 ): OrgPlatformCommands {
   const tenantOr404 = (id: string, request_id: string): FakeTenant => {
     const t = org.tenants.get(id);
@@ -192,11 +192,6 @@ export function fakeOrgPlatformCommands(
   };
   const domainView = (tenant_id: string): OrgDomainClaimOperatorViewV1 => org.domainClaims.get(tenant_id) ?? { tenant_id, domain_claim: null, exceptions: [] };
   return {
-    applyCommercialRoleChange: async (req) => {
-      org.calls.push({ port: 'platformCommands', method: 'applyCommercialRoleChange', args: req });
-      if (commercial.applyCommercialRoleChange === undefined) throw new Error('the commercial role change is the CCP command: pass `commercial.applyCommercialRoleChange`');
-      return commercial.applyCommercialRoleChange(req);
-    },
     bootstrapPlatformOwner: async (req) => {
       org.calls.push({ port: 'platformCommands', method: 'bootstrapPlatformOwner', args: req });
       if (commercial.bootstrapPlatformOwner === undefined) throw new Error('the platform-owner bootstrap is the CCP command: pass `commercial.bootstrapPlatformOwner`');

@@ -33443,6 +33443,11 @@
       "to": "libs/subscription/src/tests/fixtures/sign-usage-metering-compensating.sql"
     },
     {
+      "from": "libs/subscription/prisma/migrations/20261216100100_commerce_owner_1_role_sync_alert/migration.sql",
+      "status": "unscoped",
+      "to": "libs/subscription/src/lib/observability/commercial-alert.ts"
+    },
+    {
       "from": "libs/subscription/project.json",
       "status": "unscoped",
       "to": "libs/subscription/src/index.ts"
@@ -34354,6 +34359,12 @@
       "from": "libs/subscription/src/tests/support/ccp-a9-database.ts",
       "status": "excluded",
       "to": "libs/subscription/prisma/migrations/20261025180100_ccp_a9_role_change_apply_bootstrap/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "libs/subscription/src/tests/support/ccp-a9-database.ts",
+      "status": "excluded",
+      "to": "libs/subscription/prisma/migrations/20261216100000_commerce_owner_1_role_sync/migration.sql"
     },
     {
       "from": "libs/talent-embedding/prisma/schema.prisma",

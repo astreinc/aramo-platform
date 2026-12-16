@@ -3,7 +3,6 @@ import { PLATFORM_TENANT_SENTINEL_ID } from '@aramo/auth';
 import { OrgPlatformIdentityCommandsService, type SeatLimitPort, type SeatLimitTx } from '@aramo/identity';
 import {
   ORG_COMMERCIAL_PLATFORM_OWNER_BOOTSTRAP_PATH,
-  ORG_COMMERCIAL_ROLE_CHANGE_APPLY_PATH,
   ORG_DOMAIN_CLAIM_PROMOTE_PATH,
   ORG_DOMAIN_CLAIM_RELEASE_PATH,
   ORG_DOMAIN_EXCEPTION_GRANT_PATH,
@@ -29,14 +28,14 @@ import { OrgPlatformCommandsService } from '../app/platform-commands/org-platfor
 // operator-console commands (caller `platform` only): each route signed aramo-org-s2s-v2, every body bound by
 // body_sha256 and shape-checked, the owner services' rules unchanged (the provisioning domain-claim lapse, the
 // pool / sentinel rule and the Sign seat guard of users/create, the cross-tenant re-classification), the CCP
-// role change answered from the ONE-transaction apply.
+// platform-owner bootstrap answered from its ONE-transaction command (the role-change apply route is retired:
+// COMMERCE-OWNER-1 S4d).
 
 const SAVED = { ...process.env };
 const SECRET = 'org-s2s-platform-commands-test-secret';
 const TENANT = '01900000-0000-7000-8000-0000000000d1';
 const ACTOR = '01900000-0000-7000-8000-0000000000d2';
 const OWNER = '01900000-0000-7000-8000-0000000000d3';
-const CR = '01900000-0000-7000-8000-0000000000d4';
 
 beforeEach(() => {
   for (const k of ['ORG_S2S_KEY_ATS', 'ORG_S2S_KEY_AUTH', 'ORG_S2S_KEY_DOCUMENTS', 'ORG_S2S_KEY_PLATFORM', 'ORG_S2S_KEY_SIGN']) process.env[k] = SECRET;
@@ -55,7 +54,6 @@ function asRequest(r: { url: string; method: string; headers: Record<string, str
 }
 
 const PATHS = [
-  ORG_COMMERCIAL_ROLE_CHANGE_APPLY_PATH,
   ORG_COMMERCIAL_PLATFORM_OWNER_BOOTSTRAP_PATH,
   ORG_TENANT_PROVISION_PATH,
   ORG_TENANT_DEACTIVATE_PATH,
@@ -288,41 +286,10 @@ describe('the tenant-scoped commands refuse an unknown tenant (404) before any w
   });
 });
 
-describe('PO ruling H2 — the CCP commands answer from the one-transaction owner code', () => {
-  function handler(over: { applied?: boolean; bootstrap?: () => Promise<unknown> } = {}) {
-    const changeRequests = {
-      applyRoleChange: vi.fn(async () => ({
-        applied: over.applied ?? true,
-        request: { state: over.applied === false ? 'APPROVED' : 'APPLIED' },
-        reason: over.applied === false ? 'PLATFORM_LAST_OWNER' : null,
-        detail: {},
-      })),
-    };
-    const svc = new OrgPlatformCommandsService({} as never, changeRequests as never, {} as never);
-    return { svc, changeRequests };
-  }
-
-  it('role-change apply: the actor carries no scopes (NC-5 re-checks the live roster), the platform sentinel context, the state after the command', async () => {
-    const h = handler();
-    const out = await h.svc.applyCommercialRoleChange({ change_request_id: CR, actor: { user_id: ACTOR, actor_kind: 'user' }, correlation_id: 'corr-1', request_id: 'r' });
-    expect(out).toEqual({ change_request_id: CR, applied: true, state: 'APPLIED', reason: null, detail: {} });
-    expect(h.changeRequests.applyRoleChange).toHaveBeenCalledWith({ user_id: ACTOR, actor_kind: 'user', scopes: [] }, CR, { platform_tenant_id: PLATFORM_TENANT_SENTINEL_ID, correlation_id: 'corr-1' });
-  });
-
-  it('a refused apply (the last-owner protection) is answered applied:false with its typed reason, the request unchanged', async () => {
-    const h = handler({ applied: false });
-    await expect(h.svc.applyCommercialRoleChange({ change_request_id: CR, actor: { user_id: ACTOR, actor_kind: 'user' }, correlation_id: 'c', request_id: 'r' })).resolves.toEqual({
-      change_request_id: CR,
-      applied: false,
-      state: 'APPROVED',
-      reason: 'PLATFORM_LAST_OWNER',
-      detail: {},
-    });
-  });
-
+describe('PO ruling H2 — the CCP platform-owner bootstrap answers from the one-transaction owner code (the role-change apply retired, COMMERCE-OWNER-1 S4d)', () => {
   it('a bootstrap refusal is answered REFUSED with its typed refusal (the CLI exits 2), never a 5xx; the database is not reached', async () => {
     const prisma = { $transaction: vi.fn() };
-    const svc = new OrgPlatformCommandsService({} as never, {} as never, prisma as never);
+    const svc = new OrgPlatformCommandsService({} as never, prisma as never);
     await expect(
       svc.bootstrapPlatformOwner({ po_authorization_ref: 'PO-AUTH-1', human_ref_hash: 'not-a-hash', executed_by: 'ops@host', correlation_id: 'c', request_id: 'r' }),
     ).resolves.toEqual({ outcome: 'REFUSED', refusal: 'INVALID_ARGUMENT', detail: { argument: 'human_ref_hash' } });

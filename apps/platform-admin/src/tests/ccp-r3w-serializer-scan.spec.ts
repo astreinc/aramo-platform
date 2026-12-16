@@ -64,7 +64,8 @@ const EXPECTED: Record<string, { count: number; helper: string | null; why: stri
   // D-7(b) R-3 — the review queue merges Sign's risk states with org-service's evidence in the console (the domain-claim
   // view is org-service's shape, relayed whole: the former platform.controller.ts claim-reason read is gone).
   'platform-personal.controller.ts s.reason': { count: 1, helper: null, why: 'Personal (Sign) risk review reason (queue merge) — not CCP' },
-  'org-platform-commands.module.ts r.reason': { count: 1, helper: null, why: 'D-7(b) role-change apply refusal code relayed from org-service (not financial)' },
+  // (COMMERCE-OWNER-1 S4d retired the D-7(b) role-change apply relay in org-platform-commands.module.ts — its
+  // r.reason read is gone.)
 };
 
 describe('CCP-R3-W — no bypass: source scan and route enumeration', () => {
@@ -181,7 +182,8 @@ describe('CCP-R3-W — no bypass: source scan and route enumeration', () => {
     const src = code(read(resolve(LIB, 'observability/commercial-alert.service.ts')));
     const evidence = [...src.matchAll(/evidence: \{([^}]*)\}/g)].map((m) => m[1] as string);
     // 10: CCP-C8-PR adds PAYMENT_RECEIPT_UNLINKED (receipt id, refs and recorded_at; no amount, no evidence).
-    expect(evidence.length).toBe(10);
+    // 11: COMMERCE-OWNER-1 S4d adds ROLE_SYNC_REFUSED (state, action type, attempts, when; never the org error text).
+    expect(evidence.length).toBe(11);
     for (const e of evidence) {
       const keys = [...e.matchAll(/(\w+):/g)].map((m) => m[1] as string);
       for (const k of ['terms', 'recorded_terms', 'comment', 'rejection_reason', 'category', 'basis', 'error', 'last_error_detail', 'message', 'amount_minor']) expect(keys, e).not.toContain(k);

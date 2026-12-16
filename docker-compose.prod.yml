@@ -1338,6 +1338,9 @@ services:
       - CCP_USAGE_ROLLUP_INTERVAL_MS
       - CCP_BILLING_SYNC_ENABLED
       - CCP_BILLING_SYNC_INTERVAL_MS
+      # COMMERCE-OWNER-1 S4d (RQ-1) — the governed role change's retry worker: ON unless 0; interval (default 60000).
+      - CCP_ROLE_SYNC_ENABLED
+      - CCP_ROLE_SYNC_INTERVAL_MS
       - CCP_ASC_API_ISSUER_ID
       - CCP_ASC_API_KEY_ID
       - CCP_ASC_API_PRIVATE_KEY_B64

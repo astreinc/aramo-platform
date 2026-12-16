@@ -62,7 +62,6 @@ import {
 } from './privacy-requests-contract.js';
 import {
   ORG_COMMERCIAL_PLATFORM_OWNER_BOOTSTRAP_PATH,
-  ORG_COMMERCIAL_ROLE_CHANGE_APPLY_PATH,
   ORG_DOMAIN_CLAIM_PROMOTE_PATH,
   ORG_DOMAIN_CLAIM_RELEASE_PATH,
   ORG_DOMAIN_EXCEPTION_GRANT_PATH,
@@ -145,11 +144,14 @@ import { ORG_USERS_VERIFIED_BY_EMAIL_PATH } from './verified-email-contract.js';
 //                         billing routes' JwtAuthGuard), users by id, tenants by id, memberships, tenant roster
 //                         (in-app purchase), seats (moved: commerce ONLY), roles/replace (the subscribing-owner
 //                         activation; moved from sign, policy ORG_ROLES_REPLACE_CALLER_POLICY_V1.commerce),
-//                         tenants/billing-region/lock (moved: commerce ONLY)
+//                         tenants/billing-region/lock (moved: commerce ONLY); S4d (D-3): roles/replace also carries
+//                         the governed CCP platform role change (governed platform mode, policy
+//                         ORG_ROLES_REPLACE_PLATFORM_ROLE_POLICY_V1.commerce)
 //   (retired)             tenants/capabilities — COMMERCE-OWNER-1 F-7 moved the Sign API / MCP token plan check
 //                         to commerce-service (GET /internal/commerce/tenants/capabilities)
-//   D-7(b) S3b commands   platform (the operator console; D-7 (a), no operator exception): commercial role-change
-//                         apply + platform-owner bootstrap (PO ruling H2; the bootstrap CLI signs as platform),
+//   D-7(b) S3b commands   platform (the operator console; D-7 (a), no operator exception): the platform-owner
+//                         bootstrap (PO ruling H2; the bootstrap CLI signs as platform; the commercial role-change
+//                         apply route is retired — COMMERCE-OWNER-1 S4d, D-3),
 //                         tenant provision / deactivate / lifecycle / subdomain / owner-invite record, user
 //                         create, the audited cross-tenant invite refusal, domain-claim release / promote /
 //                         exception grant / revoke; roles/replace gains `platform` (operator invite reconcile)
@@ -219,7 +221,6 @@ export const ORG_S2S_ROUTE_CALLERS: Readonly<Record<string, readonly OrgS2sCalle
   [ORG_PRIVACY_RETIRE_ACCOUNT_PATH]: ['sign'],
   [ORG_TENANT_LEGAL_HOLDS_PATH]: ['sign', 'ats'],
   [ORG_USERS_LIFECYCLE_PATH]: ['sign'],
-  [ORG_COMMERCIAL_ROLE_CHANGE_APPLY_PATH]: ['platform'],
   [ORG_COMMERCIAL_PLATFORM_OWNER_BOOTSTRAP_PATH]: ['platform'],
   [ORG_TENANT_PROVISION_PATH]: ['platform'],
   [ORG_TENANT_DEACTIVATE_PATH]: ['platform'],

@@ -7,19 +7,16 @@ import type { PrismaService } from '../prisma/prisma.service.js';
 import type { CommercialPlatformRoleWrite, CommercialPlatformRoles } from './commercial-org-directory.port.js';
 
 // CCP-A9 (PBD §5.1 row A9; Inc-1 Closure Amendment A1 A1-3; T2-F1-H3 Amendment A1 A1-2,
-// A1-4) — the identity-side writes of a platform role change, run inside the CALLER's
-// subscription transaction. D-7(b) R-6: the identity access itself is org-service's — the
-// platform-role port (CommercialPlatformRoles, COMMERCIAL_ORG_DIRECTORY.platformRoles) that
-// org-service binds in-process (libs/identity) and that receives this transaction client; this
-// file keeps only the rules (no identity SQL, no @aramo/identity import). Two callers only:
-//   - the governed ROLE_GRANT / ROLE_REVOKE apply (CommercialChangeRequestService.applyRoleChange), and
-//   - the single D7 bootstrap command (commercial-platform-owner-bootstrap.ts).
-// Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-6 + PO ruling H2 (2026-12-15): both callers
-// execute ONLY inside org-service — its commands POST /internal/org/commercial/role-change/apply and
-// /internal/org/commercial/platform-owner-bootstrap, on org-service's own login (aramo_org_rw reaches
-// `subscription` and `identity`), so the whole change stays ONE transaction in the identity owner.
-// platform-admin and the bootstrap CLI reach them only through those signed commands
-// (COMMERCIAL_ROLE_CHANGE_COMMAND; @aramo/org-connections OrgPlatformCommandsHttpClient).
+// A1-4) — the rules of a platform role change. D-7(b) R-6: the identity access itself is
+// org-service's — the platform-role port (CommercialPlatformRoles, COMMERCIAL_ORG_DIRECTORY.platformRoles)
+// that org-service binds in-process (libs/identity); this file keeps only the rules (no identity SQL, no
+// @aramo/identity import). Callers:
+//   - the one-time D7 bootstrap command (commercial-platform-owner-bootstrap.ts), run inside org-service on its
+//     own login (aramo_org_rw reaches `subscription` and `identity`: ONE transaction, PO ruling H2), and
+//   - the reads of the governed role change's create-time checks (readPlatformSubject, effectivePlatformOwners).
+// The governed ROLE_GRANT / ROLE_REVOKE apply no longer writes identity rows from here: COMMERCE-OWNER-1
+// (LOCKED bddec0fe) D-3 + RQ-1 (S4d) — commerce commits the change request, then org-service applies the role
+// (commercial-platform-role-sync.port.ts; roles/replace governed platform mode).
 // Every role write bumps the subject's AuthorizationVersion in the same transaction (the
 // HF-AUTH-1 rule every identity role write follows). The last-effective-platform_owner
 // trigger (identity migration 20261025180000) is the DB authority for removals.
@@ -32,7 +29,9 @@ export const PLATFORM_OWNER_ROLE_KEY = 'platform_owner';
 /** The DB marker raised by identity.ccp_a9_assert_platform_keeps_owner(). */
 export const PLATFORM_LAST_OWNER_DB_MARKER = 'platform_last_owner';
 
-export type RoleChangeApplyReason = 'SUBJECT_NOT_PLATFORM_MEMBER' | 'ROLE_NOT_IN_CATALOG' | 'ROLE_ALREADY_HELD' | 'ROLE_NOT_HELD' | 'PLATFORM_LAST_OWNER' | 'ATTESTATION_CONFLICT';
+// COMMERCE-OWNER-1 S4d: ROLE_CHANGE_REFUSED — org-service refused the governed platform role change for a reason
+// none of the others names (the reason it gave is in the detail).
+export type RoleChangeApplyReason = 'SUBJECT_NOT_PLATFORM_MEMBER' | 'ROLE_NOT_IN_CATALOG' | 'ROLE_ALREADY_HELD' | 'ROLE_NOT_HELD' | 'PLATFORM_LAST_OWNER' | 'ATTESTATION_CONFLICT' | 'ROLE_CHANGE_REFUSED';
 
 export class RoleChangeApplyError extends Error {
   constructor(

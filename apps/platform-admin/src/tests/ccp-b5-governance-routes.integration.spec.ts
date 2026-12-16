@@ -32,9 +32,7 @@ import {
   SubscriptionPrismaService,
   commercialPolicyChecksum,
 } from '@aramo/subscription';
-import { fakeOrgPlatformCommands } from '@aramo/common';
 
-import { commercialRoleChangeCommandOf } from '../app/platform/org-platform-commands.module.js';
 import { PlatformCommercialApplyController } from '../app/platform/platform-commercial-apply.controller.js';
 import { PlatformCommercialAuditController } from '../app/platform/platform-commercial-audit.controller.js';
 import { PlatformCommercialChangeRequestController } from '../app/platform/platform-commercial-change-request.controller.js';
@@ -43,7 +41,7 @@ import { PlatformCommercialGovernanceController } from '../app/platform/platform
 import { CCP_BUNDLES, POLICY_V1, applyCcpA6Schema } from '../../../../libs/subscription/src/tests/support/ccp-a3-database.js';
 import { CCP_AUDIT, CCP_AUDIT_EXPORT, CCP_CHANGE_REQUESTS, CCP_POLICIES, CCP_ROSTER } from '../app/platform/commerce-ccp.module.js';
 
-import { addFakeOperator, ccpOrgDirectory, fakeCommercialRoleChange, resetCcpOrg, revokeFakeRole } from './support/ccp-org-fake.js';
+import { addFakeOperator, ccpOrgDirectory, fakeCommercialPlatformRoleSync, resetCcpOrg, revokeFakeRole } from './support/ccp-org-fake.js';
 import { newPlatformOrgFake } from './support/org-contract-fake.js';
 import { generateTestKeyPair } from './test-keys.js';
 
@@ -113,8 +111,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-B5 — policy
     const audit = new CommercialAuditRepository(prisma);
     const policies = new CommercialPolicyRepository(prisma);
     const operators = new CommercialOperatorRepository(prisma, audit, policies, ccpOrgDirectory(org));
-    // D-7(b) H2 — the role-change apply is org-service's command: the production forwarding to the fake's command.
-    const roleChange = commercialRoleChangeCommandOf(fakeOrgPlatformCommands(org, fakeCommercialRoleChange(org, pg)));
+    // COMMERCE-OWNER-1 S4d — the identity side of the role change is org-service's roles/replace: over the fake.
+    const roleChange = fakeCommercialPlatformRoleSync(org);
     const changeRequests = new CommercialChangeRequestService(prisma, audit, policies, operators, undefined, undefined, undefined, roleChange);
     const keys = generateTestKeyPair();
     privatePem = keys.privatePem;

@@ -2,7 +2,6 @@ import { Body, Controller, Header, HttpCode, HttpStatus, Post, Query, UseGuards 
 import { AramoError, RequestId } from '@aramo/common';
 import {
   ORG_S2S_BODY_DIGEST_PARAM,
-  orgCommercialRoleChangeApplyRequestProblem,
   orgDomainCommandRequestProblem,
   orgInvitationRejectCrossTenantRequestProblem,
   orgOwnerInviteRecordedRequestProblem,
@@ -13,8 +12,6 @@ import {
   orgTenantProvisionRequestProblem,
   orgTenantSubdomainRequestProblem,
   orgUserCreateRequestProblem,
-  type OrgCommercialRoleChangeApplyRequestV1,
-  type OrgCommercialRoleChangeApplyResultV1,
   type OrgDomainClaimOperatorViewV1,
   type OrgDomainClaimPromoteRequestV1,
   type OrgDomainClaimReleaseRequestV1,
@@ -47,6 +44,8 @@ import { OrgPlatformCommandsService } from './org-platform-commands.service.js';
 // ORG_S2S_ROUTE_CALLERS — `platform` only — method, exact path, query and timestamp signed); every body is bound by
 // the signed body_sha256 and shape-checked. The literal paths equal the ORG_*_PATH constants of
 // platform-commands-contract.ts (contract parity needs literals). The work is OrgPlatformCommandsService's.
+// COMMERCE-OWNER-1 (LOCKED bddec0fe) S4d (D-3): POST commercial/role-change/apply is retired — commerce-service
+// commits the governed CCP role change and calls roles/replace (governed platform mode).
 // A missing digest or a malformed body is 400 VALIDATION_ERROR; a body that does not match its digest 401; the
 // owner services' own refusals (400 / 403 / 404 / 409 / 422) unchanged.
 
@@ -65,13 +64,6 @@ function signedBody<T>(body: unknown, digest: string | undefined, problem: (v: u
 @UseGuards(OrgS2sRequestGuard)
 export class OrgPlatformCommandsController {
   constructor(private readonly commands: OrgPlatformCommandsService) {}
-
-  @Post('commercial/role-change/apply')
-  @HttpCode(HttpStatus.OK)
-  @Header('Cache-Control', 'no-store')
-  applyRoleChange(@Body() body: unknown, @Query(ORG_S2S_BODY_DIGEST_PARAM) digest: string | undefined, @RequestId() requestId: string): Promise<OrgCommercialRoleChangeApplyResultV1> {
-    return this.commands.applyCommercialRoleChange(signedBody<OrgCommercialRoleChangeApplyRequestV1>(body, digest, orgCommercialRoleChangeApplyRequestProblem, requestId));
-  }
 
   @Post('commercial/platform-owner-bootstrap')
   @HttpCode(HttpStatus.OK)

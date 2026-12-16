@@ -26,9 +26,7 @@ import {
   CommercialPolicyRepository,
   SubscriptionPrismaService,
 } from '@aramo/subscription';
-import { fakeOrgPlatformCommands } from '@aramo/common';
 
-import { commercialRoleChangeCommandOf } from '../app/platform/org-platform-commands.module.js';
 import { PlatformCommercialChangeRequestController } from '../app/platform/platform-commercial-change-request.controller.js';
 // eslint-disable-next-line @nx/enforce-module-boundaries -- test-only real-Postgres support shared with the libs/subscription A3/A9 specs
 import { CCP_BUNDLES, POLICY_V1 } from '../../../../libs/subscription/src/tests/support/ccp-a3-database.js';
@@ -36,7 +34,7 @@ import { CCP_BUNDLES, POLICY_V1 } from '../../../../libs/subscription/src/tests/
 import { applyCcpA9Schema } from '../../../../libs/subscription/src/tests/support/ccp-a9-database.js';
 import { CCP_CHANGE_REQUESTS } from '../app/platform/commerce-ccp.module.js';
 
-import { addFakeOperator, ccpOrgDirectory, fakeCommercialRoleChange, fakeRolesOf, resetCcpOrg, revokeFakeRole } from './support/ccp-org-fake.js';
+import { addFakeOperator, ccpOrgDirectory, fakeCommercialPlatformRoleSync, fakeRolesOf, resetCcpOrg, revokeFakeRole } from './support/ccp-org-fake.js';
 import { newPlatformOrgFake } from './support/org-contract-fake.js';
 import { generateTestKeyPair } from './test-keys.js';
 
@@ -45,10 +43,10 @@ import { generateTestKeyPair } from './test-keys.js';
 // the governed role-change endpoint (POST /platform/commercial/change-requests with
 // ROLE_GRANT / ROLE_REVOKE; pre-execution C-3) and POLICY_ACTIVATE, through the REAL guard
 // chain and the REAL service on real Postgres (subscription chain + A2 + A3 + A9).
-// D-7(b) (LOCKED) R-8 (S7) — the operator roster is org-service's (seeded on the contract fake), and the governed
-// apply is org-service's role-change command (PO ruling H2), reached through the production forwarding
-// (commercialRoleChangeCommandOf → ORG_PLATFORM_COMMANDS) to the fake's command. The identity role write, the
-// last-owner trigger and the NC-5 apply re-check are the owner's (libs/subscription + org-service specs).
+// D-7(b) (LOCKED) R-8 (S7) — the operator roster is org-service's (seeded on the contract fake). COMMERCE-OWNER-1
+// S4d: the governed apply commits in the service (NC-5 re-check, attestation, APPLIED + role sync), and the platform
+// role is org-service's roles/replace (governed platform mode) — here over the fake (fakeCommercialPlatformRoleSync).
+// The identity role write and the last-owner trigger are the owner's (org-service + libs/subscription specs).
 
 const ROLES = ['platform_owner', 'finance_admin', 'commercial_ops', 'catalog_manager', 'support_admin', 'read_only_auditor'] as const;
 const BASE = '/platform/commercial/change-requests';
@@ -109,8 +107,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-A9 — govern
     await prisma.$connect();
     const audit = new CommercialAuditRepository(prisma);
     const policies = new CommercialPolicyRepository(prisma);
-    // D-7(b) H2 — the role-change apply is org-service's command: the production forwarding to the fake's command.
-    const roleChange = commercialRoleChangeCommandOf(fakeOrgPlatformCommands(org, fakeCommercialRoleChange(org, pg)));
+    // COMMERCE-OWNER-1 S4d — the identity side of the role change is org-service's roles/replace: over the fake.
+    const roleChange = fakeCommercialPlatformRoleSync(org);
     const service = new CommercialChangeRequestService(prisma, audit, policies, new CommercialOperatorRepository(prisma, audit, policies, ccpOrgDirectory(org)), undefined, undefined, undefined, roleChange);
     const keys = generateTestKeyPair();
     privatePem = keys.privatePem;

@@ -17,6 +17,7 @@ import {
 import { PlanAccessInternalController } from './plan-access/plan-access-internal.controller.js';
 import { BillingSyncWorker } from './ccp-workers/billing-sync-worker.service.js';
 import { CommercialAlertScannerWorker } from './ccp-workers/commercial-alert-scanner.service.js';
+import { RoleSyncWorker } from './ccp-workers/role-sync-worker.service.js';
 import { UsageRollupWorker } from './ccp-workers/usage-rollup-worker.service.js';
 import { CommerceOrgDirectoryModule } from './org/commerce-org-directory.module.js';
 import { CommerceS2sRequestGuard } from './s2s/commerce-s2s-request.guard.js';
@@ -113,6 +114,8 @@ import { SubscriptionReadsInternalController } from './subscription-reads/subscr
     UsageRollupWorker,
     CommercialAlertScannerWorker,
     BillingSyncWorker,
+    // S4d (RQ-1) — the role-sync retry worker (the 8th): ON unless CCP_ROLE_SYNC_ENABLED=0.
+    RoleSyncWorker,
   ],
   exports: [CommerceS2sRequestGuard],
 })
