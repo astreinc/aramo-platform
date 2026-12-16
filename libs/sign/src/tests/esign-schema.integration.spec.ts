@@ -60,7 +60,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('DOC-3 esign schem
     await container?.stop();
   });
 
-  it('creates the sign schema with its eighty-two tables', async () => {
+  it('creates the sign schema with its eighty-five tables', async () => {
     const r = await db.query(
       `SELECT table_name FROM information_schema.tables WHERE table_schema = 'sign'`,
     );
@@ -179,6 +179,10 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('DOC-3 esign schem
         'SignSharePointFiledCopy',
         // Documents Amendment A4-1 — the append-only archive of the pre-A2 render records.
         'LegacyRenderRecord',
+        // FORMS-1 — public forms, their responses and the email-code challenges.
+        'SignForm',
+        'SignFormResponse',
+        'SignFormEmailChallenge',
       ].sort(),
     );
   });
