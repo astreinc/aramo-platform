@@ -864,13 +864,13 @@ the EXISTING signed facts route (`aramo-auth-s2s-v1`, caller org, EXISTING key `
 approved legal texts (`/app/doc/legal`) are now in the org-service image. Separate PO authorization.
 
 1. Keys: none new. Check by key name only (never print values):
-   `grep -c '^AUTH_S2S_KEY_ORG=.' .env` → 1; if `SIGN_SIGNUP_PHONE_VERIFY=1` on the box,
-   `grep -c '^SIGN_SIGNUP_SMS_SECRET=.' .env` → 1 (the SAME value sign-service has; never regenerate it).
+   `grep -c '^AUTH_S2S_KEY_ORG=.' .env` → 1. (The signup-SMS secret this step once listed is retired by
+   SIGNUP-SMS-ORG-1: see its section below.)
 2. Environment (values in `.env` unchanged; compose now passes them to org-service instead of
    platform-admin): `SIGN_PUBLIC_SIGNUP_ENABLED`, `SIGN_ADDRESS_PROVIDER`, `SIGN_ADDRESS_PROVIDER_KEY`,
    `SIGN_PERSONAL_SIGNUP_MODE`, `SIGN_PERSONAL_ALLOWED_COUNTRIES`, `SIGN_PERSONAL_RISK_CONFIG`,
    `SIGN_GEOIP_DB_PATH`, `SIGN_GEOIP_ASN_DB_PATH`, `SIGN_SIGNUP_PHONE_VERIFY`, `SIGN_SERVICE_URL`,
-   `SIGN_SIGNUP_SMS_SECRET`, `SIGN_TURNSTILE_SECRET`, `SIGN_PLAY_INTEGRITY_PACKAGE`,
+   `SIGN_TURNSTILE_SECRET`, `SIGN_PLAY_INTEGRITY_PACKAGE`,
    `SIGN_PLAY_INTEGRITY_CERT_SHA256`, `SIGN_PLAY_INTEGRITY_CREDENTIALS_B64`,
    `SIGN_PLAY_INTEGRITY_MAX_AGE_SECONDS`, `SIGN_APP_ATTEST_APP_ID`, `SIGN_APP_ATTEST_ALLOW_DEVELOP`,
    `SIGN_PERSONAL_LAPSE_SWEEP_ENABLED`, `SIGN_PERSONAL_LAPSE_SWEEP_INTERVAL_MS`,
@@ -1037,6 +1037,37 @@ LAST, after every other D-7(b) step of the release.
    platform-admin log no `permission denied for schema identity`.
 5. Stop condition (no restore path): the gate stays on. A failure in step 3 or 4 is a defect in the service that
    still reads `identity`: STOP and report it with the log line; do not reset the gate without a new PO ruling.
+
+## ONE-TIME: SIGNUP-SMS-ORG-1 — org-service texts the signup codes itself (Aramo-SIGNUP-SMS-ORG-1-Signup-Verification-Texts-From-Org-Service-Directive-v1_0-LOCKED + A1)
+
+org-service now texts the signup verification code itself, through AWS End User Messaging SMS with its OWN AWS
+principal (the Org Phase 3 A2-4 user, `ORG_AWS_*`). sign-service's internal signup-SMS route is removed, and so is
+the shared secret that signed it. Both services send from the ONE registered Aramo 10DLC origination identity
+(R-3). The verification code text now reads "Your Aramo verification code is …" (A1-2). SMS ships DARK:
+`SIGN_SIGNUP_PHONE_VERIFY` stays the switch, and nothing changes in prod while it is off and no SMS is live.
+Separate PO authorization.
+
+1. Keys: NONE new. org-service uses its existing AWS user and key pair.
+2. Environment: org-service gains `ORG_SMS_AWS_ORIGINATION_IDENTITY`, `ORG_SMS_AWS_REGION` (else `AWS_REGION`) and
+   `ORG_SMS_AWS_CONFIGURATION_SET` (optional). Leave them unset until SMS goes live (the 10DLC go-live plan):
+   unset with the switch off = signup exactly as before; unset with the switch on = every signup phone check
+   answers "try again" (fail closed, no account created). When SMS goes live, set the SAME origination identity
+   (and configuration set) as `SIGN_SMS_AWS_ORIGINATION_IDENTITY` / `SIGN_SMS_AWS_CONFIGURATION_SET`.
+3. Terraform (from the Mac, never from the box), only when SMS goes live: set `org_sms_origination_identity_arn`
+   (and `org_sms_configuration_set_arn` if a configuration set is used) and apply. Expected plan: 0 to add,
+   1 to change (`aws_iam_user_policy.org` gains `sms-voice:SendTextMessage` on those ARNs only), 0 to destroy.
+   Until then the variables stay empty and the plan shows no change.
+4. Order: recreate `org-service` FIRST (it no longer calls sign-service for signup SMS), then `sign-service` (the
+   route is gone). With the switch off, the order does not matter.
+5. Remove the retired secret from `.env` after both are recreated (the removal step): delete the
+   `SIGN_SIGNUP_SMS_SECRET` line. Check by name only: `grep -c '^SIGN_SIGNUP_SMS_SECRET=' .env` → 0.
+6. Verify: `docker compose exec org-service printenv SIGN_SIGNUP_PHONE_VERIFY` prints nothing or `0` (dark);
+   `https://sign.aramo.ai/v1/signup/sign/personal/terms` answers the same code as before the window; org-service
+   logs no `signup SMS` error at start-up while the switch is off. After SMS goes live (a separate authorization),
+   one signup to a US test number receives "Your Aramo verification code is …".
+7. Rollback: restore the previous images of org-service and sign-service together and the previous compose file,
+   and put the line removed in step 5 back from the encrypted `.env` snapshot (the previous images sign and
+   verify the retired route with it). The IAM statement, if applied, can stay (unused).
 
 ## Tenant reset CLI — runs inside the server (Track-0 Tenant Reset & Archive; D-7(b) PO ruling 2026-12-15)
 
