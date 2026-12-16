@@ -101,6 +101,10 @@ const SENDER_ACTIONS = {
 //  26. POST  /v1/sign/sender/envelopes/{id}/correct (If-Match) 200 — a not-yet-signed recipient's
 //      name and email changed; the envelope as corrected, with the correction listed (the seeded
 //      sender organization's OPERATOR plan counts as paid, P-3).
+// Aramo-Sign-Forms-1-Directive-v1_0-LOCKED R-10 — formsApi of apps/sign-web/src/workspace/forms-api.ts:
+//  27. GET   /v1/sign/sender/forms                     200 { items: [SignForm] } — the sender's published form
+//  28. POST  /v1/sign/sender/forms                     201 SignForm — a form from a one-role template, no presets
+//      (sign.forms is switched on by the provider for these states only; it ships dark, F-D7).
 
 const provider = new PactV4({
   consumer: 'sign-workspace',
@@ -1363,3 +1367,87 @@ describe('sign-web → GET /v1/sign/sender/envelopes (W2 my_inbox_item_id)', () 
 });
 
 afterAll(() => undefined);
+
+// Aramo-Sign-Forms-1-Directive-v1_0-LOCKED R-10 — the sender's forms. MUST match the form and the form
+// template seeded by pact/provider/src/verify-sign.ts.
+const FORM_ID = 'e5f00000-0000-7000-8000-000000000001';
+const FORM_TEMPLATE_ID = 'e5f00000-0000-7000-8000-000000000011';
+const FORM_TEMPLATE_VERSION_ID = 'e5f00000-0000-7000-8000-000000000012';
+const FORM_VIEW = {
+  id: uuid(FORM_ID),
+  name: like('Volunteer waiver'),
+  template_id: uuid(FORM_TEMPLATE_ID),
+  template_name: like('Volunteer waiver'),
+  template_version_id: uuid(FORM_TEMPLATE_VERSION_ID),
+  newer_template_version: boolean(false),
+  respondent_role_key: like('participant'),
+  recipients: [],
+  cc: [],
+  values: {},
+  routing_mode: regex('^(PARALLEL|SEQUENTIAL)$', 'SEQUENTIAL'),
+  max_responses: integer(100),
+  responses_used: integer(0),
+  valid_until: null,
+  duplicate_window_days: integer(7),
+  status: regex('^(ACTIVE|PAUSED|EXPIRED|LIMIT_REACHED|CLOSED)$', 'ACTIVE'),
+  pause_reason: null,
+  link_url: regex('^https://\\S+/f/[A-Za-z0-9_-]{43}$', `https://sign.aramo.ai/f/${'pactSignForms1LinkToken'.padEnd(43, '0')}`),
+  owner_user_id: uuid(USER_ID),
+  mine: boolean(true),
+  created_at: iso('2026-12-16T10:00:00.000Z'),
+  updated_at: iso('2026-12-16T10:00:00.000Z'),
+};
+
+describe('sign-workspace → GET /v1/sign/sender/forms (FORMS-1)', () => {
+  it("lists the sender's published forms", async () => {
+    await provider
+      .addInteraction()
+      .given('a published form is accepting responses')
+      .uponReceiving('a form list read from the Aramo Sign console')
+      .withRequest('GET', `${BASE}/forms`, (b) => {
+        b.headers(AUTH_HEADERS);
+      })
+      .willRespondWith(200, (b) => {
+        b.jsonBody({ items: eachLike(FORM_VIEW) });
+      })
+      .executeTest(async (mock) => {
+        const res = await fetch(`${mock.url}${BASE}/forms`, { headers: AUTH_HEADERS });
+        expect(res.status).toBe(200);
+        const body = (await res.json()) as { items: { id: string }[] };
+        expect(body.items.length).toBeGreaterThan(0);
+      });
+  });
+});
+
+describe('sign-workspace → POST /v1/sign/sender/forms (FORMS-1)', () => {
+  it('publishes a template as a form', async () => {
+    const input = {
+      name: 'Volunteer waiver',
+      template_id: FORM_TEMPLATE_ID,
+      recipients: [],
+      cc: [],
+      values: {},
+      routing_mode: 'SEQUENTIAL',
+      max_responses: 100,
+      valid_until: null,
+      duplicate_window_days: 7,
+    };
+    await provider
+      .addInteraction()
+      .given('a form template is available to the sender')
+      .uponReceiving('a form create from the Aramo Sign console')
+      .withRequest('POST', `${BASE}/forms`, (b) => {
+        b.headers(JSON_HEADERS).jsonBody(input);
+      })
+      .willRespondWith(201, (b) => {
+        b.jsonBody({ ...FORM_VIEW, id: uuid('e5f00000-0000-7000-8000-0000000000aa') });
+      })
+      .executeTest(async (mock) => {
+        const res = await fetch(`${mock.url}${BASE}/forms`, { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify(input) });
+        expect(res.status).toBe(201);
+        const body = (await res.json()) as { template_id: string; status: string };
+        expect(body.template_id).toBe(FORM_TEMPLATE_ID);
+        expect(body.status).toBe('ACTIVE');
+      });
+  });
+});

@@ -14,13 +14,26 @@ import { SignJWT, exportSPKI, generateKeyPair } from 'jose';
 import { PDFDocument } from 'pdf-lib';
 import { afterAll, beforeAll, describe, it } from 'vitest';
 import { AppModule, SIGN_CURRENT_AUTHORIZATION } from '@aramo/sign-service';
-import { DOCUMENT_STORAGE_PORT, type DocumentStoragePort, INBOX_HANDLE_KEY_ENV, mintInboxHandle, type PutOwnedSourceInput, SIGN_VERIFIED_EMAIL_PORT, type SignVerifiedEmailPort } from '@aramo/sign';
 import {
+  DOCUMENT_STORAGE_PORT,
+  type DocumentStoragePort,
+  INBOX_HANDLE_KEY_ENV,
+  formEmailHash,
+  formLinkToken,
+  hashFormLinkToken,
+  mintInboxHandle,
+  type PutOwnedSourceInput,
+  SIGN_VERIFIED_EMAIL_PORT,
+  type SignVerifiedEmailPort,
+} from '@aramo/sign';
+import {
+  ROBOT_CHECK_PORT,
   SIGN_S2S_CALLER_PARAM,
   SIGN_S2S_KEY_ENV,
   SIGN_S2S_SIGNATURE_HEADER,
   SIGN_S2S_TIMESTAMP_HEADER,
   filterScopesForConsumer,
+  hashPersonalOtp,
   isSignS2sCaller,
   signSignServiceRequest,
   type SignS2sCaller,
@@ -29,7 +42,7 @@ import { EFFECTIVE_AUTHORIZATION_RESOLVER } from '@aramo/auth';
 import { FakePrivacyStore, InMemoryOrgService, fakeOrgPrivacyRequests } from '@aramo/common';
 import { ORG_IDENTITY_COMMANDS, ORG_IDENTITY_DIRECTORY, ORG_PRIVACY_REQUESTS, ORG_SIGN_RETENTION_DIRECTORY, ORG_TENANT_CAPABILITIES, ORG_VERIFIED_EMAIL_DIRECTORY } from '@aramo/org-connections';
 import { ORG_BRANDING_READER, ORG_USER_DISPLAY_NAME_READER, type OrgUserDisplayNameReader } from '@aramo/template-fill';
-import { effectiveLegalDocument } from '@aramo/subscription';
+import { FEATURE_AVAILABILITY, effectiveLegalDocument } from '@aramo/subscription';
 
 // DOC-3 — Pact provider verifier for apps/sign-service.
 //
@@ -113,6 +126,9 @@ function pactVerifiedEmail(db: Client, org: InMemoryOrgService): SignVerifiedEma
   };
 }
 // DOC-4C (R1 seam A) — the sign-web → sign-service signer-session pact.
+// Aramo-Sign-Forms-1-Directive-v1_0-LOCKED R-10 — it also carries the public form steps (GET
+// /v1/sign/forms/public/{token}, start, verify: states 'a published form is accepting responses' and 'a form
+// code was sent to the respondent'); migration 20261216100000_sign_forms_1 is applied by the sign scan.
 const SIGN_WEB_PACT_FILE = resolve(ROOT, 'pact/pacts/sign-web-sign-service.json');
 // PX-1 (PX-V1 §12) — the esign-web → sign-service sender-console pact.
 // Org Phase 3 Amendment A2-5 (D-3 (a)) — POST …/envelopes/{id}/documents no longer takes the
@@ -139,6 +155,8 @@ const SIGN_WEB_PACT_FILE = resolve(ROOT, 'pact/pacts/sign-web-sign-service.json'
 // interaction) and each recipient `can_correct`; every `actions` object gains `correct`: added members
 // only, so no interaction changes and nothing is seeded. POST .../correct is recorded by sign-workspace and
 // sign-mobile (a name/email change, 200) on 'a sent sender envelope exists'; the seeded OPERATOR plan counts as paid.
+// FORMS-1 R-10 — the sender's form list ('a published form is accepting responses') and create ('a form
+// template is available to the sender'); sign.forms is switched on for those states only.
 const ESIGN_WEB_PACT_FILE = resolve(ROOT, 'pact/pacts/sign-workspace-sign-service.json');
 // Aramo Sign Mobile — the native app → sign-service pact (directive §4 B-12). Its
 // consumer `sign-mobile` also has a separate pact with aramo-auth-service (verify.ts).
@@ -334,6 +352,20 @@ const W2_AWAITING_SENDER = {
 // Aramo Sign Mobile M-A12 — MUST match pact/consumers/sign-mobile/src/sign-service.consumer.test.ts.
 const SIGN_MOBILE_SELF_TOKEN = 'sign-mobile-pact-token-self';
 const SIGN_MOBILE_TEMPLATE_ID = 'e6c10000-0000-7000-8000-000000000001';
+// Aramo-Sign-Forms-1-Directive-v1_0-LOCKED R-10 — the published form the public interactions
+// (sign-web: GET /v1/sign/forms/public/{token}, start, verify) and the sender list read. The link
+// token is HMAC-SHA256(secret, "sign-form-link:" + id + ":" + nonce) (FORMS-1-DV-3): MUST match
+// pact/consumers/sign-web-consumer/src/signer-session.consumer.test.ts, which derives it the same way.
+// The form template is the second item of the Documents fake (one signing role, one signature field).
+const FORM_ID = 'e5f00000-0000-7000-8000-000000000001';
+const FORM_TEMPLATE_ID = 'e5f00000-0000-7000-8000-000000000011';
+const FORM_TEMPLATE_VERSION_ID = 'e5f00000-0000-7000-8000-000000000012';
+const FORM_CHALLENGE_ID = 'e5f00000-0000-7000-8000-000000000021';
+const FORM_LINK_SECRET = 'pact-sign-forms-1-link-secret';
+const FORM_LINK_NONCE = 'pactSignForms1LinkNonce'.padEnd(43, '0');
+const FORM_RESPONDENT_EMAIL = 'riley.respondent@example.com';
+// The code the seeded challenge holds; the consumer sends another one (the wrong-code refusal).
+const FORM_SEEDED_CODE = '123456';
 const SIGN_MOBILE_PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
 
 describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
@@ -444,6 +476,56 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
         );
       }
     }
+
+    // FORMS-1 R-10 — the sender's published form (ACTIVE, no presets), re-created on every state (its
+    // responses and codes cascade), and optionally a code sent to the respondent (FORM_SEEDED_CODE).
+    async function seedForm(withChallenge = false): Promise<void> {
+      await seedSender();
+      await db.query(`DELETE FROM sign."SignForm" WHERE id = $1`, [FORM_ID]);
+      await db.query(
+        `INSERT INTO sign."SignForm" (id, tenant_id, owner_user_id, name, template_ref, template_version_ref, respondent_role_key, link_nonce, link_token_hash)
+         VALUES ($1, $2, $3, 'Volunteer waiver', $4, $5, 'participant', $6, $7)`,
+        [FORM_ID, SENDER_TENANT_ID, SENDER_USER_ID, FORM_TEMPLATE_ID, FORM_TEMPLATE_VERSION_ID, FORM_LINK_NONCE, hashFormLinkToken(formLinkToken(FORM_LINK_SECRET, FORM_ID, FORM_LINK_NONCE))],
+      );
+      if (withChallenge) {
+        await db.query(
+          `INSERT INTO sign."SignFormEmailChallenge" (id, tenant_id, form_id, email_hash, code_hash, expires_at)
+           VALUES ($1, $2, $3, $4, $5, now() + interval '10 minutes')`,
+          [FORM_CHALLENGE_ID, SENDER_TENANT_ID, FORM_ID, formEmailHash(FORM_ID, FORM_RESPONDENT_EMAIL), hashPersonalOtp(FORM_CHALLENGE_ID, 'email', FORM_SEEDED_CODE)],
+        );
+      }
+    }
+    // FORMS-1 R-10 — sign.forms ships dark (NOT_AVAILABLE, F-D7). The forms states switch it on for their
+    // own interaction only (the gate reads the registry at every call) and set the link secret
+    // (SIGN_WEBHOOK_SIGNING_SECRET); every other interaction runs with the deployment's values.
+    let formsEnvSaved: { secret: string | undefined; availability: string | undefined } | null = null;
+    const formsOn = async (): Promise<void> => {
+      const registry = FEATURE_AVAILABILITY as Record<string, string>;
+      formsEnvSaved = { secret: process.env['SIGN_WEBHOOK_SIGNING_SECRET'], availability: registry['sign.forms'] };
+      registry['sign.forms'] = 'AVAILABLE';
+      process.env['SIGN_WEBHOOK_SIGNING_SECRET'] = FORM_LINK_SECRET;
+    };
+    const formsOff = async (): Promise<void> => {
+      if (formsEnvSaved === null) return;
+      const registry = FEATURE_AVAILABILITY as Record<string, string>;
+      if (formsEnvSaved.availability === undefined) delete registry['sign.forms'];
+      else registry['sign.forms'] = formsEnvSaved.availability;
+      if (formsEnvSaved.secret === undefined) delete process.env['SIGN_WEBHOOK_SIGNING_SECRET'];
+      else process.env['SIGN_WEBHOOK_SIGNING_SECRET'] = formsEnvSaved.secret;
+      formsEnvSaved = null;
+    };
+    const formsState = (seed: () => Promise<void>) =>
+      ({
+        setup: async () => {
+          await formsOn();
+          await seed();
+          return undefined;
+        },
+        teardown: async () => {
+          await formsOff();
+          return undefined;
+        },
+      }) as never;
 
     // CCP-A6 — the governed-subscription billing owner (real RBAC at org-service, the fake: a role granting
     // sign:billing:manage; the tenant entitled core + sign) and an open MANUAL Sign subscription.
@@ -1329,8 +1411,35 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
       // Aramo Sign Mobile M-A12 W1-F — the template port (in production the documents-service template
       // list + Sign's own fill-in, Documents Amendment A2) answers with one tenant template, for the
       // favorite interactions.
+      // FORMS-1 R-10 — the second item is the form template (one signing role with one signature field);
+      // `render` answers only what the forms rules read (the version and the fields per role).
       const pactTemplates = {
-        list: async () => ({ items: [{ template_id: SIGN_MOBILE_TEMPLATE_ID, owner_scope: 'TENANT', name: 'NDA', signing: null }], unavailable: [] }),
+        list: async () => ({
+          items: [
+            { template_id: SIGN_MOBILE_TEMPLATE_ID, owner_scope: 'TENANT', name: 'NDA', signing: null },
+            {
+              template_id: FORM_TEMPLATE_ID,
+              owner_scope: 'TENANT',
+              name: 'Volunteer waiver',
+              version_id: FORM_TEMPLATE_VERSION_ID,
+              variables: [],
+              signing: { roles: [{ role_key: 'participant', label: 'Participant', kind: 'SIGNER', order: 1 }] },
+            },
+          ],
+          unavailable: [],
+        }),
+        render: async (input: { template_id: string }) => {
+          if (input.template_id !== FORM_TEMPLATE_ID) throw new Error(`pact Documents fake: no render for ${input.template_id}`);
+          return {
+            template_id: FORM_TEMPLATE_ID,
+            template_version_id: FORM_TEMPLATE_VERSION_ID,
+            version_number: 1,
+            title: 'Volunteer waiver',
+            signing: { roles: [{ role_key: 'participant', label: 'Participant', kind: 'SIGNER', order: 1 }] },
+            signature_fields: [{ role_key: 'participant', field_type: 'SIGNATURE', page_number: 1, x: 72, y: 600, width: 200, height: 40 }],
+            field_definitions: [],
+          };
+        },
       };
       // D-7(b) S7 — org-service's user display-name operation over the fake's users read (the template-fill
       // reader answers the display name alone).
@@ -1376,6 +1485,9 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
         // answers from the org contract fake's users and the seeded link rows (the W2 inbox states).
         .overrideProvider(SIGN_VERIFIED_EMAIL_PORT)
         .useValue(pactVerifiedEmail(db, org))
+        // FORMS-1 F-D4 — the robot check on a form's start passes (no Cloudflare from the harness).
+        .overrideProvider(ROBOT_CHECK_PORT)
+        .useValue({ verify: async () => ({ verdict: 'pass' as const }) })
         .compile();
       app = module.createNestApplication<NestExpressApplication>();
       // Mirror apps/sign-service/src/main.ts: JSON body ceiling for base64 PDF
@@ -1762,6 +1874,13 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
             await seedW2AwaitingSender();
             return undefined;
           },
+          // Aramo-Sign-Forms-1-Directive-v1_0-LOCKED R-10 — the public form steps (sign-web) and the
+          // sender's form list and create (sign-workspace). Each switches sign.forms on for itself.
+          'a published form is accepting responses': formsState(() => seedForm()),
+          'a form code was sent to the respondent': formsState(() => seedForm(true)),
+          'a form template is available to the sender': formsState(async () => {
+            await seedSender();
+          }),
         },
       });
       await verifier.verifyProvider();
