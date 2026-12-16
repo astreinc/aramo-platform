@@ -24,7 +24,8 @@ import type {
   StoreProduct,
   StorePurchaseBlockReason,
 } from '../../api/m-a12-contract-types';
-import type { components } from '../../api/generated/sign';
+// COMMERCE-OWNER-1 S4e — the billing shapes are commerce-service's (openapi/commerce.yaml, /v1/sign/billing/*).
+import type { components } from '../../api/generated/sign-billing';
 import type { PlansEntry } from '../../navigation/types';
 import { PRODUCTION_API_BASE_URL } from '../../config/env';
 

@@ -1142,6 +1142,55 @@ storage capacity, the org seat limit (R-10, read before the tenant-row lock), bi
    org-service or platform-admin after a Sign send, an upload, a Business signup and the operator's Sign account view.
 4. Rollback: as S2 step 4.
 
+### COMMERCE-OWNER-1 S4 — billing, webhooks, store flows, the 8 workers and the CCP console move to commerce-service (same release as S1)
+
+From S4 commerce-service serves `/v1/sign/billing/*` (Sign self-service billing, Stripe checkout / portal, the
+Stripe, Razorpay, App Store and Google Play webhooks, the store intent / verify / restore flows) and runs the
+commercial workers. The public paths are unchanged (nginx `location /v1/sign/billing/` → `aramo_commerce`), so no
+provider webhook URL is re-registered. sign-service's billing handler and workers are REMOVED from its image (not
+left dark): once sign-service runs the new image it answers nothing under `/v1/sign/billing/`. platform-admin keeps
+its operator routes, JWT, roles and scopes; its 19 CCP controllers call commerce-service
+(`/internal/commerce/ccp/<family>`, signed with `COMMERCE_S2S_KEY_PLATFORM`, 30 s, fail closed). The governed CCP
+role change (ROLE_GRANT / ROLE_REVOKE) is committed by commerce and then applied by org-service `roles/replace`
+(idempotent on the change request id); a change org-service could not confirm stays `role_sync` PENDING and the
+role-sync worker completes it.
+
+1. Keys: none new (`ORG_S2S_KEY_COMMERCE` and `COMMERCE_S2S_KEY_PLATFORM` are in `.env` from S1).
+2. Environment — compose now passes the billing provider settings and the worker switches to commerce-service
+   instead of sign-service / platform-admin. The NAMES and VALUES in `.env` are unchanged; nothing is copied or
+   regenerated. Moved: `STRIPE_*`, `RAZORPAY_*`, `SIGN_APPLE_IAP_*`, `SIGN_APPLE_ENVIRONMENT`,
+   `SIGN_GOOGLE_PLAY_*`, `SIGN_STRIPE_LIVE_BILLING_ENABLED`, `SIGN_RAZORPAY_BILLING_ENABLED`,
+   `SIGN_STORE_BILLING_ENABLED`, `SIGN_PERSONAL_PAID_CHECKOUT_ENABLED`, `CCP_REFUND_EXECUTION_ENABLED`,
+   `BILLING_PAST_DUE_GRACE_DAYS`, `SIGN_BILLING_RECONCILE_*`, `SIGN_BILLING_COMMANDS_*`, `SIGN_RENEWAL_NOTICE*`,
+   `CCP_ALERTS_*` / `CCP_ALERT_*`, `CCP_USAGE_ROLLUP_*`, `CCP_BILLING_SYNC_*`, `CCP_ASC_*`. New (optional):
+   `CCP_ROLE_SYNC_ENABLED` (unset = ON; `0` turns the role-sync worker off) and `CCP_ROLE_SYNC_INTERVAL_MS`
+   (default 60000). Check by name only, never values: `grep -c '^STRIPE_SECRET_KEY=.' .env` → 1 (unchanged).
+3. Migrations (STEP 3, BEFORE the new images): two subscription migrations add `CommercialRoleSync` (with its
+   guard triggers) and the `ROLE_SYNC_REFUSED` alert type. `migrate-prod.sh` re-runs
+   `deploy/db-roles/aramo-domain-roles.sql`, which grants the new table to `aramo_commerce_rw` and re-asserts its
+   postcondition.
+4. Order (STEP 6) — keeps the webhook path served throughout and the worker overlap to minutes:
+   1. `commerce-service` on the new image, `healthy` (its billing and CCP workers start);
+   2. `nginx` (from here `/v1/sign/billing/` reaches commerce-service; until now the old sign-service image still
+      answered it);
+   3. `sign-service` and `platform-admin` on the new images (their billing / commercial workers stop).
+   Between 1 and 3 the old and new workers both run: the billing command, usage roll-up, alert and billing-sync
+   services take row locks, renewal notices are guarded by their unique claim and reconcile is convergent, so the
+   overlap is safe; keep it short. A provider webhook refused in the window is retried by the provider.
+5. Verify:
+   - commerce-service logs no `refused commerce service request` line (with `SIGN_RENEWAL_NOTICES_ENABLED=1` it
+     logs `renewal notices enabled (...)` at start, and sign-service no longer does);
+   - `curl -s -o /dev/null -w '%{http_code}' -X POST https://sign.aramo.ai/v1/sign/billing/webhook/stripe` → `401`
+     (an unsigned body is refused) answered by commerce-service: its log shows the request, sign-service's does not;
+   - a signed-in Sign `GET /v1/sign/billing/account` and `GET /v1/sign/billing/plans` answer 200;
+   - the operator console's Commercial pages load (no `commerce call refused (fail closed)` in platform-admin);
+   - an operator role change (grant then revoke on a test operator) ends with `role_sync` DONE.
+6. Rollback: restore the previous sign-service, platform-admin, org-service and nginx images first (billing back on
+   sign-service; org-service with it, because the previous platform-admin applies role changes through org-service's
+   retired `commercial/role-change/apply`), then stop `aramo-prod-commerce` as S1 step 6. The two migrations are
+   ADD-only and stay; the previous code ignores `CommercialRoleSync`. A role change still PENDING at rollback is
+   completed when S4 is re-released (the previous code never reads the sync row).
+
 ## Tenant reset CLI — runs inside the server (Track-0 Tenant Reset & Archive; D-7(b) PO ruling 2026-12-15)
 
 The `tenant-reset` CLI permanently destroys one tenant's requisition-domain data after archiving it. A real

@@ -4,6 +4,7 @@
 import { SIGNABLE_ENVELOPE_STATUSES, TERMINAL_ENVELOPE_STATUSES } from '@aramo/sign-client';
 
 import type { components } from '../../api/generated/sign';
+import type { components as BillingComponents } from '../../api/generated/sign-billing';
 
 type Schemas = components['schemas'];
 
@@ -58,7 +59,8 @@ export type LedgerEvent = Schemas['SenderLedgerEvent'] & {
 
 export type SenderContext = Schemas['SenderContext'];
 
-export type BillingAccount = Schemas['BillingAccount'];
+// COMMERCE-OWNER-1 S4e — the billing shapes are commerce-service's (openapi/commerce.yaml).
+export type BillingAccount = BillingComponents['schemas']['BillingAccount'];
 
 /** The application id sign-service stamps on envelopes created in Aramo Sign. */
 export const SIGN_APPLICATION = 'aramo-sign';

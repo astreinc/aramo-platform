@@ -8157,6 +8157,7 @@
     "mobile/sign/src/api/errors.ts",
     "mobile/sign/src/api/generated/auth.ts",
     "mobile/sign/src/api/generated/platform-signup.ts",
+    "mobile/sign/src/api/generated/sign-billing.ts",
     "mobile/sign/src/api/generated/sign.ts",
     "mobile/sign/src/api/guestSigningClient.ts",
     "mobile/sign/src/api/http.ts",

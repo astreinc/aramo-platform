@@ -34592,6 +34592,11 @@
     {
       "from": "mobile/sign/scripts/generate-api.mjs",
       "status": "unscoped",
+      "to": "openapi/commerce.yaml"
+    },
+    {
+      "from": "mobile/sign/scripts/generate-api.mjs",
+      "status": "unscoped",
       "to": "openapi/org.yaml"
     },
     {
@@ -34621,6 +34626,11 @@
       "to": "openapi/org.yaml"
     },
     {
+      "from": "mobile/sign/src/api/generated/sign-billing.ts",
+      "status": "unscoped",
+      "to": "openapi/commerce.yaml"
+    },
+    {
       "from": "mobile/sign/src/api/generated/sign.ts",
       "status": "unscoped",
       "to": "openapi/sign.yaml"
@@ -34635,6 +34645,8 @@
       "status": "unscoped",
       "to": "openapi/sign.yaml"
     },
+    { "from": "mobile/sign/src/api/types.ts", "status": "unscoped", "to": "openapi/commerce.yaml" },
+    { "from": "mobile/sign/src/api/types.ts", "status": "unscoped", "to": "openapi/sign.yaml" },
     {
       "from": "mobile/sign/src/auth/installation.ts",
       "status": "unscoped",
@@ -34688,7 +34700,17 @@
     {
       "from": "mobile/sign/src/features/inbox/types.ts",
       "status": "unscoped",
+      "to": "openapi/commerce.yaml"
+    },
+    {
+      "from": "mobile/sign/src/features/inbox/types.ts",
+      "status": "unscoped",
       "to": "openapi/sign.yaml"
+    },
+    {
+      "from": "mobile/sign/src/features/plans/plansModel.ts",
+      "status": "unscoped",
+      "to": "openapi/commerce.yaml"
     },
     {
       "from": "mobile/sign/src/features/signing/signingApi.ts",
@@ -34722,6 +34744,7 @@
     },
     { "from": "openapi/ats.yaml", "status": "unscoped", "to": "openapi/common.yaml" },
     { "from": "openapi/auth.yaml", "status": "unscoped", "to": "openapi/common.yaml" },
+    { "from": "openapi/commerce.yaml", "status": "unscoped", "to": "openapi/sign.yaml" },
     {
       "from": "openapi/common.yaml",
       "status": "unscoped",
