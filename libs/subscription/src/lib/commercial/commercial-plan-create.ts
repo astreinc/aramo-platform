@@ -1,6 +1,13 @@
-import { FEATURE_AVAILABILITY, type FeatureAvailability, isFeatureAvailable } from '../feature-availability.js';
+import {
+  FEATURE_AVAILABILITY,
+  type FeatureAvailability,
+  isFeatureAvailable,
+  BILLABLE_PRODUCT_KEYS,
+  ProductContextError,
+  productOfMeteredKey,
+} from '@aramo/commerce-contracts';
+
 import { type PlanVersionContent, planVersionContentFromRows } from '../plan-version.js';
-import { PRODUCT_KEYS, ProductContextError, productOfMeteredKey } from '../product-registry.js';
 
 // CCP PLAN_CREATE (Aramo-CCP-Amendment-PLAN_CREATE-Console-Plan-Creation, catalog row 17; authorized by
 // Aramo-Sign-Feature-Parity-Program-Directive-v1_0-LOCKED §5 "Related work") — the PURE half of the
@@ -114,8 +121,8 @@ export function planCreatePayloadErrors(p: Obj, registry: Readonly<Record<string
   exact(p, PLAN_CREATE_PAYLOAD_KEYS, 'payload', errors);
   if (typeof p['plan_key'] !== 'string' || !PLAN_KEY_PATTERN.test(p['plan_key'])) errors.push('plan_key must be 2 to 100 lower-case letters, digits or hyphens, starting with a letter or digit');
   const product = p['product_key'];
-  const productOk = oneOf(product, PRODUCT_KEYS);
-  if (!productOk) errors.push(`product_key must be one of ${PRODUCT_KEYS.join(', ')} (the product registry)`);
+  const productOk = oneOf(product, BILLABLE_PRODUCT_KEYS);
+  if (!productOk) errors.push(`product_key must be one of ${BILLABLE_PRODUCT_KEYS.join(', ')} (the product registry)`);
   if (!oneOf(p['tenant_kind'], PLAN_CREATE_TENANT_KINDS)) errors.push(`tenant_kind must be one of ${PLAN_CREATE_TENANT_KINDS.join(', ')}`);
   if (!oneOf(p['sales_model'], PLAN_CREATE_SALES_MODELS)) errors.push(`sales_model must be one of ${PLAN_CREATE_SALES_MODELS.join(', ')}`);
   if (typeof p['name'] !== 'string' || p['name'].trim().length === 0 || p['name'].length > 100 || p['name'] !== p['name'].trim()) errors.push('name must be 1 to 100 characters, without leading or trailing spaces');
@@ -151,7 +158,7 @@ export function planCreatePayloadErrors(p: Obj, registry: Readonly<Record<string
   const order = p['display_order'];
   if (!isInt(order) || order < 1 || order > PLAN_CREATE_MAX_DISPLAY_ORDER) errors.push(`display_order must be an integer between 1 and ${PLAN_CREATE_MAX_DISPLAY_ORDER}`);
 
-  const productKey = productOk ? (product as string) : PRODUCT_KEYS[0];
+  const productKey = productOk ? (product as string) : BILLABLE_PRODUCT_KEYS[0];
   const quantity = (v: unknown): boolean => v === null || (isInt(v) && v >= 0);
   const allowances = listOf(p, 'allowances', PLAN_CREATE_LIMITS.allowances, errors);
   allowances.forEach((a, i) => {

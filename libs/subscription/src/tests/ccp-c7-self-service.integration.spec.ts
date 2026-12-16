@@ -6,11 +6,10 @@ import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testconta
 import { ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { type LegalDocumentVersion, legalRef, BILLABLE_PRODUCT_KEYS } from '@aramo/commerce-contracts';
 
 import { SELF_SERVICE_PRODUCTS, SelfServiceBillingService, SelfServiceRefusedError } from '../lib/billing/self-service-billing.service.js';
-import { type LegalDocumentVersion, legalRef } from '../lib/legal/legal-documents.js';
 import { PrismaService } from '../lib/prisma/prisma.service.js';
-import { PRODUCT_KEYS } from '../lib/product-registry.js';
 
 import { publishTestPlanV1, publishedVersionOf } from './fixtures/ccp-a5.js';
 import { ISOLATION_TEST_PRODUCT_KEY, registerIsolationTestProduct } from './fixtures/ccp-a4.js';
@@ -461,8 +460,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-C7 multi-prod
       iso = { ...base, isoRef, isoId };
     });
 
-    it('C7-ISO-0 the shipped registries are sign only: code (PRODUCT_KEYS, SELF_SERVICE_PRODUCTS) and every C7 DB registry CHECK; the test key appears in no migration', async () => {
-      expect([...PRODUCT_KEYS]).toEqual(['sign']);
+    it('C7-ISO-0 the shipped registries are sign only: code (BILLABLE_PRODUCT_KEYS, SELF_SERVICE_PRODUCTS) and every C7 DB registry CHECK; the test key appears in no migration', async () => {
+      expect([...BILLABLE_PRODUCT_KEYS]).toEqual(['sign']);
       expect(Object.keys(SELF_SERVICE_PRODUCTS)).toEqual(['sign']);
       const defs = (
         await pg.query(

@@ -3,7 +3,16 @@ import { randomUUID } from 'node:crypto';
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { verifySignupProof } from '@aramo/auth';
 import { AramoError } from '@aramo/common';
-import { EntitlementRepository, isCapability } from '@aramo/entitlement';
+import { EntitlementRepository } from '@aramo/entitlement';
+import {
+  isCapability,
+  LEGAL_DOCUMENTS,
+  LEGAL_DOCUMENT_REGISTRY,
+  PERSONAL_LEGAL_DOCUMENT_KEYS,
+  effectivePersonalLegalDocument,
+  legalEffectiveFrom,
+  type LegalDocumentVersion,
+} from '@aramo/commerce-contracts';
 import {
   IdentityProviderPolicyService,
   IdentityRepository,
@@ -52,15 +61,7 @@ import {
   type SmsVerificationPort,
 } from '@aramo/identity-contracts';
 import { MAILER_PORT, type MailerPort } from '@aramo/mailer';
-import {
-  LEGAL_DOCUMENTS,
-  LEGAL_DOCUMENT_REGISTRY,
-  LegalAcceptanceService,
-  PERSONAL_LEGAL_DOCUMENT_KEYS,
-  effectivePersonalLegalDocument,
-  legalEffectiveFrom,
-  type LegalDocumentVersion,
-} from '@aramo/subscription';
+import { LegalAcceptanceService } from '@aramo/subscription';
 
 import { LegalTextSource } from './legal-text.source.js';
 import { SignupBudget, federatedSignInLinks } from './sign-signup.service.js';

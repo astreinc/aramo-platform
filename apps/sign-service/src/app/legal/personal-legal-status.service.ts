@@ -2,20 +2,20 @@ import { Inject, Injectable, Optional } from '@nestjs/common';
 import { AramoError } from '@aramo/common';
 import { ORG_IDENTITY_DIRECTORY, type OrgIdentityDirectory } from '@aramo/org-connections';
 import { type TenantDto } from '@aramo/identity-contracts';
+import { LegalAcceptanceService } from '@aramo/subscription';
 import {
   LEGAL_CLOCK,
   LEGAL_DOCUMENTS,
   LEGAL_DOCUMENT_REGISTRY,
   LEGAL_DOCUMENT_TITLES,
   BUSINESS_LEGAL_DOCUMENT_KEYS,
-  LegalAcceptanceService,
   PERSONAL_LEGAL_DOCUMENT_KEYS,
   effectiveLegalDocument,
   effectivePersonalLegalDocument,
   systemLegalClock,
   type LegalClock,
   type LegalDocumentVersion,
-} from '@aramo/subscription';
+} from '@aramo/commerce-contracts';
 
 import { signTenantById } from '../org-directory/sign-org-directory.js';
 

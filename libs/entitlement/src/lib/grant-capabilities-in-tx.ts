@@ -1,4 +1,5 @@
-import type { Capability } from './capability.js';
+import type { Capability } from '@aramo/commerce-contracts';
+
 import {
   type GovernedGrantSource,
   type PrismaRawQueryCapable,

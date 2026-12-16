@@ -13,7 +13,7 @@ import { apiClient } from '../api/client';
 export const MY_PRODUCTS_PATH = '/v1/me/products';
 
 // ATI-SEP-1 T9 — `intelligence` (Talent Intelligence; opens inside the ATS).
-export type ProductKey = 'ats' | 'sign' | 'org' | 'intelligence';
+export type AppHomeProductKey = 'ats' | 'sign' | 'org' | 'intelligence';
 export type ProductUnavailableReason = 'not_subscribed' | 'not_authorized' | 'not_activated';
 
 // ORG-UX-1 (Directive v1.0 LOCKED §4.3, Lead Correction A) — what the Organization
@@ -23,7 +23,7 @@ export type ProductUnavailableReason = 'not_subscribed' | 'not_authorized' | 'no
 export type OrgAccess = 'admin' | 'templates' | 'none';
 
 export interface ProductAvailability {
-  readonly key: ProductKey;
+  readonly key: AppHomeProductKey;
   /** The tenant holds the product capability (subscription). */
   readonly subscribed: boolean;
   /** The caller holds a role/scope that can use the product. */
@@ -89,7 +89,7 @@ export function productEntryHref(product: ProductAvailability): string | null {
 }
 
 // The auth consumer each product app signs in as (consumer-isolated sessions).
-export const PRODUCT_CONSUMER: Readonly<Record<ProductKey, string>> = { ats: 'recruiter', sign: 'sign', org: 'org', intelligence: 'recruiter' };
+export const PRODUCT_CONSUMER: Readonly<Record<AppHomeProductKey, string>> = { ats: 'recruiter', sign: 'sign', org: 'org', intelligence: 'recruiter' };
 
 /**
  * AUTH-SIGNIN-1 R6 (existing SSO preserved) — opening another Aramo app from
@@ -135,6 +135,6 @@ export function useMyProducts(fetchFn: () => Promise<ProductAvailabilityView> = 
   return { ...state, retry };
 }
 
-export function productByKey(view: ProductAvailabilityView | null, key: ProductKey): ProductAvailability | null {
+export function productByKey(view: ProductAvailabilityView | null, key: AppHomeProductKey): ProductAvailability | null {
   return Array.isArray(view?.products) ? (view.products.find((p) => p.key === key) ?? null) : null;
 }

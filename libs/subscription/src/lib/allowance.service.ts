@@ -1,11 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { recordUsage } from '@aramo/metering';
 import { v7 as uuidv7 } from 'uuid';
+import { assertMeteredKeyOf, openBaseSubscription, type BillableProductKey } from '@aramo/commerce-contracts';
 
 import { billingPeriodAt, type BillingPeriod } from './billing-period.js';
 import { planVersionTerms } from './plan-version.js';
 import { PrismaService } from './prisma/prisma.service.js';
-import { assertMeteredKeyOf, openBaseSubscription, type ProductKey } from './product-registry.js';
 
 // Multi-Provider directive §B/§C — the tenant allowance authority.
 //
@@ -24,7 +24,7 @@ import { assertMeteredKeyOf, openBaseSubscription, type ProductKey } from './pro
 // never charge twice.
 //
 // CCP-A4 (MP-A2 N-11) — every operation takes the product explicitly (a required
-// ProductKey, no defaulting overload) and resolves ONLY that product's open BASE
+// BillableProductKey, no defaulting overload) and resolves ONLY that product's open BASE
 // subscription. The allowance key must belong to that product (sign.envelopes → sign).
 //
 // CCP-A5 (MP-A2 N-3(c), N-18) — the limit and the day window come from the subscription's
@@ -111,7 +111,7 @@ type PlanLookup = { ok: true; plan: ActivePlan } | { ok: false; state: Unsubscri
 export class AllowanceService {
   constructor(private readonly prisma: PrismaService) {}
 
-  private async activePlan(db: Tx | PrismaService, tenant_id: string, product_key: ProductKey, allowance_key: string, at: Date): Promise<PlanLookup> {
+  private async activePlan(db: Tx | PrismaService, tenant_id: string, product_key: BillableProductKey, allowance_key: string, at: Date): Promise<PlanLookup> {
     assertMeteredKeyOf(product_key, allowance_key);
     const sub = await db.tenantSubscription.findFirst({
       where: openBaseSubscription(tenant_id, product_key),
@@ -189,7 +189,7 @@ export class AllowanceService {
   }
 
   /** Backend-owned read of the effective plan, period and consumption. */
-  async getStatus(tenant_id: string, product_key: ProductKey, allowance_key: string, at: Date = new Date()): Promise<AllowanceReadResult> {
+  async getStatus(tenant_id: string, product_key: BillableProductKey, allowance_key: string, at: Date = new Date()): Promise<AllowanceReadResult> {
     const found = await this.activePlan(this.prisma, tenant_id, product_key, allowance_key, at);
     if (!found.ok) return { subscribed: false, allowance_key, state: found.state };
     const plan = found.plan;
@@ -199,7 +199,7 @@ export class AllowanceService {
 
   async reserve(input: {
     tenant_id: string;
-    product_key: ProductKey;
+    product_key: BillableProductKey;
     allowance_key: string;
     send_key: string;
     at?: Date;
@@ -252,7 +252,7 @@ export class AllowanceService {
   }
 
   /** The provider accepted the send. Idempotent; writes the usage event once. */
-  async consume(input: { tenant_id: string; product_key: ProductKey; allowance_key: string; send_key: string; usage_event_type: string; at?: Date }): Promise<'CONSUMED' | 'ALREADY' | 'MISSING'> {
+  async consume(input: { tenant_id: string; product_key: BillableProductKey; allowance_key: string; send_key: string; usage_event_type: string; at?: Date }): Promise<'CONSUMED' | 'ALREADY' | 'MISSING'> {
     assertMeteredKeyOf(input.product_key, input.allowance_key);
     const at = input.at ?? new Date();
     return this.prisma.$transaction(async (tx) => {
@@ -272,7 +272,7 @@ export class AllowanceService {
   }
 
   /** The send definitively failed before acceptance. Never releases a CONSUMED row. */
-  async release(input: { tenant_id: string; product_key: ProductKey; allowance_key: string; send_key: string; at?: Date }): Promise<boolean> {
+  async release(input: { tenant_id: string; product_key: BillableProductKey; allowance_key: string; send_key: string; at?: Date }): Promise<boolean> {
     assertMeteredKeyOf(input.product_key, input.allowance_key);
     const n = await this.prisma.allowanceUsage.updateMany({
       where: { tenant_id: input.tenant_id, allowance_key: input.allowance_key, send_key: input.send_key, state: 'RESERVED' },
@@ -282,7 +282,7 @@ export class AllowanceService {
   }
 
   /** RESERVED rows whose outcome is overdue; the caller resolves each one. */
-  async staleReservations(tenant_id: string, product_key: ProductKey, allowance_key: string, at: Date = new Date()): Promise<string[]> {
+  async staleReservations(tenant_id: string, product_key: BillableProductKey, allowance_key: string, at: Date = new Date()): Promise<string[]> {
     assertMeteredKeyOf(product_key, allowance_key);
     const rows = await this.prisma.allowanceUsage.findMany({
       where: { tenant_id, allowance_key, state: 'RESERVED', reserved_until: { lt: at } },
@@ -297,7 +297,7 @@ export class AllowanceService {
    */
   async resolveStale(input: {
     tenant_id: string;
-    product_key: ProductKey;
+    product_key: BillableProductKey;
     allowance_key: string;
     usage_event_type: string;
     outcome: (send_key: string) => Promise<'ACCEPTED' | 'NOT_ACCEPTED' | 'UNKNOWN'>;
@@ -322,7 +322,7 @@ export class AllowanceService {
    * Reconcile an already-sent record (sent before metering existed) into its own
    * period. Only real sent records may be passed; nothing is invented. Idempotent.
    */
-  async recordHistorical(input: { tenant_id: string; product_key: ProductKey; allowance_key: string; send_key: string; sent_at: Date }): Promise<boolean> {
+  async recordHistorical(input: { tenant_id: string; product_key: BillableProductKey; allowance_key: string; send_key: string; sent_at: Date }): Promise<boolean> {
     assertMeteredKeyOf(input.product_key, input.allowance_key);
     const sub = await this.prisma.tenantSubscription.findFirst({ where: openBaseSubscription(input.tenant_id, input.product_key) });
     if (sub === null) return false;

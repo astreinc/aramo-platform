@@ -1,8 +1,8 @@
 import { v7 as uuidv7 } from 'uuid';
+import { BASE_COMPOSITION, assertProductKey, openBaseSubscription, type BillableProductKey } from '@aramo/commerce-contracts';
 
 import { currentPublishedVersion } from './plan-version.repository.js';
 import type { PrismaService } from './prisma/prisma.service.js';
-import { BASE_COMPOSITION, assertProductKey, openBaseSubscription, type ProductKey } from './product-registry.js';
 
 // Multi-Provider directive §B — the governed development/test entitlement path.
 // It opens a DEVELOPMENT-source subscription for a local or test tenant so the
@@ -31,7 +31,7 @@ export function assertNotProduction(env: NodeJS.ProcessEnv): void {
  */
 export async function openDevelopmentSubscription(
   prisma: PrismaService,
-  input: { tenant_id: string; product_key: ProductKey; plan_key?: string; period_anchor?: Date; created_by: string },
+  input: { tenant_id: string; product_key: BillableProductKey; plan_key?: string; period_anchor?: Date; created_by: string },
   env: NodeJS.ProcessEnv = process.env,
 ): Promise<{ created: boolean; subscription_id: string }> {
   assertNotProduction(env);

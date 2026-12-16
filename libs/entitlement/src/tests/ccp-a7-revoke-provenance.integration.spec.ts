@@ -8,10 +8,8 @@ import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testconta
 import { ARAMO_POSTGRES_TEST_IMAGE, ENTITLEMENT_MIGRATIONS, resolveEntitlementMigrations, seedTenantEntitlements, tenantEntitlementFixtureSql } from '@aramo/common';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { DEFAULT_TENANT_CAPABILITIES, type Capability, EntitlementGuard, REQUIRED_CAPABILITIES_KEY } from '@aramo/commerce-contracts';
 
-import { DEFAULT_TENANT_CAPABILITIES, type Capability } from '../lib/capability.js';
-import { EntitlementGuard } from '../lib/entitlement.guard.js';
-import { REQUIRED_CAPABILITIES_KEY } from '../lib/entitlement.metadata.js';
 import { isCommercialGrantSource } from '../lib/entitlement-provenance.js';
 import { EntitlementRepository } from '../lib/entitlement.repository.js';
 import { grantCapabilitiesInTx, revokeCapabilitiesInTx } from '../lib/grant-capabilities-in-tx.js';

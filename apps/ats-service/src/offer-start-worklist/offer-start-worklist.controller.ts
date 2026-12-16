@@ -3,7 +3,7 @@ import type { Request } from 'express';
 import { RequestId } from '@aramo/common';
 import { AuthContext, JwtAuthGuard, type AuthContextType } from '@aramo/auth';
 import { RequireScopes, RequireSiteMatch, RolesGuard } from '@aramo/authorization';
-import { EntitlementGuard, RequireCapability } from '@aramo/entitlement';
+import { EntitlementGuard, RequireCapability } from '@aramo/commerce-contracts';
 
 import { OfferStartWorklistReadService } from './offer-start-worklist-read.service.js';
 import type { OfferStartWorklistResponse } from './dto/offer-start-worklist.view.js';

@@ -1,9 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { v7 as uuidv7 } from 'uuid';
+import { BASE_COMPOSITION, assertProductKey, openBaseSubscription, type BillableProductKey } from '@aramo/commerce-contracts';
 
 import { currentPublishedVersion } from './plan-version.repository.js';
 import { PrismaService } from './prisma/prisma.service.js';
-import { BASE_COMPOSITION, assertProductKey, openBaseSubscription, type ProductKey } from './product-registry.js';
 
 // Aramo-Sign-Personal-Free-Launch-Directive-v1_1-LOCKED §4 — the FREE subscription
 // of a Personal Free tenant.
@@ -46,7 +46,7 @@ type Db = Parameters<Parameters<PrismaService['$transaction']>[0]>[0] | PrismaSe
  */
 export async function openFreePersonalInTx(
   db: Db,
-  input: { tenant_id: string; product_key: ProductKey; tenant_kind: string | null; tenant_status: string | null; mode: PersonalSignupMode; at: Date },
+  input: { tenant_id: string; product_key: BillableProductKey; tenant_kind: string | null; tenant_status: string | null; mode: PersonalSignupMode; at: Date },
 ): Promise<EnsureFreeResult> {
   if (input.mode === 'off') return { ok: false, reason: 'personal_mode_off' };
   if (input.tenant_kind !== 'PERSONAL') return { ok: false, reason: 'tenant_not_personal' };
@@ -82,7 +82,7 @@ export class FreePersonalSubscriptionService {
 
   async ensure(input: {
     tenant_id: string;
-    product_key: ProductKey;
+    product_key: BillableProductKey;
     tenant_kind: string;
     tenant_status: string;
     mode: PersonalSignupMode;

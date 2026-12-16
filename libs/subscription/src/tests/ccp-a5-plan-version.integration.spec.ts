@@ -7,6 +7,7 @@ import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testconta
 import { ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { SIGN_PRODUCT_KEY } from '@aramo/commerce-contracts';
 
 import { AllowanceService } from '../lib/allowance.service.js';
 import type { BillingProviderPort, ProviderSubscriptionState } from '../lib/billing/billing-provider.port.js';
@@ -19,7 +20,6 @@ import { openDevelopmentSubscription } from '../lib/development-subscription.js'
 import { type PlanVersionContent, planVersionChecksum, planVersionContentFromRows } from '../lib/plan-version.js';
 import { PlanVersionRepository, PlanVersionStateError } from '../lib/plan-version.repository.js';
 import { PrismaService } from '../lib/prisma/prisma.service.js';
-import { SIGN_PRODUCT_KEY } from '../lib/product-registry.js';
 
 import { CCP_A4_MIGRATION } from './fixtures/ccp-a4.js';
 import { observe, rowCounts, seedCorpus, type SignOps } from './fixtures/ccp-a4-sign-corpus.js';

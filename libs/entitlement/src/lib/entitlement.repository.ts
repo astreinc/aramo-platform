@@ -1,7 +1,6 @@
 import { Injectable } from '@nestjs/common';
+import { type Capability, isCapability, type TenantCapabilitiesReader } from '@aramo/commerce-contracts';
 
-import type { Capability } from './capability.js';
-import { isCapability } from './capability.js';
 import { type EntitlementGrantOutcome, type UngovernedGrantSource, upsertEntitlements } from './entitlement-provenance.js';
 import { PrismaService } from './prisma/prisma.service.js';
 
@@ -27,7 +26,7 @@ import { PrismaService } from './prisma/prisma.service.js';
 // signup, the seed reconcile) names its non-commercial source and NEVER clears a governed revoke
 // (the resurrection guard); each withheld capability is recorded as RESURRECTION_REFUSED.
 @Injectable()
-export class EntitlementRepository {
+export class EntitlementRepository implements TenantCapabilitiesReader {
   constructor(private readonly prisma: PrismaService) {}
 
   async getCapabilities(tenantId: string): Promise<Set<Capability>> {

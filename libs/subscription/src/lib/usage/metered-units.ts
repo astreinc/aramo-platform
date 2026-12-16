@@ -1,4 +1,4 @@
-import { type ProductKey, productOfMeteredKey } from '../product-registry.js';
+import { type BillableProductKey, productOfMeteredKey } from '@aramo/commerce-contracts';
 
 // Sign usage / metered billing (Aramo-Sign-Feature-Parity-Program-Directive-v1_0-LOCKED §3 item 2,
 // §5 D-2; Amendment A1 §A1.1) — the code mirror of the governed MeteredUnit registry (migration
@@ -26,7 +26,7 @@ export function isMeteredUnitKey(value: unknown): value is MeteredUnitKey {
 }
 
 /** The product a metered unit is sold for (sign.sms_message → sign). */
-export function productOfMeteredUnit(unit: MeteredUnitKey): ProductKey {
+export function productOfMeteredUnit(unit: MeteredUnitKey): BillableProductKey {
   return productOfMeteredKey(unit);
 }
 

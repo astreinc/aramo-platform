@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ProductContextError } from '@aramo/commerce-contracts';
 
 import { BillingProviderUnavailableError } from '../lib/billing/billing-provider.port.js';
 import { StripeBillingProvider } from '../lib/billing/stripe-billing.provider.js';
 import { WIRE_METER_EVENTS_PATH, wireMeterEventParams, wireMeterEventRef } from '../lib/billing/stripe-wire.js';
-import { ProductContextError } from '../lib/product-registry.js';
 import { CommercialPayloadError, PLAN_TARGET_CHECKSUM_KEY, validatePayload } from '../lib/commercial/commercial-change-request.js';
 import { METERED_UNIT_KEYS, isMeteredUnitKey, meterEventNameOf, productOfMeteredUnit, usageBillingEnabled } from '../lib/usage/metered-units.js';
 import { billingPeriodAt } from '../lib/billing-period.js';

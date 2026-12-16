@@ -13,7 +13,7 @@ import {
 import { AuthContext, JwtAuthGuard, type AuthContextType } from '@aramo/auth';
 import { RequestId } from '@aramo/common';
 import { RequireScopes, RolesGuard } from '@aramo/authorization';
-import { EntitlementGuard, RequireCapability } from '@aramo/entitlement';
+import { EntitlementGuard, RequireCapability } from '@aramo/commerce-contracts';
 import type { DisputeActionResponse, TenantDisputeSummary } from '@aramo/intelligence-contracts';
 
 import {

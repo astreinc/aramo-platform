@@ -14,7 +14,7 @@ import {
   RequireSiteMatch,
   RolesGuard,
 } from '@aramo/authorization';
-import { EntitlementGuard, RequireCapability } from '@aramo/entitlement';
+import { EntitlementGuard, RequireCapability } from '@aramo/commerce-contracts';
 
 import type { DashboardView } from './dto/report.view.js';
 import { ReportingService } from './reporting.service.js';

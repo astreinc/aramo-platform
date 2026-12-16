@@ -1,12 +1,8 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { AramoError } from '@aramo/common';
 import { PLATFORM_TENANT_SENTINEL_ID } from '@aramo/auth';
-import {
-  DEFAULT_TENANT_CAPABILITIES,
-  EntitlementRepository,
-  type Capability,
-  isCapability,
-} from '@aramo/entitlement';
+import { EntitlementRepository } from '@aramo/entitlement';
+import { DEFAULT_TENANT_CAPABILITIES, type Capability, isCapability } from '@aramo/commerce-contracts';
 import {
   ORG_IDENTITY_COMMANDS,
   ORG_PLATFORM_COMMANDS,

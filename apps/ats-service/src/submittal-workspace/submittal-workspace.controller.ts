@@ -12,7 +12,7 @@ import type { Request } from 'express';
 import { RequestId, resolveAppTimeZone } from '@aramo/common';
 import { AuthContext, JwtAuthGuard, type AuthContextType } from '@aramo/auth';
 import { RequireScopes, RequireSiteMatch, RolesGuard } from '@aramo/authorization';
-import { EntitlementGuard, RequireCapability } from '@aramo/entitlement';
+import { EntitlementGuard, RequireCapability } from '@aramo/commerce-contracts';
 
 import type { SubmittalWorkspaceView } from './submittal-workspace.view.js';
 import { SubmittalWorkspaceService } from './submittal-workspace.service.js';

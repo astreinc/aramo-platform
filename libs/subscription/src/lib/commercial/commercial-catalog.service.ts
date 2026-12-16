@@ -1,9 +1,9 @@
 import { Injectable } from '@nestjs/common';
+import { BASE_COMPOSITION, BILLABLE_PRODUCT_KEYS, type BillableProductKey } from '@aramo/commerce-contracts';
 
 import { type PlanVersionContent, type PlanVersionStatus, planVersionTerms } from '../plan-version.js';
 import { PlanVersionDraftExistsError, PlanVersionRepository, PlanVersionStateError, type PlanVersionRow } from '../plan-version.repository.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { BASE_COMPOSITION, PRODUCT_KEYS, type ProductKey } from '../product-registry.js';
 
 import { CommercialAuditRepository } from './commercial-audit.repository.js';
 import {
@@ -100,7 +100,7 @@ export interface CatalogVersionSummary {
 export interface CatalogPlanView {
   id: string;
   key: string;
-  product_key: ProductKey;
+  product_key: BillableProductKey;
   name: string;
   status: string;
   /** BUSINESS | PERSONAL | null — the console offers per-seat pricing only on a BUSINESS self-service plan. */
@@ -113,7 +113,7 @@ export interface CatalogPlanView {
 }
 
 export interface CatalogProductView {
-  product_key: ProductKey;
+  product_key: BillableProductKey;
   plans: CatalogPlanView[];
 }
 
@@ -140,7 +140,7 @@ export interface CatalogPendingPlanCreate {
 
 export interface CatalogPlanCreateView {
   /** PC-4 — per registered product, the AVAILABLE capability keys a new plan may name. */
-  available_keys: Array<{ product_key: ProductKey; keys: string[] }>;
+  available_keys: Array<{ product_key: BillableProductKey; keys: string[] }>;
   /** Open PLAN_CREATE requests, newest first. */
   pending: CatalogPendingPlanCreate[];
 }
@@ -156,7 +156,7 @@ export interface CatalogView {
 }
 
 export interface CatalogMeteredUnitsView {
-  product_key: ProductKey;
+  product_key: BillableProductKey;
   units: { unit_key: string; name: string; quantity_label: string }[];
 }
 
@@ -184,7 +184,7 @@ export interface UpdateDraftInput {
   note?: string | null;
 }
 
-const productKeys = (): ProductKey[] => [...PRODUCT_KEYS];
+const productKeys = (): BillableProductKey[] => [...BILLABLE_PRODUCT_KEYS];
 
 @Injectable()
 export class CommercialCatalogService {
@@ -224,7 +224,7 @@ export class CommercialCatalogService {
     const row = (await this.prisma.planVersion.findUnique({ where: { id: version_id } })) as PlanVersionRow | null;
     if (row === null) throw new CommercialCatalogError('NOT_FOUND', 'plan version not found', { version_id });
     const plan = await this.prisma.plan.findUnique({ where: { id: row.plan_id } });
-    if (plan === null || !(PRODUCT_KEYS as readonly string[]).includes(plan.product_key)) throw new CommercialCatalogError('NOT_FOUND', 'plan version not found', { version_id });
+    if (plan === null || !(BILLABLE_PRODUCT_KEYS as readonly string[]).includes(plan.product_key)) throw new CommercialCatalogError('NOT_FOUND', 'plan version not found', { version_id });
     const pins = await this.pinCounts([row.id]);
     const open = await this.openCatalogRequests(now);
     // D-7(b) — the pinned tenants' names are org-service's (COMMERCIAL_ORG_DIRECTORY): a tenant org-service does not
@@ -258,7 +258,7 @@ export class CommercialCatalogService {
     if (source === null) throw new CommercialCatalogError('NOT_FOUND', 'source plan version not found', { from_version_id: input.from_version_id });
     if (source.plan_id !== plan_id) throw conflict('plan_mismatch', 'the source version belongs to another plan', { from_version_id: input.from_version_id, plan_id });
     const plan = await this.prisma.plan.findUnique({ where: { id: plan_id } });
-    if (plan === null || !(PRODUCT_KEYS as readonly string[]).includes(plan.product_key)) throw new CommercialCatalogError('NOT_FOUND', 'plan not found', { plan_id });
+    if (plan === null || !(BILLABLE_PRODUCT_KEYS as readonly string[]).includes(plan.product_key)) throw new CommercialCatalogError('NOT_FOUND', 'plan not found', { plan_id });
     const content = planVersionTerms(source);
     const policy = await this.policies.getActivePolicy();
     try {
@@ -288,7 +288,7 @@ export class CommercialCatalogService {
         const current = (await tx.planVersion.findUnique({ where: { id: version_id } })) as PlanVersionRow | null;
         if (current === null) throw new CommercialCatalogError('NOT_FOUND', 'plan version not found', { version_id });
         const plan = await tx.plan.findUnique({ where: { id: current.plan_id } });
-        if (plan === null || !(PRODUCT_KEYS as readonly string[]).includes(plan.product_key)) throw new CommercialCatalogError('NOT_FOUND', 'plan version not found', { version_id });
+        if (plan === null || !(BILLABLE_PRODUCT_KEYS as readonly string[]).includes(plan.product_key)) throw new CommercialCatalogError('NOT_FOUND', 'plan version not found', { version_id });
         if (current.status !== 'DRAFT') {
           throw conflict('not_draft', `plan version ${version_id} is ${current.status}: a published version is immutable; a change of terms is a new draft`, { status: current.status });
         }
@@ -329,7 +329,7 @@ export class CommercialCatalogService {
     if (actor.actor_kind !== 'user') throw new CommercialCatalogError('NOT_HUMAN', 'only a user principal renames a plan');
     if (!actor.scopes.includes(CATALOG_RENAME_SCOPE)) throw new CommercialCatalogError('SCOPE_MISSING', `renaming a plan requires ${CATALOG_RENAME_SCOPE}`, { missing_scopes: [CATALOG_RENAME_SCOPE] });
     const plan = await this.prisma.plan.findUnique({ where: { id: plan_id } });
-    if (plan === null || !(PRODUCT_KEYS as readonly string[]).includes(plan.product_key)) throw new CommercialCatalogError('NOT_FOUND', 'plan not found', { plan_id });
+    if (plan === null || !(BILLABLE_PRODUCT_KEYS as readonly string[]).includes(plan.product_key)) throw new CommercialCatalogError('NOT_FOUND', 'plan not found', { plan_id });
     const name = input.name.trim();
     const refusal = planNameRefusal(name, plan.product_key);
     if (refusal !== null) throw new CommercialCatalogError('UNPROCESSABLE', 'the plan name is not acceptable', { reason: refusal, max_length: PLAN_NAME_MAX });
@@ -470,7 +470,7 @@ function conflict(reason: CatalogConflictReason, message: string, details: Recor
 }
 
 function planOf(p: { id: string; key: string; product_key: string; name: string; status: string; tenant_kind: string | null; sales_model: string; sellable: boolean; display_order: number }): Omit<CatalogPlanView, 'versions'> {
-  return { id: p.id, key: p.key, product_key: p.product_key as ProductKey, name: p.name, status: p.status, tenant_kind: p.tenant_kind, sales_model: p.sales_model, sellable: p.sellable, display_order: p.display_order };
+  return { id: p.id, key: p.key, product_key: p.product_key as BillableProductKey, name: p.name, status: p.status, tenant_kind: p.tenant_kind, sales_model: p.sales_model, sellable: p.sellable, display_order: p.display_order };
 }
 
 function summaryOf(r: PlanVersionRow, pinned: number, open: CatalogOpenRequest[]): CatalogVersionSummary {

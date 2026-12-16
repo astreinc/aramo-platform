@@ -7,7 +7,7 @@ import { Test } from '@nestjs/testing';
 import {
   ARAMO_POSTGRES_TEST_IMAGE, resolveDocumentsWithAtsDocumentsMigrations, AramoExceptionFilter } from '@aramo/common';
 import { JwtAuthGuard } from '@aramo/auth';
-import { EntitlementGuard } from '@aramo/entitlement';
+import { EntitlementGuard } from '@aramo/commerce-contracts';
 import { DocumentTemplatesModule } from '@aramo/documents';
 import { AtsDocumentsModule, DOCUMENT_TYPE_REF_READER, type DocumentTypeRefReader } from '@aramo/ats-documents';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';

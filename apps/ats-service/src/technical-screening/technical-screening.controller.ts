@@ -26,7 +26,7 @@ import {
   type NormalizedTranscriptSource,
 } from '@aramo/conversation-intelligence';
 import { IdempotencyService } from '@aramo/consent';
-import { EntitlementGuard, RequireCapability } from '@aramo/entitlement';
+import { EntitlementGuard, RequireCapability } from '@aramo/commerce-contracts';
 import {
   ScreeningAiService,
   TechnicalScreeningService,

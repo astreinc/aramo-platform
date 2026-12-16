@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto';
 import { type AuthContextType } from '@aramo/auth';
 import { AramoError } from '@aramo/common';
 import type { CloudConnectionRow, CloudOAuthStateRow, CloudOwner } from '@aramo/sign';
-import { FEATURE_AVAILABILITY, FEATURE_PREVIEW } from '@aramo/subscription';
+import { FEATURE_AVAILABILITY, FEATURE_PREVIEW } from '@aramo/commerce-contracts';
 import { describe, expect, it, vi } from 'vitest';
 
 import { cloudPreviewUsers, cloudProviderOffered, offeredCloudProviders } from '../app/cloud-storage/cloud-storage.config.js';

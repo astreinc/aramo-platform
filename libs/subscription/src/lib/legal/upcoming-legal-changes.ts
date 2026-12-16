@@ -1,5 +1,13 @@
+import {
+  LEGAL_DOCUMENTS,
+  legalVersionStatus,
+  systemLegalClock,
+  type LegalClock,
+  type LegalDocumentKey,
+  type LegalDocumentVersion,
+} from '@aramo/commerce-contracts';
+
 import { calendarDaysUntil, describeLegalChange, legalChangeAudience, parseCalendarDate } from './legal-change-notice.template.js';
-import { LEGAL_DOCUMENTS, legalVersionStatus, systemLegalClock, type LegalClock, type LegalDocumentKey, type LegalDocumentVersion } from './legal-documents.js';
 
 // Privacy Notice 1.1 remediation E-6 — the in-service notice (the Sign workspace banner) of an
 // upcoming legal-document version with a future effective date.

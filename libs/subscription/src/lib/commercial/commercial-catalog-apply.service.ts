@@ -1,12 +1,12 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { v7 as uuidv7 } from 'uuid';
+import { isProductKey } from '@aramo/commerce-contracts';
 
 import type { Prisma } from '../../../prisma/generated/client/client.js';
 import { BILLING_PRODUCTS_KEY, type BillingProductsPayload } from '../billing/sync/billing-product.js';
 import { enqueueBillingProductSync } from '../billing/sync/billing-sync-enqueue.js';
 import { PlanVersionRepository, PlanVersionStateError, currentPublishedVersion } from '../plan-version.repository.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { isProductKey } from '../product-registry.js';
 
 import {
   ApplyFailure,

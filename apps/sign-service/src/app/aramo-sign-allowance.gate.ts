@@ -5,10 +5,10 @@ import {
   AllowanceService,
   ESIGN_ENVELOPE_ALLOWANCE,
   ESIGN_ENVELOPE_SENT_EVENT,
-  SIGN_PRODUCT_KEY,
   type AllowanceReadResult,
   type AllowanceUnavailableReason,
 } from '@aramo/subscription';
+import { SIGN_PRODUCT_KEY } from '@aramo/commerce-contracts';
 
 // Multi-Provider directive §B/§C — the Aramo Sign allowance at the native send seam.
 // It wraps the provider's send (every caller — ATS RTR/Offer through the internal

@@ -4,7 +4,8 @@ import { AuthContext, JwtAuthGuard, type AuthContextType } from '@aramo/auth';
 import { RequireScopes, RolesGuard } from '@aramo/authorization';
 import { EntitlementRepository } from '@aramo/entitlement';
 import { ORG_PLATFORM_CONSOLE, type OrgPlatformConsole } from '@aramo/org-connections';
-import { ESIGN_ENVELOPE_ALLOWANCE, SIGN_PRODUCT_KEY, SubscriptionLifecycleService } from '@aramo/subscription';
+import { ESIGN_ENVELOPE_ALLOWANCE, SubscriptionLifecycleService } from '@aramo/subscription';
+import { SIGN_PRODUCT_KEY } from '@aramo/commerce-contracts';
 
 // Aramo Sign launch — the operator's READ-ONLY view of a tenant's Aramo Sign
 // account (support for the standalone product): product capabilities, the

@@ -2,7 +2,8 @@
 // role grant and re-enable. Phase 3 (LOCKED) M-5 — moved unchanged from ats-service to org-service.
 import { Injectable } from '@nestjs/common';
 import { countSignSeatsTx, type SeatLimitCheck, type SeatLimitPort, type SeatLimitTx } from '@aramo/identity';
-import { SIGN_PRODUCT_KEY, SeatBillingService } from '@aramo/subscription';
+import { SeatBillingService } from '@aramo/subscription';
+import { SIGN_PRODUCT_KEY } from '@aramo/commerce-contracts';
 
 // Aramo Sign Business Per-Seat Pricing, Implementation Directive v1.0 (LOCKED) §3.2.3 — the apps/ats-service
 // SeatLimitPort: the limit is the tenant's purchased seats on a per-seat Sign version (libs/subscription),

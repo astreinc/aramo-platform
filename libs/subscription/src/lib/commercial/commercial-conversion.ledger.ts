@@ -1,12 +1,18 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { grantCapabilitiesInTx } from '@aramo/entitlement';
 import { v7 as uuidv7 } from 'uuid';
+import {
+  BASE_COMPOSITION,
+  PRODUCT_CAPABILITIES,
+  assertProductKey,
+  openBaseSubscription,
+  type BillableProductKey,
+} from '@aramo/commerce-contracts';
 
 import { addMonthsClamped, billingPeriodAt } from '../billing-period.js';
 import { isGovernedSubscription } from '../billing/governed-subscription.js';
 import { planVersionTerms } from '../plan-version.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
-import { BASE_COMPOSITION, PRODUCT_CAPABILITIES, assertProductKey, openBaseSubscription, type ProductKey } from '../product-registry.js';
 
 import { changedTerms } from './commercial-apply.service.js';
 import { CommercialAuditRepository } from './commercial-audit.repository.js';
@@ -100,7 +106,7 @@ export function conversionPayloadOf(req: { payload: unknown }): ConversionPayloa
 // ---- shared re-checks (G3 / T2 / T8), read-only ----------------------------------------------
 
 /** G3 — a PUBLISHED version of an assignable (governed) plan of this product, for the tenant's kind. */
-export async function pinnedGovernedVersion(tx: Tx, org: CommercialOrgDirectory | undefined, tenant_id: string, product_key: ProductKey, plan_key: string, plan_version_id: string) {
+export async function pinnedGovernedVersion(tx: Tx, org: CommercialOrgDirectory | undefined, tenant_id: string, product_key: BillableProductKey, plan_key: string, plan_version_id: string) {
   const plan = await tx.plan.findUnique({ where: { key: plan_key } });
   if (plan === null || plan.product_key !== product_key) throw new ConversionFailure('PLAN_NOT_FOUND', { plan_key, product_key });
   const version = await tx.planVersion.findUnique({ where: { id: plan_version_id } });
@@ -114,7 +120,7 @@ export async function pinnedGovernedVersion(tx: Tx, org: CommercialOrgDirectory 
 }
 
 /** T2 — the self-service plan a release may be for: sellable, ACTIVE, SELF_SERVICE, on a PUBLISHED version. */
-export async function releasablePlanVersion(tx: Tx, org: CommercialOrgDirectory | undefined, tenant_id: string, product_key: ProductKey, plan_key: string, plan_version_id: string) {
+export async function releasablePlanVersion(tx: Tx, org: CommercialOrgDirectory | undefined, tenant_id: string, product_key: BillableProductKey, plan_key: string, plan_version_id: string) {
   const plan = await tx.plan.findUnique({ where: { key: plan_key } });
   if (plan === null || plan.product_key !== product_key) throw new ConversionFailure('PLAN_NOT_FOUND', { plan_key, product_key });
   const version = await tx.planVersion.findUnique({ where: { id: plan_version_id } });
@@ -137,7 +143,7 @@ async function assertTenantKind(org: CommercialOrgDirectory | undefined, tenant_
 }
 
 /** T8 (A6 rule as built) — same period kept: an upgrade-or-equal only, and no open reservation. */
-export async function assertUsageDefined(tx: Tx, tenant_id: string, product_key: ProductKey, from_version_id: string, to: { id: string; content: unknown; content_checksum: string }): Promise<void> {
+export async function assertUsageDefined(tx: Tx, tenant_id: string, product_key: BillableProductKey, from_version_id: string, to: { id: string; content: unknown; content_checksum: string }): Promise<void> {
   const from = await tx.planVersion.findUniqueOrThrow({ where: { id: from_version_id } });
   // Merge train TD-MERGE-22 (TD-C2-9): A6-R replaced A6's downgradedTerms with changedTerms; the set
   // of terms it flags ('undefined' + 'lowered') is exactly the set downgradedTerms flagged, so the
@@ -150,7 +156,7 @@ export async function assertUsageDefined(tx: Tx, tenant_id: string, product_key:
 }
 
 /** T8 (DR-A6-2) — usage recorded in the new row's first period under another alignment would stop counting. */
-export async function strandedUsage(tx: Tx, tenant_id: string, product_key: ProductKey, anchor: Date, at: Date): Promise<number> {
+export async function strandedUsage(tx: Tx, tenant_id: string, product_key: BillableProductKey, anchor: Date, at: Date): Promise<number> {
   const period = billingPeriodAt(anchor, at);
   return tx.allowanceUsage.count({
     where: {
@@ -164,7 +170,7 @@ export async function strandedUsage(tx: Tx, tenant_id: string, product_key: Prod
 }
 
 /** The named open governed (MANUAL) BASE row of this tenant × product. */
-export async function governedRow(tx: Tx, tenant_id: string, product_key: ProductKey, subscription_id: string) {
+export async function governedRow(tx: Tx, tenant_id: string, product_key: BillableProductKey, subscription_id: string) {
   const row = await tx.tenantSubscription.findUnique({ where: { id: subscription_id } });
   if (row === null || row.tenant_id !== tenant_id || row.product_key !== product_key) throw new ConversionFailure('TARGET_NOT_FOUND', { subscription_id });
   if (row.ended_at !== null) throw new ConversionFailure('TARGET_STALE', { subscription_id, ended_at: row.ended_at.toISOString() });
@@ -206,7 +212,7 @@ export class CommercialConversionLedger {
   /** The release that admits this checkout (unconsumed, unexpired at `at`, same governed row, plan and version), else null. */
   async releaseForCheckout(
     client: ReadClient,
-    q: { tenant_id: string; product_key: ProductKey; governed_subscription_id: string; plan_id: string; plan_version_id: string; at: Date },
+    q: { tenant_id: string; product_key: BillableProductKey; governed_subscription_id: string; plan_id: string; plan_version_id: string; at: Date },
   ): Promise<ConversionReleaseRow | null> {
     const r = (await client.commercialConversionRelease.findFirst({
       where: { tenant_id: q.tenant_id, product_key: q.product_key, state: 'RELEASED', held_subscription_ref: null, governed_subscription_id: q.governed_subscription_id },
@@ -242,7 +248,7 @@ export class CommercialConversionLedger {
     tx: Tx,
     q: {
       tenant_id: string;
-      product_key: ProductKey;
+      product_key: BillableProductKey;
       governed: { id: string };
       intent: { id: string; status: string } | null;
       subscription_ref: string;

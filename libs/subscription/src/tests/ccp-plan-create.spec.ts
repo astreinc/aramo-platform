@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { FEATURE_AVAILABILITY, FEATURE_PREVIEW } from '@aramo/commerce-contracts';
 
 import {
   COMMERCIAL_ACTIONS,
@@ -20,7 +21,6 @@ import {
   planCreatePayloadErrors,
   planRowOf,
 } from '../lib/commercial/commercial-plan-create.js';
-import { FEATURE_AVAILABILITY, FEATURE_PREVIEW } from '../lib/feature-availability.js';
 import { parsePlanVersionContent, planVersionChecksum } from '../lib/plan-version.js';
 
 import { VALID } from './support/ccp-plan-create.js';

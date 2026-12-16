@@ -139,6 +139,8 @@ export default defineConfig({
       // /v1/selections controller + relocated consumers (evidence,
       // outbox-publisher, record-reconcile, seed-e2e) resolve the domain here.
       '@aramo/selection': resolve(root, 'libs/selection/src/index.ts'),
+      // COMMERCE-OWNER-1 R-12 — the database-free commerce surface (guard, decorator, billable products).
+      '@aramo/commerce-contracts': resolve(root, 'libs/commerce-contracts/src/index.ts'),
       // PR-A1b §2 — new leaf lib hosting EntitlementGuard + @RequireCapability
       // decorator. Mirrors tsconfig.base.json @aramo/entitlement alias so
       // vitest runtime resolves the AppModule import (apps/ats-service wires

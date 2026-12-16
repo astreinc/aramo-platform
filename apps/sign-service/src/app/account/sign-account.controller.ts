@@ -2,7 +2,7 @@ import { applyDecorators, Body, Controller, Get, HttpCode, HttpStatus, Post, Use
 import { AramoExceptionFilter, RequestId } from '@aramo/common';
 import { AuthContext, type AuthContextType, JwtAuthGuard } from '@aramo/auth';
 import { RolesGuard } from '@aramo/authorization';
-import { EntitlementGuard, RequireCapability } from '@aramo/entitlement';
+import { EntitlementGuard, RequireCapability } from '@aramo/commerce-contracts';
 import { EsignSenderConsumerGuard } from '@aramo/identity-contracts';
 
 import { SignAccountService, type SignAccountClosed, type SignAccountStatus } from './sign-account.service.js';

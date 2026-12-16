@@ -1,7 +1,8 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { AramoError } from '@aramo/common';
 import { SIGN_PAYMENT_PROVIDER_PORT, type PaymentProviderPort } from '@aramo/sign';
-import { ESIGN_ENVELOPE_ALLOWANCE, SIGN_PRODUCT_KEY, SubscriptionLifecycleService } from '@aramo/subscription';
+import { ESIGN_ENVELOPE_ALLOWANCE, SubscriptionLifecycleService } from '@aramo/subscription';
+import { SIGN_PRODUCT_KEY } from '@aramo/commerce-contracts';
 
 import { SignFeatureGate } from '../sign-feature.gate.js';
 

@@ -2,16 +2,14 @@ import { Inject, Injectable, Optional } from '@nestjs/common';
 import { AramoError } from '@aramo/common';
 import { ORG_IDENTITY_DIRECTORY, type OrgIdentityDirectory } from '@aramo/org-connections';
 import {
-  LEGAL_DOCUMENTS,
-  LEGAL_DOCUMENT_REGISTRY,
   LegalChangeNoticeRepository,
   StaticUpcomingLegalChangeSource,
   UPCOMING_LEGAL_CHANGE_SOURCE,
   upcomingLegalNotices,
-  type LegalDocumentVersion,
   type UpcomingLegalChangeSource,
   type UpcomingLegalNotice,
 } from '@aramo/subscription';
+import { LEGAL_DOCUMENTS, LEGAL_DOCUMENT_REGISTRY, type LegalDocumentVersion } from '@aramo/commerce-contracts';
 
 // Privacy Notice 1.1 remediation E-6 — the in-service channel of the account-holder notice: the
 // Sign workspace banner for an upcoming legal-document version with a future effective date.

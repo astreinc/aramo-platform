@@ -1,5 +1,6 @@
 import { Injectable, Logger, type OnApplicationBootstrap, type OnApplicationShutdown } from '@nestjs/common';
-import { BillingCommandService, BillingWebhookInboxService, SIGN_PRODUCT_KEY } from '@aramo/subscription';
+import { BillingCommandService, BillingWebhookInboxService } from '@aramo/subscription';
+import { SIGN_PRODUCT_KEY } from '@aramo/commerce-contracts';
 
 import { EsignOwnerActivationService } from './esign-owner-activation.service.js';
 

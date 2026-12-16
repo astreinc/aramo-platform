@@ -14,9 +14,9 @@ import {
   AllowanceService,
   ESIGN_ENVELOPE_ALLOWANCE,
   FreePersonalSubscriptionService,
-  SIGN_PRODUCT_KEY,
   type PersonalSignupMode,
 } from '@aramo/subscription';
+import { SIGN_PRODUCT_KEY } from '@aramo/commerce-contracts';
 import { PDFDict, PDFName, PDFRawStream, PDFDocument, decodePDFRawStream } from 'pdf-lib';
 import type { Request } from 'express';
 

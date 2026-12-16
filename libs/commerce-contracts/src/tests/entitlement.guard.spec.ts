@@ -3,10 +3,10 @@ import { Reflector } from '@nestjs/core';
 import type { ExecutionContext } from '@nestjs/common';
 import type { AuthContext } from '@aramo/auth';
 
-import type { Capability } from '../lib/capability.js';
-import { EntitlementGuard } from '../lib/entitlement.guard.js';
-import { REQUIRED_CAPABILITIES_KEY } from '../lib/entitlement.metadata.js';
-import type { EntitlementRepository } from '../lib/entitlement.repository.js';
+import type { Capability } from '../lib/plan-access/capability.js';
+import { EntitlementGuard } from '../lib/plan-access/entitlement.guard.js';
+import { REQUIRED_CAPABILITIES_KEY } from '../lib/plan-access/entitlement.metadata.js';
+import type { TenantCapabilitiesReader } from '../lib/plan-access/tenant-capabilities-reader.js';
 
 // PR-A1b §4 — EntitlementGuard unit tests.
 //
@@ -45,10 +45,10 @@ function makeReflector(required?: Capability[]): Reflector {
   return r;
 }
 
-function makeRepository(entitled: Capability[]): EntitlementRepository {
+function makeRepository(entitled: Capability[]): TenantCapabilitiesReader {
   return {
     getCapabilities: async () => new Set(entitled),
-  } as unknown as EntitlementRepository;
+  } as unknown as TenantCapabilitiesReader;
 }
 
 const baseAuth: AuthContext = {

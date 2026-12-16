@@ -1,7 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
+import { assertProductKey, type BillableProductKey } from '@aramo/commerce-contracts';
 
 import { PrismaService } from '../prisma/prisma.service.js';
-import { assertProductKey, type ProductKey } from '../product-registry.js';
 
 import {
   BILLING_PROVIDER_READ_PORT,
@@ -78,7 +78,7 @@ export interface BillingStatusInvoice extends ProviderInvoiceState {
 
 export interface TenantBillingStatus {
   tenant_id: string;
-  product_key: ProductKey;
+  product_key: BillableProductKey;
   availability: BillingStatusAvailability;
   provider: BillingProviderKey | null;
   mode: 'test' | 'live' | null;
@@ -148,7 +148,7 @@ export class BillingStatusReadService {
   }
 
   async tenantBillingStatus(tenant_id: string, product_key: unknown, opts: { invoice_limit?: number; now?: Date } = {}): Promise<TenantBillingStatus> {
-    let product: ProductKey;
+    let product: BillableProductKey;
     try {
       product = assertProductKey(product_key);
     } catch (err) {

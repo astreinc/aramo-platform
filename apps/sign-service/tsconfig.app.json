@@ -9,6 +9,7 @@
     "tsBuildInfoFile": "../../dist/apps/sign-service/.tsbuildinfo",
     "types": ["node"],
     "paths": {
+      "@aramo/commerce-contracts": ["../../dist/libs/commerce-contracts/src/index.d.ts"],
       "@aramo/template-content": ["../../dist/libs/template-content/src/index.d.ts"],
       "@aramo/template-html": ["../../dist/libs/template-html/src/index.d.ts"],
       "@aramo/template-fill": ["../../dist/libs/template-fill/src/index.d.ts"],

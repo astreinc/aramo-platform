@@ -9,7 +9,6 @@ import {
   BillingStatusReadService,
   FINANCE_AMOUNT_WITHHELD,
   paymentFlags,
-  SIGN_PRODUCT_KEY,
   BillingProductsService,
   type MismatchEntry,
   StoreBillingService,
@@ -20,6 +19,7 @@ import {
   RefundablePaymentsService,
   type RefundablePayments,
 } from '@aramo/subscription';
+import { SIGN_PRODUCT_KEY } from '@aramo/commerce-contracts';
 
 import {
   BillingPortalConfigurationQueryDto,

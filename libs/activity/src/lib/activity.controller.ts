@@ -21,7 +21,7 @@ import {
   RequireSiteMatch,
   RolesGuard,
 } from '@aramo/authorization';
-import { EntitlementGuard, RequireCapability } from '@aramo/entitlement';
+import { EntitlementGuard, RequireCapability } from '@aramo/commerce-contracts';
 
 import type { ActivityView } from './dto/activity.view.js';
 // Value import (NOT `import type`) — the global ValidationPipe needs the class

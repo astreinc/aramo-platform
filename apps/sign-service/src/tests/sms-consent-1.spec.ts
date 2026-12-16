@@ -6,7 +6,7 @@ import { JwtAuthGuard, type AuthContextType } from '@aramo/auth';
 import { REQUIRED_SCOPES_KEY } from '@aramo/authorization';
 import { EsignSenderConsumerGuard } from '@aramo/identity-contracts';
 import { SIGNER_VERIFIED_NUMBER_LABEL } from '@aramo/sign-client';
-import { FEATURE_AVAILABILITY } from '@aramo/subscription';
+import { FEATURE_AVAILABILITY } from '@aramo/commerce-contracts';
 import {
   SignUserProfileRepository,
   phoneHash,

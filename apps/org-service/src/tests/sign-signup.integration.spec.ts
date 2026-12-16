@@ -19,13 +19,8 @@ import { AuthorizationModule } from '@aramo/authorization';
 import { EntitlementModule } from '@aramo/entitlement';
 import { IdentityCoreModule, PrismaService as IdentityPrismaService } from '@aramo/identity';
 import { MAILER_PORT } from '@aramo/mailer';
-import {
-  LEGAL_DOCUMENTS,
-  LEGAL_DOCUMENT_REGISTRY,
-  LegalAcceptanceService,
-  SubscriptionPrismaService,
-  type LegalDocumentVersion,
-} from '@aramo/subscription';
+import { LegalAcceptanceService, SubscriptionPrismaService } from '@aramo/subscription';
+import { LEGAL_DOCUMENTS, LEGAL_DOCUMENT_REGISTRY, type LegalDocumentVersion } from '@aramo/commerce-contracts';
 
 import { AddressSuggestService } from '../app/signup/address-suggest.service.js';
 import { SignSignupController } from '../app/signup/sign-signup.controller.js';

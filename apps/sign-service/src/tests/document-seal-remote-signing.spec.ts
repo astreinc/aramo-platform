@@ -2,7 +2,7 @@ import { constants, createHash, privateEncrypt } from 'node:crypto';
 
 import { describe, expect, it } from 'vitest';
 import { PDFDocument } from 'pdf-lib';
-import { FEATURE_AVAILABILITY } from '@aramo/subscription';
+import { FEATURE_AVAILABILITY } from '@aramo/commerce-contracts';
 import { sealPdf } from '@aramo/sign';
 
 import {

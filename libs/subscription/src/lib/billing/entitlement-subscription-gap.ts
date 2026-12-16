@@ -1,4 +1,4 @@
-import { PRODUCT_CAPABILITIES, type ProductKey } from '../product-registry.js';
+import { PRODUCT_CAPABILITIES, type BillableProductKey } from '@aramo/commerce-contracts';
 
 // CCP-R3 item 3 (Architect program acceptance disposition 2026-10-25, row TD-A7-5: deferred
 // governed revocation; "effective access still fails closed once grace or overlay authority ends,
@@ -26,13 +26,13 @@ export interface EntitlementGapInput {
   readonly open_base: ReadonlyArray<{ readonly tenant_id: string; readonly product_key: string }>;
   /** Possible residual authority: ended BASE rows' grace_until and unremoved overlays' extends_until. */
   readonly residual: ReadonlyArray<{ readonly tenant_id: string; readonly product_key: string; readonly kind: ResidualAuthorityKind; readonly until: Date }>;
-  readonly products: readonly ProductKey[];
+  readonly products: readonly BillableProductKey[];
   readonly at: Date;
 }
 
 export interface EntitlementGap {
   readonly tenant_id: string;
-  readonly product_key: ProductKey;
+  readonly product_key: BillableProductKey;
   readonly capabilities: string[];
   /** null → no grace and no live overlay remain: the D3 alert condition. */
   readonly residual_authority: ResidualAuthorityKind | null;

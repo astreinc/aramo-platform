@@ -1,6 +1,7 @@
 import {
   CanActivate,
   ExecutionContext,
+  Inject,
   Injectable,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
@@ -10,7 +11,7 @@ import type { Request } from 'express';
 
 import type { Capability } from './capability.js';
 import { REQUIRED_CAPABILITIES_KEY } from './entitlement.metadata.js';
-import { EntitlementRepository } from './entitlement.repository.js';
+import { TENANT_CAPABILITIES_READER, type TenantCapabilitiesReader } from './tenant-capabilities-reader.js';
 
 // EntitlementGuard — the tenant-capability checkpoint that runs AFTER
 // JwtAuthGuard and BEFORE RolesGuard (PR-A1b Ruling 1).
@@ -30,11 +31,15 @@ import { EntitlementRepository } from './entitlement.repository.js';
 // Routes that don't decorate @RequireCapability pass through (the guard
 // is a no-op when no metadata is set), preserving existing routes that
 // haven't migrated.
+//
+// COMMERCE-OWNER-1 F-1 — the guard reads through TENANT_CAPABILITIES_READER (bound by the host
+// service), not a repository, so the @RequireCapability decorator API and every guarded route stay
+// unchanged while the answer's source moves to commerce-service.
 @Injectable()
 export class EntitlementGuard implements CanActivate {
   constructor(
     private readonly reflector: Reflector,
-    private readonly repository: EntitlementRepository,
+    @Inject(TENANT_CAPABILITIES_READER) private readonly reader: TenantCapabilitiesReader,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -71,7 +76,7 @@ export class EntitlementGuard implements CanActivate {
       );
     }
 
-    const entitled = await this.repository.getCapabilities(
+    const entitled = await this.reader.getCapabilities(
       authContext.tenant_id,
     );
     const missing = requiredCapabilities.filter((c) => !entitled.has(c));

@@ -2,7 +2,7 @@ import 'reflect-metadata';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { AramoError } from '@aramo/common';
 import { REQUIRED_SCOPES_KEY, REQUIRES_SITE_MATCH_KEY } from '@aramo/authorization';
-import { REQUIRED_CAPABILITIES_KEY } from '@aramo/entitlement';
+import { REQUIRED_CAPABILITIES_KEY } from '@aramo/commerce-contracts';
 import type { IdempotencyService } from '@aramo/consent';
 import type { PipelineRepository } from '@aramo/pipeline';
 import type { SubmittalRepository, CreateSubmittalRequestDto } from '@aramo/submittal';

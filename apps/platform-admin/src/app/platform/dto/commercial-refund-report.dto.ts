@@ -1,13 +1,13 @@
 import { Type } from 'class-transformer';
 import { IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min } from 'class-validator';
-import { PRODUCT_KEYS, type ProductKey } from '@aramo/subscription';
+import { BILLABLE_PRODUCT_KEYS, type BillableProductKey } from '@aramo/commerce-contracts';
 
 // CCP-C4-P — GET /platform/commercial/finance/refunds (platform:billing:read): the read-only refund
 // report. The amount is returned only with platform:billing:amount:read (else amount_withheld).
 
 export class RefundReportQueryDto {
   @IsOptional() @IsUUID() tenant_id?: string;
-  @IsOptional() @IsIn([...PRODUCT_KEYS]) product_key?: ProductKey;
+  @IsOptional() @IsIn([...BILLABLE_PRODUCT_KEYS]) product_key?: BillableProductKey;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(200) limit?: number;
   @IsOptional() @IsString() @MaxLength(2000) cursor?: string;
 }

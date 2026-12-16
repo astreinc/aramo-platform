@@ -61,7 +61,7 @@ model Plan {
   activation_note               String?
   display_order                 Int                   @default(100)
   // CCP-A4 (MP-A2 N-6) — the product this plan is sold for. Closed registry, enforced by
-  // CHECK in migration 20261025140000 (v1: 'sign' only; code mirror PRODUCT_KEYS). NO default.
+  // CHECK in migration 20261025140000 (v1: 'sign' only; code mirror BILLABLE_PRODUCT_KEYS in @aramo/commerce-contracts). NO default.
   product_key                   String
   allowances                    PlanAllowance[]
   // Personal Free v1.1 — short-window caps (e.g. 2 envelopes per day).

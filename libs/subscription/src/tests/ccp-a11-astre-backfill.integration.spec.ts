@@ -8,7 +8,8 @@ import { Reflector } from '@nestjs/core';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import { ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
-import { CAPABILITY_VALUES, type Capability, EntitlementGuard, EntitlementModule, EntitlementRepository, REQUIRED_CAPABILITIES_KEY } from '@aramo/entitlement';
+import { EntitlementModule, EntitlementRepository } from '@aramo/entitlement';
+import { CAPABILITY_VALUES, type Capability, EntitlementGuard, REQUIRED_CAPABILITIES_KEY } from '@aramo/commerce-contracts';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 

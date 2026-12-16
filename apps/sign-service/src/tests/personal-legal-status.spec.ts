@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { AramoError } from '@aramo/common';
-import { LEGAL_DOCUMENTS, type LegalAcceptanceService, type LegalDocumentVersion } from '@aramo/subscription';
+import { type LegalAcceptanceService } from '@aramo/subscription';
+import { LEGAL_DOCUMENTS, type LegalDocumentVersion } from '@aramo/commerce-contracts';
 
 import { LEGAL_ACCEPTANCE_REQUIRED_REASON, PersonalLegalStatusService, legalAcceptanceRequired } from '../app/legal/personal-legal-status.service.js';
 

@@ -13,7 +13,7 @@ import {
   type NativeIntegrityResult,
   type RobotCheckPort,
 } from '@aramo/identity-contracts';
-import { LEGAL_DOCUMENTS, type LegalDocumentVersion } from '@aramo/subscription';
+import { LEGAL_DOCUMENTS, type LegalDocumentVersion } from '@aramo/commerce-contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { LegalTextSource } from '../app/signup/legal-text.source.js';

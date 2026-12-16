@@ -12,7 +12,7 @@ import {
 import { RequestId } from '@aramo/common';
 import { AuthContext, JwtAuthGuard, type AuthContextType } from '@aramo/auth';
 import { RequireScopes, RolesGuard } from '@aramo/authorization';
-import { EntitlementGuard, RequireCapability } from '@aramo/entitlement';
+import { EntitlementGuard, RequireCapability } from '@aramo/commerce-contracts';
 
 import { D4aCompanyService } from './d4a.service.js';
 import type { TeamClientOwnershipRow } from './team-client-ownership.repository.js';

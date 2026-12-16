@@ -13,7 +13,7 @@ import {
 import { RequestId } from '@aramo/common';
 import { AuthContext, JwtAuthGuard, type AuthContextType } from '@aramo/auth';
 import { RequireScopes, RequireSiteMatch, RolesGuard } from '@aramo/authorization';
-import { EntitlementGuard, RequireCapability } from '@aramo/entitlement';
+import { EntitlementGuard, RequireCapability } from '@aramo/commerce-contracts';
 
 import { TalentEducationEntryRequestDto } from './dto/talent-education.dto.js';
 import type { TalentEducationChangeView } from './dto/talent-360.view.js';

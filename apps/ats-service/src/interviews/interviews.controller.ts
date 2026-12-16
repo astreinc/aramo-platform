@@ -15,7 +15,7 @@ import {
   RequireSiteMatch,
   RolesGuard,
 } from '@aramo/authorization';
-import { EntitlementGuard, RequireCapability } from '@aramo/entitlement';
+import { EntitlementGuard, RequireCapability } from '@aramo/commerce-contracts';
 import { isInterviewSessionState } from '@aramo/client-selection';
 
 import type { InterviewCalendarView } from './dto/interview-calendar.view.js';

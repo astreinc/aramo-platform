@@ -1,11 +1,11 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { v7 as uuidv7 } from 'uuid';
+import { openBaseSubscription, type BillableProductKey } from '@aramo/commerce-contracts';
 
 import { subscriptionSends } from '../allowance.service.js';
 import { billingPeriodAt } from '../billing-period.js';
 import { planVersionTerms, unitPriceOf } from '../plan-version.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { openBaseSubscription, type ProductKey } from '../product-registry.js';
 
 import { METERED_UNIT_KEYS, type MeteredUnitKey, isMeteredUnitKey, productOfMeteredUnit, usageBillingEnabled } from './metered-units.js';
 import type {
@@ -68,7 +68,7 @@ export interface UsageSummaryUnit {
 }
 
 export interface UsageSummary {
-  readonly product_key: ProductKey;
+  readonly product_key: BillableProductKey;
   readonly period_start: Date;
   readonly period_end: Date;
   readonly plan_version_id: string;
@@ -307,7 +307,7 @@ export class MeteredUsageService implements UsageRecorder {
    * period containing `at`, usage per unit (from the ledger) and every unit sold on the pinned
    * version. Null when the tenant has no open subscription of the product.
    */
-  async periodSummary(tenant_id: string, product_key: ProductKey, at: Date = this.clock()): Promise<UsageSummary | null> {
+  async periodSummary(tenant_id: string, product_key: BillableProductKey, at: Date = this.clock()): Promise<UsageSummary | null> {
     const sub = await this.prisma.tenantSubscription.findFirst({
       where: openBaseSubscription(tenant_id, product_key),
       select: { period_anchor: true, plan_version_id: true },

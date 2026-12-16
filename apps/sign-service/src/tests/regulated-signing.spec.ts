@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DisabledEstampAdapter, DisabledQesSigningAdapter, EstampProviderNotConfiguredError, QesProviderError, QesProviderNotConfiguredError, RegulatedSigningStateError, RegulatedSigningValidationError } from '@aramo/sign';
-import { FEATURE_AVAILABILITY } from '@aramo/subscription';
+import { FEATURE_AVAILABILITY } from '@aramo/commerce-contracts';
 
 import { CscQesSigningAdapter, qesSigningAdapterFromEnv } from '../app/regulated/csc-qes-signing.adapter.js';
 import { estampAdapterFromEnv } from '../app/regulated/estamp-adapter.js';

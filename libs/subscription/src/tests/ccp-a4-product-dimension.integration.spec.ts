@@ -5,6 +5,16 @@ import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testconta
 import { ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import {
+  BILLABLE_PRODUCT_KEYS,
+  ProductContextError,
+  SIGN_PRODUCT_KEY,
+  assertMeteredKeyOf,
+  assertProductKey,
+  isProductKey,
+  productOfMeteredKey,
+  type BillableProductKey,
+} from '@aramo/commerce-contracts';
 
 import { AllowanceService } from '../lib/allowance.service.js';
 import type { BillingProviderPort, ProviderSubscriptionState } from '../lib/billing/billing-provider.port.js';
@@ -12,16 +22,6 @@ import type { PlanEligibilityPort } from '../lib/billing/plan-eligibility.port.j
 import { SubscriptionLifecycleService } from '../lib/billing/subscription-lifecycle.service.js';
 import { CapacityService } from '../lib/capacity.service.js';
 import { PrismaService } from '../lib/prisma/prisma.service.js';
-import {
-  PRODUCT_KEYS,
-  ProductContextError,
-  SIGN_PRODUCT_KEY,
-  assertMeteredKeyOf,
-  assertProductKey,
-  isProductKey,
-  productOfMeteredKey,
-  type ProductKey,
-} from '../lib/product-registry.js';
 
 import { pinPerSeatTestPrices } from './fixtures/ccp-a8.js';
 import { CCP_A4_COMPENSATING, CCP_A4_MIGRATION, ISOLATION_TEST_PRODUCT_KEY, registerIsolationTestProduct } from './fixtures/ccp-a4.js';
@@ -171,7 +171,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-A4 — produc
   // ── Registry (N-6) — BEFORE the test database is widened ────────────────────────────────
   describe('the shipped registry is sign only and rejects the test key', () => {
     it('code registry = DB CHECKs = [sign]', async () => {
-      expect([...PRODUCT_KEYS]).toEqual(['sign']);
+      expect([...BILLABLE_PRODUCT_KEYS]).toEqual(['sign']);
       const r = await pg.query(
         `SELECT conname, pg_get_constraintdef(oid) AS def FROM pg_constraint
           WHERE conname IN ('Plan_product_key_registry_check', 'TenantSubscription_product_key_registry_check') ORDER BY conname`,
@@ -179,7 +179,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-A4 — produc
       expect(r.rows.map((x) => x.conname)).toEqual(['Plan_product_key_registry_check', 'TenantSubscription_product_key_registry_check']);
       for (const row of r.rows) {
         const admitted = [...String(row.def).matchAll(/'([^']+)'::text/g)].map((m) => m[1]).sort();
-        expect(admitted).toEqual([...PRODUCT_KEYS].sort());
+        expect(admitted).toEqual([...BILLABLE_PRODUCT_KEYS].sort());
       }
     });
 
@@ -199,9 +199,9 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-A4 — produc
     it('the code registry rejects the test key; services refuse it (fail closed)', async () => {
       expect(isProductKey(ISO)).toBe(false);
       expect(() => assertProductKey(ISO)).toThrow(ProductContextError);
-      await expect(allowance.getStatus(tenant(), ISO as ProductKey, KEY, AT)).rejects.toThrow(ProductContextError);
-      await expect(capacity.status(tenant(), ISO as ProductKey, STORAGE)).rejects.toThrow(ProductContextError);
-      await expect(lifecycle.reconcile(ISO as ProductKey, AT)).rejects.toThrow(ProductContextError);
+      await expect(allowance.getStatus(tenant(), ISO as BillableProductKey, KEY, AT)).rejects.toThrow(ProductContextError);
+      await expect(capacity.status(tenant(), ISO as BillableProductKey, STORAGE)).rejects.toThrow(ProductContextError);
+      await expect(lifecycle.reconcile(ISO as BillableProductKey, AT)).rejects.toThrow(ProductContextError);
     });
 
     it('metered keys map to exactly one product through the declared mapping', () => {
@@ -359,7 +359,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-A4 — produc
           : ['CommercialChangeRequest_product_key_registry_check'];
         expect(names).toEqual(expected);
         const reg = ccr.rows.find((x) => x.conname === 'CommercialChangeRequest_product_key_registry_check')!;
-        expect([...String(reg.def).matchAll(/'([^']+)'::text/g)].map((m) => m[1])).toEqual([...PRODUCT_KEYS]);
+        expect([...String(reg.def).matchAll(/'([^']+)'::text/g)].map((m) => m[1])).toEqual([...BILLABLE_PRODUCT_KEYS]);
 
         await db.query(readFileSync(CCP_A4_COMPENSATING, 'utf8'));
         const cols = await db.query(`SELECT count(*)::int AS n FROM information_schema.columns WHERE table_schema = 'subscription' AND column_name IN ('product_key', 'composition_role') AND table_name IN ('Plan', 'TenantSubscription')`);

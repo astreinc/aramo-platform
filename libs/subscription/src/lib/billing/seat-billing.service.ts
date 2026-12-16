@@ -1,9 +1,9 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { v7 as uuidv7 } from 'uuid';
+import { type BillableProductKey, openBaseSubscription } from '@aramo/commerce-contracts';
 
 import { type PlanPriceUnit, planVersionTerms, priceUnitOf } from '../plan-version.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { type ProductKey, openBaseSubscription } from '../product-registry.js';
 
 import { BILLING_PROVIDER_SEAT_PORT, type BillingProviderSeatPort, BillingProviderUnavailableError, isWebBillingProvider } from './billing-provider.port.js';
 import { BILLING_GATEWAY_REGISTRY, type BillingGatewayRegistry } from './gateway-registry.js';
@@ -100,7 +100,7 @@ export class SeatBillingService {
   }
 
   /** The tenant's seat state (null: no open subscription of the product). */
-  async seatState(tenant_id: string, product_key: ProductKey, at: Date = new Date()): Promise<SeatState | null> {
+  async seatState(tenant_id: string, product_key: BillableProductKey, at: Date = new Date()): Promise<SeatState | null> {
     const row = await this.prisma.tenantSubscription.findFirst({ where: openBaseSubscription(tenant_id, product_key), include: { plan_version: true } });
     if (row === null) return null;
     const price_unit = priceUnitOf(planVersionTerms(row.plan_version));
@@ -111,12 +111,12 @@ export class SeatBillingService {
   }
 
   /** The seat limit (S-3): the purchased seats, or null when the tenant has no limit. */
-  async seatLimit(tenant_id: string, product_key: ProductKey, at: Date = new Date()): Promise<number | null> {
+  async seatLimit(tenant_id: string, product_key: BillableProductKey, at: Date = new Date()): Promise<number | null> {
     return (await this.seatState(tenant_id, product_key, at))?.purchased ?? null;
   }
 
   /** O-2 / O-3 — change the purchased seats (the caller is the owner or an admin, and `used` is the S-4 count). */
-  async changeSeats(input: { tenant_id: string; product_key: ProductKey; seats: number; used: number; at?: Date }): Promise<SeatChangeResult> {
+  async changeSeats(input: { tenant_id: string; product_key: BillableProductKey; seats: number; used: number; at?: Date }): Promise<SeatChangeResult> {
     const at = input.at ?? new Date();
     if (!validSeatCount(input.seats)) throw new SeatChangeRefusedError('seats_not_applicable', { max: MAX_SEATS });
     const row = await this.prisma.tenantSubscription.findFirst({ where: openBaseSubscription(input.tenant_id, input.product_key), include: { plan_version: true } });

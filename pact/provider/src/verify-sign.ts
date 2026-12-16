@@ -29,7 +29,7 @@ import { EFFECTIVE_AUTHORIZATION_RESOLVER } from '@aramo/auth';
 import { FakePrivacyStore, InMemoryOrgService, fakeOrgPrivacyRequests } from '@aramo/common';
 import { ORG_IDENTITY_COMMANDS, ORG_IDENTITY_DIRECTORY, ORG_PRIVACY_REQUESTS, ORG_SIGN_RETENTION_DIRECTORY, ORG_TENANT_CAPABILITIES, ORG_VERIFIED_EMAIL_DIRECTORY } from '@aramo/org-connections';
 import { ORG_BRANDING_READER, ORG_USER_DISPLAY_NAME_READER, type OrgUserDisplayNameReader } from '@aramo/template-fill';
-import { effectiveLegalDocument } from '@aramo/subscription';
+import { effectiveLegalDocument } from '@aramo/commerce-contracts';
 
 // DOC-3 — Pact provider verifier for apps/sign-service.
 //

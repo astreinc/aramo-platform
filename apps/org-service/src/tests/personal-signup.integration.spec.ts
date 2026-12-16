@@ -34,14 +34,13 @@ import {
   type SmsVerificationPort,
 } from '@aramo/identity-contracts';
 import { MAILER_PORT } from '@aramo/mailer';
+import { LegalAcceptanceService, SubscriptionPrismaService } from '@aramo/subscription';
 import {
   LEGAL_DOCUMENTS,
   LEGAL_DOCUMENT_REGISTRY,
-  LegalAcceptanceService,
   PERSONAL_LEGAL_PREDECESSORS,
-  SubscriptionPrismaService,
   type LegalDocumentVersion,
-} from '@aramo/subscription';
+} from '@aramo/commerce-contracts';
 
 import { PersonalLapseSweeper } from '../app/signup/personal-lapse-sweeper.service.js';
 import { PersonalSignupAttemptPurgeSweeper } from '../app/signup/personal-signup-attempt-purge-sweeper.service.js';

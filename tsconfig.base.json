@@ -72,6 +72,7 @@
       "@aramo/intelligence-core": ["./libs/intelligence-core/src/index.ts"],
       "@aramo/intelligence-integration": ["./libs/intelligence-integration/src/index.ts"],
       "@aramo/conversation-transcript": ["./libs/conversation-transcript/src/index.ts"],
+      "@aramo/commerce-contracts": ["./libs/commerce-contracts/src/index.ts"],
       "@aramo/contact": ["./libs/contact/src/index.ts"],
       "@aramo/entitlement": ["./libs/entitlement/src/index.ts"],
       "@aramo/events": ["./libs/events/src/index.ts"],

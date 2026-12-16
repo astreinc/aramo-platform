@@ -6,7 +6,7 @@ import {
   ESIGN_SCOPE,
   SIGN_CUSTOM_ROLE_COMPOSABLE_SCOPES,
 } from '@aramo/identity-contracts';
-import { FEATURE_AVAILABILITY } from '@aramo/subscription';
+import { FEATURE_AVAILABILITY } from '@aramo/commerce-contracts';
 import { describe, expect, it, vi } from 'vitest';
 
 import { SignCustomRolesController } from '../app/custom-roles/sign-custom-roles.controller.js';

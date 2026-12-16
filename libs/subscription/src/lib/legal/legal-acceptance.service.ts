@@ -1,9 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { v7 as uuidv7 } from 'uuid';
+import type { LegalDocumentVersion } from '@aramo/commerce-contracts';
 
 import { PrismaService } from '../prisma/prisma.service.js';
 
-import type { LegalDocumentVersion } from './legal-documents.js';
 
 // Commercial Plans Amendment A1 §3 — acceptance evidence for signup (checkout
 // writes its own inside the checkout transaction). Records the exact document

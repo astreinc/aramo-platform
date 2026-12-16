@@ -10,7 +10,7 @@ import { Client } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { JwtAuthGuard } from '@aramo/auth';
 import { ARAMO_POSTGRES_TEST_IMAGE, AramoExceptionFilter } from '@aramo/common';
-import { EntitlementGuard } from '@aramo/entitlement';
+import { EntitlementGuard } from '@aramo/commerce-contracts';
 import { identifierDigestOf } from '@aramo/intelligence-contracts';
 import { IntelligenceClient, loadIntelligenceConfig, type IntelligenceFetch } from '@aramo/intelligence-integration';
 

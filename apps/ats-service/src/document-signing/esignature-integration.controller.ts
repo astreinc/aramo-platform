@@ -3,7 +3,7 @@ import type { Response } from 'express';
 import { AuthContext, JwtAuthGuard, type AuthContextType } from '@aramo/auth';
 import { RequestId } from '@aramo/common';
 import { RequireScopes, RolesGuard } from '@aramo/authorization';
-import { EntitlementGuard, RequireCapability } from '@aramo/entitlement';
+import { EntitlementGuard, RequireCapability } from '@aramo/commerce-contracts';
 import type { SignatureProviderKey } from '@aramo/signature-routing';
 
 import { ESignatureIntegrationService, type ESignatureOverview } from './esignature-integration.service.js';

@@ -1,13 +1,19 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { grantCapabilitiesInTx, revokeCapabilitiesInTx } from '@aramo/entitlement';
 import { v7 as uuidv7 } from 'uuid';
+import {
+  BASE_COMPOSITION,
+  PRODUCT_CAPABILITIES,
+  assertProductKey,
+  openBaseSubscription,
+  type BillableProductKey,
+} from '@aramo/commerce-contracts';
 
 import { addMonthsClamped, billingPeriodAt } from '../billing-period.js';
 import { isGovernedSubscription, takeBillingLock } from '../billing/governed-subscription.js';
 import { PIN_REASON_CHANGE_REQUEST, type PlanVersionContent, planVersionTerms } from '../plan-version.js';
 import { FreePersonalPlanKey, openFreePersonalInTx, personalSignupMode } from '../free-personal-subscription.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { BASE_COMPOSITION, PRODUCT_CAPABILITIES, assertProductKey, openBaseSubscription, type ProductKey } from '../product-registry.js';
 
 import { CommercialAuditRepository } from './commercial-audit.repository.js';
 import { type ApplyServiceAction, isApplyServiceAction, isSubscriptionArrangement, validatePayload } from './commercial-change-request.js';
@@ -445,7 +451,7 @@ export class CommercialApplyService {
     req: CommercialChangeRequestRow,
     attempt: number,
     tenant_id: string,
-    product_key: ProductKey,
+    product_key: BillableProductKey,
     now: Date,
     ctx: CommercialCallContext,
     exception: BoundedExceptionEvidence | null,
@@ -567,7 +573,7 @@ export class CommercialApplyService {
     action: ApplyServiceAction,
     p: Record<string, unknown>,
     tenant_id: string,
-    product_key: ProductKey,
+    product_key: BillableProductKey,
     now: Date,
     actor: CommercialActor,
   ): Promise<DomainEffect> {
@@ -840,7 +846,7 @@ export class CommercialApplyService {
    * PAYMENT_OBLIGATION_MISMATCH (APPLY_FAILED, retryable before the deadline). Null for every other apply
    * (a POSTPAID contract has no payment precondition).
    */
-  private async prepaidInitialReceipt(tx: Tx, req: CommercialChangeRequestRow, p: Record<string, unknown>, tenant_id: string, product_key: ProductKey): Promise<PaymentReceiptRow | null> {
+  private async prepaidInitialReceipt(tx: Tx, req: CommercialChangeRequestRow, p: Record<string, unknown>, tenant_id: string, product_key: BillableProductKey): Promise<PaymentReceiptRow | null> {
     if (req.action_type !== 'SUBSCRIPTION_OPEN' || p['contract'] === undefined) return null;
     const block = p['contract'] as ContractRecordBlock;
     if (initialObligationOf(block.payment_terms) === null) return null;
@@ -863,7 +869,7 @@ export class CommercialApplyService {
     req: CommercialChangeRequestRow,
     p: Record<string, unknown>,
     tenant_id: string,
-    product_key: ProductKey,
+    product_key: BillableProductKey,
     now: Date,
     actor: CommercialActor,
   ): Promise<DomainEffect> {
@@ -952,7 +958,7 @@ export class CommercialApplyService {
   private async assertUsageFits(
     tx: Tx,
     tenant_id: string,
-    product_key: ProductKey,
+    product_key: BillableProductKey,
     from_version_id: string,
     to: { id: string; content: unknown; content_checksum: string },
     anchor: Date,
@@ -1015,7 +1021,7 @@ export class CommercialApplyService {
    * reservations → RESERVATION_CONFLICT (they would stop counting: double consumption); stranded
    * consumption → USAGE_CROSS_PERIOD (allowance would be manufactured).
    */
-  private async assertNoStrandedUsage(tx: Tx, tenant_id: string, product_key: ProductKey, anchor: Date, now: Date): Promise<void> {
+  private async assertNoStrandedUsage(tx: Tx, tenant_id: string, product_key: BillableProductKey, anchor: Date, now: Date): Promise<void> {
     const period = billingPeriodAt(anchor, now);
     const where = { tenant_id, allowance_key: { startsWith: `${product_key}.` }, reserved_at: { gte: period.start }, NOT: { period_start: period.start } };
     const reserved = await tx.allowanceUsage.count({ where: { ...where, state: 'RESERVED' } });
@@ -1025,7 +1031,7 @@ export class CommercialApplyService {
   }
 
   /** P-8 / D-5 — the Free reopen after an arranged END, as its audit event (reopened, or not and why). */
-  private async reopenFreeAfterArrangedEnd(tx: Tx, tenant_id: string, product_key: ProductKey, ended_id: string, now: Date): Promise<DomainEffect['events'][number]> {
+  private async reopenFreeAfterArrangedEnd(tx: Tx, tenant_id: string, product_key: BillableProductKey, ended_id: string, now: Date): Promise<DomainEffect['events'][number]> {
     // D-7(b) — the tenant's kind and status are org-service's (COMMERCIAL_ORG_DIRECTORY).
     const tenant = (await this.operators.orgDirectory().tenants([tenant_id])).get(tenant_id);
     const r = await openFreePersonalInTx(tx, { tenant_id, product_key, tenant_kind: tenant?.kind ?? null, tenant_status: tenant?.status ?? null, mode: personalSignupMode(), at: now });
@@ -1052,7 +1058,7 @@ export class CommercialApplyService {
   }
 
   /** The named open governed BASE row of this tenant × product (CHANGE / END). */
-  private async governedTarget(tx: Tx, tenant_id: string, product_key: ProductKey, subscription_id: string) {
+  private async governedTarget(tx: Tx, tenant_id: string, product_key: BillableProductKey, subscription_id: string) {
     const row = await tx.tenantSubscription.findUnique({ where: { id: subscription_id } });
     if (row === null || row.tenant_id !== tenant_id || row.product_key !== product_key) throw new ApplyFailure('TARGET_NOT_FOUND', { subscription_id });
     this.assertNotStripeOwned(row);
@@ -1062,7 +1068,7 @@ export class CommercialApplyService {
   }
 
   /** G3 — the plan of this product and the PUBLISHED version the payload pins. */
-  private async pinnedVersion(tx: Tx, tenant_id: string, product_key: ProductKey, p: Record<string, unknown>) {
+  private async pinnedVersion(tx: Tx, tenant_id: string, product_key: BillableProductKey, p: Record<string, unknown>) {
     const plan = await tx.plan.findUnique({ where: { key: p['plan_key'] as string } });
     if (plan === null || plan.product_key !== product_key) throw new ApplyFailure('PLAN_NOT_FOUND', { plan_key: p['plan_key'], product_key });
     const version = await tx.planVersion.findUnique({ where: { id: p['plan_version_id'] as string } });

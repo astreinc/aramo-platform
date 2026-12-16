@@ -6,7 +6,7 @@ import {
   approvedLegalDocument,
   type LegalDocumentKey,
   type LegalDocumentVersion,
-} from './legal-documents.js';
+} from '@aramo/commerce-contracts';
 
 // Privacy Notice 1.1 remediation E-6 (Aramo-Privacy-Notice-1_1-Remediation-Directive-v1_0-LOCKED,
 // decision 7, section 3) — the account-holder notice of an upcoming legal-document change.

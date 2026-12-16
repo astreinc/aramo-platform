@@ -4,6 +4,7 @@ import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testconta
 import { ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { LegalDocumentVersion } from '@aramo/commerce-contracts';
 
 import { BillingCommandError } from '../lib/billing/billing-command.service.js';
 import { CommercialApplyFailedError } from '../lib/commercial/commercial-apply-records.js';
@@ -16,7 +17,6 @@ import { CommercialRefundReportService } from '../lib/commercial/commercial-refu
 import { RefundRemainderRefusedError, refundBindingOf } from '../lib/commercial/refund-remainder.gate.js';
 import { PrismaService } from '../lib/prisma/prisma.service.js';
 import { COMMITMENT_TERM_DETAIL, SelfServiceBillingService, SelfServiceRefusedError } from '../lib/billing/self-service-billing.service.js';
-import { type LegalDocumentVersion } from '../lib/legal/legal-documents.js';
 
 import { seededPolicyV1 } from './fixtures/commercial-policy-seed.js';
 import { CCP_BUNDLES, activatePolicyV2, addOperator, applyCcpA6Schema, grantRole, revokeRole } from './support/ccp-a3-database.js';

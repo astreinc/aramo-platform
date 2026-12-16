@@ -20,7 +20,7 @@ import {
   RequireSiteMatch,
   RolesGuard,
 } from '@aramo/authorization';
-import { EntitlementGuard, RequireCapability } from '@aramo/entitlement';
+import { EntitlementGuard, RequireCapability } from '@aramo/commerce-contracts';
 
 import type { ContactView } from './dto/contact.view.js';
 // CONTACTS-1 V-1 — VALUE imports: the ValidationPipe reads the body classes'

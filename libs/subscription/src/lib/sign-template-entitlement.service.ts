@@ -1,8 +1,8 @@
 import { Injectable } from '@nestjs/common';
+import { SIGN_PRODUCT_KEY, openBaseSubscription } from '@aramo/commerce-contracts';
 
 import { subscriptionSends } from './allowance.service.js';
 import { PrismaService } from './prisma/prisma.service.js';
-import { SIGN_PRODUCT_KEY, openBaseSubscription } from './product-registry.js';
 
 // Aramo Sign Feature-Parity 1.1 — the PLAN side of templates in Aramo Sign
 // (Aramo-Sign-Feature-Parity-Program-Directive-v1_0-LOCKED §1.1, §5 D-1; parent Catalog v2

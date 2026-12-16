@@ -18,7 +18,8 @@ import {
 } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
 import { filterScopesForConsumer } from '@aramo/identity-contracts';
-import { ProductContextError, UsageRollupService, type UsageReconciliation } from '@aramo/subscription';
+import { UsageRollupService, type UsageReconciliation } from '@aramo/subscription';
+import { ProductContextError } from '@aramo/commerce-contracts';
 
 import { PlatformCommercialUsageController } from '../app/platform/platform-commercial-usage.controller.js';
 

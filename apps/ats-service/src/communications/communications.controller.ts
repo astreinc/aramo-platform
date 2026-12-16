@@ -5,7 +5,7 @@ import { AramoError, hashCanonicalizedBody, RequestId } from '@aramo/common';
 import { RequireScopes, RolesGuard } from '@aramo/authorization';
 import type { ZoomCredentialBundle } from '@aramo/communications';
 import { IdempotencyService } from '@aramo/consent';
-import { EntitlementGuard, RequireCapability } from '@aramo/entitlement';
+import { EntitlementGuard, RequireCapability } from '@aramo/commerce-contracts';
 
 import { CommunicationsApiService } from './communications-api.service.js';
 import { CommunicationCallService } from './communication-call.service.js';

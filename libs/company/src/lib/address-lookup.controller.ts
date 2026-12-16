@@ -10,7 +10,7 @@ import {
 import { AramoError, RequestId } from '@aramo/common';
 import { JwtAuthGuard } from '@aramo/auth';
 import { RequireScopes, RequireSiteMatch, RolesGuard } from '@aramo/authorization';
-import { EntitlementGuard, RequireCapability } from '@aramo/entitlement';
+import { EntitlementGuard, RequireCapability } from '@aramo/commerce-contracts';
 
 import { AddressLookupService } from './address-lookup.service.js';
 import type { AddressSuggestionDto } from './dto/address-suggestion.dto.js';

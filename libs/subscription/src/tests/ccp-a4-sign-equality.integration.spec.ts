@@ -5,13 +5,13 @@ import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testconta
 import { ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { SIGN_PRODUCT_KEY } from '@aramo/commerce-contracts';
 
 import { AllowanceService } from '../lib/allowance.service.js';
 import type { BillingProviderPort } from '../lib/billing/billing-provider.port.js';
 import { SubscriptionLifecycleService } from '../lib/billing/subscription-lifecycle.service.js';
 import { CapacityService } from '../lib/capacity.service.js';
 import { PrismaService } from '../lib/prisma/prisma.service.js';
-import { SIGN_PRODUCT_KEY } from '../lib/product-registry.js';
 
 import { CCP_A5_MIGRATION } from './fixtures/ccp-a5.js';
 import { SIGN_BUSINESS_PER_SEAT_CATALOG_MIGRATION, SIGN_CATALOG_V2_MIGRATION, applyRemainingSubscriptionMigrations } from './fixtures/ccp-a8.js';

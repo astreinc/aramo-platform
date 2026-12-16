@@ -8,7 +8,7 @@ import {
 import { AramoError } from '@aramo/common';
 import { JwtAuthGuard, type AuthContextType } from '@aramo/auth';
 import { RequireScopes, RolesGuard } from '@aramo/authorization';
-import { EntitlementGuard, RequireCapability } from '@aramo/entitlement';
+import { EntitlementGuard, RequireCapability } from '@aramo/commerce-contracts';
 import type { Request } from 'express';
 
 import { ESIGN_SENDER_SCOPE_KEY } from '../dto/role.dto.js';

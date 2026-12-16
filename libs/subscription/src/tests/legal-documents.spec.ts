@@ -3,7 +3,6 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
-
 import {
   LEGAL_DOCUMENTS,
   LEGAL_DOCUMENT_TITLES,
@@ -17,7 +16,8 @@ import {
   legalRef,
   legalVersionStatus,
   type LegalDocumentVersion,
-} from '../lib/legal/legal-documents.js';
+} from '@aramo/commerce-contracts';
+
 import { checkoutTermsDocument } from '../lib/billing/subscription-lifecycle.service.js';
 
 // Commercial Plans Amendment A1 §3 — legal texts are versioned and pinned: a text

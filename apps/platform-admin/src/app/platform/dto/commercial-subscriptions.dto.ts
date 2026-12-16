@@ -1,5 +1,5 @@
 import { IsIn, IsOptional } from 'class-validator';
-import { PRODUCT_KEYS } from '@aramo/subscription';
+import { BILLABLE_PRODUCT_KEYS } from '@aramo/commerce-contracts';
 
 import type { TaxAvailabilityDto } from './commercial-billing-status.dto.js';
 
@@ -10,7 +10,7 @@ import type { TaxAvailabilityDto } from './commercial-billing-status.dto.js';
 
 export class CommercialSubscriptionsQueryDto {
   // The CCP-A4 product registry (v1: sign only).
-  @IsOptional() @IsIn([...PRODUCT_KEYS]) product_key?: (typeof PRODUCT_KEYS)[number];
+  @IsOptional() @IsIn([...BILLABLE_PRODUCT_KEYS]) product_key?: (typeof BILLABLE_PRODUCT_KEYS)[number];
 }
 
 export interface CommercialSubscriptionSummaryDto {

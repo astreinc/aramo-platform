@@ -5,7 +5,8 @@ import type { ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { JwtAuthGuard } from '@aramo/auth';
 import { REQUIRED_SCOPES_KEY, RolesGuard } from '@aramo/authorization';
-import { EntitlementGuard, REQUIRED_CAPABILITIES_KEY, type EntitlementRepository } from '@aramo/entitlement';
+import { type EntitlementRepository } from '@aramo/entitlement';
+import { EntitlementGuard, REQUIRED_CAPABILITIES_KEY } from '@aramo/commerce-contracts';
 
 import { RtrController } from '../rtr/rtr.controller.js';
 

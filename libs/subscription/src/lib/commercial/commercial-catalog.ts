@@ -1,3 +1,5 @@
+import { FEATURE_AVAILABILITY, ProductContextError, productOfMeteredKey } from '@aramo/commerce-contracts';
+
 import {
   ANNUAL_COMMIT_MONTHS,
   billingTermsRefusal,
@@ -20,8 +22,6 @@ import {
   withUnitPrices,
 } from '../plan-version.js';
 import { isMeteredUnitKey } from '../usage/metered-units.js';
-import { FEATURE_AVAILABILITY } from '../feature-availability.js';
-import { ProductContextError, productOfMeteredKey } from '../product-registry.js';
 
 // CCP-B2 (Aramo-CCP-Program-Build-Directive-v1_0-LOCKED §5.3 row B2; MP-A2 N-15, N-16) — the
 // pure catalog model behind the platform console's Catalog screen.

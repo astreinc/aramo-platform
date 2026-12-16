@@ -1,9 +1,9 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import { assertProductKey, BASE_COMPOSITION, type BillableProductKey } from '@aramo/commerce-contracts';
 
 import { billingTermOf, hasExplicitTerms, type PlanVersionContent, planVersionTerms } from '../plan-version.js';
 import { currentPublishedVersion } from '../plan-version.repository.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { assertProductKey, BASE_COMPOSITION, type ProductKey } from '../product-registry.js';
 
 import { BILLING_PROVIDER_SEAT_PORT, type BillingProviderSeatPort } from './billing-provider.port.js';
 import { findWebPin } from './provider-price.js';
@@ -80,7 +80,7 @@ export class BillingTermRolloverService {
     @Optional() private readonly lifecycle?: SubscriptionLifecycleService,
   ) {}
 
-  async run(product_key: ProductKey, at: Date = new Date(), limit = 200): Promise<TermRolloverCounts> {
+  async run(product_key: BillableProductKey, at: Date = new Date(), limit = 200): Promise<TermRolloverCounts> {
     const counts: TermRolloverCounts = { due: 0, moved: 0, skipped: 0, failed: 0 };
     const port = this.port;
     if (port === undefined || port.updateSubscriptionPrice === undefined || !port.isConfigured()) return counts;

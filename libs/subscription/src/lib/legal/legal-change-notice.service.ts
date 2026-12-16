@@ -1,3 +1,5 @@
+import { LEGAL_DOCUMENTS, type LegalDocumentVersion } from '@aramo/commerce-contracts';
+
 import {
   LEGAL_CHANGE_NOTICE_TEMPLATE,
   LegalChangeNoticeRefusedError,
@@ -9,7 +11,6 @@ import {
   type LegalChangeNoticeTemplate,
 } from './legal-change-notice.template.js';
 import type { LegalChangeNoticeRepository, LegalNoticeRunCounts } from './legal-change-notice.repository.js';
-import { LEGAL_DOCUMENTS, type LegalDocumentVersion } from './legal-documents.js';
 
 // Privacy Notice 1.1 remediation E-6 — the operator-triggered account-holder notice run.
 // Nothing calls this on a schedule or at boot: only the operator command

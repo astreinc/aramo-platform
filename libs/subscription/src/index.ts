@@ -18,18 +18,6 @@ export {
 } from './lib/commercial/commercial-org-directory.port.js';
 // CCP-A4 (MP-A2 N-6, N-10, N-11) — the closed product registry and the explicit product context.
 export {
-  BASE_COMPOSITION,
-  PRODUCT_KEYS,
-  ProductContextError,
-  PRODUCT_CAPABILITIES,
-  SIGN_PRODUCT_KEY,
-  assertProductKey,
-  isProductKey,
-  productOfMeteredKey,
-  type CompositionRole,
-  type ProductKey,
-} from './lib/product-registry.js';
-export {
   AllowanceService,
   thresholdOf,
   type AllowanceReadResult,
@@ -314,27 +302,6 @@ export const ESIGN_ENVELOPE_SENT_EVENT = 'sign.envelope.sent';
 // Commercial Plans Amendment A1 — capacity (storage), eligibility, legal registry.
 export { CapacityService, type CapacityStatus, type CapacityRefusal, type CapacityReserveResult } from './lib/capacity.service.js';
 export { PLAN_ELIGIBILITY_PORT, type PlanEligibilityPort, type PlanEligibilityRule } from './lib/billing/plan-eligibility.port.js';
-export {
-  LEGAL_CLOCK,
-  LEGAL_DOCUMENTS,
-  LEGAL_DOCUMENT_REGISTRY,
-  LEGAL_DOCUMENT_TITLES,
-  BUSINESS_LEGAL_DOCUMENT_KEYS,
-  PERSONAL_LEGAL_DOCUMENT_KEYS,
-  PERSONAL_LEGAL_PREDECESSORS,
-  approvedLegalDocument,
-  effectiveLegalDocument,
-  effectivePersonalLegalDocument,
-  legalEffectiveFrom,
-  legalRef,
-  legalVersionStatus,
-  systemLegalClock,
-  type LegalClock,
-  type LegalDocumentKey,
-  type LegalDocumentVersion,
-  type LegalVersionState,
-  type LegalVersionStatus,
-} from './lib/legal/legal-documents.js';
 export { LegalAcceptanceService, inAppContextRef } from './lib/legal/legal-acceptance.service.js';
 // Privacy Notice 1.1 remediation E-6 — account-holder change notice and delivery evidence.
 export {
@@ -384,18 +351,7 @@ export {
   type UpcomingLegalChangeSource,
   type UpcomingLegalNotice,
 } from './lib/legal/upcoming-legal-changes.js';
-export { FEATURE_AVAILABILITY, FEATURE_PREVIEW, isFeatureAvailable, type FeatureAvailability } from './lib/feature-availability.js';
 // COMING-SOON-1 (LOCKED d81df592) — the one "coming soon" list and the one set of feature names.
-export {
-  SIGN_ROADMAP,
-  SIGN_FEATURE_LABELS,
-  advertisingHeld,
-  featureLabel,
-  signComingSoon,
-  type ComingSoonItem,
-  type RoadmapTenantKind,
-  type SignRoadmapEntry,
-} from './lib/sign-roadmap.js';
 // Sign Signup Amendment A1 (Organization Details, US only) §2.6 — the organization billing profile port.
 export {
   ORGANIZATION_BILLING_PROFILE_PORT,

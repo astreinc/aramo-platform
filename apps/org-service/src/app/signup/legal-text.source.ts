@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { isAbsolute, relative, resolve } from 'node:path';
 
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
-import type { LegalDocumentVersion } from '@aramo/subscription';
+import type { LegalDocumentVersion } from '@aramo/commerce-contracts';
 
 // Aramo-Sign-Mobile-Amendment-M-A11 (LOCKED) §2.2 — the exact bytes of an approved
 // legal document, for the native terms screen. The texts are the repo files the

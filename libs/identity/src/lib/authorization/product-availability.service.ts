@@ -36,8 +36,10 @@ import { TenantEntitlementReader } from '../tenant-entitlement-reader.service.js
 // holds the `intelligence` capability (default OFF); its insights surface inside
 // the ATS, so it is authorized / opened exactly like the ATS (entry /ats/). App
 // Home shows its tile ONLY when subscribed (never as an "other product").
-export const PRODUCT_KEYS = ['ats', 'sign', 'org', 'intelligence'] as const;
-export type ProductKey = (typeof PRODUCT_KEYS)[number];
+// COMMERCE-OWNER-1 F-6 (PO 2026-12-16): renamed from PRODUCT_KEYS. This is the App Home TILE list, not the
+// billing registry (BILLABLE_PRODUCT_KEYS in @aramo/commerce-contracts).
+export const APP_HOME_PRODUCT_KEYS = ['ats', 'sign', 'org', 'intelligence'] as const;
+export type AppHomeProductKey = (typeof APP_HOME_PRODUCT_KEYS)[number];
 
 export type ProductUnavailableReason = 'not_subscribed' | 'not_authorized' | 'not_activated';
 
@@ -53,7 +55,7 @@ export type OrgAccess = 'admin' | 'templates' | 'none';
 export const ORG_TEMPLATES_ENTRY_PATH = '/org/document-templates';
 
 export interface ProductAvailability {
-  readonly key: ProductKey;
+  readonly key: AppHomeProductKey;
   readonly subscribed: boolean;
   readonly authorized: boolean;
   readonly available: boolean;
@@ -194,7 +196,7 @@ async function heldScopes(roles: RoleService, args: { user_id: string; tenant_id
 }
 
 function product(
-  key: ProductKey,
+  key: AppHomeProductKey,
   subscribed: boolean,
   authorized: boolean,
   activated: boolean,

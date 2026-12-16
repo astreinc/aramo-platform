@@ -141,7 +141,7 @@ export {
   useMyProducts,
   type ProductAvailability,
   type ProductAvailabilityView,
-  type ProductKey,
+  type AppHomeProductKey,
   type ProductUnavailableReason,
   type ProductsState,
   type OrgAccess,

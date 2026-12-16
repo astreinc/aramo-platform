@@ -1,8 +1,8 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
+import { PRODUCT_CAPABILITIES, assertProductKey, isProductKey, type BillableProductKey } from '@aramo/commerce-contracts';
 
 import { type UnlinkedReceipt, unlinkedReceipts } from '../commercial/commercial-payment-record.js';
 import { planVersionTerms, type PlanVersionContent } from '../plan-version.js';
-import { PRODUCT_CAPABILITIES, assertProductKey, isProductKey, type ProductKey } from '../product-registry.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { COMMERCIAL_ORG_DIRECTORY, commercialTenantNames, type CommercialOrgDirectory } from '../commercial/commercial-org-directory.port.js';
 
@@ -235,7 +235,7 @@ export interface ReconciliationReport {
 
 export interface FinanceFilter {
   readonly tenant_id?: string;
-  readonly product_key?: ProductKey;
+  readonly product_key?: BillableProductKey;
 }
 
 const DAY_MS = 86_400_000;
@@ -586,7 +586,7 @@ export class BillingFinanceReportService {
     // Product capabilities held with no open subscription of that product ('core' is shared, never
     // product-specific). CCP-R3: the shared rule (entitlementGaps), so this list and the D3
     // ENTITLEMENT_WITHOUT_ACTIVE_SUBSCRIPTION alert agree; each gap names its residual authority.
-    const products = opts.product_key === undefined ? (Object.keys(PRODUCT_CAPABILITIES) as ProductKey[]) : [opts.product_key];
+    const products = opts.product_key === undefined ? (Object.keys(PRODUCT_CAPABILITIES) as BillableProductKey[]) : [opts.product_key];
     const entitled_without_subscription: EntitledWithoutSubscription[] = entitlementGaps({
       entitlements: data.entitlements,
       open_base: subscriptions,

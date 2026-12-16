@@ -36,15 +36,14 @@ import {
   type SignupSmsSender,
 } from '@aramo/identity-contracts';
 import { MAILER_PORT, type MailerPort } from '@aramo/mailer';
+import { BillingRegionService, LegalAcceptanceService } from '@aramo/subscription';
 import {
-  BillingRegionService,
   LEGAL_DOCUMENTS,
   LEGAL_DOCUMENT_REGISTRY,
-  LegalAcceptanceService,
   approvedLegalDocument,
   legalRef,
   type LegalDocumentVersion,
-} from '@aramo/subscription';
+} from '@aramo/commerce-contracts';
 
 
 // Aramo Sign launch — self-service BUSINESS signup (Journey B; Final

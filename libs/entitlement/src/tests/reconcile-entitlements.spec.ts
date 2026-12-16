@@ -1,7 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
+import { type Capability, DEFAULT_TENANT_CAPABILITIES } from '@aramo/commerce-contracts';
 
-import type { Capability } from '../lib/capability.js';
-import { DEFAULT_TENANT_CAPABILITIES } from '../lib/capability.js';
 import {
   reconcileTenantEntitlements,
   resolveReconcileTarget,

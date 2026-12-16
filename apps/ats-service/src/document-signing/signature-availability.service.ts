@@ -1,7 +1,8 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { EntitlementRepository } from '@aramo/entitlement';
 import { SignatureRoutingRepository, type SignatureProviderKey } from '@aramo/signature-routing';
-import { AllowanceService, ESIGN_ENVELOPE_ALLOWANCE, SIGN_PRODUCT_KEY, type AllowanceThreshold } from '@aramo/subscription';
+import { AllowanceService, ESIGN_ENVELOPE_ALLOWANCE, type AllowanceThreshold } from '@aramo/subscription';
+import { SIGN_PRODUCT_KEY } from '@aramo/commerce-contracts';
 import type { SignatureActor } from '@aramo/documents-contracts';
 
 import { EsignServiceApiProvider } from '../sign/esign-service-api.provider.js';

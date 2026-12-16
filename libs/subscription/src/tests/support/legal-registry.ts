@@ -1,4 +1,4 @@
-import { LEGAL_DOCUMENTS, type LegalDocumentVersion } from '../../lib/legal/legal-documents.js';
+import { LEGAL_DOCUMENTS, type LegalDocumentVersion } from '@aramo/commerce-contracts';
 
 /**
  * TEST ONLY — the shipped legal registry as it was before Aramo Sign Terms of Service v2.0 was

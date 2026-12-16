@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AuthContextType } from '@aramo/auth';
-import { FEATURE_AVAILABILITY, type SignTemplateEntitlement } from '@aramo/subscription';
+import { type SignTemplateEntitlement } from '@aramo/subscription';
+import { FEATURE_AVAILABILITY } from '@aramo/commerce-contracts';
 import {
   ESIGN_S2S_SIGNATURE_HEADER,
   ESIGN_S2S_TIMESTAMP_HEADER,

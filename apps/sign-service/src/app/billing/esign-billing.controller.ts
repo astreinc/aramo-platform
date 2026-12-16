@@ -18,7 +18,13 @@ import {
 import { AramoError, AramoExceptionFilter, type ErrorCode, RequestId } from '@aramo/common';
 import { AuthContext, type AuthContextType, JwtAuthGuard } from '@aramo/auth';
 import { RequireScopes, RolesGuard } from '@aramo/authorization';
-import { EntitlementGuard, RequireCapability } from '@aramo/entitlement';
+import {
+  EntitlementGuard,
+  RequireCapability,
+  SIGN_PRODUCT_KEY,
+  approvedLegalDocument,
+  signComingSoon,
+} from '@aramo/commerce-contracts';
 import { ORG_IDENTITY_DIRECTORY, type OrgIdentityDirectory } from '@aramo/org-connections';
 import { ESIGN_SCOPE, EsignSenderConsumerGuard } from '@aramo/identity-contracts';
 import { DEFAULT_SIGN_BASE_URL, signBaseUrl } from '@aramo/sign';
@@ -38,7 +44,6 @@ import {
   BillingWebhookSignatureError,
   ESIGN_ENVELOPE_ALLOWANCE,
   MeteredUsageService,
-  SIGN_PRODUCT_KEY,
   SeatBillingService,
   SeatChangeRefusedError,
   SelfServiceBillingService,
@@ -49,7 +54,6 @@ import {
   type SelfServiceRefusal,
   SubscriptionLifecycleService,
   TENANT_ACTIVATION_PENDING_MESSAGE,
-  approvedLegalDocument,
   checkoutTermsDocument,
   FreePersonalPlanKey,
   type WebhookResult,
@@ -58,7 +62,6 @@ import {
   StoreVerificationError,
   type StoreCaller,
   type StorePlatform,
-  signComingSoon,
 } from '@aramo/subscription';
 import { Inject } from '@nestjs/common';
 import type { Request } from 'express';

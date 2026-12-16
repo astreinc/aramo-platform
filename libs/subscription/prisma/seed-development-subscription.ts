@@ -3,9 +3,10 @@
 // named tenant. Refuses production (NODE_ENV/ARAMO_ENV); never run by the prod
 // deploy. Usage:
 //   ARAMO_ENV=local ARAMO_SUBSCRIPTION_TENANT_ID=<uuid> npm run prisma:seed-dev-subscription
+import { SIGN_PRODUCT_KEY } from '@aramo/commerce-contracts';
+
 import { openDevelopmentSubscription } from '../src/lib/development-subscription.js';
 import { PrismaService } from '../src/lib/prisma/prisma.service.js';
-import { SIGN_PRODUCT_KEY } from '../src/lib/product-registry.js';
 
 async function main(): Promise<void> {
   const url = process.env['DATABASE_URL'];

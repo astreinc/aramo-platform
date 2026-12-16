@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { AramoError } from '@aramo/common';
 import { type PersonalSignupRow, type SignupRequestRow } from '@aramo/identity';
 import { hashPersonalOtp, type SignupSmsOutcome } from '@aramo/identity-contracts';
-import { LEGAL_DOCUMENTS } from '@aramo/subscription';
+import { LEGAL_DOCUMENTS } from '@aramo/commerce-contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { LegalTextSource } from '../app/signup/legal-text.source.js';

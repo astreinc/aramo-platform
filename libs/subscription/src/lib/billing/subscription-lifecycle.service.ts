@@ -1,5 +1,19 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { v7 as uuidv7 } from 'uuid';
+import {
+  isFeatureAvailable,
+  advertisingHeld,
+  featureLabel,
+  LEGAL_DOCUMENTS,
+  LEGAL_DOCUMENT_REGISTRY,
+  approvedLegalDocument,
+  effectiveLegalDocument,
+  type LegalDocumentVersion,
+  BASE_COMPOSITION,
+  assertProductKey,
+  openBaseSubscription,
+  type BillableProductKey,
+} from '@aramo/commerce-contracts';
 
 import { type AllowanceReadResult, AllowanceService, subscriptionSends } from '../allowance.service.js';
 import { addMonthsClamped } from '../billing-period.js';
@@ -7,9 +21,6 @@ import { CapacityService, type CapacityStatus } from '../capacity.service.js';
 import { CommercialBillingAdjustmentLedger } from '../commercial/commercial-billing-adjustment.ledger.js';
 import { CommercialConversionLedger, type ConversionReleaseRow } from '../commercial/commercial-conversion.ledger.js';
 import { releaseConsumable } from '../commercial/commercial-conversion.js';
-import { isFeatureAvailable } from '../feature-availability.js';
-import { advertisingHeld, featureLabel } from '../sign-roadmap.js';
-import { LEGAL_DOCUMENTS, LEGAL_DOCUMENT_REGISTRY, approvedLegalDocument, effectiveLegalDocument, type LegalDocumentVersion } from '../legal/legal-documents.js';
 import {
   type BillingTerm,
   billingTermOf,
@@ -25,7 +36,6 @@ import {
 } from '../plan-version.js';
 import { currentPublishedVersion } from '../plan-version.repository.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { BASE_COMPOSITION, assertProductKey, openBaseSubscription, type ProductKey } from '../product-registry.js';
 
 import {
   BILLING_PROVIDER_ADJUSTMENT_PORT,
@@ -109,7 +119,7 @@ export { parsePlanPrices } from './provider-price.js';
 // shared send path are not gated here.
 //
 // CCP-A4 (MP-A2 N-9, N-11, N-12) — product context is explicit on every operation that
-// resolves or mutates a subscription (a required ProductKey, no defaulting overload):
+// resolves or mutates a subscription (a required BillableProductKey, no defaulting overload):
 // catalog, account, subscribing-owner lookup, checkout, portal, webhook application,
 // eligibility refresh and reconciliation. Only the product's open BASE subscription is
 // read, ended or replaced; a provider subscription or checkout of another product is
@@ -667,7 +677,7 @@ export class SubscriptionLifecycleService {
    * With a tenant, eligibility and purchasability are evaluated for it.
    */
   async catalog(
-    product_key: ProductKey,
+    product_key: BillableProductKey,
     tenant_id: string | null = null,
     tenant_kind: string | null = null,
     // India Billing §4.4 — the web gateway the tenant's region routes to (price pin and configured-check).
@@ -758,7 +768,7 @@ export class SubscriptionLifecycleService {
   }
 
   /** The tenant's open subscription of the product, else its most recent one (for display). */
-  private async currentRow(tenant_id: string, product_key: ProductKey) {
+  private async currentRow(tenant_id: string, product_key: BillableProductKey) {
     const include = { plan: true, plan_version: true } as const;
     const open = await this.prisma.tenantSubscription.findFirst({ where: openBaseSubscription(tenant_id, product_key), include });
     if (open !== null) return open;
@@ -769,7 +779,7 @@ export class SubscriptionLifecycleService {
     });
   }
 
-  async account(tenant_id: string, product_key: ProductKey, allowance_key: string, at: Date = new Date()): Promise<AccountView> {
+  async account(tenant_id: string, product_key: BillableProductKey, allowance_key: string, at: Date = new Date()): Promise<AccountView> {
     const row = await this.currentRow(tenant_id, assertProductKey(product_key));
     const allowance = await this.allowance.getStatus(tenant_id, product_key, allowance_key, at);
     const storage = await this.capacity.status(tenant_id, product_key, STORAGE_CAPACITY_KEY);
@@ -828,7 +838,7 @@ export class SubscriptionLifecycleService {
    * adoption), else null. While it is non-null the normal upgrade offer shows again; the checkout itself is
    * admitted by the same release (releaseForCheckout). Reads only.
    */
-  async arrangedReleasePlanKey(tenant_id: string, product_key: ProductKey, at: Date = new Date()): Promise<string | null> {
+  async arrangedReleasePlanKey(tenant_id: string, product_key: BillableProductKey, at: Date = new Date()): Promise<string | null> {
     const key = assertProductKey(product_key);
     const open = await this.prisma.tenantSubscription.findFirst({
       where: openBaseSubscription(tenant_id, key),
@@ -850,7 +860,7 @@ export class SubscriptionLifecycleService {
    * an activation, never exposes the reconciliation flag, its reason or any manual-contract detail,
    * and reads only (the MANUAL subscription is never touched). Operators keep the full detail.
    */
-  async tenantActivationState(tenant_id: string, product_key: ProductKey): Promise<TenantActivationState | null> {
+  async tenantActivationState(tenant_id: string, product_key: BillableProductKey): Promise<TenantActivationState | null> {
     const held = await this.prisma.$queryRawUnsafe<Array<{ n: number }>>(
       `SELECT count(*)::int AS n
          FROM subscription."BillingReconciliationFlag" f
@@ -875,7 +885,7 @@ export class SubscriptionLifecycleService {
   }
 
   /** The subscribing owner of the tenant's open, sending SELF_SERVICE subscription of the product. */
-  async sendingOwner(tenant_id: string, product_key: ProductKey, at: Date = new Date()): Promise<string | null> {
+  async sendingOwner(tenant_id: string, product_key: BillableProductKey, at: Date = new Date()): Promise<string | null> {
     const row = await this.prisma.tenantSubscription.findFirst({ where: { ...openBaseSubscription(tenant_id, product_key), source: 'SELF_SERVICE' } });
     if (row === null || row.activated_by === null) return null;
     return subscriptionSends(row, at) ? row.activated_by : null;
@@ -883,7 +893,7 @@ export class SubscriptionLifecycleService {
 
   async startCheckout(input: {
     tenant_id: string;
-    product_key: ProductKey;
+    product_key: BillableProductKey;
     user_id: string;
     user_email: string;
     plan_key: string;
@@ -1069,7 +1079,7 @@ export class SubscriptionLifecycleService {
    * the organization profile. Reuses the mapped account, else the latest
    * subscription's account; the mapping is persisted in TenantBillingAccount.
    */
-  private async ensureBillingAccount(tenant_id: string, product_key: ProductKey, profile: OrganizationBillingProfile, port: BillingProviderPort = this.billing): Promise<string> {
+  private async ensureBillingAccount(tenant_id: string, product_key: BillableProductKey, profile: OrganizationBillingProfile, port: BillingProviderPort = this.billing): Promise<string> {
     const provider = port.provider;
     const existing = await this.existingBillingAccount(tenant_id, product_key, provider);
     const account_ref = await port.upsertBillingAccount(existing, {
@@ -1088,7 +1098,7 @@ export class SubscriptionLifecycleService {
   }
 
   /** The tenant's mapped provider billing account, else its latest subscription's (null: none yet). */
-  private async existingBillingAccount(tenant_id: string, product_key: ProductKey, provider: BillingProviderKey = this.billing.provider): Promise<string | null> {
+  private async existingBillingAccount(tenant_id: string, product_key: BillableProductKey, provider: BillingProviderKey = this.billing.provider): Promise<string | null> {
     const mapped = await this.prisma.tenantBillingAccount.findUnique({ where: { tenant_id_provider: { tenant_id, provider } } });
     if (mapped !== null && mapped.provider === provider) return mapped.account_ref;
     const prior = await this.prisma.tenantSubscription.findFirst({
@@ -1098,7 +1108,7 @@ export class SubscriptionLifecycleService {
     return prior?.billing_account_ref ?? null;
   }
 
-  async portal(tenant_id: string, product_key: ProductKey, return_url: string): Promise<{ url: string }> {
+  async portal(tenant_id: string, product_key: BillableProductKey, return_url: string): Promise<{ url: string }> {
     if (!this.billing.isConfigured()) throw new BillingRefusedError('BILLING_UNAVAILABLE');
     const row = await this.prisma.tenantSubscription.findFirst({
       where: { tenant_id, product_key: assertProductKey(product_key), billing_provider: this.billing.provider, billing_account_ref: { not: null } },
@@ -1120,7 +1130,7 @@ export class SubscriptionLifecycleService {
   }
 
   /** A verified provider event for the product's billing webhook. At most once per provider event id. */
-  async handleEvent(evt: VerifiedBillingEvent, product_key: ProductKey, at: Date = new Date()): Promise<WebhookResult> {
+  async handleEvent(evt: VerifiedBillingEvent, product_key: BillableProductKey, at: Date = new Date()): Promise<WebhookResult> {
     assertProductKey(product_key);
     // M-A12 — a store event names its store; every other event is the bound provider's (Stripe).
     const provider: BillingProviderKey = evt.provider ?? this.billing.provider;
@@ -1171,7 +1181,7 @@ export class SubscriptionLifecycleService {
   }
 
   /** CCP-C4 — the pending adjustment commands a verified event concerns, each re-read and applied. */
-  private async syncAdjustmentsForEvent(evt: VerifiedBillingEvent, product_key: ProductKey, at: Date, confirmation: BillingCommandConfirmation): Promise<ApplyResult[]> {
+  private async syncAdjustmentsForEvent(evt: VerifiedBillingEvent, product_key: BillableProductKey, at: Date, confirmation: BillingCommandConfirmation): Promise<ApplyResult[]> {
     if (this.adjustments === undefined || this.adjustmentLedger === undefined) return [];
     // M-A12 — store events never concern a Stripe billing adjustment.
     if (evt.provider !== undefined && evt.provider !== this.billing.provider) return [];
@@ -1197,7 +1207,7 @@ export class SubscriptionLifecycleService {
    * ONE transaction under the billing lock (CommercialBillingAdjustmentLedger). Until then the
    * request stays APPLYING (pending-provider, C-23).
    */
-  async syncAdjustmentCommand(command_id: string, product_key: ProductKey, at: Date = new Date(), confirmation: BillingCommandConfirmation = REFETCH_CONFIRMATION): Promise<ApplyResult> {
+  async syncAdjustmentCommand(command_id: string, product_key: BillableProductKey, at: Date = new Date(), confirmation: BillingCommandConfirmation = REFETCH_CONFIRMATION): Promise<ApplyResult> {
     assertProductKey(product_key);
     if (this.adjustments === undefined || this.adjustmentLedger === undefined) return { outcome: 'IGNORED', detail: 'billing adjustments are not configured', tenant_id: null };
     const cmd = await this.prisma.billingProviderCommand.findUnique({ where: { id: command_id } });
@@ -1223,7 +1233,7 @@ export class SubscriptionLifecycleService {
   /** Re-fetch one provider subscription and apply its current state. */
   async syncSubscription(
     subscription_ref: string,
-    product_key: ProductKey,
+    product_key: BillableProductKey,
     at: Date = new Date(),
     confirmation: BillingCommandConfirmation = REFETCH_CONFIRMATION,
     provider: BillingProviderKey = this.billing.provider,
@@ -1254,7 +1264,7 @@ export class SubscriptionLifecycleService {
    */
   async syncCheckoutSession(
     session_ref: string,
-    product_key: ProductKey,
+    product_key: BillableProductKey,
     at: Date = new Date(),
     confirmation: BillingCommandConfirmation = REFETCH_CONFIRMATION,
     // India Billing §4.3 — a session of another web gateway (Razorpay) is read from its own command port.
@@ -1292,7 +1302,7 @@ export class SubscriptionLifecycleService {
 
   async applyProviderState(
     state: ProviderSubscriptionState,
-    product_key: ProductKey,
+    product_key: BillableProductKey,
     at: Date = new Date(),
     confirmation: BillingCommandConfirmation = REFETCH_CONFIRMATION,
   ): Promise<ApplyResult> {
@@ -1352,7 +1362,7 @@ export class SubscriptionLifecycleService {
   private async applyLocked(
     tx: Tx,
     tenant_id: string,
-    product_key: ProductKey,
+    product_key: BillableProductKey,
     state: ProviderSubscriptionState,
     mapped: ReturnType<typeof mapProviderStatus>,
     intent: { id: string; tenant_id: string; user_id: string; plan_id: string; status: string; plan: { key: string; product_key: string } } | null,
@@ -1422,7 +1432,7 @@ export class SubscriptionLifecycleService {
     tx: Tx,
     intent: { plan_id: string },
     state: ProviderSubscriptionState,
-    product_key: ProductKey,
+    product_key: BillableProductKey,
   ) {
     const resolved = await this.planForPrice(tx, state.price_ref, product_key, state.provider);
     const plan_id = resolved?.plan_id ?? intent.plan_id;
@@ -1570,7 +1580,7 @@ export class SubscriptionLifecycleService {
   private async openRow(
     tx: Tx,
     tenant_id: string,
-    product_key: ProductKey,
+    product_key: BillableProductKey,
     intent: { id: string; user_id: string; plan_id: string; plan: { key: string }; seat_quantity?: number | null; term?: string | null },
     state: ProviderSubscriptionState,
     mapped: ReturnType<typeof mapProviderStatus>,
@@ -1749,7 +1759,7 @@ export class SubscriptionLifecycleService {
    * else null: a version pin first, else the STRIPE_PLAN_PRICES cutover fallback onto the
    * plan's current (unpinned) PUBLISHED version.
    */
-  private async planForPrice(tx: Tx, price_ref: string | null, product_key: ProductKey, provider: BillingProviderKey = this.billing.provider): Promise<PriceResolution | null> {
+  private async planForPrice(tx: Tx, price_ref: string | null, product_key: BillableProductKey, provider: BillingProviderKey = this.billing.provider): Promise<PriceResolution | null> {
     if (price_ref === null) return null;
     // M-A12 — a store product resolves through its store pins only (no env fallback).
     if (isStoreBillingProvider(provider)) return resolveStoreProductToVersion(tx, provider, price_ref, product_key);
@@ -1787,7 +1797,7 @@ export class SubscriptionLifecycleService {
    * current commitment are kept (no automatic downgrade or price change — that
    * is a commercial decision). Recovery clears it.
    */
-  async refreshEligibility(product_key: ProductKey, at: Date = new Date()): Promise<{ checked: number; lapsed: number; restored: number }> {
+  async refreshEligibility(product_key: BillableProductKey, at: Date = new Date()): Promise<{ checked: number; lapsed: number; restored: number }> {
     // CCP-A5 — the eligibility rule is a term of the subscription's PINNED version.
     const open = await this.prisma.tenantSubscription.findMany({
       where: { product_key: assertProductKey(product_key), composition_role: BASE_COMPOSITION, ended_at: null },
@@ -1813,7 +1823,7 @@ export class SubscriptionLifecycleService {
   }
 
   /** Re-fetch every open provider-linked subscription of the product (missed webhooks heal). */
-  async reconcile(product_key: ProductKey, at: Date = new Date(), limit = 200): Promise<{ checked: number; applied: number; failed: number; results: ApplyResult[] }> {
+  async reconcile(product_key: BillableProductKey, at: Date = new Date(), limit = 200): Promise<{ checked: number; applied: number; failed: number; results: ApplyResult[] }> {
     const rows = await this.prisma.tenantSubscription.findMany({
       where: { product_key: assertProductKey(product_key), ended_at: null, billing_subscription_ref: { not: null } },
       select: { billing_subscription_ref: true, billing_provider: true },

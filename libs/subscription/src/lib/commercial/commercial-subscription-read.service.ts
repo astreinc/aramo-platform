@@ -1,7 +1,7 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
+import { assertProductKey, isProductKey, type BillableProductKey } from '@aramo/commerce-contracts';
 
 import { billingPeriodAt, type BillingPeriod } from '../billing-period.js';
-import { assertProductKey, isProductKey, type ProductKey } from '../product-registry.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { taxAvailability, type TaxAvailability } from '../billing/tax-availability.js';
 
@@ -28,7 +28,7 @@ export const OVERVIEW_PRODUCT_KEYS = ['sign', 'ats', 'portal', 'intelligence'] a
 export type OverviewProductKey = (typeof OVERVIEW_PRODUCT_KEYS)[number];
 
 /** A flag with no checkout intent carries no plan; it is attributed to the only v1 product. */
-const UNATTRIBUTED_FLAG_PRODUCT: ProductKey = 'sign';
+const UNATTRIBUTED_FLAG_PRODUCT: BillableProductKey = 'sign';
 
 export interface WorkbenchSubscription {
   readonly subscription_id: string;
@@ -99,7 +99,7 @@ export interface OverviewOpenRequest {
 
 export interface OverviewProduct {
   readonly product_key: OverviewProductKey;
-  /** In the product registry (PRODUCT_KEYS, product-registry.ts; v1 = sign only). */
+  /** In the product registry (BILLABLE_PRODUCT_KEYS, product-registry.ts; v1 = sign only). */
   readonly registered: boolean;
   readonly entitlement: ProductEntitlement;
   readonly subscription: WorkbenchSubscription | null;
@@ -258,7 +258,7 @@ export class CommercialSubscriptionReadService {
   }
 
   /** The Subscriptions workbench: the latest BASE row per tenant × product. */
-  async listWorkbench(opts: { product_key?: ProductKey; as_of?: Date } = {}): Promise<WorkbenchResult> {
+  async listWorkbench(opts: { product_key?: BillableProductKey; as_of?: Date } = {}): Promise<WorkbenchResult> {
     const as_of = opts.as_of ?? new Date();
     const params: unknown[] = [as_of];
     let where = '';

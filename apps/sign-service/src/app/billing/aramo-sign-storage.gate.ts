@@ -1,7 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { AramoError } from '@aramo/common';
 import type { StorageAccountingPort } from '@aramo/sign';
-import { CapacityService, SIGN_PRODUCT_KEY, STORAGE_CAPACITY_KEY } from '@aramo/subscription';
+import { CapacityService, STORAGE_CAPACITY_KEY } from '@aramo/subscription';
+import { SIGN_PRODUCT_KEY } from '@aramo/commerce-contracts';
 
 // Commercial Plans Amendment A1 — the tenant storage allocation at the upload
 // seam ("unlimited signing is not unlimited storage"). Uploads reserve their

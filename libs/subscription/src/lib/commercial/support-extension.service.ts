@@ -1,9 +1,9 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { v7 as uuidv7 } from 'uuid';
+import { BASE_COMPOSITION, isProductKey } from '@aramo/commerce-contracts';
 
 import { takeBillingLock } from '../billing/governed-subscription.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { BASE_COMPOSITION, isProductKey } from '../product-registry.js';
 
 import { type CommercialApplyResult, CommercialApplyService } from './commercial-apply.service.js';
 import { CommercialAuditRepository } from './commercial-audit.repository.js';

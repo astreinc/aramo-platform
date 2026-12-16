@@ -1,9 +1,9 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { v7 as uuidv7 } from 'uuid';
+import { assertProductKey, type BillableProductKey } from '@aramo/commerce-contracts';
 
 import type { Prisma } from '../../../prisma/generated/client/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { assertProductKey, type ProductKey } from '../product-registry.js';
 import { CommercialAuditRepository } from '../commercial/commercial-audit.repository.js';
 import { REFUND_DISPATCH_REFUSED_EVENT, evaluateRefundExecution, refundGateDetail } from '../commercial/refund-execution-gate.js';
 import { canonicalJson } from '../commercial/commercial-policy.js';
@@ -152,7 +152,7 @@ export interface EnqueueBillingCommandInput {
   step: string;
   command_kind: BillingCommandKind;
   tenant_id: string;
-  product_key: ProductKey;
+  product_key: BillableProductKey;
   target_ref: string;
   /** SUBSCRIPTION_CANCEL: the cancel mode; CHECKOUT_SESSION_EXPIRE: omitted. */
   mode?: SubscriptionCancelMode;
@@ -249,7 +249,7 @@ export class BillingCommandService {
    * (the open SELF_SERVICE row, a held activation, or the open checkout). An adjustment of a row billed by
    * another web gateway than Stripe is refused (directive §7). Default: the bound provider (Stripe).
    */
-  private async commandProvider(t: Tx, kind: BillingCommandKind, tenant_id: string, product_key: ProductKey, target_ref: string, params: Record<string, unknown>): Promise<string> {
+  private async commandProvider(t: Tx, kind: BillingCommandKind, tenant_id: string, product_key: BillableProductKey, target_ref: string, params: Record<string, unknown>): Promise<string> {
     const bound = this.billing.provider;
     if (isAdjustmentCommandKind(kind)) {
       const row = await t.tenantSubscription.findFirst({
@@ -347,7 +347,7 @@ export class BillingCommandService {
   }
 
   /** C1 origin: a request that completed its approval chain, of a command-issuing action, same tenant and product. */
-  private async changeRequestOrigin(t: Tx, change_request_id: string, tenant_id: string, product_key: ProductKey, command_kind: BillingCommandKind): Promise<'change request'> {
+  private async changeRequestOrigin(t: Tx, change_request_id: string, tenant_id: string, product_key: BillableProductKey, command_kind: BillingCommandKind): Promise<'change request'> {
     const request = await t.commercialChangeRequest.findUnique({
       where: { id: change_request_id },
       select: { id: true, action_type: true, state: true, tenant_id: true, product_key: true },
@@ -370,7 +370,7 @@ export class BillingCommandService {
   }
 
   /** CCP-C7 origin: the owner-made self-service request, same tenant, product and provider target. */
-  private async selfServiceOrigin(t: Tx, id: string, tenant_id: string, product_key: ProductKey, target_ref: string): Promise<'self-service request'> {
+  private async selfServiceOrigin(t: Tx, id: string, tenant_id: string, product_key: BillableProductKey, target_ref: string): Promise<'self-service request'> {
     const request = await t.selfServiceBillingRequest.findUnique({ where: { id } });
     if (request === null) throw new BillingCommandError('SELF_SERVICE_REQUEST_NOT_FOUND', 'self-service request not found', { self_service_request_id: id });
     if (request.tenant_id !== tenant_id || request.product_key !== product_key || request.target_ref !== target_ref) {
@@ -384,7 +384,7 @@ export class BillingCommandService {
     t: Tx,
     kind: BillingCommandKind,
     tenant_id: string,
-    product_key: ProductKey,
+    product_key: BillableProductKey,
     target_ref: string,
     params: Record<string, unknown> = {},
     allowHeld = true,
@@ -688,7 +688,7 @@ export class BillingCommandService {
    * and APPLY it; the applying transaction confirms the command. Each re-fetch runs outside any
    * local transaction. Returns the apply results (the caller handles owner activation).
    */
-  async reconcilePending(product_key: ProductKey, at: Date, limit = 50): Promise<ReconcileTally> {
+  async reconcilePending(product_key: BillableProductKey, at: Date, limit = 50): Promise<ReconcileTally> {
     assertProductKey(product_key);
     const rows = await this.prisma.billingProviderCommand.findMany({
       where: { product_key, state: { in: ['PENDING_PROVIDER', 'FAILED'] } },

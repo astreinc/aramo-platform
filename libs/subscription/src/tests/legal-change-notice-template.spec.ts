@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { LEGAL_DOCUMENTS, type LegalDocumentVersion } from '@aramo/commerce-contracts';
 
 import {
   LEGAL_CHANGE_NOTICE_TEMPLATE,
@@ -14,7 +15,6 @@ import {
   templateSha256,
   type LegalChangeNoticeTemplate,
 } from '../lib/legal/legal-change-notice.template.js';
-import { LEGAL_DOCUMENTS, type LegalDocumentVersion } from '../lib/legal/legal-documents.js';
 import { sendErrorCode } from '../lib/legal/legal-change-notice.service.js';
 import { StaticUpcomingLegalChangeSource, UPCOMING_LEGAL_CHANGES, upcomingLegalNotices } from '../lib/legal/upcoming-legal-changes.js';
 

@@ -1,6 +1,6 @@
 import { CLOUD_PROVIDERS, CLOUD_PROVIDER_FEATURE_KEYS, type CloudProviderId } from '@aramo/sign-client';
 import type { OAuthClientCredentials } from '@aramo/sign-cloud-storage';
-import { FEATURE_PREVIEW } from '@aramo/subscription';
+import { FEATURE_PREVIEW } from '@aramo/commerce-contracts';
 
 import { cloudTokenKeyAvailable } from './cloud-token-crypto.js';
 

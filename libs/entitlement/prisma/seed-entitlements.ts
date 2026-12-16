@@ -19,7 +19,8 @@
 //     is printed; the seed-prod Gate 3 (active rows only) then fails closed. Recovery is a
 //     governed re-grant, never this seed.
 
-import { DEFAULT_TENANT_CAPABILITIES } from '../src/lib/capability.js';
+import { DEFAULT_TENANT_CAPABILITIES } from '@aramo/commerce-contracts';
+
 import { EntitlementRepository } from '../src/lib/entitlement.repository.js';
 import {
   reconcileTenantEntitlements,

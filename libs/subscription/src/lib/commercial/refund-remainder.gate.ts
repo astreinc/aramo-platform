@@ -1,8 +1,8 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
+import { openBaseSubscription, type BillableProductKey } from '@aramo/commerce-contracts';
 
 import { BILLING_PROVIDER_ADJUSTMENT_PORT, type BillingProviderAdjustmentPort, type ProviderPaymentPicture } from '../billing/billing-provider.port.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
-import { openBaseSubscription, type ProductKey } from '../product-registry.js';
 
 import { type LocalRefundReservation, type RefundRemainderRefusal, assessRefundAmount } from './refund-remainder.js';
 
@@ -34,7 +34,7 @@ export const REFUND_OUTSTANDING_STATES: readonly string[] = ['APPROVED', 'APPLYI
 
 export interface RefundBinding {
   tenant_id: string;
-  product_key: ProductKey;
+  product_key: BillableProductKey;
   amount_minor: number;
   currency: string;
   provider_invoice_ref: string;
@@ -74,7 +74,7 @@ export class RefundRemainderGate {
 }
 
 /** The binding a REFUND payload carries (validated by validatePayload before this is read). */
-export function refundBindingOf(tenant_id: string, product_key: ProductKey, payload: Record<string, unknown>, exclude_change_request_id?: string): RefundBinding {
+export function refundBindingOf(tenant_id: string, product_key: BillableProductKey, payload: Record<string, unknown>, exclude_change_request_id?: string): RefundBinding {
   return {
     tenant_id,
     product_key,

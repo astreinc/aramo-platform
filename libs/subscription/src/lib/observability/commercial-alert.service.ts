@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { v7 as uuidv7 } from 'uuid';
+import { BASE_COMPOSITION, BILLABLE_PRODUCT_KEYS } from '@aramo/commerce-contracts';
 
 import type { Prisma } from '../../../prisma/generated/client/client.js';
 import { BILLING_COMMAND_STATES } from '../billing/billing-provider-command.js';
@@ -10,7 +11,6 @@ import { COMMERCIAL_CHANGE_REQUEST_STATES, isApplyExpirable } from '../commercia
 import { unlinkedReceipts } from '../commercial/commercial-payment-record.js';
 import { parseActiveCommercialPolicy } from '../commercial/commercial-policy.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { BASE_COMPOSITION, PRODUCT_KEYS } from '../product-registry.js';
 
 import {
   CCP_ALERT_RAISED_EVENT,
@@ -378,7 +378,7 @@ export class CommercialAlertService {
     const residual = await tx.$queryRawUnsafe<Array<{ tenant_id: string; product_key: string; kind: ResidualAuthorityKind; until: Date }>>(RESIDUAL_AUTHORITY_SQL, at);
     const gaps = capped(
       'ENTITLEMENT_WITHOUT_ACTIVE_SUBSCRIPTION',
-      entitlementGaps({ entitlements, open_base: openBase, residual: residual.map((r) => ({ ...r, until: new Date(r.until) })), products: [...PRODUCT_KEYS], at }).filter((g) => g.residual_authority === null),
+      entitlementGaps({ entitlements, open_base: openBase, residual: residual.map((r) => ({ ...r, until: new Date(r.until) })), products: [...BILLABLE_PRODUCT_KEYS], at }).filter((g) => g.residual_authority === null),
     );
     for (const g of gaps) {
       out.push({

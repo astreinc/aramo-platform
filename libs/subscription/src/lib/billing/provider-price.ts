@@ -1,7 +1,8 @@
+import type { BillableProductKey } from '@aramo/commerce-contracts';
+
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { currentPublishedVersion } from '../plan-version.repository.js';
 import { type BillingTerm, defaultBillingTerm, hasExplicitTerms, planVersionTerms, priceUnitOf, type PlanPriceUnit, type PlanVersionContent } from '../plan-version.js';
-import type { ProductKey } from '../product-registry.js';
 
 import type { WebBillingProviderKey } from './billing-provider.port.js';
 
@@ -119,7 +120,7 @@ export type StoreProvider = 'APP_STORE' | 'GOOGLE_PLAY';
  * version pins the product, else the newest non-DRAFT version pinning it (a grandfathered product on a
  * RETIRED version). Null when the product is unpinned, or its plan is not a sellable plan of the product.
  */
-export async function resolveStoreProductToVersion(db: Db, provider: StoreProvider, product_id: string, product_key: ProductKey): Promise<PriceResolution | null> {
+export async function resolveStoreProductToVersion(db: Db, provider: StoreProvider, product_id: string, product_key: BillableProductKey): Promise<PriceResolution | null> {
   const pins = await db.planVersionPrice.findMany({
     where: { provider, provider_price_ref: product_id, plan_version: { status: { not: 'DRAFT' } } },
     include: { plan_version: { include: { plan: true } } },
@@ -153,7 +154,7 @@ export async function storeProductsOfVersion(db: Db, plan_version_id: string): P
 export async function resolvePriceToVersion(
   db: Db,
   price_ref: string,
-  product_key: ProductKey,
+  product_key: BillableProductKey,
   env: ReadonlyMap<string, string>,
   provider: WebBillingProviderKey = BILLING_PRICE_PROVIDER,
 ): Promise<PriceResolution | null> {

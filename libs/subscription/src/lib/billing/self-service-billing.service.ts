@@ -1,10 +1,21 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { v7 as uuidv7 } from 'uuid';
+import {
+  LEGAL_DOCUMENTS,
+  LEGAL_DOCUMENT_REGISTRY,
+  type LegalDocumentKey,
+  type LegalDocumentVersion,
+  approvedLegalDocument,
+  effectiveLegalDocument,
+  legalRef,
+  type BillableProductKey,
+  assertProductKey,
+  isProductKey,
+  openBaseSubscription,
+} from '@aramo/commerce-contracts';
 
 import { COMMERCIAL_TERMINAL_STATES } from '../commercial/commercial-change-request.js';
-import { LEGAL_DOCUMENTS, LEGAL_DOCUMENT_REGISTRY, type LegalDocumentKey, type LegalDocumentVersion, approvedLegalDocument, effectiveLegalDocument, legalRef } from '../legal/legal-documents.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { type ProductKey, assertProductKey, isProductKey, openBaseSubscription } from '../product-registry.js';
 
 import { BillingCommandService, type BillingCommandRow } from './billing-command.service.js';
 import { BILLING_COMMAND_UNCONFIRMED_STATES } from './billing-provider-command.js';
@@ -75,7 +86,7 @@ export class SelfServiceRefusedError extends Error {
 
 /**
  * The per-product self-service registry: which terms document governs the product's self-service
- * actions. Keyed by the CLOSED product registry (ProductKey = sign only), so a product without an
+ * actions. Keyed by the CLOSED product registry (BillableProductKey = sign only), so a product without an
  * entry cannot compile in, and a registry value beyond `sign` needs approved pricing first (PBD §7.1).
  */
 export interface SelfServiceProductEntry {
@@ -83,7 +94,7 @@ export interface SelfServiceProductEntry {
   // Sign Catalog v2 §4.3 (P-4) — the terms governing a PERSONAL tenant's self-service actions.
   readonly personal_terms_document?: LegalDocumentKey;
 }
-export const SELF_SERVICE_PRODUCTS: Readonly<Record<ProductKey, SelfServiceProductEntry>> = {
+export const SELF_SERVICE_PRODUCTS: Readonly<Record<BillableProductKey, SelfServiceProductEntry>> = {
   sign: { terms_document: 'sign.terms_of_service', personal_terms_document: 'sign.personal_terms_of_service' },
 };
 
@@ -118,7 +129,7 @@ export interface SelfServicePendingChange {
 }
 
 export interface SelfServiceView {
-  product_key: ProductKey;
+  product_key: BillableProductKey;
   terms: { state: 'APPROVED' | 'NOT_APPROVED'; document_key: LegalDocumentKey; version: string | null; url: string | null };
   subscription: { plan_key: string; status: string; current_period_end: Date | null; cancel_at_period_end: boolean; commitment_end: Date | null } | null;
   // C-23 — true while any self-service change of this product is not provider-confirmed.
@@ -179,7 +190,7 @@ export class SelfServiceBillingService {
   }
 
   /** Gates 3–7 (shared by the view and the actions). Returns the self-service row. */
-  private async commonGates(db: Db, tenant_id: string, product_key: ProductKey): Promise<SelfServiceRow> {
+  private async commonGates(db: Db, tenant_id: string, product_key: BillableProductKey): Promise<SelfServiceRow> {
     const governed = await db.tenantSubscription.findFirst({ where: { ...openBaseSubscription(tenant_id, product_key), source: 'MANUAL' }, select: { id: true } });
     if (governed !== null) throw new SelfServiceRefusedError('GOVERNED_SUBSCRIPTION_OPEN');
     if ((await this.lifecycle.tenantActivationState(tenant_id, product_key)) !== null) throw new SelfServiceRefusedError('ACTIVATION_PENDING');
@@ -222,7 +233,7 @@ export class SelfServiceBillingService {
     }
   }
 
-  private async upgradeGate(tenant_id: string, product_key: ProductKey, row: SelfServiceRow, plan_key: string | null): Promise<void> {
+  private async upgradeGate(tenant_id: string, product_key: BillableProductKey, row: SelfServiceRow, plan_key: string | null): Promise<void> {
     if (plan_key !== null) {
       const plans = await this.lifecycle.catalog(product_key, tenant_id);
       const target = plans.find((p) => p.key === plan_key);
@@ -244,7 +255,7 @@ export class SelfServiceBillingService {
   }
 
   /** GET — the product's self-service state for this tenant (read only). */
-  async view(tenant_id: string, product_key: ProductKey, tenant_kind = 'BUSINESS'): Promise<SelfServiceView> {
+  async view(tenant_id: string, product_key: BillableProductKey, tenant_kind = 'BUSINESS'): Promise<SelfServiceView> {
     const product = assertProductKey(product_key);
     const e = this.entry(product);
     const terms = this.terms(e, tenant_kind);
@@ -288,7 +299,7 @@ export class SelfServiceBillingService {
    * local transaction: the gates, the SelfServiceBillingRequest, the command (outbox). A repeat for
    * the same subscription returns the recorded request (`replayed`); no second command.
    */
-  async cancel(input: { tenant_id: string; product_key: ProductKey; user_id: string; tenant_kind?: string; at?: Date }): Promise<SelfServiceCancelResult> {
+  async cancel(input: { tenant_id: string; product_key: BillableProductKey; user_id: string; tenant_kind?: string; at?: Date }): Promise<SelfServiceCancelResult> {
     const product = assertProductKey(input.product_key);
     const e = this.entry(product);
     const at = input.at ?? new Date();
@@ -341,7 +352,7 @@ export class SelfServiceBillingService {
   }
 
   /** POST upgrade — every gate, then the DR-C7-1 refusal. Never writes. */
-  async upgrade(input: { tenant_id: string; product_key: ProductKey; plan_key: string }): Promise<never> {
+  async upgrade(input: { tenant_id: string; product_key: BillableProductKey; plan_key: string }): Promise<never> {
     const product = assertProductKey(input.product_key);
     const e = this.entry(product);
     if (this.terms(e, 'BUSINESS') === null) throw new SelfServiceRefusedError('SELF_SERVICE_TERMS_NOT_APPROVED');

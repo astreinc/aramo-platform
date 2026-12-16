@@ -1,4 +1,5 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
+import { BASE_COMPOSITION, assertProductKey, openBaseSubscription, type BillableProductKey } from '@aramo/commerce-contracts';
 
 import { BillingCommandService, type BillingCommandRow } from '../billing/billing-command.service.js';
 import {
@@ -13,7 +14,6 @@ import { BILLING_PROVIDER_ADJUSTMENT_PORT, type BillingProviderAdjustmentPort, t
 import { SubscriptionLifecycleService } from '../billing/subscription-lifecycle.service.js';
 import { takeBillingLock } from '../billing/governed-subscription.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { BASE_COMPOSITION, assertProductKey, openBaseSubscription, type ProductKey } from '../product-registry.js';
 
 import { CommercialApplyFailedError, recordApplyFailure } from './commercial-apply-records.js';
 import { CommercialAuditRepository } from './commercial-audit.repository.js';
@@ -243,7 +243,7 @@ export class CommercialBillingAdjustmentService {
     req: CommercialChangeRequestRow,
     action: C4BillingAdjustmentAction,
     tenant_id: string,
-    product_key: ProductKey,
+    product_key: BillableProductKey,
     actor: CommercialActor,
     ctx: CommercialCallContext,
     now: Date,

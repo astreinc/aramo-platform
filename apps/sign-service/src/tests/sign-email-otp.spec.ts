@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { AramoError } from '@aramo/common';
-import { FEATURE_AVAILABILITY } from '@aramo/subscription';
+import { FEATURE_AVAILABILITY } from '@aramo/commerce-contracts';
 import type { LedgerAppend, RecipientMessagingRow, SessionContext, SignMessagingRepository, SigningNotification, SigningNotificationPort } from '@aramo/sign';
 
 import { RecipientOtpService } from '../app/messaging/recipient-otp.service.js';

@@ -8,7 +8,7 @@ import { ValidationPipe } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
 import { ESIGN_ROLE_PERMISSIONS, ESIGN_SCOPE } from '@aramo/identity-contracts';
-import { LEGAL_DOCUMENT_TITLES, PERSONAL_LEGAL_DOCUMENT_KEYS, effectivePersonalLegalDocument } from '@aramo/subscription';
+import { LEGAL_DOCUMENT_TITLES, PERSONAL_LEGAL_DOCUMENT_KEYS, effectivePersonalLegalDocument } from '@aramo/commerce-contracts';
 import cookieParser from 'cookie-parser';
 import { SignJWT, exportSPKI, generateKeyPair } from 'jose';
 import { Client } from 'pg';

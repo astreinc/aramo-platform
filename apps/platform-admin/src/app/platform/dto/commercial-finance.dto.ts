@@ -1,6 +1,7 @@
 import { Type } from 'class-transformer';
 import { IsIn, IsInt, IsOptional, IsUUID, Max, Min } from 'class-validator';
-import { PRODUCT_KEYS, RENEWAL_HORIZON_MAX_DAYS, type ProductKey } from '@aramo/subscription';
+import { RENEWAL_HORIZON_MAX_DAYS } from '@aramo/subscription';
+import { BILLABLE_PRODUCT_KEYS, type BillableProductKey } from '@aramo/commerce-contracts';
 
 import type { TaxAvailabilityDto } from './commercial-billing-status.dto.js';
 
@@ -12,7 +13,7 @@ import type { TaxAvailabilityDto } from './commercial-billing-status.dto.js';
 
 export class FinanceReportQueryDto {
   @IsOptional() @IsUUID() tenant_id?: string;
-  @IsOptional() @IsIn([...PRODUCT_KEYS]) product_key?: ProductKey;
+  @IsOptional() @IsIn([...BILLABLE_PRODUCT_KEYS]) product_key?: BillableProductKey;
 }
 
 export class FinanceRenewalsQueryDto extends FinanceReportQueryDto {

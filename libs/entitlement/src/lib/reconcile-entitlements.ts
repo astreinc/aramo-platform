@@ -20,7 +20,7 @@
 //     excludes it — the seed-prod Gate 3 then fails closed instead of false-passing. Only a
 //     governed re-grant (a change request) restores it. Reconciliation never revokes (C-20).
 
-import type { Capability } from './capability.js';
+import type { Capability } from '@aramo/commerce-contracts';
 
 export interface EntitlementReconcileDeps {
   // True iff the tenant row exists in the identity store.

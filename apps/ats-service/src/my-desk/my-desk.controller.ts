@@ -15,7 +15,8 @@ import {
   RequireSiteMatch,
   RolesGuard,
 } from '@aramo/authorization';
-import { EntitlementGuard, EntitlementRepository, RequireCapability } from '@aramo/entitlement';
+import { EntitlementRepository } from '@aramo/entitlement';
+import { EntitlementGuard, RequireCapability } from '@aramo/commerce-contracts';
 
 import type { MyDeskView } from './dto/my-desk.view.js';
 import { MyDeskService } from './my-desk.service.js';

@@ -2,7 +2,7 @@ import { createHmac, generateKeyPairSync, sign as cryptoSign } from 'node:crypto
 
 import { describe, expect, it, vi } from 'vitest';
 import { AramoError } from '@aramo/common';
-import { FEATURE_AVAILABILITY } from '@aramo/subscription';
+import { FEATURE_AVAILABILITY } from '@aramo/commerce-contracts';
 import type { AuthContextType } from '@aramo/auth';
 import type {
   DocumentSourceProviderPort,

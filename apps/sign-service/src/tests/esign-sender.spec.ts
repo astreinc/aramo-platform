@@ -3,7 +3,7 @@ import { GUARDS_METADATA } from '@nestjs/common/constants';
 import { AramoError, AramoExceptionFilter } from '@aramo/common';
 import { JwtAuthGuard, type AuthContextType } from '@aramo/auth';
 import { REQUIRED_SCOPES_KEY, RolesGuard } from '@aramo/authorization';
-import { EntitlementGuard, REQUIRED_CAPABILITIES_KEY } from '@aramo/entitlement';
+import { EntitlementGuard, REQUIRED_CAPABILITIES_KEY } from '@aramo/commerce-contracts';
 import { EsignSenderConsumerGuard } from '@aramo/identity-contracts';
 import { SenderFieldPassthroughRefusedError } from '@aramo/sign';
 import { PDFDocument } from 'pdf-lib';

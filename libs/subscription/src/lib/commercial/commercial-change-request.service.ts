@@ -2,13 +2,13 @@ import { createHash } from 'node:crypto';
 
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { v7 as uuidv7 } from 'uuid';
+import type { BillableProductKey } from '@aramo/commerce-contracts';
 
 import { BILLING_PRODUCTS_KEY, type BillingProductsPayload } from '../billing/sync/billing-product.js';
 import { BillingProductsService } from '../billing/sync/billing-products.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { takeBillingLock } from '../billing/governed-subscription.js';
 import type { ProviderPaymentPicture } from '../billing/billing-provider.port.js';
-import type { ProductKey } from '../product-registry.js';
 
 import { CommercialAuditRepository } from './commercial-audit.repository.js';
 import {
@@ -449,7 +449,7 @@ export class CommercialChangeRequestService {
           // reservations on the same payment counted once).
           await takeBillingLock(tx, tenant_id as string);
           try {
-            await (this.refundGate as RefundRemainderGate).assertInTx(tx, refundPicture, refundBindingOf(tenant_id as string, product_key as ProductKey, payload as Record<string, unknown>));
+            await (this.refundGate as RefundRemainderGate).assertInTx(tx, refundPicture, refundBindingOf(tenant_id as string, product_key as BillableProductKey, payload as Record<string, unknown>));
           } catch (e) {
             if (e instanceof RefundRemainderRefusedError) throw new CommercialChangeRequestError('REFUND_NOT_REFUNDABLE', `refund refused: ${e.refusal}`, { refusal: e.refusal, ...e.detail });
             throw e;

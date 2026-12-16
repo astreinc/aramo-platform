@@ -11062,7 +11062,7 @@
       "excludedBy": "src/**/*.spec.tsx",
       "from": "apps/sign-web/src/workspace/legal/legal.spec.tsx",
       "status": "excluded",
-      "to": "libs/subscription/src/lib/legal/legal-documents.ts"
+      "to": "libs/commerce-contracts/src/lib/legal/legal-documents.ts"
     },
     {
       "from": "apps/sign-web/src/workspace/legal/texts.ts",
@@ -13628,11 +13628,6 @@
     {
       "from": "doc/backlog/Aramo-E-Sign-Product-Experience-V1-Implementation-Directive-v1_0.md",
       "status": "unscoped",
-      "to": "libs/entitlement/src/lib/capability.ts"
-    },
-    {
-      "from": "doc/backlog/Aramo-E-Sign-Product-Experience-V1-Implementation-Directive-v1_0.md",
-      "status": "unscoped",
       "to": "pact/provider/src/verify-api.ts"
     },
     {
@@ -13758,11 +13753,6 @@
     {
       "from": "doc/backlog/sign-personal-sms-provider-selection.md",
       "status": "unscoped",
-      "to": "libs/subscription/src/lib/feature-availability.ts"
-    },
-    {
-      "from": "doc/backlog/sign-personal-sms-provider-selection.md",
-      "status": "unscoped",
       "to": "libs/subscription/src/lib/usage/metered-units.ts"
     },
     {
@@ -13819,11 +13809,6 @@
       "from": "doc/backlog/sign-personal-to-business-upgrade-recon.md",
       "status": "unscoped",
       "to": "libs/subscription/src/lib/free-personal-subscription.ts"
-    },
-    {
-      "from": "doc/backlog/sign-personal-to-business-upgrade-recon.md",
-      "status": "unscoped",
-      "to": "libs/subscription/src/lib/legal/legal-documents.ts"
     },
     {
       "from": "doc/backlog/talent-lifecycle-am5-verified-inbound-application-DEFERRED.md",
@@ -15160,11 +15145,6 @@
     {
       "from": "doc/ccp/slices/CCP-A4-acceptance.md",
       "status": "unscoped",
-      "to": "libs/subscription/src/lib/product-registry.ts"
-    },
-    {
-      "from": "doc/ccp/slices/CCP-A4-acceptance.md",
-      "status": "unscoped",
       "to": "libs/subscription/src/tests/fixtures/ccp-a4-compensating.sql"
     },
     {
@@ -15281,11 +15261,6 @@
       "from": "doc/ccp/slices/CCP-A4-pre-execution.md",
       "status": "unscoped",
       "to": "libs/subscription/src/index.ts"
-    },
-    {
-      "from": "doc/ccp/slices/CCP-A4-pre-execution.md",
-      "status": "unscoped",
-      "to": "libs/subscription/src/lib/product-registry.ts"
     },
     {
       "from": "doc/ccp/slices/CCP-A4-pre-execution.md",
@@ -16636,11 +16611,6 @@
       "from": "doc/ccp/slices/CCP-B2-pre-execution.md",
       "status": "unscoped",
       "to": "libs/subscription/src/lib/plan-version.repository.ts"
-    },
-    {
-      "from": "doc/ccp/slices/CCP-B2-pre-execution.md",
-      "status": "unscoped",
-      "to": "libs/subscription/src/lib/product-registry.ts"
     },
     {
       "from": "doc/ccp/slices/CCP-B2-pre-execution.md",
@@ -18260,11 +18230,6 @@
     {
       "from": "doc/ccp/slices/CCP-C6-pre-execution.md",
       "status": "unscoped",
-      "to": "libs/subscription/src/lib/product-registry.ts"
-    },
-    {
-      "from": "doc/ccp/slices/CCP-C6-pre-execution.md",
-      "status": "unscoped",
       "to": "libs/subscription/src/tests/support/ccp-a3-database.ts"
     },
     {
@@ -18311,11 +18276,6 @@
       "from": "doc/ccp/slices/CCP-C7-acceptance.md",
       "status": "unscoped",
       "to": "libs/subscription/src/lib/billing/self-service-billing.service.ts"
-    },
-    {
-      "from": "doc/ccp/slices/CCP-C7-acceptance.md",
-      "status": "unscoped",
-      "to": "libs/subscription/src/lib/legal/legal-documents.ts"
     },
     {
       "from": "doc/ccp/slices/CCP-C7-acceptance.md",
@@ -18391,16 +18351,6 @@
       "from": "doc/ccp/slices/CCP-C7-pre-execution.md",
       "status": "unscoped",
       "to": "libs/subscription/src/lib/billing/billing-provider-command.ts"
-    },
-    {
-      "from": "doc/ccp/slices/CCP-C7-pre-execution.md",
-      "status": "unscoped",
-      "to": "libs/subscription/src/lib/legal/legal-documents.ts"
-    },
-    {
-      "from": "doc/ccp/slices/CCP-C7-pre-execution.md",
-      "status": "unscoped",
-      "to": "libs/subscription/src/lib/product-registry.ts"
     },
     {
       "from": "doc/ccp/slices/CCP-C7-pre-execution.md",
@@ -18690,11 +18640,6 @@
     {
       "from": "doc/ccp/slices/CCP-D1-pre-execution.md",
       "status": "unscoped",
-      "to": "libs/subscription/src/lib/product-registry.ts"
-    },
-    {
-      "from": "doc/ccp/slices/CCP-D1-pre-execution.md",
-      "status": "unscoped",
       "to": "openapi/common.yaml"
     },
     {
@@ -18846,11 +18791,6 @@
       "from": "doc/ccp/slices/CCP-D2-pre-execution.md",
       "status": "unscoped",
       "to": "libs/subscription/src/lib/plan-version.ts"
-    },
-    {
-      "from": "doc/ccp/slices/CCP-D2-pre-execution.md",
-      "status": "unscoped",
-      "to": "libs/subscription/src/lib/product-registry.ts"
     },
     {
       "from": "doc/ccp/slices/CCP-D2-pre-execution.md",
@@ -21862,11 +21802,6 @@
     {
       "from": "doc/recon/as-built/D03-backend-api-surface.md",
       "status": "unscoped",
-      "to": "libs/entitlement/src/lib/entitlement.guard.ts"
-    },
-    {
-      "from": "doc/recon/as-built/D03-backend-api-surface.md",
-      "status": "unscoped",
       "to": "libs/fe-foundation/src/api/client.ts"
     },
     {
@@ -22143,16 +22078,6 @@
       "from": "doc/recon/as-built/D04-security-identity-authz.md",
       "status": "unscoped",
       "to": "libs/consent/src/lib/consent.service.ts"
-    },
-    {
-      "from": "doc/recon/as-built/D04-security-identity-authz.md",
-      "status": "unscoped",
-      "to": "libs/entitlement/src/lib/capability.ts"
-    },
-    {
-      "from": "doc/recon/as-built/D04-security-identity-authz.md",
-      "status": "unscoped",
-      "to": "libs/entitlement/src/lib/entitlement.guard.ts"
     },
     {
       "from": "doc/recon/as-built/D04-security-identity-authz.md",
@@ -23432,22 +23357,12 @@
     {
       "from": "doc/recon/as-built/D10-documents-esignature.md",
       "status": "unscoped",
-      "to": "libs/subscription/src/lib/feature-availability.ts"
-    },
-    {
-      "from": "doc/recon/as-built/D10-documents-esignature.md",
-      "status": "unscoped",
       "to": "libs/subscription/src/lib/free-personal-subscription.ts"
     },
     {
       "from": "doc/recon/as-built/D10-documents-esignature.md",
       "status": "unscoped",
       "to": "libs/subscription/src/lib/legal/legal-acceptance.service.ts"
-    },
-    {
-      "from": "doc/recon/as-built/D10-documents-esignature.md",
-      "status": "unscoped",
-      "to": "libs/subscription/src/lib/legal/legal-documents.ts"
     },
     {
       "from": "doc/recon/as-built/D10-documents-esignature.md",
@@ -25612,11 +25527,6 @@
     {
       "from": "doc/recon/coverage/C1-coverage-completeness.md",
       "status": "unscoped",
-      "to": "libs/entitlement/src/lib/capability.ts"
-    },
-    {
-      "from": "doc/recon/coverage/C1-coverage-completeness.md",
-      "status": "unscoped",
       "to": "libs/fe-foundation/src/auth/consumer.ts"
     },
     {
@@ -27223,11 +27133,6 @@
     {
       "from": "doc/recon/gaps/_fragments/D10-documents-esignature.gaps.md",
       "status": "unscoped",
-      "to": "libs/subscription/src/lib/feature-availability.ts"
-    },
-    {
-      "from": "doc/recon/gaps/_fragments/D10-documents-esignature.gaps.md",
-      "status": "unscoped",
       "to": "openapi/documents.yaml"
     },
     {
@@ -27847,17 +27752,17 @@
     {
       "from": "doc/runbooks/RELEASE-sign-standalone-billing.md",
       "status": "unscoped",
+      "to": "libs/commerce-contracts/src/lib/billing/feature-availability.ts"
+    },
+    {
+      "from": "doc/runbooks/RELEASE-sign-standalone-billing.md",
+      "status": "unscoped",
+      "to": "libs/commerce-contracts/src/lib/legal/legal-documents.ts"
+    },
+    {
+      "from": "doc/runbooks/RELEASE-sign-standalone-billing.md",
+      "status": "unscoped",
       "to": "libs/subscription/src/lib/billing/stripe-wire.ts"
-    },
-    {
-      "from": "doc/runbooks/RELEASE-sign-standalone-billing.md",
-      "status": "unscoped",
-      "to": "libs/subscription/src/lib/feature-availability.ts"
-    },
-    {
-      "from": "doc/runbooks/RELEASE-sign-standalone-billing.md",
-      "status": "unscoped",
-      "to": "libs/subscription/src/lib/legal/legal-documents.ts"
     },
     {
       "from": "doc/runbooks/RUNBOOK-backups.md",
@@ -28264,16 +28169,6 @@
       "to": "doc/runbooks/sign/monitoring-and-alerts.md"
     },
     {
-      "from": "doc/runbooks/releases/2026-11-01-sign-launch.md",
-      "status": "unscoped",
-      "to": "libs/subscription/src/lib/feature-availability.ts"
-    },
-    {
-      "from": "doc/runbooks/releases/2026-11-01-sign-launch.md",
-      "status": "unscoped",
-      "to": "libs/subscription/src/lib/legal/legal-documents.ts"
-    },
-    {
       "from": "doc/runbooks/run-layer.md",
       "status": "unscoped",
       "to": "doc/step4-deploy-substrate-recon.md"
@@ -28583,6 +28478,16 @@
     {
       "from": "doc/runbooks/sign/feature-activation-guide.md",
       "status": "unscoped",
+      "to": "libs/commerce-contracts/src/lib/billing/feature-availability.ts"
+    },
+    {
+      "from": "doc/runbooks/sign/feature-activation-guide.md",
+      "status": "unscoped",
+      "to": "libs/commerce-contracts/src/lib/legal/legal-documents.ts"
+    },
+    {
+      "from": "doc/runbooks/sign/feature-activation-guide.md",
+      "status": "unscoped",
       "to": "libs/sign/prisma/migrations/20261101130000_sign_tenant_branding/migration.sql"
     },
     {
@@ -28644,16 +28549,6 @@
       "from": "doc/runbooks/sign/feature-activation-guide.md",
       "status": "unscoped",
       "to": "libs/subscription/src/lib/commercial/commercial-plan-create.ts"
-    },
-    {
-      "from": "doc/runbooks/sign/feature-activation-guide.md",
-      "status": "unscoped",
-      "to": "libs/subscription/src/lib/feature-availability.ts"
-    },
-    {
-      "from": "doc/runbooks/sign/feature-activation-guide.md",
-      "status": "unscoped",
-      "to": "libs/subscription/src/lib/legal/legal-documents.ts"
     },
     {
       "from": "doc/runbooks/sign/feature-activation-guide.md",
@@ -30127,6 +30022,51 @@
       "from": "libs/cold-ingest-extraction/project.json",
       "status": "unscoped",
       "to": "libs/cold-ingest-extraction/tsconfig.lib.json"
+    },
+    {
+      "from": "libs/commerce-contracts/src/lib/billing/billable-products.ts",
+      "status": "unscoped",
+      "to": "apps/org-service/src/app/signup/sign-signup.service.ts"
+    },
+    {
+      "from": "libs/commerce-contracts/src/lib/legal/legal-documents.ts",
+      "status": "unscoped",
+      "to": "doc/legal/aramo-sign/esign-consent-disclosure.md"
+    },
+    {
+      "from": "libs/commerce-contracts/src/lib/legal/legal-documents.ts",
+      "status": "unscoped",
+      "to": "doc/legal/aramo-sign/personal-terms-of-service.md"
+    },
+    {
+      "from": "libs/commerce-contracts/src/lib/legal/legal-documents.ts",
+      "status": "unscoped",
+      "to": "doc/legal/aramo-sign/privacy-policy.md"
+    },
+    {
+      "from": "libs/commerce-contracts/src/lib/legal/legal-documents.ts",
+      "status": "unscoped",
+      "to": "doc/legal/aramo-sign/retention-export-deletion-policy.md"
+    },
+    {
+      "from": "libs/commerce-contracts/src/lib/legal/legal-documents.ts",
+      "status": "unscoped",
+      "to": "doc/legal/aramo-sign/terms-of-service-2.0.md"
+    },
+    {
+      "from": "libs/commerce-contracts/src/lib/legal/legal-documents.ts",
+      "status": "unscoped",
+      "to": "doc/legal/aramo-sign/terms-of-service.md"
+    },
+    {
+      "from": "libs/commerce-contracts/src/lib/legal/legal-documents.ts",
+      "status": "unscoped",
+      "to": "doc/legal/aramo/acceptable-use-policy.md"
+    },
+    {
+      "from": "libs/commerce-contracts/src/lib/legal/legal-documents.ts",
+      "status": "unscoped",
+      "to": "doc/legal/aramo/privacy-notice.md"
     },
     {
       "from": "libs/common/prisma/schema.prisma",
@@ -33552,51 +33492,6 @@
       "from": "libs/subscription/src/lib/commercial/pre-ccp-backfill.ts",
       "status": "production",
       "to": "doc/ccp/slices/CCP-A11-pre-execution.md"
-    },
-    {
-      "from": "libs/subscription/src/lib/legal/legal-documents.ts",
-      "status": "production",
-      "to": "doc/legal/aramo-sign/esign-consent-disclosure.md"
-    },
-    {
-      "from": "libs/subscription/src/lib/legal/legal-documents.ts",
-      "status": "production",
-      "to": "doc/legal/aramo-sign/personal-terms-of-service.md"
-    },
-    {
-      "from": "libs/subscription/src/lib/legal/legal-documents.ts",
-      "status": "production",
-      "to": "doc/legal/aramo-sign/privacy-policy.md"
-    },
-    {
-      "from": "libs/subscription/src/lib/legal/legal-documents.ts",
-      "status": "production",
-      "to": "doc/legal/aramo-sign/retention-export-deletion-policy.md"
-    },
-    {
-      "from": "libs/subscription/src/lib/legal/legal-documents.ts",
-      "status": "production",
-      "to": "doc/legal/aramo-sign/terms-of-service-2.0.md"
-    },
-    {
-      "from": "libs/subscription/src/lib/legal/legal-documents.ts",
-      "status": "production",
-      "to": "doc/legal/aramo-sign/terms-of-service.md"
-    },
-    {
-      "from": "libs/subscription/src/lib/legal/legal-documents.ts",
-      "status": "production",
-      "to": "doc/legal/aramo/acceptable-use-policy.md"
-    },
-    {
-      "from": "libs/subscription/src/lib/legal/legal-documents.ts",
-      "status": "production",
-      "to": "doc/legal/aramo/privacy-notice.md"
-    },
-    {
-      "from": "libs/subscription/src/lib/product-registry.ts",
-      "status": "production",
-      "to": "apps/org-service/src/app/signup/sign-signup.service.ts"
     },
     {
       "from": "libs/subscription/src/lib/usage/usage-rollup.service.ts",

@@ -39,7 +39,7 @@ import { ARAMO_SIGN_IDENTITY } from './identity';
 vi.mock('@aramo/document-templates-web/pdf', async (importOriginal) => ({ ...(await importOriginal<object>()), loadPdf: vi.fn() }));
 
 const ROOT = resolve(__dirname, '../../../../..');
-const REGISTRY_SRC = readFileSync(resolve(ROOT, 'libs/subscription/src/lib/legal/legal-documents.ts'), 'utf8');
+const REGISTRY_SRC = readFileSync(resolve(ROOT, 'libs/commerce-contracts/src/lib/legal/legal-documents.ts'), 'utf8');
 
 interface RegistryEntry {
   key: string;

@@ -1,8 +1,8 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { v7 as uuidv7 } from 'uuid';
+import { assertProductKey, type BillableProductKey } from '@aramo/commerce-contracts';
 
 import { PrismaService } from '../prisma/prisma.service.js';
-import { assertProductKey, type ProductKey } from '../product-registry.js';
 
 import { BILLING_PROVIDER_PORT, type BillingProviderKey, type BillingProviderPort, type VerifiedBillingEvent } from './billing-provider.port.js';
 import { BILLING_COMMAND_LEASE_MS, billingCommandBackoffMs } from './billing-provider-command.js';
@@ -93,7 +93,7 @@ export class BillingWebhookInboxService {
   ) {}
 
   /** Record a verified event durably, then process it (at most one processor at a time). */
-  async receive(evt: VerifiedBillingEvent, product_key: ProductKey, at: Date = new Date()): Promise<WebhookResult> {
+  async receive(evt: VerifiedBillingEvent, product_key: BillableProductKey, at: Date = new Date()): Promise<WebhookResult> {
     assertProductKey(product_key);
     // M-A12 W1-G item 4 — a store notification (App Store / Google Play) is recorded with its store.
     const provider = evt.provider ?? this.billing.provider;
@@ -124,7 +124,7 @@ export class BillingWebhookInboxService {
   }
 
   /** Re-process what a crash or a failure left behind (worker). Never throws per row. */
-  async drain(product_key: ProductKey, at: Date = new Date(), limit = 25): Promise<DrainTally> {
+  async drain(product_key: BillableProductKey, at: Date = new Date(), limit = 25): Promise<DrainTally> {
     assertProductKey(product_key);
     const tally: DrainTally = { claimed: 0, processed: 0, failed: 0, results: [] };
     for (let i = 0; i < limit; i += 1) {

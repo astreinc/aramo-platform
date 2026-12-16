@@ -1,11 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { v7 as uuidv7 } from 'uuid';
+import { BASE_COMPOSITION, type BillableProductKey } from '@aramo/commerce-contracts';
 
 import { Prisma } from '../../../prisma/generated/client/client.js';
 import { billingPeriodAt } from '../billing-period.js';
 import { planVersionTerms } from '../plan-version.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { BASE_COMPOSITION, type ProductKey } from '../product-registry.js';
 
 import { USAGE_METRICS, usageMetricOf, usageMetricsOf, type UsageMetricDefinition } from './usage-metrics.js';
 
@@ -70,7 +70,7 @@ export interface UsageMismatch {
 
 export interface UsageMetricReconciliation {
   readonly metric_key: string;
-  readonly product_key: ProductKey;
+  readonly product_key: BillableProductKey;
   readonly status: UsageReconciliationStatus;
   readonly watermark: string | null;
   readonly last_run_id: string | null;
@@ -89,7 +89,7 @@ export interface UsageMetricReconciliation {
 }
 
 export interface UsageReconciliation {
-  readonly product_key: ProductKey;
+  readonly product_key: BillableProductKey;
   readonly status: UsageReconciliationStatus;
   readonly checked_at: Date;
   readonly metrics: readonly UsageMetricReconciliation[];
@@ -142,7 +142,7 @@ export interface UsagePeriodRow {
 }
 
 export interface UsagePeriodsQuery {
-  readonly product_key: ProductKey;
+  readonly product_key: BillableProductKey;
   readonly metric_key?: string;
   readonly tenant_id?: string;
   readonly from?: Date;
@@ -426,7 +426,7 @@ export class UsageRollupService {
   // ── reconciliation ──────────────────────────────────────────────────────────────────────────
 
   /** The live reconciliation status of one product (read-only, one consistent snapshot). */
-  async reconcile(product_key: ProductKey, now: Date = new Date()): Promise<UsageReconciliation> {
+  async reconcile(product_key: BillableProductKey, now: Date = new Date()): Promise<UsageReconciliation> {
     const metrics = usageMetricsOf(product_key);
     const results = await this.prisma.$transaction(
       async (tx) => {

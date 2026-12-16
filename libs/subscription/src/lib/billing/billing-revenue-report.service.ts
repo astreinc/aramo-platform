@@ -1,7 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { BILLABLE_PRODUCT_KEYS, assertProductKey, type BillableProductKey } from '@aramo/commerce-contracts';
 
 import { billingTermOf, planVersionTerms, type PlanVersionContent } from '../plan-version.js';
-import { PRODUCT_KEYS, assertProductKey, type ProductKey } from '../product-registry.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 import { FINANCE_CURRENCY, FINANCE_SOURCES, priceFigure } from './billing-finance-report.service.js';
@@ -157,7 +157,7 @@ export interface RevenueReport {
 export interface RevenueOptions {
   readonly as_of: Date;
   readonly months?: number;
-  readonly product_key?: ProductKey;
+  readonly product_key?: BillableProductKey;
 }
 
 type Tx = Pick<PrismaService, '$queryRawUnsafe' | '$executeRawUnsafe'>;
@@ -221,7 +221,7 @@ export function computeRevenue(rows: readonly RevenueSourceRow[], opts: RevenueO
   const months = opts.months ?? REVENUE_PIPELINE_DEFAULT_MONTHS;
   if (!Number.isInteger(months) || months < 1 || months > REVENUE_PIPELINE_MAX_MONTHS) throw new RangeError(`months must be 1..${REVENUE_PIPELINE_MAX_MONTHS}`);
   const as_of = opts.as_of;
-  const products: readonly string[] = opts.product_key === undefined ? PRODUCT_KEYS : [assertProductKey(opts.product_key)];
+  const products: readonly string[] = opts.product_key === undefined ? BILLABLE_PRODUCT_KEYS : [assertProductKey(opts.product_key)];
   const scoped = rows.filter((r) => products.includes(r.product_key));
 
   const included: RevenueLine[] = [];
@@ -330,7 +330,7 @@ export class BillingRevenueReportService {
   }
 
   /** MRR / ARR and the renewal pipeline, derived from the open subscriptions and their pinned versions. */
-  async revenue(opts: { as_of?: Date; months?: number; product_key?: ProductKey } = {}): Promise<RevenueReport> {
+  async revenue(opts: { as_of?: Date; months?: number; product_key?: BillableProductKey } = {}): Promise<RevenueReport> {
     const as_of = opts.as_of ?? new Date();
     const months = opts.months ?? REVENUE_PIPELINE_DEFAULT_MONTHS;
     if (!Number.isInteger(months) || months < 1 || months > REVENUE_PIPELINE_MAX_MONTHS) throw new RangeError(`months must be 1..${REVENUE_PIPELINE_MAX_MONTHS}`);

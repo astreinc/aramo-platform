@@ -1,12 +1,12 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { v7 as uuidv7 } from 'uuid';
+import { BASE_COMPOSITION, assertProductKey, type BillableProductKey } from '@aramo/commerce-contracts';
 
 import { BillingCommandService, type BillingCommandRow } from '../billing/billing-command.service.js';
 import { BILLING_COMMAND_UNCONFIRMED_STATES, type BillingCommandState } from '../billing/billing-provider-command.js';
 import { takeBillingLock } from '../billing/governed-subscription.js';
 import { SubscriptionLifecycleService } from '../billing/subscription-lifecycle.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { BASE_COMPOSITION, assertProductKey, type ProductKey } from '../product-registry.js';
 
 import type { CommercialChangeApplicationRow } from './commercial-apply.service.js';
 import { applyExpiredNow, explanationOf } from './commercial-apply-records.js';
@@ -227,7 +227,7 @@ export class CommercialConversionService {
 
   // ---- TO_SELF_SERVICE (C-12) ---------------------------------------------------------------
 
-  private async release(tx: Tx, req: CommercialChangeRequestRow, p: ToSelfServicePayload, tenant_id: string, product_key: ProductKey, actor: CommercialActor, ctx: CommercialCallContext, now: Date): Promise<void> {
+  private async release(tx: Tx, req: CommercialChangeRequestRow, p: ToSelfServicePayload, tenant_id: string, product_key: BillableProductKey, actor: CommercialActor, ctx: CommercialCallContext, now: Date): Promise<void> {
     const governed = await governedRow(tx, tenant_id, product_key, p.governed_subscription_id);
     const { plan, version } = await releasablePlanVersion(tx, this.operators.orgDirectory(), tenant_id, product_key, p.plan_key, p.plan_version_id);
     const expires_at = new Date(p.release_expires_at);
@@ -298,7 +298,7 @@ export class CommercialConversionService {
 
   // ---- TO_GOVERNED (C-13) -------------------------------------------------------------------
 
-  private async requestProviderEnd(tx: Tx, req: CommercialChangeRequestRow, p: ConversionPayload, tenant_id: string, product_key: ProductKey, actor: CommercialActor, ctx: CommercialCallContext, now: Date): Promise<void> {
+  private async requestProviderEnd(tx: Tx, req: CommercialChangeRequestRow, p: ConversionPayload, tenant_id: string, product_key: BillableProductKey, actor: CommercialActor, ctx: CommercialCallContext, now: Date): Promise<void> {
     let target_ref: string;
     let step: string;
     let detail: Record<string, unknown>;

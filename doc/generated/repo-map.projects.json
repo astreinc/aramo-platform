@@ -1,5 +1,5 @@
 {
-  "aliasTotals": { "apps": 0, "libs": 0, "total": 104 },
+  "aliasTotals": { "apps": 0, "libs": 0, "total": 105 },
   "aliases": {
     "@aramo/activity": "./libs/activity/src/index.ts",
     "@aramo/ai-draft": "./libs/ai-draft/src/index.ts",
@@ -20,6 +20,7 @@
     "@aramo/client-submittal-policy": "./libs/client-submittal-policy/src/index.ts",
     "@aramo/client-talent-restriction": "./libs/client-talent-restriction/src/index.ts",
     "@aramo/cold-ingest-extraction": "./libs/cold-ingest-extraction/src/index.ts",
+    "@aramo/commerce-contracts": "./libs/commerce-contracts/src/index.ts",
     "@aramo/common": "./libs/common/src/index.ts",
     "@aramo/communications": "./libs/communications/src/index.ts",
     "@aramo/company": "./libs/company/src/index.ts",
@@ -516,6 +517,47 @@
       "COLD_INGEST_EXTRACTION_QUEUE_NAME",
       "ColdIngestExtractionModule",
       "ColdIngestExtractionProcessor"
+    ],
+    "@aramo/commerce-contracts": [
+      "BASE_COMPOSITION",
+      "BILLABLE_PRODUCT_KEYS",
+      "BUSINESS_LEGAL_DOCUMENT_KEYS",
+      "CAPABILITY_VALUES",
+      "DEFAULT_TENANT_CAPABILITIES",
+      "EntitlementGuard",
+      "FEATURE_AVAILABILITY",
+      "FEATURE_PREVIEW",
+      "LEGAL_CLOCK",
+      "LEGAL_DOCUMENTS",
+      "LEGAL_DOCUMENT_REGISTRY",
+      "LEGAL_DOCUMENT_TITLES",
+      "PERSONAL_LEGAL_DOCUMENT_KEYS",
+      "PERSONAL_LEGAL_PREDECESSORS",
+      "PRODUCT_CAPABILITIES",
+      "ProductContextError",
+      "REQUIRED_CAPABILITIES_KEY",
+      "RequireCapability",
+      "SIGN_FEATURE_LABELS",
+      "SIGN_PRODUCT_KEY",
+      "SIGN_ROADMAP",
+      "TENANT_CAPABILITIES_READER",
+      "advertisingHeld",
+      "approvedLegalDocument",
+      "assertMeteredKeyOf",
+      "assertProductKey",
+      "effectiveLegalDocument",
+      "effectivePersonalLegalDocument",
+      "featureLabel",
+      "isCapability",
+      "isFeatureAvailable",
+      "isProductKey",
+      "legalEffectiveFrom",
+      "legalRef",
+      "legalVersionStatus",
+      "openBaseSubscription",
+      "productOfMeteredKey",
+      "signComingSoon",
+      "systemLegalClock"
     ],
     "@aramo/common": [
       "ARAMO_POSTGRES_TEST_IMAGE",
@@ -1200,18 +1242,12 @@
       "validateEngagementPolicyDefinition"
     ],
     "@aramo/entitlement": [
-      "CAPABILITY_VALUES",
       "COMMERCIAL_GRANTED_SOURCES",
-      "DEFAULT_TENANT_CAPABILITIES",
-      "EntitlementGuard",
       "EntitlementModule",
       "EntitlementRepository",
       "GRANTED_SOURCES",
-      "REQUIRED_CAPABILITIES_KEY",
-      "RequireCapability",
       "UnknownCapabilityError",
       "grantCapabilitiesInTx",
-      "isCapability",
       "isCommercialGrantSource",
       "isGrantedSource",
       "reconcileTenantEntitlements",
@@ -1484,6 +1520,7 @@
     ],
     "@aramo/identity": [
       "ACTOR_TYPES",
+      "APP_HOME_PRODUCT_KEYS",
       "ATS_ENTRY_PATH",
       "AUDIT_FINANCIALS_GATE",
       "AUTHORIZATION_SCOPE_CACHE",
@@ -1528,7 +1565,6 @@
       "PRIVACY_OUTCOME_TEXT_MAX",
       "PRIVACY_PROOF_TTL_MS",
       "PRIVACY_SIGN_IN_LINKS",
-      "PRODUCT_KEYS",
       "PersonalSignupRepository",
       "PrismaService",
       "PrivacyRequestService",
@@ -3979,7 +4015,6 @@
       "AramoSignStandardBusinessPlanKey",
       "AramoSignStandardProfessionalPlanKey",
       "B2_CATALOG_APPLY_ACTIONS",
-      "BASE_COMPOSITION",
       "BILLING_COMMAND_ACTIONS",
       "BILLING_COMMAND_KINDS",
       "BILLING_COMMAND_KINDS_BY_ACTION",
@@ -4011,7 +4046,6 @@
       "BOOTSTRAP_CLI_FLAGS",
       "BOOTSTRAP_PLATFORM_TENANT_ID",
       "BOOTSTRAP_TARGET_EMAIL",
-      "BUSINESS_LEGAL_DOCUMENT_KEYS",
       "BillingAdjustmentFailure",
       "BillingAdjustmentRefusedError",
       "BillingCommandError",
@@ -4151,8 +4185,6 @@
       "ESIGN_ENVELOPE_ALLOWANCE",
       "ESIGN_ENVELOPE_SENT_EVENT",
       "EXTERNAL_REF_MAX_LENGTH",
-      "FEATURE_AVAILABILITY",
-      "FEATURE_PREVIEW",
       "FINANCE_AMOUNT_SCOPE",
       "FINANCE_AMOUNT_WITHHELD",
       "FINANCE_CURRENCY",
@@ -4178,10 +4210,6 @@
       "LEGAL_CHANGE_MIN_NOTICE_DAYS",
       "LEGAL_CHANGE_NOTICE_TEMPLATE",
       "LEGAL_CHANGE_SUMMARIES",
-      "LEGAL_CLOCK",
-      "LEGAL_DOCUMENTS",
-      "LEGAL_DOCUMENT_REGISTRY",
-      "LEGAL_DOCUMENT_TITLES",
       "LegalAcceptanceService",
       "LegalChangeNoticeRefusedError",
       "LegalChangeNoticeRepository",
@@ -4209,8 +4237,6 @@
       "PAYMENT_RECORD_OPERATIONS",
       "PAYMENT_RECORD_SCOPE",
       "PAYMENT_REFUSAL_CODES",
-      "PERSONAL_LEGAL_DOCUMENT_KEYS",
-      "PERSONAL_LEGAL_PREDECESSORS",
       "PIN_REASON_CHANGE_REQUEST",
       "PIN_REASON_PROVIDER_PLAN_CHANGE",
       "PLAN_CREATE_ALLOWANCE_PERIOD",
@@ -4244,8 +4270,6 @@
       "PORTAL_CONFIGURATION_STATES",
       "PRICE_CHANGE_UNDEFINED_DETAIL",
       "PRICE_TAX_MODES",
-      "PRODUCT_CAPABILITIES",
-      "PRODUCT_KEYS",
       "PROVIDER_TEXT_KEYS",
       "PaymentRecordRefusedError",
       "PlanVersionContentError",
@@ -4254,7 +4278,6 @@
       "PlanVersionStateError",
       "PlatformOwnerBootstrapRefusedError",
       "PolicyActivationRefusedError",
-      "ProductContextError",
       "RAZORPAY_COUNTRY",
       "RAZORPAY_CURRENCY",
       "RAZORPAY_DEFAULT_API_BASE",
@@ -4299,9 +4322,6 @@
       "SELF_SERVICE_PRODUCTS",
       "SELF_SERVICE_PRODUCT_REGISTRY",
       "SELLING_ENTITY_REGISTRATION_KEYS",
-      "SIGN_FEATURE_LABELS",
-      "SIGN_PRODUCT_KEY",
-      "SIGN_ROADMAP",
       "SIGN_STRIPE_LIVE_BILLING_FLAG",
       "SIGN_USAGE_BILLING_FLAG",
       "STORAGE_CAPACITY_KEY",
@@ -4366,7 +4386,6 @@
       "addCalendarDays",
       "addMonthsClamped",
       "adjustmentOperationOf",
-      "advertisingHeld",
       "aggregateLedger",
       "appleStoreConfig",
       "appleSubscriptionState",
@@ -4375,12 +4394,10 @@
       "applyPriceUnitEdit",
       "applyRegionalPriceEdits",
       "approvalExpiresAt",
-      "approvedLegalDocument",
       "arrangementPayloadErrors",
       "assertBootstrapArguments",
       "assertChainStillSatisfiableAtApply",
       "assertNotProduction",
-      "assertProductKey",
       "assertTemplateSendable",
       "assessRefundAmount",
       "billingCommandIdempotencyKey",
@@ -4433,8 +4450,6 @@
       "diffAlerts",
       "discountCouponRef",
       "discountEscalates",
-      "effectiveLegalDocument",
-      "effectivePersonalLegalDocument",
       "effectivePlatformOwners",
       "effectiveProviderPrice",
       "effectivePurchasedSeats",
@@ -4446,7 +4461,6 @@
       "evaluateRefundExecution",
       "evidenceVisible",
       "explanationOf",
-      "featureLabel",
       "financeAmountAccess",
       "findWebPin",
       "formatCheckoutCutoverReport",
@@ -4472,23 +4486,18 @@
       "isCalendarDate",
       "isCatalogApplicable",
       "isContractPriced",
-      "isFeatureAvailable",
       "isFinancialCommandKind",
       "isFinancialRequestAction",
       "isGovernedSubscription",
       "isIanaTimeZone",
       "isMeteredUnitKey",
       "isPlatformLastOwnerViolation",
-      "isProductKey",
       "isStoreBillingProvider",
       "isSubscriptionArrangement",
       "isWebBillingProvider",
       "isWebProvider",
       "isWithinPastDueGrace",
       "legalChangeAudience",
-      "legalEffectiveFrom",
-      "legalRef",
-      "legalVersionStatus",
       "liveStripeBillingEnabled",
       "liveStripeBillingHeld",
       "mapProviderStatus",
@@ -4532,7 +4541,6 @@
       "postTerminationExportDays",
       "priceFigure",
       "priceUnitOf",
-      "productOfMeteredKey",
       "productOfMeteredUnit",
       "projectApprovalNotes",
       "projectChangeRequestFinance",
@@ -4572,7 +4580,6 @@
       "seatPriceUnitRefusal",
       "selfServiceCommandIdempotencyKey",
       "sendErrorCode",
-      "signComingSoon",
       "storeBillingEnabled",
       "storeListingErrors",
       "storePinInterval",
@@ -4591,7 +4598,6 @@
       "subscriptionTerm",
       "subscriptionTermPrice",
       "supportExtensionWindow",
-      "systemLegalClock",
       "takeBillingLock",
       "taxAvailability",
       "templateSha256",
@@ -5130,6 +5136,16 @@
     "@aramo/attachment": [{ "project": "ats-service", "status": "production" }],
     "@aramo/audit": [],
     "@aramo/auth": [
+      {
+        "from": "libs/commerce-contracts/src/lib/plan-access/entitlement.guard.ts",
+        "project": "(unscoped)",
+        "status": "unscoped"
+      },
+      {
+        "from": "libs/commerce-contracts/src/tests/entitlement.guard.spec.ts",
+        "project": "(unscoped)",
+        "status": "unscoped"
+      },
       {
         "excludedBy": "src/tests/**/*",
         "from": "libs/activity/src/tests/contact-subject.spec.ts",
@@ -5938,17 +5954,10 @@
       { "project": "documents-service", "status": "production" },
       {
         "excludedBy": "src/tests/**/*",
-        "from": "libs/entitlement/src/tests/entitlement.guard.spec.ts",
-        "project": "entitlement",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
         "from": "libs/entitlement/src/tests/px3-esign-entitlement.spec.ts",
         "project": "entitlement",
         "status": "excluded"
       },
-      { "project": "entitlement", "status": "production" },
       { "project": "examination", "status": "production" },
       { "project": "export", "status": "production" },
       {
@@ -7726,7 +7735,411 @@
       },
       { "project": "ats-service", "status": "production" }
     ],
+    "@aramo/commerce-contracts": [
+      { "project": "activity", "status": "production" },
+      {
+        "from": "pact/provider/src/verify-sign.ts",
+        "project": "aramo-pact-provider",
+        "status": "unscoped"
+      },
+      { "project": "ats-documents", "status": "production" },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/ats-service/src/tests/ati-sep-1-t10-trust-surfaces.integration.spec.ts",
+        "project": "ats-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/ats-service/src/tests/create-submittal.unit.spec.ts",
+        "project": "ats-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/ats-service/src/tests/documents-http.integration.spec.ts",
+        "project": "ats-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/ats-service/src/tests/examine.controller.spec.ts",
+        "project": "ats-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/ats-service/src/tests/rtr-controller-entitlement.unit.spec.ts",
+        "project": "ats-service",
+        "status": "excluded"
+      },
+      { "project": "ats-service", "status": "production" },
+      { "project": "attachment", "status": "production" },
+      { "project": "calendar", "status": "production" },
+      { "project": "client-selection", "status": "production" },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/company/src/tests/address-lookup.controller.spec.ts",
+        "project": "company",
+        "status": "excluded"
+      },
+      { "project": "company", "status": "production" },
+      { "project": "contact", "status": "production" },
+      { "project": "documents", "status": "production" },
+      { "project": "documents-service", "status": "production" },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/entitlement/src/tests/ccp-a7-revoke-provenance.integration.spec.ts",
+        "project": "entitlement",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/entitlement/src/tests/default-tenant-capabilities.spec.ts",
+        "project": "entitlement",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/entitlement/src/tests/entitlement-reconcile.integration.spec.ts",
+        "project": "entitlement",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/entitlement/src/tests/px3-esign-entitlement.spec.ts",
+        "project": "entitlement",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/entitlement/src/tests/reconcile-entitlements.spec.ts",
+        "project": "entitlement",
+        "status": "excluded"
+      },
+      { "project": "entitlement", "status": "production" },
+      {
+        "from": "libs/entitlement/prisma/seed-entitlements.ts",
+        "project": "entitlement",
+        "status": "unscoped"
+      },
+      { "project": "export", "status": "production" },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/identity/src/tests/domain-verification-delegation.spec.ts",
+        "project": "identity",
+        "status": "excluded"
+      },
+      { "project": "identity", "status": "production" },
+      { "project": "identity-contracts", "status": "production" },
+      { "project": "import", "status": "production" },
+      { "project": "integration", "status": "production" },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/org-service/src/tests/personal-signup-native.spec.ts",
+        "project": "org-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/org-service/src/tests/personal-signup-terms-v2.spec.ts",
+        "project": "org-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/org-service/src/tests/personal-signup.integration.spec.ts",
+        "project": "org-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/org-service/src/tests/phone-at-signup-1.spec.ts",
+        "project": "org-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/org-service/src/tests/sign-signup.integration.spec.ts",
+        "project": "org-service",
+        "status": "excluded"
+      },
+      { "project": "org-service", "status": "production" },
+      { "project": "pipeline", "status": "production" },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/platform-admin/src/tests/ccp-d1-usage-authorization.spec.ts",
+        "project": "platform-admin",
+        "status": "excluded"
+      },
+      { "project": "platform-admin", "status": "production" },
+      { "project": "portal", "status": "production" },
+      { "project": "reporting", "status": "production" },
+      { "project": "requisition", "status": "production" },
+      { "project": "saved-list", "status": "production" },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/cloud-google-picker-a4.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/cloud-preview-a1.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/cloud-preview-a2.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/document-seal-remote-signing.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/esign-sender.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/fixtures/tos-v20-acceptance.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/personal-legal-status.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/regulated-signing.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/rfc3161-tsa.adapter.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/sender-reports.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/sender-templates.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/sign-branding.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/sign-cloud-storage.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/sign-custom-roles.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/sign-email-otp.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/sign-legal.integration.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/sign-messaging.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/sign-mobile-contracts.integration.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/sign-sharepoint.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/sign-witness-delegate-access-code.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/sms-consent-1.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/template-product-1-sender-template-studio.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      { "project": "sign-service", "status": "production" },
+      { "project": "submittal", "status": "production" },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/subscription/src/tests/ccp-a11-astre-backfill.integration.spec.ts",
+        "project": "subscription",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/subscription/src/tests/ccp-a4-product-dimension.integration.spec.ts",
+        "project": "subscription",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/subscription/src/tests/ccp-a4-sign-equality.integration.spec.ts",
+        "project": "subscription",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/subscription/src/tests/ccp-a5-plan-version.integration.spec.ts",
+        "project": "subscription",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/subscription/src/tests/ccp-b3-subscription-read.integration.spec.ts",
+        "project": "subscription",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/subscription/src/tests/ccp-c4-billing-adjustments.integration.spec.ts",
+        "project": "subscription",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/subscription/src/tests/ccp-c7-self-service.integration.spec.ts",
+        "project": "subscription",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/subscription/src/tests/ccp-d1-usage-rollups.integration.spec.ts",
+        "project": "subscription",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/subscription/src/tests/ccp-plan-create.spec.ts",
+        "project": "subscription",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/subscription/src/tests/commercial-catalog-a1.integration.spec.ts",
+        "project": "subscription",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/subscription/src/tests/legal-acceptance-origin.spec.ts",
+        "project": "subscription",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/subscription/src/tests/legal-change-notice-template.spec.ts",
+        "project": "subscription",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/subscription/src/tests/legal-documents.spec.ts",
+        "project": "subscription",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/subscription/src/tests/legal-publication-readiness.spec.ts",
+        "project": "subscription",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/subscription/src/tests/sign-personal-checkout-terms.spec.ts",
+        "project": "subscription",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/subscription/src/tests/sign-usage-metering.integration.spec.ts",
+        "project": "subscription",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/subscription/src/tests/sign-usage-metering.spec.ts",
+        "project": "subscription",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/subscription/src/tests/support/legal-registry.ts",
+        "project": "subscription",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/subscription/src/tests/upcoming-legal-changes.registry.spec.ts",
+        "project": "subscription",
+        "status": "excluded"
+      },
+      { "project": "subscription", "status": "production" },
+      {
+        "from": "libs/subscription/prisma/seed-development-subscription.ts",
+        "project": "subscription",
+        "status": "unscoped"
+      },
+      { "project": "talent-record", "status": "production" },
+      { "project": "task", "status": "production" }
+    ],
     "@aramo/common": [
+      {
+        "from": "libs/commerce-contracts/src/lib/plan-access/entitlement.guard.ts",
+        "project": "(unscoped)",
+        "status": "unscoped"
+      },
       { "from": "tools/send-mailer-proof.ts", "project": "(unscoped)", "status": "unscoped" },
       {
         "excludedBy": "src/tests/**/*",
@@ -12819,31 +13232,7 @@
       { "project": "ats-documents", "status": "production" },
       {
         "excludedBy": "src/tests/**/*",
-        "from": "apps/ats-service/src/tests/ati-sep-1-t10-trust-surfaces.integration.spec.ts",
-        "project": "ats-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
         "from": "apps/ats-service/src/tests/ccp-a4-ats-sign-availability.integration.spec.ts",
-        "project": "ats-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/ats-service/src/tests/create-submittal.unit.spec.ts",
-        "project": "ats-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/ats-service/src/tests/documents-http.integration.spec.ts",
-        "project": "ats-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/ats-service/src/tests/examine.controller.spec.ts",
         "project": "ats-service",
         "status": "excluded"
       },
@@ -12875,12 +13264,6 @@
       },
       { "project": "calendar", "status": "production" },
       { "project": "client-selection", "status": "production" },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "libs/company/src/tests/address-lookup.controller.spec.ts",
-        "project": "company",
-        "status": "excluded"
-      },
       { "project": "company", "status": "production" },
       { "project": "contact", "status": "production" },
       { "project": "documents", "status": "production" },
@@ -12888,18 +13271,11 @@
       { "project": "export", "status": "production" },
       {
         "excludedBy": "src/tests/**/*",
-        "from": "libs/identity/src/tests/domain-verification-delegation.spec.ts",
-        "project": "identity",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
         "from": "libs/identity/src/tests/ic3-pr8-esign-sender-boundary.integration.spec.ts",
         "project": "identity",
         "status": "excluded"
       },
       { "project": "identity", "status": "production" },
-      { "project": "identity-contracts", "status": "production" },
       { "project": "import", "status": "production" },
       { "project": "integration", "status": "production" },
       { "project": "intelligence-integration", "status": "production" },
@@ -12961,12 +13337,6 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/d7b-sign-api-plan-check.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/esign-sender.spec.ts",
         "project": "sign-service",
         "status": "excluded"
       },
@@ -18822,11 +19192,6 @@
         "status": "unscoped"
       },
       {
-        "from": "pact/provider/src/verify-sign.ts",
-        "project": "aramo-pact-provider",
-        "status": "unscoped"
-      },
-      {
         "excludedBy": "src/tests/**/*",
         "from": "apps/ats-service/src/tests/ccp-a4-ats-sign-availability.integration.spec.ts",
         "project": "ats-service",
@@ -18859,25 +19224,7 @@
       },
       {
         "excludedBy": "src/tests/**/*",
-        "from": "apps/org-service/src/tests/personal-signup-native.spec.ts",
-        "project": "org-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/org-service/src/tests/personal-signup-terms-v2.spec.ts",
-        "project": "org-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
         "from": "apps/org-service/src/tests/personal-signup.integration.spec.ts",
-        "project": "org-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/org-service/src/tests/phone-at-signup-1.spec.ts",
         "project": "org-service",
         "status": "excluded"
       },
@@ -19137,37 +19484,7 @@
       },
       {
         "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/cloud-google-picker-a4.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/cloud-preview-a1.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/cloud-preview-a2.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/d7b-sign-commercial-org-directory.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/document-seal-remote-signing.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/fixtures/tos-v20-acceptance.ts",
         "project": "sign-service",
         "status": "excluded"
       },
@@ -19197,24 +19514,6 @@
       },
       {
         "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/regulated-signing.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/rfc3161-tsa.adapter.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/sender-reports.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/sender-templates.spec.ts",
         "project": "sign-service",
         "status": "excluded"
@@ -19233,49 +19532,13 @@
       },
       {
         "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/sign-branding.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/sign-business-per-seat.spec.ts",
         "project": "sign-service",
         "status": "excluded"
       },
       {
         "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/sign-cloud-storage.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/sign-custom-roles.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/sign-email-otp.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/sign-legal-notices.integration.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/sign-legal.integration.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/sign-messaging.spec.ts",
         "project": "sign-service",
         "status": "excluded"
       },
@@ -19300,24 +19563,6 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/sign-renewal-notice.worker.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/sign-sharepoint.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/sign-witness-delegate-access-code.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/sms-consent-1.spec.ts",
         "project": "sign-service",
         "status": "excluded"
       },

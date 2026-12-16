@@ -1,6 +1,7 @@
 import { Type } from 'class-transformer';
 import { IsIn, IsInt, IsOptional, Max, Min } from 'class-validator';
-import { BILLING_STATUS_MAX_INVOICE_LIMIT, PRODUCT_KEYS, type ProductKey } from '@aramo/subscription';
+import { BILLING_STATUS_MAX_INVOICE_LIMIT } from '@aramo/subscription';
+import { BILLABLE_PRODUCT_KEYS, type BillableProductKey } from '@aramo/commerce-contracts';
 
 // CCP-C3 — GET /platform/commercial/tenants/{tenant_id}/billing-status and
 // GET /platform/commercial/billing-portal-configuration (platform:billing:read): READ-THROUGH
@@ -18,7 +19,7 @@ export interface TaxAvailabilityDto {
 }
 
 export class TenantBillingStatusQueryDto {
-  @IsIn([...PRODUCT_KEYS]) product_key!: ProductKey;
+  @IsIn([...BILLABLE_PRODUCT_KEYS]) product_key!: BillableProductKey;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(BILLING_STATUS_MAX_INVOICE_LIMIT) invoice_limit?: number;
 }
 
@@ -95,7 +96,7 @@ export interface BillingPortalConfigurationResponseDto {
 // Aramo-CCP-Console-Refund-Request-Directive-v1_0-LOCKED §2 item 1 — the refundable payments of a
 // tenant's open self-service subscription (Finance amount holders only).
 export class RefundablePaymentsQueryDto {
-  @IsIn([...PRODUCT_KEYS]) product_key!: ProductKey;
+  @IsIn([...BILLABLE_PRODUCT_KEYS]) product_key!: BillableProductKey;
 }
 
 export interface RefundablePaymentDto {

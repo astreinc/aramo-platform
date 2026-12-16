@@ -15,7 +15,7 @@ import {
   RolesGuard,
 } from '@aramo/authorization';
 import { AramoError, RequestId } from '@aramo/common';
-import { EntitlementGuard, RequireCapability } from '@aramo/entitlement';
+import { EntitlementGuard, RequireCapability } from '@aramo/commerce-contracts';
 
 import type {
   AssignmentPipelineReportView,

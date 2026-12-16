@@ -1,9 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { v7 as uuidv7 } from 'uuid';
+import { assertMeteredKeyOf, openBaseSubscription, type BillableProductKey } from '@aramo/commerce-contracts';
 
 import { planVersionTerms } from './plan-version.js';
 import { PrismaService } from './prisma/prisma.service.js';
-import { assertMeteredKeyOf, openBaseSubscription, type ProductKey } from './product-registry.js';
 
 // Commercial Plans Amendment A1 — per-tenant capacity limits (not periodic):
 // storage bytes, template count. "Unlimited signing is not unlimited storage."
@@ -19,7 +19,7 @@ import { assertMeteredKeyOf, openBaseSubscription, type ProductKey } from './pro
 // NOT_SUBSCRIBED. A plan without a row for the capacity (the pre-catalog
 // operator plan) is not limited; an unlimited row is not limited. Usage is
 // always recorded.
-// CCP-A4 (MP-A2 N-11) — the product is explicit (a required ProductKey); only that
+// CCP-A4 (MP-A2 N-11) — the product is explicit (a required BillableProductKey); only that
 // product's open BASE subscription decides the limit, and the capacity key must belong
 // to that product (sign.storage_bytes → sign).
 // CCP-A5 (MP-A2 N-18) — the limit comes from the subscription's PINNED plan version
@@ -44,7 +44,7 @@ type Tx = Parameters<Parameters<PrismaService['$transaction']>[0]>[0];
 export class CapacityService {
   constructor(private readonly prisma: PrismaService) {}
 
-  private async limitOf(db: Tx | PrismaService, tenant_id: string, product_key: ProductKey, capacity_key: string): Promise<{ subscribed: boolean; limit: number | null }> {
+  private async limitOf(db: Tx | PrismaService, tenant_id: string, product_key: BillableProductKey, capacity_key: string): Promise<{ subscribed: boolean; limit: number | null }> {
     assertMeteredKeyOf(product_key, capacity_key);
     const sub = await db.tenantSubscription.findFirst({
       where: openBaseSubscription(tenant_id, product_key),
@@ -61,12 +61,12 @@ export class CapacityService {
     return Number(agg._sum.quantity ?? 0n);
   }
 
-  async status(tenant_id: string, product_key: ProductKey, capacity_key: string): Promise<CapacityStatus & { subscribed: boolean }> {
+  async status(tenant_id: string, product_key: BillableProductKey, capacity_key: string): Promise<CapacityStatus & { subscribed: boolean }> {
     const { subscribed, limit } = await this.limitOf(this.prisma, tenant_id, product_key, capacity_key);
     return { capacity_key, limit, unlimited: limit === null, used: await this.usedOf(this.prisma, tenant_id, capacity_key), subscribed };
   }
 
-  async reserve(input: { tenant_id: string; product_key: ProductKey; capacity_key: string; ref: string; quantity: number; enforce?: boolean; at?: Date }): Promise<CapacityReserveResult> {
+  async reserve(input: { tenant_id: string; product_key: BillableProductKey; capacity_key: string; ref: string; quantity: number; enforce?: boolean; at?: Date }): Promise<CapacityReserveResult> {
     assertMeteredKeyOf(input.product_key, input.capacity_key);
     if (!Number.isSafeInteger(input.quantity) || input.quantity < 0) throw new Error('capacity quantity must be a non-negative integer');
     const enforce = input.enforce ?? true;
@@ -90,7 +90,7 @@ export class CapacityService {
     });
   }
 
-  async release(input: { tenant_id: string; product_key: ProductKey; capacity_key: string; ref: string; at?: Date }): Promise<boolean> {
+  async release(input: { tenant_id: string; product_key: BillableProductKey; capacity_key: string; ref: string; at?: Date }): Promise<boolean> {
     assertMeteredKeyOf(input.product_key, input.capacity_key);
     const n = await this.prisma.capacityUsage.updateMany({
       where: { tenant_id: input.tenant_id, capacity_key: input.capacity_key, ref: input.ref, state: 'ACTIVE' },

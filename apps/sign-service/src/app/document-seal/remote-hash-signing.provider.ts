@@ -1,7 +1,7 @@
 import { request as httpsRequest, Agent } from 'node:https';
 
 import { Logger } from '@nestjs/common';
-import { isFeatureAvailable, type FeatureAvailability } from '@aramo/subscription';
+import { isFeatureAvailable, type FeatureAvailability } from '@aramo/commerce-contracts';
 import { signatureFromVendorCms, type DocumentSealIdentity, type DocumentSealSigningProvider } from '@aramo/sign';
 
 import {

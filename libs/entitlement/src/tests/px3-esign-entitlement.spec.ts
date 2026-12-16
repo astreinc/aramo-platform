@@ -2,10 +2,8 @@ import { describe, it, expect, vi } from 'vitest';
 import { Reflector } from '@nestjs/core';
 import type { ExecutionContext } from '@nestjs/common';
 import type { AuthContext } from '@aramo/auth';
+import { type Capability, EntitlementGuard, REQUIRED_CAPABILITIES_KEY } from '@aramo/commerce-contracts';
 
-import type { Capability } from '../lib/capability.js';
-import { EntitlementGuard } from '../lib/entitlement.guard.js';
-import { REQUIRED_CAPABILITIES_KEY } from '../lib/entitlement.metadata.js';
 import type { EntitlementRepository } from '../lib/entitlement.repository.js';
 
 // PX-V1 PX-3 — the `sign` capability is now LOAD-BEARING for the authenticated

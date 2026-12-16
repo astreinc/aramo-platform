@@ -7,7 +7,8 @@ import {
   type SignBrandingPort,
   type StoredBranding,
 } from '@aramo/sign';
-import { ESIGN_ENVELOPE_ALLOWANCE, SIGN_PRODUCT_KEY, SubscriptionLifecycleService } from '@aramo/subscription';
+import { ESIGN_ENVELOPE_ALLOWANCE, SubscriptionLifecycleService } from '@aramo/subscription';
+import { SIGN_PRODUCT_KEY } from '@aramo/commerce-contracts';
 
 import { SIGN_BRANDING_FEATURE, SignFeatureGate } from '../sign-feature.gate.js';
 

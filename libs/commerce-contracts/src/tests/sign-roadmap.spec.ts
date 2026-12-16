@@ -2,8 +2,8 @@
 // the one set of feature names (R-4) and the D-4 AI hold, all decided in libs/subscription.
 import { describe, expect, it } from 'vitest';
 
-import { FEATURE_AVAILABILITY, type FeatureAvailability } from '../lib/feature-availability.js';
-import { SIGN_FEATURE_LABELS, SIGN_ROADMAP, advertisingHeld, featureLabel, signComingSoon, type SignRoadmapEntry } from '../lib/sign-roadmap.js';
+import { FEATURE_AVAILABILITY, type FeatureAvailability } from '../lib/billing/feature-availability.js';
+import { SIGN_FEATURE_LABELS, SIGN_ROADMAP, advertisingHeld, featureLabel, signComingSoon, type SignRoadmapEntry } from '../lib/billing/sign-roadmap.js';
 
 const ROADMAP: readonly SignRoadmapEntry[] = [
   { key: 'launched', label: 'Launched', feature_keys: ['x.a', 'x.b'], tenant_kinds: ['PERSONAL', 'BUSINESS'] },
