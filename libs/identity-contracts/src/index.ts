@@ -27,7 +27,6 @@ export * from './lib/personal/personal-signup.ports.js';
 export * from './lib/personal/in-memory-personal-signup-risk-state.testing.js';
 export * from './lib/personal/robot-check.port.js';
 export * from './lib/personal/signup-phone.js';
-export * from './lib/personal/signup-sms.contract.js';
 export * from './lib/personal/sms-verification.port.js';
 export * from './lib/personal/verification-code-sms.js';
 export * from './lib/privacy/identity-dependency-report.js';

@@ -8911,105 +8911,6 @@ paths:
           description: Client authentication failed.
         '403':
           description: The client is not the first-party ATS application.
-  /v1/sign/s2s/signup-sms/reach:
-    post:
-      operationId: signupSmsReach
-      summary: Can Aramo text this signup number now (PHONE-AT-SIGNUP-1 B1 / B2)?
-      description: >
-        Service-to-service only (no public route); called by platform-admin. Signed with the aramo-sign-s2s-v1
-        scheme (method, exact path, query, timestamp; HMAC-SHA256, ±300 s) keyed by SIGN_SIGNUP_SMS_SECRET,
-        the body bound by the signed `body_sha256` query parameter (sha256 hex of the key-sorted JSON body).
-        `reachable` is the configured SMS providers' answer, the one country rule included
-        (SIGN_SMS_AWS_COUNTRIES, default US). No secret configured: 503, always.
-      tags: [signup-s2s]
-      security: []
-      parameters:
-        - $ref: '#/components/parameters/SignupSmsBodyDigest'
-        - $ref: '#/components/parameters/SignupSmsTimestamp'
-        - $ref: '#/components/parameters/SignupSmsSignature'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [to_e164]
-              properties:
-                to_e164:
-                  type: string
-                  pattern: '^\+[1-9]\d{6,14}$'
-      responses:
-        '200':
-          description: The answer.
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [reachable]
-                properties:
-                  reachable:
-                    type: boolean
-        '400':
-          description: Not an E.164 number.
-        '401':
-          description: Missing, stale or invalid signature, or a body that does not match `body_sha256`.
-        '503':
-          description: SIGN_SIGNUP_SMS_SECRET is not configured (never served unauthenticated).
-  /v1/sign/s2s/signup-sms/send:
-    post:
-      operationId: signupSmsSend
-      summary: Text a signup verification code (PHONE-AT-SIGNUP-1 B1).
-      description: >
-        Service-to-service only (no public route); called by platform-admin, which generates, hashes and checks
-        the code — sign-service only delivers it (the shared verification code text) and never stores or logs it.
-        Signed as /reach. A number that replied STOP to Aramo (the one opt-out list) is never texted
-        (`opted_out`); a number no provider serves is `unreachable`.
-      tags: [signup-s2s]
-      security: []
-      parameters:
-        - $ref: '#/components/parameters/SignupSmsBodyDigest'
-        - $ref: '#/components/parameters/SignupSmsTimestamp'
-        - $ref: '#/components/parameters/SignupSmsSignature'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [to_e164, code, ttl_minutes, reference]
-              properties:
-                to_e164:
-                  type: string
-                  pattern: '^\+[1-9]\d{6,14}$'
-                code:
-                  type: string
-                  pattern: '^\d{6}$'
-                ttl_minutes:
-                  type: integer
-                  minimum: 1
-                  maximum: 60
-                reference:
-                  type: string
-                  minLength: 1
-                  maxLength: 100
-      responses:
-        '200':
-          description: What the sender did.
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [outcome]
-                properties:
-                  outcome:
-                    type: string
-                    enum: [sent, opted_out, unreachable, failed]
-        '400':
-          description: Invalid number, code, ttl_minutes or reference.
-        '401':
-          description: Missing, stale or invalid signature, or a body that does not match `body_sha256`.
-        '503':
-          description: SIGN_SIGNUP_SMS_SECRET is not configured (never served unauthenticated).
   /internal/sign/personal-risk/state:
     get:
       operationId: getSignPersonalRiskState
@@ -11422,15 +11323,7 @@ components:
       schema:
         type: string
         pattern: '^[A-Za-z0-9_-]{8,128}$'
-    # PHONE-AT-SIGNUP-1 B1 — the signed service-to-service request (aramo-sign-s2s-v1).
-    SignupSmsBodyDigest:
-      name: body_sha256
-      in: query
-      required: true
-      description: sha256 hex of the key-sorted canonical JSON body (covered by the signature).
-      schema:
-        type: string
-        pattern: '^[0-9a-f]{64}$'
+    # The signed service-to-service request headers (aramo-sign-s2s-v1).
     SignS2sTimestamp:
       name: x-aramo-sign-s2s-timestamp
       in: header
@@ -11444,21 +11337,6 @@ components:
       in: header
       required: true
       description: base64(HMAC-SHA256(the declared caller key, canonical aramo-sign-s2s-v1 string)).
-      schema:
-        type: string
-    SignupSmsTimestamp:
-      name: x-aramo-sign-s2s-timestamp
-      in: header
-      required: true
-      description: Unix seconds; within ±300 s of the server clock.
-      schema:
-        type: string
-        pattern: '^\d{1,12}$'
-    SignupSmsSignature:
-      name: x-aramo-sign-s2s-signature
-      in: header
-      required: true
-      description: base64(HMAC-SHA256(SIGN_SIGNUP_SMS_SECRET, canonical aramo-sign-s2s-v1 string)).
       schema:
         type: string
     # SIGN-FREE-PARITY-1 S6 — a cloud storage provider.

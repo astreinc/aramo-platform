@@ -11877,11 +11877,6 @@
     {
       "from": "ci/config/api-surface-manifest.json",
       "status": "unscoped",
-      "to": "apps/sign-service/src/app/messaging/signup-sms.controller.ts"
-    },
-    {
-      "from": "ci/config/api-surface-manifest.json",
-      "status": "unscoped",
       "to": "apps/sign-service/src/app/messaging/sms-consent.controller.ts"
     },
     {
@@ -13739,11 +13734,6 @@
       "from": "doc/backlog/sign-personal-sms-provider-selection.md",
       "status": "unscoped",
       "to": "apps/sign-service/src/app/messaging/messaging-adapters.ts"
-    },
-    {
-      "from": "doc/backlog/sign-personal-sms-provider-selection.md",
-      "status": "unscoped",
-      "to": "apps/sign-service/src/app/messaging/signup-sms.controller.ts"
     },
     {
       "from": "doc/backlog/sign-personal-sms-provider-selection.md",

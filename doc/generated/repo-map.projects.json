@@ -3413,7 +3413,6 @@
       "UNTITLED_ENVELOPE",
       "UPLOAD_OPTION_COPY",
       "VALIDATIONS_BY_TYPE",
-      "VERIFICATION_CODE_SMS_TEXT",
       "VIEW_LABEL",
       "VOID_REASON_COPY",
       "VOID_REASON_MAX",
@@ -3698,7 +3697,6 @@
       "toggleOneOfValue",
       "upcoming",
       "usableTriggerIndexes",
-      "verificationCodeSmsText",
       "viewCounts",
       "viewParams",
       "voidReasonProblem",
@@ -11055,12 +11053,6 @@
       },
       {
         "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/phone-at-signup-1.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/recipient-inbox.integration.spec.ts",
         "project": "sign-service",
         "status": "excluded"
@@ -12482,13 +12474,6 @@
       },
       { "project": "documents-service", "status": "production" },
       {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/org-service/src/tests/phone-at-signup-1-sender.spec.ts",
-        "project": "org-service",
-        "status": "excluded"
-      },
-      { "project": "org-service", "status": "production" },
-      {
         "from": "pact/consumers/platform-admin-ats-privacy/src/ats-legal-holds.consumer.test.ts",
         "project": "platform-admin-ats-privacy-pact",
         "status": "unscoped"
@@ -12514,12 +12499,6 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/native-signature-provider-fields.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/phone-at-signup-1.spec.ts",
         "project": "sign-service",
         "status": "excluded"
       },
@@ -14880,13 +14859,13 @@
       },
       {
         "excludedBy": "src/tests/**/*",
-        "from": "apps/org-service/src/tests/phone-at-signup-1-sender.spec.ts",
+        "from": "apps/org-service/src/tests/phone-at-signup-1.spec.ts",
         "project": "org-service",
         "status": "excluded"
       },
       {
         "excludedBy": "src/tests/**/*",
-        "from": "apps/org-service/src/tests/phone-at-signup-1.spec.ts",
+        "from": "apps/org-service/src/tests/signup-sms-org-1-sender.spec.ts",
         "project": "org-service",
         "status": "excluded"
       },
@@ -17711,12 +17690,6 @@
       },
       {
         "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/phone-at-signup-1.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/public-api-events.spec.ts",
         "project": "sign-service",
         "status": "excluded"
@@ -18569,12 +18542,6 @@
         "from": "mobile/sign/src/screens/signing/SigningScreen.tsx",
         "project": "sign-mobile",
         "status": "unscoped"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/phone-at-signup-1.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
       },
       {
         "excludedBy": "src/tests/**/*",
