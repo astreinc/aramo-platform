@@ -98,3 +98,38 @@ export {
   verifyCommerceServiceRequest,
 } from './lib/s2s/commerce-s2s.js';
 export { COMMERCE_S2S_ROUTE_CALLERS, commerceS2sRouteCallers } from './lib/s2s/commerce-s2s-routes.js';
+
+// Plan-access contracts (S2): the routes, shapes, signing helpers, the client and the host wiring.
+export {
+  COMMERCE_TENANT_CAPABILITIES_PATH,
+  COMMERCE_CAPABILITY_TENANTS_PATH,
+  COMMERCE_GRANTS_PATH,
+  COMMERCE_PLAN_ACCESS_TIMEOUT_MS,
+  COMMERCE_SERVICE_URL_ENV,
+  DEFAULT_COMMERCE_SERVICE_URL,
+  COMMERCE_S2S_BODY_DIGEST_PARAM,
+  COMMERCE_CAPABILITY_TENANTS_DEFAULT_LIMIT,
+  COMMERCE_CAPABILITY_TENANTS_MAX_LIMIT,
+  COMMERCE_GRANT_SOURCES,
+  COMMERCE_UUID_RE,
+  COMMERCE_PLAN_ACCESS,
+  type CommerceGrantSource,
+  type CommerceTenantCapabilitiesV1,
+  type CommerceCapabilityTenantsPageV1,
+  type CommerceGrantRequestV1,
+  type CommerceGrantOutcomeV1,
+  type CommercePlanAccess,
+  type CommerceSignedRequest,
+  type CommerceFetch,
+  type CommercePlanAccessClientOptions,
+  isCommerceTenantCapabilitiesV1,
+  isCommerceCapabilityTenantsPageV1,
+  isCommerceGrantOutcomeV1,
+  commerceGrantRequestProblem,
+  commerceS2sBodyDigest,
+  buildCommerceGet,
+  buildCommercePost,
+  commerceUnavailable,
+  CommercePlanAccessHttpClient,
+} from './lib/plan-access/plan-access-contract.js';
+export { COMMERCE_S2S_CALLER, CommerceCallerModule, CommercePlanAccessModule } from './lib/plan-access/commerce-plan-access.module.js';

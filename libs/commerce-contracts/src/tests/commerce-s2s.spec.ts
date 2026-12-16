@@ -3,6 +3,8 @@ import { createHmac } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 
 import {
+  COMMERCE_CAPABILITY_TENANTS_PATH,
+  COMMERCE_GRANTS_PATH,
   COMMERCE_S2S_CALLERS,
   COMMERCE_S2S_CALLER_HEADER,
   COMMERCE_S2S_KEY_ENV,
@@ -10,6 +12,7 @@ import {
   COMMERCE_S2S_SCHEME,
   COMMERCE_S2S_SIGNATURE_HEADER,
   COMMERCE_S2S_TIMESTAMP_HEADER,
+  COMMERCE_TENANT_CAPABILITIES_PATH,
   assertCommerceS2sKeys,
   commerceS2sKey,
   commerceS2sRefusalStatus,
@@ -110,8 +113,28 @@ describe('aramo-commerce-s2s-v1', () => {
     expect(commerceS2sKey('org', noOrg)).toBeUndefined();
   });
 
-  it('S1 registers no route: an unlisted path refuses every caller', () => {
-    expect(Object.keys(COMMERCE_S2S_ROUTE_CALLERS)).toEqual([]);
+  it('S2: each product service holds exactly its own caller key (names only)', () => {
+    const own: Record<string, string> = {
+      'ats-service': 'COMMERCE_S2S_KEY_ATS',
+      'talent-intake-worker': 'COMMERCE_S2S_KEY_ATS',
+      'sign-service': 'COMMERCE_S2S_KEY_SIGN',
+      'org-service': 'COMMERCE_S2S_KEY_ORG',
+      'documents-service': 'COMMERCE_S2S_KEY_DOCUMENTS',
+      'platform-admin': 'COMMERCE_S2S_KEY_PLATFORM',
+    };
+    for (const [svc, key] of Object.entries(own)) {
+      expect(missingCommerceS2sKeys(svc as Parameters<typeof missingCommerceS2sKeys>[0], {})).toEqual([key]);
+      expect(() => assertCommerceS2sKeys(svc as Parameters<typeof assertCommerceS2sKeys>[0], { [key]: 'v' })).not.toThrow();
+    }
+  });
+
+  it('S2 routes: exactly the plan-access paths, each with its callers; an unlisted path refuses every caller', () => {
+    expect(Object.keys(COMMERCE_S2S_ROUTE_CALLERS).sort()).toEqual(
+      [COMMERCE_CAPABILITY_TENANTS_PATH, COMMERCE_GRANTS_PATH, COMMERCE_TENANT_CAPABILITIES_PATH].sort(),
+    );
+    expect([...commerceS2sRouteCallers(COMMERCE_TENANT_CAPABILITIES_PATH)].sort()).toEqual(['ats', 'documents', 'org', 'platform', 'sign']);
+    expect(commerceS2sRouteCallers(COMMERCE_CAPABILITY_TENANTS_PATH)).toEqual(['ats']);
+    expect([...commerceS2sRouteCallers(COMMERCE_GRANTS_PATH)].sort()).toEqual(['org', 'platform']);
     expect(commerceS2sRouteCallers(PATH)).toEqual([]);
     expect(commerceS2sRouteCallers('__proto__')).toEqual([]);
   });

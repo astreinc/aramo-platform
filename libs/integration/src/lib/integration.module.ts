@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 import { AuthModule } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
-import { EntitlementModule } from '@aramo/entitlement';
+import { CommercePlanAccessModule } from '@aramo/commerce-contracts';
 import { ImportModule } from '@aramo/import';
 
 import { IntegrationController } from './integration.controller.js';
@@ -47,13 +47,13 @@ import { RequisitionLifecycleMappingAdminController } from './lifecycle/mapping-
 // Boring, explicit composition root (Architect ruling): each concrete
 // implementation is bound exactly ONCE; ports are wired to their impls via
 // useExisting (no service-locator, no re-instantiation). Forward edges only:
-//   - AuthModule / AuthorizationModule / EntitlementModule → controller guards
+//   - AuthModule / AuthorizationModule / CommercePlanAccessModule → controller guards
 //   - ImportModule → ImportService (the LOCKED canonical P2 handoff)
 // libs/integration imports @aramo/import; @aramo/import does NOT import
 // @aramo/integration — no cycle. NO real provider adapter is registered here;
 // the registry ships EMPTY (Connector-B registers concrete adapters).
 @Module({
-  imports: [AuthModule, AuthorizationModule, EntitlementModule, ImportModule],
+  imports: [AuthModule, AuthorizationModule, CommercePlanAccessModule, ImportModule],
   controllers: [IntegrationController, RequisitionLifecycleMappingAdminController],
   providers: [
     PrismaService,

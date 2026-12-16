@@ -13,7 +13,7 @@ import {
   type TemplateTenantBrandingPort,
   type TemplateTenantLogoPort,
 } from '@aramo/documents';
-import { EntitlementModule, EntitlementRepository } from '@aramo/entitlement';
+import { COMMERCE_PLAN_ACCESS, type CommercePlanAccess, CommercePlanAccessModule } from '@aramo/commerce-contracts';
 import { AramoError } from '@aramo/common';
 import { ORG_IDENTITY_DIRECTORY, OrgIdentityDirectoryHttpClient, type OrgIdentityDirectory } from '@aramo/org-connections';
 import { EsignServiceRequestGuard, ORG_TENANT_STATUS_READER, type OrgTenantStatusReader } from '@aramo/documents-runtime';
@@ -43,7 +43,7 @@ const TP7_PRISMA = 'TP7_DOCS_PRISMA';
 const TP7_TEMPLATES = 'TP7_TEMPLATES_REPO';
 
 @Module({
-  imports: [EntitlementModule],
+  imports: [CommercePlanAccessModule],
   controllers: [DocumentsEsignTemplateGalleryController, DocumentsEsignTemplateStudioController],
   providers: [
     {
@@ -71,7 +71,7 @@ const TP7_TEMPLATES = 'TP7_TEMPLATES_REPO';
         audit: TemplateAuditPort | undefined,
         tenantLogo: TemplateTenantLogoPort | undefined,
         branding: TemplateTenantBrandingPort | undefined,
-        entitlements: EntitlementRepository,
+        entitlements: CommercePlanAccess,
       ): SignTemplateStudioService =>
         new SignTemplateStudioService({
           templates,
@@ -88,7 +88,7 @@ const TP7_TEMPLATES = 'TP7_TEMPLATES_REPO';
         { token: TEMPLATE_AUDIT, optional: true },
         { token: TEMPLATE_TENANT_LOGO, optional: true },
         { token: TEMPLATE_TENANT_BRANDING, optional: true },
-        EntitlementRepository,
+        COMMERCE_PLAN_ACCESS,
       ],
     },
     EsignServiceRequestGuard,

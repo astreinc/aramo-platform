@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 import { AuthModule } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
-import { EntitlementModule } from '@aramo/entitlement';
+import { CommercePlanAccessModule } from '@aramo/commerce-contracts';
 import { IntelligenceIntegrationModule } from '@aramo/intelligence-integration';
 import { PortalModule } from '@aramo/portal';
 
@@ -11,7 +11,7 @@ import { PortalIdentifierVerificationController } from './portal-identifier-veri
 // ATI-SEP-1 T8 — the ATS HTTP surface of the Talent Intelligence integration:
 // the HMAC webhook receiver and the (gated) portal identifier verification.
 @Module({
-  imports: [AuthModule, AuthorizationModule, EntitlementModule, PortalModule, IntelligenceIntegrationModule],
+  imports: [AuthModule, AuthorizationModule, CommercePlanAccessModule, PortalModule, IntelligenceIntegrationModule],
   controllers: [IntelligenceEventsController, PortalIdentifierVerificationController],
 })
 export class IntelligenceIntegrationHttpModule {}

@@ -1,5 +1,5 @@
 import { Module } from '@nestjs/common';
-import { EntitlementModule } from '@aramo/entitlement';
+import { CommercePlanAccessModule } from '@aramo/commerce-contracts';
 import { TalentEvidenceModule } from '@aramo/talent-evidence';
 import { TalentRecordModule } from '@aramo/talent-record';
 
@@ -19,7 +19,7 @@ import { IntelligenceWebhookReceiver } from './intelligence-webhook.receiver.js'
 // library (the A7 wall, eslint-enforced). Every TI env var is optional: with TI
 // unconfigured every member is an inert no-op and the ATS works unchanged.
 @Module({
-  imports: [EntitlementModule, TalentRecordModule, TalentEvidenceModule],
+  imports: [CommercePlanAccessModule, TalentRecordModule, TalentEvidenceModule],
   providers: [
     { provide: INTELLIGENCE_INTEGRATION_CONFIG, useFactory: () => loadIntelligenceConfig() },
     IntelligenceClient,

@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 import { AuthModule } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
-import { EntitlementModule } from '@aramo/entitlement';
+import { CommercePlanAccessModule } from '@aramo/commerce-contracts';
 import { TalentEvidenceModule } from '@aramo/talent-evidence';
 import { TalentRecordModule } from '@aramo/talent-record';
 
@@ -15,7 +15,7 @@ import { TalentEducationService } from './talent-education.service.js';
   imports: [
     AuthModule,
     AuthorizationModule,
-    EntitlementModule,
+    CommercePlanAccessModule,
     TalentEvidenceModule,
     TalentRecordModule,
   ],

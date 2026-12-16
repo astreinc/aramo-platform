@@ -40,8 +40,8 @@ export const COMMERCE_S2S_KEY_ENV: Readonly<Record<CommerceS2sCaller, string>> =
 
 /**
  * The keys each service holds, and refuses to boot without (an unset key is never "skip").
- * S1: commerce-service only. Each caller is added here in the slice where it starts calling
- * commerce (S2+), together with its boot check.
+ * commerce-service holds every caller's key; each caller holds only its own (S2: every caller reads
+ * plan access). The talent-intake-worker runs the ATS image and signs as `ats`.
  */
 export const COMMERCE_S2S_SERVICE_KEYS = {
   'commerce-service': [
@@ -51,6 +51,12 @@ export const COMMERCE_S2S_SERVICE_KEYS = {
     COMMERCE_S2S_KEY_ENV.documents,
     COMMERCE_S2S_KEY_ENV.platform,
   ],
+  'ats-service': [COMMERCE_S2S_KEY_ENV.ats],
+  'talent-intake-worker': [COMMERCE_S2S_KEY_ENV.ats],
+  'sign-service': [COMMERCE_S2S_KEY_ENV.sign],
+  'org-service': [COMMERCE_S2S_KEY_ENV.org],
+  'documents-service': [COMMERCE_S2S_KEY_ENV.documents],
+  'platform-admin': [COMMERCE_S2S_KEY_ENV.platform],
 } as const satisfies Record<string, readonly string[]>;
 export type CommerceS2sKeyHolder = keyof typeof COMMERCE_S2S_SERVICE_KEYS;
 

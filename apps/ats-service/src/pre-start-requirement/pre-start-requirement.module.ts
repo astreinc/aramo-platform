@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 import { AuthModule } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
-import { EntitlementModule } from '@aramo/entitlement';
+import { CommercePlanAccessModule } from '@aramo/commerce-contracts';
 import {
   DefinitionSetRepository,
   MaterializationIntentRepository,
@@ -29,7 +29,7 @@ import { READINESS_EVALUATOR, RealReadinessEvaluator } from './readiness-evaluat
   // The guarded controller lives in THIS sub-module (not AppModule), so the
   // guard-providing modules must be imported here for @UseGuards(JwtAuthGuard,
   // EntitlementGuard, RolesGuard) to resolve. Each is instantiated once app-wide.
-  imports: [AuthModule, AuthorizationModule, EntitlementModule],
+  imports: [AuthModule, AuthorizationModule, CommercePlanAccessModule],
   controllers: [PreStartRequirementController],
   providers: [
     PreStartPrismaService,

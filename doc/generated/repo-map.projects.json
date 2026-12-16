@@ -523,6 +523,15 @@
       "BILLABLE_PRODUCT_KEYS",
       "BUSINESS_LEGAL_DOCUMENT_KEYS",
       "CAPABILITY_VALUES",
+      "COMMERCE_CAPABILITY_TENANTS_DEFAULT_LIMIT",
+      "COMMERCE_CAPABILITY_TENANTS_MAX_LIMIT",
+      "COMMERCE_CAPABILITY_TENANTS_PATH",
+      "COMMERCE_GRANTS_PATH",
+      "COMMERCE_GRANT_SOURCES",
+      "COMMERCE_PLAN_ACCESS",
+      "COMMERCE_PLAN_ACCESS_TIMEOUT_MS",
+      "COMMERCE_S2S_BODY_DIGEST_PARAM",
+      "COMMERCE_S2S_CALLER",
       "COMMERCE_S2S_CALLERS",
       "COMMERCE_S2S_CALLER_HEADER",
       "COMMERCE_S2S_KEY_ENV",
@@ -532,6 +541,13 @@
       "COMMERCE_S2S_SIGNATURE_HEADER",
       "COMMERCE_S2S_TIMESTAMP_HEADER",
       "COMMERCE_S2S_TIMESTAMP_TOLERANCE_SEC",
+      "COMMERCE_SERVICE_URL_ENV",
+      "COMMERCE_TENANT_CAPABILITIES_PATH",
+      "COMMERCE_UUID_RE",
+      "CommerceCallerModule",
+      "CommercePlanAccessHttpClient",
+      "CommercePlanAccessModule",
+      "DEFAULT_COMMERCE_SERVICE_URL",
       "DEFAULT_TENANT_CAPABILITIES",
       "EntitlementGuard",
       "FEATURE_AVAILABILITY",
@@ -555,14 +571,22 @@
       "assertCommerceS2sKeys",
       "assertMeteredKeyOf",
       "assertProductKey",
+      "buildCommerceGet",
+      "buildCommercePost",
+      "commerceGrantRequestProblem",
+      "commerceS2sBodyDigest",
       "commerceS2sKey",
       "commerceS2sRefusalStatus",
       "commerceS2sRouteCallers",
+      "commerceUnavailable",
       "effectiveLegalDocument",
       "effectivePersonalLegalDocument",
       "featureLabel",
       "isCapability",
+      "isCommerceCapabilityTenantsPageV1",
+      "isCommerceGrantOutcomeV1",
       "isCommerceS2sCaller",
+      "isCommerceTenantCapabilitiesV1",
       "isFeatureAvailable",
       "isProductKey",
       "legalEffectiveFrom",
@@ -2321,8 +2345,6 @@
       "ORG_TENANT_BRANDING_PATH",
       "ORG_TENANT_BY_ID_PATH",
       "ORG_TENANT_BY_SLUG_PATH",
-      "ORG_TENANT_CAPABILITIES",
-      "ORG_TENANT_CAPABILITIES_PATH",
       "ORG_TENANT_DEACTIVATE_PATH",
       "ORG_TENANT_DEACTIVATE_REASONS_V1",
       "ORG_TENANT_IDP_POLICY_PATH",
@@ -2363,8 +2385,6 @@
       "OrgSignInDirectoryHttpClient",
       "OrgSignInUnavailableError",
       "OrgSignRetentionDirectoryHttpClient",
-      "OrgTenantCapabilitiesHttpClient",
-      "OrgTenantCapabilitiesUnavailableError",
       "OrgVerifiedEmailHttpClient",
       "OrgVerifiedEmailUnavailableError",
       "SIGN_CLOUD_SHAREPOINT_FEATURE",
@@ -2381,7 +2401,6 @@
       "buildOrgSignInGet",
       "buildOrgSignInPost",
       "buildOrgTenantBrandingRequest",
-      "buildOrgTenantCapabilitiesRequest",
       "buildOrgTenantStatusRequest",
       "buildOrgUserDisplayNameRequest",
       "buildOrgUsersBatchRequest",
@@ -2434,7 +2453,6 @@
       "isOrgSignInUserV1",
       "isOrgTeamsV1",
       "isOrgTenantBrandingV1",
-      "isOrgTenantCapabilitiesV1",
       "isOrgTenantDeactivatedV1",
       "isOrgTenantIdpPolicyV1",
       "isOrgTenantLegalHoldsV1",
@@ -6108,12 +6126,6 @@
       },
       {
         "excludedBy": "src/tests/**/*",
-        "from": "apps/org-service/src/tests/d7b-org-tenant-capabilities.integration.spec.ts",
-        "project": "org-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
         "from": "apps/org-service/src/tests/domain-verification-p3.integration.spec.ts",
         "project": "org-service",
         "status": "excluded"
@@ -7784,7 +7796,19 @@
       },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/ats-service/src/tests/external-signature-providers.spec.ts",
+        "project": "ats-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/ats-service/src/tests/rtr-controller-entitlement.unit.spec.ts",
+        "project": "ats-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/ats-service/src/tests/signature-availability.spec.ts",
         "project": "ats-service",
         "status": "excluded"
       },
@@ -7862,6 +7886,7 @@
       { "project": "identity-contracts", "status": "production" },
       { "project": "import", "status": "production" },
       { "project": "integration", "status": "production" },
+      { "project": "intelligence-integration", "status": "production" },
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/org-service/src/tests/personal-signup-native.spec.ts",
@@ -7896,7 +7921,19 @@
       { "project": "pipeline", "status": "production" },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/platform-admin/src/tests/ccp-a1-platform-role-authorization.spec.ts",
+        "project": "platform-admin",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/platform-admin/src/tests/ccp-d1-usage-authorization.spec.ts",
+        "project": "platform-admin",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/platform-admin/src/tests/platform-sign.controller.spec.ts",
         "project": "platform-admin",
         "status": "excluded"
       },
@@ -7920,6 +7957,12 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/cloud-preview-a2.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/d7b-sign-api-plan-check.spec.ts",
         "project": "sign-service",
         "status": "excluded"
       },
@@ -8028,6 +8071,18 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/sms-consent-1.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/storage-quota.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/support/org-contract-fake.ts",
         "project": "sign-service",
         "status": "excluded"
       },
@@ -10416,12 +10471,6 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/org-service/src/tests/d7b-org-sign-retention.integration.spec.ts",
-        "project": "org-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/org-service/src/tests/d7b-org-tenant-capabilities.integration.spec.ts",
         "project": "org-service",
         "status": "excluded"
       },
@@ -13259,8 +13308,6 @@
       { "project": "ats-service", "status": "production" }
     ],
     "@aramo/entitlement": [
-      { "project": "activity", "status": "production" },
-      { "project": "ats-documents", "status": "production" },
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/ats-service/src/tests/ccp-a4-ats-sign-availability.integration.spec.ts",
@@ -13269,32 +13316,10 @@
       },
       {
         "excludedBy": "src/tests/**/*",
-        "from": "apps/ats-service/src/tests/external-signature-providers.spec.ts",
-        "project": "ats-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/ats-service/src/tests/rtr-controller-entitlement.unit.spec.ts",
-        "project": "ats-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/ats-service/src/tests/signature-availability.spec.ts",
-        "project": "ats-service",
-        "status": "excluded"
-      },
-      { "project": "ats-service", "status": "production" },
-      { "project": "attachment", "status": "production" },
-      {
-        "excludedBy": "src/tests/**/*",
         "from": "apps/auth-service/src/tests/ccp-a7-revoke-refresh.integration.spec.ts",
         "project": "auth-service",
         "status": "excluded"
       },
-      { "project": "calendar", "status": "production" },
-      { "project": "client-selection", "status": "production" },
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/commerce-service/src/tests/commerce-service.di.spec.ts",
@@ -13302,21 +13327,12 @@
         "status": "excluded"
       },
       { "project": "commerce-service", "status": "production" },
-      { "project": "company", "status": "production" },
-      { "project": "contact", "status": "production" },
-      { "project": "documents", "status": "production" },
-      { "project": "documents-service", "status": "production" },
-      { "project": "export", "status": "production" },
       {
         "excludedBy": "src/tests/**/*",
         "from": "libs/identity/src/tests/ic3-pr8-esign-sender-boundary.integration.spec.ts",
         "project": "identity",
         "status": "excluded"
       },
-      { "project": "identity", "status": "production" },
-      { "project": "import", "status": "production" },
-      { "project": "integration", "status": "production" },
-      { "project": "intelligence-integration", "status": "production" },
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/org-service/src/tests/personal-signup.integration.spec.ts",
@@ -13327,14 +13343,6 @@
         "excludedBy": "src/tests/**/*",
         "from": "apps/org-service/src/tests/sign-signup.integration.spec.ts",
         "project": "org-service",
-        "status": "excluded"
-      },
-      { "project": "org-service", "status": "production" },
-      { "project": "pipeline", "status": "production" },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/platform-admin/src/tests/ccp-a1-platform-role-authorization.spec.ts",
-        "project": "platform-admin",
         "status": "excluded"
       },
       {
@@ -13351,12 +13359,6 @@
       },
       {
         "excludedBy": "src/tests/**/*",
-        "from": "apps/platform-admin/src/tests/platform-sign.controller.spec.ts",
-        "project": "platform-admin",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
         "from": "apps/platform-admin/src/tests/platform.integration.spec.ts",
         "project": "platform-admin",
         "status": "excluded"
@@ -13367,11 +13369,6 @@
         "project": "platform-admin",
         "status": "excluded"
       },
-      { "project": "platform-admin", "status": "production" },
-      { "project": "portal", "status": "production" },
-      { "project": "reporting", "status": "production" },
-      { "project": "requisition", "status": "production" },
-      { "project": "saved-list", "status": "production" },
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/d7b-sign-api-plan-check.spec.ts",
@@ -13380,21 +13377,11 @@
       },
       {
         "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/storage-quota.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      { "project": "sign-service", "status": "production" },
-      { "project": "submittal", "status": "production" },
-      {
-        "excludedBy": "src/tests/**/*",
         "from": "libs/subscription/src/tests/ccp-a11-astre-backfill.integration.spec.ts",
         "project": "subscription",
         "status": "excluded"
       },
-      { "project": "subscription", "status": "production" },
-      { "project": "talent-record", "status": "production" },
-      { "project": "task", "status": "production" }
+      { "project": "subscription", "status": "production" }
     ],
     "@aramo/events": [
       {
@@ -16684,18 +16671,6 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/org-service/src/tests/d7b-org-sign-retention.spec.ts",
-        "project": "org-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/org-service/src/tests/d7b-org-tenant-capabilities.integration.spec.ts",
-        "project": "org-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/org-service/src/tests/d7b-org-tenant-capabilities.spec.ts",
         "project": "org-service",
         "status": "excluded"
       },

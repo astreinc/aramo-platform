@@ -2,6 +2,7 @@ import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { APP_FILTER, APP_INTERCEPTOR } from '@nestjs/core';
 import { AuthModule, PORTAL_SESSION_SCOPES } from '@aramo/auth';
 import { AramoExceptionFilter, CommonModule, RequestIdMiddleware } from '@aramo/common';
+import { CommerceCallerModule } from '@aramo/commerce-contracts';
 import {
   AuthorizationResolverModule,
   IdentityCoreModule,
@@ -24,7 +25,6 @@ import { OrgCommercialDirectoryModule } from './commercial-directory/org-commerc
 import { OrgPlatformConsoleModule } from './platform-console/org-platform-console.module.js';
 import { OrgMicrosoftModule } from './microsoft/microsoft.module.js';
 import { SignupModule } from './signup/signup.module.js';
-import { OrgTenantCapabilitiesModule } from './entitlement/org-tenant-capabilities.module.js';
 import { AtsAuditFinancialsGateClient } from './organization/ats-audit-financials-gate.client.js';
 import { PublicInvitationController } from './organization/public-invitation.controller.js';
 import { SignSeatLimitAdapter } from './organization/sign-seat-limit.adapter.js';
@@ -43,6 +43,9 @@ import { SignSeatLimitAdapter } from './organization/sign-seat-limit.adapter.js'
 @Module({
   imports: [
     CommonModule,
+    // COMMERCE-OWNER-1 (LOCKED) S2 — this service's commerce identity: plan access is a signed commerce call
+    // (aramo-commerce-s2s-v1, caller `org`, COMMERCE_S2S_KEY_ORG).
+    CommerceCallerModule.forRoot('org'),
     AuthModule,
     // HF-AUTH-1 — the @Global compact-token authorization resolver, in-process: org-service owns the
     // identity schema. D-7(b) (LOCKED) R-1 — the same resolver answers the authorization endpoint the
@@ -86,8 +89,6 @@ import { SignSeatLimitAdapter } from './organization/sign-seat-limit.adapter.js'
     OrgCommercialDirectoryModule,
     // D-7(b) (LOCKED) R-3 + R-4 + D-7 (a) — the operator console's reads (/internal/org/platform/*, caller platform).
     OrgPlatformConsoleModule,
-    // D-7(b) R-3 + D-4 — PO ruling 2026-12-15: the Sign API token plan check (tenants/capabilities, caller sign).
-    OrgTenantCapabilitiesModule,
     // D-7(b) (LOCKED) D-5 (a) — the Sign signup flow (Business and Personal, public /v1/signup/sign/*) and the
     // Personal sweeps, moved from platform-admin: org-service owns the signup tables and the tenants and users
     // signup creates.

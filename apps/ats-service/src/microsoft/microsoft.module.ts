@@ -3,7 +3,7 @@ import { AuthModule } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
 import { CommunicationsModule } from '@aramo/communications';
 import { ConsentModule } from '@aramo/consent';
-import { EntitlementModule } from '@aramo/entitlement';
+import { CommercePlanAccessModule } from '@aramo/commerce-contracts';
 import { IntegrationModule } from '@aramo/integration';
 import { PipelineModule } from '@aramo/pipeline';
 import { RequisitionModule } from '@aramo/requisition';
@@ -52,7 +52,7 @@ import { ProviderIdentityStoreAdapter } from './provider-identity-store.adapter.
   imports: [
     AuthModule,
     AuthorizationModule,
-    EntitlementModule,
+    CommercePlanAccessModule,
     IntegrationModule,
     CommunicationsModule,
     ConsentModule,

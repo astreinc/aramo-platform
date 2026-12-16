@@ -377,6 +377,7 @@ export class JwtAuthGuard implements CanActivate {
       exp,
       ...(site_id !== undefined ? { site_id } : {}),
       ...(native ? { client: 'native' as const, dsid: dsid as string } : {}),
+      ...(resolution.capabilities !== undefined ? { resolved_capabilities: [...resolution.capabilities] } : {}),
     };
   }
 }

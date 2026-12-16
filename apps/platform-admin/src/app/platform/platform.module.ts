@@ -3,7 +3,7 @@ import { APP_FILTER } from '@nestjs/core';
 import { AramoExceptionFilter, CommonModule } from '@aramo/common';
 import { AuthModule, EffectiveAuthorizationResolverModule } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
-import { EntitlementModule } from '@aramo/entitlement';
+import { CommercePlanAccessModule } from '@aramo/commerce-contracts';
 import { IDENTITY_RETIREMENT_PORT, identityRetirementFromEnv } from '@aramo/identity-contracts';
 import { OrgEffectiveAuthorizationHttpClient } from '@aramo/org-connections';
 import {
@@ -60,7 +60,7 @@ import { PlatformSignPersonalRiskModule } from './sign-personal-risk.module.js';
 //                              org contract (ORG_PLATFORM_CONSOLE) and every write an
 //                              org command (ORG_PLATFORM_COMMANDS / ORG_IDENTITY_COMMANDS),
 //                              both bound by PlatformOrgCommandsModule.
-//   - EntitlementModule     — EntitlementRepository for the
+//   - CommercePlanAccessModule     — the commerce plan-access client for the
 //                              entitlement-tx step.
 // Local provider: CognitoAdminService (the AWS SDK Cognito-IDP wrapper).
 // The exception filter follows the libs/consent + apps/auth-service
@@ -70,7 +70,7 @@ import { PlatformSignPersonalRiskModule } from './sign-personal-risk.module.js';
     CommonModule,
     AuthModule,
     AuthorizationModule,
-    EntitlementModule,
+    CommercePlanAccessModule,
     // Aramo Sign launch — the operator's read-only Sign account view. CCP-A2 — also the
     // CommercialAuditRepository behind the commercial audit feed. CCP-A3 — the
     // CommercialChangeRequestService behind the change-request and approval routes. CCP-B2 —

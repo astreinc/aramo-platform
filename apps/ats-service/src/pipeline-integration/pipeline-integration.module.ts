@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 import { AuthModule } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
-import { EntitlementModule } from '@aramo/entitlement';
+import { CommercePlanAccessModule } from '@aramo/commerce-contracts';
 import { PipelineModule } from '@aramo/pipeline';
 import { IntegrationModule } from '@aramo/integration';
 
@@ -16,7 +16,7 @@ import { PipelineProviderObservationOrchestrator } from './pipeline-provider-obs
 // owner modules for their EXPORTED surfaces (PipelineRepository + the mapping/identity/
 // reconciliation/provenance repos). No new schema, command, or ontology is authored here.
 @Module({
-  imports: [AuthModule, AuthorizationModule, EntitlementModule, PipelineModule, IntegrationModule],
+  imports: [AuthModule, AuthorizationModule, CommercePlanAccessModule, PipelineModule, IntegrationModule],
   controllers: [PipelineProviderMappingAdminController],
   providers: [PipelineProviderMappingAdminService, PipelineProviderObservationOrchestrator],
   exports: [PipelineProviderMappingAdminService, PipelineProviderObservationOrchestrator],

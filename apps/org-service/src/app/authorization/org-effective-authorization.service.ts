@@ -35,6 +35,10 @@ export class OrgEffectiveAuthorizationService {
       ...(req.site_id !== undefined ? { site_id: req.site_id } : {}),
       token_authz_version: version,
     });
-    return r.status === 'ok' ? { status: 'ok', scopes: [...r.scopes] } : { status: r.status };
+    if (r.status !== 'ok') return { status: r.status };
+    // COMMERCE-OWNER-1 R-4 — consumer `sign`: the plan capabilities the resolver read ride along.
+    return r.capabilities !== undefined && req.consumer_type === 'sign'
+      ? { status: 'ok', scopes: [...r.scopes], capabilities: [...r.capabilities] }
+      : { status: 'ok', scopes: [...r.scopes] };
   }
 }

@@ -40,7 +40,10 @@ export interface EffectiveAuthorizationInput {
 }
 
 export type EffectiveAuthorizationResolution =
-  | { status: 'ok'; scopes: string[] }
+  // COMMERCE-OWNER-1 R-4 — `capabilities`: for consumer `sign` only, the tenant's plan capabilities the
+  // resolver already read for the esign namespace check (one plan read per Sign request). Absent for every
+  // other consumer and whenever that read failed — the plan guard then reads for itself (still fail closed).
+  | { status: 'ok'; scopes: string[]; capabilities?: string[] }
   | { status: 'stale' }
   | { status: 'unresolvable' };
 

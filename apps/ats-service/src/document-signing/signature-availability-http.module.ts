@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 import { AuthModule } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
-import { EntitlementModule } from '@aramo/entitlement';
+import { CommercePlanAccessModule } from '@aramo/commerce-contracts';
 
 import { ESignatureIntegrationController } from './esignature-integration.controller.js';
 import { ESignatureIntegrationService } from './esignature-integration.service.js';
@@ -10,7 +10,7 @@ import { SignatureRoutingModule } from './signature-routing.module.js';
 
 @Module({
   // JwtAuthGuard + RolesGuard + EntitlementGuard — the ATS three-axis guard chain.
-  imports: [AuthModule, AuthorizationModule, EntitlementModule, SignatureRoutingModule],
+  imports: [AuthModule, AuthorizationModule, CommercePlanAccessModule, SignatureRoutingModule],
   controllers: [SignatureAvailabilityController, ESignatureIntegrationController],
   providers: [ESignatureIntegrationService],
 })

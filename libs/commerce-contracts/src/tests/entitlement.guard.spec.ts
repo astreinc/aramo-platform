@@ -151,4 +151,25 @@ describe('EntitlementGuard', () => {
       context: { details: { reason: 'auth_context_missing' } },
     });
   });
+
+  // COMMERCE-OWNER-1 R-4 — Sign's single plan read: the capabilities resolved server-side for this request.
+  it('uses AuthContext.resolved_capabilities without a second read (allow and refuse)', async () => {
+    const getCapabilities = vi.fn(async () => new Set<Capability>(['sign']));
+    const reader = { getCapabilities } as unknown as TenantCapabilitiesReader;
+    const allow = new EntitlementGuard(makeReflector(['sign']), reader);
+    await expect(allow.canActivate(makeContext({ authContext: { ...baseAuth, consumer_type: 'sign', resolved_capabilities: ['core', 'sign'] } }))).resolves.toBe(true);
+    const refuse = new EntitlementGuard(makeReflector(['sign']), reader);
+    await expect(refuse.canActivate(makeContext({ authContext: { ...baseAuth, consumer_type: 'sign', resolved_capabilities: ['core'] } }))).rejects.toMatchObject({
+      code: 'TENANT_CAPABILITY_NOT_ENTITLED',
+      statusCode: 403,
+    });
+    expect(getCapabilities).not.toHaveBeenCalled();
+  });
+
+  it('reads through the port when no capabilities were resolved (a failed R-1 plan read included)', async () => {
+    const getCapabilities = vi.fn(async () => new Set<Capability>(['sign']));
+    const guard = new EntitlementGuard(makeReflector(['sign']), { getCapabilities } as unknown as TenantCapabilitiesReader);
+    await expect(guard.canActivate(makeContext({ authContext: { ...baseAuth, consumer_type: 'sign' } }))).resolves.toBe(true);
+    expect(getCapabilities).toHaveBeenCalledTimes(1);
+  });
 });

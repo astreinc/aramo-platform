@@ -91,7 +91,7 @@ export class IdentityEffectiveAuthorizationResolver implements EffectiveAuthoriz
       cacheReachable = false; // cache down → fall through to canonical RBAC
     }
     if (cached !== null) {
-      return { status: 'ok', scopes: await this.forConsumer(input, cached) };
+      return { status: 'ok', ...(await this.forConsumer(input, cached)) };
     }
 
     let scopes: string[];
@@ -109,7 +109,7 @@ export class IdentityEffectiveAuthorizationResolver implements EffectiveAuthoriz
         // Cache write failure is non-fatal — the resolution is already proven.
       }
     }
-    return { status: 'ok', scopes: await this.forConsumer(input, scopes) };
+    return { status: 'ok', ...(await this.forConsumer(input, scopes)) };
   }
 
   // IC-2 PR-6 (IC-0 §F.2 rule 4) — the per-consumer scope-namespace filter,
@@ -117,24 +117,32 @@ export class IdentityEffectiveAuthorizationResolver implements EffectiveAuthoriz
   // never widen a token; the esign capability is read LIVE (uncached) so a
   // removed entitlement stops esign:* on the very next request. A canonical set
   // is cached per (tenant, principal, version, site, consumer).
+  //
+  // COMMERCE-OWNER-1 R-4 — for consumer `sign` the capability set this read returned rides along as
+  // `capabilities`, so the Sign plan guard makes no second read on the same request. A failed read
+  // omits it (the guard then reads for itself; both fail closed).
   private async forConsumer(
     input: EffectiveAuthorizationInput,
     canonical: string[],
-  ): Promise<string[]> {
+  ): Promise<{ scopes: string[]; capabilities?: string[] }> {
     let tenantHasEsign = false;
+    let capabilities: string[] | undefined;
     if (input.consumer_type === 'sign') {
       // Fail closed: an unreadable entitlement store yields NO esign scopes.
       try {
-        tenantHasEsign = (await this.entitlements.getCapabilities(input.tenant_id)).has('sign');
+        const caps = await this.entitlements.getCapabilities(input.tenant_id);
+        tenantHasEsign = caps.has('sign');
+        capabilities = [...caps].sort();
       } catch {
         tenantHasEsign = false;
       }
     }
-    return filterScopesForConsumer({
+    const scopes = filterScopesForConsumer({
       consumer: input.consumer_type,
       scopes: canonical,
       tenantHasEsign,
     });
+    return capabilities === undefined ? { scopes } : { scopes, capabilities };
   }
 
   // Canonical RBAC resolution — site-aware union (tenant-wide ∪ site-matched), the

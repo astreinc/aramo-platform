@@ -2,7 +2,6 @@ import { createHash, randomBytes } from 'node:crypto';
 
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { AramoError } from '@aramo/common';
-import { EntitlementRepository } from '@aramo/entitlement';
 import {
   DomainClaimService,
   IdentityProviderPolicyService,
@@ -37,13 +36,7 @@ import {
 } from '@aramo/identity-contracts';
 import { MAILER_PORT, type MailerPort } from '@aramo/mailer';
 import { BillingRegionService, LegalAcceptanceService } from '@aramo/subscription';
-import {
-  LEGAL_DOCUMENTS,
-  LEGAL_DOCUMENT_REGISTRY,
-  approvedLegalDocument,
-  legalRef,
-  type LegalDocumentVersion,
-} from '@aramo/commerce-contracts';
+import { LEGAL_DOCUMENTS, LEGAL_DOCUMENT_REGISTRY, approvedLegalDocument, legalRef, type LegalDocumentVersion, COMMERCE_PLAN_ACCESS, type CommercePlanAccess } from '@aramo/commerce-contracts';
 
 
 // Aramo Sign launch — self-service BUSINESS signup (Journey B; Final
@@ -177,7 +170,7 @@ export class SignSignupService {
     private readonly tenants: TenantRepository,
     private readonly identity: IdentityService,
     private readonly tenantSvc: TenantService,
-    private readonly entitlements: EntitlementRepository,
+    @Inject(COMMERCE_PLAN_ACCESS) private readonly entitlements: CommercePlanAccess,
     private readonly idpPolicy: IdentityProviderPolicyService,
     // Sign Signup Amendment A1 (LOCKED) — the US billing-region lock and the
     // signer's authority attestation, written in the provisioning saga.

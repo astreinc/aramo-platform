@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { EntitlementRepository } from '@aramo/entitlement';
+import { COMMERCE_PLAN_ACCESS, type CommercePlanAccess } from '@aramo/commerce-contracts';
 import { ORG_IDENTITY_DIRECTORY, type OrgIdentityDirectory } from '@aramo/org-connections';
 import type { PlanEligibilityPort, PlanEligibilityRule } from '@aramo/subscription';
 
@@ -19,7 +19,7 @@ import type { PlanEligibilityPort, PlanEligibilityRule } from '@aramo/subscripti
 @Injectable()
 export class AtsPlanEligibilityAdapter implements PlanEligibilityPort {
   constructor(
-    private readonly entitlements: EntitlementRepository,
+    @Inject(COMMERCE_PLAN_ACCESS) private readonly entitlements: CommercePlanAccess,
     // D-7(b) R-3 — the tenant status comes from org-service's tenants/by-id contract.
     @Inject(ORG_IDENTITY_DIRECTORY) private readonly org: OrgIdentityDirectory,
   ) {}

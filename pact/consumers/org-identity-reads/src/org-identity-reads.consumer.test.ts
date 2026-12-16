@@ -15,7 +15,6 @@ import {
   ORG_TENANT_BY_SLUG_PATH,
   ORG_TENANT_SEATS_PATH,
   ORG_TENANT_IDP_POLICY_PATH,
-  ORG_TENANT_CAPABILITIES_PATH,
   ORG_TENANT_STATUS_PATH,
   ORG_TENANT_USERS_PATH,
   ORG_USER_BY_EMAIL_PATH,
@@ -25,7 +24,6 @@ import {
   ORG_VISIBILITY_PATH,
   OrgIdentityDirectoryHttpClient,
   OrgVerifiedEmailHttpClient,
-  OrgTenantCapabilitiesHttpClient,
   buildOrgVerifiedByEmailRequest,
   buildOrgDirectoryGet,
   buildOrgTenantStatusRequest,
@@ -47,8 +45,8 @@ const { regex, like, integer } = MatchersV3;
 //                     tenants/users, visibility, teams, me, tenants/status (the write freeze)
 //   sign-service      users/by-id, users/batch, users/by-email, tenants/by-id, memberships,
 //                     tenants/users, tenants/seats, users/verified-by-email (S4b part 2, PO ruling
-//                     2026-12-15: the verified-email lookup), tenants/capabilities (PO ruling 2026-12-15: the
-//                     Sign API token plan check)
+//                     2026-12-15: the verified-email lookup); tenants/capabilities retired by COMMERCE-OWNER-1
+//                     F-7 (the Sign API token plan check reads commerce-service)
 //   documents-service memberships (template authority)
 //   platform-admin    account-holders (legal change notices) — a new pact file
 // Provider: aramo-org-service (apps/org-service directory controllers behind OrgS2sRequestGuard;
@@ -435,26 +433,6 @@ describe('sign-service → org identity reads (R-3)', () => {
     await readGet('sign', 'an idp-policy read from sign-service', ORG_TENANT_IDP_POLICY_PATH, q, { tenant_id: IDS.tenant, enforced: like(false), pin: null }, async (c) => {
       expect((await c.idpPolicy({ tenant_id: IDS.tenant })).tenant_id).toBe(IDS.tenant);
     });
-  });
-
-  // PO ruling 2026-12-15 — the Sign API / MCP token plan check (a token has no user): the tenant's granted,
-  // non-revoked capabilities.
-  it('tenants/capabilities: the plan check of a Sign API token', async () => {
-    const q = { tenant_id: IDS.tenant };
-    await pacts.sign
-      .addInteraction()
-      .given(STATE)
-      .uponReceiving('a tenant capabilities read from sign-service')
-      .withRequest('GET', ORG_TENANT_CAPABILITIES_PATH, (b) => {
-        b.query(stringQuery(q)).headers(getHeaders('sign', ORG_TENANT_CAPABILITIES_PATH, q));
-      })
-      .willRespondWith(200, (b) => {
-        b.jsonBody({ tenant_id: IDS.tenant, capabilities: ['core', 'sign'] });
-      })
-      .executeTest(async (mock) => {
-        const c = new OrgTenantCapabilitiesHttpClient({ env: { ORG_SERVICE_URL: mock.url, [KEY_ENV.sign]: SECRET } as NodeJS.ProcessEnv, timeoutMs: 10_000 });
-        expect([...(await c.capabilities(IDS.tenant))]).toEqual(['core', 'sign']);
-      });
   });
 });
 

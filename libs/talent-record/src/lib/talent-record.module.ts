@@ -2,7 +2,7 @@ import { Module } from '@nestjs/common';
 import { createAramoLogger } from '@aramo/common';
 import { AuthModule } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
-import { EntitlementModule } from '@aramo/entitlement';
+import { CommercePlanAccessModule } from '@aramo/commerce-contracts';
 import { ObjectStorageModule } from '@aramo/object-storage';
 import { ResumeParseModule } from '@aramo/resume-parse';
 import { TalentExtractionModule } from '@aramo/talent-extraction';
@@ -29,7 +29,7 @@ import { TalentIntakePromotionService } from './talent-intake/talent-intake-prom
 // Import set:
 //   - AuthModule          → JwtAuthGuard
 //   - AuthorizationModule → RolesGuard
-//   - EntitlementModule   → EntitlementGuard
+//   - CommercePlanAccessModule   → EntitlementGuard
 //   - ObjectStorageModule (A8-3b) → ObjectStorageService (the E1
 //     presigned-PUT helper for resume uploads).
 //   - ResumeParseModule (A8-3b) → ResumeParserService (the E2
@@ -44,7 +44,7 @@ import { TalentIntakePromotionService } from './talent-intake/talent-intake-prom
   imports: [
     AuthModule,
     AuthorizationModule,
-    EntitlementModule,
+    CommercePlanAccessModule,
     ObjectStorageModule,
     ResumeParseModule,
     // Add-Talent governed-LLM resume extraction. TalentExtractionModule →

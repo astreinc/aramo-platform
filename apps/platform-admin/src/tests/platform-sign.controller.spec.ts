@@ -1,5 +1,5 @@
 import type { AuthContextType } from '@aramo/auth';
-import type { EntitlementRepository } from '@aramo/entitlement';
+import type { CommercePlanAccess } from '@aramo/commerce-contracts';
 import type { SubscriptionLifecycleService } from '@aramo/subscription';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -20,7 +20,7 @@ function build(tenant: unknown = { id: T, kind: 'BUSINESS' }) {
   const c = new PlatformSignController(
     // D-7(b) (LOCKED) R-3 — the tenant is an org contract read (ORG_PLATFORM_CONSOLE tenant detail).
     { tenantDetail: vi.fn(async () => (tenant === null ? null : { tenant })) } as never,
-    { getCapabilities: vi.fn(async () => new Set(['sign', 'core'])) } as unknown as EntitlementRepository,
+    { getCapabilities: vi.fn(async () => new Set(['sign', 'core'])) } as unknown as CommercePlanAccess,
     lifecycle,
   );
   return { c, lifecycle };

@@ -1100,6 +1100,29 @@ move there in S4). Separate PO authorization (deploy, keys and the login are all
 6. Rollback: stop `aramo-prod-commerce`, restore the previous org-service and nginx images and the previous
    compose file. The new `.env` lines and the login can stay (unused); the group role is harmless until S6.
 
+### COMMERCE-OWNER-1 S2 — plan access moves to commerce-service (same release as S1)
+
+From S2 every other service reads plan access ONLY through commerce-service (`/internal/commerce/`, 1 s, fail
+closed): ats-service, talent-intake-worker, sign-service, org-service, documents-service and platform-admin. The
+signup / provisioning grants (org-service, platform-admin) are commerce calls too, and org-service's
+`/internal/org/tenants/capabilities` route is retired (sign-service's API / MCP token plan check now reads commerce).
+
+1. Keys — each caller now REFUSES TO START without its own key (same value as commerce-service's):
+   ats-service and talent-intake-worker `COMMERCE_S2S_KEY_ATS`, sign-service `COMMERCE_S2S_KEY_SIGN`, org-service
+   `COMMERCE_S2S_KEY_ORG`, documents-service `COMMERCE_S2S_KEY_DOCUMENTS`, platform-admin
+   `COMMERCE_S2S_KEY_PLATFORM` (all five are already in `.env` from S1 step 1; compose passes them through).
+   `COMMERCE_SERVICE_URL` defaults to `http://commerce-service:3007`.
+2. Order — `commerce-service` must be up and `healthy` BEFORE any caller is recreated on the new image: while it
+   is down every plan-gated request is refused (503 `COMMERCE_SERVICE_UNAVAILABLE`) and every signup / provisioning
+   grant fails (the tenant is soft-disabled, as today on a grant failure). Then recreate org-service, sign-service,
+   ats-service, talent-intake-worker, documents-service and platform-admin. org-service and sign-service ship
+   together (the retired org route has no other caller).
+3. Verify: each caller healthy with 0 restarts; no `plan access unresolvable (fail closed)` lines in
+   any caller's log after a signed-in Sign request, an ATS request and a Sign API token call; commerce-service logs
+   no `refused commerce service request` line (a 403 there is a caller-list defect, a 401 a key mismatch).
+4. Rollback: as S1 step 6, plus the previous images of every caller listed in step 2 (they read the schemas
+   in-process again).
+
 ## Tenant reset CLI — runs inside the server (Track-0 Tenant Reset & Archive; D-7(b) PO ruling 2026-12-15)
 
 The `tenant-reset` CLI permanently destroys one tenant's requisition-domain data after archiving it. A real

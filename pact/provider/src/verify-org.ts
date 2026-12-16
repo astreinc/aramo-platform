@@ -315,10 +315,8 @@ const CMD_TENANT_ADMIN_ROLE_ID = '00000000-0000-7000-8000-0c0d00000022';
 // { user_id, active, account_email, idp_permitted } (same state, read-only). Consumer sign-service
 // (org-identity-reads, PO ruling 2026-12-15): POST users/verified-by-email → OrgVerifiedByEmailV1
 // { match: { user_id, tenant_id } | null } (the directory state; auth-service's link evidence is the fake
-// VERIFIED_EMAIL_SIGN_IN_LINKS below). Consumer sign-service (org-identity-reads, PO ruling 2026-12-15, the Sign API
-// token plan check): GET tenants/capabilities → OrgTenantCapabilitiesV1 { tenant_id, capabilities[] } (the directory
-// state; the entitlement rows from the entitlement migrations listed above, no new migration). RETURNED SHAPES
-// REGISTERED HERE. The sign-in link tables leave the
+// VERIFIED_EMAIL_SIGN_IN_LINKS below). GET tenants/capabilities (OrgTenantCapabilitiesV1) is retired:
+// COMMERCE-OWNER-1 F-7 moved the Sign API token plan check to commerce-service. RETURNED SHAPES REGISTERED HERE. The sign-in link tables leave the
 // identity schema (auth_storage, migration 20261215140000); org-service reads none of them.
 const SIGN_IN_OWNER_ID = '00000000-0000-7000-8000-05190000e001';
 const SIGN_IN_MEMBER_ID = '00000000-0000-7000-8000-05190000e002';
@@ -495,7 +493,7 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
 
     // Every interaction starts from an empty organization floor (the identity rows the states
     // seed); entitlements seeded in beforeAll persist, and the verifier tenant's 'ats' + 'core'
-    // grants are restored here (the tenants/capabilities state narrows the tenant to core + sign).
+    // grants are restored here (the directory state narrows the tenant to core + sign).
     async function resetAllRows(c: Client): Promise<void> {
       await resetOrgAdminRows(c);
       await grantBaselineCapabilities(c);
@@ -866,8 +864,9 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
           await seedAtsWebTeamMembership(c, { id: DIR_TEAM_OWNER_MEMBER_ID, teamId: DIR_TEAM_ID, userId: DIR_OWNER_ID });
           await seedAtsWebTeamMembership(c, { id: DIR_TEAM_REPORT_MEMBER_ID, teamId: DIR_TEAM_ID, userId: DIR_REPORT_ID });
           await seedAtsWebManagementEdge(c, { id: DIR_EDGE_ID, managerUserId: DIR_OWNER_ID, reportUserId: DIR_REPORT_ID });
-          // PO ruling 2026-12-15 — tenants/capabilities (the Sign API token plan check): exactly core + sign
-          // granted (the baseline 'ats' grant is withdrawn here and restored by the next resetAllRows).
+          // Exactly core + sign granted (the baseline 'ats' grant is withdrawn here and restored by the next
+          // resetAllRows). Kept from the retired tenants/capabilities interaction (COMMERCE-OWNER-1 F-7) so the
+          // state's other interactions see the tenant unchanged.
           await c.query(`DELETE FROM entitlement."TenantEntitlement" WHERE tenant_id = $1::uuid AND capability = 'ats'`, [PACT_TENANT_ID]);
           await c.query(
             `INSERT INTO entitlement."TenantEntitlement" (tenant_id, capability, granted_source)

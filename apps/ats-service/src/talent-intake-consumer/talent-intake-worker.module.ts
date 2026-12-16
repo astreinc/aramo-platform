@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { CommerceCallerModule } from '@aramo/commerce-contracts';
 
 import { AtsTalentEventsModule } from '../ats-talent-events/ats-talent-events.module.js';
 
@@ -17,5 +18,6 @@ import { TalentIntakePublisherModule } from './talent-intake-publisher.module.js
 // ATI-SEP-1 A3 — the worker also hosts the ATS talent outbox drain
 // (AtsTalentEventsModule; ON by default here, see talent-intake-worker.main.ts),
 // so the post-commit talent.* consumers never run in the API request process.
-@Module({ imports: [TalentIntakePublisherModule, AtsTalentEventsModule] })
+// COMMERCE-OWNER-1 (LOCKED) S2 / F-11 — the worker's commerce identity (caller `ats`, COMMERCE_S2S_KEY_ATS).
+@Module({ imports: [CommerceCallerModule.forRoot('ats'), TalentIntakePublisherModule, AtsTalentEventsModule] })
 export class TalentIntakeWorkerModule {}

@@ -7,6 +7,7 @@ import {
   ReleaseIdentityService,
   RequestIdMiddleware,
 } from '@aramo/common';
+import { CommerceCallerModule, CommercePlanAccessModule } from '@aramo/commerce-contracts';
 import { VisibilityInterceptor, VisibilityModule } from '@aramo/visibility';
 import { ActivityModule } from '@aramo/activity';
 import { AttachmentModule } from '@aramo/attachment';
@@ -19,7 +20,6 @@ import { CompanyModule } from '@aramo/company';
 import { ConsentModule } from '@aramo/consent';
 import { ContactModule } from '@aramo/contact';
 import { SelectionModule } from '@aramo/selection';
-import { EntitlementModule } from '@aramo/entitlement';
 import { ExportModule } from '@aramo/export';
 import { OrgEffectiveAuthorizationHttpClient } from '@aramo/org-connections';
 // HF-AUTH-1 — the fixed portal session scope set, passed to the resolver so a
@@ -186,6 +186,9 @@ import { AtsOrgDirectoryModule } from './org-directory/ats-org-directory.module.
 @Module({
   imports: [
     CommonModule,
+    // COMMERCE-OWNER-1 (LOCKED) S2 — this service's commerce identity: plan access is a signed commerce call
+    // (aramo-commerce-s2s-v1, caller `ats`, COMMERCE_S2S_KEY_ATS).
+    CommerceCallerModule.forRoot('ats'),
     AuthModule,
     // D-7(b) (LOCKED) R-3 — @Global: org-service's read contracts (ORG_IDENTITY_DIRECTORY) and the
     // tenant-status contract the write freeze reads (ORG_TENANT_STATUS_READER).
@@ -208,12 +211,12 @@ import { AtsOrgDirectoryModule } from './org-directory/ats-org-directory.module.
     // controllers. Leaf lib: depends only on @aramo/auth and
     // @aramo/common; no domain-lib back-edge.
     AuthorizationModule,
-    // PR-A1b §2 — EntitlementModule provides EntitlementGuard for the
+    // PR-A1b §2 — CommercePlanAccessModule provides EntitlementGuard for the
     // @RequireCapability decorator applied to controllers. Tenant-axis
     // gate (distinct from RolesGuard scope-axis per Ruling 1); runs
     // BEFORE RolesGuard via @UseGuards(JwtAuthGuard, EntitlementGuard,
     // RolesGuard). Leaf lib: depends only on @aramo/auth and @aramo/common.
-    EntitlementModule,
+    CommercePlanAccessModule,
     // PR-A2 Gate 5 — first ATS-domain reference-data leaves. CompanyModule
     // is imported BEFORE ContactModule because ContactModule depends on it
     // (the contact -> company leaf edge; CompanyRepository is injected
@@ -272,7 +275,7 @@ import { AtsOrgDirectoryModule } from './org-directory/ats-org-directory.module.
     // a query predicate, not a guard rejection — recruiters see only
     // their assigned reqs; tenant_admin with `requisition:read:all` sees
     // all). Leaf import set: AuthModule + AuthorizationModule +
-    // EntitlementModule only (no @aramo/company / @aramo/contact).
+    // CommercePlanAccessModule only (no @aramo/company / @aramo/contact).
     RequisitionModule,
     CommunicationsModule, // CRM-4 — last-contact enrichment (dedup-safe)
     // Company Party/Role (ADR-0032, R7) — @Global adapter binding the

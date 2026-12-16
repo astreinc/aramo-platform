@@ -11570,6 +11570,11 @@
     {
       "from": "ci/config/api-surface-manifest.json",
       "status": "unscoped",
+      "to": "apps/commerce-service/src/app/plan-access/plan-access-internal.controller.ts"
+    },
+    {
+      "from": "ci/config/api-surface-manifest.json",
+      "status": "unscoped",
       "to": "apps/documents-service/src/app/approved-template/approved-template.controller.ts"
     },
     {
@@ -11631,11 +11636,6 @@
       "from": "ci/config/api-surface-manifest.json",
       "status": "unscoped",
       "to": "apps/org-service/src/app/directory/org-identity-reads.controller.ts"
-    },
-    {
-      "from": "ci/config/api-surface-manifest.json",
-      "status": "unscoped",
-      "to": "apps/org-service/src/app/entitlement/org-tenant-capabilities.controller.ts"
     },
     {
       "from": "ci/config/api-surface-manifest.json",
@@ -35071,6 +35071,7 @@
     },
     { "from": "package.json", "status": "unscoped", "to": "openapi/ats.yaml" },
     { "from": "package.json", "status": "unscoped", "to": "openapi/auth.yaml" },
+    { "from": "package.json", "status": "unscoped", "to": "openapi/commerce.yaml" },
     { "from": "package.json", "status": "unscoped", "to": "openapi/common.yaml" },
     { "from": "package.json", "status": "unscoped", "to": "openapi/documents.yaml" },
     { "from": "package.json", "status": "unscoped", "to": "openapi/ingestion.yaml" },

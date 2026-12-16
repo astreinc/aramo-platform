@@ -2,7 +2,7 @@ import { Module } from '@nestjs/common';
 import { AiDraftModule } from '@aramo/ai-draft';
 import { AuthModule } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
-import { EntitlementModule } from '@aramo/entitlement';
+import { CommercePlanAccessModule } from '@aramo/commerce-contracts';
 import { JobDomainModule } from '@aramo/job-domain';
 import { CanonicalReconcileModule } from '@aramo/canonical-reconcile';
 import { PlacementCapacityModule } from '@aramo/placement';
@@ -31,7 +31,7 @@ import { RequisitionEmbeddingRepository } from './requisition-embedding.reposito
 // Leaf import set (lint:nx-boundaries — no domain back-edges):
 //   - AuthModule          → JwtAuthGuard
 //   - AuthorizationModule → RolesGuard
-//   - EntitlementModule   → EntitlementGuard
+//   - CommercePlanAccessModule   → EntitlementGuard
 //
 // No imports of @aramo/company or @aramo/contact. The cross-schema
 // references (company_id, contact_id, company_department_id, recruiter_id,
@@ -48,7 +48,7 @@ import { RequisitionEmbeddingRepository } from './requisition-embedding.reposito
   imports: [
     AuthModule,
     AuthorizationModule,
-    EntitlementModule,
+    CommercePlanAccessModule,
     AiDraftModule,
     JobDomainModule,
     // SKILL-TAX Canonical Reconciliation Activation — best-effort producer.

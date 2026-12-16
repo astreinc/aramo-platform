@@ -5,8 +5,7 @@ import type { ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { JwtAuthGuard } from '@aramo/auth';
 import { REQUIRED_SCOPES_KEY, RolesGuard } from '@aramo/authorization';
-import { type EntitlementRepository } from '@aramo/entitlement';
-import { EntitlementGuard, REQUIRED_CAPABILITIES_KEY } from '@aramo/commerce-contracts';
+import { EntitlementGuard, REQUIRED_CAPABILITIES_KEY, type CommercePlanAccess } from '@aramo/commerce-contracts';
 
 import { RtrController } from '../rtr/rtr.controller.js';
 
@@ -51,7 +50,7 @@ describe('RtrController — EntitlementGuard decision', () => {
       switchToHttp: () => ({ getRequest: () => ({ requestId: 'req-1', authContext: { tenant_id: 't-1' } }) }),
     }) as unknown as ExecutionContext;
   const guardFor = (caps: string[]) =>
-    new EntitlementGuard(new Reflector(), { getCapabilities: async () => new Set(caps) } as unknown as EntitlementRepository);
+    new EntitlementGuard(new Reflector(), { getCapabilities: async () => new Set(caps) } as unknown as CommercePlanAccess);
   const ATS_ONLY = ['core', 'ats', 'portal'];
 
   it.each(EXECUTION)('%s: an ATS tenant without Sign is refused (403 TENANT_CAPABILITY_NOT_ENTITLED)', async (name) => {

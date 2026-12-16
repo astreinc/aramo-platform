@@ -76,9 +76,13 @@ export class EntitlementGuard implements CanActivate {
       );
     }
 
-    const entitled = await this.reader.getCapabilities(
-      authContext.tenant_id,
-    );
+    // COMMERCE-OWNER-1 R-4 — a Sign request already carries the plan capabilities resolved for it
+    // server-side (AuthContext.resolved_capabilities, never from the token): one plan read per request.
+    // Absent ⇒ read through the port (commerce, 1 s, fail closed).
+    const entitled: ReadonlySet<string> =
+      authContext.resolved_capabilities !== undefined
+        ? new Set(authContext.resolved_capabilities)
+        : await this.reader.getCapabilities(authContext.tenant_id);
     const missing = requiredCapabilities.filter((c) => !entitled.has(c));
     if (missing.length > 0) {
       throw new AramoError(

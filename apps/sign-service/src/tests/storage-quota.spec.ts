@@ -1,6 +1,6 @@
 import { AramoError } from '@aramo/common';
 import type { AuthContextType } from '@aramo/auth';
-import type { EntitlementRepository } from '@aramo/entitlement';
+import type { CommercePlanAccess } from '@aramo/commerce-contracts';
 import type { CapacityService } from '@aramo/subscription';
 import { PDFDocument } from 'pdf-lib';
 import { describe, expect, it, vi } from 'vitest';
@@ -97,7 +97,7 @@ describe('AtsPlanEligibilityAdapter', () => {
   ]);
   const status: Record<string, string> = { 'ats-tenant': 'ACTIVE', 'sign-only': 'ACTIVE', 'suspended-ats': 'SUSPENDED' };
   const adapter = new AtsPlanEligibilityAdapter(
-    { getCapabilities: vi.fn(async (t: string) => caps.get(t) ?? new Set()) } as unknown as EntitlementRepository,
+    { getCapabilities: vi.fn(async (t: string) => caps.get(t) ?? new Set()) } as unknown as CommercePlanAccess,
     orgDirectoryFrom({ findById: vi.fn(async (t: string) => (status[t] === undefined ? null : { id: t, status: status[t] })) } as never) as never,
   );
   const ON = { SIGN_PROFESSIONAL_ELIGIBILITY: 'ATS_ENTITLEMENT' };

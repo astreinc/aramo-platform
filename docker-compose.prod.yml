@@ -279,6 +279,11 @@ services:
       # (GET /internal/ats/settings/audit-financials; same value as org-service's). REQUIRED —
       # ats-service refuses to start without either.
       - ORG_S2S_KEY_ATS
+      # COMMERCE-OWNER-1 (LOCKED bddec0fe) R-2 / R-3 — plan access is a signed commerce call
+      # (aramo-commerce-s2s-v1, COMMERCE_SERVICE_URL) with this service's own key COMMERCE_S2S_KEY_ATS (same
+      # value as commerce-service's). REQUIRED — ats-service refuses to start without it.
+      - COMMERCE_S2S_KEY_ATS
+      - COMMERCE_SERVICE_URL=${COMMERCE_SERVICE_URL:-http://commerce-service:3007}
       - ORG_TO_ATS_S2S_KEY
       - ORG_SERVICE_URL=${ORG_SERVICE_URL:-http://org-service:3005}
       # Documents-Service Amendment A1-2 (LOCKED) — the ATS gets the approved RTR template ONLY through
@@ -397,6 +402,11 @@ services:
       - INTELLIGENCE_ATS_CLIENT_SECRET
       - INTELLIGENCE_ENTITLEMENT_SYNC_INTERVAL_MS=${INTELLIGENCE_ENTITLEMENT_SYNC_INTERVAL_MS:-900000}
       - INTELLIGENCE_INBOUND_SYNC_INTERVAL_MS=${INTELLIGENCE_INBOUND_SYNC_INTERVAL_MS:-5000}
+      # COMMERCE-OWNER-1 (LOCKED bddec0fe) R-2 / R-3 — plan access is a signed commerce call
+      # (aramo-commerce-s2s-v1, COMMERCE_SERVICE_URL) with this service's own key COMMERCE_S2S_KEY_ATS (same
+      # value as commerce-service's). REQUIRED — talent-intake-worker refuses to start without it.
+      - COMMERCE_S2S_KEY_ATS
+      - COMMERCE_SERVICE_URL=${COMMERCE_SERVICE_URL:-http://commerce-service:3007}
       # Extraction reads the résumé from S3 and the tenant-LLM key from Secrets
       # Manager — the SAME credentials/config the API uses.
       - S3_RESUME_BUCKET
@@ -823,6 +833,11 @@ services:
       # SIGN_SHAREPOINT_FILING_INTERVAL_MS default 30000.
       - ORG_SERVICE_URL=${ORG_SERVICE_URL:-http://org-service:3005}
       - ORG_S2S_KEY_SIGN
+      # COMMERCE-OWNER-1 (LOCKED bddec0fe) R-2 / R-3 — plan access is a signed commerce call
+      # (aramo-commerce-s2s-v1, COMMERCE_SERVICE_URL) with this service's own key COMMERCE_S2S_KEY_SIGN (same
+      # value as commerce-service's). REQUIRED — sign-service refuses to start without it.
+      - COMMERCE_S2S_KEY_SIGN
+      - COMMERCE_SERVICE_URL=${COMMERCE_SERVICE_URL:-http://commerce-service:3007}
       # D-7(b) (LOCKED) R-2 — the "Signed in with …" provider comes from auth-service's sign-in link read
       # (AUTH_SERVICE_URL, private network), signed aramo-auth-s2s-v1 with sign-service's own key
       # AUTH_S2S_KEY_SIGN (same value as auth-service's). REQUIRED — sign-service refuses to start without it.
@@ -1031,6 +1046,11 @@ services:
       # (same value as org-service's). REQUIRED — platform-admin refuses to start without it.
       - ORG_SERVICE_URL=${ORG_SERVICE_URL:-http://org-service:3005}
       - ORG_S2S_KEY_PLATFORM
+      # COMMERCE-OWNER-1 (LOCKED bddec0fe) R-2 / R-3 — plan access is a signed commerce call
+      # (aramo-commerce-s2s-v1, COMMERCE_SERVICE_URL) with this service's own key COMMERCE_S2S_KEY_PLATFORM (same
+      # value as commerce-service's). REQUIRED — platform-admin refuses to start without it.
+      - COMMERCE_S2S_KEY_PLATFORM
+      - COMMERCE_SERVICE_URL=${COMMERCE_SERVICE_URL:-http://commerce-service:3007}
       # D-7(b) (LOCKED) R-5 (S4b) — the operator's Personal risk console reads and acts through sign-service
       # (SIGN_SERVICE_URL, private network), signed aramo-sign-s2s-v1 with platform-admin's own key
       # SIGN_S2S_KEY_PLATFORM (same value as sign-service's). REQUIRED — platform-admin refuses to start without it.
@@ -1130,6 +1150,11 @@ services:
       # COMMERCE-OWNER-1 (LOCKED bddec0fe) F-5 — commerce-service is an organization caller with its own key
       # (same value as commerce-service's). REQUIRED — org-service refuses to start without it.
       - ORG_S2S_KEY_COMMERCE
+      # COMMERCE-OWNER-1 (LOCKED bddec0fe) R-2 / R-3 — plan access is a signed commerce call
+      # (aramo-commerce-s2s-v1, COMMERCE_SERVICE_URL) with this service's own key COMMERCE_S2S_KEY_ORG (same
+      # value as commerce-service's). REQUIRED — org-service refuses to start without it.
+      - COMMERCE_S2S_KEY_ORG
+      - COMMERCE_SERVICE_URL=${COMMERCE_SERVICE_URL:-http://commerce-service:3007}
       - ORG_TO_ATS_S2S_KEY
       # D-7(b) (LOCKED) PO ruling H1 — account retirement: org-service removes the retired user's sign-in
       # links through auth-service (AUTH_SERVICE_URL, private network), signed aramo-auth-s2s-v1 with its
@@ -1276,6 +1301,11 @@ services:
       # and audit-event calls). REQUIRED — documents-service refuses to start without it.
       - ORG_SERVICE_URL=${ORG_SERVICE_URL:-http://org-service:3005}
       - ORG_S2S_KEY_DOCUMENTS
+      # COMMERCE-OWNER-1 (LOCKED bddec0fe) R-2 / R-3 — plan access is a signed commerce call
+      # (aramo-commerce-s2s-v1, COMMERCE_SERVICE_URL) with this service's own key COMMERCE_S2S_KEY_DOCUMENTS (same
+      # value as commerce-service's). REQUIRED — documents-service refuses to start without it.
+      - COMMERCE_S2S_KEY_DOCUMENTS
+      - COMMERCE_SERVICE_URL=${COMMERCE_SERVICE_URL:-http://commerce-service:3007}
     depends_on:
       postgres:
         condition: service_healthy

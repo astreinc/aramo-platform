@@ -6,7 +6,7 @@ import {
 } from '@nestjs/common';
 import { AuthModule } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
-import { EntitlementModule } from '@aramo/entitlement';
+import { CommercePlanAccessModule } from '@aramo/commerce-contracts';
 
 import { PrismaService } from './prisma/prisma.service.js';
 import { TaskController } from './task.controller.js';
@@ -58,7 +58,7 @@ export interface TaskModuleOptions {
 // LEAF import set (lint:nx-boundaries — directional edges only):
 //   - AuthModule          → JwtAuthGuard
 //   - AuthorizationModule → RolesGuard
-//   - EntitlementModule   → EntitlementGuard
+//   - CommercePlanAccessModule   → EntitlementGuard
 //
 // Deliberately leaf: NO @aramo/identity edge (the assignee check goes through
 // the TASK_ASSIGNEE_VALIDATOR port — apps/ats-service binds the identity-backed
@@ -81,7 +81,7 @@ export interface TaskModuleOptions {
 // (throws on call): there are no plain-import siblings, so this only guards an
 // accidental future plain import — it fails SAFE, never accept-any-open.
 @Module({
-  imports: [AuthModule, AuthorizationModule, EntitlementModule],
+  imports: [AuthModule, AuthorizationModule, CommercePlanAccessModule],
   controllers: [TaskController],
   providers: [
     PrismaService,

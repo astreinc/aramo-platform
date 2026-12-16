@@ -2,7 +2,7 @@ import { Module } from '@nestjs/common';
 import { createAramoLogger } from '@aramo/common';
 import { AuthModule } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
-import { EntitlementModule } from '@aramo/entitlement';
+import { CommercePlanAccessModule } from '@aramo/commerce-contracts';
 import { PipelineModule } from '@aramo/pipeline';
 import { ClientSelectionModule } from '@aramo/client-selection';
 import { SubmittalModule } from '@aramo/submittal';
@@ -31,7 +31,7 @@ import { RequisitionTalentBoardReadService } from './requisition-talent-board-re
   imports: [
     AuthModule,
     AuthorizationModule,
-    EntitlementModule,
+    CommercePlanAccessModule,
     PipelineModule,
     SubmittalModule,
     ClientSelectionModule,

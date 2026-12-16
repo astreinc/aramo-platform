@@ -54,6 +54,26 @@ export class EntitlementRepository implements TenantCapabilitiesReader {
     return rows.map((r) => r.tenant_id);
   }
 
+  /**
+   * COMMERCE-OWNER-1 D-14 — one page of {@link listTenantIdsWithCapability}: ascending tenant_id, strictly
+   * after `after` (exclusive), at most `limit` rows. `next_after` is the last id of a full page (another
+   * page may follow) and null once the rows run out.
+   */
+  async listTenantIdsWithCapabilityPage(
+    capability: Capability,
+    after: string | null,
+    limit: number,
+  ): Promise<{ tenant_ids: string[]; next_after: string | null }> {
+    const rows = await this.prisma.tenantEntitlement.findMany({
+      where: { capability, revoked_at: null, ...(after === null ? {} : { tenant_id: { gt: after } }) },
+      select: { tenant_id: true },
+      orderBy: { tenant_id: 'asc' },
+      take: limit + 1,
+    });
+    const page = rows.slice(0, limit).map((r) => r.tenant_id);
+    return { tenant_ids: page, next_after: rows.length > limit ? (page[page.length - 1] ?? null) : null };
+  }
+
   async grantCapabilities(args: {
     tenant_id: string;
     capabilities: readonly Capability[];

@@ -17,8 +17,7 @@ import {
 import { AramoError, RequestId } from '@aramo/common';
 import { AuthContext, JwtAuthGuard, type AuthContextType } from '@aramo/auth';
 import { RequireScopes, RolesGuard } from '@aramo/authorization';
-import { EntitlementRepository } from '@aramo/entitlement';
-import { EntitlementGuard, RequireCapability } from '@aramo/commerce-contracts';
+import { EntitlementGuard, RequireCapability, COMMERCE_PLAN_ACCESS, type CommercePlanAccess } from '@aramo/commerce-contracts';
 import { RETIRED_FIELD_TYPES, fieldConditionIssues, fieldTypesFor, parseTemplateFieldSettings, senderFilledFieldsEnabled, type FieldCondition } from '@aramo/sign-fields';
 import { isHtmlContentVersion } from '@aramo/template-content';
 
@@ -223,9 +222,9 @@ export class DocumentTemplatesController {
     @Optional() @Inject(TEMPLATE_AUDIT) private readonly audit?: TemplateAuditPort,
     // A1 §2.4 — tenant-profile logo capture/read (bound in apps/documents-service).
     @Optional() @Inject(TEMPLATE_TENANT_LOGO) private readonly tenantLogo?: TemplateTenantLogoPort,
-    // TEMPLATE-PRODUCT-1 §6.3 — E (EntitlementModule, imported by DocumentsModule: always
+    // TEMPLATE-PRODUCT-1 §6.3 — E (CommercePlanAccessModule, imported by DocumentsModule: always
     // injected). Absent only when the controller is constructed directly (unit specs).
-    @Inject(EntitlementRepository) private readonly entitlements?: EntitlementRepository,
+    @Inject(COMMERCE_PLAN_ACCESS) private readonly entitlements?: CommercePlanAccess,
   ) {}
 
   // §6.3 — the template products the tenant is entitled to (E ∩ {ats, sign}).

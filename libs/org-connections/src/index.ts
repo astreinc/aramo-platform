@@ -314,18 +314,6 @@ export {
   type OrgVerifiedByEmailRequestV1,
   type OrgVerifiedByEmailV1,
 } from './lib/verified-email-contract.js';
-// D-7(b) R-3 + D-4 — PO ruling 2026-12-15 (replaces SU-DV-1): the Sign API token plan check (caller sign).
-export {
-  ORG_TENANT_CAPABILITIES_PATH,
-  ORG_TENANT_CAPABILITIES,
-  isOrgTenantCapabilitiesV1,
-  buildOrgTenantCapabilitiesRequest,
-  OrgTenantCapabilitiesHttpClient,
-  OrgTenantCapabilitiesUnavailableError,
-  type OrgTenantCapabilitiesReader,
-  type OrgTenantCapabilitiesClientOptions,
-  type OrgTenantCapabilitiesV1,
-} from './lib/tenant-capabilities-contract.js';
 export {
   ORG_PRIVACY_CREATE_PATH,
   ORG_PRIVACY_TRANSITION_PATH,

@@ -1,5 +1,6 @@
 import { NestFactory } from '@nestjs/core';
 import { createAramoLogger } from '@aramo/common';
+import { assertCommerceS2sKeys } from '@aramo/commerce-contracts';
 
 import { TalentIntakeWorkerModule } from './talent-intake-consumer/talent-intake-worker.module.js';
 
@@ -11,6 +12,9 @@ import { TalentIntakeWorkerModule } from './talent-intake-consumer/talent-intake
 // single box it is `singlebox` (in-process delivery to TalentIntakeMessageHandler).
 async function bootstrap(): Promise<void> {
   const logger = createAramoLogger('TalentIntakeWorker');
+  // COMMERCE-OWNER-1 (LOCKED) S2 / F-11 — the worker reads plan access (Talent Intelligence publish, sync,
+  // backfill) through commerce-service, signed as `ats` with COMMERCE_S2S_KEY_ATS. A missing key refuses boot.
+  assertCommerceS2sKeys('talent-intake-worker');
   // ATI-SEP-1 A3 — this process drains the ATS talent outbox by default; set
   // ATS_TALENT_EVENTS_DRAIN_ENABLED=0 to turn it off. (The API leaves it unset.)
   process.env['ATS_TALENT_EVENTS_DRAIN_ENABLED'] ??= '1';

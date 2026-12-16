@@ -63,7 +63,11 @@ export const REQUIRED_PASSTHROUGH: Record<string, string[]> = {
     'ORG_TO_ATS_S2S_KEY', // verifies org-service's financials-audit read
     // Documents Amendment A3-5 — verifies platform-admin's ATS privacy read (aramo-ats-privacy-s2s-v1).
     'ATS_PRIVACY_S2S_SIGNING_SECRET',
+    // COMMERCE-OWNER-1 (LOCKED) R-2 — signs the plan-access calls; assertCommerceS2sKeys refuses boot.
+    'COMMERCE_S2S_KEY_ATS',
   ],
+  // COMMERCE-OWNER-1 (LOCKED) R-2 / F-11 — the intake worker reads plan access (Talent Intelligence sync).
+  'talent-intake-worker': ['COMMERCE_S2S_KEY_ATS'],
   // D-7(b) (LOCKED) S6 — the privacy console's ATS legal-hold reader had no caller after S3b (the Sign-scope
   // dependency rule never reads ATS documents) and is deleted, so platform-admin signs no ATS privacy read.
   'platform-admin': [
@@ -71,6 +75,8 @@ export const REQUIRED_PASSTHROUGH: Record<string, string[]> = {
     'ORG_S2S_KEY_PLATFORM',
     // D-7(b) (LOCKED) R-5 (S4b) — signs the personal-risk console calls (aramo-sign-s2s-v1); assertSignS2sKeys refuses boot.
     'SIGN_S2S_KEY_PLATFORM',
+    // COMMERCE-OWNER-1 (LOCKED) R-11 — signs the provisioning grant and plan reads; assertCommerceS2sKeys refuses boot.
+    'COMMERCE_S2S_KEY_PLATFORM',
   ],
   // Documents-Service Amendment A1-2 / A1-3 — the approved-template contract refuses the ATS without
   // its key, and every branding read (logo capture, previews, the Sign render letterhead) needs the
@@ -78,14 +84,16 @@ export const REQUIRED_PASSTHROUGH: Record<string, string[]> = {
   'documents-service': [
     'DOCUMENTS_S2S_SIGNING_SECRET', // verifies the ATS's approved-template requests
     'ORG_S2S_KEY_DOCUMENTS', // signs the organization calls (Org Phase 3 A2-1; refuses boot without it)
+    'COMMERCE_S2S_KEY_DOCUMENTS', // COMMERCE-OWNER-1 R-2 — signs the plan reads (refuses boot without it)
   ],
   // Org Phase 3 Amendment A2-1 — org-service verifies each product with its own key and signs its
   // financials-audit read of the ATS; assertOrgS2sKeys('org-service') refuses boot without any.
   // D-7(b) (LOCKED) R-1 — plus the auth-service and platform-admin keys (authorization endpoint callers).
   // D-7(b) (LOCKED) PO ruling H1 — plus AUTH_S2S_KEY_ORG (the account-retirement sign-in link removal;
   // assertAuthS2sKeys('org-service') refuses boot without it).
-  // COMMERCE-OWNER-1 (LOCKED) F-5 — plus ORG_S2S_KEY_COMMERCE (commerce-service is an organization caller).
-  'org-service': ['ORG_S2S_KEY_SIGN', 'ORG_S2S_KEY_ATS', 'ORG_S2S_KEY_DOCUMENTS', 'ORG_S2S_KEY_AUTH', 'ORG_S2S_KEY_PLATFORM', 'ORG_S2S_KEY_COMMERCE', 'ORG_TO_ATS_S2S_KEY', 'AUTH_S2S_KEY_ORG', 'SIGN_S2S_KEY_ORG'],
+  // COMMERCE-OWNER-1 (LOCKED) F-5 — plus ORG_S2S_KEY_COMMERCE (commerce-service is an organization caller);
+  // R-2 — plus COMMERCE_S2S_KEY_ORG (signs the signup grant and the R-1 plan read).
+  'org-service': ['ORG_S2S_KEY_SIGN', 'ORG_S2S_KEY_ATS', 'ORG_S2S_KEY_DOCUMENTS', 'ORG_S2S_KEY_AUTH', 'ORG_S2S_KEY_PLATFORM', 'ORG_S2S_KEY_COMMERCE', 'ORG_TO_ATS_S2S_KEY', 'AUTH_S2S_KEY_ORG', 'SIGN_S2S_KEY_ORG', 'COMMERCE_S2S_KEY_ORG'],
   // COMMERCE-OWNER-1 (LOCKED bddec0fe) R-2 / F-5 — commerce-service verifies every caller with its own key
   // (assertCommerceS2sKeys refuses boot without any) and signs its organization calls (assertOrgS2sKeys).
   'commerce-service': [
@@ -106,6 +114,7 @@ export const REQUIRED_PASSTHROUGH: Record<string, string[]> = {
     // D-7(b) (LOCKED) R-5 (S4b) — verifies the personal-risk callers (aramo-sign-s2s-v1); assertSignS2sKeys refuses boot.
     'SIGN_S2S_KEY_ORG',
     'SIGN_S2S_KEY_PLATFORM',
+    'COMMERCE_S2S_KEY_SIGN', // COMMERCE-OWNER-1 R-2 / R-4 / F-7 — signs the plan reads (refuses boot without it)
     'SIGN_WEB_BASE_URL', // signer link base (https://sign.aramo.ai); unset ⇒ no invitation sent
     // SES credentials — without them the SDK uses the Lightsail instance role (no ses:SendEmail)
     // and every signer invitation/reminder is dropped.

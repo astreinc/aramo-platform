@@ -2,7 +2,7 @@ import { Module } from '@nestjs/common';
 import { AuthModule } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
 import { CompanyModule } from '@aramo/company';
-import { EntitlementModule } from '@aramo/entitlement';
+import { CommercePlanAccessModule } from '@aramo/commerce-contracts';
 
 import { ContactController } from './contact.controller.js';
 import { ContactRepository } from './contact.repository.js';
@@ -16,7 +16,7 @@ import { PrismaService } from './prisma/prisma.service.js';
 // type the contact uses (CompanyRepository) is the same logical
 // boundary the create path validates against.
 @Module({
-  imports: [AuthModule, AuthorizationModule, EntitlementModule, CompanyModule],
+  imports: [AuthModule, AuthorizationModule, CommercePlanAccessModule, CompanyModule],
   controllers: [ContactController],
   providers: [PrismaService, ContactRepository],
   exports: [ContactRepository],

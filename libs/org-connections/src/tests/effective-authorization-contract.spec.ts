@@ -91,6 +91,12 @@ describe('every other consumer asks org-service, signed, every time', () => {
     await expect(client(answering({ status: 'unresolvable' })).c.resolve(INPUT)).resolves.toEqual({ status: 'unresolvable' });
   });
 
+  it('COMMERCE-OWNER-1 R-4: plan capabilities pass through for consumer sign only', async () => {
+    const answer = { status: 'ok', scopes: ['a'], capabilities: ['core', 'sign'] };
+    await expect(client(answering(answer)).c.resolve({ ...INPUT, consumer_type: 'sign' })).resolves.toEqual(answer);
+    await expect(client(answering(answer)).c.resolve({ ...INPUT, consumer_type: 'recruiter' })).resolves.toEqual({ status: 'ok', scopes: ['a'] });
+  });
+
   it('resolveCurrent sends token_authz_version null', async () => {
     const f = answering({ status: 'ok', scopes: [] });
     const { c } = client(f);
@@ -184,6 +190,11 @@ describe('the shapes', () => {
     expect(isOrgEffectiveAuthorizationResponseV1({ status: 'stale' })).toBe(true);
     expect(isOrgEffectiveAuthorizationResponseV1({ status: 'unresolvable' })).toBe(true);
     expect(isOrgEffectiveAuthorizationResponseV1({ status: 'ok', scopes: ['a'], extra: 1 })).toBe(false);
+    // COMMERCE-OWNER-1 R-4 — the optional plan capabilities (consumer sign).
+    expect(isOrgEffectiveAuthorizationResponseV1({ status: 'ok', scopes: ['a'], capabilities: ['core', 'sign'] })).toBe(true);
+    expect(isOrgEffectiveAuthorizationResponseV1({ status: 'ok', scopes: ['a'], capabilities: [1] })).toBe(false);
+    expect(isOrgEffectiveAuthorizationResponseV1({ status: 'ok', scopes: ['a'], capabilities: 'sign' })).toBe(false);
+    expect(isOrgEffectiveAuthorizationResponseV1({ status: 'stale', capabilities: [] })).toBe(false);
     expect(isOrgEffectiveAuthorizationResponseV1({ status: 'unresolvable', scopes: [] })).toBe(false);
   });
 });

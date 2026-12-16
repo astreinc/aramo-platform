@@ -1,7 +1,7 @@
 import { Global, Logger, Module } from '@nestjs/common';
 import { AramoError, CommonModule } from '@aramo/common';
 import { AuthSignInLinksHttpClient } from '@aramo/auth-connections';
-import { EntitlementModule } from '@aramo/entitlement';
+import { CommercePlanAccessModule } from '@aramo/commerce-contracts';
 import { IdentityCoreModule } from '@aramo/identity';
 import {
   PERSONAL_SIGNUP_RISK_STATE,
@@ -78,7 +78,7 @@ export class OrgSignupSignInLinksModule {}
 // entitlement store, the legal registry and billing regions (SubscriptionModule), and MailerModule for the
 // verification and "organization ready" emails.
 @Module({
-  imports: [CommonModule, IdentityCoreModule, EntitlementModule, MailerModule, SubscriptionModule, OrgSignupSignInLinksModule],
+  imports: [CommonModule, IdentityCoreModule, CommercePlanAccessModule, MailerModule, SubscriptionModule, OrgSignupSignInLinksModule],
   controllers: [SignSignupController, PersonalSignupController],
   // Sign Personal (Free) Launch v1.1 — the public Personal signup (dark unless SIGN_PERSONAL_SIGNUP_MODE).
   // M-A11 §2.2 — LegalTextSource serves the hash-pinned legal texts to the native terms screen.

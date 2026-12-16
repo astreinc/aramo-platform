@@ -59,6 +59,10 @@ export interface AuthContext {
   // no browser-host assertion and may record this context in audit.
   client?: NativeClientKind;
   dsid?: string;
+  // COMMERCE-OWNER-1 R-4 — the tenant's plan capabilities as resolved server-side for THIS request
+  // (consumer `sign` only; EffectiveAuthorizationResolution.capabilities). Never read from the token;
+  // EntitlementGuard uses it instead of a second plan read. Absent ⇒ the guard reads for itself.
+  resolved_capabilities?: string[];
 }
 
 // M-A1 — the closed set of non-browser client kinds a token may declare.

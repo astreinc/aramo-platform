@@ -6,12 +6,13 @@ import { EntitlementRepository } from '@aramo/entitlement';
 import { AllowanceService, BillingWebhookInboxService, CommercialApplyService, SubscriptionLifecycleService } from '@aramo/subscription';
 
 import { AppModule } from '../app/app.module.js';
+import { PlanAccessInternalController } from '../app/plan-access/plan-access-internal.controller.js';
 import { CommerceS2sRequestGuard } from '../app/s2s/commerce-s2s-request.guard.js';
 
 // COMMERCE-OWNER-1 (LOCKED bddec0fe) S1 — the commerce-service composition root resolves: the plan-access
 // repository behind TENANT_CAPABILITIES_READER, the subscription runtime (SubscriptionModule.forRoot) and the
 // signed-request guard. Compiles the REAL AppModule (DI only — no createNestApplication, no init, no
-// $connect). S1 registers no controller: the contracts of §3 land in S2–S5.
+// $connect). S2 registers the plan-access controller; the other contracts of §3 land in S3–S5.
 
 type Graph = { container: { getModules(): Map<unknown, unknown> } };
 
@@ -21,7 +22,7 @@ function controllerCount(graph: Graph): number {
   return n;
 }
 
-describe('commerce-service AppModule (S1 skeleton)', () => {
+describe('commerce-service AppModule', () => {
   let moduleRef: TestingModule;
 
   beforeAll(async () => {
@@ -47,7 +48,8 @@ describe('commerce-service AppModule (S1 skeleton)', () => {
     expect(moduleRef.get(CommerceS2sRequestGuard)).toBeInstanceOf(CommerceS2sRequestGuard);
   });
 
-  it('S1 registers no controller (no route before its contract slice)', () => {
-    expect(controllerCount(moduleRef as unknown as Graph)).toBe(0);
+  it('S2 registers exactly the plan-access controller', () => {
+    expect(controllerCount(moduleRef as unknown as Graph)).toBe(1);
+    expect(moduleRef.get(PlanAccessInternalController, { strict: false })).toBeInstanceOf(PlanAccessInternalController);
   });
 });

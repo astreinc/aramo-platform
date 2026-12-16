@@ -1,0 +1,228 @@
+openapi: 3.1.0
+info:
+  title: Aramo Commerce API
+  version: 0.0.0
+  description: |
+    The commerce service (COMMERCE-OWNER-1, LOCKED bddec0fe): the only owner of the entitlement,
+    subscription and metering schemas (R-1). Every other service reaches it only through these signed
+    private-network contracts (R-2), never through the schemas.
+
+    Signing — aramo-commerce-s2s-v1: base64(HMAC-SHA256(caller key, canonical string)) over
+    `aramo-commerce-s2s-v1\ncaller\nMETHOD\npath\nnormalized query\ntimestamp`, one key per caller
+    (COMMERCE_S2S_KEY_ATS / _SIGN / _ORG / _DOCUMENTS / _PLATFORM), constant-time verification within
+    ±300 s. Each route lists its callers; a caller the route does not list is refused 403 before the
+    signature is checked; an unset key is 503 COMMERCE_SERVICE_UNAVAILABLE; any other signature
+    failure is 401 AUTH_REQUIRED. nginx never proxies /internal/.
+
+    The caller side never caches, times out after 1 s, never retries, and fails closed: an unset key,
+    an unreachable service, a timeout, a non-2xx or a malformed answer refuse the request
+    (503 COMMERCE_SERVICE_UNAVAILABLE).
+tags:
+  - name: Commerce Plan Access
+    description: |
+      COMMERCE-OWNER-1 R-2 / R-3 / R-11, D-14 — a tenant's plan capabilities, the tenants holding a
+      capability, and the signup / provisioning grant. The governed revoke stays inside commerce (the
+      CCP apply transaction); no service revokes over the wire.
+paths:
+  /internal/commerce/tenants/capabilities:
+    get:
+      operationId: getCommerceTenantCapabilities
+      tags: [Commerce Plan Access]
+      security: []
+      summary: A tenant's plan capabilities — called by ats-service, sign-service, org-service, documents-service and platform-admin.
+      description: >
+        The tenant's granted, non-revoked, known capabilities, sorted. An unknown tenant has none (an empty
+        list, not a refusal). Never cached (Cache-Control no-store). The tenant_id travels in the signed query.
+      parameters:
+        - name: tenant_id
+          in: query
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/CommerceS2sCaller'
+        - $ref: '#/components/parameters/CommerceS2sTimestamp'
+        - $ref: '#/components/parameters/CommerceS2sSignature'
+      responses:
+        '200':
+          description: The V1 answer. Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommerceTenantCapabilitiesV1'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/SignatureRequired'
+        '403':
+          $ref: '#/components/responses/CallerNotAllowed'
+        '503':
+          $ref: '#/components/responses/NotConfigured'
+  /internal/commerce/capabilities/tenants:
+    get:
+      operationId: listCommerceCapabilityTenants
+      tags: [Commerce Plan Access]
+      security: []
+      summary: One page of the tenants holding a capability — called by ats-service (D-14).
+      description: >
+        Tenants holding the capability (not revoked), ascending by tenant_id, strictly after `after`, at most
+        `limit` (1..1000, default 500). `next_after` is the last tenant_id of a full page and null on the last page.
+      parameters:
+        - name: capability
+          in: query
+          required: true
+          schema: { type: string }
+        - name: after
+          in: query
+          required: false
+          schema: { type: string, format: uuid }
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 1000, default: 500 }
+        - $ref: '#/components/parameters/CommerceS2sCaller'
+        - $ref: '#/components/parameters/CommerceS2sTimestamp'
+        - $ref: '#/components/parameters/CommerceS2sSignature'
+      responses:
+        '200':
+          description: One page. Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommerceCapabilityTenantsPageV1'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/SignatureRequired'
+        '403':
+          $ref: '#/components/responses/CallerNotAllowed'
+        '503':
+          $ref: '#/components/responses/NotConfigured'
+  /internal/commerce/grants:
+    post:
+      operationId: grantCommerceCapabilities
+      tags: [Commerce Plan Access]
+      security: []
+      summary: The signup / provisioning grant (R-11) — called by org-service (SIGNUP) and platform-admin (PROVISIONING).
+      description: >
+        An ungoverned grant: idempotent (an active capability is left as it is, already_held) and it never
+        clears a governed revoke (withheld_revoked, the CCP-A7 resurrection guard). The body is bound to the
+        signature by the signed `body_sha256` query parameter (sha256 hex of the canonical JSON body).
+      parameters:
+        - name: body_sha256
+          in: query
+          required: true
+          schema: { type: string, pattern: '^[0-9a-f]{64}$' }
+        - $ref: '#/components/parameters/CommerceS2sCaller'
+        - $ref: '#/components/parameters/CommerceS2sTimestamp'
+        - $ref: '#/components/parameters/CommerceS2sSignature'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommerceGrantRequestV1'
+      responses:
+        '200':
+          description: The provenance outcome (each list sorted). Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommerceGrantOutcomeV1'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          description: 'Missing, malformed, stale or invalid signature, or a body that does not match body_sha256 (AUTH_REQUIRED).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/CallerNotAllowed'
+        '503':
+          $ref: '#/components/responses/NotConfigured'
+components:
+  parameters:
+    CommerceS2sCaller:
+      name: X-Aramo-Commerce-S2S-Caller
+      in: header
+      required: true
+      description: The calling service. Each route lists its callers; any other caller is refused (403) before the signature is checked.
+      schema:
+        type: string
+        enum: [ats, sign, org, documents, platform]
+    CommerceS2sTimestamp:
+      name: X-Aramo-Commerce-S2S-Timestamp
+      in: header
+      required: true
+      description: Unix epoch seconds when the request was signed. Rejected if outside ±300s of now.
+      schema: { type: string }
+    CommerceS2sSignature:
+      name: X-Aramo-Commerce-S2S-Signature
+      in: header
+      required: true
+      description: base64(HMAC-SHA256(caller key, canonical aramo-commerce-s2s-v1 string)).
+      schema: { type: string }
+  responses:
+    ValidationError:
+      description: 'A missing or malformed parameter or body field (VALIDATION_ERROR, `details.field`).'
+      content:
+        application/json:
+          schema:
+            $ref: 'common.yaml#/components/schemas/ErrorResponse'
+    SignatureRequired:
+      description: 'Missing, malformed, stale or invalid signature (AUTH_REQUIRED).'
+      content:
+        application/json:
+          schema:
+            $ref: 'common.yaml#/components/schemas/ErrorResponse'
+    CallerNotAllowed:
+      description: 'The declared caller may not call this route (INSUFFICIENT_PERMISSIONS, `details.reason` `caller_not_allowed`).'
+      content:
+        application/json:
+          schema:
+            $ref: 'common.yaml#/components/schemas/ErrorResponse'
+    NotConfigured:
+      description: '`COMMERCE_SERVICE_UNAVAILABLE` (`not_configured`) — request authentication is not configured.'
+      content:
+        application/json:
+          schema:
+            $ref: 'common.yaml#/components/schemas/ErrorResponse'
+  schemas:
+    CommerceTenantCapabilitiesV1:
+      type: object
+      additionalProperties: false
+      required: [tenant_id, capabilities]
+      properties:
+        tenant_id: { type: string, format: uuid }
+        capabilities:
+          type: array
+          items: { type: string }
+    CommerceCapabilityTenantsPageV1:
+      type: object
+      additionalProperties: false
+      required: [capability, tenant_ids, next_after]
+      properties:
+        capability: { type: string }
+        tenant_ids:
+          type: array
+          items: { type: string, format: uuid }
+        next_after: { type: [string, 'null'], format: uuid }
+    CommerceGrantRequestV1:
+      type: object
+      additionalProperties: false
+      required: [tenant_id, capabilities, granted_source, granted_by]
+      properties:
+        tenant_id: { type: string, format: uuid }
+        capabilities:
+          type: array
+          minItems: 1
+          items: { type: string }
+        granted_source: { type: string, enum: [SIGNUP, PROVISIONING] }
+        granted_by: { type: [string, 'null'], minLength: 1, maxLength: 200 }
+    CommerceGrantOutcomeV1:
+      type: object
+      additionalProperties: false
+      required: [granted, already_held, withheld_revoked]
+      properties:
+        granted: { type: array, items: { type: string } }
+        already_held: { type: array, items: { type: string } }
+        withheld_revoked: { type: array, items: { type: string } }

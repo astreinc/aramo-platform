@@ -3,16 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { verifySignupProof } from '@aramo/auth';
 import { AramoError } from '@aramo/common';
-import { EntitlementRepository } from '@aramo/entitlement';
-import {
-  isCapability,
-  LEGAL_DOCUMENTS,
-  LEGAL_DOCUMENT_REGISTRY,
-  PERSONAL_LEGAL_DOCUMENT_KEYS,
-  effectivePersonalLegalDocument,
-  legalEffectiveFrom,
-  type LegalDocumentVersion,
-} from '@aramo/commerce-contracts';
+import { isCapability, LEGAL_DOCUMENTS, LEGAL_DOCUMENT_REGISTRY, PERSONAL_LEGAL_DOCUMENT_KEYS, effectivePersonalLegalDocument, legalEffectiveFrom, type LegalDocumentVersion, COMMERCE_PLAN_ACCESS, type CommercePlanAccess } from '@aramo/commerce-contracts';
 import {
   IdentityProviderPolicyService,
   IdentityRepository,
@@ -285,7 +276,7 @@ export class PersonalSignupService {
     private readonly identityRepo: IdentityRepository,
     private readonly tenants: TenantRepository,
     private readonly tenantSvc: TenantService,
-    private readonly entitlements: EntitlementRepository,
+    @Inject(COMMERCE_PLAN_ACCESS) private readonly entitlements: CommercePlanAccess,
     private readonly idpPolicy: IdentityProviderPolicyService,
     private readonly acceptances: LegalAcceptanceService,
     private readonly budget: SignupBudget,

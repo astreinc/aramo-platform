@@ -203,6 +203,19 @@ describe('JwtAuthGuard', () => {
     expect(request.authContext).toMatchObject({ scopes: ['pipeline:read'] });
   });
 
+  // COMMERCE-OWNER-1 R-4 — the resolver's plan capabilities become AuthContext.resolved_capabilities; a token
+  // claim of the same name is never trusted.
+  it('carries resolved plan capabilities from the resolver only (never from the token)', async () => {
+    resolver.next = { status: 'ok', scopes: ['pipeline:read'], capabilities: ['core', 'sign'] };
+    const request = makeRequest({ Authorization: `Bearer ${await makeToken({ resolved_capabilities: ['ats'] })}` });
+    await guard.canActivate(makeContext(request));
+    expect(request.authContext).toMatchObject({ resolved_capabilities: ['core', 'sign'] });
+    resolver.next = { status: 'ok', scopes: ['pipeline:read'] };
+    const plain = makeRequest({ Authorization: `Bearer ${await makeToken({ resolved_capabilities: ['ats'] })}` });
+    await guard.canActivate(makeContext(plain));
+    expect(plain.authContext).not.toHaveProperty('resolved_capabilities');
+  });
+
   // HF-AUTH-1 — immediate revocation: a bumped authz_version resolves `stale` → 401.
   it('throws INVALID_TOKEN (authz_version_stale) when the resolver reports stale', async () => {
     resolver.next = { status: 'stale' };

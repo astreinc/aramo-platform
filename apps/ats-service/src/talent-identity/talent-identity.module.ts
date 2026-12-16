@@ -1,5 +1,5 @@
 import { Module } from '@nestjs/common';
-import { EntitlementModule } from '@aramo/entitlement';
+import { CommercePlanAccessModule } from '@aramo/commerce-contracts';
 import { IntelligenceIntegrationModule } from '@aramo/intelligence-integration';
 
 import { DossierService } from './dossier.service.js';
@@ -12,7 +12,7 @@ import { IntelligenceAccess } from './intelligence-access.js';
 // ATI-SEP-1 T10 WP3b: the dossier reads TI over HTTP (IntelligenceIntegrationModule
 // → IntelligenceClient); the legacy trust-ledger dependency is gone.
 @Module({
-  imports: [EntitlementModule, IntelligenceIntegrationModule],
+  imports: [CommercePlanAccessModule, IntelligenceIntegrationModule],
   providers: [IntelligenceAccess, DossierService],
   exports: [IntelligenceAccess, DossierService],
 })

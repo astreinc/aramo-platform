@@ -1,5 +1,6 @@
 import { Logger, MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { CommonModule, RequestIdMiddleware } from '@aramo/common';
+import { CommerceCallerModule, CommercePlanAccessModule } from '@aramo/commerce-contracts';
 import { ORG_MICROSOFT_READER_V1, OrgEffectiveAuthorizationHttpClient } from '@aramo/org-connections';
 import {
   DOCUMENT_SEAL_SIGNING_PROVIDER,
@@ -61,7 +62,6 @@ import { MailerModule } from '@aramo/mailer';
 import { BILLING_COUNTRY_PORT, ORGANIZATION_BILLING_PROFILE_PORT, PLAN_ELIGIBILITY_PORT, RegistryUpcomingLegalChangeSource, SubscriptionModule, TENANT_MEMBERSHIP_PORT, UPCOMING_LEGAL_CHANGE_SOURCE } from '@aramo/subscription';
 import { AuthModule, EffectiveAuthorizationResolverModule } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
-import { EntitlementModule } from '@aramo/entitlement';
 // D-7(b) (LOCKED) R-7 — sign-service imports nothing of @aramo/identity: the identity schema is org-service's. The
 // three database-free adapters sign-service injects (formerly provided through IdentityCoreModule) are bound below
 // from @aramo/identity-contracts.
@@ -265,12 +265,15 @@ import { StripeConnectPaymentProvider } from './payments/stripe-connect-payment.
 @Module({
   imports: [
     CommonModule,
+    // COMMERCE-OWNER-1 (LOCKED) S2 — this service's commerce identity: plan access is a signed commerce call
+    // (aramo-commerce-s2s-v1, caller `sign`, COMMERCE_S2S_KEY_SIGN).
+    CommerceCallerModule.forRoot('sign'),
     // M-A7 §3 — the public privacy request emails its one-time ownership link.
     MailerModule,
     // Multi-Provider directive §B — the plan/subscription allowance authority.
     // A1 — Business Professional eligibility reads the live ATS entitlement.
     SubscriptionModule.forRoot({
-      imports: [EntitlementModule],
+      imports: [CommercePlanAccessModule],
       // Sign Signup A1 §2.6 — checkout reads the (US) organization billing profile.
       providers: [
         { provide: PLAN_ELIGIBILITY_PORT, useClass: AtsPlanEligibilityAdapter },
@@ -289,7 +292,7 @@ import { StripeConnectPaymentProvider } from './payments/stripe-connect-payment.
     // Signer + internal surfaces mount none of these guards and are unchanged.
     AuthModule,
     AuthorizationModule,
-    EntitlementModule,
+    CommercePlanAccessModule,
     // D-7(b) R-3 — users, tenants, memberships, the roster and Sign seats come from org-service's read
     // contracts (ORG_IDENTITY_DIRECTORY, signed as `sign`; global so the dynamic modules inject it too).
     SignOrgDirectoryModule,

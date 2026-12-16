@@ -1,8 +1,7 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { AramoError } from '@aramo/common';
 import { PLATFORM_TENANT_SENTINEL_ID } from '@aramo/auth';
-import { EntitlementRepository } from '@aramo/entitlement';
-import { DEFAULT_TENANT_CAPABILITIES, type Capability, isCapability } from '@aramo/commerce-contracts';
+import { DEFAULT_TENANT_CAPABILITIES, type Capability, isCapability, COMMERCE_PLAN_ACCESS, type CommercePlanAccess } from '@aramo/commerce-contracts';
 import {
   ORG_IDENTITY_COMMANDS,
   ORG_PLATFORM_COMMANDS,
@@ -123,7 +122,7 @@ export class PlatformInvitationService {
 
   constructor(
     private readonly cognito: CognitoAdminService,
-    private readonly entitlementRepo: EntitlementRepository,
+    @Inject(COMMERCE_PLAN_ACCESS) private readonly entitlementRepo: CommercePlanAccess,
     private readonly policyProvisioning: TenantPolicyProvisioningService,
     // D-7(b) (LOCKED) R-4 — the organization commands (signed as `platform`).
     @Inject(ORG_PLATFORM_COMMANDS) private readonly org: OrgPlatformCommands,

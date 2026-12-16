@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 import { AuthModule } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
-import { EntitlementModule } from '@aramo/entitlement';
+import { CommercePlanAccessModule } from '@aramo/commerce-contracts';
 import { TalentRecordModule } from '@aramo/talent-record';
 import { RequisitionModule } from '@aramo/requisition';
 import { CompanyModule } from '@aramo/company';
@@ -28,7 +28,7 @@ import { ContactSearchAdapter } from './adapters/contact-search.adapter.js';
   imports: [
     AuthModule,
     AuthorizationModule,
-    EntitlementModule,
+    CommercePlanAccessModule,
     TalentRecordModule,
     RequisitionModule,
     CompanyModule,

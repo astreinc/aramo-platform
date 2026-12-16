@@ -2,7 +2,7 @@ import { Module } from '@nestjs/common';
 import { createAramoLogger } from '@aramo/common';
 import { AuthModule } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
-import { EntitlementModule } from '@aramo/entitlement';
+import { CommercePlanAccessModule } from '@aramo/commerce-contracts';
 import { PipelineModule } from '@aramo/pipeline';
 import { CommunicationsModule } from '@aramo/communications';
 import { SubmittalModule } from '@aramo/submittal';
@@ -22,7 +22,7 @@ import { PipelineVoidService } from './pipeline-void.service.js';
   imports: [
     AuthModule,
     AuthorizationModule,
-    EntitlementModule,
+    CommercePlanAccessModule,
     PipelineModule,
     CommunicationsModule,
     SubmittalModule,

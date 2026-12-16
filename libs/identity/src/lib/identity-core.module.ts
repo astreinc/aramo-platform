@@ -2,7 +2,7 @@ import { Module } from '@nestjs/common';
 import { AuthModule } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
 import { CommonModule, createAramoLogger } from '@aramo/common';
-import { EntitlementModule } from '@aramo/entitlement';
+import { CommercePlanAccessModule } from '@aramo/commerce-contracts';
 import {
   GEO_IP_PORT,
   MaxmindGeoIpAdapter,
@@ -79,7 +79,7 @@ import { OrgPlatformConsoleReadsService } from './org-platform-console/org-platf
 // This module is purely STATICALLY imported (no forRoot of its own), so it is
 // always the same class-keyed instance across the graph — never a second copy.
 @Module({
-  imports: [AuthModule, AuthorizationModule, CommonModule, EntitlementModule],
+  imports: [AuthModule, AuthorizationModule, CommonModule, CommercePlanAccessModule],
   // Phase 3 (LOCKED) M-2 — NO controllers here. This module is the shared identity READ
   // surface imported by ats-service, sign-service, auth-service and platform-admin; the
   // organization-administration controllers live in IdentityModule, registered only by
@@ -141,7 +141,7 @@ import { OrgPlatformConsoleReadsService } from './org-platform-console/org-platf
     // depend on either invite port.
     RoleBundleValidator,
     // IC-2 PR-6 — live product-entitlement read for the mint/refresh capability
-    // gate and the resolver's esign namespace check (EntitlementModule imported).
+    // gate and the resolver's esign namespace check (CommercePlanAccessModule imported).
     TenantEntitlementReader,
     ProductAvailabilityService,
     // D-7(b) (LOCKED) R-3 — the owner's answers to the read contracts (org-service's /internal/org/*

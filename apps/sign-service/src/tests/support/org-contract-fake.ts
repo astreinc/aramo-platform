@@ -2,12 +2,12 @@ import { EFFECTIVE_AUTHORIZATION_RESOLVER } from '@aramo/auth';
 import { AUTH_SIGN_IN_LINKS, type AuthSignInLinks } from '@aramo/auth-connections';
 import { FakePrivacyStore, InMemoryOrgService, fakeOrgPrivacyRequests, type OrgContractFakeOptions } from '@aramo/common';
 import { PLATFORM_ROLE_KEYS, filterScopesForConsumer, normalizePrivacyReference } from '@aramo/identity-contracts';
+import { COMMERCE_PLAN_ACCESS } from '@aramo/commerce-contracts';
 import {
   ORG_IDENTITY_COMMANDS,
   ORG_IDENTITY_DIRECTORY,
   ORG_PRIVACY_REQUESTS,
   ORG_SIGN_RETENTION_DIRECTORY,
-  ORG_TENANT_CAPABILITIES,
   ORG_VERIFIED_EMAIL_DIRECTORY,
   type OrgPrivacyRequests,
 } from '@aramo/org-connections';
@@ -30,7 +30,7 @@ import { ORG_AUDIT_WRITER_FOR_SIGN } from '../../app/personal/personal-risk-inte
 //   ORG_IDENTITY_COMMANDS         R-4 roles/replace, the Sign custom roles (caller sign)
 //   ORG_PRIVACY_REQUESTS          D-8 privacy records, subject, retirement (caller sign; one FakePrivacyStore)
 //   ORG_SIGN_RETENTION_DIRECTORY  R-6 legal holds, user lifecycle
-//   ORG_TENANT_CAPABILITIES       the API-token plan check (the tenant's capabilities, seeded on the fake)
+//   COMMERCE_PLAN_ACCESS          every plan read (COMMERCE-OWNER-1 F-14: one tenant state with R-1)
 //   ORG_VERIFIED_EMAIL_DIRECTORY  verified-email lookup
 //   ORG_BRANDING_READER           organization branding
 //   ORG_USER_DISPLAY_NAME_READER  users/display-name
@@ -191,7 +191,7 @@ export function signOrgContractBindings(fake: SignOrgContractFake): Array<[unkno
     [ORG_IDENTITY_COMMANDS, org.commands('sign')],
     [ORG_PRIVACY_REQUESTS, signOrgPrivacyRequests(fake)],
     [ORG_SIGN_RETENTION_DIRECTORY, org.signRetention],
-    [ORG_TENANT_CAPABILITIES, org.tenantCapabilities],
+    [COMMERCE_PLAN_ACCESS, org.planAccess],
     [ORG_VERIFIED_EMAIL_DIRECTORY, org.verifiedEmail],
     [ORG_BRANDING_READER, branding],
     [ORG_USER_DISPLAY_NAME_READER, displayNames],
