@@ -103,8 +103,8 @@ const STORE_PROVIDERS: Provider[] = [
   },
   StoreBillingService,
   // CCP Billing Products Directive v1.0 (LOCKED) — the billing-products service and its three provider
-  // clients (each dark until its credentials are set; the platform-admin worker is the only caller that
-  // writes to a provider, and only with CCP_BILLING_SYNC_ENABLED=1).
+  // clients (each dark until its credentials are set; the sync worker — commerce-service since COMMERCE-OWNER-1
+  // S4b — is the only caller that writes to a provider, and only with CCP_BILLING_SYNC_ENABLED=1).
   {
     provide: BillingProductsService,
     useFactory: (prisma: PrismaService, versions: PlanVersionRepository) =>

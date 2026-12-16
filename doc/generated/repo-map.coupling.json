@@ -18794,11 +18794,6 @@
     {
       "from": "doc/ccp/slices/CCP-D3-acceptance.md",
       "status": "unscoped",
-      "to": "apps/platform-admin/src/tests/ccp-d3-alert-scanner-worker.spec.ts"
-    },
-    {
-      "from": "doc/ccp/slices/CCP-D3-acceptance.md",
-      "status": "unscoped",
       "to": "apps/platform-admin/src/tests/ccp-d3-observability-authorization.spec.ts"
     },
     {

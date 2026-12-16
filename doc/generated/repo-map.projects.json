@@ -19373,6 +19373,12 @@
       },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/commerce-service/src/tests/ccp-d3-alert-scanner-worker.spec.ts",
+        "project": "commerce-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/commerce-service/src/tests/commerce-service.di.spec.ts",
         "project": "commerce-service",
         "status": "excluded"
@@ -19586,12 +19592,6 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/platform-admin/src/tests/ccp-d2-revenue-authorization.spec.ts",
-        "project": "platform-admin",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/platform-admin/src/tests/ccp-d3-alert-scanner-worker.spec.ts",
         "project": "platform-admin",
         "status": "excluded"
       },

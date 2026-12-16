@@ -18,6 +18,9 @@ import {
 import { AppModule } from '../app/app.module.js';
 import { PlanAccessInternalController } from '../app/plan-access/plan-access-internal.controller.js';
 import { CommerceS2sRequestGuard } from '../app/s2s/commerce-s2s-request.guard.js';
+import { BillingSyncWorker } from '../app/ccp-workers/billing-sync-worker.service.js';
+import { CommercialAlertScannerWorker } from '../app/ccp-workers/commercial-alert-scanner.service.js';
+import { UsageRollupWorker } from '../app/ccp-workers/usage-rollup-worker.service.js';
 import { AtsPlanEligibilityAdapter } from '../app/sign-billing/ats-plan-eligibility.adapter.js';
 import { BillingCountryAdapter } from '../app/sign-billing/billing-country.adapter.js';
 import { EsignBillingCommandWorker } from '../app/sign-billing/esign-billing-command.worker.js';
@@ -76,8 +79,9 @@ describe('commerce-service AppModule', () => {
     expect(moduleRef.get(EsignBillingController, { strict: false })).toBeInstanceOf(EsignBillingController);
   });
 
-  it('S4a — the 4 Sign billing workers, the billing ports and the org contracts (caller commerce) resolve', () => {
-    for (const t of [EsignBillingReconcileWorker, EsignBillingCommandWorker, SignUsageReportWorker, SignRenewalNoticeWorker]) {
+  it('S4a / S4b — the 7 workers, the billing ports and the org contracts (caller commerce) resolve', () => {
+    // S4b — + the 3 commercial workers moved from platform-admin: all 7 workers (R-6) run here.
+    for (const t of [EsignBillingReconcileWorker, EsignBillingCommandWorker, SignUsageReportWorker, SignRenewalNoticeWorker, UsageRollupWorker, CommercialAlertScannerWorker, BillingSyncWorker]) {
       expect(moduleRef.get(t, { strict: false })).toBeInstanceOf(t);
     }
     expect(moduleRef.get(PLAN_ELIGIBILITY_PORT, { strict: false })).toBeInstanceOf(AtsPlanEligibilityAdapter);

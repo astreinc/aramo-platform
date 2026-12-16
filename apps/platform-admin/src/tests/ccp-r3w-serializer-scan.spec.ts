@@ -18,6 +18,8 @@ const walk = (dir: string): string[] =>
   readdirSync(dir, { withFileTypes: true }).flatMap((d) => (d.isDirectory() ? walk(resolve(dir, d.name)) : d.name.endsWith('.ts') && !d.name.endsWith('.spec.ts') ? [resolve(dir, d.name)] : []));
 
 const appFiles = readdirSync(APP).filter((f) => f.endsWith('.ts'));
+// COMMERCE-OWNER-1 S4b — the alert scanner worker moved to commerce-service; its log lines stay in this scan.
+const COMMERCE_ALERT_SCANNER = resolve(__dirname, '../../../commerce-service/src/app/ccp-workers/commercial-alert-scanner.service.ts');
 
 // The sensitive READS a serializer would make (receiver.field), excluding request-body inputs.
 const FIELD = /\b([A-Za-z_][\w.]*)\.(terms|recorded_terms|reason|rejection_reason|comment|last_error_detail|category|payload|evidence|basis)\b/g;
@@ -195,7 +197,7 @@ describe('CCP-R3-W — no bypass: source scan and route enumeration', () => {
   });
 
   it('R3W-SCAN-7 logs: no commercial log line interpolates requester text, notes or contract terms', () => {
-    const files = [...walk(resolve(LIB, 'commercial')), ...walk(resolve(LIB, 'billing')), ...walk(resolve(LIB, 'observability')), ...appFiles.filter((f) => f.startsWith('platform-commercial-') || f === 'commercial-alert-scanner.service.ts').map((f) => resolve(APP, f))];
+    const files = [...walk(resolve(LIB, 'commercial')), ...walk(resolve(LIB, 'billing')), ...walk(resolve(LIB, 'observability')), ...appFiles.filter((f) => f.startsWith('platform-commercial-')).map((f) => resolve(APP, f)), COMMERCE_ALERT_SCANNER];
     for (const f of files) {
       for (const m of code(read(f)).matchAll(/\b(?:log|logger)\.(?:warn|error|log|debug|verbose)\(([^;]*)\);/g)) {
         expect(m[1] as string, f).not.toMatch(/\.(reason|rejection_reason|comment|terms|recorded_terms|category)\b|\.basis\b/);

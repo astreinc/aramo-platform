@@ -6,7 +6,7 @@ import {
   CommercialAlertScannerWorker,
   commercialAlertsEnabled,
   commercialAlertsIntervalMs,
-} from '../app/platform/commercial-alert-scanner.service.js';
+} from '../app/ccp-workers/commercial-alert-scanner.service.js';
 
 // CCP-D3 — the alert scanner is OFF by default (CCP_ALERTS_ENABLED=1 only), arms no timer when
 // off, reads the thresholds from env on each tick and never throws.

@@ -983,15 +983,8 @@ services:
       - SIGN_SENDER_WEB_BASE_URL
       - MAILER_PROVIDER
       - SES_FROM_ADDRESS
-      # CCP-D3 — opt-in operational alert scanner (unset ⇒ off; the register is derived)
-      # and its operational thresholds (unset ⇒ documented defaults).
-      - CCP_ALERTS_ENABLED
-      - CCP_ALERTS_INTERVAL_MS
-      - CCP_ALERT_PENDING_PROVIDER_STUCK_MINUTES
-      - CCP_ALERT_APPROVAL_EXPIRY_LEAD_MINUTES
-      # CCP-D1 — opt-in usage roll-up worker (unset ⇒ off; roll-ups are derived).
-      - CCP_USAGE_ROLLUP_ENABLED
-      - CCP_USAGE_ROLLUP_INTERVAL_MS
+      # COMMERCE-OWNER-1 (LOCKED) S4b (R-6) — the CCP-D3 alert scanner and the CCP-D1 usage roll-up workers (and
+      # their switches / thresholds) moved to commerce-service.
       # Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-1 — every operator request's
       # authorization is resolved by org-service's authorization endpoint (private network,
       # ORG_SERVICE_URL), signed aramo-org-s2s-v2 with platform-admin's own key ORG_S2S_KEY_PLATFORM
@@ -1018,12 +1011,9 @@ services:
       - SIGN_STORE_BILLING_ENABLED
       - SIGN_GOOGLE_PLAY_PACKAGE
       - SIGN_GOOGLE_PLAY_CREDENTIALS_B64
-      # CCP Billing Products Directive v1.0 (LOCKED) BP-13 — the console's billing-product sync. OFF unless
-      # CCP_BILLING_SYNC_ENABLED=1; each provider is additionally dark until its own credentials are set:
-      # App Store Connect team key (CCP_ASC_*), Google Play (SIGN_GOOGLE_PLAY_* above), Stripe (the existing
-      # key, read only through the Stripe adapter's reader). Unset ⇒ nothing is ever sent to a provider.
-      - CCP_BILLING_SYNC_ENABLED
-      - CCP_BILLING_SYNC_INTERVAL_MS
+      # CCP Billing Products Directive v1.0 (LOCKED) BP-13 — the provider clients the console's catalog routes read
+      # (App Store Connect team key CCP_ASC_*, Google Play SIGN_GOOGLE_PLAY_* above, Stripe). COMMERCE-OWNER-1 S4b:
+      # the sync worker (CCP_BILLING_SYNC_*) moved to commerce-service; S4c moves these reads there too.
       - CCP_ASC_API_ISSUER_ID
       - CCP_ASC_API_KEY_ID
       - CCP_ASC_API_PRIVATE_KEY_B64
@@ -1358,6 +1348,26 @@ services:
       - SIGN_GOOGLE_PLAY_CREDENTIALS_B64
       - SIGN_GOOGLE_PLAY_RTDN_AUDIENCE
       - SIGN_GOOGLE_PLAY_RTDN_SERVICE_ACCOUNT
+      # S4b (R-6) — the 3 platform-admin commercial workers moved here. Each OFF unless its switch is exactly 1.
+      # CCP-D3 alert scanner (the register is derived) and its operational thresholds (unset ⇒ documented defaults);
+      # CCP-D1 usage roll-up (roll-ups are derived); CCP Billing Products BP-13 provider sync — each provider is
+      # additionally dark until its own credentials are set: App Store Connect team key (CCP_ASC_*, same values as
+      # platform-admin), Google Play (SIGN_GOOGLE_PLAY_* above), Stripe (STRIPE_SECRET_KEY above; STRIPE_API_BASE
+      # an optional override, same as platform-admin). Unset ⇒ nothing is ever sent to a provider.
+      - CCP_ALERTS_ENABLED
+      - CCP_ALERTS_INTERVAL_MS
+      - CCP_ALERT_PENDING_PROVIDER_STUCK_MINUTES
+      - CCP_ALERT_APPROVAL_EXPIRY_LEAD_MINUTES
+      - CCP_USAGE_ROLLUP_ENABLED
+      - CCP_USAGE_ROLLUP_INTERVAL_MS
+      - CCP_BILLING_SYNC_ENABLED
+      - CCP_BILLING_SYNC_INTERVAL_MS
+      - CCP_ASC_API_ISSUER_ID
+      - CCP_ASC_API_KEY_ID
+      - CCP_ASC_API_PRIVATE_KEY_B64
+      - CCP_ASC_APP_ID
+      - CCP_ASC_SUBSCRIPTION_GROUP_ID
+      - STRIPE_API_BASE
     depends_on:
       postgres:
         condition: service_healthy

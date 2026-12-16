@@ -15,6 +15,9 @@ import {
 } from '@aramo/subscription';
 
 import { PlanAccessInternalController } from './plan-access/plan-access-internal.controller.js';
+import { BillingSyncWorker } from './ccp-workers/billing-sync-worker.service.js';
+import { CommercialAlertScannerWorker } from './ccp-workers/commercial-alert-scanner.service.js';
+import { UsageRollupWorker } from './ccp-workers/usage-rollup-worker.service.js';
 import { CommerceOrgDirectoryModule } from './org/commerce-org-directory.module.js';
 import { CommerceS2sRequestGuard } from './s2s/commerce-s2s-request.guard.js';
 import { AtsPlanEligibilityAdapter } from './sign-billing/ats-plan-eligibility.adapter.js';
@@ -58,6 +61,8 @@ import { SubscriptionReadsInternalController } from './subscription-reads/subscr
 //     Sign session: JwtAuthGuard (AuthModule) resolves the effective scopes through org-service's
 //     authorization endpoint (caller `commerce`), EntitlementGuard reads plan access locally, RolesGuard
 //     checks the scope. The renewal notice sends through MailerModule (PO ruling RQ-3, 2026-12-16).
+//   - S4b (R-6) — the 3 platform-admin commercial workers moved here (usage roll-up, alert scanner, billing-products
+//     sync); commerce-service now runs all 7 workers.
 //   - CommerceS2sRequestGuard — the verifier every /internal/commerce/ controller mounts;
 //   - AramoExceptionFilter (APP_FILTER) and RequestIdMiddleware on every route, as in the other
 //     services.
@@ -99,6 +104,11 @@ import { SubscriptionReadsInternalController } from './subscription-reads/subscr
     SignUsageReportWorker,
     SignRenewalNoticeRecipients,
     SignRenewalNoticeWorker,
+    // S4b (R-6) — the 3 platform-admin commercial workers: usage roll-up (CCP-D1), operational alert scanner
+    // (CCP-D3) and the billing-products provider sync (CCP Billing Products BP-13). Each OFF unless its switch is 1.
+    UsageRollupWorker,
+    CommercialAlertScannerWorker,
+    BillingSyncWorker,
   ],
   exports: [CommerceS2sRequestGuard],
 })

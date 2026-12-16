@@ -5,7 +5,7 @@ import {
   UsageRollupWorker,
   usageRollupEnabled,
   usageRollupIntervalMs,
-} from '../app/platform/usage-rollup-worker.service.js';
+} from '../app/ccp-workers/usage-rollup-worker.service.js';
 
 // CCP-D1 (PBD §5.4 row D1, recovery "disable the worker") — the usage roll-up worker is OFF by
 // default: only CCP_USAGE_ROLLUP_ENABLED=1 arms it. A tick never throws.
