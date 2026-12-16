@@ -717,7 +717,7 @@ describe('SMS-CONSENT-1 R-6 — the texts', () => {
   it('the signer code text ends with STOP; the sender step-up text is unchanged', () => {
     const base = { channel: 'SMS' as const, purpose: 'OTP' as const, to_e164: TYPED, reference: 'r', variables: { code: '123456', ttl_minutes: 10 } };
     expect(smsText({ ...base, variant: 'SIGNER_CODE' })).toBe('Your Aramo Sign verification code is 123456. It expires in 10 minutes. Do not share it. Reply STOP to opt out.');
-    expect(smsText(base)).toBe('Your Aramo Sign verification code is 123456. It expires in 10 minutes. Do not share it.');
+    expect(smsText(base)).toBe('Your Aramo verification code is 123456. It expires in 10 minutes. Do not share it.');
   });
 });
 

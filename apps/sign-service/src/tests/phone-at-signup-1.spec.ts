@@ -1,9 +1,8 @@
 import type { Request } from 'express';
 import { AramoError } from '@aramo/common';
 import { signEsignServiceRequest, signTemplateBodyDigest } from '@aramo/documents-contracts';
-import { SIGNUP_SMS_PATH } from '@aramo/identity-contracts';
+import { SIGNUP_SMS_PATH, VERIFICATION_CODE_SMS_TEXT, verificationCodeSmsText } from '@aramo/identity-contracts';
 import { phoneHash } from '@aramo/sign';
-import { VERIFICATION_CODE_SMS_TEXT, verificationCodeSmsText } from '@aramo/sign-client';
 import { describe, expect, it, vi } from 'vitest';
 
 import { AwsEndUserMessagingSmsAdapter, RoutingOutboundMessaging, awsSmsConfigFromEnv, smsText } from '../app/messaging/messaging-adapters.js';
@@ -55,7 +54,7 @@ describe('PHONE-AT-SIGNUP-1 B2 — the AWS sender texts the registered countries
 describe('PHONE-AT-SIGNUP-1 A6 — the one verification code text', () => {
   it('the OTP text is the shared text (the campaign sample): no link, no STOP line', () => {
     const text = smsText({ channel: 'SMS', purpose: 'OTP', to_e164: US, reference: 'r', variables: { code: '482913', ttl_minutes: 10 } });
-    expect(text).toBe('Your Aramo Sign verification code is 482913. It expires in 10 minutes. Do not share it.');
+    expect(text).toBe('Your Aramo verification code is 482913. It expires in 10 minutes. Do not share it.');
     expect(text).toBe(verificationCodeSmsText('482913', 10));
     expect(VERIFICATION_CODE_SMS_TEXT).toContain('{code}');
   });

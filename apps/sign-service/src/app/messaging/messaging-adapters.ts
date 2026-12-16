@@ -1,13 +1,21 @@
 import { Logger } from '@nestjs/common';
-import { PinpointSMSVoiceV2Client, SendTextMessageCommand } from '@aws-sdk/client-pinpoint-sms-voice-v2';
 import {
   type MessagingChannel,
   type OutboundMessage,
   type OutboundMessagingPort,
   type OutboundSendResult,
 } from '@aramo/sign';
-import { awsSmsServes, maskPhone, smsAwsCountries } from '@aramo/identity-contracts';
-import { signerSmsCodeText, verificationCodeSmsText } from '@aramo/sign-client';
+import {
+  awsSmsClient,
+  awsSmsServes,
+  maskPhone,
+  sendAwsSms,
+  smsAwsCountries,
+  verificationCodeSmsText,
+  type AwsSmsSendClient,
+  type AwsSmsSenderConfig,
+} from '@aramo/identity-contracts';
+import { signerSmsCodeText } from '@aramo/sign-client';
 
 // Aramo-Sign-Feature-Parity-Program-Directive-v1_0-LOCKED §1.7 / §1.8, Amendment A1 §A1.1 —
 // OUTBOUND_MESSAGING_PORT bindings. Default vendors per §5 D-3: AWS End User Messaging SMS
@@ -94,13 +102,9 @@ export class LogChannelAdapter implements ChannelAdapter {
 }
 
 // ── AWS End User Messaging SMS (US) ───────────────────────────────────────────
-export interface AwsSmsConfig {
-  region: string;
-  origination_identity: string;
+export interface AwsSmsConfig extends AwsSmsSenderConfig {
   /** PHONE-AT-SIGNUP-1 B2 — the countries this sender texts (default US). */
   countries?: readonly string[];
-  configuration_set?: string;
-  credentials?: { accessKeyId: string; secretAccessKey: string };
 }
 
 export function awsSmsConfigFromEnv(env: NodeJS.ProcessEnv): AwsSmsConfig | null {
@@ -119,9 +123,8 @@ export function awsSmsConfigFromEnv(env: NodeJS.ProcessEnv): AwsSmsConfig | null
   };
 }
 
-export interface SmsClientLike {
-  send(command: SendTextMessageCommand): Promise<{ MessageId?: string }>;
-}
+/** The client seam (tests inject a fake). SIGNUP-SMS-ORG-1 R-4: the one shared shape. */
+export type SmsClientLike = AwsSmsSendClient;
 
 export class AwsEndUserMessagingSmsAdapter implements ChannelAdapter {
   readonly provider = 'aws-end-user-messaging';
@@ -130,7 +133,7 @@ export class AwsEndUserMessagingSmsAdapter implements ChannelAdapter {
     private readonly config: AwsSmsConfig,
     client?: SmsClientLike,
   ) {
-    this.client = client ?? new PinpointSMSVoiceV2Client({ region: config.region, ...(config.credentials ? { credentials: config.credentials } : {}) });
+    this.client = client ?? awsSmsClient(config);
   }
   /**
    * PHONE-AT-SIGNUP-1 (LOCKED) B2 — only the registered countries (default US: the 10DLC number
@@ -140,23 +143,11 @@ export class AwsEndUserMessagingSmsAdapter implements ChannelAdapter {
     return awsSmsServes(to_e164, this.config.countries ?? smsAwsCountries({}));
   }
   async send(message: OutboundMessage): Promise<OutboundSendResult> {
-    try {
-      const out = await this.client.send(
-        new SendTextMessageCommand({
-          DestinationPhoneNumber: message.to_e164,
-          OriginationIdentity: this.config.origination_identity,
-          MessageBody: smsText(message),
-          MessageType: 'TRANSACTIONAL',
-          ...(this.config.configuration_set ? { ConfigurationSetName: this.config.configuration_set } : {}),
-          Context: { aramo_ref: message.reference },
-        }),
-      );
-      return { outcome: 'sent', provider: this.provider, provider_message_id: out.MessageId ?? null };
-    } catch (err) {
-      const e = err as { name?: string; Reason?: string };
-      if (e.Reason === 'DESTINATION_PHONE_NUMBER_OPTED_OUT') return { outcome: 'opted_out', provider: this.provider };
-      return { outcome: 'failed', provider: this.provider, error_code: (e.Reason ?? e.name ?? 'send_failed').slice(0, 64) };
-    }
+    // SIGNUP-SMS-ORG-1 R-4 — the one shared send (command + result mapping), Sign's own principal.
+    const r = await sendAwsSms(this.client, this.config, { to_e164: message.to_e164, body: smsText(message), reference: message.reference });
+    if (r.outcome === 'sent') return { outcome: 'sent', provider: this.provider, provider_message_id: r.message_id };
+    if (r.outcome === 'opted_out') return { outcome: 'opted_out', provider: this.provider };
+    return { outcome: 'failed', provider: this.provider, error_code: r.error_code };
   }
 }
 
