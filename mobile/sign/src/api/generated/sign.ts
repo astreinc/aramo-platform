@@ -4147,46 +4147,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/sign/s2s/signup-sms/reach": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Can Aramo text this signup number now (PHONE-AT-SIGNUP-1 B1 / B2)?
-         * @description Service-to-service only (no public route); called by platform-admin. Signed with the aramo-sign-s2s-v1 scheme (method, exact path, query, timestamp; HMAC-SHA256, ±300 s) keyed by SIGN_SIGNUP_SMS_SECRET, the body bound by the signed `body_sha256` query parameter (sha256 hex of the key-sorted JSON body). `reachable` is the configured SMS providers' answer, the one country rule included (SIGN_SMS_AWS_COUNTRIES, default US). No secret configured: 503, always.
-         */
-        post: operations["signupSmsReach"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/sign/s2s/signup-sms/send": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Text a signup verification code (PHONE-AT-SIGNUP-1 B1).
-         * @description Service-to-service only (no public route); called by platform-admin, which generates, hashes and checks the code — sign-service only delivers it (the shared verification code text) and never stores or logs it. Signed as /reach. A number that replied STOP to Aramo (the one opt-out list) is never texted (`opted_out`); a number no provider serves is `unreachable`.
-         */
-        post: operations["signupSmsSend"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/internal/sign/personal-risk/state": {
         parameters: {
             query?: never;
@@ -7827,16 +7787,10 @@ export interface components {
     };
     parameters: {
         SignApiIdempotencyKey: string;
-        /** @description sha256 hex of the key-sorted canonical JSON body (covered by the signature). */
-        SignupSmsBodyDigest: string;
         /** @description Unix seconds; within ±300 s of the server clock. */
         SignS2sTimestamp: string;
         /** @description base64(HMAC-SHA256(the declared caller key, canonical aramo-sign-s2s-v1 string)). */
         SignS2sSignature: string;
-        /** @description Unix seconds; within ±300 s of the server clock. */
-        SignupSmsTimestamp: string;
-        /** @description base64(HMAC-SHA256(SIGN_SIGNUP_SMS_SECRET, canonical aramo-sign-s2s-v1 string)). */
-        SignupSmsSignature: string;
         CloudProvider: components["schemas"]["CloudStorageProvider"];
         /** @description The envelope id (UUID). */
         RegulatedEnvelopeId: string;
@@ -15434,124 +15388,6 @@ export interface operations {
             };
             /** @description The client is not the first-party ATS application. */
             403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    signupSmsReach: {
-        parameters: {
-            query: {
-                /** @description sha256 hex of the key-sorted canonical JSON body (covered by the signature). */
-                body_sha256: components["parameters"]["SignupSmsBodyDigest"];
-            };
-            header: {
-                /** @description Unix seconds; within ±300 s of the server clock. */
-                "x-aramo-sign-s2s-timestamp": components["parameters"]["SignupSmsTimestamp"];
-                /** @description base64(HMAC-SHA256(SIGN_SIGNUP_SMS_SECRET, canonical aramo-sign-s2s-v1 string)). */
-                "x-aramo-sign-s2s-signature": components["parameters"]["SignupSmsSignature"];
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    to_e164: string;
-                };
-            };
-        };
-        responses: {
-            /** @description The answer. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        reachable: boolean;
-                    };
-                };
-            };
-            /** @description Not an E.164 number. */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Missing, stale or invalid signature, or a body that does not match `body_sha256`. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description SIGN_SIGNUP_SMS_SECRET is not configured (never served unauthenticated). */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    signupSmsSend: {
-        parameters: {
-            query: {
-                /** @description sha256 hex of the key-sorted canonical JSON body (covered by the signature). */
-                body_sha256: components["parameters"]["SignupSmsBodyDigest"];
-            };
-            header: {
-                /** @description Unix seconds; within ±300 s of the server clock. */
-                "x-aramo-sign-s2s-timestamp": components["parameters"]["SignupSmsTimestamp"];
-                /** @description base64(HMAC-SHA256(SIGN_SIGNUP_SMS_SECRET, canonical aramo-sign-s2s-v1 string)). */
-                "x-aramo-sign-s2s-signature": components["parameters"]["SignupSmsSignature"];
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    to_e164: string;
-                    code: string;
-                    ttl_minutes: number;
-                    reference: string;
-                };
-            };
-        };
-        responses: {
-            /** @description What the sender did. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @enum {string} */
-                        outcome: "sent" | "opted_out" | "unreachable" | "failed";
-                    };
-                };
-            };
-            /** @description Invalid number, code, ttl_minutes or reference. */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Missing, stale or invalid signature, or a body that does not match `body_sha256`. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description SIGN_SIGNUP_SMS_SECRET is not configured (never served unauthenticated). */
-            503: {
                 headers: {
                     [name: string]: unknown;
                 };

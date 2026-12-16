@@ -1,15 +1,8 @@
 // PHONE-AT-SIGNUP-1 (LOCKED 31706c5d) A6 — the ONE copy of the signup phone wording, shown by
-// sign-web (Personal and Business signup) and the app (Personal signup), and the one text of
-// an account verification code (the signup code and the sender's own phone-step code; the
-// 10DLC campaign sample). The server decides every step; these are only its words.
+// sign-web (Personal and Business signup) and the app (Personal signup). The server decides every
+// step; these are only its words. The text of the verification code itself (the 10DLC campaign sample)
+// moved to @aramo/identity-contracts (SIGNUP-SMS-ORG-1 R-4): only the two server senders use it.
 import { PHONE_STEP_UP_COPY } from './phone-step-up.js';
-
-/** The account verification code text (signup + send-time phone step). The campaign sample. */
-export const VERIFICATION_CODE_SMS_TEXT = 'Your Aramo Sign verification code is {code}. It expires in {ttl} minutes. Do not share it.';
-
-export function verificationCodeSmsText(code: string, ttl_minutes: number): string {
-  return VERIFICATION_CODE_SMS_TEXT.replace('{code}', code).replace('{ttl}', String(ttl_minutes));
-}
 
 export const SIGNUP_PHONE_COPY = {
   stepLabel: 'Verify phone',

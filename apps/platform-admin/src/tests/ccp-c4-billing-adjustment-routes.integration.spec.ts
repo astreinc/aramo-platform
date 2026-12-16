@@ -237,7 +237,10 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-C4 — the bi
     expect(r.body).toMatchObject({ request: { state: 'APPROVED', payload: { amount_minor: 4_000, provider_invoice_ref: 'in_c4route' } }, adjustment: { operation: 'REFUND_CREATE', refund_execution_disabled: true, commands: [] } });
     const nr = await get('support_admin', `${BASE}/${id}/billing-adjustment`);
     expect(nr.body).toMatchObject({ request: { state: 'APPROVED', payload: { amount_withheld: 'FINANCE_SCOPE_REQUIRED', provider_invoice_ref: 'in_c4route' } }, adjustment: { operation: 'REFUND_CREATE', refund_execution_disabled: true, commands: [] } });
-    expect(JSON.stringify(nr.body)).not.toContain('4000');
+    // The withheld amount appears nowhere: no amount field and no numeric 4000 value. (A bare substring
+    // check for '4000' was flaky: the body carries random ids and timestamps that can contain it.)
+    expect(JSON.stringify(nr.body)).not.toContain('amount_minor');
+    expect(JSON.stringify(nr.body)).not.toMatch(/:\s*4000(?=[,}\]])/);
   });
 
   it('DG-RI-1 (CCP-DG, Charter Amendment A2) gate 2 over HTTP: the switch ON but the ACTIVE policy revoked (refund_execution_enabled false) → 409 apply_refused REFUND_POLICY_NOT_APPROVED with both gate outcomes, nothing sent; RX-8: a REFUND naming another refund policy than the ACTIVE one → 400 refund_policy_ref_mismatch', async () => {

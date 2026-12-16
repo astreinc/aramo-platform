@@ -112,7 +112,10 @@ const SCOPE_DEP_CONSTRAINTS = [
   { sourceTag: 'scope:auth', onlyDependOnLibsWithTags: ['scope:auth', 'scope:boundary', 'scope:shared'] },
   // API-RENAME-1 (LOCKED) R-6 — the organization layer (Org Home today; org-service in
   // Phase 3): organization code reaches only its own scope plus the boundary and shared libs.
-  { sourceTag: 'scope:org', onlyDependOnLibsWithTags: ['scope:org', 'scope:boundary', 'scope:shared'], notDependOnLibsWithTags: ['scope:intelligence'] },
+  // SIGNUP-SMS-ORG-1 (LOCKED) AC-2 — no scope:boundary: org-service texts signup codes itself, so no
+  // organization project depends on the Sign (libs/sign) or Documents (libs/documents-contracts) libs; scope:sign
+  // (libs/sign-client) was never allowed.
+  { sourceTag: 'scope:org', onlyDependOnLibsWithTags: ['scope:org', 'scope:shared'], notDependOnLibsWithTags: ['scope:intelligence'] },
   // Aramo-Documents-Service-Directive-v1_0-LOCKED R-1 — the documents service (templates and
   // rendering, apps/documents-service): its own scope plus the boundary and shared libs only — never
   // an ATS, Sign, organization or Talent Intelligence lib. Proven by

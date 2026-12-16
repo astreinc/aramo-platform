@@ -18,7 +18,11 @@
 #      The pool id is a variable (org_cognito_tenant_user_pool_id), never a literal;
 #   3. invitation mail: ses:SendEmail / ses:SendRawEmail on the verified identity (the
 #      ses-mailer-iam.json precedent). The mailer sends with no configuration set
-#      (libs/mailer/src/lib/ses-mailer.adapter.ts:47), so none is granted.
+#      (libs/mailer/src/lib/ses-mailer.adapter.ts:47), so none is granted;
+#   4. SIGNUP-SMS-ORG-1 (LOCKED c7ec0497) D-2 (a) — the signup verification text: sms-voice:SendTextMessage
+#      on the ONE registered Aramo origination identity (and its configuration set, when one is used) only
+#      (apps/org-service/src/app/signup/org-signup-sms-sender.ts). The statement exists only once
+#      org_sms_origination_identity_arn is set (required before SMS is enabled; unset = today's policy, no change).
 #
 # NO access key here (a key created by Terraform would put the secret into state): create it
 # out-of-band (`aws iam create-access-key --user-name <org_iam_user_name output>`) and stage it on the
@@ -59,8 +63,31 @@ variable "org_ses_from_address" {
   }
 }
 
+variable "org_sms_origination_identity_arn" {
+  description = "SIGNUP-SMS-ORG-1 D-2 (a): the ARN of the Aramo 10DLC origination identity (sms-voice phone-number or pool) org-service texts signup codes from — the SAME identity sign-service uses (R-3). Empty = no SMS permission (SMS not yet enabled). Required before SIGN_SIGNUP_PHONE_VERIFY=1."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = var.org_sms_origination_identity_arn == "" || can(regex("^arn:aws:sms-voice:[a-z0-9-]+:[0-9]{12}:(phone-number|pool)/[A-Za-z0-9_-]+$", var.org_sms_origination_identity_arn))
+    error_message = "org_sms_origination_identity_arn must be empty or an sms-voice phone-number / pool ARN."
+  }
+}
+
+variable "org_sms_configuration_set_arn" {
+  description = "SIGNUP-SMS-ORG-1 D-2 (a): the ARN of the sms-voice configuration set org-service sends with (ORG_SMS_AWS_CONFIGURATION_SET). Empty = none used."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = var.org_sms_configuration_set_arn == "" || can(regex("^arn:aws:sms-voice:[a-z0-9-]+:[0-9]{12}:configuration-set/[A-Za-z0-9_-]+$", var.org_sms_configuration_set_arn))
+    error_message = "org_sms_configuration_set_arn must be empty or an sms-voice configuration-set ARN."
+  }
+}
+
 locals {
-  org_account_id = data.aws_caller_identity.current.account_id
+  org_account_id    = data.aws_caller_identity.current.account_id
+  org_sms_resources = compact([var.org_sms_origination_identity_arn, var.org_sms_configuration_set_arn])
 }
 
 resource "aws_iam_user" "org" {
@@ -96,6 +123,16 @@ data "aws_iam_policy_document" "org_user" {
       test     = "StringEquals"
       variable = "ses:FromAddress"
       values   = [var.org_ses_from_address]
+    }
+  }
+
+  dynamic "statement" {
+    for_each = var.org_sms_origination_identity_arn == "" ? [] : [1]
+    content {
+      sid       = "OrgSignupVerificationText"
+      effect    = "Allow"
+      actions   = ["sms-voice:SendTextMessage"]
+      resources = local.org_sms_resources
     }
   }
 }

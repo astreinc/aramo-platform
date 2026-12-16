@@ -21,7 +21,7 @@ import { PersonalSignupService } from './personal-signup.service.js';
 import { AddressSuggestService } from './address-suggest.service.js';
 import { LegalTextSource } from './legal-text.source.js';
 import { SignupBudget, SignSignupService } from './sign-signup.service.js';
-import { signupSmsSenderFromEnv } from './sign-service-signup-sms.js';
+import { signupSmsSenderFromEnv } from './org-signup-sms-sender.js';
 import { PersonalLapseSweeper } from './personal-lapse-sweeper.service.js';
 import { PersonalSignupAttemptPurgeSweeper } from './personal-signup-attempt-purge-sweeper.service.js';
 
@@ -82,7 +82,7 @@ export class OrgSignupSignInLinksModule {}
   controllers: [SignSignupController, PersonalSignupController],
   // Sign Personal (Free) Launch v1.1 — the public Personal signup (dark unless SIGN_PERSONAL_SIGNUP_MODE).
   // M-A11 §2.2 — LegalTextSource serves the hash-pinned legal texts to the native terms screen.
-  // PHONE-AT-SIGNUP-1 (LOCKED) B1 — the one sender (sign-service) while SIGN_SIGNUP_PHONE_VERIFY=1; null otherwise.
+  // SIGNUP-SMS-ORG-1 (LOCKED) R-1 — org-service's own AWS sender while SIGN_SIGNUP_PHONE_VERIFY=1; null otherwise.
   providers: [
     SignSignupService,
     SignupBudget,
