@@ -11581,6 +11581,11 @@
     {
       "from": "ci/config/api-surface-manifest.json",
       "status": "unscoped",
+      "to": "apps/commerce-service/src/app/ccp/ccp-internal.controller.ts"
+    },
+    {
+      "from": "ci/config/api-surface-manifest.json",
+      "status": "unscoped",
       "to": "apps/commerce-service/src/app/plan-access/plan-access-internal.controller.ts"
     },
     {

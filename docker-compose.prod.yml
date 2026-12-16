@@ -1006,33 +1006,9 @@ services:
       # whether SMS is configured, so these two stay here as well (same values as org-service's).
       - SIGN_PERSONAL_PILOT_CAP
       - SIGN_SMS_PROVIDER
-      # Aramo Sign Mobile M-A12 A1-3 — the store price reconciliation report reads the Play base-plan
-      # prices (same values as sign-service; unset ⇒ Play prices reported unavailable).
-      - SIGN_STORE_BILLING_ENABLED
-      - SIGN_GOOGLE_PLAY_PACKAGE
-      - SIGN_GOOGLE_PLAY_CREDENTIALS_B64
-      # CCP Billing Products Directive v1.0 (LOCKED) BP-13 — the provider clients the console's catalog routes read
-      # (App Store Connect team key CCP_ASC_*, Google Play SIGN_GOOGLE_PLAY_* above, Stripe). COMMERCE-OWNER-1 S4b:
-      # the sync worker (CCP_BILLING_SYNC_*) moved to commerce-service; S4c moves these reads there too.
-      - CCP_ASC_API_ISSUER_ID
-      - CCP_ASC_API_KEY_ID
-      - CCP_ASC_API_PRIVATE_KEY_B64
-      - CCP_ASC_APP_ID
-      - CCP_ASC_SUBSCRIPTION_GROUP_ID
-      - STRIPE_SECRET_KEY
-      # Stripe API Upgrade directive v1.0 §4 Q2 — the live-billing switch (same value as sign-service).
-      - SIGN_STRIPE_LIVE_BILLING_ENABLED
-      # CCP Refund Execution Release directive v1.0 §3.1 (Charter A2 RX-5) — refund gate 1 (same value
-      # as sign-service); unset ⇒ refunds refused.
-      - CCP_REFUND_EXECUTION_ENABLED
-      - STRIPE_API_BASE
-      # India Billing (directive v1.0 §4.6, G-2/G-4) — the Razorpay catalog writer and the region switch's
-      # gateway check (same values as sign-service; unset ⇒ Razorpay not configured, nothing is sent).
-      - RAZORPAY_KEY_ID
-      - RAZORPAY_KEY_SECRET
-      - RAZORPAY_WEBHOOK_SECRET
-      - RAZORPAY_API_BASE
-      - SIGN_RAZORPAY_BILLING_ENABLED
+      # COMMERCE-OWNER-1 (LOCKED) S4c (R-7) — the CCP console's services (store price reconciliation, billing
+      # products, Stripe and Razorpay reads, refunds) run in commerce-service: their provider env (Play, App Store
+      # Connect CCP_ASC_*, Stripe, the refund gate, Razorpay) is commerce-service's alone now.
     depends_on:
       postgres:
         condition: service_healthy

@@ -76,23 +76,31 @@ type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/;
 
-/** JSON-safe copy: every Date becomes { $date: ISO }; undefined object fields are dropped. */
+/**
+ * JSON-safe copy: every Date becomes { $date: ISO }; undefined object fields are dropped. S4c (the console contracts):
+ * a bigint becomes { $bigint: "<decimal>" } and a byte buffer { $bytes: "<base64>" } (the CCP rows carry BigInt
+ * amounts and the review screenshot carries its bytes).
+ */
 export function encodeCommerceWire(v: unknown): unknown {
   if (v instanceof Date) {
     if (Number.isNaN(v.getTime())) throw new Error('commerce wire: invalid Date');
     return { $date: v.toISOString() };
   }
+  if (typeof v === 'bigint') return { $bigint: v.toString() };
+  if (v instanceof Uint8Array) return { $bytes: Buffer.from(v.buffer, v.byteOffset, v.byteLength).toString('base64') };
   if (Array.isArray(v)) return v.map((x) => encodeCommerceWire(x));
   if (isObj(v)) {
     const out: Obj = {};
     for (const [k, x] of Object.entries(v)) if (x !== undefined) out[k] = encodeCommerceWire(x);
     return out;
   }
-  if (typeof v === 'bigint') throw new Error('commerce wire: bigint is not carried');
   return v;
 }
 
-/** The inverse of encodeCommerceWire. A malformed { $date } throws (the caller fails closed). */
+const BIGINT = /^-?[0-9]{1,40}$/;
+const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
+
+/** The inverse of encodeCommerceWire. A malformed { $date } / { $bigint } / { $bytes } throws (the caller fails closed). */
 export function decodeCommerceWire(v: unknown): unknown {
   if (Array.isArray(v)) return v.map((x) => decodeCommerceWire(x));
   if (isObj(v)) {
@@ -101,6 +109,16 @@ export function decodeCommerceWire(v: unknown): unknown {
       const s = v['$date'];
       if (typeof s !== 'string' || !ISO.test(s) || Number.isNaN(Date.parse(s))) throw new Error('commerce wire: malformed $date');
       return new Date(s);
+    }
+    if (keys.length === 1 && keys[0] === '$bigint') {
+      const s = v['$bigint'];
+      if (typeof s !== 'string' || !BIGINT.test(s)) throw new Error('commerce wire: malformed $bigint');
+      return BigInt(s);
+    }
+    if (keys.length === 1 && keys[0] === '$bytes') {
+      const s = v['$bytes'];
+      if (typeof s !== 'string' || s.length % 4 !== 0 || !BASE64.test(s)) throw new Error('commerce wire: malformed $bytes');
+      return Buffer.from(s, 'base64');
     }
     const out: Obj = {};
     for (const [k, x] of Object.entries(v)) out[k] = decodeCommerceWire(x);

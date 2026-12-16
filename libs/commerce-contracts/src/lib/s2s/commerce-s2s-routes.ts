@@ -19,6 +19,7 @@ import {
   COMMERCE_SEAT_LIMIT_PATH,
   COMMERCE_TEMPLATE_PLAN_PATH,
 } from '../subscription/subscription-contract.js';
+import { COMMERCE_CCP_PATHS } from '../console/ccp-contract.js';
 
 import type { CommerceS2sCaller } from './commerce-s2s.js';
 
@@ -59,6 +60,8 @@ export const COMMERCE_S2S_ROUTE_CALLERS: Readonly<Record<string, readonly Commer
   [COMMERCE_LEGAL_NOTICES_ACKNOWLEDGED_PATH]: ['sign'],
   // S3 — the business signup's billing-region read (country → region).
   [COMMERCE_BILLING_REGIONS_PATH]: ['org'],
+  // S4c / R-7 (PO ruling RQ-2) — the platform console contracts: one route per CCP controller family, platform-admin only.
+  ...Object.fromEntries(COMMERCE_CCP_PATHS.map((p) => [p, ['platform'] as const])),
 };
 
 /** The callers a path accepts (empty: the path is not a commerce internal route, refuse all). */

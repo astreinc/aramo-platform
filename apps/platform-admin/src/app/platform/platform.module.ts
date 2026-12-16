@@ -47,6 +47,7 @@ import { PlatformInvitationService } from './platform-invitation.service.js';
 import { PlatformOrgCommandsModule } from './org-platform-commands.module.js';
 import { TenantPolicyProvisioningService } from './tenant-policy-provisioning.service.js';
 import { PlatformSignPersonalRiskModule } from './sign-personal-risk.module.js';
+import { CommerceCcpModule } from './commerce-ccp.module.js';
 
 // PlatformModule — wires the platform-admin app's HTTP surface +
 // orchestration. Imports:
@@ -68,10 +69,8 @@ import { PlatformSignPersonalRiskModule } from './sign-personal-risk.module.js';
     AuthModule,
     AuthorizationModule,
     CommercePlanAccessModule,
-    // Aramo Sign launch — the operator's read-only Sign account view. CCP-A2 — also the
-    // CommercialAuditRepository behind the commercial audit feed. CCP-A3 — the
-    // CommercialChangeRequestService behind the change-request and approval routes. CCP-B2 —
-    // the CommercialCatalogService behind the catalog read and draft routes.
+    // COMMERCE-OWNER-1 S4c — the CCP controllers no longer use it (CommerceCcpModule). It stays only for the operator
+    // invite's CommercialOperatorRepository read (platform-invitation.service.ts) until S6 unwires it.
     SubscriptionModule,
     // HF-AUTH-1 — the shared JwtAuthGuard (via AuthModule) resolves effective
     // scopes SERVER-SIDE through this port; without it every platform-admin route
@@ -96,6 +95,9 @@ import { PlatformSignPersonalRiskModule } from './sign-personal-risk.module.js';
     // D-7(b) (LOCKED) R-5 (S4b) — the Personal risk state through sign-service's /internal/sign/personal-risk
     // contract (caller platform).
     PlatformSignPersonalRiskModule,
+    // COMMERCE-OWNER-1 (LOCKED) S4c / R-7 (PO ruling RQ-2) — every CCP controller's service is commerce-service's: the
+    // ports (identical signatures) over the 19 signed console routes, caller platform. @Global.
+    CommerceCcpModule,
   ],
   // CCP-A2 — the read-only commercial audit feed (platform:commercial:audit:read).
   // CCP-A3 — commercial change requests and approvals (platform:approval:read gate).

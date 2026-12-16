@@ -25,6 +25,9 @@ import { BillingCountryAdapter } from './sign-billing/billing-country.adapter.js
 import { BillingTenantContext } from './sign-billing/billing-tenant-context.js';
 import { EsignBillingCommandWorker } from './sign-billing/esign-billing-command.worker.js';
 import { EsignBillingController } from './sign-billing/esign-billing.controller.js';
+// S4c (R-7, PO ruling RQ-2) — the platform console contracts (one signed route per CCP controller family).
+import { CcpDispatcher } from './ccp/ccp-dispatcher.js';
+import { CcpInternalController } from './ccp/ccp-internal.controller.js';
 import { EsignBillingReconcileWorker } from './sign-billing/esign-billing-reconcile.worker.js';
 import { EsignOwnerActivationService } from './sign-billing/esign-owner-activation.service.js';
 import { OrganizationBillingProfileAdapter } from './sign-billing/organization-billing-profile.adapter.js';
@@ -92,8 +95,9 @@ import { SubscriptionReadsInternalController } from './subscription-reads/subscr
       ],
     }),
   ],
-  controllers: [PlanAccessInternalController, SubscriptionReadsInternalController, EsignBillingController],
+  controllers: [PlanAccessInternalController, SubscriptionReadsInternalController, EsignBillingController, CcpInternalController],
   providers: [
+    CcpDispatcher,
     { provide: APP_FILTER, useClass: AramoExceptionFilter },
     CommerceS2sRequestGuard,
     BillingTenantContext,

@@ -18,9 +18,10 @@ import {
 } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
 import { filterScopesForConsumer } from '@aramo/identity-contracts';
-import { CommercialAuditCursorError, CommercialAuditRepository } from '@aramo/subscription';
+import { CommercialAuditCursorError } from '@aramo/subscription';
 
 import { PlatformCommercialAuditController } from '../app/platform/platform-commercial-audit.controller.js';
+import { CCP_AUDIT } from '../app/platform/commerce-ccp.module.js';
 
 import { generateTestKeyPair } from './test-keys.js';
 
@@ -125,7 +126,7 @@ describe('CCP-A2 — per-role authorization on GET /platform/commercial/audit-ev
       providers: [
         { provide: EFFECTIVE_AUTHORIZATION_RESOLVER, useValue: resolver },
         { provide: APP_FILTER, useClass: AramoExceptionFilter },
-        { provide: CommercialAuditRepository, useValue: repo },
+        { provide: CCP_AUDIT, useValue: repo },
       ],
     }).compile();
     app = moduleRef.createNestApplication({ logger: false });

@@ -34,6 +34,7 @@ import { PlatformCommercialChangeRequestController } from '../app/platform/platf
 import { CCP_BUNDLES, POLICY_V1 } from '../../../../libs/subscription/src/tests/support/ccp-a3-database.js';
 // eslint-disable-next-line @nx/enforce-module-boundaries -- test-only real-Postgres support shared with the libs/subscription A9 spec
 import { applyCcpA9Schema } from '../../../../libs/subscription/src/tests/support/ccp-a9-database.js';
+import { CCP_CHANGE_REQUESTS } from '../app/platform/commerce-ccp.module.js';
 
 import { addFakeOperator, ccpOrgDirectory, fakeCommercialRoleChange, fakeRolesOf, resetCcpOrg, revokeFakeRole } from './support/ccp-org-fake.js';
 import { newPlatformOrgFake } from './support/org-contract-fake.js';
@@ -122,7 +123,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-A9 — govern
       providers: [
         { provide: EFFECTIVE_AUTHORIZATION_RESOLVER, useValue: resolver },
         { provide: APP_FILTER, useClass: AramoExceptionFilter },
-        { provide: CommercialChangeRequestService, useValue: service },
+        { provide: CCP_CHANGE_REQUESTS, useValue: service },
       ],
     }).compile();
     app = moduleRef.createNestApplication({ logger: false });

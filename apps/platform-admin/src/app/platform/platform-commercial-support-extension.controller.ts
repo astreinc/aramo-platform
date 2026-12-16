@@ -1,14 +1,15 @@
-import { Body, Controller, Get, Post, Query, Res, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Inject, Post, Query, Res, UseGuards } from '@nestjs/common';
 import type { Response } from 'express';
 import { AramoError, RequestId } from '@aramo/common';
 import { AuthContext, JwtAuthGuard, PLATFORM_TENANT_SENTINEL_ID, type AuthContextType } from '@aramo/auth';
 import { RequireScopes, RolesGuard } from '@aramo/authorization';
-import { SupportExtensionService, type FinanceReader, type SupportExtensionOutcome, type SupportExtensionRow } from '@aramo/subscription';
+import { type FinanceReader, type SupportExtensionOutcome, type SupportExtensionRow } from '@aramo/subscription';
 
 import { RequestSupportExtensionDto, ListSupportExtensionsQueryDto, type SupportExtensionDto, type SupportExtensionListDto, type SupportExtensionOutcomeDto } from './dto/support-extension.dto.js';
 import { applicationDto, applyHttpError } from './platform-commercial-apply.controller.js';
 import { requestDto } from './platform-commercial-change-request.controller.js';
 import { financeReader } from './finance-amount-access.js';
+import { CCP_SUPPORT_EXTENSION, type CcpSupportExtensionPort } from './commerce-ccp.module.js';
 
 // CCP-A8 (Aramo-CCP-Program-Build-Directive-v1_0-LOCKED §5.1 row A8; DDR v1.2 §3.2(5); Q7) — the
 // support exception overlay. Platform consumer only (the DDR §13.1 tripwire).
@@ -37,7 +38,7 @@ import { financeReader } from './finance-amount-access.js';
 @Controller('platform/commercial/support-extensions')
 @UseGuards(JwtAuthGuard, RolesGuard)
 export class PlatformCommercialSupportExtensionController {
-  constructor(private readonly service: SupportExtensionService) {}
+  constructor(@Inject(CCP_SUPPORT_EXTENSION) private readonly service: CcpSupportExtensionPort) {}
 
   @Post()
   @RequireScopes('platform:subscription:support')

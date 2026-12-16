@@ -157,6 +157,8 @@ import { ORG_USERS_VERIFIED_BY_EMAIL_PATH } from './verified-email-contract.js';
 //                         typed divergence PU-DV-1): platform/me, tenants list / detail / audit / domain / owner-invite,
 //                         dashboard, tenants and users batch, the operator roster, the provisioning and invite pre-checks,
 //                         the Personal review evidence and the Personal pilot invite issue (ORG_PLATFORM_CONSOLE_PATHS)
+//                         — COMMERCE-OWNER-1 S4c: users batch and the operator roster also take commerce (the CCP
+//                         console's services moved there)
 export const ORG_S2S_ROUTE_CALLERS: Readonly<Record<string, readonly OrgS2sCaller[]>> = {
   [ORG_MICROSOFT_TOKEN_PATH]: ['sign'],
   [ORG_MICROSOFT_CONNECTION_PATH]: ['sign'],
@@ -238,8 +240,10 @@ export const ORG_S2S_ROUTE_CALLERS: Readonly<Record<string, readonly OrgS2sCalle
   [ORG_PLATFORM_TENANT_DOMAIN_PATH]: ['platform'],
   [ORG_PLATFORM_TENANT_OWNER_INVITE_PATH]: ['platform'],
   [ORG_PLATFORM_TENANTS_BATCH_PATH]: ['platform'],
-  [ORG_PLATFORM_USERS_BATCH_PATH]: ['platform'],
-  [ORG_PLATFORM_OPERATORS_PATH]: ['platform'],
+  // COMMERCE-OWNER-1 S4c (R-7) — the CCP console's services run in commerce-service: user names (decoration, the
+  // audit export) and the live operator roster (approval eligibility, the roster read).
+  [ORG_PLATFORM_USERS_BATCH_PATH]: ['platform', 'commerce'],
+  [ORG_PLATFORM_OPERATORS_PATH]: ['platform', 'commerce'],
   [ORG_PLATFORM_PROVISION_PRECHECK_PATH]: ['platform'],
   [ORG_PLATFORM_INVITE_PRECHECK_PATH]: ['platform'],
   [ORG_PLATFORM_PERSONAL_REVIEW_EVIDENCE_PATH]: ['platform'],

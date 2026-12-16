@@ -18,9 +18,10 @@ import {
 } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
 import { filterScopesForConsumer } from '@aramo/identity-contracts';
-import { CommercialSubscriptionReadService, type TenantCommercialOverview, type WorkbenchRow, type WorkbenchSubscription } from '@aramo/subscription';
+import { type TenantCommercialOverview, type WorkbenchRow, type WorkbenchSubscription } from '@aramo/subscription';
 
 import { PlatformCommercialSubscriptionsController } from '../app/platform/platform-commercial-subscriptions.controller.js';
+import { CCP_SUBSCRIPTIONS } from '../app/platform/commerce-ccp.module.js';
 
 import { generateTestKeyPair } from './test-keys.js';
 
@@ -167,7 +168,7 @@ describe('CCP-B3 — per-role authorization on the Subscriptions workbench and t
       providers: [
         { provide: EFFECTIVE_AUTHORIZATION_RESOLVER, useValue: resolver },
         { provide: APP_FILTER, useClass: AramoExceptionFilter },
-        { provide: CommercialSubscriptionReadService, useValue: reads },
+        { provide: CCP_SUBSCRIPTIONS, useValue: reads },
       ],
     }).compile();
     app = moduleRef.createNestApplication({ logger: false });

@@ -3,12 +3,14 @@ import { Test, type TestingModule } from '@nestjs/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { EntitlementGuard, TENANT_CAPABILITIES_READER } from '@aramo/commerce-contracts';
 import { EntitlementRepository } from '@aramo/entitlement';
-import { ORG_IDENTITY_COMMANDS, ORG_IDENTITY_DIRECTORY, OrgIdentityCommandsHttpClient, OrgIdentityDirectoryHttpClient } from '@aramo/org-connections';
+import { ORG_IDENTITY_COMMANDS, ORG_IDENTITY_DIRECTORY, OrgIdentityCommandsHttpClient, OrgIdentityDirectoryHttpClient, OrgPlatformConsoleHttpClient } from '@aramo/org-connections';
 import {
   AllowanceService,
   BILLING_COUNTRY_PORT,
   BillingWebhookInboxService,
+  COMMERCIAL_ORG_DIRECTORY,
   CommercialApplyService,
+  type CommercialOrgDirectory,
   ORGANIZATION_BILLING_PROFILE_PORT,
   PLAN_ELIGIBILITY_PORT,
   SubscriptionLifecycleService,
@@ -16,6 +18,9 @@ import {
 } from '@aramo/subscription';
 
 import { AppModule } from '../app/app.module.js';
+import { CcpDispatcher } from '../app/ccp/ccp-dispatcher.js';
+import { CcpInternalController } from '../app/ccp/ccp-internal.controller.js';
+import { COMMERCE_PLATFORM_CONSOLE_READS } from '../app/org/commerce-org-directory.module.js';
 import { PlanAccessInternalController } from '../app/plan-access/plan-access-internal.controller.js';
 import { CommerceS2sRequestGuard } from '../app/s2s/commerce-s2s-request.guard.js';
 import { BillingSyncWorker } from '../app/ccp-workers/billing-sync-worker.service.js';
@@ -36,7 +41,8 @@ import { SubscriptionReadsInternalController } from '../app/subscription-reads/s
 // repository behind TENANT_CAPABILITIES_READER, the subscription runtime (SubscriptionModule.forRoot) and the
 // signed-request guard. Compiles the REAL AppModule (DI only — no createNestApplication, no init, no
 // $connect). S2 registers the plan-access controller, S3 the subscription reads, S4a the Sign billing controller and
-// its 4 workers (R-6) with the billing ports and the org contracts signed as `commerce`.
+// its 4 workers (R-6) with the billing ports and the org contracts signed as `commerce`, S4c the platform console
+// contracts (19 routes on one controller) with the CCP organization directory reads.
 
 type Graph = { container: { getModules(): Map<unknown, unknown> } };
 
@@ -72,8 +78,10 @@ describe('commerce-service AppModule', () => {
     expect(moduleRef.get(CommerceS2sRequestGuard)).toBeInstanceOf(CommerceS2sRequestGuard);
   });
 
-  it('S4a registers exactly the plan-access, subscription-read and Sign billing controllers', () => {
-    expect(controllerCount(moduleRef as unknown as Graph)).toBe(3);
+  it('S4c registers exactly the plan-access, subscription-read, Sign billing and platform console controllers', () => {
+    expect(controllerCount(moduleRef as unknown as Graph)).toBe(4);
+    expect(moduleRef.get(CcpInternalController, { strict: false })).toBeInstanceOf(CcpInternalController);
+    expect(moduleRef.get(CcpDispatcher, { strict: false })).toBeInstanceOf(CcpDispatcher);
     expect(moduleRef.get(PlanAccessInternalController, { strict: false })).toBeInstanceOf(PlanAccessInternalController);
     expect(moduleRef.get(SubscriptionReadsInternalController, { strict: false })).toBeInstanceOf(SubscriptionReadsInternalController);
     expect(moduleRef.get(EsignBillingController, { strict: false })).toBeInstanceOf(EsignBillingController);
@@ -90,5 +98,13 @@ describe('commerce-service AppModule', () => {
     expect(moduleRef.get(TENANT_MEMBERSHIP_PORT, { strict: false })).toBeInstanceOf(TenantMembershipAdapter);
     expect(moduleRef.get(ORG_IDENTITY_DIRECTORY, { strict: false })).toBeInstanceOf(OrgIdentityDirectoryHttpClient);
     expect(moduleRef.get(ORG_IDENTITY_COMMANDS, { strict: false })).toBeInstanceOf(OrgIdentityCommandsHttpClient);
+  });
+
+  it('S4c — the CCP organization directory serves users, operators and the platform-role reads (platform console, caller commerce)', () => {
+    expect(moduleRef.get(COMMERCE_PLATFORM_CONSOLE_READS, { strict: false })).toBeInstanceOf(OrgPlatformConsoleHttpClient);
+    const dir = moduleRef.get<CommercialOrgDirectory>(COMMERCIAL_ORG_DIRECTORY, { strict: false });
+    expect(typeof dir.users).toBe('function');
+    expect(typeof dir.operators).toBe('function');
+    expect(dir.platformRoles).toBeDefined();
   });
 });

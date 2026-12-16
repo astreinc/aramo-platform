@@ -21,7 +21,7 @@ import {
 } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
 import { filterScopesForConsumer } from '@aramo/identity-contracts';
-import { BillingCommandService, BillingWebhookInboxService, CommercialBillingAdjustmentService, CommercialChangeRequestService, CommercialRefundReportService, SubscriptionPrismaService } from '@aramo/subscription';
+import { CommercialRefundReportService, SubscriptionPrismaService } from '@aramo/subscription';
 
 import { PlatformCommercialBillingAdjustmentController } from '../app/platform/platform-commercial-billing-adjustment.controller.js';
 import { PlatformCommercialBillingController } from '../app/platform/platform-commercial-billing.controller.js';
@@ -33,6 +33,7 @@ import { CCP_BUNDLES, addOperator, applyCcpA6Schema } from '../../../../libs/sub
 import { c4Harness, refundPayload, type C4Harness } from '../../../../libs/subscription/src/tests/support/ccp-c4.js';
 // eslint-disable-next-line @nx/enforce-module-boundaries -- test-only: the one shared CCP-DG policy helper
 import { TEST_REFUND_KEYS, activatePolicyContent, reactivatePolicy, v1With } from '../../../../libs/subscription/src/tests/support/ccp-dg.js';
+import { CCP_BILLING_ADJUSTMENTS, CCP_BILLING_COMMANDS, CCP_CHANGE_REQUESTS, CCP_REFUND_REPORT, CCP_WEBHOOK_INBOX } from '../app/platform/commerce-ccp.module.js';
 
 import { generateTestKeyPair } from './test-keys.js';
 
@@ -133,11 +134,11 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-C4 — the bi
       providers: [
         { provide: EFFECTIVE_AUTHORIZATION_RESOLVER, useValue: resolver },
         { provide: APP_FILTER, useClass: AramoExceptionFilter },
-        { provide: CommercialChangeRequestService, useValue: h.changeRequests },
-        { provide: CommercialBillingAdjustmentService, useValue: h.adjustments },
-        { provide: BillingCommandService, useValue: h.commands },
-        { provide: BillingWebhookInboxService, useValue: h.inbox },
-        { provide: CommercialRefundReportService, useValue: new CommercialRefundReportService(prisma) },
+        { provide: CCP_CHANGE_REQUESTS, useValue: h.changeRequests },
+        { provide: CCP_BILLING_ADJUSTMENTS, useValue: h.adjustments },
+        { provide: CCP_BILLING_COMMANDS, useValue: h.commands },
+        { provide: CCP_WEBHOOK_INBOX, useValue: h.inbox },
+        { provide: CCP_REFUND_REPORT, useValue: new CommercialRefundReportService(prisma) },
       ],
     }).compile();
     app = moduleRef.createNestApplication({ logger: false });

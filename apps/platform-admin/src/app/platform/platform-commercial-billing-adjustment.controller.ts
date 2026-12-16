@@ -1,10 +1,9 @@
-import { Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, UseGuards } from '@nestjs/common';
+import { Controller, Get, HttpCode, Inject, Param, ParseUUIDPipe, Post, UseGuards } from '@nestjs/common';
 import { AramoError, RequestId } from '@aramo/common';
 import { AuthContext, JwtAuthGuard, PLATFORM_TENANT_SENTINEL_ID, type AuthContextType } from '@aramo/auth';
 import { RequireScopes, RolesGuard } from '@aramo/authorization';
 import {
   BillingAdjustmentRefusedError,
-  CommercialBillingAdjustmentService,
   CommercialChangeRequestError,
   explanationOf,
   type BillingAdjustmentView,
@@ -18,6 +17,7 @@ import { applyHttpError } from './platform-commercial-apply.controller.js';
 import { billingCommandDto } from './platform-commercial-billing.controller.js';
 import { requestDto } from './platform-commercial-change-request.controller.js';
 import { amountAccess, financeReader, withholdErrorProviderText } from './finance-amount-access.js';
+import { CCP_BILLING_ADJUSTMENTS, type CcpBillingAdjustmentsPort } from './commerce-ccp.module.js';
 
 // CCP-C4 (Aramo-CCP-Program-Build-Directive-v1_0-LOCKED §5.2 row C4, §10; Conversion Rule C-22, C-23)
 // — credits, discounts and refunds as change requests executed in Stripe by C1 durable command.
@@ -48,7 +48,7 @@ import { amountAccess, financeReader, withholdErrorProviderText } from './financ
 @Controller('platform/commercial/change-requests')
 @UseGuards(JwtAuthGuard, RolesGuard)
 export class PlatformCommercialBillingAdjustmentController {
-  constructor(private readonly adjustments: CommercialBillingAdjustmentService) {}
+  constructor(@Inject(CCP_BILLING_ADJUSTMENTS) private readonly adjustments: CcpBillingAdjustmentsPort) {}
 
   @Post(':id/billing-adjustment')
   @HttpCode(200)

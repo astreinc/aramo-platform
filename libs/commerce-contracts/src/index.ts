@@ -220,3 +220,23 @@ export {
   CommerceBillingRegionsClient,
 } from './lib/subscription/subscription-contract.js';
 export { COMMERCE_TRANSPORT, CommerceSubscriptionsModule } from './lib/subscription/commerce-subscriptions.module.js';
+// COMMERCE-OWNER-1 (LOCKED) S4c / RQ-2 — the platform console contracts (one signed route per CCP controller family).
+export {
+  COMMERCE_CCP_PATH_PREFIX,
+  COMMERCE_CCP_TIMEOUT_MS,
+  COMMERCE_CCP_CATALOG_MAX_BODY,
+  COMMERCE_CCP_FAMILIES,
+  COMMERCE_CCP_FAMILY_KEYS,
+  COMMERCE_CCP_PATHS,
+  type CommerceCcpFamily,
+  commerceCcpPath,
+  commerceCcpOps,
+  encodeCommerceCcpCall,
+  decodeCommerceCcpCall,
+  type CommerceCcpErrorClass,
+  type CommerceCcpErrorRegistry,
+  type CommerceCcpWireError,
+  encodeCommerceCcpError,
+  decodeCommerceCcpError,
+  commerceCcpFamilyClient,
+} from './lib/console/ccp-contract.js';

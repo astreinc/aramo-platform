@@ -18,9 +18,10 @@ import {
 } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
 import { filterScopesForConsumer } from '@aramo/identity-contracts';
-import { BillingCommandError, BillingCommandService, BillingWebhookInboxQueryError, BillingWebhookInboxService } from '@aramo/subscription';
+import { BillingCommandError, BillingWebhookInboxQueryError } from '@aramo/subscription';
 
 import { PlatformCommercialBillingController } from '../app/platform/platform-commercial-billing.controller.js';
+import { CCP_BILLING_COMMANDS, CCP_WEBHOOK_INBOX } from '../app/platform/commerce-ccp.module.js';
 
 import { generateTestKeyPair } from './test-keys.js';
 
@@ -151,8 +152,8 @@ describe('CCP-C1 — per-role authorization on the billing-operations read route
       providers: [
         { provide: EFFECTIVE_AUTHORIZATION_RESOLVER, useValue: resolver },
         { provide: APP_FILTER, useClass: AramoExceptionFilter },
-        { provide: BillingCommandService, useValue: commands },
-        { provide: BillingWebhookInboxService, useValue: inbox },
+        { provide: CCP_BILLING_COMMANDS, useValue: commands },
+        { provide: CCP_WEBHOOK_INBOX, useValue: inbox },
       ],
     }).compile();
     app = moduleRef.createNestApplication({ logger: false });

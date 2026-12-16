@@ -128,7 +128,7 @@ describe('aramo-commerce-s2s-v1', () => {
     }
   });
 
-  it('S2 + S3 routes: exactly these paths, each with exactly its callers; an unlisted path refuses every caller', () => {
+  it('S2 + S3 + S4c routes: exactly these paths, each with exactly its callers; an unlisted path refuses every caller', () => {
     const expected: Record<string, string[]> = {
       '/internal/commerce/tenants/capabilities': ['ats', 'documents', 'org', 'platform', 'sign'],
       '/internal/commerce/capabilities/tenants': ['ats'],
@@ -151,6 +151,26 @@ describe('aramo-commerce-s2s-v1', () => {
       '/internal/commerce/legal-notices/in-service': ['sign'],
       '/internal/commerce/legal-notices/acknowledged': ['sign'],
       '/internal/commerce/billing-regions': ['org'],
+      // S4c (RQ-2) — the 19 platform console routes, platform only.
+      '/internal/commerce/ccp/apply': ['platform'],
+      '/internal/commerce/ccp/audit': ['platform'],
+      '/internal/commerce/ccp/billing-adjustments': ['platform'],
+      '/internal/commerce/ccp/billing-regions': ['platform'],
+      '/internal/commerce/ccp/billing-status': ['platform'],
+      '/internal/commerce/ccp/billing': ['platform'],
+      '/internal/commerce/ccp/catalog': ['platform'],
+      '/internal/commerce/ccp/change-requests': ['platform'],
+      '/internal/commerce/ccp/contract-payments': ['platform'],
+      '/internal/commerce/ccp/contracts': ['platform'],
+      '/internal/commerce/ccp/conversions': ['platform'],
+      '/internal/commerce/ccp/finance': ['platform'],
+      '/internal/commerce/ccp/governance': ['platform'],
+      '/internal/commerce/ccp/observability': ['platform'],
+      '/internal/commerce/ccp/refund-report': ['platform'],
+      '/internal/commerce/ccp/revenue': ['platform'],
+      '/internal/commerce/ccp/subscriptions': ['platform'],
+      '/internal/commerce/ccp/support-extension': ['platform'],
+      '/internal/commerce/ccp/usage': ['platform'],
     };
     expect(Object.keys(COMMERCE_S2S_ROUTE_CALLERS).sort()).toEqual(Object.keys(expected).sort());
     for (const [p, callers] of Object.entries(expected)) expect([...commerceS2sRouteCallers(p)].sort(), p).toEqual(callers);

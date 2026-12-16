@@ -1,4 +1,4 @@
-import { Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, UseGuards } from '@nestjs/common';
+import { Controller, Get, HttpCode, Inject, Param, ParseUUIDPipe, Post, UseGuards } from '@nestjs/common';
 import { AramoError, RequestId } from '@aramo/common';
 import { AuthContext, JwtAuthGuard, PLATFORM_TENANT_SENTINEL_ID, type AuthContextType } from '@aramo/auth';
 import { RequireScopes, RolesGuard } from '@aramo/authorization';
@@ -15,6 +15,7 @@ import { applicationDto, applyHttpError } from './platform-commercial-apply.cont
 import { billingCommandDto } from './platform-commercial-billing.controller.js';
 import { requestDto } from './platform-commercial-change-request.controller.js';
 import { amountAccess, financeReader } from './finance-amount-access.js';
+import { CCP_CONVERSIONS, type CcpConversionsPort } from './commerce-ccp.module.js';
 
 // CCP-C2 (Aramo-CCP-Program-Build-Directive-v1_0-LOCKED §5.2 row C2; Conversion Rule C-11…C-15, C-23)
 // — the governed manual ↔ self-service conversion of an APPROVED CONVERSION change request.
@@ -37,7 +38,7 @@ import { amountAccess, financeReader } from './finance-amount-access.js';
 @Controller('platform/commercial/change-requests')
 @UseGuards(JwtAuthGuard, RolesGuard)
 export class PlatformCommercialConversionController {
-  constructor(private readonly conversions: CommercialConversionService) {}
+  constructor(@Inject(CCP_CONVERSIONS) private readonly conversions: CcpConversionsPort) {}
 
   @Post(':id/convert')
   @HttpCode(200)

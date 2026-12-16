@@ -1,4 +1,4 @@
-import { Controller, Get, Optional, Param, ParseUUIDPipe, Query, UseGuards } from '@nestjs/common';
+import { Controller, Get, Inject, Param, ParseUUIDPipe, Query, UseGuards } from '@nestjs/common';
 import { AramoError, RequestId } from '@aramo/common';
 import { AuthContext, JwtAuthGuard, type AuthContextType } from '@aramo/auth';
 import { RequireScopes, RolesGuard } from '@aramo/authorization';
@@ -6,17 +6,13 @@ import {
   BILLING_STATUS_DEFAULT_INVOICE_LIMIT,
   BILLING_STATUS_MAX_INVOICE_LIMIT,
   BillingStatusQueryError,
-  BillingStatusReadService,
   FINANCE_AMOUNT_WITHHELD,
   paymentFlags,
-  BillingProductsService,
   type MismatchEntry,
-  StoreBillingService,
   type StorePriceReconciliationEntry,
   type BillingPortalConfigurationStatus,
   type BillingStatusInvoice,
   type TenantBillingStatus,
-  RefundablePaymentsService,
   type RefundablePayments,
 } from '@aramo/subscription';
 import { SIGN_PRODUCT_KEY } from '@aramo/commerce-contracts';
@@ -31,6 +27,7 @@ import {
   type TenantBillingStatusResponseDto,
 } from './dto/commercial-billing-status.dto.js';
 import { amountAccess } from './finance-amount-access.js';
+import { CCP_BILLING_PRODUCTS_REPORT, CCP_BILLING_STATUS, CCP_REFUNDABLE, CCP_STORE_PRICES, type CcpBillingProductsReportPort, type CcpBillingStatusPort, type CcpRefundablePort, type CcpStorePricesPort } from './commerce-ccp.module.js';
 
 // CCP-C3 (Aramo-CCP-Program-Build-Directive-v1_0-LOCKED §5.2 row C3; Charter §3 "mirror status
 // only"; Charter §4 L5) — READ-THROUGH invoice and payment status, and the billing-portal
@@ -175,13 +172,13 @@ export function billingPortalConfigurationDto(s: BillingPortalConfigurationStatu
 @UseGuards(JwtAuthGuard, RolesGuard)
 export class PlatformCommercialBillingStatusController {
   constructor(
-    private readonly status: BillingStatusReadService,
-    // M-A12 A1-3 — the store price reconciliation (SubscriptionModule provides it).
-    @Optional() private readonly store?: StoreBillingService,
+    @Inject(CCP_BILLING_STATUS) private readonly status: CcpBillingStatusPort,
+    // M-A12 A1-3 — the store price reconciliation (commerce-service; COMMERCE-OWNER-1 S4c).
+    @Inject(CCP_STORE_PRICES) private readonly store: CcpStorePricesPort,
     // CCP Billing Products BP-12 — the all-channel price-mismatch report (US price included).
-    @Optional() private readonly billingProducts?: BillingProductsService,
+    @Inject(CCP_BILLING_PRODUCTS_REPORT) private readonly billingProducts: CcpBillingProductsReportPort,
     // Aramo-CCP-Console-Refund-Request-Directive-v1_0-LOCKED §2 item 1.
-    @Optional() private readonly refundable?: RefundablePaymentsService,
+    @Inject(CCP_REFUNDABLE) private readonly refundable: CcpRefundablePort,
   ) {}
 
   /**
@@ -209,7 +206,6 @@ export class PlatformCommercialBillingStatusController {
         details: { reason: 'refundable_payments_scope_required', required_scope_any: ['platform:billing:amount:read', 'platform:billing:request'] },
       });
     }
-    if (this.refundable === undefined) throw new AramoError('INTERNAL_ERROR', 'refundable payments are not available in this service', 500, { requestId });
     try {
       return refundablePaymentsDto(await this.refundable.list(tenant_id, query.product_key));
     } catch (err) {
@@ -235,10 +231,10 @@ export class PlatformCommercialBillingStatusController {
     assertPlatform(auth, requestId);
     return {
       product_key: SIGN_PRODUCT_KEY,
-      entries: this.store === undefined ? [] : await this.store.priceReconciliation(SIGN_PRODUCT_KEY),
+      entries: await this.store.priceReconciliation(SIGN_PRODUCT_KEY),
       // CCP Billing Products BP-12 — every billing product (Stripe, App Store, Google Play) of every published
       // version: catalog price vs the channel's live price, US included. Additive field; reports only.
-      billing_products: this.billingProducts === undefined ? [] : await this.billingProducts.mismatchReport(),
+      billing_products: await this.billingProducts.mismatchReport(),
     };
   }
 

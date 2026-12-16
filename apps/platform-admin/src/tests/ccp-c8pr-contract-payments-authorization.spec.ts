@@ -18,9 +18,10 @@ import {
 } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
 import { filterScopesForConsumer } from '@aramo/identity-contracts';
-import { ContractPaymentReadService, type ContractPaymentsView } from '@aramo/subscription';
+import { type ContractPaymentsView } from '@aramo/subscription';
 
 import { PlatformCommercialContractPaymentsController } from '../app/platform/platform-commercial-contract-payments.controller.js';
+import { CCP_CONTRACT_PAYMENTS } from '../app/platform/commerce-ccp.module.js';
 
 import { generateTestKeyPair } from './test-keys.js';
 
@@ -142,7 +143,7 @@ describe('CCP-C8-PR — per-role authorization and amount scope on GET /platform
       providers: [
         { provide: EFFECTIVE_AUTHORIZATION_RESOLVER, useValue: resolver },
         { provide: APP_FILTER, useClass: AramoExceptionFilter },
-        { provide: ContractPaymentReadService, useValue: reads },
+        { provide: CCP_CONTRACT_PAYMENTS, useValue: reads },
       ],
     }).compile();
     app = moduleRef.createNestApplication({ logger: false });

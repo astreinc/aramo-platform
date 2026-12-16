@@ -21,7 +21,7 @@ import {
 } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
 import { filterScopesForConsumer } from '@aramo/identity-contracts';
-import { CommercialApplyService, CommercialChangeRequestService, CommercialConversionService, SubscriptionPrismaService, commercialPolicyChecksum } from '@aramo/subscription';
+import { SubscriptionPrismaService, commercialPolicyChecksum } from '@aramo/subscription';
 
 import { PlatformCommercialApplyController } from '../app/platform/platform-commercial-apply.controller.js';
 import { PlatformCommercialChangeRequestController } from '../app/platform/platform-commercial-change-request.controller.js';
@@ -32,6 +32,7 @@ import { CCP_BUNDLES, activatePolicyV2, addOperator, applyCcpA6Schema, revokeRol
 import { seededPolicyV1 } from '../../../../libs/subscription/src/tests/fixtures/commercial-policy-seed.js';
 // eslint-disable-next-line @nx/enforce-module-boundaries -- test-only: the one shared C2 harness (fake Stripe, no network, no key)
 import { c2Harness } from '../../../../libs/subscription/src/tests/support/ccp-c2.js';
+import { CCP_APPLY, CCP_CHANGE_REQUESTS, CCP_CONVERSIONS } from '../app/platform/commerce-ccp.module.js';
 
 import { generateTestKeyPair } from './test-keys.js';
 
@@ -127,9 +128,9 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-C2 — the co
       providers: [
         { provide: EFFECTIVE_AUTHORIZATION_RESOLVER, useValue: resolver },
         { provide: APP_FILTER, useClass: AramoExceptionFilter },
-        { provide: CommercialChangeRequestService, useValue: h.changeRequests },
-        { provide: CommercialConversionService, useValue: h.conversions },
-        { provide: CommercialApplyService, useValue: h.apply },
+        { provide: CCP_CHANGE_REQUESTS, useValue: h.changeRequests },
+        { provide: CCP_CONVERSIONS, useValue: h.conversions },
+        { provide: CCP_APPLY, useValue: h.apply },
       ],
     }).compile();
     app = moduleRef.createNestApplication({ logger: false });

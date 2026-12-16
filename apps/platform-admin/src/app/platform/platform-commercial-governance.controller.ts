@@ -1,13 +1,10 @@
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Inject, Param, ParseUUIDPipe, Patch, Post, UseGuards } from '@nestjs/common';
 import { AramoError, RequestId } from '@aramo/common';
 import { AuthContext, JwtAuthGuard, PLATFORM_TENANT_SENTINEL_ID, type AuthContextType } from '@aramo/auth';
 import { RequireScopes, RolesGuard } from '@aramo/authorization';
 import {
   COMMERCIAL_AUDIT_EXPORT_MAX_ROWS,
-  CommercialAuditExportService,
   CommercialAuditExportTooLargeError,
-  CommercialOperatorRosterService,
-  CommercialPolicyGovernanceService,
   type CommercialActor,
   type CommercialCallContext,
   type CommercialPolicyVersionRow,
@@ -17,6 +14,7 @@ import {
 import type { CommercialAuditExportResponseDto, CommercialPolicyContentDto, CommercialPolicyListDto, CommercialPolicyVersionDto, CommercialRosterDto } from './dto/commercial-governance.dto.js';
 import { CommercialAuditExportDto, CreatePolicyDraftDto, UpdatePolicyDraftDto } from './dto/commercial-governance.dto.js';
 import { toAramoError } from './platform-commercial-change-request.controller.js';
+import { CCP_AUDIT_EXPORT, CCP_POLICIES, CCP_ROSTER, type CcpAuditExportPort, type CcpPoliciesPort, type CcpRosterPort } from './commerce-ccp.module.js';
 
 // CCP-B5 (Aramo-CCP-Program-Build-Directive-v1_0-LOCKED §5.3 row B5; B5-P; handoff §5.6,
 // §5.8) — the commercial policy screen and the Platform admins › commercial roles read.
@@ -43,9 +41,9 @@ import { toAramoError } from './platform-commercial-change-request.controller.js
 @UseGuards(JwtAuthGuard, RolesGuard)
 export class PlatformCommercialGovernanceController {
   constructor(
-    private readonly policies: CommercialPolicyGovernanceService,
-    private readonly roster: CommercialOperatorRosterService,
-    private readonly exporter: CommercialAuditExportService,
+    @Inject(CCP_POLICIES) private readonly policies: CcpPoliciesPort,
+    @Inject(CCP_ROSTER) private readonly roster: CcpRosterPort,
+    @Inject(CCP_AUDIT_EXPORT) private readonly exporter: CcpAuditExportPort,
   ) {}
 
   @Get('policy-versions')

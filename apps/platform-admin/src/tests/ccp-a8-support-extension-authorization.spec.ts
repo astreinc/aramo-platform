@@ -18,9 +18,10 @@ import {
 } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
 import { filterScopesForConsumer } from '@aramo/identity-contracts';
-import { CommercialChangeRequestError, CommercialPolicyUnavailableError, SupportExtensionService } from '@aramo/subscription';
+import { CommercialChangeRequestError, CommercialPolicyUnavailableError } from '@aramo/subscription';
 
 import { PlatformCommercialSupportExtensionController } from '../app/platform/platform-commercial-support-extension.controller.js';
+import { CCP_SUPPORT_EXTENSION } from '../app/platform/commerce-ccp.module.js';
 
 import { generateTestKeyPair } from './test-keys.js';
 
@@ -172,7 +173,7 @@ describe('CCP-A8 — route gates on /platform/commercial/support-extensions (rea
       providers: [
         { provide: EFFECTIVE_AUTHORIZATION_RESOLVER, useValue: resolver },
         { provide: APP_FILTER, useClass: AramoExceptionFilter },
-        { provide: SupportExtensionService, useValue: svcMock },
+        { provide: CCP_SUPPORT_EXTENSION, useValue: svcMock },
       ],
     }).compile();
     app = moduleRef.createNestApplication({ logger: false });

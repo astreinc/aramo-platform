@@ -14,7 +14,7 @@ info:
     signature is checked; an unset key is 503 COMMERCE_SERVICE_UNAVAILABLE; any other signature
     failure is 401 AUTH_REQUIRED. nginx never proxies /internal/.
 
-    The caller side never caches, times out after 1 s, never retries, and fails closed: an unset key,
+    The caller side never caches, times out after 1 s (the console contracts: 30 s), never retries, and fails closed: an unset key,
     an unreachable service, a timeout, a non-2xx or a malformed answer refuse the request
     (503 COMMERCE_SERVICE_UNAVAILABLE).
 tags:
@@ -29,6 +29,13 @@ tags:
       gates, the template plan, allowance and capacity (R-9: reserve outside the caller's transaction, then
       consume or release; idempotent on the send key or upload ref), the ATS allowance fallback, the org seat
       limit (R-10), billing regions and legal acceptance (D-4). Dates travel as {"$date": ISO-8601}.
+  - name: Commerce Console
+    description: |
+      COMMERCE-OWNER-1 S4c (R-7, PO ruling RQ-2) — the platform console contracts: one route per CCP controller family
+      (19), caller platform only. platform-admin keeps its operator routes, JWT, roles and scopes; each controller's
+      service call travels as { op, args } and is answered { result } / { void: true }, or { error } for a typed refusal
+      the console maps (rebuilt as its own class). The caller waits up to 30 s (commands may call a billing provider),
+      never retries and fails closed. Dates, bigints and bytes travel tagged ($date, $bigint, $bytes).
 paths:
   /internal/commerce/tenants/capabilities:
     get:
@@ -788,6 +795,595 @@ paths:
           $ref: '#/components/responses/CallerNotAllowed'
         '503':
           $ref: '#/components/responses/NotConfigured'
+  /internal/commerce/ccp/apply:
+    post:
+      operationId: callCommerceConsoleApply
+      tags: [Commerce Console]
+      security: []
+      summary: 'Platform console, apply family — the governed apply of an approved change request (CCP-A6). Called by platform-admin.'
+      description: >
+        One call of one allow-listed operation of the family (`<port>.<method>`, positional arguments). The wire-encoded
+        body is bound to the signature by the signed `body_sha256` query parameter.
+      parameters:
+        - $ref: '#/components/parameters/CommerceBodySha256'
+        - $ref: '#/components/parameters/CommerceS2sCaller'
+        - $ref: '#/components/parameters/CommerceS2sTimestamp'
+        - $ref: '#/components/parameters/CommerceS2sSignature'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommerceConsoleCallV1'
+      responses:
+        '200':
+          $ref: '#/components/responses/CommerceConsoleAnswer'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/BodySignatureRequired'
+        '403':
+          $ref: '#/components/responses/CallerNotAllowed'
+        '503':
+          $ref: '#/components/responses/NotConfigured'
+  /internal/commerce/ccp/audit:
+    post:
+      operationId: callCommerceConsoleAudit
+      tags: [Commerce Console]
+      security: []
+      summary: 'Platform console, audit family — the commercial audit feed (CCP-A2). Called by platform-admin.'
+      description: >
+        One call of one allow-listed operation of the family (`<port>.<method>`, positional arguments). The wire-encoded
+        body is bound to the signature by the signed `body_sha256` query parameter.
+      parameters:
+        - $ref: '#/components/parameters/CommerceBodySha256'
+        - $ref: '#/components/parameters/CommerceS2sCaller'
+        - $ref: '#/components/parameters/CommerceS2sTimestamp'
+        - $ref: '#/components/parameters/CommerceS2sSignature'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommerceConsoleCallV1'
+      responses:
+        '200':
+          $ref: '#/components/responses/CommerceConsoleAnswer'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/BodySignatureRequired'
+        '403':
+          $ref: '#/components/responses/CallerNotAllowed'
+        '503':
+          $ref: '#/components/responses/NotConfigured'
+  /internal/commerce/ccp/billing-adjustments:
+    post:
+      operationId: callCommerceConsoleBillingAdjustments
+      tags: [Commerce Console]
+      security: []
+      summary: 'Platform console, billing-adjustments family — credits, discounts and refunds: apply, refund resolution and the read (CCP-C4). Called by platform-admin.'
+      description: >
+        One call of one allow-listed operation of the family (`<port>.<method>`, positional arguments). The wire-encoded
+        body is bound to the signature by the signed `body_sha256` query parameter.
+      parameters:
+        - $ref: '#/components/parameters/CommerceBodySha256'
+        - $ref: '#/components/parameters/CommerceS2sCaller'
+        - $ref: '#/components/parameters/CommerceS2sTimestamp'
+        - $ref: '#/components/parameters/CommerceS2sSignature'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommerceConsoleCallV1'
+      responses:
+        '200':
+          $ref: '#/components/responses/CommerceConsoleAnswer'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/BodySignatureRequired'
+        '403':
+          $ref: '#/components/responses/CallerNotAllowed'
+        '503':
+          $ref: '#/components/responses/NotConfigured'
+  /internal/commerce/ccp/billing-regions:
+    post:
+      operationId: callCommerceConsoleBillingRegions
+      tags: [Commerce Console]
+      security: []
+      summary: 'Platform console, billing-regions family — the billing-region console read (India Billing §4.10). Called by platform-admin.'
+      description: >
+        One call of one allow-listed operation of the family (`<port>.<method>`, positional arguments). The wire-encoded
+        body is bound to the signature by the signed `body_sha256` query parameter.
+      parameters:
+        - $ref: '#/components/parameters/CommerceBodySha256'
+        - $ref: '#/components/parameters/CommerceS2sCaller'
+        - $ref: '#/components/parameters/CommerceS2sTimestamp'
+        - $ref: '#/components/parameters/CommerceS2sSignature'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommerceConsoleCallV1'
+      responses:
+        '200':
+          $ref: '#/components/responses/CommerceConsoleAnswer'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/BodySignatureRequired'
+        '403':
+          $ref: '#/components/responses/CallerNotAllowed'
+        '503':
+          $ref: '#/components/responses/NotConfigured'
+  /internal/commerce/ccp/billing-status:
+    post:
+      operationId: callCommerceConsoleBillingStatus
+      tags: [Commerce Console]
+      security: []
+      summary: 'Platform console, billing-status family — read-through invoice and payment status, portal configuration, store price reconciliation, the price-mismatch report and refundable payments (CCP-C3). Called by platform-admin.'
+      description: >
+        One call of one allow-listed operation of the family (`<port>.<method>`, positional arguments). The wire-encoded
+        body is bound to the signature by the signed `body_sha256` query parameter.
+      parameters:
+        - $ref: '#/components/parameters/CommerceBodySha256'
+        - $ref: '#/components/parameters/CommerceS2sCaller'
+        - $ref: '#/components/parameters/CommerceS2sTimestamp'
+        - $ref: '#/components/parameters/CommerceS2sSignature'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommerceConsoleCallV1'
+      responses:
+        '200':
+          $ref: '#/components/responses/CommerceConsoleAnswer'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/BodySignatureRequired'
+        '403':
+          $ref: '#/components/responses/CallerNotAllowed'
+        '503':
+          $ref: '#/components/responses/NotConfigured'
+  /internal/commerce/ccp/billing:
+    post:
+      operationId: callCommerceConsoleBilling
+      tags: [Commerce Console]
+      security: []
+      summary: 'Platform console, billing family — the billing command outbox and webhook inbox views (CCP-C1). Called by platform-admin.'
+      description: >
+        One call of one allow-listed operation of the family (`<port>.<method>`, positional arguments). The wire-encoded
+        body is bound to the signature by the signed `body_sha256` query parameter.
+      parameters:
+        - $ref: '#/components/parameters/CommerceBodySha256'
+        - $ref: '#/components/parameters/CommerceS2sCaller'
+        - $ref: '#/components/parameters/CommerceS2sTimestamp'
+        - $ref: '#/components/parameters/CommerceS2sSignature'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommerceConsoleCallV1'
+      responses:
+        '200':
+          $ref: '#/components/responses/CommerceConsoleAnswer'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/BodySignatureRequired'
+        '403':
+          $ref: '#/components/responses/CallerNotAllowed'
+        '503':
+          $ref: '#/components/responses/NotConfigured'
+  /internal/commerce/ccp/catalog:
+    post:
+      operationId: callCommerceConsoleCatalog
+      tags: [Commerce Console]
+      security: []
+      summary: 'Platform console, catalog family — catalog reads and drafts, plan rename, and the billing products (CCP-B2, BP); carries the Apple review screenshot (body cap 12 MB). Called by platform-admin.'
+      description: >
+        One call of one allow-listed operation of the family (`<port>.<method>`, positional arguments). The wire-encoded
+        body is bound to the signature by the signed `body_sha256` query parameter.
+      parameters:
+        - $ref: '#/components/parameters/CommerceBodySha256'
+        - $ref: '#/components/parameters/CommerceS2sCaller'
+        - $ref: '#/components/parameters/CommerceS2sTimestamp'
+        - $ref: '#/components/parameters/CommerceS2sSignature'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommerceConsoleCallV1'
+      responses:
+        '200':
+          $ref: '#/components/responses/CommerceConsoleAnswer'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/BodySignatureRequired'
+        '403':
+          $ref: '#/components/responses/CallerNotAllowed'
+        '503':
+          $ref: '#/components/responses/NotConfigured'
+  /internal/commerce/ccp/change-requests:
+    post:
+      operationId: callCommerceConsoleChangeRequests
+      tags: [Commerce Console]
+      security: []
+      summary: 'Platform console, change-requests family — commercial change requests and approvals (CCP-A3). Called by platform-admin.'
+      description: >
+        One call of one allow-listed operation of the family (`<port>.<method>`, positional arguments). The wire-encoded
+        body is bound to the signature by the signed `body_sha256` query parameter.
+      parameters:
+        - $ref: '#/components/parameters/CommerceBodySha256'
+        - $ref: '#/components/parameters/CommerceS2sCaller'
+        - $ref: '#/components/parameters/CommerceS2sTimestamp'
+        - $ref: '#/components/parameters/CommerceS2sSignature'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommerceConsoleCallV1'
+      responses:
+        '200':
+          $ref: '#/components/responses/CommerceConsoleAnswer'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/BodySignatureRequired'
+        '403':
+          $ref: '#/components/responses/CallerNotAllowed'
+        '503':
+          $ref: '#/components/responses/NotConfigured'
+  /internal/commerce/ccp/contract-payments:
+    post:
+      operationId: callCommerceConsoleContractPayments
+      tags: [Commerce Console]
+      security: []
+      summary: 'Platform console, contract-payments family — the contract payment-status read (CCP-C8-PR). Called by platform-admin.'
+      description: >
+        One call of one allow-listed operation of the family (`<port>.<method>`, positional arguments). The wire-encoded
+        body is bound to the signature by the signed `body_sha256` query parameter.
+      parameters:
+        - $ref: '#/components/parameters/CommerceBodySha256'
+        - $ref: '#/components/parameters/CommerceS2sCaller'
+        - $ref: '#/components/parameters/CommerceS2sTimestamp'
+        - $ref: '#/components/parameters/CommerceS2sSignature'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommerceConsoleCallV1'
+      responses:
+        '200':
+          $ref: '#/components/responses/CommerceConsoleAnswer'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/BodySignatureRequired'
+        '403':
+          $ref: '#/components/responses/CallerNotAllowed'
+        '503':
+          $ref: '#/components/responses/NotConfigured'
+  /internal/commerce/ccp/contracts:
+    post:
+      operationId: callCommerceConsoleContracts
+      tags: [Commerce Console]
+      security: []
+      summary: 'Platform console, contracts family — enterprise contract reads (CCP-B4). Called by platform-admin.'
+      description: >
+        One call of one allow-listed operation of the family (`<port>.<method>`, positional arguments). The wire-encoded
+        body is bound to the signature by the signed `body_sha256` query parameter.
+      parameters:
+        - $ref: '#/components/parameters/CommerceBodySha256'
+        - $ref: '#/components/parameters/CommerceS2sCaller'
+        - $ref: '#/components/parameters/CommerceS2sTimestamp'
+        - $ref: '#/components/parameters/CommerceS2sSignature'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommerceConsoleCallV1'
+      responses:
+        '200':
+          $ref: '#/components/responses/CommerceConsoleAnswer'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/BodySignatureRequired'
+        '403':
+          $ref: '#/components/responses/CallerNotAllowed'
+        '503':
+          $ref: '#/components/responses/NotConfigured'
+  /internal/commerce/ccp/conversions:
+    post:
+      operationId: callCommerceConsoleConversions
+      tags: [Commerce Console]
+      security: []
+      summary: 'Platform console, conversions family — the governed conversion apply and read (CCP-C2). Called by platform-admin.'
+      description: >
+        One call of one allow-listed operation of the family (`<port>.<method>`, positional arguments). The wire-encoded
+        body is bound to the signature by the signed `body_sha256` query parameter.
+      parameters:
+        - $ref: '#/components/parameters/CommerceBodySha256'
+        - $ref: '#/components/parameters/CommerceS2sCaller'
+        - $ref: '#/components/parameters/CommerceS2sTimestamp'
+        - $ref: '#/components/parameters/CommerceS2sSignature'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommerceConsoleCallV1'
+      responses:
+        '200':
+          $ref: '#/components/responses/CommerceConsoleAnswer'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/BodySignatureRequired'
+        '403':
+          $ref: '#/components/responses/CallerNotAllowed'
+        '503':
+          $ref: '#/components/responses/NotConfigured'
+  /internal/commerce/ccp/finance:
+    post:
+      operationId: callCommerceConsoleFinance
+      tags: [Commerce Console]
+      security: []
+      summary: 'Platform console, finance family — the Finance reports (CCP-C6). Called by platform-admin.'
+      description: >
+        One call of one allow-listed operation of the family (`<port>.<method>`, positional arguments). The wire-encoded
+        body is bound to the signature by the signed `body_sha256` query parameter.
+      parameters:
+        - $ref: '#/components/parameters/CommerceBodySha256'
+        - $ref: '#/components/parameters/CommerceS2sCaller'
+        - $ref: '#/components/parameters/CommerceS2sTimestamp'
+        - $ref: '#/components/parameters/CommerceS2sSignature'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommerceConsoleCallV1'
+      responses:
+        '200':
+          $ref: '#/components/responses/CommerceConsoleAnswer'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/BodySignatureRequired'
+        '403':
+          $ref: '#/components/responses/CallerNotAllowed'
+        '503':
+          $ref: '#/components/responses/NotConfigured'
+  /internal/commerce/ccp/governance:
+    post:
+      operationId: callCommerceConsoleGovernance
+      tags: [Commerce Console]
+      security: []
+      summary: 'Platform console, governance family — policy drafts, the operator roster and the audit export (CCP-B5). Called by platform-admin.'
+      description: >
+        One call of one allow-listed operation of the family (`<port>.<method>`, positional arguments). The wire-encoded
+        body is bound to the signature by the signed `body_sha256` query parameter.
+      parameters:
+        - $ref: '#/components/parameters/CommerceBodySha256'
+        - $ref: '#/components/parameters/CommerceS2sCaller'
+        - $ref: '#/components/parameters/CommerceS2sTimestamp'
+        - $ref: '#/components/parameters/CommerceS2sSignature'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommerceConsoleCallV1'
+      responses:
+        '200':
+          $ref: '#/components/responses/CommerceConsoleAnswer'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/BodySignatureRequired'
+        '403':
+          $ref: '#/components/responses/CallerNotAllowed'
+        '503':
+          $ref: '#/components/responses/NotConfigured'
+  /internal/commerce/ccp/observability:
+    post:
+      operationId: callCommerceConsoleObservability
+      tags: [Commerce Console]
+      security: []
+      summary: 'Platform console, observability family — the alert register and the operations metrics (CCP-D3). Called by platform-admin.'
+      description: >
+        One call of one allow-listed operation of the family (`<port>.<method>`, positional arguments). The wire-encoded
+        body is bound to the signature by the signed `body_sha256` query parameter.
+      parameters:
+        - $ref: '#/components/parameters/CommerceBodySha256'
+        - $ref: '#/components/parameters/CommerceS2sCaller'
+        - $ref: '#/components/parameters/CommerceS2sTimestamp'
+        - $ref: '#/components/parameters/CommerceS2sSignature'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommerceConsoleCallV1'
+      responses:
+        '200':
+          $ref: '#/components/responses/CommerceConsoleAnswer'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/BodySignatureRequired'
+        '403':
+          $ref: '#/components/responses/CallerNotAllowed'
+        '503':
+          $ref: '#/components/responses/NotConfigured'
+  /internal/commerce/ccp/refund-report:
+    post:
+      operationId: callCommerceConsoleRefundReport
+      tags: [Commerce Console]
+      security: []
+      summary: 'Platform console, refund-report family — the refund report (CCP-C4-P). Called by platform-admin.'
+      description: >
+        One call of one allow-listed operation of the family (`<port>.<method>`, positional arguments). The wire-encoded
+        body is bound to the signature by the signed `body_sha256` query parameter.
+      parameters:
+        - $ref: '#/components/parameters/CommerceBodySha256'
+        - $ref: '#/components/parameters/CommerceS2sCaller'
+        - $ref: '#/components/parameters/CommerceS2sTimestamp'
+        - $ref: '#/components/parameters/CommerceS2sSignature'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommerceConsoleCallV1'
+      responses:
+        '200':
+          $ref: '#/components/responses/CommerceConsoleAnswer'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/BodySignatureRequired'
+        '403':
+          $ref: '#/components/responses/CallerNotAllowed'
+        '503':
+          $ref: '#/components/responses/NotConfigured'
+  /internal/commerce/ccp/revenue:
+    post:
+      operationId: callCommerceConsoleRevenue
+      tags: [Commerce Console]
+      security: []
+      summary: 'Platform console, revenue family — revenue reporting (CCP-D2). Called by platform-admin.'
+      description: >
+        One call of one allow-listed operation of the family (`<port>.<method>`, positional arguments). The wire-encoded
+        body is bound to the signature by the signed `body_sha256` query parameter.
+      parameters:
+        - $ref: '#/components/parameters/CommerceBodySha256'
+        - $ref: '#/components/parameters/CommerceS2sCaller'
+        - $ref: '#/components/parameters/CommerceS2sTimestamp'
+        - $ref: '#/components/parameters/CommerceS2sSignature'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommerceConsoleCallV1'
+      responses:
+        '200':
+          $ref: '#/components/responses/CommerceConsoleAnswer'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/BodySignatureRequired'
+        '403':
+          $ref: '#/components/responses/CallerNotAllowed'
+        '503':
+          $ref: '#/components/responses/NotConfigured'
+  /internal/commerce/ccp/subscriptions:
+    post:
+      operationId: callCommerceConsoleSubscriptions
+      tags: [Commerce Console]
+      security: []
+      summary: 'Platform console, subscriptions family — the Subscriptions workbench and the tenant commercial overview (CCP-B3). Called by platform-admin.'
+      description: >
+        One call of one allow-listed operation of the family (`<port>.<method>`, positional arguments). The wire-encoded
+        body is bound to the signature by the signed `body_sha256` query parameter.
+      parameters:
+        - $ref: '#/components/parameters/CommerceBodySha256'
+        - $ref: '#/components/parameters/CommerceS2sCaller'
+        - $ref: '#/components/parameters/CommerceS2sTimestamp'
+        - $ref: '#/components/parameters/CommerceS2sSignature'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommerceConsoleCallV1'
+      responses:
+        '200':
+          $ref: '#/components/responses/CommerceConsoleAnswer'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/BodySignatureRequired'
+        '403':
+          $ref: '#/components/responses/CallerNotAllowed'
+        '503':
+          $ref: '#/components/responses/NotConfigured'
+  /internal/commerce/ccp/support-extension:
+    post:
+      operationId: callCommerceConsoleSupportExtension
+      tags: [Commerce Console]
+      security: []
+      summary: 'Platform console, support-extension family — the support exception overlay (CCP-A8). Called by platform-admin.'
+      description: >
+        One call of one allow-listed operation of the family (`<port>.<method>`, positional arguments). The wire-encoded
+        body is bound to the signature by the signed `body_sha256` query parameter.
+      parameters:
+        - $ref: '#/components/parameters/CommerceBodySha256'
+        - $ref: '#/components/parameters/CommerceS2sCaller'
+        - $ref: '#/components/parameters/CommerceS2sTimestamp'
+        - $ref: '#/components/parameters/CommerceS2sSignature'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommerceConsoleCallV1'
+      responses:
+        '200':
+          $ref: '#/components/responses/CommerceConsoleAnswer'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/BodySignatureRequired'
+        '403':
+          $ref: '#/components/responses/CallerNotAllowed'
+        '503':
+          $ref: '#/components/responses/NotConfigured'
+  /internal/commerce/ccp/usage:
+    post:
+      operationId: callCommerceConsoleUsage
+      tags: [Commerce Console]
+      security: []
+      summary: 'Platform console, usage family — usage periods and reconciliation (CCP-D1). Called by platform-admin.'
+      description: >
+        One call of one allow-listed operation of the family (`<port>.<method>`, positional arguments). The wire-encoded
+        body is bound to the signature by the signed `body_sha256` query parameter.
+      parameters:
+        - $ref: '#/components/parameters/CommerceBodySha256'
+        - $ref: '#/components/parameters/CommerceS2sCaller'
+        - $ref: '#/components/parameters/CommerceS2sTimestamp'
+        - $ref: '#/components/parameters/CommerceS2sSignature'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommerceConsoleCallV1'
+      responses:
+        '200':
+          $ref: '#/components/responses/CommerceConsoleAnswer'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/BodySignatureRequired'
+        '403':
+          $ref: '#/components/responses/CallerNotAllowed'
+        '503':
+          $ref: '#/components/responses/NotConfigured'
 components:
   parameters:
     CommerceBodySha256:
@@ -817,6 +1413,12 @@ components:
       description: base64(HMAC-SHA256(caller key, canonical aramo-commerce-s2s-v1 string)).
       schema: { type: string }
   responses:
+    CommerceConsoleAnswer:
+      description: 'The answer, wire-encoded: the result, void, or a typed refusal. Cache-Control no-store.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/CommerceConsoleAnswerV1'
     BodySignatureRequired:
       description: 'Missing, malformed, stale or invalid signature, or a body that does not match body_sha256 (AUTH_REQUIRED).'
       content:
@@ -890,6 +1492,36 @@ components:
     CommerceBillableProductKey:
       type: string
       description: A billable product key (BILLABLE_PRODUCT_KEYS).
+    CommerceConsoleCallV1:
+      type: object
+      additionalProperties: false
+      required: [op, args]
+      properties:
+        op:
+          type: string
+          pattern: '^[a-zA-Z]{1,40}\.[a-zA-Z]{1,40}$'
+          description: The operation, `<port>.<method>` from the family's allow-list (@aramo/commerce-contracts COMMERCE_CCP_FAMILIES).
+        args:
+          type: array
+          description: The positional arguments, each wire-encoded; a positional undefined is {"$undefined":true}.
+          items: {}
+    CommerceConsoleAnswerV1:
+      type: object
+      description: Exactly one of `result`, `void` or `error`.
+      properties:
+        result:
+          description: The method's answer, wire-encoded (null allowed).
+        void:
+          type: boolean
+          const: true
+        error:
+          type: object
+          additionalProperties: false
+          required: [name, message, props]
+          properties:
+            name: { type: string, description: 'The refusal class (libs/subscription CCP_WIRE_ERRORS).' }
+            message: { type: string }
+            props: { type: object, additionalProperties: true, description: "The refusal's own fields, wire-encoded." }
     CommerceWireObjectV1:
       type: object
       additionalProperties: true

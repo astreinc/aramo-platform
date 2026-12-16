@@ -18,9 +18,10 @@ import {
 } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
 import { filterScopesForConsumer } from '@aramo/identity-contracts';
-import { BillingStatusQueryError, BillingStatusReadService, type BillingPortalConfigurationStatus, type TenantBillingStatus } from '@aramo/subscription';
+import { BillingStatusQueryError, type BillingPortalConfigurationStatus, type TenantBillingStatus } from '@aramo/subscription';
 
 import { PlatformCommercialBillingStatusController } from '../app/platform/platform-commercial-billing-status.controller.js';
+import { CCP_BILLING_PRODUCTS_REPORT, CCP_BILLING_STATUS, CCP_REFUNDABLE, CCP_STORE_PRICES } from '../app/platform/commerce-ccp.module.js';
 
 import { generateTestKeyPair } from './test-keys.js';
 
@@ -163,7 +164,11 @@ describe('CCP-C3 — per-role authorization on the read-through billing-status r
       providers: [
         { provide: EFFECTIVE_AUTHORIZATION_RESOLVER, useValue: resolver },
         { provide: APP_FILTER, useClass: AramoExceptionFilter },
-        { provide: BillingStatusReadService, useValue: status },
+        { provide: CCP_BILLING_STATUS, useValue: status },
+        // COMMERCE-OWNER-1 S4c — the console ports are always bound (no longer @Optional); unused by these routes.
+        { provide: CCP_STORE_PRICES, useValue: { priceReconciliation: vi.fn(async () => []) } },
+        { provide: CCP_BILLING_PRODUCTS_REPORT, useValue: { mismatchReport: vi.fn(async () => []) } },
+        { provide: CCP_REFUNDABLE, useValue: { list: vi.fn() } },
       ],
     }).compile();
     app = moduleRef.createNestApplication({ logger: false });

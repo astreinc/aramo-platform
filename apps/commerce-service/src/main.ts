@@ -3,8 +3,9 @@ import { Logger, ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import cookieParser from 'cookie-parser';
+import { json } from 'express';
 import { resolveReleaseRevision } from '@aramo/common';
-import { assertCommerceS2sKeys } from '@aramo/commerce-contracts';
+import { COMMERCE_CCP_CATALOG_MAX_BODY, assertCommerceS2sKeys, commerceCcpPath } from '@aramo/commerce-contracts';
 import { assertOrgS2sKeys } from '@aramo/org-connections';
 
 import { AppModule } from './app/app.module.js';
@@ -30,6 +31,10 @@ async function bootstrap(): Promise<void> {
   // S4a — the billing routes take the Sign session: JwtAuthGuard reads the HttpOnly `sign` session cookie when
   // no Authorization header is sent (unsigned cookies only, as in sign-service).
   app.use(cookieParser());
+  // S4c (RQ-2) — the console's catalog family carries the Apple review screenshot (up to 8 MB, base64 in JSON): its own
+  // body cap, mounted before Nest's default parser (which skips an already-parsed body). Every other route keeps the
+  // default limit.
+  app.use(commerceCcpPath('catalog'), json({ limit: COMMERCE_CCP_CATALOG_MAX_BODY }));
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true,

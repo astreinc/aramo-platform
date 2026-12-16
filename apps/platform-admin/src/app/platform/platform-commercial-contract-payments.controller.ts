@@ -1,11 +1,12 @@
-import { Controller, Get, Param, ParseUUIDPipe, UseGuards } from '@nestjs/common';
+import { Controller, Get, Inject, Param, ParseUUIDPipe, UseGuards } from '@nestjs/common';
 import { AramoError, RequestId } from '@aramo/common';
 import { AuthContext, JwtAuthGuard, type AuthContextType } from '@aramo/auth';
 import { RequireScopes, RolesGuard } from '@aramo/authorization';
-import { ContractPaymentReadService, type ContractPaymentsView } from '@aramo/subscription';
+import { type ContractPaymentsView } from '@aramo/subscription';
 
 import type { ContractPaymentRecordDto, ContractPaymentsResponseDto } from './dto/commercial-contract-payments.dto.js';
 import { amountAccess } from './finance-amount-access.js';
+import { CCP_CONTRACT_PAYMENTS, type CcpContractPaymentsPort } from './commerce-ccp.module.js';
 
 // CCP-C8-PR (Aramo-CCP-Program-Build-Directive-Amendment-A2-Payment-Record-v1_0-LOCKED PR-10, PR-11) —
 // READ-ONLY: a contract's obligations with their derived payment status (calendar dates in the contract
@@ -20,7 +21,7 @@ import { amountAccess } from './finance-amount-access.js';
 @Controller('platform/commercial/contracts')
 @UseGuards(JwtAuthGuard, RolesGuard)
 export class PlatformCommercialContractPaymentsController {
-  constructor(private readonly payments: ContractPaymentReadService) {}
+  constructor(@Inject(CCP_CONTRACT_PAYMENTS) private readonly payments: CcpContractPaymentsPort) {}
 
   @Get(':id/payments')
   @RequireScopes('platform:billing:read')

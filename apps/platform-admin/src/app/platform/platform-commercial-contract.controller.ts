@@ -1,8 +1,13 @@
-import { Controller, Get, Param, ParseUUIDPipe, Query, UseGuards } from '@nestjs/common';
+import { Controller, Get, Inject, Param, ParseUUIDPipe, Query, UseGuards } from '@nestjs/common';
 import { AramoError, RequestId } from '@aramo/common';
 import { AuthContext, JwtAuthGuard, type AuthContextType } from '@aramo/auth';
 import { RequireScopes, RolesGuard } from '@aramo/authorization';
-import { ContractRepository, withholdContractTerms, type ContractDetailView, type ContractPerson, type ContractSummaryView } from '@aramo/subscription';
+import {
+  withholdContractTerms,
+  type ContractDetailView,
+  type ContractPerson,
+  type ContractSummaryView,
+} from '@aramo/subscription';
 
 import type {
   CommercialContractAmendmentDto,
@@ -13,6 +18,7 @@ import type {
 } from './dto/commercial-contract.dto.js';
 import { ListCommercialContractsQueryDto } from './dto/commercial-contract.dto.js';
 import { amountAccess } from './finance-amount-access.js';
+import { CCP_CONTRACTS, type CcpContractsPort } from './commerce-ccp.module.js';
 
 // CCP-B4 (Aramo-CCP-Program-Build-Directive-v1_0-LOCKED §5.3 row B4; MP-A2 N-3; Charter L6) —
 // the READ-ONLY enterprise contract surface. Contracts are recorded, amended and ended ONLY
@@ -32,7 +38,7 @@ import { amountAccess } from './finance-amount-access.js';
 @Controller('platform/commercial/contracts')
 @UseGuards(JwtAuthGuard, RolesGuard)
 export class PlatformCommercialContractController {
-  constructor(private readonly contracts: ContractRepository) {}
+  constructor(@Inject(CCP_CONTRACTS) private readonly contracts: CcpContractsPort) {}
 
   @Get()
   @RequireScopes('platform:subscription:read')

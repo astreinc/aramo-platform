@@ -1,14 +1,22 @@
 import { Global, Logger, Module } from '@nestjs/common';
 import { AramoError, ERROR_CODES } from '@aramo/common';
-import { COMMERCIAL_ORG_DIRECTORY, CommercialOrgDirectoryMethodUnavailableError, type CommercialOrgDirectory } from '@aramo/subscription';
+import {
+  COMMERCIAL_ORG_DIRECTORY,
+  CommercialOrgDirectoryMethodUnavailableError,
+  PLATFORM_OWNER_ROLE_KEY,
+  type CommercialOrgDirectory,
+  type CommercialPlatformRoles,
+} from '@aramo/subscription';
 import {
   ORG_IDENTITY_COMMANDS,
   ORG_IDENTITY_DIRECTORY,
   OrgIdentityCommandsHttpClient,
   OrgIdentityDirectoryHttpClient,
+  OrgPlatformConsoleHttpClient,
   type OrgCommandRefusal,
   type OrgIdentityCommands,
   type OrgIdentityDirectory,
+  type OrgPlatformConsole,
 } from '@aramo/org-connections';
 
 // COMMERCE-OWNER-1 (LOCKED bddec0fe) F-5 / S4a — commerce-service reads users, tenants, memberships, the
@@ -32,12 +40,29 @@ export function commerceOrgCommandRefused(refusal: OrgCommandRefusal, requestId:
   return new AramoError(refusal.code as CommerceErrorCode, refusal.message, refusal.status, { requestId, details: refusal.details });
 }
 
+/** The two platform-console reads the CCP services make in commerce-service (S4c): users batch and the operator roster. */
+export const COMMERCE_PLATFORM_CONSOLE_READS = Symbol.for('aramo.commerce.OrgPlatformConsoleReads');
+export type CommercePlatformConsoleReads = Pick<OrgPlatformConsole, 'usersByIds' | 'operators'>;
+
 /**
- * libs/subscription's commercial organization directory as the Sign billing flows use it: the tenant kind of a
- * governed conversion completed by a provider confirmation (tenants/by-id; an outage throws and the provider
- * retries). The user names and the operator roster are the CCP console's (S4c binds them); refused here.
+ * libs/subscription's commercial organization directory in commerce-service:
+ *   tenants    the Sign billing flows and the CCP console's tenant facts (tenants/by-id per id; S4a)
+ *   users      the CCP console's user names (decoration, the audit export): org's platform users batch (S4c)
+ *   operators  the live operator roster (approval eligibility, the roster read): org's platform operator roster (S4c;
+ *              typed divergence PU-DV-3 as in platform-admin: no FOR SHARE across services)
+ *   platformRoles  the read side of the governed platform role change from the same roster (the create-time target
+ *              check, the roster's last-owner flag) — the platform-admin binding's rules (FX-DV-1) unchanged. The role
+ *              writes and the bootstrap stay org-service's commands: refused here (fail closed).
+ * An outage throws 503 ORG_SERVICE_UNAVAILABLE (fail closed).
  */
-export function commerceCommercialOrgDirectory(org: Pick<OrgIdentityDirectory, 'tenant'>): CommercialOrgDirectory {
+export function commerceCommercialOrgDirectory(org: Pick<OrgIdentityDirectory, 'tenant'>, console?: CommercePlatformConsoleReads): CommercialOrgDirectory {
+  const unavailable = (method: 'users' | 'operators') => async (): Promise<never> => {
+    throw new CommercialOrgDirectoryMethodUnavailableError('commerce-service', method);
+  };
+  const roster = async (tenant_id: string, user_ids: readonly string[] | null) => {
+    if (console === undefined) throw new CommercialOrgDirectoryMethodUnavailableError('commerce-service', 'operators');
+    return (await console.operators({ tenant_id, user_ids })).operators;
+  };
   return {
     tenants: async (ids) => {
       const out = new Map<string, { tenant_id: string; name: string; slug: string | null; kind: string; status: string }>();
@@ -47,12 +72,31 @@ export function commerceCommercialOrgDirectory(org: Pick<OrgIdentityDirectory, '
       }
       return out;
     },
-    users: async () => {
-      throw new CommercialOrgDirectoryMethodUnavailableError('commerce-service', 'users');
+    users:
+      console === undefined
+        ? unavailable('users')
+        : async (ids) => new Map((await console.usersByIds(ids)).map((u) => [u.user_id, { user_id: u.user_id, email: u.email, display_name: u.display_name }])),
+    operators: console === undefined ? unavailable('operators') : async (q) => roster(q.platform_tenant_id, q.user_ids),
+    ...(console === undefined ? {} : { platformRoles: commercePlatformRoles(roster) }),
+  };
+}
+
+function commercePlatformRoles(
+  roster: (tenant_id: string, user_ids: readonly string[] | null) => Promise<Array<{ user_id: string; role_keys: string[] }>>,
+): CommercialPlatformRoles {
+  const refused = (method: keyof CommercialPlatformRoles) => async (): Promise<never> => {
+    throw new CommercialOrgDirectoryMethodUnavailableError('commerce-service', method);
+  };
+  return {
+    subject: async (q) => {
+      const r = (await roster(q.platform_tenant_id, [q.user_id])).find((o) => o.user_id === q.user_id);
+      return { is_platform_member: r !== undefined, membership_id: null, role_keys: r === undefined ? [] : [...r.role_keys] };
     },
-    operators: async () => {
-      throw new CommercialOrgDirectoryMethodUnavailableError('commerce-service', 'operators');
-    },
+    owners: async (platform_tenant_id) => (await roster(platform_tenant_id, null)).filter((o) => o.role_keys.includes(PLATFORM_OWNER_ROLE_KEY)).map((o) => o.user_id).sort(),
+    grant: refused('grant'),
+    revoke: refused('revoke'),
+    bootstrapTargets: refused('bootstrapTargets'),
+    membershipId: refused('membershipId'),
   };
 }
 
@@ -79,11 +123,21 @@ export function commerceCommercialOrgDirectory(org: Pick<OrgIdentityDirectory, '
         }),
     },
     {
+      provide: COMMERCE_PLATFORM_CONSOLE_READS,
+      useFactory: (): CommercePlatformConsoleReads =>
+        new OrgPlatformConsoleHttpClient({
+          caller: 'commerce',
+          unavailable: commerceOrgDirectoryUnavailable,
+          refused: commerceOrgCommandRefused,
+          onFailure: (what, reason) => new Logger('OrgPlatformConsole').warn(`organization ${what} failed (fail closed): ${reason}`),
+        }),
+    },
+    {
       provide: COMMERCIAL_ORG_DIRECTORY,
-      useFactory: (org: OrgIdentityDirectory): CommercialOrgDirectory => commerceCommercialOrgDirectory(org),
-      inject: [ORG_IDENTITY_DIRECTORY],
+      useFactory: (org: OrgIdentityDirectory, console: CommercePlatformConsoleReads): CommercialOrgDirectory => commerceCommercialOrgDirectory(org, console),
+      inject: [ORG_IDENTITY_DIRECTORY, COMMERCE_PLATFORM_CONSOLE_READS],
     },
   ],
-  exports: [ORG_IDENTITY_DIRECTORY, ORG_IDENTITY_COMMANDS, COMMERCIAL_ORG_DIRECTORY],
+  exports: [ORG_IDENTITY_DIRECTORY, ORG_IDENTITY_COMMANDS, COMMERCE_PLATFORM_CONSOLE_READS, COMMERCIAL_ORG_DIRECTORY],
 })
 export class CommerceOrgDirectoryModule {}

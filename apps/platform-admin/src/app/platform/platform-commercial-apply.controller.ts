@@ -1,4 +1,4 @@
-import { Controller, HttpCode, Param, ParseUUIDPipe, Post, UseGuards } from '@nestjs/common';
+import { Controller, HttpCode, Inject, Param, ParseUUIDPipe, Post, UseGuards } from '@nestjs/common';
 import { AramoError, RequestId } from '@aramo/common';
 import { AuthContext, JwtAuthGuard, PLATFORM_TENANT_SENTINEL_ID, type AuthContextType } from '@aramo/auth';
 import { RequireScopes, RolesGuard } from '@aramo/authorization';
@@ -16,6 +16,7 @@ import type { CommercialCatalogApplicationDto, CommercialChangeApplicationDto } 
 import type { CommercialChangeRequestDto } from './dto/commercial-change-request.dto.js';
 import { requestDto, toAramoError } from './platform-commercial-change-request.controller.js';
 import { amountAccess, financeReader } from './finance-amount-access.js';
+import { CCP_APPLY, type CcpApplyPort } from './commerce-ccp.module.js';
 
 // CCP-A6 (Aramo-CCP-Program-Build-Directive-v1_0-LOCKED §5.1 row A6; Conversion Rule C-21…C-24)
 // — POST /platform/commercial/change-requests/{id}/apply: applies an APPROVED (or APPLY_FAILED,
@@ -39,7 +40,7 @@ import { amountAccess, financeReader } from './finance-amount-access.js';
 @Controller('platform/commercial/change-requests')
 @UseGuards(JwtAuthGuard, RolesGuard)
 export class PlatformCommercialApplyController {
-  constructor(private readonly apply: CommercialApplyService) {}
+  constructor(@Inject(CCP_APPLY) private readonly apply: CcpApplyPort) {}
 
   @Post(':id/apply')
   @HttpCode(200)

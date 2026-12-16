@@ -541,6 +541,12 @@
       "COMMERCE_CAPACITY",
       "COMMERCE_CAPACITY_RELEASE_PATH",
       "COMMERCE_CAPACITY_RESERVE_PATH",
+      "COMMERCE_CCP_CATALOG_MAX_BODY",
+      "COMMERCE_CCP_FAMILIES",
+      "COMMERCE_CCP_FAMILY_KEYS",
+      "COMMERCE_CCP_PATHS",
+      "COMMERCE_CCP_PATH_PREFIX",
+      "COMMERCE_CCP_TIMEOUT_MS",
       "COMMERCE_FREE_PERSONAL",
       "COMMERCE_FREE_PERSONAL_PATH",
       "COMMERCE_GRANTS_PATH",
@@ -616,15 +622,22 @@
       "assertProductKey",
       "buildCommerceGet",
       "buildCommercePost",
+      "commerceCcpFamilyClient",
+      "commerceCcpOps",
+      "commerceCcpPath",
       "commerceGrantRequestProblem",
       "commerceS2sBodyDigest",
       "commerceS2sKey",
       "commerceS2sRefusalStatus",
       "commerceS2sRouteCallers",
       "commerceUnavailable",
+      "decodeCommerceCcpCall",
+      "decodeCommerceCcpError",
       "decodeCommerceWire",
       "effectiveLegalDocument",
       "effectivePersonalLegalDocument",
+      "encodeCommerceCcpCall",
+      "encodeCommerceCcpError",
       "encodeCommerceWire",
       "featureLabel",
       "isCapability",
@@ -4162,6 +4175,7 @@
       "CCP_ALERT_RESOLVED_EVENT",
       "CCP_ALERT_SCAN_EVENT",
       "CCP_ALERT_THRESHOLD_MAX_MINUTES",
+      "CCP_WIRE_ERRORS",
       "CHECKOUT_SUBMIT_MESSAGE_MAX",
       "COMMERCIAL_A3_TRANSITIONS",
       "COMMERCIAL_A6_APPLY_TRANSITIONS",
@@ -7867,6 +7881,12 @@
       },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/commerce-service/src/tests/ccp-console-contracts.spec.ts",
+        "project": "commerce-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/commerce-service/src/tests/commerce-s2s-request.guard.spec.ts",
         "project": "commerce-service",
         "status": "excluded"
@@ -7989,6 +8009,12 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/platform-admin/src/tests/ccp-d1-usage-authorization.spec.ts",
+        "project": "platform-admin",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/platform-admin/src/tests/commerce-ccp-ports.spec.ts",
         "project": "platform-admin",
         "status": "excluded"
       },
@@ -9668,6 +9694,12 @@
         "status": "excluded"
       },
       { "project": "cold-ingest-extraction", "status": "production" },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/commerce-contracts/src/tests/ccp-contract.spec.ts",
+        "project": "commerce-contracts",
+        "status": "excluded"
+      },
       { "project": "commerce-contracts", "status": "production" },
       {
         "excludedBy": "src/tests/**/*",
@@ -19373,6 +19405,12 @@
       },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/commerce-service/src/tests/ccp-console-contracts.spec.ts",
+        "project": "commerce-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/commerce-service/src/tests/ccp-d3-alert-scanner-worker.spec.ts",
         "project": "commerce-service",
         "status": "excluded"
@@ -19525,12 +19563,6 @@
       },
       {
         "excludedBy": "src/tests/**/*",
-        "from": "apps/platform-admin/src/tests/ccp-b4-commercial-contract-authorization.spec.ts",
-        "project": "platform-admin",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
         "from": "apps/platform-admin/src/tests/ccp-b5-governance-authorization.spec.ts",
         "project": "platform-admin",
         "status": "excluded"
@@ -19562,12 +19594,6 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/platform-admin/src/tests/ccp-c4-billing-adjustment-routes.integration.spec.ts",
-        "project": "platform-admin",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/platform-admin/src/tests/ccp-c6-finance-authorization.spec.ts",
         "project": "platform-admin",
         "status": "excluded"
       },
@@ -19628,12 +19654,6 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/platform-admin/src/tests/d7b-platform-roles-binding.spec.ts",
-        "project": "platform-admin",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/platform-admin/src/tests/india-billing-regions-authorization.spec.ts",
         "project": "platform-admin",
         "status": "excluded"
       },

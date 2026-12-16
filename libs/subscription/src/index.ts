@@ -1214,3 +1214,5 @@ export { BillingTermRolloverService, rolloverVersion, termRolloverDue, type Term
 // D-7(b) (LOCKED) PO ruling H2 — TEST SUPPORT ONLY: COMMERCIAL_ROLE_CHANGE_COMMAND answered in-process for the
 // gated DB specs (one database for both sides; production binds the signed org-service client). Interim; S7 replaces it.
 export { changeRequestsWithInProcessRoleChange, inProcessRoleChangeCommandOf } from './lib/commercial/in-process-role-change.testing.js';
+// COMMERCE-OWNER-1 (LOCKED) S4c / RQ-2 — the typed refusals the platform console contracts carry.
+export { CCP_WIRE_ERRORS } from './lib/commercial/ccp-wire-errors.js';
