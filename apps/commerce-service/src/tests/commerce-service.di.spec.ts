@@ -36,6 +36,7 @@ import { SignRenewalNoticeWorker } from '../app/sign-billing/sign-renewal-notice
 import { SignUsageReportWorker } from '../app/sign-billing/sign-usage-report.worker.js';
 import { TenantMembershipAdapter } from '../app/sign-billing/tenant-membership.adapter.js';
 import { SubscriptionReadsInternalController } from '../app/subscription-reads/subscription-reads-internal.controller.js';
+import { UsageInternalController } from '../app/usage/usage-internal.controller.js';
 
 // COMMERCE-OWNER-1 (LOCKED bddec0fe) S1 — the commerce-service composition root resolves: the plan-access
 // repository behind TENANT_CAPABILITIES_READER, the subscription runtime (SubscriptionModule.forRoot) and the
@@ -78,8 +79,9 @@ describe('commerce-service AppModule', () => {
     expect(moduleRef.get(CommerceS2sRequestGuard)).toBeInstanceOf(CommerceS2sRequestGuard);
   });
 
-  it('S4c registers exactly the plan-access, subscription-read, Sign billing and platform console controllers', () => {
-    expect(controllerCount(moduleRef as unknown as Graph)).toBe(4);
+  it('S4c + S5 registers exactly the plan-access, subscription-read, Sign billing, platform console and usage controllers', () => {
+    expect(controllerCount(moduleRef as unknown as Graph)).toBe(5);
+    expect(moduleRef.get(UsageInternalController, { strict: false })).toBeInstanceOf(UsageInternalController);
     expect(moduleRef.get(CcpInternalController, { strict: false })).toBeInstanceOf(CcpInternalController);
     expect(moduleRef.get(CcpDispatcher, { strict: false })).toBeInstanceOf(CcpDispatcher);
     expect(moduleRef.get(PlanAccessInternalController, { strict: false })).toBeInstanceOf(PlanAccessInternalController);

@@ -41,6 +41,10 @@ tags:
       service call travels as { op, args } and is answered { result } / { void: true }, or { error } for a typed refusal
       the console maps (rebuilt as its own class). The caller waits up to 30 s (commands may call a billing provider),
       never retries and fails closed. Dates, bigints and bytes travel tagged ($date, $bigint, $bytes).
+  - name: Commerce Usage
+    description: |
+      COMMERCE-OWNER-1 S5 (R-8, F-2, F-3) — the usage ingest from the product usage outboxes (ats_usage / sign
+      "UsageOutbox", delivered by each service's relay; idempotent) and the tenant-reset usage summary.
   - name: billing
     description: Aramo Sign self-service billing (plans, account, Stripe checkout and portal, provider webhook).
 paths:
@@ -1387,6 +1391,84 @@ paths:
           $ref: '#/components/responses/ValidationError'
         '401':
           $ref: '#/components/responses/BodySignatureRequired'
+        '403':
+          $ref: '#/components/responses/CallerNotAllowed'
+        '503':
+          $ref: '#/components/responses/NotConfigured'
+  /internal/commerce/usage-events:
+    post:
+      operationId: ingestCommerceUsageEvents
+      tags: [Commerce Usage]
+      security: []
+      summary: Deliver a batch of usage events from a product usage outbox (R-8) — called by ats-service and sign-service relays.
+      description: >
+        Body {events: UsageIngestEventV1[]} (1..200; wire-encoded, occurred_at {"$date"}). Each event: event_id (uuid, the
+        outbox row id), kind (metering from ats; ledger from sign — any other pairing is refused
+        kind_not_allowed_for_caller), tenant_id, event_type (the metering event type or the metered unit), quantity
+        (1..1000000), occurred_at, idempotency_key and source_ref (ledger only, else null). The source of every event is
+        the verified caller. metering → one metering."UsageEvent", idempotent on (source, event_id); ledger → the Sign
+        metered-usage ledger, idempotent on (tenant_id, idempotency_key), priced at occurred_at. Answers
+        {results: [{event_id, outcome: recorded | duplicate | refused, reason}]}, one per event; a refusal is permanent.
+        The wire-encoded body is bound to the signature by the signed `body_sha256` query parameter. The caller waits up
+        to 10 s and keeps every row of a batch it got no answer for (retried with backoff, never dropped).
+      parameters:
+        - $ref: '#/components/parameters/CommerceBodySha256'
+        - $ref: '#/components/parameters/CommerceS2sCaller'
+        - $ref: '#/components/parameters/CommerceS2sTimestamp'
+        - $ref: '#/components/parameters/CommerceS2sSignature'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommerceWireObjectV1'
+      responses:
+        '200':
+          description: 'The per-event results, wire-encoded. Cache-Control no-store.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommerceWireObjectV1'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/BodySignatureRequired'
+        '403':
+          $ref: '#/components/responses/CallerNotAllowed'
+        '503':
+          $ref: '#/components/responses/NotConfigured'
+  /internal/commerce/usage/summary:
+    get:
+      operationId: getCommerceUsageSummary
+      tags: [Commerce Usage]
+      security: []
+      summary: The tenant's retained usage as of a time (F-2) — called by the ats-service tenant-reset CLI.
+      description: >
+        {tenant_id, as_of, retained_count}: metering."UsageEvent" rows of the tenant recorded by commerce at or before
+        as_of (the reset's PRESERVE count; usage delivered during the reset never moves it). Wire-encoded.
+      parameters:
+        - name: tenant_id
+          in: query
+          required: true
+          schema: { type: string, format: uuid }
+        - name: as_of
+          in: query
+          required: true
+          schema: { type: string, format: date-time }
+        - $ref: '#/components/parameters/CommerceS2sCaller'
+        - $ref: '#/components/parameters/CommerceS2sTimestamp'
+        - $ref: '#/components/parameters/CommerceS2sSignature'
+      responses:
+        '200':
+          description: 'The summary, wire-encoded. Cache-Control no-store.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommerceWireObjectV1'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/SignatureRequired'
         '403':
           $ref: '#/components/responses/CallerNotAllowed'
         '503':

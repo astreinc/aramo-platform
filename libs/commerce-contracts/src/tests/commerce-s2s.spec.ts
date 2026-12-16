@@ -128,7 +128,7 @@ describe('aramo-commerce-s2s-v1', () => {
     }
   });
 
-  it('S2 + S3 + S4c routes: exactly these paths, each with exactly its callers; an unlisted path refuses every caller', () => {
+  it('S2 + S3 + S4c + S5 routes: exactly these paths, each with exactly its callers; an unlisted path refuses every caller', () => {
     const expected: Record<string, string[]> = {
       '/internal/commerce/tenants/capabilities': ['ats', 'documents', 'org', 'platform', 'sign'],
       '/internal/commerce/capabilities/tenants': ['ats'],
@@ -171,6 +171,9 @@ describe('aramo-commerce-s2s-v1', () => {
       '/internal/commerce/ccp/subscriptions': ['platform'],
       '/internal/commerce/ccp/support-extension': ['platform'],
       '/internal/commerce/ccp/usage': ['platform'],
+      // S5 / R-8 + F-2 — the usage ingest (both product relays) and the tenant-reset usage summary (ats only).
+      '/internal/commerce/usage-events': ['ats', 'sign'],
+      '/internal/commerce/usage/summary': ['ats'],
     };
     expect(Object.keys(COMMERCE_S2S_ROUTE_CALLERS).sort()).toEqual(Object.keys(expected).sort());
     for (const [p, callers] of Object.entries(expected)) expect([...commerceS2sRouteCallers(p)].sort(), p).toEqual(callers);

@@ -198,6 +198,8 @@ export default defineConfig({
       // $transaction arrays). Leaf: deps = @aramo/common + 'uuid'; no
       // back-edge into any domain.
       '@aramo/metering': resolve(root, 'libs/metering/src/index.ts'),
+      // COMMERCE-OWNER-1 S5 (R-8) — the product usage outboxes and their relay.
+      '@aramo/usage-outbox': resolve(root, 'libs/usage-outbox/src/index.ts'),
       // Multi-Provider directive §B — plan/subscription/allowance authority.
       '@aramo/subscription': resolve(root, 'libs/subscription/src/index.ts'),
       // Multi-Provider directive §D/§E — provider selection + frozen request routes.

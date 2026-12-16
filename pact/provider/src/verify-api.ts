@@ -407,6 +407,12 @@ const METERING_INIT_MIGRATION = resolve(
   ROOT,
   'libs/metering/prisma/migrations/20260601150000_init_metering_model/migration.sql',
 );
+// COMMERCE-OWNER-1 S5 (R-8) — those write methods now INSERT into the ATS usage
+// outbox (ats_usage."UsageOutbox") instead of metering."UsageEvent".
+const ATS_USAGE_OUTBOX_MIGRATION = resolve(
+  ROOT,
+  'libs/usage-outbox/prisma/migrations/20261216200000_ats_usage_outbox/migration.sql',
+);
 // M4 PR-1 + PR-3 — evidence + submittal migrations applied so the
 // submittal-create pact verification can seed an examination (via
 // seedSubmittalFixture below), trigger the SubmittalController which
@@ -3832,6 +3838,8 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
         // PR-A1c §4 — metering schema (in-tx UsageEvent INSERT in every
         // selection + submittal state-transition write method).
         METERING_INIT_MIGRATION,
+        // COMMERCE-OWNER-1 S5 — the ATS usage outbox those methods now write.
+        ATS_USAGE_OUTBOX_MIGRATION,
         // Settings S1 — additive substrate for the GET /v1/tenant/settings
         // endpoint AppModule wires post-S1. No current consumer pact targets
         // /v1/tenant/settings; the migration applies harmlessly and keeps

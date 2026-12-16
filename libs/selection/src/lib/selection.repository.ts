@@ -3,7 +3,7 @@ import { v7 as uuidv7 } from 'uuid';
 import { AramoError, type AramoLogger } from '@aramo/common';
 import { ExaminationRepository } from '@aramo/examination';
 import { RequisitionRepository } from '@aramo/requisition';
-import { recordUsage } from '@aramo/metering';
+import { recordAtsUsage } from '@aramo/usage-outbox';
 import { TalentRecordRepository } from '@aramo/talent-record';
 
 import { canTransition, type SelectionStateValue } from './selection-state.js';
@@ -677,9 +677,10 @@ export class SelectionRepository {
       }),
       // PR-A1c — in-tx metered usage event. Same $transaction array =
       // same PG transaction = atomicity with the domain write (Ruling 6).
-      recordUsage(this.prisma, {
+      recordAtsUsage(this.prisma, {
         tenant_id: input.tenant_id,
         event_type: 'selection.state_transition',
+        event_id: input.event_id,
       }),
     ]);
 
@@ -796,9 +797,10 @@ export class SelectionRepository {
         },
       }),
       // PR-A1c — in-tx metered usage event (Ruling 6 same-transaction).
-      recordUsage(this.prisma, {
+      recordAtsUsage(this.prisma, {
         tenant_id: input.tenant_id,
         event_type: 'selection.state_transition',
+        event_id: input.event_id,
       }),
     ]);
 
@@ -1076,9 +1078,10 @@ export class SelectionRepository {
           },
         }),
         // PR-A1c — in-tx metered usage event (Ruling 6 same-transaction).
-        recordUsage(this.prisma, {
+        recordAtsUsage(this.prisma, {
           tenant_id: input.tenant_id,
           event_type: 'selection.state_transition',
+          event_id: input.transition_event_id,
         }),
       ]);
 
@@ -1257,9 +1260,10 @@ export class SelectionRepository {
           },
         }),
         // PR-A1c — in-tx metered usage event (Ruling 6 same-transaction).
-        recordUsage(this.prisma, {
+        recordAtsUsage(this.prisma, {
           tenant_id: input.tenant_id,
           event_type: 'selection.state_transition',
+          event_id: input.transition_event_id,
         }),
       ]);
 
@@ -1408,9 +1412,10 @@ export class SelectionRepository {
           },
         }),
         // PR-A1c — in-tx metered usage event (Ruling 6 same-transaction).
-        recordUsage(this.prisma, {
+        recordAtsUsage(this.prisma, {
           tenant_id: input.tenant_id,
           event_type: 'selection.state_transition',
+          event_id: input.transition_event_id,
         }),
       ]);
 

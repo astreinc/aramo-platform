@@ -59,10 +59,19 @@ model UsageEvent {
   // at INSERT time). Stored as timestamptz for cross-tenant ordering.
   occurred_at DateTime @default(now()) @db.Timestamptz(6)
 
+  // COMMERCE-OWNER-1 S5 (R-8; migration 20261216200200_commerce_owner_1_usage_ingest) — provenance of an
+  // ingested outbox event (the verified commerce caller + the outbox event_id; unique together, NULL for
+  // commerce's own rows) and when commerce recorded the row (the F-2 tenant-reset summary counts on it).
+  source          String?
+  source_event_id String?  @db.Uuid
+  recorded_at     DateTime @default(now()) @db.Timestamptz(6)
+
   // Index supports the future read-layer's per-tenant time-range
   // queries (Ruling 4 — read-layer is out of scope; the index is
   // cheap to add now). No btree on event_type at PR-A1c (cardinality
   // unknown until the stream has data).
   @@index([tenant_id, occurred_at])
+  @@unique([source, source_event_id], map: "UsageEvent_source_event_key")
+  @@index([tenant_id, recorded_at], map: "UsageEvent_tenant_recorded_idx")
   @@schema("metering")
 }

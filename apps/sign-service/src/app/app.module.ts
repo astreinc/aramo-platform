@@ -1,6 +1,7 @@
 import { Logger, MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { CommonModule, RequestIdMiddleware } from '@aramo/common';
-import { CommerceCallerModule, CommercePlanAccessModule, CommerceSubscriptionsModule } from '@aramo/commerce-contracts';
+import { COMMERCE_USAGE, CommerceCallerModule, CommercePlanAccessModule, CommerceSubscriptionsModule, type CommerceUsage } from '@aramo/commerce-contracts';
+import { UsageOutboxRelay, UsageOutboxRelayWorker, type UsageOutboxSql } from '@aramo/usage-outbox';
 import { ORG_MICROSOFT_READER_V1, OrgEffectiveAuthorizationHttpClient } from '@aramo/org-connections';
 import {
   DOCUMENT_SEAL_SIGNING_PROVIDER,
@@ -46,6 +47,7 @@ import {
   IdentityVerificationService,
   KBA_PORT,
   SIGN_USAGE_RECORDER_PORT,
+  PrismaService as SignPrismaService,
   identityVerificationProviderFromEnv,
   kbaProviderFromEnv,
 } from '@aramo/sign';
@@ -114,6 +116,7 @@ import { AgreementsService } from './sender/agreements.service.js';
 import { WORD_CONVERSION_PORT } from './word-conversion/word-conversion.port.js';
 import { wordConverterFromEnv } from './word-conversion/libreoffice-word-converter.adapter.js';
 import { SignMeteringUsageRecorder } from './billing/sign-metering-usage-recorder.js';
+import { SIGN_USAGE_OUTBOX_TABLE } from './billing/sign-usage-outbox.js';
 import { AramoSignStorageGate } from './billing/aramo-sign-storage.gate.js';
 import { IntegrationAdminController } from './integrations/integration-admin.controller.js';
 import { RecipientInboxController } from './inbox/recipient-inbox.controller.js';
@@ -244,6 +247,9 @@ import { SIGN_PAYMENTS_PLAN_SOURCE, SignPaymentsGate, SubscriptionPlanSource } f
 import { SignPaymentsPublicController } from './payments/sign-payments-public.controller.js';
 import { SignPaymentsSenderController } from './payments/sign-payments-sender.controller.js';
 import { StripeConnectPaymentProvider } from './payments/stripe-connect-payment.provider.js';
+
+/** COMMERCE-OWNER-1 S5 — the Sign usage relay worker (sign."UsageOutbox" → commerce). */
+export const SIGN_USAGE_OUTBOX_RELAY = Symbol.for('aramo.sign.UsageOutboxRelay');
 
 // DOC-3/DOC-4 — apps/sign-service composition root. Composes the ATS-neutral
 // E-Sign domain (EsignModule.forRoot) and binds the full DOC-4 executed-document
@@ -392,6 +398,15 @@ import { StripeConnectPaymentProvider } from './payments/stripe-connect-payment.
         { provide: IDENTITY_VERIFICATION_PORT, useFactory: () => identityVerificationProviderFromEnv(process.env) },
         { provide: KBA_PORT, useFactory: () => kbaProviderFromEnv(process.env) },
         { provide: SIGN_USAGE_RECORDER_PORT, useClass: SignMeteringUsageRecorder },
+        // COMMERCE-OWNER-1 (LOCKED) S5 / R-8 + F-3 — the usage relay: sign."UsageOutbox" (written by the recorder above)
+        // → commerce usage ingest (kind ledger) as the `sign` caller. ON unless USAGE_OUTBOX_RELAY_ENABLED=0.
+        {
+          provide: SIGN_USAGE_OUTBOX_RELAY,
+          useFactory: (db: SignPrismaService, usage: CommerceUsage) =>
+            // The lib PrismaService is a PrismaClient at runtime; its dist typing does not surface the raw-SQL methods.
+            new UsageOutboxRelayWorker(new UsageOutboxRelay(db as unknown as UsageOutboxSql, SIGN_USAGE_OUTBOX_TABLE, usage, new Logger('UsageOutboxRelay:sign')), 'sign'),
+          inject: [SignPrismaService, COMMERCE_USAGE],
+        },
         IdentityVerificationService,
         // Feature-Parity §1.16 / §1.19 (Amendment A1) — QES (QTSP) and India e-stamp ports.
         // Env unset (the default) ⇒ disabled adapters; no vendor is contracted.

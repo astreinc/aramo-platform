@@ -1,5 +1,5 @@
 {
-  "aliasTotals": { "apps": 0, "libs": 0, "total": 105 },
+  "aliasTotals": { "apps": 0, "libs": 0, "total": 106 },
   "aliases": {
     "@aramo/activity": "./libs/activity/src/index.ts",
     "@aramo/ai-draft": "./libs/ai-draft/src/index.ts",
@@ -105,6 +105,7 @@
     "@aramo/template-html": "./libs/template-html/src/index.ts",
     "@aramo/tenant-address": "./libs/tenant-address/src/index.ts",
     "@aramo/tenant-reset": "./libs/tenant-reset/src/index.ts",
+    "@aramo/usage-outbox": "./libs/usage-outbox/src/index.ts",
     "@aramo/visibility": "./libs/visibility/src/index.ts"
   },
   "exports": {
@@ -578,6 +579,11 @@
       "COMMERCE_TEMPLATE_PLAN_PATH",
       "COMMERCE_TENANT_CAPABILITIES_PATH",
       "COMMERCE_TRANSPORT",
+      "COMMERCE_USAGE",
+      "COMMERCE_USAGE_EVENTS_PATH",
+      "COMMERCE_USAGE_MAX_EVENTS",
+      "COMMERCE_USAGE_SUMMARY_PATH",
+      "COMMERCE_USAGE_TIMEOUT_MS",
       "COMMERCE_UUID_RE",
       "CommerceAccountsClient",
       "CommerceAllowancesClient",
@@ -593,6 +599,7 @@
       "CommerceSubscriptionsModule",
       "CommerceTemplatePlansClient",
       "CommerceTransport",
+      "CommerceUsageClient",
       "DEFAULT_COMMERCE_SERVICE_URL",
       "DEFAULT_TENANT_CAPABILITIES",
       "EntitlementGuard",
@@ -614,6 +621,7 @@
       "SIGN_ROADMAP",
       "TAX_NOT_ENABLED_REASON",
       "TENANT_CAPABILITIES_READER",
+      "USAGE_EVENT_KINDS",
       "WEB_BILLING_PROVIDERS",
       "advertisingHeld",
       "approvedLegalDocument",
@@ -647,6 +655,8 @@
       "isCommerceTenantCapabilitiesV1",
       "isFeatureAvailable",
       "isProductKey",
+      "isUsageIngestResultV1",
+      "isUsageSummaryV1",
       "legalEffectiveFrom",
       "legalRef",
       "legalVersionStatus",
@@ -657,6 +667,7 @@
       "signComingSoon",
       "signCommerceServiceRequest",
       "systemLegalClock",
+      "usageIngestEventProblem",
       "verifyCommerceServiceRequest"
     ],
     "@aramo/common": [
@@ -4008,7 +4019,7 @@
       "usableTriggerIndexes",
       "wrapTextToWidth"
     ],
-    "@aramo/sign-service": ["AppModule", "SIGN_CURRENT_AUTHORIZATION"],
+    "@aramo/sign-service": ["AppModule", "SIGN_CURRENT_AUTHORIZATION", "SIGN_USAGE_OUTBOX_RELAY"],
     "@aramo/signature-routing": [
       "DEFAULT_SIGNATURE_PROVIDER",
       "SIGNATURE_PROVIDERS",
@@ -4468,6 +4479,7 @@
       "USAGE_REPORT_MAX_ATTEMPTS",
       "USAGE_ROLLUP_LOCK_KEY",
       "UnboundBillingGatewayError",
+      "UsageIngestService",
       "UsagePeriodReconciliationService",
       "UsageProviderReportService",
       "UsageReconciliationError",
@@ -4979,6 +4991,23 @@
       "TenantResetService",
       "checksumArchive",
       "serializeArchive"
+    ],
+    "@aramo/usage-outbox": [
+      "ATS_USAGE_OUTBOX_TABLE",
+      "USAGE_OUTBOX_BACKOFF_BASE_SECONDS",
+      "USAGE_OUTBOX_BACKOFF_MAX_SECONDS",
+      "USAGE_OUTBOX_BATCH",
+      "USAGE_OUTBOX_LEASE_SECONDS",
+      "USAGE_OUTBOX_RELAY_DEFAULT_INTERVAL_MS",
+      "USAGE_OUTBOX_RELAY_MIN_INTERVAL_MS",
+      "USAGE_OUTBOX_STUCK_ATTEMPTS",
+      "USAGE_OUTBOX_TABLE_RE",
+      "UsageOutboxRelay",
+      "UsageOutboxRelayWorker",
+      "recordAtsUsage",
+      "usageOutboxBackoffSeconds",
+      "usageOutboxRelayEnabled",
+      "usageOutboxRelayIntervalMs"
     ],
     "@aramo/visibility": [
       "MAX_MANAGEMENT_DEPTH",
@@ -7924,6 +7953,12 @@
         "project": "commerce-service",
         "status": "excluded"
       },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/commerce-service/src/tests/usage-contract.spec.ts",
+        "project": "commerce-service",
+        "status": "excluded"
+      },
       { "project": "commerce-service", "status": "production" },
       {
         "excludedBy": "src/tests/**/*",
@@ -8334,6 +8369,12 @@
         "project": "subscription",
         "status": "excluded"
       },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/subscription/src/tests/usage-ingest.service.spec.ts",
+        "project": "subscription",
+        "status": "excluded"
+      },
       { "project": "subscription", "status": "production" },
       {
         "from": "libs/subscription/prisma/seed-development-subscription.ts",
@@ -8341,7 +8382,14 @@
         "status": "unscoped"
       },
       { "project": "talent-record", "status": "production" },
-      { "project": "task", "status": "production" }
+      { "project": "task", "status": "production" },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/usage-outbox/src/tests/usage-outbox.spec.ts",
+        "project": "usage-outbox",
+        "status": "excluded"
+      },
+      { "project": "usage-outbox", "status": "production" }
     ],
     "@aramo/common": [
       { "from": "tools/send-mailer-proof.ts", "project": "(unscoped)", "status": "unscoped" },
@@ -9755,6 +9803,12 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/commerce-service/src/tests/subscription-reads-contract.spec.ts",
+        "project": "commerce-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/commerce-service/src/tests/usage-contract.spec.ts",
         "project": "commerce-service",
         "status": "excluded"
       },
@@ -16373,20 +16427,7 @@
       },
       { "project": "ats-service", "status": "production" }
     ],
-    "@aramo/metering": [
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/ats-service/src/tests/submit-talent.integration.spec.ts",
-        "project": "ats-service",
-        "status": "excluded"
-      },
-      { "project": "ats-service", "status": "production" },
-      { "project": "pipeline", "status": "production" },
-      { "project": "selection", "status": "production" },
-      { "project": "signature-routing", "status": "production" },
-      { "project": "submittal", "status": "production" },
-      { "project": "subscription", "status": "production" }
-    ],
+    "@aramo/metering": [{ "project": "subscription", "status": "production" }],
     "@aramo/microsoft-graph": [
       {
         "from": "pact/provider/src/verify-api.ts",
@@ -19490,6 +19531,12 @@
         "project": "commerce-service",
         "status": "excluded"
       },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/commerce-service/src/tests/usage-contract.spec.ts",
+        "project": "commerce-service",
+        "status": "excluded"
+      },
       { "project": "commerce-service", "status": "production" },
       {
         "excludedBy": "src/tests/**/*",
@@ -20566,6 +20613,20 @@
       },
       { "project": "ats-service", "status": "production" }
     ],
+    "@aramo/usage-outbox": [
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/ats-service/src/tests/submit-talent.integration.spec.ts",
+        "project": "ats-service",
+        "status": "excluded"
+      },
+      { "project": "ats-service", "status": "production" },
+      { "project": "pipeline", "status": "production" },
+      { "project": "selection", "status": "production" },
+      { "project": "sign-service", "status": "production" },
+      { "project": "signature-routing", "status": "production" },
+      { "project": "submittal", "status": "production" }
+    ],
     "@aramo/visibility": [{ "project": "ats-service", "status": "production" }]
   },
   "projects": [
@@ -21615,6 +21676,13 @@
       "root": "libs/tenant-reset",
       "sourceRoot": "libs/tenant-reset/src",
       "tags": ["scope:boundary"],
+      "targets": ["build", "lint", "test"]
+    },
+    {
+      "name": "usage-outbox",
+      "root": "libs/usage-outbox",
+      "sourceRoot": "libs/usage-outbox/src",
+      "tags": ["scope:shared"],
       "targets": ["build", "lint", "test"]
     },
     {

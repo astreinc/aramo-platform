@@ -985,6 +985,8 @@ export {
   type UsageRefusal,
   type UsageRefusalReason,
 } from './lib/usage/usage-recorder.port.js';
+// COMMERCE-OWNER-1 (LOCKED) S5 / R-8 — the usage ingest from the product outboxes and the F-2 tenant-reset summary.
+export { UsageIngestService, type UsageIngestSource } from './lib/usage/usage-ingest.service.js';
 export {
   METERED_USAGE_OPTIONS,
   MeteredUsageService,

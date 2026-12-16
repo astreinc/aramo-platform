@@ -74,7 +74,7 @@ interface MockPrisma {
   outboxEvent?: {
     create: ReturnType<typeof vi.fn>;
   };
-  // PR-A1c §4 — recordUsage(this.prisma, …) is invoked inline when
+  // PR-A1c §4 — recordAtsUsage(this.prisma, …) is invoked inline when
   // building the $transaction array; the helper calls prisma.$executeRaw.
   // The unit mock stubs it so construction does not throw. The real
   // PG-transactional guarantee is exercised by the dedicated integration
@@ -221,7 +221,7 @@ function buildConfirmMocks(opts: {
     outboxEvent: {
       create: vi.fn(),
     },
-    // PR-A1c §4 — recordUsage(this.prisma, …) inside the $transaction
+    // PR-A1c §4 — recordAtsUsage(this.prisma, …) inside the $transaction
     // array calls $executeRaw; stub it to a resolved Promise<1>.
     $executeRaw: vi.fn().mockResolvedValue(1),
     $transaction: $transactionMock,
@@ -555,7 +555,7 @@ function buildRevokeMocks(opts: {
     outboxEvent: {
       create: vi.fn(),
     },
-    // PR-A1c §4 — recordUsage(this.prisma, …) inside the $transaction
+    // PR-A1c §4 — recordAtsUsage(this.prisma, …) inside the $transaction
     // array calls $executeRaw; stub it to a resolved Promise<1>.
     $executeRaw: vi.fn().mockResolvedValue(1),
     $transaction: $transactionMock,

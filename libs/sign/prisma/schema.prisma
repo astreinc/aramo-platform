@@ -411,6 +411,29 @@ model OutboxEvent {
   @@schema("sign")
 }
 
+// COMMERCE-OWNER-1 (LOCKED bddec0fe) R-8 + F-3 (S5) — the Sign usage outbox (migration
+// 20261216200100_commerce_owner_1_sign_usage_outbox). Written and drained through raw SQL by
+// @aramo/usage-outbox (enqueueSignLedgerUsage + UsageOutboxRelay); the model keeps this schema in step.
+model UsageOutbox {
+  event_id        String    @id @db.Uuid
+  kind            String
+  tenant_id       String    @db.Uuid
+  event_type      String
+  quantity        Int       @default(1)
+  occurred_at     DateTime  @default(now()) @db.Timestamptz
+  idempotency_key String?
+  source_ref      String?
+  attempts        Int       @default(0)
+  next_attempt_at DateTime  @default(now()) @db.Timestamptz
+  lease_until     DateTime? @db.Timestamptz
+  last_error      String?
+  created_at      DateTime  @default(now()) @db.Timestamptz
+
+  @@index([next_attempt_at, created_at], map: "UsageOutbox_due_idx")
+  @@index([tenant_id], map: "UsageOutbox_tenant_idx")
+  @@schema("sign")
+}
+
 /// DOC-4 (R-4-3) — the executed document bytes produced at envelope completion,
 /// held TRANSIENTLY in esign until the Documents write-back (R-4-7) stores the
 /// permanent EXECUTED artifact. esign is NOT a second document repository

@@ -360,6 +360,10 @@ services:
       # drained by the talent-intake-worker ONLY; the API just writes it. Pinned
       # explicitly (env-passthrough literal manifest) so the API never drains.
       - ATS_TALENT_EVENTS_DRAIN_ENABLED=0
+      # COMMERCE-OWNER-1 (LOCKED) S5 (R-8) — the usage relay: ats_usage."UsageOutbox" (written by the ATS
+      # metering sites in their domain transactions) → commerce usage ingest. ON unless =0 (off: usage waits).
+      - USAGE_OUTBOX_RELAY_ENABLED
+      - USAGE_OUTBOX_RELAY_INTERVAL_MS
     depends_on:
       postgres:
         condition: service_healthy
@@ -572,6 +576,10 @@ services:
       # Sign Feature Parity D-2 — metered usage billing (UsageRecorder + usage reporting worker).
       # Unset ⇒ off: every metered feature call is refused and nothing is reported.
       - SIGN_USAGE_BILLING_ENABLED
+      # COMMERCE-OWNER-1 (LOCKED) S5 (R-8 + F-3) — the Sign usage relay: sign."UsageOutbox" → commerce (ledger).
+      # ON unless =0 (off: usage waits in the outbox).
+      - USAGE_OUTBOX_RELAY_ENABLED
+      - USAGE_OUTBOX_RELAY_INTERVAL_MS
       # FIELD-PARITY-1 P3 S-5 (ruling R-3) — sender-filled fields (PUT …/fields and template →
       # envelope). Dark: unset ⇒ off (a sender_filled field is refused, sender_filled_not_available).
       - SIGN_SENDER_FILLED_FIELDS_ENABLED

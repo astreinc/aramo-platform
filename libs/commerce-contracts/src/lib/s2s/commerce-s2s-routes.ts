@@ -20,6 +20,7 @@ import {
   COMMERCE_TEMPLATE_PLAN_PATH,
 } from '../subscription/subscription-contract.js';
 import { COMMERCE_CCP_PATHS } from '../console/ccp-contract.js';
+import { COMMERCE_USAGE_EVENTS_PATH, COMMERCE_USAGE_SUMMARY_PATH } from '../usage/usage-contract.js';
 
 import type { CommerceS2sCaller } from './commerce-s2s.js';
 
@@ -62,6 +63,10 @@ export const COMMERCE_S2S_ROUTE_CALLERS: Readonly<Record<string, readonly Commer
   [COMMERCE_BILLING_REGIONS_PATH]: ['org'],
   // S4c / R-7 (PO ruling RQ-2) — the platform console contracts: one route per CCP controller family, platform-admin only.
   ...Object.fromEntries(COMMERCE_CCP_PATHS.map((p) => [p, ['platform'] as const])),
+  // S5 / R-8 — the usage ingest from the product outboxes (ats: the 13 ATS metering sites; sign: the metered-usage
+  // ledger, F-3) and the tenant-reset usage summary (F-2, ats only).
+  [COMMERCE_USAGE_EVENTS_PATH]: ['ats', 'sign'],
+  [COMMERCE_USAGE_SUMMARY_PATH]: ['ats'],
 };
 
 /** The callers a path accepts (empty: the path is not a commerce internal route, refuse all). */

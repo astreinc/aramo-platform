@@ -123,8 +123,8 @@ DECLARE
   plan JSONB := jsonb_build_object(
     'aramo_ats_rw',      jsonb_build_object('mode', 'all_except', 'schemas', jsonb_build_array('sign', 'intelligence', 'org_integration', 'documents')),
     'aramo_sign_rw',     jsonb_build_object('mode', 'only',       'schemas', jsonb_build_array('sign', 'identity', 'auth_storage', 'entitlement', 'subscription', 'metering')),
-    'aramo_auth_rw',     jsonb_build_object('mode', 'all_except', 'schemas', jsonb_build_array('sign', 'intelligence', 'org_integration', 'documents', 'ats_documents')),
-    'aramo_platform_rw', jsonb_build_object('mode', 'all_except', 'schemas', jsonb_build_array('intelligence', 'org_integration', 'documents', 'ats_documents')),
+    'aramo_auth_rw',     jsonb_build_object('mode', 'all_except', 'schemas', jsonb_build_array('sign', 'intelligence', 'org_integration', 'documents', 'ats_documents', 'ats_usage')),
+    'aramo_platform_rw', jsonb_build_object('mode', 'all_except', 'schemas', jsonb_build_array('intelligence', 'org_integration', 'documents', 'ats_documents', 'ats_usage')),
     'aramo_org_rw',      jsonb_build_object('mode', 'only',       'schemas', jsonb_build_array('identity', 'auth_storage', 'entitlement', 'subscription', 'metering', 'org_integration')),
     'aramo_documents_rw', jsonb_build_object('mode', 'only',      'schemas', jsonb_build_array('documents')),
     'aramo_commerce_rw', jsonb_build_object('mode', 'only',       'schemas', jsonb_build_array('entitlement', 'subscription', 'metering'))
@@ -199,6 +199,11 @@ BEGIN
   IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'ats_documents') THEN
     REVOKE ALL ON SCHEMA ats_documents FROM PUBLIC;
     REVOKE ALL ON ALL TABLES IN SCHEMA ats_documents FROM PUBLIC;
+  END IF;
+  -- COMMERCE-OWNER-1 (LOCKED) R-8 (S5) — ats_usage (the ATS usage outbox) likewise.
+  IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'ats_usage') THEN
+    REVOKE ALL ON SCHEMA ats_usage FROM PUBLIC;
+    REVOKE ALL ON ALL TABLES IN SCHEMA ats_usage FROM PUBLIC;
   END IF;
 END
 $public$;
@@ -470,6 +475,38 @@ BEGIN
      LIMIT 1;
     IF v_hit IS NOT NULL THEN
       RAISE EXCEPTION 'domain roles: a role other than aramo_documents_rw reaches documents table %', v_hit;
+    END IF;
+  END IF;
+  -- COMMERCE-OWNER-1 (LOCKED) R-8 (S5) — ats_usage (the ATS usage outbox) is the ATS's alone: aramo_ats_rw full DML
+  -- on every table; no other role has USAGE on the schema or any privilege on its tables.
+  IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'ats_usage') THEN
+    IF NOT has_schema_privilege('aramo_ats_rw', 'ats_usage', 'USAGE') THEN
+      RAISE EXCEPTION 'domain roles: aramo_ats_rw needs USAGE on schema ats_usage';
+    END IF;
+    IF has_schema_privilege('aramo_documents_rw', 'ats_usage', 'USAGE')
+       OR has_schema_privilege('aramo_sign_rw', 'ats_usage', 'USAGE')
+       OR has_schema_privilege('aramo_auth_rw', 'ats_usage', 'USAGE')
+       OR has_schema_privilege('aramo_platform_rw', 'ats_usage', 'USAGE')
+       OR has_schema_privilege('aramo_org_rw', 'ats_usage', 'USAGE')
+       OR has_schema_privilege('aramo_commerce_rw', 'ats_usage', 'USAGE') THEN
+      RAISE EXCEPTION 'domain roles: a role other than aramo_ats_rw has USAGE on schema ats_usage';
+    END IF;
+    v_hit := NULL;
+    SELECT format('%I.%I', schemaname, tablename) INTO v_hit FROM pg_tables
+     WHERE schemaname = 'ats_usage'
+       AND (NOT has_table_privilege('aramo_ats_rw', format('%I.%I', schemaname, tablename), 'SELECT')
+            OR NOT has_table_privilege('aramo_ats_rw', format('%I.%I', schemaname, tablename), 'INSERT')
+            OR NOT has_table_privilege('aramo_ats_rw', format('%I.%I', schemaname, tablename), 'UPDATE')
+            OR NOT has_table_privilege('aramo_ats_rw', format('%I.%I', schemaname, tablename), 'DELETE')
+            OR has_table_privilege('aramo_documents_rw', format('%I.%I', schemaname, tablename), 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE')
+            OR has_table_privilege('aramo_sign_rw', format('%I.%I', schemaname, tablename), 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE')
+            OR has_table_privilege('aramo_auth_rw', format('%I.%I', schemaname, tablename), 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE')
+            OR has_table_privilege('aramo_platform_rw', format('%I.%I', schemaname, tablename), 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE')
+            OR has_table_privilege('aramo_org_rw', format('%I.%I', schemaname, tablename), 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE')
+            OR has_table_privilege('aramo_commerce_rw', format('%I.%I', schemaname, tablename), 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE'))
+     LIMIT 1;
+    IF v_hit IS NOT NULL THEN
+      RAISE EXCEPTION 'domain roles: wrong ats_usage privileges on %', v_hit;
     END IF;
   END IF;
   -- Documents Amendment A3-1 / A3-5 — ats_documents is the ATS's alone: aramo_ats_rw full DML on every

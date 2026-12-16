@@ -1191,6 +1191,38 @@ role-sync worker completes it.
    ADD-only and stay; the previous code ignores `CommercialRoleSync`. A role change still PENDING at rollback is
    completed when S4 is re-released (the previous code never reads the sync row).
 
+### COMMERCE-OWNER-1 S5 — product usage goes through outboxes to commerce-service (same release as S1)
+
+From S5 no product writes commerce's usage tables. ats-service writes each metering event to its own outbox
+`ats_usage."UsageOutbox"` in the same transaction as the domain write (13 sites); sign-service writes each metered
+Sign unit (SMS / WhatsApp links, SMS codes, ID verification; dark while `SIGN_USAGE_BILLING_ENABLED` is not `1`) to
+`sign."UsageOutbox"`. A relay in each service delivers the rows to commerce-service
+(`POST /internal/commerce/usage-events`, signed with `COMMERCE_S2S_KEY_ATS` / `COMMERCE_S2S_KEY_SIGN`, 10 s, batches
+of 100); commerce records them in `metering."UsageEvent"` (idempotent on source + event id) or the Sign usage ledger
+(idempotent on the ledger key). While commerce is unreachable the rows wait in the outbox and retry with backoff
+(30 s doubling, 1 h cap); they are never dropped.
+
+1. Keys: none new.
+2. Environment (optional, both ats-service and sign-service): `USAGE_OUTBOX_RELAY_ENABLED` (unset = ON; `0` = usage
+   waits in the outbox) and `USAGE_OUTBOX_RELAY_INTERVAL_MS` (default 10000, minimum 1000). Leave both unset.
+3. Migrations (STEP 3, BEFORE the new images): `ats_usage` schema + `UsageOutbox` (libs/usage-outbox), the
+   `sign."UsageOutbox"` table (libs/sign), and three ADD-only `metering."UsageEvent"` columns (`source`,
+   `source_event_id`, `recorded_at`, backfilled from `occurred_at`) with the unique (source, source_event_id) index.
+   `migrate-prod.sh` re-runs `deploy/db-roles/aramo-domain-roles.sql`, which grants `ats_usage` to ats only and
+   re-asserts it in the postcondition (no other login can read or write it).
+4. Order (STEP 6): `commerce-service` first (it must answer the usage route before a relay calls it), then
+   `ats-service` and `sign-service`. A relay that starts before commerce answers keeps its rows and retries.
+5. Verify:
+   - `SELECT count(*) FROM ats_usage."UsageOutbox";` stays near 0 a minute after ATS activity (rows drain);
+   - neither ats-service nor sign-service logs `usage_outbox_stuck`; a `usage_outbox_refused` line names a permanent
+     refusal (for example a Sign unit not sold) and is expected while Sign usage billing is dark;
+   - `SELECT count(*) FROM metering."UsageEvent" WHERE source = 'ats' AND recorded_at > now() - interval '1 hour';`
+     grows with ATS activity.
+6. Rollback: restore the previous ats-service and sign-service images (they write `metering."UsageEvent"` directly
+   again); rows still in the outboxes are delivered when S5 is re-released. The migrations are ADD-only and stay.
+7. Tenant reset: the CLI now also needs `COMMERCE_SERVICE_URL` and `COMMERCE_S2S_KEY_ATS` (both already in the
+   ats-service container); its retained-usage count is commerce's usage summary.
+
 ## Tenant reset CLI — runs inside the server (Track-0 Tenant Reset & Archive; D-7(b) PO ruling 2026-12-15)
 
 The `tenant-reset` CLI permanently destroys one tenant's requisition-domain data after archiving it. A real
@@ -1198,8 +1230,9 @@ run needs its own PO approval (Track-0 §8); this section only says WHERE and HO
 
 It runs on the box, inside the running `ats-service` container, on that container's own environment:
 `DATABASE_URL` (the `aramo_ats_rw` login), `ORG_SERVICE_URL` and `ORG_S2S_KEY_ATS` (the organization read that
-proves the tenant exists, caller ats). Never from the Mac with a `DATABASE_URL`: the CLI refuses when any of the
-three is missing, naming the variable and never printing a value. The ats-service image ships the compiled CLI
+proves the tenant exists, caller ats), `COMMERCE_SERVICE_URL` and `COMMERCE_S2S_KEY_ATS` (the retained-usage count,
+COMMERCE-OWNER-1 S5). Never from the Mac with a `DATABASE_URL`: the CLI refuses when any of the
+five is missing, naming the variable and never printing a value. The ats-service image ships the compiled CLI
 at `/app/dist/apps/ats-service/src/tenant-reset/tenant-reset.command.js` (working directory `/app`, user
 `node`); the reset batch records the image's `ARAMO_RELEASE_REVISION` as the execution commit unless `--commit`
 is given.

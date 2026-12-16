@@ -182,6 +182,7 @@ import { IndeedApplyWebhookService } from './webhooks/indeed-apply.service.js';
 // tenant missing its requisition-lifecycle package; never fail-boots).
 import { PolicyStartupModule } from './policy/policy-startup.module.js';
 import { AtsOrgDirectoryModule } from './org-directory/ats-org-directory.module.js';
+import { AtsUsageOutboxModule } from './usage-outbox/ats-usage-outbox.module.js';
 
 @Module({
   imports: [
@@ -192,6 +193,8 @@ import { AtsOrgDirectoryModule } from './org-directory/ats-org-directory.module.
     // COMMERCE-OWNER-1 (LOCKED) S3 — subscription reads/commands (account, allowance, capacity, seat limit,
     // legal acceptance) are signed commerce calls; fail closed.
     CommerceSubscriptionsModule,
+    // COMMERCE-OWNER-1 (LOCKED) S5 / R-8 — the usage relay: ats_usage."UsageOutbox" → commerce usage ingest.
+    AtsUsageOutboxModule,
     AuthModule,
     // D-7(b) (LOCKED) R-3 — @Global: org-service's read contracts (ORG_IDENTITY_DIRECTORY) and the
     // tenant-status contract the write freeze reads (ORG_TENANT_STATUS_READER).

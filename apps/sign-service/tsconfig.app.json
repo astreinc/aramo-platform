@@ -22,6 +22,7 @@
       "@aramo/auth-storage": ["../../dist/libs/auth-storage/src/index.d.ts"],
       "@aramo/portal-identity": ["../../dist/libs/portal-identity/src/index.d.ts"],
       "@aramo/sign": ["../../dist/libs/sign/src/index.d.ts"],
+      "@aramo/usage-outbox": ["../../dist/libs/usage-outbox/src/index.d.ts"],
       "@aramo/sign-client": ["../../dist/libs/sign-client/src/index.d.ts"],
       "@aramo/sign-cloud-storage": ["../../dist/libs/sign-cloud-storage/src/index.d.ts"],
       "@aramo/sign-fields": ["../../dist/libs/sign-fields/src/index.d.ts"],

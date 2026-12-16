@@ -36,6 +36,7 @@ import { SignRenewalNoticeRecipients, SignRenewalNoticeWorker } from './sign-bil
 import { SignUsageReportWorker } from './sign-billing/sign-usage-report.worker.js';
 import { TenantMembershipAdapter } from './sign-billing/tenant-membership.adapter.js';
 import { SubscriptionReadsInternalController } from './subscription-reads/subscription-reads-internal.controller.js';
+import { UsageInternalController } from './usage/usage-internal.controller.js';
 
 // COMMERCE-OWNER-1 (LOCKED bddec0fe) — the commerce service: the only owner of the entitlement,
 // subscription and metering schemas (R-1), reached only through signed aramo-commerce-s2s-v1
@@ -51,6 +52,8 @@ import { SubscriptionReadsInternalController } from './subscription-reads/subscr
 //     directory) are all optional and are bound here as their contracts arrive (S3 / S4). Until S4
 //     moves the flows, sign-service, org-service, platform-admin and ats-service keep their own
 //     SubscriptionModule import (typed divergence DV-S1-1);
+//   - UsageInternalController (S5, R-8 + F-2) — the usage ingest from the ats / sign usage outboxes (idempotent on
+//     the outbox event id / the ledger key) and the tenant-reset usage summary.
 //   - SubscriptionReadsInternalController (S3) — the subscription read contracts: the account behind the Sign
 //     plan gates, template plan, Free Personal ensure, allowance and capacity (R-9), the seat limit (R-10),
 //     legal acceptance and notices (D-4), the billing-region read;
@@ -96,7 +99,7 @@ import { SubscriptionReadsInternalController } from './subscription-reads/subscr
       ],
     }),
   ],
-  controllers: [PlanAccessInternalController, SubscriptionReadsInternalController, EsignBillingController, CcpInternalController],
+  controllers: [PlanAccessInternalController, SubscriptionReadsInternalController, EsignBillingController, CcpInternalController, UsageInternalController],
   providers: [
     CcpDispatcher,
     { provide: APP_FILTER, useClass: AramoExceptionFilter },

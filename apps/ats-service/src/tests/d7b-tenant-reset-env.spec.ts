@@ -19,12 +19,14 @@ const FULL = {
   DATABASE_URL: `postgresql://aramo_ats:${SECRET_PASSWORD}@postgres:5432/aramo?schema=public`,
   ORG_SERVICE_URL: 'http://org-service:3005',
   ORG_S2S_KEY_ATS: SECRET_KEY,
+  COMMERCE_SERVICE_URL: 'http://commerce-service:3007',
+  COMMERCE_S2S_KEY_ATS: SECRET_KEY,
 };
 
 describe('tenant-reset CLI environment check (PO ruling 2026-12-15)', () => {
   it('passes when the container environment carries every required variable', () => {
     expect(tenantResetEnvProblem(FULL)).toBeNull();
-    expect([...TENANT_RESET_REQUIRED_ENV]).toEqual(['DATABASE_URL', 'ORG_SERVICE_URL', 'ORG_S2S_KEY_ATS']);
+    expect([...TENANT_RESET_REQUIRED_ENV]).toEqual(['DATABASE_URL', 'ORG_SERVICE_URL', 'ORG_S2S_KEY_ATS', 'COMMERCE_SERVICE_URL', 'COMMERCE_S2S_KEY_ATS']);
   });
 
   it('refuses when ORG_S2S_KEY_ATS is missing or blank, naming it and pointing at the in-container run', () => {
@@ -37,13 +39,17 @@ describe('tenant-reset CLI environment check (PO ruling 2026-12-15)', () => {
     }
   });
 
+  it('refuses when the commerce usage summary key is missing (COMMERCE-OWNER-1 S5 / F-2)', () => {
+    expect(tenantResetEnvProblem({ ...FULL, COMMERCE_S2S_KEY_ATS: undefined })).toContain('COMMERCE_S2S_KEY_ATS is not set');
+  });
+
   it('refuses when ORG_SERVICE_URL is missing', () => {
     expect(tenantResetEnvProblem({ ...FULL, ORG_SERVICE_URL: undefined })).toContain('ORG_SERVICE_URL is not set');
   });
 
   it('lists every missing variable when several are absent (a Mac shell with only a DATABASE_URL)', () => {
     const msg = tenantResetEnvProblem({ DATABASE_URL: FULL.DATABASE_URL });
-    expect(msg).toContain('ORG_SERVICE_URL, ORG_S2S_KEY_ATS are not set');
+    expect(msg).toContain('ORG_SERVICE_URL, ORG_S2S_KEY_ATS, COMMERCE_SERVICE_URL, COMMERCE_S2S_KEY_ATS are not set');
     expect(msg).toContain('Never run it from the Mac');
   });
 

@@ -220,6 +220,26 @@ export {
   CommerceBillingRegionsClient,
 } from './lib/subscription/subscription-contract.js';
 export { COMMERCE_TRANSPORT, CommerceSubscriptionsModule } from './lib/subscription/commerce-subscriptions.module.js';
+// COMMERCE-OWNER-1 (LOCKED) S5 / R-8 — the usage ingest from the product outboxes and the tenant-reset usage summary.
+export {
+  COMMERCE_USAGE_EVENTS_PATH,
+  COMMERCE_USAGE_SUMMARY_PATH,
+  COMMERCE_USAGE_TIMEOUT_MS,
+  COMMERCE_USAGE_MAX_EVENTS,
+  USAGE_EVENT_KINDS,
+  type UsageEventKind,
+  type UsageIngestEventV1,
+  type UsageIngestRequestV1,
+  type UsageIngestOutcome,
+  type UsageIngestResultV1,
+  type UsageSummaryV1,
+  usageIngestEventProblem,
+  isUsageIngestResultV1,
+  isUsageSummaryV1,
+  type CommerceUsage,
+  COMMERCE_USAGE,
+  CommerceUsageClient,
+} from './lib/usage/usage-contract.js';
 // COMMERCE-OWNER-1 (LOCKED) S4c / RQ-2 — the platform console contracts (one signed route per CCP controller family).
 export {
   COMMERCE_CCP_PATH_PREFIX,

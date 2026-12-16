@@ -2,6 +2,7 @@ import { Global, Logger, Module } from '@nestjs/common';
 
 import type { CommerceS2sCaller } from '../s2s/commerce-s2s.js';
 import { COMMERCE_S2S_CALLER } from '../plan-access/commerce-plan-access.module.js';
+import { COMMERCE_USAGE, COMMERCE_USAGE_TIMEOUT_MS, CommerceUsageClient } from '../usage/usage-contract.js';
 
 import {
   COMMERCE_ACCOUNTS,
@@ -71,7 +72,20 @@ const TOKENS = [
     client(COMMERCE_LEGAL_ACCEPTANCES, CommerceLegalAcceptancesClient),
     client(COMMERCE_LEGAL_NOTICES, CommerceLegalNoticesClient),
     client(COMMERCE_BILLING_REGIONS, CommerceBillingRegionsClient),
+    // S5 / R-8 — the usage ingest + summary: its own transport (a batch is 10 s, not the 1 s per-request reads).
+    {
+      provide: COMMERCE_USAGE,
+      useFactory: (caller: CommerceS2sCaller | undefined) =>
+        new CommerceUsageClient(
+          new CommerceTransport({
+            ...(caller === undefined ? {} : { caller }),
+            timeoutMs: COMMERCE_USAGE_TIMEOUT_MS,
+            onFailure: (reason) => new Logger('CommerceUsage').warn(`commerce usage call failed (kept for retry): ${reason}`),
+          }),
+        ),
+      inject: [{ token: COMMERCE_S2S_CALLER, optional: true }],
+    },
   ],
-  exports: [COMMERCE_TRANSPORT, ...TOKENS],
+  exports: [COMMERCE_TRANSPORT, ...TOKENS, COMMERCE_USAGE],
 })
 export class CommerceSubscriptionsModule {}

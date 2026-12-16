@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 
 import { Injectable } from '@nestjs/common';
-import { recordUsage } from '@aramo/metering';
+import { recordAtsUsage } from '@aramo/usage-outbox';
 import { v7 as uuidv7 } from 'uuid';
 
 import { PrismaService } from './prisma/prisma.service.js';
@@ -85,9 +85,13 @@ export class SignatureRoutingRepository {
     });
   }
 
-  /** Operational usage of an external provider (its own plan governs the quota). */
+  /**
+   * Operational usage of an external provider (its own plan governs the quota). COMMERCE-OWNER-1 S5 (R-8): into
+   * the ATS usage outbox (no domain transaction here, as before; a fresh event id, so a retried send still counts
+   * twice exactly as it did — recon OD-4 kept).
+   */
   async recordExternalSend(tenant_id: string, provider: SignatureProviderKey): Promise<void> {
-    await recordUsage(this.prisma, { tenant_id, event_type: `sign.external.envelope.sent.${provider}` });
+    await recordAtsUsage(this.prisma, { tenant_id, event_type: `sign.external.envelope.sent.${provider}` });
   }
 
   /** Start an OAuth connect: returns the opaque state value for the authorize URL. */
