@@ -3,21 +3,12 @@
 // BILLING_REGION_CHANGE (applyChange, run inside the governed apply transaction by its caller).
 
 import { Inject, Injectable, Optional } from '@nestjs/common';
+import { PRICE_TAX_MODES, type BillingRegionView, type PriceTaxMode } from '@aramo/commerce-contracts';
 
 import { isWebBillingProvider } from '../billing-provider.port.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 
-import {
-  BILLING_GATEWAY_CONFIGURED,
-  PRICE_TAX_MODES,
-  type BillingGatewayConfigured,
-  type BillingRegionChange,
-  type BillingRegionView,
-  type BillingSegment,
-  type PriceTaxMode,
-  type RegionEnableRefusal,
-  type RegionSellRefusal,
-} from './billing-region.view.js';
+import { BILLING_GATEWAY_CONFIGURED, type BillingGatewayConfigured, type BillingRegionChange, type BillingSegment, type RegionEnableRefusal, type RegionSellRefusal } from './billing-region.view.js';
 import { billingRegionChangeErrors, regionEnableRefusal } from './region-guard.js';
 
 type Tx = Parameters<Parameters<PrismaService['$transaction']>[0]>[0];

@@ -4,6 +4,8 @@
 
 export const BILLING_PROVIDER_PORT = 'BILLING_PROVIDER_PORT';
 
+import { type WebBillingProviderKey } from '@aramo/commerce-contracts';
+
 import type { OrganizationBillingAddress } from './organization-billing-profile.port.js';
 
 // M-A12 W1-G — the platform stores (Apple In-App Purchase, Google Play Billing) are billing
@@ -14,8 +16,6 @@ import type { OrganizationBillingAddress } from './organization-billing-profile.
 // (India), like STRIPE (the US). Web checkout is per billing region (region/billing-region.service.ts).
 export type BillingProviderKey = 'STRIPE' | 'APP_STORE' | 'GOOGLE_PLAY' | 'RAZORPAY';
 
-export const WEB_BILLING_PROVIDERS = ['STRIPE', 'RAZORPAY'] as const;
-export type WebBillingProviderKey = (typeof WEB_BILLING_PROVIDERS)[number];
 
 export function isWebBillingProvider(p: string | null | undefined): p is WebBillingProviderKey {
   return p === 'STRIPE' || p === 'RAZORPAY';

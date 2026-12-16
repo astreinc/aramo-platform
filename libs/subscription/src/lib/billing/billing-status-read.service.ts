@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { assertProductKey, type BillableProductKey } from '@aramo/commerce-contracts';
+import { assertProductKey, type BillableProductKey, type TaxAvailability } from '@aramo/commerce-contracts';
 
 import { PrismaService } from '../prisma/prisma.service.js';
 
@@ -11,7 +11,7 @@ import {
   type ProviderPortalConfigurationState,
 } from './billing-provider.port.js';
 import { liveStripeBillingHeld } from './live-billing-switch.js';
-import { taxAvailability, type TaxAvailability } from './tax-availability.js';
+import { taxAvailability } from './tax-availability.js';
 
 // CCP-C3 (Aramo-CCP-Program-Build-Directive-v1_0-LOCKED §5.2 row C3; Charter §3 "Payments,
 // invoices … | Stripe | Aramo SHALL mirror status only. Aramo SHALL NOT build a competing payment

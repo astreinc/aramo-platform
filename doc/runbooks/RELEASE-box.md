@@ -1123,6 +1123,24 @@ signup / provisioning grants (org-service, platform-admin) are commerce calls to
 4. Rollback: as S1 step 6, plus the previous images of every caller listed in step 2 (they read the schemas
    in-process again).
 
+### COMMERCE-OWNER-1 S3 — subscription reads and commands move to commerce-service (same release as S1)
+
+From S3 sign-service, ats-service, org-service and platform-admin reach the subscription state ONLY through
+commerce-service (same signing, 1 s, fail closed): the account view behind the Sign plan gates, the template plan,
+the Personal free subscription, allowance status / reserve / consume / release and the stale-reservation sweep
+(R-9: reserved outside the caller's transaction, then consumed or released after it; idempotent on the send key),
+storage capacity, the org seat limit (R-10, read before the tenant-row lock), billing regions, legal acceptance
+(D-4) and the in-service legal change notices.
+
+1. Keys and order — no new key; the S2 keys and the S2 order cover it (commerce-service healthy first).
+2. While commerce-service is down: a Sign send, upload or plan-gated action is refused (503
+   `COMMERCE_SERVICE_UNAVAILABLE`), a signup that records terms acceptance fails, and the ATS signature
+   availability falls back as for an unreadable allowance. Nothing is half-written: a reserve that never reached
+   commerce holds nothing, and a reserve whose consume / release did not reach it is resolved by the sweep.
+3. Verify: as S2 step 3, plus no `commerce call refused (fail closed)` line in sign-service, ats-service,
+   org-service or platform-admin after a Sign send, an upload, a Business signup and the operator's Sign account view.
+4. Rollback: as S2 step 4.
+
 ## Tenant reset CLI — runs inside the server (Track-0 Tenant Reset & Archive; D-7(b) PO ruling 2026-12-15)
 
 The `tenant-reset` CLI permanently destroys one tenant's requisition-domain data after archiving it. A real

@@ -35,8 +35,19 @@ import {
   type SignupSmsSender,
 } from '@aramo/identity-contracts';
 import { MAILER_PORT, type MailerPort } from '@aramo/mailer';
-import { BillingRegionService, LegalAcceptanceService } from '@aramo/subscription';
-import { LEGAL_DOCUMENTS, LEGAL_DOCUMENT_REGISTRY, approvedLegalDocument, legalRef, type LegalDocumentVersion, COMMERCE_PLAN_ACCESS, type CommercePlanAccess } from '@aramo/commerce-contracts';
+import {
+  LEGAL_DOCUMENTS,
+  LEGAL_DOCUMENT_REGISTRY,
+  approvedLegalDocument,
+  legalRef,
+  type LegalDocumentVersion,
+  COMMERCE_PLAN_ACCESS,
+  type CommercePlanAccess,
+  COMMERCE_LEGAL_ACCEPTANCES,
+  type CommerceLegalAcceptances,
+  COMMERCE_BILLING_REGIONS,
+  type CommerceBillingRegions,
+} from '@aramo/commerce-contracts';
 
 
 // Aramo Sign launch — self-service BUSINESS signup (Journey B; Final
@@ -178,13 +189,13 @@ export class SignSignupService {
     @Inject(MAILER_PORT) private readonly mailer: MailerPort,
     private readonly budget: SignupBudget,
     // A1 — signup terms evidence (versioned registry; nothing approved yet).
-    private readonly acceptances: LegalAcceptanceService,
+    @Inject(COMMERCE_LEGAL_ACCEPTANCES) private readonly acceptances: CommerceLegalAcceptances,
     // Domain-Enforcement P3 (LOCKED) — one organization per email domain.
     private readonly domainClaims: DomainClaimService,
     @Optional() @Inject(LEGAL_DOCUMENT_REGISTRY) legal?: readonly LegalDocumentVersion[],
     // India Billing Regions + Razorpay (directive v1.0 §2, §4.9) — the billing region store
     // (SubscriptionModule). Unbound: US only.
-    @Optional() private readonly billingRegions?: BillingRegionService,
+    @Optional() @Inject(COMMERCE_BILLING_REGIONS) private readonly billingRegions?: CommerceBillingRegions,
     // SUBDOMAIN-1 (LOCKED) S-4 — the organization's Aramo address (suggestion + live check).
     @Optional() private readonly subdomains?: TenantSubdomainService,
     // PHONE-AT-SIGNUP-1 (LOCKED) B1 — the one sender (bound only while SIGN_SIGNUP_PHONE_VERIFY=1).

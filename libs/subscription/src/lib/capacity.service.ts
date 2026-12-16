@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { v7 as uuidv7 } from 'uuid';
-import { assertMeteredKeyOf, openBaseSubscription, type BillableProductKey } from '@aramo/commerce-contracts';
+import { assertMeteredKeyOf, openBaseSubscription, type BillableProductKey, type CapacityReserveResult, type CapacityStatus } from '@aramo/commerce-contracts';
 
 import { planVersionTerms } from './plan-version.js';
 import { PrismaService } from './prisma/prisma.service.js';
@@ -25,18 +25,8 @@ import { PrismaService } from './prisma/prisma.service.js';
 // CCP-A5 (MP-A2 N-18) — the limit comes from the subscription's PINNED plan version
 // (grandfathering; checksum-verified, fail closed).
 
-export type CapacityRefusal = 'NOT_SUBSCRIBED' | 'CAPACITY_EXCEEDED';
 
-export interface CapacityStatus {
-  capacity_key: string;
-  limit: number | null;
-  unlimited: boolean;
-  used: number;
-}
 
-export type CapacityReserveResult =
-  | { ok: true; already: boolean; status: CapacityStatus }
-  | { ok: false; reason: CapacityRefusal; status: CapacityStatus | null };
 
 type Tx = Parameters<Parameters<PrismaService['$transaction']>[0]>[0];
 

@@ -23,6 +23,12 @@ tags:
       COMMERCE-OWNER-1 R-2 / R-3 / R-11, D-14 — a tenant's plan capabilities, the tenants holding a
       capability, and the signup / provisioning grant. The governed revoke stays inside commerce (the
       CCP apply transaction); no service revokes over the wire.
+  - name: Commerce Subscriptions
+    description: |
+      COMMERCE-OWNER-1 S3 — the subscription read and command contracts: the account view behind the Sign plan
+      gates, the template plan, allowance and capacity (R-9: reserve outside the caller's transaction, then
+      consume or release; idempotent on the send key or upload ref), the ATS allowance fallback, the org seat
+      limit (R-10), billing regions and legal acceptance (D-4). Dates travel as {"$date": ISO-8601}.
 paths:
   /internal/commerce/tenants/capabilities:
     get:
@@ -139,8 +145,657 @@ paths:
           $ref: '#/components/responses/CallerNotAllowed'
         '503':
           $ref: '#/components/responses/NotConfigured'
+  /internal/commerce/accounts:
+    get:
+      operationId: getCommerceAccount
+      tags: [Commerce Subscriptions]
+      security: []
+      summary: A tenant's product account view (subscription, allowance, storage, billing availability) — called by sign-service and platform-admin.
+      description: >
+        The R-15-identical AccountView of SubscriptionLifecycleService.account; drives the Sign plan gates (custom roles, SMS, WhatsApp, correction, public API, SharePoint, payments, branding).
+      parameters:
+        - name: tenant_id
+          in: query
+          required: true
+          schema: { type: string, format: uuid }
+        - name: product_key
+          in: query
+          required: true
+          schema: { $ref: '#/components/schemas/CommerceBillableProductKey' }
+        - name: allowance_key
+          in: query
+          required: true
+          schema: { type: string, pattern: '^[a-z][a-z0-9_.-]{0,63}$' }
+        - name: at
+          in: query
+          required: false
+          schema: { type: string, format: date-time }
+        - $ref: '#/components/parameters/CommerceS2sCaller'
+        - $ref: '#/components/parameters/CommerceS2sTimestamp'
+        - $ref: '#/components/parameters/CommerceS2sSignature'
+      responses:
+        '200':
+          description: 'The answer, wire-encoded (every date is {"$date": ISO-8601}). Cache-Control no-store.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommerceWireObjectV1'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/SignatureRequired'
+        '403':
+          $ref: '#/components/responses/CallerNotAllowed'
+        '503':
+          $ref: '#/components/responses/NotConfigured'
+  /internal/commerce/accounts/billing-events:
+    get:
+      operationId: listCommerceBillingEvents
+      tags: [Commerce Subscriptions]
+      security: []
+      summary: The tenant's recent billing-provider events (operator read-only view) — called by platform-admin.
+      description: >
+        Newest first; `limit` 1..100 (default 20, clamped by the service).
+      parameters:
+        - name: tenant_id
+          in: query
+          required: true
+          schema: { type: string, format: uuid }
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 0, maximum: 999 }
+        - $ref: '#/components/parameters/CommerceS2sCaller'
+        - $ref: '#/components/parameters/CommerceS2sTimestamp'
+        - $ref: '#/components/parameters/CommerceS2sSignature'
+      responses:
+        '200':
+          description: 'The answer, wire-encoded (every date is {"$date": ISO-8601}). Cache-Control no-store.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommerceBillingEventsV1'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/SignatureRequired'
+        '403':
+          $ref: '#/components/responses/CallerNotAllowed'
+        '503':
+          $ref: '#/components/responses/NotConfigured'
+  /internal/commerce/sign/template-plan:
+    get:
+      operationId: getCommerceSignTemplatePlan
+      tags: [Commerce Subscriptions]
+      security: []
+      summary: The tenant's Sign template plan — called by sign-service.
+      description: >
+        SignTemplateEntitlement: kind NOT_SUBSCRIBED, NONE or INCLUDED (with its limit).
+      parameters:
+        - name: tenant_id
+          in: query
+          required: true
+          schema: { type: string, format: uuid }
+        - name: at
+          in: query
+          required: false
+          schema: { type: string, format: date-time }
+        - $ref: '#/components/parameters/CommerceS2sCaller'
+        - $ref: '#/components/parameters/CommerceS2sTimestamp'
+        - $ref: '#/components/parameters/CommerceS2sSignature'
+      responses:
+        '200':
+          description: 'The answer, wire-encoded (every date is {"$date": ISO-8601}). Cache-Control no-store.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommerceWireObjectV1'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/SignatureRequired'
+        '403':
+          $ref: '#/components/responses/CallerNotAllowed'
+        '503':
+          $ref: '#/components/responses/NotConfigured'
+  /internal/commerce/allowances/status:
+    get:
+      operationId: getCommerceAllowanceStatus
+      tags: [Commerce Subscriptions]
+      security: []
+      summary: An allowance's status for the current window — called by sign-service and ats-service (the ATS allowance fallback).
+      description: >
+        AllowanceReadResult; `subscribed` false carries the unsubscribed state.
+      parameters:
+        - name: tenant_id
+          in: query
+          required: true
+          schema: { type: string, format: uuid }
+        - name: product_key
+          in: query
+          required: true
+          schema: { $ref: '#/components/schemas/CommerceBillableProductKey' }
+        - name: allowance_key
+          in: query
+          required: true
+          schema: { type: string, pattern: '^[a-z][a-z0-9_.-]{0,63}$' }
+        - name: at
+          in: query
+          required: false
+          schema: { type: string, format: date-time }
+        - $ref: '#/components/parameters/CommerceS2sCaller'
+        - $ref: '#/components/parameters/CommerceS2sTimestamp'
+        - $ref: '#/components/parameters/CommerceS2sSignature'
+      responses:
+        '200':
+          description: 'The answer, wire-encoded (every date is {"$date": ISO-8601}). Cache-Control no-store.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommerceWireObjectV1'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/SignatureRequired'
+        '403':
+          $ref: '#/components/responses/CallerNotAllowed'
+        '503':
+          $ref: '#/components/responses/NotConfigured'
+  /internal/commerce/allowances/stale:
+    get:
+      operationId: listCommerceStaleReservations
+      tags: [Commerce Subscriptions]
+      security: []
+      summary: The send keys of expired, unresolved reservations (R-9 sweep) — called by sign-service.
+      description: >
+        The caller decides each key against its own records and consumes or releases it; commerce never calls back.
+      parameters:
+        - name: tenant_id
+          in: query
+          required: true
+          schema: { type: string, format: uuid }
+        - name: product_key
+          in: query
+          required: true
+          schema: { $ref: '#/components/schemas/CommerceBillableProductKey' }
+        - name: allowance_key
+          in: query
+          required: true
+          schema: { type: string, pattern: '^[a-z][a-z0-9_.-]{0,63}$' }
+        - name: at
+          in: query
+          required: false
+          schema: { type: string, format: date-time }
+        - $ref: '#/components/parameters/CommerceS2sCaller'
+        - $ref: '#/components/parameters/CommerceS2sTimestamp'
+        - $ref: '#/components/parameters/CommerceS2sSignature'
+      responses:
+        '200':
+          description: 'The answer, wire-encoded (every date is {"$date": ISO-8601}). Cache-Control no-store.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommerceSendKeysV1'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/SignatureRequired'
+        '403':
+          $ref: '#/components/responses/CallerNotAllowed'
+        '503':
+          $ref: '#/components/responses/NotConfigured'
+  /internal/commerce/tenants/seat-limit:
+    get:
+      operationId: getCommerceSeatLimit
+      tags: [Commerce Subscriptions]
+      security: []
+      summary: The tenant's seat limit for a product — called by org-service (R-10, read before the tenant-row lock).
+      description: >
+        null when the plan sets no seat limit.
+      parameters:
+        - name: tenant_id
+          in: query
+          required: true
+          schema: { type: string, format: uuid }
+        - name: product_key
+          in: query
+          required: true
+          schema: { $ref: '#/components/schemas/CommerceBillableProductKey' }
+        - name: at
+          in: query
+          required: false
+          schema: { type: string, format: date-time }
+        - $ref: '#/components/parameters/CommerceS2sCaller'
+        - $ref: '#/components/parameters/CommerceS2sTimestamp'
+        - $ref: '#/components/parameters/CommerceS2sSignature'
+      responses:
+        '200':
+          description: 'The answer, wire-encoded (every date is {"$date": ISO-8601}). Cache-Control no-store.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommerceSeatLimitV1'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/SignatureRequired'
+        '403':
+          $ref: '#/components/responses/CallerNotAllowed'
+        '503':
+          $ref: '#/components/responses/NotConfigured'
+  /internal/commerce/billing-regions:
+    get:
+      operationId: getCommerceBillingRegion
+      tags: [Commerce Subscriptions]
+      security: []
+      summary: The billing region for a country — called by org-service.
+      description: >
+        null when the country has no region (US only by default).
+      parameters:
+        - name: country
+          in: query
+          required: true
+          schema: { type: string, pattern: '^[A-Z]{2}$' }
+        - $ref: '#/components/parameters/CommerceS2sCaller'
+        - $ref: '#/components/parameters/CommerceS2sTimestamp'
+        - $ref: '#/components/parameters/CommerceS2sSignature'
+      responses:
+        '200':
+          description: 'The answer, wire-encoded (every date is {"$date": ISO-8601}). Cache-Control no-store.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommerceBillingRegionV1'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/SignatureRequired'
+        '403':
+          $ref: '#/components/responses/CallerNotAllowed'
+        '503':
+          $ref: '#/components/responses/NotConfigured'
+  /internal/commerce/personal/free-subscription:
+    post:
+      operationId: ensureCommerceFreePersonalSubscription
+      tags: [Commerce Subscriptions]
+      security: []
+      summary: Ensure a Personal tenant's free subscription — called by sign-service.
+      description: >
+        Idempotent; refusals are answered as ok false with a reason. The wire-encoded body is bound to the signature by the signed `body_sha256` query parameter.
+      parameters:
+        - $ref: '#/components/parameters/CommerceBodySha256'
+        - $ref: '#/components/parameters/CommerceS2sCaller'
+        - $ref: '#/components/parameters/CommerceS2sTimestamp'
+        - $ref: '#/components/parameters/CommerceS2sSignature'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommerceWireObjectV1'
+      responses:
+        '200':
+          description: 'The answer, wire-encoded. Cache-Control no-store.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommerceWireObjectV1'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/BodySignatureRequired'
+        '403':
+          $ref: '#/components/responses/CallerNotAllowed'
+        '503':
+          $ref: '#/components/responses/NotConfigured'
+  /internal/commerce/allowances/reserve:
+    post:
+      operationId: reserveCommerceAllowance
+      tags: [Commerce Subscriptions]
+      security: []
+      summary: Reserve one unit of an allowance (R-9, outside the caller's transaction) — called by sign-service.
+      description: >
+        Idempotent on send_key (the envelope or upload id). The wire-encoded body is bound to the signature by the signed `body_sha256` query parameter.
+      parameters:
+        - $ref: '#/components/parameters/CommerceBodySha256'
+        - $ref: '#/components/parameters/CommerceS2sCaller'
+        - $ref: '#/components/parameters/CommerceS2sTimestamp'
+        - $ref: '#/components/parameters/CommerceS2sSignature'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommerceWireObjectV1'
+      responses:
+        '200':
+          description: 'The answer, wire-encoded. Cache-Control no-store.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommerceWireObjectV1'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/BodySignatureRequired'
+        '403':
+          $ref: '#/components/responses/CallerNotAllowed'
+        '503':
+          $ref: '#/components/responses/NotConfigured'
+  /internal/commerce/allowances/consume:
+    post:
+      operationId: consumeCommerceAllowance
+      tags: [Commerce Subscriptions]
+      security: []
+      summary: Consume a reservation after the caller commits (R-9) — called by sign-service.
+      description: >
+        Idempotent on send_key: CONSUMED, ALREADY or MISSING. The wire-encoded body is bound to the signature by the signed `body_sha256` query parameter.
+      parameters:
+        - $ref: '#/components/parameters/CommerceBodySha256'
+        - $ref: '#/components/parameters/CommerceS2sCaller'
+        - $ref: '#/components/parameters/CommerceS2sTimestamp'
+        - $ref: '#/components/parameters/CommerceS2sSignature'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommerceWireObjectV1'
+      responses:
+        '200':
+          description: 'The answer, wire-encoded. Cache-Control no-store.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommerceConsumeResultV1'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/BodySignatureRequired'
+        '403':
+          $ref: '#/components/responses/CallerNotAllowed'
+        '503':
+          $ref: '#/components/responses/NotConfigured'
+  /internal/commerce/allowances/release:
+    post:
+      operationId: releaseCommerceAllowance
+      tags: [Commerce Subscriptions]
+      security: []
+      summary: Release a reservation when the caller's transaction did not commit (R-9) — called by sign-service.
+      description: >
+        Idempotent on send_key. The wire-encoded body is bound to the signature by the signed `body_sha256` query parameter.
+      parameters:
+        - $ref: '#/components/parameters/CommerceBodySha256'
+        - $ref: '#/components/parameters/CommerceS2sCaller'
+        - $ref: '#/components/parameters/CommerceS2sTimestamp'
+        - $ref: '#/components/parameters/CommerceS2sSignature'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommerceWireObjectV1'
+      responses:
+        '200':
+          description: 'The answer, wire-encoded. Cache-Control no-store.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommerceReleasedV1'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/BodySignatureRequired'
+        '403':
+          $ref: '#/components/responses/CallerNotAllowed'
+        '503':
+          $ref: '#/components/responses/NotConfigured'
+  /internal/commerce/capacity/reserve:
+    post:
+      operationId: reserveCommerceCapacity
+      tags: [Commerce Subscriptions]
+      security: []
+      summary: Reserve capacity (storage) for an upload (R-9) — called by sign-service.
+      description: >
+        Idempotent on ref. The wire-encoded body is bound to the signature by the signed `body_sha256` query parameter.
+      parameters:
+        - $ref: '#/components/parameters/CommerceBodySha256'
+        - $ref: '#/components/parameters/CommerceS2sCaller'
+        - $ref: '#/components/parameters/CommerceS2sTimestamp'
+        - $ref: '#/components/parameters/CommerceS2sSignature'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommerceWireObjectV1'
+      responses:
+        '200':
+          description: 'The answer, wire-encoded. Cache-Control no-store.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommerceWireObjectV1'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/BodySignatureRequired'
+        '403':
+          $ref: '#/components/responses/CallerNotAllowed'
+        '503':
+          $ref: '#/components/responses/NotConfigured'
+  /internal/commerce/capacity/release:
+    post:
+      operationId: releaseCommerceCapacity
+      tags: [Commerce Subscriptions]
+      security: []
+      summary: Release a capacity reservation (R-9) — called by sign-service.
+      description: >
+        Idempotent on ref. The wire-encoded body is bound to the signature by the signed `body_sha256` query parameter.
+      parameters:
+        - $ref: '#/components/parameters/CommerceBodySha256'
+        - $ref: '#/components/parameters/CommerceS2sCaller'
+        - $ref: '#/components/parameters/CommerceS2sTimestamp'
+        - $ref: '#/components/parameters/CommerceS2sSignature'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommerceWireObjectV1'
+      responses:
+        '200':
+          description: 'The answer, wire-encoded. Cache-Control no-store.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommerceReleasedV1'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/BodySignatureRequired'
+        '403':
+          $ref: '#/components/responses/CallerNotAllowed'
+        '503':
+          $ref: '#/components/responses/NotConfigured'
+  /internal/commerce/legal-acceptances:
+    post:
+      operationId: recordCommerceLegalAcceptance
+      tags: [Commerce Subscriptions]
+      security: []
+      summary: Record a legal-document acceptance (D-4) — called by org-service (signup) and sign-service.
+      description: >
+        The document is named by key, version and sha256; commerce resolves its own registry entry and refuses a mismatched hash (400). The wire-encoded body is bound to the signature by the signed `body_sha256` query parameter.
+      parameters:
+        - $ref: '#/components/parameters/CommerceBodySha256'
+        - $ref: '#/components/parameters/CommerceS2sCaller'
+        - $ref: '#/components/parameters/CommerceS2sTimestamp'
+        - $ref: '#/components/parameters/CommerceS2sSignature'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommerceWireObjectV1'
+      responses:
+        '200':
+          description: 'The answer, wire-encoded. Cache-Control no-store.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommerceRecordedV1'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/BodySignatureRequired'
+        '403':
+          $ref: '#/components/responses/CallerNotAllowed'
+        '503':
+          $ref: '#/components/responses/NotConfigured'
+  /internal/commerce/legal-acceptances/accepted:
+    post:
+      operationId: listCommerceLegalAcceptances
+      tags: [Commerce Subscriptions]
+      security: []
+      summary: The documents a user has accepted, by key — called by sign-service.
+      description: >
+        At most 50 keys. The wire-encoded body is bound to the signature by the signed `body_sha256` query parameter.
+      parameters:
+        - $ref: '#/components/parameters/CommerceBodySha256'
+        - $ref: '#/components/parameters/CommerceS2sCaller'
+        - $ref: '#/components/parameters/CommerceS2sTimestamp'
+        - $ref: '#/components/parameters/CommerceS2sSignature'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommerceWireObjectV1'
+      responses:
+        '200':
+          description: 'The answer, wire-encoded. Cache-Control no-store.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommerceAcceptedV1'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/BodySignatureRequired'
+        '403':
+          $ref: '#/components/responses/CallerNotAllowed'
+        '503':
+          $ref: '#/components/responses/NotConfigured'
+  /internal/commerce/legal-acceptances/in-app:
+    post:
+      operationId: recordCommerceInAppLegalAcceptance
+      tags: [Commerce Subscriptions]
+      security: []
+      summary: Record an in-app acceptance — called by sign-service.
+      description: >
+        Idempotent: RECORDED or ALREADY. The wire-encoded body is bound to the signature by the signed `body_sha256` query parameter.
+      parameters:
+        - $ref: '#/components/parameters/CommerceBodySha256'
+        - $ref: '#/components/parameters/CommerceS2sCaller'
+        - $ref: '#/components/parameters/CommerceS2sTimestamp'
+        - $ref: '#/components/parameters/CommerceS2sSignature'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommerceWireObjectV1'
+      responses:
+        '200':
+          description: 'The answer, wire-encoded. Cache-Control no-store.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommerceInAppResultV1'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/BodySignatureRequired'
+        '403':
+          $ref: '#/components/responses/CallerNotAllowed'
+        '503':
+          $ref: '#/components/responses/NotConfigured'
+  /internal/commerce/legal-notices/in-service:
+    post:
+      operationId: recordCommerceLegalNoticeEvent
+      tags: [Commerce Subscriptions]
+      security: []
+      summary: Record an in-service legal change notice event (SHOWN or ACKNOWLEDGED) — called by sign-service.
+      description: >
+        Evidence of the notice at `now`. The wire-encoded body is bound to the signature by the signed `body_sha256` query parameter.
+      parameters:
+        - $ref: '#/components/parameters/CommerceBodySha256'
+        - $ref: '#/components/parameters/CommerceS2sCaller'
+        - $ref: '#/components/parameters/CommerceS2sTimestamp'
+        - $ref: '#/components/parameters/CommerceS2sSignature'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommerceWireObjectV1'
+      responses:
+        '200':
+          description: 'The answer, wire-encoded. Cache-Control no-store.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommerceRecordedV1'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/BodySignatureRequired'
+        '403':
+          $ref: '#/components/responses/CallerNotAllowed'
+        '503':
+          $ref: '#/components/responses/NotConfigured'
+  /internal/commerce/legal-notices/acknowledged:
+    post:
+      operationId: listCommerceAcknowledgedLegalNotices
+      tags: [Commerce Subscriptions]
+      security: []
+      summary: The notices a user has acknowledged in service — called by sign-service.
+      description: >
+        At most 50 notices; answered as sorted `key@version` strings. The wire-encoded body is bound to the signature by the signed `body_sha256` query parameter.
+      parameters:
+        - $ref: '#/components/parameters/CommerceBodySha256'
+        - $ref: '#/components/parameters/CommerceS2sCaller'
+        - $ref: '#/components/parameters/CommerceS2sTimestamp'
+        - $ref: '#/components/parameters/CommerceS2sSignature'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommerceWireObjectV1'
+      responses:
+        '200':
+          description: 'The answer, wire-encoded. Cache-Control no-store.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommerceAcknowledgedV1'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/BodySignatureRequired'
+        '403':
+          $ref: '#/components/responses/CallerNotAllowed'
+        '503':
+          $ref: '#/components/responses/NotConfigured'
 components:
   parameters:
+    CommerceBodySha256:
+      name: body_sha256
+      in: query
+      required: true
+      description: sha256 hex of the canonical JSON of the wire-encoded body (signed with the query).
+      schema: { type: string, pattern: '^[0-9a-f]{64}$' }
     CommerceS2sCaller:
       name: X-Aramo-Commerce-S2S-Caller
       in: header
@@ -162,6 +817,12 @@ components:
       description: base64(HMAC-SHA256(caller key, canonical aramo-commerce-s2s-v1 string)).
       schema: { type: string }
   responses:
+    BodySignatureRequired:
+      description: 'Missing, malformed, stale or invalid signature, or a body that does not match body_sha256 (AUTH_REQUIRED).'
+      content:
+        application/json:
+          schema:
+            $ref: 'common.yaml#/components/schemas/ErrorResponse'
     ValidationError:
       description: 'A missing or malformed parameter or body field (VALIDATION_ERROR, `details.field`).'
       content:
@@ -226,3 +887,101 @@ components:
         granted: { type: array, items: { type: string } }
         already_held: { type: array, items: { type: string } }
         withheld_revoked: { type: array, items: { type: string } }
+    CommerceBillableProductKey:
+      type: string
+      description: A billable product key (BILLABLE_PRODUCT_KEYS).
+    CommerceWireObjectV1:
+      type: object
+      additionalProperties: true
+      description: >
+        A wire-encoded object (encodeCommerceWire): the @aramo/commerce-contracts view or input named by the
+        operation, with every date as {"$date": ISO-8601} and undefined fields omitted.
+    CommerceBillingEventsV1:
+      type: object
+      additionalProperties: false
+      required: [events]
+      properties:
+        events:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [event_type, outcome, detail, event_created_at, received_at]
+            properties:
+              event_type: { type: string }
+              outcome: { type: string }
+              detail: { type: [string, 'null'] }
+              event_created_at: { $ref: '#/components/schemas/CommerceWireDate' }
+              received_at: { $ref: '#/components/schemas/CommerceWireDate' }
+    CommerceWireDate:
+      type: object
+      additionalProperties: false
+      required: [$date]
+      properties:
+        $date: { type: string, format: date-time }
+    CommerceSendKeysV1:
+      type: object
+      additionalProperties: false
+      required: [send_keys]
+      properties:
+        send_keys: { type: array, items: { type: string } }
+    CommerceSeatLimitV1:
+      type: object
+      additionalProperties: false
+      required: [seat_limit]
+      properties:
+        seat_limit: { type: [integer, 'null'], minimum: 0 }
+    CommerceBillingRegionV1:
+      type: object
+      additionalProperties: false
+      required: [region]
+      properties:
+        region:
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/CommerceWireObjectV1'
+    CommerceConsumeResultV1:
+      type: object
+      additionalProperties: false
+      required: [result]
+      properties:
+        result: { type: string, enum: [CONSUMED, ALREADY, MISSING] }
+    CommerceReleasedV1:
+      type: object
+      additionalProperties: false
+      required: [released]
+      properties:
+        released: { type: boolean }
+    CommerceRecordedV1:
+      type: object
+      additionalProperties: false
+      required: [recorded]
+      properties:
+        recorded: { type: boolean, const: true }
+    CommerceAcceptedV1:
+      type: object
+      additionalProperties: false
+      required: [accepted]
+      properties:
+        accepted:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [document_key, version, sha256]
+            properties:
+              document_key: { type: string }
+              version: { type: string }
+              sha256: { type: string }
+    CommerceInAppResultV1:
+      type: object
+      additionalProperties: false
+      required: [result]
+      properties:
+        result: { type: string, enum: [RECORDED, ALREADY] }
+    CommerceAcknowledgedV1:
+      type: object
+      additionalProperties: false
+      required: [acknowledged]
+      properties:
+        acknowledged: { type: array, items: { type: string } }

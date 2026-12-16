@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { v7 as uuidv7 } from 'uuid';
-import { BASE_COMPOSITION, assertProductKey, openBaseSubscription, type BillableProductKey } from '@aramo/commerce-contracts';
+import { BASE_COMPOSITION, assertProductKey, openBaseSubscription, type BillableProductKey, type EnsureFreeResult, type PersonalSignupMode } from '@aramo/commerce-contracts';
 
 import { currentPublishedVersion } from './plan-version.repository.js';
 import { PrismaService } from './prisma/prisma.service.js';
@@ -22,7 +22,6 @@ export const FreePersonalPlanKey = 'aramo-sign-free-personal-v1';
 export const FREE_SUBSCRIPTION_SOURCE = 'FREE';
 const SYSTEM_ACTOR = 'system:personal-free';
 
-export type PersonalSignupMode = 'off' | 'invite' | 'open';
 
 /** SIGN_PERSONAL_SIGNUP_MODE — unset or anything unrecognised is `off` (fail closed). */
 export function personalSignupMode(env: NodeJS.ProcessEnv = process.env): PersonalSignupMode {
@@ -30,11 +29,7 @@ export function personalSignupMode(env: NodeJS.ProcessEnv = process.env): Person
   return v === 'invite' || v === 'open' ? v : 'off';
 }
 
-export type FreeSubscriptionRefusal = 'personal_mode_off' | 'tenant_not_personal' | 'tenant_not_active' | 'plan_missing';
 
-export type EnsureFreeResult =
-  | { readonly ok: true; readonly opened: boolean; readonly subscription_id: string; readonly source: string }
-  | { readonly ok: false; readonly reason: FreeSubscriptionRefusal };
 
 type Db = Parameters<Parameters<PrismaService['$transaction']>[0]>[0] | PrismaService;
 

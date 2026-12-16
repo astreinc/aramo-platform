@@ -1,6 +1,6 @@
 import { Logger, MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { CommonModule, RequestIdMiddleware } from '@aramo/common';
-import { CommerceCallerModule, CommercePlanAccessModule } from '@aramo/commerce-contracts';
+import { CommerceCallerModule, CommercePlanAccessModule, CommerceSubscriptionsModule } from '@aramo/commerce-contracts';
 import { ORG_MICROSOFT_READER_V1, OrgEffectiveAuthorizationHttpClient } from '@aramo/org-connections';
 import {
   DOCUMENT_SEAL_SIGNING_PROVIDER,
@@ -268,6 +268,9 @@ import { StripeConnectPaymentProvider } from './payments/stripe-connect-payment.
     // COMMERCE-OWNER-1 (LOCKED) S2 — this service's commerce identity: plan access is a signed commerce call
     // (aramo-commerce-s2s-v1, caller `sign`, COMMERCE_S2S_KEY_SIGN).
     CommerceCallerModule.forRoot('sign'),
+    // COMMERCE-OWNER-1 (LOCKED) S3 — subscription reads/commands (account, allowance, capacity, seat limit,
+    // legal acceptance) are signed commerce calls; fail closed.
+    CommerceSubscriptionsModule,
     // M-A7 §3 — the public privacy request emails its one-time ownership link.
     MailerModule,
     // Multi-Provider directive §B — the plan/subscription allowance authority.

@@ -1,5 +1,5 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
-import { SignTemplateEntitlementService } from '@aramo/subscription';
+import { COMMERCE_TEMPLATE_PLANS, type CommerceTemplatePlans } from '@aramo/commerce-contracts';
 
 // Type-only: the custom-roles gate imports SenderContextService (no runtime cycle).
 import type { SignPlanFeatureReader } from '../custom-roles/sign-custom-roles.gate.js';
@@ -18,7 +18,7 @@ const PLAN_FEATURE_READER_TOKEN = 'SIGN_PLAN_FEATURE_READER';
 export class SignCorrectPlanGate {
   constructor(
     @Optional() private readonly features?: SignFeatureGate,
-    @Optional() private readonly entitlement?: SignTemplateEntitlementService,
+    @Optional() @Inject(COMMERCE_TEMPLATE_PLANS) private readonly entitlement?: CommerceTemplatePlans,
     @Optional() @Inject(PLAN_FEATURE_READER_TOKEN) private readonly plans?: SignPlanFeatureReader,
   ) {}
 

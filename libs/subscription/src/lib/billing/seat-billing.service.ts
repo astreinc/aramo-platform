@@ -1,8 +1,8 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { v7 as uuidv7 } from 'uuid';
-import { type BillableProductKey, openBaseSubscription } from '@aramo/commerce-contracts';
+import { type BillableProductKey, openBaseSubscription, type PlanPriceUnit } from '@aramo/commerce-contracts';
 
-import { type PlanPriceUnit, planVersionTerms, priceUnitOf } from '../plan-version.js';
+import { planVersionTerms, priceUnitOf } from '../plan-version.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 import { BILLING_PROVIDER_SEAT_PORT, type BillingProviderSeatPort, BillingProviderUnavailableError, isWebBillingProvider } from './billing-provider.port.js';

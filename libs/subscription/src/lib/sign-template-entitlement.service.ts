@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { SIGN_PRODUCT_KEY, openBaseSubscription } from '@aramo/commerce-contracts';
+import { SIGN_PRODUCT_KEY, openBaseSubscription, type SignTemplateEntitlement } from '@aramo/commerce-contracts';
 
 import { subscriptionSends } from './allowance.service.js';
 import { PrismaService } from './prisma/prisma.service.js';
@@ -24,10 +24,6 @@ import { PrismaService } from './prisma/prisma.service.js';
 //   INCLUDED        every paid plan (Standard, Business Standard, Business Professional,
 //                   Enterprise) and the pre-catalog operator plan.
 
-export type SignTemplateEntitlement =
-  | { kind: 'NOT_SUBSCRIBED' }
-  | { kind: 'NONE'; plan_key: string; reason: 'free_plan' | 'subscription_inactive' }
-  | { kind: 'INCLUDED'; plan_key: string };
 
 @Injectable()
 export class SignTemplateEntitlementService {

@@ -1,7 +1,6 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { v7 as uuidv7 } from 'uuid';
-import {
-  LEGAL_DOCUMENTS,
+import { LEGAL_DOCUMENTS,
   LEGAL_DOCUMENT_REGISTRY,
   type LegalDocumentKey,
   type LegalDocumentVersion,
@@ -11,15 +10,13 @@ import {
   type BillableProductKey,
   assertProductKey,
   isProductKey,
-  openBaseSubscription,
-} from '@aramo/commerce-contracts';
+  openBaseSubscription, WEB_BILLING_PROVIDERS } from '@aramo/commerce-contracts';
 
 import { COMMERCIAL_TERMINAL_STATES } from '../commercial/commercial-change-request.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 import { BillingCommandService, type BillingCommandRow } from './billing-command.service.js';
 import { BILLING_COMMAND_UNCONFIRMED_STATES } from './billing-provider-command.js';
-import { WEB_BILLING_PROVIDERS } from './billing-provider.port.js';
 import { takeBillingLock } from './governed-subscription.js';
 import { SubscriptionLifecycleService } from './subscription-lifecycle.service.js';
 

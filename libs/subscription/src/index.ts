@@ -20,14 +20,7 @@ export {
 export {
   AllowanceService,
   thresholdOf,
-  type AllowanceReadResult,
-  type AllowanceStatus,
-  type AllowanceThreshold,
-  type AllowanceUnavailableReason,
-  type AllowanceWindowStatus,
   DAY_WINDOW_MS,
-  type ReserveResult,
-  type UnsubscribedState,
   subscriptionSends,
 } from './lib/allowance.service.js';
 // Aramo Sign launch — subscription lifecycle + billing provider.
@@ -134,7 +127,7 @@ export {
   type ResidualAuthorityKind,
 } from './lib/billing/entitlement-subscription-gap.js';
 // CCP-C5 — tax is a designed disabled state until Stripe Tax registration (no flag enables it).
-export { TAX_NOT_ENABLED_REASON, taxAvailability, type TaxAvailability } from './lib/billing/tax-availability.js';
+export { taxAvailability } from './lib/billing/tax-availability.js';
 // CCP-C1 — the Stripe command outbox and the webhook inbox.
 export {
   ADJUSTMENT_PARAM_KEYS,
@@ -281,13 +274,11 @@ export {
   PAST_DUE_GRACE_DAYS_DEFAULT,
   mapProviderStatus,
   parsePlanPrices,
-  type AccountView,
   type ApplyResult,
   type BillingRefusal,
   type CatalogPlanView,
   STORAGE_CAPACITY_KEY,
   postTerminationExportDays,
-  type SubscriptionView,
   type WebhookResult,
   TENANT_ACTIVATION_PENDING_MESSAGE,
   type TenantActivationState,
@@ -300,7 +291,7 @@ export { PrismaService as SubscriptionPrismaService } from './lib/prisma/prisma.
 export const ESIGN_ENVELOPE_ALLOWANCE = 'sign.envelopes';
 export const ESIGN_ENVELOPE_SENT_EVENT = 'sign.envelope.sent';
 // Commercial Plans Amendment A1 — capacity (storage), eligibility, legal registry.
-export { CapacityService, type CapacityStatus, type CapacityRefusal, type CapacityReserveResult } from './lib/capacity.service.js';
+export { CapacityService } from './lib/capacity.service.js';
 export { PLAN_ELIGIBILITY_PORT, type PlanEligibilityPort, type PlanEligibilityRule } from './lib/billing/plan-eligibility.port.js';
 export { LegalAcceptanceService, inAppContextRef } from './lib/legal/legal-acceptance.service.js';
 // Privacy Notice 1.1 remediation E-6 — account-holder change notice and delivery evidence.
@@ -367,9 +358,6 @@ export {
   openFreePersonalInTx,
   FREE_SUBSCRIPTION_SOURCE,
   personalSignupMode,
-  type EnsureFreeResult,
-  type FreeSubscriptionRefusal,
-  type PersonalSignupMode,
 } from './lib/free-personal-subscription.js';
 // CCP-A2 (Aramo-CCP-Program-Build-Directive-v1_0-LOCKED §5.1 row A2) — the commercial audit
 // stream, the versioned commercial policy (fail-closed parser) and its pure boundary checks.
@@ -1035,7 +1023,6 @@ export {
 // Aramo Sign Feature-Parity 1.1 — whether the Sign plan includes templates (P-6: Free never).
 export {
   SignTemplateEntitlementService,
-  type SignTemplateEntitlement,
 } from './lib/sign-template-entitlement.service.js';
 // Remaining-Work Consolidated Directive (32e5e3e1) A3 — the Aramo renewal notice (dark unless
 // SIGN_RENEWAL_NOTICES_ENABLED=1; the sign-service worker runs it).
@@ -1058,7 +1045,7 @@ export {
 // regional list prices (A1-3) and the store price reconciliation.
 export { STORE_BILLING_PROVIDERS, isStoreBillingProvider, type StoreBillingProviderKey } from './lib/billing/billing-provider.port.js';
 // India Billing Regions + Razorpay Directive v1.0 (LOCKED) §4.2 — the web billing providers (Stripe, Razorpay).
-export { WEB_BILLING_PROVIDERS, isWebBillingProvider, type WebBillingProviderKey } from './lib/billing/billing-provider.port.js';
+export { isWebBillingProvider } from './lib/billing/billing-provider.port.js';
 export {
   StoreBillingService,
   StoreBillingRefusedError,
@@ -1111,7 +1098,7 @@ export { STORE_PRODUCT_ID, storeProductPinErrors, type StoreProductPin } from '.
 
 // Aramo Sign Business Per-Seat Pricing (Implementation Directive v1.0 LOCKED, Amendment A1) — the version
 // price unit, the seat limit and seat changes.
-export { PLAN_PRICE_UNITS, priceUnitOf, seatPriceUnitRefusal, withPriceUnit, type PlanPriceUnit } from './lib/plan-version.js';
+export { PLAN_PRICE_UNITS, priceUnitOf, seatPriceUnitRefusal, withPriceUnit } from './lib/plan-version.js';
 export { applyPriceUnitEdit } from './lib/commercial/commercial-catalog.js';
 export { BILLING_PROVIDER_SEAT_PORT, type BillingProviderSeatPort, type SeatProrationBehavior } from './lib/billing/billing-provider.port.js';
 export { MAX_SEATS, seatColumnsAfterProviderState, validSeatCount } from './lib/billing/subscription-lifecycle.service.js';
@@ -1162,7 +1149,6 @@ export {
   BillingRegionService,
   GSTIN_PATTERN,
   PAN_PATTERN,
-  PRICE_TAX_MODES,
   SELLING_ENTITY_REGISTRATION_KEYS,
   billingRegionChangeErrors,
   regionEnableRefusal,
@@ -1170,13 +1156,10 @@ export {
   type BillingCountryPort,
   type BillingGatewayConfigured,
   type BillingRegionChange,
-  type BillingRegionView,
   type BillingSegment,
-  type PriceTaxMode,
   type RegionEnableRefusal,
   type RegionSellRefusal,
   type SellingEntityRegistrationKey,
-  type SellingEntityView,
 } from './lib/billing/region/index.js';
 // India Billing Regions + Razorpay (directive v1.0 LOCKED §4.3, §4.5, WS-B) — the web gateways, the
 // gateway registry and the Razorpay adapter (dark until its credentials are set).
@@ -1205,7 +1188,6 @@ export {
 // post-commitment move to the MONTHLY price (Q2).
 export {
   ANNUAL_COMMIT_MONTHS,
-  BILLING_TERMS,
   MAX_TERM_PRICE_MINOR,
   billingTermOf,
   billingTermsRefusal,
@@ -1214,7 +1196,6 @@ export {
   isBillingTerm,
   versionTerms,
   withBillingTerms,
-  type BillingTerm,
   type PlanVersionBillingTerm,
 } from './lib/plan-version.js';
 export { applyAnnualCommitPriceEdit } from './lib/commercial/commercial-catalog.js';

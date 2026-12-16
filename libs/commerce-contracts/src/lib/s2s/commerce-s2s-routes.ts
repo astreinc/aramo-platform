@@ -1,4 +1,24 @@
 import { COMMERCE_CAPABILITY_TENANTS_PATH, COMMERCE_GRANTS_PATH, COMMERCE_TENANT_CAPABILITIES_PATH } from '../plan-access/plan-access-contract.js';
+import {
+  COMMERCE_ACCOUNTS_PATH,
+  COMMERCE_BILLING_EVENTS_PATH,
+  COMMERCE_ALLOWANCE_CONSUME_PATH,
+  COMMERCE_ALLOWANCE_RELEASE_PATH,
+  COMMERCE_ALLOWANCE_RESERVE_PATH,
+  COMMERCE_ALLOWANCE_STALE_PATH,
+  COMMERCE_ALLOWANCE_STATUS_PATH,
+  COMMERCE_BILLING_REGIONS_PATH,
+  COMMERCE_CAPACITY_RELEASE_PATH,
+  COMMERCE_CAPACITY_RESERVE_PATH,
+  COMMERCE_FREE_PERSONAL_PATH,
+  COMMERCE_LEGAL_ACCEPTANCES_PATH,
+  COMMERCE_LEGAL_ACCEPTED_PATH,
+  COMMERCE_LEGAL_IN_APP_PATH,
+  COMMERCE_LEGAL_NOTICE_EVENT_PATH,
+  COMMERCE_LEGAL_NOTICES_ACKNOWLEDGED_PATH,
+  COMMERCE_SEAT_LIMIT_PATH,
+  COMMERCE_TEMPLATE_PLAN_PATH,
+} from '../subscription/subscription-contract.js';
 
 import type { CommerceS2sCaller } from './commerce-s2s.js';
 
@@ -14,6 +34,31 @@ export const COMMERCE_S2S_ROUTE_CALLERS: Readonly<Record<string, readonly Commer
   [COMMERCE_CAPABILITY_TENANTS_PATH]: ['ats'],
   // S2 — R-11: org signup and platform provisioning grants.
   [COMMERCE_GRANTS_PATH]: ['org', 'platform'],
+  // S3 — the account read behind the 7 Sign plan gates; platform-admin's Sign tenant console.
+  [COMMERCE_ACCOUNTS_PATH]: ['sign', 'platform'],
+  [COMMERCE_BILLING_EVENTS_PATH]: ['platform'],
+  [COMMERCE_TEMPLATE_PLAN_PATH]: ['sign'],
+  // S3 — Personal send opens the Free Personal subscription when none is open.
+  [COMMERCE_FREE_PERSONAL_PATH]: ['sign'],
+  // S3 / R-9 — allowance status (sign; ats: the ATS allowance fallback) and the reservation lifecycle (sign).
+  [COMMERCE_ALLOWANCE_STATUS_PATH]: ['sign', 'ats'],
+  [COMMERCE_ALLOWANCE_RESERVE_PATH]: ['sign'],
+  [COMMERCE_ALLOWANCE_CONSUME_PATH]: ['sign'],
+  [COMMERCE_ALLOWANCE_RELEASE_PATH]: ['sign'],
+  [COMMERCE_ALLOWANCE_STALE_PATH]: ['sign'],
+  // S3 / R-9 — storage capacity on upload.
+  [COMMERCE_CAPACITY_RESERVE_PATH]: ['sign'],
+  [COMMERCE_CAPACITY_RELEASE_PATH]: ['sign'],
+  // S3 / R-10 — the purchased seat limit (org reads it before taking the tenant-row lock).
+  [COMMERCE_SEAT_LIMIT_PATH]: ['org'],
+  // S3 / D-4 — legal acceptance (org: signup; sign: §3 lists it for checkout) and the in-app records (sign).
+  [COMMERCE_LEGAL_ACCEPTANCES_PATH]: ['org', 'sign'],
+  [COMMERCE_LEGAL_ACCEPTED_PATH]: ['sign'],
+  [COMMERCE_LEGAL_IN_APP_PATH]: ['sign'],
+  [COMMERCE_LEGAL_NOTICE_EVENT_PATH]: ['sign'],
+  [COMMERCE_LEGAL_NOTICES_ACKNOWLEDGED_PATH]: ['sign'],
+  // S3 — the business signup's billing-region read (country → region).
+  [COMMERCE_BILLING_REGIONS_PATH]: ['org'],
 };
 
 /** The callers a path accepts (empty: the path is not a commerce internal route, refuse all). */

@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { recordUsage } from '@aramo/metering';
 import { v7 as uuidv7 } from 'uuid';
-import { assertMeteredKeyOf, openBaseSubscription, type BillableProductKey } from '@aramo/commerce-contracts';
+import { assertMeteredKeyOf, openBaseSubscription, type BillableProductKey, type AllowanceReadResult, type AllowanceStatus, type AllowanceThreshold, type AllowanceWindowStatus, type ReserveResult, type UnsubscribedState } from '@aramo/commerce-contracts';
 
 import { billingPeriodAt, type BillingPeriod } from './billing-period.js';
 import { planVersionTerms } from './plan-version.js';
@@ -31,46 +31,13 @@ import { PrismaService } from './prisma/prisma.service.js';
 // PINNED plan version (checksum-verified, fail closed), so publishing a later version never
 // changes an existing subscriber's allowance (grandfathering). v1 = the live rows (N-19).
 
-// Personal Free v1.1 §4 — DAILY_LIMIT_REACHED: the plan's day-window cap (a plan
-// without a window row never returns it).
-export type AllowanceUnavailableReason = 'NOT_SUBSCRIBED' | 'LIMIT_REACHED' | 'DAILY_LIMIT_REACHED';
 
 /** Personal Free v1.1 §4 — the day window: any 24 hours, counted from the same ledger. */
 export const DAY_WINDOW_MS = 24 * 60 * 60 * 1000;
 
-export interface AllowanceWindowStatus {
-  readonly window: 'DAY';
-  readonly limit: number;
-  readonly used: number;
-  readonly remaining: number;
-  // When the oldest counted send leaves the window (null while under the cap).
-  readonly next_available_at: Date | null;
-}
-export type AllowanceThreshold = 'OK' | 'WARNING' | 'EXHAUSTED';
 
-export interface AllowanceStatus {
-  readonly subscribed: true;
-  readonly plan_key: string;
-  readonly allowance_key: string;
-  // A1 — null when the plan is unlimited (no numeric ceiling; usage still metered).
-  readonly limit: number | null;
-  readonly unlimited: boolean;
-  readonly used: number;
-  readonly remaining: number | null;
-  readonly period_start: Date;
-  readonly period_end: Date;
-  readonly threshold: AllowanceThreshold;
-  // Personal Free v1.1 §4 — present only when the plan has a day-window cap.
-  readonly daily?: AllowanceWindowStatus;
-}
 
-// Aramo Sign launch — why a tenant cannot send: no open subscription, or the open
-// one is not in a sending state (payment past due beyond grace, incomplete, ended).
-export type UnsubscribedState = 'NONE' | 'PAST_DUE' | 'INCOMPLETE' | 'CANCELED';
 
-export type AllowanceReadResult =
-  | AllowanceStatus
-  | { readonly subscribed: false; readonly allowance_key: string; readonly state?: UnsubscribedState };
 
 // Aramo Sign launch — the effective-entitlement rule (Aramo authoritative):
 // TRIALING / ACTIVE send; PAST_DUE sends only until its grace ends; INCOMPLETE and
@@ -81,9 +48,6 @@ export function subscriptionSends(sub: { status: string; grace_until: Date | nul
   return false;
 }
 
-export type ReserveResult =
-  | { readonly ok: true; readonly already: boolean; readonly status: AllowanceStatus }
-  | { readonly ok: false; readonly reason: AllowanceUnavailableReason; readonly status: AllowanceReadResult };
 
 /** Warning at 80% of the allowance, exhausted at 100%. */
 export function thresholdOf(used: number, limit: number): AllowanceThreshold {

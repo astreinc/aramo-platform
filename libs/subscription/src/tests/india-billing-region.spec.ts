@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { WEB_BILLING_PROVIDERS, type BillingRegionView } from '@aramo/commerce-contracts';
 
-import { isWebBillingProvider, WEB_BILLING_PROVIDERS } from '../lib/billing/billing-provider.port.js';
-import { BILLING_GATEWAY_CONFIGURED, type BillingRegionView } from '../lib/billing/region/billing-region.view.js';
+import { isWebBillingProvider } from '../lib/billing/billing-provider.port.js';
+import { BILLING_GATEWAY_CONFIGURED } from '../lib/billing/region/billing-region.view.js';
 import { BillingRegionChangeError, BillingRegionService } from '../lib/billing/region/billing-region.service.js';
 import { billingRegionChangeErrors, regionEnableRefusal, registrationErrors } from '../lib/billing/region/region-guard.js';
 import {

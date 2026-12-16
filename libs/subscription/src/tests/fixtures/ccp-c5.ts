@@ -1,5 +1,4 @@
-import type { AccountView } from '../../lib/billing/subscription-lifecycle.service.js';
-import { TAX_NOT_ENABLED_REASON } from '../../lib/billing/tax-availability.js';
+import { TAX_NOT_ENABLED_REASON, type AccountView } from '@aramo/commerce-contracts';
 
 // CCP-C5 — the Sign equality goldens (ccp-a4-sign-equality.golden.json, captured on the baseline
 // code b0e59aa6) predate the additive `tax` field on the account read. The replay adapters strip it

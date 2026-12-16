@@ -1,20 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { v7 as uuidv7 } from 'uuid';
+import { type BillingTerm, type WebBillingProviderKey } from '@aramo/commerce-contracts';
 
-import {
-  type BillingTerm,
-  billingTermOf,
-  defaultBillingTerm,
-  hasExplicitTerms,
-  type PlanVersionContent,
-  PlanVersionContentError,
-  type PlanVersionStatus,
-  parsePlanVersionContent,
-  planVersionChecksum,
-  planVersionContentFromRows,
-  planVersionTerms,
-} from './plan-version.js';
-import type { WebBillingProviderKey } from './billing/billing-provider.port.js';
+import { billingTermOf, defaultBillingTerm, hasExplicitTerms, type PlanVersionContent, PlanVersionContentError, type PlanVersionStatus, parsePlanVersionContent, planVersionChecksum, planVersionContentFromRows, planVersionTerms } from './plan-version.js';
 import { PrismaService } from './prisma/prisma.service.js';
 
 // CCP-A5 (PBD §5.1 row A5; MP-A2 N-15…N-18) — the store for subscription."PlanVersion" and its

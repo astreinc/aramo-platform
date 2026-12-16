@@ -1,8 +1,9 @@
 import { createHmac } from 'node:crypto';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { WEB_BILLING_PROVIDERS } from '@aramo/commerce-contracts';
 
-import { BillingProviderUnavailableError, BillingWebhookSignatureError, isWebBillingProvider, WEB_BILLING_PROVIDERS } from '../lib/billing/billing-provider.port.js';
+import { BillingProviderUnavailableError, BillingWebhookSignatureError, isWebBillingProvider } from '../lib/billing/billing-provider.port.js';
 import { BILLING_GATEWAY_REGISTRY, StaticBillingGatewayRegistry, UnboundBillingGatewayError } from '../lib/billing/gateway-registry.js';
 import {
   RAZORPAY_STATUS_MAP,

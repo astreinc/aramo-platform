@@ -1,61 +1,22 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { v7 as uuidv7 } from 'uuid';
-import {
-  isFeatureAvailable,
-  advertisingHeld,
-  featureLabel,
-  LEGAL_DOCUMENTS,
-  LEGAL_DOCUMENT_REGISTRY,
-  approvedLegalDocument,
-  effectiveLegalDocument,
-  type LegalDocumentVersion,
-  BASE_COMPOSITION,
-  assertProductKey,
-  openBaseSubscription,
-  type BillableProductKey,
-} from '@aramo/commerce-contracts';
+import { isFeatureAvailable, advertisingHeld, featureLabel, LEGAL_DOCUMENTS, LEGAL_DOCUMENT_REGISTRY, approvedLegalDocument, effectiveLegalDocument, type LegalDocumentVersion, BASE_COMPOSITION, assertProductKey, openBaseSubscription, type BillableProductKey, type AccountView, type AllowanceReadResult, type BillingRegionView, type BillingTerm, type CapacityStatus, type PlanPriceUnit, type TaxAvailability, type WebBillingProviderKey } from '@aramo/commerce-contracts';
 
-import { type AllowanceReadResult, AllowanceService, subscriptionSends } from '../allowance.service.js';
+import { AllowanceService, subscriptionSends } from '../allowance.service.js';
 import { addMonthsClamped } from '../billing-period.js';
-import { CapacityService, type CapacityStatus } from '../capacity.service.js';
+import { CapacityService } from '../capacity.service.js';
 import { CommercialBillingAdjustmentLedger } from '../commercial/commercial-billing-adjustment.ledger.js';
 import { CommercialConversionLedger, type ConversionReleaseRow } from '../commercial/commercial-conversion.ledger.js';
 import { releaseConsumable } from '../commercial/commercial-conversion.js';
-import {
-  type BillingTerm,
-  billingTermOf,
-  defaultBillingTerm,
-  hasExplicitTerms,
-  PIN_REASON_PROVIDER_PLAN_CHANGE,
-  type PlanPriceUnit,
-  type PlanVersionBillingTerm,
-  type PlanVersionContent,
-  planVersionTerms,
-  priceUnitOf,
-  versionTerms,
-} from '../plan-version.js';
+import { billingTermOf, defaultBillingTerm, hasExplicitTerms, PIN_REASON_PROVIDER_PLAN_CHANGE, type PlanVersionBillingTerm, type PlanVersionContent, planVersionTerms, priceUnitOf, versionTerms } from '../plan-version.js';
 import { currentPublishedVersion } from '../plan-version.repository.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
-import {
-  BILLING_PROVIDER_ADJUSTMENT_PORT,
-  BILLING_PROVIDER_COMMAND_PORT,
-  BILLING_PROVIDER_PORT,
-  type BillingProviderAdjustmentPort,
-  type BillingProviderCommandPort,
-  type BillingProviderPort,
-  type BillingProviderKey,
-  BillingProviderUnavailableError,
-  type ProviderSubscriptionState,
-  type VerifiedBillingEvent,
-  isStoreBillingProvider,
-  isWebBillingProvider,
-  type WebBillingProviderKey,
-} from './billing-provider.port.js';
+import { BILLING_PROVIDER_ADJUSTMENT_PORT, BILLING_PROVIDER_COMMAND_PORT, BILLING_PROVIDER_PORT, type BillingProviderAdjustmentPort, type BillingProviderCommandPort, type BillingProviderPort, type BillingProviderKey, BillingProviderUnavailableError, type ProviderSubscriptionState, type VerifiedBillingEvent, isStoreBillingProvider, isWebBillingProvider } from './billing-provider.port.js';
 import { BILLING_GATEWAY_REGISTRY, type BillingGatewayRegistry } from './gateway-registry.js';
 import { BILLING_COUNTRY_PORT, type BillingCountryPort } from './region/billing-country.port.js';
 import { BillingRegionService } from './region/billing-region.service.js';
-import type { BillingRegionView, BillingSegment, RegionSellRefusal } from './region/billing-region.view.js';
+import type { BillingSegment, RegionSellRefusal } from './region/billing-region.view.js';
 import { STORE_SUBSCRIPTION_READER, type StoreSubscriptionReader } from './store/store-billing.port.js';
 import {
   BILLING_COMMAND_UNCONFIRMED_STATES,
@@ -71,7 +32,7 @@ import { ORGANIZATION_BILLING_PROFILE_PORT, type OrganizationBillingProfile, typ
 import { PLAN_ELIGIBILITY_PORT, type PlanEligibilityPort, type PlanEligibilityRule } from './plan-eligibility.port.js';
 import { type PriceResolution, effectiveProviderPrice, parsePlanPrices, pinTermFor, resolvePriceToVersion, resolveStoreProductToVersion, storePinInterval } from './provider-price.js';
 import { GOVERNED_SUBSCRIPTION_OPEN, isGovernedSubscription, takeBillingLock } from './governed-subscription.js';
-import { taxAvailability, type TaxAvailability } from './tax-availability.js';
+import { taxAvailability } from './tax-availability.js';
 
 export { parsePlanPrices } from './provider-price.js';
 
@@ -469,46 +430,6 @@ export interface CatalogTermView {
   purchasable: boolean;
   /** ANNUAL_COMMIT is sold on the web only; MONTHLY also in the apps. */
   web_only: boolean;
-}
-
-export interface SubscriptionView {
-  plan_key: string;
-  plan_name: string;
-  source: string;
-  status: string;
-  sending: boolean;
-  started_at: Date;
-  ended_at: Date | null;
-  current_period_end: Date | null;
-  cancel_at_period_end: boolean;
-  grace_until: Date | null;
-  billing_managed: boolean;
-  // CCP-PERSONAL-ARRANGED-1 P-7 — the plan is arranged with Aramo (a governed row with an arrangement, COMP or
-  // AGREED): no price, commitment or term is derived from the plan version for it (those fields are null).
-  arranged: boolean;
-  // A1 — the commitment term and its cancellation flag (separate from the
-  // monthly invoice period), and the plan-eligibility state.
-  commitment_months: number | null;
-  // Sign Monthly and Annual-Commitment Pricing v1.0 — the billing term (a legacy row: its version's derived term).
-  term: BillingTerm | null;
-  commitment_end: Date | null;
-  cancel_requested_within_commitment: boolean;
-  eligibility_state: string | null;
-  list_price: { amount_minor: number; currency: string; interval: string | null } | null;
-  features: { feature_key: string; enabled: boolean; available: boolean }[];
-  // Post-termination export access, only when the (legal-pending) window is configured.
-  export_access_until: Date | null;
-}
-
-export interface AccountView {
-  subscription: SubscriptionView | null;
-  allowance: AllowanceReadResult;
-  storage: CapacityStatus | null;
-  billing_available: boolean;
-  // CCP-C5 — tax is a designed disabled state until Stripe Tax registration (PBD §10).
-  tax: TaxAvailability;
-  // Sign Business per-seat pricing (directive v1.0 §3.3.4) — the shown subscription's pinned price unit (null: none).
-  price_unit: PlanPriceUnit | null;
 }
 
 export interface ApplyResult {

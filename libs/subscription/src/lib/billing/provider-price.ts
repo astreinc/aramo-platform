@@ -1,10 +1,9 @@
 import type { BillableProductKey } from '@aramo/commerce-contracts';
+import { type BillingTerm, type PlanPriceUnit, type WebBillingProviderKey } from '@aramo/commerce-contracts';
 
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { currentPublishedVersion } from '../plan-version.repository.js';
-import { type BillingTerm, defaultBillingTerm, hasExplicitTerms, planVersionTerms, priceUnitOf, type PlanPriceUnit, type PlanVersionContent } from '../plan-version.js';
-
-import type { WebBillingProviderKey } from './billing-provider.port.js';
+import { defaultBillingTerm, hasExplicitTerms, planVersionTerms, priceUnitOf, type PlanVersionContent } from '../plan-version.js';
 
 // CCP-A5 (MP-A2 N-17; Charter D3 "moved into PlanVersion data, with an env-parity check during
 // cutover") — the provider price is pinned to the plan version (subscription."PlanVersionPrice")

@@ -7,7 +7,7 @@ import {
   ReleaseIdentityService,
   RequestIdMiddleware,
 } from '@aramo/common';
-import { CommerceCallerModule, CommercePlanAccessModule } from '@aramo/commerce-contracts';
+import { CommerceCallerModule, CommercePlanAccessModule, CommerceSubscriptionsModule } from '@aramo/commerce-contracts';
 import { VisibilityInterceptor, VisibilityModule } from '@aramo/visibility';
 import { ActivityModule } from '@aramo/activity';
 import { AttachmentModule } from '@aramo/attachment';
@@ -189,6 +189,9 @@ import { AtsOrgDirectoryModule } from './org-directory/ats-org-directory.module.
     // COMMERCE-OWNER-1 (LOCKED) S2 — this service's commerce identity: plan access is a signed commerce call
     // (aramo-commerce-s2s-v1, caller `ats`, COMMERCE_S2S_KEY_ATS).
     CommerceCallerModule.forRoot('ats'),
+    // COMMERCE-OWNER-1 (LOCKED) S3 — subscription reads/commands (account, allowance, capacity, seat limit,
+    // legal acceptance) are signed commerce calls; fail closed.
+    CommerceSubscriptionsModule,
     AuthModule,
     // D-7(b) (LOCKED) R-3 — @Global: org-service's read contracts (ORG_IDENTITY_DIRECTORY) and the
     // tenant-status contract the write freeze reads (ORG_TENANT_STATUS_READER).

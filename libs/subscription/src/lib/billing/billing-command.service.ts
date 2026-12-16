@@ -1,6 +1,6 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { v7 as uuidv7 } from 'uuid';
-import { assertProductKey, type BillableProductKey } from '@aramo/commerce-contracts';
+import { assertProductKey, type BillableProductKey, type WebBillingProviderKey } from '@aramo/commerce-contracts';
 
 import type { Prisma } from '../../../prisma/generated/client/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -10,18 +10,7 @@ import { canonicalJson } from '../commercial/commercial-policy.js';
 import { refundReservations } from '../commercial/refund-remainder.gate.js';
 import { assessRefundAmount } from '../commercial/refund-remainder.js';
 
-import {
-  BILLING_PROVIDER_ADJUSTMENT_PORT,
-  BILLING_PROVIDER_COMMAND_PORT,
-  BILLING_PROVIDER_PORT,
-  type BillingProviderAdjustmentPort,
-  type BillingProviderCommandPort,
-  type BillingProviderKey,
-  type BillingProviderPort,
-  BillingProviderUnavailableError,
-  type WebBillingProviderKey,
-  isWebBillingProvider,
-} from './billing-provider.port.js';
+import { BILLING_PROVIDER_ADJUSTMENT_PORT, BILLING_PROVIDER_COMMAND_PORT, BILLING_PROVIDER_PORT, type BillingProviderAdjustmentPort, type BillingProviderCommandPort, type BillingProviderKey, type BillingProviderPort, BillingProviderUnavailableError, isWebBillingProvider } from './billing-provider.port.js';
 import { BILLING_GATEWAY_REGISTRY, type BillingGatewayRegistry } from './gateway-registry.js';
 import { liveStripeBillingHeld } from './live-billing-switch.js';
 import {

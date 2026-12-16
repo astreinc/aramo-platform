@@ -11575,6 +11575,11 @@
     {
       "from": "ci/config/api-surface-manifest.json",
       "status": "unscoped",
+      "to": "apps/commerce-service/src/app/subscription-reads/subscription-reads-internal.controller.ts"
+    },
+    {
+      "from": "ci/config/api-surface-manifest.json",
+      "status": "unscoped",
       "to": "apps/documents-service/src/app/approved-template/approved-template.controller.ts"
     },
     {
@@ -30122,6 +30127,51 @@
       "to": "doc/legal/aramo/privacy-notice.md"
     },
     {
+      "from": "libs/commerce-contracts/src/lib/subscription/subscription-views.ts",
+      "status": "production",
+      "to": "libs/subscription/src/lib/allowance.service.ts"
+    },
+    {
+      "from": "libs/commerce-contracts/src/lib/subscription/subscription-views.ts",
+      "status": "production",
+      "to": "libs/subscription/src/lib/billing/billing-provider.port.ts"
+    },
+    {
+      "from": "libs/commerce-contracts/src/lib/subscription/subscription-views.ts",
+      "status": "production",
+      "to": "libs/subscription/src/lib/billing/region/billing-region.view.ts"
+    },
+    {
+      "from": "libs/commerce-contracts/src/lib/subscription/subscription-views.ts",
+      "status": "production",
+      "to": "libs/subscription/src/lib/billing/subscription-lifecycle.service.ts"
+    },
+    {
+      "from": "libs/commerce-contracts/src/lib/subscription/subscription-views.ts",
+      "status": "production",
+      "to": "libs/subscription/src/lib/billing/tax-availability.ts"
+    },
+    {
+      "from": "libs/commerce-contracts/src/lib/subscription/subscription-views.ts",
+      "status": "production",
+      "to": "libs/subscription/src/lib/capacity.service.ts"
+    },
+    {
+      "from": "libs/commerce-contracts/src/lib/subscription/subscription-views.ts",
+      "status": "production",
+      "to": "libs/subscription/src/lib/free-personal-subscription.ts"
+    },
+    {
+      "from": "libs/commerce-contracts/src/lib/subscription/subscription-views.ts",
+      "status": "production",
+      "to": "libs/subscription/src/lib/plan-version.ts"
+    },
+    {
+      "from": "libs/commerce-contracts/src/lib/subscription/subscription-views.ts",
+      "status": "production",
+      "to": "libs/subscription/src/lib/sign-template-entitlement.service.ts"
+    },
+    {
       "from": "libs/common/prisma/schema.prisma",
       "status": "unscoped",
       "to": "doc/05-conventions.md"
@@ -33928,6 +33978,12 @@
       "from": "libs/subscription/src/tests/ccp-c5-tax-disabled.spec.ts",
       "status": "excluded",
       "to": "doc/ccp/slices/CCP-C5-acceptance.md"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "libs/subscription/src/tests/ccp-c5-tax-disabled.spec.ts",
+      "status": "excluded",
+      "to": "libs/commerce-contracts/src/lib/subscription/subscription-views.ts"
     },
     {
       "excludedBy": "src/tests/**/*",

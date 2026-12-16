@@ -13,14 +13,10 @@
 // authorization, which replaces this module (and the C5 no-tax guard spec) deliberately.
 // No request to the billing provider asks it to calculate, collect or record tax
 // (libs/subscription/src/tests/ccp-c5-tax-disabled.spec.ts proves this by source scan and by a
-// fake provider client on every provider call).
+// fake provider client on every provider call). COMMERCE-OWNER-1 (LOCKED) S3 — the reason constant and the
+// state type are the commerce contract's (one definition; a pure constant module, no read of any kind).
 
-export const TAX_NOT_ENABLED_REASON = 'STRIPE_TAX_NOT_REGISTERED' as const;
-
-export interface TaxAvailability {
-  readonly enabled: false;
-  readonly reason: typeof TAX_NOT_ENABLED_REASON;
-}
+import { TAX_NOT_ENABLED_REASON, type TaxAvailability } from '@aramo/commerce-contracts';
 
 /** The tax state of every billing read: always disabled (a fresh object, so no caller can share or mutate it). */
 export function taxAvailability(): TaxAvailability {

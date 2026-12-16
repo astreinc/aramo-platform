@@ -1,9 +1,9 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
-import { assertProductKey, isProductKey, type BillableProductKey } from '@aramo/commerce-contracts';
+import { assertProductKey, isProductKey, type BillableProductKey, type TaxAvailability } from '@aramo/commerce-contracts';
 
 import { billingPeriodAt, type BillingPeriod } from '../billing-period.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { taxAvailability, type TaxAvailability } from '../billing/tax-availability.js';
+import { taxAvailability } from '../billing/tax-availability.js';
 
 import { COMMERCIAL_OPEN_STATES } from './commercial-change-request.js';
 import { COMMERCIAL_ORG_DIRECTORY, commercialTenant, commercialTenantNames, type CommercialOrgDirectory } from './commercial-org-directory.port.js';

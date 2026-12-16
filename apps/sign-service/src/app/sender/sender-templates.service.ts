@@ -4,7 +4,6 @@ import type { AuthContextType } from '@aramo/auth';
 import { EsignSenderRepository, SignUserProfileRepository, type TemplateFieldInput, type TemplateRecipientInput } from '@aramo/sign';
 import { type SignTemplateFieldDefinition, type SignTemplateSigning } from '@aramo/documents-contracts';
 import { type FilledTemplateDocument } from '@aramo/template-fill';
-import { SignTemplateEntitlementService } from '@aramo/subscription';
 import { EMAIL_PATTERN, ENVELOPE_SUBJECT_MAX, templateSection } from '@aramo/sign-client';
 import {
   RETIRED_FIELD_TYPES,
@@ -18,6 +17,7 @@ import {
   templateNameModeOf,
   type TemplateFieldSettings,
 } from '@aramo/sign-fields';
+import { COMMERCE_TEMPLATE_PLANS, type CommerceTemplatePlans } from '@aramo/commerce-contracts';
 
 import { DOCUMENT_TEMPLATES_PORT, type DocumentTemplatesPort } from '../document-templates-http.adapter.js';
 import { SIGN_TEMPLATES_FEATURE, SignFeatureGate } from '../sign-feature.gate.js';
@@ -148,7 +148,7 @@ export class SenderTemplatesService {
     private readonly repo: EsignSenderRepository,
     private readonly envelopes: SenderEnvelopeService,
     // Feature-Parity 1.1 — whether the tenant's Sign plan includes templates (P-6).
-    private readonly entitlements: SignTemplateEntitlementService,
+    @Inject(COMMERCE_TEMPLATE_PLANS) private readonly entitlements: CommerceTemplatePlans,
     // M-A12 W1-F — per-user template favorites.
     @Optional() private readonly userData?: SignUserProfileRepository,
   ) {}

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AuthContextType } from '@aramo/auth';
-import { type SignTemplateEntitlement } from '@aramo/subscription';
 import { type FilledTemplateDocument } from '@aramo/template-fill';
+import { type SignTemplateEntitlement } from '@aramo/commerce-contracts';
 
 import { type DocumentTemplatesPort } from '../app/document-templates-http.adapter.js';
 import { SIGN_TEMPLATES_FEATURE, SignFeatureGate } from '../app/sign-feature.gate.js';

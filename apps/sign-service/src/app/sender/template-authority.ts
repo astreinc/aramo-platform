@@ -1,5 +1,5 @@
 import type { OrgIdentityDirectory } from '@aramo/org-connections';
-import type { SignTemplateEntitlement } from '@aramo/subscription';
+import { type SignTemplateEntitlement } from '@aramo/commerce-contracts';
 
 // Aramo-TEMPLATE-PRODUCT-1 Implementation Directive v1.0 (LOCKED) §8.1 / §8.5 — what the person
 // may do with templates in Aramo Sign, for the sender context (the UI only reflects it; every

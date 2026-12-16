@@ -1,33 +1,9 @@
 // Aramo India Billing Regions + Razorpay Directive v1.0 (LOCKED) §4.1, §5, §6 — the billing region read
 // model and the governed change (BILLING_REGION_CHANGE, ruling Q3). Types only.
 
-import type { WebBillingProviderKey } from '../billing-provider.port.js';
+import { type PriceTaxMode, type WebBillingProviderKey } from '@aramo/commerce-contracts';
 
 export type BillingSegment = 'PERSONAL' | 'BUSINESS';
-
-export const PRICE_TAX_MODES = ['UNSET', 'INCLUSIVE', 'EXCLUSIVE'] as const;
-/** Whether a configured price already includes tax. Recorded only; nothing computes tax (CCP-C5). */
-export type PriceTaxMode = (typeof PRICE_TAX_MODES)[number];
-
-export interface SellingEntityView {
-  id: string;
-  key: string;
-  display_name: string;
-  legal_name: string;
-  country: string;
-  active: boolean;
-}
-
-export interface BillingRegionView {
-  country: string;
-  gateway: WebBillingProviderKey;
-  currency: string;
-  enabled: boolean;
-  personal_web_enabled: boolean;
-  business_web_enabled: boolean;
-  price_tax_mode: PriceTaxMode;
-  selling_entity: SellingEntityView;
-}
 
 export type RegionSellRefusal = 'region_not_supported' | 'region_disabled' | 'segment_disabled' | 'gateway_not_configured';
 

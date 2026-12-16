@@ -1,26 +1,6 @@
-import { FEATURE_AVAILABILITY, ProductContextError, productOfMeteredKey } from '@aramo/commerce-contracts';
+import { FEATURE_AVAILABILITY, ProductContextError, productOfMeteredKey, type PlanPriceUnit } from '@aramo/commerce-contracts';
 
-import {
-  ANNUAL_COMMIT_MONTHS,
-  billingTermsRefusal,
-  hasExplicitTerms,
-  MAX_REGIONAL_PRICE_MINOR,
-  MAX_TERM_PRICE_MINOR,
-  MAX_UNIT_PRICE_MINOR,
-  type PlanPriceUnit,
-  type PlanVersionBillingTerm,
-  type PlanVersionContent,
-  PlanVersionContentError,
-  type PlanVersionRegionalPriceTerm,
-  parsePlanVersionContent,
-  priceUnitOf,
-  seatPriceUnitRefusal,
-  versionTerms,
-  withBillingTerms,
-  withPriceUnit,
-  withRegionalPrices,
-  withUnitPrices,
-} from '../plan-version.js';
+import { ANNUAL_COMMIT_MONTHS, billingTermsRefusal, hasExplicitTerms, MAX_REGIONAL_PRICE_MINOR, MAX_TERM_PRICE_MINOR, MAX_UNIT_PRICE_MINOR, type PlanVersionBillingTerm, type PlanVersionContent, PlanVersionContentError, type PlanVersionRegionalPriceTerm, parsePlanVersionContent, priceUnitOf, seatPriceUnitRefusal, versionTerms, withBillingTerms, withPriceUnit, withRegionalPrices, withUnitPrices } from '../plan-version.js';
 import { isMeteredUnitKey } from '../usage/metered-units.js';
 
 // CCP-B2 (Aramo-CCP-Program-Build-Directive-v1_0-LOCKED §5.3 row B2; MP-A2 N-15, N-16) — the

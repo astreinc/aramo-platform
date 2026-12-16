@@ -1,5 +1,7 @@
 import { createHash } from 'node:crypto';
 
+import { BILLING_TERMS, type BillingTerm, type PlanPriceUnit } from '@aramo/commerce-contracts';
+
 import { canonicalJson } from './commercial/commercial-policy.js';
 import { METERED_UNIT_KEYS, isMeteredUnitKey } from './usage/metered-units.js';
 
@@ -140,8 +142,6 @@ export interface PlanVersionContent {
 
 // ---- billing terms (Monthly and Annual-Commitment Pricing Directive v1.0) ----------------------
 
-export const BILLING_TERMS = ['MONTHLY', 'ANNUAL_COMMIT'] as const;
-export type BillingTerm = (typeof BILLING_TERMS)[number];
 export function isBillingTerm(v: unknown): v is BillingTerm {
   return v === 'MONTHLY' || v === 'ANNUAL_COMMIT';
 }
@@ -187,8 +187,6 @@ export function billingTermOf(content: Pick<PlanVersionContent, 'plan' | 'terms'
 /** The upper bound of a term price (minor units). */
 export const MAX_TERM_PRICE_MINOR = 100_000_000;
 
-/** Per-seat pricing — the price unit of a version as the APIs present it. */
-export type PlanPriceUnit = 'ACCOUNT' | 'SEAT';
 export const PLAN_PRICE_UNITS: readonly PlanPriceUnit[] = ['ACCOUNT', 'SEAT'];
 
 /** M-A12 A1-3 — one regional list price of a version. */

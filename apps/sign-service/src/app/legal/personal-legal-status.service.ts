@@ -2,7 +2,6 @@ import { Inject, Injectable, Optional } from '@nestjs/common';
 import { AramoError } from '@aramo/common';
 import { ORG_IDENTITY_DIRECTORY, type OrgIdentityDirectory } from '@aramo/org-connections';
 import { type TenantDto } from '@aramo/identity-contracts';
-import { LegalAcceptanceService } from '@aramo/subscription';
 import {
   LEGAL_CLOCK,
   LEGAL_DOCUMENTS,
@@ -15,6 +14,8 @@ import {
   systemLegalClock,
   type LegalClock,
   type LegalDocumentVersion,
+  COMMERCE_LEGAL_ACCEPTANCES,
+  type CommerceLegalAcceptances,
 } from '@aramo/commerce-contracts';
 
 import { signTenantById } from '../org-directory/sign-org-directory.js';
@@ -66,7 +67,7 @@ export class PersonalLegalStatusService {
   private readonly clock: LegalClock;
 
   constructor(
-    private readonly acceptances: LegalAcceptanceService,
+    @Inject(COMMERCE_LEGAL_ACCEPTANCES) private readonly acceptances: CommerceLegalAcceptances,
     // D-7(b) R-3 — the tenant kind and the user's email come from org-service's read contracts.
     @Inject(ORG_IDENTITY_DIRECTORY) private readonly org: OrgIdentityDirectory,
     @Optional() @Inject(LEGAL_DOCUMENT_REGISTRY) legal?: readonly LegalDocumentVersion[],

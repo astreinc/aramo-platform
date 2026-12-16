@@ -128,13 +128,33 @@ describe('aramo-commerce-s2s-v1', () => {
     }
   });
 
-  it('S2 routes: exactly the plan-access paths, each with its callers; an unlisted path refuses every caller', () => {
-    expect(Object.keys(COMMERCE_S2S_ROUTE_CALLERS).sort()).toEqual(
-      [COMMERCE_CAPABILITY_TENANTS_PATH, COMMERCE_GRANTS_PATH, COMMERCE_TENANT_CAPABILITIES_PATH].sort(),
-    );
-    expect([...commerceS2sRouteCallers(COMMERCE_TENANT_CAPABILITIES_PATH)].sort()).toEqual(['ats', 'documents', 'org', 'platform', 'sign']);
-    expect(commerceS2sRouteCallers(COMMERCE_CAPABILITY_TENANTS_PATH)).toEqual(['ats']);
-    expect([...commerceS2sRouteCallers(COMMERCE_GRANTS_PATH)].sort()).toEqual(['org', 'platform']);
+  it('S2 + S3 routes: exactly these paths, each with exactly its callers; an unlisted path refuses every caller', () => {
+    const expected: Record<string, string[]> = {
+      '/internal/commerce/tenants/capabilities': ['ats', 'documents', 'org', 'platform', 'sign'],
+      '/internal/commerce/capabilities/tenants': ['ats'],
+      '/internal/commerce/grants': ['org', 'platform'],
+      '/internal/commerce/accounts': ['platform', 'sign'],
+      '/internal/commerce/accounts/billing-events': ['platform'],
+      '/internal/commerce/sign/template-plan': ['sign'],
+      '/internal/commerce/personal/free-subscription': ['sign'],
+      '/internal/commerce/allowances/status': ['ats', 'sign'],
+      '/internal/commerce/allowances/reserve': ['sign'],
+      '/internal/commerce/allowances/consume': ['sign'],
+      '/internal/commerce/allowances/release': ['sign'],
+      '/internal/commerce/allowances/stale': ['sign'],
+      '/internal/commerce/capacity/reserve': ['sign'],
+      '/internal/commerce/capacity/release': ['sign'],
+      '/internal/commerce/tenants/seat-limit': ['org'],
+      '/internal/commerce/legal-acceptances': ['org', 'sign'],
+      '/internal/commerce/legal-acceptances/accepted': ['sign'],
+      '/internal/commerce/legal-acceptances/in-app': ['sign'],
+      '/internal/commerce/legal-notices/in-service': ['sign'],
+      '/internal/commerce/legal-notices/acknowledged': ['sign'],
+      '/internal/commerce/billing-regions': ['org'],
+    };
+    expect(Object.keys(COMMERCE_S2S_ROUTE_CALLERS).sort()).toEqual(Object.keys(expected).sort());
+    for (const [p, callers] of Object.entries(expected)) expect([...commerceS2sRouteCallers(p)].sort(), p).toEqual(callers);
+    expect(COMMERCE_TENANT_CAPABILITIES_PATH in COMMERCE_S2S_ROUTE_CALLERS && COMMERCE_CAPABILITY_TENANTS_PATH in COMMERCE_S2S_ROUTE_CALLERS && COMMERCE_GRANTS_PATH in COMMERCE_S2S_ROUTE_CALLERS).toBe(true);
     expect(commerceS2sRouteCallers(PATH)).toEqual([]);
     expect(commerceS2sRouteCallers('__proto__')).toEqual([]);
   });

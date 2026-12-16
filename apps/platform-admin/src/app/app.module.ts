@@ -1,6 +1,6 @@
 import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { CommonModule, RequestIdMiddleware } from '@aramo/common';
-import { CommerceCallerModule } from '@aramo/commerce-contracts';
+import { CommerceCallerModule, CommerceSubscriptionsModule } from '@aramo/commerce-contracts';
 
 import { PlatformModule } from './platform/platform.module.js';
 
@@ -8,7 +8,7 @@ import { PlatformModule } from './platform/platform.module.js';
 // the tables it writes; platform-admin keeps the operator console only.
 @Module({
   // COMMERCE-OWNER-1 (LOCKED) S2 — platform-admin's commerce identity (caller `platform`, COMMERCE_S2S_KEY_PLATFORM).
-  imports: [CommonModule, CommerceCallerModule.forRoot('platform'), PlatformModule],
+  imports: [CommonModule, CommerceCallerModule.forRoot('platform'), CommerceSubscriptionsModule, PlatformModule],
 })
 export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer): void {

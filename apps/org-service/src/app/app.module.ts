@@ -2,7 +2,7 @@ import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { APP_FILTER, APP_INTERCEPTOR } from '@nestjs/core';
 import { AuthModule, PORTAL_SESSION_SCOPES } from '@aramo/auth';
 import { AramoExceptionFilter, CommonModule, RequestIdMiddleware } from '@aramo/common';
-import { CommerceCallerModule } from '@aramo/commerce-contracts';
+import { CommerceCallerModule, CommerceSubscriptionsModule } from '@aramo/commerce-contracts';
 import {
   AuthorizationResolverModule,
   IdentityCoreModule,
@@ -46,6 +46,9 @@ import { SignSeatLimitAdapter } from './organization/sign-seat-limit.adapter.js'
     // COMMERCE-OWNER-1 (LOCKED) S2 — this service's commerce identity: plan access is a signed commerce call
     // (aramo-commerce-s2s-v1, caller `org`, COMMERCE_S2S_KEY_ORG).
     CommerceCallerModule.forRoot('org'),
+    // COMMERCE-OWNER-1 (LOCKED) S3 — subscription reads/commands (account, allowance, capacity, seat limit,
+    // legal acceptance) are signed commerce calls; fail closed.
+    CommerceSubscriptionsModule,
     AuthModule,
     // HF-AUTH-1 — the @Global compact-token authorization resolver, in-process: org-service owns the
     // identity schema. D-7(b) (LOCKED) R-1 — the same resolver answers the authorization endpoint the

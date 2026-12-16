@@ -1,12 +1,9 @@
 // Aramo India Billing Regions + Razorpay Directive v1.0 (LOCKED) §5, §6 — the pure region rules: the G-3
 // enable guard and the shape of a BILLING_REGION_CHANGE (its registration identifiers included). No I/O.
 
-import {
-  PRICE_TAX_MODES,
-  SELLING_ENTITY_REGISTRATION_KEYS,
-  type BillingRegionView,
-  type RegionEnableRefusal,
-} from './billing-region.view.js';
+import { PRICE_TAX_MODES, type BillingRegionView } from '@aramo/commerce-contracts';
+
+import { SELLING_ENTITY_REGISTRATION_KEYS, type RegionEnableRefusal } from './billing-region.view.js';
 
 /**
  * Directive §6 G-3 — whether a region may be switched ON (null = it may). Refused unless its gateway is

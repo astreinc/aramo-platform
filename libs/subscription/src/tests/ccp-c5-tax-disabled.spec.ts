@@ -2,6 +2,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { TAX_NOT_ENABLED_REASON } from '@aramo/commerce-contracts';
 
 import type { AllowanceService } from '../lib/allowance.service.js';
 import {
@@ -18,7 +19,7 @@ import { StripeBillingProvider } from '../lib/billing/stripe-billing.provider.js
 import { RazorpayBillingProvider } from '../lib/billing/razorpay-billing.provider.js';
 import { wireAccountParams, wireInvoiceState } from '../lib/billing/stripe-wire.js';
 import { SubscriptionLifecycleService } from '../lib/billing/subscription-lifecycle.service.js';
-import { TAX_NOT_ENABLED_REASON, taxAvailability } from '../lib/billing/tax-availability.js';
+import { taxAvailability } from '../lib/billing/tax-availability.js';
 import type { CapacityService } from '../lib/capacity.service.js';
 import { CommercialSubscriptionReadService } from '../lib/commercial/commercial-subscription-read.service.js';
 import type { PrismaService } from '../lib/prisma/prisma.service.js';
@@ -92,9 +93,16 @@ describe('CCP-C5 the tax state', () => {
 
   it('C5-T-3 source: the state module is a constant (no env, settings or database read; no enabled=true anywhere)', () => {
     const src = readFileSync(resolve(BILLING, 'tax-availability.ts'), 'utf8');
-    expect(src).not.toMatch(/process\.env|import\s/);
+    // COMMERCE-OWNER-1 (LOCKED) S3 — the one import allowed is the pure contract constant and type (no read).
+    const imports = src.match(/^import\s.*$/gm) ?? [];
+    expect(imports).toEqual(["import { TAX_NOT_ENABLED_REASON, type TaxAvailability } from '@aramo/commerce-contracts';"]);
+    expect(src).not.toMatch(/process\.env|require\(|readFileSync|prisma/i);
     expect(src).not.toMatch(/enabled:\s*true/);
-    expect(src.match(/enabled:\s*false/g)?.length).toBe(2);
+    expect(src.match(/enabled:\s*false/g)?.length).toBe(1);
+    // The state type (the commerce contract's since COMMERCE-OWNER-1 S3) admits only the disabled state.
+    const view = readFileSync(resolve(REPO, 'libs/commerce-contracts/src/lib/subscription/subscription-views.ts'), 'utf8');
+    expect(view).toMatch(/export interface TaxAvailability \{\n {2}readonly enabled: false;\n {2}readonly reason: typeof TAX_NOT_ENABLED_REASON;\n\}/);
+    expect(view).toMatch(/export const TAX_NOT_ENABLED_REASON = 'STRIPE_TAX_NOT_REGISTERED' as const;/);
   });
 
   it('C5-T-4 no env flag: no billing source reads an environment name containing TAX, and the prod operator contract has none', () => {

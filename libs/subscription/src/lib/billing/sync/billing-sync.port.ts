@@ -3,7 +3,7 @@
 // create-or-adopt, then name / description, prices and countries. Idempotent: running it twice with the
 // same target changes nothing the second time. Never logs a credential.
 
-import type { BillingTerm } from '../../plan-version.js';
+import { type BillingTerm } from '@aramo/commerce-contracts';
 
 import type { BillingInterval, BillingProvider } from './billing-product.js';
 

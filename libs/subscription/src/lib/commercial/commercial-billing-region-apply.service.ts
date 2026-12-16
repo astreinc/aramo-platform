@@ -1,7 +1,8 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
+import { type BillingRegionView } from '@aramo/commerce-contracts';
 
 import { BillingRegionChangeError, BillingRegionService } from '../billing/region/billing-region.service.js';
-import type { BillingRegionChange, BillingRegionView, RegionEnableRefusal } from '../billing/region/billing-region.view.js';
+import type { BillingRegionChange, RegionEnableRefusal } from '../billing/region/billing-region.view.js';
 import { regionEnableRefusal } from '../billing/region/region-guard.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 

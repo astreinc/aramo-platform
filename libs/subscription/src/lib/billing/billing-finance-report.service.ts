@@ -1,5 +1,5 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
-import { PRODUCT_CAPABILITIES, assertProductKey, isProductKey, type BillableProductKey } from '@aramo/commerce-contracts';
+import { PRODUCT_CAPABILITIES, assertProductKey, isProductKey, type BillableProductKey, type TaxAvailability } from '@aramo/commerce-contracts';
 
 import { type UnlinkedReceipt, unlinkedReceipts } from '../commercial/commercial-payment-record.js';
 import { planVersionTerms, type PlanVersionContent } from '../plan-version.js';
@@ -9,7 +9,7 @@ import { COMMERCIAL_ORG_DIRECTORY, commercialTenantNames, type CommercialOrgDire
 import { BILLING_PROVIDER_PORT, type BillingProviderPort } from './billing-provider.port.js';
 import { RESIDUAL_AUTHORITY_SQL, entitlementGaps, type ResidualAuthorityKind } from './entitlement-subscription-gap.js';
 import { GOVERNED_SUBSCRIPTION_OPEN } from './governed-subscription.js';
-import { taxAvailability, type TaxAvailability } from './tax-availability.js';
+import { taxAvailability } from './tax-availability.js';
 
 // CCP-C6 (Aramo-CCP-Program-Build-Directive-v1_0-LOCKED §5.2 row C6; Conversion Rule C-8;
 // PLATFORM-UX-1 Amendment A1-4a) — the READ-ONLY Finance reports: the renewals queue, outstanding

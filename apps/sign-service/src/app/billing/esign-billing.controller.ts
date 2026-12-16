@@ -18,51 +18,15 @@ import {
 import { AramoError, AramoExceptionFilter, type ErrorCode, RequestId } from '@aramo/common';
 import { AuthContext, type AuthContextType, JwtAuthGuard } from '@aramo/auth';
 import { RequireScopes, RolesGuard } from '@aramo/authorization';
-import {
-  EntitlementGuard,
+import { EntitlementGuard,
   RequireCapability,
   SIGN_PRODUCT_KEY,
   approvedLegalDocument,
-  signComingSoon,
-} from '@aramo/commerce-contracts';
+  signComingSoon, type BillingRegionView, type WebBillingProviderKey } from '@aramo/commerce-contracts';
 import { ORG_IDENTITY_DIRECTORY, type OrgIdentityDirectory } from '@aramo/org-connections';
 import { ESIGN_SCOPE, EsignSenderConsumerGuard } from '@aramo/identity-contracts';
 import { DEFAULT_SIGN_BASE_URL, signBaseUrl } from '@aramo/sign';
-import {
-  BILLING_GATEWAY_REGISTRY,
-  BILLING_PROVIDER_PORT,
-  type BillingGatewayRegistry,
-  BillingRegionService,
-  type BillingRegionView,
-  type BillingSegment,
-  type RegionSellRefusal,
-  type WebBillingProviderKey,
-  BillingWebhookInboxService,
-  type BillingProviderPort,
-  BillingProviderUnavailableError,
-  BillingRefusedError,
-  BillingWebhookSignatureError,
-  ESIGN_ENVELOPE_ALLOWANCE,
-  MeteredUsageService,
-  SeatBillingService,
-  SeatChangeRefusedError,
-  SelfServiceBillingService,
-  SelfServiceRefusedError,
-  validSeatCount,
-  isBillingTerm,
-  type CatalogTermView,
-  type SelfServiceRefusal,
-  SubscriptionLifecycleService,
-  TENANT_ACTIVATION_PENDING_MESSAGE,
-  checkoutTermsDocument,
-  FreePersonalPlanKey,
-  type WebhookResult,
-  StoreBillingRefusedError,
-  StoreBillingService,
-  StoreVerificationError,
-  type StoreCaller,
-  type StorePlatform,
-} from '@aramo/subscription';
+import { BILLING_GATEWAY_REGISTRY, BILLING_PROVIDER_PORT, type BillingGatewayRegistry, BillingRegionService, type BillingSegment, type RegionSellRefusal, BillingWebhookInboxService, type BillingProviderPort, BillingProviderUnavailableError, BillingRefusedError, BillingWebhookSignatureError, ESIGN_ENVELOPE_ALLOWANCE, MeteredUsageService, SeatBillingService, SeatChangeRefusedError, SelfServiceBillingService, SelfServiceRefusedError, validSeatCount, isBillingTerm, type CatalogTermView, type SelfServiceRefusal, SubscriptionLifecycleService, TENANT_ACTIVATION_PENDING_MESSAGE, checkoutTermsDocument, FreePersonalPlanKey, type WebhookResult, StoreBillingRefusedError, StoreBillingService, StoreVerificationError, type StoreCaller, type StorePlatform } from '@aramo/subscription';
 import { Inject } from '@nestjs/common';
 import type { Request } from 'express';
 
