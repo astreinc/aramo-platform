@@ -523,6 +523,15 @@
       "BILLABLE_PRODUCT_KEYS",
       "BUSINESS_LEGAL_DOCUMENT_KEYS",
       "CAPABILITY_VALUES",
+      "COMMERCE_S2S_CALLERS",
+      "COMMERCE_S2S_CALLER_HEADER",
+      "COMMERCE_S2S_KEY_ENV",
+      "COMMERCE_S2S_ROUTE_CALLERS",
+      "COMMERCE_S2S_SCHEME",
+      "COMMERCE_S2S_SERVICE_KEYS",
+      "COMMERCE_S2S_SIGNATURE_HEADER",
+      "COMMERCE_S2S_TIMESTAMP_HEADER",
+      "COMMERCE_S2S_TIMESTAMP_TOLERANCE_SEC",
       "DEFAULT_TENANT_CAPABILITIES",
       "EntitlementGuard",
       "FEATURE_AVAILABILITY",
@@ -543,21 +552,30 @@
       "TENANT_CAPABILITIES_READER",
       "advertisingHeld",
       "approvedLegalDocument",
+      "assertCommerceS2sKeys",
       "assertMeteredKeyOf",
       "assertProductKey",
+      "commerceS2sKey",
+      "commerceS2sRefusalStatus",
+      "commerceS2sRouteCallers",
       "effectiveLegalDocument",
       "effectivePersonalLegalDocument",
       "featureLabel",
       "isCapability",
+      "isCommerceS2sCaller",
       "isFeatureAvailable",
       "isProductKey",
       "legalEffectiveFrom",
       "legalRef",
       "legalVersionStatus",
+      "missingCommerceS2sKeys",
+      "normalizeCommerceS2sQuery",
       "openBaseSubscription",
       "productOfMeteredKey",
       "signComingSoon",
-      "systemLegalClock"
+      "signCommerceServiceRequest",
+      "systemLegalClock",
+      "verifyCommerceServiceRequest"
     ],
     "@aramo/common": [
       "ARAMO_POSTGRES_TEST_IMAGE",
@@ -5137,16 +5155,6 @@
     "@aramo/audit": [],
     "@aramo/auth": [
       {
-        "from": "libs/commerce-contracts/src/lib/plan-access/entitlement.guard.ts",
-        "project": "(unscoped)",
-        "status": "unscoped"
-      },
-      {
-        "from": "libs/commerce-contracts/src/tests/entitlement.guard.spec.ts",
-        "project": "(unscoped)",
-        "status": "unscoped"
-      },
-      {
         "excludedBy": "src/tests/**/*",
         "from": "libs/activity/src/tests/contact-subject.spec.ts",
         "project": "activity",
@@ -5755,6 +5763,13 @@
       { "project": "calendar", "status": "production" },
       { "project": "client-selection", "status": "production" },
       { "project": "client-talent-restriction", "status": "production" },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/commerce-contracts/src/tests/entitlement.guard.spec.ts",
+        "project": "commerce-contracts",
+        "status": "excluded"
+      },
+      { "project": "commerce-contracts", "status": "production" },
       {
         "excludedBy": "src/tests/**/*",
         "from": "libs/company/src/tests/company-search-paged.spec.ts",
@@ -7779,6 +7794,19 @@
       { "project": "client-selection", "status": "production" },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/commerce-service/src/tests/commerce-s2s-request.guard.spec.ts",
+        "project": "commerce-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/commerce-service/src/tests/commerce-service.di.spec.ts",
+        "project": "commerce-service",
+        "status": "excluded"
+      },
+      { "project": "commerce-service", "status": "production" },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "libs/company/src/tests/address-lookup.controller.spec.ts",
         "project": "company",
         "status": "excluded"
@@ -8135,11 +8163,6 @@
       { "project": "task", "status": "production" }
     ],
     "@aramo/common": [
-      {
-        "from": "libs/commerce-contracts/src/lib/plan-access/entitlement.guard.ts",
-        "project": "(unscoped)",
-        "status": "unscoped"
-      },
       { "from": "tools/send-mailer-proof.ts", "project": "(unscoped)", "status": "unscoped" },
       {
         "excludedBy": "src/tests/**/*",
@@ -9505,6 +9528,14 @@
         "status": "excluded"
       },
       { "project": "cold-ingest-extraction", "status": "production" },
+      { "project": "commerce-contracts", "status": "production" },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/commerce-service/src/tests/commerce-s2s-request.guard.spec.ts",
+        "project": "commerce-service",
+        "status": "excluded"
+      },
+      { "project": "commerce-service", "status": "production" },
       {
         "excludedBy": "src/tests/**/*",
         "from": "libs/communications/src/tests/communications-persistence.integration.spec.ts",
@@ -13264,6 +13295,13 @@
       },
       { "project": "calendar", "status": "production" },
       { "project": "client-selection", "status": "production" },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/commerce-service/src/tests/commerce-service.di.spec.ts",
+        "project": "commerce-service",
+        "status": "excluded"
+      },
+      { "project": "commerce-service", "status": "production" },
       { "project": "company", "status": "production" },
       { "project": "contact", "status": "production" },
       { "project": "documents", "status": "production" },
@@ -16471,6 +16509,7 @@
         "status": "excluded"
       },
       { "project": "auth-service", "status": "production" },
+      { "project": "commerce-service", "status": "production" },
       { "project": "common", "status": "production" },
       {
         "from": "pact/consumers/documents-org-branding/src/org-tenant-branding.consumer.test.ts",
@@ -17274,6 +17313,12 @@
         "status": "excluded"
       },
       { "project": "client-submittal-policy", "status": "production" },
+      {
+        "excludedBy": "src/commerce-negative-control/**",
+        "from": "apps/commerce-service/src/commerce-negative-control/commerce-imports-ats.fixture.ts",
+        "project": "commerce-service",
+        "status": "excluded"
+      },
       {
         "excludedBy": "src/tests/**/*",
         "from": "libs/pipeline/src/tests/add-talent-policy-mapping.spec.ts",
@@ -19212,6 +19257,13 @@
       { "project": "ats-service", "status": "production" },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/commerce-service/src/tests/commerce-service.di.spec.ts",
+        "project": "commerce-service",
+        "status": "excluded"
+      },
+      { "project": "commerce-service", "status": "production" },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/org-service/src/tests/d7b-h2-commercial-role-change.integration.spec.ts",
         "project": "org-service",
         "status": "excluded"
@@ -19991,6 +20043,12 @@
       { "project": "ats-service", "status": "production" },
       { "project": "attachment", "status": "production" },
       {
+        "excludedBy": "src/commerce-negative-control/**",
+        "from": "apps/commerce-service/src/commerce-negative-control/commerce-imports-ats.fixture.ts",
+        "project": "commerce-service",
+        "status": "excluded"
+      },
+      {
         "excludedBy": "src/documents-negative-control/**",
         "from": "apps/documents-service/src/documents-negative-control/documents-imports-ats.fixture.ts",
         "project": "documents-service",
@@ -20614,6 +20672,20 @@
       "root": "libs/cold-ingest-extraction",
       "sourceRoot": "libs/cold-ingest-extraction/src",
       "tags": ["scope:cip"],
+      "targets": ["build", "lint", "test"]
+    },
+    {
+      "name": "commerce-contracts",
+      "root": "libs/commerce-contracts",
+      "sourceRoot": "libs/commerce-contracts/src",
+      "tags": ["scope:shared"],
+      "targets": ["build", "lint", "test"]
+    },
+    {
+      "name": "commerce-service",
+      "root": "apps/commerce-service",
+      "sourceRoot": "apps/commerce-service/src",
+      "tags": ["scope:commerce"],
       "targets": ["build", "lint", "test"]
     },
     {

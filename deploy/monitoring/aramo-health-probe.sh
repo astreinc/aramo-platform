@@ -50,7 +50,9 @@ MON_METRIC_NAMESPACE="${MON_METRIC_NAMESPACE:-Aramo/Prod}"
 MON_PUBLISH_METRICS="${MON_PUBLISH_METRICS:-1}"
 MON_AWS_CLI_IMAGE="${MON_AWS_CLI_IMAGE:-amazon/aws-cli:2.17.0}"
 # Container names: docker-compose.prod.yml container_name values.
-MON_CONTAINERS="${MON_CONTAINERS:-aramo-prod-nginx aramo-prod-ats-service aramo-prod-auth aramo-prod-sign aramo-prod-platform-admin aramo-prod-org aramo-prod-documents aramo-prod-intelligence aramo-prod-talent-intake-worker aramo-prod-postgres aramo-prod-redis aramo-prod-certbot}"
+# COMMERCE-OWNER-1 (LOCKED) S1 — aramo-prod-commerce: container health only until its billing routes
+# get a public path in S4 (R-6); then it gets an endpoint row too.
+MON_CONTAINERS="${MON_CONTAINERS:-aramo-prod-nginx aramo-prod-ats-service aramo-prod-auth aramo-prod-sign aramo-prod-platform-admin aramo-prod-org aramo-prod-documents aramo-prod-commerce aramo-prod-intelligence aramo-prod-talent-intake-worker aramo-prod-postgres aramo-prod-redis aramo-prod-certbot}"
 # The worker image inherits a TCP healthcheck it cannot pass (no HTTP port): its health
 # state is ignored; running + restarts still count.
 MON_HEALTH_IGNORE="${MON_HEALTH_IGNORE-aramo-prod-talent-intake-worker}"

@@ -1069,6 +1069,37 @@ Separate PO authorization.
    and put the line removed in step 5 back from the encrypted `.env` snapshot (the previous images sign and
    verify the retired route with it). The IAM statement, if applied, can stay (unused).
 
+## ONE-TIME: COMMERCE-OWNER-1 S1 — the commerce-service container (Aramo-COMMERCE-OWNER-1-Plan-Access-And-Subscriptions-One-Owning-Service-Directive-v1_0-LOCKED)
+
+The first release containing COMMERCE-OWNER-1 adds the `commerce-service` container (:3007, `aramo-prod-commerce`):
+the future only owner of the `entitlement`, `subscription` and `metering` schemas. S1 is the skeleton: it serves no
+route yet, and every other service keeps reading these schemas exactly as before (the revokes are S6, behind their
+own owner-only gate). nginx gains the `aramo_commerce` upstream with no location (the billing routes and webhooks
+move there in S4). Separate PO authorization (deploy, keys and the login are all outside the directive's scope).
+
+1. Keys — six NEW keys, each generated SEPARATELY (`openssl rand -base64 32`; never print values; never reuse one
+   value for two keys): `COMMERCE_S2S_KEY_ATS`, `COMMERCE_S2S_KEY_SIGN`, `COMMERCE_S2S_KEY_ORG`,
+   `COMMERCE_S2S_KEY_DOCUMENTS`, `COMMERCE_S2S_KEY_PLATFORM` (commerce-service holds all five; each caller gets
+   its own in the slice where it starts calling commerce), and `ORG_S2S_KEY_COMMERCE` (org-service and
+   commerce-service, same value). Check by name only:
+   `grep -c '^COMMERCE_S2S_KEY_\(ATS\|SIGN\|ORG\|DOCUMENTS\|PLATFORM\)=.\|^ORG_S2S_KEY_COMMERCE=.' .env` → 6.
+2. Login — BEFORE any `docker compose` command on the new compose file (compose refuses to parse the file while
+   `COMMERCE_DB_USER` / `COMMERCE_DB_PASSWORD` are unset, for EVERY service):
+   - run `deploy/db-roles/aramo-domain-roles.sql` (adds the `aramo_commerce_rw` group role: full DML on
+     `entitlement`, `subscription` and `metering` only; its postcondition fails loudly otherwise) —
+     `migrate-prod.sh` re-runs it after migrations;
+   - create the login role named by `COMMERCE_DB_USER` with a URL-safe password and `GRANT aramo_commerce_rw` to it;
+   - add `COMMERCE_DB_USER` and `COMMERCE_DB_PASSWORD` to `.env`.
+     Check by name only: `grep -c '^COMMERCE_DB_USER=.\|^COMMERCE_DB_PASSWORD=.' .env` → 2.
+3. Images: `build-images.sh <sha> commerce-service org-service nginx` (STEP 5; with the rest of the release).
+4. Order: recreate `org-service` FIRST (it now refuses to start without `ORG_S2S_KEY_COMMERCE`), then start
+   `commerce-service`, then recreate `nginx` (its `depends_on` names commerce-service).
+5. Verify: `aramo-prod-commerce` is `healthy` with 0 restarts and logs
+   `aramo commerce-service starting — release revision <sha>`; org-service healthy; nginx `-t` clean; every
+   existing smoke unchanged (no route moved). The health probe's container list includes `aramo-prod-commerce`.
+6. Rollback: stop `aramo-prod-commerce`, restore the previous org-service and nginx images and the previous
+   compose file. The new `.env` lines and the login can stay (unused); the group role is harmless until S6.
+
 ## Tenant reset CLI — runs inside the server (Track-0 Tenant Reset & Archive; D-7(b) PO ruling 2026-12-15)
 
 The `tenant-reset` CLI permanently destroys one tenant's requisition-domain data after archiving it. A real

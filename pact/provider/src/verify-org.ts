@@ -207,6 +207,8 @@ const PACT_ORG_S2S_KEYS: Readonly<Record<OrgS2sProductCaller, string>> = {
   documents: 'pact-test-org-s2s-key-documents',
   auth: 'pact-test-org-s2s-key-auth',
   platform: 'pact-test-org-s2s-key-platform',
+  // COMMERCE-OWNER-1 (LOCKED bddec0fe) F-5 — org-service boots only with every caller key set.
+  commerce: 'pact-test-org-s2s-key-commerce',
 };
 const PACT_ORG_S2S_PRODUCT_CALLERS = Object.keys(PACT_ORG_S2S_KEYS) as OrgS2sProductCaller[];
 // Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-1 — consumers auth-service and

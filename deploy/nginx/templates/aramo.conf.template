@@ -84,6 +84,12 @@ upstream aramo_documents {
   zone aramo_documents 64k;
   server documents-service:3006 resolve;
 }
+# COMMERCE-OWNER-1 (LOCKED bddec0fe) R-1 / S1 — the commerce service. No location proxies here yet:
+# the Sign billing routes and the billing webhooks move to it in S4 (R-6) on their unchanged public paths.
+upstream aramo_commerce {
+  zone aramo_commerce 64k;
+  server commerce-service:3007 resolve;
+}
 # Phase 3 (LOCKED) R-1 — the edge zone of the organization Microsoft 365 connection
 # (/v1/org/microsoft on the tenant and Sign hosts): an admin's panel makes a handful of calls per
 # visit; org-service decides everything else.

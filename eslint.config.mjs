@@ -76,6 +76,7 @@ const RAW_ELEMENT_RESTRICTED = Object.entries(RAW_ELEMENT_COMPONENT).map(([el, c
 // apps/portal-web/src/tests/portal-web-negative-control.spec.ts (PORTAL⊥ATS),
 // apps/org-service/src/tests/org-negative-control.spec.ts (ORG⊥ATS, Phase 3 D-a),
 // apps/documents-service/src/tests/documents-negative-control.spec.ts (DOCUMENTS⊥ATS, documents R-1),
+// apps/commerce-service/src/tests/commerce-negative-control.spec.ts (COMMERCE⊥ATS and ⊥boundary, COMMERCE-OWNER-1),
 // apps/sign-service/src/tests/sign-negative-control.spec.ts (SIGN⊥ATS: sign-service is
 // tagged scope:sign by Aramo-Sign-Domain-Isolation-Reconciliation-V1 §3 H-1), and
 // libs/intelligence-core/src/tests/intelligence-boundary-negative-control.spec.ts
@@ -121,6 +122,11 @@ const SCOPE_DEP_CONSTRAINTS = [
   // an ATS, Sign, organization or Talent Intelligence lib. Proven by
   // apps/documents-service/src/tests/documents-negative-control.spec.ts.
   { sourceTag: 'scope:documents', onlyDependOnLibsWithTags: ['scope:documents', 'scope:boundary', 'scope:shared'], notDependOnLibsWithTags: ['scope:intelligence'] },
+  // COMMERCE-OWNER-1 (LOCKED bddec0fe) R-1 / R-12 — the commerce service (apps/commerce-service), the
+  // only owner of the entitlement, subscription and metering schemas: its own scope plus the shared
+  // libs only — never an ATS, Sign, Documents, organization, boundary or Talent Intelligence lib.
+  // S6 retags libs/entitlement, libs/subscription and libs/metering scope:commerce.
+  { sourceTag: 'scope:commerce', onlyDependOnLibsWithTags: ['scope:commerce', 'scope:shared'], notDependOnLibsWithTags: ['scope:intelligence'] },
   // Client Rule Consolidation C2-4 — libs/sign (scope:boundary) imports the pure Sign client
   // rules from libs/sign-client (type:client-shared), so the server uses the same copy.
   { sourceTag: 'scope:boundary', onlyDependOnLibsWithTags: ['scope:boundary', 'scope:shared', 'type:client-shared'] },
@@ -194,6 +200,10 @@ export default [
       // its wall-fires spec (apps/documents-service/src/tests/documents-negative-control.spec.ts)
       // lints it with --no-ignore.
       '**/documents-negative-control/**',
+      // COMMERCE-OWNER-1 (LOCKED bddec0fe) R-12 — the COMMERCE⊥ATS / COMMERCE⊥BOUNDARY negative-control
+      // fixture; its wall-fires spec (apps/commerce-service/src/tests/commerce-negative-control.spec.ts)
+      // lints it with --no-ignore.
+      '**/commerce-negative-control/**',
     ],
   },
   ...nx.configs['flat/base'],

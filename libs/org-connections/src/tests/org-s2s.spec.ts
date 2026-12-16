@@ -24,7 +24,7 @@ import {
 
 // Phase 3 Amendment A2-1 (LOCKED) — the aramo-org-s2s-v2 scheme: the caller is signed and named in a
 // header, one key per caller, each route lists its callers.
-const KEYS: Record<OrgS2sCaller, string> = { sign: 'k-sign', ats: 'k-ats', documents: 'k-documents', auth: 'k-auth', platform: 'k-platform', org: 'k-org' };
+const KEYS: Record<OrgS2sCaller, string> = { sign: 'k-sign', ats: 'k-ats', documents: 'k-documents', auth: 'k-auth', platform: 'k-platform', commerce: 'k-commerce', org: 'k-org' };
 const NOW = 1_800_000_000;
 const URL_ = 'http://ats-service:3000/internal/ats/settings/audit-financials?tenant_id=t1';
 
@@ -242,14 +242,14 @@ describe('the route caller lists', () => {
 
 describe('the keys (one per direction) and the boot check', () => {
   it('names one env var per caller', () => {
-    expect(ORG_S2S_KEY_ENV).toEqual({ sign: 'ORG_S2S_KEY_SIGN', ats: 'ORG_S2S_KEY_ATS', documents: 'ORG_S2S_KEY_DOCUMENTS', auth: 'ORG_S2S_KEY_AUTH', platform: 'ORG_S2S_KEY_PLATFORM', org: 'ORG_TO_ATS_S2S_KEY' });
+    expect(ORG_S2S_KEY_ENV).toEqual({ sign: 'ORG_S2S_KEY_SIGN', ats: 'ORG_S2S_KEY_ATS', documents: 'ORG_S2S_KEY_DOCUMENTS', auth: 'ORG_S2S_KEY_AUTH', platform: 'ORG_S2S_KEY_PLATFORM', commerce: 'ORG_S2S_KEY_COMMERCE', org: 'ORG_TO_ATS_S2S_KEY' });
     expect(orgS2sKey('sign', { ORG_S2S_KEY_SIGN: 'x' })).toBe('x');
     expect(orgS2sKey('sign', { ORG_S2S_KEY_SIGN: '' })).toBeUndefined();
     expect(orgS2sKey('sign', { ORG_S2S_SIGNING_SECRET: 'x' })).toBeUndefined();
   });
 
   it('each service fails to boot when one of its keys is missing (and needs only its own)', () => {
-    const all = { ORG_S2S_KEY_SIGN: 'a', ORG_S2S_KEY_ATS: 'b', ORG_S2S_KEY_DOCUMENTS: 'c', ORG_S2S_KEY_AUTH: 'e', ORG_S2S_KEY_PLATFORM: 'f', ORG_TO_ATS_S2S_KEY: 'd' };
+    const all = { ORG_S2S_KEY_SIGN: 'a', ORG_S2S_KEY_ATS: 'b', ORG_S2S_KEY_DOCUMENTS: 'c', ORG_S2S_KEY_AUTH: 'e', ORG_S2S_KEY_PLATFORM: 'f', ORG_S2S_KEY_COMMERCE: 'g', ORG_TO_ATS_S2S_KEY: 'd' };
     expect(() => assertOrgS2sKeys('org-service', all)).not.toThrow();
     expect(() => assertOrgS2sKeys('org-service', { ...all, ORG_S2S_KEY_DOCUMENTS: '' })).toThrow(/org-service refuses to start: .*ORG_S2S_KEY_DOCUMENTS/);
     expect(() => assertOrgS2sKeys('sign-service', { ORG_S2S_KEY_SIGN: 'a' })).not.toThrow();
@@ -266,6 +266,10 @@ describe('the keys (one per direction) and the boot check', () => {
     expect(() => assertOrgS2sKeys('auth-service', { ORG_S2S_KEY_SIGN: 'a' })).toThrow(/auth-service refuses to start: .*ORG_S2S_KEY_AUTH/);
     expect(() => assertOrgS2sKeys('platform-admin', { ORG_S2S_KEY_PLATFORM: 'f' })).not.toThrow();
     expect(() => assertOrgS2sKeys('platform-admin', {})).toThrow(/platform-admin refuses to start: .*ORG_S2S_KEY_PLATFORM/);
+    // COMMERCE-OWNER-1 (LOCKED bddec0fe) F-5 — commerce-service is an organization caller with its own key.
+    expect(() => assertOrgS2sKeys('org-service', { ...all, ORG_S2S_KEY_COMMERCE: '' })).toThrow(/org-service refuses to start: .*ORG_S2S_KEY_COMMERCE/);
+    expect(() => assertOrgS2sKeys('commerce-service', { ORG_S2S_KEY_COMMERCE: 'g' })).not.toThrow();
+    expect(() => assertOrgS2sKeys('commerce-service', { ORG_S2S_KEY_PLATFORM: 'f' })).toThrow(/commerce-service refuses to start: .*ORG_S2S_KEY_COMMERCE/);
   });
 
   it('the boot error names the keys, never a value', () => {

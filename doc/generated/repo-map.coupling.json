@@ -9531,6 +9531,44 @@
       "to": "libs/identity/src/tests/tenant-lifecycle.spec.ts"
     },
     {
+      "from": "apps/commerce-service/Dockerfile",
+      "status": "unscoped",
+      "to": "doc/runbooks/run-layer.md"
+    },
+    {
+      "from": "apps/commerce-service/project.json",
+      "status": "unscoped",
+      "to": "apps/commerce-service/src/main.ts"
+    },
+    {
+      "from": "apps/commerce-service/project.json",
+      "status": "unscoped",
+      "to": "apps/commerce-service/tsconfig.app.json"
+    },
+    {
+      "from": "apps/commerce-service/project.json",
+      "status": "unscoped",
+      "to": "deploy/db-roles/aramo-domain-roles.sql"
+    },
+    {
+      "excludedBy": "src/commerce-negative-control/**",
+      "from": "apps/commerce-service/src/commerce-negative-control/commerce-imports-ats.fixture.ts",
+      "status": "excluded",
+      "to": "apps/commerce-service/tsconfig.app.json"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/commerce-service/src/tests/commerce-db-roles.spec.ts",
+      "status": "excluded",
+      "to": "deploy/db-roles/aramo-domain-roles.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/commerce-service/src/tests/commerce-negative-control.spec.ts",
+      "status": "excluded",
+      "to": "apps/commerce-service/src/commerce-negative-control/commerce-imports-ats.fixture.ts"
+    },
+    {
       "from": "apps/documents-service/Dockerfile",
       "status": "unscoped",
       "to": "doc/runbooks/run-layer.md"
@@ -29258,6 +29296,11 @@
     {
       "from": "eslint.config.mjs",
       "status": "unscoped",
+      "to": "apps/commerce-service/src/tests/commerce-negative-control.spec.ts"
+    },
+    {
+      "from": "eslint.config.mjs",
+      "status": "unscoped",
       "to": "apps/documents-service/src/tests/documents-negative-control.spec.ts"
     },
     {
@@ -30024,48 +30067,58 @@
       "to": "libs/cold-ingest-extraction/tsconfig.lib.json"
     },
     {
-      "from": "libs/commerce-contracts/src/lib/billing/billable-products.ts",
+      "from": "libs/commerce-contracts/project.json",
       "status": "unscoped",
+      "to": "libs/commerce-contracts/src/index.ts"
+    },
+    {
+      "from": "libs/commerce-contracts/project.json",
+      "status": "unscoped",
+      "to": "libs/commerce-contracts/tsconfig.lib.json"
+    },
+    {
+      "from": "libs/commerce-contracts/src/lib/billing/billable-products.ts",
+      "status": "production",
       "to": "apps/org-service/src/app/signup/sign-signup.service.ts"
     },
     {
       "from": "libs/commerce-contracts/src/lib/legal/legal-documents.ts",
-      "status": "unscoped",
+      "status": "production",
       "to": "doc/legal/aramo-sign/esign-consent-disclosure.md"
     },
     {
       "from": "libs/commerce-contracts/src/lib/legal/legal-documents.ts",
-      "status": "unscoped",
+      "status": "production",
       "to": "doc/legal/aramo-sign/personal-terms-of-service.md"
     },
     {
       "from": "libs/commerce-contracts/src/lib/legal/legal-documents.ts",
-      "status": "unscoped",
+      "status": "production",
       "to": "doc/legal/aramo-sign/privacy-policy.md"
     },
     {
       "from": "libs/commerce-contracts/src/lib/legal/legal-documents.ts",
-      "status": "unscoped",
+      "status": "production",
       "to": "doc/legal/aramo-sign/retention-export-deletion-policy.md"
     },
     {
       "from": "libs/commerce-contracts/src/lib/legal/legal-documents.ts",
-      "status": "unscoped",
+      "status": "production",
       "to": "doc/legal/aramo-sign/terms-of-service-2.0.md"
     },
     {
       "from": "libs/commerce-contracts/src/lib/legal/legal-documents.ts",
-      "status": "unscoped",
+      "status": "production",
       "to": "doc/legal/aramo-sign/terms-of-service.md"
     },
     {
       "from": "libs/commerce-contracts/src/lib/legal/legal-documents.ts",
-      "status": "unscoped",
+      "status": "production",
       "to": "doc/legal/aramo/acceptable-use-policy.md"
     },
     {
       "from": "libs/commerce-contracts/src/lib/legal/legal-documents.ts",
-      "status": "unscoped",
+      "status": "production",
       "to": "doc/legal/aramo/privacy-notice.md"
     },
     {
@@ -37977,6 +38030,11 @@
       "status": "unscoped",
       "to": "libs/cold-ingest-extraction/src/index.ts"
     },
+    {
+      "from": "tsconfig.base.json",
+      "status": "unscoped",
+      "to": "libs/commerce-contracts/src/index.ts"
+    },
     { "from": "tsconfig.base.json", "status": "unscoped", "to": "libs/common/src/index.ts" },
     {
       "from": "tsconfig.base.json",
@@ -38280,6 +38338,11 @@
       "from": "vitest.shared.ts",
       "status": "unscoped",
       "to": "libs/cold-ingest-extraction/src/index.ts"
+    },
+    {
+      "from": "vitest.shared.ts",
+      "status": "unscoped",
+      "to": "libs/commerce-contracts/src/index.ts"
     },
     { "from": "vitest.shared.ts", "status": "unscoped", "to": "libs/common/src/index.ts" },
     { "from": "vitest.shared.ts", "status": "unscoped", "to": "libs/communications/src/index.ts" },

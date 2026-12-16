@@ -1149,6 +1149,10 @@ export const ERROR_CODES = [
   // unreachable, not configured or answered malformed; the caller fails closed. HTTP 503.
   // details.reason = not_configured | sign_unreachable | sign_malformed | timeout | status_<n>.
   'SIGN_SERVICE_UNAVAILABLE',
+  // COMMERCE-OWNER-1 (LOCKED bddec0fe) R-2 / R-3 — a commerce contract (aramo-commerce-s2s-v1) is
+  // unreachable, not configured or answered malformed; the caller fails closed. HTTP 503.
+  // details.reason = not_configured | commerce_unreachable | commerce_malformed | timeout | status_<n>.
+  'COMMERCE_SERVICE_UNAVAILABLE',
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];

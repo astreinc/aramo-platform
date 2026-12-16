@@ -15,12 +15,13 @@
 // that moved from apps/ats-service, so the same rule covers it.
 // Aramo-Documents-Service-Directive-v1_0-LOCKED (Phase 4a) — likewise apps/documents-service (the
 // template specs that moved from apps/ats-service).
+// COMMERCE-OWNER-1 (LOCKED bddec0fe) S1 — likewise apps/commerce-service.
 import { readdirSync, statSync } from 'node:fs';
 import { relative, resolve, sep } from 'node:path';
 
 const REPO_ROOT = process.cwd();
 // Each app whose vitest include is `src/tests/**/*.spec.ts`.
-const GUARDED_APPS = ['apps/ats-service', 'apps/org-service', 'apps/documents-service'] as const;
+const GUARDED_APPS = ['apps/ats-service', 'apps/org-service', 'apps/documents-service', 'apps/commerce-service'] as const;
 const SKIP_DIRS = new Set([
   'node_modules',
   'dist',
@@ -70,6 +71,8 @@ if (process.env['SELF_TEST'] === '1') {
     ['apps/documents-service/src/app/documents/x.spec.ts', true],
     ['apps/documents-service/src/tests/x.spec.ts', false],
     ['apps/documents-service/src/tests/x.integration.spec.ts', false],
+    ['apps/commerce-service/src/app/s2s/x.spec.ts', true],
+    ['apps/commerce-service/src/tests/x.spec.ts', false],
     ['apps/sign-service/src/app/x.spec.ts', false], // not a guarded app
   ];
   let ok = true;
@@ -85,7 +88,7 @@ if (process.env['SELF_TEST'] === '1') {
     process.exit(1);
   }
   console.log(
-    'api-spec-location self-test ok: flags apps/ats-service + apps/org-service + apps/documents-service specs outside src/tests; allows src/tests + non-spec + unguarded paths.',
+    'api-spec-location self-test ok: flags apps/ats-service + apps/org-service + apps/documents-service + apps/commerce-service specs outside src/tests; allows src/tests + non-spec + unguarded paths.',
   );
   process.exit(0);
 }

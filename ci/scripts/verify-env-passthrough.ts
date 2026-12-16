@@ -84,7 +84,18 @@ export const REQUIRED_PASSTHROUGH: Record<string, string[]> = {
   // D-7(b) (LOCKED) R-1 — plus the auth-service and platform-admin keys (authorization endpoint callers).
   // D-7(b) (LOCKED) PO ruling H1 — plus AUTH_S2S_KEY_ORG (the account-retirement sign-in link removal;
   // assertAuthS2sKeys('org-service') refuses boot without it).
-  'org-service': ['ORG_S2S_KEY_SIGN', 'ORG_S2S_KEY_ATS', 'ORG_S2S_KEY_DOCUMENTS', 'ORG_S2S_KEY_AUTH', 'ORG_S2S_KEY_PLATFORM', 'ORG_TO_ATS_S2S_KEY', 'AUTH_S2S_KEY_ORG', 'SIGN_S2S_KEY_ORG'],
+  // COMMERCE-OWNER-1 (LOCKED) F-5 — plus ORG_S2S_KEY_COMMERCE (commerce-service is an organization caller).
+  'org-service': ['ORG_S2S_KEY_SIGN', 'ORG_S2S_KEY_ATS', 'ORG_S2S_KEY_DOCUMENTS', 'ORG_S2S_KEY_AUTH', 'ORG_S2S_KEY_PLATFORM', 'ORG_S2S_KEY_COMMERCE', 'ORG_TO_ATS_S2S_KEY', 'AUTH_S2S_KEY_ORG', 'SIGN_S2S_KEY_ORG'],
+  // COMMERCE-OWNER-1 (LOCKED bddec0fe) R-2 / F-5 — commerce-service verifies every caller with its own key
+  // (assertCommerceS2sKeys refuses boot without any) and signs its organization calls (assertOrgS2sKeys).
+  'commerce-service': [
+    'COMMERCE_S2S_KEY_ATS',
+    'COMMERCE_S2S_KEY_SIGN',
+    'COMMERCE_S2S_KEY_ORG',
+    'COMMERCE_S2S_KEY_DOCUMENTS',
+    'COMMERCE_S2S_KEY_PLATFORM',
+    'ORG_S2S_KEY_COMMERCE',
+  ],
   'sign-service': [
     // Documents Amendment A3-3 (D-4) — sign-service refuses to boot without the Sign bucket.
     'SIGN_ARTIFACT_BUCKET',

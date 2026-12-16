@@ -73,3 +73,28 @@ export {
   legalVersionStatus,
   legalRef,
 } from './lib/legal/legal-documents.js';
+
+// The commerce service-to-service scheme aramo-commerce-s2s-v1 (R-2) and its per-route callers.
+export {
+  COMMERCE_S2S_SCHEME,
+  COMMERCE_S2S_CALLER_HEADER,
+  COMMERCE_S2S_TIMESTAMP_HEADER,
+  COMMERCE_S2S_SIGNATURE_HEADER,
+  COMMERCE_S2S_TIMESTAMP_TOLERANCE_SEC,
+  COMMERCE_S2S_CALLERS,
+  COMMERCE_S2S_KEY_ENV,
+  COMMERCE_S2S_SERVICE_KEYS,
+  type CommerceS2sCaller,
+  type CommerceS2sKeyHolder,
+  type CommerceS2sVerifyReason,
+  type CommerceS2sVerifyResult,
+  isCommerceS2sCaller,
+  commerceS2sKey,
+  missingCommerceS2sKeys,
+  assertCommerceS2sKeys,
+  commerceS2sRefusalStatus,
+  normalizeCommerceS2sQuery,
+  signCommerceServiceRequest,
+  verifyCommerceServiceRequest,
+} from './lib/s2s/commerce-s2s.js';
+export { COMMERCE_S2S_ROUTE_CALLERS, commerceS2sRouteCallers } from './lib/s2s/commerce-s2s-routes.js';

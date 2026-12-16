@@ -51,6 +51,11 @@
 --                      (A3-5: documents-service writes no DocumentAssociation, so the S2 trigger is
 --                      never its to fire). No sign, org_integration, ats_documents, ATS or
 --                      intelligence schema.
+--   aramo_commerce_rw  commerce-service (COMMERCE-OWNER-1 (LOCKED bddec0fe) R-1, S1): read-write on
+--                      entitlement, subscription and metering ONLY — the three schemas it will own. S1
+--                      only ADDS the role: the other roles keep their grants on these schemas until S6
+--                      (R-13) revokes them behind its owner-only gate. The postcondition proves the
+--                      commerce role has full DML on every table of the three and USAGE on no other schema.
 --
 -- ats_documents (Documents Amendment A3-1 / A3-5): aramo_ats_rw read-write, the ONLY role; documents:
 -- aramo_documents_rw read-write, the ONLY role. Neither has a PUBLIC privilege. The postcondition
@@ -102,7 +107,7 @@ DO $roles$
 DECLARE
   r TEXT;
 BEGIN
-  FOREACH r IN ARRAY ARRAY['aramo_ats_rw', 'aramo_sign_rw', 'aramo_auth_rw', 'aramo_platform_rw', 'aramo_org_rw', 'aramo_documents_rw'] LOOP
+  FOREACH r IN ARRAY ARRAY['aramo_ats_rw', 'aramo_sign_rw', 'aramo_auth_rw', 'aramo_platform_rw', 'aramo_org_rw', 'aramo_documents_rw', 'aramo_commerce_rw'] LOOP
     IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r) THEN
       EXECUTE format('CREATE ROLE %I NOLOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS', r);
     END IF;
@@ -121,7 +126,8 @@ DECLARE
     'aramo_auth_rw',     jsonb_build_object('mode', 'all_except', 'schemas', jsonb_build_array('sign', 'intelligence', 'org_integration', 'documents', 'ats_documents')),
     'aramo_platform_rw', jsonb_build_object('mode', 'all_except', 'schemas', jsonb_build_array('intelligence', 'org_integration', 'documents', 'ats_documents')),
     'aramo_org_rw',      jsonb_build_object('mode', 'only',       'schemas', jsonb_build_array('identity', 'auth_storage', 'entitlement', 'subscription', 'metering', 'org_integration')),
-    'aramo_documents_rw', jsonb_build_object('mode', 'only',      'schemas', jsonb_build_array('documents'))
+    'aramo_documents_rw', jsonb_build_object('mode', 'only',      'schemas', jsonb_build_array('documents')),
+    'aramo_commerce_rw', jsonb_build_object('mode', 'only',       'schemas', jsonb_build_array('entitlement', 'subscription', 'metering'))
   );
   role TEXT;
   listed TEXT[];
@@ -654,5 +660,41 @@ BEGIN
      OR (EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'org_integration') AND has_schema_privilege('aramo_documents_rw', 'org_integration', 'USAGE')) THEN
     RAISE EXCEPTION 'domain roles: aramo_documents_rw must not reach sign or org_integration';
   END IF;
+  -- COMMERCE-OWNER-1 (LOCKED bddec0fe) R-1 (S1) — aramo_commerce_rw: USAGE and full DML on every table of
+  -- entitlement, subscription and metering, and USAGE on no other application schema. (Who ELSE may reach
+  -- the three schemas is S6's postcondition, behind its owner-only gate.)
+  DECLARE
+    s TEXT;
+  BEGIN
+    FOREACH s IN ARRAY ARRAY['entitlement', 'subscription', 'metering'] LOOP
+      IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = s) THEN
+        IF NOT has_schema_privilege('aramo_commerce_rw', s, 'USAGE') THEN
+          RAISE EXCEPTION 'domain roles: aramo_commerce_rw needs USAGE on schema %', s;
+        END IF;
+        v_hit := NULL;
+        SELECT format('%I.%I', schemaname, tablename) INTO v_hit FROM pg_tables
+         WHERE schemaname = s
+           AND (NOT has_table_privilege('aramo_commerce_rw', format('%I.%I', schemaname, tablename), 'SELECT')
+                OR NOT has_table_privilege('aramo_commerce_rw', format('%I.%I', schemaname, tablename), 'INSERT')
+                OR NOT has_table_privilege('aramo_commerce_rw', format('%I.%I', schemaname, tablename), 'UPDATE')
+                OR NOT has_table_privilege('aramo_commerce_rw', format('%I.%I', schemaname, tablename), 'DELETE'))
+         LIMIT 1;
+        IF v_hit IS NOT NULL THEN
+          RAISE EXCEPTION 'domain roles: aramo_commerce_rw lacks full DML on %', v_hit;
+        END IF;
+      END IF;
+    END LOOP;
+    v_hit := NULL;
+    SELECT nspname INTO v_hit FROM pg_namespace
+     WHERE nspname NOT IN ('pg_catalog', 'information_schema', 'pg_toast', 'entitlement', 'subscription', 'metering')
+       AND nspname NOT LIKE 'pg_temp_%' AND nspname NOT LIKE 'pg_toast_temp_%'
+       AND has_schema_privilege('aramo_commerce_rw', nspname, 'USAGE')
+       AND NOT has_schema_privilege('public', nspname, 'USAGE')
+     ORDER BY nspname
+     LIMIT 1;
+    IF v_hit IS NOT NULL THEN
+      RAISE EXCEPTION 'domain roles: aramo_commerce_rw must reach only entitlement, subscription and metering (has USAGE on schema %)', v_hit;
+    END IF;
+  END;
 END
 $verify$;

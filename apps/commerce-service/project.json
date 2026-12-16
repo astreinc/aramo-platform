@@ -1,0 +1,35 @@
+{
+  "name": "commerce-service",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "apps/commerce-service/src",
+  "projectType": "application",
+  "tags": ["scope:commerce"],
+  "targets": {
+    "build": {
+      "executor": "@nx/js:tsc",
+      "outputs": ["{options.outputPath}"],
+      "options": {
+        "outputPath": "dist/apps/commerce-service",
+        "main": "apps/commerce-service/src/main.ts",
+        "tsConfig": "apps/commerce-service/tsconfig.app.json"
+      }
+    },
+    "lint": {
+      "executor": "@nx/eslint:lint",
+      "options": {
+        "lintFilePatterns": ["apps/commerce-service/**/*.ts"]
+      }
+    },
+    "test": {
+      "executor": "nx:run-commands",
+      "inputs": [
+        "default",
+        "^production",
+        "{workspaceRoot}/deploy/db-roles/aramo-domain-roles.sql"
+      ],
+      "options": {
+        "command": "vitest run --passWithNoTests --root apps/commerce-service"
+      }
+    }
+  }
+}

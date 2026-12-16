@@ -2087,6 +2087,7 @@ components:
         - ATS_SERVICE_UNAVAILABLE
         - AUTH_SERVICE_UNAVAILABLE
         - SIGN_SERVICE_UNAVAILABLE
+        - COMMERCE_SERVICE_UNAVAILABLE
 
     ErrorObject:
       type: object
