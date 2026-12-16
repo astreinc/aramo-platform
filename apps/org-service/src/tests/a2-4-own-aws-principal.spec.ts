@@ -32,11 +32,17 @@ describe('A2-4 (v1.1) — org-service AWS principal', () => {
     expect(secrets[0]).toMatch(/^AWS_SECRET_ACCESS_KEY=\$\{ORG_AWS_SECRET_ACCESS_KEY:\?[^}]+\}$/);
   });
 
-  it('the org IAM user: 3 statements, no access key in state, pool id from a variable', () => {
+  it('the org IAM user: 3 fixed statements (+ the SMS one only once its ARN is set), no access key in state, pool id from a variable', () => {
     expect(tf).toContain('resource "aws_iam_user" "org"');
     expect(tf).toContain('resource "aws_iam_user_policy" "org"');
     expect(tf).not.toContain('aws_iam_access_key');
-    expect([...tf.matchAll(/^\s+sid\s+=/gm)]).toHaveLength(3);
+    // SIGNUP-SMS-ORG-1 (LOCKED) D-2 (a): a 4th statement, inside a dynamic block that exists only when
+    // org_sms_origination_identity_arn is set (empty by default = the 3 A2-4 statements, no change).
+    expect([...tf.matchAll(/^\s+sid\s+=/gm)]).toHaveLength(4);
+    expect(tf).toMatch(/dynamic "statement" \{\s+for_each = var\.org_sms_origination_identity_arn == "" \? \[\] : \[1\]/);
+    expect(tf).toContain('actions   = ["sms-voice:SendTextMessage"]');
+    expect(tf).toContain('resources = local.org_sms_resources');
+    expect(tf).toMatch(/variable "org_sms_origination_identity_arn" \{[^}]*default\s+= ""/);
     expect(tf).toContain('secret:aramo/${var.secrets_env}/org/*');
     expect(tf).toContain('actions   = ["cognito-idp:AdminDisableUser", "cognito-idp:AdminEnableUser"]');
     expect(tf).toContain('userpool/${var.org_cognito_tenant_user_pool_id}');
