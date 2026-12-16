@@ -737,3 +737,32 @@ describe('LIST-MODEL-1 — the Agreements menu', () => {
     for (const v of ['Drafts', 'In progress', 'Completed']) expect(screen.getByTestId(`nav-${v}`)).toBeInTheDocument();
   });
 });
+
+// Aramo-Sign-Forms-1-Directive-v1_0-LOCKED R-8 — "Forms" sits next to Templates only while the
+// server says forms are available (features.forms); without it the page says so.
+describe('FORMS-1 — the Forms menu item follows features.forms', () => {
+  beforeEach(() => configureAuthConsumer('sign'));
+  afterEach(() => vi.unstubAllGlobals());
+  const navLabels = () => screen.getAllByRole('link').filter((l) => l.className.includes('sg-nav')).map((l) => l.textContent?.trim());
+
+  it('hidden without features.forms; the address shows the unavailable page', async () => {
+    vi.stubGlobal('fetch', stubFetch(ctx()));
+    renderAt('/sign/forms');
+    expect(await screen.findByText('Forms aren’t available')).toBeInTheDocument();
+    expect(navLabels()).toContain('Templates');
+    expect(navLabels()).not.toContain('Forms');
+  });
+
+  it('shown with features.forms, right after Templates', async () => {
+    const base = stubFetch(ctx({ features: { templates: true, forms: true } }));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => (String(input).endsWith('/v1/sign/sender/forms') ? json({ items: [] }) : base(input))),
+    );
+    renderAt('/sign/forms');
+    expect(await screen.findByText('No forms yet')).toBeInTheDocument();
+    const labels = navLabels();
+    expect(labels.indexOf('Forms')).toBe(labels.indexOf('Templates') + 1);
+    expect(screen.getAllByRole('link').find((l) => l.textContent?.trim() === 'Forms')).toHaveAttribute('href', '/sign/forms');
+  });
+});

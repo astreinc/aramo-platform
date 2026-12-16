@@ -15,6 +15,7 @@ import { SettingsPage } from './pages/Settings';
 import { ActivityPage, ContactsPage, DocumentsPage } from './pages/WorkspacePages';
 import { ReportsRoute } from './pages/Reports';
 import { TemplatesPage } from './pages/Templates';
+import { FormsPage } from './pages/Forms';
 import { CustomRolesPage } from './pages/CustomRoles';
 import { LoginPage } from './routes/LoginPage';
 import { SignupPage, SignupVerifyPage } from './routes/SignupPage';
@@ -230,6 +231,8 @@ function Gate({ expected, actual, scopes }: { expected: Workspace; actual: Works
         <Route path="inbox" element={<Navigate to={`/${expected}/envelopes?${homeCardParams('needs_signature')}`} replace />} />
         {/* TEMPLATE-PRODUCT-1 §8.1 — Templates for both workspaces (Personal: own Studio). */}
         <Route path="templates/*" element={<TemplatesPage />} />
+        {/* FORMS-1 R-8 — published forms (the page shows the unavailable state without features.forms). */}
+        <Route path="forms/*" element={<FormsPage />} />
         {expected === 'sign' ? (
           <>
             <Route path="contacts" element={<ContactsPage />} />

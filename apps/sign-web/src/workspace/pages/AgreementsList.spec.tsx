@@ -320,6 +320,14 @@ describe('row actions (the server’s actions only)', () => {
     expect(screen.queryByTestId('delete-a1')).toBeNull();
   });
 
+  // FORMS-1 R-4 — an envelope a form's respondent started is tagged with the form's name.
+  it('a sent envelope from a form shows "via form: <name>"; others show no tag', async () => {
+    agreements.mockResolvedValue(page([S(sent('v1', 'SENT', { via_form: { form_id: 'f1', name: 'Volunteer waiver' } })), S(sent('v2', 'SENT'))]));
+    show();
+    expect(await screen.findByTestId('via-form-s:v1')).toHaveTextContent('via form: Volunteer waiver');
+    expect(screen.queryByTestId('via-form-s:v2')).toBeNull();
+  });
+
   it('C3 — a row without server actions (older server) offers no action at all', async () => {
     agreements.mockResolvedValue(page([S(sent('o1', 'COMPLETED'))]));
     show();
