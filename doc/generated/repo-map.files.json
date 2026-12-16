@@ -5497,6 +5497,7 @@
     "libs/identity-contracts/src/tests/esign-sender-boundary.spec.ts",
     "libs/identity-contracts/src/tests/identity-dependency-report.spec.ts",
     "libs/identity-contracts/src/tests/m-a8-identity-retirement.port.spec.ts",
+    "libs/identity-contracts/src/tests/mask-phone.spec.ts",
     "libs/identity-contracts/src/tests/personal-risk-contract.spec.ts",
     "libs/identity-contracts/src/tests/privacy-request.model.spec.ts",
     "libs/identity-contracts/src/tests/sign-custom-role.policy.spec.ts",

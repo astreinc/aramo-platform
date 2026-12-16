@@ -29675,6 +29675,11 @@
     {
       "from": "infrastructure-lightsail/org-service-iam.tf",
       "status": "unscoped",
+      "to": "apps/org-service/src/app/signup/org-signup-sms-sender.ts"
+    },
+    {
+      "from": "infrastructure-lightsail/org-service-iam.tf",
+      "status": "unscoped",
       "to": "libs/identity/src/lib/tenant-user/tenant-cognito.adapter.ts"
     },
     {
